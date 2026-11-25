@@ -407,7 +407,8 @@ target sets its scale. Pattern references follow library renames, save as GUIDs,
 template. The 3D renderer continues to use the solid `fill` colour for shading; it does not draw hatch patterns.
 
 Set `no_fill: true` in a `cut` or `projection` style to omit its solid and patterned model surface paint in plans and
-reflected ceiling plans, without hiding outlines, opening jambs or symbols. Set it to `false` to restore paint over an
+reflected ceiling plans, without hiding outlines, opening jambs or symbols; it also omits compound-layer interface lines,
+a framed wall's members at the cut and the ceiling tile grid. Set it to `false` to restore paint over an
 inherited `true`, or patch it with `null` to inherit again. The phase override is the base, below categories, filters
 (first wins) and elements. Set `no_fill` by command; Clear Overrides in the matching pattern cell clears it. It does not
 change sections or 3D. Hiding both pattern layers with null patterns is not the same as suppressing the surface paint.
