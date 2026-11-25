@@ -2,7 +2,7 @@
 #[cfg(test)]
 mod tests {
     use bimcraft_core::engine::Session;
-    use bimcraft_core::model::Id;
+    use bimcraft_core::model::{Element, Id};
     use bimcraft_core::render::{self, Drawing, Part, View};
     use bimcraft_core::sheet;
     use serde_json::{Value, json};
@@ -59,13 +59,24 @@ mod tests {
         assert_eq!(file["elements"][vp.to_string()]["detail_number"], 3);
     }
 
+    #[test]
+    fn modify_rejects_a_duplicate_detail_number_without_changing_the_model() {
+        let mut s = project();
+        s.execute("place", &json!({"sheet":"A301","view":"Cut","detail_number":3})).unwrap();
+        let other = s.execute("place", &json!({"sheet":"A301","view":"Other","detail_number":4})).unwrap();
+        let snapshot = s.model.to_json().unwrap();
+        let error = s.execute("modify", &json!({"id":other["id"],"detail_number":3})).unwrap_err();
+        assert!(error.contains("`detail_number` 3 is already used on sheet A301"), "{error}");
+        assert_eq!(s.model.to_json().unwrap(), snapshot, "modify must roll back");
+    }
+
     // Lettering is drawn as polylines, not text nodes.
     fn head_ink(d: &Drawing, cut: Id) -> Vec<Vec<(f32, f32)>> {
         d.paint_prims().filter(|(i, _)| d.owners[*i] == Some(cut) && d.parts[*i] == Part::Text).map(|(_, p)| p.points()).collect()
     }
 
     #[test]
-    fn section_reference_tracks_renumber_and_delete_on_a_warmed_plan() {
+    fn section_reference_tracks_number_changes_and_viewport_deletion() {
         let mut s = project();
         let cut = s.model.view_named("Cut").unwrap();
         let original = plan(&s);
@@ -86,6 +97,9 @@ mod tests {
         plain.execute("modify", &json!({"id":cut,"name":"3 Cut"})).unwrap();
         plain.execute("place", &json!({"sheet":"A301","view":cut,"at":placed["at"]})).unwrap();
         assert_eq!(render::svg(&sheet::draw(&s.model, sh).unwrap()), render::svg(&sheet::draw(&plain.model, sh).unwrap()));
+        s.execute("modify", &json!({"id":vp,"detail_number":null})).unwrap();
+        assert!(matches!(s.model.elements.get(vp), Some(Element::Viewport(v)) if v.detail_number.is_none()));
+        assert_eq!(render::svg(&plan(&s)), render::svg(&original));
         s.execute("modify", &json!({"id":vp,"detail_number":7})).unwrap();
         s.execute("modify", &json!({"id":sh,"number":"A303"})).unwrap();
         check_reference(&s, "7/A303");
