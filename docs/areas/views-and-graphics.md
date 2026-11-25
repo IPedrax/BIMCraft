@@ -406,6 +406,14 @@ cuts and regions draw the layers with the same bounded pattern renderer as fille
 target sets its scale. Pattern references follow library renames, save as GUIDs, and prevent deletion while used by a view or
 template. The 3D renderer continues to use the solid `fill` colour for shading; it does not draw hatch patterns.
 
+Set `no_fill: true` in a `cut` or `projection` style to omit its solid and patterned model surface paint in plans and
+reflected ceiling plans, without hiding outlines, opening jambs or symbols. Set it to `false` to restore paint over an
+inherited `true`, or patch it with `null` to inherit again. The phase override is the base, below categories, filters
+(first wins) and elements. Set `no_fill` by command; Clear Overrides in the matching pattern cell clears it. It does not
+change sections or 3D. Hiding both pattern layers with null patterns is not the same as suppressing the surface paint.
+For example, `phase {"overrides":{"demolished":{"cut":{"no_fill":true},"projection":{"no_fill":true}}}}`
+keeps the demolished line style while suppressing both fills.
+
 A 3D view may be seen in perspective, as through a camera, rather than parallel (axonometric): `View3D::perspective`, a `Perspective`
 with the `lens` it is seen through (its focal length, mm on a 35 mm camera, whose 36 mm of film, `FILM`, is the picture's width; 10 to
 600 mm, checked in `Model::check`) and `on` or off (off, it keeps its lens), set by the `perspective` command, which makes the default 3D

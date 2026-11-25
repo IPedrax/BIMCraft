@@ -1053,7 +1053,7 @@ fn paint_cell(ui: &Ui, p: &Painter, r: Rect, cell: Cell, o: &Override, ink: Colo
             }
         }
         Cell::ProjectionPatterns | Cell::CutPatterns => {
-            if style.fill.is_some() || style.foreground.is_some() || style.background.is_some() {
+            if style.fill.is_some() || style.foreground.is_some() || style.background.is_some() || style.no_fill.is_some() {
                 pattern_preview(ui, r.shrink2(vec2(0.0, 4.0)), style, model);
             }
         }
@@ -1111,7 +1111,7 @@ fn cell_window(ctx: &Context, d: &mut VgDialog, model: &Model) {
                             }
                             Cell::ProjectionPatterns | Cell::CutPatterns => {
                                 let s = if e.cell.cut() { &mut e.over.cut } else { &mut e.over.projection };
-                                (s.fill, s.foreground, s.background) = (None, None, None);
+                                (s.fill, s.foreground, s.background, s.no_fill) = (None, None, None, None);
                             }
                             Cell::Transparency => e.over.transparency = 0,
                         }
@@ -1554,9 +1554,11 @@ fn pattern_rows(ui: &mut Ui, section: &str, s: &mut Style, model: &Model) {
 /// The two layers over paper, also used by the table's pattern cells.
 fn pattern_preview(ui: &Ui, rect: Rect, s: &Style, model: &Model) {
     let rgb = |[r, g, b]: [u8; 3]| Color32::from_rgb(r, g, b);
-    ui.painter().rect_filled(rect, 0.0, s.fill.map_or(Color32::WHITE, rgb));
-    for layer in [&s.background, &s.foreground].into_iter().flatten() {
-        crate::fillpatterns::paint_pattern(ui, rect, layer.pattern.as_ref().and_then(|n| model.fill_patterns.get(n)), rgb(layer.color));
+    if s.no_fill != Some(true) {
+        ui.painter().rect_filled(rect, 0.0, s.fill.map_or(Color32::WHITE, rgb));
+        for layer in [&s.background, &s.foreground].into_iter().flatten() {
+            crate::fillpatterns::paint_pattern(ui, rect, layer.pattern.as_ref().and_then(|n| model.fill_patterns.get(n)), rgb(layer.color));
+        }
     }
     ui.painter().rect_stroke(rect, 0.0, Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color), StrokeKind::Inside);
 }
