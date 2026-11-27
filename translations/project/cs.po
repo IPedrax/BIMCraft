@@ -180,7 +180,7 @@ msgstr ""
 msgid "Demand Factor"
 msgstr ""
 
-#: crates/core/src/commands.rs:16950
+#: crates/core/src/commands.rs:17006
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -198,7 +198,7 @@ msgid "Desk"
 msgstr "Pracovní stůl"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:16740
+#: crates/core/src/commands.rs:16796
 msgid "Detail"
 msgstr ""
 
@@ -275,9 +275,9 @@ msgstr "Elektroinstalace – osvětlení"
 msgid "Electrical Power"
 msgstr "Elektroinstalace – napájení"
 
-#: crates/core/src/commands.rs:16605
-#: crates/core/src/commands.rs:16621
-#: crates/core/src/commands.rs:21992
+#: crates/core/src/commands.rs:16661
+#: crates/core/src/commands.rs:16677
+#: crates/core/src/commands.rs:22048
 msgid "Elevation"
 msgstr "Pohled"
 
@@ -538,7 +538,7 @@ msgstr "Označení"
 msgid "Masking"
 msgstr "Maskovací"
 
-#: crates/core/src/commands.rs:13545
+#: crates/core/src/commands.rs:13601
 msgid "Mass"
 msgstr "Objem"
 
@@ -559,7 +559,7 @@ msgid "Membrane"
 msgstr "Hydroizolační fólie"
 
 #: crates/core/src/commands.rs:4913
-#: crates/core/src/commands.rs:20489
+#: crates/core/src/commands.rs:20545
 #: crates/core/src/curtain.rs:133
 #: crates/core/src/family.rs:3515
 #: crates/core/src/model.rs:6893
@@ -695,7 +695,7 @@ msgstr "Projekt"
 msgid "Project no."
 msgstr ""
 
-#: crates/core/src/commands.rs:11517
+#: crates/core/src/commands.rs:11573
 msgid "Property Line"
 msgstr ""
 
@@ -745,7 +745,7 @@ msgstr ""
 msgid "Roof tiles"
 msgstr "Střešní tašky"
 
-#: crates/core/src/commands.rs:14075
+#: crates/core/src/commands.rs:14131
 msgid "Room"
 msgstr "Místnost"
 
@@ -787,8 +787,8 @@ msgstr "Potěr"
 msgid "Seat Height"
 msgstr "Výška sedáku"
 
-#: crates/core/src/commands.rs:16539
-#: crates/core/src/commands.rs:21991
+#: crates/core/src/commands.rs:16595
+#: crates/core/src/commands.rs:22047
 #: crates/core/src/schedule.rs:704
 msgid "Section"
 msgstr "Řez"
@@ -964,7 +964,7 @@ msgstr "Dřevo"
 msgid "Title"
 msgstr ""
 
-#: crates/core/src/commands.rs:11559
+#: crates/core/src/commands.rs:11615
 msgid "Toposolid"
 msgstr ""
 
@@ -1002,7 +1002,7 @@ msgstr "Neohraničená výška"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:17298
+#: crates/core/src/commands.rs:17354
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 

@@ -5529,7 +5529,7 @@ msgstr "Demolito"
 msgid "Demolition"
 msgstr "Demolizioni"
 
-#: crates/core/src/commands.rs:16950
+#: crates/core/src/commands.rs:17006
 msgid "Dependent"
 msgstr "Dipendente"
 
@@ -5606,7 +5606,7 @@ msgstr "Scollega sommità/base"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Scollega sommità/base: sommità e basi di muri e pilastri tornano indipendenti"
 
-#: crates/core/src/commands.rs:16740
+#: crates/core/src/commands.rs:16796
 #: crates/ui-egui/src/draw.rs:693
 #: crates/ui-egui/src/editor/document.rs:645
 #: crates/ui-egui/src/structure.rs:111
@@ -10787,7 +10787,7 @@ msgid "Measured from the level of each plan: Associated Level is its own. Top �
 msgstr ""
 
 #: crates/core/src/cloud/index.rs:624
-#: crates/core/src/cloud.rs:764
+#: crates/core/src/cloud.rs:766
 msgid "Measuring the scan"
 msgstr ""
 
@@ -14501,7 +14501,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:864
-#: crates/core/src/commands.rs:11517
+#: crates/core/src/commands.rs:11573
 msgid "Property Line"
 msgstr "Confine di proprietà"
 
@@ -14732,8 +14732,8 @@ msgstr "Lettura degli elementi"
 msgid "Reading the file"
 msgstr "Lettura del file"
 
-#: crates/core/src/cloud.rs:763
-#: crates/core/src/cloud.rs:800
+#: crates/core/src/cloud.rs:765
+#: crates/core/src/cloud.rs:802
 msgid "Reading the points"
 msgstr ""
 
@@ -19766,7 +19766,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr "Topologia: {} ({} triangoli)"
 
 #: crates/core/src/commands.rs:876
-#: crates/core/src/commands.rs:11559
+#: crates/core/src/commands.rs:11615
 msgid "Toposolid"
 msgstr "Terreno"
 
@@ -20321,7 +20321,7 @@ msgstr "Sblocca"
 msgid "Unlock alignment"
 msgstr "Sblocca allineamento"
 
-#: crates/core/src/commands.rs:17298
+#: crates/core/src/commands.rs:17354
 msgid "Unnamed"
 msgstr "Senza nome"
 
