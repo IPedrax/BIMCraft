@@ -5528,7 +5528,7 @@ msgstr "Zbourané"
 msgid "Demolition"
 msgstr "Demolice"
 
-#: crates/core/src/commands.rs:16950
+#: crates/core/src/commands.rs:17006
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -5605,7 +5605,7 @@ msgstr "Odpojit horní část / základnu"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:16740
+#: crates/core/src/commands.rs:16796
 #: crates/ui-egui/src/draw.rs:693
 #: crates/ui-egui/src/editor/document.rs:645
 #: crates/ui-egui/src/structure.rs:111
@@ -10786,7 +10786,7 @@ msgid "Measured from the level of each plan: Associated Level is its own. Top �
 msgstr ""
 
 #: crates/core/src/cloud/index.rs:624
-#: crates/core/src/cloud.rs:764
+#: crates/core/src/cloud.rs:766
 msgid "Measuring the scan"
 msgstr ""
 
@@ -14500,7 +14500,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:864
-#: crates/core/src/commands.rs:11517
+#: crates/core/src/commands.rs:11573
 msgid "Property Line"
 msgstr ""
 
@@ -14731,8 +14731,8 @@ msgstr ""
 msgid "Reading the file"
 msgstr ""
 
-#: crates/core/src/cloud.rs:763
-#: crates/core/src/cloud.rs:800
+#: crates/core/src/cloud.rs:765
+#: crates/core/src/cloud.rs:802
 msgid "Reading the points"
 msgstr ""
 
@@ -19765,7 +19765,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:876
-#: crates/core/src/commands.rs:11559
+#: crates/core/src/commands.rs:11615
 msgid "Toposolid"
 msgstr ""
 
@@ -20320,7 +20320,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Odemknout zarovnání"
 
-#: crates/core/src/commands.rs:17298
+#: crates/core/src/commands.rs:17354
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 
