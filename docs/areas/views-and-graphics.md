@@ -24,8 +24,9 @@ positions are preserved. `place` returns the chosen `scale` with its id and posi
 1" = 200'-0"), and 1 : n for any other. The Scale menu, Properties, templates and sheets' titles name them so, and a scale is typed
 as n, 1 : n, or two lengths (`1/4" = 1'-0"`).
 
-With `detail_number`, `place` numbers a section viewport with a positive integer unique on its sheet; plans then show
-`N/SHEET` at the section head.
+With `detail_number`, `place` sets `Viewport::detail_number` on a section viewport to a positive integer unique on its
+sheet. Plans show a reference such as `3/A301` at the section head, and the sheet titles the viewport `N name`.
+Use `modify {detail_number: N}` on the viewport to renumber it or `modify {detail_number: null}` to clear its number.
 
 The built-in sheet title block fits each complete project name, sheet name, scale and sheet number within its own cell,
 with 4 mm clear at either side. Long values shrink uniformly; short values keep their usual lettering size and alignment.
