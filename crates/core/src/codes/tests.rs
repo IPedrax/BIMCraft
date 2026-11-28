@@ -1241,6 +1241,103 @@ fn the_brazilian_standards_are_two_codes_each_number_with_its_item() {
     assert!(!broken(&mut s, id).contains(&"nosing_min".to_string()));
 }
 
+fn clad_stair(s: &mut Session, construction: &str, profile: &str) -> crate::model::Stair {
+    run(
+        s,
+        "type",
+        json!({"category": "stair", "name": "Clad stair", "construction": construction, "stringer_width": 50, "stringer_depth": 300,
+            "riser_thickness": if construction == "treads" { 0 } else { 25 }, "nosing": 30, "tread_cover": 20,
+            "riser_cover": 15, "cover_nosing": 10, "cover_side": 15, "finish_profile": profile}),
+    );
+    let id = run(s, "stair", json!({"start": [0, 0], "angle": 0, "width": 1000, "type": "Clad stair"}))["id"].as_u64().unwrap();
+    stair_of(s, id)
+}
+
+#[test]
+fn stair_treads_and_risers_fit_between_side_stringers_only() {
+    use crate::stairs::{PartKind, covers, parts_tagged};
+    for (construction, width) in [("stringers", 900.0), ("carriage", 1000.0), ("treads", 1000.0), ("monolithic", 1000.0)] {
+        let mut s = Session::new();
+        let st = clad_stair(&mut s, construction, "square");
+        let check = |ring: &[crate::geom::P2], want: f64| {
+            let min = ring.iter().map(|q| q.1).fold(f64::INFINITY, f64::min);
+            let max = ring.iter().map(|q| q.1).fold(f64::NEG_INFINITY, f64::max);
+            assert!(
+                (min + want / 2.0).abs() < 1e-6 && (max - want / 2.0).abs() < 1e-6,
+                "{construction}: {min}..{max}, expected width {want}"
+            );
+        };
+        let parts = parts_tagged(&s.model, &st).unwrap();
+        for kind in [PartKind::Runs, PartKind::Risers] {
+            let mut rings = parts.iter().filter(|(k, ..)| *k == kind).map(|(_, ring, ..)| ring);
+            if kind == PartKind::Runs || matches!(construction, "stringers" | "carriage") {
+                check(rings.next().expect("a stair part"), width);
+            }
+            for ring in rings {
+                check(ring, width);
+            }
+        }
+        let mut seen = [false; 2];
+        for (ring, lo, hi) in covers(&s.model, &st) {
+            let is_tread = (hi.z - lo.z - 20.0).abs() < 1e-6;
+            seen[usize::from(is_tread)] = true;
+            let overhang = if is_tread && construction != "stringers" { 30.0 } else { 0.0 };
+            check(&ring, width + overhang);
+        }
+        assert_eq!(seen, [construction != "treads", true], "riser and tread finishes for {construction}");
+    }
+}
+
+#[test]
+fn stair_step_faces_do_not_overlap_the_outer_stringer_faces() {
+    use crate::geom::{P2, area, clip, ring_edges};
+    use crate::stairs::{PartKind, covers, parts_tagged};
+    use crate::walls::Plane;
+
+    // The stair climbs east. A CCW plan edge along x faces out at abs(y) = 500 if it runs opposite to y's sign.
+    // Project the matching faces to (x, z) so the area of their intersection is in square millimetres.
+    fn faces(ring: &[P2], lo: Plane, hi: Plane, y: f64) -> Vec<[P2; 4]> {
+        ring_edges(ring)
+            .filter(|(a, b)| (a.1 - y).abs() < 1e-6 && (b.1 - y).abs() < 1e-6 && (b.0 - a.0) * y < 0.0)
+            .map(|(a, b)| [P2(a.0, lo.at(a)), P2(b.0, lo.at(b)), P2(b.0, hi.at(b)), P2(a.0, hi.at(a))])
+            .collect()
+    }
+
+    let mut s = Session::new();
+    let st = clad_stair(&mut s, "stringers", "rounded");
+    let parts = parts_tagged(&s.model, &st).unwrap();
+    let finishes = covers(&s.model, &st);
+    let overlaps = [-500.0, 500.0].map(|y| {
+        let supports: Vec<_> =
+            parts.iter().filter(|(kind, ..)| *kind == PartKind::Supports).flat_map(|(_, ring, lo, hi)| faces(ring, *lo, *hi, y)).collect();
+        assert!(!supports.is_empty(), "a stringer at y = {y}");
+        let overlap = |side: [P2; 4]| {
+            supports
+                .iter()
+                .map(|support| {
+                    let sign = area(support).signum();
+                    let shared = ring_edges(support).fold(side.to_vec(), |poly, (a, b)| clip(&poly, |p| sign * (b - a).cross(p - a)));
+                    area(&shared).abs()
+                })
+                .fold(0.0, f64::max)
+        };
+        let structure = |kind| {
+            parts
+                .iter()
+                .filter(|(k, ..)| *k == kind)
+                .flat_map(|(_, ring, lo, hi)| faces(ring, *lo, *hi, y))
+                .map(overlap)
+                .fold(0.0, f64::max)
+        };
+        [
+            structure(PartKind::Runs),
+            structure(PartKind::Risers),
+            finishes.iter().flat_map(|(ring, lo, hi)| faces(ring, *lo, *hi, y)).map(overlap).fold(0.0, f64::max),
+        ]
+    });
+    assert!(overlaps.iter().flatten().all(|a| *a <= 1.0), "overlapping tread, riser and finish faces per side (mm²): {overlaps:?}");
+}
+
 #[test]
 fn side_stringers_wider_than_the_stair_stay_inside_its_width() {
     use crate::stairs::{PartKind, parts_tagged};
@@ -1249,8 +1346,15 @@ fn side_stringers_wider_than_the_stair_stay_inside_its_width() {
     let id = run(&mut s, "stair", json!({"start": [0, 0], "angle": 0, "width": 1000, "type": "Stringers - Closed Risers"}))["id"]
         .as_u64()
         .unwrap();
-    run(&mut s, "type", json!({"category": "stair", "name": "Stringers - Closed Risers", "stringer_width": 2000}));
-    let parts = parts_tagged(&s.model, &stair_of(&s, id)).unwrap();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "stair", "name": "Stringers - Closed Risers", "stringer_width": 2000, "tread_cover": 20, "riser_cover": 15}),
+    );
+    let st = stair_of(&s, id);
+    let parts = parts_tagged(&s.model, &st).unwrap();
+    assert!(parts.iter().all(|(k, ..)| *k == PartKind::Supports), "no room for steps");
+    assert!(crate::stairs::covers(&s.model, &st).is_empty(), "no room for finishes");
     let ys: Vec<f64> = parts.iter().filter(|(k, ..)| *k == PartKind::Supports).flat_map(|(_, ring, ..)| ring.iter().map(|q| q.1)).collect();
     assert!(!ys.is_empty() && ys.iter().all(|y| y.abs() <= 500.0 + 1e-6), "{ys:?}");
 }
