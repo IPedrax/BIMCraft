@@ -866,12 +866,12 @@ msgstr "添加分割线：单击两个点；顶面沿两点之间的连线折叠
 msgid "Add Text"
 msgstr "添加文字"
 
-#: crates/ui-egui/src/draw.rs:1122
+#: crates/ui-egui/src/draw.rs:1123
 #: crates/ui-egui/src/sketch.rs:1810
 msgid "Add Vertex"
 msgstr "添加顶点"
 
-#: crates/ui-egui/src/draw.rs:1123
+#: crates/ui-egui/src/draw.rs:1124
 msgid "Add Vertex: click a polyline or a spline where a vertex goes; a spline keeps its shape"
 msgstr "添加顶点：在多段线或样条曲线上单击要添加顶点的位置；样条曲线形状不变"
 
@@ -1581,7 +1581,7 @@ msgstr "弧长"
 msgid "Arc Length Dimension: pick a curved wall or an arc, then click where the dimension's arc goes"
 msgstr "弧长尺寸标注：拾取弧形墙或圆弧，然后单击尺寸标注弧线所在位置"
 
-#: crates/ui-egui/src/draw.rs:742
+#: crates/ui-egui/src/draw.rs:743
 msgid "Arc Length:"
 msgstr "弧长："
 
@@ -3142,7 +3142,7 @@ msgstr "单击一个基点作为测量起点。"
 msgid "Click a circle or an arc, then click where the dimension goes."
 msgstr "单击一个圆或圆弧，然后单击尺寸标注的放置位置。"
 
-#: crates/ui-egui/src/draw.rs:623
+#: crates/ui-egui/src/draw.rs:624
 msgid "Click a corner of the rectangle."
 msgstr "单击矩形的一个角。"
 
@@ -3154,7 +3154,7 @@ msgstr ""
 msgid "Click a corner of the shaft opening."
 msgstr "单击竖井洞口的一个角点。"
 
-#: crates/ui-egui/src/draw.rs:656
+#: crates/ui-egui/src/draw.rs:657
 msgid "Click a face of a mass: a wall stands on it."
 msgstr "单击体量的一个面：墙立于其上。"
 
@@ -3202,7 +3202,7 @@ msgstr ""
 msgid "Click a line to pick it, Shift to add; drag a picked line's end; Delete takes the lines picked away."
 msgstr "单击线以拾取，按住 Shift 添加；拖动所拾取线的端点；按 Delete 删除所拾取的线。"
 
-#: crates/ui-egui/src/draw.rs:655
+#: crates/ui-egui/src/draw.rs:656
 msgid "Click a line, a wall or a grid to draw along it."
 msgstr "单击一条线、一面墙或一条轴网，沿其绘制。"
 
@@ -3222,11 +3222,11 @@ msgstr "单击已上漆的面以去除其油漆。"
 msgid "Click a panel or a mullion to set its type; Shift adds to the selection."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:628
+#: crates/ui-egui/src/draw.rs:629
 msgid "Click a point on the circle. Esc cancels."
 msgstr "单击圆上一点。按 Esc 取消。"
 
-#: crates/ui-egui/src/draw.rs:632
+#: crates/ui-egui/src/draw.rs:633
 msgid "Click a point the arc passes through. Esc cancels."
 msgstr "单击圆弧经过的一个点。按 Esc 取消。"
 
@@ -3357,11 +3357,11 @@ msgstr "逐一单击要修剪或延伸到边界的线，在要保留的部分上
 msgid "Click how far across the roof is swept, to either side of the line. Esc cancels."
 msgstr "单击屋顶向直线任一侧横向扫掠的距离。按 Esc 取消。"
 
-#: crates/ui-egui/src/draw.rs:652
+#: crates/ui-egui/src/draw.rs:653
 msgid "Click how far it bulges, on the side it goes. Esc cancels."
 msgstr "在弧所在一侧单击其凸出的距离。按 Esc 取消。"
 
-#: crates/ui-egui/src/draw.rs:649
+#: crates/ui-egui/src/draw.rs:650
 msgid "Click how far its other axis reaches. Esc cancels."
 msgstr "单击另一条轴到达的位置。按 Esc 取消。"
 
@@ -3389,11 +3389,11 @@ msgstr "单击其终点：长度和角度显示在其旁边。按 Esc 取消。"
 msgid "Click its head: the floor rises toward it at the Options Bar's slope. Esc cancels."
 msgstr "单击其头部：楼板按选项栏所设的坡度向它升高。按 Esc 取消。"
 
-#: crates/ui-egui/src/draw.rs:644
+#: crates/ui-egui/src/draw.rs:645
 msgid "Click its next control point; Enter finishes it. Esc cancels."
 msgstr "单击下一个控制点；按 Enter 完成。按 Esc 取消。"
 
-#: crates/ui-egui/src/draw.rs:654
+#: crates/ui-egui/src/draw.rs:655
 msgid "Click its next point; Enter finishes it, the first point again closes it. Esc cancels."
 msgstr "单击下一个点；按 Enter 完成，再次单击第一个点闭合。按 Esc 取消。"
 
@@ -3444,7 +3444,7 @@ msgstr ""
 msgid "Click one corner of the fragment to call out."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:650
+#: crates/ui-egui/src/draw.rs:651
 msgid "Click one end of its axis."
 msgstr "单击轴的一端。"
 
@@ -3460,7 +3460,7 @@ msgstr ""
 msgid "Click points or the work plane; click the first point again to close the profile."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:633
+#: crates/ui-egui/src/draw.rs:634
 msgid "Click the arc's centre."
 msgstr "单击圆弧的圆心。"
 
@@ -3485,19 +3485,19 @@ msgstr ""
 msgid "Click the centre the spiral stair winds about."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:625
+#: crates/ui-egui/src/draw.rs:626
 msgid "Click the centre."
 msgstr "单击中心。"
 
-#: crates/ui-egui/src/draw.rs:647
+#: crates/ui-egui/src/draw.rs:648
 msgid "Click the ellipse's centre."
 msgstr "单击椭圆的中心。"
 
-#: crates/ui-egui/src/draw.rs:636
+#: crates/ui-egui/src/draw.rs:637
 msgid "Click the end of a line: the arc leaves it the way the line ran."
 msgstr "单击一条线的端点：圆弧沿该线的方向延伸出去。"
 
-#: crates/ui-egui/src/draw.rs:648
+#: crates/ui-egui/src/draw.rs:649
 msgid "Click the end of its first axis."
 msgstr "单击第一条轴的端点。"
 
@@ -3521,7 +3521,7 @@ msgstr "单击线路的终点。按 Esc 停止连续绘制。"
 msgid "Click the first corner of the mass's footprint."
 msgstr "单击体量底面轮廓的第一个角点。"
 
-#: crates/ui-egui/src/draw.rs:645
+#: crates/ui-egui/src/draw.rs:646
 msgid "Click the first point the spline passes through."
 msgstr "单击样条曲线经过的第一个点。"
 
@@ -3569,7 +3569,7 @@ msgstr ""
 msgid "Click the next corner; Enter, or the first corner again, finishes the mass. Esc cancels."
 msgstr "单击下一个角点；按 Enter 或再次单击第一个角点完成体量。按 Esc 取消。"
 
-#: crates/ui-egui/src/draw.rs:646
+#: crates/ui-egui/src/draw.rs:647
 msgid "Click the next point it passes through; Enter finishes it. Esc cancels."
 msgstr "单击它经过的下一个点；按 Enter 完成。按 Esc 取消。"
 
@@ -3585,7 +3585,7 @@ msgstr ""
 msgid "Click the next profile point. Keep the profile open; Esc stops drawing."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:624
+#: crates/ui-egui/src/draw.rs:625
 msgid "Click the opposite corner. Esc cancels."
 msgstr "单击对角。按 Esc 取消。"
 
@@ -3593,7 +3593,7 @@ msgstr "单击对角。按 Esc 取消。"
 msgid "Click the opposite corner: the shaft cuts the floors, ceilings and roofs up to its top. Esc cancels."
 msgstr "单击对角点：竖井会剪切直至其顶部的楼板、天花板和屋顶。按 Esc 取消。"
 
-#: crates/ui-egui/src/draw.rs:651
+#: crates/ui-egui/src/draw.rs:652
 msgid "Click the other end."
 msgstr "单击另一端。"
 
@@ -3665,7 +3665,7 @@ msgstr "单击分隔线的起点。"
 msgid "Click the slope arrow's tail: where the floor's top stays at its height offset."
 msgstr "单击坡度箭头的尾部：楼板顶面在此处保持其高度偏移。"
 
-#: crates/ui-egui/src/draw.rs:643
+#: crates/ui-egui/src/draw.rs:644
 msgid "Click the spline's first control point."
 msgstr "单击样条曲线的第一个控制点。"
 
@@ -3753,7 +3753,7 @@ msgstr "单击选择，按 Tab 选择下方的图元，Ctrl 添加，Shift 移�
 msgid "Click to select, drag a box to select several. Shift and the middle button orbit, the middle button pans, the wheel zooms. Alt (Option on a Mac) and the left button stand in for the middle one."
 msgstr "单击选择，拖出方框选择多个。Shift 加中键环绕，中键平移，滚轮缩放。Alt（Mac 上为 Option）加左键可代替中键。"
 
-#: crates/ui-egui/src/draw.rs:641
+#: crates/ui-egui/src/draw.rs:642
 msgid "Click to size the arc. Esc cancels."
 msgstr "单击以确定圆弧大小。按 Esc 取消。"
 
@@ -3785,7 +3785,7 @@ msgstr "单击要移到其上的对象。"
 msgid "Click what the camera looks at; its eye and target heights are the Options Bar's."
 msgstr "单击相机观察的目标；视点高度和目标高度由选项栏指定。"
 
-#: crates/ui-egui/src/draw.rs:626
+#: crates/ui-egui/src/draw.rs:627
 msgid "Click where a corner goes. Esc cancels."
 msgstr "单击一个角点的位置。按 Esc 取消。"
 
@@ -3813,15 +3813,15 @@ msgstr ""
 msgid "Click where the angle ends."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:635
+#: crates/ui-egui/src/draw.rs:636
 msgid "Click where the arc ends, the shorter way round. Esc cancels."
 msgstr "单击圆弧的终点（取较短的一侧）。按 Esc 取消。"
 
-#: crates/ui-egui/src/draw.rs:631
+#: crates/ui-egui/src/draw.rs:632
 msgid "Click where the arc ends."
 msgstr "单击圆弧的终点。"
 
-#: crates/ui-egui/src/draw.rs:637
+#: crates/ui-egui/src/draw.rs:638
 msgid "Click where the arc ends. Esc cancels."
 msgstr "单击圆弧的终点。按 Esc 取消。"
 
@@ -3829,7 +3829,7 @@ msgstr "单击圆弧的终点。按 Esc 取消。"
 msgid "Click where the arc goes: the angle on that side. Esc cancels."
 msgstr "单击圆弧的位置：标注该侧的角度。按 Esc 取消。"
 
-#: crates/ui-egui/src/draw.rs:630
+#: crates/ui-egui/src/draw.rs:631
 msgid "Click where the arc starts."
 msgstr "单击圆弧的起点。"
 
@@ -3877,7 +3877,7 @@ msgstr "单击线的起点。"
 msgid "Click where the location line should run"
 msgstr "单击定位线应经过的位置"
 
-#: crates/ui-egui/src/draw.rs:627
+#: crates/ui-egui/src/draw.rs:628
 msgid "Click where the middle of a side goes. Esc cancels."
 msgstr "单击一条边中点的位置。按 Esc 取消。"
 
@@ -3890,7 +3890,7 @@ msgstr ""
 msgid "Click where the pasted elements go. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:653
+#: crates/ui-egui/src/draw.rs:654
 msgid "Click where the polyline starts."
 msgstr "单击多段线的起点。"
 
@@ -4437,11 +4437,11 @@ msgid "Convert Lines: make the selected folding lines split lines, so the top ke
 msgstr "转换线：将所选折叠线转换为分割线，使顶面继续沿其折叠"
 
 #: crates/core/src/commands.rs:2645
-#: crates/ui-egui/src/draw.rs:1149
+#: crates/ui-egui/src/draw.rs:1150
 msgid "Convert Spline"
 msgstr "转换样条曲线"
 
-#: crates/ui-egui/src/draw.rs:1147
+#: crates/ui-egui/src/draw.rs:1148
 msgid "Convert Spline: a spline through points becomes the same curve by its control points, or one by its control points a spline through points"
 msgstr "转换样条曲线：通过点的样条曲线变为相同的控制点样条曲线，或控制点样条曲线变为通过点的样条曲线"
 
@@ -4837,7 +4837,7 @@ msgstr "创建组"
 msgid "Create Group (GP): select model elements, or a view's detail lines, regions, notes and dimensions; of a mixed selection, it asks which kind to group"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:726
+#: crates/ui-egui/src/draw.rs:727
 msgid "Create Group (GP): the selected detail lines, filled regions, notes and dimensions made one detail group"
 msgstr ""
 
@@ -5395,11 +5395,11 @@ msgstr ""
 msgid "Delete Type"
 msgstr "删除类型"
 
-#: crates/ui-egui/src/draw.rs:1128
+#: crates/ui-egui/src/draw.rs:1129
 msgid "Delete Vertex"
 msgstr "删除顶点"
 
-#: crates/ui-egui/src/draw.rs:1129
+#: crates/ui-egui/src/draw.rs:1130
 msgid "Delete Vertex: click a polyline's corner or a spline's point to take it out"
 msgstr "删除顶点：单击多段线的角点或样条曲线的点将其删除"
 
@@ -5566,7 +5566,7 @@ msgid "Detach Top/Base: the tops and bases of the walls and columns their own ag
 msgstr ""
 
 #: crates/core/src/commands.rs:16461
-#: crates/ui-egui/src/draw.rs:693
+#: crates/ui-egui/src/draw.rs:694
 #: crates/ui-egui/src/editor/document.rs:645
 #: crates/ui-egui/src/structure.rs:111
 msgid "Detail"
@@ -5576,11 +5576,11 @@ msgstr "详图"
 msgid "Detail (DD): the detail drawing of the selected reinforced beams, columns, footings or floors: elevation or plan, tagged bars, sections and steel list"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:718
+#: crates/ui-egui/src/draw.rs:719
 msgid "Detail Group"
 msgstr "详图组"
 
-#: crates/ui-egui/src/draw.rs:717
+#: crates/ui-egui/src/draw.rs:718
 msgid "Detail Group: click to place the group on the Options Bar"
 msgstr "详图组：单击以放置选项栏中的组"
 
@@ -5610,11 +5610,11 @@ msgid "Detail Levels"
 msgstr "详细程度"
 
 #: crates/core/src/commands.rs:2929
-#: crates/ui-egui/src/draw.rs:698
+#: crates/ui-egui/src/draw.rs:699
 msgid "Detail Line"
 msgstr "详图线"
 
-#: crates/ui-egui/src/draw.rs:695
+#: crates/ui-egui/src/draw.rs:696
 msgid "Detail Line (DL): each click makes a line from the one before, in the Options Bar's line style; the Draw panel has the other shapes"
 msgstr "详图线 (DL)：每次单击都从上一点画一条线，使用选项栏中的线样式；绘制面板中有其他形状"
 
@@ -9143,7 +9143,7 @@ msgid "Instances of {} are placed in the family: delete them first."
 msgstr "族中已放置 {} 的实例：请先删除它们。"
 
 #: crates/core/src/import.rs:1806
-#: crates/ui-egui/src/draw.rs:703
+#: crates/ui-egui/src/draw.rs:704
 msgid "Insulation"
 msgstr "保温层"
 
@@ -9155,7 +9155,7 @@ msgstr "隔热层宽度"
 msgid "Insulation:"
 msgstr "绝缘层："
 
-#: crates/ui-egui/src/draw.rs:702
+#: crates/ui-egui/src/draw.rs:703
 msgid "Insulation: batt insulation drawn along each line, its width on the Options Bar"
 msgstr "隔热层：沿每条线绘制的毡状隔热层，宽度在选项栏中设置"
 
@@ -9240,7 +9240,7 @@ msgstr "独立基础 (FI)：单击基础的位置"
 msgid "It can't be offset by so much: an arc or a circle would close up."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1071
+#: crates/ui-egui/src/draw.rs:1072
 msgid "It can't be offset: give a distance, and pick a line, an arc, a polyline or a circle."
 msgstr "无法偏移：请输入距离，并拾取直线、圆弧、多段线或圆。"
 
@@ -12283,7 +12283,7 @@ msgstr "距表面偏移："
 msgid "Offset takes reference planes and reference lines: edit a form's sketch to offset its lines."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:383
+#: crates/ui-egui/src/draw.rs:384
 #: crates/ui-egui/src/editor/modify.rs:519
 #: crates/ui-egui/src/lib.rs:6841
 #: crates/ui-egui/src/lib.rs:7134
@@ -12352,7 +12352,7 @@ msgstr ""
 msgid "Only a parameter that labels a dimension, and that no formula works out, can be locked."
 msgstr "只有标记了尺寸标注且不由公式计算的参数才能锁定。"
 
-#: crates/ui-egui/src/draw.rs:1185
+#: crates/ui-egui/src/draw.rs:1186
 msgid "Only a polyline or a spline takes a vertex, and a line keeps its two ends."
 msgstr "只有多段线和样条曲线可以添加顶点，直线保留其两个端点。"
 
@@ -13190,11 +13190,11 @@ msgstr "拾取路径：拾取参照平面、参照线或形状的边：沿其绘
 msgid "Pick Point and Specify"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:351
+#: crates/ui-egui/src/draw.rs:352
 msgid "Pick Walls"
 msgstr "拾取墙"
 
-#: crates/ui-egui/src/draw.rs:350
+#: crates/ui-egui/src/draw.rs:351
 msgid "Pick Walls: a boundary line along each wall clicked"
 msgstr "拾取墙：沿每面单击的墙绘制一条边界线"
 
@@ -13446,7 +13446,7 @@ msgstr ""
 msgid "Pick the element's highlighted edge to move and turn onto the reference."
 msgstr "拾取图元上要移动并旋转到参照上的高亮边。"
 
-#: crates/ui-egui/src/draw.rs:639
+#: crates/ui-egui/src/draw.rs:640
 msgid "Pick the first line to round."
 msgstr "拾取要倒圆角的第一条线。"
 
@@ -13486,7 +13486,7 @@ msgstr "拾取下一个参照或端点。"
 msgid "Pick the second line, on the part to keep."
 msgstr "在要保留的部分上拾取第二条线。"
 
-#: crates/ui-egui/src/draw.rs:640
+#: crates/ui-egui/src/draw.rs:641
 msgid "Pick the second line."
 msgstr "拾取第二条线。"
 
@@ -14528,7 +14528,7 @@ msgstr "径向尺寸标注：拾取形状草图中的圆或圆弧，然后单击
 msgid "Radial Dimension: pick a round column, a curved wall, a circle or an arc, then click where the radius goes"
 msgstr "径向尺寸标注：拾取圆柱、弧形墙、圆或圆弧，然后单击半径所在位置"
 
-#: crates/ui-egui/src/draw.rs:375
+#: crates/ui-egui/src/draw.rs:376
 #: crates/ui-egui/src/editor/sketch.rs:1627
 #: crates/ui-egui/src/editor.rs:1177
 msgid "Radius"
@@ -14538,7 +14538,7 @@ msgstr "半径"
 msgid "Radius Symbol"
 msgstr "半径符号"
 
-#: crates/ui-egui/src/draw.rs:373
+#: crates/ui-egui/src/draw.rs:374
 msgid "Radius:"
 msgstr "半径："
 
@@ -15144,11 +15144,11 @@ msgid "Repeat the stair on every level on the way up, each storey with as many r
 msgstr ""
 
 #: crates/core/src/commands.rs:2837
-#: crates/ui-egui/src/draw.rs:723
+#: crates/ui-egui/src/draw.rs:724
 msgid "Repeating Detail"
 msgstr "重复详图"
 
-#: crates/ui-egui/src/draw.rs:721
+#: crates/ui-egui/src/draw.rs:722
 msgid "Repeating Detail: click its start and end; the group on the Options Bar repeats along it every spacing"
 msgstr "重复详图：单击起点和终点；选项栏中的组沿其按间距重复"
 
@@ -15421,11 +15421,11 @@ msgstr ""
 msgid "Revision"
 msgstr "修订"
 
-#: crates/ui-egui/src/draw.rs:710
+#: crates/ui-egui/src/draw.rs:711
 msgid "Revision Cloud"
 msgstr "修订云线"
 
-#: crates/ui-egui/src/draw.rs:708
+#: crates/ui-egui/src/draw.rs:709
 msgid "Revision Cloud: a cloud round what changed, of the revision on the Options Bar; a rectangle by default, any shape from the Draw panel"
 msgstr "修订云线：围绕更改处的云线，属于选项栏中的修订；默认为矩形，也可用绘制面板中的任意形状"
 
@@ -15433,7 +15433,7 @@ msgstr "修订云线：围绕更改处的云线，属于选项栏中的修订；
 msgid "Revision {}, changed {}"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:744
+#: crates/ui-egui/src/draw.rs:745
 msgid "Revision:"
 msgstr "修订："
 
@@ -16739,7 +16739,7 @@ msgstr "显示环境阴影"
 msgid "Show Border"
 msgstr "显示边框"
 
-#: crates/ui-egui/src/draw.rs:380
+#: crates/ui-egui/src/draw.rs:381
 msgid "Show Centre"
 msgstr "显示中心"
 
@@ -16895,7 +16895,7 @@ msgstr "侧"
 msgid "Sides"
 msgstr "侧面"
 
-#: crates/ui-egui/src/draw.rs:369
+#: crates/ui-egui/src/draw.rs:370
 msgid "Sides:"
 msgstr "边数："
 
@@ -17417,7 +17417,7 @@ msgstr ""
 msgid "Split Element: click a line of the sketch where to split it"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1023
+#: crates/ui-egui/src/draw.rs:1024
 #: crates/ui-egui/src/editor/modify.rs:1489
 msgid "Split between the line's ends."
 msgstr "请在线的两端之间拆分。"
@@ -18162,7 +18162,7 @@ msgstr "切点"
 msgid "Tangent End Arc"
 msgstr "相切-端点弧"
 
-#: crates/ui-egui/src/draw.rs:429
+#: crates/ui-egui/src/draw.rs:430
 msgid "Tangent End Arc starts at the end of a line: click one."
 msgstr "相切-端点弧从一条线的端点开始：请单击一个端点。"
 
@@ -18360,7 +18360,7 @@ msgstr "纹理横向偏移"
 msgid "Texture Offset Up"
 msgstr "纹理纵向偏移"
 
-#: crates/ui-egui/src/draw.rs:580
+#: crates/ui-egui/src/draw.rs:581
 msgid "That can't be drawn: an arc's radius is at least half the distance between its ends, and a centre-ends arc turns less than 180°."
 msgstr "无法绘制：圆弧的半径至少为其两端距离的一半，圆心-端点弧的转角小于 180°。"
 
@@ -18465,7 +18465,7 @@ msgstr ""
 msgid "The agent gave no answer."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:916
+#: crates/ui-egui/src/draw.rs:917
 msgid "The arc doesn't fit: pick two straight lines that meet at an angle, long enough for it."
 msgstr "圆弧放不下：请拾取两条以一定角度相交、且足够长的直线。"
 
@@ -18693,7 +18693,7 @@ msgstr ""
 msgid "The lines are shown in red."
 msgstr "这些线以红色显示。"
 
-#: crates/ui-egui/src/draw.rs:1099
+#: crates/ui-egui/src/draw.rs:1100
 #: crates/ui-egui/src/editor/modify.rs:1475
 msgid "The lines don't meet: they're parallel, or an arc's circle misses the other."
 msgstr "两条线不相交：它们平行，或圆弧所在的圆与另一条线不相交。"
@@ -20999,7 +20999,7 @@ msgstr "宽度 (mm)"
 msgid "Width Factor"
 msgstr "宽度系数"
 
-#: crates/ui-egui/src/draw.rs:738
+#: crates/ui-egui/src/draw.rs:739
 #: crates/ui-egui/src/lib.rs:6844
 #: crates/ui-egui/src/lib.rs:6880
 #: crates/ui-egui/src/lib.rs:6933
@@ -21352,7 +21352,7 @@ msgstr "`{}` 不是有效的高度"
 #: crates/ui-egui/src/draw.rs:299
 #: crates/ui-egui/src/draw.rs:300
 #: crates/ui-egui/src/draw.rs:301
-#: crates/ui-egui/src/draw.rs:847
+#: crates/ui-egui/src/draw.rs:848
 #: crates/ui-egui/src/properties.rs:858
 #: crates/ui-egui/src/properties.rs:3054
 #: crates/ui-egui/src/properties.rs:3188
