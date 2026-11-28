@@ -94,6 +94,17 @@ model against ([views and graphics](views-and-graphics.md)); in a plan the view 
 Revit has a tab of its own for them in Visibility/Graphics, and Object Styles no row). The graphics card draws them as the
 processor does (`Mesh::dots`, the same every so many points, [the 3D plan](../3d-acceleration-plan.md)). The wireframe style leaves them out.
 
+A placed scan has a `transparency`, percent, and `visible` (Properties' Graphics group: a slider, set once let go as one undo
+step, and a check box; `modify` sets both). A view's own transparency for it (Visibility/Graphics, by element or the category)
+counts too, the more of the two (`Scan::alpha`). A scan seen through is drawn as a surface seen through is, after everything
+opaque: its points nearer than what is opaque there, the nearest of them and of the surfaces seen through holding the pixel,
+blended over what is behind as much as the view lets show; it still picks as its element. Eye-dome lighting shades only opaque
+points, and hidden line draws every scan opaque, as it draws glass. On the card its points follow the rest of `Mesh::dots`
+(`clear_dots_from`) and its index's nodes go with them (`Mesh::clear_owners`), both drawn in the pass seen through
+(`fs_dot_clear`, `vs_node_clear`); the compute pass draws only opaque ones. A scan turned off (`visible: false`) is in no view:
+no 3D view, section or plan draws or streams it, and nothing snaps to it; the Project Browser's Point Clouds still selects it,
+to turn it on again.
+
 A section's or an elevation's picture is the same rasteriser with a `Clip`, and `Scene::dots` keeps a point as `raster` keeps a
 pixel: between the line and the far clip, inside the crop. A plan draws what its view range sees, from the cut plane down to
 the view depth (`render::scans`, under everything else), from above: each point a dot `DOT` pixels wide in its colour or the

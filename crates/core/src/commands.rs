@@ -4814,6 +4814,9 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             }
         }
         Element::PointCloud(pc) => {
+            // Shown at their defaults too, to be set by modify.
+            extra.insert("transparency".into(), json!(pc.transparency));
+            extra.insert("visible".into(), json!(pc.visible));
             if let Some(cloud) = m.clouds.get(&pc.cloud) {
                 extra.insert("points".into(), json!(cloud.len()));
                 extra.insert("source".into(), json!(cloud.source()));
@@ -10507,7 +10510,7 @@ fn point_cloud(s: &mut Session, p: &Value) -> R {
     if acquired.is_some() {
         m.set_site(site);
     }
-    let id = m.insert(Element::PointCloud(PointCloud { cloud: name.clone(), level, at, offset, angle }));
+    let id = m.insert(Element::PointCloud(PointCloud { cloud: name.clone(), level, at, offset, angle, transparency: 0, visible: true }));
     Ok(json!({"id": id, "cloud": name, "points": points, "read": read, "origin": origin, "acquired": acquired, "index": index}))
 }
 

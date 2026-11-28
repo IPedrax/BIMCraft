@@ -684,7 +684,7 @@ fn cloud_point(m: &Model, level: Id, p: P2, reach: f64, look: &Look) -> Option<P
     m.elements
         .iter()
         .filter_map(|(&id, e)| match e {
-            Element::PointCloud(pc) if look.shows(id) => Some(pc),
+            Element::PointCloud(pc) if pc.visible && look.shows(id) => Some(pc),
             _ => None,
         })
         .filter_map(|pc| {
