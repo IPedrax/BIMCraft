@@ -3070,7 +3070,7 @@ msgstr "Poligono circoscritto: clicca il centro, poi il punto medio di un lato; 
 msgid "Class"
 msgstr ""
 
-#: crates/ui-egui/src/style.rs:492
+#: crates/ui-egui/src/style.rs:498
 msgid "Classic"
 msgstr "Classico"
 
@@ -14803,7 +14803,7 @@ msgstr "Punto di riferimento"
 msgid "Reference Tower"
 msgstr "Torre di riferimento"
 
-#: crates/ui-egui/src/style.rs:493
+#: crates/ui-egui/src/style.rs:499
 msgid "Refined"
 msgstr "Raffinato"
 
