@@ -1672,6 +1672,13 @@ pub struct PointCloud {
     pub offset: f64,
     #[serde(default)]
     pub angle: f64,
+    /// How much of what lies behind it shows through its points in the 3D view, percent: 0 (opaque) to 100. A view's own
+    /// transparency for it (Visibility/Graphics) counts too, the more of the two.
+    #[serde(default, skip_serializing_if = "is_clear")]
+    pub transparency: u8,
+    /// Whether any view shows it: off, no view draws it and nothing snaps to it, until it is on again.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub visible: bool,
 }
 
 /// A CAD drawing placed, Revit's import: the project's `cad`, its point `origin` (in its own units) on `at` on `level`, each of
@@ -10725,6 +10732,9 @@ impl Model {
                 point(&format!("{who} at"), pc.at)?;
                 coord(&format!("{who} offset"), pc.offset)?;
                 coord(&format!("{who} angle"), pc.angle)?;
+                if pc.transparency > 100 {
+                    return Err(format!("{who}: transparency is a percent, 0 to 100, not {}", pc.transparency));
+                }
             }
             Element::ProjectInfo(info) => {
                 info.check(&who)?;

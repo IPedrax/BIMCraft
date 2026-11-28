@@ -457,6 +457,8 @@ pub struct Gpu {
     wires_tinted: wgpu::RenderPipeline,
     /// A scan's points, in the opaque surfaces' targets.
     dots: wgpu::RenderPipeline,
+    dots_clear: wgpu::RenderPipeline,
+    node_clear_pipeline: wgpu::RenderPipeline,
     group0: wgpu::BindGroupLayout,
     group1: wgpu::BindGroupLayout,
     group2: wgpu::BindGroupLayout,
@@ -835,8 +837,11 @@ fn surfaces(
             let corners = mesh.cube.start as u32..mesh.cube.end as u32;
             draws.push((false, Draw::Copies { corners, from: From::StandIns, copies: 0..boxes }));
         }
-        if !clear && !mesh.dots.is_empty() {
-            draws.push((false, Draw::Dots(0..mesh.dots.len())));
+        // The scans' points: those seen through with the surfaces seen through.
+        let from = mesh.clear_dots_from.min(mesh.dots.len());
+        let dots = if clear { from..mesh.dots.len() } else { 0..from };
+        if !dots.is_empty() {
+            draws.push((clear, Draw::Dots(dots)));
         }
     }
     draws
@@ -1121,8 +1126,25 @@ impl Gpu {
         let dot_attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Uint32, 2 => Uint32];
         let dot_layout =
             wgpu::VertexBufferLayout { array_stride: DOT, step_mode: wgpu::VertexStepMode::Instance, attributes: &dot_attributes };
-        let dots =
-            pipeline("bimcraft-3d-dots", &surface_layout, "vs_dot", "fs_dot", &[Some(dot_layout)], &[target(COLOR), target(IDS)], true);
+        let dots = pipeline(
+            "bimcraft-3d-dots",
+            &surface_layout,
+            "vs_dot",
+            "fs_dot",
+            &[Some(dot_layout.clone())],
+            &[target(COLOR), target(IDS)],
+            true,
+        );
+        // A scan's points the view sees through, with the surfaces seen through: reading the opaque depth.
+        let dots_clear = pipeline(
+            "bimcraft-3d-dots-clear",
+            &targets_layout,
+            "vs_dot",
+            "fs_dot_clear",
+            &[Some(dot_layout)],
+            &[target(COLOR), target(CLEAR_IDS)],
+            true,
+        );
         // The nodes of scans' indexes: a point in 12 bytes, and the node's numbers bound at its slot for each draw.
         let node_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("bimcraft-3d-node"),
@@ -1141,8 +1163,25 @@ impl Gpu {
         let node_attributes = wgpu::vertex_attr_array![0 => Uint32, 1 => Uint32, 2 => Uint32];
         let node_vertices =
             wgpu::VertexBufferLayout { array_stride: NODE, step_mode: wgpu::VertexStepMode::Instance, attributes: &node_attributes };
-        let node_pipeline =
-            pipeline("bimcraft-3d-nodes", &nodes_layout, "vs_node", "fs_dot", &[Some(node_vertices)], &[target(COLOR), target(IDS)], true);
+        let node_pipeline = pipeline(
+            "bimcraft-3d-nodes",
+            &nodes_layout,
+            "vs_node",
+            "fs_dot",
+            &[Some(node_vertices.clone())],
+            &[target(COLOR), target(IDS)],
+            true,
+        );
+        let nodes_clear_layout = layout("bimcraft-3d-nodes-clear", &[Some(&group0), Some(&group1), Some(&node_layout)]);
+        let node_clear_pipeline = pipeline(
+            "bimcraft-3d-nodes-clear",
+            &nodes_clear_layout,
+            "vs_node_clear",
+            "fs_dot_clear",
+            &[Some(node_vertices)],
+            &[target(COLOR), target(CLEAR_IDS)],
+            true,
+        );
         let align = u64::from(limits.min_uniform_buffer_offset_alignment.max(1));
         let stride = NODE_PARAMS.div_ceil(align) * align;
         // Eye-dome lighting's nearest depth, found over the opaque depth.
@@ -1205,6 +1244,7 @@ impl Gpu {
             wires,
             wires_tinted,
             dots,
+            dots_clear,
             group0,
             group1,
             group2,
@@ -1213,6 +1253,7 @@ impl Gpu {
             caps: None,
             nodes: Nodes::new(NODE_BYTES.min(limits.max_buffer_size.saturating_mul(4)), stride),
             node_pipeline,
+            node_clear_pipeline,
             node_layout,
             raster,
             near,
@@ -1705,7 +1746,10 @@ impl Gpu {
         // The view: scaled so that a mm is as many pixels in clip space as in the picture, and the mesh's depth is 0 to 1.
         let view = mesh.view(cam);
         let (width, height) = (w as f32, h as f32);
-        let through = up.clear_from < up.count || mesh.shapes.iter().any(|s| s.clear_from < s.vertices.end && !s.instances.is_empty());
+        // A scan seen through is too: its points, and its nodes.
+        let through = up.clear_from < up.count
+            || mesh.shapes.iter().any(|s| s.clear_from < s.vertices.end && !s.instances.is_empty())
+            || !mesh.clear_owners.is_empty();
         let mut globals = Words::new();
         // In perspective, a mm a mm in front of the eye: the focal length.
         let across = view.perspective.map_or(view.scale, |p| p.focal);
@@ -1841,6 +1885,10 @@ impl Gpu {
             self.nodes.in_targets.clear();
         }
         self.nodes.in_targets.extend(node_draws.iter().copied());
+        // Each node at its slot of the nodes' numbers, those of scans seen through apart: drawn with the surfaces seen through.
+        let seen_through = |key: &crate::stream::Key| self.nodes.held.get(key).is_some_and(|n| mesh.clear_owners.contains(&n.owner));
+        type Slotted = Vec<(usize, crate::stream::Key)>;
+        let (clear_nodes, opaque_nodes): (Slotted, Slotted) = node_draws.iter().copied().enumerate().partition(|(_, k)| seen_through(k));
         // The points by a compute pass where the card has it and this frame can (`raster.rs`): no more owners than it has slots,
         // and every buffer one a shader may read; else as quads.
         let mut owners: Vec<u32> = Vec::new();
@@ -1857,15 +1905,15 @@ impl Gpu {
             && let Some(mesh_owners) = if dot_draws.is_empty() { Some(Vec::new()) } else { raster.dot_owners(mesh).map(<[u32]>::to_vec) }
         {
             owners = mesh_owners;
-            for key in &node_draws {
+            for (_, key) in &opaque_nodes {
                 if let Some(n) = self.nodes.held.get(key)
                     && !owners.contains(&n.owner)
                 {
                     owners.push(n.owner);
                 }
             }
-            by_compute =
-                owners.len() <= raster::SLOTS && node_draws.iter().all(|k| self.nodes.held.get(k).is_none_or(|n| n.points.is_some()));
+            by_compute = owners.len() <= raster::SLOTS
+                && opaque_nodes.iter().all(|(_, k)| self.nodes.held.get(k).is_none_or(|n| n.points.is_some()));
             for range in if by_compute { &dot_draws[..] } else { &[] } {
                 for (k, part) in spans(up.dots.per, range.start as u64..range.end as u64) {
                     match up.dots.buffers.get(k).and_then(Option::as_ref).and_then(|b| raster.bind_points(device, b)) {
@@ -1875,7 +1923,7 @@ impl Gpu {
                 }
             }
         }
-        if !by_compute {
+        if !by_compute || !clear_nodes.is_empty() {
             self.nodes.write_params(device, queue, &self.node_layout, &node_draws);
         }
         let complete = matches!(up.progress, Some((_, _, Stage::Exact { done, total })) if done >= total);
@@ -1907,7 +1955,8 @@ impl Gpu {
         for (clear, color, ids, z) in
             [(false, &targets.color, &targets.ids, &targets.depth), (true, &targets.clear_color, &targets.clear_ids, &targets.clear_depth)]
         {
-            if (clear && !through) || (!first && !draws.iter().any(|(c, _)| *c == clear) && (clear || node_draws.is_empty())) {
+            let nodes_here = if clear { &clear_nodes } else { &opaque_nodes };
+            if (clear && !through) || (!first && !draws.iter().any(|(c, _)| *c == clear) && nodes_here.is_empty()) {
                 continue;
             }
             let attachment = |view| wgpu::RenderPassColorAttachment {
@@ -1938,6 +1987,7 @@ impl Gpu {
                 let pipeline = match draw {
                     Draw::Own(_) => own,
                     Draw::Copies { .. } => copies,
+                    Draw::Dots(_) if clear => &self.dots_clear,
                     Draw::Dots(_) => &self.dots,
                 };
                 if set != Some(pipeline as *const wgpu::RenderPipeline) {
@@ -1983,7 +2033,7 @@ impl Gpu {
                         }
                     }
                     // Drawn by the compute pass after this one.
-                    Draw::Dots(_) if by_compute => {}
+                    Draw::Dots(_) if by_compute && !clear => {}
                     Draw::Dots(range) => {
                         for (k, part) in spans(up.dots.per, range.start as u64..range.end as u64) {
                             if let Some(Some(buffer)) = up.dots.buffers.get(k) {
@@ -2006,15 +2056,18 @@ impl Gpu {
             }
             // The nodes of scans' indexes, after the mesh's own points and cut as theirs are: all of them in a picture's first
             // part, else those not in the targets yet, drawn over what is there.
-            if !clear
-                && !by_compute
-                && let Some((_, _, params)) = self.nodes.params.as_ref().filter(|_| !node_draws.is_empty())
+            // Those of scans seen through, with what is seen through: reading the opaque depth, their numbers bound third.
+            if (clear || !by_compute)
+                && let Some((_, _, params)) = self.nodes.params.as_ref().filter(|_| !nodes_here.is_empty())
             {
-                pass.set_pipeline(&self.node_pipeline);
+                pass.set_pipeline(if clear { &self.node_clear_pipeline } else { &self.node_pipeline });
                 pass.set_bind_group(0, &bind, &[]);
-                for (slot, key) in node_draws.iter().enumerate() {
-                    let Some(node) = self.nodes.held.get(key) else { continue };
-                    pass.set_bind_group(1, params, &[(slot as u64 * self.nodes.stride) as u32]);
+                if clear {
+                    pass.set_bind_group(1, &targets.bind, &[]);
+                }
+                for &(slot, key) in nodes_here {
+                    let Some(node) = self.nodes.held.get(&key) else { continue };
+                    pass.set_bind_group(if clear { 2 } else { 1 }, params, &[(slot as u64 * self.nodes.stride) as u32]);
                     pass.set_vertex_buffer(0, node.buffer.slice(..));
                     pass.draw(0..6, 0..node.count);
                 }
@@ -2038,7 +2091,7 @@ impl Gpu {
                         mesh: true,
                     })
                     .collect();
-                for key in &node_draws {
+                for (_, key) in &opaque_nodes {
                     if let Some(n) = self.nodes.held.get(key)
                         && let Some(points) = &n.points
                     {
@@ -3585,6 +3638,73 @@ floor {}"#,
             // A node's points are 16-bit places in its box: a pixel here and there lands on its neighbour.
             assert!(one * 50 <= both, "{one} red pixels in one picture only, {both} in both");
         }
+    }
+
+    #[test]
+    fn the_card_draws_a_scan_the_view_sees_through_as_the_processor_does_its_points_and_its_nodes() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's picture is not compared");
+            return;
+        };
+        let mut s = sample();
+        let scan = scanned(&mut s);
+        s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"roofs": {"hidden": true}}})).unwrap();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let flat = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        let cam = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..flat }, &look);
+        for clear in [50, 100] {
+            s.execute("modify", &serde_json::json!({"id": scan, "transparency": clear})).unwrap();
+            draws_through(&mut gpu, &s, &[], flat);
+            draws_through(&mut gpu, &s, &[], cam);
+            draws_through(&mut gpu, &s, &[(scan, Rgb(0, 120, 215))], flat);
+        }
+        // With a wall seen through too, the nearer of the two over what is opaque.
+        s.execute("modify", &serde_json::json!({"id": scan, "transparency": 50})).unwrap();
+        s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"walls": {"transparency": 60}}})).unwrap();
+        draws_through(&mut gpu, &s, &[], flat);
+        s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"walls": {"transparency": 0}}})).unwrap();
+        // A click on a point of it picks it, where the processor's picture does.
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let mesh = Mesh::new(&scene, &look).unwrap();
+        let cpu = scene.render_in(&flat, &[], &look);
+        let mut on = 0;
+        for y in (0..480).step_by(3) {
+            for x in (0..640).step_by(3) {
+                let (x, y) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
+                if cpu.pick(x, y) == Some(scan) {
+                    on += 1;
+                    assert_eq!(mesh.pick(&flat, &[], x, y).map(|h| h.id), Some(scan), "({x}, {y})");
+                }
+            }
+        }
+        assert!(on > 20, "{on}");
+        // The nodes of an index seen through, drawn with what is seen through.
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = sample();
+        crate::stream::testing::indexed_scan(&mut s, dir.path(), [4000.0, 3000.0]);
+        let id = s.model.elements.iter().rev().find(|(_, e)| e.category() == "pointcloud").map(|(id, _)| *id).unwrap();
+        s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"roofs": {"hidden": true}}})).unwrap();
+        s.execute("graphic_display_options", &serde_json::json!({"eye_dome": false})).unwrap();
+        s.execute("modify", &serde_json::json!({"id": id, "transparency": 50})).unwrap();
+        let model = Arc::clone(&s.model);
+        let (scene, look) = (Scene::new(&model), Look::of_3d(&model));
+        let far = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        let near = Camera { scale: far.scale * 3.0, target: [6000.0, 3000.0, 1500.0], ..far };
+        let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+        let mut stream = crate::stream::Stream::default();
+        let top = settled(&mut gpu, &mesh, &near);
+        stream_all(&mut gpu, &mut stream, &model, &mesh, near);
+        assert!(stream.wanted().iter().all(|k| gpu.has_node(k)));
+        let card = settled(&mut gpu, &mesh, &near);
+        let detail = bimcraft_core::view3d::scan_detail(&model, &near, &look, 10_000_000, true);
+        let cpu = scene.render_detailed(&near, &[], &look, &detail);
+        let far_apart = |a: &[u8; 4], b: &[u8; 4]| a[..3].iter().zip(&b[..3]).any(|(x, y)| x.abs_diff(*y) > 6);
+        let (card, cpu, top) = (card.as_chunks::<4>().0, cpu.rgba.as_chunks::<4>().0, top.as_chunks::<4>().0);
+        // The nodes change many pixels of the top's picture, and the card's are the processor's but for a 16-bit place here and there.
+        let added = card.iter().zip(top).filter(|(a, b)| far_apart(a, b)).count();
+        let wrong = card.iter().zip(cpu).filter(|(a, b)| far_apart(a, b)).count();
+        assert!(added > 500, "the nodes add points: {added}");
+        assert!(wrong * 20 <= added, "{wrong} pixels differ from the processor's, {added} the nodes changed");
     }
 
     #[test]
