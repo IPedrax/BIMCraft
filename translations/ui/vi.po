@@ -109,7 +109,7 @@ msgstr "3D"
 msgid "3D Models"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:563
+#: crates/ui-egui/src/browser.rs:566
 #: crates/ui-egui/src/lib.rs:5705
 #: crates/ui-egui/src/properties.rs:2439
 msgid "3D View"
@@ -123,7 +123,7 @@ msgstr "Khung nhìn 3D: {3D}"
 msgid "3D View: {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:617
+#: crates/ui-egui/src/browser.rs:620
 #: crates/ui-egui/src/editor/document.rs:1280
 #: crates/ui-egui/src/properties.rs:2024
 msgid "3D Views"
@@ -656,7 +656,7 @@ msgid "Acquire Coordinates"
 msgstr ""
 
 #: crates/ui-egui/src/cad.rs:128
-#: crates/ui-egui/src/clouds.rs:122
+#: crates/ui-egui/src/clouds.rs:132
 msgid "Acquire coordinates from it"
 msgstr ""
 
@@ -1801,18 +1801,18 @@ msgid "Auto"
 msgstr "Tự động"
 
 #: crates/ui-egui/src/cad.rs:125
-#: crates/ui-egui/src/clouds.rs:119
+#: crates/ui-egui/src/clouds.rs:129
 #: crates/ui-egui/src/links.rs:28
 msgid "Auto - By Shared Coordinates"
 msgstr ""
 
 #: crates/ui-egui/src/cad.rs:121
-#: crates/ui-egui/src/clouds.rs:115
+#: crates/ui-egui/src/clouds.rs:125
 msgid "Auto - Center to Center"
 msgstr "Tự động - Tâm đến tâm"
 
 #: crates/ui-egui/src/cad.rs:123
-#: crates/ui-egui/src/clouds.rs:117
+#: crates/ui-egui/src/clouds.rs:127
 #: crates/ui-egui/src/links.rs:18
 msgid "Auto - Origin to Origin"
 msgstr "Tự động - Gốc đến gốc"
@@ -2516,7 +2516,7 @@ msgstr ""
 msgid "Callout: click two opposite corners of a fragment on a plan, a section or an elevation; a larger view of it is made at the Options Bar's scale, and its callout and boundary stay on this view"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:676
+#: crates/ui-egui/src/browser.rs:679
 #: crates/ui-egui/src/properties.rs:2009
 #: crates/ui-egui/src/properties.rs:2019
 msgid "Callouts"
@@ -2544,9 +2544,9 @@ msgstr "Camera: nhấp chỗ đặt mắt nhìn, rồi chỗ nó nhìn tới: m�
 #: crates/ui-egui/src/classification.rs:736
 #: crates/ui-egui/src/clipboard.rs:549
 #: crates/ui-egui/src/clipboard.rs:612
-#: crates/ui-egui/src/clouds.rs:138
-#: crates/ui-egui/src/clouds.rs:177
-#: crates/ui-egui/src/clouds.rs:324
+#: crates/ui-egui/src/clouds.rs:148
+#: crates/ui-egui/src/clouds.rs:187
+#: crates/ui-egui/src/clouds.rs:372
 #: crates/ui-egui/src/codes.rs:1687
 #: crates/ui-egui/src/coordinates.rs:1274
 #: crates/ui-egui/src/coordinates.rs:1358
@@ -2657,7 +2657,7 @@ msgstr ""
 msgid "Cancelled."
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:310
+#: crates/ui-egui/src/clouds.rs:358
 #: crates/ui-egui/src/export/worker.rs:221
 #: crates/ui-egui/src/opening.rs:114
 msgid "Cancelling…"
@@ -2776,7 +2776,7 @@ msgstr "Mặt bằng trần"
 msgid "Ceiling Plan: {}"
 msgstr "Mặt bằng trần: {}"
 
-#: crates/ui-egui/src/browser.rs:616
+#: crates/ui-egui/src/browser.rs:619
 #: crates/ui-egui/src/editor/document.rs:1279
 #: crates/ui-egui/src/properties.rs:2016
 msgid "Ceiling Plans"
@@ -3146,7 +3146,7 @@ msgstr "Xóa ghi đè"
 msgid "Clear Recent Files"
 msgstr "Xóa tệp gần đây"
 
-#: crates/ui-egui/src/browser.rs:320
+#: crates/ui-egui/src/browser.rs:322
 msgid "Clear the Search"
 msgstr "Xóa tìm kiếm"
 
@@ -4115,7 +4115,7 @@ msgstr ""
 msgid "Collaborate"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:470
+#: crates/ui-egui/src/browser.rs:473
 msgid "Collapse All"
 msgstr ""
 
@@ -4136,7 +4136,7 @@ msgstr ""
 msgid "Color"
 msgstr "Màu"
 
-#: crates/ui-egui/src/clouds.rs:364
+#: crates/ui-egui/src/clouds.rs:412
 msgid "Color Mode"
 msgstr ""
 
@@ -4193,7 +4193,7 @@ msgstr "Gộp với giai đoạn trước"
 msgid "Combine: what was made, taken down and shown in this phase goes to the neighbouring one, and this one goes"
 msgstr "Gộp: những gì được tạo, phá dỡ và hiển thị trong giai đoạn này chuyển sang giai đoạn kề bên, và giai đoạn này bị xóa"
 
-#: crates/ui-egui/src/browser.rs:295
+#: crates/ui-egui/src/browser.rs:297
 #: crates/ui-egui/src/settings.rs:1019
 msgid "Coming in a later version"
 msgstr "Sẽ có trong phiên bản sau"
@@ -4674,7 +4674,7 @@ msgstr "Mặt lõi: phía trong"
 msgid "Corner"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:818
+#: crates/ui-egui/src/browser.rs:821
 #: crates/ui-egui/src/curtain.rs:382
 #: crates/ui-egui/src/curtain.rs:569
 msgid "Corner Mullion"
@@ -4897,11 +4897,11 @@ msgstr "Tạo tham số…"
 msgid "Create Print Set"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:451
+#: crates/ui-egui/src/browser.rs:454
 msgid "Create Print Set of {}…"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:453
+#: crates/ui-egui/src/browser.rs:456
 msgid "Create Print Set…"
 msgstr ""
 
@@ -5322,7 +5322,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:2679
 #: crates/ui-egui/src/adaptive_editor.rs:806
-#: crates/ui-egui/src/clouds.rs:178
+#: crates/ui-egui/src/clouds.rs:188
 #: crates/ui-egui/src/codes.rs:1034
 #: crates/ui-egui/src/coordinates.rs:648
 #: crates/ui-egui/src/editor/document.rs:842
@@ -5382,11 +5382,11 @@ msgstr "Xóa kích thước"
 msgid "Delete Folder"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:167
+#: crates/ui-egui/src/clouds.rs:177
 msgid "Delete Index"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:776
+#: crates/ui-egui/src/browser.rs:779
 msgid "Delete Index…"
 msgstr ""
 
@@ -5456,7 +5456,7 @@ msgstr "Xóa hệ thống {}"
 msgid "Delete the checked assets, or the one picked; refused while something uses one"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:171
+#: crates/ui-egui/src/clouds.rs:181
 msgid "Delete the index of {}? Its file is deleted for good; the scan keeps the points the project holds, and Rebuild Index can't bring it back."
 msgstr ""
 
@@ -5525,7 +5525,7 @@ msgstr "Đã phá dỡ"
 msgid "Demolition"
 msgstr "Phá dỡ"
 
-#: crates/core/src/commands.rs:16938
+#: crates/core/src/commands.rs:16944
 msgid "Dependent"
 msgstr "Phụ thuộc"
 
@@ -5602,7 +5602,7 @@ msgstr "Tách đỉnh/chân"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:16728
+#: crates/core/src/commands.rs:16734
 #: crates/ui-egui/src/draw.rs:693
 #: crates/ui-egui/src/editor/document.rs:645
 #: crates/ui-egui/src/structure.rs:111
@@ -6223,7 +6223,7 @@ msgstr ""
 msgid "Dummy Script"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:600
+#: crates/ui-egui/src/browser.rs:603
 #: crates/ui-egui/src/materials.rs:372
 #: crates/ui-egui/src/publisher.rs:617
 #: crates/ui-egui/src/titleblocks.rs:667
@@ -6248,11 +6248,11 @@ msgstr "Nhân bản khung nhìn (DP): một mặt bằng mới của tầng này
 msgid "Duplicate View: open a plan first"
 msgstr "Nhân bản khung nhìn: hãy mở một mặt bằng trước"
 
-#: crates/ui-egui/src/browser.rs:602
+#: crates/ui-egui/src/browser.rs:605
 msgid "Duplicate as Dependent"
 msgstr "Nhân bản dạng phụ thuộc"
 
-#: crates/ui-egui/src/browser.rs:601
+#: crates/ui-egui/src/browser.rs:604
 msgid "Duplicate with Detailing"
 msgstr "Nhân bản kèm chi tiết"
 
@@ -6681,7 +6681,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:1648
 #: crates/ui-egui/src/canvas.rs:6389
-#: crates/ui-egui/src/clouds.rs:344
+#: crates/ui-egui/src/clouds.rs:392
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
 #: crates/ui-egui/src/coordinates.rs:1192
@@ -6731,7 +6731,7 @@ msgstr "Mặt đứng: {}"
 msgid "Elevations"
 msgstr "Mặt đứng"
 
-#: crates/ui-egui/src/browser.rs:636
+#: crates/ui-egui/src/browser.rs:639
 msgid "Elevations (Building Elevation)"
 msgstr "Mặt đứng (mặt đứng công trình)"
 
@@ -6896,7 +6896,7 @@ msgstr ""
 msgid "Every panel of this tab is hidden."
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:126
+#: crates/ui-egui/src/clouds.rs:136
 msgid "Every point goes in a file beside the project's, which views read as they come near; the project keeps a share of them"
 msgstr ""
 
@@ -6957,7 +6957,7 @@ msgstr ""
 msgid "Exit"
 msgstr "Thoát"
 
-#: crates/ui-egui/src/browser.rs:466
+#: crates/ui-egui/src/browser.rs:469
 msgid "Expand All"
 msgstr ""
 
@@ -7134,7 +7134,7 @@ msgstr ""
 msgid "Falls"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:852
+#: crates/ui-egui/src/browser.rs:855
 #: crates/ui-egui/src/editor/nested.rs:386
 #: crates/ui-egui/src/parameters.rs:698
 #: crates/ui-egui/src/start.rs:338
@@ -7459,7 +7459,7 @@ msgstr "Tìm"
 msgid "Find Again"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:773
+#: crates/ui-egui/src/browser.rs:776
 msgid "Find Index…"
 msgstr ""
 
@@ -7760,7 +7760,7 @@ msgstr ""
 msgid "Floor Plan: {}"
 msgstr "Mặt bằng tầng: {}"
 
-#: crates/ui-egui/src/browser.rs:615
+#: crates/ui-egui/src/browser.rs:618
 #: crates/ui-egui/src/editor/document.rs:1278
 #: crates/ui-egui/src/properties.rs:2011
 #: crates/ui-egui/src/properties.rs:2012
@@ -8104,7 +8104,7 @@ msgstr "Van cổng"
 msgid "Generic"
 msgstr "Chung"
 
-#: crates/ui-egui/src/browser.rs:818
+#: crates/ui-egui/src/browser.rs:821
 msgid "Generic Panel"
 msgstr ""
 
@@ -8538,7 +8538,7 @@ msgstr ""
 msgid "Hide annotation"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:374
+#: crates/ui-egui/src/clouds.rs:422
 msgid "High"
 msgstr ""
 
@@ -9219,7 +9219,7 @@ msgstr "Lớp cách nhiệt: vật liệu cách nhiệt dạng tấm vẽ dọc 
 msgid "Integer"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:344
+#: crates/ui-egui/src/clouds.rs:392
 msgid "Intensity"
 msgstr ""
 
@@ -9354,7 +9354,7 @@ msgid "Its Project Base Point on this project's, turned as the two base points a
 msgstr ""
 
 #: crates/ui-egui/src/cad.rs:126
-#: crates/ui-egui/src/clouds.rs:120
+#: crates/ui-egui/src/clouds.rs:130
 msgid "Its coordinates are the site's (a survey's): it goes where the active location puts them, turned to match"
 msgstr ""
 
@@ -9374,7 +9374,7 @@ msgstr ""
 msgid "Its middle on the project's origin"
 msgstr "Tâm của nó trùng gốc tọa độ dự án"
 
-#: crates/ui-egui/src/clouds.rs:116
+#: crates/ui-egui/src/clouds.rs:126
 msgid "Its middle on the project's origin and its foot on the level"
 msgstr "Tâm của nó trùng gốc tọa độ dự án và chân của nó trên tầng"
 
@@ -9458,7 +9458,7 @@ msgstr ""
 msgid "Keep Them"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:125
+#: crates/ui-egui/src/clouds.rs:135
 msgid "Keep full detail (index beside the project)"
 msgstr ""
 
@@ -9767,7 +9767,7 @@ msgstr "Chiều rộng chân"
 msgid "Legends"
 msgstr "Bảng chú thích"
 
-#: crates/ui-egui/src/browser.rs:339
+#: crates/ui-egui/src/browser.rs:341
 msgid "Legends are coming in a later version."
 msgstr "Bảng chú thích sẽ có trong phiên bản sau."
 
@@ -10086,7 +10086,7 @@ msgstr "Khung nhìn 3D liên kết: khung nhìn 3D bên cạnh mặt bằng này
 msgid "Linked File"
 msgstr "Tệp liên kết"
 
-#: crates/ui-egui/src/browser.rs:737
+#: crates/ui-egui/src/browser.rs:740
 msgid "Linked Models"
 msgstr "Mô hình liên kết"
 
@@ -10094,7 +10094,7 @@ msgstr "Mô hình liên kết"
 msgid "List"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:266
+#: crates/ui-egui/src/browser.rs:268
 msgid "List {}"
 msgstr "Danh sách {}"
 
@@ -10375,7 +10375,7 @@ msgstr ""
 msgid "Looking for sessions on this network…"
 msgstr "Đang tìm các phiên trên mạng này…"
 
-#: crates/ui-egui/src/clouds.rs:374
+#: crates/ui-egui/src/clouds.rs:422
 msgid "Low"
 msgstr ""
 
@@ -11463,7 +11463,7 @@ msgstr "KHÔNG KHÉP KÍN"
 #: crates/ui-egui/src/adaptive_editor.rs:665
 #: crates/ui-egui/src/adaptive_editor.rs:804
 #: crates/ui-egui/src/cad.rs:89
-#: crates/ui-egui/src/clouds.rs:98
+#: crates/ui-egui/src/clouds.rs:108
 #: crates/ui-egui/src/codes.rs:970
 #: crates/ui-egui/src/codes.rs:1049
 #: crates/ui-egui/src/coordinates.rs:621
@@ -11934,7 +11934,7 @@ msgstr "Không"
 msgid "None of the chosen codes has this section yet."
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:406
+#: crates/ui-egui/src/browser.rs:408
 msgid "None of these can be printed yet."
 msgstr ""
 
@@ -11950,7 +11950,7 @@ msgstr ""
 msgid "None: shared coordinates in metres, and no latitude or longitude. Choose one…"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:344
+#: crates/ui-egui/src/clouds.rs:392
 msgid "Normal"
 msgstr ""
 
@@ -12095,7 +12095,7 @@ msgstr ""
 msgid "Nothing has that ID or GUID: {}"
 msgstr "Không có gì có ID hoặc GUID đó: {}"
 
-#: crates/ui-egui/src/browser.rs:346
+#: crates/ui-egui/src/browser.rs:348
 msgid "Nothing here yet."
 msgstr "Chưa có gì ở đây."
 
@@ -12124,7 +12124,7 @@ msgstr ""
 msgid "Nothing is unused."
 msgstr "Không có gì chưa dùng."
 
-#: crates/ui-egui/src/browser.rs:346
+#: crates/ui-egui/src/browser.rs:348
 #: crates/ui-egui/src/editor/document.rs:2225
 #: crates/ui-egui/src/editor/types_dialog.rs:294
 msgid "Nothing matches the search."
@@ -12221,7 +12221,7 @@ msgstr ""
 #: crates/ui-egui/src/background_grid.rs:113
 #: crates/ui-egui/src/cad.rs:141
 #: crates/ui-egui/src/clipboard.rs:613
-#: crates/ui-egui/src/clouds.rs:139
+#: crates/ui-egui/src/clouds.rs:149
 #: crates/ui-egui/src/codes.rs:1688
 #: crates/ui-egui/src/coordinates.rs:1275
 #: crates/ui-egui/src/dimtypes.rs:318
@@ -12870,7 +12870,7 @@ msgstr ""
 msgid "Panel Schedule: {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:707
+#: crates/ui-egui/src/browser.rs:710
 msgid "Panel Schedules"
 msgstr ""
 
@@ -14018,8 +14018,8 @@ msgid "Point"
 msgstr ""
 
 #: crates/core/src/commands.rs:406
-#: crates/ui-egui/src/clouds.rs:88
-#: crates/ui-egui/src/clouds.rs:305
+#: crates/ui-egui/src/clouds.rs:98
+#: crates/ui-egui/src/clouds.rs:353
 #: crates/ui-egui/src/lib.rs:5862
 msgid "Point Cloud"
 msgstr "Đám mây điểm"
@@ -14042,7 +14042,7 @@ msgstr ""
 msgid "Point Cloud: laser scans (PTS, XYZ, PLY, LAS, LAZ or E57) brought into the project, one file or a survey's stations as one scan, drawn in the 3D view, plans and sections and snapped to"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:783
+#: crates/ui-egui/src/browser.rs:786
 #: crates/ui-egui/src/manage_links.rs:21
 msgid "Point Clouds"
 msgstr "Đám mây điểm"
@@ -14059,7 +14059,7 @@ msgstr ""
 msgid "Point angle to true north"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:153
+#: crates/ui-egui/src/clouds.rs:163
 msgid "Point cloud index"
 msgstr ""
 
@@ -14071,7 +14071,7 @@ msgstr ""
 msgid "Point cloud memory"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:69
+#: crates/ui-egui/src/clouds.rs:79
 msgid "Point clouds"
 msgstr "Đám mây điểm"
 
@@ -14145,7 +14145,7 @@ msgid "Position on Work Plane"
 msgstr ""
 
 #: crates/ui-egui/src/cad.rs:120
-#: crates/ui-egui/src/clouds.rs:114
+#: crates/ui-egui/src/clouds.rs:124
 #: crates/ui-egui/src/links.rs:94
 msgid "Positioning"
 msgstr "Định vị"
@@ -14250,7 +14250,7 @@ msgstr "Chính ({})"
 msgid "Print"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:518
+#: crates/ui-egui/src/browser.rs:521
 msgid "Print Set {}"
 msgstr ""
 
@@ -14492,7 +14492,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:864
-#: crates/core/src/commands.rs:11505
+#: crates/core/src/commands.rs:11511
 msgid "Property Line"
 msgstr ""
 
@@ -14523,7 +14523,7 @@ msgstr ""
 msgid "Publisher"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:461
+#: crates/ui-egui/src/browser.rs:464
 #: crates/ui-egui/src/lib.rs:5235
 msgid "Publisher…"
 msgstr ""
@@ -14732,11 +14732,11 @@ msgstr ""
 msgid "Reading the project"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:307
+#: crates/ui-egui/src/clouds.rs:274
 msgid "Reading {}"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:290
+#: crates/ui-egui/src/clouds.rs:274
 msgid "Reading {} was cancelled."
 msgstr ""
 
@@ -14766,8 +14766,16 @@ msgstr ""
 msgid "Rebar Weight"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:775
+#: crates/ui-egui/src/browser.rs:778
 msgid "Rebuild Index"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:339
+msgid "Rebuilding the index of {}"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:339
+msgid "Rebuilding the index of {} was cancelled."
 msgstr ""
 
 #: crates/ui-egui/src/start.rs:358
@@ -14818,7 +14826,7 @@ msgstr "Hình chữ nhật"
 msgid "Rectangle: four lines between two opposite corners"
 msgstr "Hình chữ nhật: bốn đường giữa hai góc đối diện"
 
-#: crates/ui-egui/src/browser.rs:818
+#: crates/ui-egui/src/browser.rs:821
 msgid "Rectangular Mullion"
 msgstr ""
 
@@ -14995,7 +15003,7 @@ msgstr "Cốt thép"
 msgid "Reinforcement Detail"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:716
+#: crates/ui-egui/src/browser.rs:719
 msgid "Reinforcement Details"
 msgstr ""
 
@@ -15015,7 +15023,7 @@ msgstr ""
 msgid "Relative"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:730
+#: crates/ui-egui/src/browser.rs:733
 #: crates/ui-egui/src/manage_links.rs:174
 msgid "Reload"
 msgstr "Nạp lại"
@@ -15024,7 +15032,7 @@ msgstr "Nạp lại"
 msgid "Reload 3D Model"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:737
+#: crates/ui-egui/src/browser.rs:740
 msgid "Reload All"
 msgstr "Nạp lại tất cả"
 
@@ -15045,7 +15053,7 @@ msgstr ""
 msgid "Reload Image"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:774
+#: crates/ui-egui/src/browser.rs:777
 msgid "Reload Index"
 msgstr ""
 
@@ -16266,7 +16274,7 @@ msgstr "Các trường trong bảng (theo thứ tự):"
 msgid "Schedules"
 msgstr "Bảng thống kê"
 
-#: crates/ui-egui/src/browser.rs:718
+#: crates/ui-egui/src/browser.rs:721
 msgid "Schedules/Quantities (all)"
 msgstr "Bảng thống kê/Khối lượng (tất cả)"
 
@@ -16323,7 +16331,7 @@ msgstr "Tìm tham số"
 msgid "Search scripts…"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:330
+#: crates/ui-egui/src/browser.rs:332
 msgid "Search the Project Browser"
 msgstr "Tìm trong trình duyệt dự án"
 
@@ -16332,7 +16340,7 @@ msgstr "Tìm trong trình duyệt dự án"
 msgid "Search:"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:323
+#: crates/ui-egui/src/browser.rs:325
 #: crates/ui-egui/src/editor/document.rs:2156
 #: crates/ui-egui/src/editor/types_dialog.rs:205
 #: crates/ui-egui/src/printsets.rs:169
@@ -16386,7 +16394,7 @@ msgstr ""
 msgid "Sections"
 msgstr "Mặt cắt"
 
-#: crates/ui-egui/src/browser.rs:636
+#: crates/ui-egui/src/browser.rs:639
 msgid "Sections (Building Section)"
 msgstr "Mặt cắt (mặt cắt công trình)"
 
@@ -16465,7 +16473,7 @@ msgid "Select All"
 msgstr ""
 
 #: crates/core/src/commands.rs:3944
-#: crates/ui-egui/src/browser.rs:802
+#: crates/ui-egui/src/browser.rs:805
 #: crates/ui-egui/src/context.rs:26
 #: crates/ui-egui/src/context.rs:107
 msgid "Select All Instances"
@@ -16825,7 +16833,7 @@ msgstr ""
 msgid "Sheets"
 msgstr "Bản vẽ"
 
-#: crates/ui-egui/src/browser.rs:534
+#: crates/ui-egui/src/browser.rs:537
 msgid "Sheets (all)"
 msgstr "Bản vẽ (tất cả)"
 
@@ -16939,8 +16947,8 @@ msgstr ""
 msgid "Show another view under this one"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:608
-#: crates/ui-egui/src/browser.rs:643
+#: crates/ui-egui/src/browser.rs:611
+#: crates/ui-egui/src/browser.rs:646
 msgid "Show as Underlay"
 msgstr ""
 
@@ -17464,7 +17472,7 @@ msgstr ""
 msgid "Spacing"
 msgstr "Khoảng cách"
 
-#: crates/ui-egui/src/clouds.rs:109
+#: crates/ui-egui/src/clouds.rs:119
 msgid "Spacing (mm)"
 msgstr "Khoảng cách (mm)"
 
@@ -17709,7 +17717,7 @@ msgstr "Cung đầu-cuối-bán kính"
 msgid "Start-End-Radius Arc: click its start, its end, then a point it passes through"
 msgstr "Cung đầu-cuối-bán kính: nhấp điểm đầu, điểm cuối, rồi một điểm mà nó đi qua"
 
-#: crates/ui-egui/src/clouds.rs:312
+#: crates/ui-egui/src/clouds.rs:360
 #: crates/ui-egui/src/opening.rs:116
 msgid "Starting"
 msgstr ""
@@ -18590,7 +18598,7 @@ msgstr ""
 msgid "The active location is set from the file's instead, so it lands on the project's origin"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:123
+#: crates/ui-egui/src/clouds.rs:133
 msgid "The active location is set from the scan's instead, so it lands on the project's origin"
 msgstr ""
 
@@ -18946,7 +18954,7 @@ msgstr "Dự án không có phương án thiết kế nào: Quản lý > Phươn
 msgid "The project has no families."
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:129
+#: crates/ui-egui/src/clouds.rs:139
 msgid "The project has no file yet: the index is kept beside the scan's file."
 msgstr ""
 
@@ -19749,7 +19757,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:876
-#: crates/core/src/commands.rs:11547
+#: crates/core/src/commands.rs:11553
 msgid "Toposolid"
 msgstr ""
 
@@ -20254,7 +20262,7 @@ msgstr ""
 msgid "Unit: {}"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:101
+#: crates/ui-egui/src/clouds.rs:111
 msgid "Units"
 msgstr "Đơn vị"
 
@@ -20304,7 +20312,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr ""
 
-#: crates/core/src/commands.rs:17286
+#: crates/core/src/commands.rs:17292
 msgid "Unnamed"
 msgstr "Chưa đặt tên"
 
@@ -20611,7 +20619,7 @@ msgstr ""
 msgid "Views"
 msgstr "Khung nhìn"
 
-#: crates/ui-egui/src/browser.rs:681
+#: crates/ui-egui/src/browser.rs:684
 #: crates/ui-egui/src/editor/document.rs:1273
 msgid "Views (all)"
 msgstr "Khung nhìn (tất cả)"
@@ -21063,7 +21071,7 @@ msgstr ""
 msgid "Where do the pasted elements go?"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:118
+#: crates/ui-egui/src/clouds.rs:128
 msgid "Where its file's coordinates put it, as the survey placed it"
 msgstr "Tại vị trí mà tọa độ trong tệp của nó xác định, như khi khảo sát đặt nó"
 
@@ -21509,7 +21517,7 @@ msgstr "`{}` không phải là chiều cao"
 msgid "`{}` is not a length"
 msgstr "`{}` không phải là chiều dài"
 
-#: crates/ui-egui/src/clouds.rs:212
+#: crates/ui-egui/src/clouds.rs:222
 #: crates/ui-egui/src/properties.rs:795
 #: crates/ui-egui/src/properties.rs:860
 #: crates/ui-egui/src/properties.rs:3115
@@ -21637,7 +21645,7 @@ msgstr ""
 msgid "add point: `{}` is not {}"
 msgstr "thêm điểm: `{}` không phải là {}"
 
-#: crates/ui-egui/src/clouds.rs:110
+#: crates/ui-egui/src/clouds.rs:120
 msgid "all the points"
 msgstr "tất cả các điểm"
 
@@ -22316,7 +22324,7 @@ msgstr "không thể bỏ mặt phẳng khi {} đang được vẽ trên đó"
 msgid "the project's"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:379
+#: crates/ui-egui/src/clouds.rs:427
 msgid "the scan's own"
 msgstr ""
 
@@ -22464,11 +22472,11 @@ msgstr ""
 msgid "{} (experimental)"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:765
+#: crates/ui-egui/src/browser.rs:768
 msgid "{} (index missing)"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:764
+#: crates/ui-egui/src/browser.rs:767
 msgid "{} (index on host)"
 msgstr ""
 
@@ -22488,7 +22496,7 @@ msgstr ""
 msgid "{} (not found)"
 msgstr "{} (không tìm thấy)"
 
-#: crates/ui-egui/src/browser.rs:729
+#: crates/ui-egui/src/browser.rs:732
 msgid "{} (not loaded)"
 msgstr "{} (chưa nạp)"
 
@@ -22661,7 +22669,7 @@ msgstr "{} đã kết thúc phiên"
 msgid "{} files"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:93
+#: crates/ui-egui/src/clouds.rs:103
 msgid "{} files, brought in as one scan's stations"
 msgstr "{} tệp, được đưa vào như các trạm của một bản quét"
 
