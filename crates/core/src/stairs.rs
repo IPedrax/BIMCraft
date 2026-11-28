@@ -1930,7 +1930,7 @@ pub fn united(rings: &[Vec<P2>]) -> Vec<Vec<P2>> {
     out
 }
 
-/// A run's side stringers, each no wider than half the run so the two never cross.
+/// A straight flight's side stringers, each no wider than half the flight so the two never cross.
 fn run_stringers(run: &Run, t: &crate::model::StairType) -> Option<(f64, f64)> {
     t.side_stringers().filter(|_| run.length > 0.0).map(|(w, d)| (w.min(run.width / 2.0), d))
 }
@@ -2038,7 +2038,7 @@ pub fn parts_tagged(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
         }
         tag(&out, &mut tags, PartKind::Runs);
         if open {
-            // The last riser, up to what the run climbs onto.
+            // Narrow the last riser of a straight flight between side stringers to match the treads above it.
             if t.riser_thickness > 0.0 && run.risers > 0 && steps_fit {
                 let from = if run.risers > 1 { run.z.1 - each - fin } else { run.z.0 };
                 out.push((
@@ -2048,7 +2048,7 @@ pub fn parts_tagged(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
                 ));
                 tag(&out, &mut tags, PartKind::Risers);
             }
-            // A stringer down each side: its top 50 over the nosings' line, its underside its depth below that.
+            // A stringer down each side of a straight flight: its top 50 over the nosings' line, its underside its depth below that.
             if let Some((sw, sd)) = stringers {
                 let top = run.z.0 + each + 50.0;
                 for (c, d) in [(-half, -half + sw), (half - sw, half)] {

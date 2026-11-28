@@ -1254,17 +1254,26 @@ fn clad_stair(s: &mut Session, construction: &str, profile: &str) -> crate::mode
 }
 
 #[test]
-fn stair_treads_and_risers_fit_between_side_stringers_only() {
+fn straight_stair_treads_and_risers_fit_between_side_stringers_with_square_finish() {
+    check_straight_stair_widths("square");
+}
+
+#[test]
+fn straight_stair_treads_and_risers_fit_between_side_stringers_with_rounded_finish() {
+    check_straight_stair_widths("rounded");
+}
+
+fn check_straight_stair_widths(profile: &str) {
     use crate::stairs::{PartKind, covers, parts_tagged};
     for (construction, width) in [("stringers", 900.0), ("carriage", 1000.0), ("treads", 1000.0), ("monolithic", 1000.0)] {
         let mut s = Session::new();
-        let st = clad_stair(&mut s, construction, "square");
+        let st = clad_stair(&mut s, construction, profile);
         let check = |ring: &[crate::geom::P2], want: f64| {
             let min = ring.iter().map(|q| q.1).fold(f64::INFINITY, f64::min);
             let max = ring.iter().map(|q| q.1).fold(f64::NEG_INFINITY, f64::max);
             assert!(
                 (min + want / 2.0).abs() < 1e-6 && (max - want / 2.0).abs() < 1e-6,
-                "{construction}: {min}..{max}, expected width {want}"
+                "{construction}, {profile}: {min}..{max}, expected width {want}"
             );
         };
         let parts = parts_tagged(&s.model, &st).unwrap();
@@ -1279,63 +1288,13 @@ fn stair_treads_and_risers_fit_between_side_stringers_only() {
         }
         let mut seen = [false; 2];
         for (ring, lo, hi) in covers(&s.model, &st) {
-            let is_tread = (hi.z - lo.z - 20.0).abs() < 1e-6;
+            let is_tread = hi.z - lo.z <= 20.0 + 1e-6;
             seen[usize::from(is_tread)] = true;
             let overhang = if is_tread && construction != "stringers" { 30.0 } else { 0.0 };
             check(&ring, width + overhang);
         }
-        assert_eq!(seen, [construction != "treads", true], "riser and tread finishes for {construction}");
+        assert_eq!(seen, [construction != "treads", true], "riser and tread finishes for {construction}, {profile}");
     }
-}
-
-#[test]
-fn stair_step_faces_do_not_overlap_the_outer_stringer_faces() {
-    use crate::geom::{P2, area, clip, ring_edges};
-    use crate::stairs::{PartKind, covers, parts_tagged};
-    use crate::walls::Plane;
-
-    // The stair climbs east. A CCW plan edge along x faces out at abs(y) = 500 if it runs opposite to y's sign.
-    // Project the matching faces to (x, z) so the area of their intersection is in square millimetres.
-    fn faces(ring: &[P2], lo: Plane, hi: Plane, y: f64) -> Vec<[P2; 4]> {
-        ring_edges(ring)
-            .filter(|(a, b)| (a.1 - y).abs() < 1e-6 && (b.1 - y).abs() < 1e-6 && (b.0 - a.0) * y < 0.0)
-            .map(|(a, b)| [P2(a.0, lo.at(a)), P2(b.0, lo.at(b)), P2(b.0, hi.at(b)), P2(a.0, hi.at(a))])
-            .collect()
-    }
-
-    let mut s = Session::new();
-    let st = clad_stair(&mut s, "stringers", "rounded");
-    let parts = parts_tagged(&s.model, &st).unwrap();
-    let finishes = covers(&s.model, &st);
-    let overlaps = [-500.0, 500.0].map(|y| {
-        let supports: Vec<_> =
-            parts.iter().filter(|(kind, ..)| *kind == PartKind::Supports).flat_map(|(_, ring, lo, hi)| faces(ring, *lo, *hi, y)).collect();
-        assert!(!supports.is_empty(), "a stringer at y = {y}");
-        let overlap = |side: [P2; 4]| {
-            supports
-                .iter()
-                .map(|support| {
-                    let sign = area(support).signum();
-                    let shared = ring_edges(support).fold(side.to_vec(), |poly, (a, b)| clip(&poly, |p| sign * (b - a).cross(p - a)));
-                    area(&shared).abs()
-                })
-                .fold(0.0, f64::max)
-        };
-        let structure = |kind| {
-            parts
-                .iter()
-                .filter(|(k, ..)| *k == kind)
-                .flat_map(|(_, ring, lo, hi)| faces(ring, *lo, *hi, y))
-                .map(overlap)
-                .fold(0.0, f64::max)
-        };
-        [
-            structure(PartKind::Runs),
-            structure(PartKind::Risers),
-            finishes.iter().flat_map(|(ring, lo, hi)| faces(ring, *lo, *hi, y)).map(overlap).fold(0.0, f64::max),
-        ]
-    });
-    assert!(overlaps.iter().flatten().all(|a| *a <= 1.0), "overlapping tread, riser and finish faces per side (mm²): {overlaps:?}");
 }
 
 #[test]
