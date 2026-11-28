@@ -222,4 +222,6 @@ where that left nodes out, drawn again by the plan worker, which reads them (`Pl
 cloud memory (`lod::set_memory`), Points drawn in 3D (Auto: ten million on the card, three on the processor) and Point cloud
 index folder. The Project Browser lists the point clouds with what an open index takes; a scan whose index isn't open says
 "(index missing)" ("(index on host)" for a Co-Work guest), and its menu has Find Index…, Reload Index, Rebuild Index and Delete
-Index…, which asks first (`point_cloud_index`).
+Index…, which asks first (`point_cloud_index`). Rebuild Index builds on a thread of its own in the box a scan is read in, with
+its progress and Cancel (`Session::rebuild_index_ahead`, on a session of its own); the project takes what it built
+(`Session::give_index`) as one undo step, and is as it was until then.

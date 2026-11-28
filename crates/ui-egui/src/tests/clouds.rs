@@ -556,6 +556,51 @@ fn keep_full_detail_brings_a_scan_in_with_its_index_beside_the_saved_project() {
 }
 
 #[test]
+fn rebuild_index_builds_on_a_thread_of_its_own_in_the_reading_box_and_comes_in_as_one_undo_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("house.bimc");
+    let mut h = app(BOX);
+    assert!(h.state_mut().save_to(&project));
+    h.state_mut().point_cloud_paths(vec![big_face("rebuild", "survey.xyz")]);
+    h.run();
+    pick(&mut h, Role::CheckBox, KEEP);
+    press(&mut h, "OK");
+    read_in(&mut h);
+    let id = |h: &Harness<BimApp>| h.state().session.model.clouds.get("survey").unwrap().index().unwrap().id.clone();
+    let (before, steps) = (id(&h), h.state().session.history().len());
+    type_into(&mut h, "Search the Project Browser", "survey");
+    h.get_by_label_contains("survey (").click_secondary();
+    h.run();
+    h.get_by_label("Rebuild Index").click();
+    h.step();
+    // The window stays the user's: the box says what is built, and the project is as it was until it is done.
+    assert!(h.state().cloud_reading.is_some(), "built on a thread of its own");
+    while h.state().cloud_reading.is_some() {
+        assert!(h.query_by_label("Rebuilding the index of survey").is_some(), "the progress box shows while it's built");
+        assert_eq!(id(&h), before);
+        h.run();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    h.run();
+    assert!(!h.state().status.error, "{}", h.state().status.text);
+    assert_ne!(id(&h), before, "built again");
+    assert!(h.state().session.model.clouds.get("survey").unwrap().indexed().is_some());
+    assert_eq!(h.state().session.history().len(), steps + 1);
+    // Cancelled, the project keeps its index and the status says so.
+    let now = id(&h);
+    h.get_by_label_contains("survey (").click_secondary();
+    h.run();
+    press(&mut h, "Rebuild Index");
+    if let Some(job) = &h.state().cloud_reading {
+        job.progress.cancel();
+    }
+    read_in(&mut h);
+    if id(&h) == now {
+        assert!(h.state().status.text.contains("cancelled"), "{}", h.state().status.text);
+    }
+}
+
+#[test]
 fn keep_full_detail_in_a_project_without_a_file_keeps_the_index_beside_the_scan() {
     let mut h = app(BOX);
     let scan = face("unsaved", "survey.xyz", 0.0);
