@@ -2681,6 +2681,8 @@ struct Scan {
     corners: [P3; 8],
     /// Its intensities' ranks ([`crate::cloud::Cloud::intensity_levels`]).
     stretch: Arc<[u8; 256]>,
+    /// How much of what lies behind it its own transparency lets show, percent.
+    clearness: u8,
 }
 
 impl Scan {
@@ -2691,6 +2693,12 @@ impl Scan {
 }
 
 impl Scan {
+    /// How much of what lies behind it shows through its points, percent: its own transparency, or the view's for it, the more.
+    pub(crate) fn alpha(&self, plain: bool, look: &Look) -> u8 {
+        let view = if plain { 0 } else { look.transparency(self.owner) };
+        self.clearness.max(view).min(100)
+    }
+
     /// How `look` colours this scan's points, worked out once for a picture.
     fn paint<'a>(&'a self, plain: bool, look: &'a Look) -> Paint<'a> {
         let colour = if plain { crate::graphics::ScanColour::default() } else { look.scan_colour(self.owner) };
@@ -3533,14 +3541,26 @@ fn scans_of(m: &Model) -> Vec<Scan> {
     m.rare("pointcloud")
         .iter()
         .filter_map(|id| {
-            let Some(Element::PointCloud(pc)) = m.elements.get(*id) else { return None };
+            let Some(Element::PointCloud(pc)) = m.elements.get(*id).filter(|e| matches!(e, Element::PointCloud(pc) if pc.visible)) else {
+                return None;
+            };
             let cloud = m.clouds.get(&pc.cloud)?;
             let (points, colours, intensity) = (cloud.shared_points(), cloud.shared_colours(), cloud.shared_intensity());
             let (lo, hi) = m.cloud_box(*id)?;
             let corners = std::array::from_fn(|k| std::array::from_fn(|axis| if k >> axis & 1 == 0 { lo[axis] } else { hi[axis] }));
             let (sin, cos) = pc.angle.to_radians().sin_cos();
             let at = [pc.at.0, pc.at.1, m.elevation(pc.level) + pc.offset];
-            Some(Scan { owner: *id, points, colours, intensity, at, turn: (cos, sin), corners, stretch: cloud.intensity_levels() })
+            Some(Scan {
+                owner: *id,
+                points,
+                colours,
+                intensity,
+                at,
+                turn: (cos, sin),
+                corners,
+                stretch: cloud.intensity_levels(),
+                clearness: pc.transparency.min(100),
+            })
         })
         .collect()
 }
@@ -4441,7 +4461,10 @@ impl Scene {
         // The scans' points, each a dot in its colour where nothing opaque is nearer; in a section's picture, those between its
         // line and its far clip. A pixel a point shows holds its scan's slot, after the triangles', and the point's colour.
         let first = self.tris.len();
-        let mut dots = self.dots((cam, clip, cut), (w, h), |s| plain || look.shows(s.owner), (plain, look, more), (&mut depth, &mut hit));
+        // A scan the view sees through is drawn as a surface seen through is, after the rest (not in a section's hidden line).
+        let veiled = |s: &Scan| !flat && s.alpha(plain, look) > 0;
+        let scan_shown = |s: &Scan| plain || look.shows(s.owner);
+        let mut dots = self.dots((cam, clip, cut), (w, h), |s| scan_shown(s) && !veiled(s), (plain, look, more), (&mut depth, &mut hit));
         // Eye-dome lighting: each point darkened by how far it lies behind its neighbours on the screen.
         if display.eye_dome && !dots.is_empty() {
             let dome = eye_dome(&depth, (w, h), cam.eye_distance(), 10.0 * w as f64 / cam.scale.max(1e-9));
@@ -4454,13 +4477,32 @@ impl Scene {
             }
         }
         // Only a picture with something in it to see through needs the second pass, and its buffers.
-        let through_any = self.tris.iter().any(|t| shown(t) && see_through(t));
+        let through_surfaces = self.tris.iter().any(|t| shown(t) && see_through(t));
+        let through_scans = self.scans.iter().any(|s| scan_shown(s) && veiled(s));
+        let through_any = through_surfaces || through_scans;
         let (mut seen, mut seen_lit, mut near) = (Vec::new(), Vec::new(), Vec::new());
         if through_any {
             near = vec![f32::NEG_INFINITY; w * h];
             (seen, seen_lit) = (vec![u32::MAX; w * h], vec![0.0; w * h]);
+        }
+        if through_surfaces {
             let clear = |t: &Tri| shown(t) && see_through(t);
             self.raster((cam, clip, cut), (w, h), clear, Some(&depth), &corner_light, (&mut near, &mut seen, &mut seen_lit));
+        }
+        // The points of the scans seen through, where nearer than what is opaque and than the surface seen through there: the
+        // nearest of those holds the pixel, its scan's slot in `seen` and its colour in `veil`.
+        let mut veil = Vec::new();
+        if through_scans {
+            let mut z: Vec<f32> = depth.iter().zip(&near).map(|(a, b)| a.max(*b)).collect();
+            let mut slot = vec![u32::MAX; w * h];
+            veil = self.dots((cam, clip, cut), (w, h), |s| scan_shown(s) && veiled(s), (plain, look, more), (&mut z, &mut slot));
+            for (k, s) in slot.iter().enumerate() {
+                if *s != u32::MAX
+                    && let (Some(seen), Some(near), Some(z)) = (seen.get_mut(k), near.get_mut(k), z.get(k))
+                {
+                    (*seen, *near) = (*s, *z);
+                }
+            }
         }
         // How lit each triangle is, as its face turns to the light; and its flat colour, which a section's is the paper's.
         let light: Vec<f64> = self
@@ -4515,6 +4557,11 @@ impl Scene {
             let scan = self.scans.get((*hit.get(k)? as usize).checked_sub(first)?)?;
             Some((scan.owner, *dots.get(k)?))
         };
+        // The point of a scan seen through at pixel `k`: its colour, its scan, and how much of what is behind it shows.
+        let veiled_at = |k: usize| {
+            let scan = self.scans.get((*seen.get(k)? as usize).checked_sub(first)?)?;
+            Some((*veil.get(k)?, scan.owner, scan.alpha(plain, look)))
+        };
         let pixel = |k: usize, tints: &BTreeMap<Id, Rgb>| {
             // A surface's edge is where it meets another surface or nothing; a point is not one.
             let outline = outlined.as_ref().is_some_and(|o| o.get(k) == Some(&true));
@@ -4537,6 +4584,7 @@ impl Scene {
             // tinted one always a little, or selecting it would show nothing).
             let c = match through(k)
                 .and_then(|t| Some((shaded(t, k, &seen_lit, &near)?, self.tris.get(t)?.owner, self.tris.get(t)?.alpha(look))))
+                .or_else(|| veiled_at(k))
             {
                 Some((s, owner, alpha)) => {
                     let tint = tints.get(&owner);

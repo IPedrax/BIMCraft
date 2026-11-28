@@ -674,6 +674,28 @@ fn fs_dot(in: DotOut) -> SceneTargets {
     return out;
 }
 
+// A point of a scan the view sees through, drawn with the surfaces seen through (fs_clear): only nearer than what is opaque there,
+// as the processor's are, the nearest of them and of those surfaces holding the pixel.
+@fragment
+fn fs_dot_clear(in: DotOut) -> ClearTargets {
+    if in.clip.z <= textureLoad(scene_depth, vec2<i32>(in.clip.xy), 0) {
+        discard;
+    }
+    var out: ClearTargets;
+    out.color = vec4<f32>(in.color / 255.0, 1.0);
+    out.owner = in.ids.y;
+    return out;
+}
+
+// A node's numbers when it is drawn with what is seen through, whose pass binds the opaque targets second.
+@group(2) @binding(3) var<uniform> node_seen_through: Node;
+
+@vertex
+fn vs_node_clear(v: NodeIn, @builtin(vertex_index) i: u32) -> DotOut {
+    let q = vec3<f32>(f32(v.xy & 0xffffu), f32(v.xy >> 16u), f32(v.z));
+    return dot_at(node_seen_through.min.xyz + q * node_seen_through.step.xyz, v.color, node_seen_through.owner.x, i);
+}
+
 struct LineOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) @interpolate(flat) color: vec3<f32>,

@@ -352,6 +352,82 @@ fn what_is_nearer_hides_a_scan_and_a_scan_hides_what_is_behind_it() {
 }
 
 #[test]
+fn a_scan_made_transparent_shows_what_is_behind_it_through_its_points_and_is_still_picked() {
+    let mut s = Session::new();
+    let id = run(&mut s, "point_cloud", json!({"path": scan("clear", "sheet.xyz", &sheet(Some([255, 0, 0])))}))["id"].as_u64().unwrap();
+    // The colours exactly: eye-dome lighting off.
+    run(&mut s, "graphic_display_options", json!({"eye_dome": false}));
+    let cam = Scene::new(&s.model).fit(AZIMUTH, ELEVATION, 320, 240);
+    let picture = |s: &Session| Scene::new(&s.model).render_in(&cam, &[], &Look::of_3d(&s.model));
+    let alone = pixels(&picture(&s), red);
+    // A tall wall behind it.
+    let behind = [-1000, 1000]
+        .into_iter()
+        .find(|y| {
+            run(&mut s, "wall", json!({"points": [[-3000, *y], [3000, *y]], "height": 6000}));
+            let behind = pixels(&picture(&s), red) > alone * 9 / 10;
+            run(&mut s, "undo", json!({}));
+            behind
+        })
+        .unwrap();
+    run(&mut s, "wall", json!({"points": [[-3000, behind], [3000, behind]], "height": 6000}));
+    let opaque = picture(&s);
+    let at: Vec<(f64, f64)> = (0..240)
+        .flat_map(|y| (0..320).map(move |x| (f64::from(x) + 0.5, f64::from(y) + 0.5)))
+        .filter(|&(x, y)| red(opaque.color(x, y)))
+        .collect();
+    assert!(at.len() > 3000, "{}", at.len());
+    // All of it clear: the wall alone, though a click there still picks the scan.
+    run(&mut s, "modify", json!({"id": id, "transparency": 100}));
+    assert_eq!(crate::commands::element_json(&s.model, id)["transparency"], json!(100));
+    let clear = picture(&s);
+    assert_eq!(pixels(&clear, red), 0);
+    assert!(at.iter().all(|&(x, y)| clear.pick(x, y) == Some(id)));
+    // Half: each of its pixels halfway between its red and the wall behind.
+    run(&mut s, "modify", json!({"id": id, "transparency": 50}));
+    let half = picture(&s);
+    for &(x, y) in &at {
+        let (Rgb(r, g, b), Rgb(wr, wg, wb)) = (half.color(x, y), clear.color(x, y));
+        let mid = |a: u8, b: u8| (i32::from(a) + i32::from(b)) / 2;
+        assert!(
+            (i32::from(r) - mid(255, wr)).abs() <= 2 && (i32::from(g) - mid(0, wg)).abs() <= 2 && (i32::from(b) - mid(0, wb)).abs() <= 2,
+            "({x}, {y}): {:?} over {:?}",
+            half.color(x, y),
+            clear.color(x, y)
+        );
+        assert_eq!(half.pick(x, y), Some(id));
+    }
+    // On the card, its points come after the rest, their owner saying how much shows through.
+    let mesh = gpu::Mesh::new(&Scene::new(&s.model), &Look::of_3d(&s.model)).unwrap();
+    assert!(mesh.clear_dots_from == 0 && !mesh.dots.is_empty());
+    assert!(mesh.dots.iter().all(|d| mesh.owners[d.owner as usize - 1].transparency == 50));
+    // A view's own transparency for it does the same, the more of the two kept.
+    run(&mut s, "modify", json!({"id": id, "transparency": 0}));
+    assert_eq!(pixels(&picture(&s), red), at.len());
+    run(&mut s, "graphics", json!({"view": "{3D}", "elements": {id.to_string(): {"transparency": 100}}}));
+    assert_eq!(pixels(&picture(&s), red), 0);
+    // Out of range, refused.
+    assert!(s.execute("modify", &json!({"id": id, "transparency": 101})).unwrap_err().contains("transparency"));
+}
+
+#[test]
+fn a_scan_turned_off_shows_in_no_view_and_nothing_snaps_to_it_until_it_is_turned_on() {
+    let mut s = Session::new();
+    let id = run(&mut s, "point_cloud", json!({"path": scan("off", "floors.xyz", &floors())}))["id"].as_u64().unwrap();
+    let cam = Scene::new(&s.model).fit(AZIMUTH, ELEVATION, 320, 240);
+    let shown = |s: &Session| Scene::new(&s.model).render_in(&cam, &[], &Look::of_3d(&s.model)).shows().contains(&id);
+    let level = s.model.levels()[0].0;
+    let planned = |s: &Session| render::plan(&s.model, level, 600, 600).owners.contains(&Some(id));
+    assert!(shown(&s) && planned(&s));
+    assert_eq!(crate::commands::element_json(&s.model, id)["visible"], json!(true));
+    run(&mut s, "modify", json!({"id": id, "visible": false}));
+    assert!(!shown(&s) && !planned(&s));
+    assert!(gpu::Mesh::new(&Scene::new(&s.model), &Look::of_3d(&s.model)).unwrap().dots.is_empty());
+    run(&mut s, "modify", json!({"id": id, "visible": true}));
+    assert!(shown(&s) && planned(&s));
+}
+
+#[test]
 fn the_graphics_card_holds_a_scan_s_points_unless_the_view_hides_it() {
     let mut s = Session::new();
     let id = run(&mut s, "point_cloud", json!({"path": scan("gpu", "box.xyz", BOX)}))["id"].as_u64().unwrap();
