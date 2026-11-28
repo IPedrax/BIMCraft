@@ -3506,7 +3506,7 @@ fn scans(d: &mut Drawing, m: &Model, range: &PlanRange, look: &Look) {
         .into_iter()
         .filter_map(|id| Some((id, m.elements.get(id)?)))
         .filter_map(|(id, e)| match e {
-            Element::PointCloud(pc) if look.shows(id) => Some((id, pc, m.clouds.get(&pc.cloud)?)),
+            Element::PointCloud(pc) if pc.visible && look.shows(id) => Some((id, pc, m.clouds.get(&pc.cloud)?)),
             _ => None,
         })
         .collect();

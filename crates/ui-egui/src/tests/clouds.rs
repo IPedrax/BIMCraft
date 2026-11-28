@@ -79,6 +79,43 @@ fn properties_show_a_scan_and_move_it() {
     assert_eq!(pc.offset, 500.0);
 }
 
+#[test]
+fn properties_make_a_scan_see_through_by_a_slider_in_one_step_and_turn_it_off_and_on_again() {
+    let path = face("clear", "face.xyz", 0.0);
+    let mut h = app(&format!("point_cloud {}", json!({"path": path})));
+    let id = scans(&h)[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    let cloud = |h: &Harness<BimApp>| match h.state().session.model.elements.get(id) {
+        Some(Element::PointCloud(pc)) => (pc.transparency, pc.visible),
+        _ => panic!("no scan"),
+    };
+    assert_eq!(cloud(&h), (0, true));
+    // Dragged along the slider from a quarter to the middle: nothing changes until it is let go, then about half, one undo step.
+    let undo = h.state().session.history().len();
+    h.get_by_role_and_label(Role::Slider, "Transparency").scroll_to_me();
+    h.run();
+    let rail = h.get_by_role_and_label(Role::Slider, "Transparency").rect();
+    let at = |k: f32| egui::pos2(rail.left() + rail.width() * k, rail.center().y);
+    h.hover_at(at(0.25));
+    h.drag_at(at(0.25));
+    h.run();
+    h.hover_at(at(0.5));
+    h.run();
+    assert_eq!(cloud(&h), (0, true), "not while it is dragged");
+    h.drop_at(at(0.5));
+    h.run();
+    let (clear, _) = cloud(&h);
+    assert!((30..=70).contains(&clear), "{clear}");
+    assert_eq!(h.state().session.history().len(), undo + 1);
+    // Turned off, no view shows it; picked from the selection still, it is turned on again.
+    pick(&mut h, Role::CheckBox, "Visible");
+    assert_eq!(cloud(&h), (clear, false));
+    assert_eq!(h.state().selection, vec![id]);
+    pick(&mut h, Role::CheckBox, "Visible");
+    assert_eq!(cloud(&h), (clear, true));
+}
+
 /// The fill the active plan's graphics give point clouds, and whether they halftone them.
 fn scan_fill(h: &Harness<BimApp>) -> (Option<[u8; 3]>, bool) {
     let g = h.state().graphics_shown();
