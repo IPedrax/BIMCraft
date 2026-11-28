@@ -919,6 +919,34 @@ fn an_index_says_where_it_is_and_is_built_again_deleted_and_purged() {
 }
 
 #[test]
+fn an_index_is_built_again_ahead_on_a_session_of_its_own_and_the_project_takes_it_as_one_step_without_building() {
+    use std::sync::Arc;
+    let _serial = crate::cloud::lod::SERIAL.lock();
+    let (mut s, _, _) = indexed("ahead");
+    let before = s.model.clouds.get("floor").unwrap().index().unwrap().id.clone();
+    let rebuild = json!({"cloud": "floor", "action": "rebuild"});
+    // Cancelled, it says so and the project is as it was.
+    let progress = Arc::new(crate::progress::Progress::new());
+    progress.cancel();
+    let e = Session::rebuild_index_ahead(Arc::clone(&s.model), s.path.clone(), None, &rebuild, Some(progress)).err().unwrap();
+    assert!(e.ends_with(crate::progress::CANCELLED), "{e}");
+    let built = Session::rebuild_index_ahead(Arc::clone(&s.model), s.path.clone(), None, &rebuild, None).unwrap();
+    assert_eq!(s.model.clouds.get("floor").unwrap().index().unwrap().id, before, "the project unchanged while it is built");
+    // Taken without building: its files gone, it still comes in, as one step.
+    let source = std::path::PathBuf::from(s.model.clouds.get("floor").unwrap().index().unwrap().sources[0].clone());
+    std::fs::rename(&source, source.with_extension("away")).unwrap();
+    let steps = s.history().len();
+    s.give_index(built);
+    let r = run(&mut s, "point_cloud_index", rebuild.clone());
+    assert_eq!(r["count"].as_u64(), Some(361_201), "{r}");
+    let after = s.model.clouds.get("floor").unwrap();
+    assert!(after.index().unwrap().id != before && after.indexed().is_some());
+    assert_eq!(s.history().len(), steps + 1);
+    // Given none, the command builds, and its files are gone.
+    assert!(fails(&mut s, "point_cloud_index", rebuild).contains("floor.xyz"));
+}
+
+#[test]
 fn a_session_that_may_only_read_builds_no_index_and_a_copy_over_co_work_keeps_the_index_it_cant_open() {
     let _serial = crate::cloud::lod::SERIAL.lock();
     let mut s = Session::new();

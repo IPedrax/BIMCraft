@@ -10627,6 +10627,12 @@ fn point_cloud_index(s: &mut Session, p: &Value) -> R {
             if r.sources.is_empty() {
                 return Err(bad(c, format!("scan `{name}`'s index doesn't say what files it was built from: bring them in again")));
             }
+            // Built ahead, on a thread of its own, from the same files: taken as it is.
+            if let Some(built) = s.index_built.take().filter(|b| b.name == name && b.cloud.index().is_some_and(|b| b.sources == r.sources))
+            {
+                s.model_mut().clouds.insert(name.clone(), built.cloud);
+                return Ok(built.reply);
+            }
             let paths: Vec<PathBuf> = r.sources.iter().map(PathBuf::from).collect();
             let mut formats = Vec::with_capacity(paths.len());
             for path in &paths {

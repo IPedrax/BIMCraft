@@ -11,7 +11,7 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
 use bimcraft_core::cloud::ScanRead;
-use bimcraft_core::engine::Session;
+use bimcraft_core::engine::{IndexBuilt, Session};
 use bimcraft_core::graphics::{ScanBy, ScanColour};
 use bimcraft_core::progress::{CANCELLED, Progress};
 use bimcraft_core::units::Units;
@@ -28,13 +28,23 @@ use crate::style::pal;
 /// box would be shown for (and the tests, which bring small files in, see them come in at once).
 pub(crate) const IN_BACKGROUND: u64 = if cfg!(test) { 256 << 10 } else { 16 << 20 };
 
-/// Scan files being read on a thread of their own, for `point_cloud` with `params` to place.
+/// Scan files being read on a thread of their own, for `point_cloud` with `params` to place; or a scan's index built again, for
+/// `point_cloud_index` with `params` to take.
 pub(crate) struct CloudReading {
     params: Value,
-    file: String,
-    progress: Arc<Progress>,
-    answer: Receiver<Result<ScanRead, String>>,
+    /// What the box says it does: "Reading survey.las", "Rebuilding the index of survey".
+    title: String,
+    /// What it says when it was cancelled.
+    cancelled: String,
+    pub(crate) progress: Arc<Progress>,
+    answer: Receiver<Result<Ahead, String>>,
     since: Instant,
+}
+
+/// What was done on the thread of its own.
+enum Ahead {
+    Scan(ScanRead),
+    Index(IndexBuilt),
 }
 
 /// The units a scan's coordinates may be in, as `point_cloud` names them.
@@ -257,10 +267,13 @@ impl BimApp {
             (Arc::clone(&self.session.model), self.session.path.clone(), Arc::clone(&progress), params.clone());
         let spawned = std::thread::Builder::new().name("point cloud".into()).spawn(move || {
             // The engine runs the command under `catch_unwind`, on a session of its own that's dropped after.
-            let _ = send.send(Session::read_scan_ahead(model, path, &asked, Some(watched)));
+            let _ = send.send(Session::read_scan_ahead(model, path, &asked, Some(watched)).map(Ahead::Scan));
         });
         match spawned {
-            Ok(_) => self.cloud_reading = Some(CloudReading { params, file, progress, answer, since: Instant::now() }),
+            Ok(_) => {
+                let (title, cancelled) = (tf("Reading {}", &[&file]), tf("Reading {} was cancelled.", &[&file]));
+                self.cloud_reading = Some(CloudReading { params, title, cancelled, progress, answer, since: Instant::now() });
+            }
             Err(e) => {
                 if let Some(b) = self.cloud_box.as_mut() {
                     b.error = Some(e.to_string());
@@ -280,18 +293,53 @@ impl BimApp {
             }
             Err(TryRecvError::Disconnected) => Err("the read stopped without an answer".to_string()),
         };
-        let Some(CloudReading { params, file, .. }) = self.cloud_reading.take() else { return };
+        let Some(CloudReading { params, cancelled, .. }) = self.cloud_reading.take() else { return };
         match answer {
-            Ok(read) => {
+            Ok(Ahead::Scan(read)) => {
                 self.session.give_scan(read);
                 self.place_cloud(params);
             }
+            Ok(Ahead::Index(built)) => {
+                self.session.give_index(built);
+                self.run("point_cloud_index", params);
+            }
             Err(e) => {
-                let e = if e.ends_with(CANCELLED) { tf("Reading {} was cancelled.", &[&file]) } else { e };
-                if let Some(b) = self.cloud_box.as_mut() {
-                    b.error = Some(e);
+                let e = if e.ends_with(CANCELLED) { cancelled } else { e };
+                // Said in the box it came from, or on the status bar.
+                match self.cloud_box.as_mut() {
+                    Some(b) => b.error = Some(e),
+                    None => self.status = crate::Status { text: e, error: true },
                 }
             }
+        }
+    }
+
+    /// Rebuild Index: scan `cloud`'s index built again from its files on a thread of its own, in the box with its progress and
+    /// Cancel; the project takes it as one undo step once it is built.
+    pub(crate) fn rebuild_cloud_index(&mut self, cloud: String) {
+        if self.cloud_reading.is_some() {
+            return;
+        }
+        let params = json!({"cloud": cloud, "action": "rebuild"});
+        let progress = Arc::new(Progress::new());
+        let (send, answer) = channel();
+        let (model, path, dir, watched, asked) = (
+            Arc::clone(&self.session.model),
+            self.session.path.clone(),
+            self.session.index_dir.clone(),
+            Arc::clone(&progress),
+            params.clone(),
+        );
+        let spawned = std::thread::Builder::new().name("point cloud index".into()).spawn(move || {
+            let _ = send.send(Session::rebuild_index_ahead(model, path, dir, &asked, Some(watched)).map(Ahead::Index));
+        });
+        match spawned {
+            Ok(_) => {
+                let (title, cancelled) =
+                    (tf("Rebuilding the index of {}", &[&cloud]), tf("Rebuilding the index of {} was cancelled.", &[&cloud]));
+                self.cloud_reading = Some(CloudReading { params, title, cancelled, progress, answer, since: Instant::now() });
+            }
+            Err(e) => self.status = crate::Status { text: e.to_string(), error: true },
         }
     }
 
@@ -304,7 +352,7 @@ impl BimApp {
         let mut cancel = false;
         Modal::new(UiId::new("point-cloud-reading"), t("Point Cloud")).width(520.0).closable(false).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
-                ui.label(RichText::new(tf("Reading {}", &[&job.file])).strong());
+                ui.label(RichText::new(&job.title).strong());
                 ui.add_space(6.0);
                 let words = if cancelled {
                     t("Cancelling…").to_string()

@@ -125,6 +125,8 @@ enum Act {
     FindIndex(String),
     /// Delete Index…: asked first.
     DeleteIndex(String),
+    /// Rebuild Index: built on a thread of its own, in a box with its progress.
+    RebuildIndex(String),
 }
 
 /// An entry of the tree, or a group of them.
@@ -432,6 +434,7 @@ impl BimApp {
             Some(Act::SelectInstances(params, scope)) => self.select_instances(params, scope),
             Some(Act::FindIndex(cloud)) => self.find_cloud_index(ui.ctx(), cloud),
             Some(Act::DeleteIndex(cloud)) => self.index_delete = Some(cloud),
+            Some(Act::RebuildIndex(cloud)) => self.rebuild_cloud_index(cloud),
             _ => {}
         }
     }
@@ -772,7 +775,7 @@ impl BimApp {
                     leaf.with_menu(vec![
                         (msg!("Find Index…"), Act::FindIndex(name.clone())),
                         (msg!("Reload Index"), Act::Do("point_cloud_index", serde_json::json!({"cloud": name}))),
-                        (msg!("Rebuild Index"), Act::Do("point_cloud_index", serde_json::json!({"cloud": name, "action": "rebuild"}))),
+                        (msg!("Rebuild Index"), Act::RebuildIndex(name.clone())),
                         (msg!("Delete Index…"), Act::DeleteIndex(name.clone())),
                     ])
                 } else {

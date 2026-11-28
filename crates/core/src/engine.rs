@@ -218,6 +218,8 @@ pub struct Session {
     pub(crate) scan_read: Option<crate::cloud::ScanRead>,
     /// Whether `point_cloud` keeps the scan it read in `scan_read`: a session reading one ahead ([`Session::read_scan_ahead`]).
     pub(crate) keep_scan: bool,
+    /// A scan's index built again ahead, for the next `point_cloud_index` rebuilding it to take ([`Session::give_index`]).
+    pub(crate) index_built: Option<IndexBuilt>,
     /// The user's folder of scans' indexes (Settings > Graphics): where `point_cloud` builds a new one, and where `open` looks for
     /// one the project's paths don't find. None: beside the project.
     pub index_dir: Option<PathBuf>,
@@ -290,6 +292,15 @@ pub fn touches_files(cmd: &Command, params: &Value) -> Option<Files> {
     }
 }
 
+/// A scan's index built again on a session of its own ([`Session::rebuild_index_ahead`]): the scan, its index open, and what the
+/// command said.
+#[derive(Clone)]
+pub struct IndexBuilt {
+    pub(crate) name: String,
+    pub(crate) cloud: crate::cloud::Cloud,
+    pub(crate) reply: Value,
+}
+
 impl Session {
     pub fn new() -> Session {
         Session {
@@ -313,6 +324,7 @@ impl Session {
             scan_read: None,
             keep_scan: false,
             index_dir: None,
+            index_built: None,
             no_files: false,
             clipboard: None,
             steps_made: 0,
@@ -404,6 +416,33 @@ impl Session {
         s.keep_scan = true;
         s.execute("point_cloud", params)?;
         s.scan_read.take().ok_or_else(|| "point_cloud: it placed a scan the project held, so there was nothing to read".to_string())
+    }
+
+    /// Builds again the index `point_cloud_index` with `params` (`action: rebuild`) would build for `model` (opened from `path`,
+    /// its user's folder of indexes `index_dir`), without changing the project: on a session of its own, so a front end can do it
+    /// on a thread of its own, `progress` saying how far it has got and its Cancel stopping it. What it built goes to the session
+    /// that takes it with [`Session::give_index`]; a refusal is the command's.
+    pub fn rebuild_index_ahead(
+        model: Arc<Model>,
+        path: Option<PathBuf>,
+        index_dir: Option<PathBuf>,
+        params: &Value,
+        progress: Option<Arc<crate::progress::Progress>>,
+    ) -> Result<IndexBuilt, String> {
+        let mut s = Session::new();
+        s.reset_shared(model, path);
+        s.index_dir = index_dir;
+        s.progress = progress;
+        let r = s.execute("point_cloud_index", params)?;
+        let name = r["cloud"].as_str().unwrap_or_default().to_string();
+        let cloud = s.model.clouds.get(&name).cloned().ok_or_else(|| format!("point_cloud_index: no scan named `{name}` was built"))?;
+        Ok(IndexBuilt { name, cloud, reply: r })
+    }
+
+    /// Hands this session a scan's index built again ahead ([`Session::rebuild_index_ahead`]): the next `point_cloud_index`
+    /// rebuilding that scan from the same files takes it, and drops it whichever it is.
+    pub fn give_index(&mut self, built: IndexBuilt) {
+        self.index_built = Some(built);
     }
 
     /// Hands this session a scan read ahead ([`Session::read_scan_ahead`]): the next `point_cloud` takes it when it's for the
