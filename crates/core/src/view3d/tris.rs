@@ -79,6 +79,38 @@ pub(crate) struct Tris {
     slots: Vec<u32>,
 }
 
+/// What equal copies and curves share across a whole scene, so each is held once however many elements have it: a shape's
+/// points, a table of what a copy's triangles are, and a curved triangle's corner normals, the very values found (equal to
+/// the bit), so nothing it gives back differs from what was made.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Shared {
+    points: HashMap<usize, Arc<[[P3; 3]]>>,
+    looks: HashMap<Arc<[Look]>, ()>,
+    normals: HashMap<[u64; 9], Arc<[P3; 3]>>,
+}
+
+impl Shared {
+    fn points(&mut self, shape: usize, local: &[[P3; 3]]) -> Arc<[[P3; 3]]> {
+        Arc::clone(self.points.entry(shape).or_insert_with(|| local.into()))
+    }
+
+    fn looks(&mut self, looks: Vec<Look>) -> Arc<[Look]> {
+        if let Some((held, ())) = self.looks.get_key_value(looks.as_slice()) {
+            return Arc::clone(held);
+        }
+        let held: Arc<[Look]> = looks.into();
+        self.looks.insert(Arc::clone(&held), ());
+        held
+    }
+
+    /// `normals`, held once with every curved triangle's equal to them.
+    pub(crate) fn normals(&mut self, normals: Option<Arc<[P3; 3]>>) -> Option<Arc<[P3; 3]>> {
+        let n = normals?;
+        let key: [u64; 9] = std::array::from_fn(|k| n[k / 3][k % 3].to_bits());
+        Some(Arc::clone(self.normals.entry(key).or_insert(n)))
+    }
+}
+
 /// The first slot that names a copy.
 const COPY: u32 = 1 << 31;
 
@@ -97,9 +129,7 @@ impl Tris {
     /// `tris` with each of `placements` (where a copy's first triangle is, and the copy of which of `shapes`) held once,
     /// where its triangles are, to the bit, the shape placed and each is what its shape's others are: a copy that isn't
     /// stays as its triangles. `placements` are in the order of their first triangles, apart.
-    pub(crate) fn compact(tris: Vec<Tri>, placements: &[(usize, ComponentInstance)], shapes: &[Vec<[P3; 3]>]) -> Tris {
-        let mut points: HashMap<usize, Arc<[[P3; 3]]>> = HashMap::new();
-        let mut tables: HashMap<Vec<Look>, Arc<[Look]>> = HashMap::new();
+    pub(crate) fn compact(tris: Vec<Tri>, placements: &[(usize, ComponentInstance)], shapes: &[Vec<[P3; 3]>], shared: &mut Shared) -> Tris {
         let mut out = Tris::default();
         let mut at = 0;
         let mut before = 0;
@@ -112,8 +142,8 @@ impl Tris {
                 continue;
             };
             out.extend(tris.get(at..*first).unwrap_or_default().iter().copied());
-            let looks = Arc::clone(tables.entry(looks).or_insert_with_key(|k| k.as_slice().into()));
-            let points = Arc::clone(points.entry(place.shape).or_insert_with(|| local.as_slice().into()));
+            let looks = shared.looks(looks);
+            let points = shared.points(place.shape, local);
             out.push_copy(Copied { start: *first, before, place: *place, points, looks });
             before += local.len();
             at = end;
@@ -126,6 +156,8 @@ impl Tris {
 
     /// `c` put after these triangles, where it starts.
     fn push_copy(&mut self, c: Copied) {
+        room_for(&mut self.slots, c.len());
+        room_for(&mut self.copies, 1);
         let slot = COPY | u32::try_from(self.copies.len()).unwrap_or(COPY - 1);
         self.slots.extend(std::iter::repeat_n(slot, c.len()));
         self.copies.push(c);
@@ -180,13 +212,8 @@ impl Tris {
         Some(Cow::Owned(self.iter_from(range.start).take(range.len()).collect()))
     }
 
-    /// `f` of each triangle and its place, in order: on the render threads, a run of triangles each, for many.
-    pub(crate) fn par_map<U: Send>(&self, f: impl Fn(usize, Tri) -> U + Sync) -> Vec<U> {
-        self.par_map_of(true, f)
-    }
-
-    /// [`Tris::par_map`] of what each triangle is but its points, which are none of its own: what never asks where it is
-    /// needn't wait for the points of every copy to be placed.
+    /// `f` of what each triangle is but its points, which are none of its own, and its place, in order: on the render threads,
+    /// a run of triangles each, for many. What never asks where a triangle is needn't wait for every copy's points to be placed.
     pub(crate) fn par_map_unplaced<U: Send>(&self, f: impl Fn(usize, Tri) -> U + Sync) -> Vec<U> {
         self.par_map_of(false, f)
     }
@@ -276,6 +303,13 @@ impl Tris {
     }
 
     /// Triangles of `from` none of which is a copy's.
+    /// Its lists held at their lengths: a list grown a triangle at a time keeps up to as much again spare.
+    pub(crate) fn shrink_to_fit(&mut self) {
+        self.own.shrink_to_fit();
+        self.copies.shrink_to_fit();
+        self.slots.shrink_to_fit();
+    }
+
     fn extend_own_from(&mut self, from: &Tris, range: std::ops::Range<usize>) {
         if let Some(Cow::Borrowed(own)) = from.range(range.clone()) {
             self.extend(own.iter().copied());
@@ -305,10 +339,21 @@ impl Index for std::ops::Range<usize> {
     }
 }
 
+/// Room in `list` for `more` past its length, grown by an eighth when it has none: a list a scene's size, grown as a `Vec` grows
+/// by itself, would take up to twice what it holds while it is made.
+pub(crate) fn room_for<T>(list: &mut Vec<T>, more: usize) {
+    if list.capacity() - list.len() < more {
+        list.reserve_exact(more.max(list.len() / 8));
+    }
+}
+
 impl Extend<Tri> for Tris {
     fn extend<I: IntoIterator<Item = Tri>>(&mut self, items: I) {
         let n = self.own.len();
+        let items = items.into_iter();
+        room_for(&mut self.own, items.size_hint().0);
         self.own.extend(items);
+        room_for(&mut self.slots, self.own.len() - n);
         let slots = (n..self.own.len()).map(|j| u32::try_from(j).unwrap_or(COPY - 1).min(COPY - 1));
         self.slots.extend(slots);
     }
@@ -385,7 +430,7 @@ mod tests {
         if let Some(t) = tris.get_mut(placements[2].0) {
             t.color = Rgb(77, 0, 0);
         }
-        let made = Tris::compact(tris.clone(), &placements, &[shape]);
+        let made = Tris::compact(tris.clone(), &placements, &[shape], &mut Shared::default());
         assert_eq!(made.len(), tris.len());
         assert_eq!(made.copied(), 6, "every copy held once, the one that differs too: its looks are its own");
         assert_eq!(made.iter().collect::<Vec<_>>(), tris);

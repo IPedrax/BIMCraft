@@ -519,8 +519,9 @@ round where it looked, from 2026-11-14). That was withdrawn on 2026-11-28: **a 3
 engineer checking routing or clashes must be able to trust that what isn't drawn isn't there; Revit and Archicad keep every
 element and stay light by holding each family's shape once, simplifying only the picture while the view moves.
 
-Now (`orbit.rs`, `Heavy`): before a whole scene is made afresh, the worker estimates what it needs (`view3d::estimate`, at
-`BYTES_PER_TRIANGLE`, 600 bytes a triangle all told):
+Now (`orbit.rs`, `Heavy`): before a whole scene is made afresh, the worker estimates what it needs (`view3d::estimate`:
+`BYTES_PER_TRIANGLE`, 500 bytes a triangle of an element's own, and `BYTES_PER_COPIED_TRIANGLE`, 120 for a component or a run
+whose type has others, all told):
 
 - **it fits what's free**: made as always, nothing said;
 - **more than is free, less than the machine has beside the open project**: made whole all the same, and a framed note over
@@ -556,12 +557,41 @@ and every solid of the model is made before its triangles. Those are next. The c
 sixth and a seventh slower, the price of placing a copy's points when they are asked for; the card draws every frame from its
 mesh, so turning the view is as fast as before.
 
+**The 100-storey tower fits (2026-11-28).** Measured with a counting allocator (what `ps` says on macOS is less, as the system
+compresses memory), the annotated 100-storey tower (1.2 million elements, 99 million triangles) took 12.8 GB for its scene
+alone after the step above: the scene's lists had a triangle's worth each, and more was made than kept. Now:
+
+- What equal copies and curves share is held once across the whole scene (`tris::Shared`): a shape's points and the table of
+  what its copies' triangles are (before, once an element: 64,900 of each on the 10-storey tower, now 21 and 18), and a curved
+  triangle's corner normals (3.5 million, of which 32,764 differ), each the very values found, so equal to the bit.
+- A face is a byte (`Faces`, of the six names paint has), a plane's number four bytes.
+- The solids are made a batch of elements at a time (`solids_by_batch`), each batch's triangles made before the next, never
+  all of the model's at once; the scene's lists grow by an eighth (`tris::room_for`) and are held at their lengths once made.
+- The card's mesh asks what it needs of a triangle a run at a time, and holds the triangles shown by four-byte places; its
+  picking triangles hold their face as a byte.
+- The software picture projects a million triangles at a time, in their order (a pixel keeps the first of those as near, so the
+  picture is the same), works out a triangle's light where a pixel shows it, and the camera is fitted to the points as they
+  come, never gathered (7 GB on the tower).
+- The estimate counts copies at what they take now, so the tower is no longer said to need 62 GB.
+
+| Annotated tower, M4 Pro, counting allocator | 10 storeys, before (8/x) | 10 storeys, now | 100 storeys, now |
+|---|---:|---:|---:|
+| The scene kept | 2.82 GB | 0.56 GB | 5.45 GB |
+| Making the scene, at the peak | 3.10 GB | 0.63 GB | 6.00 GB |
+| Scene, card mesh and picking, kept | 3.70 GB | 1.37 GB | 13.31 GB |
+| The same, at the peak | 4.07 GB | 1.50 GB | 14.56 GB |
+| The software picture, at the peak over what is kept | 2.66 GB | 0.25 GB | 1.60 GB |
+| What the 3D view is estimated to need | 6.19 GB | 1.56 GB | 15.57 GB |
+
+All but the model; the 100-storey model itself is 1.95 GB. The 100-storey tower's 3D view so fits a machine of 24 GB, the
+card's vertices (3.4 GB) included where its memory is the machine's.
+
 ## What isn't decided yet
 
 - **How far a card gets.** Piece 1's measurement decides how much of piece 5 is on the processor's side, and whether piece 6 needs coarser
   shapes or only boxes. Piece 6 has boxes, and a fixed budget, not one measured from the card's frames. Occlusion culling is left out until a measurement after piece 6 asks for it.
-- **The rest of the scene's memory.** `Scene::tris` holds each copy in full for the processor and for sections. Piece 3 stops the card
-  needing it; sections and exports may still build it, which [the sections' plan](section-views-plan.md) follows.
+- **The rest of the scene's memory.** The scene holds each copy once; sections and exports may still build every triangle,
+  which [the sections' plan](section-views-plan.md) follows. Making the 100-storey tower's scene takes 31 to 42 s on one core (two runs on an M-series laptop, the second with other work running).
 - **`--tower`.** Done in piece 1, as a window can't be told to build the tower and its file is past the size a project may open at.
 
 ## Status
