@@ -116,17 +116,24 @@ wall {"points": [[0, 0], [4000, 0]], "type": "Two cores"}"#,
 }
 
 #[test]
-fn frame_opens_the_wall_types_properties_whose_framing_needs_a_layer_marked_framed() {
-    // A generic wall's type has no layer marked Framed: its Framing says so and can't be picked.
+fn frame_refuses_a_wall_with_no_structure_layer_and_its_type_says_why() {
+    // A generic wall's type has no structure layer: Frame refuses it, and its type shows why.
     let mut h = app(r#"wall {"points": [[0, 0], [4000, 0]]}"#);
     h.state_mut().selection = vec![100002];
     h.run();
     press(&mut h, "Structure");
     press(&mut h, "Frame");
-    assert!(h.state().type_dialog.is_some(), "Frame opens the wall's type");
+    if egui::Popup::is_any_open(&h.ctx) {
+        press(&mut h, bimcraft_core::framing::DEFAULT_TYPE);
+    }
+    let said = &h.state().status;
+    assert!(said.error && said.text.to_lowercase().contains("structure layer"), "{}", said.text);
+    assert!(h.state().type_dialog.is_none(), "Frame frames at once, without a dialog");
+    assert!(h.query_by_label("Remove Framing").is_some(), "Remove Framing is on the ribbon");
+    press(&mut h, "Edit Type");
+    assert!(h.state().type_dialog.is_some(), "Edit Type opens the wall's type");
     assert!(h.query_by_label_contains("No layer is marked Framed").is_some());
     assert!(h.get_by_role_and_label(Role::ComboBox, "Framing").accesskit_node().is_disabled(), "nothing to pick until a layer is marked");
-    assert!(h.query_by_label("Remove Framing").is_none(), "no Remove Framing on the ribbon");
 }
 
 #[test]
@@ -137,7 +144,7 @@ wall {"points": [[0, 3000], [4000, 3000]], "type": "Timber Frame - 205mm"}"#);
     h.state_mut().selection = vec![100002];
     h.run();
     press(&mut h, "Structure");
-    press(&mut h, "Frame");
+    press(&mut h, "Edit Type");
     choose(&mut h, "Framing", bimcraft_core::framing::EXTERIOR_TYPE);
     press(&mut h, "OK");
     let m = &h.state().session.model;
@@ -149,10 +156,10 @@ wall {"points": [[0, 3000], [4000, 3000]], "type": "Timber Frame - 205mm"}"#);
     }
 }
 
-/// The framing type's Type Properties: Structure > Frame opens the selected wall's type, and the button beside its Framing.
+/// The framing type's Type Properties: Properties' Edit Type opens the selected wall's type, and the button beside its Framing.
 fn framing_type_dialog(h: &mut Harness<BimApp>) {
     press(h, "Structure");
-    press(h, "Frame");
+    press(h, "Edit Type");
     h.get_by_label("Edit Framing Type").scroll_to_me();
     h.run();
     press(h, "Edit Framing Type");

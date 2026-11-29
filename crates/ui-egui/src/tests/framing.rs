@@ -1,6 +1,7 @@
-//! Wood framing in the window: Structure > Frame opens the selected wall's type, whose Framing frames every wall of it (with a
-//! layer marked Framed), a framing type's Type Properties from beside it, the Project Browser's framing types, and the schedule
-//! of their members.
+//! Wood framing in the window: Structure > Frame frames the selected walls, floors and roofs at once (of several framing types
+//! it drops them down, of one or none it takes the project's default), Remove Framing takes it off, and a wall type's Type
+//! Properties set its Framing and frame every wall of it (with a layer marked Framed), a framing type's Type Properties from
+//! beside it, the Project Browser's framing types, and the schedule of their members.
 
 use super::*;
 
@@ -20,10 +21,13 @@ fn edit_framing_type(h: &mut Harness<BimApp>) {
     press(h, "Edit Framing Type");
 }
 
-/// Structure > `label`.
+/// Structure > `label`, choosing the default framing type where Frame drops the project's types down.
 fn structural(h: &mut Harness<BimApp>, label: &str) {
     press(h, "Structure");
     press(h, label);
+    if label == "Frame" && egui::Popup::is_any_open(&h.ctx) {
+        press(h, bimcraft_core::framing::DEFAULT_TYPE);
+    }
 }
 
 fn select(h: &mut Harness<BimApp>, ids: &[Id]) {
@@ -41,47 +45,47 @@ fn framing_type(h: &Harness<BimApp>, name: &str) -> Value {
     json!(h.state().session.model.types.framing.get(name))
 }
 
-/// The first wall selected, Structure > Frame: its type's Type Properties.
+/// The first wall selected, its type's Type Properties from Properties' Edit Type.
 fn wall_type(h: &mut Harness<BimApp>) {
     let walls = ids(h, "wall");
     select(h, &walls[..1]);
-    structural(h, "Frame");
-    assert!(h.state().type_dialog.is_some(), "Frame opens the wall's type: {}", h.state().status.text);
+    press(h, "Edit Type");
+    assert!(h.state().type_dialog.is_some(), "Edit Type opens the wall's type: {}", h.state().status.text);
 }
 
 #[test]
-fn frame_opens_the_selected_walls_type_whose_framing_frames_every_wall_of_it_in_a_step() {
+fn frame_frames_every_wall_of_the_selected_walls_type_in_a_step() {
     let mut h = app(STUDS);
     let walls = ids(&h, "wall");
     let steps = h.state().session.history().len();
-    wall_type(&mut h);
-    choose(&mut h, "Framing", "2x4 @ 406");
-    press(&mut h, "OK");
+    select(&mut h, &walls[..1]);
+    structural(&mut h, "Frame");
     for w in &walls {
-        assert_eq!(framing(&h, *w), json!("2x4 @ 406"), "every wall of the type");
+        assert_eq!(framing(&h, *w), json!("2x4 @ 406"), "every wall of the type: {}", h.state().status.text);
     }
+    assert!(h.state().type_dialog.is_none(), "Frame frames at once, without a dialog");
     assert_eq!(h.state().session.history().len(), steps + 1, "one undo step");
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run();
     assert_eq!(framing(&h, walls[0]), Value::Null);
-    // None takes it off them all.
+    // Remove Framing takes it off them all, one step.
     h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z);
     h.run();
-    wall_type(&mut h);
-    choose(&mut h, "Framing", "None");
-    press(&mut h, "OK");
+    assert_eq!(framing(&h, walls[0]), json!("2x4 @ 406"));
+    structural(&mut h, "Remove Framing");
     assert_eq!(framing(&h, walls[1]), Value::Null);
+    assert_eq!(framing(&h, walls[0]), Value::Null);
 }
 
 #[test]
-fn frame_wants_a_wall_selected_and_has_no_remove_framing() {
+fn frame_wants_a_selection_and_remove_framing_is_on_the_panel() {
     let mut h = app(STUDS);
     let steps = h.state().session.history().len();
     structural(&mut h, "Frame");
     let said = &h.state().status;
     assert!(said.error && said.text.contains("Select"), "{}", said.text);
     assert!(h.state().type_dialog.is_none());
-    assert!(h.query_by_label("Remove Framing").is_none());
+    assert!(h.query_by_label("Remove Framing").is_some(), "Remove Framing is beside Frame again");
     assert_eq!(h.state().session.history().len(), steps, "nothing changed");
 }
 
@@ -190,18 +194,23 @@ fn the_tools_palette_has_frame_in_bimcrafts_own_profile() {
     h.get_by_label("Frame").scroll_to_me();
     h.run();
     press(&mut h, "Frame");
-    assert!(h.state().type_dialog.is_some(), "{}", h.state().status.text);
+    if egui::Popup::is_any_open(&h.ctx) {
+        press(&mut h, bimcraft_core::framing::DEFAULT_TYPE);
+    }
+    assert!(h.state().type_dialog.is_none(), "Frame frames at once");
+    assert_ne!(framing(&h, walls[0]), Value::Null, "{}", h.state().status.text);
 }
 
 #[test]
-fn find_has_frame_which_opens_the_walls_type() {
+fn find_has_frame_and_remove_framing() {
     let mut h = app(STUDS);
     let listed: Vec<String> = h.state().find_matches("fram").into_iter().map(|(l, ..)| l).collect();
-    assert!(listed.contains(&"Frame".to_string()) && !listed.contains(&"Remove Framing".to_string()), "{listed:?}");
+    assert!(listed.contains(&"Frame".to_string()) && listed.contains(&"Remove Framing".to_string()), "{listed:?}");
     let walls = ids(&h, "wall");
     select(&mut h, &walls[..1]);
     assert!(h.state_mut().execute_shortcut_action("Frame"));
-    assert!(h.state().type_dialog.is_some());
+    assert!(h.state().type_dialog.is_none());
+    assert_ne!(framing(&h, walls[0]), Value::Null);
 }
 
 #[test]
@@ -261,7 +270,7 @@ fn framing_screenshots() {
         press(&mut h, "Structure");
         save(&mut h, "structure");
         select(&mut h, &walls[..1]);
-        press(&mut h, "Frame");
+        press(&mut h, "Edit Type");
         choose(&mut h, "Framing", "2x4 @ 406");
         save(&mut h, "properties");
         edit_framing_type(&mut h);

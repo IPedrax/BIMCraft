@@ -398,11 +398,14 @@ to its wall (`IfcRelAggregates`, with any bars that reinforce it), in no storey 
 writes them without a predefined type. An IFC import brings the wall back unframed: the members, being its parts, are left out.
 A file with a framed wall type or a framing type is FORMAT 21 (an older build would drop `framing` without a word).
 
-In the window, the Structure tab's Framing panel has Frame (Find, Ctrl+K, has it too): with a wall selected it opens the wall's
-type in Type Properties, where Framing (under Construction, over the layers) is None or one of the project's framing types; with
+In the window, the Structure tab's Framing panel has Frame (Find, Ctrl+K, has it too): it frames the selected walls, floors and
+roofs at once, and of several framing types the button drops them down to pick one, of one or none taking the project's default.
+A wall's framing is its type's, so every wall of the type is framed in the one step. Remove Framing, beside it, takes the framing
+off the selection in one step and leaves the framing types in the project. With nothing to frame, the status box says what to
+select. A wall type's Type Properties (Properties' Edit Type) hold its Framing under Construction, over the layers: None or one
+of the project's framing types; with
 no layer ticked Framed it can't be picked and says so in red, and the framed layer's thickness is shown, not typed, as deep as
-the framing type. OK frames every wall of the type in one step. With floors or roofs selected and no wall, Frame frames them as
-before; with nothing to frame, the status box says what to select. There's no Remove Framing: Framing None does it. Beside
+the framing type. OK frames every wall of the type in one step. Beside
 Framing a button opens the framing type's own Type Properties (the wall type as picked applied first; OK frames the wall type
 with the framing type shown, a copy made there included), where every field is typed or picked (spacing, thickness, plates, blocking heights and
 stock lengths as lengths parted by commas, layout, corner and tee, rough allowances, kings, jacks, sill plates and material) and

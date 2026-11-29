@@ -3019,7 +3019,7 @@ impl BimApp {
             "Patch Panel" => self.set_tool(Tool::Fixture("patchpanel")),
             "Isolated Footing" => self.set_tool(Tool::Stand("footing")),
             "Wall Footing" => self.set_tool(Tool::Run("stripfooting", None)),
-            "Frame" => self.frame_selection(),
+            "Frame" => self.frame_selection(None),
             _ => return false,
         }
         true
