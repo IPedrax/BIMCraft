@@ -165,3 +165,104 @@ the electrical group of a board and a circuit, the project's parameters, a sheet
 schedule fields, a site point's panel), the greyed rows of a group's member, several views picked in the browser, a field committing when it loses
 the keyboard (the kit's `TextInput` gives Enter only), the Framing drop-down's Type Properties button, `Apply` (a field commits on Enter, as in egui),
 and the layer sample beside a wall type. The Revit shortcuts wait for the shared registry.
+
+## Round 2: the Options Bar
+
+What a tool in hand lets a person set before the click, so a tool no longer runs on the command's defaults or the first type there is
+(egui: `lib.rs` `options`, `canvas.rs` `wall_params` and `run_params`).
+
+- **The data** (`options.rs`, tested without a window): `controls(tool)` is the bar of each tool as a table (`Height`, `Field`, `List`, `Check`);
+  `Settings` holds what was set (the top a height goes up to, the typed fields by key, the location line, the justification, the stair line, Chain,
+  Gable, and the type picked for each category); `Settings::feed(tool, model, level, params)` joins it to the params the machine made (`tooling.rs`
+  is not touched): the type (not over one the machine named, and a family tool takes a family only of its kinds), `top_level` or an unconnected
+  `height`, `location`, `justify` and `offset`, `slope`, `overhang`, `gable`, `width`, `line`. A field that is no length, or a slope outside
+  0 to 90 degrees, is refused with its text in the message and the click is given back. `items(tool, ...)` is what the bar shows, in the project's
+  units; a height list ends with Unconnected, and its field shows only then. Fields default as egui's do (3000, 2600, 500, 30 degrees, the stair's
+  1000), written in the project's units.
+- **The App slice** (`app/options.rs`): `Bar` holds the settings, a `TextEdit` for each typed field of the tool in hand (made when the tool changes,
+  what was typed kept in the settings between tools), and which list is open. `drive` calls `feed_options` on what a click makes, which also turns
+  a chain the bar switched off into one wall per pair of clicks.
+- **The Type Selector for a tool**: with nothing selected and a tool in hand the palette is about what it places (`Subject::New(category)`, title
+  "New Wall"): the selector lists the category's types and a door's or window's family types too, with the pick (or the project's usual type) as the
+  current one. Picking one stores it in the settings (`App::pick_type`), not as a change to an element. Selecting something brings the palette
+  back to the selection; putting the tool down, to the plan.
+- **The widget** (`ui/options_bar.rs`): a row pinned over the plan's top left (under the shape bar), with lists that open under it, fields,
+  and Chain or Gable.
+
+## Round 2: the typed length and angle
+
+With a tool in hand and a point picked, digits typed over the plan are a length from that point, Tab goes on to the angle (degrees
+counter-clockwise from east, a minus allowed) and Enter picks the point they make, toward the pointer when no angle is typed and as far as
+the pointer when no length is (egui's `typed_length` and `drawing.other`).
+
+- **`reading.rs`** (pure, tested without a window): `Typed` (the two fields and which Tab is on; a field starts with a digit or a point, an angle
+  also a minus, and once it has something takes any character, so a unit, feet and inches or a fraction go to `Units::parse`; 64 characters at most),
+  `point(base, cursor, typed, units)` (a length is above nothing and within `MAX_COORD`, an angle within a turn, the point finite and in
+  range, each refusal naming what was typed) and `reading(typed)`, the line the status bar shows while something is typed.
+- **`app/reading.rs`**: `type_text` (from the window's `Key::Text`), `typed_tab`, `typed_backspace`, `typed_escape` and `place_typed`, which pushes the
+  point and goes through `tool_took_point` as a click there would, so the Options Bar's settings, the core's refusals and a chain all apply as for a
+  click. A click, a change of tool and Escape spend what was typed; Backspace takes a typed character before it takes the last point.
+- **Which tools**: a wall with its Line shape (a shape's own numbers are in the next section), a run, a stair or ramp's
+  second point, a path, Move, Copy and Mirror. Rotate takes the number as an angle about its picked centre: Enter makes the two rays the machine
+  turns between and the rotation is the core's `rotate`.
+
+## Round 3: the tools' leftovers
+
+- **A shape's own numbers** (`reading::numbers`, `shape_reading`; `App::numbers`, `place_numbers`): with the Wall tool's shape in hand and its first points
+  picked, the digits typed are what the core's `draw::numbers` names for that shape: a rectangle's width and height (Tab goes from one to the other), a circle's or
+  a polygon's radius, an arc's radius, a centre-ends arc's angle in degrees. Enter asks `draw::typed` for the next point those numbers make, on the pointer's side, and
+  picks it as a click there would; a number that is none is refused with what was typed, and one that cannot be drawn (an arc's radius under half its chord, an
+  angle of 180 degrees or more) says so and keeps the points. The status line reads them by name (`Width 3000 | Height _`). A shape with one number has no
+  second field, so Tab is not its key.
+- **Fillet Arc** (`tooling::fillet`, `fillet_radius_at`, `round`; `Held::Pair`): pick a straight wall, then a second; the click that sizes the arc is the third,
+  and the radius is the one whose arc passes nearest it (the core's `curves::fillet_radius`, from where the two lines meet). The radius the Draw panel's shape options
+  set would make it at the second pick; the shape options are not on the Options Bar yet, so today the click sizes it, or a number typed once the two walls are held
+  (Enter makes `fillet {ids, radius}`; the digits are spent either way, and a refusal, an arc that does not fit, leaves the walls held to be sized again). The ghost is the arc
+  and the two walls cut back to it, at the radius typed or the pointer's. egui's detail-line and sketch-line fillets are not here: the Wall tool is the only one
+  with shapes.
+- **Tangent End Arc** (`tooling::tangent_at`, `Ctx::tangent`, `Tooling::tangent`): the first point must be the end of a wall of the level or a detail line (or the start of one,
+  which it leaves away from); the arc leaves the way that line ran. Refused with a message when no line ends there. The end clicked starts the next arc (`Chain::Last`),
+  as egui chains it, and the Options Bar's Chain turns that off. The tangent is found when a point is picked and kept for the ghost, so no move of the pointer scans the model.
+- **What stands before it is made** (`stand.rs`, pure; `App::stands`, `shape_preview`): a wall's ghost is its outline, the two faces and the ends, as thick as the type the
+  Type Selector picked (else the project's usual one) and on the side the Options Bar's location line puts them (`walls::depth`). A door or a window is the element the
+  core would make in the wall under the pointer (`opening_of`, fed by the same `Settings::feed` as the click: centred, hinged, facing, flipped by Space), and a
+  column is one of the type picked; both are drawn as the plan draws them (`render::sketch`) and lit in the accent colour (`paint::lit`, layer `plan-stands`). Over no wall a door
+  has no ghost. Not here: a structural column's, a footing's, a beam's and a component's ghost, and the dimensions egui writes beside them.
+- **The shape bar** is two rows now (eleven buttons side by side are wider than the plan), and the Options Bar sits under it.
+
+## Round 3: the discipline dialogs
+
+egui has Reinforce, Quantities, Electrical Settings, a stair type's page and a curtain wall's Edit Pattern as windows of their own. Here each is a
+`Discipline` (`discipline.rs`): the dialog described as data (sections of rows of cells: words, boxes, lists, check boxes, buttons; tabs; a foot of
+buttons), with the text typed kept in `TextEdit`s, and one widget (`ui/discipline.rs`) draws every one. A dialog does what a button asks through a
+`Host` (the model, the selection, `execute`, `batch` as one undo step, `say` for the status bar), which `App` is, so each dialog is tested with no window:
+press, read the commands it made, read what it says. A refusal is the core's words, kept in the dialog (`error()`) and drawn inside it. The pure logic egui
+keeps in its window crate is copied into each dialog's module (`ui-egui` is untouched).
+
+- **Opening**: `App::open_discipline(Kind)`, from Find (rows of the same name come before the generic command's form, so Reinforce, Materials, Steel List and Cut Plan open
+  their dialog), `Discipline::opened` asks the project for what the dialog shows at once. The dialog is taken out of `Dialogs` while it works, so it may run commands, and put
+  back unless it asked to close (`Outcome`). A button that asks for a file (`Foot::file`, Export) opens the system's dialog first and `Discipline::saved` is told where.
+- **Reinforce** (`discipline/reinforce.rs`, RF): egui's groups of fields for a beam, a column, a round column, a footing and a floor as data, the cover, the steel, and the
+  standard to check against (NBR 6118's aggressiveness class, EN 1992's exposure class and fyk). The fields filled become the `reinforce` command's parameters (a number that is none
+  is refused naming its group and what was typed); presets are the core's `reinforcement_preset` (save under a name, load into the fields, delete); the check's notes keep the dialog open
+  with the bars made, and Remove Bars deletes what the command made for the host. Not kept: what was typed for the next host of the same kind (egui keeps it).
+- **Quantities** (`discipline/quantities.rs`, QT, BL and CU): Materials, Steel List and Cut Plan as three tabs over `quantities`, `steel_list` and `cut_plan`, each result as tables (300 rows
+  at most, the rest are in the file), Calculate, Export (CSV or Excel through the command's own `path`), and Create Schedules as one undo step. A cut plan waits for the stock length typed.
+  Not here: the schedule made is not opened as a view.
+- **Electrical Settings** (`discipline/electrical.rs`, `renames.rs`): the voltages, distribution systems and wire types as three tabs, each a table with rows to add and delete, edited as a
+  draft and applied as one undo step by `voltage`, `distribution_system` and `wire_type` (OK closes, Apply reloads the draft from the project). The numbers are typed in boxes, a number that is
+  none is refused naming its row and what was typed, a name blank or used twice is refused, and a voltage a system supplies cannot be deleted. A band left as the 10 per cent around its
+  nominal follows the nominal typed (the core's `Voltage::around`). The commands go in an order the core can do them in, by `renames::plan` (copied from egui's `renames.rs`: a rename
+  chain from its end, a swap through a spare name, a name freed by a delete taken, an entry deleted and made again changed in place).
+- **Stair Type** (`discipline/stairtype.rs`): the selected stair's type as egui's stair page has it: what carries the treads (a list of four), the sizes that apply to that (a slab, treads and risers,
+  stringers, a centre stringer, finishes), the steps (begin and end with a riser), the finish edge and the materials, the eight dimension rules each a least and a most with a tick (off, the building
+  code's number shows), how plans show it on the level below, its own and the level above (ten ways), the lines, fill, walk line symbols and cut mark. The sizes that do not apply to the construction
+  are not sent, so switching back finds them again. OK sends all of it as one `type` command (the type changes everywhere it is used) and Apply keeps the dialog open. egui's little pictures of
+  the constructions and of the ways a stair shows in plan are not here, and a ramp type's page is not built. Opened from Find on a selected stair.
+- **Edit Pattern** (`discipline/curtain.rs`): a curtain wall type's pattern, as egui's Edit Pattern window: the grid's columns and rows (a size each, add and remove, the fit and
+  the justification), the borders and the corner mullion, which mullions run through, restarting the pattern at levels, the smallest panel, and the module and thickness it makes. egui draws the
+  module to scale and a click picks a piece; here the pieces are three lists of check boxes (the panels, the vertical mullions, the horizontal ones, each named by its column letter and row number),
+  and what is ticked is given a panel type, a mullion type and a join below (a mix of types has none picked). OK or Apply puts the pattern on the type as one `type` command. The type is the selected curtain
+  wall's. Not here: the picture of the module, the curtain tools and panel pickers on the plan (egui's `curtain.rs` is also the plan's part picking, grid lines and segments), and the message about a
+  segment left too small for a panel.
+

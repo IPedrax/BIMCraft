@@ -61,6 +61,8 @@ pub struct Dialogs {
     pub choose: Option<crate::clip::Choose>,
     /// The Work Plane dialog (`app/workplane.rs`).
     pub workplane: Option<super::workplane::WorkPlaneDialog>,
+    /// A discipline dialog: Reinforce, Quantities and the rest (`app/discipline.rs`).
+    pub discipline: Option<super::discipline::Open>,
     /// Where an edit goes when its field is gone (a stale handler): never read.
     pub scratch: TextEdit,
 }
@@ -76,12 +78,13 @@ impl Dialogs {
             || self.start.is_some()
             || self.choose.is_some()
             || self.workplane.is_some()
+            || self.discipline.is_some()
     }
 
     /// Closes every dialog: they are open one at a time.
     pub fn clear(&mut self) {
-        (self.form, self.find, self.settings, self.types, self.library, self.start, self.choose, self.workplane) =
-            (None, None, None, None, None, None, None, None);
+        (self.form, self.find, self.settings, self.types, self.library, self.start, self.choose, self.workplane, self.discipline) =
+            (None, None, None, None, None, None, None, None, None);
     }
 
     /// The box of field `i` of the open Type Properties.
@@ -112,6 +115,14 @@ impl Dialogs {
     pub fn work_plane_edit(&mut self) -> &mut TextEdit {
         match self.workplane.as_mut() {
             Some(d) => &mut d.offset,
+            None => &mut self.scratch,
+        }
+    }
+
+    /// The box of field `i` of the open discipline dialog.
+    pub fn discipline_edit(&mut self, i: usize) -> &mut TextEdit {
+        match self.discipline.as_mut().and_then(|o| o.dialog.edit_mut(i)) {
+            Some(e) => e,
             None => &mut self.scratch,
         }
     }
@@ -189,6 +200,9 @@ impl App {
             Found::Start => self.open_start(),
             Found::TypeProperties => {
                 self.open_type_of_selection();
+            }
+            Found::Discipline(kind) => {
+                self.open_discipline(kind);
             }
         }
     }

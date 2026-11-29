@@ -16,11 +16,13 @@ mod browser;
 mod canvas;
 mod choose;
 mod dialog;
+mod discipline;
 mod draw_bar;
 mod export;
 mod find;
 mod library;
 mod menu;
+mod options_bar;
 mod plan;
 mod properties;
 mod ribbon;
@@ -124,7 +126,20 @@ pub fn on_key(s: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
     if s.dialogs.any() {
         return false;
     }
+    // Digits typed while a tool has a point picked are a length, and Tab goes on to the angle.
+    if let Key::Text(text) = &key.key
+        && !key.mods.cmd
+    {
+        if s.type_text(text) {
+            return true;
+        }
+        // Space turns the door or the window about to be placed.
+        if text == " " && s.flip_opening() {
+            return true;
+        }
+    }
     match (&key.key, key.mods.cmd, key.mods.shift) {
+        (Key::Tab, false, false) if s.typed_tab() => return true,
         (Key::Tab, false, back) => return s.step(back),
         (Key::Escape, false, _) => return s.drop_typed() || s.escape(),
         (Key::Enter, false, _) => return s.finish_tool(),
@@ -192,6 +207,7 @@ mod clip_tests;
 mod dialog_tests;
 #[cfg(test)]
 mod keys_tests;
+mod reading_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
