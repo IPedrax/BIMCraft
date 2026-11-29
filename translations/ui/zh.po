@@ -261,10 +261,6 @@ msgstr ""
 msgid "A copy is drawn on a reference plane or a reference line the family no longer has: it can't be pasted."
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:210
-msgid "A curtain wall isn't framed: select a wall of a layered type."
-msgstr ""
-
 #: crates/ui-egui/src/curtain.rs:1057
 msgid "A curtain wall's location line is its exterior or interior face. Move the location line to:"
 msgstr ""
@@ -2896,7 +2892,7 @@ msgstr "瓷砖"
 #: crates/ui-egui/src/editor/sketch.rs:1616
 #: crates/ui-egui/src/lib.rs:7191
 #: crates/ui-egui/src/linestyles.rs:431
-#: crates/ui-egui/src/structure.rs:272
+#: crates/ui-egui/src/structure.rs:289
 msgid "Chain"
 msgstr "链"
 
@@ -8049,7 +8045,7 @@ msgstr ""
 msgid "Formwork Area"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:172
+#: crates/ui-egui/src/structure.rs:188
 msgid "Foundation"
 msgstr "基础"
 
@@ -8090,7 +8086,7 @@ msgid "Frame the wall without this member (Delete)"
 msgstr ""
 
 #: crates/ui-egui/src/structure.rs:140
-msgid "Frame: the selected wall's type in Type Properties, where its Framing is set for every wall of it; with floors or roofs selected, they're framed"
+msgid "Frame: the selected walls, floors and roofs framed, a wall's studs, plates and headers, a floor's joists, rims and trimmers and a roof's rafters and ridge boards worked out from each"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4552
@@ -8144,7 +8140,7 @@ msgstr ""
 #: crates/core/src/commands.rs:3260
 #: crates/ui-egui/src/browser.rs:777
 #: crates/ui-egui/src/framing_ui.rs:476
-#: crates/ui-egui/src/structure.rs:148
+#: crates/ui-egui/src/structure.rs:164
 msgid "Framing System"
 msgstr ""
 
@@ -8152,7 +8148,7 @@ msgstr ""
 msgid "Framing System Type"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:146
+#: crates/ui-egui/src/structure.rs:162
 msgid "Framing System: draw a new system's contour in sketch mode (Finish then opens its dialog), or change the selected one"
 msgstr ""
 
@@ -9493,7 +9489,7 @@ msgstr "隔离图元 (HI)"
 msgid "Isolated Footing"
 msgstr "独立基础"
 
-#: crates/ui-egui/src/structure.rs:174
+#: crates/ui-egui/src/structure.rs:190
 msgid "Isolated Footing (FI): click where the footing goes"
 msgstr "独立基础 (FI)：单击基础的位置"
 
@@ -9658,7 +9654,7 @@ msgstr "刚刚"
 msgid "Justification"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:256
+#: crates/ui-egui/src/structure.rs:273
 msgid "Justification:"
 msgstr "对正："
 
@@ -11050,7 +11046,7 @@ msgid "Medium Lines"
 msgstr "中粗线"
 
 #: crates/ui-egui/src/framing_ui.rs:736
-#: crates/ui-egui/src/structure.rs:168
+#: crates/ui-egui/src/structure.rs:184
 msgid "Members"
 msgstr ""
 
@@ -11060,7 +11056,7 @@ msgstr ""
 msgid "Members ({})"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:166
+#: crates/ui-egui/src/structure.rs:182
 msgid "Members: the selected framed wall's, floor's or roof's members and cut list, a Framing System's members, or a Framing Member's data; Copy takes the tables"
 msgstr ""
 
@@ -12658,7 +12654,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:7171
 #: crates/ui-egui/src/properties.rs:2640
 #: crates/ui-egui/src/sketch.rs:1685
-#: crates/ui-egui/src/structure.rs:266
+#: crates/ui-egui/src/structure.rs:283
 msgid "Offset:"
 msgstr "偏移："
 
@@ -14113,11 +14109,11 @@ msgid "Place Lighting Fixture"
 msgstr "放置照明设备"
 
 #: crates/ui-egui/src/browser.rs:760
-#: crates/ui-egui/src/structure.rs:162
+#: crates/ui-egui/src/structure.rs:178
 msgid "Place Members"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:160
+#: crates/ui-egui/src/structure.rs:176
 msgid "Place Members: make or change framing members by key, as `framing_members` does; the selected member's values are filled in"
 msgstr ""
 
@@ -15409,7 +15405,12 @@ msgid "Remove Constraints"
 msgstr "删除约束"
 
 #: crates/core/src/commands.rs:3291
+#: crates/ui-egui/src/structure.rs:158
 msgid "Remove Framing"
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:157
+msgid "Remove Framing: the selected walls, floors and roofs framed no more; their framing type stays in the project"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:6687
@@ -16831,10 +16832,6 @@ msgstr ""
 msgid "Select a profile line to edit its end coordinates."
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:220
-msgid "Select a wall to frame its type, or the floors or roofs to frame first."
-msgstr ""
-
 #: crates/ui-egui/src/framing_ui.rs:384
 #: crates/ui-egui/src/framing_ui.rs:401
 msgid "Select a wall, floor, roof, framing system or framing member first."
@@ -16903,6 +16900,14 @@ msgstr ""
 
 #: crates/ui-egui/src/rebar_detail.rs:115
 msgid "Select the reinforced beams, columns, footings or floors to detail first."
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:224
+msgid "Select the walls, floors or roofs to frame first."
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:257
+msgid "Select the walls, floors or roofs to remove framing from first."
 msgstr ""
 
 #: crates/ui-egui/src/classification.rs:538
@@ -19721,7 +19726,7 @@ msgstr ""
 msgid "Thickness"
 msgstr "厚度"
 
-#: crates/ui-egui/src/structure.rs:291
+#: crates/ui-egui/src/structure.rs:308
 msgid "Thickness:"
 msgstr "厚度："
 
@@ -20082,8 +20087,8 @@ msgstr "顶部标高"
 msgid "Top Offset"
 msgstr "顶部偏移"
 
-#: crates/ui-egui/src/structure.rs:269
-#: crates/ui-egui/src/structure.rs:293
+#: crates/ui-egui/src/structure.rs:286
+#: crates/ui-egui/src/structure.rs:310
 msgid "Top Offset:"
 msgstr "顶部偏移："
 
@@ -21276,7 +21281,7 @@ msgstr ""
 msgid "Wall Footing"
 msgstr "条形基础"
 
-#: crates/ui-egui/src/structure.rs:178
+#: crates/ui-egui/src/structure.rs:194
 msgid "Wall Footing (FW): click its start and its end, or a chain of clicks, under a wall"
 msgstr "条形基础 (FW)：在墙下单击起点和终点，或连续单击"
 
@@ -21343,7 +21348,7 @@ msgstr "衣柜"
 msgid "Warnings"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:239
+#: crates/ui-egui/src/structure.rs:246
 msgid "Warnings ({}):"
 msgstr ""
 
@@ -22194,7 +22199,7 @@ msgstr ""
 msgid "code or title"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:396
+#: crates/ui-egui/src/structure.rs:413
 msgid "column: {}"
 msgstr "柱：{}"
 
@@ -23105,11 +23110,11 @@ msgstr ""
 msgid "{} files, brought in as one scan's stations"
 msgstr "{} 个文件，作为一个扫描的各测站引入"
 
-#: crates/ui-egui/src/structure.rs:233
+#: crates/ui-egui/src/structure.rs:240
 msgid "{} floors and {} roofs framed as {}: {} members."
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:229
+#: crates/ui-egui/src/structure.rs:236
 msgid "{} floors framed as {}: {} members."
 msgstr ""
 
@@ -23429,7 +23434,7 @@ msgstr ""
 msgid "{} redefined from lines"
 msgstr "由线重新定义的 {}"
 
-#: crates/ui-egui/src/structure.rs:230
+#: crates/ui-egui/src/structure.rs:237
 msgid "{} roofs framed as {}: {} members."
 msgstr ""
 
@@ -23523,19 +23528,19 @@ msgstr ""
 msgid "{} walls"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:231
+#: crates/ui-egui/src/structure.rs:238
 msgid "{} walls and {} floors framed as {}: {} members."
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:232
+#: crates/ui-egui/src/structure.rs:239
 msgid "{} walls and {} roofs framed as {}: {} members."
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:228
+#: crates/ui-egui/src/structure.rs:235
 msgid "{} walls framed as {}: {} members."
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:234
+#: crates/ui-egui/src/structure.rs:241
 msgid "{} walls, {} floors and {} roofs framed as {}: {} members."
 msgstr ""
 
@@ -23687,8 +23692,8 @@ msgstr ""
 msgid "{}: Type"
 msgstr "{}：类型"
 
-#: crates/ui-egui/src/structure.rs:301
-#: crates/ui-egui/src/structure.rs:323
+#: crates/ui-egui/src/structure.rs:318
+#: crates/ui-egui/src/structure.rs:340
 msgid "{}: `{}` is not a height"
 msgstr "{}：`{}` 不是有效的高度"
 
@@ -23767,7 +23772,7 @@ msgid "{}: valid"
 msgstr ""
 
 #: crates/ui-egui/src/favorites.rs:192
-#: crates/ui-egui/src/structure.rs:317
+#: crates/ui-egui/src/structure.rs:334
 msgid "{}: {}"
 msgstr "{}：{}"
 
@@ -24847,8 +24852,8 @@ msgstr "上"
 #: crates/ui-egui/src/editor/document.rs:677
 #~ msgid "Filled Region: click its ring's corners, then its first corner again or Enter"
 #~ msgstr ""
-#: crates/ui-egui/src/structure.rs:135
-#~ msgid "Frame: the selected walls, floors and roofs framed, a wall's studs, plates and headers, a floor's joists, rims and trimmers and a roof's rafters and ridge boards worked out from each"
+#: crates/core/src/schedule.rs:702
+#~ msgid "Framing Type"
 #~ msgstr ""
 #: crates/ui-egui/src/browser.rs:825
 #: crates/ui-egui/src/editor/document.rs:459
@@ -24935,9 +24940,6 @@ msgstr "上"
 #: crates/ui-egui/src/codes.rs:631
 #~ msgid "Read a building code from an XML file, as one of the project's own"
 #~ msgstr ""
-#: crates/ui-egui/src/structure.rs:151
-#~ msgid "Remove Framing: the selected walls, floors and roofs framed no more; their framing type stays in the project"
-#~ msgstr ""
 #: crates/ui-egui/src/codes.rs:666
 #~ msgid "Reset to the Code's Rules"
 #~ msgstr ""
@@ -24962,12 +24964,6 @@ msgstr "上"
 #~ msgstr "选择要分配的操作。"
 #: crates/ui-egui/src/rebar_detail.rs:104
 #~ msgid "Select the reinforced beams to detail first."
-#~ msgstr ""
-#: crates/ui-egui/src/structure.rs:192
-#~ msgid "Select the walls, floors or roofs to frame first."
-#~ msgstr ""
-#: crates/ui-egui/src/structure.rs:224
-#~ msgid "Select the walls, floors or roofs to remove framing from first."
 #~ msgstr ""
 #: crates/ui-egui/src/shortcuts.rs:468
 #~ msgid "Shortcut '{}' added for '{}'."
@@ -25135,6 +25131,12 @@ msgstr "上"
 #: crates/ui-egui/src/properties.rs:2918
 #~ msgid "⚠ Layer shallower than target"
 #~ msgstr ""
-#: crates/core/src/schedule.rs:702
-#~ msgid "Framing Type"
+#: crates/ui-egui/src/structure.rs:210
+#~ msgid "A curtain wall isn't framed: select a wall of a layered type."
+#~ msgstr ""
+#: crates/ui-egui/src/structure.rs:140
+#~ msgid "Frame: the selected wall's type in Type Properties, where its Framing is set for every wall of it; with floors or roofs selected, they're framed"
+#~ msgstr ""
+#: crates/ui-egui/src/structure.rs:220
+#~ msgid "Select a wall to frame its type, or the floors or roofs to frame first."
 #~ msgstr ""
