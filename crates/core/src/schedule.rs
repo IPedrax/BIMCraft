@@ -699,7 +699,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
         &[
             (msg!("Host"), Kind::Number, From::Ref("host")),
             (msg!("Host Type"), Kind::Text, From::Key("host_type")),
-            (msg!("Framing Rule"), Kind::Text, From::Key("framing_type")),
+            (msg!("Framing Type"), Kind::Text, From::Key("framing_type")),
             (msg!("Role"), Kind::Text, From::Key("role")),
             (msg!("Section"), Kind::Text, From::Key("section")),
             LENGTH,
