@@ -78,7 +78,7 @@ fn frame_says_in_the_status_bar_what_a_floor_couldnt_be_framed_as_the_type_says(
     structural(&mut h, "Frame");
     assert_eq!(field(&h, floor, "framing"), json!("2x4 @ 406"), "framed all the same");
     let said = &h.state().status;
-    assert!(said.error && said.text.contains("Warnings (1):"), "{}", said.text);
+    assert!(!said.error && said.text.contains("Warnings (1):"), "{}", said.text);
     assert!(said.text.contains(&format!("floor {floor}: nothing bears its joists")), "{}", said.text);
     // A floor the project can't frame: it says why, and nothing changes.
     let mut h = app(&format!("{script}\nfloor {{\"boundary\": [[5000,0],[7000,0],[7000,2000],[5000,2000]]}}"));

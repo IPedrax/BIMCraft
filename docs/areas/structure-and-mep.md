@@ -624,10 +624,11 @@ In that frame each slope is framed by the floor's region framer (`framing::floor
   the board's (11 mm at 30° for a 38 mm board). The rafters of both slopes stop at its faces. A ridge board longer than the
   longest `stock` length is spliced over the rafters that end on it, as an eave board is (an 8000 ridge in two pieces), each
   piece keyed by its key and its place, `/0` first; where no splice over a rafter keeps every piece within it, a warning. Without `ridge` the rafters run to the line, and a warning says the ridge isn't framed. A shed has no ridge.
-- No hip or valley rafter is made. The jack rafters end at a hip or a valley line, square where their nearer corner meets it,
-  and each hip, valley, seam (two slopes in one plane) and each line where a slope ends inside the footprint (where a joined
-  roof meets the roof it joins) gives one warning, naming its ends and slopes: nothing there bears the rafters, so put a beam
-  along it or frame it by hand.
+- A hip or a valley rafter is made along each line where two slopes meet, over the roof's outside or in a fold: its top follows
+  the lower of the two structure layers and its bottom the higher, so it lies in both, and the jack rafters end at its line.
+  A seam of slopes in one plane makes no member and says nothing. A hip or valley whose layers leave no depth, and each line
+  where a slope ends inside the footprint (where a joined roof meets the roof it joins), gives one warning naming its ends and
+  slopes: put a beam along it or frame it by hand.
 - What bears the rafters: each straight wall under the roof and each beam (not upright, level or sloped) whose top, at either
   face of it, lies within 10 mm (`BEARING`) of the rafters' underside, or at its centre line within that plus half its width
   along the rafters times the slope (so a level beam bears a sloping rafter that touches its edge). A wall's top is read at the

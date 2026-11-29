@@ -87,7 +87,7 @@ fn frame_says_in_the_status_bar_what_a_roof_couldnt_be_framed_as_the_type_says_a
     structural(&mut h, "Frame");
     assert_eq!(field(&h, roof, "framing"), json!("2x4 @ 406"), "framed all the same");
     let said = &h.state().status;
-    assert!(said.error && said.text.contains("Warnings ("), "{}", said.text);
+    assert!(!said.error && said.text.contains("Warnings ("), "{}", said.text);
     assert!(said.text.contains("nothing bears its rafters"), "{}", said.text);
     // A roof the project can't frame, by extrusion: it says why, and nothing changes.
     let mut h = app(&format!(

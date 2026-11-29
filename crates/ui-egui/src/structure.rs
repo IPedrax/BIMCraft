@@ -207,7 +207,8 @@ impl BimApp {
             if let Some(first) = warnings.first() {
                 text = format!("{text} {} {first}", tf("Warnings ({}):", &[&warnings.len().to_string()]));
             }
-            self.status = Status { text, error: !warnings.is_empty() };
+            // A warning is not a failure: the framing was made, and this only says what it couldn't lay as the type asks.
+            self.status = Status { text, error: false };
         }
     }
 
