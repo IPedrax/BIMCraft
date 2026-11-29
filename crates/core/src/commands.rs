@@ -3029,8 +3029,8 @@ other_files(
          with the project, and starts again at its fewest when `length` changes and no `decimals` comes with it. `rounding` rounds \
          before that: 1 to the nearest 10, 2 to 100, 3 to 1000 in the project's units (`10`, `100`, `1000`); null, not. Typed \
          lengths are read exactly whatever it is. `signs` is the sign of positives (`always` puts `+` before it) and of zero \
-         (`signed` writes `±`); `suffix` puts the sign after the number, and `text` just after the sign, as Dutch \
-         elevations write 3000+P and 800-P; absent leaves it, null resets it to what each kind of value has always shown. `area`, `volume`, \
+         (`signed` writes `±`); `suffix` puts the sign after the number, and `text` stands outside it, as Dutch \
+         elevations write P+3000 before the number and 3000+P after it; absent leaves it, null resets it to what each kind of value has always shown. `area`, `volume`, \
          `slope`, `mass_density`, `time` and `speed` set each kind's own unit (`area` mm2, cm2, m2, in2 or ft2; `volume` mm3, \
          cm3, m3, in3 or ft3; `slope` deg or percent; `mass_density` kg-m3 or lb-ft3; `time` s, min or h; `speed` m-s, km-h, \
          ft-s or mph); `currency` is the symbol money is shown in; absent leaves one, null resets it to what the length units \

@@ -386,8 +386,8 @@ pub fn signed(units: Units, decimals: Option<u8>, signs: &Signs, mm: f64) -> Str
 
 /// `shown` with the sign `signs` asks for; `zero` is how zero reads in the same units and precision, so a value that
 /// rounds to nothing is the zero sign. A negative value keeps its `-`. A suffix sign follows the number, as Dutch
-/// elevations write it, and `text` follows the sign: `3000+P`, `800-P`. A number with no sign is left plain, so a
-/// plain zero reads `0` whatever its text.
+/// elevations write it, and `text` stands outside the sign: `P+3000` before the number, `3000+P` after it. A number
+/// with no sign is left plain, so a plain zero reads `0` whatever its text.
 pub fn signed_text(shown: String, zero: &str, signs: &Signs) -> String {
     let magnitude = shown.strip_prefix('-').unwrap_or(&shown);
     let sign = if magnitude == zero {
@@ -407,7 +407,7 @@ pub fn signed_text(shown: String, zero: &str, signs: &Signs) -> String {
         return magnitude.to_string();
     }
     let text = signs.text.as_deref().filter(|t| !t.trim().is_empty()).unwrap_or("");
-    if signs.suffix { format!("{magnitude}{sign}{text}") } else { format!("{sign}{text}{magnitude}") }
+    if signs.suffix { format!("{magnitude}{sign}{text}") } else { format!("{text}{sign}{magnitude}") }
 }
 
 /// An error unless `t`, a dimension's or a type's `what`, is up to [`MAX_DIM_TEXT`] characters on one line.
@@ -540,8 +540,8 @@ mod signs_tests {
         assert_eq!(signed(Units::Millimetres, None, &signs(PositiveSign::Always, ZeroSign::Plain, true, "P"), 3000.0), "3000+P");
         assert_eq!(signed(Units::Millimetres, None, &signs(PositiveSign::Always, ZeroSign::Plain, true, "P"), -800.0), "800-P");
         assert_eq!(signed(Units::Millimetres, None, &signs(PositiveSign::Always, ZeroSign::Plain, true, "P"), 0.0), "0");
-        // Before the number, the sign and its text lead: +P3000.
-        assert_eq!(signed(Units::Millimetres, None, &signs(PositiveSign::Always, ZeroSign::Plain, false, "P"), 3000.0), "+P3000");
+        // Before the number, the text leads and the sign follows it: P+3000.
+        assert_eq!(signed(Units::Millimetres, None, &signs(PositiveSign::Always, ZeroSign::Plain, false, "P"), 3000.0), "P+3000");
         // No text, no mark.
         assert_eq!(signed(Units::Millimetres, None, &signs(PositiveSign::Always, ZeroSign::Plain, true, ""), 3000.0), "3000+");
     }
