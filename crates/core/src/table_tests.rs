@@ -7,11 +7,12 @@ use serde_json::json;
 #[test]
 fn a_table_reads_a_formula_over_its_columns_and_refreshes() {
     let mut s = Session::new();
-    s.script(
-        r#"sheet {"name": "KD"}
-           table {"sheet": "A101", "at": [20, 200],
-                  "columns": ["Item", "Quantity"],
-                  "rows": [["Screw 8×220", "900"], ["Nail 3.1×90", "4500"], ["Total", ""]]}"#,
+    s.execute("sheet", &json!({"name": "KD"})).unwrap();
+    s.execute(
+        "table",
+        &json!({"sheet": "A101", "at": [20, 200],
+                "columns": ["Item", "Quantity"],
+                "rows": [["Screw 8×220", "900"], ["Nail 3.1×90", "4500"], ["Total", ""]]}),
     )
     .unwrap();
     let id = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Table(_)).then_some(*id)).unwrap();
@@ -33,13 +34,11 @@ fn a_table_reads_a_formula_over_its_columns_and_refreshes() {
 #[test]
 fn a_legend_lists_a_categorys_types_and_a_note_block_numbers_its_items() {
     let mut s = Session::new();
-    s.script(
-        r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
-           sheet {"name": "KD"}
-           legend {"sheet": "A101", "at": [20, 220], "category": "wall", "columns": ["Type", "Thickness"]}
-           note_block {"sheet": "A101", "at": [20, 120], "width": 90, "items": ["Fire protection", "Install as drawn"]}"#,
-    )
-    .unwrap();
+    s.execute("wall", &json!({"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true})).unwrap();
+    s.execute("sheet", &json!({"name": "KD"})).unwrap();
+    s.execute("legend", &json!({"sheet": "A101", "at": [20, 220], "category": "wall", "columns": ["Type", "Thickness"]})).unwrap();
+    s.execute("note_block", &json!({"sheet": "A101", "at": [20, 120], "width": 90, "items": ["Fire protection", "Install as drawn"]}))
+        .unwrap();
     let ids: Vec<u64> = s.model.elements.iter().filter_map(|(id, e)| matches!(e, Element::Table(_)).then_some(*id)).collect();
     assert_eq!(ids.len(), 2);
     let legend = s.execute("refresh_table", &json!({"id": ids[0]})).unwrap();
@@ -53,7 +52,8 @@ fn a_legend_lists_a_categorys_types_and_a_note_block_numbers_its_items() {
 #[test]
 fn a_table_survives_save_and_open() {
     let mut s = Session::new();
-    s.script(r#"sheet {"name": "KD"} table {"sheet": "A101", "at": [20, 200], "columns": ["Item"], "rows": [["Screw"]]}"#).unwrap();
+    s.execute("sheet", &json!({"name": "KD"})).unwrap();
+    s.execute("table", &json!({"sheet": "A101", "at": [20, 200], "columns": ["Item"], "rows": [["Screw"]]})).unwrap();
     let path = std::env::temp_dir().join(format!("bimcraft-table-{}.bimc", std::process::id()));
     s.execute("save", &json!({"path": path})).unwrap();
     let mut t = Session::new();
