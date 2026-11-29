@@ -123,7 +123,7 @@ fn a_project_s_signs_are_read_written_reset_and_undone() {
     let top = |s: &Session| serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap();
     assert_eq!(top(&s)["signs"], json!({"positive": "never", "zero": "signed"}));
     let (back, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
-    assert_eq!((back.signs, left_out.is_empty()), (s.model.signs, true), "{left_out:?}");
+    assert_eq!((back.signs, left_out.is_empty()), (s.model.signs.clone(), true), "{left_out:?}");
     // Null resets them; absent leaves them.
     run(&mut s, json!({"length": "m"}));
     assert!(s.model.signs.is_some());
