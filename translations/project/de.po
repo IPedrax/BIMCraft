@@ -262,15 +262,15 @@ msgstr "Osten"
 msgid "Elbow 90"
 msgstr "Bogen 90"
 
-#: crates/core/src/graphics.rs:1052
+#: crates/core/src/graphics.rs:1051
 msgid "Electrical Ceiling"
 msgstr "Elektro Decke"
 
-#: crates/core/src/graphics.rs:1051
+#: crates/core/src/graphics.rs:1050
 msgid "Electrical Lighting"
 msgstr "Elektro Beleuchtung"
 
-#: crates/core/src/graphics.rs:1050
+#: crates/core/src/graphics.rs:1049
 msgid "Electrical Power"
 msgstr "Elektro Energie"
 

@@ -3436,10 +3436,10 @@ other_files(
          `wallthermal`, `wallmembrane`, `wallfinish` (a compound wall's layers of that function: hidden, plans, sections, \
          elevations and 3D draw the wall as its other layers); under floors, `floorframing` (a framed \
          floor's joists, rims and trimmers in 3D and sections: hidden, its structure layer is drawn whole) and \
-         `floorframingline` (their outlines in a plan, dashed under the floor's top: hidden unless the plan shows them, as a \
-         framing plan does); under roofs, `roofframing` (a framed roof's rafters, ridge boards, rims, trimmers, headers and \
+         `floorframingline` (their outlines in a plan, dashed under the floor's top: shown unless the view hides them); under \
+         roofs, `roofframing` (a framed roof's rafters, ridge boards, rims, trimmers, headers and \
          blocking in 3D and sections: hidden, its structure layer is drawn whole) and `roofframingline` (their outlines, \
-         dashed, in a plan of the roof's level: hidden unless the plan shows them). An \
+         dashed, in a plan of the roof's level: shown unless the view hides them). An \
          override is {hidden?, projection?: style, cut?: style, halftone?, transparency?}, a style {color?, weight? (a pen, \
          0 to 16: 0 a hairline, the thinnest line the screen or printer draws at any scale; 1 to 16 widths on paper from 0.10 to \
          4 mm, 4 being 0.18 mm and 10 0.35 mm, a cut wall's outline), dash? (solid, dashed, dotted), fill?, foreground?, background?}, a colour [r, g, b] or \"#rrggbb\". \

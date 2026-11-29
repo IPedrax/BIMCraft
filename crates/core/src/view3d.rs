@@ -2460,7 +2460,7 @@ fn layers_of(m: &Model, s: Solid) -> Vec<(Solid, Option<usize>)> {
             if bottom.g == P2(0.0, 0.0)
                 && top.g == P2(0.0, 0.0)
                 && let Some(Element::Floor(f)) = m.elements.get(owner)
-                && f.framing.is_some() =>
+                && m.floor_framing(f).is_some() =>
         {
             let z = crate::framing::floor::heights(m, f);
             layers
@@ -2480,7 +2480,7 @@ fn layers_of(m: &Model, s: Solid) -> Vec<(Solid, Option<usize>)> {
         // between the planes that layer lies between, found from the slab piece of the roof it lies over.
         Solid::Prism { owner, color, tex, ring, bottom, top, curve: None, part, vis }
             if let Some(Element::Roof(r)) = m.elements.get(owner)
-                && r.framing.is_some()
+                && m.roof_framing(r).is_some()
                 && let Some((under, rise)) = crate::framing::roof::under_at(m, r, geom::centroid(&ring), bottom.g) =>
         {
             let c = geom::centroid(&ring);

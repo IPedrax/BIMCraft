@@ -171,7 +171,7 @@ pub(crate) fn roof_of(s: &Session, id: Id) -> Roof {
     let m = &s.model;
     let Some(Element::Roof(r)) = m.elements.get(id) else { panic!("{id} isn't a roof") };
     let (_, [f0, f1]) = crate::framing::roof::structure(m, r).expect("a structure layer");
-    let t = m.types.framing.get(r.framing.as_deref().unwrap_or("")).cloned().expect("a framing type");
+    let t = m.roof_framing(r).and_then(|n| m.types.framing.get(n)).cloned().expect("a framing type");
     let faces = crate::framing::roof::faces(m, r).expect("its slopes");
     let bands = faces
         .iter()

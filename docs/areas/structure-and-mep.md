@@ -419,7 +419,8 @@ jacks, cut across its rough opening. Each kind is named in small text outside th
 its members (`framing_diagram::labels`, picked so they spread along the wall). A click on one, or on its name (or on an opening),
 lights the rows that build it in the list and scrolls to them (`typeprops::Table::light`). A floor's and a roof's Properties keep Framing under
 Structural, and its Type Properties keep the same row under Construction, where it frames every floor or roof of the type unless the
-element's own Framing overrides it (`type {category: floor|roof, name, framing}`). The Project Browser lists framing types
+element's own Framing overrides it (`type {category: floor|roof, name, framing}`); as a wall's, it is picked only with a Structure
+layer marked Framed. The Project Browser lists framing types
 under Families, a click opens one's Type Properties and its right-click menu deletes one nothing uses.
 
 #### Members edited one by one
@@ -589,9 +590,9 @@ every warning, each naming its host (`floor 100005: …`).
 Output follows the walls'. In the 3D view and sections a framed floor's members are solids of the floor (picking it) in the
 framing's material, and its structure layer is drawn only where the view hides Floors > Framing (`floorframing`), which brings
 the layer back whole; a section cuts each member filled in its material's pattern, the layers over it drawn as layers. A plan
-draws no member by default: Floors > Framing Lines (`floorframingline`, off unless a view shows it) draws each member's outline
-dashed, as hidden lines under the floor's top, the framing plan a framer builds the floor from. It is off by default because on
-an ordinary plan the joists 406 apart hatch the whole floor; a second subcategory is needed because one key can't be shown in
+draws each member's outline dashed through Floors > Framing Lines (`floorframingline`, shown unless the view hides it), as
+hidden lines under the floor's top, the framing plan a framer builds the floor from; an ordinary plan can hide them, where the
+joists 406 apart hatch the whole floor. A second subcategory is needed because one key can't be shown in
 3D and sections and hidden in plans. The Framing Members schedule lists a floor's members with the floor as Host, its type as
 Host Type and its level as Level; the cabin's cut list is 38 joists 38 x 184 x 3012 from 3050 stock and 4 rim pieces 3660
 long from 3660 stock (each rim spliced in two). IFC writes each joist, rim, trimmer and header as an `IfcBeam` of predefined
@@ -720,8 +721,8 @@ degrees); its `origin` and `x_axis` are its first slope's, and each member's `s`
 Output follows the floors'. In the 3D view and sections a framed roof's members are solids of the roof (picking it) in the
 framing's material, and its structure layer is drawn (as solids, a section's hatch and the section box's caps) only where the
 view hides Roofs > Framing (`roofframing`), which brings the layer back whole; the layers over and under it are drawn as layers.
-A plan of the roof's level draws no member by default: Roofs > Framing Lines (`roofframingline`, off unless a view shows it)
-draws each member's outline dashed, the roof framing plan. The Framing Members schedule lists a roof's members with the roof as
+A plan of the roof's level draws each member's outline dashed through Roofs > Framing Lines (`roofframingline`, shown unless
+the view hides it), the roof framing plan. The Framing Members schedule lists a roof's members with the roof as
 Host, its type as Host Type and its level as Level. IFC writes each rafter and trimmer as an `IfcMember` of predefined type
 `RAFTER` and each ridge board, eave board, header and block as an `IfcMember` `MEMBER` (IFC4 has no kind of member for them),
 each placed in its slope's frame, aggregated to the `IfcRoof` (which keeps its whole body) in no storey of its own, with

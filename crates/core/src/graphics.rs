@@ -142,15 +142,14 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "framing", parent: "wall", name: ui_msg!("Framing"), off: false },
     // A framed floor's joists, rims, trimmers, headers and blocking (`crate::framing::floor`) in 3D and sections: hidden, its
     // structure layer is drawn as an unframed floor's. In a plan they lie under its top: their outlines, hidden lines, are
-    // `floorframingline` (singular, as every key: a trailing s is read as a plural), off unless a plan shows them, as the
-    // framing plan a framer builds the floor from does.
+    // `floorframingline` (singular, as every key: a trailing s is read as a plural), shown unless a view hides them.
     Sub { key: "floorframing", parent: "floor", name: ui_msg!("Framing"), off: false },
-    Sub { key: "floorframingline", parent: "floor", name: ui_msg!("Framing Lines"), off: true },
+    Sub { key: "floorframingline", parent: "floor", name: ui_msg!("Framing Lines"), off: false },
     // A framed roof's rafters, ridge boards, rims, trimmers, headers and blocking (`crate::framing::roof`) in 3D and sections:
     // hidden, its structure layer is drawn as an unframed roof's. In a plan of its level, their outlines, dashed, are
-    // `roofframingline`, off unless a plan shows them, as a roof framing plan does.
+    // `roofframingline`, shown unless a view hides them.
     Sub { key: "roofframing", parent: "roof", name: ui_msg!("Framing"), off: false },
-    Sub { key: "roofframingline", parent: "roof", name: ui_msg!("Framing Lines"), off: true },
+    Sub { key: "roofframingline", parent: "roof", name: ui_msg!("Framing Lines"), off: false },
     // The three origins, as Revit's Site has them: hidden unless a view shows them.
     Sub { key: "internalorigin", parent: "site", name: ui_msg!("Internal Origin"), off: true },
     Sub { key: "projectbasepoint", parent: "site", name: ui_msg!("Project Base Point"), off: true },

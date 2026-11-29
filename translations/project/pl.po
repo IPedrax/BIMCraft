@@ -263,15 +263,15 @@ msgstr "Wschód"
 msgid "Elbow 90"
 msgstr "Kolano 90°"
 
-#: crates/core/src/graphics.rs:1052
+#: crates/core/src/graphics.rs:1051
 msgid "Electrical Ceiling"
 msgstr "Instalacja elektryczna – sufit"
 
-#: crates/core/src/graphics.rs:1051
+#: crates/core/src/graphics.rs:1050
 msgid "Electrical Lighting"
 msgstr "Instalacja oświetleniowa"
 
-#: crates/core/src/graphics.rs:1050
+#: crates/core/src/graphics.rs:1049
 msgid "Electrical Power"
 msgstr "Instalacja elektryczna – zasilanie"
 

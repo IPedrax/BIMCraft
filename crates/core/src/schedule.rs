@@ -1366,8 +1366,8 @@ fn framing_members(m: &Model) -> Vec<(Id, &Element, Value)> {
     for (&id, e) in &m.elements {
         let (type_name, level) = match e {
             Element::Wall(w) if m.wall_framing(w).is_some() => (&w.type_name, w.level),
-            Element::Floor(f) if f.framing.is_some() => (&f.type_name, f.level),
-            Element::Roof(r) if r.framing.is_some() => (&r.type_name, r.level),
+            Element::Floor(f) if m.floor_framing(f).is_some() => (&f.type_name, f.level),
+            Element::Roof(r) if m.roof_framing(r).is_some() => (&r.type_name, r.level),
             _ => continue,
         };
         let Ok(Some(f)) = crate::framing::of(m, id) else { continue };

@@ -141,7 +141,7 @@ fn a_section_across_the_joists_cuts_each_and_the_subfloor_over_them_and_hidden_f
 }
 
 #[test]
-fn a_plan_draws_the_joists_in_hidden_line_only_where_it_shows_framing_lines() {
+fn a_plan_draws_the_joists_in_hidden_line_unless_it_hides_framing_lines() {
     let mut s = Session::new();
     let id = cabin(&mut s);
     let n = run(&mut s, "framing", json!({"id": id}))["members"].as_array().unwrap().len();
@@ -150,9 +150,11 @@ fn a_plan_draws_the_joists_in_hidden_line_only_where_it_shows_framing_lines() {
         let d = render::draw(&s.model, 100000, view);
         d.prims.iter().zip(&d.owners).filter(|(p, o)| **o == Some(id) && matches!(p, Prim::Line { dash: Some(_), .. })).count()
     };
-    assert_eq!(dashed(&s), 0, "an ordinary plan isn't cluttered with them");
+    assert_eq!(dashed(&s), n, "each member's outline, dashed, shown by default");
+    run(&mut s, "graphics", json!({"view": "Level 1", "hide": ["floorframingline"]}));
+    assert_eq!(dashed(&s), 0, "hidden with Floors > Framing Lines");
     run(&mut s, "graphics", json!({"view": "Level 1", "show": ["floorframingline"]}));
-    assert_eq!(dashed(&s), n, "each member's outline, dashed");
+    assert_eq!(dashed(&s), n, "shown again");
     // Through the PNG: a dashed line along a joist's side, none in the middle of the bay.
     let d = render::draw(&s.model, 100000, view);
     let pm = tiny_skia::Pixmap::decode_png(&render::png(&d).unwrap()).unwrap();
@@ -167,9 +169,9 @@ fn a_plan_draws_the_joists_in_hidden_line_only_where_it_shows_framing_lines() {
 }
 
 #[test]
-fn floors_have_framing_and_framing_lines_subcategories_the_lines_off_unless_shown() {
+fn floors_have_framing_and_framing_lines_subcategories_the_lines_shown_unless_hidden() {
     let subs: Vec<(&str, bool)> = crate::graphics::subcategories("floor").map(|s| (s.key, s.off)).collect();
-    assert_eq!(subs, [("floorframing", false), ("floorframingline", true)]);
+    assert_eq!(subs, [("floorframing", false), ("floorframingline", false)]);
 }
 
 /// The entities of `class` in a STEP file: each line's text.

@@ -152,9 +152,11 @@ fn a_plan_of_its_level_draws_the_rafters_dashed_only_where_it_shows_framing_line
         let d = render::draw(&s.model, 100000, view);
         d.prims.iter().zip(&d.owners).filter(|(p, o)| **o == Some(id) && matches!(p, Prim::Line { dash: Some(_), .. })).count()
     };
-    let before = dashed(&s);
+    let shown = dashed(&s);
+    run(&mut s, "graphics", json!({"view": "Level 1", "hide": ["roofframingline"]}));
+    assert_eq!(dashed(&s), shown - n, "each member's outline hidden with Roofs > Framing Lines");
     run(&mut s, "graphics", json!({"view": "Level 1", "show": ["roofframingline"]}));
-    assert_eq!(dashed(&s), before + n, "each member's outline, dashed");
+    assert_eq!(dashed(&s), shown, "each member's outline, dashed, shown by default");
     let d = render::draw(&s.model, 100000, view);
     let pm = tiny_skia::Pixmap::decode_png(&render::png(&d).unwrap()).unwrap();
     let ink = |x: f64| {
@@ -167,9 +169,9 @@ fn a_plan_of_its_level_draws_the_rafters_dashed_only_where_it_shows_framing_line
 }
 
 #[test]
-fn roofs_have_framing_and_framing_lines_subcategories_the_lines_off_unless_shown() {
+fn roofs_have_framing_and_framing_lines_subcategories_the_lines_shown_unless_hidden() {
     let subs: Vec<(&str, bool)> = crate::graphics::subcategories("roof").map(|s| (s.key, s.off)).collect();
-    assert_eq!(subs, [("roofframing", false), ("roofframingline", true)]);
+    assert_eq!(subs, [("roofframing", false), ("roofframingline", false)]);
 }
 
 #[test]

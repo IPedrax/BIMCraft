@@ -1963,7 +1963,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 };
                 w.quantities(ent, "Qto_SlabBaseQuantities", &values, id);
                 // Framed, its members are its parts, placed in its own placement; it keeps its own body, the whole slab.
-                if f.framing.is_some()
+                if m.floor_framing(f).is_some()
                     && let Ok(Some(framing)) = crate::framing::floor::floor(m, id)
                 {
                     framed.push((id, w.members(m, id, &framing, at, m.elevation(f.level))));
@@ -2682,7 +2682,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 // origin and axes), none in a placement of its own that would place no product (IFC2x3 holds each to one); it
                 // keeps its own body, the whole roof. IFC2x3's IfcRoof may be decomposed only when it has no body of its own,
                 // so there they stand in its storey instead.
-                if r.framing.is_some()
+                if m.roof_framing(r).is_some()
                     && let Ok(Some(framing)) = crate::framing::roof::roof(m, id)
                 {
                     let members = w.members(m, id, &framing, at, m.elevation(r.level));

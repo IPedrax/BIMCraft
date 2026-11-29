@@ -2894,7 +2894,7 @@ fn section_base_cancellable(
         }
         // A framed floor's: its members in their material, and its other pieces' layers where they lie.
         if let Some(Element::Floor(f)) = m.elements.get(owner)
-            && f.framing.is_some()
+            && m.floor_framing(f).is_some()
             && let Some((k, _)) = crate::framing::floor::framed(m, f)
         {
             let layers = m.type_layers("floor", &f.type_name);
@@ -2941,7 +2941,7 @@ fn section_base_cancellable(
         // A framed roof's: its members in their material, and its other pieces' layers between the planes they lie between
         // over the slope each piece is of.
         if let Some(Element::Roof(r)) = m.elements.get(owner)
-            && r.framing.is_some()
+            && m.roof_framing(r).is_some()
             && let Some((k, _)) = crate::framing::roof::framed(m, r)
         {
             let layers = m.type_layers("roof", &r.type_name);
@@ -3983,7 +3983,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
         }
         holes(&mut d, m, &m.floor_slabs(f));
         if joist_lines
-            && f.framing.is_some()
+            && m.floor_framing(f).is_some()
             && let Ok(Some(framing)) = crate::framing::floor::floor(m, id)
         {
             d.sub(Some("floorframingline"));
@@ -4468,7 +4468,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
                 roof(&mut d, m, id, r);
                 // Framed, its members' outlines, dashed, where the plan shows Roofs > Framing Lines.
                 if rafter_lines
-                    && r.framing.is_some()
+                    && m.roof_framing(r).is_some()
                     && let Ok(Some(framing)) = crate::framing::roof::roof(m, id)
                 {
                     d.sub(Some("roofframingline"));
