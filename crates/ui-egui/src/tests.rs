@@ -3449,6 +3449,7 @@ fn project_units_offer_the_decimals_their_units_allow_and_the_project_keeps_the_
 fn a_format_writes_the_sign_after_the_number_with_its_text() {
     use bimcraft_core::dims::{PositiveSign, Signs, ZeroSign};
     use bimcraft_core::units::Quantity;
+    use egui_kittest::kittest::NodeT;
     let mut h = app(&format!("{BOX}\nunits {}", json!({"length": "m", "decimals": 3})));
     press(&mut h, "Manage");
     press(&mut h, "Project Units");
