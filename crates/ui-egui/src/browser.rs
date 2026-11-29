@@ -65,8 +65,22 @@ impl Tab {
 
 /// The categories of the system's families the browser lists, besides the runs': what Edit Type edits and the Type Selector picks;
 /// and framing types, which a click opens in Type Properties (Frame is no tool to pick a type for).
-const SYSTEM_FAMILIES: [&str; 13] =
-    ["wall", "floor", "roof", "ceiling", "door", "window", "column", "railing", "stair", "structuralcolumn", "footing", "grid", "framing"];
+const SYSTEM_FAMILIES: [&str; 14] = [
+    "wall",
+    "floor",
+    "roof",
+    "ceiling",
+    "door",
+    "window",
+    "column",
+    "railing",
+    "stair",
+    "structuralcolumn",
+    "footing",
+    "grid",
+    "framing",
+    "framingsystem",
+];
 
 /// A view or sheet picked in the browser: Ctrl adds or takes one, Shift a run of them, as in any list of the system's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,6 +120,10 @@ enum Act {
     Pick(&'static str, String),
     /// A link: it is the selection, for Properties.
     Select(Id),
+    /// A framing system: select it and open its Framing System dialog.
+    EditFraming(Id),
+    /// A framing system or member: select it and open Place Members, prefilled.
+    PlaceFraming(Id),
     /// A Ctrl-click (toggles it) or a Shift-click (picks the run to it from the last picked; with Ctrl, adds the run).
     Choose(Pick, bool, bool),
     /// Create Print Set…, of these.
@@ -116,6 +134,8 @@ enum Act {
     Fold(bool),
     /// A type's Type Properties: a curtain panel's, a mullion's or a framing type's.
     EditType(&'static str, String),
+    /// A system family's New Type…: Type Properties over a fresh name, made on OK.
+    NewType(&'static str),
     /// A type's Select All Instances submenu, followed by its chosen scope.
     Instances(serde_json::Value),
     SelectInstances(serde_json::Value, crate::context::InstanceScope),
@@ -422,9 +442,18 @@ impl BimApp {
                 self.types.insert(category, name);
             }
             Some(Act::Select(id)) => self.selection = vec![id],
+            Some(Act::EditFraming(id)) => {
+                self.selection = vec![id];
+                self.open_framing_system();
+            }
+            Some(Act::PlaceFraming(id)) => {
+                self.selection = vec![id];
+                self.open_framing_members();
+            }
             Some(Act::EditType(category, name)) => {
                 self.type_dialog = Some(crate::properties::TypeDialog::new(&self.session.model, category, name, Vec::new()));
             }
+            Some(Act::NewType(category)) => self.new_type(category),
             Some(Act::SelectInstances(params, scope)) => self.select_instances(params, scope),
             _ => {}
         }
@@ -534,6 +563,11 @@ impl BimApp {
             && let Some(links) = self.links_node()
         {
             out.push(links);
+        }
+        if tab == Tab::All
+            && let Some(framing) = self.framing_node()
+        {
+            out.push(framing);
         }
         // Keeping to one kind, its group is all there is: what's in it, without it.
         if tab != Tab::All && out.len() == 1 {
@@ -707,6 +741,68 @@ impl BimApp {
         Node::group(t("Schedules/Quantities (all)"), true, kids)
     }
 
+    /// The framing systems a plugin made (`framing_system`), each with its members, then the members in no system. A click
+    /// selects one for Properties; a system has no geometry of its own to click in a view.
+    fn framing_node(&self) -> Option<Node> {
+        let m = &self.session.model;
+        let member = |id: Id| match m.elements.get(id) {
+            Some(Element::FramingMember(mb)) => Some(format!("{} ({})", mb.key, mb.role.name())),
+            _ => None,
+        };
+        let member_menu = |id: Id| vec![(msg!("Edit"), Act::PlaceFraming(id)), ("Delete", Act::Delete(vec![id]))];
+        let system_menu = |id: Id| {
+            let mut items = vec![(msg!("Edit"), Act::EditFraming(id))];
+            if let Some(Element::FramingSystem(sys)) = m.elements.get(id)
+                && !sys.type_name.is_empty()
+            {
+                items.push((msg!("Edit Type"), Act::EditType("framingsystem", sys.type_name.clone())));
+            }
+            items.push((msg!("Place Members"), Act::PlaceFraming(id)));
+            items.push(("Delete", Act::Delete(vec![id])));
+            items
+        };
+        let mut systems: Vec<(&str, Id, Node)> = m
+            .rare("framingsystem")
+            .into_iter()
+            .filter_map(|id| match m.elements.get(id) {
+                Some(Element::FramingSystem(sys)) => {
+                    let kids: Vec<Node> = sys
+                        .members
+                        .iter()
+                        .filter_map(|g| m.elements.id(*g))
+                        .filter_map(|mid| {
+                            Some(Node::leaf(&member(mid)?, Act::Select(mid), self.selection == [mid]).with_menu(member_menu(mid)))
+                        })
+                        .collect();
+                    let label = if sys.name.trim().is_empty() { t("Framing System").to_string() } else { sys.name.clone() };
+                    let mut node = Node::leaf(&label, Act::Select(id), self.selection == [id]).with_menu(system_menu(id));
+                    node.open = true;
+                    node.kids = kids;
+                    Some((sys.name.as_str(), id, node))
+                }
+                _ => None,
+            })
+            .collect();
+        systems.sort_by(|a, b| a.0.cmp(b.0).then(a.1.cmp(&b.1)));
+        let mut kids: Vec<Node> = systems.into_iter().map(|(_, _, node)| node).collect();
+        // A member in no system: one made by hand, or left out of a system's list.
+        let free: Vec<Node> = m
+            .elements
+            .iter()
+            .filter_map(|(id, e)| match e {
+                Element::FramingMember(mb) if mb.system.is_none() => Some(
+                    Node::leaf(&format!("{} ({})", mb.key, mb.role.name()), Act::Select(*id), self.selection == [*id])
+                        .with_menu(member_menu(*id)),
+                ),
+                _ => None,
+            })
+            .collect();
+        if !free.is_empty() {
+            kids.push(Node::group(t("Free Framing Members"), true, free));
+        }
+        (!kids.is_empty()).then(|| Node::group(t("Framing Systems"), true, kids))
+    }
+
     /// The linked models, each with a menu to read it again or take it out; none where the project links nothing.
     fn links_node(&self) -> Option<Node> {
         let m = &self.session.model;
@@ -738,6 +834,18 @@ impl BimApp {
 
     /// Families, each its types: one picked, the Component tool places it. Folded but on its own tab.
     /// Families: each category of the system's (walls, floors, doors, grids…) with its types, then the project's component families.
+    /// Project Browser's New Type…: Type Properties over a name the project doesn't use yet, made on OK.
+    fn new_type(&mut self, category: &'static str) {
+        let m = &self.session.model;
+        let base = crate::lang::category(category, false);
+        let taken: Vec<&str> = m.type_names(category);
+        let name = (1..=9999)
+            .map(|n| format!("{base} {n}"))
+            .find(|candidate| !taken.iter().any(|t| *t == candidate.as_str()))
+            .unwrap_or_else(|| format!("{base} 1"));
+        self.type_dialog = Some(crate::properties::TypeDialog::new(m, category, name, Vec::new()));
+    }
+
     /// A right click on a type or a family has Delete, which the project refuses while something uses it.
     fn families_node(&self, open: bool) -> Node {
         let m = &self.session.model;
@@ -747,16 +855,25 @@ impl BimApp {
         };
         let system = SYSTEM_FAMILIES.iter().chain(&bimcraft_core::model::RUN_CATEGORIES).filter_map(|category| {
             let names = m.type_names(category);
-            let leaves = names
+            let mut leaves: Vec<Node> = names
                 .iter()
                 .map(|ty| {
                     let on = self.types.get(category).is_some_and(|t| t == ty);
-                    let act =
-                        if *category == "framing" { Act::EditType(category, ty.to_string()) } else { Act::Pick(category, ty.to_string()) };
+                    let act = if *category == "framing" || *category == "framingsystem" {
+                        Act::EditType(category, ty.to_string())
+                    } else {
+                        Act::Pick(category, ty.to_string())
+                    };
                     Node::leaf(ty, act, on).with_menu(type_menu(serde_json::json!({"category": category, "type": ty})))
                 })
                 .collect();
-            (!names.is_empty()).then(|| Node::group(&crate::lang::category(category, true), false, leaves))
+            // A Framing Rule is made from its Framing System type's New, so this family only lists the rules there are; a
+            // Framing System type is still made here, and its family shows even with none yet.
+            let new_here = *category == "framingsystem";
+            if new_here {
+                leaves.push(Node::leaf(t("New Type"), Act::NewType(category), false));
+            }
+            (!names.is_empty() || new_here).then(|| Node::group(&crate::lang::category(category, true), false, leaves))
         });
         // Panels and mullions are system families with a family's level of their own: `Generic Panel` holds `Glazed`.
         let curtain = [("curtainpanel", t("Generic Panel")), ("mullion", t("Rectangular Mullion")), ("cornermullion", t("Corner Mullion"))]

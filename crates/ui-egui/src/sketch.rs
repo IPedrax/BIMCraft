@@ -720,11 +720,14 @@ impl BimApp {
         self.tool = Tool::Modify;
     }
 
-    /// The one element selected, when it has an outline Edit Boundary redraws.
+    /// The one element selected, when it has an outline Edit Boundary redraws: a floor, a ceiling, a shaft, a filled region,
+    /// a flat roof or a framing system.
     pub(crate) fn boundary_selected(&self) -> bool {
         match self.selection.as_slice() {
             [id] => match self.session.model.elements.get(*id) {
-                Some(Element::Floor(_) | Element::Ceiling(_) | Element::Shaft(_) | Element::FilledRegion(_)) => true,
+                Some(
+                    Element::Floor(_) | Element::Ceiling(_) | Element::Shaft(_) | Element::FilledRegion(_) | Element::FramingSystem(_),
+                ) => true,
                 Some(Element::Roof(r)) => r.extrusion.is_none(),
                 _ => false,
             },
@@ -846,6 +849,7 @@ impl BimApp {
             }
             return;
         }
+        let of = sk.of;
         let (id, p) = match sk.of {
             Of::Floor(level) => {
                 ("floor", self.typed("floor", json!({"level": level, "structural": self.floor_structural, "sketch": lines})))
@@ -893,6 +897,19 @@ impl BimApp {
             // The lines picked for a fillet were the sketch's: their places mean nothing in the next one.
             self.forget_picks();
             self.selection = profiled.or_else(|| made["id"].as_u64()).into_iter().collect();
+            // A Framing System made for its contour now opens its dialog: its Framing Rule and sections, then OK lays it.
+            let framing = matches!(
+                of,
+                Of::Edit(fid) if matches!(self.session.model.elements.get(fid), Some(Element::FramingSystem(_)))
+            );
+            if framing && self.framing_after_sketch {
+                self.framing_after_sketch = false;
+                // The same path as Edit Type on a selected Framing System: its Framing System Type's Type Properties.
+                if let Of::Edit(fid) = of {
+                    self.selection = vec![fid];
+                    self.edit_type();
+                }
+            }
         }
     }
 
@@ -932,9 +949,20 @@ impl BimApp {
             _ => None,
         };
         self.tool = Tool::Modify;
+        // A Framing System made only to draw its contour is dropped with the sketch that would have given it one.
+        let mut dropped = false;
+        if self.framing_after_sketch {
+            self.framing_after_sketch = false;
+            if let Some(id) = edited
+                && matches!(self.session.model.elements.get(id), Some(Element::FramingSystem(_)))
+            {
+                self.run("delete", json!({"ids": [id]}));
+                dropped = true;
+            }
+        }
         self.status = Status::default();
         self.forget_picks();
-        self.selection = edited.into_iter().collect();
+        self.selection = if dropped { Vec::new() } else { edited.into_iter().collect() };
     }
 
     /// Once a frame while sketching: the changes made to the lines are steps for Ctrl+Z, and the places of lines picked for

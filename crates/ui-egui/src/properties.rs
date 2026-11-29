@@ -1159,6 +1159,10 @@ pub(crate) struct TypeDialog {
     pub(crate) wall_framing: Option<(String, String)>,
     /// A framing type's dialog opened from a wall type's Framing: that wall type, which OK frames with the type shown.
     pub(crate) framing_for: Option<String>,
+    /// A Framing System type's own: the one Framing Rule it follows.
+    pub(crate) system: Option<SystemRows>,
+    /// A dialog opened from this one (a Framing Rule from its Framing System type): this one, to return to when it closes.
+    pub(crate) back: Option<Box<TypeDialog>>,
     /// The type's values of the project's type parameters, as typed.
     project: Vec<TypeValue>,
     /// A stair type's rules and how its stairs show in plan.
@@ -1343,6 +1347,8 @@ pub(crate) struct FramingRows {
     /// and as shown.
     headers: Vec<HeaderRow>,
     headers_shown: Vec<HeaderRow>,
+    /// The section each role's members take, as typed.
+    sections: Vec<SectionRow>,
     /// The member picked in its picture, and whether the list is yet to scroll to its rows.
     pub(crate) part: Option<crate::framing_diagram::Part>,
     pub(crate) seek: bool,
@@ -1384,6 +1390,22 @@ impl FramingRows {
                 )
             })
             .collect();
+        let sections = was["sections"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(role, s)| {
+                Some(SectionRow {
+                    role: role.clone(),
+                    width: m.field(s["width"].as_f64()?),
+                    depth: m.field(s["depth"].as_f64()?),
+                    plies: s["plies"].as_u64().unwrap_or(1).to_string(),
+                    plies_axis: s["plies_axis"].as_str().unwrap_or("width").to_string(),
+                    material: s["material"].as_str().unwrap_or_default().to_string(),
+                    density: s["density"].as_f64().map_or_else(String::new, |d| d.to_string()),
+                })
+            })
+            .collect();
         FramingRows {
             typed: shown.clone(),
             shown,
@@ -1392,6 +1414,7 @@ impl FramingRows {
             material,
             headers_shown: headers.clone(),
             headers,
+            sections,
             part: None,
             seek: false,
             was,
@@ -1425,6 +1448,10 @@ impl FramingRows {
             if *g == group {
                 tb.check(t(label), on);
             }
+        }
+        if group == "Sections" {
+            let sections = &mut self.sections;
+            tb.full(|ui| sections_editor(ui, sections, materials));
         }
         if group == "Wall Openings" {
             let lit = self.part == Some(crate::framing_diagram::Part::Header);
@@ -1504,11 +1531,159 @@ impl FramingRows {
                 .collect::<Result<Vec<Value>, String>>()?;
             v["headers"] = json!(headers);
         }
+        v["sections"] = sections_params(&self.sections, units)?;
         for (k, val) in v.as_object().into_iter().flatten() {
             p[k] = val.clone();
         }
         Ok(())
     }
+}
+
+/// A Framing System type's own: the one Framing Rule it follows. Every setting is that rule's, so the type adds nothing
+/// beside it; Edit, New and Delete work on the rule from here.
+pub(crate) struct SystemRows {
+    framing_type: String,
+    edit_framing: bool,
+    new_framing: bool,
+    delete_framing: bool,
+}
+
+/// One role's section in a Framing Rule, as typed.
+#[derive(Clone, Debug, PartialEq)]
+struct SectionRow {
+    role: String,
+    width: String,
+    depth: String,
+    plies: String,
+    plies_axis: String,
+    material: String,
+    density: String,
+}
+
+impl SystemRows {
+    fn new(m: &Model, name: &str) -> SystemRows {
+        let t = m.types.framing_system.get(name).cloned().unwrap_or_default();
+        SystemRows { framing_type: t.framing_type.unwrap_or_default(), edit_framing: false, new_framing: false, delete_framing: false }
+    }
+
+    fn rows(&mut self, tb: &mut typeprops::Table, group: &str, m: &Model, _materials: &[String]) {
+        if group != "Construction" {
+            return;
+        }
+        tb.row(t("Framing Rule"), |ui, _| {
+            let names: Vec<String> = m.types.framing.keys().cloned().collect();
+            let shown = if self.framing_type.is_empty() { t("None").to_string() } else { self.framing_type.clone() };
+            ComboBox::from_id_salt("framing-system-type-framing-type").selected_text(shown).width(180.0).show_ui(ui, |ui| {
+                for name in &names {
+                    ui.selectable_value(&mut self.framing_type, name.clone(), name);
+                }
+            });
+            let can_edit = !self.framing_type.is_empty();
+            if ui.add_enabled(can_edit, Button::new(t("Edit"))).clicked() {
+                self.edit_framing = true;
+            }
+            if ui.button(t("New")).clicked() {
+                self.new_framing = true;
+            }
+            if ui.add_enabled(can_edit, Button::new(t("Delete"))).clicked() {
+                self.delete_framing = true;
+            }
+        });
+    }
+
+    fn params(&self, p: &mut Value) -> Result<(), String> {
+        if self.framing_type.trim().is_empty() {
+            return Err(t("Choose a Framing Rule, or make one with New").to_string());
+        }
+        p["framing_type"] = json!(self.framing_type);
+        Ok(())
+    }
+}
+
+/// The section each role's members take, row by row: a Framing Rule's own sections.
+fn sections_editor(ui: &mut Ui, sections: &mut Vec<SectionRow>, materials: &[String]) {
+    ui.label(RichText::new(t("The section each role's members take, by role.")).weak());
+    let mut remove = None;
+    Grid::new("framing-sections").num_columns(8).striped(true).spacing(vec2(6.0, 3.0)).show(ui, |ui| {
+        for h in [msg!("Role"), msg!("Width"), msg!("Depth"), msg!("Plies"), msg!("Plies Axis"), msg!("Material"), msg!("Density"), ""] {
+            ui.label(RichText::new(t(h)).small().strong());
+        }
+        ui.end_row();
+        for (i, row) in sections.iter_mut().enumerate() {
+            ComboBox::from_id_salt(("framing-section-role", i)).selected_text(&row.role).width(100.0).show_ui(ui, |ui| {
+                for role in bimcraft_core::framing::Role::ALL {
+                    ui.selectable_value(&mut row.role, role.name().to_string(), role.name());
+                }
+            });
+            for value in [&mut row.width, &mut row.depth, &mut row.plies] {
+                ui.add(TextEdit::singleline(value).desired_width(55.0));
+            }
+            ComboBox::from_id_salt(("framing-section-axis", i)).selected_text(&row.plies_axis).width(80.0).show_ui(ui, |ui| {
+                ui.selectable_value(&mut row.plies_axis, "width".to_string(), t("Width"));
+                ui.selectable_value(&mut row.plies_axis, "depth".to_string(), t("Depth"));
+            });
+            ComboBox::from_id_salt(("framing-section-material", i))
+                .selected_text(if row.material.is_empty() { t("None") } else { row.material.as_str() })
+                .width(100.0)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut row.material, String::new(), t("None"));
+                    for name in materials {
+                        ui.selectable_value(&mut row.material, name.clone(), name);
+                    }
+                });
+            ui.add(TextEdit::singleline(&mut row.density).desired_width(55.0));
+            if ui.small_button("×").clicked() {
+                remove = Some(i);
+            }
+            ui.end_row();
+        }
+    });
+    if let Some(i) = remove {
+        sections.remove(i);
+    }
+    if ui.button(t("Insert Section")).clicked() {
+        sections.push(SectionRow {
+            role: "stud".into(),
+            width: "38".into(),
+            depth: "89".into(),
+            plies: "1".into(),
+            plies_axis: "width".into(),
+            material: String::new(),
+            density: String::new(),
+        });
+    }
+}
+
+/// Those sections as the `type` command takes them.
+fn sections_params(sections: &[SectionRow], units: Units) -> Result<Value, String> {
+    let mut map = serde_json::Map::new();
+    for row in sections {
+        let width = units.parse(&row.width).ok_or_else(|| tf("{}: `{}` is not a length", &[t("Width"), row.width.trim()]))?;
+        let depth = units.parse(&row.depth).ok_or_else(|| tf("{}: `{}` is not a length", &[t("Depth"), row.depth.trim()]))?;
+        let plies = row
+            .plies
+            .trim()
+            .parse::<u32>()
+            .ok()
+            .filter(|n| (1..=8).contains(n))
+            .ok_or_else(|| tf("{}: `{}` is not a whole number from 1 to 8", &[t("Plies"), row.plies.trim()]))?;
+        let mut section = json!({"width": width, "depth": depth, "plies": plies, "plies_axis": row.plies_axis});
+        if !row.material.is_empty() {
+            section["material"] = json!(row.material);
+        }
+        if !row.density.trim().is_empty() {
+            let density = row
+                .density
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|d| d.is_finite() && *d >= 0.0)
+                .ok_or_else(|| tf("{}: `{}` is not kg/m³ at or above zero", &[t("Density"), row.density.trim()]))?;
+            section["density"] = json!(density);
+        }
+        map.insert(row.role.clone(), section);
+    }
+    Ok(Value::Object(map))
 }
 
 /// A framing type's headers, each a row: the widest rough opening it spans (blank for any, which the last should be), its depth,
@@ -1588,6 +1763,8 @@ impl TypeDialog {
             room: (category == "room").then(|| RoomRows::new(m, &name_of)),
             framing: (category == "framing").then(|| FramingRows::new(m, &name_of)),
             framing_for: None,
+            system: (category == "framingsystem").then(|| SystemRows::new(m, &name_of)),
+            back: None,
             wall_framing: (category == "wall" && curtain.is_none()).then(|| {
                 let now = m.types.wall.get(&name_of).and_then(|t| t.framing.clone()).unwrap_or_default();
                 (now.clone(), now)
@@ -1610,8 +1787,10 @@ impl TypeDialog {
     /// The dialog showing type `name` as the model has it now.
     fn show(&mut self, m: &Model, name: String) {
         let framing_for = self.framing_for.take();
+        let back = self.back.take();
         *self = TypeDialog::new(m, self.category, name, std::mem::take(&mut self.elements));
         self.framing_for = framing_for;
+        self.back = back;
     }
 
     /// The type shown as the model has it now, what Edit Pattern changed among it.
@@ -1725,6 +1904,9 @@ impl TypeDialog {
         }
         if let Some(framing) = &self.framing {
             framing.params(&mut p, units)?;
+        }
+        if let Some(system) = &self.system {
+            system.params(&mut p)?;
         }
         Ok(p)
     }
@@ -3938,7 +4120,12 @@ impl BimApp {
         let mut edit_framing_type: Option<String> = None;
         // A framing type's dialog is wider: its picture stands beside the list.
         let side = if d.framing.is_some() { FRAMING_PICTURE + 16.0 } else { 0.0 };
-        let r = Modal::new(UiId::new("type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH + side).show(ctx, |ui| {
+        let title = match d.category {
+            "framingsystem" => t("Framing System Type"),
+            "framing" if d.back.is_some() => t("Framing Rule"),
+            _ => t("Type Properties"),
+        };
+        let r = Modal::new(UiId::new("type-properties"), title).width(crate::typeprops::WIDTH + side).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let family = tf("System Family: {}", &[&lang::category(d.category, true)]);
                 asked = typeprops::head(ui, "type", &family, &names, &d.name, &mut d.naming, true);
@@ -3949,11 +4136,12 @@ impl BimApp {
                 // The groups in the order their first row comes; a run's roundness is a dimension, its material its own group.
                 let mut groups: Vec<&str> = Vec::new();
                 let extra = [
-                    (layered || d.curtain.is_some(), "Construction"),
+                    (layered || d.curtain.is_some() || d.system.is_some(), "Construction"),
                     (d.shape.is_some(), "Dimensions"),
                     (d.shape.is_some(), msg!("Materials and Finishes")),
                     (d.room.is_some(), ROOM_FINISHES),
                     (d.room.is_some(), GRAPHICS),
+                    (d.framing.is_some(), "Sections"),
                 ];
                 let part = d.curtain_part();
                 let framing = d.framing.as_ref().map_or(&[][..], |_| &FRAMING_GROUPS[..]);
@@ -4042,6 +4230,9 @@ impl BimApp {
                         }
                         if let Some(framing) = &mut d.framing {
                             framing.rows(tb, g, &materials, model.units);
+                        }
+                        if let Some(system) = &mut d.system {
+                            system.rows(tb, g, &model, &materials);
                         }
                         // A wall type's framing: every wall of it framed with the type picked, in the layer marked Framed.
                         if g == "Construction"
@@ -4229,11 +4420,52 @@ impl BimApp {
                 false
             }
         });
+        // A Framing System type's Framing Rule: open it over this type, or make or delete one first.
+        if let Some(system) = &mut d.system {
+            let mut open = None;
+            if system.new_framing {
+                let mut name = "Framing Rule".to_string();
+                let mut n = 2;
+                while self.session.model.types.framing.contains_key(&name) {
+                    name = format!("Framing Rule {n}");
+                    n += 1;
+                }
+                self.run("type", json!({"category": "framing", "name": name}));
+                system.framing_type = name.clone();
+                system.new_framing = false;
+                open = Some(name);
+            } else if system.edit_framing && !system.framing_type.is_empty() {
+                open = Some(system.framing_type.clone());
+                system.edit_framing = false;
+            }
+            if system.delete_framing && !system.framing_type.is_empty() {
+                let name = system.framing_type.clone();
+                self.run("delete_type", json!({"category": "framing", "type": name}));
+                system.framing_type.clear();
+                system.delete_framing = false;
+                self.type_dialog = Some(d);
+                return;
+            }
+            if let Some(name) = open {
+                let mut rule = TypeDialog::new(&self.session.model, "framing", name, Vec::new());
+                rule.back = Some(Box::new(d));
+                self.type_dialog = Some(rule);
+                return;
+            }
+        }
         if let Some(name) = edit_framing_type {
             let mut framing = TypeDialog::new(&self.session.model, "framing", name, Vec::new());
             framing.framing_for = Some(d.name.clone());
             self.type_dialog = Some(framing);
-        } else if !(ok || cancel || r.should_close()) {
+        } else if ok || cancel || r.should_close() {
+            // A Framing Rule opened from its Framing System type returns to that type when it closes.
+            if let Some(back) = d.back.take() {
+                let mut back = *back;
+                let name = back.name.clone();
+                back.show(&Arc::clone(&self.session.model), name);
+                self.type_dialog = Some(back);
+            }
+        } else {
             self.type_dialog = Some(d);
         }
     }
