@@ -577,7 +577,7 @@ msgstr "Màng"
 #: crates/core/src/commands.rs:21266
 #: crates/core/src/curtain.rs:133
 #: crates/core/src/family.rs:3515
-#: crates/core/src/model.rs:7328
+#: crates/core/src/model.rs:7342
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Kim loại"

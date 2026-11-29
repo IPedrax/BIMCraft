@@ -1535,36 +1535,12 @@ pub(crate) fn frame(s: &mut Session, p: &Value) -> Result<Value, String> {
         m.types.framing.insert(DEFAULT_TYPE.into(), t);
     }
     let name = given.or_else(|| m.default_type("framing").map(String::from)).unwrap_or_else(|| DEFAULT_TYPE.into());
-    // A wall's framing is its type's, and so is a floor's and a roof's: every element of the type is framed with it.
+    // A wall's framing is its type's; a floor's and a roof's is their own, unless their type frames them and they don't.
     let wall_types: std::collections::BTreeSet<String> = ids.iter().filter_map(|id| m.wall(*id)).map(|w| w.type_name.clone()).collect();
-    let floor_types: std::collections::BTreeSet<String> = ids
-        .iter()
-        .filter_map(|id| match m.elements.get(*id) {
-            Some(Element::Floor(f)) => Some(f.type_name.clone()),
-            _ => None,
-        })
-        .collect();
-    let roof_types: std::collections::BTreeSet<String> = ids
-        .iter()
-        .filter_map(|id| match m.elements.get(*id) {
-            Some(Element::Roof(r)) => Some(r.type_name.clone()),
-            _ => None,
-        })
-        .collect();
     for t in &wall_types {
         mark_framed(m, t);
         if let Some(wt) = m.types.wall.get_mut(t) {
             wt.framing = Some(name.clone());
-        }
-    }
-    for t in &floor_types {
-        if let Some(ft) = m.types.floor.get_mut(t) {
-            ft.framing = Some(name.clone());
-        }
-    }
-    for t in &roof_types {
-        if let Some(rt) = m.types.roof.get_mut(t) {
-            rt.framing = Some(name.clone());
         }
     }
     sync_wall_types(m);
@@ -1572,13 +1548,12 @@ pub(crate) fn frame(s: &mut Session, p: &Value) -> Result<Value, String> {
         match m.elements.get_mut(*id) {
             Some(Element::Wall(_)) => {}
             Some(Element::Floor(f)) => {
-                // The type's framing is what frames every floor of it: a floor's own override goes.
-                f.framing = None;
+                f.framing = Some(name.clone());
                 if angle.is_some() {
                     f.framing_angle = angle;
                 }
             }
-            Some(Element::Roof(r)) => r.framing = None,
+            Some(Element::Roof(r)) => r.framing = Some(name.clone()),
             _ => {}
         }
     }
@@ -1614,33 +1589,9 @@ pub(crate) fn unframe(s: &mut Session, p: &Value) -> Result<Value, String> {
     let ids = hosts_of(c, &s.model, p)?;
     let m = s.model_mut();
     let wall_types: std::collections::BTreeSet<String> = ids.iter().filter_map(|id| m.wall(*id)).map(|w| w.type_name.clone()).collect();
-    let floor_types: std::collections::BTreeSet<String> = ids
-        .iter()
-        .filter_map(|id| match m.elements.get(*id) {
-            Some(Element::Floor(f)) => Some(f.type_name.clone()),
-            _ => None,
-        })
-        .collect();
-    let roof_types: std::collections::BTreeSet<String> = ids
-        .iter()
-        .filter_map(|id| match m.elements.get(*id) {
-            Some(Element::Roof(r)) => Some(r.type_name.clone()),
-            _ => None,
-        })
-        .collect();
     for t in &wall_types {
         if let Some(wt) = m.types.wall.get_mut(t) {
             wt.framing = None;
-        }
-    }
-    for t in &floor_types {
-        if let Some(ft) = m.types.floor.get_mut(t) {
-            ft.framing = None;
-        }
-    }
-    for t in &roof_types {
-        if let Some(rt) = m.types.roof.get_mut(t) {
-            rt.framing = None;
         }
     }
     for id in &ids {

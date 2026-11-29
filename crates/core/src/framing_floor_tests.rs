@@ -501,7 +501,7 @@ fn a_framed_floor_undoes_redoes_and_reopens_by_its_framing_types_guid() {
     let file: Value = serde_json::from_str(&text).unwrap();
     let guid = s.model.library.guid(&Kind::Type("framing".into()), "Cabin Floor").unwrap();
     let held = file["elements"].as_object().unwrap().values().find(|e| e["guid"] == json!(s.model.guid(id).to_string())).unwrap();
-    assert_eq!(file["types"]["floor"]["2x8 Floor"]["framing"], json!(guid.to_string()), "the type holds its framing type's GUID");
+    assert_eq!(held["framing"], json!(guid.to_string()), "a file holds the type's GUID");
     assert_eq!(held["framing_angle"], json!(90.0));
     let (m, left_out) = Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");

@@ -388,8 +388,7 @@ fn a_framed_roof_is_saved_by_its_framing_types_guid_renamed_with_it_kept_from_de
     let file: Value = serde_json::from_str(&text).unwrap();
     let guid = s.model.library.guid(&Kind::Type("framing".into()), "Cabin Roof").unwrap();
     let held = file["elements"].as_object().unwrap().values().find(|e| e["guid"] == json!(s.model.guid(id).to_string())).unwrap();
-    let _ = held;
-    assert_eq!(file["types"]["roof"]["2x10 Roof"]["framing"], json!(guid.to_string()), "the type holds its framing type's GUID");
+    assert_eq!(held["framing"], json!(guid.to_string()), "a file holds the type's GUID");
     let (m, left_out) = crate::model::Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(crate::framing::roof::roof(&m, id), crate::framing::roof::roof(&s.model, id));

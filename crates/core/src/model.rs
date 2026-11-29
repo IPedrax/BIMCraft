@@ -6584,14 +6584,28 @@ impl Model {
         self.types.wall.get(&w.type_name)?.framing.as_ref()
     }
 
-    /// The framing type a floor is framed with: its own, else its type's.
+    /// The framing type a floor is framed with: its own, else its type's. A sloped or shaped floor can't be framed, so its
+    /// type's framing doesn't reach it.
     pub fn floor_framing<'a>(&'a self, f: &'a Floor) -> Option<&'a String> {
-        f.framing.as_ref().or_else(|| self.types.floor.get(&f.type_name)?.framing.as_ref())
+        if let Some(name) = &f.framing {
+            return Some(name);
+        }
+        if f.slope != 0.0 || !f.shape.is_empty() {
+            return None;
+        }
+        self.types.floor.get(&f.type_name)?.framing.as_ref()
     }
 
-    /// The framing type a roof is framed with: its own, else its type's.
+    /// The framing type a roof is framed with: its own, else its type's. A roof by extrusion can't be framed, so its type's
+    /// framing doesn't reach it.
     pub fn roof_framing<'a>(&'a self, r: &'a Roof) -> Option<&'a String> {
-        r.framing.as_ref().or_else(|| self.types.roof.get(&r.type_name)?.framing.as_ref())
+        if let Some(name) = &r.framing {
+            return Some(name);
+        }
+        if r.extrusion.is_some() {
+            return None;
+        }
+        self.types.roof.get(&r.type_name)?.framing.as_ref()
     }
 
     /// The run `k` finds: a beam, a strip footing, a pipe... whatever its category.
