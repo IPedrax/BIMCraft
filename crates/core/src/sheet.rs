@@ -449,7 +449,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule) -> Table {
                 display: &m.display,
                 decimals: m.decimals,
                 show_units: true,
-                signs: m.signs,
+                signs: m.signs.clone(),
                 rounding: m.rounding,
             },
             c.kind,

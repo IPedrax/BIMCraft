@@ -1558,7 +1558,7 @@ pub fn shown_to(units: Units, decimals: Option<u8>, kind: Kind, v: &Value) -> St
 }
 
 /// The look a schedule's cells are shown in: the project's units and the user's settings.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Show<'a> {
     pub units: Units,
     pub display: &'a crate::units::DisplayUnits,
@@ -1573,7 +1573,7 @@ pub fn shown_style(show: Show<'_>, kind: Kind, v: &Value) -> String {
     let Show { units, display, decimals, show_units, signs, rounding } = show;
     let signed = |x: f64| {
         let x = rounding.map_or(x, |digits| units.round_before(x, digits));
-        match signs {
+        match &signs {
             Some(signs) if show_units => crate::dims::signed(units, decimals, signs, x),
             _ => units.length_to(x, decimals),
         }

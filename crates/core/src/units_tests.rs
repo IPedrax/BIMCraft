@@ -118,7 +118,7 @@ fn a_project_s_signs_are_read_written_reset_and_undone() {
     assert!(s.model.signs.is_none());
     let said = run(&mut s, json!({"signs": {"positive": "never", "zero": "signed"}}));
     assert_eq!(said["signs"], json!({"positive": "never", "zero": "signed"}));
-    assert_eq!(s.model.signs, Some(Signs { positive: PositiveSign::Never, zero: ZeroSign::Signed }));
+    assert_eq!(s.model.signs, Some(Signs { positive: PositiveSign::Never, zero: ZeroSign::Signed, ..Signs::default() }));
     // A file says them, and none says nothing.
     let top = |s: &Session| serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap();
     assert_eq!(top(&s)["signs"], json!({"positive": "never", "zero": "signed"}));
@@ -132,7 +132,7 @@ fn a_project_s_signs_are_read_written_reset_and_undone() {
     assert!(s.model.signs.is_none());
     // One undo step goes back to what they were.
     s.execute("undo", &json!({})).unwrap();
-    assert_eq!(s.model.signs, Some(Signs { positive: PositiveSign::Never, zero: ZeroSign::Signed }));
+    assert_eq!(s.model.signs, Some(Signs { positive: PositiveSign::Never, zero: ZeroSign::Signed, ..Signs::default() }));
     // A misspelled name is refused and changes nothing.
     let before = std::sync::Arc::clone(&s.model);
     for bad in [
@@ -144,6 +144,44 @@ fn a_project_s_signs_are_read_written_reset_and_undone() {
     ] {
         let e = s.execute("units", &bad).expect_err(&bad.to_string());
         assert!(e.contains("signs"), "{bad}: {e}");
+        assert!(s.model.same_settings(&before), "{bad}");
+    }
+}
+
+#[test]
+fn a_suffix_sign_and_its_text_write_dutch_elevations_and_are_the_project_s() {
+    use crate::dims::{PositiveSign, Signs, ZeroSign};
+    let mut s = Session::new();
+    // The project's signs take the suffix and the text, and the file keeps them.
+    let said = run(&mut s, json!({"signs": {"positive": "always", "zero": "plain", "suffix": true, "text": "P"}}));
+    assert_eq!(said["signs"], json!({"positive": "always", "zero": "plain", "suffix": true, "text": "P"}));
+    let dutch = Signs { positive: PositiveSign::Always, zero: ZeroSign::Plain, suffix: true, text: Some("P".into()) };
+    assert_eq!(s.model.signs, Some(dutch.clone()));
+    let (back, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert_eq!((back.signs, left_out.is_empty()), (Some(dutch.clone()), true), "{left_out:?}");
+    // Spot elevations and level labels read it: 3000+P, 800-P, 0.
+    let spot = Signs { positive: PositiveSign::Always, zero: ZeroSign::Signed, ..Signs::default() };
+    let level = Signs { positive: PositiveSign::Never, zero: ZeroSign::Plain, ..Signs::default() };
+    assert_eq!(s.model.drawing_signs(spot), dutch.clone());
+    assert_eq!(s.model.drawing_signs(level.clone()), dutch.clone());
+    assert_eq!(crate::dims::signed(Units::Millimetres, None, &dutch, 3000.0), "3000+P");
+    assert_eq!(crate::dims::signed(Units::Millimetres, None, &dutch, -800.0), "800-P");
+    assert_eq!(crate::dims::signed(Units::Millimetres, None, &dutch, 0.0), "0");
+    // Without project signs the Length format's own say it.
+    run(&mut s, json!({"signs": null}));
+    run(&mut s, json!({"format": {"quantity": "length", "positive": "always", "zero": "plain", "suffix": true, "text": "P"}}));
+    assert_eq!(s.model.display.options(crate::units::Quantity::Length).text.as_deref(), Some("P"));
+    assert_eq!(s.model.drawing_signs(level), dutch);
+    // A misspelled suffix or a two-line text is refused and changes nothing.
+    let before = std::sync::Arc::clone(&s.model);
+    for bad in [
+        json!({"signs": {"positive": "always", "zero": "plain", "suffix": "yes"}}),
+        json!({"signs": {"positive": "always", "zero": "plain", "text": "P\nE"}}),
+        json!({"format": {"quantity": "length", "suffix": 1}}),
+        json!({"format": {"quantity": "length", "text": "P\nE"}}),
+    ] {
+        let e = s.execute("units", &bad).expect_err(&bad.to_string());
+        assert!(e.contains("suffix") || e.contains("text"), "{bad}: {e}");
         assert!(s.model.same_settings(&before), "{bad}");
     }
 }

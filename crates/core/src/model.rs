@@ -4818,6 +4818,15 @@ impl Model {
         Some(self.decimals.map_or(fewest, |d| d.clamp(*range.start(), *range.end())))
     }
 
+    /// The signs a drawing label prints: the project's own, else the Length format's, `fallback` standing in for the
+    /// signs that format leaves out, so a label keeps its own convention until the project sets one.
+    pub fn drawing_signs(&self, fallback: crate::dims::Signs) -> crate::dims::Signs {
+        match &self.signs {
+            Some(signs) => signs.clone(),
+            None => self.display.options(crate::units::Quantity::Length).signs(fallback),
+        }
+    }
+
     /// Adapt the project to `std`: sets the technical standard and optionally updates line weights,
     /// object styles, and units to standard defaults.
     pub fn apply_standard(&mut self, std: crate::standards::TechnicalStandard, line_weights: bool, object_styles: bool, units: bool) {
@@ -9509,6 +9518,11 @@ impl Model {
                     ));
                 }
             }
+        }
+        if let Some(signs) = &self.signs
+            && signs.text.as_deref().is_some_and(|t| t.chars().count() > 12 || t.chars().any(char::is_control))
+        {
+            return Err("`signs.text` is one line of up to 12 characters".into());
         }
         if let Some(r) = self.rounding
             && !(1..=6).contains(&r)

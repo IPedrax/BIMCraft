@@ -64,23 +64,23 @@ impl ZeroSign {
 }
 
 /// The sign a project writes throughout its drawings and fields; none, each kind of value keeps its own.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Signs {
     pub positive: PositiveSign,
     pub zero: ZeroSign,
-}
-
-impl Default for Signs {
-    fn default() -> Signs {
-        Signs { positive: PositiveSign::Always, zero: ZeroSign::Signed }
-    }
+    /// Whether the sign goes after the number, as Dutch elevations write it: `3000+P`, `800-P`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub suffix: bool,
+    /// Text written just after the sign, such as `P`; none, nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 impl Signs {
     /// `always`/`never` and `signed`/`plain`, as a command names them.
     pub fn from_names(positive: &str, zero: &str) -> Option<Signs> {
-        Some(Signs { positive: PositiveSign::from_name(positive)?, zero: ZeroSign::from_name(zero)? })
+        Some(Signs { positive: PositiveSign::from_name(positive)?, zero: ZeroSign::from_name(zero)?, ..Signs::default() })
     }
 }
 
@@ -379,28 +379,35 @@ pub fn rounded(units: Units, decimals: Option<u8>, mm: f64) -> String {
 
 /// A length in `units` to `decimals`, signed as `signs` says. Rounding comes first: -0.0004 m at three places is
 /// `±0.000`, not `-0.000`.
-pub fn signed(units: Units, decimals: Option<u8>, signs: Signs, mm: f64) -> String {
+pub fn signed(units: Units, decimals: Option<u8>, signs: &Signs, mm: f64) -> String {
     let zero = rounded(units, decimals, 0.0);
     signed_text(rounded(units, decimals, mm), &zero, signs)
 }
 
 /// `shown` with the sign `signs` asks for; `zero` is how zero reads in the same units and precision, so a value that
-/// rounds to nothing is the zero sign. A negative value keeps its `-`.
-pub fn signed_text(shown: String, zero: &str, signs: Signs) -> String {
+/// rounds to nothing is the zero sign. A negative value keeps its `-`. A suffix sign follows the number, as Dutch
+/// elevations write it, and `text` follows the sign: `3000+P`, `800-P`. A number with no sign is left plain, so a
+/// plain zero reads `0` whatever its text.
+pub fn signed_text(shown: String, zero: &str, signs: &Signs) -> String {
     let magnitude = shown.strip_prefix('-').unwrap_or(&shown);
-    if magnitude == zero {
+    let sign = if magnitude == zero {
         match signs.zero {
-            ZeroSign::Signed => format!("±{magnitude}"),
-            ZeroSign::Plain => magnitude.to_string(),
+            ZeroSign::Signed => "±",
+            ZeroSign::Plain => "",
         }
     } else if shown.starts_with('-') {
-        shown
+        "-"
     } else {
         match signs.positive {
-            PositiveSign::Always => format!("+{shown}"),
-            PositiveSign::Never => shown,
+            PositiveSign::Always => "+",
+            PositiveSign::Never => "",
         }
+    };
+    if sign.is_empty() {
+        return magnitude.to_string();
     }
+    let text = signs.text.as_deref().filter(|t| !t.trim().is_empty()).unwrap_or("");
+    if signs.suffix { format!("{magnitude}{sign}{text}") } else { format!("{sign}{text}{magnitude}") }
 }
 
 /// An error unless `t`, a dimension's or a type's `what`, is up to [`MAX_DIM_TEXT`] characters on one line.
@@ -510,18 +517,32 @@ mod signs_tests {
     #[test]
     fn a_project_sign_writes_positives_and_zero_as_its_two_lists_say() {
         let m = Units::Metres;
-        let signs = |positive, zero| Signs { positive, zero };
-        assert_eq!(signed(m, Some(3), signs(PositiveSign::Always, ZeroSign::Signed), 3600.0), "+3.600");
-        assert_eq!(signed(m, Some(3), signs(PositiveSign::Never, ZeroSign::Signed), 3600.0), "3.600");
-        assert_eq!(signed(m, Some(3), signs(PositiveSign::Always, ZeroSign::Plain), 0.0), "0.000");
-        assert_eq!(signed(m, Some(3), signs(PositiveSign::Never, ZeroSign::Signed), 0.0), "±0.000");
-        assert_eq!(signed(m, Some(3), signs(PositiveSign::Never, ZeroSign::Plain), -450.0), "-0.450");
+        let signs = |positive, zero| Signs { positive, zero, ..Signs::default() };
+        assert_eq!(signed(m, Some(3), &signs(PositiveSign::Always, ZeroSign::Signed), 3600.0), "+3.600");
+        assert_eq!(signed(m, Some(3), &signs(PositiveSign::Never, ZeroSign::Signed), 3600.0), "3.600");
+        assert_eq!(signed(m, Some(3), &signs(PositiveSign::Always, ZeroSign::Plain), 0.0), "0.000");
+        assert_eq!(signed(m, Some(3), &signs(PositiveSign::Never, ZeroSign::Signed), 0.0), "±0.000");
+        assert_eq!(signed(m, Some(3), &signs(PositiveSign::Never, ZeroSign::Plain), -450.0), "-0.450");
     }
 
     #[test]
     fn rounding_comes_before_the_sign_so_almost_nothing_is_zero() {
         let signs = Signs::default();
-        assert_eq!(signed(Units::Metres, Some(3), signs, -0.4), "±0.000");
-        assert_eq!(signed(Units::Metres, Some(3), signs, -0.5), "-0.001");
+        assert_eq!(signed(Units::Metres, Some(3), &signs, -0.4), "±0.000");
+        assert_eq!(signed(Units::Metres, Some(3), &signs, -0.5), "-0.001");
+    }
+
+    #[test]
+    fn a_suffix_sign_and_its_text_write_dutch_elevations() {
+        let signs =
+            |positive, zero, suffix, text: &str| Signs { positive, zero, suffix, text: (!text.is_empty()).then(|| text.to_string()) };
+        // Above PEIL, below it, and the datum itself, as Dutch drawings write them: 3000+P, 800-P, 0.
+        assert_eq!(signed(Units::Millimetres, None, &signs(PositiveSign::Always, ZeroSign::Plain, true, "P"), 3000.0), "3000+P");
+        assert_eq!(signed(Units::Millimetres, None, &signs(PositiveSign::Always, ZeroSign::Plain, true, "P"), -800.0), "800-P");
+        assert_eq!(signed(Units::Millimetres, None, &signs(PositiveSign::Always, ZeroSign::Plain, true, "P"), 0.0), "0");
+        // Before the number, the sign and its text lead: +P3000.
+        assert_eq!(signed(Units::Millimetres, None, &signs(PositiveSign::Always, ZeroSign::Plain, false, "P"), 3000.0), "+P3000");
+        // No text, no mark.
+        assert_eq!(signed(Units::Millimetres, None, &signs(PositiveSign::Always, ZeroSign::Plain, true, ""), 3000.0), "3000+");
     }
 }

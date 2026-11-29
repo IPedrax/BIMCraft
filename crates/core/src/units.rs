@@ -696,6 +696,12 @@ pub struct FormatOptions {
     pub positive: Option<PositiveSign>,
     /// The sign of zero; none, the project's signs, or none.
     pub zero: Option<ZeroSign>,
+    /// Whether the sign goes after the number, as Dutch elevations write it: `3000+`, `800-`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub suffix: bool,
+    /// Text written just after the sign, such as `P`; none, nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
     pub suppress_trailing_zeros: bool,
     pub suppress_zero_feet: bool,
     pub digit_grouping: bool,
@@ -709,6 +715,17 @@ pub struct FormatOptions {
 }
 
 impl FormatOptions {
+    /// The signs these options ask for, `fallback` standing in for the ones they leave out: a drawing label keeps its
+    /// own convention where the Length format says nothing.
+    pub fn signs(&self, fallback: crate::dims::Signs) -> crate::dims::Signs {
+        crate::dims::Signs {
+            positive: self.positive.unwrap_or(fallback.positive),
+            zero: self.zero.unwrap_or(fallback.zero),
+            suffix: self.suffix,
+            text: self.text.clone(),
+        }
+    }
+
     /// `value` rounded to `rounding` places before the point: 1 to 10, 2 to 100, 3 to 1000.
     pub fn round_value(&self, value: f64) -> f64 {
         match self.rounding {
@@ -847,6 +864,8 @@ const EMPTY_FORMAT: FormatOptions = FormatOptions {
     show_units: None,
     positive: None,
     zero: None,
+    suffix: false,
+    text: None,
     suppress_trailing_zeros: false,
     suppress_zero_feet: false,
     digit_grouping: false,

@@ -1613,7 +1613,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::RepeatingDetail(r) => detail_members(&mut d, m, &r.members(m)),
         Element::Spot(sp) if sp.slope => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
         Element::Spot(sp) if sp.coordinate => spots::spot_coordinate(&mut d, m, sp),
-        Element::Spot(sp) => spot_mark(&mut d, view.px(sp.at), m.spot_reads(sp), m.units, m.signs.unwrap_or_default(), m.rounding),
+        Element::Spot(sp) => spot_mark(&mut d, view.px(sp.at), m.spot_reads(sp), m.units, spot_signs(m), m.rounding),
         Element::Section(v) => section_mark(&mut d, v),
         Element::Elevation(v) => elevation_mark(&mut d, v),
         Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
@@ -3312,7 +3312,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
             Element::Spot(sp) if m.same(sp.view, id) && !sp.slope => {
                 let z = m.spot_value(sp).unwrap_or(sp.at.1);
                 let at = d.view.px(P2(sp.at.0, z));
-                spot_mark(&mut d, at, Some(z), m.units, m.signs.unwrap_or_default(), m.rounding);
+                spot_mark(&mut d, at, Some(z), m.units, spot_signs(m), m.rounding);
             }
             _ => {}
         }
@@ -4409,7 +4409,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             Element::Spot(sp) if sp.slope && m.annotation_in(e, key) && inside(sp.at) => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
             Element::Spot(sp) if sp.coordinate && m.annotation_in(e, key) && inside(sp.at) => spots::spot_coordinate(&mut d, m, sp),
             Element::Spot(sp) if m.annotation_in(e, key) && inside(sp.at) => {
-                spot_mark(&mut d, view.px(sp.at), m.spot_reads(sp), m.units, m.signs.unwrap_or_default(), m.rounding)
+                spot_mark(&mut d, view.px(sp.at), m.spot_reads(sp), m.units, spot_signs(m), m.rounding)
             }
             // A section's line is cropped as a line is.
             Element::Section(v) => section_mark(&mut d, v),
@@ -6811,16 +6811,34 @@ fn slope_mark(d: &mut Drawing, at: P2, read: Option<(f64, Option<P2>)>) {
     d.grow(from, (x, y));
 }
 
-/// A height as a spot elevation reads it, signed as `signs` says: ±0, +3000, -600, +9'-10 1/8".
-fn height(units: Units, signs: crate::dims::Signs, rounding: Option<u8>, z: f64) -> String {
-    let z = rounding.map_or(z, |digits| units.round_before(z, digits));
-    crate::dims::signed(units, None, signs, z)
+/// The signs a spot elevation keeps when neither the project nor the Length format sets any: +3000, ±0.
+fn spot_signs(m: &Model) -> crate::dims::Signs {
+    m.drawing_signs(crate::dims::Signs {
+        positive: crate::dims::PositiveSign::Always,
+        zero: crate::dims::ZeroSign::Signed,
+        ..crate::dims::Signs::default()
+    })
 }
 
-/// A level's elevation as its label reads it: the project's sign when it has one, else unsigned as it has always been.
+/// The signs a level label keeps when neither the project nor the Length format sets any: unsigned.
+fn level_signs(m: &Model) -> crate::dims::Signs {
+    m.drawing_signs(crate::dims::Signs {
+        positive: crate::dims::PositiveSign::Never,
+        zero: crate::dims::ZeroSign::Plain,
+        ..crate::dims::Signs::default()
+    })
+}
+
+/// A height as a spot elevation reads it, signed as `signs` says: ±0, +3000, -600, +9'-10 1/8", 3000+P.
+fn height(units: Units, signs: crate::dims::Signs, rounding: Option<u8>, z: f64) -> String {
+    let z = rounding.map_or(z, |digits| units.round_before(z, digits));
+    crate::dims::signed(units, None, &signs, z)
+}
+
+/// A level's elevation as its label reads it: the project's sign, else the Length format's, else unsigned.
 fn level_text(m: &Model, l: &crate::model::Level) -> String {
-    let signs = m.signs.unwrap_or(crate::dims::Signs { positive: crate::dims::PositiveSign::Never, zero: crate::dims::ZeroSign::Plain });
-    crate::dims::signed(m.units, m.decimals, signs, m.rounded_mm(m.level_shown(l)))
+    let signs = level_signs(m);
+    crate::dims::signed(m.units, m.decimals, &signs, m.rounded_mm(m.level_shown(l)))
 }
 
 /// A tag: a door's mark in a box, a window's in a hexagon, over a paper fill; any other element's label as plain

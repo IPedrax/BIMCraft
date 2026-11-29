@@ -3020,7 +3020,7 @@ other_files(
         "units",
         ui_msg!("Project Units"),
         &["UN"],
-        "{length?: mm|cm|m|in|ft|ft-in, decimals?: 0..5|null, rounding?: 1..6|null, signs?: {positive: always|never, zero: signed|plain}|null, area?: mm2|cm2|m2|in2|ft2|null, volume?: mm3|cm3|m3|in3|ft3|null, slope?: deg|percent|null, mass_density?: kg-m3|lb-ft3|null, time?: s|min|h|null, speed?: m-s|km-h|ft-s|mph|null, currency?: string|null} how drawings, schedules and the desktop show lengths, and read typed ones: \
+        "{length?: mm|cm|m|in|ft|ft-in, decimals?: 0..5|null, rounding?: 1..6|null, signs?: {positive: always|never, zero: signed|plain, suffix?: true|false, text?: string}|null, area?: mm2|cm2|m2|in2|ft2|null, volume?: mm3|cm3|m3|in3|ft3|null, slope?: deg|percent|null, mass_density?: kg-m3|lb-ft3|null, time?: s|min|h|null, speed?: m-s|km-h|ft-s|mph|null, currency?: string|null} how drawings, schedules and the desktop show lengths, and read typed ones: \
          millimetres, centimetres, metres, fractional inches, decimal feet, or feet and fractional inches (to 1/16\"); areas \
          in m², or ft² with inches and feet. The model, and every command, keep millimetres. `decimals` is how many places \
          after the point lengths show, in what the project's units allow: metres and feet 0 to 5, centimetres 0 to 4, \
@@ -3029,12 +3029,13 @@ other_files(
          with the project, and starts again at its fewest when `length` changes and no `decimals` comes with it. `rounding` rounds \
          before that: 1 to the nearest 10, 2 to 100, 3 to 1000 in the project's units (`10`, `100`, `1000`); null, not. Typed \
          lengths are read exactly whatever it is. `signs` is the sign of positives (`always` puts `+` before it) and of zero \
-         (`signed` writes `±`); absent leaves it, null resets it to what each kind of value has always shown. `area`, `volume`, \
+         (`signed` writes `±`); `suffix` puts the sign after the number, and `text` just after the sign, as Dutch \
+         elevations write 3000+P and 800-P; absent leaves it, null resets it to what each kind of value has always shown. `area`, `volume`, \
          `slope`, `mass_density`, `time` and `speed` set each kind's own unit (`area` mm2, cm2, m2, in2 or ft2; `volume` mm3, \
          cm3, m3, in3 or ft3; `slope` deg or percent; `mass_density` kg-m3 or lb-ft3; `time` s, min or h; `speed` m-s, km-h, \
          ft-s or mph); `currency` is the symbol money is shown in; absent leaves one, null resets it to what the length units \
          imply. `format` sets one kind's own format: {quantity: length|area|volume|angle|slope|mass_density|time|speed|currency, \
-         show_units?, positive?: always|never, zero?: signed|plain, suppress_trailing_zeros?, suppress_zero_feet?, digit_grouping?, \
+         show_units?, positive?: always|never, zero?: signed|plain, suffix?, text?, suppress_trailing_zeros?, suppress_zero_feet?, digit_grouping?, \
          suppress_spaces?, symbol?}; null leaves a value. Says `length`, `decimals` (the places shown, null for inches and feet-inches), \
          `rounding`, `signs` (null when each kind keeps its own) and `display` (the other kinds' units and formats)",
         units,
@@ -23886,7 +23887,7 @@ fn units(s: &mut Session, p: &Value) -> R {
     };
     // Absent leaves the signs as they are; null resets them to each kind of value's own.
     let signs = match p.get("signs") {
-        None => s.model.signs,
+        None => s.model.signs.clone(),
         Some(Value::Null) => None,
         Some(v) => {
             let positive = v
@@ -23897,11 +23898,28 @@ fn units(s: &mut Session, p: &Value) -> R {
                 .get("zero")
                 .and_then(Value::as_str)
                 .ok_or_else(|| bad(c, "`signs` is {positive: always|never, zero: signed|plain}, or null"))?;
-            let signs = crate::dims::Signs::from_names(positive, zero).ok_or_else(|| {
+            let mut signs = crate::dims::Signs::from_names(positive, zero).ok_or_else(|| {
                 bad(c, format!("`signs` is `positive` always or never and `zero` signed or plain, not `{positive}`, `{zero}`"))
             })?;
-            if v.as_object().is_some_and(|o| o.keys().any(|k| k != "positive" && k != "zero")) {
-                return Err(bad(c, "`signs` holds `positive` and `zero` alone"));
+            match v.get("suffix") {
+                None => {}
+                Some(value) => {
+                    signs.suffix = value.as_bool().ok_or_else(|| bad(c, format!("`signs.suffix` is true or false, not {value}")))?;
+                }
+            }
+            match v.get("text") {
+                None | Some(Value::Null) => {}
+                Some(value) => {
+                    let text = value.as_str().ok_or_else(|| bad(c, format!("`signs.text` is text, not {value}")))?;
+                    let text = text.trim();
+                    if text.chars().count() > 12 || text.chars().any(char::is_control) {
+                        return Err(bad(c, "`signs.text` is one line of up to 12 characters"));
+                    }
+                    signs.text = (!text.is_empty()).then(|| text.to_string());
+                }
+            }
+            if v.as_object().is_some_and(|o| o.keys().any(|k| !matches!(k.as_str(), "positive" | "zero" | "suffix" | "text"))) {
+                return Err(bad(c, "`signs` holds `positive`, `zero`, `suffix` and `text` alone"));
             }
             Some(signs)
         }
@@ -24003,6 +24021,8 @@ fn units(s: &mut Session, p: &Value) -> R {
             "rounding",
             "decimals",
             "symbol",
+            "suffix",
+            "text",
         ] {
             let Some(value) = object.get(key) else { continue };
             match key {
@@ -24068,6 +24088,25 @@ fn units(s: &mut Session, p: &Value) -> R {
                         }
                     }
                 }
+                "suffix" => {
+                    o.suffix = match value {
+                        Value::Null => false,
+                        v => v.as_bool().ok_or_else(|| bad(c, format!("`format.suffix` is true or false, not {v}")))?,
+                    }
+                }
+                "text" => {
+                    o.text = match value {
+                        Value::Null => None,
+                        v => {
+                            let t = v.as_str().ok_or_else(|| bad(c, format!("`format.text` is text, not {v}")))?;
+                            let t = t.trim();
+                            if t.chars().count() > 12 || t.chars().any(char::is_control) {
+                                return Err(bad(c, "`format.text` is one line of up to 12 characters"));
+                            }
+                            (!t.is_empty()).then(|| t.to_string())
+                        }
+                    }
+                }
                 _ => {
                     let on = value.as_bool().ok_or_else(|| bad(c, format!("`format.{key}` is true or false, not {value}")))?;
                     match key {
@@ -24097,7 +24136,7 @@ fn units(s: &mut Session, p: &Value) -> R {
         "length": s.model.units.name(),
         "decimals": s.model.decimals_shown(),
         "rounding": s.model.rounding,
-        "signs": s.model.signs,
+        "signs": s.model.signs.clone(),
         "display": s.model.display,
     }))
 }

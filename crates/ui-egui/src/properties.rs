@@ -837,6 +837,8 @@ impl Format {
             } else {
                 dims::ZeroSign::Plain
             }),
+            suffix: o.suffix,
+            text: o.text.clone(),
         })
     }
 
@@ -864,7 +866,7 @@ impl Format {
         let zero = self.display.decimal_style.apply(o.without_trailing_zeros(zero.to_string()), o.digit_grouping);
         let show = self.shows_units(quantity);
         let number = match self.signs_for(quantity) {
-            Some(signs) => dims::signed_text(number, &zero, signs),
+            Some(signs) => dims::signed_text(number, &zero, &signs),
             _ => number,
         };
         if show && !unit.is_empty() { o.with_unit(number, unit) } else { number }

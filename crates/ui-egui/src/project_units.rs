@@ -249,6 +249,8 @@ fn format_params(quantity: bimcraft_core::units::Quantity, o: &FormatOptions) ->
         "show_units": o.show_units,
         "positive": o.positive,
         "zero": o.zero,
+        "suffix": o.suffix,
+        "text": o.text,
         "suppress_trailing_zeros": o.suppress_trailing_zeros,
         "suppress_zero_feet": o.suppress_zero_feet,
         "digit_grouping": o.digit_grouping,
@@ -430,6 +432,15 @@ impl BimApp {
                 if ui.checkbox(&mut signed, t("Show ± for zero")).changed() {
                     d.options.zero = Some(if signed { ZeroSign::Signed } else { ZeroSign::Plain });
                 }
+                ui.checkbox(&mut d.options.suffix, t("Sign after the number"));
+                ui.horizontal(|ui| {
+                    let label = ui.label(t("Text by the sign"));
+                    let mut text = d.options.text.clone().unwrap_or_default();
+                    if ui.add(TextEdit::singleline(&mut text).desired_width(180.0)).labelled_by(label.id).changed() {
+                        let text = text.trim();
+                        d.options.text = (!text.is_empty()).then(|| text.to_string());
+                    }
+                });
                 ui.checkbox(&mut d.options.suppress_trailing_zeros, t("Suppress trailing 0's"));
                 ui.checkbox(&mut d.options.suppress_zero_feet, t("Suppress 0 feet"));
                 ui.checkbox(&mut d.options.digit_grouping, t("Use digit grouping"));

@@ -3446,6 +3446,28 @@ fn project_units_offer_the_decimals_their_units_allow_and_the_project_keeps_the_
 }
 
 #[test]
+fn a_format_writes_the_sign_after_the_number_with_its_text() {
+    use bimcraft_core::dims::{PositiveSign, Signs, ZeroSign};
+    use bimcraft_core::units::Quantity;
+    let mut h = app(&format!("{BOX}\nunits {}", json!({"length": "m", "decimals": 3})));
+    press(&mut h, "Manage");
+    press(&mut h, "Project Units");
+    press(&mut h, "1.235 m");
+    press(&mut h, "Show + for positive values");
+    press(&mut h, "Sign after the number");
+    type_into(&mut h, "Text by the sign", "P");
+    press(&mut h, "OK");
+    press(&mut h, "OK");
+    let o = h.state().session.model.display.options(Quantity::Length);
+    assert!(o.suffix, "{o:?}");
+    assert_eq!(o.text.as_deref(), Some("P"));
+    assert_eq!(o.positive, Some(PositiveSign::Always));
+    // A drawing label takes the Length format when the project sets no signs of its own: 3.600+P.
+    let signs = h.state().session.model.drawing_signs(Signs { positive: PositiveSign::Always, zero: ZeroSign::Signed, ..Signs::default() });
+    assert_eq!(bimcraft_core::dims::signed(bimcraft_core::units::Units::Metres, Some(3), &signs, 3600.0), "3.600+P");
+}
+
+#[test]
 fn lengths_typed_while_drawing_read_in_the_project_units() {
     let mut h = app("units {\"length\": \"ft-in\"}");
     tool(&mut h, "Wall");

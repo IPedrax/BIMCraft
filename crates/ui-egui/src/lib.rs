@@ -7749,7 +7749,8 @@ impl BimApp {
                     ui.label(RichText::new(tf("No rows yet: the {} is empty.", &[&name.to_lowercase()])).color(pal().muted));
                 }
                 Ok(table) => {
-                    let (units, decimals, signs) = (self.session.model.units, self.session.model.decimals, self.session.model.signs);
+                    let (units, decimals, signs) =
+                        (self.session.model.units, self.session.model.decimals, self.session.model.signs.clone());
                     let show_units = self.show_units;
                     let said = |c: &schedule::Column, v: &Value| {
                         let text = schedule::shown_style(
@@ -7758,7 +7759,7 @@ impl BimApp {
                                 display: &self.session.model.display,
                                 decimals,
                                 show_units,
-                                signs,
+                                signs: signs.clone(),
                                 rounding: self.session.model.rounding,
                             },
                             c.kind,
