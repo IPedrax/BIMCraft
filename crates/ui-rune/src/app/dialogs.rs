@@ -57,6 +57,10 @@ pub struct Dialogs {
     pub library: Option<super::library::LibDialog>,
     /// The Start dialog (`app/start.rs`).
     pub start: Option<super::start::StartDialog>,
+    /// The levels or views a paste goes onto, being ticked (`app/clip.rs`).
+    pub choose: Option<crate::clip::Choose>,
+    /// The Work Plane dialog (`app/workplane.rs`).
+    pub workplane: Option<super::workplane::WorkPlaneDialog>,
     /// Where an edit goes when its field is gone (a stale handler): never read.
     pub scratch: TextEdit,
 }
@@ -70,11 +74,14 @@ impl Dialogs {
             || self.types.is_some()
             || self.library.is_some()
             || self.start.is_some()
+            || self.choose.is_some()
+            || self.workplane.is_some()
     }
 
     /// Closes every dialog: they are open one at a time.
     pub fn clear(&mut self) {
-        (self.form, self.find, self.settings, self.types, self.library, self.start) = (None, None, None, None, None, None);
+        (self.form, self.find, self.settings, self.types, self.library, self.start, self.choose, self.workplane) =
+            (None, None, None, None, None, None, None, None);
     }
 
     /// The box of field `i` of the open Type Properties.
@@ -97,6 +104,14 @@ impl Dialogs {
     pub fn library_rename(&mut self) -> &mut TextEdit {
         match self.library.as_mut() {
             Some(d) => &mut d.rename,
+            None => &mut self.scratch,
+        }
+    }
+
+    /// The box the Work Plane dialog's offset is typed into.
+    pub fn work_plane_edit(&mut self) -> &mut TextEdit {
+        match self.workplane.as_mut() {
+            Some(d) => &mut d.offset,
             None => &mut self.scratch,
         }
     }

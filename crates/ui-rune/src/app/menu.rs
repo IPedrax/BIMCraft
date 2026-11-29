@@ -6,6 +6,7 @@ use bimcraft_core::model::Element;
 use serde_json::json;
 
 use super::App;
+use crate::clip::Mode;
 use crate::context::{self, Action, Item};
 
 impl App {
@@ -22,11 +23,22 @@ impl App {
 
     /// What the menu offers now, in groups: a tool in hand with points picked can be finished.
     pub fn menu_items(&self) -> Vec<Vec<Item>> {
-        context::items(&self.session.model, &self.selection, self.tool.is_some(), self.tool.is_some() && !self.picked.is_empty())
+        let mut groups =
+            context::items(&self.session.model, &self.selection, self.tool.is_some(), self.tool.is_some() && !self.picked.is_empty());
+        // What the selection can be as a group (or what Edit Group does) goes before the clipboard's items and the zoom.
+        let mine = self.group_items();
+        if !mine.is_empty() {
+            groups.insert(groups.len().saturating_sub(2), mine);
+        }
+        groups
     }
 
     /// Does what an item of the menu says, and closes the menu.
     pub fn act(&mut self, action: Action) {
+        // The Project Browser's menu is another menu: its items are `act_browser`'s, and it reads what the click was over first.
+        if action.is_browser() {
+            return self.act_browser(action);
+        }
         self.tooling.menu = None;
         match action {
             Action::Finish => {
@@ -45,6 +57,46 @@ impl App {
             Action::ZoomToFit => self.zoom_fit(),
             Action::ZoomIn => self.zoom_by(1.25),
             Action::ZoomOut => self.zoom_by(0.8),
+            Action::Cut => {
+                self.copy_selection(true);
+            }
+            Action::CopyToClipboard => {
+                self.copy_selection(false);
+            }
+            Action::Paste => self.paste_request(crate::clip::ctrl_v(self.view)),
+            Action::PasteSamePlace => self.paste_request(Mode::SamePlace),
+            Action::PasteCurrentView => self.paste_request(Mode::CurrentView),
+            Action::PasteSelectedLevels => self.paste_request(Mode::SelectedLevels),
+            Action::PasteSelectedViews => self.paste_request(Mode::SelectedViews),
+            Action::CreateGroup => {
+                self.create_group();
+            }
+            Action::Ungroup => {
+                self.ungroup();
+            }
+            Action::EditGroup => {
+                self.edit_group();
+            }
+            Action::AddToGroup => {
+                self.add_to_group();
+            }
+            Action::RemoveFromGroup => {
+                self.remove_from_group();
+            }
+            Action::FinishGroup => {
+                self.finish_group();
+            }
+            Action::CancelGroup => {
+                self.cancel_group();
+            }
+            Action::ExcludeMember => {
+                self.exclude_selected();
+            }
+            Action::RestoreExcluded => {
+                self.restore_excluded();
+            }
+            // The browser's items were done above.
+            _ => {}
         }
     }
 

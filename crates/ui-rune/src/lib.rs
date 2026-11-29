@@ -11,10 +11,12 @@
 
 pub mod app;
 pub mod camera;
+pub mod clip;
 pub mod context;
 pub mod finder;
 pub mod forms;
 pub mod grips;
+pub mod keys;
 pub mod lang;
 pub mod library;
 pub mod orbit;

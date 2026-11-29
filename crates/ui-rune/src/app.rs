@@ -7,10 +7,11 @@ use bimcraft_core::geom::P2;
 use bimcraft_core::ids::Id;
 use bimcraft_core::model::MAX_POINTS;
 use bimcraft_core::render::{self, Drawing};
-use rune::{Live, Pixels};
+use rune::{Live, Pixels, TextEdit};
 use serde_json::{Value, json};
 
 use crate::camera::Camera;
+use crate::keys::Typed;
 use crate::orbit::Orbit;
 use crate::paper::Paper;
 use crate::profile::Profile;
@@ -23,8 +24,12 @@ use crate::status;
 use crate::tooling::Tooling;
 use crate::views::{self, ViewKind, Views};
 
+mod browser;
+mod clip;
 pub mod dialogs;
 mod export;
+mod groups;
+mod keys;
 pub mod library;
 mod open;
 mod orbit;
@@ -34,6 +39,8 @@ mod section;
 pub mod settings;
 pub mod start;
 pub mod types;
+mod underlay;
+pub mod workplane;
 
 /// How near a click or a hover must be to a line to take it, points.
 const REACH: f32 = 4.0;
@@ -110,8 +117,20 @@ pub struct App {
     pub view: ViewKind,
     /// What the Project Browser lists, and the name of the view shown.
     pub views: Views,
+    /// The text typed in the Project Browser's search.
+    pub views_find: TextEdit,
     /// The section or elevation shown, with the thread that makes its picture (`section.rs`).
     pub cut: Cut,
+    /// The letters of a shortcut typed and waiting for the next (`keys.rs`).
+    pub typed: Typed,
+    /// The text of the last copy, for a system clipboard that has lost it; what waits to go on the system clipboard; the paste asked of
+    /// it; and a paste by hand waiting for its click, as the text it will paste (`app/clip.rs`).
+    pub clip_text: Option<String>,
+    pub clip_out: Option<String>,
+    pub paste_asked: Option<crate::clip::Mode>,
+    pub pasting: Option<String>,
+    /// The underlay of the plan shown, drawn through the camera, and whether it is over the plan's lines (`app/underlay.rs`).
+    pub underlaid: Option<(Drawing, bool)>,
     /// The 3D view shown, with the thread that makes its picture (`orbit.rs`).
     pub orbit: Orbit,
     /// The sheet shown, with the thread that paints it (`paper.rs`).
@@ -194,7 +213,14 @@ impl App {
             pixels: Pixels::new(),
             view: ViewKind::default(),
             views: Views::default(),
+            views_find: TextEdit::new(""),
             cut: Cut::new(),
+            typed: Typed::default(),
+            clip_text: None,
+            clip_out: None,
+            paste_asked: None,
+            pasting: None,
+            underlaid: None,
             orbit: Orbit::new(),
             paper: Paper::new(),
             grid: Grid::default(),
@@ -297,6 +323,7 @@ impl App {
         self.live_scale.set(1.0);
         self.live_since = None;
         self.drawing = views::draw(&self.session.model, self.view, self.camera.view(self.size.0, self.size.1));
+        self.underlaid = self.underlay_drawing();
         self.revision += 1;
         if let (PlanMode::Pixels, Some(d)) = (self.mode, &self.drawing) {
             let view = self.camera.view(self.size.0, self.size.1);
@@ -402,6 +429,10 @@ impl App {
     /// when there was nothing to do.
     pub fn escape(&mut self) -> bool {
         if std::mem::take(&mut self.region) {
+            return true;
+        }
+        // A paste waiting for its click is given up first.
+        if self.pasting.take().is_some() {
             return true;
         }
         // An open list of the palette closes first.
@@ -603,7 +634,9 @@ impl App {
                 self.zoom_region(from, to);
             }
         } else if (to.0 - from.0).hypot(to.1 - from.1) <= CLICK {
-            if self.tool.is_some() {
+            if self.paste_at(to) {
+                // The click put the paste down.
+            } else if self.tool.is_some() {
                 let before = self.picked.len();
                 self.pick_point(to.0, to.1);
                 if self.picked.len() > before {
@@ -731,6 +764,12 @@ impl App {
 
     /// The status bar's line.
     pub fn status(&self) -> String {
+        let line = self.status_line();
+        // The letters of a shortcut waiting for the next come first.
+        if self.typed.is_empty() { line } else { format!("{}   |   {line}", self.typed.text()) }
+    }
+
+    fn status_line(&self) -> String {
         let hovered = self.hovered.and_then(|id| self.session.model.elements.get(id).map(|e| (e.category(), id)));
         status::line(&status::Facts {
             level: &self.views.title,

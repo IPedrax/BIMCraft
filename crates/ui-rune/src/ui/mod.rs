@@ -6,11 +6,15 @@ use std::time::Duration;
 use rune::tok;
 use rune::{Cx, El, Key, KeyEvent, Tx, col, row};
 
+use bimcraft_core::shortcuts;
+
 use crate::app::App;
+use crate::keys;
 use crate::profile::Profile;
 
 mod browser;
 mod canvas;
+mod choose;
 mod dialog;
 mod draw_bar;
 mod export;
@@ -31,16 +35,17 @@ mod tools;
 mod topbar;
 mod types;
 mod view3d;
+mod workplane;
 
 /// The Properties panel's width, points.
 pub const PANEL_WIDTH: f32 = 300.0;
 
 pub fn view(s: &App, _: &mut Cx<App>) -> El {
     let th = tok::theme(s.dark());
-    // The right-hand column both profiles share: the selected element's properties over the project's levels.
-    let side = col().w(PANEL_WIDTH).h_full().child(properties::panel(s, &th)).child(browser::panel(s, &th));
-    // The plan's right-click menu, when it is open, puts its elements in `layer`, which go over the whole window.
+    // The plan's right-click menu, and the Project Browser's, when one is open, put their elements in `layer`, which go over the whole window.
     let mut layer = Vec::new();
+    // The right-hand column both profiles share: the selected element's properties over the project's views.
+    let side = col().w(PANEL_WIDTH).h_full().child(properties::panel(s, &th)).child(browser::panel(s, &th, &mut layer));
     let canvas = menu::with_menu(s, canvas::canvas(s, &th), &mut layer);
     let middle = match s.profile {
         Profile::Bimcraft => row().grow(1.0).min_h(0.0).child(tools::palette(s, &th)).child(canvas).child(side),
@@ -90,14 +95,23 @@ pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     if busy {
         tx.wake_after(Duration::from_millis(16));
     }
-    drawn || made
+    // The letters of a shortcut that waited too long are dropped, and the status bar stops showing them.
+    let typed = s.expire_typed();
+    if let Some(due) = s.typed_in() {
+        tx.wake_after(Duration::from_secs_f64(due));
+    }
+    // What a menu item asked of the clipboard (a copy to put on it, a paste to read from it).
+    clipboard_io(s, tx);
+    drawn || made || typed
 }
 
 /// Ctrl+K opens Find (or closes it) and Ctrl+, the settings. Delete deletes the selection; Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y do again
-/// (Cmd on a Mac); Tab and Shift+Tab step through what lies under the pointer; Escape puts the tool down, then clears the selection; with a
-/// tool in hand Enter finishes what it has picked and Backspace gives the last point back. With a dialog open the keys are its. A key none
-/// of these takes goes on to the window.
-pub fn on_key(s: &mut App, key: &KeyEvent, _: &mut Tx) -> bool {
+/// (Cmd on a Mac); Tab and Shift+Tab step through what lies under the pointer; Escape drops the letters of a shortcut that wait, then puts
+/// the tool down, then clears the selection; with a tool in hand Enter finishes what it has picked and Backspace gives the last point back.
+/// With a dialog open the keys are its. Then Revit's two-letter shortcuts, typed plainly (`WA`), and the chords the core's table names
+/// (`Ctrl+0`, `F3`, `Ctrl+S`), in every view. A key none of these takes goes on to the window.
+pub fn on_key(s: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
+    s.tick(tx.clock());
     if key.mods.cmd && matches!(key.key, Key::Command('k')) {
         s.toggle_find();
         return true;
@@ -112,26 +126,77 @@ pub fn on_key(s: &mut App, key: &KeyEvent, _: &mut Tx) -> bool {
     }
     match (&key.key, key.mods.cmd, key.mods.shift) {
         (Key::Tab, false, back) => return s.step(back),
-        (Key::Escape, false, _) => return s.escape(),
+        (Key::Escape, false, _) => return s.drop_typed() || s.escape(),
         (Key::Enter, false, _) => return s.finish_tool(),
         (Key::Backspace, false, _) => return s.back_point(),
         (Key::Delete, false, _) => {
             s.delete_selection();
         }
+        // The clipboard's keys are not in the shortcuts' table (egui has them as the system's copy, cut and paste events): what a field
+        // has focused takes them itself, and these are for the model's selection.
+        (Key::Command('c'), true, false) => {
+            s.copy_selection(false);
+        }
+        (Key::Command('x'), true, false) => {
+            s.copy_selection(true);
+        }
+        (Key::Command('v'), true, false) => s.paste_request(crate::clip::ctrl_v(s.view)),
         (Key::Command('z'), true, false) => {
             s.undo();
         }
         (Key::Command('z'), true, true) | (Key::Command('y'), true, _) => {
             s.redo();
         }
-        _ => return false,
+        // A letter or digit typed plainly, with no key held but Shift, is a shortcut's.
+        (Key::Text(text), false, _) if !key.mods.alt && !key.mods.ctrl && !key.mods.logo => {
+            return match (text.chars().next(), text.chars().count()) {
+                (Some(c), 1) => s.type_key(c),
+                _ => false,
+            };
+        }
+        _ => return chord(s, key, tx),
+    }
+    clipboard_io(s, tx);
+    true
+}
+
+/// What the clipboard asks of the system: the text a copy left goes on the system clipboard, and a paste asked for reads it and places what
+/// it holds (this window's own copy where it holds none of BIMCraft's). A key and a menu item only ask; the `Tx` is here.
+fn clipboard_io(s: &mut App, tx: &mut Tx) {
+    if let Some(text) = s.take_clip_out() {
+        tx.copy(text);
+    }
+    if let Some(mode) = s.take_paste_asked() {
+        tx.read_clipboard(move |s: &mut App, content, _| s.pasted_text(Some(content.text().to_string()), mode));
+    }
+}
+
+/// A chord the core's table names: the ones that ask for a file are the top bar's and the export's, the rest the app's own.
+fn chord(s: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(action) = keys::written(&key.key, key.mods).and_then(|w| shortcuts::chord(&w)) else { return false };
+    match action {
+        "cmd.save" => topbar::save(s, tx),
+        "cmd.open" => topbar::open(tx),
+        "ui.file.save_as" => topbar::save_as(tx),
+        "ui.file.export_pdf" => export::ask(s, tx, "pdf"),
+        other => {
+            s.run_action(other);
+        }
     }
     true
 }
 
 #[cfg(test)]
+mod clip_tests;
+#[cfg(test)]
 mod dialog_tests;
+#[cfg(test)]
+mod keys_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tooling_tests;
+#[cfg(test)]
+mod underlay_tests;
+#[cfg(test)]
+mod workplane_tests;

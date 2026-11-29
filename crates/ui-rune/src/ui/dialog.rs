@@ -27,6 +27,8 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     super::types::dialog(s, k, layer);
     super::library::dialog(s, k, layer);
     super::start::dialog(s, k, layer);
+    super::choose::dialog(s, k, layer);
+    super::workplane::dialog(s, k, layer);
 }
 
 /// The text of a field's choice that means none.

@@ -174,3 +174,113 @@ does what it does to a plan: idle, the pointer moving over it, a wheel notch, a 
 figures include what the view's own thread makes of each notch: the picture of the section, the sheet's paint, the 3D view's render; the
 interface's thread costs a state update and a live offset. Linux only: the Windows script (`measure-ui.ps1`) has none, so the views have not
 been measured on WARP. The numbers go in `rune-ui.md`'s table when a run has them.
+
+## 6. Revit shortcuts (`crates/core/src/shortcuts.rs`, `keys.rs`, `app/keys.rs`, `ui/mod.rs`)
+
+**The table is the core's.** The two-letter shortcuts were the egui window's alone: the commands' own aliases (`WA` Wall, `CR` Section) are
+in `commands::ALL`, and the desktop's other 70 (`ZF`, `3D`, `MD`, the snaps), 27 more the command catalog names, the MEP fixtures' 13 letters
+and the 26 default chords (`Ctrl+Z`, `F3`) sat in egui's `lib.rs`, `shortcuts.rs` and `mep.rs`. `shortcuts.rs` in the core holds them as data
+(`DESKTOP`, `EXTRA`, `FIXTURES`, `CHORDS`) and answers `target(code)` (a core command by id, or one of the desktop's own by its English
+label), `begins(prefix)` and `chord(written)`. A code is claimed by the first of the commands' aliases (in the command table's order), the
+codes the lists give a command's label, then the desktop's own. **A test reads the egui sources** (`include_str!`, so it costs nothing at
+run time) and fails when a list differs from egui's, so neither front end can have a shortcut the other lacks: a shortcut is added to
+egui's list and the core's in one change. `crates/ui-egui` is untouched. egui's own registry on top of the table (profiles, user bindings,
+the Keyboard Shortcuts dialog, `settings.json`) is not here: the table is the BIMCraft profile's starting set, and the window has no way
+to change a binding yet.
+
+**The matcher.** `keys::Typed` is the typed letters and when the last came (the window's clock). A plain letter or digit, Shift allowed and
+no other key held, that begins a shortcut waits two seconds for the next (`WAIT`); the second completes one and it runs, or it does not and
+the first is dropped and the second waits in its place (`QWA` is `WA`); a letter that begins none is the window's. Escape drops what waits,
+time drops it (`ui::poll`, which asks for a frame when it is due), and the status bar shows the letters waiting before its line. With a dialog
+open the keys are the dialog's, so Find or a command's form takes `WA` as text. A chord is written the way the table writes it (`Ctrl+Shift+Z`,
+`F3`, `Delete`: `keys::written`) and looked up the same.
+
+**What a shortcut does** is done by the methods the buttons use (`app/keys.rs`): a command that is a tool of the palette puts it in hand
+(typing it again leaves it there, as Find does), `undo`, `redo` and `delete` act at once, any other command opens the command's form
+(`open_command`, the dialogs' generic form of the core's table); of the desktop's own, `3D` opens the 3D view, `MD` puts the tool down, `ZF` (and
+`ZE`, `ZA`) is Zoom to Fit, `CS` Create Similar (the tool of the selected element's category) and `SA` Select All Instances (its category and
+type). Any other says `<name>: not in this window yet` in the status bar and changes nothing, so a shortcut is never silent. They work in
+every view: the plan, a section, a sheet, a schedule and the 3D view (Zoom to Fit hands over to the view shown, as the button does). Chords:
+`F3` the 3D view, `F2` the plan, `Ctrl+0` Zoom to Fit, `Ctrl+R`, `Ctrl+M`, `Ctrl+T` and the rest of Modify's tools, `Ctrl+Z`, `Ctrl+Y`,
+`Delete`, `Ctrl+K`, and the three that ask for a file, `Ctrl+S`, `Ctrl+Shift+S`, `Ctrl+O` and `Ctrl+P` (PDF), which call the top bar's own
+functions (`topbar::open`, `save`, `save_as`, `export::ask`). `Ctrl+N` (a new project needs the unsaved-changes guard) and the palette and
+home chords wait.
+
+**Tested:** the core table (the egui parity, two letters, one owner, every alias resolves, every chord names a command or a `ui.` action);
+the matcher (`keys/tests.rs`: waiting, the second that makes nothing, the wait that ran out, a clock that is no number); the actions
+(`app/keys/tests.rs`: tools, Zoom to Fit, the dialog's letters, every kind of view, and a test that walks **the whole table** and asserts that each entry does
+what it names or says it cannot, and that every command's shortcut puts its tool in hand or opens its form); and the window
+(`ui/keys_tests.rs`: typed through Rune's `Runtime`, the status bar, the timeout, the chords, `Ctrl+S` and `Ctrl+O` through the file dialogs).
+
+**Not done:** the desktop's own that need what this window lacks (the snaps' one-shot overrides, the Hide and Isolate family, Thin Lines and the
+visual styles, Properties and Project Browser toggles, Keyboard Shortcuts, Settings pages): each says so. Letters are read as typed, not as
+the physical key (egui reads the key's place, so `WA` works on a Russian layout): on a layout whose letters are not Latin, a shortcut is
+typed with the Latin ones, until Rune's key events say which key it was. A tool that takes a typed length (digits and a unit) has no
+such typing here, so digits are only ever `3D`'s.
+
+## 7. The Project Browser's leftovers (`views.rs`, `views/find.rs`, `app/browser.rs`, `ui/browser.rs`, `context.rs`)
+
+**Tabs.** All, Views, Schedules, Sheets and Families, as egui's (its Legends tab has nothing to list and is left out). Each group knows its
+tab (`Group::tab`); a tab keeps to its groups, All lists every one, and a tab that keeps to a single group shows its rows without the group's
+name, as egui's does. Linked Models is listed under All only.
+
+**Families and Linked Models.** The Families group lists every type of the project as a row `Wall: Exterior - 300mm`, by category and name,
+from the same table Type Properties reads (`typeprops::all`); it starts folded, being the longest list. A press on a type opens its Type
+Properties (the window has no Type Selector, which is what a press does in egui). Component families as such are not listed apart from
+their types. Linked Models lists each link (`name`, or `name (not loaded)`); a press selects it. These rows are `Pick::Type` and
+`Pick::Select`; a view's row is `Pick::Open`.
+
+**Search.** The words typed, split at spaces, at most 64 characters of them; each must match a row's name or its group's name (a word the
+group's name matches is spent, so `ceiling 2` finds Level 2's ceiling plan), with egui's wildcards, `*` for any run of characters and `?` for any
+one, case aside (`views/find.rs`, a copy of egui's `spans`, tested the same). A search opens every group it finds something in and lists no
+group with nothing in it. Not here: egui's marks on the letters that matched, and a search kept across projects.
+
+**Picking views together.** A plain press opens the view and is the one picked; **Ctrl** toggles one without opening (the view on screen counts
+as picked first), **Shift** picks the run from the last one picked to the one pressed in the order the browser lists them now (the tab and the search
+apply, folds do not), Shift and Ctrl add the run (`Views::pick`). With more than one picked, the picked rows are lit instead of the view shown.
+What is picked is let go of when the model no longer has the view.
+
+**The right-click menu**, by `context::browser_items` and `App::act`, the plan's menu's own mechanism: the same `Action` type, `rune_kit`'s `Menu` at the
+point the click came from, one open at a time with the plan's. Over a level's or a plan view's plan: Duplicate, Duplicate with Detailing, Duplicate as
+Dependent (`duplicate_view`, the copy opens); Delete over a plan view, a callout, a 3D view other than `{3D}`, a schedule of the project's and a reinforcement
+detail (`delete`); Create Print Set over a view (`print_set`, named `Print Set n`, of the views picked together when the click was over one of them, else of the one
+clicked; a ceiling plan, which is no element, cannot be in one yet, and the item says so); over a type: Edit Type and Delete (`delete_type`, which the
+project refuses while an element uses the type); over a linked model: Reload and Remove (`reload`, `delete`); and Expand All and Collapse All over anything.
+Show as Underlay is in it since section 8. Not here, from egui's menu: Publisher (a dialog), Select All Instances over a type, the Delete over a
+family's whole group, and the Create Print Set dialog that names the set (the name is made).
+
+**Not done in this slice:** the minimap and the 3D card path, which the brief left out.
+
+## 8. Clipboard, underlay, groups and the work plane (`clip.rs`, `app/clip.rs`, `ui/choose.rs`, `app/underlay.rs`, `app/groups.rs`, `app/workplane.rs`, `ui/workplane.rs`)
+
+The editing and reference pieces around the canvas, each from egui's version (`clipboard.rs`, `underlay.rs`, `groups.rs`, `workplane.rs`), the core doing what it
+does for egui (`clipboard`, `underlay`, `groups` and `workplane` modules, the commands). All are items of the plan's right-click menu (`context::items`), through `App::act`.
+
+**Clipboard.** Ctrl+C and Ctrl+X (`copy_to_clipboard`, `cut_to_clipboard` over the selection, in the view shown) and Ctrl+V are read by `ui::on_key`: they are
+not in the shortcuts' table, because egui has them as the system's copy, cut and paste events, and a field that has the focus takes them itself. The text a copy
+makes is kept by the window (`clip_text`) and queued for the system clipboard (`clip_out`); a paste asks for the system's (`paste_asked`), and both go through `ui::clipboard_io`,
+which has the `Tx` (called after a key and from every `poll`, so a menu item reaches it too). The system's text is used when it is BIMCraft's clipboard text,
+else the window's own copy, as egui's `pasted_text` does. Paste (the menu's, Ctrl+V): by hand in a plan (the text waits in `pasting`; the next click in the plan puts the middle of the
+copy at that point, `paste` mode `manual`; Esc, or opening another kind of view, gives it up), in a section, an elevation or a sheet where the elements were in their view
+(`current_view`), elsewhere where they were (`same_place`). The menu also has Paste Aligned to Same Place, to Current View, and to Selected Levels or Selected Views, which open a list
+of the levels, or of the views like the ones the elements were copied from (`clip::views_like`), to tick (`ui/choose.rs`, `clip::Choose`). What was pasted is selected and what the
+core left out is said. Not here: the copy following the pointer as a preview (egui draws it), by hand in a section, a sheet or a 3D view (a 3D view asks "same place or by hand on
+the work plane" in egui), Aligned to Picked Level, the Clipboard panel in the ribbon and the palette, and a family tab's clipboard.
+
+**Underlay.** Show as Underlay and Remove Underlay in the browser's menu over a plan, put under the plan shown (`underlay` `{view, source}` or `source: null`; the engine
+keeps it with the view). The plan is drawn with it: `App::redraw` also draws the underlay through the camera (`bimcraft_core::underlay::draw`, one more drawing of the source while
+it is on, where egui uses a worker) and the plan canvas lays it under the plan's lines, or over them with `front`, as a layer of its own (`plan-underlay`). Plans only, as the plan shown and as the source: a section as the source would be a section picture drawn on the
+window's thread at every redraw (egui's is a worker's), and the underlay of a section or an elevation is not drawn here. Not here: Properties' Underlay group and the Underlay Settings (colour, fills, annotation, front, Move and
+Rotate by picks; the `underlay` command's form takes them all), and snapping to the underlay's lines.
+
+**Groups.** Create Group (GP), Ungroup (UG), Edit Group (GE) and, while one is edited, Add, Remove, Finish and Cancel, and Exclude (EM) and Restore All Excluded (RA), in the plan's menu where
+the selection allows them (`App::group_items`) and typed as the shortcuts, which act on the selection instead of opening a form of ids. A selection of both kinds asks to be of one;
+a selection with some of one kind only makes a group of that kind. Add and Remove act on the selection (select what is to join or leave, then the item), where egui picks them with clicks
+on the canvas. Not here: Place Model Group and Place Detail Group, Repeating Detail, the canvas's greyed look and the selection kept to the group in Edit Group, and the question a change
+that would break a group asks (the engine's refusal is the status bar's).
+
+**Work plane and reference planes.** The top bar names the 3D view's work plane (`Level : Level 1`, with the offset) while a 3D view is shown, and a press opens the Work Plane dialog:
+Current Work Plane, Dissociate (a work plane on a reference plane left where it is), and a name (a level or a named reference plane, `workplane::choices`) with an offset in the project's
+units, set by `work_plane`. The Reference Plane tool (RP) is in the Architecture palette: two clicks, `reference_plane {start, end, level}`. Not here: Show (the plane's grid in the 3D
+picture), the three picks (a face, a line, three points, which need the 3D view's depth under the pointer), the components' Edit Work Plane, and egui's Snap References (`guide_refs.rs`, the
+`Q` marks that lend a guide).
