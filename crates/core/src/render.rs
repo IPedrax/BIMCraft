@@ -3988,7 +3988,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
         {
             d.sub(Some("floorframingline"));
             for member in &framing.members {
-                d.dashed(&framing.ring(member), BY_CATEGORY, INK, true);
+                d.line(&framing.ring(member), BY_CATEGORY, INK, true);
             }
             d.sub(None);
         }
@@ -4466,14 +4466,14 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             }
             Element::Roof(r) if r.level == level => {
                 roof(&mut d, m, id, r);
-                // Framed, its members' outlines, dashed, where the plan shows Roofs > Framing Lines.
+                // Framed, its members' outlines where the plan shows Roofs > Framing Lines.
                 if rafter_lines
                     && m.roof_framing(r).is_some()
                     && let Ok(Some(framing)) = crate::framing::roof::roof(m, id)
                 {
                     d.sub(Some("roofframingline"));
                     for member in &framing.members {
-                        d.dashed(&framing.ring(member), BY_CATEGORY, INK, true);
+                        d.line(&framing.ring(member), BY_CATEGORY, INK, true);
                     }
                     d.sub(None);
                 }

@@ -590,8 +590,8 @@ every warning, each naming its host (`floor 100005: …`).
 Output follows the walls'. In the 3D view and sections a framed floor's members are solids of the floor (picking it) in the
 framing's material, and its structure layer is drawn only where the view hides Floors > Framing (`floorframing`), which brings
 the layer back whole; a section cuts each member filled in its material's pattern, the layers over it drawn as layers. A plan
-draws each member's outline dashed through Floors > Framing Lines (`floorframingline`, shown unless the view hides it), as
-hidden lines under the floor's top, the framing plan a framer builds the floor from; an ordinary plan can hide them, where the
+draws each member's outline solid through Floors > Framing Lines (`floorframingline`, shown unless the view hides it), the
+framing plan a framer builds the floor from; an ordinary plan can hide them, where the
 joists 406 apart hatch the whole floor. A second subcategory is needed because one key can't be shown in
 3D and sections and hidden in plans. The Framing Members schedule lists a floor's members with the floor as Host, its type as
 Host Type and its level as Level; the cabin's cut list is 38 joists 38 x 184 x 3012 from 3050 stock and 4 rim pieces 3660
@@ -721,7 +721,7 @@ degrees); its `origin` and `x_axis` are its first slope's, and each member's `s`
 Output follows the floors'. In the 3D view and sections a framed roof's members are solids of the roof (picking it) in the
 framing's material, and its structure layer is drawn (as solids, a section's hatch and the section box's caps) only where the
 view hides Roofs > Framing (`roofframing`), which brings the layer back whole; the layers over and under it are drawn as layers.
-A plan of the roof's level draws each member's outline dashed through Roofs > Framing Lines (`roofframingline`, shown unless
+A plan of the roof's level draws each member's outline solid through Roofs > Framing Lines (`roofframingline`, shown unless
 the view hides it), the roof framing plan. The Framing Members schedule lists a roof's members with the roof as
 Host, its type as Host Type and its level as Level. IFC writes each rafter and trimmer as an `IfcMember` of predefined type
 `RAFTER` and each ridge board, eave board, header and block as an `IfcMember` `MEMBER` (IFC4 has no kind of member for them),

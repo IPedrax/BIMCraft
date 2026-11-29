@@ -1,5 +1,5 @@
 //! A framed floor's members drawn and written out (`framing/floor.rs`): solids of the floor in 3D, section-box caps and
-//! sections, hidden lines in a plan where it shows Floors > Framing Lines, Floors > Framing in Visibility/Graphics, the
+//! sections, solid lines in a plan where it shows Floors > Framing Lines, Floors > Framing in Visibility/Graphics, the
 //! `framingmember` schedule (in `framing_floor_tests`) and `IfcBeam`s aggregated to their slab. Each through its output.
 
 use serde_json::{Value, json};
@@ -141,21 +141,21 @@ fn a_section_across_the_joists_cuts_each_and_the_subfloor_over_them_and_hidden_f
 }
 
 #[test]
-fn a_plan_draws_the_joists_in_hidden_line_unless_it_hides_framing_lines() {
+fn a_plan_draws_the_joists_in_solid_line_unless_it_hides_framing_lines() {
     let mut s = Session::new();
     let id = cabin(&mut s);
     let n = run(&mut s, "framing", json!({"id": id}))["members"].as_array().unwrap().len();
     let view = render::View { angle: 0.0, scale: 0.08, cx: 3600.0, cy: 3000.0, width: 700, height: 600 };
-    let dashed = |s: &Session| {
+    let lines = |s: &Session| {
         let d = render::draw(&s.model, 100000, view);
-        d.prims.iter().zip(&d.owners).filter(|(p, o)| **o == Some(id) && matches!(p, Prim::Line { dash: Some(_), .. })).count()
+        d.prims.iter().zip(&d.owners).filter(|(p, o)| **o == Some(id) && matches!(p, Prim::Line { dash: None, .. })).count()
     };
-    assert_eq!(dashed(&s), n, "each member's outline, dashed, shown by default");
+    let shown = lines(&s);
     run(&mut s, "graphics", json!({"view": "Level 1", "hide": ["floorframingline"]}));
-    assert_eq!(dashed(&s), 0, "hidden with Floors > Framing Lines");
+    assert_eq!(lines(&s), shown - n, "a member's outline each, hidden with Floors > Framing Lines");
     run(&mut s, "graphics", json!({"view": "Level 1", "show": ["floorframingline"]}));
-    assert_eq!(dashed(&s), n, "shown again");
-    // Through the PNG: a dashed line along a joist's side, none in the middle of the bay.
+    assert_eq!(lines(&s), shown, "each member's outline, solid, by default");
+    // Through the PNG: a line along a joist's side, none in the middle of the bay.
     let d = render::draw(&s.model, 100000, view);
     let pm = tiny_skia::Pixmap::decode_png(&render::png(&d).unwrap()).unwrap();
     let ink = |x: f64| {
@@ -165,7 +165,7 @@ fn a_plan_draws_the_joists_in_hidden_line_unless_it_hides_framing_lines() {
     assert!(ink(JOIST - 19.0) > 100, "the joist's side: {}", ink(JOIST - 19.0));
     assert!(ink(BAY) < 40, "the middle of the bay: {}", ink(BAY));
     run(&mut s, "graphics", json!({"view": "Level 1", "hide": ["floor"]}));
-    assert_eq!(dashed(&s), 0, "hidden with its floor");
+    assert_eq!(lines(&s), 0, "hidden with its floor");
 }
 
 #[test]
