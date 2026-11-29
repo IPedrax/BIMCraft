@@ -69,7 +69,7 @@ msgstr "0.75 英吋 (19.05 mm) 裝訂邊距"
 msgid "0: any free port"
 msgstr "0：任何空閒連接埠"
 
-#: crates/ui-egui/src/table_edit.rs:315
+#: crates/ui-egui/src/table_edit.rs:316
 msgid "0: as wide as the cells need"
 msgstr ""
 
@@ -1519,7 +1519,7 @@ msgstr "適用於所有視圖；捕捉到活動視圖中已啟用的主網格或
 #: crates/ui-egui/src/parameters.rs:748
 #: crates/ui-egui/src/properties.rs:957
 #: crates/ui-egui/src/standards.rs:333
-#: crates/ui-egui/src/table_edit.rs:356
+#: crates/ui-egui/src/table_edit.rs:357
 #: crates/ui-egui/src/titleblocks.rs:755
 #: crates/ui-egui/src/typeprops.rs:346
 #: crates/ui-egui/src/viewrange.rs:261
@@ -2738,7 +2738,7 @@ msgstr "類別名稱搜索："
 #: crates/ui-egui/src/editor/types_dialog.rs:617
 #: crates/ui-egui/src/editor.rs:1426
 #: crates/ui-egui/src/properties.rs:4550
-#: crates/ui-egui/src/table_edit.rs:328
+#: crates/ui-egui/src/table_edit.rs:329
 msgid "Category:"
 msgstr "類別："
 
@@ -4003,7 +4003,7 @@ msgstr ""
 #: crates/ui-egui/src/settings.rs:547
 #: crates/ui-egui/src/shortcuts.rs:3537
 #: crates/ui-egui/src/steel.rs:478
-#: crates/ui-egui/src/table_edit.rs:357
+#: crates/ui-egui/src/table_edit.rs:358
 #: crates/ui-egui/src/underlay.rs:467
 msgid "Close"
 msgstr "關閉"
@@ -4172,7 +4172,7 @@ msgstr ""
 msgid "Column Justification"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:349
+#: crates/ui-egui/src/table_edit.rs:350
 msgid "Column headings, separated by |:"
 msgstr ""
 
@@ -8405,7 +8405,7 @@ msgstr ""
 msgid "Headboard Height"
 msgstr "床頭板高度"
 
-#: crates/ui-egui/src/table_edit.rs:321
+#: crates/ui-egui/src/table_edit.rs:322
 msgid "Header:"
 msgstr ""
 
@@ -9318,7 +9318,7 @@ msgstr "斜體 (Ctrl+I)"
 msgid "Itemize every instance"
 msgstr "逐項列舉每個實例"
 
-#: crates/ui-egui/src/table_edit.rs:335
+#: crates/ui-egui/src/table_edit.rs:336
 msgid "Items, one in a line:"
 msgstr ""
 
@@ -9734,7 +9734,7 @@ msgstr "腿寬度"
 
 #: crates/core/src/commands.rs:1489
 #: crates/ui-egui/src/browser.rs:585
-#: crates/ui-egui/src/table_edit.rs:302
+#: crates/ui-egui/src/table_edit.rs:303
 msgid "Legend"
 msgstr ""
 
@@ -10586,7 +10586,7 @@ msgstr ""
 msgid "Markdown is a help file; use Help (Markdown)… to write it."
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:339
+#: crates/ui-egui/src/table_edit.rs:340
 msgid "Markdown table: the first line is each column's width in mm (0: auto), then the headings, then a line for each row."
 msgstr ""
 
@@ -12034,7 +12034,7 @@ msgstr "提示"
 
 #: crates/core/src/commands.rs:1498
 #: crates/ui-egui/src/browser.rs:586
-#: crates/ui-egui/src/table_edit.rs:303
+#: crates/ui-egui/src/table_edit.rs:304
 msgid "Note Block"
 msgstr ""
 
@@ -15868,11 +15868,11 @@ msgstr ""
 msgid "Row Justification"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:318
+#: crates/ui-egui/src/table_edit.rs:319
 msgid "Row heights (0: automatic):"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:323
+#: crates/ui-egui/src/table_edit.rs:324
 msgid "Rows:"
 msgstr ""
 
@@ -18417,7 +18417,7 @@ msgstr "文字：族的平面中繪製的標籤"
 
 #: crates/core/src/commands.rs:1478
 #: crates/ui-egui/src/browser.rs:584
-#: crates/ui-egui/src/table_edit.rs:301
+#: crates/ui-egui/src/table_edit.rs:302
 msgid "TextTable"
 msgstr ""
 
@@ -19582,8 +19582,8 @@ msgstr ""
 msgid "Title bar"
 msgstr "標題欄"
 
-#: crates/ui-egui/src/table_edit.rs:309
-#: crates/ui-egui/src/table_edit.rs:319
+#: crates/ui-egui/src/table_edit.rs:310
+#: crates/ui-egui/src/table_edit.rs:320
 msgid "Title:"
 msgstr ""
 
@@ -20055,7 +20055,7 @@ msgstr ""
 msgid "Type:"
 msgstr "類型："
 
-#: crates/ui-egui/src/table_edit.rs:330
+#: crates/ui-egui/src/table_edit.rs:331
 msgid "Types, separated by commas (blank: all):"
 msgstr ""
 
@@ -21098,7 +21098,7 @@ msgstr "寬度係數"
 #: crates/ui-egui/src/lib.rs:6863
 #: crates/ui-egui/src/lib.rs:6899
 #: crates/ui-egui/src/lib.rs:6952
-#: crates/ui-egui/src/table_edit.rs:313
+#: crates/ui-egui/src/table_edit.rs:314
 msgid "Width:"
 msgstr "寬度："
 

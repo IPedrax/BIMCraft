@@ -889,8 +889,8 @@ pub fn draw(d: &mut Drawing, m: &Model, t: &Table) {
     for (i, ((_, _), height)) in rows.iter().zip(&heights).enumerate() {
         let model_row = if i < heading_rows { usize::MAX } else { i - heading_rows };
         let mut left = 0.0;
-        for c in 0..sh.widths.len().saturating_sub(1) {
-            left += sh.widths[c];
+        for (c, width) in sh.widths.iter().enumerate().take(sh.widths.len().saturating_sub(1)) {
+            left += *width;
             let inside = t.merges.iter().any(|m| m.row == model_row && c >= m.col && c + 1 < m.col + m.span);
             if !inside {
                 rule(d, point(left, top), point(left, top + height), Pen::FINE);

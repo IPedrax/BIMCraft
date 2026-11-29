@@ -69,7 +69,7 @@ msgstr "Margine di rilegatura 0,75 in (19,05 mm)"
 msgid "0: any free port"
 msgstr "0: una porta libera qualsiasi"
 
-#: crates/ui-egui/src/table_edit.rs:315
+#: crates/ui-egui/src/table_edit.rs:316
 msgid "0: as wide as the cells need"
 msgstr ""
 
@@ -1519,7 +1519,7 @@ msgstr "Vale per tutte le viste; aggancia alla griglia principale o secondaria a
 #: crates/ui-egui/src/parameters.rs:748
 #: crates/ui-egui/src/properties.rs:957
 #: crates/ui-egui/src/standards.rs:333
-#: crates/ui-egui/src/table_edit.rs:356
+#: crates/ui-egui/src/table_edit.rs:357
 #: crates/ui-egui/src/titleblocks.rs:755
 #: crates/ui-egui/src/typeprops.rs:346
 #: crates/ui-egui/src/viewrange.rs:261
@@ -2738,7 +2738,7 @@ msgstr "Cerca nome categoria:"
 #: crates/ui-egui/src/editor/types_dialog.rs:617
 #: crates/ui-egui/src/editor.rs:1426
 #: crates/ui-egui/src/properties.rs:4550
-#: crates/ui-egui/src/table_edit.rs:328
+#: crates/ui-egui/src/table_edit.rs:329
 msgid "Category:"
 msgstr "Categoria:"
 
@@ -4003,7 +4003,7 @@ msgstr "In senso orario"
 #: crates/ui-egui/src/settings.rs:547
 #: crates/ui-egui/src/shortcuts.rs:3537
 #: crates/ui-egui/src/steel.rs:478
-#: crates/ui-egui/src/table_edit.rs:357
+#: crates/ui-egui/src/table_edit.rs:358
 #: crates/ui-egui/src/underlay.rs:467
 msgid "Close"
 msgstr "Chiudi"
@@ -4172,7 +4172,7 @@ msgstr "Adattamento delle colonne"
 msgid "Column Justification"
 msgstr "Giustificazione delle colonne"
 
-#: crates/ui-egui/src/table_edit.rs:349
+#: crates/ui-egui/src/table_edit.rs:350
 msgid "Column headings, separated by |:"
 msgstr ""
 
@@ -8405,7 +8405,7 @@ msgstr "Hai un rilievo o un modello collegato già nella posizione giusta? Acqui
 msgid "Headboard Height"
 msgstr "Altezza testiera"
 
-#: crates/ui-egui/src/table_edit.rs:321
+#: crates/ui-egui/src/table_edit.rs:322
 msgid "Header:"
 msgstr ""
 
@@ -9318,7 +9318,7 @@ msgstr "Corsivo (Ctrl+I)"
 msgid "Itemize every instance"
 msgstr "Elenca ogni istanza"
 
-#: crates/ui-egui/src/table_edit.rs:335
+#: crates/ui-egui/src/table_edit.rs:336
 msgid "Items, one in a line:"
 msgstr ""
 
@@ -9734,7 +9734,7 @@ msgstr "Larghezza gamba"
 
 #: crates/core/src/commands.rs:1489
 #: crates/ui-egui/src/browser.rs:585
-#: crates/ui-egui/src/table_edit.rs:302
+#: crates/ui-egui/src/table_edit.rs:303
 msgid "Legend"
 msgstr ""
 
@@ -10586,7 +10586,7 @@ msgstr ""
 msgid "Markdown is a help file; use Help (Markdown)… to write it."
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:339
+#: crates/ui-egui/src/table_edit.rs:340
 msgid "Markdown table: the first line is each column's width in mm (0: auto), then the headings, then a line for each row."
 msgstr ""
 
@@ -12034,7 +12034,7 @@ msgstr "Nota"
 
 #: crates/core/src/commands.rs:1498
 #: crates/ui-egui/src/browser.rs:586
-#: crates/ui-egui/src/table_edit.rs:303
+#: crates/ui-egui/src/table_edit.rs:304
 msgid "Note Block"
 msgstr ""
 
@@ -15868,11 +15868,11 @@ msgstr "Adattamento delle righe"
 msgid "Row Justification"
 msgstr "Giustificazione delle righe"
 
-#: crates/ui-egui/src/table_edit.rs:318
+#: crates/ui-egui/src/table_edit.rs:319
 msgid "Row heights (0: automatic):"
 msgstr ""
 
-#: crates/ui-egui/src/table_edit.rs:323
+#: crates/ui-egui/src/table_edit.rs:324
 msgid "Rows:"
 msgstr ""
 
@@ -18417,7 +18417,7 @@ msgstr "Testo: un'etichetta che disegnano le piante della famiglia"
 
 #: crates/core/src/commands.rs:1478
 #: crates/ui-egui/src/browser.rs:584
-#: crates/ui-egui/src/table_edit.rs:301
+#: crates/ui-egui/src/table_edit.rs:302
 msgid "TextTable"
 msgstr ""
 
@@ -19582,8 +19582,8 @@ msgstr "Cartigli (TB): i tuoi, letti da un DXF o scritti, con campi compilati da
 msgid "Title bar"
 msgstr "Barra del titolo"
 
-#: crates/ui-egui/src/table_edit.rs:309
-#: crates/ui-egui/src/table_edit.rs:319
+#: crates/ui-egui/src/table_edit.rs:310
+#: crates/ui-egui/src/table_edit.rs:320
 msgid "Title:"
 msgstr ""
 
@@ -20055,7 +20055,7 @@ msgstr "Scrivi dove si trova il progetto, o il nome o il codice del sistema."
 msgid "Type:"
 msgstr "Tipo:"
 
-#: crates/ui-egui/src/table_edit.rs:330
+#: crates/ui-egui/src/table_edit.rs:331
 msgid "Types, separated by commas (blank: all):"
 msgstr ""
 
@@ -21098,7 +21098,7 @@ msgstr "Fattore di larghezza"
 #: crates/ui-egui/src/lib.rs:6863
 #: crates/ui-egui/src/lib.rs:6899
 #: crates/ui-egui/src/lib.rs:6952
-#: crates/ui-egui/src/table_edit.rs:313
+#: crates/ui-egui/src/table_edit.rs:314
 msgid "Width:"
 msgstr "Larghezza:"
 
