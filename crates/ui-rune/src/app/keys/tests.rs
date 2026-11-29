@@ -151,8 +151,9 @@ fn rf_qt_bl_and_cu_open_the_dialog_of_their_own_not_the_generic_form() {
         let want = kind.open(&app.session.model, &[]).ok().map(|d| d.title());
         assert!(want.is_some() && title(&app) == want, "{code} opens its dialog: {:?}", title(&app));
         assert!(app.dialogs.form.is_none(), "{code} is not the generic form");
+        // With a dialog open the letters are its: the next code waits for it to close.
+        app.close_dialogs();
     }
-    app.close_dialogs();
     type_at(&mut app, "RF", 50.0);
     assert!(app.dialogs.form.is_none(), "RF is not the generic form");
     assert!(
