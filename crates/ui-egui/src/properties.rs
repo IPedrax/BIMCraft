@@ -2124,6 +2124,16 @@ impl BimApp {
                 self.grid_type_dialog = Some(crate::gridtypes::GridTypeDialog::new(&self.session.model, name, elements));
                 return;
             }
+            // A Framing System with no type yet (one made before types were given) takes one before its type is edited, so the
+            // dialog never opens on an empty name and OK never hands `type` a nameless type.
+            if category == "framingsystem" && name.trim().is_empty() {
+                let Some(sys_type) = self.ensure_system_type() else { return };
+                for id in &elements {
+                    self.run("framing_system", json!({"id": id, "type": sys_type}));
+                }
+                self.edit_type();
+                return;
+            }
             let pair = if category == "component" {
                 self.component_type()
             } else {
@@ -4374,6 +4384,10 @@ impl BimApp {
             if made {
                 d.show(&self.session.model, new);
             }
+        }
+        if (apply || ok) && d.name.trim().is_empty() {
+            d.error = Some(t("A type needs a name").into());
+            ok = false;
         }
         if apply || ok {
             let values = type_value_changes(&d.project, model.units);

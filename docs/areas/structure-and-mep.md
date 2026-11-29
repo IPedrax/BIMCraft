@@ -473,7 +473,10 @@ contour; the Project Browser lists systems under `All > Framing Systems`, where 
 Type holds only a required Framing Rule; its Type Properties show that rule with Edit, New and Delete, and the rule's window
 opens over it and returns to it on OK or Cancel. The rule itself carries the spacing, thickness, plates, headers, material,
 direction and a section per role; sections for systems are read from it first, the system's own rule fields filling what it
-leaves out. The Structure > Framing panel has **Frame**, **Framing System**, **Place Members** and **Members**. Place Members
+leaves out. The Structure > Framing panel has **Frame**, **Framing System**, **Place Members** and **Members**. **Framing System**
+with nothing selected makes a manual system of the project's Framing System Type (one made on its default Framing Rule if it has
+none) and opens the shared sketch for its contour; Finish lays its members at once, Cancel deletes it. With a system selected it
+opens the system's dialog for its kind, host and rule. Place Members
 opens the `framing_members` package as a table, prefilled from the selection; **Place by 2 Clicks** closes it and turns on the
 Place Framing Member tool, whose two plan clicks make one member with the table's first row's role and section, edited on the
 Options Bar, and whose chain continues until Esc. Members lists a host's computed members and cut list, a system's stored

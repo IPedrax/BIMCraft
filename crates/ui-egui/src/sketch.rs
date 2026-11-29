@@ -904,11 +904,10 @@ impl BimApp {
             );
             if framing && self.framing_after_sketch {
                 self.framing_after_sketch = false;
-                // The system's own dialog, where its Framing Rule and sections are chosen; OK lays its members. Its type
-                // may have no name yet (a manual system has none), so Type Properties is not the place.
+                // The system was made with the project's Framing System Type: its contour lays its members at once, and its
+                // rule is edited in Properties' Edit Type, not in a window on creation.
                 if let Of::Edit(fid) = of {
-                    self.selection = vec![fid];
-                    self.open_framing_system();
+                    self.generate_framing_system(fid);
                 }
             }
         }

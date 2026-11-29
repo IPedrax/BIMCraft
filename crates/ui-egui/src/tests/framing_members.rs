@@ -210,3 +210,43 @@ fn a_framing_types_picture_names_rows_the_list_has_and_its_headers_are_edited_th
     let t = &h.state().session.model.types.framing[bimcraft_core::framing::DEFAULT_TYPE];
     assert_eq!((t.headers[0].depth, t.depth), (235.0, 140.0), "{}", h.state().status.text);
 }
+
+#[test]
+fn a_new_manual_system_takes_a_system_type_with_a_rule_at_once() {
+    let mut h = app("");
+    h.state_mut().new_framing_system();
+    let m = &h.state().session.model;
+    let (_, sys) = m
+        .elements
+        .iter()
+        .find_map(|(id, e)| match e {
+            bimcraft_core::model::Element::FramingSystem(s) => Some((*id, s)),
+            _ => None,
+        })
+        .expect("a new system");
+    assert!(!sys.type_name.trim().is_empty(), "a Framing System Type is given at once");
+    assert!(
+        m.types
+            .framing_system
+            .get(&sys.type_name)
+            .is_some_and(|t| { t.framing_type.as_deref().is_some_and(|r| !r.trim().is_empty() && m.types.framing.contains_key(r)) }),
+        "the type has a Framing Rule"
+    );
+    assert!(h.state().framing_dialog.is_none(), "creation opens no dialog: its type is edited in Properties");
+}
+
+#[test]
+fn edit_type_of_a_system_with_no_type_gives_it_one_instead_of_a_nameless_dialog() {
+    let mut h = app(r#"framing_system {"kind": "manual"}"#);
+    let id = ids(&h, "framingsystem")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    h.state_mut().edit_type();
+    let m = &h.state().session.model;
+    let sys = match m.elements.get(id) {
+        Some(bimcraft_core::model::Element::FramingSystem(s)) => s,
+        _ => panic!("the system is there"),
+    };
+    assert!(!sys.type_name.trim().is_empty(), "Edit Type gives the system a type");
+    assert!(m.types.framing_system.contains_key(&sys.type_name), "the type is in the project");
+}

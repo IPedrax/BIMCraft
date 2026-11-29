@@ -155,13 +155,17 @@ impl BimApp {
         matches!(self.framing_dialog, Some(FramingDialog::Members(_)))
     }
 
-    /// Structure > Framing > Framing System, with none selected: a new system made at once and its contour drawn in the
-    /// shared sketch, as Edit Boundary does. Finish opens its dialog, where its Framing Rule and sections are chosen; Cancel
-    /// deletes the empty system again.
+    /// Structure > Framing > Framing System, with none selected: a new system made at once, of the project's Framing System
+    /// Type, and its contour drawn in the shared sketch, as Edit Boundary does. Finish lays its members at once; Cancel deletes
+    /// the empty system again.
     pub(crate) fn new_framing_system(&mut self) {
-        let m = &self.session.model;
+        let Some(sys_type) = self.ensure_system_type() else {
+            self.status = Status { text: t("No Framing Rule is in the project to make a Framing System Type from.").into(), error: true };
+            return;
+        };
+        let name = free_system_name(&self.session.model);
         // Always manual, with no host: its contour is what is drawn now, not a host's outline or a box round a point.
-        let p = json!({"kind": "manual", "name": free_system_name(m)});
+        let p = json!({"kind": "manual", "name": name, "type": sys_type});
         let Some(made) = self.run("framing_system", p) else { return };
         let Some(id) = made["id"].as_u64() else { return };
         self.selection = vec![id];
@@ -173,6 +177,65 @@ impl BimApp {
         } else {
             self.status = Status { text: t("Draw the Framing System's contour, then Finish Edit Mode.").into(), error: false };
         }
+    }
+
+    /// The Framing System Type a new system takes: the project's default, else any type with a Framing Rule, else one made on
+    /// the project's default Framing Rule (or `2x4 @ 406`, made if the project has none).
+    pub(crate) fn ensure_system_type(&mut self) -> Option<String> {
+        {
+            let m = &self.session.model;
+            let usable = |name: &str| {
+                m.types
+                    .framing_system
+                    .get(name)
+                    .is_some_and(|t| t.framing_type.as_deref().is_some_and(|r| !r.trim().is_empty() && m.types.framing.contains_key(r)))
+            };
+            if let Some(name) = m.default_type("framingsystem").map(String::from).filter(|n| usable(n)) {
+                return Some(name);
+            }
+            if let Some((name, _)) = m.types.framing_system.iter().find(|(name, _)| usable(name)) {
+                return Some(name.clone());
+            }
+        }
+        let rule = {
+            let m = &self.session.model;
+            m.default_type("framing")
+                .map(String::from)
+                .or_else(|| {
+                    m.types
+                        .framing
+                        .contains_key(bimcraft_core::framing::DEFAULT_TYPE)
+                        .then(|| bimcraft_core::framing::DEFAULT_TYPE.to_string())
+                })
+                .or_else(|| m.types.framing.keys().next().cloned())
+        };
+        let rule = match rule {
+            Some(rule) => rule,
+            None => {
+                self.run("type", json!({"category": "framing", "name": bimcraft_core::framing::DEFAULT_TYPE}))?;
+                bimcraft_core::framing::DEFAULT_TYPE.to_string()
+            }
+        };
+        let name = {
+            let m = &self.session.model;
+            let mut name = "Framing System Type".to_string();
+            let mut n = 2;
+            while m.types.framing_system.contains_key(&name) {
+                name = format!("Framing System Type {n}");
+                n += 1;
+            }
+            name
+        };
+        self.run("type", json!({"category": "framingsystem", "name": name, "framing_type": rule}))?;
+        Some(name)
+    }
+
+    /// A system's contour has been finished: lay its `auto/` members from it at once, as the old Frame did, and say how many.
+    /// Its Framing Rule and type are edited in Properties' Edit Type, not in a window on creation.
+    pub(crate) fn generate_framing_system(&mut self, id: Id) {
+        let Some(made) = self.run("framing_system", json!({"id": id, "generate": true})) else { return };
+        self.selection = vec![id];
+        self.status = generated_status(&made);
     }
 
     /// Structure > Framing > Framing System: the selected system, or a new one on the selected wall, floor or roof.
@@ -1001,20 +1064,25 @@ fn system_run(app: &mut BimApp, model: &Model, d: &mut SystemDraft) -> Result<()
         app.set_tool(Tool::Modify);
         app.raise_context();
     }
+    app.status = generated_status(&made);
+    Ok(())
+}
+
+/// The status after a system is generated: how many members it laid, or the first warning that it could lay none.
+fn generated_status(made: &Value) -> Status {
     let created = made["generated"]["created"].as_u64().unwrap_or(0);
     let updated = made["generated"]["updated"].as_u64().unwrap_or(0);
     let warnings: Vec<String> = made["generated"]["warnings"]
         .as_array()
         .map(|w| w.iter().filter_map(Value::as_str).map(str::to_string).collect())
         .unwrap_or_default();
-    app.status = if created + updated > 0 {
+    if created + updated > 0 {
         Status { text: tf("Framing system saved with {} members.", &[&(created + updated).to_string()]), error: false }
     } else if let Some(warning) = warnings.first() {
         Status { text: tf("Framing system saved, but no members: {}", &[warning]), error: true }
     } else {
         Status { text: t("Framing system saved. It has no contour or host to lay members in.").into(), error: false }
-    };
-    Ok(())
+    }
 }
 
 fn members_run(app: &mut BimApp, model: &Model, d: &mut MembersDraft) -> Result<(), String> {
