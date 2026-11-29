@@ -3292,7 +3292,8 @@ other_files(
         &[],
         "{ids | id} walls (their types: every wall of each), floors and roofs framed no more: their framing type is left in the project",
         crate::framing::unframe,
-    ),
+    )
+    .menu("Structure > Framing"),
     other(
         "framing",
         ui_msg!("Framing Members"),

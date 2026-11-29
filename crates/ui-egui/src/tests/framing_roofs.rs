@@ -3,6 +3,7 @@
 //! Framing and Framing Lines in Visibility/Graphics.
 
 use super::*;
+use egui_kittest::kittest::NodeT;
 
 /// A 2x4 wall type and a wall of it; a 2x10 roof type (11 mm of sheathing over a 235 mm structure layer) and a gable roof of
 /// it, 6000 by 4000, sloping 30° to eaves along y 0 and y 4000 from a ridge along y 2000, on two beams near its eaves whose
@@ -71,10 +72,11 @@ fn frame_counts_walls_floors_and_roofs_together() {
     select(&mut h, &[floor, roof]);
     structural(&mut h, "Frame");
     assert!(h.state().status.text.contains("1 floors and 1 roofs framed as"), "{}", h.state().status.text);
-    // A wall among them opens its type instead: a wall's framing is its type's.
+    // A wall among them is framed with its type in the same step, and no type dialog opens.
     select(&mut h, &[wall, floor, roof]);
     structural(&mut h, "Frame");
-    assert!(h.state().type_dialog.is_some());
+    assert!(h.state().type_dialog.is_none(), "Frame frames at once, walls too");
+    assert!(h.state().status.text.contains("walls, 1 floors and 1 roofs"), "{}", h.state().status.text);
 }
 
 #[test]
@@ -256,7 +258,8 @@ fn a_roof_type_frames_every_roof_of_it_from_its_type_properties() {
     let roof = ids(&h, "roof")[0];
     select(&mut h, &[roof]);
     press(&mut h, "Edit Type");
-    h.get_by_role_and_label(Role::CheckBox, "Framed").click_accesskit();
+    let framed = h.get_all_by_role_and_label(Role::CheckBox, "Framed").next().expect("a Framed box").accesskit_node().id();
+    h.get_by(|n| n.id() == framed).click();
     h.run();
     choose(&mut h, "Framing", "2x4 @ 406");
     press(&mut h, "OK");

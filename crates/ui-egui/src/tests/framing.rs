@@ -235,8 +235,9 @@ fn framing_speaks_portuguese_and_spanish_and_leaves_no_english() {
         // A wall type's Type Properties, its Framing picked, and its framing type's Type Properties.
         let walls = ids(&h, "wall");
         select(&mut h, &walls[..1]);
-        press(&mut h, frame);
-        choose(&mut h, framing, "2x4 @ 406");
+        let edit_type = crate::lang::translated_in(l, "Edit Type").unwrap_or("Edit Type");
+        press(&mut h, edit_type);
+        choose(&mut h, framing, bimcraft_core::framing::DEFAULT_TYPE);
         missed.extend(english(&h, l));
         let edit = crate::lang::translated_in(l, "Edit Framing Type").unwrap_or("Edit Framing Type");
         h.get_by_label(edit).scroll_to_me();

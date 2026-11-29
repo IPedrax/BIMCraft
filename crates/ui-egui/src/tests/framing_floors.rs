@@ -3,6 +3,7 @@
 //! in Visibility/Graphics.
 
 use super::*;
+use egui_kittest::kittest::NodeT;
 
 /// A 2x4 wall type and a wall of it; a 2x8 floor type (18 mm of subfloor over a 184 mm structure layer) and a floor of it,
 /// 4000 by 3000, on two beams under its rims whose tops are at its joists' underside.
@@ -54,12 +55,12 @@ fn frame_frames_the_selected_floors_in_a_step_and_with_a_wall_among_them_opens_i
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run();
     assert_eq!(field(&h, floor, "framing"), Value::Null);
-    // A wall among them: a wall's framing is its type's, so Frame opens that type.
+    // A wall among them is framed with its type in the same step, and no type dialog opens.
     select(&mut h, &[wall, floor]);
     structural(&mut h, "Frame");
-    assert!(h.state().type_dialog.is_some(), "the wall's Type Properties");
-    assert_eq!(field(&h, floor, "framing"), Value::Null, "nothing framed yet");
-    press(&mut h, "Cancel");
+    assert!(h.state().type_dialog.is_none(), "Frame frames at once, walls too");
+    assert_eq!(field(&h, floor, "framing"), json!("2x4 @ 406"), "{}", h.state().status.text);
+    assert!(h.state().status.text.contains("walls and"), "{}", h.state().status.text);
     // With nothing to frame selected, it says what to select.
     let beams = ids(&h, "beam");
     select(&mut h, &beams);
@@ -282,7 +283,8 @@ fn a_floor_type_frames_every_floor_of_it_from_its_type_properties() {
     let floor = ids(&h, "floor")[0];
     select(&mut h, &[floor]);
     press(&mut h, "Edit Type");
-    h.get_by_role_and_label(Role::CheckBox, "Framed").click_accesskit();
+    let framed = h.get_all_by_role_and_label(Role::CheckBox, "Framed").next().expect("a Framed box").accesskit_node().id();
+    h.get_by(|n| n.id() == framed).click();
     h.run();
     choose(&mut h, "Framing", "2x4 @ 406");
     press(&mut h, "OK");
