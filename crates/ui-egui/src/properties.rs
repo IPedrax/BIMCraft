@@ -1860,19 +1860,9 @@ impl TypeDialog {
         if let Some((now, was)) = &self.wall_framing
             && (copy || now != was)
         {
-            let wall = self.category == "wall";
-            let stands = if wall {
-                self.layers.iter().any(|l| l.4 && l.0 == Function::Structure)
-            } else {
-                self.layers.is_empty() || self.layers.iter().any(|l| l.0 == Function::Structure)
-            };
+            let stands = self.layers.iter().any(|l| l.4 && l.0 == Function::Structure);
             if !now.is_empty() && !stands {
-                let why = if wall {
-                    t("Framing: mark a Structure layer Framed for the members to stand in")
-                } else {
-                    t("Framing: a Structure layer is needed for the members to stand in")
-                };
-                return Err(why.to_string());
+                return Err(t("Framing: mark a Structure layer Framed for the members to stand in").to_string());
             }
             p["framing"] = if now.is_empty() { Value::Null } else { json!(now) };
         }
@@ -4268,10 +4258,10 @@ impl BimApp {
                         if g == "Construction"
                             && let Some((now, _)) = &mut d.wall_framing
                         {
-                            let wall = d.category == "wall";
                             let marked = d.layers.iter().any(|l| l.4 && l.0 == Function::Structure);
-                            let stands = d.layers.is_empty() || d.layers.iter().any(|l| l.0 == Function::Structure);
-                            let can_pick = if wall { marked || !now.is_empty() } else { stands };
+                            // As a wall's, the row is pickable only with a Structure layer marked Framed (or a framing
+                            // already set, to change or clear it).
+                            let can_pick = marked || !now.is_empty();
                             tb.row(t("Framing"), |ui, l| {
                                 let none = t("None").to_string();
                                 let missing = bimcraft_core::framing::PRESETS.into_iter().filter(|n| !model.types.framing.contains_key(*n));
@@ -4289,11 +4279,7 @@ impl BimApp {
                                     }
                                 })
                                 .response
-                                .on_disabled_hover_text(if wall {
-                                    t("Tick Framed on a Structure layer below to frame this type")
-                                } else {
-                                    t("A Structure layer is needed for the framing to stand in")
-                                });
+                                .on_disabled_hover_text(t("Tick Framed on a Structure layer below to frame this type"));
                                 let edit = t("Edit Framing Type");
                                 let known = model.types.framing.contains_key(now.as_str());
                                 let r = ui.add_enabled(known, Button::new("…").min_size(vec2(tall, tall)));

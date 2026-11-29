@@ -256,6 +256,8 @@ fn a_roof_type_frames_every_roof_of_it_from_its_type_properties() {
     let roof = ids(&h, "roof")[0];
     select(&mut h, &[roof]);
     press(&mut h, "Edit Type");
+    h.get_by_role_and_label(Role::CheckBox, "Framed").click_accesskit();
+    h.run();
     choose(&mut h, "Framing", "2x4 @ 406");
     press(&mut h, "OK");
     assert_eq!(field(&h, roof, "framing"), json!("2x4 @ 406"), "{}", h.state().status.text);
