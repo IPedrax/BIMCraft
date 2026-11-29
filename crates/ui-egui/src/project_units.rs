@@ -427,8 +427,7 @@ impl BimApp {
                 if ui.checkbox(&mut plus, t("Show + for positive values")).changed() {
                     d.options.positive = Some(if plus { PositiveSign::Always } else { PositiveSign::Never });
                 }
-                let mut signed = d.options.zero == Some(ZeroSign::Signed)
-                    || (d.options.zero.is_none() && d.options.positive == Some(PositiveSign::Always));
+                let mut signed = d.options.zero == Some(ZeroSign::Signed);
                 if ui.checkbox(&mut signed, t("Show ± for zero")).changed() {
                     d.options.zero = Some(if signed { ZeroSign::Signed } else { ZeroSign::Plain });
                 }

@@ -3454,6 +3454,12 @@ fn a_format_writes_the_sign_after_the_number_with_its_text() {
     press(&mut h, "Project Units");
     press(&mut h, "1.235 m");
     press(&mut h, "Show + for positive values");
+    // The zero box keeps its own state: a plus on positives does not turn it on.
+    assert_eq!(
+        h.get_by_label("Show ± for zero").accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::False),
+        "the zero box stays off"
+    );
     press(&mut h, "Sign after the number");
     type_into(&mut h, "Text by the sign", "P");
     press(&mut h, "OK");

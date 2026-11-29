@@ -832,11 +832,7 @@ impl Format {
         }
         Some(Signs {
             positive: o.positive.unwrap_or(dims::PositiveSign::Never),
-            zero: o.zero.unwrap_or(if o.positive == Some(dims::PositiveSign::Always) {
-                dims::ZeroSign::Signed
-            } else {
-                dims::ZeroSign::Plain
-            }),
+            zero: o.zero.unwrap_or(dims::ZeroSign::Plain),
             suffix: o.suffix,
             text: o.text.clone(),
         })
