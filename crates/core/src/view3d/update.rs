@@ -303,6 +303,8 @@ fn draws(e: &Element) -> bool {
                 | Element::Column(_)
                 | Element::StructuralColumn(_)
                 | Element::Footing(_)
+                | Element::FramingMember(_)
+                | Element::FramingSystem(_)
                 | Element::Rebar(_)
                 | Element::Mass(_)
                 | Element::Toposolid(_)

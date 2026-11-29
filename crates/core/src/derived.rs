@@ -95,6 +95,7 @@ fn found_otherwise(e: &Element) -> bool {
             | Element::RepeatingDetail(_)
             | Element::Column(_)
             | Element::StructuralColumn(_)
+            | Element::FramingSystem(_)
             | Element::Tag(_)
             // A 3D view's own: no plan shows it.
             | Element::Dimension3D(_)
@@ -111,6 +112,11 @@ fn elevation_in(elements: &Elements, level: Guid) -> f64 {
 
 /// The group and own heights of an element banded by height; none for another, or a run too steep.
 fn banding(elements: &Elements, e: &Element) -> Option<(Group, f64, f64)> {
+    if let Element::FramingMember(mb) = e {
+        // Members of every section and role share a group: their own heights are checked in plan.
+        let (lo, hi) = (mb.start[2].min(mb.end[2]), mb.start[2].max(mb.end[2]));
+        return Some((Group::Run { category: "structuralframing", type_name: String::new() }, lo, hi));
+    }
     if let Element::Component(c) = e {
         // On a plane, it may tilt, and its family says whether it does: not banded, looked at wherever heights are asked.
         if c.host.is_some() {
@@ -146,6 +152,7 @@ pub const RARE: &[&str] = &[
     "link",
     "column",
     "structuralcolumn",
+    "framingsystem",
     "shaft",
     "sheet",
     "viewport",

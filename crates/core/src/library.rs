@@ -705,6 +705,7 @@ impl Model {
                 "mullion" => self.types.mullion.remove(name).is_some(),
                 "cornermullion" => self.types.corner_mullion.remove(name).is_some(),
                 "framing" => self.types.framing.remove(name).is_some(),
+                "framingsystem" => self.types.framing_system.remove(name).is_some(),
                 "structuralcolumn" => self.types.structural_column.remove(name).is_some(),
                 "footing" => self.types.footing.remove(name).is_some(),
                 "toposolid" => self.types.toposolid.remove(name).is_some(),
@@ -758,6 +759,7 @@ impl Model {
                 "mullion" => mv(&mut self.types.mullion, from, to),
                 "cornermullion" => mv(&mut self.types.corner_mullion, from, to),
                 "framing" => mv(&mut self.types.framing, from, to),
+                "framingsystem" => mv(&mut self.types.framing_system, from, to),
                 "structuralcolumn" => mv(&mut self.types.structural_column, from, to),
                 "footing" => mv(&mut self.types.footing, from, to),
                 "toposolid" => mv(&mut self.types.toposolid, from, to),
@@ -859,6 +861,7 @@ impl Model {
         add(Kind::Type("mullion".into()), &mut t.mullion.keys());
         add(Kind::Type("cornermullion".into()), &mut t.corner_mullion.keys());
         add(Kind::Type("framing".into()), &mut t.framing.keys());
+        add(Kind::Type("framingsystem".into()), &mut t.framing_system.keys());
         add(Kind::Type("structuralcolumn".into()), &mut t.structural_column.keys());
         add(Kind::Type("footing".into()), &mut t.footing.keys());
         for (cat, types) in &t.runs {
@@ -1601,6 +1604,9 @@ impl crate::model::Element {
                 }
             }
             Element::PointCloud(pc) => f(&Kind::Cloud, &mut pc.cloud),
+            Element::FramingSystem(sys) if !sys.type_name.is_empty() => f(&Kind::Type("framingsystem".into()), &mut sys.type_name),
+            // A framing member's material is the library's, as a run's type's is.
+            Element::FramingMember(mb) if !mb.material.trim().is_empty() => f(&Kind::Material, &mut mb.material),
             Element::Tag(t) => {
                 if let Some(label) = &mut t.label {
                     f(&Kind::Parameter, label);
@@ -1691,8 +1697,22 @@ impl Model {
         for r in t.runs.values_mut().flat_map(|x| x.values_mut()).filter(|r| !r.material.is_empty()) {
             f(&Kind::Material, &mut r.material);
         }
-        for m in t.framing.values_mut().filter_map(|x| x.material.as_mut()) {
-            f(&Kind::Material, m);
+        for framing in t.framing.values_mut() {
+            if let Some(m) = framing.material.as_mut() {
+                f(&Kind::Material, m);
+            }
+            for section in framing.sections.values_mut().filter(|x| !x.material.is_empty()) {
+                f(&Kind::Material, &mut section.material);
+            }
+        }
+        // A Framing System type follows a Framing Rule, and each role's section may name a material.
+        for s in t.framing_system.values_mut() {
+            if let Some(rule) = s.framing_type.as_mut().filter(|r| !r.is_empty()) {
+                f(&Kind::Type("framing".into()), rule);
+            }
+            for section in s.sections.values_mut().filter(|x| !x.material.is_empty()) {
+                f(&Kind::Material, &mut section.material);
+            }
         }
         // A room type's floor and ceiling are types of the project's.
         for r in t.room.values_mut() {
@@ -1706,8 +1726,12 @@ impl Model {
         for l in t.wall.values_mut().filter_map(|x| x.curtain.as_mut()) {
             l.names_mut(f);
         }
-        // A wall type's framing type.
+        // A wall type's framing type, and a floor's or a roof's.
         for framing in t.wall.values_mut().filter_map(|x| x.framing.as_mut()) {
+            f(&Kind::Type("framing".into()), framing);
+        }
+        for framing in t.floor.values_mut().filter_map(|x| x.framing.as_mut()).chain(t.roof.values_mut().filter_map(|x| x.framing.as_mut()))
+        {
             f(&Kind::Type("framing".into()), framing);
         }
         let mullions = t.mullion.values_mut().chain(t.corner_mullion.values_mut()).map(|x| &mut x.material);
