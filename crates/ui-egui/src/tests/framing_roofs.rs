@@ -272,7 +272,7 @@ fn a_roof_type_frames_every_roof_of_it_from_its_type_properties() {
     let roof = ids(&h, "roof")[0];
     select(&mut h, &[roof]);
     press(&mut h, "Edit Type");
-    let framed = h.get_all_by_role_and_label(Role::CheckBox, "Framed").next().expect("a Framed box").accesskit_node().id();
+    let framed = h.get_all_by_role_and_label(Role::CheckBox, "Framed").last().expect("a Framed box").accesskit_node().id();
     h.get_by(|n| n.id() == framed).click();
     h.run();
     choose_last(&mut h, "Framing", "2x4 @ 406");

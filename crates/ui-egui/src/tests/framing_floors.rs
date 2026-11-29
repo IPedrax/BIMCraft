@@ -297,7 +297,7 @@ fn a_floor_type_frames_every_floor_of_it_from_its_type_properties() {
     let floor = ids(&h, "floor")[0];
     select(&mut h, &[floor]);
     press(&mut h, "Edit Type");
-    let framed = h.get_all_by_role_and_label(Role::CheckBox, "Framed").next().expect("a Framed box").accesskit_node().id();
+    let framed = h.get_all_by_role_and_label(Role::CheckBox, "Framed").last().expect("a Framed box").accesskit_node().id();
     h.get_by(|n| n.id() == framed).click();
     h.run();
     choose_last(&mut h, "Framing", "2x4 @ 406");
