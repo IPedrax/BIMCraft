@@ -15845,7 +15845,7 @@ fn auto_spans(poly: &[P2], along_x: bool, c: f64) -> Vec<(f64, f64)> {
         hits.push(run(&p) + t * (run(&q) - run(&p)));
     }
     hits.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    hits.chunks_exact(2).map(|w| (w[0], w[1])).filter(|(a, b)| b > a).collect()
+    hits.iter().step_by(2).zip(hits.iter().skip(1).step_by(2)).map(|(&a, &b)| (a, b)).filter(|(a, b)| b > a).collect()
 }
 
 /// Makes `specs` the system's auto members: those by key updated, new ones made, its old auto members the specs no longer

@@ -841,7 +841,7 @@ impl BimApp {
         let taken: Vec<&str> = m.type_names(category);
         let name = (1..=9999)
             .map(|n| format!("{base} {n}"))
-            .find(|candidate| !taken.iter().any(|t| *t == candidate.as_str()))
+            .find(|candidate| !taken.contains(&candidate.as_str()))
             .unwrap_or_else(|| format!("{base} 1"));
         self.type_dialog = Some(crate::properties::TypeDialog::new(m, category, name, Vec::new()));
     }

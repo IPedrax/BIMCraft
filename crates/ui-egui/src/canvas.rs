@@ -6838,7 +6838,7 @@ impl BimApp {
                 return;
             }
             // The framing member a second click would make, from its start to the cursor.
-            &Tool::Member(ref pl) => {
+            Tool::Member(pl) => {
                 if let Some(start) = pl.start {
                     let end = self.found(sc, q, &[start], shift);
                     dashed(sc.screen(start), sc.screen(end));

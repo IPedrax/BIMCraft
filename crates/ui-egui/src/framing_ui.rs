@@ -17,7 +17,7 @@ use crate::{BimApp, Sheet, Status, Tool};
 
 /// A framing dialog open in the window.
 pub(crate) enum FramingDialog {
-    System(SystemDraft),
+    System(Box<SystemDraft>),
     Members(MembersDraft),
     Report(ReportDraft),
 }
@@ -59,7 +59,7 @@ impl ReportDraft {
         }
         if !self.warnings.is_empty() {
             out.push('\n');
-            out.push_str(&t("Warnings"));
+            out.push_str(t("Warnings"));
             out.push('\n');
             for warning in &self.warnings {
                 out.push_str(warning);
@@ -227,7 +227,7 @@ impl BimApp {
                 draft.host = None;
             }
         }
-        self.framing_dialog = Some(FramingDialog::System(draft));
+        self.framing_dialog = Some(FramingDialog::System(Box::new(draft)));
     }
 
     /// Structure > Framing > Place Members: the `framing_members` package as a table, filled from the selected system or
@@ -256,7 +256,7 @@ impl BimApp {
                     })
                     .collect();
             }
-            Some((id, e)) if matches!(e, Element::Wall(_) | Element::Floor(_) | Element::Roof(_)) => draft.host = Some(id),
+            Some((id, Element::Wall(_) | Element::Floor(_) | Element::Roof(_))) => draft.host = Some(id),
             _ => {}
         }
         if draft.rows.is_empty() {
@@ -407,7 +407,7 @@ impl BimApp {
         let m = &self.session.model;
         let mut summary = vec![(t("Host").to_string(), m.shown(id))];
         for (label, key) in [(msg!("Type"), "type"), (msg!("Layer"), "layer"), (msg!("Material"), "material")] {
-            let text = v.get(key).map_or_else(String::new, |x| num_text(x));
+            let text = v.get(key).map_or_else(String::new, num_text);
             if !text.is_empty() {
                 summary.push((t(label).to_string(), text));
             }
@@ -608,7 +608,7 @@ fn free_system_name(m: &Model) -> String {
         .collect();
     (1..=9999)
         .map(|n| format!("Framing System {n}"))
-        .find(|candidate| !taken.iter().any(|t| *t == candidate.as_str()))
+        .find(|candidate| !taken.contains(&candidate.as_str()))
         .unwrap_or_else(|| "Framing System".to_string())
 }
 
