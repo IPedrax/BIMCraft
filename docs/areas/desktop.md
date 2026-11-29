@@ -924,8 +924,9 @@ with the project; every quantity's format has its own
 `123 456 789.00` or `123456789.00`). Fields that only commit on change keep `Units::field`'s exactness; read-only values use `Units::length_to` and the project's `Model::area` and
 `Model::volume_shown`.
 
-**Sign after the number** puts the sign after the value, and **Text by the sign** writes a mark just after the sign, as Dutch
-elevations do: `3000+P` above the datum, `800-P` below it, and a plain `0` at it. The project's own `Model::signs` (the `units`
+**Sign after the number** puts the sign after the value, and **Text by the sign** writes a mark outside the sign, as Dutch
+elevations do: `P+3000` before the number, or `3000+P` above the datum once the sign follows it, `800-P` below it, and a
+plain `0` at it. The project's own `Model::signs` (the `units`
 command's `signs` parameter, because the printed drawing depends on them) win when set; with none, spot elevations and level
 labels take the Length format's signs, else their own convention (`+3.600`, `±0.000` for a spot elevation, unsigned for a level
 label), and fields take their quantity's format. Rounding comes before the sign (`-0.0004` m at three places is `±0.000`).
