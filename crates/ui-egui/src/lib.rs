@@ -1047,6 +1047,10 @@ pub struct BimApp {
     pub(crate) cloud_reading: Option<clouds::CloudReading>,
     /// The scan whose index Delete Index… asks to delete, while it asks.
     pub(crate) index_delete: Option<String>,
+    /// After Save As, the scans whose index the first project keeps, while the box asks whether to move or copy them.
+    pub(crate) index_offer: Option<clouds::IndexOffer>,
+    /// The indexes that box asked to move or copy and that wait their turn: `point_cloud_index`'s params for each.
+    pub(crate) index_queue: Vec<Value>,
     /// Insert > Import CAD (false) or Link CAD (true) was pressed: its file dialog opens this frame.
     cad_dialog: Option<bool>,
     /// Bringing a CAD drawing in: the box, while it's open.
@@ -2097,6 +2101,8 @@ impl BimApp {
             cloud_box: None,
             cloud_reading: None,
             index_delete: None,
+            index_offer: None,
+            index_queue: Vec::new(),
             cad_dialog: None,
             cad_box: None,
             link_box: None,
@@ -4501,9 +4507,15 @@ impl BimApp {
 
     fn save_as(&mut self, ctx: &Context, then: Option<Pending>) {
         let later = ctx.clone();
+        let before = self.session.path.clone();
         self.ask_path(ctx, msg!("BIMCraft project"), &files::SAVED, move |app, p| {
+            let saved = app.save_to(&p);
+            // A scan's index the project it was saved from keeps: the box asks whether to move or copy it.
+            if saved && then.is_none() {
+                app.saved_as(before);
+            }
             // A template saved leaves the project unsaved, so what waited on the save waits on.
-            if app.save_to(&p)
+            if saved
                 && !app.dirty()
                 && let Some(then) = then
             {
@@ -7934,6 +7946,7 @@ impl BimApp {
         self.opening_box(ctx);
         self.cloud_reading_box(ctx);
         self.index_delete_box(ctx);
+        self.index_offer_box(ctx);
         self.report_window(ctx);
         self.export_window(ctx);
         self.publisher_window(ctx);

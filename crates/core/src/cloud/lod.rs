@@ -396,6 +396,56 @@ pub fn relative(index: &Path, project: Option<&Path>) -> String {
         .map_or_else(|| index.to_string_lossy().into_owned(), |p| p.to_string_lossy().replace('\\', "/"))
 }
 
+/// The bytes copied at a time when an index is copied.
+const COPY_PIECE: usize = 8 << 20;
+
+/// The index at `from` moved to `to` (copied, with `copy`), `to`'s folder made. A move on one disk is a rename; a copy, or a move
+/// to another disk, is written to `<to>.part` a piece at a time, `progress` counting the bytes and its Cancel stopping it, and
+/// renamed to `to` once it's whole, so `to` is never half a file and a failed copy leaves nothing. A move then deletes `from`:
+/// whether it could (an open index elsewhere may keep it).
+pub fn relocate(from: &Path, to: &Path, copy: bool, progress: Option<&crate::progress::Progress>) -> Result<bool, String> {
+    if let Some(dir) = to.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("the folder {} can't be made: {e}", dir.display()))?;
+    }
+    if !copy && std::fs::rename(from, to).is_ok() {
+        return Ok(true);
+    }
+    let part = to.with_extension("bimpc.part");
+    let copied = copy_file(from, &part, progress)
+        .and_then(|()| std::fs::rename(&part, to).map_err(|e| format!("{} can't be renamed to {}: {e}", part.display(), to.display())));
+    if let Err(e) = copied {
+        let _ = std::fs::remove_file(&part);
+        return Err(e);
+    }
+    Ok(copy || std::fs::remove_file(from).is_ok())
+}
+
+fn copy_file(from: &Path, to: &Path, progress: Option<&crate::progress::Progress>) -> Result<(), String> {
+    use std::io::{Read, Write};
+    let mut src = std::fs::File::open(from).map_err(|e| format!("{}: {e}", from.display()))?;
+    let total = src.metadata().map_err(|e| format!("{}: {e}", from.display()))?.len();
+    if let Some(p) = progress {
+        p.stage(bimcraft_i18n::ui_msg!("Copying the index"), total);
+        p.check()?;
+    }
+    let mut dst = std::fs::File::create(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    let mut piece = vec![0u8; COPY_PIECE];
+    loop {
+        if let Some(p) = progress {
+            p.check()?;
+        }
+        let n = src.read(&mut piece).map_err(|e| format!("{}: {e}", from.display()))?;
+        if n == 0 {
+            break;
+        }
+        dst.write_all(&piece[..n]).map_err(|e| format!("{}: {e}", to.display()))?;
+        if let Some(p) = progress {
+            p.step(n as u64);
+        }
+    }
+    dst.sync_all().map_err(|e| format!("{}: {e}", to.display()))
+}
+
 /// The tests that set what the cache may take, or that count what it holds, one at a time: the cache is every index's.
 #[cfg(test)]
 pub(crate) static SERIAL: Mutex<()> = Mutex::new(());

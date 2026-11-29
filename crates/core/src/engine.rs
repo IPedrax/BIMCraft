@@ -301,6 +301,14 @@ pub struct IndexBuilt {
     pub(crate) reply: Value,
 }
 
+/// A scan whose index is another project's ([`Session::indexes_elsewhere`]): its name, where the index is, and its bytes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IndexElsewhere {
+    pub cloud: String,
+    pub path: PathBuf,
+    pub bytes: u64,
+}
+
 impl Session {
     pub fn new() -> Session {
         Session {
@@ -418,10 +426,10 @@ impl Session {
         s.scan_read.take().ok_or_else(|| "point_cloud: it placed a scan the project held, so there was nothing to read".to_string())
     }
 
-    /// Builds again the index `point_cloud_index` with `params` (`action: rebuild`) would build for `model` (opened from `path`,
-    /// its user's folder of indexes `index_dir`), without changing the project: on a session of its own, so a front end can do it
-    /// on a thread of its own, `progress` saying how far it has got and its Cancel stopping it. What it built goes to the session
-    /// that takes it with [`Session::give_index`]; a refusal is the command's.
+    /// Builds again, moves or copies the index `point_cloud_index` with `params` (`action: rebuild`, `move` or `copy`) would for
+    /// `model` (opened from `path`, its user's folder of indexes `index_dir`), without changing the project: on a session of its
+    /// own, so a front end can do it on a thread of its own, `progress` saying how far it has got and its Cancel stopping it. What
+    /// it made goes to the session that takes it with [`Session::give_index`]; a refusal is the command's.
     pub fn rebuild_index_ahead(
         model: Arc<Model>,
         path: Option<PathBuf>,
@@ -439,10 +447,27 @@ impl Session {
         Ok(IndexBuilt { name, cloud, reply: r })
     }
 
-    /// Hands this session a scan's index built again ahead ([`Session::rebuild_index_ahead`]): the next `point_cloud_index`
-    /// rebuilding that scan from the same files takes it, and drops it whichever it is.
+    /// Hands this session a scan's index built again, moved or copied ahead ([`Session::rebuild_index_ahead`]): the next
+    /// `point_cloud_index` rebuilding, moving or copying that scan's index takes it, and drops it whichever it is.
     pub fn give_index(&mut self, built: IndexBuilt) {
         self.index_built = Some(built);
+    }
+
+    /// The scans whose index is another project's, as after Save As saved the one that built it under another name: both use
+    /// it, and `point_cloud_index`'s `move` or `copy` gives this project its own. Each with where the index is and its bytes.
+    pub fn indexes_elsewhere(&self) -> Vec<IndexElsewhere> {
+        self.model
+            .clouds
+            .iter()
+            .filter_map(|(name, scan)| {
+                let r = scan.index().filter(|r| crate::cloud::lod::Indexed::is_ours(r))?;
+                let path = scan.indexed().map(|i| i.path().to_path_buf()).or_else(|| {
+                    crate::cloud::lod::places(r, self.path.as_deref(), self.index_dir.as_deref()).into_iter().find(|at| at.is_file())
+                })?;
+                let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
+                crate::commands::in_another_project(self, &path).then(|| IndexElsewhere { cloud: name.clone(), path, bytes })
+            })
+            .collect()
     }
 
     /// Hands this session a scan read ahead ([`Session::read_scan_ahead`]): the next `point_cloud` takes it when it's for the
