@@ -5,6 +5,20 @@
 use super::*;
 use egui_kittest::kittest::NodeT;
 
+/// `choose`, for a label two combos share (the Properties one behind and the modal's): the last, the modal's.
+fn choose_last(h: &mut Harness<BimApp>, label: &str, option: &str) {
+    let id = h.get_all_by_role_and_label(Role::ComboBox, label).last().expect("the combo").accesskit_node().id();
+    h.get_by(|n| n.id() == id).click_accesskit();
+    h.run();
+    h.get_by_label(option).click_accesskit();
+    h.run();
+    if egui::Popup::is_any_open(&h.ctx) {
+        let id = h.get_all_by_role_and_label(Role::ComboBox, label).last().expect("the combo").accesskit_node().id();
+        h.get_by(|n| n.id() == id).click_accesskit();
+        h.run();
+    }
+}
+
 /// A 2x4 wall type and a wall of it; a 2x10 roof type (11 mm of sheathing over a 235 mm structure layer) and a gable roof of
 /// it, 6000 by 4000, sloping 30° to eaves along y 0 and y 4000 from a ridge along y 2000, on two beams near its eaves whose
 /// tops are at its rafters' underside on their centre lines.
@@ -261,13 +275,13 @@ fn a_roof_type_frames_every_roof_of_it_from_its_type_properties() {
     let framed = h.get_all_by_role_and_label(Role::CheckBox, "Framed").next().expect("a Framed box").accesskit_node().id();
     h.get_by(|n| n.id() == framed).click();
     h.run();
-    choose(&mut h, "Framing", "2x4 @ 406");
+    choose_last(&mut h, "Framing", "2x4 @ 406");
     press(&mut h, "OK");
     assert_eq!(field(&h, roof, "framing"), json!("2x4 @ 406"), "{}", h.state().status.text);
     let t = &h.state().session.model.types.roof["2x10 Roof"];
     assert_eq!(t.framing.as_deref(), Some("2x4 @ 406"), "the type holds the framing type");
     press(&mut h, "Edit Type");
-    choose(&mut h, "Framing", "None");
+    choose_last(&mut h, "Framing", "None");
     press(&mut h, "OK");
     assert_eq!(field(&h, roof, "framing"), Value::Null, "{}", h.state().status.text);
     assert!(h.state().session.model.types.roof["2x10 Roof"].framing.is_none());

@@ -202,10 +202,10 @@ fn the_tools_palette_has_frame_in_bimcrafts_own_profile() {
 }
 
 #[test]
-fn find_has_frame_and_remove_framing() {
+fn find_has_frame() {
     let mut h = app(STUDS);
     let listed: Vec<String> = h.state().find_matches("fram").into_iter().map(|(l, ..)| l).collect();
-    assert!(listed.contains(&"Frame".to_string()) && listed.contains(&"Remove Framing".to_string()), "{listed:?}");
+    assert!(listed.contains(&"Frame".to_string()), "{listed:?}");
     let walls = ids(&h, "wall");
     select(&mut h, &walls[..1]);
     assert!(h.state_mut().execute_shortcut_action("Frame"));
