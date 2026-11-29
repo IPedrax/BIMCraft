@@ -370,7 +370,8 @@ null}` does either for one wall type, `modify {id, framing}` for a floor or a ro
 reads a framed wall's members and its cut list (role, section, plies, length to the mm, stock length, count) and builds nothing;
 `type {category: framing, name, ...}` makes or edits a framing type from the fields given over its own.
 
-An opening is never left unframed without a word: `framing` and `frame` return `warnings`, and Frame says them in the status bar.
+An opening is never left unframed without a word: `framing` and `frame` return `warnings`, and Frame says them in the status bar as a
+note, never as a failure, because the members it could lay are made.
 A header deeper than the room between the rough opening and the top plates is cut to that room (a flat one loses plies first); with
 less room than a member's thickness there is no header, and the jacks run up to the top plates. An opening whose kings would run
 past the wall's framed end, stand on a corner's or another opening's members, whose sill would be under the bottom plates or whose
