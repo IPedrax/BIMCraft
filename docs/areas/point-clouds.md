@@ -256,7 +256,7 @@ index folder. The Project Browser lists the point clouds with what an open index
 Index…, which asks first (`point_cloud_index`). Rebuild Index builds on a thread of its own in the box a scan is read in, with
 its progress and Cancel (`Session::rebuild_index_ahead`, on a session of its own); the project takes what it built
 (`Session::give_index`) as one undo step, and is as it was until then. After Save As (`BimApp::saved_as`), when a scan's index is
-still the first project's, a box says so, with its size and folder, and offers Move, Copy and Leave; Move and Copy run
+still the first project's, a box says so: its size, the project and folder it is in, what Move (and where to), Copy and Keep shared each do; Move and Copy run
 `point_cloud_index` the same way, in the same box, one scan after another (`index_queue`), and a failure or Cancel stops the rest.
 
 The 3D view streams the nodes rather than waiting for the camera to stand still. Each frame the camera, the model or the look

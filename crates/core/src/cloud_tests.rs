@@ -1044,6 +1044,7 @@ fn an_index_rebuilt_after_save_as_is_built_beside_the_new_project_and_the_first_
     let elsewhere = s.indexes_elsewhere();
     assert_eq!(elsewhere.iter().map(|e| (e.cloud.as_str(), e.path.clone())).collect::<Vec<_>>(), [("floor", first.clone())]);
     assert_eq!(elsewhere[0].bytes, std::fs::metadata(&first).unwrap().len());
+    assert_eq!(elsewhere[0].to, part2.parent().unwrap().join("part2_clouds/floor.bimpc"), "where move or copy would put it");
     let before = std::fs::metadata(&first).unwrap().modified().unwrap();
     // Rebuilt, it's built in the new project's folder of indexes, and the first project's is left as it was.
     let r = run(&mut s, "point_cloud_index", json!({"cloud": "floor", "action": "rebuild"}));

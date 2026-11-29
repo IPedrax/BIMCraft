@@ -2550,7 +2550,7 @@ msgstr "Cámara: haz clic donde está el ojo y luego en lo que mira: una vista 3
 #: crates/ui-egui/src/clipboard.rs:612
 #: crates/ui-egui/src/clouds.rs:148
 #: crates/ui-egui/src/clouds.rs:187
-#: crates/ui-egui/src/clouds.rs:443
+#: crates/ui-egui/src/clouds.rs:475
 #: crates/ui-egui/src/codes.rs:1687
 #: crates/ui-egui/src/coordinates.rs:1274
 #: crates/ui-egui/src/coordinates.rs:1358
@@ -2661,7 +2661,7 @@ msgstr ""
 msgid "Cancelled."
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:429
+#: crates/ui-egui/src/clouds.rs:461
 #: crates/ui-egui/src/export/worker.rs:221
 #: crates/ui-egui/src/opening.rs:114
 msgid "Cancelling…"
@@ -2888,6 +2888,10 @@ msgstr "Cambiar la escalera por esta. Se puede deshacer."
 #: crates/ui-egui/src/codes.rs:1239
 msgid "Changed. The code says {}"
 msgstr "Cambiado. El código dice {}"
+
+#: crates/ui-egui/src/clouds.rs:409
+msgid "Changes nothing: both projects go on using the same file."
+msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:484
 msgid "Changes to a type affect every filled region of that type."
@@ -4140,7 +4144,7 @@ msgstr ""
 msgid "Color"
 msgstr "Color"
 
-#: crates/ui-egui/src/clouds.rs:500
+#: crates/ui-egui/src/clouds.rs:536
 msgid "Color Mode"
 msgstr ""
 
@@ -4549,12 +4553,17 @@ msgstr "{} filas copiadas, separadas por tabulación."
 msgid "Copies"
 msgstr ""
 
+#: crates/ui-egui/src/clouds.rs:404
+msgid "Copies the file into the same folder, so each project has its own. It takes {} more on the disk."
+msgstr ""
+
 #: crates/core/src/model.rs:4900
 msgid "Copper"
 msgstr "Cobre"
 
 #: crates/core/src/commands.rs:2530
-#: crates/ui-egui/src/clouds.rs:383
+#: crates/ui-egui/src/clouds.rs:403
+#: crates/ui-egui/src/clouds.rs:415
 #: crates/ui-egui/src/codes/tree.rs:419
 #: crates/ui-egui/src/coordinates.rs:1219
 #: crates/ui-egui/src/cowork.rs:600
@@ -4657,11 +4666,11 @@ msgstr ""
 msgid "Copying the index"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:410
+#: crates/ui-egui/src/clouds.rs:442
 msgid "Copying the index of {}"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:410
+#: crates/ui-egui/src/clouds.rs:442
 msgid "Copying the index of {} was cancelled."
 msgstr ""
 
@@ -6698,7 +6707,7 @@ msgstr "Elev"
 
 #: crates/core/src/commands.rs:1651
 #: crates/ui-egui/src/canvas.rs:6389
-#: crates/ui-egui/src/clouds.rs:480
+#: crates/ui-egui/src/clouds.rs:516
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
 #: crates/ui-egui/src/coordinates.rs:1192
@@ -8559,7 +8568,7 @@ msgstr ""
 msgid "Hide annotation"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:510
+#: crates/ui-egui/src/clouds.rs:546
 msgid "High"
 msgstr ""
 
@@ -9240,7 +9249,7 @@ msgstr "Aislamiento: aislamiento de manta dibujado a lo largo de cada línea, co
 msgid "Integer"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:480
+#: crates/ui-egui/src/clouds.rs:516
 msgid "Intensity"
 msgstr ""
 
@@ -9485,6 +9494,11 @@ msgstr ""
 
 #: crates/ui-egui/src/titleblocks.rs:674
 msgid "Keep it in your Favorites, with its logos, for every project"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:408
+#: crates/ui-egui/src/clouds.rs:414
+msgid "Keep shared"
 msgstr ""
 
 #: crates/ui-egui/src/asset_manager.rs:31
@@ -9732,7 +9746,6 @@ msgstr "Material de la hoja"
 msgid "Leaf Thickness"
 msgstr "Espesor de la hoja"
 
-#: crates/ui-egui/src/clouds.rs:382
 #: crates/ui-egui/src/cowork.rs:688
 msgid "Leave"
 msgstr "Salir"
@@ -10397,7 +10410,7 @@ msgstr ""
 msgid "Looking for sessions on this network…"
 msgstr "Buscando sesiones en esta red…"
 
-#: crates/ui-egui/src/clouds.rs:510
+#: crates/ui-egui/src/clouds.rs:546
 msgid "Low"
 msgstr ""
 
@@ -11314,7 +11327,8 @@ msgid "Mounting Height"
 msgstr "Altura de montaje"
 
 #: crates/core/src/commands.rs:2506
-#: crates/ui-egui/src/clouds.rs:386
+#: crates/ui-egui/src/clouds.rs:398
+#: crates/ui-egui/src/clouds.rs:418
 #: crates/ui-egui/src/editor/document.rs:809
 #: crates/ui-egui/src/underlay.rs:441
 msgid "Move"
@@ -11397,11 +11411,15 @@ msgstr ""
 msgid "Moved {}, {}; turned {}°"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:412
+#: crates/ui-egui/src/clouds.rs:399
+msgid "Moves the file into this project's folder:"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:444
 msgid "Moving the index of {}"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:412
+#: crates/ui-egui/src/clouds.rs:444
 msgid "Moving the index of {} was cancelled."
 msgstr ""
 
@@ -11981,7 +11999,7 @@ msgstr ""
 msgid "None: shared coordinates in metres, and no latitude or longitude. Choose one…"
 msgstr "Ninguno: coordenadas compartidas en metros, sin latitud ni longitud. Elija uno…"
 
-#: crates/ui-egui/src/clouds.rs:480
+#: crates/ui-egui/src/clouds.rs:516
 msgid "Normal"
 msgstr ""
 
@@ -14050,7 +14068,7 @@ msgstr "Punto"
 
 #: crates/core/src/commands.rs:406
 #: crates/ui-egui/src/clouds.rs:98
-#: crates/ui-egui/src/clouds.rs:424
+#: crates/ui-egui/src/clouds.rs:456
 #: crates/ui-egui/src/lib.rs:5875
 msgid "Point Cloud"
 msgstr "Nube de puntos"
@@ -14066,7 +14084,7 @@ msgid "Point Cloud Colours: draw this view's scans in their own colours, by thei
 msgstr ""
 
 #: crates/core/src/commands.rs:424
-#: crates/ui-egui/src/clouds.rs:372
+#: crates/ui-egui/src/clouds.rs:376
 msgid "Point Cloud Index"
 msgstr ""
 
@@ -17750,7 +17768,7 @@ msgstr "Arco inicio-fin-radio"
 msgid "Start-End-Radius Arc: click its start, its end, then a point it passes through"
 msgstr "Arco inicio-fin-radio: haz clic en su inicio, en su final y luego en un punto por el que pasa"
 
-#: crates/ui-egui/src/clouds.rs:431
+#: crates/ui-egui/src/clouds.rs:463
 #: crates/ui-egui/src/opening.rs:116
 msgid "Starting"
 msgstr ""
@@ -18839,10 +18857,6 @@ msgstr "La tarjeta gráfica no pudo dibujar la vista 3D ({}): se dibuja en el pr
 msgid "The ground of the ribbon, the palettes, the bars and the dialogs; their bands and buttons are a step off it"
 msgstr "El fondo de la cinta de opciones, las paletas, las barras y los diálogos; sus bandas y botones se diferencian de él en un paso de tono"
 
-#: crates/ui-egui/src/clouds.rs:376
-msgid "The index of {} ({}) is kept with the project this one was saved from, in {}, and both projects use it. Move it beside this project, or copy it so each has its own?"
-msgstr ""
-
 #: crates/ui-egui/src/settings.rs:686
 msgid "The interface's lettering, made darker or lighter where it would not read at 4.5:1 on the panels"
 msgstr "Las letras de la interfaz, oscurecidas o aclaradas donde no se leerían a 4,5:1 sobre los paneles"
@@ -18951,6 +18965,14 @@ msgstr ""
 msgid "The plugin's panel couldn't be shown: {}"
 msgstr ""
 
+#: crates/ui-egui/src/clouds.rs:381
+msgid "The point cloud index of {} ({}) is still in the folder of the project {}:"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:383
+msgid "The point cloud indexes of {} ({}) are still in the folder of the project {}:"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:2613
 msgid "The presets hold as many bindings as are kept: delete one first"
 msgstr ""
@@ -19030,6 +19052,10 @@ msgstr ""
 #: crates/ui-egui/src/script.rs:37
 msgid "The project would then have {} warnings."
 msgstr "El proyecto tendría entonces {} advertencias."
+
+#: crates/ui-egui/src/clouds.rs:401
+msgid "The project {} won't find its index any more."
+msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:860
 msgid "The projected coordinate system the shared coordinates are a grid of: a UTM zone, a State Plane zone, a national grid. It shows them in its unit, and takes them to latitude and longitude for the map and the sun."
@@ -19485,6 +19511,10 @@ msgstr ""
 
 #: crates/ui-egui/src/presets.rs:388
 msgid "This preset keeps its own palettes, panels and profile"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:389
+msgid "This project and that one now use the same file: rebuilding or deleting the index in either project changes it for both."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:2798
@@ -22363,7 +22393,7 @@ msgstr "el plano no se puede quitar mientras {} esté dibujado en él"
 msgid "the project's"
 msgstr "del proyecto"
 
-#: crates/ui-egui/src/clouds.rs:515
+#: crates/ui-egui/src/clouds.rs:551
 msgid "the scan's own"
 msgstr ""
 
@@ -24692,4 +24722,7 @@ msgstr "Superior"
 #~ msgstr "Nube de puntos: escaneos láser (PTS, XYZ, PLY, LAS o E57) traídos al proyecto, un archivo o las estaciones de un levantamiento como un solo escaneo, dibujados en la vista 3D, las plantas y los cortes y usados como referencia"
 #: crates/ui-egui/src/settings.rs:853
 #~ msgid "How many points of indexed scans the 3D view draws once it stands still. Auto: 10 million on the graphics card, 3 million on the processor"
+#~ msgstr ""
+#: crates/ui-egui/src/clouds.rs:376
+#~ msgid "The index of {} ({}) is kept with the project this one was saved from, in {}, and both projects use it. Move it beside this project, or copy it so each has its own?"
 #~ msgstr ""

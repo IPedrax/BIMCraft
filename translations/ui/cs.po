@@ -2549,7 +2549,7 @@ msgstr "Kamera: klikněte na místo, kde stojí její oko, a potom na to, na co 
 #: crates/ui-egui/src/clipboard.rs:612
 #: crates/ui-egui/src/clouds.rs:148
 #: crates/ui-egui/src/clouds.rs:187
-#: crates/ui-egui/src/clouds.rs:443
+#: crates/ui-egui/src/clouds.rs:475
 #: crates/ui-egui/src/codes.rs:1687
 #: crates/ui-egui/src/coordinates.rs:1274
 #: crates/ui-egui/src/coordinates.rs:1358
@@ -2660,7 +2660,7 @@ msgstr ""
 msgid "Cancelled."
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:429
+#: crates/ui-egui/src/clouds.rs:461
 #: crates/ui-egui/src/export/worker.rs:221
 #: crates/ui-egui/src/opening.rs:114
 msgid "Cancelling…"
@@ -2886,6 +2886,10 @@ msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1239
 msgid "Changed. The code says {}"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:409
+msgid "Changes nothing: both projects go on using the same file."
 msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:484
@@ -4139,7 +4143,7 @@ msgstr ""
 msgid "Color"
 msgstr "Barva"
 
-#: crates/ui-egui/src/clouds.rs:500
+#: crates/ui-egui/src/clouds.rs:536
 msgid "Color Mode"
 msgstr ""
 
@@ -4548,12 +4552,17 @@ msgstr "Zkopírováno {} řádků oddělených tabulátory."
 msgid "Copies"
 msgstr ""
 
+#: crates/ui-egui/src/clouds.rs:404
+msgid "Copies the file into the same folder, so each project has its own. It takes {} more on the disk."
+msgstr ""
+
 #: crates/core/src/model.rs:4900
 msgid "Copper"
 msgstr "Měď"
 
 #: crates/core/src/commands.rs:2530
-#: crates/ui-egui/src/clouds.rs:383
+#: crates/ui-egui/src/clouds.rs:403
+#: crates/ui-egui/src/clouds.rs:415
 #: crates/ui-egui/src/codes/tree.rs:419
 #: crates/ui-egui/src/coordinates.rs:1219
 #: crates/ui-egui/src/cowork.rs:600
@@ -4656,11 +4665,11 @@ msgstr ""
 msgid "Copying the index"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:410
+#: crates/ui-egui/src/clouds.rs:442
 msgid "Copying the index of {}"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:410
+#: crates/ui-egui/src/clouds.rs:442
 msgid "Copying the index of {} was cancelled."
 msgstr ""
 
@@ -6697,7 +6706,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:1651
 #: crates/ui-egui/src/canvas.rs:6389
-#: crates/ui-egui/src/clouds.rs:480
+#: crates/ui-egui/src/clouds.rs:516
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
 #: crates/ui-egui/src/coordinates.rs:1192
@@ -8558,7 +8567,7 @@ msgstr ""
 msgid "Hide annotation"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:510
+#: crates/ui-egui/src/clouds.rs:546
 msgid "High"
 msgstr ""
 
@@ -9239,7 +9248,7 @@ msgstr "Tepelná izolace: měkká izolace kreslená podél každé čáry, ší�
 msgid "Integer"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:480
+#: crates/ui-egui/src/clouds.rs:516
 msgid "Intensity"
 msgstr ""
 
@@ -9484,6 +9493,11 @@ msgstr ""
 
 #: crates/ui-egui/src/titleblocks.rs:674
 msgid "Keep it in your Favorites, with its logos, for every project"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:408
+#: crates/ui-egui/src/clouds.rs:414
+msgid "Keep shared"
 msgstr ""
 
 #: crates/ui-egui/src/asset_manager.rs:31
@@ -9731,7 +9745,6 @@ msgstr "Materiál křídla"
 msgid "Leaf Thickness"
 msgstr "Tloušťka křídla"
 
-#: crates/ui-egui/src/clouds.rs:382
 #: crates/ui-egui/src/cowork.rs:688
 msgid "Leave"
 msgstr "Odejít"
@@ -10396,7 +10409,7 @@ msgstr ""
 msgid "Looking for sessions on this network…"
 msgstr "Hledání relací v této síti…"
 
-#: crates/ui-egui/src/clouds.rs:510
+#: crates/ui-egui/src/clouds.rs:546
 msgid "Low"
 msgstr ""
 
@@ -11313,7 +11326,8 @@ msgid "Mounting Height"
 msgstr "Montážní výška"
 
 #: crates/core/src/commands.rs:2506
-#: crates/ui-egui/src/clouds.rs:386
+#: crates/ui-egui/src/clouds.rs:398
+#: crates/ui-egui/src/clouds.rs:418
 #: crates/ui-egui/src/editor/document.rs:809
 #: crates/ui-egui/src/underlay.rs:441
 msgid "Move"
@@ -11396,11 +11410,15 @@ msgstr ""
 msgid "Moved {}, {}; turned {}°"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:412
+#: crates/ui-egui/src/clouds.rs:399
+msgid "Moves the file into this project's folder:"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:444
 msgid "Moving the index of {}"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:412
+#: crates/ui-egui/src/clouds.rs:444
 msgid "Moving the index of {} was cancelled."
 msgstr ""
 
@@ -11980,7 +11998,7 @@ msgstr ""
 msgid "None: shared coordinates in metres, and no latitude or longitude. Choose one…"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:480
+#: crates/ui-egui/src/clouds.rs:516
 msgid "Normal"
 msgstr ""
 
@@ -14049,7 +14067,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:406
 #: crates/ui-egui/src/clouds.rs:98
-#: crates/ui-egui/src/clouds.rs:424
+#: crates/ui-egui/src/clouds.rs:456
 #: crates/ui-egui/src/lib.rs:5875
 msgid "Point Cloud"
 msgstr "Mračno bodů"
@@ -14065,7 +14083,7 @@ msgid "Point Cloud Colours: draw this view's scans in their own colours, by thei
 msgstr ""
 
 #: crates/core/src/commands.rs:424
-#: crates/ui-egui/src/clouds.rs:372
+#: crates/ui-egui/src/clouds.rs:376
 msgid "Point Cloud Index"
 msgstr ""
 
@@ -17749,7 +17767,7 @@ msgstr "Oblouk počátek-konec-poloměr"
 msgid "Start-End-Radius Arc: click its start, its end, then a point it passes through"
 msgstr "Oblouk počátek-konec-poloměr: klikněte na počátek, konec a poté na bod, kterým prochází"
 
-#: crates/ui-egui/src/clouds.rs:431
+#: crates/ui-egui/src/clouds.rs:463
 #: crates/ui-egui/src/opening.rs:116
 msgid "Starting"
 msgstr ""
@@ -18838,10 +18856,6 @@ msgstr "Grafická karta nemohla vykreslit 3D pohled ({}): je vykreslován proces
 msgid "The ground of the ribbon, the palettes, the bars and the dialogs; their bands and buttons are a step off it"
 msgstr "Podklad pásu karet, palet, panelů a dialogů; jejich pruhy a tlačítka se od něj mírně liší"
 
-#: crates/ui-egui/src/clouds.rs:376
-msgid "The index of {} ({}) is kept with the project this one was saved from, in {}, and both projects use it. Move it beside this project, or copy it so each has its own?"
-msgstr ""
-
 #: crates/ui-egui/src/settings.rs:686
 msgid "The interface's lettering, made darker or lighter where it would not read at 4.5:1 on the panels"
 msgstr "Písmo rozhraní, ztmavené nebo zesvětlené tam, kde by na panelech nebylo čitelné při kontrastu 4,5:1"
@@ -18950,6 +18964,14 @@ msgstr ""
 msgid "The plugin's panel couldn't be shown: {}"
 msgstr ""
 
+#: crates/ui-egui/src/clouds.rs:381
+msgid "The point cloud index of {} ({}) is still in the folder of the project {}:"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:383
+msgid "The point cloud indexes of {} ({}) are still in the folder of the project {}:"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:2613
 msgid "The presets hold as many bindings as are kept: delete one first"
 msgstr ""
@@ -19029,6 +19051,10 @@ msgstr ""
 #: crates/ui-egui/src/script.rs:37
 msgid "The project would then have {} warnings."
 msgstr "Projekt by pak měl {} upozornění."
+
+#: crates/ui-egui/src/clouds.rs:401
+msgid "The project {} won't find its index any more."
+msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:860
 msgid "The projected coordinate system the shared coordinates are a grid of: a UTM zone, a State Plane zone, a national grid. It shows them in its unit, and takes them to latitude and longitude for the map and the sun."
@@ -19484,6 +19510,10 @@ msgstr ""
 
 #: crates/ui-egui/src/presets.rs:388
 msgid "This preset keeps its own palettes, panels and profile"
+msgstr ""
+
+#: crates/ui-egui/src/clouds.rs:389
+msgid "This project and that one now use the same file: rebuilding or deleting the index in either project changes it for both."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:2798
@@ -22362,7 +22392,7 @@ msgstr "rovinu nelze odstranit, dokud je na ní nakresleno {}"
 msgid "the project's"
 msgstr ""
 
-#: crates/ui-egui/src/clouds.rs:515
+#: crates/ui-egui/src/clouds.rs:551
 msgid "the scan's own"
 msgstr ""
 
@@ -24691,4 +24721,7 @@ msgstr "Horní"
 #~ msgstr "Mračno bodů: laserové skeny (PTS, XYZ, PLY, LAS nebo E57) načtené do projektu, jeden soubor nebo měřické stanice jako jeden sken, zobrazené ve 3D pohledu, půdorysech i řezech s možností uchopení"
 #: crates/ui-egui/src/settings.rs:853
 #~ msgid "How many points of indexed scans the 3D view draws once it stands still. Auto: 10 million on the graphics card, 3 million on the processor"
+#~ msgstr ""
+#: crates/ui-egui/src/clouds.rs:376
+#~ msgid "The index of {} ({}) is kept with the project this one was saved from, in {}, and both projects use it. Move it beside this project, or copy it so each has its own?"
 #~ msgstr ""
