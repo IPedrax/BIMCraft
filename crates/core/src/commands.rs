@@ -423,11 +423,14 @@ other_files(
         "point_cloud_index",
         ui_msg!("Point Cloud Index"),
         &[],
-        "{cloud?, action?: find | info | rebuild | delete | purge, path?} looks after a scan's index (a `.bimpc` file, which \
-         `point_cloud` with `index` built). `find` (the default) finds it again: at `path`, which must be that scan's index, or \
-         where the project holds it, where it was built, or in the session's folder of indexes; a view draws the top of a scan \
-         whose index can't be found, and `open` lists those as `clouds_not_indexed`. `info` says where it is, its bytes and \
-         points, whether it's open and the files it came from. `rebuild` builds it again from those files. `delete` deletes \
+        "{cloud?, action?: find | info | rebuild | move | copy | delete | purge, path?, to?} looks after a scan's index (a \
+         `.bimpc` file, which `point_cloud` with `index` built). `find` (the default) finds it again: at `path`, which must be \
+         that scan's index, or where the project holds it, where it was built, or in the session's folder of indexes; a view \
+         draws the top of a scan whose index can't be found, and `open` lists those as `clouds_not_indexed`. `info` says where \
+         it is, its bytes and points, whether it's open and the files it came from. `rebuild` builds it again from those files, \
+         where it is, or, when it's another project's (in a `<name>_clouds/` folder not this project's, as after `save` to \
+         another name), beside this project, leaving that one's (`left`). `move` and `copy` take it to `to` (beside the \
+         project when relative) or where this project keeps its indexes, never over a file already there. `delete` deletes \
          its file and lets it go, the scan keeping the top the project holds. `purge` (no `cloud`) deletes the indexes in the \
          project's folder of them (`<project>_clouds/`) and the session's that no scan names, what deleted scans left behind",
         point_cloud_index,
@@ -10538,25 +10541,46 @@ fn index_at(s: &Session, c: &str, p: &Value, paths: &[PathBuf], name: &str) -> R
             _ => Ok(None),
         };
     }
-    let file: String = name.chars().map(|ch| if ch.is_alphanumeric() || " -_.()".contains(ch) { ch } else { '_' }).collect();
-    let stem = s.path.as_ref().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned());
-    // In the folder of indexes given (the user's), named for the project and the scan; else beside the project, or, while it
-    // has no file, beside the scan's first file: the project holds its full path then.
     let cache = match string(c, p, "index_dir")? {
         Some(d) => Some(PathBuf::from(d)),
         None => s.index_dir.clone(),
     };
+    Ok(Some(index_home(s, name, cache.as_deref(), paths.first().and_then(|p| p.parent()))))
+}
+
+/// Where this project keeps the index of scan `name`: in the folder of indexes `cache` (the user's), named for the project and
+/// the scan; else in its folder of them beside it (`house_clouds/` beside `house.bimc`), or, while it has no file, in `scan_dir`,
+/// beside the scan's first file.
+fn index_home(s: &Session, name: &str, cache: Option<&std::path::Path>, scan_dir: Option<&std::path::Path>) -> PathBuf {
+    let file: String = name.chars().map(|ch| if ch.is_alphanumeric() || " -_.()".contains(ch) { ch } else { '_' }).collect();
+    let stem = s.path.as_ref().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned());
     if let Some(dir) = cache {
         let named = stem.map_or_else(|| file.trim().to_string(), |stem| format!("{stem}_{}", file.trim()));
-        return Ok(Some(dir.join(format!("{named}.bimpc"))));
+        return dir.join(format!("{named}.bimpc"));
     }
-    let dir = match (&s.path, &stem) {
-        (Some(project), Some(stem)) => {
-            project.parent().map_or_else(|| PathBuf::from(format!("{stem}_clouds")), |d| d.join(format!("{stem}_clouds")))
-        }
-        _ => paths.first().and_then(|p| p.parent()).map_or_else(PathBuf::new, std::path::Path::to_path_buf),
+    let dir = match &s.path {
+        Some(project) => clouds_folder(project),
+        None => scan_dir.map_or_else(PathBuf::new, std::path::Path::to_path_buf),
     };
-    Ok(Some(dir.join(format!("{}.bimpc", file.trim()))))
+    dir.join(format!("{}.bimpc", file.trim()))
+}
+
+/// The folder of indexes beside the project at `project`: `house_clouds/` beside `house.bimc`.
+fn clouds_folder(project: &std::path::Path) -> PathBuf {
+    let stem = project.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    project.parent().map_or_else(|| PathBuf::from(format!("{stem}_clouds")), |d| d.join(format!("{stem}_clouds")))
+}
+
+/// Whether two paths name one file or folder: the same, or the same once the system resolved them (a case or a link apart).
+fn same_place(a: &std::path::Path, b: &std::path::Path) -> bool {
+    a == b || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
+}
+
+/// Whether the index at `at` is another project's: in a folder of indexes (`<name>_clouds/`) that isn't this project's, as one
+/// is after Save As saved the project that built it under another name.
+pub(crate) fn in_another_project(s: &Session, at: &std::path::Path) -> bool {
+    let (Some(project), Some(dir)) = (&s.path, at.parent()) else { return false };
+    dir.file_name().is_some_and(|n| n.to_string_lossy().ends_with("_clouds")) && !same_place(dir, &clouds_folder(project))
 }
 
 /// The scan `point_cloud` brings in from `paths` with every point of it in an index at `out`, and the top of the index, no
@@ -10662,6 +10686,13 @@ fn point_cloud_index(s: &mut Session, p: &Value) -> R {
     let scan = s.model.clouds.get(&name).cloned().ok_or_else(|| bad(c, format!("the project holds no scan named `{name}`")))?;
     let r = scan.index().cloned().ok_or_else(|| bad(c, format!("scan `{name}` has no index: the project holds all its points")))?;
     let found = || cloud::lod::places(&r, s.path.as_deref(), s.index_dir.as_deref()).into_iter().find(|at| at.is_file());
+    // Built, moved or copied ahead, on a thread of its own, from the same files: taken as it is.
+    if matches!(action.as_str(), "rebuild" | "move" | "copy")
+        && let Some(built) = s.index_built.take().filter(|b| b.name == name && b.cloud.index().is_some_and(|b| b.sources == r.sources))
+    {
+        s.model_mut().clouds.insert(name.clone(), built.cloud);
+        return Ok(built.reply);
+    }
     match action.as_str() {
         "find" => {}
         "info" => {
@@ -10692,28 +10723,30 @@ fn point_cloud_index(s: &mut Session, p: &Value) -> R {
             if r.sources.is_empty() {
                 return Err(bad(c, format!("scan `{name}`'s index doesn't say what files it was built from: bring them in again")));
             }
-            // Built ahead, on a thread of its own, from the same files: taken as it is.
-            if let Some(built) = s.index_built.take().filter(|b| b.name == name && b.cloud.index().is_some_and(|b| b.sources == r.sources))
-            {
-                s.model_mut().clouds.insert(name.clone(), built.cloud);
-                return Ok(built.reply);
-            }
             let paths: Vec<PathBuf> = r.sources.iter().map(PathBuf::from).collect();
             let mut formats = Vec::with_capacity(paths.len());
             for path in &paths {
                 let ext = path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
                 formats.push(cloud::Format::from_extension(&ext).map_err(|e| bad(c, format!("{}: {e}", path.display())))?);
             }
-            let out = found().unwrap_or_else(|| cloud::lod::resolve(&r.path, s.path.as_deref()));
+            // Another project's (this one saved from it under another name) is left to it, and this one's built beside it.
+            let at = found().unwrap_or_else(|| cloud::lod::resolve(&r.path, s.path.as_deref()));
+            let left = in_another_project(s, &at).then_some(at.clone());
+            let out = if left.is_some() { index_home(s, &name, s.index_dir.as_deref(), None) } else { at };
             let held: usize = s.model.clouds.iter().filter(|(n, _)| **n != name).map(|(_, c)| c.len()).sum();
             let cap = cloud::MAX_CLOUD_POINTS.saturating_sub(held).max(1);
             let scale = r.scale.unwrap_or(1000.0);
             let built = index_scan(s, c, &paths, formats, scale, &out, cap)?.map_err(|e| bad(c, e))?;
             let count = built.index().map_or(0, |r| r.count);
             s.model_mut().clouds.insert(name.clone(), built);
-            return Ok(json!({"cloud": name, "path": out.to_string_lossy(), "count": count}));
+            let mut reply = json!({"cloud": name, "path": out.to_string_lossy(), "count": count});
+            if let Some(left) = left {
+                reply["left"] = json!(left.to_string_lossy());
+            }
+            return Ok(reply);
         }
-        a => return Err(bad(c, format!("`action` is find, info, rebuild, delete or purge, not {a}"))),
+        "move" | "copy" => return relocate_index(s, c, p, &name, &scan, &r, action == "copy"),
+        a => return Err(bad(c, format!("`action` is find, info, rebuild, move, copy, delete or purge, not {a}"))),
     }
     let Some(path) = string(c, p, "path")? else {
         scan.attach_in(s.path.as_deref(), s.index_dir.as_deref()).map_err(|e| bad(c, e))?;
@@ -10725,6 +10758,49 @@ fn point_cloud_index(s: &mut Session, p: &Value) -> R {
     moved.attach(s.path.as_deref()).map_err(|e| bad(c, e))?;
     s.model_mut().clouds.insert(name.clone(), moved);
     Ok(json!({"cloud": name, "path": r.path}))
+}
+
+/// `point_cloud_index`'s `move` and `copy`: scan `name`'s index (`r`, held by `scan`) moved, or copied, to `to` (beside the
+/// project, a relative one), or to where this project keeps it, and the scan holding it there. A file already there isn't
+/// overwritten.
+fn relocate_index(s: &mut Session, c: &str, p: &Value, name: &str, scan: &Cloud, r: &cloud::lod::IndexRef, copy: bool) -> R {
+    let verb = if copy { "copies" } else { "moves" };
+    if s.read_only.is_some() {
+        return Err(bad(c, format!("this session may only read, so it {verb} no index")));
+    }
+    if !cloud::lod::Indexed::is_ours(r) {
+        return Err(bad(c, format!("scan `{name}`'s index is a COPC file, read where it is: it's never moved or copied")));
+    }
+    let from = scan
+        .indexed()
+        .map(|i| i.path().to_path_buf())
+        .or_else(|| cloud::lod::places(r, s.path.as_deref(), s.index_dir.as_deref()).into_iter().find(|at| at.is_file()))
+        .ok_or_else(|| bad(c, format!("scan `{name}`'s index can't be found: find it first (`path`)")))?;
+    let to = match string(c, p, "to")? {
+        Some(to) => beside(s, &to),
+        None if s.path.is_none() => return Err(bad(c, "the project has no file, so nowhere beside it: save it first, or give `to`")),
+        None => index_home(s, name, s.index_dir.as_deref(), None),
+    };
+    if same_place(&from, &to) {
+        return Err(bad(c, format!("scan `{name}`'s index is already at {}", to.display())));
+    }
+    if to.exists() {
+        return Err(bad(c, format!("there's already a file at {}: delete it, or give `to` another place", to.display())));
+    }
+    let deleted = cloud::lod::relocate(&from, &to, copy, s.progress.as_deref()).map_err(|e| bad(c, e))?;
+    let r = cloud::lod::IndexRef {
+        path: cloud::lod::relative(&to, s.path.as_deref()),
+        full: Some(to.to_string_lossy().into_owned()),
+        ..r.clone()
+    };
+    let moved = scan.clone().with_index(r.clone()).map_err(|e| bad(c, e))?;
+    moved.attach(s.path.as_deref()).map_err(|e| bad(c, e))?;
+    s.model_mut().clouds.insert(name.to_string(), moved);
+    let mut reply = json!({"cloud": name, "path": r.path, "from": from.to_string_lossy()});
+    if !copy && !deleted {
+        reply["left"] = json!(from.to_string_lossy());
+    }
+    Ok(reply)
 }
 
 /// The indexes in the project's folder of them (`<project>_clouds/`) and in the user's (`index_dir`) that no scan of the

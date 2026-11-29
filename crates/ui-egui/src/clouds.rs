@@ -301,9 +301,13 @@ impl BimApp {
             }
             Ok(Ahead::Index(built)) => {
                 self.session.give_index(built);
-                self.run("point_cloud_index", params);
+                if self.run("point_cloud_index", params).is_none() {
+                    self.index_queue.clear();
+                }
+                self.next_index_job();
             }
             Err(e) => {
+                self.index_queue.clear();
                 let e = if e.ends_with(CANCELLED) { cancelled } else { e };
                 // Said in the box it came from, or on the status bar.
                 match self.cloud_box.as_mut() {
@@ -317,10 +321,16 @@ impl BimApp {
     /// Rebuild Index: scan `cloud`'s index built again from its files on a thread of its own, in the box with its progress and
     /// Cancel; the project takes it as one undo step once it is built.
     pub(crate) fn rebuild_cloud_index(&mut self, cloud: String) {
+        let (title, cancelled) = (tf("Rebuilding the index of {}", &[&cloud]), tf("Rebuilding the index of {} was cancelled.", &[&cloud]));
+        self.index_in_background(json!({"cloud": cloud, "action": "rebuild"}), title, cancelled);
+    }
+
+    /// `point_cloud_index` with `params` (`rebuild`, `move` or `copy`) done on a thread of its own, in the box titled `title`
+    /// with its progress and Cancel (`cancelled` what it says then); the project takes what it made as one undo step.
+    fn index_in_background(&mut self, params: Value, title: String, cancelled: String) {
         if self.cloud_reading.is_some() {
             return;
         }
-        let params = json!({"cloud": cloud, "action": "rebuild"});
         let progress = Arc::new(Progress::new());
         let (send, answer) = channel();
         let (model, path, dir, watched, asked) = (
@@ -334,13 +344,74 @@ impl BimApp {
             let _ = send.send(Session::rebuild_index_ahead(model, path, dir, &asked, Some(watched)).map(Ahead::Index));
         });
         match spawned {
-            Ok(_) => {
-                let (title, cancelled) =
-                    (tf("Rebuilding the index of {}", &[&cloud]), tf("Rebuilding the index of {} was cancelled.", &[&cloud]));
-                self.cloud_reading = Some(CloudReading { params, title, cancelled, progress, answer, since: Instant::now() });
+            Ok(_) => self.cloud_reading = Some(CloudReading { params, title, cancelled, progress, answer, since: Instant::now() }),
+            Err(e) => {
+                self.index_queue.clear();
+                self.status = crate::Status { text: e.to_string(), error: true };
             }
-            Err(e) => self.status = crate::Status { text: e.to_string(), error: true },
         }
+    }
+
+    /// After Save As (`before` the file the project had): when a scan's index is still the first project's, which both now use,
+    /// the box asks whether to move it beside this project, copy it, or leave it.
+    pub(crate) fn saved_as(&mut self, before: Option<PathBuf>) {
+        if self.session.path.is_none() || self.session.path == before {
+            return;
+        }
+        let elsewhere = self.session.indexes_elsewhere();
+        let Some(first) = elsewhere.first() else { return };
+        let folder = first.path.parent().map_or_else(String::new, |d| d.to_string_lossy().into_owned());
+        let bytes = elsewhere.iter().map(|e| e.bytes).sum();
+        self.index_offer = Some(IndexOffer { clouds: elsewhere.into_iter().map(|e| e.cloud).collect(), bytes, folder });
+    }
+
+    /// The box Save As opens when a scan's index stayed with the first project: Move, Copy or Leave.
+    pub(crate) fn index_offer_box(&mut self, ctx: &Context) {
+        let Some(offer) = &self.index_offer else { return };
+        let (mut chose, mut leave) = (None, false);
+        let r = Modal::new(UiId::new("point-cloud-index-offer"), t("Point Cloud Index")).width(480.0).show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                ui.add_space(6.0);
+                ui.label(tf(
+                    "The index of {} ({}) is kept with the project this one was saved from, in {}, and both projects use it. Move it beside this project, or copy it so each has its own?",
+                    &[&offer.clouds.join(", "), &size_text(offer.bytes), &offer.folder],
+                ));
+            });
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    leave = ui.button(t("Leave")).clicked();
+                    if ui.button(t("Copy")).clicked() {
+                        chose = Some("copy");
+                    }
+                    if ui.button(t("Move")).clicked() {
+                        chose = Some("move");
+                    }
+                });
+            });
+        });
+        if let Some(action) = chose
+            && let Some(offer) = self.index_offer.take()
+        {
+            self.index_queue = offer.clouds.into_iter().map(|cloud| json!({"cloud": cloud, "action": action})).collect();
+            self.next_index_job();
+        } else if leave || r.should_close() {
+            self.index_offer = None;
+        }
+    }
+
+    /// Starts the next index Save As's box asked to move or copy, once nothing else is read or built.
+    fn next_index_job(&mut self) {
+        if self.cloud_reading.is_some() || self.index_queue.is_empty() {
+            return;
+        }
+        let params = self.index_queue.remove(0);
+        let cloud = params["cloud"].as_str().unwrap_or_default().to_string();
+        let (title, cancelled) = if params["action"] == "copy" {
+            (tf("Copying the index of {}", &[&cloud]), tf("Copying the index of {} was cancelled.", &[&cloud]))
+        } else {
+            (tf("Moving the index of {}", &[&cloud]), tf("Moving the index of {} was cancelled.", &[&cloud]))
+        };
+        self.index_in_background(params, title, cancelled);
     }
 
     /// The box over the window while scan files are read: the stage, a bar for what is counted, and Cancel.
@@ -380,6 +451,23 @@ impl BimApp {
         }
         ctx.request_repaint_after(Duration::from_millis(100));
     }
+}
+
+/// After Save As, the scans whose index the project it was saved from keeps, while the box asks what to do with them.
+pub(crate) struct IndexOffer {
+    clouds: Vec<String>,
+    /// Their indexes' bytes together.
+    bytes: u64,
+    /// The folder the first one's is in.
+    folder: String,
+}
+
+/// `bytes` as people read a file's size: "20.0 GB", "350 MB".
+fn size_text(bytes: u64) -> String {
+    const GB: f64 = (1u64 << 30) as f64;
+    const MB: f64 = (1u64 << 20) as f64;
+    let b = bytes as f64;
+    if b >= GB { format!("{:.1} GB", b / GB) } else { format!("{:.0} MB", (b / MB).max(1.0)) }
 }
 
 /// How big files `paths` are together, bytes.

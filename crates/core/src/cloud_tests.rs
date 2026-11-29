@@ -1024,6 +1024,113 @@ fn an_index_is_built_again_ahead_on_a_session_of_its_own_and_the_project_takes_i
     assert!(fails(&mut s, "point_cloud_index", rebuild).contains("floor.xyz"));
 }
 
+/// The project `indexed` saved, saved again as `part2/part2.bimc` in a folder beside it: the session, the new project's file and
+/// the index the first one keeps in `house_clouds/`.
+fn saved_as(test: &str) -> (Session, PathBuf, PathBuf) {
+    let (mut s, project, _) = indexed(test);
+    let dir = project.parent().unwrap();
+    let _ = std::fs::remove_dir_all(dir.join("part2"));
+    std::fs::create_dir_all(dir.join("part2")).unwrap();
+    let part2 = dir.join("part2/part2.bimc");
+    run(&mut s, "save", json!({"path": part2}));
+    (s, part2, dir.join("house_clouds/floor.bimpc"))
+}
+
+#[test]
+fn an_index_rebuilt_after_save_as_is_built_beside_the_new_project_and_the_first_keeps_its_own() {
+    let _serial = crate::cloud::lod::SERIAL.lock();
+    let (mut s, part2, first) = saved_as("saveas-rebuild");
+    // Saved as another project, the scan's index is still the first project's, and the session says so.
+    let elsewhere = s.indexes_elsewhere();
+    assert_eq!(elsewhere.iter().map(|e| (e.cloud.as_str(), e.path.clone())).collect::<Vec<_>>(), [("floor", first.clone())]);
+    assert_eq!(elsewhere[0].bytes, std::fs::metadata(&first).unwrap().len());
+    let before = std::fs::metadata(&first).unwrap().modified().unwrap();
+    // Rebuilt, it's built in the new project's folder of indexes, and the first project's is left as it was.
+    let r = run(&mut s, "point_cloud_index", json!({"cloud": "floor", "action": "rebuild"}));
+    let own = part2.parent().unwrap().join("part2_clouds/floor.bimpc");
+    assert_eq!(r["path"], own.to_string_lossy().as_ref(), "{r}");
+    assert_eq!(r["left"], first.to_string_lossy().as_ref(), "{r}");
+    assert!(own.exists() && first.exists());
+    assert_eq!(std::fs::metadata(&first).unwrap().modified().unwrap(), before, "the first project's index is untouched");
+    let cloud = s.model.clouds.get("floor").unwrap();
+    assert_eq!(cloud.index().unwrap().path, "part2_clouds/floor.bimpc");
+    assert!(cloud.indexed().is_some_and(|i| i.path() == own));
+    assert!(s.indexes_elsewhere().is_empty());
+    // Both projects open with an index of their own.
+    run(&mut s, "save", json!({}));
+    for (project, index) in [(part2.clone(), own), (part2.parent().unwrap().parent().unwrap().join("house.bimc"), first)] {
+        let t = fresh(&project);
+        assert!(t.model.clouds.get("floor").unwrap().indexed().is_some_and(|i| i.path() == index), "{}", project.display());
+    }
+    // Rebuilt in its own folder, it's built where it is, and nothing is left.
+    let r = run(&mut s, "point_cloud_index", json!({"cloud": "floor", "action": "rebuild"}));
+    assert_eq!(r["left"], Value::Null, "{r}");
+}
+
+#[test]
+fn an_index_left_with_the_first_project_is_moved_or_copied_beside_the_new_one() {
+    let _serial = crate::cloud::lod::SERIAL.lock();
+    // Copied: the first project keeps its own, and the new one opens its copy.
+    let (mut s, part2, first) = saved_as("saveas-copy");
+    let own = part2.parent().unwrap().join("part2_clouds/floor.bimpc");
+    let r = run(&mut s, "point_cloud_index", json!({"cloud": "floor", "action": "copy"}));
+    assert_eq!((r["path"].as_str(), r["from"].as_str()), (Some("part2_clouds/floor.bimpc"), first.to_str()), "{r}");
+    assert!(own.exists() && first.exists());
+    assert_eq!(std::fs::metadata(&own).unwrap().len(), std::fs::metadata(&first).unwrap().len());
+    assert!(s.model.clouds.get("floor").unwrap().indexed().is_some_and(|i| i.path() == own));
+    assert!(s.indexes_elsewhere().is_empty());
+    run(&mut s, "save", json!({}));
+    assert!(fresh(&part2).model.clouds.get("floor").unwrap().indexed().is_some_and(|i| i.path() == own));
+    // Already beside the project, there's nothing to move.
+    assert!(fails(&mut s, "point_cloud_index", json!({"cloud": "floor", "action": "move"})).contains("already"));
+
+    // Moved: the file goes, and the new project finds it beside it.
+    let (mut s, part2, first) = saved_as("saveas-move");
+    let own = part2.parent().unwrap().join("part2_clouds/floor.bimpc");
+    let r = run(&mut s, "point_cloud_index", json!({"cloud": "floor", "action": "move"}));
+    assert_eq!(r["path"], "part2_clouds/floor.bimpc", "{r}");
+    assert!(own.exists() && !first.exists());
+    run(&mut s, "save", json!({}));
+    assert!(fresh(&part2).model.clouds.get("floor").unwrap().indexed().is_some_and(|i| i.path() == own));
+
+    // A file already where it would go isn't overwritten; `to` names another place.
+    let (mut s, part2, first) = saved_as("saveas-taken");
+    let own = part2.parent().unwrap().join("part2_clouds/floor.bimpc");
+    std::fs::create_dir_all(own.parent().unwrap()).unwrap();
+    std::fs::write(&own, b"someone's").unwrap();
+    assert!(fails(&mut s, "point_cloud_index", json!({"cloud": "floor", "action": "copy"})).contains("already a file"));
+    assert_eq!(std::fs::read(&own).unwrap(), b"someone's");
+    let r = run(&mut s, "point_cloud_index", json!({"cloud": "floor", "action": "copy", "to": "kept/floor.bimpc"}));
+    assert_eq!(r["path"], "kept/floor.bimpc", "{r}");
+    assert!(part2.parent().unwrap().join("kept/floor.bimpc").exists() && first.exists());
+}
+
+#[test]
+fn an_index_is_moved_ahead_on_a_session_of_its_own_and_a_cancelled_copy_leaves_nothing_behind() {
+    use std::sync::Arc;
+    let _serial = crate::cloud::lod::SERIAL.lock();
+    let (mut s, part2, first) = saved_as("saveas-ahead");
+    let own = part2.parent().unwrap().join("part2_clouds/floor.bimpc");
+    let copy = json!({"cloud": "floor", "action": "copy"});
+    // Cancelled, no part of a file is left, and the project is as it was.
+    let progress = Arc::new(crate::progress::Progress::new());
+    progress.cancel();
+    let e = Session::rebuild_index_ahead(Arc::clone(&s.model), s.path.clone(), None, &copy, Some(progress)).err().unwrap();
+    assert!(e.ends_with(crate::progress::CANCELLED), "{e}");
+    let left: Vec<_> = std::fs::read_dir(own.parent().unwrap()).map(|d| d.flatten().map(|e| e.file_name()).collect()).unwrap_or_default();
+    assert!(left.is_empty(), "{left:?}");
+    // Copied ahead, the project takes it as one step without copying again.
+    let built = Session::rebuild_index_ahead(Arc::clone(&s.model), s.path.clone(), None, &copy, None).unwrap();
+    assert!(own.exists() && first.exists());
+    assert_eq!(s.model.clouds.get("floor").unwrap().index().unwrap().path, "house_clouds/floor.bimpc", "the project unchanged");
+    let steps = s.history().len();
+    s.give_index(built);
+    let r = run(&mut s, "point_cloud_index", copy);
+    assert_eq!(r["path"], "part2_clouds/floor.bimpc", "{r}");
+    assert_eq!(s.history().len(), steps + 1);
+    assert!(s.model.clouds.get("floor").unwrap().indexed().is_some_and(|i| i.path() == own));
+}
+
 #[test]
 fn a_session_that_may_only_read_builds_no_index_and_a_copy_over_co_work_keeps_the_index_it_cant_open() {
     let _serial = crate::cloud::lod::SERIAL.lock();
