@@ -362,6 +362,134 @@ fn slab(owner: Id, color: Rgb, ring: &[P2], z: (f64, f64)) -> Solid {
     Solid::Slab { owner, color, tex: 0, face: ring.iter().map(|p| [p.0, p.1, z.0]).collect(), rise: z.1 - z.0 }
 }
 
+/// The triangles of the box through `c`, its corners counter-clockwise: four at its bottom, then four at its top.
+fn box_triangles(c: &[P3; 8]) -> Vec<[P3; 3]> {
+    let quad = |a: usize, b: usize, e: usize, d: usize| [[c[a], c[b], c[e]], [c[a], c[e], c[d]]];
+    let faces = [quad(0, 3, 2, 1), quad(4, 5, 6, 7), quad(0, 1, 5, 4), quad(1, 2, 6, 5), quad(2, 3, 7, 6), quad(3, 0, 4, 7)];
+    faces.into_iter().flatten().collect()
+}
+
+/// A framing system's box in the model: its host's, its path's, its members', or its own `at` point. None where it has
+/// nothing to place it by.
+fn system_box(m: &Model, sys: &crate::model::FramingSystem) -> Option<([f64; 3], [f64; 3])> {
+    if sys.envelope.is_some() || sys.outline.is_some() {
+        return m.framing_system_box(sys);
+    }
+    let mut pts: Vec<P3> = Vec::new();
+    let mut z: Option<(f64, f64)> = None;
+    if let Some(host) = sys.host.and_then(|g| m.elements.id(g)) {
+        match m.elements.get(host) {
+            Some(Element::Wall(w)) => {
+                let ring = walls::outline(m, host);
+                pts.extend(ring.iter().map(|q| [q.0, q.1, m.base_z(w)]));
+                pts.extend(ring.iter().map(|q| [q.0, q.1, m.top_z(w)]));
+            }
+            Some(Element::Floor(f)) => {
+                z = Some((m.elevation(f.level), m.elevation(f.level) + m.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness)));
+                pts.extend(f.boundary.iter().map(|q| [q.0, q.1, 0.0]));
+            }
+            Some(Element::Roof(r)) => {
+                z = Some((m.elevation(r.level), m.elevation(r.level) + m.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness)));
+                pts.extend(m.roof_outline(r).iter().map(|q| [q.0, q.1, 0.0]));
+            }
+            Some(Element::Ceiling(c)) => {
+                z = Some((m.elevation(c.level) + c.offset, m.elevation(c.level) + c.offset));
+                pts.extend(c.boundary.iter().map(|q| [q.0, q.1, 0.0]));
+            }
+            _ => {}
+        }
+    }
+    if pts.is_empty()
+        && let Some([a, b]) = sys.path
+    {
+        z = Some((0.0, 300.0));
+        pts = vec![[a.0, a.1, 0.0], [b.0, b.1, 0.0]];
+    }
+    if pts.is_empty() {
+        for g in &sys.members {
+            if let Some(Element::FramingMember(mb)) = m.elements.get(*g) {
+                pts.extend(mb.corners());
+            }
+        }
+    }
+    if pts.is_empty() {
+        let [x, y] = sys.at.unwrap_or([0.0, 0.0]);
+        z = Some((0.0, 300.0));
+        let at = P2(x, y);
+        pts.extend(
+            [at + P2(-300.0, -300.0), at + P2(300.0, -300.0), at + P2(300.0, 300.0), at + P2(-300.0, 300.0)]
+                .into_iter()
+                .map(|q| [q.0, q.1, 0.0]),
+        );
+    }
+    let first = *pts.first()?;
+    let (mut lo, mut hi) = (first, first);
+    for p in &pts {
+        for i in 0..3 {
+            lo[i] = lo[i].min(p[i]);
+            hi[i] = hi[i].max(p[i]);
+        }
+    }
+    if let Some((bottom, top)) = z {
+        lo[2] = lo[2].min(bottom);
+        hi[2] = hi[2].max(top);
+    }
+    // A point or a line still needs a box a person can see: at least a hand's width each way.
+    for i in 0..3 {
+        if hi[i] - lo[i] < 100.0 {
+            let mid = (lo[i] + hi[i]) / 2.0;
+            lo[i] = mid - 50.0;
+            hi[i] = mid + 50.0;
+        }
+    }
+    Some((lo, hi))
+}
+
+/// The triangles of a framing system's contour: thin rods along the dashed box through `lo` and `hi`.
+fn system_solids(m: &Model, owner: Id, sys: &crate::model::FramingSystem) -> Vec<Solid> {
+    let Some((lo, hi)) = system_box(m, sys) else { return Vec::new() };
+    let color = Rgb(72, 120, 190);
+    let mut tris = Vec::new();
+    let corners = [
+        [lo[0], lo[1], lo[2]],
+        [hi[0], lo[1], lo[2]],
+        [hi[0], hi[1], lo[2]],
+        [lo[0], hi[1], lo[2]],
+        [lo[0], lo[1], hi[2]],
+        [hi[0], lo[1], hi[2]],
+        [hi[0], hi[1], hi[2]],
+        [lo[0], hi[1], hi[2]],
+    ];
+    for (a, b) in [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)] {
+        let (a, b) = (corners[a], corners[b]);
+        // Four dashes an edge, each with a gap after it.
+        for k in 0..4 {
+            let t0 = k as f64 / 4.0;
+            let t1 = t0 + 0.6 / 4.0;
+            let p = std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t0);
+            let q = std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t1);
+            tris.extend(rod_triangles(p, q, 7.0));
+        }
+    }
+    vec![Solid::Mesh { owner, color, tex: 0, tris, caps: 0, round: false, shared: false, cut: false, vis: 0 }]
+}
+
+/// A square rod of radius `r` between two points, as triangles.
+fn rod_triangles(a: P3, b: P3, r: f64) -> Vec<[P3; 3]> {
+    let axis = unit(sub(b, a));
+    let up = if axis[2].abs() > 0.9 { [0.0, 1.0, 0.0] } else { [0.0, 0.0, 1.0] };
+    let w = unit(cross(up, axis));
+    let d = cross(axis, w);
+    let mut c = [[0.0; 3]; 8];
+    for (i, p) in [a, b].into_iter().enumerate() {
+        for (k, (sw, sd)) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].into_iter().enumerate() {
+            c[i * 4 + k] =
+                [p[0] + w[0] * r * sw + d[0] * r * sd, p[1] + w[1] * r * sw + d[1] * r * sd, p[2] + w[2] * r * sw + d[2] * r * sd];
+        }
+    }
+    box_triangles(&c)
+}
+
 fn plan(face: &[P3]) -> Vec<P2> {
     face.iter().map(|p| P2(p[0], p[1])).collect()
 }
@@ -1804,12 +1932,29 @@ fn solids_in_with(
                 }
             }
             // A bar: a tube along each straight piece of its path, cut by a section as a round run is.
+            // A framing system: its dashed contour in 3D, as a thin wire box round what it owns.
+            Element::FramingSystem(sys) => out.extend(system_solids(m, id, sys)),
             Element::Rebar(rb) => {
                 let base = m.elevation(rb.level);
                 let path: Vec<P3> = rb.path.iter().map(|q| [q[0], q[1], q[2] + base]).collect();
                 for (tris, caps) in crate::rebar::tubes(&path, rb.diameter) {
                     out.push(Solid::Mesh { owner: id, color: REBAR, tex: 0, tris, caps, round: true, shared: false, cut: true, vis: 0 });
                 }
+            }
+            // A framing member: its box, from the axis and its section's two directions.
+            Element::FramingMember(mb) => {
+                let color = m.materials.get(&mb.material).map_or(STRUCTURE, |x| Rgb(x.color[0], x.color[1], x.color[2]));
+                out.push(Solid::Mesh {
+                    owner: id,
+                    color,
+                    tex: skin(m, &mb.material),
+                    tris: box_triangles(&mb.corners()),
+                    caps: 0,
+                    round: false,
+                    shared: false,
+                    cut: true,
+                    vis: 0,
+                });
             }
             // Lofted, a skin of triangles from the footprint to the top outline.
             Element::Mass(ms) if ms.lofted() => {

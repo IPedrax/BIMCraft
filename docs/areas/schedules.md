@@ -35,6 +35,12 @@ each framed wall, floor and roof, worked out as it is read and pointing at its h
 sawn, `38 x 89`; plies before it, `2 x 38 x 184`), Length (the cut length to the mm), Stock Length (0 where it is longer than
 every stock length of its framing type), Level, Key and Count. Grouped by Role, Section and Length with Count, it is the cut list
 ([structure and MEP](structure-and-mep.md#wood-framing)).
+
+`structuralframing` schedules the members a plugin materialized (`framing_members`), apart from the computed `framingmember`
+category above: a row for each `Element::FramingMember` with Host, Host Type, System (the system's GUID), Role, Section,
+Length, Volume, Mass, Key, Level and Count. Grouped by Role, Section and Length it is the cut list of what is in the model;
+on the computed framing it says nothing. `mass_kg` is empty where the member has no density. CSV and XLSX go through
+the same `path` as every other schedule.
 A table goes to a file as CSV (`schedule::to_csv`, text a spreadsheet would read as a formula guarded with `'`) or, for a path
 ending `.xlsx`, as a workbook of one sheet (`schedule::to_xlsx` over `xlsx.rs`, which writes the parts and the zip by hand on
 `flate2`): headings in bold, numbers as numbers so they sum, text as inline strings, which a spreadsheet never takes for a formula.

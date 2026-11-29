@@ -806,6 +806,57 @@ fn cut_outlines(m: &Model, elements: &[(Id, &Element)], z: f64, look: &Look, ind
         .collect()
 }
 
+/// Where a framing system starts: the corner its grips gave it, else its outline's first point, else its plan point. Drawn as
+/// the small faint cross that marks its own origin, as the project's origins are marked.
+fn system_origin(sys: &crate::model::FramingSystem) -> Option<P2> {
+    sys.envelope
+        .map(|[lo, _]| P2(lo[0], lo[1]))
+        .or_else(|| sys.outline.as_ref().and_then(|o| o.first().copied()))
+        .or_else(|| sys.at.map(|[x, y]| P2(x, y)))
+}
+
+/// A framing system's plan contour and whether it closes: its `envelope`, its `outline`, its host's outline, its path or the
+/// box round its members. A system with none of these has no contour yet and is not drawn.
+fn system_outline(m: &Model, sys: &crate::model::FramingSystem, index: Option<&walls::Index>) -> (Vec<P2>, bool) {
+    if let Some([lo, hi]) = sys.envelope {
+        let (x0, y0) = (lo[0], lo[1]);
+        let (x1, y1) = (hi[0], hi[1]);
+        return (vec![P2(x0, y0), P2(x1, y0), P2(x1, y1), P2(x0, y1)], true);
+    }
+    if let Some(outline) = &sys.outline
+        && outline.len() >= 3
+    {
+        return (outline.clone(), true);
+    }
+    if let Some(host) = sys.host.and_then(|g| m.elements.id(g)) {
+        match m.elements.get(host) {
+            Some(Element::Wall(_)) => return (walls::outline_in(m, host, index), true),
+            Some(Element::Floor(f)) => return (f.boundary.clone(), true),
+            Some(Element::Roof(r)) => return (m.roof_outline(r), true),
+            Some(Element::Ceiling(c)) => return (c.boundary.clone(), true),
+            _ => {}
+        }
+    }
+    if let Some([a, b]) = sys.path {
+        return (vec![a, b], false);
+    }
+    let mut pts = Vec::new();
+    for g in &sys.members {
+        if let Some(Element::FramingMember(mb)) = m.elements.get(*g) {
+            pts.extend(mb.corners().iter().map(|p| P2(p[0], p[1])));
+        }
+    }
+    if pts.len() >= 3 {
+        let hull = geom::hull(pts);
+        if hull.len() >= 3 {
+            return (hull, true);
+        }
+    }
+    // A system with no contour yet — none drawn, no host, no members — has no dashed box to show: its contour is still to be
+    // drawn, as when it is made. Its Properties and the Project Browser still select it.
+    (Vec::new(), false)
+}
+
 /// What a column (a structural one, a footing) or a run (a beam, a strip footing) `id` of `e` takes in plan, and the
 /// heights it reaches: its outline, its bottom and its top. A run's outline is its joined one, through `index`, as a
 /// wall's is in a plan.
@@ -939,6 +990,7 @@ fn plan_candidates<'a>(
     out.extend(tags_of_level(m, &lookup, level));
     out.extend(lookup.rare("column"));
     out.extend(lookup.rare("structuralcolumn"));
+    out.extend(lookup.rare("framingsystem"));
     out
 }
 
@@ -1000,6 +1052,7 @@ fn plan_filter<'a>(
             | Element::RepeatingDetail(_) => m.annotation_in(e, key),
             // A model group draws nothing of its own: its members are drawn as themselves.
             Element::ModelGroup(_) => false,
+            Element::FramingMember(mb) => reaches(mb.start[2].min(mb.end[2]), mb.start[2].max(mb.end[2])),
             _ if e.column().is_some() => stands(m, *id, e, None).is_none_or(|(_, bottom, top)| reaches(bottom, top)),
             _ if e.run().is_some() => m.run_geom(e).is_none_or(|g| {
                 let (bottom, top) = g.z_span();
@@ -4349,6 +4402,40 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
                 }
             }
             Element::PropertyLine(pl) if pl.level == level => property_outline(&mut d, pl),
+            // A framing member: its section where the cut plane passes through it, else what it covers in plan. A materialized
+            // member is a real beam, so its outline is solid: the dashed line in a plan is a framing system's contour, not its
+            // members.
+            Element::FramingMember(mb) => {
+                let cut = mb.cut_at(range.cut);
+                if cut.len() >= 3 {
+                    // A light fill makes its section pickable inside a wall's poché, which a line alone would not.
+                    d.fill(std::slice::from_ref(&cut), PAPER);
+                    d.line(&cut, BY_CATEGORY, INK, true);
+                } else {
+                    let hull = geom::hull(mb.corners().iter().map(|p| P2(p[0], p[1])).collect());
+                    if hull.len() >= 3 {
+                        // Whatever a plan shows of a member is a solid line: the dashed line is a framing system's contour, not
+                        // its members.
+                        d.line(&hull, BY_CATEGORY, INK, true);
+                    }
+                }
+            }
+            // A framing system has no body of its own: its dashed contour says where it is, even when it is empty.
+            Element::FramingSystem(sys) => {
+                let (ring, closed) = system_outline(m, sys, index);
+                if ring.len() >= 2 {
+                    d.dashed(&ring, Pen::MEDIUM, INK, closed);
+                }
+                // Its own origin, a small faint cross: annotation-sized, not a line of its contour, and picked with it.
+                if let Some(origin) = system_origin(sys) {
+                    let (x, y) = d.view.px(origin);
+                    let from = d.prims.len();
+                    let arm = 4.0;
+                    d.stroke(vec![(x - arm, y), (x + arm, y)], Pen::HAIRLINE, FAINT, None, false);
+                    d.stroke(vec![(x, y - arm), (x, y + arm)], Pen::HAIRLINE, FAINT, None, false);
+                    d.grow(from, (x, y));
+                }
+            }
             // A toposolid: its boundary, the lines where its top crosses each contour height, and its type's surface.
             Element::Toposolid(t) if t.level == level || toposolid_seen(m, t, &range).is_some() => {
                 d.owner = Some(id);

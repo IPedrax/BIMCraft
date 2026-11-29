@@ -699,7 +699,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
         &[
             (msg!("Host"), Kind::Number, From::Ref("host")),
             (msg!("Host Type"), Kind::Text, From::Key("host_type")),
-            (msg!("Framing Type"), Kind::Text, From::Key("framing_type")),
+            (msg!("Framing Rule"), Kind::Text, From::Key("framing_type")),
             (msg!("Role"), Kind::Text, From::Key("role")),
             (msg!("Section"), Kind::Text, From::Key("section")),
             LENGTH,
@@ -710,6 +710,23 @@ const OWN: &[(&str, usize, &[Own])] = &[
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
+        ],
+    ),
+    (
+        "structuralframing",
+        10,
+        &[
+            (msg!("Host"), Kind::Number, From::Ref("host")),
+            (msg!("Host Type"), Kind::Text, From::Key("host_type")),
+            SYSTEM,
+            (msg!("Role"), Kind::Text, From::Key("role")),
+            (msg!("Section"), Kind::Text, From::Key("section")),
+            LENGTH,
+            (msg!("Volume"), Kind::Number, From::Key("volume_m3")),
+            (msg!("Mass"), Kind::Number, From::Key("mass_kg")),
+            (msg!("Key"), Kind::Text, From::Key("key")),
+            LEVEL,
+            COUNT,
         ],
     ),
     ("level", 2, &[("Elevation", Kind::Length, From::Key("elevation_shown")), NAME, COUNT]),
@@ -1399,6 +1416,10 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
         .collect();
     let kind_of = |n: &str| formulas.get(n).map(|(_, k)| *k).or_else(|| available.iter().find(|(a, _)| a == n).map(|(_, k)| *k));
     let sort: Vec<(&str, bool)> = match (sc.sort.is_empty(), sc.grouped, fields.first()) {
+        // A framing schedule grouped with no sort fields is the cut list: one row per role, section and length.
+        (true, true, Some(_)) if cat == "structuralframing" => {
+            vec![("Role", false), ("Section", false), ("Length", false)]
+        }
         (true, false, Some(first)) => vec![(first.name.as_str(), false)],
         _ => sc.sort.iter().map(|s| (s.field.as_str(), s.descending)).collect(),
     };
