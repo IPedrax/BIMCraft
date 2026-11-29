@@ -904,10 +904,11 @@ impl BimApp {
             );
             if framing && self.framing_after_sketch {
                 self.framing_after_sketch = false;
-                // The same path as Edit Type on a selected Framing System: its Framing System Type's Type Properties.
+                // The system's own dialog, where its Framing Rule and sections are chosen; OK lays its members. Its type
+                // may have no name yet (a manual system has none), so Type Properties is not the place.
                 if let Of::Edit(fid) = of {
                     self.selection = vec![fid];
-                    self.edit_type();
+                    self.open_framing_system();
                 }
             }
         }
