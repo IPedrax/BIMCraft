@@ -347,8 +347,8 @@ msgid "Frame Width"
 msgstr "Ancho del marco"
 
 #: crates/core/src/schedule.rs:702
-msgid "Framing Rule"
-msgstr ""
+msgid "Framing Type"
+msgstr "Tipo de entramado"
 
 #: crates/core/src/fixtures.rs:265
 msgid "Gate Valve"
@@ -1139,5 +1139,5 @@ msgstr "espacial"
 #~ msgid "wc"
 #~ msgstr "sanitario"
 #: crates/core/src/schedule.rs:702
-#~ msgid "Framing Type"
-#~ msgstr "Tipo de entramado"
+#~ msgid "Framing Rule"
+#~ msgstr ""

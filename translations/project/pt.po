@@ -347,8 +347,8 @@ msgid "Frame Width"
 msgstr "Largura do batente"
 
 #: crates/core/src/schedule.rs:702
-msgid "Framing Rule"
-msgstr ""
+msgid "Framing Type"
+msgstr "Tipo de estrutura de madeira"
 
 #: crates/core/src/fixtures.rs:265
 msgid "Gate Valve"
@@ -1139,5 +1139,5 @@ msgstr "espacial"
 #~ msgid "wc"
 #~ msgstr "sanitário"
 #: crates/core/src/schedule.rs:702
-#~ msgid "Framing Type"
-#~ msgstr "Tipo de estrutura de madeira"
+#~ msgid "Framing Rule"
+#~ msgstr ""

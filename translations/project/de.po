@@ -346,7 +346,7 @@ msgid "Frame Width"
 msgstr "Rahmenbreite"
 
 #: crates/core/src/schedule.rs:702
-msgid "Framing Rule"
+msgid "Framing Type"
 msgstr ""
 
 #: crates/core/src/fixtures.rs:265
@@ -1138,5 +1138,5 @@ msgstr ""
 #~ msgid "wc"
 #~ msgstr "wc"
 #: crates/core/src/schedule.rs:702
-#~ msgid "Framing Type"
+#~ msgid "Framing Rule"
 #~ msgstr ""

@@ -8133,7 +8133,6 @@ msgstr ""
 msgid "Framing Members"
 msgstr ""
 
-#: crates/core/src/schedule.rs:702
 #: crates/ui-egui/src/framing_ui.rs:813
 #: crates/ui-egui/src/framing_ui.rs:868
 #: crates/ui-egui/src/properties.rs:1573
@@ -8158,6 +8157,10 @@ msgstr ""
 
 #: crates/ui-egui/src/browser.rs:803
 msgid "Framing Systems"
+msgstr ""
+
+#: crates/core/src/schedule.rs:702
+msgid "Framing Type"
 msgstr ""
 
 #: crates/ui-egui/src/framing_ui.rs:474

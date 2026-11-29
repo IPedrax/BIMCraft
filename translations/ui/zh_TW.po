@@ -8133,7 +8133,6 @@ msgstr ""
 msgid "Framing Members"
 msgstr ""
 
-#: crates/core/src/schedule.rs:702
 #: crates/ui-egui/src/framing_ui.rs:813
 #: crates/ui-egui/src/framing_ui.rs:868
 #: crates/ui-egui/src/properties.rs:1573
@@ -8158,6 +8157,10 @@ msgstr ""
 
 #: crates/ui-egui/src/browser.rs:803
 msgid "Framing Systems"
+msgstr ""
+
+#: crates/core/src/schedule.rs:702
+msgid "Framing Type"
 msgstr ""
 
 #: crates/ui-egui/src/framing_ui.rs:474
@@ -24744,6 +24747,9 @@ msgctxt "side"
 msgid "Top"
 msgstr "上"
 
+#: crates/ui-egui/src/structure.rs:210
+#~ msgid "A curtain wall isn't framed: select a wall of a layered type."
+#~ msgstr ""
 #: crates/ui-egui/src/codes.rs:641
 #~ msgid "A name of your own"
 #~ msgstr ""
@@ -24860,8 +24866,8 @@ msgstr "上"
 #: crates/ui-egui/src/editor/document.rs:677
 #~ msgid "Filled Region: click its ring's corners, then its first corner again or Enter"
 #~ msgstr ""
-#: crates/core/src/schedule.rs:702
-#~ msgid "Framing Type"
+#: crates/ui-egui/src/structure.rs:140
+#~ msgid "Frame: the selected wall's type in Type Properties, where its Framing is set for every wall of it; with floors or roofs selected, they're framed"
 #~ msgstr ""
 #: crates/ui-egui/src/browser.rs:825
 #: crates/ui-egui/src/editor/document.rs:459
@@ -24966,6 +24972,9 @@ msgstr "上"
 #~ msgstr "另存為…"
 #: crates/ui-egui/src/editor/options.rs:16
 #~ msgid "Scale with View"
+#~ msgstr ""
+#: crates/ui-egui/src/structure.rs:220
+#~ msgid "Select a wall to frame its type, or the floors or roofs to frame first."
 #~ msgstr ""
 #: crates/ui-egui/src/shortcuts.rs:459
 #~ msgid "Select an action to assign."
@@ -25138,13 +25147,4 @@ msgstr "上"
 #~ msgstr ""
 #: crates/ui-egui/src/properties.rs:2918
 #~ msgid "⚠ Layer shallower than target"
-#~ msgstr ""
-#: crates/ui-egui/src/structure.rs:210
-#~ msgid "A curtain wall isn't framed: select a wall of a layered type."
-#~ msgstr ""
-#: crates/ui-egui/src/structure.rs:140
-#~ msgid "Frame: the selected wall's type in Type Properties, where its Framing is set for every wall of it; with floors or roofs selected, they're framed"
-#~ msgstr ""
-#: crates/ui-egui/src/structure.rs:220
-#~ msgid "Select a wall to frame its type, or the floors or roofs to frame first."
 #~ msgstr ""
