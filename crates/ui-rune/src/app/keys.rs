@@ -137,8 +137,9 @@ impl App {
                 true
             }
             // A dialog of its own, as Find opens it, not the generic form; what stops it opening is said in the status bar.
-            "quantities" | "steel_list" | "cut_plan" => {
+            "reinforce" | "quantities" | "steel_list" | "cut_plan" => {
                 self.open_discipline(match id {
+                    "reinforce" => Kind::Reinforce,
                     "steel_list" => Kind::SteelList,
                     "cut_plan" => Kind::CutPlan,
                     _ => Kind::Materials,
@@ -177,10 +178,6 @@ impl App {
             }
             "Zoom to Fit" => {
                 self.zoom_fit();
-                true
-            }
-            "Reinforce" => {
-                self.open_discipline(Kind::Reinforce);
                 true
             }
             "Create Similar" => self.create_similar(),
