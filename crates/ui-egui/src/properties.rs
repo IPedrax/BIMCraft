@@ -1155,7 +1155,8 @@ pub(crate) struct TypeDialog {
     pub(crate) room: Option<RoomRows>,
     /// A framing type's own: its spacing, plates, openings, joins, material and stock.
     pub(crate) framing: Option<FramingRows>,
-    /// A wall type's framing type, as picked and as it was ("" for none): every wall of the type is framed with it.
+    /// A wall's, floor's or roof's framing type, as picked and as it was ("" for none): every element of the type is framed
+    /// with it.
     pub(crate) wall_framing: Option<(String, String)>,
     /// A framing type's dialog opened from a wall type's Framing: that wall type, which OK frames with the type shown.
     pub(crate) framing_for: Option<String>,
@@ -1766,8 +1767,13 @@ impl TypeDialog {
             framing_for: None,
             system: (category == "framingsystem").then(|| SystemRows::new(m, &name_of)),
             back: None,
-            wall_framing: (category == "wall" && curtain.is_none()).then(|| {
-                let now = m.types.wall.get(&name_of).and_then(|t| t.framing.clone()).unwrap_or_default();
+            wall_framing: (matches!(category, "wall" | "floor" | "roof") && curtain.is_none()).then(|| {
+                let now = match category {
+                    "wall" => m.types.wall.get(&name_of).and_then(|t| t.framing.clone()),
+                    "floor" => m.types.floor.get(&name_of).and_then(|t| t.framing.clone()),
+                    _ => m.types.roof.get(&name_of).and_then(|t| t.framing.clone()),
+                }
+                .unwrap_or_default();
                 (now.clone(), now)
             }),
             project,
@@ -1849,12 +1855,24 @@ impl TypeDialog {
         if let Some(on) = self.auto_rotation {
             p["auto_rotation"] = json!(on);
         }
-        // A wall type's framing: only with a layer marked framed for its members.
+        // A layered type's framing: a wall's needs a Framed Structure layer; a floor's or a roof's a Structure layer, or a
+        // simple type whose thickness makes one.
         if let Some((now, was)) = &self.wall_framing
             && (copy || now != was)
         {
-            if !now.is_empty() && !self.layers.iter().any(|l| l.4 && l.0 == Function::Structure) {
-                return Err(t("Framing: mark a Structure layer Framed for the members to stand in").to_string());
+            let wall = self.category == "wall";
+            let stands = if wall {
+                self.layers.iter().any(|l| l.4 && l.0 == Function::Structure)
+            } else {
+                self.layers.is_empty() || self.layers.iter().any(|l| l.0 == Function::Structure)
+            };
+            if !now.is_empty() && !stands {
+                let why = if wall {
+                    t("Framing: mark a Structure layer Framed for the members to stand in")
+                } else {
+                    t("Framing: a Structure layer is needed for the members to stand in")
+                };
+                return Err(why.to_string());
             }
             p["framing"] = if now.is_empty() { Value::Null } else { json!(now) };
         }
@@ -4245,11 +4263,15 @@ impl BimApp {
                         if let Some(system) = &mut d.system {
                             system.rows(tb, g, &model, &materials);
                         }
-                        // A wall type's framing: every wall of it framed with the type picked, in the layer marked Framed.
+                        // A wall's, floor's or roof's framing: every element of the type framed with the type picked, in the
+                        // layer marked Framed (a wall's must be marked; a floor's and a roof's fall back to the thickest).
                         if g == "Construction"
                             && let Some((now, _)) = &mut d.wall_framing
                         {
+                            let wall = d.category == "wall";
                             let marked = d.layers.iter().any(|l| l.4 && l.0 == Function::Structure);
+                            let stands = d.layers.is_empty() || d.layers.iter().any(|l| l.0 == Function::Structure);
+                            let can_pick = if wall { marked || !now.is_empty() } else { stands };
                             tb.row(t("Framing"), |ui, l| {
                                 let none = t("None").to_string();
                                 let missing = bimcraft_core::framing::PRESETS.into_iter().filter(|n| !model.types.framing.contains_key(*n));
@@ -4260,14 +4282,18 @@ impl BimApp {
                                 let shown = if now.is_empty() { none.clone() } else { now.clone() };
                                 let tall = ui.spacing().interact_size.y;
                                 let wide = (ui.available_width() - tall - 4.0).max(40.0);
-                                ui.add_enabled_ui(marked || !now.is_empty(), |ui| {
+                                ui.add_enabled_ui(can_pick, |ui| {
                                     let picked = ui.allocate_ui(vec2(wide, tall), |ui| combo(ui, (0, "wall-type-framing"), l, &shown, &options)).inner;
                                     if let Some(n) = picked {
                                         *now = if n == none { String::new() } else { n };
                                     }
                                 })
                                 .response
-                                .on_disabled_hover_text(t("Tick Framed on a Structure layer below to frame this type"));
+                                .on_disabled_hover_text(if wall {
+                                    t("Tick Framed on a Structure layer below to frame this type")
+                                } else {
+                                    t("A Structure layer is needed for the framing to stand in")
+                                });
                                 let edit = t("Edit Framing Type");
                                 let known = model.types.framing.contains_key(now.as_str());
                                 let r = ui.add_enabled(known, Button::new("…").min_size(vec2(tall, tall)));

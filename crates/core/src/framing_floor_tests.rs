@@ -489,7 +489,7 @@ fn a_framed_floor_undoes_redoes_and_reopens_by_its_framing_types_guid() {
     let mut s = Session::new();
     let id = cabin(&mut s);
     let framed = |s: &Session| match s.model.elements.get(id) {
-        Some(crate::model::Element::Floor(f)) => (f.framing.clone(), f.framing_angle),
+        Some(crate::model::Element::Floor(f)) => (s.model.floor_framing(f).cloned(), f.framing_angle),
         _ => (None, None),
     };
     assert_eq!(framed(&s), (Some("Cabin Floor".into()), Some(90.0)));
@@ -501,7 +501,7 @@ fn a_framed_floor_undoes_redoes_and_reopens_by_its_framing_types_guid() {
     let file: Value = serde_json::from_str(&text).unwrap();
     let guid = s.model.library.guid(&Kind::Type("framing".into()), "Cabin Floor").unwrap();
     let held = file["elements"].as_object().unwrap().values().find(|e| e["guid"] == json!(s.model.guid(id).to_string())).unwrap();
-    assert_eq!(held["framing"], json!(guid.to_string()), "a file holds the type's GUID");
+    assert_eq!(file["types"]["floor"]["2x8 Floor"]["framing"], json!(guid.to_string()), "the type holds its framing type's GUID");
     assert_eq!(held["framing_angle"], json!(90.0));
     let (m, left_out) = Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
@@ -510,7 +510,7 @@ fn a_framed_floor_undoes_redoes_and_reopens_by_its_framing_types_guid() {
     run(&mut s, "rename_type", json!({"category": "framing", "type": "Cabin Floor", "name": "Floor 16"}));
     assert_eq!(framed(&s).0.as_deref(), Some("Floor 16"));
     assert!(s.execute("delete_type", &json!({"category": "framing", "type": "Floor 16"})).unwrap_err().contains("used 1 time"));
-    run(&mut s, "modify", json!({"id": id, "framing": null}));
+    run(&mut s, "unframe", json!({"id": id}));
     assert!(s.execute("framing", &json!({"id": id})).unwrap_err().contains("isn't framed"));
     run(&mut s, "modify", json!({"id": id, "framing": "Floor 16", "framing_angle": 0}));
     run(&mut s, "unframe", json!({"id": id}));

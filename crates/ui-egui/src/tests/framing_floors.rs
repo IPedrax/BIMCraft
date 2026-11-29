@@ -275,3 +275,22 @@ fn floor_framing_screenshots() {
         save(&mut h, "typeprops");
     }
 }
+
+#[test]
+fn a_floor_type_frames_every_floor_of_it_from_its_type_properties() {
+    let mut h = app(&with_type());
+    let floor = ids(&h, "floor")[0];
+    select(&mut h, &[floor]);
+    press(&mut h, "Edit Type");
+    choose(&mut h, "Framing", "2x4 @ 406");
+    press(&mut h, "OK");
+    assert_eq!(field(&h, floor, "framing"), json!("2x4 @ 406"), "{}", h.state().status.text);
+    let t = &h.state().session.model.types.floor["2x8 Floor"];
+    assert_eq!(t.framing.as_deref(), Some("2x4 @ 406"), "the type holds the framing type");
+    // None on the type takes it off every floor of it.
+    press(&mut h, "Edit Type");
+    choose(&mut h, "Framing", "None");
+    press(&mut h, "OK");
+    assert_eq!(field(&h, floor, "framing"), Value::Null, "{}", h.state().status.text);
+    assert!(h.state().session.model.types.floor["2x8 Floor"].framing.is_none());
+}

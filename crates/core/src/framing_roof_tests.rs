@@ -381,21 +381,22 @@ fn a_framed_roof_is_saved_by_its_framing_types_guid_renamed_with_it_kept_from_de
     let mut s = Session::new();
     let (id, _) = cabin(&mut s, json!({}));
     let framed = |s: &Session| match s.model.elements.get(id) {
-        Some(crate::model::Element::Roof(r)) => r.framing.clone(),
+        Some(crate::model::Element::Roof(r)) => s.model.roof_framing(r).cloned(),
         _ => None,
     };
     let text = s.model.to_json().unwrap();
     let file: Value = serde_json::from_str(&text).unwrap();
     let guid = s.model.library.guid(&Kind::Type("framing".into()), "Cabin Roof").unwrap();
     let held = file["elements"].as_object().unwrap().values().find(|e| e["guid"] == json!(s.model.guid(id).to_string())).unwrap();
-    assert_eq!(held["framing"], json!(guid.to_string()), "a file holds the type's GUID");
+    let _ = held;
+    assert_eq!(file["types"]["roof"]["2x10 Roof"]["framing"], json!(guid.to_string()), "the type holds its framing type's GUID");
     let (m, left_out) = crate::model::Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(crate::framing::roof::roof(&m, id), crate::framing::roof::roof(&s.model, id));
     run(&mut s, "rename_type", json!({"category": "framing", "type": "Cabin Roof", "name": "Roof 2x10"}));
     assert_eq!(framed(&s).as_deref(), Some("Roof 2x10"));
     assert!(s.execute("delete_type", &json!({"category": "framing", "type": "Roof 2x10"})).unwrap_err().contains("used 1 time"));
-    run(&mut s, "modify", json!({"id": id, "framing": null}));
+    run(&mut s, "unframe", json!({"id": id}));
     assert!(s.execute("framing", &json!({"id": id})).unwrap_err().contains("isn't framed"));
     run(&mut s, "modify", json!({"id": id, "framing": "Roof 2x10"}));
     let path = std::env::temp_dir().join(format!("bimcraft-roof-framing-insert-{}.bimc", std::process::id()));

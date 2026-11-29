@@ -418,7 +418,8 @@ times as thick as they are so a 2x is no hairline, a 60 mm stud still thicker th
 jacks, cut across its rough opening. Each kind is named in small text outside the wall, over or under it, a thin leader to one of
 its members (`framing_diagram::labels`, picked so they spread along the wall). A click on one, or on its name (or on an opening),
 lights the rows that build it in the list and scrolls to them (`typeprops::Table::light`). A floor's and a roof's Properties keep Framing under
-Structural. The Project Browser lists framing types
+Structural, and its Type Properties keep the same row under Construction, where it frames every floor or roof of the type unless the
+element's own Framing overrides it (`type {category: floor|roof, name, framing}`). The Project Browser lists framing types
 under Families, a click opens one's Type Properties and its right-click menu deletes one nothing uses.
 
 #### Members edited one by one

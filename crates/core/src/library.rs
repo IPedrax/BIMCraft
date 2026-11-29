@@ -1726,8 +1726,12 @@ impl Model {
         for l in t.wall.values_mut().filter_map(|x| x.curtain.as_mut()) {
             l.names_mut(f);
         }
-        // A wall type's framing type.
+        // A wall type's framing type, and a floor's or a roof's.
         for framing in t.wall.values_mut().filter_map(|x| x.framing.as_mut()) {
+            f(&Kind::Type("framing".into()), framing);
+        }
+        for framing in t.floor.values_mut().filter_map(|x| x.framing.as_mut()).chain(t.roof.values_mut().filter_map(|x| x.framing.as_mut()))
+        {
             f(&Kind::Type("framing".into()), framing);
         }
         let mullions = t.mullion.values_mut().chain(t.corner_mullion.values_mut()).map(|x| &mut x.material);

@@ -5018,6 +5018,8 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 .fold(m.elevation(r.level) + r.offset, f64::max);
             let outline = m.roof_outline(r);
             extra.insert("ridge".into(), json!(hundredth(ridge)));
+            // Its framing type's name, its own or its type's.
+            extra.insert("framing".into(), json!(m.roof_framing(r)));
             extra.insert("thickness".into(), json!(m.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness)));
             planar_quantities(m, id, &mut extra);
             extra.insert("outline".into(), json!(outline.into_iter().map(micron).collect::<Vec<_>>()));
@@ -5071,6 +5073,8 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Floor(f) => {
             planar_quantities(m, id, &mut extra);
             extra.insert("thickness".into(), json!(m.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness)));
+            // Its framing type's name, its own or its type's.
+            extra.insert("framing".into(), json!(m.floor_framing(f)));
             // How high its top is, at its lowest and its highest, its shape's points too.
             extra.insert("top".into(), top_range(m, f));
             // Where its top's model pattern starts and how far it's turned: shown at their defaults too, to be set by modify.
@@ -20852,14 +20856,27 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         "floor" => {
             let (thickness, layers) =
                 layered(c, p, m.types.floor.get(&name).map(|t| (t.thickness, t.layers.as_slice())), thickness, &need)?;
-            let t = FloorType { thickness, layers: with_structure(thickness, layers) };
+            let framing = match p.get("framing") {
+                None => m.types.floor.get(&name).and_then(|t| t.framing.clone()),
+                Some(Value::Null) => None,
+                Some(Value::String(f)) => {
+                    if !m.types.framing.contains_key(f)
+                        && let Some(preset) = crate::framing::preset(m, f)
+                    {
+                        m.types.framing.insert(f.clone(), preset);
+                    }
+                    Some(f.clone())
+                }
+                Some(_) => return Err(bad(c, "`framing` is a framing type's name, or null for none")),
+            };
+            let t = FloorType { thickness, layers: with_structure(thickness, layers), framing };
             m.types.floor.insert(name.clone(), t.clone());
             json!(t)
         }
         "toposolid" => {
             let (thickness, layers) =
                 layered(c, p, m.types.toposolid.get(&name).map(|t| (t.thickness, t.layers.as_slice())), thickness, &need)?;
-            let t = FloorType { thickness, layers };
+            let t = FloorType { thickness, layers, framing: None };
             m.types.toposolid.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -20931,7 +20948,20 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         }
         "roof" => {
             let (thickness, layers) = layered(c, p, m.types.roof.get(&name).map(|t| (t.thickness, t.layers.as_slice())), thickness, &need)?;
-            let t = RoofType { thickness, layers: with_structure(thickness, layers) };
+            let framing = match p.get("framing") {
+                None => m.types.roof.get(&name).and_then(|t| t.framing.clone()),
+                Some(Value::Null) => None,
+                Some(Value::String(f)) => {
+                    if !m.types.framing.contains_key(f)
+                        && let Some(preset) = crate::framing::preset(m, f)
+                    {
+                        m.types.framing.insert(f.clone(), preset);
+                    }
+                    Some(f.clone())
+                }
+                Some(_) => return Err(bad(c, "`framing` is a framing type's name, or null for none")),
+            };
+            let t = RoofType { thickness, layers: with_structure(thickness, layers), framing };
             m.types.roof.insert(name.clone(), t.clone());
             json!(t)
         }

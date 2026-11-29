@@ -112,14 +112,14 @@ pub(crate) fn shares(m: &Model, r: &Roof) -> Vec<f64> {
 /// Roof `r`'s structure layer, where it is framed and can be: its members stand in it, and its own solid there is drawn only
 /// where a view hides Roofs > Framing.
 pub(crate) fn framed(m: &Model, r: &Roof) -> Option<(usize, [f64; 2])> {
-    r.framing.as_ref()?;
+    m.roof_framing(r)?;
     check(m, r).ok()?;
     structure(m, r)
 }
 
 /// The material framed roof `r`'s framing type names for its members, if it names one: else they're its structure layer's.
 pub(crate) fn material<'a>(m: &'a Model, r: &Roof) -> Option<&'a str> {
-    m.types.framing.get(r.framing.as_ref()?)?.material.as_deref()
+    m.types.framing.get(m.roof_framing(r)?)?.material.as_deref()
 }
 
 /// The piece of framed roof `r`'s slab over plan point `p` whose underside slopes as `g`: that underside, and how far the
@@ -255,7 +255,7 @@ fn seams(faces: &mut Vec<(usize, Vec<Vec<P2>>, Plane)>) {
 /// blocking no more than [`MAX_BLOCKS`] blocks. Nothing an opening, a support or a hip does is refused: what can't be framed
 /// is warned of.
 pub(crate) fn check(m: &Model, r: &Roof) -> Result<(), String> {
-    let Some(name) = &r.framing else { return Ok(()) };
+    let Some(name) = m.roof_framing(r) else { return Ok(()) };
     let t = m.types.framing.get(name).ok_or_else(|| {
         let names: Vec<&str> = m.types.framing.keys().map(String::as_str).collect();
         format!("framing type `{name}` doesn't exist (there are: {}); make it with `type` {{category: framing, name}}", names.join(", "))
@@ -312,7 +312,7 @@ struct Meeting {
 /// Roof `id`'s framing: none when it isn't a framed roof; an error when it can't be framed, as `Model::check` says.
 pub fn roof(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     let Some(Element::Roof(r)) = m.elements.get(id) else { return Ok(None) };
-    let Some(name) = &r.framing else { return Ok(None) };
+    let Some(name) = m.roof_framing(r) else { return Ok(None) };
     check(m, r)?;
     let (Some(t), Some((k, [f0, f1]))) = (m.types.framing.get(name), structure(m, r)) else { return Ok(None) };
     let layer = m.type_layers("roof", &r.type_name).get(k);
