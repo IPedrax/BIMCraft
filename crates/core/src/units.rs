@@ -716,11 +716,13 @@ pub struct FormatOptions {
 
 impl FormatOptions {
     /// The signs these options ask for, `fallback` standing in for the ones they leave out: a drawing label keeps its
-    /// own convention where the Length format says nothing.
+    /// own convention where the Length format says nothing. A format that sets any sign leaves zero plain unless it says
+    /// `signed`, so a box left unticked reads `0`.
     pub fn signs(&self, fallback: crate::dims::Signs) -> crate::dims::Signs {
+        let configured = self.positive.is_some() || self.zero.is_some() || self.suffix || self.text.is_some();
         crate::dims::Signs {
             positive: self.positive.unwrap_or(fallback.positive),
-            zero: self.zero.unwrap_or(fallback.zero),
+            zero: self.zero.unwrap_or(if configured { crate::dims::ZeroSign::Plain } else { fallback.zero }),
             suffix: self.suffix,
             text: self.text.clone(),
         }

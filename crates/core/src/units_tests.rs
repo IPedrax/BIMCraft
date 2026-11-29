@@ -162,7 +162,7 @@ fn a_suffix_sign_and_its_text_write_dutch_elevations_and_are_the_project_s() {
     // Spot elevations and level labels read it: 3000+P, 800-P, 0.
     let spot = Signs { positive: PositiveSign::Always, zero: ZeroSign::Signed, ..Signs::default() };
     let level = Signs { positive: PositiveSign::Never, zero: ZeroSign::Plain, ..Signs::default() };
-    assert_eq!(s.model.drawing_signs(spot), dutch.clone());
+    assert_eq!(s.model.drawing_signs(spot.clone()), dutch.clone());
     assert_eq!(s.model.drawing_signs(level.clone()), dutch.clone());
     assert_eq!(crate::dims::signed(Units::Millimetres, None, &dutch, 3000.0), "3000+P");
     assert_eq!(crate::dims::signed(Units::Millimetres, None, &dutch, -800.0), "800-P");
@@ -172,6 +172,11 @@ fn a_suffix_sign_and_its_text_write_dutch_elevations_and_are_the_project_s() {
     run(&mut s, json!({"format": {"quantity": "length", "positive": "always", "zero": "plain", "suffix": true, "text": "P"}}));
     assert_eq!(s.model.display.options(crate::units::Quantity::Length).text.as_deref(), Some("P"));
     assert_eq!(s.model.drawing_signs(level), dutch);
+    // A format that sets signs but leaves zero out reads a plain 0, even where a spot elevation's own convention is ±0.
+    run(&mut s, json!({"format": {"quantity": "length", "zero": null, "positive": "always", "suffix": true, "text": "P"}}));
+    let spot_signs = s.model.drawing_signs(spot);
+    assert_eq!(spot_signs.zero, ZeroSign::Plain);
+    assert_eq!(crate::dims::signed(Units::Millimetres, None, &spot_signs, 0.0), "0");
     // A misspelled suffix or a two-line text is refused and changes nothing.
     let before = std::sync::Arc::clone(&s.model);
     for bad in [
