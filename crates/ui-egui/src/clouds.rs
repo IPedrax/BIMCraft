@@ -360,26 +360,58 @@ impl BimApp {
         }
         let elsewhere = self.session.indexes_elsewhere();
         let Some(first) = elsewhere.first() else { return };
-        let folder = first.path.parent().map_or_else(String::new, |d| d.to_string_lossy().into_owned());
+        let folder_of = |p: &std::path::Path| p.parent().map_or_else(String::new, |d| d.to_string_lossy().into_owned());
+        let (folder, to) = (folder_of(&first.path), folder_of(&first.to));
+        // The project whose folder of indexes it is: `banovce_clouds` is `banovce`'s.
+        let owner = first.path.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let owner = owner.strip_suffix("_clouds").unwrap_or(&owner).to_string();
         let bytes = elsewhere.iter().map(|e| e.bytes).sum();
-        self.index_offer = Some(IndexOffer { clouds: elsewhere.into_iter().map(|e| e.cloud).collect(), bytes, folder });
+        self.index_offer = Some(IndexOffer { clouds: elsewhere.into_iter().map(|e| e.cloud).collect(), bytes, folder, to, owner });
     }
 
     /// The box Save As opens when a scan's index stayed with the first project: Move, Copy or Leave.
     pub(crate) fn index_offer_box(&mut self, ctx: &Context) {
         let Some(offer) = &self.index_offer else { return };
         let (mut chose, mut leave) = (None, false);
-        let r = Modal::new(UiId::new("point-cloud-index-offer"), t("Point Cloud Index")).width(480.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("point-cloud-index-offer"), t("Point Cloud Index")).width(560.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
+                let (names, size, owner) = (offer.clouds.join(", "), size_text(offer.bytes), &offer.owner);
                 ui.add_space(6.0);
-                ui.label(tf(
-                    "The index of {} ({}) is kept with the project this one was saved from, in {}, and both projects use it. Move it beside this project, or copy it so each has its own?",
-                    &[&offer.clouds.join(", "), &size_text(offer.bytes), &offer.folder],
+                ui.label(if offer.clouds.len() == 1 {
+                    tf("The point cloud index of {} ({}) is still in the folder of the project {}:", &[&names, &size, owner])
+                } else {
+                    tf("The point cloud indexes of {} ({}) are still in the folder of the project {}:", &[&names, &size, owner])
+                });
+                ui.add_space(2.0);
+                ui.label(RichText::new(&offer.folder).monospace());
+                ui.add_space(8.0);
+                ui.label(t(
+                    "This project and that one now use the same file: rebuilding or deleting the index in either project changes it for both.",
                 ));
+                ui.add_space(10.0);
+                // Each choice, then what it does under it.
+                let choice = |ui: &mut Ui, name: &str, body: &dyn Fn(&mut Ui)| {
+                    ui.label(RichText::new(name).strong());
+                    ui.indent(name, |ui| body(ui));
+                    ui.add_space(6.0);
+                };
+                choice(ui, t("Move"), &|ui| {
+                    ui.label(t("Moves the file into this project's folder:"));
+                    ui.label(RichText::new(&offer.to).monospace());
+                    ui.label(tf("The project {} won't find its index any more.", &[owner]));
+                });
+                choice(ui, t("Copy"), &|ui| {
+                    ui.label(tf("Copies the file into the same folder, so each project has its own. It takes {} more on the disk.", &[
+                        &size,
+                    ]));
+                });
+                choice(ui, t("Keep shared"), &|ui| {
+                    ui.label(t("Changes nothing: both projects go on using the same file."));
+                });
             });
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    leave = ui.button(t("Leave")).clicked();
+                    leave = ui.button(t("Keep shared")).clicked();
                     if ui.button(t("Copy")).clicked() {
                         chose = Some("copy");
                     }
@@ -460,6 +492,10 @@ pub(crate) struct IndexOffer {
     bytes: u64,
     /// The folder the first one's is in.
     folder: String,
+    /// The folder Move and Copy put it in: this project's.
+    to: String,
+    /// The project whose folder that is.
+    owner: String,
 }
 
 /// `bytes` as people read a file's size: "20.0 GB", "350 MB".

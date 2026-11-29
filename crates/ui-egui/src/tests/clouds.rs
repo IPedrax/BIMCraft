@@ -658,24 +658,30 @@ fn saved_as_with_an_index(dir: &std::path::Path, test: &str) -> (Harness<'static
     (h, dir.join("house_clouds/survey.bimpc"), dir.join("part2/part2_clouds/survey.bimpc"))
 }
 
+/// Presses the box's button `label`: its words are in the box's text too.
+fn press_button(h: &mut Harness<BimApp>, label: &str) {
+    h.get_by_role_and_label(Role::Button, label).click();
+    h.run();
+}
+
 #[test]
 fn save_as_offers_to_move_or_copy_the_index_the_first_project_keeps_and_does_it_in_the_reading_box() {
     // Moved: the file goes beside the new project, which holds it there.
     let dir = tempfile::tempdir().unwrap();
     let (mut h, first, own) = saved_as_with_an_index(dir.path(), "offer-move");
-    assert!(h.query_by_label_contains("is kept with the project this one was saved from").is_some(), "Save As asks");
-    press(&mut h, "Move");
+    assert!(h.query_by_label_contains("is still in the folder of the project house").is_some(), "Save As asks");
+    press_button(&mut h, "Move");
     read_in(&mut h);
     assert!(!h.state().status.error, "{}", h.state().status.text);
     assert!(own.is_file() && !first.exists());
     assert!(h.state().session.model.clouds.get("survey").unwrap().indexed().is_some_and(|i| i.path() == own));
     assert!(h.state().session.indexes_elsewhere().is_empty());
-    assert!(h.query_by_label_contains("is kept with the project this one was saved from").is_none(), "asked once");
+    assert!(h.query_by_label_contains("is still in the folder of the project house").is_none(), "asked once");
 
     // Copied: each project has its own.
     let dir = tempfile::tempdir().unwrap();
     let (mut h, first, own) = saved_as_with_an_index(dir.path(), "offer-copy");
-    press(&mut h, "Copy");
+    press_button(&mut h, "Copy");
     read_in(&mut h);
     assert!(own.is_file() && first.is_file(), "{}", h.state().status.text);
     assert!(h.state().session.model.clouds.get("survey").unwrap().indexed().is_some_and(|i| i.path() == own));
@@ -683,14 +689,14 @@ fn save_as_offers_to_move_or_copy_the_index_the_first_project_keeps_and_does_it_
     // Left: nothing moves, and saved again to its own file, it isn't asked again.
     let dir = tempfile::tempdir().unwrap();
     let (mut h, first, own) = saved_as_with_an_index(dir.path(), "offer-leave");
-    press(&mut h, "Leave");
+    press_button(&mut h, "Keep shared");
     assert!(first.is_file() && !own.exists() && h.state().cloud_reading.is_none());
     let before = h.state().session.path.clone();
     let again = h.state().session.path.clone().unwrap();
     assert!(h.state_mut().save_to(&again));
     h.state_mut().saved_as(before);
     h.run();
-    assert!(h.query_by_label_contains("is kept with the project this one was saved from").is_none());
+    assert!(h.query_by_label_contains("is still in the folder of the project house").is_none());
 }
 
 /// Save As's box for an index the first project keeps, for a person to look at: `BIMCRAFT_CLOUDS_DUMP=<folder>` writes it light

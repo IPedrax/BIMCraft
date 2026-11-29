@@ -10551,7 +10551,7 @@ fn index_at(s: &Session, c: &str, p: &Value, paths: &[PathBuf], name: &str) -> R
 /// Where this project keeps the index of scan `name`: in the folder of indexes `cache` (the user's), named for the project and
 /// the scan; else in its folder of them beside it (`house_clouds/` beside `house.bimc`), or, while it has no file, in `scan_dir`,
 /// beside the scan's first file.
-fn index_home(s: &Session, name: &str, cache: Option<&std::path::Path>, scan_dir: Option<&std::path::Path>) -> PathBuf {
+pub(crate) fn index_home(s: &Session, name: &str, cache: Option<&std::path::Path>, scan_dir: Option<&std::path::Path>) -> PathBuf {
     let file: String = name.chars().map(|ch| if ch.is_alphanumeric() || " -_.()".contains(ch) { ch } else { '_' }).collect();
     let stem = s.path.as_ref().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned());
     if let Some(dir) = cache {

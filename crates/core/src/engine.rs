@@ -301,12 +301,14 @@ pub struct IndexBuilt {
     pub(crate) reply: Value,
 }
 
-/// A scan whose index is another project's ([`Session::indexes_elsewhere`]): its name, where the index is, and its bytes.
+/// A scan whose index is another project's ([`Session::indexes_elsewhere`]): its name, where the index is, its bytes, and
+/// where `move` or `copy` would put it for this project.
 #[derive(Clone, Debug, PartialEq)]
 pub struct IndexElsewhere {
     pub cloud: String,
     pub path: PathBuf,
     pub bytes: u64,
+    pub to: PathBuf,
 }
 
 impl Session {
@@ -454,7 +456,8 @@ impl Session {
     }
 
     /// The scans whose index is another project's, as after Save As saved the one that built it under another name: both use
-    /// it, and `point_cloud_index`'s `move` or `copy` gives this project its own. Each with where the index is and its bytes.
+    /// it, and `point_cloud_index`'s `move` or `copy` gives this project its own. Each with where the index is, its bytes and where
+    /// it would go.
     pub fn indexes_elsewhere(&self) -> Vec<IndexElsewhere> {
         self.model
             .clouds
@@ -465,7 +468,8 @@ impl Session {
                     crate::cloud::lod::places(r, self.path.as_deref(), self.index_dir.as_deref()).into_iter().find(|at| at.is_file())
                 })?;
                 let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
-                crate::commands::in_another_project(self, &path).then(|| IndexElsewhere { cloud: name.clone(), path, bytes })
+                let to = crate::commands::index_home(self, name, self.index_dir.as_deref(), None);
+                crate::commands::in_another_project(self, &path).then(|| IndexElsewhere { cloud: name.clone(), path, bytes, to })
             })
             .collect()
     }
