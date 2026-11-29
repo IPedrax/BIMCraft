@@ -207,6 +207,7 @@ mod clip_tests;
 mod dialog_tests;
 #[cfg(test)]
 mod keys_tests;
+#[cfg(test)]
 mod reading_tests;
 #[cfg(test)]
 mod tests;

@@ -18,7 +18,7 @@ fn two_typed_letters_pick_the_tool_their_button_picks() {
     let mut app = App::sample();
     assert_eq!(type_at(&mut app, "WA", 0.0), [true, true]);
     assert_eq!(app.tool, Some("wall"), "WA is the Wall tool");
-    assert!(app.typed.is_empty());
+    assert!(app.letters.is_empty());
     assert_eq!(type_at(&mut app, "WA", 1.0), [true, true]);
     assert_eq!(app.tool, Some("wall"), "typed again it stays in hand: a shortcut picks, a button's press may put it down");
     type_at(&mut app, "MD", 2.0);
@@ -47,12 +47,12 @@ fn a_letter_that_waited_too_long_or_begins_nothing_is_the_windows_and_escape_dro
     let mut app = App::sample();
     assert_eq!(type_at(&mut app, "Y", 0.0), [false], "Y begins no shortcut: the window's");
     assert_eq!(type_at(&mut app, "W", 1.0), [true]);
-    assert_eq!(app.typed.text(), "W");
+    assert_eq!(app.letters.text(), "W");
     assert_eq!(app.typed_in(), Some(2.0), "it waits two seconds from the letter");
-    assert!(app.drop_typed() && app.typed.is_empty() && !app.drop_typed(), "Escape drops what waits");
+    assert!(app.drop_typed() && app.letters.is_empty() && !app.drop_typed(), "Escape drops what waits");
     type_at(&mut app, "W", 5.0);
     app.tick(8.0);
-    assert!(app.expire_typed() && app.typed.is_empty(), "time drops it");
+    assert!(app.expire_typed() && app.letters.is_empty(), "time drops it");
     assert_eq!(app.tool, None);
     type_at(&mut app, "W", 10.0);
     assert_eq!(type_at(&mut app, "A", 13.0), [true], "A after too long a wait begins a new one");
@@ -66,7 +66,7 @@ fn an_open_dialog_has_the_letters() {
     assert!(app.dialogs.any());
     assert_eq!(type_at(&mut app, "WA", 0.0), [false, false]);
     assert_eq!(app.tool, None);
-    assert!(app.typed.is_empty());
+    assert!(app.letters.is_empty());
 }
 
 #[test]
@@ -140,4 +140,24 @@ fn every_shortcut_of_the_table_does_what_it_names_or_says_it_cannot() {
     }
     assert_eq!(commands_done, commands, "every command's shortcut puts its tool in hand or opens its form");
     assert!(desktop_done >= 7, "the desktop's own that this window has: {desktop_done}");
+}
+
+#[test]
+fn rf_qt_bl_and_cu_open_the_dialog_of_their_own_not_the_generic_form() {
+    let mut app = App::sample();
+    let title = |app: &App| app.dialogs.discipline.as_ref().map(|o| o.dialog.title());
+    for (i, (code, kind)) in [("QT", Kind::Materials), ("BL", Kind::SteelList), ("CU", Kind::CutPlan)].into_iter().enumerate() {
+        assert_eq!(type_at(&mut app, code, 10.0 * (i + 1) as f64), [true, true]);
+        let want = kind.open(&app.session.model, &[]).ok().map(|d| d.title());
+        assert!(want.is_some() && title(&app) == want, "{code} opens its dialog: {:?}", title(&app));
+        assert!(app.dialogs.form.is_none(), "{code} is not the generic form");
+    }
+    app.close_dialogs();
+    type_at(&mut app, "RF", 50.0);
+    assert!(app.dialogs.form.is_none(), "RF is not the generic form");
+    assert!(
+        app.dialogs.discipline.is_some() || app.message.as_deref().is_some_and(|m| !m.ends_with("not in this window yet")),
+        "RF opens Reinforce or says why it cannot: {:?}",
+        app.message
+    );
 }

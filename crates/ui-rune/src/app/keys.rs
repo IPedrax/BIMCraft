@@ -7,6 +7,7 @@ use bimcraft_core::engine;
 use bimcraft_core::shortcuts::Target;
 
 use super::App;
+use crate::discipline::Kind;
 use crate::keys::Step;
 use crate::lang::{t, tf};
 use crate::tools;
@@ -19,7 +20,7 @@ impl App {
         if self.dialogs.any() {
             return false;
         }
-        match self.typed.push(c, self.now) {
+        match self.letters.push(c, self.now) {
             Step::Waiting => true,
             Step::Run(target) => {
                 self.run_target(target);
@@ -31,19 +32,19 @@ impl App {
 
     /// Drops the letters waiting for a second (Escape): true when there were some.
     pub fn drop_typed(&mut self) -> bool {
-        let some = !self.typed.is_empty();
-        self.typed.clear();
+        let some = !self.letters.is_empty();
+        self.letters.clear();
         some
     }
 
     /// Drops the letters that have waited too long: true when it did, so the status bar says so.
     pub fn expire_typed(&mut self) -> bool {
-        self.typed.expire(self.now)
+        self.letters.expire(self.now)
     }
 
     /// Seconds until the letters waiting are dropped.
     pub fn typed_in(&self) -> Option<f64> {
-        self.typed.due(self.now)
+        self.letters.due(self.now)
     }
 
     /// Does what a shortcut names. True when it did; false when this window cannot yet, which the status bar says.
@@ -135,6 +136,15 @@ impl App {
                 self.restore_excluded();
                 true
             }
+            // A dialog of its own, as Find opens it, not the generic form; what stops it opening is said in the status bar.
+            "quantities" | "steel_list" | "cut_plan" => {
+                self.open_discipline(match id {
+                    "steel_list" => Kind::SteelList,
+                    "cut_plan" => Kind::CutPlan,
+                    _ => Kind::Materials,
+                });
+                true
+            }
             _ => {
                 if let Some(tool) = tools::id_of(id) {
                     // The shortcut picks the tool: typing it again leaves it in hand, as Find does.
@@ -167,6 +177,10 @@ impl App {
             }
             "Zoom to Fit" => {
                 self.zoom_fit();
+                true
+            }
+            "Reinforce" => {
+                self.open_discipline(Kind::Reinforce);
                 true
             }
             "Create Similar" => self.create_similar(),

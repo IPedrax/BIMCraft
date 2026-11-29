@@ -59,12 +59,12 @@ fn a_letter_waits_two_seconds_for_the_next_and_then_the_status_bar_forgets_it() 
     for _ in 0..4 {
         rt.frame(1.0);
     }
-    assert!(rt.state.typed.is_empty(), "dropped once it had waited");
+    assert!(rt.state.letters.is_empty(), "dropped once it had waited");
     assert!(!status(&rt).starts_with("W   |"), "{}", status(&rt));
     type_letters(&mut rt, "A");
     assert_eq!(rt.state.tool, None, "WA was not typed in time");
     press(&mut rt, Key::Escape, Mods::default());
-    assert!(rt.state.typed.is_empty(), "Escape drops it");
+    assert!(rt.state.letters.is_empty(), "Escape drops it");
 }
 
 #[test]
@@ -89,7 +89,7 @@ fn a_dialog_has_the_letters_and_a_chord_still_toggles_it() {
     press(&mut rt, Key::Command('k'), ctrl());
     assert!(rt.state.dialogs.any(), "Ctrl+K opens Find");
     type_letters(&mut rt, "WA");
-    assert_eq!((rt.state.tool, rt.state.typed.is_empty()), (None, true), "the letters went to the dialog");
+    assert_eq!((rt.state.tool, rt.state.letters.is_empty()), (None, true), "the letters went to the dialog");
     press(&mut rt, Key::Command('k'), ctrl());
     assert!(!rt.state.dialogs.any());
 }
