@@ -110,7 +110,7 @@ pub fn kind_of(e: &Element) -> Result<Kind, String> {
                 .into())
         }
         E::Component(_) => Ok(Kind::Model),
-        E::Text(_) | E::DetailLine(_) | E::FilledRegion(_) | E::Dimension(_) => Ok(Kind::Detail),
+        E::Text(_) | E::Table(_) | E::DetailLine(_) | E::FilledRegion(_) | E::Dimension(_) => Ok(Kind::Detail),
         E::ModelGroup(_) | E::DetailGroup(_) => Err("a group can't hold another group yet; ungroup it first".into()),
         E::Level(_) | E::Grid(_) | E::RefPlane(_) => Err("a datum is no group's: groups stand on levels and among grids".into()),
         E::Tag(_) | E::Spot(_) => Err("a tag or a spot reads a model element, which no detail group may hold".into()),
