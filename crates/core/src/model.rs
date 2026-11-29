@@ -3092,7 +3092,7 @@ impl FramingSystemType {
             framing_type: self.framing_type.clone().filter(|n| !n.is_empty()),
             spacing: ft.map(|t| t.spacing).or(self.spacing),
             thickness: ft.map(|t| t.thickness).or(self.thickness),
-            depth: self.depth,
+            depth: ft.map(|t| t.depth).or(self.depth),
             header_height: self.header_height,
             openings: None,
             direction: ft.and_then(|t| t.direction.clone()).or_else(|| self.direction.clone()),

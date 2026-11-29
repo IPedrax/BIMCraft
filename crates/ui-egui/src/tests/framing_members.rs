@@ -250,3 +250,66 @@ fn edit_type_of_a_system_with_no_type_gives_it_one_instead_of_a_nameless_dialog(
     assert!(!sys.type_name.trim().is_empty(), "Edit Type gives the system a type");
     assert!(m.types.framing_system.contains_key(&sys.type_name), "the type is in the project");
 }
+
+/// A system of a Framing System type whose rule is `A`, with A and B framing rules in the project.
+fn a_system_on_a_rule() -> Harness<'static, BimApp> {
+    app(r#"type {"category": "framing", "name": "A", "spacing": 400, "thickness": 38, "depth": 89}
+type {"category": "framing", "name": "B", "spacing": 600, "thickness": 48, "depth": 140}
+type {"category": "framingsystem", "name": "Sys", "framing_type": "A"}
+framing_system {"kind": "manual", "name": "S", "type": "Sys", "outline": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "generate": true}"#)
+}
+
+fn system_rule(h: &Harness<BimApp>) -> (Option<String>, Option<f64>, Option<f64>) {
+    let m = &h.state().session.model;
+    let sys = m
+        .elements
+        .iter()
+        .find_map(|(_, e)| match e {
+            bimcraft_core::model::Element::FramingSystem(s) => Some(s),
+            _ => None,
+        })
+        .expect("the system");
+    (sys.rule.framing_type.clone(), sys.rule.spacing, sys.rule.depth)
+}
+
+fn auto_member_section(h: &Harness<BimApp>) -> Vec<(f64, f64)> {
+    h.state()
+        .session
+        .model
+        .elements
+        .iter()
+        .filter_map(|(_, e)| match e {
+            bimcraft_core::model::Element::FramingMember(mb) if mb.key.starts_with("auto/") => Some((mb.width, mb.depth)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn picking_another_framing_rule_in_a_system_changes_its_configuration() {
+    let mut h = a_system_on_a_rule();
+    assert_eq!(system_rule(&h), (Some("A".into()), Some(400.0), Some(89.0)));
+    let id = ids(&h, "framingsystem")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    press(&mut h, "Structure");
+    press(&mut h, "Framing System");
+    choose(&mut h, "Framing Rule", "B");
+    press(&mut h, "OK");
+    assert_eq!(system_rule(&h), (Some("B".into()), Some(600.0), Some(140.0)), "{}", h.state().status.text);
+    assert!(!auto_member_section(&h).is_empty(), "the members are laid again");
+    assert!(auto_member_section(&h).iter().all(|(w, d)| (*w - 48.0).abs() < 1e-6 && (*d - 140.0).abs() < 1e-6), "the new section");
+}
+
+#[test]
+fn picking_another_framing_rule_in_a_system_type_reaches_its_systems() {
+    let mut h = a_system_on_a_rule();
+    let id = ids(&h, "framingsystem")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    press(&mut h, "Edit Type");
+    choose(&mut h, "Framing Rule", "B");
+    press(&mut h, "OK");
+    assert_eq!(system_rule(&h), (Some("B".into()), Some(600.0), Some(140.0)), "{}", h.state().status.text);
+    assert!(auto_member_section(&h).iter().all(|(w, d)| (*w - 48.0).abs() < 1e-6 && (*d - 140.0).abs() < 1e-6), "the new section");
+}

@@ -476,7 +476,9 @@ direction and a section per role; sections for systems are read from it first, t
 leaves out. The Structure > Framing panel has **Frame**, **Framing System**, **Place Members** and **Members**. **Framing System**
 with nothing selected makes a manual system of the project's Framing System Type (one made on its default Framing Rule if it has
 none) and opens the shared sketch for its contour; Finish lays its members at once, Cancel deletes it. With a system selected it
-opens the system's dialog for its kind, host and rule. Place Members
+opens the system's dialog for its kind, host and rule. A rule picked there brings its own spacing, thickness, depth, material and
+direction, and saving the system's type or the rule itself copies the rule to every system that follows it and lays its members
+again, so a different rule changes what stands in them. Place Members
 opens the `framing_members` package as a table, prefilled from the selection; **Place by 2 Clicks** closes it and turns on the
 Place Framing Member tool, whose two plan clicks make one member with the table's first row's role and section, edited on the
 Options Bar, and whose chain continues until Esc. Members lists a host's computed members and cut list, a system's stored

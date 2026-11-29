@@ -1570,14 +1570,15 @@ impl SystemRows {
         if group != "Construction" {
             return;
         }
-        tb.row(t("Framing Rule"), |ui, _| {
+        tb.row(t("Framing Rule"), |ui, l| {
             let names: Vec<String> = m.types.framing.keys().cloned().collect();
             let shown = if self.framing_type.is_empty() { t("None").to_string() } else { self.framing_type.clone() };
-            ComboBox::from_id_salt("framing-system-type-framing-type").selected_text(shown).width(180.0).show_ui(ui, |ui| {
+            let c = ComboBox::from_id_salt("framing-system-type-framing-type").selected_text(shown).width(180.0).show_ui(ui, |ui| {
                 for name in &names {
                     ui.selectable_value(&mut self.framing_type, name.clone(), name);
                 }
             });
+            c.response.labelled_by(l);
             let can_edit = !self.framing_type.is_empty();
             if ui.add_enabled(can_edit, Button::new(t("Edit"))).clicked() {
                 self.edit_framing = true;
@@ -4405,7 +4406,14 @@ impl BimApp {
             ok &= applied;
             if applied {
                 let name = d.name.clone();
-                d.show(&Arc::clone(&self.session.model), name);
+                d.show(&Arc::clone(&self.session.model), name.clone());
+                // A Framing System type or a Framing Rule saved reaches the systems already made from it: their rule is
+                // copied again and their members laid, so a different rule changes what stands in them.
+                match d.category {
+                    "framingsystem" => self.sync_systems_of_type(&name),
+                    "framing" => self.sync_systems_using_rule(&name),
+                    _ => {}
+                }
             }
         }
         // A framing type opened from a wall type's Framing: OK frames that wall type with the type shown (a copy made here too).

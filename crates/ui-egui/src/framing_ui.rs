@@ -238,6 +238,43 @@ impl BimApp {
         self.status = generated_status(&made);
     }
 
+    /// A Framing System Type saved: every system of it takes its rule again and lays its members, so a rule picked or changed
+    /// there reaches the systems already made.
+    pub(crate) fn sync_systems_of_type(&mut self, name: &str) {
+        let systems: Vec<Id> = self
+            .session
+            .model
+            .elements
+            .iter()
+            .filter_map(|(id, e)| match e {
+                Element::FramingSystem(s) if s.type_name == name => Some(*id),
+                _ => None,
+            })
+            .collect();
+        for id in systems {
+            self.run("framing_system", json!({"id": id, "type": name, "generate": true}));
+        }
+    }
+
+    /// A Framing Rule saved: every system whose type follows it takes the rule again and lays its members.
+    pub(crate) fn sync_systems_using_rule(&mut self, rule: &str) {
+        let systems: Vec<(Id, String)> = self
+            .session
+            .model
+            .elements
+            .iter()
+            .filter_map(|(id, e)| match e {
+                Element::FramingSystem(s) if s.rule.framing_type.as_deref() == Some(rule) && !s.type_name.is_empty() => {
+                    Some((*id, s.type_name.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        for (id, name) in systems {
+            self.run("framing_system", json!({"id": id, "type": name, "generate": true}));
+        }
+    }
+
     /// Structure > Framing > Framing System: the selected system, or a new one on the selected wall, floor or roof.
     pub(crate) fn open_framing_system(&mut self) {
         let m = &self.session.model;
@@ -720,14 +757,31 @@ fn parse_point(model: &Model, text: &str) -> Result<Option<[f64; 2]>, String> {
     Ok(Some([x, y]))
 }
 
+/// The system dialog's rule fields as a Framing Rule has them: what that rule lays, so picking another rule shows its
+/// configuration rather than the one the dialog was opened with.
+fn rule_fields_from_type(m: &Model, name: &str, d: &mut SystemDraft) {
+    let ft = m.types.framing.get(name);
+    let len = |v: Option<f64>| v.map_or_else(String::new, |x| m.field(x));
+    d.spacing = len(ft.map(|t| t.spacing));
+    d.thickness = len(ft.map(|t| t.thickness));
+    d.depth = len(ft.map(|t| t.depth));
+    d.header_height.clear();
+    d.offset.clear();
+    d.length.clear();
+    d.material = ft.and_then(|t| t.material.clone()).unwrap_or_default();
+    d.density.clear();
+    d.direction = ft.and_then(|t| t.direction.clone()).unwrap_or_default();
+}
+
 fn system_fields(ui: &mut Ui, model: &Model, d: &mut SystemDraft) {
     ui.horizontal(|ui| {
-        ui.label(t("Kind"));
-        egui::ComboBox::from_id_salt("framing-system-kind").selected_text(&d.kind).show_ui(ui, |ui| {
+        let l = ui.label(t("Kind"));
+        let c = egui::ComboBox::from_id_salt("framing-system-kind").selected_text(&d.kind).show_ui(ui, |ui| {
             for kind in ["wall", "joists", "rafters", "manual"] {
                 ui.selectable_value(&mut d.kind, kind.into(), kind);
             }
         });
+        c.response.labelled_by(l.id);
     });
     ui.horizontal(|ui| {
         ui.label("Name");
@@ -756,14 +810,21 @@ fn system_fields(ui: &mut Ui, model: &Model, d: &mut SystemDraft) {
         });
     };
     ui.horizontal(|ui| {
-        ui.label(t("Framing Rule"));
+        let l = ui.label(t("Framing Rule"));
         let current = if d.framing_type.trim().is_empty() { t("None") } else { d.framing_type.as_str() };
-        egui::ComboBox::from_id_salt("framing-system-framing-type").selected_text(current).width(220.0).show_ui(ui, |ui| {
+        let before = d.framing_type.clone();
+        let c = egui::ComboBox::from_id_salt("framing-system-framing-type").selected_text(current).width(220.0).show_ui(ui, |ui| {
             ui.selectable_value(&mut d.framing_type, String::new(), t("None"));
             for name in model.types.framing.keys() {
                 ui.selectable_value(&mut d.framing_type, name.clone(), name);
             }
         });
+        c.response.labelled_by(l.id);
+        // A rule picked anew brings its own configuration: the fields below are that rule's, not the one before it.
+        if d.framing_type != before {
+            let name = d.framing_type.clone();
+            rule_fields_from_type(model, &name, d);
+        }
     });
     row(ui, t("Spacing"), &mut d.spacing, model.units.name());
     row(ui, t("Thickness"), &mut d.thickness, model.units.name());
