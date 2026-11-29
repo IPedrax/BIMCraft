@@ -4276,12 +4276,11 @@ impl BimApp {
                                     edit_framing_type = Some(now.clone());
                                 }
                             });
-                            if !marked {
-                                let say = if now.is_empty() {
-                                    t("No layer is marked Framed: tick Framed on a Structure layer to frame this type")
-                                } else {
-                                    t("Framed, but no layer is marked Framed: tick Framed on a Structure layer, or set Framing to None")
-                                };
+                            // Unframed, a type with no Framed layer says nothing: the Framing row is simply disabled. Only a wall
+                            // whose Framing is set but has no layer to stand its members in still says so, in red; a floor's
+                            // and a roof's framing stands in the marked layer, else the thickest.
+                            if d.category == "wall" && !marked && !now.is_empty() {
+                                let say = t("Framed, but no layer is marked Framed: tick Framed on a Structure layer, or set Framing to None");
                                 tb.full(|ui| {
                                     ui.add(egui::Label::new(RichText::new(say).color(pal().error).small()).wrap());
                                 });

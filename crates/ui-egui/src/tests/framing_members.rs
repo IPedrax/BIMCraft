@@ -116,7 +116,7 @@ wall {"points": [[0, 0], [4000, 0]], "type": "Two cores"}"#,
 }
 
 #[test]
-fn frame_refuses_a_wall_with_no_structure_layer_and_its_type_says_why() {
+fn frame_refuses_a_wall_with_no_structure_layer_and_its_framing_row_is_disabled() {
     // A generic wall's type has no structure layer: Frame refuses it, and its type shows why.
     let mut h = app(r#"wall {"points": [[0, 0], [4000, 0]]}"#);
     h.state_mut().selection = vec![100002];
@@ -132,7 +132,7 @@ fn frame_refuses_a_wall_with_no_structure_layer_and_its_type_says_why() {
     assert!(h.query_by_label("Remove Framing").is_some(), "Remove Framing is on the ribbon");
     press(&mut h, "Edit Type");
     assert!(h.state().type_dialog.is_some(), "Edit Type opens the wall's type");
-    assert!(h.query_by_label_contains("No layer is marked Framed").is_some());
+    assert!(h.query_by_label_contains("No layer is marked Framed").is_none(), "an unframed type says nothing of a Framed layer");
     assert!(h.get_by_role_and_label(Role::ComboBox, "Framing").accesskit_node().is_disabled(), "nothing to pick until a layer is marked");
 }
 
