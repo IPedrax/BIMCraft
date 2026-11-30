@@ -17,6 +17,7 @@ pub mod codecheck;
 pub mod curtain;
 pub mod electrical;
 pub mod linkset;
+pub mod mapsystem;
 pub mod plugins;
 pub mod pyaddins;
 pub mod quantities;
@@ -237,6 +238,8 @@ pub enum Kind {
     BuildingCodes,
     /// Manage > Manage Links.
     ManageLinks,
+    /// Manage > Project Location > Map System.
+    MapSystem,
     RampType,
     RunScript,
     PyAddins,
@@ -245,7 +248,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 17] = [
+    pub const ALL: [Kind; 18] = [
         Kind::Reinforce,
         Kind::Materials,
         Kind::SteelList,
@@ -258,6 +261,7 @@ impl Kind {
         Kind::TechnicalStandards,
         Kind::BuildingCodes,
         Kind::ManageLinks,
+        Kind::MapSystem,
         Kind::RampType,
         Kind::RunScript,
         Kind::PyAddins,
@@ -281,6 +285,7 @@ impl Kind {
             Kind::TechnicalStandards => "Technical Standards",
             Kind::BuildingCodes => "Building Codes",
             Kind::ManageLinks => "Manage Links",
+            Kind::MapSystem => "Map System",
             Kind::RampType => "Ramp Type",
             Kind::RunScript => "Run Script",
             Kind::PyAddins => "PyAddins",
@@ -306,6 +311,7 @@ impl Kind {
             | Kind::SelectionFilter
             | Kind::TechnicalStandards
             | Kind::ManageLinks
+            | Kind::MapSystem
             | Kind::RampType
             | Kind::Plugins => "",
         }
@@ -355,6 +361,7 @@ impl Kind {
             Kind::TechnicalStandards => Ok(Box::new(standards::Standards::open(m))),
             Kind::BuildingCodes => Ok(Box::new(codecheck::CodeCheck::open())),
             Kind::ManageLinks => Ok(Box::new(linkset::LinkSet::open())),
+            Kind::MapSystem => Ok(Box::new(mapsystem::MapSystem::open(m))),
             Kind::RampType => ramptype::RampType::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
             Kind::RunScript => Ok(Box::new(script::Script::open())),
             Kind::Plugins => Ok(Box::new(plugins::PluginsDialog::new())),
