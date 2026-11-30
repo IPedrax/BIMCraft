@@ -107,6 +107,12 @@ pub fn bar(s: &App, th: &Theme) -> El {
             })
         }))
         .children(matches!(s.view, ViewKind::View3D(_)).then(|| {
+            let shown = if s.orbit_flying() { t("On") } else { t("Off") };
+            labelled("fly-mode", t("Fly Mode"), shown, th, |s: &mut App, _: &mut Tx| {
+                s.orbit_fly_toggle();
+            })
+        }))
+        .children(matches!(s.view, ViewKind::View3D(_)).then(|| {
             let shown = if s.orbit_section_box().is_some_and(|b| b.on) { t("On") } else { t("Off") };
             labelled("section-box", t("Section Box"), shown, th, |s: &mut App, _: &mut Tx| {
                 s.orbit_toggle_box();

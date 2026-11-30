@@ -174,6 +174,7 @@ impl App {
                 // Back to selecting: the tool, the points it had and Zoom In Region are put down.
                 (self.region, self.tool, self.landing) = (false, None, None);
                 self.picked.clear();
+                self.cut.base = None;
                 true
             }
             "Zoom to Fit" => {
@@ -185,6 +186,13 @@ impl App {
             "Shaded" => self.orbit_visual_style(bimcraft_core::graphics::VisualStyle::Shaded),
             "Hide Element" => self.view_hide_selection(false),
             "Hide Category" => self.view_hide_selection(true),
+            "Fly Mode" => self.orbit_fly_toggle(),
+            "Temporary Hide Element" => self.tempview_hide(false),
+            "Temporary Hide Category" => self.tempview_hide(true),
+            "Temporary Isolate Element" => self.tempview_isolate(false),
+            "Temporary Isolate Category" => self.tempview_isolate(true),
+            "Reset Temporary Hide/Isolate" => self.tempview_reset(),
+            "Reveal Hidden Elements" => self.tempview_reveal(),
             "Create Similar" => self.create_similar(),
             "Select All Instances" => self.select_instances(),
             // The codes no command has the label of, which are a dialog's: PY, RS and CK.

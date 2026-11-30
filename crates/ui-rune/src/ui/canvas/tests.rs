@@ -140,3 +140,37 @@ fn the_export_buttons_ask_the_dialog_and_write_the_view_shown() {
     assert!(rt.state.message.as_deref().is_some_and(|m| m.starts_with("Written to ")), "cancelling says nothing new");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn a_view_that_hides_for_now_has_revits_cyan_frame_and_loses_it_when_reset() {
+    let mut rt = window();
+    assert!(rt.find("tempview-frame").is_none(), "a view as the project says has none");
+    let wall = rt
+        .state
+        .session
+        .model
+        .elements
+        .iter()
+        .find_map(|(id, e)| matches!(e, bimcraft_core::model::Element::Wall(_)).then_some(*id))
+        .expect("a wall");
+    rt.update(|s, _| {
+        s.select(vec![wall]);
+        s.tempview_hide(false);
+    });
+    for _ in 0..3 {
+        rt.frame(0.0);
+    }
+    assert!(rt.find("tempview-frame").is_some(), "the plan hides the wall for now");
+    open(&mut rt, ViewKind::Schedule("room"));
+    assert!(rt.find("tempview-frame").is_none(), "another view is as the project says");
+    let level = rt.state.level.expect("a level");
+    open(&mut rt, ViewKind::Plan(level));
+    assert!(rt.find("tempview-frame").is_some(), "the plan hides it still when it is shown again");
+    rt.update(|s, _| {
+        s.tempview_reset();
+    });
+    for _ in 0..3 {
+        rt.frame(0.0);
+    }
+    assert!(rt.find("tempview-frame").is_none(), "HR takes it away");
+}

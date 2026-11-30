@@ -59,6 +59,7 @@ impl App {
         self.history.clear();
         self.picked.clear();
         self.selection.clear();
+        self.tempview = Default::default();
         self.settle();
         self.message = None;
         self.dialogs.clear();

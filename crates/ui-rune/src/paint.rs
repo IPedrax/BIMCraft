@@ -178,6 +178,15 @@ pub fn lit(d: &Drawing, size: (f32, f32), owners: &HashSet<Id>, color: Color, fi
     paint(d, size, |owner, _| owner.is_some_and(|o| owners.contains(&o)), |_, filled| if filled { fill } else { color }, HAIRLINE * 2.5)
 }
 
+/// A line from `a` to `b`, points of the canvas: what a tool that has its first point shows toward the pointer. A point that is no number
+/// paints nothing.
+pub fn segment(a: (f32, f32), b: (f32, f32), pal: &Palette) -> Painted {
+    if ![a.0, a.1, b.0, b.1].iter().all(|v| v.is_finite()) {
+        return Painted { shape: Shape::new(), pieces: 0, skipped: 0 };
+    }
+    Painted { shape: Shape::new().stroke_with(points(&[a, b]), false, 1.5, LineCap::Butt, pal.accent), pieces: 1, skipped: 0 }
+}
+
 /// The box being dragged out over the plan: a tinted rectangle with a solid edge for a window and a dashed one for a crossing box.
 /// A box with a corner that is no number paints nothing.
 pub fn rubber(r: &Rubber, pal: &Palette) -> Painted {

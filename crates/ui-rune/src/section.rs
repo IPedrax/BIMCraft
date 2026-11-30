@@ -54,6 +54,8 @@ pub struct Cut {
     pub followed: (f32, f32),
     /// The element under the pointer, tinted in the picture.
     pub lit: Option<Id>,
+    /// Where Move began in the drawing plane (along the section's line, up), once its first point is picked.
+    pub base: Option<(f64, f64)>,
     worker: Option<Latest<Request, Frame>>,
     asked: Option<Request>,
     /// Why the last picture could not be made.
@@ -82,10 +84,22 @@ impl Cut {
             cursor: None,
             followed: (0.0, 0.0),
             lit: None,
+            base: None,
             worker: None,
             asked: None,
             error: None,
         }
+    }
+
+    /// The point of the drawing plane at `at` (a point of the canvas): along the section's line and up, rounded to 10 mm. None for a point that
+    /// is no number.
+    pub fn point(&self, at: (f32, f32)) -> Option<(f64, f64)> {
+        if !(at.0.is_finite() && at.1.is_finite()) {
+            return None;
+        }
+        let q = self.camera.view(self.size.0, self.size.1).mm(at);
+        let round = |v: f64| (v / 10.0).round() * 10.0;
+        (q.0.is_finite() && q.1.is_finite()).then(|| (round(q.0), round(q.1)))
     }
 
     /// Shows section `id` on a canvas of `size`, from scratch: nothing of another section carries over.

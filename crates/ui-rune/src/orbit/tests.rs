@@ -171,6 +171,7 @@ fn a_job_cancelled_makes_nothing_and_an_edit_brings_the_scene_up_to_date() {
         lens: None,
         size: [400, 300],
         tints: Vec::new(),
+        section: None,
     };
     let mut renderer = Renderer::default();
     assert!(renderer.render(request(&app.session.model), &|| true).is_none(), "cancelled before it starts");
@@ -247,4 +248,41 @@ fn the_element_under_the_pointer_is_tinted_in_another_tint_than_the_selected() {
     o.ask(&app.session.model, &[id]);
     let tints = o.asked.as_ref().map(|r| r.tints.clone()).unwrap_or_default();
     assert_eq!(tints, [(id, crate::section::SELECT)], "selected wins, and is in the list once");
+}
+
+#[test]
+fn a_section_box_a_request_carries_cuts_the_picture_in_place_of_the_projects() {
+    let app = App::sample();
+    let request = |camera: Option<Camera>, section| Request {
+        model: Arc::clone(&app.session.model),
+        view: None,
+        camera,
+        fit: false,
+        lens: None,
+        size: [400, 300],
+        tints: Vec::new(),
+        section,
+    };
+    let mut renderer = Renderer::default();
+    let whole = renderer.render(request(None, None), &|| false).expect("a frame");
+    // A box round a corner of the house, from the camera that saw all of it.
+    let cut = renderer
+        .render(request(Some(whole.camera), Some(([-500.0, -500.0, -500.0], [2500.0, 2500.0, 12000.0]))), &|| false)
+        .expect("a frame");
+    assert_eq!(cut.camera, whole.camera, "the camera it was given");
+    assert_ne!(cut.image.rgba, whole.image.rgba, "what lies outside the box is not in the picture");
+    let again = renderer.render(request(Some(whole.camera), None), &|| false).expect("a frame");
+    assert_eq!(again.image.rgba, whole.image.rgba, "no box in the request: the picture the project's view makes");
+}
+
+#[test]
+fn a_resize_keeps_the_eye_where_it_stood_in_perspective() {
+    use bimcraft_core::model::ViewCamera;
+    let mut o = Orbit::new();
+    o.show(None, (400.0, 300.0));
+    o.follow(Stored { camera: Some(ViewCamera { eye: [12000.0, -9000.0, 1600.0], target: [4000.0, 3000.0, 1200.0] }), lens: Some(35.0) });
+    let eye = o.camera.and_then(|c| c.eye()).expect("an eye");
+    assert!(o.resize(900.0, 640.0));
+    let again = o.camera.and_then(|c| c.eye()).expect("an eye");
+    assert!(eye.iter().zip(again).all(|(a, b)| (a - b).abs() < 1e-6), "{eye:?} then {again:?}");
 }

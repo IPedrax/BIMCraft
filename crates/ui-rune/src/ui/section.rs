@@ -13,6 +13,7 @@ use crate::app::App;
 use crate::lang::t;
 use crate::paint::{self, Palette};
 use crate::select::How;
+use bimcraft_core::geom::P2;
 use bimcraft_core::render::{PAPER, Rgb};
 
 fn layer(key: &'static str, shape: Shape) -> El {
@@ -50,6 +51,14 @@ pub fn view(s: &App) -> El {
     let band = match &s.rubber {
         Some(r) => layer("section-rubber", paint::rubber(r, &pal).shape),
         None => layer("section-rubber", Shape::new()),
+    };
+    // Move begun: a line from its first point to the pointer, in the drawing plane's terms.
+    let moving = match (cut.base.filter(|_| s.tool == Some("move")), cut.cursor) {
+        (Some(base), Some(at)) => {
+            let from = cut.camera.view(cut.size.0, cut.size.1).px(P2(base.0, base.1));
+            layer("section-move", paint::segment(from, at, &pal).shape)
+        }
+        _ => layer("section-move", Shape::new()),
     };
     // What the picture is waiting for, or why it could not be made.
     let note = match (&cut.error, frame) {
@@ -93,6 +102,7 @@ pub fn view(s: &App) -> El {
         })
         .child(world)
         .child(band)
+        .child(moving)
         .children(note.map(|n| {
             text(n).key("section-note").font(type_::BODY).color(paint::ink(Rgb(70, 70, 70), false)).inert().pin(
                 Some(12.0),

@@ -10,7 +10,7 @@ use bimcraft_core::graphics::Look;
 use bimcraft_core::ids::Id;
 use bimcraft_core::model::Model;
 use bimcraft_core::render::Rgb;
-use bimcraft_core::view3d::{AZIMUTH, Camera, ELEVATION, Image, MAX_SIDE, Scene};
+use bimcraft_core::view3d::{AZIMUTH, Camera, ELEVATION, Image, MAX_SIDE, P3, Scene};
 
 use crate::worker::Cancelled;
 
@@ -27,6 +27,8 @@ pub struct Request {
     pub lens: Option<f64>,
     pub size: [u32; 2],
     pub tints: Vec<(Id, Rgb)>,
+    /// The section box a grip being dragged has now, which the picture is cut to in place of the project's: none while nothing is dragged.
+    pub section: Option<(P3, P3)>,
 }
 
 impl Request {
@@ -39,6 +41,7 @@ impl Request {
             && self.lens == other.lens
             && self.size == other.size
             && self.tints == other.tints
+            && self.section == other.section
     }
 }
 
@@ -78,6 +81,7 @@ impl Renderer {
             return None;
         }
         let look = Look::of_3d_view(m, request.view);
+        let look = if request.section.is_some() { look.with_section_box(request.section) } else { look };
         let (w, h) = (request.size[0].clamp(1, MAX_SIDE), request.size[1].clamp(1, MAX_SIDE));
         let camera = match (request.camera, request.fit) {
             (Some(camera), false) => Camera { width: w, height: h, ..camera },

@@ -19,7 +19,9 @@ use rune::{Live, Pixels};
 use crate::section::{HOVER, SELECT};
 use crate::worker::Latest;
 
+pub mod fly;
 mod render;
+pub use fly::{Fly, Held};
 pub use render::{Frame, Renderer, Request};
 
 /// Degrees the view turns for a point of the pointer's travel.
@@ -79,6 +81,17 @@ pub struct Orbit {
     pub handle_held: Option<HandleHold>,
     pub handle_now: Option<(P2, f64)>,
     pub handle_hot: Option<Handle>,
+    /// Fly mode (`app/orbit_fly.rs`): how fast it flies, the keys held, the mouse's look not yet flown (and where its drag stood), and when
+    /// it last flew.
+    pub fly: Option<Fly>,
+    pub fly_held: Held,
+    pub fly_look: (f32, f32),
+    pub fly_prev: (f32, f32),
+    pub fly_at: Option<f64>,
+    /// The camera as it was last seen standing and since when: a camera view keeps it once it has been still (`app/orbit_camera.rs`).
+    pub seen: Option<(Camera, f64)>,
+    /// The camera last offered to the core to keep, written or refused.
+    pub tried: Option<Camera>,
     /// The canvas's size, points.
     pub size: (f32, f32),
     /// The 3D view shown: `Some(None)` is the default `{3D}`.
@@ -135,6 +148,13 @@ impl Orbit {
             grab: None,
             worker: None,
             asked: None,
+            fly: None,
+            fly_held: Held::default(),
+            fly_look: (0.0, 0.0),
+            fly_prev: (0.0, 0.0),
+            fly_at: None,
+            seen: None,
+            tried: None,
             error: None,
         }
     }
@@ -169,8 +189,10 @@ impl Orbit {
         }
         self.size = (w, h);
         let [pw, ph] = self.side();
+        // In perspective the eye stands as far from the target as the picture's width asks, so the camera is made again for the new size
+        // as it is for a lens: the eye stays where it was.
         if let Some(c) = &mut self.camera {
-            (c.width, c.height) = (pw, ph);
+            *c = c.sized(pw, ph, c.lens);
         }
         true
     }
@@ -218,6 +240,7 @@ impl Orbit {
                 .map(|id| (*id, SELECT))
                 .chain(self.hovered.filter(|h| !selected.contains(h)).map(|h| (h, HOVER)))
                 .collect(),
+            section: self.box_now,
         };
         if self.asked.as_ref().is_some_and(|r| r.same(&request)) {
             return;
@@ -357,6 +380,19 @@ impl Orbit {
         };
         if sound(&moved) {
             self.camera = Some(moved);
+            self.glide();
+        }
+    }
+
+    /// Whether a press is moving the camera now.
+    pub fn grabbed(&self) -> bool {
+        self.grab.is_some()
+    }
+
+    /// The camera is put where `cam` stands (a step of a flight): the picture on screen follows it until the exact one comes.
+    pub fn fly_to(&mut self, cam: Camera) {
+        if sound(&cam) {
+            self.camera = Some(cam);
             self.glide();
         }
     }

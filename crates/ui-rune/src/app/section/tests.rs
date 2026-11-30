@@ -179,3 +179,31 @@ fn the_element_under_the_pointer_is_tinted_in_the_picture_in_its_own_tint_and_le
     assert_eq!((app.hovered, app.cut.lit), (None, None));
     assert_eq!(tints(&app), [(id, SELECT)]);
 }
+
+#[test]
+fn move_in_a_section_takes_two_points_of_the_drawing_plane_and_moves_what_is_selected_by_them() {
+    use bimcraft_core::geom::P2;
+    let mut app = App::sample();
+    let ViewKind::Section(id) = open_section(&mut app) else { panic!("a section") };
+    let made = app.session.execute("detail_line", &json!({"view": id, "start": [1000, 1000], "end": [3000, 1000]})).expect("a detail line");
+    let line = made["id"].as_u64().expect("its id");
+    let view = app.cut.camera.view(app.cut.size.0, app.cut.size.1);
+    let (a, b) = (view.px(P2(1000.0, 1000.0)), view.px(P2(1500.0, 1200.0)));
+
+    assert!(!app.section_tool_click(a), "no tool in hand: the click is a pick's");
+    app.set_tool("move");
+    assert!(app.section_tool_click(a) && app.cut.base.is_none(), "nothing is selected");
+    assert!(app.message.as_deref().is_some_and(|m| m.contains("select the elements")), "{:?}", app.message);
+
+    app.select(vec![line]);
+    assert!(app.section_tool_click(a));
+    assert_eq!(app.cut.base, Some((1000.0, 1000.0)), "the first point, in the drawing plane");
+    assert!(app.escape() && app.cut.base.is_none() && app.tool.is_some(), "Escape gives the point back and keeps the tool");
+
+    let before = std::sync::Arc::clone(&app.session.model);
+    assert!(app.section_tool_click(a) && app.section_tool_click(b));
+    assert!(!std::sync::Arc::ptr_eq(&before, &app.session.model), "the engine moved it: {:?}", app.message);
+    assert!(app.session.history().iter().any(|h| h.to_lowercase().contains("move")), "{:?}", app.session.history());
+    assert!(app.cut.base.is_none() && app.tool.is_none(), "Move is done with");
+    assert_eq!(app.cut.point((f32::NAN, 1.0)), None, "a point that is no number is none");
+}

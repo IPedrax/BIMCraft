@@ -43,7 +43,8 @@ pub fn view(s: &App, th: &Theme) -> El {
         .child(text(shown.name.clone()).font(type_::TITLE).color(th.text));
     page = match &shown.note {
         Some(note) => page.child(text(note.clone()).key("schedule-note").font(type_::BODY).color(th.text_secondary)),
-        None => page.child(grid(s)),
+        // The table takes what the page has left, so its viewport has a height to build rows for.
+        None => page.child(grid(s).grow(1.0).min_h(0.0)),
     };
     if shown.cut {
         page = page.child(text(t("Only the first rows are shown.")).font(type_::LABEL).color(th.text_secondary));
@@ -92,3 +93,6 @@ fn grid(s: &App) -> El {
         })
         .build(s, &kit)
 }
+
+#[cfg(test)]
+mod tests;

@@ -40,6 +40,7 @@ pub mod software;
 pub mod stand;
 pub mod status;
 pub mod tempdim;
+pub mod tempview;
 pub mod tooling;
 pub mod tools;
 pub mod typeprops;

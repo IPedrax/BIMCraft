@@ -128,3 +128,29 @@ fn a_right_click_on_the_3d_view_opens_the_menu_of_the_selection_as_the_plan_has_
     }
     assert!(rt.state.tooling.menu.is_some(), "the menu opens over the 3D view too");
 }
+
+#[test]
+fn flying_the_keys_are_the_flights_not_a_shortcuts_and_the_window_sees_them_come_up() {
+    use rune::{Key, KeyEvent, Mods};
+    let mut rt = window();
+    rt.on_key = Some(crate::ui::on_key);
+    rt.update(|s, _| {
+        s.open_view(ViewKind::View3D(None));
+    });
+    rt.frame(0.0);
+    until_made(&mut rt);
+    rt.update(|s, _| {
+        s.orbit_fly_toggle();
+    });
+    assert!(rt.state.orbit_flying());
+    rt.key(KeyEvent { key: Key::Text("w".into()), mods: Mods::default() });
+    rt.frame(0.0);
+    assert!(rt.state.orbit_fly_moving() && rt.state.letters.is_empty(), "W flies: it begins no shortcut");
+    assert!(rt.key_up(KeyEvent { key: Key::Text("w".into()), mods: Mods::default() }), "the window's root takes the release");
+    rt.frame(0.0);
+    assert!(!rt.state.orbit_fly_moving());
+    rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+    rt.frame(0.0);
+    assert!(!rt.state.orbit_flying(), "Escape lands");
+    assert!(rt.find("fly-mode").is_some(), "the top bar has its button");
+}

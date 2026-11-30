@@ -35,7 +35,8 @@ impl App {
             ViewKind::View3D(view) => {
                 self.orbit.show(view, self.size);
                 self.orbit.follow(stored_of(&self.session.model, view));
-                self.orbit.ask(&self.session.model, &self.selection);
+                let model = self.tempview_model();
+                self.orbit.ask(&model, &self.selection);
             }
             _ => self.orbit.stop(),
         }
@@ -82,6 +83,10 @@ impl App {
 
     /// The wheel: closer (`factor` above 1) about the point under the pointer.
     pub fn orbit_zoom(&mut self, x: f32, y: f32, factor: f32) {
+        // Flying, the wheel sets the speed.
+        if self.orbit_fly_wheel(factor) {
+            return;
+        }
         self.orbit.zoom((x, y), f64::from(factor));
         self.ask_orbit();
     }
