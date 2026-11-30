@@ -19,6 +19,7 @@ pub mod plugins;
 pub mod pyaddins;
 pub mod quantities;
 pub mod ramptype;
+pub mod rebardetail;
 pub mod reinforce;
 pub mod report;
 pub mod script;
@@ -202,10 +203,11 @@ pub enum Kind {
     RunScript,
     PyAddins,
     Plugins,
+    RebarDetail,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 11] = [
+    pub const ALL: [Kind; 12] = [
         Kind::Reinforce,
         Kind::Materials,
         Kind::SteelList,
@@ -217,6 +219,7 @@ impl Kind {
         Kind::RunScript,
         Kind::PyAddins,
         Kind::Plugins,
+        Kind::RebarDetail,
     ];
 
     /// Its name in Find, and Revit's shortcut where egui has one.
@@ -233,6 +236,7 @@ impl Kind {
             Kind::RunScript => "Run Script",
             Kind::PyAddins => "PyAddins",
             Kind::Plugins => "Plugins",
+            Kind::RebarDetail => "Reinforcement Detail",
         }
     }
 
@@ -243,6 +247,7 @@ impl Kind {
             Kind::SteelList => "BL",
             Kind::CutPlan => "CU",
             Kind::PyAddins => "PY",
+            Kind::RebarDetail => "DD",
             Kind::Electrical | Kind::StairType | Kind::CurtainPattern | Kind::RampType | Kind::RunScript | Kind::Plugins => "",
         }
     }
@@ -260,6 +265,7 @@ impl Kind {
             Kind::RampType => ramptype::RampType::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
             Kind::RunScript => Ok(Box::new(script::Script::open())),
             Kind::Plugins => Ok(Box::new(plugins::PluginsDialog::new())),
+            Kind::RebarDetail => rebardetail::RebarDetail::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
             Kind::PyAddins => {
                 // The user's folder, with the samples put in it once.
                 let store = bimcraft_pyaddins::Store::default_store();

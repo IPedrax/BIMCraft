@@ -291,4 +291,7 @@ keeps in its window crate is copied into each dialog's module (`ui-egui` is unto
   `state.json`), lists the folders that could not be read and the plugin log (the plugins' own words are not translated), and Refresh reads the folder again. Find lists the loaded plugins' functions by label
   and plugin name and runs one with no parameters (`App::run_plugin_function`): a reply with a `report` opens it (`report.rs`), a refusal is the status bar's. Not here: egui's ribbon tabs, palettes (the
   panels a plugin declares), the form of a function's parameters, and the file dialog before a function that needs a path.
+- **Reinforcement Detail** (`discipline/rebardetail.rs`, DD): the dialog over `rebar_detail` for the reinforced beams, columns, footings or floors selected: where the sections are cut (stations, in
+  the project's units, blank for the default), the scale, whether the steel list is on it, and which sheet it goes on (none, a new one, or one of the project's). Make makes the details, with the sheet
+  first when a new one is asked, as one undo step; a refusal stays in the dialog. Not here: opening what it made (the detail as a view, the sheet) in the window.
 
