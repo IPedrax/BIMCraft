@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 pub mod app;
+pub mod assistant;
 pub mod camera;
 pub mod clip;
 pub mod context;
@@ -66,10 +67,23 @@ fn start() -> app::App {
         let asked = args.iter().any(|a| a == "--rev" || a == "--bimcraft");
         app.use_settings(path, asked);
     }
+    // The Assistant: what settings.json kept of it, and the network it talks to the provider on (HTTPS to the three API hosts, only once the user
+    // has a key and sends a message). The window comes back for a reply while the chat is busy (`ui::poll`), so it needs no wake of its own.
+    app.use_assistant_settings();
+    app.attach_assistant(std::sync::Arc::new(bimcraft_assistant::net::Ureq::new()));
     // The plugin folder is read on a thread of its own: the window comes up at once, and the plugins' commands are put in place a frame or two later.
     app.load_plugins_soon(bimcraft_plugin::default_folder());
     // PyAddins' folder: the ribbon's buttons made of its scripts are read from it.
     app.use_pyaddins(bimcraft_pyaddins::Store::default_store());
+    // The updater looks for a newer release on a thread of its own, once a start, unless the user switched that off or this machine must not
+    // phone home. The window comes back for its answer while it works (`ui::poll`), so it needs no wake of its own.
+    if let Some(favorites) = bimcraft_core::favorites::default_path() {
+        let prefs = bimcraft_update::prefs::beside(&favorites);
+        if let Some(mut updater) = bimcraft_update::Updater::desktop(Some(prefs.clone()), || {}) {
+            updater.check_at_startup();
+            app.attach_updater(updater, Some(prefs));
+        }
+    }
     // The measurement opens a window on a view other than the plan: BIMCRAFT_RUNE_VIEW=section, sheet, schedule, ceiling or 3d.
     if let Ok(name) = std::env::var("BIMCRAFT_RUNE_VIEW") {
         app.open_named(&name);

@@ -199,6 +199,11 @@ impl App {
             }
             "Create Similar" => self.create_similar(),
             "Select All Instances" => self.select_instances(),
+            // AI shows the Assistant's panel, or hides it.
+            "Assistant" => {
+                self.toggle_assistant();
+                true
+            }
             // The codes no command has the label of, which are a dialog's: PY, RS and CK.
             _ => match Kind::of_desktop(label) {
                 Some(kind) => {

@@ -12,6 +12,7 @@ use crate::app::App;
 use crate::keys;
 use crate::profile::Profile;
 
+mod assistant;
 mod browser;
 mod canvas;
 mod choose;
@@ -37,6 +38,7 @@ mod tempdim;
 mod tools;
 mod topbar;
 mod types;
+mod updater;
 mod view3d;
 mod workplane;
 
@@ -50,9 +52,11 @@ pub fn view(s: &App, _: &mut Cx<App>) -> El {
     // The right-hand column both profiles share: the selected element's properties over the project's views.
     let side = col().w(PANEL_WIDTH).h_full().child(properties::panel(s, &th)).child(browser::panel(s, &th, &mut layer));
     let canvas = menu::with_menu(s, canvas::canvas(s, &th), &mut layer);
+    // The Assistant's panel, when it is shown, stands between the plan and the Properties.
+    let chat = assistant::panel(s, &th, &mut layer);
     let middle = match s.profile {
-        Profile::Bimcraft => row().grow(1.0).min_h(0.0).child(tools::palette(s, &th)).child(canvas).child(side),
-        Profile::Rev => row().grow(1.0).min_h(0.0).child(canvas).child(side),
+        Profile::Bimcraft => row().grow(1.0).min_h(0.0).child(tools::palette(s, &th)).child(canvas).children(chat).child(side),
+        Profile::Rev => row().grow(1.0).min_h(0.0).child(canvas).children(chat).child(side),
     };
     let top = match s.profile {
         Profile::Bimcraft => None,
@@ -74,6 +78,7 @@ pub fn view(s: &App, _: &mut Cx<App>) -> El {
         .on_key_up(|s: &mut App, key: &KeyEvent, _| s.orbit_fly_key_up(key))
         .child(topbar::bar(s, &th))
         .children(top)
+        .children(updater::banner(s, &th))
         .child(middle)
         .child(status_bar::bar(s, &th))
         .children(dialogs);
@@ -130,9 +135,22 @@ pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     if s.discipline_busy() {
         tx.wake_after(Duration::from_millis(30));
     }
+    // What the updater's threads finished: a check, a download, an install that went through (the window closes for the new version).
+    let (updated, installed) = s.poll_updater();
+    if installed {
+        tx.quit();
+    }
+    if s.updater_busy() {
+        tx.wake_after(Duration::from_millis(200));
+    }
+    // The Assistant's chat: what the provider answered, and the tools it asked for run on the project; the frames to hear a reply in.
+    let chatted = s.poll_assistant();
+    if s.assistant_busy() {
+        tx.wake_after(Duration::from_millis(50));
+    }
     // What a menu item asked of the clipboard (a copy to put on it, a paste to read from it).
     clipboard_io(s, tx);
-    drawn || made || typed || ran || plugged || flew || kept || talked
+    drawn || made || typed || ran || plugged || updated || flew || kept || talked || chatted
 }
 
 /// Ctrl+K opens Find (or closes it) and Ctrl+, the settings. Delete deletes the selection; Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y do again
