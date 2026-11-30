@@ -9,8 +9,10 @@ skill agents follow to write one is [skills/bimcraft-pyaddins/SKILL.md](../../sk
 
 A script is a `.py` file in the user's PyAddins folder, beside the favorites and the settings (`pyaddins/scripts/<name>.py`;
 `BIMCRAFT_PYADDINS` puts the folder elsewhere, and PyAddins > Folder > **Change Folder…** chooses one, kept beside the
-favorites in `pyaddins-path` so the MCP server finds it too; **Use Default Folder** goes back, and `BIMCRAFT_PYADDINS`
-still wins over a chosen one). **A project never carries code**: a `.bimcraft` file has no scripts in it, so
+favorites in `pyaddins-path` so the MCP server finds it too; the dialog chooses the **PyAddins folder**, whose `scripts/`
+holds the `.py` files, `buttons.json` and `settings.json` staying beside it; **Use Default Folder** goes back, and
+`BIMCRAFT_PYADDINS` still wins over a chosen one). The Player names the folder it reads above its search. **A project never
+carries code**: a `.bimcraft` file has no scripts in it, so
 opening someone's project runs nothing. The buttons made of scripts are `pyaddins/buttons.json` (label, script, ribbon panel,
 tooltip, the input values it runs with); the Python set in PyAddins > Python is `pyaddins/settings.json`; `pyaddins/lib/bimcraft.py`
 is the module scripts import, written by the app when it isn't this version's. A name is letters, digits, spaces, `_` and `-`;

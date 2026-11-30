@@ -551,6 +551,11 @@ impl BimApp {
                 );
                 return;
             }
+            // Which folder the rows come from: the sample in a new folder can carry the name of one in another.
+            if let Some(dir) = self.pyaddins.store.as_ref().map(|s| s.scripts_dir().display().to_string()) {
+                ui.add(egui::Label::new(RichText::new(tf("Scripts are kept in {}", &[&dir])).small().color(pal().muted)).truncate());
+                ui.add_space(4.0);
+            }
             if !self.pyaddins.unusable.is_empty() {
                 Frame::new().fill(pal().panel).corner_radius(3.0).inner_margin(4.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -823,7 +828,7 @@ impl BimApp {
             };
             return;
         };
-        let shown = store.dir.display().to_string();
+        let shown = store.scripts_dir().display().to_string();
         // What was open, typed or read belongs to the old folder.
         self.pyaddins.open = None;
         self.pyaddins.forms.clear();
@@ -1018,7 +1023,11 @@ impl BimApp {
                     ui.add(TextEdit::singleline(&mut d.editor).hint_text(hint).desired_width(f32::INFINITY)).labelled_by(r.id);
                     if let Some(store) = &self.pyaddins.store {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(tf("Scripts are kept in {}", &[&store.dir.display().to_string()])).small().color(pal().muted));
+                        ui.label(
+                            RichText::new(tf("Scripts are kept in {}", &[&store.scripts_dir().display().to_string()]))
+                                .small()
+                                .color(pal().muted),
+                        );
                     }
                     ui.add_space(10.0);
                     ui.separator();
