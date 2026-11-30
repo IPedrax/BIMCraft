@@ -14,17 +14,7 @@ fn run(root: &Path, action: &str) -> Result<(), String> {
         match action {
             "extract" | "update" => fs::write(&path, &rendered).map_err(|e| e.to_string())?,
             "check" => {
-                let on_disk = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-                if !catalog::up_to_date(&on_disk, &rendered) {
-                    let a: Vec<_> = on_disk.lines().collect();
-                    let b: Vec<_> = rendered.lines().collect();
-                    for i in 0..a.len().max(b.len()) {
-                        if a.get(i) != b.get(i) {
-                            eprintln!("first difference at line {}: on disk {:?}, extracted {:?}", i + 1, a.get(i), b.get(i));
-                            break;
-                        }
-                    }
-                    eprintln!("on disk has {} lines, extracted {}", a.len(), b.len());
+                if !catalog::up_to_date(&fs::read_to_string(&path).map_err(|e| e.to_string())?, &rendered) {
                     return Err(format!("{} is out of date; run cargo i18n update", path.display()));
                 }
             }
