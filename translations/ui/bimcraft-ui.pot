@@ -22362,6 +22362,10 @@ msgstr ""
 msgid "wire types"
 msgstr ""
 
+#: apps/bimcraft/src/startup.rs:143
+msgid "{}\n\nThe details are in {}."
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:168
 msgid "{} (CAD drawing)"
 msgstr ""
@@ -23245,10 +23249,6 @@ msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1538
 msgid "{}; the file can't be read"
-msgstr ""
-
-#: apps/bimcraft/src/startup.rs:143
-msgid "{}\n\nThe details are in {}."
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3123
