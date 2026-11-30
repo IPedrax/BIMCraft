@@ -219,7 +219,7 @@ mod tests {
     fn the_dialogs_of_round_four_are_found_by_name_before_the_command_of_the_same_name() {
         use crate::discipline::Kind;
         for kind in [Kind::Snaps, Kind::SelectionFilter, Kind::TechnicalStandards, Kind::BuildingCodes, Kind::ManageLinks] {
-            let hits = ranked(kind.label(), &[]);
+            let hits = ranked(kind.label(), &[], &[]);
             assert_eq!(hits.first().map(|h| &h.found), Some(&Found::Discipline(kind)), "{kind:?}: {hits:?}");
         }
     }
