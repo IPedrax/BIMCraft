@@ -115,8 +115,9 @@ fn a_roof_edge_without_a_slope_raises_no_plane_and_a_sheds_high_edge_is_level() 
     assert_eq!(roof_of(&s, id).no_slope, [1, 2, 3]);
     let g = pitches(&s, id);
     assert!(g.len() == 1 && near(g[0], tan(30.0)), "{g:?}");
-    // The north edge, the high one, is level: the same height at both its ends.
-    let high = 3000.0 + 5999.0 * tan(30.0);
+    // The north edge, the high one, is level: the same height at both its ends. `top` is the roof's top, its
+    // 300 mm thickness over the slope, not the slope's underside.
+    let high = 3000.0 + 5999.0 * tan(30.0) + 300.0 / 30f64.to_radians().cos();
     assert!(near(top(&s, id, 100.0, 5999.0), high), "{}", top(&s, id, 100.0, 5999.0));
     assert!(near(top(&s, id, 7900.0, 5999.0), high), "{}", top(&s, id, 7900.0, 5999.0));
 }
