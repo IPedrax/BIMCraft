@@ -27,6 +27,8 @@ pub use render::{Frame, Renderer, Request};
 const REACH: f32 = 4.0;
 /// What the selected elements are tinted in the picture: the plan's accent.
 pub const SELECT: Rgb = Rgb(255, 170, 40);
+/// What the element under the pointer is tinted in, in a section's picture and the 3D view's.
+pub const HOVER: Rgb = Rgb(110, 170, 240);
 
 pub struct Cut {
     /// Where the view looks and how close (`View` of a section: the first coordinate along its line, the second up).

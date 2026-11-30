@@ -57,3 +57,20 @@ fn the_wheel_zooms_the_3d_view_and_the_exact_picture_follows() {
     until_made(&mut rt);
     assert!((rt.state.orbit.live_scale.get() - 1.0).abs() < 1e-6, "the exact picture came in for the camera");
 }
+
+#[test]
+fn the_top_bar_has_a_projection_button_in_a_3d_view_only_and_a_press_turns_the_view_to_perspective() {
+    let mut rt = window();
+    assert!(rt.find("projection").is_none(), "a plan has no projection");
+    rt.update(|s, _| {
+        s.open_view(ViewKind::View3D(None));
+    });
+    rt.frame(0.0);
+    rt.frame(0.0);
+    let at = rt.find("projection").expect("the top bar's Projection button");
+    rt.pointer_down(at.0, at.1);
+    rt.pointer_up(at.0, at.1);
+    rt.frame(0.0);
+    rt.frame(0.0);
+    assert!(rt.state.orbit_perspective_on(), "{:?}", rt.state.message);
+}

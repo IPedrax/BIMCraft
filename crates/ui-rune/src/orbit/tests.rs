@@ -168,6 +168,7 @@ fn a_job_cancelled_makes_nothing_and_an_edit_brings_the_scene_up_to_date() {
         view: None,
         camera: None,
         fit: false,
+        lens: None,
         size: [400, 300],
         tints: Vec::new(),
     };
@@ -181,4 +182,69 @@ fn a_job_cancelled_makes_nothing_and_an_edit_brings_the_scene_up_to_date() {
     other.session.execute("wall", &serde_json::json!({"points": [[20000, 0], [22000, 0]]})).expect("a wall");
     let edited = renderer.render(request(&other.session.model), &|| false).expect("a frame");
     assert_ne!(edited.camera, first.camera, "the model is bigger: it fits differently");
+}
+
+#[test]
+fn a_lens_the_model_gives_fits_the_view_in_perspective_and_none_makes_it_parallel_again() {
+    let app = App::sample();
+    let mut o = Orbit::new();
+    o.show(None, (400.0, 300.0));
+    o.follow(Stored { camera: None, lens: Some(35.0) });
+    o.ask(&app.session.model, &[]);
+    assert!(wait(&mut o));
+    assert_eq!(o.camera.and_then(|c| c.lens), Some(35.0), "the first picture is fitted through the lens");
+    let eye = o.camera.and_then(|c| c.eye()).expect("an eye stands back from the model");
+    assert!(eye.iter().all(|v| v.is_finite()));
+    o.follow(Stored { camera: None, lens: None });
+    assert_eq!(o.camera.and_then(|c| c.lens), None, "parallel again, the camera as it was otherwise");
+    o.ask(&app.session.model, &[]);
+    assert!(wait(&mut o));
+    assert_eq!(o.frame.as_ref().map(|f| f.camera.lens), Some(None));
+    // Zoom to Fit keeps the lens it is looked through.
+    o.follow(Stored { camera: None, lens: Some(50.0) });
+    o.fit();
+    o.ask(&app.session.model, &[]);
+    assert!(wait(&mut o));
+    assert_eq!(o.camera.and_then(|c| c.lens), Some(50.0));
+}
+
+#[test]
+fn a_camera_view_stands_where_its_camera_is_put_and_follows_it_when_it_changes() {
+    let mut o = Orbit::new();
+    o.show(Some(7), (400.0, 300.0));
+    let cam = ViewCamera { eye: [-20000.0, -20000.0, 8000.0], target: [4000.0, 3000.0, 1500.0] };
+    o.follow(Stored { camera: Some(cam), lens: Some(24.0) });
+    let c = o.camera.expect("it stands at once, before any picture");
+    assert_eq!(c.lens, Some(24.0));
+    let eye = c.eye().expect("an eye");
+    assert!(eye.iter().zip(cam.eye).all(|(a, b)| (a - b).abs() < 1.0), "{eye:?} for {:?}", cam.eye);
+    assert!(c.target.iter().zip(cam.target).all(|(a, b)| (a - b).abs() < 1e-6));
+    // The same words again change nothing, so a camera moved by hand stays where it was moved.
+    o.zoom((200.0, 150.0), 2.0);
+    let moved = o.camera;
+    o.follow(Stored { camera: Some(cam), lens: Some(24.0) });
+    assert_eq!(o.camera, moved);
+    let other = ViewCamera { eye: [0.0, -30000.0, 5000.0], target: cam.target };
+    o.follow(Stored { camera: Some(other), lens: Some(24.0) });
+    assert_ne!(o.camera, moved, "a camera the model changes is stood at again");
+    // A camera that is no number is not stood at.
+    let mut bad = Orbit::new();
+    bad.show(None, (400.0, 300.0));
+    bad.follow(Stored { camera: Some(ViewCamera { eye: [f64::NAN, 0.0, 0.0], target: [0.0; 3] }), lens: Some(35.0) });
+    assert!(bad.camera.is_none());
+}
+
+#[test]
+fn the_element_under_the_pointer_is_tinted_in_another_tint_than_the_selected() {
+    let app = App::sample();
+    let mut o = shown(&app, (400.0, 300.0));
+    assert!(wait(&mut o));
+    let (_, id) = something(&o).expect("an element in the picture");
+    o.hovered = Some(id);
+    o.ask(&app.session.model, &[]);
+    let tints = o.asked.as_ref().map(|r| r.tints.clone()).unwrap_or_default();
+    assert_eq!(tints, [(id, crate::section::HOVER)], "hovered, not selected");
+    o.ask(&app.session.model, &[id]);
+    let tints = o.asked.as_ref().map(|r| r.tints.clone()).unwrap_or_default();
+    assert_eq!(tints, [(id, crate::section::SELECT)], "selected wins, and is in the list once");
 }
