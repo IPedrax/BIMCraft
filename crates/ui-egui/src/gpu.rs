@@ -23,8 +23,17 @@ const IDS: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Uint;
 const CLEAR_IDS: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// A vertex (see [`Vertex`]) as the card takes it: its position as three floats, its two normals as four 16-bit signed fractions
-/// each (the fourth 0), and its four words. 44 bytes, not the 52 of floats.
-const STRIDE: u64 = 44;
+/// each (the fourth 0), and three words: its colour or its texture ([`look`]), its owner and its plane. 40 bytes, not the 52
+/// of floats.
+const STRIDE: u64 = 40;
+/// The bit of a vertex's look that says the rest is its texture, not its colour.
+const TEXTURED: u32 = 1 << 31;
+
+/// A vertex's colour and texture as one word: a textured face shows its texture and never its colour, so the word holds the
+/// texture (with [`TEXTURED`]) where there is one, else the colour.
+fn look(color: u32, tex: u32) -> u32 {
+    if tex == 0 { color & !TEXTURED } else { TEXTURED | tex }
+}
 /// The view's 11 vec4s, and its two marks' 7 each.
 const GLOBALS: u64 = (11 + MARKS as u64 * 7) * 16;
 /// How many marks a picture has room for: the work plane and its patch.
@@ -308,7 +317,7 @@ fn pack_vertices(part: &[Vertex], cancelled: &(dyn Fn() -> bool + Sync)) -> Opti
             put(&mut one, position);
             put_unit(&mut one, normal);
             put_unit(&mut one, face);
-            put_words(&mut one, &[*color, *owner, *plane, *tex]);
+            put_words(&mut one, &[look(*color, *tex), *owner, *plane]);
             slot.copy_from_slice(&one);
         }
         Some(())
@@ -556,7 +565,7 @@ fn cap_bytes(mesh: &Mesh, caps: &Caps) -> Words {
             put(&mut bytes, &at);
             put_unit(&mut bytes, &normal);
             put_unit(&mut bytes, &normal);
-            put_words(&mut bytes, &[color, owner, plane, 0]);
+            put_words(&mut bytes, &[look(color, 0), owner, plane]);
         }
     }
     bytes
@@ -781,7 +790,7 @@ fn vertices_packed_on_many_threads_are_the_bytes_packed_one_after_another() {
         put(&mut one, position);
         put_unit(&mut one, normal);
         put_unit(&mut one, face);
-        put_words(&mut one, &[*color, *owner, *plane, *tex]);
+        put_words(&mut one, &[look(*color, *tex), *owner, *plane]);
     }
     assert!(pack_vertices(&vertices, &|| false) == Some(one));
     assert!(pack_vertices(&vertices, &|| true).is_none());
@@ -907,8 +916,7 @@ impl Gpu {
         let surface_layout = layout("bimcraft-3d-scene", &[Some(&group0)]);
         let targets_layout = layout("bimcraft-3d-over", &[Some(&group0), Some(&group1)]);
         let picture_layout = layout("bimcraft-3d-picture", &[Some(&group0), Some(&group1), Some(&group2)]);
-        let attributes =
-            wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm16x4, 2 => Snorm16x4, 3 => Uint32, 4 => Uint32, 5 => Uint32, 6 => Uint32];
+        let attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm16x4, 2 => Snorm16x4, 3 => Uint32, 4 => Uint32, 5 => Uint32];
         let target = |format| Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL });
         let pipeline = |label,
                         layout: &wgpu::PipelineLayout,
@@ -2267,6 +2275,27 @@ mod tests {
             raw("difference", &diff);
         }
         assert!(wrong.len() * 200 < pixels.len() / 4, "{} of {} pixels differ from the processor's picture", wrong.len(), pixels.len() / 4);
+    }
+
+    /// A vertex takes 40 bytes on the card: its colour and its texture are one word, as a textured face shows its texture and
+    /// never its colour.
+    #[test]
+    fn a_vertex_holds_its_colour_or_its_texture_in_one_word() {
+        let v = |color: u32, tex: u32| Vertex {
+            position: [1.0, 2.0, 3.0],
+            normal: [0.0, 0.0, 1.0],
+            face: [0.0, 0.0, 1.0],
+            color,
+            owner: 7,
+            plane: 9,
+            tex,
+        };
+        let bytes = pack_vertices(&[v(0x00ab_cdef, 0), v(0x0012_3456, 5)], &|| false).unwrap();
+        assert_eq!(STRIDE, 40);
+        assert_eq!(bytes.len(), 2 * 40);
+        let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        assert_eq!([word(28), word(32), word(36)], [0x00ab_cdef, 7, 9], "a colour, its owner and its plane");
+        assert_eq!(word(40 + 28), TEXTURED | 5, "a texture, its colour left out");
     }
 
     fn sample() -> Session {

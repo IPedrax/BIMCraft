@@ -93,9 +93,10 @@ settled picture, byte for byte, with the card's picture before the piece, on a m
 8. **What only the processor draws now.** On the card: a section box (clip planes; the processor draws no cut faces, so nor does the card), then
    hidden line and wireframe (from the edge pass), then point clouds (as points, with the same budget as piece 6). Each one held to
    the processor's picture, as the card's shaded view was. Until each lands, say in the view why it is on the processor.
-9. **When the card runs out.** Nothing is refused here either. A budget that starts from what the card lets us allocate, and shrinks when an
-   allocation fails: groups not in view let go first and uploaded again when wanted, then stand-ins for the farthest. The most a card can
-   hold then decides how sharp a far storey is while moving, never whether the model draws.
+9. **When the card runs out.** Nothing is refused here either, and nothing is left out or stood in for because the card is short. A
+   budget that starts from what the card lets us allocate, and shrinks when an allocation fails: groups not in view are let go and
+   uploaded again when wanted, and the settled picture is drawn whole, in parts if it must be. What a card holds less of is each triangle:
+   a vertex in 40 bytes, its colour or its texture one word, as a textured face never shows its colour.
 
 ## What must stay the same
 
@@ -613,4 +614,5 @@ card's vertices (3.4 GB) included where its memory is the machine's.
   - [x] The triangles drawn of their own: let go and brought back, and an allocation that fails holds less
   - [x] A wireframe's lines and a scan's points, the same way
   - [ ] The copies, their planes and the rest, still all or nothing (`What's left` below says why they wait)
+  - [x] A vertex in 40 bytes (44 before): its colour or its texture in one word
   - [ ] Seen once on a card really out of memory (`a_card_really_out_of_memory_still_settles_on_the_picture`, by hand)

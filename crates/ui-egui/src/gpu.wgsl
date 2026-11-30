@@ -176,15 +176,22 @@ fn skin_color(id: u32, world: vec3<f32>, n: vec3<f32>, frame: vec4<f32>) -> vec3
     return floor(clamp(mixed, vec3<f32>(0.0), vec3<f32>(255.0)));
 }
 
-// The normals come as 16-bit signed fractions.
+// The normals come as 16-bit signed fractions. The look is the texture's number with the top bit set where the face is textured
+// (which shows its texture, never its colour), else the colour.
 struct SceneIn {
     @location(0) position: vec3<f32>,
     @location(1) normal: vec4<f32>,
     @location(2) face: vec4<f32>,
-    @location(3) color: u32,
+    @location(3) look: u32,
     @location(4) owner: u32,
     @location(5) plane: u32,
-    @location(6) tex: u32,
+}
+
+const TEXTURED: u32 = 0x80000000u;
+
+// A look's texture, 0 for none.
+fn tex_of(look: u32) -> u32 {
+    return select(0u, look & ~TEXTURED, (look & TEXTURED) != 0u);
 }
 
 struct SceneOut {
@@ -214,7 +221,7 @@ fn scene_out(position: vec3<f32>, normal: vec3<f32>, face: vec3<f32>, color: u32
 
 @vertex
 fn vs_scene(v: SceneIn) -> SceneOut {
-    return scene_out(v.position, v.normal.xyz, v.face.xyz, v.color, vec2<u32>(v.plane, v.owner), v.tex);
+    return scene_out(v.position, v.normal.xyz, v.face.xyz, v.look, vec2<u32>(v.plane, v.owner), tex_of(v.look));
 }
 
 // A copy of a shape: where its shape's origin is from the mesh's origin, where its axes go (square to each other: turned, and a
@@ -244,7 +251,7 @@ fn normal_of(n: vec3<f32>, c: InstanceIn) -> vec3<f32> {
 fn placed(v: SceneIn, c: InstanceIn, k: u32, owner: u32) -> SceneOut {
     let plane = planes[c.planes + k / 3u];
     let position = moved(v.position, c) + c.at;
-    return scene_out(position, normal_of(v.normal.xyz, c), normal_of(v.face.xyz, c), v.color, vec2<u32>(plane, owner), v.tex);
+    return scene_out(position, normal_of(v.normal.xyz, c), normal_of(v.face.xyz, c), v.look, vec2<u32>(plane, owner), tex_of(v.look));
 }
 
 @vertex
