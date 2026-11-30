@@ -1220,14 +1220,17 @@ impl Model {
             let previous = &now[range.clone()];
             let assigned = &given[range];
             if previous.iter().map(|(id, p)| (*id, p.guid)).ne(assigned.iter().copied()) {
-                owner.assign(self, &previous[0].1.owner, assigned);
+                let found = owner.assign(self, &previous[0].1.owner, assigned).is_some();
+                debug_assert!(found, "the owner just enumerated must still exist");
             }
         }
-        // A part can move or disappear without its owner receiving new numbers. Reconcile the registry by ID too.
+        drop(now);
+        drop(given);
+        // Use the physical parts after assignment. A plane restored to a datum GUID leaves the registry,
+        // and a part can change position or owner without receiving new numbers.
         let mut removed: std::collections::HashSet<Id> = self.library.parts.iter().map(|(id, _)| id).collect();
-        for ((_, mut part), (id, guid)) in now.into_iter().zip(given) {
+        for (id, part) in self.parts_now() {
             removed.remove(&id);
-            part.guid = guid;
             if self.library.part(id) != Some(&part) {
                 self.library.parts.insert(id, part);
             }
@@ -2049,30 +2052,34 @@ enum PartOwner {
 }
 
 impl PartOwner {
-    fn assign(self, m: &mut Model, name: &str, assigned: &[(Id, Guid)]) {
-        let mut ids = assigned.iter().copied();
+    fn assign(self, m: &mut Model, name: &str, assigned: &[(Id, Guid)]) -> Option<()> {
+        let mut index = 0;
         let mut give = |id: &mut Id, guid: &mut Guid| {
-            (*id, *guid) = ids.next().expect("assigned identity for each part");
+            if let Some(&identity) = assigned.get(index) {
+                (*id, *guid) = identity;
+            }
+            index += 1;
         };
         let mut layers = |layers: &mut [crate::model::Layer]| {
             layers.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
         };
         match self {
-            Self::Wall => layers(&mut m.types.wall.get_mut(name).unwrap().layers),
-            Self::Floor => layers(&mut m.types.floor.get_mut(name).unwrap().layers),
-            Self::Toposolid => layers(&mut m.types.toposolid.get_mut(name).unwrap().layers),
-            Self::Roof => layers(&mut m.types.roof.get_mut(name).unwrap().layers),
-            Self::Ceiling => layers(&mut m.types.ceiling.get_mut(name).unwrap().layers),
-            Self::Family => assign_family_parts(m.families.get_mut(name).unwrap(), &mut give),
+            Self::Wall => layers(&mut m.types.wall.get_mut(name)?.layers),
+            Self::Floor => layers(&mut m.types.floor.get_mut(name)?.layers),
+            Self::Toposolid => layers(&mut m.types.toposolid.get_mut(name)?.layers),
+            Self::Roof => layers(&mut m.types.roof.get_mut(name)?.layers),
+            Self::Ceiling => layers(&mut m.types.ceiling.get_mut(name)?.layers),
+            Self::Family => assign_family_parts(m.families.get_mut(name)?, &mut give),
             Self::DetailGroup | Self::ModelGroup => {
                 let groups = if matches!(self, Self::DetailGroup) { &mut m.detail_groups } else { &mut m.model_groups };
-                for member in &mut groups.get_mut(name).unwrap().members {
+                for member in &mut groups.get_mut(name)?.members {
                     give(&mut member.id, &mut member.guid);
                 }
             }
-            Self::Element(id) => element_parts_mut(m.elements.get_mut(id).unwrap(), &mut give),
+            Self::Element(id) => element_parts_mut(m.elements.get_mut(id)?, &mut give),
         }
-        debug_assert_eq!(ids.len(), 0);
+        debug_assert_eq!(index, assigned.len());
+        Some(())
     }
 }
 
@@ -2193,6 +2200,42 @@ mod tests {
 
     fn run(s: &mut Session, id: &str, p: Value) -> Value {
         s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
+    }
+
+    #[test]
+    fn parts_registry_omits_a_plane_that_recovers_its_datum_guid() {
+        let mut s = Session::new();
+        let m = s.model_mut();
+        let family = m.families.values_mut().find(|f| f.planes.iter().any(|p| p.guid == crate::family::REF_LEVEL)).unwrap();
+        family.planes.iter_mut().find(|p| p.guid == crate::family::REF_LEVEL).unwrap().guid = Guid::default();
+        m.sync_library_with(&mut |_, kind, _| {
+            assert!(kind.is_none());
+            crate::family::REF_LEVEL
+        });
+        assert!(m.library.part_by_guid(crate::family::REF_LEVEL).is_none());
+        assert!(m.library_in_step());
+    }
+
+    #[test]
+    fn parts_registry_follows_swapped_guids_and_a_removed_layer() {
+        let mut m = Model::new("Layers");
+        let name = "Exterior - 300mm";
+        let layers = &mut m.types.wall.get_mut(name).unwrap().layers;
+        let (first, second) = (layers[0].clone(), layers[1].clone());
+        layers[0].guid = second.guid;
+        layers[1].guid = first.guid;
+        m.sync_library();
+        assert_eq!(m.library.part_by_guid(second.guid).unwrap().0, first.id);
+        assert_eq!(m.library.part_by_guid(first.guid).unwrap().0, second.id);
+        assert!(m.library_in_step());
+
+        m.types.wall.get_mut(name).unwrap().layers.remove(0);
+        m.sync_library();
+        assert!(m.library.part(first.id).is_none());
+        assert!(m.library.part_by_guid(second.guid).is_none());
+        let (id, part) = m.library.part_by_guid(first.guid).unwrap();
+        assert_eq!((id, part.index), (second.id, 0));
+        assert!(m.library_in_step());
     }
 
     #[test]
