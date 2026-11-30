@@ -24,6 +24,7 @@ use crate::status;
 use crate::tooling::Tooling;
 use crate::views::{self, ViewKind, Views};
 
+pub mod assistant;
 mod browser;
 mod clip;
 pub mod dialogs;
@@ -43,6 +44,7 @@ pub mod settings;
 pub mod start;
 pub mod types;
 mod underlay;
+pub mod updater;
 mod viewgraphics;
 pub mod workplane;
 
@@ -208,6 +210,11 @@ pub struct App {
     pub dialogs: dialogs::Dialogs,
     /// The user's `settings.json`: what it holds of ours and where it is (`app/settings.rs`).
     pub prefs: settings::Prefs,
+    /// The updater, once the desktop has attached one: none in a window made by a test, so no test phones home (`app/updater.rs`).
+    pub updater: Option<updater::Slot>,
+    /// The Assistant: its panel, the provider, the model and the key it holds, and the chat once the desktop has given it a network
+    /// (`assistant.rs`, `app/assistant.rs`).
+    pub assistant: crate::assistant::State,
     /// How far the press now dragging has been followed, points.
     followed: (f32, f32),
 }
@@ -271,6 +278,8 @@ impl App {
             message: None,
             dialogs: dialogs::Dialogs::default(),
             prefs: settings::Prefs::default(),
+            updater: None,
+            assistant: crate::assistant::State::default(),
             followed: (0.0, 0.0),
         };
         app.settle();
@@ -747,6 +756,7 @@ impl App {
     pub fn open_path(&mut self, path: std::path::PathBuf) -> bool {
         let opened = self.run("open", &json!({ "path": path }));
         if opened {
+            self.assistant_project_replaced();
             if self.session.path.is_some() {
                 self.note_recent(&path);
             }

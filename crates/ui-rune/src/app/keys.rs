@@ -192,6 +192,11 @@ impl App {
             "Hide Category" => self.view_hide_selection(true),
             "Create Similar" => self.create_similar(),
             "Select All Instances" => self.select_instances(),
+            // AI shows the Assistant's panel, or hides it.
+            "Assistant" => {
+                self.toggle_assistant();
+                true
+            }
             _ => self.unavailable(label),
         }
     }

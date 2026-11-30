@@ -203,6 +203,10 @@ impl App {
             }
             Found::Level(id) => self.set_level(id),
             Found::Settings => self.toggle_settings(),
+            Found::Assistant => {
+                self.dialogs.clear();
+                self.assistant.shown = true;
+            }
             Found::Manage(source) => self.open_library(source),
             Found::Start => self.open_start(),
             Found::TypeProperties => {

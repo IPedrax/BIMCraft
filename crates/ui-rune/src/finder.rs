@@ -23,6 +23,8 @@ pub enum Found {
     Level(Id),
     /// Opens the Settings dialog.
     Settings,
+    /// Shows the Assistant's panel.
+    Assistant,
     /// Opens Type Properties on the selected element's type.
     TypeProperties,
     /// Opens the manager of a kind of library entry (Materials, Line Styles, Phases…).
@@ -125,6 +127,10 @@ fn ranked(query: &str, levels: &[(Id, String)], plugins: &[PluginFn]) -> Vec<Hit
     let settings = t("Settings");
     if matches(settings, query) {
         rows.push((rank(settings, &first), 1, Hit { label: settings.to_string(), note: t("Dialog").to_string(), found: Found::Settings }));
+    }
+    let assistant = t("Assistant");
+    if matches(&format!("{assistant} AI"), query) {
+        rows.push((rank(assistant, &first), 1, Hit { label: assistant.to_string(), note: "AI".to_string(), found: Found::Assistant }));
     }
     let start = t("Start");
     if matches(start, query) {
