@@ -15,6 +15,7 @@ use serde_json::Value;
 
 pub mod curtain;
 pub mod electrical;
+pub mod pyaddins;
 pub mod quantities;
 pub mod ramptype;
 pub mod reinforce;
@@ -111,6 +112,15 @@ pub trait Host {
     fn batch(&mut self, label: &str, commands: &[(&'static str, Value)]) -> Result<Vec<Value>, String>;
     /// Puts text on the system clipboard.
     fn copy_text(&mut self, text: String);
+    /// What a PyAddin's process said since the last frame, its requests answered as an agent's are (checked, and never one that replaces the
+    /// project); the window is drawn again when it changed something.
+    fn poll_run(&mut self, run: &mut bimcraft_pyaddins::Run) -> Vec<bimcraft_pyaddins::Event>;
+    /// Where the undo history stands, for `squash`.
+    fn undo_mark(&mut self) -> bimcraft_core::engine::Mark;
+    /// The undo steps made since `mark` as one, named `label`.
+    fn squash(&mut self, mark: &bimcraft_core::engine::Mark, label: &'static str);
+    /// What is selected, as a script asked.
+    fn select_ids(&mut self, ids: Vec<Id>);
     /// A script tried: the core's dry run, which changes nothing and says what it would make, change and take away.
     fn script_try(&mut self, text: &str) -> Result<Value, String>;
     /// A script run, all or nothing and one undo step; what each line made.
@@ -141,6 +151,14 @@ pub trait Discipline {
     fn edit_mut(&mut self, i: usize) -> Option<&mut TextEdit>;
     fn choice(&self, _pick: usize) -> Option<Choice> {
         None
+    }
+    /// Every frame: a dialog that has something running takes what it said. True when something changed.
+    fn tick(&mut self, _host: &mut dyn Host) -> bool {
+        false
+    }
+    /// Whether something is running, so the window keeps asking for frames.
+    fn busy(&self) -> bool {
+        false
     }
     /// Choice `option` of list `pick` was taken.
     fn choose(&mut self, _pick: usize, _option: usize, _host: &mut dyn Host) {}
@@ -173,10 +191,11 @@ pub enum Kind {
     CurtainPattern,
     RampType,
     RunScript,
+    PyAddins,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 9] = [
+    pub const ALL: [Kind; 10] = [
         Kind::Reinforce,
         Kind::Materials,
         Kind::SteelList,
@@ -186,6 +205,7 @@ impl Kind {
         Kind::CurtainPattern,
         Kind::RampType,
         Kind::RunScript,
+        Kind::PyAddins,
     ];
 
     /// Its name in Find, and Revit's shortcut where egui has one.
@@ -200,6 +220,7 @@ impl Kind {
             Kind::CurtainPattern => "Edit Pattern",
             Kind::RampType => "Ramp Type",
             Kind::RunScript => "Run Script",
+            Kind::PyAddins => "PyAddins",
         }
     }
 
@@ -209,6 +230,7 @@ impl Kind {
             Kind::Materials => "QT",
             Kind::SteelList => "BL",
             Kind::CutPlan => "CU",
+            Kind::PyAddins => "PY",
             Kind::Electrical | Kind::StairType | Kind::CurtainPattern | Kind::RampType | Kind::RunScript => "",
         }
     }
@@ -225,6 +247,14 @@ impl Kind {
             Kind::CurtainPattern => curtain::Pattern::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
             Kind::RampType => ramptype::RampType::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
             Kind::RunScript => Ok(Box::new(script::Script::open())),
+            Kind::PyAddins => {
+                // The user's folder, with the samples put in it once.
+                let store = bimcraft_pyaddins::Store::default_store();
+                if let Some(store) = &store {
+                    store.seed();
+                }
+                Ok(Box::new(pyaddins::PyAddins::open(store, m)))
+            }
         }
     }
 }

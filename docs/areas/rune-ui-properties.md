@@ -278,4 +278,11 @@ keeps in its window crate is copied into each dialog's module (`ui-egui` is unto
   inline and fenced code, lists, GFM tables, quotes, rules; a code fence never closed is the one error), copied with its tests and no window in it, leaving `ui-egui`'s copy as it is. `Report` lays a
   parsed report out as rows (a heading strong, a list item a row, a table's cells side by side, a link that may be opened written with its address) or shows a text report a line a row, cut to 256 KiB
   and 1,500 rows, with Copy for all of it. A command whose reply has a `report` (a plugin function) opens one from the generic form's Run (`App::open_report`).
+- **PyAddins** (`discipline/pyaddins.rs`, `Discipline::tick` and `busy`, `Host::poll_run`, `undo_mark`, `squash` and `select_ids`; the `bimcraft-pyaddins` crate is a dependency of the Rune crate, as of
+  the egui one, and adds nothing to its lock but itself): the Player. The user's folder of Python scripts is listed (the samples are put in it once), the script chosen is read by Python for what its
+  `main` asks for, and the form is made of that: a typed box for a number, a text or a length (in the project's units, given in millimetres), a check box for a yes or no, a list for a choice, a level or a
+  library name (wall types, materials). Run checks the values against what `main` asks (`inputs::resolve`: a number that is none is said with the input's name and what was typed) and starts the
+  script in the user's own Python in a process of its own. The window asks for frames while it runs (`ui::poll`): each frame its requests are answered as an agent's are (checked, one that would replace the
+  project refused, `bridge::run`), what it printed and how it ended are shown under the form, a selection it asks for is made, and its commands are squashed into one undo step, `PyAddin`, at its end. Stop kills
+  the process; so does closing the dialog. Not here: egui's ribbon buttons made of scripts, New Script, the Python and editor settings, restarting the last run, and the form remembering what it was given.
 

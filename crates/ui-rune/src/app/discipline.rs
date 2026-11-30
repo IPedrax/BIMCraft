@@ -3,7 +3,10 @@
 //! out of `Dialogs` while it works, so it may run commands (which need all of `App`) and is put back unless it asked to close.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
+use bimcraft_core::bridge;
+use bimcraft_core::engine::Mark;
 use bimcraft_core::ids::Id;
 use bimcraft_core::model::Model;
 use serde_json::Value;
@@ -43,6 +46,31 @@ impl Host for App {
             self.settle();
         }
         made
+    }
+
+    fn poll_run(&mut self, run: &mut bimcraft_pyaddins::Run) -> Vec<bimcraft_pyaddins::Event> {
+        // How many of a script's requests a frame answers.
+        const PER_FRAME: usize = 64;
+        let session = &mut self.session;
+        let events = run.poll(&mut |q| bridge::run(session, q, bridge::Access::Edit), PER_FRAME, Duration::ZERO);
+        if !events.is_empty() {
+            self.settle();
+        }
+        events
+    }
+
+    fn undo_mark(&mut self) -> Mark {
+        self.session.mark()
+    }
+
+    fn squash(&mut self, mark: &Mark, label: &'static str) {
+        self.session.squash(mark, label);
+        self.settle();
+    }
+
+    fn select_ids(&mut self, ids: Vec<Id>) {
+        let ids: Vec<Id> = ids.into_iter().filter(|id| self.session.model.elements.contains_key(*id)).collect();
+        self.select(ids);
     }
 
     fn copy_text(&mut self, text: String) {
@@ -86,6 +114,19 @@ impl App {
         self.close_menu();
         self.dialogs.clear();
         self.dialogs.discipline = Some(Open { dialog: Box::new(report::Report::new(title, text, format)), open: None });
+    }
+
+    /// Every frame: what a running script said is taken in. True when the dialog changed, so the view runs again.
+    pub fn discipline_tick(&mut self) -> bool {
+        let Some(mut o) = self.dialogs.discipline.take() else { return false };
+        let changed = o.dialog.tick(self);
+        self.dialogs.discipline = Some(o);
+        changed
+    }
+
+    /// Whether the dialog open has something running, so frames keep coming.
+    pub fn discipline_busy(&self) -> bool {
+        self.dialogs.discipline.as_ref().is_some_and(|o| o.dialog.busy())
     }
 
     /// Opens or closes list `pick` of the open dialog.

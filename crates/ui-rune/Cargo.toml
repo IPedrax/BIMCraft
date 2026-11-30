@@ -19,6 +19,8 @@ path = "src/main.rs"
 [dependencies]
 bimcraft-core = { path = "../core" }
 bimcraft-i18n = { path = "../i18n", default-features = false }
+# The user's Python scripts (PyAddins): the folder, finding Python and running a script in a process of its own. No network, and no `unsafe` in it.
+bimcraft-pyaddins = { path = "../pyaddins" }
 serde_json = { version = "1", features = ["raw_value"] }
 # The system's language, on Windows and macOS too, where no environment variable says it.
 sys-locale = "0.3"

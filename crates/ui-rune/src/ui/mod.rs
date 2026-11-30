@@ -102,9 +102,14 @@ pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = s.typed_in() {
         tx.wake_after(Duration::from_secs_f64(due));
     }
+    // What a script that is running said, and the frames to hear it in.
+    let ran = s.discipline_tick();
+    if s.discipline_busy() {
+        tx.wake_after(Duration::from_millis(30));
+    }
     // What a menu item asked of the clipboard (a copy to put on it, a paste to read from it).
     clipboard_io(s, tx);
-    drawn || made || typed
+    drawn || made || typed || ran
 }
 
 /// Ctrl+K opens Find (or closes it) and Ctrl+, the settings. Delete deletes the selection; Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y do again
