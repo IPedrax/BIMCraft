@@ -120,3 +120,7 @@ One line per module. A new module adds its line here, not to the root.
   Cut and the paste (`copy_selection`, `pasted_text`, `paste_at`), the system clipboard queued in `clip_out` and `paste_asked` for `ui::clipboard_io`; `ui/choose.rs`: that list's dialog.
 - `app/underlay.rs`: Show as Underlay and the underlay drawn with the plan (`App::underlaid`, a layer of `ui/plan.rs`); `app/groups.rs`: Create Group, Ungroup, Edit Group, Exclude, Restore from the plan's menu and GP, UG, GE, EM, RA;
   `app/workplane.rs` and `ui/workplane.rs`: the 3D view's work plane named in the top bar and its dialog. Detail: [the views](../../docs/areas/rune-ui-views.md#8-clipboard-underlay-groups-and-the-work-plane-clipsrs-appclipsrs-uichoosers-appunderlayrs-appgroupsrs-appworkplanes-uiworkplanes).
+- `app/orbit_box.rs` and `app/orbit_handles.rs`: the 3D view's section box (its on and off, its grips dragged along their axes) and the handles of the wall or column selected alone; `paint/boxframe.rs` draws both over the
+  picture. `orbit.rs` also holds the lens and the view's own camera (`Stored`, `Orbit::follow`) and the hover tint; `app/orbit.rs` the Projection toggle. `sched.rs`: a schedule's rows sorted by a column (`Shown::sort`, rows keep
+  their `origin`); `app/paper.rs` carries a view or a note of a sheet. Detail: [the views](../../docs/areas/rune-ui-views.md#9-the-3d-view-schedules-sheets-and-sections-round-4-orbitrs-apporbitrs-apporbit_boxrs-apporbit_handlesrs-paintboxframers-schedrs-apppaperrs-sectionrs).
+

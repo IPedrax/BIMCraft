@@ -70,8 +70,7 @@ is shown (`App::zoom_by` and `zoom_fit` hand over to `section_zoom_by` and `sect
 
 **Elevations and callouts of sections** are `ViewKind::Section` too: the same request, `render::section_*` takes the id of any of them.
 
-**Not in this piece, from egui's `section.rs`:** the hover tint in the picture (a hovered element the picture shows is picked and named
-in the status bar but not lit; only what the drawing owns is), Tab through what lies under the pointer, the crop and callout grips, the
+**Not in this piece, from egui's `section.rs`** (the hover tint is in since section 9): Tab through what lies under the pointer, the crop and callout grips, the
 level grips, the vertical drawing tools (`section/tools.rs`: Dimension, Detail Line, Trim, Move in the drawing plane, which wait for
 `rune-tools`' tool state machines), the underlay and the background grid, Co-Work's pointers, Previous Pan/Zoom, and a picture at the screen's
 pixel ratio (the picture is a pixel to a point, so it is soft on a high-density screen; the core's picture takes a `ppp`, which a later
@@ -89,8 +88,7 @@ model is another, and let go when another kind of view is shown. The canvas is `
 a sticky header, the numeric columns right-aligned and monospaced, zebra rows, the totals in a line under it. **Rows and the
 selection:** a row is lit while what it lists is selected (`App::row_lit`, in the table's row hook), and a click on it picks that
 (`App::pick_row`, with `How::of(shift, cmd)`: Ctrl adds, Shift takes away), through the model's selection, so the plan and the
-section have it selected too. Not in this piece, from egui's schedule: the right-click menu on a cell, sorting by a column header,
-grouped rows with frozen headings (the table is as the core grouped it), and editing a schedule (the Schedule Properties dialog is
+section have it selected too. Not in this piece, from egui's schedule (the row's right-click menu and sorting by a column header are in since section 9): grouped rows with frozen headings (the table is as the core grouped it), and editing a schedule (the Schedule Properties dialog is
 `rune-dialogs`').
 
 **Sheets.** `sheet::draw` is the core's drawing of the paper (the title block, each view at its scale, schedules, notes), which costs what
@@ -104,9 +102,8 @@ drawing, which a viewport owns for its view, so a click on a view of the sheet s
 are lit by a frame round their box on the paper (`paper::owner_box`, taken to the canvas through the picture's view), since the raster
 has no per-element colour. Zoom to Fit, the zoom buttons and Zoom In Region work on the sheet as on a section.
 
-**Not in this piece, from egui's `paper.rs`:** dragging a view or a note to move it (the `move` command is there, the drag waits for the
-tool state machines), a double click that opens a view (the viewport's view and the 3D tab), the Text tool and Paste on the paper, a note's
-editor, the export region's band, the right-click menu and the Co-Work pointers. The picture is a point to a pixel, so it is soft on a
+**Not in this piece, from egui's `paper.rs`** (dragging a view or a note is in since section 9, and so is the right-click menu): a double click that opens a view (the viewport's view and the 3D tab), the Text tool and Paste on the paper, a note's
+editor, the export region's band and the Co-Work pointers. The picture is a point to a pixel, so it is soft on a
 screen of high density.
 
 ## 4. The 3D view (`orbit.rs`, `orbit/render.rs`, `app/orbit.rs`, `ui/view3d.rs`)
@@ -129,9 +126,7 @@ the camera looks from). While the thread paints, a pan or a zoom moves the last 
 the whole look of the picture, so the last one stays as it was until the new one comes, and the view says nothing in between (egui fades it
 and says what it waits for).
 
-**Not in this piece, from egui's `orbit.rs`:** perspective (`Camera::lens`; the view is parallel), a camera view's own camera
-(the default fit is used for every 3D view), the ViewCube and navigation triad, fly mode, the 3D mouse, the section box and its
-grips, the level and window and wall grips and the tools that work here (they wait for the tool state machines), the hover tint, the
+**Not in this piece, from egui's `orbit.rs`** (perspective, a camera view's own camera, the hover tint, the section box and the wall and column handles are in since section 9): the ViewCube and navigation triad, fly mode, the 3D mouse, the level and window grips and the tools that work here, the
 wireframe and shaded styles beyond what `Look` carries, a picture at the screen's pixel ratio, and what the model's own `{3D}` view stores.
 
 **What a graphics-card path would need.** egui's `gpu.rs` and `gpu.wgsl` draw `view3d::gpu::Mesh` (the core's triangles for the card,
@@ -284,3 +279,36 @@ Current Work Plane, Dissociate (a work plane on a reference plane left where it 
 units, set by `work_plane`. The Reference Plane tool (RP) is in the Architecture palette: two clicks, `reference_plane {start, end, level}`. Not here: Show (the plane's grid in the 3D
 picture), the three picks (a face, a line, three points, which need the 3D view's depth under the pointer), the components' Edit Work Plane, and egui's Snap References (`guide_refs.rs`, the
 `Q` marks that lend a guide).
+
+## 9. The 3D view, schedules, sheets and sections, round 4 (`orbit.rs`, `app/orbit.rs`, `app/orbit_box.rs`, `app/orbit_handles.rs`, `paint/boxframe.rs`, `sched.rs`, `app/paper.rs`, `section.rs`)
+
+**3D view.** *Perspective:* the model's own (`View3D::lens`, set by the `perspective` command, so it is saved and undone with the project). The top bar's Projection button (shown
+in a 3D view only) turns the view shown between Axonometric and Perspective; `Orbit::follow` reads the lens (and the view's own camera) from the model whenever it changes, keeps the eye
+where it stood (`Camera::sized`), and the request carries the lens a first fit goes through. A fit through the lens (Zoom to Fit) keeps it. *A camera view's own camera:* a 3D view with a
+`camera` (Revit's Camera tool) stands at it as soon as it is shown (`Camera::at`), and again when the model changes it; navigating moves only this window's camera, the view's is not written
+back (egui writes the settled camera back). *The hover tint:* the element under the pointer is tinted (`section::HOVER`) in the picture beside the selection's tint, a picture asked for
+only when the element under the pointer changes (`App::orbit_tint_hovered`), in a section's picture too. *The section box:* the top bar's Section Box button and BX turn it on and off
+(`section_box`, fitted round the model the first time); it is drawn over the picture as a frame with a square on each face's middle (`paint::section_box_frame`, from the camera as it is
+now), and a drag of a square moves that face along its axis (`Camera::along`, `move_box_face`: the frame follows the pointer, the cut and the project's box change when it is let go, one
+`section_box`). *Handles:* the wall or column selected alone has its handles (`handles::of`): a wall's two ends and its top and base, a column's place, top and base; a drag moves an end
+over the plane of its height (to 10 mm), a top or base up or down its plumb line landing on a level within reach (`handles::settled`), the element drawn as it would stand
+(`handles::preview`), and `handles::command` runs when it is let go (`move` or `modify`). Esc, or a cancelled press, lets a held grip go. Not here: the cut shown while a face is dragged,
+Linked 3D View, the faces typed in Properties, the snaps a plan lends a dragged end, the level and window grips (the core has no handles for them), the ViewCube and fly mode.
+
+**Schedules.** Every column header sorts (`rune_kit::Table`'s sortable columns): the grid is made again as the core lists it and ordered by that column, numbers by their value and the
+rest by their text without regard to case, the rows that tie in the core's order, the sort kept while the model changes and let go when another schedule is shown. A row keeps the id it
+had as the core listed it, so a click picks what that row lists after the sort. This is the grid's order only: a schedule's own sorting (Schedule Properties) is the project's and is not
+changed. A right click on a row opens the plan's menu of the selection (`menu_items`, without the zooms). The 3D, section and sheet views have that menu too.
+
+**Sheets.** A press with no tool in hand on a view or a note takes it, selected; the drag shows its frame where it would be put down, and letting go runs one `move` by the paper between
+the two points in millimetres, as egui's. A press that comes to a click picks, as before. Esc gives it up.
+
+**Not done:** the section's vertical drawing tools (`section/tools.rs`: Dimension, Detail Line, Trim and Move in the drawing plane), which need the section's drawing plane under the plan tools'
+state machines (`drawing_plane.rs` in the core has the plane and its points); the plan tools take points in plan millimetres and a level, and a section's are along and up in a view.
+
+**Measurement plan for the two things left out on purpose** (the `Compositor` pass for the card path, and docking with `SplitView`): both put something around or beside the plan, and a wrapper
+element round the plan doubled the wheel's cost on Linux's CPU renderer (see [the Rune UI](rune-ui.md)). So each is measured before it is built, with `bimcraft-rune --script` on the highrise and
+no card, the way the plan's live camera was: (1) the baseline, 200 wheel notches over the plan and over a 3D view, the median and the 95th percentile of a frame, on Linux (lavapipe), Windows
+(WARP) and macOS; (2) a spike that adds only the empty wrapper (`SplitView` with one pane, `Compositor` registered with a pass that draws nothing) and the same 200 notches; (3) the rule: a wrapper
+that costs more than 10 percent over the baseline at the median, or doubles the 95th percentile, is not built until its cost is found (the plan's element is then drawn by the wrapper's own
+child, as `plan-world` is, rather than inside it). Nothing of either is built here.
