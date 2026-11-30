@@ -395,8 +395,9 @@ fn a_py_file_whose_name_cant_be_a_script_is_said_not_left_out_in_silence() {
     press(&mut h, "Player");
     a_moment(&mut h);
     assert_eq!(h.state().pyaddins.unusable, ["Bad (copy).py"]);
-    assert!(h.query_by_label_contains("Bad (copy).py").is_some(), "the Player says which file it is");
-    assert!(h.query_by_label_contains("letters, digits, spaces").is_some(), "and which names it takes");
+    // The name is in the Player's warning and in the status bar, so more than one node says it.
+    assert!(h.get_all_by_label_contains("Bad (copy).py").count() > 0, "the Player says which file it is");
+    assert!(h.get_all_by_label_contains("letters, digits, spaces").count() > 0, "and which names it takes");
     assert!(h.state().status.text.contains("Bad (copy).py"), "the status bar says so too: {}", h.state().status.text);
     // Renamed or gone, the warning goes with it.
     std::fs::remove_file(&bad).unwrap();
