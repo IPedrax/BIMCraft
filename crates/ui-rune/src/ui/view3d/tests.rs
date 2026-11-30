@@ -65,8 +65,10 @@ fn the_top_bar_has_a_projection_button_in_a_3d_view_only_and_a_press_turns_the_v
     rt.update(|s, _| {
         s.open_view(ViewKind::View3D(None));
     });
-    rt.frame(0.0);
-    rt.frame(0.0);
+    // A mount fades in over 0.3 s, and presses are taken once it has: let the time pass first.
+    for _ in 0..40 {
+        rt.frame(1.0 / 60.0);
+    }
     let at = rt.find("projection").expect("the top bar's Projection button");
     rt.pointer_down(at.0, at.1);
     rt.pointer_up(at.0, at.1);

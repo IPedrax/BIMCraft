@@ -60,7 +60,7 @@ pub fn handle_squares(
     let (mut shape, mut pieces) = (Shape::new(), 0);
     for ring in preview {
         let ring: Vec<(f32, f32)> = ring.iter().filter_map(px).collect();
-        if ring.len() == 4 || ring.len() > 4 {
+        if ring.len() >= 4 {
             shape = shape.stroke_with(points(&ring), true, 1.5, LineCap::Butt, pal.accent);
             pieces += 1;
         }

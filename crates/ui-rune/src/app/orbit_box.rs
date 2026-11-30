@@ -87,7 +87,9 @@ impl App {
         }
         self.orbit_box_drag(to);
         let (held, now) = (self.orbit.box_held.take(), self.orbit.box_now.take());
+        // A press that hardly moved sets nothing: the box is not rounded to 10 mm by a click.
         if let (Some(held), Some((lo, hi))) = (held, now)
+            && (to.0 - held.from.0).hypot(to.1 - held.from.1) > super::CLICK
             && (lo, hi) != held.start
             && let ViewKind::View3D(view) = self.view
         {

@@ -123,4 +123,4 @@ One line per module. A new module adds its line here, not to the root.
 - `app/orbit_box.rs` and `app/orbit_handles.rs`: the 3D view's section box (its on and off, its grips dragged along their axes) and the handles of the wall or column selected alone; `paint/boxframe.rs` draws both over the
   picture. `orbit.rs` also holds the lens and the view's own camera (`Stored`, `Orbit::follow`) and the hover tint; `app/orbit.rs` the Projection toggle. `sched.rs`: a schedule's rows sorted by a column (`Shown::sort`, rows keep
   their `origin`); `app/paper.rs` carries a view or a note of a sheet. Detail: [the views](../../docs/areas/rune-ui-views.md#9-the-3d-view-schedules-sheets-and-sections-round-4-orbitrs-apporbitrs-apporbit_boxrs-apporbit_handlesrs-paintboxframers-schedrs-apppaperrs-sectionrs).
-
+- `app/viewgraphics.rs`: WF, HL, SD (the 3D view's visual style) and EH, VH (hide the selection, or its categories, in the view shown) as the shortcuts run them.

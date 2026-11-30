@@ -166,9 +166,11 @@ fn the_element_under_the_pointer_is_tinted_in_the_picture_in_its_own_tint_and_le
     let mut app = App::sample();
     open_section(&mut app);
     wait(&mut app);
-    let ((x, y), id) = on_picture(&app).expect("an element in the picture");
+    let ((x, y), _) = on_picture(&app).expect("an element in the picture");
     app.section_hover(x, y);
-    assert_eq!((app.hovered, app.cut.lit), (Some(id), Some(id)));
+    // What a line of the drawing is under the pointer comes before what the picture shows there: the element is the one hovered.
+    let id = app.hovered.expect("something under the pointer");
+    assert_eq!(app.cut.lit, Some(id));
     let tints = |app: &App| app.cut.tinted();
     assert_eq!(tints(&app), [(id, crate::section::HOVER)], "the picture is asked for with it lit");
     app.select(vec![id]);
