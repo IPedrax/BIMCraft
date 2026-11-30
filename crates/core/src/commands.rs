@@ -26130,11 +26130,11 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
     let moving: BTreeSet<Id> = ids.iter().copied().collect();
     let moving_guids: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
     // A wall carries its doors and windows, or shifts them when its start moves: a pinned one stops the wall too.
-    let mut blocked = ids.to_vec();
+    let mut with_openings = ids.to_vec();
     if end != Some(false) {
-        blocked.extend(hosted_openings(m, &moving_guids));
+        with_openings.extend(hosted_openings(m, &moving_guids));
     }
-    refuse_pinned(c, m, &blocked, "move")?;
+    refuse_pinned(c, m, &with_openings, "move")?;
     let heads = tag_heads(m, ids, mo);
     // Doors and windows of walls taken whole ride along.
     let carried = |host: Guid| moving_guids.contains(&host) && end.is_none();
@@ -26551,31 +26551,37 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
         m.elements.insert(id, e);
     }
     for id in flipped {
-        massing::mirrored(m, id);
+        massing::mirrored_with_lookup(m, id, &lookup);
     }
-    // Dimensions keep to the same lines of mirrored walls, which run the other way: their starts
-    // and ends swap, and their doors' and windows' jambs.
+    // The moved elements and the openings they carry keep their GUIDs. Only dimensions that point at
+    // them can need a different witness after the reflection.
     if mo.mirror && end.is_none() {
-        let hosts: BTreeMap<Guid, Guid> = m
-            .elements
-            .with_guids()
-            .filter_map(|(_, id, e)| match e {
-                Element::Door(o) | Element::Window(o) => Some((id, o.host)),
-                _ => None,
-            })
-            .collect();
-        let turned = |id: &Guid| moving_guids.contains(id) || hosts.get(id).is_some_and(|h| moving_guids.contains(h));
-        let columns: BTreeSet<Guid> = moving_guids
-            .iter()
-            .copied()
-            .filter(|g| matches!(m.elements.get(*g), Some(Element::Column(_) | Element::StructuralColumn(_))))
-            .collect();
-        for e in m.elements.values_mut() {
-            if let Element::Dimension(d) = e {
-                d.refs
-                    .iter_mut()
-                    .filter(|r| turned(&r.id))
-                    .for_each(|r| *r = if columns.contains(&r.id) { r.mirrored_column() } else { r.mirrored(hosts.contains_key(&r.id)) });
+        let turned: BTreeSet<Guid> = with_openings.iter().filter_map(|id| m.elements.guid(*id)).collect();
+        let referrers: BTreeSet<Id> = turned.iter().flat_map(|target| lookup.referrers(target)).collect();
+        for id in referrers {
+            let Some(Element::Dimension(d)) = m.elements.get(id) else { continue };
+            let changes: Vec<_> = d
+                .refs
+                .iter()
+                .enumerate()
+                .filter_map(|(index, r)| {
+                    if !turned.contains(&r.id) {
+                        return None;
+                    }
+                    let mirrored = match m.elements.get(r.id) {
+                        Some(Element::Column(_) | Element::StructuralColumn(_)) => r.mirrored_column(),
+                        Some(Element::Door(_) | Element::Window(_)) => r.mirrored(true),
+                        _ => r.mirrored(false),
+                    };
+                    (mirrored != *r).then_some((index, mirrored))
+                })
+                .collect();
+            if !changes.is_empty()
+                && let Some(Element::Dimension(d)) = m.elements.get_mut(id)
+            {
+                for (index, mirrored) in changes {
+                    d.refs[index] = mirrored;
+                }
             }
         }
     }
