@@ -92,3 +92,20 @@ fn the_section_box_has_a_frame_over_the_picture_while_it_is_on_and_a_button_in_t
     assert!(rt.state.orbit_section_box().is_some_and(|b| b.on), "{:?}", rt.state.message);
     assert!(rt.find("view3d-box").is_some(), "its frame is drawn over the picture");
 }
+
+#[test]
+fn the_wall_selected_alone_has_a_layer_of_handles_over_the_picture() {
+    let mut rt = window();
+    let wall = rt.state.session.model.elements.iter().find(|(_, e)| e.category() == "wall").map(|(id, _)| *id).expect("a wall");
+    rt.update(move |s, _| {
+        s.select(vec![wall]);
+        s.open_view(ViewKind::View3D(None));
+    });
+    rt.frame(0.0);
+    until_made(&mut rt);
+    assert!(rt.find("view3d-handles").is_some(), "{:?}", rt.state.orbit_handles());
+    rt.update(|s, _| s.select(Vec::new()));
+    rt.frame(0.0);
+    rt.frame(0.0);
+    assert!(rt.find("view3d-handles").is_none(), "none selected, none drawn");
+}

@@ -9,6 +9,8 @@
 
 use std::sync::Arc;
 
+use bimcraft_core::geom::P2;
+use bimcraft_core::handles::Handle;
 use bimcraft_core::ids::Id;
 use bimcraft_core::model::{Model, ViewCamera};
 use bimcraft_core::view3d::{Camera, P3};
@@ -40,6 +42,15 @@ pub struct BoxHold {
     pub grip: P3,
 }
 
+/// A handle of the element selected alone held: which element and handle, where the handle stood and where the press began.
+#[derive(Clone, Copy, Debug)]
+pub struct HandleHold {
+    pub id: Id,
+    pub handle: Handle,
+    pub grip: P3,
+    pub from: (f32, f32),
+}
+
 /// What a press that moves the camera took: the camera as it was, where the pointer was, and the point it orbits round.
 #[derive(Clone, Copy)]
 struct Grab {
@@ -64,6 +75,10 @@ pub struct Orbit {
     pub box_held: Option<BoxHold>,
     pub box_now: Option<(P3, P3)>,
     pub box_hot: Option<usize>,
+    /// The handle of the selected wall or column being dragged, the place and height it is dragged to, and the handle under the pointer.
+    pub handle_held: Option<HandleHold>,
+    pub handle_now: Option<(P2, f64)>,
+    pub handle_hot: Option<Handle>,
     /// The canvas's size, points.
     pub size: (f32, f32),
     /// The 3D view shown: `Some(None)` is the default `{3D}`.
@@ -105,6 +120,9 @@ impl Orbit {
             box_held: None,
             box_now: None,
             box_hot: None,
+            handle_held: None,
+            handle_now: None,
+            handle_hot: None,
             size: (900.0, 640.0),
             shown: None,
             frame: None,

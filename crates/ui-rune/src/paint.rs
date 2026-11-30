@@ -16,7 +16,7 @@ mod dims;
 mod handles;
 mod preview;
 mod snap;
-pub use boxframe::section_box as section_box_frame;
+pub use boxframe::{handle_squares, section_box as section_box_frame};
 pub use dims::{Placed, lines as dimension_lines, place as place_dimension};
 pub use handles::handles;
 pub use preview::ghost;

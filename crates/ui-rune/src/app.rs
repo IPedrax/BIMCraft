@@ -35,6 +35,7 @@ pub mod library;
 mod open;
 mod orbit;
 mod orbit_box;
+mod orbit_handles;
 mod paper;
 mod schedule;
 mod section;
@@ -446,7 +447,7 @@ impl App {
             return true;
         }
         // A grip of the 3D view's section box that is held is let go, the box as it was.
-        if self.orbit_box_cancel() {
+        if self.orbit_grip_cancel() {
             return true;
         }
         // What is typed is given up first.

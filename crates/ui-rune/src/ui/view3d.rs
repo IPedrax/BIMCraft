@@ -31,6 +31,16 @@ pub fn view(s: &App) -> El {
             Some(0.0),
         )
     });
+    // The handles of the wall or column selected alone, and the element as it would stand while one is dragged.
+    let handles =
+        s.orbit.camera.filter(|_| !s.orbit_handles().is_empty()).map(|cam| {
+            let preview = s.orbit_handle_preview();
+            let held = o.handle_held.map(|h| h.handle);
+            canvas(paint::handle_squares(&s.orbit_handles(), &preview, &cam, held, o.handle_hot, &pal).shape)
+                .key("view3d-handles")
+                .inert()
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        });
     let band = match &s.rubber {
         Some(r) => canvas(paint::rubber(r, &pal).shape),
         None => canvas(Shape::new()),
@@ -69,20 +79,20 @@ pub fn view(s: &App) -> El {
                 (PointerButton::Middle, Phase::Up) => s.orbit_release(),
                 // A press on a grip of the section box is the grip's: the face follows the pointer and the press picks and boxes nothing.
                 (_, Phase::Down) => {
-                    s.orbit_box_press(from);
+                    s.orbit_grip_press(from);
                 }
                 (_, Phase::Move) => {
-                    if !s.orbit_box_drag(to) {
+                    if !s.orbit_grip_drag(to) {
                         s.orbit_sweep(from, to);
                     }
                 }
                 (_, Phase::Up) if d.cancelled() => {
-                    s.orbit_box_cancel();
+                    s.orbit_grip_cancel();
                     s.cancel_press();
                 }
                 (_, Phase::Up) => {
                     let m = tx.mods();
-                    if !s.orbit_box_release(to) {
+                    if !s.orbit_grip_release(to) {
                         s.orbit_select(from, to, How::of(m.shift, m.cmd));
                     }
                 }
@@ -90,6 +100,7 @@ pub fn view(s: &App) -> El {
         })
         .child(world)
         .children(frame)
+        .children(handles)
         .child(band)
         .children(note.map(|n| {
             text(n).key("view3d-note").font(type_::BODY).color(paint::ink(Rgb(70, 70, 70), false)).inert().pin(

@@ -47,12 +47,14 @@ impl App {
         self.orbit.cursor = at;
         self.hovered = at.and_then(|(x, y)| self.orbit.pick(x, y));
         self.orbit.box_hot = at.and_then(|p| self.orbit_box_grip(p));
+        self.orbit.handle_hot = at.and_then(|p| self.orbit_handle_at(p)).map(|(h, _)| h);
         self.orbit_tint_hovered();
     }
 
     pub fn orbit_leave(&mut self) {
         self.orbit.cursor = None;
         self.orbit.box_hot = None;
+        self.orbit.handle_hot = None;
         self.hovered = None;
         self.orbit_tint_hovered();
     }
