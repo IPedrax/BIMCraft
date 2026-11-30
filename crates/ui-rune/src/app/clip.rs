@@ -99,10 +99,14 @@ impl App {
             Mode::CurrentView => self.message = Some(t("Aligned to Current View needs a view to paste into.").to_string()),
             Mode::SelectedLevels => {
                 let offered = clip::levels_of(&self.session.model);
+                self.close_menu();
+                self.dialogs.clear();
                 self.dialogs.choose = Some(Choose { text, views: false, offered, picked: BTreeSet::new() });
             }
             Mode::SelectedViews => {
                 let offered = clip::views_like(&self.session.model, &read);
+                self.close_menu();
+                self.dialogs.clear();
                 self.dialogs.choose = Some(Choose { text, views: true, offered, picked: BTreeSet::new() });
             }
         }

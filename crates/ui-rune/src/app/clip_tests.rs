@@ -146,3 +146,13 @@ fn a_cancelled_list_leaves_the_model_alone_and_a_stale_tick_is_ignored() {
     assert_eq!(count(&app), before);
     assert!(!app.choose_paste(), "no list, no paste");
 }
+
+#[test]
+fn the_list_of_levels_closes_the_dialog_that_was_open() {
+    let (mut app, _) = with_wall();
+    app.copy_selection(false);
+    app.toggle_find();
+    assert!(app.dialogs.find.is_some());
+    app.pasted_text(None, Mode::SelectedLevels);
+    assert!(app.dialogs.choose.is_some() && app.dialogs.find.is_none(), "one dialog at a time");
+}

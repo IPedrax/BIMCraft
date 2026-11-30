@@ -106,7 +106,7 @@ fn ranked(query: &str, levels: &[(Id, String)], plugins: &[PluginFn]) -> Vec<Hit
         }
     }
     // Before the commands: a dialog of its own is what a row of the same name should open, not the generic form.
-    for kind in crate::discipline::Kind::ALL {
+    for kind in Kind::ALL {
         let label = t(kind.label());
         let shortcut = kind.shortcut();
         if matches(&format!("{label} {shortcut}"), query) {
@@ -115,6 +115,10 @@ fn ranked(query: &str, levels: &[(Id, String)], plugins: &[PluginFn]) -> Vec<Hit
         }
     }
     for cmd in engine::commands() {
+        // The dialog above is this command's row: the command's own form is not offered beside it.
+        if crate::discipline::Kind::of_command(cmd.id).is_some() {
+            continue;
+        }
         let label = t(cmd.label);
         let shortcuts = cmd.aliases.join(", ");
         if matches(&format!("{label} {} {} {}", cmd.id, shortcuts, cmd.menu.unwrap_or_default()), query) {
@@ -222,6 +226,31 @@ mod tests {
             let hits = ranked(kind.label(), &[], &[]);
             assert_eq!(hits.first().map(|h| &h.found), Some(&Found::Discipline(kind)), "{kind:?}: {hits:?}");
         }
+    }
+
+    #[test]
+    fn a_dialog_that_stands_in_for_a_command_is_one_row_and_no_two_rows_of_dialogs_are_named_alike() {
+        use crate::discipline::Kind;
+        for kind in Kind::ALL {
+            let hits = ranked(kind.label(), &[], &[]);
+            let own = hits.iter().filter(|h| h.found == Found::Discipline(kind)).count();
+            assert_eq!(own, 1, "{kind:?}: {hits:?}");
+            if let Some(id) = kind.command() {
+                assert!(!hits.iter().any(|h| h.found == Found::Command(id)), "{kind:?} stands in for {id}: {hits:?}");
+            }
+            for code in kind.shortcut().split(", ").filter(|c| !c.is_empty()) {
+                let hits = ranked(code, &[], &[]);
+                assert!(hits.iter().any(|h| h.found == Found::Discipline(kind)), "{code} finds {kind:?}: {hits:?}");
+                assert!(kind.command().is_none_or(|id| !hits.iter().any(|h| h.found == Found::Command(id))), "{code}: {hits:?}");
+            }
+        }
+        // DD is one row, the dialog's; Materials is Manage > Materials and the command, and the Quantities dialog is not called by it.
+        let dd = ranked("dd", &[], &[]);
+        assert_eq!(dd.iter().filter(|h| h.note.contains("DD")).count(), 1, "{dd:?}");
+        assert_eq!(dd.iter().filter(|h| h.found == Found::Discipline(Kind::RebarDetail)).count(), 1, "{dd:?}");
+        let materials = ranked("materials", &[], &[]);
+        assert!(!materials.iter().any(|h| matches!(h.found, Found::Discipline(_))), "{materials:?}");
+        assert_eq!(ranked("quantities", &[], &[]).first().map(|h| &h.found), Some(&Found::Discipline(Kind::Materials)));
     }
 
     #[test]

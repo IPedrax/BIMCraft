@@ -256,7 +256,8 @@ impl Kind {
     pub fn label(self) -> &'static str {
         match self {
             Kind::Reinforce => "Reinforce",
-            Kind::Materials => "Materials",
+            // The Quantities window's Materials page: not "Materials", which Manage > Materials is.
+            Kind::Materials => "Quantities",
             Kind::SteelList => "Steel List",
             Kind::CutPlan => "Cut Plan",
             Kind::Electrical => "Electrical Settings",
@@ -283,17 +284,46 @@ impl Kind {
             Kind::CutPlan => "CU",
             Kind::PyAddins => "PY",
             Kind::RebarDetail => "DD",
+            Kind::BuildingCodes => "BC, CK",
+            Kind::RunScript => "RS",
             Kind::Electrical
             | Kind::StairType
             | Kind::CurtainPattern
             | Kind::Snaps
             | Kind::SelectionFilter
             | Kind::TechnicalStandards
-            | Kind::BuildingCodes
             | Kind::ManageLinks
             | Kind::RampType
-            | Kind::RunScript
             | Kind::Plugins => "",
+        }
+    }
+
+    /// The command whose generic form this dialog stands in for: Find leaves that command's row out, and its shortcut or chord opens the
+    /// dialog.
+    pub fn command(self) -> Option<&'static str> {
+        match self {
+            Kind::Reinforce => Some("reinforce"),
+            Kind::Materials => Some("quantities"),
+            Kind::SteelList => Some("steel_list"),
+            Kind::CutPlan => Some("cut_plan"),
+            Kind::RebarDetail => Some("rebar_detail"),
+            Kind::BuildingCodes => Some("building_code"),
+            _ => None,
+        }
+    }
+
+    /// The dialog a command stands in for (`command`'s other way).
+    pub fn of_command(id: &str) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|k| k.command() == Some(id))
+    }
+
+    /// The dialog a desktop shortcut's label names: the codes no command has the label of (PY, RS and CK).
+    pub fn of_desktop(label: &str) -> Option<Kind> {
+        match label {
+            "Player" => Some(Kind::PyAddins),
+            "Run Script" => Some(Kind::RunScript),
+            "Code Check" => Some(Kind::BuildingCodes),
+            _ => None,
         }
     }
 
@@ -317,8 +347,8 @@ impl Kind {
             Kind::Plugins => Ok(Box::new(plugins::PluginsDialog::new())),
             Kind::RebarDetail => rebardetail::RebarDetail::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
             Kind::PyAddins => {
-                // The user's folder, with the samples put in it once.
-                let store = bimcraft_pyaddins::Store::default_store();
+                // The user's folder, with the samples put in it once; a test leaves it alone.
+                let store = if cfg!(test) { None } else { bimcraft_pyaddins::Store::default_store() };
                 if let Some(store) = &store {
                     store.seed();
                 }

@@ -86,6 +86,11 @@ impl App {
 
     /// A command's shortcut: the three that act at once, a tool put in hand, or the command's form.
     fn run_shortcut_command(&mut self, id: &str) -> bool {
+        // A dialog of its own, as Find opens it, not the generic form; what stops it opening is said in the status bar.
+        if let Some(kind) = Kind::of_command(id) {
+            self.open_discipline(kind);
+            return true;
+        }
         match id {
             "undo" => {
                 self.undo();
@@ -141,16 +146,6 @@ impl App {
                 self.restore_excluded();
                 true
             }
-            // A dialog of its own, as Find opens it, not the generic form; what stops it opening is said in the status bar.
-            "reinforce" | "quantities" | "steel_list" | "cut_plan" => {
-                self.open_discipline(match id {
-                    "reinforce" => Kind::Reinforce,
-                    "steel_list" => Kind::SteelList,
-                    "cut_plan" => Kind::CutPlan,
-                    _ => Kind::Materials,
-                });
-                true
-            }
             _ => {
                 if let Some(tool) = tools::id_of(id) {
                     // The shortcut picks the tool: typing it again leaves it in hand, as Find does.
@@ -192,7 +187,14 @@ impl App {
             "Hide Category" => self.view_hide_selection(true),
             "Create Similar" => self.create_similar(),
             "Select All Instances" => self.select_instances(),
-            _ => self.unavailable(label),
+            // The codes no command has the label of, which are a dialog's: PY, RS and CK.
+            _ => match Kind::of_desktop(label) {
+                Some(kind) => {
+                    self.open_discipline(kind);
+                    true
+                }
+                None => self.unavailable(label),
+            },
         }
     }
 

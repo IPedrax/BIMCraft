@@ -159,8 +159,18 @@ impl App {
     pub fn discipline_tick(&mut self) -> bool {
         let Some(mut o) = self.dialogs.discipline.take() else { return false };
         let changed = o.dialog.tick(self);
-        self.dialogs.discipline = Some(o);
+        self.discipline_put_back(o);
         changed
+    }
+
+    /// A dialog that worked while it was out of `Dialogs` goes back, unless it opened another meanwhile (a report, a form): the newer one
+    /// stays. True when it went back.
+    fn discipline_put_back(&mut self, o: Open) -> bool {
+        if self.dialogs.any() {
+            return false;
+        }
+        self.dialogs.discipline = Some(o);
+        true
     }
 
     /// Whether the dialog open has something running, so frames keep coming.
@@ -186,7 +196,7 @@ impl App {
         let Some(mut o) = self.dialogs.discipline.take() else { return };
         o.open = None;
         o.dialog.choose(pick, option, self);
-        self.dialogs.discipline = Some(o);
+        self.discipline_put_back(o);
     }
 
     /// A button pressed: what the dialog does with it. True while the dialog is still open.
@@ -194,20 +204,14 @@ impl App {
         let Some(mut o) = self.dialogs.discipline.take() else { return false };
         o.open = None;
         let outcome = o.dialog.press(action, arg, self);
-        if outcome == Outcome::Keep {
-            self.dialogs.discipline = Some(o);
-        }
-        outcome == Outcome::Keep
+        outcome == Outcome::Keep && self.discipline_put_back(o)
     }
 
     /// The system's dialog answered a button that asked for a file.
     pub fn discipline_saved(&mut self, action: &str, path: PathBuf) -> bool {
         let Some(mut o) = self.dialogs.discipline.take() else { return false };
         let outcome = o.dialog.saved(action, path, self);
-        if outcome == Outcome::Keep {
-            self.dialogs.discipline = Some(o);
-        }
-        outcome == Outcome::Keep
+        outcome == Outcome::Keep && self.discipline_put_back(o)
     }
 }
 

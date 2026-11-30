@@ -162,3 +162,39 @@ fn rf_qt_bl_and_cu_open_the_dialog_of_their_own_not_the_generic_form() {
         app.message
     );
 }
+
+#[test]
+fn every_dialog_with_a_shortcut_opens_by_it_not_as_the_generic_form_and_not_as_nothing() {
+    for kind in Kind::ALL {
+        for (i, code) in kind.shortcut().split(", ").filter(|c| !c.is_empty()).enumerate() {
+            let mut app = App::sample();
+            assert_eq!(type_at(&mut app, code, 10.0 * (i + 1) as f64), [true, true], "{code} is a shortcut");
+            assert!(app.dialogs.form.is_none(), "{code} ({kind:?}) is not the command's generic form");
+            assert!(
+                app.dialogs.discipline.is_some() || app.message.as_deref().is_some_and(|m| !m.ends_with("not in this window yet")),
+                "{code} ({kind:?}) opens its dialog or says why it cannot: {:?}",
+                app.message
+            );
+            // A host selected is what these two need: the rest open on the project as it is, on the page the kind opens.
+            if !matches!(kind, Kind::Reinforce | Kind::RebarDetail) {
+                let want = kind.open(&app.session.model, &[]).ok().map(|d| (d.title(), d.tab()));
+                let open = app.dialogs.discipline.as_ref().map(|o| (o.dialog.title(), o.dialog.tab()));
+                assert!(want.is_some() && open == want, "{code} opens {kind:?}: {open:?}");
+            }
+        }
+    }
+    // DD asks for a host, so it says what to select.
+    let mut app = App::sample();
+    type_at(&mut app, "DD", 0.0);
+    assert!(app.dialogs.form.is_none() && app.message.as_deref().is_some_and(|m| m.contains("Select")), "{:?}", app.message);
+}
+
+#[test]
+fn a_chord_or_action_of_a_command_that_has_a_dialog_opens_the_dialog_too() {
+    let mut app = App::sample();
+    assert!(app.run_action("cmd.building_code"));
+    assert!(app.dialogs.discipline.is_some() && app.dialogs.form.is_none());
+    app.close_dialogs();
+    assert!(app.run_action("cmd.quantities"));
+    assert!(app.dialogs.discipline.is_some() && app.dialogs.form.is_none());
+}
