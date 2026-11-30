@@ -107,3 +107,42 @@ fn a_command_makes_the_picture_again() {
     assert!(app.orbit.revision > revision, "the model changed: the view is made again");
     assert!(app.orbit.frame.as_ref().is_some_and(|f| std::sync::Arc::ptr_eq(&f.request.model, &app.session.model)));
 }
+
+#[test]
+fn projection_turns_the_3d_view_to_perspective_through_the_engine_and_back_and_the_picture_follows() {
+    let mut app = App::sample();
+    open_3d(&mut app);
+    assert!(!app.orbit_perspective_on());
+    assert!(app.orbit_toggle_perspective(), "{:?}", app.message);
+    let m = &app.session.model;
+    let lens = m.default_3d().and_then(|id| match m.elements.get(id) {
+        Some(bimcraft_core::model::Element::View3D(v)) => v.lens(),
+        _ => None,
+    });
+    assert!(lens.is_some(), "the project keeps it with the view");
+    assert!(app.orbit_perspective_on());
+    wait(&mut app);
+    assert_eq!(app.orbit.camera.and_then(|c| c.lens), lens, "the picture is through the lens");
+    assert!(app.orbit_toggle_perspective());
+    assert!(!app.orbit_perspective_on());
+    wait(&mut app);
+    assert_eq!(app.orbit.camera.and_then(|c| c.lens), None);
+}
+
+#[test]
+fn projection_does_nothing_in_a_plan() {
+    let mut app = App::sample();
+    assert!(!app.orbit_toggle_perspective());
+}
+
+#[test]
+fn the_hovered_element_is_tinted_through_a_picture_asked_for_when_it_changes_and_leaving_takes_it_off() {
+    let mut app = App::sample();
+    open_3d(&mut app);
+    wait(&mut app);
+    let ((x, y), id) = on_picture(&app).expect("an element in the picture");
+    app.orbit_hover(x, y);
+    assert_eq!((app.hovered, app.orbit.hovered), (Some(id), Some(id)));
+    app.orbit_leave();
+    assert_eq!((app.hovered, app.orbit.hovered), (None, None));
+}

@@ -15,6 +15,11 @@ impl App {
         }
     }
 
+    /// A column header was pressed: the rows are in the order of that column, `dir` ways.
+    pub fn sort_grid(&mut self, column: &str, dir: rune_kit::SortDir) {
+        self.grid.sort_by(column, dir);
+    }
+
     /// A click on row `row` of the grid with `how` (Ctrl adds what it lists, Shift takes it away): picks what the row lists.
     pub fn pick_row(&mut self, row: usize, how: How) {
         let Some(ids) = self.grid.shown.ids.get(row) else { return };

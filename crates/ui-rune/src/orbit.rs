@@ -4,16 +4,19 @@
 //! shows moved and scaled through Rune's live offset and scale when the camera only panned or zoomed; an orbit changes the
 //! picture's whole look, so it shows the last one as it was until the new one comes.
 //!
-//! The processor's picture only (`Scene::render_in`, parallel projection). What a graphics card path would need is in the area doc.
+//! The processor's picture only (`Scene::render_in`), parallel or, when the view says so, through its lens. What a graphics card path
+//! would need is in the area doc.
 
 use std::sync::Arc;
 
+use bimcraft_core::geom::P2;
+use bimcraft_core::handles::Handle;
 use bimcraft_core::ids::Id;
-use bimcraft_core::model::Model;
+use bimcraft_core::model::{Model, ViewCamera};
 use bimcraft_core::view3d::{Camera, P3};
 use rune::{Live, Pixels};
 
-use crate::section::SELECT;
+use crate::section::{HOVER, SELECT};
 use crate::worker::Latest;
 
 mod render;
@@ -21,6 +24,32 @@ pub use render::{Frame, Renderer, Request};
 
 /// Degrees the view turns for a point of the pointer's travel.
 const TURN: f64 = 0.4;
+
+/// What the model says of the 3D view shown: where its own camera stands (a camera view) and the lens it is seen through (none while it is
+/// parallel, as Revit's Axonometric).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stored {
+    pub camera: Option<ViewCamera>,
+    pub lens: Option<f64>,
+}
+
+/// A grip of the section box held: which face, where the press began, the box and the grip as they were.
+#[derive(Clone, Copy, Debug)]
+pub struct BoxHold {
+    pub face: usize,
+    pub from: (f32, f32),
+    pub start: (P3, P3),
+    pub grip: P3,
+}
+
+/// A handle of the element selected alone held: which element and handle, where the handle stood and where the press began.
+#[derive(Clone, Copy, Debug)]
+pub struct HandleHold {
+    pub id: Id,
+    pub handle: Handle,
+    pub grip: P3,
+    pub from: (f32, f32),
+}
 
 /// What a press that moves the camera took: the camera as it was, where the pointer was, and the point it orbits round.
 #[derive(Clone, Copy)]
@@ -36,6 +65,20 @@ pub struct Orbit {
     pub camera: Option<Camera>,
     /// Zoom to Fit: the next picture fits the model from where the camera looks from.
     refit: bool,
+    /// What the model said of the view when it was last read (`follow`), and the lens it is seen through now: none while parallel.
+    stored: Option<Stored>,
+    pub lens: Option<f64>,
+    /// The element under the pointer, tinted in the picture.
+    pub hovered: Option<Id>,
+    /// The section box's grip being dragged, the box as the drag has it (drawn as it goes, set when the grip is let go), and the grip
+    /// under the pointer.
+    pub box_held: Option<BoxHold>,
+    pub box_now: Option<(P3, P3)>,
+    pub box_hot: Option<usize>,
+    /// The handle of the selected wall or column being dragged, the place and height it is dragged to, and the handle under the pointer.
+    pub handle_held: Option<HandleHold>,
+    pub handle_now: Option<(P2, f64)>,
+    pub handle_hot: Option<Handle>,
     /// The canvas's size, points.
     pub size: (f32, f32),
     /// The 3D view shown: `Some(None)` is the default `{3D}`.
@@ -71,6 +114,15 @@ impl Orbit {
         Orbit {
             camera: None,
             refit: false,
+            stored: None,
+            lens: None,
+            hovered: None,
+            box_held: None,
+            box_now: None,
+            box_hot: None,
+            handle_held: None,
+            handle_now: None,
+            handle_hot: None,
             size: (900.0, 640.0),
             shown: None,
             frame: None,
@@ -128,8 +180,29 @@ impl Orbit {
         [side(self.size.0), side(self.size.1)]
     }
 
-    /// Asks the thread for the picture for the camera as it is, `model`, and the `selected` elements tinted in it. Nothing is sent when
-    /// that is what it was last asked for.
+    /// Takes in what the model says of the view: a camera view stands where its camera is put, again whenever that changes, and a lens that
+    /// changes (Projection) keeps the eye where it stood (`Camera::sized`). Nothing changes while the model says what it said.
+    pub fn follow(&mut self, stored: Stored) {
+        let changed = self.stored != Some(stored);
+        (self.stored, self.lens) = (Some(stored), stored.lens.filter(|l| l.is_finite() && *l > 0.0));
+        if !changed {
+            return;
+        }
+        let [w, h] = self.side();
+        let moved = match (stored.camera, self.lens) {
+            (Some(cam), Some(lens)) if cam.eye.iter().chain(cam.target.iter()).all(|v| v.is_finite()) => {
+                Some(Camera::at(cam.eye, cam.target, lens, w, h))
+            }
+            _ => self.camera.map(|c| c.sized(w, h, self.lens)),
+        };
+        if let Some(moved) = moved.filter(sound) {
+            self.camera = Some(moved);
+            self.glide();
+        }
+    }
+
+    /// Asks the thread for the picture for the camera as it is, `model`, and the `selected` elements tinted in it (and the hovered one, in
+    /// another tint). Nothing is sent when that is what it was last asked for.
     pub fn ask(&mut self, model: &Arc<Model>, selected: &[Id]) {
         let Some(view) = self.shown else { return };
         let [w, h] = self.side();
@@ -138,8 +211,13 @@ impl Orbit {
             view,
             camera: self.camera.map(|c| Camera { width: w, height: h, ..c }),
             fit: self.refit,
+            lens: self.lens,
             size: [w, h],
-            tints: selected.iter().map(|id| (*id, SELECT)).collect(),
+            tints: selected
+                .iter()
+                .map(|id| (*id, SELECT))
+                .chain(self.hovered.filter(|h| !selected.contains(h)).map(|h| (h, HOVER)))
+                .collect(),
         };
         if self.asked.as_ref().is_some_and(|r| r.same(&request)) {
             return;

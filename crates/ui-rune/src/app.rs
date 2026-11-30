@@ -34,6 +34,8 @@ mod keys;
 pub mod library;
 mod open;
 mod orbit;
+mod orbit_box;
+mod orbit_handles;
 mod paper;
 mod schedule;
 mod section;
@@ -41,12 +43,13 @@ pub mod settings;
 pub mod start;
 pub mod types;
 mod underlay;
+mod viewgraphics;
 pub mod workplane;
 
 /// How near a click or a hover must be to a line to take it, points.
 const REACH: f32 = 4.0;
 /// How far a press may travel and still be a click, points.
-const CLICK: f32 = 4.0;
+pub const CLICK: f32 = 4.0;
 /// The canvas's size before the first layout says it, points.
 const FIRST_SIZE: (f32, f32) = (900.0, 640.0);
 /// The steps Previous Pan/Zoom keeps.
@@ -442,6 +445,10 @@ impl App {
         }
         // A paste waiting for its click is given up first.
         if self.pasting.take().is_some() {
+            return true;
+        }
+        // A grip of the 3D view's section box that is held is let go, the box as it was.
+        if self.orbit_grip_cancel() {
             return true;
         }
         // What is typed is given up first.

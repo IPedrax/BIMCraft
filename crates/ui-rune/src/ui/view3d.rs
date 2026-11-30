@@ -22,6 +22,25 @@ pub fn view(s: &App) -> El {
         .live_offset(&o.live_offset)
         .live_scale(&o.live_scale)
         .child(picture);
+    // The section box over the picture, when the view has one on: its frame and a grip on each face, from the camera as it is now.
+    let frame = s.orbit_box_extent().zip(o.camera).map(|(b, cam)| {
+        canvas(paint::section_box_frame(b, &cam, o.box_held.map(|h| h.face), o.box_hot, &pal).shape).key("view3d-box").inert().pin(
+            Some(0.0),
+            Some(0.0),
+            Some(0.0),
+            Some(0.0),
+        )
+    });
+    // The handles of the wall or column selected alone, and the element as it would stand while one is dragged.
+    let handles =
+        s.orbit.camera.filter(|_| !s.orbit_handles().is_empty()).map(|cam| {
+            let preview = s.orbit_handle_preview();
+            let held = o.handle_held.map(|h| h.handle);
+            canvas(paint::handle_squares(&s.orbit_handles(), &preview, &cam, held, o.handle_hot, &pal).shape)
+                .key("view3d-handles")
+                .inert()
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        });
     let band = match &s.rubber {
         Some(r) => canvas(paint::rubber(r, &pal).shape),
         None => canvas(Shape::new()),
@@ -41,6 +60,8 @@ pub fn view(s: &App) -> El {
         .fill(paint::ink(PAPER, false))
         .clip_soft(0.0)
         .on_layout(|s: &mut App, r| s.orbit_resize(r[2], r[3]))
+        // The right-click menu of the selection, as the plan has it.
+        .on_secondary_press(|s: &mut App, p, _| s.open_menu(p.x, p.y))
         .on_pointer_move_local(|s: &mut App, e, _| s.orbit_hover(e.x, e.y))
         .on_hover_change(|s: &mut App, over, _| {
             if !over {
@@ -58,16 +79,30 @@ pub fn view(s: &App) -> El {
                 (PointerButton::Middle, Phase::Down) => s.orbit_grab(from, tx.mods().shift),
                 (PointerButton::Middle, Phase::Move) => s.orbit_drag(d.dx, d.dy),
                 (PointerButton::Middle, Phase::Up) => s.orbit_release(),
-                (_, Phase::Down) => {}
-                (_, Phase::Move) => s.orbit_sweep(from, to),
-                (_, Phase::Up) if d.cancelled() => s.cancel_press(),
+                // A press on a grip of the section box is the grip's: the face follows the pointer and the press picks and boxes nothing.
+                (_, Phase::Down) => {
+                    s.orbit_grip_press(from);
+                }
+                (_, Phase::Move) => {
+                    if !s.orbit_grip_drag(to) {
+                        s.orbit_sweep(from, to);
+                    }
+                }
+                (_, Phase::Up) if d.cancelled() => {
+                    s.orbit_grip_cancel();
+                    s.cancel_press();
+                }
                 (_, Phase::Up) => {
                     let m = tx.mods();
-                    s.orbit_select(from, to, How::of(m.shift, m.cmd));
+                    if !s.orbit_grip_release(to) {
+                        s.orbit_select(from, to, How::of(m.shift, m.cmd));
+                    }
                 }
             }
         })
         .child(world)
+        .children(frame)
+        .children(handles)
         .child(band)
         .children(note.map(|n| {
             text(n).key("view3d-note").font(type_::BODY).color(paint::ink(Rgb(70, 70, 70), false)).inert().pin(

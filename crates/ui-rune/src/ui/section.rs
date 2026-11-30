@@ -64,6 +64,8 @@ pub fn view(s: &App) -> El {
         .fill(paint::ink(PAPER, false))
         .clip_soft(0.0)
         .on_layout(|s: &mut App, r| s.section_resize(r[2], r[3]))
+        // The right-click menu of the selection, as the plan has it.
+        .on_secondary_press(|s: &mut App, p, _| s.open_menu(p.x, p.y))
         .on_pointer_move_local(|s: &mut App, e, _| s.section_hover(e.x, e.y))
         .on_hover_change(|s: &mut App, over, _| {
             if !over {

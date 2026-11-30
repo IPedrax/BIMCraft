@@ -3,9 +3,22 @@
 //! Revit's navigation, as egui has it: the wheel zooms about the point under the pointer, the middle button pans, Shift with it orbits
 //! round the point of the surface under the pointer where the drag began; the primary button picks, or drags out a box.
 
+use bimcraft_core::ids::Id;
+use bimcraft_core::model::{Element, Model};
+use serde_json::json;
+
 use super::{App, CLICK};
+use crate::orbit::Stored;
 use crate::select::{self, How, Rubber};
 use crate::views::ViewKind;
+
+/// What the model says of 3D view `view` (none: the default `{3D}`, as far as it exists): its own camera and the lens it is seen through.
+fn stored_of(m: &Model, view: Option<Id>) -> Stored {
+    match view.or_else(|| m.default_3d()).and_then(|id| m.elements.get(id)) {
+        Some(Element::View3D(v)) => Stored { camera: v.camera, lens: v.lens() },
+        _ => Stored { camera: None, lens: None },
+    }
+}
 
 impl App {
     /// The 3D canvas has laid out at `w` x `h` points.
@@ -21,6 +34,7 @@ impl App {
         match self.view {
             ViewKind::View3D(view) => {
                 self.orbit.show(view, self.size);
+                self.orbit.follow(stored_of(&self.session.model, view));
                 self.orbit.ask(&self.session.model, &self.selection);
             }
             _ => self.orbit.stop(),
@@ -32,11 +46,38 @@ impl App {
         let at = (x.is_finite() && y.is_finite()).then_some((x, y));
         self.orbit.cursor = at;
         self.hovered = at.and_then(|(x, y)| self.orbit.pick(x, y));
+        self.orbit.box_hot = at.and_then(|p| self.orbit_box_grip(p));
+        self.orbit.handle_hot = at.and_then(|p| self.orbit_handle_at(p)).map(|(h, _)| h);
+        self.orbit_tint_hovered();
     }
 
     pub fn orbit_leave(&mut self) {
         self.orbit.cursor = None;
+        self.orbit.box_hot = None;
+        self.orbit.handle_hot = None;
         self.hovered = None;
+        self.orbit_tint_hovered();
+    }
+
+    /// The element under the pointer is tinted in the picture: another picture, asked for only when what is under it changed.
+    fn orbit_tint_hovered(&mut self) {
+        if self.orbit.hovered != self.hovered {
+            self.orbit.hovered = self.hovered;
+            self.ask_orbit();
+        }
+    }
+
+    /// Whether the 3D view shown is seen in perspective, through a lens, rather than parallel (Revit's Axonometric).
+    pub fn orbit_perspective_on(&self) -> bool {
+        self.orbit.lens.is_some()
+    }
+
+    /// Projection: the 3D view shown turned to perspective, or back to parallel, as the `perspective` command does it (the project keeps
+    /// it with the view; the default `{3D}` is made when it is first turned). False when no 3D view is shown or the core refuses.
+    pub fn orbit_toggle_perspective(&mut self) -> bool {
+        let ViewKind::View3D(view) = self.view else { return false };
+        let on = self.orbit.lens.is_none();
+        self.run("perspective", &json!({"view": view.map_or(json!("{3D}"), |id| json!(id)), "on": on}))
     }
 
     /// The wheel: closer (`factor` above 1) about the point under the pointer.

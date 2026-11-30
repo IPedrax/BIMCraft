@@ -8,7 +8,7 @@ use std::sync::Arc;
 use bimcraft_core::ids::Id;
 use bimcraft_core::model::{Element, Model};
 use bimcraft_core::schedule::{self, Column, Kind};
-use rune_kit::TableState;
+use rune_kit::{SortDir, TableState};
 use serde_json::Value;
 
 use crate::lang::{t, tf};
@@ -32,6 +32,10 @@ pub struct Shown {
     pub rows: Vec<Vec<String>>,
     /// The elements each row lists: one, or a group's.
     pub ids: Vec<Vec<Id>>,
+    /// The number each cell holds, where it holds one: what the numeric columns sort by.
+    pub numbers: Vec<Vec<Option<f64>>>,
+    /// Where each row stood as the core listed it, so a row keeps its id through a sort.
+    pub origin: Vec<usize>,
     /// The totals under the columns that have one, empty under the rest.
     pub totals: Option<Vec<String>>,
     /// Why there is no grid: the core refuses the schedule, it has no rows yet, or the view is not a schedule this window draws.
@@ -65,6 +69,23 @@ impl Grid {
             self.table = TableState::new().key("schedule-table");
         }
         self.shown = make(model, kind);
+        self.apply_sort();
+    }
+
+    /// The rows in the order the table's header says, as the core lists them while it says none.
+    fn apply_sort(&mut self) {
+        let Some((column, dir)) = self.table.sort().map(|(c, d)| (c.to_string(), d)) else { return };
+        if let Ok(column) = column.parse::<usize>() {
+            self.shown.sort(column, dir == SortDir::Descending);
+        }
+    }
+
+    /// A header was pressed: the grid is made again as the core lists it, and sorted by `column` (its index, as text) the way `dir` says.
+    pub fn sort_by(&mut self, column: &str, dir: SortDir) {
+        let Some(model) = self.shown.model.clone() else { return };
+        self.table.set_sort(column, dir);
+        self.shown = make(&model, self.shown.kind);
+        self.apply_sort();
     }
 
     /// Another kind of view is shown: the grid is let go.
@@ -72,6 +93,42 @@ impl Grid {
         if self.shown.model.is_some() {
             *self = Grid::default();
         }
+    }
+}
+
+impl Shown {
+    /// The rows ordered by column `column`: numbers by their value, the rest by their text without regard to case, a cell with no number
+    /// after those that have one; the rows that tie stay in the core's order. `descending` turns it round. A column that is not one is no sort.
+    pub fn sort(&mut self, column: usize, descending: bool) {
+        let Some(head) = self.columns.get(column) else { return };
+        let n = self.rows.len();
+        if self.ids.len() != n || self.numbers.len() != n || self.origin.len() != n {
+            return;
+        }
+        let keys: Vec<String> = if head.numeric {
+            Vec::new()
+        } else {
+            self.rows.iter().map(|r| r.get(column).map(|c| c.to_lowercase()).unwrap_or_default()).collect()
+        };
+        let number = |row: usize| self.numbers[row].get(column).copied().flatten();
+        let mut order: Vec<usize> = (0..n).collect();
+        order.sort_by(|&a, &b| {
+            let o = if head.numeric {
+                match (number(a), number(b)) {
+                    (Some(x), Some(y)) => x.total_cmp(&y),
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => std::cmp::Ordering::Equal,
+                }
+            } else {
+                keys[a].cmp(&keys[b])
+            };
+            if descending { o.reverse() } else { o }
+        });
+        self.rows = order.iter().map(|&i| std::mem::take(&mut self.rows[i])).collect();
+        self.ids = order.iter().map(|&i| std::mem::take(&mut self.ids[i])).collect();
+        self.numbers = order.iter().map(|&i| std::mem::take(&mut self.numbers[i])).collect();
+        self.origin = order.iter().map(|&i| self.origin[i]).collect();
     }
 }
 
@@ -125,6 +182,8 @@ pub fn make(model: &Arc<Model>, kind: ViewKind) -> Shown {
     shown.cut = table.rows.len() > MAX_ROWS;
     shown.rows = table.rows.iter().take(MAX_ROWS).map(|row| row.iter().zip(&table.columns).map(|(v, c)| said(c, v)).collect()).collect();
     shown.ids = table.ids.iter().take(MAX_ROWS).cloned().collect();
+    shown.numbers = table.rows.iter().take(MAX_ROWS).map(|row| row.iter().map(Value::as_f64).collect()).collect();
+    shown.origin = (0..shown.rows.len()).collect();
     shown.totals = table.totals.as_ref().map(|totals| {
         totals
             .iter()

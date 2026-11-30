@@ -8,6 +8,7 @@ use serde_json::json;
 use super::App;
 use crate::clip::Mode;
 use crate::context::{self, Action, Item};
+use crate::views::ViewKind;
 
 impl App {
     /// A right click at window point `x`, `y` opens the menu there; a point that is no number opens nothing.
@@ -29,6 +30,10 @@ impl App {
         let mine = self.group_items();
         if !mine.is_empty() {
             groups.insert(groups.len().saturating_sub(2), mine);
+        }
+        // A schedule has nothing to zoom: its last group, the zooms, is left out.
+        if matches!(self.view, ViewKind::Schedule(_) | ViewKind::Table(_)) {
+            groups.pop();
         }
         groups
     }

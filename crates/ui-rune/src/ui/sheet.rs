@@ -48,6 +48,12 @@ pub fn view(s: &App) -> El {
             layer("sheet-selected", frames(&p.boxes(&selected_ids), pal.accent, pal.accent_fill)),
             layer("sheet-hovered", frames(&p.boxes(&hovered_ids), pal.hover, pal.hover_fill)),
         ]);
+    // What is carried, as its frame would stand where it is put down.
+    let carried = p.carry.filter(|(from, now)| (now.0 - from.0).hypot(now.1 - from.1) > crate::app::CLICK).map(|(from, now)| {
+        let (dx, dy) = (now.0 - from.0, now.1 - from.1);
+        let moved: Vec<[f32; 4]> = p.boxes(&selected_ids).into_iter().map(|[l, t, r, b]| [l + dx, t + dy, r + dx, b + dy]).collect();
+        layer("sheet-carried", frames(&moved, pal.accent, Color::TRANSPARENT))
+    });
     let band = match &s.rubber {
         Some(r) => layer("sheet-rubber", paint::rubber(r, &pal).shape),
         None => layer("sheet-rubber", Shape::new()),
@@ -64,6 +70,8 @@ pub fn view(s: &App) -> El {
         .fill(pal.paper)
         .clip_soft(0.0)
         .on_layout(|s: &mut App, r| s.paper_resize(r[2], r[3]))
+        // The right-click menu of the selection, as the plan has it.
+        .on_secondary_press(|s: &mut App, p, _| s.open_menu(p.x, p.y))
         .on_pointer_move_local(|s: &mut App, e, _| s.paper_hover(e.x, e.y))
         .on_hover_change(|s: &mut App, over, _| {
             if !over {
@@ -80,9 +88,17 @@ pub fn view(s: &App) -> El {
             match (tx.button(), d.phase) {
                 (PointerButton::Middle, Phase::Move) => s.paper_pan(d.dx, d.dy),
                 (PointerButton::Middle, Phase::Up) => {}
-                (_, Phase::Down) => s.paper_grab(),
+                (_, Phase::Down) => {
+                    s.paper_grab();
+                    if matches!(tx.button(), PointerButton::Primary) {
+                        s.paper_carry_press(from);
+                    }
+                }
                 (_, Phase::Move) => s.paper_sweep(from, to),
-                (_, Phase::Up) if d.cancelled() => s.cancel_press(),
+                (_, Phase::Up) if d.cancelled() => {
+                    s.paper_carry_cancel();
+                    s.cancel_press();
+                }
                 (_, Phase::Up) => {
                     let m = tx.mods();
                     s.paper_release(from, to, How::of(m.shift, m.cmd));
@@ -90,6 +106,7 @@ pub fn view(s: &App) -> El {
             }
         })
         .child(world)
+        .children(carried)
         .child(band)
         .children(note.map(|n| {
             text(n).key("sheet-note").font(type_::BODY).color(paint::ink(Rgb(200, 200, 200), false)).inert().pin(

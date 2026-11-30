@@ -160,3 +160,22 @@ fn a_section_that_goes_falls_back_to_the_plan_and_the_thread_stops() {
     assert_eq!(app.view, ViewKind::Plan(level));
     assert!(app.cut.id.is_none() && !app.views_busy(), "the section is gone: so is its thread's work");
 }
+
+#[test]
+fn the_element_under_the_pointer_is_tinted_in_the_picture_in_its_own_tint_and_leaving_takes_it_off() {
+    let mut app = App::sample();
+    open_section(&mut app);
+    wait(&mut app);
+    let ((x, y), _) = on_picture(&app).expect("an element in the picture");
+    app.section_hover(x, y);
+    // What a line of the drawing is under the pointer comes before what the picture shows there: the element is the one hovered.
+    let id = app.hovered.expect("something under the pointer");
+    assert_eq!(app.cut.lit, Some(id));
+    let tints = |app: &App| app.cut.tinted();
+    assert_eq!(tints(&app), [(id, crate::section::HOVER)], "the picture is asked for with it lit");
+    app.select(vec![id]);
+    assert_eq!(tints(&app), [(id, SELECT)], "selected, it is the selection's tint, once");
+    app.section_leave();
+    assert_eq!((app.hovered, app.cut.lit), (None, None));
+    assert_eq!(tints(&app), [(id, SELECT)]);
+}

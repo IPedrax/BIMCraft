@@ -112,3 +112,63 @@ fn a_command_paints_the_sheet_again() {
     assert!(app.paper.revision > revision, "the model changed: the sheet is painted again");
     assert!(app.paper.frame.as_ref().is_some_and(|f| std::sync::Arc::ptr_eq(&f.request.model, &app.session.model)));
 }
+
+/// A point of the sheet where the picture shows a viewport, and which.
+fn on_a_viewport(app: &App) -> Option<((f32, f32), u64)> {
+    let (w, h) = app.paper.size;
+    (0..(h as u32)).step_by(3).flat_map(|y| (0..(w as u32)).step_by(3).map(move |x| (x as f32, y as f32))).find_map(|q| {
+        let id = app.paper.pick(q.0, q.1)?;
+        matches!(app.session.model.elements.get(id), Some(bimcraft_core::model::Element::Viewport(_))).then_some((q, id))
+    })
+}
+
+fn placed(app: &App, id: u64) -> P2 {
+    match app.session.model.elements.get(id) {
+        Some(bimcraft_core::model::Element::Viewport(v)) => v.at,
+        _ => panic!("a viewport"),
+    }
+}
+
+#[test]
+fn a_view_pressed_and_dragged_is_selected_followed_by_its_frame_and_moved_by_the_paper_between_the_points_when_let_go() {
+    let mut app = App::sample();
+    open_sheet(&mut app);
+    wait(&mut app);
+    let (q, vp) = on_a_viewport(&app).expect("a view on the sheet");
+    let before = placed(&app, vp);
+    assert!(app.paper_carry_press(q), "a press on a view takes it");
+    assert_eq!(app.selection, vec![vp], "selected");
+    let to = (q.0 + 40.0, q.1 + 30.0);
+    app.paper_sweep(q, to);
+    assert!(app.rubber.is_none(), "no box is dragged out");
+    assert_eq!(app.paper.carry, Some((q, to)), "its frame follows the pointer");
+    assert_eq!(placed(&app, vp), before, "nothing moves until it is let go");
+    app.paper_release(q, to, How::Replace);
+    assert!(app.paper.carry.is_none());
+    let view = app.paper.camera.view(app.paper.size.0, app.paper.size.1);
+    let (a, b) = (view.mm(q), view.mm(to));
+    let by = ((b.0 - a.0).round(), (b.1 - a.1).round());
+    let after = placed(&app, vp);
+    assert!(by != (0.0, 0.0), "the drag was of some paper");
+    assert!((after.0 - before.0 - by.0).abs() < 1.0 && (after.1 - before.1 - by.1).abs() < 1.0, "{before:?} to {after:?} by {by:?}");
+    assert_eq!(app.selection, vec![vp], "still selected");
+}
+
+#[test]
+fn a_press_that_comes_to_a_click_picks_instead_and_a_press_on_nothing_or_with_a_tool_carries_nothing() {
+    let mut app = App::sample();
+    open_sheet(&mut app);
+    wait(&mut app);
+    let (q, vp) = on_a_viewport(&app).expect("a view on the sheet");
+    let before = placed(&app, vp);
+    assert!(app.paper_carry_press(q));
+    app.paper_release(q, q, How::Replace);
+    assert_eq!((placed(&app, vp), app.selection.clone()), (before, vec![vp]), "a click selects and moves nothing");
+    assert!(!app.paper_carry_press((f32::NAN, 3.0)) && !app.paper_carry_press((-50.0, -50.0)), "nothing there");
+    app.set_tool("wall");
+    assert!(!app.paper_carry_press(q), "with a tool in hand the press is the tool's");
+    app.set_tool("wall");
+    assert!(app.paper_carry_press(q));
+    assert!(app.paper_carry_cancel() && app.paper.carry.is_none());
+    assert!(!app.paper_carry_release(q) && !app.paper_carry_drag(q), "nothing carried");
+}

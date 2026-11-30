@@ -99,7 +99,19 @@ pub fn bar(s: &App, th: &Theme) -> El {
         .child(labelled("zoom-previous", t("Previous Pan/Zoom"), t("Back"), th, |s: &mut App, _: &mut Tx| {
             s.previous();
         }))
-        // In a 3D view the work plane it sketches on is named, and a press opens its dialog.
+        // In a 3D view: the projection it is seen in (a press turns it), and the work plane it sketches on, named (a press opens its dialog).
+        .children(matches!(s.view, ViewKind::View3D(_)).then(|| {
+            let shown = if s.orbit_perspective_on() { t("Perspective") } else { t("Axonometric") };
+            labelled("projection", t("Projection"), shown, th, |s: &mut App, _: &mut Tx| {
+                s.orbit_toggle_perspective();
+            })
+        }))
+        .children(matches!(s.view, ViewKind::View3D(_)).then(|| {
+            let shown = if s.orbit_section_box().is_some_and(|b| b.on) { t("On") } else { t("Off") };
+            labelled("section-box", t("Section Box"), shown, th, |s: &mut App, _: &mut Tx| {
+                s.orbit_toggle_box();
+            })
+        }))
         .children(
             matches!(s.view, ViewKind::View3D(_))
                 .then(|| labelled("work-plane", t("Work Plane"), &s.work_plane_name(), th, |s: &mut App, _: &mut Tx| s.open_work_plane())),

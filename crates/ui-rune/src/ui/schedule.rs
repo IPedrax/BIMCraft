@@ -6,15 +6,16 @@ use std::borrow::Cow;
 
 use rune::tok::{Theme, type_};
 use rune::{Align, El, col, row, text};
-use rune_kit::{Cell, Kit, Table, TableColumn, TableState};
+use rune_kit::{Cell, Kit, SortDir, Table, TableColumn, TableState};
 
 use crate::app::App;
 use crate::lang::t;
 use crate::paint::Palette;
 use crate::select::How;
 
-fn row_id(_: &App, i: usize) -> Cow<'_, str> {
-    Cow::Owned(i.to_string())
+/// A row's id is where the core listed it, which it keeps through a sort.
+fn row_id(s: &App, i: usize) -> Cow<'_, str> {
+    Cow::Owned(s.grid.shown.origin.get(i).copied().unwrap_or(i).to_string())
 }
 
 fn state(s: &App) -> &TableState {
@@ -62,7 +63,7 @@ fn grid(s: &App) -> El {
     let lit = Palette::dark().accent_fill;
     let mut table = Table::new(state, state_mut, count, row_id).name("schedule").zebra(true);
     for (i, head) in s.grid.shown.columns.iter().enumerate() {
-        let mut column = TableColumn::new(i.to_string(), head.title.clone()).min(80.0);
+        let mut column = TableColumn::new(i.to_string(), head.title.clone()).min(80.0).sortable();
         if head.numeric {
             column = column.align(Align::End);
         }
@@ -75,9 +76,16 @@ fn grid(s: &App) -> El {
             let cell = Cell::text(text);
             if s.grid.shown.columns.get(i).is_some_and(|h| h.numeric) { cell.mono() } else { cell }
         })
-        .row(move |s: &App, row: usize, el: El| if s.row_lit(row) { el.fill(lit) } else { el })
+        // A right click on a row opens the menu of the selection, as it does on a cell of egui's schedule.
+        .row(move |s: &App, row: usize, el: El| {
+            let el = el.on_secondary_press(|s: &mut App, p, _| s.open_menu(p.x, p.y));
+            if s.row_lit(row) { el.fill(lit) } else { el }
+        })
+        .on_sort(|s: &mut App, column: &str, dir: SortDir, _| s.sort_grid(column, dir))
         .on_select(|s: &mut App, id: &str, tx| {
-            if let Ok(row) = id.parse::<usize>() {
+            if let Ok(origin) = id.parse::<usize>()
+                && let Some(row) = s.grid.shown.origin.iter().position(|o| *o == origin)
+            {
                 let m = tx.mods();
                 s.pick_row(row, How::of(m.shift, m.cmd));
             }

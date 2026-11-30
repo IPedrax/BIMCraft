@@ -99,6 +99,11 @@ impl App {
                 self.delete_selection();
                 true
             }
+            // BX turns the 3D view's section box on or off, as the top bar's button does.
+            "section_box" => {
+                self.orbit_toggle_box();
+                true
+            }
             // The group commands take the selection, as the menu's items do, and not a form of ids.
             "create_group" => {
                 self.create_group();
@@ -180,6 +185,11 @@ impl App {
                 self.zoom_fit();
                 true
             }
+            "Wireframe" => self.orbit_visual_style(bimcraft_core::graphics::VisualStyle::Wireframe),
+            "Hidden Line" => self.orbit_visual_style(bimcraft_core::graphics::VisualStyle::HiddenLine),
+            "Shaded" => self.orbit_visual_style(bimcraft_core::graphics::VisualStyle::Shaded),
+            "Hide Element" => self.view_hide_selection(false),
+            "Hide Category" => self.view_hide_selection(true),
             "Create Similar" => self.create_similar(),
             "Select All Instances" => self.select_instances(),
             _ => self.unavailable(label),

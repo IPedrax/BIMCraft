@@ -15,14 +15,16 @@ use bimcraft_core::view3d::{AZIMUTH, Camera, ELEVATION, Image, MAX_SIDE, Scene};
 use crate::worker::Cancelled;
 
 /// What to make: the picture of `model` as 3D view `view` (none: the default `{3D}`) looks, from `camera` (none: fitted to the model,
-/// from the default azimuth and elevation; with `fit`, fitted to it from where `camera` looks from; the answer says which camera it
-/// took), the selected elements tinted.
+/// from the default azimuth and elevation, through `lens` (none: parallel); with `fit`, fitted to it from where `camera` looks from, through
+/// its own lens; the answer says which camera it took), the selected and the hovered elements tinted.
 #[derive(Clone)]
 pub struct Request {
     pub model: Arc<Model>,
     pub view: Option<Id>,
     pub camera: Option<Camera>,
     pub fit: bool,
+    /// The lens a camera that is none is fitted through, mm; none while the view is parallel.
+    pub lens: Option<f64>,
     pub size: [u32; 2],
     pub tints: Vec<(Id, Rgb)>,
 }
@@ -34,6 +36,7 @@ impl Request {
             && self.view == other.view
             && self.camera == other.camera
             && self.fit == other.fit
+            && self.lens == other.lens
             && self.size == other.size
             && self.tints == other.tints
     }
@@ -78,8 +81,8 @@ impl Renderer {
         let (w, h) = (request.size[0].clamp(1, MAX_SIDE), request.size[1].clamp(1, MAX_SIDE));
         let camera = match (request.camera, request.fit) {
             (Some(camera), false) => Camera { width: w, height: h, ..camera },
-            (Some(camera), true) => scene.fit_from(Camera { width: w, height: h, lens: None, ..camera }, &look),
-            (None, _) => scene.fit_from(Camera { lens: None, ..scene.fit_in(AZIMUTH, ELEVATION, w, h, &look) }, &look),
+            (Some(camera), true) => scene.fit_from(Camera { width: w, height: h, ..camera }, &look),
+            (None, _) => scene.fit_from(Camera { lens: request.lens, ..scene.fit_in(AZIMUTH, ELEVATION, w, h, &look) }, &look),
         };
         let image = Arc::new(scene.render_in(&camera, &request.tints, &look));
         (!cancelled()).then_some(Frame { request, camera, image })
