@@ -612,9 +612,28 @@ fn project_parameters_pages_in_three_looks() {
             press(&mut h, tab);
             shot(&mut h, &tab.to_lowercase());
         }
+        press(&mut h, "Categories");
+        pick(&mut h, Role::CheckBox, "Check Fire Rating");
+        shot(&mut h, "categories-checked");
         press(&mut h, "Dictionaries");
         pick(&mut h, Role::CheckBox, "Check All");
         press(&mut h, "Add Checked to Project");
         shot(&mut h, "import");
     }
+}
+
+#[test]
+fn the_categories_tab_lists_every_category_in_three_columns_without_scrolling() {
+    let mut h = app(BOX);
+    h.state_mut().run("parameter", json!({"name": "Rating", "categories": ["wall"]}));
+    open(&mut h);
+    press(&mut h, "Categories");
+    pick(&mut h, Role::CheckBox, "Check Rating");
+    let at = |h: &Harness<BimApp>, n: &str| h.get_by_role_and_label(Role::CheckBox, n).rect();
+    let (walls, floors, ceilings) = (at(&h, "Walls"), at(&h, "Floors"), at(&h, "Ceilings"));
+    assert!((walls.top() - floors.top()).abs() < 1.0 && (walls.top() - ceilings.top()).abs() < 1.0, "three in a row");
+    let names: Vec<String> = bimcraft_core::model::PARAMETER_CATEGORIES.iter().map(|c| crate::lang::category(c, true)).collect();
+    let last = at(&h, names.last().unwrap());
+    let close = h.get_by_role_and_label(Role::Button, "Close").rect();
+    assert!(last.bottom() < close.top() - 40.0, "the last one shows without scrolling: {last:?}, Close at {close:?}");
 }

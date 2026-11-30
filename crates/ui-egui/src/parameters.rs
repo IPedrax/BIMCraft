@@ -2206,7 +2206,7 @@ fn category_picker(right: &mut Ui, d: &mut ParameterManager) {
     }
     let needle = d.category_filter.trim().to_lowercase();
     ScrollArea::vertical().id_salt("category-list").max_height(SIDES - 70.0).show(right, |ui| {
-        Grid::new("parameter-categories").num_columns(2).spacing([16.0, 3.0]).show(ui, |ui| {
+        Grid::new("parameter-categories").num_columns(3).spacing([16.0, 3.0]).show(ui, |ui| {
             let mut column = 0;
             for cat in PARAMETER_CATEGORIES {
                 let name = lang::category(cat, true);
@@ -2228,7 +2228,7 @@ fn category_picker(right: &mut Ui, d: &mut ParameterManager) {
                     }
                 }
                 column += 1;
-                if column % 2 == 0 {
+                if column % 3 == 0 {
                     ui.end_row();
                 }
             }
