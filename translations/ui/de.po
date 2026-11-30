@@ -24121,6 +24121,39 @@ msgctxt "side"
 msgid "Top"
 msgstr "Oben"
 
+#: crates/ui-egui/src/pyaddins.rs:773
+msgid "Button on the ribbon"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:830
+msgid "Delete Button"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:832
+msgid "Delete the selected button from the PyAddins tab"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:849
+msgid "Move the script to the system Trash"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:777
+#: crates/ui-egui/src/pyaddins.rs:783
+msgid "New button"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:834
+msgid "This script has no button on the ribbon"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:851
+msgid "`{}` is in the Trash."
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:750
+msgid "`{}` is off the PyAddins tab."
+msgstr ""
+
 #: crates/ui-egui/src/codes.rs:641
 #~ msgid "A name of your own"
 #~ msgstr ""

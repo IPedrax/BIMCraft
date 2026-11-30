@@ -5,6 +5,7 @@
 use super::*;
 use crate::dock::{Docking, Palette, Policy, Side};
 use bimcraft_pyaddins::{Button, Store};
+use egui_kittest::kittest::NodeT;
 
 /// The app on `script`'s model, with a PyAddins folder of its own.
 fn with_folder(script: &str) -> (Harness<'static, BimApp>, tempfile::TempDir, Store) {
@@ -14,7 +15,7 @@ fn with_folder(script: &str) -> (Harness<'static, BimApp>, tempfile::TempDir, St
 /// `h` with a PyAddins folder of its own.
 fn folder(mut h: Harness<'static, BimApp>) -> (Harness<'static, BimApp>, tempfile::TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::new(dir.path());
+    let store = Store::with_trash_dir(dir.path(), dir.path().join("trash"));
     h.state_mut().use_pyaddins(store.clone());
     h.run();
     (h, dir, store)
@@ -382,6 +383,87 @@ fn new_script_starts_from_a_dummy_with_every_kind_of_field() {
     let status = h.state().status.text.clone();
     assert!(status.contains("Dummy script ran: 4 walls on Level 1, nothing changed"), "{status}");
     assert!(h.query_by_label("Dummy dropdown: Dummy A").is_some());
+}
+
+/// Opens the Script Automation palette on `name`, with its Advanced Settings shown.
+fn open_advanced(h: &mut Harness<'static, BimApp>, name: &str) {
+    press(h, "PyAddins");
+    press(h, "Player");
+    press(h, name);
+    h.state_mut().pyaddins.advanced = true;
+    h.run();
+}
+
+#[test]
+fn delete_button_takes_the_scripts_only_button_off_the_ribbon_and_the_script_stays() {
+    let (mut h, _dir, store) = with_folder(BOX);
+    store.save("Row", ROW).unwrap();
+    store.set_button(Button::from_json(&json!({"label": "Two Walls", "script": "Row", "panel": "Walls"})).unwrap()).unwrap();
+    h.state_mut().pyaddins.reload();
+    open_advanced(&mut h, "Row");
+    // One button: it is chosen as the script opens, so Delete Button needs no list pick.
+    assert_eq!(h.state().pyaddins.selected_button.as_deref(), Some("Two Walls"));
+    assert!(!h.get_by_label("Delete Button").accesskit_node().is_disabled());
+    press(&mut h, "Delete Button");
+    h.run();
+    assert!(store.buttons().is_empty(), "{}", h.state().status.text);
+    assert!(store.scripts().iter().any(|s| s.name == "Row"), "the script stays");
+    assert_eq!(h.state().pyaddins.open.as_deref(), Some("Row"), "and stays open");
+    assert!(h.state().status.text.contains("`Two Walls` is off the PyAddins tab."), "{}", h.state().status.text);
+    assert_eq!(h.state().pyaddins.selected_button, None);
+}
+
+#[test]
+fn a_script_with_no_button_has_delete_button_disabled_and_says_why() {
+    let (mut h, _dir, store) = with_folder(BOX);
+    store.save("Row", ROW).unwrap();
+    h.state_mut().pyaddins.reload();
+    open_advanced(&mut h, "Row");
+    let list = h.get_by_role_and_label(Role::ComboBox, "Button on the ribbon");
+    assert_eq!(list.value().as_deref(), Some("None"));
+    assert!(h.get_by_label("Delete Button").accesskit_node().is_disabled());
+    assert_eq!(h.state().pyaddins.selected_button, None);
+}
+
+#[test]
+fn with_two_buttons_the_ribbon_list_deletes_the_chosen_one_and_leaves_the_other() {
+    let (mut h, _dir, store) = with_folder(BOX);
+    store.save("Row", ROW).unwrap();
+    store.set_button(Button::from_json(&json!({"label": "Two Walls", "script": "Row", "panel": "Walls"})).unwrap()).unwrap();
+    store.set_button(Button::from_json(&json!({"label": "Four Walls", "script": "Row", "panel": "More"})).unwrap()).unwrap();
+    h.state_mut().pyaddins.reload();
+    open_advanced(&mut h, "Row");
+    // Two: the list starts on a new button, so nothing is deleted by a stray click.
+    assert_eq!(h.state().pyaddins.selected_button, None);
+    assert!(h.get_by_label("Delete Button").accesskit_node().is_disabled());
+    h.get_by_role_and_label(Role::ComboBox, "Button on the ribbon").click();
+    h.run();
+    h.get_all_by_label("Four Walls — More").last().unwrap().click();
+    h.run();
+    assert_eq!(h.state().pyaddins.selected_button.as_deref(), Some("Four Walls"));
+    assert!(!h.get_by_label("Delete Button").accesskit_node().is_disabled());
+    press(&mut h, "Delete Button");
+    h.run();
+    assert_eq!(store.buttons().iter().map(|b| b.label.as_str()).collect::<Vec<_>>(), ["Two Walls"]);
+    assert!(h.state().status.text.contains("`Four Walls` is off the PyAddins tab."), "{}", h.state().status.text);
+}
+
+#[test]
+fn delete_script_puts_the_file_in_the_trash_and_says_so() {
+    let (mut h, dir, store) = with_folder(BOX);
+    store.save("Row", ROW).unwrap();
+    store.set_button(Button::from_json(&json!({"label": "Two Walls", "script": "Row"})).unwrap()).unwrap();
+    h.state_mut().pyaddins.reload();
+    open_advanced(&mut h, "Row");
+    press(&mut h, "Delete Script");
+    h.run();
+    let status = h.state().status.clone();
+    assert!(!status.error && status.text.contains("`Row` is in the Trash."), "{}", status.text);
+    assert!(!store.path("Row").unwrap().exists());
+    assert!(dir.path().join("trash").join("Row.py").is_file(), "the file is in the trash");
+    assert!(store.buttons().is_empty(), "and its button went with it");
+    assert!(h.query_by_label("Row").is_none(), "the row is gone");
+    assert_eq!(h.state().pyaddins.open, None);
 }
 
 #[test]

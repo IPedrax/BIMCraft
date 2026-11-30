@@ -23,7 +23,7 @@ Use the `bimcraft` MCP server (`bimcraft-cli mcp`, or `bimcraft-cli mcp --connec
 - `pyaddin_run {name, inputs?, selection?}` runs it. The reply has `ok`, `message` (what `main` returned), `log` (what it
   printed), `select`, or `error` with the script's line.
 - `pyaddin_button {label, script, panel?, tip?, inputs?}` puts a button on the PyAddins tab. `remove: true` takes it off.
-- `pyaddin_list`, `pyaddin_read`, `pyaddin_delete`.
+- `pyaddin_list`, `pyaddin_read`, `pyaddin_delete` (the file goes to the system's Trash, and its buttons come off the tab).
 - `list_commands {filter}` shows each command's parameters. `query_elements` and `render` let you check what a run did.
 
 Without the MCP server, write the file to the folder yourself:

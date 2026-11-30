@@ -123,6 +123,8 @@ pub struct PyAddins {
     pub(crate) last: Option<Last>,
     /// Make Button's label and panel, for the open script.
     draft: (String, String),
+    /// The button of the open script that Delete Button takes off the ribbon; none is a new one.
+    pub(crate) selected_button: Option<String>,
     /// PyAddins > Python: what is being typed, and how installing the skill went.
     pub(crate) python_dialog: Option<PythonDialog>,
     /// New Script: the name being typed.
@@ -154,6 +156,14 @@ impl PyAddins {
             .retain(|name, (modified, size, _)| scripts.iter().any(|s| &s.name == name && s.modified == *modified && s.size == *size));
         if self.open.as_ref().is_some_and(|o| !self.scripts.contains(o)) {
             self.open = None;
+        }
+        // A button that is gone, or whose script is no longer open, is no longer chosen.
+        if let Some(label) = self.selected_button.clone() {
+            let open = self.open.clone();
+            let still = open.is_some_and(|o| self.buttons.iter().any(|b| b.script == o && b.label == label));
+            if !still {
+                self.selected_button = None;
+            }
         }
     }
 
@@ -468,12 +478,7 @@ impl BimApp {
                             ui.close();
                         }
                         if ui.button(t("Remove Button")).clicked() {
-                            if let Some(store) = &self.pyaddins.store
-                                && let Err(e) = store.remove_button(&b.label)
-                            {
-                                self.status = Status { text: e, error: true };
-                            }
-                            self.pyaddins.reload();
+                            self.remove_ribbon_button(&b.label);
                             ui.close();
                         }
                     });
@@ -553,6 +558,13 @@ impl BimApp {
             if toggle {
                 self.pyaddins.open = if open { None } else { Some(name.to_string()) };
                 self.pyaddins.draft = (name.to_string(), crate::pyaddins::DEFAULT_PANEL.to_string());
+                self.pyaddins.selected_button = None;
+                // Opened, a script with one button starts on it: Delete Button takes it off in one click.
+                let mine: Vec<&Button> = self.pyaddins.buttons.iter().filter(|b| b.script == name).collect();
+                if !open && let [only] = mine.as_slice() {
+                    self.pyaddins.selected_button = Some(only.label.clone());
+                    self.pyaddins.draft = (only.label.clone(), only.panel.clone());
+                }
             }
             if open {
                 self.script_form(ui, ctx, name);
@@ -727,7 +739,21 @@ impl BimApp {
         self.run_log(ui, name);
     }
 
-    /// Advanced Settings: make a ribbon button of the script, open it in an editor, delete it.
+    /// Takes the button `label` off the ribbon: the ribbon's own menu and a script's Delete Button do the same, and say so
+    /// the same way.
+    fn remove_ribbon_button(&mut self, label: &str) {
+        let removed = match &self.pyaddins.store {
+            Some(store) => store.remove_button(label),
+            None => Err("there is no PyAddins folder".to_string()),
+        };
+        self.status = match removed {
+            Ok(()) => Status { text: tf("`{}` is off the PyAddins tab.", &[label]), error: false },
+            Err(e) => Status { text: e, error: true },
+        };
+        self.pyaddins.reload();
+    }
+
+    /// Advanced Settings: make a ribbon button of the script, take one off, open it in an editor, delete it.
     fn advanced(&mut self, ui: &mut Ui, name: &str) {
         let open = self.pyaddins.advanced;
         let r = ui.horizontal(|ui| {
@@ -742,34 +768,89 @@ impl BimApp {
         }
         let Some(store) = self.pyaddins.store.clone() else { return };
         let width = ui.available_width() - 8.0;
+        let mine: Vec<Button> = self.pyaddins.buttons.iter().filter(|b| b.script == name).cloned().collect();
+        let chosen = mine.iter().find(|b| self.pyaddins.selected_button.as_deref() == Some(b.label.as_str())).cloned();
+        let named = ui.label(RichText::new(t("Button on the ribbon")).small().color(pal().muted)).id;
+        let shown = match &chosen {
+            Some(b) => format!("{} — {}", b.label, b.panel),
+            None if mine.is_empty() => t("None").to_string(),
+            None => t("New button").to_string(),
+        };
+        ComboBox::from_id_salt(("pyaddin-button", name))
+            .selected_text(shown)
+            .width(width)
+            .show_ui(ui, |ui| {
+                if !mine.is_empty() && ui.selectable_label(chosen.is_none(), t("New button")).clicked() {
+                    self.pyaddins.selected_button = None;
+                }
+                for b in &mine {
+                    let text = format!("{} — {}", b.label, b.panel);
+                    if ui.selectable_label(chosen.as_ref().is_some_and(|c| c.label == b.label), text).clicked() {
+                        self.pyaddins.selected_button = Some(b.label.clone());
+                        self.pyaddins.draft = (b.label.clone(), b.panel.clone());
+                    }
+                }
+            })
+            .response
+            .labelled_by(named);
         ui.label(RichText::new(t("Button label")).small().color(pal().muted));
-        ui.add_sized([width, 22.0], TextEdit::singleline(&mut self.pyaddins.draft.0));
+        let label = ui.add_sized([width, 22.0], TextEdit::singleline(&mut self.pyaddins.draft.0));
         ui.label(RichText::new(t("Ribbon panel")).small().color(pal().muted));
-        ui.add_sized([width, 22.0], TextEdit::singleline(&mut self.pyaddins.draft.1));
-        let tip = t("A button on the PyAddins tab that runs this script with the values in the form now");
-        if ui.button(t("Make Button")).on_hover_text(tip).clicked() {
-            let made = self.form_values(name).and_then(|inputs| {
-                let (label, panel) = self.pyaddins.draft.clone();
-                let b = Button::from_json(&json!({"label": label, "script": name, "panel": panel, "inputs": inputs}))?;
-                let label = b.label.clone();
-                store.set_button(b).map(|()| label)
-            });
-            self.status = match made {
-                Ok(label) => Status { text: tf("{} is on the PyAddins tab.", &[&label]), error: false },
-                Err(e) => Status { text: e, error: true },
-            };
-            self.pyaddins.reload();
+        let panel = ui.add_sized([width, 22.0], TextEdit::singleline(&mut self.pyaddins.draft.1));
+        if label.changed() || panel.changed() {
+            // Typed by hand: these fields are a new button's now, not the chosen one's.
+            self.pyaddins.selected_button = None;
         }
+        ui.horizontal(|ui| {
+            let tip = t("A button on the PyAddins tab that runs this script with the values in the form now");
+            if ui.button(t("Make Button")).on_hover_text(tip).clicked() {
+                let made = self.form_values(name).and_then(|inputs| {
+                    let (label, panel) = self.pyaddins.draft.clone();
+                    let b = Button::from_json(&json!({"label": label, "script": name, "panel": panel, "inputs": inputs}))?;
+                    let label = b.label.clone();
+                    store.set_button(b).map(|()| label)
+                });
+                let made = match made {
+                    Ok(label) => {
+                        self.status = Status { text: tf("{} is on the PyAddins tab.", &[&label]), error: false };
+                        Some(label)
+                    }
+                    Err(e) => {
+                        self.status = Status { text: e, error: true };
+                        None
+                    }
+                };
+                self.pyaddins.reload();
+                // The button made or replaced is the one chosen now; a failure leaves the choice as it was.
+                if let Some(label) = made {
+                    self.pyaddins.selected_button = Some(label);
+                }
+            }
+            let chosen = self.pyaddins.selected_button.clone();
+            let r = ui.add_enabled(chosen.is_some(), egui::Button::new(t("Delete Button")));
+            let r = if chosen.is_some() {
+                r.on_hover_text(t("Delete the selected button from the PyAddins tab"))
+            } else {
+                r.on_disabled_hover_text(t("This script has no button on the ribbon"))
+            };
+            if r.clicked()
+                && let Some(label) = self.pyaddins.selected_button.clone()
+            {
+                self.remove_ribbon_button(&label);
+                self.pyaddins.selected_button = None;
+            }
+        });
         ui.horizontal(|ui| {
             if ui.button(t("Edit")).on_hover_text(t("Open the script in your editor")).clicked()
                 && let Err(e) = store.edit(name)
             {
                 self.status = Status { text: e, error: true };
             }
-            if ui.button(t("Delete Script")).clicked() {
-                if let Err(e) = store.delete(name) {
-                    self.status = Status { text: e, error: true };
-                }
+            if ui.button(t("Delete Script")).on_hover_text(t("Move the script to the system Trash")).clicked() {
+                self.status = match store.delete(name) {
+                    Ok(()) => Status { text: tf("`{}` is in the Trash.", &[name]), error: false },
+                    Err(e) => Status { text: e, error: true },
+                };
                 self.pyaddins.reload();
             }
         });

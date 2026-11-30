@@ -122,15 +122,60 @@ impl Button {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stamp(Vec<(String, Option<SystemTime>, u64)>);
 
-/// The folder.
+/// Where a script goes when it is deleted: the system's Trash, or, in a test, a folder of its own, so no test writes in
+/// the user's.
 #[derive(Clone, Debug, PartialEq)]
+enum Trash {
+    Os,
+    Dir(PathBuf),
+}
+
+impl Trash {
+    fn delete(&self, path: &Path) -> Result<(), String> {
+        match self {
+            Trash::Os => trash::delete(path).map_err(|e| e.to_string()),
+            Trash::Dir(dir) => {
+                std::fs::create_dir_all(dir).map_err(|e| format!("{} could not be made: {e}", dir.display()))?;
+                let name = path.file_name().ok_or("the script has no file name")?;
+                let mut target = dir.join(name);
+                let mut copy = 2;
+                while target.exists() {
+                    target = dir.join(format!("{copy}-{}", name.to_string_lossy()));
+                    copy += 1;
+                    if copy > 1000 {
+                        return Err(format!("{} holds too many copies already", dir.display()));
+                    }
+                }
+                std::fs::rename(path, &target).map_err(|e| format!("{} could not be moved: {e}", path.display()))
+            }
+        }
+    }
+}
+
+/// The folder.
+#[derive(Clone, Debug)]
 pub struct Store {
     pub dir: PathBuf,
+    trash: Trash,
+}
+
+/// Two folders are the same folder: how a script is thrown away is not what makes them differ.
+impl PartialEq for Store {
+    fn eq(&self, other: &Store) -> bool {
+        self.dir == other.dir
+    }
 }
 
 impl Store {
     pub fn new(dir: impl Into<PathBuf>) -> Store {
-        Store { dir: dir.into() }
+        Store { dir: dir.into(), trash: Trash::Os }
+    }
+
+    /// A folder whose deleted scripts go to `trash_dir` instead of the system's Trash: for tests, which must not write in
+    /// the user's.
+    #[doc(hidden)]
+    pub fn with_trash_dir(dir: impl Into<PathBuf>, trash_dir: impl Into<PathBuf>) -> Store {
+        Store { dir: dir.into(), trash: Trash::Dir(trash_dir.into()) }
     }
 
     /// The default folder ([`default_dir`]).
@@ -202,15 +247,27 @@ impl Store {
         Ok(path)
     }
 
-    /// Deletes a script, and the buttons that run it.
+    /// Deletes a script, and the buttons that run it: the file goes to the system's Trash, so it can be restored, while the
+    /// buttons do not come back with it. If the file can't be moved, it stays where it is and the buttons are put back.
     pub fn delete(&self, name: &str) -> Result<(), String> {
         let path = self.path(name)?;
-        std::fs::remove_file(&path).map_err(|_| format!("there is no script `{name}`"))?;
-        let mut buttons = self.buttons();
-        let before = buttons.len();
-        buttons.retain(|b| b.script != name);
-        if buttons.len() != before {
-            self.save_buttons(&buttons)?;
+        if !path.is_file() {
+            return Err(format!("there is no script `{name}`"));
+        }
+        let before = self.buttons();
+        let remaining: Vec<Button> = before.iter().filter(|b| b.script != name).cloned().collect();
+        let buttons_changed = remaining.len() != before.len();
+        if buttons_changed {
+            self.save_buttons(&remaining)?;
+        }
+        if let Err(e) = self.trash.delete(&path) {
+            let put_back = if buttons_changed { self.save_buttons(&before) } else { Ok(()) };
+            return Err(match put_back {
+                Ok(()) => format!("`{name}` could not be moved to the Trash: {e}"),
+                Err(again) => {
+                    format!("`{name}` could not be moved to the Trash: {e}; its buttons could not be put back: {again}")
+                }
+            });
         }
         Ok(())
     }
@@ -371,7 +428,7 @@ mod tests {
     #[test]
     fn scripts_are_saved_listed_read_and_deleted_and_take_their_buttons_with_them() {
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::new(dir.path());
+        let store = Store::with_trash_dir(dir.path(), dir.path().join("trash"));
         assert!(store.scripts().is_empty(), "no folder yet is no scripts");
         store.save("b script", "print('b')\n").unwrap();
         store.save("A script", "print('a')\n").unwrap();
@@ -412,10 +469,75 @@ mod tests {
         assert!(store.remove_button("Run A").is_err());
     }
 
+    fn button(label: &str, script: &str) -> Button {
+        Button::from_json(&json!({"label": label, "script": script})).unwrap()
+    }
+
+    #[test]
+    fn a_deleted_script_goes_to_the_trash_and_only_its_own_buttons_go_with_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let trash = dir.path().join("trash");
+        let store = Store::with_trash_dir(dir.path(), &trash);
+        store.save("A script", "print('a')\n").unwrap();
+        store.save("B script", "print('b')\n").unwrap();
+        store.set_button(button("Run A", "A script")).unwrap();
+        store.set_button(button("Run B", "B script")).unwrap();
+        store.delete("A script").unwrap();
+        assert!(!store.path("A script").unwrap().exists(), "the script left the folder");
+        assert_eq!(std::fs::read_to_string(trash.join("A script.py")).unwrap(), "print('a')\n", "and is in the trash");
+        assert_eq!(store.scripts().iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["B script"]);
+        assert_eq!(store.buttons().iter().map(|b| b.label.as_str()).collect::<Vec<_>>(), ["Run B"]);
+        // Restored, it is a script again; its button does not come back with it.
+        std::fs::rename(trash.join("A script.py"), store.path("A script").unwrap()).unwrap();
+        assert_eq!(store.scripts().iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["A script", "B script"]);
+        assert_eq!(store.buttons().iter().map(|b| b.label.as_str()).collect::<Vec<_>>(), ["Run B"]);
+    }
+
+    #[test]
+    fn deleting_a_script_that_is_not_there_leaves_the_trash_and_the_buttons_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let trash = dir.path().join("trash");
+        let store = Store::with_trash_dir(dir.path(), &trash);
+        store.save("A script", "print('a')\n").unwrap();
+        store.set_button(button("Run A", "A script")).unwrap();
+        let before = store.buttons();
+        let err = store.delete("nope").unwrap_err();
+        assert!(err.contains("there is no script `nope`"), "{err}");
+        assert!(!trash.exists(), "the trash was not touched");
+        assert_eq!(store.buttons(), before);
+        assert!(store.path("A script").unwrap().exists());
+    }
+
+    #[test]
+    fn a_script_the_trash_refuses_stays_where_it_is_and_its_buttons_are_put_back() {
+        let dir = tempfile::tempdir().unwrap();
+        // A file where the trash folder should be: it can't be made, so the move fails.
+        let blocked = dir.path().join("blocked");
+        std::fs::write(&blocked, "not a folder").unwrap();
+        let store = Store::with_trash_dir(dir.path(), &blocked);
+        store.save("A script", "print('a')\n").unwrap();
+        store.set_button(button("Run A", "A script")).unwrap();
+        let before = store.buttons();
+        let err = store.delete("A script").unwrap_err();
+        assert!(err.contains("could not be moved to the Trash"), "{err}");
+        assert!(store.path("A script").unwrap().exists(), "the script is still in the folder");
+        assert_eq!(store.buttons(), before, "and its button is back");
+    }
+
+    #[test]
+    fn how_a_store_throws_scripts_away_is_not_what_makes_two_stores_differ() {
+        let dir = tempfile::tempdir().unwrap();
+        let plain = Store::new(dir.path());
+        let tested = Store::with_trash_dir(dir.path(), dir.path().join("trash"));
+        assert_eq!(plain, tested);
+        assert_eq!(plain.stamp(), tested.stamp());
+        assert_eq!(plain.clone(), tested.clone());
+    }
+
     #[test]
     fn a_new_folder_starts_with_the_samples_once() {
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::new(dir.path());
+        let store = Store::with_trash_dir(dir.path(), dir.path().join("trash"));
         store.seed();
         let names: Vec<String> = store.scripts().into_iter().map(|s| s.name).collect();
         assert_eq!(names, SAMPLES.iter().map(|(n, _)| n.to_string()).collect::<Vec<_>>());

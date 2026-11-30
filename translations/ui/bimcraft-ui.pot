@@ -225,7 +225,7 @@ msgstr ""
 msgid "A JPG or PNG picture, taken into the project"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:749
+#: crates/ui-egui/src/pyaddins.rs:805
 msgid "A button on the PyAddins tab that runs this script with the values in the form now"
 msgstr ""
 
@@ -495,7 +495,7 @@ msgstr ""
 msgid "A scan's points where the plan's cut plane cuts it, to trace what was measured"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:314
+#: crates/ui-egui/src/pyaddins.rs:324
 msgid "A script is running: stop it first."
 msgstr ""
 
@@ -572,7 +572,7 @@ msgid "AI Agent"
 msgstr ""
 
 #: crates/ui-egui/src/control.rs:349
-#: crates/ui-egui/src/pyaddins.rs:846
+#: crates/ui-egui/src/pyaddins.rs:927
 msgid "AI agents"
 msgstr ""
 
@@ -1005,8 +1005,8 @@ msgstr ""
 msgid "Add…"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:734
-#: crates/ui-egui/src/pyaddins.rs:735
+#: crates/ui-egui/src/pyaddins.rs:760
+#: crates/ui-egui/src/pyaddins.rs:761
 msgid "Advanced Settings"
 msgstr ""
 
@@ -2373,8 +2373,12 @@ msgstr ""
 msgid "Butt"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:745
+#: crates/ui-egui/src/pyaddins.rs:796
 msgid "Button label"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:773
+msgid "Button on the ribbon"
 msgstr ""
 
 #: crates/ui-egui/src/editor/options.rs:22
@@ -2583,8 +2587,8 @@ msgstr ""
 #: crates/ui-egui/src/publisher.rs:920
 #: crates/ui-egui/src/publisher.rs:967
 #: crates/ui-egui/src/purge.rs:77
-#: crates/ui-egui/src/pyaddins.rs:876
-#: crates/ui-egui/src/pyaddins.rs:910
+#: crates/ui-egui/src/pyaddins.rs:957
+#: crates/ui-egui/src/pyaddins.rs:991
 #: crates/ui-egui/src/reinforce.rs:558
 #: crates/ui-egui/src/scale.rs:136
 #: crates/ui-egui/src/scale.rs:197
@@ -3108,7 +3112,7 @@ msgstr ""
 msgid "Classify"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:848
+#: crates/ui-egui/src/pyaddins.rs:929
 msgid "Claude Code and Codex write PyAddins for you with BIMCraft's skill: install it, then give the agent BIMCraft's tools."
 msgstr ""
 
@@ -3978,7 +3982,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:4346
 #: crates/ui-egui/src/properties.rs:4847
 #: crates/ui-egui/src/publisher.rs:476
-#: crates/ui-egui/src/pyaddins.rs:534
+#: crates/ui-egui/src/pyaddins.rs:539
 #: crates/ui-egui/src/rebar_detail.rs:187
 #: crates/ui-egui/src/revit.rs:261
 #: crates/ui-egui/src/script.rs:103
@@ -4780,7 +4784,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:1098
 #: crates/ui-egui/src/printsets.rs:147
 #: crates/ui-egui/src/publisher.rs:616
-#: crates/ui-egui/src/pyaddins.rs:909
+#: crates/ui-egui/src/pyaddins.rs:990
 #: crates/ui-egui/src/templates.rs:497
 #: crates/ui-egui/src/typeprops.rs:100
 msgid "Create"
@@ -5340,6 +5344,10 @@ msgstr ""
 msgid "Delete Assets"
 msgstr ""
 
+#: crates/ui-egui/src/pyaddins.rs:830
+msgid "Delete Button"
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:952
 #: crates/ui-egui/src/parameters.rs:1277
 msgid "Delete Checked"
@@ -5374,7 +5382,7 @@ msgstr ""
 msgid "Delete Rooms"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:769
+#: crates/ui-egui/src/pyaddins.rs:849
 msgid "Delete Script"
 msgstr ""
 
@@ -5433,6 +5441,10 @@ msgstr ""
 
 #: crates/ui-egui/src/assistant.rs:521
 msgid "Delete the saved chats"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:832
+msgid "Delete the selected button from the PyAddins tab"
 msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1035
@@ -5959,7 +5971,7 @@ msgstr ""
 msgid "Done keeps the tools, panels and layout in the selected preset"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:800
+#: crates/ui-egui/src/pyaddins.rs:881
 msgid "Done."
 msgstr ""
 
@@ -6182,7 +6194,7 @@ msgstr ""
 msgid "Due to the defined wall length the last grid segment draws a malformed panel"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:171
+#: crates/ui-egui/src/pyaddins.rs:181
 msgid "Dummy Script"
 msgstr ""
 
@@ -6329,7 +6341,7 @@ msgstr ""
 #: crates/ui-egui/src/linestyles.rs:245
 #: crates/ui-egui/src/parameters.rs:1637
 #: crates/ui-egui/src/presets.rs:327
-#: crates/ui-egui/src/pyaddins.rs:764
+#: crates/ui-egui/src/pyaddins.rs:844
 msgid "Edit"
 msgstr ""
 
@@ -6574,7 +6586,7 @@ msgstr ""
 msgid "Edition"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:837
+#: crates/ui-egui/src/pyaddins.rs:918
 msgid "Editor"
 msgstr ""
 
@@ -7413,7 +7425,7 @@ msgstr ""
 msgid "Find"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:875
+#: crates/ui-egui/src/pyaddins.rs:956
 msgid "Find Again"
 msgstr ""
 
@@ -9095,7 +9107,7 @@ msgstr ""
 msgid "Inspector"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:852
+#: crates/ui-egui/src/pyaddins.rs:933
 msgid "Install Skill"
 msgstr ""
 
@@ -10385,7 +10397,7 @@ msgstr ""
 msgid "Make All:"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:750
+#: crates/ui-egui/src/pyaddins.rs:806
 msgid "Make Button"
 msgstr ""
 
@@ -11269,6 +11281,10 @@ msgstr ""
 msgid "Move the point only"
 msgstr ""
 
+#: crates/ui-egui/src/pyaddins.rs:849
+msgid "Move the script to the system Trash"
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:727
 #: crates/ui-egui/src/coordinates.rs:1532
 msgid "Move the shared coordinates with it"
@@ -11415,7 +11431,7 @@ msgstr ""
 #: crates/ui-egui/src/printsets.rs:290
 #: crates/ui-egui/src/properties.rs:3489
 #: crates/ui-egui/src/properties.rs:4751
-#: crates/ui-egui/src/pyaddins.rs:902
+#: crates/ui-egui/src/pyaddins.rs:983
 #: crates/ui-egui/src/titleblocks.rs:699
 #: crates/ui-egui/src/workplane.rs:295
 msgid "Name"
@@ -11541,12 +11557,12 @@ msgstr ""
 msgid "New Schedule"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:501
-#: crates/ui-egui/src/pyaddins.rs:900
+#: crates/ui-egui/src/pyaddins.rs:506
+#: crates/ui-egui/src/pyaddins.rs:981
 msgid "New Script"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:418
+#: crates/ui-egui/src/pyaddins.rs:428
 msgid "New Script: a script to start from, in the Player"
 msgstr ""
 
@@ -11572,6 +11588,11 @@ msgstr ""
 
 #: crates/ui-egui/src/codes.rs:969
 msgid "New amendment:"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:777
+#: crates/ui-egui/src/pyaddins.rs:783
+msgid "New button"
 msgstr ""
 
 #: crates/ui-egui/src/assistant.rs:439
@@ -11767,11 +11788,11 @@ msgstr ""
 msgid "No rows yet: the {} is empty."
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:513
+#: crates/ui-egui/src/pyaddins.rs:518
 msgid "No script matches."
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:511
+#: crates/ui-egui/src/pyaddins.rs:516
 msgid "No scripts yet: New Script starts one, and an agent can write them (pyaddin_save)."
 msgstr ""
 
@@ -11856,6 +11877,7 @@ msgstr ""
 #: crates/ui-egui/src/spots.rs:355
 #: crates/ui-egui/src/steel.rs:421
 #: crates/ui-egui/src/steel.rs:423
+#: crates/ui-egui/src/pyaddins.rs:776
 msgid "None"
 msgstr ""
 
@@ -12065,7 +12087,7 @@ msgstr ""
 
 #: crates/ui-egui/src/plugin_form.rs:317
 #: crates/ui-egui/src/plugin_panels.rs:476
-#: crates/ui-egui/src/pyaddins.rs:660
+#: crates/ui-egui/src/pyaddins.rs:672
 msgid "Nothing selected"
 msgstr ""
 
@@ -12181,7 +12203,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:4768
 #: crates/ui-egui/src/publisher.rs:921
 #: crates/ui-egui/src/publisher.rs:968
-#: crates/ui-egui/src/pyaddins.rs:874
+#: crates/ui-egui/src/pyaddins.rs:955
 #: crates/ui-egui/src/reinforce.rs:559
 #: crates/ui-egui/src/scale.rs:137
 #: crates/ui-egui/src/scale.rs:196
@@ -12376,7 +12398,7 @@ msgstr ""
 #: crates/core/src/commands.rs:117
 #: crates/ui-egui/src/lib.rs:4753
 #: crates/ui-egui/src/lib.rs:5174
-#: crates/ui-egui/src/pyaddins.rs:534
+#: crates/ui-egui/src/pyaddins.rs:539
 #: crates/ui-egui/src/start.rs:381
 msgid "Open"
 msgstr ""
@@ -12439,7 +12461,7 @@ msgstr ""
 msgid "Open the saved file"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:764
+#: crates/ui-egui/src/pyaddins.rs:844
 msgid "Open the script in your editor"
 msgstr ""
 
@@ -12999,7 +13021,7 @@ msgstr ""
 msgid "Path Type"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:834
+#: crates/ui-egui/src/pyaddins.rs:915
 msgid "Path to Python"
 msgstr ""
 
@@ -13889,11 +13911,11 @@ msgstr ""
 msgid "Plaster"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:405
+#: crates/ui-egui/src/pyaddins.rs:415
 msgid "Player"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:404
+#: crates/ui-egui/src/pyaddins.rs:414
 msgid "Player: your Python scripts, each with a form of what it asks for, to run on the model"
 msgstr ""
 
@@ -14469,11 +14491,11 @@ msgstr ""
 msgid "Put a view on this sheet: one not on a sheet yet"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:822
+#: crates/ui-egui/src/pyaddins.rs:903
 msgid "Python"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:413
+#: crates/ui-egui/src/pyaddins.rs:423
 msgid "Python: the Python scripts run in; BIMCraft has none of its own (3.9 or newer)"
 msgstr ""
 
@@ -14879,7 +14901,7 @@ msgstr ""
 msgid "Reinforcement Presets"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:852
+#: crates/ui-egui/src/pyaddins.rs:933
 msgid "Reinstall Skill"
 msgstr ""
 
@@ -14925,7 +14947,7 @@ msgstr ""
 msgid "Reload Links"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:409
+#: crates/ui-egui/src/pyaddins.rs:419
 msgid "Reload: read the scripts and buttons again, and look for Python again"
 msgstr ""
 
@@ -14968,7 +14990,7 @@ msgstr ""
 msgid "Remove Bars"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:470
+#: crates/ui-egui/src/pyaddins.rs:480
 msgid "Remove Button"
 msgstr ""
 
@@ -15360,11 +15382,11 @@ msgstr ""
 msgid "Restart pattern at levels crossing"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:435
+#: crates/ui-egui/src/pyaddins.rs:445
 msgid "Restart: run the last script again, with the same values"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:434
+#: crates/ui-egui/src/pyaddins.rs:444
 msgid "Restart: run {} again, with the same values"
 msgstr ""
 
@@ -15476,7 +15498,7 @@ msgstr ""
 msgid "Ribbon"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:747
+#: crates/ui-egui/src/pyaddins.rs:798
 msgid "Ribbon panel"
 msgstr ""
 
@@ -15809,15 +15831,15 @@ msgid "Rules and Standards"
 msgstr ""
 
 #: crates/ui-egui/src/plugin_form.rs:279
-#: crates/ui-egui/src/pyaddins.rs:424
-#: crates/ui-egui/src/pyaddins.rs:542
+#: crates/ui-egui/src/pyaddins.rs:434
+#: crates/ui-egui/src/pyaddins.rs:547
 #: crates/ui-egui/src/script.rs:104
 #: crates/ui-egui/src/sketch.rs:1300
 msgid "Run"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:6117
-#: crates/ui-egui/src/pyaddins.rs:717
+#: crates/ui-egui/src/pyaddins.rs:729
 #: crates/ui-egui/src/script.rs:70
 msgid "Run Script"
 msgstr ""
@@ -15830,12 +15852,12 @@ msgstr ""
 msgid "Run: the lines drawn next go across the ramp: the first is its start, the second its end, and each two more the ends of a landing"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:332
+#: crates/ui-egui/src/pyaddins.rs:342
 msgid "Running {}…"
 msgstr ""
 
 #: crates/ui-egui/src/plugin_panels.rs:108
-#: crates/ui-egui/src/pyaddins.rs:794
+#: crates/ui-egui/src/pyaddins.rs:875
 msgid "Running…"
 msgstr ""
 
@@ -15848,7 +15870,7 @@ msgstr ""
 msgid "Runs the plugin's command"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:455
+#: crates/ui-egui/src/pyaddins.rs:465
 msgid "Runs {}"
 msgstr ""
 
@@ -16154,15 +16176,15 @@ msgstr ""
 msgid "Script Automation"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:402
+#: crates/ui-egui/src/pyaddins.rs:412
 msgid "Scripts"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:842
+#: crates/ui-egui/src/pyaddins.rs:923
 msgid "Scripts are kept in {}"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:825
+#: crates/ui-egui/src/pyaddins.rs:906
 msgid "Scripts run in your own Python, 3.9 or newer: BIMCraft has none of its own. Leave the path empty to use the one found."
 msgstr ""
 
@@ -16191,7 +16213,7 @@ msgstr ""
 msgid "Search parameters"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:499
+#: crates/ui-egui/src/pyaddins.rs:504
 msgid "Search scripts…"
 msgstr ""
 
@@ -16549,7 +16571,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:697
 #: crates/ui-egui/src/lib.rs:4795
-#: crates/ui-egui/src/pyaddins.rs:541
+#: crates/ui-egui/src/pyaddins.rs:546
 #: crates/ui-egui/src/settings.rs:517
 msgid "Settings"
 msgstr ""
@@ -16829,7 +16851,7 @@ msgstr ""
 msgid "Show grids"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:465
+#: crates/ui-egui/src/pyaddins.rs:475
 msgid "Show in Player"
 msgstr ""
 
@@ -17683,12 +17705,12 @@ msgid "Stock length"
 msgstr ""
 
 #: crates/ui-egui/src/assistant.rs:602
-#: crates/ui-egui/src/pyaddins.rs:542
-#: crates/ui-egui/src/pyaddins.rs:717
+#: crates/ui-egui/src/pyaddins.rs:547
+#: crates/ui-egui/src/pyaddins.rs:729
 msgid "Stop"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:428
+#: crates/ui-egui/src/pyaddins.rs:438
 msgid "Stop the script running"
 msgstr ""
 
@@ -18961,7 +18983,7 @@ msgstr ""
 msgid "The sketch has too many lines."
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:862
+#: crates/ui-egui/src/pyaddins.rs:943
 msgid "The skill is installed."
 msgstr ""
 
@@ -19128,7 +19150,7 @@ msgstr ""
 msgid "Then by:"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:867
+#: crates/ui-egui/src/pyaddins.rs:948
 msgid "Then, in a terminal, with the window started as bimcraft --control 0:"
 msgstr ""
 
@@ -19136,11 +19158,11 @@ msgstr ""
 msgid "There are no lines yet: draw the outline."
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:919
+#: crates/ui-egui/src/pyaddins.rs:1000
 msgid "There is a script named {} already."
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:491
+#: crates/ui-egui/src/pyaddins.rs:496
 msgid "There is no PyAddins folder: BIMCraft found no home folder to keep scripts in."
 msgstr ""
 
@@ -19319,6 +19341,10 @@ msgstr ""
 
 #: crates/ui-egui/src/codes/tree.rs:562
 msgid "This row gives this value in the columns after it"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:834
+msgid "This script has no button on the ribbon"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:3958
@@ -21333,6 +21359,10 @@ msgstr ""
 msgid "Zoom to Fit"
 msgstr ""
 
+#: crates/ui-egui/src/pyaddins.rs:851
+msgid "`{}` is in the Trash."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:1452
 msgid "`{}` is not a height"
 msgstr ""
@@ -21415,6 +21445,10 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:861
 #: crates/ui-egui/src/properties.rs:1581
 msgid "`{}` is not an angle"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:750
+msgid "`{}` is off the PyAddins tab."
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch_dims.rs:480
@@ -22179,7 +22213,7 @@ msgstr ""
 msgid "the symbol is gone"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:838
+#: crates/ui-egui/src/pyaddins.rs:919
 msgid "the system's editor for Python, else for text"
 msgstr ""
 
@@ -22292,10 +22326,6 @@ msgstr ""
 
 #: crates/ui-egui/src/electrical.rs:189
 msgid "wire types"
-msgstr ""
-
-#: apps/bimcraft/src/startup.rs:143
-msgid "{}\n\nThe details are in {}."
 msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:168
@@ -22609,7 +22639,7 @@ msgstr ""
 msgid "{} is not {}: `{}`"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:758
+#: crates/ui-egui/src/pyaddins.rs:815
 msgid "{} is on the PyAddins tab."
 msgstr ""
 
@@ -22820,7 +22850,7 @@ msgstr ""
 msgid "{} px"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:305
+#: crates/ui-egui/src/pyaddins.rs:315
 msgid "{} ran."
 msgstr ""
 
@@ -22849,13 +22879,13 @@ msgstr ""
 msgid "{} rule problems in the project"
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:361
+#: crates/ui-egui/src/pyaddins.rs:371
 msgid "{} scripts, {} buttons."
 msgstr ""
 
 #: crates/ui-egui/src/plugin_form.rs:315
 #: crates/ui-egui/src/plugin_panels.rs:476
-#: crates/ui-egui/src/pyaddins.rs:660
+#: crates/ui-egui/src/pyaddins.rs:672
 msgid "{} selected"
 msgstr ""
 
@@ -22946,7 +22976,7 @@ msgstr ""
 msgid "{} was chosen in edition {}, which this version of BIMCraft no longer has. Edition {} is used instead."
 msgstr ""
 
-#: crates/ui-egui/src/pyaddins.rs:307
+#: crates/ui-egui/src/pyaddins.rs:317
 msgid "{} was stopped."
 msgstr ""
 
@@ -23181,6 +23211,10 @@ msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1538
 msgid "{}; the file can't be read"
+msgstr ""
+
+#: apps/bimcraft/src/startup.rs:143
+msgid "{}\n\nThe details are in {}."
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3123
@@ -24121,4 +24155,3 @@ msgstr ""
 msgctxt "side"
 msgid "Top"
 msgstr ""
-
