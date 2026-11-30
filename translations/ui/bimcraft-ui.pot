@@ -6569,8 +6569,8 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:728
 #: crates/ui-egui/src/properties.rs:2665
 #: crates/ui-egui/src/properties.rs:3765
-#: crates/ui-egui/src/templates.rs:655
 #: crates/ui-egui/src/pyaddins.rs:624
+#: crates/ui-egui/src/templates.rs:655
 msgid "Edit {}"
 msgstr ""
 
