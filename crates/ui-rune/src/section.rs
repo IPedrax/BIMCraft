@@ -52,6 +52,8 @@ pub struct Cut {
     pub cursor: Option<(f32, f32)>,
     /// How far the press now dragging has been followed, points.
     pub followed: (f32, f32),
+    /// The element under the pointer, tinted in the picture.
+    pub lit: Option<Id>,
     worker: Option<Latest<Request, Frame>>,
     asked: Option<Request>,
     /// Why the last picture could not be made.
@@ -79,6 +81,7 @@ impl Cut {
             live_scale: Live::new(1.0),
             cursor: None,
             followed: (0.0, 0.0),
+            lit: None,
             worker: None,
             asked: None,
             error: None,
@@ -102,6 +105,11 @@ impl Cut {
         if self.id.is_some() || self.worker.is_some() {
             *self = Cut::new();
         }
+    }
+
+    /// The tints the newest request asked for: what is lit in the picture, and in which colour.
+    pub fn tinted(&self) -> Vec<(Id, Rgb)> {
+        self.asked.as_ref().map(|r| r.tints.clone()).unwrap_or_default()
     }
 
     /// Whether the newest request is not answered yet.
@@ -131,7 +139,7 @@ impl Cut {
             id,
             view: self.fitted.then(|| self.camera.view(self.size.0, self.size.1)),
             size: [side(self.size.0), side(self.size.1)],
-            tints: selected.iter().map(|id| (*id, SELECT)).collect(),
+            tints: selected.iter().map(|id| (*id, SELECT)).chain(self.lit.filter(|h| !selected.contains(h)).map(|h| (h, HOVER))).collect(),
         };
         if self.asked.as_ref().is_some_and(|r| r.same(&request)) {
             return;

@@ -31,11 +31,21 @@ impl App {
         let at = (x.is_finite() && y.is_finite()).then_some((x, y));
         self.cut.cursor = at;
         self.hovered = at.and_then(|(x, y)| self.cut.pick(x, y));
+        self.section_tint_hovered();
     }
 
     pub fn section_leave(&mut self) {
         self.cut.cursor = None;
         self.hovered = None;
+        self.section_tint_hovered();
+    }
+
+    /// The element under the pointer is tinted in the picture: another picture, asked for only when what is under it changed.
+    fn section_tint_hovered(&mut self) {
+        if self.cut.lit != self.hovered {
+            self.cut.lit = self.hovered;
+            self.ask_section();
+        }
     }
 
     /// The wheel: closer (`factor` above 1) about the pointer.
