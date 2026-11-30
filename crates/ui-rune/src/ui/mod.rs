@@ -15,6 +15,7 @@ use crate::profile::Profile;
 mod browser;
 mod canvas;
 mod choose;
+mod cowork;
 mod dialog;
 mod discipline;
 mod draw_bar;
@@ -59,7 +60,8 @@ pub fn view(s: &App, _: &mut Cx<App>) -> El {
     };
     // A dialog that is open is a scrim and a panel over the whole window: absolute children of the root, so nothing wraps the plan.
     let mut dialogs = Vec::new();
-    if s.dialogs.any() {
+    // Someone who asks to join is a window of its own, over whatever is open.
+    if s.dialogs.any() || s.cowork_knocking() {
         dialog::layers(s, &rune_kit::Kit::neutral(s.dark()), &mut dialogs);
     }
     let body = col()
@@ -81,6 +83,11 @@ pub fn view(s: &App, _: &mut Cx<App>) -> El {
 pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     s.tick(clock);
     let drawn = s.settle_if_still();
+    // Co-Work: what the session's threads said, where this window is, who is followed. A window in no session has nothing to do here.
+    let (talked, cowork_due) = s.cowork_pump();
+    if let Some(due) = cowork_due {
+        tx.wake_after(Duration::from_secs_f64(due));
+    }
     if let Some(due) = s.settle_in() {
         tx.wake_after(Duration::from_secs_f64(due));
     }
@@ -114,7 +121,7 @@ pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     }
     // What a menu item asked of the clipboard (a copy to put on it, a paste to read from it).
     clipboard_io(s, tx);
-    drawn || made || typed || ran || plugged
+    drawn || made || typed || ran || plugged || talked
 }
 
 /// Ctrl+K opens Find (or closes it) and Ctrl+, the settings. Delete deletes the selection; Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y do again

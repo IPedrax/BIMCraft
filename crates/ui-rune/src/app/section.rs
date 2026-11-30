@@ -20,6 +20,7 @@ impl App {
         match self.view {
             ViewKind::Section(id) => {
                 self.cut.show(id, self.size);
+                self.cut.theirs.clone_from(&self.cowork.tinted);
                 self.cut.ask(&self.session.model, &self.selection);
             }
             _ => self.cut.stop(),
@@ -30,12 +31,14 @@ impl App {
     pub fn section_hover(&mut self, x: f32, y: f32) {
         let at = (x.is_finite() && y.is_finite()).then_some((x, y));
         self.cut.cursor = at;
+        self.cowork_pointer(at);
         self.hovered = at.and_then(|(x, y)| self.cut.pick(x, y));
         self.section_tint_hovered();
     }
 
     pub fn section_leave(&mut self) {
         self.cut.cursor = None;
+        self.cowork_pointer(None);
         self.hovered = None;
         self.section_tint_hovered();
     }

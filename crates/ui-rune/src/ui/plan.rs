@@ -83,6 +83,10 @@ pub fn plan(s: &App) -> El {
     });
     let mut layers =
         vec![base, lit("plan-selected", &selected, pal.accent, pal.accent_fill), lit("plan-hovered", &hovered, pal.hover, pal.hover_fill)];
+    // What the others of a Co-Work session have selected or just changed, in their colours.
+    if let Some(d) = &s.drawing {
+        layers.extend(super::cowork::lit(s, d, size));
+    }
     // An underlay is another view drawn under the plan's lines, or over them (`App::underlaid`).
     if let Some((drawing, front)) = &s.underlaid {
         let under = memo("plan-underlay", (s.revision, size.0.to_bits(), size.1.to_bits()), || {
@@ -159,6 +163,8 @@ pub fn plan(s: &App) -> El {
         })
         .children(world)
         .child(band)
+        // The others' pointers, with their names, at the camera as it is now.
+        .children(super::cowork::pointers(s, |p| s.camera.view(size.0, size.1).px(p)))
         .children(snap)
         .children(ghost)
         .children(stands)

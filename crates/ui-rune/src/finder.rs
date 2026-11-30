@@ -29,6 +29,8 @@ pub enum Found {
     Manage(Source),
     /// Opens the Start dialog: New, Open, the recent files and the templates.
     Start,
+    /// Opens the Co-Work dialog.
+    CoWork,
     /// Opens a discipline dialog (Reinforce, Quantities and the rest).
     Discipline(crate::discipline::Kind),
     /// Runs a plugin's function, by its command id (`plugin:<plugin>:<function>`).
@@ -129,6 +131,10 @@ fn ranked(query: &str, levels: &[(Id, String)], plugins: &[PluginFn]) -> Vec<Hit
     let start = t("Start");
     if matches(start, query) {
         rows.push((rank(start, &first), 1, Hit { label: start.to_string(), note: t("Dialog").to_string(), found: Found::Start }));
+    }
+    let cowork = t("Co-Work");
+    if matches(cowork, query) {
+        rows.push((rank(cowork, &first), 1, Hit { label: cowork.to_string(), note: t("Dialog").to_string(), found: Found::CoWork }));
     }
     let types = t("Type Properties");
     if matches(types, query) {

@@ -38,9 +38,7 @@ impl Host for App {
     }
 
     fn batch(&mut self, label: &str, commands: &[(&'static str, Value)]) -> Result<Vec<Value>, String> {
-        let made = self
-            .session
-            .transaction(label, |s| commands.iter().map(|(name, params)| s.execute(name, params)).collect::<Result<Vec<Value>, String>>());
+        let made = self.exec_batch(label, commands);
         if made.is_ok() {
             self.message = None;
             self.settle();
@@ -121,7 +119,7 @@ impl Host for App {
     }
 
     fn script_run(&mut self, text: &str) -> Result<Vec<Value>, String> {
-        let made = self.session.script_atomic(text);
+        let made = self.exec_script(text);
         if made.is_ok() {
             self.message = None;
             self.settle();

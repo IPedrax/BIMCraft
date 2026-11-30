@@ -13,6 +13,7 @@ pub mod app;
 pub mod camera;
 pub mod clip;
 pub mod context;
+pub mod cowork;
 pub mod discipline;
 pub mod finder;
 pub mod forms;
@@ -76,6 +77,13 @@ fn size() -> (f32, f32) {
     settings::default_path().and_then(|path| settings::load(&path).window.size).map_or(SIZE, |[w, h]| (w, h))
 }
 
+/// The window gave the threads a way to wake it: Co-Work's call it when something has come in, and its Join list may ask the network who hosts
+/// (a test never does).
+fn setup(s: &mut app::App, wake: rune::Waker) {
+    s.cowork_wake_with(wake);
+    s.cowork_discover(true);
+}
+
 /// Opens the window on the sample house, in the system's language. With `--software` it starts again on Rune's CPU renderer first.
 pub fn run() {
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
@@ -87,5 +95,10 @@ pub fn run() {
     }
     lang::set(lang::from_system());
     rune::set_app_id("com.ipedrax.bimcraft");
-    rune::run(AppSpec { on_key: Some(ui::on_key), poll: Some(ui::poll), ..AppSpec::new(TITLE, size(), start, ui::view) });
+    rune::run(AppSpec {
+        on_key: Some(ui::on_key),
+        poll: Some(ui::poll),
+        setup: Some(setup),
+        ..AppSpec::new(TITLE, size(), start, ui::view)
+    });
 }

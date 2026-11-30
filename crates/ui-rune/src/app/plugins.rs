@@ -79,7 +79,7 @@ impl App {
     /// Runs a plugin's function as a click on it does, with no parameters: its reply's `report` is opened under the function's label. A report the
     /// dialog cannot read is refused with one line in the plugin log and opens nothing, though the call itself succeeded.
     pub fn run_plugin_function(&mut self, id: &str, label: &str) -> bool {
-        let reply = match self.session.execute(id, &serde_json::json!({})) {
+        let reply = match self.exec(id, &serde_json::json!({})) {
             Ok(reply) => reply,
             Err(why) => {
                 self.message = Some(why);

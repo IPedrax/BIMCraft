@@ -118,7 +118,7 @@ impl App {
     /// A new plan view of a plan, in a mode of the command's (`duplicate`, `detailing`, `dependent`), opened when it is made.
     fn duplicate_view(&mut self, kind: ViewKind, mode: &str) {
         let Some(id) = views::element_id(&self.session.model, kind) else { return };
-        match self.session.execute("duplicate_view", &json!({"view": id, "mode": mode})) {
+        match self.exec("duplicate_view", &json!({"view": id, "mode": mode})) {
             Ok(reply) => {
                 self.message = None;
                 self.settle();

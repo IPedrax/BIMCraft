@@ -190,6 +190,10 @@ impl App {
             "Shaded" => self.orbit_visual_style(bimcraft_core::graphics::VisualStyle::Shaded),
             "Hide Element" => self.view_hide_selection(false),
             "Hide Category" => self.view_hide_selection(true),
+            "Co-Work" => {
+                self.cowork_open();
+                true
+            }
             "Create Similar" => self.create_similar(),
             "Select All Instances" => self.select_instances(),
             _ => self.unavailable(label),

@@ -65,6 +65,8 @@ pub struct Dialogs {
     pub workplane: Option<super::workplane::WorkPlaneDialog>,
     /// A discipline dialog: Reinforce, Quantities and the rest (`app/discipline.rs`).
     pub discipline: Option<super::discipline::Open>,
+    /// The Co-Work dialog is open (its boxes and the session are `App::cowork`).
+    pub cowork: bool,
     /// Where an edit goes when its field is gone (a stale handler): never read.
     pub scratch: TextEdit,
 }
@@ -81,12 +83,14 @@ impl Dialogs {
             || self.choose.is_some()
             || self.workplane.is_some()
             || self.discipline.is_some()
+            || self.cowork
     }
 
     /// Closes every dialog: they are open one at a time.
     pub fn clear(&mut self) {
         (self.form, self.find, self.settings, self.types, self.library, self.start, self.choose, self.workplane, self.discipline) =
             (None, None, None, None, None, None, None, None, None);
+        self.cowork = false;
     }
 
     /// The box of field `i` of the open Type Properties.
@@ -205,6 +209,7 @@ impl App {
             Found::Settings => self.toggle_settings(),
             Found::Manage(source) => self.open_library(source),
             Found::Start => self.open_start(),
+            Found::CoWork => self.cowork_open(),
             Found::TypeProperties => {
                 self.open_type_of_selection();
             }
@@ -338,13 +343,14 @@ impl App {
     /// Runs a command for a dialog: like `run`, but a refusal is the dialog's to say, not the status bar's, and the command's reply
     /// comes back. A command that replaces the project starts the view again, as Open does.
     pub(super) fn execute(&mut self, id: &str, params: &Value) -> Result<Value, String> {
-        let reply = self.session.execute(id, params)?;
+        let reply = self.exec(id, params)?;
         self.message = None;
         if engine::REPLACES.contains(&id) {
             (self.fitted, self.moved) = (false, false);
             self.history.clear();
             self.picked.clear();
             self.selection.clear();
+            self.cowork_replaced();
         }
         self.settle();
         Ok(reply)

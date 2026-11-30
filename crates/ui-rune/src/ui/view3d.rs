@@ -103,6 +103,7 @@ pub fn view(s: &App) -> El {
         .child(world)
         .children(frame)
         .children(handles)
+        .children(super::cowork::eyes(s))
         .child(band)
         .children(note.map(|n| {
             text(n).key("view3d-note").font(type_::BODY).color(paint::ink(Rgb(70, 70, 70), false)).inert().pin(

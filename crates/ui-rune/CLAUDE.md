@@ -128,3 +128,7 @@ One line per module. A new module adds its line here, not to the root.
   picture. `orbit.rs` also holds the lens and the view's own camera (`Stored`, `Orbit::follow`) and the hover tint; `app/orbit.rs` the Projection toggle. `sched.rs`: a schedule's rows sorted by a column (`Shown::sort`, rows keep
   their `origin`); `app/paper.rs` carries a view or a note of a sheet. Detail: [the views](../../docs/areas/rune-ui-views.md#9-the-3d-view-schedules-sheets-and-sections-round-4-orbitrs-apporbitrs-apporbit_boxrs-apporbit_handlesrs-paintboxframers-schedrs-apppaperrs-sectionrs).
 - `app/viewgraphics.rs`: WF, HL, SD (the 3D view's visual style) and EH, VH (hide the selection, or its categories, in the view shown) as the shortcuts run them.
+- `cowork.rs`, `app/cowork.rs`, `app/cowork/door.rs`, `ui/cowork.rs`, `paint/cowork.rs`: Co-Work. `cowork.rs` is what needs no window (`Prefs`, `State` with the session and the dialog's boxes, `address`, the colours, `on_screen` and `view_of`, `marks`);
+  `app/cowork.rs` the handlers, the pump `ui::poll` calls, the funnel `App::exec`, `exec_batch` and `exec_script` that every command goes through (a test reads the sources for a stray `self.session.execute`), the presence and following; `door.rs` Ask to Join and
+  Make Host; `ui/cowork.rs` the dialog, the knock window, the top bar's badges and the marks over a view; `paint/cowork.rs` pointers and 3D eyes. Detail: [the views](../../docs/areas/rune-ui-views.md#11-co-work-coworkrs-appcoworkrs-appcoworkdoorrs-uicoworkrs-paintcoworkrs).
+
