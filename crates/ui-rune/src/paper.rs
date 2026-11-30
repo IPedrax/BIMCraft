@@ -46,6 +46,8 @@ pub struct Paper {
     pub live_scale: Live<f32>,
     pub cursor: Option<(f32, f32)>,
     pub followed: (f32, f32),
+    /// A view or a note being carried on the sheet: where the press began and where the pointer is now, points of the canvas.
+    pub carry: Option<((f32, f32), (f32, f32))>,
     worker: Option<Latest<Request, Frame>>,
     asked: Option<Request>,
     pub error: Option<String>,
@@ -97,6 +99,7 @@ impl Paper {
             live_scale: Live::new(1.0),
             cursor: None,
             followed: (0.0, 0.0),
+            carry: None,
             worker: None,
             asked: None,
             error: None,

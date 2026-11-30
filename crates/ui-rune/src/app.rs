@@ -48,7 +48,7 @@ pub mod workplane;
 /// How near a click or a hover must be to a line to take it, points.
 const REACH: f32 = 4.0;
 /// How far a press may travel and still be a click, points.
-const CLICK: f32 = 4.0;
+pub const CLICK: f32 = 4.0;
 /// The canvas's size before the first layout says it, points.
 const FIRST_SIZE: (f32, f32) = (900.0, 640.0);
 /// The steps Previous Pan/Zoom keeps.
