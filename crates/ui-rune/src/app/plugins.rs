@@ -95,10 +95,13 @@ impl App {
         functions.chain(panels).collect()
     }
 
-    /// What a button of the ribbon's extra tabs does: a PyAddins button (`pyaddin:…`), the panel an id of the form `panel:<plugin>:<panel>` names, or the function.
+    /// What a button of the ribbon's extra tabs does: an action (`action:…`), a PyAddins button (`pyaddin:…`), the panel an id of the form `panel:<plugin>:<panel>` names, or the function.
     pub fn press_plugin_button(&mut self, id: &str, label: &str) -> bool {
         if let Some(what) = id.strip_prefix("pyaddin:") {
             return self.press_pyaddin(what);
+        }
+        if let Some(what) = id.strip_prefix("action:") {
+            return self.press_action(what);
         }
         match id.strip_prefix("panel:").and_then(|rest| rest.split_once(':')) {
             Some((plugin, panel)) => self.open_plugin_panel(plugin, panel),
@@ -147,7 +150,7 @@ impl App {
 }
 
 /// The ribbon's tabs of the loaded plugins, and the common Plugins tab with a button for each panel they declare.
-fn tabs_of(host: &Plugins, buttons: &[bimcraft_pyaddins::Button]) -> Vec<bimcraft_plugin::RibbonTab> {
+pub(super) fn tabs_of(host: &Plugins, buttons: &[bimcraft_pyaddins::Button]) -> Vec<bimcraft_plugin::RibbonTab> {
     use bimcraft_plugin::{RibbonCommand, RibbonPanel, RibbonTab};
     let mut tabs = host.tabs();
     let commands: Vec<RibbonCommand> = host
@@ -163,7 +166,10 @@ fn tabs_of(host: &Plugins, buttons: &[bimcraft_pyaddins::Button]) -> Vec<bimcraf
         }
     }
     tabs.insert(0, super::pyaddins::tab_of(buttons));
-    tabs
+    // The action tabs come first, then PyAddins', then the plugins'.
+    let mut all = super::actions::tabs();
+    all.append(&mut tabs);
+    all
 }
 
 #[cfg(test)]

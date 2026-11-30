@@ -71,7 +71,8 @@ fn a_plugin_declares_a_ribbon_tab_and_a_panel_and_the_panel_opens_in_a_dialog_it
     use crate::discipline::Host;
     let (plugins, dir) = crate::plugin_fixture::loaded("tabs", crate::plugin_fixture::ANSWER);
     let mut app = App::sample();
-    assert_eq!(app.plugin_tabs.len(), 1, "only the PyAddins tab until a plugin comes");
+    let own = app.plugin_tabs.len();
+    assert!(app.plugin_tabs.iter().any(|t| t.name.as_deref() == Some("PyAddins")), "PyAddins' tab is there until a plugin comes");
     let rev = app.plugin_rev;
     app.use_plugins(plugins);
     assert!(app.plugin_rev > rev, "the ribbon is made again");
@@ -101,7 +102,7 @@ fn a_plugin_declares_a_ribbon_tab_and_a_panel_and_the_panel_opens_in_a_dialog_it
     app.set_tab(last);
     assert_eq!(app.tab, last, "a plugin tab can be the one open");
     assert!(app.plugins_set_enabled("rooms", false).is_ok());
-    assert!(app.plugin_tabs.len() == 1 && app.plugin_functions().is_empty(), "the plugin's tabs are gone, PyAddins' stays");
+    assert!(app.plugin_tabs.len() == own && app.plugin_functions().is_empty(), "the plugin's tabs are gone, the others stay");
     assert!(app.tab < crate::tools::TOOLS.len(), "the ribbon is back on a tab that is there");
     let _ = std::fs::remove_dir_all(dir);
 }

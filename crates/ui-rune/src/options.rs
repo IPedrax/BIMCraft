@@ -72,7 +72,7 @@ pub fn controls(id: &str) -> &'static [Control] {
         "curtain_wall" => &[Control::Height("wall"), Control::Check(Flag::Chain, "Chain")],
         "column" => &[Control::Height("column")],
         "structural_column" => &[Control::Height("structural_column")],
-        "beam" | "pipe" | "conduit" | "cable_tray" => RUN,
+        "beam" | "pipe" | "conduit" | "cable_tray" | "wire" | "cabling" | "down_conductor" | "ground_conductor" => RUN,
         "strip_footing" => &[Control::Field("strip_footing.offset", "Top Offset", Unit::Length), Control::Check(Flag::Chain, "Chain")],
         "ceiling" => &[Control::Field("ceiling.height", "Height Offset", Unit::Length)],
         "roof" => &[
@@ -111,7 +111,12 @@ pub fn category_of(id: &str) -> Option<&'static str> {
         "pipe" => "pipe",
         "conduit" => "conduit",
         "cable_tray" => "cabletray",
-        "component" | "plumbing_fixture" | "drain" | "outlet" | "switch" | "lighting" => "component",
+        "wire" => "wire",
+        "cabling" => "cable",
+        "down_conductor" => "downconductor",
+        "ground_conductor" => "groundconductor",
+        "component" | "plumbing_fixture" | "drain" | "outlet" | "switch" | "lighting" | "pipe_fitting" | "pipe_accessory" | "equipment"
+        | "air_terminal" | "earthing" | "inspection_box" | "data_outlet" | "voice_outlet" | "rack" | "patch_panel" => "component",
         _ => return None,
     })
 }
@@ -287,7 +292,7 @@ impl Settings {
                 }
             }
             "column" | "structural_column" => put(self.height(tool, m, level)?),
-            "beam" | "pipe" | "conduit" | "cable_tray" => {
+            "beam" | "pipe" | "conduit" | "cable_tray" | "wire" | "cabling" | "down_conductor" | "ground_conductor" => {
                 let offset = length(&self.text("run.offset", units), units, "height")?;
                 put(json!({"justify": self.justify, "offset": offset}));
             }

@@ -237,7 +237,7 @@ impl App {
             clip_out: None,
             plugin_host: bimcraft_plugin::Plugins::empty(),
             plugin_job: None,
-            plugin_tabs: vec![pyaddins::tab_of(&[])],
+            plugin_tabs: plugins::tabs_of(&bimcraft_plugin::Plugins::empty(), &[]),
             plugin_rev: 0,
             pyaddin_store: None,
             pyaddin_buttons: Vec::new(),
@@ -816,6 +816,7 @@ impl App {
     }
 }
 
+mod actions;
 mod grips;
 mod menu;
 mod options;

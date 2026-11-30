@@ -20,29 +20,33 @@ fn button(label: &str, panel: &str) -> Button {
     Button { label: label.into(), script: "Counter".into(), panel: panel.into(), tip: String::new(), inputs: Map::new() }
 }
 
+/// The PyAddins tab: after the tabs of actions, before the plugins'.
+fn tab(app: &App) -> &bimcraft_plugin::RibbonTab {
+    app.plugin_tabs.iter().find(|t| t.name.as_deref() == Some("PyAddins")).expect("the PyAddins tab")
+}
+
 fn ids(app: &App, panel: usize) -> Vec<String> {
-    app.plugin_tabs[0].panels[panel].commands.iter().map(|c| c.id.clone()).collect()
+    tab(app).panels[panel].commands.iter().map(|c| c.id.clone()).collect()
 }
 
 #[test]
 fn the_pyaddins_tab_has_its_own_buttons_and_one_for_each_button_the_folder_keeps_and_reload_reads_them_again() {
     let (dir, store) = folder("tab");
     let mut app = App::sample();
-    assert_eq!(app.plugin_tabs.len(), 1, "the PyAddins tab is there with no folder and no plugin");
+    assert_eq!(tab(&app).panels.len(), 1, "the PyAddins tab is there with no folder and no plugin");
     app.use_pyaddins(Some(store.clone()));
-    assert_eq!(app.plugin_tabs[0].name.as_deref(), Some("PyAddins"));
     assert_eq!(ids(&app, 0), ["pyaddin:player", "pyaddin:python", "pyaddin:new"]);
-    assert_eq!(app.plugin_tabs[0].panels.len(), 1, "the folder keeps no button yet");
+    assert_eq!(tab(&app).panels.len(), 1, "the folder keeps no button yet");
     assert!(store.set_button(button("Count", "Mine")).is_ok() && store.set_button(button("Count again", "Mine")).is_ok());
     assert!(store.set_button(button("Other", "PyAddins")).is_ok());
     let rev = app.plugin_rev;
     app.reload_pyaddin_buttons();
     assert!(app.plugin_rev > rev, "the ribbon is made again");
-    let names: Vec<&str> = app.plugin_tabs[0].panels.iter().map(|p| p.name.as_str()).collect();
+    let names: Vec<&str> = tab(&app).panels.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["Scripts", "Mine", "PyAddins"], "the panels in the order they first come: {names:?}");
     assert_eq!(ids(&app, 1), ["pyaddin:run:Count", "pyaddin:run:Count again"]);
     app.use_pyaddins(None);
-    assert_eq!(app.plugin_tabs[0].panels.len(), 1, "no folder, no buttons");
+    assert_eq!(tab(&app).panels.len(), 1, "no folder, no buttons");
     let _ = std::fs::remove_dir_all(dir);
 }
 

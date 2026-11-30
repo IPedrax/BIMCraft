@@ -27,7 +27,16 @@ pub const TOOLS: &[(&str, &[(&str, &str)])] = &[
         "Structure",
         &[("beam", "Beam"), ("structural_column", "Structural Column"), ("footing", "Footing"), ("strip_footing", "Strip Footing")],
     ),
-    ("Plumbing", &[("pipe", "Pipe"), ("plumbing_fixture", "Plumbing Fixture"), ("drain", "Drain")]),
+    (
+        "Plumbing",
+        &[
+            ("pipe", "Pipe"),
+            ("plumbing_fixture", "Plumbing Fixture"),
+            ("drain", "Drain"),
+            ("pipe_fitting", "Pipe Fitting"),
+            ("pipe_accessory", "Pipe Accessory"),
+        ],
+    ),
     (
         "Electrical",
         &[
@@ -36,6 +45,28 @@ pub const TOOLS: &[(&str, &[(&str, &str)])] = &[
             ("switch", "Switch"),
             ("lighting", "Lighting Fixture"),
             ("cable_tray", "Cable Tray"),
+            ("equipment", "Electrical Equipment"),
+            ("wire", "Wire"),
+        ],
+    ),
+    (
+        "Lightning Protection",
+        &[
+            ("air_terminal", "Air Terminal"),
+            ("down_conductor", "Down Conductor"),
+            ("earthing", "Earthing Electrode"),
+            ("ground_conductor", "Earthing Conductor"),
+            ("inspection_box", "Inspection Box"),
+        ],
+    ),
+    (
+        "Data",
+        &[
+            ("data_outlet", "Data Outlet"),
+            ("voice_outlet", "Voice Outlet"),
+            ("rack", "Rack"),
+            ("patch_panel", "Patch Panel"),
+            ("cabling", "Cabling"),
         ],
     ),
 ];

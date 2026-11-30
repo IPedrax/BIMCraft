@@ -1,6 +1,6 @@
 //! What stands where the next click would put it, shown before it is made, as egui's window does: a wall's thickness along the segment to the
 //! pointer, a door or a window in the wall under it (centred, hinged and facing as the Options Bar and Space have it), a column of the type
-//! picked on the point. A wall is outlines; the others are the element itself, which the core draws as the plan would (`render::sketch`), so
+//! picked on the point, and a structural column or an isolated footing as their commands make them. A wall is outlines; the others are the element itself, which the core draws as the plan would (`render::sketch`), so
 //! the ghost is what the click makes. Pure, with no window: `App::stands` and `App::shape_preview` carry them to the plan.
 
 use bimcraft_core::curves::Curve;
@@ -37,6 +37,12 @@ pub fn element(m: &Model, s: &Settings, tool: &str, level: Id, at: P2, near: f64
             let mut params = json!({"at": [at.0, at.1], "level": level});
             s.feed(tool, m, level, &mut params, near).ok()?;
             bimcraft_core::opening_of(m, &params, tool == "door").ok()
+        }
+        // As their commands make them, from what the bar has set (`stood_of`): none while the project has no type for them.
+        "structural_column" | "footing" => {
+            let mut params = json!({"at": [at.0, at.1], "level": level});
+            s.feed(tool, m, level, &mut params, near).ok()?;
+            bimcraft_core::stood_of(m, &params, if tool == "footing" { "footing" } else { "structuralcolumn" }).ok()
         }
         "column" => {
             let type_name = s.pick(m, "column").map(|p| p.name.clone()).or_else(|| m.default_type("column").map(String::from))?;

@@ -170,8 +170,9 @@ fn with_plugin(profile: crate::profile::Profile, name: &str) -> (Runtime<App>, s
 #[test]
 fn a_plugin_has_tabs_in_the_ribbon_and_a_section_in_the_palette_and_a_button_opens_its_panel() {
     let (mut rt, dir) = with_plugin(crate::profile::Profile::Rev, "ribbon");
-    // PyAddins' tab comes after the built-in ones, then the plugin's own.
-    let own = crate::tools::TOOLS.len() + 1;
+    // The action tabs and PyAddins' come after the built-in ones, then the plugin's own.
+    let own =
+        crate::tools::TOOLS.len() + rt.state.plugin_tabs.iter().position(|t| t.name.as_deref() == Some("Areas")).expect("the plugin's tab");
     let tab = rt.find(&format!("tab-{own}")).expect("the plugin's own tab, after the built-in ones");
     tap(&mut rt, tab);
     assert_eq!(rt.state.tab, own);
@@ -186,7 +187,7 @@ fn a_plugin_has_tabs_in_the_ribbon_and_a_section_in_the_palette_and_a_button_ope
     // The palette of the other profile draws the tools, and the plugin's rows after them (far down its scrolling column, so they are not tapped here).
     let (bim, other) = with_plugin(crate::profile::Profile::Bimcraft, "palette");
     assert!(bim.find("tool-wall").is_some() && bim.find("ribbon").is_none(), "the palette still draws with a plugin loaded");
-    assert_eq!(bim.state.plugin_tabs.len(), 3);
+    assert!(bim.state.plugin_tabs.iter().any(|t| t.name.as_deref() == Some("Areas")));
     let _ = std::fs::remove_dir_all(dir);
     let _ = std::fs::remove_dir_all(other);
 }
