@@ -182,6 +182,11 @@ fn a_plugin_has_tabs_in_the_ribbon_and_a_section_in_the_palette_and_a_button_ope
     tap(&mut rt, common);
     let panel = rt.find("plugin-panel:rooms:areas").expect("the panel's button");
     tap(&mut rt, panel);
+    if rt.state.dialogs.discipline.is_none() {
+        let said = format!("tab {}, message {:?}", rt.state.tab, rt.state.message);
+        let direct = rt.state.press_plugin_button("panel:rooms:areas", "Area Summary");
+        panic!("the tap opened no panel ({said}); pressed directly it says {direct}, message {:?}", rt.state.message);
+    }
     assert_eq!(rt.state.dialogs.discipline.as_ref().map(|o| o.dialog.title()).as_deref(), Some("Area Summary"), "it opens the panel");
 
     // The palette of the other profile draws the tools, and the plugin's rows after them (far down its scrolling column, so they are not tapped here).

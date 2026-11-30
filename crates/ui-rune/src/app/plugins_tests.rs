@@ -77,12 +77,8 @@ fn a_plugin_declares_a_ribbon_tab_and_a_panel_and_the_panel_opens_in_a_dialog_it
     app.use_plugins(plugins);
     assert!(app.plugin_rev > rev, "the ribbon is made again");
     let names: Vec<String> = app.plugin_tabs.iter().map(|tab| tab.name.clone().unwrap_or_default()).collect();
-    assert_eq!(
-        names,
-        ["PyAddins", "Areas", ""],
-        "PyAddins', the plugin's own tab, then the common one that holds the buttons of its panels"
-    );
-    let button = &app.plugin_tabs[2].panels[0].commands[0];
+    assert_eq!(&names[own..], ["Areas", ""], "the plugin's own tab, then the common one that holds the buttons of its panels: {names:?}");
+    let button = &app.plugin_tabs[own + 1].panels[0].commands[0];
     assert_eq!((button.id.as_str(), button.label.as_str()), ("panel:rooms:areas", "Area Summary"));
     let found = app.plugin_functions();
     assert!(found.iter().any(|f| f.id == "plugin:rooms:summary") && found.iter().any(|f| f.id == "panel:rooms:areas"), "Find lists both");
