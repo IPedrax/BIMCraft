@@ -185,6 +185,11 @@ impl App {
                 self.zoom_fit();
                 true
             }
+            "Wireframe" => self.orbit_visual_style(bimcraft_core::graphics::VisualStyle::Wireframe),
+            "Hidden Line" => self.orbit_visual_style(bimcraft_core::graphics::VisualStyle::HiddenLine),
+            "Shaded" => self.orbit_visual_style(bimcraft_core::graphics::VisualStyle::Shaded),
+            "Hide Element" => self.view_hide_selection(false),
+            "Hide Category" => self.view_hide_selection(true),
             "Create Similar" => self.create_similar(),
             "Select All Instances" => self.select_instances(),
             _ => self.unavailable(label),

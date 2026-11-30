@@ -303,6 +303,10 @@ changed. A right click on a row opens the plan's menu of the selection (`menu_it
 **Sheets.** A press with no tool in hand on a view or a note takes it, selected; the drag shows its frame where it would be put down, and letting go runs one `move` by the paper between
 the two points in millimetres, as egui's. A press that comes to a click picks, as before. Esc gives it up.
 
+**Shortcuts.** WF, HL and SD set the 3D view's visual style (`visual_style`), EH and VH hide the selected elements, or their categories, in the view shown (`graphics`); in a view they do not
+fit the status bar says so. The rest of the desktop's own codes still answer "not in this window yet" (the temporary hide and isolate, Visibility/Graphics and the other dialogs, Fly Mode, the
+palettes' toggles, the snap overrides).
+
 **Not done:** the section's vertical drawing tools (`section/tools.rs`: Dimension, Detail Line, Trim and Move in the drawing plane), which need the section's drawing plane under the plan tools'
 state machines (`drawing_plane.rs` in the core has the plane and its points); the plan tools take points in plan millimetres and a level, and a section's are along and up in a view.
 

@@ -43,6 +43,7 @@ pub mod settings;
 pub mod start;
 pub mod types;
 mod underlay;
+mod viewgraphics;
 pub mod workplane;
 
 /// How near a click or a hover must be to a line to take it, points.
