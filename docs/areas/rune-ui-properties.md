@@ -266,3 +266,16 @@ keeps in its window crate is copied into each dialog's module (`ui-egui` is unto
   wall's. Not here: the picture of the module, the curtain tools and panel pickers on the plan (egui's `curtain.rs` is also the plan's part picking, grid lines and segments), and the message about a
   segment left too small for a panel.
 
+## Round 4: more dialogs
+
+- **Ramp Type** (`discipline/ramptype.rs`): the selected ramp's type as egui's `RampDraft`: solid to its level or a slab of its layers, the solid's material, the ways plans show it on the level below,
+  its own and the level above, the lines, fill and symbols. It shares the stair page's lists (`stairtype.rs`). OK or Apply sends one `type` command. A ramp made with no type is solid down to its
+  level and has none to edit (the dialog says so). The type's layers are not here (they are egui's Type Properties' own, and Rune's Type Properties shows them as rows).
+- **Run Script** (`discipline/script.rs`, `Cell::Area`, `Host::script_try` and `script_run`): Manage > Run Script as egui has it. The script, one command a line (`#` a comment), is Tried first (the
+  core's dry run: what it would make, change and take away, and the warnings it would leave, with the project untouched) and Run goes ahead only once the same dry run passes, all or nothing and
+  one undo step (`Session::script_atomic`); a line that would touch a file or the history is refused before anything runs. What Try said stays only while the text is the script it was of.
+- **Markdown and reports** (`markdown.rs`, `discipline/report.rs`): `markdown.rs` is egui's parser for the subset a plugin's report may be written in (headings, paragraphs, strong and emphasised text,
+  inline and fenced code, lists, GFM tables, quotes, rules; a code fence never closed is the one error), copied with its tests and no window in it, leaving `ui-egui`'s copy as it is. `Report` lays a
+  parsed report out as rows (a heading strong, a list item a row, a table's cells side by side, a link that may be opened written with its address) or shows a text report a line a row, cut to 256 KiB
+  and 1,500 rows, with Copy for all of it. A command whose reply has a `report` (a plugin function) opens one from the generic form's Run (`App::open_report`).
+

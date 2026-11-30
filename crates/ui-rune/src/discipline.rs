@@ -16,7 +16,10 @@ use serde_json::Value;
 pub mod curtain;
 pub mod electrical;
 pub mod quantities;
+pub mod ramptype;
 pub mod reinforce;
+pub mod report;
+pub mod script;
 pub mod stairtype;
 
 /// A cell of a row.
@@ -25,6 +28,8 @@ pub enum Cell {
     Text { text: String, strong: bool, width: f32 },
     /// A box typed in: the place of its text in the dialog's edits, its name for a screen reader and what it shows while empty.
     Field { edit: usize, name: String, hint: String, width: f32 },
+    /// A box of several lines, `rows` tall.
+    Area { edit: usize, name: String, hint: String, width: f32, rows: usize },
     /// A list to choose from: the place of its choices in `Discipline::choice`.
     Pick { pick: usize, width: f32 },
     /// A button: what it asks of `Discipline::press` (an action and which row it is of), its words and whether it can be pressed now.
@@ -104,6 +109,12 @@ pub trait Host {
     fn execute(&mut self, name: &str, params: &Value) -> Result<Value, String>;
     /// Several commands as one undo step, all or nothing; what each made.
     fn batch(&mut self, label: &str, commands: &[(&'static str, Value)]) -> Result<Vec<Value>, String>;
+    /// Puts text on the system clipboard.
+    fn copy_text(&mut self, text: String);
+    /// A script tried: the core's dry run, which changes nothing and says what it would make, change and take away.
+    fn script_try(&mut self, text: &str) -> Result<Value, String>;
+    /// A script run, all or nothing and one undo step; what each line made.
+    fn script_run(&mut self, text: &str) -> Result<Vec<Value>, String>;
 }
 
 /// A dialog described as data.
@@ -160,11 +171,22 @@ pub enum Kind {
     Electrical,
     StairType,
     CurtainPattern,
+    RampType,
+    RunScript,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 7] =
-        [Kind::Reinforce, Kind::Materials, Kind::SteelList, Kind::CutPlan, Kind::Electrical, Kind::StairType, Kind::CurtainPattern];
+    pub const ALL: [Kind; 9] = [
+        Kind::Reinforce,
+        Kind::Materials,
+        Kind::SteelList,
+        Kind::CutPlan,
+        Kind::Electrical,
+        Kind::StairType,
+        Kind::CurtainPattern,
+        Kind::RampType,
+        Kind::RunScript,
+    ];
 
     /// Its name in Find, and Revit's shortcut where egui has one.
     pub fn label(self) -> &'static str {
@@ -176,6 +198,8 @@ impl Kind {
             Kind::Electrical => "Electrical Settings",
             Kind::StairType => "Stair Type",
             Kind::CurtainPattern => "Edit Pattern",
+            Kind::RampType => "Ramp Type",
+            Kind::RunScript => "Run Script",
         }
     }
 
@@ -185,7 +209,7 @@ impl Kind {
             Kind::Materials => "QT",
             Kind::SteelList => "BL",
             Kind::CutPlan => "CU",
-            Kind::Electrical | Kind::StairType | Kind::CurtainPattern => "",
+            Kind::Electrical | Kind::StairType | Kind::CurtainPattern | Kind::RampType | Kind::RunScript => "",
         }
     }
 
@@ -199,6 +223,8 @@ impl Kind {
             Kind::Electrical => Ok(Box::new(electrical::Electrical::open(m))),
             Kind::StairType => stairtype::StairType::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
             Kind::CurtainPattern => curtain::Pattern::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
+            Kind::RampType => ramptype::RampType::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
+            Kind::RunScript => Ok(Box::new(script::Script::open())),
         }
     }
 }

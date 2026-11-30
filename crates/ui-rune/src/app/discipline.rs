@@ -9,7 +9,7 @@ use bimcraft_core::model::Model;
 use serde_json::Value;
 
 use super::App;
-use crate::discipline::{Discipline, Host, Kind, Outcome};
+use crate::discipline::{Discipline, Host, Kind, Outcome, report};
 
 /// A discipline dialog open, and the list of it that is open.
 pub struct Open {
@@ -44,6 +44,23 @@ impl Host for App {
         }
         made
     }
+
+    fn copy_text(&mut self, text: String) {
+        self.clip_out = Some(text);
+    }
+
+    fn script_try(&mut self, text: &str) -> Result<Value, String> {
+        self.session.script_dry_run(text)
+    }
+
+    fn script_run(&mut self, text: &str) -> Result<Vec<Value>, String> {
+        let made = self.session.script_atomic(text);
+        if made.is_ok() {
+            self.message = None;
+            self.settle();
+        }
+        made
+    }
 }
 
 impl App {
@@ -62,6 +79,13 @@ impl App {
         dialog.opened(self);
         self.dialogs.discipline = Some(Open { dialog, open: None });
         true
+    }
+
+    /// Opens a plugin function's report: its text under the label of the button that ran it, in a dialog of its own.
+    pub fn open_report(&mut self, title: String, text: &str, format: report::Format) {
+        self.close_menu();
+        self.dialogs.clear();
+        self.dialogs.discipline = Some(Open { dialog: Box::new(report::Report::new(title, text, format)), open: None });
     }
 
     /// Opens or closes list `pick` of the open dialog.

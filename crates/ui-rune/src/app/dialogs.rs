@@ -8,8 +8,10 @@ use rune::TextEdit;
 use serde_json::Value;
 
 use super::App;
+use crate::discipline::report;
 use crate::finder::{self, Found, Hit};
 use crate::forms::{self, Form, Kind};
+use crate::lang::t;
 
 /// The most characters of a command's reply the dialog shows.
 const MAX_REPLY: usize = 4_000;
@@ -301,8 +303,21 @@ impl App {
         let Some(f) = self.dialogs.form.as_mut() else { return false };
         match outcome {
             Ok(reply) => {
+                // A plugin function that answers with a report has it shown in a dialog of its own, under its label.
+                let mut said = None;
+                if let Some(report) = reply.get("report") {
+                    match report::parts(report) {
+                        Ok((text, format)) => {
+                            let title = engine::find(id).map_or(id, |c| t(c.label)).to_string();
+                            self.open_report(title, &text, format);
+                            return true;
+                        }
+                        // A report the dialog cannot read is said in the form, and the command's own reply is shown as ever.
+                        Err(why) => said = Some(why),
+                    }
+                }
                 let shown = serde_json::to_string_pretty(&reply).unwrap_or_default();
-                (f.error, f.reply) = (None, Some(forms::cut(&shown, MAX_REPLY)));
+                (f.error, f.reply) = (said, Some(forms::cut(&shown, MAX_REPLY)));
                 true
             }
             Err(refusal) => {
