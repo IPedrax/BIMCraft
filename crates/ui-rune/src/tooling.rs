@@ -105,6 +105,7 @@ pub const SPECS: &[Spec] = &[
     spec("component", "component", Kind::Family { kinds: &[] }),
     spec("roof", "roof", Kind::Anywhere),
     spec("floor", "floor", Kind::Anywhere),
+    spec("floor_structural", "floor", Kind::Anywhere),
     spec("ceiling", "ceiling", Kind::Point { key: "point" }),
     spec("stair", "stair", Kind::Span { from: "start", to: "end" }),
     spec("ramp", "ramp", Kind::Span { from: "start", to: "end" }),
@@ -421,6 +422,8 @@ pub fn advance(spec: &Spec, ctx: &Ctx, points: &[P2]) -> Step {
             let params = match spec.command {
                 // A roof stands on the level above the walls it covers, as the Roof tool of the egui window puts it.
                 "roof" => json!({"level": m.level_above(ctx.level).unwrap_or_else(|| m.guid(ctx.level))}),
+                // Floor: Structural is the same slab, made as one that carries load.
+                _ if spec.id == "floor_structural" => json!({"level": ctx.level, "structural": true}),
                 _ => json!({"level": ctx.level}),
             };
             run(spec, params, Chain::No)

@@ -313,7 +313,7 @@ Options Bar follow) as it already gave up a paste waiting for its click. Replaci
   and the Python and editor settings (the path, the editor, Find Again, Install Skill and the commands for an agent), kept in the folder. Reload also reads the folder's buttons again (`Host::pyaddin_buttons_changed`).
 - **Previews** of a structural column and an isolated footing before the click, as their commands make them (`stand.rs`, `stood_of`).
 
-**The tabs of the other disciplines.** The ribbon had Architecture, Structure, Plumbing and Electrical with a few tools each. It now has the tools of egui's Plumbing (Pipe Fitting, Pipe Accessory), Electrical (Electrical Equipment, Wire),
+**The tabs of the other disciplines.** The ribbon had Architecture, Structure, Plumbing and Electrical with a few tools each. Structure now has Floor: Structural, the floor tool asking for a slab with `structural`. It also has the tools of egui's Plumbing (Pipe Fitting, Pipe Accessory), Electrical (Electrical Equipment, Wire),
 Lightning Protection (Air Terminal, Down Conductor, Earthing Electrode, Earthing Conductor, Inspection Box) and Data (Data Outlet, Voice Outlet, Rack, Patch Panel, Cabling) tabs: a run is a tool of the same machine as a beam (`wire`,
 `cabling`, `down_conductor`, `ground_conductor`: two clicks, the Options Bar's justification and height), a fixture is the first family of its kind at the click, as Outlet and Lighting Fixture are. Two tabs of buttons follow
 the tools' tabs (`app/actions.rs`): Reinforcement (Reinforce, Detail, Materials, Steel List, Cut Plan, Frame, Remove Framing) and Circuits (Create Circuit, Panel Schedule, Load AREI Symbols). A button opens the dialog, runs Frame or
@@ -321,7 +321,7 @@ Remove Framing on the selected walls, floors and roofs (one step, the core's wor
 
 **The audit: what egui's Structure, Plumbing, Electrical, Lightning Protection and Data tabs have that this window lacks** (read from `structure.rs`, `mep.rs`, `reinforce.rs`, `steel.rs` and `rebar_detail.rs` against `discipline/`, `tools.rs` and `tooling.rs`).
 
-1. Structure: the Floor: Structural tool (SB), a floor made with `structural`; Frame offers the project's framing types in a drop-down (the button frames with the default).
+1. Structure: Frame offers the project's framing types in a drop-down (the button frames with the default).
 2. Structure: the Options Bar of an isolated footing (thickness, top offset) and the chain check of a run's tools; a run's contextual tab title and the status line's hint of the next click.
 3. Reinforce does not keep what was typed for the next host of the same kind; Quantities' Create Schedules does not open the schedule it made (`Host::show_made` is there for it).
 4. Create Circuit, Panel Schedule and Load AREI Symbols open the command's generic form, where egui's buttons act on the selected devices and board and on the library at once.

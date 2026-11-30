@@ -152,7 +152,7 @@ impl App {
                     // A door or a window placed takes its flip with it: the next starts as the bar has it.
                     self.bar.settings.flip = false;
                     // A roof or a floor made is what is selected, and the tool goes back to Modify, as in the egui window.
-                    if matches!(spec.id, "roof" | "floor") {
+                    if matches!(spec.id, "roof" | "floor" | "floor_structural") {
                         let id = made.first().and_then(|v| v["id"].as_u64());
                         self.tool = None;
                         if let Some(id) = id {

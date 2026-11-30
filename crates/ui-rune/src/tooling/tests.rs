@@ -478,3 +478,13 @@ fn the_wire_cabling_and_conductor_tools_lay_a_run_for_each_step_like_a_pipe_does
     assert_eq!(tab("Data").map(|t| t.contains(&"cabling") && t.contains(&"rack")), Some(true), "the Data tab has its tools");
     assert!(tab("Lightning Protection").is_some_and(|t| t.contains(&"down_conductor") && t.contains(&"air_terminal")));
 }
+
+#[test]
+fn floor_structural_is_the_floor_tool_asking_for_a_slab_that_carries_load() {
+    let w = world();
+    let c = w.ctx();
+    let (cmds, _) = run_of(advance(of("floor_structural"), &c, &pts(&[A])));
+    assert_eq!((cmds[0].0, &cmds[0].1["structural"], &cmds[0].1["level"]), ("floor", &json!(true), &json!(w.level)));
+    let (plain, _) = run_of(advance(of("floor"), &c, &pts(&[A])));
+    assert!(plain[0].1.get("structural").is_none(), "the plain Floor tool asks for no such thing");
+}

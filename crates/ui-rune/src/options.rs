@@ -100,7 +100,7 @@ pub fn category_of(id: &str) -> Option<&'static str> {
         "structural_column" => "structuralcolumn",
         "footing" => "footing",
         "strip_footing" => "stripfooting",
-        "floor" => "floor",
+        "floor" | "floor_structural" => "floor",
         "roof" => "roof",
         "ceiling" => "ceiling",
         "stair" => "stair",
