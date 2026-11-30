@@ -355,7 +355,7 @@ msgid "Gate Valve"
 msgstr "Van cổng"
 
 #: crates/core/src/family.rs:3515
-#: crates/core/src/view3d.rs:2055
+#: crates/core/src/view3d.rs:2060
 msgid "Glass"
 msgstr "Kính"
 
