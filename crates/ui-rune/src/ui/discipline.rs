@@ -106,7 +106,7 @@ fn cell(c: &Cell, o: &Open, k: &Kit, layer: &mut Vec<El>) -> El {
 
 /// A button of the foot. One that asks for a file opens the system's dialog first and tells the dialog where.
 fn foot(f: &Foot, k: &Kit) -> El {
-    let (action, label, file) = (f.action, f.label.clone(), f.file);
+    let (action, label, file, filters) = (f.action, f.label.clone(), f.file, f.filters);
     let b = Button::new(label.clone()).disabled(!f.on);
     let b = if f.primary { b.variant(ButtonVariant::Submit) } else { b };
     let b = match file {
@@ -114,9 +114,10 @@ fn foot(f: &Foot, k: &Kit) -> El {
             s.discipline_press(action, 0);
         }),
         Some(name) => b.on_press_tx(move |_: &mut App, tx: &mut Tx| {
-            let options = FileDialogOptions { title: label.clone(), file_name: Some(name.to_string()), ..Default::default() }
-                .filter("CSV", &["csv"])
-                .filter("Excel", &["xlsx"]);
+            let mut options = FileDialogOptions { title: label.clone(), file_name: Some(name.to_string()), ..Default::default() };
+            for (kind, extensions) in filters {
+                options = options.filter(*kind, extensions);
+            }
             tx.save_file(options, move |s: &mut App, answer, _| match answer {
                 Ok(Some(path)) => {
                     s.discipline_saved(action, path);

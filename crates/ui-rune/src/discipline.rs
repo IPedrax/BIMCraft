@@ -99,11 +99,13 @@ pub struct Foot {
     pub on: bool,
     /// A file the button asks the system's dialog for before it does anything (the name it suggests); `Discipline::saved` is told where.
     pub file: Option<&'static str>,
+    /// The kinds of file that dialog offers: a name and the extensions of each.
+    pub filters: &'static [(&'static str, &'static [&'static str])],
 }
 
 impl Foot {
     pub fn new(action: &'static str, label: impl Into<String>, primary: bool) -> Foot {
-        Foot { action, label: label.into(), primary, on: true, file: None }
+        Foot { action, label: label.into(), primary, on: true, file: None, filters: &[] }
     }
 }
 

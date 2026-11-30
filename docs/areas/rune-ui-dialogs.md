@@ -251,3 +251,38 @@ Guides from grids, Mark on hover, Guides from the whole model, Region, Default u
 Applied, Nothing is linked here, Used, Path, Reload, Unload, Link Model, Check, Selected elements only, Not checked yet, Nothing is outside a
 rule, Nothing selected is outside a rule, Select All, {} findings in {} elements, and {} more, Code in force: {} {}, A reference: shown and
 kept, checked by nothing yet, Add Template, Remove, Browse, {} is not a file, There is no settings folder to keep the list in.
+
+
+## Round 5: the merge's seams, Reload From, and Building Codes' slices 2, 3, 5 and 6
+
+Fast-forwarded onto `IPedrax-Test/Rune-GUI` (8ad388468, the three round 4 branches merged), then pushed to `IPedrax-Test/Rune-GUI-dialogs`.
+
+**The seams of the merge**, each with a test:
+
+- **PY, RS, BC, CK and DD open their dialogs.** A typed code arrives as a command (`Target::Command`) when a command has the label of the desktop's entry, else as the desktop's label (`Target::Desktop`). So the dialog is found from either: `Kind::command` names the command a dialog stands in for (`reinforce`, `quantities`, `steel_list`, `cut_plan`, `rebar_detail`, `building_code`), `Kind::of_command` is that the other way and `Kind::of_desktop` names the three codes no command has the label of (Player is PY, Run Script is RS, Code Check is CK). `run_shortcut_command` and `run_desktop` ask them first, so a chord of a command (`cmd.building_code`) opens the dialog too. `Kind::shortcut` lists BC and CK for Building Codes ("BC, CK"), and a test types the shortcut of every `Kind` and checks it opens that dialog, or says why it cannot, and never the generic form.
+- **Find lists each dialog once.** `ranked` leaves out the command row of a dialog that stands in for it (`Kind::of_command`), so DD is one row. The Quantities dialog (QT) was called Materials in Find, which is also Manage > Materials; its label is Quantities now, the name of its command and of its window.
+- **A dialog that opens another is not put back over it.** `discipline_tick`, `discipline_choose`, `discipline_press`, `discipline_saved` and the new `discipline_picked` give the dialog back through `discipline_put_back`, which does nothing when `Dialogs::any` says something opened meanwhile (a report, a command's form).
+- **The paste lists close the dialog that was open** (`Mode::SelectedLevels` and `SelectedViews` in `app/clip.rs` did not call `Dialogs::clear`).
+- `Kind::PyAddins` opens no real folder under `cfg!(test)`: the shortcut test would have seeded the user's own PyAddins folder.
+
+**`Cell::Open`** is a button that asks the system's Open dialog (the kinds of file it offers, by extension) and tells `Discipline::picked` which file was chosen, through `App::discipline_picked`. `Foot` gained `filters`, the kinds a foot button's Save dialog offers (it was CSV and Excel for every foot, which was Quantities'), so Building Codes' export offers XML.
+
+**Reload From** in Manage Links is a `Cell::Open` on each row that has a reload: `reload_from` for a BIMCraft or IFC link, the kind's own reload with the file given (`reload_cad`, `reload_mesh` with `from`, `reload_image`) for the others, as egui does; an imported drawing or picture takes a file in its place too.
+
+**Building Codes**, in the slices of Round 4 (the numbers are that list's):
+
+- **2, base and amendments.** A tab for a discipline lists the codes there are (`m.codes.all`) and the ones held. The Base code list sets one (`building_code` with `set`, and the amendments that still stand over it), Add amendment lays another over the base or over one held, and Remove takes one away with the ones that stood over it. The order added is the order they win, the last first; the order cannot be changed here.
+- **3, a rule's value.** A section opens to its rules, each with where it comes from (Code, Amendment, Library or Project), its kind and its source. A number or a text is typed, a yes or no is ticked, a table or a list is shown as text; Apply sends what differs from what is in force in one `building_code` call (`rules`), Reset Section takes the project's changes in that section away (`reset`). The rules are named by their keys (`riser_max`), as the core names them: egui's table of words for the stair and the other sections' rules is written in that window and is not repeated. A rule is changed for the project, never in an amendment (`amend`).
+- **5, the Overview** is the last tab (egui has it first; here it is last so that the disciplines keep their places). A Region preset list sets all five disciplines in one undo step (`Host::batch`), a line for each discipline says what it holds (its button opens its tab), and the site's numbers are boxes (`site_climate`): a number, a text, or empty to take it away. The sources written for each number are not here.
+- **6, codes in files and of the project's own.** Save as keeps the code in force under a name and holds the project to it (`save`), New amendment makes an empty one of the project's own over the base and lays it over it (`create`); Export writes the tab's discipline as XML (`building_code_export`, the Overview's writes all five) and Import reads a file (`building_code_import` with `set`).
+
+**Not done.**
+
+- Building Codes slice 4: tables, the rooms' kinds and cards (`codes/tree.rs`) are shown as text, not edited; an amendment's own rules (`amend`); delete one of the project's own codes (`delete`); the findings window a Properties sign opens.
+- The Coordinates dial, world map and map-system picker, and Fill Patterns' drawn preview and line editor: they are drawn widgets (a dial, a map, a pattern) and the dialogs framework has no canvas.
+- Grid snapping and Guide style in Snaps: Rune has no background grid and no drawn guides in any branch; they are the views' (`background_grid.rs` is the core's).
+- The shortcuts LS, NS and XS (Reload, New Script, Stop) are the properties' PyAddins; the viewing codes VV, VG, HH, HI, HR and RH are the views'.
+
+**Signatures.** `Cell::Open` is a new variant of `Cell` (a `match` on a cell needs an arm), `Discipline::picked` is a new defaulted method, and `Foot` has a new field (`Foot::new` fills it; a literal without `..Foot::new(..)` needs it). `linkset::reload_of` has a third argument (private).
+
+New messages first written here: Quantities, Reload From…, Files of this kind, Base code, Amendment, Add amendment, New amendment, Create, Save as, Save, A name, Code, Library, Project, Yes, Nothing changed, Reset Section, Apply, Overview, Region preset, Site and Climate, Import…, Export All…, Exported, Name the amendment first, Name the code first, {} is not a number.

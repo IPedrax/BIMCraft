@@ -551,7 +551,12 @@ impl Discipline for Quantities {
 
     fn foot(&self) -> Vec<Foot> {
         let mut out = vec![Foot::new("calculate", t("Calculate"), false)];
-        out.push(Foot { on: self.reply(self.page).is_some(), file: Some(self.page.file()), ..Foot::new("export", t("Export…"), false) });
+        out.push(Foot {
+            on: self.reply(self.page).is_some(),
+            file: Some(self.page.file()),
+            filters: &[("CSV", &["csv"]), ("Excel", &["xlsx"])],
+            ..Foot::new("export", t("Export…"), false)
+        });
         if self.page != Page::Plan {
             out.push(Foot::new("make", t("Create Schedules"), false));
         }
