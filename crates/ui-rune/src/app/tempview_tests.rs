@@ -137,14 +137,18 @@ fn the_3d_view_is_drawn_from_what_it_hides_for_now() {
     wait_after(&mut app, revision);
     let selected = rgba(&app);
     let revision = app.orbit.revision;
-    type_letters(&mut app, "HH", 0.0);
+    // The category, so what goes is a great part of the picture wherever the camera stands, not one wall it may not see.
+    type_letters(&mut app, "HC", 0.0);
     wait_after(&mut app, revision);
-    assert_ne!(rgba(&app), selected, "the wall is out of the picture");
+    assert_ne!(rgba(&app), selected, "the walls are out of the picture");
+    let drawn_from = |app: &App| app.orbit.frame.as_ref().map(|f| std::sync::Arc::ptr_eq(&f.request.model, &app.session.model));
+    assert_eq!(drawn_from(&app), Some(false), "it is made from the copy of the model, not the project's");
     let hidden = rgba(&app);
     let revision = app.orbit.revision;
     type_letters(&mut app, "HR", 5.0);
     wait_after(&mut app, revision);
     assert_ne!(rgba(&app), hidden, "and back in it");
+    assert_eq!(drawn_from(&app), Some(true), "from the project's own model again");
 }
 
 #[test]
