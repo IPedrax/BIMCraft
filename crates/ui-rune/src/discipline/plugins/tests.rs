@@ -1,4 +1,4 @@
-//! The Plugins dialog, with no window: a folder of plugins (a module that does nothing, so no WASM toolchain is needed), what is listed of each, and
+//! The Plugins dialog, with no window: a folder of plugins (with no module beside the manifest, so each fails to load, and no WASM toolchain is needed), what is listed of each, and
 //! switching a plugin, allowing its files and reading the folder again.
 
 use std::path::PathBuf;
@@ -6,9 +6,6 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::*;
 use crate::app::App;
-
-/// An empty WASM module: valid, with nothing in it.
-const MODULE: &[u8] = b"\0asm\x01\0\0\0";
 
 /// A folder of plugins in the temporary directory: each (id, manifest). Removed when it goes out of scope.
 struct Folder(PathBuf);
@@ -27,7 +24,7 @@ impl Folder {
     }
 
     fn load(&self) -> Plugins {
-        Plugins::load_from_with_module(Some(self.0.as_path()), MODULE.to_vec())
+        Plugins::load_from(Some(self.0.as_path()))
     }
 }
 
@@ -79,25 +76,26 @@ fn a_plugin_is_listed_with_its_functions_switched_off_and_on_and_its_files_allow
     assert!(all.iter().any(|l| l == "Hello 1.2"), "{all:?}");
     assert!(all.iter().any(|l| l.starts_with("hello \u{b7} Ana \u{b7} 1 function")), "{all:?}");
     assert!(all.iter().any(|l| l.contains("Says hello.")), "the plugin's own words, since it asks for files: {all:?}");
-    let loaded = app.plugin_host.plugins[0].status.is_loaded();
-    if loaded {
-        assert_eq!(d.press("disable", 0, &mut app), Outcome::Keep);
-        assert_eq!(app.plugin_host.plugins[0].status, Status::Disabled);
-        assert!(words(&d).iter().any(|l| l.contains("[Enable]") && l.contains("Disabled")), "{:?}", words(&d));
-        assert!(app.plugin_functions().is_empty(), "a plugin switched off offers no function");
-        assert_eq!(d.press("enable", 0, &mut app), Outcome::Keep);
-        assert!(app.plugin_host.plugins[0].status.is_loaded());
-        assert_eq!(app.plugin_functions().iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["plugin:hello:hi"]);
-    }
-    // Files: asked by the manifest, answered by the user.
+    // Its module is not there, so it failed, and says why.
+    assert!(
+        !app.plugin_host.plugins[0].status.is_loaded()
+            && all.iter().any(|l| l.starts_with("hello") && l.contains("Error") && l.contains("[Enable]")),
+        "{all:?}"
+    );
+    assert!(app.plugin_functions().is_empty(), "a plugin that did not load offers no function");
+    // Switched off, it says so; switched on again, it tries again and fails as before.
+    assert_eq!(d.press("disable", 0, &mut app), Outcome::Keep);
+    assert_eq!(app.plugin_host.plugins[0].status, Status::Disabled);
+    assert!(words(&d).iter().any(|l| l.contains("Disabled") && l.contains("[Enable]")), "{:?}", words(&d));
+    assert_eq!(d.press("enable", 0, &mut app), Outcome::Keep);
+    assert!(matches!(app.plugin_host.plugins[0].status, Status::Failed(_)));
+    // Files: asked by the manifest, answered by the user, and taken back.
     assert!(!app.plugin_host.permission_granted("hello", "files"));
-    if loaded {
-        assert_eq!(d.press("permit", 0, &mut app), Outcome::Keep);
-        assert!(app.plugin_host.permission_granted("hello", "files") && d.error().is_none(), "{:?}", d.error());
-        assert!(words(&d).iter().any(|l| l.contains("[Revoke file access]") && l.contains("Allowed")), "{:?}", words(&d));
-        d.press("permit", 0, &mut app);
-        assert!(!app.plugin_host.permission_granted("hello", "files"), "taken back");
-    }
+    assert_eq!(d.press("permit", 0, &mut app), Outcome::Keep);
+    assert!(app.plugin_host.permission_granted("hello", "files") && d.error().is_none(), "{:?}", d.error());
+    assert!(words(&d).iter().any(|l| l.contains("Revoke file access") && l.contains("Allowed")), "{:?}", words(&d));
+    d.press("permit", 0, &mut app);
+    assert!(!app.plugin_host.permission_granted("hello", "files"), "taken back");
     assert_eq!(d.press("refresh", 0, &mut app), Outcome::Keep);
     assert!(app.message.as_deref().is_some_and(|m| m.contains("read again")), "{:?}", app.message);
     assert_eq!(d.press("close", 0, &mut app), Outcome::Close);
