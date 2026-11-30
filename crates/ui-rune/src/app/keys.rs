@@ -99,6 +99,11 @@ impl App {
                 self.delete_selection();
                 true
             }
+            // BX turns the 3D view's section box on or off, as the top bar's button does.
+            "section_box" => {
+                self.orbit_toggle_box();
+                true
+            }
             // The group commands take the selection, as the menu's items do, and not a form of ids.
             "create_group" => {
                 self.create_group();

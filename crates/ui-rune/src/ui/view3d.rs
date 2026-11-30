@@ -22,6 +22,15 @@ pub fn view(s: &App) -> El {
         .live_offset(&o.live_offset)
         .live_scale(&o.live_scale)
         .child(picture);
+    // The section box over the picture, when the view has one on: its frame and a grip on each face, from the camera as it is now.
+    let frame = s.orbit_box_extent().zip(o.camera).map(|(b, cam)| {
+        canvas(paint::section_box_frame(b, &cam, o.box_held.map(|h| h.face), o.box_hot, &pal).shape).key("view3d-box").inert().pin(
+            Some(0.0),
+            Some(0.0),
+            Some(0.0),
+            Some(0.0),
+        )
+    });
     let band = match &s.rubber {
         Some(r) => canvas(paint::rubber(r, &pal).shape),
         None => canvas(Shape::new()),
@@ -58,16 +67,29 @@ pub fn view(s: &App) -> El {
                 (PointerButton::Middle, Phase::Down) => s.orbit_grab(from, tx.mods().shift),
                 (PointerButton::Middle, Phase::Move) => s.orbit_drag(d.dx, d.dy),
                 (PointerButton::Middle, Phase::Up) => s.orbit_release(),
-                (_, Phase::Down) => {}
-                (_, Phase::Move) => s.orbit_sweep(from, to),
-                (_, Phase::Up) if d.cancelled() => s.cancel_press(),
+                // A press on a grip of the section box is the grip's: the face follows the pointer and the press picks and boxes nothing.
+                (_, Phase::Down) => {
+                    s.orbit_box_press(from);
+                }
+                (_, Phase::Move) => {
+                    if !s.orbit_box_drag(to) {
+                        s.orbit_sweep(from, to);
+                    }
+                }
+                (_, Phase::Up) if d.cancelled() => {
+                    s.orbit_box_cancel();
+                    s.cancel_press();
+                }
                 (_, Phase::Up) => {
                     let m = tx.mods();
-                    s.orbit_select(from, to, How::of(m.shift, m.cmd));
+                    if !s.orbit_box_release(to) {
+                        s.orbit_select(from, to, How::of(m.shift, m.cmd));
+                    }
                 }
             }
         })
         .child(world)
+        .children(frame)
         .child(band)
         .children(note.map(|n| {
             text(n).key("view3d-note").font(type_::BODY).color(paint::ink(Rgb(70, 70, 70), false)).inert().pin(

@@ -74,3 +74,21 @@ fn the_top_bar_has_a_projection_button_in_a_3d_view_only_and_a_press_turns_the_v
     rt.frame(0.0);
     assert!(rt.state.orbit_perspective_on(), "{:?}", rt.state.message);
 }
+
+#[test]
+fn the_section_box_has_a_frame_over_the_picture_while_it_is_on_and_a_button_in_the_top_bar() {
+    let mut rt = window();
+    rt.update(|s, _| {
+        s.open_view(ViewKind::View3D(None));
+    });
+    rt.frame(0.0);
+    until_made(&mut rt);
+    assert!(rt.find("view3d-box").is_none(), "no box, no frame");
+    let at = rt.find("section-box").expect("the top bar's Section Box button");
+    rt.pointer_down(at.0, at.1);
+    rt.pointer_up(at.0, at.1);
+    rt.frame(0.0);
+    rt.frame(0.0);
+    assert!(rt.state.orbit_section_box().is_some_and(|b| b.on), "{:?}", rt.state.message);
+    assert!(rt.find("view3d-box").is_some(), "its frame is drawn over the picture");
+}

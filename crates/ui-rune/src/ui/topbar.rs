@@ -106,6 +106,12 @@ pub fn bar(s: &App, th: &Theme) -> El {
                 s.orbit_toggle_perspective();
             })
         }))
+        .children(matches!(s.view, ViewKind::View3D(_)).then(|| {
+            let shown = if s.orbit_section_box().is_some_and(|b| b.on) { t("On") } else { t("Off") };
+            labelled("section-box", t("Section Box"), shown, th, |s: &mut App, _: &mut Tx| {
+                s.orbit_toggle_box();
+            })
+        }))
         .children(
             matches!(s.view, ViewKind::View3D(_))
                 .then(|| labelled("work-plane", t("Work Plane"), &s.work_plane_name(), th, |s: &mut App, _: &mut Tx| s.open_work_plane())),

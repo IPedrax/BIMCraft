@@ -46,11 +46,13 @@ impl App {
         let at = (x.is_finite() && y.is_finite()).then_some((x, y));
         self.orbit.cursor = at;
         self.hovered = at.and_then(|(x, y)| self.orbit.pick(x, y));
+        self.orbit.box_hot = at.and_then(|p| self.orbit_box_grip(p));
         self.orbit_tint_hovered();
     }
 
     pub fn orbit_leave(&mut self) {
         self.orbit.cursor = None;
+        self.orbit.box_hot = None;
         self.hovered = None;
         self.orbit_tint_hovered();
     }

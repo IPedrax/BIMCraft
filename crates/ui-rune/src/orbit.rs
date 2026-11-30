@@ -31,6 +31,15 @@ pub struct Stored {
     pub lens: Option<f64>,
 }
 
+/// A grip of the section box held: which face, where the press began, the box and the grip as they were.
+#[derive(Clone, Copy, Debug)]
+pub struct BoxHold {
+    pub face: usize,
+    pub from: (f32, f32),
+    pub start: (P3, P3),
+    pub grip: P3,
+}
+
 /// What a press that moves the camera took: the camera as it was, where the pointer was, and the point it orbits round.
 #[derive(Clone, Copy)]
 struct Grab {
@@ -50,6 +59,11 @@ pub struct Orbit {
     pub lens: Option<f64>,
     /// The element under the pointer, tinted in the picture.
     pub hovered: Option<Id>,
+    /// The section box's grip being dragged, the box as the drag has it (drawn as it goes, set when the grip is let go), and the grip
+    /// under the pointer.
+    pub box_held: Option<BoxHold>,
+    pub box_now: Option<(P3, P3)>,
+    pub box_hot: Option<usize>,
     /// The canvas's size, points.
     pub size: (f32, f32),
     /// The 3D view shown: `Some(None)` is the default `{3D}`.
@@ -88,6 +102,9 @@ impl Orbit {
             stored: None,
             lens: None,
             hovered: None,
+            box_held: None,
+            box_now: None,
+            box_hot: None,
             size: (900.0, 640.0),
             shown: None,
             frame: None,
