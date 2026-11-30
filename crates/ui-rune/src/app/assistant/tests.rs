@@ -195,6 +195,8 @@ fn a_chat_is_kept_for_each_saved_project_and_comes_back_with_it() {
     let (mut one, _net) = window(Fake::default().reply(200, anthropic(json!([{"type": "text", "text": "Hello."}]), "end_turn", 1, 1)));
     one.prefs.path = Some(settings.clone());
     assert!(one.save_as(project.clone()), "{:?}", one.message);
+    // The first look at the project, before there is a conversation: what is said after it is what is to be kept.
+    one.poll_assistant();
     assert!(say(&mut one, "hello"));
     finish(&mut one);
     one.poll_assistant();
