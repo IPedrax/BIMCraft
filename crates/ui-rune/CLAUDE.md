@@ -16,8 +16,11 @@ winit and wgpu would be replaced too. So here, inside `crates/ui-rune`:
   `.github/workflows/rune-ui.yml`. The toolchain is pinned in `rust-toolchain.toml` (Rune's own), not `stable`.
 - **Bumping Rune** is one revision in five places: `rune` and the eight `[patch.crates-io]` lines of `Cargo.toml`, all the same `rev`.
   Read Rune's root `Cargo.toml` at the new revision for its patch list first, and rebuild `Cargo.lock`. Rune never rewrites `dev`.
-- The network rule holds: nothing in the graph is an HTTP client (`cargo tree -i ureq` and `reqwest`, `hyper`, `rustls` find
-  nothing), and this crate is no dependency of `bimcraft-core`, the apps or the CLI. The root's manifest test reads this manifest too.
+- The network rule holds, with this crate one of the desktop's (the user ruled so on 2026-11-30): it depends on `bimcraft-update`,
+  `bimcraft-assistant` and `bimcraft-cowork`, which bring `ureq` and `ring` into its graph, and on no HTTP client of its own
+  (`reqwest`, `hyper`, `rustls` stay out of its manifest). It is no dependency of `bimcraft-core`, the apps or the CLI. The root's manifest
+  test lists it among the desktop's. Only the panels of the updater, the assistant and Co-Work reach those crates; every other module and every
+  test stays off the network (an `App` starts with no updater, no assistant network and no Co-Work session, as a `BimApp` does; Co-Work's tests use this machine's address).
 - Rune's `ogg-audio` default feature is left off (it brings MPL-2.0 audio decoders on macOS). Rune's licence (MIT) and Inter (OFL) are in
   the root `NOTICE`, and the OFL text in `assets/fonts/inter/OFL.txt`.
 

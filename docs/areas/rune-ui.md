@@ -316,7 +316,7 @@ against Rune's `Runtime`, scenario by scenario, as each area arrives):
 | sections, sheets, underlays, view range, schedules on screen, title blocks | 4,200 | `canvas/` and `ui/tables/`; the two workers move to the core |
 | export, print sets, the Publisher | 2,900 | `ui/dialogs/` over the core's export registry |
 | the Family Editor and adaptive families | 23,600 | last: the biggest single area, drawn on the same canvas |
-| the Assistant, Co-Work, the updater banner | 2,400 | `ui/panels/`; the three network crates stay as they are |
+| the Assistant, Co-Work, the updater banner | 2,400 | `ui/panels/`; the three network crates stay as they are, and this crate depends on them (ruled 2026-11-30) |
 | PyAddins, Plugins, the Markdown subset of a report, Run Script | 3,700 | `ui/dialogs/`; `markdown.rs` is pure and moves to the core |
 
 **What stays shared in the core, because both UIs need it.** Each of these is extracted first, in a pull request of its own to main
@@ -383,7 +383,8 @@ tabs (a `SplitView` would wrap the plan, which doubled Linux's wheel cost, so it
 the window's maximized state; the palette lacks egui's extra panels (layer picture, stair and ramp flights, parameters, electrical, title block,
 phasing, camera, underlay), and its buttons for View Range, View Template, Visibility/Graphics and Background Grids say the dialog is not in this
 window yet (`App::seam`). A field commits on Enter only: the kit gives no focus loss. Assistant, Co-Work and the updater are not started: they need
-`ureq`, and the root rule on the network says which crates may.
+`ureq`, and the root rule on the network said which crates may. The user ruled on 2026-11-30 that this crate may depend on the three, and the
+manifest test lists it among the desktop's; they are in its manifest, unused until each panel is ported.
 
 **The views merged (2026-11-26).** `IPedrax-Test/Rune-GUI-views` joined after its own check was green. It had four conflicts, all of the kind both sides were right about: `lib.rs` starts from the settings and then from `BIMCRAFT_RUNE_VIEW`; the top bar keeps Find and Settings and adds the PDF and PNG buttons; `ui/mod.rs` lists every module and its poll keeps the window-size save and the views' answer; `app.rs` keeps the dialogs' and settings' modules with the views' and `refresh` makes the palette and the temporary dimensions, then follows the view. The right-click menu now wraps the canvas of the view shown, not the plan only; it opens from the plan and `open_view` closes it. A read of the combination found two seams, both fixed with a test or a line: with nothing selected the palette shows a floor plan's own properties only while a floor plan is on screen (`refresh_panel` reads the view, not the last level), and the schedule's table follows the theme. Not checked: a tool left in hand when a section, sheet, schedule or 3D view is opened stays highlighted in the palette; the snap is cleared by `leave`, and these canvases do not read it, but no test says so.
 

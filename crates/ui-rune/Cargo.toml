@@ -23,6 +23,11 @@ bimcraft-i18n = { path = "../i18n", default-features = false }
 bimcraft-pyaddins = { path = "../pyaddins" }
 # The WASM sandbox plugins run in (pure Rust, `wasmi`): the folder, the manifests, the permissions and the log. No network, and no `unsafe` of its own here.
 bimcraft-plugin = { path = "../plugin" }
+# The three crates that reach the network, which the desktop draws (the user allowed it on 2026-11-30; the root's manifest test lists this
+# crate among the desktop's). The updater's banner, the AI chat and Co-Work's session: each only through its own panel, and none in a test.
+bimcraft-update = { path = "../update" }
+bimcraft-assistant = { path = "../assistant" }
+bimcraft-cowork = { path = "../cowork" }
 serde_json = { version = "1", features = ["raw_value"] }
 # The system's language, on Windows and macOS too, where no environment variable says it.
 sys-locale = "0.3"
