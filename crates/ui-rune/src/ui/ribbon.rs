@@ -68,6 +68,8 @@ fn plugin_button(id: &str, label: &str, th: &Theme) -> El {
         .gap(4.0)
         .center()
         .radius(6.0)
+        // Painted, though clear, as the other buttons are: a press reaches only what is.
+        .fill(Color::TRANSPARENT)
         .child(el().size(32.0, 32.0).radius(6.0).fill(th.indicator))
         .child(text(label.to_string()).font(type_::LABEL).color(th.text))
         .on_press(move |s: &mut App| {

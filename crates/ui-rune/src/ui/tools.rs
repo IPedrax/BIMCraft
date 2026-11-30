@@ -42,6 +42,7 @@ fn plugin_row(id: &str, label: &str, th: &Theme) -> El {
         .gap(8.0)
         .center_y()
         .radius(6.0)
+        .fill(Color::TRANSPARENT)
         .child(el().size(14.0, 14.0).radius(3.0).fill(th.indicator))
         .child(text(label.to_string()).font(type_::BODY).color(th.text))
         .on_press(move |s: &mut App| {

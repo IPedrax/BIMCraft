@@ -94,11 +94,11 @@ fn a_plugin_declares_a_ribbon_tab_and_a_panel_and_the_panel_opens_in_a_dialog_it
     assert!(app.press_plugin_button("plugin:rooms:summary", "Area Summary"));
     assert!(app.message.as_deref().is_some_and(|m| m.contains("Area Summary")), "{:?}", app.message);
     // A plugin switched off takes its tabs and its panels with it.
-    let last = crate::tools::TOOLS.len();
+    let last = crate::tools::TOOLS.len() + app.plugin_tabs.len() - 1;
     app.set_tab(last);
     assert_eq!(app.tab, last, "a plugin tab can be the one open");
     assert!(app.plugins_set_enabled("rooms", false).is_ok());
     assert!(app.plugin_tabs.len() == own && app.plugin_functions().is_empty(), "the plugin's tabs are gone, the others stay");
-    assert!(app.tab < crate::tools::TOOLS.len(), "the ribbon is back on a tab that is there");
+    assert_eq!(app.tab, crate::tools::TOOLS.len() + own - 1, "the ribbon is back on the last tab there is");
     let _ = std::fs::remove_dir_all(dir);
 }
