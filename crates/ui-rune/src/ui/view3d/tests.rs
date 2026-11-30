@@ -109,3 +109,20 @@ fn the_wall_selected_alone_has_a_layer_of_handles_over_the_picture() {
     rt.frame(0.0);
     assert!(rt.find("view3d-handles").is_none(), "none selected, none drawn");
 }
+
+#[test]
+fn a_right_click_on_the_3d_view_opens_the_menu_of_the_selection_as_the_plan_has_it() {
+    let mut rt = window();
+    rt.update(|s, _| {
+        s.open_view(ViewKind::View3D(None));
+    });
+    rt.frame(0.0);
+    until_made(&mut rt);
+    let at = rt.find("view3d").expect("the canvas");
+    rt.secondary_down(at.0, at.1);
+    rt.secondary_up(at.0, at.1);
+    for _ in 0..3 {
+        rt.frame(0.0);
+    }
+    assert!(rt.state.tooling.menu.is_some(), "the menu opens over the 3D view too");
+}

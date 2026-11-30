@@ -72,3 +72,61 @@ fn the_grid_is_made_again_for_another_model_or_view_and_kept_for_the_same() {
     grid.clear();
     assert!(grid.shown.rows.is_empty() && grid.shown.name.is_empty());
 }
+
+#[test]
+fn a_column_sorts_by_its_numbers_or_its_text_and_each_row_keeps_what_it_lists() {
+    let app = App::sample();
+    let plain = room_schedule(&app);
+    let (text, number) = (
+        plain.columns.iter().position(|h| !h.numeric).expect("a text column"),
+        plain.columns.iter().position(|h| h.numeric).expect("a number column"),
+    );
+    let living = plain.rows.iter().position(|r| r.iter().any(|c| c == "Living")).expect("the Living room");
+    let lists = plain.ids[living].clone();
+
+    let mut by_text = room_schedule(&app);
+    by_text.sort(text, false);
+    let names: Vec<String> = by_text.rows.iter().map(|r| r[text].to_lowercase()).collect();
+    assert!(names.windows(2).all(|w| w[0] <= w[1]), "ascending, without regard to case: {names:?}");
+    let at = by_text.rows.iter().position(|r| r.iter().any(|c| c == "Living")).expect("still there");
+    assert_eq!(by_text.ids[at], lists, "a row keeps what it lists");
+    assert_eq!(by_text.origin[at], living, "and where it stood");
+    let mut once: Vec<usize> = by_text.origin.clone();
+    once.sort_unstable();
+    assert_eq!(once, (0..plain.rows.len()).collect::<Vec<_>>(), "the origins are the rows, each once");
+
+    let mut down = room_schedule(&app);
+    down.sort(text, true);
+    let up: Vec<String> = by_text.rows.iter().map(|r| r[text].clone()).collect();
+    let back: Vec<String> = down.rows.iter().rev().map(|r| r[text].clone()).collect();
+    assert_eq!(up.len(), back.len());
+    assert!(down.rows.iter().map(|r| r[text].to_lowercase()).collect::<Vec<_>>().windows(2).all(|w| w[0] >= w[1]), "descending");
+
+    let mut by_number = room_schedule(&app);
+    by_number.sort(number, false);
+    let values: Vec<f64> = by_number.numbers.iter().filter_map(|n| n[number]).collect();
+    assert!(values.windows(2).all(|w| w[0] <= w[1]), "by value, not by what the cell says: {values:?}");
+}
+
+#[test]
+fn a_column_that_is_not_one_is_no_sort_and_the_grid_sorts_again_after_an_edit() {
+    let app = App::sample();
+    let mut s = room_schedule(&app);
+    let before = s.rows.clone();
+    s.sort(999, false);
+    assert_eq!(s.rows, before, "no such column");
+
+    let mut grid = Grid::default();
+    grid.rebuild(&app.session.model, ViewKind::Schedule("room"));
+    grid.sort_by("0", SortDir::Descending);
+    assert_eq!(grid.table.sort().map(|(c, d)| (c.to_string(), d)), Some(("0".to_string(), SortDir::Descending)));
+    let rows: Vec<String> = grid.shown.rows.iter().map(|r| r[0].to_lowercase()).collect();
+    assert!(rows.windows(2).all(|w| w[0] >= w[1]), "{rows:?}");
+    let mut other = App::sample();
+    other.session.execute("wall", &serde_json::json!({"points": [[0, -9000], [4000, -9000]]})).expect("a wall");
+    grid.rebuild(&other.session.model, ViewKind::Schedule("room"));
+    let rows: Vec<String> = grid.shown.rows.iter().map(|r| r[0].to_lowercase()).collect();
+    assert!(rows.windows(2).all(|w| w[0] >= w[1]), "the model changed, the order the header says stays: {rows:?}");
+    grid.rebuild(&other.session.model, ViewKind::Schedule("wall"));
+    assert!(grid.table.sort().is_none(), "another schedule starts as the core lists it");
+}
