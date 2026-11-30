@@ -332,10 +332,10 @@ fn a_file_is_hashed_as_it_is_checked_before_it_runs() {
 
 /// The manifests (path from the root, text) that break the network rule: `ureq` and the other HTTP clients belong to the two crates
 /// that reach the network by HTTPS, the updater and the assistant, and those two and Co-Work's transport are dependencies of the
-/// desktop (`apps/bimcraft`, which attaches them, and `crates/ui-egui`, which draws them) and of nothing else.
+/// desktop (`apps/bimcraft`, which attaches them, and `crates/ui-egui` and `crates/ui-rune`, which draw them) and of nothing else.
 fn network_offenders(manifests: &[(String, String)]) -> Vec<String> {
     let owners = ["crates/update/", "crates/assistant/"];
-    let desktop = ["apps/bimcraft/", "crates/ui-egui/"];
+    let desktop = ["apps/bimcraft/", "crates/ui-egui/", "crates/ui-rune/"];
     let depends = |text: &str, dep: &str| text.lines().any(|l| l.trim_start().starts_with(dep));
     let mut bad = Vec::new();
     for (path, text) in manifests {
@@ -378,6 +378,10 @@ fn the_network_rule_catches_a_manifest_that_breaks_it() {
         m("crates/ui-egui/Cargo.toml", "bimcraft-update = { workspace = true }\nbimcraft-assistant = { workspace = true }\n"),
         m("apps/bimcraft/Cargo.toml", "bimcraft-update = { workspace = true }\nbimcraft-assistant = { workspace = true }\n"),
         m("crates/ui-egui/Cargo.toml", "bimcraft-cowork = { workspace = true }\n"),
+        m(
+            "crates/ui-rune/Cargo.toml",
+            "bimcraft-update = { path = \"../update\" }\nbimcraft-assistant = { path = \"../assistant\" }\nbimcraft-cowork = { path = \"../cowork\" }\n",
+        ),
         m("crates/core/Cargo.toml", "name = \"bimcraft-core\"\n"),
     ];
     assert!(network_offenders(&fine).is_empty());

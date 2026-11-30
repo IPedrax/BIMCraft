@@ -30,6 +30,7 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     super::choose::dialog(s, k, layer);
     super::workplane::dialog(s, k, layer);
     super::discipline::dialog(s, k, layer);
+    super::cowork::dialog(s, k, layer);
 }
 
 /// The text of a field's choice that means none.

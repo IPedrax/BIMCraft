@@ -182,7 +182,7 @@ impl App {
     /// One command, or several as one undo step, and what they made. A refusal leaves the model as it was and is the message.
     pub(super) fn run_commands(&mut self, commands: &[Command]) -> Option<Vec<Value>> {
         if let [(name, params)] = commands {
-            return match self.session.execute(name, params) {
+            return match self.exec(name, params) {
                 Ok(made) => {
                     self.message = None;
                     self.settle();
@@ -194,9 +194,7 @@ impl App {
                 }
             };
         }
-        let made = self
-            .session
-            .transaction("Draw", |s| commands.iter().map(|(name, params)| s.execute(name, params)).collect::<Result<Vec<Value>, String>>());
+        let made = self.exec_batch("Draw", commands);
         match made {
             Ok(made) => {
                 self.message = None;

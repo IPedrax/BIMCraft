@@ -357,3 +357,43 @@ where the plan tools take plan millimetres and a level.
 whose drag changes its elevation (`modify` with `elevation`, or a `level` command if it has one) and lands on another level's height; a window's would be a handle at its middle that slides it along
 its host (`move` with the wall's direction, which the command refuses off the host) and one at its sill that changes `sill`. Each is a new arm in the core's `handles.rs` with its preview and its
 tests; none is made here, since the core is not this branch's to change.
+## 11. Co-Work (`cowork.rs`, `app/cowork.rs`, `app/cowork/door.rs`, `ui/cowork.rs`, `paint/cowork.rs`)
+
+Co-Work in the Rune window, after egui's `cowork.rs` and `cowork/door.rs` (the rules and the transport are [Co-Work](cowork.md) and `crates/cowork`; this window depends on it since the user ruled on
+2026-11-30 that this crate may use the three network crates). The numbering skips 10, which the views branch's round 5 holds.
+
+**The session.** `App::cowork` (`cowork::State`) holds the window's session (`Live::Host(Hosting)` or `Live::Guest(Joined)`), the dialog's boxes, and the channels of the threads a join, a knock and
+the list of hosts run on, so closing the dialog drops none of it. The dialog (CW, Find's Co-Work, `App::cowork_open`) hosts this project (Start Co-Work: Guests may edit, Others may ask to join, the
+code with Copy, this machine's address and port, each guest with Kick and Make Host, End Session) or joins one: a name, the code and an address typed, or a session of the list picked (the list is
+asked of the LAN every 3 seconds while the dialog is open, `bimcraft_cowork::discover`, and only in the real window: `State::discover` is off until `lib.rs`'s `setup` turns it on, so no test
+touches the network); Join, and Ask to Join, which knocks without the code (`cowork/door.rs`): both windows show six digits, the host's window asks Let In or Turn Away over whatever is open, and
+a guest that is let in joins with the code it is told. Make Host hands the session to a guest, whose window hosts its copy and the others join there by themselves (`take_over`,
+`move_to_new_host`). Leave and End Session end it; a guest's project stays, read-only (`cowork::GUEST`), to save as a file of its own. The title and the top bar say whose session it is
+(`ui/cowork.rs::bar`), with a badge for each of the others in their colour, which a press follows (their view, their plan's pan and zoom, their 3D camera) until the user moves the view.
+
+**The pump costs nothing at rest.** `ui::poll` calls `App::cowork_pump` once a frame; a window in no session returns at once. The session's threads call the waker Rune gives (`AppSpec::setup`,
+`cowork::State::waker`), so a message wakes the window with no polling; the only timers asked are the 66 ms before the next presence may go out (while the window's own has changed), 0.1 s while what
+the others changed is lit (1.5 s), and the Join list's. A model that came in (a guest's copy changed by the host's deltas, a host's by a guest's command) is `settle`d, so the views and panels are made again.
+
+**One funnel.** `App::exec`, `exec_batch` and `exec_script` (`app/cowork.rs`) are the only way a command reaches the project: a guest's go to the host (`Joined::exec`), which runs them as the
+guest's and sends back what they changed; what replaces the project (`engine::REPLACES`) is the window's own and takes a guest out of the session. Every former `self.session.execute` of the
+window goes through them, and `app/cowork/tests.rs` reads the sources and fails on a stray one, as egui's `tests/cowork.rs` does. A host's project is changed by its guests through
+`Hosting::pump`; a project opened, made new or loaded ends a host's session and a guest's too (`cowork_replaced`).
+
+**Seeing each other.** `cowork_presence` is the view on screen, the pointer on a plan or a section (kept by the hover handlers only in a session), a plan's zoom, a 3D camera and the selection,
+sent when it changed and at most every 66 ms. On a plan or a section the others' selections and what they just changed are outlined in their colours (`paint::lit`, layers inside the world the live
+camera moves) and their pointers are arrows with their names. In a 3D view and a section's picture what they selected is tinted in their colour in the thread's picture (`Orbit::theirs`,
+`Cut::theirs`, carried in the request's tints), where egui draws a box round each (`Scene::boxes` is the thread's), and each person in a 3D view has a dot where they look from, a dashed line to
+what they look at and their name.
+
+**The shared AI chat is a seam, not code.** The Assistant's widgets are on `IPedrax-Test/Rune-GUI-assistant` (a182bdddc: `ui/assistant/thread.rs`, `Thread { key, lines, todos, busy, open, fold }` and `thread`, and
+`composer.rs`, `Composer { key, edit, on_edit, on_send, on_stop, on_attach, on_detach, files, busy, agree, hint }` and `composer`, both over `bimcraft_assistant::{Line, Todo}` and holding nothing of the
+Assistant's, made for this). That branch and this one merge into Rune-GUI separately, so this one cannot name them and still build, and the host's side needs the `Chat` the Assistant's slice of `App`
+holds, which is that branch's. So here a guest's `Happened::ChatSay` is refused to it with "The shared AI chat is not in this window yet" (`cowork_happened`), and `ChatStop`, `Chat` and
+`AiRequest` are no news. What joins them, once both are on Rune-GUI, is egui's `cowork/chat.rs` over those two widgets: a guest's window keeps `Happened::Chat`'s state as lines, todos and whose key pays
+(`cowork::Ai`), draws it with `thread` and `composer` (Send is `Joined::say`, Stop `Joined::stop_chat`), and sends `Joined::ai_key` and answers `ai_request` through `ai_reply`; the host's window answers
+`ChatSay` with its own turn run as the guest (`Chat::send_shared`), and sends `Hosting::chat` after each change; the lend-key setting (`Prefs::lend_key`, Lending) comes with it. **Not here either:** what the user keeps (`Prefs`: name, listen address and port, visible, guests may edit, knocks) is held for the run: the dialog sets the name, Guests may edit and Others may ask,
+and a host listens on 0.0.0.0 and the session port and is visible on the network (egui's Settings > Co-Work sets those); Settings > Co-Work and `settings.json` keys wait for the settings dialog's page. Hand Over and Close (the question a host with guests in is asked when its window closes) needs a
+hook on the window's close, which this window does not have. Joining is refused when the project has had edits since it came in (this window has no saved flag, so a step in the history is a change).
+Pointers on sheets, the list of Undo and Redo as each person's, and lighting what a refused undo names are egui's and not here. A PyAddins script a guest plays runs on its read-only copy (`discipline::Host::poll_run`) and is refused, not sent to the host.
+

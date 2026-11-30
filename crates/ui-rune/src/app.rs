@@ -26,6 +26,7 @@ use crate::views::{self, ViewKind, Views};
 
 mod browser;
 mod clip;
+mod cowork;
 pub mod dialogs;
 pub mod discipline;
 mod export;
@@ -143,6 +144,8 @@ pub struct App {
     pub underlaid: Option<(Drawing, bool)>,
     /// What each view hides, isolates or reveals for now: the window's, never the project's (`app/tempview.rs`).
     pub tempview: crate::tempview::Views,
+    /// Co-Work: the session and the dialog's boxes (`cowork.rs`, `app/cowork.rs`).
+    pub cowork: crate::cowork::State,
     /// The 3D view shown, with the thread that makes its picture (`orbit.rs`).
     pub orbit: Orbit,
     /// The sheet shown, with the thread that paints it (`paper.rs`).
@@ -240,6 +243,7 @@ impl App {
             pasting: None,
             underlaid: None,
             tempview: crate::tempview::Views::default(),
+            cowork: crate::cowork::State::default(),
             orbit: Orbit::new(),
             paper: Paper::new(),
             grid: Grid::default(),
@@ -280,6 +284,7 @@ impl App {
             followed: (0.0, 0.0),
         };
         app.settle();
+        app.cowork_unchanged();
         app
     }
 
@@ -406,6 +411,7 @@ impl App {
             return;
         }
         self.cursor = at;
+        self.cowork_pointer(at);
         self.rehover();
     }
 
@@ -435,6 +441,7 @@ impl App {
     pub fn leave(&mut self) {
         (self.cursor, self.hovered, self.cycle, self.landing) = (None, None, 0, None);
         self.under.clear();
+        self.cowork_pointer(None);
     }
 
     /// Tab (`back` for Shift+Tab): on to the next element under the pointer, which a click then takes. False when fewer than two lie
@@ -719,7 +726,7 @@ impl App {
 
     /// Runs a command; a refusal is kept for the status bar and changes nothing.
     fn run(&mut self, name: &str, params: &Value) -> bool {
-        match self.session.execute(name, params) {
+        match self.exec(name, params) {
             Ok(_) => {
                 self.message = None;
                 self.settle();
@@ -768,6 +775,7 @@ impl App {
             self.selection.clear();
             // Ids begin again at 100000 in every project: what the last one's views hid for now is not this one's.
             self.tempview = Default::default();
+            self.cowork_replaced();
             self.settle();
         }
         opened

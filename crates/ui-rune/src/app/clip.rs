@@ -27,7 +27,7 @@ impl App {
         if let Some(view) = clip::view_id(self.view) {
             p["view"] = json!(view);
         }
-        let reply = match self.session.execute(if cut { "cut_to_clipboard" } else { "copy_to_clipboard" }, &p) {
+        let reply = match self.exec(if cut { "cut_to_clipboard" } else { "copy_to_clipboard" }, &p) {
             Ok(reply) => reply,
             Err(why) => {
                 self.message = Some(why);
@@ -152,7 +152,7 @@ impl App {
         {
             p["view"] = view;
         }
-        let reply = match self.session.execute("paste", &p) {
+        let reply = match self.exec("paste", &p) {
             Ok(reply) => reply,
             Err(why) => {
                 self.message = Some(why);

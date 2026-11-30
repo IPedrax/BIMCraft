@@ -69,6 +69,10 @@ pub(super) fn save_as(tx: &mut Tx) {
 pub fn bar(s: &App, th: &Theme) -> El {
     let name =
         s.session.path.as_ref().and_then(|p| p.file_name()).map_or_else(|| t("Untitled").to_string(), |n| n.to_string_lossy().into_owned());
+    let name = match s.cowork_title() {
+        Some(session) => format!("{session} \u{b7} {name}"),
+        None => name,
+    };
     // Zoom In Region lit while it waits for its box.
     let armed = if s.region { th.control_off } else { th.control_track };
     row()
@@ -122,5 +126,7 @@ pub fn bar(s: &App, th: &Theme) -> El {
             matches!(s.view, ViewKind::View3D(_))
                 .then(|| labelled("work-plane", t("Work Plane"), &s.work_plane_name(), th, |s: &mut App, _: &mut Tx| s.open_work_plane())),
         )
+        // In a session: whose it is and who is in it, each of the others a badge a press follows.
+        .children(super::cowork::bar(s, th))
         .child(text(name).key("project-name").font(type_::TITLE).color(th.text_secondary))
 }

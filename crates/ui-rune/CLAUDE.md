@@ -16,8 +16,11 @@ winit and wgpu would be replaced too. So here, inside `crates/ui-rune`:
   `.github/workflows/rune-ui.yml`. The toolchain is pinned in `rust-toolchain.toml` (Rune's own), not `stable`.
 - **Bumping Rune** is one revision in five places: `rune` and the eight `[patch.crates-io]` lines of `Cargo.toml`, all the same `rev`.
   Read Rune's root `Cargo.toml` at the new revision for its patch list first, and rebuild `Cargo.lock`. Rune never rewrites `dev`.
-- The network rule holds: nothing in the graph is an HTTP client (`cargo tree -i ureq` and `reqwest`, `hyper`, `rustls` find
-  nothing), and this crate is no dependency of `bimcraft-core`, the apps or the CLI. The root's manifest test reads this manifest too.
+- The network rule holds, with this crate one of the desktop's (the user ruled so on 2026-11-30): it depends on `bimcraft-update`,
+  `bimcraft-assistant` and `bimcraft-cowork`, which bring `ureq` and `ring` into its graph, and on no HTTP client of its own
+  (`reqwest`, `hyper`, `rustls` stay out of its manifest). It is no dependency of `bimcraft-core`, the apps or the CLI. The root's manifest
+  test lists it among the desktop's. Only the panels of the updater, the assistant and Co-Work reach those crates; every other module and every
+  test stays off the network (an `App` starts with no updater, no assistant network and no Co-Work session, as a `BimApp` does; Co-Work's tests use this machine's address).
 - Rune's `ogg-audio` default feature is left off (it brings MPL-2.0 audio decoders on macOS). Rune's licence (MIT) and Inter (OFL) are in
   the root `NOTICE`, and the OFL text in `assets/fonts/inter/OFL.txt`.
 
@@ -126,3 +129,7 @@ One line per module. A new module adds its line here, not to the root.
   their `origin`); `app/paper.rs` carries a view or a note of a sheet. Detail: [the views](../../docs/areas/rune-ui-views.md#9-the-3d-view-schedules-sheets-and-sections-round-4-orbitrs-apporbitrs-apporbit_boxrs-apporbit_handlesrs-paintboxframers-schedrs-apppaperrs-sectionrs).
 - `app/viewgraphics.rs`: WF, HL, SD (the 3D view's visual style) and EH, VH (hide the selection, or its categories, in the view shown) as the shortcuts run them.
 - `tempview.rs` and `app/tempview.rs`: Temporary Hide/Isolate and Reveal Hidden Elements (HH, HC, HI, IC, HR, RH): what a view hides for now, one setting for each view, and the copy of the model the view is drawn from (`App::tempview_model`; the cyan frame is `ui/canvas.rs`). `orbit/fly.rs` and `app/orbit_fly.rs`: Fly Mode (FY); `app/orbit_camera.rs`: a camera view's camera written back once still. `app/section.rs` also has Move in a section (`section_tool_click`). Detail: [the views](../../docs/areas/rune-ui-views.md#10-round-5-temporary-hide-and-isolate-fly-mode-the-camera-kept-the-live-cut-move-in-a-section-tempviewrs-apptempviewrs-orbitflyrs-apporbit_flyrs-apporbit_camerars-appsectionrs-uischeduletestsrs).
+- `cowork.rs`, `app/cowork.rs`, `app/cowork/door.rs`, `ui/cowork.rs`, `paint/cowork.rs`: Co-Work. `cowork.rs` is what needs no window (`Prefs`, `State` with the session and the dialog's boxes, `address`, the colours, `on_screen` and `view_of`, `marks`);
+  `app/cowork.rs` the handlers, the pump `ui::poll` calls, the funnel `App::exec`, `exec_batch` and `exec_script` that every command goes through (a test reads the sources for a stray `self.session.execute`), the presence and following; `door.rs` Ask to Join and
+  Make Host; `ui/cowork.rs` the dialog, the knock window, the top bar's badges and the marks over a view; `paint/cowork.rs` pointers and 3D eyes. Detail: [the views](../../docs/areas/rune-ui-views.md#11-co-work-coworkrs-appcoworkrs-appcoworkdoorrs-uicoworkrs-paintcoworkrs).
+

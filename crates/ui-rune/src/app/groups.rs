@@ -84,7 +84,7 @@ impl App {
 
     /// `name` through the engine and what it replied; a refusal is the status bar's message and the model stays as it was.
     fn reply(&mut self, name: &str, params: &Value) -> Option<Value> {
-        match self.session.execute(name, params) {
+        match self.exec(name, params) {
             Ok(reply) => {
                 self.message = None;
                 self.settle();

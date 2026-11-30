@@ -35,6 +35,7 @@ impl App {
             ViewKind::View3D(view) => {
                 self.orbit.show(view, self.size);
                 self.orbit.follow(stored_of(&self.session.model, view));
+                self.orbit.theirs.clone_from(&self.cowork.tinted);
                 let model = self.tempview_model();
                 self.orbit.ask(&model, &self.selection);
             }

@@ -47,7 +47,8 @@ pub fn view(s: &App) -> El {
             base,
             lit("section-selected", &selected, pal.accent, pal.accent_fill),
             lit("section-hovered", &hovered, pal.hover, pal.hover_fill),
-        ]);
+        ])
+        .children(frame.into_iter().flat_map(|f| super::cowork::lit(s, &f.drawing, size)));
     let band = match &s.rubber {
         Some(r) => layer("section-rubber", paint::rubber(r, &pal).shape),
         None => layer("section-rubber", Shape::new()),
@@ -103,6 +104,7 @@ pub fn view(s: &App) -> El {
         .child(world)
         .child(band)
         .child(moving)
+        .children(super::cowork::pointers(s, |p| cut.camera.view(cut.size.0, cut.size.1).px(p)))
         .children(note.map(|n| {
             text(n).key("section-note").font(type_::BODY).color(paint::ink(Rgb(70, 70, 70), false)).inert().pin(
                 Some(12.0),

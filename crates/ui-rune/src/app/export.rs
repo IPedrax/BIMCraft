@@ -43,7 +43,7 @@ impl App {
             self.message = Some(t("This view cannot be exported yet.").to_string());
             return false;
         };
-        match self.session.execute("export", &json!({"format": format, "view": view, "path": path})) {
+        match self.exec("export", &json!({"format": format, "view": view, "path": path})) {
             Ok(reply) => match reply["failed"].as_array().and_then(|f| f.first()) {
                 Some(failure) => {
                     self.message = Some(failure["error"].as_str().unwrap_or("the export failed").to_string());

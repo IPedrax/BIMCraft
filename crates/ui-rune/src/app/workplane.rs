@@ -97,7 +97,7 @@ impl App {
         if name.is_empty() {
             return self.work_plane_error(t("this project has no level or reference plane to set").to_string());
         }
-        match self.session.execute("work_plane", &json!({"name": name, "offset": offset})) {
+        match self.exec("work_plane", &json!({"name": name, "offset": offset})) {
             Ok(_) => {
                 self.message = None;
                 self.dialogs.workplane = None;
@@ -115,7 +115,7 @@ impl App {
                 t("Dissociate: only a work plane on a reference plane follows it; this one follows nothing").to_string(),
             );
         }
-        match self.session.execute("work_plane", &json!({"dissociate": true})) {
+        match self.exec("work_plane", &json!({"dissociate": true})) {
             Ok(_) => {
                 self.message = None;
                 self.settle();

@@ -13,6 +13,7 @@ use bimcraft_core::geom::P2;
 use bimcraft_core::handles::Handle;
 use bimcraft_core::ids::Id;
 use bimcraft_core::model::{Model, ViewCamera};
+use bimcraft_core::render::Rgb;
 use bimcraft_core::view3d::{Camera, P3};
 use rune::{Live, Pixels};
 
@@ -72,6 +73,8 @@ pub struct Orbit {
     pub lens: Option<f64>,
     /// The element under the pointer, tinted in the picture.
     pub hovered: Option<Id>,
+    /// What the others of a Co-Work session have selected or just changed, tinted in each one's colour.
+    pub theirs: Vec<(Id, Rgb)>,
     /// The section box's grip being dragged, the box as the drag has it (drawn as it goes, set when the grip is let go), and the grip
     /// under the pointer.
     pub box_held: Option<BoxHold>,
@@ -130,6 +133,7 @@ impl Orbit {
             stored: None,
             lens: None,
             hovered: None,
+            theirs: Vec::new(),
             box_held: None,
             box_now: None,
             box_hot: None,
@@ -235,9 +239,11 @@ impl Orbit {
             fit: self.refit,
             lens: self.lens,
             size: [w, h],
-            tints: selected
+            tints: self
+                .theirs
                 .iter()
-                .map(|id| (*id, SELECT))
+                .copied()
+                .chain(selected.iter().map(|id| (*id, SELECT)))
                 .chain(self.hovered.filter(|h| !selected.contains(h)).map(|h| (h, HOVER)))
                 .collect(),
             section: self.box_now,
@@ -387,6 +393,11 @@ impl Orbit {
     /// Whether a press is moving the camera now.
     pub fn grabbed(&self) -> bool {
         self.grab.is_some()
+    }
+
+    /// The camera is put where another person's stands (Co-Work's follow): a step of a flight is the same move.
+    pub fn follow_camera(&mut self, cam: Camera) {
+        self.fly_to(cam);
     }
 
     /// The camera is put where `cam` stands (a step of a flight): the picture on screen follows it until the exact one comes.

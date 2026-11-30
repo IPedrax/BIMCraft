@@ -193,6 +193,10 @@ impl App {
             "Temporary Isolate Category" => self.tempview_isolate(true),
             "Reset Temporary Hide/Isolate" => self.tempview_reset(),
             "Reveal Hidden Elements" => self.tempview_reveal(),
+            "Co-Work" => {
+                self.cowork_open();
+                true
+            }
             "Create Similar" => self.create_similar(),
             "Select All Instances" => self.select_instances(),
             // The codes no command has the label of, which are a dialog's: PY, RS and CK.

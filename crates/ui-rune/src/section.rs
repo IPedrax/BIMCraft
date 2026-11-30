@@ -56,6 +56,8 @@ pub struct Cut {
     pub lit: Option<Id>,
     /// Where Move began in the drawing plane (along the section's line, up), once its first point is picked.
     pub base: Option<(f64, f64)>,
+    /// What the others of a Co-Work session have selected or just changed, tinted in each one's colour.
+    pub theirs: Vec<(Id, Rgb)>,
     worker: Option<Latest<Request, Frame>>,
     asked: Option<Request>,
     /// Why the last picture could not be made.
@@ -85,6 +87,7 @@ impl Cut {
             followed: (0.0, 0.0),
             lit: None,
             base: None,
+            theirs: Vec::new(),
             worker: None,
             asked: None,
             error: None,
@@ -153,7 +156,13 @@ impl Cut {
             id,
             view: self.fitted.then(|| self.camera.view(self.size.0, self.size.1)),
             size: [side(self.size.0), side(self.size.1)],
-            tints: selected.iter().map(|id| (*id, SELECT)).chain(self.lit.filter(|h| !selected.contains(h)).map(|h| (h, HOVER))).collect(),
+            tints: self
+                .theirs
+                .iter()
+                .copied()
+                .chain(selected.iter().map(|id| (*id, SELECT)))
+                .chain(self.lit.filter(|h| !selected.contains(h)).map(|h| (h, HOVER)))
+                .collect(),
         };
         if self.asked.as_ref().is_some_and(|r| r.same(&request)) {
             return;

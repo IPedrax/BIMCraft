@@ -60,6 +60,7 @@ impl App {
         self.picked.clear();
         self.selection.clear();
         self.tempview = Default::default();
+        self.cowork_replaced();
         self.settle();
         self.message = None;
         self.dialogs.clear();
