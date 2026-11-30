@@ -97,19 +97,19 @@ impl Host for App {
 
     fn plugins_set_enabled(&mut self, id: &str, enabled: bool) -> Result<(), String> {
         self.plugin_host.set_enabled(id, enabled)?;
-        self.plugin_host.register(&mut self.session);
+        self.plugins_changed();
         Ok(())
     }
 
     fn plugins_permit(&mut self, id: &str, permission: &str, granted: bool) -> Result<(), String> {
         self.plugin_host.set_permission(id, permission, granted)?;
-        self.plugin_host.register(&mut self.session);
+        self.plugins_changed();
         Ok(())
     }
 
     fn plugins_refresh(&mut self) {
         self.plugin_host.refresh();
-        self.plugin_host.register(&mut self.session);
+        self.plugins_changed();
     }
 
     fn show_made(&mut self, id: Id) {

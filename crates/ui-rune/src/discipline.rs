@@ -17,6 +17,7 @@ pub mod codecheck;
 pub mod curtain;
 pub mod electrical;
 pub mod linkset;
+pub mod pluginpanel;
 pub mod plugins;
 pub mod pyaddins;
 pub mod quantities;

@@ -25,6 +25,8 @@ pub mod options;
 pub mod orbit;
 pub mod paint;
 pub mod paper;
+#[cfg(test)]
+pub(crate) mod plugin_fixture;
 pub mod profile;
 pub mod project;
 pub mod props;

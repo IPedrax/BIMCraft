@@ -1,7 +1,8 @@
 //! The plugins in the window: the folder read on a thread of its own when the window starts (so the first frame is not kept waiting for it), the
 //! result put into the session's command registry on the next frame, and what the Plugins dialog asks of them (`discipline/plugins.rs`). A plugin's
 //! function is a command of the session (`plugin:<plugin>:<function>`): Find lists it and runs it, and a reply with a `report` opens the report.
-//! After egui's `plugins.rs`; its ribbon tabs and palettes are not here. A child of `app` so it reaches the private fields.
+//! After egui's `plugins.rs`: the ribbon shows the tabs plugins declare (`plugin_tabs`, with a button for each panel), and a panel is a dialog (`discipline/pluginpanel.rs`),
+//! not a docked palette. A child of `app` so it reaches the private fields.
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, TryRecvError};
@@ -9,8 +10,9 @@ use std::sync::mpsc::{self, TryRecvError};
 use bimcraft_plugin::Plugins;
 
 use super::App;
-use crate::discipline::report;
-use crate::lang::tf;
+use crate::discipline::pluginpanel::PanelDialog;
+use crate::discipline::{Discipline, report};
+use crate::lang::{t, tf};
 
 impl App {
     /// Reads the plugin folder at `folder` on a thread of its own. The window comes up at once; the plugins are put in the session's registry in
@@ -32,7 +34,16 @@ impl App {
     pub fn use_plugins(&mut self, plugins: Plugins) {
         self.plugin_job = None;
         self.plugin_host = plugins;
+        self.plugins_changed();
+    }
+
+    /// The plugins changed (read, switched on or off, read again): their commands are put in the registry again and the ribbon's tabs are made again.
+    pub(super) fn plugins_changed(&mut self) {
         self.plugin_host.register(&mut self.session);
+        self.plugin_tabs = tabs_of(&self.plugin_host);
+        self.plugin_rev += 1;
+        // A tab that went leaves the ribbon on the last one there is.
+        self.tab = self.tab.min((crate::tools::TOOLS.len() + self.plugin_tabs.len()).saturating_sub(1));
     }
 
     /// Whether the folder is still being read, so frames keep coming.
@@ -62,18 +73,45 @@ impl App {
         }
     }
 
-    /// The functions of the plugins that are loaded, as Find lists them.
+    /// The functions and the panels of the plugins that are loaded, as Find lists them (a panel's id is `panel:<plugin>:<panel>`).
     pub fn plugin_functions(&self) -> Vec<crate::finder::PluginFn> {
         let loaded = self.plugin_host.plugins.iter().filter(|p| p.status.is_loaded());
-        loaded
-            .flat_map(|p| {
-                p.manifest.functions.iter().map(|f| crate::finder::PluginFn {
-                    id: bimcraft_plugin::command_id(&p.manifest.id, &f.id),
-                    label: f.label.clone(),
-                    plugin: p.manifest.name.clone(),
-                })
+        let functions = loaded.flat_map(|p| {
+            p.manifest.functions.iter().map(|f| crate::finder::PluginFn {
+                id: bimcraft_plugin::command_id(&p.manifest.id, &f.id),
+                label: f.label.clone(),
+                plugin: p.manifest.name.clone(),
             })
-            .collect()
+        });
+        let panels = self.plugin_host.panels().into_iter().map(|p| crate::finder::PluginFn {
+            id: format!("panel:{}:{}", p.plugin, p.id),
+            label: p.title,
+            plugin: p.plugin_name,
+        });
+        functions.chain(panels).collect()
+    }
+
+    /// What a button of a plugin does: opens the panel an id of the form `panel:<plugin>:<panel>` names, or runs the function.
+    pub fn press_plugin_button(&mut self, id: &str, label: &str) -> bool {
+        match id.strip_prefix("panel:").and_then(|rest| rest.split_once(':')) {
+            Some((plugin, panel)) => self.open_plugin_panel(plugin, panel),
+            None => self.run_plugin_function(id, label),
+        }
+    }
+
+    /// Opens a plugin's panel in a dialog: its `on_open` is called, and what it answers fills the widgets. False, and why in the status bar, when the
+    /// plugin has no such panel (it was switched off, or the folder read again).
+    pub fn open_plugin_panel(&mut self, plugin: &str, panel: &str) -> bool {
+        let Some(found) = self.plugin_host.panels().into_iter().find(|p| p.plugin == plugin && p.id == panel) else {
+            self.message = Some(t("The plugin's panel couldn't be shown").to_string());
+            return false;
+        };
+        self.close_menu();
+        self.dialogs.clear();
+        let mut dialog = Box::new(PanelDialog::new(found));
+        dialog.opened(self);
+        self.dialogs.discipline = Some(super::discipline::Open { dialog, open: None });
+        true
     }
 
     /// Runs a plugin's function as a click on it does, with no parameters: its reply's `report` is opened under the function's label. A report the
@@ -99,6 +137,25 @@ impl App {
         }
         true
     }
+}
+
+/// The ribbon's tabs of the loaded plugins, and the common Plugins tab with a button for each panel they declare.
+fn tabs_of(host: &Plugins) -> Vec<bimcraft_plugin::RibbonTab> {
+    use bimcraft_plugin::{RibbonCommand, RibbonPanel, RibbonTab};
+    let mut tabs = host.tabs();
+    let commands: Vec<RibbonCommand> = host
+        .panels()
+        .into_iter()
+        .map(|p| RibbonCommand { id: format!("panel:{}:{}", p.plugin, p.id), label: p.title, order: p.order })
+        .collect();
+    if !commands.is_empty() {
+        let panel = RibbonPanel { name: t("Panels").to_string(), commands };
+        match tabs.iter_mut().find(|tab| tab.name.is_none()) {
+            Some(common) => common.panels.push(panel),
+            None => tabs.push(RibbonTab { name: None, panels: vec![panel] }),
+        }
+    }
+    tabs
 }
 
 #[cfg(test)]

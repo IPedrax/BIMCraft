@@ -212,7 +212,7 @@ impl App {
                 self.open_discipline(kind);
             }
             Found::Plugin(id) => {
-                self.run_plugin_function(&id, &hit.label);
+                self.press_plugin_button(&id, &hit.label);
             }
         }
     }
