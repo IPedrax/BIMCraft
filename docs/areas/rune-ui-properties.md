@@ -164,7 +164,7 @@ ui/properties.rs    the palette: title, filter, type selector, groups   ui/prope
 the electrical group of a board and a circuit, the project's parameters, a sheet's title block, phasing, camera, section box, underlay,
 schedule fields, a site point's panel), the greyed rows of a group's member, several views picked in the browser, a field committing when it loses
 the keyboard (the kit's `TextInput` gives Enter only), the Framing drop-down's Type Properties button, `Apply` (a field commits on Enter, as in egui),
-and the layer sample beside a wall type. The Revit shortcuts wait for the shared registry.
+and the layer sample beside a wall type. Round 4 built none of these: it went to the dialogs and the scripts. The Revit shortcuts wait for the shared registry.
 
 ## Round 2: the Options Bar
 
@@ -258,7 +258,7 @@ keeps in its window crate is copied into each dialog's module (`ui-egui` is unto
   stringers, a centre stringer, finishes), the steps (begin and end with a riser), the finish edge and the materials, the eight dimension rules each a least and a most with a tick (off, the building
   code's number shows), how plans show it on the level below, its own and the level above (ten ways), the lines, fill, walk line symbols and cut mark. The sizes that do not apply to the construction
   are not sent, so switching back finds them again. OK sends all of it as one `type` command (the type changes everywhere it is used) and Apply keeps the dialog open. egui's little pictures of
-  the constructions and of the ways a stair shows in plan are not here, and a ramp type's page is not built. Opened from Find on a selected stair.
+  the constructions and of the ways a stair shows in plan are not here. Opened from Find on a selected stair (a ramp's page is round 4's).
 - **Edit Pattern** (`discipline/curtain.rs`): a curtain wall type's pattern, as egui's Edit Pattern window: the grid's columns and rows (a size each, add and remove, the fit and
   the justification), the borders and the corner mullion, which mullions run through, restarting the pattern at levels, the smallest panel, and the module and thickness it makes. egui draws the
   module to scale and a click picks a piece; here the pieces are three lists of check boxes (the panels, the vertical mullions, the horizontal ones, each named by its column letter and row number),
