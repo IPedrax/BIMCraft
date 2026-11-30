@@ -82,7 +82,8 @@ right-click: Show in Player, Remove Button (the same `Store::remove_button`, and
 Button).
 
 The **Script Automation** palette docks on the right the first time it opens (it starts closed, and a settings file from before
-it keeps it closed): a search, and a row for each script, its ▶ running it with its form's values (■ stops it). A row opens to
+it keeps it closed): the folder it reads, a search, and a row for each script, its ▶ running it with its form's values (■
+stops it) and a pencil opening the `.py` in the editor set in PyAddins > Python, or else the system's. A row opens to
 its description, its form, Advanced Settings (Button on the ribbon: the script's buttons, `Label — Panel`, or None; with
 one, it is chosen as the row opens, with several the list starts on New button; the chosen one fills Button label and
 Ribbon panel, and changing either by hand starts a new one; Make Button: a ribbon button of the form's values, in the panel

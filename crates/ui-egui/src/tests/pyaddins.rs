@@ -119,6 +119,7 @@ fn a_script_and_a_button_an_agent_writes_appear_as_they_come() {
     store.save("Row", ROW).unwrap();
     a_moment(&mut h);
     assert!(h.query_by_label("Row").is_some() || h.query_by_label("Row of Walls").is_some(), "the script is in the Player");
+    assert!(h.query_by_label("Edit Row").is_some(), "its row has the pencil that opens it in the editor");
     store.set_button(Button::from_json(&json!({"label": "Two Walls", "script": "Row", "panel": "Walls"})).unwrap()).unwrap();
     a_moment(&mut h);
     assert!(h.query_by_label("Two Walls").is_some(), "its button is on the tab");

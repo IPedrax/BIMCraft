@@ -253,6 +253,17 @@ fn disclosure(ui: &mut Ui, open: bool, label: &str) -> egui::Response {
     r
 }
 
+/// The edit button of a script's row: a pencil in the same tinted square as play, and the script's name for a screen
+/// reader.
+fn edit_script(ui: &mut Ui, label: &str) -> egui::Response {
+    let (rect, r) = ui.allocate_exact_size(vec2(22.0, 20.0), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    let fill = if r.hovered() { pal().select_fill } else { pal().select_fill.gamma_multiply(0.6) };
+    ui.painter().rect(rect, 3.0, fill, Stroke::new(1.0, pal().accent.gamma_multiply(0.5)), egui::StrokeKind::Inside);
+    crate::icons::paint(ui.painter(), Icon::Edit, egui::Rect::from_center_size(rect.center(), vec2(14.0, 14.0)), pal().accent_ink);
+    r.on_hover_text(t("Open the script in your editor"))
+}
+
 /// The play button of a script's row: a triangle in a tinted square, a square while it runs.
 fn play(ui: &mut Ui, running: bool, label: &str) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(vec2(22.0, 20.0), Sense::click());
@@ -610,6 +621,12 @@ impl BimApp {
                 toggle |= ui.add(egui::Label::new(RichText::new(title).color(pal().text)).sense(Sense::click()).truncate()).clicked();
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     toggle |= disclosure(ui, open, msg!("Settings")).clicked();
+                    if edit_script(ui, &tf("Edit {}", &[name])).clicked()
+                        && let Some(store) = &self.pyaddins.store
+                        && let Err(e) = store.edit(name)
+                    {
+                        self.status = Status { text: e, error: true };
+                    }
                     let label = if running { t("Stop") } else { t("Run") };
                     if play(ui, running, label).clicked() {
                         if running {
