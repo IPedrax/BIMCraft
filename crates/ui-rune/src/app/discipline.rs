@@ -125,6 +125,10 @@ impl Host for App {
         self.open_view(kind);
     }
 
+    fn pyaddin_buttons_changed(&mut self) {
+        self.reload_pyaddin_buttons();
+    }
+
     fn copy_text(&mut self, text: String) {
         self.clip_out = Some(text);
     }

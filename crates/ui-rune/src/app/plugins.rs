@@ -40,9 +40,13 @@ impl App {
     /// The plugins changed (read, switched on or off, read again): their commands are put in the registry again and the ribbon's tabs are made again.
     pub(super) fn plugins_changed(&mut self) {
         self.plugin_host.register(&mut self.session);
-        self.plugin_tabs = tabs_of(&self.plugin_host);
+        self.make_tabs();
+    }
+
+    /// The ribbon's tabs after the built-in ones: PyAddins', then each plugin's. A tab that went leaves the ribbon on the last one there is.
+    pub(super) fn make_tabs(&mut self) {
+        self.plugin_tabs = tabs_of(&self.plugin_host, &self.pyaddin_buttons);
         self.plugin_rev += 1;
-        // A tab that went leaves the ribbon on the last one there is.
         self.tab = self.tab.min((crate::tools::TOOLS.len() + self.plugin_tabs.len()).saturating_sub(1));
     }
 
@@ -91,8 +95,11 @@ impl App {
         functions.chain(panels).collect()
     }
 
-    /// What a button of a plugin does: opens the panel an id of the form `panel:<plugin>:<panel>` names, or runs the function.
+    /// What a button of the ribbon's extra tabs does: a PyAddins button (`pyaddin:…`), the panel an id of the form `panel:<plugin>:<panel>` names, or the function.
     pub fn press_plugin_button(&mut self, id: &str, label: &str) -> bool {
+        if let Some(what) = id.strip_prefix("pyaddin:") {
+            return self.press_pyaddin(what);
+        }
         match id.strip_prefix("panel:").and_then(|rest| rest.split_once(':')) {
             Some((plugin, panel)) => self.open_plugin_panel(plugin, panel),
             None => self.run_plugin_function(id, label),
@@ -140,7 +147,7 @@ impl App {
 }
 
 /// The ribbon's tabs of the loaded plugins, and the common Plugins tab with a button for each panel they declare.
-fn tabs_of(host: &Plugins) -> Vec<bimcraft_plugin::RibbonTab> {
+fn tabs_of(host: &Plugins, buttons: &[bimcraft_pyaddins::Button]) -> Vec<bimcraft_plugin::RibbonTab> {
     use bimcraft_plugin::{RibbonCommand, RibbonPanel, RibbonTab};
     let mut tabs = host.tabs();
     let commands: Vec<RibbonCommand> = host
@@ -155,6 +162,7 @@ fn tabs_of(host: &Plugins) -> Vec<bimcraft_plugin::RibbonTab> {
             None => tabs.push(RibbonTab { name: None, panels: vec![panel] }),
         }
     }
+    tabs.insert(0, super::pyaddins::tab_of(buttons));
     tabs
 }
 

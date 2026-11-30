@@ -153,6 +153,8 @@ pub trait Host {
     fn script_run(&mut self, text: &str) -> Result<Vec<Value>, String>;
     /// Shows the view an element is (a sheet, a section, a schedule, a reinforcement detail, a 3D view), as the browser's row does.
     fn show_made(&mut self, _id: Id) {}
+    /// The PyAddins folder was read again: the ribbon's buttons made of its scripts are read again too.
+    fn pyaddin_buttons_changed(&mut self) {}
 }
 
 /// A dialog described as data.

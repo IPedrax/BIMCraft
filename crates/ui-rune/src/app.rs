@@ -134,9 +134,12 @@ pub struct App {
     /// The plugins of the user's folder, put in the session's registry (`app/plugins.rs`), and the thread still reading them.
     pub plugin_host: bimcraft_plugin::Plugins,
     plugin_job: Option<std::sync::mpsc::Receiver<bimcraft_plugin::Plugins>>,
-    /// The ribbon's tabs the loaded plugins declare, with a button for each of their panels, and how many times they were made again.
+    /// The ribbon's tabs after the built-in ones: PyAddins' (with the buttons made of scripts) and the plugins' (with a button for each of their panels),
+    /// and how many times they were made again. The PyAddins folder the buttons are read from (`app/pyaddins.rs`).
     pub plugin_tabs: Vec<bimcraft_plugin::RibbonTab>,
     pub plugin_rev: u64,
+    pyaddin_store: Option<bimcraft_pyaddins::Store>,
+    pyaddin_buttons: Vec<bimcraft_pyaddins::store::Button>,
     pub paste_asked: Option<crate::clip::Mode>,
     pub pasting: Option<String>,
     /// The underlay of the plan shown, drawn through the camera, and whether it is over the plan's lines (`app/underlay.rs`).
@@ -234,8 +237,10 @@ impl App {
             clip_out: None,
             plugin_host: bimcraft_plugin::Plugins::empty(),
             plugin_job: None,
-            plugin_tabs: Vec::new(),
+            plugin_tabs: vec![pyaddins::tab_of(&[])],
             plugin_rev: 0,
+            pyaddin_store: None,
+            pyaddin_buttons: Vec::new(),
             paste_asked: None,
             pasting: None,
             underlaid: None,
@@ -816,6 +821,7 @@ mod menu;
 mod options;
 mod plugins;
 mod properties;
+mod pyaddins;
 mod reading;
 pub use options::Bar;
 pub use properties::Palette;

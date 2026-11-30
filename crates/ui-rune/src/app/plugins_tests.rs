@@ -71,13 +71,17 @@ fn a_plugin_declares_a_ribbon_tab_and_a_panel_and_the_panel_opens_in_a_dialog_it
     use crate::discipline::Host;
     let (plugins, dir) = crate::plugin_fixture::loaded("tabs", crate::plugin_fixture::ANSWER);
     let mut app = App::sample();
-    assert!(app.plugin_tabs.is_empty());
+    assert_eq!(app.plugin_tabs.len(), 1, "only the PyAddins tab until a plugin comes");
     let rev = app.plugin_rev;
     app.use_plugins(plugins);
     assert!(app.plugin_rev > rev, "the ribbon is made again");
     let names: Vec<String> = app.plugin_tabs.iter().map(|tab| tab.name.clone().unwrap_or_default()).collect();
-    assert_eq!(names, ["Areas", ""], "the plugin's own tab, then the common one that holds the buttons of its panels");
-    let button = &app.plugin_tabs[1].panels[0].commands[0];
+    assert_eq!(
+        names,
+        ["PyAddins", "Areas", ""],
+        "PyAddins', the plugin's own tab, then the common one that holds the buttons of its panels"
+    );
+    let button = &app.plugin_tabs[2].panels[0].commands[0];
     assert_eq!((button.id.as_str(), button.label.as_str()), ("panel:rooms:areas", "Area Summary"));
     let found = app.plugin_functions();
     assert!(found.iter().any(|f| f.id == "plugin:rooms:summary") && found.iter().any(|f| f.id == "panel:rooms:areas"), "Find lists both");
@@ -97,7 +101,7 @@ fn a_plugin_declares_a_ribbon_tab_and_a_panel_and_the_panel_opens_in_a_dialog_it
     app.set_tab(last);
     assert_eq!(app.tab, last, "a plugin tab can be the one open");
     assert!(app.plugins_set_enabled("rooms", false).is_ok());
-    assert!(app.plugin_tabs.is_empty() && app.plugin_functions().is_empty());
+    assert!(app.plugin_tabs.len() == 1 && app.plugin_functions().is_empty(), "the plugin's tabs are gone, PyAddins' stays");
     assert!(app.tab < crate::tools::TOOLS.len(), "the ribbon is back on a tab that is there");
     let _ = std::fs::remove_dir_all(dir);
 }
