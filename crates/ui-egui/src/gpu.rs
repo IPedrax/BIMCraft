@@ -181,6 +181,7 @@ struct UploadJob {
     device: wgpu::Device,
     queue: wgpu::Queue,
     vertex_bytes: u64,
+    share_corners: bool,
     room: Room,
     mesh: Arc<Mesh>,
 }
@@ -192,7 +193,8 @@ struct UploadDone {
 
 fn build_upload(job: UploadJob, cancel: &crate::view_worker::Cancel) -> Option<UploadDone> {
     let guard = scopes(&job.device);
-    let uploaded = Gpu::make_uploaded(&job.device, &job.queue, job.vertex_bytes, job.room, &job.mesh, &|| cancel.cancelled());
+    let uploaded =
+        Gpu::make_uploaded(&job.device, &job.queue, (job.vertex_bytes, job.share_corners), job.room, &job.mesh, &|| cancel.cancelled());
     let caught = caught(guard);
     if cancel.cancelled() {
         return None;
@@ -228,14 +230,65 @@ const KINDS: [Kind; 3] = [Kind::Own, Kind::Wires, Kind::Dots];
 /// One kind of it, in as many buffers as it takes, each but the last holding `per` items of `stride` bytes.
 struct Store {
     buffers: Vec<Option<wgpu::Buffer>>,
+    /// Where a buffer's corners are shared ([`share_corners`]), each corner's index into it, in its place.
+    indices: Vec<Option<wgpu::Buffer>>,
+    /// What each buffer takes on the card, once it has been made (0 before): no more than [`Store::bytes_of`] says before.
+    sizes: Vec<u64>,
     per: u64,
     count: u64,
     stride: u64,
+    /// Whether the corners its triangles share are held once.
+    share: bool,
 }
 
 impl Store {
+    fn new(per: u64, count: u64, stride: u64, share: bool) -> Store {
+        Store { buffers: Vec::new(), indices: Vec::new(), sizes: Vec::new(), per, count, stride, share }
+    }
+
+    /// What buffer `k` takes on the card: as made, or before it is, the most it may.
     fn bytes_of(&self, k: usize) -> u64 {
-        self.count.saturating_sub(k as u64 * self.per).min(self.per) * self.stride
+        match self.sizes.get(k) {
+            Some(&size) if size > 0 => size,
+            _ => self.count.saturating_sub(k as u64 * self.per).min(self.per) * self.stride,
+        }
+    }
+
+    /// That buffer `k` takes `size` on the card, made.
+    fn sized(&mut self, k: usize, size: u64) {
+        if self.sizes.len() <= k {
+            self.sizes.resize(k + 1, 0);
+        }
+        if let Some(slot) = self.sizes.get_mut(k) {
+            *slot = size;
+        }
+    }
+
+    /// Buffer `k` put in its place (none where it isn't held), and what it takes.
+    fn set(&mut self, k: usize, held: Option<Held>) {
+        for list in [&mut self.buffers, &mut self.indices] {
+            if list.len() <= k {
+                list.resize_with(k + 1, || None);
+            }
+        }
+        if self.sizes.len() <= k {
+            self.sizes.resize(k + 1, 0);
+        }
+        let (buffer, indices) = match held {
+            Some(Held { buffer, indices, size }) => {
+                if let Some(slot) = self.sizes.get_mut(k) {
+                    *slot = size;
+                }
+                (Some(buffer), indices)
+            }
+            None => (None, None),
+        };
+        if let Some(slot) = self.buffers.get_mut(k) {
+            *slot = buffer;
+        }
+        if let Some(slot) = self.indices.get_mut(k) {
+            *slot = indices;
+        }
     }
 
     /// The buffers items `r` lie in.
@@ -261,15 +314,40 @@ struct WireStream {
     done: usize,
 }
 
-/// The bytes of buffer `k` of a kind held `per` to a buffer, as the card reads them.
-fn store_bytes(mesh: &Mesh, kind: Kind, k: usize, per: usize, cancelled: &(dyn Fn() -> bool + Sync)) -> Result<Words, Hold> {
+/// A buffer's bytes as the card reads them, and where its corners are shared, each corner's index into them.
+struct Packed {
+    bytes: Words,
+    indices: Option<Words>,
+}
+
+impl Packed {
+    /// What it takes on the card.
+    fn size(&self) -> u64 {
+        (self.bytes.len() + self.indices.as_ref().map_or(0, Vec::len)) as u64
+    }
+}
+
+/// Buffer `k` of a kind held `per` to a buffer, as the card reads it: the triangles drawn of their own with the corners they
+/// share held once where `share` says.
+fn store_bytes(
+    mesh: &Mesh,
+    kind: Kind,
+    (k, per): (usize, usize),
+    share: bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Result<Packed, Hold> {
     let stop = "3D upload was cancelled";
     let mut bytes = Words::new();
     let range = |len: usize| (k * per).min(len)..((k + 1) * per).min(len);
     match kind {
         Kind::Own => {
             let part = mesh.vertices.get(range(mesh.vertices.len())).unwrap_or_default();
-            return pack_vertices(part, cancelled).ok_or_else(|| Hold::Failed(stop.into()));
+            let bytes = pack_vertices(part, cancelled).ok_or_else(|| Hold::Failed(stop.into()))?;
+            return if share {
+                share_corners(bytes, cancelled).ok_or_else(|| Hold::Failed(stop.into()))
+            } else {
+                Ok(Packed { bytes, indices: None })
+            };
         }
         // From the origin so that f32 holds them.
         Kind::Wires => {
@@ -298,8 +376,58 @@ fn store_bytes(mesh: &Mesh, kind: Kind, k: usize, per: usize, cancelled: &(dyn F
             }
         }
     }
-    Ok(bytes)
+    Ok(Packed { bytes, indices: None })
 }
+
+/// `bytes`, corners of [`STRIDE`] bytes, with each that repeats within a run of [`SHARED_RUN`] held once, and each corner's
+/// index (a word) into them; as they are where that takes no less. None when `cancelled`. A corner is shared only with one
+/// equal to it to the byte, so each triangle the card draws is drawn from the bytes it was, flat values (taken from a
+/// triangle's first corner) and all. The runs are gone through on several threads, each put in its place.
+fn share_corners(bytes: Words, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Packed> {
+    let stride = STRIDE as usize;
+    // A word indexes no more corners than this.
+    if bytes.len() / stride > u32::MAX as usize {
+        return Some(Packed { bytes, indices: None });
+    }
+    let run = |part: &[u8]| -> Option<(Words, Vec<u32>)> {
+        if cancelled() {
+            return None;
+        }
+        let mut seen: std::collections::HashMap<&[u8], u32> = std::collections::HashMap::with_capacity(part.len() / stride);
+        let (mut once, mut indices) = (Words::new(), Vec::with_capacity(part.len() / stride));
+        for corner in part.chunks_exact(stride) {
+            let next = (once.len() / stride) as u32;
+            let i = *seen.entry(corner).or_insert(next);
+            if i == next {
+                once.extend_from_slice(corner);
+            }
+            indices.push(i);
+        }
+        Some((once, indices))
+    };
+    let parts: Vec<(Words, Vec<u32>)> = if bytes.len() >= 4 * SHARED_RUN * stride {
+        use rayon::prelude::*;
+        bytes.par_chunks(SHARED_RUN * stride).map(run).collect::<Option<_>>()?
+    } else {
+        bytes.chunks(SHARED_RUN * stride).map(run).collect::<Option<_>>()?
+    };
+    let corners = bytes.len() / stride;
+    let held: usize = parts.iter().map(|(once, _)| once.len()).sum();
+    if held + corners * 4 >= bytes.len() {
+        return Some(Packed { bytes, indices: None });
+    }
+    let (mut once, mut indices) = (Words::with_capacity(held), Words::with_capacity(corners * 4));
+    for (part, local) in parts {
+        let first = u32::try_from(once.len() / stride).ok()?;
+        once.extend_from_slice(&part);
+        indices.extend(local.iter().flat_map(|i| first.saturating_add(*i).to_ne_bytes()));
+    }
+    Some(Packed { bytes: once, indices: Some(indices) })
+}
+
+/// How many corners in a row [`share_corners`] looks for repeats among: a triangle's are next to those it shares them with,
+/// so a longer run finds hardly more (40.5% of the 10-storey tower's corners held either way).
+const SHARED_RUN: usize = 3 * 4096;
 
 /// Vertices as the card reads them, [`STRIDE`] bytes each; none when `cancelled`. Many are packed a run at a time on several
 /// threads, each run into its own place, so the bytes are those packed one after another.
@@ -331,23 +459,35 @@ fn pack_vertices(part: &[Vertex], cancelled: &(dyn Fn() -> bool + Sync)) -> Opti
     Some(bytes)
 }
 
-/// `bytes`, on the card in a buffer of its own, with `held` bytes there already.
-fn hold(device: &wgpu::Device, queue: &wgpu::Queue, bytes: &[u8], held: u64, full_at: Option<u64>) -> Result<wgpu::Buffer, Hold> {
-    let size = bytes.len() as u64;
+/// A buffer of a [`Store`] on the card: its bytes, the indices of its corners where they are shared, and what both take.
+struct Held {
+    buffer: wgpu::Buffer,
+    indices: Option<wgpu::Buffer>,
+    size: u64,
+}
+
+/// `packed`, on the card in a buffer of its own (and its indices in another), with `held` bytes there already.
+fn hold(device: &wgpu::Device, queue: &wgpu::Queue, packed: &Packed, held: u64, full_at: Option<u64>) -> Result<Held, Hold> {
+    let size = packed.size();
     if full_at.is_some_and(|at| held + size > at) {
         return Err(Hold::Full);
     }
     let guard = scopes(device);
-    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("bimcraft-3d-held"),
-        size,
-        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    queue.write_buffer(&buffer, 0, bytes);
+    let made = |bytes: &[u8], usage: wgpu::BufferUsages| {
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("bimcraft-3d-held"),
+            size: bytes.len() as u64,
+            usage: usage | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        queue.write_buffer(&buffer, 0, bytes);
+        buffer
+    };
+    let buffer = made(&packed.bytes, wgpu::BufferUsages::VERTEX);
+    let indices = packed.indices.as_ref().map(|i| made(i, wgpu::BufferUsages::INDEX));
     queue.submit([]);
     match out_of_memory(guard) {
-        Ok(false) => Ok(buffer),
+        Ok(false) => Ok(Held { buffer, indices, size }),
         Ok(true) => Err(Hold::Full),
         Err(e) => Err(Hold::Failed(e)),
     }
@@ -396,9 +536,7 @@ impl Uploaded {
                 continue;
             };
             let size = store.bytes_of(k);
-            if let Some(slot) = self.store_mut(kind).buffers.get_mut(k) {
-                *slot = None;
-            }
+            self.store_mut(kind).set(k, None);
             self.held -= size;
             return true;
         }
@@ -419,24 +557,25 @@ impl Uploaded {
         if !matches!(store.buffers.get(k), Some(None)) {
             return Ok(true);
         }
-        let (size, per) = (store.bytes_of(k), store.per as usize);
+        let (per, share) = (store.per as usize, store.share);
+        // Made first, so the room it is given is what it takes.
+        let packed = store_bytes(mesh, kind, (k, per), share, &|| false).map_err(|e| match e {
+            Hold::Failed(e) => e,
+            Hold::Full => TOO_LITTLE.to_string(),
+        })?;
+        let size = packed.size();
+        self.store_mut(kind).sized(k, size);
         let keeping = |n: Kind, m: usize| (n, m) == (kind, k) || keep(n, m);
         while self.held + size > self.room {
             if !self.let_go(&keeping) {
                 return Ok(false);
             }
         }
-        let bytes = store_bytes(mesh, kind, k, per, &|| false).map_err(|e| match e {
-            Hold::Failed(e) => e,
-            Hold::Full => TOO_LITTLE.to_string(),
-        })?;
         loop {
-            match hold(device, queue, &bytes, self.held, full_at) {
-                Ok(buffer) => {
-                    if let Some(slot) = self.store_mut(kind).buffers.get_mut(k) {
-                        *slot = Some(buffer);
-                    }
-                    self.held += size;
+            match hold(device, queue, &packed, self.held, full_at) {
+                Ok(held) => {
+                    self.held += held.size;
+                    self.store_mut(kind).set(k, Some(held));
                     return Ok(true);
                 }
                 Err(Hold::Full) => {
@@ -493,6 +632,9 @@ pub struct Gpu {
     adapter: String,
     /// The most bytes of vertices in one buffer.
     pub(crate) vertex_bytes: u64,
+    /// Whether the corners triangles share are held once ([`share_corners`]); off only to test that the picture is the same,
+    /// and to measure what it saves.
+    pub(crate) share_corners: bool,
     /// Whether what a view can't see is left out ([`Mesh::visible`]); off only to test that the picture is the same, and to
     /// measure what it saves.
     pub(crate) cull: bool,
@@ -1094,6 +1236,7 @@ impl Gpu {
             texture: None,
             adapter: String::new(),
             vertex_bytes: VERTEX_BUFFER,
+            share_corners: true,
             cull: true,
             budget: FRAME_TRIANGLES,
             card_bytes: u64::MAX,
@@ -1218,6 +1361,7 @@ impl Gpu {
                 device: self.device.clone(),
                 queue: self.queue.clone(),
                 vertex_bytes: self.vertex_bytes,
+                share_corners: self.share_corners,
                 room: self.room(),
                 mesh: Arc::clone(mesh),
             };
@@ -1641,7 +1785,14 @@ impl Gpu {
                         for (k, part) in spans(up.vertices.per, range.start as u64..range.end as u64) {
                             if let Some(Some(buffer)) = up.vertices.buffers.get(k) {
                                 pass.set_vertex_buffer(0, buffer.slice(..));
-                                pass.draw(part, 0..1);
+                                // Where its corners are shared, the same corners through their indices.
+                                match up.vertices.indices.get(k) {
+                                    Some(Some(indices)) => {
+                                        pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
+                                        pass.draw_indexed(part, 0, 0..1);
+                                    }
+                                    _ => pass.draw(part, 0..1),
+                                }
                             }
                         }
                     }
@@ -1881,14 +2032,14 @@ impl Gpu {
         }
         self.mesh = None;
         let room = self.room();
-        self.mesh = Some(Self::make_uploaded(&self.device, &self.queue, self.vertex_bytes, room, mesh, &|| false)?);
+        self.mesh = Some(Self::make_uploaded(&self.device, &self.queue, (self.vertex_bytes, self.share_corners), room, mesh, &|| false)?);
         Ok(())
     }
 
     fn make_uploaded(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        vertex_bytes: u64,
+        (vertex_bytes, share_corners): (u64, bool),
         room: Room,
         mesh: &Arc<Mesh>,
         cancelled: &(dyn Fn() -> bool + Sync),
@@ -1909,26 +2060,31 @@ impl Gpu {
         let (mut held, mut most) = (0u64, room.bytes);
         let limit = vertex_bytes.min(device.limits().max_buffer_size);
         let mut fill = |kind: Kind, count: usize, per: u64, stride: u64| -> Result<Store, String> {
-            let mut store = Store { buffers: Vec::new(), per, count: count as u64, stride };
+            let mut store = Store::new(per, count as u64, stride, share_corners && kind == Kind::Own);
             for k in 0..count.div_ceil(per as usize) {
                 if cancelled() {
                     return Err("3D upload was cancelled".into());
                 }
-                let size = store.bytes_of(k);
-                if held + size > most {
-                    store.buffers.push(None);
+                // Made first, so what it takes is known, held or not.
+                let packed = match store_bytes(mesh, kind, (k, per as usize), store.share, cancelled) {
+                    Ok(packed) => packed,
+                    Err(Hold::Failed(e)) => return Err(e),
+                    Err(Hold::Full) => return Err(TOO_LITTLE.into()),
+                };
+                store.sized(k, packed.size());
+                if held + packed.size() > most {
+                    store.set(k, None);
                     continue;
                 }
-                let made =
-                    store_bytes(mesh, kind, k, per as usize, cancelled).and_then(|bytes| hold(device, queue, &bytes, held, room.full_at));
+                let made = hold(device, queue, &packed, held, room.full_at);
                 match made {
-                    Ok(buffer) => {
-                        store.buffers.push(Some(buffer));
-                        held += size;
+                    Ok(one) => {
+                        held += one.size;
+                        store.set(k, Some(one));
                     }
                     Err(Hold::Full) => {
                         most = held;
-                        store.buffers.push(None);
+                        store.set(k, None);
                     }
                     Err(Hold::Failed(e)) => return Err(e),
                 }
@@ -2296,6 +2452,81 @@ mod tests {
         let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
         assert_eq!([word(28), word(32), word(36)], [0x00ab_cdef, 7, 9], "a colour, its owner and its plane");
         assert_eq!(word(40 + 28), TEXTURED | 5, "a texture, its colour left out");
+    }
+
+    /// Corners that repeat within a run are held once, and each corner's index finds its own bytes: where none repeat, the
+    /// corners stay as they are, as indices would only add to them.
+    #[test]
+    fn corners_that_repeat_are_held_once_and_each_index_finds_its_own() {
+        let v = |x: f32, plane: u32| Vertex {
+            position: [x, 0.0, 0.0],
+            normal: [0.0, 0.0, 1.0],
+            face: [0.0, 0.0, 1.0],
+            color: 0x0080_8080,
+            owner: 1,
+            plane,
+            tex: 0,
+        };
+        // Quads of two triangles, each sharing two corners; the third quad's on another plane, so nothing of it is shared
+        // with the first.
+        let mut corners = Vec::new();
+        for (x, plane) in [(0.0, 1), (10.0, 1), (0.0, 2)] {
+            let [a, b, c, d] = [v(x, plane), v(x + 1.0, plane), v(x + 2.0, plane), v(x + 3.0, plane)];
+            corners.extend([a, b, c, a, c, d]);
+        }
+        let bytes = pack_vertices(&corners, &|| false).unwrap();
+        let shared = share_corners(bytes.clone(), &|| false).unwrap();
+        let indices = shared.indices.as_ref().expect("shared");
+        assert_eq!(shared.bytes.len(), 12 * STRIDE as usize, "each corner once");
+        assert_eq!(indices.len(), corners.len() * 4);
+        let stride = STRIDE as usize;
+        for (k, i) in indices.as_chunks::<4>().0.iter().enumerate() {
+            let i = u32::from_ne_bytes(*i) as usize;
+            assert_eq!(shared.bytes[i * stride..(i + 1) * stride], bytes[k * stride..(k + 1) * stride], "corner {k}");
+        }
+        assert!(shared.size() < bytes.len() as u64);
+        // Nothing repeats: as it was.
+        let lone: Vec<Vertex> = (0..9).map(|k| v(k as f32, 1)).collect();
+        let bytes = pack_vertices(&lone, &|| false).unwrap();
+        let kept = share_corners(bytes.clone(), &|| false).unwrap();
+        assert!(kept.indices.is_none() && kept.bytes == bytes);
+        assert!(share_corners(bytes, &|| true).is_none(), "abandoned");
+    }
+
+    /// The card draws from corners held once exactly the bytes it draws from each triangle's own, in less: whole and split
+    /// across buffers, seen through and in hidden line.
+    #[test]
+    fn corners_held_once_draw_the_bytes_of_each_triangle_s_own_in_less() {
+        let Some(mut own) = headless() else { return };
+        let Some(mut shared) = headless() else { return };
+        let Some(mut split) = headless() else { return };
+        own.share_corners = false;
+        split.vertex_bytes = STRIDE * 3 * 25;
+        let mut s = with_copies();
+        for step in ["shaded", "seen through", "hidden line"] {
+            match step {
+                "seen through" => {
+                    s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"walls": {"transparency": 50}}})).unwrap();
+                }
+                "hidden line" => {
+                    s.execute("visual_style", &serde_json::json!({"style": "hidden_line"})).unwrap();
+                }
+                _ => {}
+            }
+            let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+            let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+            let cam = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+            let tints = [(mesh.owners[0].id, Rgb(0, 120, 215))];
+            for gpu in [&mut own, &mut shared, &mut split] {
+                gpu.draw(&mesh, &cam, &tints, PAPER).unwrap();
+                gpu.wait();
+            }
+            assert_eq!(read(&own), read(&shared), "{step}");
+            assert_eq!(read(&own), read(&split), "{step}, split");
+            assert!(split.mesh.as_ref().unwrap().vertices.buffers.len() > 3, "{step}: split");
+            assert_eq!(own.holding(), mesh.vertices.len() as u64 * STRIDE, "{step}: each corner its own");
+            assert!(shared.holding() * 4 < own.holding() * 3, "{step}: {} against {}", shared.holding(), own.holding());
+        }
     }
 
     fn sample() -> Session {
@@ -3268,7 +3499,10 @@ floor {}"#,
         let seen = chunks(&mesh.visible(&near));
         let all = (mesh.vertices.len() as u64 * STRIDE).div_ceil(CHUNK);
         assert!((seen.len() as u64) < all, "{} of {all} buffers seen", seen.len());
-        let room = seen.len() as u64 * CHUNK;
+        // What those buffers take on the card, their corners shared.
+        let per = (CHUNK / STRIDE) as usize;
+        let room: u64 = seen.iter().map(|k| store_bytes(&mesh, Kind::Own, (*k as usize, per), true, &|| false).ok().unwrap().size()).sum();
+        assert!(room < seen.len() as u64 * CHUNK, "shared, they take less");
         small.card_bytes = room;
         // Past what it holds, standing in, at first; moving a little each frame, and the card bringing in what the view wants.
         let moved = |i: u32| Camera { azimuth: near.azimuth + f64::from(i) * 1e-6, ..near };
