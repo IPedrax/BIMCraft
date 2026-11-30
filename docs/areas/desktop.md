@@ -205,8 +205,12 @@ Scale (RE, `scale.rs`) is `Tool::Scale(Step)`: `Choose` while its popup asks how
 percentage and the length from one use to the next), `Base(factor)` waiting for the point that stays, `First` and `Second(a)` for
 the two points (snapped through `found`, Shift squaring the second, a line and its length following the cursor), and
 `Length(a, b)` while the popup at the second click asks the length they come to. It starts only in a plan, a ceiling plan, a
-section or an elevation and with something selected it takes (`bimcraft_core::scale::scalable`; `BimApp::scale_refused` says
-why not), and runs the core's `scale_elements` in the view's own terms, so a section's detail lines scale by its along and up.
+section or an elevation and with something selected it takes (`bimcraft_core::scale::scalable`, and in a plan or a ceiling plan
+`scale::in_plan`'s model elements too: `BimApp::scale_takes`; `BimApp::scale_refused` says why not), and runs the core's
+`scale_elements` in the view's own terms, so a section's detail lines scale by its along and up; a section sends only its
+annotation, since its points aren't a plan's. In a plan the model elements are laid out bigger or smaller at their heights:
+walls, runs, grids and sketched elements scaled, families, columns, doors and windows (with their walls) going where their
+points go at their own size, stairs and ramps moved whole, section and elevation lines scaled as grids, so Scale makes a whole floor plan bigger.
 The plan's preview draws what it scales grown about the point (`ghost_of` with the factor, the percentage's at the cursor, the
 length's as typed). What the core leaves out goes in the status bar, each with why. The 3D view and sheets show nothing it
 takes, so it says so there.
