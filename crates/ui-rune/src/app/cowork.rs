@@ -363,7 +363,7 @@ impl App {
             // The shared AI chat is not in this window yet: a guest's message is told so, the rest is no news here.
             Happened::ChatSay { peer, .. } => {
                 if let Some(Live::Host(h)) = &self.cowork.live {
-                    h.refuse(peer, &t("The shared AI chat is not in this window yet"));
+                    h.refuse(peer, t("The shared AI chat is not in this window yet"));
                 }
                 return false;
             }
@@ -453,7 +453,7 @@ impl App {
         Presence {
             view: on_screen(m, self.view),
             cursor: self.cowork.pointer.filter(|(k, _)| Some(*k) == drawn).map(|(_, p)| p),
-            zoom: plan.then(|| (self.camera.cx, self.camera.cy, self.camera.scale)),
+            zoom: plan.then_some((self.camera.cx, self.camera.cy, self.camera.scale)),
             camera: self.orbit.camera.filter(|_| matches!(self.view, ViewKind::View3D(_))).map(|c| Look::of(&c)),
             selection: self.selection.iter().take(MAX_SELECTION).filter_map(|id| m.elements.guid(*id)).collect(),
         }

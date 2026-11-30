@@ -172,9 +172,9 @@ fn outside_part(s: &App, k: &Kit, rows: &mut Vec<El>) {
         .on_submit(|s: &mut App, _: &mut Tx| s.cowork_join())
         .build(k)
         .key("cowork-address-box");
-    rows.push(line(k, &t("Your name:"), name));
-    rows.push(line(k, &t("Code:"), code));
-    rows.push(line(k, &t("Address:"), address));
+    rows.push(line(k, t("Your name:"), name));
+    rows.push(line(k, t("Code:"), code));
+    rows.push(line(k, t("Address:"), address));
     if let (Some(digits), true) = (&c.shown, c.joining.is_some()) {
         let said =
             bimcraft_i18n::msg!("Asking the host to let you in. Read out these digits: the host lets you in only if they see the same: {}");

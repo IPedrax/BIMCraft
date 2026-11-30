@@ -26,8 +26,11 @@ pub fn pointers(at: &[((f32, f32), Rgb)]) -> Painted {
     Painted { shape, pieces, skipped: 0 }
 }
 
+/// Where one person in a 3D view looks from, what they look at (when it can be drawn) and their colour.
+pub type Eye = ((f32, f32), Option<(f32, f32)>, Rgb);
+
 /// For each person in a 3D view, a dot where their eye is and, when it can be drawn, a dashed line to what they look at.
-pub fn eyes(each: &[((f32, f32), Option<(f32, f32)>, Rgb)]) -> Painted {
+pub fn eyes(each: &[Eye]) -> Painted {
     let mut shape = Shape::new();
     let mut pieces = 0;
     for &(eye, target, c) in each {
