@@ -631,7 +631,8 @@ other_files(
         &[],
         "{id, sketch?: [[[x,y],[x,y]],…]} redraws a floor's, a ceiling's, a roof's footprint's or a shaft's outline and its \
          holes (a floor's or a ceiling's openings, a roof's courtyards; a shaft has none) as a sketch, all at once (see \
-         `sketch`); a roof's gable edges stay gables where the new footprint has the same edge. Without `sketch`, gives the \
+         `sketch`); a roof's gable edges stay gables where the new footprint has the same edge, and its edges without a \
+         slope stay without one there. Without `sketch`, gives the \
          outline and holes it has now, as the lines to edit. The line a Pick Walls placed in the window's sketch remembers its \
          wall and face while that sketch is open, never in the project: a command gives every line by its coordinates, and \
          `floor`'s `outline` takes their place. The outline must be simple, as `floor` says; a line that \
@@ -1376,7 +1377,7 @@ other_files(
         "roof",
         ui_msg!("Roof"),
         &[],
-        "{level?, boundary?: [[x,y],…], courtyards?: [[[x,y],…],…] | sketch?: [[[x,y],[x,y]],…], slope?, slopes?: [degrees, …], overhang?, gables?: [edge, …], gable?, offset?, \
+        "{level?, boundary?: [[x,y],…], courtyards?: [[[x,y],…],…] | sketch?: [[[x,y],[x,y]],…], slope?, slopes?: [degrees, …], overhang?, gables?: [edge, …], no_slope?: [edge, …], gable?, offset?, \
          extrusion?, openings?: [[[x,y],…],…], join?, type?} a roof on `level` (by default the one above the lowest), its \
          base `offset` mm above it. Over the walls of the level below, `overhang` mm (500) past their faces; over an explicit \
          `boundary` or `sketch`, eaves `overhang` mm (0) beyond the drawn wall line, the base at it. Round any `courtyards` \
@@ -1384,7 +1385,10 @@ other_files(
          default each loop of them standing free inside, joined to none of the outer ones and with no room in it): flat \
          at `slope` 0, else every edge sloping up at `slope` degrees (30), hips, valleys and ridges where the slopes meet, \
          but the edges in `gables` (edge i runs from point i to the next, the courtyards' edges numbered on after the \
-         boundary's) left upright, gable ends; `gable` leaves a rectangle's short ends upright. `slopes`: a slope in \
+         boundary's) left upright, gable ends; `gable` leaves a rectangle's short ends upright; `no_slope` names the edges \
+         that raise no slope of their own (edge i runs from point i to the next, the courtyards' numbered on after the \
+         boundary's): the surface ends at them and the slopes that meet them give their height, level where those are, as a \
+         shed's high edge; an edge is a gable or without a slope, not both. `slopes`: a slope in \
          degrees (up to 75) for each edge, numbered as `gables` are, 0 for an edge that takes `slope`; none, every edge \
          does; the eaves stay level and an edge in `gables` stays upright whatever its slope. A `sketch` line may carry \
          a `slope` for the edges along it. Or with `extrusion` {line: \
@@ -15508,6 +15512,7 @@ fn roof(s: &mut Session, p: &Value) -> R {
         overhang,
         gable: flag(c, p, "gable")?,
         gables: shaped(c, p, "gables", "a list of edge numbers")?.unwrap_or_default(),
+        no_slope: shaped(c, p, "no_slope", "a list of edge numbers")?.unwrap_or_default(),
         slopes: shaped(c, p, "slopes", "a list of degrees, one for each edge")?.unwrap_or_default(),
         offset: num(c, p, "offset")?.unwrap_or(0.0),
         openings: rings(c, p, "openings")?.unwrap_or_default(),
@@ -15625,6 +15630,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
         overhang: f,
         gable: false,
         gables: vec![0, 2],
+        no_slope: Vec::new(),
         slopes: Vec::new(),
         offset: eave - model.elevation(level),
         openings: Vec::new(),
@@ -15864,7 +15870,14 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         Element::Shaft(_) if !r.holes.is_empty() => return Err(bad(c, "a shaft is one outline with no holes in it")),
         Element::Shaft(sh) => Element::Shaft(Shaft { boundary: r.outer, sketch: lines, ..sh }),
         Element::Roof(old) => {
-            let mut new = Roof { boundary: r.outer, courtyards: r.holes, gables: Vec::new(), sketch: unslope(&lines), ..old.clone() };
+            let mut new = Roof {
+                boundary: r.outer,
+                courtyards: r.holes,
+                gables: Vec::new(),
+                no_slope: Vec::new(),
+                sketch: unslope(&lines),
+                ..old.clone()
+            };
             // A slope stays with its edge too, where the edge stays or is cut in two; the lines may say it instead.
             let was: Vec<((P2, P2), f64)> = old.edges().enumerate().map(|(i, e)| (e, old.slopes.get(i).copied().unwrap_or(0.0))).collect();
             new.slopes = slopes_of_edges(&new, &lines, &was);
@@ -15876,6 +15889,14 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
                 |(a, b): (P2, P2), (c, d): (P2, P2)| (a.dist(c) <= TOL && b.dist(d) <= TOL) || (a.dist(d) <= TOL && b.dist(c) <= TOL);
             let kept: Vec<(P2, P2)> = old.edges().enumerate().filter(|(i, _)| old.gables.contains(i)).map(|(_, e)| e).collect();
             new.gables = new.edges().enumerate().filter(|(_, e)| kept.iter().any(|k| same(*k, *e))).map(|(i, _)| i).collect();
+            // An edge without a slope stays without one where it lies along an old one, either way round, cut in two or not.
+            let kept_no: Vec<(P2, P2)> = old.edges().enumerate().filter(|(i, _)| old.no_slope.contains(i)).map(|(_, e)| e).collect();
+            new.no_slope = new
+                .edges()
+                .enumerate()
+                .filter(|(_, (a, b))| kept_no.iter().any(|k| sketch::along(&[k.0, k.1], *a, *b)))
+                .map(|(i, _)| i)
+                .collect();
             Element::Roof(new)
         }
         _ => return Err(bad(c, format!("{id} isn't a floor, a ceiling, a roof's footprint or a shaft"))),
