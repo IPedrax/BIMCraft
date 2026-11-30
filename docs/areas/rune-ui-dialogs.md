@@ -269,6 +269,10 @@ Fast-forwarded onto `IPedrax-Test/Rune-GUI` (8ad388468, the three round 4 branch
 
 **Reload From** in Manage Links is a `Cell::Open` on each row that has a reload: `reload_from` for a BIMCraft or IFC link, the kind's own reload with the file given (`reload_cad`, `reload_mesh` with `from`, `reload_image`) for the others, as egui does; an imported drawing or picture takes a file in its place too.
 
+**Map System** (`discipline/mapsystem.rs`, Find: Map System) is the map tab of egui's Location window as a dialog of its own, over the `location` command: a search box asks EPSG's systems (`crs::search`) and the places (`places::find`, each with the systems it uses, the first tagged Recommended), a system picked is the active location's `crs` and one picked under a place also types that place's latitude and longitude, Clear takes the map system away, and Place sends the typed latitude and longitude through the map system (`location` with `latitude` and `longitude`, which refuses without one). The Locations manager stays as it was; its `crs` box is still typed.
+
+**Fill Pattern Lines** (`discipline/patternlines.rs`, Find: Fill Pattern Lines) is egui's Edit Lines: a pattern is picked, each family of lines is a row of four boxes (angle, origin x and y, spacing) with Delete, Add Line adds a whole line, and Apply sends the pattern's `lines` (`fill_pattern`). A family's dashes and shift are kept from the pattern, which egui's dialog is not (it offers Edit Lines only for whole lines).
+
 **Building Codes**, in the slices of Round 4 (the numbers are that list's):
 
 - **2, base and amendments.** A tab for a discipline lists the codes there are (`m.codes.all`) and the ones held. The Base code list sets one (`building_code` with `set`, and the amendments that still stand over it), Add amendment lays another over the base or over one held, and Remove takes one away with the ones that stood over it. The order added is the order they win, the last first; the order cannot be changed here.
@@ -279,10 +283,10 @@ Fast-forwarded onto `IPedrax-Test/Rune-GUI` (8ad388468, the three round 4 branch
 **Not done.**
 
 - Building Codes slice 4: tables, the rooms' kinds and cards (`codes/tree.rs`) are shown as text, not edited; an amendment's own rules (`amend`); delete one of the project's own codes (`delete`); the findings window a Properties sign opens.
-- The Coordinates dial, world map and map-system picker, and Fill Patterns' drawn preview and line editor: they are drawn widgets (a dial, a map, a pattern) and the dialogs framework has no canvas.
+- The Coordinates dial and world map, and Fill Patterns' drawn preview: they are drawn widgets (a dial, a map, a pattern) and the dialogs framework has no canvas. The map's job is done by typing latitude and longitude in Map System, the dial's by the Locations manager's angle box.
 - Grid snapping and Guide style in Snaps: Rune has no background grid and no drawn guides in any branch; they are the views' (`background_grid.rs` is the core's).
 - The shortcuts LS, NS and XS (Reload, New Script, Stop) are the properties' PyAddins; the viewing codes VV, VG, HH, HI, HR and RH are the views'.
 
 **Signatures.** `Cell::Open` is a new variant of `Cell` (a `match` on a cell needs an arm), `Discipline::picked` is a new defaulted method, and `Foot` has a new field (`Foot::new` fills it; a literal without `..Foot::new(..)` needs it). `linkset::reload_of` has a third argument (private).
 
-New messages first written here: Quantities, Reload From…, Files of this kind, Base code, Amendment, Add amendment, New amendment, Create, Save as, Save, A name, Code, Library, Project, Yes, Nothing changed, Reset Section, Apply, Overview, Region preset, Site and Climate, Import…, Export All…, Exported, Name the amendment first, Name the code first, {} is not a number.
+New messages first written here: Map System, Fill Pattern Lines, Search, Clear, Place, Latitude, Longitude, Place by latitude and longitude, Find a map system, Recommended, Systems, Pattern, A solid fill has no lines., The project has no fill patterns., Quantities, Reload From…, Files of this kind, Base code, Amendment, Add amendment, New amendment, Create, Save as, Save, A name, Code, Library, Project, Yes, Nothing changed, Reset Section, Apply, Overview, Region preset, Site and Climate, Import…, Export All…, Exported, Name the amendment first, Name the code first, {} is not a number.

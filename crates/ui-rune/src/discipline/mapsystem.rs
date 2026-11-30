@@ -192,7 +192,7 @@ impl Discipline for MapSystem {
             "clear" => {
                 self.locate(json!({"crs": ""}), host);
             }
-            "place" => match (self.degrees(1, &t("Latitude")), self.degrees(2, &t("Longitude"))) {
+            "place" => match (self.degrees(1, t("Latitude")), self.degrees(2, t("Longitude"))) {
                 (Ok(latitude), Ok(longitude)) => {
                     self.locate(json!({"latitude": latitude, "longitude": longitude}), host);
                 }

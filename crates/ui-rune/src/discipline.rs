@@ -18,6 +18,7 @@ pub mod curtain;
 pub mod electrical;
 pub mod linkset;
 pub mod mapsystem;
+pub mod patternlines;
 pub mod plugins;
 pub mod pyaddins;
 pub mod quantities;
@@ -240,6 +241,8 @@ pub enum Kind {
     ManageLinks,
     /// Manage > Project Location > Map System.
     MapSystem,
+    /// Manage > Fill Patterns > Edit Lines.
+    PatternLines,
     RampType,
     RunScript,
     PyAddins,
@@ -248,7 +251,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 18] = [
+    pub const ALL: [Kind; 19] = [
         Kind::Reinforce,
         Kind::Materials,
         Kind::SteelList,
@@ -262,6 +265,7 @@ impl Kind {
         Kind::BuildingCodes,
         Kind::ManageLinks,
         Kind::MapSystem,
+        Kind::PatternLines,
         Kind::RampType,
         Kind::RunScript,
         Kind::PyAddins,
@@ -286,6 +290,7 @@ impl Kind {
             Kind::BuildingCodes => "Building Codes",
             Kind::ManageLinks => "Manage Links",
             Kind::MapSystem => "Map System",
+            Kind::PatternLines => "Fill Pattern Lines",
             Kind::RampType => "Ramp Type",
             Kind::RunScript => "Run Script",
             Kind::PyAddins => "PyAddins",
@@ -312,6 +317,7 @@ impl Kind {
             | Kind::TechnicalStandards
             | Kind::ManageLinks
             | Kind::MapSystem
+            | Kind::PatternLines
             | Kind::RampType
             | Kind::Plugins => "",
         }
@@ -362,6 +368,7 @@ impl Kind {
             Kind::BuildingCodes => Ok(Box::new(codecheck::CodeCheck::open())),
             Kind::ManageLinks => Ok(Box::new(linkset::LinkSet::open())),
             Kind::MapSystem => Ok(Box::new(mapsystem::MapSystem::open(m))),
+            Kind::PatternLines => patternlines::PatternLines::open(m).map(|s| Box::new(s) as Box<dyn Discipline>),
             Kind::RampType => ramptype::RampType::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
             Kind::RunScript => Ok(Box::new(script::Script::open())),
             Kind::Plugins => Ok(Box::new(plugins::PluginsDialog::new())),
