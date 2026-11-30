@@ -151,3 +151,31 @@ fn opening_a_view_closes_the_plans_right_click_menu() {
     assert!(app.open_view(section));
     assert!(app.tooling.menu.is_none(), "the menu is the plan's, so it does not stay over another view");
 }
+
+#[test]
+fn a_length_being_typed_is_given_up_when_another_view_opens_even_a_plan() {
+    let mut app = App::sample();
+    let level = app.level.expect("a level");
+    app.set_tool("wall");
+    app.picked.push(P2(1.0, 1.0));
+    assert!(app.type_text("4000") && app.status().contains("4000"), "typed: {}", app.status());
+    assert!(app.open_view(ViewKind::Ceiling(level)));
+    assert!(app.typed.is_empty(), "the digits were for the points of the plan before");
+    assert!(!app.status().contains("4000"), "and the status bar does not keep reading them: {}", app.status());
+    assert_eq!(app.tool, Some("wall"), "a ceiling plan is a plan, so the tool stays in hand");
+}
+
+#[test]
+fn a_tool_in_hand_is_put_down_when_a_view_that_is_not_a_plan_opens() {
+    let mut app = App::sample();
+    app.set_tool("wall");
+    assert_eq!(app.bar.tool, Some("wall"), "the Options Bar is the wall's");
+    app.picked.push(P2(1.0, 1.0));
+    assert!(app.type_text("4000"));
+    let section = first_of(&app, "Sections (Building Section)");
+    assert!(app.open_view(section));
+    assert_eq!((app.tool, app.bar.tool), (None, None), "no tool is lit over a section, and the bar goes with it");
+    assert!(app.landing.is_none() && app.typed.is_empty(), "nothing of the wall tool is left: {}", app.status());
+    app.set_level(app.level.expect("a level"));
+    assert_eq!(app.tool, None, "a plan opened again does not bring it back");
+}

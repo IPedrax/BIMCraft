@@ -66,3 +66,20 @@ fn a_door_stands_in_the_wall_under_the_pointer_and_nowhere_else_and_a_column_tak
     assert!(element(m, &s, "beam", level, far, near).is_none(), "another tool stands as a line, not here");
     assert!(element(m, &s, "column", level, P2(f64::NAN, 0.0), near).is_none());
 }
+
+#[test]
+fn a_structural_column_and_a_footing_stand_where_their_commands_can_make_them() {
+    let mut app = App::sample();
+    let level = app.level.expect("a level");
+    let s = Settings::default();
+    let at = P2(20000.0, 20000.0);
+    for (tool, command) in [("structural_column", "structural_column"), ("footing", "footing")] {
+        let made = app.session.execute(command, &json!({"at": [at.0, at.1], "level": level}));
+        let shown = element(&app.session.model, &s, tool, level, at, 100.0);
+        assert_eq!(shown.is_some(), made.is_ok(), "{tool}: the ghost is there when a click would make one: {made:?}");
+        if let Some(e) = shown {
+            assert!(matches!(e, Element::StructuralColumn(_) | Element::Footing(_)), "{tool}: {e:?}");
+        }
+        assert!(element(&app.session.model, &s, tool, level, P2(f64::NAN, 0.0), 100.0).is_none(), "{tool}: a point that is no number");
+    }
+}

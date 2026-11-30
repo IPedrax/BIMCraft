@@ -1,7 +1,8 @@
 //! PyAddins' Player: the user's Python scripts (`bimcraft_pyaddins`), each with a form of what its `main` asks for, run in the user's own Python in
 //! a process of its own, which changes the model only through commands (checked, one undo step for the whole run). Pick a script, fill its form,
 //! Run; what it prints and how it ended are shown under it, and Stop ends it. Closing the dialog stops a run (the process is killed when it is
-//! dropped). egui's `pyaddins.rs` is the model; its ribbon buttons made of scripts, the Python and editor settings dialog and New Script are not here.
+//! dropped). egui's `pyaddins.rs` is the model. The dialog has three pages: the player, New Script (a name, and a script to start from) and the Python and editor
+//! settings (with the agent skill's install). The ribbon's buttons made of scripts run a script from the window's own state (`App::run_pyaddin_button`, `app/pyaddins.rs`).
 
 use bimcraft_core::engine::Mark;
 use bimcraft_core::ids::Id;
@@ -19,8 +20,51 @@ use crate::lang::{t, tf};
 /// The place of the list of scripts; the list of input `i` is `INPUT + i`.
 const SCRIPTS: usize = 0;
 const INPUT: usize = 1;
+/// The boxes that are not a script's inputs: the new script's name, the path to Python and the editor.
+const NAME: usize = 10_000;
+const PYTHON: usize = 10_001;
+const EDITOR: usize = 10_002;
 /// The most lines of a run's log the dialog shows.
 const SHOWN: usize = 200;
+
+/// What a new script starts as (egui's, which reads every kind of field the Player makes).
+const TEMPLATE: &str = r#""""Dummy script: every kind of field the Player makes, to copy from. It changes nothing."""
+__title__ = "Dummy Script"
+from typing import Annotated, Literal
+
+import bimcraft as bc
+
+
+def main(dummy_level: bc.Level,
+         dummy_wall_type: Annotated[str, bc.Library("type:wall")],
+         dummy_dropdown: Literal["Dummy A", "Dummy B", "Dummy C"] = "Dummy A",
+         dummy_text_field: str = "Dummy text",
+         dummy_number: Annotated[int, bc.Range(1, 10)] = 3,
+         dummy_length: bc.Length = 1000,
+         dummy_checkbox: bool = True,
+         dummy_selection: bc.Selection = bc.SELECTION):
+    """Dummy script: prints what each dummy field was given, and changes nothing.
+
+    dummy_level: a dummy list of the project's levels
+    dummy_wall_type: a dummy list of the project's wall types
+    dummy_dropdown: a dummy list of choices written in the script
+    dummy_text_field: dummy text
+    dummy_number: a dummy whole number, from 1 to 10
+    dummy_length: a dummy length, typed in the project's units, given in millimetres
+    dummy_checkbox: a dummy yes or no
+    dummy_selection: the dummy elements: what is selected
+    """
+    print("Dummy level:", dummy_level)
+    print("Dummy wall type:", dummy_wall_type)
+    print("Dummy dropdown:", dummy_dropdown)
+    print("Dummy text field:", dummy_text_field)
+    print("Dummy number:", dummy_number)
+    print("Dummy length:", dummy_length, "mm")
+    print("Dummy checkbox:", dummy_checkbox)
+    print("Dummy selection:", len(dummy_selection), "elements")
+    walls = bc.query(category="wall", level=dummy_level)
+    return "Dummy script ran: %d walls on %s, nothing changed" % (len(walls), dummy_level)
+"#;
 
 /// `wall_type` as a person reads it: Wall Type.
 fn spoken(name: &str) -> String {
@@ -44,6 +88,16 @@ struct Running {
 /// How a run ended: what `main` returned, or why it failed.
 type Ended = Result<Option<String>, String>;
 
+/// What the dialog shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Page {
+    Player,
+    /// New Script: the name of the script to make.
+    Naming,
+    /// The Python and editor settings, and the agent skill.
+    Settings,
+}
+
 /// What a script's form holds: the text typed for each input, which checks are on, and the choice of each list.
 struct Form {
     edits: Vec<TextEdit>,
@@ -66,6 +120,14 @@ pub struct PyAddins {
     log: Vec<(String, bool)>,
     result: Option<(String, Ended)>,
     error: Option<String>,
+    page: Page,
+    name_edit: TextEdit,
+    python_edit: TextEdit,
+    editor_edit: TextEdit,
+    /// The Python the settings find: what it is, or why there is none.
+    found: Option<Result<String, String>>,
+    /// What installing the skill said.
+    skill: Option<Result<String, String>>,
 }
 
 impl PyAddins {
@@ -82,6 +144,12 @@ impl PyAddins {
             log: Vec::new(),
             result: None,
             error: None,
+            page: Page::Player,
+            name_edit: TextEdit::new(""),
+            python_edit: TextEdit::new(""),
+            editor_edit: TextEdit::new(""),
+            found: None,
+            skill: None,
         };
         d.reload(m);
         d
@@ -178,7 +246,8 @@ impl PyAddins {
     }
 
     /// Run: the form's values checked against what `main` asks for, and the script started in Python.
-    fn start(&mut self, host: &mut dyn Host) {
+    /// Runs the script chosen with the values of its form, or with `given` (a button's inputs, by name) in place of the form.
+    fn start_with(&mut self, host: &mut dyn Host, given: Option<Map<String, Value>>) {
         self.error = None;
         if self.running.is_some() {
             self.error = Some(t("A script is running: stop it first.").to_string());
@@ -187,9 +256,15 @@ impl PyAddins {
         let (Some(store), Some(name)) = (self.store.clone(), self.current.and_then(|i| self.names.get(i)).cloned()) else { return };
         let started = (|| {
             let Some(Ok(d)) = &self.described else { return Err(t("The script cannot be run until it is read.").to_string()) };
-            let Some(form) = &self.form else { return Err(t("The script cannot be run until it is read.").to_string()) };
+            let given = match given {
+                Some(given) => given,
+                None => {
+                    let Some(form) = &self.form else { return Err(t("The script cannot be run until it is read.").to_string()) };
+                    self.given(host.model(), d, form)?
+                }
+            };
             let selection: Vec<Id> = host.selection().to_vec();
-            let values = inputs::resolve(&d.inputs, &self.given(host.model(), d, form)?, &selection)?;
+            let values = inputs::resolve(&d.inputs, &given, &selection)?;
             let run = Run::start(&store.python()?, &store.client()?, &store.path(&name)?, &values, &selection, None)?;
             Ok::<_, String>(run)
         })();
@@ -203,23 +278,80 @@ impl PyAddins {
             Err(why) => self.error = Some(why),
         }
     }
-}
 
-impl Discipline for PyAddins {
-    fn title(&self) -> String {
-        t("PyAddins").to_string()
+    /// A ribbon button pressed: the script it names is chosen and run with the inputs the button keeps. Why not, in the dialog's error line.
+    pub fn run_button(&mut self, script: &str, inputs: &Map<String, Value>, host: &mut dyn Host) {
+        match self.names.iter().position(|n| n == script) {
+            Some(at) => {
+                self.current = Some(at);
+                self.describe(host.model());
+                self.start_with(host, Some(inputs.clone()));
+            }
+            None => self.error = Some(tf("There is no script `{}`.", &[script])),
+        }
     }
 
-    fn about(&self) -> String {
-        t("Your Python scripts, each with a form of what it asks for, run on the model in your own Python. A script changes the model only through commands, as one undo step.")
-            .to_string()
+    /// What New Script suggests: Dummy Script, or the first Dummy Script 2, 3… not taken.
+    fn free_name(&self) -> String {
+        let base = t("Dummy Script").to_string();
+        let taken = |n: &str| self.names.iter().any(|s| s.eq_ignore_ascii_case(n));
+        (1..1000).map(|i| if i == 1 { base.clone() } else { format!("{base} {i}") }).find(|n| !taken(n)).unwrap_or(base)
     }
 
-    fn width(&self) -> f32 {
-        760.0
+    /// Makes the script named in the box from the template, and chooses it. A name that is taken, or cannot name a script, is the error line.
+    fn create(&mut self, m: &Model) {
+        let name = typed(&self.name_edit).trim().to_string();
+        let made = self.store.clone().ok_or_else(|| t("There is no PyAddins folder.").to_string()).and_then(|store| {
+            if store.path(&name)?.exists() {
+                return Err(tf("There is a script named {} already.", &[&name]));
+            }
+            store.save(&name, TEMPLATE)
+        });
+        match made {
+            Ok(_) => {
+                self.page = Page::Player;
+                self.reload(m);
+                self.current = self.names.iter().position(|n| *n == name);
+                self.describe(m);
+            }
+            Err(why) => self.error = Some(why),
+        }
     }
 
-    fn sections(&self) -> Vec<Section> {
+    /// The Python and editor settings page, opened on what the folder keeps.
+    fn open_settings(&mut self) {
+        let setting = |key: &str| self.store.as_ref().and_then(|s| s.setting(key)).unwrap_or_default();
+        let (python, editor) = (setting("python"), setting("editor"));
+        self.python_edit = TextEdit::new(python);
+        self.editor_edit = TextEdit::new(editor);
+        self.skill = None;
+        self.look_for_python();
+        self.page = Page::Settings;
+    }
+
+    /// Which Python the settings find now.
+    fn look_for_python(&mut self) {
+        self.found = Some(match &self.store {
+            Some(store) => store.python().map(|p| p.label()),
+            None => Err(t("There is no PyAddins folder.").to_string()),
+        });
+    }
+
+    /// The settings typed, kept in the folder. False, with the error line, when they cannot be written.
+    fn save_settings(&mut self) -> bool {
+        let Some(store) = &self.store else { return false };
+        let kept =
+            store.set_python(Some(&typed(&self.python_edit))).and_then(|()| store.set_setting("editor", Some(&typed(&self.editor_edit))));
+        match kept {
+            Ok(()) => true,
+            Err(why) => {
+                self.error = Some(why);
+                false
+            }
+        }
+    }
+
+    fn player_sections(&self) -> Vec<Section> {
         let mut out = vec![Section::new("", vec![vec![Cell::text(t("Script:"), 80.0), Cell::Pick { pick: SCRIPTS, width: 320.0 }]])];
         if self.names.is_empty() {
             out.push(Section::new(t("No scripts in the folder."), Vec::new()));
@@ -266,12 +398,92 @@ impl Discipline for PyAddins {
         out
     }
 
+    /// The Python and editor settings, and the agent skill.
+    fn settings_sections(&self) -> Vec<Section> {
+        let found = match &self.found {
+            Some(Ok(label)) => label.clone(),
+            Some(Err(why)) => why.clone(),
+            None => String::new(),
+        };
+        let mut python = vec![
+            vec![Cell::text(
+                t("Scripts run in your own Python, 3.9 or newer: BIMCraft has none of its own. Leave the path empty to use the one found."),
+                700.0,
+            )],
+            vec![Cell::text(found, 700.0)],
+            vec![Cell::text(t("Path to Python"), 140.0), Cell::field(PYTHON, t("Path to Python"), "python3", 460.0)],
+            vec![
+                Cell::text(t("Editor"), 140.0),
+                Cell::field(EDITOR, t("Editor"), t("the system's editor for Python, else for text"), 460.0),
+            ],
+        ];
+        if let Some(store) = &self.store {
+            python.push(vec![Cell::text(tf("Scripts are kept in {}", &[&store.dir.display().to_string()]), 700.0)]);
+        }
+        let home = bimcraft_pyaddins::skill::home();
+        let installed = home.as_deref().is_some_and(bimcraft_pyaddins::skill::installed);
+        let mut agents = vec![vec![Cell::text(
+            t("Claude Code and Codex write PyAddins for you with BIMCraft's skill: install it, then give the agent BIMCraft's tools."),
+            700.0,
+        )]];
+        match &self.skill {
+            Some(Ok(text)) => agents.extend(text.lines().map(|l| vec![Cell::text(l, 700.0)])),
+            Some(Err(why)) => agents.push(vec![Cell::text(why.clone(), 700.0)]),
+            None if installed => agents.push(vec![Cell::text(t("The skill is installed."), 700.0)]),
+            None => {}
+        }
+        agents.push(vec![Cell::text(t("Then, in a terminal, with the window started as bimcraft --control 0:"), 700.0)]);
+        for c in bimcraft_pyaddins::skill::mcp_commands(&bimcraft_pyaddins::skill::cli_beside()) {
+            agents.push(vec![Cell::text(c, 700.0)]);
+        }
+        vec![Section::new(t("Python"), python), Section::new(t("AI agents"), agents)]
+    }
+}
+
+impl Discipline for PyAddins {
+    fn title(&self) -> String {
+        t("PyAddins").to_string()
+    }
+
+    fn about(&self) -> String {
+        t("Your Python scripts, each with a form of what it asks for, run on the model in your own Python. A script changes the model only through commands, as one undo step.")
+            .to_string()
+    }
+
+    fn width(&self) -> f32 {
+        760.0
+    }
+
+    fn sections(&self) -> Vec<Section> {
+        match self.page {
+            Page::Player => self.player_sections(),
+            Page::Naming => vec![Section::new(
+                t("New Script"),
+                vec![
+                    vec![Cell::text(t("A new script starts as a copy of the template, to change in your editor."), 640.0)],
+                    vec![Cell::text(t("Name:"), 80.0), Cell::field(NAME, t("Name"), "", 320.0)],
+                ],
+            )],
+            Page::Settings => self.settings_sections(),
+        }
+    }
+
     fn edit(&self, i: usize) -> Option<&TextEdit> {
-        self.form.as_ref()?.edits.get(i)
+        match i {
+            NAME => Some(&self.name_edit),
+            PYTHON => Some(&self.python_edit),
+            EDITOR => Some(&self.editor_edit),
+            _ => self.form.as_ref()?.edits.get(i),
+        }
     }
 
     fn edit_mut(&mut self, i: usize) -> Option<&mut TextEdit> {
-        self.form.as_mut()?.edits.get_mut(i)
+        match i {
+            NAME => Some(&mut self.name_edit),
+            PYTHON => Some(&mut self.python_edit),
+            EDITOR => Some(&mut self.editor_edit),
+            _ => self.form.as_mut()?.edits.get_mut(i),
+        }
     }
 
     fn choice(&self, pick: usize) -> Option<Choice> {
@@ -304,7 +516,44 @@ impl Discipline for PyAddins {
                     *c = !*c;
                 }
             }
-            "run" => self.start(host),
+            "run" => self.start_with(host, None),
+            "new" => {
+                if self.running.is_none() {
+                    self.error = None;
+                    self.name_edit = TextEdit::new(self.free_name());
+                    self.page = Page::Naming;
+                }
+            }
+            "create" => self.create(host.model()),
+            "python" => {
+                if self.running.is_none() {
+                    self.error = None;
+                    self.open_settings();
+                }
+            }
+            // Saved, and the script chosen read again by the Python now set.
+            "save" => {
+                if self.save_settings() {
+                    self.page = Page::Player;
+                    self.describe(host.model());
+                }
+            }
+            "find" => {
+                if self.save_settings() {
+                    self.look_for_python();
+                }
+            }
+            "skill" => {
+                if let Some(home) = bimcraft_pyaddins::skill::home() {
+                    self.skill = Some(bimcraft_pyaddins::skill::install(&home).map(|written| {
+                        written.iter().map(|(agent, file)| format!("{agent}: {}", file.display())).collect::<Vec<_>>().join("\n")
+                    }));
+                }
+            }
+            "back" => {
+                self.error = None;
+                self.page = Page::Player;
+            }
             "stop" => {
                 if let Some(r) = &mut self.running {
                     r.run.stop();
@@ -314,6 +563,8 @@ impl Discipline for PyAddins {
                 if self.running.is_none() {
                     self.error = None;
                     self.reload(host.model());
+                    // The ribbon's buttons are read from the same folder.
+                    host.pyaddin_buttons_changed();
                 }
             }
             "edit" => {
@@ -370,8 +621,27 @@ impl Discipline for PyAddins {
 
     fn foot(&self) -> Vec<Foot> {
         let running = self.running.is_some();
+        match self.page {
+            Page::Naming => return vec![Foot::new("create", t("Create"), true), Foot::new("back", t("Cancel"), false)],
+            Page::Settings => {
+                let home = bimcraft_pyaddins::skill::home();
+                let installed = home.as_deref().is_some_and(bimcraft_pyaddins::skill::installed);
+                return vec![
+                    Foot {
+                        on: home.is_some(),
+                        ..Foot::new("skill", t(if installed { "Reinstall Skill" } else { "Install Skill" }), false)
+                    },
+                    Foot::new("find", t("Find Again"), false),
+                    Foot::new("back", t("Cancel"), false),
+                    Foot::new("save", t("OK"), true),
+                ];
+            }
+            Page::Player => {}
+        }
         let ready = !running && matches!((&self.described, &self.form), (Some(Ok(_)), Some(_)));
         vec![
+            Foot { on: !running, ..Foot::new("new", t("New Script"), false) },
+            Foot { on: !running && self.store.is_some(), ..Foot::new("python", t("Python"), false) },
             Foot { on: !running, ..Foot::new("reload", t("Reload"), false) },
             Foot { on: self.current.is_some(), ..Foot::new("edit", t("Edit Script"), false) },
             Foot { on: running, ..Foot::new("stop", t("Stop"), false) },
@@ -381,6 +651,9 @@ impl Discipline for PyAddins {
     }
 
     fn notes(&self) -> Vec<String> {
+        if self.page != Page::Player {
+            return Vec::new();
+        }
         let mut out: Vec<String> = Vec::new();
         if let Some(r) = &self.running {
             out.push(tf("Running {}…", &[&r.script]));

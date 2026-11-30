@@ -105,6 +105,7 @@ pub const SPECS: &[Spec] = &[
     spec("component", "component", Kind::Family { kinds: &[] }),
     spec("roof", "roof", Kind::Anywhere),
     spec("floor", "floor", Kind::Anywhere),
+    spec("floor_structural", "floor", Kind::Anywhere),
     spec("ceiling", "ceiling", Kind::Point { key: "point" }),
     spec("stair", "stair", Kind::Span { from: "start", to: "end" }),
     spec("ramp", "ramp", Kind::Span { from: "start", to: "end" }),
@@ -123,6 +124,20 @@ pub const SPECS: &[Spec] = &[
     spec("switch", "component", Kind::Family { kinds: &[Category::Switch] }),
     spec("lighting", "component", Kind::Family { kinds: &[Category::Lighting] }),
     spec("cable_tray", "cable_tray", RUN),
+    spec("pipe_fitting", "component", Kind::Family { kinds: &[Category::PipeFitting] }),
+    spec("pipe_accessory", "component", Kind::Family { kinds: &[Category::PipeAccessory] }),
+    spec("equipment", "component", Kind::Family { kinds: &[Category::Equipment] }),
+    spec("wire", "wire", RUN),
+    spec("air_terminal", "component", Kind::Family { kinds: &[Category::AirTerminal] }),
+    spec("down_conductor", "down_conductor", RUN),
+    spec("earthing", "component", Kind::Family { kinds: &[Category::Earthing] }),
+    spec("ground_conductor", "ground_conductor", RUN),
+    spec("inspection_box", "component", Kind::Family { kinds: &[Category::InspectionBox] }),
+    spec("data_outlet", "component", Kind::Family { kinds: &[Category::DataOutlet] }),
+    spec("voice_outlet", "component", Kind::Family { kinds: &[Category::VoiceOutlet] }),
+    spec("rack", "component", Kind::Family { kinds: &[Category::Rack] }),
+    spec("patch_panel", "component", Kind::Family { kinds: &[Category::PatchPanel] }),
+    spec("cabling", "cabling", RUN),
     spec("move", "move", Kind::Shift),
     spec("copy", "copy", Kind::Shift),
     spec("rotate", "rotate", Kind::Turn),
@@ -407,6 +422,8 @@ pub fn advance(spec: &Spec, ctx: &Ctx, points: &[P2]) -> Step {
             let params = match spec.command {
                 // A roof stands on the level above the walls it covers, as the Roof tool of the egui window puts it.
                 "roof" => json!({"level": m.level_above(ctx.level).unwrap_or_else(|| m.guid(ctx.level))}),
+                // Floor: Structural is the same slab, made as one that carries load.
+                _ if spec.id == "floor_structural" => json!({"level": ctx.level, "structural": true}),
                 _ => json!({"level": ctx.level}),
             };
             run(spec, params, Chain::No)

@@ -132,3 +132,69 @@ fn a_script_that_fails_says_why_and_its_commands_are_one_undo_step() {
     assert!(app.message.as_deref().is_some_and(|m| m.starts_with("fails:")), "{:?}", app.message);
     assert_eq!(app.session.model.elements.len(), before);
 }
+
+fn foot_actions(d: &PyAddins) -> Vec<&'static str> {
+    d.foot().iter().map(|f| f.action).collect()
+}
+
+#[test]
+fn new_script_makes_a_script_from_the_template_and_chooses_it_and_a_name_taken_or_bad_is_refused_on_its_page() {
+    let mut app = App::sample();
+    let (_folder, store) = Folder::new(&[("Alpha", "print(1)\n")]);
+    let mut d = PyAddins::open(Some(store.clone()), &app.session.model);
+    assert_eq!(d.press("new", 0, &mut app), Outcome::Keep);
+    assert_eq!(d.sections()[0].title, "New Script");
+    assert_eq!(d.edit(NAME).map(|e| e.text.as_str()), Some("Dummy Script"), "it suggests a name");
+    assert_eq!(foot_actions(&d), ["create", "back"]);
+    d.press("create", 0, &mut app);
+    assert!(d.error().is_none(), "{:?}", d.error());
+    assert!(store.scripts().iter().any(|s| s.name == "Dummy Script"), "it is in the folder");
+    assert!(store.read("Dummy Script").is_ok_and(|code| code.contains("__title__")), "made of the template");
+    assert_eq!(d.page, Page::Player);
+    assert_eq!(d.current.and_then(|i| d.names.get(i)).map(String::as_str), Some("Dummy Script"), "and chosen");
+
+    d.press("new", 0, &mut app);
+    assert_eq!(d.edit(NAME).map(|e| e.text.as_str()), Some("Dummy Script 2"), "the suggestion moves on from a name taken");
+    d.name_edit = TextEdit::new("Dummy Script");
+    d.press("create", 0, &mut app);
+    assert!(d.error().is_some_and(|e| e.contains("already")), "{:?}", d.error());
+    d.name_edit = TextEdit::new("../evil");
+    d.press("create", 0, &mut app);
+    assert!(d.error().is_some_and(|e| e.contains("can't name")), "{:?}", d.error());
+    assert_eq!(d.page, Page::Naming, "the page stays, with the reason");
+    d.press("back", 0, &mut app);
+    assert_eq!((d.page, d.error().is_none()), (Page::Player, true));
+    assert_eq!(store.scripts().len(), 2, "nothing else was made");
+}
+
+#[test]
+fn the_python_page_keeps_the_path_and_the_editor_in_the_folder_and_find_again_looks_with_them() {
+    let mut app = App::sample();
+    let (_folder, store) = Folder::new(&[]);
+    let mut d = PyAddins::open(Some(store.clone()), &app.session.model);
+    d.press("python", 0, &mut app);
+    assert_eq!(d.sections()[0].title, "Python");
+    assert!(d.found.is_some(), "it looked for a Python on the way in");
+    assert_eq!(foot_actions(&d), ["skill", "find", "back", "save"]);
+    if let Some(e) = d.edit_mut(PYTHON) {
+        *e = TextEdit::new("/no/such/python");
+    }
+    if let Some(e) = d.edit_mut(EDITOR) {
+        *e = TextEdit::new("myeditor");
+    }
+    d.press("find", 0, &mut app);
+    assert_eq!((store.setting("python").as_deref(), store.setting("editor").as_deref()), (Some("/no/such/python"), Some("myeditor")));
+    assert!(matches!(d.found, Some(Err(_))), "a path that is no Python is said: {:?}", d.found);
+    assert_eq!(d.page, Page::Settings, "Find Again stays on the page");
+    d.press("save", 0, &mut app);
+    assert_eq!(d.page, Page::Player);
+    d.press("python", 0, &mut app);
+    assert_eq!(d.edit(EDITOR).map(|e| e.text.as_str()), Some("myeditor"), "the page opens on what was kept");
+    assert_eq!(d.edit(PYTHON).map(|e| e.text.as_str()), Some("/no/such/python"));
+    d.press("back", 0, &mut app);
+    // Without a folder there is nothing to keep, and the dialog says so.
+    let mut none = PyAddins::open(None, &app.session.model);
+    none.press("python", 0, &mut app);
+    assert!(matches!(none.found, Some(Err(_))));
+    assert!(!none.save_settings(), "no folder, nothing kept");
+}

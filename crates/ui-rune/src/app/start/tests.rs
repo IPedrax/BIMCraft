@@ -2,6 +2,9 @@
 //! opened or saved put first in the recent files, and a refusal kept for the dialog.
 
 use super::*;
+use crate::clip::Mode;
+use bimcraft_core::geom::P2;
+use bimcraft_core::model::Element;
 
 fn folder(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("rune-start-{}-{name}", std::process::id()));
@@ -86,5 +89,33 @@ fn a_template_is_added_to_the_list_and_taken_out_again_and_the_file_it_names_sta
     assert!(app.dialogs.start.as_ref().is_some_and(|d| d.templates.is_empty() && d.error.is_none()));
     assert!(file.is_file(), "taking a template out of the list leaves its file");
     assert!(app.start_remove_template(7), "an entry that is not there changes nothing");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_paste_waiting_and_a_length_typed_do_not_outlive_the_project_they_were_begun_in() {
+    let dir = folder("pending");
+    let file = dir.join("house.bimc");
+    assert!(App::sample().save_as(file.clone()));
+    for name in ["the sample house", "New", "a recent file", "the topbar's Open"] {
+        let mut app = App::sample();
+        let wall = app.session.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Wall(_)).then_some(*id)).expect("a wall");
+        app.select(vec![wall]);
+        assert!(app.copy_selection(false));
+        app.pasted_text(None, Mode::Manual);
+        app.set_tool("wall");
+        app.picked.push(P2(1.0, 1.0));
+        assert!(app.type_text("40") && app.pasting.is_some(), "{name}: something is pending");
+        let replaced = match name {
+            "the sample house" => app.start_sample(),
+            "New" => app.start_new(),
+            "a recent file" => app.start_open(&file),
+            _ => app.open_path(file.clone()),
+        };
+        assert!(replaced, "{name}: {:?}", app.message);
+        assert!(app.pasting.is_none(), "{name}: the copy waiting for its click was the old project's");
+        assert!(app.typed.is_empty(), "{name}: so were the digits");
+        assert!(app.picked.is_empty() && app.selection.is_empty(), "{name}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

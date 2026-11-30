@@ -26,6 +26,8 @@ pub mod options;
 pub mod orbit;
 pub mod paint;
 pub mod paper;
+#[cfg(test)]
+pub(crate) mod plugin_fixture;
 pub mod profile;
 pub mod project;
 pub mod props;
@@ -66,6 +68,8 @@ fn start() -> app::App {
     }
     // The plugin folder is read on a thread of its own: the window comes up at once, and the plugins' commands are put in place a frame or two later.
     app.load_plugins_soon(bimcraft_plugin::default_folder());
+    // PyAddins' folder: the ribbon's buttons made of its scripts are read from it.
+    app.use_pyaddins(bimcraft_pyaddins::Store::default_store());
     // The measurement opens a window on a view other than the plan: BIMCRAFT_RUNE_VIEW=section, sheet, schedule, ceiling or 3d.
     if let Ok(name) = std::env::var("BIMCRAFT_RUNE_VIEW") {
         app.open_named(&name);

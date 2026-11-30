@@ -217,7 +217,7 @@ impl App {
                 self.open_discipline(kind);
             }
             Found::Plugin(id) => {
-                self.run_plugin_function(&id, &hit.label);
+                self.press_plugin_button(&id, &hit.label);
             }
         }
     }
@@ -346,12 +346,7 @@ impl App {
         let reply = self.exec(id, params)?;
         self.message = None;
         if engine::REPLACES.contains(&id) {
-            (self.fitted, self.moved) = (false, false);
-            self.history.clear();
-            self.picked.clear();
-            self.selection.clear();
-            self.tempview = Default::default();
-            self.cowork_replaced();
+            self.forget_old_project();
         }
         self.settle();
         Ok(reply)

@@ -209,7 +209,25 @@ fn a_fixture_tool_places_the_first_family_of_its_kind_and_says_so_when_there_is_
     assert_eq!(cmds[0].1["at"], json!([3000.0, 3000.0]));
     w.model.families = std::collections::BTreeMap::<String, bimcraft_core::family::Family>::new().into();
     let c = w.ctx();
-    for id in ["component", "plumbing_fixture", "drain", "outlet", "switch", "lighting"] {
+    let fixtures = [
+        "component",
+        "plumbing_fixture",
+        "drain",
+        "outlet",
+        "switch",
+        "lighting",
+        "pipe_fitting",
+        "pipe_accessory",
+        "equipment",
+        "air_terminal",
+        "earthing",
+        "inspection_box",
+        "data_outlet",
+        "voice_outlet",
+        "rack",
+        "patch_panel",
+    ];
+    for id in fixtures {
         match advance(of(id), &c, &pts(&[A])) {
             Step::Refuse(why) => assert!(why.contains("family"), "{id}: {why}"),
             other => panic!("{id}: {other:?}"),
@@ -439,4 +457,34 @@ fn tangent_end_arc_leaves_the_wall_that_ends_at_its_first_point_and_the_next_arc
     let west = at(-30000.0, -30000.0).expect("the first wall starts there");
     assert!((west.0 + 1.0).abs() < 1e-3 && west.1.abs() < 1e-3, "away from where it starts: {west:?}");
     assert!(at(-12345.0, -12345.0).is_none(), "no line ends there");
+}
+
+#[test]
+fn the_wire_cabling_and_conductor_tools_lay_a_run_for_each_step_like_a_pipe_does() {
+    let w = world();
+    let c = w.ctx();
+    for (id, command) in
+        [("wire", "wire"), ("cabling", "cabling"), ("down_conductor", "down_conductor"), ("ground_conductor", "ground_conductor")]
+    {
+        assert_eq!(advance(of(id), &c, &pts(&[A])), Step::More, "{id}: the first click starts it");
+        let (cmds, keep) = run_of(advance(of(id), &c, &pts(&[A, B, C])));
+        assert_eq!((cmds[0].0, keep), (command, Chain::Last), "{id}");
+        assert_eq!(cmds[0].1["points"], json!([[4000.0, 0.0], [4000.0, 3000.0]]), "{id}: from the click before");
+        assert_eq!(cmds[0].1["level"], json!(w.level), "{id}");
+    }
+    let tab = |name: &str| {
+        crate::tools::TOOLS.iter().find(|(tab, _)| *tab == name).map(|(_, tools)| tools.iter().map(|(id, _)| *id).collect::<Vec<_>>())
+    };
+    assert_eq!(tab("Data").map(|t| t.contains(&"cabling") && t.contains(&"rack")), Some(true), "the Data tab has its tools");
+    assert!(tab("Lightning Protection").is_some_and(|t| t.contains(&"down_conductor") && t.contains(&"air_terminal")));
+}
+
+#[test]
+fn floor_structural_is_the_floor_tool_asking_for_a_slab_that_carries_load() {
+    let w = world();
+    let c = w.ctx();
+    let (cmds, _) = run_of(advance(of("floor_structural"), &c, &pts(&[A])));
+    assert_eq!((cmds[0].0, &cmds[0].1["structural"], &cmds[0].1["level"]), ("floor", &json!(true), &json!(w.level)));
+    let (plain, _) = run_of(advance(of("floor"), &c, &pts(&[A])));
+    assert!(plain[0].1.get("structural").is_none(), "the plain Floor tool asks for no such thing");
 }

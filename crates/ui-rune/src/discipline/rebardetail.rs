@@ -114,8 +114,15 @@ impl RebarDetail {
         }
         batch.push(("rebar_detail", p));
         match host.batch("Reinforcement Detail", &batch) {
-            Ok(_) => {
+            Ok(made) => {
                 host.say(t("Made the Reinforcement Detail.").to_string());
+                // The sheet it went on, where it prints; with none, the first detail made.
+                let m = host.model();
+                let sheet = number.and_then(|n| m.sheets().into_iter().find(|id| m.sheet(*id).is_some_and(|s| s.number == n)));
+                let detail = made.last().and_then(|r| r["views"][0]["id"].as_u64());
+                if let Some(id) = sheet.or(detail) {
+                    host.show_made(id);
+                }
                 Outcome::Close
             }
             Err(why) => {

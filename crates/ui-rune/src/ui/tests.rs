@@ -154,6 +154,65 @@ fn rev_has_a_ribbon_where_bimcraft_has_a_palette_and_both_draw_the_same_tools() 
     assert!(w > 700.0 && plan.is_some_and(|h| h > 100.0), "the plan is laid out beside the side column, under the ribbon");
 }
 
+/// The window with the test plugin loaded before it opens, in a profile.
+fn with_plugin(profile: crate::profile::Profile, name: &str) -> (Runtime<App>, std::path::PathBuf) {
+    let (plugins, dir) = crate::plugin_fixture::loaded(name, crate::plugin_fixture::ANSWER);
+    let mut app = App::sample();
+    app.profile = profile;
+    app.use_plugins(plugins);
+    let mut rt = Runtime::new(app, view, (1280.0, 800.0), Env::new(true, 1.0));
+    for _ in 0..3 {
+        rt.frame(0.0);
+    }
+    (rt, dir)
+}
+
+#[test]
+fn a_plugin_has_tabs_in_the_ribbon_and_a_section_in_the_palette_and_a_button_opens_its_panel() {
+    let (mut rt, dir) = with_plugin(crate::profile::Profile::Rev, "ribbon");
+    // The action tabs and PyAddins' come after the built-in ones, then the plugin's own.
+    let own =
+        crate::tools::TOOLS.len() + rt.state.plugin_tabs.iter().position(|t| t.name.as_deref() == Some("Areas")).expect("the plugin's tab");
+    let tab = rt.find(&format!("tab-{own}")).expect("the plugin's own tab, after the built-in ones");
+    tap(&mut rt, tab);
+    assert_eq!(rt.state.tab, own);
+    // The new tab's buttons come in with a short transition, which a frame of no time does not finish.
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+    let function = rt.find("plugin-plugin:rooms:summary").expect("the function's button");
+    tap(&mut rt, function);
+    assert!(
+        rt.state.message.as_deref().is_some_and(|m| m.contains("Area Summary")),
+        "a tap on the function's button at {function:?} runs it: {:?}; the button is at {:?}, the ribbon at {:?}, the tab at {:?}",
+        rt.state.message,
+        rt.presented("plugin-plugin:rooms:summary").map(|(r, _)| r),
+        rt.presented("ribbon").map(|(r, _)| r),
+        rt.presented(&format!("tab-{own}")).map(|(r, _)| r)
+    );
+    assert!(rt.find("tool-wall").is_none() && rt.find("tool-move").is_none(), "the tab shows the plugin's buttons, not the tools");
+    let common = rt.find(&format!("tab-{}", own + 1)).expect("the tab that holds the panels");
+    tap(&mut rt, common);
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+    let panel = rt.find("plugin-panel:rooms:areas").expect("the panel's button");
+    tap(&mut rt, panel);
+    if rt.state.dialogs.discipline.is_none() {
+        let said = format!("tab {}, message {:?}", rt.state.tab, rt.state.message);
+        let direct = rt.state.press_plugin_button("panel:rooms:areas", "Area Summary");
+        panic!("the tap opened no panel ({said}); pressed directly it says {direct}, message {:?}", rt.state.message);
+    }
+    assert_eq!(rt.state.dialogs.discipline.as_ref().map(|o| o.dialog.title()).as_deref(), Some("Area Summary"), "it opens the panel");
+
+    // The palette of the other profile draws the tools, and the plugin's rows after them (far down its scrolling column, so they are not tapped here).
+    let (bim, other) = with_plugin(crate::profile::Profile::Bimcraft, "palette");
+    assert!(bim.find("tool-wall").is_some() && bim.find("ribbon").is_none(), "the palette still draws with a plugin loaded");
+    assert!(bim.state.plugin_tabs.iter().any(|t| t.name.as_deref() == Some("Areas")));
+    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(other);
+}
+
 #[test]
 fn open_and_save_ask_the_dialog_and_run_the_same_methods() {
     let dir = std::env::temp_dir().join(format!("bimcraft-rune-ui-{}", std::process::id()));
