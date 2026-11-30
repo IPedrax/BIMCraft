@@ -146,6 +146,11 @@ impl Dialogs {
 }
 
 impl App {
+    /// The system's dialog chose `path` for field `i` of the open form: it is typed there.
+    pub fn set_field_path(&mut self, i: usize, path: &std::path::Path) {
+        self.dialogs.field_edit(Some(i)).replace_text(path.to_string_lossy().into_owned());
+    }
+
     /// Ctrl+K: opens Find, or closes it when it is open.
     pub fn toggle_find(&mut self) {
         if self.dialogs.find.take().is_some() {

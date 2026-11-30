@@ -66,3 +66,25 @@ fn the_templates_the_settings_folder_keeps_are_listed() {
     assert_eq!(app.dialogs.start.as_ref().map(|d| d.templates.clone()), Some(vec![PathBuf::from("/t/one.bimt")]));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_template_is_added_to_the_list_and_taken_out_again_and_the_file_it_names_stays() {
+    let dir = folder("add");
+    let mut app = App::sample();
+    app.prefs.path = Some(dir.join("settings.json"));
+    let file = dir.join("house.bimt");
+    std::fs::write(&file, "{}").expect("a file");
+    app.open_start();
+    assert!(app.start_add_template(&file), "{:?}", app.dialogs.start.as_ref().map(|d| &d.error));
+    assert_eq!(app.dialogs.start.as_ref().map(|d| d.templates.len()), Some(1));
+    // The list is the file's, so another start of the dialog reads it.
+    app.open_start();
+    assert!(app.dialogs.start.as_ref().is_some_and(|d| d.templates.first().is_some_and(|p| p.ends_with("house.bimt"))));
+    assert!(!app.start_add_template(&dir.join("missing.bimt")), "a file that is not there is refused in the dialog");
+    assert!(app.dialogs.start.as_ref().is_some_and(|d| d.error.is_some() && d.templates.len() == 1));
+    assert!(app.start_remove_template(0));
+    assert!(app.dialogs.start.as_ref().is_some_and(|d| d.templates.is_empty() && d.error.is_none()));
+    assert!(file.is_file(), "taking a template out of the list leaves its file");
+    assert!(app.start_remove_template(7), "an entry that is not there changes nothing");
+    let _ = std::fs::remove_dir_all(&dir);
+}

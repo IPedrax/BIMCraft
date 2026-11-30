@@ -3,13 +3,13 @@
 //! wrapped in anything for them. A handler only calls a method of `App`; Run goes through `Session::execute`, and what the form or the
 //! core says against it is shown inside the dialog, where no status line can cover it.
 
-use rune::{El, ScrollSpec, Tx, col, el, row, text};
+use rune::{El, FileDialogOptions, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog, Kit, Select, SelectAppearance, TextInput};
 
 use super::find;
 use crate::app::App;
 use crate::app::dialogs::FormState;
-use crate::forms::{Field, Kind};
+use crate::forms::{self, Field, Kind};
 use crate::lang::t;
 
 /// The form dialog's width, points.
@@ -66,17 +66,45 @@ fn control(f: &FormState, i: usize, field: &Field, k: &Kit, layer: &mut Vec<El>)
         Kind::Bool => {
             choice(f, i, field, vec![(t("yes").to_string(), "true".to_string()), (t("no").to_string(), "false".to_string())], k, layer)
         }
-        kind => TextInput::new(&entry.edit)
-            .label(field.name.clone())
-            .placeholder(t(kind.hint()).to_string())
-            .width(None)
-            .on_edit(move |s: &mut App| s.dialogs.field_edit(Some(i)))
-            .on_submit(|s: &mut App, _: &mut Tx| {
-                s.run_form();
-            })
-            .build(k)
-            .key(format!("field-{i}")),
+        kind => {
+            let input = TextInput::new(&entry.edit)
+                .label(field.name.clone())
+                .placeholder(t(kind.hint()).to_string())
+                .width(None)
+                .on_edit(move |s: &mut App| s.dialogs.field_edit(Some(i)))
+                .on_submit(|s: &mut App, _: &mut Tx| {
+                    s.run_form();
+                })
+                .build(k)
+                .key(format!("field-{i}"));
+            if matches!(kind, Kind::Text | Kind::Any) && forms::is_path(&field.name) {
+                row().w_full().gap(6.0).child(input.grow(1.0)).child(browse(f, i, k))
+            } else {
+                input
+            }
+        }
     }
+}
+
+/// Browse: the system's dialog asks for the file the field names, and what it answers is typed in the box.
+fn browse(f: &FormState, i: usize, k: &Kit) -> El {
+    let write = f.form.fields.get(i).is_some_and(|field| forms::writes_file(f.form.id, &field.name));
+    Button::new(t("Browse").to_string()).build(k).key(format!("browse-{i}")).on_press_tx(move |_: &mut App, tx: &mut Tx| {
+        let options = FileDialogOptions { title: t("Browse").to_string(), ..Default::default() };
+        if write {
+            tx.save_file(options, move |s: &mut App, answer, _| match answer {
+                Ok(Some(path)) => s.set_field_path(i, &path),
+                Ok(None) => {}
+                Err(why) => s.message = Some(why.to_string()),
+            });
+        } else {
+            tx.open_file(options, move |s: &mut App, answer, _| match answer {
+                Ok(Some(path)) => s.set_field_path(i, &path),
+                Ok(None) => {}
+                Err(why) => s.message = Some(why.to_string()),
+            });
+        }
+    })
 }
 
 fn form(f: &FormState, k: &Kit, layer: &mut Vec<El>) {

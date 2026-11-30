@@ -13,11 +13,16 @@ use bimcraft_core::model::Model;
 use rune::TextEdit;
 use serde_json::Value;
 
+pub mod codecheck;
 pub mod curtain;
 pub mod electrical;
+pub mod linkset;
 pub mod quantities;
 pub mod reinforce;
+pub mod snapset;
 pub mod stairtype;
+pub mod standards;
+pub mod subset;
 
 /// A cell of a row.
 pub enum Cell {
@@ -104,6 +109,16 @@ pub trait Host {
     fn execute(&mut self, name: &str, params: &Value) -> Result<Value, String>;
     /// Several commands as one undo step, all or nothing; what each made.
     fn batch(&mut self, label: &str, commands: &[(&'static str, Value)]) -> Result<Vec<Value>, String>;
+    /// The snaps in force on the plan (no command holds them: they are the window's).
+    fn snaps_in_force(&self) -> bimcraft_core::snap::Snaps {
+        bimcraft_core::snap::Snaps::default()
+    }
+    /// Puts `snaps` in force: the next point picked lands by them.
+    fn put_snaps(&mut self, _snaps: bimcraft_core::snap::Snaps) {}
+    /// Opens the generic form of `command` in place of the dialog: the dialog asks to be closed in the same breath.
+    fn open_form(&mut self, _command: &'static str) {}
+    /// Makes `ids` the selection (Filter's OK, a finding's Select).
+    fn keep_selected(&mut self, _ids: Vec<Id>) {}
 }
 
 /// A dialog described as data.
@@ -160,11 +175,33 @@ pub enum Kind {
     Electrical,
     StairType,
     CurtainPattern,
+    /// Manage > Snaps.
+    Snaps,
+    /// Filter on the selection.
+    SelectionFilter,
+    /// Manage > Technical Standards.
+    TechnicalStandards,
+    /// Manage > Building Codes: the check and each discipline's code.
+    BuildingCodes,
+    /// Manage > Manage Links.
+    ManageLinks,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 7] =
-        [Kind::Reinforce, Kind::Materials, Kind::SteelList, Kind::CutPlan, Kind::Electrical, Kind::StairType, Kind::CurtainPattern];
+    pub const ALL: [Kind; 12] = [
+        Kind::Reinforce,
+        Kind::Materials,
+        Kind::SteelList,
+        Kind::CutPlan,
+        Kind::Electrical,
+        Kind::StairType,
+        Kind::CurtainPattern,
+        Kind::Snaps,
+        Kind::SelectionFilter,
+        Kind::TechnicalStandards,
+        Kind::BuildingCodes,
+        Kind::ManageLinks,
+    ];
 
     /// Its name in Find, and Revit's shortcut where egui has one.
     pub fn label(self) -> &'static str {
@@ -176,6 +213,11 @@ impl Kind {
             Kind::Electrical => "Electrical Settings",
             Kind::StairType => "Stair Type",
             Kind::CurtainPattern => "Edit Pattern",
+            Kind::Snaps => "Snaps",
+            Kind::SelectionFilter => "Filter",
+            Kind::TechnicalStandards => "Technical Standards",
+            Kind::BuildingCodes => "Building Codes",
+            Kind::ManageLinks => "Manage Links",
         }
     }
 
@@ -185,7 +227,14 @@ impl Kind {
             Kind::Materials => "QT",
             Kind::SteelList => "BL",
             Kind::CutPlan => "CU",
-            Kind::Electrical | Kind::StairType | Kind::CurtainPattern => "",
+            Kind::Electrical
+            | Kind::StairType
+            | Kind::CurtainPattern
+            | Kind::Snaps
+            | Kind::SelectionFilter
+            | Kind::TechnicalStandards
+            | Kind::BuildingCodes
+            | Kind::ManageLinks => "",
         }
     }
 
@@ -199,6 +248,11 @@ impl Kind {
             Kind::Electrical => Ok(Box::new(electrical::Electrical::open(m))),
             Kind::StairType => stairtype::StairType::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
             Kind::CurtainPattern => curtain::Pattern::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
+            Kind::Snaps => Ok(Box::new(snapset::SnapSet::open())),
+            Kind::SelectionFilter => subset::Subset::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
+            Kind::TechnicalStandards => Ok(Box::new(standards::Standards::open(m))),
+            Kind::BuildingCodes => Ok(Box::new(codecheck::CodeCheck::open())),
+            Kind::ManageLinks => Ok(Box::new(linkset::LinkSet::open())),
         }
     }
 }

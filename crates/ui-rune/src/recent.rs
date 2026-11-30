@@ -65,6 +65,20 @@ pub fn pushed(list: &[PathBuf], path: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// The list with `path` added last, once: the templates New offers, which a person adds to.
+pub fn added(list: &[PathBuf], path: &Path) -> Vec<PathBuf> {
+    let path = key(path);
+    let mut out: Vec<PathBuf> = list.iter().filter(|p| key(p) != path).cloned().collect();
+    out.push(path);
+    out.truncate(MAX_KEPT);
+    out
+}
+
+/// The list without its entry `i`; one that is not there leaves it as it is.
+pub fn without(list: &[PathBuf], i: usize) -> Vec<PathBuf> {
+    list.iter().enumerate().filter(|(at, _)| *at != i).map(|(_, p)| p.clone()).collect()
+}
+
 /// What a list shows for each path: its file name, with its folder for a name two share.
 pub fn labels(paths: &[PathBuf]) -> Vec<String> {
     let name = |p: &PathBuf| p.file_name().map_or_else(|| p.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned());
@@ -122,6 +136,17 @@ mod tests {
         assert_eq!(again.iter().filter(|p| key(p) == again[0]).count(), 1);
         let new = pushed(&list, Path::new("/p/new.bimc"));
         assert_eq!((new.len(), new.last()), (MAX_RECENT, Some(&PathBuf::from("/p/8.bimc"))), "the oldest falls off");
+    }
+
+    #[test]
+    fn a_template_added_goes_last_once_and_one_removed_is_gone() {
+        let list = vec![PathBuf::from("/t/a.bimt"), PathBuf::from("/t/b.bimt")];
+        let more = added(&list, Path::new("/t/c.bimt"));
+        assert_eq!((more.len(), more.last()), (3, Some(&key(Path::new("/t/c.bimt")))));
+        let again = added(&more, Path::new("/t/a.bimt"));
+        assert_eq!((again.len(), again.last()), (3, Some(&key(Path::new("/t/a.bimt")))), "once, and last");
+        assert_eq!(without(&list, 0), [PathBuf::from("/t/b.bimt")]);
+        assert_eq!(without(&list, 9), list, "an entry that is not there changes nothing");
     }
 
     #[test]

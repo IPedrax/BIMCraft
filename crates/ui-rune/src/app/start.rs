@@ -89,6 +89,36 @@ impl App {
         }
     }
 
+    /// `path`, a project or template file, added to the templates New offers.
+    pub fn start_add_template(&mut self, path: &Path) -> bool {
+        if !path.is_file() {
+            return self.start_refused(crate::lang::tf("{} is not a file", &[&path.to_string_lossy()]));
+        }
+        self.start_templates(|list| recent::added(list, path))
+    }
+
+    /// Template `i` of the list taken out of it (the file stays where it is).
+    pub fn start_remove_template(&mut self, i: usize) -> bool {
+        self.start_templates(|list| recent::without(list, i))
+    }
+
+    /// The templates' file changed by `change`, whole or not at all, and the dialog's list read from it again.
+    fn start_templates(&mut self, change: impl FnOnce(&[PathBuf]) -> Vec<PathBuf>) -> bool {
+        let Some(settings) = self.prefs.path.clone() else {
+            return self.start_refused(crate::lang::t("There is no settings folder to keep the list in").to_string());
+        };
+        let file = recent::templates_file(&settings);
+        let list = change(&recent::read(&file, usize::MAX));
+        if let Err(why) = recent::write(&file, &list) {
+            return self.start_refused(why);
+        }
+        if let Some(d) = self.dialogs.start.as_mut() {
+            d.templates = list.into_iter().take(recent::MAX_TEMPLATES).collect();
+            d.error = None;
+        }
+        true
+    }
+
     /// The core's refusal, said in the dialog.
     fn start_refused(&mut self, why: String) -> bool {
         if let Some(d) = self.dialogs.start.as_mut() {

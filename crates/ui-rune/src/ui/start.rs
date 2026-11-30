@@ -12,7 +12,7 @@ use crate::recent;
 const WIDTH: f32 = 520.0;
 
 /// A list of files as one button each, under a heading; the button's key is `prefix-i`.
-fn list(k: &Kit, heading: &str, prefix: &'static str, paths: &[std::path::PathBuf]) -> Option<El> {
+fn list(k: &Kit, heading: &str, prefix: &'static str, paths: &[std::path::PathBuf], removable: bool) -> Option<El> {
     if paths.is_empty() {
         return None;
     }
@@ -20,16 +20,43 @@ fn list(k: &Kit, heading: &str, prefix: &'static str, paths: &[std::path::PathBu
         col().key(format!("{prefix}s")).w_full().gap(6.0).child(text(heading.to_string()).font(k.ty.caption()).color(k.c.text_muted));
     for (i, (path, label)) in paths.iter().zip(recent::labels(paths)).enumerate() {
         let path = path.clone();
-        col = col.child(
-            Button::new(label)
-                .on_press(move |s: &mut App| {
-                    s.start_open(&path);
-                })
-                .build(k)
-                .key(format!("{prefix}-{i}")),
-        );
+        let open = Button::new(label)
+            .on_press(move |s: &mut App| {
+                s.start_open(&path);
+            })
+            .build(k)
+            .key(format!("{prefix}-{i}"))
+            .grow(1.0);
+        // A template can be taken out of the list (its file stays); a recent file is the settings folder's own record.
+        let mut line = row().key(format!("{prefix}-row-{i}")).w_full().gap(6.0).child(open);
+        if removable {
+            line = line.child(
+                Button::new(t("Remove").to_string())
+                    .on_press(move |s: &mut App| {
+                        s.start_remove_template(i);
+                    })
+                    .build(k)
+                    .key(format!("{prefix}-remove-{i}")),
+            );
+        }
+        col = col.child(line);
     }
     Some(col)
+}
+
+/// Adds a template: the system's dialog asks for the file.
+fn add_template(k: &Kit) -> El {
+    Button::new(t("Add Template").to_string()).build(k).key("start-add-template").on_press_tx(|_: &mut App, tx: &mut Tx| {
+        let options = FileDialogOptions { title: t("Add Template").to_string(), ..Default::default() }
+            .filter("BIMCraft", &["bimt", "bimc", "bimcraft"]);
+        tx.open_file(options, |s: &mut App, answer, _| match answer {
+            Ok(Some(path)) => {
+                s.start_add_template(&path);
+            }
+            Ok(None) => {}
+            Err(why) => s.message = Some(why.to_string()),
+        });
+    })
 }
 
 /// The dialog's scrim and panel, when it is open.
@@ -69,9 +96,12 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
                 .key("start-sample"),
         );
     let mut rows = col().key("start-rows").w_full().padding(16.0).gap(14.0).child(actions);
-    for lists in [list(k, t("Recent"), "recent", &d.recent), list(k, t("Templates"), "template", &d.templates)].into_iter().flatten() {
+    for lists in
+        [list(k, t("Recent"), "recent", &d.recent, false), list(k, t("Templates"), "template", &d.templates, true)].into_iter().flatten()
+    {
         rows = rows.child(lists);
     }
+    rows = rows.child(add_template(k));
     let mut status = col().key("start-status").w_full().px(16.0).gap(8.0);
     if let Some(why) = &d.error {
         status = status.child(text(why.clone()).key("start-error").font(k.ty.ui).color(k.c.danger.fg).wrap().w_full());

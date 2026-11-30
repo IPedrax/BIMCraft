@@ -44,6 +44,24 @@ impl Host for App {
         }
         made
     }
+
+    fn snaps_in_force(&self) -> bimcraft_core::snap::Snaps {
+        self.snapper.snaps
+    }
+
+    fn put_snaps(&mut self, snaps: bimcraft_core::snap::Snaps) {
+        self.snapper.snaps = snaps;
+        self.reland();
+    }
+
+    fn keep_selected(&mut self, ids: Vec<Id>) {
+        self.select(ids);
+    }
+
+    fn open_form(&mut self, command: &'static str) {
+        // The dialog is out of `Dialogs` while it presses, so the form is the only one left, and the dialog closes after it.
+        self.open_command(command);
+    }
 }
 
 impl App {

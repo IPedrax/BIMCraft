@@ -359,3 +359,43 @@ fn a_discipline_dialog_is_drawn_from_what_it_says_a_list_is_chosen_from_and_clos
     tap(&mut rt, "discipline-foot-close");
     assert!(rt.state.dialogs.discipline.is_none() && rt.find("discipline-body").is_none(), "Close closes it");
 }
+
+#[test]
+fn a_path_field_has_a_browse_button_and_a_file_chosen_is_typed_in_its_box() {
+    let mut rt = window();
+    rt.update(|s, _| {
+        s.open_command("link");
+    });
+    settle(&mut rt);
+    let at = rt.state.dialogs.form.as_ref().and_then(|f| f.form.fields.iter().position(|x| x.name == "path")).expect("link has a path");
+    assert!(rt.find(&format!("browse-{at}")).is_some(), "a path has a Browse button");
+    rt.update(|s, _| s.set_field_path(at, std::path::Path::new("/models/tower.bimc")));
+    assert_eq!(rt.state.dialogs.form.as_ref().map(|f| f.entries[at].edit.text.clone()), Some("/models/tower.bimc".to_string()));
+    // A form with no file in it has no button.
+    rt.update(|s, _| {
+        s.open_command("wall");
+    });
+    settle(&mut rt);
+    assert!(!rt.elements().iter().any(|e| e.key.as_deref().is_some_and(|k| k.starts_with("browse-"))));
+}
+
+#[test]
+fn a_template_of_the_start_dialog_is_taken_out_by_its_remove_button_and_a_recent_file_has_none() {
+    let dir = std::env::temp_dir().join(format!("rune-start-ui-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let settings = dir.join("settings.json");
+    crate::recent::write(&crate::recent::templates_file(&settings), &[dir.join("a.bimt")]).expect("a list");
+    crate::recent::write(&crate::recent::recent_file(&settings), &[dir.join("b.bimc")]).expect("a list");
+    let mut rt = window();
+    rt.update(|s, _| {
+        s.prefs.path = Some(settings.clone());
+        s.open_start();
+    });
+    settle(&mut rt);
+    assert!(rt.find("start-add-template").is_some() && rt.find("template-0").is_some() && rt.find("recent-0").is_some());
+    assert!(rt.find("recent-remove-0").is_none(), "a recent file is the settings folder's own record");
+    tap(&mut rt, "template-remove-0");
+    assert!(rt.state.dialogs.start.as_ref().is_some_and(|d| d.templates.is_empty()));
+    assert!(rt.find("template-0").is_none() && rt.find("recent-0").is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}

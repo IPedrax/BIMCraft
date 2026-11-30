@@ -209,3 +209,45 @@ runs in one command), the Start page's tiles with a picture of each project, the
 list. The Start dialog is not shown at startup: the program still opens on its project. New messages first written here: Related, Make
 active, Start, Start a project or open one, Recent, Templates, Sample house.
 
+
+## Round 4: the manage dialogs, and the first slice of Building Codes
+
+Fast-forwarded onto `IPedrax-Test/Rune-GUI` (d91d17834, with the views and properties merged). Five more of egui's dialogs are
+`Discipline`s, the palette branch's framework (`discipline.rs`: a dialog described as data, one widget `ui/discipline.rs` draws it, a `Host`
+that is the `App`): they are dialogs of their own in egui because they are not a table of the project and one command, which is what the
+library managers are. Each is found by name in Find (before the command of the same name) and tested with no window against `App::sample()`.
+
+| Dialog | In egui | Here |
+|---|---|---|
+| Snaps | `properties.rs` (`snaps_window`) | `discipline/snapset.rs`: the ten object snaps, Angle steps and the Alignment Guides (their tolerance, guides from grids, mark on hover, guides from the whole model). The switches are `Snapper::snaps`, which no command holds, so a press goes through `Host::put_snaps` and is in force at once. Grid snapping and Guide style are not here: Rune has neither yet. |
+| Filter | `filter.rs`, core `selection.rs` | `discipline/subset.rs`: the selection by category or by any parameter every selected element has, each value checked, Check All and None, the total; OK keeps what is checked through `Host::keep_selected`. Nothing selected says so in the status bar. |
+| Technical Standards | `standards.rs` | `discipline/standards.rs`: the five standards from the core (region, governing body, default sheet, units, projection, references, description) and the three Adapt boxes, applied with the `standard` command. egui's tables of each standard's pens, margins and folds are strings written in that window and are not repeated. |
+| Manage Links | `manage_links.rs` | `discipline/linkset.rs`: a tab for each kind of file `links` names (BIMCraft, IFC, CAD, PDFs, images, point clouds, 3D models) with its status, how many instances place it and its path; Reload (`reload`, `reload_cad`, `reload_mesh`, `reload_image`) and Unload (`unload`) for the rows that can; Link Model opens the `link` form. Reload From and a path's relative or absolute form are the commands' forms. |
+| Building Codes | `codes.rs`, `codes/tree.rs` | `discipline/codecheck.rs`, slice 1 below. |
+| Templates (the list New offers) | `project_templates.rs` | The Start dialog adds a template (Add Template, the system's dialog) and takes one out (Remove: the list's entry, never the file); `recent::added` and `without`, `App::start_add_template` and `start_remove_template`. View Templates, egui's `templates.rs`, is round 2's manager. |
+| File fields of the generic form | | A field named `path`, `file` or `save` has a Browse button beside its box: the system's Open dialog, or Save for a command that writes (`forms::writes_file`), and the file chosen is typed in (`App::set_field_path`). |
+
+**The framework's additions.** `Host` gained `snaps_in_force`, `put_snaps`, `keep_selected` and `open_form` (a dialog that hands over to a
+command's form asks for the form and closes in the same press), each with a default that does nothing so a test host needs none of them.
+
+**Building Codes, the slices.** egui's window is an Overview tab (the region presets and the site's numbers, `site_climate`) and a tab for each
+of the five disciplines. The work divides into: (1) the check and each discipline's code read: **done**; (2) choosing the base code and the
+amendments over it (`building_code` `set`, `amendments`, from its `all`); (3) a rule's value changed for the project (`rules`, typed by the
+rule's kind, with where it comes from, its source and its kind, and reset to the code's); (4) the rules that are more than a number: tables,
+the rooms' kinds, cards (`codes/tree.rs`, 3,500 lines of egui, the largest part); (5) the Overview: region presets and the site's numbers;
+(6) importing, exporting and saving a tab as a code of its own (`building_code_import`, `building_code_export`, `save`, `create`, `amend`);
+(7) the findings window a Properties sign opens, which slice 1's Check tab already is for the whole project or the selection.
+
+**Slice 1.** Tab Check runs `code_check` (all elements, or the selection with Selected elements only) and lists each element outside a rule with
+its findings; Select and Select All put them in the selection. A tab for each discipline asks `code_rules` once and lists the code in force
+(its name and edition) and its sections with how many rules each holds; a section opens to its rules: the rule, its value, its kind. Nothing
+here edits a code: until slices 2 and 3, the `building_code` form (Find: building_code) chooses a code and changes a rule.
+
+**Not done in this round.** The Coordinates dial, world map and map-system picker; Fill Patterns' drawn preview and line editor (the manager
+changes a pattern's scalar fields and the `fill_pattern` form takes its lines); Reload From in Manage Links; Grid snapping in Snaps; Building
+Codes slices 2 to 6; the shortcuts of the new dialogs (egui has none for them). New messages first written here: Select the elements to
+filter first, Check what stays selected; OK leaves just that., What a picked point sticks to. A change is in force at once., Snap tolerance,
+Guides from grids, Mark on hover, Guides from the whole model, Region, Default units, Projection, References, The project's standard,
+Applied, Nothing is linked here, Used, Path, Reload, Unload, Link Model, Check, Selected elements only, Not checked yet, Nothing is outside a
+rule, Nothing selected is outside a rule, Select All, {} findings in {} elements, and {} more, Code in force: {} {}, A reference: shown and
+kept, checked by nothing yet, Add Template, Remove, Browse, {} is not a file, There is no settings folder to keep the list in.

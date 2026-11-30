@@ -39,6 +39,20 @@ pub enum Class {
     LineStyle,
 }
 
+/// Whether a field is a file's path (`path`, `file` or `save`), which the form lets the system's dialog fill in (Browse).
+pub fn is_path(name: &str) -> bool {
+    matches!(name, "path" | "file" | "save")
+}
+
+/// Whether the file of field `name` of `command` is one it writes (the system's Save dialog), not one it reads (Open).
+pub fn writes_file(command: &str, name: &str) -> bool {
+    name == "save"
+        || bimcraft_core::engine::commands()
+            .iter()
+            .find(|c| c.id == command)
+            .is_some_and(|c| matches!(c.files, bimcraft_core::engine::Files::Write))
+}
+
 /// What a field holds, and so how it is typed and read back.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
@@ -809,5 +823,18 @@ mod tests {
             Some(&Kind::Choice(vec!["reference".into(), "small".into()]))
         );
         assert!(Form::named("no such command").is_none());
+    }
+
+    #[test]
+    fn a_file_field_is_found_by_its_name_and_a_command_that_writes_asks_for_save() {
+        assert!(is_path("path") && is_path("save") && is_path("file") && !is_path("name") && !is_path("paths"));
+        assert!(writes_file("anything", "save"), "a save is a write whatever the command");
+        assert!(!writes_file("link", "path"), "Link Model reads its file");
+        let writer = bimcraft_core::engine::commands()
+            .iter()
+            .find(|c| matches!(c.files, bimcraft_core::engine::Files::Write) && Form::of(c).fields.iter().any(|f| is_path(&f.name)))
+            .expect("a command writes a file it is given as a path");
+        let name = Form::of(writer).fields.iter().find(|f| is_path(&f.name)).map(|f| f.name.clone()).unwrap_or_default();
+        assert!(writes_file(writer.id, &name), "{}", writer.id);
     }
 }
