@@ -655,7 +655,7 @@ fn saved_as_with_an_index(dir: &std::path::Path, test: &str) -> (Harness<'static
     assert!(h.state_mut().save_to(&part2));
     h.state_mut().saved_as(before);
     h.run();
-    (h, dir.join("house_clouds/survey.bimpc"), dir.join("part2/part2_clouds/survey.bimpc"))
+    (h, dir.join("house_clouds").join("survey.bimpc"), dir.join("part2").join("part2_clouds").join("survey.bimpc"))
 }
 
 /// Presses the box's button `label`: its words are in the box's text too.
