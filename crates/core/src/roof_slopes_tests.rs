@@ -108,6 +108,65 @@ fn a_gable_edge_stays_upright_whatever_its_slope() {
 }
 
 #[test]
+fn a_roof_edge_without_a_slope_raises_no_plane_and_a_sheds_high_edge_is_level() {
+    let mut s = Session::new();
+    // Only the south edge slopes: the other three raise none, so the roof is a shed up to its high north edge.
+    let id = run(&mut s, "roof", json!({"boundary": rect(), "slope": 30, "no_slope": [1, 2, 3]}))["id"].as_u64().unwrap();
+    assert_eq!(roof_of(&s, id).no_slope, [1, 2, 3]);
+    let g = pitches(&s, id);
+    assert!(g.len() == 1 && near(g[0], tan(30.0)), "{g:?}");
+    // The north edge, the high one, is level: the same height at both its ends.
+    let high = 3000.0 + 5999.0 * tan(30.0);
+    assert!(near(top(&s, id, 100.0, 5999.0), high), "{}", top(&s, id, 100.0, 5999.0));
+    assert!(near(top(&s, id, 7900.0, 5999.0), high), "{}", top(&s, id, 7900.0, 5999.0));
+}
+
+#[test]
+fn an_edge_is_a_gable_or_without_a_slope_never_both_and_the_list_is_checked() {
+    let mut s = Session::new();
+    let e = fails(&mut s, "roof", json!({"boundary": rect(), "slope": 30, "gables": [1], "no_slope": [1]}));
+    assert!(e.contains("no_slope") && e.contains("edge 1"), "{e}");
+    let id = run(&mut s, "roof", json!({"boundary": rect(), "slope": 30, "no_slope": [2]}))["id"].as_u64().unwrap();
+    let e = fails(&mut s, "modify", json!({"id": id, "gables": [2]}));
+    assert!(e.contains("no_slope") && e.contains("edge 2"), "{e}");
+    let e = fails(&mut s, "modify", json!({"id": id, "no_slope": [2, 2]}));
+    assert!(e.contains("twice"), "{e}");
+    let e = fails(&mut s, "modify", json!({"id": id, "no_slope": [9]}));
+    assert!(e.contains('9') && e.contains("4 edges"), "{e}");
+    let e = fails(&mut s, "modify", json!({"id": id, "no_slope": [2], "slopes": [0, 0, 30, 0]}));
+    assert!(e.contains("edge 2") && e.contains("no_slope"), "{e}");
+    // An extrusion has no footprint edges to give it to.
+    let e = fails(
+        &mut s,
+        "roof",
+        json!({"extrusion": {"line": [[0, 0], [4000, 0]], "profile": [[0, 0], [2000, 1000], [4000, 0]], "to": 3000}, "no_slope": [0]}),
+    );
+    assert!(e.contains("no_slope") && e.contains("extrusion"), "{e}");
+}
+
+#[test]
+fn no_slope_is_saved_and_opened_in_the_current_format() {
+    let mut s = Session::new();
+    let id = run(&mut s, "roof", json!({"boundary": rect(), "slope": 30, "no_slope": [1, 3]}))["id"].as_u64().unwrap();
+    let mut v: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+    assert_eq!(v["format"], crate::model::FORMAT);
+    let guid = s.model.guid(id).to_string();
+    let saved = v["elements"].as_object().unwrap().values().find(|e| e["guid"] == json!(guid)).unwrap().clone();
+    assert_eq!(saved["no_slope"], json!([1, 3]));
+    let (m, left_out) = crate::model::Model::read(&v.to_string()).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(m.elements.get(id), s.model.elements.get(id));
+    // A file of 21 holds none: every edge raises its slope.
+    let key = v["elements"].as_object().unwrap().iter().find(|(_, e)| e["guid"] == json!(guid)).map(|(k, _)| k.clone()).unwrap();
+    v["elements"][&key].as_object_mut().unwrap().remove("no_slope");
+    v["format"] = json!(21);
+    let (m, left_out) = crate::model::Model::read(&v.to_string()).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    let Some(Element::Roof(r)) = m.elements.get(id) else { panic!() };
+    assert!(r.no_slope.is_empty());
+}
+
+#[test]
 fn a_list_of_the_wrong_length_or_a_slope_out_of_range_is_refused_saying_which_edge() {
     let mut s = Session::new();
     let e = fails(&mut s, "roof", json!({"boundary": rect(), "slope": 30, "slopes": [30, 45, 30]}));

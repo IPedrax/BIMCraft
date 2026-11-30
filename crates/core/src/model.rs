@@ -244,7 +244,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `framing` (its rafters worked out as a floor's joists are) and a framing type's `ridge`, held with them.
 /// And a ramp may be drawn along a line (`path`), sketched (`sketch`, its run lines styled `ramp run`) or `flipped`; a build that
 /// reads up to 20 would leave those out and lay it as one straight run. A file of 20 needs no step: it holds none.
-pub const FORMAT: u32 = 21;
+/// 22 also: a roof's `no_slope` edges, those that raise no slope of their own; a build that reads up to 21 would leave the
+/// field out and raise a slope from every edge, not say "saved by a newer BIMCraft".
+pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2533,8 +2535,9 @@ pub struct Railing {
 /// and round its `courtyards` (holes in it), reaching its base `overhang` mm in from them; flat at
 /// `slope` 0, else each edge sloping up at `slope` degrees, or at its own in `slopes` (edge i from point i to the next, the
 /// courtyards' numbered on after the boundary's, as `gables` numbers them; 0, or none listed, for the roof's), hips and valleys
-/// where slopes meet, but the edges in `gables` left upright whatever their slopes; `gable` leaves a rectangle's two short
-/// ends upright. Or by its
+/// where slopes meet, but the edges in `gables` left upright whatever their slopes, and the edges in `no_slope` raising no
+/// slope of their own (their height follows the slopes that meet them: level where those are, as a shed's high edge is);
+/// `gable` leaves a rectangle's two short ends upright. Or by its
 /// `extrusion`. Holed through by `openings` in plan, and where it runs into the roof it `join`s,
 /// it ends at that one's top.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -2559,6 +2562,11 @@ pub struct Roof {
     pub gable: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gables: Vec<usize>,
+    /// Edges that raise no slope of their own, numbered as `gables` numbers them: the roof's surface ends at them, and
+    /// their height follows the slopes that meet them (level where those slopes are level). None may also be a gable.
+    /// Only a pitched roof by footprint uses them (a flat one keeps them, as it keeps its gables).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub no_slope: Vec<usize>,
     #[serde(default)]
     pub offset: f64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2647,7 +2655,7 @@ impl Roof {
         }
     }
 
-    /// Its footprint's edges as `gables` numbers them: its boundary's, then each courtyard's.
+    /// Its footprint's edges as `gables` and `no_slope` number them: its boundary's, then each courtyard's.
     pub fn edges(&self) -> impl Iterator<Item = (P2, P2)> + '_ {
         geom::ring_edges(&self.boundary).chain(self.courtyards.iter().flat_map(|c| geom::ring_edges(c)))
     }
@@ -5950,6 +5958,7 @@ impl Model {
         // 20 to 21: the building codes. `codes_from_386` above takes a file's `building_code`, `stair_rules` and `building_codes` into
         // `codes`; a file of 20 holds none of them, so nothing to do.
         // 20 to 21 (framed walls and framing types) has no step: a file of 20 holds none.
+        // 21 to 22: a roof's `no_slope` edges. A file of 21 holds none, which is every edge raising its slope: nothing to do.
         self.format = FORMAT;
     }
 
@@ -7263,6 +7272,7 @@ impl Model {
                 // Its outline counter-clockwise and its courtyards clockwise, the roof to the left of
                 // every edge; its edges left upright, counted the other way round on a ring turned round.
                 let up = self.roof_uprights(r)?;
+                let no = self.roof_no_slope(r)?;
                 let own = r.edge_slopes();
                 // Each edge's number as the footprint gives it, and how steeply it rises: tan of its slope.
                 let (mut rings, mut numbers) = (Vec::new(), Vec::new());
@@ -7279,7 +7289,9 @@ impl Model {
                 let tans: Vec<f64> = numbers.iter().map(|k| own.get(*k).copied().unwrap_or(r.slope).to_radians().tan()).collect();
                 // An edge moves in as fast as its slope is shallow, run over rise, scaled so the shallowest is 1: each moves as far
                 // as it takes to rise as high as the others, and the eaves are level. Edges all at the roof's slope move at 1.
-                let runs: Vec<f64> = tans.iter().map(|t| 1.0 / t).collect();
+                // An edge that raises no slope stays where it is: upright in the skeleton, and no face of its own, so the
+                // slopes that meet it give its height (level where they are level, as a shed's high edge).
+                let runs: Vec<f64> = numbers.iter().zip(&tans).map(|(k, t)| if up[*k] || no[*k] { 0.0 } else { 1.0 / t }).collect();
                 let peak = runs.iter().copied().fold(0.0, f64::max);
                 let alike = r.slopes.iter().all(|s| *s <= 0.0);
                 if !alike && !(peak.is_finite() && peak > 0.0) {
@@ -7289,7 +7301,7 @@ impl Model {
                     .iter()
                     .zip(&runs)
                     .map(|(k, run)| {
-                        if up.get(*k) == Some(&true) {
+                        if up[*k] || no[*k] {
                             0.0
                         } else if alike {
                             1.0
@@ -7349,6 +7361,22 @@ impl Model {
                 kept.into_iter().map(move |k| (vec![k], plane))
             })
             .collect())
+    }
+
+    /// Which edges of a roof's footprint raise no slope of their own, numbered as `gables` numbers them: those in
+    /// `no_slope`. The roof's surface ends at them and the slopes that meet them give their height; a level edge among
+    /// them, a shed's high edge, is level.
+    pub fn roof_no_slope(&self, r: &Roof) -> Result<Vec<bool>, String> {
+        let n = r.edges().count();
+        let mut no = vec![false; n];
+        for &i in &r.no_slope {
+            let at = no.get_mut(i).ok_or_else(|| format!("no-slope edge {i} isn't one of its {n} edges (0 to {})", n.saturating_sub(1)))?;
+            if *at {
+                return Err(format!("edge {i} is in `no_slope` twice"));
+            }
+            *at = true;
+        }
+        Ok(no)
     }
 
     /// Which edges of a roof's footprint stand upright, gable ends, numbered as `gables` numbers
@@ -11382,6 +11410,25 @@ impl Model {
                     }
                     if let Some((i, s)) = r.slopes.iter().enumerate().find(|(_, s)| !(0.0..=MAX_SLOPE).contains(*s)) {
                         return Err(format!("{who}: edge {i}'s slope {s}° isn't from 0° (the roof's slope) to {MAX_SLOPE}°"));
+                    }
+                }
+                if !r.no_slope.is_empty() {
+                    if r.extrusion.is_some() {
+                        return Err(format!("{who}: an extrusion roof has no footprint edges to give `no_slope`; leave it empty"));
+                    }
+                    let n = r.edges().count();
+                    if r.no_slope.len() > n {
+                        return Err(format!("{who}: `no_slope` names {} edges, more than its {n}", r.no_slope.len()));
+                    }
+                    self.roof_no_slope(r).map_err(|e| format!("{who}: {e}"))?;
+                    let up = self.roof_uprights(r).map_err(|e| format!("{who}: {e}"))?;
+                    if let Some(&i) = r.no_slope.iter().find(|i| up[**i]) {
+                        return Err(format!(
+                            "{who}: edge {i} is both a gable (in `gables`, or `gable`'s ends) and without a slope (`no_slope`); it is one or the other"
+                        ));
+                    }
+                    if let Some((i, s)) = r.no_slope.iter().filter_map(|i| r.slopes.get(*i).map(|s| (*i, *s))).find(|(_, s)| *s > 0.0) {
+                        return Err(format!("{who}: edge {i} is in `no_slope`, so its slope is 0 (the roof's) or left out, not {s}°"));
                     }
                 }
                 crate::sketch::check(&who, &r.sketch)?;
