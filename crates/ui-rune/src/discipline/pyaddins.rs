@@ -13,7 +13,7 @@ use bimcraft_pyaddins::{Event, Run, Store};
 use rune::TextEdit;
 use serde_json::{Map, Value, json};
 
-use super::{Cell, Choice, Discipline, Foot, Host, Outcome, Section, edits, typed};
+use super::{Cell, Choice, Discipline, Foot, Host, Outcome, Section, typed};
 use crate::lang::{t, tf};
 
 /// The place of the list of scripts; the list of input `i` is `INPUT + i`.

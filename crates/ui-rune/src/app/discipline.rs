@@ -73,6 +73,27 @@ impl Host for App {
         self.select(ids);
     }
 
+    fn plugins(&self) -> &bimcraft_plugin::Plugins {
+        &self.plugin_host
+    }
+
+    fn plugins_set_enabled(&mut self, id: &str, enabled: bool) -> Result<(), String> {
+        self.plugin_host.set_enabled(id, enabled)?;
+        self.plugin_host.register(&mut self.session);
+        Ok(())
+    }
+
+    fn plugins_permit(&mut self, id: &str, permission: &str, granted: bool) -> Result<(), String> {
+        self.plugin_host.set_permission(id, permission, granted)?;
+        self.plugin_host.register(&mut self.session);
+        Ok(())
+    }
+
+    fn plugins_refresh(&mut self) {
+        self.plugin_host.refresh();
+        self.plugin_host.register(&mut self.session);
+    }
+
     fn copy_text(&mut self, text: String) {
         self.clip_out = Some(text);
     }

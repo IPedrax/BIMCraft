@@ -285,4 +285,10 @@ keeps in its window crate is copied into each dialog's module (`ui-egui` is unto
   script in the user's own Python in a process of its own. The window asks for frames while it runs (`ui::poll`): each frame its requests are answered as an agent's are (checked, one that would replace the
   project refused, `bridge::run`), what it printed and how it ended are shown under the form, a selection it asks for is made, and its commands are squashed into one undo step, `PyAddin`, at its end. Stop kills
   the process; so does closing the dialog. Not here: egui's ribbon buttons made of scripts, New Script, the Python and editor settings, restarting the last run, and the form remembering what it was given.
+- **Plugins** (`discipline/plugins.rs`, `app/plugins.rs`; `bimcraft-plugin` is a dependency of the Rune crate, as of the egui one, which brings `wasmi` into its lock and no HTTP client): the plugin folder
+  is read on a thread of its own when the window starts (`App::load_plugins_soon`, taken in by `ui::poll`) and put in the session's command registry. The dialog lists each plugin (its id, author, number of
+  functions, loaded, disabled or failed and why, its palettes), switches it off and on, shows the file access its manifest asks for and lets the user allow it or take it back (kept in the folder's
+  `state.json`), lists the folders that could not be read and the plugin log (the plugins' own words are not translated), and Refresh reads the folder again. Find lists the loaded plugins' functions by label
+  and plugin name and runs one with no parameters (`App::run_plugin_function`): a reply with a `report` opens it (`report.rs`), a refusal is the status bar's. Not here: egui's ribbon tabs, palettes (the
+  panels a plugin declares), the form of a function's parameters, and the file dialog before a function that needs a path.
 

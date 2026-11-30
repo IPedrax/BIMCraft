@@ -62,6 +62,8 @@ fn start() -> app::App {
         let asked = args.iter().any(|a| a == "--rev" || a == "--bimcraft");
         app.use_settings(path, asked);
     }
+    // The plugin folder is read on a thread of its own: the window comes up at once, and the plugins' commands are put in place a frame or two later.
+    app.load_plugins_soon(bimcraft_plugin::default_folder());
     // The measurement opens a window on a view other than the plan: BIMCRAFT_RUNE_VIEW=section, sheet, schedule, ceiling or 3d.
     if let Ok(name) = std::env::var("BIMCRAFT_RUNE_VIEW") {
         app.open_named(&name);

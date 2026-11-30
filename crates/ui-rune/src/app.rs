@@ -128,6 +128,9 @@ pub struct App {
     /// it; and a paste by hand waiting for its click, as the text it will paste (`app/clip.rs`).
     pub clip_text: Option<String>,
     pub clip_out: Option<String>,
+    /// The plugins of the user's folder, put in the session's registry (`app/plugins.rs`), and the thread still reading them.
+    pub plugin_host: bimcraft_plugin::Plugins,
+    plugin_job: Option<std::sync::mpsc::Receiver<bimcraft_plugin::Plugins>>,
     pub paste_asked: Option<crate::clip::Mode>,
     pub pasting: Option<String>,
     /// The underlay of the plan shown, drawn through the camera, and whether it is over the plan's lines (`app/underlay.rs`).
@@ -223,6 +226,8 @@ impl App {
             letters: Typed::default(),
             clip_text: None,
             clip_out: None,
+            plugin_host: bimcraft_plugin::Plugins::empty(),
+            plugin_job: None,
             paste_asked: None,
             pasting: None,
             underlaid: None,
@@ -800,6 +805,7 @@ impl App {
 mod grips;
 mod menu;
 mod options;
+mod plugins;
 mod properties;
 mod reading;
 pub use options::Bar;

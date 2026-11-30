@@ -172,7 +172,7 @@ impl App {
 
     /// What Find lists now.
     pub fn found(&self) -> Vec<Hit> {
-        self.dialogs.find.as_ref().map(|f| finder::find(&f.edit.text, &self.levels)).unwrap_or_default()
+        self.dialogs.find.as_ref().map(|f| finder::find_with(&f.edit.text, &self.levels, &self.plugin_functions())).unwrap_or_default()
     }
 
     /// The arrow keys: the row Find is on moves by `by`, kept inside the list.
@@ -205,6 +205,9 @@ impl App {
             }
             Found::Discipline(kind) => {
                 self.open_discipline(kind);
+            }
+            Found::Plugin(id) => {
+                self.run_plugin_function(&id, &hit.label);
             }
         }
     }

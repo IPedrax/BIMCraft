@@ -15,6 +15,7 @@ use serde_json::Value;
 
 pub mod curtain;
 pub mod electrical;
+pub mod plugins;
 pub mod pyaddins;
 pub mod quantities;
 pub mod ramptype;
@@ -110,6 +111,14 @@ pub trait Host {
     fn execute(&mut self, name: &str, params: &Value) -> Result<Value, String>;
     /// Several commands as one undo step, all or nothing; what each made.
     fn batch(&mut self, label: &str, commands: &[(&'static str, Value)]) -> Result<Vec<Value>, String>;
+    /// The plugins of the folder, as they were last read.
+    fn plugins(&self) -> &bimcraft_plugin::Plugins;
+    /// Switches a plugin on or off; its commands are put in the session's registry again.
+    fn plugins_set_enabled(&mut self, id: &str, enabled: bool) -> Result<(), String>;
+    /// Grants or takes back a permission of a plugin: the grant is what lets a call reach the disk.
+    fn plugins_permit(&mut self, id: &str, permission: &str, granted: bool) -> Result<(), String>;
+    /// Reads the folder again, keeping the plugins' state and the log.
+    fn plugins_refresh(&mut self);
     /// Puts text on the system clipboard.
     fn copy_text(&mut self, text: String);
     /// What a PyAddin's process said since the last frame, its requests answered as an agent's are (checked, and never one that replaces the
@@ -192,10 +201,11 @@ pub enum Kind {
     RampType,
     RunScript,
     PyAddins,
+    Plugins,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 10] = [
+    pub const ALL: [Kind; 11] = [
         Kind::Reinforce,
         Kind::Materials,
         Kind::SteelList,
@@ -206,6 +216,7 @@ impl Kind {
         Kind::RampType,
         Kind::RunScript,
         Kind::PyAddins,
+        Kind::Plugins,
     ];
 
     /// Its name in Find, and Revit's shortcut where egui has one.
@@ -221,6 +232,7 @@ impl Kind {
             Kind::RampType => "Ramp Type",
             Kind::RunScript => "Run Script",
             Kind::PyAddins => "PyAddins",
+            Kind::Plugins => "Plugins",
         }
     }
 
@@ -231,7 +243,7 @@ impl Kind {
             Kind::SteelList => "BL",
             Kind::CutPlan => "CU",
             Kind::PyAddins => "PY",
-            Kind::Electrical | Kind::StairType | Kind::CurtainPattern | Kind::RampType | Kind::RunScript => "",
+            Kind::Electrical | Kind::StairType | Kind::CurtainPattern | Kind::RampType | Kind::RunScript | Kind::Plugins => "",
         }
     }
 
@@ -247,6 +259,7 @@ impl Kind {
             Kind::CurtainPattern => curtain::Pattern::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
             Kind::RampType => ramptype::RampType::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
             Kind::RunScript => Ok(Box::new(script::Script::open())),
+            Kind::Plugins => Ok(Box::new(plugins::PluginsDialog::new())),
             Kind::PyAddins => {
                 // The user's folder, with the samples put in it once.
                 let store = bimcraft_pyaddins::Store::default_store();

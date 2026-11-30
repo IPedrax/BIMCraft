@@ -31,6 +31,16 @@ pub enum Found {
     Start,
     /// Opens a discipline dialog (Reinforce, Quantities and the rest).
     Discipline(crate::discipline::Kind),
+    /// Runs a plugin's function, by its command id (`plugin:<plugin>:<function>`).
+    Plugin(String),
+}
+
+/// A function of a plugin that is loaded, as Find lists it: its command id, the label it has and the plugin's name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PluginFn {
+    pub id: String,
+    pub label: String,
+    pub plugin: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -64,14 +74,19 @@ fn rank(label: &str, first: &str) -> u8 {
 
 /// What Find lists for `query`: [`ranked`], [`MOST`] rows at most.
 pub fn find(query: &str, levels: &[(Id, String)]) -> Vec<Hit> {
-    let mut hits = ranked(query, levels);
+    find_with(query, levels, &[])
+}
+
+/// [`find`], and the functions of the plugins that are loaded.
+pub fn find_with(query: &str, levels: &[(Id, String)], plugins: &[PluginFn]) -> Vec<Hit> {
+    let mut hits = ranked(query, levels, plugins);
     hits.truncate(MOST);
     hits
 }
 
 /// Every tool, command and level with all the words of `query`: the label that is the word first, then one that starts with it, and
 /// within each rank tools, then commands, then views.
-fn ranked(query: &str, levels: &[(Id, String)]) -> Vec<Hit> {
+fn ranked(query: &str, levels: &[(Id, String)], plugins: &[PluginFn]) -> Vec<Hit> {
     let first = query.split_whitespace().next().map(str::to_lowercase).unwrap_or_default();
     // (rank, group, row)
     let mut rows: Vec<(u8, u8, Hit)> = Vec::new();
@@ -119,6 +134,16 @@ fn ranked(query: &str, levels: &[(Id, String)]) -> Vec<Hit> {
     if matches(types, query) {
         rows.push((rank(types, &first), 1, Hit { label: types.to_string(), note: t("Dialog").to_string(), found: Found::TypeProperties }));
     }
+    // A plugin's functions are its own words, not translated.
+    for f in plugins {
+        if matches(&format!("{} {}", f.label, f.plugin), query) {
+            rows.push((
+                rank(&f.label, &first),
+                1,
+                Hit { label: f.label.clone(), note: f.plugin.clone(), found: Found::Plugin(f.id.clone()) },
+            ));
+        }
+    }
     for (id, name) in levels {
         if matches(name, query) {
             rows.push((rank(name, &first), 2, Hit { label: name.clone(), note: t("View").to_string(), found: Found::Level(*id) }));
@@ -155,24 +180,24 @@ mod tests {
         let hits = find("podium", &levels());
         assert_eq!(hits, [Hit { label: "Podium".into(), note: "View".into(), found: Found::Level(100_001) }]);
 
-        let hits = ranked("roof", &levels());
+        let hits = ranked("roof", &levels(), &[]);
         assert!(hits.iter().any(|h| h.found == Found::Tool("roof")) && hits.iter().any(|h| h.found == Found::Level(100_002)));
     }
 
     #[test]
     fn a_shortcut_or_an_id_finds_its_command() {
-        let hits = ranked("wa", &[]);
+        let hits = ranked("wa", &[], &[]);
         let wall = hits.iter().find(|h| h.found == Found::Command("wall")).expect("WA is Wall's shortcut");
         assert!(wall.note.contains("WA"), "the shortcut is said beside it: {}", wall.note);
-        assert!(ranked("adaptive_move", &[]).iter().any(|h| h.found == Found::Command("adaptive_move")), "by id");
+        assert!(ranked("adaptive_move", &[], &[]).iter().any(|h| h.found == Found::Command("adaptive_move")), "by id");
     }
 
     #[test]
     fn the_managers_are_found_by_name_and_by_the_word_manage_and_come_before_the_command_of_the_same_name() {
-        let hits = ranked("materials", &[]);
+        let hits = ranked("materials", &[], &[]);
         assert_eq!(hits.first().map(|h| &h.found), Some(&Found::Manage(Source::Materials)), "{hits:?}");
         assert!(hits.iter().any(|h| h.found == Found::Command("material")), "the command is there too");
-        let manage = ranked("manage", &[]);
+        let manage = ranked("manage", &[], &[]);
         for info in &library::ALL {
             assert!(manage.iter().any(|h| h.found == Found::Manage(info.source)), "{} is listed under Manage", info.title);
         }
@@ -185,9 +210,9 @@ mod tests {
 
     #[test]
     fn settings_are_found_by_name() {
-        let hits = ranked("settings", &[]);
+        let hits = ranked("settings", &[], &[]);
         assert_eq!(hits.first().map(|h| &h.found), Some(&Found::Settings), "its label is the word");
-        assert!(ranked("sett", &levels()).iter().any(|h| h.found == Found::Settings));
+        assert!(ranked("sett", &levels(), &[]).iter().any(|h| h.found == Found::Settings));
     }
 
     #[test]
