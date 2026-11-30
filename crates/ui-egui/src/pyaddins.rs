@@ -218,9 +218,11 @@ impl PyAddins {
     }
 }
 
-/// What the status bar and the Player say about `.py` files whose names can't be a script.
+/// What the status bar and the Player say about `.py` files whose names can't be a script; each name is quoted, so it is
+/// seen where one ends and the next begins.
 fn unusable_warning(names: &[String]) -> String {
-    tf("BIMCraft can't use {} in the scripts folder: a name is letters, digits, spaces, _ and -.", &[&names.join(", ")])
+    let names = names.iter().map(|n| format!("\"{n}\"")).collect::<Vec<_>>().join(", ");
+    tf("BIMCraft can't use {} in the scripts folder: a name is letters, digits, spaces, _ and -.", &[&names])
 }
 
 /// `wall_type` as a person reads it: Wall Type.
@@ -452,6 +454,10 @@ impl BimApp {
                 let tip = msg!("New Script: a script to start from, in the Player");
                 if stacked_button(ui, Icon::Script, "New Script", self.pyaddins.new_script.is_some(), tip).clicked() {
                     self.pyaddins.new_script = Some(self.pyaddins.free_name());
+                }
+                let tip = msg!("Folder: open the scripts folder in your file manager");
+                if stacked_button(ui, Icon::Open, "Folder", false, tip).clicked() {
+                    self.open_scripts_folder();
                 }
             });
         });
@@ -770,6 +776,15 @@ impl BimApp {
         self.run_log(ui, name);
     }
 
+    /// Opens the folder where the scripts are, so one can be added, renamed or removed by hand.
+    fn open_scripts_folder(&mut self) {
+        if let Some(dir) = self.pyaddins.store.as_ref().map(|s| s.dir.clone())
+            && let Err(e) = bimcraft_pyaddins::folder::show(&dir)
+        {
+            self.status = Status { text: e, error: true };
+        }
+    }
+
     /// Takes the button `label` off the ribbon: the ribbon's own menu and a script's Delete Button do the same, and say so
     /// the same way.
     fn remove_ribbon_button(&mut self, label: &str) {
@@ -887,6 +902,9 @@ impl BimApp {
         });
         if let Ok(path) = store.path(name) {
             ui.label(RichText::new(path.display().to_string()).small().color(pal().muted));
+        }
+        if ui.small_button(t("Open Folder")).on_hover_text(t("Folder: open the scripts folder in your file manager")).clicked() {
+            self.open_scripts_folder();
         }
     }
 

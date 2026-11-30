@@ -220,7 +220,7 @@ fn the_pyaddins_tools_and_their_shortcuts_are_in_both_profiles() {
         // The tab: the ribbon's in Rev, the Tools palette's rail in BIMCraft.
         press(&mut h, "PyAddins");
         assert_eq!(h.state().tab, Tab::PyAddins, "rev {rev}");
-        for tool in ["Player", "Python", "New Script", "Restart"] {
+        for tool in ["Player", "Python", "New Script", "Folder", "Restart"] {
             assert!(h.query_by_label(tool).is_some(), "{tool} (rev {rev})");
         }
         press(&mut h, "Player");

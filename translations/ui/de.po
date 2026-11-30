@@ -24159,6 +24159,15 @@ msgstr ""
 msgid "BIMCraft can't use {} in the scripts folder: a name is letters, digits, spaces, _ and -."
 msgstr ""
 
+#: crates/ui-egui/src/pyaddins.rs:458
+#: crates/ui-egui/src/pyaddins.rs:906
+msgid "Folder: open the scripts folder in your file manager"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:906
+msgid "Open Folder"
+msgstr ""
+
 #: crates/ui-egui/src/codes.rs:641
 #~ msgid "A name of your own"
 #~ msgstr ""
