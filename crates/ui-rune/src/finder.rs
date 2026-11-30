@@ -106,7 +106,7 @@ fn ranked(query: &str, levels: &[(Id, String)], plugins: &[PluginFn]) -> Vec<Hit
         }
     }
     // Before the commands: a dialog of its own is what a row of the same name should open, not the generic form.
-    for kind in Kind::ALL {
+    for kind in crate::discipline::Kind::ALL {
         let label = t(kind.label());
         let shortcut = kind.shortcut();
         if matches(&format!("{label} {shortcut}"), query) {

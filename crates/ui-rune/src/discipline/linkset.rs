@@ -1,7 +1,8 @@
 //! Manage Links (egui's `manage_links.rs`), as Revit's dialog: a tab for each kind of file the project reads from elsewhere, a row for each
 //! file with its status, how many instances place it and where it is, and Reload and Unload. What it lists is the core's `links`; what
-//! its buttons do, `reload`, `unload`, `reload_cad`, `reload_mesh` and `reload_image`. Reload From (another file in its place) and the
-//! saved path's relative or absolute form are left to the commands' forms, which Find opens; Link Model opens its own.
+//! its buttons do, `reload`, `reload_from`, `unload`, `reload_cad`, `reload_mesh` and `reload_image`. The saved path's relative or absolute form
+//! is left to the commands' forms, which Find opens; Link Model opens its own. Reload From asks the
+//! system's Open dialog for the file and reads it in the row's place (`reload_from`, or the kind's own reload with the file given).
 
 use rune::TextEdit;
 use serde_json::{Value, json};
@@ -34,15 +35,32 @@ fn status_label(status: &str) -> String {
     }
 }
 
-/// The command that reads a row's file again and its parameters, or none for a kind that cannot be.
-fn reload_of(kind: &str, row: &Value) -> Option<(&'static str, Value)> {
+/// The command that reads a row's file again, or with `from` another file in its place (Reload From), and its parameters; none for a
+/// kind that cannot be.
+fn reload_of(kind: &str, row: &Value, from: Option<&str>) -> Option<(&'static str, Value)> {
     let first = row["ids"][0].clone();
-    match kind {
-        "projects" | "ifc" => Some(("reload", json!({"id": first}))),
-        "cad" if row["path"].is_string() => Some(("reload_cad", json!({"cad": row["name"]}))),
-        "models" => Some(("reload_mesh", json!({"path": row["path"]}))),
-        "images" | "pdf" if row["path"].is_string() => Some(("reload_image", json!({"id": first}))),
+    match (kind, from) {
+        ("projects" | "ifc", None) => Some(("reload", json!({"id": first}))),
+        ("projects" | "ifc", Some(path)) => Some(("reload_from", json!({"id": first, "path": path}))),
+        ("cad", None) if row["path"].is_string() => Some(("reload_cad", json!({"cad": row["name"]}))),
+        // An imported drawing has no file to read again, but takes one in its place.
+        ("cad", Some(path)) => Some(("reload_cad", json!({"cad": row["name"], "path": path}))),
+        ("models", None) => Some(("reload_mesh", json!({"path": row["path"]}))),
+        ("models", Some(path)) => Some(("reload_mesh", json!({"path": row["path"], "from": path}))),
+        ("images" | "pdf", None) if row["path"].is_string() => Some(("reload_image", json!({"id": first}))),
+        ("images" | "pdf", Some(path)) => Some(("reload_image", json!({"id": first, "path": path}))),
         _ => None,
+    }
+}
+
+/// The files Reload From offers for a tab's kind, by extension.
+fn kinds_of(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "cad" => &["dwg", "dxf"],
+        "models" => &["obj", "gltf", "glb"],
+        "images" => &["png", "jpg", "jpeg"],
+        "pdf" => &["pdf"],
+        _ => &["bimc", "bimcraft", "ifc"],
     }
 }
 
@@ -60,6 +78,20 @@ impl LinkSet {
 
     fn rows(&self) -> Vec<Value> {
         TABS.get(self.tab).and_then(|(kind, _)| self.listed[*kind].as_array()).cloned().unwrap_or_default()
+    }
+
+    /// A row's file read again, or `from` read in its place; what it could not read is said, and the list asked for again.
+    fn reload(&mut self, row: &Value, from: Option<&str>, host: &mut dyn Host) {
+        let kind = TABS.get(self.tab).map_or("", |(kind, _)| *kind);
+        let Some((command, params)) = reload_of(kind, row, from) else { return };
+        match host.execute(command, &params) {
+            // `reload` says what it could not read rather than failing.
+            Ok(v) => {
+                self.error = v["failed"][0]["error"].as_str().map(|e| crate::forms::cut(e, 2_000));
+                self.relist(host);
+            }
+            Err(why) => self.error = Some(crate::forms::cut(&why, 2_000)),
+        }
     }
 
     fn relist(&mut self, host: &mut dyn Host) {
@@ -110,7 +142,8 @@ impl Discipline for LinkSet {
                 Cell::text(status_label(&status), 90.0),
                 Cell::text(row["instances"].as_u64().unwrap_or(0).to_string(), 50.0),
                 Cell::text(text("path"), 280.0),
-                Cell::button("reload", i, t("Reload"), reload_of(kind, row).is_some()),
+                Cell::button("reload", i, t("Reload"), reload_of(kind, row, None).is_some()),
+                Cell::open("reload_from", i, t("Reload From…"), reload_of(kind, row, Some("")).is_some(), kinds_of(kind)),
                 Cell::button("unload", i, t("Unload"), can_unload),
             ]);
         }
@@ -129,26 +162,23 @@ impl Discipline for LinkSet {
         None
     }
 
+    fn picked(&mut self, action: &str, arg: usize, path: std::path::PathBuf, host: &mut dyn Host) -> Outcome {
+        if action == "reload_from"
+            && let Some(row) = self.rows().get(arg).cloned()
+        {
+            self.reload(&row, Some(&path.to_string_lossy()), host);
+        }
+        Outcome::Keep
+    }
+
     fn press(&mut self, action: &str, arg: usize, host: &mut dyn Host) -> Outcome {
-        let kind = TABS.get(self.tab).map_or("", |(kind, _)| *kind);
         let row = self.rows().get(arg).cloned();
         match (action, row) {
             ("tab", _) => {
                 self.tab = arg.min(TABS.len() - 1);
                 self.error = None;
             }
-            ("reload", Some(row)) => {
-                if let Some((command, params)) = reload_of(kind, &row) {
-                    match host.execute(command, &params) {
-                        // `reload` says what it could not read rather than failing.
-                        Ok(v) => {
-                            self.error = v["failed"][0]["error"].as_str().map(|e| crate::forms::cut(e, 2_000));
-                            self.relist(host);
-                        }
-                        Err(why) => self.error = Some(crate::forms::cut(&why, 2_000)),
-                    }
-                }
-            }
+            ("reload", Some(row)) => self.reload(&row, None, host),
             ("unload", Some(row)) => match host.execute("unload", &json!({"id": row["ids"][0]})) {
                 Ok(_) => {
                     self.error = None;
@@ -201,15 +231,69 @@ mod tests {
     #[test]
     fn a_row_is_reloaded_or_unloaded_by_its_commands_and_link_model_opens_its_form() {
         let row = json!({"name": "tower", "ids": [100_005], "status": "loaded", "path": "tower.bimc", "instances": 1});
-        assert_eq!(reload_of("projects", &row), Some(("reload", json!({"id": 100_005}))));
-        assert_eq!(reload_of("clouds", &row), None);
-        assert_eq!(reload_of("cad", &json!({"name": "plan", "path": null})), None, "an imported drawing has no file to read");
-        assert_eq!(reload_of("cad", &json!({"name": "plan", "path": "plan.dxf"})), Some(("reload_cad", json!({"cad": "plan"}))));
+        assert_eq!(reload_of("projects", &row, None), Some(("reload", json!({"id": 100_005}))));
+        assert_eq!(reload_of("clouds", &row, None), None);
+        assert_eq!(reload_of("clouds", &row, Some("a.pts")), None, "a point cloud is not reloaded from another file here");
+        assert_eq!(reload_of("cad", &json!({"name": "plan", "path": null}), None), None, "an imported drawing has no file to read");
+        assert_eq!(
+            reload_of("cad", &json!({"name": "plan", "path": null}), Some("plan.dxf")),
+            Some(("reload_cad", json!({"cad": "plan", "path": "plan.dxf"}))),
+            "but it takes one in its place"
+        );
+        assert_eq!(reload_of("cad", &json!({"name": "plan", "path": "plan.dxf"}), None), Some(("reload_cad", json!({"cad": "plan"}))));
         assert_eq!(status_label("not found"), "Not Found");
 
         let mut app = App::sample();
         app.open_discipline(Kind::ManageLinks);
         assert!(!app.discipline_press("link", 0), "the form replaces it");
         assert!(app.dialogs.discipline.is_none() && app.dialogs.form.is_some());
+    }
+
+    #[test]
+    fn reload_from_reads_the_file_picked_in_place_of_the_rows_and_the_row_follows() {
+        let made = |name: &str, walls: &[[[f64; 2]; 2]]| {
+            let mut s = bimcraft_core::engine::Session::new();
+            for points in walls {
+                assert!(s.execute("wall", &json!({"points": points})).is_ok());
+            }
+            let path = std::env::temp_dir().join(format!("bimcraft-rune-links-{name}-{}.bimc", std::process::id()));
+            assert!(s.execute("save", &json!({"path": path})).is_ok());
+            path
+        };
+        let a = made("a", &[[[0.0, 0.0], [3000.0, 0.0]], [[0.0, 0.0], [0.0, 3000.0]]]);
+        let b = made("b", &[[[0.0, 0.0], [3000.0, 0.0]]]);
+        let mut app = App::sample();
+        let linked = app.session.execute("link", &json!({"path": a, "name": "East", "at": [90_000, 0]}));
+        assert!(linked.is_ok(), "{linked:?}");
+        assert!(app.open_discipline(Kind::ManageLinks));
+        // Whether some words in the dialog name the file `b` (its path is shown as the project saved it).
+        let shows_b = |app: &App| {
+            let o = app.dialogs.discipline.as_ref().expect("open");
+            let needle = format!("bimcraft-rune-links-b-{}", std::process::id());
+            o.dialog
+                .sections()
+                .iter()
+                .flat_map(|s| s.rows.iter().flatten())
+                .any(|c| matches!(c, Cell::Text { text, .. } if text.contains(&needle)))
+        };
+        assert!(!shows_b(&app));
+        // The row is a row of the BIMCraft tab: its Reload From is a cell that asks for a file.
+        let o = app.dialogs.discipline.as_ref().expect("open");
+        let asks = o
+            .dialog
+            .sections()
+            .into_iter()
+            .flat_map(|s| s.rows.into_iter().flatten())
+            .any(|c| matches!(c, Cell::Open { action: "reload_from", on: true, .. }));
+        assert!(asks, "a row has Reload From");
+        assert!(app.discipline_picked("reload_from", 0, b.clone()));
+        assert!(
+            app.dialogs.discipline.as_ref().is_some_and(|o| o.dialog.error().is_none()),
+            "{:?}",
+            app.dialogs.discipline.as_ref().and_then(|o| o.dialog.error().map(String::from))
+        );
+        assert!(shows_b(&app), "the row now reads the file that was picked");
+        assert!(app.discipline_picked("reload_from", 9, b.clone()), "a row that is not there does nothing");
+        let _ = (std::fs::remove_file(&a), std::fs::remove_file(&b));
     }
 }

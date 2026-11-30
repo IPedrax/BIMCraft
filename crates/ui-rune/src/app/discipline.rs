@@ -207,6 +207,13 @@ impl App {
         outcome == Outcome::Keep && self.discipline_put_back(o)
     }
 
+    /// The system's Open dialog answered a cell that asked for a file to read.
+    pub fn discipline_picked(&mut self, action: &str, arg: usize, path: PathBuf) -> bool {
+        let Some(mut o) = self.dialogs.discipline.take() else { return false };
+        let outcome = o.dialog.picked(action, arg, path, self);
+        outcome == Outcome::Keep && self.discipline_put_back(o)
+    }
+
     /// The system's dialog answered a button that asked for a file.
     pub fn discipline_saved(&mut self, action: &str, path: PathBuf) -> bool {
         let Some(mut o) = self.dialogs.discipline.take() else { return false };

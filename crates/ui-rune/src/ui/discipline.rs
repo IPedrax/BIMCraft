@@ -9,6 +9,7 @@ use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, Kit, SegmentedControl, S
 use crate::app::App;
 use crate::app::discipline::Open;
 use crate::discipline::{Cell, Foot};
+use crate::lang::t;
 
 /// A box typed in.
 fn field(edit: usize, name: &str, hint: &str, width: f32, o: &Open, k: &Kit) -> El {
@@ -71,6 +72,24 @@ fn cell(c: &Cell, o: &Open, k: &Kit, layer: &mut Vec<El>) -> El {
                 .disabled(!*on)
                 .on_press(move |s: &mut App| {
                     s.discipline_press(action, arg);
+                })
+                .build(k)
+                .key(format!("discipline-{action}-{arg}"))
+        }
+        Cell::Open { action, arg, label, on, kinds } => {
+            let (action, arg, kinds, title) = (*action, *arg, *kinds, label.clone());
+            Button::new(label.clone())
+                .disabled(!*on)
+                .on_press_tx(move |_: &mut App, tx: &mut Tx| {
+                    let options = FileDialogOptions { title: title.clone(), ..Default::default() };
+                    let options = if kinds.is_empty() { options } else { options.filter(t("Files of this kind"), kinds) };
+                    tx.open_file(options, move |s: &mut App, answer, _| match answer {
+                        Ok(Some(path)) => {
+                            s.discipline_picked(action, arg, path);
+                        }
+                        Ok(None) => {}
+                        Err(why) => s.message = Some(why.to_string()),
+                    });
                 })
                 .build(k)
                 .key(format!("discipline-{action}-{arg}"))

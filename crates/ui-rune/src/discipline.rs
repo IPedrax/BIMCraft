@@ -42,6 +42,9 @@ pub enum Cell {
     Pick { pick: usize, width: f32 },
     /// A button: what it asks of `Discipline::press` (an action and which row it is of), its words and whether it can be pressed now.
     Button { action: &'static str, arg: usize, label: String, on: bool },
+    /// A button that asks the system's Open dialog for a file first (the kinds of file it offers, by extension) and tells
+    /// `Discipline::picked` which file: its action, which row it is of, its words and whether it can be pressed now.
+    Open { action: &'static str, arg: usize, label: String, on: bool, kinds: &'static [&'static str] },
     /// A check box: pressing it asks `Discipline::press` for `action` (which turns it, `arg` saying which), its words and whether it can be
     /// changed now.
     Check { action: &'static str, arg: usize, label: String, on: bool, enabled: bool },
@@ -62,6 +65,10 @@ impl Cell {
 
     pub fn button(action: &'static str, arg: usize, label: impl Into<String>, on: bool) -> Cell {
         Cell::Button { action, arg, label: label.into(), on }
+    }
+
+    pub fn open(action: &'static str, arg: usize, label: impl Into<String>, on: bool, kinds: &'static [&'static str]) -> Cell {
+        Cell::Open { action, arg, label: label.into(), on, kinds }
     }
 }
 
@@ -189,6 +196,10 @@ pub trait Discipline {
     fn choose(&mut self, _pick: usize, _option: usize, _host: &mut dyn Host) {}
     /// The system's dialog answered a button that asked for a file (`Foot::file`): where to write.
     fn saved(&mut self, _action: &str, _path: std::path::PathBuf, _host: &mut dyn Host) -> Outcome {
+        Outcome::Keep
+    }
+    /// The system's Open dialog answered a `Cell::Open`: the file chosen.
+    fn picked(&mut self, _action: &str, _arg: usize, _path: std::path::PathBuf, _host: &mut dyn Host) -> Outcome {
         Outcome::Keep
     }
     /// A button was pressed (a cell's or the foot's). What it asks of the project goes through `host`.
