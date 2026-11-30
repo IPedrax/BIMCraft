@@ -218,6 +218,11 @@ impl PyAddins {
     }
 }
 
+/// What the status bar and the Player say about `.py` files whose names can't be a script.
+fn unusable_warning(names: &[String]) -> String {
+    tf("BIMCraft can't use {} in the scripts folder: a name is letters, digits, spaces, _ and -.", &[&names.join(", ")])
+}
+
 /// `wall_type` as a person reads it: Wall Type.
 fn spoken(name: &str) -> String {
     name.split('_')
@@ -283,15 +288,17 @@ impl BimApp {
         }
         // A file put in the folder whose name can't be a script is said in the status bar, once, rather than left out in
         // silence; the Player keeps the same warning while it is there.
-        if self.pyaddins.unusable != self.pyaddins.notified_unusable {
-            if !self.pyaddins.unusable.is_empty() {
-                let names = self.pyaddins.unusable.join(", ");
-                self.status = Status {
-                    text: tf("BIMCraft can't use {} in the scripts folder: a name is letters, digits, spaces, _ and -.", &[&names]),
-                    error: true,
-                };
+        let unusable = self.pyaddins.unusable.clone();
+        if unusable != self.pyaddins.notified_unusable {
+            let before = std::mem::replace(&mut self.pyaddins.notified_unusable, unusable.clone());
+            if unusable.is_empty() {
+                // The files are renamed or gone: take the warning away, unless another message has taken its place.
+                if !before.is_empty() && self.status.text == unusable_warning(&before) {
+                    self.status = Status::default();
+                }
+            } else {
+                self.status = Status { text: unusable_warning(&unusable), error: true };
             }
-            self.pyaddins.notified_unusable = self.pyaddins.unusable.clone();
         }
         let Some(mut running) = self.pyaddins.running.take() else { return };
         self.made_in();
@@ -515,17 +522,9 @@ impl BimApp {
                 return;
             }
             if !self.pyaddins.unusable.is_empty() {
-                let names = self.pyaddins.unusable.join(", ");
                 Frame::new().fill(pal().panel).corner_radius(3.0).inner_margin(4.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(
-                        RichText::new(tf(
-                            "BIMCraft can't use {} in the scripts folder: a name is letters, digits, spaces, _ and -.",
-                            &[&names],
-                        ))
-                        .small()
-                        .color(pal().error),
-                    );
+                    ui.label(RichText::new(unusable_warning(&self.pyaddins.unusable)).small().color(pal().error));
                 });
                 ui.add_space(6.0);
             }

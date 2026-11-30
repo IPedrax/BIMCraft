@@ -388,7 +388,8 @@ fn new_script_starts_from_a_dummy_with_every_kind_of_field() {
 #[test]
 fn a_py_file_whose_name_cant_be_a_script_is_said_not_left_out_in_silence() {
     let (mut h, dir, _store) = with_folder(BOX);
-    std::fs::write(dir.path().join("scripts").join("Bad (copy).py"), "print(1)\n").unwrap();
+    let bad = dir.path().join("scripts").join("Bad (copy).py");
+    std::fs::write(&bad, "print(1)\n").unwrap();
     press(&mut h, "PyAddins");
     press(&mut h, "Player");
     a_moment(&mut h);
@@ -396,6 +397,12 @@ fn a_py_file_whose_name_cant_be_a_script_is_said_not_left_out_in_silence() {
     assert!(h.query_by_label_contains("Bad (copy).py").is_some(), "the Player says which file it is");
     assert!(h.query_by_label_contains("letters, digits, spaces").is_some(), "and which names it takes");
     assert!(h.state().status.text.contains("Bad (copy).py"), "the status bar says so too: {}", h.state().status.text);
+    // Renamed or gone, the warning goes with it.
+    std::fs::remove_file(&bad).unwrap();
+    a_moment(&mut h);
+    assert!(h.state().pyaddins.unusable.is_empty());
+    assert!(h.query_by_label_contains("Bad (copy).py").is_none(), "the Player no longer names it");
+    assert!(!h.state().status.text.contains("Bad (copy).py"), "nor does the status bar: {}", h.state().status.text);
 }
 
 /// Opens the Script Automation palette on `name`, with its Advanced Settings shown.
