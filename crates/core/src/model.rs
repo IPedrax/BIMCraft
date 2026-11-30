@@ -133,7 +133,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///   hosted on one (`host`), its `at` and `offset` following the plane and its family's axes tilted with it, or on a face of a
 ///   wall, a floor, a ceiling or a roof (`host` `{"face": {"element", "face"}}`, Place on Face), its `uv` that face's own.
 ///
-/// 17: a schedule may list several categories
+/// 22: a sheet or a view may hold a table, a legend or a note block (the `table` category, its
+/// `kind` saying which), which a build that reads up to 21 doesn't know and would refuse. Nothing
+/// in a file of 21 changes. 17: a schedule may list several categories
 /// (`multicategory`, with `categories`) and a project's language may be Italian (`it`); nothing in a file of 16 changes, but a
 /// build that reads up to 16 would refuse either on opening (no schedule of that category, an unknown variant), not say
 /// "saved by a newer BIMCraft". 16: a 3D view may hold dimensions (the
@@ -244,7 +246,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `framing` (its rafters worked out as a floor's joists are) and a framing type's `ridge`, held with them.
 /// And a ramp may be drawn along a line (`path`), sketched (`sketch`, its run lines styled `ramp run`) or `flipped`; a build that
 /// reads up to 20 would leave those out and lay it as one straight run. A file of 20 needs no step: it holds none.
-pub const FORMAT: u32 = 21;
+pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2969,6 +2971,7 @@ macro_rules! visit_refs {
                 if let Some(g) = & $($m)? r.join { f(g) }
             }
             Element::Text(n) => f(& $($m)? n.view),
+            Element::Table(t) => f(& $($m)? t.view),
             Element::DetailLine(l) => f(& $($m)? l.view),
             Element::FilledRegion(r) => f(& $($m)? r.view),
             Element::DetailGroup(g) => {
@@ -3070,6 +3073,8 @@ pub enum Element {
     Railing(Railing),
     Roof(Roof),
     Text(Note),
+    /// A table, a legend or a numbered note block: an annotation of a sheet or a view.
+    Table(crate::table::Table),
     /// A detail line: drawn in one view, in a line style; of the Lines category, as Revit's.
     #[serde(rename = "line")]
     DetailLine(DetailLine),
@@ -3284,6 +3289,7 @@ impl Element {
     pub fn category(&self) -> &'static str {
         match self {
             Element::Text(_) => "text",
+            Element::Table(_) => "table",
             Element::DetailLine(_) => "line",
             Element::FilledRegion(_) => "region",
             Element::DetailGroup(_) => "detailgroup",
@@ -5773,6 +5779,8 @@ impl Model {
             }
         }
         self.next_id = self.next_id.max(FIRST_ID);
+        // 21 to 22 (tables, legends and note blocks on sheets and views, a category 21 doesn't know and would refuse) has no
+        // step: a file of 21 holds none.
         // 20 to 21: a file from before stair types has none: it gets the ones a project starts with. Its stairs stay solid. The
         // rest of 21 (stairs along a path, spirals, sketches, multistorey, offsets, landing edges and turns, dimensions to a
         // stair's edge, its subcategories and plan display, the building code and its electrical methods) needs nothing of a
@@ -6586,6 +6594,7 @@ impl Model {
             Element::Dimension(d) => Some(d.view.unwrap_or(d.level)),
             Element::Tag(t) => t.view.or_else(|| self.level_of(e)),
             Element::Text(Note { view, .. })
+            | Element::Table(crate::table::Table { view, .. })
             | Element::Spot(Spot { view, .. })
             | Element::DetailLine(DetailLine { view, .. })
             | Element::FilledRegion(FilledRegion { view, .. })
@@ -7010,6 +7019,7 @@ impl Model {
             Element::Circuit(c) => self.elements.get(c.panel).filter(|h| matches!(h, Element::Component(_))).and_then(|h| self.level_of(h)),
             // Notes and spot elevations in a level's plan.
             Element::Text(Note { view, .. })
+            | Element::Table(crate::table::Table { view, .. })
             | Element::Spot(Spot { view, .. })
             | Element::DetailLine(DetailLine { view, .. })
             | Element::FilledRegion(FilledRegion { view, .. })
@@ -9196,6 +9206,10 @@ impl Model {
     /// What a detail line, a filled region or a text note must be, wherever it is: in a view or in a detail group.
     fn annotation_ok(&self, who: &str, e: &Element) -> Result<(), String> {
         match e {
+            Element::Table(t) => {
+                point(who, t.at)?;
+                crate::table::check(self, t)?;
+            }
             Element::Text(n) => {
                 point(who, n.at)?;
                 let len = n.text.chars().count();
@@ -10677,6 +10691,7 @@ impl Model {
                 }
             }
             Element::Text(Note { view, .. })
+            | Element::Table(crate::table::Table { view, .. })
             | Element::DetailLine(DetailLine { view, .. })
             | Element::FilledRegion(FilledRegion { view, .. }) => {
                 view_ok(*view, true)?;

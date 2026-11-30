@@ -13,7 +13,7 @@ use crate::language::Language;
 use crate::model::{Element, Guid, Id, Key, Model, Schedule, Sheet, Viewport, paper};
 use crate::pen::Pen;
 use crate::render::{self, Drawing, PAPER, Part, Prim, Rgb, View};
-use crate::{font, schedule, view3d};
+use crate::{font, schedule, table, view3d};
 
 pub(crate) mod detail;
 mod panel;
@@ -739,6 +739,12 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
         {
             d.own(Some(nid));
             render::note(&mut d, m, n);
+        }
+        if let Element::Table(t) = e
+            && t.view == guid
+        {
+            d.own(Some(nid));
+            table::draw(&mut d, m, t);
         }
         if let Element::DetailLine(l) = e
             && l.view == guid

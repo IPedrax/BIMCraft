@@ -34,7 +34,7 @@ use crate::view_range::Zone;
 use crate::view3d::{self, Camera, Clip, Image, Scene};
 pub use crate::view3d::{FragmentStats, SectionCache};
 use crate::walls::{self, Axis};
-use crate::{font, massing, sheet, stairs};
+use crate::{font, massing, sheet, stairs, table};
 
 mod crop;
 mod dimensions;
@@ -587,7 +587,7 @@ impl Drawing {
         (self.weights.mm(pen, false) * sheet::DENSITY) as f32 * self.paper
     }
     /// `px` pixels of annotation, as big as the view's scale makes them.
-    fn px(&self, px: f32) -> f32 {
+    pub(crate) fn px(&self, px: f32) -> f32 {
         px * self.k
     }
 
@@ -991,6 +991,7 @@ fn plan_filter<'a>(
             // A 3D view's own dimension shows in no plan.
             Element::Dimension3D(_) => false,
             Element::Text(_)
+            | Element::Table(_)
             | Element::DetailLine(_)
             | Element::FilledRegion(_)
             | Element::Dimension(_)
@@ -1170,6 +1171,7 @@ fn annotates(m: &Model, owner: Option<Id>) -> bool {
             Element::Dimension(_)
                 | Element::Tag(_)
                 | Element::Text(_)
+                | Element::Table(_)
                 | Element::Spot(_)
                 | Element::Grid(_)
                 | Element::Level(_)
@@ -1582,6 +1584,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             crate::model::run_arm!(_) if m.level_of(e) == Some(level) => extent.extend(crate::runs::outline_in(m, *id, index)),
             Element::Roof(r) if r.level == level || m.level_above(level) == Some(r.level) => extent.extend(m.roof_outline(r)),
             Element::Text(n) if m.annotation_in(e, key) => extent.extend([Some(n.at), n.leader].into_iter().flatten()),
+            Element::Table(t) if m.annotation_in(e, key) => extent.push(t.at),
             Element::DetailLine(l) if m.annotation_in(e, key) => extent.extend(l.curve.points()),
             Element::FilledRegion(r) if m.annotation_in(e, key) => extent.extend(r.sketch.iter().flat_map(|l| l.points())),
             Element::DetailGroup(g) if m.annotation_in(e, key) => extent.push(g.at),
@@ -1608,6 +1611,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Dimension(dm) => dimension(&mut d, m, dm),
         Element::Tag(t) => tag(&mut d, m, t, &crate::rooms::Rooms::new(m)),
         Element::Text(n) => note(&mut d, m, n),
+        Element::Table(t) => table::draw(&mut d, m, t),
         Element::DetailLine(l) => detail_line(&mut d, m, l),
         Element::FilledRegion(r) => filled_region(&mut d, m, r),
         Element::RepeatingDetail(r) => detail_members(&mut d, m, &r.members(m)),
@@ -3301,6 +3305,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
         d.owner = Some(nid);
         match e {
             Element::Text(n) if m.same(n.view, id) => note(&mut d, m, n),
+            Element::Table(t) if m.same(t.view, id) => table::draw(&mut d, m, t),
             Element::Dimension(dm) if dm.view.is_some_and(|v| m.same(v, id)) => dimension(&mut d, m, dm),
             Element::DetailLine(l) if m.same(l.view, id) => detail_line(&mut d, m, l),
             Element::RepeatingDetail(r) if m.same(r.view, id) => detail_members(&mut d, m, &r.members(m)),
@@ -4389,6 +4394,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             Element::Dimension(_)
             | Element::Tag(_)
             | Element::Text(_)
+            | Element::Table(_)
             | Element::Spot(_)
             | Element::DetailLine(_)
             | Element::DetailGroup(_)
@@ -4405,6 +4411,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             // A circuit, on the plan of its board's level, which is none of an annotation's own views.
             Element::Circuit(c) if !up && m.level_of(e) == Some(level) => circuit_mark(&mut d, m, c),
             Element::Text(n) if m.annotation_in(e, key) && inside(n.at) => note(&mut d, m, n),
+            Element::Table(t) if m.annotation_in(e, key) && inside(t.at) => table::draw(&mut d, m, t),
             Element::DetailLine(l) if m.annotation_in(e, key) => detail_line(&mut d, m, l),
             Element::RepeatingDetail(r) if m.annotation_in(e, key) => detail_members(&mut d, m, &r.members(m)),
             Element::Spot(sp) if sp.slope && m.annotation_in(e, key) && inside(sp.at) => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
@@ -4440,6 +4447,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
                         | Element::Tag(_)
                         | Element::Circuit(_)
                         | Element::Text(_)
+                        | Element::Table(_)
                         | Element::Spot(_)
                         | Element::Elevation(_)
                 )
@@ -6628,6 +6636,7 @@ pub(crate) fn detail_members(d: &mut Drawing, m: &Model, members: &[Element]) {
         match e {
             Element::DetailLine(l) => detail_line(d, m, l),
             Element::Text(n) => note(d, m, n),
+            Element::Table(t) => table::draw(d, m, t),
             _ => {}
         }
     }
