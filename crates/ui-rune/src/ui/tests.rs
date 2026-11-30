@@ -176,7 +176,18 @@ fn a_plugin_has_tabs_in_the_ribbon_and_a_section_in_the_palette_and_a_button_ope
     let tab = rt.find(&format!("tab-{own}")).expect("the plugin's own tab, after the built-in ones");
     tap(&mut rt, tab);
     assert_eq!(rt.state.tab, own);
-    assert!(rt.find("plugin-plugin:rooms:summary").is_some(), "the function's button");
+    let function = rt.find("plugin-plugin:rooms:summary").expect("the function's button");
+    tap(&mut rt, function);
+    assert!(
+        rt.state.message.as_deref().is_some_and(|m| m.contains("Area Summary")),
+        "a tap on the function's button runs it: {:?}, keys {:?}",
+        rt.state.message,
+        rt.elements()
+            .iter()
+            .filter_map(|e| e.key.clone())
+            .filter(|k| k.starts_with("plugin-") || k.starts_with("tab-"))
+            .collect::<Vec<_>>()
+    );
     assert!(rt.find("tool-wall").is_none() && rt.find("tool-move").is_none(), "the tab shows the plugin's buttons, not the tools");
     let common = rt.find(&format!("tab-{}", own + 1)).expect("the tab that holds the panels");
     tap(&mut rt, common);
