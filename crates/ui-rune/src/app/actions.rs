@@ -12,8 +12,13 @@ use super::App;
 use crate::discipline::Kind;
 use crate::lang::{t, tf};
 
-/// (tab, [(group, [(action id, label)])]): what the two tabs hold, by English names that `lang::t` translates.
-const ACTION_TABS: &[(&str, &[(&str, &[(&str, &str)])])] = &[
+/// An action: its id and its English label, which `lang::t` translates.
+type Action = (&'static str, &'static str);
+/// A group of an action tab: its English name and its actions.
+type Group = (&'static str, &'static [Action]);
+
+/// (tab, groups): what the two tabs hold.
+const ACTION_TABS: &[(&str, &[Group])] = &[
     (
         "Reinforcement",
         &[

@@ -284,14 +284,51 @@ keeps in its window crate is copied into each dialog's module (`ui-egui` is unto
   library name (wall types, materials). Run checks the values against what `main` asks (`inputs::resolve`: a number that is none is said with the input's name and what was typed) and starts the
   script in the user's own Python in a process of its own. The window asks for frames while it runs (`ui::poll`): each frame its requests are answered as an agent's are (checked, one that would replace the
   project refused, `bridge::run`), what it printed and how it ended are shown under the form, a selection it asks for is made, and its commands are squashed into one undo step, `PyAddin`, at its end. Stop kills
-  the process; so does closing the dialog. Not here: egui's ribbon buttons made of scripts, New Script, the Python and editor settings, restarting the last run, and the form remembering what it was given.
+  the process; so does closing the dialog. Round 5 added the ribbon buttons made of scripts, New Script and the Python and editor settings. Not here: restarting the last run, and the form remembering what it was given.
 - **Plugins** (`discipline/plugins.rs`, `app/plugins.rs`; `bimcraft-plugin` is a dependency of the Rune crate, as of the egui one, which brings `wasmi` into its lock and no HTTP client): the plugin folder
   is read on a thread of its own when the window starts (`App::load_plugins_soon`, taken in by `ui::poll`) and put in the session's command registry. The dialog lists each plugin (its id, author, number of
   functions, loaded, disabled or failed and why, its palettes), switches it off and on, shows the file access its manifest asks for and lets the user allow it or take it back (kept in the folder's
   `state.json`), lists the folders that could not be read and the plugin log (the plugins' own words are not translated), and Refresh reads the folder again. Find lists the loaded plugins' functions by label
-  and plugin name and runs one with no parameters (`App::run_plugin_function`): a reply with a `report` opens it (`report.rs`), a refusal is the status bar's. Not here: egui's ribbon tabs, palettes (the
-  panels a plugin declares), the form of a function's parameters, and the file dialog before a function that needs a path.
+  and plugin name and runs one with no parameters (`App::run_plugin_function`): a reply with a `report` opens it (`report.rs`), a refusal is the status bar's. Round 5 added the ribbon tabs and the panels a plugin declares. Not here: the form of a function's parameters, and the file dialog before a function that needs a path.
 - **Reinforcement Detail** (`discipline/rebardetail.rs`, DD): the dialog over `rebar_detail` for the reinforced beams, columns, footings or floors selected: where the sections are cut (stations, in
   the project's units, blank for the default), the scale, whether the steel list is on it, and which sheet it goes on (none, a new one, or one of the project's). Make makes the details, with the sheet
-  first when a new one is asked, as one undo step; a refusal stays in the dialog. Not here: opening what it made (the detail as a view, the sheet) in the window.
+  first when a new one is asked, as one undo step; a refusal stays in the dialog. Round 5 shows what it made: the sheet it went on, else the detail itself (a reinforcement detail is not drawn in this window yet, so that view says so).
 
+## Round 5: the seams, the ribbon's other tabs and the audit of the discipline tabs
+
+**Seams of rounds 3 and 4, each with a test.** Opening a view drops the digits typed for a point (`forget_typed`, from `open_view`), and a view that is not a plan also puts down the tool in hand (the ribbon and the
+Options Bar follow) as it already gave up a paste waiting for its click. Replacing the project (`execute` of New, Open, Recover, Highrise or Tower, `start_sample`, `open_path`) goes through one
+`forget_old_project`: framing, history, points picked, selection, the paste waiting and the typed digits.
+
+**What round 4 left.**
+
+- **Reinforcement Detail** shows what it made through `Host::show_made` (defaulted): the sheet it was put on, else the first detail.
+- **Plugin tabs and panels** (`app/plugins.rs`, `discipline/pluginpanel.rs`): the ribbon draws the tabs the loaded plugins declare after the built-in ones (the palette of the other profile lists them under the tools),
+  a button running the function; the common Plugins tab also holds a button for each panel the plugins declare, and Find lists panels beside functions (`panel:<plugin>:<panel>`). A panel is a dialog of the
+  framework, not a docked palette (Rune has no dock): its widgets as rows (labels, boxes for texts and numbers in the project's units, check boxes, lists of choices, of levels and of the library's names, the
+  selection's size, buttons that wait for their condition, a table, a block of text), `on_open` and refresh called as egui does, the values sent as the call's parameters (a number that is none is refused by name,
+  the widget's range kept), the answer's `panel` filling the widgets, the table and the text, and its `report` shown under them. The tests use a plugin assembled by hand (`plugin_fixture.rs`), so they need no WebAssembly toolchain.
+- **PyAddins** (`discipline/pyaddins.rs`, `app/pyaddins.rs`): the ribbon's PyAddins tab holds the Player, Python and New Script, and a button for each the folder keeps (a script run with the inputs it keeps: the
+  Player opens with it already running). The dialog has three pages: the player; New Script (a name, suggested as Dummy Script, 2, 3, the template written, the script chosen; a name taken or bad is said on the page);
+  and the Python and editor settings (the path, the editor, Find Again, Install Skill and the commands for an agent), kept in the folder. Reload also reads the folder's buttons again (`Host::pyaddin_buttons_changed`).
+- **Previews** of a structural column and an isolated footing before the click, as their commands make them (`stand.rs`, `stood_of`).
+
+**The tabs of the other disciplines.** The ribbon had Architecture, Structure, Plumbing and Electrical with a few tools each. It now has the tools of egui's Plumbing (Pipe Fitting, Pipe Accessory), Electrical (Electrical Equipment, Wire),
+Lightning Protection (Air Terminal, Down Conductor, Earthing Electrode, Earthing Conductor, Inspection Box) and Data (Data Outlet, Voice Outlet, Rack, Patch Panel, Cabling) tabs: a run is a tool of the same machine as a beam (`wire`,
+`cabling`, `down_conductor`, `ground_conductor`: two clicks, the Options Bar's justification and height), a fixture is the first family of its kind at the click, as Outlet and Lighting Fixture are. Two tabs of buttons follow
+the tools' tabs (`app/actions.rs`): Reinforcement (Reinforce, Detail, Materials, Steel List, Cut Plan, Frame, Remove Framing) and Circuits (Create Circuit, Panel Schedule, Load AREI Symbols). A button opens the dialog, runs Frame or
+Remove Framing on the selected walls, floors and roofs (one step, the core's words when it cannot), or opens the command's form.
+
+**The audit: what egui's Structure, Plumbing, Electrical, Lightning Protection and Data tabs have that this window lacks** (read from `structure.rs`, `mep.rs`, `reinforce.rs`, `steel.rs` and `rebar_detail.rs` against `discipline/`, `tools.rs` and `tooling.rs`).
+
+1. Structure: the Floor: Structural tool (SB), a floor made with `structural`; Frame offers the project's framing types in a drop-down (the button frames with the default).
+2. Structure: the Options Bar of an isolated footing (thickness, top offset) and the chain check of a run's tools; a run's contextual tab title and the status line's hint of the next click.
+3. Reinforce does not keep what was typed for the next host of the same kind; Quantities' Create Schedules does not open the schedule it made (`Host::show_made` is there for it).
+4. Create Circuit, Panel Schedule and Load AREI Symbols open the command's generic form, where egui's buttons act on the selected devices and board and on the library at once.
+5. Fixture tools place the first family of the kind where the click is: no Space to turn it, no ghost before the click (only a structural column and a footing have one), no hosting on a wall (devices, boards, panels), a roof (air terminal), a pipe's height (fittings, accessories) or the level's depth (electrode, inspection box).
+6. Runs have no ghost before the second click (`render::sketch` draws no run), Down Conductor's upright form (the same point twice with two heights) and Earthing Conductor's depth under the level are the command's defaults, and a run's ends cannot be lifted in a 3D view.
+7. Cable Tray is in the Electrical tab only (egui has it in Data as well).
+8. The fixture tools' shortcuts (PX, PF, PA, EE, DV, LF, AT, EG, IB, DT, VO, RK, PB) are not commands of the core, so they wait for the shared registry.
+
+**Left from the lead's list**: the palette's extra panels (layers picture, floor slope presets, stair and ramp flights, parameters, electrical, title block, phasing, camera, underlay), the curtain module picture and its plan tools, and the previews of beams
+and other runs, and of components.
