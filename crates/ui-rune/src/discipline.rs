@@ -17,9 +17,15 @@ pub mod codecheck;
 pub mod curtain;
 pub mod electrical;
 pub mod linkset;
+pub mod plugins;
+pub mod pyaddins;
 pub mod quantities;
+pub mod ramptype;
+pub mod rebardetail;
 pub mod reinforce;
 pub mod snapset;
+pub mod report;
+pub mod script;
 pub mod stairtype;
 pub mod standards;
 pub mod subset;
@@ -30,6 +36,8 @@ pub enum Cell {
     Text { text: String, strong: bool, width: f32 },
     /// A box typed in: the place of its text in the dialog's edits, its name for a screen reader and what it shows while empty.
     Field { edit: usize, name: String, hint: String, width: f32 },
+    /// A box of several lines, `rows` tall.
+    Area { edit: usize, name: String, hint: String, width: f32, rows: usize },
     /// A list to choose from: the place of its choices in `Discipline::choice`.
     Pick { pick: usize, width: f32 },
     /// A button: what it asks of `Discipline::press` (an action and which row it is of), its words and whether it can be pressed now.
@@ -119,6 +127,29 @@ pub trait Host {
     fn open_form(&mut self, _command: &'static str) {}
     /// Makes `ids` the selection (Filter's OK, a finding's Select).
     fn keep_selected(&mut self, _ids: Vec<Id>) {}
+    /// The plugins of the folder, as they were last read.
+    fn plugins(&self) -> &bimcraft_plugin::Plugins;
+    /// Switches a plugin on or off; its commands are put in the session's registry again.
+    fn plugins_set_enabled(&mut self, id: &str, enabled: bool) -> Result<(), String>;
+    /// Grants or takes back a permission of a plugin: the grant is what lets a call reach the disk.
+    fn plugins_permit(&mut self, id: &str, permission: &str, granted: bool) -> Result<(), String>;
+    /// Reads the folder again, keeping the plugins' state and the log.
+    fn plugins_refresh(&mut self);
+    /// Puts text on the system clipboard.
+    fn copy_text(&mut self, text: String);
+    /// What a PyAddin's process said since the last frame, its requests answered as an agent's are (checked, and never one that replaces the
+    /// project); the window is drawn again when it changed something.
+    fn poll_run(&mut self, run: &mut bimcraft_pyaddins::Run) -> Vec<bimcraft_pyaddins::Event>;
+    /// Where the undo history stands, for `squash`.
+    fn undo_mark(&mut self) -> bimcraft_core::engine::Mark;
+    /// The undo steps made since `mark` as one, named `label`.
+    fn squash(&mut self, mark: &bimcraft_core::engine::Mark, label: &'static str);
+    /// What is selected, as a script asked.
+    fn select_ids(&mut self, ids: Vec<Id>);
+    /// A script tried: the core's dry run, which changes nothing and says what it would make, change and take away.
+    fn script_try(&mut self, text: &str) -> Result<Value, String>;
+    /// A script run, all or nothing and one undo step; what each line made.
+    fn script_run(&mut self, text: &str) -> Result<Vec<Value>, String>;
 }
 
 /// A dialog described as data.
@@ -145,6 +176,14 @@ pub trait Discipline {
     fn edit_mut(&mut self, i: usize) -> Option<&mut TextEdit>;
     fn choice(&self, _pick: usize) -> Option<Choice> {
         None
+    }
+    /// Every frame: a dialog that has something running takes what it said. True when something changed.
+    fn tick(&mut self, _host: &mut dyn Host) -> bool {
+        false
+    }
+    /// Whether something is running, so the window keeps asking for frames.
+    fn busy(&self) -> bool {
+        false
     }
     /// Choice `option` of list `pick` was taken.
     fn choose(&mut self, _pick: usize, _option: usize, _host: &mut dyn Host) {}
@@ -185,10 +224,15 @@ pub enum Kind {
     BuildingCodes,
     /// Manage > Manage Links.
     ManageLinks,
+    RampType,
+    RunScript,
+    PyAddins,
+    Plugins,
+    RebarDetail,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 12] = [
+    pub const ALL: [Kind; 17] = [
         Kind::Reinforce,
         Kind::Materials,
         Kind::SteelList,
@@ -201,6 +245,11 @@ impl Kind {
         Kind::TechnicalStandards,
         Kind::BuildingCodes,
         Kind::ManageLinks,
+        Kind::RampType,
+        Kind::RunScript,
+        Kind::PyAddins,
+        Kind::Plugins,
+        Kind::RebarDetail,
     ];
 
     /// Its name in Find, and Revit's shortcut where egui has one.
@@ -218,6 +267,11 @@ impl Kind {
             Kind::TechnicalStandards => "Technical Standards",
             Kind::BuildingCodes => "Building Codes",
             Kind::ManageLinks => "Manage Links",
+            Kind::RampType => "Ramp Type",
+            Kind::RunScript => "Run Script",
+            Kind::PyAddins => "PyAddins",
+            Kind::Plugins => "Plugins",
+            Kind::RebarDetail => "Reinforcement Detail",
         }
     }
 
@@ -227,6 +281,8 @@ impl Kind {
             Kind::Materials => "QT",
             Kind::SteelList => "BL",
             Kind::CutPlan => "CU",
+            Kind::PyAddins => "PY",
+            Kind::RebarDetail => "DD",
             Kind::Electrical
             | Kind::StairType
             | Kind::CurtainPattern
@@ -234,7 +290,10 @@ impl Kind {
             | Kind::SelectionFilter
             | Kind::TechnicalStandards
             | Kind::BuildingCodes
-            | Kind::ManageLinks => "",
+            | Kind::ManageLinks
+            | Kind::RampType
+            | Kind::RunScript
+            | Kind::Plugins => "",
         }
     }
 
@@ -253,6 +312,18 @@ impl Kind {
             Kind::TechnicalStandards => Ok(Box::new(standards::Standards::open(m))),
             Kind::BuildingCodes => Ok(Box::new(codecheck::CodeCheck::open())),
             Kind::ManageLinks => Ok(Box::new(linkset::LinkSet::open())),
+            Kind::RampType => ramptype::RampType::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
+            Kind::RunScript => Ok(Box::new(script::Script::open())),
+            Kind::Plugins => Ok(Box::new(plugins::PluginsDialog::new())),
+            Kind::RebarDetail => rebardetail::RebarDetail::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
+            Kind::PyAddins => {
+                // The user's folder, with the samples put in it once.
+                let store = bimcraft_pyaddins::Store::default_store();
+                if let Some(store) = &store {
+                    store.seed();
+                }
+                Ok(Box::new(pyaddins::PyAddins::open(store, m)))
+            }
         }
     }
 }

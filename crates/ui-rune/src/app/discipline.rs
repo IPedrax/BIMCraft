@@ -3,13 +3,16 @@
 //! out of `Dialogs` while it works, so it may run commands (which need all of `App`) and is put back unless it asked to close.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
+use bimcraft_core::bridge;
+use bimcraft_core::engine::Mark;
 use bimcraft_core::ids::Id;
 use bimcraft_core::model::Model;
 use serde_json::Value;
 
 use super::App;
-use crate::discipline::{Discipline, Host, Kind, Outcome};
+use crate::discipline::{Discipline, Host, Kind, Outcome, report};
 
 /// A discipline dialog open, and the list of it that is open.
 pub struct Open {
@@ -62,6 +65,69 @@ impl Host for App {
         // The dialog is out of `Dialogs` while it presses, so the form is the only one left, and the dialog closes after it.
         self.open_command(command);
     }
+
+    fn poll_run(&mut self, run: &mut bimcraft_pyaddins::Run) -> Vec<bimcraft_pyaddins::Event> {
+        // How many of a script's requests a frame answers.
+        const PER_FRAME: usize = 64;
+        let session = &mut self.session;
+        let events = run.poll(&mut |q| bridge::run(session, q, bridge::Access::Edit), PER_FRAME, Duration::ZERO);
+        if !events.is_empty() {
+            self.settle();
+        }
+        events
+    }
+
+    fn undo_mark(&mut self) -> Mark {
+        self.session.mark()
+    }
+
+    fn squash(&mut self, mark: &Mark, label: &'static str) {
+        self.session.squash(mark, label);
+        self.settle();
+    }
+
+    fn select_ids(&mut self, ids: Vec<Id>) {
+        let ids: Vec<Id> = ids.into_iter().filter(|id| self.session.model.elements.contains_key(*id)).collect();
+        self.select(ids);
+    }
+
+    fn plugins(&self) -> &bimcraft_plugin::Plugins {
+        &self.plugin_host
+    }
+
+    fn plugins_set_enabled(&mut self, id: &str, enabled: bool) -> Result<(), String> {
+        self.plugin_host.set_enabled(id, enabled)?;
+        self.plugin_host.register(&mut self.session);
+        Ok(())
+    }
+
+    fn plugins_permit(&mut self, id: &str, permission: &str, granted: bool) -> Result<(), String> {
+        self.plugin_host.set_permission(id, permission, granted)?;
+        self.plugin_host.register(&mut self.session);
+        Ok(())
+    }
+
+    fn plugins_refresh(&mut self) {
+        self.plugin_host.refresh();
+        self.plugin_host.register(&mut self.session);
+    }
+
+    fn copy_text(&mut self, text: String) {
+        self.clip_out = Some(text);
+    }
+
+    fn script_try(&mut self, text: &str) -> Result<Value, String> {
+        self.session.script_dry_run(text)
+    }
+
+    fn script_run(&mut self, text: &str) -> Result<Vec<Value>, String> {
+        let made = self.session.script_atomic(text);
+        if made.is_ok() {
+            self.message = None;
+            self.settle();
+        }
+        made
+    }
 }
 
 impl App {
@@ -80,6 +146,26 @@ impl App {
         dialog.opened(self);
         self.dialogs.discipline = Some(Open { dialog, open: None });
         true
+    }
+
+    /// Opens a plugin function's report: its text under the label of the button that ran it, in a dialog of its own.
+    pub fn open_report(&mut self, title: String, text: &str, format: report::Format) {
+        self.close_menu();
+        self.dialogs.clear();
+        self.dialogs.discipline = Some(Open { dialog: Box::new(report::Report::new(title, text, format)), open: None });
+    }
+
+    /// Every frame: what a running script said is taken in. True when the dialog changed, so the view runs again.
+    pub fn discipline_tick(&mut self) -> bool {
+        let Some(mut o) = self.dialogs.discipline.take() else { return false };
+        let changed = o.dialog.tick(self);
+        self.dialogs.discipline = Some(o);
+        changed
+    }
+
+    /// Whether the dialog open has something running, so frames keep coming.
+    pub fn discipline_busy(&self) -> bool {
+        self.dialogs.discipline.as_ref().is_some_and(|o| o.dialog.busy())
     }
 
     /// Opens or closes list `pick` of the open dialog.

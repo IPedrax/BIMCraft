@@ -164,7 +164,7 @@ ui/properties.rs    the palette: title, filter, type selector, groups   ui/prope
 the electrical group of a board and a circuit, the project's parameters, a sheet's title block, phasing, camera, section box, underlay,
 schedule fields, a site point's panel), the greyed rows of a group's member, several views picked in the browser, a field committing when it loses
 the keyboard (the kit's `TextInput` gives Enter only), the Framing drop-down's Type Properties button, `Apply` (a field commits on Enter, as in egui),
-and the layer sample beside a wall type. The Revit shortcuts wait for the shared registry.
+and the layer sample beside a wall type. Round 4 built none of these: it went to the dialogs and the scripts. The Revit shortcuts wait for the shared registry.
 
 ## Round 2: the Options Bar
 
@@ -258,11 +258,40 @@ keeps in its window crate is copied into each dialog's module (`ui-egui` is unto
   stringers, a centre stringer, finishes), the steps (begin and end with a riser), the finish edge and the materials, the eight dimension rules each a least and a most with a tick (off, the building
   code's number shows), how plans show it on the level below, its own and the level above (ten ways), the lines, fill, walk line symbols and cut mark. The sizes that do not apply to the construction
   are not sent, so switching back finds them again. OK sends all of it as one `type` command (the type changes everywhere it is used) and Apply keeps the dialog open. egui's little pictures of
-  the constructions and of the ways a stair shows in plan are not here, and a ramp type's page is not built. Opened from Find on a selected stair.
+  the constructions and of the ways a stair shows in plan are not here. Opened from Find on a selected stair (a ramp's page is round 4's).
 - **Edit Pattern** (`discipline/curtain.rs`): a curtain wall type's pattern, as egui's Edit Pattern window: the grid's columns and rows (a size each, add and remove, the fit and
   the justification), the borders and the corner mullion, which mullions run through, restarting the pattern at levels, the smallest panel, and the module and thickness it makes. egui draws the
   module to scale and a click picks a piece; here the pieces are three lists of check boxes (the panels, the vertical mullions, the horizontal ones, each named by its column letter and row number),
   and what is ticked is given a panel type, a mullion type and a join below (a mix of types has none picked). OK or Apply puts the pattern on the type as one `type` command. The type is the selected curtain
   wall's. Not here: the picture of the module, the curtain tools and panel pickers on the plan (egui's `curtain.rs` is also the plan's part picking, grid lines and segments), and the message about a
   segment left too small for a panel.
+
+## Round 4: more dialogs
+
+- **Ramp Type** (`discipline/ramptype.rs`): the selected ramp's type as egui's `RampDraft`: solid to its level or a slab of its layers, the solid's material, the ways plans show it on the level below,
+  its own and the level above, the lines, fill and symbols. It shares the stair page's lists (`stairtype.rs`). OK or Apply sends one `type` command. A ramp made with no type is solid down to its
+  level and has none to edit (the dialog says so). The type's layers are not here (they are egui's Type Properties' own, and Rune's Type Properties shows them as rows).
+- **Run Script** (`discipline/script.rs`, `Cell::Area`, `Host::script_try` and `script_run`): Manage > Run Script as egui has it. The script, one command a line (`#` a comment), is Tried first (the
+  core's dry run: what it would make, change and take away, and the warnings it would leave, with the project untouched) and Run goes ahead only once the same dry run passes, all or nothing and
+  one undo step (`Session::script_atomic`); a line that would touch a file or the history is refused before anything runs. What Try said stays only while the text is the script it was of.
+- **Markdown and reports** (`markdown.rs`, `discipline/report.rs`): `markdown.rs` is egui's parser for the subset a plugin's report may be written in (headings, paragraphs, strong and emphasised text,
+  inline and fenced code, lists, GFM tables, quotes, rules; a code fence never closed is the one error), copied with its tests and no window in it, leaving `ui-egui`'s copy as it is. `Report` lays a
+  parsed report out as rows (a heading strong, a list item a row, a table's cells side by side, a link that may be opened written with its address) or shows a text report a line a row, cut to 256 KiB
+  and 1,500 rows, with Copy for all of it. A command whose reply has a `report` (a plugin function) opens one from the generic form's Run (`App::open_report`).
+- **PyAddins** (`discipline/pyaddins.rs`, `Discipline::tick` and `busy`, `Host::poll_run`, `undo_mark`, `squash` and `select_ids`; the `bimcraft-pyaddins` crate is a dependency of the Rune crate, as of
+  the egui one, and adds nothing to its lock but itself): the Player. The user's folder of Python scripts is listed (the samples are put in it once), the script chosen is read by Python for what its
+  `main` asks for, and the form is made of that: a typed box for a number, a text or a length (in the project's units, given in millimetres), a check box for a yes or no, a list for a choice, a level or a
+  library name (wall types, materials). Run checks the values against what `main` asks (`inputs::resolve`: a number that is none is said with the input's name and what was typed) and starts the
+  script in the user's own Python in a process of its own. The window asks for frames while it runs (`ui::poll`): each frame its requests are answered as an agent's are (checked, one that would replace the
+  project refused, `bridge::run`), what it printed and how it ended are shown under the form, a selection it asks for is made, and its commands are squashed into one undo step, `PyAddin`, at its end. Stop kills
+  the process; so does closing the dialog. Not here: egui's ribbon buttons made of scripts, New Script, the Python and editor settings, restarting the last run, and the form remembering what it was given.
+- **Plugins** (`discipline/plugins.rs`, `app/plugins.rs`; `bimcraft-plugin` is a dependency of the Rune crate, as of the egui one, which brings `wasmi` into its lock and no HTTP client): the plugin folder
+  is read on a thread of its own when the window starts (`App::load_plugins_soon`, taken in by `ui::poll`) and put in the session's command registry. The dialog lists each plugin (its id, author, number of
+  functions, loaded, disabled or failed and why, its palettes), switches it off and on, shows the file access its manifest asks for and lets the user allow it or take it back (kept in the folder's
+  `state.json`), lists the folders that could not be read and the plugin log (the plugins' own words are not translated), and Refresh reads the folder again. Find lists the loaded plugins' functions by label
+  and plugin name and runs one with no parameters (`App::run_plugin_function`): a reply with a `report` opens it (`report.rs`), a refusal is the status bar's. Not here: egui's ribbon tabs, palettes (the
+  panels a plugin declares), the form of a function's parameters, and the file dialog before a function that needs a path.
+- **Reinforcement Detail** (`discipline/rebardetail.rs`, DD): the dialog over `rebar_detail` for the reinforced beams, columns, footings or floors selected: where the sections are cut (stations, in
+  the project's units, blank for the default), the scale, whether the steel list is on it, and which sheet it goes on (none, a new one, or one of the project's). Make makes the details, with the sheet
+  first when a new one is asked, as one undo step; a refusal stays in the dialog. Not here: opening what it made (the detail as a view, the sheet) in the window.
 

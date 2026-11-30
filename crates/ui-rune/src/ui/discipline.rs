@@ -4,7 +4,7 @@
 //! cover it.
 
 use rune::{El, FileDialogOptions, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, Kit, SegmentedControl, Select, SelectAppearance, TextInput};
+use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, Kit, SegmentedControl, Select, SelectAppearance, TextArea, TextInput};
 
 use crate::app::App;
 use crate::app::discipline::Open;
@@ -20,6 +20,19 @@ fn field(edit: usize, name: &str, hint: &str, width: f32, o: &Open, k: &Kit) -> 
         .on_edit(move |s: &mut App| s.dialogs.discipline_edit(edit))
         .build(k)
         .key(format!("discipline-edit-{edit}"))
+}
+
+/// A box of several lines.
+fn area(edit: usize, name: &str, hint: &str, width: f32, rows: usize, o: &Open, k: &Kit) -> El {
+    let Some(e) = o.dialog.edit(edit) else { return el() };
+    TextArea::new(e)
+        .label(name.to_string())
+        .placeholder(hint.to_string())
+        .width(Some(width))
+        .rows(rows)
+        .on_edit(move |s: &mut App| s.dialogs.discipline_edit(edit))
+        .build(k)
+        .key(format!("discipline-area-{edit}"))
 }
 
 /// A list to choose from, its choices opened over the dialog when it is the one open.
@@ -50,6 +63,7 @@ fn cell(c: &Cell, o: &Open, k: &Kit, layer: &mut Vec<El>) -> El {
             text(words.clone()).font(k.ty.ui).color(color).wrap().w(*width)
         }
         Cell::Field { edit, name, hint, width } => field(*edit, name, hint, *width, o, k),
+        Cell::Area { edit, name, hint, width, rows } => area(*edit, name, hint, *width, *rows, o, k),
         Cell::Pick { pick: i, width } => pick(*i, *width, o, k, layer),
         Cell::Button { action, arg, label, on } => {
             let (action, arg) = (*action, *arg);

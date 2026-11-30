@@ -67,12 +67,13 @@ const CONSTRUCTIONS: [(&str, &str, &str); 4] = [
 const PROFILES: [(&str, &str); 2] = [("square", "Square"), ("slanted", "Slanted Riser")];
 const FINISH_PROFILES: [(&str, &str); 4] =
     [("square", "Square"), ("rounded", "Rounded Top Edge"), ("chamfered", "Chamfered Top Edge"), ("bullnose", "Bullnose (Half Round)")];
-const ARROWS: [(&str, &str); 5] =
+pub(super) const ARROWS: [(&str, &str); 5] =
     [("filled", "Filled Arrow"), ("open", "Open Arrow"), ("hollow", "Outlined Arrow"), ("tick", "Tick"), ("none", "None")];
-const WALK_STARTS: [(&str, &str); 3] = [("none", "None"), ("dot", "Dot"), ("circle", "Circle")];
-const CUT_MARKS: [(&str, &str); 4] = [("zigzag", "Zigzag"), ("double", "Double Line"), ("straight", "Straight Line"), ("wave", "Wave")];
+pub(super) const WALK_STARTS: [(&str, &str); 3] = [("none", "None"), ("dot", "Dot"), ("circle", "Circle")];
+pub(super) const CUT_MARKS: [(&str, &str); 4] =
+    [("zigzag", "Zigzag"), ("double", "Double Line"), ("straight", "Straight Line"), ("wave", "Wave")];
 /// The ways a stair shows in plan, as the core names each and as it reads.
-const WAYS: [(&str, &str); 10] = [
+pub(super) const WAYS: [(&str, &str); 10] = [
     ("break_visible_hidden", "With Break Mark: Visible - Hidden"),
     ("no_break_visible", "No Break Mark: Visible"),
     ("below_visible", "Below Break Mark: Visible"),
@@ -112,17 +113,17 @@ const TICK: usize = 5;
 /// The edits: the sizes, then the numbers of the rules (two each).
 const RULE_EDITS: usize = SIZES.len();
 
-fn word(v: serde_json::Result<Value>) -> String {
+pub(super) fn word(v: serde_json::Result<Value>) -> String {
     v.ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()
 }
 
 /// The core's word in `list` that `word` is, the first where it is none of them.
-fn key_of(list: &[(&'static str, &'static str)], word: &str) -> &'static str {
+pub(super) fn key_of(list: &[(&'static str, &'static str)], word: &str) -> &'static str {
     list.iter().find(|(k, _)| *k == word).or(list.first()).map_or("", |(k, _)| k)
 }
 
 /// The line style `name`, where the project has it; else its style named `usual` (in its language, else in English).
-fn usual_style(m: &Model, name: String, usual: &str) -> String {
+pub(super) fn usual_style(m: &Model, name: String, usual: &str) -> String {
     if m.line_styles.contains_key(&name) {
         return name;
     }
