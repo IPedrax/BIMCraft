@@ -302,6 +302,12 @@ type InnerMut<'a> = std::iter::FlatMap<btree_map::ValuesMut<'a, Id, Arc<Chunk>>,
 pub type IterMut<'a> = Revised<'a, InnerMut<'a>>;
 
 impl Elements {
+    /// Count pre-existing element chunks that now have different backing storage.
+    #[cfg(test)]
+    pub(crate) fn detached_chunks_from(&self, before: &Self) -> usize {
+        before.chunks.iter().filter(|(key, old)| self.chunks.get(key).is_some_and(|now| !Arc::ptr_eq(old, now))).count()
+    }
+
     pub fn new() -> Elements {
         Elements { token: token(), ..Elements::default() }
     }
