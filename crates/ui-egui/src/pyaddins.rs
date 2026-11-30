@@ -110,6 +110,10 @@ pub struct PyAddins {
     /// When the folder was last looked at, on the window's clock.
     looked: Option<f64>,
     pub(crate) scripts: Vec<String>,
+    /// The `.py` files the folder has whose names can't be a script, so the Player says why they are not in its list.
+    pub(crate) unusable: Vec<String>,
+    /// What the status bar last said about them, so the warning is said once and not every frame.
+    notified_unusable: Vec<String>,
     pub(crate) buttons: Vec<Button>,
     python: Option<Result<Python, String>>,
     /// What each script asks for, by the time and size of the file it was read from.
@@ -151,6 +155,7 @@ impl PyAddins {
         self.stamp = store.stamp();
         let scripts = store.scripts();
         self.scripts = scripts.iter().map(|s| s.name.clone()).collect();
+        self.unusable = store.unusable().into_iter().map(|u| u.file).collect();
         self.buttons = store.buttons();
         self.described
             .retain(|name, (modified, size, _)| scripts.iter().any(|s| &s.name == name && s.modified == *modified && s.size == *size));
@@ -275,6 +280,18 @@ impl BimApp {
             let time = ctx.input(|i| i.time);
             self.pyaddins.look(time);
             ctx.request_repaint_after(LOOK);
+        }
+        // A file put in the folder whose name can't be a script is said in the status bar, once, rather than left out in
+        // silence; the Player keeps the same warning while it is there.
+        if self.pyaddins.unusable != self.pyaddins.notified_unusable {
+            if !self.pyaddins.unusable.is_empty() {
+                let names = self.pyaddins.unusable.join(", ");
+                self.status = Status {
+                    text: tf("BIMCraft can't use {} in the scripts folder: a name is letters, digits, spaces, _ and -.", &[&names]),
+                    error: true,
+                };
+            }
+            self.pyaddins.notified_unusable = self.pyaddins.unusable.clone();
         }
         let Some(mut running) = self.pyaddins.running.take() else { return };
         self.made_in();
@@ -496,6 +513,21 @@ impl BimApp {
                     RichText::new(t("There is no PyAddins folder: BIMCraft found no home folder to keep scripts in.")).color(pal().muted),
                 );
                 return;
+            }
+            if !self.pyaddins.unusable.is_empty() {
+                let names = self.pyaddins.unusable.join(", ");
+                Frame::new().fill(pal().panel).corner_radius(3.0).inner_margin(4.0).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(
+                        RichText::new(tf(
+                            "BIMCraft can't use {} in the scripts folder: a name is letters, digits, spaces, _ and -.",
+                            &[&names],
+                        ))
+                        .small()
+                        .color(pal().error),
+                    );
+                });
+                ui.add_space(6.0);
             }
             ui.horizontal(|ui| {
                 // Exactly what is left beside the button: a field asked for more (its margin comes on top of the width it is

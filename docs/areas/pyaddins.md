@@ -12,7 +12,10 @@ A script is a `.py` file in the user's PyAddins folder, beside the favorites and
 opening someone's project runs nothing. The buttons made of scripts are `pyaddins/buttons.json` (label, script, ribbon panel,
 tooltip, the input values it runs with); the Python set in PyAddins > Python is `pyaddins/settings.json`; `pyaddins/lib/bimcraft.py`
 is the module scripts import, written by the app when it isn't this version's. A name is letters, digits, spaces, `_` and `-`;
-a script is at most 1 MB, and the folder lists 500 at most. A new folder starts with the samples (`store::SAMPLES`, in
+a script is at most 1 MB, and the folder lists 500 at most. A `.py` whose name has anything else in it (`Change Wall Type
+(copy).py`, say) is not a script: the Player keeps a warning above its list naming those files and saying what a name may
+hold, and the status bar says it once when one appears, rather than leaving the file out in silence. A new folder starts
+with the samples (`store::SAMPLES`, in
 `crates/pyaddins/src/samples`: Change Wall Type, two lists of the project's wall types), written once, so a sample deleted stays
 deleted.
 

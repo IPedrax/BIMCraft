@@ -15,6 +15,8 @@ use serde_json::{Map, Value, json};
 pub const MAX_SCRIPT: u64 = 1 << 20;
 /// The most scripts listed.
 pub const MAX_SCRIPTS: usize = 500;
+/// The most files whose names can't be a script reported at once.
+pub const MAX_UNUSABLE: usize = 50;
 /// The most buttons, and the longest of what a button says.
 pub const MAX_BUTTONS: usize = 200;
 pub const MAX_LABEL: usize = 40;
@@ -59,6 +61,16 @@ pub fn check_name(name: &str) -> Result<(), String> {
             "`{name}` can't name a script: use letters, digits, spaces, `_` and `-`, at most {MAX_NAME} characters, starting with a letter or digit"
         ))
     }
+}
+
+/// A `.py` file in the folder whose name BIMCraft can't use, and why: it is not a script, and the person is told so rather
+/// than left wondering why it is missing.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Unusable {
+    /// The file's name, extension included, as the file manager shows it.
+    pub file: String,
+    /// What is wrong with the name, as [`check_name`] says it.
+    pub problem: String,
 }
 
 /// A script in the folder.
@@ -211,6 +223,31 @@ impl Store {
             .take(MAX_SCRIPTS)
             .collect();
         out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.name.cmp(&b.name)));
+        out
+    }
+
+    /// The `.py` files that are not scripts because their names can't be one, at most [`MAX_UNUSABLE`]: what a person
+    /// puts in the folder and wonders why it is not in the Player.
+    pub fn unusable(&self) -> Vec<Unusable> {
+        let Ok(entries) = std::fs::read_dir(self.scripts_dir()) else { return Vec::new() };
+        let mut out: Vec<Unusable> = entries
+            .filter_map(Result::ok)
+            .filter_map(|e| {
+                let path = e.path();
+                if path.extension().and_then(|x| x.to_str()) != Some("py") {
+                    return None;
+                }
+                if !e.metadata().ok()?.is_file() {
+                    return None;
+                }
+                let file = path.file_name()?.to_str()?.to_string();
+                let stem = path.file_stem()?.to_str()?;
+                let problem = check_name(stem).err()?;
+                Some(Unusable { file, problem })
+            })
+            .take(MAX_UNUSABLE)
+            .collect();
+        out.sort_by(|a, b| a.file.to_lowercase().cmp(&b.file.to_lowercase()).then(a.file.cmp(&b.file)));
         out
     }
 
@@ -471,6 +508,23 @@ mod tests {
 
     fn button(label: &str, script: &str) -> Button {
         Button::from_json(&json!({"label": label, "script": script})).unwrap()
+    }
+
+    #[test]
+    fn a_py_file_whose_name_is_no_script_is_reported_with_the_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::with_trash_dir(dir.path(), dir.path().join("trash"));
+        store.save("Good", "x = 1\n").unwrap();
+        std::fs::write(store.scripts_dir().join("Bad (copy).py"), "x = 2\n").unwrap();
+        std::fs::write(store.scripts_dir().join(".hidden.py"), "x = 3\n").unwrap();
+        std::fs::write(store.scripts_dir().join("notes.txt"), "x = 4\n").unwrap();
+        std::fs::create_dir(store.scripts_dir().join("folder.py")).unwrap();
+        assert_eq!(store.scripts().iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Good"], "only the name that can be one");
+        let unusable = store.unusable();
+        assert_eq!(unusable.iter().map(|u| u.file.as_str()).collect::<Vec<_>>(), [".hidden.py", "Bad (copy).py"]);
+        for u in &unusable {
+            assert!(u.problem.contains("can't name a script"), "{}: {}", u.file, u.problem);
+        }
     }
 
     #[test]

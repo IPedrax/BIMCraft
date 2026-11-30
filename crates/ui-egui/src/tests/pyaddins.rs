@@ -385,6 +385,19 @@ fn new_script_starts_from_a_dummy_with_every_kind_of_field() {
     assert!(h.query_by_label("Dummy dropdown: Dummy A").is_some());
 }
 
+#[test]
+fn a_py_file_whose_name_cant_be_a_script_is_said_not_left_out_in_silence() {
+    let (mut h, dir, _store) = with_folder(BOX);
+    std::fs::write(dir.path().join("scripts").join("Bad (copy).py"), "print(1)\n").unwrap();
+    press(&mut h, "PyAddins");
+    press(&mut h, "Player");
+    a_moment(&mut h);
+    assert_eq!(h.state().pyaddins.unusable, ["Bad (copy).py"]);
+    assert!(h.query_by_label_contains("Bad (copy).py").is_some(), "the Player says which file it is");
+    assert!(h.query_by_label_contains("letters, digits, spaces").is_some(), "and which names it takes");
+    assert!(h.state().status.text.contains("Bad (copy).py"), "the status bar says so too: {}", h.state().status.text);
+}
+
 /// Opens the Script Automation palette on `name`, with its Advanced Settings shown.
 fn open_advanced(h: &mut Harness<'static, BimApp>, name: &str) {
     press(h, "PyAddins");
