@@ -6,6 +6,7 @@
 //! values. The window has no folder until `main` gives it one (`BimApp::use_pyaddins`), so no test touches the user's.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -456,8 +457,31 @@ impl BimApp {
                     self.pyaddins.new_script = Some(self.pyaddins.free_name());
                 }
                 let tip = msg!("Folder: open the scripts folder in your file manager");
-                if stacked_button(ui, Icon::Open, "Folder", false, tip).clicked() {
+                let r = stacked_button(ui, Icon::Open, "Folder", false, tip);
+                let (mut open, mut change, mut default) = (false, false, false);
+                crate::ribbon::choices(ui, &r, false, |ui| {
+                    if ui.button(t("Open Folder")).clicked() {
+                        open = true;
+                        ui.close();
+                    }
+                    if ui.button(t("Change Folder…")).clicked() {
+                        change = true;
+                        ui.close();
+                    }
+                    let chosen = bimcraft_pyaddins::store::chosen_dir().is_some();
+                    if ui.add_enabled(chosen, egui::Button::new(t("Use Default Folder"))).clicked() {
+                        default = true;
+                        ui.close();
+                    }
+                });
+                if open {
                     self.open_scripts_folder();
+                }
+                if change && let Some(dir) = rfd::FileDialog::new().set_title(t("Scripts folder")).pick_folder() {
+                    self.set_scripts_folder(Some(dir));
+                }
+                if default {
+                    self.set_scripts_folder(None);
                 }
             });
         });
@@ -783,6 +807,31 @@ impl BimApp {
         {
             self.status = Status { text: e, error: true };
         }
+    }
+
+    /// Keeps the scripts in `dir` from now on (`None`: the default), remembers the choice for the MCP server too, and reads
+    /// the folder.
+    fn set_scripts_folder(&mut self, dir: Option<PathBuf>) {
+        if let Err(e) = bimcraft_pyaddins::store::set_chosen_dir(dir.as_deref()) {
+            self.status = Status { text: e, error: true };
+            return;
+        }
+        let Some(store) = Store::default_store() else {
+            self.status = Status {
+                text: t("There is no PyAddins folder: BIMCraft found no home folder to keep scripts in.").to_string(),
+                error: true,
+            };
+            return;
+        };
+        let shown = store.dir.display().to_string();
+        // What was open, typed or read belongs to the old folder.
+        self.pyaddins.open = None;
+        self.pyaddins.forms.clear();
+        self.pyaddins.described.clear();
+        self.pyaddins.selected_button = None;
+        self.pyaddins.python = None;
+        self.use_pyaddins(store);
+        self.status = Status { text: tf("Scripts are now kept in {}", &[&shown]), error: false };
     }
 
     /// Takes the button `label` off the ribbon: the ribbon's own menu and a script's Delete Button do the same, and say so

@@ -30,6 +30,10 @@ pub const PANEL: &str = "PyAddins";
 
 const SCRIPTS: &str = "scripts";
 const BUTTONS: &str = "buttons.json";
+/// The file beside the favorites that names the folder chosen in the window, when one is.
+const CHOSEN: &str = "pyaddins-path";
+/// The most a chosen folder's path may be.
+const MAX_CHOSEN: u64 = 4096;
 const LIB: &str = "lib";
 const SETTINGS: &str = "settings.json";
 /// The module scripts import, written beside them.
@@ -38,12 +42,51 @@ pub const CLIENT: &str = include_str!("bimcraft.py");
 /// The scripts a new folder starts with, by name: examples to run and to read.
 pub const SAMPLES: &[(&str, &str)] = &[("Change Wall Type", include_str!("samples/Change Wall Type.py"))];
 
-/// The folder, by default beside the user's favorites; `BIMCRAFT_PYADDINS` puts it elsewhere.
+/// The folder, by default beside the user's favorites; `BIMCRAFT_PYADDINS` puts it elsewhere, and so does a folder
+/// chosen in the window ([`chosen_dir`]).
 pub fn default_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("BIMCRAFT_PYADDINS").filter(|p| !p.is_empty()) {
         return Some(PathBuf::from(dir));
     }
+    if let Some(dir) = chosen_dir() {
+        return Some(dir);
+    }
     bimcraft_core::favorites::default_path().map(|p| p.with_file_name("pyaddins"))
+}
+
+/// The folder chosen in the window, if one is: a full path kept beside the favorites, so the window and the MCP server
+/// both find it. `BIMCRAFT_PYADDINS` still wins.
+pub fn chosen_dir() -> Option<PathBuf> {
+    chosen_at(&bimcraft_core::favorites::default_path()?)
+}
+
+/// Chooses where the scripts are kept (`None`: the default), beside the favorites.
+pub fn set_chosen_dir(dir: Option<&Path>) -> Result<(), String> {
+    let favorites = bimcraft_core::favorites::default_path().ok_or("there is no home folder to keep the choice in")?;
+    set_chosen_at(&favorites, dir)
+}
+
+fn chosen_at(favorites: &Path) -> Option<PathBuf> {
+    let path = favorites.with_file_name(CHOSEN);
+    if std::fs::metadata(&path).ok()?.len() > MAX_CHOSEN {
+        return None;
+    }
+    let text = std::fs::read_to_string(path).ok()?;
+    let dir = PathBuf::from(text.trim());
+    (dir.is_absolute() && !text.trim().is_empty()).then_some(dir)
+}
+
+fn set_chosen_at(favorites: &Path, dir: Option<&Path>) -> Result<(), String> {
+    let path = favorites.with_file_name(CHOSEN);
+    match dir {
+        Some(dir) if !dir.is_absolute() => Err(format!("{} is not a full path", dir.display())),
+        Some(dir) => write_whole(&path, dir.display().to_string().as_bytes()),
+        None => match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("{} could not be removed: {e}", path.display())),
+        },
+    }
 }
 
 /// Whether `name` can name a script: letters, digits, spaces, `_` and `-`, not starting or ending with a space, and at
@@ -654,5 +697,19 @@ mod tests {
         std::fs::write(&client, "old").unwrap();
         store.client().unwrap();
         assert_eq!(std::fs::read_to_string(&client).unwrap(), CLIENT, "an old one is replaced");
+    }
+
+    #[test]
+    fn a_chosen_folder_is_kept_beside_the_favorites_and_must_be_a_full_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let favorites = dir.path().join("favorites.json");
+        assert_eq!(chosen_at(&favorites), None, "none yet is the default");
+        let scripts = dir.path().join("my scripts");
+        set_chosen_at(&favorites, Some(&scripts)).unwrap();
+        assert_eq!(chosen_at(&favorites), Some(scripts.clone()));
+        assert!(set_chosen_at(&favorites, Some(Path::new("relative"))).is_err(), "a full path, or none");
+        set_chosen_at(&favorites, None).unwrap();
+        assert_eq!(chosen_at(&favorites), None);
+        assert_eq!(set_chosen_at(&favorites, None), Ok(()), "removing one that is gone is fine");
     }
 }

@@ -1,7 +1,7 @@
 # bimcraft-pyaddins
 
-The user's Python scripts: `store.rs` (the folder: scripts, buttons, the Python set, the client written beside them, and the
-system's Trash a deleted script goes to),
+The user's Python scripts: `store.rs` (the folder: scripts, buttons, the Python set, the client written beside them, the
+folder chosen in the window beside the favorites, and the system's Trash a deleted script goes to),
 `python.rs` (finding the user's Python, 3.9 or newer, and running a process with a time limit and capped output),
 `editor.rs` (opening a script to edit it, never to run it), `folder.rs` (the scripts folder in the system's file manager),
 `skill.rs` (the agent skill, built in, and installing it),

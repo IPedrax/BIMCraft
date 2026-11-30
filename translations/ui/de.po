@@ -24168,6 +24168,22 @@ msgstr ""
 msgid "Open Folder"
 msgstr ""
 
+#: crates/ui-egui/src/pyaddins.rs:467
+msgid "Change Folder…"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:834
+msgid "Scripts are now kept in {}"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:480
+msgid "Scripts folder"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:472
+msgid "Use Default Folder"
+msgstr ""
+
 #: crates/ui-egui/src/codes.rs:641
 #~ msgid "A name of your own"
 #~ msgstr ""

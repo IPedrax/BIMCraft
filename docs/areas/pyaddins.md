@@ -8,7 +8,9 @@ skill agents follow to write one is [skills/bimcraft-pyaddins/SKILL.md](../../sk
 ## Where scripts live
 
 A script is a `.py` file in the user's PyAddins folder, beside the favorites and the settings (`pyaddins/scripts/<name>.py`;
-`BIMCRAFT_PYADDINS` puts the folder elsewhere). **A project never carries code**: a `.bimcraft` file has no scripts in it, so
+`BIMCRAFT_PYADDINS` puts the folder elsewhere, and PyAddins > Folder > **Change Folder…** chooses one, kept beside the
+favorites in `pyaddins-path` so the MCP server finds it too; **Use Default Folder** goes back, and `BIMCRAFT_PYADDINS`
+still wins over a chosen one). **A project never carries code**: a `.bimcraft` file has no scripts in it, so
 opening someone's project runs nothing. The buttons made of scripts are `pyaddins/buttons.json` (label, script, ribbon panel,
 tooltip, the input values it runs with); the Python set in PyAddins > Python is `pyaddins/settings.json`; `pyaddins/lib/bimcraft.py`
 is the module scripts import, written by the app when it isn't this version's. A name is letters, digits, spaces, `_` and `-`;
@@ -70,8 +72,8 @@ wrong kind, one out of its range, or one `main` doesn't take is an error that na
 The **PyAddins** tab (after Manage; in BIMCraft's profile, on the Tools palette's rail): Player (PY: the Script Automation
 palette), Reload (LS: the folder, and Python, again), Python (the path, what was found, the editor scripts open in, where the
 scripts are, and the skill for agents), New Script (NS: the Dummy Script, a dummy of every kind of field, to copy from, under
-the first free name), Folder (the scripts folder in the system's file manager, to add, rename or remove a file by hand);
-Stop (XS), and Restart (the last script again,
+the first free name), Folder (Open Folder: the scripts folder in the system's file manager, to add, rename or remove a
+file by hand; Change Folder…: keep the scripts somewhere else; Use Default Folder); Stop (XS), and Restart (the last script again,
 with the same values, its selection as the selection is now); then a panel for each ribbon panel the buttons name (PyAddins when they name none), a button
 each. A button runs its script with the values it keeps (the rest their defaults); a click on one that is running stops it;
 right-click: Show in Player, Remove Button (the same `Store::remove_button`, and the same status, as the script's Delete
