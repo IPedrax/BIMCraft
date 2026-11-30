@@ -113,16 +113,23 @@ fn the_base_code_is_chosen_and_an_amendment_added_and_taken_away_through_the_com
     c.choose(0, other, &mut app);
     assert!(c.error().is_none() && c.notes() == [t("Applied").to_string()], "the base already in force is not chosen again");
 
-    // The first discipline with an amendment to lay over its base: added, then taken away.
+    // The first discipline with an amendment over one of its bases: that base chosen, the amendment added, then taken away.
     let mut done = false;
     for (i, area) in Area::ALL.into_iter().enumerate() {
         let mut c = on_tab(&mut app, i + 1);
         assert!(c.error().is_none(), "{area:?}: {:?}", c.error());
-        if c.choice(1).is_none_or(|x| x.options.is_empty()) {
+        let Some((base, code)) = c.cat.as_ref().and_then(|cat| {
+            let over = |o: &Offer| cat.bases.iter().position(|b| b.code == o.amends);
+            cat.amendments.iter().find_map(|o| over(o).map(|b| (b, o.code.clone())))
+        }) else {
             continue;
-        }
+        };
+        c.choose(0, base, &mut app);
+        assert!(c.error().is_none(), "{area:?}: {:?}", c.error());
+        let at = c.cat.as_ref().and_then(|cat| cat.addable().iter().position(|o| o.code == code)).expect("the amendment can be added");
+        assert_eq!(c.choice(1).map(|x| x.options.len() > at), Some(true));
         let before = app.session.model.codes.layers(area).len();
-        c.choose(1, 0, &mut app);
+        c.choose(1, at, &mut app);
         assert!(c.error().is_none(), "{area:?}: {:?}", c.error());
         assert_eq!(app.session.model.codes.layers(area).len(), before + 1, "{area:?}");
         let held = c.cat.as_ref().map_or(0, |cat| cat.held.len());
