@@ -298,7 +298,7 @@ keeps in its window crate is copied into each dialog's module (`ui-egui` is unto
 
 **Seams of rounds 3 and 4, each with a test.** Opening a view drops the digits typed for a point (`forget_typed`, from `open_view`), and a view that is not a plan also puts down the tool in hand (the ribbon and the
 Options Bar follow) as it already gave up a paste waiting for its click. Replacing the project (`execute` of New, Open, Recover, Highrise or Tower, `start_sample`, `open_path`) goes through one
-`forget_old_project`: framing, history, points picked, selection, the paste waiting and the typed digits.
+`forget_old_project`: framing, history, points picked, selection, the paste waiting and the typed digits (the merge with rounds 5 of the views, the Assistant and Co-Work added what the views hid for now, the Assistant's chat and Co-Work's session to it, and a Co-Work join calls it too).
 
 **What round 4 left.**
 

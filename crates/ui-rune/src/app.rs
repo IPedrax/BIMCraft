@@ -785,7 +785,6 @@ impl App {
     pub fn open_path(&mut self, path: std::path::PathBuf) -> bool {
         let opened = self.run("open", &json!({ "path": path }));
         if opened {
-            self.assistant_project_replaced();
             if self.session.path.is_some() {
                 self.note_recent(&path);
             }

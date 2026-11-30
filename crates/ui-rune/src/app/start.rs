@@ -41,7 +41,6 @@ impl App {
     pub fn start_new(&mut self) -> bool {
         match self.execute("new", &json!({})) {
             Ok(_) => {
-                self.assistant_project_replaced();
                 self.dialogs.clear();
                 true
             }
@@ -56,7 +55,6 @@ impl App {
             return self.start_refused(why);
         }
         self.session = session;
-        self.assistant_project_replaced();
         self.forget_old_project();
         self.settle();
         self.message = None;
@@ -68,7 +66,6 @@ impl App {
     pub fn start_open(&mut self, path: &Path) -> bool {
         match self.execute("open", &json!({"path": path.to_string_lossy()})) {
             Ok(_) => {
-                self.assistant_project_replaced();
                 if self.session.path.is_some() {
                     self.note_recent(path);
                 }

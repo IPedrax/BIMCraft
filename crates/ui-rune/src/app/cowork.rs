@@ -304,12 +304,9 @@ impl App {
                     self.session.reset(model, None);
                     self.session.read_only = Some(GUEST);
                     self.cowork.live = Some(Live::Guest(joined));
-                    // The host's project is what the window has: framed afresh, nothing of the last one's picked or selected.
-                    (self.fitted, self.moved) = (false, false);
-                    self.history.clear();
-                    self.picked.clear();
-                    self.selection.clear();
-                    self.cowork_unchanged();
+                    // The host's project is what the window has: framed afresh, nothing of the last one's picked, selected, hidden for now or
+                    // asked of the Assistant. The guest's session is kept: its project is the model's uid, which `cowork_replaced` compares.
+                    self.forget_old_project();
                     self.settle();
                     self.message = Some(tf("You joined {}'s session", &[&host]));
                     self.dialogs.cowork = false;
