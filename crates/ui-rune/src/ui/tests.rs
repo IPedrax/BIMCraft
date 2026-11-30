@@ -176,21 +176,26 @@ fn a_plugin_has_tabs_in_the_ribbon_and_a_section_in_the_palette_and_a_button_ope
     let tab = rt.find(&format!("tab-{own}")).expect("the plugin's own tab, after the built-in ones");
     tap(&mut rt, tab);
     assert_eq!(rt.state.tab, own);
+    // The new tab's buttons come in with a short transition, which a frame of no time does not finish.
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
     let function = rt.find("plugin-plugin:rooms:summary").expect("the function's button");
     tap(&mut rt, function);
     assert!(
         rt.state.message.as_deref().is_some_and(|m| m.contains("Area Summary")),
-        "a tap on the function's button runs it: {:?}, keys {:?}",
+        "a tap on the function's button at {function:?} runs it: {:?}; the button is at {:?}, the ribbon at {:?}, the tab at {:?}",
         rt.state.message,
-        rt.elements()
-            .iter()
-            .filter_map(|e| e.key.clone())
-            .filter(|k| k.starts_with("plugin-") || k.starts_with("tab-"))
-            .collect::<Vec<_>>()
+        rt.presented("plugin-plugin:rooms:summary").map(|(r, _)| r),
+        rt.presented("ribbon").map(|(r, _)| r),
+        rt.presented(&format!("tab-{own}")).map(|(r, _)| r)
     );
     assert!(rt.find("tool-wall").is_none() && rt.find("tool-move").is_none(), "the tab shows the plugin's buttons, not the tools");
     let common = rt.find(&format!("tab-{}", own + 1)).expect("the tab that holds the panels");
     tap(&mut rt, common);
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
     let panel = rt.find("plugin-panel:rooms:areas").expect("the panel's button");
     tap(&mut rt, panel);
     if rt.state.dialogs.discipline.is_none() {
