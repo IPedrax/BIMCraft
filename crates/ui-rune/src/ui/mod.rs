@@ -68,6 +68,8 @@ pub fn view(s: &App, _: &mut Cx<App>) -> El {
         .h_full()
         .fill(th.bg)
         .on_layout(|s: &mut App, r| s.window_seen(r[2], r[3]))
+        // A fly key coming up is let go, wherever the focus is.
+        .on_key_up(|s: &mut App, key: &KeyEvent, _| s.orbit_fly_key_up(key))
         .child(topbar::bar(s, &th))
         .children(top)
         .child(middle)
@@ -81,6 +83,15 @@ pub fn view(s: &App, _: &mut Cx<App>) -> El {
 pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     s.tick(clock);
     let drawn = s.settle_if_still();
+    // Fly mode: the keys held fly the camera, a frame at a time. A camera view that has been still keeps where it stands.
+    let flew = s.orbit_fly_tick();
+    if s.orbit_fly_moving() {
+        tx.wake_after(Duration::from_millis(16));
+    }
+    let (kept, still) = s.orbit_camera_settle();
+    if let Some(due) = still {
+        tx.wake_after(Duration::from_secs_f64(due));
+    }
     if let Some(due) = s.settle_in() {
         tx.wake_after(Duration::from_secs_f64(due));
     }
@@ -114,7 +125,7 @@ pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     }
     // What a menu item asked of the clipboard (a copy to put on it, a paste to read from it).
     clipboard_io(s, tx);
-    drawn || made || typed || ran || plugged
+    drawn || made || typed || ran || plugged || flew || kept
 }
 
 /// Ctrl+K opens Find (or closes it) and Ctrl+, the settings. Delete deletes the selection; Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y do again
@@ -135,6 +146,10 @@ pub fn on_key(s: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
     // With a dialog open the keys are its.
     if s.dialogs.any() {
         return false;
+    }
+    // Flying, W, A, S, D, Q and E are the flight's, and Escape leaves it.
+    if s.orbit_fly_key(key) {
+        return true;
     }
     // Digits typed while a tool has a point picked are a length, and Tab goes on to the angle.
     if let Key::Text(text) = &key.key

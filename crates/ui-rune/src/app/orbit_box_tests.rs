@@ -1,6 +1,7 @@
 //! The 3D view's section box through the app, with no window: turned on through the engine, its grips found on the picture's camera and
 //! dragged along their axes, and set when they are let go.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bimcraft_core::view3d::box_grips;
@@ -89,4 +90,62 @@ fn a_grip_let_go_where_it_was_picked_changes_nothing_and_escape_gives_it_back_an
     assert!(app.orbit_box_press(at));
     assert!(app.escape() && app.orbit.box_held.is_none(), "Escape lets it go");
     assert_eq!(app.orbit_section_box(), before);
+}
+
+/// Polls until the picture on screen is one `done` accepts.
+fn wait_until(app: &mut App, what: &str, done: impl Fn(&crate::orbit::Frame) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while !app.orbit.frame.as_ref().is_some_and(&done) {
+        app.poll_views();
+        assert!(Instant::now() < deadline, "the 3D view did not answer: {what}");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+#[test]
+fn the_picture_is_cut_to_the_box_as_it_is_dragged_and_is_the_projects_again_when_the_grip_is_let_go() {
+    let mut app = App::sample();
+    open_3d(&mut app);
+    assert!(app.orbit_toggle_box());
+    wait(&mut app);
+    let model = Arc::clone(&app.session.model);
+    wait_until(&mut app, "the box on", |f| f.request.section.is_none() && Arc::ptr_eq(&f.request.model, &model));
+    let (cam, b) = (app.orbit.camera.expect("a camera"), app.orbit_box_extent().expect("the box"));
+    let whole = app.orbit.frame.as_ref().map(|f| f.image.rgba.clone()).expect("a picture");
+    let east = box_grips(b)[1];
+    let (x, y, _) = cam.project(east);
+    assert!(app.orbit_box_press((x as f32, y as f32)));
+    let (mx, my, _) = cam.project([east[0] - 6000.0, east[1], east[2]]);
+    assert!(app.orbit_box_drag((mx as f32, my as f32)));
+    let dragged = app.orbit.box_now.expect("the box as dragged");
+    assert!(dragged.1[0] < b.1[0], "the east face moved in");
+    wait_until(&mut app, "the box dragged", |f| f.request.section == Some(dragged));
+    let cut = app.orbit.frame.as_ref().map(|f| f.image.rgba.clone()).expect("a picture");
+    assert_ne!(cut, whole, "the picture shows the cut while the grip is held");
+    assert_eq!(app.orbit_section_box().map(|s| s.max), Some(b.1), "and the project has the box it had");
+
+    assert!(app.orbit_box_release((mx as f32, my as f32)));
+    let model = Arc::clone(&app.session.model);
+    wait_until(&mut app, "the box set", |f| f.request.section.is_none() && Arc::ptr_eq(&f.request.model, &model));
+    let set = app.orbit.frame.as_ref().map(|f| f.image.rgba.clone()).expect("a picture");
+    assert_ne!(set, whole, "the project's box is the new one");
+}
+
+#[test]
+fn escape_while_a_grip_is_held_gives_the_picture_back_its_box() {
+    let mut app = App::sample();
+    open_3d(&mut app);
+    assert!(app.orbit_toggle_box());
+    wait(&mut app);
+    let (cam, b) = (app.orbit.camera.expect("a camera"), app.orbit_box_extent().expect("the box"));
+    let east = box_grips(b)[1];
+    let (x, y, _) = cam.project(east);
+    assert!(app.orbit_box_press((x as f32, y as f32)));
+    let (mx, my, _) = cam.project([east[0] - 6000.0, east[1], east[2]]);
+    app.orbit_box_drag((mx as f32, my as f32));
+    let dragged = app.orbit.box_now.expect("the box as dragged");
+    wait_until(&mut app, "the box dragged", |f| f.request.section == Some(dragged));
+    assert!(app.escape());
+    wait_until(&mut app, "the box given back", |f| f.request.section.is_none());
+    assert_eq!(app.orbit_section_box().map(|s| s.max), Some(b.1));
 }

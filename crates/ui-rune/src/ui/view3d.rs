@@ -80,11 +80,14 @@ pub fn view(s: &App) -> El {
                 (PointerButton::Middle, Phase::Move) => s.orbit_drag(d.dx, d.dy),
                 (PointerButton::Middle, Phase::Up) => s.orbit_release(),
                 // A press on a grip of the section box is the grip's: the face follows the pointer and the press picks and boxes nothing.
+                // Flying, the press looks round instead.
                 (_, Phase::Down) => {
-                    s.orbit_grip_press(from);
+                    if !s.orbit_fly_begin() {
+                        s.orbit_grip_press(from);
+                    }
                 }
                 (_, Phase::Move) => {
-                    if !s.orbit_grip_drag(to) {
+                    if !s.orbit_fly_look((d.dx, d.dy)) && !s.orbit_grip_drag(to) {
                         s.orbit_sweep(from, to);
                     }
                 }

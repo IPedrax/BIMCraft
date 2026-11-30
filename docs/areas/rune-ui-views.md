@@ -285,15 +285,15 @@ picture), the three picks (a face, a line, three points, which need the 3D view'
 **3D view.** *Perspective:* the model's own (`View3D::lens`, set by the `perspective` command, so it is saved and undone with the project). The top bar's Projection button (shown
 in a 3D view only) turns the view shown between Axonometric and Perspective; `Orbit::follow` reads the lens (and the view's own camera) from the model whenever it changes, keeps the eye
 where it stood (`Camera::sized`), and the request carries the lens a first fit goes through. A fit through the lens (Zoom to Fit) keeps it. *A camera view's own camera:* a 3D view with a
-`camera` (Revit's Camera tool) stands at it as soon as it is shown (`Camera::at`), and again when the model changes it; navigating moves only this window's camera, the view's is not written
-back (egui writes the settled camera back). *The hover tint:* the element under the pointer is tinted (`section::HOVER`) in the picture beside the selection's tint, a picture asked for
+`camera` (Revit's Camera tool) stands at it as soon as it is shown (`Camera::at`), and again when the model changes it; navigating moves this window's camera, and the view's own is written back once the camera has been
+still (round 5, section 10). *The hover tint:* the element under the pointer is tinted (`section::HOVER`) in the picture beside the selection's tint, a picture asked for
 only when the element under the pointer changes (`App::orbit_tint_hovered`), in a section's picture too. *The section box:* the top bar's Section Box button and BX turn it on and off
 (`section_box`, fitted round the model the first time); it is drawn over the picture as a frame with a square on each face's middle (`paint::section_box_frame`, from the camera as it is
 now), and a drag of a square moves that face along its axis (`Camera::along`, `move_box_face`: the frame follows the pointer, the cut and the project's box change when it is let go, one
 `section_box`). *Handles:* the wall or column selected alone has its handles (`handles::of`): a wall's two ends and its top and base, a column's place, top and base; a drag moves an end
 over the plane of its height (to 10 mm), a top or base up or down its plumb line landing on a level within reach (`handles::settled`), the element drawn as it would stand
-(`handles::preview`), and `handles::command` runs when it is let go (`move` or `modify`). Esc, or a cancelled press, lets a held grip go. Not here: the cut shown while a face is dragged,
-Linked 3D View, the faces typed in Properties, the snaps a plan lends a dragged end, the level and window grips (the core has no handles for them), the ViewCube and fly mode.
+(`handles::preview`), and `handles::command` runs when it is let go (`move` or `modify`). Esc, or a cancelled press, lets a held grip go. Not here: Linked 3D View, the faces typed
+in Properties, the snaps a plan lends a dragged end, the level and window grips (the core has no handles for them), the ViewCube. The cut while a face is dragged and fly mode are round 5's.
 
 **Schedules.** Every column header sorts (`rune_kit::Table`'s sortable columns): the grid is made again as the core lists it and ordered by that column, numbers by their value and the
 rest by their text without regard to case, the rows that tie in the core's order, the sort kept while the model changes and let go when another schedule is shown. A row keeps the id it
@@ -304,11 +304,10 @@ changed. A right click on a row opens the plan's menu of the selection (`menu_it
 the two points in millimetres, as egui's. A press that comes to a click picks, as before. Esc gives it up.
 
 **Shortcuts.** WF, HL and SD set the 3D view's visual style (`visual_style`), EH and VH hide the selected elements, or their categories, in the view shown (`graphics`); in a view they do not
-fit the status bar says so. The rest of the desktop's own codes still answer "not in this window yet" (the temporary hide and isolate, Visibility/Graphics and the other dialogs, Fly Mode, the
-palettes' toggles, the snap overrides).
+fit the status bar says so. The rest of the desktop's own codes still answer "not in this window yet" (Unhide Elements and Category, Override Graphics by Element, Graphic Display Options,
+Thin Lines, the palettes' toggles, the snap overrides); the temporary hide and isolate and Fly Mode are round 5's.
 
-**Not done:** the section's vertical drawing tools (`section/tools.rs`: Dimension, Detail Line, Trim and Move in the drawing plane), which need the section's drawing plane under the plan tools'
-state machines (`drawing_plane.rs` in the core has the plane and its points); the plan tools take points in plan millimetres and a level, and a section's are along and up in a view.
+**Not done in round 4:** the section's vertical drawing tools; round 5 has Move (section 10).
 
 **Measurement plan for the two things left out on purpose** (the `Compositor` pass for the card path, and docking with `SplitView`): both put something around or beside the plan, and a wrapper
 element round the plan doubled the wheel's cost on Linux's CPU renderer (see [the Rune UI](rune-ui.md)). So each is measured before it is built, with `bimcraft-rune --script` on the highrise and
@@ -316,3 +315,45 @@ no card, the way the plan's live camera was: (1) the baseline, 200 wheel notches
 (WARP) and macOS; (2) a spike that adds only the empty wrapper (`SplitView` with one pane, `Compositor` registered with a pass that draws nothing) and the same 200 notches; (3) the rule: a wrapper
 that costs more than 10 percent over the baseline at the median, or doubles the 95th percentile, is not built until its cost is found (the plan's element is then drawn by the wrapper's own
 child, as `plan-world` is, rather than inside it). Nothing of either is built here.
+
+## 10. Round 5: temporary hide and isolate, fly mode, the camera kept, the live cut, Move in a section (`tempview.rs`, `app/tempview.rs`, `orbit/fly.rs`, `app/orbit_fly.rs`, `app/orbit_camera.rs`, `app/section.rs`, `ui/schedule/tests.rs`)
+
+**A test file nothing declared.** `ui/schedule/tests.rs` (round 3's and 4's schedule tests: the grid, a click on a row, the row's menu, the header sort) was declared by no `mod`, so
+none of them ever ran, though each round's report counted them. It is declared now (`#[cfg(test)] mod tests;` at the end of `ui/schedule.rs`), and the tests were read against Rune's real
+test API and rewritten where they were wrong: the window waits out the 0.3 s fade-in before a press; a second press at the same place is told from a double press by a second between them; the
+sort test presses the column header (the element of role `columnheader`) instead of calling `sort_grid`, twice for ascending then descending; two borrows of `rt` in one call were split. How the
+rest was checked: a script resolves every `mod` declaration, `#[path]` ones included, from `lib.rs` and `main.rs` and lists the `.rs` files under `src` and `tests` that none reaches;
+the only one was this file (`tests/layout.rs` is its own integration test and needs no `mod`). Nothing here has run on a machine: CI is the first compile, so these tests are the first to run.
+
+**Temporary Hide/Isolate and Reveal Hidden Elements** (HH, HC, HI, IC, HR, RH; `tempview.rs` pure, `app/tempview.rs` its slice of `App`). What a view hides for now is the window's, one
+setting for each view: not in the project, never saved, never undone. The view is drawn from a copy of the model whose graphics the core's own `graphics` command changed (`tempview::shadow`,
+which is egui's `footer.rs` logic over `ViewKind`: a dependent plan hides what its parent does, Reveal draws what the view hides for good in magenta by `show` and an element override), made
+once for each model and each setting (`Views::model`) and used by the plan's `redraw`, the section's `ask_section` and the 3D view's `ask_orbit` (`App::tempview_model`); the 3D thread's
+scene is brought up to date from the copy, not built again. A setting the project's view template refuses ends it and the status bar says why. A view that hides, isolates or reveals has
+Revit's cyan frame (`ui/canvas.rs`, the element `tempview-frame`). Not here: the control bar's menu and its Reveal button (the codes and the frame are the way in), Apply Hide/Isolate to View,
+and the family editor's own temporary hide. The generic command form (Find, VV and VG, `graphics` is the command named Visibility/Graphics) is the dialog this window has for the view's graphics:
+there is no tabbed Visibility/Graphics dialog yet, only that form, which VV and VG already opened.
+
+**The cut while a face is dragged.** The request to the 3D thread carries the box the held grip has (`orbit::Request::section`, applied with the core's `Look::with_section_box`), so the
+picture is cut to it at each move, the newest request replacing the older, and the project's box is set only when the grip is let go. Escape asks for the picture back.
+
+**Fly mode** (FY, the top bar's Fly Mode; `orbit/fly.rs` pure, `app/orbit_fly.rs`). W, A, S and D fly where the view looks, Q rises and E falls, Shift flies four times as fast, the wheel sets the
+speed, Escape, FY or the button leave it, as opening a dialog or leaving the 3D view does; a parallel view is turned to perspective first (`perspective`), since it has no eye. The camera is
+the core's `Camera::flown`; the keys are held from their press to their release (`Held`; the release is the window root's `on_key_up`) and each frame of `ui::poll` flies for the time since the
+last, at most 50 ms. **One difference from egui:** Rune cannot hold or hide the pointer, so the mouse looks round while the primary button is down (a drag, whose travel since the last move
+turns the view about the eye) and not by moving; a pointer lock would need Rune to offer one.
+
+**A camera view's camera written back** (`app/orbit_camera.rs`, the `camera` command). Once the camera of a 3D view that has its own camera has been still for half a second, and the eye or
+target is further than 0.01 mm from what the model has, the eye, target and lens are written, one step to undo. Nothing is written while a middle press, a section-box grip, a handle or a flight
+is moving it, so a flight is one step; the default `{3D}` and a parallel view have no camera to keep.
+
+**Move in a section** (`section.rs` `Cut::point`, `app/section.rs` `section_tool_click`, a segment layer in `ui/section.rs`). With Move in hand and something selected, two clicks in a section or an
+elevation pick points of the drawing plane (along its line, and up, to 10 mm; Escape gives the first back) and `move` runs with the section as its `view`, so the selection's annotations, its
+openings in their host and its free components move in the drawing, as the core says. Dimension, Detail Line and Trim of egui's `section/tools.rs` are not here: Rune's palette has no Dimension or
+Detail Line tool at all (the plan tools stop at the Modify group), and each would need a state machine of its own over `drawing_plane::references` and `pick`, taking points along and up in a view
+where the plan tools take plan millimetres and a level.
+
+**What the core would need for the level and window grips.** `handles.rs` has `of`, `command`, `preview` and `settled` for a wall and a column only. A level's grip would be a handle at the end of its line
+whose drag changes its elevation (`modify` with `elevation`, or a `level` command if it has one) and lands on another level's height; a window's would be a handle at its middle that slides it along
+its host (`move` with the wall's direction, which the command refuses off the host) and one at its sill that changes `sill`. Each is a new arm in the core's `handles.rs` with its preview and its
+tests; none is made here, since the core is not this branch's to change.

@@ -92,3 +92,6 @@ fn grid(s: &App) -> El {
         })
         .build(s, &kit)
 }
+
+#[cfg(test)]
+mod tests;

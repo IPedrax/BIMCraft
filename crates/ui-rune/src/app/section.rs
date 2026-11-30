@@ -2,7 +2,10 @@
 //! picture and takes it in. The selection and the hovered element are the model's, as in a plan: a click in a section selects what the
 //! picture shows there, and the plan shows it selected.
 
+use serde_json::json;
+
 use super::{App, CLICK};
+use crate::lang::t;
 use crate::select::{self, How, Rubber};
 use crate::views::ViewKind;
 
@@ -20,7 +23,8 @@ impl App {
         match self.view {
             ViewKind::Section(id) => {
                 self.cut.show(id, self.size);
-                self.cut.ask(&self.session.model, &self.selection);
+                let model = self.tempview_model();
+                self.cut.ask(&model, &self.selection);
             }
             _ => self.cut.stop(),
         }
@@ -104,6 +108,9 @@ impl App {
                 self.ask_section();
             }
         } else if (to.0 - from.0).hypot(to.1 - from.1) <= CLICK {
+            if self.section_tool_click(to) {
+                return;
+            }
             let found = self.cut.pick(to.0, to.1);
             select::apply(&mut self.selection, found.into_iter().collect(), how);
             self.refresh();
@@ -113,6 +120,32 @@ impl App {
             select::apply(&mut self.selection, found, how);
             self.refresh();
         }
+    }
+
+    /// A click at `at` while Move is in hand in a section or an elevation: the first is where the move starts and the second where it ends, both
+    /// points of the drawing plane (along the section's line, and up, rounded to 10 mm), and the `move` command takes them as its `view` says:
+    /// the selection's annotations, its openings in their host and its free components, moved in the drawing. Whether the click was the tool's.
+    pub fn section_tool_click(&mut self, at: (f32, f32)) -> bool {
+        let (ViewKind::Section(id), Some("move")) = (self.view, self.tool) else { return false };
+        if self.selection.is_empty() {
+            self.message = Some(t("Move: select the elements first, then pick the tool.").to_string());
+            return true;
+        }
+        let Some(to) = self.cut.point(at) else { return true };
+        match self.cut.base {
+            None => {
+                self.cut.base = Some(to);
+                self.message = Some(t("Move: pick where it moves to.").to_string());
+            }
+            Some(from) => {
+                let by = (to.0 - from.0, to.1 - from.1);
+                let params = json!({"view": id, "ids": self.selection, "by": [by.0, by.1]});
+                if by.0.hypot(by.1) > 1e-6 && self.run("move", &params) {
+                    (self.cut.base, self.tool) = (None, None);
+                }
+            }
+        }
+        true
     }
 
     /// Every frame: takes in the picture the section's thread has made. True when what is on screen changed.

@@ -1,8 +1,9 @@
 //! The 3D view's section box (`section_box` command, egui's `section_box.rs`): turned on and off from the top bar and by BX, drawn as a frame
 //! round what it keeps with a grip in the middle of each face, and a drag of a grip moves that face along its axis (`move_box_face`, the
-//! drag's part along the axis as the picture shows it, `Camera::along`). The frame follows the pointer while the grip is held and the
-//! cut is made when it is let go, as one `section_box` command. Not here: the cut shown while the grip is dragged (the picture is made
-//! again at the end), Linked 3D View, and the faces typed in Properties (the command's form takes them).
+//! drag's part along the axis as the picture shows it, `Camera::along`). The frame follows the pointer while the grip is held, the picture
+//! is cut to the box as the drag has it (the request carries it, `orbit::Request::section`; the project's box is untouched), and the
+//! box is set when the grip is let go, as one `section_box` command. Not here: Linked 3D View, and the faces typed in Properties (the
+//! command's form takes them).
 //! A child of `app` so it reaches the private handlers.
 
 use bimcraft_core::ids::Id;
@@ -76,6 +77,8 @@ impl App {
             let (a, b) = ((f64::from(held.from.0), f64::from(held.from.1)), (f64::from(to.0), f64::from(to.1)));
             let by = cam.along(held.face / 2, held.grip, a, b).unwrap_or(0.0);
             self.orbit.box_now = Some(move_box_face(held.start, held.face, by));
+            // The picture is cut to the box as the drag has it: the thread answers the newest, so a fast drag is not queued.
+            self.ask_orbit();
         }
         true
     }
@@ -95,6 +98,8 @@ impl App {
         {
             self.run("section_box", &json!({"view": view.map_or(json!("{3D}"), |id| json!(id)), "min": lo, "max": hi}));
         }
+        // The picture is the project's again: the box it was set to, or the one it had.
+        self.ask_orbit();
         true
     }
 
@@ -102,6 +107,7 @@ impl App {
     pub fn orbit_box_cancel(&mut self) -> bool {
         let held = self.orbit.box_held.take().is_some();
         self.orbit.box_now = None;
+        self.ask_orbit();
         held
     }
 }

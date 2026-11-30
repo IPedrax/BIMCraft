@@ -35,12 +35,15 @@ pub mod library;
 mod open;
 mod orbit;
 mod orbit_box;
+mod orbit_camera;
+mod orbit_fly;
 mod orbit_handles;
 mod paper;
 mod schedule;
 mod section;
 pub mod settings;
 pub mod start;
+mod tempview;
 pub mod types;
 mod underlay;
 mod viewgraphics;
@@ -138,6 +141,8 @@ pub struct App {
     pub pasting: Option<String>,
     /// The underlay of the plan shown, drawn through the camera, and whether it is over the plan's lines (`app/underlay.rs`).
     pub underlaid: Option<(Drawing, bool)>,
+    /// What each view hides, isolates or reveals for now: the window's, never the project's (`app/tempview.rs`).
+    pub tempview: crate::tempview::Views,
     /// The 3D view shown, with the thread that makes its picture (`orbit.rs`).
     pub orbit: Orbit,
     /// The sheet shown, with the thread that paints it (`paper.rs`).
@@ -234,6 +239,7 @@ impl App {
             paste_asked: None,
             pasting: None,
             underlaid: None,
+            tempview: crate::tempview::Views::default(),
             orbit: Orbit::new(),
             paper: Paper::new(),
             grid: Grid::default(),
@@ -337,7 +343,8 @@ impl App {
         self.live_offset.set([0.0, 0.0]);
         self.live_scale.set(1.0);
         self.live_since = None;
-        self.drawing = views::draw(&self.session.model, self.view, self.camera.view(self.size.0, self.size.1));
+        let model = self.tempview_model();
+        self.drawing = views::draw(&model, self.view, self.camera.view(self.size.0, self.size.1));
         self.underlaid = self.underlay_drawing();
         self.revision += 1;
         if let (PlanMode::Pixels, Some(d)) = (self.mode, &self.drawing) {
@@ -454,6 +461,10 @@ impl App {
         }
         // A grip of the 3D view's section box that is held is let go, the box as it was.
         if self.orbit_grip_cancel() {
+            return true;
+        }
+        // Move begun in a section gives its first point back.
+        if self.cut.base.take().is_some() {
             return true;
         }
         // What is typed is given up first.
@@ -740,6 +751,7 @@ impl App {
         let picked = crate::tools::id_of(id);
         self.tool = if picked == self.tool { None } else { picked };
         self.picked.clear();
+        self.cut.base = None;
         self.reland();
     }
 
@@ -754,6 +766,8 @@ impl App {
             self.history.clear();
             self.picked.clear();
             self.selection.clear();
+            // Ids begin again at 100000 in every project: what the last one's views hid for now is not this one's.
+            self.tempview = Default::default();
             self.settle();
         }
         opened
