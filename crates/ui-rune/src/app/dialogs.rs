@@ -341,10 +341,7 @@ impl App {
         let reply = self.session.execute(id, params)?;
         self.message = None;
         if engine::REPLACES.contains(&id) {
-            (self.fitted, self.moved) = (false, false);
-            self.history.clear();
-            self.picked.clear();
-            self.selection.clear();
+            self.forget_old_project();
         }
         self.settle();
         Ok(reply)

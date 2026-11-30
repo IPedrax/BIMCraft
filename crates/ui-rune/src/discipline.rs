@@ -150,6 +150,8 @@ pub trait Host {
     fn script_try(&mut self, text: &str) -> Result<Value, String>;
     /// A script run, all or nothing and one undo step; what each line made.
     fn script_run(&mut self, text: &str) -> Result<Vec<Value>, String>;
+    /// Shows the view an element is (a sheet, a section, a schedule, a reinforcement detail, a 3D view), as the browser's row does.
+    fn show_made(&mut self, _id: Id) {}
 }
 
 /// A dialog described as data.

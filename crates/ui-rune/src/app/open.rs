@@ -17,16 +17,29 @@ impl App {
         (self.rubber, self.region) = (None, false);
         self.history.clear();
         self.picked.clear();
-        // A paste waiting for its click follows the pointer in a plan only.
-        if !crate::clip::by_hand(kind) {
-            self.pasting = None;
-        }
+        self.forget_typed();
         self.view = kind;
+        // A paste waiting for its click and a tool in hand follow the pointer in a plan only.
+        if !crate::clip::by_hand(kind) {
+            (self.pasting, self.tool) = (None, None);
+            self.sync_bar();
+        }
         if let Some(level) = views::level_of(&self.session.model, kind) {
             self.level = Some(level);
         }
         self.settle();
         true
+    }
+
+    /// What belonged to the project that was replaced goes: the framing, the history, the points picked, the selection, a paste waiting for its
+    /// click and the digits typed for a point.
+    pub(super) fn forget_old_project(&mut self) {
+        (self.fitted, self.moved) = (false, false);
+        self.history.clear();
+        self.picked.clear();
+        self.selection.clear();
+        self.pasting = None;
+        self.forget_typed();
     }
 
     /// Opens the first view of a kind by its short name (`section`, `elevation`, `sheet`, `schedule`, `ceiling`, `3d`): what the

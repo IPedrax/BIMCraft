@@ -8,7 +8,7 @@ use std::time::Duration;
 use bimcraft_core::bridge;
 use bimcraft_core::engine::Mark;
 use bimcraft_core::ids::Id;
-use bimcraft_core::model::Model;
+use bimcraft_core::model::{Element, Model};
 use serde_json::Value;
 
 use super::App;
@@ -110,6 +110,19 @@ impl Host for App {
     fn plugins_refresh(&mut self) {
         self.plugin_host.refresh();
         self.plugin_host.register(&mut self.session);
+    }
+
+    fn show_made(&mut self, id: Id) {
+        use crate::views::ViewKind;
+        let m = &self.session.model;
+        let kind = match m.elements.get(id) {
+            Some(Element::Sheet(_)) => ViewKind::Sheet(id),
+            Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)) => ViewKind::Section(id),
+            Some(Element::View3D(_)) => ViewKind::View3D(Some(id)),
+            Some(Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_)) => ViewKind::Table(id),
+            _ => return,
+        };
+        self.open_view(kind);
     }
 
     fn copy_text(&mut self, text: String) {

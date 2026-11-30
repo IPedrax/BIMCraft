@@ -750,10 +750,7 @@ impl App {
             if self.session.path.is_some() {
                 self.note_recent(&path);
             }
-            (self.fitted, self.moved) = (false, false);
-            self.history.clear();
-            self.picked.clear();
-            self.selection.clear();
+            self.forget_old_project();
             self.settle();
         }
         opened

@@ -80,3 +80,26 @@ fn make_makes_the_detail_and_a_new_sheet_for_it_as_one_undo_step_and_a_refusal_s
     assert!(app.undo());
     assert_eq!((details(&app), app.session.model.sheets().len()), (before, sheets), "one undo step");
 }
+
+#[test]
+fn make_shows_the_sheet_the_detail_went_on_and_with_no_sheet_the_detail_itself() {
+    use crate::views::ViewKind;
+    let mut app = App::sample();
+    let id = reinforced_beam(&mut app);
+    let before: Vec<Id> = app.session.model.sheets().into_iter().collect();
+    let mut d = RebarDetail::open(&app.session.model, &[id]).unwrap_or_else(|why| panic!("{why}"));
+    d.choose(ONTO, 1, &mut app);
+    assert_eq!(d.press("make", 0, &mut app), Outcome::Close, "{:?}", d.error());
+    let made: Vec<Id> = app.session.model.sheets().into_iter().filter(|s| !before.contains(s)).collect();
+    assert_eq!(made.len(), 1, "a sheet was made");
+    assert_eq!(app.view, ViewKind::Sheet(made[0]), "the detail is seen where it prints");
+    assert!(app.message.as_deref().is_some_and(|m| m.contains("Reinforcement Detail")), "{:?}", app.message);
+
+    let mut app = App::sample();
+    let id = reinforced_beam(&mut app);
+    let mut d = RebarDetail::open(&app.session.model, &[id]).unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(d.press("make", 0, &mut app), Outcome::Close, "{:?}", d.error());
+    let detail =
+        app.session.model.elements.iter().filter(|(_, e)| matches!(e, Element::RebarDetail(_))).map(|(id, _)| *id).max().expect("a detail");
+    assert_eq!(app.view, ViewKind::Table(detail), "with no sheet it is the detail that shows");
+}

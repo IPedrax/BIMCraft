@@ -55,10 +55,7 @@ impl App {
             return self.start_refused(why);
         }
         self.session = session;
-        (self.fitted, self.moved) = (false, false);
-        self.history.clear();
-        self.picked.clear();
-        self.selection.clear();
+        self.forget_old_project();
         self.settle();
         self.message = None;
         self.dialogs.clear();
