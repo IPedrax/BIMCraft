@@ -173,6 +173,10 @@ impl App {
 
     /// A guest's window: what the host sent of the chat.
     pub(super) fn cowork_chat_happened(&mut self, state: &Value) {
+        // A window that hosts now (the session was handed to it) shows its own chat, whatever the old host said last.
+        if !matches!(self.cowork.live, Some(Live::Guest(_))) {
+            return;
+        }
         if let Some(s) = shown(state) {
             self.cowork.ai.shown = Some(s);
         }
