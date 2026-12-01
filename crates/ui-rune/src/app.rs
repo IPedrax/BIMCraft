@@ -783,15 +783,22 @@ impl App {
 
     /// Opens the project at `path`, framed on its first level.
     pub fn open_path(&mut self, path: std::path::PathBuf) -> bool {
-        let opened = self.run("open", &json!({ "path": path }));
-        if opened {
-            if self.session.path.is_some() {
-                self.note_recent(&path);
+        // Not `run`, which settles at once: the project that came in would be drawn once through what the last one hid for now.
+        match self.exec("open", &json!({ "path": path })) {
+            Ok(_) => {
+                self.message = None;
+                if self.session.path.is_some() {
+                    self.note_recent(&path);
+                }
+                self.forget_old_project();
+                self.settle();
+                true
             }
-            self.forget_old_project();
-            self.settle();
+            Err(refusal) => {
+                self.message = Some(refusal);
+                false
+            }
         }
-        opened
     }
 
     /// Whether the project has a file to save to.

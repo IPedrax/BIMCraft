@@ -162,3 +162,21 @@ fn a_project_that_replaces_this_one_starts_with_nothing_hidden_for_now() {
     assert!(!app.tempview_active(), "the ids begin again at 100000 in every project");
     assert!(drawn(&app, &[walls(&app)[0]]) > 0, "the new project's walls are all drawn");
 }
+
+#[test]
+fn opening_a_project_draws_it_once_and_without_what_the_last_one_hid_for_now() {
+    let dir = std::env::temp_dir().join(format!("bimcraft-rune-open-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let file = dir.join("house.bimc");
+    let mut app = App::sample();
+    assert!(app.save_as(file.clone()), "{:?}", app.message);
+    let first = walls(&app)[0];
+    app.select(vec![first]);
+    type_letters(&mut app, "HH", 0.0);
+    assert!(app.tempview_active() && drawn(&app, &[first]) == 0);
+    let before = app.revision;
+    assert!(app.open_path(file), "{:?}", app.message);
+    assert_eq!(app.revision, before + 1, "drawn once, after what the old project hid for now was forgotten");
+    assert!(!app.tempview_active() && drawn(&app, &[walls(&app)[0]]) > 0, "all of the new project's walls are drawn");
+    std::fs::remove_dir_all(&dir).ok();
+}
