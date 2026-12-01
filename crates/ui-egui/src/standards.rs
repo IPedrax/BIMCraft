@@ -803,7 +803,7 @@ impl BimApp {
                 });
                 ui.separator();
 
-                ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                ScrollArea::vertical().auto_shrink([false, true]).max_height(360.0).show(ui, |ui| {
                     ui.add_enabled_ui(editable, |ui| match d.tab {
                         0 => overview_tab(ui, &mut shown, editable),
                         1 => line_weights_tab(ui, &mut shown, editable, m.units),
