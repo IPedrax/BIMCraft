@@ -360,10 +360,11 @@ other_files(
         "level",
         ui_msg!("Level"),
         &["LL"],
-        "{elevation, name?, extent?: [[x,y],[x,y]], elevation_base?: base|survey} a level at an elevation in mm (internal); \
+        "{elevation, name?, type?, extent?: [[x,y],[x,y]], elevation_base?: base|survey} a level at an elevation in mm (internal); \
          `extent`, the rectangle in plan its plane stretches over (south-west corner, then north-east), where sections, \
          elevations and the 3D view show it (without one, the model's, a metre past it); `elevation_base`, what its head shows \
-         its elevation from: the Project Base Point (the default) or the Survey Point, the shared coordinates",
+         its elevation from: the Project Base Point (the default) or the Survey Point, the shared coordinates; `type`, the \
+         level type its label draws in (`level_type`; the default without one). The reply gives `type` and `elevation_text`",
         level,
     )
     .menu("Architecture > Level"),
@@ -1557,10 +1558,11 @@ other_files(
         "spot",
         ui_msg!("Spot Elevation"),
         &["EL"],
-        "{at: [x, y], view?, host?, origin?: base|survey} a spot elevation: in a level's plan (the lowest by default), the \
+        "{at: [x, y], view?, host?, origin?: base|survey, type?} a spot elevation: in a level's plan (the lowest by default), the \
          height of the top of what stands on the level at `at` (or of `host`), following it; in a section or an elevation, \
          of its point `at`, along and up. It reads from `origin`: the Project Base Point (the default) or the Survey Point, \
-         the shared elevation",
+         the shared elevation, and is lettered in its type `type` (`spot_elevation_type`; the default without one); the reply \
+         gives `text`, its label",
         spot,
     ),
     edit(
@@ -1596,6 +1598,31 @@ other_files(
          Survey Point`. `rename` renames it, its spot coordinates following; `delete` takes it away while none is of it. \
          Without `name`, it lists every type",
         spot_coordinate_type,
+    ),
+    edit(
+        "spot_elevation_type",
+        ui_msg!("Spot Elevation Types"),
+        &[],
+        "{name?, like?, rename?, delete?: true, …values} a spot elevation type of the project's: `units` (mm, cm, m, in, ft, \
+         ft-in; null for the project's), `decimals` (0 to 6; null for the project's precision; not in inches or feet and \
+         inches), `symbol` none|triangle|rectangle (rectangle puts the label in a rectangular frame, as Ukrainian \
+         drawings mark a level), `symbol_size` (5), and its text's `font` (BIMCraft Lettering), `text_size` (2.5), `bold`, \
+         `italic`, `underline`, `width_factor` (1) and `text_color`. A new one starts as `like` says, else as the default. A \
+         project starts with `Spot Elevation`. `rename` renames it, its spot elevations following; `delete` takes it away \
+         while none is of it. Without `name`, it lists every type and the system's fonts",
+        spot_elevation_type,
+    ),
+    edit(
+        "level_type",
+        ui_msg!("Level Types"),
+        &[],
+        "{name?, like?, rename?, delete?: true, …values} a level type of the project's: `units` (mm, cm, m, in, ft, ft-in; \
+         null for the project's), `decimals` (0 to 6; null for the project's precision; not in inches or feet and inches), \
+         `show_name` (true), `symbol` none|triangle|circle, `symbol_size` (5), and its text's `font` (BIMCraft Lettering), \
+         `text_size` (2.5), `bold`, `italic`, `underline`, `width_factor` (1) and `text_color`. A new one starts as `like` says, else as \
+         the default. A project starts with `Level Head`. `rename` renames it, its levels following; `delete` takes it away \
+         while no level is of it. Without `name`, it lists every type and the system's fonts",
+        level_type,
     ),
     edit(
         "spot_slope",
@@ -5119,6 +5146,11 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         }
         Element::Spot(sp) => {
             extra.insert("elevation".into(), json!(m.spot_reads(sp).map(hundredth)));
+            extra.insert("text".into(), json!(m.elevation_text(sp)));
+            extra.insert(
+                "type".into(),
+                json!(sp.type_name.clone().or_else(|| crate::elevation_types::default_spot_type(&m.spot_elevation_types).cloned())),
+            );
             extra.insert("level".into(), json!(m.level_of(e)));
         }
         Element::Link(l) => {
@@ -5129,6 +5161,11 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Level(l) => {
             extra.insert("computation_height".into(), json!(l.computation_height));
             extra.insert("elevation_shown".into(), json!(hundredth(m.level_shown(l))));
+            extra.insert("elevation_text".into(), json!(m.level_elevation_text(l)));
+            extra.insert(
+                "type".into(),
+                json!(l.type_name.clone().or_else(|| crate::elevation_types::default_level_type(&m.level_types).cloned())),
+            );
         }
         Element::Dimension3D(d) => {
             extra.insert("length".into(), json!(hundredth(crate::dims3d::length(d))));
@@ -10280,8 +10317,16 @@ fn level(s: &mut Session, p: &Value) -> R {
         },
     };
     let elevation_base = origin_param(c, p)?;
-    let id = s.model_mut().insert(Element::Level(Level { extent, elevation_base, ..Level::new(name.clone(), elevation) }));
-    Ok(json!({"id": id, "name": name}))
+    let type_name = match name_param(c, p, "type")? {
+        Some(t) if m.level_types.contains_key(&t) => Some(t),
+        Some(t) => return Err(bad(c, format!("there's no level type `{t}`; `level_type` lists them"))),
+        None => None,
+    };
+    let level = Level { extent, elevation_base, type_name, ..Level::new(name.clone(), elevation) };
+    let text = m.level_elevation_text(&level);
+    let type_name = level.type_name.clone().or_else(|| crate::elevation_types::default_level_type(&m.level_types).cloned());
+    let id = s.model_mut().insert(Element::Level(level));
+    Ok(json!({"id": id, "name": name, "type": type_name, "elevation_text": text}))
 }
 
 /// A scan brought in from a file, or one the project holds, placed: its middle on `at` and its foot on the level, or where the
@@ -14782,11 +14827,20 @@ fn spot(s: &mut Session, p: &Value) -> R {
         })?)),
         (None, None) => None,
     };
-    let sp = Spot { host, origin: origin_param(c, p)?, ..Spot::new(m.guid(view), at) };
+    let type_name = match name_param(c, p, "type")? {
+        Some(t) if m.spot_elevation_types.contains_key(&t) => Some(t),
+        Some(t) => {
+            return Err(bad(c, format!("there's no spot elevation type `{t}`; `spot_elevation_type` lists them")));
+        }
+        None => None,
+    };
+    let sp = Spot { host, origin: origin_param(c, p)?, type_name, ..Spot::new(m.guid(view), at) };
     let elevation = m.spot_reads(&sp).map(hundredth);
+    let text = m.elevation_text(&sp);
+    let type_name = sp.type_name.clone().or_else(|| crate::elevation_types::default_spot_type(&m.spot_elevation_types).cloned());
     let host = host.and_then(|h| m.elements.id(h));
     let id = s.model_mut().insert(Element::Spot(sp));
-    Ok(json!({"id": id, "elevation": elevation, "host": host}))
+    Ok(json!({"id": id, "elevation": elevation, "text": text, "type": type_name, "host": host}))
 }
 
 /// Where point `at`, at height `z`, stands in the active location's shared coordinates, as `shared_east`, `shared_north` and
@@ -14979,6 +15033,142 @@ fn spot_coordinate_type(s: &mut Session, p: &Value) -> R {
     t.check(&name).map_err(|e| bad(c, e))?;
     if m.spot_coordinate_types.get(&name) != Some(&t) {
         m.spot_coordinate_types.insert(name.clone(), t.clone());
+    }
+    Ok(json!({"name": name, "type": t}))
+}
+
+fn spot_elevation_type(s: &mut Session, p: &Value) -> R {
+    use crate::elevation_types::SpotElevationType;
+    let c = "spot_elevation_type";
+    let Some(name) = name_param(c, p, "name")? else {
+        return Ok(json!({"types": s.model.spot_elevation_types, "fonts": crate::text::families()}));
+    };
+    let m = s.model_mut();
+    if flag(c, p, "delete")? {
+        if let Some((id, _)) = m
+            .elements
+            .iter()
+            .find(|(_, e)| matches!(e, Element::Spot(sp) if !sp.coordinate && sp.type_name.as_deref() == Some(name.as_str())))
+        {
+            return Err(bad(c, format!("spot elevation {id} is of `{name}`; give it another type first")));
+        }
+        if m.spot_elevation_types.remove(&name).is_none() {
+            return Err(bad(c, format!("there's no spot elevation type `{name}`")));
+        }
+        return Ok(json!({"deleted": name}));
+    }
+    let t = match (m.spot_elevation_types.get(&name), name_param(c, p, "like")?) {
+        (Some(t), _) => t.clone(),
+        (None, Some(like)) => m
+            .spot_elevation_types
+            .get(&like)
+            .cloned()
+            .ok_or_else(|| bad(c, format!("there's no spot elevation type `{like}` to start from")))?,
+        (None, None) => SpotElevationType::default(),
+    };
+    let mut v = serde_json::to_value(&t).map_err(|e| bad(c, e.to_string()))?;
+    let mut font = None;
+    if let Some(o) = v.as_object_mut() {
+        for (key, value) in p.as_object().into_iter().flatten() {
+            match key.as_str() {
+                "name" | "like" | "rename" | "delete" => {}
+                "font" => font = name_param(c, p, "font")?,
+                "text_color" if !value.is_null() => {
+                    let rgb =
+                        colour(value).ok_or_else(|| bad(c, format!("`{key}` is \"#rrggbb\" or [r, g, b], each 0 to 255, not {value}")))?;
+                    o.insert(key.clone(), json!(rgb));
+                }
+                _ => {
+                    o.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+    let mut t: SpotElevationType = serde_json::from_value(v).map_err(|e| bad(c, e.to_string()))?;
+    if let Some(f) = font.filter(|f| !f.trim().eq_ignore_ascii_case(t.font.trim())) {
+        t.font = crate::text::known(&f)
+            .ok_or_else(|| bad(c, format!("this system has no font `{f}`; `spot_elevation_type` without `name` lists them")))?;
+    }
+    let name = match name_param(c, p, "rename")? {
+        Some(to) if to != name => {
+            if m.spot_elevation_types.contains_key(&to) {
+                return Err(bad(c, format!("there's already a spot elevation type `{to}`")));
+            }
+            m.spot_elevation_types.remove(&name);
+            rename_entry(m, &LibKind::SpotElevationType, &name, &to);
+            to
+        }
+        _ => name,
+    };
+    t.check(&name).map_err(|e| bad(c, e))?;
+    if m.spot_elevation_types.get(&name) != Some(&t) {
+        m.spot_elevation_types.insert(name.clone(), t.clone());
+    }
+    Ok(json!({"name": name, "type": t}))
+}
+
+fn level_type(s: &mut Session, p: &Value) -> R {
+    use crate::elevation_types::LevelType;
+    let c = "level_type";
+    let Some(name) = name_param(c, p, "name")? else {
+        return Ok(json!({"types": s.model.level_types, "fonts": crate::text::families()}));
+    };
+    let m = s.model_mut();
+    if flag(c, p, "delete")? {
+        if let Some((id, _)) =
+            m.elements.iter().find(|(_, e)| matches!(e, Element::Level(l) if l.type_name.as_deref() == Some(name.as_str())))
+        {
+            return Err(bad(c, format!("level {id} is of `{name}`; give it another type first")));
+        }
+        if m.level_types.remove(&name).is_none() {
+            return Err(bad(c, format!("there's no level type `{name}`")));
+        }
+        return Ok(json!({"deleted": name}));
+    }
+    let t = match (m.level_types.get(&name), name_param(c, p, "like")?) {
+        (Some(t), _) => t.clone(),
+        (None, Some(like)) => {
+            m.level_types.get(&like).cloned().ok_or_else(|| bad(c, format!("there's no level type `{like}` to start from")))?
+        }
+        (None, None) => LevelType::default(),
+    };
+    let mut v = serde_json::to_value(&t).map_err(|e| bad(c, e.to_string()))?;
+    let mut font = None;
+    if let Some(o) = v.as_object_mut() {
+        for (key, value) in p.as_object().into_iter().flatten() {
+            match key.as_str() {
+                "name" | "like" | "rename" | "delete" => {}
+                "font" => font = name_param(c, p, "font")?,
+                "text_color" if !value.is_null() => {
+                    let rgb =
+                        colour(value).ok_or_else(|| bad(c, format!("`{key}` is \"#rrggbb\" or [r, g, b], each 0 to 255, not {value}")))?;
+                    o.insert(key.clone(), json!(rgb));
+                }
+                _ => {
+                    o.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+    let mut t: LevelType = serde_json::from_value(v).map_err(|e| bad(c, e.to_string()))?;
+    if let Some(f) = font.filter(|f| !f.trim().eq_ignore_ascii_case(t.font.trim())) {
+        t.font = crate::text::known(&f)
+            .ok_or_else(|| bad(c, format!("this system has no font `{f}`; `level_type` without `name` lists them")))?;
+    }
+    let name = match name_param(c, p, "rename")? {
+        Some(to) if to != name => {
+            if m.level_types.contains_key(&to) {
+                return Err(bad(c, format!("there's already a level type `{to}`")));
+            }
+            m.level_types.remove(&name);
+            rename_entry(m, &LibKind::LevelType, &name, &to);
+            to
+        }
+        _ => name,
+    };
+    t.check(&name).map_err(|e| bad(c, e))?;
+    if m.level_types.get(&name) != Some(&t) {
+        m.level_types.insert(name.clone(), t.clone());
     }
     Ok(json!({"name": name, "type": t}))
 }

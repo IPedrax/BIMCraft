@@ -258,6 +258,9 @@ pub const LEVEL_PAST: f64 = 1000.0;
 pub struct Level {
     pub name: String,
     pub elevation: f64,
+    /// Its label's type (`elevation_types`); none, the type by default.
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub type_name: Option<String>,
     #[serde(default)]
     pub view_range: ViewRange,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -296,6 +299,7 @@ impl Level {
         Level {
             name: name.into(),
             elevation,
+            type_name: None,
             view_range: ViewRange::default(),
             crop: None,
             extent: None,
@@ -1799,7 +1803,7 @@ pub struct Spot {
     /// type one from before types takes.
     #[serde(default, skip_serializing_if = "crate::coordinates::Origin::is_default")]
     pub origin: crate::coordinates::Origin,
-    /// A spot coordinate's type (`spots`).
+    /// Its type: a spot coordinate's (`spots`) when `coordinate`, else a spot elevation's (`elevation_types`).
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
     pub type_name: Option<String>,
     /// A spot coordinate's leader, from its point to `end`, and the shoulder its text stands on.
@@ -4676,6 +4680,12 @@ pub struct Model {
     /// Its spot coordinate types, by name: how the spot coordinates of each draw their leader and read their point.
     #[serde(default = "crate::spots::types")]
     pub spot_coordinate_types: BTreeMap<String, crate::spots::SpotCoordinateType>,
+    /// Its spot elevation types, by name: the units, precision and marker of each spot elevation's label.
+    #[serde(default = "crate::elevation_types::spot_types")]
+    pub spot_elevation_types: BTreeMap<String, crate::elevation_types::SpotElevationType>,
+    /// Its level types, by name: how each level's label reads its height and draws its marker.
+    #[serde(default = "crate::elevation_types::level_types")]
+    pub level_types: BTreeMap<String, crate::elevation_types::LevelType>,
     /// Its grid types, by name: how the grids of each draw and letter their names in their bubbles.
     #[serde(default = "crate::grids::default_types")]
     pub grid_types: BTreeMap<String, crate::grids::GridType>,
@@ -4917,6 +4927,8 @@ impl Model {
             text_types: crate::text::types(language),
             dimension_types: crate::dims::types(),
             spot_coordinate_types: crate::spots::types(),
+            spot_elevation_types: crate::elevation_types::spot_types(),
+            level_types: crate::elevation_types::level_types(),
             grid_types: crate::grids::types(language),
             detail_groups: BTreeMap::new(),
             model_groups: BTreeMap::new(),
@@ -6680,6 +6692,8 @@ impl Model {
             "text" => names(&self.text_types),
             "dimension" => names(&self.dimension_types),
             "spotcoordinate" => names(&self.spot_coordinate_types),
+            "spot" => names(&self.spot_elevation_types),
+            "level" => names(&self.level_types),
             "grid" => names(&self.grid_types),
             "wall" => names(&self.types.wall),
             "floor" => names(&self.types.floor),
@@ -6714,6 +6728,8 @@ impl Model {
             "spotcoordinate" => {
                 return crate::spots::default_type(&self.spot_coordinate_types, crate::coordinates::Origin::Survey).map(String::as_str);
             }
+            "spot" => return crate::elevation_types::default_spot_type(&self.spot_elevation_types).map(String::as_str),
+            "level" => return crate::elevation_types::default_level_type(&self.level_types).map(String::as_str),
             "grid" => return crate::grids::default_type(&self.grid_types, self.language).map(String::as_str),
             "wall" | "floor" => "Generic - 200mm",
             "toposolid" => "Generic - 300mm",
@@ -9041,6 +9057,46 @@ impl Model {
         self.frames().elevation(l.elevation, l.elevation_base)
     }
 
+    /// The spot elevation type `sp` is drawn in: its own, else the project's default, else one as a project starts with.
+    pub fn spot_elevation_type(&self, sp: &Spot) -> crate::elevation_types::SpotElevationType {
+        sp.type_name
+            .as_ref()
+            .and_then(|n| self.spot_elevation_types.get(n))
+            .or_else(|| {
+                crate::elevation_types::default_spot_type(&self.spot_elevation_types).and_then(|n| self.spot_elevation_types.get(n))
+            })
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// The type level `l`'s label is drawn in: its own, else the project's default, else one as a project starts with.
+    pub fn level_type(&self, l: &Level) -> crate::elevation_types::LevelType {
+        l.type_name
+            .as_ref()
+            .and_then(|n| self.level_types.get(n))
+            .or_else(|| crate::elevation_types::default_level_type(&self.level_types).and_then(|n| self.level_types.get(n)))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// A spot elevation's label: its height as its type reads it (`?` while it reads none).
+    pub fn elevation_text(&self, sp: &Spot) -> String {
+        let t = self.spot_elevation_type(sp);
+        let Some(z) = self.spot_reads(sp) else { return "?".into() };
+        let units = t.units.unwrap_or(self.units);
+        let z = self.rounding.map_or(z, |digits| units.round_before(z, digits));
+        t.format().text(z, self.units, self.decimals, &crate::elevation_types::spot_signs(self))
+    }
+
+    /// A level's label: its height as its type reads it.
+    pub fn level_elevation_text(&self, l: &Level) -> String {
+        let t = self.level_type(l);
+        let units = t.units.unwrap_or(self.units);
+        let z = self.level_shown(l);
+        let z = self.rounding.map_or(z, |digits| units.round_before(z, digits));
+        t.format().text(z, self.units, self.decimals, &crate::elevation_types::level_signs(self))
+    }
+
     /// What a spot slope reads: in a plan, how steeply its host's top falls at its point, %, and which way, a unit vector
     /// downhill in plan (none on the level). None while its host isn't a floor or a roof there, or out of a plan.
     pub fn spot_slope(&self, sp: &Spot) -> Option<(f64, Option<P2>)> {
@@ -9625,6 +9681,28 @@ impl Model {
         }
         for (n, t) in &self.spot_coordinate_types {
             t.check(n)?;
+        }
+        for (what, n, max) in [
+            ("spot elevation types", self.spot_elevation_types.len(), crate::elevation_types::MAX_TYPES),
+            ("level types", self.level_types.len(), crate::elevation_types::MAX_TYPES),
+        ] {
+            if n > max {
+                return Err(format!("the project has {n} {what}; it holds up to {max}"));
+            }
+        }
+        for (n, t) in &self.spot_elevation_types {
+            t.check(n)?;
+            if t.units.is_none() {
+                crate::elevation_types::ElevationFormat { units: Some(self.units), decimals: t.decimals }
+                    .check(&format!("spot elevation type `{n}` in this project"))?;
+            }
+        }
+        for (n, t) in &self.level_types {
+            t.check(n)?;
+            if t.units.is_none() {
+                crate::elevation_types::ElevationFormat { units: Some(self.units), decimals: t.decimals }
+                    .check(&format!("level type `{n}` in this project"))?;
+            }
         }
         crate::electrical::check(self)?;
         if let Some(g) = &self.georeference {
@@ -10255,6 +10333,12 @@ impl Model {
                 coord(&format!("{who} computation height"), l.computation_height)?;
                 if !level_names.insert(l.name.as_str()) {
                     return Err(format!("{who}: another level is already named `{}`", l.name));
+                }
+                if let Some(t) = &l.type_name
+                    && !self.level_types.contains_key(t)
+                {
+                    let there: Vec<&str> = self.level_types.keys().map(String::as_str).collect();
+                    return Err(format!("{who}: there's no level type `{t}` (there are: {})", there.join(", ")));
                 }
                 range_ok(&who, &l.view_range)?;
                 self.check_range(&who, id)?;
@@ -10906,14 +10990,17 @@ impl Model {
                 if let Some(e) = sp.end {
                     point(&who, e)?;
                 }
-                if let Some(t) = &sp.type_name
-                    && !self.spot_coordinate_types.contains_key(t)
-                {
-                    let there: Vec<&str> = self.spot_coordinate_types.keys().map(String::as_str).collect();
-                    return Err(format!("{who}: there's no spot coordinate type `{t}` (there are: {})", there.join(", ")));
-                }
-                if sp.type_name.is_some() && !sp.coordinate {
-                    return Err(format!("{who}: only a spot coordinate has a type"));
+                if let Some(t) = &sp.type_name {
+                    let (what, there) = if sp.coordinate {
+                        ("spot coordinate", self.spot_coordinate_types.keys().map(String::as_str).collect::<Vec<_>>())
+                    } else {
+                        ("spot elevation", self.spot_elevation_types.keys().map(String::as_str).collect::<Vec<_>>())
+                    };
+                    let contains =
+                        if sp.coordinate { self.spot_coordinate_types.contains_key(t) } else { self.spot_elevation_types.contains_key(t) };
+                    if !contains {
+                        return Err(format!("{who}: there's no {what} type `{t}` (there are: {})", there.join(", ")));
+                    }
                 }
                 match (self.plan_level(sp.view), sp.host) {
                     (None, _) if sp.coordinate => return Err(format!("{who}: a spot coordinate reads north and east: place it in a plan")),
@@ -11689,6 +11776,8 @@ impl Model {
             text_types,
             dimension_types,
             spot_coordinate_types,
+            spot_elevation_types,
+            level_types,
             grid_types,
             detail_groups,
             model_groups,
@@ -11750,6 +11839,8 @@ impl Model {
             && *text_types == o.text_types
             && *dimension_types == o.dimension_types
             && *spot_coordinate_types == o.spot_coordinate_types
+            && *spot_elevation_types == o.spot_elevation_types
+            && *level_types == o.level_types
             && *grid_types == o.grid_types
             && *detail_groups == o.detail_groups
             && *model_groups == o.model_groups
@@ -12600,7 +12691,8 @@ mod tests {
         m.types.wall.remove("Generic - 200mm");
         assert_eq!(m.default_type("wall"), Some("Exterior - 300mm"), "else the first by name");
         assert_eq!(m.default_type("room"), Some("Standard"), "the one room type, with no floor or ceiling");
-        assert_eq!(m.default_type("level"), None, "levels have no types");
+        assert_eq!(m.default_type("level"), Some(crate::elevation_types::DEFAULT_LEVEL), "a level starts in its default type");
+        assert_eq!(m.default_type("spot"), Some(crate::elevation_types::DEFAULT_SPOT), "a spot elevation starts in its default type");
     }
 
     #[test]
