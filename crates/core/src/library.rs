@@ -59,6 +59,10 @@ pub enum Kind {
     DimensionType,
     /// A spot coordinate type: how a spot coordinate draws and reads.
     SpotCoordinateType,
+    /// A spot elevation type: how a spot elevation's label reads and draws.
+    SpotElevationType,
+    /// A level type: how a level's label reads and draws.
+    LevelType,
     /// A grid type, which says how a grid draws and letters its name.
     GridType,
     /// A voltage the electrical settings define, with the band a device may read within.
@@ -112,6 +116,8 @@ impl Kind {
             Kind::ReinforcementPreset => "reinforcement preset".into(),
             Kind::DimensionType => "dimension type".into(),
             Kind::SpotCoordinateType => "spot coordinate type".into(),
+            Kind::SpotElevationType => "spot elevation type".into(),
+            Kind::LevelType => "level type".into(),
             Kind::GridType => "grid type".into(),
             Kind::Voltage => "voltage".into(),
             Kind::DistributionSystem => "distribution system".into(),
@@ -154,6 +160,8 @@ impl Kind {
             "reinforcement-preset" => Kind::ReinforcementPreset,
             "dimension-type" => Kind::DimensionType,
             "spot-coordinate-type" => Kind::SpotCoordinateType,
+            "spot-elevation-type" => Kind::SpotElevationType,
+            "level-type" => Kind::LevelType,
             "grid-type" => Kind::GridType,
             "voltage" => Kind::Voltage,
             "distribution-system" => Kind::DistributionSystem,
@@ -196,6 +204,8 @@ impl fmt::Display for Kind {
             Kind::ReinforcementPreset => f.write_str("reinforcement-preset"),
             Kind::DimensionType => f.write_str("dimension-type"),
             Kind::SpotCoordinateType => f.write_str("spot-coordinate-type"),
+            Kind::SpotElevationType => f.write_str("spot-elevation-type"),
+            Kind::LevelType => f.write_str("level-type"),
             Kind::GridType => f.write_str("grid-type"),
             Kind::Voltage => f.write_str("voltage"),
             Kind::DistributionSystem => f.write_str("distribution-system"),
@@ -895,6 +905,8 @@ impl Model {
         add(Kind::ReinforcementPreset, &mut self.reinforcement.keys());
         add(Kind::DimensionType, &mut self.dimension_types.keys());
         add(Kind::SpotCoordinateType, &mut self.spot_coordinate_types.keys());
+        add(Kind::SpotElevationType, &mut self.spot_elevation_types.keys());
+        add(Kind::LevelType, &mut self.level_types.keys());
         add(Kind::GridType, &mut self.grid_types.keys());
         add(Kind::Voltage, &mut self.voltages.keys());
         add(Kind::DistributionSystem, &mut self.distribution_systems.keys());
@@ -1631,7 +1643,12 @@ impl crate::model::Element {
             Element::Sheet(sh) if !sh.title_block.is_empty() && !sh.has_no_title_block() => f(&Kind::TitleBlock, &mut sh.title_block),
             Element::Spot(sp) => {
                 if let Some(t) = &mut sp.type_name {
-                    f(&Kind::SpotCoordinateType, t);
+                    f(if sp.coordinate { &Kind::SpotCoordinateType } else { &Kind::SpotElevationType }, t);
+                }
+            }
+            Element::Level(l) => {
+                if let Some(t) = &mut l.type_name {
+                    f(&Kind::LevelType, t);
                 }
             }
             Element::Schedule(sc) => {
