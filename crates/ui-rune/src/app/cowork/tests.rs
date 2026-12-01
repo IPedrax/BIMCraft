@@ -531,3 +531,65 @@ fn handing_the_session_over_hands_the_chat_over_too() {
     assert!(kept, "the new host goes on with the chat the old one had");
     assert!(guest.cowork.ai.shown.is_none(), "what it was shown as a guest is gone");
 }
+
+/// The window's sources outside the tests, each file's path from `src` and its code: comments and whitespace gone, so a call split over
+/// lines is one.
+fn source_code() -> Vec<(String, String)> {
+    fn walk(dir: &Path, root: &Path, out: &mut Vec<(String, String)>) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = path.strip_prefix(root).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+            if path.is_dir() {
+                if !name.ends_with("tests") {
+                    walk(&path, root, out);
+                }
+            } else if name.ends_with(".rs") && !name.ends_with("tests.rs") && !name.ends_with("_tests.rs") {
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                let code: String =
+                    text.lines().map(|l| l.split("//").next().unwrap_or_default()).collect::<String>().split_whitespace().collect();
+                out.push((name, code));
+            }
+        }
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut out = Vec::new();
+    walk(&root, &root, &mut out);
+    out
+}
+
+#[test]
+fn the_ways_around_the_funnel_are_the_two_the_hosts_pump_relays_and_no_other() {
+    // A script's requests (PyAddins) and the Assistant's tools run on the window's own session through the bridge, as a connected agent's do,
+    // and not through `App::exec`: on a host a guest's pump sends what they changed, as it sends what the window's agents change, and a
+    // guest's own are refused on its read-only copy, as egui's are. A new way of that kind has to be named here and answered for.
+    let mut found = Vec::new();
+    for (name, code) in source_code() {
+        for call in ["bridge::run(", ".poll(&mutself.session,"] {
+            found.extend(std::iter::repeat_n(format!("{name}: {call}"), code.matches(call).count()));
+        }
+    }
+    found.sort();
+    assert_eq!(
+        found,
+        ["app/assistant.rs: .poll(&mutself.session,", "app/discipline.rs: bridge::run("],
+        "a command run on the session by hand is never sent to the host of a session: use App::exec, or add it here with its reason"
+    );
+}
+
+#[test]
+fn what_the_host_changes_on_its_session_by_those_ways_reaches_its_guests_and_a_guests_own_are_refused() {
+    use bimcraft_core::bridge::{self, Access, Request};
+    let mut host = hosting_app();
+    let (code, at) = address_of(&host);
+    let mut guest = typed_guest("Bo", &code, &at);
+    guest.cowork_join();
+    until_both(&mut host, &mut guest, "the join", |_, g| g.cowork_guest());
+    let before = walls(&guest).len();
+    let draw = Request::Execute { command: "wall".into(), params: json!({"points": [[20000, 0], [22000, 0]]}), read_only: false };
+    bridge::run(&mut host.session, &draw, Access::Edit).expect("the host's session takes it, as a script or the assistant makes it");
+    until_both(&mut host, &mut guest, "the delta", |_, g| walls(g).len() == before + 1);
+    let refused = bridge::run(&mut guest.session, &draw, Access::Edit).expect_err("the guest's copy is the host's");
+    assert!(refused.contains("host"), "{refused}");
+    assert_eq!(walls(&guest).len(), before + 1, "and nothing was made of it");
+}
