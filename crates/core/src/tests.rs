@@ -7353,10 +7353,10 @@ fn a_standard_can_own_the_dimension_type_and_moves_every_dimension_to_it() {
     let adopted = report["dimension_type"].as_str().unwrap().to_string();
     assert_eq!(adopted, "NBR – Standard");
     assert_eq!(report["adopt_dimension_types"], true);
-    assert_eq!(report["level_type"], "Level Head");
-    assert_eq!(report["spot_type"], "Spot Elevation");
+    assert_eq!(report["level_type"], "NBR – Level Head");
+    assert_eq!(report["spot_type"], "NBR – Spot Elevation");
     assert_eq!(element(&mut s, dim)["type"], adopted);
-    assert_eq!(element(&mut s, office_level)["type"], "Level Head");
+    assert_eq!(element(&mut s, office_level)["type"], "NBR – Level Head");
     // A new dimension that names no type takes the standard's, and a dimension type can no longer be changed.
     let other = run(&mut s, "dimension", json!({"refs": [[100, 2500], [7900, 2500]], "at": [0, 2500]}));
     assert_eq!(element(&mut s, other["id"].as_u64().unwrap())["type"], adopted);
@@ -7393,7 +7393,7 @@ fn a_built_in_standard_is_read_only_and_a_copy_carries_the_changes() {
     let e = s.execute("spot_elevation_type", &json!({"name": "Spot Elevation", "delete": true})).unwrap_err();
     assert!(e.contains("spot elevations"), "{e}");
     let list = run(&mut s, "level_type", json!({}));
-    assert!(list["owned"].as_array().is_some_and(|owned| owned.iter().any(|n| n == "Level Head")));
+    assert!(list["owned"].as_array().is_some_and(|owned| owned.iter().any(|n| n == "NBR – Level Head")));
     // Units are the project's, under a built-in standard too.
     run(&mut s, "units", json!({"length": "m"}));
     let before = serde_json::to_value(s.model.line_weights().as_ref()).unwrap();

@@ -571,6 +571,15 @@ pub struct StandardDefinition {
     /// The name of the dimension type the standard owns; none, its name and " – Standard".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dimension_type_name: Option<String>,
+    /// The dimension type the standard owns: every setting a project dimension type has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dimension_type: Option<DimensionType>,
+    /// The name of the level head the standard adopts, among its `level_heads`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level_type_name: Option<String>,
+    /// The name of the spot elevation the standard adopts, among its `spot_elevations`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spot_type_name: Option<String>,
     /// The level heads it owns, by the name of the type in the project.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub level_heads: BTreeMap<String, crate::elevation_types::LevelType>,
@@ -592,16 +601,26 @@ impl StandardDefinition {
     pub fn standard_dimension(&self) -> (String, DimensionType) {
         let name =
             self.dimension_type_name.clone().filter(|name| !name.trim().is_empty()).unwrap_or_else(|| format!("{} – Standard", self.name));
-        (name, self.dimension_style.dimension_type())
+        (name, self.dimension_type.clone().unwrap_or_else(|| self.dimension_style.dimension_type()))
     }
 
-    /// The level head this standard adopts: its `Level Head`, else the first it owns.
+    /// The level head this standard adopts: the one it names, else its `Level Head`, else the first it owns.
     pub fn adopted_level_head(&self) -> Option<(&String, &crate::elevation_types::LevelType)> {
+        if let Some(name) = &self.level_type_name
+            && let Some(found) = self.level_heads.get_key_value(name)
+        {
+            return Some(found);
+        }
         self.level_heads.get_key_value(crate::elevation_types::DEFAULT_LEVEL).or_else(|| self.level_heads.iter().next())
     }
 
-    /// The spot elevation this standard adopts: its `Spot Elevation`, else the first it owns.
+    /// The spot elevation this standard adopts: the one it names, else its `Spot Elevation`, else the first it owns.
     pub fn adopted_spot_elevation(&self) -> Option<(&String, &crate::elevation_types::SpotElevationType)> {
+        if let Some(name) = &self.spot_type_name
+            && let Some(found) = self.spot_elevations.get_key_value(name)
+        {
+            return Some(found);
+        }
         self.spot_elevations.get_key_value(crate::elevation_types::DEFAULT_SPOT).or_else(|| self.spot_elevations.iter().next())
     }
 
@@ -620,6 +639,21 @@ impl StandardDefinition {
             check_text(&format!("{who}: its dimension type's name"), name, crate::model::MAX_TEXT)?;
             if name.trim().is_empty() {
                 return Err(format!("{who}: its dimension type's name is empty"));
+            }
+        }
+        if let Some(t) = &self.dimension_type {
+            let (name, _) = self.standard_dimension();
+            t.check(&name).map_err(|e| format!("{who}: {e}"))?;
+        }
+        for (what, name, holds) in [
+            ("level head", &self.level_type_name, self.level_heads.contains_key(self.level_type_name.as_deref().unwrap_or(""))),
+            ("spot elevation", &self.spot_type_name, self.spot_elevations.contains_key(self.spot_type_name.as_deref().unwrap_or(""))),
+        ] {
+            if let Some(name) = name {
+                check_text(&format!("{who}: the name of its adopted {what}"), name, crate::model::MAX_TEXT)?;
+                if !holds {
+                    return Err(format!("{who}: its adopted {what} `{name}` isn't one of its own"));
+                }
             }
         }
         if let Some(base) = &self.base {
@@ -785,7 +819,7 @@ impl TechnicalStandard {
 
     /// Builds its definition once for [`TechnicalStandard::definition`].
     fn build_definition(self) -> StandardDefinition {
-        use crate::elevation_types::{DEFAULT_LEVEL, DEFAULT_SPOT, LevelType, SpotElevationType};
+        use crate::elevation_types::{LevelType, SpotElevationType};
         let units = self.default_units();
         StandardDefinition {
             name: self.name().to_string(),
@@ -801,8 +835,11 @@ impl TechnicalStandard {
             object_styles: self.object_styles().into_iter().map(|(c, s)| (c.to_string(), s)).collect(),
             dimension_style: self.dimension_style(),
             dimension_type_name: Some(format!("{} – Standard", self.short_name())),
-            level_heads: BTreeMap::from([(DEFAULT_LEVEL.to_string(), LevelType::default())]),
-            spot_elevations: BTreeMap::from([(DEFAULT_SPOT.to_string(), SpotElevationType::default())]),
+            dimension_type: Some(self.dimension_style().dimension_type()),
+            level_heads: BTreeMap::from([(format!("{} – Level Head", self.short_name()), LevelType::default())]),
+            spot_elevations: BTreeMap::from([(format!("{} – Spot Elevation", self.short_name()), SpotElevationType::default())]),
+            level_type_name: Some(format!("{} – Level Head", self.short_name())),
+            spot_type_name: Some(format!("{} – Spot Elevation", self.short_name())),
         }
     }
 }

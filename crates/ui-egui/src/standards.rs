@@ -2,10 +2,10 @@
 //! edited whole: its name, region, references, pens, sheets, object styles, dimension style and the level heads and spot
 //! elevations it owns. Duplicate starts a copy from the project's current settings, so the drawing doesn't change.
 
-use bimcraft_core::dims::Tick;
+use bimcraft_core::dims::{Background, DimString, DimensionType, Read, Tick, Witness};
 use bimcraft_core::elevation_types::{LevelSymbol, LevelType, SpotElevationSymbol, SpotElevationType};
 use bimcraft_core::model::Model;
-use bimcraft_core::standards::{ProjectionMethod, StandardDefinition, TechnicalStandard, Terminator, TextPlacement};
+use bimcraft_core::standards::{ProjectionMethod, StandardDefinition, TechnicalStandard};
 use bimcraft_core::units::Units;
 use egui::{Align, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, TextEdit, Ui};
 use serde_json::{Value, json};
@@ -422,54 +422,165 @@ fn t0(text: &str) -> String {
     t(text).to_string()
 }
 
-fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: &Model, fonts: &[String]) {
-    ui.label(t("Dimension lines, witness lines and terminators. Projection and dimension style are descriptive in this version."));
-    ui.add_space(6.0);
-    Grid::new("std-own-dimensions").striped(true).num_columns(2).min_col_width(200.0).show(ui, |ui| {
-        ui.label(RichText::new(t("Dimension Terminator")).strong());
-        let mut terminator = def.dimension_style.terminator;
-        ui.add_enabled_ui(editable, |ui| {
-            ComboBox::from_id_salt("standard-terminator")
-                .selected_text(match terminator {
-                    Terminator::Tick45 => t("45° Oblique Stroke (Tick)"),
-                    Terminator::FilledArrow => t("Filled Arrowhead"),
-                })
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut terminator, Terminator::Tick45, t("45° Oblique Stroke (Tick)"));
-                    ui.selectable_value(&mut terminator, Terminator::FilledArrow, t("Filled Arrowhead"));
-                });
-        });
-        def.dimension_style.terminator = terminator;
+fn dimension_type_fields(ui: &mut Ui, name: &str, dim: &mut DimensionType, fonts: &[String]) {
+    Grid::new((name, "dimension-type-fields")).num_columns(2).min_col_width(180.0).show(ui, |ui| {
+        ui.label("Dimension String Type");
+        let mut string = dim.string;
+        ComboBox::from_id_salt((name, "dim-str"))
+            .selected_text(match string {
+                DimString::Continuous => t("Continuous"),
+                DimString::Baseline => t("Baseline"),
+                DimString::Ordinate => t("Ordinate"),
+            })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut string, DimString::Continuous, t("Continuous"));
+                ui.selectable_value(&mut string, DimString::Baseline, t("Baseline"));
+                ui.selectable_value(&mut string, DimString::Ordinate, t("Ordinate"));
+            });
+        dim.string = string;
         ui.end_row();
 
-        ui.label(RichText::new(t("Dimension Text Placement")).strong());
-        let mut placement = def.dimension_style.text_placement;
-        ui.add_enabled_ui(editable, |ui| {
-            ComboBox::from_id_salt("standard-placement")
-                .selected_text(match placement {
-                    TextPlacement::AboveLine => t("Above dimension line (continuous)"),
-                    TextPlacement::InlineBreak => t("Centered in dimension line break"),
-                })
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut placement, TextPlacement::AboveLine, t("Above dimension line (continuous)"));
-                    ui.selectable_value(&mut placement, TextPlacement::InlineBreak, t("Centered in dimension line break"));
-                });
+        ui.label("Tick Mark");
+        let mut tick = dim.tick;
+        ComboBox::from_id_salt((name, "dim-tick"))
+            .selected_text(match tick {
+                Tick::Diagonal => t("Diagonal"),
+                Tick::Arrow => t("Arrow"),
+                Tick::OpenArrow => t("Open Arrow"),
+                Tick::Dot => t("Dot"),
+                Tick::None => t("None"),
+            })
+            .show_ui(ui, |ui| {
+                for (value, label) in [
+                    (Tick::Diagonal, "Diagonal"),
+                    (Tick::Arrow, "Arrow"),
+                    (Tick::OpenArrow, "Open Arrow"),
+                    (Tick::Dot, "Dot"),
+                    (Tick::None, "None"),
+                ] {
+                    ui.selectable_value(&mut tick, value, t(label));
+                }
+            });
+        dim.tick = tick;
+        ui.end_row();
+        ui.label("Tick Mark Size");
+        ui.add(DragValue::new(&mut dim.tick_size).range(0.0..=50.0).speed(0.1).max_decimals(2).suffix(" mm"));
+        ui.end_row();
+        ui.label("Line Weight");
+        ui.add(DragValue::new(&mut dim.line_pen.0).range(0..=bimcraft_core::pen::MAX_PEN));
+        ui.end_row();
+        ui.label("Tick Mark Line Weight");
+        ui.add(DragValue::new(&mut dim.tick_pen.0).range(0..=bimcraft_core::pen::MAX_PEN));
+        ui.end_row();
+        ui.label("Dimension Line Extension");
+        ui.add(DragValue::new(&mut dim.line_extension).range(0.0..=50.0).speed(0.1).max_decimals(2).suffix(" mm"));
+        ui.end_row();
+        ui.label("Witness Line Control");
+        let mut witness = dim.witness;
+        ComboBox::from_id_salt((name, "dim-witness"))
+            .selected_text(match witness {
+                Witness::GapToElement => t("Gap to Element"),
+                Witness::Fixed => t("Fixed to Dimension Line"),
+            })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut witness, Witness::GapToElement, t("Gap to Element"));
+                ui.selectable_value(&mut witness, Witness::Fixed, t("Fixed to Dimension Line"));
+            });
+        dim.witness = witness;
+        ui.end_row();
+        for (label, value) in [
+            ("Witness Line Length", &mut dim.witness_length),
+            ("Witness Line Gap to Element", &mut dim.witness_gap),
+            ("Witness Line Extension", &mut dim.witness_extension),
+            ("Baseline Spacing", &mut dim.baseline_spacing),
+            ("Text Offset", &mut dim.text_offset),
+        ] {
+            ui.label(label);
+            ui.add(DragValue::new(value).range(0.0..=50.0).speed(0.1).max_decimals(2).suffix(" mm"));
+            ui.end_row();
+        }
+        ui.label("Center Marks");
+        ui.checkbox(&mut dim.centre_mark, "");
+        ui.end_row();
+        ui.label("Color");
+        ui.color_edit_button_srgb(&mut dim.color);
+        ui.end_row();
+        ui.label("Text Font");
+        let mut font = dim.font.clone();
+        ComboBox::from_id_salt((name, "dim-font")).selected_text(&font).width(240.0).height(320.0).show_ui(ui, |ui| {
+            for font_name in fonts {
+                ui.selectable_value(&mut font, font_name.clone(), font_name);
+            }
         });
-        def.dimension_style.text_placement = placement;
+        dim.font = font;
         ui.end_row();
-
-        ui.label(RichText::new(t("Witness Line Overshoot")).strong());
-        ui.add_enabled(editable, DragValue::new(&mut def.dimension_style.witness_overshoot_mm).range(0.0..=20.0).suffix(" mm"));
+        ui.label("Text Size");
+        ui.add(DragValue::new(&mut dim.text_size).range(0.1..=100.0).speed(0.1).max_decimals(2).suffix(" mm"));
         ui.end_row();
-        ui.label(RichText::new(t("Witness Line Gap")).strong());
-        ui.add_enabled(editable, DragValue::new(&mut def.dimension_style.witness_gap_mm).range(0.0..=20.0).suffix(" mm"));
+        ui.label("Bold");
+        ui.checkbox(&mut dim.bold, "");
         ui.end_row();
-        ui.label(RichText::new(t("Nominal Text Height")).strong());
-        ui.add_enabled(editable, DragValue::new(&mut def.dimension_style.text_height_mm).range(0.5..=50.0).suffix(" mm"));
+        ui.label("Italic");
+        ui.checkbox(&mut dim.italic, "");
         ui.end_row();
+        ui.label("Underline");
+        ui.checkbox(&mut dim.underline, "");
+        ui.end_row();
+        ui.label("Width Factor");
+        ui.add(DragValue::new(&mut dim.width_factor).range(0.1..=10.0).speed(0.01).max_decimals(2));
+        ui.end_row();
+        ui.label("Text Background");
+        let mut background = dim.background;
+        ComboBox::from_id_salt((name, "dim-background"))
+            .selected_text(match background {
+                Background::Opaque => t("Opaque"),
+                Background::Transparent => t("Transparent"),
+            })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut background, Background::Opaque, t("Opaque"));
+                ui.selectable_value(&mut background, Background::Transparent, t("Transparent"));
+            });
+        dim.background = background;
+        ui.end_row();
+        ui.label("Read Convention");
+        let mut read = dim.read;
+        ComboBox::from_id_salt((name, "dim-read"))
+            .selected_text(match read {
+                Read::UpThenLeft => t("Up, then Left"),
+                Read::UpThenRight => t("Up, then Right"),
+            })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut read, Read::UpThenLeft, t("Up, then Left"));
+                ui.selectable_value(&mut read, Read::UpThenRight, t("Up, then Right"));
+            });
+        dim.read = read;
+        ui.end_row();
+        ui.label("Units Format");
+        units_option(ui, name, &mut dim.units);
+        ui.end_row();
+        ui.label("Decimal Places");
+        decimals_option(ui, name, &mut dim.decimals, dim.units);
+        ui.end_row();
+        for (label, value, hint) in [
+            ("Radius Symbol", &mut dim.radius_symbol, "R"),
+            ("Diameter Symbol", &mut dim.diameter_symbol, "Ø"),
+            ("Equality Text", &mut dim.equality_text, "EQ"),
+        ] {
+            ui.label(label);
+            ui.add(TextEdit::singleline(value).hint_text(hint).desired_width(120.0));
+            ui.end_row();
+        }
     });
-    ui.add_space(8.0);
-    ui.label(RichText::new(t("Dimension type this standard owns")).strong());
+}
+
+fn dimension_preview(ui: &mut Ui, m: &Model, _dim: &DimensionType) {
+    let values = [2500.0, 3600.0, 4500.0].map(|mm| m.length(mm)).join("   ");
+    ui.label(tf("Preview: {}", &[&values]));
+}
+
+fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: &Model, fonts: &[String]) {
+    ui.label(t("The dimension type this standard owns: every setting a project dimension type has."));
+    ui.add_space(4.0);
     let mut name = def.dimension_type_name.clone().unwrap_or_else(|| def.standard_dimension().0);
     ui.horizontal(|ui| {
         ui.label(t("Type name"));
@@ -478,39 +589,75 @@ fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: 
             def.dimension_type_name = (!name.trim().is_empty()).then(|| name.trim().to_string());
         }
     });
-    let (type_name, dimension_type) = def.standard_dimension();
-    let tick = match dimension_type.tick {
-        Tick::Diagonal => t("45° tick").to_string(),
-        Tick::Arrow => t("Filled arrowhead").to_string(),
-        Tick::OpenArrow => t("Open arrowhead").to_string(),
-        Tick::Dot => t("Dot").to_string(),
-        Tick::None => t("None").to_string(),
-    };
-    ui.label(tf("Type: {} — {}, text {} mm", &[&type_name, &tick, &format!("{:.1}", dimension_type.text_size)]));
-    ui.label(t("The type is generated from the dimension settings above: terminator, witness gap and overshoot, and text height. It is written into the project when the standard is applied."));
+    let (type_name, mut dimension_type) = def.standard_dimension();
+    ui.add_enabled_ui(editable, |ui| {
+        ui.collapsing(type_name, |ui| dimension_type_fields(ui, "standard-dimension", &mut dimension_type, fonts));
+    });
+    def.dimension_type = Some(dimension_type.clone());
+    dimension_preview(ui, m, &dimension_type);
     ui.add_space(8.0);
     ui.label(RichText::new(t("Level heads owned by this standard")).strong());
     ui.label(t("Their units, precision, marker and lettering are edited here; Save writes them into the standard and the project."));
-    let adopted_level = def.adopted_level_head().map(|(name, _)| name.clone());
+    let mut adopted_level = def.adopted_level_head().map(|(name, _)| name.clone());
+    let mut level_name = adopted_level.clone().unwrap_or_default();
+    ui.horizontal(|ui| {
+        ui.label(t("Level head type name"));
+        let r = ui.add_enabled(editable, TextEdit::singleline(&mut level_name).desired_width(280.0));
+        if r.changed()
+            && let Some(old) = &adopted_level
+        {
+            let new = level_name.trim();
+            if !new.is_empty()
+                && new != old
+                && !def.level_heads.contains_key(new)
+                && let Some(value) = def.level_heads.remove(old)
+            {
+                def.level_heads.insert(new.to_string(), value);
+                def.level_type_name = Some(new.to_string());
+                adopted_level = Some(new.to_string());
+            }
+        }
+    });
     for (name, head) in &mut def.level_heads {
         let label = if adopted_level.as_deref() == Some(name.as_str()) { format!("{name} — {}", t("adopted")) } else { name.clone() };
-        ui.collapsing(label, |ui| level_type_fields(ui, name, head, fonts));
+        let salt = format!("level-{name}");
+        ui.collapsing(label, |ui| level_type_fields(ui, &salt, head, fonts));
     }
     ui.add_space(6.0);
     ui.label(RichText::new(t("Spot elevations owned by this standard")).strong());
-    let adopted_spot = def.adopted_spot_elevation().map(|(name, _)| name.clone());
+    let mut adopted_spot = def.adopted_spot_elevation().map(|(name, _)| name.clone());
+    let mut spot_name = adopted_spot.clone().unwrap_or_default();
+    ui.horizontal(|ui| {
+        ui.label(t("Spot elevation type name"));
+        let r = ui.add_enabled(editable, TextEdit::singleline(&mut spot_name).desired_width(280.0));
+        if r.changed()
+            && let Some(old) = &adopted_spot
+        {
+            let new = spot_name.trim();
+            if !new.is_empty()
+                && new != old
+                && !def.spot_elevations.contains_key(new)
+                && let Some(value) = def.spot_elevations.remove(old)
+            {
+                def.spot_elevations.insert(new.to_string(), value);
+                def.spot_type_name = Some(new.to_string());
+                adopted_spot = Some(new.to_string());
+            }
+        }
+    });
     for (name, spot) in &mut def.spot_elevations {
         let label = if adopted_spot.as_deref() == Some(name.as_str()) { format!("{name} — {}", t("adopted")) } else { name.clone() };
-        ui.collapsing(label, |ui| spot_type_fields(ui, name, spot, fonts));
+        let salt = format!("spot-{name}");
+        ui.collapsing(label, |ui| spot_type_fields(ui, &salt, spot, fonts));
     }
     let level_signs = bimcraft_core::elevation_types::level_signs(m);
     let spot_signs = bimcraft_core::elevation_types::spot_signs(m);
-    let levels = match def.level_heads.values().next() {
-        Some(head) => [0.0, 3600.0].map(|z| head.format().text(z, m.units, m.decimals, &level_signs)).join("   "),
+    let levels = match def.adopted_level_head() {
+        Some((_, head)) => [0.0, 3600.0].map(|z| head.format().text(z, m.units, m.decimals, &level_signs)).join("   "),
         None => String::new(),
     };
-    let spots = match def.spot_elevations.values().next() {
-        Some(spot) => [0.0, 3600.0].map(|z| spot.format().text(z, m.units, m.decimals, &spot_signs)).join("   "),
+    let spots = match def.adopted_spot_elevation() {
+        Some((_, spot)) => [0.0, 3600.0].map(|z| spot.format().text(z, m.units, m.decimals, &spot_signs)).join("   "),
         None => String::new(),
     };
     ui.label(tf("Preview: levels {}", &[&levels]));
@@ -767,16 +914,40 @@ impl BimApp {
         }
         if delete {
             let name = d.selected_custom.clone().unwrap_or_default();
-            match self.exec("custom_standard", &json!({"name": name, "delete": true})) {
-                Ok(_) => {
-                    d.selected_custom = None;
-                    d.selected = TechnicalStandard::Iso;
-                    d.base_shown = d.selected;
-                    d.draft = None;
-                    d.loaded = None;
-                    d.error = None;
+            // The project can't lose the standard it follows: switch to the one this copy is based on first, then delete it.
+            let mut can_delete = true;
+            if self.session.model.standard_code() == Some(name.as_str()) {
+                let target = self
+                    .session
+                    .model
+                    .standards
+                    .get(&name)
+                    .map(|definition| {
+                        definition
+                            .base
+                            .as_ref()
+                            .and_then(|base| base.custom.clone())
+                            .or_else(|| definition.base_builtin().map(|std| std.code().to_string()))
+                            .unwrap_or_else(|| "iso".to_string())
+                    })
+                    .unwrap_or_else(|| "iso".to_string());
+                if let Err(e) = self.exec("standard", &json!({"set": target, "adapt_all": false, "adopt_dimension_types": false})) {
+                    d.error = Some(e);
+                    can_delete = false;
                 }
-                Err(e) => d.error = Some(e),
+            }
+            if can_delete {
+                match self.exec("custom_standard", &json!({"name": name, "delete": true})) {
+                    Ok(_) => {
+                        d.selected_custom = None;
+                        d.selected = TechnicalStandard::Iso;
+                        d.base_shown = d.selected;
+                        d.draft = None;
+                        d.loaded = None;
+                        d.error = None;
+                    }
+                    Err(e) => d.error = Some(e),
+                }
             }
             done = true;
         }

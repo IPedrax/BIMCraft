@@ -3124,7 +3124,9 @@ other_files(
          built-ins. A new one starts from `like` (a built-in code or one of the project's, ISO when none) and takes the fields given: \
          `region`, `governing_body`, `references`, `description`, `projection` (FirstAngle|ThirdAngle, or first|third), `default_units`, `sheets` (paper size: \
          {left, top, right, bottom, title_width, title_height, folding_marks}), `line_weights`, `object_styles`, `dimension_style`, \
-         `dimension_type_name`, `level_heads` and `spot_elevations`. `from_project: true` starts it with the project's current pens, \
+         `dimension_type_name`, `dimension_type` (every setting of a project dimension type), `level_heads`, \
+         `level_type_name`, `spot_elevations`, `spot_type_name`. A new one names its dimension, level head and spot elevation after \
+         itself (… – Standard, … – Level Head, … – Spot Elevation). `from_project: true` starts it with the project's current pens, \
          object styles and types, \
          so switching to it changes no drawing. `set: true` makes it the project's standard and applies it. `rename` renames it, \
          everything that names it following; `delete` takes it away while the project doesn't follow it and no standard is based on it. \
@@ -23978,6 +23980,9 @@ fn custom_standard(s: &mut Session, p: &Value) -> R {
         "object_styles",
         "dimension_style",
         "dimension_type_name",
+        "dimension_type",
+        "level_type_name",
+        "spot_type_name",
         "level_heads",
         "spot_elevations",
     ];
@@ -24103,6 +24108,31 @@ fn custom_standard(s: &mut Session, p: &Value) -> R {
             definition.object_styles = styles;
             definition.level_heads = m.level_types.clone();
             definition.spot_elevations = m.spot_elevation_types.clone();
+        }
+        // Each preset owns types of its own, named after it, as its dimension type is: a copy never writes over another
+        // standard's level head or spot elevation.
+        definition.dimension_type_name = Some(format!("{name} – Standard"));
+        if let Some((old, value)) = definition.adopted_level_head().map(|(n, t)| (n.clone(), t.clone())) {
+            let new = format!("{name} – Level Head");
+            let adopted = if old != new && !definition.level_heads.contains_key(&new) {
+                definition.level_heads.remove(&old);
+                definition.level_heads.insert(new.clone(), value);
+                new
+            } else {
+                old
+            };
+            definition.level_type_name = Some(adopted);
+        }
+        if let Some((old, value)) = definition.adopted_spot_elevation().map(|(n, t)| (n.clone(), t.clone())) {
+            let new = format!("{name} – Spot Elevation");
+            let adopted = if old != new && !definition.spot_elevations.contains_key(&new) {
+                definition.spot_elevations.remove(&old);
+                definition.spot_elevations.insert(new.clone(), value);
+                new
+            } else {
+                old
+            };
+            definition.spot_type_name = Some(adopted);
         }
         definition
     } else {
