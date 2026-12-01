@@ -80,12 +80,16 @@ impl App {
     }
 
     /// What a click of the tool in hand would put at the pointer, drawn as the plan draws it, and the id its strokes are owned by: a door or
-    /// a window in the wall under the pointer, a column (`stand.rs`). None with another tool, or over no wall for a door.
+    /// a window in the wall under the pointer, a column, a family tool's component, and a run from its start to the pointer (`stand.rs`). None with another tool, or over no wall for a door.
     pub fn stands(&self) -> Option<(Drawing, Id)> {
         let (tool, level, landing) = (self.tool?, self.level?, self.landing.as_ref()?);
         let m = &self.session.model;
         let near = 2.0 * f64::from(super::REACH) / self.camera.scale;
-        let e = stand::element(m, &self.bar.settings, tool, level, landing.at, near)?;
+        let e = match stand::element(m, &self.bar.settings, tool, level, landing.at, near) {
+            Some(e) => e,
+            // A run with its start picked: what the next click would lay, from the start to the pointer.
+            None => stand::run(m, &self.bar.settings, tool, level, *self.picked.last()?, landing.at, near)?,
+        };
         let view = self.camera.view(self.size.0, self.size.1);
         Some((render::sketch(m, view, m.next_id, &e), m.next_id))
     }

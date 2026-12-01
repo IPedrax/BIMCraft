@@ -83,3 +83,50 @@ fn a_structural_column_and_a_footing_stand_where_their_commands_can_make_them() 
         assert!(element(&app.session.model, &s, tool, level, P2(f64::NAN, 0.0), 100.0).is_none(), "{tool}: a point that is no number");
     }
 }
+
+#[test]
+fn a_run_stands_from_its_start_to_the_pointer_where_its_command_can_lay_it() {
+    let mut app = App::sample();
+    let level = app.level.expect("a level");
+    let s = Settings::default();
+    let (a, b) = (P2(20000.0, 30000.0), P2(24000.0, 30000.0));
+    let tools = ["beam", "pipe", "conduit", "cable_tray", "wire", "cabling", "down_conductor", "ground_conductor", "strip_footing"];
+    for tool in tools {
+        let command = crate::tooling::spec_of(tool).map(|s| s.command).expect("a spec");
+        let made = app.session.execute(command, &json!({"points": [[a.0, a.1], [b.0, b.1]], "level": level}));
+        let shown = run(&app.session.model, &s, tool, level, a, b, 100.0);
+        assert_eq!(shown.is_some(), made.is_ok(), "{tool}: the ghost is there when a click would lay one: {made:?}");
+        assert!(run(&app.session.model, &s, tool, level, a, a, 100.0).is_none(), "{tool}: no length");
+        assert!(run(&app.session.model, &s, tool, level, a, P2(f64::NAN, 0.0), 100.0).is_none(), "{tool}: a point that is no number");
+    }
+    assert!(run(&app.session.model, &s, "wall", level, a, b, 100.0).is_none(), "a wall has its outline, not a run");
+    assert!(run(&app.session.model, &s, "move", level, a, b, 100.0).is_none());
+}
+
+#[test]
+fn a_family_tool_stands_the_first_family_of_its_kind_at_the_point_and_none_where_there_is_none() {
+    let mut app = App::sample();
+    let level = app.level.expect("a level");
+    let s = Settings::default();
+    let at = P2(21000.0, 31000.0);
+    for tool in ["component", "plumbing_fixture", "outlet", "lighting", "rack"] {
+        let kinds = match crate::tooling::spec_of(tool).map(|s| s.kind) {
+            Some(crate::tooling::Kind::Family { kinds }) => kinds,
+            other => panic!("{tool}: {other:?}"),
+        };
+        let shown = element(&app.session.model, &s, tool, level, at, 100.0);
+        assert_eq!(shown.is_some(), crate::tooling::family_of(&app.session.model, kinds).is_some(), "{tool}");
+        if let Some(Element::Component(c)) = shown {
+            assert_eq!(c.at, at, "{tool}");
+            assert!(
+                app.session.model.families.get(&c.family).is_some_and(|f| f.types.contains_key(&c.type_name)),
+                "{tool}: a family and type the project has"
+            );
+        }
+    }
+    let mut none: Model = (*app.session.model).clone();
+    none.families = std::collections::BTreeMap::<String, bimcraft_core::family::Family>::new().into();
+    for tool in ["component", "plumbing_fixture", "outlet"] {
+        assert!(element(&none, &s, tool, level, at, 100.0).is_none(), "{tool}: no family, no ghost");
+    }
+}

@@ -231,7 +231,7 @@ fn label(spec: &Spec) -> &'static str {
 }
 
 /// The first family of one of `kinds` (any when none are named) with a type, and its first type.
-fn family_of(m: &Model, kinds: &[Category]) -> Option<(String, String)> {
+pub(crate) fn family_of(m: &Model, kinds: &[Category]) -> Option<(String, String)> {
     m.families
         .iter()
         .filter(|(_, f)| kinds.is_empty() || kinds.contains(&f.category))
