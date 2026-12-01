@@ -365,7 +365,8 @@ impl Hosting {
                             self.host.send_packed(peer, Arc::clone(bytes));
                         }
                         Some(Err(e)) => {
-                            self.host.kick(peer, "the host couldn't send its project");
+                            // The host's own trouble, not the guest's: it may try again.
+                            self.host.dismiss(peer, &format!("the host couldn't send its project: {e}"));
                             said.push(Happened::Failed(e.clone()));
                             continue;
                         }
@@ -486,7 +487,11 @@ impl Hosting {
                     Ok(bytes) => {
                         self.host.send_packed(peer, bytes);
                     }
-                    Err(e) => said.push(Happened::Failed(e)),
+                    // Unanswered, the guest would wait on a stale copy for good: its session is over, and it hears why.
+                    Err(e) => {
+                        self.host.dismiss(peer, &format!("the host couldn't send its project again: {e}"));
+                        said.push(Happened::Failed(e));
+                    }
                 }
                 return;
             }
@@ -818,7 +823,12 @@ impl Joined {
                         None => Ok(m["ok"].clone()),
                     };
                 }
-                Some(GuestEvent::Message(m)) => self.take(session, &m),
+                Some(GuestEvent::Message(m)) => {
+                    self.take(session, &m);
+                    if let Some(why) = &self.over {
+                        return Err(why.clone());
+                    }
+                }
                 Some(GuestEvent::Ended(why) | GuestEvent::Lost(why)) => {
                     self.over = Some(why.clone());
                     return Err(why);
@@ -866,6 +876,12 @@ impl Joined {
                         {
                             self.edited.push((by, put(&d)));
                         }
+                    }
+                    // The whole model asked for again doesn't fit either: asked once more, it would be the same, and every delta
+                    // after it would be let go on a stale copy. The session is over for this window, and it says why.
+                    Err(e) if self.resyncing => {
+                        let why: String = e.chars().take(MAX_ERROR).collect();
+                        self.over = Some(format!("this window couldn't take in the host's project: {why}"));
                     }
                     Err(_) => self.resync(),
                 }

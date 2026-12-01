@@ -231,6 +231,19 @@ fn a_host_and_two_guests_join_talk_relay_presence_leave_and_are_kicked() {
 }
 
 #[test]
+fn a_guest_sent_away_for_the_hosts_own_trouble_hears_why_and_may_come_back() {
+    // A host that couldn't send its project kicked the guest, which kept its address out for the session.
+    let host = host();
+    let (a, ida) = join(&host, "Bo");
+    host.dismiss(ida, "the host couldn't send its project");
+    assert!(matches!(guest_event(&a), GuestEvent::Ended(why) if why.contains("couldn't send its project")));
+    assert!(matches!(event(&host), HostEvent::Left { peer, .. } if peer == ida));
+    assert!(host.people().is_empty());
+    let (_b, idb) = join(&host, "Bo");
+    assert_ne!(idb, ida, "in again, as anyone joins");
+}
+
+#[test]
 fn a_big_message_goes_deflated_and_a_bomb_is_refused() {
     let host = host();
     let (a, ida) = join(&host, "Bo");

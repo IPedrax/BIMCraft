@@ -284,6 +284,14 @@ impl Host {
         self.shared.remove(peer, &format!("kicked: {why}"));
     }
 
+    /// Tells a guest its session is over, and why, and lets it go, for the host's own trouble (it couldn't send its project):
+    /// unlike [`Host::kick`], its address may come back.
+    pub fn dismiss(&self, peer: u32, why: &str) {
+        let Some(p) = lock(&self.shared.peers).iter().find(|p| p.person.id == peer).map(|p| p.tx.clone()) else { return };
+        let _ = p.try_send(Out::of(&json!({"op": "ended", "why": why})));
+        self.shared.remove(peer, why);
+    }
+
     /// Ends the session, telling every guest `why`.
     pub fn end(mut self, why: &str) {
         self.shut(why);

@@ -198,6 +198,14 @@ the desktop wires it in slice 3.
   window goes on with it (`Chat::restore`: whole or not at all, the model starting afresh on another provider); the undo history
   stays with the old host. The new host's project is its copy, with no file until it saves one.
 
+## Built: live work that scales (slices 7 on, COWORK-PLAN.md, "Next")
+
+- **A copy that can't keep step says so** (slice 7). A guest that lost step asks for the whole model again; when what comes
+  doesn't fit either, its session is over and its window says why ("this window couldn't take in the host's project: …"),
+  where before it waited on a stale copy for good, letting every delta after go. A whole model in the ordinary run of deltas
+  that doesn't fit is asked for once more. A host that can't send its project (a welcome or a resync past the memory it has
+  free) sends that guest away with the reason (`Host::dismiss`), and the guest may come back: only a kick keeps an address out.
+
 ## Not built yet
 
 Nothing of the plan. Not checked by any test: a session between two machines (and a handover to a machine the others can't reach),
