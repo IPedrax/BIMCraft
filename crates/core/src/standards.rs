@@ -491,6 +491,8 @@ pub const MAX_STANDARDS: usize = 100;
 pub const MAX_SHEET_SIZES: usize = 64;
 /// The most reference documents a standard names.
 pub const MAX_REFERENCES: usize = 32;
+/// The most characters a standard's description holds: a preset's citations are longer than a name's line.
+pub const MAX_DESCRIPTION: usize = 2_000;
 
 /// What a standard is based on, for "Based on …": it changes nothing a standard does.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -570,9 +572,10 @@ impl StandardDefinition {
         if self.name.trim().is_empty() {
             return Err(format!("{who}: its name is empty"));
         }
-        for (what, text) in [("region", &self.region), ("governing body", &self.governing_body), ("description", &self.description)] {
+        for (what, text) in [("region", &self.region), ("governing body", &self.governing_body)] {
             check_text(&format!("{who}: its {what}"), text, crate::model::MAX_TEXT)?;
         }
+        check_text(&format!("{who}: its description"), &self.description, MAX_DESCRIPTION)?;
         if let Some(base) = &self.base {
             base.check().map_err(|e| format!("{who}: {e}"))?;
         }
@@ -764,6 +767,13 @@ static BUILTIN_DEFINITIONS: LazyLock<[StandardDefinition; 5]> =
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn built_in_definitions_pass_their_checks() {
+        for std in TechnicalStandard::ALL {
+            std.definition().check().unwrap_or_else(|e| panic!("{std:?}: {e}"));
+        }
+    }
 
     #[test]
     fn technical_standards_have_codes_and_can_be_parsed() {
