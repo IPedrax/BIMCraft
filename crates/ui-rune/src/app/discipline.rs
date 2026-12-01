@@ -55,6 +55,15 @@ impl Host for App {
         self.reland();
     }
 
+    fn grid_snapping_in_force(&self) -> bool {
+        self.snapper.grid_snapping
+    }
+
+    fn put_grid_snapping(&mut self, on: bool) {
+        self.snapper.grid_snapping = on;
+        self.reland();
+    }
+
     fn keep_selected(&mut self, ids: Vec<Id>) {
         self.select(ids);
     }

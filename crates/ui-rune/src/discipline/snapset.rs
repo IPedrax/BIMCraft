@@ -1,6 +1,7 @@
 //! Manage > Snaps (egui's `snaps_window`): what a picked point sticks to, the angles a direction steps by, and the alignment guides. The
 //! switches are the plan's own (`Snapper::snaps`, which no command holds), so a press changes them through the [`Host`] and is in force
-//! at once. egui's Grid snapping and Guide style, which Rune has no counterpart of yet, are left out.
+//! at once. Grid snapping is the window's too (`Snapper::grid_snapping`): a free point goes to the nearest crossing of the view's enabled
+//! background grid. egui's Guide style (how the alignment guides are drawn) is left out: Rune draws one.
 
 use bimcraft_core::snap::{Kind as Snap, Snaps};
 use rune::TextEdit;
@@ -55,11 +56,12 @@ fn angle_name(step: f64) -> String {
 /// The dialog: the snaps as they stood when it opened, changed as they are pressed.
 pub struct SnapSet {
     snaps: Snaps,
+    grid: bool,
 }
 
 impl SnapSet {
     pub fn open() -> SnapSet {
-        SnapSet { snaps: Snaps::default() }
+        SnapSet { snaps: Snaps::default(), grid: false }
     }
 
     fn check(action: &'static str, arg: usize, label: &str, on: bool) -> Vec<Cell> {
@@ -82,6 +84,7 @@ impl Discipline for SnapSet {
 
     fn opened(&mut self, host: &mut dyn Host) {
         self.snaps = host.snaps_in_force();
+        self.grid = host.grid_snapping_in_force();
     }
 
     fn sections(&self) -> Vec<Section> {
@@ -99,7 +102,12 @@ impl Discipline for SnapSet {
             guides.push(Self::check("hover", 0, "Mark on hover", s.mark_on_hover));
             guides.push(Self::check("whole", 0, "Guides from the whole model", s.guides_from_whole_model));
         }
-        vec![Section::new(t("Object Snaps"), kinds), Section::new("", guides)]
+        let mut grid = vec![Self::check("lattice", 0, "Grid snapping", self.grid)];
+        grid.push(vec![Cell::text(
+            t("Applies to all views; snaps to the active view's enabled main grid or subgrid, even when hidden"),
+            400.0,
+        )]);
+        vec![Section::new(t("Object Snaps"), kinds), Section::new("", guides), Section::new("", grid)]
     }
 
     fn edit(&self, _i: usize) -> Option<&TextEdit> {
@@ -142,6 +150,11 @@ impl Discipline for SnapSet {
                 if let Some(on) = KINDS.get(arg).and_then(|k| switch(s, *k)) {
                     *on = !*on;
                 }
+            }
+            "lattice" => {
+                self.grid = !self.grid;
+                host.put_grid_snapping(self.grid);
+                return Outcome::Keep;
             }
             "guides" => s.alignment_guides = !s.alignment_guides,
             "grids" => s.guides_from_grids = !s.guides_from_grids,
@@ -198,5 +211,37 @@ mod tests {
         assert!(!app.snapper.snaps.alignment_guides);
         assert!(rows(&app) < with, "off, the guides' own options are gone");
         assert!(!app.discipline_press("close", 0), "Close closes it");
+    }
+
+    #[test]
+    fn grid_snapping_is_switched_in_the_dialog_and_takes_a_free_point_to_the_views_enabled_grid() {
+        use bimcraft_core::geom::P2;
+        let mut app = App::sample();
+        assert!(app.open_discipline(crate::discipline::Kind::Snaps));
+        assert!(!app.snapper.grid_snapping, "off until the user switches it on");
+        app.discipline_press("lattice", 0);
+        assert!(app.snapper.grid_snapping);
+        let level = app.level.expect("a level");
+        let view = app.camera.view(app.size.0, app.size.1);
+        let far = view.px(P2(-30_123.0, -30_456.0));
+        let land = |app: &mut App, square: bool| app.snapper.land(&app.session.model, level, &view, far, &[], square).map(|l| l.at);
+        let lattice = Some(P2(-30_000.0, -30_000.0));
+        assert_ne!(land(&mut app, false), lattice, "the view has no enabled grid: the point is free");
+
+        let made = app.session.execute("graphics", &serde_json::json!({"view": level, "background_grid": {"main": {"enabled": true}}}));
+        assert!(made.is_ok(), "{made:?}");
+        assert_eq!(land(&mut app, false), lattice, "the nearest crossing of the 1 m grid, hidden or not");
+        assert_ne!(land(&mut app, true), lattice, "Shift's line is not the lattice's");
+        app.discipline_press("lattice", 0);
+        assert!(!app.snapper.grid_snapping);
+        assert_ne!(land(&mut app, false), lattice, "switched off, the grid is a picture again");
+        assert!(app.dialogs.discipline.as_ref().is_some_and(|o| {
+            o.dialog
+                .sections()
+                .iter()
+                .flat_map(|s| &s.rows)
+                .flatten()
+                .any(|c| matches!(c, Cell::Check { action: "lattice", on: false, .. }))
+        }));
     }
 }

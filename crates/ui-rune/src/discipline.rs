@@ -171,6 +171,11 @@ pub trait Host {
     }
     /// Puts `snaps` in force: the next point picked lands by them.
     fn put_snaps(&mut self, _snaps: bimcraft_core::snap::Snaps) {}
+    /// Whether a free point goes to the nearest crossing of the plan's enabled background grid, and putting that in force.
+    fn grid_snapping_in_force(&self) -> bool {
+        false
+    }
+    fn put_grid_snapping(&mut self, _on: bool) {}
     /// Opens the generic form of `command` in place of the dialog: the dialog asks to be closed in the same breath.
     fn open_form(&mut self, _command: &'static str) {}
     /// Makes `ids` the selection (Filter's OK, a finding's Select).
