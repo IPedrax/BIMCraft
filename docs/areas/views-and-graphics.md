@@ -74,7 +74,8 @@ it from what the project draws now (`from_project`), so switching to it changes 
 references, description, projection, default units, sheet margins, pens, object styles, dimension style, and its own level heads and
 spot elevations; the generic commands (`line_weights`, `object_styles`, `level_type`, `spot_elevation_type`) write to both the project
 and the active copy. Applying a standard (`standard {set}`) copies its values into the project by `adapt_line_weights`,
-`adapt_object_styles`, `adapt_units` and `adapt_annotation_types` (the last on by default, and in `adapt_all`). `adopt_dimension_types`
+`adapt_object_styles`, `adapt_units` and `adapt_annotation_types` (the last on by default, and in `adapt_all`). In the desktop,
+`adapt_annotation_types` and `adopt_dimension_types` are one switch, Adopt Dimension & Annotations. `adopt_dimension_types`
 is a setting kept with the project: on, the standard's dimension type (`NBR – Standard`, `ISO – Standard`, …, made from its
 `DimensionStyle`) is put in the project, every dimension already drawn takes it, a new dimension takes it by default, and any other
 dimension type is refused with a message saying to change the standard or turn adoption off; off, dimension types are the project's

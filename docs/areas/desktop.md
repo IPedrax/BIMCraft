@@ -779,12 +779,12 @@ Margins, Object Styles, and Dimensions & Annotations, with Save, Rename and Dele
 the standard and offers Save as my standard (a copy of the drawing) or Adopt the standard. Line Weights, Object Styles, and the Spot
 Elevation and Level Type Properties dialogs follow the same rule: under a built-in standard their fields are read-only and a
 Duplicate Standard… button makes the copy; under one of the project's they edit it. Project units are never locked. The dialog applies a
-standard with Adapt Line Weights, Adapt Object Styles, Adapt Project Units and Adapt Level Heads and Spot Elevations (on by default), as one
+standard with Adapt Line Weights, Adapt Object Styles and Adapt Project Units (on by default), as one
 undo step; changing the standard's fields saves into the project too. Adopt Dimension & Annotations is kept with the project: on, the
-standard's dimension type is written into the project, every dimension already drawn takes it, a new one takes it by default, and
-Properties refuses another dimension type with a message saying to change the standard or turn it off; off, dimensions are the
-project's again. The Dimensions & Annotations tab also edits the standard's dimension type name and each level head and spot elevation
-it owns.
+standard's dimension type is written into the project, every dimension already drawn takes it, a new one takes it by default, its
+level heads and spot elevation types come in, and Properties refuses another dimension type with a message saying to change the
+standard or turn it off; off, dimensions are the project's again. The Dimensions & Annotations tab also edits the standard's dimension
+type name and each level head and spot elevation it owns.
 
 The window is on one project, the `uid` of the model it was built on (`BimApp::project`): a model of another `uid` in the session's place (a script's or an embedder's
 New or Open; the control port turns an agent's away, `bridge::REFUSED`) starts the window over (`reopened`), so a sketch or a dialog's draft of the old project cannot be

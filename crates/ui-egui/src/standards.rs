@@ -49,8 +49,7 @@ pub(crate) struct StandardsDialog {
     pub(crate) adapt_line_weights: bool,
     pub(crate) adapt_object_styles: bool,
     pub(crate) adapt_units: bool,
-    pub(crate) adapt_annotation_types: bool,
-    /// Whether the project adopts the standard's dimension type; this one is kept with the project.
+    /// Whether the project adopts the standard's dimension type and its level heads and spot elevations; kept with the project.
     pub(crate) adopt_dimensions: bool,
     /// The project's standard as edited, while one of the project's is chosen.
     draft: Option<StandardDefinition>,
@@ -80,7 +79,6 @@ impl StandardsDialog {
             adapt_line_weights: true,
             adapt_object_styles: true,
             adapt_units: true,
-            adapt_annotation_types: true,
             adopt_dimensions: m.adopt_dimension_types,
             draft,
             loaded,
@@ -633,10 +631,8 @@ impl BimApp {
                     ui.checkbox(&mut d.adapt_line_weights, t("Adapt Line Weights"));
                     ui.checkbox(&mut d.adapt_object_styles, t("Adapt Object Styles"));
                     ui.checkbox(&mut d.adapt_units, t("Adapt Project Units"));
-                    ui.checkbox(&mut d.adapt_annotation_types, t("Adapt Level Heads and Spot Elevations"))
-                        .on_hover_text(t("Copies the standard's level heads and spot elevation types into the project. Dimension style stays descriptive in this version."));
                     ui.checkbox(&mut d.adopt_dimensions, t("Adopt Dimension & Annotations"))
-                        .on_hover_text(t("Keeps the standard's dimension type in the project, gives it to every dimension, and refuses another type while it is on. It is kept with the project."));
+                        .on_hover_text(t("Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."));
                 });
                 if editable {
                     ui.horizontal(|ui| {
@@ -729,7 +725,7 @@ impl BimApp {
                         "adapt_line_weights": d.adapt_line_weights,
                         "adapt_object_styles": d.adapt_object_styles,
                         "adapt_units": d.adapt_units,
-                        "adapt_annotation_types": d.adapt_annotation_types,
+                        "adapt_annotation_types": d.adopt_dimensions,
                         "adopt_dimension_types": d.adopt_dimensions,
                     }),
                 )
@@ -789,7 +785,7 @@ impl BimApp {
                 "adapt_line_weights": d.adapt_line_weights,
                 "adapt_object_styles": d.adapt_object_styles,
                 "adapt_units": d.adapt_units,
-                "adapt_annotation_types": d.adapt_annotation_types,
+                "adapt_annotation_types": d.adopt_dimensions,
                 "adopt_dimension_types": d.adopt_dimensions,
             });
             match self.exec("standard", &p) {

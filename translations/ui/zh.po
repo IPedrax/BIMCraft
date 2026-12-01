@@ -137,12 +137,12 @@ msgstr ""
 msgid "3D view resolution"
 msgstr "三维视图分辨率"
 
-#: crates/ui-egui/src/standards.rs:436
-#: crates/ui-egui/src/standards.rs:440
+#: crates/ui-egui/src/standards.rs:434
+#: crates/ui-egui/src/standards.rs:438
 msgid "45° Oblique Stroke (Tick)"
 msgstr "45° 斜短划线 (斜线标记)"
 
-#: crates/ui-egui/src/standards.rs:485
+#: crates/ui-egui/src/standards.rs:483
 msgid "45° tick"
 msgstr ""
 
@@ -226,7 +226,7 @@ msgstr ""
 msgid "A JPG or PNG picture, taken into the project"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:552
+#: crates/ui-egui/src/standards.rs:550
 msgid "A built-in standard is read-only: to change its pens, styles, sheets or annotation types, make your own copy. A standard of the project's is edited whole."
 msgstr ""
 
@@ -603,8 +603,8 @@ msgstr "上方"
 msgid "Above Leader"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:452
-#: crates/ui-egui/src/standards.rs:456
+#: crates/ui-egui/src/standards.rs:450
+#: crates/ui-egui/src/standards.rs:454
 msgid "Above dimension line (continuous)"
 msgstr "位于尺寸线上方 (连续线)"
 
@@ -667,7 +667,7 @@ msgid "Actions"
 msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:619
-#: crates/ui-egui/src/standards.rs:578
+#: crates/ui-egui/src/standards.rs:576
 msgid "Active"
 msgstr ""
 
@@ -695,19 +695,15 @@ msgstr "实际梯段宽度"
 msgid "Actual Tread Depth"
 msgstr "实际踏板深度"
 
-#: crates/ui-egui/src/standards.rs:636
-msgid "Adapt Level Heads and Spot Elevations"
-msgstr ""
-
-#: crates/ui-egui/src/standards.rs:633
+#: crates/ui-egui/src/standards.rs:631
 msgid "Adapt Line Weights"
 msgstr "应用标准线宽"
 
-#: crates/ui-egui/src/standards.rs:634
+#: crates/ui-egui/src/standards.rs:632
 msgid "Adapt Object Styles"
 msgstr "应用对象样式"
 
-#: crates/ui-egui/src/standards.rs:635
+#: crates/ui-egui/src/standards.rs:633
 msgid "Adapt Project Units"
 msgstr "调整项目单位"
 
@@ -1005,11 +1001,11 @@ msgid "Add…"
 msgstr "添加…"
 
 #: crates/ui-egui/src/dimtypes.rs:97
-#: crates/ui-egui/src/standards.rs:638
+#: crates/ui-egui/src/standards.rs:634
 msgid "Adopt Dimension & Annotations"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:590
+#: crates/ui-egui/src/standards.rs:588
 msgid "Adopt {}"
 msgstr ""
 
@@ -1463,7 +1459,7 @@ msgstr "注释类别"
 msgid "Annotation Line Weights"
 msgstr "注释线宽"
 
-#: crates/ui-egui/src/standards.rs:207
+#: crates/ui-egui/src/standards.rs:205
 msgid "Annotation Pens (mm on paper)"
 msgstr ""
 
@@ -1522,7 +1518,7 @@ msgstr "适用于所有视图；捕捉到当前视图中已启用的主网格或
 #: crates/ui-egui/src/parameters.rs:729
 #: crates/ui-egui/src/parameters.rs:748
 #: crates/ui-egui/src/properties.rs:1214
-#: crates/ui-egui/src/standards.rs:656
+#: crates/ui-egui/src/standards.rs:652
 #: crates/ui-egui/src/titleblocks.rs:755
 #: crates/ui-egui/src/typeprops.rs:348
 #: crates/ui-egui/src/viewrange.rs:261
@@ -2057,8 +2053,8 @@ msgstr "底部已附着"
 msgid "Based on the last completed export of each print set"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:119
-#: crates/ui-egui/src/standards.rs:601
+#: crates/ui-egui/src/standards.rs:117
+#: crates/ui-egui/src/standards.rs:599
 msgid "Based on {}"
 msgstr ""
 
@@ -2179,7 +2175,7 @@ msgstr "木板"
 #: crates/ui-egui/src/leveltypes.rs:79
 #: crates/ui-egui/src/notes.rs:567
 #: crates/ui-egui/src/spots.rs:302
-#: crates/ui-egui/src/standards.rs:319
+#: crates/ui-egui/src/standards.rs:317
 msgid "Bold"
 msgstr "粗体"
 
@@ -2388,7 +2384,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:305
 #: crates/ui-egui/src/lineweights.rs:134
 #: crates/ui-egui/src/objectstyles.rs:73
-#: crates/ui-egui/src/standards.rs:580
+#: crates/ui-egui/src/standards.rs:578
 msgid "Built-in — read-only"
 msgstr ""
 
@@ -2623,8 +2619,8 @@ msgstr "相机：单击视点所在位置，再单击其观察的目标：创建
 #: crates/ui-egui/src/shortcuts.rs:3706
 #: crates/ui-egui/src/shortcuts.rs:3712
 #: crates/ui-egui/src/shortcuts.rs:3798
-#: crates/ui-egui/src/standards.rs:605
-#: crates/ui-egui/src/standards.rs:657
+#: crates/ui-egui/src/standards.rs:603
+#: crates/ui-egui/src/standards.rs:653
 #: crates/ui-egui/src/templates.rs:749
 #: crates/ui-egui/src/titleblocks.rs:756
 #: crates/ui-egui/src/typeprops.rs:349
@@ -2739,7 +2735,7 @@ msgstr ""
 #: crates/ui-egui/src/objectstyles.rs:84
 #: crates/ui-egui/src/properties.rs:4063
 #: crates/ui-egui/src/shortcuts.rs:3325
-#: crates/ui-egui/src/standards.rs:245
+#: crates/ui-egui/src/standards.rs:243
 #: crates/ui-egui/src/steel.rs:331
 msgid "Category"
 msgstr "类别"
@@ -2829,8 +2825,8 @@ msgstr "圆心-端点弧"
 msgid "Center-ends Arc: click its centre, its start, then where it ends"
 msgstr "圆心-端点弧：单击圆心、起点，然后单击终点"
 
-#: crates/ui-egui/src/standards.rs:453
-#: crates/ui-egui/src/standards.rs:457
+#: crates/ui-egui/src/standards.rs:451
+#: crates/ui-egui/src/standards.rs:455
 msgid "Centered in dimension line break"
 msgstr "居中于尺寸线断开处"
 
@@ -4146,7 +4142,7 @@ msgstr ""
 #: crates/ui-egui/src/materials.rs:475
 #: crates/ui-egui/src/materials.rs:476
 #: crates/ui-egui/src/notes.rs:536
-#: crates/ui-egui/src/standards.rs:331
+#: crates/ui-egui/src/standards.rs:329
 #: crates/ui-egui/src/underlay.rs:392
 msgid "Color"
 msgstr "颜色"
@@ -4557,10 +4553,6 @@ msgstr "已复制 {} 行，以制表符分隔。"
 msgid "Copies"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:637
-msgid "Copies the standard's level heads and spot elevation types into the project. Dimension style stays descriptive in this version."
-msgstr ""
-
 #: crates/core/src/model.rs:5180
 msgid "Copper"
 msgstr "铜"
@@ -4821,7 +4813,7 @@ msgstr ""
 #: crates/ui-egui/src/printsets.rs:147
 #: crates/ui-egui/src/publisher.rs:616
 #: crates/ui-egui/src/pyaddins.rs:909
-#: crates/ui-egui/src/standards.rs:604
+#: crates/ui-egui/src/standards.rs:602
 #: crates/ui-egui/src/templates.rs:497
 #: crates/ui-egui/src/typeprops.rs:102
 msgid "Create"
@@ -5077,8 +5069,8 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:612
 #: crates/ui-egui/src/footer.rs:305
 #: crates/ui-egui/src/materials.rs:360
-#: crates/ui-egui/src/standards.rs:569
-#: crates/ui-egui/src/standards.rs:580
+#: crates/ui-egui/src/standards.rs:567
+#: crates/ui-egui/src/standards.rs:578
 msgid "Custom"
 msgstr "自定义"
 
@@ -5173,7 +5165,7 @@ msgstr ""
 msgid "Cut Patterns"
 msgstr "剖切图案"
 
-#: crates/ui-egui/src/standards.rs:247
+#: crates/ui-egui/src/standards.rs:245
 msgid "Cut Pen"
 msgstr "剖切笔号"
 
@@ -5350,7 +5342,7 @@ msgstr "默认窗台高度"
 msgid "Default Thickness"
 msgstr "默认厚度"
 
-#: crates/ui-egui/src/standards.rs:127
+#: crates/ui-egui/src/standards.rs:125
 msgid "Default Units"
 msgstr ""
 
@@ -5395,7 +5387,7 @@ msgstr ""
 #: crates/ui-egui/src/presets.rs:330
 #: crates/ui-egui/src/properties.rs:4369
 #: crates/ui-egui/src/shortcuts.rs:3194
-#: crates/ui-egui/src/standards.rs:645
+#: crates/ui-egui/src/standards.rs:641
 #: crates/ui-egui/src/templates.rs:477
 #: crates/ui-egui/src/titleblocks.rs:670
 msgid "Delete"
@@ -5597,7 +5589,7 @@ msgstr "降序"
 #: crates/core/src/panel_schedule.rs:276
 #: crates/ui-egui/src/parameters.rs:851
 #: crates/ui-egui/src/parameters.rs:1724
-#: crates/ui-egui/src/standards.rs:164
+#: crates/ui-egui/src/standards.rs:162
 msgid "Description"
 msgstr ""
 
@@ -5812,7 +5804,7 @@ msgstr "尺寸线延伸"
 msgid "Dimension String Type"
 msgstr "尺寸标注字符串类型"
 
-#: crates/ui-egui/src/standards.rs:431
+#: crates/ui-egui/src/standards.rs:429
 msgid "Dimension Terminator"
 msgstr ""
 
@@ -5821,7 +5813,7 @@ msgstr ""
 msgid "Dimension Text"
 msgstr "尺寸标注文字"
 
-#: crates/ui-egui/src/standards.rs:447
+#: crates/ui-egui/src/standards.rs:445
 msgid "Dimension Text Placement"
 msgstr ""
 
@@ -5841,7 +5833,7 @@ msgstr ""
 msgid "Dimension label {} sets this end: change it in Family Types."
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:428
+#: crates/ui-egui/src/standards.rs:426
 msgid "Dimension lines, witness lines and terminators. Projection and dimension style are descriptive in this version."
 msgstr ""
 
@@ -5849,7 +5841,7 @@ msgstr ""
 msgid "Dimension text"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:474
+#: crates/ui-egui/src/standards.rs:472
 msgid "Dimension type this standard owns"
 msgstr ""
 
@@ -6085,7 +6077,7 @@ msgstr "老虎窗：在屋顶坡面上单击其前墙的位置；屋顶在其下
 #: crates/ui-egui/src/dimtypes.rs:132
 #: crates/ui-egui/src/editor/document.rs:661
 #: crates/ui-egui/src/editor.rs:1294
-#: crates/ui-egui/src/standards.rs:488
+#: crates/ui-egui/src/standards.rs:486
 msgid "Dot"
 msgstr "点"
 
@@ -6307,7 +6299,7 @@ msgstr "复制视图：请先打开一个平面视图"
 msgid "Duplicate as Dependent"
 msgstr "作为相关视图复制"
 
-#: crates/ui-egui/src/standards.rs:596
+#: crates/ui-egui/src/standards.rs:594
 msgid "Duplicate standard"
 msgstr ""
 
@@ -6317,7 +6309,7 @@ msgstr "带详图复制"
 
 #: crates/ui-egui/src/lineweights.rs:161
 #: crates/ui-egui/src/objectstyles.rs:119
-#: crates/ui-egui/src/standards.rs:649
+#: crates/ui-egui/src/standards.rs:645
 #: crates/ui-egui/src/templates.rs:468
 #: crates/ui-egui/src/typeprops.rs:95
 msgid "Duplicate…"
@@ -6356,7 +6348,7 @@ msgstr "每条线的角度、原点和间距"
 msgid "Each location gives the Survey Point's shared coordinates and the angle to true north, so one building can stand on several sites. Type any value; the model never moves."
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:220
+#: crates/ui-egui/src/standards.rs:218
 msgid "Each paper size's filing margin, borders and title block, mm. A standard defines A0 to A4; a copy may add sizes."
 msgstr ""
 
@@ -7431,8 +7423,8 @@ msgstr "填充图案已导出到 {}"
 msgid "Fill what the section box cuts"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:437
-#: crates/ui-egui/src/standards.rs:441
+#: crates/ui-egui/src/standards.rs:435
+#: crates/ui-egui/src/standards.rs:439
 msgid "Filled Arrowhead"
 msgstr "实心箭头"
 
@@ -7449,7 +7441,7 @@ msgstr "填充区域 (FR)：在此视图中绘制以图案填充的区域"
 msgid "Filled Region Types"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:486
+#: crates/ui-egui/src/standards.rs:484
 msgid "Filled arrowhead"
 msgstr ""
 
@@ -8187,6 +8179,10 @@ msgstr ""
 
 #: crates/ui-egui/src/classification.rs:602
 msgid "Give the selection this code"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:635
+msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
 msgstr ""
 
 #: crates/core/src/family.rs:3515
@@ -9375,7 +9371,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:80
 #: crates/ui-egui/src/notes.rs:568
 #: crates/ui-egui/src/spots.rs:301
-#: crates/ui-egui/src/standards.rs:322
+#: crates/ui-egui/src/standards.rs:320
 msgid "Italic"
 msgstr "斜体"
 
@@ -9498,10 +9494,6 @@ msgstr ""
 
 #: crates/ui-egui/src/asset_manager.rs:31
 msgid "Keep the project's"
-msgstr ""
-
-#: crates/ui-egui/src/standards.rs:639
-msgid "Keeps the standard's dimension type in the project, gives it to every dimension, and refuses another type while it is on. It is kept with the project."
 msgstr ""
 
 #: crates/ui-egui/src/favorites.rs:115
@@ -11917,7 +11909,7 @@ msgstr "会话中没有人有可用于回答的 AI 密钥：请在 文件 > 设�
 msgid "Nominal"
 msgstr "标称值"
 
-#: crates/ui-egui/src/standards.rs:469
+#: crates/ui-egui/src/standards.rs:467
 msgid "Nominal Text Height"
 msgstr ""
 
@@ -11953,7 +11945,7 @@ msgstr ""
 #: crates/ui-egui/src/spots.rs:295
 #: crates/ui-egui/src/spots.rs:342
 #: crates/ui-egui/src/spots.rs:366
-#: crates/ui-egui/src/standards.rs:489
+#: crates/ui-egui/src/standards.rs:487
 #: crates/ui-egui/src/steel.rs:421
 #: crates/ui-egui/src/steel.rs:423
 msgid "None"
@@ -12066,7 +12058,7 @@ msgid "Not in BIMCraft yet"
 msgstr ""
 
 #: crates/ui-egui/src/leveltypes.rs:39
-#: crates/ui-egui/src/standards.rs:281
+#: crates/ui-egui/src/standards.rs:279
 msgid "Not in {}"
 msgstr ""
 
@@ -12293,7 +12285,7 @@ msgstr ""
 #: crates/ui-egui/src/reinforce.rs:559
 #: crates/ui-egui/src/scale.rs:137
 #: crates/ui-egui/src/scale.rs:196
-#: crates/ui-egui/src/standards.rs:658
+#: crates/ui-egui/src/standards.rs:654
 #: crates/ui-egui/src/templates.rs:750
 #: crates/ui-egui/src/titleblocks.rs:757
 #: crates/ui-egui/src/typeprops.rs:350
@@ -12527,7 +12519,7 @@ msgstr "打开明细表"
 msgid "Open a view of the kind ({}) to make a template from it."
 msgstr "打开该类视图（{}），即可由其创建样板。"
 
-#: crates/ui-egui/src/standards.rs:487
+#: crates/ui-egui/src/standards.rs:485
 msgid "Open arrowhead"
 msgstr ""
 
@@ -13144,7 +13136,7 @@ msgstr ""
 
 #: crates/ui-egui/src/lineweights.rs:51
 #: crates/ui-egui/src/lineweights.rs:113
-#: crates/ui-egui/src/standards.rs:187
+#: crates/ui-egui/src/standards.rs:185
 #: crates/ui-egui/src/titleblocks.rs:141
 #: crates/ui-egui/src/titleblocks.rs:291
 msgid "Pen"
@@ -14236,11 +14228,11 @@ msgstr "预览"
 msgid "Preview Visibility"
 msgstr "预览可见性"
 
-#: crates/ui-egui/src/standards.rs:514
+#: crates/ui-egui/src/standards.rs:512
 msgid "Preview: levels {}"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:515
+#: crates/ui-egui/src/standards.rs:513
 msgid "Preview: spot elevations {}"
 msgstr ""
 
@@ -14335,8 +14327,8 @@ msgstr "轮廓 2：在路径终点处绘制轮廓，与路径垂直"
 #: crates/ui-egui/src/parameters.rs:1219
 #: crates/ui-egui/src/parameters.rs:1362
 #: crates/ui-egui/src/parameters.rs:1840
-#: crates/ui-egui/src/standards.rs:260
-#: crates/ui-egui/src/standards.rs:278
+#: crates/ui-egui/src/standards.rs:258
+#: crates/ui-egui/src/standards.rs:276
 #: crates/ui-egui/src/titleblocks.rs:163
 #: crates/ui-egui/src/titleblocks.rs:167
 #: crates/ui-egui/src/titleblocks.rs:561
@@ -14469,7 +14461,7 @@ msgstr "投影"
 msgid "Projection Lines"
 msgstr "投影线"
 
-#: crates/ui-egui/src/standards.rs:144
+#: crates/ui-egui/src/standards.rs:142
 msgid "Projection Method"
 msgstr ""
 
@@ -14477,7 +14469,7 @@ msgstr ""
 msgid "Projection Patterns"
 msgstr "投影图案"
 
-#: crates/ui-egui/src/standards.rs:246
+#: crates/ui-egui/src/standards.rs:244
 msgid "Projection Pen"
 msgstr "投影笔号"
 
@@ -14926,7 +14918,7 @@ msgstr ""
 msgid "Reference Tower"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:167
+#: crates/ui-egui/src/standards.rs:165
 msgid "References"
 msgstr ""
 
@@ -15209,7 +15201,7 @@ msgstr ""
 #: crates/ui-egui/src/phasing.rs:554
 #: crates/ui-egui/src/printsets.rs:147
 #: crates/ui-egui/src/publisher.rs:618
-#: crates/ui-egui/src/standards.rs:644
+#: crates/ui-egui/src/standards.rs:640
 #: crates/ui-egui/src/templates.rs:498
 #: crates/ui-egui/src/typeprops.rs:103
 msgid "Rename"
@@ -16018,7 +16010,7 @@ msgstr ""
 #: crates/core/src/commands.rs:293
 #: crates/ui-egui/src/lib.rs:4773
 #: crates/ui-egui/src/publisher.rs:475
-#: crates/ui-egui/src/standards.rs:643
+#: crates/ui-egui/src/standards.rs:639
 msgid "Save"
 msgstr "保存"
 
@@ -16077,7 +16069,7 @@ msgstr ""
 msgid "Save as"
 msgstr "另存为"
 
-#: crates/ui-egui/src/standards.rs:589
+#: crates/ui-egui/src/standards.rs:587
 msgid "Save as my standard"
 msgstr ""
 
@@ -17623,7 +17615,7 @@ msgstr "点坡度"
 msgid "Spot Slope: click a floor or a roof in a plan; an arrow points downhill with how steeply its top falls"
 msgstr "点坡度：在平面中单击楼板或屋顶；箭头指向下坡方向，并标注其顶面的坡度"
 
-#: crates/ui-egui/src/standards.rs:500
+#: crates/ui-egui/src/standards.rs:498
 msgid "Spot elevations owned by this standard"
 msgstr ""
 
@@ -17699,12 +17691,12 @@ msgstr ""
 msgid "Standard Color…"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:557
+#: crates/ui-egui/src/standards.rs:555
 msgid "Standard Preset:"
 msgstr "标准预设:"
 
-#: crates/ui-egui/src/standards.rs:176
-#: crates/ui-egui/src/standards.rs:598
+#: crates/ui-egui/src/standards.rs:174
+#: crates/ui-egui/src/standards.rs:596
 msgid "Standard name"
 msgstr ""
 
@@ -17741,7 +17733,7 @@ msgstr "起点标高偏移"
 msgid "Start from a template"
 msgstr "从样板开始"
 
-#: crates/ui-egui/src/standards.rs:602
+#: crates/ui-egui/src/standards.rs:600
 msgid "Start from the project's current settings"
 msgstr ""
 
@@ -18384,7 +18376,7 @@ msgstr "团队"
 
 #: crates/core/src/commands.rs:3137
 #: crates/ui-egui/src/lib.rs:6006
-#: crates/ui-egui/src/standards.rs:548
+#: crates/ui-egui/src/standards.rs:546
 msgid "Technical Standards"
 msgstr "技术制图标准"
 
@@ -18493,7 +18485,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:59
 #: crates/ui-egui/src/notes.rs:546
 #: crates/ui-egui/src/spots.rs:314
-#: crates/ui-egui/src/standards.rs:307
+#: crates/ui-egui/src/standards.rs:305
 msgid "Text Font"
 msgstr "文字字体"
 
@@ -18518,7 +18510,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:78
 #: crates/ui-egui/src/notes.rs:566
 #: crates/ui-egui/src/spots.rs:303
-#: crates/ui-egui/src/standards.rs:316
+#: crates/ui-egui/src/standards.rs:314
 msgid "Text Size"
 msgstr "文字大小"
 
@@ -18948,7 +18940,7 @@ msgstr ""
 msgid "The name `{}` is already in use."
 msgstr "名称“{}”已被使用。"
 
-#: crates/ui-egui/src/standards.rs:174
+#: crates/ui-egui/src/standards.rs:172
 msgid "The name is changed with Rename, and everything that names the standard follows."
 msgstr ""
 
@@ -18972,7 +18964,7 @@ msgstr "无法沿该路径放样：{}"
 msgid "The pen each category draws its lines in, seen and cut, in every plan and section. A view's Visibility/Graphics overrides them."
 msgstr "每个类别在所有平面和剖面中绘制线条所用的笔，可见线和剖切线各一支。视图的可见性/图形设置会替换它们。"
 
-#: crates/ui-egui/src/standards.rs:241
+#: crates/ui-egui/src/standards.rs:239
 msgid "The pen each category draws its lines in, seen and cut. Categories a standard doesn't name stay the project's."
 msgstr ""
 
@@ -19273,7 +19265,7 @@ msgstr ""
 msgid "The treads stand out too far over the risers. Give the stair type a shorter nosing."
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:492
+#: crates/ui-egui/src/standards.rs:490
 msgid "The type is generated from the dimension settings above: terminator, witness gap and overshoot, and text height. It is written into the project when the standard is applied."
 msgstr ""
 
@@ -19359,7 +19351,7 @@ msgstr "工作平面必须是水平的：楼板、天花板、屋顶或竖井需
 msgid "The zones around a bathtub or shower, their size, the IP rating, and what may be installed in each."
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:495
+#: crates/ui-egui/src/standards.rs:493
 msgid "Their units, precision, marker and lettering are edited here; Save writes them into the standard and the project."
 msgstr ""
 
@@ -19544,7 +19536,7 @@ msgstr ""
 msgid "This preset keeps its own palettes, panels and profile"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:588
+#: crates/ui-egui/src/standards.rs:586
 msgid "This project differs from {}"
 msgstr ""
 
@@ -20146,7 +20138,7 @@ msgstr "类型选择器"
 msgid "Type a name for the preset first."
 msgstr "请先输入模板名称。"
 
-#: crates/ui-egui/src/standards.rs:477
+#: crates/ui-egui/src/standards.rs:475
 msgid "Type name"
 msgstr ""
 
@@ -20218,7 +20210,7 @@ msgstr ""
 msgid "Type:"
 msgstr "类型："
 
-#: crates/ui-egui/src/standards.rs:491
+#: crates/ui-egui/src/standards.rs:489
 msgid "Type: {} — {}, text {} mm"
 msgstr ""
 
@@ -20289,7 +20281,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:81
 #: crates/ui-egui/src/notes.rs:569
 #: crates/ui-egui/src/spots.rs:300
-#: crates/ui-egui/src/standards.rs:325
+#: crates/ui-egui/src/standards.rs:323
 msgid "Underline"
 msgstr "下划线"
 
@@ -21123,7 +21115,7 @@ msgstr "视图中未显示的内容仍保留在模型、其明细表和 IFC 中�
 msgid "What detail lines draw in: a pen, a colour and a line pattern."
 msgstr "详图线的绘制方式：一支笔、一种颜色和一种线型图案。"
 
-#: crates/ui-egui/src/standards.rs:183
+#: crates/ui-egui/src/standards.rs:181
 msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
 msgstr ""
 
@@ -21273,7 +21265,7 @@ msgstr "宽度"
 #: crates/ui-egui/src/leveltypes.rs:82
 #: crates/ui-egui/src/notes.rs:570
 #: crates/ui-egui/src/spots.rs:299
-#: crates/ui-egui/src/standards.rs:328
+#: crates/ui-egui/src/standards.rs:326
 #: crates/ui-egui/src/titleblocks.rs:540
 msgid "Width Factor"
 msgstr "宽度系数"
@@ -21378,7 +21370,7 @@ msgstr "尺寸界线控制"
 msgid "Witness Line Extension"
 msgstr "尺寸界线延伸"
 
-#: crates/ui-egui/src/standards.rs:466
+#: crates/ui-egui/src/standards.rs:464
 msgid "Witness Line Gap"
 msgstr ""
 
@@ -21390,7 +21382,7 @@ msgstr "尺寸界线与图元的间隙"
 msgid "Witness Line Length"
 msgstr "尺寸界线长度"
 
-#: crates/ui-egui/src/standards.rs:463
+#: crates/ui-egui/src/standards.rs:461
 msgid "Witness Line Overshoot"
 msgstr ""
 
@@ -24950,4 +24942,13 @@ msgstr "上"
 #~ msgstr ""
 #: crates/ui-egui/src/standards.rs:470
 #~ msgid "Level heads owned by this standard"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:636
+#~ msgid "Adapt Level Heads and Spot Elevations"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:637
+#~ msgid "Copies the standard's level heads and spot elevation types into the project. Dimension style stays descriptive in this version."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:639
+#~ msgid "Keeps the standard's dimension type in the project, gives it to every dimension, and refuses another type while it is on. It is kept with the project."
 #~ msgstr ""
