@@ -40,6 +40,10 @@ impl GridTypeDialog {
             if self.t.line_pattern.is_none() {
                 o.insert("line_pattern".into(), Value::Null);
             }
+            // A false is left out when the type is serialized; send it, or unchecking it would change nothing.
+            for (k, v) in [("bold", self.t.bold), ("italic", self.t.italic), ("underline", self.t.underline)] {
+                o.insert(k.into(), json!(v));
+            }
         }
         p
     }

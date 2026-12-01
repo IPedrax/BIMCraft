@@ -29,7 +29,6 @@ use crate::model::{
 use crate::pen::{Pen, Weights};
 use crate::styles::{BY_CATEGORY, ObjectStyle};
 use crate::texture::Sampler;
-use crate::units::Units;
 use crate::view_range::Zone;
 use crate::view3d::{self, Camera, Clip, Image, Scene};
 pub use crate::view3d::{FragmentStats, SectionCache};
@@ -1613,7 +1612,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::RepeatingDetail(r) => detail_members(&mut d, m, &r.members(m)),
         Element::Spot(sp) if sp.slope => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
         Element::Spot(sp) if sp.coordinate => spots::spot_coordinate(&mut d, m, sp),
-        Element::Spot(sp) => spot_mark(&mut d, view.px(sp.at), m.spot_reads(sp), m.units),
+        Element::Spot(sp) => spot_mark(&mut d, m, sp, view.px(sp.at)),
         Element::Section(v) => section_mark(&mut d, v),
         Element::Elevation(v) => elevation_mark(&mut d, v),
         Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
@@ -1720,7 +1719,7 @@ fn property_label(d: &mut Drawing, m: &Model, pl: &crate::model::PropertyLine, r
     let (x, y) = d.view.px(geom::centroid(&pl.points));
     let height = d.px(10.0);
     d.text(&pl.name, (x, y - height), height, INK);
-    let (area, unit) = m.units.area(geom::area(&pl.points).abs());
+    let (area, unit) = m.area(geom::area(&pl.points).abs());
     d.text(&format!("{area:.2} {unit}"), (x, y + height), height, INK);
     let Some(mut b) = text_bounds(&d.prims[from..]) else { return };
     let gap = d.px(4.0).max(2.0);
@@ -2322,7 +2321,20 @@ fn section_bare(m: &Model, w: &SectionWork, id: impl Key, cancelled: &(dyn Fn() 
 
 /// The room, px, the widest level name or height takes past the end of a section's line, drawn at the size it is laid out at.
 fn level_names(m: &Model) -> f32 {
-    m.levels().iter().map(|(_, l)| font::width(&l.name, 10.0).max(font::width(&m.length(m.level_shown(l)), 10.0))).fold(0.0, f32::max)
+    m.levels()
+        .iter()
+        .map(|(_, l)| {
+            let t = m.level_type(l);
+            let tt = crate::elevation_types::ElevationLettering::lettering(&t);
+            let width = |text: &str| {
+                let layout = crate::text::layout(&tt, text, &crate::text::styles(&tt, text, false, &[]));
+                layout.width as f32 * sheet::DENSITY as f32
+            };
+            let name = if t.show_name { width(&l.name) } else { 0.0 };
+            let marker = if t.symbol == crate::elevation_types::LevelSymbol::None { 0.0 } else { t.symbol_size as f32 };
+            name.max(width(&m.level_elevation_text(l))) + marker
+        })
+        .fold(0.0, f32::max)
         + 12.0
 }
 
@@ -3002,10 +3014,28 @@ fn section_base_cancellable(
         let (a, b) = (d.view.px(P2(from, l.elevation)), d.view.px(P2(to, l.elevation)));
         let dash = d.note_dash(&[12.0, 4.0]);
         d.stroke(vec![a, b], Pen::PROJECTION, INK, dash, false);
-        for (text, dy) in [(l.name.clone(), -8.0), (m.length(m.level_shown(l)), 8.0)] {
-            let h = d.px(10.0);
-            d.text(&text, (b.0 + d.px(8.0) + font::width(&text, h) / 2.0, b.1 + d.px(dy)), h, INK);
+        let t = m.level_type(l);
+        level_marker(&mut d, b, &t);
+        let past = 8.0 + if t.symbol == crate::elevation_types::LevelSymbol::None { 0.0 } else { t.symbol_size as f32 };
+        let k = d.px(sheet::DENSITY as f32);
+        let gap = d.px(0.5 * sheet::DENSITY as f32);
+        let tt = crate::elevation_types::ElevationLettering::lettering(&t);
+        let mut label = |text: &str, above: bool| {
+            let layout = crate::text::layout(&tt, text, &crate::text::styles(&tt, text, false, &[]));
+            let [l, top, r, bottom] = layout.frame(0.0);
+            let w = (r - l) as f32 * k;
+            let h = (bottom - top) as f32 * k;
+            // The lines stand clear of the level line by their own height, so a bigger type never reaches the other line.
+            let y = if above { b.1 - gap - h / 2.0 } else { b.1 + gap + h / 2.0 };
+            let at = (b.0 + d.px(past) + w / 2.0, y);
+            draw_label(&mut d, &layout, at, tt.color, k);
+        };
+        if t.show_name {
+            label(&l.name, true);
         }
+        let elevation = m.level_elevation_text(l);
+        label(&elevation, false);
+        drop(label);
     }
     // Grids running into what it sees: across its line, reaching past it (within its depth).
     let past = |q: P2| (q - v.start).dot(v.looking());
@@ -3313,7 +3343,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
             Element::Spot(sp) if m.same(sp.view, id) && !sp.slope => {
                 let z = m.spot_value(sp).unwrap_or(sp.at.1);
                 let at = d.view.px(P2(sp.at.0, z));
-                spot_mark(&mut d, at, Some(z), m.units);
+                spot_mark(&mut d, m, sp, at);
             }
             _ => {}
         }
@@ -4192,7 +4222,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
                 let area = region.as_ref().map_or_else(
                     || m.language.word(if redundant { msg!("REDUNDANT") } else { msg!("NOT ENCLOSED") }).to_string(),
                     |g| {
-                        let (area, unit) = m.units.area(g.area());
+                        let (area, unit) = m.area(g.area());
                         format!("{area:.2} {unit}")
                     },
                 );
@@ -4409,7 +4439,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             Element::RepeatingDetail(r) if m.annotation_in(e, key) => detail_members(&mut d, m, &r.members(m)),
             Element::Spot(sp) if sp.slope && m.annotation_in(e, key) && inside(sp.at) => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
             Element::Spot(sp) if sp.coordinate && m.annotation_in(e, key) && inside(sp.at) => spots::spot_coordinate(&mut d, m, sp),
-            Element::Spot(sp) if m.annotation_in(e, key) && inside(sp.at) => spot_mark(&mut d, view.px(sp.at), m.spot_reads(sp), m.units),
+            Element::Spot(sp) if m.annotation_in(e, key) && inside(sp.at) => spot_mark(&mut d, m, sp, view.px(sp.at)),
             // A section's line is cropped as a line is.
             Element::Section(v) => section_mark(&mut d, v),
             Element::Elevation(v) if inside(crate::elevation::mark(v)) => elevation_mark(&mut d, v),
@@ -6768,16 +6798,74 @@ pub(crate) fn frame_at(d: &Drawing, top_left: P2, angle: f64) -> NoteFrame {
     NoteFrame { at: d.view.px(top_left), k: d.px(sheet::DENSITY as f32), angle: -(angle.to_radians() as f32) }
 }
 
-/// A spot elevation's mark at pixel `at`: a triangle standing on the point, and the height it
-/// reads over a line beside it, in `units`.
-fn spot_mark(d: &mut Drawing, (x, y): (f32, f32), z: Option<f64>, units: Units) {
+/// A spot elevation's mark at pixel `at`: the marker its type draws standing on the point, and the height it reads over a
+/// line beside it.
+fn spot_mark(d: &mut Drawing, m: &Model, sp: &crate::model::Spot, (x, y): (f32, f32)) {
+    let t = m.spot_elevation_type(sp);
     let from = d.prims.len();
-    d.push(Prim::Fill { rings: vec![vec![(x, y), (x + 5.0, y - 8.0), (x - 5.0, y - 8.0)]], color: INK });
-    let text = z.map_or_else(|| "?".into(), |z| height(units, z));
-    let w = font::width(&text, 10.0);
-    d.stroke(vec![(x - 5.0, y - 8.0), (x + 9.0 + w, y - 8.0)], Pen::PROJECTION, INK, None, false);
-    d.text(&text, (x + 7.0 + w / 2.0, y - 16.0), 10.0, INK);
+    let triangle = t.symbol == crate::elevation_types::SpotElevationSymbol::Triangle;
+    // Laid out at k = 1 and grown once with the view below (`d.grow`): `d.px` here would scale it twice.
+    let half = if triangle { t.symbol_size as f32 } else { 0.0 };
+    let rise = t.symbol_size as f32 * 1.6;
+    if triangle {
+        d.push(Prim::Fill { rings: vec![vec![(x, y), (x + half, y - rise), (x - half, y - rise)]], color: INK });
+    }
+    let text = m.elevation_text(sp);
+    let tt = crate::elevation_types::ElevationLettering::lettering(&t);
+    let layout = crate::text::layout(&tt, &text, &crate::text::styles(&tt, &text, false, &[]));
+    let [l, top, r, b] = layout.frame(0.0);
+    let (w, h) = ((r - l) as f32 * sheet::DENSITY as f32, (b - top) as f32 * sheet::DENSITY as f32);
+    let (cx, cy) = (x + 7.0 + w / 2.0, y - rise - h / 2.0);
+    if triangle {
+        // The shelf belongs to the triangle; a rectangle frame or no marker has none.
+        d.stroke(vec![(x - half, y - rise), (x + 9.0 + w, y - rise)], Pen::PROJECTION, INK, None, false);
+    }
+    if t.symbol == crate::elevation_types::SpotElevationSymbol::Rectangle {
+        // A rectangle round the label, as Ukrainian drawings mark a level.
+        let pad = 2.0;
+        let rect = vec![
+            (cx - w / 2.0 - pad, cy - h / 2.0 - pad),
+            (cx + w / 2.0 + pad, cy - h / 2.0 - pad),
+            (cx + w / 2.0 + pad, cy + h / 2.0 + pad),
+            (cx - w / 2.0 - pad, cy + h / 2.0 + pad),
+        ];
+        let paper: Vec<P2> = rect.iter().map(|&p| d.view.mm(p)).collect();
+        d.fill(&[paper], PAPER);
+        d.stroke(rect, Pen::PROJECTION, INK, None, true);
+    }
+    draw_label(d, &layout, (cx, cy), tt.color, sheet::DENSITY as f32);
     d.grow(from, (x, y));
+}
+
+/// `layout` centred on pixel `center`, in its own lettering and colour, laid out at k = 1: the mark that calls it grows it
+/// once with the view.
+fn draw_label(d: &mut Drawing, layout: &crate::text::Layout, center: (f32, f32), color: [u8; 3], k: f32) {
+    let [l, top, r, b] = layout.frame(0.0);
+    let origin = (center.0 - (r - l) as f32 * k / 2.0 - l as f32 * k, center.1 - (b - top) as f32 * k / 2.0 - top as f32 * k);
+    let at = |(x, y): (f32, f32)| (origin.0 + x * k, origin.1 + y * k);
+    let ink = Rgb(color[0], color[1], color[2]);
+    // `Part::Text` is what tells the canvas to fill these rings by the non-zero rule, holes and all; an ordinary fill
+    // triangulates each ring on its own and would blacken a `0`.
+    let part = std::mem::replace(&mut d.part, Part::Text);
+    let drawn = layout.drawn();
+    for glyph in &drawn.fill {
+        let rings = glyph.iter().map(|ring| ring.iter().copied().map(at).collect()).collect();
+        d.push(Prim::Fill { rings, color: ink });
+    }
+    for (pts, width) in &drawn.strokes {
+        let pts: Vec<(f32, f32)> = pts.iter().copied().map(at).collect();
+        d.push(Prim::Line { pts, width: (width * k).max(1.0), color: ink, dash: None, closed: false });
+    }
+    for (a, b) in &drawn.underlines {
+        d.push(Prim::Line {
+            pts: vec![at((a.0 as f32, a.1 as f32)), at((b.0 as f32, b.1 as f32))],
+            width: (drawn.underline_width * k).max(1.0),
+            color: ink,
+            dash: None,
+            closed: false,
+        });
+    }
+    d.part = part;
 }
 
 /// A spot slope: from its point an arrow 24 px long pointing downhill, and the fall over it, as `1.5%`; on the level, `0%`
@@ -6810,14 +6898,26 @@ fn slope_mark(d: &mut Drawing, at: P2, read: Option<(f64, Option<P2>)>) {
     d.grow(from, (x, y));
 }
 
-/// A height as a spot elevation reads it, signed: ±0, +3000, -600, +9'-10 1/8".
-fn height(units: Units, z: f64) -> String {
-    let shown = units.length(z);
-    match shown.strip_prefix('-') {
-        Some(_) => shown,
-        // What rounds to nothing reads as nothing, either side.
-        None if units.length(0.0) == shown => format!("±{shown}"),
-        None => format!("+{shown}"),
+/// A level's label marker at the end `at` of its line: an open triangle pointing down, or a circle, as its type says.
+fn level_marker(d: &mut Drawing, (x, y): (f32, f32), t: &crate::elevation_types::LevelType) {
+    let size = d.px(t.symbol_size as f32);
+    match t.symbol {
+        crate::elevation_types::LevelSymbol::None => {}
+        crate::elevation_types::LevelSymbol::Triangle => {
+            d.stroke(vec![(x, y), (x - size / 2.0, y - size), (x + size / 2.0, y - size)], Pen::PROJECTION, INK, None, true);
+        }
+        crate::elevation_types::LevelSymbol::Circle => {
+            let r = size / 2.0;
+            let ring: Vec<(f32, f32)> = (0..32)
+                .map(|i| {
+                    (
+                        x + r * (f64::from(i) * std::f64::consts::PI / 16.0).cos() as f32,
+                        y + r * (f64::from(i) * std::f64::consts::PI / 16.0).sin() as f32,
+                    )
+                })
+                .collect();
+            d.stroke(ring, Pen::PROJECTION, INK, None, true);
+        }
     }
 }
 
@@ -7421,6 +7521,7 @@ fn paint(pm: &mut Pixmap, d: &Drawing, t: Transform, clip: Option<&tiny_skia::Ma
 mod tests {
     use super::*;
     use crate::engine::Session;
+    use crate::units::Units;
 
     fn text_carrier_frame_matches_fallback(d: &Drawing) {
         let mut seen = 0;
@@ -8193,11 +8294,19 @@ mod tests {
 
     #[test]
     fn spot_elevations_read_signed_heights_in_the_project_units() {
+        let text = |units, z| {
+            crate::elevation_types::ElevationFormat { units: Some(units), decimals: None }.text(
+                z,
+                units,
+                None,
+                &crate::dims::Signs::default(),
+            )
+        };
         assert_eq!(
-            [height(Units::Millimetres, 0.3), height(Units::Millimetres, 3000.0), height(Units::Millimetres, -600.0)],
+            [text(Units::Millimetres, 0.3), text(Units::Millimetres, 3000.0), text(Units::Millimetres, -600.0)],
             ["±0", "+3000", "-600"]
         );
-        assert_eq!([height(Units::Metres, 0.0), height(Units::FeetInches, 3000.0)], ["±0.00", "+9'-10 1/8\""]);
+        assert_eq!([text(Units::Metres, 0.0), text(Units::FeetInches, 3000.0)], ["±0.00", "+9'-10 1/8\""]);
     }
 
     #[test]
