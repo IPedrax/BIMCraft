@@ -13,6 +13,7 @@ mod plain;
 pub use plain::{Kind, Row, editable, parse, rows};
 
 pub mod apply;
+pub mod extras;
 pub mod kind;
 pub mod names;
 pub mod panel;

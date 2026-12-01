@@ -118,6 +118,10 @@ pub fn relevant(e: &Value, key: &str) -> bool {
 
 /// `{key: val}` for `modify`, nested through the dots: modify merges into fields that are objects.
 pub fn nested(key: &str, val: Value) -> Value {
+    // A parameter's name may hold a dot (`Max. Load`): what follows `params.` is the name, whole.
+    if let Some(name) = key.strip_prefix("params.") {
+        return json!({"params": {name: val}});
+    }
     key.rsplit('.').fold(val, |v, k| json!({ k: v }))
 }
 
