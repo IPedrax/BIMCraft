@@ -103,21 +103,18 @@ fn setup(s: &mut app::App, wake: rune::Waker) {
     s.cowork_discover(true);
 }
 
-/// Opens the window on the sample house, in the system's language. With `--software` it starts again on Rune's CPU renderer first.
+/// Opens the window on the sample house, in the system's language. With `--software` the window stays on Rune's CPU renderer (`RUNE_CPU_FIRST` overrides).
 pub fn run() {
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    let (software, cpu_first) = (std::env::var("BIMCRAFT_SOFTWARE").ok(), std::env::var("RUNE_CPU_FIRST").ok());
-    if software::wanted(&args, software.as_deref(), cpu_first.as_deref()) {
-        // `relaunch` returns only to say it could not: its Ok holds no value (it is `Infallible`), so this pattern is the whole of it.
-        let Err(why) = software::relaunch(&args);
-        eprintln!("bimcraft-rune: could not start again on the CPU renderer ({why}); going on as it is");
-    }
+    let cpu_first = software::mode(&args, std::env::var("BIMCRAFT_SOFTWARE").ok().as_deref());
     lang::set(lang::from_system());
     rune::set_app_id("com.ipedrax.bimcraft");
-    rune::run(AppSpec {
+    rune::App::new(AppSpec {
         on_key: Some(ui::on_key),
         poll: Some(ui::poll),
         setup: Some(setup),
         ..AppSpec::new(TITLE, size(), start, ui::view)
-    });
+    })
+    .cpu_first(cpu_first)
+    .run();
 }

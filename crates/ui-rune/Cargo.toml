@@ -34,9 +34,9 @@ sys-locale = "0.3"
 # Pre-release: a pinned revision of `dev`, which is never rewritten. Rune's default features but `ogg-audio` (BIMCraft plays no sound,
 # and that feature is what brings in the MPL-2.0 symphonia and opuscule on macOS), `native-file-dialog` (Open and Save), and `tooling`, which adds `--snap`, `--tree` and
 # `--script` to a release build.
-rune = { git = "https://github.com/anomalyco/rune", rev = "80cfdbc1a31d8f088d44cb1e4fa36cbbae01e047", default-features = false, features = ["accessibility", "dbus", "embedded-fonts", "metal-backend", "native-file-dialog", "svg", "tooling"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "3c25119c6f618f3bf4f4e14584fffc564087eed5", default-features = false, features = ["accessibility", "dbus", "embedded-fonts", "metal-backend", "native-file-dialog", "svg", "tooling"] }
 # The kit: text inputs, buttons and the rest of the components. Without its default syntax highlighting (80 lexers BIMCraft does not draw).
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "80cfdbc1a31d8f088d44cb1e4fa36cbbae01e047", default-features = false }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "3c25119c6f618f3bf4f4e14584fffc564087eed5", default-features = false }
 
 # The network crates' fakes (a table of answers, a queue of replies) for the tests, which never reach a socket.
 [dev-dependencies]
@@ -48,14 +48,15 @@ bimcraft-i18n = { path = "../i18n", features = ["catalog"] }
 
 # Cargo doesn't hand a dependency's patches on: these are Rune's own (its root Cargo.toml), at the same revision as `rune`.
 [patch.crates-io]
-winit = { git = "https://github.com/anomalyco/rune", rev = "80cfdbc1a31d8f088d44cb1e4fa36cbbae01e047" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "80cfdbc1a31d8f088d44cb1e4fa36cbbae01e047" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "80cfdbc1a31d8f088d44cb1e4fa36cbbae01e047" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "80cfdbc1a31d8f088d44cb1e4fa36cbbae01e047" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "80cfdbc1a31d8f088d44cb1e4fa36cbbae01e047" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "80cfdbc1a31d8f088d44cb1e4fa36cbbae01e047" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "80cfdbc1a31d8f088d44cb1e4fa36cbbae01e047" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "80cfdbc1a31d8f088d44cb1e4fa36cbbae01e047" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "3c25119c6f618f3bf4f4e14584fffc564087eed5" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "3c25119c6f618f3bf4f4e14584fffc564087eed5" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "3c25119c6f618f3bf4f4e14584fffc564087eed5" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "3c25119c6f618f3bf4f4e14584fffc564087eed5" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "3c25119c6f618f3bf4f4e14584fffc564087eed5" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "3c25119c6f618f3bf4f4e14584fffc564087eed5" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "3c25119c6f618f3bf4f4e14584fffc564087eed5" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "3c25119c6f618f3bf4f4e14584fffc564087eed5" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "3c25119c6f618f3bf4f4e14584fffc564087eed5" }
 
 [lints]
 workspace = true
