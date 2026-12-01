@@ -1,265 +1,316 @@
-//! Manage > Technical Standards (Normas Técnicas): configure national and international drawing standards
-//! (NBR, ISO, ANSI/AIA, EN, JIS), adapting line weights, sheet formats, margins, object styles, and dimensioning.
+//! Manage > Technical Standards: a built-in standard (NBR, ISO, ANSI, EU, JIS) is read-only, and a copy of the project's is
+//! edited whole: its name, region, references, pens, sheets, object styles, dimension style and the level heads and spot
+//! elevations it owns. Duplicate starts a copy from the project's current settings, so the drawing doesn't change.
 
 use bimcraft_core::model::Model;
-use bimcraft_core::standards::TechnicalStandard;
-use egui::{Align, ComboBox, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
-
-use crate::popup::{self, Modal};
-use serde_json::json;
+use bimcraft_core::standards::{ProjectionMethod, StandardDefinition, TechnicalStandard, Terminator, TextPlacement};
+use bimcraft_core::units::Units;
+use egui::{Align, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, TextEdit, Ui};
+use serde_json::{Value, json};
 
 use crate::BimApp;
-use crate::lang::{category, t, tf};
+use crate::lang::{t, tf};
+use crate::popup::{self, Modal};
 
 const TABS: [&str; 5] = ["Overview", "Line Weights", "Sheets & Margins", "Object Styles", "Dimensions & Annotations"];
 
+/// A name for a copy of `base` that the project doesn't have.
+pub(crate) fn copy_name(m: &Model, base: &str) -> String {
+    let free = |name: &str| !m.standards.contains_key(name) && TechnicalStandard::from_code(name).is_none();
+    let first = format!("{base} — copy");
+    if free(&first) {
+        return first;
+    }
+    (2..).map(|k| format!("{base} — copy {k}")).find(|name| free(name)).unwrap_or(first)
+}
+
+/// A copy of the standard the project follows, from what the project draws now: `custom_standard`'s params.
+pub(crate) fn duplicate_params(m: &Model) -> Value {
+    let name = copy_name(m, &m.standard_definition().name);
+    json!({
+        "name": name,
+        "like": m.standard_code().unwrap_or("iso"),
+        "from_project": true,
+        "set": true,
+    })
+}
+
 /// The Technical Standards dialog.
 pub(crate) struct StandardsDialog {
+    /// The built-in standard chosen, or the built-in one a chosen standard of the project's is based on.
     pub(crate) selected: TechnicalStandard,
+    /// The chosen standard of the project's, if one is chosen.
+    pub(crate) selected_custom: Option<String>,
+    /// The built-in selected last frame, so choosing another drops the project's.
+    base_shown: TechnicalStandard,
     pub(crate) tab: usize,
     pub(crate) adapt_line_weights: bool,
     pub(crate) adapt_object_styles: bool,
     pub(crate) adapt_units: bool,
+    pub(crate) adapt_annotation_types: bool,
+    /// The project's standard as edited, while one of the project's is chosen.
+    draft: Option<StandardDefinition>,
+    /// The name whose definition `draft` holds.
+    loaded: Option<String>,
+    duplicate: bool,
+    duplicate_name: String,
+    duplicate_from_project: bool,
+    rename: String,
+    error: Option<String>,
 }
 
 impl StandardsDialog {
     pub(crate) fn new(m: &Model) -> StandardsDialog {
-        StandardsDialog { selected: m.standard(), tab: 0, adapt_line_weights: true, adapt_object_styles: true, adapt_units: true }
+        let (selected, selected_custom) = match &m.standard {
+            Some(bimcraft_core::standards::StandardRef::Custom(name)) => (m.standard(), Some(name.clone())),
+            Some(bimcraft_core::standards::StandardRef::Builtin(std)) => (*std, None),
+            None => (TechnicalStandard::Iso, None),
+        };
+        let draft = selected_custom.as_ref().and_then(|name| m.standards.get(name)).cloned();
+        let loaded = selected_custom.clone();
+        StandardsDialog {
+            selected,
+            selected_custom: selected_custom.clone(),
+            base_shown: selected,
+            tab: 0,
+            adapt_line_weights: true,
+            adapt_object_styles: true,
+            adapt_units: true,
+            adapt_annotation_types: true,
+            draft,
+            loaded,
+            duplicate: false,
+            duplicate_name: copy_name(m, &m.standard_definition().name),
+            duplicate_from_project: true,
+            rename: selected_custom.as_ref().and_then(|name| m.standards.get(name)).map(|d| d.name.clone()).unwrap_or_default(),
+            error: None,
+        }
+    }
+
+    /// The standard the dialog would apply or save: the project's own or a built-in one.
+    fn key(&self) -> String {
+        self.selected_custom.clone().unwrap_or_else(|| self.selected.code().to_string())
+    }
+
+    /// The definition shown: the draft of the project's standard being edited, or the built-in one.
+    fn shown(&self) -> StandardDefinition {
+        self.draft.clone().unwrap_or_else(|| self.selected.definition().clone())
     }
 }
 
-/// Overview tab: standards summary, projection angle, governing bodies, and reference documents.
-fn overview_tab(ui: &mut Ui, std: TechnicalStandard) {
-    ui.label(RichText::new(t(std.name())).strong());
-    ui.add_space(2.0);
-    ui.label(t(std.description()));
+fn text_field(ui: &mut Ui, label: &str, value: &mut String, editable: bool) {
+    ui.label(RichText::new(t(label)).strong());
+    ui.add_enabled(editable, TextEdit::singleline(value).desired_width(f32::INFINITY));
+}
+
+fn overview_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, rename: &mut String) {
+    ui.label(RichText::new(&def.name).strong());
+    if let Some(base) = &def.base {
+        let based = match (&base.builtin, &base.custom) {
+            (Some(std), _) => std.label().to_string(),
+            (_, Some(custom)) => custom.clone(),
+            _ => String::new(),
+        };
+        ui.label(tf("Based on {}", &[&based]));
+    }
     ui.add_space(6.0);
-
     Grid::new("std-overview-grid").striped(true).num_columns(2).min_col_width(180.0).show(ui, |ui| {
-        ui.label(RichText::new(t("Region / Country:")).strong());
-        ui.label(t(std.region()));
+        text_field(ui, "Region", &mut def.region, editable);
         ui.end_row();
-
-        ui.label(RichText::new(t("Governing Body:")).strong());
-        ui.label(std.governing_body());
+        text_field(ui, "Governing body", &mut def.governing_body, editable);
         ui.end_row();
-
-        ui.label(RichText::new(t("Projection Method:")).strong());
-        ui.label(t(std.projection_method().name()));
+        ui.label(RichText::new(t("Default Units")).strong());
+        let names: Vec<String> = [Units::Millimetres, Units::Centimetres, Units::Metres, Units::Feet, Units::FeetInches]
+            .into_iter()
+            .map(|u| u.name().to_string())
+            .collect();
+        let mut now = def.default_units.name().to_string();
+        ui.add_enabled_ui(editable, |ui| {
+            ComboBox::from_id_salt("standard-default-units").selected_text(&now).show_ui(ui, |ui| {
+                for name in &names {
+                    ui.selectable_value(&mut now, name.clone(), name);
+                }
+            });
+        });
+        if let Some(units) = Units::from_name(&now) {
+            def.default_units = units;
+        }
         ui.end_row();
-
-        ui.label(RichText::new(t("Suggested Units:")).strong());
-        ui.label(t(std.default_units().label()));
-        ui.end_row();
-
-        ui.label(RichText::new(t("Default Sheet Size:")).strong());
-        ui.label(std.default_sheet_size());
+        ui.label(RichText::new(t("Projection Method")).strong());
+        let mut projection = def.projection.name().to_string();
+        ui.add_enabled_ui(editable, |ui| {
+            ComboBox::from_id_salt("standard-projection").selected_text(&projection).show_ui(ui, |ui| {
+                for (_, name) in [
+                    (ProjectionMethod::FirstAngle, ProjectionMethod::FirstAngle.name()),
+                    (ProjectionMethod::ThirdAngle, ProjectionMethod::ThirdAngle.name()),
+                ] {
+                    ui.selectable_value(&mut projection, name.to_string(), name);
+                }
+            });
+        });
+        if projection == ProjectionMethod::ThirdAngle.name() {
+            def.projection = ProjectionMethod::ThirdAngle;
+        } else {
+            def.projection = ProjectionMethod::FirstAngle;
+        }
         ui.end_row();
     });
-
     ui.add_space(8.0);
-    ui.label(RichText::new(t("Standards Included in this Preset:")).strong());
-    ui.add_space(3.0);
-    for r in std.reference_standards() {
+    ui.label(RichText::new(t("Description")).strong());
+    ui.add_enabled(editable, TextEdit::multiline(&mut def.description).desired_width(f32::INFINITY).desired_rows(3));
+    ui.add_space(6.0);
+    ui.label(RichText::new(t("References")).strong());
+    let mut references = def.references.join("\n");
+    let r = ui.add_enabled(editable, TextEdit::multiline(&mut references).desired_width(f32::INFINITY).desired_rows(4));
+    if r.changed() {
+        def.references = references.lines().map(str::trim).filter(|line| !line.is_empty()).map(String::from).collect();
+    }
+    if editable {
+        ui.label(t("The name is changed with Rename, and everything that names the standard follows."));
         ui.horizontal(|ui| {
-            ui.label("•");
-            ui.label(*r);
+            ui.label(t("Standard name"));
+            ui.add(TextEdit::singleline(rename).desired_width(220.0));
         });
     }
 }
 
-/// Line weights tab: standard pen widths and architectural hierarchy.
-fn line_weights_tab(ui: &mut Ui, std: TechnicalStandard) {
-    ui.label(t("Pen widths conforming to the selected standard: fine, medium, and heavy line hierarchies on paper."));
+fn line_weights_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, units: Units) {
+    ui.label(t("What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."));
     ui.add_space(4.0);
-
-    match std {
-        TechnicalStandard::Nbr => {
-            ui.label(RichText::new(t("NBR 16861 / NBR 6492 Architectural Line Hierarchy:")).strong());
-            ui.label(t("• Thick line (0.50 mm — Pen 10): Walls and structural elements cut in plan and section."));
-            ui.label(t("• Very thick line (0.70 mm — Pen 12): Prominent structural reinforced concrete columns and beams cut."));
-            ui.label(t("• Medium line (0.35 mm — Pen 7): Doors, windows, millwork, and stair risers."));
-            ui.label(t("• Fine line (0.18 mm — Pen 3 / 4): Projections, dimension lines, witness lines, grid lines, and axes."));
-            ui.label(t("• Extra fine line (0.13 mm — Pen 1): Material hatching and floor tile patterns."));
-        }
-        TechnicalStandard::Iso | TechnicalStandard::Eu => {
-            ui.label(RichText::new(t("ISO 128 / EN ISO 128 Line Series:")).strong());
-            ui.label(t("• Standard line width ratio 1 : √2 (0.18, 0.25, 0.35, 0.50, 0.70, 1.00 mm)."));
-            ui.label(t("• Cut lines: 0.50 mm (Pen 10) for main building elements."));
-            ui.label(t("• Outlines in view: 0.25 mm (Pen 5) or 0.35 mm (Pen 7)."));
-            ui.label(t("• Annotation and hatching: 0.18 mm (Pen 3 / 4)."));
-        }
-        TechnicalStandard::Ansi => {
-            ui.label(RichText::new(t("ASME Y14.2 & AIA CAD National CAD Standard (NCS):")).strong());
-            ui.label(t("• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections."));
-            ui.label(t("• Medium (0.35 mm): Secondary elements, fixtures, and door swings."));
-            ui.label(t("• Thin / Fine (0.18 mm — 0.25 mm): Dimension lines, witness lines, text notes, and crosshatching."));
-        }
-        TechnicalStandard::Jis => {
-            ui.label(RichText::new(t("JIS Z 8310 / JIS A 0150 Line Standards:")).strong());
-            ui.label(t("• Standard line groups: 0.18, 0.25, 0.35, 0.50, 0.70 mm."));
-        }
-    }
-
-    ui.add_space(8.0);
-    let lw = std.line_weights(std.default_units());
-    ui.label(RichText::new(t("Annotation Pens (mm on paper):")).strong());
-    ui.add_space(2.0);
-    ScrollArea::vertical().max_height(140.0).show(ui, |ui| {
-        Grid::new("std-lw-grid").striped(true).min_col_width(70.0).show(ui, |ui| {
+    ScrollArea::both().max_height(420.0).show(ui, |ui| {
+        Grid::new("std-own-lw").striped(true).show(ui, |ui| {
             ui.label(RichText::new(t("Pen")).strong());
-            ui.label(RichText::new(t("Width (mm)")).strong());
+            for col in &def.line_weights.model {
+                ui.label(RichText::new(units.scale(col.scale)).strong());
+            }
             ui.end_row();
-            for (i, w) in lw.annotation.iter().enumerate() {
-                ui.label((i + 1).to_string());
-                ui.label(format!("{w:.2} mm"));
+            for pen in 0..usize::from(bimcraft_core::pen::MAX_PEN) {
+                ui.label((pen + 1).to_string());
+                for col in &mut def.line_weights.model {
+                    if let Some(width) = col.widths.get_mut(pen) {
+                        ui.add_enabled(
+                            editable,
+                            DragValue::new(width).range(bimcraft_core::pen::WIDTH_RANGE).speed(0.005).fixed_decimals(2),
+                        );
+                    }
+                }
+                ui.end_row();
+            }
+        });
+    });
+    ui.add_space(6.0);
+    ui.label(RichText::new(t("Annotation Pens (mm on paper)")).strong());
+    Grid::new("std-own-lw-annotation").striped(true).show(ui, |ui| {
+        for (pen, width) in def.line_weights.annotation.iter_mut().enumerate() {
+            ui.label((pen + 1).to_string());
+            ui.add_enabled(editable, DragValue::new(width).range(bimcraft_core::pen::WIDTH_RANGE).speed(0.005).fixed_decimals(2));
+            if pen % 8 == 7 {
+                ui.end_row();
+            }
+        }
+    });
+}
+
+fn sheets_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool) {
+    ui.label(t("Each paper size's filing margin, borders and title block, mm. A standard defines A0 to A4; a copy may add sizes."));
+    ui.add_space(4.0);
+    ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+        Grid::new("std-own-sheets").striped(true).show(ui, |ui| {
+            for name in ["Paper", "Left", "Top", "Right", "Bottom", "Title width", "Title height", "Folds"] {
+                ui.label(RichText::new(t(name)).strong());
+            }
+            ui.end_row();
+            for (size, m) in &mut def.sheets {
+                ui.label(size);
+                for value in [&mut m.left, &mut m.top, &mut m.right, &mut m.bottom, &mut m.title_width, &mut m.title_height] {
+                    ui.add_enabled(editable, DragValue::new(value).range(0.0..=bimcraft_core::model::MAX_PAPER).speed(0.5).max_decimals(2));
+                }
+                ui.add_enabled(editable, egui::Checkbox::without_text(&mut m.folding_marks));
                 ui.end_row();
             }
         });
     });
 }
 
-/// Sheets and margins tab: binding margin, title block, and folding rules.
-fn sheets_tab(ui: &mut Ui, std: TechnicalStandard) {
-    ui.label(t("Paper sizes, sheet borders, filing margins, title blocks, and folding specifications."));
-    ui.add_space(6.0);
-
-    let margins_a1 = std.sheet_margins("A1");
-    let margins_a3 = std.sheet_margins("A3");
-
-    Grid::new("std-sheets-grid").striped(true).num_columns(2).min_col_width(220.0).show(ui, |ui| {
-        ui.label(RichText::new(t("Left Filing / Binding Margin:")).strong());
-        ui.label(format!(
-            "{:.1} mm ({})",
-            margins_a1.left,
-            match std {
-                TechnicalStandard::Nbr => t("NBR 16752: 25 mm on all formats"),
-                TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Jis => t("ISO 5457: 20 mm filing margin"),
-                TechnicalStandard::Ansi => t("0.75 in (19.05 mm) binding margin"),
-            }
-        ));
-        ui.end_row();
-
-        ui.label(RichText::new(t("Other Borders (Top, Right, Bottom):")).strong());
-        ui.label(match std {
-            TechnicalStandard::Nbr => format!(
-                "{} / {}",
-                tf("{} mm for A0/A1", &[&margins_a1.top.to_string()]),
-                tf("{} mm for A2-A4", &[&margins_a3.top.to_string()])
-            ),
-            TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Jis => format!("{:.1} mm (ISO 5457)", margins_a1.top),
-            TechnicalStandard::Ansi => "12.7 mm (0.5 in)".to_string(),
-        });
-        ui.end_row();
-
-        ui.label(RichText::new(t("Title Block Width:")).strong());
-        ui.label(format!(
-            "{:.0} mm ({})",
-            margins_a1.title_width,
-            match std {
-                TechnicalStandard::Nbr => t("NBR 16752: max 178 mm"),
-                TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Jis => t("ISO 7200: 180 mm"),
-                TechnicalStandard::Ansi => t("ASME / AIA: 180 mm"),
-            }
-        ));
-        ui.end_row();
-
-        ui.label(RichText::new(t("Folding Marks:")).strong());
-        ui.label(match std {
-            TechnicalStandard::Nbr => t("Active (NBR 17067: A4 module folding with ear)"),
-            _ => t("Inactive (flat storage)"),
-        });
-        ui.end_row();
-    });
-
-    if std == TechnicalStandard::Nbr {
-        ui.add_space(6.0);
-        ui.label(RichText::new(t("NBR 17067 Folding Rules (Dobramento de Folha):")).strong());
-        ui.label(t("• Final folded format is A4 (210 mm x 297 mm) for vertical filing and binder archival."));
-        ui.label(t("• Title block (legenda) is located at bottom right and remains visible on the folded cover."));
-        ui.label(t("• 25 mm left binding margin is preserved without punching through drawing contents."));
-        ui.label(t("• Large formats (A0, A1, A2) include a 105 mm triangular ear fold on top-left."));
-    }
-}
-
-/// Object styles tab: model category pens.
-fn object_styles_tab(ui: &mut Ui, std: TechnicalStandard) {
-    ui.label(t("Pen assignments by model category: how walls, columns, doors, windows, and floors draw."));
-    ui.add_space(6.0);
-
-    let styles = std.object_styles();
-    ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-        Grid::new("std-obj-styles-grid").striped(true).num_columns(3).min_col_width(120.0).show(ui, |ui| {
+fn object_styles_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool) {
+    ui.label(t("The pen each category draws its lines in, seen and cut. Categories a standard doesn't name stay the project's."));
+    ui.add_space(4.0);
+    ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+        Grid::new("std-own-object-styles").striped(true).num_columns(3).show(ui, |ui| {
             ui.label(RichText::new(t("Category")).strong());
             ui.label(RichText::new(t("Projection Pen")).strong());
             ui.label(RichText::new(t("Cut Pen")).strong());
             ui.end_row();
-
-            for (cat, style) in styles {
-                ui.label(category(cat, true));
-                ui.label(format!("{} (Pen {})", t("Projection"), style.projection.0));
-                ui.label(format!("{} (Pen {})", t("Cut"), style.cut.0));
+            for (category, style) in &mut def.object_styles {
+                ui.label(crate::lang::category(category, true));
+                ui.add_enabled(editable, DragValue::new(&mut style.projection.0).range(0..=bimcraft_core::pen::MAX_PEN));
+                ui.add_enabled(editable, DragValue::new(&mut style.cut.0).range(0..=bimcraft_core::pen::MAX_PEN));
                 ui.end_row();
             }
         });
     });
 }
 
-/// Dimensioning tab: dimension terminators, text placement, witness lines, and level symbols.
-fn dimensions_tab(ui: &mut Ui, std: TechnicalStandard) {
-    ui.label(t("Dimension lines, witness lines, terminators, text placement, and level marker symbols."));
+fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: &Model) {
+    ui.label(t("Dimension lines, witness lines and terminators. Projection and dimension style are descriptive in this version."));
     ui.add_space(6.0);
-
-    let dim = std.dimension_style();
-
-    Grid::new("std-dim-grid").striped(true).num_columns(2).min_col_width(200.0).show(ui, |ui| {
-        ui.label(RichText::new(t("Dimension Terminator:")).strong());
-        ui.label(match dim.terminator {
-            bimcraft_core::standards::Terminator::Tick45 => t("45° Oblique Stroke (Tick)"),
-            bimcraft_core::standards::Terminator::FilledArrow => t("Filled Arrowhead"),
+    Grid::new("std-own-dimensions").striped(true).num_columns(2).min_col_width(200.0).show(ui, |ui| {
+        ui.label(RichText::new(t("Dimension Terminator")).strong());
+        let mut terminator = def.dimension_style.terminator;
+        ui.add_enabled_ui(editable, |ui| {
+            ComboBox::from_id_salt("standard-terminator")
+                .selected_text(match terminator {
+                    Terminator::Tick45 => t("45° Oblique Stroke (Tick)"),
+                    Terminator::FilledArrow => t("Filled Arrowhead"),
+                })
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut terminator, Terminator::Tick45, t("45° Oblique Stroke (Tick)"));
+                    ui.selectable_value(&mut terminator, Terminator::FilledArrow, t("Filled Arrowhead"));
+                });
         });
+        def.dimension_style.terminator = terminator;
         ui.end_row();
 
-        ui.label(RichText::new(t("Dimension Text Placement:")).strong());
-        ui.label(match dim.text_placement {
-            bimcraft_core::standards::TextPlacement::AboveLine => t("Above dimension line (continuous)"),
-            bimcraft_core::standards::TextPlacement::InlineBreak => t("Centered in dimension line break"),
+        ui.label(RichText::new(t("Dimension Text Placement")).strong());
+        let mut placement = def.dimension_style.text_placement;
+        ui.add_enabled_ui(editable, |ui| {
+            ComboBox::from_id_salt("standard-placement")
+                .selected_text(match placement {
+                    TextPlacement::AboveLine => t("Above dimension line (continuous)"),
+                    TextPlacement::InlineBreak => t("Centered in dimension line break"),
+                })
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut placement, TextPlacement::AboveLine, t("Above dimension line (continuous)"));
+                    ui.selectable_value(&mut placement, TextPlacement::InlineBreak, t("Centered in dimension line break"));
+                });
         });
+        def.dimension_style.text_placement = placement;
         ui.end_row();
 
-        ui.label(RichText::new(t("Witness Line Overshoot:")).strong());
-        ui.label(format!(
-            "{:.1} mm ({})",
-            dim.witness_overshoot_mm,
-            match std {
-                TechnicalStandard::Nbr => t("NBR 17068: 2 to 3 mm extension"),
-                _ => t("standard overshoot"),
-            }
-        ));
+        ui.label(RichText::new(t("Witness Line Overshoot")).strong());
+        ui.add_enabled(editable, DragValue::new(&mut def.dimension_style.witness_overshoot_mm).range(0.0..=20.0).suffix(" mm"));
         ui.end_row();
-
-        ui.label(RichText::new(t("Witness Line Gap:")).strong());
-        ui.label(format!(
-            "{:.1} mm ({})",
-            dim.witness_gap_mm,
-            match std {
-                TechnicalStandard::Nbr => t("NBR 17068: 1 to 2 mm clearance"),
-                _ => t("standard gap"),
-            }
-        ));
+        ui.label(RichText::new(t("Witness Line Gap")).strong());
+        ui.add_enabled(editable, DragValue::new(&mut def.dimension_style.witness_gap_mm).range(0.0..=20.0).suffix(" mm"));
         ui.end_row();
-
-        ui.label(RichText::new(t("Nominal Text Height:")).strong());
-        ui.label(format!("{:.1} mm (NBR 16861 / ISO 3098)", dim.text_height_mm));
-        ui.end_row();
-
-        ui.label(RichText::new(t("Level Marker Symbol:")).strong());
-        ui.label(match std {
-            TechnicalStandard::Nbr => t("NBR 6492: Target in plan (±0.00), equilateral triangle in section"),
-            _ => t("Standard elevation marker triangle"),
-        });
+        ui.label(RichText::new(t("Nominal Text Height")).strong());
+        ui.add_enabled(editable, DragValue::new(&mut def.dimension_style.text_height_mm).range(0.5..=50.0).suffix(" mm"));
         ui.end_row();
     });
+    ui.add_space(8.0);
+    ui.label(RichText::new(t("Level heads and spot elevations owned by this standard")).strong());
+    for name in def.level_heads.keys() {
+        ui.label(format!("• {name}"));
+    }
+    for name in def.spot_elevations.keys() {
+        ui.label(format!("• {name}"));
+    }
+    let signs = bimcraft_core::elevation_types::level_signs(m);
+    let text = match def.level_heads.values().next() {
+        Some(head) => [0.0, 3600.0].map(|z| head.format().text(z, m.units, m.decimals, &signs)).join("   "),
+        None => String::new(),
+    };
+    ui.label(tf("Preview: {}", &[&text]));
 }
 
 impl BimApp {
@@ -267,91 +318,285 @@ impl BimApp {
     pub(crate) fn standards_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.standards_dialog.take() else { return };
         let (mut ok, mut apply, mut cancel) = (false, false, false);
+        let (mut create_copy, mut save, mut delete, mut rename) = (false, false, false, false);
+        let (mut save_as_mine, mut adopt, mut duplicate_now) = (false, false, false);
+        let m = std::sync::Arc::clone(&self.session.model);
+        if d.selected != d.base_shown {
+            d.selected_custom = None;
+            d.base_shown = d.selected;
+        }
+        if let Some(name) = &d.selected_custom {
+            if d.loaded.as_deref() != Some(name.as_str()) {
+                d.draft = m.standards.get(name).cloned();
+                d.rename = d.draft.as_ref().map(|x| x.name.clone()).unwrap_or_default();
+                d.loaded = Some(name.clone());
+            }
+        } else {
+            d.draft = None;
+            d.loaded = None;
+        }
+        let key = d.key();
+        let custom = d.selected_custom.is_some();
+        let active = self.session.model.standard_code() == Some(key.as_str());
+        let differs = active && !self.session.model.standard_differs().is_empty();
+        let mut shown = d.shown();
+        let editable = custom;
 
-        let r = Modal::new(UiId::new("technical-standards-dialog"), t("Technical Standards")).width(740.0).show(ctx, |ui| {
-          popup::body(ui, |ui| {
-            ui.add_space(4.0);
-            ui.label(t(
-                "Configure national and international technical drawing standards (NBR, ISO, ANSI, EU). Adapting the program applies standard line weights, sheet formats, object styles, and dimensioning conventions.",
-            ));
-            ui.add_space(8.0);
-
-            // Standard selector:
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(t("Standard Preset:")).strong());
-                let cur = d.selected;
-                let c = ComboBox::from_id_salt("standards-selector")
-                    .selected_text(t(cur.label()))
-                    .width(280.0)
-                    .show_ui(ui, |ui| {
-                        for s in TechnicalStandard::ALL {
-                            if ui.selectable_value(&mut d.selected, s, t(s.label())).clicked() {
-                                d.selected = s;
+        let r = Modal::new(UiId::new("technical-standards-dialog"), t("Technical Standards")).width(820.0).show(ctx, |ui| {
+            popup::body(ui, |ui| {
+                ui.add_space(4.0);
+                ui.label(t(
+                    "A built-in standard is read-only: to change its pens, styles, sheets or annotation types, make your own copy. \
+                     A standard of the project's is edited whole.",
+                ));
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(t("Standard Preset:")).strong());
+                    ComboBox::from_id_salt("standards-selector").selected_text(shown.name.clone()).width(320.0).show_ui(ui, |ui| {
+                        for std in TechnicalStandard::ALL {
+                            if ui.selectable_label(d.selected == std && d.selected_custom.is_none(), std.label()).clicked() {
+                                d.selected = std;
+                                d.selected_custom = None;
+                                d.base_shown = std;
+                                d.tab = 0;
+                            }
+                        }
+                        for (name, definition) in &m.standards {
+                            let chosen = d.selected_custom.as_ref() == Some(name);
+                            if ui.selectable_label(chosen, format!("{} ({})", definition.name, t("Custom"))).clicked() {
+                                d.selected = definition.base_builtin().unwrap_or(TechnicalStandard::Iso);
+                                d.selected_custom = Some(name.clone());
+                                d.base_shown = d.selected;
+                                d.tab = 0;
                             }
                         }
                     });
-                c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Standard Preset")));
-            });
-
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                for (i, label) in TABS.iter().enumerate() {
-                    if ui.selectable_label(d.tab == i, t(label)).clicked() {
-                        d.tab = i;
+                    if active {
+                        ui.label(RichText::new(t("Active")).strong());
                     }
+                    ui.label(if editable { t("Custom") } else { t("Built-in — read-only") });
+                });
+                if let Some(error) = &d.error {
+                    ui.colored_label(ui.visuals().error_fg_color, error);
+                }
+                if differs {
+                    ui.add_space(4.0);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(tf("This project differs from {}", &[&shown.name]));
+                        save_as_mine = ui.button(t("Save as my standard")).clicked();
+                        adopt = ui.button(tf("Adopt {}", &[&shown.name])).clicked();
+                    });
+                }
+                if d.duplicate {
+                    ui.add_space(4.0);
+                    ui.group(|ui| {
+                        ui.label(RichText::new(t("Duplicate standard")).strong());
+                        ui.horizontal(|ui| {
+                            ui.label(t("Standard name"));
+                            ui.add(TextEdit::singleline(&mut d.duplicate_name).desired_width(260.0));
+                        });
+                        ui.label(tf("Based on {}", &[&shown.name]));
+                        ui.checkbox(&mut d.duplicate_from_project, t("Start from the project's current settings"));
+                        ui.horizontal(|ui| {
+                            duplicate_now = ui.button(t("Create")).clicked();
+                            if ui.button(t("Cancel")).clicked() {
+                                d.duplicate = false;
+                            }
+                        });
+                    });
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    for (i, label) in TABS.iter().enumerate() {
+                        if ui.selectable_label(d.tab == i, t(label)).clicked() {
+                            d.tab = i;
+                        }
+                    }
+                });
+                ui.separator();
+
+                ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                    ui.add_enabled_ui(editable, |ui| match d.tab {
+                        0 => overview_tab(ui, &mut shown, editable, &mut d.rename),
+                        1 => line_weights_tab(ui, &mut shown, editable, m.units),
+                        2 => sheets_tab(ui, &mut shown, editable),
+                        3 => object_styles_tab(ui, &mut shown, editable),
+                        _ => dimensions_tab(ui, &mut shown, editable, &m),
+                    });
+                });
+
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut d.adapt_line_weights, t("Adapt Line Weights"));
+                    ui.checkbox(&mut d.adapt_object_styles, t("Adapt Object Styles"));
+                    ui.checkbox(&mut d.adapt_units, t("Adapt Project Units"));
+                    ui.checkbox(&mut d.adapt_annotation_types, t("Adapt Level and Spot Types"));
+                });
+                if editable {
+                    ui.horizontal(|ui| {
+                        save = ui.button(t("Save")).clicked();
+                        rename = ui.button(t("Rename")).clicked();
+                        delete = ui.button(t("Delete")).clicked();
+                    });
+                } else {
+                    ui.horizontal(|ui| {
+                        create_copy = ui.button(t("Duplicate…")).clicked();
+                    });
                 }
             });
-            ui.separator();
-
-            ScrollArea::vertical().max_height(340.0).show(ui, |ui| match d.tab {
-                0 => overview_tab(ui, d.selected),
-                1 => line_weights_tab(ui, d.selected),
-                2 => sheets_tab(ui, d.selected),
-                3 => object_styles_tab(ui, d.selected),
-                _ => dimensions_tab(ui, d.selected),
-            });
-
-            ui.separator();
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut d.adapt_line_weights, t("Adapt Line Weights"));
-                ui.checkbox(&mut d.adapt_object_styles, t("Adapt Object Styles"));
-                ui.checkbox(&mut d.adapt_units, t("Adapt Project Units"));
-            });
-
-          });
-          popup::footer(ui, |ui| {
-            ui.horizontal(|ui| {
-                if ui.button(t("Reset to NBR Defaults")).clicked() {
-                    d.selected = TechnicalStandard::Nbr;
-                    d.adapt_line_weights = true;
-                    d.adapt_object_styles = true;
-                    d.adapt_units = true;
-                }
-
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    apply = ui.button(t("Apply")).clicked();
-                    cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+            popup::footer(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        apply = ui.button(t("Apply")).clicked();
+                        cancel = ui.button(t("Cancel")).clicked();
+                        ok = ui.button(t("OK")).clicked();
+                    });
                 });
             });
-          });
         });
 
-        if ok || apply {
-            self.run(
-                "standard",
-                json!({
-                    "set": d.selected.code(),
-                    "adapt_line_weights": d.adapt_line_weights,
-                    "adapt_object_styles": d.adapt_object_styles,
-                    "adapt_units": d.adapt_units,
-                }),
-            );
+        // What the person asked for, one command at a time; a refusal stays in the dialog to fix.
+        if custom {
+            d.draft = Some(shown.clone());
         }
-
-        if !(ok || cancel || r.should_close()) {
-            self.standards_dialog = Some(d);
+        let mut done = false;
+        if d.duplicate && duplicate_now {
+            let like = key.clone();
+            let p = json!({
+                "name": d.duplicate_name.trim(),
+                "like": like,
+                "from_project": d.duplicate_from_project,
+                "set": true,
+            });
+            match self.exec("custom_standard", &p) {
+                Ok(_) => {
+                    if let Some(name) = self.session.model.standards.keys().find(|n| **n == d.duplicate_name.trim()).cloned() {
+                        d.selected_custom = Some(name.clone());
+                        d.selected = self.session.model.standards[&name].base_builtin().unwrap_or(TechnicalStandard::Iso);
+                        d.base_shown = d.selected;
+                        d.loaded = Some(name);
+                        d.draft = self.session.model.standards.get(d.duplicate_name.trim()).cloned();
+                        d.rename = d.draft.as_ref().map(|x| x.name.clone()).unwrap_or_default();
+                        d.duplicate = false;
+                        d.error = None;
+                    }
+                }
+                Err(e) => d.error = Some(e),
+            }
+            done = true;
         }
+        if create_copy {
+            d.duplicate = true;
+            d.duplicate_name = copy_name(&self.session.model, &shown.name);
+            d.duplicate_from_project = true;
+        }
+        if save_as_mine {
+            let p = duplicate_params(&self.session.model);
+            match self.exec("custom_standard", &p) {
+                Ok(_) => {
+                    let name = p["name"].as_str().unwrap_or_default().to_string();
+                    d.selected_custom = Some(name.clone());
+                    d.selected = self
+                        .session
+                        .model
+                        .standards
+                        .get(&name)
+                        .and_then(StandardDefinition::base_builtin)
+                        .unwrap_or(TechnicalStandard::Iso);
+                    d.base_shown = d.selected;
+                    d.loaded = Some(name.clone());
+                    d.draft = self.session.model.standards.get(&name).cloned();
+                    d.rename = name;
+                    d.error = None;
+                }
+                Err(e) => d.error = Some(e),
+            }
+            done = true;
+        }
+        if adopt {
+            let set = key.clone();
+            if self
+                .exec(
+                    "standard",
+                    &json!({
+                        "set": set,
+                        "adapt_line_weights": d.adapt_line_weights,
+                        "adapt_object_styles": d.adapt_object_styles,
+                        "adapt_units": d.adapt_units,
+                        "adapt_annotation_types": d.adapt_annotation_types,
+                    }),
+                )
+                .is_err()
+            {
+                d.error = Some(self.status.text.clone());
+            }
+            done = true;
+        }
+        if save || rename {
+            let name = d.selected_custom.clone().unwrap_or_default();
+            if rename && !d.rename.trim().is_empty() && d.rename.trim() != name {
+                match self.exec("custom_standard", &json!({"name": name, "rename": d.rename.trim()})) {
+                    Ok(_) => {
+                        let to = d.rename.trim().to_string();
+                        d.selected_custom = Some(to.clone());
+                        d.loaded = Some(to.clone());
+                        d.draft = self.session.model.standards.get(&to).cloned();
+                        d.error = None;
+                    }
+                    Err(e) => d.error = Some(e),
+                }
+            } else if save {
+                let mut p = serde_json::to_value(&shown).unwrap_or_else(|_| json!({}));
+                if let Some(o) = p.as_object_mut() {
+                    o.insert("name".into(), json!(name));
+                }
+                match self.exec("custom_standard", &p) {
+                    Ok(_) => {
+                        d.error = None;
+                        d.draft = self.session.model.standards.get(&name).cloned();
+                    }
+                    Err(e) => d.error = Some(e),
+                }
+            }
+            done = true;
+        }
+        if delete {
+            let name = d.selected_custom.clone().unwrap_or_default();
+            match self.exec("custom_standard", &json!({"name": name, "delete": true})) {
+                Ok(_) => {
+                    d.selected_custom = None;
+                    d.selected = TechnicalStandard::Iso;
+                    d.base_shown = d.selected;
+                    d.draft = None;
+                    d.loaded = None;
+                    d.error = None;
+                }
+                Err(e) => d.error = Some(e),
+            }
+            done = true;
+        }
+        if (ok || apply) && !done {
+            let set = key.clone();
+            let p = json!({
+                "set": set,
+                "adapt_line_weights": d.adapt_line_weights,
+                "adapt_object_styles": d.adapt_object_styles,
+                "adapt_units": d.adapt_units,
+                "adapt_annotation_types": d.adapt_annotation_types,
+            });
+            match self.exec("standard", &p) {
+                Ok(_) => {
+                    d.error = None;
+                    if ok {
+                        return;
+                    }
+                }
+                Err(e) => d.error = Some(e),
+            }
+        }
+        if cancel || r.should_close() {
+            return;
+        }
+        self.standards_dialog = Some(d);
     }
 }

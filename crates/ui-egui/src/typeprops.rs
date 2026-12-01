@@ -53,6 +53,7 @@ pub(crate) enum Head {
 
 /// Family and Type, with Duplicate and Rename beside the type; `naming`, the name typed for either, in a row under it. `family`
 /// is shown, not picked: a type's family is what Edit Type opened it for. `rename` is false where the type can't be renamed.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn head(
     ui: &mut Ui,
     salt: &str,
@@ -61,6 +62,7 @@ pub(crate) fn head(
     current: &str,
     naming: &mut Naming,
     rename: bool,
+    duplicate: bool,
 ) -> Option<Head> {
     let mut asked = None;
     let focus = UiId::new((salt, "naming-focus"));
@@ -90,7 +92,7 @@ pub(crate) fn head(
         });
         c.response.labelled_by(l.id);
         let duplicating = matches!(naming, Naming::Duplicate(_));
-        if ui.add(Button::new(t("Duplicate…")).selected(duplicating).min_size(vec2(SIDE, 0.0))).clicked() {
+        if duplicate && ui.add(Button::new(t("Duplicate…")).selected(duplicating).min_size(vec2(SIDE, 0.0))).clicked() {
             *naming = if duplicating { Naming::None } else { Naming::Duplicate(format!("{current} 2")) };
             ui.data_mut(|d| d.insert_temp(focus, true));
         }
