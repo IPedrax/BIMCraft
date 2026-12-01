@@ -3124,7 +3124,8 @@ other_files(
          built-ins. A new one starts from `like` (a built-in code or one of the project's, ISO when none) and takes the fields given: \
          `region`, `governing_body`, `references`, `description`, `projection` (FirstAngle|ThirdAngle, or first|third), `default_units`, `sheets` (paper size: \
          {left, top, right, bottom, title_width, title_height, folding_marks}), `line_weights`, `object_styles`, `dimension_style`, \
-         `level_heads` and `spot_elevations`. `from_project: true` starts it with the project's current pens, object styles and types, \
+         `dimension_type_name`, `level_heads` and `spot_elevations`. `from_project: true` starts it with the project's current pens, \
+         object styles and types, \
          so switching to it changes no drawing. `set: true` makes it the project's standard and applies it. `rename` renames it, \
          everything that names it following; `delete` takes it away while the project doesn't follow it and no standard is based on it. \
          Editing the project's active standard writes its pens, styles and types back into both the standard and the project",
@@ -3136,10 +3137,12 @@ other_files(
         ui_msg!("Technical Standards"),
         &[],
         "{set?: nbr|iso|ansi|eu|jis|<one of the project's>, adapt_all?: bool, adapt_line_weights?: bool, \
-         adapt_object_styles?: bool, adapt_units?: bool, adapt_annotation_types?: bool} configures the project's technical standard \
+         adapt_object_styles?: bool, adapt_units?: bool, adapt_annotation_types?: bool, adopt_dimension_types?: bool} configures the project's technical standard \
          (NBR, ISO, ANSI, EU, JIS, or one of its own: `custom_standard` makes and edits those) and adapts line weights (pens), sheet \
          layouts, object styles, annotation types and units. A built-in standard is read-only in a project: its pens, object styles, \
-         sheet margins and annotation types change only in a copy of the project's. NBR includes NBR 16861, NBR 16752, NBR 17006, \
+         sheet margins and annotation types change only in a copy of the project's. `adopt_dimension_types` keeps the standard's \
+         dimension type in the project, gives it to every dimension already drawn and refuses another type while it is on; it keeps \
+         its state unless given, so `standard {set}` alone changes no dimension. NBR includes NBR 16861, NBR 16752, NBR 17006, \
          NBR 17067, NBR 17068, and NBR 6492. The numbers each standard sets came with the contribution that added them and have not \
          been checked against the standards named. Without `set`, reports the current standard, whether it is read-only and where the \
          project differs from it, and the available standards",
@@ -14136,7 +14139,7 @@ fn dimension_3d(s: &mut Session, p: &Value) -> R {
     let at = point3_req(c, p, "at")?;
     let type_name = match string(c, p, "type")? {
         Some(t) => t,
-        None => crate::dims::default_type(&m.dimension_types, DimKind::Aligned).cloned().unwrap_or_default(),
+        None => m.dimension_type_for_new(DimKind::Aligned),
     };
     let view = match view {
         Some(v) => v,
@@ -14190,7 +14193,7 @@ fn dimension(s: &mut Session, p: &Value) -> R {
     }
     let type_name = match name_param(c, p, "type")? {
         Some(t) => t,
-        None => crate::dims::default_type(&m.dimension_types, kind).cloned().unwrap_or_default(),
+        None => m.dimension_type_for_new(kind),
     };
     let text = |key: &str| string(c, p, key).map(Option::unwrap_or_default);
     let d = Dimension {
@@ -14705,6 +14708,22 @@ fn dimension_type(s: &mut Session, p: &Value) -> R {
     let Some(name) = name_param(c, p, "name")? else {
         return Ok(json!({"types": s.model.dimension_types, "fonts": crate::text::families()}));
     };
+    if s.model.adopt_dimension_types {
+        let exists = s.model.dimension_types.contains_key(&name);
+        let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
+        if writes {
+            let standard = s.model.standard_dimension_type_name();
+            return Err(bad(
+                c,
+                format!(
+                    "the project adopts the dimension type of the technical standard `{}` (`{standard}`): a dimension type can't be \
+                     changed while Adopt Dimension & Annotations is on. Change the standard (`custom_standard` for one of the \
+                     project's), or turn it off: `standard {{\"adopt_dimension_types\": false}}`",
+                    s.model.standard().short_name()
+                ),
+            ));
+        }
+    }
     let m = s.model_mut();
     if flag(c, p, "delete")? {
         if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::Dimension(d) if d.type_name == name)) {
@@ -23842,7 +23861,19 @@ fn standard_types_lock(m: &Model) -> String {
 fn standard(s: &mut Session, p: &Value) -> R {
     use crate::standards::{StandardRef, TechnicalStandard};
     let c = "standard";
-    only(c, p, &["set", "adapt_all", "adapt_line_weights", "adapt_object_styles", "adapt_units", "adapt_annotation_types"])?;
+    only(
+        c,
+        p,
+        &[
+            "set",
+            "adapt_all",
+            "adapt_line_weights",
+            "adapt_object_styles",
+            "adapt_units",
+            "adapt_annotation_types",
+            "adopt_dimension_types",
+        ],
+    )?;
     if let Some(name) = string(c, p, "set")? {
         let reference = match TechnicalStandard::from_code(&name) {
             Some(std) => StandardRef::Builtin(std),
@@ -23862,7 +23893,10 @@ fn standard(s: &mut Session, p: &Value) -> R {
         let (lw, os, un) =
             (flag("adapt_line_weights", adapt_all)?, flag("adapt_object_styles", adapt_all)?, flag("adapt_units", adapt_all)?);
         let annotation = flag("adapt_annotation_types", adapt_all)?;
-        s.model_mut().apply_standard(reference, lw, os, un, annotation);
+        // Adopting the standard's dimension type is a project setting that outlives the command; it keeps its state unless
+        // the command says otherwise, so an older `standard {set}` still changes no dimension.
+        let dimensions = flag("adopt_dimension_types", s.model.adopt_dimension_types)?;
+        s.model_mut().apply_standard(reference, lw, os, un, annotation, dimensions);
     }
     let m = &s.model;
     let definition = m.standard_definition();
@@ -23874,6 +23908,8 @@ fn standard(s: &mut Session, p: &Value) -> R {
         "custom": custom,
         "based_on": serde_json::to_value(&definition.base).ok().unwrap_or(Value::Null),
         "locked": m.standard_locked(),
+        "adopt_dimension_types": m.adopt_dimension_types,
+        "dimension_type": definition.standard_dimension().0,
         "differs": {
             "line_weights": differs.line_weights,
             "object_styles": differs.object_styles,
@@ -23923,6 +23959,7 @@ fn custom_standard(s: &mut Session, p: &Value) -> R {
         "line_weights",
         "object_styles",
         "dimension_style",
+        "dimension_type_name",
         "level_heads",
         "spot_elevations",
     ];
@@ -24076,7 +24113,9 @@ fn custom_standard(s: &mut Session, p: &Value) -> R {
     if set || (active && edits) {
         // A copy made from the project keeps the project's units: Duplicate changes no drawing.
         let adapt_units = set && !from_project;
-        m.apply_standard(StandardRef::Custom(name.clone()), true, true, adapt_units, true);
+        // Adopting dimension types is a project setting: editing a standard keeps it as it is.
+        let adopt = m.adopt_dimension_types;
+        m.apply_standard(StandardRef::Custom(name.clone()), true, true, adapt_units, true, adopt);
     }
     let m = &*s.model;
     Ok(json!({
@@ -25411,7 +25450,7 @@ fn inspect(s: &mut Session, p: &Value) -> R {
     let panel_schedules: Vec<Value> =
         m.elements.iter().filter(|(_, e)| matches!(e, Element::PanelSchedule(_))).map(|(id, _)| element_json(m, *id)).collect();
     let mut out = json!({
-        "name": m.name, "units": "mm", "project_units": m.units.name(), "room_area": m.room_area.name(), "language": m.language.code(), "standard": m.standard_code().unwrap_or("iso"), "custom": matches!(m.standard, Some(crate::standards::StandardRef::Custom(_))), "path": s.path, "levels": levels,
+        "name": m.name, "units": "mm", "project_units": m.units.name(), "room_area": m.room_area.name(), "language": m.language.code(), "standard": m.standard_code().unwrap_or("iso"), "custom": matches!(m.standard, Some(crate::standards::StandardRef::Custom(_))), "adopt_dimension_types": m.adopt_dimension_types, "path": s.path, "levels": levels,
         "counts": counts,
         "warnings": warnings,
         "circuits": circuits, "demand_factors": m.demand_factors, "panel_schedules": panel_schedules,

@@ -7339,6 +7339,31 @@ fn rooms_measured_at_the_faces_stop_at_room_separators_too() {
 }
 
 #[test]
+fn a_standard_can_own_the_dimension_type_and_moves_every_dimension_to_it() {
+    let mut s = Session::new();
+    house(&mut s);
+    let dim = run(&mut s, "dimension", json!({"refs": [[100, 3000], [7900, 3000]], "at": [0, 3000]}))["id"].as_u64().unwrap();
+    assert_eq!(element(&mut s, dim)["type"], crate::dims::DIAGONAL);
+    // The flag is kept with the project: every dimension already drawn takes the standard's type.
+    let report = run(&mut s, "standard", json!({"set": "nbr", "adapt_all": false, "adopt_dimension_types": true}));
+    let adopted = report["dimension_type"].as_str().unwrap().to_string();
+    assert_eq!(adopted, "NBR – Standard");
+    assert_eq!(report["adopt_dimension_types"], true);
+    assert_eq!(element(&mut s, dim)["type"], adopted);
+    // A new dimension that names no type takes the standard's, and a dimension type can no longer be changed.
+    let other = run(&mut s, "dimension", json!({"refs": [[100, 2500], [7900, 2500]], "at": [0, 2500]}));
+    assert_eq!(element(&mut s, other["id"].as_u64().unwrap())["type"], adopted);
+    let e = s.execute("modify", &json!({"ids": [dim], "type": crate::dims::DIAGONAL})).unwrap_err();
+    assert!(e.contains("Adopt Dimension & Annotations"), "{e}");
+    let e = s.execute("dimension_type", &json!({"name": "NBR – Standard", "text_size": 3.0})).unwrap_err();
+    assert!(e.contains("Adopt Dimension & Annotations"), "{e}");
+    // Turned off, the project is free again.
+    run(&mut s, "standard", json!({"set": "nbr", "adopt_dimension_types": false}));
+    run(&mut s, "modify", json!({"ids": [dim], "type": crate::dims::DIAGONAL}));
+    assert_eq!(element(&mut s, dim)["type"], crate::dims::DIAGONAL);
+}
+
+#[test]
 fn a_built_in_standard_is_read_only_and_a_copy_carries_the_changes() {
     let mut s = Session::new();
     house(&mut s);

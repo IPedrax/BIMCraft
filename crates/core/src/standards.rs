@@ -18,6 +18,7 @@ use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
+use crate::dims::{DimensionType, Tick};
 use crate::pen::{LineWeights, MAX_PEN, Pen, Row, ScalePens};
 use crate::styles::ObjectStyle;
 use crate::units::Units;
@@ -122,6 +123,25 @@ pub struct DimensionStyle {
     pub witness_gap_mm: f64,
     /// Standard dimension text height (mm on paper, e.g. 2.5 mm).
     pub text_height_mm: f64,
+}
+
+impl DimensionStyle {
+    /// The dimension type this style makes: its terminator, witness gap and overshoot, and text height. Text placement has no
+    /// exact field in a project type (Revit puts it in a line break); `InlineBreak` sets the text on the line.
+    pub fn dimension_type(&self) -> DimensionType {
+        let default = DimensionType::default();
+        DimensionType {
+            tick: match self.terminator {
+                Terminator::Tick45 => Tick::Diagonal,
+                Terminator::FilledArrow => Tick::Arrow,
+            },
+            text_size: self.text_height_mm,
+            witness_gap: self.witness_gap_mm,
+            witness_extension: self.witness_overshoot_mm,
+            text_offset: if self.text_placement == TextPlacement::InlineBreak { 0.0 } else { default.text_offset },
+            ..Default::default()
+        }
+    }
 }
 
 impl TechnicalStandard {
@@ -548,6 +568,9 @@ pub struct StandardDefinition {
     #[serde(default)]
     pub object_styles: BTreeMap<String, ObjectStyle>,
     pub dimension_style: DimensionStyle,
+    /// The name of the dimension type the standard owns; none, its name and " – Standard".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dimension_type_name: Option<String>,
     /// The level heads it owns, by the name of the type in the project.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub level_heads: BTreeMap<String, crate::elevation_types::LevelType>,
@@ -565,6 +588,13 @@ fn check_text(what: &str, value: &str, max: usize) -> Result<(), String> {
 }
 
 impl StandardDefinition {
+    /// The dimension type this standard owns: its name and the type its [`DimensionStyle`] makes.
+    pub fn standard_dimension(&self) -> (String, DimensionType) {
+        let name =
+            self.dimension_type_name.clone().filter(|name| !name.trim().is_empty()).unwrap_or_else(|| format!("{} – Standard", self.name));
+        (name, self.dimension_style.dimension_type())
+    }
+
     /// What's wrong with it, if anything: its texts, its sheets inside their paper, its pens and its types.
     pub fn check(&self) -> Result<(), String> {
         let who = format!("technical standard `{}`", self.name);
@@ -576,6 +606,12 @@ impl StandardDefinition {
             check_text(&format!("{who}: its {what}"), text, crate::model::MAX_TEXT)?;
         }
         check_text(&format!("{who}: its description"), &self.description, MAX_DESCRIPTION)?;
+        if let Some(name) = &self.dimension_type_name {
+            check_text(&format!("{who}: its dimension type's name"), name, crate::model::MAX_TEXT)?;
+            if name.trim().is_empty() {
+                return Err(format!("{who}: its dimension type's name is empty"));
+            }
+        }
         if let Some(base) = &self.base {
             base.check().map_err(|e| format!("{who}: {e}"))?;
         }
@@ -754,6 +790,7 @@ impl TechnicalStandard {
             line_weights: self.line_weights(units),
             object_styles: self.object_styles().into_iter().map(|(c, s)| (c.to_string(), s)).collect(),
             dimension_style: self.dimension_style(),
+            dimension_type_name: Some(format!("{} – Standard", self.short_name())),
             level_heads: BTreeMap::from([(DEFAULT_LEVEL.to_string(), LevelType::default())]),
             spot_elevations: BTreeMap::from([(DEFAULT_SPOT.to_string(), SpotElevationType::default())]),
         }

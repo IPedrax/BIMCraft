@@ -4646,6 +4646,10 @@ pub struct Model {
     /// The technical standards of the project's own, by name: complete definitions that commands edit.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub standards: BTreeMap<String, crate::standards::StandardDefinition>,
+    /// Whether the project adopts the dimension type of its technical standard: every dimension draws in it, and no other type
+    /// may be given to one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub adopt_dimension_types: bool,
     /// Its building codes: the code it chose for each discipline, the amendments over it and the rules it changed, its
     /// own codes, and its site's numbers (`codes.rs`, Manage > Building Codes).
     #[serde(default, skip_serializing_if = "crate::codes::Codes::is_empty")]
@@ -4842,6 +4846,32 @@ impl Model {
         margins(&size).or_else(|| margins("A3")).unwrap_or_else(|| crate::standards::TechnicalStandard::Iso.sheet_margins(&size))
     }
 
+    /// The name of the dimension type the standard the project follows owns.
+    pub fn standard_dimension_type_name(&self) -> String {
+        self.standard_definition().standard_dimension().0
+    }
+
+    /// The dimension type a new dimension of `kind` takes: the standard's own when the project adopts it, else the project's
+    /// usual first type for that kind.
+    pub fn dimension_type_for_new(&self, kind: crate::model::DimKind) -> String {
+        if self.adopt_dimension_types {
+            self.standard_dimension_type_name()
+        } else {
+            crate::dims::default_type(&self.dimension_types, kind).cloned().unwrap_or_default()
+        }
+    }
+
+    /// Why a dimension of type `actual` can't stand here, when the project adopts its standard's dimension type.
+    pub fn adopted_dimension_error(&self, who: &str, actual: &str) -> String {
+        let wanted = self.standard_dimension_type_name();
+        format!(
+            "{who} is of dimension type `{actual}`; the project adopts the dimension type of the technical standard `{}` (`{wanted}`): \
+             give it `{wanted}`, change the standard, or turn Adopt Dimension & Annotations off with \
+             `standard {{\"adopt_dimension_types\": false}}`",
+            self.standard().short_name()
+        )
+    }
+
     /// Where the project's values differ from those of the standard it follows. Categories and types the standard doesn't name
     /// are not compared.
     pub fn standard_differs(&self) -> crate::standards::StandardDiffers {
@@ -4984,9 +5014,11 @@ impl Model {
         object_styles: bool,
         units: bool,
         annotation_types: bool,
+        dimension_types: bool,
     ) {
         self.standard = Some(reference);
         let definition = self.standard_definition().into_owned();
+        self.adopt_dimension_types = dimension_types;
         if units {
             let was = self.units;
             if definition.default_units.imperial() && !self.units.imperial() {
@@ -5022,6 +5054,18 @@ impl Model {
             }
             for (name, t) in &definition.spot_elevations {
                 self.spot_elevation_types.entry(name.clone()).or_insert_with(|| t.clone());
+            }
+        }
+        if dimension_types {
+            // The standard's dimension type becomes the project's, and every dimension already drawn takes it.
+            let (name, dimension_type) = definition.standard_dimension();
+            self.dimension_types.insert(name.clone(), dimension_type);
+            for element in self.elements.values_mut() {
+                match element {
+                    Element::Dimension(dimension) => dimension.type_name = name.clone(),
+                    Element::Dimension3D(dimension) => dimension.type_name = name.clone(),
+                    _ => {}
+                }
             }
         }
     }
@@ -5078,6 +5122,7 @@ impl Model {
             line_weights: None,
             standard,
             standards: BTreeMap::new(),
+            adopt_dimension_types: false,
             codes: Default::default(),
             building_code: None,
             stair_rules: None,
@@ -10897,6 +10942,9 @@ impl Model {
                     let there: Vec<&str> = self.dimension_types.keys().map(String::as_str).collect();
                     return Err(format!("{who}: there's no dimension type `{}` (there are: {})", d.type_name, there.join(", ")));
                 }
+                if self.adopt_dimension_types && d.type_name != self.standard_dimension_type_name() {
+                    return Err(self.adopted_dimension_error(&who, &d.type_name));
+                }
             }
             Element::Dimension(d) => {
                 let vertical = d.view.is_some_and(|v| self.section(v).is_some());
@@ -10919,6 +10967,9 @@ impl Model {
                 if !self.dimension_types.contains_key(&d.type_name) {
                     let there: Vec<&str> = self.dimension_types.keys().map(String::as_str).collect();
                     return Err(format!("{who}: there's no dimension type `{}` (there are: {})", d.type_name, there.join(", ")));
+                }
+                if self.adopt_dimension_types && d.type_name != self.standard_dimension_type_name() {
+                    return Err(self.adopted_dimension_error(&who, &d.type_name));
                 }
                 for (what, t) in
                     [("prefix", &d.prefix), ("suffix", &d.suffix), ("above", &d.above), ("below", &d.below), ("replace", &d.replace)]
@@ -11963,6 +12014,7 @@ impl Model {
             line_weights,
             standard,
             standards,
+            adopt_dimension_types,
             codes,
             building_code: _,
             stair_rules: _,
@@ -12030,6 +12082,7 @@ impl Model {
             && *line_weights == o.line_weights
             && *standard == o.standard
             && *standards == o.standards
+            && *adopt_dimension_types == o.adopt_dimension_types
             && *codes == o.codes
             && *object_styles == o.object_styles
             && *line_patterns == o.line_patterns
