@@ -217,7 +217,7 @@ msgstr ""
 msgid "A JPG or PNG picture, taken into the project"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:701
+#: crates/ui-egui/src/standards.rs:694
 msgid "A built-in standard is read-only: to change its pens, styles, sheets or annotation types, make your own copy. A standard of the project's is edited whole."
 msgstr ""
 
@@ -653,7 +653,7 @@ msgid "Actions"
 msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:619
-#: crates/ui-egui/src/standards.rs:725
+#: crates/ui-egui/src/standards.rs:763
 msgid "Active"
 msgstr "Activa"
 
@@ -681,15 +681,15 @@ msgstr "Ancho real del tramo"
 msgid "Actual Tread Depth"
 msgstr "Profundidad real de huella"
 
-#: crates/ui-egui/src/standards.rs:781
+#: crates/ui-egui/src/standards.rs:819
 msgid "Adapt Line Weights"
 msgstr "Adaptar espesores de línea"
 
-#: crates/ui-egui/src/standards.rs:782
+#: crates/ui-egui/src/standards.rs:820
 msgid "Adapt Object Styles"
 msgstr "Adaptar estilos de objeto"
 
-#: crates/ui-egui/src/standards.rs:780
+#: crates/ui-egui/src/standards.rs:818
 msgid "Adapt Project Units"
 msgstr "Adaptar unidades del proyecto"
 
@@ -989,11 +989,11 @@ msgstr "Añadir…"
 #: crates/ui-egui/src/dimtypes.rs:97
 #: crates/ui-egui/src/leveltypes.rs:172
 #: crates/ui-egui/src/leveltypes.rs:308
-#: crates/ui-egui/src/standards.rs:783
+#: crates/ui-egui/src/standards.rs:821
 msgid "Adopt Dimension & Annotations"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:737
+#: crates/ui-egui/src/standards.rs:775
 msgid "Adopt {}"
 msgstr ""
 
@@ -1447,7 +1447,7 @@ msgstr "Categorías de anotación"
 msgid "Annotation Line Weights"
 msgstr "Grosores de línea de anotación"
 
-#: crates/ui-egui/src/standards.rs:205
+#: crates/ui-egui/src/standards.rs:198
 msgid "Annotation Pens (mm on paper)"
 msgstr ""
 
@@ -1506,7 +1506,7 @@ msgstr "Se aplica a todas las vistas; se ajusta a la cuadrícula principal o a l
 #: crates/ui-egui/src/parameters.rs:729
 #: crates/ui-egui/src/parameters.rs:748
 #: crates/ui-egui/src/properties.rs:1214
-#: crates/ui-egui/src/standards.rs:801
+#: crates/ui-egui/src/standards.rs:842
 #: crates/ui-egui/src/titleblocks.rs:755
 #: crates/ui-egui/src/typeprops.rs:348
 #: crates/ui-egui/src/viewrange.rs:261
@@ -1618,7 +1618,7 @@ msgid "Arm Width"
 msgstr "Ancho del brazo"
 
 #: crates/ui-egui/src/dimtypes.rs:130
-#: crates/ui-egui/src/standards.rs:448
+#: crates/ui-egui/src/standards.rs:441
 msgid "Arrow"
 msgstr "Flecha"
 
@@ -2043,7 +2043,7 @@ msgid "Based on the last completed export of each print set"
 msgstr ""
 
 #: crates/ui-egui/src/standards.rs:117
-#: crates/ui-egui/src/standards.rs:748
+#: crates/ui-egui/src/standards.rs:786
 msgid "Based on {}"
 msgstr ""
 
@@ -2052,8 +2052,8 @@ msgid "Based on: {}"
 msgstr ""
 
 #: crates/ui-egui/src/dimtypes.rs:120
-#: crates/ui-egui/src/standards.rs:432
-#: crates/ui-egui/src/standards.rs:437
+#: crates/ui-egui/src/standards.rs:425
+#: crates/ui-egui/src/standards.rs:430
 msgid "Baseline"
 msgstr "Línea base"
 
@@ -2166,7 +2166,7 @@ msgstr "Tablas"
 #: crates/ui-egui/src/leveltypes.rs:79
 #: crates/ui-egui/src/notes.rs:567
 #: crates/ui-egui/src/spots.rs:302
-#: crates/ui-egui/src/standards.rs:317
+#: crates/ui-egui/src/standards.rs:310
 msgid "Bold"
 msgstr "Negrita"
 
@@ -2375,7 +2375,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:311
 #: crates/ui-egui/src/lineweights.rs:134
 #: crates/ui-egui/src/objectstyles.rs:73
-#: crates/ui-egui/src/standards.rs:727
+#: crates/ui-egui/src/standards.rs:765
 msgid "Built-in — read-only"
 msgstr ""
 
@@ -2610,8 +2610,8 @@ msgstr "Cámara: haz clic donde está el ojo y luego en lo que mira: una vista 3
 #: crates/ui-egui/src/shortcuts.rs:3706
 #: crates/ui-egui/src/shortcuts.rs:3712
 #: crates/ui-egui/src/shortcuts.rs:3798
-#: crates/ui-egui/src/standards.rs:752
-#: crates/ui-egui/src/standards.rs:802
+#: crates/ui-egui/src/standards.rs:790
+#: crates/ui-egui/src/standards.rs:843
 #: crates/ui-egui/src/templates.rs:749
 #: crates/ui-egui/src/titleblocks.rs:756
 #: crates/ui-egui/src/typeprops.rs:349
@@ -2726,7 +2726,7 @@ msgstr ""
 #: crates/ui-egui/src/objectstyles.rs:84
 #: crates/ui-egui/src/properties.rs:4063
 #: crates/ui-egui/src/shortcuts.rs:3325
-#: crates/ui-egui/src/standards.rs:243
+#: crates/ui-egui/src/standards.rs:236
 #: crates/ui-egui/src/steel.rs:331
 msgid "Category"
 msgstr "Categoría"
@@ -4128,7 +4128,7 @@ msgstr ""
 #: crates/ui-egui/src/materials.rs:475
 #: crates/ui-egui/src/materials.rs:476
 #: crates/ui-egui/src/notes.rs:536
-#: crates/ui-egui/src/standards.rs:329
+#: crates/ui-egui/src/standards.rs:322
 #: crates/ui-egui/src/underlay.rs:392
 msgid "Color"
 msgstr "Color"
@@ -4419,8 +4419,8 @@ msgid "Content"
 msgstr ""
 
 #: crates/ui-egui/src/dimtypes.rs:119
-#: crates/ui-egui/src/standards.rs:431
-#: crates/ui-egui/src/standards.rs:436
+#: crates/ui-egui/src/standards.rs:424
+#: crates/ui-egui/src/standards.rs:429
 msgid "Continuous"
 msgstr "Continua"
 
@@ -4801,7 +4801,7 @@ msgstr ""
 #: crates/ui-egui/src/printsets.rs:147
 #: crates/ui-egui/src/publisher.rs:616
 #: crates/ui-egui/src/pyaddins.rs:909
-#: crates/ui-egui/src/standards.rs:751
+#: crates/ui-egui/src/standards.rs:789
 #: crates/ui-egui/src/templates.rs:497
 #: crates/ui-egui/src/typeprops.rs:102
 msgid "Create"
@@ -5057,8 +5057,8 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:612
 #: crates/ui-egui/src/footer.rs:305
 #: crates/ui-egui/src/materials.rs:360
-#: crates/ui-egui/src/standards.rs:717
-#: crates/ui-egui/src/standards.rs:727
+#: crates/ui-egui/src/standards.rs:713
+#: crates/ui-egui/src/standards.rs:765
 msgid "Custom"
 msgstr "Personalizada"
 
@@ -5153,7 +5153,7 @@ msgstr ""
 msgid "Cut Patterns"
 msgstr "Patrones de corte"
 
-#: crates/ui-egui/src/standards.rs:245
+#: crates/ui-egui/src/standards.rs:238
 msgid "Cut Pen"
 msgstr "Pluma de corte"
 
@@ -5375,7 +5375,7 @@ msgstr ""
 #: crates/ui-egui/src/presets.rs:330
 #: crates/ui-egui/src/properties.rs:4369
 #: crates/ui-egui/src/shortcuts.rs:3194
-#: crates/ui-egui/src/standards.rs:790
+#: crates/ui-egui/src/standards.rs:831
 #: crates/ui-egui/src/templates.rs:477
 #: crates/ui-egui/src/titleblocks.rs:670
 msgid "Delete"
@@ -5698,7 +5698,7 @@ msgstr ""
 
 #: crates/ui-egui/src/dimtypes.rs:129
 #: crates/ui-egui/src/materials.rs:46
-#: crates/ui-egui/src/standards.rs:447
+#: crates/ui-egui/src/standards.rs:440
 msgid "Diagonal"
 msgstr "Diagonal"
 
@@ -6050,7 +6050,7 @@ msgstr "Buhardilla: haz clic en el faldón donde va su muro frontal; la cubierta
 #: crates/ui-egui/src/dimtypes.rs:132
 #: crates/ui-egui/src/editor/document.rs:661
 #: crates/ui-egui/src/editor.rs:1294
-#: crates/ui-egui/src/standards.rs:450
+#: crates/ui-egui/src/standards.rs:443
 msgid "Dot"
 msgstr "Punto"
 
@@ -6272,7 +6272,7 @@ msgstr "Duplicar vista: abre un plano primero"
 msgid "Duplicate as Dependent"
 msgstr "Duplicar como dependiente"
 
-#: crates/ui-egui/src/standards.rs:743
+#: crates/ui-egui/src/standards.rs:781
 msgid "Duplicate standard"
 msgstr ""
 
@@ -6282,7 +6282,7 @@ msgstr "Duplicar con detalles"
 
 #: crates/ui-egui/src/lineweights.rs:161
 #: crates/ui-egui/src/objectstyles.rs:119
-#: crates/ui-egui/src/standards.rs:794
+#: crates/ui-egui/src/standards.rs:835
 #: crates/ui-egui/src/templates.rs:468
 #: crates/ui-egui/src/typeprops.rs:95
 msgid "Duplicate…"
@@ -6321,7 +6321,7 @@ msgstr "El ángulo, el origen y el espaciado de cada línea"
 msgid "Each location gives the Survey Point's shared coordinates and the angle to true north, so one building can stand on several sites. Type any value; the model never moves."
 msgstr "Cada ubicación da las coordenadas compartidas del Punto de Reconocimiento y el ángulo al norte verdadero, para que un edificio pueda estar en varios solares. Escriba cualquier valor; el modelo nunca se mueve."
 
-#: crates/ui-egui/src/standards.rs:218
+#: crates/ui-egui/src/standards.rs:211
 msgid "Each paper size's filing margin, borders and title block, mm. A standard defines A0 to A4; a copy may add sizes."
 msgstr ""
 
@@ -7654,8 +7654,8 @@ msgid "Fixed Window"
 msgstr "Ventana fija"
 
 #: crates/ui-egui/src/dimtypes.rs:144
-#: crates/ui-egui/src/standards.rs:483
-#: crates/ui-egui/src/standards.rs:487
+#: crates/ui-egui/src/standards.rs:476
+#: crates/ui-egui/src/standards.rs:480
 msgid "Fixed to Dimension Line"
 msgstr "Fija a la línea de cota"
 
@@ -8115,8 +8115,8 @@ msgid "Gap"
 msgstr "Espacio"
 
 #: crates/ui-egui/src/dimtypes.rs:144
-#: crates/ui-egui/src/standards.rs:482
-#: crates/ui-egui/src/standards.rs:486
+#: crates/ui-egui/src/standards.rs:475
+#: crates/ui-egui/src/standards.rs:479
 msgid "Gap to Element"
 msgstr "Separación al elemento"
 
@@ -8149,7 +8149,7 @@ msgstr "Indica una clave de API en los ajustes del asistente, o define {} en el 
 msgid "Give the selection this code"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:784
+#: crates/ui-egui/src/standards.rs:822
 msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
 msgstr ""
 
@@ -9339,7 +9339,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:80
 #: crates/ui-egui/src/notes.rs:568
 #: crates/ui-egui/src/spots.rs:301
-#: crates/ui-egui/src/standards.rs:320
+#: crates/ui-egui/src/standards.rs:313
 msgid "Italic"
 msgstr "Cursiva"
 
@@ -9859,11 +9859,11 @@ msgstr "Tabla de niveles"
 msgid "Level Types"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:604
+#: crates/ui-egui/src/standards.rs:597
 msgid "Level head type name"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:599
+#: crates/ui-egui/src/standards.rs:592
 msgid "Level heads owned by this standard"
 msgstr ""
 
@@ -11917,7 +11917,7 @@ msgstr ""
 #: crates/ui-egui/src/spots.rs:295
 #: crates/ui-egui/src/spots.rs:342
 #: crates/ui-egui/src/spots.rs:366
-#: crates/ui-egui/src/standards.rs:451
+#: crates/ui-egui/src/standards.rs:444
 #: crates/ui-egui/src/steel.rs:421
 #: crates/ui-egui/src/steel.rs:423
 msgid "None"
@@ -12030,7 +12030,7 @@ msgid "Not in BIMCraft yet"
 msgstr ""
 
 #: crates/ui-egui/src/leveltypes.rs:39
-#: crates/ui-egui/src/standards.rs:279
+#: crates/ui-egui/src/standards.rs:272
 msgid "Not in {}"
 msgstr ""
 
@@ -12257,7 +12257,7 @@ msgstr ""
 #: crates/ui-egui/src/reinforce.rs:559
 #: crates/ui-egui/src/scale.rs:137
 #: crates/ui-egui/src/scale.rs:196
-#: crates/ui-egui/src/standards.rs:803
+#: crates/ui-egui/src/standards.rs:844
 #: crates/ui-egui/src/templates.rs:750
 #: crates/ui-egui/src/titleblocks.rs:757
 #: crates/ui-egui/src/typeprops.rs:350
@@ -12442,8 +12442,8 @@ msgstr "Solo los elementos seleccionados"
 
 #: crates/ui-egui/src/dimtypes.rs:180
 #: crates/ui-egui/src/spots.rs:334
-#: crates/ui-egui/src/standards.rs:536
-#: crates/ui-egui/src/standards.rs:540
+#: crates/ui-egui/src/standards.rs:529
+#: crates/ui-egui/src/standards.rs:533
 msgid "Opaque"
 msgstr "Opaco"
 
@@ -12456,7 +12456,7 @@ msgid "Open"
 msgstr "Abrir"
 
 #: crates/ui-egui/src/dimtypes.rs:131
-#: crates/ui-egui/src/standards.rs:449
+#: crates/ui-egui/src/standards.rs:442
 msgid "Open Arrow"
 msgstr "Flecha abierta"
 
@@ -12608,8 +12608,8 @@ msgid "Order"
 msgstr "Orden"
 
 #: crates/ui-egui/src/dimtypes.rs:121
-#: crates/ui-egui/src/standards.rs:433
-#: crates/ui-egui/src/standards.rs:438
+#: crates/ui-egui/src/standards.rs:426
+#: crates/ui-egui/src/standards.rs:431
 msgid "Ordinate"
 msgstr "Ordenada"
 
@@ -13109,7 +13109,7 @@ msgstr ""
 
 #: crates/ui-egui/src/lineweights.rs:51
 #: crates/ui-egui/src/lineweights.rs:113
-#: crates/ui-egui/src/standards.rs:185
+#: crates/ui-egui/src/standards.rs:178
 #: crates/ui-egui/src/titleblocks.rs:141
 #: crates/ui-egui/src/titleblocks.rs:291
 msgid "Pen"
@@ -14201,15 +14201,15 @@ msgstr "Vista previa"
 msgid "Preview Visibility"
 msgstr "Vista previa de visibilidad"
 
-#: crates/ui-egui/src/standards.rs:663
+#: crates/ui-egui/src/standards.rs:624
 msgid "Preview: levels {}"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:664
+#: crates/ui-egui/src/standards.rs:657
 msgid "Preview: spot elevations {}"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:578
+#: crates/ui-egui/src/standards.rs:571
 msgid "Preview: {}"
 msgstr ""
 
@@ -14304,8 +14304,8 @@ msgstr "Perfil 2: dibuja el perfil en el final del camino, perpendicular a él"
 #: crates/ui-egui/src/parameters.rs:1219
 #: crates/ui-egui/src/parameters.rs:1362
 #: crates/ui-egui/src/parameters.rs:1840
-#: crates/ui-egui/src/standards.rs:258
-#: crates/ui-egui/src/standards.rs:276
+#: crates/ui-egui/src/standards.rs:251
+#: crates/ui-egui/src/standards.rs:269
 #: crates/ui-egui/src/titleblocks.rs:163
 #: crates/ui-egui/src/titleblocks.rs:167
 #: crates/ui-egui/src/titleblocks.rs:561
@@ -14446,7 +14446,7 @@ msgstr ""
 msgid "Projection Patterns"
 msgstr "Patrones de proyección"
 
-#: crates/ui-egui/src/standards.rs:244
+#: crates/ui-egui/src/standards.rs:237
 msgid "Projection Pen"
 msgstr "Pluma de proyección"
 
@@ -15178,7 +15178,7 @@ msgstr ""
 #: crates/ui-egui/src/phasing.rs:554
 #: crates/ui-egui/src/printsets.rs:147
 #: crates/ui-egui/src/publisher.rs:618
-#: crates/ui-egui/src/standards.rs:789
+#: crates/ui-egui/src/standards.rs:830
 #: crates/ui-egui/src/templates.rs:498
 #: crates/ui-egui/src/typeprops.rs:103
 msgid "Rename"
@@ -15987,7 +15987,7 @@ msgstr "Saneamiento y Ventilación"
 #: crates/core/src/commands.rs:293
 #: crates/ui-egui/src/lib.rs:4773
 #: crates/ui-egui/src/publisher.rs:475
-#: crates/ui-egui/src/standards.rs:788
+#: crates/ui-egui/src/standards.rs:829
 msgid "Save"
 msgstr "Guardar"
 
@@ -16046,7 +16046,7 @@ msgstr ""
 msgid "Save as"
 msgstr "Guardar como"
 
-#: crates/ui-egui/src/standards.rs:736
+#: crates/ui-egui/src/standards.rs:774
 msgid "Save as my standard"
 msgstr ""
 
@@ -17592,11 +17592,11 @@ msgstr "Cota de pendiente"
 msgid "Spot Slope: click a floor or a roof in a plan; an arrow points downhill with how steeply its top falls"
 msgstr "Cota de pendiente: haz clic en un piso o una cubierta en una planta; una flecha apunta cuesta abajo con la inclinación de su cara superior"
 
-#: crates/ui-egui/src/standards.rs:631
+#: crates/ui-egui/src/standards.rs:630
 msgid "Spot elevation type name"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:627
+#: crates/ui-egui/src/standards.rs:626
 msgid "Spot elevations owned by this standard"
 msgstr ""
 
@@ -17672,12 +17672,12 @@ msgstr ""
 msgid "Standard Color…"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:706
+#: crates/ui-egui/src/standards.rs:699
 msgid "Standard Preset:"
 msgstr "Conjunto de normas:"
 
-#: crates/ui-egui/src/standards.rs:174
-#: crates/ui-egui/src/standards.rs:745
+#: crates/ui-egui/src/standards.rs:783
+#: crates/ui-egui/src/standards.rs:826
 msgid "Standard name"
 msgstr ""
 
@@ -17714,7 +17714,7 @@ msgstr "Desfase inicial de nivel"
 msgid "Start from a template"
 msgstr "Empezar desde una plantilla"
 
-#: crates/ui-egui/src/standards.rs:749
+#: crates/ui-egui/src/standards.rs:787
 msgid "Start from the project's current settings"
 msgstr ""
 
@@ -18357,7 +18357,7 @@ msgstr "Equipo"
 
 #: crates/core/src/commands.rs:3139
 #: crates/ui-egui/src/lib.rs:6006
-#: crates/ui-egui/src/standards.rs:697
+#: crates/ui-egui/src/standards.rs:690
 msgid "Technical Standards"
 msgstr "Normas técnicas"
 
@@ -18466,7 +18466,7 @@ msgstr "Color del texto"
 #: crates/ui-egui/src/leveltypes.rs:59
 #: crates/ui-egui/src/notes.rs:546
 #: crates/ui-egui/src/spots.rs:314
-#: crates/ui-egui/src/standards.rs:305
+#: crates/ui-egui/src/standards.rs:298
 msgid "Text Font"
 msgstr "Fuente de texto"
 
@@ -18491,7 +18491,7 @@ msgstr "Desfase del texto desde el símbolo"
 #: crates/ui-egui/src/leveltypes.rs:78
 #: crates/ui-egui/src/notes.rs:566
 #: crates/ui-egui/src/spots.rs:303
-#: crates/ui-egui/src/standards.rs:314
+#: crates/ui-egui/src/standards.rs:307
 msgid "Text Size"
 msgstr "Tamaño de texto"
 
@@ -18752,7 +18752,7 @@ msgstr ""
 msgid "The dimension is over-constrained"
 msgstr "La cota tiene un exceso de restricciones"
 
-#: crates/ui-egui/src/standards.rs:582
+#: crates/ui-egui/src/standards.rs:575
 msgid "The dimension type this standard owns: every setting a project dimension type has."
 msgstr ""
 
@@ -18922,10 +18922,6 @@ msgstr ""
 msgid "The name `{}` is already in use."
 msgstr "El nombre `{}` ya está en uso."
 
-#: crates/ui-egui/src/standards.rs:172
-msgid "The name is changed with Rename, and everything that names the standard follows."
-msgstr ""
-
 #: crates/ui-egui/src/settings.rs:791
 msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
 msgstr "El nombre de la planta o del plano de cielo raso en su esquina inferior izquierda. Se dibuja solo en pantalla, y la pestaña de la vista también lo nombra"
@@ -18946,7 +18942,7 @@ msgstr "No se puede barrer a lo largo del camino: {}"
 msgid "The pen each category draws its lines in, seen and cut, in every plan and section. A view's Visibility/Graphics overrides them."
 msgstr "La plumilla con la que cada categoría dibuja sus líneas, en proyección y en corte, en todas las plantas y secciones. La Visibilidad/Gráficos de una vista las reemplaza."
 
-#: crates/ui-egui/src/standards.rs:239
+#: crates/ui-egui/src/standards.rs:232
 msgid "The pen each category draws its lines in, seen and cut. Categories a standard doesn't name stay the project's."
 msgstr ""
 
@@ -19334,7 +19330,7 @@ msgstr "El plano de trabajo debe ser horizontal: un suelo, un techo, una cubiert
 msgid "The zones around a bathtub or shower, their size, the IP rating, and what may be installed in each."
 msgstr "Los volúmenes alrededor de una bañera o ducha, su tamaño, el grado IP, y lo que se puede instalar en cada uno."
 
-#: crates/ui-egui/src/standards.rs:600
+#: crates/ui-egui/src/standards.rs:593
 msgid "Their units, precision, marker and lettering are edited here; Save writes them into the standard and the project."
 msgstr ""
 
@@ -19519,7 +19515,7 @@ msgstr ""
 msgid "This preset keeps its own palettes, panels and profile"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:735
+#: crates/ui-egui/src/standards.rs:773
 msgid "This project differs from {}"
 msgstr ""
 
@@ -19877,8 +19873,8 @@ msgstr "Transparencia"
 
 #: crates/ui-egui/src/dimtypes.rs:180
 #: crates/ui-egui/src/spots.rs:334
-#: crates/ui-egui/src/standards.rs:537
-#: crates/ui-egui/src/standards.rs:541
+#: crates/ui-egui/src/standards.rs:530
+#: crates/ui-egui/src/standards.rs:534
 msgid "Transparent"
 msgstr "Transparente"
 
@@ -20123,7 +20119,11 @@ msgstr "Selector de tipo"
 msgid "Type a name for the preset first."
 msgstr "Escriba primero un nombre para el modelo."
 
-#: crates/ui-egui/src/standards.rs:586
+#: crates/ui-egui/src/standards.rs:828
+msgid "Type a new name, then Rename: everything that names the standard follows."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:579
 msgid "Type name"
 msgstr ""
 
@@ -20262,7 +20262,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:81
 #: crates/ui-egui/src/notes.rs:569
 #: crates/ui-egui/src/spots.rs:300
-#: crates/ui-egui/src/standards.rs:323
+#: crates/ui-egui/src/standards.rs:316
 msgid "Underline"
 msgstr "Subrayado"
 
@@ -20450,14 +20450,14 @@ msgid "Up"
 msgstr "Arriba"
 
 #: crates/ui-egui/src/dimtypes.rs:186
-#: crates/ui-egui/src/standards.rs:549
-#: crates/ui-egui/src/standards.rs:553
+#: crates/ui-egui/src/standards.rs:542
+#: crates/ui-egui/src/standards.rs:546
 msgid "Up, then Left"
 msgstr "Arriba, después izquierda"
 
 #: crates/ui-egui/src/dimtypes.rs:186
-#: crates/ui-egui/src/standards.rs:550
-#: crates/ui-egui/src/standards.rs:554
+#: crates/ui-egui/src/standards.rs:543
+#: crates/ui-egui/src/standards.rs:547
 msgid "Up, then Right"
 msgstr "Arriba, después derecha"
 
@@ -21100,7 +21100,7 @@ msgstr "Lo que una vista omite sigue en el modelo, sus tablas y el IFC."
 msgid "What detail lines draw in: a pen, a colour and a line pattern."
 msgstr "Con qué se dibujan las líneas de detalle: una pluma, un color y un patrón de línea."
 
-#: crates/ui-egui/src/standards.rs:181
+#: crates/ui-egui/src/standards.rs:174
 msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
 msgstr ""
 
@@ -21250,7 +21250,7 @@ msgstr "Ancho"
 #: crates/ui-egui/src/leveltypes.rs:82
 #: crates/ui-egui/src/notes.rs:570
 #: crates/ui-egui/src/spots.rs:299
-#: crates/ui-egui/src/standards.rs:326
+#: crates/ui-egui/src/standards.rs:319
 #: crates/ui-egui/src/titleblocks.rs:540
 msgid "Width Factor"
 msgstr "Factor de anchura"
@@ -21757,8 +21757,8 @@ msgstr ""
 msgid "add point: `{}` is not {}"
 msgstr "añadir punto: `{}` no es {}"
 
-#: crates/ui-egui/src/standards.rs:622
-#: crates/ui-egui/src/standards.rs:649
+#: crates/ui-egui/src/standards.rs:615
+#: crates/ui-egui/src/standards.rs:648
 msgid "adopted"
 msgstr ""
 
@@ -24986,3 +24986,6 @@ msgstr "Superior"
 #: crates/ui-egui/src/standards.rs:94
 #~ msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections."
 #~ msgstr "• Ancho / Grueso (0,50 mm — 0,70 mm): Muros cortados y secciones estructurales."
+#: crates/ui-egui/src/standards.rs:172
+#~ msgid "The name is changed with Rename, and everything that names the standard follows."
+#~ msgstr ""

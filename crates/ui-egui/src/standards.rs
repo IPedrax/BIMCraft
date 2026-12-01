@@ -7,7 +7,7 @@ use bimcraft_core::elevation_types::{LevelSymbol, LevelType, SpotElevationSymbol
 use bimcraft_core::model::Model;
 use bimcraft_core::standards::{ProjectionMethod, StandardDefinition, TechnicalStandard};
 use bimcraft_core::units::Units;
-use egui::{Align, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, TextEdit, Ui};
+use egui::{Align, ComboBox, Context, DragValue, Grid, Id as UiId, Key, Layout, RichText, ScrollArea, TextEdit, Ui};
 use serde_json::{Value, json};
 
 use crate::BimApp;
@@ -106,7 +106,7 @@ fn text_field(ui: &mut Ui, label: &str, value: &mut String, editable: bool) {
     ui.add_enabled(editable, TextEdit::singleline(value).desired_width(f32::INFINITY));
 }
 
-fn overview_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, rename: &mut String) {
+fn overview_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool) {
     ui.label(RichText::new(&def.name).strong());
     if let Some(base) = &def.base {
         let based = match (&base.builtin, &base.custom) {
@@ -167,13 +167,6 @@ fn overview_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, renam
     let r = ui.add_enabled(editable, TextEdit::multiline(&mut references).desired_width(f32::INFINITY).desired_rows(4));
     if r.changed() {
         def.references = references.lines().map(str::trim).filter(|line| !line.is_empty()).map(String::from).collect();
-    }
-    if editable {
-        ui.label(t("The name is changed with Rename, and everything that names the standard follows."));
-        ui.horizontal(|ui| {
-            ui.label(t("Standard name"));
-            ui.add(TextEdit::singleline(rename).desired_width(220.0));
-        });
     }
 }
 
@@ -574,7 +567,7 @@ fn dimension_type_fields(ui: &mut Ui, name: &str, dim: &mut DimensionType, fonts
 }
 
 fn dimension_preview(ui: &mut Ui, m: &Model, _dim: &DimensionType) {
-    let values = [2500.0, 3600.0, 4500.0].map(|mm| m.length(mm)).join("   ");
+    let values = [-2500.0, 0.0, 3600.0].map(|mm| m.length(mm)).join("   ");
     ui.label(tf("Preview: {}", &[&values]));
 }
 
@@ -623,6 +616,12 @@ fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: 
         let salt = format!("level-{name}");
         ui.collapsing(label, |ui| level_type_fields(ui, &salt, head, fonts));
     }
+    let level_signs = bimcraft_core::elevation_types::level_signs(m);
+    let levels = match def.adopted_level_head() {
+        Some((_, head)) => [-450.0, 0.0, 3600.0].map(|z| head.format().text(z, m.units, m.decimals, &level_signs)).join("   "),
+        None => String::new(),
+    };
+    ui.label(tf("Preview: levels {}", &[&levels]));
     ui.add_space(6.0);
     ui.label(RichText::new(t("Spot elevations owned by this standard")).strong());
     let mut adopted_spot = def.adopted_spot_elevation().map(|(name, _)| name.clone());
@@ -650,17 +649,11 @@ fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: 
         let salt = format!("spot-{name}");
         ui.collapsing(label, |ui| spot_type_fields(ui, &salt, spot, fonts));
     }
-    let level_signs = bimcraft_core::elevation_types::level_signs(m);
     let spot_signs = bimcraft_core::elevation_types::spot_signs(m);
-    let levels = match def.adopted_level_head() {
-        Some((_, head)) => [0.0, 3600.0].map(|z| head.format().text(z, m.units, m.decimals, &level_signs)).join("   "),
-        None => String::new(),
-    };
     let spots = match def.adopted_spot_elevation() {
-        Some((_, spot)) => [0.0, 3600.0].map(|z| spot.format().text(z, m.units, m.decimals, &spot_signs)).join("   "),
+        Some((_, spot)) => [-450.0, 0.0, 3600.0].map(|z| spot.format().text(z, m.units, m.decimals, &spot_signs)).join("   "),
         None => String::new(),
     };
-    ui.label(tf("Preview: levels {}", &[&levels]));
     ui.label(tf("Preview: spot elevations {}", &[&spots]));
 }
 
@@ -704,23 +697,68 @@ impl BimApp {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(t("Standard Preset:")).strong());
-                    ComboBox::from_id_salt("standards-selector").selected_text(shown.name.clone()).width(320.0).show_ui(ui, |ui| {
-                        for std in TechnicalStandard::ALL {
-                            if ui.selectable_label(d.selected == std && d.selected_custom.is_none(), std.label()).clicked() {
-                                d.selected = std;
-                                d.selected_custom = None;
-                                d.base_shown = std;
+                    let selector = ComboBox::from_id_salt("standards-selector")
+                        .selected_text(shown.name.clone())
+                        .width(320.0)
+                        .show_ui(ui, |ui| {
+                            for std in TechnicalStandard::ALL {
+                                if ui.selectable_label(d.selected == std && d.selected_custom.is_none(), std.label()).clicked() {
+                                    d.selected = std;
+                                    d.selected_custom = None;
+                                    d.base_shown = std;
+                                }
                             }
-                        }
-                        for (name, definition) in &m.standards {
-                            let chosen = d.selected_custom.as_ref() == Some(name);
-                            if ui.selectable_label(chosen, format!("{} ({})", definition.name, t("Custom"))).clicked() {
-                                d.selected = definition.base_builtin().unwrap_or(TechnicalStandard::Iso);
+                            for (name, definition) in &m.standards {
+                                let chosen = d.selected_custom.as_ref() == Some(name);
+                                if ui.selectable_label(chosen, format!("{} ({})", definition.name, t("Custom"))).clicked() {
+                                    d.selected = definition.base_builtin().unwrap_or(TechnicalStandard::Iso);
+                                    d.selected_custom = Some(name.clone());
+                                    d.base_shown = d.selected;
+                                }
+                            }
+                        });
+                    // With the preset selector focused, Up and Down walk the presets: the open tab stays as it is.
+                    if selector.response.clicked() {
+                        selector.response.request_focus();
+                    }
+                    if selector.response.has_focus() && !ui.ctx().egui_wants_keyboard_input() {
+                        let step = ui.input(|i| {
+                            if i.key_pressed(Key::ArrowDown) {
+                                Some(1)
+                            } else if i.key_pressed(Key::ArrowUp) {
+                                Some(-1)
+                            } else {
+                                None
+                            }
+                        });
+                        if let Some(step) = step {
+                            let presets: Vec<(Option<TechnicalStandard>, Option<String>)> = TechnicalStandard::ALL
+                                .iter()
+                                .map(|std| (Some(*std), None))
+                                .chain(m.standards.keys().map(|name| (None, Some(name.clone()))))
+                                .collect();
+                            let current = if let Some(name) = &d.selected_custom {
+                                presets.iter().position(|(_, custom)| custom.as_deref() == Some(name.as_str()))
+                            } else {
+                                presets.iter().position(|(builtin, _)| *builtin == Some(d.selected))
+                            };
+                            let next = match current {
+                                Some(index) if !presets.is_empty() => {
+                                    (index as i32 + step).rem_euclid(presets.len() as i32) as usize
+                                }
+                                _ => 0,
+                            };
+                            if let Some((Some(std), _)) = presets.get(next) {
+                                d.selected = *std;
+                                d.selected_custom = None;
+                                d.base_shown = *std;
+                            } else if let Some((_, Some(name))) = presets.get(next) {
+                                d.selected = m.standards.get(name).and_then(|d| d.base_builtin()).unwrap_or(TechnicalStandard::Iso);
                                 d.selected_custom = Some(name.clone());
                                 d.base_shown = d.selected;
                             }
                         }
-                    });
+                    }
                     if active {
                         ui.label(RichText::new(t("Active")).strong());
                     }
@@ -767,7 +805,7 @@ impl BimApp {
 
                 ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                     ui.add_enabled_ui(editable, |ui| match d.tab {
-                        0 => overview_tab(ui, &mut shown, editable, &mut d.rename),
+                        0 => overview_tab(ui, &mut shown, editable),
                         1 => line_weights_tab(ui, &mut shown, editable, m.units),
                         2 => sheets_tab(ui, &mut shown, editable),
                         3 => object_styles_tab(ui, &mut shown, editable),
@@ -785,6 +823,9 @@ impl BimApp {
                 });
                 if editable {
                     ui.horizontal(|ui| {
+                        ui.label(t("Standard name"));
+                        ui.add(TextEdit::singleline(&mut d.rename).desired_width(220.0))
+                            .on_hover_text(t("Type a new name, then Rename: everything that names the standard follows."));
                         save = ui.button(t("Save")).clicked();
                         rename = ui.button(t("Rename")).clicked();
                         delete = ui.button(t("Delete")).clicked();
@@ -892,6 +933,7 @@ impl BimApp {
                         let to = d.rename.trim().to_string();
                         d.selected_custom = Some(to.clone());
                         d.loaded = Some(to.clone());
+                        d.rename = to.clone();
                         d.draft = self.session.model.standards.get(&to).cloned();
                         d.error = None;
                     }
@@ -992,7 +1034,7 @@ impl BimApp {
                 }
             }
         }
-        if cancel || r.should_close() {
+        if cancel || r.should_close() || r.escape_anywhere() {
             return;
         }
         self.standards_dialog = Some(d);

@@ -786,7 +786,9 @@ adopted level head and spot elevation come in and every level and spot elevation
 dimension, level or spot type with a message saying to change the standard or turn it off; off, they are the project's again.
 The Dimensions & Annotations tab edits the standard's dimension type with every setting a project dimension type has (and its
 name), its adopted level head and spot elevation (and their names), each in a collapsible list, with a preview of the numbers each
-draws.
+draws. The previews show a negative, a zero and a positive value. With the preset selector focused, Up and Down walk the presets
+without changing the open tab; Escape closes the dialog and drops its unsaved edits, as Cancel does. Delete on the active standard
+first switches to the one it is based on, then deletes it; a standard another is based on is still refused.
 
 The window is on one project, the `uid` of the model it was built on (`BimApp::project`): a model of another `uid` in the session's place (a script's or an embedder's
 New or Open; the control port turns an agent's away, `bridge::REFUSED`) starts the window over (`reopened`), so a sketch or a dialog's draft of the old project cannot be
