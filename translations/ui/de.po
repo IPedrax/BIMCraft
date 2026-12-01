@@ -23,7 +23,7 @@ msgstr ""
 msgid "\"{}\" needs a modifier or a second key"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:322
+#: crates/ui-egui/src/editor/types_dialog.rs:328
 msgid "(default)"
 msgstr "(Vorgabe)"
 
@@ -35,8 +35,9 @@ msgstr "(Vorgabe)"
 #: crates/ui-egui/src/editor/extrusion.rs:248
 #: crates/ui-egui/src/editor/sketch.rs:1947
 #: crates/ui-egui/src/editor/sketch.rs:1950
-#: crates/ui-egui/src/editor/types_dialog.rs:330
-#: crates/ui-egui/src/editor/types_dialog.rs:618
+#: crates/ui-egui/src/editor/types_dialog.rs:336
+#: crates/ui-egui/src/editor/types_dialog.rs:581
+#: crates/ui-egui/src/editor/types_dialog.rs:656
 #: crates/ui-egui/src/editor.rs:1063
 #: crates/ui-egui/src/editor.rs:1066
 #: crates/ui-egui/src/filter.rs:58
@@ -288,7 +289,7 @@ msgstr ""
 msgid "A direction from the last point sticks to multiples of this angle, from east and from the line before; a dashed guide shows it"
 msgstr "Eine Richtung vom letzten Punkt rastet auf Vielfachen dieses Winkels ein, von Osten und von der vorigen Linie aus; eine gestrichelte Führungslinie zeigt sie"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:209
+#: crates/ui-egui/src/editor/types_dialog.rs:215
 msgid "A door or a window needs lengths named Width and Height; its formulas can read Wall Thickness, the wall's."
 msgstr "Eine Tür oder ein Fenster braucht Längen mit den Namen Breite und Höhe; ihre Formeln können Wanddicke lesen, die der Wand."
 
@@ -304,7 +305,7 @@ msgstr "Eine Familiendatei zum Bearbeiten."
 msgid "A family has one level, Ref. Level, which what is copied is on already: use Aligned to Same Place."
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:681
+#: crates/ui-egui/src/editor/types_dialog.rs:735
 msgid "A family type parameter needs the category of the families whose types it picks."
 msgstr "Ein Familientyp-Parameter braucht die Kategorie der Familien, deren Typen er auswählt."
 
@@ -422,7 +423,7 @@ msgstr ""
 msgid "A new sheet, with a title block"
 msgstr "Ein neuer Plan mit Schriftfeld"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:238
+#: crates/ui-egui/src/editor/types_dialog.rs:244
 msgid "A new type, a copy of the type shown"
 msgstr "Ein neuer Typ, eine Kopie des angezeigten Typs"
 
@@ -435,7 +436,7 @@ msgstr ""
 msgid "A number of {} the move would change is worked out by a formula: change it in Family Types."
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:675
+#: crates/ui-egui/src/editor/types_dialog.rs:729
 msgid "A parameter needs a name."
 msgstr "Ein Parameter braucht einen Namen."
 
@@ -530,7 +531,7 @@ msgstr ""
 msgid "A text names a field as {KEY}. A project field has one value for every sheet; a sheet field, each sheet's own, filled in under Properties. The automatic fields need no definition:"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:518
+#: crates/ui-egui/src/editor/types_dialog.rs:526
 msgid "A type needs a name."
 msgstr "Ein Typ braucht einen Namen."
 
@@ -1665,7 +1666,7 @@ msgstr ""
 msgid "As the units show"
 msgstr "Wie die Einheiten anzeigen"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:474
+#: crates/ui-egui/src/editor/types_dialog.rs:482
 #: crates/ui-egui/src/properties.rs:4809
 msgid "Ascending"
 msgstr "Aufsteigend"
@@ -2545,8 +2546,8 @@ msgstr "Kamera: den Augpunkt anklicken, dann das Ziel: eine perspektivische 3D-A
 #: crates/ui-egui/src/editor/purge.rs:75
 #: crates/ui-egui/src/editor/selection.rs:204
 #: crates/ui-egui/src/editor/selection.rs:245
-#: crates/ui-egui/src/editor/types_dialog.rs:506
-#: crates/ui-egui/src/editor/types_dialog.rs:654
+#: crates/ui-egui/src/editor/types_dialog.rs:514
+#: crates/ui-egui/src/editor/types_dialog.rs:692
 #: crates/ui-egui/src/editor/visibility.rs:108
 #: crates/ui-egui/src/editor/work_plane.rs:237
 #: crates/ui-egui/src/editor/work_plane.rs:287
@@ -2729,7 +2730,7 @@ msgstr ""
 msgid "Category name search:"
 msgstr "Kategoriename suchen:"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:617
+#: crates/ui-egui/src/editor/types_dialog.rs:655
 #: crates/ui-egui/src/editor.rs:1426
 #: crates/ui-egui/src/properties.rs:4550
 msgid "Category:"
@@ -5360,7 +5361,7 @@ msgstr ""
 msgid "Delete Option"
 msgstr "Option löschen"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:456
+#: crates/ui-egui/src/editor/types_dialog.rs:464
 msgid "Delete Parameter"
 msgstr "Parameter löschen"
 
@@ -5390,7 +5391,7 @@ msgid "Delete Them Too"
 msgstr ""
 
 #: crates/core/src/commands.rs:2950
-#: crates/ui-egui/src/editor/types_dialog.rs:245
+#: crates/ui-egui/src/editor/types_dialog.rs:251
 msgid "Delete Type"
 msgstr "Typ löschen"
 
@@ -5509,7 +5510,7 @@ msgstr "Tiefe"
 msgid "Depth (mm)"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:477
+#: crates/ui-egui/src/editor/types_dialog.rs:485
 #: crates/ui-egui/src/properties.rs:4809
 msgid "Descending"
 msgstr "Absteigend"
@@ -5705,6 +5706,7 @@ msgstr ""
 msgid "Dictionary in use"
 msgstr ""
 
+#: crates/ui-egui/src/editor/types_dialog.rs:580
 #: crates/ui-egui/src/parameters.rs:1568
 msgid "Dictionary:"
 msgstr ""
@@ -6422,7 +6424,7 @@ msgstr "Option bearbeiten"
 msgid "Edit Option: new elements are made in this option, and the view on screen shows it"
 msgstr "Option bearbeiten: neue Elemente entstehen in dieser Option, und die Ansicht auf dem Bildschirm zeigt sie"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:436
+#: crates/ui-egui/src/editor/types_dialog.rs:443
 msgid "Edit Parameter"
 msgstr "Parameter bearbeiten"
 
@@ -7173,7 +7175,7 @@ msgstr "Familiendokument: {}"
 msgid "Family name"
 msgstr "Familienname"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:553
+#: crates/ui-egui/src/editor/types_dialog.rs:572
 msgid "Family parameter"
 msgstr "Familienparameter"
 
@@ -7883,7 +7885,7 @@ msgstr "Volumenkörper"
 msgid "Forms and Host"
 msgstr "Volumenkörper und Basiselement"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:262
+#: crates/ui-egui/src/editor/types_dialog.rs:268
 #: crates/ui-egui/src/parameters.rs:1343
 #: crates/ui-egui/src/parameters.rs:1429
 #: crates/ui-egui/src/properties.rs:4736
@@ -8284,7 +8286,7 @@ msgstr ""
 msgid "Group of {}"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:629
+#: crates/ui-egui/src/editor/types_dialog.rs:667
 msgid "Group parameter under:"
 msgstr "Parameter gruppieren unter:"
 
@@ -9104,7 +9106,7 @@ msgstr "BIMCraft {} wird installiert…"
 
 #: crates/ui-egui/src/adaptive_editor.rs:725
 #: crates/ui-egui/src/editor/dimensions.rs:1050
-#: crates/ui-egui/src/editor/types_dialog.rs:591
+#: crates/ui-egui/src/editor/types_dialog.rs:629
 #: crates/ui-egui/src/parameters.rs:58
 #: crates/ui-egui/src/parameters.rs:1444
 msgid "Instance"
@@ -10245,8 +10247,8 @@ msgid "Locations"
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:1644
-#: crates/ui-egui/src/editor/types_dialog.rs:262
-#: crates/ui-egui/src/editor/types_dialog.rs:376
+#: crates/ui-egui/src/editor/types_dialog.rs:268
+#: crates/ui-egui/src/editor/types_dialog.rs:382
 msgid "Lock"
 msgstr "Sperren"
 
@@ -10279,7 +10281,7 @@ msgstr ""
 msgid "Lock: each line picked is locked to what it was picked from, as Align's padlock locks it"
 msgstr "Sperren: jede gewählte Linie wird an das gesperrt, woraus sie gewählt wurde, wie das Schloss von Ausrichten sie sperrt"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:24
+#: crates/ui-egui/src/editor/types_dialog.rs:26
 msgid "Lock: the dimensions this parameter labels keep its value when planes are dragged"
 msgstr "Sperren: die Bemaßungen, die dieser Parameter beschriftet, behalten seinen Wert, wenn Ebenen gezogen werden"
 
@@ -11238,7 +11240,7 @@ msgid "Move Adaptive Point"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1316
-#: crates/ui-egui/src/editor/types_dialog.rs:471
+#: crates/ui-egui/src/editor/types_dialog.rs:479
 #: crates/ui-egui/src/project_templates.rs:308
 #: crates/ui-egui/src/properties.rs:4701
 msgid "Move Down"
@@ -11253,7 +11255,7 @@ msgid "Move Underlay: click where that point goes"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1313
-#: crates/ui-egui/src/editor/types_dialog.rs:468
+#: crates/ui-egui/src/editor/types_dialog.rs:476
 #: crates/ui-egui/src/project_templates.rs:308
 #: crates/ui-egui/src/properties.rs:4694
 msgid "Move Up"
@@ -11399,7 +11401,7 @@ msgstr "NICHT UMSCHLOSSEN"
 #: crates/ui-egui/src/editor/dimensions.rs:1044
 #: crates/ui-egui/src/editor/document.rs:1080
 #: crates/ui-egui/src/editor/selection.rs:275
-#: crates/ui-egui/src/editor/types_dialog.rs:493
+#: crates/ui-egui/src/editor/types_dialog.rs:501
 #: crates/ui-egui/src/editor/work_plane.rs:211
 #: crates/ui-egui/src/electrical.rs:296
 #: crates/ui-egui/src/electrical.rs:347
@@ -11435,8 +11437,8 @@ msgid "Name of {}"
 msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:719
-#: crates/ui-egui/src/editor/types_dialog.rs:496
-#: crates/ui-egui/src/editor/types_dialog.rs:583
+#: crates/ui-egui/src/editor/types_dialog.rs:504
+#: crates/ui-egui/src/editor/types_dialog.rs:621
 #: crates/ui-egui/src/editor/work_plane.rs:196
 #: crates/ui-egui/src/electrical.rs:420
 #: crates/ui-egui/src/lib.rs:6973
@@ -11518,7 +11520,7 @@ msgid "New Location"
 msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:752
-#: crates/ui-egui/src/editor/types_dialog.rs:418
+#: crates/ui-egui/src/editor/types_dialog.rs:424
 msgid "New Parameter"
 msgstr "Neuer Parameter"
 
@@ -11557,7 +11559,7 @@ msgstr "Neues Set"
 msgid "New Style"
 msgstr "Neuer Stil"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:238
+#: crates/ui-egui/src/editor/types_dialog.rs:244
 msgid "New Type"
 msgstr "Neuer Typ"
 
@@ -12050,7 +12052,7 @@ msgstr "Nichts ist ungenutzt."
 
 #: crates/ui-egui/src/browser.rs:342
 #: crates/ui-egui/src/editor/document.rs:2225
-#: crates/ui-egui/src/editor/types_dialog.rs:294
+#: crates/ui-egui/src/editor/types_dialog.rs:300
 msgid "Nothing matches the search."
 msgstr "Keine Treffer für die Suche."
 
@@ -12156,8 +12158,8 @@ msgstr ""
 #: crates/ui-egui/src/editor/purge.rs:76
 #: crates/ui-egui/src/editor/selection.rs:205
 #: crates/ui-egui/src/editor/selection.rs:246
-#: crates/ui-egui/src/editor/types_dialog.rs:507
-#: crates/ui-egui/src/editor/types_dialog.rs:655
+#: crates/ui-egui/src/editor/types_dialog.rs:515
+#: crates/ui-egui/src/editor/types_dialog.rs:693
 #: crates/ui-egui/src/editor/visibility.rs:109
 #: crates/ui-egui/src/editor/work_plane.rs:238
 #: crates/ui-egui/src/editor.rs:1441
@@ -12347,7 +12349,7 @@ msgstr "Nur eine Bemaßung mit einem Segment kann beschriftet werden."
 msgid "Only a dimension of one segment takes a value."
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:25
+#: crates/ui-egui/src/editor/types_dialog.rs:27
 msgid "Only a parameter that labels a dimension, and that no formula works out, can be locked."
 msgstr "Nur ein Parameter, der eine Bemaßung beschriftet und von keiner Formel berechnet wird, kann gesperrt werden."
 
@@ -12519,7 +12521,7 @@ msgstr "Optionssatz:"
 msgid "Options:"
 msgstr "Optionen:"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:640
+#: crates/ui-egui/src/editor/types_dialog.rs:678
 msgid "Or a heading of its own:"
 msgstr ""
 
@@ -12839,7 +12841,7 @@ msgid "Parallel lines at an angle and a spacing, crosshatched or not"
 msgstr "Parallele Linien mit Winkel und Abstand, gekreuzt oder nicht"
 
 #: crates/ui-egui/src/editor/document.rs:2173
-#: crates/ui-egui/src/editor/types_dialog.rs:262
+#: crates/ui-egui/src/editor/types_dialog.rs:268
 #: crates/ui-egui/src/parameters.rs:770
 #: crates/ui-egui/src/parameters.rs:1208
 #: crates/ui-egui/src/parameters.rs:1641
@@ -12856,7 +12858,7 @@ msgstr ""
 msgid "Parameter Dictionary"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:369
+#: crates/ui-egui/src/editor/types_dialog.rs:375
 msgid "Parameter Formula"
 msgstr "Parameterformel"
 
@@ -12871,11 +12873,11 @@ msgstr "Parametername"
 
 #: crates/ui-egui/src/adaptive_editor.rs:714
 #: crates/ui-egui/src/editor/dimensions.rs:1041
-#: crates/ui-egui/src/editor/types_dialog.rs:549
+#: crates/ui-egui/src/editor/types_dialog.rs:568
 msgid "Parameter Properties"
 msgstr "Parametereigenschaften"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:325
+#: crates/ui-egui/src/editor/types_dialog.rs:331
 msgid "Parameter Value"
 msgstr "Parameterwert"
 
@@ -12883,7 +12885,7 @@ msgstr "Parameterwert"
 msgid "Parameter type: {}"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:566
+#: crates/ui-egui/src/editor/types_dialog.rs:601
 msgid "Parameter:"
 msgstr "Parameter:"
 
@@ -12991,6 +12993,7 @@ msgid "Patch Panels"
 msgstr "Patchpanels"
 
 #: crates/ui-egui/src/editor/extrusion.rs:205
+#: crates/ui-egui/src/editor/types_dialog.rs:593
 msgid "Path"
 msgstr "Pfad"
 
@@ -13271,7 +13274,7 @@ msgstr "Linie auswählen: eine Referenzlinie in der Ansicht anklicken."
 msgid "Pick a map system first: latitude and longitude reach the grid through it."
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:678
+#: crates/ui-egui/src/editor/types_dialog.rs:732
 msgid "Pick a parameter of the shared parameters file."
 msgstr "Einen Parameter aus der Datei für gemeinsam genutzte Parameter wählen."
 
@@ -14619,7 +14622,7 @@ msgstr ""
 msgid "Reading the project"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:594
+#: crates/ui-egui/src/editor/types_dialog.rs:632
 msgid "Reads a dimension and never drives one: a length or an angle"
 msgstr "Liest eine Bemaßung und steuert nie eine: eine Länge oder einen Winkel"
 
@@ -15107,7 +15110,7 @@ msgid "Rename Set"
 msgstr "Satz umbenennen"
 
 #: crates/core/src/commands.rs:2960
-#: crates/ui-egui/src/editor/types_dialog.rs:242
+#: crates/ui-egui/src/editor/types_dialog.rs:248
 msgid "Rename Type"
 msgstr "Typ umbenennen"
 
@@ -15221,7 +15224,7 @@ msgid "Replaying instance {} with its exact parameters and placement"
 msgstr ""
 
 #: crates/ui-egui/src/editor/dimensions.rs:1054
-#: crates/ui-egui/src/editor/types_dialog.rs:593
+#: crates/ui-egui/src/editor/types_dialog.rs:631
 msgid "Reporting Parameter"
 msgstr "Berichtsparameter"
 
@@ -16185,7 +16188,7 @@ msgstr "Schriften suchen"
 msgid "Search materials"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:204
+#: crates/ui-egui/src/editor/types_dialog.rs:210
 #: crates/ui-egui/src/parameters.rs:1290
 msgid "Search parameters"
 msgstr "Parameter suchen"
@@ -16205,7 +16208,7 @@ msgstr ""
 
 #: crates/ui-egui/src/browser.rs:319
 #: crates/ui-egui/src/editor/document.rs:2156
-#: crates/ui-egui/src/editor/types_dialog.rs:205
+#: crates/ui-egui/src/editor/types_dialog.rs:211
 #: crates/ui-egui/src/printsets.rs:169
 #: crates/ui-egui/src/publisher.rs:884
 #: crates/ui-egui/src/shortcuts.rs:3054
@@ -16635,14 +16638,10 @@ msgstr ""
 msgid "Shared coordinates"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:554
-#: crates/ui-egui/src/editor/types_dialog.rs:567
+#: crates/ui-egui/src/editor/types_dialog.rs:573
+#: crates/ui-egui/src/editor/types_dialog.rs:602
 msgid "Shared parameter"
 msgstr "Gemeinsam genutzter Parameter"
-
-#: crates/ui-egui/src/editor/types_dialog.rs:558
-msgid "Shared parameters file:"
-msgstr "Datei für gemeinsam genutzte Parameter:"
 
 #: crates/ui-egui/src/parameters.rs:876
 #: crates/ui-egui/src/parameters.rs:1363
@@ -17268,11 +17267,11 @@ msgstr ""
 msgid "Sort by:"
 msgstr "Sortieren nach:"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:474
+#: crates/ui-egui/src/editor/types_dialog.rs:482
 msgid "Sort each group's parameters by name, A to Z"
 msgstr "Die Parameter jeder Gruppe nach Namen sortieren, von A bis Z"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:477
+#: crates/ui-egui/src/editor/types_dialog.rs:485
 msgid "Sort each group's parameters by name, Z to A"
 msgstr "Die Parameter jeder Gruppe nach Namen sortieren, von Z bis A"
 
@@ -18599,11 +18598,11 @@ msgid "The family document was closed before the load finished: nothing was load
 msgstr "Das Familiendokument wurde geschlossen, bevor das Laden abgeschlossen war: nichts wurde geladen."
 
 #: crates/ui-egui/src/adaptive_editor.rs:734
-#: crates/ui-egui/src/editor/types_dialog.rs:684
+#: crates/ui-egui/src/editor/types_dialog.rs:738
 msgid "The family has a parameter named {} already."
 msgstr "Die Familie hat bereits einen Parameter namens {}."
 
-#: crates/ui-egui/src/editor/types_dialog.rs:520
+#: crates/ui-egui/src/editor/types_dialog.rs:528
 msgid "The family has a type named {} already."
 msgstr "Die Familie hat bereits einen Typ namens {}."
 
@@ -18676,7 +18675,7 @@ msgstr "Der Schlüssel bleibt auf diesem Computer: Die Anfrage wird von hier ges
 msgid "The kinds of wire, by material and insulation, and the current each size carries."
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:247
+#: crates/ui-egui/src/editor/types_dialog.rs:253
 msgid "The last type can't be deleted: a family needs a type to place."
 msgstr "Der letzte Typ kann nicht gelöscht werden: Eine Familie braucht einen Typ zum Platzieren."
 
@@ -19854,7 +19853,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/dimensions.rs:1049
 #: crates/ui-egui/src/editor/nested.rs:278
 #: crates/ui-egui/src/editor/nested.rs:459
-#: crates/ui-egui/src/editor/types_dialog.rs:590
+#: crates/ui-egui/src/editor/types_dialog.rs:628
 #: crates/ui-egui/src/parameters.rs:59
 #: crates/ui-egui/src/parameters.rs:1444
 #: crates/ui-egui/src/properties.rs:4754
@@ -19865,7 +19864,7 @@ msgstr "Typ"
 msgid "Type Category from"
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:232
+#: crates/ui-egui/src/editor/types_dialog.rs:238
 msgid "Type Name"
 msgstr "Typname"
 
@@ -19895,7 +19894,7 @@ msgstr "Typenauswahl"
 msgid "Type a name for the preset first."
 msgstr "Zuerst einen Namen für die Voreinstellung eingeben."
 
-#: crates/ui-egui/src/editor/types_dialog.rs:229
+#: crates/ui-egui/src/editor/types_dialog.rs:235
 msgid "Type name:"
 msgstr "Typname:"
 
@@ -19908,7 +19907,7 @@ msgid "Type of Parameter"
 msgstr "Parametertyp"
 
 #: crates/ui-egui/src/adaptive_editor.rs:728
-#: crates/ui-egui/src/editor/types_dialog.rs:598
+#: crates/ui-egui/src/editor/types_dialog.rs:636
 msgid "Type of Parameter:"
 msgstr "Parametertyp:"
 
@@ -20312,7 +20311,7 @@ msgstr ""
 #: crates/ui-egui/src/codes.rs:1159
 #: crates/ui-egui/src/editor/document.rs:2174
 #: crates/ui-egui/src/editor/sketch_dims.rs:471
-#: crates/ui-egui/src/editor/types_dialog.rs:262
+#: crates/ui-egui/src/editor/types_dialog.rs:268
 #: crates/ui-egui/src/parameters.rs:1342
 #: crates/ui-egui/src/templates.rs:567
 #: crates/ui-egui/src/titleblocks.rs:155
@@ -22133,7 +22132,7 @@ msgstr ""
 msgid "the family has no form {}"
 msgstr "die Familie hat keinen Körper {}"
 
-#: crates/ui-egui/src/editor/types_dialog.rs:705
+#: crates/ui-egui/src/editor/types_dialog.rs:759
 msgid "the family has no parameter `{}`"
 msgstr "die Familie hat keinen Parameter `{}`"
 
@@ -22416,7 +22415,7 @@ msgstr ""
 msgid "{} bindings read; {} errors."
 msgstr ""
 
-#: crates/ui-egui/src/editor/types_dialog.rs:464
+#: crates/ui-egui/src/editor/types_dialog.rs:472
 msgid "{} can't be deleted: {}"
 msgstr "{} kann nicht gelöscht werden: {}"
 
@@ -24482,3 +24481,6 @@ msgstr "Oben"
 #: crates/ui-egui/src/dock.rs:930
 #~ msgid "Plugin panel"
 #~ msgstr ""
+#: crates/ui-egui/src/editor/types_dialog.rs:558
+#~ msgid "Shared parameters file:"
+#~ msgstr "Datei für gemeinsam genutzte Parameter:"
