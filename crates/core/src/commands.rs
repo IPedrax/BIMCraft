@@ -1609,7 +1609,8 @@ other_files(
          drawings mark a level), `symbol_size` (5), and its text's `font` (BIMCraft Lettering), `text_size` (2.5), `bold`, \
          `italic`, `underline`, `width_factor` (1) and `text_color`. A new one starts as `like` says, else as the default. A \
          project starts with `Spot Elevation`. `rename` renames it, its spot elevations following; `delete` takes it away \
-         while none is of it. Without `name`, it lists every type and the system's fonts",
+         while none is of it. Without `name`, it lists every type and the system's fonts. Under a built-in technical standard \
+         its spot elevation types are read-only: `custom_standard` makes a copy",
         spot_elevation_type,
     ),
     edit(
@@ -1621,7 +1622,8 @@ other_files(
          `show_name` (true), `symbol` none|triangle|circle, `symbol_size` (5), and its text's `font` (BIMCraft Lettering), \
          `text_size` (2.5), `bold`, `italic`, `underline`, `width_factor` (1) and `text_color`. A new one starts as `like` says, else as \
          the default. A project starts with `Level Head`. `rename` renames it, its levels following; `delete` takes it away \
-         while no level is of it. Without `name`, it lists every type and the system's fonts",
+         while no level is of it. Without `name`, it lists every type and the system's fonts. Under a built-in technical \
+         standard its level types are read-only: `custom_standard` makes a copy",
         level_type,
     ),
     edit(
@@ -3013,7 +3015,8 @@ other_files(
          gives the 16 pens that dimensions, tags, text, grids, levels and marks draw in, at any scale. Each width is 0.01 to \
          20 mm; pen 0 is always a hairline. `reset` goes back to what a project in its units starts with (the model's pens \
          wider at finer scales; at 1 : 100, pen 4 is 0.18 mm and pen 10 0.35 mm). Without any, it says what they are, each \
-         scale named as the project's units name it, and `own` whether the project has set them",
+         scale named as the project's units name it, and `own` whether the project has set them. Under a built-in technical \
+         standard they are read-only: `custom_standard` makes a copy where they are the project's to change",
         line_weights,
     )
     .menu("Manage > Line Weights"),
@@ -3039,7 +3042,8 @@ other_files(
          wall's layers, a door's jambs, a stair's walk line. `reset` goes back to what a project starts with (cut pen 10 and \
          seen pen 4; a door's and a window's cut 6, a railing seen 6, a mass 4 both). Without either, it says each model \
          category's, `own` whether the project has set it apart. A door's and a window's subcategory `dooropening` and \
-         `windowopening` (the swing, the opening lines) are rows too, drawing in their category's pens until given their own",
+         `windowopening` (the swing, the opening lines) are rows too, drawing in their category's pens until given their own. Under \
+         a built-in technical standard the categories it names are read-only: `custom_standard` makes a copy",
         object_styles,
     )
     .menu("Manage > Object Styles"),
@@ -3112,14 +3116,33 @@ other_files(
     )
     .menu("Manage > Project Language"),
     edit(
+        "custom_standard",
+        ui_msg!("Custom Technical Standard"),
+        &[],
+        "{name?, like?, from_project?, set?, rename?, delete?: true, …fields} a technical standard of the project's own, which is \
+         editable where a built-in one (NBR, ISO, ANSI, EU, JIS) is read-only. Without `name`, it lists the project's standards and the \
+         built-ins. A new one starts from `like` (a built-in code or one of the project's, ISO when none) and takes the fields given: \
+         `region`, `governing_body`, `references`, `description`, `projection` (FirstAngle|ThirdAngle, or first|third), `default_units`, `sheets` (paper size: \
+         {left, top, right, bottom, title_width, title_height, folding_marks}), `line_weights`, `object_styles`, `dimension_style`, \
+         `level_heads` and `spot_elevations`. `from_project: true` starts it with the project's current pens, object styles and types, \
+         so switching to it changes no drawing. `set: true` makes it the project's standard and applies it. `rename` renames it, \
+         everything that names it following; `delete` takes it away while the project doesn't follow it and no standard is based on it. \
+         Editing the project's active standard writes its pens, styles and types back into both the standard and the project",
+        custom_standard,
+    )
+    .menu("Manage > Technical Standards"),
+    edit(
         "standard",
         ui_msg!("Technical Standards"),
         &[],
-        "{set?: nbr|iso|ansi|eu|jis, adapt_all?: bool, adapt_line_weights?: bool, adapt_object_styles?: bool, adapt_units?: bool} configures the project's technical standard (NBR, ISO, ANSI, EU, JIS) \
-         and adapts line weights (pens), sheet layouts, object styles, and dimensioning conventions. \
-         NBR includes NBR 16861, NBR 16752, NBR 17006, NBR 17067, NBR 17068, and NBR 6492. \
-         The numbers each standard sets (margins, folds, pens, per-category pens) came with the contribution that added them and \
-         have not been checked against the standards named. Without `set`, reports the current standard and available standards",
+        "{set?: nbr|iso|ansi|eu|jis|<one of the project's>, adapt_all?: bool, adapt_line_weights?: bool, \
+         adapt_object_styles?: bool, adapt_units?: bool, adapt_annotation_types?: bool} configures the project's technical standard \
+         (NBR, ISO, ANSI, EU, JIS, or one of its own: `custom_standard` makes and edits those) and adapts line weights (pens), sheet \
+         layouts, object styles, annotation types and units. A built-in standard is read-only in a project: its pens, object styles, \
+         sheet margins and annotation types change only in a copy of the project's. NBR includes NBR 16861, NBR 16752, NBR 17006, \
+         NBR 17067, NBR 17068, and NBR 6492. The numbers each standard sets came with the contribution that added them and have not \
+         been checked against the standards named. Without `set`, reports the current standard, whether it is read-only and where the \
+         project differs from it, and the available standards",
         standard,
     )
     .menu("Manage > Technical Standards"),
@@ -15041,8 +15064,18 @@ fn spot_elevation_type(s: &mut Session, p: &Value) -> R {
     use crate::elevation_types::SpotElevationType;
     let c = "spot_elevation_type";
     let Some(name) = name_param(c, p, "name")? else {
-        return Ok(json!({"types": s.model.spot_elevation_types, "fonts": crate::text::families()}));
+        let m = &s.model;
+        let definition = m.standard_definition();
+        let owned: Vec<&String> = definition.spot_elevations.keys().filter(|n| m.spot_elevation_types.contains_key(*n)).collect();
+        return Ok(json!({"types": m.spot_elevation_types, "fonts": crate::text::families(), "owned": owned}));
     };
+    if s.model.standard_locked() {
+        let exists = s.model.spot_elevation_types.contains_key(&name);
+        let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
+        if writes {
+            return Err(bad(c, standard_types_lock(&s.model)));
+        }
+    }
     let m = s.model_mut();
     if flag(c, p, "delete")? {
         if let Some((id, _)) = m
@@ -15055,6 +15088,7 @@ fn spot_elevation_type(s: &mut Session, p: &Value) -> R {
         if m.spot_elevation_types.remove(&name).is_none() {
             return Err(bad(c, format!("there's no spot elevation type `{name}`")));
         }
+        m.standard_spot_type_changed(&name, None);
         return Ok(json!({"deleted": name}));
     }
     let t = match (m.spot_elevation_types.get(&name), name_param(c, p, "like")?) {
@@ -15104,15 +15138,27 @@ fn spot_elevation_type(s: &mut Session, p: &Value) -> R {
     if m.spot_elevation_types.get(&name) != Some(&t) {
         m.spot_elevation_types.insert(name.clone(), t.clone());
     }
-    Ok(json!({"name": name, "type": t}))
+    m.standard_spot_type_changed(&name, Some(&t));
+    let owned = m.standard_definition().spot_elevations.contains_key(&name);
+    Ok(json!({"name": name, "type": t, "owned": owned}))
 }
 
 fn level_type(s: &mut Session, p: &Value) -> R {
     use crate::elevation_types::LevelType;
     let c = "level_type";
     let Some(name) = name_param(c, p, "name")? else {
-        return Ok(json!({"types": s.model.level_types, "fonts": crate::text::families()}));
+        let m = &s.model;
+        let definition = m.standard_definition();
+        let owned: Vec<&String> = definition.level_heads.keys().filter(|n| m.level_types.contains_key(*n)).collect();
+        return Ok(json!({"types": m.level_types, "fonts": crate::text::families(), "owned": owned}));
     };
+    if s.model.standard_locked() {
+        let exists = s.model.level_types.contains_key(&name);
+        let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
+        if writes {
+            return Err(bad(c, standard_types_lock(&s.model)));
+        }
+    }
     let m = s.model_mut();
     if flag(c, p, "delete")? {
         if let Some((id, _)) =
@@ -15123,6 +15169,7 @@ fn level_type(s: &mut Session, p: &Value) -> R {
         if m.level_types.remove(&name).is_none() {
             return Err(bad(c, format!("there's no level type `{name}`")));
         }
+        m.standard_level_type_changed(&name, None);
         return Ok(json!({"deleted": name}));
     }
     let t = match (m.level_types.get(&name), name_param(c, p, "like")?) {
@@ -15170,7 +15217,9 @@ fn level_type(s: &mut Session, p: &Value) -> R {
     if m.level_types.get(&name) != Some(&t) {
         m.level_types.insert(name.clone(), t.clone());
     }
-    Ok(json!({"name": name, "type": t}))
+    m.standard_level_type_changed(&name, Some(&t));
+    let owned = m.standard_definition().level_heads.contains_key(&name);
+    Ok(json!({"name": name, "type": t, "owned": owned}))
 }
 
 /// A spot slope: in a plan, how steeply the top of the floor or roof at `at` (or `host`) falls there, and which way.
@@ -23771,11 +23820,37 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
 
 // ---------- reading ----------
 
+/// Why a built-in standard refuses a change, and what the person can do instead.
+fn standard_lock(m: &Model, what: &str) -> String {
+    let std = m.standard();
+    format!(
+        "the project follows the built-in standard `{}`: its {what} are read-only. Make your own copy: `custom_standard {{name: \"{} — office\", like: \"{}\", from_project: true, set: true}}`",
+        std.short_name(),
+        std.short_name(),
+        std.code()
+    )
+}
+
+/// Why a built-in standard refuses a change to the level heads or spot elevations.
+fn standard_types_lock(m: &Model) -> String {
+    format!(
+        "the built-in standard `{}` owns the level heads and spot elevations: change them in your own copy of the standard",
+        m.standard().short_name()
+    )
+}
+
 fn standard(s: &mut Session, p: &Value) -> R {
+    use crate::standards::{StandardRef, TechnicalStandard};
     let c = "standard";
-    if let Some(code) = string(c, p, "set")? {
-        let std = crate::standards::TechnicalStandard::from_code(&code)
-            .ok_or_else(|| bad(c, format!("`set` is nbr, iso, ansi, eu or jis, not `{code}`")))?;
+    only(c, p, &["set", "adapt_all", "adapt_line_weights", "adapt_object_styles", "adapt_units", "adapt_annotation_types"])?;
+    if let Some(name) = string(c, p, "set")? {
+        let reference = match TechnicalStandard::from_code(&name) {
+            Some(std) => StandardRef::Builtin(std),
+            None if s.model.standards.contains_key(&name) => StandardRef::Custom(name.clone()),
+            None => {
+                return Err(bad(c, format!("`set` is nbr, iso, ansi, eu, jis or the name of a standard of the project's, not `{name}`")));
+            }
+        };
         let flag = |key: &str, default: bool| -> Result<bool, String> {
             match p.get(key) {
                 None | Some(Value::Null) => Ok(default),
@@ -23786,28 +23861,230 @@ fn standard(s: &mut Session, p: &Value) -> R {
         let adapt_all = flag("adapt_all", true)?;
         let (lw, os, un) =
             (flag("adapt_line_weights", adapt_all)?, flag("adapt_object_styles", adapt_all)?, flag("adapt_units", adapt_all)?);
-        s.model_mut().apply_standard(std, lw, os, un);
+        let annotation = flag("adapt_annotation_types", adapt_all)?;
+        s.model_mut().apply_standard(reference, lw, os, un, annotation);
     }
     let m = &s.model;
-    let std = m.standard();
+    let definition = m.standard_definition();
+    let differs = m.standard_differs();
+    let custom = matches!(m.standard, Some(StandardRef::Custom(_)));
     Ok(json!({
-        "standard": std.code(),
-        "name": std.name(),
-        "short_name": std.short_name(),
-        "region": std.region(),
-        "governing_body": std.governing_body(),
-        "references": std.reference_standards(),
-        "projection": std.projection_method().name(),
-        "default_units": std.default_units().name(),
-        "default_sheet_size": std.default_sheet_size(),
-        "all": crate::standards::TechnicalStandard::ALL.iter().map(|s| json!({
+        "standard": m.standard_code().unwrap_or("iso"),
+        "name": definition.name,
+        "custom": custom,
+        "based_on": serde_json::to_value(&definition.base).ok().unwrap_or(Value::Null),
+        "locked": m.standard_locked(),
+        "differs": {
+            "line_weights": differs.line_weights,
+            "object_styles": differs.object_styles,
+            "annotation_types": differs.annotation_types,
+        },
+        "short_name": m.standard().short_name(),
+        "region": definition.region,
+        "governing_body": definition.governing_body,
+        "description": definition.description,
+        "references": definition.references,
+        "projection": definition.projection.name(),
+        "default_units": definition.default_units.name(),
+        "default_sheet_size": m.standard().default_sheet_size(),
+        "all": TechnicalStandard::ALL.iter().map(|s| json!({
             "code": s.code(),
             "name": s.name(),
             "short_name": s.short_name(),
             "region": s.region(),
             "description": s.description(),
             "references": s.reference_standards(),
-        })).collect::<Vec<_>>()
+            "custom": false,
+        })).chain(m.standards.iter().map(|(name, d)| json!({
+            "code": name,
+            "name": d.name,
+            "short_name": d.name,
+            "region": d.region,
+            "description": d.description,
+            "references": d.references,
+            "custom": true,
+            "based_on": serde_json::to_value(&d.base).ok().unwrap_or(Value::Null),
+        }))).collect::<Vec<_>>()
+    }))
+}
+
+fn custom_standard(s: &mut Session, p: &Value) -> R {
+    use crate::standards::{StandardBase, StandardRef, TechnicalStandard};
+    let c = "custom_standard";
+    let fields = [
+        "base",
+        "region",
+        "governing_body",
+        "references",
+        "description",
+        "projection",
+        "default_units",
+        "sheets",
+        "line_weights",
+        "object_styles",
+        "dimension_style",
+        "level_heads",
+        "spot_elevations",
+    ];
+    let control = ["name", "like", "from_project", "set", "rename", "delete"];
+    only(c, p, &[&control[..], &fields[..]].concat())?;
+    let Some(name) = name_param(c, p, "name")? else {
+        let m = &s.model;
+        return Ok(json!({
+            "standards": m.standards.iter().map(|(name, d)| json!({
+                "name": name,
+                "base": serde_json::to_value(&d.base).ok().unwrap_or(Value::Null),
+                "region": d.region,
+                "description": d.description,
+                "custom": true,
+            })).collect::<Vec<_>>(),
+            "builtins": TechnicalStandard::ALL.iter().map(|std| json!({
+                "code": std.code(),
+                "name": std.name(),
+                "custom": false,
+            })).collect::<Vec<_>>(),
+            "active": m.standard_code(),
+        }));
+    };
+    let delete = flag(c, p, "delete")?;
+    let set = flag(c, p, "set")?;
+    let from_project = flag(c, p, "from_project")?;
+    let rename = name_param(c, p, "rename")?;
+    let like = name_param(c, p, "like")?;
+    let m = s.model_mut();
+    if delete {
+        if matches!(&m.standard, Some(StandardRef::Custom(active)) if active == &name) {
+            return Err(bad(c, format!("`{name}` is the project's standard; follow another before deleting it")));
+        }
+        if let Some((used, _)) = m.standards.iter().find(|(_, d)| d.base.as_ref().and_then(|b| b.custom.as_deref()) == Some(name.as_str()))
+        {
+            return Err(bad(c, format!("`{name}` is the standard `{used}` is based on; delete or base it another way first")));
+        }
+        if m.standards.remove(&name).is_none() {
+            return Err(bad(c, format!("there's no technical standard `{name}` of the project's")));
+        }
+        return Ok(json!({"deleted": name}));
+    }
+    if let Some(to) = rename {
+        if to == name {
+            return Ok(json!({"name": name}));
+        }
+        if TechnicalStandard::from_code(&to).is_some() {
+            return Err(bad(c, format!("`{to}` is a code or name of a built-in standard; name it another way")));
+        }
+        if m.standards.contains_key(&to) {
+            return Err(bad(c, format!("there's already a technical standard `{to}` in the project")));
+        }
+        let Some(mut definition) = m.standards.remove(&name) else {
+            return Err(bad(c, format!("there's no technical standard `{name}` of the project's")));
+        };
+        definition.name = to.clone();
+        m.standards.insert(to.clone(), definition.clone());
+        rename_entry(m, &LibKind::Standard, &name, &to);
+        return Ok(json!({"name": to, "standard": definition, "renamed": name}));
+    }
+    let creating = !m.standards.contains_key(&name);
+    if !creating && p.as_object().is_some_and(|o| o.keys().all(|k| k == "name")) {
+        let m = &*s.model;
+        let definition = m.standards.get(&name);
+        return Ok(json!({
+            "name": name,
+            "standard": definition,
+            "active": matches!(&m.standard, Some(StandardRef::Custom(active)) if active == &name),
+            "locked": m.standard_locked(),
+            "created": false,
+        }));
+    }
+    if creating {
+        if TechnicalStandard::from_code(&name).is_some() {
+            return Err(bad(c, format!("`{name}` is a code or name of a built-in standard; name it another way")));
+        }
+        if m.standards.len() >= crate::standards::MAX_STANDARDS {
+            return Err(bad(
+                c,
+                format!("the project has {} technical standards; it holds up to {}", m.standards.len(), crate::standards::MAX_STANDARDS),
+            ));
+        }
+    } else if like.is_some() {
+        return Err(bad(c, format!("`{name}` is a standard already; change its fields, not the one it starts from")));
+    }
+    let mut definition = if creating {
+        let (definition, base) = match like.as_deref() {
+            Some(like) => match TechnicalStandard::from_code(like) {
+                Some(std) => (std.definition().clone(), Some(StandardBase { builtin: Some(std), custom: None })),
+                None => match m.standards.get(like) {
+                    Some(d) => (d.clone(), Some(StandardBase { builtin: d.base_builtin(), custom: Some(like.to_string()) })),
+                    None => {
+                        return Err(bad(c, format!("there's no built-in technical standard or one of the project's called `{like}`")));
+                    }
+                },
+            },
+            None if from_project => {
+                let base = match &m.standard {
+                    Some(StandardRef::Custom(active)) => {
+                        Some(StandardBase { builtin: m.standard_definition().base_builtin(), custom: Some(active.clone()) })
+                    }
+                    Some(StandardRef::Builtin(std)) => Some(StandardBase { builtin: Some(*std), custom: None }),
+                    None => None,
+                };
+                (m.standard_definition().into_owned(), base)
+            }
+            None => (TechnicalStandard::Iso.definition().clone(), None),
+        };
+        let mut definition = definition;
+        definition.name = name.clone();
+        definition.base = base;
+        if from_project {
+            definition.line_weights = m.line_weights().into_owned();
+            // The categories the standard owns take the project's effective pens, the ones it starts with too, so editing any
+            // of them is kept by the copy.
+            let mut styles = definition.object_styles.clone();
+            for category in styles.keys().cloned().collect::<Vec<_>>() {
+                styles.insert(category.clone(), m.object_style(&category));
+            }
+            for category in m.object_styles.keys() {
+                styles.insert(category.clone(), m.object_style(category));
+            }
+            definition.object_styles = styles;
+            definition.level_heads = m.level_types.clone();
+            definition.spot_elevations = m.spot_elevation_types.clone();
+        }
+        definition
+    } else {
+        let Some(definition) = m.standards.get(&name).cloned() else {
+            return Err(bad(c, format!("there's no technical standard `{name}` of the project's")));
+        };
+        if from_project {
+            return Err(bad(c, format!("`{name}` is a standard already; `from_project` starts a new one from the project")));
+        }
+        definition
+    };
+    let mut value = serde_json::to_value(&definition).map_err(|e| bad(c, e.to_string()))?;
+    if let Some(o) = value.as_object_mut() {
+        for (key, given) in p.as_object().into_iter().flatten() {
+            if !control.contains(&key.as_str()) {
+                o.insert(key.clone(), given.clone());
+            }
+        }
+    }
+    definition = serde_json::from_value(value).map_err(|e| bad(c, format!("its fields are those of a technical standard: {e}")))?;
+    definition.name = name.clone();
+    definition.check().map_err(|e| bad(c, e))?;
+    m.standards.insert(name.clone(), definition.clone());
+    let active = matches!(&m.standard, Some(StandardRef::Custom(active)) if active == &name);
+    let edits = p.as_object().is_some_and(|o| o.keys().any(|k| !control.contains(&k.as_str())));
+    if set || (active && edits) {
+        // A copy made from the project keeps the project's units: Duplicate changes no drawing.
+        let adapt_units = set && !from_project;
+        m.apply_standard(StandardRef::Custom(name.clone()), true, true, adapt_units, true);
+    }
+    let m = &*s.model;
+    Ok(json!({
+        "name": name,
+        "standard": definition,
+        "active": matches!(&m.standard, Some(StandardRef::Custom(active)) if active == &name),
+        "locked": m.standard_locked(),
+        "created": creating,
     }))
 }
 
@@ -24999,10 +25276,15 @@ fn line_weights(s: &mut Session, p: &Value) -> R {
         Some(Value::Bool(b)) => *b,
         Some(v) => return Err(bad(c, format!("`reset` is true or false, not {v}"))),
     };
+    let mutating = reset || !absent(p.get("model")) || !absent(p.get("annotation"));
+    if mutating && s.model.standard_locked() {
+        return Err(bad(c, standard_lock(&s.model, "line weights")));
+    }
     if reset {
         if s.model.line_weights.is_some() {
             s.model_mut().line_weights = None;
         }
+        s.model_mut().standard_line_weights_changed();
     } else if !absent(p.get("model")) || !absent(p.get("annotation")) {
         let mut lw = s.model.line_weights().into_owned();
         if let Some(v) = p.get("model").filter(|v| !v.is_null()) {
@@ -25017,6 +25299,7 @@ fn line_weights(s: &mut Session, p: &Value) -> R {
         lw.check().map_err(|e| bad(c, e))?;
         if s.model.line_weights.as_ref() != Some(&lw) {
             s.model_mut().line_weights = Some(lw);
+            s.model_mut().standard_line_weights_changed();
         }
     }
     let m = &s.model;
@@ -25027,26 +25310,50 @@ fn line_weights(s: &mut Session, p: &Value) -> R {
 }
 
 fn object_styles(s: &mut Session, p: &Value) -> R {
+    /// What a category is given: a pen or both.
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Given {
+        projection: Option<crate::pen::Pen>,
+        cut: Option<crate::pen::Pen>,
+    }
     let c = "object_styles";
     let reset = match p.get("reset") {
         None | Some(Value::Null) => false,
         Some(Value::Bool(b)) => *b,
         Some(v) => return Err(bad(c, format!("`reset` is true or false, not {v}"))),
     };
+    let given: Option<BTreeMap<String, Given>> = match p.get("categories").filter(|v| !v.is_null()) {
+        Some(v) => Some(
+            serde_json::from_value(v.clone())
+                .map_err(|e| bad(c, format!("`categories` is {{category: {{projection?: pen, cut?: pen}}, …}}: {e}")))?,
+        ),
+        None => None,
+    };
+    if s.model.standard_locked() {
+        if reset {
+            return Err(bad(c, standard_lock(&s.model, "object styles")));
+        }
+        if let Some(given) = &given {
+            let definition = s.model.standard_definition();
+            if let Some(category) = given.keys().find(|category| definition.object_styles.contains_key(*category)) {
+                return Err(bad(
+                    c,
+                    format!(
+                        "the built-in standard `{}` owns the object style of `{category}`: change it in your own copy of the standard",
+                        s.model.standard().short_name()
+                    ),
+                ));
+            }
+        }
+    }
     if reset {
         if !s.model.object_styles.is_empty() {
             s.model_mut().object_styles.clear();
         }
-    } else if let Some(v) = p.get("categories").filter(|v| !v.is_null()) {
-        /// What a category is given: a pen or both.
-        #[derive(serde::Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Given {
-            projection: Option<crate::pen::Pen>,
-            cut: Option<crate::pen::Pen>,
-        }
-        let given: BTreeMap<String, Given> = serde_json::from_value(v.clone())
-            .map_err(|e| bad(c, format!("`categories` is {{category: {{projection?: pen, cut?: pen}}, …}}: {e}")))?;
+        s.model_mut().standard_object_styles_reset();
+    } else if let Some(given) = given {
+        let touched: Vec<String> = given.keys().cloned().collect();
         let mut styles = s.model.object_styles.clone();
         // `component` first: the family categories given with it are given on top of it, in whatever order they came.
         let mut given: Vec<(String, Given)> = given.into_iter().collect();
@@ -25065,6 +25372,11 @@ fn object_styles(s: &mut Session, p: &Value) -> R {
         }
         if styles != s.model.object_styles {
             s.model_mut().object_styles = styles;
+            let model = s.model_mut();
+            for category in touched {
+                let style = model.object_styles.get(&category).copied();
+                model.standard_object_style_changed(&category, style);
+            }
         }
     }
     let m = &s.model;
@@ -25099,7 +25411,7 @@ fn inspect(s: &mut Session, p: &Value) -> R {
     let panel_schedules: Vec<Value> =
         m.elements.iter().filter(|(_, e)| matches!(e, Element::PanelSchedule(_))).map(|(id, _)| element_json(m, *id)).collect();
     let mut out = json!({
-        "name": m.name, "units": "mm", "project_units": m.units.name(), "room_area": m.room_area.name(), "language": m.language.code(), "standard": m.standard().code(), "path": s.path, "levels": levels,
+        "name": m.name, "units": "mm", "project_units": m.units.name(), "room_area": m.room_area.name(), "language": m.language.code(), "standard": m.standard_code().unwrap_or("iso"), "custom": matches!(m.standard, Some(crate::standards::StandardRef::Custom(_))), "path": s.path, "levels": levels,
         "counts": counts,
         "warnings": warnings,
         "circuits": circuits, "demand_factors": m.demand_factors, "panel_schedules": panel_schedules,

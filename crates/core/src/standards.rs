@@ -14,6 +14,7 @@
 //! - **JIS (Japan / Asia)**: JIS Z 8310, JIS B 0001, JIS A 0150 (3rd angle projection).
 
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
@@ -46,8 +47,10 @@ pub enum TechnicalStandard {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProjectionMethod {
     /// First-angle projection (1º Diedro: standard in Brazil NBR 17006, ISO 128, EN/Europe).
+    #[serde(alias = "first", alias = "first_angle", alias = "1st")]
     FirstAngle,
     /// Third-angle projection (3º Diedro: standard in USA ANSI/ASME Y14.5, Japan JIS).
+    #[serde(alias = "third", alias = "third_angle", alias = "3rd")]
     ThirdAngle,
 }
 
@@ -62,6 +65,7 @@ impl ProjectionMethod {
 
 /// Sheet margin rules and title block constraints for a standard.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SheetMargins {
     /// Left margin in mm (filing/binding margin: e.g. 25 mm for NBR 16752, 20 mm for ISO 5457, 19.05 mm for ANSI).
     pub left: f64,
@@ -108,6 +112,7 @@ pub enum TextPlacement {
 
 /// Dimension and annotation styling rules.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DimensionStyle {
     pub terminator: Terminator,
     pub text_placement: TextPlacement,
@@ -479,6 +484,282 @@ impl TechnicalStandard {
         }
     }
 }
+
+/// The most standards a project holds.
+pub const MAX_STANDARDS: usize = 100;
+/// The most sheet sizes a standard defines.
+pub const MAX_SHEET_SIZES: usize = 64;
+/// The most reference documents a standard names.
+pub const MAX_REFERENCES: usize = 32;
+
+/// What a standard is based on, for "Based on …": it changes nothing a standard does.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StandardBase {
+    /// A built-in standard it was copied from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builtin: Option<TechnicalStandard>,
+    /// Another standard of the project it was copied from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom: Option<String>,
+}
+
+impl StandardBase {
+    /// The built-in standard it bases on, directly or through another copy of the project's.
+    pub fn builtin(&self) -> Option<TechnicalStandard> {
+        self.builtin
+    }
+
+    /// What's wrong with it, if anything: both a built-in and a custom one, or neither.
+    pub fn check(&self) -> Result<(), String> {
+        match (self.builtin, self.custom.as_deref()) {
+            (Some(_), Some(custom)) => Err(format!("a standard is based on one standard, not both a built-in one and `{custom}`")),
+            (None, None) => Err("a standard is based on a built-in standard or one of the project's, not neither".into()),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// A technical standard as a complete definition: what its presets have, and what a copy of the project's may change.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StandardDefinition {
+    /// Its name: the project names it, a built-in one has its own.
+    pub name: String,
+    /// What it was copied from, for showing "Based on …"; none for a built-in one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<StandardBase>,
+    #[serde(default)]
+    pub region: String,
+    #[serde(default)]
+    pub governing_body: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<String>,
+    #[serde(default)]
+    pub description: String,
+    pub projection: ProjectionMethod,
+    pub default_units: Units,
+    /// Its sheet margins, by paper size: A0 to A4 and the sizes it also names.
+    #[serde(default)]
+    pub sheets: BTreeMap<String, SheetMargins>,
+    pub line_weights: LineWeights,
+    #[serde(default)]
+    pub object_styles: BTreeMap<String, ObjectStyle>,
+    pub dimension_style: DimensionStyle,
+    /// The level heads it owns, by the name of the type in the project.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub level_heads: BTreeMap<String, crate::elevation_types::LevelType>,
+    /// The spot elevations it owns, by the name of the type in the project.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spot_elevations: BTreeMap<String, crate::elevation_types::SpotElevationType>,
+}
+
+/// What's wrong with a text a standard holds, if anything.
+fn check_text(what: &str, value: &str, max: usize) -> Result<(), String> {
+    if value.chars().count() > max || value.chars().any(char::is_control) {
+        return Err(format!("{what} is one line of up to {max} characters"));
+    }
+    Ok(())
+}
+
+impl StandardDefinition {
+    /// What's wrong with it, if anything: its texts, its sheets inside their paper, its pens and its types.
+    pub fn check(&self) -> Result<(), String> {
+        let who = format!("technical standard `{}`", self.name);
+        check_text(&format!("{who}: its name"), &self.name, crate::model::MAX_TEXT)?;
+        if self.name.trim().is_empty() {
+            return Err(format!("{who}: its name is empty"));
+        }
+        for (what, text) in [("region", &self.region), ("governing body", &self.governing_body), ("description", &self.description)] {
+            check_text(&format!("{who}: its {what}"), text, crate::model::MAX_TEXT)?;
+        }
+        if let Some(base) = &self.base {
+            base.check().map_err(|e| format!("{who}: {e}"))?;
+        }
+        if self.references.len() > MAX_REFERENCES {
+            return Err(format!("{who}: it names {} references; it holds up to {MAX_REFERENCES}", self.references.len()));
+        }
+        for r in &self.references {
+            check_text(&format!("{who}: a reference"), r, crate::model::MAX_TEXT)?;
+        }
+        if self.sheets.is_empty() || self.sheets.len() > MAX_SHEET_SIZES {
+            return Err(format!("{who}: it has {} sheet sizes; it holds 1 to {MAX_SHEET_SIZES}", self.sheets.len()));
+        }
+        for size in ["A0", "A1", "A2", "A3", "A4"] {
+            if !self.sheets.contains_key(size) {
+                return Err(format!("{who}: it has no `{size}` sheet size; a standard defines A0 to A4"));
+            }
+        }
+        for (size, m) in &self.sheets {
+            let Some(paper) = crate::model::paper(size) else {
+                return Err(format!("{who}: `{size}` isn't a paper size"));
+            };
+            let values = [
+                ("left", m.left),
+                ("top", m.top),
+                ("right", m.right),
+                ("bottom", m.bottom),
+                ("title width", m.title_width),
+                ("title height", m.title_height),
+            ];
+            for (what, value) in values {
+                if !(value.is_finite() && (0.0..=crate::model::MAX_PAPER).contains(&value)) {
+                    return Err(format!("{who}: its {what} margin, {value} mm, isn't from 0 to {} mm", crate::model::MAX_PAPER));
+                }
+            }
+            if m.left + m.title_width + m.right > paper.0 + 1e-6 || m.bottom + m.title_height + m.top > paper.1 + 1e-6 {
+                return Err(format!(
+                    "{who}: its margins and title block, {} x {} mm, don't fit inside {size}, {} x {} mm",
+                    m.left + m.title_width + m.right,
+                    m.bottom + m.title_height + m.top,
+                    paper.0,
+                    paper.1
+                ));
+            }
+        }
+        self.line_weights.check().map_err(|e| format!("{who}: {e}"))?;
+        for (category, style) in &self.object_styles {
+            crate::styles::known(category).map_err(|e| format!("{who}: {e}"))?;
+            style.check(category).map_err(|e| format!("{who}: {e}"))?;
+        }
+        for (what, n, most) in [
+            ("level heads", self.level_heads.len(), crate::elevation_types::MAX_TYPES),
+            ("spot elevations", self.spot_elevations.len(), crate::elevation_types::MAX_TYPES),
+        ] {
+            if n > most {
+                return Err(format!("{who}: it has {n} {what}; it holds up to {most}"));
+            }
+        }
+        for (n, t) in &self.level_heads {
+            t.check(n).map_err(|e| format!("{who}: {e}"))?;
+        }
+        for (n, t) in &self.spot_elevations {
+            t.check(n).map_err(|e| format!("{who}: {e}"))?;
+        }
+        Ok(())
+    }
+
+    /// The built-in standard it is based on, if any.
+    pub fn base_builtin(&self) -> Option<TechnicalStandard> {
+        self.base.as_ref().and_then(StandardBase::builtin)
+    }
+}
+
+/// What a project's own values say otherwise than the standard it follows. Categories and types the standard doesn't name
+/// are not compared.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct StandardDiffers {
+    pub line_weights: bool,
+    pub object_styles: bool,
+    pub annotation_types: bool,
+}
+
+impl StandardDiffers {
+    /// Whether nothing differs.
+    pub fn is_empty(self) -> bool {
+        !self.line_weights && !self.object_styles && !self.annotation_types
+    }
+}
+
+/// Which standard a project follows: one of the five built in, or one of its own.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StandardRef {
+    /// A built-in preset (NBR, ISO, ANSI, EU, JIS): read-only in a project.
+    Builtin(TechnicalStandard),
+    /// A standard of the project's, by name.
+    Custom(String),
+}
+
+impl From<TechnicalStandard> for StandardRef {
+    fn from(std: TechnicalStandard) -> StandardRef {
+        StandardRef::Builtin(std)
+    }
+}
+
+impl Serialize for StandardRef {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            StandardRef::Builtin(std) => std.serialize(s),
+            StandardRef::Custom(name) => {
+                use serde::ser::SerializeMap;
+                let mut map = s.serialize_map(Some(1))?;
+                map.serialize_entry("custom", name)?;
+                map.end()
+            }
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for StandardRef {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<StandardRef, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Code(String),
+            Custom { custom: String },
+        }
+        match Raw::deserialize(d)? {
+            Raw::Code(code) => TechnicalStandard::from_code(&code)
+                .map(StandardRef::Builtin)
+                .ok_or_else(|| serde::de::Error::custom(format!("`{code}` isn't a built-in technical standard"))),
+            Raw::Custom { custom } => Ok(StandardRef::Custom(custom)),
+        }
+    }
+}
+
+impl TechnicalStandard {
+    /// Its index among [`TechnicalStandard::ALL`].
+    fn index(self) -> usize {
+        match self {
+            TechnicalStandard::Nbr => 0,
+            TechnicalStandard::Iso => 1,
+            TechnicalStandard::Ansi => 2,
+            TechnicalStandard::Eu => 3,
+            TechnicalStandard::Jis => 4,
+        }
+    }
+
+    /// The complete definition of this preset: its line weights, styles, sheets and the types it owns.
+    pub fn definition(self) -> &'static StandardDefinition {
+        &BUILTIN_DEFINITIONS[self.index()]
+    }
+
+    /// The sheet sizes a preset names.
+    fn sheet_sizes(self) -> Vec<&'static str> {
+        let mut sizes = vec!["A0", "A1", "A2", "A3", "A4"];
+        if self == TechnicalStandard::Ansi {
+            sizes.extend(["ANSI A", "ANSI B", "ANSI C", "ANSI D", "ANSI E"]);
+            sizes.extend(["ARCH A", "ARCH B", "ARCH C", "ARCH D", "ARCH E"]);
+        }
+        sizes
+    }
+
+    /// Builds its definition once for [`TechnicalStandard::definition`].
+    fn build_definition(self) -> StandardDefinition {
+        use crate::elevation_types::{DEFAULT_LEVEL, DEFAULT_SPOT, LevelType, SpotElevationType};
+        let units = self.default_units();
+        StandardDefinition {
+            name: self.name().to_string(),
+            base: None,
+            region: self.region().to_string(),
+            governing_body: self.governing_body().to_string(),
+            references: self.reference_standards().iter().map(|r| (*r).to_string()).collect(),
+            description: self.description().to_string(),
+            projection: self.projection_method(),
+            default_units: units,
+            sheets: self.sheet_sizes().into_iter().map(|size| (size.to_string(), self.sheet_margins(size))).collect(),
+            line_weights: self.line_weights(units),
+            object_styles: self.object_styles().into_iter().map(|(c, s)| (c.to_string(), s)).collect(),
+            dimension_style: self.dimension_style(),
+            level_heads: BTreeMap::from([(DEFAULT_LEVEL.to_string(), LevelType::default())]),
+            spot_elevations: BTreeMap::from([(DEFAULT_SPOT.to_string(), SpotElevationType::default())]),
+        }
+    }
+}
+
+/// The built-in definitions, made once: a preset's data never changes.
+static BUILTIN_DEFINITIONS: LazyLock<[StandardDefinition; 5]> =
+    LazyLock::new(|| std::array::from_fn(|i| TechnicalStandard::ALL[i].build_definition()));
 
 #[cfg(test)]
 mod tests {
