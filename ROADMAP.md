@@ -232,6 +232,22 @@ stages, each useful on its own.
    model, guests on the LAN or at an address join with a code, see each other's pointers, cameras and selections, undo their own
    edits, and share the host's AI chat. There is no server, no offline work and no element ownership, so it doesn't replace
    step 3 ([Co-Work](docs/areas/cowork.md)).
+   **Co-Work that scales** (started after Co-Work; the slices are in [COWORK-PLAN.md](COWORK-PLAN.md), "Next"): small edits
+   stay live, heavy content moves in the background, and project-wide changes take a short sync. Done: a copy that can't keep
+   step ends its session and says why, presence sends only each person's latest, and a settings change sends only what
+   changed. Still to do, each useful alone:
+   - **Heavy content in the background** (M): point clouds, PDFs, images, CAD drawings, families and links named by the hash
+     of their content, sent once in chunks between live messages, asked for when a view needs them, with progress; a guest's
+     import read on the guest's machine.
+   - **Leases** (M): what someone is editing is theirs for the moment; another's edit of it is refused with who has it.
+   - **Guests don't wait** (L): a guest's edit shows at once on its copy and is put right by the host's answer; every edit
+     carries its number, so one sent again after a timeout isn't made twice.
+   - **The project for a moment** (M): a change of the whole project takes it, says so, and its result goes in the
+     background.
+   - **Reconnect** (M): a guest that lost the line for a moment comes back from the last delta it had, not from the whole
+     model.
+   - **A relay**, after these: a session needs no forwarded port and the host's upload is one stream; it changes the transport, not
+     the lanes.
 2. **History and diff** (M): a project keeps its command log with authors and times; compare two versions by element
    GUID; restore a version. This is useful alone and is the foundation for the next step.
 3. **Central model with element ownership** (XL): `bimcraft-server` (Rust, self-hostable) holds the central model.
