@@ -1367,7 +1367,7 @@ fn expand(
 /// things in, and how many times it was replaced.
 /// What a dry run refuses `cmd` with `params` for, before it runs: replacing the project, saving it, stepping through its history,
 /// or any file read or written ([`touches_files`], and a `path` or `save` any command is given).
-fn dry_run_refuses(cmd: &Command, params: &Value) -> Option<String> {
+pub(crate) fn dry_run_refuses(cmd: &Command, params: &Value) -> Option<String> {
     if REPLACES.contains(&cmd.id) {
         return Some("replace the project".into());
     }

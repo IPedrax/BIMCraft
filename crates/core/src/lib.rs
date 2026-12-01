@@ -26,6 +26,9 @@ mod cad_tests;
 #[cfg(test)]
 mod camera_view_tests;
 mod carrier_fill;
+pub mod central;
+#[cfg(test)]
+mod central_tests;
 #[cfg(test)]
 mod circuit_tests;
 pub mod classification;
