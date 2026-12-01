@@ -2,6 +2,7 @@
 //! edited whole: its name, region, references, pens, sheets, object styles, dimension style and the level heads and spot
 //! elevations it owns. Duplicate starts a copy from the project's current settings, so the drawing doesn't change.
 
+use bimcraft_core::dims::Tick;
 use bimcraft_core::elevation_types::{LevelSymbol, LevelType, SpotElevationSymbol, SpotElevationType};
 use bimcraft_core::model::Model;
 use bimcraft_core::standards::{ProjectionMethod, StandardDefinition, TechnicalStandard, Terminator, TextPlacement};
@@ -49,6 +50,8 @@ pub(crate) struct StandardsDialog {
     pub(crate) adapt_object_styles: bool,
     pub(crate) adapt_units: bool,
     pub(crate) adapt_annotation_types: bool,
+    /// Whether the project adopts the standard's dimension type; this one is kept with the project.
+    pub(crate) adopt_dimensions: bool,
     /// The project's standard as edited, while one of the project's is chosen.
     draft: Option<StandardDefinition>,
     /// The name whose definition `draft` holds.
@@ -78,6 +81,7 @@ impl StandardsDialog {
             adapt_object_styles: true,
             adapt_units: true,
             adapt_annotation_types: true,
+            adopt_dimensions: m.adopt_dimension_types,
             draft,
             loaded,
             duplicate: false,
@@ -467,7 +471,27 @@ fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: 
         ui.end_row();
     });
     ui.add_space(8.0);
-    ui.label(RichText::new(t("Level heads owned by this standard")).strong());
+    ui.label(RichText::new(t("Dimension type this standard owns")).strong());
+    let mut name = def.dimension_type_name.clone().unwrap_or_else(|| def.standard_dimension().0);
+    ui.horizontal(|ui| {
+        ui.label(t("Type name"));
+        let r = ui.add_enabled(editable, TextEdit::singleline(&mut name).desired_width(280.0));
+        if r.changed() {
+            def.dimension_type_name = (!name.trim().is_empty()).then(|| name.trim().to_string());
+        }
+    });
+    let (type_name, dimension_type) = def.standard_dimension();
+    let tick = match dimension_type.tick {
+        Tick::Diagonal => t("45° tick").to_string(),
+        Tick::Arrow => t("Filled arrowhead").to_string(),
+        Tick::OpenArrow => t("Open arrowhead").to_string(),
+        Tick::Dot => t("Dot").to_string(),
+        Tick::None => t("None").to_string(),
+    };
+    ui.label(tf("Type: {} — {}, text {} mm", &[&type_name, &tick, &format!("{:.1}", dimension_type.text_size)]));
+    ui.label(t("The type is generated from the dimension settings above: terminator, witness gap and overshoot, and text height. It is written into the project when the standard is applied."));
+    ui.add_space(8.0);
+
     ui.label(t("Their units, precision, marker and lettering are edited here; Save writes them into the standard and the project."));
     for (name, head) in &mut def.level_heads {
         ui.collapsing(name.clone(), |ui| level_type_fields(ui, name, head, fonts));
@@ -611,6 +635,8 @@ impl BimApp {
                     ui.checkbox(&mut d.adapt_units, t("Adapt Project Units"));
                     ui.checkbox(&mut d.adapt_annotation_types, t("Adapt Level Heads and Spot Elevations"))
                         .on_hover_text(t("Copies the standard's level heads and spot elevation types into the project. Dimension style stays descriptive in this version."));
+                    ui.checkbox(&mut d.adopt_dimensions, t("Adopt Dimension & Annotations"))
+                        .on_hover_text(t("Keeps the standard's dimension type in the project, gives it to every dimension, and refuses another type while it is on. It is kept with the project."));
                 });
                 if editable {
                     ui.horizontal(|ui| {
@@ -704,6 +730,7 @@ impl BimApp {
                         "adapt_object_styles": d.adapt_object_styles,
                         "adapt_units": d.adapt_units,
                         "adapt_annotation_types": d.adapt_annotation_types,
+                        "adopt_dimension_types": d.adopt_dimensions,
                     }),
                 )
                 .is_err()
@@ -763,6 +790,7 @@ impl BimApp {
                 "adapt_object_styles": d.adapt_object_styles,
                 "adapt_units": d.adapt_units,
                 "adapt_annotation_types": d.adapt_annotation_types,
+                "adopt_dimension_types": d.adopt_dimensions,
             });
             match self.exec("standard", &p) {
                 Ok(_) => {
