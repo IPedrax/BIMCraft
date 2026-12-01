@@ -2581,6 +2581,10 @@ impl BimApp {
         self.poll_plugins(&ctx);
         self.poll_autosave(&ctx);
         self.fly_frame(&ctx);
+        // Technical Standards closes on Escape before any field or list can take the key: the panel never saves on it.
+        if self.standards_dialog.is_some() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            self.standards_dialog = None;
+        }
         self.keys(&ctx);
         self.family_keys(&ctx);
         self.os_requests(&ctx);
