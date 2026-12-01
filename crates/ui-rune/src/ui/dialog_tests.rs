@@ -1,7 +1,7 @@
 //! Find and the generic command form driven as a person drives them, headless: Rune's `Runtime` on the app's real state and view, a
 //! key or a press at a window point, a paste into the field that has the focus, and the elements and the engine read back.
 
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime, WheelEvent};
 
 use super::{on_key, view};
 use crate::app::App;
@@ -398,4 +398,26 @@ fn a_template_of_the_start_dialog_is_taken_out_by_its_remove_button_and_a_recent
     assert!(rt.state.dialogs.start.as_ref().is_some_and(|d| d.templates.is_empty()));
     assert!(rt.find("template-0").is_none() && rt.find("recent-0").is_some());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_map_system_dialog_draws_its_dial_and_map_and_a_press_on_the_map_puts_the_degrees_in_its_boxes() {
+    let mut rt = window();
+    rt.update(|s, _| {
+        s.open_discipline(crate::discipline::Kind::MapSystem);
+    });
+    settle(&mut rt);
+    assert!(rt.find("discipline-canvas-0").is_some(), "the dial");
+    let map = rt.find("discipline-canvas-1").expect("the world map");
+    let boxed = |rt: &Runtime<App>, i: usize| rt.state.dialogs.discipline.as_ref().and_then(|o| o.dialog.edit(i)).map(|e| e.text.clone());
+    assert_eq!(boxed(&rt, 2).as_deref(), Some(""), "nothing typed yet");
+    rt.pointer_down(map.0 + 56.0, map.1);
+    rt.pointer_up(map.0 + 56.0, map.1);
+    rt.frame(0.0);
+    let lon: f64 = boxed(&rt, 2).and_then(|t| t.parse().ok()).expect("a longitude");
+    assert!(lon > 20.0 && lon < 50.0, "a press 56 points east of the middle, the whole world across 560, is 36 degrees east: {lon}");
+    // The wheel zooms the map about the pointer.
+    rt.wheel_event(WheelEvent::new(0.0, 200.0).at(map.0, map.1));
+    rt.frame(0.0);
+    assert!(rt.find("discipline-canvas-1").is_some());
 }

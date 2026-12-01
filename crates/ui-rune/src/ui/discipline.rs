@@ -3,12 +3,12 @@
 //! its foot. A handler only calls a method of `App` (`app/discipline.rs`); a refusal is said inside the dialog, where no status line can
 //! cover it.
 
-use rune::{El, FileDialogOptions, ScrollSpec, Tx, col, el, row, text};
+use rune::{El, FileDialogOptions, Phase, ScrollSpec, Tx, canvas, col, el, memo, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, Kit, SegmentedControl, Select, SelectAppearance, TextArea, TextInput};
 
 use crate::app::App;
 use crate::app::discipline::Open;
-use crate::discipline::{Cell, Foot};
+use crate::discipline::{Cell, Foot, Gesture};
 use crate::lang::t;
 
 /// A box typed in.
@@ -93,6 +93,30 @@ fn cell(c: &Cell, o: &Open, k: &Kit, layer: &mut Vec<El>) -> El {
                 })
                 .build(k)
                 .key(format!("discipline-{action}-{arg}"))
+        }
+        Cell::Canvas { id, width, height, label, live } => {
+            let (id, live) = (*id, *live);
+            let key = format!("discipline-canvas-{id}");
+            let dark = k.dark;
+            let drawn = memo(key.clone(), (id, o.dialog.stamp(id), dark), || {
+                canvas(o.dialog.drawing(id, dark).unwrap_or_default()).inert().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            });
+            let cell = el().key(key).w(*width).h(*height).label(label.clone()).clip_soft(0.0).child(drawn);
+            if !live {
+                return cell;
+            }
+            cell.on_drag(move |s: &mut App, d, _| {
+                let g = match d.phase {
+                    Phase::Down => Gesture::Down { x: d.x, y: d.y },
+                    Phase::Move => Gesture::Move { x: d.x, y: d.y, dx: d.dx, dy: d.dy },
+                    _ => Gesture::Up { x: d.x, y: d.y, dx: d.dx, dy: d.dy, cancelled: d.cancelled() },
+                };
+                s.discipline_gesture(id, g);
+            })
+            .on_wheel(move |s: &mut App, e, _| {
+                s.discipline_gesture(id, Gesture::Wheel { x: e.x, y: e.y, dy: e.dy * 0.002 });
+                true
+            })
         }
         Cell::Check { action, arg, label, on, enabled } => {
             let (action, arg) = (*action, *arg);
