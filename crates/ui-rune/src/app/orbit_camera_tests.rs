@@ -100,3 +100,17 @@ fn the_default_3d_view_keeps_no_camera_even_when_it_is_shown_by_its_id_in_perspe
     assert!(!settle(&mut app, 0.0, 3.0));
     assert_eq!(app.session.history().len(), steps, "navigating {{3D}} is not a step of the project");
 }
+
+#[test]
+fn the_camera_kept_is_not_a_change_that_joining_would_put_aside() {
+    let (mut app, _) = camera_view();
+    app.cowork_unchanged();
+    assert!(!app.cowork_changed(), "the project as it stands");
+    app.orbit_zoom(400.0, 300.0, 1.5);
+    let steps = app.session.history().len();
+    assert!(settle(&mut app, 0.0, 3.0), "the camera is written back");
+    assert_eq!(app.session.history().len(), steps + 1, "as a step of the history");
+    assert!(!app.cowork_changed(), "that is the view's own camera, not an edit of the project");
+    assert!(app.run("wall", &json!({"points": [[20000, 0], [22000, 0]]})));
+    assert!(app.cowork_changed(), "an edit is");
+}

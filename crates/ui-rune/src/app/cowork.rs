@@ -69,12 +69,18 @@ impl App {
 
     /// Whether the project has had edits since it came into the window (this window has no flag for what is saved).
     pub(super) fn cowork_changed(&self) -> bool {
-        self.session.history().len() > self.cowork.baseline
+        self.cowork_steps() > self.cowork.baseline
     }
 
     /// The project as it is now is the one that came in: what Join compares the history with.
     pub(super) fn cowork_unchanged(&mut self) {
-        self.cowork.baseline = self.session.history().len();
+        self.cowork.baseline = self.cowork_steps();
+    }
+
+    /// The steps of the history that are edits the user would lose: a camera view's camera written back as it was navigated
+    /// (`orbit_camera_settle`, the `camera` command, whose step is named Camera) is the view's own and not one of them.
+    fn cowork_steps(&self) -> usize {
+        self.session.history().iter().filter(|label| **label != "Camera").count()
     }
 
     /// Collaborate > Co-Work (CW and Find): opens the dialog.
