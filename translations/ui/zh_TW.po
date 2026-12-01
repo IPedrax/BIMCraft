@@ -20119,6 +20119,10 @@ msgstr "類型選擇器"
 msgid "Type a name for the preset first."
 msgstr "請先輸入模板名稱。"
 
+#: crates/ui-egui/src/standards.rs:932
+msgid "Type a new name next to Rename first."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:828
 msgid "Type a new name, then Rename: everything that names the standard follows."
 msgstr ""

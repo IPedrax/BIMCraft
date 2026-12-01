@@ -20118,6 +20118,10 @@ msgstr "Typenauswahl"
 msgid "Type a name for the preset first."
 msgstr "Zuerst einen Namen für die Voreinstellung eingeben."
 
+#: crates/ui-egui/src/standards.rs:932
+msgid "Type a new name next to Rename first."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:828
 msgid "Type a new name, then Rename: everything that names the standard follows."
 msgstr ""

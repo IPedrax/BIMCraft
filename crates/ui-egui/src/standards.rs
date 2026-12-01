@@ -927,17 +927,21 @@ impl BimApp {
         }
         if save || rename {
             let name = d.selected_custom.clone().unwrap_or_default();
-            if rename && !d.rename.trim().is_empty() && d.rename.trim() != name {
-                match self.exec("custom_standard", &json!({"name": name, "rename": d.rename.trim()})) {
-                    Ok(_) => {
-                        let to = d.rename.trim().to_string();
-                        d.selected_custom = Some(to.clone());
-                        d.loaded = Some(to.clone());
-                        d.rename = to.clone();
-                        d.draft = self.session.model.standards.get(&to).cloned();
-                        d.error = None;
+            if rename {
+                if d.rename.trim().is_empty() || d.rename.trim() == name {
+                    d.error = Some(t("Type a new name next to Rename first.").to_string());
+                } else {
+                    match self.exec("custom_standard", &json!({"name": name, "rename": d.rename.trim()})) {
+                        Ok(_) => {
+                            let to = d.rename.trim().to_string();
+                            d.selected_custom = Some(to.clone());
+                            d.loaded = Some(to.clone());
+                            d.rename = to.clone();
+                            d.draft = self.session.model.standards.get(&to).cloned();
+                            d.error = None;
+                        }
+                        Err(e) => d.error = Some(e),
                     }
-                    Err(e) => d.error = Some(e),
                 }
             } else if save {
                 let mut p = serde_json::to_value(&shown).unwrap_or_else(|_| json!({}));
