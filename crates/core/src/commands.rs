@@ -10346,6 +10346,7 @@ fn level(s: &mut Session, p: &Value) -> R {
     let type_name = match name_param(c, p, "type")? {
         Some(t) if m.level_types.contains_key(&t) => Some(t),
         Some(t) => return Err(bad(c, format!("there's no level type `{t}`; `level_type` lists them"))),
+        None if m.adopt_dimension_types => m.adopted_level_type_name(),
         None => None,
     };
     let level = Level { extent, elevation_base, type_name, ..Level::new(name.clone(), elevation) };
@@ -14874,6 +14875,7 @@ fn spot(s: &mut Session, p: &Value) -> R {
         Some(t) => {
             return Err(bad(c, format!("there's no spot elevation type `{t}`; `spot_elevation_type` lists them")));
         }
+        None if m.adopt_dimension_types => m.adopted_spot_type_name(),
         None => None,
     };
     let sp = Spot { host, origin: origin_param(c, p)?, type_name, ..Spot::new(m.guid(view), at) };
@@ -15088,12 +15090,14 @@ fn spot_elevation_type(s: &mut Session, p: &Value) -> R {
         let owned: Vec<&String> = definition.spot_elevations.keys().filter(|n| m.spot_elevation_types.contains_key(*n)).collect();
         return Ok(json!({"types": m.spot_elevation_types, "fonts": crate::text::families(), "owned": owned}));
     };
-    if s.model.standard_locked() {
-        let exists = s.model.spot_elevation_types.contains_key(&name);
-        let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
-        if writes {
-            return Err(bad(c, standard_types_lock(&s.model)));
-        }
+    let exists = s.model.spot_elevation_types.contains_key(&name);
+    let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
+    if writes && s.model.adopt_dimension_types {
+        let wanted = s.model.adopted_spot_type_name().unwrap_or_default();
+        return Err(bad(c, adopted_type_lock(&s.model, "spot elevation type", &wanted)));
+    }
+    if writes && s.model.standard_locked() {
+        return Err(bad(c, standard_types_lock(&s.model)));
     }
     let m = s.model_mut();
     if flag(c, p, "delete")? {
@@ -15171,12 +15175,14 @@ fn level_type(s: &mut Session, p: &Value) -> R {
         let owned: Vec<&String> = definition.level_heads.keys().filter(|n| m.level_types.contains_key(*n)).collect();
         return Ok(json!({"types": m.level_types, "fonts": crate::text::families(), "owned": owned}));
     };
-    if s.model.standard_locked() {
-        let exists = s.model.level_types.contains_key(&name);
-        let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
-        if writes {
-            return Err(bad(c, standard_types_lock(&s.model)));
-        }
+    let exists = s.model.level_types.contains_key(&name);
+    let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
+    if writes && s.model.adopt_dimension_types {
+        let wanted = s.model.adopted_level_type_name().unwrap_or_default();
+        return Err(bad(c, adopted_type_lock(&s.model, "level type", &wanted)));
+    }
+    if writes && s.model.standard_locked() {
+        return Err(bad(c, standard_types_lock(&s.model)));
     }
     let m = s.model_mut();
     if flag(c, p, "delete")? {
@@ -23858,6 +23864,16 @@ fn standard_types_lock(m: &Model) -> String {
     )
 }
 
+/// Why adopting the standard's annotation types refuses a change to a type.
+fn adopted_type_lock(m: &Model, what: &str, wanted: &str) -> String {
+    format!(
+        "the project adopts the {what} of the technical standard `{}` (`{wanted}`): a {what} can't be changed while Adopt Dimension & \
+         Annotations is on. Change the standard (`custom_standard` for one of the project's), or turn it off: \
+         `standard {{\"adopt_dimension_types\": false}}`",
+        m.standard().short_name()
+    )
+}
+
 fn standard(s: &mut Session, p: &Value) -> R {
     use crate::standards::{StandardRef, TechnicalStandard};
     let c = "standard";
@@ -23910,6 +23926,8 @@ fn standard(s: &mut Session, p: &Value) -> R {
         "locked": m.standard_locked(),
         "adopt_dimension_types": m.adopt_dimension_types,
         "dimension_type": definition.standard_dimension().0,
+        "level_type": definition.adopted_level_head().map(|(name, _)| name.clone()),
+        "spot_type": definition.adopted_spot_elevation().map(|(name, _)| name.clone()),
         "differs": {
             "line_weights": differs.line_weights,
             "object_styles": differs.object_styles,

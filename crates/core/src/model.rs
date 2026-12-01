@@ -4646,8 +4646,8 @@ pub struct Model {
     /// The technical standards of the project's own, by name: complete definitions that commands edit.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub standards: BTreeMap<String, crate::standards::StandardDefinition>,
-    /// Whether the project adopts the dimension type of its technical standard: every dimension draws in it, and no other type
-    /// may be given to one.
+    /// Whether the project adopts the standard's Dimension & Annotations: its dimension type, level head and spot elevation, with
+    /// every dimension, level and spot elevation in it and no other such type given to one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub adopt_dimension_types: bool,
     /// Its building codes: the code it chose for each discipline, the amendments over it and the rules it changed, its
@@ -4844,6 +4844,26 @@ impl Model {
                 .map(|(_, margins)| *margins)
         };
         margins(&size).or_else(|| margins("A3")).unwrap_or_else(|| crate::standards::TechnicalStandard::Iso.sheet_margins(&size))
+    }
+
+    /// The name of the level type the standard adopts: its `Level Head`, else the first it owns.
+    pub fn adopted_level_type_name(&self) -> Option<String> {
+        self.standard_definition().adopted_level_head().map(|(name, _)| name.clone())
+    }
+
+    /// The name of the spot elevation type the standard adopts: its `Spot Elevation`, else the first it owns.
+    pub fn adopted_spot_type_name(&self) -> Option<String> {
+        self.standard_definition().adopted_spot_elevation().map(|(name, _)| name.clone())
+    }
+
+    /// Why a label of type `actual` can't stand here, when the project adopts its standard's annotation types.
+    pub fn adopted_annotation_error(&self, who: &str, what: &str, actual: &str, wanted: &str) -> String {
+        format!(
+            "{who} is of {what} `{actual}`; the project adopts the type of the technical standard `{}` (`{wanted}`): give it \
+             `{wanted}`, change the standard, or turn Adopt Dimension & Annotations off with \
+             `standard {{\"adopt_dimension_types\": false}}`",
+            self.standard().short_name()
+        )
     }
 
     /// The name of the dimension type the standard the project follows owns.
@@ -5057,13 +5077,32 @@ impl Model {
             }
         }
         if dimension_types {
-            // The standard's dimension type becomes the project's, and every dimension already drawn takes it.
+            // The standard's dimension type becomes the project's, and every dimension already drawn takes it. Its adopted
+            // level head and spot elevation do the same for their labels: the tab is one thing.
             let (name, dimension_type) = definition.standard_dimension();
             self.dimension_types.insert(name.clone(), dimension_type);
+            let adopted_level = definition.adopted_level_head().map(|(name, t)| (name.clone(), t.clone()));
+            let adopted_spot = definition.adopted_spot_elevation().map(|(name, t)| (name.clone(), t.clone()));
+            if let Some((name, t)) = &adopted_level {
+                self.level_types.insert(name.clone(), t.clone());
+            }
+            if let Some((name, t)) = &adopted_spot {
+                self.spot_elevation_types.insert(name.clone(), t.clone());
+            }
             for element in self.elements.values_mut() {
                 match element {
                     Element::Dimension(dimension) => dimension.type_name = name.clone(),
                     Element::Dimension3D(dimension) => dimension.type_name = name.clone(),
+                    Element::Level(level) => {
+                        if let Some((name, _)) = &adopted_level {
+                            level.type_name = Some(name.clone());
+                        }
+                    }
+                    Element::Spot(spot) if !spot.coordinate => {
+                        if let Some((name, _)) = &adopted_spot {
+                            spot.type_name = Some(name.clone());
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -10583,6 +10622,18 @@ impl Model {
                     let there: Vec<&str> = self.level_types.keys().map(String::as_str).collect();
                     return Err(format!("{who}: there's no level type `{t}` (there are: {})", there.join(", ")));
                 }
+                if self.adopt_dimension_types
+                    && let Some(wanted) = self.adopted_level_type_name()
+                {
+                    let actual = l.type_name.as_deref().unwrap_or("none");
+                    let holds = match &l.type_name {
+                        Some(t) => t == &wanted,
+                        None => crate::elevation_types::default_level_type(&self.level_types) == Some(&wanted),
+                    };
+                    if !holds {
+                        return Err(self.adopted_annotation_error(&who, "level type", actual, &wanted));
+                    }
+                }
                 range_ok(&who, &l.view_range)?;
                 self.check_range(&who, id)?;
                 if let Some([a, b]) = l.crop {
@@ -11249,6 +11300,19 @@ impl Model {
                         if sp.coordinate { self.spot_coordinate_types.contains_key(t) } else { self.spot_elevation_types.contains_key(t) };
                     if !contains {
                         return Err(format!("{who}: there's no {what} type `{t}` (there are: {})", there.join(", ")));
+                    }
+                }
+                if self.adopt_dimension_types
+                    && !sp.coordinate
+                    && let Some(wanted) = self.adopted_spot_type_name()
+                {
+                    let actual = sp.type_name.as_deref().unwrap_or("none");
+                    let holds = match &sp.type_name {
+                        Some(t) => t == &wanted,
+                        None => crate::elevation_types::default_spot_type(&self.spot_elevation_types) == Some(&wanted),
+                    };
+                    if !holds {
+                        return Err(self.adopted_annotation_error(&who, "spot elevation type", actual, &wanted));
                     }
                 }
                 match (self.plan_level(sp.view), sp.host) {

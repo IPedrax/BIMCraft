@@ -489,15 +489,19 @@ fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: 
     ui.label(tf("Type: {} — {}, text {} mm", &[&type_name, &tick, &format!("{:.1}", dimension_type.text_size)]));
     ui.label(t("The type is generated from the dimension settings above: terminator, witness gap and overshoot, and text height. It is written into the project when the standard is applied."));
     ui.add_space(8.0);
-
+    ui.label(RichText::new(t("Level heads owned by this standard")).strong());
     ui.label(t("Their units, precision, marker and lettering are edited here; Save writes them into the standard and the project."));
+    let adopted_level = def.adopted_level_head().map(|(name, _)| name.clone());
     for (name, head) in &mut def.level_heads {
-        ui.collapsing(name.clone(), |ui| level_type_fields(ui, name, head, fonts));
+        let label = if adopted_level.as_deref() == Some(name.as_str()) { format!("{name} — {}", t("adopted")) } else { name.clone() };
+        ui.collapsing(label, |ui| level_type_fields(ui, name, head, fonts));
     }
     ui.add_space(6.0);
     ui.label(RichText::new(t("Spot elevations owned by this standard")).strong());
+    let adopted_spot = def.adopted_spot_elevation().map(|(name, _)| name.clone());
     for (name, spot) in &mut def.spot_elevations {
-        ui.collapsing(name.clone(), |ui| spot_type_fields(ui, name, spot, fonts));
+        let label = if adopted_spot.as_deref() == Some(name.as_str()) { format!("{name} — {}", t("adopted")) } else { name.clone() };
+        ui.collapsing(label, |ui| spot_type_fields(ui, name, spot, fonts));
     }
     let level_signs = bimcraft_core::elevation_types::level_signs(m);
     let spot_signs = bimcraft_core::elevation_types::spot_signs(m);
@@ -559,7 +563,6 @@ impl BimApp {
                                 d.selected = std;
                                 d.selected_custom = None;
                                 d.base_shown = std;
-                                d.tab = 0;
                             }
                         }
                         for (name, definition) in &m.standards {
@@ -568,7 +571,6 @@ impl BimApp {
                                 d.selected = definition.base_builtin().unwrap_or(TechnicalStandard::Iso);
                                 d.selected_custom = Some(name.clone());
                                 d.base_shown = d.selected;
-                                d.tab = 0;
                             }
                         }
                     });
@@ -628,9 +630,9 @@ impl BimApp {
 
                 ui.separator();
                 ui.horizontal(|ui| {
+                    ui.checkbox(&mut d.adapt_units, t("Adapt Project Units"));
                     ui.checkbox(&mut d.adapt_line_weights, t("Adapt Line Weights"));
                     ui.checkbox(&mut d.adapt_object_styles, t("Adapt Object Styles"));
-                    ui.checkbox(&mut d.adapt_units, t("Adapt Project Units"));
                     ui.checkbox(&mut d.adopt_dimensions, t("Adopt Dimension & Annotations"))
                         .on_hover_text(t("Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."));
                 });

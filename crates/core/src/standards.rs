@@ -595,6 +595,16 @@ impl StandardDefinition {
         (name, self.dimension_style.dimension_type())
     }
 
+    /// The level head this standard adopts: its `Level Head`, else the first it owns.
+    pub fn adopted_level_head(&self) -> Option<(&String, &crate::elevation_types::LevelType)> {
+        self.level_heads.get_key_value(crate::elevation_types::DEFAULT_LEVEL).or_else(|| self.level_heads.iter().next())
+    }
+
+    /// The spot elevation this standard adopts: its `Spot Elevation`, else the first it owns.
+    pub fn adopted_spot_elevation(&self) -> Option<(&String, &crate::elevation_types::SpotElevationType)> {
+        self.spot_elevations.get_key_value(crate::elevation_types::DEFAULT_SPOT).or_else(|| self.spot_elevations.iter().next())
+    }
+
     /// What's wrong with it, if anything: its texts, its sheets inside their paper, its pens and its types.
     pub fn check(&self) -> Result<(), String> {
         let who = format!("technical standard `{}`", self.name);

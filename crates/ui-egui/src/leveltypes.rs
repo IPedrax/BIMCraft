@@ -163,14 +163,17 @@ impl BimApp {
         let model = std::sync::Arc::clone(&self.session.model);
         let names: Vec<String> = model.spot_elevation_types.keys().cloned().collect();
         let fonts = bimcraft_core::text::families();
-        let locked = model.standard_locked();
+        let locked = model.standard_locked() || model.adopt_dimension_types;
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let mut duplicate = false;
         let r = Modal::new(UiId::new("spot-elevation-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
-                if locked {
+                if model.adopt_dimension_types {
+                    ui.label(RichText::new(t("Adopt Dimension & Annotations")).strong());
+                    ui.label(t("The project adopts its technical standard's type: change the standard or turn Adopt Dimension & Annotations off in Manage > Technical Standards."));
+                } else if model.standard_locked() {
                     ui.label(RichText::new(t("Built-in — read-only")).strong());
-                    ui.label(t("The built-in standard owns this spot elevation type: make your own copy of the standard to change it."));
+                    ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
                 }
                 asked = typeprops::head(
                     ui,
@@ -296,14 +299,17 @@ impl BimApp {
         let model = std::sync::Arc::clone(&self.session.model);
         let names: Vec<String> = model.level_types.keys().cloned().collect();
         let fonts = bimcraft_core::text::families();
-        let locked = model.standard_locked();
+        let locked = model.standard_locked() || model.adopt_dimension_types;
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let mut duplicate = false;
         let r = Modal::new(UiId::new("level-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
-                if locked {
+                if model.adopt_dimension_types {
+                    ui.label(RichText::new(t("Adopt Dimension & Annotations")).strong());
+                    ui.label(t("The project adopts its technical standard's type: change the standard or turn Adopt Dimension & Annotations off in Manage > Technical Standards."));
+                } else if model.standard_locked() {
                     ui.label(RichText::new(t("Built-in — read-only")).strong());
-                    ui.label(t("The built-in standard owns this level type: make your own copy of the standard to change it."));
+                    ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
                 }
                 asked = typeprops::head(
                     ui,
