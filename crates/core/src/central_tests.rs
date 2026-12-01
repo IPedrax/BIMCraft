@@ -267,6 +267,8 @@ fn refused_commands() {
         cmd("move", json!([w1])),
         Batch::Script("move {\"ids\": [1], \"by\": [0, 1]}\nundo".into()),
         Batch::Script("export \"@a\"".into()),
+        // A reference among a file-capable command's top-level params could carry a path in.
+        Batch::Script("@a = elements {}\nquantities {\"path\": \"@a.ids.0\"}".into()),
     ];
     for batch in refused {
         match c.submit("Ana", 0, batch.clone()) {
@@ -400,7 +402,10 @@ fn a_later_command_names_a_script_made_wall_by_reference() {
     assert!(bo.model().elements.contains_key(next));
     // It is in the reply, so a later command naming it is rewritten, not refused.
     bo.run("move", &json!({"ids": [next], "by": [0, 1]})).unwrap();
-    assert!(bo.pending().contains("@s0_w.ids.0"), "{}", bo.pending());
+    // The script's own second line names `@s0_w.ids.0` too, so look only at the later command's line.
+    let pending = bo.pending();
+    let last = pending.lines().last().unwrap();
+    assert!(last.starts_with("@r2 = move ") && last.contains("[\"@s0_w.ids.0\"]"), "{pending}");
 }
 
 #[test]
@@ -435,6 +440,16 @@ fn replica_refuses_at_once_and_records_only_changes() {
 }
 
 #[test]
+fn keeping_every_entry_in_full_does_not_overflow() {
+    let (mut c, w1, _) = central_with(Limits { retain: 8, full: usize::MAX, log: 1024 });
+    for v in 0..3 {
+        c.submit("Ana", v, cmd("move", json!({"ids": [w1], "by": [0, 1]}))).unwrap();
+    }
+    assert_eq!(c.version(), 3);
+    assert!(c.history().iter().all(|e| e.batch.is_some()), "nothing is compacted");
+}
+
+#[test]
 fn the_log_is_compacted_and_bounded() {
     let (mut c, w1, _) = central_with(Limits { retain: 2, full: 2, log: 4 });
     for v in 0..6 {
@@ -452,4 +467,20 @@ fn the_log_is_compacted_and_bounded() {
     assert!(matches!(c.submit("Bo", 0, Batch::Commands(vec![])), Err(Rejected::Stale { floor: f, .. }) if f == floor));
     // Conflict detection still works from the floor on.
     assert!(matches!(c.submit("Bo", floor, cmd("move", json!({"ids": [w1], "by": [0, 1]}))), Err(Rejected::Conflict { .. })));
+}
+
+#[test]
+fn a_pull_past_the_floor_with_pending_work_is_refused() {
+    let (mut c, w1, _) = central_with(Limits { retain: 2, full: 2, log: 4 });
+    let mut bo = Replica::join(&c, "Bo");
+    bo.run("move", &json!({"ids": [w1], "by": [1, 0]})).unwrap();
+    for v in 0..6 {
+        c.submit("Ana", v, cmd("move", json!({"ids": [w1], "by": [0, 1]}))).unwrap();
+    }
+    assert!(c.floor() > 0);
+    assert!(matches!(bo.push(&mut c), Err(Rejected::Stale { .. })));
+    let err = bo.pull(&c).unwrap_err();
+    assert!(err.contains("no longer keeps"), "{err}");
+    assert_eq!(bo.version(), 0, "the copy stays where it was");
+    assert!(!bo.pending().is_empty());
 }

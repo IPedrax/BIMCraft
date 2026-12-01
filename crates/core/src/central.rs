@@ -206,7 +206,7 @@ impl Central {
         let after = scratch.model;
         let (ids, settings) = after.diff(&self.head);
         if ids.is_empty() && !settings {
-            return Ok(Accepted { version: self.version, touched: BTreeSet::new(), settings: false, results, rebased_over: Vec::new() });
+            return Ok(Accepted { version: self.version, touched: BTreeSet::new(), settings: false, results, rebased_over: since() });
         }
         let mut touched = BTreeSet::new();
         for id in ids {
@@ -246,7 +246,7 @@ impl Central {
         while self.models.len() > self.limits.retain {
             self.models.pop_first();
         }
-        if let Some(old) = self.log.len().checked_sub(self.limits.full + 1).and_then(|i| self.log.get_mut(i)) {
+        if let Some(old) = self.log.len().checked_sub(self.limits.full.saturating_add(1)).and_then(|i| self.log.get_mut(i)) {
             old.batch = None;
             old.results = Vec::new();
         }
@@ -486,7 +486,18 @@ impl Replica {
         if self.version > central.version() {
             return Err(format!("this copy is at version {}, later than the authority's {}", self.version, central.version()));
         }
-        let came = central.changes_since(self.version).unwrap_or_else(|| central.history()).to_vec();
+        let Some(came) = central.changes_since(self.version).map(<[Changeset]>::to_vec) else {
+            if !self.lines.is_empty() {
+                return Err(format!(
+                    "the authority no longer keeps the batches between version {} and {}, so the pending work cannot be checked \
+                     against them; drop it, or read the head and redo it",
+                    self.version,
+                    central.floor()
+                ));
+            }
+            self.refresh(central);
+            return Ok(central.history().to_vec());
+        };
         if self.lines.is_empty() {
             self.refresh(central);
             return Ok(came);
