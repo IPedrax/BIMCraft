@@ -145,6 +145,8 @@ pub struct App {
     pub plugin_tabs: Vec<bimcraft_plugin::RibbonTab>,
     pub plugin_rev: u64,
     pyaddin_store: Option<bimcraft_pyaddins::Store>,
+    /// What the dialogs that keep it typed the last time, by their own keys (`Host::keep_texts`): not kept past the window.
+    pub dialog_memory: std::collections::BTreeMap<String, Vec<String>>,
     pyaddin_buttons: Vec<bimcraft_pyaddins::store::Button>,
     pub paste_asked: Option<crate::clip::Mode>,
     pub pasting: Option<String>,
@@ -255,6 +257,7 @@ impl App {
             plugin_tabs: plugins::tabs_of(&bimcraft_plugin::Plugins::empty(), &[]),
             plugin_rev: 0,
             pyaddin_store: None,
+            dialog_memory: std::collections::BTreeMap::new(),
             pyaddin_buttons: Vec::new(),
             paste_asked: None,
             pasting: None,

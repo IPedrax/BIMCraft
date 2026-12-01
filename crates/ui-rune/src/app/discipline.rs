@@ -123,6 +123,22 @@ impl Host for App {
         self.open_view(kind);
     }
 
+    fn kept_texts(&self, key: &str) -> Option<Vec<String>> {
+        self.dialog_memory.get(key).cloned()
+    }
+
+    fn keep_texts(&mut self, key: &str, texts: Vec<String>) {
+        // The most keys, boxes and characters kept: what a dialog keeps is bounded, though what is typed is hostile.
+        const MOST_KEYS: usize = 32;
+        const MOST_BOXES: usize = 400;
+        const MOST_CHARS: usize = 400;
+        if (self.dialog_memory.len() >= MOST_KEYS && !self.dialog_memory.contains_key(key)) || texts.len() > MOST_BOXES {
+            return;
+        }
+        let texts = texts.into_iter().map(|t| t.chars().take(MOST_CHARS).collect()).collect();
+        self.dialog_memory.insert(key.to_string(), texts);
+    }
+
     fn pyaddin_buttons_changed(&mut self) {
         self.reload_pyaddin_buttons();
     }

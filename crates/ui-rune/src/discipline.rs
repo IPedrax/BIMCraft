@@ -164,6 +164,12 @@ pub trait Host {
     fn script_run(&mut self, text: &str) -> Result<Vec<Value>, String>;
     /// Shows the view an element is (a sheet, a section, a schedule, a reinforcement detail, a 3D view), as the browser's row does.
     fn show_made(&mut self, _id: Id) {}
+    /// What a dialog kept of what was typed the last time, by a key of its own (Reinforce's boxes, for the kind of host): none the first time.
+    fn kept_texts(&self, _key: &str) -> Option<Vec<String>> {
+        None
+    }
+    /// A dialog keeps what was typed for the next time it opens on the same key.
+    fn keep_texts(&mut self, _key: &str, _texts: Vec<String>) {}
     /// The PyAddins folder was read again: the ribbon's buttons made of its scripts are read again too.
     fn pyaddin_buttons_changed(&mut self) {}
 }

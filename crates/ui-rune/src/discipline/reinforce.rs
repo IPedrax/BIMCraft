@@ -277,6 +277,11 @@ impl Reinforce {
         Ok(d)
     }
 
+    /// The key what was typed is kept by: the category and how many boxes its form has (a round column's form differs from a rectangular one's).
+    fn memory_key(&self) -> String {
+        format!("reinforce:{}:{}", self.category, self.keys.len())
+    }
+
     /// The presets of this kind, as the project has them now.
     fn refresh(&mut self, m: &Model) {
         let kind = self.form.kind();
@@ -615,10 +620,23 @@ impl Discipline for Reinforce {
         }
     }
 
+    fn opened(&mut self, host: &mut dyn Host) {
+        if let Some(kept) = host.kept_texts(&self.memory_key()).filter(|k| k.len() == self.edits.len()) {
+            self.edits = edits(kept);
+        }
+    }
+
     fn press(&mut self, action: &str, _arg: usize, host: &mut dyn Host) -> Outcome {
         match action {
             "cancel" => return Outcome::Close,
-            "ok" => return self.ok(host),
+            "ok" => {
+                let done = self.ok(host);
+                // What was typed is the start of the next host of the same kind, as egui's window keeps it.
+                if done == Outcome::Close {
+                    host.keep_texts(&self.memory_key(), self.edits.iter().map(typed).collect());
+                }
+                return done;
+            }
             "remove" => match host.execute("delete", &json!({"ids": self.made})) {
                 Ok(_) => {
                     host.say(tf("Removed {} bars.", &[&self.made.len().to_string()]));
