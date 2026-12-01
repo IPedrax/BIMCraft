@@ -105,7 +105,7 @@ fn a_run_stands_from_its_start_to_the_pointer_where_its_command_can_lay_it() {
 
 #[test]
 fn a_family_tool_stands_the_first_family_of_its_kind_at_the_point_and_none_where_there_is_none() {
-    let mut app = App::sample();
+    let app = App::sample();
     let level = app.level.expect("a level");
     let s = Settings::default();
     let at = P2(21000.0, 31000.0);

@@ -35,7 +35,7 @@ fn a_project_parameter_of_the_category_is_a_row_and_an_edit_sets_it_on_every_wal
     assert_eq!(two.len(), 2);
     app.select(two.clone());
     let group = app.palette.panel.groups.iter().find(|g| g.key == "Project Parameters").expect("the group");
-    let keys: Vec<&str> = group.rows.iter().map(|r| &*r.key).collect();
+    let keys: Vec<&str> = group.rows.iter().map(|r| r.key).collect();
     assert_eq!(keys, ["params.Fire Rating", "params.Load Bearing"], "a door's parameter is not a wall's");
     assert!(matches!(group.rows[1].editor, Editor::Check(false)));
 
@@ -105,7 +105,7 @@ fn a_components_family_parameters_are_rows_under_the_headings_and_an_edit_reache
     assert!(ids.iter().all(|i| *i != 0), "{ids:?}");
     app.select(ids.clone());
     let panel = &app.palette.panel;
-    let keys: Vec<&str> = panel.groups.iter().flat_map(|g| g.rows.iter()).map(|r| &*r.key).filter(|k| k.starts_with("params.")).collect();
+    let keys: Vec<&str> = panel.groups.iter().flat_map(|g| g.rows.iter()).map(|r| r.key).filter(|k| k.starts_with("params.")).collect();
     assert_eq!(keys.len(), 3, "the instance parameters, not the type's Width: {keys:?}");
     assert!(panel.row("params.Width").is_none() && panel.row("params.Height").is_some());
     assert!(
