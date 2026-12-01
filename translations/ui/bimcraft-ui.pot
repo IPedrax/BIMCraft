@@ -226,7 +226,7 @@ msgstr ""
 msgid "A JPG or PNG picture, taken into the project"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:550
+#: crates/ui-egui/src/standards.rs:554
 msgid "A built-in standard is read-only: to change its pens, styles, sheets or annotation types, make your own copy. A standard of the project's is edited whole."
 msgstr ""
 
@@ -667,7 +667,7 @@ msgid "Actions"
 msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:619
-#: crates/ui-egui/src/standards.rs:576
+#: crates/ui-egui/src/standards.rs:578
 msgid "Active"
 msgstr ""
 
@@ -695,11 +695,11 @@ msgstr ""
 msgid "Actual Tread Depth"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:631
+#: crates/ui-egui/src/standards.rs:634
 msgid "Adapt Line Weights"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:632
+#: crates/ui-egui/src/standards.rs:635
 msgid "Adapt Object Styles"
 msgstr ""
 
@@ -1001,11 +1001,13 @@ msgid "Add…"
 msgstr ""
 
 #: crates/ui-egui/src/dimtypes.rs:97
-#: crates/ui-egui/src/standards.rs:634
+#: crates/ui-egui/src/leveltypes.rs:172
+#: crates/ui-egui/src/leveltypes.rs:308
+#: crates/ui-egui/src/standards.rs:636
 msgid "Adopt Dimension & Annotations"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:588
+#: crates/ui-egui/src/standards.rs:590
 msgid "Adopt {}"
 msgstr ""
 
@@ -1518,7 +1520,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:729
 #: crates/ui-egui/src/parameters.rs:748
 #: crates/ui-egui/src/properties.rs:1214
-#: crates/ui-egui/src/standards.rs:652
+#: crates/ui-egui/src/standards.rs:654
 #: crates/ui-egui/src/titleblocks.rs:755
 #: crates/ui-egui/src/typeprops.rs:348
 #: crates/ui-egui/src/viewrange.rs:261
@@ -2054,7 +2056,7 @@ msgid "Based on the last completed export of each print set"
 msgstr ""
 
 #: crates/ui-egui/src/standards.rs:117
-#: crates/ui-egui/src/standards.rs:599
+#: crates/ui-egui/src/standards.rs:601
 msgid "Based on {}"
 msgstr ""
 
@@ -2284,7 +2286,7 @@ msgstr ""
 msgid "Branch Panel"
 msgstr ""
 
-#: crates/core/src/model.rs:5164
+#: crates/core/src/model.rs:5203
 msgid "Brick"
 msgstr ""
 
@@ -2300,7 +2302,7 @@ msgstr ""
 msgid "Bring in renamed"
 msgstr ""
 
-#: crates/core/src/model.rs:5840
+#: crates/core/src/model.rs:5879
 msgid "Bringing the project up to date"
 msgstr ""
 
@@ -2380,11 +2382,11 @@ msgstr ""
 msgid "Built-in presets cannot be renamed or deleted"
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:172
-#: crates/ui-egui/src/leveltypes.rs:305
+#: crates/ui-egui/src/leveltypes.rs:175
+#: crates/ui-egui/src/leveltypes.rs:311
 #: crates/ui-egui/src/lineweights.rs:134
 #: crates/ui-egui/src/objectstyles.rs:73
-#: crates/ui-egui/src/standards.rs:578
+#: crates/ui-egui/src/standards.rs:580
 msgid "Built-in — read-only"
 msgstr ""
 
@@ -2619,8 +2621,8 @@ msgstr ""
 #: crates/ui-egui/src/shortcuts.rs:3706
 #: crates/ui-egui/src/shortcuts.rs:3712
 #: crates/ui-egui/src/shortcuts.rs:3798
-#: crates/ui-egui/src/standards.rs:603
-#: crates/ui-egui/src/standards.rs:653
+#: crates/ui-egui/src/standards.rs:605
+#: crates/ui-egui/src/standards.rs:655
 #: crates/ui-egui/src/templates.rs:749
 #: crates/ui-egui/src/titleblocks.rs:756
 #: crates/ui-egui/src/typeprops.rs:349
@@ -2870,7 +2872,7 @@ msgstr ""
 msgid "Centreline"
 msgstr ""
 
-#: crates/core/src/model.rs:5172
+#: crates/core/src/model.rs:5211
 msgid "Ceramic tile"
 msgstr ""
 
@@ -3057,8 +3059,8 @@ msgstr ""
 msgid "Chord Length"
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:330
-#: crates/ui-egui/src/leveltypes.rs:332
+#: crates/ui-egui/src/leveltypes.rs:336
+#: crates/ui-egui/src/leveltypes.rs:338
 msgid "Circle"
 msgstr ""
 
@@ -4265,7 +4267,7 @@ msgstr ""
 msgid "Concrete"
 msgstr ""
 
-#: crates/core/src/model.rs:5166
+#: crates/core/src/model.rs:5205
 msgid "Concrete block"
 msgstr ""
 
@@ -4553,7 +4555,7 @@ msgstr ""
 msgid "Copies"
 msgstr ""
 
-#: crates/core/src/model.rs:5180
+#: crates/core/src/model.rs:5219
 msgid "Copper"
 msgstr ""
 
@@ -4813,7 +4815,7 @@ msgstr ""
 #: crates/ui-egui/src/printsets.rs:147
 #: crates/ui-egui/src/publisher.rs:616
 #: crates/ui-egui/src/pyaddins.rs:909
-#: crates/ui-egui/src/standards.rs:602
+#: crates/ui-egui/src/standards.rs:604
 #: crates/ui-egui/src/templates.rs:497
 #: crates/ui-egui/src/typeprops.rs:102
 msgid "Create"
@@ -5069,8 +5071,8 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:612
 #: crates/ui-egui/src/footer.rs:305
 #: crates/ui-egui/src/materials.rs:360
-#: crates/ui-egui/src/standards.rs:567
-#: crates/ui-egui/src/standards.rs:578
+#: crates/ui-egui/src/standards.rs:570
+#: crates/ui-egui/src/standards.rs:580
 msgid "Custom"
 msgstr ""
 
@@ -5387,7 +5389,7 @@ msgstr ""
 #: crates/ui-egui/src/presets.rs:330
 #: crates/ui-egui/src/properties.rs:4369
 #: crates/ui-egui/src/shortcuts.rs:3194
-#: crates/ui-egui/src/standards.rs:641
+#: crates/ui-egui/src/standards.rs:643
 #: crates/ui-egui/src/templates.rs:477
 #: crates/ui-egui/src/titleblocks.rs:670
 msgid "Delete"
@@ -5557,7 +5559,7 @@ msgstr ""
 msgid "Demolition"
 msgstr ""
 
-#: crates/core/src/commands.rs:16939
+#: crates/core/src/commands.rs:16945
 msgid "Dependent"
 msgstr ""
 
@@ -5635,7 +5637,7 @@ msgstr ""
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:16729
+#: crates/core/src/commands.rs:16735
 #: crates/ui-egui/src/draw.rs:693
 #: crates/ui-egui/src/editor/document.rs:645
 #: crates/ui-egui/src/structure.rs:111
@@ -6277,8 +6279,8 @@ msgstr ""
 msgid "Duplicate Checked"
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:225
-#: crates/ui-egui/src/leveltypes.rs:359
+#: crates/ui-egui/src/leveltypes.rs:228
+#: crates/ui-egui/src/leveltypes.rs:365
 msgid "Duplicate Standard…"
 msgstr ""
 
@@ -6299,7 +6301,7 @@ msgstr ""
 msgid "Duplicate as Dependent"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:594
+#: crates/ui-egui/src/standards.rs:596
 msgid "Duplicate standard"
 msgstr ""
 
@@ -6309,7 +6311,7 @@ msgstr ""
 
 #: crates/ui-egui/src/lineweights.rs:161
 #: crates/ui-egui/src/objectstyles.rs:119
-#: crates/ui-egui/src/standards.rs:645
+#: crates/ui-egui/src/standards.rs:647
 #: crates/ui-egui/src/templates.rs:468
 #: crates/ui-egui/src/typeprops.rs:95
 msgid "Duplicate…"
@@ -8181,7 +8183,7 @@ msgstr ""
 msgid "Give the selection this code"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:635
+#: crates/ui-egui/src/standards.rs:637
 msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
 msgstr ""
 
@@ -8258,11 +8260,11 @@ msgstr ""
 msgid "Graphics follow parent view {}"
 msgstr ""
 
-#: crates/core/src/model.rs:5190
+#: crates/core/src/model.rs:5229
 msgid "Grass"
 msgstr ""
 
-#: crates/core/src/model.rs:5192
+#: crates/core/src/model.rs:5231
 msgid "Gravel"
 msgstr ""
 
@@ -8427,7 +8429,7 @@ msgstr ""
 msgid "Guides from the whole model"
 msgstr ""
 
-#: crates/core/src/model.rs:5171
+#: crates/core/src/model.rs:5210
 msgid "Gypsum board"
 msgstr ""
 
@@ -9891,11 +9893,15 @@ msgstr ""
 msgid "Level Types"
 msgstr ""
 
+#: crates/ui-egui/src/standards.rs:492
+msgid "Level heads owned by this standard"
+msgstr ""
+
 #: crates/ui-egui/src/steel.rs:403
 msgid "Level:"
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:311
+#: crates/ui-egui/src/leveltypes.rs:317
 msgid "Levels"
 msgstr ""
 
@@ -10644,8 +10650,8 @@ msgstr ""
 msgid "Markdown is a help file; use Help (Markdown)… to write it."
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:191
-#: crates/ui-egui/src/leveltypes.rs:325
+#: crates/ui-egui/src/leveltypes.rs:194
+#: crates/ui-egui/src/leveltypes.rs:331
 msgid "Marker"
 msgstr ""
 
@@ -11926,12 +11932,12 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:1234
 #: crates/ui-egui/src/editor.rs:1236
 #: crates/ui-egui/src/export/mod.rs:173
-#: crates/ui-egui/src/leveltypes.rs:194
-#: crates/ui-egui/src/leveltypes.rs:198
-#: crates/ui-egui/src/leveltypes.rs:200
-#: crates/ui-egui/src/leveltypes.rs:328
-#: crates/ui-egui/src/leveltypes.rs:332
+#: crates/ui-egui/src/leveltypes.rs:197
+#: crates/ui-egui/src/leveltypes.rs:201
+#: crates/ui-egui/src/leveltypes.rs:203
 #: crates/ui-egui/src/leveltypes.rs:334
+#: crates/ui-egui/src/leveltypes.rs:338
+#: crates/ui-egui/src/leveltypes.rs:340
 #: crates/ui-egui/src/materials.rs:535
 #: crates/ui-egui/src/materials.rs:537
 #: crates/ui-egui/src/plugins.rs:445
@@ -12285,7 +12291,7 @@ msgstr ""
 #: crates/ui-egui/src/reinforce.rs:559
 #: crates/ui-egui/src/scale.rs:137
 #: crates/ui-egui/src/scale.rs:196
-#: crates/ui-egui/src/standards.rs:654
+#: crates/ui-egui/src/standards.rs:656
 #: crates/ui-egui/src/templates.rs:750
 #: crates/ui-egui/src/titleblocks.rs:757
 #: crates/ui-egui/src/typeprops.rs:350
@@ -13130,7 +13136,7 @@ msgstr ""
 msgid "Patterns from a PAT file, AutoCAD's and Revit's"
 msgstr ""
 
-#: crates/core/src/model.rs:5201
+#: crates/core/src/model.rs:5240
 msgid "Paving"
 msgstr ""
 
@@ -14228,11 +14234,11 @@ msgstr ""
 msgid "Preview Visibility"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:512
+#: crates/ui-egui/src/standards.rs:516
 msgid "Preview: levels {}"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:513
+#: crates/ui-egui/src/standards.rs:517
 msgid "Preview: spot elevations {}"
 msgstr ""
 
@@ -14498,7 +14504,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:847
-#: crates/core/src/commands.rs:11319
+#: crates/core/src/commands.rs:11320
 msgid "Property Line"
 msgstr ""
 
@@ -14721,7 +14727,7 @@ msgstr ""
 msgid "Read a title block drawn at full size (in mm on paper) in the model space of a DXF or DWG: its lines, solid hatches and texts; each {KEY} its texts name becomes a field"
 msgstr ""
 
-#: crates/core/src/model.rs:5808
+#: crates/core/src/model.rs:5847
 msgid "Reading elements"
 msgstr ""
 
@@ -14729,7 +14735,7 @@ msgstr ""
 msgid "Reading the file"
 msgstr ""
 
-#: crates/core/src/model.rs:5852
+#: crates/core/src/model.rs:5891
 msgid "Reading the project"
 msgstr ""
 
@@ -14800,8 +14806,8 @@ msgid "Recovery copy: {}"
 msgstr ""
 
 #: crates/core/src/draw.rs:104
-#: crates/ui-egui/src/leveltypes.rs:196
-#: crates/ui-egui/src/leveltypes.rs:198
+#: crates/ui-egui/src/leveltypes.rs:199
+#: crates/ui-egui/src/leveltypes.rs:201
 msgid "Rectangle"
 msgstr ""
 
@@ -15201,7 +15207,7 @@ msgstr ""
 #: crates/ui-egui/src/phasing.rs:554
 #: crates/ui-egui/src/printsets.rs:147
 #: crates/ui-egui/src/publisher.rs:618
-#: crates/ui-egui/src/standards.rs:640
+#: crates/ui-egui/src/standards.rs:642
 #: crates/ui-egui/src/templates.rs:498
 #: crates/ui-egui/src/typeprops.rs:103
 msgid "Rename"
@@ -15688,7 +15694,7 @@ msgstr ""
 msgid "Roof by Footprint: click inside the walls to roof them, on the level above"
 msgstr ""
 
-#: crates/core/src/model.rs:5173
+#: crates/core/src/model.rs:5212
 msgid "Roof tiles"
 msgstr ""
 
@@ -16010,7 +16016,7 @@ msgstr ""
 #: crates/core/src/commands.rs:293
 #: crates/ui-egui/src/lib.rs:4773
 #: crates/ui-egui/src/publisher.rs:475
-#: crates/ui-egui/src/standards.rs:639
+#: crates/ui-egui/src/standards.rs:641
 msgid "Save"
 msgstr ""
 
@@ -16069,7 +16075,7 @@ msgstr ""
 msgid "Save as"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:587
+#: crates/ui-egui/src/standards.rs:589
 msgid "Save as my standard"
 msgstr ""
 
@@ -16268,7 +16274,7 @@ msgstr ""
 msgid "Scope"
 msgstr ""
 
-#: crates/core/src/model.rs:5169
+#: crates/core/src/model.rs:5208
 msgid "Screed"
 msgstr ""
 
@@ -16964,7 +16970,7 @@ msgstr ""
 msgid "Show in Player"
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:324
+#: crates/ui-egui/src/leveltypes.rs:330
 msgid "Show level name"
 msgstr ""
 
@@ -17601,7 +17607,7 @@ msgstr ""
 msgid "Spot Elevation Types"
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:178
+#: crates/ui-egui/src/leveltypes.rs:181
 msgid "Spot Elevations"
 msgstr ""
 
@@ -17615,7 +17621,7 @@ msgstr ""
 msgid "Spot Slope: click a floor or a roof in a plan; an arrow points downhill with how steeply its top falls"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:498
+#: crates/ui-egui/src/standards.rs:500
 msgid "Spot elevations owned by this standard"
 msgstr ""
 
@@ -17691,12 +17697,12 @@ msgstr ""
 msgid "Standard Color…"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:555
+#: crates/ui-egui/src/standards.rs:559
 msgid "Standard Preset:"
 msgstr ""
 
 #: crates/ui-egui/src/standards.rs:174
-#: crates/ui-egui/src/standards.rs:596
+#: crates/ui-egui/src/standards.rs:598
 msgid "Standard name"
 msgstr ""
 
@@ -17733,7 +17739,7 @@ msgstr ""
 msgid "Start from a template"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:600
+#: crates/ui-egui/src/standards.rs:602
 msgid "Start from the project's current settings"
 msgstr ""
 
@@ -18144,8 +18150,8 @@ msgstr ""
 msgid "Switches"
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:199
-#: crates/ui-egui/src/leveltypes.rs:333
+#: crates/ui-egui/src/leveltypes.rs:202
+#: crates/ui-egui/src/leveltypes.rs:339
 #: crates/ui-egui/src/project_units.rs:410
 #: crates/ui-egui/src/spots.rs:293
 msgid "Symbol"
@@ -18171,8 +18177,8 @@ msgstr ""
 msgid "Symbol Radius"
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:207
-#: crates/ui-egui/src/leveltypes.rs:341
+#: crates/ui-egui/src/leveltypes.rs:210
+#: crates/ui-egui/src/leveltypes.rs:347
 #: crates/ui-egui/src/spots.rs:297
 msgid "Symbol Size"
 msgstr ""
@@ -18232,8 +18238,8 @@ msgstr ""
 #: crates/ui-egui/src/dimtypes.rs:103
 #: crates/ui-egui/src/fillpatterns.rs:431
 #: crates/ui-egui/src/gridtypes.rs:74
-#: crates/ui-egui/src/leveltypes.rs:178
-#: crates/ui-egui/src/leveltypes.rs:311
+#: crates/ui-egui/src/leveltypes.rs:181
+#: crates/ui-egui/src/leveltypes.rs:317
 #: crates/ui-egui/src/notes.rs:531
 #: crates/ui-egui/src/properties.rs:4104
 #: crates/ui-egui/src/spots.rs:137
@@ -18376,7 +18382,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:3137
 #: crates/ui-egui/src/lib.rs:6006
-#: crates/ui-egui/src/standards.rs:546
+#: crates/ui-egui/src/standards.rs:550
 msgid "Technical Standards"
 msgstr ""
 
@@ -18702,12 +18708,9 @@ msgstr ""
 msgid "The building stays where it is in the world: every location's numbers are worked out again."
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:306
-msgid "The built-in standard owns this level type: make your own copy of the standard to change it."
-msgstr ""
-
-#: crates/ui-egui/src/leveltypes.rs:173
-msgid "The built-in standard owns this spot elevation type: make your own copy of the standard to change it."
+#: crates/ui-egui/src/leveltypes.rs:176
+#: crates/ui-egui/src/leveltypes.rs:312
+msgid "The built-in standard owns this type: make your own copy of the standard to change it."
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4601
@@ -19012,6 +19015,11 @@ msgstr ""
 
 #: crates/ui-egui/src/dimtypes.rs:98
 msgid "The project adopts its technical standard's dimension type: change the standard or turn Adopt Dimension & Annotations off in Manage > Technical Standards."
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:173
+#: crates/ui-egui/src/leveltypes.rs:309
+msgid "The project adopts its technical standard's type: change the standard or turn Adopt Dimension & Annotations off in Manage > Technical Standards."
 msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:217
@@ -19536,7 +19544,7 @@ msgstr ""
 msgid "This preset keeps its own palettes, panels and profile"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:586
+#: crates/ui-egui/src/standards.rs:588
 msgid "This project differs from {}"
 msgstr ""
 
@@ -19843,7 +19851,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:859
-#: crates/core/src/commands.rs:11361
+#: crates/core/src/commands.rs:11362
 msgid "Toposolid"
 msgstr ""
 
@@ -19923,12 +19931,12 @@ msgstr ""
 msgid "Tread:"
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:195
 #: crates/ui-egui/src/leveltypes.rs:198
-#: crates/ui-egui/src/leveltypes.rs:202
-#: crates/ui-egui/src/leveltypes.rs:329
-#: crates/ui-egui/src/leveltypes.rs:332
-#: crates/ui-egui/src/leveltypes.rs:336
+#: crates/ui-egui/src/leveltypes.rs:201
+#: crates/ui-egui/src/leveltypes.rs:205
+#: crates/ui-egui/src/leveltypes.rs:335
+#: crates/ui-egui/src/leveltypes.rs:338
+#: crates/ui-egui/src/leveltypes.rs:342
 msgid "Triangle"
 msgstr ""
 
@@ -20121,7 +20129,7 @@ msgstr ""
 #: crates/ui-egui/src/dimtypes.rs:94
 #: crates/ui-egui/src/gridtypes.rs:71
 #: crates/ui-egui/src/leveltypes.rs:169
-#: crates/ui-egui/src/leveltypes.rs:302
+#: crates/ui-egui/src/leveltypes.rs:305
 #: crates/ui-egui/src/lib.rs:6146
 #: crates/ui-egui/src/notes.rs:528
 #: crates/ui-egui/src/properties.rs:4102
@@ -20432,7 +20440,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr ""
 
-#: crates/core/src/commands.rs:17287
+#: crates/core/src/commands.rs:17293
 msgid "Unnamed"
 msgstr ""
 
@@ -21075,7 +21083,7 @@ msgstr ""
 msgid "Waste"
 msgstr ""
 
-#: crates/core/src/model.rs:5208
+#: crates/core/src/model.rs:5247
 msgid "Water"
 msgstr ""
 
@@ -21386,7 +21394,7 @@ msgstr ""
 msgid "Witness Line Overshoot"
 msgstr ""
 
-#: crates/core/src/model.rs:5199
+#: crates/core/src/model.rs:5238
 msgid "Wood"
 msgstr ""
 
@@ -21778,6 +21786,11 @@ msgstr ""
 
 #: crates/ui-egui/src/shape.rs:265
 msgid "add point: `{}` is not {}"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:496
+#: crates/ui-egui/src/standards.rs:503
+msgid "adopted"
 msgstr ""
 
 #: crates/ui-egui/src/clouds.rs:74

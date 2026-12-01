@@ -226,7 +226,7 @@ msgstr ""
 msgid "A JPG or PNG picture, taken into the project"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:550
+#: crates/ui-egui/src/standards.rs:554
 msgid "A built-in standard is read-only: to change its pens, styles, sheets or annotation types, make your own copy. A standard of the project's is edited whole."
 msgstr ""
 
@@ -667,7 +667,7 @@ msgid "Actions"
 msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:619
-#: crates/ui-egui/src/standards.rs:576
+#: crates/ui-egui/src/standards.rs:578
 msgid "Active"
 msgstr ""
 
@@ -695,11 +695,11 @@ msgstr "Chiều rộng vế thang thực tế"
 msgid "Actual Tread Depth"
 msgstr "Chiều sâu mặt bậc thực tế"
 
-#: crates/ui-egui/src/standards.rs:631
+#: crates/ui-egui/src/standards.rs:634
 msgid "Adapt Line Weights"
 msgstr "Điều chỉnh độ dày nét"
 
-#: crates/ui-egui/src/standards.rs:632
+#: crates/ui-egui/src/standards.rs:635
 msgid "Adapt Object Styles"
 msgstr "Điều chỉnh kiểu đối tượng"
 
@@ -1001,11 +1001,13 @@ msgid "Add…"
 msgstr "Thêm…"
 
 #: crates/ui-egui/src/dimtypes.rs:97
-#: crates/ui-egui/src/standards.rs:634
+#: crates/ui-egui/src/leveltypes.rs:172
+#: crates/ui-egui/src/leveltypes.rs:308
+#: crates/ui-egui/src/standards.rs:636
 msgid "Adopt Dimension & Annotations"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:588
+#: crates/ui-egui/src/standards.rs:590
 msgid "Adopt {}"
 msgstr ""
 
@@ -1518,7 +1520,7 @@ msgstr "Áp dụng cho mọi khung nhìn; bắt điểm vào lưới chính ho�
 #: crates/ui-egui/src/parameters.rs:729
 #: crates/ui-egui/src/parameters.rs:748
 #: crates/ui-egui/src/properties.rs:1214
-#: crates/ui-egui/src/standards.rs:652
+#: crates/ui-egui/src/standards.rs:654
 #: crates/ui-egui/src/titleblocks.rs:755
 #: crates/ui-egui/src/typeprops.rs:348
 #: crates/ui-egui/src/viewrange.rs:261
@@ -2054,7 +2056,7 @@ msgid "Based on the last completed export of each print set"
 msgstr ""
 
 #: crates/ui-egui/src/standards.rs:117
-#: crates/ui-egui/src/standards.rs:599
+#: crates/ui-egui/src/standards.rs:601
 msgid "Based on {}"
 msgstr ""
 
@@ -2284,7 +2286,7 @@ msgstr ""
 msgid "Branch Panel"
 msgstr ""
 
-#: crates/core/src/model.rs:5164
+#: crates/core/src/model.rs:5203
 msgid "Brick"
 msgstr "Gạch"
 
@@ -2300,7 +2302,7 @@ msgstr ""
 msgid "Bring in renamed"
 msgstr ""
 
-#: crates/core/src/model.rs:5840
+#: crates/core/src/model.rs:5879
 msgid "Bringing the project up to date"
 msgstr ""
 
@@ -2380,11 +2382,11 @@ msgstr ""
 msgid "Built-in presets cannot be renamed or deleted"
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:172
-#: crates/ui-egui/src/leveltypes.rs:305
+#: crates/ui-egui/src/leveltypes.rs:175
+#: crates/ui-egui/src/leveltypes.rs:311
 #: crates/ui-egui/src/lineweights.rs:134
 #: crates/ui-egui/src/objectstyles.rs:73
-#: crates/ui-egui/src/standards.rs:578
+#: crates/ui-egui/src/standards.rs:580
 msgid "Built-in — read-only"
 msgstr ""
 
@@ -2619,8 +2621,8 @@ msgstr "Camera: nhấp chỗ đặt mắt nhìn, rồi chỗ nó nhìn tới: m�
 #: crates/ui-egui/src/shortcuts.rs:3706
 #: crates/ui-egui/src/shortcuts.rs:3712
 #: crates/ui-egui/src/shortcuts.rs:3798
-#: crates/ui-egui/src/standards.rs:603
-#: crates/ui-egui/src/standards.rs:653
+#: crates/ui-egui/src/standards.rs:605
+#: crates/ui-egui/src/standards.rs:655
 #: crates/ui-egui/src/templates.rs:749
 #: crates/ui-egui/src/titleblocks.rs:756
 #: crates/ui-egui/src/typeprops.rs:349
@@ -2870,7 +2872,7 @@ msgstr ""
 msgid "Centreline"
 msgstr ""
 
-#: crates/core/src/model.rs:5172
+#: crates/core/src/model.rs:5211
 msgid "Ceramic tile"
 msgstr "Gạch men"
 
@@ -3057,8 +3059,8 @@ msgstr ""
 msgid "Chord Length"
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:330
-#: crates/ui-egui/src/leveltypes.rs:332
+#: crates/ui-egui/src/leveltypes.rs:336
+#: crates/ui-egui/src/leveltypes.rs:338
 msgid "Circle"
 msgstr ""
 
@@ -4265,7 +4267,7 @@ msgstr "Khối ý tưởng"
 msgid "Concrete"
 msgstr "Bê tông"
 
-#: crates/core/src/model.rs:5166
+#: crates/core/src/model.rs:5205
 msgid "Concrete block"
 msgstr "Gạch block bê tông"
 
@@ -4553,7 +4555,7 @@ msgstr "Đã sao chép {} hàng, phân tách bằng tab."
 msgid "Copies"
 msgstr ""
 
-#: crates/core/src/model.rs:5180
+#: crates/core/src/model.rs:5219
 msgid "Copper"
 msgstr "Đồng"
 
@@ -4813,7 +4815,7 @@ msgstr ""
 #: crates/ui-egui/src/printsets.rs:147
 #: crates/ui-egui/src/publisher.rs:616
 #: crates/ui-egui/src/pyaddins.rs:909
-#: crates/ui-egui/src/standards.rs:602
+#: crates/ui-egui/src/standards.rs:604
 #: crates/ui-egui/src/templates.rs:497
 #: crates/ui-egui/src/typeprops.rs:102
 msgid "Create"
@@ -5069,8 +5071,8 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:612
 #: crates/ui-egui/src/footer.rs:305
 #: crates/ui-egui/src/materials.rs:360
-#: crates/ui-egui/src/standards.rs:567
-#: crates/ui-egui/src/standards.rs:578
+#: crates/ui-egui/src/standards.rs:570
+#: crates/ui-egui/src/standards.rs:580
 msgid "Custom"
 msgstr "Tùy chỉnh"
 
@@ -5387,7 +5389,7 @@ msgstr ""
 #: crates/ui-egui/src/presets.rs:330
 #: crates/ui-egui/src/properties.rs:4369
 #: crates/ui-egui/src/shortcuts.rs:3194
-#: crates/ui-egui/src/standards.rs:641
+#: crates/ui-egui/src/standards.rs:643
 #: crates/ui-egui/src/templates.rs:477
 #: crates/ui-egui/src/titleblocks.rs:670
 msgid "Delete"
@@ -5557,7 +5559,7 @@ msgstr "Đã phá dỡ"
 msgid "Demolition"
 msgstr "Phá dỡ"
 
-#: crates/core/src/commands.rs:16939
+#: crates/core/src/commands.rs:16945
 msgid "Dependent"
 msgstr "Phụ thuộc"
 
@@ -5635,7 +5637,7 @@ msgstr "Tách đỉnh/chân"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:16729
+#: crates/core/src/commands.rs:16735
 #: crates/ui-egui/src/draw.rs:693
 #: crates/ui-egui/src/editor/document.rs:645
 #: crates/ui-egui/src/structure.rs:111
@@ -6277,8 +6279,8 @@ msgstr "Nhân bản"
 msgid "Duplicate Checked"
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:225
-#: crates/ui-egui/src/leveltypes.rs:359
+#: crates/ui-egui/src/leveltypes.rs:228
+#: crates/ui-egui/src/leveltypes.rs:365
 msgid "Duplicate Standard…"
 msgstr ""
 
@@ -6299,7 +6301,7 @@ msgstr "Nhân bản khung nhìn: hãy mở một mặt bằng trước"
 msgid "Duplicate as Dependent"
 msgstr "Nhân bản dạng phụ thuộc"
 
-#: crates/ui-egui/src/standards.rs:594
+#: crates/ui-egui/src/standards.rs:596
 msgid "Duplicate standard"
 msgstr ""
 
@@ -6309,7 +6311,7 @@ msgstr "Nhân bản kèm chi tiết"
 
 #: crates/ui-egui/src/lineweights.rs:161
 #: crates/ui-egui/src/objectstyles.rs:119
-#: crates/ui-egui/src/standards.rs:645
+#: crates/ui-egui/src/standards.rs:647
 #: crates/ui-egui/src/templates.rs:468
 #: crates/ui-egui/src/typeprops.rs:95
 msgid "Duplicate…"
@@ -8181,7 +8183,7 @@ msgstr ""
 msgid "Give the selection this code"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:635
+#: crates/ui-egui/src/standards.rs:637
 msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
 msgstr ""
 
@@ -8258,11 +8260,11 @@ msgstr "Card đồ họa"
 msgid "Graphics follow parent view {}"
 msgstr "Đồ họa theo khung nhìn cha {}"
 
-#: crates/core/src/model.rs:5190
+#: crates/core/src/model.rs:5229
 msgid "Grass"
 msgstr ""
 
-#: crates/core/src/model.rs:5192
+#: crates/core/src/model.rs:5231
 msgid "Gravel"
 msgstr ""
 
@@ -8427,7 +8429,7 @@ msgstr ""
 msgid "Guides from the whole model"
 msgstr ""
 
-#: crates/core/src/model.rs:5171
+#: crates/core/src/model.rs:5210
 msgid "Gypsum board"
 msgstr "Tấm thạch cao"
 
@@ -9891,11 +9893,15 @@ msgstr "Bảng thống kê tầng"
 msgid "Level Types"
 msgstr ""
 
+#: crates/ui-egui/src/standards.rs:492
+msgid "Level heads owned by this standard"
+msgstr ""
+
 #: crates/ui-egui/src/steel.rs:403
 msgid "Level:"
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:311
+#: crates/ui-egui/src/leveltypes.rs:317
 msgid "Levels"
 msgstr ""
 
@@ -10644,8 +10650,8 @@ msgstr ""
 msgid "Markdown is a help file; use Help (Markdown)… to write it."
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:191
-#: crates/ui-egui/src/leveltypes.rs:325
+#: crates/ui-egui/src/leveltypes.rs:194
+#: crates/ui-egui/src/leveltypes.rs:331
 msgid "Marker"
 msgstr ""
 
@@ -11926,12 +11932,12 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:1234
 #: crates/ui-egui/src/editor.rs:1236
 #: crates/ui-egui/src/export/mod.rs:173
-#: crates/ui-egui/src/leveltypes.rs:194
-#: crates/ui-egui/src/leveltypes.rs:198
-#: crates/ui-egui/src/leveltypes.rs:200
-#: crates/ui-egui/src/leveltypes.rs:328
-#: crates/ui-egui/src/leveltypes.rs:332
+#: crates/ui-egui/src/leveltypes.rs:197
+#: crates/ui-egui/src/leveltypes.rs:201
+#: crates/ui-egui/src/leveltypes.rs:203
 #: crates/ui-egui/src/leveltypes.rs:334
+#: crates/ui-egui/src/leveltypes.rs:338
+#: crates/ui-egui/src/leveltypes.rs:340
 #: crates/ui-egui/src/materials.rs:535
 #: crates/ui-egui/src/materials.rs:537
 #: crates/ui-egui/src/plugins.rs:445
@@ -12285,7 +12291,7 @@ msgstr ""
 #: crates/ui-egui/src/reinforce.rs:559
 #: crates/ui-egui/src/scale.rs:137
 #: crates/ui-egui/src/scale.rs:196
-#: crates/ui-egui/src/standards.rs:654
+#: crates/ui-egui/src/standards.rs:656
 #: crates/ui-egui/src/templates.rs:750
 #: crates/ui-egui/src/titleblocks.rs:757
 #: crates/ui-egui/src/typeprops.rs:350
@@ -13130,7 +13136,7 @@ msgstr "Mẫu tô xuất hiện trong mặt bằng, mặt bằng trần, mặt c
 msgid "Patterns from a PAT file, AutoCAD's and Revit's"
 msgstr "Mẫu từ tệp PAT, của AutoCAD và Revit"
 
-#: crates/core/src/model.rs:5201
+#: crates/core/src/model.rs:5240
 msgid "Paving"
 msgstr ""
 
@@ -14228,11 +14234,11 @@ msgstr "Xem trước"
 msgid "Preview Visibility"
 msgstr "Xem trước hiển thị"
 
-#: crates/ui-egui/src/standards.rs:512
+#: crates/ui-egui/src/standards.rs:516
 msgid "Preview: levels {}"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:513
+#: crates/ui-egui/src/standards.rs:517
 msgid "Preview: spot elevations {}"
 msgstr ""
 
@@ -14498,7 +14504,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:847
-#: crates/core/src/commands.rs:11319
+#: crates/core/src/commands.rs:11320
 msgid "Property Line"
 msgstr ""
 
@@ -14721,7 +14727,7 @@ msgstr "Quy ước đọc"
 msgid "Read a title block drawn at full size (in mm on paper) in the model space of a DXF or DWG: its lines, solid hatches and texts; each {KEY} its texts name becomes a field"
 msgstr ""
 
-#: crates/core/src/model.rs:5808
+#: crates/core/src/model.rs:5847
 msgid "Reading elements"
 msgstr ""
 
@@ -14729,7 +14735,7 @@ msgstr ""
 msgid "Reading the file"
 msgstr ""
 
-#: crates/core/src/model.rs:5852
+#: crates/core/src/model.rs:5891
 msgid "Reading the project"
 msgstr ""
 
@@ -14800,8 +14806,8 @@ msgid "Recovery copy: {}"
 msgstr "Bản sao phục hồi: {}"
 
 #: crates/core/src/draw.rs:104
-#: crates/ui-egui/src/leveltypes.rs:196
-#: crates/ui-egui/src/leveltypes.rs:198
+#: crates/ui-egui/src/leveltypes.rs:199
+#: crates/ui-egui/src/leveltypes.rs:201
 msgid "Rectangle"
 msgstr "Hình chữ nhật"
 
@@ -15201,7 +15207,7 @@ msgstr ""
 #: crates/ui-egui/src/phasing.rs:554
 #: crates/ui-egui/src/printsets.rs:147
 #: crates/ui-egui/src/publisher.rs:618
-#: crates/ui-egui/src/standards.rs:640
+#: crates/ui-egui/src/standards.rs:642
 #: crates/ui-egui/src/templates.rs:498
 #: crates/ui-egui/src/typeprops.rs:103
 msgid "Rename"
@@ -15688,7 +15694,7 @@ msgstr "Mái theo mặt (RB): một mái trên mặt trên của các khối đ�
 msgid "Roof by Footprint: click inside the walls to roof them, on the level above"
 msgstr "Mái theo hình chiếu bằng: nhấp vào trong các tường để lợp mái, trên tầng phía trên"
 
-#: crates/core/src/model.rs:5173
+#: crates/core/src/model.rs:5212
 msgid "Roof tiles"
 msgstr "Ngói"
 
@@ -16010,7 +16016,7 @@ msgstr ""
 #: crates/core/src/commands.rs:293
 #: crates/ui-egui/src/lib.rs:4773
 #: crates/ui-egui/src/publisher.rs:475
-#: crates/ui-egui/src/standards.rs:639
+#: crates/ui-egui/src/standards.rs:641
 msgid "Save"
 msgstr "Lưu"
 
@@ -16069,7 +16075,7 @@ msgstr ""
 msgid "Save as"
 msgstr "Lưu thành"
 
-#: crates/ui-egui/src/standards.rs:587
+#: crates/ui-egui/src/standards.rs:589
 msgid "Save as my standard"
 msgstr ""
 
@@ -16268,7 +16274,7 @@ msgstr "Bảng thống kê/Khối lượng (tất cả)"
 msgid "Scope"
 msgstr ""
 
-#: crates/core/src/model.rs:5169
+#: crates/core/src/model.rs:5208
 msgid "Screed"
 msgstr "Lớp vữa láng"
 
@@ -16964,7 +16970,7 @@ msgstr "Hiển thị lưới"
 msgid "Show in Player"
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:324
+#: crates/ui-egui/src/leveltypes.rs:330
 msgid "Show level name"
 msgstr ""
 
@@ -17601,7 +17607,7 @@ msgstr "Cao độ điểm (EL): nhấp một sàn, mái hoặc cầu thang; tron
 msgid "Spot Elevation Types"
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:178
+#: crates/ui-egui/src/leveltypes.rs:181
 msgid "Spot Elevations"
 msgstr ""
 
@@ -17615,7 +17621,7 @@ msgstr "Độ dốc điểm"
 msgid "Spot Slope: click a floor or a roof in a plan; an arrow points downhill with how steeply its top falls"
 msgstr "Độ dốc điểm: nhấp một sàn hoặc mái trên mặt bằng; một mũi tên chỉ hướng dốc xuống kèm độ dốc của mặt trên"
 
-#: crates/ui-egui/src/standards.rs:498
+#: crates/ui-egui/src/standards.rs:500
 msgid "Spot elevations owned by this standard"
 msgstr ""
 
@@ -17691,12 +17697,12 @@ msgstr ""
 msgid "Standard Color…"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:555
+#: crates/ui-egui/src/standards.rs:559
 msgid "Standard Preset:"
 msgstr "Thiết lập sẵn theo tiêu chuẩn:"
 
 #: crates/ui-egui/src/standards.rs:174
-#: crates/ui-egui/src/standards.rs:596
+#: crates/ui-egui/src/standards.rs:598
 msgid "Standard name"
 msgstr ""
 
@@ -17733,7 +17739,7 @@ msgstr "Độ lệch tầng đầu"
 msgid "Start from a template"
 msgstr "Bắt đầu từ một mẫu"
 
-#: crates/ui-egui/src/standards.rs:600
+#: crates/ui-egui/src/standards.rs:602
 msgid "Start from the project's current settings"
 msgstr ""
 
@@ -18144,8 +18150,8 @@ msgstr "Đầu nối công tắc: thứ mà công tắc điều khiển"
 msgid "Switches"
 msgstr "Công tắc"
 
-#: crates/ui-egui/src/leveltypes.rs:199
-#: crates/ui-egui/src/leveltypes.rs:333
+#: crates/ui-egui/src/leveltypes.rs:202
+#: crates/ui-egui/src/leveltypes.rs:339
 #: crates/ui-egui/src/project_units.rs:410
 #: crates/ui-egui/src/spots.rs:293
 msgid "Symbol"
@@ -18171,8 +18177,8 @@ msgstr "Các điểm ký hiệu"
 msgid "Symbol Radius"
 msgstr "Bán kính ký hiệu"
 
-#: crates/ui-egui/src/leveltypes.rs:207
-#: crates/ui-egui/src/leveltypes.rs:341
+#: crates/ui-egui/src/leveltypes.rs:210
+#: crates/ui-egui/src/leveltypes.rs:347
 #: crates/ui-egui/src/spots.rs:297
 msgid "Symbol Size"
 msgstr ""
@@ -18232,8 +18238,8 @@ msgstr "Hệ thống"
 #: crates/ui-egui/src/dimtypes.rs:103
 #: crates/ui-egui/src/fillpatterns.rs:431
 #: crates/ui-egui/src/gridtypes.rs:74
-#: crates/ui-egui/src/leveltypes.rs:178
-#: crates/ui-egui/src/leveltypes.rs:311
+#: crates/ui-egui/src/leveltypes.rs:181
+#: crates/ui-egui/src/leveltypes.rs:317
 #: crates/ui-egui/src/notes.rs:531
 #: crates/ui-egui/src/properties.rs:4104
 #: crates/ui-egui/src/spots.rs:137
@@ -18376,7 +18382,7 @@ msgstr "Nhóm"
 
 #: crates/core/src/commands.rs:3137
 #: crates/ui-egui/src/lib.rs:6006
-#: crates/ui-egui/src/standards.rs:546
+#: crates/ui-egui/src/standards.rs:550
 msgid "Technical Standards"
 msgstr "Tiêu chuẩn kỹ thuật"
 
@@ -18702,12 +18708,9 @@ msgstr ""
 msgid "The building stays where it is in the world: every location's numbers are worked out again."
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:306
-msgid "The built-in standard owns this level type: make your own copy of the standard to change it."
-msgstr ""
-
-#: crates/ui-egui/src/leveltypes.rs:173
-msgid "The built-in standard owns this spot elevation type: make your own copy of the standard to change it."
+#: crates/ui-egui/src/leveltypes.rs:176
+#: crates/ui-egui/src/leveltypes.rs:312
+msgid "The built-in standard owns this type: make your own copy of the standard to change it."
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4601
@@ -19012,6 +19015,11 @@ msgstr "Biên dạng cắt qua đường trục: hãy vẽ nó về một phía 
 
 #: crates/ui-egui/src/dimtypes.rs:98
 msgid "The project adopts its technical standard's dimension type: change the standard or turn Adopt Dimension & Annotations off in Manage > Technical Standards."
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:173
+#: crates/ui-egui/src/leveltypes.rs:309
+msgid "The project adopts its technical standard's type: change the standard or turn Adopt Dimension & Annotations off in Manage > Technical Standards."
 msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:217
@@ -19536,7 +19544,7 @@ msgstr ""
 msgid "This preset keeps its own palettes, panels and profile"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:586
+#: crates/ui-egui/src/standards.rs:588
 msgid "This project differs from {}"
 msgstr ""
 
@@ -19843,7 +19851,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:859
-#: crates/core/src/commands.rs:11361
+#: crates/core/src/commands.rs:11362
 msgid "Toposolid"
 msgstr ""
 
@@ -19923,12 +19931,12 @@ msgstr ""
 msgid "Tread:"
 msgstr ""
 
-#: crates/ui-egui/src/leveltypes.rs:195
 #: crates/ui-egui/src/leveltypes.rs:198
-#: crates/ui-egui/src/leveltypes.rs:202
-#: crates/ui-egui/src/leveltypes.rs:329
-#: crates/ui-egui/src/leveltypes.rs:332
-#: crates/ui-egui/src/leveltypes.rs:336
+#: crates/ui-egui/src/leveltypes.rs:201
+#: crates/ui-egui/src/leveltypes.rs:205
+#: crates/ui-egui/src/leveltypes.rs:335
+#: crates/ui-egui/src/leveltypes.rs:338
+#: crates/ui-egui/src/leveltypes.rs:342
 msgid "Triangle"
 msgstr ""
 
@@ -20121,7 +20129,7 @@ msgstr "Tham số kiểu"
 #: crates/ui-egui/src/dimtypes.rs:94
 #: crates/ui-egui/src/gridtypes.rs:71
 #: crates/ui-egui/src/leveltypes.rs:169
-#: crates/ui-egui/src/leveltypes.rs:302
+#: crates/ui-egui/src/leveltypes.rs:305
 #: crates/ui-egui/src/lib.rs:6146
 #: crates/ui-egui/src/notes.rs:528
 #: crates/ui-egui/src/properties.rs:4102
@@ -20432,7 +20440,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr ""
 
-#: crates/core/src/commands.rs:17287
+#: crates/core/src/commands.rs:17293
 msgid "Unnamed"
 msgstr "Chưa đặt tên"
 
@@ -21075,7 +21083,7 @@ msgstr "Chậu rửa mặt"
 msgid "Waste"
 msgstr ""
 
-#: crates/core/src/model.rs:5208
+#: crates/core/src/model.rs:5247
 msgid "Water"
 msgstr ""
 
@@ -21386,7 +21394,7 @@ msgstr "Chiều dài đường gióng"
 msgid "Witness Line Overshoot"
 msgstr ""
 
-#: crates/core/src/model.rs:5199
+#: crates/core/src/model.rs:5238
 msgid "Wood"
 msgstr ""
 
@@ -21779,6 +21787,11 @@ msgstr ""
 #: crates/ui-egui/src/shape.rs:265
 msgid "add point: `{}` is not {}"
 msgstr "thêm điểm: `{}` không phải là {}"
+
+#: crates/ui-egui/src/standards.rs:496
+#: crates/ui-egui/src/standards.rs:503
+msgid "adopted"
+msgstr ""
 
 #: crates/ui-egui/src/clouds.rs:74
 msgid "all the points"
@@ -24329,16 +24342,70 @@ msgctxt "side"
 msgid "Top"
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:961
+#~ msgid "0"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:138
+#~ msgid "0.75 in (19.05 mm) binding margin"
+#~ msgstr "Lề đóng gáy 0,75 in (19,05 mm)"
 #: crates/ui-egui/src/codes.rs:641
 #~ msgid "A name of your own"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:828
+#~ msgid "A scan's points, which a family has none of"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:162
+#~ msgid "ASME / AIA: 180 mm"
+#~ msgstr "ASME / AIA: 180 mm"
+#: crates/ui-egui/src/standards.rs:93
+#~ msgid "ASME Y14.2 & AIA CAD National CAD Standard (NCS):"
+#~ msgstr "ASME Y14.2 & AIA CAD National CAD Standard (NCS):"
+#: crates/ui-egui/src/standards.rs:169
+#~ msgid "Active (NBR 17067: A4 module folding with ear)"
+#~ msgstr "Gấp chủ động (NBR 17067: gấp theo khổ A4 có tai)"
+#: crates/ui-egui/src/standards.rs:636
+#~ msgid "Adapt Level Heads and Spot Elevations"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:433
+#~ msgid "Adapt Level and Spot Types"
 #~ msgstr ""
 #: crates/ui-egui/src/shortcuts.rs:413
 #: crates/ui-egui/src/shortcuts.rs:434
 #~ msgid "Add Shortcut"
 #~ msgstr "Thêm phím tắt"
+#: crates/ui-egui/src/editor/document.rs:552
+#~ msgid "An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region."
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:824
+#~ msgid "An arc's points along its axes: east, north, west and south"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:167
+#~ msgid "Angle From Vertical (°)"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:106
+#~ msgid "Annotation Pens (mm on paper):"
+#~ msgstr "Bút chú giải (mm trên giấy):"
 #: crates/ui-egui/src/lib.rs:5761
 #~ msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns"
 #~ msgstr "Cài đặt chú giải: độ dày nét, kiểu nét, mẫu nét và mẫu tô"
+#: crates/ui-egui/src/lib.rs:5834
+#~ msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, and the Asset Manager"
+#~ msgstr ""
+#: crates/core/src/commands.rs:1472
+#~ msgid "Annotation Symbol"
+#~ msgstr ""
+#: crates/ui-egui/src/orbit.rs:1563
+#~ msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:656
+#~ msgid "Arc: click its start and its end, then a point the arc passes through"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/views.rs:916
+#~ msgid "Arc: click the third point off the line through the first two"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:321
+#~ msgid "Azimuth (°)"
+#~ msgstr "Góc phương vị (°)"
 #: crates/ui-egui/src/rebar_detail.rs:131
 #~ msgid "Beams: {}"
 #~ msgstr ""
@@ -24363,39 +24430,140 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:2325
 #~ msgid "Click to see which rules, and what would bring the stair inside them"
 #~ msgstr ""
+#: crates/ui-egui/src/lib.rs:7232
+#~ msgid "Click where its run ends: past its top, one run, as high as the Options Bar says; short of it, a landing. Esc cancels."
+#~ msgstr "Nhấp chỗ vế thang kết thúc: vượt qua đỉnh là một vế, với chiều cao theo thanh tùy chọn; chưa tới là một chiếu nghỉ. Esc để hủy."
+#: crates/ui-egui/src/lib.rs:7048
+#~ msgid "Click where the annotation symbol goes."
+#~ msgstr ""
 #: crates/ui-egui/src/lib.rs:6826
 #~ msgid "Click where the detail line starts."
 #~ msgstr "Nhấp chỗ đường chi tiết bắt đầu."
+#: crates/ui-egui/src/lib.rs:7236
+#~ msgid "Click which way the next run goes from the landing: on, left, right, or back beside it."
+#~ msgstr "Nhấp hướng của vế tiếp theo từ chiếu nghỉ: thẳng, trái, phải hoặc quay ngược bên cạnh."
 #: crates/ui-egui/src/shortcuts.rs:442
 #~ msgid "Command / Tool:"
 #~ msgstr "Lệnh / Công cụ:"
+#: crates/ui-egui/src/standards.rs:275
+#~ msgid "Configure national and international technical drawing standards (NBR, ISO, ANSI, EU). Adapting the program applies standard line weights, sheet formats, object styles, and dimensioning conventions."
+#~ msgstr "Cấu hình các tiêu chuẩn bản vẽ kỹ thuật quốc gia và quốc tế (NBR, ISO, ANSI, EU). Điều chỉnh chương trình sẽ áp dụng độ dày nét, khổ bản vẽ, kiểu đối tượng và quy ước ghi kích thước theo tiêu chuẩn."
+#: crates/ui-egui/src/standards.rs:637
+#~ msgid "Copies the standard's level heads and spot elevation types into the project. Dimension style stays descriptive in this version."
+#~ msgstr ""
 #: crates/ui-egui/src/lib.rs:7078
 #~ msgid "Copy the message to the clipboard"
 #~ msgstr ""
 #: crates/ui-egui/src/codes.rs:524
 #~ msgid "Cut the floor over the stair open where it leaves less than the headroom over its steps"
 #~ msgstr ""
+#: crates/ui-egui/src/lib.rs:6045
+#: crates/ui-egui/src/settings.rs:865
+#~ msgid "Decimal places"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:55
+#~ msgid "Default Sheet Size:"
+#~ msgstr "Khổ bản vẽ mặc định:"
 #: crates/ui-egui/src/codes.rs:412
 #~ msgid "Demand (one installation)"
 #~ msgstr ""
 #: crates/ui-egui/src/structure.rs:109
 #~ msgid "Detail (DD): the detail drawing of the selected reinforced beams: elevation, tagged bars, sections and steel list"
 #~ msgstr ""
+#: crates/ui-egui/src/standards.rs:216
+#~ msgid "Dimension Terminator:"
+#~ msgstr "Ký hiệu đầu đường kích thước:"
+#: crates/ui-egui/src/standards.rs:223
+#~ msgid "Dimension Text Placement:"
+#~ msgstr "Vị trí chữ kích thước:"
+#: crates/ui-egui/src/standards.rs:210
+#~ msgid "Dimension lines, witness lines, terminators, text placement, and level marker symbols."
+#~ msgstr "Đường kích thước, đường gióng, ký hiệu đầu mút, vị trí chữ và ký hiệu cao độ tầng."
 #: crates/ui-egui/src/codes.rs:216
 #~ msgid "Documents this code's numbers are from:"
 #~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:668
+#~ msgid "Dot: click where a filled circle goes"
+#~ msgstr ""
+#: crates/ui-egui/src/templates.rs:775
+#~ msgid "Each is a length, and Top may be left empty for the level above."
+#~ msgstr "Mỗi giá trị là một chiều dài, và Đỉnh có thể để trống để lấy tầng phía trên."
 #: crates/ui-egui/src/codes.rs:235
 #~ msgid "Each rule shows where its number comes from on the Stairs tab."
 #~ msgstr ""
+#: crates/ui-egui/src/properties.rs:322
+#~ msgid "Elevation (°)"
+#~ msgstr "Góc nâng (°)"
 #: crates/ui-egui/src/shortcuts.rs:232
 #: crates/ui-egui/src/shortcuts.rs:235
 #~ msgid "Failed to read file: {}"
 #~ msgstr "Không đọc được tệp: {}"
+#: crates/ui-egui/src/editor.rs:1336
+#~ msgid "Fill Type"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:1334
+#~ msgid "Filled Region Rings"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:677
+#~ msgid "Filled Region: click its ring's corners, then its first corner again or Enter"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:167
+#~ msgid "Folding Marks:"
+#~ msgstr "Dấu gấp:"
+#: crates/ui-egui/src/browser.rs:825
+#: crates/ui-egui/src/editor/document.rs:459
+#: crates/ui-egui/src/editor/document.rs:1308
+#: crates/ui-egui/src/editor/tabs.rs:339
+#: crates/ui-egui/src/editor.rs:1215
+#~ msgid "Generic Annotation"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:43
+#~ msgid "Governing Body:"
+#~ msgstr "Cơ quan ban hành:"
+#: crates/ui-egui/src/editor.rs:813
+#~ msgid "How far apart the coordinate grid's points are, in the family's millimetres (1 mm by default)"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:86
+#~ msgid "ISO 128 / EN ISO 128 Line Series:"
+#~ msgstr "Dãy nét ISO 128 / EN ISO 128:"
+#: crates/ui-egui/src/standards.rs:137
+#~ msgid "ISO 5457: 20 mm filing margin"
+#~ msgstr "ISO 5457: lề lưu trữ 20 mm"
+#: crates/ui-egui/src/standards.rs:161
+#~ msgid "ISO 7200: 180 mm"
+#~ msgstr "ISO 7200: 180 mm"
+#: crates/ui-egui/src/standards.rs:170
+#~ msgid "Inactive (flat storage)"
+#~ msgstr "Không gấp (lưu trữ phẳng)"
+#: crates/ui-egui/src/standards.rs:99
+#~ msgid "JIS Z 8310 / JIS A 0150 Line Standards:"
+#~ msgstr "Tiêu chuẩn nét JIS Z 8310 / JIS A 0150:"
+#: crates/ui-egui/src/properties.rs:228
+#~ msgid "Joist Direction (°)"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:639
+#~ msgid "Keeps the standard's dimension type in the project, gives it to every dimension, and refuses another type while it is on. It is kept with the project."
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:664
+#~ msgid "Label: click where a label reading a parameter goes"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:131
+#~ msgid "Left Filing / Binding Margin:"
+#~ msgstr "Lề lưu trữ / đóng gáy bên trái:"
 #: crates/ui-egui/src/codes.rs:565
 #~ msgid "Left out of the file, unknown to this version: {}"
 #~ msgstr ""
 #: crates/ui-egui/src/codes.rs:380 crates/ui-egui/src/codes.rs:419
 #~ msgid "Left to the project"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:256
+#~ msgid "Level Marker Symbol:"
+#~ msgstr "Ký hiệu cao độ tầng:"
+#: crates/ui-egui/src/standards.rs:301
+#~ msgid "Level heads and spot elevations owned by this standard"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:652
+#~ msgid "Line: click its points in the plan; Enter or a double-click closes it"
 #~ msgstr ""
 #: crates/ui-egui/src/shortcuts.rs:409
 #~ msgid "Load File..."
@@ -24409,21 +24577,108 @@ msgstr ""
 #: crates/ui-egui/src/codes.rs:204
 #~ msgid "Manage > Building Codes changes a rule for this project."
 #~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:686
+#~ msgid "Masking Region: a filled region that hides the model under it"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:441
+#~ msgid "Max Slope (%)"
+#~ msgstr "Độ dốc tối đa (%)"
+#: crates/ui-egui/src/editor.rs:1429
+#~ msgid "Middle"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:136
+#~ msgid "NBR 16752: 25 mm on all formats"
+#~ msgstr "NBR 16752: 25 mm trên mọi khổ giấy"
+#: crates/ui-egui/src/standards.rs:160
+#~ msgid "NBR 16752: max 178 mm"
+#~ msgstr "NBR 16752: tối đa 178 mm"
+#: crates/ui-egui/src/standards.rs:78
+#~ msgid "NBR 16861 / NBR 6492 Architectural Line Hierarchy:"
+#~ msgstr "Phân cấp nét kiến trúc NBR 16861 / NBR 6492:"
+#: crates/ui-egui/src/standards.rs:177
+#~ msgid "NBR 17067 Folding Rules (Dobramento de Folha):"
+#~ msgstr "Quy tắc gấp giấy NBR 17067 (Dobramento de Folha):"
+#: crates/ui-egui/src/standards.rs:246
+#~ msgid "NBR 17068: 1 to 2 mm clearance"
+#~ msgstr "NBR 17068: khe hở 1 đến 2 mm"
+#: crates/ui-egui/src/standards.rs:235
+#~ msgid "NBR 17068: 2 to 3 mm extension"
+#~ msgstr "NBR 17068: kéo dài 2 đến 3 mm"
+#: crates/ui-egui/src/standards.rs:258
+#~ msgid "NBR 6492: Target in plan (±0.00), equilateral triangle in section"
+#~ msgstr "NBR 6492: dấu tâm trên mặt bằng (±0.00), tam giác đều trên mặt cắt"
+#: crates/ui-egui/src/editor.rs:1405
+#~ msgid "No parameter `{}`. Create it in Family Types, or use one of: {}"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:252
+#~ msgid "Nominal Text Height:"
+#~ msgstr "Chiều cao chữ danh định:"
 #: crates/ui-egui/src/rebar_detail.rs:249
 #~ msgid "Nothing to draw: the beam has no bars."
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:797
+#~ msgid "Off: a point with nothing to snap to follows the cursor exactly. On: it rounds to the step below."
+#~ msgstr ""
+#: crates/ui-egui/src/templates.rs:750
+#~ msgid "Offsets from the plan's level."
+#~ msgstr "Độ lệch so với tầng của mặt bằng."
+#: crates/ui-egui/src/editor/options.rs:94
+#~ msgid "On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."
+#~ msgstr ""
+#: crates/ui-egui/src/project_units.rs:226
+#~ msgid "One sign for every value on the drawing and in the fields, kept in the project because the drawing depends on it; off, each kind of value keeps its own (spot elevations +3.600 and ±0.000, level labels and fields unsigned)"
 #~ msgstr ""
 #: crates/ui-egui/src/codes.rs:529
 #~ msgid "Open the project's building code and its rules"
 #~ msgstr ""
+#: crates/ui-egui/src/standards.rs:143
+#~ msgid "Other Borders (Top, Right, Bottom):"
+#~ msgstr "Các lề khác (trên, phải, dưới):"
+#: crates/ui-egui/src/standards.rs:124
+#~ msgid "Paper sizes, sheet borders, filing margins, title blocks, and folding specifications."
+#~ msgstr "Khổ giấy, khung viền bản vẽ, lề lưu trữ, khung tên và quy cách gấp giấy."
+#: crates/ui-egui/src/properties.rs:207
+#~ msgid "Pattern Angle (°)"
+#~ msgstr "Góc mẫu (°)"
+#: crates/ui-egui/src/standards.rs:187
+#~ msgid "Pen assignments by model category: how walls, columns, doors, windows, and floors draw."
+#~ msgstr "Gán bút theo danh mục mô hình: cách vẽ tường, cột, cửa đi, cửa sổ và sàn."
+#: crates/ui-egui/src/standards.rs:73
+#~ msgid "Pen widths conforming to the selected standard: fine, medium, and heavy line hierarchies on paper."
+#~ msgstr "Bề rộng bút theo tiêu chuẩn đã chọn: phân cấp nét mảnh, trung bình và đậm trên giấy."
 #: crates/ui-egui/src/properties.rs:3980
 #~ msgid "Picture…"
 #~ msgstr "Hình ảnh…"
+#: crates/ui-egui/src/dock.rs:930
+#~ msgid "Plugin panel"
+#~ msgstr ""
+#: crates/ui-egui/src/project_units.rs:237
+#~ msgid "Positive"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:313
+#~ msgid "Preview: {}"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:6026
+#~ msgid "Project Units (UN): how lengths show and read; now {}"
+#~ msgstr "Đơn vị dự án (UN): cách hiển thị và đọc chiều dài; hiện là {}"
+#: crates/ui-egui/src/editor/document.rs:710
+#~ msgid "Project Units: how lengths show and read, the project's; now {}"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:47
+#~ msgid "Projection Method:"
+#~ msgstr "Phương pháp chiếu:"
 #: crates/ui-egui/src/settings.rs:586
 #~ msgid "Properties over the Project Browser, on the left, as at first"
 #~ msgstr "Thuộc tính phía trên trình duyệt dự án, bên trái, như ban đầu"
 #: crates/ui-egui/src/codes.rs:631
 #~ msgid "Read a building code from an XML file, as one of the project's own"
 #~ msgstr ""
+#: crates/ui-egui/src/standards.rs:39
+#~ msgid "Region / Country:"
+#~ msgstr "Khu vực / Quốc gia:"
+#: crates/ui-egui/src/standards.rs:325
+#~ msgid "Reset to NBR Defaults"
+#~ msgstr "Đặt lại về mặc định NBR"
 #: crates/ui-egui/src/codes.rs:666
 #~ msgid "Reset to the Code's Rules"
 #~ msgstr ""
@@ -24431,9 +24686,21 @@ msgstr ""
 #: crates/ui-egui/src/shortcuts.rs:426
 #~ msgid "Restore Defaults"
 #~ msgstr "Khôi phục mặc định"
+#: crates/ui-egui/src/editor.rs:1332
+#~ msgid "Rings (JSON)"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:264
+#~ msgid "Rotation (°)"
+#~ msgstr "Góc xoay (°)"
+#: crates/ui-egui/src/project_units.rs:224
+#~ msgid "Same signs throughout the project"
+#~ msgstr ""
 #: crates/ui-egui/src/lib.rs:4827
 #~ msgid "Save As…"
 #~ msgstr "Lưu thành…"
+#: crates/ui-egui/src/editor/options.rs:16
+#~ msgid "Scale with View"
+#~ msgstr ""
 #: crates/ui-egui/src/shortcuts.rs:459
 #~ msgid "Select an action to assign."
 #~ msgstr "Hãy chọn một thao tác để gán."
@@ -24456,23 +24723,84 @@ msgstr ""
 #: crates/ui-egui/src/shortcuts.rs:401
 #~ msgid "Shortcuts are typed with Ctrl held (Cmd on a Mac): Ctrl, then W and A for Wall."
 #~ msgstr ""
+#: crates/ui-egui/src/project_units.rs:221
+#~ msgid "Signs"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:796
+#~ msgid "Snap to coordinates"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:748
+#~ msgid "Snaps: what this family's plans stick to while its symbols are drawn"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:293
+#~ msgid "Standard Preset"
+#~ msgstr "Thiết lập sẵn theo tiêu chuẩn"
+#: crates/ui-egui/src/standards.rs:259
+#~ msgid "Standard elevation marker triangle"
+#~ msgstr "Tam giác ký hiệu cao độ tiêu chuẩn"
+#: crates/ui-egui/src/standards.rs:61
+#~ msgid "Standards Included in this Preset:"
+#~ msgstr "Các tiêu chuẩn có trong thiết lập sẵn này:"
 #: crates/ui-egui/src/rebar_detail.rs:139
 #~ msgid "Stations are where the sections are cut, along the beam; blank is the middle of each zone of stirrups."
 #~ msgstr ""
 #: crates/ui-egui/src/steel.rs:288
 #~ msgid "Steel List and Cut Plan"
 #~ msgstr ""
+#: crates/ui-egui/src/editor.rs:801
+#~ msgid "Step"
+#~ msgstr ""
 #: crates/ui-egui/src/codes.rs:509
 #~ msgid "Still outside: {}"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:51
+#~ msgid "Suggested Units:"
+#~ msgstr "Đơn vị đề xuất:"
+#: crates/ui-egui/src/editor.rs:1337
+#~ msgid "Symbol Fill Type"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:1347
+#: crates/ui-egui/src/editor.rs:1353
+#~ msgid "Symbol Line Style"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:1423
+#~ msgid "Symbol Text Type"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:1437
+#~ msgid "Symbol Wrap Width"
 #~ msgstr ""
 #: crates/ui-egui/src/codes.rs:634
 #~ msgid "Take this code of the project's own away; a project held to it keeps its rules"
 #~ msgstr ""
+#: crates/ui-egui/src/leveltypes.rs:203
+#~ msgid "Text Frame"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:1422
+#~ msgid "Text Type"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:660
+#~ msgid "Text: click where plain text goes, then type it in Properties"
+#~ msgstr ""
 #: crates/ui-egui/src/codes.rs:602
 #~ msgid "The building code this project's stairs and railings are held to. A new stair starts with its numbers. Any rule can be changed, for a state's or a city's own; a stair outside the rules is still built, and marked."
 #~ msgstr ""
+#: crates/ui-egui/src/editor.rs:822
+#~ msgid "The centre of an arc or a dot"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:819
+#~ msgid "The ends of symbols and reference lines, and the points picked so far"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:823
+#~ msgid "The foot of the perpendicular from the last point"
+#~ msgstr ""
 #: crates/ui-egui/src/codes.rs:397
 #~ msgid "The methods the project's electrical demand is worked out by. A command given a method of its own uses that one instead."
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:820
+#~ msgid "The middle of a symbolic line"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:826
+#~ msgid "The nearest point of a symbolic line"
 #~ msgstr ""
 #: crates/ui-egui/src/presets.rs:217
 #~ msgid "The palettes, the tools shown, the project scale and the layout, kept under this name"
@@ -24493,11 +24821,23 @@ msgstr ""
 #: crates/ui-egui/src/settings.rs:584
 #~ msgid "The tools on the left, the Inspector over the Navigator on the right, as at first"
 #~ msgstr "Công cụ ở bên trái, Trình kiểm tra phía trên Bộ điều hướng ở bên phải, như ban đầu"
+#: crates/ui-egui/src/project_units.rs:217
+#~ msgid "The unit beside a number in Properties, in a family's parameters and in Family Types: 12.34 m² rather than 12.34. A field takes a value with or without its unit either way"
+#~ msgstr ""
+#: crates/ui-egui/src/settings.rs:882
+#~ msgid "The unit beside a number in Properties, in a family's parameters and in Family Types: 12.34 m² rather than 12.34. A field takes a value with or without its unit either way; this is the user's setting, not the project's"
+#~ msgstr ""
 #: crates/ui-egui/src/codes.rs:84
 #~ msgid "The winders come too close to a point at the inside. Spread them into the flights so each keeps some depth."
 #~ msgstr ""
+#: crates/ui-egui/src/editor.rs:795
+#~ msgid "These apply to the lines, arcs, labels and regions drawn in this family's plan."
+#~ msgstr ""
 #: crates/ui-egui/src/codes.rs:228
 #~ msgid "These numbers haven't been checked against the documents yet. Check one against a copy before you rely on it."
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:608
+#~ msgid "This changes the project's units now, not on Load into Project; the project's Undo takes it back."
 #~ msgstr ""
 #: crates/ui-egui/src/codes.rs:78
 #~ msgid "This flight climbs too far without a rest. Add a landing to break it up; Add Landings Due in Properties does it for you."
@@ -24505,133 +24845,14 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:4849
 #~ msgid "Tick the tools this palette shows; Find still has the others"
 #~ msgstr "Đánh dấu các công cụ mà bảng này hiển thị; mục Tìm vẫn có các công cụ khác"
+#: crates/ui-egui/src/standards.rs:155
+#~ msgid "Title Block Width:"
+#~ msgstr "Chiều rộng khung tên:"
 #: crates/ui-egui/src/codes.rs:643
 #~ msgid "Unsaved, the rules are still the project's when applied."
 #~ msgstr ""
-#: crates/ui-egui/src/codes.rs:632
-#~ msgid "Write these rules as an XML file, to hand to another project or office"
-#~ msgstr ""
-#: crates/ui-egui/src/shortcuts.rs:242
-#~ msgid "{} Skipped {}."
-#~ msgstr "{} Đã bỏ qua {}."
-#: crates/ui-egui/src/editor.rs:828
-#~ msgid "A scan's points, which a family has none of"
-#~ msgstr ""
-#: crates/ui-egui/src/editor/document.rs:552
-#~ msgid "An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region."
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:824
-#~ msgid "An arc's points along its axes: east, north, west and south"
-#~ msgstr ""
-#: crates/core/src/commands.rs:1472
-#~ msgid "Annotation Symbol"
-#~ msgstr ""
-#: crates/ui-egui/src/orbit.rs:1563
-#~ msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
-#~ msgstr ""
-#: crates/ui-egui/src/editor/document.rs:656
-#~ msgid "Arc: click its start and its end, then a point the arc passes through"
-#~ msgstr ""
-#: crates/ui-egui/src/editor/views.rs:916
-#~ msgid "Arc: click the third point off the line through the first two"
-#~ msgstr ""
-#: crates/ui-egui/src/lib.rs:7048
-#~ msgid "Click where the annotation symbol goes."
-#~ msgstr ""
-#: crates/ui-egui/src/editor/document.rs:668
-#~ msgid "Dot: click where a filled circle goes"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:1336
-#~ msgid "Fill Type"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:1334
-#~ msgid "Filled Region Rings"
-#~ msgstr ""
-#: crates/ui-egui/src/editor/document.rs:677
-#~ msgid "Filled Region: click its ring's corners, then its first corner again or Enter"
-#~ msgstr ""
-#: crates/ui-egui/src/browser.rs:825
-#: crates/ui-egui/src/editor/document.rs:459
-#: crates/ui-egui/src/editor/document.rs:1308
-#: crates/ui-egui/src/editor/tabs.rs:339
-#: crates/ui-egui/src/editor.rs:1215
-#~ msgid "Generic Annotation"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:813
-#~ msgid "How far apart the coordinate grid's points are, in the family's millimetres (1 mm by default)"
-#~ msgstr ""
-#: crates/ui-egui/src/editor/document.rs:664
-#~ msgid "Label: click where a label reading a parameter goes"
-#~ msgstr ""
-#: crates/ui-egui/src/editor/document.rs:652
-#~ msgid "Line: click its points in the plan; Enter or a double-click closes it"
-#~ msgstr ""
-#: crates/ui-egui/src/editor/document.rs:686
-#~ msgid "Masking Region: a filled region that hides the model under it"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:1429
-#~ msgid "Middle"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:1405
-#~ msgid "No parameter `{}`. Create it in Family Types, or use one of: {}"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:797
-#~ msgid "Off: a point with nothing to snap to follows the cursor exactly. On: it rounds to the step below."
-#~ msgstr ""
-#: crates/ui-egui/src/editor/options.rs:94
-#~ msgid "On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:1332
-#~ msgid "Rings (JSON)"
-#~ msgstr ""
-#: crates/ui-egui/src/editor/options.rs:16
-#~ msgid "Scale with View"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:796
-#~ msgid "Snap to coordinates"
-#~ msgstr ""
-#: crates/ui-egui/src/editor/document.rs:748
-#~ msgid "Snaps: what this family's plans stick to while its symbols are drawn"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:801
-#~ msgid "Step"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:1337
-#~ msgid "Symbol Fill Type"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:1347
-#: crates/ui-egui/src/editor.rs:1353
-#~ msgid "Symbol Line Style"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:1423
-#~ msgid "Symbol Text Type"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:1437
-#~ msgid "Symbol Wrap Width"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:1422
-#~ msgid "Text Type"
-#~ msgstr ""
-#: crates/ui-egui/src/editor/document.rs:660
-#~ msgid "Text: click where plain text goes, then type it in Properties"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:822
-#~ msgid "The centre of an arc or a dot"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:819
-#~ msgid "The ends of symbols and reference lines, and the points picked so far"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:823
-#~ msgid "The foot of the perpendicular from the last point"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:820
-#~ msgid "The middle of a symbolic line"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:826
-#~ msgid "The nearest point of a symbolic line"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:795
-#~ msgid "These apply to the lines, arcs, labels and regions drawn in this family's plan."
+#: crates/ui-egui/src/project_units.rs:290
+#~ msgid "Use project settings"
 #~ msgstr ""
 #: crates/ui-egui/src/editor.rs:1425
 #~ msgid "Vertical Align"
@@ -24645,220 +24866,6 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:821
 #~ msgid "Where two symbolic lines cross"
 #~ msgstr ""
-#: crates/ui-egui/src/editor.rs:1436
-#~ msgid "Wrap Width"
-#~ msgstr ""
-#: crates/ui-egui/src/editor/views.rs:772
-#~ msgid "annotation symbols are drawn in the plan"
-#~ msgstr ""
-#: crates/ui-egui/src/lib.rs:5834
-#~ msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, and the Asset Manager"
-#~ msgstr ""
-#: crates/ui-egui/src/properties.rs:321
-#~ msgid "Azimuth (°)"
-#~ msgstr "Góc phương vị (°)"
-#: crates/ui-egui/src/lib.rs:7232
-#~ msgid "Click where its run ends: past its top, one run, as high as the Options Bar says; short of it, a landing. Esc cancels."
-#~ msgstr "Nhấp chỗ vế thang kết thúc: vượt qua đỉnh là một vế, với chiều cao theo thanh tùy chọn; chưa tới là một chiếu nghỉ. Esc để hủy."
-#: crates/ui-egui/src/lib.rs:7236
-#~ msgid "Click which way the next run goes from the landing: on, left, right, or back beside it."
-#~ msgstr "Nhấp hướng của vế tiếp theo từ chiếu nghỉ: thẳng, trái, phải hoặc quay ngược bên cạnh."
-#: crates/ui-egui/src/templates.rs:775
-#~ msgid "Each is a length, and Top may be left empty for the level above."
-#~ msgstr "Mỗi giá trị là một chiều dài, và Đỉnh có thể để trống để lấy tầng phía trên."
-#: crates/ui-egui/src/properties.rs:322
-#~ msgid "Elevation (°)"
-#~ msgstr "Góc nâng (°)"
-#: crates/ui-egui/src/properties.rs:441
-#~ msgid "Max Slope (%)"
-#~ msgstr "Độ dốc tối đa (%)"
-#: crates/ui-egui/src/templates.rs:750
-#~ msgid "Offsets from the plan's level."
-#~ msgstr "Độ lệch so với tầng của mặt bằng."
-#: crates/ui-egui/src/properties.rs:207
-#~ msgid "Pattern Angle (°)"
-#~ msgstr "Góc mẫu (°)"
-#: crates/ui-egui/src/properties.rs:264
-#~ msgid "Rotation (°)"
-#~ msgstr "Góc xoay (°)"
-#: crates/ui-egui/src/canvas.rs:4114
-#~ msgid "ramp: `{}` is not a slope"
-#~ msgstr "đường dốc: `{}` không phải là độ dốc"
-#: crates/ui-egui/src/canvas.rs:6016
-#~ msgid "{} up"
-#~ msgstr "lên {}"
-#: crates/ui-egui/src/dock.rs:930
-#~ msgid "Plugin panel"
-#~ msgstr ""
-#: crates/ui-egui/src/properties.rs:167
-#~ msgid "Angle From Vertical (°)"
-#~ msgstr ""
-#: crates/ui-egui/src/properties.rs:228
-#~ msgid "Joist Direction (°)"
-#~ msgstr ""
-#: crates/ui-egui/src/lib.rs:6045
-#: crates/ui-egui/src/settings.rs:865
-#~ msgid "Decimal places"
-#~ msgstr ""
-#: crates/ui-egui/src/lib.rs:6026
-#~ msgid "Project Units (UN): how lengths show and read; now {}"
-#~ msgstr "Đơn vị dự án (UN): cách hiển thị và đọc chiều dài; hiện là {}"
-#: crates/ui-egui/src/editor/document.rs:710
-#~ msgid "Project Units: how lengths show and read, the project's; now {}"
-#~ msgstr ""
-#: crates/ui-egui/src/editor.rs:608
-#~ msgid "This changes the project's units now, not on Load into Project; the project's Undo takes it back."
-#~ msgstr ""
-#: crates/ui-egui/src/settings.rs:961
-#~ msgid "0"
-#~ msgstr ""
-#: crates/ui-egui/src/settings.rs:882
-#~ msgid "The unit beside a number in Properties, in a family's parameters and in Family Types: 12.34 m² rather than 12.34. A field takes a value with or without its unit either way; this is the user's setting, not the project's"
-#~ msgstr ""
-#: crates/ui-egui/src/settings.rs:960
-#~ msgid "±0"
-#~ msgstr ""
-#: crates/ui-egui/src/project_units.rs:226
-#~ msgid "One sign for every value on the drawing and in the fields, kept in the project because the drawing depends on it; off, each kind of value keeps its own (spot elevations +3.600 and ±0.000, level labels and fields unsigned)"
-#~ msgstr ""
-#: crates/ui-egui/src/project_units.rs:237
-#~ msgid "Positive"
-#~ msgstr ""
-#: crates/ui-egui/src/project_units.rs:224
-#~ msgid "Same signs throughout the project"
-#~ msgstr ""
-#: crates/ui-egui/src/project_units.rs:221
-#~ msgid "Signs"
-#~ msgstr ""
-#: crates/ui-egui/src/project_units.rs:217
-#~ msgid "The unit beside a number in Properties, in a family's parameters and in Family Types: 12.34 m² rather than 12.34. A field takes a value with or without its unit either way"
-#~ msgstr ""
-#: crates/ui-egui/src/project_units.rs:247
-#~ msgid "Zero"
-#~ msgstr ""
-#: crates/ui-egui/src/project_units.rs:290
-#~ msgid "Use project settings"
-#~ msgstr ""
-#: crates/ui-egui/src/leveltypes.rs:203
-#~ msgid "Text Frame"
-#~ msgstr ""
-#: crates/ui-egui/src/standards.rs:138
-#~ msgid "0.75 in (19.05 mm) binding margin"
-#~ msgstr "Lề đóng gáy 0,75 in (19,05 mm)"
-#: crates/ui-egui/src/standards.rs:162
-#~ msgid "ASME / AIA: 180 mm"
-#~ msgstr "ASME / AIA: 180 mm"
-#: crates/ui-egui/src/standards.rs:93
-#~ msgid "ASME Y14.2 & AIA CAD National CAD Standard (NCS):"
-#~ msgstr "ASME Y14.2 & AIA CAD National CAD Standard (NCS):"
-#: crates/ui-egui/src/standards.rs:169
-#~ msgid "Active (NBR 17067: A4 module folding with ear)"
-#~ msgstr "Gấp chủ động (NBR 17067: gấp theo khổ A4 có tai)"
-#: crates/ui-egui/src/standards.rs:106
-#~ msgid "Annotation Pens (mm on paper):"
-#~ msgstr "Bút chú giải (mm trên giấy):"
-#: crates/ui-egui/src/standards.rs:275
-#~ msgid "Configure national and international technical drawing standards (NBR, ISO, ANSI, EU). Adapting the program applies standard line weights, sheet formats, object styles, and dimensioning conventions."
-#~ msgstr "Cấu hình các tiêu chuẩn bản vẽ kỹ thuật quốc gia và quốc tế (NBR, ISO, ANSI, EU). Điều chỉnh chương trình sẽ áp dụng độ dày nét, khổ bản vẽ, kiểu đối tượng và quy ước ghi kích thước theo tiêu chuẩn."
-#: crates/ui-egui/src/standards.rs:55
-#~ msgid "Default Sheet Size:"
-#~ msgstr "Khổ bản vẽ mặc định:"
-#: crates/ui-egui/src/standards.rs:216
-#~ msgid "Dimension Terminator:"
-#~ msgstr "Ký hiệu đầu đường kích thước:"
-#: crates/ui-egui/src/standards.rs:223
-#~ msgid "Dimension Text Placement:"
-#~ msgstr "Vị trí chữ kích thước:"
-#: crates/ui-egui/src/standards.rs:210
-#~ msgid "Dimension lines, witness lines, terminators, text placement, and level marker symbols."
-#~ msgstr "Đường kích thước, đường gióng, ký hiệu đầu mút, vị trí chữ và ký hiệu cao độ tầng."
-#: crates/ui-egui/src/standards.rs:167
-#~ msgid "Folding Marks:"
-#~ msgstr "Dấu gấp:"
-#: crates/ui-egui/src/standards.rs:43
-#~ msgid "Governing Body:"
-#~ msgstr "Cơ quan ban hành:"
-#: crates/ui-egui/src/standards.rs:86
-#~ msgid "ISO 128 / EN ISO 128 Line Series:"
-#~ msgstr "Dãy nét ISO 128 / EN ISO 128:"
-#: crates/ui-egui/src/standards.rs:137
-#~ msgid "ISO 5457: 20 mm filing margin"
-#~ msgstr "ISO 5457: lề lưu trữ 20 mm"
-#: crates/ui-egui/src/standards.rs:161
-#~ msgid "ISO 7200: 180 mm"
-#~ msgstr "ISO 7200: 180 mm"
-#: crates/ui-egui/src/standards.rs:170
-#~ msgid "Inactive (flat storage)"
-#~ msgstr "Không gấp (lưu trữ phẳng)"
-#: crates/ui-egui/src/standards.rs:99
-#~ msgid "JIS Z 8310 / JIS A 0150 Line Standards:"
-#~ msgstr "Tiêu chuẩn nét JIS Z 8310 / JIS A 0150:"
-#: crates/ui-egui/src/standards.rs:131
-#~ msgid "Left Filing / Binding Margin:"
-#~ msgstr "Lề lưu trữ / đóng gáy bên trái:"
-#: crates/ui-egui/src/standards.rs:256
-#~ msgid "Level Marker Symbol:"
-#~ msgstr "Ký hiệu cao độ tầng:"
-#: crates/ui-egui/src/standards.rs:136
-#~ msgid "NBR 16752: 25 mm on all formats"
-#~ msgstr "NBR 16752: 25 mm trên mọi khổ giấy"
-#: crates/ui-egui/src/standards.rs:160
-#~ msgid "NBR 16752: max 178 mm"
-#~ msgstr "NBR 16752: tối đa 178 mm"
-#: crates/ui-egui/src/standards.rs:78
-#~ msgid "NBR 16861 / NBR 6492 Architectural Line Hierarchy:"
-#~ msgstr "Phân cấp nét kiến trúc NBR 16861 / NBR 6492:"
-#: crates/ui-egui/src/standards.rs:177
-#~ msgid "NBR 17067 Folding Rules (Dobramento de Folha):"
-#~ msgstr "Quy tắc gấp giấy NBR 17067 (Dobramento de Folha):"
-#: crates/ui-egui/src/standards.rs:246
-#~ msgid "NBR 17068: 1 to 2 mm clearance"
-#~ msgstr "NBR 17068: khe hở 1 đến 2 mm"
-#: crates/ui-egui/src/standards.rs:235
-#~ msgid "NBR 17068: 2 to 3 mm extension"
-#~ msgstr "NBR 17068: kéo dài 2 đến 3 mm"
-#: crates/ui-egui/src/standards.rs:258
-#~ msgid "NBR 6492: Target in plan (±0.00), equilateral triangle in section"
-#~ msgstr "NBR 6492: dấu tâm trên mặt bằng (±0.00), tam giác đều trên mặt cắt"
-#: crates/ui-egui/src/standards.rs:252
-#~ msgid "Nominal Text Height:"
-#~ msgstr "Chiều cao chữ danh định:"
-#: crates/ui-egui/src/standards.rs:143
-#~ msgid "Other Borders (Top, Right, Bottom):"
-#~ msgstr "Các lề khác (trên, phải, dưới):"
-#: crates/ui-egui/src/standards.rs:124
-#~ msgid "Paper sizes, sheet borders, filing margins, title blocks, and folding specifications."
-#~ msgstr "Khổ giấy, khung viền bản vẽ, lề lưu trữ, khung tên và quy cách gấp giấy."
-#: crates/ui-egui/src/standards.rs:187
-#~ msgid "Pen assignments by model category: how walls, columns, doors, windows, and floors draw."
-#~ msgstr "Gán bút theo danh mục mô hình: cách vẽ tường, cột, cửa đi, cửa sổ và sàn."
-#: crates/ui-egui/src/standards.rs:73
-#~ msgid "Pen widths conforming to the selected standard: fine, medium, and heavy line hierarchies on paper."
-#~ msgstr "Bề rộng bút theo tiêu chuẩn đã chọn: phân cấp nét mảnh, trung bình và đậm trên giấy."
-#: crates/ui-egui/src/standards.rs:47
-#~ msgid "Projection Method:"
-#~ msgstr "Phương pháp chiếu:"
-#: crates/ui-egui/src/standards.rs:39
-#~ msgid "Region / Country:"
-#~ msgstr "Khu vực / Quốc gia:"
-#: crates/ui-egui/src/standards.rs:325
-#~ msgid "Reset to NBR Defaults"
-#~ msgstr "Đặt lại về mặc định NBR"
-#: crates/ui-egui/src/standards.rs:293
-#~ msgid "Standard Preset"
-#~ msgstr "Thiết lập sẵn theo tiêu chuẩn"
-#: crates/ui-egui/src/standards.rs:259
-#~ msgid "Standard elevation marker triangle"
-#~ msgstr "Tam giác ký hiệu cao độ tiêu chuẩn"
-#: crates/ui-egui/src/standards.rs:61
-#~ msgid "Standards Included in this Preset:"
-#~ msgstr "Các tiêu chuẩn có trong thiết lập sẵn này:"
-#: crates/ui-egui/src/standards.rs:51
-#~ msgid "Suggested Units:"
-#~ msgstr "Đơn vị đề xuất:"
-#: crates/ui-egui/src/standards.rs:155
-#~ msgid "Title Block Width:"
-#~ msgstr "Chiều rộng khung tên:"
 #: crates/ui-egui/src/standards.rs:111
 #~ msgid "Width (mm)"
 #~ msgstr "Chiều rộng (mm)"
@@ -24868,18 +24875,42 @@ msgstr ""
 #: crates/ui-egui/src/standards.rs:230
 #~ msgid "Witness Line Overshoot:"
 #~ msgstr "Phần vượt của đường gióng:"
+#: crates/ui-egui/src/editor.rs:1436
+#~ msgid "Wrap Width"
+#~ msgstr ""
+#: crates/ui-egui/src/codes.rs:632
+#~ msgid "Write these rules as an XML file, to hand to another project or office"
+#~ msgstr ""
+#: crates/ui-egui/src/project_units.rs:247
+#~ msgid "Zero"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/views.rs:772
+#~ msgid "annotation symbols are drawn in the plan"
+#~ msgstr ""
+#: crates/ui-egui/src/canvas.rs:4114
+#~ msgid "ramp: `{}` is not a slope"
+#~ msgstr "đường dốc: `{}` không phải là độ dốc"
 #: crates/ui-egui/src/standards.rs:247
 #~ msgid "standard gap"
 #~ msgstr "khe hở tiêu chuẩn"
 #: crates/ui-egui/src/standards.rs:236
 #~ msgid "standard overshoot"
 #~ msgstr "phần vượt tiêu chuẩn"
+#: crates/ui-egui/src/shortcuts.rs:242
+#~ msgid "{} Skipped {}."
+#~ msgstr "{} Đã bỏ qua {}."
 #: crates/ui-egui/src/standards.rs:147
 #~ msgid "{} mm for A0/A1"
 #~ msgstr "{} mm cho A0/A1"
 #: crates/ui-egui/src/standards.rs:148
 #~ msgid "{} mm for A2-A4"
 #~ msgstr "{} mm cho A2-A4"
+#: crates/ui-egui/src/canvas.rs:6016
+#~ msgid "{} up"
+#~ msgstr "lên {}"
+#: crates/ui-egui/src/settings.rs:960
+#~ msgid "±0"
+#~ msgstr ""
 #: crates/ui-egui/src/standards.rs:180
 #~ msgid "• 25 mm left binding margin is preserved without punching through drawing contents."
 #~ msgstr "• Lề đóng gáy 25 mm bên trái được giữ nguyên, không đục lỗ vào nội dung bản vẽ."
@@ -24931,24 +24962,9 @@ msgstr ""
 #: crates/ui-egui/src/standards.rs:94
 #~ msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections."
 #~ msgstr "• Đậm (0,50 mm — 0,70 mm): tường bị cắt và mặt cắt kết cấu."
-#: crates/ui-egui/src/standards.rs:433
-#~ msgid "Adapt Level and Spot Types"
+#: crates/ui-egui/src/leveltypes.rs:306
+#~ msgid "The built-in standard owns this level type: make your own copy of the standard to change it."
 #~ msgstr ""
-#: crates/ui-egui/src/standards.rs:301
-#~ msgid "Level heads and spot elevations owned by this standard"
-#~ msgstr ""
-#: crates/ui-egui/src/standards.rs:313
-#~ msgid "Preview: {}"
-#~ msgstr ""
-#: crates/ui-egui/src/standards.rs:470
-#~ msgid "Level heads owned by this standard"
-#~ msgstr ""
-#: crates/ui-egui/src/standards.rs:636
-#~ msgid "Adapt Level Heads and Spot Elevations"
-#~ msgstr ""
-#: crates/ui-egui/src/standards.rs:637
-#~ msgid "Copies the standard's level heads and spot elevation types into the project. Dimension style stays descriptive in this version."
-#~ msgstr ""
-#: crates/ui-egui/src/standards.rs:639
-#~ msgid "Keeps the standard's dimension type in the project, gives it to every dimension, and refuses another type while it is on. It is kept with the project."
+#: crates/ui-egui/src/leveltypes.rs:173
+#~ msgid "The built-in standard owns this spot elevation type: make your own copy of the standard to change it."
 #~ msgstr ""

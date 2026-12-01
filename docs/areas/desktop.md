@@ -782,9 +782,9 @@ Duplicate Standard… button makes the copy; under one of the project's they edi
 standard with Adapt Line Weights, Adapt Object Styles and Adapt Project Units (on by default), as one
 undo step; changing the standard's fields saves into the project too. Adopt Dimension & Annotations is kept with the project: on, the
 standard's dimension type is written into the project, every dimension already drawn takes it, a new one takes it by default, its
-level heads and spot elevation types come in, and Properties refuses another dimension type with a message saying to change the
-standard or turn it off; off, dimensions are the project's again. The Dimensions & Annotations tab also edits the standard's dimension
-type name and each level head and spot elevation it owns.
+adopted level head and spot elevation come in and every level and spot elevation takes them, and Properties refuses another
+dimension, level or spot type with a message saying to change the standard or turn it off; off, they are the project's again.
+The Dimensions & Annotations tab also edits the standard's dimension type name and each level head and spot elevation it owns.
 
 The window is on one project, the `uid` of the model it was built on (`BimApp::project`): a model of another `uid` in the session's place (a script's or an embedder's
 New or Open; the control port turns an agent's away, `bridge::REFUSED`) starts the window over (`reopened`), so a sketch or a dialog's draft of the old project cannot be
