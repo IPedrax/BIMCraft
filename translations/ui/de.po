@@ -2277,7 +2277,7 @@ msgstr ""
 msgid "Branch Panel"
 msgstr ""
 
-#: crates/core/src/model.rs:5111
+#: crates/core/src/model.rs:5119
 msgid "Brick"
 msgstr "Ziegel"
 
@@ -2293,7 +2293,7 @@ msgstr ""
 msgid "Bring in renamed"
 msgstr ""
 
-#: crates/core/src/model.rs:5787
+#: crates/core/src/model.rs:5795
 msgid "Bringing the project up to date"
 msgstr ""
 
@@ -2863,7 +2863,7 @@ msgstr ""
 msgid "Centreline"
 msgstr ""
 
-#: crates/core/src/model.rs:5119
+#: crates/core/src/model.rs:5127
 msgid "Ceramic tile"
 msgstr "Keramikfliese"
 
@@ -4257,7 +4257,7 @@ msgstr "Konzeptioneller Volumenkörper"
 msgid "Concrete"
 msgstr "Beton"
 
-#: crates/core/src/model.rs:5113
+#: crates/core/src/model.rs:5121
 msgid "Concrete block"
 msgstr "Betonblock"
 
@@ -4545,7 +4545,7 @@ msgstr "{} Zeilen kopiert, tabgetrennt."
 msgid "Copies"
 msgstr ""
 
-#: crates/core/src/model.rs:5127
+#: crates/core/src/model.rs:5135
 msgid "Copper"
 msgstr "Kupfer"
 
@@ -8237,11 +8237,11 @@ msgstr "Grafikkarte"
 msgid "Graphics follow parent view {}"
 msgstr "Die Grafik folgt der übergeordneten Ansicht {}"
 
-#: crates/core/src/model.rs:5137
+#: crates/core/src/model.rs:5145
 msgid "Grass"
 msgstr ""
 
-#: crates/core/src/model.rs:5139
+#: crates/core/src/model.rs:5147
 msgid "Gravel"
 msgstr ""
 
@@ -8406,7 +8406,7 @@ msgstr ""
 msgid "Guides from the whole model"
 msgstr ""
 
-#: crates/core/src/model.rs:5118
+#: crates/core/src/model.rs:5126
 msgid "Gypsum board"
 msgstr "Gipskartonplatte"
 
@@ -13106,7 +13106,7 @@ msgstr "Muster erscheinen in Grundrissen, Deckenplänen, Schnitten und gefüllte
 msgid "Patterns from a PAT file, AutoCAD's and Revit's"
 msgstr "Muster aus einer PAT-Datei, von AutoCAD und Revit"
 
-#: crates/core/src/model.rs:5148
+#: crates/core/src/model.rs:5156
 msgid "Paving"
 msgstr ""
 
@@ -14691,7 +14691,7 @@ msgstr "Lesekonvention"
 msgid "Read a title block drawn at full size (in mm on paper) in the model space of a DXF or DWG: its lines, solid hatches and texts; each {KEY} its texts name becomes a field"
 msgstr ""
 
-#: crates/core/src/model.rs:5755
+#: crates/core/src/model.rs:5763
 msgid "Reading elements"
 msgstr ""
 
@@ -14699,7 +14699,7 @@ msgstr ""
 msgid "Reading the file"
 msgstr ""
 
-#: crates/core/src/model.rs:5799
+#: crates/core/src/model.rs:5807
 msgid "Reading the project"
 msgstr ""
 
@@ -15658,7 +15658,7 @@ msgstr "Dach über Fläche (RB): ein Dach auf den oberen Flächen der ausgewähl
 msgid "Roof by Footprint: click inside the walls to roof them, on the level above"
 msgstr "Dach über Grundriss: innerhalb der Wände anklicken, um sie im Geschoss darüber zu überdachen"
 
-#: crates/core/src/model.rs:5120
+#: crates/core/src/model.rs:5128
 msgid "Roof tiles"
 msgstr "Dachziegel"
 
@@ -16238,7 +16238,7 @@ msgstr "Tabellen/Mengen (alle)"
 msgid "Scope"
 msgstr ""
 
-#: crates/core/src/model.rs:5116
+#: crates/core/src/model.rs:5124
 msgid "Screed"
 msgstr "Estrich"
 
@@ -21018,7 +21018,7 @@ msgstr "Waschbecken"
 msgid "Waste"
 msgstr ""
 
-#: crates/core/src/model.rs:5155
+#: crates/core/src/model.rs:5163
 msgid "Water"
 msgstr ""
 
@@ -21328,7 +21328,7 @@ msgstr "Maßhilfslinienlänge"
 msgid "Witness Line Overshoot"
 msgstr ""
 
-#: crates/core/src/model.rs:5146
+#: crates/core/src/model.rs:5154
 msgid "Wood"
 msgstr ""
 

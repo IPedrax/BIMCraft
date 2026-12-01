@@ -45,7 +45,7 @@ msgstr ""
 msgid "Bed"
 msgstr "Lit"
 
-#: crates/core/src/model.rs:5111
+#: crates/core/src/model.rs:5119
 msgid "Brick"
 msgstr "Brique"
 
@@ -81,7 +81,7 @@ msgstr "Axe"
 msgid "Centre Lines"
 msgstr "Lignes axiales"
 
-#: crates/core/src/model.rs:5119
+#: crates/core/src/model.rs:5127
 msgid "Ceramic tile"
 msgstr "Carrelage céramique"
 
@@ -115,7 +115,7 @@ msgstr ""
 msgid "Concrete"
 msgstr "Béton"
 
-#: crates/core/src/model.rs:5113
+#: crates/core/src/model.rs:5121
 msgid "Concrete block"
 msgstr "Bloc de béton"
 
@@ -124,7 +124,7 @@ msgstr "Bloc de béton"
 msgid "Connected Load (VA)"
 msgstr ""
 
-#: crates/core/src/model.rs:5127
+#: crates/core/src/model.rs:5135
 msgid "Copper"
 msgstr "Cuivre"
 
@@ -359,11 +359,11 @@ msgstr "Vanne à opercule"
 msgid "Glass"
 msgstr "Verre"
 
-#: crates/core/src/model.rs:5137
+#: crates/core/src/model.rs:5145
 msgid "Grass"
 msgstr ""
 
-#: crates/core/src/model.rs:5139
+#: crates/core/src/model.rs:5147
 msgid "Gravel"
 msgstr ""
 
@@ -420,7 +420,7 @@ msgstr ""
 msgid "Gross Floor Area"
 msgstr "Surface de plancher brute"
 
-#: crates/core/src/model.rs:5118
+#: crates/core/src/model.rs:5126
 msgid "Gypsum board"
 msgstr "Plaque de plâtre"
 
@@ -498,7 +498,7 @@ msgid "Length"
 msgstr "Longueur"
 
 #: crates/core/src/commands.rs:10331
-#: crates/core/src/model.rs:5303
+#: crates/core/src/model.rs:5311
 msgid "Level"
 msgstr "Niveau"
 
@@ -562,7 +562,7 @@ msgstr "Membrane"
 #: crates/core/src/commands.rs:20459
 #: crates/core/src/curtain.rs:133
 #: crates/core/src/family.rs:3515
-#: crates/core/src/model.rs:7131
+#: crates/core/src/model.rs:7139
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Métal"
@@ -646,7 +646,7 @@ msgstr ""
 msgid "Patch Panel"
 msgstr "Panneau de brassage"
 
-#: crates/core/src/model.rs:5148
+#: crates/core/src/model.rs:5156
 msgid "Paving"
 msgstr ""
 
@@ -741,7 +741,7 @@ msgstr ""
 msgid "Roller"
 msgstr ""
 
-#: crates/core/src/model.rs:5120
+#: crates/core/src/model.rs:5128
 msgid "Roof tiles"
 msgstr "Tuiles"
 
@@ -779,7 +779,7 @@ msgstr "Sable"
 msgid "Scale"
 msgstr ""
 
-#: crates/core/src/model.rs:5116
+#: crates/core/src/model.rs:5124
 msgid "Screed"
 msgstr "Chape"
 
@@ -1047,7 +1047,7 @@ msgstr "Armoire"
 msgid "Washbasin"
 msgstr "Lavabo"
 
-#: crates/core/src/model.rs:5155
+#: crates/core/src/model.rs:5163
 msgid "Water"
 msgstr ""
 
@@ -1076,7 +1076,7 @@ msgstr "Largeur"
 msgid "Window Schedule"
 msgstr "Nomenclature des fenêtres"
 
-#: crates/core/src/model.rs:5146
+#: crates/core/src/model.rs:5154
 msgid "Wood"
 msgstr ""
 

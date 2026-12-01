@@ -2278,7 +2278,7 @@ msgstr ""
 msgid "Branch Panel"
 msgstr "Quadro secondario"
 
-#: crates/core/src/model.rs:5111
+#: crates/core/src/model.rs:5119
 msgid "Brick"
 msgstr "Mattone"
 
@@ -2294,7 +2294,7 @@ msgstr ""
 msgid "Bring in renamed"
 msgstr ""
 
-#: crates/core/src/model.rs:5787
+#: crates/core/src/model.rs:5795
 msgid "Bringing the project up to date"
 msgstr "Aggiornamento del progetto"
 
@@ -2864,7 +2864,7 @@ msgstr "Larghezza del cosciale centrale (facoltativa)"
 msgid "Centreline"
 msgstr "Asse"
 
-#: crates/core/src/model.rs:5119
+#: crates/core/src/model.rs:5127
 msgid "Ceramic tile"
 msgstr "Piastrella ceramica"
 
@@ -4258,7 +4258,7 @@ msgstr "Volume concettuale"
 msgid "Concrete"
 msgstr "Calcestruzzo"
 
-#: crates/core/src/model.rs:5113
+#: crates/core/src/model.rs:5121
 msgid "Concrete block"
 msgstr "Blocco in calcestruzzo"
 
@@ -4546,7 +4546,7 @@ msgstr "Copiate {} righe, separate da tabulazione."
 msgid "Copies"
 msgstr "Copie"
 
-#: crates/core/src/model.rs:5127
+#: crates/core/src/model.rs:5135
 msgid "Copper"
 msgstr "Rame"
 
@@ -8238,11 +8238,11 @@ msgstr "Scheda grafica"
 msgid "Graphics follow parent view {}"
 msgstr "La grafica segue la vista madre {}"
 
-#: crates/core/src/model.rs:5137
+#: crates/core/src/model.rs:5145
 msgid "Grass"
 msgstr ""
 
-#: crates/core/src/model.rs:5139
+#: crates/core/src/model.rs:5147
 msgid "Gravel"
 msgstr ""
 
@@ -8407,7 +8407,7 @@ msgstr "Guide dalle griglie"
 msgid "Guides from the whole model"
 msgstr "Guide da tutto il modello"
 
-#: crates/core/src/model.rs:5118
+#: crates/core/src/model.rs:5126
 msgid "Gypsum board"
 msgstr "Cartongesso"
 
@@ -13107,7 +13107,7 @@ msgstr "I motivi compaiono in piante, piante dei controsoffitti, sezioni e retin
 msgid "Patterns from a PAT file, AutoCAD's and Revit's"
 msgstr "Motivi da un file PAT, di AutoCAD o di Revit"
 
-#: crates/core/src/model.rs:5148
+#: crates/core/src/model.rs:5156
 msgid "Paving"
 msgstr ""
 
@@ -14692,7 +14692,7 @@ msgstr "Verso di lettura"
 msgid "Read a title block drawn at full size (in mm on paper) in the model space of a DXF or DWG: its lines, solid hatches and texts; each {KEY} its texts name becomes a field"
 msgstr "Leggi un cartiglio disegnato al vero (in mm sulla carta) nello spazio modello di un DXF o DWG: le sue linee, i retini pieni e i testi; ogni {KEY} indicato dai testi diventa un campo"
 
-#: crates/core/src/model.rs:5755
+#: crates/core/src/model.rs:5763
 msgid "Reading elements"
 msgstr "Lettura degli elementi"
 
@@ -14700,7 +14700,7 @@ msgstr "Lettura degli elementi"
 msgid "Reading the file"
 msgstr "Lettura del file"
 
-#: crates/core/src/model.rs:5799
+#: crates/core/src/model.rs:5807
 msgid "Reading the project"
 msgstr "Lettura del progetto"
 
@@ -15659,7 +15659,7 @@ msgstr "Copertura da faccia (RB): una copertura sulle facce superiori dei volumi
 msgid "Roof by Footprint: click inside the walls to roof them, on the level above"
 msgstr "Copertura da impronta: clicca dentro i muri per coprirli, sul piano superiore"
 
-#: crates/core/src/model.rs:5120
+#: crates/core/src/model.rs:5128
 msgid "Roof tiles"
 msgstr "Tegole"
 
@@ -16239,7 +16239,7 @@ msgstr "Abachi/Quantità (tutti)"
 msgid "Scope"
 msgstr "Ambito"
 
-#: crates/core/src/model.rs:5116
+#: crates/core/src/model.rs:5124
 msgid "Screed"
 msgstr "Massetto"
 
@@ -21019,7 +21019,7 @@ msgstr "Lavabo"
 msgid "Waste"
 msgstr "Sfrido"
 
-#: crates/core/src/model.rs:5155
+#: crates/core/src/model.rs:5163
 msgid "Water"
 msgstr ""
 
@@ -21329,7 +21329,7 @@ msgstr "Lunghezza linea di richiamo"
 msgid "Witness Line Overshoot"
 msgstr ""
 
-#: crates/core/src/model.rs:5146
+#: crates/core/src/model.rs:5154
 msgid "Wood"
 msgstr ""
 
