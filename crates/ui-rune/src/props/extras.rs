@@ -7,6 +7,7 @@ use std::sync::{Mutex, OnceLock};
 
 use bimcraft_core::family::{Kind as Holds, Under};
 use bimcraft_core::model::{Element, Id, Model, ParameterKind, Scope};
+use bimcraft_core::phasing;
 use bimcraft_core::units::Units;
 use serde_json::{Value, json};
 
@@ -129,6 +130,49 @@ pub fn family_groups(m: &Model, ids: &[Id], all: &[Value]) -> Vec<Group> {
         }
     }
     groups
+}
+
+/// A list row of `options` (the value each sets and its words) with the one in force by its words, none when the elements differ.
+fn phase_row(key: &'static str, label: &str, options: Vec<Pick>, now: Option<&str>) -> Row {
+    let current = now.and_then(|n| options.iter().position(|o| o.label == n));
+    let shown = current.and_then(|i| options.get(i)).map(|o| o.label.clone()).unwrap_or_default();
+    Row { key, label: t(label).to_string(), kind: Kind::Text, shown, editor: Editor::Choice { current, options }, via: None }
+}
+
+/// Phasing, for elements that hold parameters: the phase each was made in and the one it comes down in, and its design option while the project
+/// has any. A value the elements do not share is blank. A door with no phase follows its wall, so the first phase is written out when it is picked.
+pub fn phasing_group(m: &Model, ids: &[Id]) -> Option<Group> {
+    let held: Vec<&Element> = ids.iter().filter_map(|id| m.elements.get(*id)).collect();
+    if held.is_empty() || held.iter().any(|e| e.params().is_none()) || m.phases.is_empty() {
+        return None;
+    }
+    // What they all say of `key`: `Some(None)` is that none says, and `None` that they differ.
+    let one = |key: &str| -> Option<Option<String>> {
+        let of = |e: &&Element| phasing::value(m, e, key).map(String::from);
+        let first = held.first().and_then(of);
+        held.iter().all(|e| of(e) == first).then_some(first)
+    };
+    let (none, main) = (t("<None>").to_string(), t("Main Model").to_string());
+    let pick = |label: &str, value: Value| Pick { label: label.to_string(), value, also: None };
+    let phases: Vec<Pick> = m.phases.iter().map(|p| pick(p, json!(p))).collect();
+    let said = |v: Option<Option<String>>, default: &str| v.map(|v| v.unwrap_or_else(|| default.to_string()));
+    let first_phase = m.phases.first().map(String::as_str).unwrap_or_default();
+    let mut rows = Vec::new();
+    let (created, demolished) = (interned(format!("params.{}", phasing::CREATED))?, interned(format!("params.{}", phasing::DEMOLISHED))?);
+    rows.push(phase_row(created, "Phase Created", phases.clone(), said(one(phasing::CREATED), first_phase).as_deref()));
+    let down: Vec<Pick> = std::iter::once(pick(&none, Value::Null)).chain(phases).collect();
+    rows.push(phase_row(demolished, "Phase Demolished", down, said(one(phasing::DEMOLISHED), &none).as_deref()));
+    if !m.option_sets.is_empty() {
+        let all = m.option_sets.iter().flat_map(|(set, s)| s.options.iter().map(move |o| format!("{set}: {o}")));
+        let options: Vec<Pick> = std::iter::once(pick(&main, Value::Null)).chain(all.map(|o| pick(&o, json!(o)))).take(MOST_ROWS).collect();
+        rows.push(phase_row(
+            interned(format!("params.{}", phasing::OPTION))?,
+            "Design Option",
+            options,
+            said(one(phasing::OPTION), &main).as_deref(),
+        ));
+    }
+    Some(Group { key: "Phasing", name: t("Phasing").to_string(), rows })
 }
 
 #[cfg(test)]

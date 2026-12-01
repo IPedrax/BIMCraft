@@ -239,7 +239,10 @@ impl Panel {
         self.groups = groups;
         // What the project's own data adds: a family's parameters and the project's parameters of the category.
         if category.is_some() {
-            let added = extras::family_groups(m, &self.ids, &all).into_iter().chain(extras::project_group(m, &self.ids));
+            let added = extras::family_groups(m, &self.ids, &all)
+                .into_iter()
+                .chain(extras::project_group(m, &self.ids))
+                .chain(extras::phasing_group(m, &self.ids));
             for g in added {
                 match self.groups.iter_mut().find(|x| x.key == g.key) {
                     Some(x) => x.rows.extend(g.rows),

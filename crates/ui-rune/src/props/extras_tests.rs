@@ -135,3 +135,25 @@ fn a_key_is_made_once_and_the_same_name_gives_the_same_key() {
     assert!(a.is_some() && a.map(str::as_ptr) == b.map(str::as_ptr), "one allocation for one name");
     assert!(interned("x".repeat(MOST_LEN + 1)).is_none(), "a name too long has no row");
 }
+
+#[test]
+fn phasing_rows_list_the_phases_and_a_pick_sets_the_phase_demolished_on_the_walls() {
+    let mut app = App::sample();
+    let two: Vec<Id> = walls(&app).into_iter().take(2).collect();
+    app.select(two.clone());
+    let group = app.palette.panel.groups.iter().find(|g| g.key == "Phasing").expect("the group");
+    let labels: Vec<&str> = group.rows.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(&labels[..2], ["Phase Created", "Phase Demolished"], "{labels:?}");
+    let created = group.rows[0].shown.clone();
+    assert_eq!(created, app.session.model.phases[0], "the first phase, where none was said");
+    assert_eq!(group.rows[1].shown, "<None>");
+    let Editor::Choice { options, .. } = &group.rows[1].editor else { panic!("a list") };
+    assert_eq!(options.len(), app.session.model.phases.len() + 1, "none, and each phase");
+    let later = app.session.model.phases.last().cloned().expect("a phase");
+    assert!(app.choose_row("params.Phase Demolished", options.len() - 1), "{:?}", app.message);
+    for w in &two {
+        let e = app.session.model.elements.get(*w).expect("a wall");
+        assert_eq!(phasing::value(&app.session.model, e, phasing::DEMOLISHED), Some(later.as_str()), "{w}");
+    }
+    assert_eq!(app.palette.panel.row("params.Phase Demolished").map(|r| r.shown.clone()), Some(later));
+}
