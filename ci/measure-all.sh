@@ -31,6 +31,8 @@ bench() {
 }
 
 tower="$bins/tower-project/tower.bimc"
+# Seconds a big project gets to open (the workflow's `settle` input; 45 for the three storeys).
+settle="${TOWER_SETTLE:-45}"
 
 for round in 1 2; do
     try ci/measure-ui.sh "rune-gpu-$round" "$out" -- "$rune"
@@ -54,11 +56,11 @@ for round in 1 2; do
     # The same big project in both, a three-storey annotated tower saved by the command line (the plan of a storey: about 100,000
     # instances), which takes a while to open: a longer settle.
     if [ -f "$tower" ]; then
-        try env SETTLE=45 RUNE_CPU_FIRST=only ci/measure-ui.sh "rune-cpu-tower-$round" "$out" -- "$rune" "$tower"
-        try env SETTLE=45 ci/measure-ui.sh "rune-gpu-tower-$round" "$out" -- "$rune" "$tower"
-        try env SETTLE=45 PAN_BUTTON=2 ci/measure-ui.sh "egui-main-tower-$round" "$out" -- "$egui_main" "$tower"
+        try env SETTLE="$settle" RUNE_CPU_FIRST=only ci/measure-ui.sh "rune-cpu-tower-$round" "$out" -- "$rune" "$tower"
+        try env SETTLE="$settle" ci/measure-ui.sh "rune-gpu-tower-$round" "$out" -- "$rune" "$tower"
+        try env SETTLE="$settle" PAN_BUTTON=2 ci/measure-ui.sh "egui-main-tower-$round" "$out" -- "$egui_main" "$tower"
         if [ -x "$egui_join" ]; then
-            try env SETTLE=45 PAN_BUTTON=2 BIMCRAFT_SOFTWARE=1 ci/measure-ui.sh "egui-join-628-tower-$round" "$out" -- "$egui_join" "$tower"
+            try env SETTLE="$settle" PAN_BUTTON=2 BIMCRAFT_SOFTWARE=1 ci/measure-ui.sh "egui-join-628-tower-$round" "$out" -- "$egui_join" "$tower"
         fi
     fi
 done

@@ -20,6 +20,15 @@ on:
       - 'crates/ui-rune/**'
       - '.github/workflows/rune-ui.yml'
   workflow_dispatch:
+    # The big project both UIs open in the measurements: the annotated reference tower of this many storeys (1 to 100), and the seconds
+    # they get to open it before the first reading (a hosted runner has 16 GB: far from the hundred, see docs/areas/rune-ui.md).
+    inputs:
+      storeys:
+        description: 'Storeys of the annotated tower (1 to 100)'
+        default: '3'
+      settle:
+        description: 'Seconds to let the tower open before measuring'
+        default: '45'
 
 permissions:
   contents: read
@@ -134,10 +143,12 @@ jobs:
       - name: Build
         run: cargo build --release -p bimcraft --no-default-features
       - run: cp target/release/bimcraft "bimcraft-egui-${{ matrix.name }}"
-      # A big project for both UIs to open: three storeys of the annotated reference tower, saved by the command line.
+      # A big project for both UIs to open: three storeys (or the dispatch's) of the annotated reference tower, saved by the command line.
       - name: A tower project
         if: matrix.name == 'main'
-        run: cargo run --release -q -p bimcraft-cli -- run --cmd 'tower {"storeys":3,"annotation":true}' --save tower.bimc
+        env:
+          STOREYS: ${{ inputs.storeys || '3' }}
+        run: cargo run --release -q -p bimcraft-cli -- run --cmd "tower {\"storeys\":$STOREYS,\"annotation\":true}" --save tower.bimc
       - uses: actions/upload-artifact@v4
         if: matrix.name == 'main'
         with:
@@ -156,6 +167,9 @@ jobs:
     if: ${{ !cancelled() && needs.build-rune.result == 'success' && needs.build-egui.result != 'cancelled' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100
+    env:
+      TOWER_STOREYS: ${{ inputs.storeys || '3' }}
+      TOWER_SETTLE: ${{ inputs.settle || '45' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -216,6 +230,7 @@ jobs:
         run: |
           {
             echo '### UI cost with no graphics card (lavapipe, Xvfb, 4 vCPU runner)'
+            echo "The tower rows open the annotated tower of $TOWER_STOREYS storeys, settled for $TOWER_SETTLE s."
             echo '| UI | idle cores | pointer: cores | ms per move | zoom: cores | ms per notch | pan: cores | ms per move | RSS MB |'
             echo '|---|---|---|---|---|---|---|---|---|'
             python3 - <<'PY'
@@ -291,6 +306,8 @@ jobs:
     if: ${{ !cancelled() && needs.build-rune-windows.result == 'success' && needs.build-egui-windows.result == 'success' }}
     runs-on: windows-latest
     timeout-minutes: 100
+    env:
+      TOWER_SETTLE: ${{ inputs.settle || '45' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -309,6 +326,7 @@ jobs:
           $rune = "bins/bimcraft-rune-windows/bimcraft-rune.exe"
           $egui = "bins/bimcraft-egui-windows/bimcraft.exe"
           $tower = "bins/tower-project/tower.bimc"
+          $settle = if ($env:TOWER_SETTLE) { [int]$env:TOWER_SETTLE } else { 45 }
           foreach ($round in 1, 2) {
             ./ci/measure-ui.ps1 -Name "win-rune-gpu-$round" -Out results -Exe $rune
             $env:RUNE_CPU_FIRST = 'only'
@@ -323,11 +341,11 @@ jobs:
             Remove-Item Env:BIMCRAFT_SOFTWARE
             if (Test-Path $tower) {
               $env:RUNE_CPU_FIRST = 'only'
-              ./ci/measure-ui.ps1 -Name "win-rune-cpu-tower-$round" -Out results -Exe $rune -AppArgs $tower -Settle 45
+              ./ci/measure-ui.ps1 -Name "win-rune-cpu-tower-$round" -Out results -Exe $rune -AppArgs $tower -Settle $settle
               Remove-Item Env:RUNE_CPU_FIRST
-              ./ci/measure-ui.ps1 -Name "win-rune-gpu-tower-$round" -Out results -Exe $rune -AppArgs $tower -Settle 45
+              ./ci/measure-ui.ps1 -Name "win-rune-gpu-tower-$round" -Out results -Exe $rune -AppArgs $tower -Settle $settle
               $env:BIMCRAFT_SOFTWARE = '1'
-              ./ci/measure-ui.ps1 -Name "win-egui-628-tower-$round" -Out results -Exe $egui -AppArgs $tower -PanButton 2 -Settle 45
+              ./ci/measure-ui.ps1 -Name "win-egui-628-tower-$round" -Out results -Exe $egui -AppArgs $tower -PanButton 2 -Settle $settle
               Remove-Item Env:BIMCRAFT_SOFTWARE
             }
           }
