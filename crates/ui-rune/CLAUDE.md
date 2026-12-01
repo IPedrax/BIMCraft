@@ -14,8 +14,13 @@ winit and wgpu would be replaced too. So here, inside `crates/ui-rune`:
 
 - `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` (the root's `--workspace` does not reach it); CI is
   `.github/workflows/rune-ui.yml`. The toolchain is pinned in `rust-toolchain.toml` (Rune's own), not `stable`.
-- **Bumping Rune** is one revision in five places: `rune` and the eight `[patch.crates-io]` lines of `Cargo.toml`, all the same `rev`.
-  Read Rune's root `Cargo.toml` at the new revision for its patch list first, and rebuild `Cargo.lock`. Rune never rewrites `dev`.
+- **Bumping Rune** is one revision in every `rev` of `Cargo.toml`: `rune`, `rune-kit` and the nine `[patch.crates-io]` lines (winit, sctk-adwaita,
+  parley_engine, wgpu-hal, naga, and accesskit_windows, accesskit_macos, accesskit_atspi_common and accesskit_unix), all the same hash.
+  Read Rune's root `Cargo.toml` at the new revision for its patch list first (it gained `accesskit_unix` at 3c25119c6; a patch line Rune does
+  not have, or one it adds, is a `cargo` warning or a build that links the published crate), compare its `rust-toolchain.toml` with
+  this crate's and the workflow's `rustup toolchain install`, and read the `default` features of `crates/rune/Cargo.toml`: ours are those minus
+  `ogg-audio`, `hunspell` (MPL-2.0 `spellbook`), `png` (the web's) and `wayland-csd-title`. `cargo metadata` fetches the revision and rebuilds
+  `Cargo.lock` without compiling anything; CI is the compiler. Rune never rewrites `dev`, and a pin is a hash, never a branch.
 - The network rule holds, with this crate one of the desktop's (the user ruled so on 2026-11-30): it depends on `bimcraft-update`,
   `bimcraft-assistant` and `bimcraft-cowork`, which bring `ureq` and `ring` into its graph, and on no HTTP client of its own
   (`reqwest`, `hyper`, `rustls` stay out of its manifest). It is no dependency of `bimcraft-core`, the apps or the CLI. The root's manifest
@@ -48,8 +53,8 @@ winit and wgpu would be replaced too. So here, inside `crates/ui-rune`:
 
 One line per module. A new module adds its line here, not to the root.
 
-- `lib.rs`: the modules, and `run()` (the window). `main.rs`: the `bimcraft-rune` binary. `software.rs`: `--software`, which starts the
-  program again with `RUNE_CPU_FIRST=only` so a machine with no card draws on Rune's CPU renderer (it cannot set the variable itself, safely).
+- `lib.rs`: the modules, and `run()` (the window). `main.rs`: the `bimcraft-rune` binary. `software.rs`: `--software` (or `BIMCRAFT_SOFTWARE=1`), which tells the
+  window `CpuFirst::Only` (`App::cpu_first`) so a machine with no card never makes a GPU; `RUNE_CPU_FIRST` still overrides it, inside Rune.
 - `app.rs`: the state (`App`) and what its handlers do, the one place that meets the core: `render::draw`, `Drawing::pick`,
   `Session::execute` for every change. It holds no widget, so it is tested without a window (`app/tests.rs`). In `CameraMode::Live` (the
   Windows default; `BIMCRAFT_RUNE_CAMERA=live|exact` chooses, and the doc has the measurements behind the default) the plan on screen is the

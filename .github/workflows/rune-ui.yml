@@ -335,6 +335,8 @@ jobs:
             $env:RUNE_CPU_FIRST = 'only'
             ./ci/measure-ui.ps1 -Name "win-rune-cpu-$round" -Out results -Exe $rune
             Remove-Item Env:RUNE_CPU_FIRST
+            # `--software` (CpuFirst::Only through the App's builder, no variable): it should cost what the variable's leg above costs.
+            ./ci/measure-ui.ps1 -Name "win-rune-software-$round" -Out results -Exe $rune -AppArgs '--software'
             ./ci/measure-ui.ps1 -Name "win-egui-628-$round" -Out results -Exe $egui -AppArgs '--sample' -PanButton 2
             $env:BIMCRAFT_SOFTWARE = '1'
             ./ci/measure-ui.ps1 -Name "win-egui-628-forced-$round" -Out results -Exe $egui -AppArgs '--sample' -PanButton 2

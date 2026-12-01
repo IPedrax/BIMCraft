@@ -37,6 +37,8 @@ settle="${TOWER_SETTLE:-45}"
 for round in 1 2; do
     try ci/measure-ui.sh "rune-gpu-$round" "$out" -- "$rune"
     try env RUNE_CPU_FIRST=only ci/measure-ui.sh "rune-cpu-$round" "$out" -- "$rune"
+    # `--software` (CpuFirst::Only through the App's builder, no variable): it should cost what the variable's leg above costs.
+    try ci/measure-ui.sh "rune-software-$round" "$out" -- "$rune" --software
     try env BIMCRAFT_RUNE_PLAN=pixels ci/measure-ui.sh "rune-gpu-pixels-$round" "$out" -- "$rune"
     try env BIMCRAFT_RUNE_PLAN=pixels RUNE_CPU_FIRST=only ci/measure-ui.sh "rune-cpu-pixels-$round" "$out" -- "$rune"
     # Rev's profile: a ribbon (a tab, its tools and the Modify group) across the top besides the top bar, the browser and Properties.
