@@ -131,6 +131,10 @@ impl App {
 
     /// A new conversation: what the model was told is forgotten, the project is as it is.
     pub fn new_assistant_chat(&mut self) {
+        // In a session the chat is the host's: only the host starts a new one.
+        if self.cowork_guest() {
+            return;
+        }
         if let Some(chat) = self.assistant.chat.as_mut() {
             chat.clear();
         }
@@ -139,6 +143,10 @@ impl App {
 
     /// Stops the message being worked on: what the turn made so far is kept as one undo step.
     pub fn stop_assistant(&mut self) {
+        // A guest's Stop is the host's to carry out.
+        if self.cowork_chat_stop() {
+            return;
+        }
         if let Some(chat) = self.assistant.chat.as_mut() {
             chat.stop(&mut self.session);
         }
@@ -167,6 +175,10 @@ impl App {
     /// Sends what is in the box: the agreement is the Send of the first time, and the model and provider are the panel's. True when the
     /// chat took the message; when it did not, the message is still in the box and the thread says why.
     pub fn send_assistant(&mut self) -> bool {
+        // In a session the message goes to the session's chat: the host's own turn, or a guest's to the host.
+        if self.cowork.live.is_some() {
+            return self.cowork_chat_send();
+        }
         let a = &mut self.assistant;
         let key = a.key();
         let locked = a.locked() && a.env_key().is_none();
@@ -220,7 +232,9 @@ impl App {
             return false;
         }
         let Some(chat) = self.assistant.chat.as_mut() else { return false };
-        let changed = chat.poll(&mut self.session, Access::Edit);
+        // The turn of a guest who may only look only reads.
+        let access = if self.cowork.ai.reads_only { Access::Read } else { Access::Edit };
+        let changed = chat.poll(&mut self.session, access);
         let used = chat.take_usage();
         if used != Usage::default() {
             let project = self.session.path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();

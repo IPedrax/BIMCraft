@@ -21,6 +21,9 @@ use rune::TextEdit;
 use crate::lang::t;
 use crate::views::ViewKind;
 
+pub mod ai;
+pub use ai::Lending;
+
 /// What a guest's copy says when something would change it in this window: the host makes every change.
 pub const GUEST: &str = "it is the host's project in a Co-Work session: the host makes every change, and a guest's go to the host";
 
@@ -45,12 +48,24 @@ pub struct Prefs {
     pub edit: bool,
     /// Whether someone without the code may ask to join.
     pub knocks: bool,
+    /// Whether the host's AI key answers guests who have none, and whether, as a guest, this window's key answers others who have none.
+    pub lend_key: bool,
+    pub lending: Lending,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
         let name = ["USER", "USERNAME"].iter().find_map(|v| std::env::var(v).ok()).unwrap_or_default();
-        Prefs { name: name.chars().take(MAX_NAME).collect(), addr: "0.0.0.0".into(), port: PORT, visible: true, edit: true, knocks: true }
+        Prefs {
+            name: name.chars().take(MAX_NAME).collect(),
+            addr: "0.0.0.0".into(),
+            port: PORT,
+            visible: true,
+            edit: true,
+            knocks: true,
+            lend_key: true,
+            lending: Lending::Ask,
+        }
     }
 }
 
@@ -71,6 +86,8 @@ pub type Shown = (ViewKind, Option<(f64, f64, f64)>);
 pub struct State {
     pub live: Option<Live>,
     pub prefs: Prefs,
+    /// The shared AI chat: what the host sent, what a lent key is asked and answers (`cowork/ai.rs`).
+    pub ai: ai::Ai,
     /// What the session's threads call when something has come in for the window (the window gives it, `AppSpec::setup`).
     pub waker: bimcraft_cowork::Wake,
     pub name: TextEdit,
@@ -113,6 +130,7 @@ impl Default for State {
             name: TextEdit::new(prefs.name.clone()),
             live: None,
             prefs,
+            ai: ai::Ai::default(),
             waker: Arc::new(|| {}),
             code: TextEdit::default(),
             address: TextEdit::default(),

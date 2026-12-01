@@ -3,7 +3,7 @@
 //! with Assistant settings pressed, the page of the provider, the model and the key (`page.rs`). A handler only calls a method of `App`
 //! (`app/assistant.rs`); the chat, its provider clients and its tools are `bimcraft-assistant`'s.
 
-use bimcraft_assistant::key_ok;
+use bimcraft_assistant::{Line, Todo, key_ok};
 use rune::tok::{Theme, type_};
 use rune::{El, ScrollSpec, col, row, text};
 use rune_kit::{Button, Kit};
@@ -30,24 +30,30 @@ fn button(k: &Kit, key: &'static str, label: &str, on: bool, press: fn(&mut App)
 fn chat(s: &App, k: &Kit, th: &Theme) -> El {
     let a = &s.assistant;
     let Some(chat) = a.chat.as_ref() else { return col() };
-    let summary =
-        text(format!("{} \u{b7} {}", a.provider.name(), a.model_id())).key("assistant-summary").font(k.ty.caption()).color(k.c.text_muted);
-    let no_key = (a.env_key().is_none() && !key_ok(a.key.text.trim()))
-        .then(|| if a.locked() { t(LOCKED) } else { t("No API key yet. Add one in the Assistant settings.") }.to_string());
-    let spec = Thread {
-        key: "assistant-thread",
-        lines: &chat.log,
-        todos: &chat.todos,
-        busy: a.busy(),
-        open: &a.folds,
-        fold: |s, i| s.assistant_fold(i),
+    // In a Co-Work session the chat is the host's: a guest's panel shows it as the host sent it, and says whose key it runs on.
+    let (shown, session) = (s.cowork.ai.shown.as_ref(), s.cowork.live.is_some());
+    let on = shown.map_or(&s.cowork.ai.on, |sh| &sh.on);
+    let whose = if session && !on.is_empty() { on.clone() } else { format!("{} \u{b7} {}", a.provider.name(), a.model_id()) };
+    let summary = text(whose).key("assistant-summary").font(k.ty.caption()).color(k.c.text_muted);
+    let busy = shown.map_or(a.busy(), |sh| sh.busy);
+    let (lines, todos): (&[Line], &[Todo]) = match shown {
+        Some(sh) => (sh.log.as_slice(), sh.todos.as_slice()),
+        None => (chat.log.as_slice(), chat.todos.as_slice()),
     };
+    let no_key = (!session && a.env_key().is_none() && !key_ok(a.key.text.trim()))
+        .then(|| if a.locked() { t(LOCKED) } else { t("No API key yet. Add one in the Assistant settings.") }.to_string());
+    let spec = Thread { key: "assistant-thread", lines, todos, busy, open: &a.folds, fold: |s, i| s.assistant_fold(i) };
     let scroll = col().w_full().gap(6.0).child(thread(&spec, th, k)).scroll(ScrollSpec::stick_bottom()).grow(1.0).min_h(0.0);
-    let agree = (!a.agreed()).then(|| {
-        let said = tf(
-            "Your messages, and what the assistant reads of this project (its levels, elements, schedules), are sent to {}. Nothing is sent until you send a message.",
-            &[a.provider.name()],
-        );
+    let agreed = a.agreed_in(session);
+    let agree = (!agreed).then(|| {
+        let said = if session {
+            t("In this Co-Work session your messages, and what the assistant reads of the project, go to the provider of the key each turn runs on: yours when you have one, else one lent to you. The panel says whose.").to_string()
+        } else {
+            tf(
+                "Your messages, and what the assistant reads of this project (its levels, elements, schedules), are sent to {}. Nothing is sent until you send a message.",
+                &[a.provider.name()],
+            )
+        };
         text(said).key("assistant-agreement").font(k.ty.caption()).color(k.c.text_muted).wrap().w_full()
     });
     let names: Vec<String> = chat.attached.iter().map(|f| f.name.clone()).collect();
@@ -70,8 +76,8 @@ fn chat(s: &App, k: &Kit, th: &Theme) -> El {
         on_attach: Some(|s, path| s.attach_assistant_file(path)),
         on_detach: |s, i| s.detach_assistant_file(i),
         files: &names,
-        busy: a.busy(),
-        agree: !a.agreed(),
+        busy,
+        agree: !agreed,
         hint,
     };
     col()
@@ -94,7 +100,7 @@ pub fn panel(s: &App, th: &Theme, layer: &mut Vec<El>) -> Option<El> {
         return None;
     }
     let k = Kit::neutral(s.dark());
-    let busy = a.busy();
+    let busy = s.cowork.ai.shown.as_ref().map_or(a.busy(), |sh| sh.busy);
     let settings_label = if a.settings { t("Back to the chat") } else { t("Assistant settings") };
     let header = row()
         .key("assistant-header")
@@ -103,7 +109,7 @@ pub fn panel(s: &App, th: &Theme, layer: &mut Vec<El>) -> Option<El> {
         .center_y()
         .child(text(t("Assistant").to_string()).font(type_::TITLE).color(th.text).grow(1.0))
         .child(button(&k, "assistant-settings", settings_label, a.chat.is_some(), |s| s.toggle_assistant_settings()))
-        .child(button(&k, "assistant-new", t("New chat"), a.chat.is_some() && !busy, |s| s.new_assistant_chat()))
+        .child(button(&k, "assistant-new", t("New chat"), a.chat.is_some() && !busy && !s.cowork_guest(), |s| s.new_assistant_chat()))
         .child(button(&k, "assistant-close", t("Close"), true, |s| s.toggle_assistant()));
     let body = if a.chat.is_none() {
         text(t("The assistant needs the network, which this window was started without.").to_string())

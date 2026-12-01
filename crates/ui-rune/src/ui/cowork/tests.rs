@@ -85,3 +85,38 @@ fn find_lists_co_work_and_cw_opens_the_dialog() {
     assert!(!app.dialogs.cowork, "closing every dialog closes it");
     assert!(app.run_target(bimcraft_core::shortcuts::Target::Desktop("Co-Work")) && app.dialogs.cowork, "the CW code");
 }
+
+#[test]
+fn a_panel_with_the_hosts_chat_shows_it_and_not_the_one_of_its_own() {
+    use bimcraft_assistant::Line;
+    let mut app = App::sample();
+    app.attach_assistant(std::sync::Arc::new(bimcraft_assistant::testing::Fake::default()));
+    app.assistant.shown = true;
+    app.cowork.ai.shown = Some(crate::cowork::ai::Shown {
+        log: vec![Line::You("what the host sent".into())],
+        todos: Vec::new(),
+        busy: false,
+        on: "Anthropic claude on Ana's key".into(),
+    });
+    let mut rt = Runtime::new(app, view, (1280.0, 800.0), Env::new(true, 1.0));
+    settle(&mut rt);
+    let lines = rt.elements().into_iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("assistant-thread-line-"))).count();
+    assert_eq!(lines, 1, "the host's one line, and none of the window's own chat");
+    assert!(rt.find("assistant-send").is_some(), "the guest has the box to write in");
+}
+
+#[test]
+fn the_host_dialog_has_the_lend_key_box_and_a_window_outside_a_session_the_standing_answers() {
+    let mut rt = window();
+    rt.update(|s, _| s.cowork_open());
+    settle(&mut rt);
+    for key in ["cowork-lending-ask", "cowork-lending-always", "cowork-lending-never"] {
+        assert!(rt.find(key).is_some(), "{key}");
+    }
+    tap(&mut rt, "cowork-lending-never");
+    assert_eq!(rt.state.cowork.prefs.lending, crate::cowork::Lending::Never);
+    tap(&mut rt, "cowork-start");
+    assert!(rt.find("cowork-lend-key").is_some(), "the host says whether guests without a key may use its own");
+    tap(&mut rt, "cowork-lend-key");
+    assert!(!rt.state.cowork.prefs.lend_key);
+}

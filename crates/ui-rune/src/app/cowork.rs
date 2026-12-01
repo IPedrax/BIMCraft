@@ -24,6 +24,7 @@ use crate::cowork::{
 use crate::lang::{t, tf};
 use crate::views::ViewKind;
 
+mod ai;
 mod door;
 
 impl App {
@@ -215,6 +216,8 @@ impl App {
         self.cowork.knocks.clear();
         self.cowork.flashes.clear();
         self.cowork.moving = None;
+        // The chat of a session over is gone with it: the host's own stays in its panel.
+        self.cowork.ai = Default::default();
     }
 
     /// The Guests may edit box of a host: the session and what the dialog keeps for the next one.
@@ -277,6 +280,7 @@ impl App {
         changed |= self.cowork_tint();
         due = soonest(due, self.cowork_present());
         changed |= self.cowork_follow();
+        due = soonest(due, self.cowork_chat_pump());
         (changed, due)
     }
 
@@ -357,14 +361,28 @@ impl App {
                 self.cowork.flashes.push((now, colour, ids));
                 return false;
             }
-            // The shared AI chat is not in this window yet: a guest's message is told so, the rest is no news here.
-            Happened::ChatSay { peer, .. } => {
-                if let Some(Live::Host(h)) = &self.cowork.live {
-                    h.refuse(peer, t("The shared AI chat is not in this window yet"));
+            Happened::ChatSay { peer, name, text, files } => {
+                let taken = match bimcraft_assistant::wire::files_from(&files) {
+                    Some(files) => self.cowork_chat_on_host(peer, &name, &text, files),
+                    None => Err(t("The files with that message weren't ones the assistant takes").to_string()),
+                };
+                if let (Err(why), Some(Live::Host(h))) = (taken, &self.cowork.live) {
+                    h.refuse(peer, &why);
                 }
                 return false;
             }
-            Happened::ChatStop(_) | Happened::Chat(_) | Happened::AiRequest { .. } => return false,
+            Happened::ChatStop(name) => {
+                self.cowork_chat_stopped(&name);
+                return false;
+            }
+            Happened::Chat(state) => {
+                self.cowork_chat_happened(&state);
+                return false;
+            }
+            Happened::AiRequest { reference, own, provider, model, history } => {
+                self.cowork_lend_for(reference, own, &provider, model, history);
+                return false;
+            }
             Happened::Knock { knock, name, digits } => {
                 self.cowork.knocks.push((knock, name, digits));
                 return false;
@@ -397,6 +415,19 @@ impl App {
         };
         self.message = Some(text);
         false
+    }
+
+    /// After the assistant's turn was taken in this frame: a host sends the chat as it is now, and does not wait for the next pump.
+    pub fn cowork_chat_flush(&mut self) {
+        if matches!(self.cowork.live, Some(Live::Host(_))) {
+            self.cowork_chat_pump();
+        }
+    }
+
+    /// Whether Co-Work asks something of the user in a window of its own over whatever is open: someone asks to join, or a guest's key is
+    /// asked for.
+    pub fn cowork_asking(&self) -> bool {
+        self.cowork_knocking() || self.cowork_lending()
     }
 
     /// Whether someone asks to join: a window of its own over whatever is open.

@@ -387,3 +387,147 @@ fn every_command_this_window_runs_goes_through_the_funnel() {
         "a command run by hand would never reach the host of a session: use App::exec, exec_batch or exec_script: {stray:?}"
     );
 }
+
+// The shared AI chat: the host's chat is everyone's, on a fake network and a typed key.
+
+const KEY: &str = "sk-test-0123456789abcdef";
+
+fn anthropic(content: serde_json::Value) -> String {
+    json!({"type": "message", "role": "assistant", "content": content, "stop_reason": "end_turn",
+        "usage": {"input_tokens": 10, "output_tokens": 5}})
+    .to_string()
+}
+
+/// A window with a fake network for the assistant, no environment keys and the key typed (the host's, when it hosts).
+fn with_key(mut app: App, net: bimcraft_assistant::testing::Fake) -> App {
+    app.attach_assistant(std::sync::Arc::new(net));
+    app.assistant.env = |_| None;
+    app.assistant.key = TextEdit::new(KEY);
+    app
+}
+
+#[test]
+fn a_guests_message_runs_in_the_hosts_window_as_the_guests_on_the_hosts_key_and_the_chat_goes_out() {
+    use bimcraft_assistant::testing::Fake;
+    let wall = json!([{"type": "tool_use", "id": "t1", "name": "execute",
+        "input": {"command": "wall", "params": {"points": [[30000, 0], [34000, 0]]}}}]);
+    let tool = json!({"type": "message", "role": "assistant", "content": wall, "stop_reason": "tool_use",
+        "usage": {"input_tokens": 10, "output_tokens": 5}});
+    let net = Fake::default().reply(200, tool.to_string()).reply(200, anthropic(json!([{"type": "text", "text": "Drew the wall."}])));
+    let mut host = with_key(hosting_app(), net);
+    let (code, at) = address_of(&host);
+    let before = walls(&host).len();
+    let (out, news) = channel();
+    let guest = std::thread::spawn(move || {
+        let addr: SocketAddr = at.parse().expect("an address");
+        let code = Code::parse(&code).expect("a code");
+        let (mut joined, model) = Joined::join(addr, &code, "Bo", std::sync::Arc::new(|| {})).expect("joins");
+        let mut session = Session::new();
+        session.reset(model, None);
+        assert!(joined.say("draw a wall", json!([])), "the host is there");
+        let mut over = false;
+        for _ in 0..1500 {
+            for happened in joined.pump(&mut session) {
+                if let bimcraft_cowork::live::Happened::Chat(state) = happened {
+                    let said = crate::cowork::ai::shown(&state).expect("the chat as the host sends it");
+                    over = !said.busy && said.log.iter().any(|l| matches!(l, bimcraft_assistant::Line::Says(w) if w.contains("Drew")));
+                    let _ = out.send((said.on, over));
+                }
+            }
+            if over {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    });
+    let start = Instant::now();
+    while walls(&host).len() == before || host.assistant_busy() {
+        assert!(start.elapsed() < WAIT, "the host's chat did not finish");
+        host.tick(clock());
+        host.cowork_pump();
+        host.poll_assistant();
+        host.cowork_chat_flush();
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    for _ in 0..50 {
+        host.tick(clock());
+        host.cowork_pump();
+        host.cowork_chat_flush();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(host.session.history().last().is_some_and(|h| h.contains("Bo")), "the undo step is Bo's: {:?}", host.session.history());
+    let mut ends = None;
+    while let Ok(got) = news.recv_timeout(WAIT) {
+        ends = Some(got.clone());
+        if got.1 {
+            break;
+        }
+    }
+    let (on, over) = ends.expect("the guest heard of the chat");
+    assert!(over, "the guest saw the reply");
+    assert!(on.contains("Ana"), "the guest is told whose key it ran on: {on}");
+    guest.join().expect("the guest's thread ends");
+}
+
+#[test]
+fn a_guests_message_with_nobody_to_pay_for_it_is_refused_and_a_busy_chat_says_so() {
+    let mut host = hosting_app();
+    let r = host.cowork_chat_on_host(1, "Bo", "hello", Vec::new());
+    assert!(r.is_err_and(|e| e.contains("network")), "a window started without the network has no chat");
+    let mut keyless = with_key(hosting_app(), bimcraft_assistant::testing::Fake::default());
+    keyless.assistant.key = TextEdit::new("");
+    let refused = keyless.cowork_chat_on_host(1, "Bo", "hello", Vec::new()).expect_err("nobody has a key");
+    assert!(refused.contains("Nobody"), "{refused}");
+    assert!(keyless.cowork.ai.on.is_empty(), "nothing was started");
+    let mut plain = App::sample();
+    assert!(plain.cowork_chat_on_host(0, "Ana", "hi", Vec::new()).is_err(), "a window in no session hosts no chat");
+}
+
+#[test]
+fn a_guests_key_is_asked_for_once_and_a_never_or_another_provider_is_refused() {
+    let mut app = with_key(App::sample(), bimcraft_assistant::testing::Fake::default());
+    let provider = app.assistant.provider.key().to_string();
+    app.cowork_lend_for(7, false, &provider, "claude-x".into(), json!([]));
+    assert!(app.cowork.ai.waiting.is_some(), "the first time it would pay for someone else's, its owner is asked");
+    app.cowork_lend_answer(false);
+    assert!(app.cowork.ai.waiting.is_none() && app.cowork.ai.lent == Some(false), "and the answer holds for the session");
+    app.cowork_lend_for(8, false, &provider, "claude-x".into(), json!([]));
+    assert!(app.cowork.ai.waiting.is_none(), "a no is not asked again");
+
+    let mut never = with_key(App::sample(), bimcraft_assistant::testing::Fake::default());
+    never.cowork.prefs.lending = crate::cowork::Lending::Never;
+    never.cowork_lend_for(9, false, &provider, "claude-x".into(), json!([]));
+    assert!(never.cowork.ai.waiting.is_none(), "Never is never asked");
+
+    let mut other = with_key(App::sample(), bimcraft_assistant::testing::Fake::default());
+    other.cowork_lend_for(10, false, "no-such-provider", "m".into(), json!([]));
+    assert!(other.cowork.ai.waiting.is_none(), "a key for another provider is no key for this request");
+    assert!(!other.cowork_lending(), "nobody is asked while there is no session");
+}
+
+#[test]
+fn handing_the_session_over_hands_the_chat_over_too() {
+    let mut host = with_key(hosting_app(), bimcraft_assistant::testing::Fake::default());
+    let (code, at) = address_of(&host);
+    let mut guest = with_key(typed_guest("Bo", &code, &at), bimcraft_assistant::testing::Fake::default());
+    guest.cowork.prefs.addr = "127.0.0.1".into();
+    guest.cowork.prefs.port = 0;
+    guest.cowork_join();
+    until_both(&mut host, &mut guest, "the join", |_, g| g.cowork_guest());
+    if let Some(chat) = host.assistant.chat.as_mut() {
+        chat.log.push(bimcraft_assistant::Line::You("remember this".into()));
+    }
+    let peer = match &host.cowork.live {
+        Some(Live::Host(h)) => h.people()[0].0,
+        _ => panic!("the host"),
+    };
+    host.cowork_make_host(peer);
+    until_both(&mut host, &mut guest, "the guest hosts", |h, g| h.cowork.live.is_none() && matches!(g.cowork.live, Some(Live::Host(_))));
+    let kept = guest
+        .assistant
+        .chat
+        .as_ref()
+        .is_some_and(|c| c.log.iter().any(|l| matches!(l, bimcraft_assistant::Line::You(w) if w == "remember this")));
+    assert!(kept, "the new host goes on with the chat the old one had");
+    assert!(guest.cowork.ai.shown.is_none(), "what it was shown as a guest is gone");
+}

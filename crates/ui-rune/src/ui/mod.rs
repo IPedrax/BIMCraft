@@ -65,7 +65,7 @@ pub fn view(s: &App, _: &mut Cx<App>) -> El {
     // A dialog that is open is a scrim and a panel over the whole window: absolute children of the root, so nothing wraps the plan.
     let mut dialogs = Vec::new();
     // Someone who asks to join is a window of its own, over whatever is open.
-    if s.dialogs.any() || s.cowork_knocking() {
+    if s.dialogs.any() || s.cowork_asking() {
         dialog::layers(s, &rune_kit::Kit::neutral(s.dark()), &mut dialogs);
     }
     let body = col()
@@ -145,6 +145,7 @@ pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     }
     // The Assistant's chat: what the provider answered, and the tools it asked for run on the project; the frames to hear a reply in.
     let chatted = s.poll_assistant();
+    s.cowork_chat_flush();
     if s.assistant_busy() {
         tx.wake_after(Duration::from_millis(50));
     }

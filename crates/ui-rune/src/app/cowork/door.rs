@@ -73,10 +73,12 @@ impl App {
     /// Make Host: the session goes to guest `id`, whose window hosts it from its copy once what changed has gone out; the others move
     /// there. This window's session is over once that window says it hosts (`Happened::HandedOver`).
     pub fn cowork_make_host(&mut self, id: u32) {
+        // The chat goes with the session, in the form a saved chat has: the new host's window goes on with it.
+        let project = self.session.path.clone().unwrap_or_else(|| self.session.model.name.clone().into());
+        let chat = self.assistant.chat.as_ref().map_or(Value::Null, |c| c.to_saved(&project));
         let Some(Live::Host(h)) = &mut self.cowork.live else { return };
         let name = h.others().get(&id).map(|o| o.name.clone()).unwrap_or_default();
-        // There is no chat in this window to go with it.
-        self.message = Some(match h.hand_over(&mut self.session, id, Value::Null) {
+        self.message = Some(match h.hand_over(&mut self.session, id, chat) {
             Ok(()) => tf("Handing the session to {}…", &[&name]),
             Err(e) => e,
         });
@@ -92,7 +94,7 @@ impl App {
 
     /// The host hands the session to this window, a guest's: it hosts the project, which is its copy of the host's, as the dialog's settings
     /// say, and tells the old host where (its port and code). When it cannot, it stays a guest and says why.
-    pub(super) fn cowork_take_over(&mut self, _chat: &Value) {
+    pub(super) fn cowork_take_over(&mut self, chat: &Value) {
         let Some(Live::Guest(old)) = self.cowork.live.take() else { return };
         self.session.read_only = None;
         match self.cowork_start_hosting() {
@@ -102,6 +104,12 @@ impl App {
                 }
                 // What this window last said was said to the old host: the new session has heard nothing of it.
                 (self.cowork.said, self.cowork.sent) = (None, None);
+                // The chat it was shown is the one to go on with, whole or not at all (another provider starts the model afresh).
+                self.cowork.ai = Default::default();
+                let provider = self.assistant.provider;
+                if let Some(c) = self.assistant.chat.as_mut().filter(|_| !chat.is_null()) {
+                    c.restore(chat, provider);
+                }
                 self.message =
                     Some(t("You host the Co-Work session now. The project is your copy of it: save it as a file of your own").to_string());
             }

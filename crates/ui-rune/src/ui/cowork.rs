@@ -14,7 +14,7 @@ use rune::{El, Tx, canvas, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, Kit, TextInput};
 
 use crate::app::App;
-use crate::cowork::{Live, Marks, colour, marks, on_screen, others_of};
+use crate::cowork::{Lending, Live, Marks, colour, marks, on_screen, others_of};
 use crate::lang::{t, tf};
 use crate::paint;
 
@@ -90,6 +90,14 @@ fn host_part(s: &App, k: &Kit, rows: &mut Vec<El>) {
             .build(k)
             .key("cowork-knocks"),
     );
+    let lend = s.cowork.prefs.lend_key;
+    rows.push(
+        Checkbox::new(lend)
+            .label(t("Guests without an AI key may use mine").to_string())
+            .on_toggle(move |s: &mut App| s.cowork_set_lend_key(!lend))
+            .build(k)
+            .key("cowork-lend-key"),
+    );
     let people = h.people();
     if people.is_empty() {
         rows.push(faint(k, "cowork-nobody", t("Nobody has joined yet.").to_string()));
@@ -137,6 +145,14 @@ fn outside_part(s: &App, k: &Kit, rows: &mut Vec<El>) {
         t("Others on this network find it; on another, they join with this machine's address and port.").to_string(),
     ));
     rows.push(Button::new(t("Start Co-Work").to_string()).on_press(|s: &mut App| s.cowork_start()).build(k).key("cowork-start"));
+    rows.push(faint(k, "cowork-lending-says", t("As a guest, lend my AI key to those without one:").to_string()));
+    rows.push(row().key("cowork-lending").w_full().gap(8.0).children(Lending::ALL.map(|l| {
+        let words = t(l.label()).to_string();
+        Button::new(if c.prefs.lending == l { format!("\u{25cf} {words}") } else { words })
+            .on_press(move |s: &mut App| s.cowork_set_lending(l))
+            .build(k)
+            .key(format!("cowork-lending-{}", l.key()))
+    })));
     rows.push(heading(k, "cowork-join-heading", t("Join a session").to_string()));
     if c.found.is_empty() {
         rows.push(faint(k, "cowork-looking", t("Looking for sessions on this network…").to_string()));
@@ -207,6 +223,47 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     if let (Some((_, name, digits)), Some(Live::Host(_))) = (s.cowork.knocks.first(), &s.cowork.live) {
         knock(name, digits, k, layer);
     }
+    if s.cowork_lending() {
+        lend(k, layer);
+    }
+}
+
+/// A guest's window, the first time this session its key would pay for someone else's message: asked once.
+fn lend(k: &Kit, layer: &mut Vec<El>) {
+    let body = col()
+        .key("cowork-lend-rows")
+        .w_full()
+        .padding(16.0)
+        .gap(10.0)
+        .child(note(k, "cowork-lend-says", t("Let this session's chat use your AI key for others who have none? What they ask is billed to your account.").to_string()))
+        .child(faint(
+            k,
+            "cowork-lend-note",
+            t("The key stays on this computer: the request is made from here. The answer holds for this session; the Co-Work dialog keeps a standing one.").to_string(),
+        ));
+    let footer = row()
+        .key("cowork-lend-footer")
+        .w_full()
+        .padding(16.0)
+        .gap(8.0)
+        .justify_end()
+        .child(Button::new(t("Don't").to_string()).on_press(|s: &mut App| s.cowork_lend_answer(false)).build(k).key("cowork-lend-no"))
+        .child(
+            Button::new(t("Lend it").to_string())
+                .variant(ButtonVariant::Submit)
+                .on_press(|s: &mut App| s.cowork_lend_answer(true))
+                .build(k)
+                .key("cowork-lend-yes"),
+        );
+    Dialog::new("cowork-lend-dialog", t("Lend your AI key?").to_string())
+        .width(420.0)
+        .fit()
+        .open(true)
+        .click_outside(false)
+        .on_close(|s: &mut App| s.cowork_lend_answer(false))
+        .child(body)
+        .child(footer)
+        .build(k, layer);
 }
 
 fn main(s: &App, k: &Kit, layer: &mut Vec<El>) {

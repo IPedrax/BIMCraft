@@ -276,6 +276,12 @@ impl State {
         self.agreed.insert(SESSION);
     }
 
+    /// Whether the user has read where messages go: to the provider now chosen, or in a Co-Work session, to the provider of the key each turn
+    /// runs on.
+    pub fn agreed_in(&self, session: bool) -> bool {
+        self.agreed.contains(if session { SESSION } else { self.provider.key() })
+    }
+
     /// Whether the user has agreed to send the project's contents to the provider now chosen.
     pub fn agreed(&self) -> bool {
         self.agreed.contains(self.provider.key())
