@@ -2098,6 +2098,15 @@ impl BimApp {
                 self.spot_type_dialog = Some(crate::spots::SpotTypeDialog::new(&self.session.model, name, elements));
                 return;
             }
+            if category == "spot" {
+                self.spot_elevation_type_dialog =
+                    Some(crate::leveltypes::SpotElevationTypeDialog::new(&self.session.model, name, elements));
+                return;
+            }
+            if category == "level" {
+                self.level_type_dialog = Some(crate::leveltypes::LevelTypeDialog::new(&self.session.model, name, elements));
+                return;
+            }
             if category == "grid" {
                 self.grid_type_dialog = Some(crate::gridtypes::GridTypeDialog::new(&self.session.model, name, elements));
                 return;
