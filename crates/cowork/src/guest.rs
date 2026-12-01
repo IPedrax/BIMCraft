@@ -3,6 +3,7 @@
 
 use std::io;
 use std::net::{Shutdown, SocketAddr, TcpStream};
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, sync_channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -10,7 +11,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::noise::{self, Cipher, PROLOGUE};
-use crate::wire::{self, Out, QUEUE};
+use crate::wire::{self, Latest, Out, QUEUE};
 use crate::{Code, Timing, Wake};
 
 /// How long a guest waits for the window's welcome once it is in: the window builds it, the whole model with it. Once a
@@ -34,6 +35,8 @@ pub enum GuestEvent {
 
 pub struct Guest {
     tx: SyncSender<Out>,
+    /// This window's presence waiting for the writer, the latest only.
+    latest: Arc<Latest>,
     events: Receiver<GuestEvent>,
     stream: TcpStream,
     writer: Option<JoinHandle<()>>,
@@ -78,13 +81,15 @@ impl Guest {
         s.set_write_timeout(Some(timing.silence))?;
         let (tx, rx) = sync_channel(QUEUE);
         let w = s.try_clone()?;
+        let latest = Arc::new(Latest::default());
+        let held = Arc::clone(&latest);
         let writer = std::thread::Builder::new()
             .name("cowork-writer".into())
-            .spawn(move || wire::writer(w, send, rx, timing.ping, crate::MAX_FRAME))?;
+            .spawn(move || wire::writer(w, send, rx, &held, timing.ping, crate::MAX_FRAME))?;
         let (etx, events) = channel();
         let r = s.try_clone()?;
         std::thread::Builder::new().name("cowork-host".into()).spawn(move || read(r, recv, &etx, &wake))?;
-        let guest = Guest { tx, events, stream: s.try_clone()?, writer: Some(writer) };
+        let guest = Guest { tx, latest, events, stream: s.try_clone()?, writer: Some(writer) };
         // What the host sent before its welcome (a change being made as this guest came in) is in the welcome.
         let mut until = Some(std::time::Instant::now() + WELCOME);
         // Who this guest is comes before the welcome, which is the same for everyone who comes in on it.
@@ -115,6 +120,12 @@ impl Guest {
     /// Sends `msg` to the host; false once the connection is gone.
     pub fn send(&self, msg: &Value) -> bool {
         self.tx.try_send(Out::of(msg)).is_ok()
+    }
+
+    /// Sends this window's presence (`msg`) as its latest: it waits for the writer in place of the one before, so a big message
+    /// going out ahead (an import) never has pointers pile up behind it. False once the connection is gone.
+    pub fn present(&self, msg: &Value) -> bool {
+        self.latest.put(0, wire::packed(msg), &self.tx)
     }
 
     /// The next thing that happened, if any.
