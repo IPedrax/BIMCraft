@@ -28,6 +28,7 @@ pub mod ramptype;
 pub mod rebardetail;
 pub mod reinforce;
 pub mod report;
+pub mod ruletree;
 pub mod script;
 pub mod snapset;
 pub mod stairtype;
@@ -35,6 +36,7 @@ pub mod standards;
 pub mod subset;
 
 /// A cell of a row.
+#[derive(Clone)]
 pub enum Cell {
     /// Words: a label, a number read from a reply, a note. `strong` for a heading.
     Text { text: String, strong: bool, width: f32 },

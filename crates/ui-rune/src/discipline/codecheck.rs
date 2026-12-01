@@ -13,6 +13,7 @@ use bimcraft_core::model::Model;
 use rune::TextEdit;
 use serde_json::{Map, Value, json};
 
+use super::ruletree::Tree;
 use super::{Cell, Choice, Discipline, Foot, Host, Outcome, Section, typed};
 use crate::lang::{t, tf};
 use crate::props::names::category;
@@ -33,6 +34,8 @@ const MAX_RULES: usize = 80;
 const MAX_VALUE: usize = 90;
 /// The boxes before the rules' (or the site's): the name a code is saved under and the name of a new amendment.
 const FIRST: usize = 2;
+/// The place of the first box of a rule's form (`ruletree.rs`) among the dialog's boxes.
+const TREE: usize = 10_000;
 
 /// One element outside a rule and what it broke.
 struct Outside {
@@ -55,6 +58,8 @@ struct Offer {
     label: String,
     /// The code it is laid over: empty for a base.
     amends: String,
+    /// One of the project's own (saved, made or imported), which can be taken away; BIMCraft's cannot.
+    own: bool,
 }
 
 /// The codes of one discipline, and the ones the project holds now.
@@ -69,9 +74,9 @@ struct Catalogue {
 impl Catalogue {
     fn read(m: &Model, d: Area) -> Catalogue {
         let (mut bases, mut amendments) = (Vec::new(), Vec::new());
-        for (k, _own) in m.codes.all(d) {
+        for (k, own) in m.codes.all(d) {
             let label = if k.edition.is_empty() { k.name.clone() } else { format!("{} ({})", k.name, k.edition) };
-            let offer = Offer { code: k.code.clone(), label, amends: k.amends.clone() };
+            let offer = Offer { code: k.code.clone(), label, amends: k.amends.clone(), own };
             if k.amends.is_empty() { bases.push(offer) } else { amendments.push(offer) }
         }
         let held = m.codes.layers(d).iter().skip(1).map(|k| k.code.clone()).collect();
@@ -94,6 +99,11 @@ impl Catalogue {
             }
         }
         kept
+    }
+
+    /// Whether the code is one of the project's own.
+    fn is_own(&self, code: &str) -> bool {
+        self.amendments.iter().chain(&self.bases).any(|o| o.own && o.code == code)
     }
 
     fn label_of(&self, code: &str) -> String {
@@ -170,6 +180,9 @@ pub struct CodeCheck {
     key: String,
     rows: Vec<Row>,
     edits: Vec<TextEdit>,
+    /// The rule being edited as a form (a table, a list of cards, an object), and its name.
+    tree: Option<Tree>,
+    tree_rule: String,
     said: Option<String>,
     error: Option<String>,
 }
@@ -190,6 +203,8 @@ impl CodeCheck {
             key: String::new(),
             rows: Vec::new(),
             edits: Vec::new(),
+            tree: None,
+            tree_rule: String::new(),
             said: None,
             error: None,
         }
@@ -358,11 +373,13 @@ impl CodeCheck {
 
     /// Section `i` of the tab opened to its rules.
     fn open_section(&mut self, i: usize) {
+        (self.tree, self.tree_rule) = (None, String::new());
         let (key, rows, edits) = self.reply().map(|r| Self::read_rows(r, i)).unwrap_or_default();
         (self.open, self.key, self.rows, self.edits) = (Some(i), key, rows, edits);
     }
 
     fn close_section(&mut self) {
+        (self.tree, self.tree_rule) = (None, String::new());
         (self.open, self.key) = (None, String::new());
         self.rows.clear();
         self.edits.clear();
@@ -460,13 +477,22 @@ impl CodeCheck {
     /// The base code, the amendments over it and the one that could be added.
     fn code_section(&self) -> Option<Section> {
         let cat = self.cat.as_ref()?;
-        let mut rows = vec![vec![Cell::text(t("Base code"), 120.0), Cell::Pick { pick: 0, width: 420.0 }]];
+        let mut base = vec![Cell::text(t("Base code"), 120.0), Cell::Pick { pick: 0, width: 420.0 }];
+        // One of the project's own can be taken away: the project keeps its rules, as its own, over the code it was based on.
+        if cat.is_own(&cat.base) {
+            base.push(Cell::button("delete_code", 0, t("Delete"), true));
+        }
+        let mut rows = vec![base];
         for (j, code) in cat.held.iter().enumerate() {
-            rows.push(vec![
+            let mut line = vec![
                 Cell::text(t("Amendment"), 120.0),
                 Cell::text(cat.label_of(code), 420.0),
                 Cell::button("unamend", j, t("Remove"), true),
-            ]);
+            ];
+            if cat.is_own(code) {
+                line.push(Cell::button("delete_code", j + 1, t("Delete"), true));
+            }
+            rows.push(line);
         }
         if !cat.addable().is_empty() {
             rows.push(vec![Cell::text(t("Add amendment"), 120.0), Cell::Pick { pick: 1, width: 420.0 }]);
@@ -494,12 +520,13 @@ impl CodeCheck {
                 Draft::Flag(on) => Cell::Check { action: "flag", arg: i, label: t("Yes").to_string(), on, enabled: true },
                 Draft::Fixed => Cell::text(crate::forms::cut(&shown(&r.value), MAX_VALUE), 130.0),
             };
-            out.push(vec![
-                Cell::text(r.name.clone(), 170.0),
-                value,
-                Cell::text(Self::origin(&r.layer), 90.0),
-                Cell::text(r.kind.clone(), 90.0),
-            ]);
+            let mut line =
+                vec![Cell::text(r.name.clone(), 170.0), value, Cell::text(Self::origin(&r.layer), 90.0), Cell::text(r.kind.clone(), 90.0)];
+            // A table, a list of cards or an object is edited as a form of its own.
+            if matches!(r.draft, Draft::Fixed) {
+                line.push(Cell::button("edit_rule", i, t("Edit…"), true));
+            }
+            out.push(line);
             if !r.source.is_empty() {
                 out.push(vec![Cell::text(format!("    {}", r.source), 520.0)]);
             }
@@ -591,6 +618,13 @@ impl Discipline for CodeCheck {
     }
 
     fn sections(&self) -> Vec<Section> {
+        if let Some(tree) = &self.tree {
+            let mut rows = tree.rows();
+            if tree.partial {
+                rows.push(vec![Cell::text(t("Only the first boxes are shown: the rest of the rule is kept as it is."), 560.0)]);
+            }
+            return vec![Section::new(tf("{}: {}", &[&self.key, &self.tree_rule]), rows)];
+        }
         match self.tab {
             0 => self.check_tab(),
             t if t > DISCIPLINES.len() => self.overview_tab(),
@@ -602,6 +636,7 @@ impl Discipline for CodeCheck {
         match i {
             0 => Some(&self.save_as),
             1 => Some(&self.new_amend),
+            n if n >= TREE => self.tree.as_ref().and_then(|tree| tree.edits.get(n - TREE)),
             _ => self.edits.get(i - FIRST),
         }
     }
@@ -610,6 +645,7 @@ impl Discipline for CodeCheck {
         match i {
             0 => Some(&mut self.save_as),
             1 => Some(&mut self.new_amend),
+            n if n >= TREE => self.tree.as_mut().and_then(|tree| tree.edits.get_mut(n - TREE)),
             _ => self.edits.get_mut(i - FIRST),
         }
     }
@@ -736,6 +772,33 @@ impl Discipline for CodeCheck {
                     self.open_section(arg);
                 }
             }
+            "edit_rule" => {
+                if let Some((value, name)) = self.rows.get(arg).map(|r| (r.value.clone(), r.name.clone())) {
+                    self.tree = Some(Tree::new(&value, TREE));
+                    self.tree_rule = name;
+                }
+            }
+            "tree_op" => {
+                if let Some(Err(why)) = self.tree.as_mut().map(|tree| tree.press(arg)) {
+                    self.error = Some(why);
+                }
+            }
+            "tree_back" => (self.tree, self.tree_rule) = (None, String::new()),
+            "tree_apply" => {
+                let Some(tree) = self.tree.as_mut() else { return Outcome::Keep };
+                let value = match tree.value() {
+                    Ok(v) => v,
+                    Err(why) => {
+                        self.error = Some(why);
+                        return Outcome::Keep;
+                    }
+                };
+                let Some(d) = self.area() else { return Outcome::Keep };
+                let rule = Map::from_iter([(self.tree_rule.clone(), value)]);
+                let rules = Map::from_iter([(self.key.clone(), Value::Object(rule))]);
+                // The whole rule goes back: a table is given whole.
+                self.change(json!({"discipline": d.key(), "rules": rules}), true, host);
+            }
             "flag" => {
                 if let Some(Row { draft: Draft::Flag(on), .. }) = self.rows.get_mut(arg) {
                     *on = !*on;
@@ -793,6 +856,16 @@ impl Discipline for CodeCheck {
                     self.save_as = TextEdit::new("");
                 }
             }
+            "delete_code" => {
+                let Some(d) = self.area() else { return Outcome::Keep };
+                let code = self.cat.as_ref().and_then(|cat| match arg {
+                    0 => Some(cat.base.clone()),
+                    n => cat.held.get(n - 1).cloned(),
+                });
+                if let Some(code) = code {
+                    self.change(json!({"discipline": d.key(), "delete": code}), false, host);
+                }
+            }
             "unamend" => {
                 let Some(d) = self.area() else { return Outcome::Keep };
                 let params = {
@@ -812,6 +885,9 @@ impl Discipline for CodeCheck {
     }
 
     fn foot(&self) -> Vec<Foot> {
+        if self.tree.is_some() {
+            return vec![Foot::new("tree_back", t("Back"), false), Foot::new("tree_apply", t("Apply"), true)];
+        }
         let mut foot = Vec::new();
         let xml: &'static [(&'static str, &'static [&'static str])] = &[("XML", &["xml"])];
         if self.tab > 0 {
