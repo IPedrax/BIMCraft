@@ -3070,7 +3070,7 @@ msgstr "Wielokąt opisany: kliknij jego środek, a następnie środek boku; boki
 msgid "Class"
 msgstr ""
 
-#: crates/ui-egui/src/style.rs:492
+#: crates/ui-egui/src/style.rs:498
 msgid "Classic"
 msgstr ""
 
@@ -14803,7 +14803,7 @@ msgstr ""
 msgid "Reference Tower"
 msgstr ""
 
-#: crates/ui-egui/src/style.rs:493
+#: crates/ui-egui/src/style.rs:499
 msgid "Refined"
 msgstr ""
 
