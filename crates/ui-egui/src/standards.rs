@@ -2,6 +2,7 @@
 //! edited whole: its name, region, references, pens, sheets, object styles, dimension style and the level heads and spot
 //! elevations it owns. Duplicate starts a copy from the project's current settings, so the drawing doesn't change.
 
+use bimcraft_core::elevation_types::{LevelSymbol, LevelType, SpotElevationSymbol, SpotElevationType};
 use bimcraft_core::model::Model;
 use bimcraft_core::standards::{ProjectionMethod, StandardDefinition, TechnicalStandard, Terminator, TextPlacement};
 use bimcraft_core::units::Units;
@@ -251,7 +252,175 @@ fn object_styles_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool) 
     });
 }
 
-fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: &Model) {
+fn units_option(ui: &mut Ui, salt: &str, units: &mut Option<Units>) {
+    let project = t("Project").to_string();
+    let names: Vec<String> = std::iter::once(project.clone())
+        .chain(
+            [Units::Millimetres, Units::Centimetres, Units::Metres, Units::Feet, Units::FeetInches]
+                .into_iter()
+                .map(|u| u.name().to_string()),
+        )
+        .collect();
+    let mut now = units.map_or_else(|| project.clone(), |u| u.name().to_string());
+    ComboBox::from_id_salt((salt, "units")).selected_text(&now).show_ui(ui, |ui| {
+        for name in &names {
+            ui.selectable_value(&mut now, name.clone(), name);
+        }
+    });
+    *units = if now == project { None } else { Units::from_name(&now) };
+}
+
+fn decimals_option(ui: &mut Ui, salt: &str, decimals: &mut Option<u8>, units: Option<Units>) {
+    let project = t("Project").to_string();
+    if units.is_some_and(|u| matches!(u, Units::Inches | Units::FeetInches)) {
+        *decimals = None;
+        ui.label(tf("Not in {}", &[units.map_or("", Units::name)]));
+        return;
+    }
+    let names: Vec<String> = std::iter::once(project.clone()).chain((0..=6).map(|d| d.to_string())).collect();
+    let mut now = decimals.map_or_else(|| project.clone(), |d| d.to_string());
+    ComboBox::from_id_salt((salt, "decimals")).selected_text(&now).show_ui(ui, |ui| {
+        for name in &names {
+            ui.selectable_value(&mut now, name.clone(), name);
+        }
+    });
+    *decimals = if now == project { None } else { now.parse().ok() };
+}
+
+/// The lettering fields a standard's type edits, borrowed from it.
+struct TextForm<'a> {
+    font: &'a mut String,
+    size: &'a mut f64,
+    bold: &'a mut bool,
+    italic: &'a mut bool,
+    underline: &'a mut bool,
+    width: &'a mut f64,
+    color: &'a mut [u8; 3],
+}
+
+fn text_rows(ui: &mut Ui, salt: &str, f: &mut TextForm<'_>, fonts: &[String]) {
+    let mut font = f.font.clone();
+    let l = ui.label(t("Text Font"));
+    ComboBox::from_id_salt((salt, "type-font")).selected_text(&font).width(240.0).height(320.0).show_ui(ui, |ui| {
+        for name in fonts {
+            ui.selectable_value(&mut font, name.clone(), name);
+        }
+    });
+    let _ = l;
+    *f.font = font;
+    ui.end_row();
+    ui.label(t("Text Size"));
+    ui.add(DragValue::new(f.size).range(0.5..=50.0).speed(0.1).max_decimals(2).suffix(" mm"));
+    ui.end_row();
+    ui.label(t("Bold"));
+    ui.checkbox(f.bold, "");
+    ui.end_row();
+    ui.label(t("Italic"));
+    ui.checkbox(f.italic, "");
+    ui.end_row();
+    ui.label(t("Underline"));
+    ui.checkbox(f.underline, "");
+    ui.end_row();
+    ui.label(t("Width Factor"));
+    ui.add(DragValue::new(f.width).range(0.1..=10.0).speed(0.01).max_decimals(2));
+    ui.end_row();
+    ui.label(t("Color"));
+    ui.color_edit_button_srgb(f.color);
+    ui.end_row();
+}
+
+fn level_type_fields(ui: &mut Ui, name: &str, t: &mut LevelType, fonts: &[String]) {
+    Grid::new((name, "level-type-fields")).num_columns(2).min_col_width(140.0).show(ui, |ui| {
+        ui.label("Units");
+        units_option(ui, name, &mut t.units);
+        ui.end_row();
+        ui.label("Decimals");
+        decimals_option(ui, name, &mut t.decimals, t.units);
+        ui.end_row();
+        ui.label("Show level name");
+        ui.checkbox(&mut t.show_name, "");
+        ui.end_row();
+        ui.label("Marker");
+        let mut symbol = match t.symbol {
+            LevelSymbol::None => 0,
+            LevelSymbol::Triangle => 1,
+            LevelSymbol::Circle => 2,
+        };
+        let names = [t0("None"), t0("Triangle"), t0("Circle")];
+        ComboBox::from_id_salt((name, "level-symbol")).selected_text(&names[symbol]).show_ui(ui, |ui| {
+            for (i, label) in names.iter().enumerate() {
+                ui.selectable_value(&mut symbol, i, label);
+            }
+        });
+        t.symbol = match symbol {
+            1 => LevelSymbol::Triangle,
+            2 => LevelSymbol::Circle,
+            _ => LevelSymbol::None,
+        };
+        ui.end_row();
+        ui.label("Symbol size");
+        ui.add(DragValue::new(&mut t.symbol_size).range(0.0..=50.0).speed(0.1).max_decimals(2).suffix(" mm"));
+        ui.end_row();
+        let mut form = TextForm {
+            font: &mut t.font,
+            size: &mut t.text_size,
+            bold: &mut t.bold,
+            italic: &mut t.italic,
+            underline: &mut t.underline,
+            width: &mut t.width_factor,
+            color: &mut t.text_color,
+        };
+        text_rows(ui, name, &mut form, fonts);
+    });
+}
+
+fn spot_type_fields(ui: &mut Ui, name: &str, t: &mut SpotElevationType, fonts: &[String]) {
+    Grid::new((name, "spot-type-fields")).num_columns(2).min_col_width(140.0).show(ui, |ui| {
+        ui.label("Units");
+        units_option(ui, name, &mut t.units);
+        ui.end_row();
+        ui.label("Decimals");
+        decimals_option(ui, name, &mut t.decimals, t.units);
+        ui.end_row();
+        ui.label("Marker");
+        let mut symbol = match t.symbol {
+            SpotElevationSymbol::None => 0,
+            SpotElevationSymbol::Triangle => 1,
+            SpotElevationSymbol::Rectangle => 2,
+        };
+        let names = [t0("None"), t0("Triangle"), t0("Rectangle")];
+        ComboBox::from_id_salt((name, "spot-symbol")).selected_text(&names[symbol]).show_ui(ui, |ui| {
+            for (i, label) in names.iter().enumerate() {
+                ui.selectable_value(&mut symbol, i, label);
+            }
+        });
+        t.symbol = match symbol {
+            1 => SpotElevationSymbol::Triangle,
+            2 => SpotElevationSymbol::Rectangle,
+            _ => SpotElevationSymbol::None,
+        };
+        ui.end_row();
+        ui.label("Symbol size");
+        ui.add(DragValue::new(&mut t.symbol_size).range(0.0..=50.0).speed(0.1).max_decimals(2).suffix(" mm"));
+        ui.end_row();
+        let mut form = TextForm {
+            font: &mut t.font,
+            size: &mut t.text_size,
+            bold: &mut t.bold,
+            italic: &mut t.italic,
+            underline: &mut t.underline,
+            width: &mut t.width_factor,
+            color: &mut t.text_color,
+        };
+        text_rows(ui, name, &mut form, fonts);
+    });
+}
+
+fn t0(text: &str) -> String {
+    t(text).to_string()
+}
+
+fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: &Model, fonts: &[String]) {
     ui.label(t("Dimension lines, witness lines and terminators. Projection and dimension style are descriptive in this version."));
     ui.add_space(6.0);
     Grid::new("std-own-dimensions").striped(true).num_columns(2).min_col_width(200.0).show(ui, |ui| {
@@ -298,19 +467,28 @@ fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: 
         ui.end_row();
     });
     ui.add_space(8.0);
-    ui.label(RichText::new(t("Level heads and spot elevations owned by this standard")).strong());
-    for name in def.level_heads.keys() {
-        ui.label(format!("• {name}"));
+    ui.label(RichText::new(t("Level heads owned by this standard")).strong());
+    ui.label(t("Their units, precision, marker and lettering are edited here; Save writes them into the standard and the project."));
+    for (name, head) in &mut def.level_heads {
+        ui.collapsing(name.clone(), |ui| level_type_fields(ui, name, head, fonts));
     }
-    for name in def.spot_elevations.keys() {
-        ui.label(format!("• {name}"));
+    ui.add_space(6.0);
+    ui.label(RichText::new(t("Spot elevations owned by this standard")).strong());
+    for (name, spot) in &mut def.spot_elevations {
+        ui.collapsing(name.clone(), |ui| spot_type_fields(ui, name, spot, fonts));
     }
-    let signs = bimcraft_core::elevation_types::level_signs(m);
-    let text = match def.level_heads.values().next() {
-        Some(head) => [0.0, 3600.0].map(|z| head.format().text(z, m.units, m.decimals, &signs)).join("   "),
+    let level_signs = bimcraft_core::elevation_types::level_signs(m);
+    let spot_signs = bimcraft_core::elevation_types::spot_signs(m);
+    let levels = match def.level_heads.values().next() {
+        Some(head) => [0.0, 3600.0].map(|z| head.format().text(z, m.units, m.decimals, &level_signs)).join("   "),
         None => String::new(),
     };
-    ui.label(tf("Preview: {}", &[&text]));
+    let spots = match def.spot_elevations.values().next() {
+        Some(spot) => [0.0, 3600.0].map(|z| spot.format().text(z, m.units, m.decimals, &spot_signs)).join("   "),
+        None => String::new(),
+    };
+    ui.label(tf("Preview: levels {}", &[&levels]));
+    ui.label(tf("Preview: spot elevations {}", &[&spots]));
 }
 
 impl BimApp {
@@ -341,6 +519,7 @@ impl BimApp {
         let differs = active && !self.session.model.standard_differs().is_empty();
         let mut shown = d.shown();
         let editable = custom;
+        let fonts = bimcraft_core::text::families();
 
         let r = Modal::new(UiId::new("technical-standards-dialog"), t("Technical Standards")).width(820.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
@@ -421,7 +600,7 @@ impl BimApp {
                         1 => line_weights_tab(ui, &mut shown, editable, m.units),
                         2 => sheets_tab(ui, &mut shown, editable),
                         3 => object_styles_tab(ui, &mut shown, editable),
-                        _ => dimensions_tab(ui, &mut shown, editable, &m),
+                        _ => dimensions_tab(ui, &mut shown, editable, &m, &fonts),
                     });
                 });
 
@@ -430,7 +609,8 @@ impl BimApp {
                     ui.checkbox(&mut d.adapt_line_weights, t("Adapt Line Weights"));
                     ui.checkbox(&mut d.adapt_object_styles, t("Adapt Object Styles"));
                     ui.checkbox(&mut d.adapt_units, t("Adapt Project Units"));
-                    ui.checkbox(&mut d.adapt_annotation_types, t("Adapt Level and Spot Types"));
+                    ui.checkbox(&mut d.adapt_annotation_types, t("Adapt Level Heads and Spot Elevations"))
+                        .on_hover_text(t("Copies the standard's level heads and spot elevation types into the project. Dimension style stays descriptive in this version."));
                 });
                 if editable {
                     ui.horizontal(|ui| {

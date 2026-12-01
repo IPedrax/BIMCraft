@@ -779,7 +779,7 @@ Margins, Object Styles, and Dimensions & Annotations, with Save, Rename and Dele
 the standard and offers Save as my standard (a copy of the drawing) or Adopt the standard. Line Weights, Object Styles, and the Spot
 Elevation and Level Type Properties dialogs follow the same rule: under a built-in standard their fields are read-only and a
 Duplicate Standard… button makes the copy; under one of the project's they edit it. Project units are never locked. The dialog applies a
-standard with Adapt Line Weights, Adapt Object Styles, Adapt Project Units and Adapt Level and Spot Types (on by default), as one
+standard with Adapt Line Weights, Adapt Object Styles, Adapt Project Units and Adapt Level Heads and Spot Elevations (on by default), as one
 undo step; changing the standard's fields saves into the project too.
 
 The window is on one project, the `uid` of the model it was built on (`BimApp::project`): a model of another `uid` in the session's place (a script's or an embedder's

@@ -136,8 +136,8 @@ msgstr ""
 msgid "3D view resolution"
 msgstr "Rozlišení 3D pohledu"
 
-#: crates/ui-egui/src/standards.rs:263
-#: crates/ui-egui/src/standards.rs:267
+#: crates/ui-egui/src/standards.rs:432
+#: crates/ui-egui/src/standards.rs:436
 msgid "45° Oblique Stroke (Tick)"
 msgstr "Šikmá čárka 45° (značka)"
 
@@ -221,7 +221,7 @@ msgstr ""
 msgid "A JPG or PNG picture, taken into the project"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:349
+#: crates/ui-egui/src/standards.rs:528
 msgid "A built-in standard is read-only: to change its pens, styles, sheets or annotation types, make your own copy. A standard of the project's is edited whole."
 msgstr ""
 
@@ -598,8 +598,8 @@ msgstr "Nad"
 msgid "Above Leader"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:279
-#: crates/ui-egui/src/standards.rs:283
+#: crates/ui-egui/src/standards.rs:448
+#: crates/ui-egui/src/standards.rs:452
 msgid "Above dimension line (continuous)"
 msgstr "Nad kótovací čárou (souvislou)"
 
@@ -662,7 +662,7 @@ msgid "Actions"
 msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:619
-#: crates/ui-egui/src/standards.rs:375
+#: crates/ui-egui/src/standards.rs:554
 msgid "Active"
 msgstr ""
 
@@ -690,19 +690,19 @@ msgstr "Skutečná šířka ramene"
 msgid "Actual Tread Depth"
 msgstr "Skutečná hloubka stupně"
 
-#: crates/ui-egui/src/standards.rs:433
-msgid "Adapt Level and Spot Types"
+#: crates/ui-egui/src/standards.rs:612
+msgid "Adapt Level Heads and Spot Elevations"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:430
+#: crates/ui-egui/src/standards.rs:609
 msgid "Adapt Line Weights"
 msgstr "Přizpůsobit tloušťky čar"
 
-#: crates/ui-egui/src/standards.rs:431
+#: crates/ui-egui/src/standards.rs:610
 msgid "Adapt Object Styles"
 msgstr "Přizpůsobit styly objektů"
 
-#: crates/ui-egui/src/standards.rs:432
+#: crates/ui-egui/src/standards.rs:611
 msgid "Adapt Project Units"
 msgstr "Přizpůsobit jednotky projektu"
 
@@ -999,7 +999,7 @@ msgstr ""
 msgid "Add…"
 msgstr "Přidat…"
 
-#: crates/ui-egui/src/standards.rs:387
+#: crates/ui-egui/src/standards.rs:566
 msgid "Adopt {}"
 msgstr ""
 
@@ -1453,7 +1453,7 @@ msgstr "Kategorie poznámek"
 msgid "Annotation Line Weights"
 msgstr "Tloušťky čar poznámek"
 
-#: crates/ui-egui/src/standards.rs:202
+#: crates/ui-egui/src/standards.rs:203
 msgid "Annotation Pens (mm on paper)"
 msgstr ""
 
@@ -1512,7 +1512,7 @@ msgstr "Platí pro všechny pohledy; přichytává se k zapnuté hlavní mříž
 #: crates/ui-egui/src/parameters.rs:729
 #: crates/ui-egui/src/parameters.rs:748
 #: crates/ui-egui/src/properties.rs:1214
-#: crates/ui-egui/src/standards.rs:450
+#: crates/ui-egui/src/standards.rs:630
 #: crates/ui-egui/src/titleblocks.rs:755
 #: crates/ui-egui/src/typeprops.rs:348
 #: crates/ui-egui/src/viewrange.rs:261
@@ -2047,8 +2047,8 @@ msgstr "Základna je připojena"
 msgid "Based on the last completed export of each print set"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:114
-#: crates/ui-egui/src/standards.rs:398
+#: crates/ui-egui/src/standards.rs:115
+#: crates/ui-egui/src/standards.rs:577
 msgid "Based on {}"
 msgstr ""
 
@@ -2169,6 +2169,7 @@ msgstr "Prkna"
 #: crates/ui-egui/src/leveltypes.rs:79
 #: crates/ui-egui/src/notes.rs:567
 #: crates/ui-egui/src/spots.rs:302
+#: crates/ui-egui/src/standards.rs:315
 msgid "Bold"
 msgstr "Tučné"
 
@@ -2377,7 +2378,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:305
 #: crates/ui-egui/src/lineweights.rs:134
 #: crates/ui-egui/src/objectstyles.rs:73
-#: crates/ui-egui/src/standards.rs:377
+#: crates/ui-egui/src/standards.rs:556
 msgid "Built-in — read-only"
 msgstr ""
 
@@ -2612,8 +2613,8 @@ msgstr "Kamera: klikněte na místo, kde stojí její oko, a potom na to, na co 
 #: crates/ui-egui/src/shortcuts.rs:3706
 #: crates/ui-egui/src/shortcuts.rs:3712
 #: crates/ui-egui/src/shortcuts.rs:3798
-#: crates/ui-egui/src/standards.rs:402
-#: crates/ui-egui/src/standards.rs:451
+#: crates/ui-egui/src/standards.rs:581
+#: crates/ui-egui/src/standards.rs:631
 #: crates/ui-egui/src/templates.rs:749
 #: crates/ui-egui/src/titleblocks.rs:756
 #: crates/ui-egui/src/typeprops.rs:349
@@ -2728,7 +2729,7 @@ msgstr ""
 #: crates/ui-egui/src/objectstyles.rs:84
 #: crates/ui-egui/src/properties.rs:4063
 #: crates/ui-egui/src/shortcuts.rs:3325
-#: crates/ui-egui/src/standards.rs:240
+#: crates/ui-egui/src/standards.rs:241
 #: crates/ui-egui/src/steel.rs:331
 msgid "Category"
 msgstr "Kategorie"
@@ -2818,8 +2819,8 @@ msgstr "Oblouk se středem a koncovými body"
 msgid "Center-ends Arc: click its centre, its start, then where it ends"
 msgstr "Oblouk se středem a koncovými body: klikněte na jeho střed, počátek a potom konec"
 
-#: crates/ui-egui/src/standards.rs:280
-#: crates/ui-egui/src/standards.rs:284
+#: crates/ui-egui/src/standards.rs:449
+#: crates/ui-egui/src/standards.rs:453
 msgid "Centered in dimension line break"
 msgstr "Vystředěno v přerušení kótovací čáry"
 
@@ -4135,6 +4136,7 @@ msgstr ""
 #: crates/ui-egui/src/materials.rs:475
 #: crates/ui-egui/src/materials.rs:476
 #: crates/ui-egui/src/notes.rs:536
+#: crates/ui-egui/src/standards.rs:327
 #: crates/ui-egui/src/underlay.rs:392
 msgid "Color"
 msgstr "Barva"
@@ -4545,6 +4547,10 @@ msgstr "Zkopírováno {} řádků oddělených tabulátory."
 msgid "Copies"
 msgstr ""
 
+#: crates/ui-egui/src/standards.rs:613
+msgid "Copies the standard's level heads and spot elevation types into the project. Dimension style stays descriptive in this version."
+msgstr ""
+
 #: crates/core/src/model.rs:5135
 msgid "Copper"
 msgstr "Měď"
@@ -4805,7 +4811,7 @@ msgstr ""
 #: crates/ui-egui/src/printsets.rs:147
 #: crates/ui-egui/src/publisher.rs:616
 #: crates/ui-egui/src/pyaddins.rs:909
-#: crates/ui-egui/src/standards.rs:401
+#: crates/ui-egui/src/standards.rs:580
 #: crates/ui-egui/src/templates.rs:497
 #: crates/ui-egui/src/typeprops.rs:102
 msgid "Create"
@@ -5061,8 +5067,8 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:612
 #: crates/ui-egui/src/footer.rs:305
 #: crates/ui-egui/src/materials.rs:360
-#: crates/ui-egui/src/standards.rs:366
-#: crates/ui-egui/src/standards.rs:377
+#: crates/ui-egui/src/standards.rs:545
+#: crates/ui-egui/src/standards.rs:556
 msgid "Custom"
 msgstr "Vlastní"
 
@@ -5157,7 +5163,7 @@ msgstr ""
 msgid "Cut Patterns"
 msgstr "Vzory řezu"
 
-#: crates/ui-egui/src/standards.rs:242
+#: crates/ui-egui/src/standards.rs:243
 msgid "Cut Pen"
 msgstr "Pero řezu"
 
@@ -5334,7 +5340,7 @@ msgstr "Výchozí výška parapetu"
 msgid "Default Thickness"
 msgstr "Výchozí tloušťka"
 
-#: crates/ui-egui/src/standards.rs:122
+#: crates/ui-egui/src/standards.rs:123
 msgid "Default Units"
 msgstr ""
 
@@ -5379,7 +5385,7 @@ msgstr ""
 #: crates/ui-egui/src/presets.rs:330
 #: crates/ui-egui/src/properties.rs:4369
 #: crates/ui-egui/src/shortcuts.rs:3194
-#: crates/ui-egui/src/standards.rs:439
+#: crates/ui-egui/src/standards.rs:619
 #: crates/ui-egui/src/templates.rs:477
 #: crates/ui-egui/src/titleblocks.rs:670
 msgid "Delete"
@@ -5581,7 +5587,7 @@ msgstr "Sestupně"
 #: crates/core/src/panel_schedule.rs:276
 #: crates/ui-egui/src/parameters.rs:851
 #: crates/ui-egui/src/parameters.rs:1724
-#: crates/ui-egui/src/standards.rs:159
+#: crates/ui-egui/src/standards.rs:160
 msgid "Description"
 msgstr ""
 
@@ -5796,7 +5802,7 @@ msgstr "Přesah kótovací čáry"
 msgid "Dimension String Type"
 msgstr "Typ řetězce kót"
 
-#: crates/ui-egui/src/standards.rs:258
+#: crates/ui-egui/src/standards.rs:427
 msgid "Dimension Terminator"
 msgstr ""
 
@@ -5805,7 +5811,7 @@ msgstr ""
 msgid "Dimension Text"
 msgstr "Text kóty"
 
-#: crates/ui-egui/src/standards.rs:274
+#: crates/ui-egui/src/standards.rs:443
 msgid "Dimension Text Placement"
 msgstr ""
 
@@ -5825,7 +5831,7 @@ msgstr ""
 msgid "Dimension label {} sets this end: change it in Family Types."
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:255
+#: crates/ui-egui/src/standards.rs:424
 msgid "Dimension lines, witness lines and terminators. Projection and dimension style are descriptive in this version."
 msgstr ""
 
@@ -6286,7 +6292,7 @@ msgstr "Duplikovat pohled: nejprve otevřete půdorys"
 msgid "Duplicate as Dependent"
 msgstr "Duplikovat jako závislý"
 
-#: crates/ui-egui/src/standards.rs:393
+#: crates/ui-egui/src/standards.rs:572
 msgid "Duplicate standard"
 msgstr ""
 
@@ -6296,7 +6302,7 @@ msgstr "Duplikovat s detaily"
 
 #: crates/ui-egui/src/lineweights.rs:161
 #: crates/ui-egui/src/objectstyles.rs:119
-#: crates/ui-egui/src/standards.rs:443
+#: crates/ui-egui/src/standards.rs:623
 #: crates/ui-egui/src/templates.rs:468
 #: crates/ui-egui/src/typeprops.rs:95
 msgid "Duplicate…"
@@ -6335,7 +6341,7 @@ msgstr "Úhel, počátek a rozteč jednotlivých čar"
 msgid "Each location gives the Survey Point's shared coordinates and the angle to true north, so one building can stand on several sites. Type any value; the model never moves."
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:215
+#: crates/ui-egui/src/standards.rs:216
 msgid "Each paper size's filing margin, borders and title block, mm. A standard defines A0 to A4; a copy may add sizes."
 msgstr ""
 
@@ -7410,8 +7416,8 @@ msgstr "Vzory výplně byly exportovány do {}"
 msgid "Fill what the section box cuts"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:264
-#: crates/ui-egui/src/standards.rs:268
+#: crates/ui-egui/src/standards.rs:433
+#: crates/ui-egui/src/standards.rs:437
 msgid "Filled Arrowhead"
 msgstr "Plná šipka"
 
@@ -9350,6 +9356,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:80
 #: crates/ui-egui/src/notes.rs:568
 #: crates/ui-egui/src/spots.rs:301
+#: crates/ui-egui/src/standards.rs:318
 msgid "Italic"
 msgstr "Kurzíva"
 
@@ -9869,8 +9876,8 @@ msgstr "Výkaz podlaží"
 msgid "Level Types"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:301
-msgid "Level heads and spot elevations owned by this standard"
+#: crates/ui-egui/src/standards.rs:470
+msgid "Level heads owned by this standard"
 msgstr ""
 
 #: crates/ui-egui/src/steel.rs:403
@@ -11891,7 +11898,7 @@ msgstr "Nikdo v relaci nemá klíč AI, kterým by odpověděl: nastavte ho v So
 msgid "Nominal"
 msgstr "Jmenovité"
 
-#: crates/ui-egui/src/standards.rs:296
+#: crates/ui-egui/src/standards.rs:465
 msgid "Nominal Text Height"
 msgstr ""
 
@@ -12039,6 +12046,7 @@ msgid "Not in BIMCraft yet"
 msgstr ""
 
 #: crates/ui-egui/src/leveltypes.rs:39
+#: crates/ui-egui/src/standards.rs:277
 msgid "Not in {}"
 msgstr ""
 
@@ -12265,7 +12273,7 @@ msgstr ""
 #: crates/ui-egui/src/reinforce.rs:559
 #: crates/ui-egui/src/scale.rs:137
 #: crates/ui-egui/src/scale.rs:196
-#: crates/ui-egui/src/standards.rs:452
+#: crates/ui-egui/src/standards.rs:632
 #: crates/ui-egui/src/templates.rs:750
 #: crates/ui-egui/src/titleblocks.rs:757
 #: crates/ui-egui/src/typeprops.rs:350
@@ -13112,7 +13120,7 @@ msgstr ""
 
 #: crates/ui-egui/src/lineweights.rs:51
 #: crates/ui-egui/src/lineweights.rs:113
-#: crates/ui-egui/src/standards.rs:182
+#: crates/ui-egui/src/standards.rs:183
 #: crates/ui-egui/src/titleblocks.rs:141
 #: crates/ui-egui/src/titleblocks.rs:291
 msgid "Pen"
@@ -14204,8 +14212,12 @@ msgstr "Náhled"
 msgid "Preview Visibility"
 msgstr "Náhled viditelnosti"
 
-#: crates/ui-egui/src/standards.rs:313
-msgid "Preview: {}"
+#: crates/ui-egui/src/standards.rs:490
+msgid "Preview: levels {}"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:491
+msgid "Preview: spot elevations {}"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1452
@@ -14299,6 +14311,8 @@ msgstr "Profil 2: načrtněte profil na konci cesty, kolmo k ní"
 #: crates/ui-egui/src/parameters.rs:1219
 #: crates/ui-egui/src/parameters.rs:1362
 #: crates/ui-egui/src/parameters.rs:1840
+#: crates/ui-egui/src/standards.rs:256
+#: crates/ui-egui/src/standards.rs:274
 #: crates/ui-egui/src/titleblocks.rs:163
 #: crates/ui-egui/src/titleblocks.rs:167
 #: crates/ui-egui/src/titleblocks.rs:561
@@ -14431,7 +14445,7 @@ msgstr "Průmět"
 msgid "Projection Lines"
 msgstr "Čáry průmětu"
 
-#: crates/ui-egui/src/standards.rs:139
+#: crates/ui-egui/src/standards.rs:140
 msgid "Projection Method"
 msgstr ""
 
@@ -14439,7 +14453,7 @@ msgstr ""
 msgid "Projection Patterns"
 msgstr "Vzory průmětu"
 
-#: crates/ui-egui/src/standards.rs:241
+#: crates/ui-egui/src/standards.rs:242
 msgid "Projection Pen"
 msgstr "Pero průmětu"
 
@@ -14888,7 +14902,7 @@ msgstr ""
 msgid "Reference Tower"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:162
+#: crates/ui-egui/src/standards.rs:163
 msgid "References"
 msgstr ""
 
@@ -15171,7 +15185,7 @@ msgstr ""
 #: crates/ui-egui/src/phasing.rs:554
 #: crates/ui-egui/src/printsets.rs:147
 #: crates/ui-egui/src/publisher.rs:618
-#: crates/ui-egui/src/standards.rs:438
+#: crates/ui-egui/src/standards.rs:618
 #: crates/ui-egui/src/templates.rs:498
 #: crates/ui-egui/src/typeprops.rs:103
 msgid "Rename"
@@ -15980,7 +15994,7 @@ msgstr ""
 #: crates/core/src/commands.rs:293
 #: crates/ui-egui/src/lib.rs:4773
 #: crates/ui-egui/src/publisher.rs:475
-#: crates/ui-egui/src/standards.rs:437
+#: crates/ui-egui/src/standards.rs:617
 msgid "Save"
 msgstr "Uložit"
 
@@ -16039,7 +16053,7 @@ msgstr ""
 msgid "Save as"
 msgstr "Uložit jako"
 
-#: crates/ui-egui/src/standards.rs:386
+#: crates/ui-egui/src/standards.rs:565
 msgid "Save as my standard"
 msgstr ""
 
@@ -17585,6 +17599,10 @@ msgstr "Kóta sklonu"
 msgid "Spot Slope: click a floor or a roof in a plan; an arrow points downhill with how steeply its top falls"
 msgstr "Kóta sklonu: klikněte na podlahu nebo střechu v půdorysu; šipka ukazuje po spádu a udává, jak strmě její horní líc klesá"
 
+#: crates/ui-egui/src/standards.rs:476
+msgid "Spot elevations owned by this standard"
+msgstr ""
+
 #: crates/ui-egui/src/materials.rs:50
 msgid "Square Grid"
 msgstr "Čtvercová mřížka"
@@ -17657,12 +17675,12 @@ msgstr ""
 msgid "Standard Color…"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:354
+#: crates/ui-egui/src/standards.rs:533
 msgid "Standard Preset:"
 msgstr "Předvolba normy:"
 
-#: crates/ui-egui/src/standards.rs:171
-#: crates/ui-egui/src/standards.rs:395
+#: crates/ui-egui/src/standards.rs:172
+#: crates/ui-egui/src/standards.rs:574
 msgid "Standard name"
 msgstr ""
 
@@ -17699,7 +17717,7 @@ msgstr "Odsazení počátečního podlaží"
 msgid "Start from a template"
 msgstr "Začít ze šablony"
 
-#: crates/ui-egui/src/standards.rs:399
+#: crates/ui-egui/src/standards.rs:578
 msgid "Start from the project's current settings"
 msgstr ""
 
@@ -18342,7 +18360,7 @@ msgstr "Tým"
 
 #: crates/core/src/commands.rs:3136
 #: crates/ui-egui/src/lib.rs:6006
-#: crates/ui-egui/src/standards.rs:345
+#: crates/ui-egui/src/standards.rs:524
 msgid "Technical Standards"
 msgstr "Technické normy"
 
@@ -18451,6 +18469,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:59
 #: crates/ui-egui/src/notes.rs:546
 #: crates/ui-egui/src/spots.rs:314
+#: crates/ui-egui/src/standards.rs:303
 msgid "Text Font"
 msgstr "Písmo textu"
 
@@ -18475,6 +18494,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:78
 #: crates/ui-egui/src/notes.rs:566
 #: crates/ui-egui/src/spots.rs:303
+#: crates/ui-egui/src/standards.rs:312
 msgid "Text Size"
 msgstr "Velikost textu"
 
@@ -18904,7 +18924,7 @@ msgstr ""
 msgid "The name `{}` is already in use."
 msgstr "Název `{}` se již používá."
 
-#: crates/ui-egui/src/standards.rs:169
+#: crates/ui-egui/src/standards.rs:170
 msgid "The name is changed with Rename, and everything that names the standard follows."
 msgstr ""
 
@@ -18928,7 +18948,7 @@ msgstr "Podél cesty nelze táhnout: {}"
 msgid "The pen each category draws its lines in, seen and cut, in every plan and section. A view's Visibility/Graphics overrides them."
 msgstr "Pero, kterým každá kategorie kreslí své čáry (v pohledu i v řezu) v každém půdorysu a řezu. Přepsání Viditelnost/zobrazení daného pohledu je může přepsat."
 
-#: crates/ui-egui/src/standards.rs:236
+#: crates/ui-egui/src/standards.rs:237
 msgid "The pen each category draws its lines in, seen and cut. Categories a standard doesn't name stay the project's."
 msgstr ""
 
@@ -19307,6 +19327,10 @@ msgstr "Pracovní rovina musí být vodorovná: podlaha, podhled, střecha nebo 
 msgid "The zones around a bathtub or shower, their size, the IP rating, and what may be installed in each."
 msgstr ""
 
+#: crates/ui-egui/src/standards.rs:471
+msgid "Their units, precision, marker and lettering are edited here; Save writes them into the standard and the project."
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:706
 msgid "Theme"
 msgstr "Motiv"
@@ -19488,7 +19512,7 @@ msgstr ""
 msgid "This preset keeps its own palettes, panels and profile"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:385
+#: crates/ui-egui/src/standards.rs:564
 msgid "This project differs from {}"
 msgstr ""
 
@@ -20225,6 +20249,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:81
 #: crates/ui-egui/src/notes.rs:569
 #: crates/ui-egui/src/spots.rs:300
+#: crates/ui-egui/src/standards.rs:321
 msgid "Underline"
 msgstr "Podtržené"
 
@@ -21058,7 +21083,7 @@ msgstr "Co pohled vynechá, zůstává v modelu, v jeho výkazech a v IFC."
 msgid "What detail lines draw in: a pen, a colour and a line pattern."
 msgstr "Čím se kreslí čáry detailu: pero, barva a vzor čáry."
 
-#: crates/ui-egui/src/standards.rs:178
+#: crates/ui-egui/src/standards.rs:179
 msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
 msgstr ""
 
@@ -21208,6 +21233,7 @@ msgstr "Šířka"
 #: crates/ui-egui/src/leveltypes.rs:82
 #: crates/ui-egui/src/notes.rs:570
 #: crates/ui-egui/src/spots.rs:299
+#: crates/ui-egui/src/standards.rs:324
 #: crates/ui-egui/src/titleblocks.rs:540
 msgid "Width Factor"
 msgstr "Faktor šířky"
@@ -21312,7 +21338,7 @@ msgstr "Řízení vynášecích čar"
 msgid "Witness Line Extension"
 msgstr "Přesah vynášecí čáry"
 
-#: crates/ui-egui/src/standards.rs:293
+#: crates/ui-egui/src/standards.rs:462
 msgid "Witness Line Gap"
 msgstr ""
 
@@ -21324,7 +21350,7 @@ msgstr "Mezera vynášecí čáry od prvku"
 msgid "Witness Line Length"
 msgstr "Délka vynášecí čáry"
 
-#: crates/ui-egui/src/standards.rs:290
+#: crates/ui-egui/src/standards.rs:459
 msgid "Witness Line Overshoot"
 msgstr ""
 
@@ -24873,3 +24899,12 @@ msgstr "Horní"
 #: crates/ui-egui/src/standards.rs:94
 #~ msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections."
 #~ msgstr "• Široká / silná (0,50 mm — 0,70 mm): řezané stěny a konstrukční řezy."
+#: crates/ui-egui/src/standards.rs:433
+#~ msgid "Adapt Level and Spot Types"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:301
+#~ msgid "Level heads and spot elevations owned by this standard"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:313
+#~ msgid "Preview: {}"
+#~ msgstr ""
