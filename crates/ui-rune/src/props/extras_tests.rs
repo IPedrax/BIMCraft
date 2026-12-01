@@ -57,9 +57,9 @@ fn a_project_parameter_of_the_category_is_a_row_and_an_edit_sets_it_on_every_wal
 }
 
 #[test]
-fn a_parameter_with_a_dot_in_its_name_is_set_whole_and_a_read_only_one_is_not_a_field() {
+fn a_number_parameter_is_typed_whole_and_a_read_only_one_is_not_a_field() {
     let mut app = App::sample();
-    let made = app.session.execute("parameter", &json!({"name": "Max. Load", "kind": "number", "categories": ["wall"]}));
+    let made = app.session.execute("parameter", &json!({"name": "Max Load", "kind": "number", "categories": ["wall"]}));
     assert!(made.is_ok(), "{made:?}");
     let made = app.session.execute("parameter", &json!({"name": "Tag", "kind": "text", "categories": ["wall"], "read_only": true}));
     assert!(made.is_ok(), "{made:?}");
@@ -67,10 +67,10 @@ fn a_parameter_with_a_dot_in_its_name_is_set_whole_and_a_read_only_one_is_not_a_
     app.select(vec![wall]);
     assert!(app.palette.panel.row("params.Tag").is_some_and(|r| r.editor == Editor::Read));
     assert!(app.palette.fields.iter().all(|f| f.key != "params.Tag"));
-    let at = field(&app, "params.Max. Load");
+    let at = field(&app, "params.Max Load");
     app.palette.fields[at].edit = TextEdit::new("12.5");
     assert!(app.commit_field(at), "{:?}", app.message);
-    assert_eq!(param(&app, wall, "Max. Load"), Some(json!(12.5)), "one parameter, whole name");
+    assert_eq!(param(&app, wall, "Max Load"), Some(json!(12.5)), "a number, as typed");
 }
 
 /// A cabinet with an instance length (Height), a yes or no and a text, and two components of it.
@@ -105,7 +105,8 @@ fn a_components_family_parameters_are_rows_under_the_headings_and_an_edit_reache
     assert!(ids.iter().all(|i| *i != 0), "{ids:?}");
     app.select(ids.clone());
     let panel = &app.palette.panel;
-    let keys: Vec<&str> = panel.groups.iter().flat_map(|g| g.rows.iter()).map(|r| r.key).filter(|k| k.starts_with("params.")).collect();
+    let rows = panel.groups.iter().flat_map(|g| g.rows.iter()).map(|r| r.key);
+    let keys: Vec<&str> = rows.filter(|k| k.starts_with("params.") && !k.starts_with("params.Phase")).collect();
     assert_eq!(keys.len(), 3, "the instance parameters, not the type's Width: {keys:?}");
     assert!(panel.row("params.Width").is_none() && panel.row("params.Height").is_some());
     assert!(

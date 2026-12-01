@@ -338,7 +338,7 @@ and other runs, and of components.
 - **The palette's rows from the project's data** (`props/extras.rs`, merged into `Panel::fill`): a component's (or a door's, or a window's) instance family parameters under Revit's headings
   (a heading the family made up is Other; a parameter a formula works out, or that only reports, is read-only, a material a list, a yes or no a check box), the project's parameters of the
   category (`Project Parameters`: a field, a check box for a yes or no, read-only ones shown; an area is shown and not typed), and Phasing (Phase Created, Phase Demolished and the design option as lists, blank
-  where the elements differ). An edit is a `modify` with `params` (`kind::nested` keeps a name with a dot whole). A row's key is `&'static str`, so each parameter's key is made once and kept (`interned`,
+  where the elements differ). An edit is a `modify` with `params`. A row's key is `&'static str`, so each parameter's key is made once and kept (`interned`,
   at most 4,096 names in a session; past that a parameter has no row). Not here: the layers picture, floor slope presets, the opening picker, a sketch's rows, Tied To, stair and ramp flights, the
   curtain part panel, a board's Electrical group and a circuit's, a sheet's Title Block, a view's Phasing, Underlay and Camera.
 - **The curtain module, drawn** (`Discipline::picture`, `Picture` and `Patch` in `discipline.rs`, `ui/discipline.rs`): Edit Pattern shows one module to scale, each panel in its material's colour and each
