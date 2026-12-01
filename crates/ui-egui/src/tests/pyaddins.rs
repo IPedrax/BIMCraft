@@ -399,9 +399,10 @@ fn a_py_file_whose_name_cant_be_a_script_is_said_not_left_out_in_silence() {
     assert!(h.get_all_by_label_contains("Bad (copy).py").count() > 0, "the Player says which file it is");
     assert!(h.get_all_by_label_contains("letters, digits, spaces").count() > 0, "and which names it takes");
     assert!(h.state().status.text.contains("Bad (copy).py"), "the status bar says so too: {}", h.state().status.text);
-    // Renamed or gone, the warning goes with it.
+    // Renamed or gone, the warning goes with it; Reload reads the folder at once, not on the next look.
     std::fs::remove_file(&bad).unwrap();
-    a_moment(&mut h);
+    shortcut(&mut h, "LS");
+    h.run();
     assert!(h.state().pyaddins.unusable.is_empty());
     assert!(h.query_by_label_contains("Bad (copy).py").is_none(), "the Player no longer names it");
     assert!(!h.state().status.text.contains("Bad (copy).py"), "nor does the status bar: {}", h.state().status.text);
