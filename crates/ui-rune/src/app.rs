@@ -226,6 +226,8 @@ pub struct App {
     pub prefs: settings::Prefs,
     /// The updater, once the desktop has attached one: none in a window made by a test, so no test phones home (`app/updater.rs`).
     pub updater: Option<updater::Slot>,
+    /// The model as it was when the project was opened or last saved: the project is modified when the session's is another (`app/updater.rs`).
+    pub saved_model: std::sync::Arc<bimcraft_core::model::Model>,
     /// The Assistant: its panel, the provider, the model and the key it holds, and the chat once the desktop has given it a network
     /// (`assistant.rs`, `app/assistant.rs`).
     pub assistant: crate::assistant::State,
@@ -235,6 +237,7 @@ pub struct App {
 
 impl App {
     pub fn new(session: Session) -> App {
+        let saved_model = std::sync::Arc::clone(&session.model);
         let mut app = App {
             session,
             profile: Profile::default(),
@@ -299,6 +302,7 @@ impl App {
             dialogs: dialogs::Dialogs::default(),
             prefs: settings::Prefs::default(),
             updater: None,
+            saved_model,
             assistant: crate::assistant::State::default(),
             followed: (0.0, 0.0),
         };
@@ -800,12 +804,17 @@ impl App {
     }
 
     pub fn save(&mut self) -> bool {
-        self.run("save", &json!({}))
+        let saved = self.run("save", &json!({}));
+        if saved {
+            self.mark_saved();
+        }
+        saved
     }
 
     pub fn save_as(&mut self, path: std::path::PathBuf) -> bool {
         let saved = self.run("save", &json!({ "path": path }));
         if saved {
+            self.mark_saved();
             self.note_recent(&path);
         }
         saved
