@@ -36,6 +36,8 @@ impl App {
     /// (a reply on its way must not act on the new project) and Co-Work's session.
     pub(super) fn forget_old_project(&mut self) {
         self.assistant_project_replaced();
+        // A dialog about the old project's elements would act on another project's at the same ids: it closes, and one out working is not put back.
+        (self.dialogs.discipline, self.discipline_stale) = (None, true);
         (self.fitted, self.moved) = (false, false);
         self.history.clear();
         self.picked.clear();

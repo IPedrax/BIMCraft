@@ -388,9 +388,9 @@ impl Quantities {
         };
         let made = match self.page {
             // A schedule of several categories cannot split by a project parameter, so it is made for the level alone.
-            Page::Materials => {
-                host.batch("Materials Summary", &[("schedule", with_level("materials_summary"))]).map(|_| t("Made the Materials Summary."))
-            }
+            Page::Materials => host
+                .batch("Materials Summary", &[("schedule", with_level("materials_summary"))])
+                .map(|made| (made, t("Made the Materials Summary."))),
             Page::List => {
                 let mut list = with_level("steel_list");
                 let mut summary = with_level("steel_summary");
@@ -399,13 +399,17 @@ impl Quantities {
                     summary["host"] = json!(self.selection[0]);
                 }
                 host.batch("Steel List", &[("schedule", list), ("schedule", summary)])
-                    .map(|_| t("Made the Steel List and the Steel Summary."))
+                    .map(|made| (made, t("Made the Steel List and the Steel Summary.")))
             }
             Page::Plan => return Outcome::Keep,
         };
         match made {
-            Ok(words) => {
+            Ok((made, words)) => {
                 host.say(words.to_string());
+                // The first schedule made is the one shown, as a ribbon button of egui's would open it.
+                if let Some(id) = made.first().and_then(|r| r["id"].as_u64()) {
+                    host.show_made(id);
+                }
                 Outcome::Close
             }
             Err(why) => {
