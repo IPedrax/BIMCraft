@@ -55,6 +55,7 @@ mod stairtype;
 mod viewrange;
 pub use gpu::limits_for;
 mod asset_manager;
+mod coordination;
 mod graphics;
 mod gridtypes;
 mod groups;
@@ -1219,6 +1220,7 @@ pub struct BimApp {
     options_dialog: Option<phasing::OptionsDialog>,
     purge_dialog: Option<purge::PurgeDialog>,
     pub(crate) manage_links: Option<manage_links::ManageLinks>,
+    coordination: Option<coordination::Coordination>,
     pub(crate) asset_manager: Option<asset_manager::AssetManager>,
     /// Manage > Select by ID and IDs of Selection, while open.
     select_by_id: Option<inquiry::SelectById>,
@@ -2179,6 +2181,7 @@ impl BimApp {
             options_dialog: None,
             purge_dialog: None,
             manage_links: None,
+            coordination: None,
             asset_manager: None,
             select_by_id: None,
             run_script: None,
@@ -2917,6 +2920,7 @@ impl BimApp {
             || self.options_dialog.is_some()
             || self.purge_dialog.is_some()
             || self.manage_links.is_some()
+            || self.coordination.as_ref().is_some_and(|d| d.visible)
             || self.asset_manager.is_some()
             || self.pdf_page_box.is_some()
             || self.select_by_id.is_some()
@@ -4596,6 +4600,7 @@ impl BimApp {
     /// Start over on the model the session holds now (after New and Open), keeping how the
     /// window is set up.
     fn reopened(&mut self) {
+        self.coordination = None;
         let mut fresh = BimApp::new(std::mem::take(&mut self.session));
         fresh.status = std::mem::take(&mut self.status);
         fresh.os_events = self.os_events.take();
@@ -6097,6 +6102,11 @@ impl BimApp {
                 .clicked()
             {
                 self.open_ids_of_selection();
+            }
+            let tip = msg!("Check for clashes or open viewpoints from a BCF file");
+            let open = self.coordination.as_ref().is_some_and(|d| d.visible);
+            if big_button(ui, Icon::Check, "Coordination", open, tip).clicked() {
+                self.coordination.get_or_insert_with(coordination::Coordination::default).visible = true;
             }
         });
         panel(ui, "Phasing", |ui| {
@@ -7870,6 +7880,7 @@ impl BimApp {
         self.coordinates_window(ctx);
         self.options_window(ctx);
         self.manage_links_window(ctx);
+        self.coordination_window(ctx);
         self.asset_manager_window(ctx);
         self.pdf_page_window(ctx);
         self.purge_window(ctx);

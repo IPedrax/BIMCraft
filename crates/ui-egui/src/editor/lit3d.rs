@@ -204,6 +204,7 @@ impl FamilyEditor {
             section_box: None,
             perspective: None,
             camera: None,
+            parallel_frame: None,
             display: Default::default(),
             work_plane: None,
         }));

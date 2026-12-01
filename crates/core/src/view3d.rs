@@ -919,7 +919,11 @@ fn solids_cancellable(m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Optio
 
 /// [`solids_cancellable`] of the elements `among` names (none: all), each made against the whole model, so each is what it
 /// is in the whole scene.
-fn solids_among_cancellable(m: &Model, among: Option<&BTreeSet<Id>>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Solid>> {
+pub(crate) fn solids_among_cancellable(
+    m: &Model,
+    among: Option<&BTreeSet<Id>>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<Vec<Solid>> {
     if cancelled() {
         return None;
     }
@@ -4535,9 +4539,23 @@ pub fn camera_in(m: &Model, azimuth: f64, elevation: f64, scale: f64, room: f64,
 /// 3D view is. A camera view on a sheet keeps the picture the fit gives, so it fills its frame the same way.
 pub fn camera_of(m: &Model, v: &crate::model::View3D, scale: f64, room: f64, look: &Look) -> Camera {
     let fitted = camera_in(m, v.azimuth, v.elevation, scale, room, look);
-    match (v.camera, v.lens()) {
-        (Some(cam), Some(lens)) => Camera::at(cam.eye, cam.target, lens, fitted.width, fitted.height),
-        _ => fitted,
+    placed_camera(v, fitted.width, fitted.height).unwrap_or(fitted)
+}
+
+/// A stored perspective camera or parallel framing at the requested viewport dimensions.
+pub fn placed_camera(v: &crate::model::View3D, width: u32, height: u32) -> Option<Camera> {
+    match (v.camera, v.lens(), v.parallel_frame) {
+        (Some(cam), Some(lens), _) => Some(Camera::at(cam.eye, cam.target, lens, width, height)),
+        (_, None, Some(frame)) => Some(Camera {
+            azimuth: v.azimuth,
+            elevation: v.elevation,
+            scale: f64::from(height.max(1)) / frame.height,
+            target: frame.target,
+            width,
+            height,
+            lens: None,
+        }),
+        _ => None,
     }
 }
 
