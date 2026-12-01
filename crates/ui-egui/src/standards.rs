@@ -781,23 +781,44 @@ impl BimApp {
             done = true;
         }
         if (ok || apply) && !done {
-            let set = key.clone();
-            let p = json!({
-                "set": set,
-                "adapt_line_weights": d.adapt_line_weights,
-                "adapt_object_styles": d.adapt_object_styles,
-                "adapt_units": d.adapt_units,
-                "adapt_annotation_types": d.adopt_dimensions,
-                "adopt_dimension_types": d.adopt_dimensions,
-            });
-            match self.exec("standard", &p) {
-                Ok(_) => {
-                    d.error = None;
-                    if ok {
-                        return;
+            // A standard of the project's is saved first: Apply and OK keep the edits the dialog made, as Save does. Only then
+            // is the standard applied to the project.
+            let mut failed = false;
+            if let Some(name) = d.selected_custom.clone() {
+                let mut p = serde_json::to_value(&shown).unwrap_or_else(|_| json!({}));
+                if let Some(o) = p.as_object_mut() {
+                    o.insert("name".into(), json!(name));
+                }
+                match self.exec("custom_standard", &p) {
+                    Ok(_) => {
+                        d.error = None;
+                        d.draft = self.session.model.standards.get(&name).cloned();
+                    }
+                    Err(e) => {
+                        d.error = Some(e);
+                        failed = true;
                     }
                 }
-                Err(e) => d.error = Some(e),
+            }
+            if !failed {
+                let set = key.clone();
+                let p = json!({
+                    "set": set,
+                    "adapt_line_weights": d.adapt_line_weights,
+                    "adapt_object_styles": d.adapt_object_styles,
+                    "adapt_units": d.adapt_units,
+                    "adapt_annotation_types": d.adopt_dimensions,
+                    "adopt_dimension_types": d.adopt_dimensions,
+                });
+                match self.exec("standard", &p) {
+                    Ok(_) => {
+                        d.error = None;
+                        if ok {
+                            return;
+                        }
+                    }
+                    Err(e) => d.error = Some(e),
+                }
             }
         }
         if cancel || r.should_close() {
