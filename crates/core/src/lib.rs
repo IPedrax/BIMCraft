@@ -15,6 +15,7 @@ pub mod autosave;
 mod autosave_tests;
 pub mod background_grid;
 pub mod bath;
+mod bcf;
 pub mod bima;
 pub mod bimc;
 pub mod bounds;
@@ -28,6 +29,9 @@ mod camera_view_tests;
 mod carrier_fill;
 #[cfg(test)]
 mod circuit_tests;
+mod clash;
+#[cfg(test)]
+mod clash_tests;
 pub mod classification;
 #[cfg(test)]
 mod classification_tests;

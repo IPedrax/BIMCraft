@@ -6998,6 +6998,7 @@ mod clouds;
 mod codes;
 mod control;
 mod coordinates;
+mod coordination;
 mod cowork;
 mod curtain;
 mod dialog;

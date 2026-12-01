@@ -3985,6 +3985,34 @@ other_files(
         writer::odt_set,
         Files::Write,
     ),
+    other_files(
+        "bcf_read",
+        ui_msg!("Read BCF Issues"),
+        "{path} list topics, viewpoints, cameras and named components in a BCF 2.1 or 3.0 archive",
+        crate::bcf::read,
+        Files::Read,
+    ),
+    edit_files(
+        "bcf_view",
+        ui_msg!("Open BCF Viewpoint"),
+        &[],
+        "{path, topic:GUID, viewpoint?:GUID} create a project 3D view from this BCF viewpoint (the topic's first camera if omitted); return view id, selected elements and unresolved component references",
+        crate::bcf::open,
+        Files::Read,
+    ),
+    other_files(
+        "clash_export",
+        ui_msg!("Export Clash Report"),
+        "{a:[categories], b:[categories], links?:false, exclude?:[link names, paths or GUIDs], path, version?:2.1|3.0} run clash and write a BCF topic and viewpoint per clash; returns the topic count and check report",
+        crate::clash::export,
+        Files::Write,
+    ),
+    other(
+        "clash",
+        ui_msg!("Clash Detection"),
+        "{a:[categories], b:[categories], links?:false, exclude?:[link names, paths or GUIDs]} check pairs of tessellated closed solids. Reports overlapping volume in mm3, source GUIDs, link participation and skipped geometry. Linked checks include host against links and separate link instances against each other, one level deep",
+        crate::clash::command,
+    ),
 ];
 
 // ---------- parameters ----------
@@ -6295,10 +6323,10 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         let name = held.as_ref().map_or_else(|| "{3D}".to_string(), |v| v.name.clone());
         let camera = held.as_ref().and_then(|v| v.camera);
         // A camera view is seen from its eye at its target through its lens; the default is fitted over the model.
-        let fitted = match (camera, lens) {
-            (Some(cam), Some(lens)) => view3d::Camera::at(cam.eye, cam.target, lens, w3, h3),
-            _ => scene.fit_from(view3d::Camera { lens, ..scene.fit_in(azimuth, elevation, w3, h3, &look) }, &look),
-        };
+        let fitted = held
+            .as_ref()
+            .and_then(|v| view3d::placed_camera(v, w3, h3))
+            .unwrap_or_else(|| scene.fit_from(view3d::Camera { lens, ..scene.fit_in(azimuth, elevation, w3, h3, &look) }, &look));
         let cam = match (num(c, p, "eye_elevation")?, lens) {
             (Some(z), Some(_)) if z.is_finite() && z.abs() <= MAX_COORD => fitted.with_eye_elevation(z),
             (Some(z), Some(_)) => return Err(bad(c, format!("`eye_elevation`: {z} mm is not a usable height"))),
