@@ -245,7 +245,12 @@ the Windows house, 92 to 95 on the tower.
 2. **A chrome as dense as egui's.** egui here is the whole app (Tools, Inspector, Navigator, view bar, status bar); Rune's window now has
    a top bar, a palette or a ribbon, Properties, a browser and a status bar (about 150 elements). It costs the CPU renderer nothing, but
    the Family Editor's panels and the dialogs are not in it.
-3. **The hundred-storey tower**, which the core's own work is measured on: three annotated storeys were used. A real card was not used by
+3. **A real card, macOS and the rest.** The hundred-storey tower is off this list: 1,200,101 elements (run 46696338894 on the pin of
+   2026-12-01, settle 300 s, two rounds that agree). Linux: Rune's default path costs 15.6 ms a move and 3.4 to 3.5 GB, and so does its CPU
+   path; egui costs 35 ms and 5.3 to 5.5 GB (with PR 628's join, 17 ms and 5.4 to 5.6 GB). Windows (WARP): Rune's default path costs 26 ms and
+   2.4 to 2.5 GB, and so does its CPU path; egui costs 94 to 95 ms and 4.4 to 4.5 GB. At the first pin Rune's default path on Windows took 96 ms
+   and 6.6 to 6.8 GB on the same tower (run 46645596502), so the guess that the tower would not fit a 16 GB runner was wrong: memory grows from
+   about 1 GB at ten storeys to 2.4 GB at a hundred on Windows, and the cost of a move does not grow. A real card was not used by
    either UI. macOS (Metal, no software path), a screen reader in use, and the CJK fallback with no CJK font installed were not measured.
 4. **Pan and zoom as a finished UI would have them** (above).
 
@@ -449,7 +454,7 @@ the system's dialogs (the feature builds on Windows and macOS), levels in a brow
 measurements the gates asked for. Not done: `settings.json` and the window's remembered size, docking and tabs (`SplitView` and `TabStrip`
 are in the kit, nothing here uses them), views in the browser besides levels, and all five extractions into the core (a pull request each
 to main, the tool registry first). The gates: the **Windows** gate is met on a GitHub Windows runner (WARP), not on dansity's VM; the **dense
-chrome and big project** gate is met with a ribbon, a palette, a browser and a three-storey tower (not the hundred); the **upstream
+chrome and big project** gate is met with a ribbon, a palette, a browser and the hundred-storey tower (1.2 million elements); the **upstream
 issue** was filed on 2026-11-24 as [anomalyco/rune#2068](https://github.com/anomalyco/rune/issues/2068) and closed on 2026-11-25, answered by `App::cpu_first`
 (#2099), a Windows rule for WARP (#2130) and a Linux one for lavapipe and llvmpipe (#2150), which the pin of 2026-12-01 holds; measured
 on the runners, the default path now costs what the CPU path costs ("The default path after the bump").
@@ -459,11 +464,11 @@ on the runners, the default path now costs what the CPU path costs ("The default
    with PR 628's join is still at 3.2 cores; on a three-storey tower the lead narrows to a half (Linux, against the join) or a third
    (Windows). At the first pin Rune's default path took a software GPU and was as expensive as egui on lavapipe and 2.7 times cheaper on WARP; at
    the pin of 2026-12-01 it stays on the CPU renderer by itself on both, and costs what the CPU renderer costs (4.4 to 4.8 ms a move on the
-   house on lavapipe, 2 to 6 on WARP, 16 and 27 on the ten-storey tower; Linux memory is 215 MB against 104 on the house). The case
+   house on lavapipe, 2 to 6 on WARP, 16 and 27 on the ten-storey tower and 15.6 and 26 on the hundred-storey one; Linux memory is 215 MB against 104 on the house). The case
    for Rune is one feature, the CPU renderer, that is a few days old (Windows 2026-11-12, Linux 2026-11-24), unreleased, and now the default on
    a machine with no card, asked for by `--software` or `App::cpu_first`. My recommendation is **to go on, with what is left of the gates**: a run of
-   `bimcraft-rune` (no flag) on dansity's own VM (the binary is the artifact `bimcraft-rune-windows` of the latest `rune-ui.yml` run) and the
-   hundred-storey tower; the answer upstream is in. If one fails, the fallback is Iced (0.14, tiny-skia, incremental
+   `bimcraft-rune` (no flag) on dansity's own VM (the binary is the artifact `bimcraft-rune-windows` of the latest `rune-ui.yml` run); the
+   hundred-storey tower is measured and the answer upstream is in. If one fails, the fallback is Iced (0.14, tiny-skia, incremental
    rendering), not measured here.
 2. **A pre-release dependency with no API promise.** Rune is `0.0.1`, pinned to a revision of `dev`; it changes daily (more than 1,200
    unreleased changelog entries), takes no pull requests, and one company writes it. A bump is one revision in five places and a rebuilt
