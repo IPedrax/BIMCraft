@@ -469,7 +469,7 @@ mod tests {
     fn an_agent_writes_a_pyaddin_makes_it_a_button_and_runs_it_as_one_undo_step() {
         let dir = tempfile::tempdir().unwrap();
         let mut s = Server::new();
-        s.pyaddins = Some(Store::new(dir.path()));
+        s.pyaddins = Some(Store::with_trash_dir(dir.path(), dir.path().join("trash")));
         let python = Store::new(dir.path()).python();
         let code = r#""""Walls in a row."""
 __title__ = "Row of walls"
