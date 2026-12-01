@@ -10,21 +10,39 @@ use bimcraft_update::prefs::Prefs;
 use bimcraft_update::{Note, State, Updater};
 
 use super::App;
-use crate::lang::tf;
+use crate::lang::{t, tf};
 
 /// The updater, and where its preferences are kept (to say which version was skipped).
 pub struct Slot {
     pub updater: Updater,
     pub prefs: Option<PathBuf>,
+    /// Restart and install was pressed on a modified project: the banner asks what to do with its changes.
+    pub asking: bool,
 }
 
 /// What the banner shows.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Banner {
-    Available { version: String, current: String, installable: bool },
-    Downloading { version: String, percent: u32 },
-    Ready { version: String },
-    Installing { version: String },
+    Available {
+        version: String,
+        current: String,
+        installable: bool,
+    },
+    Downloading {
+        version: String,
+        percent: u32,
+    },
+    Ready {
+        version: String,
+    },
+    /// The project has unsaved changes: save and restart (when it has a file to save to), restart without saving, or stay.
+    Asking {
+        version: String,
+        can_save: bool,
+    },
+    Installing {
+        version: String,
+    },
 }
 
 /// What a press on the banner asks.
@@ -34,12 +52,15 @@ pub enum Press {
     Later,
     Skip,
     Restart,
+    SaveAndRestart,
+    RestartAnyway,
+    Stay,
 }
 
 impl App {
     /// Gives the window its updater (the desktop's `start` does): `prefs` is where it keeps what the user chose.
     pub fn attach_updater(&mut self, updater: Updater, prefs: Option<PathBuf>) {
-        self.updater = Some(Slot { updater, prefs });
+        self.updater = Some(Slot { updater, prefs, asking: false });
     }
 
     /// Once a frame: takes what the updater's threads have finished and says in the status bar what a check, a download or an install came
@@ -72,7 +93,8 @@ impl App {
 
     /// What the banner has to say, if anything. A check that finds nothing says nothing here.
     pub fn updater_banner(&self) -> Option<Banner> {
-        let u = &self.updater.as_ref()?.updater;
+        let slot = self.updater.as_ref()?;
+        let u = &slot.updater;
         let current = u.current().to_string();
         match u.state() {
             State::Idle => None,
@@ -81,6 +103,9 @@ impl App {
                 let size = release.installer.as_ref().map_or(1, |i| i.size).max(1);
                 let fraction = (done.load(Ordering::Relaxed) as f64 / size as f64).clamp(0.0, 1.0);
                 Some(Banner::Downloading { version: release.version.to_string(), percent: (fraction * 100.0) as u32 })
+            }
+            State::Ready { release, .. } if slot.asking => {
+                Some(Banner::Asking { version: release.version.to_string(), can_save: self.has_file() })
             }
             State::Ready { release, .. } => Some(Banner::Ready { version: release.version.to_string() }),
             State::Installing { release, .. } => Some(Banner::Installing { version: release.version.to_string() }),
@@ -95,20 +120,65 @@ impl App {
         }
     }
 
-    /// A press on the banner. Restart puts the update in place with this project to open again; the project's unsaved changes are not
-    /// kept (Rune has no unsaved-changes guard yet, so the banner says to save first).
-    pub fn updater_press(&mut self, press: Press) {
+    /// Whether the project has changes that are not saved: its model is not the one it was opened or last saved with.
+    pub fn dirty(&self) -> bool {
+        !std::sync::Arc::ptr_eq(&self.saved_model, &self.session.model)
+    }
+
+    /// The project as it is now is the one on disk (or just opened).
+    pub(super) fn mark_saved(&mut self) {
+        self.saved_model = std::sync::Arc::clone(&self.session.model);
+    }
+
+    /// Puts the update in place with this project to open again, and the window closes when that has gone through (`poll_updater`).
+    fn updater_install(&mut self) {
         let project = self.session.path.clone();
+        if let Some(slot) = self.updater.as_mut() {
+            slot.asking = false;
+            slot.updater.install(project.as_deref());
+        }
+    }
+
+    /// A press on the banner. Restart and install on a project with unsaved changes asks first, as egui does: save and restart (when the
+    /// project has a file), restart without saving, or stay; a project that was never saved is saved with Save As, not here.
+    pub fn updater_press(&mut self, press: Press) {
+        match press {
+            Press::Restart if self.dirty() => {
+                if let Some(slot) = self.updater.as_mut() {
+                    slot.asking = true;
+                }
+                return;
+            }
+            Press::Restart | Press::RestartAnyway => return self.updater_install(),
+            Press::SaveAndRestart => {
+                if self.has_file() && self.save() {
+                    self.updater_install();
+                } else if !self.has_file() {
+                    self.message = Some(t("Save the project first (Save As): it has no file yet.").to_string());
+                }
+                return;
+            }
+            Press::Stay => {
+                if let Some(slot) = self.updater.as_mut() {
+                    slot.asking = false;
+                }
+                return;
+            }
+            Press::Update | Press::Later | Press::Skip => {}
+        }
         let Some(slot) = self.updater.as_mut() else { return };
         match press {
             Press::Update => slot.updater.update_now(),
-            Press::Later => slot.updater.later(),
+            Press::Later => {
+                slot.asking = false;
+                slot.updater.later();
+            }
             Press::Skip => {
                 if let Err(e) = slot.updater.skip() {
                     self.message = Some(tf("Couldn't save the setting: {}", &[&e]));
                 }
             }
-            Press::Restart => slot.updater.install(project.as_deref()),
+            _ => {}
         }
     }
 

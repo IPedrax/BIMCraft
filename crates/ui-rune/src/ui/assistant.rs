@@ -5,7 +5,7 @@
 
 use bimcraft_assistant::{Line, Todo, key_ok};
 use rune::tok::{Theme, type_};
-use rune::{El, ScrollSpec, col, row, text};
+use rune::{El, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Button, Kit};
 
 use crate::app::App;
@@ -123,7 +123,23 @@ pub fn panel(s: &App, th: &Theme, layer: &mut Vec<El>) -> Option<El> {
     } else {
         chat(s, &k, th)
     };
-    Some(col().key("assistant").w(WIDTH).h_full().fill(th.card).padding(8.0).gap(8.0).child(header).child(body))
+    let shown = col()
+        .key("assistant")
+        .w(WIDTH)
+        .h_full()
+        .fill(if a.dropping { th.control_off } else { th.card })
+        .padding(8.0)
+        .gap(8.0)
+        .child(header)
+        .child(body);
+    // Files dropped on it are attached to the message, as Attach does; with no network there is no message to attach them to.
+    Some(if a.chat.is_some() {
+        shown
+            .on_drop_files(|s: &mut App, files: &[std::path::PathBuf], _: &mut Tx| s.drop_on_assistant(files))
+            .on_drop_hover(|s: &mut App, over: bool, _: &mut Tx| s.assistant.dropping = over)
+    } else {
+        shown
+    })
 }
 
 #[cfg(test)]

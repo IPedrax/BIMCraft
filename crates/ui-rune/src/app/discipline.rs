@@ -55,6 +55,15 @@ impl Host for App {
         self.reland();
     }
 
+    fn grid_snapping_in_force(&self) -> bool {
+        self.snapper.grid_snapping
+    }
+
+    fn put_grid_snapping(&mut self, on: bool) {
+        self.snapper.grid_snapping = on;
+        self.reland();
+    }
+
     fn keep_selected(&mut self, ids: Vec<Id>) {
         self.select(ids);
     }
@@ -220,6 +229,13 @@ impl App {
         o.open = None;
         let outcome = o.dialog.press(action, arg, self);
         outcome == Outcome::Keep && self.discipline_put_back(o)
+    }
+
+    /// A pointer's gesture on a drawn cell of the open dialog.
+    pub fn discipline_gesture(&mut self, id: usize, gesture: crate::discipline::Gesture) {
+        let Some(mut o) = self.dialogs.discipline.take() else { return };
+        o.dialog.gesture(id, gesture, self);
+        self.discipline_put_back(o);
     }
 
     /// The system's Open dialog answered a cell that asked for a file to read.

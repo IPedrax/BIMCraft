@@ -77,6 +77,16 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
             .key(format!("lib-also-{i}"));
         rows = rows.child(line(k, if i == 0 { t("Related") } else { "" }, open));
     }
+    // The map system, found by a search of places and of EPSG's systems on a map of its own, is a dialog of its own.
+    if d.info.source == crate::library::Source::Locations {
+        let open = Button::new(t("Map System").to_string())
+            .on_press(|s: &mut App| {
+                s.open_discipline(crate::discipline::Kind::MapSystem);
+            })
+            .build(k)
+            .key("lib-map-system");
+        rows = rows.child(line(k, "", open));
+    }
     let mut status = col().key("lib-status").w_full().px(16.0).gap(8.0);
     if let Some(why) = &d.error {
         status = status.child(text(why.clone()).key("lib-error").font(k.ty.ui).color(k.c.danger.fg).wrap().w_full());

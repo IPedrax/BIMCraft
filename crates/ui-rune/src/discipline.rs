@@ -17,6 +17,7 @@ pub mod codecheck;
 pub mod curtain;
 pub mod electrical;
 pub mod linkset;
+pub mod mapdraw;
 pub mod mapsystem;
 pub mod patternlines;
 pub mod pluginpanel;
@@ -27,6 +28,7 @@ pub mod ramptype;
 pub mod rebardetail;
 pub mod reinforce;
 pub mod report;
+pub mod ruletree;
 pub mod script;
 pub mod snapset;
 pub mod stairtype;
@@ -34,6 +36,7 @@ pub mod standards;
 pub mod subset;
 
 /// A cell of a row.
+#[derive(Clone)]
 pub enum Cell {
     /// Words: a label, a number read from a reply, a note. `strong` for a heading.
     Text { text: String, strong: bool, width: f32 },
@@ -48,6 +51,9 @@ pub enum Cell {
     /// A button that asks the system's Open dialog for a file first (the kinds of file it offers, by extension) and tells
     /// `Discipline::picked` which file: its action, which row it is of, its words and whether it can be pressed now.
     Open { action: &'static str, arg: usize, label: String, on: bool, kinds: &'static [&'static str] },
+    /// A drawn cell (a dial, a map, a pattern): the dialog says what is on it (`Discipline::drawing`) and, when `live`, takes the pointer on it
+    /// (`Discipline::gesture`). Its place among the dialog's drawn cells is `id`, and `label` says what it shows to a screen reader.
+    Canvas { id: usize, width: f32, height: f32, label: String, live: bool },
     /// A check box: pressing it asks `Discipline::press` for `action` (which turns it, `arg` saying which), its words and whether it can be
     /// changed now.
     Check { action: &'static str, arg: usize, label: String, on: bool, enabled: bool },
@@ -70,9 +76,41 @@ impl Cell {
         Cell::Button { action, arg, label: label.into(), on }
     }
 
+    pub fn canvas(id: usize, width: f32, height: f32, label: impl Into<String>, live: bool) -> Cell {
+        Cell::Canvas { id, width, height, label: label.into(), live }
+    }
+
     pub fn open(action: &'static str, arg: usize, label: impl Into<String>, on: bool, kinds: &'static [&'static str]) -> Cell {
         Cell::Open { action, arg, label: label.into(), on, kinds }
     }
+}
+
+/// What the pointer did on a drawn cell, in the cell's own points from its top left. A drag's `dx` and `dy` are the travel since the press.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Gesture {
+    Down {
+        x: f32,
+        y: f32,
+    },
+    Move {
+        x: f32,
+        y: f32,
+        dx: f32,
+        dy: f32,
+    },
+    Up {
+        x: f32,
+        y: f32,
+        dx: f32,
+        dy: f32,
+        cancelled: bool,
+    },
+    /// A wheel notch: `dy` is positive to zoom in.
+    Wheel {
+        x: f32,
+        y: f32,
+        dy: f32,
+    },
 }
 
 /// A titled group of rows, each a row of cells side by side.
@@ -135,6 +173,11 @@ pub trait Host {
     }
     /// Puts `snaps` in force: the next point picked lands by them.
     fn put_snaps(&mut self, _snaps: bimcraft_core::snap::Snaps) {}
+    /// Whether a free point goes to the nearest crossing of the plan's enabled background grid, and putting that in force.
+    fn grid_snapping_in_force(&self) -> bool {
+        false
+    }
+    fn put_grid_snapping(&mut self, _on: bool) {}
     /// Opens the generic form of `command` in place of the dialog: the dialog asks to be closed in the same breath.
     fn open_form(&mut self, _command: &'static str) {}
     /// Makes `ids` the selection (Filter's OK, a finding's Select).
@@ -211,6 +254,16 @@ pub trait Discipline {
     fn picked(&mut self, _action: &str, _arg: usize, _path: std::path::PathBuf, _host: &mut dyn Host) -> Outcome {
         Outcome::Keep
     }
+    /// What the drawn cell `id` shows, in the colours of a dark or a light window.
+    fn drawing(&self, _id: usize, _dark: bool) -> Option<rune::Shape> {
+        None
+    }
+    /// A number that changes whenever what the drawn cell `id` shows does: the picture is made again only then.
+    fn stamp(&self, _id: usize) -> u64 {
+        0
+    }
+    /// A pointer's gesture on the drawn cell `id`.
+    fn gesture(&mut self, _id: usize, _gesture: Gesture, _host: &mut dyn Host) {}
     /// A button was pressed (a cell's or the foot's). What it asks of the project goes through `host`.
     fn press(&mut self, action: &str, arg: usize, host: &mut dyn Host) -> Outcome;
     fn foot(&self) -> Vec<Foot>;

@@ -307,3 +307,72 @@ fn a_tab_is_written_to_an_xml_file_and_all_five_are_and_an_unreadable_file_is_sa
     assert!(c.error().is_some(), "a file that is not there is said");
     let _ = (std::fs::remove_file(&one), std::fs::remove_file(&all));
 }
+
+#[test]
+fn a_table_a_list_or_an_object_is_edited_as_a_form_and_goes_back_as_the_whole_rule() {
+    let mut app = App::sample();
+    // The first rule, of any discipline, that is a table, a list or an object.
+    let mut found = None;
+    'tabs: for tab in 1..=5 {
+        let mut c = on_tab(&mut app, tab);
+        let sections = c.reply().and_then(|r| r["sections"].as_array()).map_or(0, Vec::len);
+        for i in 0..sections {
+            c.press("section", i, &mut app);
+            if let Some(at) = c.rows.iter().position(|r| {
+                matches!(r.draft, Draft::Fixed)
+                    && (r.value.is_array() || r.value.is_object())
+                    && !Tree::new(&r.value, TREE).edits.is_empty()
+            }) {
+                found = Some((tab, i, at));
+                break 'tabs;
+            }
+        }
+    }
+    let (tab, section, at) = found.expect("a rule that is a table, a list or an object");
+    let mut c = on_tab(&mut app, tab);
+    c.press("section", section, &mut app);
+    c.press("edit_rule", at, &mut app);
+    assert!(c.tree.is_some(), "the rule is a form now");
+    assert!(
+        c.sections().len() == 1
+            && c.sections()[0].rows.iter().flatten().any(|cell| matches!(cell, Cell::Field { edit, .. } if *edit >= TREE))
+    );
+    assert!(c.foot().iter().any(|f| f.action == "tree_apply") && c.foot().iter().any(|f| f.action == "tree_back"));
+    c.press("tree_back", 0, &mut app);
+    assert!(c.tree.is_none() && c.open == Some(section), "Back leaves the form, and the section stays open");
+
+    c.press("edit_rule", at, &mut app);
+    let first = c.tree.as_ref().and_then(|t| t.edits.first().map(|e| e.text.clone())).expect("a box");
+    let boxed = c.edit(TREE).map(|e| e.text.clone());
+    assert_eq!(boxed, Some(first), "a box of the form is the dialog's box");
+    c.press("tree_apply", 0, &mut app);
+    assert!(c.error().is_none(), "{:?}", c.error());
+    assert!(c.tree.is_none() && c.open == Some(section), "applied, and the section is open as it was");
+    assert!(c.rows.iter().all(|r| r.layer != "project"), "nothing was changed, so the rule is still the code's");
+}
+
+#[test]
+fn one_of_the_projects_own_codes_can_be_taken_away_and_one_of_bimcrafts_cannot() {
+    let mut app = App::sample();
+    let mut c = on_tab(&mut app, 1);
+    let deletes = |c: &CodeCheck| {
+        c.sections()
+            .iter()
+            .flat_map(|s| s.rows.iter().flatten())
+            .filter(|cell| matches!(cell, Cell::Button { action: "delete_code", .. }))
+            .count()
+    };
+    assert_eq!(deletes(&c), 0, "BIMCraft's codes have no Delete");
+    let before = app.session.model.codes.layers(Area::Architectural).len();
+    c.edit_mut(1).expect("the name box").text = "Office amendment".to_string();
+    c.press("create", 0, &mut app);
+    assert!(c.error().is_none(), "{:?}", c.error());
+    assert_eq!(deletes(&c), 1, "the amendment the project made is its own");
+    let held = c.cat.as_ref().map_or(0, |cat| cat.held.len());
+    c.press("delete_code", held, &mut app);
+    assert!(c.error().is_none(), "{:?}", c.error());
+    assert_eq!(app.session.model.codes.layers(Area::Architectural).len(), before, "taken away");
+    assert!(!app.session.model.codes.all(Area::Architectural).any(|(k, _)| k.code == "Office amendment"));
+    c.press("delete_code", 99, &mut app);
+    assert!(c.error().is_none(), "a code that is not there takes none away");
+}

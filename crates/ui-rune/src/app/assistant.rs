@@ -160,6 +160,15 @@ impl App {
         }
     }
 
+    /// Files dropped on the panel go with the next message, as the Attach button's do (a file that is no text or picture, or is too big, is
+    /// said in the thread).
+    pub fn drop_on_assistant(&mut self, files: &[PathBuf]) {
+        self.assistant.dropping = false;
+        if let Some(chat) = self.assistant.chat.as_mut() {
+            files.iter().for_each(|p| chat.attach(p));
+        }
+    }
+
     pub fn detach_assistant_file(&mut self, i: usize) {
         if let Some(chat) = self.assistant.chat.as_mut() {
             chat.detach(i);

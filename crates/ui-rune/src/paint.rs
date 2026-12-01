@@ -65,7 +65,7 @@ impl Palette {
     }
 }
 
-fn rgb8(r: u8, g: u8, b: u8) -> Color {
+pub(crate) fn rgb8(r: u8, g: u8, b: u8) -> Color {
     rgba8(r, g, b, 255)
 }
 
@@ -75,7 +75,7 @@ fn linear(byte: u8) -> f32 {
     if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
 }
 
-fn rgba8(r: u8, g: u8, b: u8, a: u8) -> Color {
+pub(crate) fn rgba8(r: u8, g: u8, b: u8, a: u8) -> Color {
     Color { r: linear(r), g: linear(g), b: linear(b), a: f32::from(a) / 255.0 }
 }
 

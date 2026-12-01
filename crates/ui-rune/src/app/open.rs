@@ -35,6 +35,7 @@ impl App {
     /// click, the digits typed for a point, what the views hid for now (ids begin again at 100000 in every project), the Assistant's chat
     /// (a reply on its way must not act on the new project) and Co-Work's session.
     pub(super) fn forget_old_project(&mut self) {
+        self.mark_saved();
         self.assistant_project_replaced();
         (self.fitted, self.moved) = (false, false);
         self.history.clear();

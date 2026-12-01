@@ -1,15 +1,53 @@
 //! Manage > Fill Patterns > Edit Lines (egui's `fillpatterns.rs`, `families`): the lines of one fill pattern, a row for each family of parallel
 //! lines with its angle, origin and spacing, a line added or taken away, and all of it sent as the pattern's `lines` (`fill_pattern`). A
-//! family's dashes and its shift are kept as the pattern has them, so a dashed pattern's lines can be moved without making it whole. The
-//! pattern's drawn preview is not here (the dialogs have no canvas), and a pattern made of lines drawn in a plan is made in the plan.
+//! family's dashes and its shift are kept as the pattern has them, so a dashed pattern's lines can be moved without making it whole. Above
+//! the rows the pattern is drawn as the boxes have it, a drafting pattern at 5 points to its mm and a model one at a tenth of a point (a
+//! drawn cell, `Cell::Canvas`); a pattern made of lines drawn in a plan is made in the plan.
 
-use bimcraft_core::fills::{HatchLine, MAX_FAMILIES, Target};
+use bimcraft_core::fills::{self, FillPattern, HatchLine, MAX_FAMILIES, Target};
+use bimcraft_core::geom::P2;
 use bimcraft_core::model::Model;
-use rune::TextEdit;
+use rune::{LineCap, Shape, TextEdit};
 use serde_json::json;
 
 use super::{Cell, Choice, Discipline, Foot, Host, Outcome, Section, typed};
 use crate::lang::{t, tf};
+use crate::paint::rgb8;
+
+/// The preview's size, points.
+const PREVIEW: (f32, f32) = (260.0, 110.0);
+/// The most strokes a preview draws: a pattern too dense for it is left blank rather than slow.
+const MOST: usize = 4_000;
+
+/// `p` drawn in a box of `size` points: a drafting pattern at 5 points to its mm, a model one at a tenth of a point; solid fills the box.
+pub fn preview(p: &FillPattern, size: (f32, f32), dark: bool) -> Shape {
+    let (paper, ink) = if dark { (rgb8(30, 32, 36), rgb8(225, 225, 225)) } else { (rgb8(255, 255, 255), rgb8(30, 30, 30)) };
+    let (w, h) = size;
+    let sheet = vec![[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]];
+    if p.is_solid() {
+        return Shape::new().fill(sheet, ink);
+    }
+    let mut shape = Shape::new().fill(sheet, paper);
+    let px = if p.target == Target::Model { 0.1 } else { 5.0 };
+    let (mw, mh) = (f64::from(w) / px, f64::from(h) / px);
+    let ring = vec![P2(0.0, 0.0), P2(mw, 0.0), P2(mw, mh), P2(0.0, mh)];
+    let strokes = fills::strokes(p, std::slice::from_ref(&ring), 1.0, (P2(0.0, 0.0), P2(mw, mh)), MOST).unwrap_or_default();
+    let at = |q: P2| [(q.0 * px) as f32, h - (q.1 * px) as f32];
+    for [a, b] in strokes {
+        let (a, b) = (at(a), at(b));
+        if !(a[0].is_finite() && a[1].is_finite() && b[0].is_finite() && b[1].is_finite()) {
+            continue;
+        }
+        if (a[0] - b[0]).hypot(a[1] - b[1]) < 0.5 {
+            // A dot: a small square.
+            shape = shape
+                .fill(vec![[a[0] - 0.7, a[1] - 0.7], [a[0] + 0.7, a[1] - 0.7], [a[0] + 0.7, a[1] + 0.7], [a[0] - 0.7, a[1] + 0.7]], ink);
+        } else {
+            shape = shape.line(a, b, 1.0, LineCap::Butt, ink);
+        }
+    }
+    shape
+}
 
 /// The boxes of a line, in order: its angle, its origin's x and y, its spacing.
 const WHAT: [&str; 4] = ["Angle", "X", "Y", "Spacing"];
@@ -94,7 +132,8 @@ impl Discipline for PatternLines {
 
     fn sections(&self) -> Vec<Section> {
         let pick = vec![Cell::text(t("Pattern"), 80.0), Cell::Pick { pick: 0, width: 300.0 }];
-        let mut sections = vec![Section::new("", vec![pick])];
+        let swatch = vec![Cell::canvas(0, PREVIEW.0, PREVIEW.1, t("Preview"), false)];
+        let mut sections = vec![Section::new("", vec![pick, swatch])];
         if self.lines.is_empty() {
             sections.push(Section::new("", vec![vec![Cell::text(t("A solid fill has no lines."), 520.0)]]));
         } else {
@@ -119,6 +158,23 @@ impl Discipline for PatternLines {
         }
         sections.push(Section::new("", vec![vec![Cell::button("add", 0, t("Add Line"), self.lines.len() < MAX_FAMILIES)]]));
         sections
+    }
+
+    /// The pattern as the boxes have it (the numbers typed, or what they were while one is no number).
+    fn drawing(&self, id: usize, dark: bool) -> Option<Shape> {
+        if id != 0 {
+            return None;
+        }
+        let lines = self.typed_lines().unwrap_or_else(|_| self.lines.clone());
+        Some(preview(&FillPattern { target: self.target, lines, drawn: None }, PREVIEW, dark))
+    }
+
+    fn stamp(&self, id: usize) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let texts: Vec<&str> = self.edits.iter().map(|e| e.text.as_str()).collect();
+        (id, self.lines.len(), self.target == Target::Model, texts).hash(&mut h);
+        h.finish()
     }
 
     fn edit(&self, i: usize) -> Option<&TextEdit> {
@@ -270,5 +326,35 @@ mod tests {
             crate::finder::find("fill pattern lines", &[]).iter().any(|h| h.found == crate::finder::Found::Discipline(Kind::PatternLines))
         );
         assert!(app.open_discipline(Kind::PatternLines));
+    }
+
+    #[test]
+    fn the_pattern_is_drawn_as_the_boxes_have_it_and_what_cannot_be_drawn_is_left_blank() {
+        let app = App::sample();
+        let mut d = PatternLines::open(&app.session.model).expect("patterns");
+        let hatch = d
+            .names
+            .iter()
+            .position(|n| app.session.model.fill_patterns.get(n).is_some_and(|p| p.whole_lines() && p.lines.len() == 1))
+            .expect("one family");
+        let mut host = App::sample();
+        d.choose(0, hatch, &mut host);
+        assert!(d.sections().iter().any(|s| s.rows.iter().flatten().any(|c| matches!(c, Cell::Canvas { id: 0, live: false, .. }))));
+        let was = d.stamp(0);
+        let shape = d.drawing(0, false).expect("a preview");
+        assert!(shape != Shape::new() && d.drawing(1, false).is_none());
+        assert!(d.drawing(0, true) != Some(shape.clone()), "in a dark window the ink and the paper change places");
+        // A line turned to another angle is a different drawing, and the picture is made again.
+        let turned = d.lines[0].angle + 17.0;
+        d.edit_mut(0).expect("the angle").text = format!("{turned}");
+        assert_ne!(d.stamp(0), was);
+        assert!(d.drawing(0, false) != Some(shape), "the boxes are what is drawn");
+        d.edit_mut(0).expect("the angle").text = "steep".to_string();
+        assert!(d.drawing(0, false).is_some(), "a box that is no number draws what the pattern was");
+
+        let solid = FillPattern::default();
+        assert!(solid.is_solid() && preview(&solid, PREVIEW, false) != preview(&solid, PREVIEW, true), "a solid fill is the box filled");
+        let thin = FillPattern { target: Target::Drafting, lines: vec![HatchLine::simple(0.0, 0.05)], drawn: None };
+        assert!(preview(&thin, PREVIEW, false) != Shape::new(), "too dense to draw is paper, not a hang");
     }
 }

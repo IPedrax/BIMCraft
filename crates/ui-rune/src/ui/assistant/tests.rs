@@ -141,3 +141,27 @@ fn the_settings_page_holds_the_provider_the_model_and_the_key_and_never_shows_th
     tap(&mut rt, "assistant-settings");
     assert!(!rt.state.assistant.settings && rt.find("assistant-composer").is_some(), "back to the chat");
 }
+
+#[test]
+fn a_file_dropped_on_the_panel_is_attached_to_the_message_and_one_dropped_elsewhere_is_not() {
+    let dir = std::env::temp_dir().join(format!("bimcraft-rune-assistant-drop-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let file = dir.join("notes.txt");
+    std::fs::write(&file, "the walls are 200 thick").expect("a file");
+    let mut rt = window(Fake::default());
+    rt.update(|s, _| s.toggle_assistant());
+    rt.frame(0.0);
+    settle(&mut rt);
+    let attached = |rt: &Runtime<App>| rt.state.assistant.chat.as_ref().map(|c| c.attached.len());
+    let plan = rt.find("plan").expect("the plan");
+    rt.drop_files(vec![file.clone()], Some(plan));
+    rt.frame(0.0);
+    assert_eq!(attached(&rt), Some(0), "a drop on the plan is not the message's");
+    let panel = rt.find("assistant").expect("the panel");
+    rt.drop_files(vec![file.clone(), dir.join("not-there.txt")], Some(panel));
+    rt.frame(0.0);
+    assert_eq!(attached(&rt), Some(1), "the file that can be read is attached");
+    assert!(rt.state.assistant.log().iter().any(|l| matches!(l, bimcraft_assistant::Line::Note(_))), "and the one that cannot is said");
+    assert!(rt.find("assistant-file-0").is_some(), "its chip is there to take it off");
+    let _ = std::fs::remove_dir_all(&dir);
+}

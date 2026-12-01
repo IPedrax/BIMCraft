@@ -58,8 +58,22 @@ pub fn banner(s: &App, th: &Theme) -> Option<El> {
         Banner::Ready { version } => bar
             .child(said(tf("BIMCraft {} is ready. It will close, update and start again.", &[&version])))
             .child(button(&k, "updater-restart", t("Restart and install"), true, Press::Restart))
-            .child(button(&k, "updater-later", t("Later"), false, Press::Later))
-            .child(text(t("Save your project first: it is not asked.").to_string()).font(type_::LABEL).color(th.text_secondary)),
+            .child(button(&k, "updater-later", t("Later"), false, Press::Later)),
+        Banner::Asking { version, can_save } => {
+            let ask = bar.child(said(tf("BIMCraft {} is ready, and this project has changes that are not saved.", &[&version])));
+            let ask = if can_save {
+                ask.child(button(&k, "updater-save-restart", t("Save and restart"), true, Press::SaveAndRestart))
+            } else {
+                ask
+            };
+            ask.child(button(&k, "updater-restart-anyway", t("Restart without saving"), false, Press::RestartAnyway)).child(button(
+                &k,
+                "updater-stay",
+                t("Cancel"),
+                false,
+                Press::Stay,
+            ))
+        }
         Banner::Installing { version } => bar.child(said(tf("Installing BIMCraft {}…", &[&version]))),
     })
 }

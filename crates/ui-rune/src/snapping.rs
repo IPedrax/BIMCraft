@@ -57,6 +57,8 @@ struct Whole {
 pub struct Snapper {
     /// The snaps in force (egui's Manage > Snaps): all on until a dialog changes them.
     pub snaps: Snaps,
+    /// Grid snapping (egui's, in Manage > Snaps): a free point goes to the nearest crossing of the plan's enabled background grid.
+    pub grid_snapping: bool,
     /// The guide the last pick held, so leaving it takes more than entering.
     held: Option<AlignmentAxis>,
     whole: Option<Whole>,
@@ -78,12 +80,26 @@ impl Snapper {
         }
         let reach = Reach { point: POINT_REACH / view.scale, line: LINE_REACH / view.scale };
         let found = snap::snap(m, level, p, reach, from, square, &self.snaps);
+        // The lattice is a place for a free point, not a crossing of two model lines: a guide may still take it.
+        let found = match self.grid_point(m, level, p, &found, square) {
+            Some(at) => Found { at, kind: Kind::Free, guide: None, source: None, face: None },
+            None => found,
+        };
         // A rounded free point is up to 7 mm from the pointer, more than a guide reaches when zoomed in, so a guide is looked for from
         // the pointer; Shift's line and an angle step are already the point that was asked for.
         let at = if square || found.kind == Kind::Angle { found.at } else { p };
         let guides = self.align(m, level, view, &found, at, from);
         let at = guides.first().map_or(found.at, |a| a.snapped_point);
         Some(Landing { found, guides, at })
+    }
+
+    /// Where grid snapping takes a point `p` that landed as `found`, if it does: a free or an angle point, not Shift's line, on a view whose
+    /// background grid has a lattice enabled (a template that controls the grid is followed), hidden or not.
+    fn grid_point(&self, m: &Model, level: Id, p: P2, found: &Found, square: bool) -> Option<P2> {
+        if !self.grid_snapping || square || !matches!(found.kind, Kind::Free | Kind::Angle) {
+            return None;
+        }
+        bimcraft_core::graphics::graphics_of(m, level)?.resolved(m).background_grid.nearest(p)
     }
 
     /// The guides a point that landed as `f` takes: a free point any, a point on an angle guide one that keeps it on that guide, a

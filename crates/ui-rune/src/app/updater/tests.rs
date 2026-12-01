@@ -94,3 +94,117 @@ fn the_check_at_startup_is_switched_in_settings_and_kept() {
     assert!(Prefs::load(&prefs).check);
     assert!(!app.updater_busy(), "an inline check is over when it was asked for");
 }
+
+const INSTALLER: &[u8] = b"pretend this is an installer";
+
+/// What each install was handed: the project to open again.
+type Handed = Arc<std::sync::Mutex<Vec<Option<std::path::PathBuf>>>>;
+
+/// An updater of 0.4.0 whose 0.5.0 is downloaded and checked, ready to install; the install is a stand-in that writes down what it was given.
+fn ready(scratch: &Scratch, handed: &Handed) -> Updater {
+    use bimcraft_update::{Handover, Target};
+    let url = format!("https://github.com/IPedrax/BIMCraft/releases/download/v0.5.0/{}", Target::Windows.asset_name("0.5.0"));
+    let net = Arc::new(Fake::default().answer(LATEST_URL, release_json("v0.5.0", Some(INSTALLER))).answer(&url, INSTALLER));
+    let log = Arc::clone(handed);
+    let mut u = Updater::new(net, Version::new(0, 4, 0), Some(scratch.0.join("update.json")), || {})
+        .inline()
+        .target(Some(Target::Windows))
+        .in_folder(scratch.0.clone())
+        .handing_over(move |job: &Handover| {
+            log.lock().expect("the log").push(job.project.clone());
+            Ok(())
+        });
+    u.check_at_startup();
+    u.poll();
+    u.update_now();
+    u.poll();
+    u
+}
+
+fn wall(app: &mut App) {
+    let made = app.session.execute("wall", &serde_json::json!({"points": [[0, 0], [4000, 0]]}));
+    assert!(made.is_ok(), "{made:?}");
+}
+
+#[test]
+fn a_project_is_modified_from_its_first_change_until_it_is_saved_or_replaced() {
+    let scratch = Scratch::new("rune-dirty");
+    let project = scratch.0.join("house.bimc");
+    let mut app = App::sample();
+    assert!(!app.dirty(), "as opened");
+    wall(&mut app);
+    assert!(app.dirty());
+    assert!(app.save_as(project.clone()), "{:?}", app.message);
+    assert!(!app.dirty(), "saved");
+    wall(&mut app);
+    assert!(app.dirty());
+    assert!(app.save() && !app.dirty(), "Save keeps the file it has");
+    assert!(app.undo() && app.dirty(), "undoing is a change from the file");
+    assert!(app.start_new() && !app.dirty(), "a new project is as opened");
+    wall(&mut app);
+    assert!(app.open_path(project) && !app.dirty(), "an opened project is as opened");
+}
+
+#[test]
+fn restart_and_install_goes_at_once_on_a_project_that_is_as_saved_and_asks_on_one_that_is_not() {
+    let scratch = Scratch::new("rune-restart-clean");
+    let handed: Handed = Arc::default();
+    let mut app = App::sample();
+    app.attach_updater(ready(&scratch, &handed), None);
+    assert!(matches!(app.updater_banner(), Some(Banner::Ready { .. })));
+    app.updater_press(Press::Restart);
+    assert_eq!(handed.lock().expect("the log").len(), 1, "installed");
+    assert!(matches!(app.updater_banner(), Some(Banner::Installing { .. })));
+    assert_eq!(app.poll_updater(), (true, true), "the window closes for the new version");
+
+    let scratch = Scratch::new("rune-restart-dirty");
+    let handed: Handed = Arc::default();
+    let mut app = App::sample();
+    app.attach_updater(ready(&scratch, &handed), None);
+    wall(&mut app);
+    app.updater_press(Press::Restart);
+    assert!(handed.lock().expect("the log").is_empty(), "nothing is installed before the user says what to do with the changes");
+    assert_eq!(
+        app.updater_banner(),
+        Some(Banner::Asking { version: "0.5.0".into(), can_save: false }),
+        "an unsaved project has no file to save to"
+    );
+    app.updater_press(Press::SaveAndRestart);
+    assert!(
+        app.message.as_deref().is_some_and(|m| m.contains("Save As")) && handed.lock().expect("the log").is_empty(),
+        "{:?}",
+        app.message
+    );
+    app.updater_press(Press::Stay);
+    assert!(matches!(app.updater_banner(), Some(Banner::Ready { .. })), "Cancel leaves the update ready");
+    app.updater_press(Press::Restart);
+    app.updater_press(Press::Later);
+    assert!(app.updater_banner().is_none(), "Later hides the question with the offer");
+}
+
+#[test]
+fn restart_without_saving_installs_and_save_and_restart_saves_the_projects_file_first() {
+    let scratch = Scratch::new("rune-restart-save");
+    let handed = Handed::default();
+    let mut app = App::sample();
+    app.attach_updater(ready(&scratch, &handed), None);
+    wall(&mut app);
+    app.updater_press(Press::Restart);
+    app.updater_press(Press::RestartAnyway);
+    assert_eq!(handed.lock().expect("the log").len(), 1, "installed with the changes left");
+
+    let scratch = Scratch::new("rune-restart-saved");
+    let (handed, project) = (Handed::default(), scratch.0.join("house.bimc"));
+    let mut app = App::sample();
+    assert!(app.save_as(project), "{:?}", app.message);
+    app.attach_updater(ready(&scratch, &handed), None);
+    wall(&mut app);
+    assert!(app.dirty());
+    app.updater_press(Press::Restart);
+    assert_eq!(app.updater_banner(), Some(Banner::Asking { version: "0.5.0".into(), can_save: true }));
+    app.updater_press(Press::SaveAndRestart);
+    assert!(!app.dirty(), "saved");
+    let log = handed.lock().expect("the log");
+    assert_eq!(log.len(), 1, "and installed");
+    assert_eq!(log[0].as_deref().and_then(|p| p.file_name()), Some(std::ffi::OsStr::new("house.bimc")), "with the project to open again");
+}
