@@ -3985,6 +3985,12 @@ other_files(
         writer::odt_set,
         Files::Write,
     ),
+    other(
+        "sun",
+        ui_msg!("Sun Position"),
+        "{date: YYYY-MM-DD, time: HH:MM[:SS], utc_offset_minutes?: 0, latitude?, longitude?} geometric solar altitude and azimuth clockwise from true north, in degrees, using NOAA's approximation. The observer is the active project's WGS84 position unless latitude and longitude (east positive) are both given. A sun directly above or below has no azimuth",
+        crate::sun::command,
+    ),
 ];
 
 // ---------- parameters ----------

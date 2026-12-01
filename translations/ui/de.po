@@ -17814,6 +17814,10 @@ msgstr "Suffix:"
 msgid "Suggested Units:"
 msgstr "Empfohlene Einheiten:"
 
+#: crates/core/src/commands.rs:3990
+msgid "Sun Position"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:3437
 msgid "Supplies"
 msgstr ""
