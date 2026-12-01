@@ -74,10 +74,14 @@ it from what the project draws now (`from_project`), so switching to it changes 
 references, description, projection, default units, sheet margins, pens, object styles, dimension style, and its own level heads and
 spot elevations; the generic commands (`line_weights`, `object_styles`, `level_type`, `spot_elevation_type`) write to both the project
 and the active copy. Applying a standard (`standard {set}`) copies its values into the project by `adapt_line_weights`,
-`adapt_object_styles`, `adapt_units` and `adapt_annotation_types` (the last on by default, and in `adapt_all`). Sheet margins are read
-from the active definition at drawing time (`Model::standard_margins`), so a copy's own margins are its sheets'. A project's values
-that differ from its standard are shown (`Model::standard_differs`) and are never repaired on opening. Projection and dimension style
-are descriptive in this version; making dimensions follow them is a later step. A standard of the project's is a library entry
+`adapt_object_styles`, `adapt_units` and `adapt_annotation_types` (the last on by default, and in `adapt_all`). `adopt_dimension_types`
+is a setting kept with the project: on, the standard's dimension type (`NBR – Standard`, `ISO – Standard`, …, made from its
+`DimensionStyle`) is put in the project, every dimension already drawn takes it, a new dimension takes it by default, and any other
+dimension type is refused with a message saying to change the standard or turn adoption off; off, dimension types are the project's
+again. Sheet margins are read from the active definition at drawing time (`Model::standard_margins`), so a copy's own margins are its
+sheets'. A project's values that differ from its standard are shown (`Model::standard_differs`) and are never repaired on opening.
+Projection, and the parts of dimension style a project type has no field for (text in a line break), remain descriptive in this
+version; the terminator, witness gap and overshoot and text height make the type. A standard of the project's is a library entry
 (`Kind::Standard`), so it travels with the project and a template and is named by GUID in a file; the old `"standard": "nbr"` reads
 as the built-in one, and FORMAT does not change.
 
