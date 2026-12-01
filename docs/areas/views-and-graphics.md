@@ -629,6 +629,13 @@ and a spacing each: a shift only staggers dashes, and dashed patterns are drawn 
 redefined from lines (Redefine, as wide as Edit Lines), any other (dashed, imported or a starter's) kept as it came, and Import and Export of PAT files at the right, Replace imported by same name saying what an import does
 with a name the list has; region types are edited from a region with Edit Type, on the same draft).
 
+A line pattern is made of lines drawn too (`lines::make`, the `make_line_pattern` command): the detail lines picked, all of one
+view, read along the line between two points, which is one repeat. What each covers of it is a dash (pieces that overlap are one,
+what runs past the repeat is cut off), one shorter than `DOT_BELOW` (0.25 mm) on paper is a dot at its middle, and the gaps are
+the spaces; the pattern starts with its first dash or dot, the space before it at its end, and its lengths are the drawing's on
+paper at the view's scale. A line more than 2% of the repeat off it is refused, as is a repeat the lines cover whole. The desktop
+has no screen for it yet.
+
 A custom pattern is made of lines drawn, as pyRevit's Make Pattern makes one (`fills::make`, the `make_fill_pattern` command):
 the detail lines picked, all of one view, cut to the rectangle between two corners (the tile), each a family that runs on into the
 next tiles' copies of itself. A line repeats only at a slope `(i W, j H)` of whole tiles (`i`, `j` at most `MAX_STEPS`, 48), so one

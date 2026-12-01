@@ -2721,6 +2721,13 @@ other_files(
         make_fill_pattern,
     ),
     edit(
+        "make_line_pattern",
+        ui_msg!("Make Line Pattern"),
+        &[],
+        "{ids, from: [x, y], to: [x, y], name} a line pattern made of the detail lines `ids` (all of one view), as          `make_fill_pattern` makes a fill pattern: the line from `from` to `to` (in the view's terms) is one repeat, the lines          drawn along it are its dashes and the gaps between them its spaces. Lines that overlap are one dash, one shorter than          0.25 mm on paper is a dot, what runs past the repeat is cut off, and a line more than 2% of the repeat off it is          refused. The pattern starts with its first dash or dot, its lengths on paper at the view's scale, at most 32 pieces.          It returns the pattern's `name` and the `pattern`, which a line style then names",
+        make_line_pattern,
+    ),
+    edit(
         "linework",
         ui_msg!("Linework"),
         &["LW"],
@@ -24409,6 +24416,21 @@ fn make_fill_pattern(s: &mut Session, p: &Value) -> R {
     let pattern = made.as_target(target);
     pattern.check(&name).map_err(|e| bad(c, e))?;
     s.model_mut().fill_patterns.insert(name.clone(), pattern.clone());
+    Ok(json!({"name": name, "pattern": pattern}))
+}
+
+fn make_line_pattern(s: &mut Session, p: &Value) -> R {
+    let c = "make_line_pattern";
+    only(c, p, &["ids", "from", "to", "name"])?;
+    let m = &s.model;
+    let ids = ids_param(c, m, p)?;
+    let (from, to) = (point_req(c, p, "from")?, point_req(c, p, "to")?);
+    let Some(name) = name_param(c, p, "name")? else { return Err(bad(c, "`name` the new pattern's is required")) };
+    if name == crate::lines::SOLID || m.line_patterns.contains_key(&name) {
+        return Err(bad(c, format!("there's already a line pattern `{name}`")));
+    }
+    let pattern = crate::lines::make::from_lines(m, &ids, from, to).map_err(|e| bad(c, e))?;
+    s.model_mut().line_patterns.insert(name.clone(), pattern.clone());
     Ok(json!({"name": name, "pattern": pattern}))
 }
 
