@@ -31,7 +31,7 @@ A window of the sample house that works end to end, small on purpose:
 | `props/plain.rs`, `status.rs` | the first plain rows and editable fields from `element_json` and what a typed value becomes (Type Properties and the generic form still read them); the status line | 3, 3 |
 | `views.rs`, `worker.rs`, `section.rs`, `sched.rs`, `paper.rs`, `orbit.rs`, `export.rs` and their `app/` and `ui/` parts | the views beyond the plan: the Project Browser's every view, sections and elevations, schedules, sheets and the 3D view made on a thread of their own or as a grid, and PDF and PNG export through the core's `export` command ([views](rune-ui-views.md)) | in the area doc |
 | `lang.rs` | `t`, `tf`, `tc` over the catalogs egui reads (`translations/ui/*.po`), English fallback | 3 |
-| `software.rs` | `--software`: starts again with `RUNE_CPU_FIRST=only` (see "Choosing the CPU renderer") | 1 |
+| `software.rs` | `--software`: tells the window `CpuFirst::Only` (see "Choosing the CPU renderer") | 1 |
 | `tests/layout.rs` | no source file passes 1,200 lines | 1 |
 
 `props.rs`, `status.rs` and `tools.rs` stay in this crate, though the root rule is that what any front end needs belongs in the core:
@@ -61,14 +61,16 @@ Checked: the manifest test (`only_the_desktop_app_can_reach_the_network`) reads 
 (no `ureq`, `rustls`, `reqwest` or `hyper` line, and no crate of the core, the apps or the CLI depends on this one). Beyond the test,
 `cargo tree -i` finds none of `ureq`, `reqwest`, `hyper`, `rustls`, `native-tls`, `openssl`, `h2` or `curl` anywhere in the 492 packages
 of the Rune graph: Rune brings no HTTP client. Licences: 484 of the packages are MIT, Apache-2.0, Zlib, BSD or Unicode-3.0 (or their
-combinations); `spellbook` is MPL-2.0 (Rune compiles it for the web only), `r-efi` offers LGPL beside MIT and Apache-2.0. Rune's
-`ogg-audio` default feature is left off because it brings MPL-2.0 audio decoders on macOS and BIMCraft plays no sound. `NOTICE` carries
+combinations; counted at the first pin); `r-efi` offers LGPL beside MIT and Apache-2.0. Rune's `ogg-audio` default feature is left off because it
+brings MPL-2.0 audio decoders on macOS and BIMCraft plays no sound, and so is `hunspell`, which brings `spellbook` (MPL-2.0; at the first pin Rune
+compiled it for the web only, at the second it is out of the lock), with `png` (the web's) and `wayland-csd-title`. `NOTICE` carries
 Rune's MIT notice and Inter's (OFL) with its text in `assets/fonts/inter/OFL.txt`; a package of a build with the Rune UI must carry that
 file as `fonts/inter/OFL.txt`, as it carries the Plex ones.
 
-Rune is pinned to revision `80cfdbc1a31d8f088d44cb1e4fa36cbbae01e047` of `dev` (2026-11-24). It never rewrites `dev`. It has no API
-promise (25 library crates, and the unreleased changelog already holds more than 1,200 entries), takes issues and no
-pull requests, and changes daily. Bumping it is one revision in five places (the crate's `CLAUDE.md`) and a rebuilt lockfile.
+Rune is pinned to revision `3c25119c6f618f3bf4f4e14584fffc564087eed5` of `dev` (2026-12-01; it was `80cfdbc1a` of 2026-11-24 until the bump of
+this date, which took 907 commits and 732 changelog entries and needed no change of the crate's `ui/` beyond `software.rs`, one CI cycle). It never
+rewrites `dev`. It has no API promise (25 library crates, and the unreleased changelog holds more than 1,900 entries), takes issues and no
+pull requests, and changes daily. Bumping it is one revision in every `rev` of `Cargo.toml` (the crate's `CLAUDE.md`) and a rebuilt lockfile.
 
 ## What costs what with no graphics card
 
@@ -139,7 +141,7 @@ elements; the plan of a level is the dense picture the Rune window shows):
   egui's, and a fifth to an eighth of the join's. On Windows, 3 to 4 ms (0.1 to 0.15 cores) against egui's 102 to 107 ms (3.2 to 3.3 cores of
   4) with the join and 106 with the variable forced: **a twenty-fifth to a thirty-fifth, on a machine whose adapter is the one that started
   this**. PR 628's join does not make egui cheap per move there.
-- **Rune's default path is only as cheap as the adapter lets it be.** It hands the window to the GPU as soon as a device exists. On
+- **At the first pin (`80cfdbc1a`), Rune's default path is only as cheap as the adapter lets it be** (the bump of 2026-12-01 changed that: see "The default path after the bump"). It hands the window to the GPU as soon as a device exists. On
   lavapipe that costs 43 to 46 ms a move (2.6 to 2.8 cores), about egui's; on WARP 39 ms (1.4 cores) against egui's 105, which is 2.7 times
   less but ten times the CPU renderer's. What is cheap is Rune's CPU renderer, which repaints the tiles that changed (here the hover layer
   and the status text), not the window.
@@ -197,6 +199,44 @@ elements; the plan of a level is the dense picture the Rune window shows):
   the others and from 2.9 to 4.5 ms for Rune's CPU renderer (the runners differ), so the ratios above are the finding, not the third
   digit.
 
+**The default path after the bump** (pin `3c25119c6`, 2026-12-01; the same two legs and the same ten-storey tower settled for 120 s as the baseline run
+46558449520 at the first pin; two runs of the new pin, 46656174577 and 46671610042, two rounds each, so four samples against two; the ranges
+are across all of them). The question was whether Rune's default path, with no environment variable, now costs what its CPU path costs.
+CPU milliseconds a pointer move, and the process's memory:
+
+| | path | first pin: ms a move | first pin: MB | after the bump: ms a move | after the bump: MB |
+|---|---|---|---|---|---|
+| Linux (lavapipe), the house | default (no variable) | 47.1 to 49.8 | 273 to 274 | 4.4 to 4.8 | 215 |
+| | `RUNE_CPU_FIRST=only` | 3.9 to 4.1 | 101 | 4.5 to 4.8 | 104 to 105 |
+| | `--software` | (started again with the variable) | | 4.6 to 5.1 | 104 |
+| Linux, the tower | default | 26.0 to 26.1 | 1,533 to 1,535 | 15.7 to 16.0 | 1,169 to 1,200 |
+| | `RUNE_CPU_FIRST=only` | 15.8 | 879 to 1,107 | 15.7 to 16.0 | 1,057 to 1,073 |
+| Windows (WARP), the house | default | 31.1 to 60.9 | 629 to 742 | 1.9 to 5.8 | 72 to 76 |
+| | `RUNE_CPU_FIRST=only` | 4.8 to 5.1 | 71 to 72 | 5.2 to 6.0 | 73 to 75 |
+| | `--software` | (a child process, not measured) | | 2.5 to 5.8 | 74 to 75 |
+| Windows, the tower | default | 91.7 to 93.4 | 6,258 to 6,552 | 26.8 to 27.5 | 1,128 to 1,202 |
+| | `RUNE_CPU_FIRST=only` | 27.1 to 27.2 | 1,062 to 1,112 | 26.8 to 27.2 | 1,140 to 1,202 |
+
+egui with PR 628's join, for scale, did not change (the same binary): 21 to 23 ms on the Linux house, 15.4 to 16.5 on the tower; 102 to 107 on
+the Windows house, 92 to 95 on the tower.
+
+- **Yes: on both systems the default path now costs what the CPU path costs.** The Linux tower went from 26 ms to 15.7 to 16.0, the house from 47 to
+  4.4 to 4.8, and the Windows tower from 92 ms and 6.3 to 6.5 GB (the WARP device) to 27 ms and 1.1 to 1.2 GB. The wheel (Linux house 65 to 69 ms a notch on
+  either path, against 151 to 158 on the default path before) and the drag (16.9 ms against 17.8 on the default path) follow. Windows' house
+  numbers swing from 1.9 to 6.0 ms between samples of the same binary on the same path (a hosted runner), so they say only that the two paths
+  are the same.
+- **`--software` is the same path as the variable**: 104 MB on Linux, as the variable's leg, against the default's 215 (the leg is new: it could not be measured when
+  it started the program again).
+- **What is not the same yet: Linux memory.** Under `Auto` Rune still makes the lavapipe device in the background after the first frame and only
+  declines to hand over to it, so the default path holds 215 MB on the house against 104 for `CpuFirst::Only` (the tower: 1,169 to 1,200 MB
+  against 1,057 to 1,073). On Windows there is no such gap (72 to 76 against 73 to 75 MB). The CPU cost while that device is made, at the start, was
+  not measured (every leg is read after the settle).
+- **Worse, or not shown to be better:** the CPU path's own house numbers read a little higher after the bump: the pointer move on Linux 4.5 to 4.8 ms
+  against 3.9 to 4.1 (the Rev ribbon, 3.1 to 3.7 against 2.8 to 2.9), on Windows 5.2 to 6.0 against 4.8 to 5.1, and the Windows tower's memory 1,140 to
+  1,202 MB against 1,062 to 1,112. That is 10 to 18% on one stretch, the size of a runner's run-to-run range here (the section above found 2.9 to 4.5 ms for the
+  same binary), so it is not shown to be a regression, and the tower's cost, the wheel and the drag are level.
+- Not measurable on a runner: a machine with a real graphics card (the default path hands over to it as before), macOS, and dansity's VM.
+
 **What could not be measured here, and bears on the answer.**
 
 1. **dansity's own Windows VM.** A GitHub Windows runner is the same class of machine (no card, WARP, 4 vCPUs) and egui itself says so, but
@@ -209,14 +249,16 @@ elements; the plan of a level is the dense picture the Rune window shows):
    either UI. macOS (Metal, no software path), a screen reader in use, and the CJK fallback with no CJK font installed were not measured.
 4. **Pan and zoom as a finished UI would have them** (above).
 
-**Choosing the CPU renderer.** Rune reads `RUNE_CPU_FIRST` from the environment when it makes a window, and a program cannot set its
-own variable without `unsafe` (`std::env::set_var` is, in edition 2024), which this workspace forbids. `bimcraft-rune --software`
-(or `BIMCRAFT_SOFTWARE=1`, the variable the egui app has since PR 628) therefore starts the program again with the variable set
-(`software.rs`: `exec` on Unix, a child on Windows, a test of when it does). What is still open is the choice itself. Rune
-does not pick the CPU renderer for a software adapter: lavapipe and WARP make a device, so the window goes to them and costs what the
-table says. The window has to be told, by a flag, a setting, or a detection (the egui app notices a software adapter after wgpu has made it;
-Rune would have to be asked before its window exists). The proper fix is upstream, an `App` option and a software-adapter rule; Rune takes
-issues and no pull requests, so that is an issue to file, whose text is under "What the maintainer decides".
+**Choosing the CPU renderer.** At the first pin Rune read `RUNE_CPU_FIRST` from the environment only, and a program cannot set its own
+variable without `unsafe` (`std::env::set_var` is, in edition 2024), which this workspace forbids; so `--software` started the program again
+with the variable set (`exec` on Unix, a child on Windows), and Rune's default path took lavapipe or WARP like any GPU. That was issue
+[anomalyco/rune#2068](https://github.com/anomalyco/rune/issues/2068), filed 2026-11-24 and closed 2026-11-25 by three upstream changes, which the
+pin of 2026-12-01 (`3c25119c6`) holds: `App::cpu_first(CpuFirst::Only)` and `WindowSpec::cpu_first` (#2099, `Auto` by default, `RUNE_CPU_FIRST`
+still overrides the builder), a Windows rule that a machine whose only adapters are software ones (WARP) stays on the CPU painter under `Auto`
+(#2130), and the Linux half (#2150: under `Auto` the background GPU is still made after the first frame, but when its adapter is
+`DeviceType::Cpu`, lavapipe or llvmpipe, the window stays on the CPU painter and hands over only for a frame that needs a GPU-only feature).
+`software.rs` is now `CpuFirst::Only` on the `App`, for `--software` and `BIMCRAFT_SOFTWARE=1`, with no second start; the default (`Auto`)
+needs no flag on those machines. A pinned `WGPU_ADAPTER_NAME`, `RUNE_CPU_FIRST=0` or `CpuFirst::Off` opts out of the rule.
 
 ## The unknowns
 
@@ -281,7 +323,7 @@ macOS 2 and 11 min; Linux with no cache, the Rune graph and the core included: c
 **What else the read turned up.** Rune is not GPU-only: it has a CPU renderer (`render::cpu_boot`, `CpuPainter`, tiles of 64x32, only the
 tiles whose inputs changed repainted, one comparison of the instance list for a frame that changed nothing) that draws a window's first
 frame before any GPU exists and keeps it live; a GPU that cannot be made leaves the window on the CPU (three tries, 30 seconds apart),
-and `RUNE_CPU_FIRST=only` never starts the GPU. That landed on Windows on 2026-11-12 and on Linux on 2026-11-24, in `dev`, unreleased.
+and `RUNE_CPU_FIRST=only` never starts the GPU. That landed on Windows on 2026-11-12 and on Linux on 2026-11-24, in `dev`, unreleased; since 2026-11-25 an app asks for it (`App::cpu_first`) and a machine whose only adapter is a software one gets it by default ("Choosing the CPU renderer").
 Its README says it is 'not measured on a real GPU or a real desktop'. Accessibility is AccessKit on all three systems (UI Automation,
 NSAccessibility, AT-SPI), the same family egui's `accesskit` feature uses, and `Runtime::accessibility_json` makes the tree testable.
 
@@ -408,24 +450,30 @@ measurements the gates asked for. Not done: `settings.json` and the window's rem
 are in the kit, nothing here uses them), views in the browser besides levels, and all five extractions into the core (a pull request each
 to main, the tool registry first). The gates: the **Windows** gate is met on a GitHub Windows runner (WARP), not on dansity's VM; the **dense
 chrome and big project** gate is met with a ribbon, a palette, a browser and a three-storey tower (not the hundred); the **upstream
-issue** was filed on 2026-11-24 as [anomalyco/rune#2068](https://github.com/anomalyco/rune/issues/2068), with no answer yet.
+issue** was filed on 2026-11-24 as [anomalyco/rune#2068](https://github.com/anomalyco/rune/issues/2068) and closed on 2026-11-25, answered by `App::cpu_first`
+(#2099), a Windows rule for WARP (#2130) and a Linux one for lavapipe and llvmpipe (#2150), which the pin of 2026-12-01 holds; measured
+on the runners, the default path now costs what the CPU path costs ("The default path after the bump").
 
 1. **Go on to stage 3, or stop and take Iced?** The gates ran. With no card, Rune's CPU renderer costs a tenth to a fifteenth of
    egui's CPU when the pointer moves over the plan on Linux, and a twenty-fifth to a thirty-fifth on a Windows runner (WARP), where egui
    with PR 628's join is still at 3.2 cores; on a three-storey tower the lead narrows to a half (Linux, against the join) or a third
-   (Windows). Rune's default path, which takes a software GPU, is as expensive as egui on lavapipe and 2.7 times cheaper on WARP. The case
-   for Rune is one feature, the CPU renderer, that is a few days old (Windows 2026-11-12, Linux 2026-11-24), unreleased, off by default
-   and switched by an environment variable. My recommendation is **to go on, with what is left of the gates**: a run of
-   `bimcraft-rune --software` on dansity's own VM (the binary is the artifact `bimcraft-rune-windows` of the latest `rune-ui.yml` run), the
-   hundred-storey tower, and an answer upstream to the issue below. If one fails, the fallback is Iced (0.14, tiny-skia, incremental
+   (Windows). At the first pin Rune's default path took a software GPU and was as expensive as egui on lavapipe and 2.7 times cheaper on WARP; at
+   the pin of 2026-12-01 it stays on the CPU renderer by itself on both, and costs what the CPU renderer costs (4.4 to 4.8 ms a move on the
+   house on lavapipe, 2 to 6 on WARP, 16 and 27 on the ten-storey tower; Linux memory is 215 MB against 104 on the house). The case
+   for Rune is one feature, the CPU renderer, that is a few days old (Windows 2026-11-12, Linux 2026-11-24), unreleased, and now the default on
+   a machine with no card, asked for by `--software` or `App::cpu_first`. My recommendation is **to go on, with what is left of the gates**: a run of
+   `bimcraft-rune` (no flag) on dansity's own VM (the binary is the artifact `bimcraft-rune-windows` of the latest `rune-ui.yml` run) and the
+   hundred-storey tower; the answer upstream is in. If one fails, the fallback is Iced (0.14, tiny-skia, incremental
    rendering), not measured here.
 2. **A pre-release dependency with no API promise.** Rune is `0.0.1`, pinned to a revision of `dev`; it changes daily (more than 1,200
    unreleased changelog entries), takes no pull requests, and one company writes it. A bump is one revision in five places and a rebuilt
    lock, plus whatever its API changed; the crate keeps Rune out of `app.rs`, `camera.rs`, `paint.rs`, `props.rs`, `status.rs` and
    `lang.rs` (the logic, tested without a window) so a bump touches `ui/` only. Is that risk acceptable for a front end that may one
    day be the only one?
-3. **The issue at github.com/anomalyco/rune**, filed 2026-11-24 as [#2068](https://github.com/anomalyco/rune/issues/2068) (its body names no
-   project and links nothing of ours; it points at their #296 and #301, which are the same machine class). Its first draft read: "Linux and Windows: choose the CPU
+3. **The issue at github.com/anomalyco/rune: answered.** Filed 2026-11-24 as [#2068](https://github.com/anomalyco/rune/issues/2068) (its body names no
+   project and links nothing of ours; it points at their #296 and #301, which are the same machine class), closed 2026-11-25 by #2099, #2130 and
+   #2150, 143 to 160 commits past the first pin; the maintainers answered within hours. What the second pin leaves to ask them, if the user wants it (nothing is posted): a Linux `Auto` window still
+   makes the lavapipe device in the background after the first frame, which holds about 110 MB on the house; the cost of a move is the same. Its first draft read: "Linux and Windows: choose the CPU
    renderer from the app, and by default when the adapter is a software one. `RUNE_CPU_FIRST=only` keeps a window on `CpuPainter`, which
    costs a tenth of the GPU path on lavapipe when the pointer moves over a 12,500-instance scene (4.5 ms against 46 ms of CPU a move,
    Mesa lavapipe, Xvfb, 4 vCPUs). An app that forbids `unsafe` cannot set the variable; an `App` option, and a rule that treats lavapipe
