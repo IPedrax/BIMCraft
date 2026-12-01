@@ -76,11 +76,13 @@ spot elevations; the generic commands (`line_weights`, `object_styles`, `level_t
 and the active copy. Applying a standard (`standard {set}`) copies its values into the project by `adapt_line_weights`,
 `adapt_object_styles`, `adapt_units` and `adapt_annotation_types` (the last on by default, and in `adapt_all`). In the desktop,
 `adapt_annotation_types` and `adopt_dimension_types` are one switch, Adopt Dimension & Annotations. `adopt_dimension_types`
-is a setting kept with the project: on, the standard's dimension type (`NBR – Standard`, `ISO – Standard`, …, made from its
-`DimensionStyle`) is put in the project, every dimension already drawn takes it, a new dimension takes it by default, the adopted
-level head and spot elevation go in and every level and spot elevation takes them, and any other dimension, level or spot type is
-refused with a message saying to change the standard or turn adoption off; off, the types are the project's again. Sheet margins are
-read from the active definition at drawing time (`Model::standard_margins`), so a copy's own margins are its
+is a setting kept with the project: on, the standard's dimension type (`NBR – Standard`, `ISO – Standard`, …; every setting a
+project dimension type has, and its own name) is put in the project, every dimension already drawn takes it, a new dimension takes
+it by default, the adopted level head and spot elevation (`NBR – Level Head`, `NBR – Spot Elevation`, …) go in and every level and
+spot elevation takes them, and any other dimension, level or spot type is refused with a message saying to change the standard or
+turn adoption off; off, the types are the project's again. A standard of the project's is named after itself as it is made, so its
+three types never write over another standard's. Sheet margins are read from the active definition at drawing time
+(`Model::standard_margins`), so a copy's own margins are its
 sheets'. A project's values that differ from its standard are shown (`Model::standard_differs`) and are never repaired on opening.
 Projection, and the parts of dimension style a project type has no field for (text in a line break), remain descriptive in this
 version; the terminator, witness gap and overshoot and text height make the type. A standard of the project's is a library entry
