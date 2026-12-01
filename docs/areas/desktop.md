@@ -839,6 +839,11 @@ filled; its tooltip says what it does. The Type Selector's list is as
 wide as the selector, a long name cut short and whole in its tooltip; wall types show their layers by share and material
 (`layer_bands`), and a curtain wall's type, which writes a `curtain` pattern (`curtain_type`), goes under its own heading.
 
+A spot elevation and a level draw their label in a type, chosen in the Type Selector: Edit Type in Properties (or the Project
+Browser) opens Spot Elevation Type Properties or Level Type Properties (`leveltypes.rs`). The dialogs set the label's units
+and places, its marker (`symbol`, `symbol_size`, a triangle, none or a rectangle) and its lettering, and a level's `show_name`; a preview under them reads zero,
+`+3.6` and `-0.45` as the type will, with the project's signs. The signs themselves stay in Manage > Project Units.
+
 ## Background grids
 
 Each plan, section and elevation keeps its canvas grid in its `Graphics::background_grid`, saved with the project, copied
