@@ -1632,7 +1632,11 @@ impl BimApp {
         // has focus; a 3D view drawn beside the active one it leaves alone, as the hand does.
         let nav_corner = self.nav_corner(rect);
         let device = self.space_mouse.as_ref().and_then(crate::spacemouse::SpaceMouse::motion).filter(|_| !self.passive);
-        let input = self.orbit.input(ui, rect, &response, nav_corner, device);
+        let mut input = self.orbit.input(ui, rect, &response, nav_corner, device);
+        // The press or the wheel that made a floating 3D view the active one is its own, its widget a frame too new to be hit.
+        if input.hover.is_none() && self.canvas.woken(ui) {
+            input.hover = ui.input(|i| i.pointer.hover_pos()).filter(|at| rect.contains(*at));
+        }
         // Fly mode: the keys fly it, the mouse turns it and the wheel sets the speed (`fly.rs`); a dialog keeps the keys.
         let flying = self.orbit.fly.is_some() && !self.passive;
         let fly_keys = if flying && !self.keys_taken(ui.ctx()) { crate::fly::Keys::held(ui.ctx()) } else { crate::fly::Keys::default() };

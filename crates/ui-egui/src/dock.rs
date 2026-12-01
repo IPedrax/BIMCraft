@@ -1291,6 +1291,7 @@ impl BimApp {
             }
             self.view_window_title(ui, f.sheet, f.at, true, true);
             if !f.minimized {
+                self.wake_floating(ui, f.sheet);
                 self.view_pane(ui, f.sheet);
             }
         });
@@ -1314,6 +1315,7 @@ impl BimApp {
             ui.scope_builder(UiBuilder::new().max_rect(all), |ui| {
                 ui.set_min_size(all.size());
                 self.view_window_title(ui, f.sheet, f.at, true, false);
+                self.wake_floating(ui, f.sheet);
                 self.view_pane(ui, f.sheet);
             });
             self.forward_keys(ui);
@@ -1324,6 +1326,31 @@ impl BimApp {
         }
         if let Some(now) = self.floating.iter_mut().find(|w| w.sheet == f.sheet) {
             (now.at, now.size, now.minimized) = (placed.at, placed.size, false);
+        }
+    }
+
+    /// A floating view that isn't the active one becomes it at a press, a wheel or a pinch over its drawing, which then act in
+    /// it as in the active view: one on another screen is seldom the active view when the hand comes to it, and the first click
+    /// or notch there was spent on making it so. The pointer only passing over it leaves the active view as it is, and so the
+    /// tool in hand. Call between the window's title and its drawing.
+    fn wake_floating(&mut self, ui: &Ui, sheet: Sheet) {
+        if sheet == self.sheet {
+            return;
+        }
+        let rect = ui.available_rect_before_wrap();
+        if !ui.rect_contains_pointer(rect) {
+            return;
+        }
+        let asked = ui.input(|i| {
+            i.events.iter().any(|e| match e {
+                egui::Event::PointerButton { pos, pressed: true, .. } => rect.contains(*pos),
+                egui::Event::MouseWheel { .. } | egui::Event::Zoom(_) => true,
+                _ => false,
+            })
+        });
+        if asked {
+            self.open_sheet(sheet);
+            self.canvas.wake(ui);
         }
     }
 

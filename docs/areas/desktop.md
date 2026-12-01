@@ -32,6 +32,20 @@ Its room (`popup::body_room`) is still the main window's. Where egui can't open 
 to its title. A window of its own is dragged by the system, so it docks by its Dock button or menu, not by being dropped on
 a zone.
 
+A floating view that isn't the active one becomes it at a press, a wheel notch or a pinch over its drawing, and that press or
+notch then acts in it as in the active view (`BimApp::wake_floating`, `Canvas::wake`): a view on another screen is seldom
+the active one when the hand comes to it, and its first click or notch used to be spent on making it so. Its widget is a
+frame too new to have been hit by that press, so the canvas takes it itself in the frame it woke (`Canvas::woken`, in `track`,
+`navigate` and the 3D view's input). The pointer only passing over it leaves the active view, and the tool in hand, as they
+are. A view docked beside the active one still takes its first click to become active.
+
+Inside a window of its own the code runs in that window's pass of the one egui context: a call that takes the context's
+lock (`ctx.viewport_id()`, `ctx.input`, `ctx.content_rect()`) must never be made inside another one's closure
+(`ctx.data_mut(|d| …)`), or the window waits on itself for good. A dialog's room did that, and every dialog in a window of
+its own froze the app on its first frame. The tests reach these windows as eframe does (`tests/own_windows.rs`):
+`own_windows` turns embedding off and installs an immediate-viewport renderer that runs each window's pass inside the main
+one's, with events sent to a window by its title or viewport; a lock taken twice fails a debug build after 10 s.
+
 A working aid is drawn over a plan's or a ceiling plan's canvas, in `canvas()` right after the drawing: the view's name in the
 bottom left corner (`BimApp::corner_name`, over the view control bar where that floats over the corner, `bar_cover`; a ceiling plan's
 reads `Level 1 (Ceiling Plan)`, as an image's does). It is the window's alone: `render::draw` hasn't it, so no PNG, sheet or

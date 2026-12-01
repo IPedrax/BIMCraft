@@ -157,7 +157,9 @@ impl Modal {
         let mut content = Some(content);
         let (close, measured) = ctx.show_viewport_immediate(id, builder, |ui, _| {
             let ctx = ui.ctx().clone();
-            ctx.data_mut(|d| d.insert_temp(Id::new((ROOM, ctx.viewport_id())), room));
+            // The viewport asked outside `data_mut`: the context's lock is held there, and asking for it again never returns.
+            let here = ctx.viewport_id();
+            ctx.data_mut(|d| d.insert_temp(Id::new((ROOM, here)), room));
             let all = ui.max_rect();
             ui.painter().rect_filled(all, 0.0, ctx.global_style().visuals.window_fill);
             ui.painter().rect_stroke(all, 0.0, Stroke::new(1.0, pal().border), egui::StrokeKind::Inside);
@@ -190,7 +192,8 @@ impl Modal {
 /// The room a dialog has: the main window's, also for a dialog in a window of its own, whose window is only as big as what it
 /// holds.
 fn room(ctx: &Context) -> Vec2 {
-    ctx.data(|d| d.get_temp::<Vec2>(Id::new((ROOM, ctx.viewport_id())))).unwrap_or(ctx.content_rect().size())
+    let here = ctx.viewport_id();
+    ctx.data(|d| d.get_temp::<Vec2>(Id::new((ROOM, here)))).unwrap_or_else(|| ctx.content_rect().size())
 }
 
 pub(crate) struct Response<R> {
