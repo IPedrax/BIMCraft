@@ -65,6 +65,22 @@ would: a compound element's layer lines, an opening's jambs and glass, a stair's
 holds only the categories set apart from `styles::default_of` (which draws as before: cut pen 10, seen pen 4). What's next on this
 foundation: annotation categories' object styles and subcategories, viewports as windows onto their views, and printing.
 
+**Technical standards.** A project follows a built-in standard (NBR, ISO, ANSI, EU, JIS: `standards.rs`,
+`TechnicalStandard`), one of its own (`Model.standards`, a `StandardDefinition`), or none, which means ISO. A built-in standard is
+a preset of the code and is read-only in a project: its line weights, object styles, sheet margins and title block, and the level
+heads and spot elevations it owns (`level_types`, `spot_elevation_types`, the types of `elevation_types.rs`) can only be changed in
+a copy of the project's. `custom_standard` makes that copy (`like` a built-in or another copy of the project's), and Duplicate starts
+it from what the project draws now (`from_project`), so switching to it changes no drawing. Its own copy is edited whole: name, region,
+references, description, projection, default units, sheet margins, pens, object styles, dimension style, and its own level heads and
+spot elevations; the generic commands (`line_weights`, `object_styles`, `level_type`, `spot_elevation_type`) write to both the project
+and the active copy. Applying a standard (`standard {set}`) copies its values into the project by `adapt_line_weights`,
+`adapt_object_styles`, `adapt_units` and `adapt_annotation_types` (the last on by default, and in `adapt_all`). Sheet margins are read
+from the active definition at drawing time (`Model::standard_margins`), so a copy's own margins are its sheets'. A project's values
+that differ from its standard are shown (`Model::standard_differs`) and are never repaired on opening. Projection and dimension style
+are descriptive in this version; making dimensions follow them is a later step. A standard of the project's is a library entry
+(`Kind::Standard`), so it travels with the project and a template and is named by GUID in a file; the old `"standard": "nbr"` reads
+as the built-in one, and FORMAT does not change.
+
 Doors > Opening and Windows > Opening (`dooropening`, `windowopening`, rows of `graphics::SUBCATEGORIES`) are what Revit draws a
 door's swing and a window's opening lines in: a family symbol names its subcategory (`subcategory: "Opening"`, the English name,
 checked against its category's by `Family::check`), and a door of the project's own type draws its swing there too. The starter

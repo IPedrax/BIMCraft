@@ -771,6 +771,17 @@ fill pattern's families are open they share the room with the list, half each. L
 note at the least window and asks that every button lie inside it. The room is worked out from the heights of the rows, not measured after layout, so a label that wraps
 in a language with long words can take a row or two more than it reserved: the dialog then scrolls a little instead of fitting exactly.
 
+Manage > Technical Standards (`standards.rs`) shows a built-in standard (NBR, ISO, ANSI, EU, JIS) as a preset that is read-only: its
+tabs say what it sets, the badge says `Built-in — read-only`, and Duplicate… makes a copy of the project's, either from the preset or
+from what the project draws now (Start from the project's current settings), and switches to it. A standard of the project's is
+edited in the same tabs: Overview (region, governing body, references, description, projection, default units), Line Weights, Sheets &
+Margins, Object Styles, and Dimensions & Annotations, with Save, Rename and Delete. A banner says when the project's values differ from
+the standard and offers Save as my standard (a copy of the drawing) or Adopt the standard. Line Weights, Object Styles, and the Spot
+Elevation and Level Type Properties dialogs follow the same rule: under a built-in standard their fields are read-only and a
+Duplicate Standard… button makes the copy; under one of the project's they edit it. Project units are never locked. The dialog applies a
+standard with Adapt Line Weights, Adapt Object Styles, Adapt Project Units and Adapt Level and Spot Types (on by default), as one
+undo step; changing the standard's fields saves into the project too.
+
 The window is on one project, the `uid` of the model it was built on (`BimApp::project`): a model of another `uid` in the session's place (a script's or an embedder's
 New or Open; the control port turns an agent's away, `bridge::REFUSED`) starts the window over (`reopened`), so a sketch or a dialog's draft of the old project cannot be
 finished into the new one, and gives the new project a recovery copy of its own (`autosave_document`). The replaced project's own recovery copy is not asked about: it stays until the new project's first snapshot is written and is deleted then (`select_destination` retires it, `cleanup_retired_autosaves` removes it), where the old code wrote the new project over it; File > New asks about unsaved changes first and then retires the copy at once, and a copy found on disk and not yet answered (a candidate in the Recover dialog) is never deleted this way. Hover and selection are drawn in the canvas's palette, not the interface's (`canvas_pal`): on a light canvas inside a dark interface the dark palette's
