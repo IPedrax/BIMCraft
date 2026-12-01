@@ -210,6 +210,15 @@ the desktop wires it in slice 3.
   filled a slow guest's queue in seconds while a big message went out ahead of them, and the host's next message dropped it;
   now only a guest that won't take the model's changes fills its queue. The host's own presence goes the same way
   (`Host::present`), and a guest's (`Guest::present`), so pointers never pile up behind a guest's import either.
+- **Settings travel as what changed** (slice 9). A command that changes a setting (a type, a material, a line style, the
+  units, a phase) sends `Delta::Settings`: the elements it changed, as `Delta::Elements` has them, and each of the model's
+  settings that changed, whole, by its name in a file. The rest stays where it is: a type's colour no longer sends the project's
+  pictures, scans, PDFs and drawings to every guest. A guest reads them through the model's own reading of a file's fields
+  (`Model`'s serde, as strictly), puts only those in its copy and checks the whole of it, since a setting reaches every element;
+  a name that is no setting's, or another project's uid, is refused and the whole model asked for. A linked model that changed
+  comes as a file holds it, one gone as null. The settings are listed once (`settings!` in `cowork.rs`) beside what isn't
+  one, so a field added to `Model` fails to build until it is listed. Only another project or another format goes whole.
+  Within a setting the whole of it travels (every type when one changed); heavy settings by entry, and by hash, are slice 10.
 
 ## Not built yet
 

@@ -52,6 +52,12 @@ fn a_copy_fed_only_deltas_stays_the_hosts_model() {
         ("redo", json!({}), true),
         ("delete", json!({"ids": [w]}), true),
         ("undo", json!({"count": 2}), true),
+        ("material", json!({"name": "Co-Work Brick", "color": "#aa3311"}), false),
+        ("line_style", json!({"name": "Co-Work Line", "pen": 3, "color": "#118833"}), false),
+        ("units", json!({"length": "m", "decimals": 2}), false),
+        ("phase", json!({"name": "Co-Work Phase"}), false),
+        ("undo", json!({}), false),
+        ("redo", json!({}), false),
     ];
     for (cmd, params, only_elements) in steps {
         let before = Arc::clone(&host.model);
@@ -60,12 +66,77 @@ fn a_copy_fed_only_deltas_stays_the_hosts_model() {
         if only_elements {
             assert!(matches!(d, Delta::Elements { .. }), "{cmd} changed only elements, so only they travel");
         } else {
-            assert!(matches!(d, Delta::Whole { .. }), "{cmd} changed a type, so the whole model travels");
+            // Only what changed of the settings travels with the elements, never the whole model.
+            assert!(matches!(d, Delta::Settings { .. }), "{cmd} changed a setting: it travels as what changed, not {d:?}");
         }
         // Over the wire, as JSON.
         let d: Delta = serde_json::from_str(&serde_json::to_string(&d).unwrap()).unwrap();
         copy = apply(&copy, &d).unwrap_or_else(|e| panic!("{cmd}: {e}"));
         assert_eq!(json_of(&copy), json_of(&host.model), "after {cmd} {params}, the copy is the host's model");
+    }
+}
+
+#[test]
+fn a_settings_change_carries_only_what_changed_never_the_heavy_rest() {
+    // A type's change sent the whole model again, a project's pictures, scans, PDFs and drawings with it, to every guest.
+    let mut host = house();
+    let mut copy = (*host.model).clone();
+    let before = Arc::clone(&host.model);
+    host.execute("type", &json!({"category": "wall", "name": "Co-Work 150", "thickness": 150})).unwrap();
+    let d = delta(&before, &host.model).unwrap();
+    let Delta::Settings { settings, links, .. } = &d else { panic!("a settings delta, not {d:?}") };
+    let mut sent: Vec<&str> = settings.keys().map(String::as_str).collect();
+    sent.sort_unstable();
+    assert_eq!(sent, ["library", "types"], "the types changed, and the library that names them: nothing else travels");
+    assert!(links.is_empty());
+    let wire = serde_json::to_string(&d).unwrap();
+    let all = serde_json::to_string(&whole(&host.model).unwrap()).unwrap();
+    assert!(wire.len() * 3 < all.len(), "{} bytes for a type, of {} for the whole model", wire.len(), all.len());
+    copy = apply(&copy, &serde_json::from_str(&wire).unwrap()).unwrap();
+    assert_eq!(json_of(&copy), json_of(&host.model));
+}
+
+#[test]
+fn a_group_edited_reaches_the_copy_as_its_settings_with_its_members_parts() {
+    // A group's members are parts of the library, which a settings delta's library didn't index: the copy refused it.
+    let mut host = house();
+    let mut copy = (*host.model).clone();
+    let w = host.model.next_id;
+    step(&mut host, &mut copy, "wall", json!({"points": [[0, 40000], [6000, 40000]]}));
+    let g = step(&mut host, &mut copy, "create_group", json!({"ids": [w]}))["id"].clone();
+    step(&mut host, &mut copy, "edit_group", json!({"id": g}));
+    step(&mut host, &mut copy, "move", json!({"ids": [w], "by": [0, 500]}));
+    step(&mut host, &mut copy, "finish_group", json!({}));
+    step(&mut host, &mut copy, "undo", json!({}));
+}
+
+/// `cmd` run on the host, and the copy fed its delta through JSON: the host's model after.
+fn step(host: &mut Session, copy: &mut Model, cmd: &str, params: Value) -> Value {
+    let before = Arc::clone(&host.model);
+    let got = host.execute(cmd, &params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
+    let d = delta(&before, &host.model).unwrap();
+    let d: Delta = serde_json::from_str(&serde_json::to_string(&d).unwrap()).unwrap();
+    *copy = apply(copy, &d).unwrap_or_else(|e| panic!("{cmd}: {e}"));
+    assert_eq!(json_of(copy), json_of(&host.model), "after {cmd}, the copy is the host's model");
+    got
+}
+
+#[test]
+fn a_settings_delta_that_does_not_fit_never_changes_the_copy() {
+    let host = house();
+    let copy = (*host.model).clone();
+    let bad = |settings: Value| -> Delta {
+        let settings = settings.as_object().unwrap().clone();
+        Delta::Settings { next_id: copy.next_id, put: vec![], gone: vec![], settings, links: Default::default() }
+    };
+    for (d, why) in [
+        (bad(json!({"nonsense": 1})), "nonsense"),
+        (bad(json!({"units": "furlongs"})), "units"),
+        (bad(json!({"elements": {}})), "elements"),
+        (bad(json!({"uid": 7})), "uid"),
+    ] {
+        let e = apply(&copy, &d).err().unwrap_or_else(|| panic!("{why} must be refused"));
+        assert!(!e.is_empty(), "{why}");
     }
 }
 

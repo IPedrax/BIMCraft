@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::engine::{REPLACES, Session, find, touches_files};
 use crate::ids::{Changed, Guid, LINKED};
@@ -23,10 +23,67 @@ pub const LOOK: &str = "the host lets guests only look: the host lets them edit 
 pub enum Delta {
     /// Only elements changed: each one as it is now, each id gone, and the id the next element will get.
     Elements { next_id: Id, put: Vec<Put>, gone: Vec<Id> },
-    /// Something besides the elements changed (a type, a material, a setting): the whole model, as a file holds it, and the
-    /// models its links read, by their paths, which a file never holds and a guest's disk hasn't.
+    /// Elements and settings changed (a type, a material, a line style, the units): the elements as in `Elements`, and each of
+    /// the model's settings that changed, whole, by its name in a file, as the model holds it in memory (library entries by
+    /// name). The rest, a project's pictures, scans, PDFs and drawings among it, stays where it is. A linked model that changed
+    /// comes as a file holds it, by its path, and one gone as null.
+    Settings {
+        next_id: Id,
+        put: Vec<Put>,
+        gone: Vec<Id>,
+        settings: Map<String, Value>,
+        #[serde(default)]
+        links: BTreeMap<String, Option<String>>,
+    },
+    /// Another project, or another format of one: the whole model, as a file holds it, and the models its links read, by their
+    /// paths, which a file never holds and a guest's disk hasn't.
     Whole { model: String, links: BTreeMap<String, String> },
 }
+
+/// The model's settings: every field of [`Model`] but the elements, what the engine works out, and what a file of #386 held
+/// (`building_code`, `stair_rules`, `building_codes`, read into `codes`, never written). Each is compared, sent whole when it
+/// changed, and taken in by its name. A field added to `Model` fails to build here until it is listed, as a setting or not.
+macro_rules! settings {
+    ([$($f:ident),* $(,)?], not [$($n:ident),* $(,)?]) => {
+        /// The settings that differ between `before` and `after`, each as `after` has it.
+        fn changed_settings(before: &Model, after: &Model) -> Result<Map<String, Value>, String> {
+            let mut out = Map::new();
+            $(
+                if before.$f != after.$f {
+                    out.insert(stringify!($f).into(), serde_json::to_value(&after.$f).map_err(|e| e.to_string())?);
+                }
+            )*
+            Ok(out)
+        }
+
+        /// Whether `name` is a setting's.
+        fn is_setting(name: &str) -> bool {
+            matches!(name, $(stringify!($f))|*)
+        }
+
+        /// `from`'s settings named in `names` put in `m`.
+        fn take_settings(m: &mut Model, from: Model, names: &Map<String, Value>) {
+            let Model { $($f,)* $($n: _,)* } = from;
+            $(
+                if names.contains_key(stringify!($f)) {
+                    m.$f = $f;
+                }
+            )*
+        }
+    };
+}
+
+settings!(
+    [
+        format, name, uid, units, decimals, language, room_area, halftone, types, materials, images, pdfs, clouds, cads,
+        families, parameters, dictionaries, parameter_map, classification, view_filters, view_templates, phases, phase_filters,
+        phase_overrides, option_sets, line_weights, standard, codes, object_styles, line_patterns, line_styles, fill_patterns,
+        region_types, text_types, dimension_types, spot_coordinate_types, grid_types, detail_groups, model_groups, title_blocks,
+        title_values, reinforcement, print_sets, publish_sets, voltages, distribution_systems, wire_types, georeference,
+        spatial_guids, pinned, demand_factors, coordinates, library,
+    ],
+    not [next_id, building_code, stair_rules, building_codes, elements, loaded, derived, code_cache]
+);
 
 /// Where a guest's window runs a command.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,7 +136,30 @@ pub struct Put {
 /// What changed from `before` to `after`, for a copy that has `before`: the elements alone when nothing else changed, else the
 /// whole model.
 pub fn delta(before: &Model, after: &Model) -> Result<Delta, String> {
-    let Changed::Ids(ids) = after.changed_since(before) else { return whole(after) };
+    let ids = match after.changed_since(before) {
+        Changed::Ids(ids) => ids,
+        // Another project, or another format, goes whole.
+        Changed::All if before.uid != after.uid || before.format != after.format => return whole(after),
+        // The settings changed, or the elements can't say what (they compare each then).
+        Changed::All => after.diff(before).0,
+    };
+    let (put, gone) = changed_elements(before, after, ids);
+    let settings = changed_settings(before, after)?;
+    let mut links = BTreeMap::new();
+    for (path, l) in &after.loaded {
+        if before.loaded.get(path).is_none_or(|b| !Arc::ptr_eq(b, l) && b != l) {
+            links.insert(path.clone(), Some(l.to_json()?));
+        }
+    }
+    links.extend(before.loaded.keys().filter(|p| !after.loaded.contains_key(*p)).map(|p| (p.clone(), None)));
+    if settings.is_empty() && links.is_empty() {
+        return Ok(Delta::Elements { next_id: after.next_id, put, gone });
+    }
+    Ok(Delta::Settings { next_id: after.next_id, put, gone, settings, links })
+}
+
+/// Each element of `ids` as `after` has it, and each gone.
+fn changed_elements(before: &Model, after: &Model, ids: std::collections::BTreeSet<Id>) -> (Vec<Put>, Vec<Id>) {
     let (mut put, mut gone) = (Vec::new(), Vec::new());
     for id in ids {
         match (after.elements.get(id), after.elements.guid(id)) {
@@ -93,7 +173,7 @@ pub fn delta(before: &Model, after: &Model) -> Result<Delta, String> {
             _ => {}
         }
     }
-    Ok(Delta::Elements { next_id: after.next_id, put, gone })
+    (put, gone)
 }
 
 /// `copy` with `delta` taken in, checked as a command's model is; an error, and `copy` as it was, when the delta doesn't fit it.
@@ -123,8 +203,67 @@ pub fn apply(copy: &Model, delta: &Delta) -> Result<Model, String> {
             return Ok(m);
         }
         Delta::Elements { next_id, put, gone } => (*next_id, put, gone),
+        Delta::Settings { next_id, put, gone, settings, links } => {
+            let mut m = copy.clone();
+            put_settings(&mut m, settings, links)?;
+            let mut m = put_elements(m, *next_id, put, gone)?;
+            // A library read holds its entries, not the index of the parts the model's settings and elements hold (a group's
+            // members, a type's layers), which a setting's change moves without changing an entry: it is made again from them, as
+            // a file's read makes it. The entries and the parts' ids are the host's, so none is given anew.
+            m.sync_library();
+            // What a setting changes reaches every element (a type's thickness, the units): all of it is checked.
+            m.check()?;
+            return Ok(m);
+        }
     };
-    let mut m = copy.clone();
+    let m = put_elements(copy.clone(), next_id, put, gone)?;
+    m.check_changed(copy)?;
+    Ok(m)
+}
+
+/// The settings of a [`Delta::Settings`] put in `m`: read through the model's own reading of a file's fields, so each is read
+/// as strictly, and only the settings named.
+fn put_settings(m: &mut Model, settings: &Map<String, Value>, links: &BTreeMap<String, Option<String>>) -> Result<(), String> {
+    if let Some(k) = settings.keys().find(|k| !is_setting(k)) {
+        return Err(format!("`{k}` isn't a setting of a model: ask for the whole model"));
+    }
+    if settings.get("uid").is_some_and(|u| u.as_u64() != Some(m.uid)) || settings.contains_key("format") {
+        return Err("another project, or another format of it, comes whole: ask for the whole model".into());
+    }
+    // What a model can't be read without, as the copy has it, and the settings over it.
+    let mut patch = Map::new();
+    patch.insert("name".into(), Value::from(m.name.clone()));
+    patch.insert("uid".into(), Value::from(m.uid));
+    patch.insert("next_id".into(), Value::from(m.next_id));
+    patch.insert("elements".into(), Value::Object(Map::new()));
+    if !settings.contains_key("types") {
+        patch.insert("types".into(), serde_json::to_value(&m.types).map_err(|e| e.to_string())?);
+    }
+    patch.extend(settings.iter().map(|(k, v)| (k.clone(), v.clone())));
+    let read = Model::deserialize(Value::Object(patch)).map_err(|e| format!("the host's settings don't read: {e}"))?;
+    take_settings(m, read, settings);
+    for (path, text) in links {
+        match text {
+            Some(text) => {
+                let budget = crate::memory::Budget::start(text.len() as u64, crate::memory::PROJECT)
+                    .map_err(|e| format!("the link {path}: {e}"))?
+                    .unwrap_or_else(crate::memory::Budget::none);
+                let (l, left_out) = Model::read_within(text, &budget).map_err(|e| format!("the link {path}: {e}"))?;
+                if !left_out.is_empty() {
+                    return Err(format!("the link {path} holds what this version doesn't know: {}", left_out.join(", ")));
+                }
+                m.loaded.insert(path.clone(), Arc::new(l));
+            }
+            None => {
+                m.loaded.remove(path);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `m` with the elements of a delta put in and taken out, and the next id it gives.
+fn put_elements(mut m: Model, next_id: Id, put: &[Put], gone: &[Id]) -> Result<Model, String> {
     for &id in gone {
         m.elements.remove(id).ok_or_else(|| format!("element {id} is gone, but this copy never had it: ask for the whole model"))?;
     }
@@ -138,7 +277,6 @@ pub fn apply(copy: &Model, delta: &Delta) -> Result<Model, String> {
         return Err(format!("the next id, {next_id}, isn't past every element's and below {LINKED}: ask for the whole model"));
     }
     m.next_id = next_id;
-    m.check_changed(copy)?;
     Ok(m)
 }
 

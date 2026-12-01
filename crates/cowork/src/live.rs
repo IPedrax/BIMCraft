@@ -206,7 +206,7 @@ fn presence(v: &Value) -> Option<Presence> {
 /// The elements a delta put, to light: none for a whole model.
 fn put(d: &Delta) -> Vec<Id> {
     match d {
-        Delta::Elements { put, .. } => put.iter().map(|p| p.id).collect(),
+        Delta::Elements { put, .. } | Delta::Settings { put, .. } => put.iter().map(|p| p.id).collect(),
         Delta::Whole { .. } => Vec::new(),
     }
 }
@@ -436,7 +436,7 @@ impl Hosting {
         let d = cowork::whole(&session.model)?;
         let size = match &d {
             Delta::Whole { model, links } => model.len() + links.values().map(String::len).sum::<usize>(),
-            Delta::Elements { .. } => 0,
+            Delta::Elements { .. } | Delta::Settings { .. } => 0,
         };
         Budget::start(size as u64, 2).map_err(|e| format!("the project couldn't go to a guest: {e}"))?;
         Ok(wire::packed(&json!({"op": op, "host": self.name, "seq": self.seq, "delta": d})))
