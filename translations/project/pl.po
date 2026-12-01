@@ -69,7 +69,7 @@ msgstr "Kategoria"
 msgid "Ceiling Luminaire"
 msgstr "Oprawa sufitowa"
 
-#: crates/core/src/render.rs:4485
+#: crates/core/src/render.rs:4490
 msgid "Ceiling Plan"
 msgstr "Rzut sufitów"
 
@@ -152,8 +152,8 @@ msgstr "Kreskowanie krzyżowe"
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:5772
-#: crates/core/src/render.rs:6218
+#: crates/core/src/render.rs:5777
+#: crates/core/src/render.rs:6223
 msgid "DN"
 msgstr "W DÓŁ"
 
@@ -571,7 +571,7 @@ msgstr "Metal"
 msgid "Mounting Height"
 msgstr "Wysokość montażu"
 
-#: crates/core/src/render.rs:4218
+#: crates/core/src/render.rs:4223
 msgid "NOT ENCLOSED"
 msgstr "NIEZAMKNIĘTY OBSZAR"
 
@@ -699,7 +699,7 @@ msgstr ""
 msgid "Property Line"
 msgstr ""
 
-#: crates/core/src/render.rs:4218
+#: crates/core/src/render.rs:4223
 msgid "REDUNDANT"
 msgstr "NADMIAROWE"
 
@@ -989,8 +989,8 @@ msgstr ""
 msgid "Type"
 msgstr "Typ"
 
-#: crates/core/src/render.rs:5772
-#: crates/core/src/render.rs:6218
+#: crates/core/src/render.rs:5777
+#: crates/core/src/render.rs:6223
 msgid "UP"
 msgstr "W GÓRĘ"
 
