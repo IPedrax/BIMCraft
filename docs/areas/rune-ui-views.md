@@ -398,3 +398,18 @@ and a host listens on 0.0.0.0 and the session port and is visible on the network
 hook on the window's close, which this window does not have. Joining is refused when the project has had edits since it came in (this window has no saved flag, so a step in the history is a change).
 Pointers on sheets, the list of Undo and Redo as each person's, and lighting what a refused undo names are egui's and not here. A PyAddins script a guest plays runs on its read-only copy (`discipline::Host::poll_run`) and is refused, not sent to the host; the Assistant's tools (`app/assistant.rs`, `chat.stop` and `chat.poll(&mut self.session, ..)`) do the same, and the funnel's test cannot see either of them (it looks for `self.session.execute(`, `transaction(`, `script_atomic(` and `script(` only).
 
+## 12. Round 6: the shared chat, the seams the merge left (`app/cowork/ai.rs`, `cowork/ai.rs`, `ui/assistant.rs`, `app/orbit_camera.rs`, `app.rs`)
+
+**Joined:** the shared AI chat (section 11 says how). **The funnel:** egui's PyAddins and Assistant run by `bridge::run` and `Chat::poll` on the window's session too (`pyaddins.rs`, `assistant.rs` there), so a
+host's pump relays what they changed and a guest's script is refused on its copy; Rune does the same, and `the_ways_around_the_funnel_are_the_two_the_hosts_pump_relays_and_no_other` and
+`what_the_host_changes_on_its_session_by_those_ways_reaches_its_guests...` pin it. **The camera kept** is a step named Camera in the history; egui's model it changes counts as its dirty flag and is saved
+with the project, and here the join guard counts the steps that are not named Camera (this window has no saved flag). **`open_path`** runs `open` through `exec` and not `run`, which settled before the
+old project's state was forgotten. **With a dialog open,** shortcuts and Escape do not reach the plan or the 3D grips, which is what egui does (`keys_taken`: the window's shortcuts wait, Escape is the
+dialog's); a test pins it, and nothing was changed.
+
+**Not done:** the level and window grips. In a section egui draws the selected level's two ends (`render::level_ends`, a whole-model `SectionWork` the worker result carries) and a drag moves its elevation
+(`modify` with `elevation`); the core has both, so it is this window's to build: the section thread's frame would carry the ends, the canvas would draw and hit them, and a release would run one `modify`.
+A window has no handles in the core (`handles::of` is for walls and columns), and sliding a window on its wall is `move` along it. Neither was begun. Still left from section 9 and 10: Linked 3D View, the faces of
+the section box typed in Properties, the snaps a plan lends a dragged end, the ViewCube, Dimension, Detail Line and Trim of a section's drawing tools (Rune's palette has neither of the first two), Unhide Elements and
+Category, Override Graphics by Element, Graphic Display Options and Thin Lines, a pointer lock in Fly Mode, and the Compositor pass and docking, which wait for a measurement run.
+

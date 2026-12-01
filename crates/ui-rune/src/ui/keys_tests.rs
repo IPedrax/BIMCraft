@@ -132,3 +132,24 @@ fn ctrl_s_saves_through_the_dialog_a_project_with_no_file_asks_for_and_ctrl_o_as
     rt.resolve_file_dialog(None).expect("a cancelled dialog");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn with_a_dialog_open_the_windows_shortcuts_wait_and_escape_is_the_dialogs_as_egui_has_it() {
+    // egui's `keys_taken`: a dialog, Find or a menu has the keys and the window's shortcuts wait; Escape closes the dialog and is nothing of the
+    // plan's or the 3D view's while it is open. This window decided the same, and what a press held on the canvas does is the pointer's.
+    let mut rt = window();
+    type_letters(&mut rt, "WA");
+    assert_eq!(rt.state.tool, Some("wall"));
+    rt.update(|s, _| s.toggle_find());
+    for _ in 0..3 {
+        rt.frame(0.0);
+    }
+    assert!(rt.state.dialogs.any());
+    type_letters(&mut rt, "MD");
+    assert!(rt.state.letters.is_empty() && rt.state.tool == Some("wall"), "no shortcut waits or runs: the letters are the dialog's");
+    press(&mut rt, Key::Escape, Mods::default());
+    assert_eq!(rt.state.tool, Some("wall"), "Escape is the dialog's while it is open: the tool is still in hand");
+    rt.update(|s, _| s.close_dialogs());
+    press(&mut rt, Key::Escape, Mods::default());
+    assert_eq!(rt.state.tool, None, "the dialog gone, Escape is the plan's again");
+}
