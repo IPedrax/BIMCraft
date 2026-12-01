@@ -1147,8 +1147,10 @@ fn curtain_plan(d: &mut Drawing, m: &Model, look: &Look, wall: &CurtainInPlan, r
         };
         let r = ring(p, s);
         let own = look.part(PartKind::Mullion);
-        let filled = own.cut.fill.map_or_else(|| look.cut_fill(id, POCHE), |[r, g, b]| Rgb(r, g, b));
-        d.fill(std::slice::from_ref(&r), if own.halftone { look.fade().apply(filled) } else { filled });
+        if !own.cut.no_fill.unwrap_or_else(|| look.no_fill(id, true)) {
+            let filled = own.cut.fill.map_or_else(|| look.cut_fill(id, POCHE), |[r, g, b]| Rgb(r, g, b));
+            d.fill(std::slice::from_ref(&r), if own.halftone { look.fade().apply(filled) } else { filled });
+        }
         ink(d, &r, PartKind::Mullion, true, true);
     }
 }
@@ -1630,7 +1632,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
             }
         }
         Element::Component(c) => {
-            component(&mut d, m, &m.component_pieces(c));
+            component(&mut d, m, &m.component_pieces(c), false);
             if d.detail != Detail::Coarse {
                 marks(&mut d, &m.component_marks(c));
             }
@@ -1638,12 +1640,12 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         // Drawn at its sill, where the cut plane would pass through it whatever the plan's cut is.
         Element::Door(o) | Element::Window(o) => {
             if let Some(w) = m.wall(o.host) {
-                opening(&mut d, m, e, o, w, m.own_base(w) + o.sill, true, &|_| false);
+                opening(&mut d, m, e, o, w, m.own_base(w) + o.sill, true, &|_| false, true);
             }
         }
-        Element::Stair(st) => stair(&mut d, m, st, st.level, &StairSubs::default()),
+        Element::Stair(st) => stair(&mut d, m, st, st.level, &StairSubs::default(), false),
         Element::Ramp(r) => {
-            ramp(&mut d, m, r, r.level);
+            ramp(&mut d, m, r, r.level, false);
         }
         Element::Railing(rl) => d.line(&stairs::railing(m, rl).into_iter().map(|(p, _)| p).collect::<Vec<_>>(), Pen::MEDIUM, INK, false),
         Element::RoomSeparator(rs) => d.line(&[rs.start, rs.end], Pen::PROJECTION, INK, false),
@@ -1651,7 +1653,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
             property_outline(&mut d, pl);
             property_label(&mut d, m, pl, &[]);
         }
-        Element::Roof(r) => roof(&mut d, m, id, r),
+        Element::Roof(r) => roof(&mut d, m, id, r, false),
         Element::Mass(ms) => d.dashed(&ms.boundary, Pen::MEDIUM, MASS, true),
         _ => {}
     }
@@ -3859,14 +3861,16 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
         let material = m.type_layers("floor", &f.type_name).first().and_then(|l| m.materials.get(&l.material));
         // The holes the voids of what is on its faces cut it with, where they are just under its top (T16b).
         let cut_by = slab_holes(m, id, crate::hosting::FaceRole::Top);
-        for (face, rise) in m.floor_slabs(f) {
-            for piece in less_holes(m.less_shafts(&face, rise).0, &cut_by) {
-                let replaced = override_patterns(&mut d, m, std::slice::from_ref(&piece), false, (f.pattern_origin, f.pattern_angle));
-                if !replaced
-                    && d.detail == Detail::Fine
-                    && let Some(x) = material
-                {
-                    material_surface(&mut d, m, x, &piece, FAINT, (f.pattern_origin, f.pattern_angle));
+        if !look.no_fill(id, false) {
+            for (face, rise) in m.floor_slabs(f) {
+                for piece in less_holes(m.less_shafts(&face, rise).0, &cut_by) {
+                    let replaced = override_patterns(&mut d, m, std::slice::from_ref(&piece), false, (f.pattern_origin, f.pattern_angle));
+                    if !replaced
+                        && d.detail == Detail::Fine
+                        && let Some(x) = material
+                    {
+                        material_surface(&mut d, m, x, &piece, FAINT, (f.pattern_origin, f.pattern_angle));
+                    }
                 }
             }
         }
@@ -3914,7 +3918,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
                 }
                 // Its forms the plan's Visibility Settings leave out (F8) aren't drawn, nor hide what is under them.
                 pieces.retain(|p| plan_draws(p, d.detail, range.cut));
-                component(&mut d, m, &pieces);
+                component(&mut d, m, &pieces, look.no_fill(id, false));
             }
         }
         // Its symbols are annotation of its level: in that level's plan and ceiling plan, whatever height its forms reach, at
@@ -3927,7 +3931,9 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
     // Walls and columns below the cut plane, as seen from it; past the bottom, faint.
     for (id, o, top) in seen_below(m, &elements, &range, &look, index).into_iter().filter(|_| !up) {
         d.owner = Some(id);
-        override_patterns(&mut d, m, std::slice::from_ref(&o), false, (P2(0.0, 0.0), 0.0));
+        if !look.no_fill(id, false) {
+            override_patterns(&mut d, m, std::slice::from_ref(&o), false, (P2(0.0, 0.0), 0.0));
+        }
         // Past the bottom, in the underlay: lightened with the rest of it.
         if range.under(top) {
             underlay.insert(id);
@@ -4037,14 +4043,14 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             &look,
             group
                 .into_iter()
-                .filter(|(id, _)| m.elements.get(*id).is_none_or(|e| m.column_holes(e).is_empty()))
+                .filter(|(id, _)| !look.no_fill(*id, true) && m.elements.get(*id).is_none_or(|e| m.column_holes(e).is_empty()))
                 .map(|(id, o)| (*id, o.clone())),
         ) {
             d.fill(&rings, color);
         }
     }
     // One fill per wall or column: in one even-odd fill, overlapping walls would cancel out.
-    for (id, o) in &outlines {
+    for (id, o) in outlines.iter().filter(|(id, _)| !look.no_fill(*id, true)) {
         d.owner = Some(*id);
         let rings: Vec<_> = std::iter::once(o.clone()).chain(m.elements.get(*id).map(|e| m.column_holes(e)).unwrap_or_default()).collect();
         // `fill` unions same-winding pieces. Subtract holes before filling so the
@@ -4057,8 +4063,14 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             d.fill(&pieces, POCHE);
         }
     }
-    let edges = cut_edges(&outlines, 1.0 / d.view.scale);
-    for (id, runs) in &edges {
+    let mut edges = cut_edges(&outlines, 1.0 / d.view.scale);
+    let past = 3.0 / d.view.scale;
+    let gaps = outlines.iter().any(|(id, _)| look.no_fill(*id, true)).then(|| outline_gaps(m, &elements, &look, range.cut, past));
+    for (id, runs) in &mut edges {
+        if let Some(gaps) = gaps.as_ref().and_then(|gaps| gaps.get(id)) {
+            let holes: Vec<_> = gaps.iter().map(Vec::as_slice).collect();
+            *runs = runs.iter().flat_map(|run| lines_outside_columns(run, &holes)).collect();
+        }
         d.owner = Some(*id);
         for run in runs {
             ink_cut(&mut d, run);
@@ -4084,7 +4096,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
     for (&id, e) in all() {
         let Element::Wall(w) = e else { continue };
         let layers = m.type_layers("wall", &w.type_name);
-        if layers.is_empty() || !m.spans(w, range.cut) || !shown(id) || d.detail == Detail::Coarse {
+        if layers.is_empty() || !m.spans(w, range.cut) || !shown(id) || d.detail == Detail::Coarse || look.no_fill(id, true) {
             continue;
         }
         d.owner = Some(id);
@@ -4130,7 +4142,8 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             && (shown(id) || m.elements.id(o.host).is_some_and(shown))
         {
             d.owner = Some(id);
-            opening(&mut d, m, e, o, w, range.cut, shown(id), &|sub| graphics.hides(sub));
+            let paint_gap = m.elements.id(o.host).is_none_or(|id| !look.no_fill(id, true));
+            opening(&mut d, m, e, o, w, range.cut, shown(id), &|sub| graphics.hides(sub), paint_gap);
             if shown(id) && !up {
                 opening_over(&mut d, m, e, o, w, &range);
             }
@@ -4143,8 +4156,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
         {
             for (by, voids) in m.hosted_voids(id) {
                 d.owner = Some(by).filter(|c| shown(*c));
-                let past = 3.0 / d.view.scale;
-                wall_voids(&mut d, &Axis::of(w), walls::faces_at(m, w, Some(range.cut)), past, &voids, range.cut);
+                wall_voids(&mut d, &Axis::of(w), walls::faces_at(m, w, Some(range.cut)), past, &voids, range.cut, !look.no_fill(id, true));
             }
         }
     }
@@ -4235,15 +4247,15 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             Element::Ceiling(c) if up => {
                 let z = m.elevation(c.level) + c.offset;
                 if range.cut < z && z <= range.top {
-                    ceiling(&mut d, m, id, c);
+                    ceiling(&mut d, m, id, c, look.no_fill(id, false));
                 }
             }
             _ if up => {}
             // A mass the plane passes through: its outline, dashed.
             Element::Mass(ms) if m.mass_cut_by(ms, range.cut) => d.dashed(&m.mass_outline(ms, range.cut), BY_CATEGORY, MASS, true),
-            Element::Stair(st) => stair(&mut d, m, st, level, &stair_subs),
+            Element::Stair(st) => stair(&mut d, m, st, level, &stair_subs, look.no_fill(id, false)),
             Element::Ramp(r) => {
-                if !ramp(&mut d, m, r, level) && ramp_below(&mut d, m, r, &range) {
+                if !ramp(&mut d, m, r, level, look.no_fill(id, false)) && ramp_below(&mut d, m, r, &range) {
                     let l = stairs::ramp(m, r);
                     let top =
                         l.runs.iter().map(|run| run.z.0.max(run.z.1)).chain(l.pads.iter().map(|p| p.z)).fold(f64::NEG_INFINITY, f64::max);
@@ -4275,6 +4287,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
                 }
                 let material = m.type_layers("toposolid", &t.type_name).first().and_then(|l| m.materials.get(&l.material));
                 if d.detail == Detail::Fine
+                    && !look.no_fill(id, false)
                     && let Some(x) = material
                 {
                     for (face, rise) in m.toposolid_slabs(t) {
@@ -4296,7 +4309,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
                 d.stroke(pts, BY_CATEGORY, INK, None, false);
             }
             Element::Roof(r) if r.level == level => {
-                roof(&mut d, m, id, r);
+                roof(&mut d, m, id, r, look.no_fill(id, false));
                 // Framed, its members' outlines, dashed, where the plan shows Roofs > Framing Lines.
                 if rafter_lines
                     && r.framing.is_some()
@@ -4323,7 +4336,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
                     if range.under(ridge) {
                         underlay.insert(id);
                     }
-                    roof(&mut d, m, id, r);
+                    roof(&mut d, m, id, r, look.no_fill(id, false));
                 } else if range.cut < eave && eave <= range.top {
                     for ring in std::iter::once(&m.roof_outline(r)).chain(&r.courtyards) {
                         let pts = ring.iter().map(|p| d.view.px(*p)).collect();
@@ -4536,8 +4549,8 @@ fn plan_draws(p: &crate::family::Piece, detail: Detail, cut: f64) -> bool {
 
 /// A component seen from above: each of its forms' outlines, but where a higher form covers it (a
 /// table's top over its legs).
-fn component(d: &mut Drawing, m: &Model, pieces: &[crate::family::Piece]) {
-    if pattern_style(d, false).is_some() {
+fn component(d: &mut Drawing, m: &Model, pieces: &[crate::family::Piece], no_fill: bool) {
+    if !no_fill && pattern_style(d, false).is_some() {
         for p in pieces {
             let own = p.holes.iter().fold(vec![p.outline.clone()], |rings, h| walls::minus(&rings, h));
             let visible = pieces.iter().filter(|q| q.top > p.top + 1e-6).fold(own, |rings, q| walls::minus(&rings, &q.outline));
@@ -5071,17 +5084,19 @@ fn hatching(d: &mut Drawing, ring: &[P2], pattern: Pattern, u: P2, color: Rgb, g
 
 /// A ceiling in its reflected ceiling plan: its outline and its openings', the holes shafts cut in
 /// it, and with a grid, its tiles: lines through its middle, a tile apart, stopping at the holes.
-fn ceiling(d: &mut Drawing, m: &Model, id: Id, c: &Ceiling) {
+fn ceiling(d: &mut Drawing, m: &Model, id: Id, c: &Ceiling, no_fill: bool) {
     let slabs = m.ceiling_slabs(c);
     // Its bottom layer's surface pattern, or the view's foreground and background.
     let material = m.type_layers("ceiling", &c.type_name).last().and_then(|l| m.materials.get(&l.material));
     // The holes the voids of what is on its faces cut it with, where they are just over its underside (T16b).
     let cut_by = slab_holes(m, id, crate::hosting::FaceRole::Bottom);
-    for (face, rise) in &slabs {
-        for piece in less_holes(m.less_shafts(face, *rise).0, &cut_by) {
-            let replaced = override_patterns(d, m, std::slice::from_ref(&piece), false, (P2(0.0, 0.0), 0.0));
-            if !replaced && let Some(x) = material {
-                material_surface(d, m, x, &piece, INK, (P2(0.0, 0.0), 0.0));
+    if !no_fill {
+        for (face, rise) in &slabs {
+            for piece in less_holes(m.less_shafts(face, *rise).0, &cut_by) {
+                let replaced = override_patterns(d, m, std::slice::from_ref(&piece), false, (P2(0.0, 0.0), 0.0));
+                if !replaced && let Some(x) = material {
+                    material_surface(d, m, x, &piece, INK, (P2(0.0, 0.0), 0.0));
+                }
             }
         }
     }
@@ -5089,7 +5104,7 @@ fn ceiling(d: &mut Drawing, m: &Model, id: Id, c: &Ceiling) {
         d.line(ring, BY_CATEGORY, INK, true);
     }
     holes(d, m, &slabs);
-    if pattern_style(d, false).is_some_and(|s| s.foreground.is_some()) {
+    if no_fill || pattern_style(d, false).is_some_and(|s| s.foreground.is_some()) {
         return;
     }
     let (Some(t), Some((lo, hi))) = (m.types.ceiling.get(&c.type_name), bounds(&c.boundary)) else { return };
@@ -5240,14 +5255,16 @@ fn quad(r: &[P2]) -> Option<[P2; 4]> {
 /// Where the cut plane at height `cut` passes through `voids` in a wall along `axis` with faces `ext` and `int` off it: the
 /// wall cleared there, inside its faces (and `past` beyond them, where the outlines' outer halves are), so a void deeper than
 /// the wall clears no more than the wall; its edges across the wall, the jambs.
-fn wall_voids(d: &mut Drawing, axis: &Axis, (ext, int): (f64, f64), past: f64, voids: &[Vec<[view3d::P3; 3]>], cut: f64) {
+fn wall_voids(d: &mut Drawing, axis: &Axis, (ext, int): (f64, f64), past: f64, voids: &[Vec<[view3d::P3; 3]>], cut: f64, paint_gap: bool) {
     let off = |q: P2| axis.project(q).1;
     for ring in voids.iter().flat_map(|v| view3d::level_slice(v, cut)) {
-        let clear = geom::clip(&geom::clip(&ring, |q| ext + past - off(q)), |q| off(q) - (int - past));
-        if clear.len() >= 3 {
-            d.fill(&[clear], PAPER);
+        if paint_gap {
+            let clear = void_gap(axis, (ext, int), past, &ring);
+            if clear.len() >= 3 {
+                d.fill(&[clear], PAPER);
+            }
         }
-        let inside = geom::clip(&geom::clip(&ring, |q| ext - off(q)), |q| off(q) - int);
+        let inside = void_gap(axis, (ext, int), 0.0, &ring);
         // An edge along a face is the face's; one across the wall, from face to face, is a jamb (F10: a ring whose jambs
         // ran straight from one face to the other lost them).
         let on = |q: P2, face: f64| (off(q) - face).abs() < 1e-6;
@@ -5381,17 +5398,65 @@ fn below_tris(tris: &[[view3d::P3; 3]], cut: f64) -> Vec<[view3d::P3; 3]> {
     out
 }
 
+fn void_gap(axis: &Axis, (ext, int): (f64, f64), past: f64, ring: &[P2]) -> Vec<P2> {
+    let off = |q: P2| axis.project(q).1;
+    geom::clip(&geom::clip(ring, |q| ext + past - off(q)), |q| off(q) - (int - past))
+}
+
+/// Clear a little past the faces, where the outlines' outer halves are; along an arc, an arc.
+fn opening_gap(axis: &Axis, (s0, s1): (f64, f64), (ext, int): (f64, f64), past: f64) -> Vec<P2> {
+    axis.points(s0, s1, int - past).into_iter().chain(axis.points(s1, s0, ext + past)).collect()
+}
+
+/// The gaps that must be cut out of their host's ink instead of painted over paper.
+fn outline_gaps(m: &Model, elements: &[(Id, &Element)], look: &Look, cut: f64, past: f64) -> std::collections::BTreeMap<Id, Vec<Vec<P2>>> {
+    let mut gaps = std::collections::BTreeMap::<Id, Vec<Vec<P2>>>::new();
+    for &(id, e) in elements {
+        let (host, wall, voids) = match e {
+            Element::Door(o) | Element::Window(o) => {
+                let Some(host) = m.elements.id(o.host).filter(|id| look.no_fill(*id, true)) else { continue };
+                let Some(w) = m.wall(o.host).filter(|w| m.spans(w, cut)) else { continue };
+                let Some(h) = m.opening_hole(e, cut) else { continue };
+                let voids = if o.family.is_some() { m.opening_voids(e) } else { Vec::new() };
+                if voids.is_empty() {
+                    let gap = opening_gap(&Axis::of(w), (h.s0, h.s1), walls::faces_at(m, w, Some(cut)), past);
+                    gaps.entry(host).or_default().extend(walls::convex_pieces(&gap));
+                }
+                (host, w, voids)
+            }
+            Element::Wall(w) if look.no_fill(id, true) && look.shows(id) && m.spans(w, cut) => {
+                (id, w, m.hosted_voids(id).into_iter().flat_map(|(_, voids)| voids).collect())
+            }
+            _ => continue,
+        };
+        let axis = Axis::of(wall);
+        let faces = walls::faces_at(m, wall, Some(cut));
+        for ring in voids.iter().flat_map(|v| view3d::level_slice(v, cut)) {
+            gaps.entry(host).or_default().extend(walls::convex_pieces(&void_gap(&axis, faces, past, &ring)));
+        }
+    }
+    gaps
+}
+
 /// A door or window the cut plane at height `cut` passes through: a gap in the wall, jambs, and
 /// a leaf with its swing, or glass.
 #[allow(clippy::too_many_arguments)]
-fn opening(d: &mut Drawing, m: &Model, e: &Element, o: &Opening, w: &Wall, cut: f64, shown: bool, hides: &dyn Fn(&str) -> bool) {
+fn opening(
+    d: &mut Drawing,
+    m: &Model,
+    e: &Element,
+    o: &Opening,
+    w: &Wall,
+    cut: f64,
+    shown: bool,
+    hides: &dyn Fn(&str) -> bool,
+    paint_gap: bool,
+) {
     let Some(h) = m.opening_hole(e, cut) else { return };
     // A slanted wall's faces where the plane cuts it.
     let (axis, (ext, int)) = (Axis::of(w), walls::faces_at(m, w, Some(cut)));
     let (s0, s1) = (h.s0, h.s1);
-    // Clear a little past the faces too, where the outlines' outer halves are; along an arc, an arc.
     let past = 3.0 / d.view.scale;
-    let gap: Vec<P2> = axis.points(s0, s1, int - past).into_iter().chain(axis.points(s1, s0, ext + past)).collect();
     // The opening is the wall's: a hidden door or window leaves it, outlined, owned by no one.
     let owner = d.owner;
     if !shown {
@@ -5401,12 +5466,14 @@ fn opening(d: &mut Drawing, m: &Model, e: &Element, o: &Opening, w: &Wall, cut: 
     // than the wall clears no more than the wall), its edges across the wall the jambs.
     let voids = if o.family.is_some() { m.opening_voids(e) } else { Vec::new() };
     if voids.is_empty() {
-        d.fill(&[gap], PAPER);
+        if paint_gap {
+            d.fill(&[opening_gap(&axis, (s0, s1), (ext, int), past)], PAPER);
+        }
         for s in [s0, s1] {
             d.line(&[axis.at(s, int), axis.at(s, ext)], Pen::HEAVY, INK, false);
         }
     } else {
-        wall_voids(d, &axis, (ext, int), past, &voids, cut);
+        wall_voids(d, &axis, (ext, int), past, &voids, cut, paint_gap);
     }
     d.own(owner);
     if !shown {
@@ -5625,7 +5692,7 @@ impl StairSubs {
 /// its walk line marked UP. On the level it climbs to: all of it, the walk line marked DN. On the level below it:
 /// nothing, unless its type shows it there. On a level a multistorey stair passes, both the storey that climbs from it
 /// and the one that comes up to it from below.
-fn stair(d: &mut Drawing, m: &Model, st: &Stair, level: impl Key, subs: &StairSubs) {
+fn stair(d: &mut Drawing, m: &Model, st: &Stair, level: impl Key, subs: &StairSubs, no_fill: bool) {
     use crate::graphics::StairPart as P;
     let level = m.guid(level);
     let storeys = stairs::storeys(m, st);
@@ -5658,7 +5725,7 @@ fn stair(d: &mut Drawing, m: &Model, st: &Stair, level: impl Key, subs: &StairSu
             mark,
             full: kind.and_then(|t| style(Some(&t.line_visible), crate::lines::MEDIUM)),
             hidden: style(kind.map(|t| &t.line_hidden), crate::lines::HIDDEN),
-            fill: kind.and_then(|t| m.fill_patterns.get(&t.fill)),
+            fill: kind.filter(|_| !no_fill).and_then(|t| m.fill_patterns.get(&t.fill)),
             numbers: kind.is_some_and(|t| t.numbers),
             subs,
         })
@@ -6039,7 +6106,7 @@ fn numbers(d: &mut Drawing, m: &Model, st: &Stair, l: &stairs::Layout, cut: f64,
 /// A ramp in the plan of `level`, as its type says it shows there, as a stair's does (a ramp of no type as ramps always
 /// were: on its own level, in full under the cut plane and dashed over it, its walk line marked UP; on the level it climbs
 /// to, all of it, marked DN). Each flight the plane passes is split there, with the type's break mark across it.
-fn ramp(d: &mut Drawing, m: &Model, r: &Ramp, level: impl Key) -> bool {
+fn ramp(d: &mut Drawing, m: &Model, r: &Ramp, level: impl Key, no_fill: bool) -> bool {
     let level = m.guid(level);
     let kind = m.types.ramp.get(&r.type_name);
     let own = r.level == level;
@@ -6071,7 +6138,7 @@ fn ramp(d: &mut Drawing, m: &Model, r: &Ramp, level: impl Key) -> bool {
     };
     let full = kind.and_then(|t| style(Some(&t.line_visible), crate::lines::MEDIUM));
     let hidden = kind.and_then(|t| style(Some(&t.line_hidden), crate::lines::HIDDEN));
-    let fill = kind.and_then(|t| m.fill_patterns.get(&t.fill));
+    let fill = kind.filter(|_| !no_fill).and_then(|t| m.fill_patterns.get(&t.fill));
     let cut_style = kind.map_or(crate::model::CutMark::default(), |t| t.cut_mark);
     let cut = m.plan_range(level).cut;
     let line = |d: &mut Drawing, pts: &[P2], over: bool| {
@@ -6214,12 +6281,14 @@ fn arrow(d: &mut Drawing, a: (f32, f32), b: (f32, f32)) -> (f32, f32) {
 /// A roof in the plan of its level: its outline, and where its slopes meet, its ridges, hips and
 /// valleys.
 // ponytail: openings aren't drawn; a dormer's roof covers its own. Draw them for skylights.
-fn roof(d: &mut Drawing, m: &Model, id: Id, r: &Roof) {
+fn roof(d: &mut Drawing, m: &Model, id: Id, r: &Roof, no_fill: bool) {
     let faces = m.roof_faces(r).map_or_else(|_| vec![m.roof_outline(r)], |f| f.into_iter().flat_map(|(loops, _)| loops).collect());
     // A shaped one's creases thin, as a shaped floor's are, its outline and courtyards as any roof's.
     let shaped = !r.shape.is_empty();
     for f in faces {
-        override_patterns(d, m, std::slice::from_ref(&f), false, (P2(0.0, 0.0), 0.0));
+        if !no_fill {
+            override_patterns(d, m, std::slice::from_ref(&f), false, (P2(0.0, 0.0), 0.0));
+        }
         d.line(&f, BY_CATEGORY, if shaped { FAINT } else { INK }, true);
     }
     if shaped {
@@ -7302,7 +7371,7 @@ pub(crate) fn family_plan(m: &Model, level: Id, view: View) -> Drawing {
         pieces.retain(|p| plan_draws(p, d.detail, cut));
         extra.owner = Some(id);
         extra.part(Part::Projection);
-        component(&mut extra, m, &pieces);
+        component(&mut extra, m, &pieces, false);
         extra.part(Part::Cut);
         for p in pieces.iter().filter(|p| p.bottom < cut && p.top > cut) {
             for ring in crate::family::views::plan_cut(&p.tris, cut) {
