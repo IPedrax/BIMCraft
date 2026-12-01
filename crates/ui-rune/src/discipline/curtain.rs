@@ -10,8 +10,9 @@ use bimcraft_core::model::Model;
 use bimcraft_core::units::Units;
 use rune::TextEdit;
 use serde_json::json;
+use std::collections::BTreeMap;
 
-use super::{Cell, Choice, Discipline, Foot, Host, Outcome, Section, edits, typed};
+use super::{Cell, Choice, Discipline, Foot, Host, Outcome, Patch, Picture, Section, edits, typed};
 use crate::lang::{t, tf};
 
 /// The most segments a way has: the pieces are named by a column letter and a row number.
@@ -70,6 +71,15 @@ impl Piece {
     }
 }
 
+/// What a screen reader calls a piece: its kind and where it is.
+fn name_of(p: Piece) -> String {
+    match p {
+        Piece::Cell(r, c) => format!("{} {}{}", t("Panel"), letter(c), r + 1),
+        Piece::Vertical(r, c) => format!("{} {}{}", t("Vertical"), letter(c), r + 1),
+        Piece::Horizontal(r, c) => format!("{} {}{}", t("Horizontal"), letter(c), r + 1),
+    }
+}
+
 /// A column's name: A, B... Z, AA.
 fn letter(i: usize) -> String {
     let c = |k: usize| char::from(b'A' + (k % 26) as u8);
@@ -90,6 +100,9 @@ pub struct Pattern {
     panels: Vec<String>,
     mullions: Vec<String>,
     corners: Vec<String>,
+    /// What the picture paints a panel type with (its material's colour) and how wide it draws a mullion type, in mm.
+    panel_colors: BTreeMap<String, [u8; 3]>,
+    mullion_widths: BTreeMap<String, f64>,
     /// What the pattern makes: its module and thickness, as of the last change.
     note: String,
     error: Option<String>,
@@ -123,6 +136,13 @@ impl Pattern {
             panels: m.type_names("curtainpanel").into_iter().map(String::from).collect(),
             mullions: m.type_names("mullion").into_iter().map(String::from).collect(),
             corners: m.type_names("cornermullion").into_iter().map(String::from).collect(),
+            panel_colors: m
+                .types
+                .curtain_panel
+                .iter()
+                .filter_map(|(n, t)| Some((n.clone(), m.materials.get(&t.material)?.color)))
+                .collect(),
+            mullion_widths: m.types.mullion.iter().map(|(n, t)| (n.clone(), t.width())).collect(),
             note: String::new(),
             error: None,
         };
@@ -200,6 +220,98 @@ impl Pattern {
     }
 
     /// What the pattern makes: the module and the thickness, from what is typed so far (a size that is none waits, and OK says so).
+    /// One module, to scale, as egui draws it: each panel a rectangle in its material's colour, each mullion a bar over the lines between, which a click
+    /// picks (Shift adds to what is picked). None for a pattern too big to draw as one piece each.
+    fn drawing(&self) -> Option<Picture> {
+        const W: f32 = 520.0;
+        const H: f32 = 300.0;
+        const MARGIN: f32 = 28.0;
+        const MOST_PIECES: usize = 400;
+        let (cs, rs) = (&self.l.columns.segments, &self.l.rows.segments);
+        if cs.is_empty() || rs.is_empty() || cs.len() * rs.len() > MOST_PIECES {
+            return None;
+        }
+        let total = |d: &[f64]| d.iter().map(|s| s.max(0.0)).sum::<f64>().max(1.0);
+        let (width, height) = (total(cs), total(rs));
+        let k = ((f64::from(W - 2.0 * MARGIN)) / width).min(f64::from(H - 2.0 * MARGIN) / height);
+        if !k.is_finite() || k <= 0.0 {
+            return None;
+        }
+        let (area_w, area_h) = ((width * k) as f32, (height * k) as f32);
+        let (left, top) = ((W - area_w) / 2.0, (H - area_h) / 2.0);
+        let starts = |d: &[f64]| {
+            let mut at = 0.0;
+            d.iter()
+                .map(|s| {
+                    let from = at;
+                    at += s.max(0.0);
+                    (from, at)
+                })
+                .collect::<Vec<_>>()
+        };
+        let (cols, rows) = (starts(cs), starts(rs));
+        let x = |u: f64| left + (u * k) as f32;
+        let y = |v: f64| top + area_h - (v * k) as f32;
+        let mut patches = Vec::new();
+        for (r, (v0, v1)) in rows.iter().enumerate() {
+            for (c, (u0, u1)) in cols.iter().enumerate() {
+                let piece = Piece::Cell(r, c);
+                let held = self.l.panels.get(r).and_then(|p| p.get(c)).and_then(Option::as_ref);
+                let fill = held.and_then(|n| self.panel_colors.get(n)).copied().unwrap_or([184, 212, 228]);
+                let rect = [x(*u0), y(*v1), x(*u1) - x(*u0), y(*v0) - y(*v1)];
+                patches.push(Patch {
+                    rect,
+                    fill,
+                    bar: 0.0,
+                    picked: self.selected.contains(&piece),
+                    name: name_of(piece),
+                    arg: piece.code(),
+                });
+            }
+        }
+        // The lines over the cells: a click near one is the line's.
+        let bar =
+            |pick: Option<&Option<MullionPick>>| match pick.and_then(Option::as_ref).and_then(|q| self.mullion_widths.get(&q.type_name)) {
+                Some(w) => (((w * k) as f32).max(2.0), [90, 90, 90]),
+                None => (1.0, [200, 200, 200]),
+            };
+        for (r, (v0, v1)) in rows.iter().enumerate() {
+            for (c, (u0, u1)) in cols.iter().enumerate() {
+                let (vertical, horizontal) = (Piece::Vertical(r, c), Piece::Horizontal(r, c));
+                let (w, fill) = bar(self.l.vertical.get(r).and_then(|p| p.get(c)));
+                let height = y(*v0) - y(*v1);
+                let rect = [x(*u0) - 6.0, y(*v1) + 6.0, 12.0, (height - 12.0).max(4.0)];
+                patches.push(Patch {
+                    rect,
+                    fill,
+                    bar: w,
+                    picked: self.selected.contains(&vertical),
+                    name: name_of(vertical),
+                    arg: vertical.code(),
+                });
+                let (w, fill) = bar(self.l.horizontal.get(r).and_then(|p| p.get(c)));
+                let across = x(*u1) - x(*u0);
+                let rect = [x(*u0) + 6.0, y(*v0) - 6.0, (across - 12.0).max(4.0), 12.0];
+                patches.push(Patch {
+                    rect,
+                    fill,
+                    bar: w,
+                    picked: self.selected.contains(&horizontal),
+                    name: name_of(horizontal),
+                    arg: horizontal.code(),
+                });
+            }
+        }
+        let mut labels: Vec<(f32, f32, String)> = Vec::new();
+        for (c, (u0, u1)) in cols.iter().enumerate() {
+            labels.push(((x(*u0) + x(*u1)) / 2.0 - 4.0, top + area_h + 3.0, letter(c)));
+        }
+        for (r, (v0, v1)) in rows.iter().enumerate() {
+            labels.push((left - 16.0, (y(*v0) + y(*v1)) / 2.0 - 7.0, (r + 1).to_string()));
+        }
+        Some(Picture { width: W, height: H, patches, labels, hint: t("Select members in the preview panel to edit them.").to_string() })
+    }
+
     fn refresh(&mut self, m: &Model) {
         let _ = self.read();
         let module = |w: &bimcraft_core::curtain::Direction| m.length(w.segments.iter().sum());
@@ -344,6 +456,10 @@ impl Discipline for Pattern {
 
     fn width(&self) -> f32 {
         760.0
+    }
+
+    fn picture(&self) -> Option<Picture> {
+        self.drawing()
     }
 
     fn sections(&self) -> Vec<Section> {
@@ -508,6 +624,16 @@ impl Discipline for Pattern {
             "add_row" => self.add_row(),
             "remove_row" => self.remove_row(),
             "anchor" => self.l.anchor_rows = !self.l.anchor_rows,
+            // A click on the picture: that piece alone, or with Shift added to what is picked.
+            "pick" | "pick_add" => {
+                let p = Piece::of(arg);
+                if action == "pick" {
+                    self.selected.clear();
+                }
+                if !self.selected.contains(&p) {
+                    self.selected.push(p);
+                }
+            }
             "piece" => {
                 let p = Piece::of(arg);
                 match self.selected.iter().position(|q| *q == p) {

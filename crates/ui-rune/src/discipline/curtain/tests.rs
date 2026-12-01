@@ -150,3 +150,50 @@ fn pieces_are_named_by_column_letter_and_row_number_and_a_place_is_its_piece() {
         assert_eq!(Piece::of(p.code()), p);
     }
 }
+
+#[test]
+fn the_module_is_drawn_to_scale_and_a_click_on_a_piece_picks_it_alone_or_with_shift_added() {
+    let mut app = App::sample();
+    let id = curtain_wall(&mut app);
+    let mut d = Pattern::open(&app.session.model, &[id]).unwrap_or_else(|why| panic!("{why}"));
+    let p = d.picture().expect("a picture of two columns and a row");
+    assert_eq!(
+        p.patches.len(),
+        6,
+        "two panels, and a vertical and a horizontal line for each: {:?}",
+        p.patches.iter().map(|q| q.rect).collect::<Vec<_>>()
+    );
+    let cells: Vec<Patch> = p.patches.iter().filter(|q| q.bar == 0.0).cloned().collect();
+    assert_eq!(cells.len(), 2);
+    assert!(
+        (cells[1].rect[2] / cells[0].rect[2] - 1.5).abs() < 0.01,
+        "1000 and 1500 across, to scale: {:?}",
+        cells.iter().map(|c| c.rect).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        (p.patches[2].fill, p.patches[4].fill),
+        ([90, 90, 90], [200, 200, 200]),
+        "the line with a mullion is a bar, the other a faint line"
+    );
+    assert!(p.patches[2].bar > p.patches[4].bar, "and the mullion is as wide as its type");
+    assert_eq!(p.labels.iter().map(|l| l.2.as_str()).collect::<Vec<_>>(), ["A", "B", "1"], "the columns' letters and the rows' numbers");
+
+    let (first, second) = (cells[0].arg, cells[1].arg);
+    let picked =
+        |d: &Pattern| d.picture().map(|p| p.patches.iter().filter(|q| q.picked).map(|q| q.arg).collect::<Vec<_>>()).unwrap_or_default();
+    d.press("pick", first, &mut app);
+    assert_eq!(picked(&d), [first]);
+    d.press("pick_add", second, &mut app);
+    d.press("pick_add", second, &mut app);
+    assert_eq!(picked(&d), [first, second], "Shift adds, and a piece is picked once");
+    d.press("pick", second, &mut app);
+    assert_eq!(picked(&d), [second], "without Shift it is alone again");
+    // The same picks are the lists' ticks: what is given a type below is what the picture shows picked.
+    assert!(d.selected.contains(&Piece::of(second)) && d.selected.len() == 1);
+    // A pattern too big to draw a piece each has no picture, and the lists remain.
+    for _ in 0..21 {
+        d.press("add_column", 0, &mut app);
+        d.press("add_row", 0, &mut app);
+    }
+    assert!(d.picture().is_none(), "{} pieces", d.l.columns.segments.len() * d.l.rows.segments.len());
+}

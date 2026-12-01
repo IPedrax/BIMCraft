@@ -3,13 +3,50 @@
 //! its foot. A handler only calls a method of `App` (`app/discipline.rs`); a refusal is said inside the dialog, where no status line can
 //! cover it.
 
-use rune::{El, FileDialogOptions, ScrollSpec, Tx, col, el, row, text};
+use rune::{Color, El, FileDialogOptions, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, Kit, SegmentedControl, Select, SelectAppearance, TextArea, TextInput};
 
 use crate::app::App;
 use crate::app::discipline::Open;
-use crate::discipline::{Cell, Foot};
+use crate::discipline::{Cell, Foot, Picture};
 use crate::lang::t;
+use crate::paint::{Palette, rgb8};
+
+/// A picture to scale: each patch takes a press (Shift adds to what is picked), the labels sit where the dialog said.
+fn picture(p: &Picture, k: &Kit) -> El {
+    let pal = Palette::dark();
+    let ink = rgb8(60, 60, 60);
+    let mut frame = el().key("discipline-picture").w(p.width).h(p.height).fill(pal.paper);
+    frame = frame.child(text(p.hint.clone()).font(k.ty.caption()).color(ink).inert().pin(Some(8.0), Some(4.0), None, None));
+    for (i, q) in p.patches.iter().enumerate() {
+        let [x, y, w, h] = q.rect;
+        let arg = q.arg;
+        let fill = rgb8(q.fill[0], q.fill[1], q.fill[2]);
+        let patch =
+            el().key(format!("discipline-patch-{i}")).label(q.name.clone()).pin(Some(x), Some(y), None, None).w(w.max(1.0)).h(h.max(1.0));
+        let patch = if q.bar > 0.0 {
+            // A line: a press near it is its, so the rectangle is wider than the bar.
+            let (bw, bh) = if w < h { (q.bar, h) } else { (w, q.bar) };
+            patch.fill(Color::TRANSPARENT).center().child(el().size(bw, bh).fill(fill))
+        } else {
+            patch.fill(fill)
+        };
+        let patch = if q.picked { patch.border(2.0, pal.accent) } else { patch };
+        frame = frame.child(patch.on_press_tx(move |s: &mut App, tx: &mut Tx| {
+            let add = tx.mods().shift;
+            s.discipline_press(if add { "pick_add" } else { "pick" }, arg);
+        }));
+    }
+    for (i, (x, y, words)) in p.labels.iter().enumerate() {
+        frame = frame.child(text(words.clone()).key(format!("discipline-label-{i}")).font(k.ty.caption()).color(ink).inert().pin(
+            Some(*x),
+            Some(*y),
+            None,
+            None,
+        ));
+    }
+    frame
+}
 
 /// A box typed in.
 fn field(edit: usize, name: &str, hint: &str, width: f32, o: &Open, k: &Kit) -> El {
@@ -150,6 +187,9 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let about = d.about();
     if !about.is_empty() {
         body = body.child(text(about).font(k.ty.caption()).color(k.c.text_muted).wrap().w_full());
+    }
+    if let Some(pic) = d.picture() {
+        body = body.child(picture(&pic, k));
     }
     for (si, section) in d.sections().iter().enumerate() {
         if !section.title.is_empty() {
