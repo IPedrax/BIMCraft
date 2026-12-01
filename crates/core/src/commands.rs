@@ -1700,11 +1700,12 @@ other_files(
         ui_msg!("Place View"),
         &[],
         "{sheet: number or id, view: a level's, section's, elevation's, schedule's or 3D view's name or id, at?: [x, y], \
-         scale?, azimuth?, elevation?} puts the view on the sheet at 1 : `scale` (by default the view's own, see `scale`; an \
+         scale?, azimuth?, elevation?, detail_number?: positive integer} puts the view on the sheet at 1 : `scale` (by default the view's own, see `scale`; an \
          unscaled 3D view uses the finest offered project scale from the default up that fits the sheet's room, or the coarsest \
          if none fits; a schedule keeps its size), its middle `at` mm from the paper's bottom left corner (by default in a free \
          spot clear of the other views, their titles and the title block, or in the title block's drawing area; right of all \
-         views when full); a view goes on one sheet. Returns {id, at, scale}, and a `warning` when the view or its title reaches \
+         views when full); a view goes on one sheet. `detail_number` is only for a section and is unique on the sheet; \
+         `modify` can renumber it or clear it with null. Returns {id, at, scale}, and a `warning` when the view or its title reaches \
          past the paper. Told a scale of its own, the viewport keeps it whatever the view's later changes, until \
          `modify {follow_scale: true}`, which gives it the view's scale again, whatever `scale` comes with it. A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from `azimuth` \
          and `elevation` degrees) comes to be as it's first placed",
@@ -17303,6 +17304,10 @@ fn title_block(s: &mut Session, p: &Value) -> R {
 
 fn place(s: &mut Session, p: &Value) -> R {
     let c = "place";
+    let detail_number = p
+        .get("detail_number")
+        .map(|v| v.as_u64().filter(|n| *n > 0).ok_or_else(|| bad(c, "`detail_number` must be a positive integer")))
+        .transpose()?;
     let m = &s.model;
     let sheet = match p.get("sheet") {
         Some(Value::String(n)) => m.sheet_numbered(n).ok_or_else(|| bad(c, format!("no sheet numbered `{n}`")))?,
@@ -17346,7 +17351,7 @@ fn place(s: &mut Session, p: &Value) -> R {
     let scale = scale.unwrap_or_else(|| sheet::default_scale(&s.model, sheet, view));
     let at = match at {
         Some(at) => at,
-        None => sheet::automatic_center(&s.model, sheet, view, scale).map_err(|why| bad(c, why))?,
+        None => sheet::automatic_center(&s.model, sheet, view, scale, detail_number).map_err(|why| bad(c, why))?,
     };
     // Off the paper, by hand or for want of room on it, it goes there all the same, and the reply says so. A detail placed
     // at another scale than its own is drawn so, but its callout says the detail's scale: say that too.
@@ -17356,10 +17361,10 @@ fn place(s: &mut Session, p: &Value) -> R {
         }
         _ => None,
     };
-    let warning = own_detail.or_else(|| sheet::off_paper(&s.model, sheet, view, scale, at));
+    let warning = own_detail.or_else(|| sheet::off_paper(&s.model, sheet, view, scale, at, detail_number));
     let (sheet, view) = (s.model.guid(sheet), s.model.guid(view));
     // Told another, it keeps that one: only a viewport at its view's scale follows the view.
-    let id = s.model_mut().insert(Element::Viewport(Viewport { sheet, view, at, scale, follow_scale: own }));
+    let id = s.model_mut().insert(Element::Viewport(Viewport { sheet, view, at, scale, follow_scale: own, detail_number }));
     let mut out = json!({"id": id, "at": at, "scale": scale});
     if let Some(w) = warning {
         out["warning"] = json!(w);
