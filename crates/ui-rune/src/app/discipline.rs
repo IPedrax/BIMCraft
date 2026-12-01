@@ -132,6 +132,22 @@ impl Host for App {
         self.open_view(kind);
     }
 
+    fn kept_texts(&self, key: &str) -> Option<Vec<String>> {
+        self.dialog_memory.get(key).cloned()
+    }
+
+    fn keep_texts(&mut self, key: &str, texts: Vec<String>) {
+        // The most keys, boxes and characters kept: what a dialog keeps is bounded, though what is typed is hostile.
+        const MOST_KEYS: usize = 32;
+        const MOST_BOXES: usize = 400;
+        const MOST_CHARS: usize = 400;
+        if (self.dialog_memory.len() >= MOST_KEYS && !self.dialog_memory.contains_key(key)) || texts.len() > MOST_BOXES {
+            return;
+        }
+        let texts = texts.into_iter().map(|t| t.chars().take(MOST_CHARS).collect()).collect();
+        self.dialog_memory.insert(key.to_string(), texts);
+    }
+
     fn pyaddin_buttons_changed(&mut self) {
         self.reload_pyaddin_buttons();
     }
@@ -181,16 +197,24 @@ impl App {
 
     /// Every frame: what a running script said is taken in. True when the dialog changed, so the view runs again.
     pub fn discipline_tick(&mut self) -> bool {
-        let Some(mut o) = self.dialogs.discipline.take() else { return false };
+        let Some(mut o) = self.discipline_take() else { return false };
         let changed = o.dialog.tick(self);
         self.discipline_put_back(o);
         changed
     }
 
+    /// The dialog open, taken out of `Dialogs` to work: the project it works on is the one there is now, so a command of its own that replaces
+    /// it (`forget_old_project`) is noticed when it goes back.
+    fn discipline_take(&mut self) -> Option<Open> {
+        self.discipline_stale = false;
+        self.dialogs.discipline.take()
+    }
+
     /// A dialog that worked while it was out of `Dialogs` goes back, unless it opened another meanwhile (a report, a form): the newer one
-    /// stays. True when it went back.
+    /// stays; or unless the project was replaced meanwhile, for the ids it holds are the old project's and another project's begin at the
+    /// same number. True when it went back.
     fn discipline_put_back(&mut self, o: Open) -> bool {
-        if self.dialogs.any() {
+        if std::mem::take(&mut self.discipline_stale) || self.dialogs.any() {
             return false;
         }
         self.dialogs.discipline = Some(o);
@@ -217,7 +241,7 @@ impl App {
 
     /// Choice `option` of list `pick` taken.
     pub fn discipline_choose(&mut self, pick: usize, option: usize) {
-        let Some(mut o) = self.dialogs.discipline.take() else { return };
+        let Some(mut o) = self.discipline_take() else { return };
         o.open = None;
         o.dialog.choose(pick, option, self);
         self.discipline_put_back(o);
@@ -225,7 +249,7 @@ impl App {
 
     /// A button pressed: what the dialog does with it. True while the dialog is still open.
     pub fn discipline_press(&mut self, action: &str, arg: usize) -> bool {
-        let Some(mut o) = self.dialogs.discipline.take() else { return false };
+        let Some(mut o) = self.discipline_take() else { return false };
         o.open = None;
         let outcome = o.dialog.press(action, arg, self);
         outcome == Outcome::Keep && self.discipline_put_back(o)
@@ -240,14 +264,14 @@ impl App {
 
     /// The system's Open dialog answered a cell that asked for a file to read.
     pub fn discipline_picked(&mut self, action: &str, arg: usize, path: PathBuf) -> bool {
-        let Some(mut o) = self.dialogs.discipline.take() else { return false };
+        let Some(mut o) = self.discipline_take() else { return false };
         let outcome = o.dialog.picked(action, arg, path, self);
         outcome == Outcome::Keep && self.discipline_put_back(o)
     }
 
     /// The system's dialog answered a button that asked for a file.
     pub fn discipline_saved(&mut self, action: &str, path: PathBuf) -> bool {
-        let Some(mut o) = self.dialogs.discipline.take() else { return false };
+        let Some(mut o) = self.discipline_take() else { return false };
         let outcome = o.dialog.saved(action, path, self);
         outcome == Outcome::Keep && self.discipline_put_back(o)
     }

@@ -150,3 +150,54 @@ fn a_preset_saves_the_fields_loads_them_again_and_is_deleted() {
     d.press("delete_preset", 0, &mut app);
     assert!(d.choice(0).is_some_and(|c| c.options.is_empty() && c.current.is_none()), "deleted");
 }
+
+#[test]
+fn what_was_typed_is_kept_for_the_next_host_of_the_same_kind_and_not_for_another_kind() {
+    let mut app = App::sample();
+    let id = beam(&mut app);
+    let mut d = Reinforce::open(&app.session.model, &[id]).unwrap_or_else(|why| panic!("{why}"));
+    d.opened(&mut app);
+    assert_eq!(d.params(), Ok(json!({"hosts": [id]})), "nothing was kept yet");
+    for (key, text) in [
+        ("bottom.count", "3"),
+        ("bottom.diameter", "16"),
+        ("top.count", "2"),
+        ("top.diameter", "12.5"),
+        ("stirrup.diameter", "8"),
+        ("stirrup.spacing", "150"),
+        ("cover", "25"),
+    ] {
+        put(&mut d, key, text);
+    }
+    let typed_now = d.params();
+    // Cancelled, nothing is kept; done, it is.
+    d.press("cancel", 0, &mut app);
+    assert!(app.dialog_memory.is_empty());
+    assert_eq!(d.press("ok", 0, &mut app), Outcome::Close, "{:?}", d.error());
+    assert_eq!(app.dialog_memory.len(), 1);
+
+    let level = app.level.expect("a level");
+    let made = app.session.execute("beam", &json!({"points": [[-30000.0, -20000.0], [-26000.0, -20000.0]], "level": level}));
+    assert!(made.is_ok(), "{made:?}");
+    let other = app.session.model.elements.iter().filter(|(_, e)| matches!(e, Element::Beam(_))).map(|(id, _)| *id).max().expect("a beam");
+    let mut next = Reinforce::open(&app.session.model, &[other]).unwrap_or_else(|why| panic!("{why}"));
+    assert!(next.params() == Ok(json!({"hosts": [other]})), "before it is told what the window kept");
+    next.opened(&mut app);
+    let kept = next.params().map(|mut p| {
+        p["hosts"] = json!(null);
+        p
+    });
+    let before = typed_now.map(|mut p| {
+        p["hosts"] = json!(null);
+        p
+    });
+    assert_eq!(kept, before, "the next beam starts from what was typed for the last");
+    // A kind of host with other boxes has its own key, so a column does not take a beam's.
+    let floor_key = format!("reinforce:floor:{}", next.keys.len());
+    assert!(app.kept_texts(&floor_key).is_none());
+    // What is kept is bounded.
+    app.keep_texts("many", vec![String::new(); 401]);
+    assert!(app.kept_texts("many").is_none());
+    app.keep_texts("long", vec!["x".repeat(1000)]);
+    assert_eq!(app.kept_texts("long").map(|t| t[0].chars().count()), Some(400));
+}

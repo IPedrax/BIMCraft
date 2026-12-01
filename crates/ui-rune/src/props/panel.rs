@@ -11,6 +11,7 @@ use bimcraft_core::rooms::Rooms;
 use bimcraft_core::units::Units;
 use serde_json::{Value, json};
 
+use super::extras;
 use super::kind::{Kind, Kind::*, MAX_VALUE, cut, field_of, relevant, shown, text};
 use super::names::category as category_name;
 use super::table::{Def, PLAN, rows};
@@ -236,6 +237,19 @@ impl Panel {
             self.notes.push(t("Not enclosed: the walls around it don't close.").to_string());
         }
         self.groups = groups;
+        // What the project's own data adds: a family's parameters and the project's parameters of the category.
+        if category.is_some() {
+            let added = extras::family_groups(m, &self.ids, &all)
+                .into_iter()
+                .chain(extras::project_group(m, &self.ids))
+                .chain(extras::phasing_group(m, &self.ids));
+            for g in added {
+                match self.groups.iter_mut().find(|x| x.key == g.key) {
+                    Some(x) => x.rows.extend(g.rows),
+                    None => self.groups.push(g),
+                }
+            }
+        }
     }
 
     /// The row for field `key`, if the palette has one.

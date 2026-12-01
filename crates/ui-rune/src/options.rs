@@ -74,6 +74,9 @@ pub fn controls(id: &str) -> &'static [Control] {
         "structural_column" => &[Control::Height("structural_column")],
         "beam" | "pipe" | "conduit" | "cable_tray" | "wire" | "cabling" | "down_conductor" | "ground_conductor" => RUN,
         "strip_footing" => &[Control::Field("strip_footing.offset", "Top Offset", Unit::Length), Control::Check(Flag::Chain, "Chain")],
+        "footing" => {
+            &[Control::Field("footing.thickness", "Thickness", Unit::Length), Control::Field("footing.offset", "Top Offset", Unit::Length)]
+        }
         "ceiling" => &[Control::Field("ceiling.height", "Height Offset", Unit::Length)],
         "roof" => &[
             Control::Field("roof.slope", "Slope", Unit::Degrees),
@@ -170,6 +173,7 @@ pub fn default_text(key: &str, units: Units) -> String {
         "stair.height" => units.length(DEFAULT_HEIGHT),
         "stair.width" => units.length(STAIR_WIDTH),
         "ceiling.height" => units.length(CEILING_HEIGHT),
+        "footing.thickness" => units.length(400.0),
         "roof.slope" => "30".to_string(),
         "roof.overhang" => units.length(500.0),
         _ => units.length(0.0),
@@ -295,6 +299,11 @@ impl Settings {
             "beam" | "pipe" | "conduit" | "cable_tray" | "wire" | "cabling" | "down_conductor" | "ground_conductor" => {
                 let offset = length(&self.text("run.offset", units), units, "height")?;
                 put(json!({"justify": self.justify, "offset": offset}));
+            }
+            "footing" => {
+                let thickness = length(&self.text("footing.thickness", units), units, "thickness")?;
+                let offset = length(&self.text("footing.offset", units), units, "height")?;
+                put(json!({"thickness": thickness, "offset": offset}));
             }
             "strip_footing" => {
                 let offset = length(&self.text("strip_footing.offset", units), units, "height")?;

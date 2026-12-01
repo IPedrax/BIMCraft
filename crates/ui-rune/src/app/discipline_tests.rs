@@ -138,3 +138,81 @@ fn a_dialog_that_opens_another_while_it_works_does_not_come_back_over_it() {
     assert!(app.discipline_saved("go", std::path::PathBuf::new()));
     assert!(app.dialogs.discipline.is_some() && app.dialogs.form.is_none());
 }
+
+/// A dialog whose press replaces the project with a new one, as a command of its own may, and keeps itself open.
+struct Replacer;
+
+impl crate::discipline::Discipline for Replacer {
+    fn title(&self) -> String {
+        "Replacer".to_string()
+    }
+
+    fn sections(&self) -> Vec<crate::discipline::Section> {
+        Vec::new()
+    }
+
+    fn edit(&self, _i: usize) -> Option<&rune::TextEdit> {
+        None
+    }
+
+    fn edit_mut(&mut self, _i: usize) -> Option<&mut rune::TextEdit> {
+        None
+    }
+
+    fn press(&mut self, _action: &str, _arg: usize, host: &mut dyn crate::discipline::Host) -> crate::discipline::Outcome {
+        let _ = host.execute("new", &serde_json::json!({}));
+        crate::discipline::Outcome::Keep
+    }
+
+    fn foot(&self) -> Vec<crate::discipline::Foot> {
+        Vec::new()
+    }
+}
+
+fn beam(app: &mut App) -> u64 {
+    let level = app.level.expect("a level");
+    let made = app.session.execute("beam", &serde_json::json!({"points": [[-30000.0, -30000.0], [-26000.0, -30000.0]], "level": level}));
+    assert!(made.is_ok(), "{made:?}");
+    app.session.model.elements.iter().filter(|(_, e)| matches!(e, Element::Beam(_))).map(|(id, _)| *id).max().expect("a beam")
+}
+
+#[test]
+fn a_dialog_does_not_outlive_the_project_it_was_opened_on() {
+    // Ids begin again at the same number in every project, so a dialog left open would act on another project's element.
+    let dir = std::env::temp_dir().join(format!("bimcraft-rune-stale-{}", std::process::id()));
+    assert!(std::fs::create_dir_all(&dir).is_ok());
+    let file = dir.join("house.bimc");
+    assert!(App::sample().save_as(file.clone()));
+    let mut app = App::sample();
+    let id = beam(&mut app);
+    app.select(vec![id]);
+    assert!(app.open_discipline(Kind::Reinforce), "{:?}", app.message);
+    assert!(app.open_path(file), "{:?}", app.message);
+    assert!(app.dialogs.discipline.is_none(), "Open closed the dialog about the old project's beam");
+
+    // A dialog whose own command replaces the project is not put back over the new one either.
+    app.dialogs.discipline = Some(super::Open { dialog: Box::new(Replacer), open: None });
+    assert!(!app.discipline_press("go", 0), "it asked to be kept, and the project it was about is gone");
+    assert!(app.dialogs.discipline.is_none());
+    // And the next dialog opened is kept as one is.
+    assert!(app.open_discipline(Kind::Materials));
+    app.discipline_press("calculate", 0);
+    assert!(app.dialogs.discipline.is_some(), "the stale mark of the last project does not drop a dialog opened after it");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_dialog_over_elements_that_something_else_changed_says_why_and_changes_nothing() {
+    // What the Assistant's tools and a plugin do on the session while a dialog is open: the beam it arms goes away under it.
+    let mut app = App::sample();
+    let id = beam(&mut app);
+    app.select(vec![id]);
+    assert!(app.open_discipline(Kind::Reinforce), "{:?}", app.message);
+    let gone = app.session.execute("delete", &serde_json::json!({"ids": [id]}));
+    assert!(gone.is_ok(), "{gone:?}");
+    let (elements, steps) = (app.session.model.elements.len(), app.session.history().len());
+    assert!(app.discipline_press("ok", 0), "a refusal keeps the dialog open");
+    let said = app.dialogs.discipline.as_ref().and_then(|o| o.dialog.error().map(str::to_string));
+    assert!(said.is_some(), "the core's words are in the dialog");
+    assert_eq!((app.session.model.elements.len(), app.session.history().len()), (elements, steps), "nothing was made or recorded");
+}

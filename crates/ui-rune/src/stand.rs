@@ -6,10 +6,11 @@
 use bimcraft_core::curves::Curve;
 use bimcraft_core::geom::P2;
 use bimcraft_core::ids::Id;
-use bimcraft_core::model::{Column, Element, Model, TOL};
+use bimcraft_core::model::{Column, Component, Element, Model, TOL};
 use serde_json::json;
 
 use crate::options::Settings;
+use crate::tooling::{self, Kind};
 
 /// The outline of the wall of the type picked (else the project's default) from `a` to `b`: its two faces and its ends, on the side the
 /// bar's location line puts them, as the wall will stand. None for a segment of no length or a type the project lacks.
@@ -61,8 +62,43 @@ pub fn element(m: &Model, s: &Settings, tool: &str, level: Id, at: P2, near: f64
                 room_bounding: true,
             }))
         }
-        _ => None,
+        // A family tool: the first family of its kinds, or the type picked, standing at the point as the `component` command would put it.
+        _ => {
+            let Some(Kind::Family { kinds }) = tooling::spec_of(tool).map(|s| s.kind) else { return None };
+            let mut params = json!({"at": [at.0, at.1], "level": level});
+            s.feed(tool, m, level, &mut params, near).ok()?;
+            let picked = params["family"].as_str().zip(params["type"].as_str()).map(|(f, t)| (f.to_string(), t.to_string()));
+            let (family, type_name) = picked.or_else(|| tooling::family_of(m, kinds))?;
+            Some(Element::Component(Component {
+                tilt: None,
+                adaptive: None,
+                family,
+                type_name,
+                level: m.guid(level),
+                at,
+                angle: 0.0,
+                offset: 0.0,
+                mirrored: false,
+                params: Default::default(),
+                host: None,
+                panel: None,
+            }))
+        }
     }
+}
+
+/// The run a click of `tool` at `b` would lay from its start `a`: a beam, a pipe, a conduit, a cable tray, a wire, cabling, a conductor or a strip
+/// footing, as `runs_of` makes it from what the Options Bar has set. None for another tool, for no length, and while the project lacks a type.
+pub fn run(m: &Model, s: &Settings, tool: &str, level: Id, a: P2, b: P2, near: f64) -> Option<Element> {
+    if !a.is_finite() || !b.is_finite() || a.dist(b) <= TOL {
+        return None;
+    }
+    let category = crate::options::category_of(tool).filter(|c| {
+        matches!(*c, "beam" | "pipe" | "conduit" | "cabletray" | "wire" | "cable" | "downconductor" | "groundconductor" | "stripfooting")
+    })?;
+    let mut params = json!({"points": [[a.0, a.1], [b.0, b.1]], "level": level});
+    s.feed(tool, m, level, &mut params, near).ok()?;
+    bimcraft_core::runs_of(m, &params, category).ok()?.into_iter().next()
 }
 
 #[cfg(test)]

@@ -65,7 +65,8 @@ impl Palette {
     }
 }
 
-pub(crate) fn rgb8(r: u8, g: u8, b: u8) -> Color {
+/// An sRGB colour from its bytes, as Rune's `Color` holds it.
+pub fn rgb8(r: u8, g: u8, b: u8) -> Color {
     rgba8(r, g, b, 255)
 }
 

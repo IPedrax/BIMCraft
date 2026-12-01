@@ -332,3 +332,25 @@ Remove Framing on the selected walls, floors and roofs (one step, the core's wor
 
 **Left from the lead's list**: the palette's extra panels (layers picture, floor slope presets, stair and ramp flights, parameters, electrical, title block, phasing, camera, underlay), the curtain module picture and its plan tools, and the previews of beams
 and other runs, and of components.
+
+## Round 6: the palette's data rows, the curtain picture, previews of runs and components
+
+- **The palette's rows from the project's data** (`props/extras.rs`, merged into `Panel::fill`): a component's (or a door's, or a window's) instance family parameters under Revit's headings
+  (a heading the family made up is Other; a parameter a formula works out, or that only reports, is read-only, a material a list, a yes or no a check box), the project's parameters of the
+  category (`Project Parameters`: a field, a check box for a yes or no, read-only ones shown; an area is shown and not typed), and Phasing (Phase Created, Phase Demolished and the design option as lists, blank
+  where the elements differ). An edit is a `modify` with `params`. A row's key is `&'static str`, so each parameter's key is made once and kept (`interned`,
+  at most 4,096 names in a session; past that a parameter has no row). Not here: the layers picture, floor slope presets, the opening picker, a sketch's rows, Tied To, stair and ramp flights, the
+  curtain part panel, a board's Electrical group and a circuit's, a sheet's Title Block, a view's Phasing, Underlay and Camera.
+- **The curtain module, drawn** (`Discipline::picture`, `Picture` and `Patch` in `discipline.rs`, `ui/discipline.rs`): Edit Pattern shows one module to scale, each panel in its material's colour and each
+  mullion a bar over its line (a line with none a faint one); a press picks a piece, Shift adds it, and the lists of ticks below show the same picks. A pattern of more than 400 pieces has no picture and keeps
+  the lists. Not here: the curtain tools and panel pickers on the plan, the grid lines and segments.
+- **Previews** (`stand.rs`): a run (beam, pipe, conduit, cable tray, wire, cabling, the conductors, a wall footing) is drawn from its start to the pointer before the second click, as `runs_of` makes it, and a family tool's
+  component (the first family of its kind, or the type picked) stands at the pointer.
+- **Reinforce keeps what was typed** for the next host of the same kind (`Host::kept_texts` and `keep_texts`, defaulted; `App::dialog_memory`, bounded). Create Schedules shows the first schedule it made. The isolated footing's Options
+  Bar has its thickness and top offset.
+- **A dialog does not outlive its project** (`forget_old_project` closes the discipline dialog, and one out working when its own command replaces the project is not put back): ids begin at the same number in every project,
+  so a Reinforce left open would have armed another project's element. Tests also read a dialog over a model that something else (the Assistant's tools, a plugin) changed: the core's refusal is said in the dialog.
+
+Still open from the audit above: Frame's drop-down of framing types; Create Circuit, Panel Schedule and Load AREI Symbols acting on the selection and the library at once (they open the command's form); a fixture's Space turn
+and its hosting on a wall, a roof or a pipe's height; Down Conductor's upright form and Earthing Conductor's depth; lifting a run's ends in a 3D view; Cable Tray in the Data tab; the fixtures' shortcuts, which wait for the
+shared registry.

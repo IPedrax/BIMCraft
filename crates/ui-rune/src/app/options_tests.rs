@@ -187,3 +187,27 @@ fn a_roof_or_floor_made_is_what_is_selected_and_the_tool_goes_back_to_modify() {
         assert_eq!(app.tool, Some("floor"), "a refusal leaves the tool in hand");
     }
 }
+
+#[test]
+fn the_isolated_footing_has_a_thickness_and_a_top_offset_that_join_what_a_click_makes() {
+    let mut app = App::sample();
+    let level = app.level.expect("a level");
+    app.set_tool("footing");
+    let keys: Vec<&str> = app.bar.fields.iter().map(|f| f.key).collect();
+    assert_eq!(keys, ["footing.thickness", "footing.offset"], "its bar has the two numbers egui's has");
+    let units = app.session.model.units;
+    let mut params = serde_json::json!({"at": [0.0, 0.0], "level": level});
+    assert!(app.bar.settings.feed("footing", &app.session.model, level, &mut params, 0.0).is_ok());
+    assert_eq!(params["thickness"], serde_json::json!(400.0), "as thick as the command's own default, to begin with");
+    app.bar.settings.texts.insert("footing.thickness", units.length(600.0));
+    app.bar.settings.texts.insert("footing.offset", units.length(-50.0));
+    let mut params = serde_json::json!({"at": [0.0, 0.0], "level": level});
+    assert!(app.bar.settings.feed("footing", &app.session.model, level, &mut params, 0.0).is_ok());
+    assert_eq!((&params["thickness"], &params["offset"]), (&serde_json::json!(600.0), &serde_json::json!(-50.0)));
+    app.bar.settings.texts.insert("footing.thickness", "far".to_string());
+    let mut params = serde_json::json!({"at": [0.0, 0.0], "level": level});
+    assert!(
+        app.bar.settings.feed("footing", &app.session.model, level, &mut params, 0.0).is_err(),
+        "a thickness that is no length refuses"
+    );
+}

@@ -421,3 +421,36 @@ fn the_map_system_dialog_draws_its_dial_and_map_and_a_press_on_the_map_puts_the_
     rt.frame(0.0);
     assert!(rt.find("discipline-canvas-1").is_some());
 }
+
+#[test]
+fn the_curtain_module_is_drawn_and_a_press_on_a_piece_picks_it_and_a_press_with_shift_adds_one() {
+    use crate::discipline::Kind;
+    let mut rt = window();
+    rt.update(|s, _| {
+        let pattern = serde_json::json!({
+            "columns": {"segments": [1000, 1500]}, "rows": {"segments": [1200]},
+            "panels": [["Glazed", "Glazed"]], "vertical": [[{"type": "50 x 150"}, null]], "horizontal": [[null, null]]
+        });
+        let made = s.session.execute("type", &serde_json::json!({"category": "wall", "name": "CW", "curtain": pattern}));
+        let level = s.level;
+        let at = serde_json::json!([[-30000.0, -30000.0], [-26000.0, -30000.0]]);
+        let wall = s.session.execute("wall", &serde_json::json!({"points": at, "type": "CW", "height": 3000.0, "level": level}));
+        let id = wall.ok().and_then(|w| w["ids"][0].as_u64());
+        assert!(made.is_ok() && id.is_some());
+        s.select(id.into_iter().collect());
+        assert!(s.open_discipline(Kind::CurtainPattern), "{:?}", s.message);
+    });
+    rt.frame(0.0);
+    rt.frame(0.0);
+    assert!(rt.find("discipline-picture").is_some(), "the module is drawn above the rows");
+    let picked = |rt: &Runtime<App>| {
+        rt.state.dialogs.discipline.as_ref().and_then(|o| o.dialog.picture()).map_or(0, |p| p.patches.iter().filter(|q| q.picked).count())
+    };
+    tap(&mut rt, "discipline-patch-0");
+    assert_eq!(picked(&rt), 1, "a press picks the panel");
+    tap(&mut rt, "discipline-patch-1");
+    assert_eq!(picked(&rt), 1, "another press replaces it");
+    rt.physical_input(rune::PhysicalInput::Modifiers(Mods { shift: true, ..Mods::default() }));
+    tap(&mut rt, "discipline-patch-0");
+    assert_eq!(picked(&rt), 2, "with Shift it is added");
+}

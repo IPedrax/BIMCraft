@@ -207,8 +207,41 @@ pub trait Host {
     fn script_run(&mut self, text: &str) -> Result<Vec<Value>, String>;
     /// Shows the view an element is (a sheet, a section, a schedule, a reinforcement detail, a 3D view), as the browser's row does.
     fn show_made(&mut self, _id: Id) {}
+    /// What a dialog kept of what was typed the last time, by a key of its own (Reinforce's boxes, for the kind of host): none the first time.
+    fn kept_texts(&self, _key: &str) -> Option<Vec<String>> {
+        None
+    }
+    /// A dialog keeps what was typed for the next time it opens on the same key.
+    fn keep_texts(&mut self, _key: &str, _texts: Vec<String>) {}
     /// The PyAddins folder was read again: the ribbon's buttons made of its scripts are read again too.
     fn pyaddin_buttons_changed(&mut self) {}
+}
+
+/// One place on a [`Picture`]: a rectangle to scale (points, from the picture's top left) that a click picks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Patch {
+    /// x, y, width and height.
+    pub rect: [f32; 4],
+    pub fill: [u8; 3],
+    /// A bar through the middle of the rectangle, this many points thick, which is all that is drawn of it; 0 fills the rectangle.
+    pub bar: f32,
+    pub picked: bool,
+    /// What a screen reader calls it.
+    pub name: String,
+    /// What a click asks of `Discipline::press`: `pick` (alone), or `pick_add` (with Shift), with this.
+    pub arg: usize,
+}
+
+/// A drawing to scale that a dialog shows above its rows: patches that take clicks, and words round them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Picture {
+    pub width: f32,
+    pub height: f32,
+    pub patches: Vec<Patch>,
+    /// Words at a place of the picture (the point is the text's top left).
+    pub labels: Vec<(f32, f32, String)>,
+    /// Said at the top of the picture.
+    pub hint: String,
 }
 
 /// A dialog described as data.
@@ -230,6 +263,10 @@ pub trait Discipline {
     }
     /// The dialog has just been opened: what it shows at once is asked of the project here.
     fn opened(&mut self, _host: &mut dyn Host) {}
+    /// A drawing shown above the rows, when the dialog has one.
+    fn picture(&self) -> Option<Picture> {
+        None
+    }
     fn sections(&self) -> Vec<Section>;
     fn edit(&self, i: usize) -> Option<&TextEdit>;
     fn edit_mut(&mut self, i: usize) -> Option<&mut TextEdit>;

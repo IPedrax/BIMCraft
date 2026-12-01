@@ -91,6 +91,7 @@ fn create_schedules_makes_them_in_one_step_and_the_file_is_written_where_the_dia
     assert_eq!(d.press("make", 0, &mut app), Outcome::Close, "{:?}", d.error());
     assert!(app.session.model.elements.len() > before, "a schedule was made");
     assert!(app.message.as_deref().is_some_and(|m| m.contains("Materials Summary")), "{:?}", app.message);
+    assert!(matches!(app.view, crate::views::ViewKind::Table(_)), "the schedule made is the view shown: {:?}", app.view);
     let mut d = open(Page::List, &mut app, &[]);
     assert_eq!(d.press("make", 0, &mut app), Outcome::Close, "{:?}", d.error());
     let mut plan = open(Page::Plan, &mut app, &[]);
