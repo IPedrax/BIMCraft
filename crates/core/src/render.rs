@@ -3018,13 +3018,12 @@ fn section_base_cancellable(
         level_marker(&mut d, b, &t);
         let past = 8.0 + if t.symbol == crate::elevation_types::LevelSymbol::None { 0.0 } else { t.symbol_size as f32 };
         let k = d.px(sheet::DENSITY as f32);
-        let gap = d.px(0.5 * sheet::DENSITY as f32);
+        let gap = d.px(0.6 * sheet::DENSITY as f32);
         let tt = crate::elevation_types::ElevationLettering::lettering(&t);
         let mut label = |text: &str, above: bool| {
             let layout = crate::text::layout(&tt, text, &crate::text::styles(&tt, text, false, &[]));
-            let [l, top, r, bottom] = layout.frame(0.0);
-            let w = (r - l) as f32 * k;
-            let h = (bottom - top) as f32 * k;
+            let w = layout.width as f32 * k;
+            let h = layout.size as f32 * k;
             // The lines stand clear of the level line by their own height, so a bigger type never reaches the other line.
             let y = if above { b.1 - gap - h / 2.0 } else { b.1 + gap + h / 2.0 };
             let at = (b.0 + d.px(past) + w / 2.0, y);
@@ -6813,8 +6812,7 @@ fn spot_mark(d: &mut Drawing, m: &Model, sp: &crate::model::Spot, (x, y): (f32, 
     let text = m.elevation_text(sp);
     let tt = crate::elevation_types::ElevationLettering::lettering(&t);
     let layout = crate::text::layout(&tt, &text, &crate::text::styles(&tt, &text, false, &[]));
-    let [l, top, r, b] = layout.frame(0.0);
-    let (w, h) = ((r - l) as f32 * sheet::DENSITY as f32, (b - top) as f32 * sheet::DENSITY as f32);
+    let (w, h) = (layout.width as f32 * sheet::DENSITY as f32, layout.size as f32 * sheet::DENSITY as f32);
     let (cx, cy) = (x + 7.0 + w / 2.0, y - rise - h / 2.0);
     if triangle {
         // The shelf belongs to the triangle; a rectangle frame or no marker has none.
@@ -6840,8 +6838,9 @@ fn spot_mark(d: &mut Drawing, m: &Model, sp: &crate::model::Spot, (x, y): (f32, 
 /// `layout` centred on pixel `center`, in its own lettering and colour, laid out at k = 1: the mark that calls it grows it
 /// once with the view.
 fn draw_label(d: &mut Drawing, layout: &crate::text::Layout, center: (f32, f32), color: [u8; 3], k: f32) {
-    let [l, top, r, b] = layout.frame(0.0);
-    let origin = (center.0 - (r - l) as f32 * k / 2.0 - l as f32 * k, center.1 - (b - top) as f32 * k / 2.0 - top as f32 * k);
+    // Its capitals' height, as `Drawing::text` centres a label: not the line's descender and leading.
+    let (w, h) = (layout.width as f32, layout.size as f32);
+    let origin = (center.0 - w * k / 2.0, center.1 - h * k / 2.0);
     let at = |(x, y): (f32, f32)| (origin.0 + x * k, origin.1 + y * k);
     let ink = Rgb(color[0], color[1], color[2]);
     // `Part::Text` is what tells the canvas to fill these rings by the non-zero rule, holes and all; an ordinary fill

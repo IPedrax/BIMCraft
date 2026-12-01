@@ -5188,8 +5188,8 @@ msgstr "Taglia"
 msgid "Cylinder"
 msgstr "Cilindro"
 
-#: crates/core/src/render.rs:5777
-#: crates/core/src/render.rs:6223
+#: crates/core/src/render.rs:5776
+#: crates/core/src/render.rs:6222
 msgid "DN"
 msgstr "GIÙ"
 
@@ -11475,7 +11475,7 @@ msgstr "NBR 17068: prolungamento da 2 a 3 mm"
 msgid "NBR 6492: Target in plan (±0.00), equilateral triangle in section"
 msgstr "NBR 6492: bersaglio in pianta (±0,00), triangolo equilatero in sezione"
 
-#: crates/core/src/render.rs:4223
+#: crates/core/src/render.rs:4222
 msgid "NOT ENCLOSED"
 msgstr "NON CHIUSA"
 
@@ -14615,7 +14615,7 @@ msgstr "Quantità"
 msgid "Query"
 msgstr "Interroga"
 
-#: crates/core/src/render.rs:4223
+#: crates/core/src/render.rs:4222
 msgid "REDUNDANT"
 msgstr "RIDONDANTE"
 
@@ -20176,8 +20176,8 @@ msgstr "Scrivi dove si trova il progetto, o il nome o il codice del sistema."
 msgid "Type:"
 msgstr "Tipo:"
 
-#: crates/core/src/render.rs:5777
-#: crates/core/src/render.rs:6223
+#: crates/core/src/render.rs:5776
+#: crates/core/src/render.rs:6222
 msgid "UP"
 msgstr "SU"
 

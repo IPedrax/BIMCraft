@@ -5188,8 +5188,8 @@ msgstr "剪切"
 msgid "Cylinder"
 msgstr "圓柱體"
 
-#: crates/core/src/render.rs:5777
-#: crates/core/src/render.rs:6223
+#: crates/core/src/render.rs:5776
+#: crates/core/src/render.rs:6222
 msgid "DN"
 msgstr "下"
 
@@ -11475,7 +11475,7 @@ msgstr "NBR 17068：延伸 2 至 3 mm"
 msgid "NBR 6492: Target in plan (±0.00), equilateral triangle in section"
 msgstr "NBR 6492：平面採用圓環靶心 (±0.00)，剖面採用等邊三角形"
 
-#: crates/core/src/render.rs:4223
+#: crates/core/src/render.rs:4222
 msgid "NOT ENCLOSED"
 msgstr "未封閉"
 
@@ -14615,7 +14615,7 @@ msgstr ""
 msgid "Query"
 msgstr ""
 
-#: crates/core/src/render.rs:4223
+#: crates/core/src/render.rs:4222
 msgid "REDUNDANT"
 msgstr "冗餘"
 
@@ -20176,8 +20176,8 @@ msgstr ""
 msgid "Type:"
 msgstr "類型："
 
-#: crates/core/src/render.rs:5777
-#: crates/core/src/render.rs:6223
+#: crates/core/src/render.rs:5776
+#: crates/core/src/render.rs:6222
 msgid "UP"
 msgstr "上"
 

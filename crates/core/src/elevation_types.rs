@@ -41,6 +41,12 @@ impl ElevationFormat {
             return Err(format!("{who}: its decimals, {decimals}, is more than 6"));
         }
         if let Some(units) = self.units {
+            if matches!(units, Units::Inches | Units::FeetInches) {
+                return Err(format!(
+                    "{who}: its units, {}, are inches or feet and inches, which round to sixteenths; leave `decimals` out",
+                    units.name()
+                ));
+            }
             let Some(range) = units.decimals() else {
                 return Err(format!(
                     "{who}: its units, {}, are inches or feet and inches, which round to sixteenths; leave `decimals` out",
@@ -98,7 +104,7 @@ fn font() -> String {
     crate::text::LETTERING.into()
 }
 fn text_size() -> f64 {
-    2.5
+    2.0
 }
 fn one() -> f64 {
     1.0
