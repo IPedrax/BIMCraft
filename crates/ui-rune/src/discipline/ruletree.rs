@@ -78,8 +78,8 @@ fn plain_over(was: &Value, text: &str) -> Option<Value> {
     match was {
         Value::Number(_) => text.replace(',', ".").parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| json!(x)),
         Value::Bool(_) => match text.to_lowercase().as_str() {
-            "true" | "yes" | "1" => Some(json!(true)),
-            "false" | "no" | "0" => Some(json!(false)),
+            "true" | "yes" | "on" | "1" => Some(json!(true)),
+            "false" | "no" | "off" | "0" => Some(json!(false)),
             _ => None,
         },
         Value::Null if text.is_empty() => Some(Value::Null),

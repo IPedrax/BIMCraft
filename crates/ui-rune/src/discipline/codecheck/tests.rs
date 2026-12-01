@@ -318,7 +318,11 @@ fn a_table_a_list_or_an_object_is_edited_as_a_form_and_goes_back_as_the_whole_ru
         let sections = c.reply().and_then(|r| r["sections"].as_array()).map_or(0, Vec::len);
         for i in 0..sections {
             c.press("section", i, &mut app);
-            if let Some(at) = c.rows.iter().position(|r| matches!(r.draft, Draft::Fixed) && (r.value.is_array() || r.value.is_object())) {
+            if let Some(at) = c.rows.iter().position(|r| {
+                matches!(r.draft, Draft::Fixed)
+                    && (r.value.is_array() || r.value.is_object())
+                    && !Tree::new(&r.value, TREE).edits.is_empty()
+            }) {
                 found = Some((tab, i, at));
                 break 'tabs;
             }
