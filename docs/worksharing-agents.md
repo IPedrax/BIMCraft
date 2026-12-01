@@ -92,8 +92,11 @@ or `discard`. A conflict is never turned into last-writer-wins behind the agent'
   different walls, or making two different types, conflict.
 - **The full check costs a pass over the model** on every submit.
 - **No undo through Central.** Each version is a kept model; the scratch's undo step is dropped.
-- **A number in a `run` command's params that happens to equal the id of an element the pending work made** is sent as
-  a reference to it, coordinates included. Ids start at 100000 (mm), so it takes a coordinate of exactly that value.
+- **A number, or a string of digits, in pending params that happens to equal the id of an element the pending work made**
+  is sent as a reference to it, coordinates and text values included (a text value then arrives as a number). Ids start
+  at 100000, so it takes a value of exactly that id.
+- **A pull past the floor** is refused while work is pending: the batches in between are gone, so the pending work cannot
+  be checked against them. Drop it, or read the head and redo it.
 - **Plugins** are not allowed in a batch, and a phase or option a batch sets lasts only for that batch on the authority.
 
 ## Out of scope, and the order of the follow-ups
