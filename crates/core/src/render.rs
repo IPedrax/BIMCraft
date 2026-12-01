@@ -2328,7 +2328,7 @@ fn level_names(m: &Model) -> f32 {
             let tt = crate::elevation_types::ElevationLettering::lettering(&t);
             let width = |text: &str| {
                 let layout = crate::text::layout(&tt, text, &crate::text::styles(&tt, text, false, &[]));
-                layout.width as f32 * sheet::DENSITY as f32
+                label_width(&layout, text, sheet::DENSITY as f32)
             };
             let name = if t.show_name { width(&l.name) } else { 0.0 };
             let marker = if t.symbol == crate::elevation_types::LevelSymbol::None { 0.0 } else { t.symbol_size as f32 };
@@ -3022,12 +3022,12 @@ fn section_base_cancellable(
         let tt = crate::elevation_types::ElevationLettering::lettering(&t);
         let mut label = |text: &str, above: bool| {
             let layout = crate::text::layout(&tt, text, &crate::text::styles(&tt, text, false, &[]));
-            let w = layout.width as f32 * k;
+            let w = label_width(&layout, text, k);
             let h = layout.size as f32 * k;
             // The lines stand clear of the level line by their own height, so a bigger type never reaches the other line.
             let y = if above { b.1 - gap - h / 2.0 } else { b.1 + gap + h / 2.0 };
             let at = (b.0 + d.px(past) + w / 2.0, y);
-            draw_label(&mut d, &layout, at, tt.color, k);
+            draw_label(&mut d, &layout, text, at, tt.color, k);
         };
         if t.show_name {
             label(&l.name, true);
@@ -6812,7 +6812,7 @@ fn spot_mark(d: &mut Drawing, m: &Model, sp: &crate::model::Spot, (x, y): (f32, 
     let text = m.elevation_text(sp);
     let tt = crate::elevation_types::ElevationLettering::lettering(&t);
     let layout = crate::text::layout(&tt, &text, &crate::text::styles(&tt, &text, false, &[]));
-    let (w, h) = (layout.width as f32 * sheet::DENSITY as f32, layout.size as f32 * sheet::DENSITY as f32);
+    let (w, h) = (label_width(&layout, &text, sheet::DENSITY as f32), layout.size as f32 * sheet::DENSITY as f32);
     let (cx, cy) = (x + 7.0 + w / 2.0, y - rise - h / 2.0);
     if triangle {
         // The shelf belongs to the triangle; a rectangle frame or no marker has none.
@@ -6831,18 +6831,32 @@ fn spot_mark(d: &mut Drawing, m: &Model, sp: &crate::model::Spot, (x, y): (f32, 
         d.fill(&[paper], PAPER);
         d.stroke(rect, Pen::PROJECTION, INK, None, true);
     }
-    draw_label(d, &layout, (cx, cy), tt.color, sheet::DENSITY as f32);
+    draw_label(d, &layout, &text, (cx, cy), tt.color, sheet::DENSITY as f32);
     d.grow(from, (x, y));
+}
+
+/// The width, px, `text` takes in `layout` at `k` pixels a paper millimetre: our lettering's own strokes, else its advance.
+fn label_width(layout: &crate::text::Layout, text: &str, k: f32) -> f32 {
+    if layout.font.eq_ignore_ascii_case(crate::text::LETTERING) {
+        font::width(text, layout.size as f32 * k)
+    } else {
+        layout.width as f32 * k
+    }
 }
 
 /// `layout` centred on pixel `center`, in its own lettering and colour, laid out at k = 1: the mark that calls it grows it
 /// once with the view.
-fn draw_label(d: &mut Drawing, layout: &crate::text::Layout, center: (f32, f32), color: [u8; 3], k: f32) {
+fn draw_label(d: &mut Drawing, layout: &crate::text::Layout, text: &str, center: (f32, f32), color: [u8; 3], k: f32) {
+    let ink = Rgb(color[0], color[1], color[2]);
+    if layout.font.eq_ignore_ascii_case(crate::text::LETTERING) {
+        // Our single-stroke lettering is `Drawing::text`'s own: exact, and what every drawing drew before types.
+        d.text(text, center, layout.size as f32 * k, ink);
+        return;
+    }
     // Its capitals' height, as `Drawing::text` centres a label: not the line's descender and leading.
     let (w, h) = (layout.width as f32, layout.size as f32);
     let origin = (center.0 - w * k / 2.0, center.1 - h * k / 2.0);
     let at = |(x, y): (f32, f32)| (origin.0 + x * k, origin.1 + y * k);
-    let ink = Rgb(color[0], color[1], color[2]);
     // `Part::Text` is what tells the canvas to fill these rings by the non-zero rule, holes and all; an ordinary fill
     // triangulates each ring on its own and would blacken a `0`.
     let part = std::mem::replace(&mut d.part, Part::Text);
