@@ -205,6 +205,11 @@ the desktop wires it in slice 3.
   where before it waited on a stale copy for good, letting every delta after go. A whole model in the ordinary run of deltas
   that doesn't fit is asked for once more. A host that can't send its project (a welcome or a resync past the memory it has
   free) sends that guest away with the reason (`Host::dismiss`), and the guest may come back: only a kick keeps an address out.
+- **Presence is the latest, not a queue** (slice 8). Each writer keeps the latest presence of each sender (`wire::Latest`), which
+  the next overwrites, and a sender takes one place in the queue however often it moves. Eight people's pointers at 15 a second
+  filled a slow guest's queue in seconds while a big message went out ahead of them, and the host's next message dropped it;
+  now only a guest that won't take the model's changes fills its queue. The host's own presence goes the same way
+  (`Host::present`), and a guest's (`Guest::present`), so pointers never pile up behind a guest's import either.
 
 ## Not built yet
 

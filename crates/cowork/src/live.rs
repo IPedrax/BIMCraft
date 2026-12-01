@@ -277,7 +277,7 @@ impl Hosting {
     /// The host window's presence, sent to the guests when it changed.
     pub fn present(&mut self, p: Presence) {
         if self.mine.as_ref() != Some(&p) {
-            self.host.broadcast(&json!({"op": "presence", "from": 0, "presence": p}), None);
+            self.host.present(&json!({"op": "presence", "from": 0, "presence": p}));
             self.mine = Some(p);
         }
     }
@@ -692,7 +692,7 @@ impl Joined {
 
     /// This window's presence, sent to the host (which hands it on) when it changed.
     pub fn present(&mut self, p: Presence) {
-        if self.mine.as_ref() != Some(&p) && self.guest.send(&json!({"op": "presence", "presence": p})) {
+        if self.mine.as_ref() != Some(&p) && self.guest.present(&json!({"op": "presence", "presence": p})) {
             self.mine = Some(p);
         }
     }

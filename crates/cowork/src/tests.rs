@@ -244,6 +244,33 @@ fn a_guest_sent_away_for_the_hosts_own_trouble_hears_why_and_may_come_back() {
 }
 
 #[test]
+fn presence_waits_as_the_latest_of_each_sender_and_never_fills_a_queue() {
+    // Each move took a place in a guest's queue: eight people moving while a big message went out filled it, and the next
+    // message of the host's dropped the guest.
+    use crate::wire::{Latest, Out, QUEUE};
+    let latest = Latest::default();
+    let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
+    for n in 0..5000u32 {
+        assert!(latest.put(n % 3, json!({"op": "presence", "n": n}).to_string().into_bytes().into(), &tx));
+    }
+    let marks: Vec<u32> = rx.try_iter().map(|o| if let Out::Latest(from) = o { from } else { panic!("only marks") }).collect();
+    assert_eq!(marks, [0, 1, 2], "one mark a sender, however often it moved");
+    for from in 0..3 {
+        let last: Value = serde_json::from_slice(&latest.take(from).unwrap()).unwrap();
+        assert_eq!(last["n"], json!((0..5000u32).rfind(|n| n % 3 == from)), "the latest it said");
+        assert!(latest.take(from).is_none(), "taken once");
+    }
+    // A queue full to the brim lets presence go, and the next comes through once there is room.
+    for _ in 0..QUEUE {
+        tx.try_send(Out::End).unwrap();
+    }
+    assert!(!latest.put(0, json!({"op": "presence"}).to_string().into_bytes().into(), &tx));
+    assert_eq!(rx.try_iter().count(), QUEUE);
+    assert!(latest.put(0, json!({"op": "presence", "n": 1}).to_string().into_bytes().into(), &tx), "not stuck");
+    assert!(matches!(rx.try_recv(), Ok(Out::Latest(0))));
+}
+
+#[test]
 fn a_big_message_goes_deflated_and_a_bomb_is_refused() {
     let host = host();
     let (a, ida) = join(&host, "Bo");
