@@ -83,6 +83,8 @@ pub struct State {
     /// The panel is shown, and shows its settings and not the conversation.
     pub shown: bool,
     pub settings: bool,
+    /// Files are being dragged over the panel: it says it takes them.
+    pub dropping: bool,
     /// The list that is open, and the lines of thinking unfolded.
     pub open: Option<Open>,
     pub folds: BTreeSet<usize>,
@@ -112,6 +114,7 @@ impl Default for State {
             usage_filter: None,
             shown: false,
             settings: false,
+            dropping: false,
             open: None,
             folds: BTreeSet::new(),
             chat_for: None,
