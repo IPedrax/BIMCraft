@@ -782,3 +782,18 @@ fn resetting_the_palette_layout_brings_panels_and_tools_back() {
     assert!(h.state().tools_hidden.is_empty(), "every tool is shown again");
     assert!(h.state().panels_hidden.is_empty(), "every panel is shown again");
 }
+
+#[test]
+fn a_floating_view_minimizes_to_its_title_and_restores() {
+    let (mut h, _one, two) = two_plans();
+    h.state_mut().open_sheet(two);
+    h.run();
+    h.state_mut().float_view(two, pos2(500.0, 300.0));
+    h.run();
+    let name = h.state().view_name(two);
+    press(&mut h, &format!("Minimize {name}"));
+    assert!(h.state().floating[0].minimized, "its title alone, inside the main window");
+    press(&mut h, &format!("Restore {name}"));
+    assert!(!h.state().floating[0].minimized);
+    assert_eq!(h.state().floating[0].sheet, two, "it still floats");
+}
