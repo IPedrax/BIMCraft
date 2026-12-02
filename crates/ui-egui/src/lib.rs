@@ -2928,6 +2928,9 @@ impl BimApp {
             || self.ids_of_selection.is_some()
             || self.selection_filter.is_some()
             || self.settings_page.is_some()
+            // New Project's popup takes the keys while it's up: Enter is its default button (Empty Project), and Esc
+            // closes it rather than the tool behind it.
+            || self.new_project_popup
             || self.plugins_dialog
             || self.plugin_form_open.is_some()
             || self.find.is_some()

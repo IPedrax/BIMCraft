@@ -242,6 +242,12 @@ impl BimApp {
         if choice.is_none() && r.should_close() {
             choice = Some(Choice::Cancel);
         }
+        // Enter is the popup's default: Empty Project, unless a button with the keyboard focus has already chosen (a
+        // template, Browse… or Cancel) in this frame. The key is taken so it can't press the next dialog's buttons.
+        let entered = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+        if choice.is_none() && entered {
+            choice = Some(Choice::Empty);
+        }
         let Some(choice) = choice else { return };
         self.new_project_popup = false;
         match choice {
