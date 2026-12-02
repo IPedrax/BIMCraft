@@ -935,8 +935,11 @@ fn a_click_anywhere_on_a_schedule_row_picks_what_the_row_lists() {
         click_at(&mut h, at);
         assert_eq!(h.state().selection, [den], "{at:?}");
     }
-    // The heading is not a row: a click on it changes nothing. Properties has a field named Number too.
-    let heading = h.get_by_role_and_label(Role::Label, "Number").rect().center();
+    // The heading is not a row: a click on it changes nothing. Properties has a field named Number too,
+    // so the one in the view is the heading.
+    let view = h.state().view_rect;
+    let heading =
+        h.get_all_by_label("Number").map(|n| n.rect()).find(|r| view.contains(r.center())).expect("the heading in the schedule").center();
     click_at(&mut h, heading);
     assert_eq!(h.state().selection, [den], "the heading changes nothing");
 }
@@ -980,9 +983,7 @@ fn a_right_click_on_a_schedule_row_opens_its_menu_without_changing_the_pick() {
     // contextual ribbon may have moved the view, so the row is measured again.
     let row = h.get_by_label("Den").rect();
     let at = pos2(row.right() + 12.0, row.center().y);
-    let before = h.query_all_by_label("Cancel").count();
-    right_click_at(&mut h, at);
-    assert!(h.query_all_by_label("Cancel").count() > before, "the row's menu is open");
+    assert_eq!(offered(&mut h, at, &["Cancel"]), ["Cancel"], "the row's menu is open");
     assert_eq!(h.state().selection, [den], "the right click changes nothing");
 }
 
