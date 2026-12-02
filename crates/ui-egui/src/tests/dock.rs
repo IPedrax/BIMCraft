@@ -782,3 +782,46 @@ fn resetting_the_palette_layout_brings_panels_and_tools_back() {
     assert!(h.state().tools_hidden.is_empty(), "every tool is shown again");
     assert!(h.state().panels_hidden.is_empty(), "every panel is shown again");
 }
+
+#[test]
+fn a_floating_view_minimizes_to_its_title_and_restores() {
+    let (mut h, _one, two) = two_plans();
+    h.state_mut().open_sheet(two);
+    h.run();
+    h.state_mut().float_view(two, pos2(500.0, 300.0));
+    h.run();
+    let name = h.state().view_name(two);
+    press(&mut h, &format!("Minimize {name}"));
+    assert!(h.state().floating[0].minimized, "its title alone, inside the main window");
+    press(&mut h, &format!("Restore {name}"));
+    assert!(!h.state().floating[0].minimized);
+    assert_eq!(h.state().floating[0].sheet, two, "it still floats");
+}
+
+#[test]
+fn a_floating_view_goes_full_screen_and_back() {
+    let (mut h, _one, two) = two_plans();
+    h.state_mut().open_sheet(two);
+    h.run();
+    h.state_mut().float_view(two, pos2(500.0, 300.0));
+    h.run();
+    let name = h.state().view_name(two);
+    press(&mut h, &format!("Full Screen {name}"));
+    assert!(h.state().floating[0].fullscreen, "it fills the screen: inside the main window, the main window");
+    let screen = h.ctx.content_rect();
+    let label = h.state().view_title(two);
+    let widest = h.query_all_by_label(&label).map(|n| n.rect()).max_by(|a, b| a.width().total_cmp(&b.width()));
+    let Some(title) = widest else { panic!("no title {label}") };
+    assert!((title.min.x - screen.min.x).abs() < 2.0 && title.width() > screen.width() - 4.0, "{title:?} spans {screen:?}");
+    press(&mut h, &format!("Exit Full Screen {name}"));
+    assert!(!h.state().floating[0].fullscreen);
+    assert_eq!(h.state().floating[0].at, pos2(500.0, 300.0), "back where it stood");
+}
+
+#[test]
+fn palettes_have_no_full_screen() {
+    let mut h = bimcraft(BOX);
+    h.state_mut().docking.put(Palette::Properties, Target::Float(pos2(40.0, 50.0)));
+    h.run();
+    assert!(h.query_by_label_contains("Full Screen").is_none(), "only floating views go full screen");
+}

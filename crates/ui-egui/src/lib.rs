@@ -77,6 +77,7 @@ mod notes;
 mod objectstyles;
 mod opening;
 mod orbit;
+mod own_window;
 pub mod pacing;
 mod panelsched;
 mod paper;
@@ -698,6 +699,9 @@ pub struct BimApp {
     front: Sheet,
     /// Views floating in windows of their own.
     floating: Vec<dock::FloatView>,
+    /// Keys typed in a window of the app's own (a floating view) that nothing there took: the main window's next frame takes
+    /// them as its own (`raw_input_hook`).
+    forwarded: Vec<Event>,
     /// How the views' area is laid out: the tabbed view, columns and rows, or a tile of equal cells.
     arrange: dock::Arrange,
     /// The whole area the views take this frame, between the palettes and under their tab bar.
@@ -1882,6 +1886,7 @@ impl BimApp {
             views: vec![first],
             front: first,
             floating: Vec::new(),
+            forwarded: Vec::new(),
             arrange: dock::Arrange::Tabs,
             views_rect: Rect::NOTHING,
             placements: Vec::new(),
@@ -2897,6 +2902,7 @@ impl BimApp {
             || self.family_dialog.is_some()
             || self.favorites_dialog.is_some()
             || self.parameter_manager.is_some()
+            || self.classification.is_some()
             || self.schedule_dialog.is_some()
             || self.vg_dialog.is_some()
             || self.filters_dialog.is_some()
@@ -8046,6 +8052,7 @@ impl eframe::App for BimApp {
             bench.input(raw);
         }
         self.pace(&mut raw.events);
+        raw.events.append(&mut self.forwarded);
         // Flying, the pointer is hidden (and on X11, which can't lock it, still roams the window): a click would act on
         // whatever it happens to be over.
         if self.orbit.fly.is_some() {

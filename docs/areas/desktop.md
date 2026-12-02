@@ -14,6 +14,41 @@ ids inside a view are per view (`push_id`), so two views on screen never clash. 
 they hand it a file): what it keeps is `Settings`, written when it changes, between drags; a setting still to come goes on
 its page greyed out (`later`).
 
+### Windows of the app's own (more than one screen)
+
+A floating view, a floating palette and every dialog that goes through `popup::Modal` is a window of the app's own on the
+desktop (`own_window.rs`, an egui immediate viewport), so it can be dragged off the main window onto any screen. None wears
+the system's title bar, on any system (`own_window::borderless`: no decorations, and on macOS no title bar, title or traffic
+lights either): each draws its own header, whose ground moves the window by the system's own move (`StartDrag`), so the
+system's snapping works, and thin zones along its edges resize it (`BeginResize` on Windows and Linux; macOS can't be asked,
+so there the window follows the pointer, `own_window::resized`). While BIMCraft has the focus its windows lie over the main
+one (`WindowLevel::AlwaysOnTop`); while another app has it they are ordinary windows. A floating view's header has Full Screen,
+Minimize (the system's), Dock (back onto the tab bar) and Close, and the system's close (Alt+F4, Cmd+W) closes it as Close does; the
+keys typed in it that nothing there took go to the main window's next frame (`BimApp::forwarded`, `raw_input_hook`), so
+shortcuts, Escape and Delete work there too. A dialog in a window of its own is as big as what it holds, measured each frame,
+first centred on the main window, which stays dimmed and takes no clicks behind it; a click there brings the dialog forward.
+Its room (`popup::body_room`) is still the main window's. Where egui can't open windows (the tests' harness,
+`Context::embed_viewports`), all of them are drawn inside the main window as before, and a floating view's Minimize folds it
+to its title and its Full Screen fills the main window. Full Screen, in a window of its own, is the system's on the screen
+the view stands on (`OwnWindow::fullscreen`, a change of `with_fullscreen`); Exit Full Screen, or the system's own way out
+(Escape or the green button on macOS), brings it back where it stood (`FloatView::fullscreen` keeps `at` and `size` while
+it lasts). Palettes, settings and other dialogs have no Full Screen. A window of its own is dragged by the system, so it
+docks by its Dock button or menu, not by being dropped on a zone.
+
+A floating view that isn't the active one becomes it at a press, a wheel notch or a pinch over its drawing, and that press or
+notch then acts in it as in the active view (`BimApp::wake_floating`, `Canvas::wake`): a view on another screen is seldom
+the active one when the hand comes to it, and its first click or notch used to be spent on making it so. Its widget is a
+frame too new to have been hit by that press, so the canvas takes it itself in the frame it woke (`Canvas::woken`, in `track`,
+`navigate` and the 3D view's input). The pointer only passing over it leaves the active view, and the tool in hand, as they
+are. A view docked beside the active one still takes its first click to become active.
+
+Inside a window of its own the code runs in that window's pass of the one egui context: a call that takes the context's
+lock (`ctx.viewport_id()`, `ctx.input`, `ctx.content_rect()`) must never be made inside another one's closure
+(`ctx.data_mut(|d| …)`), or the window waits on itself for good. A dialog's room did that, and every dialog in a window of
+its own froze the app on its first frame. The tests reach these windows as eframe does (`tests/own_windows.rs`):
+`own_windows` turns embedding off and installs an immediate-viewport renderer that runs each window's pass inside the main
+one's, with events sent to a window by its title or viewport; a lock taken twice fails a debug build after 10 s.
+
 A working aid is drawn over a plan's or a ceiling plan's canvas, in `canvas()` right after the drawing: the view's name in the
 bottom left corner (`BimApp::corner_name`, over the view control bar where that floats over the corner, `bar_cover`; a ceiling plan's
 reads `Level 1 (Ceiling Plan)`, as an image's does). It is the window's alone: `render::draw` hasn't it, so no PNG, sheet or
