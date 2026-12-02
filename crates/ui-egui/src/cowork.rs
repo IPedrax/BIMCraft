@@ -233,6 +233,7 @@ impl BimApp {
             self.status = crate::Status { text, error };
         }
         self.pump_chat(ctx);
+        self.take_for_dialogs();
         let seen = &mut self.cowork_seen;
         seen.flashes.retain(|(at, ..)| at.elapsed() < FLASH);
         if !seen.flashes.is_empty() {
@@ -255,6 +256,45 @@ impl BimApp {
             self.cowork_seen.sent = Some(Instant::now());
         }
         self.follow();
+    }
+
+    /// A dialog that changes the whole project (Object Styles, Line Weights, Phasing, …) takes the project for a moment while it is
+    /// open, so the others' edits wait until it closes; the window says who has it when someone else does.
+    fn take_for_dialogs(&mut self) {
+        let open = self.project_wide_dialog();
+        let (taken, me) = match &self.cowork {
+            Some(Live::Host(h)) => (h.taken(), 0),
+            Some(Live::Guest(j)) => (j.taken(), j.you()),
+            None => return,
+        };
+        let mine = |t: &Option<(u32, String)>| t.as_ref().is_some_and(|(by, _)| *by == me);
+        match open {
+            Some(what) if self.cowork_seen.took != Some(what) => {
+                self.cowork_seen.took = Some(what);
+                let result = match &mut self.cowork {
+                    Some(Live::Host(h)) => h.take_project(&mut self.session, what),
+                    Some(Live::Guest(j)) => j.take_project(&mut self.session, what),
+                    None => Ok(()),
+                };
+                if let Err(why) = result {
+                    self.status = crate::Status { text: why, error: true };
+                }
+            }
+            None if self.cowork_seen.took.take().is_some() && mine(&taken) => match &mut self.cowork {
+                Some(Live::Host(h)) => h.release_project(&mut self.session),
+                Some(Live::Guest(j)) => j.release_project(),
+                None => {}
+            },
+            _ => {}
+        }
+        if taken != self.cowork_seen.taken {
+            if let Some((by, what)) = taken.as_ref().filter(|_| !mine(&taken)) {
+                let who = others_of(&self.cowork).and_then(|o| o.get(by)).map_or_else(String::new, |o| o.name.clone());
+                let text = tf("{} has the project for a moment, changing {}: your edits wait until they are done", &[&who, what]);
+                self.status = crate::Status { text, error: false };
+            }
+            self.cowork_seen.taken = taken;
+        }
     }
 
     /// The view on screen, as a presence names it.
@@ -826,6 +866,10 @@ pub struct Seen {
     followed: Option<Shown>,
     /// Others' selections boxed in 3D: for which scene and which selections, and the boxes in their colours.
     pub(crate) boxes: Option<Boxes>,
+    /// The project-wide dialog this window asked to take the project for, so it asks once while it is open; and who had the
+    /// project when the window last said so.
+    took: Option<&'static str>,
+    taken: Option<(u32, String)>,
 }
 
 /// The others in a window's session.

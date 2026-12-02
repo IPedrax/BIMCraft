@@ -660,3 +660,45 @@ fn what_a_guest_is_editing_is_theirs_until_they_let_it_go() {
     let session = host.end("done");
     assert!(session.held.is_empty(), "nothing is held once the session is over");
 }
+
+#[test]
+fn a_change_of_the_whole_project_takes_it_for_a_moment_and_the_others_edits_wait() {
+    let host = Host::start();
+    host.on(|_, h| h.as_mut().unwrap().take_max = Duration::from_millis(600));
+    let (mut bo, mut sb) = join(&host, "Bo");
+    let (mut cy, mut sc) = join(&host, "Cy");
+    let bo_id = host.on(|_, h| h.as_ref().unwrap().people()[0].0);
+    bo.take_project(&mut sb, "the levels").unwrap();
+    pump_until(&mut cy, &mut sc, |c| c.taken() == Some((bo_id, "the levels".to_string())));
+    // The host's own edit is refused meanwhile, naming who has the project and why; Bo edits as ever.
+    let e = host.on(|s, _| s.execute("wall", &wall(52000))).unwrap_err();
+    assert!(e.contains("Bo has the project") && e.contains("the levels"), "{e}");
+    let n = walls(&host.model());
+    bo.exec(&mut sb, "wall", &wall(40000)).unwrap();
+    // Nobody else takes it while Bo has it.
+    assert!(cy.take_project(&mut sc, "the units").unwrap_err().contains("Bo"));
+    assert!(host.on(|s, h| h.as_mut().unwrap().take_project(s, "the units")).unwrap_err().contains("Bo"));
+    // Cy's edit waits, and runs once Bo is done: here when Bo's moment runs out.
+    let asked = Instant::now();
+    cy.exec(&mut sc, "wall", &wall(43000)).unwrap();
+    assert!(asked.elapsed() >= Duration::from_millis(300), "it waited");
+    assert_eq!(walls(&host.model()), n + 2);
+    pump_until(&mut cy, &mut sc, |c| c.taken().is_none());
+    // Bo gives it back himself; then the host takes it, and Cy waits on the host.
+    bo.take_project(&mut sb, "the units").unwrap();
+    bo.release_project();
+    pump_until(&mut cy, &mut sc, |c| c.taken().is_none());
+    cy.exec(&mut sc, "wall", &wall(46000)).unwrap();
+    host.on(|s, h| h.as_mut().unwrap().take_project(s, "Object Styles")).unwrap();
+    pump_until(&mut cy, &mut sc, |c| c.taken() == Some((0, "Object Styles".to_string())));
+    host.on(|s, _| s.execute("wall", &wall(49000))).unwrap();
+    host.on(|s, h| h.as_mut().unwrap().release_project(s));
+    pump_until(&mut cy, &mut sc, |c| c.taken().is_none());
+    // One who leaves with it gives it back.
+    bo.take_project(&mut sb, "the levels").unwrap();
+    pump_until(&mut cy, &mut sc, |c| c.taken().is_some());
+    drop(bo);
+    pump_until(&mut cy, &mut sc, |c| c.taken().is_none());
+    let session = host.end("done");
+    assert!(session.project_held.is_none());
+}

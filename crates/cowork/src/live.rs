@@ -40,6 +40,10 @@ const MAX_LABEL: usize = 100;
 pub const LET_GO: Duration = Duration::from_secs(10);
 /// How long an element stays someone's while it is selected and they edit nothing.
 pub const IDLE: Duration = Duration::from_secs(300);
+/// The longest anyone has the whole project for a moment (slice 13) before it is anyone's again.
+pub const TAKE_MAX: Duration = Duration::from_secs(120);
+/// The most guests' edits that wait while someone has the project; past it, an edit is refused.
+const MAX_WAITING: usize = 256;
 /// The longest error from the host a guest keeps, in characters.
 const MAX_ERROR: usize = 2_000;
 /// How long a turn on a guest's key waits for that guest's window: its owner may be asked first, and the provider may take a while.
@@ -247,6 +251,19 @@ pub struct Hosting {
     told: BTreeMap<Guid, u32>,
     /// How long an element someone edited stays theirs once it isn't selected ([`LET_GO`]; the tests shorten it).
     pub let_go: Duration,
+    /// Who has the whole project for a moment, what they are changing, and since when; the guests' edits that wait meanwhile.
+    taken: Option<Taken>,
+    waiting: std::collections::VecDeque<(u32, Value)>,
+    /// The longest anyone has the project ([`TAKE_MAX`]; the tests shorten it).
+    pub take_max: Duration,
+}
+
+/// The whole project, someone's for a moment.
+#[derive(Clone, Debug)]
+struct Taken {
+    peer: u32,
+    what: String,
+    since: Instant,
 }
 
 /// An element someone is editing: whose it is, and when they last edited it.
@@ -285,6 +302,9 @@ impl Hosting {
             leases,
             told,
             let_go: LET_GO,
+            taken: None,
+            waiting: Default::default(),
+            take_max: TAKE_MAX,
         })
     }
 
@@ -376,6 +396,60 @@ impl Hosting {
         }
     }
 
+    /// Who has the whole project for a moment (0, the host), and what they are changing.
+    pub fn taken(&self) -> Option<(u32, String)> {
+        self.taken.as_ref().map(|t| (t.peer, t.what.clone()))
+    }
+
+    /// The host takes the whole project for a moment, changing `what` ("the levels"): the others' edits wait until it gives it
+    /// back ([`Hosting::release_project`]) or [`Hosting::take_max`] runs out. Refused while someone else has it.
+    pub fn take_project(&mut self, session: &mut Session, what: &str) -> Result<(), String> {
+        self.take(session, 0, what)
+    }
+
+    /// The host gives the project back: the edits that waited run.
+    pub fn release_project(&mut self, session: &mut Session) {
+        if self.taken.as_ref().is_some_and(|t| t.peer == 0) {
+            self.release(session);
+        }
+    }
+
+    fn who(&self, peer: u32) -> String {
+        if peer == 0 { self.name.clone() } else { self.people.get(&peer).map_or_else(|| "a guest".into(), |o| o.name.clone()) }
+    }
+
+    fn take(&mut self, session: &mut Session, peer: u32, what: &str) -> Result<(), String> {
+        if let Some(t) = self.taken.as_ref().filter(|t| t.peer != peer) {
+            let who = self.who(t.peer);
+            return Err(format!("{who} has the project for a moment, changing {}: take it once {who} is done", t.what));
+        }
+        let what: String = what.chars().take(MAX_LABEL).collect();
+        session.project_held = Some((self.who(peer), what.clone()));
+        self.host.broadcast(&json!({"op": "taken", "by": peer, "what": what}), None);
+        self.taken = Some(Taken { peer, what, since: Instant::now() });
+        Ok(())
+    }
+
+    fn release(&mut self, session: &mut Session) {
+        self.taken = None;
+        session.project_held = None;
+        self.host.broadcast(&json!({"op": "taken"}), None);
+    }
+
+    /// The project given back when its holder left or its moment ran out; then the edits that waited, in the order they came.
+    fn keep_taken(&mut self, session: &mut Session, said: &mut Vec<Happened>) {
+        let over = self.taken.as_ref().is_some_and(|t| {
+            t.since.elapsed() >= self.take_max || (t.peer != 0 && !self.people.contains_key(&t.peer))
+        });
+        if over {
+            self.release(session);
+        }
+        while self.taken.is_none() {
+            let Some((peer, msg)) = self.waiting.pop_front() else { break };
+            self.answer(session, peer, &msg, said);
+        }
+    }
+
     /// The guests' AI keys, by number, as they said (join order).
     pub fn keys(&self) -> &BTreeMap<u32, AiKey> {
         &self.keys
@@ -454,6 +528,9 @@ impl Hosting {
                     if !self.told.is_empty() {
                         self.host.send(peer, &leases_msg(&self.told));
                     }
+                    if let Some(t) = &self.taken {
+                        self.host.send(peer, &json!({"op": "taken", "by": t.peer, "what": t.what}));
+                    }
                     said.push(Happened::Joined(name));
                 }
                 HostEvent::Left { peer, why } => {
@@ -474,6 +551,8 @@ impl Hosting {
                 HostEvent::KnockGone { knock } => said.push(Happened::KnockGone(knock)),
             }
         }
+        self.flush(session, 0, &mut said);
+        self.keep_taken(session, &mut said);
         self.flush(session, 0, &mut said);
         self.keep_leases(session);
         // Each guest's own Undo and Redo lists, when they changed.
@@ -546,8 +625,29 @@ impl Hosting {
     /// model again for a guest that lost step.
     fn answer(&mut self, session: &mut Session, peer: u32, msg: &Value, said: &mut Vec<Happened>) {
         let Some(name) = self.people.get(&peer).map(|o| o.name.clone()) else { return };
+        // While someone else has the project, an edit waits for it (slice 13).
+        let edits = matches!(msg["op"].as_str(), Some("execute" | "batch" | "import" | "script"));
+        if edits && self.taken.as_ref().is_some_and(|t| t.peer != peer) {
+            if self.waiting.len() < MAX_WAITING {
+                self.waiting.push_back((peer, msg.clone()));
+            } else {
+                let why = "too many edits wait for the project: edit again in a moment";
+                self.host.send(peer, &json!({"op": "done", "ref": msg["ref"], "error": why}));
+            }
+            return;
+        }
         let made_in = MadeIn { phase: text(&msg["phase"]), option: text(&msg["option"]), demolish: text(&msg["demolish"]) };
         let result = match msg["op"].as_str() {
+            Some("take") => match text(&msg["what"]) {
+                Some(what) => self.take(session, peer, &what).map(|()| Value::Null),
+                None => Err("a `take` says `what` it changes".into()),
+            },
+            Some("release") => {
+                if self.taken.as_ref().is_some_and(|t| t.peer == peer) {
+                    self.release(session);
+                }
+                return;
+            }
             Some("execute") => match (msg["command"].as_str().filter(|c| c.len() <= MAX_LABEL), params(&msg["params"])) {
                 (Some(command), Some(params)) => cowork::run_for_guest(session, &name, command, &params, made_in, self.edit),
                 _ => Err("an `execute` has a `command` and its `params`, an object".into()),
@@ -722,6 +822,8 @@ pub struct Joined {
     said: Vec<Happened>,
     /// What each person is editing for the moment, as the host last said: whose each element is (0, the host).
     leases: BTreeMap<Guid, u32>,
+    /// Who has the whole project for a moment, and what they are changing, as the host last said.
+    taken: Option<(u32, String)>,
 }
 
 impl Joined {
@@ -758,6 +860,7 @@ impl Joined {
             undo: Vec::new(),
             redo: Vec::new(),
             leases: BTreeMap::new(),
+            taken: None,
         };
         Ok((joined, model))
     }
@@ -791,6 +894,29 @@ impl Joined {
     /// What each person is editing for the moment, by GUID: whose it is (0, the host; this window's own among them).
     pub fn leases(&self) -> &BTreeMap<Guid, u32> {
         &self.leases
+    }
+
+    /// This guest's number in the session.
+    pub fn you(&self) -> u32 {
+        self.you
+    }
+
+    /// Who has the whole project for a moment (0, the host; maybe this window), and what they are changing.
+    pub fn taken(&self) -> Option<(u32, String)> {
+        self.taken.clone()
+    }
+
+    /// Takes the whole project for a moment, changing `what`: the others' edits wait until this window gives it back
+    /// ([`Joined::release_project`]) or the host's limit runs out. Refused while someone else has it.
+    pub fn take_project(&mut self, session: &mut Session, what: &str) -> Result<(), String> {
+        self.ask(session, json!({"op": "take", "what": what})).map(|_| ())
+    }
+
+    /// Gives the project back.
+    pub fn release_project(&mut self) {
+        if self.taken.as_ref().is_some_and(|(by, _)| *by == self.you) {
+            self.guest.send(&json!({"op": "release"}));
+        }
     }
 
     /// The answer to [`Happened::HandOver`]: the port and code this window hosts the session on now, or why it couldn't.
@@ -1029,6 +1155,15 @@ impl Joined {
                     .filter(|(_, p)| **p != self.you)
                     .filter_map(|(g, p)| Some((*g, self.others.get(p)?.name.clone())))
                     .collect();
+            }
+            Some("taken") => {
+                let by = m["by"].as_u64().and_then(|b| u32::try_from(b).ok());
+                self.taken = by.zip(text(&m["what"]));
+                session.project_held = self
+                    .taken
+                    .as_ref()
+                    .filter(|(by, _)| *by != self.you)
+                    .and_then(|(by, what)| Some((self.others.get(by)?.name.clone(), what.clone())));
             }
             Some("chat") => self.said.push(Happened::Chat(m["state"].clone())),
             Some("handover") => self.said.push(Happened::HandOver(m["chat"].clone())),

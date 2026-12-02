@@ -226,6 +226,15 @@ the desktop wires it in slice 3.
   included, as a whole and with the model left as it was: "Bo is editing wall 100234: it is Bo's for the moment, so edit it once
   Bo lets it go" (`cowork::leased`). An undo is refused the same way. The guests are told the leases when they change (`leases`),
   their copies hold them too, and Properties says "Bo is editing this" in Bo's colour over the selection.
+- **The project for a moment** (slice 13). A change of the whole project takes it: someone takes it saying what they change
+  (`Hosting::take_project`, `Joined::take_project`, `take` on the wire, refused while another has it), everyone is told
+  (`taken`), and the window says "Bo has the project for a moment, changing Object Styles: your edits wait until they are
+  done". Meanwhile the session refuses an edit of anyone else's (`Session::project_held`, in `cowork::leased`), and a guest's
+  edits wait on the host, in the order they came (at most 256), and run once it is given back (`release`), its holder leaves,
+  or `TAKE_MAX` (2 min) runs out. The window takes it while a dialog that changes the whole project is open
+  (`BimApp::project_wide_dialog`: Object Styles, Line Weights, Line Styles, Fill Patterns, Materials, Project Parameters,
+  Phasing, Design Options, Project Information, Purge Unused, Technical Standards, Building Codes) and gives it back when it
+  closes. Looking and selecting go on. Borrowing a level or a workset to work on alone, offline, is later.
 
 ## Not built yet
 

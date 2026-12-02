@@ -743,3 +743,21 @@ fn make_host_hands_the_session_to_a_guests_window_which_hosts_it_from_its_copy()
     assert_eq!(bo.state().session.author.as_deref(), Some("Bo"));
     assert!(bo.state().assistant.log().contains(&bimcraft_assistant::Line::You("hello".into())), "the chat came with the session");
 }
+
+#[test]
+fn a_dialog_that_changes_the_whole_project_takes_it_while_it_is_open() {
+    let mut h = host_window();
+    h.state_mut().cowork_dialog = None;
+    let taken = |h: &Harness<BimApp>| match &h.state().cowork {
+        Some(Live::Host(hosting)) => hosting.taken(),
+        _ => None,
+    };
+    frames_until(&mut h, |h| taken(h).is_none());
+    let model = h.state().session.model.clone();
+    h.state_mut().object_styles_dialog = Some(crate::objectstyles::ObjectStylesDialog::new(&model));
+    frames_until(&mut h, |h| taken(h) == Some((0, "Object Styles".into())));
+    // The window's own edits go on meanwhile.
+    h.state_mut().exec("wall", &json!({"points": [[0, 9000], [5000, 9000]]})).unwrap();
+    h.state_mut().object_styles_dialog = None;
+    frames_until(&mut h, |h| taken(h).is_none());
+}
