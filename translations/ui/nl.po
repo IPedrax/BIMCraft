@@ -17815,6 +17815,10 @@ msgstr "Achtervoegsel:"
 msgid "Suggested Units:"
 msgstr "Voorgestelde eenheden:"
 
+#: crates/core/src/commands.rs:3990
+msgid "Sun Position"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:3437
 msgid "Supplies"
 msgstr ""
