@@ -227,7 +227,8 @@ the desktop wires it in slice 3.
   whenever nothing live waits, so pings, pointers, the chat, leases and small deltas go past it. A guest gathers at most four
   at once, each held to the memory its machine has free, says how far each has got (`Happened::Receiving`: "Receiving from
   the host: 12.0 of 50.0 MB"), and holds the deltas that came past one still on its way until it is in, in their order (at most
-  1024; then it asks for the whole model). What comes after a welcome still on its way is kept for after it. Not built yet:
+  1024; then it asks for the whole model). What comes after a welcome still on its way is kept for after it, and the host's
+  answer to an edit says which delta it follows (`seq`), so a guest takes it only once that delta is in. Not built yet:
   content named by its hash, so a window that lacks it shows a placeholder and later deltas never wait behind it, and a guest's
   import read on the guest's machine.
 - **Leases** (slice 11). What someone edits is theirs for the moment: the host gives each element a delta puts to whoever made

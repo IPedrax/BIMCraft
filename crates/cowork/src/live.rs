@@ -839,7 +839,8 @@ impl Hosting {
             _ => return,
         };
         self.flush_for(session, peer, &msg["ref"], said);
-        let mut done = json!({"op": "done", "ref": msg["ref"]});
+        // The answer says which delta it follows: one in the background may come after it, and the guest waits for that.
+        let mut done = json!({"op": "done", "ref": msg["ref"], "seq": self.seq});
         match result {
             Ok(v) => done["ok"] = v,
             Err(e) => done["error"] = json!(e),
@@ -959,6 +960,8 @@ pub struct Joined {
     /// take in once the ones before them are in (slice 10).
     behind: usize,
     held: BTreeMap<u64, Value>,
+    /// The host's answers that came before the delta they follow (it came in the background): taken once it is in.
+    early_answers: Vec<Value>,
 }
 
 /// The most deltas a guest holds while one before them comes in the background; past it, it asks for the whole model.
@@ -1062,6 +1065,7 @@ impl Joined {
             rejoining: None,
             behind: 0,
             held: BTreeMap::new(),
+            early_answers: Vec::new(),
         };
         Ok((joined, model))
     }
@@ -1312,18 +1316,21 @@ impl Joined {
             return Err("the connection to the host is gone".into());
         }
         let until = Instant::now() + ANSWER;
+        let mut answer: Option<Value> = None;
         loop {
+            // The answer, once the delta it follows is in the copy.
+            if let Some(m) = answer.as_ref().filter(|m| m["seq"].as_u64().is_none_or(|n| n <= self.seq)) {
+                return match m["error"].as_str() {
+                    Some(e) => Err(e.chars().take(MAX_ERROR).collect()),
+                    None => Ok(m["ok"].clone()),
+                };
+            }
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return Err(format!("{} didn't answer in time: the change may still come", self.host));
             }
             match self.guest.wait_event(left) {
-                Some(GuestEvent::Message(m)) if m["op"] == "done" && m["ref"] == json!(self.asked) => {
-                    return match m["error"].as_str() {
-                        Some(e) => Err(e.chars().take(MAX_ERROR).collect()),
-                        None => Ok(m["ok"].clone()),
-                    };
-                }
+                Some(GuestEvent::Message(m)) if m["op"] == "done" && m["ref"] == json!(self.asked) => answer = Some(m),
                 Some(GuestEvent::Message(m)) => {
                     self.take(session, &m);
                     if let Some(why) = &self.over {
@@ -1484,6 +1491,11 @@ impl Joined {
                         {
                             self.edited.push((by, put(&d)));
                         }
+                        // The answers that came before it, now that it is in.
+                        let now: Vec<Value> = self.early_answers.extract_if(.., |a| a["seq"].as_u64().is_none_or(|n| n <= seq)).collect();
+                        for a in now {
+                            self.take(session, &a);
+                        }
                         // The deltas that came past it, now in their turn.
                         self.held.retain(|n, _| *n > seq);
                         if let Some(next) = self.held.remove(&(seq + 1)) {
@@ -1572,6 +1584,13 @@ impl Joined {
             Some("done") => {
                 // The answer to an edit this window didn't wait for: refused, it is taken off the copy, and the window says why.
                 let Some(r) = m["ref"].as_u64() else { return };
+                // It came past the delta it follows: it waits for it, or the edit would come off the copy before the host's is on.
+                if m["seq"].as_u64().is_some_and(|n| n > self.seq) {
+                    if self.early_answers.len() < MAX_HELD {
+                        self.early_answers.push(m.clone());
+                    }
+                    return;
+                }
                 if let Some(at) = self.pending.iter().position(|p| p.reference == r) {
                     self.pending.remove(at);
                     if let Some(e) = m["error"].as_str() {

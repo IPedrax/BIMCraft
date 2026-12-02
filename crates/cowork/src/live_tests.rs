@@ -119,13 +119,15 @@ fn walls(m: &Model) -> usize {
 }
 
 /// Pumps the guest until the host has answered every edit of its, so its copy is the host's model.
-fn settle(joined: &mut Joined, s: &mut Session) {
+fn settle(joined: &mut Joined, s: &mut Session) -> Vec<Happened> {
     let deadline = Instant::now() + Duration::from_secs(10);
+    let mut said = Vec::new();
     while !joined.settled() {
         assert!(Instant::now() < deadline, "the host never answered");
-        joined.pump(s);
+        said.extend(joined.pump(s));
         std::thread::sleep(Duration::from_millis(5));
     }
+    said
 }
 
 /// Pumps the guest until `ok` holds of its copy.
@@ -207,7 +209,8 @@ fn a_guests_edit_group_is_the_hosts_and_the_copy_follows_it() {
     let (mut bo, mut copy) = join(&host, "Bo");
     let w = bo.exec(&mut copy, "wall", &wall(40000)).unwrap()["ids"][0].as_u64().unwrap();
     let g = bo.exec(&mut copy, "create_group", &json!({"ids": [w]})).unwrap()["id"].as_u64().unwrap();
-    settle(&mut bo, &mut copy);
+    let said = settle(&mut bo, &mut copy);
+    assert!(copy.model.elements.contains_key(g), "the group is on the copy as the host made it: {said:?}");
     let guid = copy.model.guid(g);
     // The edit is the host session's, which his next commands run in; his copy follows it, to show it as the host's does.
     bo.exec(&mut copy, "edit_group", &json!({"id": g})).unwrap();
