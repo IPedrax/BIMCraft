@@ -4674,7 +4674,7 @@ fn the_new_schedule_dialog_sorts_categories_as_the_interface_names_them() {
 /// A label whose words each start with a capital and whose other letters are lower case. Words are
 /// split at spaces and hyphens; the category labels have no lowercase particles of their own.
 fn is_title_case(name: &str) -> bool {
-    let words: Vec<&str> = name.split(|c: char| c == ' ' || c == '-').filter(|w| !w.is_empty()).collect();
+    let words: Vec<&str> = name.split([' ', '-']).filter(|w| !w.is_empty()).collect();
     !words.is_empty()
         && words.iter().all(|word| {
             let mut chars = word.chars();
