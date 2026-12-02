@@ -5206,8 +5206,8 @@ msgstr "Snijdt"
 msgid "Cylinder"
 msgstr "Cilinder"
 
-#: crates/core/src/render.rs:5777
-#: crates/core/src/render.rs:6223
+#: crates/core/src/render.rs:5776
+#: crates/core/src/render.rs:6222
 msgid "DN"
 msgstr "DN"
 
@@ -11469,7 +11469,7 @@ msgstr ""
 msgid "N/S"
 msgstr ""
 
-#: crates/core/src/render.rs:4223
+#: crates/core/src/render.rs:4222
 msgid "NOT ENCLOSED"
 msgstr "NIET OMSLOTEN"
 
@@ -14617,7 +14617,7 @@ msgstr ""
 msgid "Query"
 msgstr ""
 
-#: crates/core/src/render.rs:4223
+#: crates/core/src/render.rs:4222
 msgid "REDUNDANT"
 msgstr "OVERBODIG"
 
@@ -20231,8 +20231,8 @@ msgstr ""
 msgid "Type:"
 msgstr "Type:"
 
-#: crates/core/src/render.rs:5777
-#: crates/core/src/render.rs:6223
+#: crates/core/src/render.rs:5776
+#: crates/core/src/render.rs:6222
 msgid "UP"
 msgstr "OMHOOG"
 
