@@ -64,7 +64,7 @@ Slice 1 declares every module and a `Default` sub-struct on `FamilyDoc` for each
 - **Where else it reaches.** `app/start.rs` and `ui/start.rs` (New Family lists the categories in the Start dialog, Open Family asks a
   file), `finder.rs` (Find lists New Family and each open document), `context.rs` and `app/menu.rs` (the Edit Family item).
 
-### Not in slice 1
+### Not in slice 1 (as slice 1 was)
 
 - The questions about a shared family nested in the one loaded, and about dimensions that measure to nothing (egui's `exists.rs`): the core
   refuses such a load and its words reach the status bar.
@@ -73,6 +73,42 @@ Slice 1 declares every module and a `Default` sub-struct on `FamilyDoc` for each
 - Quitting does not ask about documents with unsaved changes, and nothing goes back from the project to a document but Find and Edit Family:
   the project's top bar has no tabs (no tabs or docking exist in Rune yet).
 - `Staged`, the views, the selection's picking, every dialog and tool: the slices above.
+
+## Slice 2: plans and elevations
+
+Built on slice 1's branch. The selection in `FamilyDoc` stopped being a list of GUIDs and became `family::select::Selection`, a set of the
+core's `Picked` (a form or a symbol by its place in the family's list, a plane, line or dimension by GUID), as egui's is; `delete_selection`
+reads it and a form taken out moves the places after it (`taken_out`).
+
+- **`family/views.rs`, `Views`** (`FamilyDoc::views`). Which view is shown (`Which`: Floor Plan, Ceiling Plan, Back, Front, Left, Right), each
+  view's zoom (a multiple of the frame that fits the family, 0.05 to 50) and pan (mm), the 20 frames Previous Pan/Zoom walks back through
+  (a zoom command pushes one; the wheel and a pan do not), the frame each view was fitted to, kept while the family changes and fitted
+  afresh once the family outgrows it (`holds`), what the pointer is over, the box being dragged, and the thread. Zoom and pan are reckoned
+  from the frame held (`view_now`), so a wheel turned again before the answer comes follows the one before; the point under the pointer
+  stays under it.
+- **`family/views/render.rs`, the thread's job** (`worker::Latest`, as the project's section does, so a newer ask cancels the one being made):
+  the family placed in a scratch project (a component, or a door or a window in a wall, as egui's `scratch` does), flexed for the type
+  previewed, staged by the core (`family::views::stage`) and one view drawn (`draw_lines_at`). The staged model, the drawing and the frames
+  come back together as `Made`, which is what a click is picked in. The same ask is not made twice (`Asked`).
+- **`family/select.rs`, `Scene`.** A `Made` seen as something to pick in: `pick` (a nested instance by its face, a reference line, a
+  plane, then a form by its face or its edge, egui's order), `in_box` (left to right what lies wholly inside, right to left what it
+  touches, and with Select Elements by Face a crossing takes a form by its faces too), `pieces` (what each part is drawn with, which
+  lights it and which a box takes it by) and `planes_under`. Select Elements by Face is on.
+- **`app/family/views.rs`.** The handlers over the document shown: `family_show`, `family_resize`, `family_zoom` (the wheel), `family_zoom_by`,
+  `family_fit`, `family_previous_zoom`, `family_pan`, `family_hover`, `family_leave`, `family_sweep`, `family_release` (a click if the press
+  hardly moved, else the box it dragged out) and `family_cancel`. `poll_families` asks the thread when the ask changed, takes the answer in
+  and wakes the window while the thread works.
+- **`ui/family/canvas.rs`.** The canvas as the section canvas is made: an elevation's picture under the drawing as shapes, the selection
+  and the hover as strokes over it, the box, a note while the view is made. The primary button picks or drags a box, the middle button pans,
+  the wheel zooms. `window.rs` has a bar of the six views and Zoom to Fit and Previous Pan/Zoom.
+
+### Not in slice 2
+
+- Dimensions and connectors as things to pick and box (slice 7), the origin and connector marks, ghosts and halftone for the forms a type
+  hides (slice 3's Preview Visibility), Visibility Settings (slice 5), Tab through planes that lie on one another, Select Previous and Zoom
+  In Region. While a new view is made the last one stays on screen as it was (the project's plan moves it through a live offset and
+  scale; the family's small views are made fast enough that this is a frame or two).
+- Symbols are drawn and picked at the default Detail Level, not the document's (slice 3).
 
 ## Risks the later slices carry
 

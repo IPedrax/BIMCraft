@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use bimcraft_core::family::select::{Picked, holds};
+use bimcraft_core::family::select::holds;
 use bimcraft_core::family::views::{self as fv, Staged, Which};
 use bimcraft_core::family::{Family, Val};
 use bimcraft_core::geom::{P2, SelectBox};
@@ -17,6 +17,7 @@ use bimcraft_core::ids::Guid;
 use bimcraft_core::render::{Drawing, View};
 
 pub use crate::select::How;
+pub use bimcraft_core::family::select::Picked;
 
 /// A point of the canvas, points from its top left, and a segment of two.
 pub type Pt = (f32, f32);

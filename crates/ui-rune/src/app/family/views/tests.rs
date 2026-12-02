@@ -42,10 +42,10 @@ fn selected(app: &App) -> Vec<Picked> {
     app.families.active_doc().map(|d| d.selection.items().to_vec()).unwrap_or_default()
 }
 
-/// Where the middle of the piece's front face is on the canvas.
+/// Where the middle of the piece's front face is on the canvas, off the Center (Left/Right) plane the elevation draws through x = 0.
 fn middle(app: &App) -> Pt {
     let m = views(app).current().expect("a view");
-    m.lines.view.px(m.staged.to_view(m.which, [0.0, 0.0, 375.0]))
+    m.lines.view.px(m.staged.to_view(m.which, [250.0, 0.0, 375.0]))
 }
 
 #[test]

@@ -86,7 +86,7 @@ pub fn canvas(doc: &FamilyDoc, _th: &Theme) -> El {
             match (tx.button(), d.phase) {
                 (PointerButton::Middle, Phase::Move) => s.family_pan(d.dx, d.dy),
                 (PointerButton::Middle, Phase::Up) => {}
-                (_, Phase::Down) => {}
+                (_, Phase::Down) => s.family_grab(),
                 (_, Phase::Move) => s.family_sweep(from, to),
                 (_, Phase::Up) if d.cancelled() => s.family_cancel(),
                 (_, Phase::Up) => {

@@ -68,9 +68,9 @@ fn a_kept_frame_holds_while_the_room_fits_in_it_and_is_fitted_again_when_it_does
     assert!(holds(&fitted, &fitted) && !holds(&far, &fitted));
 }
 
-/// Where the middle of the piece of furniture's front face is on the canvas, in the Front elevation.
+/// Where the middle of the piece of furniture's front face is on the canvas, off the Center (Left/Right) plane the elevation draws through x = 0, in the Front elevation.
 fn middle(m: &Made) -> (f32, f32) {
-    m.lines.view.px(m.staged.to_view(m.which, [0.0, 0.0, 375.0]))
+    m.lines.view.px(m.staged.to_view(m.which, [250.0, 0.0, 375.0]))
 }
 
 #[test]

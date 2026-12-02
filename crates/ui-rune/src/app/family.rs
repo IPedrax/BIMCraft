@@ -21,8 +21,10 @@ impl App {
     pub fn poll_families(&mut self, tx: &mut Tx) -> bool {
         self.ask_family_view();
         let Some(doc) = self.families.active_doc_mut() else { return false };
+        // Whether it is busy is read before the answer is taken: an answer is queued before the thread says it is through.
+        let busy = doc.views.busy();
         let took = doc.views.poll();
-        if doc.views.busy() {
+        if busy {
             tx.wake_after(std::time::Duration::from_millis(16));
         }
         took

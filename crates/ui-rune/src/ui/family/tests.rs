@@ -217,7 +217,7 @@ fn the_canvas_shows_the_view_and_a_click_on_the_piece_selects_it() {
     assert!(rt.find("family-note").is_none() && rt.find("family-world").is_some());
     let at = {
         let m = rt.state.families.active_doc().and_then(|d| d.views.current()).expect("a view");
-        m.lines.view.px(m.staged.to_view(m.which, [0.0, 0.0, 375.0]))
+        m.lines.view.px(m.staged.to_view(m.which, [250.0, 0.0, 375.0]))
     };
     let (x, y) = on_canvas(&rt, at);
     rt.pointer_down(x, y);

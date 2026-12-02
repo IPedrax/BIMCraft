@@ -42,7 +42,6 @@ pub fn label(which: Which) -> &'static str {
 /// What the thread was last asked for: the same ask again is not made again.
 #[derive(Clone, Debug, PartialEq)]
 struct Asked {
-    model: usize,
     which: Which,
     size: [u32; 2],
     zoom: u64,
@@ -76,8 +75,12 @@ pub struct Views {
     pub error: Option<String>,
     /// The type previewed; none: the first (slice 5's Family Types picks).
     pub type_name: Option<String>,
+    /// How far the press now dragging has been followed, points: a drag says its travel since the press.
+    followed: (f32, f32),
     worker: Option<Latest<Request, Result<Made, String>>>,
     asked: Option<Asked>,
+    /// The model it was asked about, which an address could not stand for once that model was freed.
+    asked_model: Option<Arc<Model>>,
 }
 
 impl Default for Views {
@@ -101,8 +104,10 @@ impl Views {
             rubber: None,
             error: None,
             type_name: None,
+            followed: (0.0, 0.0),
             worker: None,
             asked: None,
+            asked_model: None,
         }
     }
 
@@ -156,14 +161,21 @@ impl Views {
         true
     }
 
-    /// The view follows the pointer, which moved `dx`, `dy` points.
+    /// A press on the view starts a drag: none of it has been followed yet.
+    pub fn grab(&mut self) {
+        self.followed = (0.0, 0.0);
+    }
+
+    /// The pointer has travelled `dx`, `dy` points since the press (what a drag says): the view follows the part not followed yet.
     pub fn pan_by(&mut self, dx: f32, dy: f32) -> bool {
         let Some(view) = self.view_now() else { return false };
         if !(dx.is_finite() && dy.is_finite()) {
             return false;
         }
+        let (step_x, step_y) = (dx - self.followed.0, dy - self.followed.1);
+        self.followed = (dx, dy);
         let (zoom, pan) = self.frame();
-        let (a, b) = (view.mm((0.0, 0.0)), view.mm((dx, dy)));
+        let (a, b) = (view.mm((0.0, 0.0)), view.mm((step_x, step_y)));
         self.frames.insert(self.shown, (zoom, P2(pan.0 + a.0 - b.0, pan.1 + a.1 - b.1)));
         true
     }
@@ -204,7 +216,6 @@ impl Views {
         let (zoom, pan) = self.frame();
         let kept = self.fitted.get(&self.shown).filter(|(at, _)| *at == size).map(|(_, v)| *v);
         let asked = Asked {
-            model: Arc::as_ptr(model) as usize,
             which: self.shown,
             size,
             zoom: zoom.to_bits(),
@@ -212,7 +223,7 @@ impl Views {
             type_name: type_name.to_string(),
             kept: kept.map(|v| [v.scale.to_bits(), v.cx.to_bits(), v.cy.to_bits()]),
         };
-        if self.asked.as_ref() == Some(&asked) {
+        if self.asked.as_ref() == Some(&asked) && self.asked_model.as_ref().is_some_and(|m| Arc::ptr_eq(m, model)) {
             return;
         }
         if self.worker.is_none() {
@@ -236,7 +247,7 @@ impl Views {
         };
         if let Some(worker) = &mut self.worker {
             match worker.request(request) {
-                Ok(()) => self.asked = Some(asked),
+                Ok(()) => (self.asked, self.asked_model) = (Some(asked), Some(Arc::clone(model))),
                 Err(why) => {
                     self.error = Some(why);
                     self.worker = None;
@@ -256,6 +267,10 @@ impl Views {
             }
         };
         self.fitted.insert(made.which, (made.size, made.fitted));
+        // What it answers, as asked for the frame it fitted: the next ask with the view as it is is the same ask.
+        if let Some(asked) = self.asked.as_mut() {
+            asked.kept = Some([made.fitted.scale.to_bits(), made.fitted.cx.to_bits(), made.fitted.cy.to_bits()]);
+        }
         if let Some(image) = &made.lines.picture
             && (image.width as usize).checked_mul(image.height as usize).and_then(|n| n.checked_mul(4)) == Some(image.rgba.len())
         {

@@ -69,7 +69,14 @@ impl App {
         went
     }
 
-    /// The pointer dragging with the middle button: the view follows it.
+    /// A press on the view starts a drag.
+    pub fn family_grab(&mut self) {
+        if let Some(doc) = self.families.active_doc_mut() {
+            doc.views.grab();
+        }
+    }
+
+    /// The pointer dragging with the middle button, `dx`, `dy` points from where it was pressed: the view follows it.
     pub fn family_pan(&mut self, dx: f32, dy: f32) {
         if self.families.active_doc_mut().is_some_and(|d| d.views.pan_by(dx, dy)) {
             self.ask_family_view();
