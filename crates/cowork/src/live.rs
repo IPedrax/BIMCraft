@@ -71,6 +71,8 @@ pub enum Happened {
     Rejoined(String),
     /// A guest's window: the line to the host broke, and why; the window is coming back ([`REJOIN_FOR`]).
     Rejoining(String),
+    /// A guest's window: how much of what the host sends in the background (a project, a scan) has come, in bytes, of how much.
+    Receiving { done: u64, total: u64 },
     /// Someone else changed these elements: the window lights them in their colour for a moment.
     Edited(u32, Vec<Id>),
     /// The host's window: a guest's message for the assistant, with its files as the guest sent them (to read strictly).
@@ -956,7 +958,14 @@ pub struct Joined {
     timing: Timing,
     wake: Wake,
     rejoining: Option<Rejoin>,
+    /// How many of the host's messages are on their way in the background, and the deltas that came past them, by number, to
+    /// take in once the ones before them are in (slice 10).
+    behind: usize,
+    held: BTreeMap<u64, Value>,
 }
+
+/// The most deltas a guest holds while one before them comes in the background; past it, it asks for the whole model.
+const MAX_HELD: usize = 1024;
 
 /// A guest coming back after its line broke: since when, why it broke, the try under way (on a thread of its own, so the
 /// window never waits), and when the next may start.
@@ -1050,6 +1059,8 @@ impl Joined {
             timing,
             wake,
             rejoining: None,
+            behind: 0,
+            held: BTreeMap::new(),
         };
         Ok((joined, model))
     }
@@ -1448,6 +1459,11 @@ impl Joined {
                     return;
                 }
                 if !whole && (self.resyncing || seq != self.seq + 1) {
+                    // One before it is still on its way in the background: it waits for it.
+                    if self.behind > 0 && self.held.len() < MAX_HELD {
+                        self.held.insert(seq, m.clone());
+                        return;
+                    }
                     return self.resync();
                 }
                 match cowork::apply(&self.confirmed, &d) {
@@ -1466,6 +1482,11 @@ impl Joined {
                         {
                             self.edited.push((by, put(&d)));
                         }
+                        // The deltas that came past it, now in their turn.
+                        self.held.retain(|n, _| *n > seq);
+                        if let Some(next) = self.held.remove(&(seq + 1)) {
+                            self.take(session, &next);
+                        }
                     }
                     // The whole model asked for again doesn't fit either: asked once more, it would be the same, and every delta
                     // after it would be let go on a stale copy. The session is over for this window, and it says why.
@@ -1474,6 +1495,22 @@ impl Joined {
                         self.over = Some(format!("this window couldn't take in the host's project: {why}"));
                     }
                     Err(_) => self.resync(),
+                }
+            }
+            Some(wire::COMING) => {
+                self.behind += 1;
+                self.said.push(Happened::Receiving { done: 0, total: m["total"].as_u64().unwrap_or(0) });
+            }
+            Some(wire::PROGRESS) => {
+                let (done, total) = (m["done"].as_u64().unwrap_or(0), m["total"].as_u64().unwrap_or(0));
+                self.said.push(Happened::Receiving { done, total });
+            }
+            Some(wire::DONE) => {
+                self.behind = self.behind.saturating_sub(1);
+                // Nothing more on its way, and still a gap: the deltas held can't be taken in.
+                if self.behind == 0 && !self.held.is_empty() {
+                    self.held.clear();
+                    self.resync();
                 }
             }
             Some("people") => {

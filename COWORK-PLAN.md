@@ -433,13 +433,13 @@ one or of many.
    never fill a guest's queue, and only a guest that won't take its model's changes is dropped.
 9. **Settings travel as what changed** (M): a delta names each settings entry that changed (a type, a material, a line style,
    …) instead of sending the whole model; heavy content goes by its hash.
-10. **Heavy content in the background** (M): content by hash, sent once in chunks between the live messages, asked for when a
+10. **Heavy content in the background** (M, built in part: by entry and in the background; by hash and placeholders not yet): content by hash, sent once in chunks between the live messages, asked for when a
     view needs it, with progress; a guest's import read on the guest's machine.
-11. **Leases** (M): what someone is editing is theirs for the moment; another's edit of it is refused with who has it.
-12. **Guests don't wait** (L): a guest's edit shows at once on its copy and is put right by the host's answer; every edit
+11. **Leases** (M, built): what someone is editing is theirs for the moment; another's edit of it is refused with who has it.
+12. **Guests don't wait** (L, built): a guest's edit shows at once on its copy and is put right by the host's answer; every edit
     carries its number, so one sent again after a timeout isn't made twice.
-13. **The project for a moment** (M): a change of the whole project takes it, says so, and its result goes in the background.
-14. **Reconnect** (M): a guest that lost the line for a moment comes back from the last delta it had, not from the whole model.
+13. **The project for a moment** (M, built): a change of the whole project takes it, says so, and its result goes in the background.
+14. **Reconnect** (M, built): a guest that lost the line for a moment comes back from the last delta it had, not from the whole model.
 
 A relay, so that a session needs no forwarded port and the host's upload is one stream, comes after; it changes the transport,
 not the lanes.

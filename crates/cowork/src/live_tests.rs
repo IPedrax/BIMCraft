@@ -825,3 +825,41 @@ fn a_guest_that_loses_the_line_comes_back_from_the_last_delta_it_had() {
     bo.exec(&mut sb, "undo", &json!({})).unwrap();
     assert_eq!(walls(&host.model()), n + 2, "his undo took back his own last wall");
 }
+
+#[test]
+fn a_heavy_change_comes_in_the_background_and_the_deltas_past_it_wait_their_turn() {
+    // A picture of noise, which no packing makes small: its delta is many frames long here.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("noise.png");
+    let mut x: u32 = 2_463_534_242;
+    let rgba: Vec<u8> = (0..300 * 300 * 4)
+        .map(|i| {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            if i % 4 == 3 { 255 } else { x as u8 }
+        })
+        .collect();
+    let png = tiny_skia::Pixmap::from_vec(rgba, tiny_skia::IntSize::from_wh(300, 300).unwrap()).unwrap().encode_png().unwrap();
+    std::fs::write(&path, png).unwrap();
+    let host = Host::start();
+    let (mut bo, mut sb) = join(&host, "Bo");
+    let (n, pictures) = (walls(&sb.model), sb.model.images.len());
+    let file = path.to_string_lossy().into_owned();
+    host.on(move |s, h| {
+        s.execute("image", &json!({"path": file, "at": [40000, 0], "width": 4000})).unwrap();
+        h.as_mut().unwrap().pump(s);
+        s.execute("wall", &wall(43000)).unwrap();
+    });
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut said = Vec::new();
+    while json_of(&sb.model) != json_of(&host.model()) {
+        assert!(Instant::now() < deadline, "{said:?}");
+        said.extend(bo.pump(&mut sb));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(walls(&sb.model), n + 1);
+    assert_eq!(sb.model.images.len(), pictures + 1);
+    assert!(said.iter().any(|h| matches!(h, Happened::Receiving { .. })), "{said:?}");
+    assert!(!said.iter().any(|h| matches!(h, Happened::Over(_))), "{said:?}");
+}

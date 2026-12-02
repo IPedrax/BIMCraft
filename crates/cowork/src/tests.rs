@@ -618,3 +618,37 @@ fn a_guest_that_reveals_another_nonce_than_it_committed_to_is_turned_away() {
     assert_eq!(said["op"], "ended", "{said}");
     assert!(host.try_event().is_none(), "the host's window never hears of it");
 }
+
+#[test]
+fn a_big_message_goes_in_the_background_and_what_is_live_goes_past_it() {
+    let host = host();
+    let (guest, peer) = join(&host, "Bo");
+    // Letters at random, which deflate to about 60%: several MB on the wire.
+    let mut x = 0x9E37_79B9_7F4A_7C15_u64;
+    let text: String = (0..6_000_000)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            char::from(b'a' + (x % 26) as u8)
+        })
+        .collect();
+    let big = json!({"op": "delta", "seq": 1, "delta": text});
+    assert!(host.send(peer, &big));
+    assert!(host.send(peer, &json!({"op": "presence", "n": 1})));
+    let mut seen = Vec::new();
+    let until = Instant::now() + Duration::from_secs(20);
+    while !seen.iter().any(|m: &Value| m["op"] == "delta") {
+        assert!(Instant::now() < until, "{:?}", seen.iter().map(|m| m["op"].clone()).collect::<Vec<_>>());
+        if let Some(GuestEvent::Message(m)) = guest.wait_event(Duration::from_millis(50)) {
+            seen.push(m);
+        }
+    }
+    let ops: Vec<&str> = seen.iter().map(|m| m["op"].as_str().unwrap_or("")).collect();
+    let at = |op: &str| ops.iter().position(|o| *o == op).unwrap_or_else(|| panic!("{op} in {ops:?}"));
+    assert!(at("parts coming") < at("presence") && at("presence") < at("delta"), "the live one went past: {ops:?}");
+    assert!(ops.contains(&"parts progress"), "{ops:?}");
+    assert_eq!(seen[at("delta")], big);
+    // Its end is said after it.
+    assert!(matches!(guest.wait_event(Duration::from_secs(5)), Some(GuestEvent::Message(m)) if m["op"] == "parts done"));
+}

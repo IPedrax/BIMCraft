@@ -167,6 +167,10 @@ impl BimApp {
                     (tf("{} came back to the session", &[&name]), false)
                 }
                 Happened::Rejoined(host) => (tf("Back in {}'s session", &[&host]), false),
+                Happened::Receiving { done, total } => {
+                    let mb = |b: u64| format!("{:.1}", b as f64 / 1_048_576.0);
+                    (tf("Receiving from the host: {} of {} MB", &[&mb(done), &mb(total)]), false)
+                }
                 Happened::Rejoining(why) => (tf("The line to the host broke ({}): coming back…", &[&why]), true),
                 Happened::Edited(by, ids) => {
                     let colour = others_of(&self.cowork).and_then(|o| o.get(&by)).map_or(0, |o| o.colour);

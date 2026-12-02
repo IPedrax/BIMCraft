@@ -218,7 +218,18 @@ the desktop wires it in slice 3.
   a name that is no setting's, or another project's uid, is refused and the whole model asked for. A linked model that changed
   comes as a file holds it, one gone as null. The settings are listed once (`settings!` in `cowork.rs`) beside what isn't
   one, so a field added to `Model` fails to build until it is listed. Only another project or another format goes whole.
-  Within a setting the whole of it travels (every type when one changed); heavy settings by entry, and by hash, are slice 10.
+  Within a setting the whole of it travels (every type when one changed), but the heavy ones (slice 10).
+- **Heavy content in the background** (slice 10, in part). The heavy settings (`cowork::HEAVY`: pictures, PDFs, scans, CAD
+  drawings, families) travel by entry: a `Delta::Settings` carries each entry that changed (`entries`, read through the model's
+  own reading of that setting, as strictly) and the names of those gone (`dropped`), so a small picture placed no longer sends
+  every scan again. And a host's message longer than a frame or 1 MB (a welcome, a resync, a heavy delta) goes in the
+  background (`wire::writer`, `BG_START` and `BG_PART`): its start in order with the rest, then its parts 256 KB at a time
+  whenever nothing live waits, so pings, pointers, the chat, leases and small deltas go past it. A guest gathers at most four
+  at once, each held to the memory its machine has free, says how far each has got (`Happened::Receiving`: "Receiving from
+  the host: 12.0 of 50.0 MB"), and holds the deltas that came past one still on its way until it is in, in their order (at most
+  1024; then it asks for the whole model). What comes after a welcome still on its way is kept for after it. Not built yet:
+  content named by its hash, so a window that lacks it shows a placeholder and later deltas never wait behind it, and a guest's
+  import read on the guest's machine.
 - **Leases** (slice 11). What someone edits is theirs for the moment: the host gives each element a delta puts to whoever made
   it (`Hosting`'s leases, 0 for the host), and lets it go when they leave, when it isn't in their selection `LET_GO` (10 s)
   after their last edit of it, or `IDLE` (5 min) after it when it is. The session holds them (`Session::held`, GUID to name), and
@@ -258,5 +269,5 @@ the desktop wires it in slice 3.
 
 ## Not built yet
 
-Nothing of the plan. Not checked by any test: a session between two machines (and a handover to a machine the others can't reach),
+Of the plan: content by hash with placeholders (slice 10's rest), borrowing a level or a workset to work on alone, and a relay. Not checked by any test: a session between two machines (and a handover to a machine the others can't reach),
 a minimised host on Wayland, a live provider call on a lent key.
