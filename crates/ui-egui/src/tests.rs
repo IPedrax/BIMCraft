@@ -4623,7 +4623,11 @@ fn categories_in_the_new_schedule_dialog(h: &Harness<BimApp>, category: &str, na
     let bottom = h.get_by_label(name).rect().top();
     let mut rows: Vec<(f32, String)> = h
         .query_all(By::new())
-        .filter_map(|n| Some((n.rect().top(), n.accesskit_node().label()?)))
+        .filter_map(|n| {
+            let label = n.accesskit_node().label()?;
+            n.accesskit_node().bounding_box()?;
+            Some((n.rect().top(), label))
+        })
         .filter(|(y, _)| *y > top && *y < bottom)
         .collect();
     rows.sort_by(|a, b| a.0.total_cmp(&b.0));
