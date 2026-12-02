@@ -158,7 +158,8 @@ fn the_blank_generic_box_s_edge_aligns_to_a_plane_in_plan_and_its_padlock_locks_
 #[test]
 fn the_blank_generic_box_s_edge_is_picked_by_click_select_and_aligned_dimension_in_plan() {
     let mut h = generic();
-    click_family(&mut h, [250.0, -300.0, 0.0]);
+    // A click at the edge itself falls on either side of it by a float's rounding, whatever the window's metrics: 2 mm in, a pixel's third.
+    click_family(&mut h, [250.0, -298.0, 0.0]);
     assert_eq!(editor(&h).selected_form(), Some(0), "selected by its edge: {}", status(&h));
     key(&mut h, Key::Escape);
     let south = line_through(&h, 0, [0.0, -300.0]);

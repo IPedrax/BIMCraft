@@ -11,7 +11,8 @@ use crate::lang::t;
 use crate::style::{dialog_row, pal};
 
 const TITLE_HEIGHT: f32 = 30.0;
-const FRAME_MARGIN: f32 = 24.0;
+/// What a dialog leaves of its window: a margin round it and the room its frame takes (the theme's window margin and stroke).
+const FRAME_MARGIN: f32 = 26.0;
 /// Where a dialog leaves its own minimum height for its `body`, under its content's id.
 const MIN_HEIGHT: &str = "popup-min-height";
 

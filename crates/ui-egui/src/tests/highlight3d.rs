@@ -76,9 +76,9 @@ fn in_3d(h: &Harness<BimApp>, pictures: &Pictures, p: [f64; 3]) -> (Color32, egu
     (img.pixels[y as usize * img.size[0] + x as usize], preview.screen(h.state().view_rect, p))
 }
 
-/// How much bluer than red a colour is: the selection's and the hover colours are blue.
-fn blue(c: Color32) -> i32 {
-    i32::from(c.b()) - i32::from(c.r())
+/// How much redder than blue a colour is: the selection's and the hover colours are the ACPV coral (a tertiary red, never blue).
+fn warm(c: Color32) -> i32 {
+    i32::from(c.r()) - i32::from(c.b())
 }
 
 /// The top's front, the plinth's and the nested box's.
@@ -94,12 +94,12 @@ fn a_form_and_a_nested_instance_selected_are_drawn_in_the_selection_s_colour_in_
     let (top, plinth, nested) = (colour(&h, TOP), colour(&h, PLINTH), colour(&h, NESTED));
     ed_mut(&mut h).select_form(1);
     h.run();
-    assert!(blue(colour(&h, TOP)) > blue(top) + 30, "the top selected: {:?} from {top:?}", colour(&h, TOP));
+    assert!(warm(colour(&h, TOP)) > warm(top) + 30, "the top selected: {:?} from {top:?}", colour(&h, TOP));
     assert_eq!(colour(&h, PLINTH), plinth, "the plinth not");
     assert_eq!(colour(&h, NESTED), nested, "nor the box");
     ed_mut(&mut h).select_nested(Some(0));
     h.run();
-    assert!(blue(colour(&h, NESTED)) > blue(nested) + 30, "the box selected: {:?} from {nested:?}", colour(&h, NESTED));
+    assert!(warm(colour(&h, NESTED)) > warm(nested) + 30, "the box selected: {:?} from {nested:?}", colour(&h, NESTED));
     assert_eq!(colour(&h, TOP), top, "the top let go");
     // The void through the top, selected: seen, see-through in the selection's colour, where it is in the top.
     ed_mut(&mut h).select_nested(None);
@@ -107,7 +107,8 @@ fn a_form_and_a_nested_instance_selected_are_drawn_in_the_selection_s_colour_in_
     h.run();
     let hole = [200.0, 0.0, 800.0];
     let (cut, _) = in_3d(&h, &pictures, hole);
-    assert!(blue(cut) > 20, "the void lit: {cut:?}");
+    // The coral shows through the top as a faint warm tint over the grey behind it (red over blue: 8 where the old blue gave 20 and more).
+    assert!(warm(cut) > 5, "the void lit: {cut:?}");
 }
 
 #[test]
@@ -118,7 +119,7 @@ fn the_pointer_over_a_form_or_a_nested_instance_lights_it_and_a_click_selects_it
     h.hover_at(at);
     h.run();
     let lit = in_3d(&h, &pictures, PLINTH).0;
-    assert!(blue(lit) > blue(plinth) + 20, "lit under the pointer: {lit:?} from {plinth:?}");
+    assert!(warm(lit) > warm(plinth) + 20, "lit under the pointer: {lit:?} from {plinth:?}");
     assert_ne!(lit, in_3d(&h, &pictures, TOP).0, "the top isn't");
     click_at(&mut h, at);
     assert_eq!(editor(&h).selected_form(), Some(0), "a click selects the plinth");
@@ -147,12 +148,12 @@ fn a_reference_plane_or_line_selected_in_a_plan_is_drawn_in_3d_in_the_selection_
     let edge = editor(&h).planes.iter().find(|p| p.name == "Edge").unwrap().guid;
     ed_mut(&mut h).select_only(crate::editor::select_box::Picked::Plane(edge));
     h.run();
-    assert!(blue(in_3d(&h, &pictures, on_plane).0) > blue(plane) + 20, "Edge drawn where it is");
+    assert!(warm(in_3d(&h, &pictures, on_plane).0) > warm(plane) + 20, "Edge drawn where it is");
     assert_eq!(in_3d(&h, &pictures, on_line).0, line);
     let guid = editor(&h).lines[0].guid;
     ed_mut(&mut h).select_only(crate::editor::select_box::Picked::Line(guid));
     h.run();
-    assert!(blue(in_3d(&h, &pictures, on_line).0) > blue(line) + 20, "the line drawn where it is");
+    assert!(warm(in_3d(&h, &pictures, on_line).0) > warm(line) + 20, "the line drawn where it is");
     assert_eq!(in_3d(&h, &pictures, on_plane).0, plane, "Edge let go");
 }
 
@@ -321,6 +322,6 @@ fn a_door_s_form_selected_in_3d_is_tinted_where_it_stands_in_the_wall_and_nothin
     let after = kept(&h, &pictures, "family-preview");
     let changed: Vec<usize> = (0..before.pixels.len()).filter(|&i| before.pixels[i] != after.pixels[i]).collect();
     assert!(changed.len() > 200, "the form tinted: {} pixels", changed.len());
-    let bluer = changed.iter().filter(|&&i| blue(after.pixels[i]) > blue(before.pixels[i])).count();
-    assert!(bluer * 100 >= changed.len() * 98, "all of it toward the selection's colour: {bluer} of {}", changed.len());
+    let warmer = changed.iter().filter(|&&i| warm(after.pixels[i]) > warm(before.pixels[i])).count();
+    assert!(warmer * 100 >= changed.len() * 98, "all of it toward the selection's colour: {warmer} of {}", changed.len());
 }

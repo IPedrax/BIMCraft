@@ -244,6 +244,9 @@ fn a_parametric_window_drawn_from_blank_is_placed_flexed_scheduled_and_exported(
     let values = draft(&h).values(&draft(&h).types.keys().next().unwrap().clone(), &BTreeMap::new()).unwrap();
     assert_eq!(draft(&h).host_voids(&values).unwrap().len(), 1, "after the frame, it cuts the wall");
     assert_eq!(editor(&h).selected_form(), Some(void), "the void made is selected");
+    // Below the palette's fold at these metrics: scrolled to, as select_form does.
+    h.get_by_label("Cuts").scroll_to_me();
+    h.run();
     press(&mut h, "Cuts");
     press_near(&mut h, "Host", "Cuts");
     assert_eq!(draft(&h).forms[void].cuts, Some(bimcraft_core::family::Cuts::Host));

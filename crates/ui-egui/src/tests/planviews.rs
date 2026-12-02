@@ -82,7 +82,7 @@ fn tag_all_in_a_duplicate_tags_that_view_and_not_the_levels_plan() {
 
 #[test]
 fn the_project_browser_lists_plan_views_and_deletes_one_from_its_right_click_menu() {
-    let mut h = app(HOUSE);
+    let mut h = app_wide(HOUSE);
     shortcut(&mut h, "DP");
     let (copy, name) = views(&h).remove(0);
     h.state_mut().sheet = Sheet::Plan(h.state().session.model.levels()[0].0);

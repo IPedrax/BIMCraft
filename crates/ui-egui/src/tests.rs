@@ -47,17 +47,24 @@ fn bimcraft(script: &str) -> Harness<'static, BimApp> {
 }
 
 fn harness(script: &str, step: f32, profile: crate::style::Profile) -> Harness<'static, BimApp> {
+    harness_in(script, step, profile, [1280.0, 800.0])
+}
+
+/// Rev's window for the tests that press a tool the ribbon folds away at 1280: the DTG metrics (8-pixel steps, 14-point text) make its
+/// buttons wider, so a panel of the Manage tab or a long browser list needs more room than it did.
+fn app_wide(script: &str) -> Harness<'static, BimApp> {
+    harness_in(script, 0.25, crate::style::Profile::Rev, [1520.0, 960.0])
+}
+
+fn harness_in(script: &str, step: f32, profile: crate::style::Profile, size: [f32; 2]) -> Harness<'static, BimApp> {
     let mut s = Session::new();
     s.script(script).unwrap();
     let mut app = BimApp::new(s);
     if profile == crate::style::Profile::Rev {
         (app.profile, app.docking) = (profile, crate::dock::Docking::revit());
     }
-    let mut h = Harness::builder()
-        .with_size([1280.0, 800.0])
-        .with_max_steps(32)
-        .with_step_dt(step)
-        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+    let mut h =
+        Harness::builder().with_size(size).with_max_steps(32).with_step_dt(step).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
     h.run();
     h
 }
@@ -870,7 +877,7 @@ fn the_wheel_zooms_about_the_cursor_and_the_middle_button_pans() {
 
 #[test]
 fn the_browser_opens_level_plans_and_schedules() {
-    let mut h = app(SAMPLE);
+    let mut h = app_wide(SAMPLE);
     for label in ["Views (all)", "Floor Plans", "Schedules/Quantities (all)"] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
@@ -4331,7 +4338,7 @@ fn a_shape_points_grip_held_mid_drag_previews_where_it_and_its_creases_will_go()
 #[test]
 fn elevations_read_from_the_elevation_base_the_unshaped_top_the_level_or_the_project_zero() {
     // On Level 2, 3000 mm up, its top 50 mm over the level.
-    let mut h = app(r#"floor {"level": 100001, "offset": 50, "boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]]}"#);
+    let mut h = app_wide(r#"floor {"level": 100001, "offset": 50, "boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]]}"#);
     topmost(&mut h, "Level 2");
     let floor = ids(&h, "floor");
     click(&mut h, P2(4000.0, 0.0));

@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn background_grid_menu_and_instance_editor_change_only_the_active_view() {
-    let mut h = app("");
+    let mut h = app_wide("");
     pick(&mut h, Role::Button, "Background Grids");
     press(&mut h, "Main grid");
     assert!(h.state().background_grid().main.enabled);

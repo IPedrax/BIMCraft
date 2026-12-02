@@ -81,8 +81,8 @@ fn darkest_grey(cs: &[egui::Color32]) -> u32 {
 fn a_form_hidden_in_a_view_by_its_settings_is_halftone_there_and_gone_with_preview_visibility() {
     let (mut h, pictures) = open(&door(r#"{"plan": false}"#), "Test Door");
     view(&mut h, Some(Which::Plan));
-    // The leaf's face, away from the jambs and the swing: halftone, not ink.
-    let face = [0.0, -20.0, 0.0];
+    // The leaf, away from the jambs and the swing, 5 mm in from its face so the 5 by 5 pixels read stay off its outline at any scale: halftone, not ink.
+    let face = [0.0, -5.0, 0.0];
     let jamb = [-425.0, -100.0, 0.0];
     let ink = darkest_grey(&around(&h, &pictures, jamb, 2));
     let leaf = darkest_grey(&around(&h, &pictures, face, 2));

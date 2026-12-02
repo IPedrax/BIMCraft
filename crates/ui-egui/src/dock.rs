@@ -290,7 +290,7 @@ pub const FLOAT_SIZE: Vec2 = vec2(300.0, 420.0);
 /// A view's window, when it starts floating.
 pub const VIEW_SIZE: Vec2 = vec2(640.0, 440.0);
 /// The least height the last card on a side is given: its header, its tabs and its search, with room for a few rows.
-const LAST_MIN: f32 = 150.0;
+const LAST_MIN: f32 = 152.0;
 /// How wide the strip along the docked view's edge is that docks a palette there, in points.
 const EDGE: f32 = 36.0;
 /// How far the strips stand in from the view's edge, in points.

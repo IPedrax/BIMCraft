@@ -1,7 +1,7 @@
 //! Look and feel: a lean desktop tool, light or dark (the system's theme until one is picked on the View tab).
 //! A dark app bar on top; under it the view, and over it the ribbon, the Options Bar, the palettes and the status bar as
 //! cards: rounded, a hairline border and a soft shadow, `GAP` off the edges and each other (the Floating layout), or the
-//! same pieces flush and square (Compact). One blue accent for the active tool, selection and focus; IBM Plex for the
+//! same pieces flush and square (Compact). One coral accent (the ACPV DTG tertiary) for the active tool, selection and focus; IBM Plex for the
 //! lettering; the icons are drawn in `icons.rs`.
 //! A dark interface may keep the drawing canvas light; canvas painters use `canvas_dark`, chrome uses `dark`. The user's own panel,
 //! canvas and text colours go over any of it, what is read on them stepped until it reads (`with_ground`, `with_text`).
@@ -63,58 +63,58 @@ const fn rgb(c: u32) -> Color32 {
 }
 
 pub const LIGHT: Palette = Palette {
-    accent: rgb(0x2678DA),
-    accent_ink: rgb(0x2064B5),
-    hover: rgb(0x5B9BE6),
-    select_fill: rgb(0xD6E6FA),
-    hover_fill: rgb(0xE2EAF6),
-    text: rgb(0x262A32),
-    muted: rgb(0x636873),
-    icon: rgb(0x3A404C),
-    panel: rgb(0xFAFBFC),
-    bar: rgb(0xECEEF2),
-    control: rgb(0xE0E3E9),
-    border: rgb(0xD0D4DC),
-    error: rgb(0xCC2020),
-    context: rgb(0x15803D),
-    context_fill: rgb(0xDCFCE7),
+    accent: rgb(0x842513),
+    accent_ink: rgb(0x842513),
+    hover: rgb(0xA43C28),
+    select_fill: rgb(0xFFDAD3),
+    hover_fill: rgb(0xE8E8E8),
+    text: rgb(0x1B1B1B),
+    muted: rgb(0x4C4546),
+    icon: rgb(0x4C4546),
+    panel: rgb(0xF9F9F9),
+    bar: rgb(0xF3F3F3),
+    control: rgb(0xE8E8E8),
+    border: rgb(0xCFC4C5),
+    error: rgb(0x930009),
+    context: rgb(0x1B6F2D),
+    context_fill: rgb(0xDBE8DD),
     on_context: rgb(0xFFFFFF),
     surface: rgb(0xFFFFFF),
-    desk: rgb(0xD4D4D4),
-    app_bar: rgb(0x343840),
-    app_bar_text: rgb(0xE6EAF2),
-    app_bar_muted: rgb(0xBEC3CB),
-    app_bar_hover: rgb(0x4A4F59),
-    shadow: Color32::from_rgba_premultiplied(9, 10, 12, 46),
+    desk: rgb(0xDADADA),
+    app_bar: rgb(0x303030),
+    app_bar_text: rgb(0xF1F1F1),
+    app_bar_muted: rgb(0xC4C4C4),
+    app_bar_hover: rgb(0x474747),
+    shadow: Color32::from_rgba_premultiplied(0, 0, 0, 46),
 };
 
 /// The light palette where the drawing paints on its white paper: a deeper hover stroke (3.3:1 on the paper; the interface's is 2.9:1)
 /// and a deeper selection tint, so a glance tells hover from selection. The interface keeps [`LIGHT`]'s tints, the drawing alone has these.
-pub const CANVAS_LIGHT: Palette = Palette { hover: rgb(0x4A90E2), select_fill: rgb(0xBFD8F7), ..LIGHT };
+pub const CANVAS_LIGHT: Palette = Palette { hover: rgb(0xA43C28), select_fill: rgb(0xFFC7BC), ..LIGHT };
 
 pub const DARK: Palette = Palette {
-    accent: rgb(0x3A88EE),
-    accent_ink: rgb(0x89B8F5),
-    hover: rgb(0x60A5FA),
-    select_fill: rgb(0x2A466E),
-    hover_fill: rgb(0x363D4A),
-    text: rgb(0xDEE2E8),
-    muted: rgb(0xA2A8B3),
-    icon: rgb(0xCFD4DB),
-    panel: rgb(0x272B34),
-    bar: rgb(0x2F343E),
-    control: rgb(0x3A404C),
-    border: rgb(0x3F4552),
-    error: rgb(0xF87171),
-    context: rgb(0x4ADE80),
-    context_fill: rgb(0x14341F),
-    on_context: rgb(0x0F1F16),
-    surface: rgb(0x1E2229),
-    desk: rgb(0x2A2E35),
-    app_bar: rgb(0x1C1F26),
-    app_bar_text: rgb(0xE6EAF2),
-    app_bar_muted: rgb(0x9FA5B1),
-    app_bar_hover: rgb(0x343A46),
+    accent: rgb(0xFFB4A5),
+    accent_ink: rgb(0xFFB4A5),
+    hover: rgb(0xFFDAD3),
+    select_fill: rgb(0x532820),
+    hover_fill: rgb(0x2A2A2A),
+    text: rgb(0xE2E2E2),
+    muted: rgb(0xCFC4C5),
+    icon: rgb(0xCFC4C5),
+    panel: rgb(0x1B1B1B),
+    bar: rgb(0x1F1F1F),
+    control: rgb(0x2A2A2A),
+    border: rgb(0x4C4546),
+    error: rgb(0xFFB4AB),
+    context: rgb(0x96E0A4),
+    context_fill: rgb(0x243026),
+    on_context: rgb(0x0C4A1C),
+    surface: rgb(0x0E0E0E),
+    desk: rgb(0x131313),
+    app_bar: rgb(0x0E0E0E),
+    app_bar_text: rgb(0xE2E2E2),
+    app_bar_muted: rgb(0xA8A0A1),
+    app_bar_hover: rgb(0x2A2A2A),
     shadow: Color32::from_rgba_premultiplied(0, 0, 0, 110),
 };
 
@@ -327,8 +327,8 @@ pub fn contrast(a: Color32, b: Color32) -> f32 {
 /// How far the cards stand off the window's edges and each other, in the Floating layout.
 pub const GAP: i8 = 7;
 /// A card's corners, and a menu's or a dialog's.
-pub const CARD_RADIUS: u8 = 8;
-pub const WINDOW_RADIUS: u8 = 10;
+pub const CARD_RADIUS: u8 = 12;
+pub const WINDOW_RADIUS: u8 = 12;
 
 thread_local! {
     /// Whether this frame is drawn dark: each window draws on its own thread.
@@ -676,7 +676,7 @@ fn visuals(ctx: &Context, look: Look) {
     let palettes = [false, true].map(|dark| palette(dark, look));
     for (theme, pal) in [Theme::Light, Theme::Dark].into_iter().zip(palettes) {
         ctx.style_mut_of(theme, |s| {
-            for (style, size) in [(TextStyle::Heading, 15.0), (TextStyle::Body, 13.0), (TextStyle::Button, 13.0), (TextStyle::Small, 11.0)]
+            for (style, size) in [(TextStyle::Heading, 16.0), (TextStyle::Body, 14.0), (TextStyle::Button, 14.0), (TextStyle::Small, 11.0)]
             {
                 s.text_styles.insert(style, FontId::proportional(size));
             }
@@ -822,11 +822,12 @@ mod tests {
         assert!(fails.is_empty(), "{fails:#?}");
     }
 
-    /// The plain Light interface keeps the tints it has always had: the ribbon's pressed buttons, the open view tab and the selected
-    /// rows draw `select_fill`, `hover` and `accent_ink`. Only the drawing asked for deeper ones, and those are `CANVAS_LIGHT`'s.
+    /// The plain Light interface keeps its tints: the ribbon's pressed buttons, the open view tab and the selected rows draw
+    /// `select_fill`, `hover` and `accent_ink`, here the ACPV DTG tertiary roles (tertiary, tertiary-container, tertiary-fixed).
+    /// Only the drawing asked for deeper ones, and those are `CANVAS_LIGHT`'s.
     #[test]
     fn the_light_interface_keeps_its_tints() {
-        assert_eq!((LIGHT.accent_ink, LIGHT.hover, LIGHT.select_fill), (rgb(0x2064B5), rgb(0x5B9BE6), rgb(0xD6E6FA)));
+        assert_eq!((LIGHT.accent_ink, LIGHT.hover, LIGHT.select_fill), (rgb(0x842513), rgb(0xA43C28), rgb(0xFFDAD3)));
     }
 
     /// What the drawing paints on its paper, from the canvas's palette: what a click would pick (hover) and what is picked are
