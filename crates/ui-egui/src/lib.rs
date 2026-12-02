@@ -7786,6 +7786,7 @@ impl BimApp {
                     // One click target for a whole visible row, laid over its cells once the table's width is known:
                     // text, a blank cell, a gap between columns and the strip past the last column all pick the row.
                     let mut rows: Vec<(Rect, Vec<Id>)> = Vec::new();
+                    let mut table_rect = Rect::NOTHING;
                     ScrollArea::both().show(ui, |ui| {
                         let grid = Grid::new(("schedule", &sc.name)).with_row_color(row_color).spacing(vec2(28.0, 6.0)).show(ui, |ui| {
                             for c in &table.columns {
@@ -7818,7 +7819,8 @@ impl BimApp {
                                 ui.end_row();
                             }
                         });
-                        let table_right = grid.response.rect.right();
+                        table_rect = grid.response.rect;
+                        let table_right = table_rect.right();
                         for (index, (cells, ids)) in rows.into_iter().enumerate() {
                             if ids.is_empty() || !cells.is_finite() {
                                 continue;
@@ -7839,6 +7841,15 @@ impl BimApp {
                             self.schedule_rows.push((self.sheet, rect, ids));
                         }
                     });
+                    // A click on the schedule's empty ground drops the pick, as Escape does: Properties shows the schedule
+                    // again. The heading and the totals are the table's, not empty ground.
+                    if ground.clicked()
+                        && self.pending_pick.is_none()
+                        && let Some(at) = ground.interact_pointer_pos()
+                        && !table_rect.contains(at)
+                    {
+                        self.pending_pick = Some((Vec::new(), Modifiers::NONE));
+                    }
                 }
             }
         });
