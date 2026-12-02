@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use bimcraft_core::cowork::{self, Delta, Place, Presence};
 use bimcraft_core::engine::{MadeIn, Session};
+use bimcraft_core::ids::Guid;
 use bimcraft_core::memory::Budget;
 use bimcraft_core::model::{Id, Model};
 use serde_json::{Value, json};
@@ -35,6 +36,10 @@ const ANSWER: Duration = Duration::from_secs(10);
 /// The most commands in a guest's batch, and the longest command name and label taken.
 const MAX_BATCH: usize = 10_000;
 const MAX_LABEL: usize = 100;
+/// How long after someone's last edit of an element it stays theirs when they don't have it selected (slice 11).
+pub const LET_GO: Duration = Duration::from_secs(10);
+/// How long an element stays someone's while it is selected and they edit nothing.
+pub const IDLE: Duration = Duration::from_secs(300);
 /// The longest error from the host a guest keeps, in characters.
 const MAX_ERROR: usize = 2_000;
 /// How long a turn on a guest's key waits for that guest's window: its owner may be asked first, and the provider may take a while.
@@ -235,6 +240,20 @@ pub struct Hosting {
     histories: BTreeMap<u32, Value>,
     /// The guest the session is being handed to, and where it connects from (it may be gone by the time it answers).
     handing: Option<(u32, std::net::IpAddr)>,
+    /// What each person is editing (0, the host): an element is theirs from their edit until they let it go, which they do when
+    /// it isn't selected [`Hosting::let_go`] after their last edit of it, or [`IDLE`] after it when it is.
+    leases: BTreeMap<Guid, Lease>,
+    /// The leases as the guests were last told them.
+    told: BTreeMap<Guid, u32>,
+    /// How long an element someone edited stays theirs once it isn't selected ([`LET_GO`]; the tests shorten it).
+    pub let_go: Duration,
+}
+
+/// An element someone is editing: whose it is, and when they last edited it.
+#[derive(Clone, Copy, Debug)]
+struct Lease {
+    peer: u32,
+    edited: Instant,
 }
 
 impl Hosting {
@@ -248,7 +267,25 @@ impl Hosting {
         let (keys, chat, asks) = (BTreeMap::new(), Value::Null, Arc::default());
         let histories = BTreeMap::new();
         let (people, handing) = (BTreeMap::new(), None);
-        Ok(Hosting { host, name, edit: true, people, mine: None, sent, seq: 0, project, keys, chat, asks, histories, handing })
+        let (leases, told) = (BTreeMap::new(), BTreeMap::new());
+        Ok(Hosting {
+            host,
+            name,
+            edit: true,
+            people,
+            mine: None,
+            sent,
+            seq: 0,
+            project,
+            keys,
+            chat,
+            asks,
+            histories,
+            handing,
+            leases,
+            told,
+            let_go: LET_GO,
+        })
     }
 
     pub fn host(&self) -> &Host {
@@ -309,6 +346,36 @@ impl Hosting {
         Ok(())
     }
 
+    /// What each person is editing for the moment, by GUID: whose it is (0, the host).
+    pub fn leases(&self) -> BTreeMap<Guid, u32> {
+        self.leases.iter().map(|(g, l)| (*g, l.peer)).collect()
+    }
+
+    /// The leases kept: each let go when its holder left, or isn't editing it any more; the session told who holds what, so a
+    /// command of anyone else's that would change it is refused, and the guests told when it changed.
+    fn keep_leases(&mut self, session: &mut Session) {
+        let now = Instant::now();
+        let none = Vec::new();
+        let selected = |peer: u32| match peer {
+            0 => self.mine.as_ref().map_or(&none, |p| &p.selection),
+            _ => self.people.get(&peer).map_or(&none, |o| &o.presence.selection),
+        };
+        let (let_go, people) = (self.let_go, &self.people);
+        let keep = |g: &Guid, l: &Lease| {
+            let since = now.saturating_duration_since(l.edited);
+            (l.peer == 0 || people.contains_key(&l.peer)) && (since < let_go || (since < IDLE && selected(l.peer).contains(g)))
+        };
+        let kept: BTreeMap<Guid, Lease> = self.leases.iter().filter(|(g, l)| keep(g, l)).map(|(g, l)| (*g, *l)).collect();
+        self.leases = kept;
+        let names = |peer: u32| if peer == 0 { self.name.clone() } else { self.people.get(&peer).map_or_else(String::new, |o| o.name.clone()) };
+        session.held = self.leases.iter().map(|(g, l)| (*g, names(l.peer))).collect();
+        let now = self.leases();
+        if now != self.told {
+            self.host.broadcast(&leases_msg(&now), None);
+            self.told = now;
+        }
+    }
+
     /// The guests' AI keys, by number, as they said (join order).
     pub fn keys(&self) -> &BTreeMap<u32, AiKey> {
         &self.keys
@@ -334,6 +401,8 @@ impl Hosting {
     /// Ends the session, telling the guests `why`; the session's steps are nobody's again.
     pub fn end(self, session: &mut Session, why: &str) {
         session.author = None;
+        session.held.clear();
+        session.project_held = None;
         self.host.end(why);
     }
 
@@ -382,6 +451,9 @@ impl Hosting {
                     if !self.chat.is_null() {
                         self.host.send(peer, &json!({"op": "chat", "state": self.chat}));
                     }
+                    if !self.told.is_empty() {
+                        self.host.send(peer, &leases_msg(&self.told));
+                    }
                     said.push(Happened::Joined(name));
                 }
                 HostEvent::Left { peer, why } => {
@@ -403,6 +475,7 @@ impl Hosting {
             }
         }
         self.flush(session, 0, &mut said);
+        self.keep_leases(session);
         // Each guest's own Undo and Redo lists, when they changed.
         self.histories.retain(|id, _| self.people.contains_key(id));
         for (id, o) in &self.people {
@@ -449,6 +522,16 @@ impl Hosting {
         match cowork::delta(&self.sent, &session.model) {
             Ok(d) => {
                 self.seq += 1;
+                // What someone changed is theirs for the moment; what is gone is nobody's.
+                let edited = Instant::now();
+                if let Delta::Elements { put, gone, .. } | Delta::Settings { put, gone, .. } = &d {
+                    for g in gone.iter().filter_map(|id| self.sent.elements.guid(*id)) {
+                        self.leases.remove(&g);
+                    }
+                    for p in put {
+                        self.leases.insert(p.guid, Lease { peer: by, edited });
+                    }
+                }
                 if by != 0 {
                     said.push(Happened::Edited(by, put(&d)));
                 }
@@ -563,6 +646,11 @@ impl Hosting {
     }
 }
 
+/// The leases as they go to the guests: each element's GUID and whose it is.
+fn leases_msg(leases: &BTreeMap<Guid, u32>) -> Value {
+    json!({"op": "leases", "leases": leases.iter().map(|(g, p)| json!([g, p])).collect::<Vec<_>>()})
+}
+
 /// How many numbered names are tried for a guest whose name is taken.
 const MAX_NAME_TRIES: usize = 100;
 
@@ -632,6 +720,8 @@ pub struct Joined {
     redo: Vec<Named>,
     /// What else the host said that the window hears at its next pass.
     said: Vec<Happened>,
+    /// What each person is editing for the moment, as the host last said: whose each element is (0, the host).
+    leases: BTreeMap<Guid, u32>,
 }
 
 impl Joined {
@@ -667,6 +757,7 @@ impl Joined {
             said: Vec::new(),
             undo: Vec::new(),
             redo: Vec::new(),
+            leases: BTreeMap::new(),
         };
         Ok((joined, model))
     }
@@ -695,6 +786,11 @@ impl Joined {
         if self.mine.as_ref() != Some(&p) && self.guest.present(&json!({"op": "presence", "presence": p})) {
             self.mine = Some(p);
         }
+    }
+
+    /// What each person is editing for the moment, by GUID: whose it is (0, the host; this window's own among them).
+    pub fn leases(&self) -> &BTreeMap<Guid, u32> {
+        &self.leases
     }
 
     /// The answer to [`Happened::HandOver`]: the port and code this window hosts the session on now, or why it couldn't.
@@ -915,6 +1011,24 @@ impl Joined {
                 if let (Some(p), Some(o)) = (presence(&m["presence"]), from.and_then(|f| self.others.get_mut(&f))) {
                     o.presence = p;
                 }
+            }
+            Some("leases") => {
+                let list = m["leases"].as_array().map_or(&[][..], Vec::as_slice);
+                self.leases = list
+                    .iter()
+                    .take(cowork::MAX_SELECTION * crate::MAX_GUESTS)
+                    .filter_map(|l| {
+                        let g = serde_json::from_value::<Guid>(l[0].clone()).ok().filter(|g| !g.is_nil() && g.pending().is_none())?;
+                        Some((g, l[1].as_u64().and_then(|p| u32::try_from(p).ok())?))
+                    })
+                    .collect();
+                // The copy refuses at once what another holds, as the host would.
+                session.held = self
+                    .leases
+                    .iter()
+                    .filter(|(_, p)| **p != self.you)
+                    .filter_map(|(g, p)| Some((*g, self.others.get(p)?.name.clone())))
+                    .collect();
             }
             Some("chat") => self.said.push(Happened::Chat(m["state"].clone())),
             Some("handover") => self.said.push(Happened::HandOver(m["chat"].clone())),

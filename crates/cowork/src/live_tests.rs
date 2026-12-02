@@ -621,3 +621,42 @@ fn a_host_hands_the_session_to_a_guest_and_the_others_move_there() {
     assert_eq!(json_of(&model), theirs, "the project as it was, from its new host");
     assert!(host.said.lock().unwrap().contains(&Happened::HandedOver("Bo".into())), "the old host's window hears it is done");
 }
+
+#[test]
+fn what_a_guest_is_editing_is_theirs_until_they_let_it_go() {
+    use bimcraft_core::cowork::Presence;
+    let host = Host::start();
+    host.on(|_, h| h.as_mut().unwrap().let_go = Duration::from_millis(300));
+    let (mut bo, mut sb) = join(&host, "Bo");
+    let (mut cy, mut sc) = join(&host, "Cy");
+    let bo_id = host.on(|_, h| h.as_ref().unwrap().people()[0].0);
+    let made = bo.exec(&mut sb, "wall", &wall(40000)).unwrap();
+    let w = made["id"].as_u64().or_else(|| made["ids"][0].as_u64()).unwrap();
+    let g = sb.model.elements.guid(w).unwrap();
+    // Bo keeps it selected: it is his while he does.
+    bo.present(Presence { selection: vec![g], ..Default::default() });
+    pump_until(&mut cy, &mut sc, |c| c.leases().get(&g) == Some(&bo_id));
+    // Neither Cy nor the host may change it meanwhile, and each is told who has it.
+    let e = cy.exec(&mut sc, "move", &json!({"ids": [w], "by": [0, 500]})).unwrap_err();
+    assert!(e.contains("Bo is editing"), "{e}");
+    let e = host.on(move |s, _| s.execute("move", &json!({"ids": [w], "by": [0, 500]}))).unwrap_err();
+    assert!(e.contains("Bo"), "{e}");
+    // Long after his edit, it is still his while it is selected.
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(cy.exec(&mut sc, "move", &json!({"ids": [w], "by": [0, 500]})).is_err());
+    // He lets it go: it is anyone's again.
+    bo.present(Presence::default());
+    pump_until(&mut cy, &mut sc, |c| !c.leases().contains_key(&g));
+    cy.exec(&mut sc, "move", &json!({"ids": [w], "by": [0, 500]})).unwrap();
+    // Cy's edit makes it Cy's for a moment, then, unselected, nobody's.
+    let cy_id = host.on(|_, h| h.as_ref().unwrap().people()[1].0);
+    pump_until(&mut bo, &mut sb, |b| b.leases().get(&g) == Some(&cy_id));
+    pump_until(&mut bo, &mut sb, |b| !b.leases().contains_key(&g));
+    // A guest who leaves lets go of everything.
+    cy.exec(&mut sc, "move", &json!({"ids": [w], "by": [0, 500]})).unwrap();
+    pump_until(&mut bo, &mut sb, |b| b.leases().get(&g) == Some(&cy_id));
+    drop(cy);
+    pump_until(&mut bo, &mut sb, |b| !b.leases().contains_key(&g));
+    let session = host.end("done");
+    assert!(session.held.is_empty(), "nothing is held once the session is over");
+}

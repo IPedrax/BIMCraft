@@ -616,3 +616,32 @@ fn a_scene_boxes_the_elements_asked_for_by_their_triangles() {
     assert!(lo[0] <= 0.0 && hi[0] >= 6000.0 && lo[2] <= 0.0 && hi[2] > 2000.0, "the wall, end to end and floor to top: {lo:?} {hi:?}");
     assert!(scene.boxes(&Default::default()).is_empty());
 }
+
+#[test]
+fn an_element_someone_is_editing_is_theirs_and_anothers_edit_of_it_is_refused() {
+    let mut s = house();
+    s.author = Some("Ana".into());
+    let (a, b) = (wall(&mut s, 40000), wall(&mut s, 50000));
+    let guid = s.model.elements.guid(a).unwrap();
+    s.held.insert(guid, "Ana".into());
+    let kept = Arc::clone(&s.model);
+    let e = by(&mut s, "Bo", "move", json!({"ids": [a, b], "by": [0, 500]})).unwrap_err();
+    assert!(e.contains("Ana") && e.contains(&a.to_string()), "{e}");
+    assert!(Arc::ptr_eq(&kept, &s.model), "nothing of it moved");
+    assert!(by(&mut s, "Bo", "delete", json!({"ids": [a]})).unwrap_err().contains("Ana"));
+    // What nobody holds is anyone's, and what Ana holds is hers to change.
+    by(&mut s, "Bo", "move", json!({"ids": [b], "by": [0, 500]})).unwrap();
+    by(&mut s, "Ana", "move", json!({"ids": [a], "by": [0, 500]})).unwrap();
+    // Bo's undo of his move is his, since nobody holds b; Ana's undo can't take her wall from under Bo once he holds it.
+    s.held.insert(s.model.elements.guid(b).unwrap(), "Bo".into());
+    assert!(by(&mut s, "Ana", "move", json!({"ids": [b], "by": [0, 500]})).unwrap_err().contains("Bo"));
+    by(&mut s, "Bo", "undo", json!({})).unwrap();
+    // A batch is all or nothing.
+    let kept = Arc::clone(&s.model);
+    let r = batch_for_guest(&mut s, "Cy", "Two", &[("move".into(), json!({"ids": [b], "by": [0, 1]}))], MadeIn::default(), true);
+    assert!(r.unwrap_err().contains("Bo") && Arc::ptr_eq(&kept, &s.model));
+    // Outside a session nobody holds anything.
+    s.author = None;
+    s.held.clear();
+    s.execute("move", &json!({"ids": [a, b], "by": [0, 1]})).unwrap();
+}

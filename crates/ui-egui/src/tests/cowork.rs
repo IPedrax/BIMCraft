@@ -383,6 +383,11 @@ fn the_others_show_on_the_plan_they_are_on_in_their_colours_and_in_properties() 
     frames_until(&mut h, |h| ids(h, "wall").len() > before.len());
     let made = *ids(&h, "wall").iter().find(|id| !before.contains(id)).unwrap();
     frames_until(&mut h, |h| marks(h, "plan").lit.get(&made) == Some(&1));
+    // It is his for the moment: Properties says so over it, and the host's own edit of it is refused, naming him.
+    h.state_mut().selection = vec![made];
+    frames_until(&mut h, |h| h.query_by_label("Bo is editing this: it is theirs for the moment").is_some());
+    let e = h.state_mut().exec("move", &json!({"ids": [made], "by": [0, 500]})).unwrap_err();
+    assert!(e.contains("Bo is editing"), "{e}");
     // The window's own badge for him on the view control bar.
     assert!(h.query_by_label("Bo").is_some());
     let _ = bo;

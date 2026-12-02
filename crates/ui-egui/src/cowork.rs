@@ -354,6 +354,12 @@ impl BimApp {
         let Some(others) = others_of(&self.cowork) else { return };
         let m = &self.session.model;
         let mine: HashSet<_> = self.selection.iter().filter_map(|id| m.elements.guid(*id)).collect();
+        // Who is editing it for the moment, whose edit of it would be refused (a lease).
+        let editing: std::collections::BTreeSet<u32> =
+            leases_of(&self.cowork).into_iter().filter(|(g, _)| mine.contains(g)).map(|(_, peer)| peer).collect();
+        for o in editing.iter().filter_map(|peer| others.get(peer)) {
+            ui.label(RichText::new(tf("{} is editing this: it is theirs for the moment", &[&o.name])).color(colour(o.colour)));
+        }
         for o in others.values().filter(|o| o.presence.selection.iter().any(|g| mine.contains(g))) {
             ui.label(RichText::new(tf("{} has this selected", &[&o.name])).color(colour(o.colour)));
         }
@@ -828,6 +834,15 @@ pub(crate) fn others_of(live: &Option<Live>) -> Option<&BTreeMap<u32, Other>> {
         Some(Live::Host(h)) => Some(h.others()),
         Some(Live::Guest(j)) => Some(j.others()),
         None => None,
+    }
+}
+
+/// What each person in a window's session is editing for the moment: each element's GUID and whose it is (0, the host).
+pub(crate) fn leases_of(live: &Option<Live>) -> BTreeMap<bimcraft_core::ids::Guid, u32> {
+    match live {
+        Some(Live::Host(h)) => h.leases(),
+        Some(Live::Guest(j)) => j.leases().clone(),
+        None => BTreeMap::new(),
     }
 }
 

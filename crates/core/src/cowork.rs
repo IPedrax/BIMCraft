@@ -85,6 +85,34 @@ settings!(
     not [next_id, building_code, stair_rules, building_codes, elements, loaded, derived, code_cache]
 );
 
+/// Whether what `s`'s last command changed from `before` is anyone else's for the moment: an element another person is editing
+/// ([`Session::held`]), or the whole project while another has it ([`Session::project_held`]). The command is refused, naming who.
+pub(crate) fn leased(s: &Session, before: &Model) -> Result<(), String> {
+    if s.held.is_empty() && s.project_held.is_none() {
+        return Ok(());
+    }
+    let mine = |who: &str| s.author.as_deref() == Some(who);
+    if let Some((who, what)) = s.project_held.as_ref().filter(|(who, _)| !mine(who)) {
+        return Err(format!("{who} has the project for a moment, changing {what}: edit again once {who} is done"));
+    }
+    let ids = match s.model.changed_since(before) {
+        Changed::Ids(ids) => ids,
+        Changed::All => s.model.diff(before).0,
+    };
+    for id in ids {
+        let (now, was) = (s.model.elements.get(id), before.elements.get(id));
+        if now == was && s.model.elements.guid(id) == before.elements.guid(id) {
+            continue;
+        }
+        let Some(guid) = s.model.elements.guid(id).or_else(|| before.elements.guid(id)) else { continue };
+        if let Some(who) = s.held.get(&guid).filter(|who| !mine(who)) {
+            let what = now.or(was).map_or("element", |e| e.category());
+            return Err(format!("{who} is editing {what} {id}: it is {who}'s for the moment, so edit it once {who} lets it go"));
+        }
+    }
+    Ok(())
+}
+
 /// Where a guest's window runs a command.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Place {

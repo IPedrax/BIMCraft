@@ -219,6 +219,13 @@ the desktop wires it in slice 3.
   comes as a file holds it, one gone as null. The settings are listed once (`settings!` in `cowork.rs`) beside what isn't
   one, so a field added to `Model` fails to build until it is listed. Only another project or another format goes whole.
   Within a setting the whole of it travels (every type when one changed); heavy settings by entry, and by hash, are slice 10.
+- **Leases** (slice 11). What someone edits is theirs for the moment: the host gives each element a delta puts to whoever made
+  it (`Hosting`'s leases, 0 for the host), and lets it go when they leave, when it isn't in their selection `LET_GO` (10 s)
+  after their last edit of it, or `IDLE` (5 min) after it when it is. The session holds them (`Session::held`, GUID to name), and
+  `Session::execute` refuses any command of anyone else's that would change one, the host's own, its agents' and the assistant's
+  included, as a whole and with the model left as it was: "Bo is editing wall 100234: it is Bo's for the moment, so edit it once
+  Bo lets it go" (`cowork::leased`). An undo is refused the same way. The guests are told the leases when they change (`leases`),
+  their copies hold them too, and Properties says "Bo is editing this" in Bo's colour over the selection.
 
 ## Not built yet
 
