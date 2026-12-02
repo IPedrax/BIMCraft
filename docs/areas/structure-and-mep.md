@@ -476,8 +476,9 @@ Type holds only a required Framing Rule; its Type Properties show that rule with
 opens over it and returns to it on OK or Cancel. The rule itself carries the spacing, thickness, plates, headers, material,
 direction and a section per role; sections for systems are read from it first, the system's own rule fields filling what it
 leaves out. The Structure > Framing panel has **Frame**, **Framing System**, **Place Members** and **Members**. **Framing System**
-with nothing selected makes a manual system of the project's Framing System Type (one made on its default Framing Rule if it has
-none) and opens the shared sketch for its contour; Finish lays its members at once, Cancel deletes it. With a system selected it
+with nothing selected begins the shared contour sketch: no temporary element is made, Finish makes exactly one manual system of
+the project's Framing System Type (one made on its default Framing Rule if it has none) with the drawn outline and lays its
+members at once, and Cancel leaves the project as it was. With a system selected it
 opens the system's dialog for its kind, host and rule. A rule picked there brings its own spacing, thickness, depth, material and
 direction, and saving the system's type or the rule itself copies the rule to every system that follows it and lays its members
 again, so a different rule changes what stands in them. Place Members

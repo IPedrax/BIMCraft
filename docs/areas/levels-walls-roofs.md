@@ -225,6 +225,12 @@ Tests: `sketch::tests::extrusion_profile_*` covers ordering, invalid topology, s
 heights and reopen/history; `tests/sketch3d.rs` covers contextual activation, Finish/Cancel and real grip/numeric editing
 of a rotated/offset roof in both desktop profiles. `BIMCRAFT_EXTRUSION_DUMP` requests optional graphics captures.
 
+The **Roof** tool and Boundary Line open one empty contour sketch: a floor, a roof and a Framing System are all drawn and
+finished by the same code (`crates/ui-egui/src/contour.rs`). The Roof tool no longer roofs the plan's walls on a click;
+`roof {level}` without a sketch stays a scripting command. While the contour is drawn, Slope, Overhang and Gable are on the
+Options Bar and are read at Finish, so a change made while drawing is the roof's. A courtyard is a loop inside the outline.
+Finish makes exactly one roof (one model Undo step); Cancel changes nothing.
+
 A roof by footprint is the straight skeleton of its outline and its `courtyards` (`skeleton::faces`: the outline
 counter-clockwise, the courtyards clockwise, the roof to the left of every edge): each edge moves in at speed 1, a gable's at
 0, and its slope rises from it, reaching the roof's base `overhang` in from its eaves; a courtyard's edges number on after
