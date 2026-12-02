@@ -706,6 +706,9 @@ pub struct FloatView {
     pub edge: Option<Edge>,
     /// Minimized: in a window of its own, the system's; drawn inside the main window, its title alone.
     pub minimized: bool,
+    /// Full screen: in a window of its own, the system's full screen on the screen it stands on; drawn inside the main
+    /// window, the main window's whole inside. `at` and `size` stay where it goes back to.
+    pub fullscreen: bool,
 }
 
 /// What is being dragged: a palette (by its tab or its title), the window a palette floats in, a view's tab, or the
@@ -1000,7 +1003,7 @@ impl BimApp {
             return;
         }
         self.views.retain(|v| *v != sheet);
-        self.floating.push(FloatView { sheet, at, size: VIEW_SIZE, edge: None, minimized: false });
+        self.floating.push(FloatView { sheet, at, size: VIEW_SIZE, edge: None, minimized: false, fullscreen: false });
         if self.front == sheet {
             self.front = self.views.last().copied().unwrap_or(sheet);
         }
@@ -1277,14 +1280,22 @@ impl BimApp {
         }
         let frame = Frame::window(&ctx.global_style()).fill(pal().surface).inner_margin(0.0);
         let name = self.view_name(f.sheet);
+        let full = f.fullscreen && !f.minimized;
+        let screen = ctx.content_rect();
         let mut window = egui::Window::new(&name)
-            .id(UiId::new(("view-window", f.sheet, f.minimized)))
+            .id(UiId::new(("view-window", f.sheet, f.minimized, full)))
             .title_bar(false)
-            .resizable(!f.minimized)
-            .current_pos(f.at)
+            .resizable(!f.minimized && !full)
+            .current_pos(if full { screen.min } else { f.at })
             .min_size(vec2(240.0, if f.minimized { 26.0 } else { 160.0 }))
             .frame(frame);
-        window = if f.minimized { window.fixed_size(vec2(240.0, 26.0)) } else { window.default_size(f.size) };
+        window = if f.minimized {
+            window.fixed_size(vec2(240.0, 26.0))
+        } else if full {
+            window.fixed_rect(screen).movable(false)
+        } else {
+            window.default_size(f.size)
+        };
         let shown = window.show(ctx, |ui| {
             if !f.minimized {
                 ui.set_min_size(ui.available_size());
@@ -1296,6 +1307,7 @@ impl BimApp {
             }
         });
         if let Some(r) = shown
+            && !full
             && let Some(now) = self.floating.iter_mut().find(|w| w.sheet == f.sheet)
         {
             now.at = r.response.rect.min + (now.at - f.at);
@@ -1310,7 +1322,8 @@ impl BimApp {
     fn own_view_window(&mut self, ctx: &Context, f: FloatView) {
         let title = self.view_title(f.sheet);
         let key = UiId::new(("view-window", f.sheet));
-        let placed = crate::own_window::OwnWindow::new(key, title, f.at, f.size).min_size(vec2(240.0, 160.0)).show(ctx, |ui| {
+        let window = crate::own_window::OwnWindow::new(key, title, f.at, f.size).min_size(vec2(240.0, 160.0));
+        let placed = window.fullscreen(f.fullscreen).show(ctx, |ui| {
             let all = ui.max_rect();
             ui.scope_builder(UiBuilder::new().max_rect(all), |ui| {
                 ui.set_min_size(all.size());
@@ -1325,7 +1338,11 @@ impl BimApp {
             return;
         }
         if let Some(now) = self.floating.iter_mut().find(|w| w.sheet == f.sheet) {
-            (now.at, now.size, now.minimized) = (placed.at, placed.size, false);
+            // Full screen, it keeps where it stood, to go back to.
+            if !placed.fullscreen {
+                (now.at, now.size) = (placed.at, placed.size);
+            }
+            (now.minimized, now.fullscreen) = (false, placed.fullscreen);
         }
     }
 
@@ -1435,8 +1452,22 @@ impl BimApp {
                 self.dock_view(sheet, usize::MAX);
             }
             // A free window minimizes: the system's minimize for a window of its own, its title alone inside the main one.
-            let free = self.floating.iter().find(|w| w.sheet == sheet && w.edge.is_none()).map(|w| w.minimized);
-            if let Some(minimized) = free {
+            let free = self.floating.iter().find(|w| w.sheet == sheet && w.edge.is_none()).map(|w| (w.minimized, w.fullscreen));
+            // A free window goes full screen, and back: the screen it stands on for a window of its own, the main window
+            // for one drawn inside it. Panels and dialogs have none.
+            if let Some((false, full)) = free {
+                let (icon, label) = if full {
+                    (Icon::ExitFullScreen, tf("Exit Full Screen {}", &[&name]))
+                } else {
+                    (Icon::FullScreen, tf("Full Screen {}", &[&name]))
+                };
+                if icon_button(ui, icon, &label).clicked()
+                    && let Some(w) = self.floating.iter_mut().find(|w| w.sheet == sheet)
+                {
+                    w.fullscreen = !full;
+                }
+            }
+            if let Some((minimized, _)) = free {
                 let label = if minimized { tf("Restore {}", &[&name]) } else { tf("Minimize {}", &[&name]) };
                 if icon_button(ui, Icon::Minimize, &label).clicked() {
                     if crate::own_window::inside(ui) {

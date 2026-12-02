@@ -610,7 +610,7 @@ msgstr ""
 msgid "Above dimension line (continuous)"
 msgstr "Au-dessus de la ligne de cote (continu)"
 
-#: crates/ui-egui/src/dock.rs:1520
+#: crates/ui-egui/src/dock.rs:1548
 msgid "Above {}"
 msgstr ""
 
@@ -4018,8 +4018,8 @@ msgstr "Fermer la boîte de dialogue"
 msgid "Close every view but this one"
 msgstr "Fermer toutes les vues sauf celle-ci"
 
-#: crates/ui-egui/src/dock.rs:925
-#: crates/ui-egui/src/dock.rs:1431
+#: crates/ui-egui/src/dock.rs:928
+#: crates/ui-egui/src/dock.rs:1448
 #: crates/ui-egui/src/lib.rs:7688
 msgid "Close {}"
 msgstr "Fermer {}"
@@ -5908,24 +5908,24 @@ msgstr ""
 msgid "Dock All Views: every floating view back onto the tab bar, in one view under the tabs"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1502
+#: crates/ui-egui/src/dock.rs:1530
 msgid "Dock Bottom"
 msgstr "Ancrer en bas"
 
-#: crates/ui-egui/src/dock.rs:1492
+#: crates/ui-egui/src/dock.rs:1520
 msgid "Dock Left"
 msgstr "Ancrer à gauche"
 
-#: crates/ui-egui/src/dock.rs:1497
+#: crates/ui-egui/src/dock.rs:1525
 msgid "Dock Right"
 msgstr "Ancrer à droite"
 
-#: crates/ui-egui/src/dock.rs:1535
+#: crates/ui-egui/src/dock.rs:1563
 msgid "Dock in the Views"
 msgstr "Ancrer dans les vues"
 
-#: crates/ui-egui/src/dock.rs:928
-#: crates/ui-egui/src/dock.rs:1434
+#: crates/ui-egui/src/dock.rs:931
+#: crates/ui-egui/src/dock.rs:1451
 msgid "Dock {}"
 msgstr "Ancrer {}"
 
@@ -6916,6 +6916,10 @@ msgstr ""
 msgid "Exit"
 msgstr "Quitter"
 
+#: crates/ui-egui/src/dock.rs:1460
+msgid "Exit Full Screen {}"
+msgstr ""
+
 #: crates/ui-egui/src/browser.rs:460
 msgid "Expand All"
 msgstr ""
@@ -7673,8 +7677,8 @@ msgstr "Orientation inversée"
 msgid "Flipped hand"
 msgstr "Main inversée"
 
-#: crates/ui-egui/src/dock.rs:951
-#: crates/ui-egui/src/dock.rs:1592
+#: crates/ui-egui/src/dock.rs:954
+#: crates/ui-egui/src/dock.rs:1620
 #: crates/ui-egui/src/lib.rs:7710
 msgid "Float"
 msgstr "Détacher"
@@ -8009,6 +8013,10 @@ msgstr "Figée"
 #: crates/ui-egui/src/settings.rs:783
 msgid "Full"
 msgstr "Complète"
+
+#: crates/ui-egui/src/dock.rs:1460
+msgid "Full Screen {}"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4018
 msgid "Function"
@@ -9676,7 +9684,7 @@ msgstr "Gauche"
 msgid "Left Filing / Binding Margin:"
 msgstr "Marge de classement / reliure à gauche:"
 
-#: crates/ui-egui/src/dock.rs:1516
+#: crates/ui-egui/src/dock.rs:1544
 msgid "Left of {}"
 msgstr ""
 
@@ -10830,7 +10838,7 @@ msgstr "Réduire le ruban"
 msgid "Minimize the ribbon to its tabs"
 msgstr "Réduire le ruban à ses onglets"
 
-#: crates/ui-egui/src/dock.rs:1440
+#: crates/ui-egui/src/dock.rs:1468
 msgid "Minimize {}"
 msgstr ""
 
@@ -13902,7 +13910,7 @@ msgstr ""
 msgid "Player: your Python scripts, each with a form of what it asks for, to run on the model"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:891
+#: crates/ui-egui/src/dock.rs:894
 msgid "Plugin panel: {}"
 msgstr ""
 
@@ -15391,7 +15399,7 @@ msgstr ""
 msgid "Restore Down"
 msgstr "Restaurer"
 
-#: crates/ui-egui/src/dock.rs:1440
+#: crates/ui-egui/src/dock.rs:1468
 msgid "Restore {}"
 msgstr ""
 
@@ -17130,15 +17138,15 @@ msgstr ""
 msgid "Smooth lines (anti-aliasing)"
 msgstr "Lignes lissées (anticrénelage)"
 
-#: crates/ui-egui/src/dock.rs:1545
+#: crates/ui-egui/src/dock.rs:1573
 msgid "Snap Bottom"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1536
+#: crates/ui-egui/src/dock.rs:1564
 msgid "Snap Left"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1540
+#: crates/ui-egui/src/dock.rs:1568
 msgid "Snap Right"
 msgstr ""
 
@@ -18098,7 +18106,7 @@ msgstr ""
 msgid "Tab to a member of a group and select it to exclude it"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1510
+#: crates/ui-egui/src/dock.rs:1538
 msgid "Tab with {}"
 msgstr "Onglet avec {}"
 

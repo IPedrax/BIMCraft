@@ -174,6 +174,8 @@ icon_names! {
     Settings,
     Dock,
     Minimize,
+    FullScreen,
+    ExitFullScreen,
     Expand,
     Search,
     Legend,
@@ -1725,6 +1727,20 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
         }
         Icon::Minimize => {
             g.line(&[(4.0, 15.0), (12.0, 7.0), (20.0, 15.0)]);
+        }
+        Icon::FullScreen => {
+            // Four corners pointing out.
+            g.line(&[(4.0, 9.0), (4.0, 4.0), (9.0, 4.0)]);
+            g.line(&[(15.0, 4.0), (20.0, 4.0), (20.0, 9.0)]);
+            g.line(&[(20.0, 15.0), (20.0, 20.0), (15.0, 20.0)]);
+            g.line(&[(9.0, 20.0), (4.0, 20.0), (4.0, 15.0)]);
+        }
+        Icon::ExitFullScreen => {
+            // Four corners pointing in.
+            g.line(&[(4.0, 9.0), (9.0, 9.0), (9.0, 4.0)]);
+            g.line(&[(15.0, 4.0), (15.0, 9.0), (20.0, 9.0)]);
+            g.line(&[(20.0, 15.0), (15.0, 15.0), (15.0, 20.0)]);
+            g.line(&[(9.0, 20.0), (9.0, 15.0), (4.0, 15.0)]);
         }
         Icon::Expand => {
             g.line(&[(4.0, 9.0), (12.0, 17.0), (20.0, 9.0)]);

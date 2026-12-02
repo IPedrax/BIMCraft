@@ -62,6 +62,7 @@ pub(crate) struct OwnWindow {
     at: Pos2,
     size: Vec2,
     min: Vec2,
+    fullscreen: bool,
 }
 
 /// What a window of the app's own did this frame.
@@ -71,6 +72,8 @@ pub(crate) struct Placed {
     pub size: Vec2,
     /// The system asked to close it (Alt+F4, Cmd+W).
     pub close: bool,
+    /// It fills its screen: asked to, and not left by the system's own way out (Escape on macOS, the green button).
+    pub fullscreen: bool,
 }
 
 /// What the window was last asked to be, and what it last said it was: a new `at` from the caller (the Float menu, a
@@ -85,7 +88,14 @@ struct Asked {
 
 impl OwnWindow {
     pub(crate) fn new(key: Id, title: impl Into<String>, at: Pos2, size: Vec2) -> Self {
-        Self { key, title: title.into(), at, size, min: vec2(180.0, 120.0) }
+        Self { key, title: title.into(), at, size, min: vec2(180.0, 120.0), fullscreen: false }
+    }
+
+    /// Full screen, on the screen it stands on: the system's own (a space of its own on macOS, the whole monitor on Windows
+    /// and Linux).
+    pub(crate) fn fullscreen(mut self, on: bool) -> Self {
+        self.fullscreen = on;
+        self
     }
 
     pub(crate) fn min_size(mut self, min: Vec2) -> Self {
@@ -116,21 +126,34 @@ impl OwnWindow {
             .with_inner_size(asked.size)
             .with_min_inner_size(self.min)
             .with_resizable(true)
+            .with_fullscreen(self.fullscreen)
             .with_window_level(level(app_focused(ctx)));
-        let min = self.min;
-        let (outer, close) = ctx.show_viewport_immediate(id, builder, |ui, _| {
+        let (min, want) = (self.min, self.fullscreen);
+        let (outer, close, full) = ctx.show_viewport_immediate(id, builder, |ui, _| {
             let all = ui.max_rect();
             ui.painter().rect_filled(all, 0.0, pal().surface);
             add(ui);
-            edges(ui, min);
-            ui.input(|i| (i.viewport().inner_rect, i.viewport().close_requested()))
+            // A change of `with_fullscreen` is the command: egui sends it once, when the builder changes.
+            let full = ui.input(|i| i.viewport().fullscreen);
+            if !want {
+                edges(ui, min);
+            }
+            ui.input(|i| (i.viewport().inner_rect, i.viewport().close_requested(), full))
         });
+        let fullscreen = left_fullscreen(want, ctx.data(|d| d.get_temp::<bool>(memo.with("full"))), full);
+        ctx.data_mut(|d| d.insert_temp(memo.with("full"), full == Some(true)));
         let (at, size) = outer.map_or((self.at, self.size), |r| (r.min - origin.to_vec2(), r.size()));
         asked.told_at = at;
         asked.told_size = size;
         ctx.data_mut(|d| d.insert_temp(memo, asked));
-        Placed { at, size, close }
+        Placed { at, size, close, fullscreen }
     }
+}
+
+/// Whether a window asked to be full screen (`want`) still is: it stays asked until the system says it was full screen
+/// (`was`) and now isn't (`now`), the user having left by the system's own way (Escape, the green button), not ours.
+fn left_fullscreen(want: bool, was: Option<bool>, now: Option<bool>) -> bool {
+    want && !(was == Some(true) && now == Some(false))
 }
 
 /// The ground of a header in a window of the app's own: a press and drag on it moves the window, by the system's move, so the
@@ -218,6 +241,15 @@ mod tests {
         let tiny = resized(start, ResizeDirection::West, vec2(390.0, 0.0), min);
         assert_eq!(tiny.width(), 200.0, "never narrower than its least");
         assert_eq!(tiny.max.x, 500.0);
+    }
+
+    #[test]
+    fn full_screen_holds_until_the_system_says_it_was_left() {
+        assert!(left_fullscreen(true, None, None), "asked, not yet known");
+        assert!(left_fullscreen(true, Some(false), Some(false)), "asked, the system not yet there");
+        assert!(left_fullscreen(true, Some(true), Some(true)));
+        assert!(!left_fullscreen(true, Some(true), Some(false)), "left by the system's own way");
+        assert!(!left_fullscreen(false, Some(true), Some(true)), "our Exit Full Screen");
     }
 
     #[test]

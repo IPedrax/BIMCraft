@@ -610,7 +610,7 @@ msgstr "Sopra la linea di richiamo"
 msgid "Above dimension line (continuous)"
 msgstr "Sopra la linea di quota (continua)"
 
-#: crates/ui-egui/src/dock.rs:1520
+#: crates/ui-egui/src/dock.rs:1548
 msgid "Above {}"
 msgstr "Sopra {}"
 
@@ -4018,8 +4018,8 @@ msgstr "Chiudi finestra"
 msgid "Close every view but this one"
 msgstr "Chiudi tutte le viste tranne questa"
 
-#: crates/ui-egui/src/dock.rs:925
-#: crates/ui-egui/src/dock.rs:1431
+#: crates/ui-egui/src/dock.rs:928
+#: crates/ui-egui/src/dock.rs:1448
 #: crates/ui-egui/src/lib.rs:7688
 msgid "Close {}"
 msgstr "Chiudi {}"
@@ -5908,24 +5908,24 @@ msgstr ""
 msgid "Dock All Views: every floating view back onto the tab bar, in one view under the tabs"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1502
+#: crates/ui-egui/src/dock.rs:1530
 msgid "Dock Bottom"
 msgstr "Ancora in basso"
 
-#: crates/ui-egui/src/dock.rs:1492
+#: crates/ui-egui/src/dock.rs:1520
 msgid "Dock Left"
 msgstr "Ancora a sinistra"
 
-#: crates/ui-egui/src/dock.rs:1497
+#: crates/ui-egui/src/dock.rs:1525
 msgid "Dock Right"
 msgstr "Ancora a destra"
 
-#: crates/ui-egui/src/dock.rs:1535
+#: crates/ui-egui/src/dock.rs:1563
 msgid "Dock in the Views"
 msgstr "Ancora tra le viste"
 
-#: crates/ui-egui/src/dock.rs:928
-#: crates/ui-egui/src/dock.rs:1434
+#: crates/ui-egui/src/dock.rs:931
+#: crates/ui-egui/src/dock.rs:1451
 msgid "Dock {}"
 msgstr "Ancora {}"
 
@@ -6916,6 +6916,10 @@ msgstr "Parametri della famiglia esistenti di tipo compatibile:"
 msgid "Exit"
 msgstr "Esci"
 
+#: crates/ui-egui/src/dock.rs:1460
+msgid "Exit Full Screen {}"
+msgstr ""
+
 #: crates/ui-egui/src/browser.rs:460
 msgid "Expand All"
 msgstr "Espandi tutto"
@@ -7673,8 +7677,8 @@ msgstr "Lato invertito"
 msgid "Flipped hand"
 msgstr "Mano invertita"
 
-#: crates/ui-egui/src/dock.rs:951
-#: crates/ui-egui/src/dock.rs:1592
+#: crates/ui-egui/src/dock.rs:954
+#: crates/ui-egui/src/dock.rs:1620
 #: crates/ui-egui/src/lib.rs:7710
 msgid "Float"
 msgstr "Sgancia"
@@ -8009,6 +8013,10 @@ msgstr "Congelato"
 #: crates/ui-egui/src/settings.rs:783
 msgid "Full"
 msgstr "Completo"
+
+#: crates/ui-egui/src/dock.rs:1460
+msgid "Full Screen {}"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4018
 msgid "Function"
@@ -9676,7 +9684,7 @@ msgstr "Sinistra"
 msgid "Left Filing / Binding Margin:"
 msgstr "Margine sinistro di archiviazione / rilegatura:"
 
-#: crates/ui-egui/src/dock.rs:1516
+#: crates/ui-egui/src/dock.rs:1544
 msgid "Left of {}"
 msgstr "A sinistra di {}"
 
@@ -10830,7 +10838,7 @@ msgstr "Riduci la barra multifunzione"
 msgid "Minimize the ribbon to its tabs"
 msgstr "Riduci la barra multifunzione alle sole schede"
 
-#: crates/ui-egui/src/dock.rs:1440
+#: crates/ui-egui/src/dock.rs:1468
 msgid "Minimize {}"
 msgstr ""
 
@@ -13902,7 +13910,7 @@ msgstr "Player"
 msgid "Player: your Python scripts, each with a form of what it asks for, to run on the model"
 msgstr "Player: i tuoi script Python, ciascuno con un modulo di ciò che chiede, da eseguire sul modello"
 
-#: crates/ui-egui/src/dock.rs:891
+#: crates/ui-egui/src/dock.rs:894
 msgid "Plugin panel: {}"
 msgstr ""
 
@@ -15391,7 +15399,7 @@ msgstr "Ripristina tutti gli esclusi: ogni membro escluso torna nel gruppo, come
 msgid "Restore Down"
 msgstr "Ripristina dimensioni"
 
-#: crates/ui-egui/src/dock.rs:1440
+#: crates/ui-egui/src/dock.rs:1468
 msgid "Restore {}"
 msgstr ""
 
@@ -17130,15 +17138,15 @@ msgstr "Pannello più piccolo"
 msgid "Smooth lines (anti-aliasing)"
 msgstr "Linee smussate (anti-aliasing)"
 
-#: crates/ui-egui/src/dock.rs:1545
+#: crates/ui-egui/src/dock.rs:1573
 msgid "Snap Bottom"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1536
+#: crates/ui-egui/src/dock.rs:1564
 msgid "Snap Left"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1540
+#: crates/ui-egui/src/dock.rs:1568
 msgid "Snap Right"
 msgstr ""
 
@@ -18098,7 +18106,7 @@ msgstr "SOPRA"
 msgid "Tab to a member of a group and select it to exclude it"
 msgstr "Con Tab arriva a un membro di un gruppo e selezionalo per escluderlo"
 
-#: crates/ui-egui/src/dock.rs:1510
+#: crates/ui-egui/src/dock.rs:1538
 msgid "Tab with {}"
 msgstr "Scheda con {}"
 

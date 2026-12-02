@@ -610,7 +610,7 @@ msgstr ""
 msgid "Above dimension line (continuous)"
 msgstr "位于尺寸线上方 (连续线)"
 
-#: crates/ui-egui/src/dock.rs:1520
+#: crates/ui-egui/src/dock.rs:1548
 msgid "Above {}"
 msgstr ""
 
@@ -4018,8 +4018,8 @@ msgstr "关闭对话框"
 msgid "Close every view but this one"
 msgstr "关闭除此视图外的所有视图"
 
-#: crates/ui-egui/src/dock.rs:925
-#: crates/ui-egui/src/dock.rs:1431
+#: crates/ui-egui/src/dock.rs:928
+#: crates/ui-egui/src/dock.rs:1448
 #: crates/ui-egui/src/lib.rs:7688
 msgid "Close {}"
 msgstr "关闭 {}"
@@ -5908,24 +5908,24 @@ msgstr ""
 msgid "Dock All Views: every floating view back onto the tab bar, in one view under the tabs"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1502
+#: crates/ui-egui/src/dock.rs:1530
 msgid "Dock Bottom"
 msgstr "停靠在底部"
 
-#: crates/ui-egui/src/dock.rs:1492
+#: crates/ui-egui/src/dock.rs:1520
 msgid "Dock Left"
 msgstr "停靠在左侧"
 
-#: crates/ui-egui/src/dock.rs:1497
+#: crates/ui-egui/src/dock.rs:1525
 msgid "Dock Right"
 msgstr "停靠在右侧"
 
-#: crates/ui-egui/src/dock.rs:1535
+#: crates/ui-egui/src/dock.rs:1563
 msgid "Dock in the Views"
 msgstr "停靠到视图区"
 
-#: crates/ui-egui/src/dock.rs:928
-#: crates/ui-egui/src/dock.rs:1434
+#: crates/ui-egui/src/dock.rs:931
+#: crates/ui-egui/src/dock.rs:1451
 msgid "Dock {}"
 msgstr "停靠 {}"
 
@@ -6916,6 +6916,10 @@ msgstr ""
 msgid "Exit"
 msgstr "退出"
 
+#: crates/ui-egui/src/dock.rs:1460
+msgid "Exit Full Screen {}"
+msgstr ""
+
 #: crates/ui-egui/src/browser.rs:460
 msgid "Expand All"
 msgstr ""
@@ -7673,8 +7677,8 @@ msgstr "已翻转朝向"
 msgid "Flipped hand"
 msgstr "已翻转左右"
 
-#: crates/ui-egui/src/dock.rs:951
-#: crates/ui-egui/src/dock.rs:1592
+#: crates/ui-egui/src/dock.rs:954
+#: crates/ui-egui/src/dock.rs:1620
 #: crates/ui-egui/src/lib.rs:7710
 msgid "Float"
 msgstr "浮动"
@@ -8009,6 +8013,10 @@ msgstr "冻结"
 #: crates/ui-egui/src/settings.rs:783
 msgid "Full"
 msgstr "完整"
+
+#: crates/ui-egui/src/dock.rs:1460
+msgid "Full Screen {}"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4018
 msgid "Function"
@@ -9676,7 +9684,7 @@ msgstr "左"
 msgid "Left Filing / Binding Margin:"
 msgstr "左侧装订/归档边距:"
 
-#: crates/ui-egui/src/dock.rs:1516
+#: crates/ui-egui/src/dock.rs:1544
 msgid "Left of {}"
 msgstr ""
 
@@ -10830,7 +10838,7 @@ msgstr "最小化功能区"
 msgid "Minimize the ribbon to its tabs"
 msgstr "将功能区最小化为选项卡"
 
-#: crates/ui-egui/src/dock.rs:1440
+#: crates/ui-egui/src/dock.rs:1468
 msgid "Minimize {}"
 msgstr ""
 
@@ -13902,7 +13910,7 @@ msgstr ""
 msgid "Player: your Python scripts, each with a form of what it asks for, to run on the model"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:891
+#: crates/ui-egui/src/dock.rs:894
 msgid "Plugin panel: {}"
 msgstr ""
 
@@ -15391,7 +15399,7 @@ msgstr ""
 msgid "Restore Down"
 msgstr "向下还原"
 
-#: crates/ui-egui/src/dock.rs:1440
+#: crates/ui-egui/src/dock.rs:1468
 msgid "Restore {}"
 msgstr ""
 
@@ -17130,15 +17138,15 @@ msgstr ""
 msgid "Smooth lines (anti-aliasing)"
 msgstr "平滑线条（抗锯齿）"
 
-#: crates/ui-egui/src/dock.rs:1545
+#: crates/ui-egui/src/dock.rs:1573
 msgid "Snap Bottom"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1536
+#: crates/ui-egui/src/dock.rs:1564
 msgid "Snap Left"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1540
+#: crates/ui-egui/src/dock.rs:1568
 msgid "Snap Right"
 msgstr ""
 
@@ -18098,7 +18106,7 @@ msgstr ""
 msgid "Tab to a member of a group and select it to exclude it"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1510
+#: crates/ui-egui/src/dock.rs:1538
 msgid "Tab with {}"
 msgstr "与 {} 合并为选项卡"
 
