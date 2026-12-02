@@ -788,3 +788,40 @@ fn a_guests_edit_shows_at_once_and_the_hosts_answer_puts_it_right() {
     assert_eq!(walls(&host.model()), n + 2, "the wall at 43000 made once");
     assert_eq!(json_of(&sb.model), json_of(&host.model()));
 }
+
+#[test]
+fn a_guest_that_loses_the_line_comes_back_from_the_last_delta_it_had() {
+    let host = Host::start();
+    let (mut bo, mut sb) = join(&host, "Bo");
+    let n = walls(&sb.model);
+    bo.exec(&mut sb, "wall", &wall(40000)).unwrap();
+    settle(&mut bo, &mut sb);
+    // The line breaks; meanwhile the host draws, and so does Bo, on his copy.
+    bo.cut();
+    host.on(|s, _| s.execute("wall", &wall(43000)).map(|_| ()).unwrap());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut said = Vec::new();
+    while !said.iter().any(|h| matches!(h, Happened::Rejoining(_))) {
+        assert!(Instant::now() < deadline, "{said:?}");
+        said.extend(bo.pump(&mut sb));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    bo.exec(&mut sb, "wall", &wall(46000)).unwrap();
+    // He is back, from his last delta: the host's wall comes, and his goes to the host, once.
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !(bo.settled() && walls(&sb.model) == n + 3 && said.contains(&Happened::Rejoined("Ana".into()))) {
+        assert!(Instant::now() < deadline, "{said:?}");
+        said.extend(bo.pump(&mut sb));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!said.iter().any(|h| matches!(h, Happened::Over(_))), "{said:?}");
+    assert_eq!(json_of(&sb.model), json_of(&host.model()));
+    assert_eq!(walls(&host.model()), n + 3);
+    let host_said = host.said.lock().unwrap().clone();
+    assert!(host_said.contains(&Happened::Rejoined("Bo".into())), "{host_said:?}");
+    assert_eq!(host.on(|_, h| h.as_ref().unwrap().resumed), 1, "from his last delta, not the whole model");
+    // He is still Bo, one of one, and his steps still his.
+    assert_eq!(host.on(|_, h| h.as_ref().unwrap().people().into_iter().map(|(_, n)| n).collect::<Vec<_>>()), vec!["Bo".to_string()]);
+    bo.exec(&mut sb, "undo", &json!({})).unwrap();
+    assert_eq!(walls(&host.model()), n + 2, "his undo took back his own last wall");
+}

@@ -245,6 +245,16 @@ the desktop wires it in slice 3.
   (`BimApp::project_wide_dialog`: Object Styles, Line Weights, Line Styles, Fill Patterns, Materials, Project Parameters,
   Phasing, Design Options, Project Information, Purge Unused, Technical Standards, Building Codes) and gives it back when it
   closes. Looking and selecting go on. Borrowing a level or a workset to work on alone, offline, is later.
+- **Reconnect** (slice 14). A guest whose line breaks (`GuestEvent::Lost`, not a host that said `ended`) isn't out: its window
+  says "The line to the host broke: coming back…" (`Happened::Rejoining`) and tries again every second for `REJOIN_FOR` (30 s),
+  each try on a thread of its own so the window never waits, its edits meanwhile made on its copy and kept. Its hello says its
+  token and the last delta it had (`resume`: the project and the number); the host keeps its last 512 deltas (at most 64 MB, as
+  they went on the wire) and, when the guest's is among them, sends a small welcome and only the deltas after it (`resumed`),
+  else the whole model. The guest's old line, if the host hasn't yet seen it go, is let go, so the guest keeps its name and
+  its undo. Then its unanswered edits go again, under their numbers, so the host makes each once (slice 12). Both windows say
+  so (`Happened::Rejoined`: "Bo came back to the session", "Back in Ana's session"); a session that can't come back in time is
+  over, saying why, and the unanswered edits come off the copy. What the others are editing is theirs anew: the old line's
+  leases go with it.
 
 ## Not built yet
 

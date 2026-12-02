@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::net::SocketAddr;
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -44,6 +44,13 @@ pub const IDLE: Duration = Duration::from_secs(300);
 pub const TAKE_MAX: Duration = Duration::from_secs(120);
 /// The most guests' edits that wait while someone has the project; past it, an edit is refused.
 const MAX_WAITING: usize = 256;
+/// How many of its last deltas a host keeps, and how many bytes of them at most, for a guest that comes back after losing its
+/// line (slice 14): one whose last delta is among them takes only those after it, not the whole model.
+const MAX_RECENT: usize = 512;
+const MAX_RECENT_BYTES: usize = 64 << 20;
+/// How long a guest that lost its line tries to come back before its session is over, and how long between tries.
+pub const REJOIN_FOR: Duration = Duration::from_secs(30);
+const REJOIN_EVERY: Duration = Duration::from_secs(1);
 /// The longest error from the host a guest keeps, in characters.
 const MAX_ERROR: usize = 2_000;
 /// How long a turn on a guest's key waits for that guest's window: its owner may be asked first, and the provider may take a while.
@@ -59,6 +66,11 @@ pub enum Happened {
     Over(String),
     /// Something went wrong that the window should say.
     Failed(String),
+    /// The host's window: a guest who lost the line came back, from the last delta it had. A guest's: this window is back in the
+    /// session, with the host's name.
+    Rejoined(String),
+    /// A guest's window: the line to the host broke, and why; the window is coming back ([`REJOIN_FOR`]).
+    Rejoining(String),
     /// Someone else changed these elements: the window lights them in their colour for a moment.
     Edited(u32, Vec<Id>),
     /// The host's window: a guest's message for the assistant, with its files as the guest sent them (to read strictly).
@@ -262,6 +274,13 @@ pub struct Hosting {
     answered_order: std::collections::VecDeque<(u64, u64)>,
     /// Whether guests may edit, as they were last told: a guest's copy refuses an edit at once when they may only look.
     told_edit: bool,
+    /// The last deltas sent, by number, packed as they went, and their bytes: a guest that comes back takes those after its own.
+    recent: std::collections::VecDeque<(u64, Arc<[u8]>)>,
+    recent_bytes: usize,
+    /// Each guest's window's token: the same window back on another line is known by it.
+    tokens: BTreeMap<u32, u64>,
+    /// How many guests came back from their last delta, not the whole model.
+    pub resumed: usize,
 }
 
 /// How many answers to guests' edits a host keeps, so an edit sent again isn't made twice.
@@ -317,6 +336,10 @@ impl Hosting {
             answered: BTreeMap::new(),
             answered_order: Default::default(),
             told_edit: true,
+            recent: Default::default(),
+            recent_bytes: 0,
+            tokens: BTreeMap::new(),
+            resumed: 0,
         })
     }
 
@@ -506,14 +529,26 @@ impl Hosting {
         let mut welcome: Option<(u64, Packed)> = None;
         while let Some(e) = self.host.try_event() {
             match e {
-                HostEvent::Joined { peer, name, colour, .. } => {
+                HostEvent::Joined { peer, name, colour, hello } => {
+                    // The same window back on another line: its old line goes, and its name and token with it.
+                    let token = hello["token"].as_u64();
+                    let back = token.and_then(|t| self.tokens.iter().find(|(p, tt)| **tt == t && **p != peer).map(|(p, _)| *p));
+                    if let Some(old) = back {
+                        self.host.dismiss(old, "this window came back on another line");
+                        self.forget(old);
+                    }
                     let name = self.unique(&name);
                     // What the others have first, so the welcome and the deltas after it agree on the number.
                     self.flush(session, 0, &mut said);
-                    if !welcome.as_ref().is_some_and(|(seq, _)| *seq == self.seq && Arc::ptr_eq(&self.sent, &session.model)) {
+                    let resumed = self.resume(peer, &hello["resume"]);
+                    self.resumed += usize::from(resumed);
+                    if !resumed
+                        && !welcome.as_ref().is_some_and(|(seq, _)| *seq == self.seq && Arc::ptr_eq(&self.sent, &session.model))
+                    {
                         welcome = Some((self.seq, self.whole(session, "welcome")));
                     }
                     match welcome.as_ref().map(|(_, w)| w) {
+                        _ if resumed => {}
                         Some(Ok(bytes)) => {
                             // Who it is first, since the welcome is the same for everyone.
                             self.host.send(peer, &json!({"op": "you", "you": peer}));
@@ -526,6 +561,9 @@ impl Hosting {
                             continue;
                         }
                         None => continue,
+                    }
+                    if let Some(t) = token {
+                        self.tokens.insert(peer, t);
                     }
                     self.people.insert(peer, Other { name: name.clone(), colour, presence: Presence::default() });
                     self.send_people();
@@ -543,10 +581,11 @@ impl Hosting {
                     if let Some(t) = &self.taken {
                         self.host.send(peer, &json!({"op": "taken", "by": t.peer, "what": t.what}));
                     }
-                    said.push(Happened::Joined(name));
+                    said.push(if back.is_some() || resumed { Happened::Rejoined(name) } else { Happened::Joined(name) });
                 }
                 HostEvent::Left { peer, why } => {
                     self.keys.remove(&peer);
+                    self.tokens.remove(&peer);
                     if let Some(o) = self.people.remove(&peer) {
                         // A turn on this guest's key can't go on.
                         for (who, tx) in lock(&self.asks).waiting.values() {
@@ -580,6 +619,30 @@ impl Hosting {
             }
         }
         said
+    }
+
+    /// A guest that comes back (`resume`: the project and the number of the last delta it had) told so in a small welcome and sent
+    /// the deltas after its own, when this project's and still kept; false when it needs the whole model.
+    fn resume(&self, peer: u32, resume: &Value) -> bool {
+        let (Some(seq), Some(project)) = (resume["seq"].as_u64(), resume["project"].as_u64()) else { return false };
+        let kept = seq == self.seq || self.recent.front().is_some_and(|(first, _)| *first <= seq + 1);
+        if project != self.project || seq > self.seq || !kept {
+            return false;
+        }
+        self.host.send(peer, &json!({"op": "you", "you": peer}));
+        self.host.send(peer, &json!({"op": "welcome", "resume": true, "host": self.name, "seq": seq, "edit": self.edit}));
+        for (_, bytes) in self.recent.iter().filter(|(n, _)| *n > seq) {
+            self.host.send_packed(peer, Arc::clone(bytes));
+        }
+        true
+    }
+
+    /// A guest's old line, gone without a word to the window: it came back on another.
+    fn forget(&mut self, old: u32) {
+        self.people.remove(&old);
+        self.keys.remove(&old);
+        self.tokens.remove(&old);
+        self.histories.remove(&old);
     }
 
     /// `name`, or with a number after it when another in the session has it.
@@ -635,7 +698,16 @@ impl Hosting {
                 if by != 0 {
                     said.push(Happened::Edited(by, put(&d)));
                 }
-                self.host.broadcast(&json!({"op": "delta", "seq": self.seq, "by": by, "ref": reference, "delta": d}), None);
+                let bytes = wire::packed(&json!({"op": "delta", "seq": self.seq, "by": by, "ref": reference, "delta": d}));
+                self.host.broadcast_packed(&bytes, None);
+                self.recent_bytes += bytes.len();
+                self.recent.push_back((self.seq, bytes));
+                while self.recent.len() > MAX_RECENT || self.recent_bytes > MAX_RECENT_BYTES {
+                    match self.recent.pop_front() {
+                        Some((_, b)) => self.recent_bytes -= b.len(),
+                        None => break,
+                    }
+                }
                 self.sent = Arc::clone(&session.model);
             }
             Err(e) => said.push(Happened::Failed(e)),
@@ -876,6 +948,23 @@ pub struct Joined {
     pending: std::collections::VecDeque<Pending>,
     /// This window's token in the session, with which the host knows an edit sent again.
     token: u64,
+    /// Where the host is and how this window joined it, to come back when the line breaks; and the coming back, while it is under
+    /// way.
+    addr: SocketAddr,
+    code: Code,
+    name: String,
+    timing: Timing,
+    wake: Wake,
+    rejoining: Option<Rejoin>,
+}
+
+/// A guest coming back after its line broke: since when, why it broke, the try under way (on a thread of its own, so the
+/// window never waits), and when the next may start.
+struct Rejoin {
+    since: Instant,
+    why: String,
+    trying: Option<Receiver<Result<(Guest, Value), String>>>,
+    next: Instant,
 }
 
 /// An edit of this window's the host hasn't answered: its number, what it runs, and in which phase and option.
@@ -884,6 +973,8 @@ struct Pending {
     reference: u64,
     run: Replay,
     made_in: MadeIn,
+    /// The message as it was sent, to send again after a reconnect.
+    msg: Value,
 }
 
 /// What an edit runs: one command, or several as one step.
@@ -919,8 +1010,9 @@ impl Joined {
     }
 
     pub fn join_with(addr: SocketAddr, code: &Code, name: &str, timing: Timing, wake: Wake) -> Result<(Joined, Model), String> {
-        let hello = json!({"op": "hello", "version": VERSION, "name": name});
-        let (guest, welcome) = Guest::join(addr, code, hello, timing, wake)?;
+        let token = token();
+        let hello = json!({"op": "hello", "version": VERSION, "name": name, "token": token});
+        let (guest, welcome) = Guest::join(addr, code, hello, timing, Arc::clone(&wake))?;
         let delta: Delta =
             serde_json::from_value(welcome["delta"].clone()).map_err(|e| format!("the host's project didn't come whole: {e}"))?;
         let model = cowork::apply(&Model::new("Project"), &delta)?;
@@ -951,7 +1043,13 @@ impl Joined {
             may_edit: welcome["edit"].as_bool().unwrap_or(true),
             confirmed,
             pending: Default::default(),
-            token: token(),
+            token,
+            addr,
+            code: code.clone(),
+            name: name.into(),
+            timing,
+            wake,
+            rejoining: None,
         };
         Ok((joined, model))
     }
@@ -1140,11 +1238,11 @@ impl Joined {
         let made = made?;
         self.asked += 1;
         (msg["ref"], msg["token"]) = (json!(self.asked), json!(self.token));
-        if !self.guest.send(&msg) {
-            self.show(session);
-            return Err("the connection to the host is gone".into());
+        // Unsent while the line is down, it goes when the window is back.
+        if self.rejoining.is_none() {
+            self.guest.send(&msg);
         }
-        self.pending.push_back(Pending { reference: self.asked, run, made_in: session.made_in() });
+        self.pending.push_back(Pending { reference: self.asked, run, made_in: session.made_in(), msg });
         Ok(made)
     }
 
@@ -1152,16 +1250,14 @@ impl Joined {
     #[cfg(test)]
     pub(crate) fn send_last_again(&mut self) {
         if let Some(p) = self.pending.back() {
-            let msg = match &p.run {
-                Replay::One(c, params) => json!({"op": "execute", "command": c, "params": params}),
-                Replay::Many(label, list) => {
-                    json!({"op": "batch", "label": label, "commands": list.iter().map(|(c, p)| json!([c, p])).collect::<Vec<_>>()})
-                }
-            };
-            let mut msg = msg;
-            (msg["ref"], msg["token"]) = (json!(p.reference), json!(self.token));
-            self.guest.send(&msg);
+            self.guest.send(&p.msg);
         }
+    }
+
+    /// The line to the host broken, as a network would break it.
+    #[cfg(test)]
+    pub(crate) fn cut(&self) {
+        self.guest.cut();
     }
 
     /// Whether the host lets guests edit, as it last said.
@@ -1222,21 +1318,115 @@ impl Joined {
                         return Err(why.clone());
                     }
                 }
-                Some(GuestEvent::Ended(why) | GuestEvent::Lost(why)) => {
+                Some(GuestEvent::Ended(why)) => {
                     self.over = Some(why.clone());
                     return Err(why);
+                }
+                Some(GuestEvent::Lost(why)) => {
+                    self.lost(why);
+                    return Err("the line to the host broke: the window is coming back, so try again in a moment".into());
                 }
                 None => {}
             }
         }
     }
 
+    /// The line broke: the window comes back, from the last delta it had, for up to [`REJOIN_FOR`].
+    fn lost(&mut self, why: String) {
+        if self.rejoining.is_none() {
+            self.said.push(Happened::Rejoining(why.clone()));
+            let now = Instant::now();
+            self.rejoining = Some(Rejoin { since: now, why, trying: None, next: now });
+        }
+    }
+
+    /// The coming back, a step a pass: a try started on a thread of its own, or its answer taken.
+    fn rejoin(&mut self, session: &mut Session) {
+        let Some(r) = self.rejoining.as_mut() else { return };
+        let now = Instant::now();
+        let failed = match r.trying.as_ref().map(Receiver::try_recv) {
+            None if now >= r.next => {
+                let (tx, rx) = channel();
+                let resume = json!({"seq": self.seq, "project": self.project});
+                let hello = json!({"op": "hello", "version": VERSION, "name": self.name, "token": self.token, "resume": resume});
+                let (addr, code, timing, wake) = (self.addr, self.code.clone(), self.timing, Arc::clone(&self.wake));
+                let started = std::thread::Builder::new()
+                    .name("cowork-rejoin".into())
+                    .spawn(move || drop(tx.send(Guest::join(addr, &code, hello, timing, wake))));
+                if started.is_ok() {
+                    r.trying = Some(rx);
+                }
+                r.next = now + REJOIN_EVERY;
+                None
+            }
+            Some(Ok(Ok((guest, welcome)))) => return self.back(session, guest, &welcome),
+            Some(Ok(Err(e))) => Some(e),
+            Some(Err(TryRecvError::Disconnected)) => Some("the try stopped".to_string()),
+            _ => None,
+        };
+        if let Some(e) = failed {
+            r.trying = None;
+            if r.since.elapsed() >= REJOIN_FOR {
+                self.over = Some(format!("{}; coming back failed: {e}", r.why));
+            }
+        }
+        if self.over.is_some() {
+            // Over, the edits the host never answered are nobody's: the copy is the host's model as last had.
+            self.rejoining = None;
+            self.pending.clear();
+            self.show(session);
+        }
+    }
+
+    /// Back in the session on a new line: from the last delta this window had (the deltas after it come next), or from the whole
+    /// model; then the edits the host hadn't answered, sent again, which the host makes once.
+    fn back(&mut self, session: &mut Session, guest: Guest, welcome: &Value) {
+        self.rejoining = None;
+        if welcome["resume"] != json!(true) {
+            let read = serde_json::from_value::<Delta>(welcome["delta"].clone())
+                .map_err(|e| e.to_string())
+                .and_then(|d| cowork::apply(&Model::new("Project"), &d))
+                .and_then(|m| if m.uid == self.project { Ok(m) } else { Err("the host has another project open".into()) });
+            match read {
+                Ok(m) => {
+                    self.confirmed = Arc::new(m);
+                    self.seq = welcome["seq"].as_u64().unwrap_or(0);
+                }
+                Err(e) => {
+                    self.over = Some(format!("this window couldn't take in the host's project again: {e}"));
+                    self.pending.clear();
+                    self.show(session);
+                    return;
+                }
+            }
+        }
+        self.guest = guest;
+        self.resyncing = false;
+        self.you = welcome["you"].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(self.you);
+        self.may_edit = welcome["edit"].as_bool().unwrap_or(self.may_edit);
+        // Said again on the new line: where this window is, and its AI key.
+        (self.mine, self.key) = (None, None);
+        for p in &self.pending {
+            self.guest.send(&p.msg);
+        }
+        self.show(session);
+        self.said.push(Happened::Rejoined(self.host.clone()));
+    }
+
     /// Once a pass: what the host sent taken in. `Over` once the session is.
     pub fn pump(&mut self, session: &mut Session) -> Vec<Happened> {
         while self.over.is_none() {
+            if self.rejoining.is_some() {
+                self.rejoin(session);
+                if self.rejoining.is_some() {
+                    break;
+                }
+                continue;
+            }
             match self.guest.try_event() {
                 Some(GuestEvent::Message(m)) => self.take(session, &m),
-                Some(GuestEvent::Ended(why) | GuestEvent::Lost(why)) => self.over = Some(why),
+                Some(GuestEvent::Ended(why)) => self.over = Some(why),
+                Some(GuestEvent::Lost(why)) => self.lost(why),
                 None => break,
             }
         }

@@ -280,9 +280,13 @@ impl Host {
 
     /// Sends `msg` to every guest but `except`, packed once for all of them.
     pub fn broadcast(&self, msg: &Value, except: Option<u32>) {
-        let bytes = wire::packed(msg);
+        self.broadcast_packed(&wire::packed(msg), except);
+    }
+
+    /// Sends a message already packed ([`wire::packed`]) to every guest but `except`.
+    pub(crate) fn broadcast_packed(&self, bytes: &Arc<[u8]>, except: Option<u32>) {
         for p in lock(&self.shared.peers).iter().filter(|p| Some(p.person.id) != except) {
-            Shared::queue(p, Out::Frame(Arc::clone(&bytes)));
+            Shared::queue(p, Out::Frame(Arc::clone(bytes)));
         }
     }
 

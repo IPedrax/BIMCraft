@@ -129,6 +129,12 @@ impl Guest {
     }
 
     /// The next thing that happened, if any.
+    /// The line broken, as a network would break it.
+    #[cfg(test)]
+    pub(crate) fn cut(&self) {
+        let _ = self.stream.shutdown(Shutdown::Both);
+    }
+
     pub fn try_event(&self) -> Option<GuestEvent> {
         self.events.try_recv().ok()
     }

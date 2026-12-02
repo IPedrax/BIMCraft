@@ -163,6 +163,11 @@ impl BimApp {
                 Happened::Joined(name) => (tf("{} joined the session", &[&name]), false),
                 Happened::Left(name, why) => (tf("{} left the session: {}", &[&name, &why]), false),
                 Happened::Failed(why) => (why, true),
+                Happened::Rejoined(name) if matches!(self.cowork, Some(Live::Host(_))) => {
+                    (tf("{} came back to the session", &[&name]), false)
+                }
+                Happened::Rejoined(host) => (tf("Back in {}'s session", &[&host]), false),
+                Happened::Rejoining(why) => (tf("The line to the host broke ({}): coming back…", &[&why]), true),
                 Happened::Edited(by, ids) => {
                     let colour = others_of(&self.cowork).and_then(|o| o.get(&by)).map_or(0, |o| o.colour);
                     self.cowork_seen.flashes.push((Instant::now(), colour, ids));
