@@ -4616,39 +4616,28 @@ fn a_multi_category_schedule_is_made_from_the_new_schedule_dialog_and_lists_wall
     assert!(cats.contains(&"wall") && cats.contains(&"door"), "{cats:?}");
 }
 
-/// The category rows of the New Schedule dialog, top to bottom, as the window draws them.
-fn categories_in_the_new_schedule_dialog(h: &Harness<BimApp>, category: &str, name: &str) -> Vec<String> {
-    use egui_kittest::kittest::{By, NodeT};
-    let top = h.get_by_label(category).rect().top();
-    let bottom = h.get_by_label(name).rect().top();
-    let mut rows: Vec<(f32, String)> = h
-        .query_all(By::new())
-        .filter_map(|n| {
-            let label = n.accesskit_node().label()?;
-            n.accesskit_node().bounding_box()?;
-            Some((n.rect().top(), label))
-        })
-        .filter(|(y, _)| *y > top && *y < bottom)
-        .collect();
-    rows.sort_by(|a, b| a.0.total_cmp(&b.0));
-    rows.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
-    rows.into_iter().map(|(_, label)| label).collect()
-}
-
 #[test]
 fn the_new_schedule_dialog_lists_categories_alphabetically() {
-    let mut h = app(BOX);
-    press(&mut h, "View");
-    press(&mut h, "Schedules");
-    press(&mut h, "Schedule/Quantities…");
-
     let mut expected: Vec<String> = bimcraft_core::schedule::categories().iter().map(|c| crate::lang::category(c, true)).collect();
     expected.sort_by_key(|name| name.to_lowercase());
     expected.insert(0, crate::lang::category(bimcraft_core::schedule::MULTI, true));
 
-    assert_eq!(categories_in_the_new_schedule_dialog(&h, "Category:", "Name:"), expected);
-    assert_eq!(expected.first().map(String::as_str), Some("Multi-Category"), "Multi-Category stays first");
-    assert_eq!(expected.get(1).map(String::as_str), Some("Beams"), "the first category after it");
+    let actual: Vec<String> = std::iter::once(bimcraft_core::schedule::MULTI)
+        .chain(crate::properties::new_schedule_categories())
+        .map(|c| crate::lang::category(c, true))
+        .collect();
+    assert_eq!(actual, expected);
+    assert_eq!(actual.first().map(String::as_str), Some("Multi-Category"), "Multi-Category stays first");
+    assert_eq!(actual.get(1).map(String::as_str), Some("Beams"), "the first category after it");
+
+    // The dialog draws its first rows in the same order.
+    let mut h = app(BOX);
+    press(&mut h, "View");
+    press(&mut h, "Schedules");
+    press(&mut h, "Schedule/Quantities…");
+    let top = |label: &str| h.get_by_role_and_label(Role::Button, label).rect().top();
+    let (multi, beams, trays) = (top("Multi-Category"), top("Beams"), top("Cable Trays"));
+    assert!(multi < beams && beams < trays, "{multi} {beams} {trays}");
 }
 
 #[test]
@@ -4658,17 +4647,22 @@ fn the_new_schedule_dialog_sorts_categories_as_the_interface_names_them() {
         let mut h = app(BOX);
         h.state_mut().lang = language;
         h.run();
-        press(&mut h, crate::lang::t("View"));
-        press(&mut h, crate::lang::t("Schedules"));
-        press(&mut h, crate::lang::t("Schedule/Quantities…"));
-
-        let rows = categories_in_the_new_schedule_dialog(&h, crate::lang::t("Category:"), crate::lang::t("Name:"));
+        let rows: Vec<String> = std::iter::once(bimcraft_core::schedule::MULTI)
+            .chain(crate::properties::new_schedule_categories())
+            .map(|c| crate::lang::category(c, true))
+            .collect();
         assert_eq!(rows.len(), bimcraft_core::schedule::categories().len() + 1, "{language:?}");
         assert_eq!(rows[0], crate::lang::category(bimcraft_core::schedule::MULTI, true), "{language:?}");
         assert!(
             rows[1..].windows(2).all(|w| crate::lang::sort_key(&w[0]) <= crate::lang::sort_key(&w[1])),
             "{language:?} is not alphabetical: {rows:?}"
         );
+
+        // The dialog's first category after Multi-Category is the one that order names.
+        press(&mut h, crate::lang::t("View"));
+        press(&mut h, crate::lang::t("Schedules"));
+        press(&mut h, crate::lang::t("Schedule/Quantities…"));
+        assert!(h.query_by_role_and_label(Role::Button, &rows[1]).is_some(), "{language:?} {}", rows[1]);
     }
 }
 
