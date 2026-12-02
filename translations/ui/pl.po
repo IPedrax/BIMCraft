@@ -5941,7 +5941,7 @@ msgstr ""
 msgid "Don't"
 msgstr "Nie"
 
-#: crates/ui-egui/src/lib.rs:7977
+#: crates/ui-egui/src/lib.rs:7988
 msgid "Don't Save"
 msgstr ""
 
@@ -8801,7 +8801,7 @@ msgstr ""
 msgid "If you don't save it, your changes still apply to this project."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:7973
+#: crates/ui-egui/src/lib.rs:7984
 msgid "If you don't, the changes since it was last saved are lost."
 msgstr ""
 
@@ -11703,7 +11703,7 @@ msgstr ""
 msgid "No font with Chinese characters was found on this system: install one (such as Noto Sans CJK) and choose Chinese again."
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:8022
+#: crates/ui-egui/src/lib.rs:8033
 msgid "No graphics card found: drawing in software, frame rate limited"
 msgstr ""
 
@@ -15961,7 +15961,7 @@ msgid "Save changes in {}"
 msgstr ""
 
 #: crates/ui-egui/src/editor/tabs.rs:297
-#: crates/ui-egui/src/lib.rs:7971
+#: crates/ui-egui/src/lib.rs:7982
 msgid "Save changes to {}?"
 msgstr ""
 
@@ -19616,7 +19616,7 @@ msgstr ""
 msgid "Toposolid"
 msgstr ""
 
-#: crates/ui-egui/src/lib.rs:7814
+#: crates/ui-egui/src/lib.rs:7815
 msgid "Total"
 msgstr ""
 

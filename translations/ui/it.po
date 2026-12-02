@@ -5941,7 +5941,7 @@ msgstr "Dominio"
 msgid "Don't"
 msgstr "No"
 
-#: crates/ui-egui/src/lib.rs:7977
+#: crates/ui-egui/src/lib.rs:7988
 msgid "Don't Save"
 msgstr "Non salvare"
 
@@ -8801,7 +8801,7 @@ msgstr "Dati identificativi"
 msgid "If you don't save it, your changes still apply to this project."
 msgstr "Se non la salvi, le tue modifiche valgono comunque per questo progetto."
 
-#: crates/ui-egui/src/lib.rs:7973
+#: crates/ui-egui/src/lib.rs:7984
 msgid "If you don't, the changes since it was last saved are lost."
 msgstr "Altrimenti le modifiche dall'ultimo salvataggio andranno perse."
 
@@ -11703,7 +11703,7 @@ msgstr "Ancora nessuna cartella: Aggiungi cartella ne crea una in cui mettere i 
 msgid "No font with Chinese characters was found on this system: install one (such as Noto Sans CJK) and choose Chinese again."
 msgstr "Su questo sistema non è stato trovato un carattere con ideogrammi cinesi: installane uno (ad esempio Noto Sans CJK) e scegli di nuovo il cinese."
 
-#: crates/ui-egui/src/lib.rs:8022
+#: crates/ui-egui/src/lib.rs:8033
 msgid "No graphics card found: drawing in software, frame rate limited"
 msgstr ""
 
@@ -15961,7 +15961,7 @@ msgid "Save changes in {}"
 msgstr "Salva le modifiche in {}"
 
 #: crates/ui-egui/src/editor/tabs.rs:297
-#: crates/ui-egui/src/lib.rs:7971
+#: crates/ui-egui/src/lib.rs:7982
 msgid "Save changes to {}?"
 msgstr "Salvare le modifiche a {}?"
 
@@ -19616,7 +19616,7 @@ msgstr "Topologia: {} ({} triangoli)"
 msgid "Toposolid"
 msgstr "Terreno"
 
-#: crates/ui-egui/src/lib.rs:7814
+#: crates/ui-egui/src/lib.rs:7815
 msgid "Total"
 msgstr "Totale"
 
