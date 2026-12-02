@@ -839,15 +839,14 @@ impl BimApp {
                         rename = ui.button(t("Rename")).clicked();
                         delete = ui.button(t("Delete")).clicked();
                         export_standard = ui.button(t("Export…")).clicked();
+                        import_standard = ui.button(t("Import…")).clicked();
                     });
                 } else {
                     ui.horizontal(|ui| {
                         create_copy = ui.button(t("Duplicate…")).clicked();
+                        import_standard = ui.button(t("Import…")).clicked();
                     });
                 }
-                ui.horizontal(|ui| {
-                    import_standard = ui.button(t("Import…")).clicked();
-                });
             });
             popup::footer(ui, |ui| {
                 ui.horizontal(|ui| {

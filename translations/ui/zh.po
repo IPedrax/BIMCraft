@@ -1506,7 +1506,7 @@ msgstr "适用于所有视图；捕捉到当前视图中已启用的主网格或
 #: crates/ui-egui/src/parameters.rs:729
 #: crates/ui-egui/src/parameters.rs:748
 #: crates/ui-egui/src/properties.rs:1214
-#: crates/ui-egui/src/standards.rs:855
+#: crates/ui-egui/src/standards.rs:854
 #: crates/ui-egui/src/titleblocks.rs:755
 #: crates/ui-egui/src/typeprops.rs:348
 #: crates/ui-egui/src/viewrange.rs:261
@@ -1890,8 +1890,8 @@ msgstr "BIMCraft 项目或 IFC"
 msgid "BIMCraft project, IFC or Revit"
 msgstr "BIMCraft 项目、IFC 或 Revit"
 
-#: crates/ui-egui/src/standards.rs:1014
-#: crates/ui-egui/src/standards.rs:1021
+#: crates/ui-egui/src/standards.rs:1013
+#: crates/ui-egui/src/standards.rs:1020
 msgid "BIMCraft standard"
 msgstr ""
 
@@ -2616,7 +2616,7 @@ msgstr "相机：单击视点所在位置，再单击其观察的目标：创建
 #: crates/ui-egui/src/shortcuts.rs:3712
 #: crates/ui-egui/src/shortcuts.rs:3798
 #: crates/ui-egui/src/standards.rs:799
-#: crates/ui-egui/src/standards.rs:856
+#: crates/ui-egui/src/standards.rs:855
 #: crates/ui-egui/src/templates.rs:749
 #: crates/ui-egui/src/titleblocks.rs:756
 #: crates/ui-egui/src/typeprops.rs:349
@@ -6287,7 +6287,7 @@ msgstr "带详图复制"
 
 #: crates/ui-egui/src/lineweights.rs:161
 #: crates/ui-egui/src/objectstyles.rs:119
-#: crates/ui-egui/src/standards.rs:845
+#: crates/ui-egui/src/standards.rs:846
 #: crates/ui-egui/src/templates.rs:468
 #: crates/ui-egui/src/typeprops.rs:95
 msgid "Duplicate…"
@@ -7066,7 +7066,7 @@ msgstr ""
 msgid "Export..."
 msgstr "导出..."
 
-#: crates/ui-egui/src/standards.rs:1095
+#: crates/ui-egui/src/standards.rs:1094
 msgid "Exported standard to {}."
 msgstr ""
 
@@ -9016,7 +9016,7 @@ msgstr "导入的类别"
 msgid "Imported from this file"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:1080
+#: crates/ui-egui/src/standards.rs:1079
 msgid "Imported standard {}."
 msgstr ""
 
@@ -9043,7 +9043,8 @@ msgstr ""
 #: crates/ui-egui/src/asset_manager.rs:247
 #: crates/ui-egui/src/codes.rs:1029
 #: crates/ui-egui/src/shortcuts.rs:3223
-#: crates/ui-egui/src/standards.rs:849
+#: crates/ui-egui/src/standards.rs:842
+#: crates/ui-egui/src/standards.rs:847
 msgid "Import…"
 msgstr ""
 
@@ -12280,7 +12281,7 @@ msgstr ""
 #: crates/ui-egui/src/reinforce.rs:559
 #: crates/ui-egui/src/scale.rs:137
 #: crates/ui-egui/src/scale.rs:196
-#: crates/ui-egui/src/standards.rs:857
+#: crates/ui-egui/src/standards.rs:856
 #: crates/ui-egui/src/templates.rs:750
 #: crates/ui-egui/src/titleblocks.rs:757
 #: crates/ui-egui/src/typeprops.rs:350
@@ -20150,7 +20151,7 @@ msgstr "类型选择器"
 msgid "Type a name for the preset first."
 msgstr "请先输入模板名称。"
 
-#: crates/ui-egui/src/standards.rs:945
+#: crates/ui-egui/src/standards.rs:944
 msgid "Type a new name next to Rename first."
 msgstr ""
 
