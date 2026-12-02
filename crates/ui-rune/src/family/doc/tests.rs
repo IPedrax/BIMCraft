@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::family::category::CATEGORIES;
+use crate::family::select::{How, Picked};
 
 fn folder(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("rune-family-doc-{}-{name}", std::process::id()));
@@ -56,11 +57,10 @@ fn an_edit_is_one_step_and_undo_and_redo_walk_it() {
 #[test]
 fn delete_takes_the_selected_forms_as_one_step_and_undo_brings_them_back() {
     let mut doc = blank(Category::Door);
-    let forms: Vec<Guid> = doc.family().map(|f| f.forms.iter().map(|x| x.guid).collect()).unwrap_or_default();
-    assert_eq!(forms.len(), 3);
-    assert!(forms.iter().all(|g| !g.is_nil()), "the load gave each form its GUID");
+    assert_eq!(doc.family().map(|f| f.forms.len()), Some(3));
+    assert!(doc.family().is_some_and(|f| f.forms.iter().all(|x| !x.guid.is_nil())), "the load gave each form its GUID");
     assert_eq!(doc.delete_selection(), Ok(false), "nothing selected, nothing deleted");
-    doc.selection = vec![forms[0]];
+    doc.selection.apply(&[Picked::Form(0)], How::Replace);
     assert_eq!(doc.delete_selection(), Ok(true));
     assert_eq!(doc.family().map(|f| f.forms.len()), Some(2));
     assert!(doc.selection.is_empty(), "what went is no longer selected");
@@ -75,7 +75,7 @@ fn a_selection_drops_what_an_undo_took_away() {
     let guid = doc.family().map(|f| f.forms[0].guid).expect("a form");
     doc.edit(json!({"delete_form": [guid]})).expect("a form deleted");
     doc.undo();
-    doc.selection = vec![guid];
+    doc.selection.apply(&[Picked::Form(2)], How::Replace);
     doc.redo();
     assert!(doc.selection.is_empty(), "the redo deleted the form again");
 }

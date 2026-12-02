@@ -2,7 +2,11 @@
 //! project's window, the strip brings the project back, the document's keys reach its own history, and the questions it asks are
 //! answered by their buttons.
 
+use std::time::Duration;
+
 use bimcraft_core::family::Category;
+use bimcraft_core::family::select::Picked;
+use bimcraft_core::family::views::{Side, Which};
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
@@ -177,4 +181,79 @@ fn the_start_dialog_lists_the_categories_and_one_opens_a_new_family() {
     tap(&mut rt, "start-category-0");
     assert!(rt.find("family-root").is_some() && rt.state.dialogs.start.is_none());
     assert_eq!(rt.state.families.active_doc().and_then(|d| d.family()).map(|f| f.category), Some(Category::Furniture));
+}
+
+/// Frames, with the window's poll, until the view shown is made: the thread answers between them.
+fn made(rt: &mut Runtime<App>) {
+    rt.poll = Some(crate::ui::poll);
+    for _ in 0..1000 {
+        rt.frame(0.05);
+        if rt.state.families.active_doc().is_some_and(|d| d.views.current().is_some()) {
+            for _ in 0..3 {
+                rt.frame(0.05);
+            }
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("the view was never made: {:?}", rt.state.families.active_doc().and_then(|d| d.views.error.clone()));
+}
+
+/// The canvas point `q` as a window point: the canvas's middle is what `find` gives, and its size is what the layout told the document.
+fn on_canvas(rt: &Runtime<App>, q: (f32, f32)) -> (f32, f32) {
+    let (cx, cy) = rt.find("family-canvas").expect("the canvas");
+    let (w, h) = rt.state.families.active_doc().map_or((0.0, 0.0), |d| d.views.size);
+    (cx - w / 2.0 + q.0, cy - h / 2.0 + q.1)
+}
+
+#[test]
+fn the_canvas_shows_the_view_and_a_click_on_the_piece_selects_it() {
+    let mut rt = window();
+    new_family(&mut rt);
+    assert!(rt.find("family-note").is_some(), "the view is being made");
+    tap(&mut rt, "family-view-3");
+    assert_eq!(rt.state.families.active_doc().map(|d| d.views.shown), Some(Which::Elevation(Side::Front)));
+    made(&mut rt);
+    assert!(rt.find("family-note").is_none() && rt.find("family-world").is_some());
+    let at = {
+        let m = rt.state.families.active_doc().and_then(|d| d.views.current()).expect("a view");
+        m.lines.view.px(m.staged.to_view(m.which, [0.0, 0.0, 375.0]))
+    };
+    let (x, y) = on_canvas(&rt, at);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    frames(&mut rt);
+    assert_eq!(rt.state.families.active_doc().map(|d| d.selection.items().to_vec()), Some(vec![Picked::Form(0)]));
+    assert_eq!(text_of(&rt, "family-selected-value").as_deref(), Some("1"));
+    let (x, y) = on_canvas(&rt, (2.0, 2.0));
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    frames(&mut rt);
+    assert_eq!(text_of(&rt, "family-selected-value").as_deref(), Some("0"), "a click on nothing lets go");
+    // Escape lets go of a selection too.
+    let (x, y) = on_canvas(&rt, at);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    frames(&mut rt);
+    press(&mut rt, Key::Escape, Mods::default());
+    assert_eq!(text_of(&rt, "family-selected-value").as_deref(), Some("0"));
+}
+
+#[test]
+fn the_views_bar_has_a_button_for_each_view_and_zoom_to_fit_fits_afresh() {
+    let mut rt = window();
+    new_family(&mut rt);
+    for i in 0..6 {
+        assert!(rt.find(&format!("family-view-{i}")).is_some(), "view {i}");
+    }
+    assert!(rt.find("family-view-6").is_none());
+    made(&mut rt);
+    rt.update(|s, _| s.family_zoom(100.0, 100.0, 2.0));
+    assert_eq!(rt.state.families.active_doc().map(|d| d.views.frame().0), Some(2.0));
+    tap(&mut rt, "family-fit");
+    assert_eq!(rt.state.families.active_doc().map(|d| d.views.frame().0), Some(1.0));
+    tap(&mut rt, "family-previous");
+    assert_eq!(rt.state.families.active_doc().map(|d| d.views.frame().0), Some(2.0));
+    tap(&mut rt, "family-view-1");
+    assert_eq!(rt.state.families.active_doc().map(|d| d.views.shown), Some(Which::Ceiling));
 }

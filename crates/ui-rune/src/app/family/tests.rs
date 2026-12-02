@@ -12,6 +12,7 @@ use serde_json::json;
 use super::*;
 use crate::context::Action;
 use crate::family::exists::{Choice, Overwrite};
+use crate::family::select::{How, Picked};
 
 fn folder(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("rune-family-app-{}-{name}", std::process::id()));
@@ -225,11 +226,10 @@ fn the_documents_keys_are_its_own_and_the_projects_history_is_not_touched() {
     assert_eq!(app.families.get(id).map(|d| d.name()).as_deref(), Some("Gate"));
     assert!(std::sync::Arc::ptr_eq(&project_before, &app.session.model), "the project was not touched");
     // Delete takes the selected form, Escape lets go of a selection and then falls through.
-    let form = app.families.get(id).and_then(|d| d.family()).map(|f| f.forms[0].guid).expect("a form");
-    app.families.get_mut(id).expect("open").selection = vec![form];
+    app.families.get_mut(id).expect("open").selection.apply(&[Picked::Form(0)], How::Replace);
     assert!(app.family_key(&key(Key::Delete, false, false)));
     assert_eq!(app.families.get(id).and_then(|d| d.family()).map(|f| f.forms.len()), Some(2));
-    app.families.get_mut(id).expect("open").selection = vec![form];
+    app.families.get_mut(id).expect("open").selection.apply(&[Picked::Form(1)], How::Replace);
     assert!(app.family_key(&key(Key::Escape, false, false)) && app.families.get(id).is_some_and(|d| d.selection.is_empty()));
     assert!(!app.family_key(&key(Key::Escape, false, false)), "nothing selected: Escape is not taken");
     assert!(!app.family_key(&key(Key::Text("x".into()), false, false)));

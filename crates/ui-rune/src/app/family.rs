@@ -10,14 +10,21 @@ use super::App;
 mod keys;
 mod load;
 mod open;
+mod views;
 
 #[cfg(test)]
 mod tests;
 
 impl App {
-    /// Every frame: what the documents wait for, and whether the window has something new to show. Nothing yet: the plans' worker
-    /// (slice 2) and the {3D} view's (slice 3) are polled here, so the window's poll never changes again for them.
-    pub fn poll_families(&mut self, _tx: &mut Tx) -> bool {
-        false
+    /// Every frame: the view of the document shown is asked of its thread when it is not what was asked last, and the answer taken in. True
+    /// when what is on screen changed; the window comes back in a frame while the thread works.
+    pub fn poll_families(&mut self, tx: &mut Tx) -> bool {
+        self.ask_family_view();
+        let Some(doc) = self.families.active_doc_mut() else { return false };
+        let took = doc.views.poll();
+        if doc.views.busy() {
+            tx.wake_after(std::time::Duration::from_millis(16));
+        }
+        took
     }
 }

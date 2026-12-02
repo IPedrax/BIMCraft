@@ -11,13 +11,14 @@ use crate::lang::t;
 pub fn panel(doc: &FamilyDoc, th: &Theme) -> El {
     let family = doc.family();
     let count = |n: Option<usize>| n.map_or_else(String::new, |n| n.to_string());
-    let rows: [(&str, &str, String); 7] = [
+    let rows: [(&str, &str, String); 8] = [
         ("name", "Name", doc.name()),
         ("category", "Family Category", family.map(|f| t(label(f.category)).to_string()).unwrap_or_default()),
         ("forms", "Forms", count(family.map(|f| f.forms.len()))),
         ("symbols", "Symbols", count(family.map(|f| f.symbols.len()))),
         ("parameters", "Parameters", count(family.map(|f| f.parameters.len()))),
         ("types", "Types", count(family.map(|f| f.types.len()))),
+        ("selected", "Selected", doc.selection.len().to_string()),
         ("file", "File", doc.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default()),
     ];
     let mut panel = col().key("family-panel").w(crate::ui::PANEL_WIDTH).h_full().fill(th.card).padding(12.0).gap(8.0);

@@ -7,6 +7,7 @@ use rune::{El, FileDialogOptions, Key, KeyEvent, Tx, col, el, row, text};
 use rune_kit::Kit;
 
 use crate::app::App;
+use crate::family::views::label;
 use crate::family::{DocId, FamilyDoc};
 use crate::lang::t;
 
@@ -119,6 +120,27 @@ fn bar(doc: &FamilyDoc, th: &Theme) -> El {
         }))
 }
 
+/// The document's views, one button each (the shown one lit), and the zoom commands.
+fn views_bar(doc: &FamilyDoc, th: &Theme) -> El {
+    let mut bar = row().key("family-views").w_full().h(HEIGHT).px(10.0).gap(8.0).center_y().fill(th.card);
+    for (i, which) in bimcraft_core::family::views::Which::ALL.into_iter().enumerate() {
+        bar = bar.child(button(
+            format!("family-view-{i}"),
+            t(label(which)).to_string(),
+            doc.views.shown == which,
+            th,
+            move |s: &mut App, _: &mut Tx| {
+                s.family_show(which);
+            },
+        ));
+    }
+    bar.child(el().grow(1.0))
+        .child(button("family-fit".into(), t("Zoom to Fit").to_string(), false, th, |s: &mut App, _: &mut Tx| s.family_fit()))
+        .child(button("family-previous".into(), t("Previous Pan/Zoom").to_string(), false, th, |s: &mut App, _: &mut Tx| {
+            s.family_previous_zoom();
+        }))
+}
+
 /// The window while a family document is shown (`ui::view` calls it then).
 pub fn view(s: &App) -> El {
     let th = tok::theme(s.dark());
@@ -132,6 +154,7 @@ pub fn view(s: &App) -> El {
         .fill(th.bg)
         .child(strip(s, &th))
         .child(bar(doc, &th))
+        .child(views_bar(doc, &th))
         .child(row().grow(1.0).min_h(0.0).child(canvas::canvas(doc, &th)).child(panel::panel(doc, &th)))
         .children(dialogs)
 }

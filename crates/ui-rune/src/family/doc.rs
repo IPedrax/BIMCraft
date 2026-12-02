@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use super::docs::DocId;
 use super::exists::Overwrite;
+use super::select::{Picked, Selection};
 use super::{adaptive, dialogs, dims, handles, props, ribbon, scene, sketch, tools, views};
 
 pub struct FamilyDoc {
@@ -23,8 +24,9 @@ pub struct FamilyDoc {
     pub path: Option<PathBuf>,
     /// The name of the project's family it was opened from (Edit Family); none for a new one or one opened from a file.
     pub original: Option<String>,
-    /// What is selected, by the GUID of each part (a form, a symbol, a plane, a line, a dimension).
-    pub selection: Vec<Guid>,
+    /// What is selected: forms and symbols by their place in the family's lists, planes, lines and dimensions by their GUID (the core's
+    /// `Picked`).
+    pub selection: Selection,
     scratch: Session,
     /// The draft as it was when it was opened or last saved or loaded: it has unsaved changes when the session's is another.
     saved: Arc<Model>,
@@ -65,10 +67,10 @@ impl FamilyDoc {
             id,
             path,
             original,
-            selection: Vec::new(),
+            selection: Selection::default(),
             scratch,
             saved,
-            views: views::Views,
+            views: views::Views::new(),
             scene: scene::Scene,
             props: props::Props,
             ribbon: ribbon::Ribbon,
@@ -111,6 +113,12 @@ impl FamilyDoc {
         self.scratch.model.families.values().next()
     }
 
+    /// The type the views preview: the one picked (slice 5), else the first.
+    pub fn preview_type(&self) -> String {
+        let first = || self.family().and_then(|f| f.types.keys().next().cloned());
+        self.views.type_name.clone().filter(|n| self.family().is_some_and(|f| f.types.contains_key(n))).or_else(first).unwrap_or_default()
+    }
+
     /// The draft's model: what the views, the Properties and the dialogs of the later slices read.
     pub fn model(&self) -> &Arc<Model> {
         &self.scratch.model
@@ -143,36 +151,45 @@ impl FamilyDoc {
 
     /// What is selected still exists: a part that an edit, an undo or a redo took away drops out.
     fn tidy(&mut self) {
-        let Some(f) = self.scratch.model.families.values().next() else {
-            self.selection.clear();
-            return;
-        };
-        self.selection.retain(|g| {
-            f.forms.iter().any(|x| x.guid == *g)
-                || f.symbols.iter().any(|x| x.guid == *g)
-                || f.planes.iter().any(|x| x.guid == *g)
-                || f.lines.iter().any(|x| x.guid == *g)
-                || f.dimensions.iter().any(|x| x.guid == *g)
-        });
+        match self.scratch.model.families.values().next() {
+            Some(family) => self.selection.prune(family),
+            None => self.selection.clear(),
+        }
     }
 
-    /// Delete: the selected forms and symbols go, as one step. True when something went. (Planes, lines and dimensions wait for the
-    /// slices that draw them.)
+    /// Delete: what is selected goes, as one step: forms, symbols, reference planes, reference lines and dimensions. True when something
+    /// went; the core refuses what cannot (a datum), and then nothing does. (Connectors and nested instances wait for the slices that
+    /// make them.)
     pub fn delete_selection(&mut self) -> Result<bool, String> {
         let Some(f) = self.family() else { return Ok(false) };
-        let forms: Vec<Guid> = f.forms.iter().map(|x| x.guid).filter(|g| self.selection.contains(g)).collect();
-        let symbols: Vec<Guid> = f.symbols.iter().map(|x| x.guid).filter(|g| self.selection.contains(g)).collect();
-        if forms.is_empty() && symbols.is_empty() {
-            return Ok(false);
+        let (mut forms, mut symbols, mut planes, mut lines, mut dimensions) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for p in self.selection.items() {
+            match *p {
+                Picked::Form(i) => forms.extend(f.forms.get(i).map(|x| x.guid)),
+                Picked::Symbol(i) => symbols.extend(f.symbols.get(i).map(|x| x.guid)),
+                Picked::Plane(g) => planes.push(g),
+                Picked::Line(g) => lines.push(g),
+                Picked::Dimension(g) => dimensions.push(g),
+                Picked::Connector(_) | Picked::Nested(_) => {}
+            }
         }
         let mut patch = serde_json::Map::new();
-        if !forms.is_empty() {
-            patch.insert("delete_form".into(), json!(forms));
+        for (key, guids) in [
+            ("delete_form", forms),
+            ("delete_symbol", symbols),
+            ("delete_ref_plane", planes),
+            ("delete_ref_line", lines),
+            ("delete_dimension", dimensions),
+        ] {
+            if !guids.is_empty() {
+                patch.insert(key.into(), json!(guids));
+            }
         }
-        if !symbols.is_empty() {
-            patch.insert("delete_symbol".into(), json!(symbols));
+        if patch.is_empty() {
+            return Ok(false);
         }
         self.edit(Value::Object(patch))?;
+        self.selection.clear();
         Ok(true)
     }
 
