@@ -988,6 +988,26 @@ fn a_right_click_on_a_schedule_row_opens_its_menu_without_changing_the_pick() {
 }
 
 #[test]
+fn a_click_on_the_schedules_empty_ground_drops_the_pick() {
+    let mut h = app(&format!(
+        "{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]]}}\nroom {{\"point\": [2000, 3000], \"name\": \"Hall\"}}\nroom {{\"point\": [6000, 3000], \"name\": \"Den\"}}"
+    ));
+    let den = find(&h, |e| matches!(e, Element::Room(r) if r.name == "Den"));
+    browse(&mut h, "Room Schedule");
+    let row = h.get_by_label("Den").rect();
+    click_at(&mut h, row.center());
+    assert_eq!(h.state().selection, [den]);
+    assert!(matches!(h.state().subject(), crate::properties::Subject::Elements("room")));
+    // Below the table is the schedule's own ground: a click there drops the pick, as Escape does, and the
+    // palette shows the schedule again.
+    let bottom = h.state().schedule_rows.iter().map(|(_, rect, _)| rect.bottom()).fold(f32::MIN, f32::max);
+    let at = pos2(h.state().view_rect.center().x, bottom + 20.0);
+    click_at(&mut h, at);
+    assert!(h.state().selection.is_empty(), "the pick is dropped");
+    assert!(matches!(h.state().subject(), crate::properties::Subject::Schedule), "Properties shows the schedule");
+}
+
+#[test]
 fn a_schedule_pick_is_shown_in_the_plan_the_section_and_the_3d_view() {
     let mut h = app(&format!("{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]]}}\nroom {{\"point\": [2000, 3000], \"name\": \"Hall\"}}"));
     let hall = find(&h, |e| matches!(e, Element::Room(r) if r.name == "Hall"));
