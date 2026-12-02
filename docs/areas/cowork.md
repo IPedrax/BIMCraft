@@ -268,6 +268,17 @@ the desktop wires it in slice 3.
   over, saying why, and the unanswered edits come off the copy. What the others are editing is theirs anew: the old line's
   leases go with it.
 
+## Built: hosting with no window
+
+`bimcraft --cowork-host NAME [--save FILE]` hosts the project the other arguments build (a file, `--sample`, `--tower`) with
+no window, for a machine nobody sits at: a server, or a Mac nobody is logged in to at its screen, where a window can't open
+(`apps/bimcraft/src/headless.rs`). It hosts as the window does with its default settings: every address, port 41730, seen on
+the LAN, guests may edit, no knocks. It prints the code, then a line for each thing that happens (who joins, leaves and comes
+back, who edited how many elements, failures) and a status line a minute (who is in, the elements, the leases, who has the
+project). With `--save` the shared project is written to FILE once it has changed and 30 s have passed since the last save; the
+program is stopped by its signal, so the file is at most that old. The host makes no edits of its own and has no assistant. Its
+test joins a guest on this machine's address, edits, and reads the saved file back.
+
 ## Not built yet
 
 Of the plan: content by hash with placeholders (slice 10's rest), borrowing a level or a workset to work on alone, and a relay. Not checked by any test: a session between two machines (and a handover to a machine the others can't reach),

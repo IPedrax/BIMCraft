@@ -91,7 +91,17 @@ impl Guest {
             .spawn(move || wire::writer(w, send, rx, &held, timing.ping, crate::MAX_FRAME, false))?;
         let (etx, events) = channel();
         let r = s.try_clone()?;
-        std::thread::Builder::new().name("cowork-host".into()).spawn(move || read(r, recv, &etx, &wake))?;
+        std::thread::Builder::new().name("cowork-host".into()).spawn(move || {
+            // A reader that fails says how, rather than leaving the window with a line that closed for no reason.
+            let said = etx.clone();
+            let woken = Arc::clone(&wake);
+            if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| read(r, recv, &etx, &wake))) {
+                let what = p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned());
+                let why = format!("reading the host failed: {}", what.as_deref().unwrap_or("no reason given"));
+                let _ = said.send(GuestEvent::Lost(why.chars().take(MAX_WHY).collect()));
+                woken();
+            }
+        })?;
         let guest = Guest { tx, latest, events, early: Default::default(), stream: s.try_clone()?, writer: Some(writer) };
         // What the host sent before its welcome (a change being made as this guest came in) is in the welcome.
         let mut until = Some(std::time::Instant::now() + WELCOME);
@@ -116,7 +126,7 @@ impl Guest {
                 }
                 Ok(e) => break Ok(e),
                 Err(RecvTimeoutError::Timeout) => break Err("the host's window didn't answer"),
-                Err(RecvTimeoutError::Disconnected) => break Err("the connection to the host closed"),
+                Err(RecvTimeoutError::Disconnected) => break Err("the connection to the host closed: this window stopped reading it"),
             }
         };
         Ok((guest, first))
@@ -197,7 +207,8 @@ fn read(mut s: TcpStream, mut recv: Cipher, events: &Sender<GuestEvent>, wake: &
             },
             Err(e) if wire::timed_out(&e) => break GuestEvent::Lost("no word from the host for a while: the line may have broken".into()),
             Err(e) if e.kind() == io::ErrorKind::OutOfMemory => break GuestEvent::Lost(e.to_string()),
-            Err(_) => break GuestEvent::Lost("the connection to the host closed".into()),
+            // Why, too: a line that closed and a message this side can't read look alike to the person joining.
+            Err(e) => break GuestEvent::Lost(format!("the connection to the host closed: {e}").chars().take(MAX_WHY).collect()),
         }
     };
     let _ = events.send(last);

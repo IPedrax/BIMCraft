@@ -37,7 +37,7 @@ const PART: u8 = 3;
 /// is live, and its parts come later, between the live messages ([`BG_PART`]).
 const BG_START: u8 = 4;
 /// The first byte of a part of a message in the background; its number follows, then the part.
-const BG_PART: u8 = 5;
+pub(crate) const BG_PART: u8 = 5;
 /// A host's message longer than this goes in the background, as is one longer than a frame.
 const BACKGROUND_OVER: usize = 1 << 20;
 /// How much of a message in the background goes between two looks at what is live.
