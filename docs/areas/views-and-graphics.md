@@ -396,7 +396,8 @@ A plan may follow the box (`section_box` on a `Level` or a `PlanView`, set by `m
 from the box's bottom up to its top, where it cuts (`Model::shown_range`), and its crop the box's sides, within its own crop if it has
 one (`Model::shown_crop`). What a plan draws and snaps to reads those; `plan_range` and `crop_of` stay the plan's own, which commands
 (dimensions, joins, Duplicate View) and Properties use. A ceiling plan keeps its own range.
-Visibility/Graphics lists each tab's categories alphabetically by their translated display names. Projection and cut pattern
+Visibility/Graphics lists each tab's categories alphabetically by the name the interface shows, with Latin accents folded
+(`lang::sort_key`), the same key a schedule's New Schedule list uses. Projection and cut pattern
 cells edit independent foreground and background overrides, using the project's fill patterns (including imported PAT patterns),
 colours and a combined preview. Unchecked layers inherit; `<None>` explicitly hides a layer. OK/Apply submits the draft as one
 `graphics` command; Clear Overrides clears only that cell. Annotation categories expose projection patterns for filled regions.
