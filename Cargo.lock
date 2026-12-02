@@ -558,6 +558,8 @@ dependencies = [
  "flate2",
  "ring",
  "serde_json",
+ "tempfile",
+ "tiny-skia",
 ]
 
 [[package]]

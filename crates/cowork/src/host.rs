@@ -463,7 +463,8 @@ fn serve(mut s: TcpStream, shared: &Shared, joined: &mut Option<u32>) -> io::Res
     let (w, ping, frame) = (s.try_clone()?, timing.ping, timing.frame);
     let latest = Arc::new(Latest::default());
     let held = Arc::clone(&latest);
-    let writer = std::thread::Builder::new().name("cowork-writer".into()).spawn(move || wire::writer(w, t.send, rx, &held, ping, frame, true))?;
+    let writer =
+        std::thread::Builder::new().name("cowork-writer".into()).spawn(move || wire::writer(w, t.send, rx, &held, ping, frame, true))?;
     peers.push(Peer { person: person.clone(), ip, tx: tx.clone(), latest, stream: s.try_clone()?, writer: Some(writer) });
     drop(peers);
     let id = person.id;

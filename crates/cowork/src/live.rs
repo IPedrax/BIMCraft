@@ -72,7 +72,10 @@ pub enum Happened {
     /// A guest's window: the line to the host broke, and why; the window is coming back ([`REJOIN_FOR`]).
     Rejoining(String),
     /// A guest's window: how much of what the host sends in the background (a project, a scan) has come, in bytes, of how much.
-    Receiving { done: u64, total: u64 },
+    Receiving {
+        done: u64,
+        total: u64,
+    },
     /// Someone else changed these elements: the window lights them in their colour for a moment.
     Edited(u32, Vec<Id>),
     /// The host's window: a guest's message for the assistant, with its files as the guest sent them (to read strictly).
@@ -424,7 +427,8 @@ impl Hosting {
         };
         let kept: BTreeMap<Guid, Lease> = self.leases.iter().filter(|(g, l)| keep(g, l)).map(|(g, l)| (*g, *l)).collect();
         self.leases = kept;
-        let names = |peer: u32| if peer == 0 { self.name.clone() } else { self.people.get(&peer).map_or_else(String::new, |o| o.name.clone()) };
+        let names =
+            |peer: u32| if peer == 0 { self.name.clone() } else { self.people.get(&peer).map_or_else(String::new, |o| o.name.clone()) };
         session.held = self.leases.iter().map(|(g, l)| (*g, names(l.peer))).collect();
         let now = self.leases();
         if now != self.told {
@@ -475,9 +479,8 @@ impl Hosting {
 
     /// The project given back when its holder left or its moment ran out; then the edits that waited, in the order they came.
     fn keep_taken(&mut self, session: &mut Session, said: &mut Vec<Happened>) {
-        let over = self.taken.as_ref().is_some_and(|t| {
-            t.since.elapsed() >= self.take_max || (t.peer != 0 && !self.people.contains_key(&t.peer))
-        });
+        let over =
+            self.taken.as_ref().is_some_and(|t| t.since.elapsed() >= self.take_max || (t.peer != 0 && !self.people.contains_key(&t.peer)));
         if over {
             self.release(session);
         }
@@ -544,9 +547,7 @@ impl Hosting {
                     self.flush(session, 0, &mut said);
                     let resumed = self.resume(peer, &hello["resume"]);
                     self.resumed += usize::from(resumed);
-                    if !resumed
-                        && !welcome.as_ref().is_some_and(|(seq, _)| *seq == self.seq && Arc::ptr_eq(&self.sent, &session.model))
-                    {
+                    if !resumed && !welcome.as_ref().is_some_and(|(seq, _)| *seq == self.seq && Arc::ptr_eq(&self.sent, &session.model)) {
                         welcome = Some((self.seq, self.whole(session, "welcome")));
                     }
                     match welcome.as_ref().map(|(_, w)| w) {
@@ -952,11 +953,7 @@ pub struct Joined {
     token: u64,
     /// Where the host is and how this window joined it, to come back when the line breaks; and the coming back, while it is under
     /// way.
-    addr: SocketAddr,
-    code: Code,
-    name: String,
-    timing: Timing,
-    wake: Wake,
+    way: Box<Way>,
     rejoining: Option<Rejoin>,
     /// How many of the host's messages are on their way in the background, and the deltas that came past them, by number, to
     /// take in once the ones before them are in (slice 10).
@@ -966,6 +963,15 @@ pub struct Joined {
 
 /// The most deltas a guest holds while one before them comes in the background; past it, it asks for the whole model.
 const MAX_HELD: usize = 1024;
+
+/// Where a guest's host is and how it joined: what it comes back with.
+struct Way {
+    addr: SocketAddr,
+    code: Code,
+    name: String,
+    timing: Timing,
+    wake: Wake,
+}
 
 /// A guest coming back after its line broke: since when, why it broke, the try under way (on a thread of its own, so the
 /// window never waits), and when the next may start.
@@ -1008,8 +1014,7 @@ impl Replay {
 /// Group's, which are the session's, nor anything while a group is being edited there.
 fn at_once(session: &Session, command: &str) -> bool {
     session.editing_group().is_none()
-        && bimcraft_core::engine::find(command)
-            .is_some_and(|c| c.undoable && !cowork::ON_HOST.contains(&c.id) && c.id != "finish_group")
+        && bimcraft_core::engine::find(command).is_some_and(|c| c.undoable && !cowork::ON_HOST.contains(&c.id) && c.id != "finish_group")
 }
 
 impl Joined {
@@ -1053,11 +1058,7 @@ impl Joined {
             confirmed,
             pending: Default::default(),
             token,
-            addr,
-            code: code.clone(),
-            name: name.into(),
-            timing,
-            wake,
+            way: Box::new(Way { addr, code: code.clone(), name: name.into(), timing, wake }),
             rejoining: None,
             behind: 0,
             held: BTreeMap::new(),
@@ -1359,8 +1360,9 @@ impl Joined {
             None if now >= r.next => {
                 let (tx, rx) = channel();
                 let resume = json!({"seq": self.seq, "project": self.project});
-                let hello = json!({"op": "hello", "version": VERSION, "name": self.name, "token": self.token, "resume": resume});
-                let (addr, code, timing, wake) = (self.addr, self.code.clone(), self.timing, Arc::clone(&self.wake));
+                let hello = json!({"op": "hello", "version": VERSION, "name": self.way.name, "token": self.token, "resume": resume});
+                let w = &self.way;
+                let (addr, code, timing, wake) = (w.addr, w.code.clone(), w.timing, Arc::clone(&w.wake));
                 let started = std::thread::Builder::new()
                     .name("cowork-rejoin".into())
                     .spawn(move || drop(tx.send(Guest::join(addr, &code, hello, timing, wake))));

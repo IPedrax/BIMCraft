@@ -190,7 +190,9 @@ pub(crate) fn read_host(
                 }
                 let size = usize::try_from(total).map_err(|_| too_big(format!("it is {} to receive", bytes(total))))?;
                 let mut whole = Vec::new();
-                whole.try_reserve_exact(size).map_err(|_| too_big(format!("this machine can't hold the {} it is to receive", bytes(total))))?;
+                whole
+                    .try_reserve_exact(size)
+                    .map_err(|_| too_big(format!("this machine can't hold the {} it is to receive", bytes(total))))?;
                 gathering.0.insert(id, (whole, size, budget, 0));
                 note(json!({"op": COMING, "id": id, "total": total}));
             }
@@ -256,16 +258,11 @@ fn message_from(r: &mut impl Read, cipher: &mut Cipher, mut plain: Vec<u8>, comi
 
 /// A whole message opened: inflated, no further than `most` bytes, when it came deflated, and read as a message.
 fn decode(mut plain: Vec<u8>, most: u64) -> io::Result<Value> {
-    match plain.first() {
-        Some(&DEFLATED) => {
-            plain = inflate(&plain[1..], usize::try_from(most).unwrap_or(usize::MAX)).map_err(|e| match e.kind() {
-                io::ErrorKind::OutOfMemory => {
-                    too_big(format!("it unpacks to more than the {} of memory this machine has free", bytes(most)))
-                }
-                _ => e,
-            })?;
-        }
-        _ => {}
+    if plain.first() == Some(&DEFLATED) {
+        plain = inflate(&plain[1..], usize::try_from(most).unwrap_or(usize::MAX)).map_err(|e| match e.kind() {
+            io::ErrorKind::OutOfMemory => too_big(format!("it unpacks to more than the {} of memory this machine has free", bytes(most))),
+            _ => e,
+        })?;
     }
     let msg: Value = serde_json::from_slice(&plain).map_err(|e| invalid(format!("not JSON: {e}")))?;
     match msg.get("op").and_then(Value::as_str) {

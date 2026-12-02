@@ -127,7 +127,15 @@ fn a_settings_delta_that_does_not_fit_never_changes_the_copy() {
     let copy = (*host.model).clone();
     let bad = |settings: Value| -> Delta {
         let settings = settings.as_object().unwrap().clone();
-        Delta::Settings { next_id: copy.next_id, put: vec![], gone: vec![], settings, links: Default::default(), entries: Default::default(), dropped: Default::default() }
+        Delta::Settings {
+            next_id: copy.next_id,
+            put: vec![],
+            gone: vec![],
+            settings,
+            links: Default::default(),
+            entries: Default::default(),
+            dropped: Default::default(),
+        }
     };
     for (d, why) in [
         (bad(json!({"nonsense": 1})), "nonsense"),
