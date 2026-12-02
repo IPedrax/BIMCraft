@@ -245,6 +245,55 @@ pub fn tf(template: &str, args: &[&str]) -> String {
     args.iter().fold(t(template).to_string(), |s, a| s.replacen("{}", a, 1))
 }
 
+/// A key that sorts a name the way a reader reads it: lower case, with the Latin diacritics of the
+/// languages the window speaks folded onto their letters. `Ściany` sorts as `sciany`, `Ống` as `ong`.
+pub fn sort_key(name: &str) -> String {
+    name.chars().flat_map(char::to_lowercase).map(fold_latin).collect()
+}
+
+fn fold_latin(c: char) -> char {
+    match c {
+        // a
+        'á' | 'à' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
+        // c
+        'ç' | 'ć' | 'č' => 'c',
+        // d
+        'ď' | 'đ' => 'd',
+        // e
+        'é' | 'è' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => 'e',
+        // g
+        'ğ' => 'g',
+        // i
+        'í' | 'ì' | 'î' | 'ï' | 'ī' | 'į' => 'i',
+        // l
+        'ł' => 'l',
+        // n
+        'ñ' | 'ń' | 'ň' => 'n',
+        // o
+        'ó' | 'ò' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' | 'ơ' => 'o',
+        // r
+        'ř' => 'r',
+        // s
+        'ś' | 'š' | 'ş' | 'ș' => 's',
+        // t
+        'ť' | 'ț' | 'ţ' => 't',
+        // u
+        'ú' | 'ù' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' | 'ų' | 'ư' => 'u',
+        // y
+        'ý' | 'ÿ' => 'y',
+        // z
+        'ź' | 'ż' | 'ž' => 'z',
+        // Vietnamese tone-marked vowels, precomposed
+        'ạ' | 'ả' | 'ấ' | 'ầ' | 'ẩ' | 'ẫ' | 'ậ' | 'ắ' | 'ằ' | 'ẳ' | 'ẵ' | 'ặ' => 'a',
+        'ẹ' | 'ẻ' | 'ẽ' | 'ế' | 'ề' | 'ể' | 'ễ' | 'ệ' => 'e',
+        'ỉ' | 'ị' => 'i',
+        'ọ' | 'ỏ' | 'ố' | 'ồ' | 'ổ' | 'ỗ' | 'ộ' | 'ớ' | 'ờ' | 'ở' | 'ỡ' | 'ợ' => 'o',
+        'ụ' | 'ủ' | 'ứ' | 'ừ' | 'ử' | 'ữ' | 'ự' => 'u',
+        'ỳ' | 'ỵ' | 'ỷ' | 'ỹ' => 'y',
+        other => other,
+    }
+}
+
 /// An element category's name, of one (`Wall`) or of several (`Walls`).
 pub fn category(category: &str, several: bool) -> String {
     let (one, many) = match category {
