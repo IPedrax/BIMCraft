@@ -477,6 +477,24 @@ mod tests {
     }
 
     #[test]
+    fn a_name_sorts_the_way_a_reader_reads_it() {
+        let ordered = ["Áreas", "Bloques", "Cửa đi", "Đường", "Ống", "Ściany", "Stropy", "Walls"];
+        for pair in ordered.windows(2) {
+            assert!(
+                sort_key(pair[0]) < sort_key(pair[1]),
+                "{} should come before {}: {:?} vs {:?}",
+                pair[0],
+                pair[1],
+                sort_key(pair[0]),
+                sort_key(pair[1])
+            );
+        }
+        assert_eq!(sort_key("Ściany"), "sciany");
+        assert_eq!(sort_key("Ống"), "ong");
+        assert_eq!(sort_key("Đường"), "duong");
+    }
+
+    #[test]
     fn the_codes_and_locales_that_mean_simplified_chinese_and_the_ones_that_mean_traditional() {
         for code in ["zh", "zh-CN", "zh_CN.UTF-8", "zh-Hans", "zh_Hans_CN", "zh-SG", "ZH", "chinese", "简体中文"] {
             assert_eq!(Lang::from_code(code), Some(Lang::Chinese), "{code}");

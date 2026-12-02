@@ -4615,6 +4615,128 @@ fn a_multi_category_schedule_is_made_from_the_new_schedule_dialog_and_lists_wall
     assert!(cats.contains(&"wall") && cats.contains(&"door"), "{cats:?}");
 }
 
+/// The category rows of the New Schedule dialog, top to bottom, as the window draws them.
+fn categories_in_the_new_schedule_dialog(h: &Harness<BimApp>, category: &str, name: &str) -> Vec<String> {
+    use egui_kittest::kittest::{By, NodeT};
+    let mut rows = Vec::new();
+    let mut inside = false;
+    for node in h.query_all(By::new()) {
+        let Some(label) = node.accesskit_node().label() else { continue };
+        if !inside {
+            inside = label == category;
+        } else if label == name {
+            break;
+        } else {
+            rows.push(label);
+        }
+    }
+    rows.dedup();
+    rows
+}
+
+#[test]
+fn the_new_schedule_dialog_lists_categories_alphabetically() {
+    let mut h = app(BOX);
+    press(&mut h, "View");
+    press(&mut h, "Schedules");
+    press(&mut h, "Schedule/Quantities…");
+
+    let mut expected: Vec<String> = bimcraft_core::schedule::categories().iter().map(|c| crate::lang::category(c, true)).collect();
+    expected.sort_by_key(|name| name.to_lowercase());
+    expected.insert(0, crate::lang::category(bimcraft_core::schedule::MULTI, true));
+
+    assert_eq!(categories_in_the_new_schedule_dialog(&h, "Category:", "Name:"), expected);
+    assert_eq!(expected.first().map(String::as_str), Some("Multi-Category"), "Multi-Category stays first");
+    assert_eq!(expected.get(1).map(String::as_str), Some("Beams"), "the first category after it");
+}
+
+#[test]
+fn the_new_schedule_dialog_sorts_categories_as_the_interface_names_them() {
+    use crate::lang::Lang;
+    for language in [Lang::Portuguese, Lang::Spanish, Lang::Polish, Lang::Vietnamese] {
+        let mut h = app(BOX);
+        h.state_mut().lang = language;
+        h.run();
+        press(&mut h, crate::lang::t("View"));
+        press(&mut h, crate::lang::t("Schedules"));
+        press(&mut h, crate::lang::t("Schedule/Quantities…"));
+
+        let rows = categories_in_the_new_schedule_dialog(&h, crate::lang::t("Category:"), crate::lang::t("Name:"));
+        assert_eq!(rows.len(), bimcraft_core::schedule::categories().len() + 1, "{language:?}");
+        assert_eq!(rows[0], crate::lang::category(bimcraft_core::schedule::MULTI, true), "{language:?}");
+        assert!(
+            rows[1..].windows(2).all(|w| crate::lang::sort_key(&w[0]) <= crate::lang::sort_key(&w[1])),
+            "{language:?} is not alphabetical: {rows:?}"
+        );
+    }
+}
+
+/// A label whose words each start with a capital and whose other letters are lower case. Words are
+/// split at spaces and hyphens; the category labels have no lowercase particles of their own.
+fn is_title_case(name: &str) -> bool {
+    let words: Vec<&str> = name.split(|c: char| c == ' ' || c == '-').filter(|w| !w.is_empty()).collect();
+    !words.is_empty()
+        && words.iter().all(|word| {
+            let mut chars = word.chars();
+            chars.next().is_some_and(char::is_uppercase) && chars.all(|c| !c.is_alphabetic() || c.is_lowercase())
+        })
+}
+
+#[test]
+fn every_schedule_category_name_is_title_case() {
+    use crate::lang::{Lang, category, set};
+    set(Lang::English);
+    for key in std::iter::once(bimcraft_core::schedule::MULTI).chain(bimcraft_core::schedule::categories()) {
+        for several in [false, true] {
+            let name = category(key, several);
+            assert!(is_title_case(&name), "{key} (several: {several}): {name:?}");
+        }
+    }
+}
+
+#[test]
+fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
+    use crate::lang::{Lang, category, set};
+    for language in Lang::ALL {
+        if language.is_chinese() {
+            continue; // Hanzi has no case.
+        }
+        set(language);
+        for key in std::iter::once(bimcraft_core::schedule::MULTI).chain(bimcraft_core::schedule::categories()) {
+            for several in [false, true] {
+                let name = category(key, several);
+                assert!(name.chars().next().is_some_and(char::is_uppercase), "{language:?} {key}: {name:?} starts in lower case");
+            }
+        }
+    }
+    set(Lang::English);
+}
+
+#[test]
+fn the_core_category_list_keeps_the_models_order_and_keys() {
+    let categories = bimcraft_core::schedule::categories();
+    assert_eq!(categories.len(), 35);
+    assert_eq!(categories.first().copied(), Some("propertyline"));
+    assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
+    assert!(categories.iter().all(|key| key.chars().all(|c| !c.is_uppercase())));
+}
+
+#[test]
+fn the_first_category_of_the_sorted_list_still_names_its_schedule() {
+    let mut h = app(BOX);
+    press(&mut h, "View");
+    press(&mut h, "Schedules");
+    press(&mut h, "Schedule/Quantities…");
+    pick(&mut h, Role::Button, "Beams");
+    let named = {
+        use egui_kittest::kittest::NodeT;
+        h.get_by_role_and_label(Role::TextInput, "Name:").accesskit_node().value()
+    };
+    assert_eq!(named.as_deref(), Some("Beam Schedule"));
+    press(&mut h, "OK");
+    assert_eq!(ids(&h, "schedule").len(), 1);
+}
+
 #[test]
 fn a_schedule_of_the_projects_own_is_deleted_from_the_browser_and_its_tab_closes() {
     let mut h = app(&format!("{SAMPLE}\nschedule {{\"name\": \"Extras\", \"category\": \"multicategory\"}}"));
