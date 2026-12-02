@@ -104,7 +104,7 @@ fn font() -> String {
     crate::text::LETTERING.into()
 }
 fn text_size() -> f64 {
-    2.5
+    2.0
 }
 fn one() -> f64 {
     1.0

@@ -1606,7 +1606,7 @@ other_files(
         "{name?, like?, rename?, delete?: true, …values} a spot elevation type of the project's: `units` (mm, cm, m, in, ft, \
          ft-in; null for the project's), `decimals` (0 to 6; null for the project's precision; not in inches or feet and \
          inches), `symbol` none|triangle|rectangle (rectangle puts the label in a rectangular frame, as Ukrainian \
-         drawings mark a level), `symbol_size` (5), and its text's `font` (BIMCraft Lettering), `text_size` (2.5), `bold`, \
+         drawings mark a level), `symbol_size` (5), and its text's `font` (BIMCraft Lettering), `text_size` (2.0), `bold`, \
          `italic`, `underline`, `width_factor` (1) and `text_color`. A new one starts as `like` says, else as the default. A \
          project starts with `Spot Elevation`. `rename` renames it, its spot elevations following; `delete` takes it away \
          while none is of it. Without `name`, it lists every type and the system's fonts. Under a built-in technical standard \
@@ -1620,7 +1620,7 @@ other_files(
         "{name?, like?, rename?, delete?: true, …values} a level type of the project's: `units` (mm, cm, m, in, ft, ft-in; \
          null for the project's), `decimals` (0 to 6; null for the project's precision; not in inches or feet and inches), \
          `show_name` (true), `symbol` none|triangle|circle, `symbol_size` (5), and its text's `font` (BIMCraft Lettering), \
-         `text_size` (2.5), `bold`, `italic`, `underline`, `width_factor` (1) and `text_color`. A new one starts as `like` says, else as \
+         `text_size` (2.0), `bold`, `italic`, `underline`, `width_factor` (1) and `text_color`. A new one starts as `like` says, else as \
          the default. A project starts with `Level Head`. `rename` renames it, its levels following; `delete` takes it away \
          while no level is of it. Without `name`, it lists every type and the system's fonts. Under a built-in technical \
          standard its level types are read-only: `custom_standard` makes a copy",
