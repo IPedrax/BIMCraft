@@ -316,8 +316,9 @@ fn find(h: &Harness<BimApp>, f: impl Fn(&Element) -> bool) -> Id {
 
 /// A click on the widget of `role` named `label`: of those named alike, the one that role picks out.
 fn pick(h: &mut Harness<BimApp>, role: Role, label: &str) {
-    // Alphabetical VG rows can start outside the table's viewport; scroll as a user would before clicking.
-    if h.state().vg_dialog.is_some() {
+    // Alphabetical VG rows and New Schedule's sorted categories can start outside the list's viewport;
+    // scroll as a user would before clicking.
+    if h.state().vg_dialog.is_some() || h.state().new_schedule.is_some() {
         h.get_by_role_and_label(role, label).scroll_to_me();
         h.run();
     }
@@ -4618,20 +4619,16 @@ fn a_multi_category_schedule_is_made_from_the_new_schedule_dialog_and_lists_wall
 /// The category rows of the New Schedule dialog, top to bottom, as the window draws them.
 fn categories_in_the_new_schedule_dialog(h: &Harness<BimApp>, category: &str, name: &str) -> Vec<String> {
     use egui_kittest::kittest::{By, NodeT};
-    let mut rows = Vec::new();
-    let mut inside = false;
-    for node in h.query_all(By::new()) {
-        let Some(label) = node.accesskit_node().label() else { continue };
-        if !inside {
-            inside = label == category;
-        } else if label == name {
-            break;
-        } else {
-            rows.push(label);
-        }
-    }
-    rows.dedup();
-    rows
+    let top = h.get_by_label(category).rect().top();
+    let bottom = h.get_by_label(name).rect().top();
+    let mut rows: Vec<(f32, String)> = h
+        .query_all(By::new())
+        .filter_map(|n| Some((n.rect().top(), n.accesskit_node().label()?)))
+        .filter(|(y, _)| *y > top && *y < bottom)
+        .collect();
+    rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    rows.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
+    rows.into_iter().map(|(_, label)| label).collect()
 }
 
 #[test]
