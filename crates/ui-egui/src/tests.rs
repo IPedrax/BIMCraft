@@ -960,7 +960,8 @@ fn a_grouped_schedule_row_picks_every_element_it_lists() {
     let at = h.state().schedule_rows.iter().find(|(_, _, row)| row.len() > 1).map(|(_, rect, _)| rect.center()).expect("the grouped row");
     click_at(&mut h, at);
     let (mut got, mut want) = (h.state().selection.clone(), doors);
-    (got.sort_unstable(), want.sort_unstable());
+    got.sort_unstable();
+    want.sort_unstable();
     assert_eq!(got, want, "both doors of the group are picked");
 }
 
