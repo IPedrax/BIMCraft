@@ -611,10 +611,14 @@ fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: 
             }
         }
     });
-    for (name, head) in &mut def.level_heads {
-        let label = if adopted_level.as_deref() == Some(name.as_str()) { format!("{name} — {}", t("adopted")) } else { name.clone() };
+    if let Some(name) = adopted_level.clone()
+        && let Some(head) = def.level_heads.get_mut(&name)
+    {
         let salt = format!("level-{name}");
-        ui.collapsing(label, |ui| level_type_fields(ui, &salt, head, fonts));
+        ui.collapsing(format!("{name} — {}", t("adopted")), |ui| level_type_fields(ui, &salt, head, fonts));
+    }
+    if def.level_heads.len() > 1 {
+        ui.label(t("Other level types stay with the project and are not edited here."));
     }
     let level_signs = bimcraft_core::elevation_types::level_signs(m);
     let levels = match def.adopted_level_head() {
@@ -644,10 +648,14 @@ fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: 
             }
         }
     });
-    for (name, spot) in &mut def.spot_elevations {
-        let label = if adopted_spot.as_deref() == Some(name.as_str()) { format!("{name} — {}", t("adopted")) } else { name.clone() };
+    if let Some(name) = adopted_spot.clone()
+        && let Some(spot) = def.spot_elevations.get_mut(&name)
+    {
         let salt = format!("spot-{name}");
-        ui.collapsing(label, |ui| spot_type_fields(ui, &salt, spot, fonts));
+        ui.collapsing(format!("{name} — {}", t("adopted")), |ui| spot_type_fields(ui, &salt, spot, fonts));
+    }
+    if def.spot_elevations.len() > 1 {
+        ui.label(t("Other spot elevation types stay with the project and are not edited here."));
     }
     let spot_signs = bimcraft_core::elevation_types::spot_signs(m);
     let spots = match def.adopted_spot_elevation() {

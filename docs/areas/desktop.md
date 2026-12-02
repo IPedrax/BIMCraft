@@ -786,7 +786,8 @@ adopted level head and spot elevation come in and every level and spot elevation
 dimension, level or spot type with a message saying to change the standard or turn it off; off, they are the project's again.
 The Dimensions & Annotations tab edits the standard's dimension type with every setting a project dimension type has (and its
 name), its adopted level head and spot elevation (and their names), each in a collapsible list, with a preview of the numbers each
-draws. The previews show a negative, a zero and a positive value. With the preset selector focused, Up and Down walk the presets
+draws. A standard owns one level head and one spot elevation: only that type is shown and edited here; other types of the project
+stay the project's. The previews show a negative, a zero and a positive value. With the preset selector focused, Up and Down walk the presets
 without changing the open tab; Escape closes the dialog and drops its unsaved edits, as Cancel does. Delete on the active standard
 first switches to the one it is based on, then deletes it; a standard another is based on is still refused.
 

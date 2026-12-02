@@ -24106,8 +24106,20 @@ fn custom_standard(s: &mut Session, p: &Value) -> R {
                 styles.insert(category.clone(), m.object_style(category));
             }
             definition.object_styles = styles;
-            definition.level_heads = m.level_types.clone();
-            definition.spot_elevations = m.spot_elevation_types.clone();
+            // A standard owns one level head and one spot elevation, the ones the project reads now.
+            let level = m
+                .adopt_dimension_types
+                .then(|| m.adopted_level_type_name())
+                .flatten()
+                .or_else(|| crate::elevation_types::default_level_type(&m.level_types).cloned());
+            definition.level_heads = level.and_then(|name| m.level_types.get(&name).cloned().map(|t| (name, t))).into_iter().collect();
+            let spot = m
+                .adopt_dimension_types
+                .then(|| m.adopted_spot_type_name())
+                .flatten()
+                .or_else(|| crate::elevation_types::default_spot_type(&m.spot_elevation_types).cloned());
+            definition.spot_elevations =
+                spot.and_then(|name| m.spot_elevation_types.get(&name).cloned().map(|t| (name, t))).into_iter().collect();
         }
         // Each preset owns types of its own, named after it, as its dimension type is: a copy never writes over another
         // standard's level head or spot elevation.
@@ -24133,6 +24145,13 @@ fn custom_standard(s: &mut Session, p: &Value) -> R {
                 old
             };
             definition.spot_type_name = Some(adopted);
+        }
+        // One level head and one spot elevation belong to the standard; other types of the project stay the project's.
+        if let Some((name, t)) = definition.adopted_level_head().map(|(name, t)| (name.clone(), t.clone())) {
+            definition.level_heads = BTreeMap::from([(name, t)]);
+        }
+        if let Some((name, t)) = definition.adopted_spot_elevation().map(|(name, t)| (name.clone(), t.clone())) {
+            definition.spot_elevations = BTreeMap::from([(name, t)]);
         }
         definition
     } else {
