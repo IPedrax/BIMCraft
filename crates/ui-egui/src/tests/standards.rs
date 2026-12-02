@@ -59,6 +59,7 @@ fn line_weights_and_level_types_are_read_only_under_a_built_in_standard_and_dupl
     h.state_mut().run("standard", json!({"set": "nbr"}));
     let model = std::sync::Arc::clone(&h.state().session.model);
     h.state_mut().line_weights_dialog = Some(crate::lineweights::LineWeightsDialog::new(&model));
+    h.run();
     press(&mut h, "Duplicate…");
     assert!(!h.state().session.model.standard_locked(), "Duplicate makes an editable copy");
     assert!(h.state().line_weights_dialog.is_some(), "the dialog stays open on the copy");
@@ -67,6 +68,7 @@ fn line_weights_and_level_types_are_read_only_under_a_built_in_standard_and_dupl
     h.state_mut().run("standard", json!({"set": "nbr"}));
     let model = std::sync::Arc::clone(&h.state().session.model);
     h.state_mut().level_type_dialog = Some(crate::leveltypes::LevelTypeDialog::new(&model, "Level Head".into(), Vec::new()));
+    h.run();
     press(&mut h, "Duplicate Standard…");
     assert!(!h.state().session.model.standard_locked());
 }
