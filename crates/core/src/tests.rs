@@ -7472,7 +7472,7 @@ fn a_copy_of_the_project_standard_puts_its_annotation_types_into_the_project_whe
     run(&mut s, "spot_elevation_type", json!({"name": "Office Spot", "like": "Spot Elevation", "text_size": 3.0}));
     // Applying without annotation types leaves the project's own; with them, the standard's come in.
     run(&mut s, "standard", json!({"set": "iso"}));
-    if let Some(t) = s.model.level_types.get_mut("Office Head") {
+    if let Some(t) = Arc::make_mut(&mut s.model).level_types.get_mut("Office Head") {
         t.text_size = 9.0;
     }
     run(&mut s, "standard", json!({"set": "Office", "adapt_annotation_types": false}));
@@ -7480,7 +7480,7 @@ fn a_copy_of_the_project_standard_puts_its_annotation_types_into_the_project_whe
     run(&mut s, "standard", json!({"set": "Office", "adapt_annotation_types": true}));
     assert_eq!(s.model.level_types["Office Head"].text_size, 3.5);
     run(&mut s, "standard", json!({"set": "iso"}));
-    if let Some(t) = s.model.level_types.get_mut("Office Head") {
+    if let Some(t) = Arc::make_mut(&mut s.model).level_types.get_mut("Office Head") {
         t.text_size = 9.0;
     }
     run(&mut s, "standard", json!({"set": "Office", "adapt_all": true}));
