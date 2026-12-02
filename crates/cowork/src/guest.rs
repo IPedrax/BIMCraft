@@ -3,6 +3,7 @@
 
 use std::io;
 use std::net::{Shutdown, SocketAddr, TcpStream};
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, sync_channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -10,14 +11,14 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::noise::{self, Cipher, PROLOGUE};
-use crate::wire::{self, Out, QUEUE};
+use crate::wire::{self, Latest, Out, QUEUE};
 use crate::{Code, Timing, Wake};
 
 /// How long a guest waits for the window's welcome once it is in: the window builds it, the whole model with it. Once a
 /// welcome in parts is coming, as long as it takes while the line lives (the reader's `silence` ends a dead one).
 const WELCOME: Duration = Duration::from_secs(30);
 /// What the reader thread says when a message in parts begins: never one of the host's ops, which are read before it.
-const COMING: &str = "parts coming";
+use crate::wire::COMING;
 /// The longest reason for an ending kept, in characters.
 const MAX_WHY: usize = 300;
 
@@ -34,7 +35,12 @@ pub enum GuestEvent {
 
 pub struct Guest {
     tx: SyncSender<Out>,
+    /// This window's presence waiting for the writer, the latest only.
+    latest: Arc<Latest>,
     events: Receiver<GuestEvent>,
+    /// What came after the welcome began in the background and before it was in: the host sent it after the welcome, so it
+    /// comes first after it.
+    early: std::sync::Mutex<std::collections::VecDeque<GuestEvent>>,
     stream: TcpStream,
     writer: Option<JoinHandle<()>>,
 }
@@ -78,13 +84,25 @@ impl Guest {
         s.set_write_timeout(Some(timing.silence))?;
         let (tx, rx) = sync_channel(QUEUE);
         let w = s.try_clone()?;
+        let latest = Arc::new(Latest::default());
+        let held = Arc::clone(&latest);
         let writer = std::thread::Builder::new()
             .name("cowork-writer".into())
-            .spawn(move || wire::writer(w, send, rx, timing.ping, crate::MAX_FRAME))?;
+            .spawn(move || wire::writer(w, send, rx, &held, timing.ping, crate::MAX_FRAME, false))?;
         let (etx, events) = channel();
         let r = s.try_clone()?;
-        std::thread::Builder::new().name("cowork-host".into()).spawn(move || read(r, recv, &etx, &wake))?;
-        let guest = Guest { tx, events, stream: s.try_clone()?, writer: Some(writer) };
+        std::thread::Builder::new().name("cowork-host".into()).spawn(move || {
+            // A reader that fails says how, rather than leaving the window with a line that closed for no reason.
+            let said = etx.clone();
+            let woken = Arc::clone(&wake);
+            if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| read(r, recv, &etx, &wake))) {
+                let what = p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned());
+                let why = format!("reading the host failed: {}", what.as_deref().unwrap_or("no reason given"));
+                let _ = said.send(GuestEvent::Lost(why.chars().take(MAX_WHY).collect()));
+                woken();
+            }
+        })?;
+        let guest = Guest { tx, latest, events, early: Default::default(), stream: s.try_clone()?, writer: Some(writer) };
         // What the host sent before its welcome (a change being made as this guest came in) is in the welcome.
         let mut until = Some(std::time::Instant::now() + WELCOME);
         // Who this guest is comes before the welcome, which is the same for everyone who comes in on it.
@@ -95,8 +113,10 @@ impl Guest {
                 None => guest.events.recv().map_err(|_| RecvTimeoutError::Disconnected),
             };
             match next {
-                Ok(GuestEvent::Message(m)) if m["op"] == COMING => until = None,
-                Ok(GuestEvent::Message(m)) if m["op"] == "you" => you = m["you"].clone(),
+                Ok(GuestEvent::Message(m)) if m["op"] == COMING && until.is_some() => until = None,
+                Ok(GuestEvent::Message(m)) if m["op"] == "you" && you.is_null() => you = m["you"].clone(),
+                // Once the welcome is on its way in the background, what comes is after it.
+                Ok(GuestEvent::Message(m)) if m["op"] != "welcome" && until.is_none() => guest.later(GuestEvent::Message(m)),
                 Ok(GuestEvent::Message(m)) if m["op"] != "welcome" => {}
                 Ok(GuestEvent::Message(mut m)) => {
                     if let Some(o) = m.as_object_mut() {
@@ -106,7 +126,7 @@ impl Guest {
                 }
                 Ok(e) => break Ok(e),
                 Err(RecvTimeoutError::Timeout) => break Err("the host's window didn't answer"),
-                Err(RecvTimeoutError::Disconnected) => break Err("the connection to the host closed"),
+                Err(RecvTimeoutError::Disconnected) => break Err("the connection to the host closed: this window stopped reading it"),
             }
         };
         Ok((guest, first))
@@ -117,14 +137,34 @@ impl Guest {
         self.tx.try_send(Out::of(msg)).is_ok()
     }
 
+    /// Sends this window's presence (`msg`) as its latest: it waits for the writer in place of the one before, so a big message
+    /// going out ahead (an import) never has pointers pile up behind it. False once the connection is gone.
+    pub fn present(&self, msg: &Value) -> bool {
+        self.latest.put(0, wire::packed(msg), &self.tx)
+    }
+
     /// The next thing that happened, if any.
+    /// The line broken, as a network would break it.
+    #[cfg(test)]
+    pub(crate) fn cut(&self) {
+        let _ = self.stream.shutdown(Shutdown::Both);
+    }
+
     pub fn try_event(&self) -> Option<GuestEvent> {
-        self.events.try_recv().ok()
+        self.first().or_else(|| self.events.try_recv().ok())
     }
 
     /// The next thing that happens within `wait`: a window waiting for the host's answer to a command.
     pub fn wait_event(&self, wait: Duration) -> Option<GuestEvent> {
-        self.events.recv_timeout(wait).ok()
+        self.first().or_else(|| self.events.recv_timeout(wait).ok())
+    }
+
+    fn later(&self, e: GuestEvent) {
+        self.early.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push_back(e);
+    }
+
+    fn first(&self) -> Option<GuestEvent> {
+        self.early.lock().unwrap_or_else(std::sync::PoisonError::into_inner).pop_front()
     }
 }
 
@@ -142,12 +182,14 @@ impl Drop for Guest {
 
 /// What the host says, until it ends or goes.
 fn read(mut s: TcpStream, mut recv: Cipher, events: &Sender<GuestEvent>, wake: &Wake) {
+    let mut gathering = wire::Gathering::default();
     let last = loop {
-        let mut coming = || {
-            let _ = events.send(GuestEvent::Message(json!({"op": COMING})));
+        let mut note = |m: Value| {
+            let _ = events.send(GuestEvent::Message(m));
+            wake();
         };
-        match wire::read_message(&mut s, &mut recv, Some(&mut coming)) {
-            Ok(msg) => match msg["op"].as_str() {
+        match wire::read_host(&mut s, &mut recv, &mut gathering, &mut note) {
+            Ok((msg, behind)) => match msg["op"].as_str() {
                 Some("ping") => {}
                 Some("ended") => {
                     let why = msg["why"].as_str().unwrap_or("the host ended the session");
@@ -157,12 +199,16 @@ fn read(mut s: TcpStream, mut recv: Cipher, events: &Sender<GuestEvent>, wake: &
                     if events.send(GuestEvent::Message(msg)).is_err() {
                         return;
                     }
+                    if behind {
+                        let _ = events.send(GuestEvent::Message(json!({"op": wire::DONE})));
+                    }
                     wake();
                 }
             },
             Err(e) if wire::timed_out(&e) => break GuestEvent::Lost("no word from the host for a while: the line may have broken".into()),
             Err(e) if e.kind() == io::ErrorKind::OutOfMemory => break GuestEvent::Lost(e.to_string()),
-            Err(_) => break GuestEvent::Lost("the connection to the host closed".into()),
+            // Why, too: a line that closed and a message this side can't read look alike to the person joining.
+            Err(e) => break GuestEvent::Lost(format!("the connection to the host closed: {e}").chars().take(MAX_WHY).collect()),
         }
     };
     let _ = events.send(last);
