@@ -118,6 +118,16 @@ fn walls(m: &Model) -> usize {
     m.elements.values().filter(|e| matches!(e, Element::Wall(_))).count()
 }
 
+/// Pumps the guest until the host has answered every edit of its, so its copy is the host's model.
+fn settle(joined: &mut Joined, s: &mut Session) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !joined.settled() {
+        assert!(Instant::now() < deadline, "the host never answered");
+        joined.pump(s);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// Pumps the guest until `ok` holds of its copy.
 fn until(joined: &mut Joined, s: &mut Session, ok: impl Fn(&Session) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -156,12 +166,14 @@ fn a_guest_edits_the_hosts_model_and_both_keep_the_same_one() {
     let made = bo.exec(&mut copy, "wall", &wall(40000)).unwrap();
     assert!(made.is_object() || made.is_array(), "{made}");
     assert_eq!(walls(&copy.model), n + 1);
+    settle(&mut bo, &mut copy);
     assert_eq!(json_of(&copy.model), json_of(&host.model()));
     let top = host.on(|s, _| s.steps(false)[0].by.clone());
     assert_eq!(top.as_deref(), Some("Bo"), "the step is Bo's");
     // A batch is one step of his.
     bo.batch(&mut copy, "Draw", &[("wall", wall(43000)), ("wall", wall(46000))]).unwrap();
     assert_eq!(walls(&copy.model), n + 3);
+    settle(&mut bo, &mut copy);
     assert_eq!(host.on(|s, _| (s.steps(false)[0].label.clone(), s.steps(false)[0].by.clone())), ("Draw".into(), Some("Bo".into())));
     // What reads runs on the copy; what would replace the project isn't done; the copy alone can't change.
     assert!(bo.exec(&mut copy, "inspect", &json!({})).unwrap()["counts"]["wall"].is_number());
@@ -174,7 +186,7 @@ fn a_guest_edits_the_hosts_model_and_both_keep_the_same_one() {
     bo.exec(&mut copy, "undo", &json!({})).unwrap();
     assert_eq!(walls(&copy.model), n + 2);
     assert_eq!(walls(&host.model()), n + 2);
-    // An error comes back as the host said it.
+    // An error the copy finds is said at once, as the host would say it.
     let e = bo.exec(&mut copy, "door", &json!({"at": [99000, 99000]})).unwrap_err();
     assert!(e.contains("wall"), "{e}");
     let mut session = host.end("Ana ended the session");
@@ -195,6 +207,7 @@ fn a_guests_edit_group_is_the_hosts_and_the_copy_follows_it() {
     let (mut bo, mut copy) = join(&host, "Bo");
     let w = bo.exec(&mut copy, "wall", &wall(40000)).unwrap()["ids"][0].as_u64().unwrap();
     let g = bo.exec(&mut copy, "create_group", &json!({"ids": [w]})).unwrap()["id"].as_u64().unwrap();
+    settle(&mut bo, &mut copy);
     let guid = copy.model.guid(g);
     // The edit is the host session's, which his next commands run in; his copy follows it, to show it as the host's does.
     bo.exec(&mut copy, "edit_group", &json!({"id": g})).unwrap();
@@ -202,6 +215,7 @@ fn a_guests_edit_group_is_the_hosts_and_the_copy_follows_it() {
     assert_eq!(copy.editing_group(), Some(guid));
     // His change to its wall is no conflict there, and Finish ends the edit in both.
     bo.exec(&mut copy, "move", &json!({"ids": [w], "by": [0, 500]})).unwrap();
+    settle(&mut bo, &mut copy);
     bo.exec(&mut copy, "finish_group", &json!({})).unwrap();
     assert_eq!(host.on(|s, _| s.editing_group()), None);
     assert_eq!(copy.editing_group(), None);
@@ -632,6 +646,7 @@ fn what_a_guest_is_editing_is_theirs_until_they_let_it_go() {
     let bo_id = host.on(|_, h| h.as_ref().unwrap().people()[0].0);
     let made = bo.exec(&mut sb, "wall", &wall(40000)).unwrap();
     let w = made["id"].as_u64().or_else(|| made["ids"][0].as_u64()).unwrap();
+    settle(&mut bo, &mut sb);
     let g = sb.model.elements.guid(w).unwrap();
     // Bo keeps it selected: it is his while he does.
     bo.present(Presence { selection: vec![g], ..Default::default() });
@@ -643,6 +658,7 @@ fn what_a_guest_is_editing_is_theirs_until_they_let_it_go() {
     assert!(e.contains("Bo"), "{e}");
     // Long after his edit, it is still his while it is selected.
     std::thread::sleep(Duration::from_millis(500));
+    cy.pump(&mut sc);
     assert!(cy.exec(&mut sc, "move", &json!({"ids": [w], "by": [0, 500]})).is_err());
     // He lets it go: it is anyone's again.
     bo.present(Presence::default());
@@ -675,13 +691,16 @@ fn a_change_of_the_whole_project_takes_it_for_a_moment_and_the_others_edits_wait
     assert!(e.contains("Bo has the project") && e.contains("the levels"), "{e}");
     let n = walls(&host.model());
     bo.exec(&mut sb, "wall", &wall(40000)).unwrap();
+    settle(&mut bo, &mut sb);
     // Nobody else takes it while Bo has it.
     assert!(cy.take_project(&mut sc, "the units").unwrap_err().contains("Bo"));
     assert!(host.on(|s, h| h.as_mut().unwrap().take_project(s, "the units")).unwrap_err().contains("Bo"));
-    // Cy's edit waits, and runs once Bo is done: here when Bo's moment runs out.
-    let asked = Instant::now();
+    // Cy's edit shows on his copy at once, and waits on the host until Bo is done: here when Bo's moment runs out.
     cy.exec(&mut sc, "wall", &wall(43000)).unwrap();
-    assert!(asked.elapsed() >= Duration::from_millis(300), "it waited");
+    assert_eq!((walls(&sc.model), walls(&host.model())), (n + 2, n + 1));
+    let asked = Instant::now();
+    settle(&mut cy, &mut sc);
+    assert!(asked.elapsed() >= Duration::from_millis(200), "it waited");
     assert_eq!(walls(&host.model()), n + 2);
     pump_until(&mut cy, &mut sc, |c| c.taken().is_none());
     // Bo gives it back himself; then the host takes it, and Cy waits on the host.
@@ -689,6 +708,7 @@ fn a_change_of_the_whole_project_takes_it_for_a_moment_and_the_others_edits_wait
     bo.release_project();
     pump_until(&mut cy, &mut sc, |c| c.taken().is_none());
     cy.exec(&mut sc, "wall", &wall(46000)).unwrap();
+    settle(&mut cy, &mut sc);
     host.on(|s, h| h.as_mut().unwrap().take_project(s, "Object Styles")).unwrap();
     pump_until(&mut cy, &mut sc, |c| c.taken() == Some((0, "Object Styles".to_string())));
     host.on(|s, _| s.execute("wall", &wall(49000))).unwrap();
@@ -701,4 +721,70 @@ fn a_change_of_the_whole_project_takes_it_for_a_moment_and_the_others_edits_wait
     pump_until(&mut cy, &mut sc, |c| c.taken().is_none());
     let session = host.end("done");
     assert!(session.project_held.is_none());
+}
+
+#[test]
+fn a_guests_edit_shows_at_once_and_the_hosts_answer_puts_it_right() {
+    let host = Host::start();
+    let (mut bo, mut sb) = join(&host, "Bo");
+    let n = walls(&sb.model);
+    // The host is busy for a while: Bo's wall is on his copy at once all the same.
+    host.jobs.send(Box::new(|_, _| std::thread::sleep(Duration::from_millis(800)))).unwrap();
+    let asked = Instant::now();
+    bo.exec(&mut sb, "wall", &wall(40000)).unwrap();
+    assert!(asked.elapsed() < Duration::from_millis(400), "he didn't wait for the host");
+    assert_eq!(walls(&sb.model), n + 1);
+    assert!(!bo.settled());
+    // Then the host's answer: the copy is the host's model, the wall made once.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !bo.settled() {
+        assert!(Instant::now() < deadline);
+        bo.pump(&mut sb);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(json_of(&sb.model), json_of(&host.model()));
+    assert_eq!(walls(&host.model()), n + 1);
+    // An edit the host refuses comes off the copy, and the window hears why: the host lets guests only look while Bo's move is
+    // on its way.
+    let w = sb.model.elements.iter().filter(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| *id).max().unwrap();
+    let at = |m: &Model| serde_json::to_string(m.elements.get(w).unwrap()).unwrap();
+    let before = at(&sb.model);
+    host.jobs
+        .send(Box::new(|_, h| {
+            std::thread::sleep(Duration::from_millis(300));
+            h.as_mut().unwrap().edit = false;
+        }))
+        .unwrap();
+    bo.exec(&mut sb, "move", &json!({"ids": [w], "by": [0, 500]})).unwrap();
+    assert_ne!(at(&sb.model), before, "moved on his copy at once");
+    let said = {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut said = Vec::new();
+        while !bo.settled() || !said.iter().any(|h| matches!(h, Happened::Failed(_))) {
+            assert!(Instant::now() < deadline, "{said:?}");
+            said.extend(bo.pump(&mut sb));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        said
+    };
+    assert!(said.iter().any(|h| matches!(h, Happened::Failed(e) if e.contains("only look"))), "{said:?}");
+    assert_eq!(at(&sb.model), before, "and back where the host has it");
+    assert_eq!(json_of(&sb.model), json_of(&host.model()));
+    // Told they may only look, the copy refuses at once.
+    assert!(bo.exec(&mut sb, "wall", &wall(45000)).unwrap_err().contains("only look"));
+    host.on(|_, h| h.as_mut().unwrap().edit = true);
+    pump_until(&mut bo, &mut sb, |b| b.may_edit());
+    // One sent again isn't made twice.
+    bo.exec(&mut sb, "wall", &wall(43000)).unwrap();
+    bo.send_last_again();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !bo.settled() {
+        assert!(Instant::now() < deadline);
+        bo.pump(&mut sb);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    bo.pump(&mut sb);
+    assert_eq!(walls(&host.model()), n + 2, "the wall at 43000 made once");
+    assert_eq!(json_of(&sb.model), json_of(&host.model()));
 }

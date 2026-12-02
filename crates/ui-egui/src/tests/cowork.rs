@@ -140,10 +140,18 @@ fn a_window_hosts_and_a_guest_edits_its_project_even_with_no_frame_drawn() {
         copy.adopt(model);
         copy.read_only = Some("a guest's copy");
         bo.exec(&mut copy, "wall", &json!({"points": [[0, 9000], [5000, 9000]]})).unwrap();
+        while !bo.settled() {
+            bo.pump(&mut copy);
+            std::thread::sleep(Duration::from_millis(3));
+        }
         ready.0.send(wall_count(&copy.model)).unwrap();
         // Then once more, while the window draws nothing: `pump` alone, as `logic` runs it for a minimised window.
         go.1.recv().unwrap();
         bo.exec(&mut copy, "wall", &json!({"points": [[0, 12000], [5000, 12000]]})).unwrap();
+        while !bo.settled() {
+            bo.pump(&mut copy);
+            std::thread::sleep(Duration::from_millis(3));
+        }
         wall_count(&copy.model)
     });
     let seen = loop {
@@ -595,7 +603,12 @@ fn a_refused_undo_lights_what_the_other_changed_in_their_colour() {
     let mut h = host_window();
     let (addr, code) = hosted(&h);
     let w = h.state().session.model.next_id;
+    // Ana's wall is hers only while she edits it: here, not past her edit.
+    if let Some(Live::Host(hosting)) = &mut h.state_mut().cowork {
+        hosting.let_go = Duration::ZERO;
+    }
     h.state_mut().exec("wall", &json!({"points": [[0, 9000], [5000, 9000]]})).unwrap();
+    h.step();
     // Bo moves Ana's wall, with no window, and stays in: once he has left, his colour goes with him.
     let ((moved_tx, moved), (stay, stop)) = (channel::<()>(), channel::<()>());
     let bo = std::thread::spawn(move || {
@@ -603,6 +616,10 @@ fn a_refused_undo_lights_what_the_other_changed_in_their_colour() {
         let mut copy = bimcraft_core::engine::Session::new();
         copy.adopt(model);
         bo.exec(&mut copy, "move", &json!({"ids": [w], "by": [0, 500]})).unwrap();
+        while !bo.settled() {
+            bo.pump(&mut copy);
+            std::thread::sleep(Duration::from_millis(3));
+        }
         let _ = moved_tx.send(());
         let _ = stop.recv();
     });

@@ -256,7 +256,16 @@ pub struct Hosting {
     waiting: std::collections::VecDeque<(u32, Value)>,
     /// The longest anyone has the project ([`TAKE_MAX`]; the tests shorten it).
     pub take_max: Duration,
+    /// The guests' edits answered lately, by the guest's token and the edit's number, with their answers: one sent again (after
+    /// a reconnect) is answered again, never made twice (slice 12). At most [`MAX_ANSWERED`], the oldest let go first.
+    answered: BTreeMap<(u64, u64), Value>,
+    answered_order: std::collections::VecDeque<(u64, u64)>,
+    /// Whether guests may edit, as they were last told: a guest's copy refuses an edit at once when they may only look.
+    told_edit: bool,
 }
+
+/// How many answers to guests' edits a host keeps, so an edit sent again isn't made twice.
+const MAX_ANSWERED: usize = 1024;
 
 /// The whole project, someone's for a moment.
 #[derive(Clone, Debug)]
@@ -305,6 +314,9 @@ impl Hosting {
             taken: None,
             waiting: Default::default(),
             take_max: TAKE_MAX,
+            answered: BTreeMap::new(),
+            answered_order: Default::default(),
+            told_edit: true,
         })
     }
 
@@ -551,6 +563,9 @@ impl Hosting {
                 HostEvent::KnockGone { knock } => said.push(Happened::KnockGone(knock)),
             }
         }
+        if self.edit != self.told_edit {
+            self.send_people();
+        }
         self.flush(session, 0, &mut said);
         self.keep_taken(session, &mut said);
         self.flush(session, 0, &mut said);
@@ -576,9 +591,10 @@ impl Hosting {
             .unwrap_or_else(|| name.to_string())
     }
 
-    fn send_people(&self) {
+    fn send_people(&mut self) {
         let people: Vec<Value> = self.people.iter().map(|(id, o)| json!({"id": id, "name": o.name, "colour": o.colour})).collect();
-        self.host.broadcast(&json!({"op": "people", "host": self.name, "people": people}), None);
+        self.host.broadcast(&json!({"op": "people", "host": self.name, "people": people, "edit": self.edit}), None);
+        self.told_edit = self.edit;
     }
 
     /// What changed since the guests were last sent the model, sent as `by`'s (0, the host's).
@@ -591,10 +607,15 @@ impl Hosting {
             Delta::Elements { .. } | Delta::Settings { .. } => 0,
         };
         Budget::start(size as u64, 2).map_err(|e| format!("the project couldn't go to a guest: {e}"))?;
-        Ok(wire::packed(&json!({"op": op, "host": self.name, "seq": self.seq, "delta": d})))
+        Ok(wire::packed(&json!({"op": op, "host": self.name, "seq": self.seq, "edit": self.edit, "delta": d})))
     }
 
     fn flush(&mut self, session: &Session, by: u32, said: &mut Vec<Happened>) {
+        self.flush_for(session, by, &Value::Null, said);
+    }
+
+    /// [`Hosting::flush`] of what guest `by`'s edit numbered `reference` changed: the guest's copy knows its own by the number.
+    fn flush_for(&mut self, session: &Session, by: u32, reference: &Value, said: &mut Vec<Happened>) {
         if Arc::ptr_eq(&self.sent, &session.model) {
             return;
         }
@@ -614,7 +635,7 @@ impl Hosting {
                 if by != 0 {
                     said.push(Happened::Edited(by, put(&d)));
                 }
-                self.host.broadcast(&json!({"op": "delta", "seq": self.seq, "by": by, "delta": d}), None);
+                self.host.broadcast(&json!({"op": "delta", "seq": self.seq, "by": by, "ref": reference, "delta": d}), None);
                 self.sent = Arc::clone(&session.model);
             }
             Err(e) => said.push(Happened::Failed(e)),
@@ -625,8 +646,14 @@ impl Hosting {
     /// model again for a guest that lost step.
     fn answer(&mut self, session: &mut Session, peer: u32, msg: &Value, said: &mut Vec<Happened>) {
         let Some(name) = self.people.get(&peer).map(|o| o.name.clone()) else { return };
-        // While someone else has the project, an edit waits for it (slice 13).
         let edits = matches!(msg["op"].as_str(), Some("execute" | "batch" | "import" | "script"));
+        // An edit sent again is answered as it was, never made twice.
+        let key = msg["token"].as_u64().zip(msg["ref"].as_u64()).filter(|_| edits);
+        if let Some(done) = key.and_then(|k| self.answered.get(&k)) {
+            self.host.send(peer, done);
+            return;
+        }
+        // While someone else has the project, an edit waits for it (slice 13).
         if edits && self.taken.as_ref().is_some_and(|t| t.peer != peer) {
             if self.waiting.len() < MAX_WAITING {
                 self.waiting.push_back((peer, msg.clone()));
@@ -736,19 +763,36 @@ impl Hosting {
             }
             _ => return,
         };
-        self.flush(session, peer, said);
+        self.flush_for(session, peer, &msg["ref"], said);
         let mut done = json!({"op": "done", "ref": msg["ref"]});
         match result {
             Ok(v) => done["ok"] = v,
             Err(e) => done["error"] = json!(e),
         }
         self.host.send(peer, &done);
+        if let Some(k) = key {
+            self.answered.insert(k, done);
+            self.answered_order.push_back(k);
+            while self.answered_order.len() > MAX_ANSWERED {
+                if let Some(old) = self.answered_order.pop_front() {
+                    self.answered.remove(&old);
+                }
+            }
+        }
     }
 }
 
 /// The leases as they go to the guests: each element's GUID and whose it is.
 fn leases_msg(leases: &BTreeMap<Guid, u32>) -> Value {
     json!({"op": "leases", "leases": leases.iter().map(|(g, p)| json!([g, p])).collect::<Vec<_>>()})
+}
+
+/// A token for a guest's window in a session: random enough that two windows never share one.
+fn token() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+    h.finish()
 }
 
 /// How many numbered names are tried for a guest whose name is taken.
@@ -824,6 +868,48 @@ pub struct Joined {
     leases: BTreeMap<Guid, u32>,
     /// Who has the whole project for a moment, and what they are changing, as the host last said.
     taken: Option<(u32, String)>,
+    /// Whether the host lets guests edit, as it last said.
+    may_edit: bool,
+    /// The host's model as this window last had it, at `seq`; the window shows it with this window's own edits the host hasn't
+    /// answered yet made on it ([`Pending`]), so a guest never waits for the host (slice 12).
+    confirmed: Arc<Model>,
+    pending: std::collections::VecDeque<Pending>,
+    /// This window's token in the session, with which the host knows an edit sent again.
+    token: u64,
+}
+
+/// An edit of this window's the host hasn't answered: its number, what it runs, and in which phase and option.
+#[derive(Clone, Debug)]
+struct Pending {
+    reference: u64,
+    run: Replay,
+    made_in: MadeIn,
+}
+
+/// What an edit runs: one command, or several as one step.
+#[derive(Clone, Debug)]
+enum Replay {
+    One(String, Value),
+    Many(String, Vec<(String, Value)>),
+}
+
+impl Replay {
+    fn on(&self, session: &mut Session) -> Result<Value, String> {
+        match self {
+            Replay::One(c, p) => session.execute(c, p),
+            Replay::Many(label, list) => {
+                session.transaction(label, |s| list.iter().map(|(c, p)| s.execute(c, p)).collect::<Result<Vec<_>, _>>()).map(Value::from)
+            }
+        }
+    }
+}
+
+/// Whether a guest's window makes `command` on its copy at once while the host runs it: an edit, not undo, redo nor Edit
+/// Group's, which are the session's, nor anything while a group is being edited there.
+fn at_once(session: &Session, command: &str) -> bool {
+    session.editing_group().is_none()
+        && bimcraft_core::engine::find(command)
+            .is_some_and(|c| c.undoable && !cowork::ON_HOST.contains(&c.id) && c.id != "finish_group")
 }
 
 impl Joined {
@@ -838,6 +924,7 @@ impl Joined {
         let delta: Delta =
             serde_json::from_value(welcome["delta"].clone()).map_err(|e| format!("the host's project didn't come whole: {e}"))?;
         let model = cowork::apply(&Model::new("Project"), &delta)?;
+        let confirmed = Arc::new(model.clone());
         let host = clean(welcome["host"].as_str(), MAX_NAME, "the host");
         let seq = welcome["seq"].as_u64().unwrap_or(0);
         let you = welcome["you"].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
@@ -861,6 +948,10 @@ impl Joined {
             redo: Vec::new(),
             leases: BTreeMap::new(),
             taken: None,
+            may_edit: welcome["edit"].as_bool().unwrap_or(true),
+            confirmed,
+            pending: Default::default(),
+            token: token(),
         };
         Ok((joined, model))
     }
@@ -976,6 +1067,10 @@ impl Joined {
                 Some(path) => self.import(session, command, params, &path),
                 None => Err(why),
             },
+            Place::Host if at_once(session, command) => {
+                let msg = json!({"op": "execute", "command": command, "params": params, "phase": session.phase, "option": session.option, "demolish": session.demolish});
+                self.edit(session, Replay::One(command.into(), params.clone()), msg)
+            }
             Place::Host => {
                 let msg = json!({"op": "execute", "command": command, "params": params, "phase": session.phase, "option": session.option, "demolish": session.demolish});
                 let answer = self.ask(session, msg);
@@ -996,6 +1091,10 @@ impl Joined {
         }
         let list: Vec<Value> = commands.iter().map(|(c, p)| json!([c, p])).collect();
         let msg = json!({"op": "batch", "label": label, "commands": list, "phase": session.phase, "option": session.option, "demolish": session.demolish});
+        if commands.iter().all(|(c, p)| at_once(session, c) || cowork::place(c, p) == Place::Here) {
+            let run = Replay::Many(label.into(), commands.iter().map(|(c, p)| (c.to_string(), p.clone())).collect());
+            return Ok(self.edit(session, run, msg)?.as_array().cloned().unwrap_or_default());
+        }
         Ok(self.ask(session, msg)?.as_array().cloned().unwrap_or_default())
     }
 
@@ -1022,13 +1121,85 @@ impl Joined {
         Ok(self.ask(session, msg)?.as_array().cloned().unwrap_or_default())
     }
 
+    /// An edit made on the copy at once, as the host would make it, and sent to the host without waiting: the copy shows it until
+    /// the host's answer puts it right (the host's model always wins). Refused here, it isn't sent.
+    fn edit(&mut self, session: &mut Session, run: Replay, mut msg: Value) -> Result<Value, String> {
+        if let Some(why) = &self.over {
+            return Err(why.clone());
+        }
+        if !self.may_edit {
+            let what = match &run {
+                Replay::One(c, _) => c.clone(),
+                Replay::Many(label, _) => label.clone(),
+            };
+            return Err(format!("`{what}` would change the project, and {}", cowork::LOOK));
+        }
+        let read_only = session.read_only.take();
+        let made = run.on(session);
+        session.read_only = read_only;
+        let made = made?;
+        self.asked += 1;
+        (msg["ref"], msg["token"]) = (json!(self.asked), json!(self.token));
+        if !self.guest.send(&msg) {
+            self.show(session);
+            return Err("the connection to the host is gone".into());
+        }
+        self.pending.push_back(Pending { reference: self.asked, run, made_in: session.made_in() });
+        Ok(made)
+    }
+
+    /// The last message this window sent, sent again, as a reconnect would.
+    #[cfg(test)]
+    pub(crate) fn send_last_again(&mut self) {
+        if let Some(p) = self.pending.back() {
+            let msg = match &p.run {
+                Replay::One(c, params) => json!({"op": "execute", "command": c, "params": params}),
+                Replay::Many(label, list) => {
+                    json!({"op": "batch", "label": label, "commands": list.iter().map(|(c, p)| json!([c, p])).collect::<Vec<_>>()})
+                }
+            };
+            let mut msg = msg;
+            (msg["ref"], msg["token"]) = (json!(p.reference), json!(self.token));
+            self.guest.send(&msg);
+        }
+    }
+
+    /// Whether the host lets guests edit, as it last said.
+    pub fn may_edit(&self) -> bool {
+        self.may_edit
+    }
+
+    /// Whether the host has answered every edit of this window's, so the copy is the host's model.
+    pub fn settled(&self) -> bool {
+        self.pending.is_empty()
+    }
+
+    /// The copy shown: the host's model as last had, with this window's edits the host hasn't answered made on it again.
+    fn show(&mut self, session: &mut Session) {
+        if self.pending.is_empty() {
+            if !Arc::ptr_eq(&session.model, &self.confirmed) {
+                session.adopt_shared(Arc::clone(&self.confirmed));
+            }
+            return;
+        }
+        let mut s = Session::new();
+        s.adopt_shared(Arc::clone(&self.confirmed));
+        s.held = session.held.clone();
+        for p in &self.pending {
+            s.make_in(p.made_in.clone());
+            // One the host's model no longer takes is the host's to refuse: its answer says so.
+            let _ = p.run.on(&mut s);
+        }
+        session.adopt_shared(s.model);
+    }
+
     /// Sends `msg` and waits for its answer, taking in the deltas that come before it.
     fn ask(&mut self, session: &mut Session, mut msg: Value) -> Result<Value, String> {
         if let Some(why) = &self.over {
             return Err(why.clone());
         }
         self.asked += 1;
-        msg["ref"] = json!(self.asked);
+        (msg["ref"], msg["token"]) = (json!(self.asked), json!(self.token));
         if !self.guest.send(&msg) {
             return Err("the connection to the host is gone".into());
         }
@@ -1089,10 +1260,17 @@ impl Joined {
                 if !whole && (self.resyncing || seq != self.seq + 1) {
                     return self.resync();
                 }
-                match cowork::apply(&session.model, &d) {
+                match cowork::apply(&self.confirmed, &d) {
                     Ok(model) => {
-                        session.adopt(model);
+                        self.confirmed = Arc::new(model);
                         (self.seq, self.resyncing) = (seq, false);
+                        // This window's own edit, now in the host's model: no longer to be made again on it.
+                        if m["by"].as_u64() == Some(u64::from(self.you))
+                            && let Some(r) = m["ref"].as_u64()
+                        {
+                            self.pending.retain(|p| p.reference != r);
+                        }
+                        self.show(session);
                         if let Some(by) = m["by"].as_u64().and_then(|b| u32::try_from(b).ok()).filter(|b| *b != self.you)
                             && self.others.contains_key(&by)
                         {
@@ -1121,6 +1299,7 @@ impl Joined {
                     })
                     .collect();
                 self.people = listed.iter().map(|(_, n, _)| n.clone()).collect();
+                self.may_edit = m["edit"].as_bool().unwrap_or(true);
                 // The others now, each keeping where it was.
                 let mut others = BTreeMap::from([(
                     0,
@@ -1157,13 +1336,20 @@ impl Joined {
                     .collect();
             }
             Some("taken") => {
+                // The copy goes on making this window's edits at once: on the host they wait for the project.
                 let by = m["by"].as_u64().and_then(|b| u32::try_from(b).ok());
                 self.taken = by.zip(text(&m["what"]));
-                session.project_held = self
-                    .taken
-                    .as_ref()
-                    .filter(|(by, _)| *by != self.you)
-                    .and_then(|(by, what)| Some((self.others.get(by)?.name.clone(), what.clone())));
+            }
+            Some("done") => {
+                // The answer to an edit this window didn't wait for: refused, it is taken off the copy, and the window says why.
+                let Some(r) = m["ref"].as_u64() else { return };
+                if let Some(at) = self.pending.iter().position(|p| p.reference == r) {
+                    self.pending.remove(at);
+                    if let Some(e) = m["error"].as_str() {
+                        self.said.push(Happened::Failed(e.chars().take(MAX_ERROR).collect()));
+                    }
+                    self.show(session);
+                }
             }
             Some("chat") => self.said.push(Happened::Chat(m["state"].clone())),
             Some("handover") => self.said.push(Happened::HandOver(m["chat"].clone())),

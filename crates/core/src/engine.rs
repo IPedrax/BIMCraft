@@ -386,6 +386,14 @@ impl Session {
         self.redo.clear();
     }
 
+    /// [`Session::adopt`] of a model already shared: a Co-Work guest's copy showing the host's model as it last had it.
+    pub fn adopt_shared(&mut self, model: Arc<Model>) {
+        self.model = model;
+        self.verified = Some(Arc::clone(&self.model));
+        self.undo.clear();
+        self.redo.clear();
+    }
+
     /// Labels of the undo steps, oldest first.
     pub fn history(&self) -> Vec<&str> {
         self.undo.iter().map(|(st, _)| st.label.as_str()).collect()

@@ -226,6 +226,16 @@ the desktop wires it in slice 3.
   included, as a whole and with the model left as it was: "Bo is editing wall 100234: it is Bo's for the moment, so edit it once
   Bo lets it go" (`cowork::leased`). An undo is refused the same way. The guests are told the leases when they change (`leases`),
   their copies hold them too, and Properties says "Bo is editing this" in Bo's colour over the selection.
+- **Guests don't wait** (slice 12). A guest's edit (`execute` or `batch` of commands that change the project, but undo, redo,
+  Edit Group's and anything while a group is being edited) is made on its copy at once, as the host would make it, and sent
+  without waiting (`Joined::edit`): the window goes on while the host answers. The copy keeps the host's model as it last had it
+  (`confirmed`) and shows it with this window's edits the host hasn't answered yet made on it again (`pending`), so a delta of
+  someone else's in between lands under them. The host's delta of the edit says whose and which (`by`, `ref`), and the copy is
+  then the host's model, whose ids and GUIDs win; an edit the host refuses comes off the copy and the window says why
+  (`Happened::Failed`). What the copy itself refuses (an error, an element someone else is editing, a host that lets guests
+  only look, which the welcome and `people` say) is refused at once and never sent. Every edit carries the window's token and
+  its number, and the host keeps its last 1024 answers by them, so one sent again (after a reconnect) is answered again, never
+  made twice. `Joined::settled` says when the host has answered every one.
 - **The project for a moment** (slice 13). A change of the whole project takes it: someone takes it saying what they change
   (`Hosting::take_project`, `Joined::take_project`, `take` on the wire, refused while another has it), everyone is told
   (`taken`), and the window says "Bo has the project for a moment, changing Object Styles: your edits wait until they are
