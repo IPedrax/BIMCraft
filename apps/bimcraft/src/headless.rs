@@ -15,6 +15,9 @@ use bimcraft_cowork::live::{Happened, Hosting};
 use bimcraft_cowork::{Code, DISCOVERY_PORT, HostConfig, PORT, Timing};
 use serde_json::json;
 
+/// A pass longer than this is written down, edit or not.
+const SLOW_PASS_MS: f64 = 50.0;
+
 /// How the headless host runs.
 pub(crate) struct Options {
     /// The name guests see for the host.
@@ -83,8 +86,18 @@ pub(crate) fn serve(
     let mut saved = Arc::clone(&session.model);
     let (mut last_save, mut last_status) = (Instant::now(), Instant::now());
     while keep_going() {
-        for h in hosting.pump(session) {
-            say(&describe(&hosting, &h));
+        // How long the pass took, with each edit it carried: a guest waits that long for the host's answer.
+        let at = Instant::now();
+        let happened = hosting.pump(session);
+        let took = at.elapsed().as_secs_f64() * 1000.0;
+        for h in &happened {
+            match h {
+                Happened::Edited(..) => say(&format!("{} (pass {took:.0} ms)", describe(&hosting, h))),
+                _ => say(&describe(&hosting, h)),
+            }
+        }
+        if took >= SLOW_PASS_MS && !happened.iter().any(|h| matches!(h, Happened::Edited(..))) {
+            say(&format!("slow pass: {took:.0} ms"));
         }
         if let Some(path) = &o.save
             && !Arc::ptr_eq(&saved, &session.model)
@@ -206,7 +219,7 @@ mod tests {
         let said = host.join().unwrap();
         assert!(said.contains("code "), "{said}");
         assert!(said.contains("joined: Bo"), "{said}");
-        assert!(said.contains("edited by Bo"), "{said}");
+        assert!(said.contains("edited by Bo") && said.contains(" ms)"), "{said}");
         assert!(said.contains("status: 1 in [Bo"), "{said}");
         assert!(said.contains("saved "), "{said}");
         assert!(said.contains("stopped"), "{said}");
@@ -228,5 +241,88 @@ mod probe {
             Ok((_, model)) => println!("joined in {:.1}s: {} elements", at.elapsed().as_secs_f64(), model.elements.len()),
             Err(e) => println!("failed in {:.1}s: {e}", at.elapsed().as_secs_f64()),
         }
+    }
+}
+
+#[cfg(test)]
+mod lag {
+    use bimcraft_core::engine::Session;
+    use bimcraft_cowork::HostConfig;
+    use bimcraft_cowork::live::{Hosting, Joined};
+    use serde_json::json;
+    use std::net::{Ipv4Addr, SocketAddr};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
+
+    fn ms(at: Instant) -> f64 {
+        at.elapsed().as_secs_f64() * 1000.0
+    }
+
+    /// Where a guest's click on the reference tower spends its time, without a window: `cargo test --release -p bimcraft
+    /// a_guests_click_on_the_tower -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn a_guests_click_on_the_tower() {
+        bimcraft_core::memory::install(crate::meter());
+        let at = Instant::now();
+        let mut solo = Session::new();
+        solo.execute("tower", &json!({"annotation": true})).unwrap();
+        println!("tower built in {:.0} ms, {} elements", ms(at), solo.model.elements.len());
+        for i in 0..3 {
+            let at = Instant::now();
+            solo.execute("wall", &json!({"points": [[0, 400000 + i * 1000], [6000, 400000 + i * 1000]]})).unwrap();
+            println!("solo wall {i}: {:.0} ms", ms(at));
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let halt = Arc::clone(&stop);
+        let host = std::thread::spawn(move || {
+            let config = HostConfig {
+                addr: SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+                version: bimcraft_cowork::live::VERSION.into(),
+                name: "Mac".into(),
+                project: "Tower".into(),
+                discovery: None,
+                timing: bimcraft_cowork::Timing::default(),
+                wake: Arc::new(|| {}),
+            };
+            let mut hosting = Hosting::start(config, &mut solo).unwrap();
+            tx.send((hosting.host().port(), hosting.host().code().clone())).unwrap();
+            while !halt.load(Ordering::Relaxed) {
+                let at = Instant::now();
+                let h = hosting.pump(&mut solo);
+                if h.iter().any(|h| matches!(h, bimcraft_cowork::live::Happened::Edited(..))) {
+                    println!("  host pass with the edit: {:.0} ms", ms(at));
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        });
+        let (port, code) = rx.recv().unwrap();
+        let at = Instant::now();
+        let (mut bo, model) = Joined::join(SocketAddr::from((Ipv4Addr::LOCALHOST, port)), &code, "Bo", Arc::new(|| {})).unwrap();
+        println!("joined in {:.0} ms", ms(at));
+        let mut copy = Session::new();
+        copy.adopt_shared(Arc::new(model));
+        for i in 0..5 {
+            let at = Instant::now();
+            bo.exec(&mut copy, "wall", &json!({"points": [[0, 500000 + i * 1000], [6000, 500000 + i * 1000]]})).unwrap();
+            let made = ms(at);
+            let at = Instant::now();
+            let mut pumps = Vec::new();
+            while !bo.settled() {
+                let p = Instant::now();
+                bo.pump(&mut copy);
+                let took = ms(p);
+                if took > 5.0 {
+                    pumps.push(format!("{took:.0}"));
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            println!("guest wall {i}: made on the copy {made:.0} ms, answered and shown {:.0} ms (pumps over 5 ms: {pumps:?})", ms(at));
+        }
+        stop.store(true, Ordering::Relaxed);
+        drop(bo);
+        let _ = host.join();
     }
 }
