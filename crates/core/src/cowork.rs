@@ -34,6 +34,12 @@ pub enum Delta {
         settings: Map<String, Value>,
         #[serde(default)]
         links: BTreeMap<String, Option<String>>,
+        /// The heavy settings ([`HEAVY`]: pictures, PDFs, scans, CAD drawings, families) by entry: each entry that changed, as
+        /// its setting holds it, by the setting's name and the entry's; and the names of those gone. The rest stays where it is.
+        #[serde(default, skip_serializing_if = "Map::is_empty")]
+        entries: Map<String, Value>,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        dropped: BTreeMap<String, Vec<String>>,
     },
     /// Another project, or another format of one: the whole model, as a file holds it, and the models its links read, by their
     /// paths, which a file never holds and a guest's disk hasn't.
@@ -44,44 +50,83 @@ pub enum Delta {
 /// (`building_code`, `stair_rules`, `building_codes`, read into `codes`, never written). Each is compared, sent whole when it
 /// changed, and taken in by its name. A field added to `Model` fails to build here until it is listed, as a setting or not.
 macro_rules! settings {
-    ([$($f:ident),* $(,)?], not [$($n:ident),* $(,)?]) => {
-        /// The settings that differ between `before` and `after`, each as `after` has it.
-        fn changed_settings(before: &Model, after: &Model) -> Result<Map<String, Value>, String> {
-            let mut out = Map::new();
+    ([$($f:ident),* $(,)?], heavy [$($h:ident),* $(,)?], not [$($n:ident),* $(,)?]) => {
+        /// The heavy settings, which travel by entry.
+        pub const HEAVY: &[&str] = &[$(stringify!($h)),*];
+
+        /// What changed between `before` and `after`: the settings that differ, each as `after` has it; the heavy ones' entries
+        /// that differ, as `after` has them; and the names of the heavy ones' entries gone.
+        fn changed_settings(before: &Model, after: &Model) -> Result<Changes, String> {
+            let mut out = Changes::default();
             $(
                 if before.$f != after.$f {
-                    out.insert(stringify!($f).into(), serde_json::to_value(&after.$f).map_err(|e| e.to_string())?);
+                    out.settings.insert(stringify!($f).into(), serde_json::to_value(&after.$f).map_err(|e| e.to_string())?);
+                }
+            )*
+            $(
+                if before.$h != after.$h {
+                    let mut part = Map::new();
+                    for (k, v) in after.$h.iter() {
+                        if before.$h.get(k) != Some(v) {
+                            part.insert(k.clone(), serde_json::to_value(v).map_err(|e| e.to_string())?);
+                        }
+                    }
+                    let gone: Vec<String> = before.$h.keys().filter(|k| !after.$h.contains_key(*k)).cloned().collect();
+                    if !part.is_empty() {
+                        out.entries.insert(stringify!($h).into(), Value::Object(part));
+                    }
+                    if !gone.is_empty() {
+                        out.dropped.insert(stringify!($h).into(), gone);
+                    }
                 }
             )*
             Ok(out)
         }
 
-        /// Whether `name` is a setting's.
+        /// Whether `name` is a setting's, sent whole.
         fn is_setting(name: &str) -> bool {
             matches!(name, $(stringify!($f))|*)
         }
 
-        /// `from`'s settings named in `names` put in `m`.
-        fn take_settings(m: &mut Model, from: Model, names: &Map<String, Value>) {
-            let Model { $($f,)* $($n: _,)* } = from;
+        /// `from`'s settings named in `names` put in `m`, and the heavy ones' entries in `entries`, with those `dropped` gone.
+        fn take_settings(m: &mut Model, from: Model, names: &Map<String, Value>, entries: &Map<String, Value>, dropped: &BTreeMap<String, Vec<String>>) {
+            let Model { $($f,)* $($h,)* $($n: _,)* } = from;
             $(
                 if names.contains_key(stringify!($f)) {
                     m.$f = $f;
+                }
+            )*
+            $(
+                for k in dropped.get(stringify!($h)).into_iter().flatten() {
+                    m.$h.remove(k);
+                }
+                if entries.contains_key(stringify!($h)) {
+                    for (k, v) in $h.iter() {
+                        m.$h.insert(k.clone(), v.clone());
+                    }
                 }
             )*
         }
     };
 }
 
+/// What a command changed of the model's settings ([`changed_settings`]).
+#[derive(Default)]
+struct Changes {
+    settings: Map<String, Value>,
+    entries: Map<String, Value>,
+    dropped: BTreeMap<String, Vec<String>>,
+}
+
 settings!(
     [
-        format, name, uid, units, decimals, language, room_area, halftone, types, materials, images, pdfs, clouds, cads,
-        families, parameters, dictionaries, parameter_map, classification, view_filters, view_templates, phases, phase_filters,
+        format, name, uid, units, decimals, language, room_area, halftone, types, materials, parameters, dictionaries, parameter_map, classification, view_filters, view_templates, phases, phase_filters,
         phase_overrides, option_sets, line_weights, standard, codes, object_styles, line_patterns, line_styles, fill_patterns,
         region_types, text_types, dimension_types, spot_coordinate_types, grid_types, detail_groups, model_groups, title_blocks,
         title_values, reinforcement, print_sets, publish_sets, voltages, distribution_systems, wire_types, georeference,
         spatial_guids, pinned, demand_factors, coordinates, library,
     ],
+    heavy [images, pdfs, clouds, cads, families],
     not [next_id, building_code, stair_rules, building_codes, elements, loaded, derived, code_cache]
 );
 
@@ -172,7 +217,7 @@ pub fn delta(before: &Model, after: &Model) -> Result<Delta, String> {
         Changed::All => after.diff(before).0,
     };
     let (put, gone) = changed_elements(before, after, ids);
-    let settings = changed_settings(before, after)?;
+    let Changes { settings, entries, dropped } = changed_settings(before, after)?;
     let mut links = BTreeMap::new();
     for (path, l) in &after.loaded {
         if before.loaded.get(path).is_none_or(|b| !Arc::ptr_eq(b, l) && b != l) {
@@ -180,10 +225,10 @@ pub fn delta(before: &Model, after: &Model) -> Result<Delta, String> {
         }
     }
     links.extend(before.loaded.keys().filter(|p| !after.loaded.contains_key(*p)).map(|p| (p.clone(), None)));
-    if settings.is_empty() && links.is_empty() {
+    if settings.is_empty() && links.is_empty() && entries.is_empty() && dropped.is_empty() {
         return Ok(Delta::Elements { next_id: after.next_id, put, gone });
     }
-    Ok(Delta::Settings { next_id: after.next_id, put, gone, settings, links })
+    Ok(Delta::Settings { next_id: after.next_id, put, gone, settings, links, entries, dropped })
 }
 
 /// Each element of `ids` as `after` has it, and each gone.
@@ -231,9 +276,9 @@ pub fn apply(copy: &Model, delta: &Delta) -> Result<Model, String> {
             return Ok(m);
         }
         Delta::Elements { next_id, put, gone } => (*next_id, put, gone),
-        Delta::Settings { next_id, put, gone, settings, links } => {
+        Delta::Settings { next_id, put, gone, settings, links, entries, dropped } => {
             let mut m = copy.clone();
-            put_settings(&mut m, settings, links)?;
+            put_settings(&mut m, settings, links, entries, dropped)?;
             let mut m = put_elements(m, *next_id, put, gone)?;
             // A library read holds its entries, not the index of the parts the model's settings and elements hold (a group's
             // members, a type's layers), which a setting's change moves without changing an entry: it is made again from them, as
@@ -251,9 +296,21 @@ pub fn apply(copy: &Model, delta: &Delta) -> Result<Model, String> {
 
 /// The settings of a [`Delta::Settings`] put in `m`: read through the model's own reading of a file's fields, so each is read
 /// as strictly, and only the settings named.
-fn put_settings(m: &mut Model, settings: &Map<String, Value>, links: &BTreeMap<String, Option<String>>) -> Result<(), String> {
+fn put_settings(
+    m: &mut Model,
+    settings: &Map<String, Value>,
+    links: &BTreeMap<String, Option<String>>,
+    entries: &Map<String, Value>,
+    dropped: &BTreeMap<String, Vec<String>>,
+) -> Result<(), String> {
     if let Some(k) = settings.keys().find(|k| !is_setting(k)) {
         return Err(format!("`{k}` isn't a setting of a model: ask for the whole model"));
+    }
+    if let Some(k) = entries.keys().chain(dropped.keys()).find(|k| !HEAVY.contains(&k.as_str())) {
+        return Err(format!("`{k}` isn't a setting that goes by entry: ask for the whole model"));
+    }
+    if entries.values().any(|v| !v.is_object()) {
+        return Err("a heavy setting's entries come as an object: ask for the whole model".into());
     }
     if settings.get("uid").is_some_and(|u| u.as_u64() != Some(m.uid)) || settings.contains_key("format") {
         return Err("another project, or another format of it, comes whole: ask for the whole model".into());
@@ -268,8 +325,10 @@ fn put_settings(m: &mut Model, settings: &Map<String, Value>, links: &BTreeMap<S
         patch.insert("types".into(), serde_json::to_value(&m.types).map_err(|e| e.to_string())?);
     }
     patch.extend(settings.iter().map(|(k, v)| (k.clone(), v.clone())));
+    // The heavy settings' entries that changed, read as their setting reads them: each one alone.
+    patch.extend(entries.iter().map(|(k, v)| (k.clone(), v.clone())));
     let read = Model::deserialize(Value::Object(patch)).map_err(|e| format!("the host's settings don't read: {e}"))?;
-    take_settings(m, read, settings);
+    take_settings(m, read, settings, entries, dropped);
     for (path, text) in links {
         match text {
             Some(text) => {

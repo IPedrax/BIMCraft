@@ -127,7 +127,7 @@ fn a_settings_delta_that_does_not_fit_never_changes_the_copy() {
     let copy = (*host.model).clone();
     let bad = |settings: Value| -> Delta {
         let settings = settings.as_object().unwrap().clone();
-        Delta::Settings { next_id: copy.next_id, put: vec![], gone: vec![], settings, links: Default::default() }
+        Delta::Settings { next_id: copy.next_id, put: vec![], gone: vec![], settings, links: Default::default(), entries: Default::default(), dropped: Default::default() }
     };
     for (d, why) in [
         (bad(json!({"nonsense": 1})), "nonsense"),
@@ -644,4 +644,53 @@ fn an_element_someone_is_editing_is_theirs_and_anothers_edit_of_it_is_refused() 
     s.author = None;
     s.held.clear();
     s.execute("move", &json!({"ids": [a, b], "by": [0, 1]})).unwrap();
+}
+
+/// A PNG of `w` px square at `path`, of noise, which no packing makes small.
+fn noise_png(path: &std::path::Path, w: u32) {
+    let mut x: u32 = 2_463_534_242;
+    let rgba: Vec<u8> = (0..w * w * 4)
+        .map(|i| {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            if i % 4 == 3 { 255 } else { x as u8 }
+        })
+        .collect();
+    let png = tiny_skia::Pixmap::from_vec(rgba, tiny_skia::IntSize::from_wh(w, w).unwrap()).unwrap().encode_png().unwrap();
+    std::fs::write(path, png).unwrap();
+}
+
+#[test]
+fn a_heavy_setting_travels_by_entry_only_the_ones_that_changed() {
+    // A project's pictures, PDFs, scans, drawings and families went whole when one of them changed: a small picture placed sent
+    // every big one again.
+    let dir = tempfile::tempdir().unwrap();
+    let (big, small) = (dir.path().join("big.png"), dir.path().join("small.png"));
+    noise_png(&big, 300);
+    noise_png(&small, 4);
+    let mut host = house();
+    host.execute("image", &json!({"path": big.to_string_lossy(), "at": [40000, 0], "width": 4000})).unwrap();
+    let mut copy = (*host.model).clone();
+    let before = Arc::clone(&host.model);
+    let placed = host.execute("image", &json!({"path": small.to_string_lossy(), "at": [50000, 0], "width": 400})).unwrap();
+    let d = delta(&before, &host.model).unwrap();
+    let Delta::Settings { settings, entries, .. } = &d else { panic!("a settings delta, not {d:?}") };
+    assert!(!settings.contains_key("images"), "the pictures don't go whole");
+    assert_eq!(entries["images"].as_object().map(|o| o.len()), Some(1), "only the new picture goes");
+    let wire = serde_json::to_string(&d).unwrap();
+    assert!((wire.len() as u64) < std::fs::metadata(&big).unwrap().len(), "{} bytes", wire.len());
+    copy = apply(&copy, &serde_json::from_str(&wire).unwrap()).unwrap();
+    assert_eq!(json_of(&copy), json_of(&host.model));
+    // One gone goes by its name.
+    let before = Arc::clone(&host.model);
+    host.execute("delete", &json!({"ids": [placed["id"]]})).unwrap();
+    let pictures = |m: &Model| m.images.len();
+    if pictures(&host.model) < pictures(&before) {
+        let d = delta(&before, &host.model).unwrap();
+        let Delta::Settings { dropped, .. } = &d else { panic!("a settings delta, not {d:?}") };
+        assert_eq!(dropped["images"].len(), 1);
+    }
+    copy = apply(&copy, &delta(&before, &host.model).unwrap()).unwrap();
+    assert_eq!(json_of(&copy), json_of(&host.model));
 }
