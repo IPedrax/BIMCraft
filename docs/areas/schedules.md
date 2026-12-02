@@ -39,6 +39,12 @@ A table goes to a file as CSV (`schedule::to_csv`, text a spreadsheet would read
 ending `.xlsx`, as a workbook of one sheet (`schedule::to_xlsx` over `xlsx.rs`, which writes the parts and the zip by hand on
 `flate2`): headings in bold, numbers as numbers so they sum, text as inline strings, which a spreadsheet never takes for a formula.
 
+A click anywhere on a row picks every element the row lists (a grouped row lists several); the selection is the model's, so
+every open view — plan, section, elevation, 3D, in tabs, split, tile or floating — shows it, and in tile one click both
+activates the schedule and picks the row. Ctrl adds, Shift removes, as on the canvas. A click on the schedule's empty
+ground, outside its table, drops the pick as Escape does, and the Properties palette shows the schedule again. A schedule
+placed on a sheet is a picture and is opened by a double click, as before.
+
 ## The same numbers as Revit
 
 `crosscheck.rs` holds the numbers schedules show against Revit's ([tools/revit-crosscheck](../../tools/revit-crosscheck/README.md)):

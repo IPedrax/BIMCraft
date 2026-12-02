@@ -707,6 +707,11 @@ pub struct BimApp {
     tab_pane: Rect,
     /// A view other than the active one is being drawn: it takes no clicks.
     passive: bool,
+    /// A pick made on a schedule row, applied after every view has drawn, so one frame shows one selection.
+    pending_pick: Option<(Vec<Id>, Modifiers)>,
+    /// Each schedule row drawn this frame: its rectangle on screen and the elements it lists, so a click in a passive
+    /// view can both make it active and pick the row.
+    schedule_rows: Vec<(Sheet, Rect, Vec<Id>)>,
     /// Where the palettes are, and what is being dragged.
     docking: dock::Docking,
     dragging: Option<dock::Drag>,
@@ -1887,6 +1892,8 @@ impl BimApp {
             placements: Vec::new(),
             tab_pane: Rect::NOTHING,
             passive: false,
+            pending_pick: None,
+            schedule_rows: Vec::new(),
             docking: dock::Docking::default(),
             dragging: None,
             drop_headers: Vec::new(),
@@ -2561,6 +2568,8 @@ impl BimApp {
         lang::set(self.lang);
         self.pump(&ctx);
         self.tidy();
+        // The schedule rows of the last frame; this frame's drawings fill them again.
+        self.schedule_rows.clear();
         self.poll_updates(&ctx);
         self.poll_revit(&ctx);
         self.poll_opening(&ctx);
@@ -2707,8 +2716,10 @@ impl BimApp {
         if self.ribbon_min && self.ribbon_peek {
             self.ribbon_peek(&ctx);
         }
-        self.palette_windows(&ctx);
         self.view_windows(&ctx);
+        // A row picked in any view is applied once, after every view has drawn: no view keeps the old selection.
+        self.apply_pending_pick(&ctx);
+        self.palette_windows(&ctx);
         self.drag_and_drop(&ctx);
         self.warning(&ctx);
         self.dialogs(&ctx);
@@ -7772,28 +7783,31 @@ impl BimApp {
                         Some(true) => Some(style.visuals.selection.bg_fill.gamma_multiply(0.5)),
                         _ => (row % 2 == 1).then_some(style.visuals.faint_bg_color),
                     };
-                    let mut picked = None;
+                    // One click target for a whole visible row, laid over its cells once the table's width is known:
+                    // text, a blank cell, a gap between columns and the strip past the last column all pick the row.
+                    let mut rows: Vec<(Rect, Vec<Id>)> = Vec::new();
+                    let mut table_rect = Rect::NOTHING;
                     ScrollArea::both().show(ui, |ui| {
-                        Grid::new(("schedule", &sc.name)).with_row_color(row_color).spacing(vec2(28.0, 6.0)).show(ui, |ui| {
+                        let grid = Grid::new(("schedule", &sc.name)).with_row_color(row_color).spacing(vec2(28.0, 6.0)).show(ui, |ui| {
                             for c in &table.columns {
                                 let heading = schedule::Column { heading: t(&c.heading).to_string(), kind: c.kind };
                                 ui.label(RichText::new(schedule::heading(units, &heading)).strong());
                             }
                             ui.end_row();
                             for ((row, ids), &selected) in table.rows.iter().zip(&table.ids).zip(&selected) {
+                                let mut cells = Rect::NOTHING;
                                 for (v, c) in row.iter().zip(&table.columns) {
                                     let said = said(c, v);
                                     let text = RichText::new(&said);
                                     let text = if v.is_number() { text.monospace() } else { text };
-                                    let r = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
+                                    let r = ui.add(egui::Label::new(text));
                                     // Selected or not, for screen readers, as a selectable label says.
                                     r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, selected, &said));
-                                    if r.clicked() {
-                                        picked = Some((ids.clone(), ui.input(|i| i.modifiers)));
-                                    }
-                                    context::menu(&r, &groups, &mut chosen);
+                                    cells = cells.union(r.rect);
                                 }
                                 ui.end_row();
+                                // A row's empty list is no target: a click there does nothing, as it did before.
+                                rows.push((cells, ids.clone()));
                             }
                             if let Some(totals) = &table.totals {
                                 for (i, (v, c)) in totals.iter().zip(&table.columns).enumerate() {
@@ -7805,15 +7819,50 @@ impl BimApp {
                                 ui.end_row();
                             }
                         });
+                        table_rect = grid.response.rect;
+                        let table_right = table_rect.right();
+                        for (index, (cells, ids)) in rows.into_iter().enumerate() {
+                            if ids.is_empty() || !cells.is_finite() {
+                                continue;
+                            }
+                            let rect = Rect::from_min_max(
+                                pos2(cells.left(), cells.top() - 3.0),
+                                pos2(table_right.max(cells.right() + 14.0), cells.bottom() + 3.0),
+                            );
+                            let row = ui.interact(rect, ui.id().with(("schedule row", index)), Sense::click());
+                            if row.hovered() {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                                ui.painter().rect_filled(rect, 2.0, pal().accent.gamma_multiply(0.12));
+                            }
+                            if row.clicked() {
+                                self.pending_pick = Some((ids.clone(), canvas::click_modifiers(ui)));
+                            }
+                            context::menu(&row, &groups, &mut chosen);
+                            self.schedule_rows.push((self.sheet, rect, ids));
+                        }
                     });
-                    if let Some((ids, mods)) = picked {
-                        self.pick_up(ids, mods);
+                    // A click on the schedule's empty ground drops the pick, as Escape does: Properties shows the schedule
+                    // again. The heading and the totals are the table's, not empty ground.
+                    if ground.clicked()
+                        && self.pending_pick.is_none()
+                        && let Some(at) = ground.interact_pointer_pos()
+                        && !table_rect.contains(at)
+                    {
+                        self.pending_pick = Some((Vec::new(), Modifiers::NONE));
                     }
                 }
             }
         });
         if let Some(action) = chosen {
             self.act(action);
+        }
+    }
+
+    /// Apply a pick made on a schedule row: after every view has drawn, so the frame shows one selection everywhere.
+    fn apply_pending_pick(&mut self, ctx: &Context) {
+        if let Some((ids, mods)) = self.pending_pick.take() {
+            self.pick_up(ids, mods);
+            ctx.request_repaint();
         }
     }
 

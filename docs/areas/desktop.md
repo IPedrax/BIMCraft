@@ -672,7 +672,10 @@ bar over its bottom left, each drawn after the view in a child `Ui` that takes n
 allocate it, and an auto-sized floating view window would grow a little every frame), so they are over it for the hand too. A schedule
 keeps its tab strip, so its first rows aren't under the tabs. A plan or a section is fitted into what the two cards leave clear
 (`Canvas::room`, `FLOATING_CARD`), the Options Bar comes below the tabs (`BimApp::tabs_foot`), and a palette docks along the view only below
-them. The Options Bar (`BimApp::options_bar`) floats over the view's top left, an `Area` above it, while there's something on it (a
+them. Views also stand side by side in Split or Tile (`dock.rs`, `Arrange`), each in a window of its own with a header; a click
+on a schedule row in an inactive window both activates that window and picks what the row lists, while any other click only
+activates it. A pick made on a schedule row is applied once, after every view has drawn (`BimApp::pending_pick`), so the plan,
+the section and the 3D view all show it in the same frame. The Options Bar (`BimApp::options_bar`) floats over the view's top left, an `Area` above it, while there's something on it (a
 contextual tab's name, a tool's options): coming and going it takes no room, so the view never moves under a drag when a selection
 fills it, and a click on it never reaches the view. File > Settings > Layout picks Floating (the cards) or Compact (`BimApp::compact`, kept in `settings.json` as
 `layout`): the same pieces flush to the edges and square, the view's tabs and its control bar strips above and below it, `style::gap` and `style::card` reading it each frame (`style::follow`, given the `Look` the user kept: Compact and the Light Canvas).
