@@ -198,7 +198,88 @@ the desktop wires it in slice 3.
   window goes on with it (`Chat::restore`: whole or not at all, the model starting afresh on another provider); the undo history
   stays with the old host. The new host's project is its copy, with no file until it saves one.
 
+## Built: live work that scales (slices 7 on, COWORK-PLAN.md, "Next")
+
+- **A copy that can't keep step says so** (slice 7). A guest that lost step asks for the whole model again; when what comes
+  doesn't fit either, its session is over and its window says why ("this window couldn't take in the host's project: …"),
+  where before it waited on a stale copy for good, letting every delta after go. A whole model in the ordinary run of deltas
+  that doesn't fit is asked for once more. A host that can't send its project (a welcome or a resync past the memory it has
+  free) sends that guest away with the reason (`Host::dismiss`), and the guest may come back: only a kick keeps an address out.
+- **Presence is the latest, not a queue** (slice 8). Each writer keeps the latest presence of each sender (`wire::Latest`), which
+  the next overwrites, and a sender takes one place in the queue however often it moves. Eight people's pointers at 15 a second
+  filled a slow guest's queue in seconds while a big message went out ahead of them, and the host's next message dropped it;
+  now only a guest that won't take the model's changes fills its queue. The host's own presence goes the same way
+  (`Host::present`), and a guest's (`Guest::present`), so pointers never pile up behind a guest's import either.
+- **Settings travel as what changed** (slice 9). A command that changes a setting (a type, a material, a line style, the
+  units, a phase) sends `Delta::Settings`: the elements it changed, as `Delta::Elements` has them, and each of the model's
+  settings that changed, whole, by its name in a file. The rest stays where it is: a type's colour no longer sends the project's
+  pictures, scans, PDFs and drawings to every guest. A guest reads them through the model's own reading of a file's fields
+  (`Model`'s serde, as strictly), puts only those in its copy and checks the whole of it, since a setting reaches every element;
+  a name that is no setting's, or another project's uid, is refused and the whole model asked for. A linked model that changed
+  comes as a file holds it, one gone as null. The settings are listed once (`settings!` in `cowork.rs`) beside what isn't
+  one, so a field added to `Model` fails to build until it is listed. Only another project or another format goes whole.
+  Within a setting the whole of it travels (every type when one changed), but the heavy ones (slice 10).
+- **Heavy content in the background** (slice 10, in part). The heavy settings (`cowork::HEAVY`: pictures, PDFs, scans, CAD
+  drawings, families) travel by entry: a `Delta::Settings` carries each entry that changed (`entries`, read through the model's
+  own reading of that setting, as strictly) and the names of those gone (`dropped`), so a small picture placed no longer sends
+  every scan again. And a host's message longer than a frame or 1 MB (a welcome, a resync, a heavy delta) goes in the
+  background (`wire::writer`, `BG_START` and `BG_PART`): its start in order with the rest, then its parts 256 KB at a time
+  whenever nothing live waits, so pings, pointers, the chat, leases and small deltas go past it. A guest gathers at most four
+  at once, each held to the memory its machine has free, says how far each has got (`Happened::Receiving`: "Receiving from
+  the host: 12.0 of 50.0 MB"), and holds the deltas that came past one still on its way until it is in, in their order (at most
+  1024; then it asks for the whole model). What comes after a welcome still on its way is kept for after it, and the host's
+  answer to an edit says which delta it follows (`seq`), so a guest takes it only once that delta is in. Not built yet:
+  content named by its hash, so a window that lacks it shows a placeholder and later deltas never wait behind it, and a guest's
+  import read on the guest's machine.
+- **Leases** (slice 11). What someone edits is theirs for the moment: the host gives each element a delta puts to whoever made
+  it (`Hosting`'s leases, 0 for the host), and lets it go when they leave, when it isn't in their selection `LET_GO` (10 s)
+  after their last edit of it, or `IDLE` (5 min) after it when it is. The session holds them (`Session::held`, GUID to name), and
+  `Session::execute` refuses any command of anyone else's that would change one, the host's own, its agents' and the assistant's
+  included, as a whole and with the model left as it was: "Bo is editing wall 100234: it is Bo's for the moment, so edit it once
+  Bo lets it go" (`cowork::leased`). An undo is refused the same way. The guests are told the leases when they change (`leases`),
+  their copies hold them too, and Properties says "Bo is editing this" in Bo's colour over the selection.
+- **Guests don't wait** (slice 12). A guest's edit (`execute` or `batch` of commands that change the project, but undo, redo,
+  Edit Group's and anything while a group is being edited) is made on its copy at once, as the host would make it, and sent
+  without waiting (`Joined::edit`): the window goes on while the host answers. The copy keeps the host's model as it last had it
+  (`confirmed`) and shows it with this window's edits the host hasn't answered yet made on it again (`pending`), so a delta of
+  someone else's in between lands under them. The host's delta of the edit says whose and which (`by`, `ref`), and the copy is
+  then the host's model, whose ids and GUIDs win; an edit the host refuses comes off the copy and the window says why
+  (`Happened::Failed`). What the copy itself refuses (an error, an element someone else is editing, a host that lets guests
+  only look, which the welcome and `people` say) is refused at once and never sent. Every edit carries the window's token and
+  its number, and the host keeps its last 1024 answers by them, so one sent again (after a reconnect) is answered again, never
+  made twice. `Joined::settled` says when the host has answered every one.
+- **The project for a moment** (slice 13). A change of the whole project takes it: someone takes it saying what they change
+  (`Hosting::take_project`, `Joined::take_project`, `take` on the wire, refused while another has it), everyone is told
+  (`taken`), and the window says "Bo has the project for a moment, changing Object Styles: your edits wait until they are
+  done". Meanwhile the session refuses an edit of anyone else's (`Session::project_held`, in `cowork::leased`), and a guest's
+  edits wait on the host, in the order they came (at most 256), and run once it is given back (`release`), its holder leaves,
+  or `TAKE_MAX` (2 min) runs out. The window takes it while a dialog that changes the whole project is open
+  (`BimApp::project_wide_dialog`: Object Styles, Line Weights, Line Styles, Fill Patterns, Materials, Project Parameters,
+  Phasing, Design Options, Project Information, Purge Unused, Technical Standards, Building Codes) and gives it back when it
+  closes. Looking and selecting go on. Borrowing a level or a workset to work on alone, offline, is later.
+- **Reconnect** (slice 14). A guest whose line breaks (`GuestEvent::Lost`, not a host that said `ended`) isn't out: its window
+  says "The line to the host broke: coming back…" (`Happened::Rejoining`) and tries again every second for `REJOIN_FOR` (30 s),
+  each try on a thread of its own so the window never waits, its edits meanwhile made on its copy and kept. Its hello says its
+  token and the last delta it had (`resume`: the project and the number); the host keeps its last 512 deltas (at most 64 MB, as
+  they went on the wire) and, when the guest's is among them, sends a small welcome and only the deltas after it (`resumed`),
+  else the whole model. The guest's old line, if the host hasn't yet seen it go, is let go, so the guest keeps its name and
+  its undo. Then its unanswered edits go again, under their numbers, so the host makes each once (slice 12). Both windows say
+  so (`Happened::Rejoined`: "Bo came back to the session", "Back in Ana's session"); a session that can't come back in time is
+  over, saying why, and the unanswered edits come off the copy. What the others are editing is theirs anew: the old line's
+  leases go with it.
+
+## Built: hosting with no window
+
+`bimcraft --cowork-host NAME [--save FILE]` hosts the project the other arguments build (a file, `--sample`, `--tower`) with
+no window, for a machine nobody sits at: a server, or a Mac nobody is logged in to at its screen, where a window can't open
+(`apps/bimcraft/src/headless.rs`). It hosts as the window does with its default settings: every address, port 41730, seen on
+the LAN, guests may edit, no knocks. It prints the code, then a line for each thing that happens (who joins, leaves and comes
+back, who edited how many elements, failures) and a status line a minute (who is in, the elements, the leases, who has the
+project). With `--save` the shared project is written to FILE once it has changed and 30 s have passed since the last save; the
+program is stopped by its signal, so the file is at most that old. The host makes no edits of its own and has no assistant. Its
+test joins a guest on this machine's address, edits, and reads the saved file back.
+
 ## Not built yet
 
-Nothing of the plan. Not checked by any test: a session between two machines (and a handover to a machine the others can't reach),
+Of the plan: content by hash with placeholders (slice 10's rest), borrowing a level or a workset to work on alone, and a relay. Not checked by any test: a session between two machines (and a handover to a machine the others can't reach),
 a minimised host on Wayland, a live provider call on a lent key.
