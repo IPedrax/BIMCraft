@@ -194,6 +194,87 @@ fn save_as_template_writes_a_bimt_lists_it_and_the_project_keeps_its_own_file() 
     assert_eq!((walls(&h).len(), h.state().session.path.clone()), (n, None));
 }
 
+#[test]
+fn enter_starts_an_empty_project_from_the_new_project_popup() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = with_templates(dir.path(), &[]);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    h.run();
+    h.get_by_label("Empty Project");
+    key(&mut h, Key::Enter);
+    dont_save(&mut h);
+    assert!(h.query_by_label("Start from a template").is_none(), "the popup is gone");
+    assert!(walls(&h).is_empty());
+    assert_eq!(h.state().session.path, None);
+}
+
+#[test]
+fn enter_takes_the_empty_project_and_not_the_first_template() {
+    let dir = tempfile::tempdir().unwrap();
+    let office = template(dir.path(), "Office.bimt", 2);
+    let mut h = with_templates(dir.path(), &[&office]);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    h.run();
+    key(&mut h, Key::Enter);
+    dont_save(&mut h);
+    assert!(walls(&h).is_empty(), "Empty Project, not the two walls of Office.bimt");
+    assert_eq!(h.state().session.path, None);
+}
+
+#[test]
+fn a_button_with_the_focus_wins_over_the_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let office = template(dir.path(), "Office.bimt", 2);
+    let mut h = with_templates(dir.path(), &[&office]);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    h.run();
+    // Cancel focused: Enter cancels, and the project stays as it was.
+    h.get_by_label("Cancel").focus();
+    h.run();
+    key(&mut h, Key::Enter);
+    assert!(h.query_by_label("Start from a template").is_none());
+    // The template focused: Enter opens it, not the empty project.
+    h.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    h.run();
+    h.get_by_label("Office.bimt").focus();
+    h.run();
+    key(&mut h, Key::Enter);
+    dont_save(&mut h);
+    assert_eq!(walls(&h).len(), 2);
+    assert_eq!(h.state().session.path, None);
+}
+
+#[test]
+fn enter_in_the_popup_does_not_finish_the_wall_chain_behind_it() {
+    let mut h = app(BOX);
+    tool(&mut h, "Wall");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(3000.0, 1000.0));
+    let n = walls(&h).len();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    h.run();
+    key(&mut h, Key::Enter);
+    // The project's changes are asked about first; the chain behind the popup is open still.
+    h.get_by_label("Don't Save");
+    assert_eq!(walls(&h).len(), n, "Enter did not finish the chain");
+    press(&mut h, "Don't Save");
+    assert!(walls(&h).is_empty());
+}
+
+#[test]
+fn enter_on_the_start_pages_new_project_starts_an_empty_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = with_templates(dir.path(), &[]);
+    h.state_mut().show_start_page();
+    h.run();
+    press(&mut h, "New Project");
+    key(&mut h, Key::Enter);
+    dont_save(&mut h);
+    assert!(!h.state().home.shown, "the start page made way for the project");
+    assert!(walls(&h).is_empty());
+    assert_eq!(h.state().session.path, None);
+}
+
 /// What New's popup and Settings > Templates look like, for a person to look at: `BIMCRAFT_TEMPLATES_DUMP=<folder>` writes both
 /// with twelve templates kept, in the three looks.
 #[test]
