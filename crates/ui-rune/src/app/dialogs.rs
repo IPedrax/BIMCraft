@@ -181,7 +181,10 @@ impl App {
 
     /// What Find lists now.
     pub fn found(&self) -> Vec<Hit> {
-        self.dialogs.find.as_ref().map(|f| finder::find_with(&f.edit.text, &self.levels, &self.plugin_functions())).unwrap_or_default()
+        let Some(f) = self.dialogs.find.as_ref() else { return Vec::new() };
+        let mut hits = finder::find_with(&f.edit.text, &self.levels, &self.plugin_functions());
+        hits.extend(finder::family_hits(&f.edit.text, &self.families.names()));
+        hits
     }
 
     /// The arrow keys: the row Find is on moves by `by`, kept inside the list.
@@ -222,6 +225,10 @@ impl App {
             }
             Found::Plugin(id) => {
                 self.press_plugin_button(&id, &hit.label);
+            }
+            Found::NewFamily => self.open_start_families(),
+            Found::Family(id) => {
+                self.show_family(id);
             }
         }
     }

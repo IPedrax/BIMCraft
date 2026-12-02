@@ -1,0 +1,284 @@
+//! A family document: a draft of one family in a `Session` of its own (as egui's `scratch` is, seeded with the project's materials and
+//! pictures), never the project's. Every edit is a `family` command on that session, so its history is the session's undo and what a
+//! command refuses leaves the draft as it was; Save is `family {save}`, opening is `family {path}` or `{definition}`, and Load into
+//! Project is `family {definition, overwrite}` on the project's session (`load_params`). Rune's fields commit on Enter, so no
+//! half-typed formula ever reaches the draft: egui's text drafts (`FormText`, `ParamText`, `SymbolText`) are not needed.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use bimcraft_core::engine::Session;
+use bimcraft_core::family::{Category, DimKind, DimRef, DimView, Family, FamilyDimension, REF_LEVEL, RefPlane};
+use bimcraft_core::ids::Guid;
+use bimcraft_core::model::{Lock, Model};
+use serde_json::{Value, json};
+
+use super::docs::DocId;
+use super::exists::Overwrite;
+use super::{adaptive, dialogs, dims, handles, props, ribbon, scene, sketch, tools, views};
+
+pub struct FamilyDoc {
+    pub id: DocId,
+    /// The file it was opened from or last saved to: Save writes to it without asking.
+    pub path: Option<PathBuf>,
+    /// The name of the project's family it was opened from (Edit Family); none for a new one or one opened from a file.
+    pub original: Option<String>,
+    /// What is selected, by the GUID of each part (a form, a symbol, a plane, a line, a dimension).
+    pub selection: Vec<Guid>,
+    scratch: Session,
+    /// The draft as it was when it was opened or last saved or loaded: it has unsaved changes when the session's is another.
+    saved: Arc<Model>,
+    // One for each later slice, empty until it fills its own (the lanes share no file).
+    pub views: views::Views,
+    pub scene: scene::Scene,
+    pub props: props::Props,
+    pub ribbon: ribbon::Ribbon,
+    pub dialogs: dialogs::Dialogs,
+    pub tools: tools::Tools,
+    pub dims: dims::Dims,
+    pub handles: handles::Handles,
+    pub sketch: sketch::Sketch,
+    pub adaptive: adaptive::Adaptive,
+}
+
+/// A session of its own with the project's materials and pictures (what a family's forms are made of), and the family `load` brings in.
+/// Its history starts there, so Undo never takes the family itself away.
+fn draft(base: &Model, load: &Value) -> Result<Session, String> {
+    let mut s = Session::new();
+    {
+        let m = s.model_mut();
+        // A new session starts with the starter families: the draft holds one family, the one that is edited.
+        m.families = Default::default();
+        m.materials = base.materials.clone();
+        m.images = base.images.clone();
+    }
+    s.execute("family", load)?;
+    let model = Arc::clone(&s.model);
+    s.reset_shared(model, None);
+    Ok(s)
+}
+
+impl FamilyDoc {
+    fn new(id: DocId, scratch: Session, path: Option<PathBuf>, original: Option<String>) -> FamilyDoc {
+        let saved = Arc::clone(&scratch.model);
+        FamilyDoc {
+            id,
+            path,
+            original,
+            selection: Vec::new(),
+            scratch,
+            saved,
+            views: views::Views,
+            scene: scene::Scene,
+            props: props::Props,
+            ribbon: ribbon::Ribbon,
+            dialogs: dialogs::Dialogs,
+            tools: tools::Tools,
+            dims: dims::Dims,
+            handles: handles::Handles,
+            sketch: sketch::Sketch,
+            adaptive: adaptive::Adaptive,
+        }
+    }
+
+    /// Edit Family: the project's family `name` as it is defined, in a draft of its own.
+    pub fn from_project(id: DocId, base: &Model, name: &str) -> Result<FamilyDoc, String> {
+        let family = base.families.get(name).ok_or_else(|| crate::lang::tf("There is no family {} in the project", &[name]))?;
+        let definition = serde_json::to_value(family).map_err(|e| e.to_string())?;
+        let session = draft(base, &json!({"name": name, "definition": definition}))?;
+        Ok(FamilyDoc::new(id, session, None, Some(name.to_string())))
+    }
+
+    /// New Family: a blank one of `category` named `name`, as egui's editor starts one.
+    pub fn blank(id: DocId, base: &Model, category: Category, name: &str) -> Result<FamilyDoc, String> {
+        let session = draft(base, &json!({"name": name, "definition": blank_definition(category)?}))?;
+        Ok(FamilyDoc::new(id, session, None, None))
+    }
+
+    /// Open Family: the family in the file at `path` (BIMCraft's own JSON, as Load Family reads it), the project left as it is. A file
+    /// that is not a family says why.
+    pub fn from_file(id: DocId, base: &Model, path: &Path) -> Result<FamilyDoc, String> {
+        let session = draft(base, &json!({"path": path.to_string_lossy()}))?;
+        Ok(FamilyDoc::new(id, session, Some(path.to_path_buf()), None))
+    }
+
+    /// The family's name in the draft.
+    pub fn name(&self) -> String {
+        self.scratch.model.families.keys().next().cloned().unwrap_or_default()
+    }
+
+    pub fn family(&self) -> Option<&Family> {
+        self.scratch.model.families.values().next()
+    }
+
+    /// The draft's model: what the views, the Properties and the dialogs of the later slices read.
+    pub fn model(&self) -> &Arc<Model> {
+        &self.scratch.model
+    }
+
+    /// A change to the family: a patch of the `family` command (`form`, `symbol`, `ref_plane`, `parameter`, `rename` and the rest), the
+    /// family's own name added. A refusal changes nothing; a change is one step of the document's history.
+    pub fn edit(&mut self, mut patch: Value) -> Result<Value, String> {
+        let name = self.name();
+        let Some(fields) = patch.as_object_mut() else { return Err("a change to a family is an object".to_string()) };
+        fields.insert("name".into(), json!(name));
+        let reply = self.scratch.execute("family", &patch)?;
+        self.tidy();
+        Ok(reply)
+    }
+
+    pub fn undo(&mut self) -> bool {
+        self.step("undo")
+    }
+
+    pub fn redo(&mut self) -> bool {
+        self.step("redo")
+    }
+
+    fn step(&mut self, command: &str) -> bool {
+        let done = self.scratch.execute(command, &json!({})).is_ok();
+        self.tidy();
+        done
+    }
+
+    /// What is selected still exists: a part that an edit, an undo or a redo took away drops out.
+    fn tidy(&mut self) {
+        let Some(f) = self.scratch.model.families.values().next() else {
+            self.selection.clear();
+            return;
+        };
+        self.selection.retain(|g| {
+            f.forms.iter().any(|x| x.guid == *g)
+                || f.symbols.iter().any(|x| x.guid == *g)
+                || f.planes.iter().any(|x| x.guid == *g)
+                || f.lines.iter().any(|x| x.guid == *g)
+                || f.dimensions.iter().any(|x| x.guid == *g)
+        });
+    }
+
+    /// Delete: the selected forms and symbols go, as one step. True when something went. (Planes, lines and dimensions wait for the
+    /// slices that draw them.)
+    pub fn delete_selection(&mut self) -> Result<bool, String> {
+        let Some(f) = self.family() else { return Ok(false) };
+        let forms: Vec<Guid> = f.forms.iter().map(|x| x.guid).filter(|g| self.selection.contains(g)).collect();
+        let symbols: Vec<Guid> = f.symbols.iter().map(|x| x.guid).filter(|g| self.selection.contains(g)).collect();
+        if forms.is_empty() && symbols.is_empty() {
+            return Ok(false);
+        }
+        let mut patch = serde_json::Map::new();
+        if !forms.is_empty() {
+            patch.insert("delete_form".into(), json!(forms));
+        }
+        if !symbols.is_empty() {
+            patch.insert("delete_symbol".into(), json!(symbols));
+        }
+        self.edit(Value::Object(patch))?;
+        Ok(true)
+    }
+
+    /// The draft has changes that were not saved, loaded or put in the Favorites.
+    pub fn unsaved(&self) -> bool {
+        !Arc::ptr_eq(&self.saved, &self.scratch.model)
+    }
+
+    pub fn mark_saved(&mut self) {
+        self.saved = Arc::clone(&self.scratch.model);
+    }
+
+    /// Save As: the family written to the file at `path` (`family {save}`), which Save writes to from now on.
+    pub fn save_to(&mut self, path: &Path) -> Result<(), String> {
+        let name = self.name();
+        self.scratch.execute("family", &json!({"name": name, "save": path.to_string_lossy()}))?;
+        self.path = Some(path.to_path_buf());
+        self.mark_saved();
+        Ok(())
+    }
+
+    /// Add to Favorites: the family kept in the file at `favorites` (the user's own when none). Run on a copy of the session, as egui
+    /// runs it on a draft: the command is not an edit of this one.
+    pub fn add_to_favorites(&mut self, favorites: Option<&Path>) -> Result<(), String> {
+        let mut params = json!({"action": "save", "kind": "family", "name": self.name()});
+        if let (Some(path), Some(fields)) = (favorites, params.as_object_mut()) {
+            fields.insert("path".into(), json!(path.to_string_lossy()));
+        }
+        let mut copy = Session::new();
+        copy.model = Arc::clone(&self.scratch.model);
+        copy.execute("favorite", &params)?;
+        self.mark_saved();
+        Ok(())
+    }
+
+    /// The family as a file holds it.
+    pub fn definition(&self) -> Result<Value, String> {
+        let family = self.family().ok_or_else(|| "the document has no family".to_string())?;
+        serde_json::to_value(family).map_err(|e| e.to_string())
+    }
+
+    /// The `family` command's parameters that make the project's family what the draft is, `overwrite` added when the project has one
+    /// of its name and the user chose how.
+    pub fn load_params(&self, overwrite: Option<Overwrite>) -> Result<Value, String> {
+        let mut params = json!({"name": self.name(), "definition": self.definition()?});
+        if let (Some(how), Some(fields)) = (overwrite, params.as_object_mut()) {
+            fields.insert("overwrite".into(), json!(how.name()));
+        }
+        Ok(params)
+    }
+}
+
+/// A blank family of `category`, as egui's editor starts one: a box (a door's or a window's, two jambs and a leaf in the opening).
+fn blank_definition(category: Category) -> Result<Value, String> {
+    let length = |name: &str, value: f64| json!({"name": name, "value": value});
+    let block = |x: [&str; 2], y: [&str; 2], z: [&str; 2]| json!({"profile": [[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]], "from": z[0], "to": z[1]});
+    let definition = if category.hosted() {
+        let door = category == Category::Door;
+        json!({"category": category, "parameters": [length("Width", 900.0), length("Height", if door { 2100.0 } else { 1200.0 }), length("Sill Height", if door { 0.0 } else { 900.0 })],
+               "types": {"900": {}},
+               "forms": [block(["-Width / 2", "-Width / 2 + 50"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
+                         block(["Width / 2 - 50", "Width / 2"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
+                         block(["-Width / 2 + 50", "Width / 2 - 50"], ["-20", "20"], ["0", "Height - 50"])]})
+    } else {
+        json!({"category": category, "parameters": [length("Width", 1000.0), length("Depth", 600.0), length("Height", 750.0)],
+               "types": {"1000 x 600": {}},
+               "forms": [block(["-Width / 2", "Width / 2"], ["-Depth / 2", "Depth / 2"], ["0", "Height"])]})
+    };
+    let mut family: Family = serde_json::from_value(definition).map_err(|e| e.to_string())?;
+    if category == Category::Window {
+        sill_plane(&mut family);
+    }
+    serde_json::to_value(&family).map_err(|e| e.to_string())
+}
+
+/// A window's Sill (F10c): a reference plane on Ref. Level, seen edge on in the elevations, Align-locked to it so a Height
+/// dimensioned from it moves its head alone. A window's axes rise from its sill, so the two lie on one another.
+fn sill_plane(family: &mut Family) {
+    let guid = Guid::new();
+    family.planes.push(RefPlane {
+        id: 0,
+        guid,
+        name: crate::lang::t("Sill").to_string(),
+        start: [-1500.0, 0.0, 0.0],
+        end: [1500.0, 0.0, 0.0],
+        up: [0.0, 1.0, 0.0],
+        reference: Default::default(),
+        defines_origin: false,
+        subcategory: None,
+        level: false,
+        pivot: None,
+        turned: None,
+    });
+    family.dimensions.push(FamilyDimension {
+        id: 0,
+        guid: Guid::new(),
+        view: DimView::Front,
+        refs: vec![DimRef::Plane(REF_LEVEL), DimRef::Plane(guid)],
+        at: [1300.0, 0.0, 0.0],
+        label: None,
+        locked: vec![Lock { segment: 0, length: 0.0 }],
+        equal: false,
+        alignment: true,
+        kind: DimKind::Aligned,
+    });
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,65 @@
+//! The family document's own keys, while it is the window's: Ctrl+Z and Ctrl+Y or Ctrl+Shift+Z undo and redo its own history (never the
+//! project's), Delete deletes what is selected, Escape lets it go. With a question open the keys are its: Escape says no. Ctrl+S needs
+//! the window's file dialog, so it is `ui/family/window.rs`'s.
+
+use rune::{Key, KeyEvent};
+
+use crate::app::App;
+
+impl App {
+    pub fn family_undo(&mut self) -> bool {
+        self.families.active_doc_mut().is_some_and(|d| d.undo())
+    }
+
+    pub fn family_redo(&mut self) -> bool {
+        self.families.active_doc_mut().is_some_and(|d| d.redo())
+    }
+
+    /// Delete: the selected forms and symbols of the document shown go, as one step.
+    pub fn family_delete(&mut self) -> bool {
+        let Some(doc) = self.families.active_doc_mut() else { return false };
+        match doc.delete_selection() {
+            Ok(done) => done,
+            Err(why) => {
+                self.message = Some(why);
+                false
+            }
+        }
+    }
+
+    /// Escape: what is selected is let go. False when nothing was.
+    pub fn family_escape(&mut self) -> bool {
+        match self.families.active_doc_mut() {
+            Some(doc) if !doc.selection.is_empty() => {
+                doc.selection.clear();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// A key while a family document is the window's: true when it was taken.
+    pub fn family_key(&mut self, key: &KeyEvent) -> bool {
+        if self.families.asking.is_some() || self.families.closing.is_some() {
+            if matches!(key.key, Key::Escape) {
+                self.families.asking = None;
+                self.families.closing = None;
+            }
+            return true;
+        }
+        match (&key.key, key.mods.cmd, key.mods.shift) {
+            (Key::Command('z'), true, false) => {
+                self.family_undo();
+            }
+            (Key::Command('z'), true, true) | (Key::Command('y'), true, _) => {
+                self.family_redo();
+            }
+            (Key::Delete, false, _) => {
+                self.family_delete();
+            }
+            (Key::Escape, false, _) => return self.family_escape(),
+            _ => return false,
+        }
+        true
+    }
+}

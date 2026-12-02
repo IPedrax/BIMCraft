@@ -59,6 +59,43 @@ fn add_template(k: &Kit) -> El {
     })
 }
 
+/// New Family and Open Family, a row of their own under the project's: New Family lists the categories (`listing`: they are listed now),
+/// and Open Family asks the system's dialog for a family file.
+fn family_actions(k: &Kit, listing: bool) -> El {
+    let new =
+        Button::new(t("New Family").to_string()).on_press(move |s: &mut App| s.start_categories(!listing)).build(k).key("start-new-family");
+    let open = Button::new(t("Open Family").to_string()).build(k).key("start-open-family").on_press_tx(|_: &mut App, tx: &mut Tx| {
+        let options = FileDialogOptions { title: t("Open Family").to_string(), ..Default::default() }
+            .filter(t("BIMCraft family"), &bimcraft_core::files::FAMILIES);
+        tx.open_file(options, |s: &mut App, answer, _| match answer {
+            Ok(Some(path)) => {
+                s.start_open_family(&path);
+            }
+            Ok(None) => {}
+            Err(why) => s.message = Some(why.to_string()),
+        });
+    });
+    row().key("start-family-actions").w_full().gap(8.0).child(new).child(open)
+}
+
+/// One button for each category a New Family may be of.
+fn categories(k: &Kit) -> El {
+    let mut list =
+        col().key("start-categories").w_full().gap(6.0).child(text(t("Category").to_string()).font(k.ty.caption()).color(k.c.text_muted));
+    for (i, category) in crate::family::category::CATEGORIES.into_iter().enumerate() {
+        list = list.child(
+            Button::new(t(crate::family::category::label(category)).to_string())
+                .on_press(move |s: &mut App| {
+                    s.start_new_family(category);
+                })
+                .build(k)
+                .key(format!("start-category-{i}"))
+                .w_full(),
+        );
+    }
+    list
+}
+
 /// The dialog's scrim and panel, when it is open.
 pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let Some(d) = &s.dialogs.start else { return };
@@ -95,7 +132,10 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
                 .build(k)
                 .key("start-sample"),
         );
-    let mut rows = col().key("start-rows").w_full().padding(16.0).gap(14.0).child(actions);
+    let mut rows = col().key("start-rows").w_full().padding(16.0).gap(14.0).child(actions).child(family_actions(k, d.categories));
+    if d.categories {
+        rows = rows.child(categories(k));
+    }
     for lists in
         [list(k, t("Recent"), "recent", &d.recent, false), list(k, t("Templates"), "template", &d.templates, true)].into_iter().flatten()
     {

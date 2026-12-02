@@ -1,0 +1,180 @@
+//! The family window driven as a person drives it, headless: Rune's `Runtime` on the app's real state and view. A document replaces the
+//! project's window, the strip brings the project back, the document's keys reach its own history, and the questions it asks are
+//! answered by their buttons.
+
+use bimcraft_core::family::Category;
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use serde_json::json;
+
+use crate::app::App;
+use crate::context::Action;
+use crate::ui::{on_key, view};
+
+fn window() -> Runtime<App> {
+    let mut app = App::sample();
+    app.families.favorites = Some(std::env::temp_dir().join(format!("rune-family-ui-{}-favorites.json", std::process::id())));
+    let mut rt = Runtime::new(app, view, (1280.0, 800.0), Env::new(true, 1.0));
+    rt.on_key = Some(on_key);
+    for _ in 0..3 {
+        rt.frame(0.0);
+    }
+    rt
+}
+
+fn settle(rt: &mut Runtime<App>) {
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+}
+
+/// A press on an element keyed `key`; a dialog takes presses once it has come to rest.
+fn tap(rt: &mut Runtime<App>, key: &str) {
+    settle(rt);
+    let at = rt.find(key).unwrap_or_else(|| panic!("an element keyed {key}"));
+    rt.pointer_down(at.0, at.1);
+    rt.pointer_up(at.0, at.1);
+    for _ in 0..2 {
+        rt.frame(0.0);
+    }
+}
+
+fn press(rt: &mut Runtime<App>, key: Key, mods: Mods) {
+    rt.key(KeyEvent { key, mods });
+    for _ in 0..2 {
+        rt.frame(0.0);
+    }
+}
+
+fn text_of(rt: &Runtime<App>, key: &str) -> Option<String> {
+    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.text)
+}
+
+fn frames(rt: &mut Runtime<App>) {
+    for _ in 0..3 {
+        rt.frame(0.0);
+    }
+}
+
+fn new_family(rt: &mut Runtime<App>) {
+    rt.update(|s, _| {
+        s.new_family(Category::Furniture);
+    });
+    frames(rt);
+}
+
+#[test]
+fn a_document_replaces_the_projects_window_and_the_strip_brings_the_project_back() {
+    let mut rt = window();
+    assert!(rt.find("topbar").is_some() && rt.find("family-root").is_none());
+    new_family(&mut rt);
+    assert!(rt.find("family-root").is_some() && rt.find("topbar").is_none(), "the document takes the whole window");
+    assert!(rt.find("family-tab-1").is_some() && rt.find("family-project").is_some() && rt.find("family-canvas").is_some());
+    assert_eq!(text_of(&rt, "family-name-value").as_deref(), Some("Family1"));
+    assert_eq!(text_of(&rt, "family-forms-value").as_deref(), Some("1"));
+    tap(&mut rt, "family-project");
+    assert!(rt.find("topbar").is_some() && rt.find("family-root").is_none());
+    assert_eq!(rt.state.families.docs().len(), 1, "the document stays open");
+    // Edit Family on a family again brings the document back.
+    let id = rt.state.families.docs()[0].id;
+    rt.update(move |s, _| {
+        s.show_family(id);
+    });
+    frames(&mut rt);
+    assert!(rt.find("family-root").is_some());
+}
+
+#[test]
+fn edit_family_from_the_menu_opens_the_window_on_the_selected_instance() {
+    let mut rt = window();
+    rt.update(|s, _| {
+        s.new_family(Category::Furniture);
+        let id = s.families.active.expect("a document");
+        assert!(s.load_family(id, true));
+        let placed = s.session.execute("component", &json!({"family": "Family1", "type": "1000 x 600", "at": [0, 0]}));
+        assert!(placed.is_ok(), "{placed:?}");
+        let component =
+            s.session.model.elements.iter().find(|(_, e)| e.family().is_some_and(|(f, _)| f == "Family1")).map(|(id, _)| *id).expect("it");
+        s.select(vec![component]);
+        s.act(Action::EditFamily);
+    });
+    frames(&mut rt);
+    assert!(rt.find("family-root").is_some());
+    assert_eq!(text_of(&rt, "family-name-value").as_deref(), Some("Family1"));
+}
+
+#[test]
+fn ctrl_z_reaches_the_documents_own_history_and_not_the_projects() {
+    let mut rt = window();
+    new_family(&mut rt);
+    let project = std::sync::Arc::clone(&rt.state.session.model);
+    rt.update(|s, _| {
+        let id = s.families.active.expect("a document");
+        s.families.get_mut(id).expect("open").edit(json!({"rename": "Table"})).expect("a rename");
+    });
+    frames(&mut rt);
+    assert_eq!(text_of(&rt, "family-name-value").as_deref(), Some("Table"));
+    assert_eq!(text_of(&rt, "family-tab-1-label").as_deref(), Some("Table *"), "the tab says it has changes");
+    press(&mut rt, Key::Command('z'), Mods { cmd: true, ..Mods::default() });
+    assert_eq!(text_of(&rt, "family-name-value").as_deref(), Some("Family1"));
+    press(&mut rt, Key::Command('y'), Mods { cmd: true, ..Mods::default() });
+    assert_eq!(text_of(&rt, "family-name-value").as_deref(), Some("Table"));
+    tap(&mut rt, "family-undo");
+    assert_eq!(text_of(&rt, "family-name-value").as_deref(), Some("Family1"));
+    assert!(std::sync::Arc::ptr_eq(&project, &rt.state.session.model), "the project was never touched");
+}
+
+#[test]
+fn closing_a_changed_document_asks_and_its_buttons_answer() {
+    let mut rt = window();
+    new_family(&mut rt);
+    rt.update(|s, _| {
+        let id = s.families.active.expect("a document");
+        s.families.get_mut(id).expect("open").edit(json!({"rename": "Table"})).expect("a rename");
+    });
+    frames(&mut rt);
+    tap(&mut rt, "family-close");
+    assert!(rt.find("family-unsaved-load").is_some() && rt.find("family-unsaved-discard").is_some());
+    tap(&mut rt, "family-unsaved-cancel");
+    assert!(rt.find("family-unsaved-load").is_none() && rt.state.families.docs().len() == 1);
+    tap(&mut rt, "family-close");
+    press(&mut rt, Key::Escape, Mods::default());
+    assert!(rt.find("family-unsaved-load").is_none(), "Escape says no too");
+    tap(&mut rt, "family-close");
+    tap(&mut rt, "family-unsaved-discard");
+    assert!(rt.state.families.is_empty());
+    assert!(rt.find("topbar").is_some() && rt.find("family-root").is_none(), "the project is the window again");
+}
+
+#[test]
+fn load_into_project_asks_family_already_exists_and_a_button_picks_the_answer() {
+    let mut rt = window();
+    new_family(&mut rt);
+    tap(&mut rt, "family-load");
+    assert!(rt.state.session.model.families.contains_key("Family1"), "{:?}", rt.state.message);
+    rt.update(|s, _| {
+        let id = s.families.active.expect("a document");
+        s.families.get_mut(id).expect("open").edit(json!({"types": {"1200 x 600": {"Width": 1200.0}}})).expect("a type added");
+    });
+    frames(&mut rt);
+    tap(&mut rt, "family-load");
+    assert!(rt.find("family-overwrite").is_some() && rt.find("family-exists-cancel").is_some());
+    tap(&mut rt, "family-exists-cancel");
+    assert_eq!(rt.state.session.model.families.get("Family1").map(|f| f.types.len()), Some(1));
+    tap(&mut rt, "family-load");
+    tap(&mut rt, "family-overwrite");
+    assert!(rt.find("family-overwrite").is_none());
+    assert_eq!(rt.state.session.model.families.get("Family1").map(|f| f.types.len()), Some(2), "{:?}", rt.state.message);
+}
+
+#[test]
+fn the_start_dialog_lists_the_categories_and_one_opens_a_new_family() {
+    let mut rt = window();
+    rt.update(|s, _| s.open_start());
+    frames(&mut rt);
+    assert!(rt.find("start-new-family").is_some() && rt.find("start-open-family").is_some() && rt.find("start-category-0").is_none());
+    tap(&mut rt, "start-new-family");
+    assert!(rt.find("start-category-0").is_some() && rt.find("start-category-19").is_some(), "one button for each category");
+    tap(&mut rt, "start-category-0");
+    assert!(rt.find("family-root").is_some() && rt.state.dialogs.start.is_none());
+    assert_eq!(rt.state.families.active_doc().and_then(|d| d.family()).map(|f| f.category), Some(Category::Furniture));
+}

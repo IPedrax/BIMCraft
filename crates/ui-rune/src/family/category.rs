@@ -1,0 +1,67 @@
+//! The categories a family may be of, in the order New Family offers them, and their English names (egui's `category_label`): the
+//! words go through `lang::t` where they are drawn.
+
+use bimcraft_core::family::Category;
+
+pub const CATEGORIES: [Category; 20] = [
+    Category::Furniture,
+    Category::Casework,
+    Category::Plumbing,
+    Category::Drain,
+    Category::PipeFitting,
+    Category::PipeAccessory,
+    Category::Equipment,
+    Category::Outlet,
+    Category::Switch,
+    Category::AirTerminal,
+    Category::Earthing,
+    Category::InspectionBox,
+    Category::DataOutlet,
+    Category::VoiceOutlet,
+    Category::PatchPanel,
+    Category::Rack,
+    Category::Lighting,
+    Category::Generic,
+    Category::Door,
+    Category::Window,
+];
+
+/// The category's name, in English.
+pub fn label(c: Category) -> &'static str {
+    match c {
+        Category::Furniture => "Furniture",
+        Category::Casework => "Casework",
+        Category::Plumbing => "Plumbing Fixtures",
+        Category::Drain => "Drains",
+        Category::PipeFitting => "Pipe Fittings",
+        Category::PipeAccessory => "Pipe Accessories",
+        Category::Equipment => "Electrical Equipment",
+        Category::Outlet => "Outlets",
+        Category::Switch => "Switches",
+        Category::AirTerminal => "Air Terminals",
+        Category::Earthing => "Earthing Electrodes",
+        Category::InspectionBox => "Inspection Boxes",
+        Category::DataOutlet => "Data Outlets",
+        Category::VoiceOutlet => "Voice Outlets",
+        Category::PatchPanel => "Patch Panels",
+        Category::Rack => "Racks",
+        Category::Lighting => "Lighting",
+        Category::Generic => "Generic",
+        Category::Door => "Door",
+        Category::Window => "Window",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_category_is_offered_once_with_a_name() {
+        for (i, c) in CATEGORIES.iter().enumerate() {
+            assert!(!label(*c).is_empty());
+            assert!(!CATEGORIES[..i].contains(c), "{c:?} twice");
+        }
+        assert_eq!(CATEGORIES.len(), 20);
+    }
+}

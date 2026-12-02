@@ -21,6 +21,7 @@ mod dialog;
 mod discipline;
 mod draw_bar;
 mod export;
+pub mod family;
 mod find;
 mod library;
 mod menu;
@@ -46,6 +47,10 @@ mod workplane;
 pub const PANEL_WIDTH: f32 = 300.0;
 
 pub fn view(s: &App, _: &mut Cx<App>) -> El {
+    // A family document takes the whole window, as egui's does.
+    if s.families.active.is_some() {
+        return family::view(s);
+    }
     let th = tok::theme(s.dark());
     // The plan's right-click menu, and the Project Browser's, when one is open, put their elements in `layer`, which go over the whole window.
     let mut layer = Vec::new();
@@ -151,7 +156,9 @@ pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     }
     // What a menu item asked of the clipboard (a copy to put on it, a paste to read from it).
     clipboard_io(s, tx);
-    drawn || made || typed || ran || plugged || updated || flew || kept || talked || chatted
+    // The family documents' own: nothing yet (the plans' and the {3D} view's workers will be polled here).
+    let designed = s.poll_families(tx);
+    drawn || made || typed || ran || plugged || updated || flew || kept || talked || chatted || designed
 }
 
 /// Ctrl+K opens Find (or closes it) and Ctrl+, the settings. Delete deletes the selection; Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y do again
@@ -161,6 +168,10 @@ pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
 /// (`Ctrl+0`, `F3`, `Ctrl+S`), in every view. A key none of these takes goes on to the window.
 pub fn on_key(s: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
     s.tick(tx.clock());
+    // While a family document is shown its keys are its own: the project's dialogs are not on screen.
+    if s.families.active.is_some() {
+        return family::on_key(s, key, tx);
+    }
     if key.mods.cmd && matches!(key.key, Key::Command('k')) {
         s.toggle_find();
         return true;

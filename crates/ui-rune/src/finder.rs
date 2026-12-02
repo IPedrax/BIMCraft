@@ -5,6 +5,7 @@
 use bimcraft_core::engine;
 use bimcraft_core::ids::Id;
 
+use crate::family::DocId;
 use crate::lang::t;
 use crate::library::{self, Source};
 use crate::tools;
@@ -37,6 +38,10 @@ pub enum Found {
     Discipline(crate::discipline::Kind),
     /// Runs a plugin's function, by its command id (`plugin:<plugin>:<function>`).
     Plugin(String),
+    /// Opens the Start dialog on its list of categories, to begin a New Family.
+    NewFamily,
+    /// Shows an open family document.
+    Family(DocId),
 }
 
 /// A function of a plugin that is loaded, as Find lists it: its command id, the label it has and the plugin's name.
@@ -74,6 +79,21 @@ fn rank(label: &str, first: &str) -> u8 {
     } else {
         3
     }
+}
+
+/// What Find lists of the Family Editor: New Family, and each open family document by its name. Not in [`MOST`]: they come after the rest.
+pub fn family_hits(query: &str, docs: &[(DocId, String)]) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    let new = t("New Family");
+    if matches(new, query) {
+        hits.push(Hit { label: new.to_string(), note: t("Dialog").to_string(), found: Found::NewFamily });
+    }
+    for (id, name) in docs {
+        if matches(name, query) {
+            hits.push(Hit { label: name.clone(), note: t("Family").to_string(), found: Found::Family(*id) });
+        }
+    }
+    hits
 }
 
 /// What Find lists for `query`: [`ranked`], [`MOST`] rows at most.
@@ -175,6 +195,16 @@ mod tests {
 
     fn levels() -> Vec<(Id, String)> {
         vec![(100_001, "Podium".to_string()), (100_002, "Roof deck".to_string())]
+    }
+
+    #[test]
+    fn new_family_and_the_open_documents_are_found_by_their_words() {
+        let docs = [(DocId(1), "Table".to_string()), (DocId(2), "Chair".to_string())];
+        let hits = family_hits("new fam", &docs);
+        assert_eq!(hits.iter().map(|h| &h.found).collect::<Vec<_>>(), [&Found::NewFamily]);
+        let hits = family_hits("chair", &docs);
+        assert_eq!(hits, [Hit { label: "Chair".into(), note: "Family".into(), found: Found::Family(DocId(2)) }]);
+        assert!(family_hits("", &docs).is_empty() && family_hits("sofa", &docs).is_empty());
     }
 
     #[test]

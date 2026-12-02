@@ -100,6 +100,9 @@ impl App {
             Action::RestoreExcluded => {
                 self.restore_excluded();
             }
+            Action::EditFamily => {
+                self.edit_selected_family();
+            }
             // The browser's items were done above.
             _ => {}
         }

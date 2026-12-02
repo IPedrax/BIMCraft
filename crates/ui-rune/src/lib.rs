@@ -16,6 +16,7 @@ pub mod clip;
 pub mod context;
 pub mod cowork;
 pub mod discipline;
+pub mod family;
 pub mod finder;
 pub mod forms;
 pub mod grips;
