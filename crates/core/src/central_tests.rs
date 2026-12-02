@@ -95,7 +95,7 @@ fn overlapping_edit_rejected_then_replay_accepted() {
         Err(Rejected::Conflict { with, guids, settings }) => {
             assert_eq!(with, vec![(1, "Ana".to_string())]);
             assert!(guids.contains(&guid(&c, w1)));
-            assert!(!settings);
+            assert!(settings.is_empty());
         }
         other => panic!("{other:?}"),
     }
@@ -238,7 +238,7 @@ fn diff_by_guid() {
     assert!(d.removed.is_empty());
     assert!(!d.changed.contains(&guid(&c, made)), "made, not changed");
     let none = c.diff(1, 1).unwrap();
-    assert!(none.made.is_empty() && none.changed.is_empty() && none.removed.is_empty() && !none.settings);
+    assert!(none.made.is_empty() && none.changed.is_empty() && none.removed.is_empty() && none.settings.is_empty());
     assert!(c.diff(3, 1).is_none());
     assert!(c.diff(0, 4).is_none());
     // Made and taken away inside the range: nothing to tell.
@@ -281,22 +281,107 @@ fn refused_commands() {
 }
 
 #[test]
-fn settings_conflict_is_coarse() {
+fn two_new_types_do_not_conflict_but_one_name_does() {
     let (mut c, _, _) = central();
     let a = c.submit("Ana", 0, cmd("type", json!({"category": "wall", "name": "Ana 150", "thickness": 150}))).unwrap();
-    assert!(a.settings);
-    match c.submit("Bo", 0, cmd("type", json!({"category": "wall", "name": "Bo 250", "thickness": 250}))) {
-        Err(Rejected::Conflict { settings, .. }) => assert!(settings),
+    assert!(a.settings.contains("types/wall/Ana 150"), "{:?}", a.settings);
+    let b = c.submit("Bo", 0, cmd("type", json!({"category": "wall", "name": "Bo 250", "thickness": 250}))).unwrap();
+    assert!(b.settings.contains("types/wall/Bo 250"), "{:?}", b.settings);
+    assert_eq!(b.rebased_over, vec![(1, "Ana".to_string())]);
+    match c.submit("Cy", 0, cmd("type", json!({"category": "wall", "name": "Ana 150", "thickness": 175}))) {
+        Err(Rejected::Conflict { with, settings, .. }) => {
+            assert_eq!(with, vec![(1, "Ana".to_string())]);
+            assert!(settings.contains("types/wall/Ana 150"), "{settings:?}");
+        }
         other => panic!("{other:?}"),
     }
 }
 
 #[test]
-fn pinning_disjoint_walls_conflicts_as_settings() {
+fn two_new_materials_do_not_conflict() {
+    let (mut c, _, _) = central();
+    let a = c.submit("Ana", 0, cmd("material", json!({"name": "Ana stone", "color": "#c8beaa"}))).unwrap();
+    assert!(a.settings.contains("materials/Ana stone"), "{:?}", a.settings);
+    c.submit("Bo", 0, cmd("material", json!({"name": "Bo brick", "color": "#a03c28"}))).unwrap();
+    assert!(matches!(c.submit("Cy", 0, cmd("material", json!({"name": "Ana stone", "color": "#0a0a0a"}))), Err(Rejected::Conflict { .. })));
+}
+
+#[test]
+fn pins_go_by_element() {
     let (mut c, w1, w2) = central();
     let a = c.submit("Ana", 0, cmd("pin", json!({"ids": [w1]}))).unwrap();
-    assert!(a.settings, "pins are held outside the elements");
-    assert!(matches!(c.submit("Bo", 0, cmd("pin", json!({"ids": [w2]}))), Err(Rejected::Conflict { settings: true, .. })));
+    assert_eq!(a.settings, [format!("pinned/{}", c.head().guid(w1))].into_iter().collect(), "pins are held outside the elements");
+    c.submit("Bo", 0, cmd("pin", json!({"ids": [w2]}))).unwrap();
+    assert!(matches!(c.submit("Cy", 0, cmd("unpin", json!({"ids": [w1]}))), Err(Rejected::Conflict { .. })));
+}
+
+#[test]
+fn a_borrowed_element_is_refused_to_others_by_co_works_rule() {
+    let (mut c, w1, w2) = central();
+    let g1 = c.head().guid(w1);
+    c.borrow("Ana", [g1]).unwrap();
+    assert!(c.borrow("Bo", [c.head().guid(w2), g1]).is_err(), "all or none");
+    assert!(!c.held().contains_key(&c.head().guid(w2)));
+    match c.submit("Bo", 0, cmd("move", json!({"ids": [w1], "by": [0, 10]}))) {
+        Err(Rejected::Held { error }) => assert!(error.contains("Ana"), "{error}"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(c.version(), 0);
+    c.submit("Bo", 0, cmd("move", json!({"ids": [w2], "by": [0, 10]}))).unwrap();
+    c.submit("Ana", 1, cmd("move", json!({"ids": [w1], "by": [0, 10]}))).unwrap();
+    c.release("Ana");
+    assert!(c.held().is_empty());
+    c.submit("Bo", 2, cmd("move", json!({"ids": [w1], "by": [0, 10]}))).unwrap();
+}
+
+#[test]
+fn a_cascade_into_a_borrowed_element_is_refused() {
+    // The door hosted by the wall is borrowed; deleting the wall deletes the door, so the delete is refused.
+    let mut s = house();
+    let w = wall(&mut s, 40000);
+    let door = s.model.next_id;
+    s.execute("door", &json!({"wall": w, "offset": 2000})).unwrap();
+    assert!(s.model.elements.contains_key(door));
+    let mut c = Central::new((*s.model).clone()).unwrap();
+    c.borrow("Ana", [c.head().guid(door)]).unwrap();
+    let r = c.submit("Bo", 0, cmd("delete", json!({"ids": [w]})));
+    assert!(matches!(r, Err(Rejected::Held { .. })), "{r:?}");
+}
+
+#[test]
+fn copies_catch_up_by_the_logged_deltas() {
+    let (mut c, w1, w2) = central();
+    let mut r = Replica::join(&c, "Dee");
+    c.submit("Ana", 0, cmd("move", json!({"ids": [w1], "by": [0, 10]}))).unwrap();
+    c.submit("Bo", 1, cmd("type", json!({"category": "wall", "name": "Bo 250", "thickness": 250}))).unwrap();
+    c.submit("Cy", 2, cmd("material", json!({"name": "Cy stone", "color": "#c8beaa"}))).unwrap();
+    c.submit(
+        "Ana",
+        3,
+        Batch::Script("@w = wall {\"points\": [[0, 52000], [6000, 52000]]}\ndelete {\"ids\": [".to_string() + &w2.to_string() + "]}"),
+    )
+    .unwrap();
+    let start = c.model_at(0).unwrap();
+    let caught = Central::catch_up(&start, c.history()).unwrap();
+    let (ids, settings) = caught.diff(&c.head());
+    assert!(ids.is_empty() && !settings, "{ids:?} {settings}");
+    // A copy at version 0 catches up the same way.
+    r.pull(&c).unwrap();
+    let (ids, settings) = r.model().diff(&c.head());
+    assert!(ids.is_empty() && !settings && r.version() == c.version());
+}
+
+#[test]
+fn compacted_entries_keep_no_delta() {
+    let (mut c, w1, _) = central_with(Limits { retain: 8, full: 1, log: 64 });
+    for i in 0..3u64 {
+        c.submit("Ana", i, cmd("move", json!({"ids": [w1], "by": [0, 1]}))).unwrap();
+    }
+    assert!(c.history()[..2].iter().all(|e| e.delta.is_none() && e.batch.is_none()));
+    assert!(c.history()[2].delta.is_some());
+    assert!(Central::catch_up(&c.model_at(0).unwrap(), c.history()).is_err());
+    let caught = Central::catch_up(&c.model_at(2).unwrap(), &c.history()[2..]).unwrap();
+    assert!(caught.diff(&c.head()).0.is_empty());
 }
 
 #[test]
@@ -315,7 +400,7 @@ fn no_op_batch_does_not_bump() {
     for batch in [Batch::Commands(vec![]), cmd("elements", json!({"limit": 1})), Batch::Script("# nothing\n".into())] {
         let a = c.submit("Ana", 0, batch).unwrap();
         assert_eq!(a.version, 0);
-        assert!(a.touched.is_empty() && !a.settings);
+        assert!(a.touched.is_empty() && a.settings.is_empty());
     }
     assert!(Arc::ptr_eq(&before, &c.head()));
     assert!(c.history().is_empty());

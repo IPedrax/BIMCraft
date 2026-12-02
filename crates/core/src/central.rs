@@ -4,6 +4,11 @@
 //! takes it only when none of that was changed by a batch it took after the agent's version, and the result passes
 //! [`Model::check`]. Then the scratch copy is the new head, one version on. Anything else leaves the head as it was.
 //!
+//! Ownership is Co-Work's: what someone borrowed is held in the same map a Co-Work lease fills ([`Session::held`]), checked by
+//! the same rule ([`crate::cowork::leased`]). Each version is logged with its result, as a Co-Work [`Delta`], beside the
+//! commands that made it: a copy catches up by applying the deltas, never by replaying the commands, so a later version that
+//! would run an old command differently can't make two copies differ. The commands stay for history.
+//!
 //! Every change still runs through [`Session::execute`], and the rules stay in [`Model::check`]. Nothing here is saved: the
 //! versions, the log and the models kept live only in memory, and no file holds them.
 
@@ -13,7 +18,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::cowork::ON_HOST;
+use crate::cowork::{Delta, ON_HOST};
 use crate::engine::{Files, MadeIn, Session, dry_run_refuses, find, script_line};
 use crate::ids::Guid;
 use crate::model::{Id, Model};
@@ -66,8 +71,11 @@ pub struct Changeset {
     pub results: Vec<Value>,
     /// The elements it made, changed or took away, by GUID; an element given another GUID is in by both.
     pub touched: BTreeSet<Guid>,
-    /// Whether it changed anything but the elements: types, materials, the library, phases, pins, groups, settings.
-    pub settings: bool,
+    /// What it changed besides the elements, each setting by entry ([`settings_touched`]): `types/wall/Generic 200`,
+    /// `materials/Concrete`, `library/-7`, `units`.
+    pub settings: BTreeSet<String>,
+    /// What it changed, as a copy at its base version takes it in ([`crate::cowork::apply`]); none once the entry is compacted.
+    pub delta: Option<Arc<Delta>>,
 }
 
 /// What [`Central::submit`] says of a batch it took.
@@ -76,7 +84,7 @@ pub struct Accepted {
     /// The version it made; the head's version when it changed nothing (no version is made for that).
     pub version: u64,
     pub touched: BTreeSet<Guid>,
-    pub settings: bool,
+    pub settings: BTreeSet<String>,
     pub results: Vec<Value>,
     /// The batches taken after its base that it was replayed over, by version and author: what its author did not see.
     pub rebased_over: Vec<(u64, String)>,
@@ -92,9 +100,11 @@ pub enum Rejected {
     /// A command a shared batch may not hold: unknown (or a plugin's), one that replaces the project, saves, undoes or redoes,
     /// works on Edit Group's state, touches a file, or has params that are not a JSON object.
     Refused { command: String, why: String },
+    /// Something the batch changed is someone else's for now: borrowed ([`Central::borrow`]). The error names who has it.
+    Held { error: String },
     /// What the batch changed was changed by batches taken after its base: those (version and author), the GUIDs both
-    /// changed, and whether both changed something besides the elements.
-    Conflict { with: Vec<(u64, String)>, guids: BTreeSet<Guid>, settings: bool },
+    /// changed, and the settings' entries both changed.
+    Conflict { with: Vec<(u64, String)>, guids: BTreeSet<Guid>, settings: BTreeSet<String> },
     /// A command failed, or the result failed [`Model::check`]. `since` lists the batches taken after the base, by version and
     /// author: when it isn't empty, the failure may come from them, and pulling tells.
     Invalid { error: String, since: Vec<(u64, String)> },
@@ -106,7 +116,7 @@ pub struct VersionDiff {
     pub made: Vec<Guid>,
     pub changed: Vec<Guid>,
     pub removed: Vec<Guid>,
-    pub settings: bool,
+    pub settings: BTreeSet<String>,
 }
 
 /// The authority: the head model, its version, the log of batches it took, and the models of the latest versions.
@@ -118,6 +128,8 @@ pub struct Central {
     log: Vec<Changeset>,
     models: BTreeMap<u64, Arc<Model>>,
     limits: Limits,
+    /// What is borrowed, by GUID, and by whom: the map a Co-Work lease fills ([`Session::held`]), here held until released.
+    held: BTreeMap<Guid, String>,
     /// The full check a batch's result must pass: [`Model::check`], which a test may make stricter.
     #[cfg(test)]
     pub(crate) check: fn(&Model) -> Result<(), String>,
@@ -141,6 +153,7 @@ impl Central {
             floor: 0,
             log: Vec::new(),
             limits,
+            held: BTreeMap::new(),
             #[cfg(test)]
             check: Model::check,
         })
@@ -158,6 +171,29 @@ impl Central {
     /// The version before the log's oldest entry: a base older than this is [`Rejected::Stale`].
     pub fn floor(&self) -> u64 {
         self.floor
+    }
+
+    /// Lends `author` the elements `guids` name, until [`Central::release`]: a batch of anyone else's that would change one is
+    /// [`Rejected::Held`]. All or none: none is lent when one is someone else's already.
+    pub fn borrow(&mut self, author: &str, guids: impl IntoIterator<Item = Guid>) -> Result<(), String> {
+        let guids: Vec<Guid> = guids.into_iter().collect();
+        if let Some((g, who)) = guids.iter().find_map(|g| self.held.get(g).filter(|w| *w != author).map(|w| (g, w))) {
+            return Err(format!("{who} has {g} borrowed"));
+        }
+        for g in guids {
+            self.held.insert(g, author.to_string());
+        }
+        Ok(())
+    }
+
+    /// Gives back what `author` borrowed.
+    pub fn release(&mut self, author: &str) {
+        self.held.retain(|_, who| who != author);
+    }
+
+    /// What is borrowed, by GUID, and by whom.
+    pub fn held(&self) -> &BTreeMap<Guid, String> {
+        &self.held
     }
 
     #[cfg(test)]
@@ -203,20 +239,34 @@ impl Central {
                 Batch::Script(text) => s.script(text),
             })
             .map_err(|error| Rejected::Invalid { error, since: since() })?;
-        let after = scratch.model;
-        let (ids, settings) = after.diff(&self.head);
-        if ids.is_empty() && !settings {
-            return Ok(Accepted { version: self.version, touched: BTreeSet::new(), settings: false, results, rebased_over: since() });
+        let (ids, changed_settings) = scratch.model.diff(&self.head);
+        if ids.is_empty() && !changed_settings {
+            return Ok(Accepted {
+                version: self.version,
+                touched: BTreeSet::new(),
+                settings: BTreeSet::new(),
+                results,
+                rebased_over: since(),
+            });
         }
+        // Ownership: Co-Work's own rule, over what the whole batch changed, the cascade's changes with it.
+        if !self.held.is_empty() {
+            scratch.held = self.held.clone();
+            crate::cowork::leased(&scratch, &self.head).map_err(|error| Rejected::Held { error })?;
+        }
+        let after = scratch.model;
         let mut touched = BTreeSet::new();
         for id in ids {
             touched.extend(self.head.elements.guid(id));
             touched.extend(after.elements.guid(id));
         }
-        let with: Vec<&Changeset> = later.iter().filter(|c| (settings && c.settings) || !c.touched.is_disjoint(&touched)).collect();
+        let delta = crate::cowork::delta(&self.head, &after).map_err(|error| Rejected::Invalid { error, since: since() })?;
+        let settings = settings_touched(&self.head, &delta).map_err(|error| Rejected::Invalid { error, since: since() })?;
+        let with: Vec<&Changeset> =
+            later.iter().filter(|c| !overlap(&c.settings, &settings).is_empty() || !c.touched.is_disjoint(&touched)).collect();
         if !with.is_empty() {
             let guids = with.iter().flat_map(|c| c.touched.intersection(&touched).copied()).collect();
-            let both = settings && with.iter().any(|c| c.settings);
+            let both = with.iter().flat_map(|c| overlap(&c.settings, &settings)).collect();
             return Err(Rejected::Conflict { with: with.iter().map(|c| (c.version, c.author.clone())).collect(), guids, settings: both });
         }
         self.full_check(&after).map_err(|error| Rejected::Invalid { error, since: since() })?;
@@ -230,7 +280,8 @@ impl Central {
                 batch: Some(batch),
                 results: results.clone(),
                 touched: touched.clone(),
-                settings,
+                settings: settings.clone(),
+                delta: Some(Arc::new(delta)),
             },
             after,
         );
@@ -249,6 +300,7 @@ impl Central {
         if let Some(old) = self.log.len().checked_sub(self.limits.full.saturating_add(1)).and_then(|i| self.log.get_mut(i)) {
             old.batch = None;
             old.results = Vec::new();
+            old.delta = None;
         }
         if self.log.len() > self.limits.log {
             // A quarter at a time, so the log isn't shifted on every batch.
@@ -264,6 +316,18 @@ impl Central {
             return None;
         }
         self.log.get((version - self.floor) as usize..)
+    }
+
+    /// `model`, a copy at the version before `came`'s first, with each of `came`'s deltas applied in turn
+    /// ([`crate::cowork::apply`]): what a copy does to catch up, the commands never run again. An error when an entry no
+    /// longer keeps its delta, or one doesn't fit the copy.
+    pub fn catch_up(model: &Model, came: &[Changeset]) -> Result<Model, String> {
+        let mut m = model.clone();
+        for c in came {
+            let delta = c.delta.as_ref().ok_or_else(|| format!("version {} no longer keeps what it changed: read the head", c.version))?;
+            m = crate::cowork::apply(&m, delta).map_err(|e| format!("version {}: {e}", c.version))?;
+        }
+        Ok(m)
     }
 
     /// The log, oldest first: who made each version, from what, and what it changed.
@@ -285,7 +349,7 @@ impl Central {
         let (a, b) = (self.model_at(from)?, self.model_at(to)?);
         let entries = self.log.get((from - self.floor) as usize..(to - self.floor) as usize)?;
         let candidates: BTreeSet<Guid> = entries.iter().flat_map(|c| c.touched.iter().copied()).collect();
-        let mut out = VersionDiff { settings: entries.iter().any(|c| c.settings), ..VersionDiff::default() };
+        let mut out = VersionDiff { settings: entries.iter().flat_map(|c| c.settings.iter().cloned()).collect(), ..VersionDiff::default() };
         for g in candidates {
             match (a.elements.get(g), b.elements.get(g)) {
                 (None, Some(_)) => out.made.push(g),
@@ -296,6 +360,129 @@ impl Central {
         }
         Some(out)
     }
+}
+
+/// The settings' key for a change that isn't by setting: another project, or another format of one. It meets every other.
+pub const WHOLE: &str = "*";
+
+/// The settings that hold entries by name (or id, or GUID), so a change to one entry meets only a change to the same one.
+/// `types` holds them a level down, by category and name. Every other setting is one item.
+const BY_ENTRY: &[&str] = &[
+    "materials",
+    "library",
+    "pinned",
+    "parameters",
+    "dictionaries",
+    "parameter_map",
+    "view_filters",
+    "view_templates",
+    "phase_filters",
+    "phase_overrides",
+    "option_sets",
+    "object_styles",
+    "line_patterns",
+    "line_styles",
+    "fill_patterns",
+    "region_types",
+    "text_types",
+    "dimension_types",
+    "spot_coordinate_types",
+    "grid_types",
+    "detail_groups",
+    "model_groups",
+    "title_blocks",
+    "title_values",
+    "reinforcement",
+    "print_sets",
+    "publish_sets",
+    "voltages",
+    "distribution_systems",
+    "wire_types",
+    "demand_factors",
+];
+
+/// What `delta`, from `before`, changed besides the elements: each setting by name, or for one that holds entries
+/// ([`BY_ENTRY`], `types`, and Co-Work's heavy ones), each entry as `setting/entry` (`types/wall/Generic 200`); a linked model
+/// as `links/path`. A delta of another project or format is [`WHOLE`].
+pub fn settings_touched(before: &Model, delta: &Delta) -> Result<BTreeSet<String>, String> {
+    let mut out = BTreeSet::new();
+    let (settings, links, entries, dropped) = match delta {
+        Delta::Elements { .. } => return Ok(out),
+        Delta::Whole { .. } => return Ok(BTreeSet::from([WHOLE.to_string()])),
+        Delta::Settings { settings, links, entries, dropped, .. } => (settings, links, entries, dropped),
+    };
+    // The settings as `before` has them, read once: a copy without its elements and heavy settings, which a key never needs.
+    let was = if settings.is_empty() {
+        serde_json::Map::new()
+    } else {
+        let mut m = before.clone();
+        m.elements = Default::default();
+        (m.images, m.pdfs, m.clouds, m.cads) = Default::default();
+        m.families = Default::default();
+        m.loaded = Default::default();
+        match serde_json::to_value(&m).map_err(|e| e.to_string())? {
+            Value::Object(o) => o,
+            _ => serde_json::Map::new(),
+        }
+    };
+    for (name, now) in settings {
+        let depth = if name == "types" { 2 } else { usize::from(BY_ENTRY.contains(&name.as_str())) };
+        split(name.clone(), was.get(name).unwrap_or(&Value::Null), now, depth, &mut out);
+    }
+    for (name, list) in entries {
+        for entry in list.as_object().into_iter().flat_map(|o| o.keys()) {
+            out.insert(format!("{name}/{entry}"));
+        }
+    }
+    for (name, gone) in dropped {
+        out.extend(gone.iter().map(|entry| format!("{name}/{entry}")));
+    }
+    out.extend(links.keys().map(|path| format!("links/{path}")));
+    Ok(out)
+}
+
+/// The keys under `at` where `was` and `now` differ, `depth` levels into objects (and into a list of names, item by item);
+/// one a file leaves out when empty reads as null, and counts as empty.
+fn split(at: String, was: &Value, now: &Value, depth: usize, out: &mut BTreeSet<String>) {
+    if was == now {
+        return;
+    }
+    let empty = serde_json::Map::new();
+    match (was, now) {
+        _ if depth == 0 => {}
+        (Value::Object(_) | Value::Null, Value::Object(_)) | (Value::Object(_), Value::Null) => {
+            let (a, b) = (was.as_object().unwrap_or(&empty), now.as_object().unwrap_or(&empty));
+            for k in a.keys().chain(b.keys()).collect::<BTreeSet<_>>() {
+                split(format!("{at}/{k}"), a.get(k).unwrap_or(&Value::Null), b.get(k).unwrap_or(&Value::Null), depth - 1, out);
+            }
+            return;
+        }
+        (Value::Array(_) | Value::Null, Value::Array(_)) | (Value::Array(_), Value::Null)
+            if was.as_array().into_iter().chain(now.as_array()).flatten().all(Value::is_string) =>
+        {
+            let none = Vec::new();
+            let (a, b) = (was.as_array().unwrap_or(&none), now.as_array().unwrap_or(&none));
+            for v in a.iter().filter(|v| !b.contains(v)).chain(b.iter().filter(|v| !a.contains(v))) {
+                out.insert(format!("{at}/{}", v.as_str().unwrap_or_default()));
+            }
+            return;
+        }
+        _ => {}
+    }
+    out.insert(at);
+}
+
+/// The keys of `a` and `b` that meet: the same key, or one an entry of the other (`types/wall` and `types/wall/X`); and
+/// [`WHOLE`] meets any.
+fn overlap(a: &BTreeSet<String>, b: &BTreeSet<String>) -> BTreeSet<String> {
+    if a.is_empty() || b.is_empty() {
+        return BTreeSet::new();
+    }
+    if a.contains(WHOLE) || b.contains(WHOLE) {
+        return BTreeSet::from([WHOLE.to_string()]);
+    }
+    let under = |x: &str, y: &str| x == y || x.strip_prefix(y).is_some_and(|rest| rest.starts_with('/'));
+    a.iter().filter(|x| b.iter().any(|y| under(x, y) || under(y, x))).cloned().collect()
 }
 
 /// Whether a shared batch may hold each of its commands ([`Rejected::Refused`] when not). A script's line that doesn't read is
@@ -548,9 +735,17 @@ impl Replica {
         self.remap();
     }
 
+    /// The copy caught up with the head: the deltas since its version applied to the head it was taken from
+    /// ([`Central::catch_up`]), as a copy elsewhere would; the head as it is when they can't be (an entry compacted).
     fn refresh(&mut self, central: &Central) {
-        self.session.adopt((*central.head()).clone());
-        self.base = central.head();
+        let caught = central
+            .changes_since(self.version)
+            .filter(|came| !came.is_empty())
+            .and_then(|came| Central::catch_up(&self.base, came).ok())
+            .map(Arc::new);
+        let head = caught.unwrap_or_else(|| central.head());
+        self.session.adopt((*head).clone());
+        self.base = head;
         self.version = central.version();
     }
 
