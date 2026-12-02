@@ -3134,6 +3134,24 @@ other_files(
         custom_standard,
     )
     .menu("Manage > Technical Standards"),
+    other_files(
+        "custom_standard_export",
+        ui_msg!("Export Standard"),
+        "{name, path} writes a technical standard of the project's as a .bimstd file (JSON), to share or open in another project",
+        custom_standard_export,
+        Files::Write,
+    )
+    .menu("Manage > Technical Standards"),
+    edit_files(
+        "custom_standard_import",
+        ui_msg!("Import Standard"),
+        &[],
+        "{path, name?, set?, replace?} reads a .bimstd file into the project as a technical standard of its own: `name` renames \
+         it, `replace: true` writes over one of the same name, and `set: true` makes it the project's standard and applies it",
+        custom_standard_import,
+        Files::Read,
+    )
+    .menu("Manage > Technical Standards"),
     edit(
         "standard",
         ui_msg!("Technical Standards"),
@@ -24192,6 +24210,79 @@ fn custom_standard(s: &mut Session, p: &Value) -> R {
         "locked": m.standard_locked(),
         "created": creating,
     }))
+}
+
+/// A standard as a `.bimstd` file holds it.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StandardFile {
+    format: String,
+    version: u32,
+    standard: crate::standards::StandardDefinition,
+}
+
+/// The most a `.bimstd` holds; a standard is bounded far below it.
+const MAX_STANDARD_FILE: usize = 4 << 20;
+
+fn custom_standard_export(s: &mut Session, p: &Value) -> R {
+    let c = "custom_standard_export";
+    only(c, p, &["name", "path"])?;
+    let name = name_param(c, p, "name")?.ok_or_else(|| bad(c, "`name`, a standard of the project's, is required"))?;
+    let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path`, the .bimstd file to write, is required"))?;
+    let definition =
+        s.model.standards.get(&name).cloned().ok_or_else(|| bad(c, format!("there's no technical standard `{name}` of the project's")))?;
+    let file = StandardFile { format: "bimcraft-standard".into(), version: 1, standard: definition };
+    let text = serde_json::to_string_pretty(&file).map_err(|e| bad(c, e.to_string()))?;
+    let path = crate::files::named(PathBuf::from(path), &[crate::files::STANDARD]);
+    std::fs::write(&path, text).map_err(|e| bad(c, format!("writing {}: {e}", path.display())))?;
+    Ok(json!({"name": name, "path": path.to_string_lossy()}))
+}
+
+fn custom_standard_import(s: &mut Session, p: &Value) -> R {
+    use crate::standards::{StandardRef, TechnicalStandard};
+    let c = "custom_standard_import";
+    only(c, p, &["path", "name", "set", "replace"])?;
+    let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path`, a .bimstd file, is required"))?;
+    let text = std::fs::read_to_string(&path).map_err(|e| bad(c, format!("reading {path}: {e}")))?;
+    if text.len() > MAX_STANDARD_FILE {
+        return Err(bad(c, format!("{path} is larger than a standard's file holds, {MAX_STANDARD_FILE} bytes")));
+    }
+    let value: Value = serde_json::from_str(&text).map_err(|e| bad(c, format!("{path} isn't a .bimstd file: {e}")))?;
+    let mut definition: crate::standards::StandardDefinition = if value.get("standard").is_some() {
+        let format = value.get("format").and_then(Value::as_str).unwrap_or_default();
+        if format != "bimcraft-standard" {
+            return Err(bad(c, format!("{path} isn't a BIMCraft standard file: its format is `{format}`")));
+        }
+        serde_json::from_value(value.get("standard").cloned().unwrap_or_default()).map_err(|e| bad(c, format!("{path}: {e}")))?
+    } else {
+        serde_json::from_value(value).map_err(|e| bad(c, format!("{path}: {e}")))?
+    };
+    let name = name_param(c, p, "name")?.unwrap_or_else(|| definition.name.clone());
+    if TechnicalStandard::from_code(&name).is_some() {
+        return Err(bad(c, format!("`{name}` is a code or name of a built-in standard; name it another way")));
+    }
+    let replace = flag(c, p, "replace")?;
+    let set = flag(c, p, "set")?;
+    let m = s.model_mut();
+    let existing = m.standards.contains_key(&name);
+    if existing && !replace {
+        return Err(bad(c, format!("there's already a technical standard `{name}`; give `name` or `replace: true`")));
+    }
+    if !existing && m.standards.len() >= crate::standards::MAX_STANDARDS {
+        return Err(bad(
+            c,
+            format!("the project has {} technical standards; it holds up to {}", m.standards.len(), crate::standards::MAX_STANDARDS),
+        ));
+    }
+    definition.name = name.clone();
+    definition.check().map_err(|e| bad(c, e))?;
+    m.standards.insert(name.clone(), definition);
+    if set {
+        let adopt = m.adopt_dimension_types;
+        m.apply_standard(StandardRef::Custom(name.clone()), true, true, false, true, adopt);
+    }
+    let m = &*s.model;
+    Ok(json!({"name": name, "imported": !existing, "replaced": existing, "set": m.standard_code() == Some(name.as_str())}))
 }
 
 fn building_code(s: &mut Session, p: &Value) -> R {

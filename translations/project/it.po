@@ -53,7 +53,7 @@ msgstr "Mattone"
 msgid "Brick 225 x 75"
 msgstr "Mattone 225 x 75"
 
-#: crates/core/src/commands.rs:7203
+#: crates/core/src/commands.rs:7221
 msgid "Camera"
 msgstr "Camera"
 
@@ -180,7 +180,7 @@ msgstr "Data"
 msgid "Demand Factor"
 msgstr "Coefficiente di contemporaneità"
 
-#: crates/core/src/commands.rs:16947
+#: crates/core/src/commands.rs:16965
 msgid "Dependent"
 msgstr "Dipendente"
 
@@ -198,7 +198,7 @@ msgid "Desk"
 msgstr "Scrivania"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:16737
+#: crates/core/src/commands.rs:16755
 msgid "Detail"
 msgstr ""
 
@@ -275,9 +275,9 @@ msgstr "Illuminazione"
 msgid "Electrical Power"
 msgstr "Forza motrice"
 
-#: crates/core/src/commands.rs:16602
-#: crates/core/src/commands.rs:16618
-#: crates/core/src/commands.rs:21989
+#: crates/core/src/commands.rs:16620
+#: crates/core/src/commands.rs:16636
+#: crates/core/src/commands.rs:22007
 msgid "Elevation"
 msgstr "Prospetto"
 
@@ -497,7 +497,7 @@ msgstr "Larghezza gamba"
 msgid "Length"
 msgstr "Lunghezza"
 
-#: crates/core/src/commands.rs:10336
+#: crates/core/src/commands.rs:10354
 #: crates/core/src/model.rs:5395
 msgid "Level"
 msgstr "Piano"
@@ -538,7 +538,7 @@ msgstr "ID"
 msgid "Masking"
 msgstr "Mascheramento"
 
-#: crates/core/src/commands.rs:13350
+#: crates/core/src/commands.rs:13368
 msgid "Mass"
 msgstr "Volume"
 
@@ -558,8 +558,8 @@ msgstr "Linee medie"
 msgid "Membrane"
 msgstr "Membrana"
 
-#: crates/core/src/commands.rs:4953
-#: crates/core/src/commands.rs:20486
+#: crates/core/src/commands.rs:4971
+#: crates/core/src/commands.rs:20504
 #: crates/core/src/curtain.rs:133
 #: crates/core/src/family.rs:3515
 #: crates/core/src/model.rs:7223
@@ -684,7 +684,7 @@ msgstr "Porcellana"
 msgid "Profile"
 msgstr "Profilo"
 
-#: crates/core/src/commands.rs:5285
+#: crates/core/src/commands.rs:5303
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
 #: crates/core/src/title_starters.rs:75
@@ -695,7 +695,7 @@ msgstr "Progetto"
 msgid "Project no."
 msgstr "Progetto n."
 
-#: crates/core/src/commands.rs:11322
+#: crates/core/src/commands.rs:11340
 msgid "Property Line"
 msgstr "Confine di proprietà"
 
@@ -745,7 +745,7 @@ msgstr "Avvolgibile"
 msgid "Roof tiles"
 msgstr "Tegole"
 
-#: crates/core/src/commands.rs:13880
+#: crates/core/src/commands.rs:13898
 msgid "Room"
 msgstr "Zona"
 
@@ -787,8 +787,8 @@ msgstr "Massetto"
 msgid "Seat Height"
 msgstr "Altezza seduta"
 
-#: crates/core/src/commands.rs:16536
-#: crates/core/src/commands.rs:21988
+#: crates/core/src/commands.rs:16554
+#: crates/core/src/commands.rs:22006
 #: crates/core/src/schedule.rs:705
 msgid "Section"
 msgstr "Sezione"
@@ -964,7 +964,7 @@ msgstr "Legno"
 msgid "Title"
 msgstr "Titolo"
 
-#: crates/core/src/commands.rs:11364
+#: crates/core/src/commands.rs:11382
 msgid "Toposolid"
 msgstr "Terreno"
 
@@ -1002,7 +1002,7 @@ msgstr "Altezza non delimitata"
 msgid "Unclassified"
 msgstr "Non classificato"
 
-#: crates/core/src/commands.rs:17295
+#: crates/core/src/commands.rs:17313
 msgid "Unnamed"
 msgstr "Senza nome"
 

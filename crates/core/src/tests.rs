@@ -7339,6 +7339,29 @@ fn rooms_measured_at_the_faces_stop_at_room_separators_too() {
 }
 
 #[test]
+fn a_custom_standard_round_trips_through_a_bimstd_file() {
+    let mut s = Session::new();
+    house(&mut s);
+    run(&mut s, "custom_standard", json!({"name": "Office", "like": "nbr", "from_project": true, "set": true}));
+    let path = std::env::temp_dir().join(format!("bimcraft-standard-{}.bimstd", std::process::id()));
+    let path_text = path.to_string_lossy().to_string();
+    let exported = run(&mut s, "custom_standard_export", json!({"name": "Office", "path": path_text}));
+    assert_eq!(exported["name"], "Office");
+    run(&mut s, "standard", json!({"set": "iso", "adopt_dimension_types": false}));
+    run(&mut s, "custom_standard", json!({"name": "Office", "delete": true}));
+    let imported = run(&mut s, "custom_standard_import", json!({"path": path_text, "set": true}));
+    assert_eq!(imported["name"], "Office");
+    assert_eq!(imported["set"], true);
+    assert_eq!(s.model.standard_code(), Some("Office"));
+    let definition = s.model.standard_definition();
+    assert_eq!(definition.dimension_type_name.as_deref(), Some("Office – Standard"));
+    assert_eq!(definition.level_type_name.as_deref(), Some("Office – Level Head"));
+    assert_eq!(definition.spot_type_name.as_deref(), Some("Office – Spot Elevation"));
+    assert!(definition.level_heads.contains_key("Office – Level Head"));
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
 fn a_standard_can_own_the_dimension_type_and_moves_every_dimension_to_it() {
     let mut s = Session::new();
     house(&mut s);

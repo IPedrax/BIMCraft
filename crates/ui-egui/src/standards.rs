@@ -671,6 +671,7 @@ impl BimApp {
         let Some(mut d) = self.standards_dialog.take() else { return };
         let (mut ok, mut apply, mut cancel) = (false, false, false);
         let (mut create_copy, mut save, mut delete, mut rename) = (false, false, false, false);
+        let (mut import_standard, mut export_standard) = (false, false);
         let (mut save_as_mine, mut adopt, mut duplicate_now) = (false, false, false);
         let m = std::sync::Arc::clone(&self.session.model);
         if d.selected != d.base_shown {
@@ -837,12 +838,16 @@ impl BimApp {
                         save = ui.button(t("Save")).clicked();
                         rename = ui.button(t("Rename")).clicked();
                         delete = ui.button(t("Delete")).clicked();
+                        export_standard = ui.button(t("Export…")).clicked();
                     });
                 } else {
                     ui.horizontal(|ui| {
                         create_copy = ui.button(t("Duplicate…")).clicked();
                     });
                 }
+                ui.horizontal(|ui| {
+                    import_standard = ui.button(t("Import…")).clicked();
+                });
             });
             popup::footer(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -1005,6 +1010,20 @@ impl BimApp {
             }
             done = true;
         }
+        if import_standard {
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft standard"), &[bimcraft_core::files::STANDARD]);
+            self.ask_file(ctx, dialog, false, |app, path| {
+                app.import_standard_file(&path);
+            });
+        }
+        if export_standard && let Some(name) = d.selected_custom.clone() {
+            let dialog = rfd::AsyncFileDialog::new()
+                .add_filter(t("BIMCraft standard"), &[bimcraft_core::files::STANDARD])
+                .set_file_name(bimcraft_core::files::file_name(&name, bimcraft_core::files::STANDARD));
+            self.ask_file(ctx, dialog, true, move |app, path| {
+                app.export_standard_file(&name, &path);
+            });
+        }
         if (ok || apply) && !done {
             // A standard of the project's is saved first: Apply and OK keep the edits the dialog made, as Save does. Only then
             // is the standard applied to the project.
@@ -1050,5 +1069,33 @@ impl BimApp {
             return;
         }
         self.standards_dialog = Some(d);
+    }
+
+    /// The standard of the `.bimstd` at `path` brought in and made the project's; whether it was.
+    pub(crate) fn import_standard_file(&mut self, path: &std::path::Path) -> bool {
+        let p = json!({"path": path.to_string_lossy(), "set": true});
+        match self.run("custom_standard_import", p) {
+            Some(v) => {
+                let name = v["name"].as_str().unwrap_or_default().to_string();
+                self.status = crate::Status { text: tf("Imported standard {}.", &[&name]), error: false };
+                // The dialog is opened again on the imported standard.
+                self.standards_dialog = None;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Standard `name` written to `path` as a `.bimstd`; whether it was.
+    pub(crate) fn export_standard_file(&mut self, name: &str, path: &std::path::Path) -> bool {
+        let p = json!({"name": name, "path": path.to_string_lossy()});
+        match self.run("custom_standard_export", p) {
+            Some(v) => {
+                let written = v["path"].as_str().unwrap_or_default().to_string();
+                self.status = crate::Status { text: tf("Exported standard to {}.", &[&written]), error: false };
+                true
+            }
+            None => false,
+        }
     }
 }
