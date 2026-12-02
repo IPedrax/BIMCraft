@@ -316,8 +316,9 @@ fn find(h: &Harness<BimApp>, f: impl Fn(&Element) -> bool) -> Id {
 
 /// A click on the widget of `role` named `label`: of those named alike, the one that role picks out.
 fn pick(h: &mut Harness<BimApp>, role: Role, label: &str) {
-    // Alphabetical VG rows can start outside the table's viewport; scroll as a user would before clicking.
-    if h.state().vg_dialog.is_some() {
+    // Alphabetical VG rows and New Schedule's sorted categories can start outside the list's viewport;
+    // scroll as a user would before clicking.
+    if h.state().vg_dialog.is_some() || h.state().new_schedule.is_some() {
         h.get_by_role_and_label(role, label).scroll_to_me();
         h.run();
     }
@@ -4613,6 +4614,122 @@ fn a_multi_category_schedule_is_made_from_the_new_schedule_dialog_and_lists_wall
     let t = bimcraft_core::schedule::table(&h.state().session.model, &s).unwrap();
     let cats: Vec<&str> = t.rows.iter().filter_map(|r| r[0].as_str()).collect();
     assert!(cats.contains(&"wall") && cats.contains(&"door"), "{cats:?}");
+}
+
+#[test]
+fn the_new_schedule_dialog_lists_categories_alphabetically() {
+    let mut expected: Vec<String> = bimcraft_core::schedule::categories().iter().map(|c| crate::lang::category(c, true)).collect();
+    expected.sort_by_key(|name| name.to_lowercase());
+    expected.insert(0, crate::lang::category(bimcraft_core::schedule::MULTI, true));
+
+    let actual: Vec<String> = std::iter::once(bimcraft_core::schedule::MULTI)
+        .chain(crate::properties::new_schedule_categories())
+        .map(|c| crate::lang::category(c, true))
+        .collect();
+    assert_eq!(actual, expected);
+    assert_eq!(actual.first().map(String::as_str), Some("Multi-Category"), "Multi-Category stays first");
+    assert_eq!(actual.get(1).map(String::as_str), Some("Beams"), "the first category after it");
+
+    // The dialog draws its first rows in the same order.
+    let mut h = app(BOX);
+    press(&mut h, "View");
+    press(&mut h, "Schedules");
+    press(&mut h, "Schedule/Quantities…");
+    let top = |label: &str| h.get_by_role_and_label(Role::Button, label).rect().top();
+    let (multi, beams, trays) = (top("Multi-Category"), top("Beams"), top("Cable Trays"));
+    assert!(multi < beams && beams < trays, "{multi} {beams} {trays}");
+}
+
+#[test]
+fn the_new_schedule_dialog_sorts_categories_as_the_interface_names_them() {
+    use crate::lang::Lang;
+    for language in [Lang::Portuguese, Lang::Spanish, Lang::Polish, Lang::Vietnamese] {
+        let mut h = app(BOX);
+        h.state_mut().lang = language;
+        h.run();
+        let rows: Vec<String> = std::iter::once(bimcraft_core::schedule::MULTI)
+            .chain(crate::properties::new_schedule_categories())
+            .map(|c| crate::lang::category(c, true))
+            .collect();
+        assert_eq!(rows.len(), bimcraft_core::schedule::categories().len() + 1, "{language:?}");
+        assert_eq!(rows[0], crate::lang::category(bimcraft_core::schedule::MULTI, true), "{language:?}");
+        assert!(
+            rows[1..].windows(2).all(|w| crate::lang::sort_key(&w[0]) <= crate::lang::sort_key(&w[1])),
+            "{language:?} is not alphabetical: {rows:?}"
+        );
+
+        // The dialog's first category after Multi-Category is the one that order names.
+        press(&mut h, crate::lang::t("View"));
+        press(&mut h, crate::lang::t("Schedules"));
+        press(&mut h, crate::lang::t("Schedule/Quantities…"));
+        assert!(h.get_all_by_role_and_label(Role::Button, &rows[1]).next().is_some(), "{language:?} {}", rows[1]);
+    }
+}
+
+/// A label whose words each start with a capital and whose other letters are lower case. Words are
+/// split at spaces and hyphens; the category labels have no lowercase particles of their own.
+fn is_title_case(name: &str) -> bool {
+    let words: Vec<&str> = name.split([' ', '-']).filter(|w| !w.is_empty()).collect();
+    !words.is_empty()
+        && words.iter().all(|word| {
+            let mut chars = word.chars();
+            chars.next().is_some_and(char::is_uppercase) && chars.all(|c| !c.is_alphabetic() || c.is_lowercase())
+        })
+}
+
+#[test]
+fn every_schedule_category_name_is_title_case() {
+    use crate::lang::{Lang, category, set};
+    set(Lang::English);
+    for key in std::iter::once(bimcraft_core::schedule::MULTI).chain(bimcraft_core::schedule::categories()) {
+        for several in [false, true] {
+            let name = category(key, several);
+            assert!(is_title_case(&name), "{key} (several: {several}): {name:?}");
+        }
+    }
+}
+
+#[test]
+fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
+    use crate::lang::{Lang, category, set};
+    for language in Lang::ALL {
+        if language.is_chinese() {
+            continue; // Hanzi has no case.
+        }
+        set(language);
+        for key in std::iter::once(bimcraft_core::schedule::MULTI).chain(bimcraft_core::schedule::categories()) {
+            for several in [false, true] {
+                let name = category(key, several);
+                assert!(name.chars().next().is_some_and(char::is_uppercase), "{language:?} {key}: {name:?} starts in lower case");
+            }
+        }
+    }
+    set(Lang::English);
+}
+
+#[test]
+fn the_core_category_list_keeps_the_models_order_and_keys() {
+    let categories = bimcraft_core::schedule::categories();
+    assert_eq!(categories.len(), 35);
+    assert_eq!(categories.first().copied(), Some("propertyline"));
+    assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
+    assert!(categories.iter().all(|key| key.chars().all(|c| !c.is_uppercase())));
+}
+
+#[test]
+fn the_first_category_of_the_sorted_list_still_names_its_schedule() {
+    let mut h = app(BOX);
+    press(&mut h, "View");
+    press(&mut h, "Schedules");
+    press(&mut h, "Schedule/Quantities…");
+    pick(&mut h, Role::Button, "Beams");
+    let named = {
+        use egui_kittest::kittest::NodeT;
+        h.get_by_role_and_label(Role::TextInput, "Name:").accesskit_node().value()
+    };
+    assert_eq!(named.as_deref(), Some("Beam Schedule"));
+    press(&mut h, "OK");
+    assert_eq!(ids(&h, "schedule").len(), 1);
 }
 
 #[test]
