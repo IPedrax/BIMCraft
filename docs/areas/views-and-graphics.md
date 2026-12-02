@@ -65,6 +65,32 @@ would: a compound element's layer lines, an opening's jambs and glass, a stair's
 holds only the categories set apart from `styles::default_of` (which draws as before: cut pen 10, seen pen 4). What's next on this
 foundation: annotation categories' object styles and subcategories, viewports as windows onto their views, and printing.
 
+**Technical standards.** A project follows a built-in standard (NBR, ISO, ANSI, EU, JIS: `standards.rs`,
+`TechnicalStandard`), one of its own (`Model.standards`, a `StandardDefinition`), or none, which means ISO. A built-in standard is
+a preset of the code and is read-only in a project: its line weights, object styles, sheet margins and title block, and the level
+heads and spot elevations it owns (`level_types`, `spot_elevation_types`, the types of `elevation_types.rs`) can only be changed in
+a copy of the project's. `custom_standard` makes that copy (`like` a built-in or another copy of the project's), and Duplicate starts
+it from what the project draws now (`from_project`), so switching to it changes no drawing. Its own copy is edited whole: name, region,
+references, description, projection, default units, sheet margins, pens, object styles, dimension style, and its own level heads and
+spot elevations; the generic commands (`line_weights`, `object_styles`, `level_type`, `spot_elevation_type`) write to both the project
+and the active copy. Applying a standard (`standard {set}`) copies its values into the project by `adapt_line_weights`,
+`adapt_object_styles`, `adapt_units` and `adapt_annotation_types` (the last on by default, and in `adapt_all`). In the desktop,
+`adapt_annotation_types` and `adopt_dimension_types` are one switch, Adopt Dimension & Annotations. `adopt_dimension_types`
+is a setting kept with the project: on, the standard's dimension type (`NBR – Standard`, `ISO – Standard`, …; every setting a
+project dimension type has, and its own name) is put in the project, every dimension already drawn takes it, a new dimension takes
+it by default, the adopted level head and spot elevation (`NBR – Level Head`, `NBR – Spot Elevation`, …) go in and every level and
+spot elevation takes them, and any other dimension, level or spot type is refused with a message saying to change the standard or
+turn adoption off; off, the types are the project's again. A standard of the project's is named after itself as it is made, so its
+three types never write over another standard's. Sheet margins are read from the active definition at drawing time
+(`Model::standard_margins`), so a copy's own margins are its
+sheets'. A project's values that differ from its standard are shown (`Model::standard_differs`) and are never repaired on opening.
+Projection, and the parts of dimension style a project type has no field for (text in a line break), remain descriptive in this
+version; the terminator, witness gap and overshoot and text height make the type. A standard of the project's is a library entry
+(`Kind::Standard`), so it travels with the project and a template and is named by GUID in a file; the old `"standard": "nbr"` reads
+as the built-in one, and FORMAT does not change. A standard of the project's may be written as a `.bimstd` file (`custom_standard_export`)
+and read back with `custom_standard_import`, which adds it as a standard of the project's (or replaces one of the same name) and may
+make it the project's at once (`set`). The file is that standard's JSON, not the project's.
+
 Doors > Opening and Windows > Opening (`dooropening`, `windowopening`, rows of `graphics::SUBCATEGORIES`) are what Revit draws a
 door's swing and a window's opening lines in: a family symbol names its subcategory (`subcategory: "Opening"`, the English name,
 checked against its category's by `Family::check`), and a door of the project's own type draws its swing there too. The starter
@@ -1244,3 +1270,21 @@ about `about`, and `reset`.
   view's own underlay isn't drawn in it; a change
   to another level still makes it again (a revision check on what the source shows would spare that).
 
+## Elevation labels, types and signs
+
+A spot elevation reads its height through `Model::elevation_text`, and a level's label through `Model::level_elevation_text`;
+both end in `dims::signed`, so the project's `Model::signs` (Manage > Project Units, the `units` command's `signs`) decides one
+sign everywhere. With none, a spot elevation is `+3.600` at zero `±0.000` and a level label unsigned; with one, `positive`
+writes `+` or nothing before a positive value and `zero` writes `±` or nothing at zero, rounding first. The settings are in the
+project because the printed drawing depends on them.
+
+A label's units and places are its type's: `SpotElevationType` and `LevelType` (`crate::elevation_types`, the
+`spot_elevation_type` and `level_type` commands). `units` is the type's own or the project's, and `decimals` is the type's own or
+the project's precision. A type may therefore read metres to three places while the plans are in millimetres, and a spot
+elevation now keeps the project's precision: with `units m, decimals 3` it prints `+3.600`, not `+3.60`. The sign stays a
+project setting; a type has no field for it.
+
+The type also draws the marker: a spot elevation's filled triangle, none or a rectangle (`symbol`, `symbol_size`), and a
+level's open triangle, circle or none, with `show_name` for its name over the line and its height below. A rectangle
+symbol puts the text itself in a rectangular frame on the shelf, as Ukrainian drawings mark a level. Edits of both are in Type
+Properties (`leveltypes.rs`), opened by Edit Type in Properties or the Project Browser.

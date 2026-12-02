@@ -557,11 +557,22 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
         Kind::ReinforcementPreset => one(&mut to.reinforcement, Some(&from.reinforcement), name),
         Kind::DimensionType => one(&mut to.dimension_types, Some(&from.dimension_types), name),
         Kind::SpotCoordinateType => one(&mut to.spot_coordinate_types, Some(&from.spot_coordinate_types), name),
+        Kind::SpotElevationType => one(&mut to.spot_elevation_types, Some(&from.spot_elevation_types), name),
+        Kind::LevelType => one(&mut to.level_types, Some(&from.level_types), name),
         Kind::GridType => one(&mut to.grid_types, Some(&from.grid_types), name),
         Kind::Voltage => one(&mut to.voltages, Some(&from.voltages), name),
         Kind::DistributionSystem => one(&mut to.distribution_systems, Some(&from.distribution_systems), name),
         Kind::WireType => one(&mut to.wire_types, Some(&from.wire_types), name),
         Kind::TitleBlock => one(&mut to.title_blocks, Some(&from.title_blocks), name),
+        Kind::Standard => match from.standards.get(name.0) {
+            Some(definition) => {
+                let mut definition = definition.clone();
+                definition.name = name.1.to_string();
+                to.standards.insert(name.1.to_string(), definition);
+                true
+            }
+            None => false,
+        },
         Kind::PrintSet => one(&mut to.print_sets, Some(&from.print_sets), name),
         Kind::PublishSet => one(&mut to.publish_sets, Some(&from.publish_sets), name),
         Kind::Dictionary => one(&mut to.dictionaries, Some(&from.dictionaries), name),

@@ -59,6 +59,10 @@ pub enum Kind {
     DimensionType,
     /// A spot coordinate type: how a spot coordinate draws and reads.
     SpotCoordinateType,
+    /// A spot elevation type: how a spot elevation's label reads and draws.
+    SpotElevationType,
+    /// A level type: how a level's label reads and draws.
+    LevelType,
     /// A grid type, which says how a grid draws and letters its name.
     GridType,
     /// A voltage the electrical settings define, with the band a device may read within.
@@ -69,6 +73,8 @@ pub enum Kind {
     WireType,
     /// A title block a sheet may be drawn with.
     TitleBlock,
+    /// A technical standard of the project's own.
+    Standard,
     /// A dictionary project parameters came from.
     Dictionary,
     /// A location: one position of the building in the shared coordinates.
@@ -112,11 +118,14 @@ impl Kind {
             Kind::ReinforcementPreset => "reinforcement preset".into(),
             Kind::DimensionType => "dimension type".into(),
             Kind::SpotCoordinateType => "spot coordinate type".into(),
+            Kind::SpotElevationType => "spot elevation type".into(),
+            Kind::LevelType => "level type".into(),
             Kind::GridType => "grid type".into(),
             Kind::Voltage => "voltage".into(),
             Kind::DistributionSystem => "distribution system".into(),
             Kind::WireType => "wire type".into(),
             Kind::TitleBlock => "title block".into(),
+            Kind::Standard => "technical standard".into(),
             Kind::Dictionary => "parameter dictionary".into(),
             Kind::Location => ui_msg!("location").into(),
             Kind::CoordinatePoint => "coordinate point".into(),
@@ -154,11 +163,14 @@ impl Kind {
             "reinforcement-preset" => Kind::ReinforcementPreset,
             "dimension-type" => Kind::DimensionType,
             "spot-coordinate-type" => Kind::SpotCoordinateType,
+            "spot-elevation-type" => Kind::SpotElevationType,
+            "level-type" => Kind::LevelType,
             "grid-type" => Kind::GridType,
             "voltage" => Kind::Voltage,
             "distribution-system" => Kind::DistributionSystem,
             "wire-type" => Kind::WireType,
             "title-block" => Kind::TitleBlock,
+            "standard" => Kind::Standard,
             "location" => Kind::Location,
             "coordinate-point" => Kind::CoordinatePoint,
             "print-set" => Kind::PrintSet,
@@ -196,11 +208,14 @@ impl fmt::Display for Kind {
             Kind::ReinforcementPreset => f.write_str("reinforcement-preset"),
             Kind::DimensionType => f.write_str("dimension-type"),
             Kind::SpotCoordinateType => f.write_str("spot-coordinate-type"),
+            Kind::SpotElevationType => f.write_str("spot-elevation-type"),
+            Kind::LevelType => f.write_str("level-type"),
             Kind::GridType => f.write_str("grid-type"),
             Kind::Voltage => f.write_str("voltage"),
             Kind::DistributionSystem => f.write_str("distribution-system"),
             Kind::WireType => f.write_str("wire-type"),
             Kind::TitleBlock => f.write_str("title-block"),
+            Kind::Standard => f.write_str("standard"),
             Kind::Dictionary => f.write_str("dictionary"),
             Kind::Location => f.write_str("location"),
             Kind::CoordinatePoint => f.write_str("coordinate-point"),
@@ -895,11 +910,14 @@ impl Model {
         add(Kind::ReinforcementPreset, &mut self.reinforcement.keys());
         add(Kind::DimensionType, &mut self.dimension_types.keys());
         add(Kind::SpotCoordinateType, &mut self.spot_coordinate_types.keys());
+        add(Kind::SpotElevationType, &mut self.spot_elevation_types.keys());
+        add(Kind::LevelType, &mut self.level_types.keys());
         add(Kind::GridType, &mut self.grid_types.keys());
         add(Kind::Voltage, &mut self.voltages.keys());
         add(Kind::DistributionSystem, &mut self.distribution_systems.keys());
         add(Kind::WireType, &mut self.wire_types.keys());
         add(Kind::TitleBlock, &mut self.title_blocks.keys());
+        add(Kind::Standard, &mut self.standards.keys());
         add(Kind::Location, &mut std::iter::once(&self.coordinates.active).chain(self.coordinates.sites.keys()));
         let points = crate::coordinates::Point::ALL.map(|p| p.name().to_string());
         add(Kind::CoordinatePoint, &mut points.iter());
@@ -1631,7 +1649,12 @@ impl crate::model::Element {
             Element::Sheet(sh) if !sh.title_block.is_empty() && !sh.has_no_title_block() => f(&Kind::TitleBlock, &mut sh.title_block),
             Element::Spot(sp) => {
                 if let Some(t) = &mut sp.type_name {
-                    f(&Kind::SpotCoordinateType, t);
+                    f(if sp.coordinate { &Kind::SpotCoordinateType } else { &Kind::SpotElevationType }, t);
+                }
+            }
+            Element::Level(l) => {
+                if let Some(t) = &mut l.type_name {
+                    f(&Kind::LevelType, t);
                 }
             }
             Element::Schedule(sc) => {
@@ -1662,6 +1685,24 @@ impl crate::model::Element {
                 }
             }
         }
+    }
+}
+
+/// Each key of `map` is a name of a library entry of `kind`: each is given to `f`, which may put another in its place.
+fn rekey_names<T>(map: &mut BTreeMap<String, T>, kind: &Kind, f: &mut dyn FnMut(&Kind, &mut String)) {
+    let keys: Vec<String> = map.keys().cloned().collect();
+    let mut moved = Vec::new();
+    for key in keys {
+        let mut name = key.clone();
+        f(kind, &mut name);
+        if name != key
+            && let Some(value) = map.remove(&key)
+        {
+            moved.push((name, value));
+        }
+    }
+    for (name, value) in moved {
+        map.insert(name, value);
     }
 }
 
@@ -1766,6 +1807,16 @@ impl Model {
             for v in d.voltages_mut() {
                 f(&Kind::Voltage, v);
             }
+        }
+        if let Some(crate::standards::StandardRef::Custom(name)) = &mut self.standard {
+            f(&Kind::Standard, name);
+        }
+        for definition in self.standards.values_mut() {
+            if let Some(custom) = definition.base.as_mut().and_then(|base| base.custom.as_mut()) {
+                f(&Kind::Standard, custom);
+            }
+            rekey_names(&mut definition.level_heads, &Kind::LevelType, f);
+            rekey_names(&mut definition.spot_elevations, &Kind::SpotElevationType, f);
         }
     }
 

@@ -40,6 +40,10 @@ impl GridTypeDialog {
             if self.t.line_pattern.is_none() {
                 o.insert("line_pattern".into(), Value::Null);
             }
+            // A false is left out when the type is serialized; send it, or unchecking it would change nothing.
+            for (k, v) in [("bold", self.t.bold), ("italic", self.t.italic), ("underline", self.t.underline)] {
+                o.insert(k.into(), json!(v));
+            }
         }
         p
     }
@@ -66,7 +70,8 @@ impl BimApp {
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let r = Modal::new(UiId::new("grid-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
-                asked = typeprops::head(ui, "grid-type", &tf("System Family: {}", &[t("Grid")]), &names, &d.name, &mut d.naming, true);
+                asked =
+                    typeprops::head(ui, "grid-type", &tf("System Family: {}", &[t("Grid")]), &names, &d.name, &mut d.naming, true, true);
                 let below = typeprops::foot_height(ui, d.error.is_some());
                 typeprops::table(ui, "grid-type", below, |tb| {
                     tb.group("Graphics");

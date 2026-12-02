@@ -63,6 +63,7 @@ pub mod icons;
 mod image_grips;
 mod inquiry;
 pub mod lang;
+mod leveltypes;
 mod linestyles;
 mod lineweights;
 mod links;
@@ -86,6 +87,7 @@ mod plugins;
 mod popup;
 mod presets;
 pub mod project_templates;
+mod project_units;
 mod projectinfo;
 mod properties;
 mod purge;
@@ -760,6 +762,9 @@ pub struct BimApp {
     /// never in a drawing that is printed or exported.
     show_origin: bool,
     show_view_name: bool,
+    /// Show units in values (File > Settings > Units): a dimensional value reads `12.34 m²` rather than `12.34`. The user's,
+    /// kept in the settings file and never in the project.
+    pub(crate) show_units: bool,
     ribbon_bottom: Pos2,
     /// The Compact layout (File > Settings): the bars and palettes flush to the edges, not floating cards.
     compact: bool,
@@ -973,6 +978,10 @@ pub struct BimApp {
     dimension_type_dialog: Option<dimtypes::DimensionTypeDialog>,
     /// Spot Coordinate Type Properties, while it's open.
     spot_type_dialog: Option<spots::SpotTypeDialog>,
+    /// Spot Elevation Type Properties, while it's open.
+    spot_elevation_type_dialog: Option<leveltypes::SpotElevationTypeDialog>,
+    /// Level Type Properties, while it's open.
+    level_type_dialog: Option<leveltypes::LevelTypeDialog>,
     /// The spot coordinate whose leader's end is being dragged.
     spot_grip: Option<Id>,
     /// The selected image's corner being dragged: the image, and which corner.
@@ -1086,7 +1095,6 @@ pub struct BimApp {
     pub shortcut_presets: Vec<shortcuts::ShortcutPreset>,
     /// The preset the current set came from: `builtin:<code>` or a user's name.
     pub active_shortcut_preset: Option<String>,
-    open_units: bool,
     /// Where the Options Bar was drawn last frame, for a view's navigation bar to keep clear of it (nothing when it isn't there).
     options_rect: Rect,
     canvas: canvas::Canvas,
@@ -1163,6 +1171,7 @@ pub struct BimApp {
     /// Manage > Annotation Settings > Halftone/Underlay, while open.
     halftone_dialog: Option<halftone::HalftoneDialog>,
     project_info_dialog: Option<projectinfo::ProjectInfoDialog>,
+    project_units: Option<project_units::ProjectUnitsDialog>,
     /// Structure > Reinforce, while open, and what was typed in it for each kind of host.
     reinforce_dialog: Option<reinforce::ReinforceDialog>,
     steel_dialog: Option<steel::SteelDialog>,
@@ -1922,6 +1931,7 @@ impl BimApp {
             drag_on_selection: false,
             show_origin: true,
             show_view_name: true,
+            show_units: true,
             ribbon_bottom: Pos2::ZERO,
             settings_page: None,
             find: None,
@@ -2039,6 +2049,8 @@ impl BimApp {
             text_type_dialog: None,
             dimension_type_dialog: None,
             spot_type_dialog: None,
+            spot_elevation_type_dialog: None,
+            level_type_dialog: None,
             spot_grip: None,
             image_grip: None,
             pdf_page_box: None,
@@ -2100,7 +2112,6 @@ impl BimApp {
             show_snaps: false,
             snap_once: None,
             measured: None,
-            open_units: false,
             options_rect: Rect::NOTHING,
             canvas: canvas::Canvas::default(),
             bench: None,
@@ -2150,6 +2161,7 @@ impl BimApp {
             view_range_dialog: None,
             halftone_dialog: None,
             project_info_dialog: None,
+            project_units: None,
             reinforce_dialog: None,
             steel_dialog: None,
             detail_dialog: None,
@@ -2569,6 +2581,10 @@ impl BimApp {
         self.poll_plugins(&ctx);
         self.poll_autosave(&ctx);
         self.fly_frame(&ctx);
+        // Technical Standards closes on Escape before any field or list can take the key: the panel never saves on it.
+        if self.standards_dialog.is_some() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            self.standards_dialog = None;
+        }
         self.keys(&ctx);
         self.family_keys(&ctx);
         self.os_requests(&ctx);
@@ -2888,6 +2904,8 @@ impl BimApp {
             || self.text_type_dialog.is_some()
             || self.dimension_type_dialog.is_some()
             || self.spot_type_dialog.is_some()
+            || self.spot_elevation_type_dialog.is_some()
+            || self.level_type_dialog.is_some()
             || self.curtain_editor.is_some()
             || self.go_to_view.is_some()
             || !self.curtain_asking.is_empty()
@@ -2906,6 +2924,7 @@ impl BimApp {
             || self.view_range_dialog.is_some()
             || self.halftone_dialog.is_some()
             || self.project_info_dialog.is_some()
+            || self.project_units.is_some()
             || self.reinforce_dialog.is_some()
             || self.steel_dialog.is_some()
             || self.detail_dialog.is_some()
@@ -4613,6 +4632,7 @@ impl BimApp {
         fresh.cut_fills_3d = self.cut_fills_3d;
         (fresh.select_by_face, fresh.drag_on_selection) = (self.select_by_face, self.drag_on_selection);
         (fresh.show_origin, fresh.show_view_name) = (self.show_origin, self.show_view_name);
+        fresh.show_units = self.show_units;
         fresh.shortcuts = std::mem::take(&mut self.shortcuts);
         crate::shortcuts::publish(&fresh.shortcuts);
         (fresh.light_canvas, fresh.scheme, fresh.accent) = (self.light_canvas, self.scheme, self.accent);
@@ -6017,29 +6037,12 @@ impl BimApp {
                 if stacked_button(ui, Icon::Snaps, "Snaps", self.show_snaps, tip).clicked() {
                     self.show_snaps = true;
                 }
-                let now = self.session.model.units;
-                let tip = tf("Project Units (UN): how lengths show and read; now {}", &[&t(now.label()).to_lowercase()]);
-                let r = stacked_button(ui, Icon::Units, msg!("Project Units"), false, &tip);
-                let asked = self.open_units;
-                let places = self.session.model.decimals_shown();
-                let opened = ribbon::choices(ui, &r, asked, |ui| {
-                    for u in Units::ALL {
-                        if ui.selectable_label(u == now, t(u.label())).clicked() {
-                            self.run("units", json!({"length": u.name()}));
-                        }
-                    }
-                    // The places lengths show, each as it writes a metre; inches and feet-inches show sixteenths.
-                    if let Some(range) = now.decimals() {
-                        ui.separator();
-                        ui.weak(t("Decimal places"));
-                        for d in range {
-                            if ui.selectable_label(Some(d) == places, now.with_unit_to(1000.0, Some(d))).clicked() {
-                                self.run("units", json!({"decimals": d}));
-                            }
-                        }
-                    }
-                });
-                self.open_units &= !opened;
+                let tip = msg!(
+                    "Project Units (UN): the units, rounding and places each kind of value is shown in: lengths, areas, volumes, angles, slopes, mass density, time and speed"
+                );
+                if stacked_button(ui, Icon::Units, msg!("Project Units"), self.project_units.is_some(), tip).clicked() {
+                    self.open_project_units();
+                }
             });
             let tip = msg!("Keyboard Shortcuts (KS): customize, edit, and load shortcut keys");
             if big_button(ui, Icon::Keyboard, "Shortcuts", self.show_shortcuts, tip).clicked() {
@@ -7759,9 +7762,22 @@ impl BimApp {
                     ui.label(RichText::new(tf("No rows yet: the {} is empty.", &[&name.to_lowercase()])).color(pal().muted));
                 }
                 Ok(table) => {
-                    let (units, decimals) = (self.session.model.units, self.session.model.decimals);
+                    let (units, decimals, signs) =
+                        (self.session.model.units, self.session.model.decimals, self.session.model.signs.clone());
+                    let show_units = self.show_units;
                     let said = |c: &schedule::Column, v: &Value| {
-                        let text = schedule::shown_to(units, decimals, c.kind, v);
+                        let text = schedule::shown_style(
+                            schedule::Show {
+                                units,
+                                display: &self.session.model.display,
+                                decimals,
+                                show_units,
+                                signs: signs.clone(),
+                                rounding: self.session.model.rounding,
+                            },
+                            c.kind,
+                            v,
+                        );
                         if v.is_boolean() { t(&text).to_string() } else { text }
                     };
                     // A row is highlighted while what it lists is selected; a click on it picks that.
@@ -7777,7 +7793,10 @@ impl BimApp {
                         Grid::new(("schedule", &sc.name)).with_row_color(row_color).spacing(vec2(28.0, 6.0)).show(ui, |ui| {
                             for c in &table.columns {
                                 let heading = schedule::Column { heading: t(&c.heading).to_string(), kind: c.kind };
-                                ui.label(RichText::new(schedule::heading(units, &heading)).strong());
+                                ui.label(
+                                    RichText::new(schedule::heading_shown(units, &self.session.model.display, show_units, &heading))
+                                        .strong(),
+                                );
                             }
                             ui.end_row();
                             for ((row, ids), &selected) in table.rows.iter().zip(&table.ids).zip(&selected) {
@@ -7859,6 +7878,8 @@ impl BimApp {
         self.text_type_window(ctx);
         self.dimension_type_window(ctx);
         self.spot_type_window(ctx);
+        self.spot_elevation_type_window(ctx);
+        self.level_type_window(ctx);
         self.curtain_editor_window(ctx);
         self.go_to_view_window(ctx);
         self.curtain_message(ctx);
@@ -7903,6 +7924,7 @@ impl BimApp {
             self.preset_editor = None;
         }
         self.settings_window(ctx);
+        self.project_units_window(ctx);
         self.preset_editor_window(ctx);
         self.new_project_window(ctx);
         self.plugins_window(ctx);

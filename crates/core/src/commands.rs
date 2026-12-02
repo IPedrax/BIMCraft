@@ -360,10 +360,11 @@ other_files(
         "level",
         ui_msg!("Level"),
         &["LL"],
-        "{elevation, name?, extent?: [[x,y],[x,y]], elevation_base?: base|survey} a level at an elevation in mm (internal); \
+        "{elevation, name?, type?, extent?: [[x,y],[x,y]], elevation_base?: base|survey} a level at an elevation in mm (internal); \
          `extent`, the rectangle in plan its plane stretches over (south-west corner, then north-east), where sections, \
          elevations and the 3D view show it (without one, the model's, a metre past it); `elevation_base`, what its head shows \
-         its elevation from: the Project Base Point (the default) or the Survey Point, the shared coordinates",
+         its elevation from: the Project Base Point (the default) or the Survey Point, the shared coordinates; `type`, the \
+         level type its label draws in (`level_type`; the default without one). The reply gives `type` and `elevation_text`",
         level,
     )
     .menu("Architecture > Level"),
@@ -1557,10 +1558,11 @@ other_files(
         "spot",
         ui_msg!("Spot Elevation"),
         &["EL"],
-        "{at: [x, y], view?, host?, origin?: base|survey} a spot elevation: in a level's plan (the lowest by default), the \
+        "{at: [x, y], view?, host?, origin?: base|survey, type?} a spot elevation: in a level's plan (the lowest by default), the \
          height of the top of what stands on the level at `at` (or of `host`), following it; in a section or an elevation, \
          of its point `at`, along and up. It reads from `origin`: the Project Base Point (the default) or the Survey Point, \
-         the shared elevation",
+         the shared elevation, and is lettered in its type `type` (`spot_elevation_type`; the default without one); the reply \
+         gives `text`, its label",
         spot,
     ),
     edit(
@@ -1596,6 +1598,33 @@ other_files(
          Survey Point`. `rename` renames it, its spot coordinates following; `delete` takes it away while none is of it. \
          Without `name`, it lists every type",
         spot_coordinate_type,
+    ),
+    edit(
+        "spot_elevation_type",
+        ui_msg!("Spot Elevation Types"),
+        &[],
+        "{name?, like?, rename?, delete?: true, …values} a spot elevation type of the project's: `units` (mm, cm, m, in, ft, \
+         ft-in; null for the project's), `decimals` (0 to 6; null for the project's precision; not in inches or feet and \
+         inches), `symbol` none|triangle|rectangle (rectangle puts the label in a rectangular frame, as Ukrainian \
+         drawings mark a level), `symbol_size` (5), and its text's `font` (BIMCraft Lettering), `text_size` (2.0), `bold`, \
+         `italic`, `underline`, `width_factor` (1) and `text_color`. A new one starts as `like` says, else as the default. A \
+         project starts with `Spot Elevation`. `rename` renames it, its spot elevations following; `delete` takes it away \
+         while none is of it. Without `name`, it lists every type and the system's fonts. Under a built-in technical standard \
+         its spot elevation types are read-only: `custom_standard` makes a copy",
+        spot_elevation_type,
+    ),
+    edit(
+        "level_type",
+        ui_msg!("Level Types"),
+        &[],
+        "{name?, like?, rename?, delete?: true, …values} a level type of the project's: `units` (mm, cm, m, in, ft, ft-in; \
+         null for the project's), `decimals` (0 to 6; null for the project's precision; not in inches or feet and inches), \
+         `show_name` (true), `symbol` none|triangle|circle, `symbol_size` (5), and its text's `font` (BIMCraft Lettering), \
+         `text_size` (2.0), `bold`, `italic`, `underline`, `width_factor` (1) and `text_color`. A new one starts as `like` says, else as \
+         the default. A project starts with `Level Head`. `rename` renames it, its levels following; `delete` takes it away \
+         while no level is of it. Without `name`, it lists every type and the system's fonts. Under a built-in technical \
+         standard its level types are read-only: `custom_standard` makes a copy",
+        level_type,
     ),
     edit(
         "spot_slope",
@@ -2986,7 +3015,8 @@ other_files(
          gives the 16 pens that dimensions, tags, text, grids, levels and marks draw in, at any scale. Each width is 0.01 to \
          20 mm; pen 0 is always a hairline. `reset` goes back to what a project in its units starts with (the model's pens \
          wider at finer scales; at 1 : 100, pen 4 is 0.18 mm and pen 10 0.35 mm). Without any, it says what they are, each \
-         scale named as the project's units name it, and `own` whether the project has set them",
+         scale named as the project's units name it, and `own` whether the project has set them. Under a built-in technical \
+         standard they are read-only: `custom_standard` makes a copy where they are the project's to change",
         line_weights,
     )
     .menu("Manage > Line Weights"),
@@ -3012,7 +3042,8 @@ other_files(
          wall's layers, a door's jambs, a stair's walk line. `reset` goes back to what a project starts with (cut pen 10 and \
          seen pen 4; a door's and a window's cut 6, a railing seen 6, a mass 4 both). Without either, it says each model \
          category's, `own` whether the project has set it apart. A door's and a window's subcategory `dooropening` and \
-         `windowopening` (the swing, the opening lines) are rows too, drawing in their category's pens until given their own",
+         `windowopening` (the swing, the opening lines) are rows too, drawing in their category's pens until given their own. Under \
+         a built-in technical standard the categories it names are read-only: `custom_standard` makes a copy",
         object_styles,
     )
     .menu("Manage > Object Styles"),
@@ -3020,14 +3051,24 @@ other_files(
         "units",
         ui_msg!("Project Units"),
         &["UN"],
-        "{length?: mm|cm|m|in|ft|ft-in, decimals?: 0..5|null} how drawings, schedules and the desktop show lengths, and read typed ones: \
+        "{length?: mm|cm|m|in|ft|ft-in, decimals?: 0..5|null, rounding?: 1..6|null, signs?: {positive: always|never, zero: signed|plain, suffix?: true|false, text?: string}|null, area?: mm2|cm2|m2|in2|ft2|null, volume?: mm3|cm3|m3|in3|ft3|null, slope?: deg|percent|null, mass_density?: kg-m3|lb-ft3|null, time?: s|min|h|null, speed?: m-s|km-h|ft-s|mph|null, currency?: string|null} how drawings, schedules and the desktop show lengths, and read typed ones: \
          millimetres, centimetres, metres, fractional inches, decimal feet, or feet and fractional inches (to 1/16\"); areas \
          in m², or ft² with inches and feet. The model, and every command, keep millimetres. `decimals` is how many places \
-         after the point lengths show, in what the project's units allow: metres and feet 2 to 5, centimetres 1 to 4, \
+         after the point lengths show, in what the project's units allow: metres and feet 0 to 5, centimetres 0 to 4, \
          millimetres 0 to 3 (so 3 mm in metres can show as 0.003, not 0.00); null, or the fewest, is what drawings have always \
-         shown (metres 2, centimetres 1, millimetres 0, feet 2). Inches and feet-inches show sixteenths and take none. It is kept \
-         with the project, and starts again at its fewest when `length` changes and no `decimals` comes with it. Typed lengths \
-         are read exactly whatever it is. Says `length` and `decimals` (the places shown, null for inches and feet-inches)",
+         shown (metres 2, centimetres 1, millimetres 0, feet 2). Inches and feet-inches show fractions of an inch: 0 is a whole inch, 4 a sixteenth. It is kept \
+         with the project, and starts again at its fewest when `length` changes and no `decimals` comes with it. `rounding` rounds \
+         before that: 1 to the nearest 10, 2 to 100, 3 to 1000 in the project's units (`10`, `100`, `1000`); null, not. Typed \
+         lengths are read exactly whatever it is. `signs` is the sign of positives (`always` puts `+` before it) and of zero \
+         (`signed` writes `±`); `suffix` puts the sign after the number, and `text` stands outside it, as Dutch \
+         elevations write P+3000 before the number and 3000+P after it; absent leaves it, null resets it to what each kind of value has always shown. `area`, `volume`, \
+         `slope`, `mass_density`, `time` and `speed` set each kind's own unit (`area` mm2, cm2, m2, in2 or ft2; `volume` mm3, \
+         cm3, m3, in3 or ft3; `slope` deg or percent; `mass_density` kg-m3 or lb-ft3; `time` s, min or h; `speed` m-s, km-h, \
+         ft-s or mph); `currency` is the symbol money is shown in; absent leaves one, null resets it to what the length units \
+         imply. `format` sets one kind's own format: {quantity: length|area|volume|angle|slope|mass_density|time|speed|currency, \
+         show_units?, positive?: always|never, zero?: signed|plain, suffix?, text?, suppress_trailing_zeros?, suppress_zero_feet?, digit_grouping?, \
+         suppress_spaces?, symbol?}; null leaves a value. Says `length`, `decimals` (the places shown, null for inches and feet-inches), \
+         `rounding`, `signs` (null when each kind keeps its own) and `display` (the other kinds' units and formats)",
         units,
     )
     .menu("Manage > Project Units"),
@@ -3075,14 +3116,56 @@ other_files(
     )
     .menu("Manage > Project Language"),
     edit(
+        "custom_standard",
+        ui_msg!("Custom Technical Standard"),
+        &[],
+        "{name?, like?, from_project?, set?, rename?, delete?: true, …fields} a technical standard of the project's own, which is \
+         editable where a built-in one (NBR, ISO, ANSI, EU, JIS) is read-only. Without `name`, it lists the project's standards and the \
+         built-ins. A new one starts from `like` (a built-in code or one of the project's, ISO when none) and takes the fields given: \
+         `region`, `governing_body`, `references`, `description`, `projection` (FirstAngle|ThirdAngle, or first|third), `default_units`, `sheets` (paper size: \
+         {left, top, right, bottom, title_width, title_height, folding_marks}), `line_weights`, `object_styles`, `dimension_style`, \
+         `dimension_type_name`, `dimension_type` (every setting of a project dimension type), `level_heads`, \
+         `level_type_name`, `spot_elevations`, `spot_type_name`. A new one names its dimension, level head and spot elevation after \
+         itself (… – Standard, … – Level Head, … – Spot Elevation). `from_project: true` starts it with the project's current pens, \
+         object styles and types, \
+         so switching to it changes no drawing. `set: true` makes it the project's standard and applies it. `rename` renames it, \
+         everything that names it following; `delete` takes it away while the project doesn't follow it and no standard is based on it. \
+         Editing the project's active standard writes its pens, styles and types back into both the standard and the project",
+        custom_standard,
+    )
+    .menu("Manage > Technical Standards"),
+    other_files(
+        "custom_standard_export",
+        ui_msg!("Export Standard"),
+        "{name, path} writes a technical standard of the project's as a .bimstd file (JSON), to share or open in another project",
+        custom_standard_export,
+        Files::Write,
+    )
+    .menu("Manage > Technical Standards"),
+    edit_files(
+        "custom_standard_import",
+        ui_msg!("Import Standard"),
+        &[],
+        "{path, name?, set?, replace?} reads a .bimstd file into the project as a technical standard of its own: `name` renames \
+         it, `replace: true` writes over one of the same name, and `set: true` makes it the project's standard and applies it",
+        custom_standard_import,
+        Files::Read,
+    )
+    .menu("Manage > Technical Standards"),
+    edit(
         "standard",
         ui_msg!("Technical Standards"),
         &[],
-        "{set?: nbr|iso|ansi|eu|jis, adapt_all?: bool, adapt_line_weights?: bool, adapt_object_styles?: bool, adapt_units?: bool} configures the project's technical standard (NBR, ISO, ANSI, EU, JIS) \
-         and adapts line weights (pens), sheet layouts, object styles, and dimensioning conventions. \
-         NBR includes NBR 16861, NBR 16752, NBR 17006, NBR 17067, NBR 17068, and NBR 6492. \
-         The numbers each standard sets (margins, folds, pens, per-category pens) came with the contribution that added them and \
-         have not been checked against the standards named. Without `set`, reports the current standard and available standards",
+        "{set?: nbr|iso|ansi|eu|jis|<one of the project's>, adapt_all?: bool, adapt_line_weights?: bool, \
+         adapt_object_styles?: bool, adapt_units?: bool, adapt_annotation_types?: bool, adopt_dimension_types?: bool} configures the project's technical standard \
+         (NBR, ISO, ANSI, EU, JIS, or one of its own: `custom_standard` makes and edits those) and adapts line weights (pens), sheet \
+         layouts, object styles, annotation types and units. A built-in standard is read-only in a project: its pens, object styles, \
+         sheet margins and annotation types change only in a copy of the project's. `adopt_dimension_types` keeps the standard's \
+         dimension type in the project, gives it to every dimension already drawn and refuses another type while it is on; it keeps \
+         its state unless given, so `standard {set}` alone changes no dimension. NBR includes NBR 16861, NBR 16752, NBR 17006, \
+         NBR 17067, NBR 17068, and NBR 6492. The numbers each standard sets came with the contribution that added them and have not \
+         been checked against the standards named. Without `set`, reports the current standard, whether it is read-only and where the \
+         project differs from it, and the available standards",
         standard,
     )
     .menu("Manage > Technical Standards"),
@@ -5109,6 +5192,11 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         }
         Element::Spot(sp) => {
             extra.insert("elevation".into(), json!(m.spot_reads(sp).map(hundredth)));
+            extra.insert("text".into(), json!(m.elevation_text(sp)));
+            extra.insert(
+                "type".into(),
+                json!(sp.type_name.clone().or_else(|| crate::elevation_types::default_spot_type(&m.spot_elevation_types).cloned())),
+            );
             extra.insert("level".into(), json!(m.level_of(e)));
         }
         Element::Link(l) => {
@@ -5119,6 +5207,11 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Level(l) => {
             extra.insert("computation_height".into(), json!(l.computation_height));
             extra.insert("elevation_shown".into(), json!(hundredth(m.level_shown(l))));
+            extra.insert("elevation_text".into(), json!(m.level_elevation_text(l)));
+            extra.insert(
+                "type".into(),
+                json!(l.type_name.clone().or_else(|| crate::elevation_types::default_level_type(&m.level_types).cloned())),
+            );
         }
         Element::Dimension3D(d) => {
             extra.insert("length".into(), json!(hundredth(crate::dims3d::length(d))));
@@ -10270,8 +10363,17 @@ fn level(s: &mut Session, p: &Value) -> R {
         },
     };
     let elevation_base = origin_param(c, p)?;
-    let id = s.model_mut().insert(Element::Level(Level { extent, elevation_base, ..Level::new(name.clone(), elevation) }));
-    Ok(json!({"id": id, "name": name}))
+    let type_name = match name_param(c, p, "type")? {
+        Some(t) if m.level_types.contains_key(&t) => Some(t),
+        Some(t) => return Err(bad(c, format!("there's no level type `{t}`; `level_type` lists them"))),
+        None if m.adopt_dimension_types => m.adopted_level_type_name(),
+        None => None,
+    };
+    let level = Level { extent, elevation_base, type_name, ..Level::new(name.clone(), elevation) };
+    let text = m.level_elevation_text(&level);
+    let type_name = level.type_name.clone().or_else(|| crate::elevation_types::default_level_type(&m.level_types).cloned());
+    let id = s.model_mut().insert(Element::Level(level));
+    Ok(json!({"id": id, "name": name, "type": type_name, "elevation_text": text}))
 }
 
 /// A scan brought in from a file, or one the project holds, placed: its middle on `at` and its foot on the level, or where the
@@ -14058,7 +14160,7 @@ fn dimension_3d(s: &mut Session, p: &Value) -> R {
     let at = point3_req(c, p, "at")?;
     let type_name = match string(c, p, "type")? {
         Some(t) => t,
-        None => crate::dims::default_type(&m.dimension_types, DimKind::Aligned).cloned().unwrap_or_default(),
+        None => m.dimension_type_for_new(DimKind::Aligned),
     };
     let view = match view {
         Some(v) => v,
@@ -14112,7 +14214,7 @@ fn dimension(s: &mut Session, p: &Value) -> R {
     }
     let type_name = match name_param(c, p, "type")? {
         Some(t) => t,
-        None => crate::dims::default_type(&m.dimension_types, kind).cloned().unwrap_or_default(),
+        None => m.dimension_type_for_new(kind),
     };
     let text = |key: &str| string(c, p, key).map(Option::unwrap_or_default);
     let d = Dimension {
@@ -14627,6 +14729,22 @@ fn dimension_type(s: &mut Session, p: &Value) -> R {
     let Some(name) = name_param(c, p, "name")? else {
         return Ok(json!({"types": s.model.dimension_types, "fonts": crate::text::families()}));
     };
+    if s.model.adopt_dimension_types {
+        let exists = s.model.dimension_types.contains_key(&name);
+        let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
+        if writes {
+            let standard = s.model.standard_dimension_type_name();
+            return Err(bad(
+                c,
+                format!(
+                    "the project adopts the dimension type of the technical standard `{}` (`{standard}`): a dimension type can't be \
+                     changed while Adopt Dimension & Annotations is on. Change the standard (`custom_standard` for one of the \
+                     project's), or turn it off: `standard {{\"adopt_dimension_types\": false}}`",
+                    s.model.standard().short_name()
+                ),
+            ));
+        }
+    }
     let m = s.model_mut();
     if flag(c, p, "delete")? {
         if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::Dimension(d) if d.type_name == name)) {
@@ -14772,11 +14890,21 @@ fn spot(s: &mut Session, p: &Value) -> R {
         })?)),
         (None, None) => None,
     };
-    let sp = Spot { host, origin: origin_param(c, p)?, ..Spot::new(m.guid(view), at) };
+    let type_name = match name_param(c, p, "type")? {
+        Some(t) if m.spot_elevation_types.contains_key(&t) => Some(t),
+        Some(t) => {
+            return Err(bad(c, format!("there's no spot elevation type `{t}`; `spot_elevation_type` lists them")));
+        }
+        None if m.adopt_dimension_types => m.adopted_spot_type_name(),
+        None => None,
+    };
+    let sp = Spot { host, origin: origin_param(c, p)?, type_name, ..Spot::new(m.guid(view), at) };
     let elevation = m.spot_reads(&sp).map(hundredth);
+    let text = m.elevation_text(&sp);
+    let type_name = sp.type_name.clone().or_else(|| crate::elevation_types::default_spot_type(&m.spot_elevation_types).cloned());
     let host = host.and_then(|h| m.elements.id(h));
     let id = s.model_mut().insert(Element::Spot(sp));
-    Ok(json!({"id": id, "elevation": elevation, "host": host}))
+    Ok(json!({"id": id, "elevation": elevation, "text": text, "type": type_name, "host": host}))
 }
 
 /// Where point `at`, at height `z`, stands in the active location's shared coordinates, as `shared_east`, `shared_north` and
@@ -14971,6 +15099,172 @@ fn spot_coordinate_type(s: &mut Session, p: &Value) -> R {
         m.spot_coordinate_types.insert(name.clone(), t.clone());
     }
     Ok(json!({"name": name, "type": t}))
+}
+
+fn spot_elevation_type(s: &mut Session, p: &Value) -> R {
+    use crate::elevation_types::SpotElevationType;
+    let c = "spot_elevation_type";
+    let Some(name) = name_param(c, p, "name")? else {
+        let m = &s.model;
+        let definition = m.standard_definition();
+        let owned: Vec<&String> = definition.spot_elevations.keys().filter(|n| m.spot_elevation_types.contains_key(*n)).collect();
+        return Ok(json!({"types": m.spot_elevation_types, "fonts": crate::text::families(), "owned": owned}));
+    };
+    let exists = s.model.spot_elevation_types.contains_key(&name);
+    let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
+    if writes && s.model.adopt_dimension_types {
+        let wanted = s.model.adopted_spot_type_name().unwrap_or_default();
+        return Err(bad(c, adopted_type_lock(&s.model, "spot elevation type", &wanted)));
+    }
+    if writes && s.model.standard_locked() {
+        return Err(bad(c, standard_types_lock(&s.model)));
+    }
+    let m = s.model_mut();
+    if flag(c, p, "delete")? {
+        if let Some((id, _)) = m
+            .elements
+            .iter()
+            .find(|(_, e)| matches!(e, Element::Spot(sp) if !sp.coordinate && sp.type_name.as_deref() == Some(name.as_str())))
+        {
+            return Err(bad(c, format!("spot elevation {id} is of `{name}`; give it another type first")));
+        }
+        if m.spot_elevation_types.remove(&name).is_none() {
+            return Err(bad(c, format!("there's no spot elevation type `{name}`")));
+        }
+        m.standard_spot_type_changed(&name, None);
+        return Ok(json!({"deleted": name}));
+    }
+    let t = match (m.spot_elevation_types.get(&name), name_param(c, p, "like")?) {
+        (Some(t), _) => t.clone(),
+        (None, Some(like)) => m
+            .spot_elevation_types
+            .get(&like)
+            .cloned()
+            .ok_or_else(|| bad(c, format!("there's no spot elevation type `{like}` to start from")))?,
+        (None, None) => SpotElevationType::default(),
+    };
+    let mut v = serde_json::to_value(&t).map_err(|e| bad(c, e.to_string()))?;
+    let mut font = None;
+    if let Some(o) = v.as_object_mut() {
+        for (key, value) in p.as_object().into_iter().flatten() {
+            match key.as_str() {
+                "name" | "like" | "rename" | "delete" => {}
+                "font" => font = name_param(c, p, "font")?,
+                "text_color" if !value.is_null() => {
+                    let rgb =
+                        colour(value).ok_or_else(|| bad(c, format!("`{key}` is \"#rrggbb\" or [r, g, b], each 0 to 255, not {value}")))?;
+                    o.insert(key.clone(), json!(rgb));
+                }
+                _ => {
+                    o.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+    let mut t: SpotElevationType = serde_json::from_value(v).map_err(|e| bad(c, e.to_string()))?;
+    if let Some(f) = font.filter(|f| !f.trim().eq_ignore_ascii_case(t.font.trim())) {
+        t.font = crate::text::known(&f)
+            .ok_or_else(|| bad(c, format!("this system has no font `{f}`; `spot_elevation_type` without `name` lists them")))?;
+    }
+    let name = match name_param(c, p, "rename")? {
+        Some(to) if to != name => {
+            if m.spot_elevation_types.contains_key(&to) {
+                return Err(bad(c, format!("there's already a spot elevation type `{to}`")));
+            }
+            m.spot_elevation_types.remove(&name);
+            rename_entry(m, &LibKind::SpotElevationType, &name, &to);
+            to
+        }
+        _ => name,
+    };
+    t.check(&name).map_err(|e| bad(c, e))?;
+    if m.spot_elevation_types.get(&name) != Some(&t) {
+        m.spot_elevation_types.insert(name.clone(), t.clone());
+    }
+    m.standard_spot_type_changed(&name, Some(&t));
+    let owned = m.standard_definition().spot_elevations.contains_key(&name);
+    Ok(json!({"name": name, "type": t, "owned": owned}))
+}
+
+fn level_type(s: &mut Session, p: &Value) -> R {
+    use crate::elevation_types::LevelType;
+    let c = "level_type";
+    let Some(name) = name_param(c, p, "name")? else {
+        let m = &s.model;
+        let definition = m.standard_definition();
+        let owned: Vec<&String> = definition.level_heads.keys().filter(|n| m.level_types.contains_key(*n)).collect();
+        return Ok(json!({"types": m.level_types, "fonts": crate::text::families(), "owned": owned}));
+    };
+    let exists = s.model.level_types.contains_key(&name);
+    let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
+    if writes && s.model.adopt_dimension_types {
+        let wanted = s.model.adopted_level_type_name().unwrap_or_default();
+        return Err(bad(c, adopted_type_lock(&s.model, "level type", &wanted)));
+    }
+    if writes && s.model.standard_locked() {
+        return Err(bad(c, standard_types_lock(&s.model)));
+    }
+    let m = s.model_mut();
+    if flag(c, p, "delete")? {
+        if let Some((id, _)) =
+            m.elements.iter().find(|(_, e)| matches!(e, Element::Level(l) if l.type_name.as_deref() == Some(name.as_str())))
+        {
+            return Err(bad(c, format!("level {id} is of `{name}`; give it another type first")));
+        }
+        if m.level_types.remove(&name).is_none() {
+            return Err(bad(c, format!("there's no level type `{name}`")));
+        }
+        m.standard_level_type_changed(&name, None);
+        return Ok(json!({"deleted": name}));
+    }
+    let t = match (m.level_types.get(&name), name_param(c, p, "like")?) {
+        (Some(t), _) => t.clone(),
+        (None, Some(like)) => {
+            m.level_types.get(&like).cloned().ok_or_else(|| bad(c, format!("there's no level type `{like}` to start from")))?
+        }
+        (None, None) => LevelType::default(),
+    };
+    let mut v = serde_json::to_value(&t).map_err(|e| bad(c, e.to_string()))?;
+    let mut font = None;
+    if let Some(o) = v.as_object_mut() {
+        for (key, value) in p.as_object().into_iter().flatten() {
+            match key.as_str() {
+                "name" | "like" | "rename" | "delete" => {}
+                "font" => font = name_param(c, p, "font")?,
+                "text_color" if !value.is_null() => {
+                    let rgb =
+                        colour(value).ok_or_else(|| bad(c, format!("`{key}` is \"#rrggbb\" or [r, g, b], each 0 to 255, not {value}")))?;
+                    o.insert(key.clone(), json!(rgb));
+                }
+                _ => {
+                    o.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+    let mut t: LevelType = serde_json::from_value(v).map_err(|e| bad(c, e.to_string()))?;
+    if let Some(f) = font.filter(|f| !f.trim().eq_ignore_ascii_case(t.font.trim())) {
+        t.font = crate::text::known(&f)
+            .ok_or_else(|| bad(c, format!("this system has no font `{f}`; `level_type` without `name` lists them")))?;
+    }
+    let name = match name_param(c, p, "rename")? {
+        Some(to) if to != name => {
+            if m.level_types.contains_key(&to) {
+                return Err(bad(c, format!("there's already a level type `{to}`")));
+            }
+            m.level_types.remove(&name);
+            rename_entry(m, &LibKind::LevelType, &name, &to);
+            to
+        }
+        _ => name,
+    };
+    t.check(&name).map_err(|e| bad(c, e))?;
+    if m.level_types.get(&name) != Some(&t) {
+        m.level_types.insert(name.clone(), t.clone());
+    }
+    m.standard_level_type_changed(&name, Some(&t));
+    let owned = m.standard_definition().level_heads.contains_key(&name);
+    Ok(json!({"name": name, "type": t, "owned": owned}))
 }
 
 /// A spot slope: in a plan, how steeply the top of the floor or roof at `at` (or `host`) falls there, and which way.
@@ -23571,11 +23865,59 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
 
 // ---------- reading ----------
 
+/// Why a built-in standard refuses a change, and what the person can do instead.
+fn standard_lock(m: &Model, what: &str) -> String {
+    let std = m.standard();
+    format!(
+        "the project follows the built-in standard `{}`: its {what} are read-only. Make your own copy: `custom_standard {{name: \"{} — office\", like: \"{}\", from_project: true, set: true}}`",
+        std.short_name(),
+        std.short_name(),
+        std.code()
+    )
+}
+
+/// Why a built-in standard refuses a change to the level heads or spot elevations.
+fn standard_types_lock(m: &Model) -> String {
+    format!(
+        "the built-in standard `{}` owns the level heads and spot elevations: change them in your own copy of the standard",
+        m.standard().short_name()
+    )
+}
+
+/// Why adopting the standard's annotation types refuses a change to a type.
+fn adopted_type_lock(m: &Model, what: &str, wanted: &str) -> String {
+    format!(
+        "the project adopts the {what} of the technical standard `{}` (`{wanted}`): a {what} can't be changed while Adopt Dimension & \
+         Annotations is on. Change the standard (`custom_standard` for one of the project's), or turn it off: \
+         `standard {{\"adopt_dimension_types\": false}}`",
+        m.standard().short_name()
+    )
+}
+
 fn standard(s: &mut Session, p: &Value) -> R {
+    use crate::standards::{StandardRef, TechnicalStandard};
     let c = "standard";
-    if let Some(code) = string(c, p, "set")? {
-        let std = crate::standards::TechnicalStandard::from_code(&code)
-            .ok_or_else(|| bad(c, format!("`set` is nbr, iso, ansi, eu or jis, not `{code}`")))?;
+    only(
+        c,
+        p,
+        &[
+            "set",
+            "adapt_all",
+            "adapt_line_weights",
+            "adapt_object_styles",
+            "adapt_units",
+            "adapt_annotation_types",
+            "adopt_dimension_types",
+        ],
+    )?;
+    if let Some(name) = string(c, p, "set")? {
+        let reference = match TechnicalStandard::from_code(&name) {
+            Some(std) => StandardRef::Builtin(std),
+            None if s.model.standards.contains_key(&name) => StandardRef::Custom(name.clone()),
+            None => {
+                return Err(bad(c, format!("`set` is nbr, iso, ansi, eu, jis or the name of a standard of the project's, not `{name}`")));
+            }
+        };
         let flag = |key: &str, default: bool| -> Result<bool, String> {
             match p.get(key) {
                 None | Some(Value::Null) => Ok(default),
@@ -23586,29 +23928,361 @@ fn standard(s: &mut Session, p: &Value) -> R {
         let adapt_all = flag("adapt_all", true)?;
         let (lw, os, un) =
             (flag("adapt_line_weights", adapt_all)?, flag("adapt_object_styles", adapt_all)?, flag("adapt_units", adapt_all)?);
-        s.model_mut().apply_standard(std, lw, os, un);
+        let annotation = flag("adapt_annotation_types", adapt_all)?;
+        // Adopting the standard's dimension type is a project setting that outlives the command; it keeps its state unless
+        // the command says otherwise, so an older `standard {set}` still changes no dimension.
+        let dimensions = flag("adopt_dimension_types", s.model.adopt_dimension_types)?;
+        s.model_mut().apply_standard(reference, lw, os, un, annotation, dimensions);
     }
     let m = &s.model;
-    let std = m.standard();
+    let definition = m.standard_definition();
+    let differs = m.standard_differs();
+    let custom = matches!(m.standard, Some(StandardRef::Custom(_)));
     Ok(json!({
-        "standard": std.code(),
-        "name": std.name(),
-        "short_name": std.short_name(),
-        "region": std.region(),
-        "governing_body": std.governing_body(),
-        "references": std.reference_standards(),
-        "projection": std.projection_method().name(),
-        "default_units": std.default_units().name(),
-        "default_sheet_size": std.default_sheet_size(),
-        "all": crate::standards::TechnicalStandard::ALL.iter().map(|s| json!({
+        "standard": m.standard_code().unwrap_or("iso"),
+        "name": definition.name,
+        "custom": custom,
+        "based_on": serde_json::to_value(&definition.base).ok().unwrap_or(Value::Null),
+        "locked": m.standard_locked(),
+        "adopt_dimension_types": m.adopt_dimension_types,
+        "dimension_type": definition.standard_dimension().0,
+        "level_type": definition.adopted_level_head().map(|(name, _)| name.clone()),
+        "spot_type": definition.adopted_spot_elevation().map(|(name, _)| name.clone()),
+        "differs": {
+            "line_weights": differs.line_weights,
+            "object_styles": differs.object_styles,
+            "annotation_types": differs.annotation_types,
+        },
+        "short_name": m.standard().short_name(),
+        "region": definition.region,
+        "governing_body": definition.governing_body,
+        "description": definition.description,
+        "references": definition.references,
+        "projection": definition.projection.name(),
+        "default_units": definition.default_units.name(),
+        "default_sheet_size": m.standard().default_sheet_size(),
+        "all": TechnicalStandard::ALL.iter().map(|s| json!({
             "code": s.code(),
             "name": s.name(),
             "short_name": s.short_name(),
             "region": s.region(),
             "description": s.description(),
             "references": s.reference_standards(),
-        })).collect::<Vec<_>>()
+            "custom": false,
+        })).chain(m.standards.iter().map(|(name, d)| json!({
+            "code": name,
+            "name": d.name,
+            "short_name": d.name,
+            "region": d.region,
+            "description": d.description,
+            "references": d.references,
+            "custom": true,
+            "based_on": serde_json::to_value(&d.base).ok().unwrap_or(Value::Null),
+        }))).collect::<Vec<_>>()
     }))
+}
+
+fn custom_standard(s: &mut Session, p: &Value) -> R {
+    use crate::standards::{StandardBase, StandardRef, TechnicalStandard};
+    let c = "custom_standard";
+    let fields = [
+        "base",
+        "region",
+        "governing_body",
+        "references",
+        "description",
+        "projection",
+        "default_units",
+        "sheets",
+        "line_weights",
+        "object_styles",
+        "dimension_style",
+        "dimension_type_name",
+        "dimension_type",
+        "level_type_name",
+        "spot_type_name",
+        "level_heads",
+        "spot_elevations",
+    ];
+    let control = ["name", "like", "from_project", "set", "rename", "delete"];
+    only(c, p, &[&control[..], &fields[..]].concat())?;
+    let Some(name) = name_param(c, p, "name")? else {
+        let m = &s.model;
+        return Ok(json!({
+            "standards": m.standards.iter().map(|(name, d)| json!({
+                "name": name,
+                "base": serde_json::to_value(&d.base).ok().unwrap_or(Value::Null),
+                "region": d.region,
+                "description": d.description,
+                "custom": true,
+            })).collect::<Vec<_>>(),
+            "builtins": TechnicalStandard::ALL.iter().map(|std| json!({
+                "code": std.code(),
+                "name": std.name(),
+                "custom": false,
+            })).collect::<Vec<_>>(),
+            "active": m.standard_code(),
+        }));
+    };
+    let delete = flag(c, p, "delete")?;
+    let set = flag(c, p, "set")?;
+    let from_project = flag(c, p, "from_project")?;
+    let rename = name_param(c, p, "rename")?;
+    let like = name_param(c, p, "like")?;
+    let m = s.model_mut();
+    if delete {
+        if matches!(&m.standard, Some(StandardRef::Custom(active)) if active == &name) {
+            return Err(bad(c, format!("`{name}` is the project's standard; follow another before deleting it")));
+        }
+        if let Some((used, _)) = m.standards.iter().find(|(_, d)| d.base.as_ref().and_then(|b| b.custom.as_deref()) == Some(name.as_str()))
+        {
+            return Err(bad(c, format!("`{name}` is the standard `{used}` is based on; delete or base it another way first")));
+        }
+        if m.standards.remove(&name).is_none() {
+            return Err(bad(c, format!("there's no technical standard `{name}` of the project's")));
+        }
+        return Ok(json!({"deleted": name}));
+    }
+    if let Some(to) = rename {
+        if to == name {
+            return Ok(json!({"name": name}));
+        }
+        if TechnicalStandard::from_code(&to).is_some() {
+            return Err(bad(c, format!("`{to}` is a code or name of a built-in standard; name it another way")));
+        }
+        if m.standards.contains_key(&to) {
+            return Err(bad(c, format!("there's already a technical standard `{to}` in the project")));
+        }
+        let Some(mut definition) = m.standards.remove(&name) else {
+            return Err(bad(c, format!("there's no technical standard `{name}` of the project's")));
+        };
+        definition.name = to.clone();
+        m.standards.insert(to.clone(), definition.clone());
+        rename_entry(m, &LibKind::Standard, &name, &to);
+        return Ok(json!({"name": to, "standard": definition, "renamed": name}));
+    }
+    let creating = !m.standards.contains_key(&name);
+    if !creating && p.as_object().is_some_and(|o| o.keys().all(|k| k == "name")) {
+        let m = &*s.model;
+        let definition = m.standards.get(&name);
+        return Ok(json!({
+            "name": name,
+            "standard": definition,
+            "active": matches!(&m.standard, Some(StandardRef::Custom(active)) if active == &name),
+            "locked": m.standard_locked(),
+            "created": false,
+        }));
+    }
+    if creating {
+        if TechnicalStandard::from_code(&name).is_some() {
+            return Err(bad(c, format!("`{name}` is a code or name of a built-in standard; name it another way")));
+        }
+        if m.standards.len() >= crate::standards::MAX_STANDARDS {
+            return Err(bad(
+                c,
+                format!("the project has {} technical standards; it holds up to {}", m.standards.len(), crate::standards::MAX_STANDARDS),
+            ));
+        }
+    } else if like.is_some() {
+        return Err(bad(c, format!("`{name}` is a standard already; change its fields, not the one it starts from")));
+    }
+    let mut definition = if creating {
+        let (definition, base) = match like.as_deref() {
+            Some(like) => match TechnicalStandard::from_code(like) {
+                Some(std) => (std.definition().clone(), Some(StandardBase { builtin: Some(std), custom: None })),
+                None => match m.standards.get(like) {
+                    Some(d) => (d.clone(), Some(StandardBase { builtin: d.base_builtin(), custom: Some(like.to_string()) })),
+                    None => {
+                        return Err(bad(c, format!("there's no built-in technical standard or one of the project's called `{like}`")));
+                    }
+                },
+            },
+            None if from_project => {
+                let base = match &m.standard {
+                    Some(StandardRef::Custom(active)) => {
+                        Some(StandardBase { builtin: m.standard_definition().base_builtin(), custom: Some(active.clone()) })
+                    }
+                    Some(StandardRef::Builtin(std)) => Some(StandardBase { builtin: Some(*std), custom: None }),
+                    None => None,
+                };
+                (m.standard_definition().into_owned(), base)
+            }
+            None => (TechnicalStandard::Iso.definition().clone(), None),
+        };
+        let mut definition = definition;
+        definition.name = name.clone();
+        definition.base = base;
+        if from_project {
+            definition.line_weights = m.line_weights().into_owned();
+            // The categories the standard owns take the project's effective pens, the ones it starts with too, so editing any
+            // of them is kept by the copy.
+            let mut styles = definition.object_styles.clone();
+            for category in styles.keys().cloned().collect::<Vec<_>>() {
+                styles.insert(category.clone(), m.object_style(&category));
+            }
+            for category in m.object_styles.keys() {
+                styles.insert(category.clone(), m.object_style(category));
+            }
+            definition.object_styles = styles;
+            // A standard owns one level head and one spot elevation, the ones the project reads now.
+            let level = m
+                .adopt_dimension_types
+                .then(|| m.adopted_level_type_name())
+                .flatten()
+                .or_else(|| crate::elevation_types::default_level_type(&m.level_types).cloned());
+            definition.level_heads = level.and_then(|name| m.level_types.get(&name).cloned().map(|t| (name, t))).into_iter().collect();
+            let spot = m
+                .adopt_dimension_types
+                .then(|| m.adopted_spot_type_name())
+                .flatten()
+                .or_else(|| crate::elevation_types::default_spot_type(&m.spot_elevation_types).cloned());
+            definition.spot_elevations =
+                spot.and_then(|name| m.spot_elevation_types.get(&name).cloned().map(|t| (name, t))).into_iter().collect();
+        }
+        // Each preset owns types of its own, named after it, as its dimension type is: a copy never writes over another
+        // standard's level head or spot elevation.
+        definition.dimension_type_name = Some(format!("{name} – Standard"));
+        if let Some((old, value)) = definition.adopted_level_head().map(|(n, t)| (n.clone(), t.clone())) {
+            let new = format!("{name} – Level Head");
+            let adopted = if old != new && !definition.level_heads.contains_key(&new) {
+                definition.level_heads.remove(&old);
+                definition.level_heads.insert(new.clone(), value);
+                new
+            } else {
+                old
+            };
+            definition.level_type_name = Some(adopted);
+        }
+        if let Some((old, value)) = definition.adopted_spot_elevation().map(|(n, t)| (n.clone(), t.clone())) {
+            let new = format!("{name} – Spot Elevation");
+            let adopted = if old != new && !definition.spot_elevations.contains_key(&new) {
+                definition.spot_elevations.remove(&old);
+                definition.spot_elevations.insert(new.clone(), value);
+                new
+            } else {
+                old
+            };
+            definition.spot_type_name = Some(adopted);
+        }
+        // One level head and one spot elevation belong to the standard; other types of the project stay the project's.
+        if let Some((name, t)) = definition.adopted_level_head().map(|(name, t)| (name.clone(), t.clone())) {
+            definition.level_heads = BTreeMap::from([(name, t)]);
+        }
+        if let Some((name, t)) = definition.adopted_spot_elevation().map(|(name, t)| (name.clone(), t.clone())) {
+            definition.spot_elevations = BTreeMap::from([(name, t)]);
+        }
+        definition
+    } else {
+        let Some(definition) = m.standards.get(&name).cloned() else {
+            return Err(bad(c, format!("there's no technical standard `{name}` of the project's")));
+        };
+        if from_project {
+            return Err(bad(c, format!("`{name}` is a standard already; `from_project` starts a new one from the project")));
+        }
+        definition
+    };
+    let mut value = serde_json::to_value(&definition).map_err(|e| bad(c, e.to_string()))?;
+    if let Some(o) = value.as_object_mut() {
+        for (key, given) in p.as_object().into_iter().flatten() {
+            if !control.contains(&key.as_str()) {
+                o.insert(key.clone(), given.clone());
+            }
+        }
+    }
+    definition = serde_json::from_value(value).map_err(|e| bad(c, format!("its fields are those of a technical standard: {e}")))?;
+    definition.name = name.clone();
+    definition.check().map_err(|e| bad(c, e))?;
+    m.standards.insert(name.clone(), definition.clone());
+    let active = matches!(&m.standard, Some(StandardRef::Custom(active)) if active == &name);
+    let edits = p.as_object().is_some_and(|o| o.keys().any(|k| !control.contains(&k.as_str())));
+    if set || (active && edits) {
+        // A copy made from the project keeps the project's units: Duplicate changes no drawing.
+        let adapt_units = set && !from_project;
+        // Adopting dimension types is a project setting: editing a standard keeps it as it is.
+        let adopt = m.adopt_dimension_types;
+        m.apply_standard(StandardRef::Custom(name.clone()), true, true, adapt_units, true, adopt);
+    }
+    let m = &*s.model;
+    Ok(json!({
+        "name": name,
+        "standard": definition,
+        "active": matches!(&m.standard, Some(StandardRef::Custom(active)) if active == &name),
+        "locked": m.standard_locked(),
+        "created": creating,
+    }))
+}
+
+/// A standard as a `.bimstd` file holds it.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StandardFile {
+    format: String,
+    version: u32,
+    standard: crate::standards::StandardDefinition,
+}
+
+/// The most a `.bimstd` holds; a standard is bounded far below it.
+const MAX_STANDARD_FILE: usize = 4 << 20;
+
+fn custom_standard_export(s: &mut Session, p: &Value) -> R {
+    let c = "custom_standard_export";
+    only(c, p, &["name", "path"])?;
+    let name = name_param(c, p, "name")?.ok_or_else(|| bad(c, "`name`, a standard of the project's, is required"))?;
+    let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path`, the .bimstd file to write, is required"))?;
+    let definition =
+        s.model.standards.get(&name).cloned().ok_or_else(|| bad(c, format!("there's no technical standard `{name}` of the project's")))?;
+    let file = StandardFile { format: "bimcraft-standard".into(), version: 1, standard: definition };
+    let text = serde_json::to_string_pretty(&file).map_err(|e| bad(c, e.to_string()))?;
+    let path = crate::files::named(PathBuf::from(path), &[crate::files::STANDARD]);
+    std::fs::write(&path, text).map_err(|e| bad(c, format!("writing {}: {e}", path.display())))?;
+    Ok(json!({"name": name, "path": path.to_string_lossy()}))
+}
+
+fn custom_standard_import(s: &mut Session, p: &Value) -> R {
+    use crate::standards::{StandardRef, TechnicalStandard};
+    let c = "custom_standard_import";
+    only(c, p, &["path", "name", "set", "replace"])?;
+    let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path`, a .bimstd file, is required"))?;
+    let text = std::fs::read_to_string(&path).map_err(|e| bad(c, format!("reading {path}: {e}")))?;
+    if text.len() > MAX_STANDARD_FILE {
+        return Err(bad(c, format!("{path} is larger than a standard's file holds, {MAX_STANDARD_FILE} bytes")));
+    }
+    let value: Value = serde_json::from_str(&text).map_err(|e| bad(c, format!("{path} isn't a .bimstd file: {e}")))?;
+    let mut definition: crate::standards::StandardDefinition = if value.get("standard").is_some() {
+        let format = value.get("format").and_then(Value::as_str).unwrap_or_default();
+        if format != "bimcraft-standard" {
+            return Err(bad(c, format!("{path} isn't a BIMCraft standard file: its format is `{format}`")));
+        }
+        serde_json::from_value(value.get("standard").cloned().unwrap_or_default()).map_err(|e| bad(c, format!("{path}: {e}")))?
+    } else {
+        serde_json::from_value(value).map_err(|e| bad(c, format!("{path}: {e}")))?
+    };
+    let name = name_param(c, p, "name")?.unwrap_or_else(|| definition.name.clone());
+    if TechnicalStandard::from_code(&name).is_some() {
+        return Err(bad(c, format!("`{name}` is a code or name of a built-in standard; name it another way")));
+    }
+    let replace = flag(c, p, "replace")?;
+    let set = flag(c, p, "set")?;
+    let m = s.model_mut();
+    let existing = m.standards.contains_key(&name);
+    if existing && !replace {
+        return Err(bad(c, format!("there's already a technical standard `{name}`; give `name` or `replace: true`")));
+    }
+    if !existing && m.standards.len() >= crate::standards::MAX_STANDARDS {
+        return Err(bad(
+            c,
+            format!("the project has {} technical standards; it holds up to {}", m.standards.len(), crate::standards::MAX_STANDARDS),
+        ));
+    }
+    definition.name = name.clone();
+    definition.check().map_err(|e| bad(c, e))?;
+    m.standards.insert(name.clone(), definition);
+    if set {
+        let adopt = m.adopt_dimension_types;
+        m.apply_standard(StandardRef::Custom(name.clone()), true, true, false, true, adopt);
+    }
+    let m = &*s.model;
+    Ok(json!({"name": name, "imported": !existing, "replaced": existing, "set": m.standard_code() == Some(name.as_str())}))
 }
 
 fn building_code(s: &mut Session, p: &Value) -> R {
@@ -23809,7 +24483,25 @@ fn stair_check(s: &mut Session, p: &Value) -> R {
 
 fn units(s: &mut Session, p: &Value) -> R {
     let c = "units";
-    only(c, p, &["length", "decimals"])?;
+    only(
+        c,
+        p,
+        &[
+            "length",
+            "decimals",
+            "rounding",
+            "signs",
+            "area",
+            "volume",
+            "slope",
+            "mass_density",
+            "time",
+            "speed",
+            "currency",
+            "decimal_style",
+            "format",
+        ],
+    )?;
     let units = match string(c, p, "length")? {
         Some(name) => Units::from_name(&name).ok_or_else(|| bad(c, format!("`length` is mm, cm, m, in, ft or ft-in, not `{name}`")))?,
         None => s.model.units,
@@ -23835,19 +24527,282 @@ fn units(s: &mut Session, p: &Value) -> R {
                         range.start(),
                         range.end(),
                         units.name(),
-                        range.start()
+                        units.fewest().unwrap_or(*range.start())
                     ),
                 )
             })?;
             // The fewest are what none shows.
-            Some(d).filter(|d| d != range.start())
+            Some(d).filter(|d| Some(*d) != units.fewest())
         }
     };
-    if units != s.model.units || decimals != s.model.decimals {
-        let m = s.model_mut();
-        (m.units, m.decimals) = (units, decimals);
+    // How many places before the point lengths round to: absent leaves it (and a change of units takes it away), null
+    // resets it, 1, 2 or 3 round to the nearest 10, 100 or 1000.
+    let rounding = match p.get("rounding") {
+        None => s.model.rounding.filter(|_| units == s.model.units),
+        Some(Value::Null) => None,
+        Some(v) => {
+            let n = v
+                .as_u64()
+                .and_then(|n| u8::try_from(n).ok())
+                .filter(|n| (1..=6).contains(n))
+                .ok_or_else(|| bad(c, format!("`rounding` is 1, 2 or 3 (to the nearest 10, 100 or 1000) up to 6, or null, not {v}")))?;
+            Some(n)
+        }
+    };
+    // Absent leaves the signs as they are; null resets them to each kind of value's own.
+    let signs = match p.get("signs") {
+        None => s.model.signs.clone(),
+        Some(Value::Null) => None,
+        Some(v) => {
+            let positive = v
+                .get("positive")
+                .and_then(Value::as_str)
+                .ok_or_else(|| bad(c, "`signs` is {positive: always|never, zero: signed|plain}, or null"))?;
+            let zero = v
+                .get("zero")
+                .and_then(Value::as_str)
+                .ok_or_else(|| bad(c, "`signs` is {positive: always|never, zero: signed|plain}, or null"))?;
+            let mut signs = crate::dims::Signs::from_names(positive, zero).ok_or_else(|| {
+                bad(c, format!("`signs` is `positive` always or never and `zero` signed or plain, not `{positive}`, `{zero}`"))
+            })?;
+            match v.get("suffix") {
+                None => {}
+                Some(value) => {
+                    signs.suffix = value.as_bool().ok_or_else(|| bad(c, format!("`signs.suffix` is true or false, not {value}")))?;
+                }
+            }
+            match v.get("text") {
+                None | Some(Value::Null) => {}
+                Some(value) => {
+                    let text = value.as_str().ok_or_else(|| bad(c, format!("`signs.text` is text, not {value}")))?;
+                    let text = text.trim();
+                    if text.chars().count() > 12 || text.chars().any(char::is_control) {
+                        return Err(bad(c, "`signs.text` is one line of up to 12 characters"));
+                    }
+                    signs.text = (!text.is_empty()).then(|| text.to_string());
+                }
+            }
+            if v.as_object().is_some_and(|o| o.keys().any(|k| !matches!(k.as_str(), "positive" | "zero" | "suffix" | "text"))) {
+                return Err(bad(c, "`signs` holds `positive`, `zero`, `suffix` and `text` alone"));
+            }
+            Some(signs)
+        }
+    };
+    // The other kinds of value's units; absent leaves them, null resets them to what the length units imply.
+    let mut display = s.model.display.clone();
+    for key in ["area", "volume", "slope", "mass_density", "time", "speed"] {
+        match p.get(key) {
+            None => {}
+            Some(Value::Null) => match key {
+                "area" => display.area = None,
+                "volume" => display.volume = None,
+                "slope" => display.slope = None,
+                "mass_density" => display.mass_density = None,
+                "time" => display.time = None,
+                "speed" => display.speed = None,
+                _ => {}
+            },
+            Some(v) => {
+                let named = v.as_str().ok_or_else(|| bad(c, format!("`{key}` is a unit's name, or null, not {v}")))?;
+                match key {
+                    "area" => {
+                        display.area = Some(
+                            crate::units::AreaUnit::from_name(named)
+                                .ok_or_else(|| bad(c, format!("`area` is mm2, cm2, m2, in2 or ft2, not `{named}`")))?,
+                        )
+                    }
+                    "volume" => {
+                        display.volume = Some(
+                            crate::units::VolumeUnit::from_name(named)
+                                .ok_or_else(|| bad(c, format!("`volume` is mm3, cm3, m3, in3 or ft3, not `{named}`")))?,
+                        )
+                    }
+                    "slope" => {
+                        display.slope = Some(
+                            crate::units::SlopeUnit::from_name(named)
+                                .ok_or_else(|| bad(c, format!("`slope` is deg or percent, not `{named}`")))?,
+                        )
+                    }
+                    "mass_density" => {
+                        display.mass_density = Some(
+                            crate::units::MassDensityUnit::from_name(named)
+                                .ok_or_else(|| bad(c, format!("`mass_density` is kg-m3 or lb-ft3, not `{named}`")))?,
+                        )
+                    }
+                    "time" => {
+                        display.time = Some(
+                            crate::units::TimeUnit::from_name(named)
+                                .ok_or_else(|| bad(c, format!("`time` is s, min or h, not `{named}`")))?,
+                        )
+                    }
+                    "speed" => {
+                        display.speed = Some(
+                            crate::units::SpeedUnit::from_name(named)
+                                .ok_or_else(|| bad(c, format!("`speed` is m-s, km-h, ft-s or mph, not `{named}`")))?,
+                        )
+                    }
+                    _ => return Err(bad(c, format!("`{key}` is not a unit"))),
+                }
+            }
+        }
     }
-    Ok(json!({"length": s.model.units.name(), "decimals": s.model.decimals_shown()}))
+    match p.get("currency") {
+        None => {}
+        Some(Value::Null) => display.currency = None,
+        Some(v) => {
+            let symbol = v.as_str().ok_or_else(|| bad(c, format!("`currency` is a symbol such as `$`, or null, not {v}")))?;
+            if symbol.chars().count() > 8 {
+                return Err(bad(c, "`currency` is a symbol of up to 8 characters"));
+            }
+            display.currency = Some(symbol.to_string());
+        }
+    }
+    match p.get("decimal_style") {
+        None => {}
+        Some(Value::Null) => display.decimal_style = crate::units::DecimalStyle::default(),
+        Some(v) => {
+            let name = v.as_str().ok_or_else(|| bad(c, format!("`decimal_style` is a name such as `dot-comma`, not {v}")))?;
+            display.decimal_style = crate::units::DecimalStyle::from_name(name)
+                .ok_or_else(|| bad(c, format!("`decimal_style` is dot-comma, comma-dot, space-dot or none-dot, not `{name}`")))?;
+        }
+    }
+    if let Some(v) = p.get("format") {
+        let object = v
+            .as_object()
+            .ok_or_else(|| bad(c, "`format` is {quantity: length|area|volume|angle|slope|mass_density|time|speed|currency, …}"))?;
+        let quantity = object.get("quantity").and_then(Value::as_str).and_then(crate::units::Quantity::from_name).ok_or_else(|| {
+            bad(c, "`format` names `quantity`: length, area, volume, angle, slope, mass_density, time, speed or currency")
+        })?;
+        let o = display.options_mut(quantity);
+        for key in [
+            "show_units",
+            "positive",
+            "zero",
+            "suppress_trailing_zeros",
+            "suppress_zero_feet",
+            "digit_grouping",
+            "suppress_spaces",
+            "rounding",
+            "decimals",
+            "symbol",
+            "suffix",
+            "text",
+        ] {
+            let Some(value) = object.get(key) else { continue };
+            match key {
+                "show_units" => {
+                    o.show_units = match value {
+                        Value::Null => None,
+                        v => Some(v.as_bool().ok_or_else(|| bad(c, format!("`format.show_units` is true or false, not {v}")))?),
+                    }
+                }
+                "positive" => {
+                    o.positive = match value {
+                        Value::Null => None,
+                        v => Some(
+                            crate::dims::PositiveSign::from_name(
+                                v.as_str().ok_or_else(|| bad(c, format!("`format.positive` is always or never, not {v}")))?,
+                            )
+                            .ok_or_else(|| bad(c, format!("`format.positive` is always or never, not {v}")))?,
+                        ),
+                    }
+                }
+                "zero" => {
+                    o.zero = match value {
+                        Value::Null => None,
+                        v => Some(
+                            crate::dims::ZeroSign::from_name(
+                                v.as_str().ok_or_else(|| bad(c, format!("`format.zero` is signed or plain, not {v}")))?,
+                            )
+                            .ok_or_else(|| bad(c, format!("`format.zero` is signed or plain, not {v}")))?,
+                        ),
+                    }
+                }
+                "rounding" => {
+                    o.rounding = match value {
+                        Value::Null => None,
+                        v => Some(
+                            v.as_u64()
+                                .and_then(|n| u8::try_from(n).ok())
+                                .filter(|n| (1..=6).contains(n))
+                                .ok_or_else(|| bad(c, format!("`format.rounding` is 1 to 6 (before the point), or null, not {v}")))?,
+                        ),
+                    }
+                }
+                "decimals" => {
+                    o.decimals = match value {
+                        Value::Null => None,
+                        v => Some(
+                            v.as_u64()
+                                .and_then(|n| u8::try_from(n).ok())
+                                .filter(|n| *n <= 6)
+                                .ok_or_else(|| bad(c, format!("`format.decimals` is 0 to 6, or null, not {v}")))?,
+                        ),
+                    }
+                }
+                "symbol" => {
+                    o.symbol = match value {
+                        Value::Null => None,
+                        v => {
+                            let t = v.as_str().ok_or_else(|| bad(c, format!("`format.symbol` is text, not {v}")))?;
+                            if t.chars().count() > 12 || t.contains(['\n', '\r']) {
+                                return Err(bad(c, "`format.symbol` is one line of up to 12 characters"));
+                            }
+                            Some(t.to_string())
+                        }
+                    }
+                }
+                "suffix" => {
+                    o.suffix = match value {
+                        Value::Null => false,
+                        v => v.as_bool().ok_or_else(|| bad(c, format!("`format.suffix` is true or false, not {v}")))?,
+                    }
+                }
+                "text" => {
+                    o.text = match value {
+                        Value::Null => None,
+                        v => {
+                            let t = v.as_str().ok_or_else(|| bad(c, format!("`format.text` is text, not {v}")))?;
+                            let t = t.trim();
+                            if t.chars().count() > 12 || t.chars().any(char::is_control) {
+                                return Err(bad(c, "`format.text` is one line of up to 12 characters"));
+                            }
+                            (!t.is_empty()).then(|| t.to_string())
+                        }
+                    }
+                }
+                _ => {
+                    let on = value.as_bool().ok_or_else(|| bad(c, format!("`format.{key}` is true or false, not {value}")))?;
+                    match key {
+                        "suppress_trailing_zeros" => o.suppress_trailing_zeros = on,
+                        "suppress_zero_feet" => o.suppress_zero_feet = on,
+                        "digit_grouping" => o.digit_grouping = on,
+                        "suppress_spaces" => o.suppress_spaces = on,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        if o == &crate::units::FormatOptions::default() {
+            display.formats.remove(quantity.name());
+        }
+    }
+    if units != s.model.units
+        || decimals != s.model.decimals
+        || rounding != s.model.rounding
+        || signs != s.model.signs
+        || display != s.model.display
+    {
+        let m = s.model_mut();
+        (m.units, m.decimals, m.rounding, m.signs, m.display) = (units, decimals, rounding, signs, display);
+    }
+    Ok(json!({
+        "length": s.model.units.name(),
+        "decimals": s.model.decimals_shown(),
+        "rounding": s.model.rounding,
+        "signs": s.model.signs.clone(),
+        "display": s.model.display,
+    }))
 }
 
 fn halftone(s: &mut Session, p: &Value) -> R {
@@ -24518,10 +25473,15 @@ fn line_weights(s: &mut Session, p: &Value) -> R {
         Some(Value::Bool(b)) => *b,
         Some(v) => return Err(bad(c, format!("`reset` is true or false, not {v}"))),
     };
+    let mutating = reset || !absent(p.get("model")) || !absent(p.get("annotation"));
+    if mutating && s.model.standard_locked() {
+        return Err(bad(c, standard_lock(&s.model, "line weights")));
+    }
     if reset {
         if s.model.line_weights.is_some() {
             s.model_mut().line_weights = None;
         }
+        s.model_mut().standard_line_weights_changed();
     } else if !absent(p.get("model")) || !absent(p.get("annotation")) {
         let mut lw = s.model.line_weights().into_owned();
         if let Some(v) = p.get("model").filter(|v| !v.is_null()) {
@@ -24536,6 +25496,7 @@ fn line_weights(s: &mut Session, p: &Value) -> R {
         lw.check().map_err(|e| bad(c, e))?;
         if s.model.line_weights.as_ref() != Some(&lw) {
             s.model_mut().line_weights = Some(lw);
+            s.model_mut().standard_line_weights_changed();
         }
     }
     let m = &s.model;
@@ -24546,26 +25507,50 @@ fn line_weights(s: &mut Session, p: &Value) -> R {
 }
 
 fn object_styles(s: &mut Session, p: &Value) -> R {
+    /// What a category is given: a pen or both.
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Given {
+        projection: Option<crate::pen::Pen>,
+        cut: Option<crate::pen::Pen>,
+    }
     let c = "object_styles";
     let reset = match p.get("reset") {
         None | Some(Value::Null) => false,
         Some(Value::Bool(b)) => *b,
         Some(v) => return Err(bad(c, format!("`reset` is true or false, not {v}"))),
     };
+    let given: Option<BTreeMap<String, Given>> = match p.get("categories").filter(|v| !v.is_null()) {
+        Some(v) => Some(
+            serde_json::from_value(v.clone())
+                .map_err(|e| bad(c, format!("`categories` is {{category: {{projection?: pen, cut?: pen}}, …}}: {e}")))?,
+        ),
+        None => None,
+    };
+    if s.model.standard_locked() {
+        if reset {
+            return Err(bad(c, standard_lock(&s.model, "object styles")));
+        }
+        if let Some(given) = &given {
+            let definition = s.model.standard_definition();
+            if let Some(category) = given.keys().find(|category| definition.object_styles.contains_key(*category)) {
+                return Err(bad(
+                    c,
+                    format!(
+                        "the built-in standard `{}` owns the object style of `{category}`: change it in your own copy of the standard",
+                        s.model.standard().short_name()
+                    ),
+                ));
+            }
+        }
+    }
     if reset {
         if !s.model.object_styles.is_empty() {
             s.model_mut().object_styles.clear();
         }
-    } else if let Some(v) = p.get("categories").filter(|v| !v.is_null()) {
-        /// What a category is given: a pen or both.
-        #[derive(serde::Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Given {
-            projection: Option<crate::pen::Pen>,
-            cut: Option<crate::pen::Pen>,
-        }
-        let given: BTreeMap<String, Given> = serde_json::from_value(v.clone())
-            .map_err(|e| bad(c, format!("`categories` is {{category: {{projection?: pen, cut?: pen}}, …}}: {e}")))?;
+        s.model_mut().standard_object_styles_reset();
+    } else if let Some(given) = given {
+        let touched: Vec<String> = given.keys().cloned().collect();
         let mut styles = s.model.object_styles.clone();
         // `component` first: the family categories given with it are given on top of it, in whatever order they came.
         let mut given: Vec<(String, Given)> = given.into_iter().collect();
@@ -24584,6 +25569,11 @@ fn object_styles(s: &mut Session, p: &Value) -> R {
         }
         if styles != s.model.object_styles {
             s.model_mut().object_styles = styles;
+            let model = s.model_mut();
+            for category in touched {
+                let style = model.object_styles.get(&category).copied();
+                model.standard_object_style_changed(&category, style);
+            }
         }
     }
     let m = &s.model;
@@ -24618,7 +25608,7 @@ fn inspect(s: &mut Session, p: &Value) -> R {
     let panel_schedules: Vec<Value> =
         m.elements.iter().filter(|(_, e)| matches!(e, Element::PanelSchedule(_))).map(|(id, _)| element_json(m, *id)).collect();
     let mut out = json!({
-        "name": m.name, "units": "mm", "project_units": m.units.name(), "room_area": m.room_area.name(), "language": m.language.code(), "standard": m.standard().code(), "path": s.path, "levels": levels,
+        "name": m.name, "units": "mm", "project_units": m.units.name(), "room_area": m.room_area.name(), "language": m.language.code(), "standard": m.standard_code().unwrap_or("iso"), "custom": matches!(m.standard, Some(crate::standards::StandardRef::Custom(_))), "adopt_dimension_types": m.adopt_dimension_types, "path": s.path, "levels": levels,
         "counts": counts,
         "warnings": warnings,
         "circuits": circuits, "demand_factors": m.demand_factors, "panel_schedules": panel_schedules,

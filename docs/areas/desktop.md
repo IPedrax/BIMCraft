@@ -771,6 +771,27 @@ fill pattern's families are open they share the room with the list, half each. L
 note at the least window and asks that every button lie inside it. The room is worked out from the heights of the rows, not measured after layout, so a label that wraps
 in a language with long words can take a row or two more than it reserved: the dialog then scrolls a little instead of fitting exactly.
 
+Manage > Technical Standards (`standards.rs`) shows a built-in standard (NBR, ISO, ANSI, EU, JIS) as a preset that is read-only: its
+tabs say what it sets, the badge says `Built-in — read-only`, and Duplicate… makes a copy of the project's, either from the preset or
+from what the project draws now (Start from the project's current settings), and switches to it. A standard of the project's is
+edited in the same tabs: Overview (region, governing body, references, description, projection, default units), Line Weights, Sheets &
+Margins, Object Styles, and Dimensions & Annotations, with Save, Rename and Delete. A banner says when the project's values differ from
+the standard and offers Save as my standard (a copy of the drawing) or Adopt the standard. Line Weights, Object Styles, and the Spot
+Elevation and Level Type Properties dialogs follow the same rule: under a built-in standard their fields are read-only and a
+Duplicate Standard… button makes the copy; under one of the project's they edit it. Project units are never locked. The dialog applies a
+standard with Adapt Line Weights, Adapt Object Styles and Adapt Project Units (on by default), as one
+undo step; changing the standard's fields saves into the project too. Adopt Dimension & Annotations is kept with the project: on, the
+standard's dimension type is written into the project, every dimension already drawn takes it, a new one takes it by default, its
+adopted level head and spot elevation come in and every level and spot elevation takes them, and Properties refuses another
+dimension, level or spot type with a message saying to change the standard or turn it off; off, they are the project's again.
+The Dimensions & Annotations tab edits the standard's dimension type with every setting a project dimension type has (and its
+name), its adopted level head and spot elevation (and their names), each in a collapsible list, with a preview of the numbers each
+draws. A standard owns one level head and one spot elevation: only that type is shown and edited here; other types of the project
+stay the project's. The previews show a negative, a zero and a positive value. With the preset selector focused, Up and Down walk the presets
+without changing the open tab; Escape closes the dialog and drops its unsaved edits, as Cancel does. Delete on the active standard
+first switches to the one it is based on, then deletes it; a standard another is based on is still refused. Import… reads a
+`.bimstd` file into the project as a standard of the project's and makes it active; Export… writes the selected one out.
+
 The window is on one project, the `uid` of the model it was built on (`BimApp::project`): a model of another `uid` in the session's place (a script's or an embedder's
 New or Open; the control port turns an agent's away, `bridge::REFUSED`) starts the window over (`reopened`), so a sketch or a dialog's draft of the old project cannot be
 finished into the new one, and gives the new project a recovery copy of its own (`autosave_document`). The replaced project's own recovery copy is not asked about: it stays until the new project's first snapshot is written and is deleted then (`select_destination` retires it, `cleanup_retired_autosaves` removes it), where the old code wrote the new project over it; File > New asks about unsaved changes first and then retires the copy at once, and a copy found on disk and not yet answered (a candidate in the Recover dialog) is never deleted this way. Hover and selection are drawn in the canvas's palette, not the interface's (`canvas_pal`): on a light canvas inside a dark interface the dark palette's
@@ -839,6 +860,11 @@ filled; its tooltip says what it does. The Type Selector's list is as
 wide as the selector, a long name cut short and whole in its tooltip; wall types show their layers by share and material
 (`layer_bands`), and a curtain wall's type, which writes a `curtain` pattern (`curtain_type`), goes under its own heading.
 
+A spot elevation and a level draw their label in a type, chosen in the Type Selector: Edit Type in Properties (or the Project
+Browser) opens Spot Elevation Type Properties or Level Type Properties (`leveltypes.rs`). The dialogs set the label's units
+and places, its marker (`symbol`, `symbol_size`, a triangle, none or a rectangle) and its lettering, and a level's `show_name`; a preview under them reads zero,
+`+3.6` and `-0.45` as the type will, with the project's signs. The signs themselves stay in Manage > Project Units.
+
 ## Background grids
 
 Each plan, section and elevation keeps its canvas grid in its `Graphics::background_grid`, saved with the project, copied
@@ -894,11 +920,43 @@ of a foot by design, so `field` is `length` there. A field that commits only whe
 keeps `length`.
 
 A project also keeps how many places lengths show (`Model::decimals`, the `units` command's `decimals`; Manage > Project Units
-lists them under the units): metres and feet 2 to 5, centimetres 1 to 4, millimetres 0 to 3, none for inches and feet-inches,
-which show sixteenths. None, and the fewest, are what drawings always showed. A change of units starts again at the fewest.
+lists them under the units): metres and feet 0 to 5, centimetres 0 to 4, millimetres 0 to 3; inches and feet-inches take 0 to 4 as fractions of an inch, from whole inches to sixteenths. None, and the fewest, are what drawings always showed. A change of units starts again at the fewest.
+Rounding (`Model::rounding`, the `units` command's `rounding`) comes first: 1 rounds to the nearest 10, 2 to 100, 3 to 1000 in the
+project's units. The Units page lists both as one choice: `10`, `100`, `1000` before the point, `1` whole, and `0.0`, `0.00`, …
+after it; the unit is left out of those labels when Show units in values is off. A field whose value the rounding would change
+says the value itself in mm, so a dialog that reads every field back keeps it.
 Code that has a `Model` shows a length with `Model::length`, `Model::with_unit` and `Model::field`, which pass the places on;
 `Units::length` is for code that has only the units (so it shows the fewest places), and dimension types and schedules take
 the places as `DimensionType::length` and `schedule::shown_to` do. Typed lengths are read exactly whatever places are shown.
+
+## Units in values and signs
+
+**Manage > Project Units** (UN) opens Revit's dialog: a discipline (Common), a table of the kinds of value a project shows —
+Length, Area, Volume, Angle, Slope, Mass Density, Time, Speed and Currency — each with the format it is shown in, and a format
+dialog of its own for the row picked. Length takes its units, rounding and places; Area and Volume take their own square and
+cubic units; Slope degrees or percent; Mass Density kg/m³ or lb/ft³; Time s, min or h; Speed m/s, km/h, ft/s or mph; Currency
+its symbol. Every change is the `units` command's (`area`, `volume`, `slope`, `mass_density`, `time`, `speed`, `currency`), kept
+with the project, and undone as one step. The dialog also holds the user's **Show units in values** (on by default); Settings
+has no Units page. Signs are the project's, set in each Format dialog: **Show + for positive values**, **Show ± for zero**,
+**Sign after the number** and **Text by the sign**. A dimensional value in Properties, in a component's parameters and in Family Types then reads the number and its unit
+(`12.34 m²`, `3000 mm`, `30°`), and the field's name never carries the unit. A field still takes a value with or without it
+(`3000`, `3000 mm`, `3.00 m`, `12.5 m²`). `Show units` is the user's and lives in `settings.json` (`show_units`), never in the
+project, so saving and opening a project does not depend on it; signs are the project's. Each row's Format dialog has the
+format's own options (`Show units in values`, `Show + for positive values`, `Show ± for zero`, `Sign after the number`,
+`Text by the sign`, `Suppress trailing 0's`, `Suppress 0 feet`, `Use digit grouping`, `Suppress spaces`, `Unit symbol`), kept
+with the project; every quantity's format has its own
+`Rounding` (`10`, `100`, `1000`, `1`, `0.0`, `0.00`, …) and places after the point. The table's
+`Decimal symbol/digit grouping` picks how numbers write their point and grouped thousands (`123,456,789.00`, `123.456.789,00`,
+`123 456 789.00` or `123456789.00`). Fields that only commit on change keep `Units::field`'s exactness; read-only values use `Units::length_to` and the project's `Model::area` and
+`Model::volume_shown`.
+
+**Sign after the number** puts the sign after the value, and **Text by the sign** writes a mark outside the sign, as Dutch
+elevations do: `P+3000` before the number, or `3000+P` above the datum once the sign follows it, `800-P` below it, and a
+plain `0` at it. The project's own `Model::signs` (the `units`
+command's `signs` parameter, because the printed drawing depends on them) win when set; with none, spot elevations and level
+labels take the Length format's signs, else their own convention (`+3.600`, `±0.000` for a spot elevation, unsigned for a level
+label), and fields take their quantity's format. Rounding comes before the sign (`-0.0004` m at three places is `±0.000`).
+Changing them is one command, so Undo is one step.
 
 ## Benchmarking the window
 
