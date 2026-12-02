@@ -935,8 +935,8 @@ fn a_click_anywhere_on_a_schedule_row_picks_what_the_row_lists() {
         click_at(&mut h, at);
         assert_eq!(h.state().selection, [den], "{at:?}");
     }
-    // The heading is not a row: a click on it changes nothing.
-    let heading = h.get_by_label("Number").rect().center();
+    // The heading is not a row: a click on it changes nothing. Properties has a field named Number too.
+    let heading = h.get_by_role_and_label(Role::Label, "Number").rect().center();
     click_at(&mut h, heading);
     assert_eq!(h.state().selection, [den], "the heading changes nothing");
 }
@@ -976,15 +976,13 @@ fn a_right_click_on_a_schedule_row_opens_its_menu_without_changing_the_pick() {
     click_at(&mut h, pos2(row.center().x, row.center().y));
     assert_eq!(h.state().selection, [den]);
     assert!(h.query_by_label("Cancel").is_none(), "no menu yet");
-    // The gap after the row's text is the row's too: its menu opens there, and the pick is kept.
+    // The gap after the row's text is the row's too: its menu opens there, and the pick is kept. The
+    // contextual ribbon may have moved the view, so the row is measured again.
+    let row = h.get_by_label("Den").rect();
     let at = pos2(row.right() + 12.0, row.center().y);
-    h.hover_at(at);
-    h.run();
-    for pressed in [true, false] {
-        h.event(Event::PointerButton { pos: at, button: PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
-    }
-    h.run();
-    assert!(h.query_by_label("Cancel").is_some(), "the row's menu is open");
+    let before = h.query_all_by_label("Cancel").count();
+    right_click_at(&mut h, at);
+    assert!(h.query_all_by_label("Cancel").count() > before, "the row's menu is open");
     assert_eq!(h.state().selection, [den], "the right click changes nothing");
 }
 
@@ -998,7 +996,7 @@ fn a_click_on_the_schedules_empty_ground_drops_the_pick() {
     let row = h.get_by_label("Den").rect();
     click_at(&mut h, row.center());
     assert_eq!(h.state().selection, [den]);
-    assert!(matches!(h.state().subject(), crate::properties::Subject::Elements("room")));
+    assert!(matches!(h.state().subject(), crate::properties::Subject::Element(id) if id == den));
     // Below the table is the schedule's own ground: a click there drops the pick, as Escape does, and the
     // palette shows the schedule again.
     let bottom = h.state().schedule_rows.iter().map(|(_, rect, _)| rect.bottom()).fold(f32::MIN, f32::max);
