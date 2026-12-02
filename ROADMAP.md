@@ -232,6 +232,18 @@ stages, each useful on its own.
    model, guests on the LAN or at an address join with a code, see each other's pointers, cameras and selections, undo their own
    edits, and share the host's AI chat. There is no server, no offline work and no element ownership, so it doesn't replace
    step 3 ([Co-Work](docs/areas/cowork.md)).
+   **Co-Work that scales** (started after Co-Work; the slices are in [COWORK-PLAN.md](COWORK-PLAN.md), "Next"): small edits
+   stay live, heavy content moves in the background, and project-wide changes take a short sync. Done: a copy that can't keep
+   step ends its session and says why, presence sends only each person's latest, a settings change sends only what changed,
+   heavy settings (pictures, PDFs, scans, drawings, families) go by the entry that changed and big messages in the background
+   between the live ones, what someone is editing is theirs for the moment (leases), a guest's edit shows at once and is put
+   right by the host's answer, a dialog that changes the whole project takes it for a moment while the others' edits wait,
+   and a guest that lost the line comes back from the last delta it had. Still to do:
+   - **Content by hash, with placeholders** (M): a heavy entry named by the hash of its content, so a window that hasn't it yet
+     shows a placeholder with how much has come and later deltas never wait behind it; a guest's import read on its own machine.
+   - **Borrowing** (M): a level or a workset someone works on alone, even offline, published as one batch.
+   - **A relay**, after these: a session needs no forwarded port and the host's upload is one stream; it changes the transport, not
+     the lanes.
 2. **History and diff** (M): a project keeps its command log with authors and times; compare two versions by element
    GUID; restore a version. This is useful alone and is the foundation for the next step.
 3. **Central model with element ownership** (XL): `bimcraft-server` (Rust, self-hostable) holds the central model.
