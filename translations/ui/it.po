@@ -14211,7 +14211,7 @@ msgstr "Profilo 2"
 msgid "Profile 2: sketch the profile at the path's end, square to it"
 msgstr "Profilo 2: disegna il profilo alla fine del percorso, perpendicolare ad esso"
 
-#: apps/bimcraft/src/main.rs:384
+#: apps/bimcraft/src/main.rs:409
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
 #: crates/core/src/title_starters.rs:75
