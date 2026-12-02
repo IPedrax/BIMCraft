@@ -610,7 +610,7 @@ msgstr "Sopra la linea di richiamo"
 msgid "Above dimension line (continuous)"
 msgstr "Sopra la linea di quota (continua)"
 
-#: crates/ui-egui/src/dock.rs:1548
+#: crates/ui-egui/src/dock.rs:1551
 msgid "Above {}"
 msgstr "Sopra {}"
 
@@ -5908,19 +5908,19 @@ msgstr ""
 msgid "Dock All Views: every floating view back onto the tab bar, in one view under the tabs"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1530
+#: crates/ui-egui/src/dock.rs:1533
 msgid "Dock Bottom"
 msgstr "Ancora in basso"
 
-#: crates/ui-egui/src/dock.rs:1520
+#: crates/ui-egui/src/dock.rs:1523
 msgid "Dock Left"
 msgstr "Ancora a sinistra"
 
-#: crates/ui-egui/src/dock.rs:1525
+#: crates/ui-egui/src/dock.rs:1528
 msgid "Dock Right"
 msgstr "Ancora a destra"
 
-#: crates/ui-egui/src/dock.rs:1563
+#: crates/ui-egui/src/dock.rs:1566
 msgid "Dock in the Views"
 msgstr "Ancora tra le viste"
 
@@ -7678,7 +7678,7 @@ msgid "Flipped hand"
 msgstr "Mano invertita"
 
 #: crates/ui-egui/src/dock.rs:954
-#: crates/ui-egui/src/dock.rs:1620
+#: crates/ui-egui/src/dock.rs:1623
 #: crates/ui-egui/src/lib.rs:7710
 msgid "Float"
 msgstr "Sgancia"
@@ -8014,7 +8014,7 @@ msgstr "Congelato"
 msgid "Full"
 msgstr "Completo"
 
-#: crates/ui-egui/src/dock.rs:1460
+#: crates/ui-egui/src/dock.rs:1462
 msgid "Full Screen {}"
 msgstr ""
 
@@ -9684,7 +9684,7 @@ msgstr "Sinistra"
 msgid "Left Filing / Binding Margin:"
 msgstr "Margine sinistro di archiviazione / rilegatura:"
 
-#: crates/ui-egui/src/dock.rs:1544
+#: crates/ui-egui/src/dock.rs:1547
 msgid "Left of {}"
 msgstr "A sinistra di {}"
 
@@ -10838,7 +10838,7 @@ msgstr "Riduci la barra multifunzione"
 msgid "Minimize the ribbon to its tabs"
 msgstr "Riduci la barra multifunzione alle sole schede"
 
-#: crates/ui-egui/src/dock.rs:1468
+#: crates/ui-egui/src/dock.rs:1471
 msgid "Minimize {}"
 msgstr ""
 
@@ -15399,7 +15399,7 @@ msgstr "Ripristina tutti gli esclusi: ogni membro escluso torna nel gruppo, come
 msgid "Restore Down"
 msgstr "Ripristina dimensioni"
 
-#: crates/ui-egui/src/dock.rs:1468
+#: crates/ui-egui/src/dock.rs:1471
 msgid "Restore {}"
 msgstr ""
 
@@ -17138,15 +17138,15 @@ msgstr "Pannello più piccolo"
 msgid "Smooth lines (anti-aliasing)"
 msgstr "Linee smussate (anti-aliasing)"
 
-#: crates/ui-egui/src/dock.rs:1573
+#: crates/ui-egui/src/dock.rs:1576
 msgid "Snap Bottom"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1564
+#: crates/ui-egui/src/dock.rs:1567
 msgid "Snap Left"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1568
+#: crates/ui-egui/src/dock.rs:1571
 msgid "Snap Right"
 msgstr ""
 
@@ -18106,7 +18106,7 @@ msgstr "SOPRA"
 msgid "Tab to a member of a group and select it to exclude it"
 msgstr "Con Tab arriva a un membro di un gruppo e selezionalo per escluderlo"
 
-#: crates/ui-egui/src/dock.rs:1538
+#: crates/ui-egui/src/dock.rs:1541
 msgid "Tab with {}"
 msgstr "Scheda con {}"
 

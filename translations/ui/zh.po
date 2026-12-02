@@ -610,7 +610,7 @@ msgstr ""
 msgid "Above dimension line (continuous)"
 msgstr "位于尺寸线上方 (连续线)"
 
-#: crates/ui-egui/src/dock.rs:1548
+#: crates/ui-egui/src/dock.rs:1551
 msgid "Above {}"
 msgstr ""
 
@@ -5908,19 +5908,19 @@ msgstr ""
 msgid "Dock All Views: every floating view back onto the tab bar, in one view under the tabs"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1530
+#: crates/ui-egui/src/dock.rs:1533
 msgid "Dock Bottom"
 msgstr "停靠在底部"
 
-#: crates/ui-egui/src/dock.rs:1520
+#: crates/ui-egui/src/dock.rs:1523
 msgid "Dock Left"
 msgstr "停靠在左侧"
 
-#: crates/ui-egui/src/dock.rs:1525
+#: crates/ui-egui/src/dock.rs:1528
 msgid "Dock Right"
 msgstr "停靠在右侧"
 
-#: crates/ui-egui/src/dock.rs:1563
+#: crates/ui-egui/src/dock.rs:1566
 msgid "Dock in the Views"
 msgstr "停靠到视图区"
 
@@ -7678,7 +7678,7 @@ msgid "Flipped hand"
 msgstr "已翻转左右"
 
 #: crates/ui-egui/src/dock.rs:954
-#: crates/ui-egui/src/dock.rs:1620
+#: crates/ui-egui/src/dock.rs:1623
 #: crates/ui-egui/src/lib.rs:7710
 msgid "Float"
 msgstr "浮动"
@@ -8014,7 +8014,7 @@ msgstr "冻结"
 msgid "Full"
 msgstr "完整"
 
-#: crates/ui-egui/src/dock.rs:1460
+#: crates/ui-egui/src/dock.rs:1462
 msgid "Full Screen {}"
 msgstr ""
 
@@ -9684,7 +9684,7 @@ msgstr "左"
 msgid "Left Filing / Binding Margin:"
 msgstr "左侧装订/归档边距:"
 
-#: crates/ui-egui/src/dock.rs:1544
+#: crates/ui-egui/src/dock.rs:1547
 msgid "Left of {}"
 msgstr ""
 
@@ -10838,7 +10838,7 @@ msgstr "最小化功能区"
 msgid "Minimize the ribbon to its tabs"
 msgstr "将功能区最小化为选项卡"
 
-#: crates/ui-egui/src/dock.rs:1468
+#: crates/ui-egui/src/dock.rs:1471
 msgid "Minimize {}"
 msgstr ""
 
@@ -15399,7 +15399,7 @@ msgstr ""
 msgid "Restore Down"
 msgstr "向下还原"
 
-#: crates/ui-egui/src/dock.rs:1468
+#: crates/ui-egui/src/dock.rs:1471
 msgid "Restore {}"
 msgstr ""
 
@@ -17138,15 +17138,15 @@ msgstr ""
 msgid "Smooth lines (anti-aliasing)"
 msgstr "平滑线条（抗锯齿）"
 
-#: crates/ui-egui/src/dock.rs:1573
+#: crates/ui-egui/src/dock.rs:1576
 msgid "Snap Bottom"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1564
+#: crates/ui-egui/src/dock.rs:1567
 msgid "Snap Left"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1568
+#: crates/ui-egui/src/dock.rs:1571
 msgid "Snap Right"
 msgstr ""
 
@@ -18106,7 +18106,7 @@ msgstr ""
 msgid "Tab to a member of a group and select it to exclude it"
 msgstr ""
 
-#: crates/ui-egui/src/dock.rs:1538
+#: crates/ui-egui/src/dock.rs:1541
 msgid "Tab with {}"
 msgstr "与 {} 合并为选项卡"
 
