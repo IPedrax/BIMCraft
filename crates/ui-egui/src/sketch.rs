@@ -17,21 +17,19 @@ use egui::{Align2, Color32, Modifiers, Painter, PointerButton, Pos2, Rect, Respo
 use serde_json::json;
 
 use crate::canvas::{box_shapes, tag};
+use crate::contour::{ContourDraft, ContourTarget};
 use crate::icons::Icon;
 use crate::lang::{t, tf};
-use crate::properties::number;
 use crate::style::{canvas_pal, pal};
 use crate::{BimApp, Sheet, Status, Tool, big_button, draw, inked_button, panel, ribbon, small_button};
 
 /// What Finish Edit Mode makes of the lines.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Of {
-    /// A new floor on the level.
-    Floor(Id),
+    /// A new floor, roof or Framing System, drawn from nothing through the one contour path (`contour.rs`).
+    Contour(ContourDraft),
     /// A new ceiling on the level.
     Ceiling(Id),
-    /// A new roof by footprint, on the level above this one.
-    Roof(Id),
     /// A new shaft opening from the level.
     Shaft(Id),
     /// A new filled region in the view (a plan's key), or a masking region: any number of outlines.
@@ -164,9 +162,8 @@ impl Sketch {
     /// What the contextual tab calls it.
     pub fn title(&self) -> &'static str {
         match self.of {
-            Of::Floor(_) => msg!("Create Floor Boundary"),
+            Of::Contour(draft) => draft.target.title(),
             Of::Ceiling(_) => msg!("Create Ceiling Boundary"),
-            Of::Roof(_) => "Create Roof Footprint",
             Of::Shaft(_) => msg!("Create Shaft Opening Sketch"),
             Of::Ramp(_) => msg!("Create Ramp Sketch"),
             Of::RampEdit(_) => msg!("Edit Ramp Sketch"),
@@ -631,7 +628,7 @@ impl BimApp {
         // Pick Walls starts on the core for a floor, as Revit's does, and on the finish for a roof; an edit of a floor
         // keeps the floor's. A new sketch starts again with no offset.
         self.pick_core = match of {
-            Of::Floor(_) => true,
+            Of::Contour(draft) => draft.target.pick_core(),
             Of::Edit(id) => matches!(m.elements.get(id), Some(Element::Floor(_))),
             _ => false,
         };
@@ -739,21 +736,9 @@ impl BimApp {
     /// names marked, still sketching.
     pub(crate) fn finish_sketch(&mut self) {
         self.leave_walls_outline();
-        // Nested loops make several regions: a floor with its holes, and a floor inside a hole (an island). Each is its
-        // own floor, as `solve` gives them; `solve_one` would refuse the sketch as two outlines.
-        let nested = {
-            let Some(sk) = &self.sketch else { return };
-            if let Of::Floor(level) = sk.of {
-                solver::solve(&sk.lines).ok().filter(|p| p.regions.len() > 1).map(|p| {
-                    let regions: Vec<(Vec<P2>, Vec<Vec<P2>>)> = p.regions.iter().map(|r| (r.outer.clone(), r.holes.clone())).collect();
-                    (level, sk.surface, regions)
-                })
-            } else {
-                None
-            }
-        };
-        if let Some((level, surface, regions)) = nested {
-            self.finish_nested_floor(level, surface, regions);
+        // A floor, a roof or a Framing System drawn from nothing: one path, one check and only the target's own command.
+        if matches!(self.sketch.as_ref().map(|sk| sk.of), Some(Of::Contour(_))) {
+            self.finish_contour();
             return;
         }
         let Some(sk) = &mut self.sketch else { return };
@@ -829,15 +814,7 @@ impl BimApp {
         if let Some(surface) = sk.surface {
             let Some((level, offset)) = bimcraft_core::workplane::host(m, surface, P2(0.0, 0.0)) else { return };
             let (id, p) = match sk.of {
-                Of::Floor(_) => (
-                    "floor",
-                    self.typed("floor", json!({"level": level, "offset": offset, "structural": self.floor_structural, "sketch": lines})),
-                ),
                 Of::Ceiling(_) => ("ceiling", self.typed("ceiling", json!({"level": level, "offset": offset, "sketch": lines}))),
-                Of::Roof(_) => {
-                    let slope = number(&self.roof_slope).unwrap_or(30.0);
-                    ("roof", self.typed("roof", json!({"level": level, "offset": offset, "slope": slope, "sketch": lines})))
-                }
                 Of::Shaft(_) => ("shaft", json!({"level": level, "base_offset": offset, "sketch": lines})),
                 _ => return,
             };
@@ -849,22 +826,13 @@ impl BimApp {
             }
             return;
         }
-        let of = sk.of;
         let (id, p) = match sk.of {
-            Of::Floor(level) => {
-                ("floor", self.typed("floor", json!({"level": level, "structural": self.floor_structural, "sketch": lines})))
-            }
             Of::Ceiling(level) => {
                 let mut p = self.typed("ceiling", json!({"level": level, "sketch": lines}));
                 if let Some(offset) = m.units.parse(&self.ceiling_height) {
                     p["offset"] = json!(offset);
                 }
                 ("ceiling", p)
-            }
-            Of::Roof(level) => {
-                let on = m.level_above(level).unwrap_or(m.guid(level));
-                let slope = number(&self.roof_slope).unwrap_or(30.0);
-                ("roof", self.typed("roof", json!({"level": on, "slope": slope, "sketch": lines})))
             }
             Of::Shaft(level) => ("shaft", json!({"level": level, "sketch": lines})),
             Of::Region { view, .. } => {
@@ -882,8 +850,8 @@ impl BimApp {
                 });
                 ("modify", json!({"id": id, "profile": if plain { json!([]) } else { json!(loops) }}))
             }
-            // A family's form is the family document's to finish (`editor/sketch.rs`), never the project's.
-            Of::Form { .. } | Of::RoofProfile(_) | Of::Ramp(_) | Of::RampEdit(_) => return,
+            // A contour is finished by `finish_contour` above; a family's form is the family document's (`editor/sketch.rs`).
+            Of::Contour(_) | Of::Form { .. } | Of::RoofProfile(_) | Of::Ramp(_) | Of::RampEdit(_) => return,
         };
         // Edit Profile's wall stays selected.
         let profiled = match self.sketch.as_ref().map(|sk| sk.of) {
@@ -897,72 +865,21 @@ impl BimApp {
             // The lines picked for a fillet were the sketch's: their places mean nothing in the next one.
             self.forget_picks();
             self.selection = profiled.or_else(|| made["id"].as_u64()).into_iter().collect();
-            // A Framing System made for its contour now opens its dialog: its Framing Rule and sections, then OK lays it.
-            let framing = matches!(
-                of,
-                Of::Edit(fid) if matches!(self.session.model.elements.get(fid), Some(Element::FramingSystem(_)))
-            );
-            if framing && self.framing_after_sketch {
-                self.framing_after_sketch = false;
-                // The system was made with the project's Framing System Type: its contour lays its members at once, and its
-                // rule is edited in Properties' Edit Type, not in a window on creation.
-                if let Of::Edit(fid) = of {
-                    self.generate_framing_system(fid);
-                }
-            }
         }
     }
 
-    /// Finish Edit Mode on a floor sketch of nested loops: each region `solve` found becomes its own floor, the outer one
-    /// with its holes and an island inside a hole as another floor.
-    fn finish_nested_floor(&mut self, level: Id, surface: Option<bimcraft_core::walls::Plane>, regions: Vec<(Vec<P2>, Vec<Vec<P2>>)>) {
-        let m = std::sync::Arc::clone(&self.session.model);
-        let (level, offset) = match surface {
-            Some(surface) => match bimcraft_core::workplane::host(&m, surface, P2(0.0, 0.0)) {
-                Some(host) => host,
-                None => return,
-            },
-            None => (level, 0.0),
-        };
-        let mut params = Vec::with_capacity(regions.len());
-        for (outer, holes) in regions {
-            let mut p = json!({"level": level, "boundary": outer, "openings": holes, "structural": self.floor_structural});
-            if surface.is_some() {
-                p["offset"] = json!(offset);
-            }
-            params.push(self.typed("floor", p));
-        }
-        let made = self.run_all("floor", "floor", params);
-        if !made.is_empty() {
-            self.sketch = None;
-            self.tool = Tool::Modify;
-            self.forget_picks();
-            self.selection = made.iter().filter_map(|made| made["id"].as_u64()).collect();
-        }
-    }
-
-    /// Cancel Edit Mode: the lines dropped, the model as it was.
+    /// Cancel Edit Mode: the lines dropped, the model as it was. A contour from nothing made nothing, so nothing is deleted.
     pub(crate) fn cancel_sketch(&mut self) {
         self.leave_walls_outline();
         let edited = match self.sketch.take() {
             Some(Sketch { of: Of::Edit(id) | Of::RoofProfile(id), .. }) => Some(id),
+            Some(Sketch { of: Of::Contour(ContourDraft { target: ContourTarget::FramingSystem { id: Some(id) } }), .. }) => Some(id),
             _ => None,
         };
         self.tool = Tool::Modify;
-        // A Framing System made only to draw its contour is dropped with the sketch that would have given it one.
-        let mut dropped = false;
-        if self.framing_after_sketch {
-            self.framing_after_sketch = false;
-            if let Some(id) = edited
-                && matches!(self.session.model.elements.get(id), Some(Element::FramingSystem(_)))
-            {
-                self.run("delete", json!({"ids": [id]}));
-                dropped = true;
-            }
-        }
         self.status = Status::default();
         self.forget_picks();
-        self.selection = if dropped { Vec::new() } else { edited.into_iter().collect() };
+        self.selection = edited.into_iter().collect();
     }
 
     /// Once a frame while sketching: the changes made to the lines are steps for Ctrl+Z, and the places of lines picked for
@@ -1470,7 +1387,15 @@ impl BimApp {
     /// sketch as lines, to edit before Finish: what the Floor tool's one click made before it sketched. The button only
     /// asks for it: its line, component and offset are chosen on the Options Bar, and DRAW puts the outline in the sketch.
     pub(crate) fn walls_outline_panel(&mut self, ui: &mut Ui) {
-        let Some(Of::Floor(_)) = self.sketch.as_ref().map(|sk| sk.of) else { return };
+        let Some(draft) = self.sketch.as_ref().map(|sk| sk.of).and_then(|of| match of {
+            Of::Contour(draft) => Some(draft),
+            _ => None,
+        }) else {
+            return;
+        };
+        if !matches!(draft.target, ContourTarget::Floor { .. }) {
+            return;
+        }
         panel(ui, msg!("Walls"), |ui| {
             let tip = msg!("Walls' Outline: choose the line and the walls on the Options Bar, then press DRAW");
             if big_button(ui, Icon::Wall, msg!("Walls' Outline"), self.outline_pending, tip).clicked() {
@@ -1526,6 +1451,17 @@ impl BimApp {
         if draw.clicked() {
             self.walls_outline(level);
         }
+    }
+
+    /// A roof contour's Options Bar: the slope, overhang and gable Finish will give it. Changed while drawing, they are read
+    /// at Finish, so the last values are the roof's.
+    fn roof_sketch_options(&mut self, ui: &mut Ui) {
+        let l = ui.label(t("Slope:"));
+        ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
+        let l = ui.label(t("Overhang:"));
+        let hint = self.session.model.units.name();
+        ui.add(TextEdit::singleline(&mut self.roof_overhang).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
+        ui.checkbox(&mut self.roof_gable, t("Gable"));
     }
 
     /// The picked lines put back on their walls' faces, after the Options Bar's face or offset changed; a wall that can no
@@ -1606,24 +1542,37 @@ impl BimApp {
     /// The Floor, Ceiling, Roof and Shaft tools' Draw panel: their outline sketched instead of found from the walls.
     pub(crate) fn sketch_starters(&mut self, ui: &mut Ui) {
         let Some(level) = self.plan_level() else { return };
-        let (of, label, tip) = match self.tool {
-            Tool::Floor => {
-                (Of::Floor(level), msg!("Boundary Line"), msg!("Boundary Line: sketch the floor's outline, and any openings in it"))
-            }
-            Tool::Ceiling => {
-                (Of::Ceiling(level), msg!("Sketch Ceiling"), msg!("Sketch Ceiling: sketch the ceiling's outline, and any openings in it"))
-            }
+        enum Starter {
+            Contour(ContourTarget),
+            Sketch(Of),
+        }
+        let (starter, label, tip) = match self.tool {
+            Tool::Floor => (
+                Starter::Contour(ContourTarget::Floor { level }),
+                msg!("Boundary Line"),
+                msg!("Boundary Line: sketch the floor's outline, and any openings in it"),
+            ),
+            Tool::Ceiling => (
+                Starter::Sketch(Of::Ceiling(level)),
+                msg!("Sketch Ceiling"),
+                msg!("Sketch Ceiling: sketch the ceiling's outline, and any openings in it"),
+            ),
             Tool::Roof => (
-                Of::Roof(level),
+                Starter::Contour(ContourTarget::Roof { level }),
                 "Boundary Line",
                 msg!("Boundary Line: sketch the roof's footprint, on the level above, and any courtyards in it"),
             ),
-            Tool::Shaft(_) => (Of::Shaft(level), "Boundary Line", msg!("Boundary Line: sketch the shaft opening's outline")),
+            Tool::Shaft(_) => {
+                (Starter::Sketch(Of::Shaft(level)), "Boundary Line", msg!("Boundary Line: sketch the shaft opening's outline"))
+            }
             _ => return,
         };
         panel(ui, "Draw", |ui| {
             if big_button(ui, Icon::Line, label, false, tip).clicked() {
-                self.start_sketch(of, Vec::new());
+                match starter {
+                    Starter::Contour(target) => self.begin_contour(target),
+                    Starter::Sketch(of) => self.start_sketch(of, Vec::new()),
+                }
             }
         });
     }
@@ -1636,12 +1585,24 @@ impl BimApp {
         }
         // Walls' Outline's own Options Bar, with its DRAW: nothing else is drawn while it is open.
         if self.outline_pending {
-            if let Some(Of::Floor(level)) = self.sketch.as_ref().map(|sk| sk.of) {
+            let floor = match self.sketch.as_ref().map(|sk| sk.of) {
+                Some(Of::Contour(draft)) => match draft.target {
+                    ContourTarget::Floor { level, .. } => Some(level),
+                    _ => None,
+                },
+                _ => None,
+            };
+            if let Some(level) = floor {
                 self.walls_outline_options(ui, level);
             } else {
                 self.outline_pending = false;
             }
             return;
+        }
+        // A roof's own parameters are on the Options Bar while its contour is drawn, and are read again at Finish.
+        if self.sketch.as_ref().is_some_and(|sk| matches!(sk.of, Of::Contour(draft) if matches!(draft.target, ContourTarget::Roof { .. })))
+        {
+            self.roof_sketch_options(ui);
         }
         if self.sketch.as_ref().is_some_and(|sk| sk.styled) {
             let m = &self.session.model;
@@ -1791,7 +1752,7 @@ fn same_ring(a: &[P2], b: &[P2]) -> bool {
     a.len() == b.len() && a.iter().all(|p| b.iter().any(|q| p.dist(*q) < 1e-6))
 }
 
-fn sent(l: &SketchLine) -> serde_json::Value {
+pub(crate) fn sent(l: &SketchLine) -> serde_json::Value {
     let mut v = serde_json::to_value(bimcraft_core::curves::Fields::of(&l.curve)).unwrap_or_default();
     if l.id != 0 {
         v["id"] = json!(l.id);

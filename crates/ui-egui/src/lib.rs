@@ -24,6 +24,7 @@ mod clipboard;
 mod clouds;
 mod codes;
 mod context;
+mod contour;
 pub mod control;
 mod coordinates;
 pub mod cowork;
@@ -330,8 +331,7 @@ pub enum Tool {
     /// A railing's path, as clicked so far; with none, a click on a stair or a ramp puts one down
     /// each side.
     Railing(Vec<P2>),
-    /// A roof over the walls of the plan's level, on the level above: Revit's Roof by Footprint,
-    /// with every wall picked at once.
+    /// A roof by footprint: Boundary Line at once, its outline drawn from nothing, on the level above the plan's.
     Roof,
     /// A roof by extrusion, on the level above: its line's start and end, as clicked; the next
     /// click, how far across it's swept.
@@ -1177,8 +1177,6 @@ pub struct BimApp {
     reinforce_dialog: Option<reinforce::ReinforceDialog>,
     /// Structure > Framing's framing_system, framing_members, framing and timber_framing dialogs, while open.
     framing_dialog: Option<framing_ui::FramingDialog>,
-    /// A Framing System made just to draw its contour: Finish opens its dialog, Cancel deletes it again.
-    framing_after_sketch: bool,
     steel_dialog: Option<steel::SteelDialog>,
     detail_dialog: Option<rebar_detail::DetailDialog>,
     reinforce_kept: BTreeMap<reinforce::Form, BTreeMap<&'static str, String>>,
@@ -2170,7 +2168,6 @@ impl BimApp {
             project_info_dialog: None,
             reinforce_dialog: None,
             framing_dialog: None,
-            framing_after_sketch: false,
             steel_dialog: None,
             detail_dialog: None,
             reinforce_kept: BTreeMap::new(),
@@ -2369,8 +2366,7 @@ impl BimApp {
     /// The contextual tab's name while a tool is on or something is selected.
     fn context(&self) -> Option<String> {
         if let Some(sk) = &self.sketch {
-            let title = if self.framing_after_sketch { "Create Framing System Contour" } else { sk.title() };
-            return Some(format!("{} | {}", t("Modify"), t(title)));
+            return Some(format!("{} | {}", t("Modify"), t(sk.title())));
         }
         let place = match self.tool {
             Tool::Modify
@@ -3729,13 +3725,18 @@ impl BimApp {
         self.door_flip_hand = false;
         self.window_flip_facing = false;
         self.tool = tool;
-        // Floor sketches its outline at once, as Revit's does (Walls' Outline puts the walls' in the sketch).
-        if self.tool == Tool::Floor
+        // Floor and Roof sketch their outline at once, as Revit's do (Walls' Outline puts the walls' in a floor's sketch).
+        if matches!(self.tool, Tool::Floor | Tool::Roof)
             && self.sketch.is_none()
             && matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_))
             && let Some(level) = self.plan_level()
         {
-            self.start_sketch(crate::sketch::Of::Floor(level), Vec::new());
+            let target = if self.tool == Tool::Floor {
+                crate::contour::ContourTarget::Floor { level }
+            } else {
+                crate::contour::ContourTarget::Roof { level }
+            };
+            self.begin_contour(target);
             return;
         }
         // In the 3D view the tools that sketch an outline sketch it on the work plane at once.

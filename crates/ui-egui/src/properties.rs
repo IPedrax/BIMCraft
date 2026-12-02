@@ -2603,7 +2603,7 @@ impl BimApp {
     fn sketch_slope(&mut self, ui: &mut Ui) {
         let Some(sk) = &self.sketch else { return };
         let roof = match sk.of {
-            crate::sketch::Of::Roof(_) => true,
+            crate::sketch::Of::Contour(draft) => matches!(draft.target, crate::contour::ContourTarget::Roof { .. }),
             crate::sketch::Of::Edit(id) => matches!(self.session.model.elements.get(id), Some(Element::Roof(_))),
             _ => false,
         };

@@ -6997,6 +6997,7 @@ mod classification;
 mod clipboard;
 mod clouds;
 mod codes;
+mod contour;
 mod control;
 mod coordinates;
 mod cowork;

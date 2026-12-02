@@ -17,7 +17,7 @@ use bimcraft_core::render::{self, Drawing, Prim, Rgb, View};
 use bimcraft_core::snap::{self, Found, Kind, Reach, Snaps};
 use bimcraft_core::view3d::shape_snap_plan;
 use bimcraft_core::walls::{self, Axis};
-use bimcraft_core::{floor_outline_faces, opening_of, roof_footprint};
+use bimcraft_core::{floor_outline_faces, opening_of};
 use egui::{
     Align, Align2, Color32, ColorImage, Event, FontId, Key, Layout, Mesh, Modifiers, Painter, PointerButton, Pos2, Rect, Response, Sense,
     Shape, Stroke, StrokeKind, TextEdit, TextureHandle, TextureId, TextureOptions, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
@@ -4092,21 +4092,8 @@ impl BimApp {
                     }
                 }
             }
-            // On the level above, over this plan's walls; once made, selected, as a finished sketch is.
-            Tool::Roof => match (number(&self.roof_slope), m.units.parse(&self.roof_overhang)) {
-                (Some(slope), Some(overhang)) => {
-                    let on = m.level_above(level).unwrap_or(m.guid(level));
-                    let p = self.typed("roof", json!({"level": on, "slope": slope, "overhang": overhang, "gable": self.roof_gable}));
-                    if let Some(made) = self.run("roof", p) {
-                        self.selection = made["id"].as_u64().into_iter().collect();
-                        self.tool = Tool::Modify;
-                    }
-                }
-                _ => {
-                    let text = tf("roof: the slope `{}` and the overhang `{}` must be numbers", &[&self.roof_slope, &self.roof_overhang]);
-                    self.status = Status { text, error: true };
-                }
-            },
+            // The Roof tool opens a contour from nothing, as the Floor's does: nothing is made until Finish Edit Mode.
+            Tool::Roof => self.begin_contour(crate::contour::ContourTarget::Roof { level }),
             // Its line's start and end, then how far across it's swept; once made, selected.
             Tool::ExtrusionRoof(pts) => {
                 let mut pts = pts.clone();
@@ -6942,27 +6929,6 @@ impl BimApp {
                     p.add(Shape::convex_polygon(vec![b, b - u + n, b - u - n], pal().accent, Stroke::NONE));
                 }
                 label(cursor, format!("{}°", self.floor_slope.trim()));
-                return;
-            }
-            // The roof a click would make, with its ridge and hips.
-            Tool::Roof => {
-                let on = m.level_above(level).unwrap_or(m.guid(level));
-                if let (Some(slope), Some(overhang)) = (number(&self.roof_slope), m.units.parse(&self.roof_overhang))
-                    && let Ok((boundary, courtyards)) = roof_footprint(m, on, overhang)
-                {
-                    let type_name =
-                        self.types.get("roof").cloned().or_else(|| m.default_type("roof").map(String::from)).unwrap_or_default();
-                    sketched(&Element::Roof(Roof {
-                        type_name,
-                        level: on,
-                        boundary,
-                        courtyards,
-                        slope,
-                        overhang,
-                        gable: self.roof_gable,
-                        ..Roof::default()
-                    }));
-                }
                 return;
             }
             _ => return,

@@ -159,24 +159,10 @@ impl BimApp {
     /// Type, and its contour drawn in the shared sketch, as Edit Boundary does. Finish lays its members at once; Cancel deletes
     /// the empty system again.
     pub(crate) fn new_framing_system(&mut self) {
-        let Some(sys_type) = self.ensure_system_type() else {
-            self.status = Status { text: t("No Framing Rule is in the project to make a Framing System Type from.").into(), error: true };
-            return;
-        };
-        let name = free_system_name(&self.session.model);
-        // Always manual, with no host: its contour is what is drawn now, not a host's outline or a box round a point.
-        let p = json!({"kind": "manual", "name": name, "type": sys_type});
-        let Some(made) = self.run("framing_system", p) else { return };
-        let Some(id) = made["id"].as_u64() else { return };
-        self.selection = vec![id];
-        self.framing_after_sketch = true;
-        // From nothing: no box round its point, no host's outline. Its contour is what the person draws.
-        self.start_sketch(crate::sketch::Of::Edit(id), Vec::new());
-        if self.sketch.is_none() {
-            self.framing_after_sketch = false;
-        } else {
-            self.status = Status { text: t("Draw the Framing System's contour, then Finish Edit Mode.").into(), error: false };
-        }
+        // From nothing: no element, no box, no host's outline. Finish makes the system from the contour, so Cancel leaves
+        // the project exactly as it was.
+        self.begin_contour(crate::contour::ContourTarget::FramingSystem { id: None });
+        self.status = Status { text: t("Draw the Framing System's contour, then Finish Edit Mode.").into(), error: false };
     }
 
     /// The Framing System Type a new system takes: the project's default, else any type with a Framing Rule, else one made on
@@ -228,14 +214,6 @@ impl BimApp {
         };
         self.run("type", json!({"category": "framingsystem", "name": name, "framing_type": rule}))?;
         Some(name)
-    }
-
-    /// A system's contour has been finished: lay its `auto/` members from it at once, as the old Frame did, and say how many.
-    /// Its Framing Rule and type are edited in Properties' Edit Type, not in a window on creation.
-    pub(crate) fn generate_framing_system(&mut self, id: Id) {
-        let Some(made) = self.run("framing_system", json!({"id": id, "generate": true})) else { return };
-        self.selection = vec![id];
-        self.status = generated_status(&made);
     }
 
     /// A Framing System Type saved: every system of it takes its rule again and lays its members, so a rule picked or changed
@@ -697,7 +675,7 @@ fn num_text(v: &Value) -> String {
 }
 
 /// A name no Framing System has: `Framing System 1`, `Framing System 2`, and so on.
-fn free_system_name(m: &Model) -> String {
+pub(crate) fn free_system_name(m: &Model) -> String {
     let taken: Vec<&str> = m
         .elements
         .iter()
@@ -1130,7 +1108,7 @@ fn system_run(app: &mut BimApp, model: &Model, d: &mut SystemDraft) -> Result<()
 }
 
 /// The status after a system is generated: how many members it laid, or the first warning that it could lay none.
-fn generated_status(made: &Value) -> Status {
+pub(crate) fn generated_status(made: &Value) -> Status {
     let created = made["generated"]["created"].as_u64().unwrap_or(0);
     let updated = made["generated"]["updated"].as_u64().unwrap_or(0);
     let warnings: Vec<String> = made["generated"]["warnings"]
