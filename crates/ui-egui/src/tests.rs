@@ -4662,7 +4662,7 @@ fn the_new_schedule_dialog_sorts_categories_as_the_interface_names_them() {
         press(&mut h, crate::lang::t("View"));
         press(&mut h, crate::lang::t("Schedules"));
         press(&mut h, crate::lang::t("Schedule/Quantities…"));
-        assert!(h.query_by_role_and_label(Role::Button, &rows[1]).is_some(), "{language:?} {}", rows[1]);
+        assert!(h.get_all_by_role_and_label(Role::Button, &rows[1]).next().is_some(), "{language:?} {}", rows[1]);
     }
 }
 
