@@ -728,7 +728,7 @@ msgstr "Punto adattivo {} inserito: clicca il punto {} di {}."
 
 #: crates/ui-egui/src/groups.rs:324
 #: crates/ui-egui/src/materials.rs:845
-#: crates/ui-egui/src/properties.rs:4659
+#: crates/ui-egui/src/properties.rs:4665
 msgid "Add"
 msgstr "Aggiungi"
 
@@ -849,7 +849,7 @@ msgstr "Aggiungi selezionati"
 msgid "Add Size"
 msgstr "Aggiungi misura"
 
-#: crates/ui-egui/src/properties.rs:4831
+#: crates/ui-egui/src/properties.rs:4837
 msgid "Add Sort"
 msgstr "Aggiungi ordinamento"
 
@@ -1667,7 +1667,7 @@ msgid "As the units show"
 msgstr "Come mostrano le unità"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:474
-#: crates/ui-egui/src/properties.rs:4811
+#: crates/ui-egui/src/properties.rs:4817
 msgid "Ascending"
 msgstr "Crescente"
 
@@ -1845,7 +1845,7 @@ msgstr "Salvataggio automatico"
 msgid "Autosave in the background"
 msgstr "Salvataggio automatico in background"
 
-#: crates/ui-egui/src/properties.rs:4643
+#: crates/ui-egui/src/properties.rs:4649
 msgid "Available fields:"
 msgstr "Campi disponibili:"
 
@@ -2474,16 +2474,16 @@ msgstr "Cablaggio (CB): clicca l'inizio e la fine; una serie di clic crea un cav
 msgid "Calculate"
 msgstr "Calcola"
 
-#: crates/ui-egui/src/properties.rs:4727
-#: crates/ui-egui/src/properties.rs:4730
+#: crates/ui-egui/src/properties.rs:4733
+#: crates/ui-egui/src/properties.rs:4736
 msgid "Calculate totals"
 msgstr "Calcola i totali"
 
-#: crates/ui-egui/src/properties.rs:4751
+#: crates/ui-egui/src/properties.rs:4757
 msgid "Calculated Value"
 msgstr "Valore calcolato"
 
-#: crates/ui-egui/src/properties.rs:4677
+#: crates/ui-egui/src/properties.rs:4683
 msgid "Calculated Value…"
 msgstr "Valore calcolato…"
 
@@ -2577,8 +2577,8 @@ msgstr "Camera: clicca dove sta il punto di vista, poi ciò che guarda: una vist
 #: crates/ui-egui/src/profile.rs:130
 #: crates/ui-egui/src/project_templates.rs:229
 #: crates/ui-egui/src/projectinfo.rs:157
-#: crates/ui-egui/src/properties.rs:4576
-#: crates/ui-egui/src/properties.rs:4771
+#: crates/ui-egui/src/properties.rs:4582
+#: crates/ui-egui/src/properties.rs:4777
 #: crates/ui-egui/src/publisher.rs:630
 #: crates/ui-egui/src/publisher.rs:920
 #: crates/ui-egui/src/publisher.rs:967
@@ -2732,7 +2732,7 @@ msgstr "Cerca nome categoria:"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:617
 #: crates/ui-egui/src/editor.rs:1426
-#: crates/ui-egui/src/properties.rs:4550
+#: crates/ui-egui/src/properties.rs:4558
 msgid "Category:"
 msgstr "Categoria:"
 
@@ -3976,7 +3976,7 @@ msgstr "In senso orario"
 #: crates/ui-egui/src/plugins.rs:497
 #: crates/ui-egui/src/popup.rs:98
 #: crates/ui-egui/src/properties.rs:4346
-#: crates/ui-egui/src/properties.rs:4849
+#: crates/ui-egui/src/properties.rs:4855
 #: crates/ui-egui/src/publisher.rs:476
 #: crates/ui-egui/src/pyaddins.rs:534
 #: crates/ui-egui/src/rebar_detail.rs:187
@@ -5511,7 +5511,7 @@ msgid "Depth (mm)"
 msgstr "Profondità (mm)"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:477
-#: crates/ui-egui/src/properties.rs:4811
+#: crates/ui-egui/src/properties.rs:4817
 msgid "Descending"
 msgstr "Decrescente"
 
@@ -7887,8 +7887,8 @@ msgstr "Forme e ospite"
 #: crates/ui-egui/src/editor/types_dialog.rs:262
 #: crates/ui-egui/src/parameters.rs:1343
 #: crates/ui-egui/src/parameters.rs:1429
-#: crates/ui-egui/src/properties.rs:4738
-#: crates/ui-egui/src/properties.rs:4765
+#: crates/ui-egui/src/properties.rs:4744
+#: crates/ui-egui/src/properties.rs:4771
 msgid "Formula"
 msgstr "Formula"
 
@@ -8386,7 +8386,7 @@ msgstr "Altezza testiera"
 msgid "Headers"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4718
+#: crates/ui-egui/src/properties.rs:4724
 msgid "Heading"
 msgstr "Intestazione"
 
@@ -9287,7 +9287,7 @@ msgstr "Corsivo"
 msgid "Italic (Ctrl+I)"
 msgstr "Corsivo (Ctrl+I)"
 
-#: crates/ui-egui/src/properties.rs:4842
+#: crates/ui-egui/src/properties.rs:4848
 msgid "Itemize every instance"
 msgstr "Elenca ogni istanza"
 
@@ -11241,7 +11241,7 @@ msgstr "Sposta punto adattivo"
 #: crates/ui-egui/src/editor/document.rs:1316
 #: crates/ui-egui/src/editor/types_dialog.rs:471
 #: crates/ui-egui/src/project_templates.rs:308
-#: crates/ui-egui/src/properties.rs:4703
+#: crates/ui-egui/src/properties.rs:4709
 msgid "Move Down"
 msgstr "Sposta giù"
 
@@ -11256,7 +11256,7 @@ msgstr "Sposta vista sottostante: clicca dove va quel punto"
 #: crates/ui-egui/src/editor/document.rs:1313
 #: crates/ui-egui/src/editor/types_dialog.rs:468
 #: crates/ui-egui/src/project_templates.rs:308
-#: crates/ui-egui/src/properties.rs:4696
+#: crates/ui-egui/src/properties.rs:4702
 msgid "Move Up"
 msgstr "Sposta su"
 
@@ -11414,7 +11414,7 @@ msgstr "NON CHIUSA"
 #: crates/ui-egui/src/printsets.rs:123
 #: crates/ui-egui/src/printsets.rs:290
 #: crates/ui-egui/src/properties.rs:3489
-#: crates/ui-egui/src/properties.rs:4753
+#: crates/ui-egui/src/properties.rs:4759
 #: crates/ui-egui/src/pyaddins.rs:902
 #: crates/ui-egui/src/titleblocks.rs:699
 #: crates/ui-egui/src/workplane.rs:295
@@ -11443,7 +11443,7 @@ msgstr "Nome di {}"
 #: crates/ui-egui/src/lib.rs:6973
 #: crates/ui-egui/src/phasing.rs:350
 #: crates/ui-egui/src/phasing.rs:536
-#: crates/ui-egui/src/properties.rs:4571
+#: crates/ui-egui/src/properties.rs:4577
 #: crates/ui-egui/src/templates.rs:503
 #: crates/ui-egui/src/typeprops.rs:100
 #: crates/ui-egui/src/typeprops.rs:101
@@ -11537,7 +11537,7 @@ msgstr "Nuovo set di stampa…"
 msgid "New Project"
 msgstr "Nuovo progetto"
 
-#: crates/ui-egui/src/properties.rs:4547
+#: crates/ui-egui/src/properties.rs:4555
 msgid "New Schedule"
 msgstr "Nuovo abaco"
 
@@ -12177,8 +12177,8 @@ msgstr ""
 #: crates/ui-egui/src/printsets.rs:247
 #: crates/ui-egui/src/printsets.rs:303
 #: crates/ui-egui/src/projectinfo.rs:158
-#: crates/ui-egui/src/properties.rs:4577
-#: crates/ui-egui/src/properties.rs:4770
+#: crates/ui-egui/src/properties.rs:4583
+#: crates/ui-egui/src/properties.rs:4776
 #: crates/ui-egui/src/publisher.rs:921
 #: crates/ui-egui/src/publisher.rs:968
 #: crates/ui-egui/src/pyaddins.rs:874
@@ -12528,7 +12528,7 @@ msgstr "Oppure un titolo proprio:"
 msgid "Or paste an answer:"
 msgstr "Oppure incolla una risposta:"
 
-#: crates/ui-egui/src/properties.rs:4820
+#: crates/ui-egui/src/properties.rs:4826
 msgid "Order"
 msgstr "Ordine"
 
@@ -14949,8 +14949,8 @@ msgstr "Ricorda la chiave"
 #: crates/ui-egui/src/project_templates.rs:299
 #: crates/ui-egui/src/properties.rs:3106
 #: crates/ui-egui/src/properties.rs:4441
-#: crates/ui-egui/src/properties.rs:4668
-#: crates/ui-egui/src/properties.rs:4821
+#: crates/ui-egui/src/properties.rs:4674
+#: crates/ui-egui/src/properties.rs:4827
 #: crates/ui-egui/src/publisher.rs:814
 #: crates/ui-egui/src/titleblocks.rs:177
 #: crates/ui-egui/src/titleblocks.rs:255
@@ -16114,7 +16114,7 @@ msgstr "Abaco"
 msgid "Schedule Level"
 msgstr "Piano abaco"
 
-#: crates/ui-egui/src/properties.rs:4625
+#: crates/ui-egui/src/properties.rs:4631
 msgid "Schedule Properties: {}"
 msgstr "Proprietà abaco: {}"
 
@@ -16128,7 +16128,7 @@ msgstr "Abachi/Quantità…"
 msgid "Schedule: {}"
 msgstr "Abaco: {}"
 
-#: crates/ui-egui/src/properties.rs:4683
+#: crates/ui-egui/src/properties.rs:4689
 msgid "Scheduled fields (in order):"
 msgstr "Campi dell'abaco (in ordine):"
 
@@ -17265,7 +17265,7 @@ msgstr "Qualcuno chiede di unirsi"
 msgid "Something overhead is too low. Cut it open over the stair with Cut Opening below, or raise what is in the way."
 msgstr "Qualcosa sopra è troppo basso. Apri un foro sopra la scala con Apri un foro qui sotto, o alza ciò che è d'intralcio."
 
-#: crates/ui-egui/src/properties.rs:4800
+#: crates/ui-egui/src/properties.rs:4806
 msgid "Sort by:"
 msgstr "Ordina per:"
 
@@ -19124,7 +19124,7 @@ msgstr "Le zone attorno a una vasca o una doccia, le loro dimensioni, il grado I
 msgid "Theme"
 msgstr "Tema"
 
-#: crates/ui-egui/src/properties.rs:4800
+#: crates/ui-egui/src/properties.rs:4806
 msgid "Then by:"
 msgstr "Poi per:"
 
@@ -19858,7 +19858,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/types_dialog.rs:590
 #: crates/ui-egui/src/parameters.rs:59
 #: crates/ui-egui/src/parameters.rs:1444
-#: crates/ui-egui/src/properties.rs:4756
+#: crates/ui-egui/src/properties.rs:4762
 msgid "Type"
 msgstr "Tipo"
 
@@ -22367,7 +22367,7 @@ msgstr "{} : piano {}"
 msgid "{} = {}"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4559
+#: crates/ui-egui/src/properties.rs:4565
 msgid "{} Schedule"
 msgstr "Abaco {}"
 

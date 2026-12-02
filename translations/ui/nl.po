@@ -728,7 +728,7 @@ msgstr ""
 
 #: crates/ui-egui/src/groups.rs:324
 #: crates/ui-egui/src/materials.rs:845
-#: crates/ui-egui/src/properties.rs:4659
+#: crates/ui-egui/src/properties.rs:4665
 msgid "Add"
 msgstr "Toevoegen"
 
@@ -849,7 +849,7 @@ msgstr "Selectie toevoegen"
 msgid "Add Size"
 msgstr "Maat toevoegen"
 
-#: crates/ui-egui/src/properties.rs:4831
+#: crates/ui-egui/src/properties.rs:4837
 msgid "Add Sort"
 msgstr "Sortering toevoegen"
 
@@ -1667,7 +1667,7 @@ msgid "As the units show"
 msgstr "Zoals de eenheden tonen"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:474
-#: crates/ui-egui/src/properties.rs:4811
+#: crates/ui-egui/src/properties.rs:4817
 msgid "Ascending"
 msgstr "Oplopend"
 
@@ -1845,7 +1845,7 @@ msgstr "Automatisch opslaan"
 msgid "Autosave in the background"
 msgstr "Op de achtergrond automatisch opslaan"
 
-#: crates/ui-egui/src/properties.rs:4643
+#: crates/ui-egui/src/properties.rs:4649
 msgid "Available fields:"
 msgstr "Beschikbare velden:"
 
@@ -2474,16 +2474,16 @@ msgstr "Bekabeling (CB): klik op het begin en het einde; een reeks klikken maakt
 msgid "Calculate"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4727
-#: crates/ui-egui/src/properties.rs:4730
+#: crates/ui-egui/src/properties.rs:4733
+#: crates/ui-egui/src/properties.rs:4736
 msgid "Calculate totals"
 msgstr "Totalen berekenen"
 
-#: crates/ui-egui/src/properties.rs:4751
+#: crates/ui-egui/src/properties.rs:4757
 msgid "Calculated Value"
 msgstr "Berekende waarde"
 
-#: crates/ui-egui/src/properties.rs:4677
+#: crates/ui-egui/src/properties.rs:4683
 msgid "Calculated Value…"
 msgstr "Berekende waarde…"
 
@@ -2577,8 +2577,8 @@ msgstr "Camera: klik waar het oog staat en dan waar het naar kijkt: een 3D-weerg
 #: crates/ui-egui/src/profile.rs:130
 #: crates/ui-egui/src/project_templates.rs:229
 #: crates/ui-egui/src/projectinfo.rs:157
-#: crates/ui-egui/src/properties.rs:4576
-#: crates/ui-egui/src/properties.rs:4771
+#: crates/ui-egui/src/properties.rs:4582
+#: crates/ui-egui/src/properties.rs:4777
 #: crates/ui-egui/src/publisher.rs:630
 #: crates/ui-egui/src/publisher.rs:920
 #: crates/ui-egui/src/publisher.rs:967
@@ -2732,7 +2732,7 @@ msgstr "Zoeken op categorienaam:"
 
 #: crates/ui-egui/src/editor/types_dialog.rs:617
 #: crates/ui-egui/src/editor.rs:1426
-#: crates/ui-egui/src/properties.rs:4550
+#: crates/ui-egui/src/properties.rs:4558
 msgid "Category:"
 msgstr "Categorie:"
 
@@ -3976,7 +3976,7 @@ msgstr ""
 #: crates/ui-egui/src/plugins.rs:497
 #: crates/ui-egui/src/popup.rs:98
 #: crates/ui-egui/src/properties.rs:4346
-#: crates/ui-egui/src/properties.rs:4849
+#: crates/ui-egui/src/properties.rs:4855
 #: crates/ui-egui/src/publisher.rs:476
 #: crates/ui-egui/src/pyaddins.rs:534
 #: crates/ui-egui/src/rebar_detail.rs:187
@@ -5511,7 +5511,7 @@ msgid "Depth (mm)"
 msgstr ""
 
 #: crates/ui-egui/src/editor/types_dialog.rs:477
-#: crates/ui-egui/src/properties.rs:4811
+#: crates/ui-egui/src/properties.rs:4817
 msgid "Descending"
 msgstr "Aflopend"
 
@@ -7887,8 +7887,8 @@ msgstr "Vormen en dragend"
 #: crates/ui-egui/src/editor/types_dialog.rs:262
 #: crates/ui-egui/src/parameters.rs:1343
 #: crates/ui-egui/src/parameters.rs:1429
-#: crates/ui-egui/src/properties.rs:4738
-#: crates/ui-egui/src/properties.rs:4765
+#: crates/ui-egui/src/properties.rs:4744
+#: crates/ui-egui/src/properties.rs:4771
 msgid "Formula"
 msgstr "Formule"
 
@@ -8386,7 +8386,7 @@ msgstr "Hoogte hoofdeinde"
 msgid "Headers"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4718
+#: crates/ui-egui/src/properties.rs:4724
 msgid "Heading"
 msgstr "Titel"
 
@@ -9287,7 +9287,7 @@ msgstr "Cursief"
 msgid "Italic (Ctrl+I)"
 msgstr "Cursief (Ctrl+I)"
 
-#: crates/ui-egui/src/properties.rs:4842
+#: crates/ui-egui/src/properties.rs:4848
 msgid "Itemize every instance"
 msgstr "Elke instantie afzonderlijk opsommen"
 
@@ -11241,7 +11241,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:1316
 #: crates/ui-egui/src/editor/types_dialog.rs:471
 #: crates/ui-egui/src/project_templates.rs:308
-#: crates/ui-egui/src/properties.rs:4703
+#: crates/ui-egui/src/properties.rs:4709
 msgid "Move Down"
 msgstr "Omlaag verplaatsen"
 
@@ -11256,7 +11256,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:1313
 #: crates/ui-egui/src/editor/types_dialog.rs:468
 #: crates/ui-egui/src/project_templates.rs:308
-#: crates/ui-egui/src/properties.rs:4696
+#: crates/ui-egui/src/properties.rs:4702
 msgid "Move Up"
 msgstr "Omhoog verplaatsen"
 
@@ -11414,7 +11414,7 @@ msgstr "NIET OMSLOTEN"
 #: crates/ui-egui/src/printsets.rs:123
 #: crates/ui-egui/src/printsets.rs:290
 #: crates/ui-egui/src/properties.rs:3489
-#: crates/ui-egui/src/properties.rs:4753
+#: crates/ui-egui/src/properties.rs:4759
 #: crates/ui-egui/src/pyaddins.rs:902
 #: crates/ui-egui/src/titleblocks.rs:699
 #: crates/ui-egui/src/workplane.rs:295
@@ -11443,7 +11443,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:6973
 #: crates/ui-egui/src/phasing.rs:350
 #: crates/ui-egui/src/phasing.rs:536
-#: crates/ui-egui/src/properties.rs:4571
+#: crates/ui-egui/src/properties.rs:4577
 #: crates/ui-egui/src/templates.rs:503
 #: crates/ui-egui/src/typeprops.rs:100
 #: crates/ui-egui/src/typeprops.rs:101
@@ -11537,7 +11537,7 @@ msgstr ""
 msgid "New Project"
 msgstr "Nieuw project"
 
-#: crates/ui-egui/src/properties.rs:4547
+#: crates/ui-egui/src/properties.rs:4555
 msgid "New Schedule"
 msgstr "Nieuwe lijst"
 
@@ -12177,8 +12177,8 @@ msgstr ""
 #: crates/ui-egui/src/printsets.rs:247
 #: crates/ui-egui/src/printsets.rs:303
 #: crates/ui-egui/src/projectinfo.rs:158
-#: crates/ui-egui/src/properties.rs:4577
-#: crates/ui-egui/src/properties.rs:4770
+#: crates/ui-egui/src/properties.rs:4583
+#: crates/ui-egui/src/properties.rs:4776
 #: crates/ui-egui/src/publisher.rs:921
 #: crates/ui-egui/src/publisher.rs:968
 #: crates/ui-egui/src/pyaddins.rs:874
@@ -12528,7 +12528,7 @@ msgstr ""
 msgid "Or paste an answer:"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4820
+#: crates/ui-egui/src/properties.rs:4826
 msgid "Order"
 msgstr "Volgorde"
 
@@ -14949,8 +14949,8 @@ msgstr ""
 #: crates/ui-egui/src/project_templates.rs:299
 #: crates/ui-egui/src/properties.rs:3106
 #: crates/ui-egui/src/properties.rs:4441
-#: crates/ui-egui/src/properties.rs:4668
-#: crates/ui-egui/src/properties.rs:4821
+#: crates/ui-egui/src/properties.rs:4674
+#: crates/ui-egui/src/properties.rs:4827
 #: crates/ui-egui/src/publisher.rs:814
 #: crates/ui-egui/src/titleblocks.rs:177
 #: crates/ui-egui/src/titleblocks.rs:255
@@ -16114,7 +16114,7 @@ msgstr "Lijst"
 msgid "Schedule Level"
 msgstr "Staatniveau"
 
-#: crates/ui-egui/src/properties.rs:4625
+#: crates/ui-egui/src/properties.rs:4631
 msgid "Schedule Properties: {}"
 msgstr "Lijsteigenschappen: {}"
 
@@ -16128,7 +16128,7 @@ msgstr "Lijst/hoeveelheden…"
 msgid "Schedule: {}"
 msgstr "Lijst: {}"
 
-#: crates/ui-egui/src/properties.rs:4683
+#: crates/ui-egui/src/properties.rs:4689
 msgid "Scheduled fields (in order):"
 msgstr "Velden van de lijst (op volgorde):"
 
@@ -17265,7 +17265,7 @@ msgstr "Iemand vraagt om deel te nemen"
 msgid "Something overhead is too low. Cut it open over the stair with Cut Opening below, or raise what is in the way."
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4800
+#: crates/ui-egui/src/properties.rs:4806
 msgid "Sort by:"
 msgstr "Sorteren op:"
 
@@ -19124,7 +19124,7 @@ msgstr ""
 msgid "Theme"
 msgstr "Thema"
 
-#: crates/ui-egui/src/properties.rs:4800
+#: crates/ui-egui/src/properties.rs:4806
 msgid "Then by:"
 msgstr "Dan op:"
 
@@ -19858,7 +19858,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/types_dialog.rs:590
 #: crates/ui-egui/src/parameters.rs:59
 #: crates/ui-egui/src/parameters.rs:1444
-#: crates/ui-egui/src/properties.rs:4756
+#: crates/ui-egui/src/properties.rs:4762
 msgid "Type"
 msgstr "Type"
 
@@ -22367,7 +22367,7 @@ msgstr ""
 msgid "{} = {}"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:4559
+#: crates/ui-egui/src/properties.rs:4565
 msgid "{} Schedule"
 msgstr "{}-lijst"
 
