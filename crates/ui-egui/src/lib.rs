@@ -2301,6 +2301,27 @@ impl BimApp {
 
     /// Run a command on the project, in the view's phase and option: the one way the interface changes it, so that a Co-Work
     /// guest's commands can go to the host (COWORK-PLAN.md). A test reads the sources for any other.
+    /// The dialog open that changes the whole project, by its name, which a Co-Work session's others see while it has the
+    /// project for a moment.
+    pub(crate) fn project_wide_dialog(&self) -> Option<&'static str> {
+        [
+            (self.object_styles_dialog.is_some(), "Object Styles"),
+            (self.line_weights_dialog.is_some(), "Line Weights"),
+            (self.line_styles_dialog.is_some(), "Line Styles"),
+            (self.fill_patterns_dialog.is_some(), "Fill Patterns"),
+            (self.materials_dialog.is_some(), "Materials"),
+            (self.parameter_manager.is_some(), "Project Parameters"),
+            (self.phasing_dialog.is_some(), "Phasing"),
+            (self.options_dialog.is_some(), "Design Options"),
+            (self.project_info_dialog.is_some(), "Project Information"),
+            (self.purge_dialog.is_some(), "Purge Unused"),
+            (self.standards_dialog.is_some(), "Technical Standards"),
+            (self.codes_dialog.is_some(), "Building Codes"),
+        ]
+        .into_iter()
+        .find_map(|(open, name)| open.then_some(name))
+    }
+
     pub(crate) fn exec(&mut self, id: &str, params: &Value) -> Result<Value, String> {
         self.made_in();
         let result = match &mut self.cowork {
