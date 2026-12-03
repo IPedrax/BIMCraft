@@ -85,11 +85,12 @@ pub fn make(request: Request, cancelled: Cancelled<'_>) -> Option<Result<Staged3
     if cancelled() {
         return None;
     }
-    let made = stage(&request);
-    if cancelled() { None } else { Some(made) }
+    let made = stage(&request, cancelled).transpose();
+    if cancelled() { None } else { made }
 }
 
-fn stage(r: &Request) -> Result<Staged3, String> {
+/// The family staged; `Ok(None)` when a newer request cancelled it between two parts.
+fn stage(r: &Request, cancelled: Cancelled<'_>) -> Result<Option<Staged3>, String> {
     let family = r.model.families.get(r.name.as_str()).ok_or_else(|| format!("there is no family {}", r.name))?;
     let values = family.values(&r.type_name, &BTreeMap::new())?;
     let f = family.flexed(&values).map(Cow::into_owned).unwrap_or_else(|_| family.clone());
@@ -125,7 +126,9 @@ fn stage(r: &Request) -> Result<Staged3, String> {
         .chain((0..shown.nested_instances.len()).filter(|k| !left_out(&shown.nested_instances[*k].visible, &values)).map(Part::Nested))
         .collect();
     s.model_mut().materials.insert(VOID.into(), Material { color: [40, 120, 230], transparency: 55, ..Default::default() });
-    let mut part = BTreeMap::new();
+    // Every part's family goes into the library before the first is placed: the library is shared, and a command keeps the model it began
+    // with, so a family added after a placement copies all the families before it.
+    let mut named = Vec::new();
     for (k, p) in parts.into_iter().enumerate() {
         let mut g = alone(&shown, p);
         if hosted {
@@ -133,6 +136,13 @@ fn stage(r: &Request) -> Result<Staged3, String> {
         }
         let own = format!("{} (part {})", r.name, k + 1);
         s.model_mut().families.insert(own.clone(), g);
+        named.push((p, own));
+    }
+    let mut part = BTreeMap::new();
+    for (p, own) in named {
+        if cancelled() {
+            return Ok(None);
+        }
         let mut at = place.clone();
         at["family"] = json!(own);
         let made = s.execute("component", &at)?;
@@ -160,7 +170,7 @@ fn stage(r: &Request) -> Result<Staged3, String> {
         work_plane: None,
     }));
     let extents = fv::extents(&f, &values);
-    Ok(Staged3 { model: Arc::clone(&s.model), part, family: f, extents })
+    Ok(Some(Staged3 { model: Arc::clone(&s.model), part, family: f, extents }))
 }
 
 /// Family `f` with only part `p` of it seen: a form alone with the voids that cut it (a void, made a see-through solid), a nested instance

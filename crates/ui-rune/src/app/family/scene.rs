@@ -75,6 +75,7 @@ impl App {
     pub fn family_scene_grab(&mut self, at: Pt, orbit: bool) {
         if let Some(doc) = self.families.active_doc_mut().filter(|_| finite(at)) {
             doc.scene.orbit.grab(at, orbit);
+            doc.scene.dragged = false;
         }
     }
 
@@ -86,6 +87,7 @@ impl App {
         }
         if let Some(doc) = self.families.active_doc_mut() {
             doc.scene.orbit.drag(dx, dy);
+            doc.scene.dragged = true;
         }
         self.ask_family_scene();
     }
@@ -104,6 +106,10 @@ impl App {
             return;
         }
         let Some(doc) = self.families.active_doc_mut() else { return };
+        // A press that turned the camera and came back to where it began is still no click.
+        if std::mem::take(&mut doc.scene.dragged) {
+            return;
+        }
         let found: Vec<_> = doc.scene.pick(to.0, to.1).map(picked_of).into_iter().collect();
         doc.selection.apply(&found, how);
         self.ask_family_scene();
@@ -128,7 +134,7 @@ impl App {
     }
 
     /// Temporary Hide/Isolate on what is selected, or Reset: the selection goes, as the project's does. Why not, when nothing is selected,
-    /// is said in the status bar.
+    /// is said in the strip, where the window's messages are.
     pub fn family_temp(&mut self, asked: Asked) -> bool {
         let Some(doc) = self.families.active_doc_mut() else { return false };
         let Some(family) = doc.family().cloned() else { return false };
@@ -138,6 +144,7 @@ impl App {
                 if asked != Asked::Reset {
                     doc.selection.clear();
                 }
+                self.message = None;
             }
             Err(why) => self.message = Some(t(why).to_string()),
         }

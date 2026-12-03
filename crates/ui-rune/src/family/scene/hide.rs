@@ -3,7 +3,7 @@
 //! the draft, so neither saved, nor a step of its history, nor an unsaved change; it goes when the family closes.
 //!
 //! A family has no categories of elements as a project has, so its views' own stand for them, as Revit's family editor names them: the
-//! forms (solid and void alike), the reference planes (the family's own: the datums are the level's, which is never hidden) and, in the
+//! forms (solid and void alike), the reference planes (the family's own and the center datums; Ref. Level, which every view stands on, is left alone) and, in the
 //! preview of a door or a window, the wall it stands in. Only forms and planes can be selected, so only they are hidden by Hide Category;
 //! Isolate Category hides every other one the view draws, and Isolate Element the reference planes or the wall too, as Revit's hides every
 //! element but those selected.

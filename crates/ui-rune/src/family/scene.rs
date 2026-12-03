@@ -86,6 +86,8 @@ pub struct Scene {
     pub hover: Option<Part>,
     /// Why {3D} could not be staged.
     pub error: Option<String>,
+    /// The press now held has turned the camera: whatever it ends in is no click.
+    pub dragged: bool,
     worker: Option<Latest<Request, Result<Staged3, String>>>,
     asked: Option<Request>,
 }
@@ -153,7 +155,11 @@ impl Scene {
         let mut changed = false;
         if let Some(answer) = self.worker.as_mut().and_then(Latest::take) {
             match answer {
-                Ok(Ok(staged)) => (self.staged, self.error) = (Some(staged), None),
+                Ok(Ok(staged)) => {
+                    // The elements are the new staging's: the part under the pointer is tinted by its element there.
+                    self.orbit.hovered = self.hover.and_then(|p| staged.id_of(p));
+                    (self.staged, self.error) = (Some(staged), None);
+                }
                 Ok(Err(why)) | Err(why) => self.error = Some(why),
             }
             changed = true;

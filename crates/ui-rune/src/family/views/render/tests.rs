@@ -8,6 +8,8 @@ use bimcraft_core::family::views::{Side, Which};
 
 use super::*;
 use crate::family::category::CATEGORIES;
+use crate::family::scene::Asked;
+use crate::family::select::{How, Selection};
 use crate::family::{DocId, FamilyDoc};
 
 fn request(category: Category, which: Which) -> Request {
@@ -95,4 +97,59 @@ fn a_box_left_to_right_takes_what_it_holds_and_right_to_left_what_it_touches() {
     assert!(scene.in_box((0.0, 0.0), (640.0, 480.0)).contains(&Picked::Form(0)));
     // A crossing box away from it takes nothing of the form.
     assert!(!scene.in_box((10.0, 10.0), (4.0, 4.0)).contains(&Picked::Form(0)));
+}
+
+#[test]
+fn a_form_the_type_hides_is_a_component_of_its_own_unless_preview_visibility_is_on() {
+    let mut base = Session::new();
+    let defined = base.execute(
+        "family",
+        &json!({"name": "Cabinet", "category": "generic",
+            "parameters": [{"name": "Show Top", "kind": "yesno", "group": "visibility", "value": true}],
+            "types": {"A": {}, "B": {"Show Top": false}},
+            "forms": [
+                {"profile": [[0, 0], [1000, 0], [1000, 500], [0, 500]], "to": 500},
+                {"profile": [[2000, 0], [3000, 0], [3000, 500], [2000, 500]], "to": 600, "visible": "Show Top"}]}),
+    );
+    assert!(defined.is_ok(), "{defined:?}");
+    let doc = FamilyDoc::from_project(DocId(1), &base.model, "Cabinet").expect("a document");
+    let ask = |type_name: &str, display: Display| Request {
+        model: Arc::clone(doc.model()),
+        name: doc.name(),
+        type_name: type_name.into(),
+        display,
+        which: Which::Plan,
+        size: [640, 480],
+        zoom: 1.0,
+        pan: P2(0.0, 0.0),
+        kept: None,
+    };
+    let has_ghost = |type_name: &str, display: Display| {
+        let m = make(ask(type_name, display), &|| false).expect("not cancelled").unwrap_or_else(|e| panic!("{type_name}: {e}"));
+        m.staged.model.families.contains_key("Cabinet (hidden in type)")
+    };
+    assert!(has_ghost("B", Display::default()), "the form type B hides is drawn halftone, a component beside the family");
+    assert!(!has_ghost("B", Display { preview: true, ..Display::default() }), "as placed, it is left out");
+    assert!(!has_ghost("A", Display::default()), "type A hides nothing");
+}
+
+#[test]
+fn a_form_hidden_for_now_is_left_out_of_the_view_and_of_what_a_click_finds() {
+    let which = Which::Elevation(Side::Front);
+    let shown = request(Category::Furniture, which);
+    let family = shown.model.families.get(shown.name.as_str()).expect("the family").clone();
+    let mut selection = Selection::default();
+    selection.apply(&[Picked::Form(0)], How::Replace);
+    let mut hiding = shown.clone();
+    hiding.display.temp.apply(Asked::Hide { category: false }, &family, &selection).expect("hidden");
+    let (shown, hidden) = (made_of(shown), made_of(hiding));
+    // Off the Center (Left/Right) plane the elevation draws through x = 0, so only the piece is there to find.
+    let at = |m: &Made| m.lines.view.px(m.staged.to_view(m.which, [250.0, 0.0, 375.0]));
+    assert_eq!((shown.hidden.as_slice(), hidden.hidden.as_slice()), (&[false][..], &[true][..]));
+    assert_eq!(shown.scene().pick(at(&shown)), Some(Picked::Form(0)));
+    assert_eq!(hidden.scene().pick(at(&hidden)), None, "no click finds a form that is hidden for now");
+}
+
+fn made_of(request: Request) -> Made {
+    make(request, &|| false).expect("not cancelled").unwrap_or_else(|e| panic!("{e}"))
 }
