@@ -8,6 +8,8 @@ use rune::Tx;
 use super::App;
 
 mod dialog;
+mod dims;
+mod handles;
 mod keys;
 mod load;
 mod open;
@@ -38,7 +40,8 @@ impl App {
         if busy {
             tx.wake_after(std::time::Duration::from_millis(16));
         }
-        // Slice 4: the Properties panel and the ribbon's contextual tab follow the draft and the selection.
-        took | self.sync_family_props()
+        // Slice 4: the Properties panel and the ribbon's contextual tab follow the draft and the selection. Slice 7: what the dimensions and
+        // the handles draw is worked out again when the view, the family or the selection changed.
+        took | self.sync_family_props() | self.family_refresh()
     }
 }

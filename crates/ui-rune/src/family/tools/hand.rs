@@ -42,6 +42,8 @@ impl FamilyDoc {
             return Err(t("The tools draw and pick in a plan or an elevation: show one first.").to_string());
         }
         self.tool_down();
+        // A dimension tool, Align or Pivot (slice 7) is put down: one tool is in hand at a time.
+        self.dims.drop_tools();
         self.tools.view = self.views.shown;
         self.tools.seen = self.selection.items().to_vec();
         self.tools.hand = Some(hand);

@@ -98,6 +98,13 @@ pub fn canvas(doc: &FamilyDoc, _th: &Theme) -> El {
         .pointer_buttons([PointerButton::Middle])
         .on_drag(|s: &mut App, d, tx| {
             let (from, to) = ((d.start_x, d.start_y), (d.x, d.y));
+            // A handle, a grip, a padlock or a dimension tool takes the press before the view picks or drags a box (slice 7).
+            let m = tx.mods();
+            let mine = !matches!(tx.button(), PointerButton::Middle)
+                && s.family_gesture(super::handles::gesture(d.phase, d.cancelled()), from, to, How::of(m.shift, m.cmd));
+            if mine {
+                return;
+            }
             match (tx.button(), d.phase) {
                 (PointerButton::Middle, Phase::Move) => s.family_pan(d.dx, d.dy),
                 (PointerButton::Middle, Phase::Up) => {}

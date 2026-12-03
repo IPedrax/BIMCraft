@@ -86,6 +86,8 @@ fn overlay(doc: &FamilyDoc, pal: &Palette) -> Shape {
             }
         }
     }
+    // The selected form's handles (slice 7), over the marks and under the tripod.
+    let shape = super::handles::scene_shape(doc, &cam, shape);
     match origin(&staged.family) {
         Some(p) => tripod(shape, &cam, p),
         None => shape,
@@ -134,6 +136,12 @@ pub fn canvas(doc: &FamilyDoc, _th: &Theme) -> El {
         .pointer_buttons([PointerButton::Middle])
         .on_drag(|s: &mut App, d, tx| {
             let (from, to) = ((d.start_x, d.start_y), (d.x, d.y));
+            // A handle pressed in {3D} is held, and the camera leaves it (slice 7).
+            let held = !matches!(tx.button(), PointerButton::Middle)
+                && s.family_scene_gesture(super::handles::gesture(d.phase, d.cancelled()), from, to);
+            if held {
+                return;
+            }
             match (tx.button(), d.phase) {
                 (PointerButton::Middle, Phase::Down) => s.family_scene_grab(from, tx.mods().shift),
                 (PointerButton::Middle, Phase::Move) => s.family_scene_drag(d.dx, d.dy, false),

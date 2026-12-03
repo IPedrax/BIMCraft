@@ -11,7 +11,7 @@ use crate::family::views::label;
 use crate::family::{DocId, FamilyDoc};
 use crate::lang::t;
 
-use super::{ask, canvas, controls, dialog, panel, scene, tools};
+use super::{ask, canvas, controls, dialog, dims, handles, panel, scene, tools};
 
 pub(super) const HEIGHT: f32 = 36.0;
 
@@ -148,7 +148,11 @@ fn views_bar(doc: &FamilyDoc, th: &Theme) -> El {
 /// The view shown, {3D} or a plan or an elevation, with the frames it wears.
 fn shown(s: &App, doc: &FamilyDoc, th: &Theme) -> El {
     let view = if doc.scene.on { scene::canvas(doc, th) } else { canvas::canvas(doc, th) };
-    view.children(controls::frames(doc)).children(tools::layers(s, doc))
+    view.children(controls::frames(doc))
+        .children(tools::layers(s, doc))
+        .children(dims::overlay(s, doc))
+        .children(handles::overlay(doc))
+        .children(handles::reading(doc))
 }
 
 /// The window while a family document is shown (`ui::view` calls it then).
@@ -160,6 +164,7 @@ pub fn view(s: &App) -> El {
     ask::layers(s, &kit, &mut dialogs);
     dialog::layers(s, &kit, &mut dialogs);
     panel::layers(s, &kit, &mut dialogs);
+    dims::layers(s, &kit, &mut dialogs);
     col()
         .key("family-root")
         .w_full()
@@ -173,14 +178,20 @@ pub fn view(s: &App) -> El {
         .child(controls::temp(doc, &th))
         .child(dialog::bar(&th))
         .children(tools::bars(s, doc, &th))
+        .child(dims::bar(doc, &th))
         .child(row().grow(1.0).min_h(0.0).child(shown(s, doc, &th)).child(panel::panel(s, doc, &th)))
         .children(dialogs)
 }
 
 /// A key while a family document is the window's: Ctrl+S saves (Ctrl+Shift+S asks where), the rest is the document's (`App::family_key`).
 pub fn on_key(s: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
-    let asking =
-        s.families.asking.is_some() || s.families.closing.is_some() || s.family_dialog_open() || s.family_assoc_active() || s.dialogs.any();
+    let dims_dialog = s.families.active_doc().is_some_and(|d| d.dims.creating.is_some() || d.dims.unsatisfied.is_some());
+    let asking = s.families.asking.is_some()
+        || s.families.closing.is_some()
+        || s.family_dialog_open()
+        || s.family_assoc_active()
+        || dims_dialog
+        || s.dialogs.any();
     if key.mods.cmd && matches!(key.key, Key::Command('s')) && !asking {
         if let Some(id) = s.families.active {
             if key.mods.shift { save_as(s, tx, id) } else { save(s, tx, id) }

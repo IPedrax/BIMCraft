@@ -251,7 +251,8 @@ impl FamilyDoc {
     /// selected first (alone, or added with Ctrl).
     pub fn tool_press(&mut self, at: Pt, how: How) {
         self.tools.pressed = None;
-        if self.tools.hand.is_some() || !finite(at) {
+        // A dimension tool's (slice 7) or a pivot's click is its own: no drag of the selection starts under it.
+        if self.tools.hand.is_some() || self.dims.tool.is_some() || !finite(at) {
             return;
         }
         let hit = Reading::of(self).and_then(|r| r.made.scene().pick(at));

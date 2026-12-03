@@ -177,11 +177,22 @@ impl App {
                 };
                 true
             }
+            // Aligned Dimension (DI) and Align (AL) are the core's `dimension` and `align` commands, slice 7's here: before slice 6's arm,
+            // which takes every other command.
+            Step::Run(Target::Command("dimension")) => {
+                self.family_dimension_tool(bimcraft_core::family::DimKind::Aligned);
+                true
+            }
+            Step::Run(Target::Command("align")) => {
+                self.family_align_tool();
+                true
+            }
             // Slice 6's tools: RP, CM, ME, MV, CO, RO, RE, OF, MM and DM are the core commands' shortcuts.
             Step::Run(Target::Command(id)) => {
                 self.family_tool_command(id, &code);
                 true
             }
+            Step::Run(_) => true,
             Step::Nothing => false,
         }
     }

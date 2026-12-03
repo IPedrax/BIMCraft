@@ -28,9 +28,11 @@ impl App {
         }
     }
 
-    /// Escape: a drag or the tool in hand is given up first (`family_tools_escape`); else what is selected is let go. False when nothing was.
+    /// Escape: a handle held, a dimension tool in hand and Align's padlock (slice 7), then a drag or the tool in hand (slice 6) are given up
+    /// first; else what is selected is let go. False when nothing was.
     pub fn family_escape(&mut self) -> bool {
-        if self.family_tools_escape() {
+        // A handle held, a dimension tool in hand and Align's padlock go first (slice 7), then a drag or the tool in hand (slice 6).
+        if self.family_cancel_drag() || self.family_tools_escape() {
             return true;
         }
         match self.families.active_doc_mut() {
@@ -51,14 +53,6 @@ impl App {
             }
             return true;
         }
-        // Associate Family Parameter (a row's "=") is open: Escape says no, the rest goes on to the box that has the focus.
-        if self.family_assoc_active() {
-            if matches!(key.key, Key::Escape) {
-                self.family_assoc_cancel();
-                return true;
-            }
-            return false;
-        }
         // A project dialog opened from Manage is over the window: Escape closes it.
         if self.dialogs.any() {
             if matches!(key.key, Key::Escape) {
@@ -71,6 +65,24 @@ impl App {
         if self.family_dialog_open() {
             if matches!(key.key, Key::Escape) {
                 self.family_dialog_close();
+                return true;
+            }
+            return false;
+        }
+        // Associate Family Parameter (a row's "=") is open: Escape says no, the rest goes on to the box that has the focus.
+        if self.family_assoc_active() {
+            if matches!(key.key, Key::Escape) {
+                self.family_assoc_cancel();
+                return true;
+            }
+            return false;
+        }
+        // Slice 7's two dialogs (Create Parameter, "Constraints are not satisfied") are over the window as well: Escape closes them, and a
+        // letter is the box's, never a shortcut's.
+        if self.families.active_doc().is_some_and(|d| d.dims.creating.is_some() || d.dims.unsatisfied.is_some()) {
+            if matches!(key.key, Key::Escape) {
+                self.family_create_cancel();
+                self.family_answer_unsatisfied(false);
                 return true;
             }
             return false;
