@@ -10,10 +10,11 @@ use bimcraft_core::ids::{Guid, Id, unset};
 use rune::TextEdit;
 use serde_json::{Value, json};
 
-use super::encode;
+use super::{MAX_REFUSAL, encode};
 use crate::discipline::{Cell, Discipline, Foot, Host, Outcome, Section};
 use crate::family::FamilyDoc;
 use crate::family::select::Picked;
+use crate::forms::cut;
 use crate::lang::{t, tf};
 
 /// What a dialog says to the document: these parts are the selection (`how` is `replace` or `add`).
@@ -92,8 +93,10 @@ impl Discipline for Filter {
                 let keep: Vec<Kind> = self.groups.iter().zip(&self.on).filter(|(_, on)| **on).map(|(g, _)| g.kind).collect();
                 let kept = select::kept(&self.family, &self.items, &keep);
                 // The selection the dialog opened on stays when the document refuses (it never does, but a stale host says so).
-                let _ = select_parts(host, &kept, "replace");
-                return Outcome::Close;
+                match select_parts(host, &kept, "replace") {
+                    Ok(()) => return Outcome::Close,
+                    Err(why) => host.say(cut(&why, MAX_REFUSAL)),
+                }
             }
             "cancel" | "escape" => return Outcome::Close,
             _ => {}
@@ -170,7 +173,10 @@ impl Discipline for ById {
                 if found.picked.is_empty() {
                     return Outcome::Keep;
                 }
-                let _ = select_parts(host, &found.picked, if self.add { "add" } else { "replace" });
+                if let Err(why) = select_parts(host, &found.picked, if self.add { "add" } else { "replace" }) {
+                    host.say(cut(&why, MAX_REFUSAL));
+                    return Outcome::Keep;
+                }
                 let n = found.picked.len().to_string();
                 host.say(if found.missing.is_empty() {
                     tf("Selected {}.", &[&n])

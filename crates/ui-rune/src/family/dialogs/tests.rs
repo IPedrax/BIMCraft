@@ -104,6 +104,8 @@ fn checks(app: &App, action: &str) -> Vec<(usize, bool, bool)> {
 #[test]
 fn the_kinds_have_a_name_and_each_opens_on_a_document() {
     let mut app = with(CABINET, "Cabinet");
+    // Visibility Settings, Filter and IDs of Selection are of what is selected.
+    select(&mut app, &[Picked::Form(0)]);
     for kind in Kind::ALL {
         assert!(!kind.label().is_empty());
         open(&mut app, kind);
@@ -213,7 +215,7 @@ fn new_rename_and_delete_type_and_the_last_type_stays_and_cancel_puts_every_type
     assert!(press(&mut app, "sub_ok", 0));
     let f = draft(&app);
     assert_eq!(f.types.keys().collect::<Vec<_>>(), ["A", "B", "C"]);
-    assert_eq!(f.types["C"]["Width"], json!(600.0), "a copy of B's values");
+    assert_eq!(f.types["C"]["Width"], json!(600), "a copy of B's values");
     assert_eq!(dialog(&app).choice(0).and_then(|c| c.current), Some(2), "the new type is the one shown");
     assert_eq!(app.families.active_doc().map(|d| d.preview_type()).as_deref(), Some("C"), "and the views preview it");
     // A name taken is refused, in the Name page.
@@ -248,7 +250,8 @@ fn cancel_puts_back_what_family_types_began_with() {
     press(&mut app, "new_type", 0);
     type_into(&mut app, "Name:", "Z");
     press(&mut app, "sub_ok", 0);
-    press(&mut app, "select", place(&app, "Note"));
+    let at = place(&app, "Note");
+    press(&mut app, "select", at);
     press(&mut app, "delete_param", 0);
     assert!(!names(&draft(&app)).contains(&"Note"));
     assert!(!press(&mut app, "cancel", 0));
@@ -288,7 +291,8 @@ fn new_edit_and_delete_parameter_and_a_parameter_in_use_is_not_deleted() {
     assert!(error(&app).contains("parameter named Depth already"), "{}", error(&app));
     press(&mut app, "sub_cancel", 0);
     // Edit Parameter on Width: renamed, and every formula and form saying it follows.
-    press(&mut app, "select", place(&app, "Width"));
+    let at = place(&app, "Width");
+    press(&mut app, "select", at);
     press(&mut app, "edit_param", 0);
     type_into(&mut app, "Name:", "Breadth");
     assert!(press(&mut app, "sub_ok", 0));
@@ -296,12 +300,14 @@ fn new_edit_and_delete_parameter_and_a_parameter_in_use_is_not_deleted() {
     assert!(names(&f).contains(&"Breadth") && !names(&f).contains(&"Width"));
     assert_eq!(f.parameters.iter().find(|p| p.name == "Height").and_then(|p| p.formula.as_deref()), Some("Breadth / 2"));
     assert_eq!(f.forms[0].corners().expect("corners")[1][0], Expr::Formula("Breadth".into()));
-    assert_eq!(f.types["B"]["Breadth"], json!(600.0));
+    assert_eq!(f.types["B"]["Breadth"], json!(600));
     // Delete Parameter: Note goes; Breadth, which the form and Height use, is refused, saying why.
-    press(&mut app, "select", place(&app, "Note"));
+    let at = place(&app, "Note");
+    press(&mut app, "select", at);
     press(&mut app, "delete_param", 0);
     assert!(!names(&draft(&app)).contains(&"Note"));
-    press(&mut app, "select", place(&app, "Breadth"));
+    let at = place(&app, "Breadth");
+    press(&mut app, "select", at);
     press(&mut app, "delete_param", 0);
     assert!(names(&draft(&app)).contains(&"Breadth"), "in use: kept");
     assert!(error(&app).contains("Breadth can't be deleted"), "{}", error(&app));
@@ -331,7 +337,8 @@ fn a_parameter_goes_under_a_heading_of_the_familys_own_listed_after_revits_group
 fn a_parameter_whose_kind_changes_starts_again_from_the_new_kinds_value() {
     let mut app = with(CABINET, "Cabinet");
     open(&mut app, Kind::Types);
-    press(&mut app, "select", place(&app, "Note"));
+    let at = place(&app, "Note");
+    press(&mut app, "select", at);
     press(&mut app, "edit_param", 0);
     // The kinds are listed Length, Number, Integer, ...: Number is the second.
     app.family_dialog_choose(1, 1);
@@ -346,7 +353,8 @@ fn a_parameter_whose_kind_changes_starts_again_from_the_new_kinds_value() {
 fn move_up_and_sort_order_a_groups_rows_and_the_family_keeps_the_order() {
     let mut app = with(CABINET, "Cabinet");
     open(&mut app, Kind::Types);
-    press(&mut app, "select", place(&app, "Depth"));
+    let at = place(&app, "Depth");
+    press(&mut app, "select", at);
     press(&mut app, "up", 0);
     assert_eq!(names(&draft(&app)), ["Width", "Depth", "Height", "Show Top", "Note"]);
     press(&mut app, "down", 0);
@@ -573,9 +581,9 @@ fn visibility_settings_of_a_form_are_ticked_as_it_has_them_and_ok_is_one_undo_st
     assert_eq!(draft(&app).forms[0].visibility, Some(want));
     // Opened again it shows them; Default ticks them as a new element is.
     open(&mut app, Kind::Visibility);
-    assert_eq!(checks(&app, "plan")[0].1, false);
+    assert!(!checks(&app, "plan")[0].1);
     press(&mut app, "default", 0);
-    assert_eq!(checks(&app, "plan")[0].1, true);
+    assert!(checks(&app, "plan")[0].1);
     assert!(!press(&mut app, "ok", 0));
     assert_eq!(draft(&app).forms[0].visibility.unwrap_or_default(), Visibility::default());
     // Cancel leaves them; ticking what it has makes no step.

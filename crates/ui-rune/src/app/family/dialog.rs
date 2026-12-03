@@ -40,8 +40,8 @@ struct DocHost<'a> {
 impl Host for DocHost<'_> {
     fn model(&self) -> &Model {
         match self.app.families.get(self.doc) {
-            Some(doc) => &**doc.model(),
-            None => &*self.app.session.model,
+            Some(doc) => doc.model().as_ref(),
+            None => self.app.session.model.as_ref(),
         }
     }
 
@@ -249,7 +249,9 @@ impl App {
 
     /// The dialog's close button, or Escape: it says no (Cancel).
     pub fn family_dialog_close(&mut self) -> bool {
-        self.family_dialog_press("escape", 0)
+        // A list that is open closes first.
+        let list = self.families.active_doc_mut().and_then(|d| d.dialogs.open.as_mut()).is_some_and(|o| o.list.take().is_some());
+        list || self.family_dialog_press("escape", 0)
     }
 }
 

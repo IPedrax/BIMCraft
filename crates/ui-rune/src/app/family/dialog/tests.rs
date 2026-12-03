@@ -141,3 +141,15 @@ fn a_selection_a_dialog_made_is_the_documents_and_a_work_plane_set_is_kept() {
     assert!(plane.is_err(), "a plane that is not one is refused");
     assert_eq!(app.families.active_doc().map(|d| d.selection.len()), Some(1), "what decodes is selected, the rest is left out");
 }
+
+#[test]
+fn escape_closes_a_list_that_is_open_before_it_closes_the_dialog() {
+    let mut app = cabinet();
+    app.open_family_dialog(Kind::Types);
+    app.family_dialog_toggle(0);
+    let list = |app: &App| app.families.active_doc().and_then(|d| d.dialogs.open.as_ref()).and_then(|o| o.list);
+    assert_eq!(list(&app), Some(0));
+    assert!(app.family_key(&key(Key::Escape)) && app.family_dialog_open(), "the list closed, the dialog did not");
+    assert_eq!(list(&app), None);
+    assert!(app.family_key(&key(Key::Escape)) && !app.family_dialog_open());
+}

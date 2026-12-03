@@ -168,7 +168,7 @@ pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
 /// (`Ctrl+0`, `F3`, `Ctrl+S`), in every view. A key none of these takes goes on to the window.
 pub fn on_key(s: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
     s.tick(tx.clock());
-    // While a family document is shown its keys are its own: the project's dialogs are not on screen.
+    // While a family document is shown its keys are its own (a project dialog Manage opened over it is `family_key`'s too).
     if s.families.active.is_some() {
         return family::on_key(s, key, tx);
     }
