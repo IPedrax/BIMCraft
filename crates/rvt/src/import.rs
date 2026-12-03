@@ -17,7 +17,7 @@ use bimcraft_core::model::{Element, Id, Level, MAX_TEXT, Model, culprit};
 use crate::inventory::{Inventory, OST_LEVELS, Survey, Wants, category_name};
 use crate::records::{Record, TypeRecord};
 use crate::{Limits, Revit};
-use crate::{columns, ducts, floors, framing, generic, openings, pipes, roofs, rooms, walls};
+use crate::{columns, ducts, floors, framing, generic, openings, phases, pipes, roofs, rooms, walls};
 
 /// `OST_Materials`.
 pub(crate) const OST_MATERIALS: i64 = -2_000_700;
@@ -289,6 +289,7 @@ pub(crate) fn build(revit: &mut Revit, name: &str) -> Result<(Imported, HashMap<
     ducts::import(&mut cx, &facts, &gathered);
     framing::import(&mut cx, &facts);
     generic::import(&mut cx, &facts, &gathered, &inv);
+    phases::apply(&mut cx, &facts, gathered.phases.as_ref());
     let from = cx.from.clone();
     finish(cx, format!("Revit {release}")).map(|i| (i, from))
 }

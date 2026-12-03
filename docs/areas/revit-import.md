@@ -121,6 +121,13 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
   of its Revit family's name, with its shape (`openings::in_curtain`, `Import::in_curtain`, `generic::Scope::Only`). A curtain grid
   line (class `CurtainGridLine`) is left out, its box being no body.
 
+  Phases (`phases.rs`, 2024 and later): the project's phases come in, in their order and with their names, as the model's
+  phases, from the phases' name entries and the ordered list of their ids. An element's first reference list holds the id of
+  the phase it was created in and, if it is demolished, of the phase it is demolished in; the earlier in the order is the one it
+  was created in. Each element made from the file then holds `Phase Created` where it is not the first phase and
+  `Phase Demolished` where it is demolished; a door or a window always holds its `Phase Created`, so it never only follows
+  its wall. A file whose order is not found, or whose phases share a name, keeps every element in the first phase, as before.
+
   Every note of an element left out reads `N kinds left out, why (ids …)` (`Import::left_out`; an element the model's rules drop
   after it was made goes through `Import::dropped`), because the desktop adds those numbers up for its status line
   (`revit::count_left_out`); a note about something that came in reads `N kinds: why (ids …)`. A roof by extrusion (class `Roof`) is its

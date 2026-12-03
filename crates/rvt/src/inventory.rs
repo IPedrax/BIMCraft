@@ -483,6 +483,8 @@ pub(crate) struct Gathered {
     pub drawn: BTreeMap<u32, std::result::Result<crate::shapes::Drawing, String>>,
     /// The shape of each symbol those elements place, where the file holds its graphics; or why it is not read.
     pub shapes: BTreeMap<u32, std::result::Result<crate::shapes::Shape, String>>,
+    /// The project's phases in order, where the file holds them in a form that is read (`phases.rs`).
+    pub phases: Option<crate::phases::Order>,
 }
 
 /// What the second pass is asked for.
@@ -605,10 +607,14 @@ impl crate::Revit {
             if layouts.is_some() && !wants.drawings.is_empty() { ids.iter().copied().collect() } else { BTreeSet::new() };
         let mut looks: BTreeMap<u32, Option<crate::data::Look>> = BTreeMap::new();
         let mut trees: BTreeMap<u32, (u32, usize, usize)> = BTreeMap::new();
+        let mut phase_scan = crate::phases::Scan::default();
         for (k, name) in names.iter().enumerate() {
             let number = name.rsplit('/').next().and_then(|n| n.parse::<u32>().ok()).unwrap_or(0);
             let buf = self.inflate_all(name)?.bytes;
             element_data(&buf, tags, wide, wanted, number, &mut data);
+            if wide {
+                crate::phases::scan(&buf, number, &mut phase_scan);
+            }
             element_placements(&buf, tags, wide, &wants.placements, number, &mut placements);
             material_names(&buf, tags, wide, ids, layouts.as_ref(), &mut materials, &mut looks);
             category_materials(&buf, tags, release, &CATEGORY_MATERIAL_CATEGORIES, &mut styled);
@@ -708,6 +714,7 @@ impl crate::Revit {
             placements: placements.into_values(),
             drawn,
             shapes,
+            phases: crate::phases::order(&phase_scan),
         })
     }
 
