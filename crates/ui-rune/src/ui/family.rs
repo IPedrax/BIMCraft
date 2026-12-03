@@ -2,6 +2,7 @@
 //! whole window. A strip of the open documents (and the project) over the document's bar, its canvas (`canvas.rs`, slice 2's) and its
 //! panel (`panel.rs`, slice 4's), with the questions a document asks (`ask.rs`). `dialog.rs` is slice 5's: the rows of buttons that open the document's dialogs, and the dialog open over the window.
 
+mod adaptive;
 mod ask;
 mod canvas;
 mod controls;

@@ -34,6 +34,11 @@ impl App {
         if !doc.scene.on {
             return;
         }
+        // An adaptive family's {3D} is its modelling view (slice 9): nothing is staged, its evaluation is brought up to date.
+        if doc.is_adaptive() {
+            doc.refresh_adaptive();
+            return;
+        }
         let (model, name, type_name) = (Arc::clone(doc.model()), doc.name(), doc.preview_type());
         let void = doc.family().and_then(|f| void_of(&doc.selection, f));
         doc.scene.ask(&model, &name, &type_name, void);

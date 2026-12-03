@@ -11,7 +11,7 @@ use crate::family::views::label;
 use crate::family::{DocId, FamilyDoc};
 use crate::lang::t;
 
-use super::{ask, canvas, controls, dialog, panel, scene};
+use super::{adaptive, ask, canvas, controls, dialog, panel, scene};
 
 pub(super) const HEIGHT: f32 = 36.0;
 
@@ -147,7 +147,14 @@ fn views_bar(doc: &FamilyDoc, th: &Theme) -> El {
 
 /// The view shown, {3D} or a plan or an elevation, with the frames it wears.
 fn shown(doc: &FamilyDoc, th: &Theme) -> El {
-    let view = if doc.scene.on { scene::canvas(doc, th) } else { canvas::canvas(doc, th) };
+    // An adaptive family's {3D} is its modelling view (slice 9).
+    let view = if doc.modelling() {
+        adaptive::canvas(doc, th)
+    } else if doc.scene.on {
+        scene::canvas(doc, th)
+    } else {
+        canvas::canvas(doc, th)
+    };
     view.children(controls::frames(doc))
 }
 
@@ -170,6 +177,7 @@ pub fn view(s: &App) -> El {
         .child(controls::bar(doc, &th))
         .child(controls::temp(doc, &th))
         .child(dialog::bar(&th))
+        .child(adaptive::bar(doc, &th, &kit))
         .child(row().grow(1.0).min_h(0.0).child(shown(doc, &th)).child(panel::panel(doc, &th)))
         .children(dialogs)
 }

@@ -44,7 +44,14 @@ impl App {
             .map(|(family, _)| family.to_string())
             .find(|family| m.families.contains_key(family.as_str()));
         match name {
-            Some(name) => self.edit_family(&name),
+            Some(name) => {
+                let opened = self.edit_family(&name);
+                // An adaptive family's document remembers the instance it was opened on, for Replay Instance (slice 9).
+                if opened {
+                    self.family_remember_instance();
+                }
+                opened
+            }
             None => false,
         }
     }

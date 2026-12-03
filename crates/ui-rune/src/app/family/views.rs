@@ -63,8 +63,14 @@ impl App {
     /// Zoom to Fit: the view shown fitted afresh to what the family takes up now.
     pub fn family_fit(&mut self) {
         if let Some(doc) = self.families.active_doc_mut() {
-            // In {3D} it is the camera that frames the family again.
-            if doc.scene.on { doc.scene.orbit.fit() } else { doc.views.fit() }
+            // In {3D} it is the camera that frames the family again (an adaptive family's modelling view has its own).
+            if doc.modelling() {
+                doc.adaptive.reframe();
+            } else if doc.scene.on {
+                doc.scene.orbit.fit()
+            } else {
+                doc.views.fit()
+            }
         }
         self.ask_family_view();
         self.ask_family_scene();

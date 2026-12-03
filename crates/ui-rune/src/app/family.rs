@@ -7,6 +7,7 @@ use rune::Tx;
 
 use super::App;
 
+mod adaptive;
 mod dialog;
 mod keys;
 mod load;
