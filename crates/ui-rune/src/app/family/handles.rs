@@ -63,10 +63,15 @@ impl App {
             }
             return false;
         }
-        match tool {
+        let taken = match tool {
             Some(Tool::Pivot(g)) => self.family_pivot_click(g, to),
             _ => self.family_dims_click(to, how),
+        };
+        // The press this click ends was slice 6's too, as far as it went (it selected what lay under it): nothing is left held for Escape.
+        if let Some(doc) = self.families.active_doc_mut().filter(|_| taken) {
+            doc.tools.pressed = None;
         }
+        taken
     }
 
     /// A press at `from`: the grip or the shape handle under it, held.
