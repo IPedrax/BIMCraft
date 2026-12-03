@@ -7035,6 +7035,7 @@ mod mep;
 mod minimap;
 mod notes;
 mod objectstyles;
+mod orbit_key;
 mod origin;
 mod parameters;
 mod patterns;

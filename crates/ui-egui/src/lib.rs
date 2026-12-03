@@ -756,6 +756,8 @@ pub struct BimApp {
     /// selected is that element's and selects it, where a face selects; off (at first), that face is a selection box's to
     /// begin in. The user's, kept in the settings file.
     pub(crate) drag_on_selection: bool,
+    /// The key held with the primary button to orbit a 3D view (Settings > Graphics), for a hand with no middle button.
+    pub(crate) orbit_modifier: crate::orbit::OrbitModifier,
     /// The origin marker on a plan, and the view's name in its corner (File > Settings): working aids, drawn on the screen and
     /// never in a drawing that is printed or exported.
     show_origin: bool,
@@ -1920,6 +1922,7 @@ impl BimApp {
             cut_fills_3d: true,
             select_by_face: true,
             drag_on_selection: false,
+            orbit_modifier: crate::orbit::OrbitModifier::default(),
             show_origin: true,
             show_view_name: true,
             ribbon_bottom: Pos2::ZERO,
@@ -2758,8 +2761,20 @@ impl BimApp {
         }
     }
 
+    /// Hands the user's orbit key (Settings > Graphics) to every 3D view about to be drawn: a hand with no middle button turns
+    /// the view with it and the primary button.
+    fn give_orbit_modifier(&mut self) {
+        let modifier = self.orbit_modifier;
+        self.orbit.modifier = modifier;
+        if let Some(ed) = self.active_family_mut() {
+            ed.orbit.modifier = modifier;
+            ed.modeller.nav.modifier = modifier;
+        }
+    }
+
     /// A view and its view control bar, as the active view draws it: the bar floating over its foot, or (Compact) under it.
     fn view_body(&mut self, ui: &mut Ui) {
+        self.give_orbit_modifier();
         let floating = !style::compact();
         if !floating {
             self.view_control_bar(ui);
