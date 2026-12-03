@@ -523,11 +523,11 @@ fn the_family_can_be_renamed_in_its_category_dialog_and_the_project_is_untouched
     let mut app = with(BOX, "Box");
     let project = app.session.model.families.get("Box").cloned();
     open(&mut app, Kind::Category);
-    type_into(&mut app, "Family name", "Table");
+    type_into(&mut app, "Family name", "Crate");
     assert!(!press(&mut app, "ok", 0), "{}", error(&app));
-    assert_eq!(app.families.active_doc().map(|d| d.name()).as_deref(), Some("Table"));
+    assert_eq!(app.families.active_doc().map(|d| d.name()).as_deref(), Some("Crate"));
     assert_eq!(app.session.model.families.get("Box").cloned(), project, "the project's family is the project's until it is loaded");
-    assert!(!app.session.model.families.contains_key("Table"));
+    assert!(!app.session.model.families.contains_key("Crate"));
 }
 
 const SHELF: &str = r#"{"name": "Shelf", "category": "furniture", "parameters": [{"name": "Depth", "value": 300}, {"name": "Spare", "value": 7}], "types": {"T": {}}, "forms": [{"profile": [[0, 0], [600, 0], [600, "Depth"], [0, "Depth"]], "to": 20}]}"#;
