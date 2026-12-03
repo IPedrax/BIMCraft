@@ -9,6 +9,10 @@ use crate::app::App;
 
 impl App {
     pub fn family_undo(&mut self) -> bool {
+        // While a form is sketched, Undo is the sketch's own (slice 8).
+        if self.family_sketching() {
+            return self.family_sketch_undo();
+        }
         self.families.active_doc_mut().is_some_and(|d| d.undo())
     }
 
@@ -18,6 +22,9 @@ impl App {
 
     /// Delete: the selected forms and symbols of the document shown go, as one step.
     pub fn family_delete(&mut self) -> bool {
+        if self.family_sketching() {
+            return self.family_sketch_delete();
+        }
         let Some(doc) = self.families.active_doc_mut() else { return false };
         match doc.delete_selection() {
             Ok(done) => done,
@@ -30,6 +37,9 @@ impl App {
 
     /// Escape: what is selected is let go. False when nothing was.
     pub fn family_escape(&mut self) -> bool {
+        if self.family_sketching() {
+            return self.family_sketch_escape();
+        }
         match self.families.active_doc_mut() {
             Some(doc) if !doc.selection.is_empty() => {
                 doc.selection.clear();
