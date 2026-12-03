@@ -4796,6 +4796,10 @@ fn shaft(d: &mut Drawing, ring: &[P2], openings: &[Vec<P2>]) {
     let Some((lo, hi)) = bounds(ring) else { return };
     for (from, to) in [(lo, hi), (P2(lo.0, hi.1), P2(hi.0, lo.1))] {
         let u = (to - from).unit();
+        // Off the box's corners by a hair: a diagonal through them touches two edges at a point the crossings' pairing
+        // loses, leaving one of the two diagonals out.
+        let nudge = u.perp() * 0.01;
+        let from = from + nudge;
         for (s0, s1) in view3d::crossings(ring, from - u, u) {
             d.line(&[from - u + u * s0, from - u + u * s1], Pen::PROJECTION, INK, false);
         }

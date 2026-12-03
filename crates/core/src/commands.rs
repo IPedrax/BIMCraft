@@ -22128,10 +22128,12 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             // Its top's pattern goes with it: turned as the element turns, moved as its origin moves.
             (t.pattern_origin, t.pattern_angle) = turned(f, t.pattern_origin, t.pattern_angle);
         }
-        Element::Shaft(Shaft { boundary, .. }) => {
-            boundary.iter_mut().for_each(|q| *q = f(*q));
-            if mo.mirror {
-                boundary.reverse();
+        Element::Shaft(Shaft { boundary, openings, .. }) => {
+            for ring in std::iter::once(boundary).chain(openings.iter_mut()) {
+                ring.iter_mut().for_each(|q| *q = f(*q));
+                if mo.mirror {
+                    ring.reverse();
+                }
             }
         }
         // Its top outline goes the same way, twin for twin.
@@ -22204,10 +22206,32 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             mb.width_axis = dir(mb.width_axis);
             mb.depth_axis = dir(mb.depth_axis);
         }
-        // A system's path goes with it; its host and its members stand where they are.
+        // A system's path, contour, holes and box go with it; its host stays where it is.
         Element::FramingSystem(sys) => {
             if let Some(path) = &mut sys.path {
                 *path = path.map(f);
+            }
+            if let Some(outline) = &mut sys.outline {
+                outline.iter_mut().for_each(|q| *q = f(*q));
+                if mo.mirror {
+                    outline.reverse();
+                }
+            }
+            for hole in &mut sys.holes {
+                hole.iter_mut().for_each(|q| *q = f(*q));
+                if mo.mirror {
+                    hole.reverse();
+                }
+            }
+            if let Some(at) = &mut sys.at {
+                let q = f(P2(at[0], at[1]));
+                *at = [q.0, q.1];
+            }
+            if let Some([lo, hi]) = &mut sys.envelope {
+                let a = f(P2(lo[0], lo[1]));
+                let b = f(P2(hi[0], hi[1]));
+                *lo = [a.0.min(b.0), a.1.min(b.1), lo[2]];
+                *hi = [a.0.max(b.0), a.1.max(b.1), hi[2]];
             }
         }
     }
@@ -22355,11 +22379,31 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
     // What is on a face of a floor, a ceiling or a roof taken whole goes with it, as Revit's hosted elements do; what is
     // on a wall's side keeps its place along it, so the wall takes it (mirrored, from its other end).
     let (carried_faces, on_sides) = face_hosted(m, ids);
-    let ids: Vec<Id> = if end.is_none() {
+    let mut ids: Vec<Id> = if end.is_none() {
         ids.iter().copied().filter(|id| !on_sides.contains(id)).chain(carried_faces.into_iter().filter(|id| !ids.contains(id))).collect()
     } else {
         ids.to_vec()
     };
+    // A manual framing system carries its members: they are its own, not their host's.
+    if end.is_none() {
+        let systems: BTreeSet<Guid> = ids
+            .iter()
+            .filter_map(|id| match m.elements.get(*id) {
+                Some(Element::FramingSystem(sys)) if sys.host.is_none() => Some(m.guid(*id)),
+                _ => None,
+            })
+            .collect();
+        if !systems.is_empty() {
+            for (member, e) in m.elements.iter() {
+                if let Element::FramingMember(mb) = e
+                    && mb.system.is_some_and(|system| systems.contains(&system))
+                    && !ids.contains(member)
+                {
+                    ids.push(*member);
+                }
+            }
+        }
+    }
     let ids = ids.as_slice();
     let sides: Vec<(Id, Element)> = if end.is_none() && mo.mirror {
         on_sides.iter().filter_map(|id| Some((*id, side_mirrored(m, m.elements.get(*id)?)?))).collect()

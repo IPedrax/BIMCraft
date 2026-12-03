@@ -61,6 +61,29 @@ fn a_roof_contour_with_an_inner_loop_makes_courtyards() {
 }
 
 #[test]
+fn moving_a_framing_system_moves_its_contour() {
+    let mut h = app("framing_system {\"kind\": \"manual\", \"name\": \"S\", \"outline\": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]]}");
+    let system = ids(&h, "framingsystem")[0];
+    h.state_mut().run("move", json!({"ids": [system], "by": [1000, 500]}));
+    h.run();
+    assert_eq!(field(&h, system, "outline")[0], json!([1000.0, 500.0]), "{}", h.state().status.text);
+}
+
+#[test]
+fn moving_a_shaft_moves_its_inner_contour() {
+    let mut h = app(&format!(
+        "{BOX}\nshaft {{\"level\": 100000, \"boundary\": [[1000, 1000], [5000, 1000], [5000, 3000], [1000, 3000]], \
+         \"openings\": [[[2000, 1500], [4000, 1500], [4000, 2500], [2000, 2500]]]}}"
+    ));
+    let shaft = ids(&h, "shaft")[0];
+    let before = field(&h, shaft, "openings");
+    h.state_mut().run("move", json!({"ids": [shaft], "by": [1000, 500]}));
+    h.run();
+    assert_eq!(field(&h, shaft, "boundary")[0], json!([2000.0, 1500.0]));
+    assert_eq!(field(&h, shaft, "openings")[0][0], json!([3000.0, 2000.0]), "the hole moved with the shaft; before it was {before}");
+}
+
+#[test]
 fn a_framing_system_is_made_only_at_finish_and_keeps_a_hole() {
     let mut h = app("");
     let steps = h.state().session.history().len();
