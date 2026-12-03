@@ -20,7 +20,7 @@ use crate::walls::{self, Axis, Plane};
 
 pub mod gpu;
 
-/// Tests turn the pool off, on their own thread, to compare a picture drawn on every core with one drawn on one.
+// Tests turn the pool off, on their own thread, to compare a picture drawn on every core with one drawn on one.
 #[cfg(test)]
 thread_local! {
     static SERIAL_RENDERING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -5973,6 +5973,8 @@ mod tests {
         let image = Image {
             width: 2,
             height: 1,
+            view_width: 2,
+            view_height: 1,
             rgba: vec![255; 8],
             hit: Arc::new(vec![0, u32::MAX]),
             depth: Arc::new(vec![1.0, f32::INFINITY]),
