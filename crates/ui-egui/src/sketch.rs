@@ -26,12 +26,9 @@ use crate::{BimApp, Sheet, Status, Tool, big_button, draw, inked_button, panel, 
 /// What Finish Edit Mode makes of the lines.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Of {
-    /// A new floor, roof or Framing System, drawn from nothing through the one contour path (`contour.rs`).
+    /// A new floor, ceiling, roof, shaft, Framing System or revision cloud, drawn through the one contour path
+    /// (`contour.rs`).
     Contour(ContourDraft),
-    /// A new ceiling on the level.
-    Ceiling(Id),
-    /// A new shaft opening from the level.
-    Shaft(Id),
     /// A new filled region in the view (a plan's key), or a masking region: any number of outlines.
     Region { view: Id, masking: bool },
     /// The element's outline and holes, redrawn.
@@ -163,8 +160,6 @@ impl Sketch {
     pub fn title(&self) -> &'static str {
         match self.of {
             Of::Contour(draft) => draft.target.title(),
-            Of::Ceiling(_) => msg!("Create Ceiling Boundary"),
-            Of::Shaft(_) => msg!("Create Shaft Opening Sketch"),
             Of::Ramp(_) => msg!("Create Ramp Sketch"),
             Of::RampEdit(_) => msg!("Edit Ramp Sketch"),
             Of::Region { masking: false, .. } => msg!("Create Filled Region Boundary"),
@@ -814,31 +809,7 @@ impl BimApp {
         }
         let lines = json!(sk.lines.iter().map(sent).collect::<Vec<_>>());
         let m = &self.session.model;
-        // Begun on the 3D view's (level) work plane: it stands on the level below the plane, as high above it as the plane is.
-        if let Some(surface) = sk.surface {
-            let Some((level, offset)) = bimcraft_core::workplane::host(m, surface, P2(0.0, 0.0)) else { return };
-            let (id, p) = match sk.of {
-                Of::Ceiling(_) => ("ceiling", self.typed("ceiling", json!({"level": level, "offset": offset, "sketch": lines}))),
-                Of::Shaft(_) => ("shaft", json!({"level": level, "base_offset": offset, "sketch": lines})),
-                _ => return,
-            };
-            if let Some(made) = self.run(id, p) {
-                self.sketch = None;
-                self.tool = Tool::Modify;
-                self.forget_picks();
-                self.selection = made["id"].as_u64().into_iter().collect();
-            }
-            return;
-        }
         let (id, p) = match sk.of {
-            Of::Ceiling(level) => {
-                let mut p = self.typed("ceiling", json!({"level": level, "sketch": lines}));
-                if let Some(offset) = m.units.parse(&self.ceiling_height) {
-                    p["offset"] = json!(offset);
-                }
-                ("ceiling", p)
-            }
-            Of::Shaft(level) => ("shaft", json!({"level": level, "sketch": lines})),
             Of::Region { view, .. } => {
                 ("filled_region", json!({"view": view, "sketch": lines, "type": sk.region.0, "line_style": sk.region.1}))
             }
@@ -875,12 +846,18 @@ impl BimApp {
     /// Cancel Edit Mode: the lines dropped, the model as it was. A contour from nothing made nothing, so nothing is deleted.
     pub(crate) fn cancel_sketch(&mut self) {
         self.leave_walls_outline();
+        let revision =
+            matches!(self.sketch.as_ref().map(|sk| sk.of), Some(Of::Contour(ContourDraft { target: ContourTarget::RevisionCloud { .. } })));
         let edited = match self.sketch.take() {
             Some(Sketch { of: Of::Edit(id) | Of::RoofProfile(id), .. }) => Some(id),
             Some(Sketch { of: Of::Contour(ContourDraft { target: ContourTarget::FramingSystem { id: Some(id) } }), .. }) => Some(id),
             _ => None,
         };
         self.tool = Tool::Modify;
+        if revision {
+            self.drawing.cloud = None;
+            self.drawing.insulation = None;
+        }
         self.status = Status::default();
         self.forget_picks();
         self.selection = edited.into_iter().collect();
@@ -1546,37 +1523,28 @@ impl BimApp {
     /// The Floor, Ceiling, Roof and Shaft tools' Draw panel: their outline sketched instead of found from the walls.
     pub(crate) fn sketch_starters(&mut self, ui: &mut Ui) {
         let Some(level) = self.plan_level() else { return };
-        enum Starter {
-            Contour(ContourTarget),
-            Sketch(Of),
-        }
-        let (starter, label, tip) = match self.tool {
+        let (target, label, tip) = match self.tool {
             Tool::Floor => (
-                Starter::Contour(ContourTarget::Floor { level }),
+                ContourTarget::Floor { level },
                 msg!("Boundary Line"),
                 msg!("Boundary Line: sketch the floor's outline, and any openings in it"),
             ),
             Tool::Ceiling => (
-                Starter::Sketch(Of::Ceiling(level)),
+                ContourTarget::Ceiling { level },
                 msg!("Sketch Ceiling"),
                 msg!("Sketch Ceiling: sketch the ceiling's outline, and any openings in it"),
             ),
             Tool::Roof => (
-                Starter::Contour(ContourTarget::Roof { level }),
+                ContourTarget::Roof { level },
                 "Boundary Line",
                 msg!("Boundary Line: sketch the roof's footprint, on the level above, and any courtyards in it"),
             ),
-            Tool::Shaft(_) => {
-                (Starter::Sketch(Of::Shaft(level)), "Boundary Line", msg!("Boundary Line: sketch the shaft opening's outline"))
-            }
+            Tool::Shaft(_) => (ContourTarget::Shaft { level }, "Boundary Line", msg!("Boundary Line: sketch the shaft opening's outline")),
             _ => return,
         };
         panel(ui, "Draw", |ui| {
             if big_button(ui, Icon::Line, label, false, tip).clicked() {
-                match starter {
-                    Starter::Contour(target) => self.begin_contour(target),
-                    Starter::Sketch(of) => self.start_sketch(of, Vec::new()),
-                }
+                self.begin_contour(target);
             }
         });
     }
@@ -1603,10 +1571,26 @@ impl BimApp {
             }
             return;
         }
-        // A roof's own parameters are on the Options Bar while its contour is drawn, and are read again at Finish.
-        if self.sketch.as_ref().is_some_and(|sk| matches!(sk.of, Of::Contour(draft) if matches!(draft.target, ContourTarget::Roof { .. })))
-        {
-            self.roof_sketch_options(ui);
+        // A ceiling's or a shaft's own parameters, and a roof's, are on the Options Bar while the contour is drawn; Finish
+        // reads them again.
+        let target = self.sketch.as_ref().and_then(|sk| match sk.of {
+            Of::Contour(draft) => Some(draft.target),
+            _ => None,
+        });
+        match target {
+            Some(ContourTarget::Roof { .. }) => self.roof_sketch_options(ui),
+            Some(ContourTarget::Ceiling { .. }) => {
+                let l = ui.label(t("Height Offset:"));
+                let hint = self.session.model.units.name();
+                ui.add(TextEdit::singleline(&mut self.ceiling_height).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
+            }
+            Some(ContourTarget::Shaft { .. }) => {
+                if let Some(level) = self.plan_level() {
+                    crate::height_options(ui, &self.session.model, level, &mut self.shaft_top, &mut self.shaft_height, "shaft-top");
+                }
+            }
+            Some(ContourTarget::RevisionCloud { .. }) => self.insulation_options(ui),
+            _ => {}
         }
         if self.sketch.as_ref().is_some_and(|sk| sk.styled) {
             let m = &self.session.model;

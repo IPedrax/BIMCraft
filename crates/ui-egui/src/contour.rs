@@ -24,6 +24,12 @@ use crate::{BimApp, Status, Tool};
 pub enum ContourTarget {
     /// A floor on the level, made structural or not as the Structure tab last asked.
     Floor { level: Id },
+    /// A ceiling on the level, its underside at the Options Bar's Height Offset.
+    Ceiling { level: Id },
+    /// A shaft opening from the level, up to the Options Bar's top or height.
+    Shaft { level: Id },
+    /// A revision cloud in the view, its scallops and revision from the Options Bar.
+    RevisionCloud { view: Id },
     /// A roof on the level above the plan it is drawn in (the plan's own level on a work plane in 3D).
     Roof { level: Id },
     /// A Framing System: one made from this contour (`None`), or an existing one redrawn (`Some(id)`).
@@ -35,6 +41,9 @@ impl ContourTarget {
     pub fn title(self) -> &'static str {
         match self {
             ContourTarget::Floor { .. } => msg!("Create Floor Boundary"),
+            ContourTarget::Ceiling { .. } => msg!("Create Ceiling Boundary"),
+            ContourTarget::Shaft { .. } => msg!("Create Shaft Opening Sketch"),
+            ContourTarget::RevisionCloud { .. } => msg!("Place Revision Cloud"),
             ContourTarget::Roof { .. } => "Create Roof Footprint",
             ContourTarget::FramingSystem { .. } => "Create Framing System Contour",
         }
@@ -48,8 +57,11 @@ impl ContourTarget {
     /// The level the contour belongs to, when it has one: a Framing System's contour may be anywhere.
     pub fn level(self) -> Option<Id> {
         match self {
-            ContourTarget::Floor { level, .. } | ContourTarget::Roof { level } => Some(level),
-            ContourTarget::FramingSystem { .. } => None,
+            ContourTarget::Floor { level, .. }
+            | ContourTarget::Ceiling { level }
+            | ContourTarget::Shaft { level }
+            | ContourTarget::Roof { level } => Some(level),
+            ContourTarget::FramingSystem { .. } | ContourTarget::RevisionCloud { .. } => None,
         }
     }
 }
@@ -113,6 +125,26 @@ impl BimApp {
                     self.contour_made(made["id"].as_u64(), None);
                 }
             }
+            (ContourTarget::Ceiling { level }, Contour::Many(regions)) => {
+                self.finish_nested_ceiling(level, surface, regions);
+            }
+            (ContourTarget::Ceiling { level }, Contour::One(_)) => {
+                let Some((level, offset)) = self.ceiling_plan(level, surface) else { return };
+                let p = self.typed("ceiling", json!({"level": level, "offset": offset, "sketch": lines_json}));
+                if let Some(made) = self.run("ceiling", p) {
+                    self.contour_made(made["id"].as_u64(), None);
+                }
+            }
+            (ContourTarget::Shaft { level }, Contour::One(_)) => {
+                self.finish_shaft(level, surface, lines_json);
+            }
+            (ContourTarget::Shaft { .. }, Contour::Many(_)) => {}
+            (ContourTarget::RevisionCloud { view }, Contour::Many(regions)) => {
+                self.finish_revision_clouds(view, regions);
+            }
+            (ContourTarget::RevisionCloud { view }, Contour::One(region)) => {
+                self.finish_revision_clouds(view, vec![(region.outer, region.holes)]);
+            }
             (ContourTarget::Roof { level }, Contour::Many(regions)) => {
                 self.finish_roof_regions(level, surface, regions, &lines);
             }
@@ -146,6 +178,83 @@ impl BimApp {
             }
             // An edited Framing System with islands is split by `finish_edit_regions` before it reaches here.
             (ContourTarget::FramingSystem { id: Some(_) }, Contour::Many(_)) => {}
+        }
+    }
+
+    /// The level and offset a ceiling is made at: the Options Bar's Height Offset in a plan, or the work plane's own offset in 3D.
+    fn ceiling_plan(&mut self, level: Id, surface: Option<Plane>) -> Option<(Id, f64)> {
+        match surface {
+            Some(surface) => self.host_of(level, Some(surface)),
+            None => match self.session.model.units.parse(&self.ceiling_height) {
+                Some(offset) => Some((level, offset)),
+                None => {
+                    self.status = Status { text: tf("ceiling: `{}` is not a height", &[&self.ceiling_height]), error: true };
+                    None
+                }
+            },
+        }
+    }
+
+    /// Finish a ceiling contour of nested loops: each region becomes its own ceiling, the outer one with its openings and an
+    /// island inside one as another ceiling, in one undo step.
+    fn finish_nested_ceiling(&mut self, level: Id, surface: Option<Plane>, regions: Vec<(Vec<P2>, Vec<Vec<P2>>)>) {
+        let Some((level, offset)) = self.ceiling_plan(level, surface) else { return };
+        let params: Vec<Value> = regions
+            .into_iter()
+            .map(|(outer, holes)| self.typed("ceiling", json!({"level": level, "offset": offset, "boundary": outer, "openings": holes})))
+            .collect();
+        let made = self.run_all("ceiling", "ceiling", params);
+        if !made.is_empty() {
+            self.sketch = None;
+            self.tool = Tool::Modify;
+            self.forget_picks();
+            self.selection = made.iter().filter_map(|made| made["id"].as_u64()).collect();
+        }
+    }
+
+    /// Finish a shaft opening's contour: up to the Options Bar's top or height, or from the work plane in 3D.
+    fn finish_shaft(&mut self, level: Id, surface: Option<Plane>, lines: Value) {
+        if let Some(surface) = surface {
+            let Some((level, offset)) = self.host_of(level, Some(surface)) else { return };
+            if let Some(made) = self.run("shaft", json!({"level": level, "base_offset": offset, "sketch": lines})) {
+                self.contour_made(made["id"].as_u64(), None);
+            }
+            return;
+        }
+        match crate::top_params(&self.session.model, level, self.shaft_top, &self.shaft_height) {
+            Ok(mut q) => {
+                q["level"] = json!(level);
+                q["sketch"] = lines;
+                if let Some(made) = self.run("shaft", q) {
+                    self.contour_made(made["id"].as_u64(), None);
+                }
+            }
+            Err(e) => self.status = Status { text: tf("shaft: {}", &[&e]), error: true },
+        }
+    }
+
+    /// Finish a revision cloud contour: one cloud round each closed region's outer ring, of the Arc Length and Revision on the
+    /// Options Bar, in the view it was drawn in.
+    fn finish_revision_clouds(&mut self, view: Id, regions: Vec<(Vec<P2>, Vec<Vec<P2>>)>) {
+        if self.drawing.cloud.is_none() {
+            self.drawing.cloud = Some(("500".into(), String::new()));
+        }
+        let params: Vec<Value> = regions
+            .into_iter()
+            .map(|(outer, _holes)| {
+                let mut p = json!({"view": view, "points": outer, "closed": true});
+                self.line_extras(&mut p);
+                p
+            })
+            .collect();
+        let made = self.run_all("Revision Cloud", "detail_line", params);
+        if !made.is_empty() {
+            self.sketch = None;
+            self.tool = Tool::Modify;
+            self.forget_picks();
+            self.selection = made.iter().filter_map(|made| made["id"].as_u64()).collect();
+            self.drawing.cloud = None;
+            self.drawing.insulation = None;
         }
     }
 
@@ -424,7 +533,7 @@ fn contour_check(target: ContourTarget, lines: &[SketchLine], units: Units) -> R
         (friendly(&problems, lines, units), wrong)
     };
     match target {
-        ContourTarget::Floor { .. } => {
+        ContourTarget::Floor { .. } | ContourTarget::Ceiling { .. } | ContourTarget::RevisionCloud { .. } => {
             let mut profile = solver::solve(lines).map_err(failed)?;
             if profile.regions.len() > 1 {
                 let regions = profile.regions.into_iter().map(|r| (r.outer, r.holes)).collect();
@@ -435,6 +544,7 @@ fn contour_check(target: ContourTarget, lines: &[SketchLine], units: Units) -> R
                 None => Err(("The sketch has no outline.".to_string(), (0..lines.len()).collect())),
             }
         }
+        ContourTarget::Shaft { .. } => solver::solve_one(lines).map(Contour::One).map_err(failed),
         ContourTarget::Roof { .. } => {
             let mut profile = solver::solve(lines).map_err(failed)?;
             if profile.regions.len() > 1 {

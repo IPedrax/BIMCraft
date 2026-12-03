@@ -551,9 +551,9 @@ impl BimApp {
         };
         let of = match self.tool {
             Tool::Floor => Of::Contour(crate::contour::ContourDraft::new(crate::contour::ContourTarget::Floor { level })),
-            Tool::Ceiling => Of::Ceiling(level),
+            Tool::Ceiling => Of::Contour(crate::contour::ContourDraft::new(crate::contour::ContourTarget::Ceiling { level })),
             Tool::Roof => Of::Contour(crate::contour::ContourDraft::new(crate::contour::ContourTarget::Roof { level })),
-            Tool::Shaft(_) => Of::Shaft(level),
+            Tool::Shaft(_) => Of::Contour(crate::contour::ContourDraft::new(crate::contour::ContourTarget::Shaft { level })),
             _ => return,
         };
         self.start_sketch(of, Vec::new());

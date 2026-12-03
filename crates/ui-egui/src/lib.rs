@@ -3725,16 +3725,18 @@ impl BimApp {
         self.door_flip_hand = false;
         self.window_flip_facing = false;
         self.tool = tool;
-        // Floor and Roof sketch their outline at once, as Revit's do (Walls' Outline puts the walls' in a floor's sketch).
-        if matches!(self.tool, Tool::Floor | Tool::Roof)
+        // Floor, Ceiling, Roof and Shaft sketch their outline at once, as Revit's do (Walls' Outline puts the walls' in a
+        // floor's sketch); Properties does not take the place of the contour.
+        if matches!(self.tool, Tool::Floor | Tool::Ceiling | Tool::Roof | Tool::Shaft(_))
             && self.sketch.is_none()
             && matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_))
             && let Some(level) = self.plan_level()
         {
-            let target = if self.tool == Tool::Floor {
-                crate::contour::ContourTarget::Floor { level }
-            } else {
-                crate::contour::ContourTarget::Roof { level }
+            let target = match &self.tool {
+                Tool::Floor => crate::contour::ContourTarget::Floor { level },
+                Tool::Ceiling => crate::contour::ContourTarget::Ceiling { level },
+                Tool::Roof => crate::contour::ContourTarget::Roof { level },
+                _ => crate::contour::ContourTarget::Shaft { level },
             };
             self.begin_contour(target);
             return;

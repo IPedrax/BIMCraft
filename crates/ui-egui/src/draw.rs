@@ -711,6 +711,9 @@ impl BimApp {
                 self.set_tool(Tool::DetailLine(Vec::new()));
                 (self.drawing.insulation, self.drawing.cloud) = (None, Some(("500".into(), String::new())));
                 self.drawing.detail = Shape::Rectangle;
+                if let Some(view) = self.plan_key() {
+                    self.begin_contour(crate::contour::ContourTarget::RevisionCloud { view });
+                }
             }
             // Groups, stacked three high as Revit's small buttons are.
             crate::stacked(ui, |ui| {

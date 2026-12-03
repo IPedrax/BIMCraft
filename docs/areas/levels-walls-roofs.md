@@ -225,14 +225,15 @@ Tests: `sketch::tests::extrusion_profile_*` covers ordering, invalid topology, s
 heights and reopen/history; `tests/sketch3d.rs` covers contextual activation, Finish/Cancel and real grip/numeric editing
 of a rotated/offset roof in both desktop profiles. `BIMCRAFT_EXTRUSION_DUMP` requests optional graphics captures.
 
-The **Roof** tool and Boundary Line open one empty contour sketch: a floor, a roof and a Framing System are all drawn and
-finished by the same code (`crates/ui-egui/src/contour.rs`). The Roof tool no longer roofs the plan's walls on a click;
-`roof {level}` without a sketch stays a scripting command. While the contour is drawn, Slope, Overhang and Gable are on the
-Options Bar and are read at Finish, so a change made while drawing is the roof's. A courtyard is a loop inside the outline.
-Nested loops make one element for each region: the outer roof keeps its courtyards and an island inside one becomes another
-roof, as an island inside a floor's opening becomes another floor. Edit Boundary does the same: the largest region stays the
-edited element and each island becomes another element, all in one model Undo step. Finish makes exactly one roof for one
-region; Cancel changes nothing.
+The **Floor**, **Ceiling**, **Roof** and **Shaft** tools and Boundary Line open one empty contour sketch: a floor, a
+ceiling, a roof, a shaft and a Framing System are all drawn and finished by the same code
+(`crates/ui-egui/src/contour.rs`). The Roof tool no longer roofs the plan's walls on a click; `roof {level}` without a sketch
+stays a scripting command. While the contour is drawn, each tool keeps its own Options Bar: Height Offset for a ceiling,
+Slope, Overhang and Gable for a roof, Top Constraint and Height for a shaft; Finish reads them again. A courtyard or an
+opening is a loop inside the outline. Nested loops make one element for each region: the outer element keeps its holes and an
+island inside one becomes another element, as an island inside a floor's opening becomes another floor. Edit Boundary does
+the same: the largest region stays the edited element and each island becomes another element, all in one model Undo step.
+Finish makes one element for one region; Cancel changes nothing.
 
 A roof by footprint is the straight skeleton of its outline and its `courtyards` (`skeleton::faces`: the outline
 counter-clockwise, the courtyards clockwise, the roof to the left of every edge): each edge moves in at speed 1, a gable's at
