@@ -537,7 +537,8 @@ fn a_family_tool_in_hand_places_an_adaptive_family_by_clicking_its_points_in_ord
     let height = app.session.model.elevation(app.level.expect("a level"));
     for ((n, at), want) in placed[0].1.iter().zip(corners) {
         assert!(
-            (at[0] - want.0).abs() < 20.0 && (at[1] - want.1).abs() < 20.0 && (at[2] - height).abs() < 1e-6,
+            // A click snaps to a guide within the pixel reach, which is tens of millimetres at this zoom; the corners are metres apart.
+            (at[0] - want.0).abs() < 200.0 && (at[1] - want.1).abs() < 200.0 && (at[2] - height).abs() < 1e-6,
             "point {n}: {at:?} at {want:?}"
         );
     }
