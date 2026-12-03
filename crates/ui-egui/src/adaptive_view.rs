@@ -56,7 +56,7 @@ pub(crate) struct Modeller {
     pub(crate) selection: Vec<String>,
     drag: Option<Drag>,
     /// How the view turns, pans and zooms: the project's 3D view's navigation (`Orbit::navigate`), in the view's points.
-    nav: Orbit,
+    pub(crate) nav: Orbit,
     /// The solid or void Create Form makes: its depth, mm.
     pub(crate) depth: f64,
     /// Where Point Element and Line draw: Revit's Placement Plane, Ref. Level to begin with.
@@ -354,7 +354,7 @@ pub(crate) fn show(
     let px = |p: Pos2| (f64::from(p.x - rect.min.x), f64::from(p.y - rect.min.y));
     let (hover, latest, mods) = ui.input(|i| (i.pointer.hover_pos().filter(|p| rect.contains(*p)), i.pointer.latest_pos(), i.modifiers));
     // The wheel and a pinch zoom toward the cursor, as in the project's 3D view; the view is drawn in points.
-    let input = Input::in_points(ui, rect, &response);
+    let input = Input::in_points(ui, rect, &response, m.nav.modifier);
     cam = m.nav.zoom(ui.ctx(), &input, cam, None);
     let screen_of = |cam: &Camera, p: P3| -> Option<(f64, f64, f64)> {
         let (x, y, z) = cam.project(p);
