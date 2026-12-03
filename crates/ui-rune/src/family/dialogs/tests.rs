@@ -2,12 +2,13 @@
 //! from the commands' effect on the draft (the project's family is never touched). Replays the intent of egui's `family_types_dialog`,
 //! `family_formulas` and `family_category_dialog`.
 
-use bimcraft_core::family::{Category, Expr, Family, Group, Under};
+use bimcraft_core::family::{CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Category, Expr, Family, Group, PlaneRef, Under, Visibility};
 use serde_json::json;
 
 use super::Kind;
 use crate::app::App;
 use crate::discipline::{Cell, Discipline};
+use crate::family::select::{How, Picked};
 
 const CABINET: &str = r#"{"name": "Cabinet", "category": "generic", "parameters": [{"name": "Width", "value": 1000}, {"name": "Height", "formula": "Width / 2"}, {"name": "Depth", "value": 600}, {"name": "Show Top", "kind": "yesno", "group": "visibility", "value": true}, {"name": "Note", "kind": "text", "instance": true, "value": "dry"}], "types": {"A": {}, "B": {"Width": 600}}, "forms": [{"profile": [[0, 0], ["Width", 0], ["Width", "Depth"], [0, "Depth"]], "to": "Height"}]}"#;
 
@@ -519,4 +520,238 @@ fn the_family_can_be_renamed_in_its_category_dialog_and_the_project_is_untouched
     assert_eq!(app.families.active_doc().map(|d| d.name()).as_deref(), Some("Table"));
     assert_eq!(app.session.model.families.get("Box").cloned(), project, "the project's family is the project's until it is loaded");
     assert!(!app.session.model.families.contains_key("Table"));
+}
+
+const SHELF: &str = r#"{"name": "Shelf", "category": "furniture", "parameters": [{"name": "Depth", "value": 300}, {"name": "Spare", "value": 7}], "types": {"T": {}}, "forms": [{"profile": [[0, 0], [600, 0], [600, "Depth"], [0, "Depth"]], "to": 20}]}"#;
+
+/// The document's selection made `parts`.
+fn select(app: &mut App, parts: &[Picked]) {
+    app.families.active_doc_mut().expect("a document").selection.apply(parts, How::Replace);
+}
+
+fn selected(app: &App) -> Vec<Picked> {
+    app.families.active_doc().map(|d| d.selection.items().to_vec()).unwrap_or_default()
+}
+
+fn foot_on(app: &App, action: &str) -> bool {
+    dialog(app).foot().iter().find(|f| f.action == action).is_some_and(|f| f.on)
+}
+
+#[test]
+fn a_dialog_that_needs_a_selection_says_why_it_cannot_open_without_one() {
+    let mut app = with(CABINET, "Cabinet");
+    for kind in [Kind::Visibility, Kind::Filter, Kind::Ids] {
+        assert!(!app.open_family_dialog(kind) && !app.family_dialog_open(), "{kind:?}");
+        assert!(app.message.as_deref().is_some_and(|m| m.starts_with("Select")), "{kind:?}: {:?}", app.message);
+        app.message = None;
+    }
+    // Two forms are not one form: Visibility Settings is of one.
+    select(&mut app, &[Picked::Form(0), Picked::Plane(CENTER_FRONT_BACK)]);
+    assert!(!app.open_family_dialog(Kind::Visibility));
+    // Select by ID, Work Plane and Purge Unused need none.
+    for kind in [Kind::ById, Kind::WorkPlane, Kind::Purge] {
+        assert!(app.open_family_dialog(kind), "{kind:?}: {:?}", app.message);
+        assert!(!press(&mut app, "cancel", 0));
+    }
+}
+
+#[test]
+fn visibility_settings_of_a_form_are_ticked_as_it_has_them_and_ok_is_one_undo_step() {
+    let mut app = with(CABINET, "Cabinet");
+    select(&mut app, &[Picked::Form(0)]);
+    open(&mut app, Kind::Visibility);
+    for action in ["plan", "front_back", "left_right", "only_when_cut", "coarse", "medium", "fine"] {
+        let ticks = checks(&app, action);
+        assert_eq!(ticks.len(), 1, "{action}");
+        assert_eq!((ticks[0].1, ticks[0].2), (action != "only_when_cut", true), "{action}: Revit's default, and none greyed");
+    }
+    press(&mut app, "plan", 0);
+    press(&mut app, "only_when_cut", 0);
+    assert!(draft(&app).forms[0].visibility.is_none(), "nothing reaches the draft before OK");
+    assert!(!press(&mut app, "ok", 0) && !app.family_dialog_open());
+    let want = Visibility { plan: false, only_when_cut: true, ..Visibility::default() };
+    assert_eq!(draft(&app).forms[0].visibility, Some(want));
+    // Opened again it shows them; Default ticks them as a new element is.
+    open(&mut app, Kind::Visibility);
+    assert_eq!(checks(&app, "plan")[0].1, false);
+    press(&mut app, "default", 0);
+    assert_eq!(checks(&app, "plan")[0].1, true);
+    assert!(!press(&mut app, "ok", 0));
+    assert_eq!(draft(&app).forms[0].visibility.unwrap_or_default(), Visibility::default());
+    // Cancel leaves them; ticking what it has makes no step.
+    open(&mut app, Kind::Visibility);
+    press(&mut app, "fine", 0);
+    assert!(!press(&mut app, "cancel", 0));
+    assert_eq!(draft(&app).forms[0].visibility.unwrap_or_default(), Visibility::default());
+    assert!(app.family_undo() && app.family_undo(), "the two visits were two steps");
+    assert!(draft(&app).forms[0].visibility.is_none());
+}
+
+#[test]
+fn a_symbol_takes_only_its_detail_levels() {
+    let mut app = with(CABINET, "Cabinet");
+    let added = app.families.active_doc_mut().expect("a document").edit(json!({"symbols": [{"line": [[0, 0], [100, 0]]}]}));
+    assert!(added.is_ok(), "{added:?}");
+    select(&mut app, &[Picked::Symbol(0)]);
+    open(&mut app, Kind::Visibility);
+    assert_eq!(checks(&app, "plan"), [(0, true, false)], "a symbol is drawn only in plan");
+    assert_eq!(checks(&app, "coarse"), [(0, false, true)], "a symbol with none is drawn at Medium and Fine");
+    press(&mut app, "coarse", 0);
+    assert!(!press(&mut app, "ok", 0), "{}", error(&app));
+    assert!(draft(&app).symbols[0].visibility.is_some_and(|v| v.coarse));
+}
+
+#[test]
+fn work_plane_names_the_current_plane_and_ok_sets_the_documents_or_moves_the_form() {
+    let mut app = with(CABINET, "Cabinet");
+    open(&mut app, Kind::WorkPlane);
+    assert_eq!(dialog(&app).title(), "Work Plane");
+    assert!(has_text(&app, "Level : Ref. Level"), "the current work plane, by name");
+    let options = dialog(&app).choice(0).map(|c| c.options).unwrap_or_default();
+    assert_eq!(options.first().map(String::as_str), Some("Level : Ref. Level"));
+    let pick = |app: &mut App, name: &str| {
+        let i =
+            dialog(app).choice(0).and_then(|c| c.options.iter().position(|o| o == name)).unwrap_or_else(|| panic!("a plane named {name}"));
+        app.family_dialog_choose(0, i);
+    };
+    pick(&mut app, "Reference Plane : Center (Left/Right)");
+    assert!(!press(&mut app, "ok", 0), "{}", error(&app));
+    assert_eq!(app.families.active_doc().map(|d| d.dialogs.work_plane), Some(PlaneRef::Plane(CENTER_LEFT_RIGHT)));
+    open(&mut app, Kind::WorkPlane);
+    assert!(has_text(&app, "Reference Plane : Center (Left/Right)"), "kept");
+    assert!(!press(&mut app, "cancel", 0));
+    // A form selected: Edit Work Plane puts it on another plane, as one step of the draft's history.
+    select(&mut app, &[Picked::Form(0)]);
+    open(&mut app, Kind::WorkPlane);
+    assert_eq!(dialog(&app).title(), "Edit Work Plane");
+    pick(&mut app, "Reference Plane : Center (Front/Back)");
+    assert!(!press(&mut app, "ok", 0), "{}", error(&app));
+    assert_eq!(draft(&app).forms[0].host, PlaneRef::Plane(CENTER_FRONT_BACK));
+    assert!(app.family_undo());
+    assert_eq!(draft(&app).forms[0].host, PlaneRef::default(), "back on Ref. Level");
+}
+
+#[test]
+fn purge_unused_offers_what_nothing_uses_unticked_and_takes_it_out_as_one_step() {
+    let mut app = with(SHELF, "Shelf");
+    open(&mut app, Kind::Purge);
+    // Spare is offered; Depth, which the form reads, is not.
+    let offered: Vec<(String, bool)> = cells(&app)
+        .into_iter()
+        .filter_map(|c| match c {
+            Cell::Check { action: "parameter", label, on, .. } => Some((label, on)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered, [("Spare".to_string(), false)], "offered unticked");
+    press(&mut app, "parameter", 0);
+    assert!(!press(&mut app, "ok", 0), "{}", error(&app));
+    assert!(!names(&draft(&app)).contains(&"Spare") && names(&draft(&app)).contains(&"Depth"));
+    assert!(app.session.model.families["Shelf"].parameters.iter().any(|p| p.name == "Spare"), "the project's family, not yet");
+    assert!(app.family_undo());
+    assert!(names(&draft(&app)).contains(&"Spare"), "back with the family's Undo");
+    // Nothing ticked, nothing taken out.
+    open(&mut app, Kind::Purge);
+    assert!(!press(&mut app, "ok", 0));
+    assert!(names(&draft(&app)).contains(&"Spare"));
+}
+
+#[test]
+fn purge_unused_in_a_family_with_nothing_unused_says_so() {
+    let mut app = with(&SHELF.replace(r#", {"name": "Spare", "value": 7}"#, ""), "Shelf");
+    open(&mut app, Kind::Purge);
+    assert!(has_text(&app, "Nothing in the family is unused."));
+}
+
+#[test]
+fn filter_keeps_the_kinds_ticked_and_check_none_and_all_say_every_one() {
+    let mut app = with(CABINET, "Cabinet");
+    select(&mut app, &[Picked::Form(0), Picked::Plane(CENTER_FRONT_BACK)]);
+    open(&mut app, Kind::Filter);
+    let rows = |app: &App| -> Vec<(String, bool)> {
+        cells(app)
+            .into_iter()
+            .filter_map(|c| match c {
+                Cell::Check { action: "keep", label, on, .. } => Some((label, on)),
+                _ => None,
+            })
+            .collect()
+    };
+    let now = rows(&app);
+    assert_eq!(now.len(), 2, "the forms, then the datums: {now:?}");
+    assert!(now.iter().all(|(label, on)| *on && label.ends_with("(1)")), "{now:?}");
+    press(&mut app, "none", 0);
+    assert!(rows(&app).iter().all(|(_, on)| !*on));
+    press(&mut app, "all", 0);
+    press(&mut app, "keep", 1);
+    assert!(!press(&mut app, "ok", 0));
+    assert_eq!(selected(&app), [Picked::Form(0)], "the planes were unticked");
+    // Cancel keeps what was selected.
+    select(&mut app, &[Picked::Form(0), Picked::Plane(CENTER_FRONT_BACK)]);
+    open(&mut app, Kind::Filter);
+    press(&mut app, "none", 0);
+    assert!(!press(&mut app, "cancel", 0));
+    assert_eq!(selected(&app).len(), 2);
+}
+
+#[test]
+fn select_by_id_selects_or_adds_what_the_list_names_and_says_what_names_nothing() {
+    let mut app = with(CABINET, "Cabinet");
+    let guid = draft(&app).forms[0].guid.to_string();
+    open(&mut app, Kind::ById);
+    assert!(!foot_on(&app, "ok"), "nothing typed names nothing");
+    app.family_dialog_edit(0).replace_text("zzz".to_string());
+    assert!(!foot_on(&app, "ok"));
+    app.family_dialog_edit(0).replace_text(format!("{guid}, 999999999"));
+    assert!(has_text(&app, "Finds 1; nothing has these: 999999999"), "said as it is typed");
+    assert!(foot_on(&app, "ok"));
+    assert!(!press(&mut app, "ok", 0));
+    assert_eq!(selected(&app), [Picked::Form(0)]);
+    assert!(app.message.as_deref().is_some_and(|m| m.contains("Selected 1") && m.contains("999999999")), "{:?}", app.message);
+    // Added to the selection, not replacing it.
+    select(&mut app, &[Picked::Plane(CENTER_FRONT_BACK)]);
+    open(&mut app, Kind::ById);
+    app.family_dialog_edit(0).replace_text(guid);
+    press(&mut app, "add", 0);
+    assert!(!press(&mut app, "ok", 0));
+    assert_eq!(selected(&app), [Picked::Plane(CENTER_FRONT_BACK), Picked::Form(0)]);
+}
+
+#[test]
+fn ids_of_selection_names_each_part_and_copies_ids_and_guids() {
+    let mut app = with(CABINET, "Cabinet");
+    select(&mut app, &[Picked::Form(0), Picked::Plane(CENTER_FRONT_BACK)]);
+    open(&mut app, Kind::Ids);
+    assert!(dialog(&app).notes().iter().any(|n| n == "2 selected."), "{:?}", dialog(&app).notes());
+    assert!(has_text(&app, &CENTER_FRONT_BACK.to_string()), "a part's GUID");
+    let named =
+        cells(&app).iter().any(|c| matches!(c, Cell::Text { text, .. } if text.contains("Front/Back") || text == "Reference Plane"));
+    assert!(named, "a plane by its name");
+    press(&mut app, "copy_guids", 0);
+    let copied = app.clip_out.clone().unwrap_or_default();
+    assert!(copied.contains(&CENTER_FRONT_BACK.to_string()) && copied.contains(&draft(&app).forms[0].guid.to_string()), "{copied}");
+    assert!(dialog(&app).notes().iter().any(|n| n == "Copied 2 GUIDs."), "{:?}", dialog(&app).notes());
+    press(&mut app, "copy_all", 0);
+    assert!(app.clip_out.clone().unwrap_or_default().starts_with("Name\tID\tGUID\n"));
+    assert!(!press(&mut app, "close", 0));
+}
+
+#[test]
+fn a_part_travels_to_the_document_and_back_as_a_pseudo_command() {
+    use super::{decode, encode};
+    let parts = [
+        Picked::Form(3),
+        Picked::Symbol(1),
+        Picked::Connector(0),
+        Picked::Nested(2),
+        Picked::Plane(CENTER_FRONT_BACK),
+        Picked::Line(CENTER_LEFT_RIGHT),
+        Picked::Dimension(CENTER_FRONT_BACK),
+    ];
+    for p in parts {
+        assert_eq!(decode(&encode(p)), Some(p), "{p:?}");
+    }
+    for junk in [json!(5), json!({}), json!({"form": -1}), json!({"form": "x"}), json!({"plane": "nope"}), json!({"unknown": 1})] {
+        assert_eq!(decode(&junk), None, "{junk}");
+    }
 }

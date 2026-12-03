@@ -4,7 +4,8 @@
 //! while it works, so it may run commands (which need all of `App`) and is put back unless it asked to close.
 //!
 //! `DocHost` is what a dialog sees of the window: the draft is its model, and its `family` command, `edit_work_plane` and `undo` are the
-//! draft's own; any other command is the project's (a Manage dialog's, which says it changes the project now). The window-level methods of
+//! draft's own; three pseudo-commands reach the document itself (`preview_type`, `work_plane`, `select`); any other command is the
+//! project's. The window-level methods of
 //! `discipline::Host` (plugins, scripts, selection) do nothing here: the family dialogs are not in `discipline::Kind::ALL`, so no second
 //! `impl Host` rides on what the project's dialogs need.
 
@@ -19,7 +20,10 @@ use serde_json::{Value, json};
 use crate::app::App;
 use crate::discipline::{Discipline, Gesture, Host, Outcome};
 use crate::family::DocId;
-use crate::family::dialogs::{Kind, Open};
+use crate::family::dialogs::{Kind, Manage, Open, decode};
+use crate::family::select::How;
+use crate::lang::{t, tf};
+use crate::library::Source;
 
 /// The commands that are the draft's, run on its session: the others are the project's.
 const DRAFT: [&str; 3] = ["family", "edit_work_plane", "undo"];
@@ -54,6 +58,21 @@ impl Host for DocHost<'_> {
         if name == "preview_type" {
             let doc = self.app.families.get_mut(self.doc).ok_or_else(|| GONE.to_string())?;
             doc.views.type_name = params.get("name").and_then(Value::as_str).map(str::to_string);
+            return Ok(json!({}));
+        }
+        // The work plane Work Plane > Set gave the document, and the parts a dialog chose to select.
+        if name == "work_plane" {
+            let doc = self.app.families.get_mut(self.doc).ok_or_else(|| GONE.to_string())?;
+            let plane = serde_json::from_value(params.get("plane").cloned().unwrap_or(Value::Null)).map_err(|e| e.to_string())?;
+            doc.dialogs.work_plane = plane;
+            return Ok(json!({}));
+        }
+        if name == "select" {
+            let doc = self.app.families.get_mut(self.doc).ok_or_else(|| GONE.to_string())?;
+            let items: Vec<_> =
+                params.get("items").and_then(Value::as_array).map_or_else(Vec::new, |a| a.iter().filter_map(decode).collect());
+            let how = if params.get("how").and_then(Value::as_str) == Some("add") { How::Add } else { How::Replace };
+            doc.selection.apply(&items, how);
             return Ok(json!({}));
         }
         if DRAFT.contains(&name) {
@@ -114,9 +133,8 @@ impl Host for DocHost<'_> {
 impl App {
     /// Opens `kind` on the document shown, starting from the draft's family as it is. Says why in the status bar when it cannot be opened.
     pub fn open_family_dialog(&mut self, kind: Kind) -> bool {
-        let units = self.session.model.units;
         let Some(doc) = self.families.active_doc_mut() else { return false };
-        match kind.open(doc, units) {
+        match kind.open(doc, &self.session.model) {
             Ok(dialog) => {
                 doc.dialogs.open = Some(Open { dialog, list: None });
                 self.message = None;
@@ -127,6 +145,31 @@ impl App {
                 false
             }
         }
+    }
+
+    /// Manage > Materials, Object Styles or Project Units from the family document: the project's own dialog over the window, which says it
+    /// changes the project now (`family_manage_note`).
+    pub fn open_family_manage(&mut self, which: Manage) {
+        match which {
+            Manage::Materials => self.open_library(Source::Materials),
+            Manage::ObjectStyles => self.open_library(Source::ObjectStyles),
+            Manage::ProjectUnits => {
+                if self.dialogs.settings.is_none() {
+                    self.toggle_settings();
+                }
+            }
+        }
+    }
+
+    /// What the project's dialog open over a family document says it does, when one is: it changes the project now.
+    pub fn family_manage_note(&self) -> Option<String> {
+        self.families.active_doc()?;
+        let title = match (&self.dialogs.library, &self.dialogs.settings) {
+            (Some(d), _) => t(d.info.title).to_string(),
+            (None, Some(_)) => t("Project Units").to_string(),
+            (None, None) => return None,
+        };
+        Some(tf("{} changes the project now: not on Load into Project, and the family's Undo leaves it.", &[&title]))
     }
 
     /// A dialog is open on the document shown: its keys are the dialog's.

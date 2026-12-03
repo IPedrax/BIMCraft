@@ -107,3 +107,37 @@ fn a_refused_command_leaves_the_dialog_open_with_the_cores_words_and_the_draft_a
     assert_eq!(app.families.active_doc().and_then(|d| d.family().cloned()), was);
     assert!(app.family_dialog_open(), "and the dialog is still there");
 }
+
+#[test]
+fn manage_opens_the_projects_own_dialog_over_the_document_with_its_note_and_escape_closes_it() {
+    use crate::family::dialogs::Manage;
+    let mut app = cabinet();
+    assert!(app.family_manage_note().is_none());
+    app.open_family_manage(Manage::Materials);
+    assert!(app.dialogs.library.is_some());
+    let note = app.family_manage_note().expect("a note");
+    assert!(note.contains("Materials") && note.contains("changes the project now"), "{note}");
+    assert!(!app.family_key(&key(Key::Delete)), "the keys go on to the dialog's boxes");
+    assert!(app.family_key(&key(Key::Escape)) && !app.dialogs.any() && app.family_manage_note().is_none());
+    app.open_family_manage(Manage::ProjectUnits);
+    assert!(app.dialogs.settings.is_some());
+    assert!(app.family_manage_note().is_some_and(|n| n.contains("Project Units")));
+    // Asking twice does not close it.
+    app.open_family_manage(Manage::ProjectUnits);
+    assert!(app.dialogs.settings.is_some());
+    app.close_dialogs();
+    app.open_family_manage(Manage::ObjectStyles);
+    assert!(app.dialogs.library.as_ref().is_some_and(|d| d.info.title == "Object Styles"), "the project's pens");
+}
+
+#[test]
+fn a_selection_a_dialog_made_is_the_documents_and_a_work_plane_set_is_kept() {
+    let mut app = cabinet();
+    let id = app.families.active.expect("the document");
+    let mut host = DocHost { app: &mut app, doc: id };
+    let chosen = host.execute("select", &json!({"how": "replace", "items": [{"form": 0}, {"nonsense": 1}]}));
+    assert!(chosen.is_ok());
+    let plane = host.execute("work_plane", &json!({"plane": "not a plane"}));
+    assert!(plane.is_err(), "a plane that is not one is refused");
+    assert_eq!(app.families.active_doc().map(|d| d.selection.len()), Some(1), "what decodes is selected, the rest is left out");
+}

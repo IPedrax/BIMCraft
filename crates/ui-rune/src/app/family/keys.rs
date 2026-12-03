@@ -47,6 +47,14 @@ impl App {
             }
             return true;
         }
+        // A project dialog opened from Manage is over the window: Escape closes it.
+        if self.dialogs.any() {
+            if matches!(key.key, Key::Escape) {
+                self.close_dialogs();
+                return true;
+            }
+            return false;
+        }
         // With a dialog open the keys are its: Escape says no, the rest goes on to the box that has the focus.
         if self.family_dialog_open() {
             if matches!(key.key, Key::Escape) {
