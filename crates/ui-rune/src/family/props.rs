@@ -486,10 +486,7 @@ impl Props {
         // A box whose row shows what it showed keeps what was typed; the others start over.
         props.fields = panel
             .rows()
-            .filter_map(|r| match &r.editor {
-                Editor::Text(_) => Some(r),
-                _ => None,
-            })
+            .filter(|r| matches!(r.editor, Editor::Text(_)))
             .map(|r| match kept.iter().position(|f| f.key == r.key && f.shown == r.shown) {
                 Some(at) => kept.swap_remove(at),
                 None => Typed { key: r.key.clone(), shown: r.shown.clone(), edit: TextEdit::new(r.shown.clone()) },
