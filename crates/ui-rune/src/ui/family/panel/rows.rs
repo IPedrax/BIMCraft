@@ -44,7 +44,7 @@ pub fn row_of(doc: &FamilyDoc, r: &Row, th: &Theme, kit: &Kit) -> El {
         .key(format!("fprop-{}", r.key))
         .gap(8.0)
         .center_y()
-        .child(text(r.label.clone()).font(type_::LABEL).color(th.text_secondary).w(LABEL))
+        .child(text(r.label.clone()).font(type_::LABEL).color(th.text_secondary).truncate().w(LABEL))
         .child(value.grow(1.0));
     if let Some(tie) = &r.tie {
         line = line.child(equals(r, tie, th));

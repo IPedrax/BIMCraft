@@ -263,13 +263,23 @@ document's own Undo takes it back. Rune's fields commit on Enter, so none of egu
   the slice's that makes the tool, as is the dimension's Label (egui's Options Bar) and a reference line's or plane's Pivot (slice 7).
 - The browser's right-click menu is buttons under its lists (Select is a click), and has no Edit Extrusion (slice 8) or Edit Family on a component.
   The Project Browser's Views group is slice 2's strip of buttons. Delete in the browser takes a connector or a nested instance, which the
-  document's Delete key does not yet.
+  document's Delete key does not yet (the ribbon's Delete falls back to the browser's when the selection holds only those).
 - A form's note that its dimensions and locks set it for the type previewed (egui's `held_forms`): a driven End or Start is greyed with no words.
   A symbol's number is typed as a number (egui's box also took a formula; "=" ties it to a parameter), a line's points are one box (`x, y; x, y`,
   a new line parts them too), where egui's is a box of lines.
 - Defines Origin on a datum (egui ticks it in its draft; the core's `ref_plane` patch refuses a datum, so a datum shows it read only and a plane
   gives it back by unticking the other). Adaptive families' rows and panels (slice 9), and the Create tab's panels for them.
 - Properties for a form being sketched (slice 8), and the palette docked or floating: the column is fixed at the project's width.
+- The ribbon's Modify panel has one Mirror where egui has Mirror (Pick Axis) and Mirror (Draw Axis), and lacks Trim/Extend to Corner,
+  Trim/Extend Single Element, Trim/Extend Multiple Elements and Split Element.
+- The Connectors panel has five buttons where egui has one Connector button with a list, and the Annotate panel has a separate Symbolic Arc where
+  egui has Symbolic Line with a Line and Arc list.
+- A button has no tooltip or shortcut hint, so egui's hints (Modify MD, Properties PP, Reference Plane RP, Aligned Dimension DI, Component CM,
+  Align AL, Move MV, Copy CO, Rotate RO, Delete DE) have nowhere to live.
+- These English strings are new compared with egui's catalogs and fall back to English through `lang::t`: "A datum is pinned: it can't be changed",
+  "A family needs a name", "It has no id yet: apply what is open first", "Its start is not a number", "Locked", "That is no longer what is selected",
+  "`{}` is not a name a parameter can have", "The document has no family.", "`{}` is out of range", "`{}` is too long".
+- Cached rows (`Seen` in `family/props.rs`) do not include the language, so they keep the old language until the next edit or selection change.
 - Not checked in a window: how the ribbon and the rows look at 800 points high (the strip, the ribbon and slice 3's and slice 5's rows leave the
   canvas little), or against a card. Nothing here compiled when it was written: CI is the first compiler.
 

@@ -84,6 +84,8 @@ pub fn bar(_s: &App, doc: &FamilyDoc, th: &Theme) -> El {
         row()
             .key("family-ribbon-panels")
             .w_full()
+            // Create wraps to three lines; the other tabs rise to its height so a tab never resizes the canvas below.
+            .min_h(151.0)
             .px(10.0)
             .pb(6.0)
             .gap(8.0)

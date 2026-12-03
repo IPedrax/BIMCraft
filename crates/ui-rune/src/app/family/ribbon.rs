@@ -1,4 +1,4 @@
-//! The family window's ribbon on `App` (slice 4; the table is `family/ribbon.rs`, the buttons `ui/family/panel/ribbon.rs`): the tab shown,
+//! The family window's ribbon on `App` (slice 4; the table is `family/ribbon.rs`, the buttons `ui/family/panel/tabs.rs`): the tab shown,
 //! and what a button does. The tools of the later slices come in at `family_tool`: a slice that builds one adds its id to `ribbon::WIRED`
 //! and an arm here, and its button lights.
 
@@ -35,7 +35,8 @@ impl App {
             Act::Save => self.save_family(id),
             Act::Favorites => self.add_family_to_favorites(id),
             Act::Load { close } => self.load_family(id, close),
-            Act::Delete => self.family_delete(),
+            // The ribbon's selection delete leaves a connector or a nested instance alone; the browser's delete takes those.
+            Act::Delete => self.family_delete() || self.family_browse_delete(),
             Act::Tool(tool) => self.family_tool(tool, label),
             Act::Never => false,
         }

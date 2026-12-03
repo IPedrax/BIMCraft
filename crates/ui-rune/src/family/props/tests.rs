@@ -225,13 +225,15 @@ fn a_material_is_picked_from_the_projects_and_a_tie_to_a_material_parameter_show
     let mut d = doc(Category::Furniture);
     pick(&mut d, Picked::Form(0));
     let p = panel(&d);
-    assert!(matches!(
-        p.row("formmaterial").map(|r| &r.editor),
-        Some(Editor::Choice(Field::FormMaterial, Some(0), options)) if options.get(1).map(String::as_str) == Some("Oak")
-    ));
-    edit(&mut d, Field::FormMaterial, Edit::Choice(1)).expect("picked");
+    // The project starts with its own materials, so Oak is not at a fixed place in the sorted list.
+    let oak = match p.row("formmaterial").map(|r| &r.editor) {
+        Some(Editor::Choice(Field::FormMaterial, Some(0), options)) => options.iter().position(|o| o == "Oak"),
+        _ => None,
+    }
+    .expect("Oak among the options");
+    edit(&mut d, Field::FormMaterial, Edit::Choice(oak)).expect("picked");
     assert_eq!(form(&d, 0).material, "Oak");
-    assert!(edit(&mut d, Field::FormMaterial, Edit::Choice(7)).is_err());
+    assert!(edit(&mut d, Field::FormMaterial, Edit::Choice(1000)).is_err());
     d.edit(json!({"parameter": {"name": "Top", "kind": "material", "value": "Oak"}})).expect("a parameter");
     let open = |d: &FamilyDoc| {
         let tie = Tie { field: Field::FormMaterial, holds: Holds::Material, bound: false };
@@ -510,7 +512,8 @@ fn moving_a_form_keeps_every_guid_with_its_form_and_the_selection_follows() {
 fn the_browser_deletes_a_form_a_symbol_and_a_connector_and_the_selection_follows() {
     let mut d = doc(Category::Plumbing);
     d.edit(json!({"symbols": [{"dot": {"centre": [0, 0], "radius": 20}}]})).expect("a symbol");
-    d.edit(json!({"connectors": [{"kind": "pipe", "at": [0, 0, 0], "direction": [0, 0, -1], "size": 15}]})).expect("a connector");
+    d.edit(json!({"connectors": [{"kind": "pipe", "domain": "cold", "at": [0, 0, 0], "direction": [0, 0, -1], "size": 15}]}))
+        .expect("a connector");
     d.edit(json!({"forms": [
         {"profile": [[0, 0], [100, 0], [100, 100], [0, 100]], "from": 0, "to": 100},
         {"profile": [[0, 0], [50, 0], [50, 50], [0, 50]], "from": 0, "to": 50}]}))
@@ -562,7 +565,8 @@ fn text_in_every_kind_of_box_is_refused_or_taken_and_never_breaks_the_draft() {
     let mut d = doc(Category::Plumbing);
     d.edit(json!({"symbols": [{"dot": {"centre": [0, 0], "radius": 20}}, {"line": [[0, 0], [0, 900]]}, {"text": {"at": [0, 0], "height": 100, "value": "A"}}]}))
         .expect("symbols");
-    d.edit(json!({"connectors": [{"kind": "pipe", "at": [0, 0, 0], "direction": [0, 0, -1], "size": 15}]})).expect("a connector");
+    d.edit(json!({"connectors": [{"kind": "pipe", "domain": "cold", "at": [0, 0, 0], "direction": [0, 0, -1], "size": 15}]}))
+        .expect("a connector");
     let cases: [(Picked, Vec<Field>); 4] = [
         (Picked::Form(0), vec![Field::FormFrom, Field::FormTo, Field::FormDepth]),
         (Picked::Symbol(0), vec![Field::SymbolCentre(0), Field::SymbolRadius, Field::SymbolFrom]),

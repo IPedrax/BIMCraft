@@ -32,7 +32,7 @@ fn param_row(ctx: &Ctx, inst: &NestedInstance, own: &BTreeMap<String, Val>, p: &
     let field = Field::NestedParam(p.name.clone());
     let value = value_of(inst, own, &p.name);
     if !p.kind.text() {
-        return ctx.number(&p.name, field, &value, p.kind, None);
+        return ctx.number(&p.name, field, &value, p.kind, None).named(&p.name);
     }
     let words = match &value {
         Expr::Formula(s) => s.clone(),
@@ -51,7 +51,7 @@ fn param_row(ctx: &Ctx, inst: &NestedInstance, own: &BTreeMap<String, Val>, p: &
     } else {
         Row::text(field.clone(), &p.name, words)
     };
-    row.tied(field, p.kind, bound)
+    row.named(&p.name).tied(field, p.kind, bound)
 }
 
 pub fn panel(ctx: &Ctx, i: usize) -> Option<Panel> {

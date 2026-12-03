@@ -178,7 +178,8 @@ pub fn view(s: &App) -> El {
 
 /// A key while a family document is the window's: Ctrl+S saves (Ctrl+Shift+S asks where), the rest is the document's (`App::family_key`).
 pub fn on_key(s: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
-    let asking = s.families.asking.is_some() || s.families.closing.is_some() || s.family_dialog_open() || s.dialogs.any();
+    let asking =
+        s.families.asking.is_some() || s.families.closing.is_some() || s.family_dialog_open() || s.family_assoc_active() || s.dialogs.any();
     if key.mods.cmd && matches!(key.key, Key::Command('s')) && !asking {
         if let Some(id) = s.families.active {
             if key.mods.shift { save_as(s, tx, id) } else { save(s, tx, id) }

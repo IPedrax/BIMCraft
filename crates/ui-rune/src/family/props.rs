@@ -218,6 +218,12 @@ impl Row {
         Row { key: slug(label), label: t(label).to_string(), shown: t(shown).to_string(), editor: Editor::Press(press), tie: None }
     }
 
+    /// The row labelled `name` as it is: a parameter's name is the user's, so `t` must not translate it.
+    pub fn named(mut self, name: &str) -> Row {
+        self.label = name.to_string();
+        self
+    }
+
     /// The row told apart by `field`'s key, as every row of a field is, whether it can be typed in or shows what a formula comes to.
     pub fn keyed(mut self, field: &Field) -> Row {
         self.key = field.key();
