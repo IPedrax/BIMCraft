@@ -76,8 +76,8 @@ impl FamilyDoc {
             ribbon: ribbon::Ribbon,
             dialogs: dialogs::Dialogs::default(),
             tools: tools::Tools,
-            dims: dims::Dims,
-            handles: handles::Handles,
+            dims: dims::Dims::default(),
+            handles: handles::Handles::default(),
             sketch: sketch::Sketch,
             adaptive: adaptive::Adaptive,
         }

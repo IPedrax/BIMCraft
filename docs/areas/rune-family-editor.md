@@ -209,6 +209,71 @@ inside the dialog, which stays open. A dialog starts from a copy of the draft's 
   (the project's Undo is the project's tab's).
 - Select Previous, and the status bar's Select Elements by Face and Drag Elements on Selection toggles.
 
+## Slice 7: dimensions and handles
+
+Built on slice 3's branch, in files of its own (`family/dims.rs` and `dims/`, `family/handles.rs` and `handles/`, `app/family/dims.rs`,
+`app/family/handles.rs`, `ui/family/dims.rs`, `ui/family/handles.rs`). Nothing is written while the hand moves, and nothing is written to a
+text draft: every change is worked out on a copy of the family, solved for the type previewed, and sent as one `family` command, so it is one
+step of the document's history, a refusal leaves the draft as it was, and the core says again what it will not take (`FamilyDoc::commit`
+sends only the lists that differ, `dims::patch_between`; `dims::apply_edits` writes what a solve answers with, `constraints::Edit`, to the copy).
+
+- **Dimensions** (`family/dims/`). `geom.rs` is the screen geometry (the padlock under each segment of a selected dimension, the EQ toggle, an
+  angular arc, where Align's padlock stands clear of every line and of the other padlocks, the hit tests) over a small `V` point type;
+  `pick.rs` the references (a plane, an extrusion's end, a sketch line seen edge on, a reference line's face, a circle's centre; a circle or
+  an arc for Radial and Diameter, a line for Angular), which may follow which, and the dimension a click makes; `edit.rs` what a dimension,
+  a drag or Align changes in the draft (`set_label`, `toggle_lock`, `toggle_equal`, `add_dimension`, `drag_plane`, `align`,
+  `lock_alignment`, `remove_constraints`, `create_label`); `shown.rs` the marks of the view shown, worked out when the view, the family
+  or the selection changes (`App::family_refresh`, each frame from `poll_families`, and after a change). A label is a length parameter of
+  the family's (an angle for an angular dimension), or Create Parameter, which makes the parameter and sets the label in one step; a
+  label, lock or EQ that adds nothing to the others is refused as over-constrained. "Constraints are not satisfied" (`Unsatisfied`,
+  `Retry`) says why and offers Remove Constraints, which takes the constraints of the dimensions in it off and does again what was being done
+  (`Retry::Drag`, `Retry::Align`, or any `family` patch: `Retry::Patch`), or Cancel.
+- **Tools** (`app/family/dims.rs`). Aligned, Radial, Diameter and Angular Dimension and Align (`family_dimension_tool`, `family_align_tool`):
+  references picked one after another, a click on nothing places the dimension; Align's second pick moves onto the first and leaves a padlock,
+  open, beside it, which a click locks. A click with no tool in hand takes a dimension (select), a padlock (lock, or unlock an Align lock)
+  or the EQ toggle before the view picks. Escape puts the tool down (`family_cancel_drag`).
+- **Shape handles** (`family/handles/shape.rs`). With one extrusion or Blend selected, a plan or an elevation that sees its plane flat shows a
+  handle at the middle of each edge of its profile, an elevation that sees an extrusion edge on one at mid-depth on each side it sees edge
+  on: blue where it drags, grey, with the reason, where it can't, none where a lock or EQ holds the edge with no label. The drag offsets the
+  edge along its normal (`family::handles::offset_edge`), the lines at its ends following, as one step; refused where it leaves no profile
+  or a lock or dimension holds the profile where it is. A side that comes within 8 points of a reference plane or another form's side lines
+  up with it (`Family::handle_targets`) and Align's padlock is offered beside it when the button is let go.
+- **Handle to parameter** (`handles/params.rs`). A side or an end whose place is a labelled dimension's, or an end that is a formula of
+  parameters, drags that parameter for the type previewed (an instance parameter its own value): the value is searched for on the flexed
+  family (secant steps, then a bracket), a whole number for an Integer, a hundredth of a millimetre otherwise, and written as `Edit::Parameter`.
+- **Pivots** (`handles/pivot.rs`). Pivot on the reference line or plane selected and the click that pins it (a crossing of planes, a line's
+  end, a sketch's point, else the click's own point), the pivot's mark and swing range, its rotate grip (the parameter or the pivot's own
+  angle, stopped at the limits), a reference line's end grips; `change_pivot`, `set_pivot` and `remove_pivot` are what Properties' rows call.
+- **{3D}** (`handles/h3d.rs`). The same handles as arrows at the middle of each edge at mid-depth and on the End and the Start, drawn through
+  the camera the picture was taken with, read along the arrow as the view was when the button went down; an arrow the view sees end-on or on
+  a face turned away is not drawn. Nothing is written until the button is up.
+- **Where it hooks.** `ui/family/canvas.rs` and `scene.rs` give the primary button's press to `App::family_gesture` and
+  `family_scene_gesture` first (`Gesture`: down, move, up, cancel), and the view's own handlers take what they leave; `window.rs` adds the
+  tool bar, the overlays and the two dialogs (Create Parameter, "Constraints are not satisfied"); `poll_families` calls `family_refresh`.
+- **Tests.** Pure: `family/dims/tests.rs` (egui's `family_dimensions` on a document: a dimension added and labelled and flexing every type,
+  Create Parameter and the over-constrained refusal, the padlocks and EQ, Align and its padlock, a labelled plane dragged, Remove
+  Constraints, the screen geometry on a mark made by hand), `family/handles/tests.rs` (`family_shape_handles`, `family_handle_params`,
+  `family_handles_3d`, `family_pivots`: which handles an L-shaped form has, an edge offset and refused, an End held and let go as one step,
+  a pivot pinned, tied and swung); in the app, driven as the canvas drives it (a press, moves, a lift at points of the canvas):
+  `app/family/dims/tests.rs`.
+
+### Not in slice 7
+
+- The dimension being placed is not drawn while the pointer moves (egui previews it), and a dimension's text is level, not turned with its line.
+- A handle drag in a plan or an elevation is not live: the handle follows the pointer and a reading says what the drag would make
+  ("Moved 120 mm", "Len = 1200"), and the form changes once the button is up (egui rewrites the draft as the hand moves).
+- The End and Start handles in a plan or an elevation (egui's `end_drag`) and Drag Elements on Selection: handles there are the profile's
+  sides. Hover lighting of a handle.
+- Properties' pivot rows (Swing Angle with "=", the limits, Remove Pivot) and the label's Associate Family Parameter row: slice 4's palette
+  calls `change_pivot` and `set_label`. Family Types' Lock column, and its "Constraints are not satisfied" after Apply (slice 5): it asks with
+  `FamilyDoc::ask_unsatisfied` and `Retry::Patch`.
+- A plane dragged by a Modify tool (slice 6): the call is `App::family_drag_plane` (`FamilyDoc::drag_plane_or_ask`), refused with the question.
+  A tool of slice 6 in hand hides the handles through `handles::enabled`, where it adds its check.
+- Sketch dimensions and a sketch's locks (slice 8), adaptive families (slice 9). Radial, Diameter and Angular Dimension share the code the
+  Aligned one is tested through, and have no test of their own (they need a sketch with a circle or a pair of crossing lines).
+- Handles of the form hidden in a view by its Visibility Settings in {3D} (only Temporary Hide/Isolate hides them there), and a handle on a
+  mesh, a revolve, a sweep or a swept blend (egui has none either).
+
 ## Risks the later slices carry
 
 - **Shared files.** Other sessions edit `app.rs`, `app/*.rs`, `discipline.rs` and `ui/mod.rs`; slice 1 touches them in a few fixed places

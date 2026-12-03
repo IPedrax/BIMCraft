@@ -6,6 +6,8 @@ mod ask;
 mod canvas;
 mod controls;
 mod dialog;
+mod dims;
+mod handles;
 mod panel;
 mod scene;
 mod window;

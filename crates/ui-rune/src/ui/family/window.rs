@@ -11,7 +11,7 @@ use crate::family::views::label;
 use crate::family::{DocId, FamilyDoc};
 use crate::lang::t;
 
-use super::{ask, canvas, controls, dialog, panel, scene};
+use super::{ask, canvas, controls, dialog, dims, handles, panel, scene};
 
 pub(super) const HEIGHT: f32 = 36.0;
 
@@ -146,9 +146,9 @@ fn views_bar(doc: &FamilyDoc, th: &Theme) -> El {
 }
 
 /// The view shown, {3D} or a plan or an elevation, with the frames it wears.
-fn shown(doc: &FamilyDoc, th: &Theme) -> El {
+fn shown(s: &App, doc: &FamilyDoc, th: &Theme) -> El {
     let view = if doc.scene.on { scene::canvas(doc, th) } else { canvas::canvas(doc, th) };
-    view.children(controls::frames(doc))
+    view.children(controls::frames(doc)).children(dims::overlay(s, doc)).children(handles::overlay(doc)).children(handles::reading(doc))
 }
 
 /// The window while a family document is shown (`ui::view` calls it then).
@@ -159,6 +159,7 @@ pub fn view(s: &App) -> El {
     let kit = Kit::neutral(s.dark());
     ask::layers(s, &kit, &mut dialogs);
     dialog::layers(s, &kit, &mut dialogs);
+    dims::layers(s, &kit, &mut dialogs);
     col()
         .key("family-root")
         .w_full()
@@ -170,7 +171,8 @@ pub fn view(s: &App) -> El {
         .child(controls::bar(doc, &th))
         .child(controls::temp(doc, &th))
         .child(dialog::bar(&th))
-        .child(row().grow(1.0).min_h(0.0).child(shown(doc, &th)).child(panel::panel(doc, &th)))
+        .child(dims::bar(doc, &th))
+        .child(row().grow(1.0).min_h(0.0).child(shown(s, doc, &th)).child(panel::panel(doc, &th)))
         .children(dialogs)
 }
 

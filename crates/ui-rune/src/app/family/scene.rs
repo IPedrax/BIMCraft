@@ -170,8 +170,15 @@ impl App {
                         self.family_fit();
                         true
                     }
+                    // Align (AL), slice 7's.
+                    "Align" => self.family_align_tool(),
                     _ => false,
                 };
+                true
+            }
+            // Aligned Dimension (DI) is the core's `dimension` command, slice 7's here.
+            Step::Run(Target::Command("dimension")) => {
+                self.family_dimension_tool(bimcraft_core::family::DimKind::Aligned);
                 true
             }
             Step::Run(_) => true,

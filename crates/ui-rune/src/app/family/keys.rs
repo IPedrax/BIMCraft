@@ -30,6 +30,10 @@ impl App {
 
     /// Escape: what is selected is let go. False when nothing was.
     pub fn family_escape(&mut self) -> bool {
+        // A handle held, a dimension tool in hand and Align's padlock go first (slice 7).
+        if self.family_cancel_drag() {
+            return true;
+        }
         match self.families.active_doc_mut() {
             Some(doc) if !doc.selection.is_empty() => {
                 doc.selection.clear();
