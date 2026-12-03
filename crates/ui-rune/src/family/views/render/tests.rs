@@ -17,6 +17,7 @@ fn request(category: Category, which: Which) -> Request {
         model: Arc::clone(doc.model()),
         name: doc.name(),
         type_name: doc.preview_type(),
+        display: crate::family::scene::Display::default(),
         which,
         size: [640, 480],
         zoom: 1.0,

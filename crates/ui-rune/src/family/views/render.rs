@@ -6,23 +6,30 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bimcraft_core::engine::Session;
-use bimcraft_core::family::views::{self as fv, Lines, Staged, Which};
+use bimcraft_core::family::views::{self as fv, Lines, Side, Staged, Which};
 use bimcraft_core::family::{Category, Family, Val};
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::Model;
+use bimcraft_core::graphics::{Detail, Override};
+use bimcraft_core::model::{CUT_HEIGHT, Element, Model};
 use bimcraft_core::render::View;
 use serde_json::{Value, json};
 
+use crate::family::scene::{self, Display, ghosts, without};
 use crate::family::select::Scene;
 use crate::worker::Cancelled;
 
+/// What the ghost family is called beside the family in a view's scratch model.
+const GHOST_FAMILY: &str = "(hidden in type)";
+
 /// What to make: view `which` of the family `name` of `model` (the draft's), the type `type_name` previewed, `size` pixels, `zoom` times as
-/// close as fitted and moved `pan` mm; `kept`, the frame it was fitted to before (none: fitted to the room the family takes up now).
+/// close as fitted and moved `pan` mm; `kept`, the frame it was fitted to before (none: fitted to the room the family takes up now);
+/// `display`, how the document looks at its views (the Detail Level, Preview Visibility, what is hidden for now).
 #[derive(Clone)]
 pub struct Request {
     pub model: Arc<Model>,
     pub name: String,
     pub type_name: String,
+    pub display: Display,
     pub which: Which,
     pub size: [u32; 2],
     pub zoom: f64,
@@ -40,6 +47,11 @@ pub struct Made {
     pub lines: Lines,
     /// The frame it was fitted to: the one zoom and pan start from.
     pub fitted: View,
+    /// The forms the view leaves out, by place: those hidden for now, and while Preview Visibility shows the family as placed, those its
+    /// Visibility Settings hide here (which it otherwise draws halftone).
+    pub hidden: Vec<bool>,
+    /// The Detail Level it was drawn at.
+    pub detail: Detail,
 }
 
 impl Made {
@@ -52,8 +64,8 @@ impl Made {
             drawing: &self.lines.drawing,
             which: self.which,
             view: self.lines.view,
-            detail: bimcraft_core::graphics::Detail::default(),
-            hidden: &[],
+            detail: self.detail,
+            hidden: &self.hidden,
             by_face: true,
         }
     }
@@ -62,7 +74,7 @@ impl Made {
 /// `place`, the `component` command's parameters putting family `f`'s axes' zero at its `at` and `offset` (none: its Default Elevation)
 /// in the scratch project, moved so the family's insertion point, its origin, is where its origin is drawn (O1): so its forms stand
 /// where its planes are.
-fn at_origin(f: &Family, place: &mut Value) {
+pub(in crate::family) fn at_origin(f: &Family, place: &mut Value) {
     let [x, y, z] = f.origin();
     if [x, y, z] == [0.0; 3] {
         return;
@@ -74,12 +86,14 @@ fn at_origin(f: &Family, place: &mut Value) {
 
 /// What the family looks like standing in a project of its own: its type, in a wall if it is a door's or a window's. The materials and
 /// pictures are the draft's, which has the project's.
-fn scratch(base: &Model, name: &str, type_name: &str, family: &Family) -> Result<Model, String> {
+pub(in crate::family) fn scratch(base: &Model, name: &str, type_name: &str, family: &Family) -> Result<Model, String> {
     let mut s = Session::new();
     {
         let m = s.model_mut();
         m.materials = base.materials.clone();
         m.images = base.images.clone();
+        // What a ghosted form is made of.
+        m.materials.insert(scene::GHOST.into(), scene::ghost_material());
         m.families.insert(name.to_string(), family.clone());
     }
     // Its forms stand where its planes are drawn: its insertion point at its origin (O1).
@@ -126,8 +140,54 @@ pub fn make(request: Request, cancelled: Cancelled<'_>) -> Option<Result<Made, S
         let values = family.values(&request.type_name, &BTreeMap::new())?;
         // Its planes where the type's dimensions put them.
         let flexed = family.flexed(&values).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| family.clone());
-        let model = scratch(&request.model, &request.name, &request.type_name, &flexed)?;
-        let mut staged = fv::stage(model, &flexed, &values, &|_| true);
+        let d = &request.display;
+        let hidden_now = |i: usize| d.temp.form(&flexed, i);
+        // The forms hidden for now are left out of the scratch project.
+        let shown = without(&flexed, hidden_now).unwrap_or_else(|| flexed.clone());
+        let mut model = scratch(&request.model, &request.name, &request.type_name, &shown)?;
+        // What the view's Visibility Settings leave out at the document's Detail Level is drawn halftone like what the type hides, while
+        // Preview Visibility is off: the solid forms either hides, a second component of their own, so they can still be seen and picked.
+        let cut = model.levels().first().map_or(CUT_HEIGHT, |(_, l)| l.view_range.cut);
+        let by_view = fv::hidden_in(&flexed, &values, Some(request.which), d.detail, cut);
+        let mut ghost_id = None;
+        if !d.preview
+            && let Some(g) = ghosts(&flexed, &values, hidden_now, &by_view)
+        {
+            let mut s = Session::new();
+            s.model = Arc::new(model);
+            let name = format!("{} {GHOST_FAMILY}", request.name);
+            // A door's or a window's ghost stands where its family's axes are in the wall: its opening's frame.
+            let mut place = json!({"family": name, "type": request.type_name, "at": [0, 0], "params": {}});
+            let frame = s.model.elements.values().find_map(|e| match e {
+                Element::Door(o) | Element::Window(o) => s.model.opening_frame(o),
+                _ => None,
+            });
+            if let Some((p, _, z)) = frame {
+                (place["at"], place["offset"]) = (json!([p.0, p.1]), json!(z));
+            }
+            at_origin(&flexed, &mut place);
+            s.model_mut().families.insert(name, g);
+            ghost_id = s.execute("component", &place)?["id"].as_u64();
+            model = Arc::unwrap_or_clone(s.model);
+        }
+        let ghost_guid = ghost_id.and_then(|id| model.elements.guid(id));
+        let mut staged = fv::stage(model, &flexed, &values, &|g| !d.temp.plane(g));
+        let mut ids = vec![staged.level];
+        ids.extend(Side::ALL.iter().filter_map(|s| staged.elevation(*s)));
+        for id in ids {
+            let graphics = match staged.model.elements.get_mut(id) {
+                Some(Element::Level(l)) => &mut l.graphics,
+                Some(Element::Elevation(s)) => &mut s.graphics,
+                _ => continue,
+            };
+            graphics.detail = d.detail;
+            if let Some(g) = ghost_guid {
+                graphics.elements.insert(g, Override { halftone: true, ..Default::default() });
+            }
+            if d.temp.host() {
+                graphics.categories.insert("wall".into(), Override { hidden: true, ..Default::default() });
+            }
+        }
         let [w, h] = request.size;
         // A view is fitted to the room the family takes up when it is first shown at a size and when Zoom to Fit asks, and keeps that
         // frame while the family changes, until the family grows past it.
@@ -137,7 +197,9 @@ pub fn make(request: Request, cancelled: Cancelled<'_>) -> Option<Result<Made, S
             _ => room,
         };
         let lines = staged.draw_lines_at(request.which, fitted, request.zoom, request.pan)?;
-        Ok(Made { which: request.which, size: request.size, family: flexed, values, staged, lines, fitted })
+        let by_view = if d.preview { by_view } else { Vec::new() };
+        let hidden = (0..flexed.forms.len()).map(|i| hidden_now(i) || by_view.get(i).copied().unwrap_or(false)).collect();
+        Ok(Made { which: request.which, size: request.size, family: flexed, values, staged, lines, fitted, hidden, detail: d.detail })
     })();
     if cancelled() { None } else { Some(made) }
 }

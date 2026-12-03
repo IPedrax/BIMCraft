@@ -4,8 +4,10 @@
 
 mod ask;
 mod canvas;
+mod controls;
 mod dialog;
 mod panel;
+mod scene;
 mod window;
 
 pub use window::{on_key, view};

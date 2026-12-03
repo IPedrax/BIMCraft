@@ -32,6 +32,14 @@ fn strokes(doc: &FamilyDoc, items: &[Picked], width: f32, color: Color) -> Shape
     shape
 }
 
+/// The family's insertion point where the view shows it (O1): a ring with a cross through it.
+fn origin(doc: &FamilyDoc) -> Shape {
+    let Some(m) = doc.views.current() else { return Shape::new() };
+    let Some(at) = crate::family::scene::origin(&m.family) else { return Shape::new() };
+    let (x, y) = m.lines.view.px(m.staged.to_view(m.which, at));
+    if x.is_finite() && y.is_finite() { super::scene::origin_ring([x, y]) } else { Shape::new() }
+}
+
 pub fn canvas(doc: &FamilyDoc, _th: &Theme) -> El {
     let views = &doc.views;
     let pal = Palette::dark();
@@ -52,7 +60,8 @@ pub fn canvas(doc: &FamilyDoc, _th: &Theme) -> El {
         .children(picture)
         .child(base)
         .child(layer("family-selected", strokes(doc, doc.selection.items(), 2.5, pal.accent)))
-        .child(layer("family-hovered", strokes(doc, &hovered, 2.0, pal.hover)));
+        .child(layer("family-hovered", strokes(doc, &hovered, 2.0, pal.hover)))
+        .child(layer("family-origin", origin(doc)));
     let band = match &views.rubber {
         Some(r) => layer("family-rubber", paint::rubber(r, &pal).shape),
         None => layer("family-rubber", Shape::new()),

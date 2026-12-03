@@ -1,6 +1,7 @@
 //! The family document's own keys, while it is the window's: Ctrl+Z and Ctrl+Y or Ctrl+Shift+Z undo and redo its own history (never the
-//! project's), Delete deletes what is selected, Escape lets it go. With a question open the keys are its: Escape says no. Ctrl+S needs
-//! the window's file dialog, so it is `ui/family/window.rs`'s.
+//! project's), Delete deletes what is selected, Escape drops the letters of a shortcut that wait, then lets the selection go. A plain letter
+//! is a shortcut's (HH, HC, HI, IC, HR, ZF: `scene.rs`). With a question open the keys are its: Escape says no. Ctrl+S needs the window's
+//! file dialog, so it is `ui/family/window.rs`'s.
 
 use rune::{Key, KeyEvent};
 
@@ -57,7 +58,14 @@ impl App {
             (Key::Delete, false, _) => {
                 self.family_delete();
             }
-            (Key::Escape, false, _) => return self.family_escape(),
+            (Key::Escape, false, _) => return self.drop_typed() || self.family_escape(),
+            // A letter or digit typed plainly, with no key held but Shift, is a shortcut's (HH, HC, HI, IC, HR, ZF).
+            (Key::Text(text), false, _) if !key.mods.alt && !key.mods.ctrl && !key.mods.logo => {
+                return match (text.chars().next(), text.chars().count()) {
+                    (Some(c), 1) => self.family_type(c),
+                    _ => false,
+                };
+            }
             _ => return false,
         }
         true
