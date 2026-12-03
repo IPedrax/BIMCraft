@@ -277,7 +277,7 @@ msgstr "Alimentation électrique"
 
 #: crates/core/src/commands.rs:16326
 #: crates/core/src/commands.rs:16342
-#: crates/core/src/commands.rs:21713
+#: crates/core/src/commands.rs:21714
 msgid "Elevation"
 msgstr "Élévation"
 
@@ -559,7 +559,7 @@ msgid "Membrane"
 msgstr "Membrane"
 
 #: crates/core/src/commands.rs:4888
-#: crates/core/src/commands.rs:20210
+#: crates/core/src/commands.rs:20211
 #: crates/core/src/curtain.rs:133
 #: crates/core/src/family.rs:3515
 #: crates/core/src/model.rs:6893
@@ -788,7 +788,7 @@ msgid "Seat Height"
 msgstr "Hauteur assise"
 
 #: crates/core/src/commands.rs:16260
-#: crates/core/src/commands.rs:21712
+#: crates/core/src/commands.rs:21713
 #: crates/core/src/schedule.rs:704
 msgid "Section"
 msgstr "Coupe"

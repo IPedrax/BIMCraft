@@ -69,7 +69,7 @@ Slice 1 declares every module and a `Default` sub-struct on `FamilyDoc` for each
 - The questions about a shared family nested in the one loaded, and about dimensions that measure to nothing (egui's `exists.rs`): the core
   refuses such a load and its words reach the status bar.
 - A family renamed in its document loads into the project as a family of the new name (egui renames the project's one).
-- Edit Family on an adaptive instance does not remember the instance for Replay Instance (slice 9).
+- Edit Family on an adaptive instance did not remember the instance for Replay Instance (slice 9 does).
 - Quitting does not ask about documents with unsaved changes, and nothing goes back from the project to a document but Find and Edit Family:
   the project's top bar has no tabs (no tabs or docking exist in Rune yet).
 - `Staged`, the views, the selection's picking, every dialog and tool: the slices above.
@@ -484,6 +484,74 @@ The lines are in the plane's own axes in millimetres, so every part is tested wi
   `on_hover_change`), so selection hover, box select and click select of the plan, elevation or {3D} are the sketch's own until it is finished or cancelled.
 - The {3D} sketch overlay sits outside `family3d-world`, so it does not follow the live offset and scale: it is out of step with the picture for a moment
   after a wheel or pan, until the new picture arrives.
+
+## Slice 9: adaptive families
+
+Built on the merge-3 branch, in files of its own (`family/adaptive.rs` and `family/adaptive/`, `app/family/adaptive.rs` and
+`app/family/adaptive/`, `ui/family/adaptive.rs`). egui's `adaptive_view.rs`, the modelling edits of `adaptive_editor.rs`, the Test Placement
+panel of `editor/document.rs` and `adaptive_place.rs` are the originals; the edits themselves are the core's (`adaptive/edit.rs`), so this is
+the window around them.
+
+- **Making a family adaptive.** A document that is not adaptive has Make Family Adaptive and Four-Point Panel (`family-adaptive-make`,
+  `family-adaptive-panel`), each one `family {adaptive}` command, and the window then shows the modelling view: for an adaptive family {3D}, the
+  seventh view, is the modelling view (`FamilyDoc::modelling`: adaptive, and `scene.on`), and `ask_family_scene` stages nothing for it.
+- **An edit is one command.** `FamilyDoc::set_adaptive(&Definition)` sends the whole definition as `family {adaptive}` on the draft's own
+  session, so Undo, Redo, Save and Load into Project carry it, and what the core refuses (`Definition::check`, a plane the family lacks) is its
+  words in the strip, the draft as it was. `Basis` is what an edit reads, owned (the definition as it stands, the values of the type previewed
+  and the family's planes and lines); `Seen` is the evaluation the view draws and picks in, kept in `Adaptive::seen` while the draft's model
+  (the same `Arc`), the type previewed and `Adaptive::revision` are the same (`FamilyDoc::refresh_adaptive`, which `ask_family_scene` calls each
+  frame the modelling view is shown). `App::adaptive_edit` is the one path of a change: the definition copied, the modeller's method run on the
+  copy, and a copy that differs committed.
+- **`family/adaptive/modeller.rs`, `Modeller`.** The tool (`Draw`: Modify, Point Element, Line and its chain, Move and Copy, Rotate), what is
+  selected (node ids, in the order selected: Make Adaptive numbers by it), the work plane (Placement Plane, Set, Show), the camera (Revit's
+  default orientation fitted to the family and its datums: `geometry.rs`), and what a press, a drag and a click do. A press with Modify in hand
+  takes a gizmo arrow, a point (dragged over the work plane through its place, Shift keeping it along the plane's x or y) or empty space (a
+  box, a window left to right and a crossing right to left, Ctrl adding and Shift taking away); with another tool in hand the primary button
+  orbits. A click selects, places a point on the work plane, hosted on a line or snapped onto the point under it, adds a point to a chain (the
+  first again closes the profile), or is the first or second click of Move, Copy or Rotate (the core's `move_elements`, `copy_elements` and
+  `rotate_elements`). The middle button pans, Shift with it orbits, the wheel zooms about the pointer. Enter ends a chain of two or more open,
+  Escape gives up Set, ends a chain, puts a tool down and then lets the selection go, Delete removes what is selected with what depends on it.
+- **A drag previews, a release commits.** `Modeller::drag` moves a copy of the definition (`Adaptive::work`), which the view shows, and the
+  release commits it as one step; a cancelled press drops it. Point Element and Line, Make Adaptive (a toggle: the points selected become
+  placement points in the order selected, or go back to reference points and the numbers close up), Create Form (Solid Form, Void Form: one
+  closed profile extruded the Depth, two or more lofted; the Depth box takes millimetres above nothing and is put back to the one in force
+  when it is not) and Delete are each one step. A click the core refuses (a point on a work plane that has gone) and a Make Adaptive of points it
+  takes none of (a hosted point) say why in the strip; of a mixed selection Make Adaptive changes the points the core takes.
+- **`ui/family/adaptive.rs`.** The canvas as Rune shapes through the camera the modeller holds (nothing is a picture, so no thread): a grey
+  ground lighter towards the bottom, the work plane tinted with a metre grid under Show, Ref. Level dash-dot and the reference planes dashed
+  green and named, the forms far triangles first shaded by how squarely they face a light, their folded edges, the lines, the points (a
+  placement point filled and numbered, a shape handle a square, a reference point a ring) with their planes and axes where Show Reference
+  Planes says, the selection in the accent, the hover, the gizmo, the box. Three rows of buttons stand over it: the tools (Modify, Point
+  Element, Line, then with a selection Move, Copy, Rotate and Delete, with points Make Adaptive, with lines Solid Form, Void Form and the Depth
+  box), the work plane (Placement Plane, which steps through the list the family offers, Set and Show) and the Test Placement.
+- **Test Placement** (`app/family/adaptive/place.rs`). Edit Family on a selected instance remembers it (`Adaptive::source`). Replay Instance
+  makes the test placement the instance's own, with its type and parameters (so a deformed instance is seen as it is); Capture Placement
+  takes the points of the adaptive instances selected in the project through `adaptive_capture`; Apply to Instance gives the placement back
+  with `modify`, and Place Instance puts a new instance on it with `adaptive_place`, each after loading the family into the project as Load
+  into Project does; Reset puts every point where the family has it. All of them are steps of the document's history but the last two.
+- **The project's Component tool** (`app/family/adaptive/project.rs`). With an adaptive family in hand (the Type Selector's, else the first the
+  tool would place) each click is the next adaptive point, on the level, and the last places the instance (`adaptive_place`); `App::picked`
+  holds the points, so Escape and Backspace work as for any tool. `app/tooling.rs`'s `drive` asks it first.
+- **How it is tested.** `family/adaptive/tests.rs`: the modeller on a bare `Definition` (the egui file's points, profile, form and numbering;
+  gizmo and plane drags; Set; box, Move, Copy, Rotate, Shift; the keys; hostile pointers) and a document's one command, Undo, refusal and
+  working copy. `app/family/adaptive/tests.rs`: the same through the handlers in the view's points, the Test Placement against a project
+  with instances, the Component tool. `ui/family/adaptive/tests.rs`: the Rune `Runtime` clicking the buttons and the canvas.
+
+### Not in slice 9
+
+- A point's Properties rows (Constraints, Adaptive Component, Graphics, Identity Data) and the "=" Associate Family Parameter (slice 4: they
+  read `doc.adaptive.modeller.selection` and change the definition with `FamilyDoc::set_adaptive`), egui's raw tree of every element and its
+  evaluation, and its fields for the test placement's frames by hand (the placement changes by Replay, Capture and Reset only).
+- The ViewCube, Temporary Hide/Isolate of an adaptive family's elements (HH, HC, HI, IC, HR still act on the forms of a family that is not
+  adaptive), a right click that ends a chain, the greyed tools of Revit's tabs (Rectangle, Circle, Pick Faces, Align, Offset, Mirror, Split) and
+  the Draw gallery, and slice 4's tabs: the three rows of buttons stand in for them.
+- The grips of an adaptive instance selected alone in a plan (a drag of one is `adaptive_move`; the project's `grips.rs` knows only the ends
+  of a line), and a click within a few points of another instance's adaptive point snapping onto it.
+- Apply to Instance and Place Instance, when the project has another version of the family, show "Family Already Exists" and do nothing more:
+  answer it and press the button again.
+- Find's entry for an open document only brings it forward and remembers no instance: Edit Family on a selected instance does, a document
+  that is already open included (`edit_selected_family` remembers it after `edit_family`).
+- The modeller's tool, selection, camera and work plane belong to the document and are neither saved nor history.
 
 ## Risks the later slices carry
 

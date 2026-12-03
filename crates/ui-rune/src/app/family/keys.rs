@@ -104,6 +104,12 @@ impl App {
             }
             return false;
         }
+        // The modelling view of an adaptive family ends a chain, puts a tool down and deletes what it has selected (slice 9). A sketch is
+        // never open there (an adaptive family has no forms to sketch), so slice 8's early returns in Undo, Redo, Delete and Escape
+        // come to the same.
+        if self.adaptive_key(key) {
+            return true;
+        }
         match (&key.key, key.mods.cmd, key.mods.shift) {
             (Key::Command('z'), true, false) => {
                 self.family_undo();

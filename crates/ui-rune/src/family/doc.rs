@@ -79,7 +79,7 @@ impl FamilyDoc {
             dims: dims::Dims::default(),
             handles: handles::Handles::default(),
             sketch: sketch::Sketch::default(),
-            adaptive: adaptive::Adaptive,
+            adaptive: adaptive::Adaptive::default(),
         }
     }
 

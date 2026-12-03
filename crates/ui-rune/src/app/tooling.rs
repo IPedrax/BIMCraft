@@ -98,6 +98,10 @@ impl App {
     fn drive(&mut self, clicked: bool) -> bool {
         let (Some(id), Some(level)) = (self.tool, self.level) else { return false };
         let Some(spec) = tooling::spec_of(id) else { return false };
+        // An adaptive family is placed by clicking its points, one after the other (slice 9).
+        if clicked && self.adaptive_click(spec, level) {
+            return true;
+        }
         self.refresh_tangent();
         let step = {
             let ctx = Ctx {
