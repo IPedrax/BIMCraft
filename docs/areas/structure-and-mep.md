@@ -478,7 +478,9 @@ direction and a section per role; sections for systems are read from it first, t
 leaves out. The Structure > Framing panel has **Frame**, **Framing System**, **Place Members** and **Members**. **Framing System**
 with nothing selected begins the shared contour sketch: no temporary element is made, Finish makes exactly one manual system of
 the project's Framing System Type (one made on its default Framing Rule if it has none) with the drawn outline and lays its
-members at once, and Cancel leaves the project as it was. With a system selected it
+members at once, and Cancel leaves the project as it was. Nested loops make one system for each region, so an island inside a
+hole is another system; a system's own contour is one simple polygon, so the hole itself is not cut out of its outer system (a
+lone hole with no island is still refused). With a system selected it
 opens the system's dialog for its kind, host and rule. A rule picked there brings its own spacing, thickness, depth, material and
 direction, and saving the system's type or the rule itself copies the rule to every system that follows it and lays its members
 again, so a different rule changes what stands in them. Place Members

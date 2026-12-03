@@ -229,7 +229,10 @@ The **Roof** tool and Boundary Line open one empty contour sketch: a floor, a ro
 finished by the same code (`crates/ui-egui/src/contour.rs`). The Roof tool no longer roofs the plan's walls on a click;
 `roof {level}` without a sketch stays a scripting command. While the contour is drawn, Slope, Overhang and Gable are on the
 Options Bar and are read at Finish, so a change made while drawing is the roof's. A courtyard is a loop inside the outline.
-Finish makes exactly one roof (one model Undo step); Cancel changes nothing.
+Nested loops make one element for each region: the outer roof keeps its courtyards and an island inside one becomes another
+roof, as an island inside a floor's opening becomes another floor. Edit Boundary does the same: the largest region stays the
+edited element and each island becomes another element, all in one model Undo step. Finish makes exactly one roof for one
+region; Cancel changes nothing.
 
 A roof by footprint is the straight skeleton of its outline and its `courtyards` (`skeleton::faces`: the outline
 counter-clockwise, the courtyards clockwise, the roof to the left of every edge): each edge moves in at speed 1, a gable's at
