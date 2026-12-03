@@ -38,8 +38,8 @@ use bimcraft_core::snap::{self, Found, Kind, Reach, Snaps};
 use bimcraft_core::view3d;
 use bimcraft_core::view3d::gpu::{Hit, Mesh};
 use bimcraft_core::view3d::{
-    AZIMUTH, Camera, CapSource, Caps, ELEVATION, Image, MAX_SIDE, P3, PlaneMark, Scene, Surface, box_grips, move_box_face, on_floor_top,
-    shape_handles, shape_pick_3d, shape_snap_3d,
+    AZIMUTH, Camera, CapSource, Caps, ELEVATION, Image, MAX_SIDE, P3, PictureScale, PlaneMark, Scene, Surface, box_grips, move_box_face,
+    on_floor_top, shape_handles, shape_pick_3d, shape_snap_3d,
 };
 use bimcraft_core::workplane::{CursorPlane, Frame, cursor_plane};
 use egui::{
@@ -59,7 +59,7 @@ use crate::{BimApp, Status, Tool, icon_button};
 
 /// What a picture is of: the model, the camera, the elements tinted, the ground it is drawn on (which says whether it is dark
 /// too), whether the card drew it, the section box it is cut to while one is dragged, and the caps it shows.
-type Shot = (Arc<Model>, Camera, Vec<(Id, Rgb)>, Color32, bool, Option<(P3, P3)>, Option<Arc<Caps>>);
+type Shot = (Arc<Model>, Camera, Vec<(Id, Rgb)>, Color32, bool, Option<(P3, P3)>, Option<Arc<Caps>>, PictureScale);
 
 /// A model's mesh for the card, or why the card can't draw it.
 pub(crate) type Meshed = (Arc<Model>, Result<Arc<Mesh>, String>);
@@ -336,6 +336,9 @@ pub(crate) struct Shown<'a> {
     pub(crate) dragged: Option<(P3, P3)>,
     pub(crate) cut: Option<(P3, P3)>,
     pub(crate) caps: Option<Arc<Caps>>,
+    /// How much of the view's pixels the processor draws: half while the camera moves, full at rest. The card always draws
+    /// the view's own size.
+    pub(crate) scale: PictureScale,
 }
 
 /// The card's failure to draw the 3D view, as the status bar says it.
@@ -760,6 +763,12 @@ fn inside(poly: &[Pos2], p: Pos2) -> bool {
 /// The ViewCube, which turns a view's camera: where it stands, its faces, what a click on it asks for and how it is drawn. It
 /// needs only a camera and the view's rect, so any 3D view may show one.
 impl Orbit {
+    /// The scale of the picture on screen, for a test of what a moving camera draws.
+    #[cfg(test)]
+    pub(crate) fn shown_scale(&self) -> Option<PictureScale> {
+        self.shown.as_ref().map(|shot| shot.7)
+    }
+
     /// The tints the picture on screen was drawn with: what is lit, under the pointer and greyed.
     #[cfg(test)]
     pub(crate) fn tints_shown(&self) -> Vec<(Id, Rgb)> {
@@ -1396,7 +1405,9 @@ impl Orbit {
         mesh: Option<&Arc<Mesh>>,
         shot: Shown<'_>,
     ) -> Option<Status> {
-        let Shown { model, scene, cam, tints, marks: plane_marks, dragged: reboxed, cut: boxed, caps } = shot;
+        let Shown { model, scene, cam, tints, marks: plane_marks, dragged: reboxed, cut: boxed, caps, scale } = shot;
+        // The card draws the view's own size; only the processor's picture is made at `scale`.
+        let scale = if mesh.is_some() && card.gpu.is_some() { PictureScale::Full } else { scale };
         let mut failed = None;
         // The ground, which a canvas colour of the user's changes without making the drawing dark or light.
         let dark = color(render::PAPER);
@@ -1405,7 +1416,7 @@ impl Orbit {
             (None, None) => true,
             _ => false,
         };
-        if !matches!(&self.shown, Some((m, c, t, k, g, b, h)) if Arc::ptr_eq(m, model) && *c == cam && t.as_slice() == tints && *k == dark && *g == mesh.is_some() && *b == reboxed && same_caps(h))
+        if !matches!(&self.shown, Some((m, c, t, k, g, b, h, s)) if Arc::ptr_eq(m, model) && *c == cam && t.as_slice() == tints && *k == dark && *g == mesh.is_some() && *b == reboxed && same_caps(h) && *s == scale)
         {
             // The card's picture, if it makes one; the processor's if not, and if the card fails it for good.
             let (mut drawn, mut exact) = (false, true);
@@ -1431,8 +1442,11 @@ impl Orbit {
                 // As the view shown says: what it hides, and the colours it draws in.
                 let look = self.look(model);
                 let look = if reboxed.is_some() { look.with_section_box(reboxed) } else { look };
-                let mut image = scene.render_in(&cam, tints, &look);
-                if let Some(caps) = &caps {
+                let mut image = scene.render_in_scaled(&cam, tints, &look, scale);
+                // Caps, marks and picking are the full picture's: a stand-in while the camera moves is only for showing.
+                if scale.is_full()
+                    && let Some(caps) = &caps
+                {
                     image.capped(&cam, caps, tints, &look);
                 }
                 // The model shaded as ever, on the theme's ground: only the background is paper white.
@@ -1454,9 +1468,14 @@ impl Orbit {
                 // The work plane is laid over it below.
                 (self.unmarked, self.marked) = (Some(shown), None);
                 self.picker = Some(Picker::Image(image));
+                // Half is a stand-in while the camera moves, not the view's own picture.
+                exact = scale.is_full();
             }
+            let scale = if drawn { PictureScale::Full } else { scale };
             // A picture that stands in, or whose exact surfaces are on their way, is drawn again next frame until it is exact.
-            self.shown = exact.then(|| (Arc::clone(model), cam, tints.to_vec(), dark, drawn, reboxed, caps.clone()));
+            // A half picture is kept, so holding the camera still does not draw it again; once the camera rests, the stored
+            // scale no longer matches and the full picture is drawn once.
+            self.shown = (exact || !drawn).then(|| (Arc::clone(model), cam, tints.to_vec(), dark, drawn, reboxed, caps.clone(), scale));
             if !exact {
                 ctx.request_repaint();
             }
@@ -1475,13 +1494,23 @@ impl Orbit {
                     }
                 }
             } else if let (Some(Picker::Image(image)), Some(base)) = (&self.picker, &self.unmarked) {
-                let mut rgba = base.clone();
-                image.mark(&mut rgba, &cam, plane_marks);
+                // The work plane's marks are in the view's pixels: on a half picture they would land at the wrong scale, and
+                // the picture is only shown until the camera rests, when the full one takes them again.
+                let full = image.is_full();
+                let rgba = if full {
+                    let mut rgba = base.clone();
+                    image.mark(&mut rgba, &cam, plane_marks);
+                    rgba
+                } else {
+                    base.clone()
+                };
                 let pixels = rgba.as_chunks::<4>().0.iter().map(|&[r, g, b, _]| Color32::from_rgb(r, g, b)).collect();
                 let pixels = ColorImage { size: [image.width as usize, image.height as usize], pixels, source_size: Default::default() };
+                // A half picture is stretched over the view, so its texels blend rather than step.
+                let options = if full { TextureOptions::NEAREST } else { TextureOptions::LINEAR };
                 match &mut self.texture {
-                    Some(t) => t.set(pixels, TextureOptions::NEAREST),
-                    None => self.texture = Some(ctx.load_texture(self.name, pixels, TextureOptions::NEAREST)),
+                    Some(t) => t.set(pixels, options),
+                    None => self.texture = Some(ctx.load_texture(self.name, pixels, options)),
                 }
             }
             self.marked = Some(plane_marks.to_vec());
@@ -2144,7 +2173,11 @@ impl BimApp {
         let caps = cut_now.and_then(|cut| o.caps_for(ui.ctx(), &model, cut));
         // The picture, on the card or the processor, and what picks in it.
         let p = ui.painter_at(rect);
-        let shot = Shown { model: &model, scene, cam, tints: &tints, marks: &plane_marks, dragged: reboxed, cut: boxed, caps };
+        // The camera moves with the hand, the wheel, a pinch, the 3D mouse, a selection box or a section box's grip: while it
+        // does, the processor draws half the pixels; once it rests, one full picture takes its place.
+        let moving = !settled || o.select.is_some() || reboxed.is_some();
+        let scale = if moving { PictureScale::Half } else { PictureScale::Full };
+        let shot = Shown { model: &model, scene, cam, tints: &tints, marks: &plane_marks, dragged: reboxed, cut: boxed, caps, scale };
         if let Some(status) = o.paint(ui.ctx(), &p, &mut self.card, mesh.as_ref(), shot) {
             self.status = status;
         }
