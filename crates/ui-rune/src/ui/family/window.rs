@@ -11,9 +11,9 @@ use crate::family::views::label;
 use crate::family::{DocId, FamilyDoc};
 use crate::lang::t;
 
-use super::{ask, canvas, dialog, panel};
+use super::{ask, canvas, controls, dialog, panel, scene};
 
-const HEIGHT: f32 = 36.0;
+pub(super) const HEIGHT: f32 = 36.0;
 
 pub(super) fn button(key: String, label: String, lit: bool, th: &Theme, on_press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
     let label_key = format!("{key}-label");
@@ -127,18 +127,28 @@ fn views_bar(doc: &FamilyDoc, th: &Theme) -> El {
         bar = bar.child(button(
             format!("family-view-{i}"),
             t(label(which)).to_string(),
-            doc.views.shown == which,
+            doc.views.shown == which && !doc.scene.on,
             th,
             move |s: &mut App, _: &mut Tx| {
                 s.family_show(which);
             },
         ));
     }
+    // {3D}, the seventh view: the family staged, seen by a camera of its own.
+    bar = bar.child(button("family-view-3d".into(), t("{3D}").to_string(), doc.scene.on, th, |s: &mut App, _: &mut Tx| {
+        s.family_show_3d();
+    }));
     bar.child(el().grow(1.0))
         .child(button("family-fit".into(), t("Zoom to Fit").to_string(), false, th, |s: &mut App, _: &mut Tx| s.family_fit()))
         .child(button("family-previous".into(), t("Previous Pan/Zoom").to_string(), false, th, |s: &mut App, _: &mut Tx| {
             s.family_previous_zoom();
         }))
+}
+
+/// The view shown, {3D} or a plan or an elevation, with the frames it wears.
+fn shown(doc: &FamilyDoc, th: &Theme) -> El {
+    let view = if doc.scene.on { scene::canvas(doc, th) } else { canvas::canvas(doc, th) };
+    view.children(controls::frames(doc))
 }
 
 /// The window while a family document is shown (`ui::view` calls it then).
@@ -157,8 +167,10 @@ pub fn view(s: &App) -> El {
         .child(strip(s, &th))
         .child(bar(doc, &th))
         .child(views_bar(doc, &th))
+        .child(controls::bar(doc, &th))
+        .child(controls::temp(doc, &th))
         .child(dialog::bar(&th))
-        .child(row().grow(1.0).min_h(0.0).child(canvas::canvas(doc, &th)).child(panel::panel(doc, &th)))
+        .child(row().grow(1.0).min_h(0.0).child(shown(doc, &th)).child(panel::panel(doc, &th)))
         .children(dialogs)
 }
 

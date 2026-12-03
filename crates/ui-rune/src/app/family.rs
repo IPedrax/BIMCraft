@@ -11,6 +11,7 @@ mod dialog;
 mod keys;
 mod load;
 mod open;
+mod scene;
 mod views;
 
 #[cfg(test)]
@@ -21,10 +22,16 @@ impl App {
     /// when what is on screen changed; the window comes back in a frame while the thread works.
     pub fn poll_families(&mut self, tx: &mut Tx) -> bool {
         self.ask_family_view();
+        self.ask_family_scene();
         let Some(doc) = self.families.active_doc_mut() else { return false };
         // Whether it is busy is read before the answer is taken: an answer is queued before the thread says it is through.
-        let busy = doc.views.busy();
-        let took = doc.views.poll();
+        let busy = doc.views.busy() || doc.scene.busy();
+        let took = doc.views.poll() | doc.scene.poll();
+        // What the thread staged is asked of the picture's thread now, not in a frame that may not come.
+        if took {
+            self.ask_family_scene();
+        }
+        let busy = busy || self.families.active_doc().is_some_and(|d| d.scene.busy());
         if busy {
             tx.wake_after(std::time::Duration::from_millis(16));
         }

@@ -18,7 +18,7 @@ fn doc() -> FamilyDoc {
 /// Asks for the view shown of `doc` and waits for the thread's answer.
 fn made(doc: &mut FamilyDoc) {
     let (model, name, type_name) = (Arc::clone(doc.model()), doc.name(), doc.preview_type());
-    doc.views.ask(&model, &name, &type_name);
+    doc.views.ask(&model, &name, &type_name, &doc.scene.display);
     for _ in 0..1000 {
         if doc.views.poll() && doc.views.current().is_some() {
             // The thread says it is through a moment after it answers.
@@ -51,7 +51,7 @@ fn the_thread_makes_the_view_asked_for_once_and_again_when_the_ask_changes() {
     assert_eq!((d.views.revision, d.views.shown), (1, Which::Plan));
     // The same ask is not made again: nothing is busy and nothing new comes.
     let (model, name, type_name) = (Arc::clone(d.model()), d.name(), d.preview_type());
-    d.views.ask(&model, &name, &type_name);
+    d.views.ask(&model, &name, &type_name, &d.scene.display);
     assert!(!d.views.busy() && !d.views.poll());
     // Another view is another ask; the made one is of the view shown only once it is of it.
     d.views.show(Which::Elevation(Side::Front));

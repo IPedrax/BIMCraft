@@ -18,12 +18,15 @@ use bimcraft_core::model::Model;
 use bimcraft_core::render::View;
 use rune::Pixels;
 
+use super::scene::Display;
 use super::select::Pt;
 use crate::select::Rubber;
 use crate::worker::Latest;
 
 mod render;
 pub use render::{Made, Request};
+// The {3D} view's staging places the family in a scratch project the same way.
+pub(super) use render::{at_origin, scratch};
 
 /// The frames Previous Pan/Zoom keeps.
 pub const HISTORY: usize = 20;
@@ -47,6 +50,7 @@ struct Asked {
     zoom: u64,
     pan: [u64; 2],
     type_name: String,
+    display: Display,
     kept: Option<[u64; 3]>,
 }
 
@@ -209,8 +213,8 @@ impl Views {
         self.worker.as_ref().is_some_and(Latest::busy)
     }
 
-    /// Asks the thread for the view shown of `model` (the draft's) if it is not what it was last asked for.
-    pub fn ask(&mut self, model: &Arc<Model>, name: &str, type_name: &str) {
+    /// Asks the thread for the view shown of `model` (the draft's), looked at as `display` says, if it is not what it was last asked for.
+    pub fn ask(&mut self, model: &Arc<Model>, name: &str, type_name: &str, display: &Display) {
         let side = |v: f32| if v.is_finite() { v.clamp(1.0, 4096.0) as u32 } else { 1 };
         let size = [side(self.size.0), side(self.size.1)];
         let (zoom, pan) = self.frame();
@@ -221,6 +225,7 @@ impl Views {
             zoom: zoom.to_bits(),
             pan: [pan.0.to_bits(), pan.1.to_bits()],
             type_name: type_name.to_string(),
+            display: display.clone(),
             kept: kept.map(|v| [v.scale.to_bits(), v.cx.to_bits(), v.cy.to_bits()]),
         };
         if self.asked.as_ref() == Some(&asked) && self.asked_model.as_ref().is_some_and(|m| Arc::ptr_eq(m, model)) {
@@ -239,6 +244,7 @@ impl Views {
             model: Arc::clone(model),
             name: name.to_string(),
             type_name: type_name.to_string(),
+            display: display.clone(),
             which: self.shown,
             size,
             zoom,

@@ -110,23 +110,54 @@ reads it and a form taken out moves the places after it (`taken_out`).
   scale; the family's small views are made fast enough that this is a frame or two).
 - Symbols are drawn and picked at the default Detail Level, not the document's (slice 3).
 
-## Risks the later slices carry
+## Slice 3: {3D}, and how the document looks at its views
 
-- **Shared files.** Other sessions edit `app.rs`, `app/*.rs`, `discipline.rs` and `ui/mod.rs`; slice 1 touches them in a few fixed places
-  (`lib.rs`, one `families` field on `App`, three hooks in `ui/mod.rs`, an arm in `App::act`, `Found`'s two variants).
-- **`discipline::Host`** has about 25 methods and `App` implements it. A family dialog that needs the document's model must not add a second
-  `impl Host` (it breaks whenever another session adds a method): use `Discipline` and its one widget with a `DocHost` wrapper whose
-  window-level methods do nothing, and keep family dialogs out of `discipline::Kind::ALL`.
-- **Reordering forms** is a whole-list `forms` replace that binds by place: a slice-4 test must show the GUIDs survive, else Move Up and Move
-  Down need a command that does not exist.
-- **{3D}** is the software picture only (no card, no ViewCube, triad or 3D mouse); the family needs tints, see-through voids, plane marks and
-  overlays drawn through `Camera::project`. Check that `Orbit` exposes its `Camera`.
-- **Sketch mode does not exist in Rune.** egui's project sketch (floor, roof, shaft boundaries) and the family's share `Sketch`: tell whoever
-  ports the project sketch before slice 8, or two `sketch.rs` appear.
-- **Elevation pictures** (`render::section_picture`) are hidden-line renders: put them on `worker::Latest` from the start.
-- **No tabs or docking in Rune yet**, and a `SplitView` over the plan doubled Linux's wheel cost: the family window has its own strip and no splitter.
-- **Words.** `cargo i18n` skips ui-rune: reuse egui's English strings verbatim so the catalogs already hold them.
-- **CI.** One branch a slice, then `gh workflow run rune-ui.yml --ref <branch>`: a push alone starts only the main CI.
+Built on slice 2's branch. {3D} is the seventh view (`family-view-3d`). The document gained one thing every view takes, `family::scene::Display`
+(the Detail Level, Preview Visibility and what Temporary Hide/Isolate hides for now: the document's own, neither saved nor a step of its
+history nor an unsaved change), and slice 2's plans and elevations now read it.
+
+- **`family/scene.rs`, `Scene`** (`FamilyDoc::scene`). Whether {3D} is shown (`on`), the `Display`, the document's own `Orbit`, the family
+  last staged, the part under the pointer and the thread. `ask` asks the staging thread, `poll` takes in its answer and the picture, `paint`
+  asks the `Orbit` for the picture of the staged model (`Orbit::ask`: the parts selected tinted in the project's selection colour, the
+  hovered one in its hover colour), `pick` and `hover_at` read the picture, and `marks` and `lit` say what lies over it and what is lit.
+- **`family/scene/stage.rs`, the thread's job** (`worker::Latest`, as the views'). egui's `staged_3d`: the family placed once with its solids
+  hidden (a door's or a window's opening still cuts its wall) and each solid form and nested instance beside it as a family of its own, so the
+  picture's `Image::pick` finds a part (`Staged3::part`, element to `Part`). A form the type hides, or its Visibility Settings leave out of
+  {3D} at the Detail Level, is drawn ghosted (`ghosted`: a grey, see-through material the scratch project holds) unless Preview Visibility is
+  on; a void is a part only while it is the one thing selected, drawn see-through; what Temporary Hide/Isolate hides is left out, and a door's
+  wall is hidden through the view's graphics. The view the picture is looked at through is a `{3D}` of the scratch model, with the Detail
+  Level and the level hidden. `ghosts` is the plans' version of the same rule.
+- **`family/scene/hide.rs`, `Temp`.** Hide Element (HH), Hide Category (HC), Isolate Element (HI), Isolate Category (IC) and Reset (HR), as
+  egui's `temp_hide.rs` has them for a family that is not adaptive. The forms (solid and void), the family's own reference planes and, in a
+  door's or a window's preview, the wall are the categories; forms are kept by GUID, where egui keeps a `tag`. The plans and elevations leave
+  the same forms and planes out (`Made::hidden`, the scene's `hidden`: no click picks them, no box takes them) and hide the wall.
+- **`family/scene/marks.rs`.** The reference plane selected as a patch of the plane round what the family takes up (300 mm of margin, as Work
+  Plane > Show lays one) and the reference line selected as a strip; the insertion point (O1).
+- **Views reading `Display`.** `Views::ask` takes it and `Request` carries it: the Detail Level reaches the level's and the elevations'
+  graphics (so the symbols the plans draw follow it, and `Scene::detail` is no longer the default), Preview Visibility off draws a form the
+  type hides, or the view's Visibility Settings leave out here, halftone as a component of its own (`(hidden in type)`), and on leaves it out.
+- **`app/family/scene.rs`.** `family_show_3d`, `ask_family_scene`, the wheel (`family_scene_zoom`), the camera's press, drag and release
+  (`family_scene_grab`, `_drag`, `_release`: the middle button pans, Shift with it orbits, the primary button orbits once it has travelled
+  past a click), the click (`family_scene_click`: the same `Picked` selection the plans make), the hover, `family_detail`,
+  `family_preview_visibility`, `family_temp` and `family_type` (the two letters HH, HC, HI, IC, HR and ZF typed in the document; the project's
+  other shortcuts do nothing there). `poll_families` asks and polls both threads and wakes the window while either works.
+- **`ui/family/scene.rs`, `controls.rs`.** The {3D} canvas as the project's 3D view is made (the picture moved through the live offset and
+  scale, the marks over it projected through the camera the picture was taken with and moved with it); two rows of buttons under the views'
+  (`family-detail-*`, `family-preview`, `family-hide-element` and the others, and the cyan and orange frames, Preview Visibility's name
+  and the note "Temporary Hide/Isolate (HR resets)"). The insertion point is a ring with a cross in the plans and elevations and a tripod in
+  {3D}.
+
+### Not in slice 3
+
+- The ViewCube, the triad, the 3D mouse and the card's picture (the project's 3D view in Rune has none); {3D} is the processor's picture only.
+  Marks are shapes over the picture, so a form in front of a reference plane does not hide it as the card's depth-tested marks do.
+- Connector marks (they need connectors as things to pick: slice 7), the dashed lines that drop the {3D} tripod to Ref. Level, Work Plane >
+  Show and a Modify tool's ghost boxes in {3D} (slice 6), the forms' 3D handles (slice 7), a double click that sketches a form again
+  (slice 8) and Temporary Hide/Isolate of an adaptive family (slice 9). Apply Hide/Isolate to View waits for the views to keep anything for good.
+- Previous Pan/Zoom in {3D}, a home view, and a camera that is fitted again as the family grows (it stays where the hand left it; Zoom to Fit
+  frames it again).
+- Detail Level and Preview Visibility are buttons in a row, not the popups egui has; Hide and Isolate are always enabled and say why in the
+  status bar when nothing is selected, where egui greys them.
 
 ## Slice 5: the dialogs
 
@@ -178,3 +209,20 @@ inside the dialog, which stays open. A dialog starts from a copy of the draft's 
   (the project's Undo is the project's tab's).
 - Select Previous, and the status bar's Select Elements by Face and Drag Elements on Selection toggles.
 
+## Risks the later slices carry
+
+- **Shared files.** Other sessions edit `app.rs`, `app/*.rs`, `discipline.rs` and `ui/mod.rs`; slice 1 touches them in a few fixed places
+  (`lib.rs`, one `families` field on `App`, three hooks in `ui/mod.rs`, an arm in `App::act`, `Found`'s two variants).
+- **`discipline::Host`** has about 25 methods and `App` implements it. A family dialog that needs the document's model must not add a second
+  `impl Host` (it breaks whenever another session adds a method): use `Discipline` and its one widget with a `DocHost` wrapper whose
+  window-level methods do nothing, and keep family dialogs out of `discipline::Kind::ALL`.
+- **Reordering forms** is a whole-list `forms` replace that binds by place: a slice-4 test must show the GUIDs survive, else Move Up and Move
+  Down need a command that does not exist.
+- **{3D}** is the software picture only (no card, no ViewCube, triad or 3D mouse); the family needs tints, see-through voids, plane marks and
+  overlays drawn through `Camera::project`. Check that `Orbit` exposes its `Camera`.
+- **Sketch mode does not exist in Rune.** egui's project sketch (floor, roof, shaft boundaries) and the family's share `Sketch`: tell whoever
+  ports the project sketch before slice 8, or two `sketch.rs` appear.
+- **Elevation pictures** (`render::section_picture`) are hidden-line renders: put them on `worker::Latest` from the start.
+- **No tabs or docking in Rune yet**, and a `SplitView` over the plan doubled Linux's wheel cost: the family window has its own strip and no splitter.
+- **Words.** `cargo i18n` skips ui-rune: reuse egui's English strings verbatim so the catalogs already hold them.
+- **CI.** One branch a slice, then `gh workflow run rune-ui.yml --ref <branch>`: a push alone starts only the main CI.

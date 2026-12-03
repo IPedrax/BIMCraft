@@ -19,13 +19,19 @@ impl App {
     /// Asks the thread for the view shown of the document shown, unless it is what it was asked last.
     pub(super) fn ask_family_view(&mut self) {
         let Some(doc) = self.families.active_doc_mut() else { return };
+        // While {3D} is shown the plans and elevations are not made: the one shown next is, when it is shown.
+        if doc.scene.on {
+            return;
+        }
         let (model, name, type_name) = (Arc::clone(doc.model()), doc.name(), doc.preview_type());
-        doc.views.ask(&model, &name, &type_name);
+        doc.views.ask(&model, &name, &type_name, &doc.scene.display);
     }
 
     /// Shows view `which` of the document shown.
     pub fn family_show(&mut self, which: Which) {
         if let Some(doc) = self.families.active_doc_mut() {
+            doc.scene.on = false;
+            doc.scene.hover_at(None);
             doc.views.show(which);
         }
         self.ask_family_view();
@@ -57,14 +63,16 @@ impl App {
     /// Zoom to Fit: the view shown fitted afresh to what the family takes up now.
     pub fn family_fit(&mut self) {
         if let Some(doc) = self.families.active_doc_mut() {
-            doc.views.fit();
+            // In {3D} it is the camera that frames the family again.
+            if doc.scene.on { doc.scene.orbit.fit() } else { doc.views.fit() }
         }
         self.ask_family_view();
+        self.ask_family_scene();
     }
 
     /// Previous Pan/Zoom: back to the frame before the last zoom command. False with none to go back to.
     pub fn family_previous_zoom(&mut self) -> bool {
-        let went = self.families.active_doc_mut().is_some_and(|d| d.views.previous());
+        let went = self.families.active_doc_mut().is_some_and(|d| !d.scene.on && d.views.previous());
         self.ask_family_view();
         went
     }

@@ -71,7 +71,7 @@ impl FamilyDoc {
             scratch,
             saved,
             views: views::Views::new(),
-            scene: scene::Scene,
+            scene: scene::Scene::new(),
             props: props::Props,
             ribbon: ribbon::Ribbon,
             dialogs: dialogs::Dialogs::default(),
