@@ -79,10 +79,16 @@ pub fn canvas(doc: &FamilyDoc, _th: &Theme) -> El {
         .fill(paint::ink(PAPER, false))
         .clip_soft(0.0)
         .on_layout(|s: &mut App, r| s.family_resize(r[2], r[3]))
-        .on_pointer_move_local(|s: &mut App, e, _| s.family_hover(e.x, e.y))
+        .on_pointer_move_local(|s: &mut App, e, tx| {
+            // What a tool in hand draws to, and Shift for what it keeps square (slice 6).
+            s.family_tool_hold(tx.mods().shift);
+            s.family_tool_hover(e.x, e.y);
+            s.family_hover(e.x, e.y)
+        })
         .on_hover_change(|s: &mut App, over, _| {
             if !over {
                 s.family_leave();
+                s.family_tool_leave();
             }
         })
         .on_wheel(|s: &mut App, e, _| {
@@ -95,12 +101,32 @@ pub fn canvas(doc: &FamilyDoc, _th: &Theme) -> El {
             match (tx.button(), d.phase) {
                 (PointerButton::Middle, Phase::Move) => s.family_pan(d.dx, d.dy),
                 (PointerButton::Middle, Phase::Up) => {}
+                // Only the primary button presses a tool: a pan (the middle button) must not select, nor leave a press for Escape to eat.
+                // Shift is read here too, because the tool otherwise only sees it on a move.
+                (PointerButton::Primary, Phase::Down) => {
+                    s.family_grab();
+                    let m = tx.mods();
+                    s.family_tool_hold(m.shift);
+                    s.family_tool_press(from, How::of(m.shift, m.cmd));
+                }
                 (_, Phase::Down) => s.family_grab(),
-                (_, Phase::Move) => s.family_sweep(from, to),
-                (_, Phase::Up) if d.cancelled() => s.family_cancel(),
+                // A tool in hand, or a drag from an element that moves the selection, takes the pointer: no box is dragged out (slice 6).
+                (_, Phase::Move) => {
+                    s.family_tool_hold(tx.mods().shift);
+                    if !s.family_tool_sweep(from, to) {
+                        s.family_sweep(from, to);
+                    }
+                }
+                (_, Phase::Up) if d.cancelled() => {
+                    s.family_tool_cancel();
+                    s.family_cancel();
+                }
                 (_, Phase::Up) => {
                     let m = tx.mods();
-                    s.family_release(from, to, How::of(m.shift, m.cmd));
+                    let how = How::of(m.shift, m.cmd);
+                    if !s.family_tool_release(from, to, how) {
+                        s.family_release(from, to, how);
+                    }
                 }
             }
         })

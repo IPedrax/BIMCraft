@@ -28,8 +28,11 @@ impl App {
         }
     }
 
-    /// Escape: what is selected is let go. False when nothing was.
+    /// Escape: a drag or the tool in hand is given up first (`family_tools_escape`); else what is selected is let go. False when nothing was.
     pub fn family_escape(&mut self) -> bool {
+        if self.family_tools_escape() {
+            return true;
+        }
         match self.families.active_doc_mut() {
             Some(doc) if !doc.selection.is_empty() => {
                 doc.selection.clear();

@@ -14,6 +14,7 @@ mod open;
 mod props;
 mod ribbon;
 mod scene;
+mod tools;
 mod views;
 
 #[cfg(test)]

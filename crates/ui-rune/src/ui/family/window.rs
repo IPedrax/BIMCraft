@@ -11,7 +11,7 @@ use crate::family::views::label;
 use crate::family::{DocId, FamilyDoc};
 use crate::lang::t;
 
-use super::{ask, canvas, controls, dialog, panel, scene};
+use super::{ask, canvas, controls, dialog, panel, scene, tools};
 
 pub(super) const HEIGHT: f32 = 36.0;
 
@@ -146,9 +146,9 @@ fn views_bar(doc: &FamilyDoc, th: &Theme) -> El {
 }
 
 /// The view shown, {3D} or a plan or an elevation, with the frames it wears.
-fn shown(doc: &FamilyDoc, th: &Theme) -> El {
+fn shown(s: &App, doc: &FamilyDoc, th: &Theme) -> El {
     let view = if doc.scene.on { scene::canvas(doc, th) } else { canvas::canvas(doc, th) };
-    view.children(controls::frames(doc))
+    view.children(controls::frames(doc)).children(tools::layers(s, doc))
 }
 
 /// The window while a family document is shown (`ui::view` calls it then).
@@ -172,7 +172,8 @@ pub fn view(s: &App) -> El {
         .child(controls::bar(doc, &th))
         .child(controls::temp(doc, &th))
         .child(dialog::bar(&th))
-        .child(row().grow(1.0).min_h(0.0).child(shown(doc, &th)).child(panel::panel(s, doc, &th)))
+        .children(tools::bars(s, doc, &th))
+        .child(row().grow(1.0).min_h(0.0).child(shown(s, doc, &th)).child(panel::panel(s, doc, &th)))
         .children(dialogs)
 }
 
@@ -184,6 +185,10 @@ pub fn on_key(s: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
         if let Some(id) = s.families.active {
             if key.mods.shift { save_as(s, tx, id) } else { save(s, tx, id) }
         }
+        return true;
+    }
+    // Ctrl+C, Ctrl+X and Ctrl+V reach the system clipboard, which a handler can't: the window's `Tx` does.
+    if !asking && tools::clipboard_key(s, key, tx) {
         return true;
     }
     s.family_key(key)

@@ -8,6 +8,7 @@ mod controls;
 mod dialog;
 mod panel;
 mod scene;
+mod tools;
 mod window;
 
 pub use window::{on_key, view};

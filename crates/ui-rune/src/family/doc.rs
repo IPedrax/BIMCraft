@@ -75,7 +75,7 @@ impl FamilyDoc {
             props: props::Props::default(),
             ribbon: ribbon::Ribbon::default(),
             dialogs: dialogs::Dialogs::default(),
-            tools: tools::Tools,
+            tools: tools::Tools::default(),
             dims: dims::Dims,
             handles: handles::Handles,
             sketch: sketch::Sketch,
@@ -165,12 +165,12 @@ impl FamilyDoc {
         }
     }
 
-    /// Delete: what is selected goes, as one step: forms, symbols, reference planes, reference lines and dimensions. True when something
-    /// went; the core refuses what cannot (a datum), and then nothing does. (Connectors and nested instances wait for the slices that
-    /// make them.)
+    /// Delete: what is selected goes, as one step: forms, symbols, reference planes, reference lines, dimensions, nested instances and
+    /// connectors. True when something went; the core refuses what cannot (a datum), and then nothing does.
     pub fn delete_selection(&mut self) -> Result<bool, String> {
         let Some(f) = self.family() else { return Ok(false) };
         let (mut forms, mut symbols, mut planes, mut lines, mut dimensions) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let (mut nested, mut gone_connectors) = (Vec::new(), Vec::new());
         for p in self.selection.items() {
             match *p {
                 Picked::Form(i) => forms.extend(f.forms.get(i).map(|x| x.guid)),
@@ -178,9 +178,16 @@ impl FamilyDoc {
                 Picked::Plane(g) => planes.push(g),
                 Picked::Line(g) => lines.push(g),
                 Picked::Dimension(g) => dimensions.push(g),
-                Picked::Connector(_) | Picked::Nested(_) => {}
+                // A part with no GUID yet (made since the family was loaded) is named by its place: the core takes either.
+                Picked::Nested(i) => {
+                    nested.extend(f.nested_instances.get(i).map(|x| if x.guid.is_nil() { json!(x.id) } else { json!(x.guid) }))
+                }
+                Picked::Connector(i) => gone_connectors.push(i),
             }
         }
+        // The connectors left, which the command takes whole (it has no patch that takes one away).
+        let left: Vec<_> = f.connectors.iter().enumerate().filter(|(i, _)| !gone_connectors.contains(i)).map(|(_, c)| c.clone()).collect();
+        let connectors = (left.len() != f.connectors.len()).then_some(left);
         let mut patch = serde_json::Map::new();
         for (key, guids) in [
             ("delete_form", forms),
@@ -192,6 +199,12 @@ impl FamilyDoc {
             if !guids.is_empty() {
                 patch.insert(key.into(), json!(guids));
             }
+        }
+        if !nested.is_empty() {
+            patch.insert("delete_nested_instance".into(), Value::Array(nested));
+        }
+        if let Some(left) = connectors {
+            patch.insert("connectors".into(), json!(left));
         }
         if patch.is_empty() {
             return Ok(false);

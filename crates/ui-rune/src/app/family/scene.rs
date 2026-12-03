@@ -157,6 +157,8 @@ impl App {
     /// one), so the window's own keys leave it. HH, HC, HI, IC and HR are the document's Temporary Hide/Isolate, and ZF Zoom to Fit; the
     /// project's other shortcuts do nothing here.
     pub fn family_type(&mut self, c: char) -> bool {
+        // What was waiting and this letter: the code that ran, which tells MM from DM (the core's table gives both to `mirror`).
+        let code = format!("{}{}", self.letters.text(), c.to_ascii_uppercase());
         match self.letters.push(c, self.now) {
             Step::Waiting => true,
             Step::Run(Target::Desktop(label)) => {
@@ -170,11 +172,16 @@ impl App {
                         self.family_fit();
                         true
                     }
-                    _ => false,
+                    // Slice 6's tools: MM and DM.
+                    other => self.family_tool_label(other),
                 };
                 true
             }
-            Step::Run(_) => true,
+            // Slice 6's tools: RP, CM, ME, MV, CO, RO, RE, OF, MM and DM are the core commands' shortcuts.
+            Step::Run(Target::Command(id)) => {
+                self.family_tool_command(id, &code);
+                true
+            }
             Step::Nothing => false,
         }
     }
