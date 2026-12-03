@@ -68,6 +68,16 @@ impl App {
             }
             return false;
         }
+        // Slice 7's two dialogs (Create Parameter, "Constraints are not satisfied") are over the window as well: Escape closes them, and a
+        // letter is the box's, never a shortcut's.
+        if self.families.active_doc().is_some_and(|d| d.dims.creating.is_some() || d.dims.unsatisfied.is_some()) {
+            if matches!(key.key, Key::Escape) {
+                self.family_create_cancel();
+                self.family_answer_unsatisfied(false);
+                return true;
+            }
+            return false;
+        }
         match (&key.key, key.mods.cmd, key.mods.shift) {
             (Key::Command('z'), true, false) => {
                 self.family_undo();

@@ -23,11 +23,11 @@ fn rim() -> Color {
 }
 
 fn poly(shape: Shape, pts: &[V], closed: bool, width: f32, color: Color) -> Shape {
-    shape.stroke_with(pts.iter().map(|p| [p.x, p.y]).collect(), closed, width, LineCap::Butt, color)
+    shape.stroke_with(pts.iter().map(|p| [p.x, p.y]).collect::<Vec<[f32; 2]>>(), closed, width, LineCap::Butt, color)
 }
 
 fn fill(shape: Shape, pts: &[V], color: Color) -> Shape {
-    shape.fill(pts.iter().map(|p| [p.x, p.y]).collect(), color)
+    shape.fill(pts.iter().map(|p| [p.x, p.y]).collect::<Vec<[f32; 2]>>(), color)
 }
 
 fn ring(c: V, radius: f32) -> Vec<V> {

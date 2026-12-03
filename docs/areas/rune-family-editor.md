@@ -273,6 +273,8 @@ sends only the lists that differ, `dims::patch_between`; `dims::apply_edits` wri
   Aligned one is tested through, and have no test of their own (they need a sketch with a circle or a pair of crossing lines).
 - Handles of the form hidden in a view by its Visibility Settings in {3D} (only Temporary Hide/Isolate hides them there), and a handle on a
   mesh, a revolve, a sweep or a swept blend (egui has none either).
+- Remove Constraints in "Constraints are not satisfied" sends the removal and the retry as two `family` commands, so it is two undo steps
+  (every other edit of the slice is one command).
 
 ## Risks the later slices carry
 

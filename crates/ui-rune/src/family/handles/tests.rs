@@ -147,6 +147,32 @@ fn a_form_selected_has_handles_in_3d_on_its_free_sides_and_both_ends_and_an_end_
     assert!(doc.cancel_held() && !doc.cancel_held());
 }
 
+#[test]
+fn a_parameter_drag_let_go_after_a_refused_frame_writes_nothing_not_a_plain_edit_of_the_frame_before() {
+    let mut doc = ell();
+    let before = ends(family(&doc), 0);
+    doc.selection.apply(&[Picked::Form(0)], How::Replace);
+    // The east side, whose place is Len's, held to drag the label.
+    let edge = shape::ShapeHandle {
+        at: P2(1000.0, 250.0),
+        way: [1.0, 0.0, 0.0],
+        line: 1,
+        out: P2(1.0, 0.0),
+        blocked: None,
+        param: Some(vec!["Len".to_string()]),
+    };
+    let held = Held::new(What::Edge(edge), [1.0, 0.0, 0.0], 0, v(0.0, 0.0), None, v(1.0, 0.0));
+    let names = ["Len".to_string()];
+    doc.hold(held, Some(&names[..]), None, 10.0).expect("held");
+    // The last frame that worked took it 100 mm; the one after was refused, which leaves no value found (`pending`) and `d` as it was.
+    if let Some(h) = doc.handles.held.as_mut() {
+        h.d = 100.0;
+    }
+    assert_eq!(doc.finish_held(None), Ok(None), "no plain edit of 100 mm in its place");
+    assert!(doc.handles.held.is_none());
+    assert_eq!(ends(family(&doc), 0), before, "the draft is as it was");
+}
+
 /// A door's swing waiting for its pivot: Hinge, a plane square to x at -450; a reference line from (-450, 0) along x, 900 long; Swing Angle
 /// (types Shut 0 and Half 45, Half the one previewed).
 fn swing() -> FamilyDoc {

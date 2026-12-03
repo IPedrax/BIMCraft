@@ -35,7 +35,7 @@ fn seg(shape: Shape, a: V, b: V, width: f32, color: Color) -> Shape {
 }
 
 fn poly(shape: Shape, pts: &[V], closed: bool, width: f32, color: Color) -> Shape {
-    shape.stroke_with(pts.iter().map(|p| [p.x, p.y]).collect(), closed, width, LineCap::Butt, color)
+    shape.stroke_with(pts.iter().map(|p| [p.x, p.y]).collect::<Vec<[f32; 2]>>(), closed, width, LineCap::Butt, color)
 }
 
 /// A padlock at `c`: shut, or open (its shackle lifted to one side).

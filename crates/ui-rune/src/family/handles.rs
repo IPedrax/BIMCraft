@@ -30,7 +30,7 @@ use shape::{HandleSnap, ShapeHandle, edge_to};
 use super::dims::geom::{V, v};
 use super::dims::{AlignLock, Tool, apply_edits, number_text};
 use super::doc::FamilyDoc;
-use super::scene::worth;
+use super::scene::{Temp, worth};
 use super::select::Picked;
 use crate::lang::{t, tf};
 
@@ -156,6 +156,9 @@ struct Key {
     scene: bool,
     selection: Vec<Picked>,
     tool: Option<Tool>,
+    /// What {3D}'s arrows are worked out from and `views.revision` does not follow there (no plan is made while {3D} is shown).
+    ty: String,
+    temp: Temp,
 }
 
 /// The handles of the view shown: the selected form's shape handles, pivots' marks and the selected element's grips (the canvas's points).
@@ -178,6 +181,8 @@ impl Shown {
             scene: doc.scene.on,
             selection: doc.selection.items().to_vec(),
             tool: doc.dims.tool,
+            ty: doc.preview_type(),
+            temp: doc.scene.display.temp.clone(),
         }
     }
 
@@ -327,7 +332,9 @@ impl FamilyDoc {
     pub fn finish_held(&mut self, at: Option<[f64; 3]>) -> Result<Option<AlignLock>, String> {
         let Some(h) = self.handles.held.take() else { return Ok(None) };
         let found = h.param.as_ref().and_then(|p| p.pending.map(|x| (p.name().to_string(), x)));
-        if !h.live || (h.d.abs() < 1e-9 && found.is_none()) {
+        // A parameter drag whose last frame was refused has no value found, and `h.d` is the frame before's: writing it as a plain edit would
+        // be another edit than the one the hand was making, so nothing is written.
+        if !h.live || (found.is_none() && (h.param.is_some() || h.d.abs() < 1e-9)) {
             return Ok(None);
         }
         let (drawn, values) = self.draft_and_values()?;

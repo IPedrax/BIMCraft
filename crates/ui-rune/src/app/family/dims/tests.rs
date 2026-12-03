@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use bimcraft_core::family::constraints::Unsat;
 use bimcraft_core::family::views::Which;
 use bimcraft_core::family::{DimKind, DimRef, DimView, Expr, Extent, Family, FamilyDimension};
 use bimcraft_core::ids::Guid;
@@ -13,8 +14,8 @@ use serde_json::{Value, json};
 
 use crate::app::App;
 use crate::family::FamilyDoc;
-use crate::family::dims::Tool;
 use crate::family::dims::geom::{equal_at, lock_at, v};
+use crate::family::dims::{Retry, Tool};
 use crate::family::handles::Gesture;
 use crate::family::select::{How, Picked, Pt};
 
@@ -410,6 +411,20 @@ fn typed(app: &mut App, letters: &str) {
     for c in letters.chars() {
         app.family_key(&KeyEvent { key: Key::Text(c.to_string()), mods: Mods::default() });
     }
+}
+
+#[test]
+fn with_the_constraints_dialog_open_a_letter_arms_no_tool_and_escape_closes_it() {
+    let mut app = boxed(json!([]));
+    if let Some(d) = app.families.active_doc_mut() {
+        let why = Unsat { message: "Constraints are not satisfied: test".into(), dims: Vec::new(), over: false };
+        d.ask_unsatisfied(why, Retry::Patch(json!({})));
+    }
+    typed(&mut app, "ALDI");
+    assert!(doc(&app).dims.tool.is_none(), "a letter under the dialog arms nothing");
+    assert!(doc(&app).dims.unsatisfied.is_some());
+    assert!(app.family_key(&KeyEvent { key: Key::Escape, mods: Mods::default() }));
+    assert!(doc(&app).dims.unsatisfied.is_none(), "Escape closed it");
 }
 
 #[test]
