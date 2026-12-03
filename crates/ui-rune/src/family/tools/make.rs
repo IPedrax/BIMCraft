@@ -2,11 +2,13 @@
 //! and a connector of each kind (made where egui's buttons make them, selected, their numbers for Properties), a family file loaded into
 //! this one to place with Component (`family {nest}`), and Copy, Cut and Paste.
 
+use std::fs::File;
+use std::io::Read;
 use std::path::Path;
 
-use bimcraft_core::family::ConnectorKind;
+use bimcraft_core::family::{ConnectorKind, Family};
 use bimcraft_core::ids::Guid;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::clip::{self, Held};
 use super::create::{self, Part};
@@ -18,6 +20,23 @@ use crate::lang::{t, tf};
 
 fn no_family() -> String {
     t("The document has no family.").to_string()
+}
+
+/// The size from which the core refuses a family file (its own cap): no more than this is read here.
+const MAX_FILE: u64 = 1 << 30;
+
+/// Whether the family file at `path` is Shared, or nests a Shared family. The core keeps a Shared family nested in a family as a family of
+/// the project too, so the draft would hold two, and `FamilyDoc::name` and `family` read the first of them. A file that can't be read or
+/// isn't a family says no here: the core says why when it loads it.
+fn brings_shared(path: &Path) -> bool {
+    let Ok(file) = File::open(path) else { return false };
+    let mut text = String::new();
+    if file.take(MAX_FILE).read_to_string(&mut text).is_err() {
+        return false;
+    }
+    let Ok(Value::Object(mut fields)) = serde_json::from_str::<Value>(&text) else { return false };
+    fields.remove("name");
+    serde_json::from_value::<Family>(Value::Object(fields)).is_ok_and(|f| f.shared || !f.shared_within().is_empty())
 }
 
 impl FamilyDoc {
@@ -40,8 +59,15 @@ impl FamilyDoc {
     }
 
     /// The family in the file at `path` loaded into this one as a nested family, to place with Component: one step. The core says why it
-    /// can't (a family can't nest itself, nor one it nests; one it nests already defined otherwise is refused).
+    /// can't (a family can't nest itself, nor one it nests; one it nests already defined otherwise is refused). A Shared family, or one
+    /// that nests a Shared family, is refused here until the document keeps its own name (see `brings_shared`).
     pub fn tool_nest_file(&mut self, path: &Path) -> Result<String, String> {
+        if brings_shared(path) {
+            return Err(t(
+                "A Shared family, or one that nests a Shared family, cannot be loaded here yet: the draft would hold two families.",
+            )
+            .to_string());
+        }
         self.edit(json!({"nest": {"path": path.to_string_lossy()}}))?;
         let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         Ok(tf("Loaded {} into the family: place it with Component.", &[&name]))

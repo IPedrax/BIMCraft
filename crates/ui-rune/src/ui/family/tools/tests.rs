@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use bimcraft_core::family::Category;
 use bimcraft_core::family::select::Picked;
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, PointerButton, Runtime};
 use serde_json::json;
 
 use crate::app::App;
@@ -205,4 +205,21 @@ fn ctrl_c_and_ctrl_v_go_through_the_system_clipboard_and_a_click_puts_the_copy_d
     // Ctrl+X takes the copy away as one step.
     press(&mut rt, Key::Command('x'), ctrl);
     assert_eq!(rt.state.families.active_doc().map(|d| d.family().map_or(0, |f| f.forms.len())), Some(2));
+}
+
+#[test]
+fn a_middle_drag_pans_and_neither_picks_nor_holds_a_press() {
+    let mem = rune::clipboard::memory();
+    let mut rt = window(&mem);
+    let (x, y) = at(&rt, 300.0, 300.0);
+    rt.button_down(x, y, PointerButton::Middle);
+    rt.pointer_move(x + 40.0, y + 10.0);
+    rt.frame(0.05);
+    rt.button_up(x + 40.0, y + 10.0, PointerButton::Middle);
+    rt.frame(0.05);
+    let doc = rt.state.families.active_doc().expect("a document");
+    assert!(
+        doc.selection.items().is_empty() && doc.tools.pressed.is_none(),
+        "a pan on a piece selects nothing and leaves no press for Escape"
+    );
 }

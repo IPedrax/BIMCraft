@@ -49,8 +49,8 @@ pub enum Hand {
         family: String,
         type_name: String,
     },
-    /// Paste from Clipboard, the copies following the pointer.
-    Paste(Pasting),
+    /// Paste from Clipboard, the copies following the pointer (boxed: a clip holds a whole family, far larger than the other hands).
+    Paste(Box<Pasting>),
 }
 
 impl Hand {

@@ -101,11 +101,15 @@ pub fn canvas(doc: &FamilyDoc, _th: &Theme) -> El {
             match (tx.button(), d.phase) {
                 (PointerButton::Middle, Phase::Move) => s.family_pan(d.dx, d.dy),
                 (PointerButton::Middle, Phase::Up) => {}
-                (_, Phase::Down) => {
+                // Only the primary button presses a tool: a pan (the middle button) must not select, nor leave a press for Escape to eat.
+                // Shift is read here too, because the tool otherwise only sees it on a move.
+                (PointerButton::Primary, Phase::Down) => {
                     s.family_grab();
                     let m = tx.mods();
+                    s.family_tool_hold(m.shift);
                     s.family_tool_press(from, How::of(m.shift, m.cmd));
                 }
+                (_, Phase::Down) => s.family_grab(),
                 // A tool in hand, or a drag from an element that moves the selection, takes the pointer: no box is dragged out (slice 6).
                 (_, Phase::Move) => {
                     s.family_tool_hold(tx.mods().shift);

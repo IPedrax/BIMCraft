@@ -6,7 +6,7 @@ use bimcraft_core::engine::Session;
 use bimcraft_core::family::constraints::Transform;
 use bimcraft_core::family::sketch::FormCurve;
 use bimcraft_core::family::views::Which;
-use bimcraft_core::family::{Category, ConnectorKind, Expr, Family};
+use bimcraft_core::family::{Category, ConnectorKind, Expr, Family, NestedFamily};
 use bimcraft_core::geom::P2;
 use bimcraft_core::units::Units;
 use serde_json::json;
@@ -218,7 +218,7 @@ fn copy_cut_and_paste_through_the_document() {
         other.tool_copy(false).expect("a copy");
         other.tools.clip_out.take().expect("its text")
     };
-    let why = d.tool_pasted(Some(&text), Paste::SamePlace).err().expect("refused");
+    let why = d.tool_pasted(Some(&text), Paste::SamePlace).expect_err("refused");
     assert!(why.contains("Chair") && why.contains("another window"), "{why}");
     // Dimensions copied alone go to views, never Aligned to Same Place.
     assert!(d.tool_paste(Paste::CurrentView).is_err(), "forms go Aligned to Same Place");
@@ -268,6 +268,28 @@ fn symbols_connectors_and_nested_families_are_made_selected_one_step_each() {
     let again = dir.join("Basin.bimf");
     d.save_to(&again).expect("saved");
     assert!(d.tool_nest_file(&again).is_err());
+}
+
+#[test]
+fn a_shared_family_is_refused_because_the_draft_would_hold_two_families() {
+    let mut d = blank(Category::Furniture, "Table");
+    let dir = std::env::temp_dir().join(format!("rune-family-tools-shared-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let mut chair = blank(Category::Furniture, "Chair");
+    chair.edit(json!({"options": {"shared": true}})).expect("flagged Shared");
+    let path = dir.join("Chair.bimf");
+    chair.save_to(&path).expect("saved");
+    let why = d.tool_nest_file(&path).expect_err("refused");
+    assert!(why.contains("Shared"), "{why}");
+    // A family that isn't Shared but nests one brings it into the draft as well.
+    let mut leg = serde_json::to_value(family(&blank(Category::Furniture, "Leg"))).expect("json");
+    leg["name"] = json!("Leg");
+    leg["nested"] =
+        serde_json::to_value(vec![NestedFamily { name: "Chair".into(), family: family(&chair), ..Default::default() }]).expect("json");
+    let holder = dir.join("Leg.bimf");
+    std::fs::write(&holder, leg.to_string()).expect("written");
+    assert!(d.tool_nest_file(&holder).is_err());
+    assert!(d.model().families.len() == 1 && create::nested_types(&family(&d)).is_empty(), "the draft is as it was");
 }
 
 #[test]

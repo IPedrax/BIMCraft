@@ -268,6 +268,9 @@ window (the rows, the Options Bar, a drag from the piece, Ctrl+C and Ctrl+V thro
 - A paste's preview as the copies' outlines (a box round them instead), Select Elements by Face and Drag Elements on Selection as toggles
   (the drag is on, the face is on), and connectors, dimensions and symbols as things a click or a drag can pick in the views (slice 7 draws
   their marks; a selection made in Properties or the browser moves and copies all the same).
+- A Shared nested family, or a family that nests one, is refused by Load Family until the document keeps its own name: the core keeps a Shared
+  family nested in a family as a family of the draft's project too, and slice 1's `FamilyDoc::name()` and `family()` read the first family
+  of the draft, so one that sorts before the document's own (Chair before Table) would have later edits patch the wrong family.
 
 ## Risks the later slices carry
 

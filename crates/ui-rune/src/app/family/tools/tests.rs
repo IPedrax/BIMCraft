@@ -82,8 +82,9 @@ fn hand(app: &App) -> Option<Hand> {
     app.families.active_doc().and_then(|d| d.tools.hand.clone())
 }
 
-/// A click at `p`: a press and its release in one place.
-fn click(app: &mut App, p: Pt) -> bool {
+/// A click at point (`x`, `y`) of the family: a press and its release in one place.
+fn click(app: &mut App, x: f64, y: f64) -> bool {
+    let p = at(app, x, y);
     app.family_tool_press(p, How::Replace);
     app.family_tool_release(p, p, How::Replace)
 }
@@ -94,9 +95,9 @@ fn move_takes_two_clicks_and_is_one_step_that_puts_the_tool_down() {
     select(&mut app, &[Picked::Form(0)]);
     assert!(app.family_modify_tool(modify::ALL[0]), "{:?}", app.message);
     assert!(matches!(hand(&app), Some(Hand::Modify(Tool::Move { copy: false, from: None }))));
-    assert!(click(&mut app, at(&app, 300.0, 300.0)), "a tool in hand takes the click");
+    assert!(click(&mut app, 300.0, 300.0), "a tool in hand takes the click");
     assert!(matches!(hand(&app), Some(Hand::Modify(Tool::Move { from: Some(_), .. }))));
-    assert!(click(&mut app, at(&app, 600.0, 500.0)));
+    assert!(click(&mut app, 600.0, 500.0));
     assert!(app.message.is_none(), "{:?}", app.message);
     assert!(near(corners(&app, 0)[0], [400.0, 300.0]), "{:?}", corners(&app, 0));
     assert!(hand(&app).is_none() && selected(&app) == [Picked::Form(0)]);
@@ -190,9 +191,9 @@ fn reference_plane_is_drawn_by_two_clicks_and_goes_on_until_escape() {
     let planes = family(&app).planes.len();
     assert!(app.family_datum_tool(false));
     assert!(matches!(hand(&app), Some(Hand::Datum { line: false, first: None })));
-    click(&mut app, at(&app, 0.0, 900.0));
+    click(&mut app, 0.0, 900.0);
     assert!(matches!(hand(&app), Some(Hand::Datum { first: Some(_), .. })));
-    click(&mut app, at(&app, 1000.0, 900.0));
+    click(&mut app, 1000.0, 900.0);
     assert!(app.message.is_none(), "{:?}", app.message);
     let f = family(&app);
     assert_eq!(f.planes.len(), planes + 1);
@@ -203,8 +204,8 @@ fn reference_plane_is_drawn_by_two_clicks_and_goes_on_until_escape() {
     // A line in plan lies on Ref. Level.
     assert!(app.family_datum_tool(true));
     wait(&mut app);
-    click(&mut app, at(&app, 0.0, 1000.0));
-    click(&mut app, at(&app, 1000.0, 1000.0));
+    click(&mut app, 0.0, 1000.0);
+    click(&mut app, 1000.0, 1000.0);
     assert!(app.message.is_none(), "{:?}", app.message);
     assert_eq!(family(&app).lines.len(), 1);
     assert!(app.family_key(&KeyEvent { key: Key::Escape, mods: Mods::default() }));
@@ -216,9 +217,9 @@ fn measure_reads_a_ruler_and_changes_nothing() {
     let mut app = shown();
     let before = family(&app);
     assert!(app.family_measure_tool());
-    click(&mut app, at(&app, 100.0, 50.0));
+    click(&mut app, 200.0, 100.0);
     assert!(app.message.is_none());
-    click(&mut app, at(&app, 400.0, 450.0));
+    click(&mut app, 500.0, 500.0);
     assert!(app.message.as_deref().is_some_and(|said| said.contains("53.13")), "{:?}", app.message);
     let m = app.families.active_doc().map(|d| marks(d, app.session.model.units)).expect("marks");
     assert_eq!((m.squares.len(), m.label.is_some()), (2, true), "the ruler stays on show, read beside it");
@@ -240,7 +241,7 @@ fn copy_and_paste_follow_the_pointer_and_the_clipboard_is_queued_for_the_system(
     // Paste by hand: the copies' middle goes where the click is, (300, 300) to (700, 700).
     assert!(app.family_pasted(Some(text.clone()), Paste::Manual));
     assert!(app.families.active_doc().is_some_and(|d| d.tool_pasting()));
-    assert!(click(&mut app, at(&app, 700.0, 700.0)));
+    assert!(click(&mut app, 700.0, 700.0));
     assert_eq!(family(&app).forms.len(), 3, "{:?}", app.message);
     assert!(near(corners(&app, 2)[0], [500.0, 500.0]), "{:?}", corners(&app, 2));
     assert_eq!(selected(&app), [Picked::Form(2)]);
@@ -266,7 +267,7 @@ fn a_family_file_loaded_into_the_document_is_placed_with_component() {
     wait(&mut app);
     assert!(app.family_component_tool(), "{:?}", app.message);
     assert!(matches!(hand(&app), Some(Hand::Component { .. })));
-    assert!(click(&mut app, at(&app, 250.0, 125.0)));
+    assert!(click(&mut app, 250.0, 125.0));
     let f = family(&app);
     assert_eq!(f.nested_instances.len(), 1, "{:?}", app.message);
     assert!(matches!(f.nested_instances[0].at, [Expr::Number(x), Expr::Number(y)] if (x - 250.0).abs() < 0.5 && (y - 125.0).abs() < 0.5));
@@ -317,7 +318,7 @@ fn the_options_bar_switches_turn_over_and_escape_goes_back_a_step_at_a_time() {
     assert!(app.families.active_doc().is_some_and(|d| !d.tools.options.multiple));
     app.family_tool_option("no such switch");
     // The point clicked goes first, then the tool.
-    click(&mut app, at(&app, 300.0, 300.0));
+    click(&mut app, 300.0, 300.0);
     assert!(matches!(hand(&app), Some(Hand::Modify(Tool::Move { copy: true, from: Some(_) }))));
     assert!(app.family_tools_escape());
     assert!(matches!(hand(&app), Some(Hand::Modify(Tool::Move { copy: true, from: None }))));
@@ -326,7 +327,7 @@ fn the_options_bar_switches_turn_over_and_escape_goes_back_a_step_at_a_time() {
     // Rotate's Place Centre waits for a click.
     assert!(app.family_modify_tool(modify::ALL[2]));
     app.family_place_centre();
-    click(&mut app, at(&app, 0.0, 0.0));
+    click(&mut app, 0.0, 0.0);
     assert!(matches!(hand(&app), Some(Hand::Modify(Tool::Rotate { centre: Some(_), start: None, placing: false }))));
 }
 

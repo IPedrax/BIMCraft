@@ -99,7 +99,7 @@ impl FamilyDoc {
 
     /// Paste following the pointer, of `clip`.
     pub(super) fn tool_paste_on(&mut self, clip: Clip) -> Result<(), String> {
-        self.tool_in(Hand::Paste(Pasting { clip }))
+        self.tool_in(Hand::Paste(Box::new(Pasting { clip })))
     }
 
     /// The tool in hand starts again where the view it was clicked in is not the one shown, or the selection it saw is not the one held
