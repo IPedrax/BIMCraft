@@ -33,7 +33,7 @@ fn candidates(r: &Record, walls: &BTreeSet<u32>) -> Vec<u32> {
 
 /// Where a box lies along a wall: its width and the distance of its middle from the wall's start, both in millimetres. A wall that
 /// runs along an axis gives them by the box's extent in that axis; a wall at an angle, by [`turned`]. None where the box gives none.
-fn along(start: P2, end: P2, bbox: &[f64; 6]) -> Option<(f64, f64)> {
+pub(crate) fn along(start: P2, end: P2, bbox: &[f64; 6]) -> Option<(f64, f64)> {
     let (dx, dy) = (end.0 - start.0, end.1 - start.1);
     let (lo, hi, from, to) = if dy.abs() <= 0.01 && dx.abs() > 0.01 {
         (bbox[0], bbox[3], start.0, end.0)

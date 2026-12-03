@@ -485,3 +485,27 @@ fn only_a_family_symbol_a_record_names_gives_its_type_and_one_type_serves_every_
     names.sort_unstable();
     assert_eq!(names, ["Single-Flush", "Single-Flush", "Single-Flush (2)"], "{:?}", i.skipped);
 }
+
+#[test]
+fn an_infill_revit_makes_in_a_doors_opening_comes_in_as_wide_as_the_opening_not_as_its_host() {
+    // Revit fills the hole of a door newer than its wall with a wall of its own for the earlier phase: its location line is
+    // the host's whole line, its box the hole, and its first list names the host and the door before its own id.
+    for release in [2019, 2023, 2024, 2026] {
+        let mut p = project(release);
+        door(&mut p, 200, 5.0, &[100]);
+        let word = !(2015..=2020).contains(&release);
+        p.recs.push(Rec::new(300, WALLS).at([3.6, -0.375, 0.0, 6.4, 0.375, 6.8], &[10, 500, 100, 200, 300]));
+        let mut payload = line_bytes(0.0, 20.0, [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        payload.extend(orientation_bytes(0, 1, false, word));
+        p.data.push(Block { id: 300, payload });
+        let i = import(&p);
+        let ws = walls(&i);
+        assert_eq!(ws.len(), 2, "Revit {release}: {:?}", i.skipped);
+        let mut lines: Vec<(f64, f64, f64)> = ws.iter().map(|(_, w)| (w.start.0, w.end.0, w.height)).collect();
+        lines.sort_by(|a, b| a.2.total_cmp(&b.2));
+        assert_eq!(lines, [(1097.28, 1950.72, 2072.64), (0.0, 6096.0, 3048.0)], "Revit {release}");
+        let host = ws.iter().find(|(_, w)| w.height == 3048.0).map(|(id, _)| i.model.guid(*id));
+        let [(_, _, d)] = openings(&i)[..] else { panic!("Revit {release}: {:?}", i.skipped) };
+        assert_eq!(Some(d.host), host, "Revit {release}: the door stays in its wall, not in the infill");
+    }
+}
