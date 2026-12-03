@@ -532,8 +532,8 @@ fn row_of(key: &'static str, th: &Theme) -> El {
     row().key(key).w_full().h(HEIGHT).px(10.0).gap(8.0).center_y().fill(th.card)
 }
 
-/// The buttons of the modelling view, in rows under the document's own: for a family that is not adaptive the two that make it so (Manage
-/// > Adaptive Component); for one that is, its tools (Create's Point Element and Line, Modify's Move, Copy, Rotate and Delete, the
+/// The buttons of the modelling view, in rows under the document's own: for a family that is not adaptive the two that make it so (Manage, then
+/// Adaptive Component); for one that is, its tools (Create's Point Element and Line, Modify's Move, Copy, Rotate and Delete, the
 /// contextual Make Adaptive and Create Form), its work plane (Set, Show, and Placement Plane while a tool draws) and its Test Placement.
 pub fn bar(doc: &FamilyDoc, th: &Theme, kit: &Kit) -> El {
     if !doc.is_adaptive() {

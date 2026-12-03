@@ -318,7 +318,7 @@ impl App {
                 self.message = None;
             }
             _ => {
-                doc.adaptive.depth_edit = TextEdit::new(&doc.adaptive.modeller.depth.to_string());
+                doc.adaptive.depth_edit = TextEdit::new(doc.adaptive.modeller.depth.to_string());
                 self.message = Some(tf("`{}` is not a {}", &[&typed, "depth"]));
             }
         }
