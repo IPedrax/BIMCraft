@@ -7,11 +7,12 @@ use std::sync::Arc;
 use bimcraft_i18n::msg;
 
 use bimcraft_core::geom::{P2, Region};
-use bimcraft_core::model::Id;
+use bimcraft_core::model::{Element, Id, Model, TOL};
 use bimcraft_core::sketch::{self as solver, Problem, SketchLine};
 use bimcraft_core::units::Units;
 use bimcraft_core::walls::Plane;
-use serde_json::json;
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
 
 use crate::lang::tf;
 use crate::properties::number;
@@ -96,7 +97,7 @@ impl BimApp {
                 return;
             }
         };
-        let lines = json!(lines.iter().map(sent).collect::<Vec<_>>());
+        let lines_json = json!(lines.iter().map(sent).collect::<Vec<_>>());
         match (target, checked) {
             (ContourTarget::Floor { level }, Contour::Many(regions)) => {
                 self.finish_nested_floor(level, surface, regions);
@@ -104,7 +105,7 @@ impl BimApp {
             (ContourTarget::Floor { level }, Contour::One(_)) => {
                 let given = surface.is_some();
                 let Some((level, offset)) = self.host_of(level, surface) else { return };
-                let mut p = self.typed("floor", json!({"level": level, "structural": self.floor_structural, "sketch": lines}));
+                let mut p = self.typed("floor", json!({"level": level, "structural": self.floor_structural, "sketch": lines_json}));
                 if given {
                     p["offset"] = json!(offset);
                 }
@@ -112,26 +113,13 @@ impl BimApp {
                     self.contour_made(made["id"].as_u64(), None);
                 }
             }
+            (ContourTarget::Roof { level }, Contour::Many(regions)) => {
+                self.finish_roof_regions(level, surface, regions, &lines);
+            }
             (ContourTarget::Roof { level }, Contour::One(_)) => {
-                let Some(slope) = number(&self.roof_slope) else {
-                    self.bad_roof_options();
-                    return;
-                };
-                let Some(overhang) = self.session.model.units.parse(&self.roof_overhang) else {
-                    self.bad_roof_options();
-                    return;
-                };
-                let given = surface.is_some();
-                let on = if given {
-                    level
-                } else {
-                    let g = self.session.model.level_above(level).unwrap_or(self.session.model.guid(level));
-                    let Some(on) = self.session.model.elements.id(g) else { return };
-                    on
-                };
-                let Some((on, offset)) = self.host_of(on, surface) else { return };
-                let gable = self.roof_gable;
-                let mut p = self.typed("roof", json!({"level": on, "slope": slope, "overhang": overhang, "gable": gable, "sketch": lines}));
+                let Some((on, offset, slope, overhang, gable, given)) = self.roof_plan(level, surface) else { return };
+                let mut p =
+                    self.typed("roof", json!({"level": on, "slope": slope, "overhang": overhang, "gable": gable, "sketch": lines_json}));
                 if given {
                     p["offset"] = json!(offset);
                 }
@@ -140,9 +128,12 @@ impl BimApp {
                 }
             }
             (ContourTarget::FramingSystem { id: Some(id) }, Contour::One(_)) => {
-                if self.run("edit_boundary", json!({"id": id, "sketch": lines})).is_some() {
+                if self.run("edit_boundary", json!({"id": id, "sketch": lines_json})).is_some() {
                     self.contour_made(Some(id), None);
                 }
+            }
+            (ContourTarget::FramingSystem { id: None }, Contour::Many(regions)) => {
+                self.finish_framing_regions(regions);
             }
             (ContourTarget::FramingSystem { id: None }, Contour::One(region)) => {
                 let Some(sys_type) = self.ensure_system_type() else { return };
@@ -153,8 +144,172 @@ impl BimApp {
                     self.contour_made(made["id"].as_u64(), Some(said));
                 }
             }
-            // A roof or a Framing System never solves to several regions: `contour_check` keeps them to one.
-            (_, Contour::Many(_)) => {}
+            // An edited Framing System with islands is split by `finish_edit_regions` before it reaches here.
+            (ContourTarget::FramingSystem { id: Some(_) }, Contour::Many(_)) => {}
+        }
+    }
+
+    /// The level, offset and Options Bar values a roof is made with, or None and the status says which number is wrong.
+    fn roof_plan(&mut self, level: Id, surface: Option<Plane>) -> Option<(Id, f64, f64, f64, bool, bool)> {
+        let Some(slope) = number(&self.roof_slope) else {
+            self.bad_roof_options();
+            return None;
+        };
+        let Some(overhang) = self.session.model.units.parse(&self.roof_overhang) else {
+            self.bad_roof_options();
+            return None;
+        };
+        let given = surface.is_some();
+        let on = if given {
+            level
+        } else {
+            let g = self.session.model.level_above(level).unwrap_or(self.session.model.guid(level));
+            self.session.model.elements.id(g)?
+        };
+        let (on, offset) = self.host_of(on, surface)?;
+        Some((on, offset, slope, overhang, self.roof_gable, given))
+    }
+
+    /// Finish a roof contour of nested loops: each region becomes its own roof, the outer one with its courtyards and an
+    /// island inside a courtyard as another roof, all in one undo step.
+    fn finish_roof_regions(&mut self, level: Id, surface: Option<Plane>, regions: Vec<(Vec<P2>, Vec<Vec<P2>>)>, original: &[SketchLine]) {
+        let Some((on, offset, slope, overhang, gable, given)) = self.roof_plan(level, surface) else { return };
+        let mut params = Vec::with_capacity(regions.len());
+        for (outer, holes) in regions {
+            let sketch = sketch_json(&region_lines(&Region { outer, holes }, original));
+            let mut p = self.typed("roof", json!({"level": on, "slope": slope, "overhang": overhang, "gable": gable, "sketch": sketch}));
+            if given {
+                p["offset"] = json!(offset);
+            }
+            params.push(p);
+        }
+        let made = self.run_all("roof", "roof", params);
+        if !made.is_empty() {
+            self.sketch = None;
+            self.tool = Tool::Modify;
+            self.forget_picks();
+            self.selection = made.iter().filter_map(|made| made["id"].as_u64()).collect();
+        }
+    }
+
+    /// Finish a Framing System contour of nested loops: a system for each region's outer ring. A system's contour is one
+    /// simple polygon with no holes, so an island is another system.
+    fn finish_framing_regions(&mut self, regions: Vec<(Vec<P2>, Vec<Vec<P2>>)>) {
+        let Some(sys_type) = self.ensure_system_type() else { return };
+        let names = free_system_names(&self.session.model, regions.len());
+        let params: Vec<Value> = regions
+            .into_iter()
+            .zip(names)
+            .map(|((outer, _holes), name)| json!({"kind": "manual", "name": name, "type": sys_type, "outline": outer}))
+            .collect();
+        let made = self.run_all("framing_system", "framing_system", params);
+        if !made.is_empty() {
+            self.sketch = None;
+            self.tool = Tool::Modify;
+            self.forget_picks();
+            self.selection = made.iter().filter_map(|made| made["id"].as_u64()).collect();
+        }
+    }
+
+    /// Edit Boundary on a floor, roof or Framing System whose contours now make several regions: the largest region is the
+    /// element being edited, and each island becomes another element of the same kind, in the same undo step. False when the
+    /// sketch is not such an edit, or solves to one region (the ordinary path finishes it).
+    pub(crate) fn finish_edit_regions(&mut self) -> bool {
+        let Some((id, lines)) = self.sketch.as_ref().and_then(|sk| match sk.of {
+            Of::Edit(id) => Some((id, sk.lines.clone())),
+            _ => None,
+        }) else {
+            return false;
+        };
+        let m = &self.session.model;
+        let Some(element) = m.elements.get(id).cloned() else { return false };
+        let Ok(mut profile) = solver::solve(&lines) else { return false };
+        if profile.regions.len() < 2 {
+            return false;
+        }
+        // The element being edited is the largest region; an island inside a courtyard is smaller.
+        profile.regions.sort_by(|a, b| b.area().total_cmp(&a.area()));
+        let regions = profile.regions;
+        let mut commands: Vec<(&str, Value)> = Vec::new();
+        match &element {
+            Element::Floor(f) => {
+                commands.push(("edit_boundary", json!({"id": id, "sketch": sketch_json(&region_lines(&regions[0], &lines))})));
+                let Some(level) = m.elements.id(f.level) else { return false };
+                for region in &regions[1..] {
+                    let mut p = json!({
+                        "level": level,
+                        "boundary": &region.outer,
+                        "openings": &region.holes,
+                        "structural": f.structural,
+                    });
+                    if !f.type_name.is_empty() {
+                        p["type"] = json!(f.type_name);
+                    }
+                    if f.offset != 0.0 {
+                        p["offset"] = json!(f.offset);
+                    }
+                    if f.slope != 0.0 {
+                        p["slope"] = json!(f.slope);
+                    }
+                    if let Some(arrow) = f.arrow {
+                        p["arrow"] = json!(arrow);
+                    }
+                    commands.push(("floor", p));
+                }
+            }
+            Element::Roof(r) if r.extrusion.is_none() => {
+                commands.push(("edit_boundary", json!({"id": id, "sketch": sketch_json(&region_lines(&regions[0], &lines))})));
+                let Some(level) = m.elements.id(r.level) else { return false };
+                for region in &regions[1..] {
+                    let mut p = json!({
+                        "level": level,
+                        "slope": r.slope,
+                        "overhang": r.overhang,
+                        "gable": r.gable,
+                        "offset": r.offset,
+                        "sketch": sketch_json(&region_lines(region, &lines)),
+                    });
+                    if !r.type_name.is_empty() {
+                        p["type"] = json!(r.type_name);
+                    }
+                    if let Some(join) = r.join {
+                        p["join"] = json!(join);
+                    }
+                    commands.push(("roof", p));
+                }
+            }
+            Element::FramingSystem(sys) => {
+                // Its contour has no holes: the edited system takes the outer ring, and every island is another system.
+                let first = solver::lines_of(&regions[0].outer, &[]);
+                commands.push(("edit_boundary", json!({"id": id, "sketch": sketch_json(&first)})));
+                let names = free_system_names(m, regions.len() - 1);
+                for (region, name) in regions[1..].iter().zip(names) {
+                    let mut p = json!({"kind": sys.kind.name(), "name": name, "outline": &region.outer, "rule": sys.rule});
+                    if !sys.type_name.is_empty() {
+                        p["type"] = json!(sys.type_name);
+                    }
+                    if let Some(host) = sys.host {
+                        p["host"] = json!(host);
+                    }
+                    commands.push(("framing_system", p));
+                }
+            }
+            _ => return false,
+        }
+        match self.exec_batch("Edit Boundary", &commands) {
+            Ok(made) => {
+                let mut ids = vec![id];
+                ids.extend(made.iter().skip(1).filter_map(|made| made["id"].as_u64()));
+                self.sketch = None;
+                self.tool = Tool::Modify;
+                self.forget_picks();
+                self.selection = ids;
+                true
+            }
+            Err(e) => {
+                self.status = Status { text: e, error: true };
+                true
+            }
         }
     }
 
@@ -215,6 +370,52 @@ impl BimApp {
     }
 }
 
+/// The lines of one solved region, keeping the slope, style and (for a line that is one edge exactly) the id and GUID of
+/// the sketch line drawn along it.
+fn region_lines(region: &Region, original: &[SketchLine]) -> Vec<SketchLine> {
+    let mut lines = solver::lines_of(&region.outer, &region.holes);
+    for line in &mut lines {
+        let (a, b) = (line.start(), line.end());
+        if let Some(src) = original.iter().find(|o| solver::along(&o.points(), a, b)) {
+            line.slope = src.slope;
+            line.style = src.style.clone();
+            line.invisible = src.invisible;
+            let same = (src.start().dist(a) <= TOL && src.end().dist(b) <= TOL) || (src.start().dist(b) <= TOL && src.end().dist(a) <= TOL);
+            if same {
+                line.id = src.id;
+                line.guid = src.guid;
+            }
+        }
+    }
+    lines
+}
+
+fn sketch_json(lines: &[SketchLine]) -> Value {
+    json!(lines.iter().map(sent).collect::<Vec<_>>())
+}
+
+/// `count` names no Framing System has yet, in the order they are free.
+fn free_system_names(m: &Model, count: usize) -> Vec<String> {
+    let mut taken: BTreeSet<String> = m
+        .elements
+        .iter()
+        .filter_map(|(_, e)| match e {
+            Element::FramingSystem(sys) => Some(sys.name.clone()),
+            _ => None,
+        })
+        .collect();
+    let mut names = Vec::with_capacity(count);
+    let mut n = 1;
+    while names.len() < count {
+        let name = format!("Framing System {n}");
+        if taken.insert(name.clone()) {
+            names.push(name);
+        }
+        n += 1;
+    }
+    names
+}
+
 /// The one check every contour gets: a floor may have holes and islands, a roof holes (its courtyards) and a Framing System
 /// one simple polygon. The problems come back as the status line and the lines to show in red.
 fn contour_check(target: ContourTarget, lines: &[SketchLine], units: Units) -> Result<Contour, (String, Vec<usize>)> {
@@ -234,9 +435,26 @@ fn contour_check(target: ContourTarget, lines: &[SketchLine], units: Units) -> R
                 None => Err(("The sketch has no outline.".to_string(), (0..lines.len()).collect())),
             }
         }
-        ContourTarget::Roof { .. } => solver::solve_one(lines).map(Contour::One).map_err(failed),
+        ContourTarget::Roof { .. } => {
+            let mut profile = solver::solve(lines).map_err(failed)?;
+            if profile.regions.len() > 1 {
+                let regions = profile.regions.into_iter().map(|r| (r.outer, r.holes)).collect();
+                return Ok(Contour::Many(regions));
+            }
+            match profile.regions.pop() {
+                Some(region) => Ok(Contour::One(region)),
+                None => Err(("The sketch has no outline.".to_string(), (0..lines.len()).collect())),
+            }
+        }
         ContourTarget::FramingSystem { .. } => {
-            let region = solver::solve_one(lines).map_err(failed)?;
+            let mut profile = solver::solve(lines).map_err(failed)?;
+            if profile.regions.len() > 1 {
+                let regions = profile.regions.into_iter().map(|r| (r.outer, r.holes)).collect();
+                return Ok(Contour::Many(regions));
+            }
+            let Some(region) = profile.regions.pop() else {
+                return Err(("The sketch has no outline.".to_string(), (0..lines.len()).collect()));
+            };
             if region.holes.is_empty() {
                 Ok(Contour::One(region))
             } else {

@@ -741,6 +741,10 @@ impl BimApp {
             self.finish_contour();
             return;
         }
+        // Edit Boundary whose lines now make several regions: the element stays, each island becomes another one.
+        if self.finish_edit_regions() {
+            return;
+        }
         let Some(sk) = &mut self.sketch else { return };
         // A ramp's sketch: its sides and its run lines, which the core lays as flights and landings or says what's wrong.
         if let Of::Ramp(_) | Of::RampEdit(_) = sk.of {

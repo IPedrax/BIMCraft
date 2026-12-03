@@ -89,3 +89,54 @@ fn a_framing_system_is_made_only_at_finish_and_a_hole_is_refused() {
     assert_eq!(ids(&h, "framingsystem").len(), 1, "the second system was not made");
     assert!(h.state().sketch.is_some(), "still drawing the refused contour");
 }
+
+#[test]
+fn edit_boundary_with_an_island_makes_another_floor_in_one_step() {
+    let mut h = app(BOX);
+    press(&mut h, "Floor");
+    rectangle(&mut h, P2(1000.0, 1000.0), P2(7000.0, 5000.0));
+    press(&mut h, "Finish Edit Mode");
+    let original = ids(&h, "floor")[0];
+    press(&mut h, "Modify | Floors");
+    press(&mut h, "Edit Boundary");
+    rectangle(&mut h, P2(2000.0, 2000.0), P2(6000.0, 4000.0));
+    rectangle(&mut h, P2(3000.0, 2500.0), P2(5000.0, 3500.0));
+    let steps = h.state().session.history().len();
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
+    assert_eq!(ids(&h, "floor").len(), 2, "the island is another floor");
+    assert_eq!(field(&h, original, "openings").as_array().map(Vec::len), Some(1), "the outer floor keeps the hole");
+    assert_eq!(h.state().selection.len(), 2, "both are selected");
+    assert_eq!(h.state().session.history().len(), steps + 1, "one undo step");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert_eq!(ids(&h, "floor").len(), 1, "one undo takes the island back");
+}
+
+#[test]
+fn a_roof_contour_with_an_island_makes_two_roofs() {
+    let mut h = app(BOX);
+    press(&mut h, "Roof");
+    rectangle(&mut h, P2(1000.0, 1000.0), P2(7000.0, 5000.0));
+    rectangle(&mut h, P2(2000.0, 2000.0), P2(6000.0, 4000.0));
+    rectangle(&mut h, P2(3000.0, 2500.0), P2(5000.0, 3500.0));
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
+    assert_eq!(ids(&h, "roof").len(), 2, "the island is another roof");
+}
+
+#[test]
+fn a_framing_contour_with_an_island_makes_two_systems() {
+    let mut h = app("");
+    h.state_mut().new_framing_system();
+    let outer = [P2(0.0, 0.0), P2(4000.0, 0.0), P2(4000.0, 4000.0), P2(0.0, 4000.0)];
+    let hole = [P2(1000.0, 1000.0), P2(3000.0, 1000.0), P2(3000.0, 3000.0), P2(1000.0, 3000.0)];
+    let island = [P2(1500.0, 1500.0), P2(2500.0, 1500.0), P2(2500.0, 2500.0), P2(1500.0, 2500.0)];
+    let mut lines: Vec<SketchLine> = (0..4).map(|i| SketchLine::new(outer[i], outer[(i + 1) % 4])).collect();
+    lines.extend((0..4).map(|i| SketchLine::new(hole[i], hole[(i + 1) % 4])));
+    lines.extend((0..4).map(|i| SketchLine::new(island[i], island[(i + 1) % 4])));
+    h.state_mut().sketch.as_mut().expect("its contour is being drawn").lines = lines;
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
+    assert_eq!(ids(&h, "framingsystem").len(), 2, "the island is another system");
+}
