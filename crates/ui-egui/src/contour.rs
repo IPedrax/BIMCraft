@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use bimcraft_i18n::msg;
 
+use bimcraft_core::curves::{Curve, Fields};
 use bimcraft_core::geom::{P2, Region};
 use bimcraft_core::model::{Element, Id, Model, TOL};
 use bimcraft_core::sketch::{self as solver, Problem, SketchLine};
@@ -99,6 +100,10 @@ impl BimApp {
             return;
         };
         let units = self.session.model.units;
+        if let ContourTarget::RevisionCloud { view } = target {
+            self.finish_revision_clouds(view, &lines);
+            return;
+        }
         let checked = match contour_check(target, &lines, units) {
             Ok(checked) => checked,
             Err((text, wrong)) => {
@@ -135,16 +140,14 @@ impl BimApp {
                     self.contour_made(made["id"].as_u64(), None);
                 }
             }
+            (ContourTarget::Shaft { level }, Contour::Many(regions)) => {
+                self.finish_nested_shaft(level, surface, regions);
+            }
             (ContourTarget::Shaft { level }, Contour::One(_)) => {
                 self.finish_shaft(level, surface, lines_json);
             }
-            (ContourTarget::Shaft { .. }, Contour::Many(_)) => {}
-            (ContourTarget::RevisionCloud { view }, Contour::Many(regions)) => {
-                self.finish_revision_clouds(view, regions);
-            }
-            (ContourTarget::RevisionCloud { view }, Contour::One(region)) => {
-                self.finish_revision_clouds(view, vec![(region.outer, region.holes)]);
-            }
+            // Finished from its separate components above, not as one solved region.
+            (ContourTarget::RevisionCloud { .. }, _) => {}
             (ContourTarget::Roof { level }, Contour::Many(regions)) => {
                 self.finish_roof_regions(level, surface, regions, &lines);
             }
@@ -212,6 +215,42 @@ impl BimApp {
         }
     }
 
+    /// Finish a shaft contour of nested loops: each region becomes its own shaft, the outer one with its holes and an island
+    /// inside a hole as another shaft, in one undo step.
+    fn finish_nested_shaft(&mut self, level: Id, surface: Option<Plane>, regions: Vec<(Vec<P2>, Vec<Vec<P2>>)>) {
+        let base = if let Some(surface) = surface {
+            let Some((level, offset)) = self.host_of(level, Some(surface)) else { return };
+            json!({"level": level, "base_offset": offset})
+        } else {
+            match crate::top_params(&self.session.model, level, self.shaft_top, &self.shaft_height) {
+                Ok(mut q) => {
+                    q["level"] = json!(level);
+                    q
+                }
+                Err(e) => {
+                    self.status = Status { text: tf("shaft: {}", &[&e]), error: true };
+                    return;
+                }
+            }
+        };
+        let params: Vec<Value> = regions
+            .into_iter()
+            .map(|(outer, holes)| {
+                let mut p = base.clone();
+                p["boundary"] = json!(outer);
+                p["openings"] = json!(holes);
+                p
+            })
+            .collect();
+        let made = self.run_all("shaft", "shaft", params);
+        if !made.is_empty() {
+            self.sketch = None;
+            self.tool = Tool::Modify;
+            self.forget_picks();
+            self.selection = made.iter().filter_map(|made| made["id"].as_u64()).collect();
+        }
+    }
+
     /// Finish a shaft opening's contour: up to the Options Bar's top or height, or from the work plane in 3D.
     fn finish_shaft(&mut self, level: Id, surface: Option<Plane>, lines: Value) {
         if let Some(surface) = surface {
@@ -233,16 +272,21 @@ impl BimApp {
         }
     }
 
-    /// Finish a revision cloud contour: one cloud round each closed region's outer ring, of the Arc Length and Revision on the
-    /// Options Bar, in the view it was drawn in.
-    fn finish_revision_clouds(&mut self, view: Id, regions: Vec<(Vec<P2>, Vec<Vec<P2>>)>) {
+    /// Finish a revision cloud contour: one cloud for every separate component of the sketch — each closed loop, and each
+    /// line that joins no other — of the Arc Length and Revision on the Options Bar, in the view it was drawn in.
+    fn finish_revision_clouds(&mut self, view: Id, lines: &[SketchLine]) {
         if self.drawing.cloud.is_none() {
             self.drawing.cloud = Some(("500".into(), String::new()));
         }
-        let params: Vec<Value> = regions
-            .into_iter()
-            .map(|(outer, _holes)| {
-                let mut p = json!({"view": view, "points": outer, "closed": true});
+        let curves = cloud_components(lines);
+        if curves.is_empty() {
+            return;
+        }
+        let params: Vec<Value> = curves
+            .iter()
+            .map(|curve| {
+                let mut p = serde_json::to_value(Fields::of(curve)).unwrap_or_default();
+                p["view"] = json!(view);
                 self.line_extras(&mut p);
                 p
             })
@@ -479,6 +523,62 @@ impl BimApp {
     }
 }
 
+/// The sketch's separate components, each as one curve: every closed loop, and every line or chain that joins no other.
+fn cloud_components(lines: &[SketchLine]) -> Vec<Curve> {
+    let mut left: Vec<Curve> = lines.iter().map(|l| l.curve.clone()).collect();
+    let mut out = Vec::new();
+    while let Some(seed) = left.pop() {
+        let closed_seed = seed.is_closed();
+        let mut group = vec![seed];
+        if !closed_seed {
+            loop {
+                let head = group.first().map(Curve::start).unwrap_or(P2(0.0, 0.0));
+                let tail = group.last().map(Curve::end).unwrap_or(P2(0.0, 0.0));
+                let found = left.iter().enumerate().find_map(|(i, c)| {
+                    let (s, e) = (c.start(), c.end());
+                    match () {
+                        () if s.dist(tail) <= TOL => Some((i, false, false)),
+                        () if e.dist(tail) <= TOL => Some((i, false, true)),
+                        () if e.dist(head) <= TOL => Some((i, true, false)),
+                        () if s.dist(head) <= TOL => Some((i, true, true)),
+                        () => None,
+                    }
+                });
+                let Some((i, front, flip)) = found else { break };
+                let c = left.remove(i);
+                let c = if flip { c.reversed() } else { c };
+                if front {
+                    group.insert(0, c);
+                } else {
+                    group.push(c);
+                }
+            }
+        }
+        out.push(joined_curve(&group));
+    }
+    out
+}
+
+/// The curves of one component as one curve: a single curve as it is, several as the polyline through their points.
+fn joined_curve(group: &[Curve]) -> Curve {
+    if let [one] = group {
+        return one.clone();
+    }
+    let mut points: Vec<P2> = Vec::new();
+    for curve in group {
+        for p in curve.points() {
+            if points.last().is_none_or(|q| q.dist(p) > TOL) {
+                points.push(p);
+            }
+        }
+    }
+    let closed = group.first().zip(group.last()).is_some_and(|(a, b)| a.start().dist(b.end()) <= TOL);
+    if closed && points.len() > 1 && points.first().zip(points.last()).is_some_and(|(a, b)| a.dist(*b) <= TOL) {
+        points.pop();
+    }
+    Curve::Poly { points, arcs: Vec::new(), closed }
+}
+
 /// The lines of one solved region, keeping the slope, style and (for a line that is one edge exactly) the id and GUID of
 /// the sketch line drawn along it.
 fn region_lines(region: &Region, original: &[SketchLine]) -> Vec<SketchLine> {
@@ -533,7 +633,7 @@ fn contour_check(target: ContourTarget, lines: &[SketchLine], units: Units) -> R
         (friendly(&problems, lines, units), wrong)
     };
     match target {
-        ContourTarget::Floor { .. } | ContourTarget::Ceiling { .. } | ContourTarget::RevisionCloud { .. } => {
+        ContourTarget::Floor { .. } | ContourTarget::Ceiling { .. } | ContourTarget::Shaft { .. } => {
             let mut profile = solver::solve(lines).map_err(failed)?;
             if profile.regions.len() > 1 {
                 let regions = profile.regions.into_iter().map(|r| (r.outer, r.holes)).collect();
@@ -544,7 +644,8 @@ fn contour_check(target: ContourTarget, lines: &[SketchLine], units: Units) -> R
                 None => Err(("The sketch has no outline.".to_string(), (0..lines.len()).collect())),
             }
         }
-        ContourTarget::Shaft { .. } => solver::solve_one(lines).map(Contour::One).map_err(failed),
+        // A revision cloud is made from its separate lines and loops before this check; never solved here.
+        ContourTarget::RevisionCloud { .. } => Err((String::new(), Vec::new())),
         ContourTarget::Roof { .. } => {
             let mut profile = solver::solve(lines).map_err(failed)?;
             if profile.regions.len() > 1 {

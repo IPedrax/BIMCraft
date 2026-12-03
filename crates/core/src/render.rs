@@ -4363,7 +4363,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             Element::Shaft(sh) => {
                 let (bottom, top) = m.span(sh.level, sh.base_offset, sh.top_level, sh.height);
                 if bottom <= range.cut && range.cut < top {
-                    shaft(&mut d, &sh.boundary);
+                    shaft(&mut d, &sh.boundary, &sh.openings);
                 }
             }
             // Over the cut plane, under the view range's top: its outline, and its tiles.
@@ -4769,6 +4769,9 @@ fn holes(d: &mut Drawing, m: &Model, slabs: &[(Vec<[f64; 3]>, f64)]) {
     for id in cut {
         if let Some(Element::Shaft(sh)) = m.elements.get(id) {
             d.line(&sh.boundary, Pen::PROJECTION, FAINT, true);
+            for hole in &sh.openings {
+                d.line(hole, Pen::PROJECTION, FAINT, true);
+            }
         }
     }
 }
@@ -4785,8 +4788,11 @@ fn slope_arrow(d: &mut Drawing, tail: P2, head: P2, slope: f64) {
 }
 
 /// A shaft cut in plan: its outline, and the diagonals of its box across it.
-fn shaft(d: &mut Drawing, ring: &[P2]) {
+fn shaft(d: &mut Drawing, ring: &[P2], openings: &[Vec<P2>]) {
     d.line(ring, BY_CATEGORY, INK, true);
+    for hole in openings {
+        d.line(hole, BY_CATEGORY, INK, true);
+    }
     let Some((lo, hi)) = bounds(ring) else { return };
     for (from, to) in [(lo, hi), (P2(lo.0, hi.1), P2(hi.0, lo.1))] {
         let u = (to - from).unit();

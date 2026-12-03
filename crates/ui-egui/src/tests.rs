@@ -4455,6 +4455,26 @@ fn shaft_openings_are_sketched_and_cut_the_floors_they_pass_through() {
 }
 
 #[test]
+fn a_shaft_contour_with_a_hole_and_an_island_makes_two_shafts() {
+    let mut h = app(&format!("{BOX}\nfloor {{\"level\": 100001, \"boundary\": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]]}}"));
+    tool(&mut h, "Shaft");
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(7000.0, 5000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(2000.0, 2000.0));
+    click(&mut h, P2(6000.0, 4000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(3000.0, 2500.0));
+    click(&mut h, P2(5000.0, 3500.0));
+    press(&mut h, "Finish Edit Mode");
+    let shafts = ids(&h, "shaft");
+    assert_eq!(shafts.len(), 2, "the outer shaft and the island: {}", h.state().status.text);
+    assert_eq!(field(&h, shafts[0], "openings").as_array().map(Vec::len), Some(1), "the outer shaft keeps its hole");
+    assert_eq!(field(&h, ids(&h, "floor")[0], "area_m2"), json!(30.0), "48 m² less 16 m² round the hole and the 2 m² island");
+}
+
+#[test]
 fn roofs_by_extrusion_take_a_line_then_how_far_across() {
     let mut h = app(BOX);
     tool(&mut h, "Roof by Extrusion");

@@ -2944,6 +2944,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         let sid = m.insert(Element::Shaft(Shaft {
             level,
             boundary,
+            openings: Vec::new(),
             top_level,
             height: (height * 1000.0).round() / 1000.0,
             base_offset,

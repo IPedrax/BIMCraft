@@ -620,9 +620,9 @@ other_files(
         "shaft",
         ui_msg!("Shaft Opening"),
         &[],
-        "{boundary: [[x,y],…] | sketch: [[[x,y],[x,y]],…], level?, top_level?, height?, base_offset?} a hole through the \
+        "{boundary: [[x,y],…], openings?: [[[x,y],…],…] | sketch: [[[x,y],[x,y]],…], level?, top_level?, height?, base_offset?} a hole through the \
          floors, ceilings and roofs it passes through, from `base_offset` above the level up to the next level, or `height` \
-         mm, or up to `top_level`",
+         mm, or up to `top_level`, open there through `openings` (holes inside it, apart)",
         shaft,
     )
     .menu("Architecture > Shaft"),
@@ -13326,17 +13326,16 @@ fn shaft(s: &mut Session, p: &Value) -> R {
     let c = "shaft";
     let m = &s.model;
     let level = level_param(c, m, p, "level")?;
-    let (mut boundary, sketch) = match sketched(c, p, "", &[])? {
-        Some((r, lines)) if r.holes.is_empty() => (r.outer, lines),
-        Some(_) => return Err(bad(c, "a shaft is one outline with no holes in it: sketch each hole as a shaft of its own")),
-        None => (ring(points(c, p, "boundary")?), Vec::new()),
+    let (mut boundary, openings, sketch) = match sketched(c, p, "openings", &[])? {
+        Some((r, lines)) => (r.outer, r.holes, lines),
+        None => (ring(points(c, p, "boundary")?), rings(c, p, "openings")?.unwrap_or_default(), Vec::new()),
     };
     if geom::area(&boundary) < 0.0 {
         boundary.reverse();
     }
     let (top_level, height) = top_param(c, m, p, level)?;
     let base_offset = num(c, p, "base_offset")?.unwrap_or(0.0);
-    let id = s.model_mut().insert(Element::Shaft(Shaft { level, boundary, top_level, height, base_offset, sketch }));
+    let id = s.model_mut().insert(Element::Shaft(Shaft { level, boundary, openings, top_level, height, base_offset, sketch }));
     Ok(json!({"id": id}))
 }
 
@@ -16763,7 +16762,7 @@ fn boundary_now(e: &Element) -> Option<Vec<SketchLine>> {
         Element::Floor(f) => (f.boundary.clone(), f.openings.clone()),
         Element::Ceiling(x) => (x.boundary.clone(), x.openings.clone()),
         Element::Roof(r) if r.extrusion.is_none() => (r.boundary.clone(), r.courtyards.clone()),
-        Element::Shaft(sh) => (sh.boundary.clone(), Vec::new()),
+        Element::Shaft(sh) => (sh.boundary.clone(), sh.openings.clone()),
         _ => return None,
     };
     let kept = e.sketch().filter(|ls| sketch::draws(ls, &outline, &holes)).cloned();
@@ -16864,8 +16863,7 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
             Element::Floor(Floor { boundary: r.outer, openings: r.holes, sketch: lines, shape, ..f })
         }
         Element::Ceiling(x) => Element::Ceiling(Ceiling { boundary: r.outer, openings: r.holes, sketch: lines, ..x }),
-        Element::Shaft(_) if !r.holes.is_empty() => return Err(bad(c, "a shaft is one outline with no holes in it")),
-        Element::Shaft(sh) => Element::Shaft(Shaft { boundary: r.outer, sketch: lines, ..sh }),
+        Element::Shaft(sh) => Element::Shaft(Shaft { boundary: r.outer, openings: r.holes, sketch: lines, ..sh }),
         Element::Roof(old) => {
             let mut new = Roof { boundary: r.outer, courtyards: r.holes, gables: Vec::new(), sketch: unslope(&lines), ..old.clone() };
             // A slope stays with its edge too, where the edge stays or is cut in two; the lines may say it instead.
@@ -24949,6 +24947,7 @@ fn stair_opening(s: &mut Session, p: &Value) -> R {
             Shaft {
                 level: f.level,
                 boundary,
+                openings: Vec::new(),
                 top_level: None,
                 height: thickness + 2.0,
                 base_offset: f.offset - thickness - 1.0,

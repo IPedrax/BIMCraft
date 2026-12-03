@@ -248,7 +248,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// held with them too: a build that reads up to 20 knows no framing to edit.
 /// And a ramp may be drawn along a line (`path`), sketched (`sketch`, its run lines styled `ramp run`) or `flipped`; a build that
 /// reads up to 20 would leave those out and lay it as one straight run. A file of 20 needs no step: it holds none.
-pub const FORMAT: u32 = 23;
+pub const FORMAT: u32 = 24;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -1008,6 +1008,9 @@ pub struct Ceiling {
 pub struct Shaft {
     pub level: Guid,
     pub boundary: Vec<P2>,
+    /// Holes in the shaft, as a floor's openings: the slabs are not cut there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub openings: Vec<Vec<P2>>,
     #[serde(default)]
     pub top_level: Option<Guid>,
     #[serde(default)]
@@ -6371,6 +6374,7 @@ impl Model {
         // 20 to 21 (framed walls and framing types) has no step: a file of 20 holds none.
         // 21 to 22 (framing members and their systems) has no step: a file of 21 holds none.
         // 22 to 23 (a framing system's `holes`) has no step: a file of 22 holds none, which is empty.
+        // 23 to 24 (a shaft's `openings`) has no step: a file of 23 holds none, which is empty.
         self.format = FORMAT;
     }
 
@@ -8508,9 +8512,13 @@ impl Model {
             if !(lo < sh.top - TOL && hi + rise > sh.bottom + TOL) {
                 continue;
             }
-            let left = walls::minus(&pieces, &sh.boundary);
-            if area(&left) < area(&pieces) - 1.0 {
-                pieces = left;
+            let Some(Element::Shaft(s)) = self.elements.get(sh.id) else { continue };
+            let cut_rings = Self::shaft_cut_rings(s);
+            let before = area(&pieces);
+            for ring in &cut_rings {
+                pieces = walls::minus(&pieces, ring);
+            }
+            if area(&pieces) < before - 1.0 {
                 cut.push(sh.id);
             }
         }
@@ -8526,15 +8534,32 @@ impl Model {
                 if !(lo < top - TOL && hi + rise > bottom + TOL) {
                     continue;
                 }
-                let left = walls::minus(&all, &sh.boundary);
-                if area(&left) < area(&all) - 1.0 {
-                    all = left;
+                let Some(Element::Shaft(s)) = self.elements.get(id) else { continue };
+                let cut_rings = Self::shaft_cut_rings(s);
+                let before = area(&all);
+                for ring in &cut_rings {
+                    all = walls::minus(&all, ring);
+                }
+                if area(&all) < before - 1.0 {
                     through.push(id);
                 }
             }
             assert_eq!((&pieces, &cut), (&all, &through), "a slab less the shafts found by their boxes");
         }
         (pieces, cut)
+    }
+
+    /// The rings a shaft actually cuts: its outline less its openings, as simple rings (`walls::minus` splits the outline
+    /// round each hole).
+    fn shaft_cut_rings(sh: &Shaft) -> Vec<Vec<P2>> {
+        let mut rings = vec![sh.boundary.clone()];
+        for hole in &sh.openings {
+            if rings.is_empty() {
+                break;
+            }
+            rings = walls::minus(&rings, hole);
+        }
+        rings
     }
 
     /// Every shaft's span and plan box, as [`Model::less_shafts`] asks of them, by id.
@@ -10954,6 +10979,7 @@ impl Model {
             Element::Shaft(sh) => {
                 level_ok(sh.level)?;
                 boundary(&who, &sh.boundary)?;
+                openings(&who, &sh.boundary, &sh.openings)?;
                 coord(&format!("{who} base_offset"), sh.base_offset)?;
                 crate::sketch::check(&who, e.sketch().map_or(&[][..], Vec::as_slice))?;
                 match sh.top_level {

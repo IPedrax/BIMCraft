@@ -211,8 +211,8 @@ allows, the scallops are even and fewer, each drawn within its share of `MAX_DRA
 (`DetailLine::check` refuses both). `revision` is a label: it is kept with the cloud and `elements` lists it, and no
 schedule reads it yet. Annotate > Detail > Revision Cloud sketches its contour in the plan (the same Boundary Line as a floor's,
 with Arc Length and Revision on the Options Bar): a rectangle or any shape from the Draw panel, Line closing on the first
-point, and Finish makes one cloud round each closed region, in one undo step. In a section or an elevation, where sketch mode
-isn't drawn, it still places clouds by clicks as before. `centre_mark` is Revit's Center Mark Visible: a 3 mm cross at each of `Curve::centres`, the Options Bar's Show
+point, and Finish makes one cloud for every separate closed loop or line that joins no other, in one undo step. In a section
+or an elevation, where sketch mode isn't drawn, it still places clouds by clicks as before. `centre_mark` is Revit's Center Mark Visible: a 3 mm cross at each of `Curve::centres`, the Options Bar's Show
 Centre for new arcs and circles.
 
 Linework (`linework`, LW) is Revit's: an edge of a model element drawn in a line style in one plan, or hidden there. The

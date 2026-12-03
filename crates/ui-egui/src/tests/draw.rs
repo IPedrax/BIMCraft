@@ -645,6 +645,28 @@ fn a_revision_cloud_is_sketched_round_a_rectangle_or_the_points_clicked_of_the_r
 }
 
 #[test]
+fn each_separate_contour_or_open_line_makes_its_own_revision_cloud() {
+    let mut h = app(BOX);
+    press(&mut h, "Annotate");
+    press(&mut h, "Revision Cloud");
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(2000.0, 2000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(3000.0, 1000.0));
+    click(&mut h, P2(4000.0, 2000.0));
+    press(&mut h, "Line");
+    click(&mut h, P2(5000.0, 1000.0));
+    click(&mut h, P2(6000.0, 1000.0));
+    press(&mut h, "Finish Edit Mode");
+    let clouds = ids(&h, "line");
+    assert_eq!(clouds.len(), 3, "two contours and the open line, each its own cloud");
+    let closed: Vec<bool> = clouds.iter().map(|id| field(&h, *id, "closed") == json!(true)).collect();
+    assert_eq!(closed.iter().filter(|c| **c).count(), 2, "{closed:?}");
+    assert_eq!(closed.iter().filter(|c| !**c).count(), 1, "{closed:?}");
+}
+
+#[test]
 fn pick_faces_stands_a_wall_on_the_face_of_a_mass_clicked() {
     let mut h = app(r#"mass {"boundary": [[0,0],[6000,0],[6000,4000],[0,4000]], "height": 3000}"#);
     shortcut(&mut h, "WA");
