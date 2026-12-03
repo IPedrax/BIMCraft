@@ -107,6 +107,7 @@ impl Scene {
             staged: None,
             hover: None,
             error: None,
+            dragged: false,
             worker: None,
             asked: None,
         }
