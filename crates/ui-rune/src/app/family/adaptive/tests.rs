@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use bimcraft_core::adaptive::{Evaluated, Frame, Host, Operation, WorkPlane, four_point_panel};
+use bimcraft_core::family::forms::FormKind;
 use bimcraft_core::family::{CENTER_FRONT_BACK, Category, PlaneRef};
 use bimcraft_core::geom::P2;
 use bimcraft_core::ids::Id;
@@ -105,6 +106,18 @@ fn making_a_family_adaptive_is_one_step_that_undo_takes_back_and_shows_the_model
     assert!(!app.family_make_adaptive(false), "adaptive already");
     assert!(app.family_undo());
     assert!(!doc(&app).is_adaptive(), "one Undo takes it back");
+}
+
+#[test]
+fn making_a_family_adaptive_waits_for_the_sketch_open_to_be_finished_or_cancelled() {
+    let mut app = App::sample();
+    assert!(app.new_family(Category::Generic));
+    assert!(app.family_create_form(FormKind::Extrusion, false), "{:?}", app.message);
+    assert!(!app.family_make_adaptive(false));
+    assert!(doc(&app).sketching() && !doc(&app).is_adaptive(), "the sketch stays and the family is as it was");
+    assert_eq!(app.message.as_deref(), Some("Finish or cancel the sketch first."));
+    app.family_cancel_sketch();
+    assert!(app.family_make_adaptive(false), "{:?}", app.message);
 }
 
 #[test]

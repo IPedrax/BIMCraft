@@ -12,7 +12,7 @@ use crate::app::App;
 use crate::family::FamilyDoc;
 use crate::family::adaptive::{Draw, Ended, Modeller, Seen, make_adaptive, selected, work_planes};
 use crate::family::select::Pt;
-use crate::lang::tf;
+use crate::lang::{t, tf};
 use crate::select::Rubber;
 
 mod place;
@@ -31,6 +31,11 @@ impl App {
     pub fn family_make_adaptive(&mut self, four_point: bool) -> bool {
         let Some(doc) = self.families.active_doc_mut() else { return false };
         if doc.is_adaptive() {
+            return false;
+        }
+        // The window shows the sketch, which has no camera over an adaptive family's {3D}.
+        if doc.sketching() {
+            self.message = Some(t("Finish or cancel the sketch first.").to_string());
             return false;
         }
         let d = if four_point { four_point_panel() } else { Definition::default() };

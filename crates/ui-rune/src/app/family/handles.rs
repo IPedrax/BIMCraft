@@ -50,8 +50,9 @@ impl App {
         if g != Gesture::Up {
             return false;
         }
-        // A Create or Modify tool in hand (slice 6) takes the clicks: a dimension under it is not picked, a padlock does not wait.
-        if self.families.active_doc().is_some_and(|d| d.tools.hand.is_some()) {
+        // A Create or Modify tool in hand (slice 6) takes the clicks: a dimension under it is not picked, a padlock does not wait. So does a
+        // drag of the selection it has begun, even one let go back within a click of its start: its release makes or drops it.
+        if self.families.active_doc().is_some_and(|d| d.tools.hand.is_some() || d.tools.moving.is_some()) {
             return false;
         }
         let tool = self.families.active_doc().and_then(|d| d.dims.tool);

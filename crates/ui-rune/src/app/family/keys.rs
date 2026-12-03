@@ -40,17 +40,19 @@ impl App {
         }
     }
 
-    /// Escape: a sketch's shape and tool (slice 8), else a handle held, a dimension tool in hand and Align's padlock (slice 7), a drag or the
-    /// tool in hand (slice 6) and the letters of a shortcut that wait (slice 3) are given up, in that order; else what is selected is let go.
-    /// False when nothing was.
+    /// Escape: the letters of a shortcut that wait (slice 3) are dropped first, so a tool in hand is never put down under a half-typed code;
+    /// else a sketch's shape and tool (slice 8), a handle held, a dimension tool in hand and Align's padlock (slice 7), a drag or the tool
+    /// in hand (slice 6), in that order; else what is selected is let go. False when nothing was.
     pub fn family_escape(&mut self) -> bool {
+        if self.drop_typed() {
+            return true;
+        }
         // While a form is sketched, Escape is the sketch's: its shape's points, then its tool (slice 8).
         if self.family_sketching() {
-            return self.family_sketch_escape() || self.drop_typed();
+            return self.family_sketch_escape();
         }
-        // A handle held, a dimension tool in hand and Align's padlock go first (slice 7), then a drag or the tool in hand (slice 6), then the
-        // letters of a shortcut that wait (slice 3).
-        if self.family_cancel_drag() || self.family_tools_escape() || self.drop_typed() {
+        // A handle held, a dimension tool in hand and Align's padlock go first (slice 7), then a drag or the tool in hand (slice 6).
+        if self.family_cancel_drag() || self.family_tools_escape() {
             return true;
         }
         match self.families.active_doc_mut() {

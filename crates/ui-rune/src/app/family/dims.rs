@@ -139,6 +139,12 @@ impl App {
         }
     }
 
+    /// Whether the dimensions take a click at `at` (see `family_dims_click`). Its press must then select nothing: a press that selects what
+    /// lies under it lets the dimension go, and its padlock and EQ toggle are gone when the button comes up.
+    pub(super) fn family_dims_takes(&self, at: Pt) -> bool {
+        at.0.is_finite() && at.1.is_finite() && !matches!(self.dims_act(at), Act::Nothing)
+    }
+
     /// A click at `at` in the plan or elevation shown: what the dimensions take (a dimension tool's pick, Align's, a padlock, the EQ toggle,
     /// a dimension to select) is done. False when the click is none of theirs, which the view picks as usual.
     pub fn family_dims_click(&mut self, at: Pt, how: How) -> bool {

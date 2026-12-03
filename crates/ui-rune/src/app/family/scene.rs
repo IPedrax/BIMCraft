@@ -23,6 +23,9 @@ impl App {
         if let Some(doc) = self.families.active_doc_mut() {
             doc.scene.on = true;
             (doc.views.hover, doc.views.rubber) = (None, None);
+            // A tool of slice 6 or 7 works in a plan or an elevation: left in hand it would switch the {3D} handles off until Escape.
+            doc.tool_down();
+            doc.dims.drop_tools();
         }
         self.ask_family_scene();
     }
@@ -203,7 +206,6 @@ impl App {
                 self.family_tool_command(id, &code);
                 true
             }
-            Step::Run(_) => true,
             Step::Nothing => false,
         }
     }

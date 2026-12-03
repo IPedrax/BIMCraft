@@ -151,6 +151,10 @@ impl App {
 
     /// The primary button went down at `at`: on an element with no tool in hand, a drag from here moves the selection.
     pub fn family_tool_press(&mut self, at: Pt, how: How) {
+        // A padlock, the EQ toggle or a dimension under the press is slice 7's click, done as the button comes up: nothing is selected here.
+        if self.family_dims_takes(at) {
+            return;
+        }
         if let Some(doc) = self.families.active_doc_mut() {
             doc.tool_press(at, how);
         }

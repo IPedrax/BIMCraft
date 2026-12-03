@@ -561,7 +561,10 @@ reader of one slice needs to know of the others:
 - **One set of pointer hooks for each canvas.** Rune keeps only the last `on_drag`, `on_pointer_move_local` and `on_hover_change` set on an
   element. The plan and elevation canvas (`ui/family/canvas.rs`) has one closure of each: slice 7's `App::family_gesture` first (a handle, a
   grip, a padlock or a dimension tool takes the press, and only the primary button), then slice 6's tool in hand or drag of the selection
-  (`family_tool_press`, `_sweep`, `_release`), then slice 2's pick, box and pan. {3D} (`ui/family/scene.rs`) asks slice 7's
+  (`family_tool_press`, `_sweep`, `_release`), then slice 2's pick, box and pan. Slice 6's press selects what lies under it, so it
+  leaves a press alone that slice 7 will take as a click (`App::family_dims_takes`: a padlock, the EQ toggle or a dimension under it):
+  otherwise a padlock standing on a plane's trace would select the plane and the click would find its dimension no longer selected. A
+  drag of the selection that comes back within a click of its start is slice 6's release, never slice 7's click. {3D} (`ui/family/scene.rs`) asks slice 7's
   `family_scene_gesture` before the camera. A sketch (slice 8) replaces all of them on purpose, and an adaptive family's {3D} is slice 9's own
   canvas (`shown` in `ui/family/window.rs` picks the sketch, then the modelling view, then {3D}, then the plan).
 - **One tool in hand.** A Create or Modify tool (slice 6) puts a dimension tool, Align or Pivot (slice 7) down and the other way round
@@ -570,21 +573,28 @@ reader of one slice needs to know of the others:
   grips and padlocks are off while a slice 6 tool is in hand, and a click is the tool's.
 - **Keys** (`app/family/keys.rs`, `family_key`): the questions, then slice 5's dialogs, slice 4's Associate Family Parameter, slice 7's two
   dialogs (a letter typed into any of them never reaches a shortcut), then slice 9's `adaptive_key`, then Undo, Redo, Delete and Escape.
-  Undo, Redo and Delete are the sketch's while one is open. Escape gives up, in this order: the sketch's shape and tool, a handle held, a
-  dimension tool or Align's padlock, a drag or the tool in hand, the letters of a shortcut that wait, then the selection.
+  Undo, Redo and Delete are the sketch's while one is open. Escape gives up, in this order: the letters of a shortcut that wait (so a tool in
+  hand survives a half-typed code, as in slices 3, 4 and 9), the sketch's shape and tool, a handle held, a dimension tool or Align's
+  padlock, a drag or the tool in hand, then the selection.
 - **Shortcuts** (`family_type`): HH, HC, HI, IC, HR and ZF are slice 3's, RP, CM, ME, MV, CO, RO, RE, OF, MM and DM slice 6's, AL and DI
   slice 7's. They are the core table's codes for `reference_plane`, `component`, `measure`, `move`, `copy`, `rotate`, `scale_elements`,
   `offset`, `mirror` (MM and DM both: the code typed tells them apart), `align` and `dimension`. No code is taken twice. Slice 7's arms come
   before slice 6's `Target::Command` arm, which takes every other command.
 - **The ribbon is not wired to the tools yet.** Slice 4's table names a tool of a later slice by an id (`Act::Tool`) and lights it once the
   id is in `family::ribbon::WIRED` with an arm in `App::family_tool`. `WIRED` is empty, so those buttons are still greyed, and the older rows
-  of buttons slices 3 to 9 left under the ribbon are what runs the tools. Wiring them is the next change.
-- **Properties rows of an adaptive point** (slice 9 leaves them to slice 4) are not built.
-- **Height.** Over the canvas the window stacks the strip (36), the ribbon (187: tabs 36 and panels 151), the document's bar, the views bar,
-  Detail Level and Temporary Hide (36 each), the dialog rows (72), slice 6's three rows (about 146 at 1280 points wide, and 38 more
-  with a tool in hand), slice 7's bar (36), slice 8's Create rows (72, or 144 while a form is sketched) and slice 9's row (36, or 108 for
-  an adaptive family): 729 points, so a 1280 by 800 window leaves the canvas about 71 points and a 1280 by 900 one about 171 (about 99 while
-  a form is sketched or for an adaptive family). Folding the older rows into the ribbon gives it back.
+  of buttons slices 3 to 9 left under the ribbon are what runs the tools. The follow-up is to wire the ribbon (`ribbon::WIRED`) to every
+  tool and dialog of slices 3 to 9 and retire the older rows (`controls.rs`, `dialog.rs`, the tools' and the sketch's bars), so that one
+  ribbon is the only chrome. A scrolling or collapsible chrome was considered and not done: it would clip the buttons the tests tap by
+  their element's rectangle.
+- **Properties rows of an adaptive point** (slice 9 leaves them to slice 4: Constraints, Adaptive Component, Graphics and the Associate
+  "=") are not built.
+- **Height.** Over the canvas the window stacks the strip (36), the ribbon (up to 187: tabs 36 and panels 151), the document's bar, the
+  views bar and the Detail Level and Temporary Hide rows (36 each), the dialog rows (72) and, while they apply, slice 6's three rows (about
+  146 at 1280 points wide) with the tool options and prompt row (38 more with a tool in hand), slice 7's bar (36), slice 8's Create and Void
+  rows (72) with the sketch's bars (72 more while a form is sketched) and slice 9's row (36) with the adaptive bar (72 more for an adaptive
+  family): 729 points at most. That leaves a canvas about 71 points high in a 1280 by 800 window (33 with a tool in hand, none with a
+  sketch open or for an adaptive family) and about 171 at 900 (99 with a sketch open or for an adaptive family). No test is off screen at
+  these sizes, but the editor needs a taller window than that to be usable. Folding the older rows into the ribbon gives the height back.
 
 ## Risks the later slices carry
 

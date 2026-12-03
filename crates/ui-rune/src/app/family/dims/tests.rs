@@ -262,6 +262,44 @@ fn a_selected_strings_padlocks_and_eq_are_clicked_and_one_too_many_is_refused_an
     assert!(dimensions(&app).is_empty());
 }
 
+/// The canvas's press and lift with slice 6's tools merged in: the handles' and dimensions' gesture first, then the tools', then the view's.
+fn press_merged(app: &mut App, at: Pt) {
+    if !app.family_gesture(Gesture::Down, at, at, How::Replace) {
+        app.family_grab();
+        app.family_tool_press(at, How::Replace);
+    }
+}
+
+fn lift_merged(app: &mut App, at: Pt) {
+    if !app.family_gesture(Gesture::Up, at, at, How::Replace) && !app.family_tool_release(at, at, How::Replace) {
+        app.family_release(at, at, How::Replace);
+    }
+}
+
+#[test]
+fn a_padlock_standing_on_a_plane_is_clicked_through_the_tools_press_and_the_dimension_stays_selected() {
+    // Left to Right: the padlock stands on the middle, where the Center plane's trace runs, which a press of slice 6's would select.
+    let mut app = boxed(json!([{"refs": [{"plane": LEFT}, {"plane": RIGHT}], "at": [0, -1000, 0]}]));
+    let guid = dimensions(&app)[0].guid;
+    app.families.active_doc_mut().expect("a document").selection.apply(&[Picked::Dimension(guid)], How::Replace);
+    app.family_refresh();
+    let (mark, view) = {
+        let d = doc(&app);
+        (d.dims.shown.marks[0].clone(), d.views.current().expect("a view").lines.view)
+    };
+    let screen_of = |q: bimcraft_core::geom::P2| {
+        let (x, y) = view.px(q);
+        v(x, y)
+    };
+    let lock = lock_at(&mark, 0, &screen_of).expect("a padlock");
+    let at = (lock.x, lock.y);
+    press_merged(&mut app, at);
+    lift_merged(&mut app, at);
+    settle(&mut app);
+    assert_eq!(dimensions(&app)[0].locked.len(), 1, "locked: {:?}", app.message);
+    assert_eq!(doc(&app).selected_dimension(), Some(guid), "the click selected nothing else");
+}
+
 #[test]
 fn align_moves_an_extrusions_end_onto_a_plane_and_its_padlock_when_clicked_locks_them() {
     let mut app = boxed(json!([]));
