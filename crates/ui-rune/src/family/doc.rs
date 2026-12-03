@@ -74,7 +74,7 @@ impl FamilyDoc {
             scene: scene::Scene,
             props: props::Props,
             ribbon: ribbon::Ribbon,
-            dialogs: dialogs::Dialogs,
+            dialogs: dialogs::Dialogs::default(),
             tools: tools::Tools,
             dims: dims::Dims,
             handles: handles::Handles,
@@ -131,6 +131,14 @@ impl FamilyDoc {
         let Some(fields) = patch.as_object_mut() else { return Err("a change to a family is an object".to_string()) };
         fields.insert("name".into(), json!(name));
         let reply = self.scratch.execute("family", &patch)?;
+        self.tidy();
+        Ok(reply)
+    }
+
+    /// A command of the core run on the draft's session as it is given (`edit_work_plane` and the like, which name the family themselves,
+    /// and the history's `undo` a dialog takes back what it did with). A refusal changes nothing.
+    pub fn run(&mut self, command: &str, params: &Value) -> Result<Value, String> {
+        let reply = self.scratch.execute(command, params)?;
         self.tidy();
         Ok(reply)
     }

@@ -47,6 +47,14 @@ impl App {
             }
             return true;
         }
+        // With a dialog open the keys are its: Escape says no, the rest goes on to the box that has the focus.
+        if self.family_dialog_open() {
+            if matches!(key.key, Key::Escape) {
+                self.family_dialog_close();
+                return true;
+            }
+            return false;
+        }
         match (&key.key, key.mods.cmd, key.mods.shift) {
             (Key::Command('z'), true, false) => {
                 self.family_undo();

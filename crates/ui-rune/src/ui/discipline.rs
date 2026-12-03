@@ -7,13 +7,94 @@ use rune::{Color, El, FileDialogOptions, Phase, ScrollSpec, Tx, canvas, col, el,
 use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, Kit, SegmentedControl, Select, SelectAppearance, TextArea, TextInput};
 
 use crate::app::App;
-use crate::app::discipline::Open;
-use crate::discipline::{Cell, Foot, Gesture, Picture};
+use crate::discipline::{Cell, Discipline, Foot, Gesture, Picture};
 use crate::lang::t;
 use crate::paint::{Palette, rgb8};
 
+/// Whose dialog it is: the project's (`App::dialogs`) or the family document's (`FamilyDoc::dialogs`). The widget is the same; what a
+/// handler calls on `App` is not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Route {
+    Project,
+    Family,
+}
+
+impl Route {
+    fn press(self, s: &mut App, action: &str, arg: usize) -> bool {
+        match self {
+            Route::Project => s.discipline_press(action, arg),
+            Route::Family => s.family_dialog_press(action, arg),
+        }
+    }
+
+    fn toggle(self, s: &mut App, pick: usize) {
+        match self {
+            Route::Project => s.discipline_toggle(pick),
+            Route::Family => s.family_dialog_toggle(pick),
+        }
+    }
+
+    fn close_list(self, s: &mut App) {
+        match self {
+            Route::Project => s.discipline_close_list(),
+            Route::Family => s.family_dialog_close_list(),
+        }
+    }
+
+    fn choose(self, s: &mut App, pick: usize, option: usize) {
+        match self {
+            Route::Project => s.discipline_choose(pick, option),
+            Route::Family => s.family_dialog_choose(pick, option),
+        }
+    }
+
+    fn picked(self, s: &mut App, action: &str, arg: usize, path: std::path::PathBuf) -> bool {
+        match self {
+            Route::Project => s.discipline_picked(action, arg, path),
+            Route::Family => s.family_dialog_picked(action, arg, path),
+        }
+    }
+
+    fn saved(self, s: &mut App, action: &str, path: std::path::PathBuf) -> bool {
+        match self {
+            Route::Project => s.discipline_saved(action, path),
+            Route::Family => s.family_dialog_saved(action, path),
+        }
+    }
+
+    fn gesture(self, s: &mut App, id: usize, gesture: Gesture) {
+        match self {
+            Route::Project => s.discipline_gesture(id, gesture),
+            Route::Family => s.family_dialog_gesture(id, gesture),
+        }
+    }
+
+    fn edit(self, s: &mut App, i: usize) -> &mut rune::TextEdit {
+        match self {
+            Route::Project => s.dialogs.discipline_edit(i),
+            Route::Family => s.family_dialog_edit(i),
+        }
+    }
+
+    fn close(self, s: &mut App) {
+        match self {
+            Route::Project => s.close_dialogs(),
+            Route::Family => {
+                s.family_dialog_close();
+            }
+        }
+    }
+}
+
+/// A dialog to draw: what it says is on it, the list of it that is open, and whose it is.
+pub struct Shown<'a> {
+    pub dialog: &'a dyn Discipline,
+    pub open: Option<usize>,
+    pub route: Route,
+}
+
 /// A picture to scale: each patch takes a press (Shift adds to what is picked), the labels sit where the dialog said.
-fn picture(p: &Picture, k: &Kit) -> El {
+fn picture(p: &Picture, route: Route, k: &Kit) -> El {
     let pal = Palette::dark();
     let ink = rgb8(60, 60, 60);
     let mut frame = el().key("discipline-picture").w(p.width).h(p.height).fill(pal.paper);
@@ -34,7 +115,7 @@ fn picture(p: &Picture, k: &Kit) -> El {
         let patch = if q.picked { patch.border(2.0, pal.accent) } else { patch };
         frame = frame.child(patch.on_press_tx(move |s: &mut App, tx: &mut Tx| {
             let add = tx.mods().shift;
-            s.discipline_press(if add { "pick_add" } else { "pick" }, arg);
+            route.press(s, if add { "pick_add" } else { "pick" }, arg);
         }));
     }
     for (i, (x, y, words)) in p.labels.iter().enumerate() {
@@ -49,33 +130,36 @@ fn picture(p: &Picture, k: &Kit) -> El {
 }
 
 /// A box typed in.
-fn field(edit: usize, name: &str, hint: &str, width: f32, o: &Open, k: &Kit) -> El {
+fn field(edit: usize, name: &str, hint: &str, width: f32, o: &Shown, k: &Kit) -> El {
     let Some(e) = o.dialog.edit(edit) else { return el() };
+    let route = o.route;
     TextInput::new(e)
         .label(name.to_string())
         .placeholder(hint.to_string())
         .width(Some(width))
-        .on_edit(move |s: &mut App| s.dialogs.discipline_edit(edit))
+        .on_edit(move |s: &mut App| route.edit(s, edit))
         .build(k)
         .key(format!("discipline-edit-{edit}"))
 }
 
 /// A box of several lines.
-fn area(edit: usize, name: &str, hint: &str, width: f32, rows: usize, o: &Open, k: &Kit) -> El {
+fn area(edit: usize, name: &str, hint: &str, width: f32, rows: usize, o: &Shown, k: &Kit) -> El {
     let Some(e) = o.dialog.edit(edit) else { return el() };
+    let route = o.route;
     TextArea::new(e)
         .label(name.to_string())
         .placeholder(hint.to_string())
         .width(Some(width))
         .rows(rows)
-        .on_edit(move |s: &mut App| s.dialogs.discipline_edit(edit))
+        .on_edit(move |s: &mut App| route.edit(s, edit))
         .build(k)
         .key(format!("discipline-area-{edit}"))
 }
 
 /// A list to choose from, its choices opened over the dialog when it is the one open.
-fn pick(i: usize, width: f32, o: &Open, k: &Kit, layer: &mut Vec<El>) -> El {
+fn pick(i: usize, width: f32, o: &Shown, k: &Kit, layer: &mut Vec<El>) -> El {
     let Some(choice) = o.dialog.choice(i) else { return el() };
+    let route = o.route;
     let current = choice.current.and_then(|c| choice.options.get(c)).map(String::as_str);
     let options = choice.options.clone();
     Select::new(format!("discipline-pick-{i}"), &choice.options)
@@ -84,17 +168,18 @@ fn pick(i: usize, width: f32, o: &Open, k: &Kit, layer: &mut Vec<El>) -> El {
         .appearance(SelectAppearance::Field)
         .width(width)
         .open(o.open == Some(i))
-        .on_toggle(move |s: &mut App| s.discipline_toggle(i))
-        .on_close(|s: &mut App| s.discipline_close_list())
+        .on_toggle(move |s: &mut App| route.toggle(s, i))
+        .on_close(move |s: &mut App| route.close_list(s))
         .on_choose(move |s: &mut App, picked: &str, _: &mut Tx| {
             if let Some(option) = options.iter().position(|name| name == picked) {
-                s.discipline_choose(i, option);
+                route.choose(s, i, option);
             }
         })
         .build(k, layer)
 }
 
-fn cell(c: &Cell, o: &Open, k: &Kit, layer: &mut Vec<El>) -> El {
+fn cell(c: &Cell, o: &Shown, k: &Kit, layer: &mut Vec<El>) -> El {
+    let route = o.route;
     match c {
         Cell::Text { text: words, strong, width } => {
             let color = if *strong { k.c.text_base } else { k.c.text_muted };
@@ -108,7 +193,7 @@ fn cell(c: &Cell, o: &Open, k: &Kit, layer: &mut Vec<El>) -> El {
             Button::new(label.clone())
                 .disabled(!*on)
                 .on_press(move |s: &mut App| {
-                    s.discipline_press(action, arg);
+                    route.press(s, action, arg);
                 })
                 .build(k)
                 .key(format!("discipline-{action}-{arg}"))
@@ -122,7 +207,7 @@ fn cell(c: &Cell, o: &Open, k: &Kit, layer: &mut Vec<El>) -> El {
                     let options = if kinds.is_empty() { options } else { options.filter(t("Files of this kind"), kinds) };
                     tx.open_file(options, move |s: &mut App, answer, _| match answer {
                         Ok(Some(path)) => {
-                            s.discipline_picked(action, arg, path);
+                            route.picked(s, action, arg, path);
                         }
                         Ok(None) => {}
                         Err(why) => s.message = Some(why.to_string()),
@@ -148,17 +233,17 @@ fn cell(c: &Cell, o: &Open, k: &Kit, layer: &mut Vec<El>) -> El {
                     Phase::Move => Gesture::Move { x: d.x, y: d.y, dx: d.dx, dy: d.dy },
                     _ => Gesture::Up { x: d.x, y: d.y, dx: d.dx, dy: d.dy, cancelled: d.cancelled() },
                 };
-                s.discipline_gesture(id, g);
+                route.gesture(s, id, g);
             })
             .on_wheel(move |s: &mut App, e, _| {
-                s.discipline_gesture(id, Gesture::Wheel { x: e.x, y: e.y, dy: e.dy * 0.002 });
+                route.gesture(s, id, Gesture::Wheel { x: e.x, y: e.y, dy: e.dy * 0.002 });
                 true
             })
         }
         Cell::Check { action, arg, label, on, enabled } => {
             let (action, arg) = (*action, *arg);
             let check = Checkbox::new(*on).label(label.clone()).disabled(!*enabled).on_toggle(move |s: &mut App| {
-                s.discipline_press(action, arg);
+                route.press(s, action, arg);
             });
             check.build(k).key(format!("discipline-{action}-{arg}"))
         }
@@ -166,13 +251,13 @@ fn cell(c: &Cell, o: &Open, k: &Kit, layer: &mut Vec<El>) -> El {
 }
 
 /// A button of the foot. One that asks for a file opens the system's dialog first and tells the dialog where.
-fn foot(f: &Foot, k: &Kit) -> El {
+fn foot(f: &Foot, route: Route, k: &Kit) -> El {
     let (action, label, file, filters) = (f.action, f.label.clone(), f.file, f.filters);
     let b = Button::new(label.clone()).disabled(!f.on);
     let b = if f.primary { b.variant(ButtonVariant::Submit) } else { b };
     let b = match file {
         None => b.on_press(move |s: &mut App| {
-            s.discipline_press(action, 0);
+            route.press(s, action, 0);
         }),
         Some(name) => b.on_press_tx(move |_: &mut App, tx: &mut Tx| {
             let mut options = FileDialogOptions { title: label.clone(), file_name: Some(name.to_string()), ..Default::default() };
@@ -181,7 +266,7 @@ fn foot(f: &Foot, k: &Kit) -> El {
             }
             tx.save_file(options, move |s: &mut App, answer, _| match answer {
                 Ok(Some(path)) => {
-                    s.discipline_saved(action, path);
+                    route.saved(s, action, path);
                 }
                 Ok(None) => {}
                 Err(why) => s.message = Some(why.to_string()),
@@ -191,18 +276,23 @@ fn foot(f: &Foot, k: &Kit) -> El {
     b.build(k).key(format!("discipline-foot-{action}"))
 }
 
-/// The dialog's scrim and panel, when one is open.
+/// The project's dialog's scrim and panel, when one is open.
 pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let Some(o) = &s.dialogs.discipline else { return };
-    let d = &*o.dialog;
+    shown(&Shown { dialog: &*o.dialog, open: o.open, route: Route::Project }, k, layer);
+}
+
+/// A dialog's scrim and panel, the project's or a document's.
+pub fn shown(o: &Shown, k: &Kit, layer: &mut Vec<El>) {
+    let (d, route) = (o.dialog, o.route);
     let mut body = col().key("discipline-body").w_full().padding(16.0).gap(10.0);
     let tabs = d.tabs();
     if !tabs.is_empty() {
         body = body.child(
             SegmentedControl::new(&tabs, Some(d.tab()))
                 .fit()
-                .on_pick(|s: &mut App, i: usize, _: &mut Tx| {
-                    s.discipline_press("tab", i);
+                .on_pick(move |s: &mut App, i: usize, _: &mut Tx| {
+                    route.press(s, "tab", i);
                 })
                 .build(k)
                 .key("discipline-tabs"),
@@ -213,7 +303,7 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         body = body.child(text(about).font(k.ty.caption()).color(k.c.text_muted).wrap().w_full());
     }
     if let Some(pic) = d.picture() {
-        body = body.child(picture(&pic, k));
+        body = body.child(picture(&pic, route, k));
     }
     for (si, section) in d.sections().iter().enumerate() {
         if !section.title.is_empty() {
@@ -233,13 +323,13 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     if let Some(why) = d.error() {
         status = status.child(text(why.to_string()).key("discipline-error").font(k.ty.ui).color(k.c.danger.fg).wrap().w_full());
     }
-    let feet: Vec<El> = d.foot().iter().map(|f| foot(f, k)).collect();
+    let feet: Vec<El> = d.foot().iter().map(|f| foot(f, route, k)).collect();
     let footer = row().key("discipline-footer").w_full().padding(16.0).gap(8.0).justify_end().children(feet);
     Dialog::new("discipline", d.title())
         .width(d.width())
         .fit()
         .open(true)
-        .on_close(|s: &mut App| s.close_dialogs())
+        .on_close(move |s: &mut App| route.close(s))
         .child(body.shrink().min_h(0.0).scroll(ScrollSpec::default()))
         .child(status)
         .child(footer)

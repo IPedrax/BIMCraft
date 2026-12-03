@@ -257,3 +257,62 @@ fn the_views_bar_has_a_button_for_each_view_and_zoom_to_fit_fits_afresh() {
     tap(&mut rt, "family-view-1");
     assert_eq!(rt.state.families.active_doc().map(|d| d.views.shown), Some(Which::Ceiling));
 }
+
+const DIALOGS_CABINET: &str = r#"{"name": "Cabinet", "category": "generic", "parameters": [{"name": "Width", "value": 1000}, {"name": "Depth", "value": 600}], "types": {"A": {}, "B": {"Width": 600}}, "forms": [{"profile": [[0, 0], ["Width", 0], ["Width", "Depth"], [0, "Depth"]], "to": 500}]}"#;
+
+/// The project with a Cabinet family and its document open.
+fn cabinet(rt: &mut Runtime<App>) {
+    rt.update(|s, _| {
+        let definition: serde_json::Value = serde_json::from_str(DIALOGS_CABINET).expect("JSON");
+        assert!(s.session.execute("family", &definition).is_ok());
+        assert!(s.edit_family("Cabinet"));
+    });
+    frames(rt);
+}
+
+#[test]
+fn the_dialogs_bar_opens_family_types_over_the_window_and_its_buttons_answer() {
+    let mut rt = window();
+    cabinet(&mut rt);
+    assert!(rt.find("family-dialog-types").is_some() && rt.find("family-dialog-category").is_some());
+    assert!(rt.find("discipline-foot-ok").is_none());
+    tap(&mut rt, "family-dialog-types");
+    assert!(rt.state.family_dialog_open());
+    assert!(
+        rt.find("discipline-foot-ok").is_some()
+            && rt.find("discipline-foot-cancel").is_some()
+            && rt.find("discipline-foot-apply").is_some()
+    );
+    assert!(rt.find("discipline-new_type-0").is_some() && rt.find("discipline-new_param-0").is_some(), "the table's buttons are there");
+    // A value typed in a box, then OK: the draft has it and the dialog is gone.
+    let width = rt.state.families.active_doc().and_then(|d| d.dialogs.open.as_ref()).map(|o| {
+        o.dialog.sections().into_iter().flat_map(|s| s.rows).flatten().find_map(|c| match c {
+            crate::discipline::Cell::Field { edit, name, .. } if name == "Parameter Value Depth" => Some(edit),
+            _ => None,
+        })
+    });
+    let Some(Some(depth)) = width else { panic!("a box for Depth's value") };
+    assert!(rt.find(&format!("discipline-edit-{depth}")).is_some());
+    rt.update(move |s, _| {
+        s.family_dialog_edit(depth).replace_text("450".to_string());
+    });
+    tap(&mut rt, "discipline-foot-ok");
+    assert!(!rt.state.family_dialog_open() && rt.find("discipline-foot-ok").is_none());
+    let value =
+        rt.state.families.active_doc().and_then(|d| d.family().and_then(|f| f.types.get("A").and_then(|t| t.get("Depth")).cloned()));
+    assert_eq!(value, Some(json!(450.0)));
+}
+
+#[test]
+fn escape_closes_a_family_dialog_and_the_document_keeps_its_keys_after() {
+    let mut rt = window();
+    cabinet(&mut rt);
+    tap(&mut rt, "family-dialog-category");
+    assert!(rt.state.family_dialog_open());
+    press(&mut rt, Key::Escape, Mods::default());
+    assert!(!rt.state.family_dialog_open() && rt.find("discipline-foot-ok").is_none());
+    tap(&mut rt, "family-dialog-types");
+    tap(&mut rt, "discipline-foot-cancel");
+    assert!(!rt.state.family_dialog_open());
+    assert!(rt.find("family-root").is_some(), "the document is still the window");
+}

@@ -11,11 +11,11 @@ use crate::family::views::label;
 use crate::family::{DocId, FamilyDoc};
 use crate::lang::t;
 
-use super::{ask, canvas, panel};
+use super::{ask, canvas, dialog, panel};
 
 const HEIGHT: f32 = 36.0;
 
-fn button(key: String, label: String, lit: bool, th: &Theme, on_press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
+pub(super) fn button(key: String, label: String, lit: bool, th: &Theme, on_press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
     let label_key = format!("{key}-label");
     el().key(key)
         .role("button")
@@ -146,7 +146,9 @@ pub fn view(s: &App) -> El {
     let th = tok::theme(s.dark());
     let Some(doc) = s.families.active_doc() else { return col().key("family-root").w_full().h_full().fill(th.bg) };
     let mut dialogs = Vec::new();
-    ask::layers(s, &Kit::neutral(s.dark()), &mut dialogs);
+    let kit = Kit::neutral(s.dark());
+    ask::layers(s, &kit, &mut dialogs);
+    dialog::layers(s, &kit, &mut dialogs);
     col()
         .key("family-root")
         .w_full()
@@ -155,13 +157,14 @@ pub fn view(s: &App) -> El {
         .child(strip(s, &th))
         .child(bar(doc, &th))
         .child(views_bar(doc, &th))
+        .child(dialog::bar(&th))
         .child(row().grow(1.0).min_h(0.0).child(canvas::canvas(doc, &th)).child(panel::panel(doc, &th)))
         .children(dialogs)
 }
 
 /// A key while a family document is the window's: Ctrl+S saves (Ctrl+Shift+S asks where), the rest is the document's (`App::family_key`).
 pub fn on_key(s: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
-    let asking = s.families.asking.is_some() || s.families.closing.is_some();
+    let asking = s.families.asking.is_some() || s.families.closing.is_some() || s.family_dialog_open();
     if key.mods.cmd && matches!(key.key, Key::Command('s')) && !asking {
         if let Some(id) = s.families.active {
             if key.mods.shift { save_as(s, tx, id) } else { save(s, tx, id) }
