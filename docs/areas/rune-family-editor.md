@@ -209,6 +209,66 @@ inside the dialog, which stays open. A dialog starts from a copy of the draft's 
   (the project's Undo is the project's tab's).
 - Select Previous, and the status bar's Select Elements by Face and Drag Elements on Selection toggles.
 
+## Slice 6: the Create and Modify tools
+
+Built on slice 5's branch, in `family/tools/`, `app/family/tools.rs` and `ui/family/tools.rs`. A document keeps one `family::tools::Tools`
+(slice 1's empty stub, filled): the tool in hand (`Hand`: a Modify tool with the points clicked so far, Reference Plane or Reference Line with
+its first click, Measure with its ruler, Component with its nested family and type, a Paste following the pointer), the Options Bar's
+switches (`Options`) and boxes (Rotate's angle, Scale's factor, Offset's distance), what Copy last took (`Held`, with the text it left for
+the system clipboard) and the press or drag now held.
+
+- **How an edit is made.** Egui's tools change its draft's text fields; here the draft is a `Session`, so each tool works out the family as it
+  would be, with the core's help, and `edit::put` makes the draft that family in one `family` command (`definition` with `overwrite:
+  version_and_values`: parts that have an id and a GUID keep them). One command is one step of the document's history, and the core's own checks
+  refuse a family that would not build, in its words, leaving the draft as it was. `edit::shift` (a move, or copies moved: `Family::copies`
+  then `move_by`, the edits it solves applied to the lists by `apply_edits`, a nested instance, symbol, connector and dimension's line placed
+  again, a number that is a formula refusing the move), `transform` (`Family::transformed`: Rotate, Mirror and Scale, with copies) and `paste`
+  are pure functions of a `Family`. A copy goes right after its original in the forms (so a void cuts what its original cuts), the rest at the
+  end; a refusal names the original, never its copy. A trap: a part with no id and a nil GUID at the place of an old one takes the old one's id
+  (`keep_parts`), so every copy carries a fresh GUID (the core makes them).
+- **Create** (`create.rs`, `make.rs`): Reference Plane (RP) and Reference Line by two clicks (Shift keeps it square; the line lies on the work
+  plane Work Plane > Set gave the document, else the view's own: Ref. Level in plan, the Center plane an elevation faces), each selected
+  when made and the tool going on until Escape; Symbolic Line, Symbolic Arc, Text and Dot and a connector of each of the five kinds made at the
+  origin and selected (their numbers are Properties', slice 4); Load Family (`family {nest}` of a file, the core's refusal said in the
+  strip), and Component (CM), which places the nested family and type in hand by one click on the work plane.
+- **Modify** (`modify.rs`, `click.rs`): Move, Copy (with Multiple), Rotate (two clicks, Place Centre, or an angle typed in the box and Enter),
+  Mirror - Pick Axis (a plane's trace, a reference line or a form's edge under the pointer) and Draw Axis, Scale (Graphical: three clicks;
+  Numerical: the typed factor) and Offset (the typed distance toward the side clicked, a copy at first). Their points land on the references
+  near them (`snap_to`), each tool is a state machine from the clicks to a `Next` (the next state, or the edit it asks for), and what cannot
+  be done says why (`blocked`, `Said`). A tool starts again when another view is shown or the selection changes otherwise than by what the
+  tool did. Only what the view shows is taken (a form Temporary Hide hides stays).
+- **The drag** (`click.rs`): the canvas hands the primary button to the tools first (`family_tool_press`, `_sweep`, `_release`, true when
+  taken). With a tool in hand a click is the tool's and no box is dragged out; with none, a press on an element selects it (alone, or added
+  with Ctrl) and a drag past a click moves the selection, with Ctrl held as the button comes up copies it, drawn as ghosts of what is
+  selected while it goes; Escape or a cancelled press gives it up, everything as it was. A press on nothing is still a box.
+- **Clipboard** (`clip.rs`): Ctrl+C, Ctrl+X and Ctrl+V and the Clipboard row (Copy, Cut, Paste from Clipboard, Aligned to Same Place, Aligned
+  to Current View for dimensions copied alone). The core's `Clip` is held in the document with a copy GUID that its text on the system
+  clipboard carries, so a copy made in another window, or a project's, is refused naming where it came from. Paste following the pointer puts
+  the copies' middle where the click is; its preview is a box round them.
+- **Measure** (`measure.rs`, ME): a ruler by two snapped clicks, read in the strip and beside the ruler (length, angle, across and up), which
+  stays on show until the next first click or Escape; no step of the history.
+- **Keys** (`app/family/tools.rs`): RP, CM, ME, MV, CO, RO, RE and OF are the core commands' two letters, MM and DM both the core's `mirror`
+  (told apart by what was typed); Escape lets the drag, the points clicked and the tool go in that order.
+
+How it is tested: `family/tools/tests.rs` drives the pure functions on a table of two boxes of numbers (each tool's family, one undo step,
+the refusals, the state machines, Measure, what Create makes, the clipboard and its text); `app/family/tools/tests.rs` makes a plan on its
+thread and clicks, presses and drags in it as the canvas hands them over; `ui/family/tools/tests.rs` runs Rune's `Runtime` over the real
+window (the rows, the Options Bar, a drag from the piece, Ctrl+C and Ctrl+V through Rune's memory clipboard).
+
+### Not in slice 6
+
+- The Modify tools in {3D} (egui works there on the view's work plane), the sketch's tools (Trim/Extend, Split, a sketch's own Move, Rotate
+  and Mirror: slice 8), and Create Similar.
+- "Constraints are not satisfied" as a dialog with Remove Constraints (slice 7): the core's words are said in the strip, and nothing is done.
+  A lone reference plane's own drag through a label that gives its parameter the new length (slice 7's handles): a drag here is a move, which
+  a label refuses. `apply_edits` applies what a move solves (planes, ends, sketch points, reference lines, arcs), not Align's edits.
+- "Family Already Exists" and "Shared Family Already Loaded" for a nested family (Load Family says the core's refusal), the nested family's
+  Edit Family and Delete in the browser and a nested instance's Properties (slice 4), Aligned to Selected Views, and the tools' use of
+  Snaps' angle increment (Rotate's angle is exact).
+- A paste's preview as the copies' outlines (a box round them instead), Select Elements by Face and Drag Elements on Selection as toggles
+  (the drag is on, the face is on), and connectors, dimensions and symbols as things a click or a drag can pick in the views (slice 7 draws
+  their marks; a selection made in Properties or the browser moves and copies all the same).
+
 ## Risks the later slices carry
 
 - **Shared files.** Other sessions edit `app.rs`, `app/*.rs`, `discipline.rs` and `ui/mod.rs`; slice 1 touches them in a few fixed places

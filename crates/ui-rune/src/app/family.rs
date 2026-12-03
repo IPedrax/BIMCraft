@@ -12,6 +12,7 @@ mod keys;
 mod load;
 mod open;
 mod scene;
+mod tools;
 mod views;
 
 #[cfg(test)]
