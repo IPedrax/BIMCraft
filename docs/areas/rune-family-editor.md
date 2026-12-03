@@ -553,6 +553,39 @@ the window around them.
   that is already open included (`edit_selected_family` remembers it after `edit_family`).
 - The modeller's tool, selection, camera and work plane belong to the document and are neither saved nor history.
 
+## The slices together
+
+Slices 4 and 6 to 9 were written in parallel from the same base, so the places they share were reconciled when they were merged. What a
+reader of one slice needs to know of the others:
+
+- **One set of pointer hooks for each canvas.** Rune keeps only the last `on_drag`, `on_pointer_move_local` and `on_hover_change` set on an
+  element. The plan and elevation canvas (`ui/family/canvas.rs`) has one closure of each: slice 7's `App::family_gesture` first (a handle, a
+  grip, a padlock or a dimension tool takes the press, and only the primary button), then slice 6's tool in hand or drag of the selection
+  (`family_tool_press`, `_sweep`, `_release`), then slice 2's pick, box and pan. {3D} (`ui/family/scene.rs`) asks slice 7's
+  `family_scene_gesture` before the camera. A sketch (slice 8) replaces all of them on purpose, and an adaptive family's {3D} is slice 9's own
+  canvas (`shown` in `ui/family/window.rs` picks the sketch, then the modelling view, then {3D}, then the plan).
+- **One tool in hand.** A Create or Modify tool (slice 6) puts a dimension tool, Align or Pivot (slice 7) down and the other way round
+  (`FamilyDoc::tool_down`, `Dims::drop_tools`); starting a sketch puts both down, and while a form is sketched slice 6's tools and paste
+  refuse ("Finish or cancel the sketch first."), slice 7's tools do not start, and DI is the sketch's own Aligned Dimension. Shape handles,
+  grips and padlocks are off while a slice 6 tool is in hand, and a click is the tool's.
+- **Keys** (`app/family/keys.rs`, `family_key`): the questions, then slice 5's dialogs, slice 4's Associate Family Parameter, slice 7's two
+  dialogs (a letter typed into any of them never reaches a shortcut), then slice 9's `adaptive_key`, then Undo, Redo, Delete and Escape.
+  Undo, Redo and Delete are the sketch's while one is open. Escape gives up, in this order: the sketch's shape and tool, a handle held, a
+  dimension tool or Align's padlock, a drag or the tool in hand, the letters of a shortcut that wait, then the selection.
+- **Shortcuts** (`family_type`): HH, HC, HI, IC, HR and ZF are slice 3's, RP, CM, ME, MV, CO, RO, RE, OF, MM and DM slice 6's, AL and DI
+  slice 7's. They are the core table's codes for `reference_plane`, `component`, `measure`, `move`, `copy`, `rotate`, `scale_elements`,
+  `offset`, `mirror` (MM and DM both: the code typed tells them apart), `align` and `dimension`. No code is taken twice. Slice 7's arms come
+  before slice 6's `Target::Command` arm, which takes every other command.
+- **The ribbon is not wired to the tools yet.** Slice 4's table names a tool of a later slice by an id (`Act::Tool`) and lights it once the
+  id is in `family::ribbon::WIRED` with an arm in `App::family_tool`. `WIRED` is empty, so those buttons are still greyed, and the older rows
+  of buttons slices 3 to 9 left under the ribbon are what runs the tools. Wiring them is the next change.
+- **Properties rows of an adaptive point** (slice 9 leaves them to slice 4) are not built.
+- **Height.** Over the canvas the window stacks the strip (36), the ribbon (187: tabs 36 and panels 151), the document's bar, the views bar,
+  Detail Level and Temporary Hide (36 each), the dialog rows (72), slice 6's three rows (about 146 at 1280 points wide, and 38 more
+  with a tool in hand), slice 7's bar (36), slice 8's Create rows (72, or 144 while a form is sketched) and slice 9's row (36, or 108 for
+  an adaptive family): 729 points, so a 1280 by 800 window leaves the canvas about 71 points and a 1280 by 900 one about 171 (about 99 while
+  a form is sketched or for an adaptive family). Folding the older rows into the ribbon gives it back.
+
 ## Risks the later slices carry
 
 - **Shared files.** Other sessions edit `app.rs`, `app/*.rs`, `discipline.rs` and `ui/mod.rs`; slice 1 touches them in a few fixed places

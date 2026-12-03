@@ -30,7 +30,7 @@ pub struct FamilyDoc {
     scratch: Session,
     /// The draft as it was when it was opened or last saved or loaded: it has unsaved changes when the session's is another.
     saved: Arc<Model>,
-    // One for each later slice, empty until it fills its own (the lanes share no file).
+    // One for each later slice, empty in slice 1 and filled by its own (the lanes share no file).
     pub views: views::Views,
     pub scene: scene::Scene,
     pub props: props::Props,

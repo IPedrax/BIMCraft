@@ -159,8 +159,9 @@ impl App {
     }
 
     /// A plain letter or digit typed over the family window: true when it belongs to a shortcut (it waits for the next letter, or it ran
-    /// one), so the window's own keys leave it. HH, HC, HI, IC and HR are the document's Temporary Hide/Isolate, and ZF Zoom to Fit; the
-    /// project's other shortcuts do nothing here.
+    /// one), so the window's own keys leave it. HH, HC, HI, IC and HR are the document's Temporary Hide/Isolate, and ZF Zoom to Fit; RP, CM,
+    /// ME, MV, CO, RO, RE, OF, MM and DM start slice 6's tools, AL and DI slice 7's (DI is the sketch's Aligned Dimension while a form is
+    /// sketched); the project's other shortcuts do nothing here.
     pub fn family_type(&mut self, c: char) -> bool {
         // What was waiting and this letter: the code that ran, which tells MM from DM (the core's table gives both to `mirror`).
         let code = format!("{}{}", self.letters.text(), c.to_ascii_uppercase());

@@ -1,6 +1,7 @@
 //! The family document's own keys, while it is the window's: Ctrl+Z and Ctrl+Y or Ctrl+Shift+Z undo and redo its own history (never the
 //! project's), Delete deletes what is selected, Escape gives up what is in hand (`family_escape`), then lets the selection go. A plain letter
-//! is a shortcut's (HH, HC, HI, IC, HR, ZF: `scene.rs`). With a question open the keys are its: Escape says no. Ctrl+S needs the window's
+//! is a shortcut's (`scene.rs`: HH, HC, HI, IC, HR and ZF are slice 3's, RP, CM, ME, MV, CO, RO, RE, OF, MM and DM slice 6's, AL and DI slice
+//! 7's). With a question or a dialog open the keys are its: Escape says no, and a letter is never a shortcut's. Ctrl+S needs the window's
 //! file dialog, so it is `ui/family/window.rs`'s.
 
 use rune::{Key, KeyEvent};
