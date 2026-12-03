@@ -48,6 +48,14 @@ impl App {
             }
             return true;
         }
+        // Associate Family Parameter (a row's "=") is open: Escape says no, the rest goes on to the box that has the focus.
+        if self.family_assoc_active() {
+            if matches!(key.key, Key::Escape) {
+                self.family_assoc_cancel();
+                return true;
+            }
+            return false;
+        }
         // A project dialog opened from Manage is over the window: Escape closes it.
         if self.dialogs.any() {
             if matches!(key.key, Key::Escape) {

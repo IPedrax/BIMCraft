@@ -11,6 +11,8 @@ mod dialog;
 mod keys;
 mod load;
 mod open;
+mod props;
+mod ribbon;
 mod scene;
 mod views;
 
@@ -35,6 +37,7 @@ impl App {
         if busy {
             tx.wake_after(std::time::Duration::from_millis(16));
         }
-        took
+        // Slice 4: the Properties panel and the ribbon's contextual tab follow the draft and the selection.
+        took | self.sync_family_props()
     }
 }

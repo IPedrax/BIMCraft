@@ -209,6 +209,70 @@ inside the dialog, which stays open. A dialog starts from a copy of the draft's 
   (the project's Undo is the project's tab's).
 - Select Previous, and the status bar's Select Elements by Face and Drag Elements on Selection toggles.
 
+## Slice 4: Properties, the browser and the ribbon
+
+Built on the branch of slices 1, 2, 3 and 5, in files of its own (`family/props.rs` and `props/`, `family/ribbon.rs`, `app/family/props.rs`
+and `ribbon.rs`, `ui/family/panel.rs` and `panel/`). The palette is data, as slice 5's dialogs are: a `family::props::Panel` is made from the
+document (what is selected alone says which rows it has), the window draws it, and an edit of a row is one `family` command on the draft, so the
+document's own Undo takes it back. Rune's fields commit on Enter, so none of egui's text drafts (`FormText`, `SymbolText`, `ConnectorText`) is needed.
+
+- **Rows** (`Row`: a label, its text, an `Editor` and the "=" it may have). Nothing selected: the family's own, Identity Data (name, category) and
+  Other (Work Plane-Based, Always Vertical, Cut with Voids When Loaded, Shared, Room Calculation Point and its X, Y, Z, Enable Cutting in Views
+  with By Category, OmniClass Number and Title, Default Elevation), each a `rename` or an `options` patch (`own.rs`). A form: Constraints
+  (Extrusion End and Start with "=", a revolve's angles, a blend's two ends, a sweep's path and profiles, Depth, Work Plane), Graphics (Visible
+  with "=", Visibility/Graphics Overrides: Edit... opens slice 5's Visibility Settings), Materials and Finishes (Material with "="), Identity Data
+  (Solid/Void, and what a door's or a window's void cuts); a number a dimension sets is shown and takes no typing (`form.rs`). A symbol (its
+  points, or centre, radius, angles, text and align, each number with "=", Visible, Subcategory, Detail Levels), a reference plane (its name,
+  Defines Origin), a reference line and a dimension (read only), a connector (what it carries, where it is and faces, its electrical data)
+  and a nested instance (its type, X, Y, Offset, Angle and Visible with "=", and its family's own parameters under their groups). Several selected
+  show only how many. A row that is a formula shows what it comes to and takes no typing; a number is typed in the project's units.
+- **Associate Family Parameter** (`associate.rs`, `ui/family/panel/associate.rs`). A row's "=" opens a dialog listing the family's parameters of the
+  kind the row holds, `<None>` and New Parameter (a name, and Type or Instance). OK ties the row to the one chosen, or unties it, the row keeping
+  what it came to. A new parameter and the tie go in one `family` command (`parameter` and the part's patch together), so one Undo takes both.
+- **The browser** (`browser.rs`, `ui/family/panel/browser.rs`). The forms, symbols, connectors and nested components, one row each; a click selects
+  the part, so Properties show it. For what is selected alone: Move Up and Move Down for a form, and Delete. Moving is a whole `forms` replace with
+  each form's id and GUID in its new order: `keep_parts` leaves what already has them, so every GUID stays with its form (and the dimensions that
+  measure to it); the selection follows the form (`moving_a_form_keeps_every_guid_with_its_form...` in `props/tests.rs` shows it).
+- **The ribbon** (`family/ribbon.rs`, `ui/family/panel/tabs.rs`). Revit's tabs as a table: Create, Insert, Annotate, View, Manage, Modify, and the
+  contextual tab named for what is selected (`Modify | Extrusion`, `Modify | Void Extrusion`, `Modify | Multi-Select`, ...), which comes up when
+  the selection makes it and goes back to the tab it came from when the selection goes, unless another tab was clicked meanwhile (`Ribbon::follow`).
+  A tab is its panels, a panel its buttons, a button one `Act`. Live: Modify (lets go), Properties (shows or hides the column), Family Category
+  and Parameters and Family Types, Work Plane > Set and Edit Work Plane, Visibility Settings, Filter, Purge Unused, Select by ID, IDs of
+  Selection, Object Styles, Materials and Project Units (Manage), Save Family, Add to Favorites, Load into Project (and Close) and Delete. A tool of
+  a later slice (Forms, Component, Reference Plane and Line, Dimension, connectors, symbols, Clipboard, Align, Move, Measure, Make Adaptive...) is
+  in the table, greyed: the slice that builds it adds its id to `ribbon::WIRED` and an arm to `App::family_tool`, and its button lights. What
+  Revit has and BIMCraft has not (Level, Model Text, Import CAD, Thin Lines...) is greyed for good, as egui's is.
+- **On `App`** (`app/family/props.rs`, `ribbon.rs`). `sync_family_props`, which `poll_families` calls every frame, makes the panel and the box of each
+  of its text rows again when the draft, the selection, the type previewed or the project changed (a box whose row shows what it showed keeps what
+  was typed), and the ribbon's contextual tab follows. The handlers are plain methods (`family_prop_commit`, `_check`, `_choose`, `family_assoc_*`,
+  `family_browse*`, `family_act`) that the window's elements call. A refusal (the core's words, or that an edit is for what is no longer
+  selected) is said in the palette and the status bar and changes nothing. While Associate Family Parameter is open, Escape is its own (first the
+  New Parameter page, then the dialog).
+- **In the window** (`ui/family/window.rs`). The ribbon sits under the strip; the column to the right holds Properties (a heading, then groups that fold),
+  the browser (its own scroll) and, at the foot, the summary slice 1's placeholder drew (name, forms, symbols, parameters, types, selected, file), kept
+  so what already reads it still finds its keys. Slice 3's and slice 5's rows of buttons are where they were.
+- **Tests.** Pure: `family/props/tests.rs` (every selection's rows, each kind of edit and its patch, hostile text refused with the draft as it was,
+  Associate Family Parameter including a new parameter undone with its tie, the browser's lists, moves and deletes, `Props::sync`) and
+  `family/ribbon/tests.rs` (the contextual names, `follow`, the panels of each tab, which buttons are lit). On `App`: `app/family/props/tests.rs`.
+  On the window: `ui/family/panel/tests.rs` (`Runtime`: the ribbon and rows are there, a tab's panels, a dialog from a button, the contextual tab,
+  the browser's buttons and the GUIDs, an "=" and `<None>`, a box typed in).
+
+### Not in slice 4
+
+- The Options Bar: egui's Depth is a Constraints row here. The contextual tab of a tool in hand (`Modify | Place Reference Plane`, `Place Lines`, ...) is
+  the slice's that makes the tool, as is the dimension's Label (egui's Options Bar) and a reference line's or plane's Pivot (slice 7).
+- The browser's right-click menu is buttons under its lists (Select is a click), and has no Edit Extrusion (slice 8) or Edit Family on a component.
+  The Project Browser's Views group is slice 2's strip of buttons. Delete in the browser takes a connector or a nested instance, which the
+  document's Delete key does not yet.
+- A form's note that its dimensions and locks set it for the type previewed (egui's `held_forms`): a driven End or Start is greyed with no words.
+  A symbol's number is typed as a number (egui's box also took a formula; "=" ties it to a parameter), a line's points are one box (`x, y; x, y`,
+  a new line parts them too), where egui's is a box of lines.
+- Defines Origin on a datum (egui ticks it in its draft; the core's `ref_plane` patch refuses a datum, so a datum shows it read only and a plane
+  gives it back by unticking the other). Adaptive families' rows and panels (slice 9), and the Create tab's panels for them.
+- Properties for a form being sketched (slice 8), and the palette docked or floating: the column is fixed at the project's width.
+- Not checked in a window: how the ribbon and the rows look at 800 points high (the strip, the ribbon and slice 3's and slice 5's rows leave the
+  canvas little), or against a card. Nothing here compiled when it was written: CI is the first compiler.
+
 ## Risks the later slices carry
 
 - **Shared files.** Other sessions edit `app.rs`, `app/*.rs`, `discipline.rs` and `ui/mod.rs`; slice 1 touches them in a few fixed places

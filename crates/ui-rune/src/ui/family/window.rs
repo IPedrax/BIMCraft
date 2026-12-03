@@ -31,7 +31,7 @@ pub(super) fn button(key: String, label: String, lit: bool, th: &Theme, on_press
 }
 
 /// Save writes to the document's file when it has one; else it asks where, as Save As does.
-fn save(s: &mut App, tx: &mut Tx, id: DocId) {
+pub(super) fn save(s: &mut App, tx: &mut Tx, id: DocId) {
     if s.family_has_file(id) {
         s.save_family(id);
     } else {
@@ -159,18 +159,20 @@ pub fn view(s: &App) -> El {
     let kit = Kit::neutral(s.dark());
     ask::layers(s, &kit, &mut dialogs);
     dialog::layers(s, &kit, &mut dialogs);
+    panel::layers(s, &kit, &mut dialogs);
     col()
         .key("family-root")
         .w_full()
         .h_full()
         .fill(th.bg)
         .child(strip(s, &th))
+        .child(panel::ribbon(s, doc, &th))
         .child(bar(doc, &th))
         .child(views_bar(doc, &th))
         .child(controls::bar(doc, &th))
         .child(controls::temp(doc, &th))
         .child(dialog::bar(&th))
-        .child(row().grow(1.0).min_h(0.0).child(shown(doc, &th)).child(panel::panel(doc, &th)))
+        .child(row().grow(1.0).min_h(0.0).child(shown(doc, &th)).child(panel::panel(s, doc, &th)))
         .children(dialogs)
 }
 
