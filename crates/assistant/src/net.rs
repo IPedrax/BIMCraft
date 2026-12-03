@@ -1,4 +1,4 @@
-//! The assistant's network: HTTPS POSTs to the three providers' API hosts, through ureq with rustls (Mozilla's root certificates
+//! The assistant's network: HTTPS to the four providers' API hosts, through ureq with rustls (Mozilla's root certificates
 //! built in), and nowhere else. A request goes only to an address [`allowed`] says yes to, a redirect is never followed (so no
 //! reply can send the key anywhere else), and a reply is read up to [`MAX_REPLY`]. The key travels in a header, never in an
 //! address, and no message made here has it in it.
@@ -27,14 +27,15 @@ impl fmt::Debug for Request {
     }
 }
 
-/// The network as the assistant needs it: one POST, answered with the status and the body whatever the status is. The desktop's
-/// is [`Ureq`]; the tests' is `testing::Fake`.
+/// The network as the assistant needs it: one POST (a message to a model) and one GET (a router's catalogue of models), answered
+/// with the status and the body whatever the status is. The desktop's is [`Ureq`]; the tests' is `testing::Fake`.
 pub trait Net: Send + Sync {
     fn post(&self, request: &Request) -> Result<(u16, String), String>;
+    fn get(&self, request: &Request) -> Result<(u16, String), String>;
 }
 
 /// The hosts the assistant talks to, and no others.
-pub const HOSTS: [&str; 3] = ["api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com"];
+pub const HOSTS: [&str; 4] = ["api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com", "openrouter.ai"];
 
 /// Whether a request to `url` is one the assistant makes: HTTPS, to one of [`HOSTS`] as named (no port, no credentials in front of it).
 pub fn allowed(url: &str) -> bool {
@@ -97,15 +98,38 @@ impl Ureq {
 
 impl Net for Ureq {
     fn post(&self, request: &Request) -> Result<(u16, String), String> {
+        self.send(request, Some(request.body.as_bytes()))
+    }
+
+    fn get(&self, request: &Request) -> Result<(u16, String), String> {
+        self.send(request, None)
+    }
+}
+
+impl Ureq {
+    /// One round trip: a POST carrying `body` (a message to a model), or a GET when it is none (a router's catalogue of models).
+    fn send(&self, request: &Request, body: Option<&[u8]>) -> Result<(u16, String), String> {
         if !self.allowed(&request.url) {
             return Err(format!("won't send to {}", host_of(&request.url)));
         }
         let host = host_of(&request.url);
-        let mut call = self.agent.post(&request.url).header("Content-Type", "application/json");
-        for (name, value) in &request.headers {
-            call = call.header(name, value);
+        let response = match body {
+            Some(bytes) => {
+                let mut call = self.agent.post(&request.url).header("Content-Type", "application/json");
+                for (name, value) in &request.headers {
+                    call = call.header(name, value);
+                }
+                call.send(bytes)
+            }
+            None => {
+                let mut call = self.agent.get(&request.url);
+                for (name, value) in &request.headers {
+                    call = call.header(name, value);
+                }
+                call.call()
+            }
         }
-        let response = call.send(request.body.as_bytes()).map_err(|e| format!("{host}: {e}"))?;
+        .map_err(|e| format!("{host}: {e}"))?;
         let status = response.status().as_u16();
         // ureq's limit fails the read after the last byte it allows, so one more than the cap: the cap itself is checked below.
         let mut body = Vec::new();
