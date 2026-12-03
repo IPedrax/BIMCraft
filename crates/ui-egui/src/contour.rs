@@ -138,7 +138,7 @@ impl BimApp {
             (ContourTarget::FramingSystem { id: None }, Contour::One(region)) => {
                 let Some(sys_type) = self.ensure_system_type() else { return };
                 let name = crate::framing_ui::free_system_name(&self.session.model);
-                let p = json!({"kind": "manual", "name": name, "type": sys_type, "outline": region.outer});
+                let p = json!({"kind": "manual", "name": name, "type": sys_type, "outline": region.outer, "holes": region.holes});
                 if let Some(made) = self.run("framing_system", p) {
                     let said = crate::framing_ui::generated_status(&made);
                     self.contour_made(made["id"].as_u64(), Some(said));
@@ -193,14 +193,14 @@ impl BimApp {
     }
 
     /// Finish a Framing System contour of nested loops: a system for each region's outer ring. A system's contour is one
-    /// simple polygon with no holes, so an island is another system.
+    /// simple polygon with holes, so an island is another system and no member is laid in a hole.
     fn finish_framing_regions(&mut self, regions: Vec<(Vec<P2>, Vec<Vec<P2>>)>) {
         let Some(sys_type) = self.ensure_system_type() else { return };
         let names = free_system_names(&self.session.model, regions.len());
         let params: Vec<Value> = regions
             .into_iter()
             .zip(names)
-            .map(|((outer, _holes), name)| json!({"kind": "manual", "name": name, "type": sys_type, "outline": outer}))
+            .map(|((outer, holes), name)| json!({"kind": "manual", "name": name, "type": sys_type, "outline": outer, "holes": holes}))
             .collect();
         let made = self.run_all("framing_system", "framing_system", params);
         if !made.is_empty() {
@@ -279,12 +279,12 @@ impl BimApp {
                 }
             }
             Element::FramingSystem(sys) => {
-                // Its contour has no holes: the edited system takes the outer ring, and every island is another system.
-                let first = solver::lines_of(&regions[0].outer, &[]);
-                commands.push(("edit_boundary", json!({"id": id, "sketch": sketch_json(&first)})));
+                // Its contour can have holes now: the edited system keeps its outline and holes, and each island is another.
+                commands.push(("edit_boundary", json!({"id": id, "sketch": sketch_json(&region_lines(&regions[0], &lines))})));
                 let names = free_system_names(m, regions.len() - 1);
                 for (region, name) in regions[1..].iter().zip(names) {
-                    let mut p = json!({"kind": sys.kind.name(), "name": name, "outline": &region.outer, "rule": sys.rule});
+                    let mut p =
+                        json!({"kind": sys.kind.name(), "name": name, "outline": &region.outer, "holes": &region.holes, "rule": sys.rule});
                     if !sys.type_name.is_empty() {
                         p["type"] = json!(sys.type_name);
                     }
@@ -416,8 +416,8 @@ fn free_system_names(m: &Model, count: usize) -> Vec<String> {
     names
 }
 
-/// The one check every contour gets: a floor may have holes and islands, a roof holes (its courtyards) and a Framing System
-/// one simple polygon. The problems come back as the status line and the lines to show in red.
+/// The one check every contour gets: a floor and a roof may have holes and islands, and a Framing System one simple polygon
+/// with holes (no member is laid in them). The problems come back as the status line and the lines to show in red.
 fn contour_check(target: ContourTarget, lines: &[SketchLine], units: Units) -> Result<Contour, (String, Vec<usize>)> {
     let failed = |problems: Vec<Problem>| {
         let wrong = problems.iter().flat_map(Problem::lines).collect();
@@ -455,11 +455,7 @@ fn contour_check(target: ContourTarget, lines: &[SketchLine], units: Units) -> R
             let Some(region) = profile.regions.pop() else {
                 return Err(("The sketch has no outline.".to_string(), (0..lines.len()).collect()));
             };
-            if region.holes.is_empty() {
-                Ok(Contour::One(region))
-            } else {
-                Err(("A framing system's contour is one simple polygon, with no holes.".to_string(), (0..lines.len()).collect()))
-            }
+            Ok(Contour::One(region))
         }
     }
 }

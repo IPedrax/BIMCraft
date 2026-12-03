@@ -4426,6 +4426,11 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
                 if ring.len() >= 2 {
                     d.dashed(&ring, Pen::MEDIUM, INK, closed);
                 }
+                for hole in &sys.holes {
+                    if hole.len() >= 2 {
+                        d.dashed(hole, Pen::MEDIUM, INK, true);
+                    }
+                }
                 // Its own origin, a small faint cross: annotation-sized, not a line of its contour, and picked with it.
                 if let Some(origin) = system_origin(sys) {
                     let (x, y) = d.view.px(origin);

@@ -61,7 +61,7 @@ fn a_roof_contour_with_an_inner_loop_makes_courtyards() {
 }
 
 #[test]
-fn a_framing_system_is_made_only_at_finish_and_a_hole_is_refused() {
+fn a_framing_system_is_made_only_at_finish_and_keeps_a_hole() {
     let mut h = app("");
     let steps = h.state().session.history().len();
     h.state_mut().new_framing_system();
@@ -77,7 +77,7 @@ fn a_framing_system_is_made_only_at_finish_and_a_hole_is_refused() {
     press(&mut h, "Finish Edit Mode");
     assert_eq!(ids(&h, "framingsystem").len(), 1, "{}", h.state().status.text);
 
-    // A Framing System takes one simple polygon: a hole is refused by the same contour check.
+    // A Framing System keeps a hole in its contour: no members are laid in it.
     h.state_mut().new_framing_system();
     let outer = [P2(0.0, 0.0), P2(4000.0, 0.0), P2(4000.0, 4000.0), P2(0.0, 4000.0)];
     let inner = [P2(1000.0, 1000.0), P2(3000.0, 1000.0), P2(3000.0, 3000.0), P2(1000.0, 3000.0)];
@@ -85,9 +85,10 @@ fn a_framing_system_is_made_only_at_finish_and_a_hole_is_refused() {
     lines.extend((0..4).map(|i| SketchLine::new(inner[i], inner[(i + 1) % 4])));
     h.state_mut().sketch.as_mut().expect("its contour is being drawn").lines = lines;
     press(&mut h, "Finish Edit Mode");
-    assert!(h.state().status.error && h.state().status.text.contains("one simple polygon"), "{}", h.state().status.text);
-    assert_eq!(ids(&h, "framingsystem").len(), 1, "the second system was not made");
-    assert!(h.state().sketch.is_some(), "still drawing the refused contour");
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
+    let systems = ids(&h, "framingsystem");
+    assert_eq!(systems.len(), 2, "the hole is kept, not refused");
+    assert_eq!(field(&h, systems[1], "holes").as_array().map(Vec::len), Some(1));
 }
 
 #[test]
@@ -138,5 +139,7 @@ fn a_framing_contour_with_an_island_makes_two_systems() {
     h.state_mut().sketch.as_mut().expect("its contour is being drawn").lines = lines;
     press(&mut h, "Finish Edit Mode");
     assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
-    assert_eq!(ids(&h, "framingsystem").len(), 2, "the island is another system");
+    let systems = ids(&h, "framingsystem");
+    assert_eq!(systems.len(), 2, "the island is another system");
+    assert_eq!(field(&h, systems[0], "holes").as_array().map(Vec::len), Some(1), "the outer system keeps the hole");
 }

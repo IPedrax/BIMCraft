@@ -248,7 +248,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// held with them too: a build that reads up to 20 knows no framing to edit.
 /// And a ramp may be drawn along a line (`path`), sketched (`sketch`, its run lines styled `ramp run`) or `flipped`; a build that
 /// reads up to 20 would leave those out and lay it as one straight run. A file of 20 needs no step: it holds none.
-pub const FORMAT: u32 = 22;
+pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -3344,6 +3344,9 @@ pub struct FramingSystem {
     /// gives. Any simple polygon, not only a rectangle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outline: Option<Vec<crate::geom::P2>>,
+    /// Holes in its contour, as a floor's openings: no member is laid in them. Only with an `outline`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holes: Vec<Vec<crate::geom::P2>>,
     pub kind: SystemKind,
     #[serde(default)]
     pub rule: FramingRule,
@@ -6367,6 +6370,7 @@ impl Model {
         // `codes`; a file of 20 holds none of them, so nothing to do.
         // 20 to 21 (framed walls and framing types) has no step: a file of 20 holds none.
         // 21 to 22 (framing members and their systems) has no step: a file of 21 holds none.
+        // 22 to 23 (a framing system's `holes`) has no step: a file of 22 holds none, which is empty.
         self.format = FORMAT;
     }
 
@@ -12163,6 +12167,9 @@ impl Model {
                 }
                 if let Some(outline) = &sys.outline {
                     boundary(&format!("{who} outline"), outline)?;
+                    openings(&who, outline, &sys.holes)?;
+                } else if !sys.holes.is_empty() {
+                    return Err(format!("{who}: holes need an `outline` to be cut out of"));
                 }
                 for (what, v) in [
                     ("spacing", sys.rule.spacing),

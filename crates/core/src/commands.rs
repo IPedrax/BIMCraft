@@ -636,7 +636,7 @@ other_files(
          outline and holes it has now, as the lines to edit. The line a Pick Walls placed in the window's sketch remembers its \
          wall and face while that sketch is open, never in the project: a command gives every line by its coordinates, and \
          `floor`'s `outline` takes their place. The outline must be simple, as `floor` says; a line that \
-         crosses itself is found as two that cross are. A framing system's contour is one simple polygon with no holes, and \
+         crosses itself is found as two that cross are. A framing system's contour is one simple polygon with holes in it, and \
          drawing it again lays its `auto/` members again inside it, as its plan grips do",
         edit_boundary,
     ),
@@ -3259,17 +3259,18 @@ other_files(
         "framing_system",
         ui_msg!("Framing System"),
         &[],
-        "{id? | name?, host?, path?, at?, envelope?, outline?, type?, kind: wall|joists|rafters|manual, rule?, generate?, members?} a \
+        "{id? | name?, host?, path?, at?, envelope?, outline?, holes?, type?, kind: wall|joists|rafters|manual, rule?, generate?, members?} a \
          framing system, made or changed: the owner of a set of framing members (`framing_members`). `kind` says what it frames: a `wall` \
          system's `host` is a wall, a `joists` system's a floor, a `rafters` system's a roof (or a `path` between two points for joists \
          and rafters); a `manual` system has none. `host` and `path` are never both given. `at` is a manual system's plan point, \
          `envelope` its editable 3D box after its grips are dragged and `outline` its arbitrary plan contour; without either its \
-         contour follows its host, path or members. `rule` is what the framing is made to (`framing_type`, `spacing`, `thickness`, \
+         contour follows its host, path or members. `holes` are holes in an `outline` (simple rings inside it), with no members laid \
+         in them. `rule` is what the framing is made to (`framing_type`, `spacing`, `thickness`, \
          `depth`, `header_height`, `openings`, `direction`, `offset`, `length`, `material`, `density`). `generate: true` works the rule \
          out into members: a framed host's computed studs, joists or rafters where it has one, else a grid across its contour at \
          `spacing` along `direction` (`x` unless `y`), which makes `manual` systems real too; its old `auto/` members that the rule no \
          longer lays are removed and hand-placed ones stay. `members` lists members already made. Returns the system's `id`, `guid`, \
-         `name`, `kind`, `host`, `path`, `at`, `envelope`, `outline`, `rule`, `members` and, with `generate`, `generated` \
+         `name`, `kind`, `host`, `path`, `at`, `envelope`, `outline`, `holes`, `rule`, `members` and, with `generate`, `generated` \
          (`created`, `updated`, `removed`, `warnings`)",
         framing_system,
     ),
@@ -15402,6 +15403,7 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
                 at: None,
                 envelope: None,
                 outline: None,
+                holes: Vec::new(),
                 kind: SystemKind::Manual,
                 rule: FramingRule::default(),
                 members: Vec::new(),
@@ -15459,6 +15461,12 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
             Some(v) => Some(serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`outline`: {e}")))?),
             None => None,
         };
+        if sys.outline.is_none() && p.get("holes").is_none() {
+            sys.holes.clear();
+        }
+    }
+    if p.get("holes").is_some() {
+        sys.holes = rings(c, p, "holes")?.unwrap_or_default();
     }
     if sys.host.is_some() && sys.path.is_some() {
         return Err(bad(c, "`host` and `path` are never both given"));
@@ -15535,7 +15543,7 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
     }
     // Its rule and contour made into real members: the ones it had that the rule no longer makes go. A contour change made
     // by its grips or its sketch moves them too, without a `generate`: they follow the outline that was just drawn.
-    let contour = p.get("envelope").is_some_and(|v| !v.is_null()) || p.get("outline").is_some();
+    let contour = p.get("envelope").is_some_and(|v| !v.is_null()) || p.get("outline").is_some() || p.get("holes").is_some();
     let generated = regenerate_auto(s, id, generate || contour);
     let m = &s.model;
     let sys = match m.elements.get(id) {
@@ -15544,7 +15552,7 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
     };
     let mut out = json!({
         "id": id, "guid": m.guid(id), "name": sys.name, "type": sys.type_name, "kind": sys.kind.name(), "host": sys.host,
-        "path": sys.path, "at": sys.at, "envelope": sys.envelope, "outline": sys.outline, "rule": sys.rule, "members": sys.members
+        "path": sys.path, "at": sys.at, "envelope": sys.envelope, "outline": sys.outline, "holes": sys.holes, "rule": sys.rule, "members": sys.members
     });
     if let Some(generated) = generated {
         out["generated"] = generated;
@@ -15603,7 +15611,7 @@ fn auto_members(m: &Model, sys: &FramingSystem, system: Guid) -> (Vec<FramingMem
             Err(e) => warnings.push(e),
         }
     }
-    let Some(poly) = auto_contour(m, sys) else {
+    let Some((poly, holes)) = auto_contour(m, sys) else {
         warnings.push("it has no contour: drag its grips, edit its boundary, or give it a host".to_string());
         return (out, warnings);
     };
@@ -15647,7 +15655,7 @@ fn auto_members(m: &Model, sys: &FramingSystem, system: Guid) -> (Vec<FramingMem
     stations.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     let mut count = 0usize;
     for station in stations {
-        for (seg, (a, b)) in auto_spans(&poly, along_x, station).into_iter().enumerate() {
+        for (seg, (a, b)) in auto_spans(&poly, &holes, along_x, station).into_iter().enumerate() {
             if b - a < 1.0 {
                 continue;
             }
@@ -15771,23 +15779,23 @@ fn f_section<'a>(m: &'a Model, sys: &FramingSystem, role: crate::framing::Role) 
     m.types.framing.get(sys.rule.framing_type.as_deref()?)?.sections.get(role.name())
 }
 
-/// A system's contour in plan: its `outline`, else its `envelope`, else its host's outline.
-fn auto_contour(m: &Model, sys: &FramingSystem) -> Option<Vec<P2>> {
+/// A system's contour in plan: its `outline`, else its `envelope`, else its host's outline, with the holes no member is laid in.
+fn auto_contour(m: &Model, sys: &FramingSystem) -> Option<(Vec<P2>, Vec<Vec<P2>>)> {
     // The box its grips gave it wins, as it does in a plan; Edit Boundary clears it, leaving `outline`.
     if let Some([lo, hi]) = sys.envelope {
-        return Some(vec![P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])]);
+        return Some((vec![P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])], Vec::new()));
     }
     if let Some(outline) = &sys.outline
         && outline.len() >= 3
     {
-        return Some(outline.clone());
+        return Some((outline.clone(), sys.holes.clone()));
     }
     let host = sys.host.and_then(|g| m.elements.id(g))?;
     match m.elements.get(host) {
-        Some(Element::Wall(_)) => Some(walls::outline_in(m, host, None)),
-        Some(Element::Floor(f)) => Some(f.boundary.clone()),
-        Some(Element::Roof(r)) => Some(m.roof_outline(r)),
-        Some(Element::Ceiling(c)) => Some(c.boundary.clone()),
+        Some(Element::Wall(_)) => Some((walls::outline_in(m, host, None), Vec::new())),
+        Some(Element::Floor(f)) => Some((f.boundary.clone(), f.openings.clone())),
+        Some(Element::Roof(r)) => Some((m.roof_outline(r), r.courtyards.iter().chain(&r.openings).cloned().collect())),
+        Some(Element::Ceiling(c)) => Some((c.boundary.clone(), c.openings.clone())),
         _ => None,
     }
 }
@@ -15834,23 +15842,49 @@ fn auto_z_top(sys: &FramingSystem, depth: f64) -> f64 {
     }
 }
 
-/// The stretches of `poly` a line crosses, along `x` (a station `c` across it), or along `y` (a station `c` along x):
-/// `(from, to)` in the line's own coordinate, paired across the polygon so a concave contour leaves its gaps.
-fn auto_spans(poly: &[P2], along_x: bool, c: f64) -> Vec<(f64, f64)> {
+/// The stretches of `poly` a line crosses, less those inside any of `holes`: `(from, to)` in the line's own coordinate,
+/// paired across the polygon so a concave contour leaves its gaps, and split where a hole cuts them.
+fn auto_spans(poly: &[P2], holes: &[Vec<P2>], along_x: bool, c: f64) -> Vec<(f64, f64)> {
     let coord = |p: &P2| if along_x { p.1 } else { p.0 };
     let run = |p: &P2| if along_x { p.0 } else { p.1 };
-    let mut hits: Vec<f64> = Vec::new();
-    for i in 0..poly.len() {
-        let (p, q) = (poly[i], poly[(i + 1) % poly.len()]);
-        let (a, b) = (coord(&p), coord(&q));
-        if (a <= c) == (b <= c) || (a - b).abs() < 1e-9 {
-            continue;
+    let crossings = |ring: &[P2]| {
+        let mut hits: Vec<f64> = Vec::new();
+        for i in 0..ring.len() {
+            let (p, q) = (ring[i], ring[(i + 1) % ring.len()]);
+            let (a, b) = (coord(&p), coord(&q));
+            if (a <= c) == (b <= c) || (a - b).abs() < 1e-9 {
+                continue;
+            }
+            let t = (c - a) / (b - a);
+            hits.push(run(&p) + t * (run(&q) - run(&p)));
         }
-        let t = (c - a) / (b - a);
-        hits.push(run(&p) + t * (run(&q) - run(&p)));
+        hits.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        hits.iter().step_by(2).zip(hits.iter().skip(1).step_by(2)).map(|(&a, &b)| (a, b)).filter(|(a, b)| b > a).collect::<Vec<_>>()
+    };
+    let mut spans = crossings(poly);
+    for hole in holes {
+        for (a, b) in crossings(hole) {
+            spans = spans
+                .into_iter()
+                .flat_map(|(s, e)| {
+                    if b <= s || a >= e {
+                        vec![(s, e)]
+                    } else {
+                        let mut left = Vec::with_capacity(2);
+                        if s < a {
+                            left.push((s, a.min(e)));
+                        }
+                        if b < e {
+                            left.push((b.max(s), e));
+                        }
+                        left
+                    }
+                })
+                .filter(|(s, e)| e - s > 1e-9)
+                .collect();
+        }
     }
-    hits.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    hits.iter().step_by(2).zip(hits.iter().skip(1).step_by(2)).map(|(&a, &b)| (a, b)).filter(|(a, b)| b > a).collect()
+    spans
 }
 
 /// Makes `specs` the system's auto members: those by key updated, new ones made, its old auto members the specs no longer
@@ -16777,7 +16811,7 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         s.model_mut().elements.insert(id, Element::FilledRegion(FilledRegion { sketch: lines, ..r }));
         return Ok(json!({"id": id, "area_m2": m2(profile.area())}));
     }
-    // A framing system's contour, drawn with the same sketch as a floor's; its simple polygon is its own outline.
+    // A framing system's contour, drawn with the same sketch as a floor's; its simple polygon is its own outline, with holes.
     if let Element::FramingSystem(sys) = &e {
         // The same contour a plan draws: the box its grips last gave it wins over the outline those grips replaced, so
         // Edit Boundary opens where the person moved it, not where it was before.
@@ -16787,7 +16821,7 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
                 let ring = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])];
                 sketch::lines_of(&ring, &[])
             })
-            .or_else(|| sys.outline.as_ref().map(|o| sketch::lines_of(o, &[])))
+            .or_else(|| sys.outline.as_ref().map(|o| sketch::lines_of(o, &sys.holes)))
             .or_else(|| {
                 m.framing_system_box(sys).map(|(lo, hi)| {
                     let ring = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])];
@@ -16796,11 +16830,9 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
             })
             .unwrap_or_default();
         let Some((r, _lines)) = sketched(c, p, "", &now)? else { return Ok(json!({"id": id, "sketch": now})) };
-        if !r.holes.is_empty() {
-            return Err(bad(c, "a framing system's contour is one simple polygon, with no holes"));
-        }
         let mut new = sys.clone();
         new.outline = Some(r.outer.clone());
+        new.holes = r.holes.clone();
         new.envelope = None;
         let id = m.elements.id(id).ok_or_else(|| bad(c, "no such element"))?;
         s.model_mut().elements.insert(id, Element::FramingSystem(new));
