@@ -245,8 +245,7 @@ impl App {
     pub fn family_adaptive_make(&mut self) -> bool {
         self.adaptive_edit(|m, d, seen| {
             let (points, _) = selected(&seen.eval, &m.selection);
-            make_adaptive(d, &points);
-            Ok(())
+            make_adaptive(d, &points)
         })
     }
 

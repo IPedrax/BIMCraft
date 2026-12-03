@@ -109,7 +109,7 @@ fn points_clicked_on_the_work_plane_and_a_closed_profile_through_them_make_a_sol
     }
     let points = selected(&rig.r(), &rig.m.selection).0;
     assert_eq!(points.len(), 4);
-    make_adaptive(&mut rig.d, &points);
+    make_adaptive(&mut rig.d, &points).expect("made adaptive");
     let numbers: Vec<u32> = rig
         .d
         .nodes
@@ -137,11 +137,36 @@ fn create_form_of_an_open_line_says_why_and_leaves_the_definition_as_it_was() {
 fn make_adaptive_is_a_toggle_and_the_numbers_close_up() {
     let mut d = four_point_panel();
     let first = ["p1".to_string()];
-    make_adaptive(&mut d, &first);
+    make_adaptive(&mut d, &first).expect("made a reference point");
     assert_eq!(d.number("p1"), None, "adaptive already, it is a reference point again");
     assert_eq!(d.next_number(), 4, "three placement points are left, numbered 1 to 3");
-    make_adaptive(&mut d, &first);
+    make_adaptive(&mut d, &first).expect("made adaptive");
     assert_eq!(d.number("p1"), Some(4), "and adaptive again, numbered next");
+}
+
+#[test]
+fn what_the_core_refuses_to_a_click_or_to_make_adaptive_comes_back_in_its_words() {
+    let mut rig = Rig::new();
+    rig.line(CORNERS[0], CORNERS[1]);
+    rig.m.set_tool(Draw::Point);
+    rig.click([1000., 0., 0.]);
+    let hosted = rig.d.nodes.last().map(|n| n.id.clone()).expect("a point hosted on the line");
+    let before = rig.d.clone();
+    // A hosted point can't be made adaptive, and Make Adaptive says so.
+    let why = make_adaptive(&mut rig.d, std::slice::from_ref(&hosted)).expect_err("a hosted point is refused");
+    assert!(why.contains("hosted"), "{why}");
+    assert_eq!(rig.d, before);
+    // With a point on the work plane beside it the edit is taken: the core took one.
+    rig.click(CORNERS[2]);
+    let free = rig.d.nodes.last().map(|n| n.id.clone()).expect("a free point");
+    make_adaptive(&mut rig.d, &[hosted, free.clone()]).expect("the free point is taken");
+    assert_eq!(rig.d.number(&free), Some(1));
+    // A click on a work plane that has gone is refused in the core's words, and places nothing.
+    rig.m.work_plane = WorkPlane::Point { point: "gone".into(), plane: bimcraft_core::adaptive::Plane::Xy };
+    let before = rig.d.clone();
+    let why = rig.click_with([500., 500., 0.], false, false).expect_err("no point is placed on a plane that has gone");
+    assert!(why.contains("gone"), "{why}");
+    assert_eq!(rig.d, before);
 }
 
 #[test]

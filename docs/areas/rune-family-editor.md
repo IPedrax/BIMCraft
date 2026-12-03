@@ -69,7 +69,7 @@ Slice 1 declares every module and a `Default` sub-struct on `FamilyDoc` for each
 - The questions about a shared family nested in the one loaded, and about dimensions that measure to nothing (egui's `exists.rs`): the core
   refuses such a load and its words reach the status bar.
 - A family renamed in its document loads into the project as a family of the new name (egui renames the project's one).
-- Edit Family on an adaptive instance does not remember the instance for Replay Instance (slice 9).
+- Edit Family on an adaptive instance did not remember the instance for Replay Instance (slice 9 does).
 - Quitting does not ask about documents with unsaved changes, and nothing goes back from the project to a document but Find and Edit Family:
   the project's top bar has no tabs (no tabs or docking exist in Rune yet).
 - `Staged`, the views, the selection's picking, every dialog and tool: the slices above.
@@ -239,7 +239,8 @@ the window around them.
   release commits it as one step; a cancelled press drops it. Point Element and Line, Make Adaptive (a toggle: the points selected become
   placement points in the order selected, or go back to reference points and the numbers close up), Create Form (Solid Form, Void Form: one
   closed profile extruded the Depth, two or more lofted; the Depth box takes millimetres above nothing and is put back to the one in force
-  when it is not) and Delete are each one step.
+  when it is not) and Delete are each one step. A click the core refuses (a point on a work plane that has gone) and a Make Adaptive of points it
+  takes none of (a hosted point) say why in the strip; of a mixed selection Make Adaptive changes the points the core takes.
 - **`ui/family/adaptive.rs`.** The canvas as Rune shapes through the camera the modeller holds (nothing is a picture, so no thread): a grey
   ground lighter towards the bottom, the work plane tinted with a metre grid under Show, Ref. Level dash-dot and the reference planes dashed
   green and named, the forms far triangles first shaded by how squarely they face a light, their folded edges, the lines, the points (a
@@ -272,7 +273,8 @@ the window around them.
   of a line), and a click within a few points of another instance's adaptive point snapping onto it.
 - Apply to Instance and Place Instance, when the project has another version of the family, show "Family Already Exists" and do nothing more:
   answer it and press the button again.
-- Edit Family from Find, or on a family that is already open, does not remember an instance: only Edit Family on a selected instance does.
+- Find's entry for an open document only brings it forward and remembers no instance: Edit Family on a selected instance does, a document
+  that is already open included (`edit_selected_family` remembers it after `edit_family`).
 - The modeller's tool, selection, camera and work plane belong to the document and are neither saved nor history.
 
 ## Risks the later slices carry

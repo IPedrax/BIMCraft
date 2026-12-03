@@ -272,7 +272,8 @@ fn a_box_dragged_selects_what_is_inside_it_or_what_it_touches_and_the_view_is_zo
     app.family_adaptive_press(lo, false);
     app.family_adaptive_drag(lo, hi, false);
     assert!(doc(&app).adaptive.modeller.rubber.is_some(), "the box is being sized");
-    assert!(selection(&app).is_empty(), "and selects nothing until it is let go");
+    // The second point made is still selected; the press on empty space does not clear it, and the box changes it only once let go.
+    assert_eq!(selection(&app), vec![b.clone()], "and changes nothing until it is let go");
     app.family_adaptive_release(lo, hi, false, false);
     let mut chosen = selection(&app);
     chosen.sort();

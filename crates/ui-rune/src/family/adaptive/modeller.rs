@@ -501,28 +501,28 @@ impl Modeller {
             },
             Draw::Point => {
                 let made = match picked {
-                    Some(Picked::Curve(curve, t)) => d.add_hosted_point(&curve, t).ok(),
+                    Some(Picked::Curve(curve, t)) => Some(d.add_hosted_point(&curve, t)),
                     // Snapped onto the point under the pointer: exactly where it falls on the work plane (on that point's own plane,
                     // on it, at no offset).
-                    Some(Picked::Point(snap)) => r.origin(&snap).and_then(|o| d.add_point_on(&work_plane, o, r, planes).ok()),
-                    _ => on_plane.and_then(|p| d.add_point_on(&work_plane, p, r, planes).ok()),
+                    Some(Picked::Point(snap)) => r.origin(&snap).map(|o| d.add_point_on(&work_plane, o, r, planes)),
+                    _ => on_plane.map(|p| d.add_point_on(&work_plane, p, r, planes)),
                 };
-                if let Some(id) = made {
+                // The core's refusal is the caller's message, not a click that does nothing.
+                if let Some(id) = made.transpose()? {
                     self.selection = vec![id];
                 }
             }
             Draw::Line(chain) => {
                 let point = match picked {
                     Some(Picked::Point(id)) => Some(id),
-                    _ => on_plane.and_then(|p| d.add_point_on(&work_plane, p, r, planes).ok()),
+                    _ => on_plane.map(|p| d.add_point_on(&work_plane, p, r, planes)).transpose()?,
                 };
                 if let Some(id) = point {
                     let closes = chain.len() >= 3 && chain.first() == Some(&id);
                     if closes {
-                        if let Ok(line) = d.add_chain(chain, true) {
-                            self.selection = vec![line];
-                        }
+                        let line = d.add_chain(chain, true);
                         chain.clear();
+                        self.selection = vec![line?];
                     } else if chain.last() != Some(&id) {
                         chain.push(id);
                     }

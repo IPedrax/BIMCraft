@@ -23,11 +23,20 @@ pub fn selected(r: &Evaluation, selection: &[String]) -> (Vec<String>, Vec<Strin
 }
 
 /// Make Adaptive, a toggle as Revit's: points all adaptive already go back to reference points; otherwise the others are made adaptive,
-/// numbered in the order they were selected.
-pub fn make_adaptive(d: &mut Definition, points: &[String]) {
+/// numbered in the order they were selected. The points the core takes are changed; when it takes none (a hosted point can't be adaptive)
+/// the edit is refused in its words.
+pub fn make_adaptive(d: &mut Definition, points: &[String]) -> Result<(), String> {
     let all = points.iter().all(|id| matches!(d.point_type(id), Some(PointType::Placement | PointType::ShapeHandle)));
+    let mut refused = Vec::new();
     for id in points {
-        let _ = if all { d.make_reference(id) } else { d.make_adaptive(id).map(|_| ()) };
+        let done = if all { d.make_reference(id) } else { d.make_adaptive(id).map(|_| ()) };
+        if let Err(why) = done {
+            refused.push(why);
+        }
+    }
+    match refused.first() {
+        Some(why) if refused.len() == points.len() => Err(why.clone()),
+        _ => Ok(()),
     }
 }
 
