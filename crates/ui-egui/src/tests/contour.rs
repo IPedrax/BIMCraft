@@ -88,12 +88,14 @@ fn a_framing_system_is_made_only_at_finish_and_keeps_a_hole() {
     let mut h = app(BOX);
     let steps = h.state().session.history().len();
     h.state_mut().new_framing_system();
+    h.run();
     assert!(ids(&h, "framingsystem").is_empty(), "no temporary element while drawing");
     press(&mut h, "Cancel Edit Mode");
     assert!(ids(&h, "framingsystem").is_empty(), "Cancel deletes nothing, because nothing was made");
     assert_eq!(h.state().session.history().len(), steps);
 
     h.state_mut().new_framing_system();
+    h.run();
     let corners = [P2(0.0, 0.0), P2(4000.0, 0.0), P2(4000.0, 4000.0), P2(0.0, 4000.0)];
     h.state_mut().sketch.as_mut().expect("its contour is being drawn").lines =
         (0..4).map(|i| SketchLine::new(corners[i], corners[(i + 1) % 4])).collect();
@@ -102,6 +104,7 @@ fn a_framing_system_is_made_only_at_finish_and_keeps_a_hole() {
 
     // A Framing System keeps a hole in its contour: no members are laid in it.
     h.state_mut().new_framing_system();
+    h.run();
     let outer = [P2(0.0, 0.0), P2(4000.0, 0.0), P2(4000.0, 4000.0), P2(0.0, 4000.0)];
     let inner = [P2(1000.0, 1000.0), P2(3000.0, 1000.0), P2(3000.0, 3000.0), P2(1000.0, 3000.0)];
     let mut lines: Vec<SketchLine> = (0..4).map(|i| SketchLine::new(outer[i], outer[(i + 1) % 4])).collect();
@@ -153,6 +156,7 @@ fn a_roof_contour_with_an_island_makes_two_roofs() {
 fn a_framing_contour_with_an_island_makes_two_systems() {
     let mut h = app(BOX);
     h.state_mut().new_framing_system();
+    h.run();
     let outer = [P2(0.0, 0.0), P2(4000.0, 0.0), P2(4000.0, 4000.0), P2(0.0, 4000.0)];
     let hole = [P2(1000.0, 1000.0), P2(3000.0, 1000.0), P2(3000.0, 3000.0), P2(1000.0, 3000.0)];
     let island = [P2(1500.0, 1500.0), P2(2500.0, 1500.0), P2(2500.0, 2500.0), P2(1500.0, 2500.0)];

@@ -637,6 +637,9 @@ fn a_revision_cloud_is_sketched_round_a_rectangle_or_the_points_clicked_of_the_r
     let second = curve(&h, ids(&h, "line")[1]);
     assert!(second.is_closed() && second.vertices().len() == 3, "{second:?}");
     // The Detail Line button draws plain lines again.
+    h.state_mut().drawing.cloud = None;
+    h.state_mut().set_tool(Tool::DetailLine(Vec::new()));
+    h.run();
     press(&mut h, "Annotate");
     press(&mut h, "Detail Line");
     click(&mut h, P2(1000.0, 5000.0));

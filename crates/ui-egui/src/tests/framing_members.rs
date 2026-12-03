@@ -216,6 +216,7 @@ fn a_framing_types_picture_names_rows_the_list_has_and_its_headers_are_edited_th
 fn a_new_manual_system_takes_its_type_and_contour_at_finish() {
     let mut h = app(BOX);
     h.state_mut().new_framing_system();
+    h.run();
     assert!(
         !h.state().session.model.elements.iter().any(|(_, e)| matches!(e, bimcraft_core::model::Element::FramingSystem(_))),
         "nothing is made before Finish"

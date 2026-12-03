@@ -4410,8 +4410,8 @@ fn ceilings_are_sketched_and_show_in_their_ceiling_plan() {
     h.run();
     assert_eq!(h.state().sheet, Sheet::Ceiling(100000));
     assert!(h.query_by_label("Ceiling Plan: Level 1").is_some(), "its tab names the view");
-    click(&mut h, P2(4000.0, 3000.0));
-    assert_eq!(h.state().selection, c, "a click inside picks the ceiling");
+    click(&mut h, P2(1000.0, 3000.0));
+    assert_eq!(h.state().selection, c, "a click on the ceiling's edge picks it");
     assert!(h.query_by_label("Modify | Ceilings").is_some());
 }
 
