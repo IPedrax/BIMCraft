@@ -1,5 +1,5 @@
 //! The family document's own keys, while it is the window's: Ctrl+Z and Ctrl+Y or Ctrl+Shift+Z undo and redo its own history (never the
-//! project's), Delete deletes what is selected, Escape drops the letters of a shortcut that wait, then lets the selection go. A plain letter
+//! project's), Delete deletes what is selected, Escape gives up what is in hand (`family_escape`), then lets the selection go. A plain letter
 //! is a shortcut's (HH, HC, HI, IC, HR, ZF: `scene.rs`). With a question open the keys are its: Escape says no. Ctrl+S needs the window's
 //! file dialog, so it is `ui/family/window.rs`'s.
 
@@ -9,15 +9,26 @@ use crate::app::App;
 
 impl App {
     pub fn family_undo(&mut self) -> bool {
+        // While a form is sketched, Undo is the sketch's own (slice 8).
+        if self.family_sketching() {
+            return self.family_sketch_undo();
+        }
         self.families.active_doc_mut().is_some_and(|d| d.undo())
     }
 
     pub fn family_redo(&mut self) -> bool {
+        // The sketch has no Redo: the document's would bring back a step under the open sketch (its form's place would move).
+        if self.family_sketching() {
+            return false;
+        }
         self.families.active_doc_mut().is_some_and(|d| d.redo())
     }
 
     /// Delete: the selected forms and symbols of the document shown go, as one step.
     pub fn family_delete(&mut self) -> bool {
+        if self.family_sketching() {
+            return self.family_sketch_delete();
+        }
         let Some(doc) = self.families.active_doc_mut() else { return false };
         match doc.delete_selection() {
             Ok(done) => done,
@@ -28,11 +39,17 @@ impl App {
         }
     }
 
-    /// Escape: a handle held, a dimension tool in hand and Align's padlock (slice 7), then a drag or the tool in hand (slice 6) are given up
-    /// first; else what is selected is let go. False when nothing was.
+    /// Escape: a sketch's shape and tool (slice 8), else a handle held, a dimension tool in hand and Align's padlock (slice 7), a drag or the
+    /// tool in hand (slice 6) and the letters of a shortcut that wait (slice 3) are given up, in that order; else what is selected is let go.
+    /// False when nothing was.
     pub fn family_escape(&mut self) -> bool {
-        // A handle held, a dimension tool in hand and Align's padlock go first (slice 7), then a drag or the tool in hand (slice 6).
-        if self.family_cancel_drag() || self.family_tools_escape() {
+        // While a form is sketched, Escape is the sketch's: its shape's points, then its tool (slice 8).
+        if self.family_sketching() {
+            return self.family_sketch_escape() || self.drop_typed();
+        }
+        // A handle held, a dimension tool in hand and Align's padlock go first (slice 7), then a drag or the tool in hand (slice 6), then the
+        // letters of a shortcut that wait (slice 3).
+        if self.family_cancel_drag() || self.family_tools_escape() || self.drop_typed() {
             return true;
         }
         match self.families.active_doc_mut() {
@@ -97,7 +114,7 @@ impl App {
             (Key::Delete, false, _) => {
                 self.family_delete();
             }
-            (Key::Escape, false, _) => return self.drop_typed() || self.family_escape(),
+            (Key::Escape, false, _) => return self.family_escape(),
             // A letter or digit typed plainly, with no key held but Shift, is a shortcut's (HH, HC, HI, IC, HR, ZF).
             (Key::Text(text), false, _) if !key.mods.alt && !key.mods.ctrl && !key.mods.logo => {
                 return match (text.chars().next(), text.chars().count()) {

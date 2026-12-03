@@ -10,6 +10,7 @@ mod dims;
 mod handles;
 mod panel;
 mod scene;
+mod sketch;
 mod tools;
 mod window;
 

@@ -16,6 +16,7 @@ mod open;
 mod props;
 mod ribbon;
 mod scene;
+mod sketch;
 mod tools;
 mod views;
 

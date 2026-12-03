@@ -413,6 +413,78 @@ sends only the lists that differ, `dims::patch_between`; `dims::apply_edits` wri
 - Remove Constraints in "Constraints are not satisfied" sends the removal and the retry as two `family` commands, so it is two undo steps
   (every other edit of the slice is one command).
 
+## Slice 8: sketch mode
+
+Built on slice 5's branch, in files of its own (`family/sketch.rs` and `family/sketch/`, `app/family/sketch.rs`, `ui/family/sketch.rs`), before slices 6
+and 7 were merged: what sketch mode needs of tools and dimensions is built here, on the core, and listed below for the day those slices share it. A
+document holds one `family::sketch::Sketch` (`FamilyDoc::sketch`: the form being sketched, and Chain, which the Options Bar keeps for the document).
+The lines are in the plane's own axes in millimetres, so every part is tested with no window.
+
+- **Create and Edit.** Create > Extrusion, Blend, Revolve, Sweep and Swept Blend, solid or void (`App::family_create_form`), sketch on the work plane
+  (`Dialogs::work_plane`) where the view shown sees it flat (any plane in {3D}), else on the plane the view faces (Ref. Level in a plan, the Center plane an
+  elevation looks at), as egui's `default_work_plane`. egui asks Go To View when the Set plane is edge-on; Rune uses the view's own plane instead. Edit
+  Extrusion, Edit Revolve and the others (`family_edit_form`, `family_edit_selected_form`) draw a form's lines again, worked out for the type previewed
+  and each keeping its id and GUID; a view that does not see the form's plane flat gives way to the first that does, else {3D}. A mesh has no sketch.
+- **The sketch** (`FormSketch`): the lines of the part on screen (`Lines`: picked, the ones Finish found wrong, a grip being dragged), the other parts
+  waiting (`Part`: a Blend's base and top, a sweep's path and profile, a Swept Blend's two profiles; each on its own plane, `part_frame`, drawn grey
+  while another is on screen), the typed Start and End, the Draw panel's tool and the points clicked, and its own history (Ctrl+Z takes back one change to
+  any part's lines and the dimensions made). The shapes are the core's (`draw::make`, `preview`, `pick`, `fillet_lines`: Line, Rectangle, the two polygons,
+  Circle, the three arcs, Fillet Arc, Pick Lines), Chain and a revolve's Axis Line as in egui.
+- **The pointer** (`app/family/sketch.rs`): over a plan or an elevation the click is taken through `Staged::from_view` onto the plane
+  (`plane::on_made`), in {3D} through the camera the picture was made with (`plane::on_3d`). A pointer that is drawing lands with `snap::among` over
+  `Family::sketch_targets` (reference planes' traces, other forms' edges, the sketch's own lines), found again when the draft changes; a profile's plane has no
+  targets of its own. With Modify a click picks a line (Shift adds), a press on a picked line's end drags it (every end there follows), a box takes what it
+  holds (left to right) or touches (right to left). Pick Lines finds the nearest edge of another form, reference line or reference plane seen square on to the plane
+  (`Family::edges_3d`; in {3D} the nearest on screen). A view that sees the plane edge-on says so and draws nothing.
+- **Finish and Cancel.** Finish (`FamilyDoc::finish_sketch`) gives every line a GUID, checks the lines as the core does (`finish_check`: loops that close,
+  cross or overlap named by line, a revolve's axis and the profile on one side of it; a Blend's base and top; a sweep's path as one chain and a Swept
+  Blend's as one line or arc; the profiles closed), then makes the form and sends the draft's forms with it as one `family` command (`forms`, and
+  `dimensions` when some were made), so it is one step of the document's history and a refusal of the core leaves the draft as it was and the sketch open. A line
+  that comes back where it was shown keeps its formulas (`family::sketch::kept`). The form is selected. A refusal is said in the strip, the lines in red and the part
+  it is about on screen. Cancel drops the sketch and the dimensions and selects the form that was edited.
+- **Dimensions** (`sketch/dims.rs`). The Aligned tool measures two parallel straight lines of the sketch and Radial and Diameter a circle, named by
+  `DimRef::Sketch`. A dimension is tried when it is made (the sketch's family must still flex for the type previewed), held with the sketch, written at Finish,
+  gone with Cancel and with Ctrl+Z, and a line deleted takes its dimensions with it, as at Finish. Not in {3D} or in a view that sees the plane edge-on.
+- **The window.** While nothing is sketched a row of Create buttons (and one of the void forms, and Edit on the form selected alone) is under the others; while a form is
+  sketched four rows replace it (`ui/family/sketch.rs`): Mode (Finish Edit Mode, Cancel Edit Mode, the parts, Twist Left and Right), Draw, Modify (Modify,
+  Delete, the dimension tools) and the Options Bar (Depth, Chain, Sides, Radius, Offset, what is asked next). The canvas is the document's own
+  (`canvas::canvas` or `scene::canvas`) with the pointer's handlers replaced and the sketch laid over it. Ctrl+Z, Delete and Escape are the sketch's while it is open
+  (`app/family/keys.rs`, three early returns).
+- **Tests.** Pure: `family/sketch/tests.rs` (the shapes' lines and Chain, Modify's pick, grip and boxes, the cap, snapping onto a trace, a rectangle as one form and
+  one step, a refused open loop and crossing lines with the draft as it was, a revolve's axis, Cancel, Edit keeping GUIDs and formulas, a Blend, a Sweep, a Swept Blend,
+  a dimension written with the form and undone with it, a line deleted taking its dimension). App: `app/family/sketch/tests.rs` (Create's plane, clicks in a plan and
+  in {3D}, Finish and its refusal in the strip, the keys, a grip and a box, the Dimension tool, the edge-on messages, Edit following the view, a sweep's profile
+  plane). Window: `ui/family/sketch/tests.rs` (the Create row becomes the sketch's bars, the pointer draws with a shape, Finish, Cancel, the buttons of each form).
+  They replay egui's `family_sketch`, `family_blend` and the parts of `family_sketch_dimensions` that need no dimension tool.
+
+### Where slices 6 and 7 should share code with this one
+
+- Slice 6: the Modify tools of a sketch in egui (`editor/modify.rs`: Move, Copy, Rotate, Mirror, Scale, Offset, Trim/Extend, Split, paste) act on `FormSketch::lines`
+  (`Lines::picked` and `Lines::lines` are plain data); `FormSketch::edit` has no slot yet. Slice 6's reference plane and line tools may use `plane::on_made` and
+  `plane::on_3d` for the click's place, and its own tests of `{3D}` work-plane clicks (`family_modify_3d`) are about those, not about sketching. `number_text`, `text_expr` and
+  `expr_text` (`family/sketch/form.rs`) are helpers any slice that reads a typed number or formula needs.
+- Slice 7: its Dimension tool should make a `FamilyDimension` and hand it to `FamilyDoc::add_sketch_dimension` while `FamilyDoc::sketching()`, and read the
+  dimensions in effect from `FormSketch::dimensions(draft)`; its marks, labels, locks and Align's padlock (`FormSketch` has no `locks`, `changed` or `driven`)
+  replace this slice's two dimension buttons. The Start and End handles of a selected extrusion (`end_handles`) are slice 7's and do not look at a sketch.
+
+### Not in slice 8
+
+- The Modify tools of a sketch (Move, Copy, Rotate, Mirror, Scale, Offset, Trim/Extend, Split Element, Trim/Extend to Corner), copy and paste of sketch lines
+  (slice 6), Align and its padlocks, Pick Lines' Lock, Angular dimensions, a label that drives the sketch's lines at once (`drive_sketch`), a locked or labelled
+  dimension, the draft's own dimensions shown and edited while sketching, Create Parameter for a label (slices 4 and 7).
+- Work Plane > Set inside sketch mode and Go To View's dialog (the sketch begins on the view's plane or the document's Set one; a Set plane that the view
+  does not see flat is replaced by the view's own), a double click on a form that sketches it again, Edit Vertices as a dialog (Twist Left and Right are buttons), Select Profile
+  (`<By Sketch>` only, as egui), and a Properties group for the form being sketched (Start, End, Material, Solid or Void: slice 4's; `FormSketch::from`, `to` and
+  `material` are the strings it should edit, and Depth in the Options Bar is the only box for them here).
+- Dimensions are not drawn over the sketch (slice 7's marks), the snap's tag (its name next to the marker) and the alignment guides, a dashed Axis Line (it is solid green),
+  the sketch's work plane tinted in {3D}, and box selection in {3D} (a drag there turns the camera).
+- Modify with a grip in {3D}, a box in {3D}, and the status bar's prompt (the text is at the right of the Options Bar's row).
+- A core refusal at Finish is shown in the strip's one line, which is truncated, so the useful tail of "family `X`: type `T`: form N: ..." can be cut off.
+- While a sketch is open the sketch's pointer handlers replace the canvas's own (Rune keeps only the last `on_drag`, `on_pointer_move_local` and
+  `on_hover_change`), so selection hover, box select and click select of the plan, elevation or {3D} are the sketch's own until it is finished or cancelled.
+- The {3D} sketch overlay sits outside `family3d-world`, so it does not follow the live offset and scale: it is out of step with the picture for a moment
+  after a wheel or pan, until the new picture arrives.
+
 ## Risks the later slices carry
 
 - **Shared files.** Other sessions edit `app.rs`, `app/*.rs`, `discipline.rs` and `ui/mod.rs`; slice 1 touches them in a few fixed places

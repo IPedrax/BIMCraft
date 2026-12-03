@@ -27,7 +27,7 @@ enum Act {
 impl App {
     /// Whether a plan or an elevation of the document shown is the view, which the dimension tools work in.
     fn family_editing_2d(&self) -> bool {
-        self.families.active_doc().is_some_and(|d| !d.scene.on)
+        self.families.active_doc().is_some_and(|d| !d.scene.on && !d.sketching())
     }
 
     /// Aligned Dimension (DI), Radial, Diameter or Angular Dimension (`kind`): the tool in a plan or an elevation; the selection goes.

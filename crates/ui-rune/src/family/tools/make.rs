@@ -139,6 +139,9 @@ impl FamilyDoc {
     /// A paste of `text` (the system clipboard's, where it gave any), placed as `how` says: this document's own copy where the text is it or
     /// isn't BIMCraft's at all; refused, naming the family, where it is a copy made in another window.
     pub fn tool_pasted(&mut self, text: Option<&str>, how: Paste) -> Result<Option<String>, String> {
+        if self.sketching() {
+            return Err(t("Finish or cancel the sketch first.").to_string());
+        }
         if let Some(why) = text.and_then(|x| clip::foreign(x, self.tools.held.as_ref())) {
             return Err(why);
         }

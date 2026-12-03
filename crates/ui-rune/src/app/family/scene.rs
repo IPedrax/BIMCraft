@@ -180,7 +180,12 @@ impl App {
             // Aligned Dimension (DI) and Align (AL) are the core's `dimension` and `align` commands, slice 7's here: before slice 6's arm,
             // which takes every other command.
             Step::Run(Target::Command("dimension")) => {
-                self.family_dimension_tool(bimcraft_core::family::DimKind::Aligned);
+                // While a form is sketched DI is the sketch's own Aligned Dimension (slice 8), which makes the dimension the sketch keeps.
+                if self.family_sketching() {
+                    self.family_sketch_dimension(bimcraft_core::family::DimKind::Aligned);
+                } else {
+                    self.family_dimension_tool(bimcraft_core::family::DimKind::Aligned);
+                }
                 true
             }
             Step::Run(Target::Command("align")) => {

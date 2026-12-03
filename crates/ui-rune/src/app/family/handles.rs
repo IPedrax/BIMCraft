@@ -164,7 +164,7 @@ impl App {
 
     /// Pivot (Modify | Reference Lines, Modify | Reference Planes): the next click in the view pins the line or plane selected.
     pub fn family_pivot_tool(&mut self) -> bool {
-        let Some(doc) = self.families.active_doc_mut().filter(|d| !d.scene.on) else { return false };
+        let Some(doc) = self.families.active_doc_mut().filter(|d| !d.scene.on && !d.sketching()) else { return false };
         let Some(g) = doc.pivot_candidate() else { return false };
         doc.tool_down();
         doc.dims.drop_tools();

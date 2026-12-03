@@ -38,6 +38,10 @@ impl FamilyDoc {
 
     /// `hand` in hand in the view shown, the rest put down; refused in {3D}, where there is no plan or elevation to click in.
     fn tool_in(&mut self, hand: Hand) -> Result<(), String> {
+        // The canvas is the sketch's while a form is sketched (slice 8): a tool in hand would never see a click.
+        if self.sketching() {
+            return Err(t("Finish or cancel the sketch first.").to_string());
+        }
         if self.scene.on {
             return Err(t("The tools draw and pick in a plan or an elevation: show one first.").to_string());
         }

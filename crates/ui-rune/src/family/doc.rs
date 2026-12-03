@@ -78,7 +78,7 @@ impl FamilyDoc {
             tools: tools::Tools::default(),
             dims: dims::Dims::default(),
             handles: handles::Handles::default(),
-            sketch: sketch::Sketch,
+            sketch: sketch::Sketch::default(),
             adaptive: adaptive::Adaptive,
         }
     }

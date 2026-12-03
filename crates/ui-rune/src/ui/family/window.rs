@@ -11,7 +11,7 @@ use crate::family::views::label;
 use crate::family::{DocId, FamilyDoc};
 use crate::lang::t;
 
-use super::{ask, canvas, controls, dialog, dims, handles, panel, scene, tools};
+use super::{ask, canvas, controls, dialog, dims, handles, panel, scene, sketch, tools};
 
 pub(super) const HEIGHT: f32 = 36.0;
 
@@ -147,7 +147,14 @@ fn views_bar(doc: &FamilyDoc, th: &Theme) -> El {
 
 /// The view shown, {3D} or a plan or an elevation, with the frames it wears.
 fn shown(s: &App, doc: &FamilyDoc, th: &Theme) -> El {
-    let view = if doc.scene.on { scene::canvas(doc, th) } else { canvas::canvas(doc, th) };
+    // While a form is sketched the canvas is the sketch's (slice 8): the same view, with the pointer taken over.
+    let view = if doc.sketch.open() {
+        sketch::view(doc, th)
+    } else if doc.scene.on {
+        scene::canvas(doc, th)
+    } else {
+        canvas::canvas(doc, th)
+    };
     view.children(controls::frames(doc))
         .children(tools::layers(s, doc))
         .children(dims::overlay(s, doc))
@@ -179,6 +186,7 @@ pub fn view(s: &App) -> El {
         .child(dialog::bar(&th))
         .children(tools::bars(s, doc, &th))
         .child(dims::bar(doc, &th))
+        .children(sketch::bars(s, &th, &kit))
         .child(row().grow(1.0).min_h(0.0).child(shown(s, doc, &th)).child(panel::panel(s, doc, &th)))
         .children(dialogs)
 }
