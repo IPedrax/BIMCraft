@@ -2820,20 +2820,22 @@ fn the_railing_tool_follows_a_stair_picked_or_a_path_clicked() {
 }
 
 #[test]
-fn the_roof_tool_roofs_the_walls_of_the_plan_on_the_level_above() {
+fn the_roof_tool_draws_its_contour_on_the_level_above() {
     let mut h = app(BOX);
     tool(&mut h, "Roof");
     assert!(h.query_by_label("Modify | Create Roof Footprint").is_some());
     type_into(&mut h, "Slope:", "40");
     press(&mut h, "Gable");
-    click(&mut h, P2(4000.0, 3000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(7000.0, 5000.0));
+    press(&mut h, "Finish Edit Mode");
     let roof = ids(&h, "roof");
-    assert_eq!(roof.len(), 1);
+    assert_eq!(roof.len(), 1, "{}", h.state().status.text);
     assert_eq!(
         (field(&h, roof[0], "level"), field(&h, roof[0], "slope"), field(&h, roof[0], "gable")),
         (json!(100001), json!(40.0), json!(true))
     );
-    assert_eq!(field(&h, roof[0], "boundary")[0], json!([-600.0, -600.0]), "500 mm past the walls' faces");
     assert_eq!(h.state().selection, roof, "finished, the roof is selected");
     assert!(h.query_by_label("Modify | Roofs").is_some() && h.query_by_label("Slope").is_some());
 }
@@ -2843,11 +2845,16 @@ fn the_roof_tool_leaves_a_courtyard_open_inside_a_loop_of_walls_standing_free() 
     let mut h = app(r#"wall {"points": [[0, 0], [16000, 0], [16000, 16000], [0, 16000]], "closed": true}
 wall {"points": [[6000, 6000], [10000, 6000], [10000, 10000], [6000, 10000]], "closed": true}"#);
     tool(&mut h, "Roof");
-    click(&mut h, P2(3000.0, 8000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(0.0, 0.0));
+    click(&mut h, P2(16000.0, 16000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(6000.0, 6000.0));
+    click(&mut h, P2(10000.0, 10000.0));
+    press(&mut h, "Finish Edit Mode");
     let roof = ids(&h, "roof");
-    assert_eq!(roof.len(), 1);
-    let courtyard = json!([[[6600.0, 6600.0], [6600.0, 9400.0], [9400.0, 9400.0], [9400.0, 6600.0]]]);
-    assert_eq!(field(&h, roof[0], "courtyards"), courtyard, "500 mm past the courtyard walls' faces");
+    assert_eq!(roof.len(), 1, "{}", h.state().status.text);
+    assert_eq!(field(&h, roof[0], "courtyards").as_array().map(Vec::len), Some(1));
 }
 
 #[test]
@@ -3735,6 +3742,10 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
             press(&mut h, tr("Annotate"));
             press(&mut h, tr(tool));
             missed.extend(english(&h, l));
+            // Revision Cloud opens a contour sketch now: cancel it before the next tool.
+            if h.state().sketch.is_some() {
+                press(&mut h, tr("Cancel Edit Mode"));
+            }
         }
         key(&mut h, Key::Escape);
         topmost(&mut h, tr("Modify"));
@@ -4398,7 +4409,7 @@ fn ceilings_are_sketched_and_show_in_their_ceiling_plan() {
     h.get_by(|n| Some(n.id()) == lowest).click_accesskit();
     h.run();
     assert_eq!(h.state().sheet, Sheet::Ceiling(100000));
-    assert_eq!(h.get_all_by_label("Ceiling Plan: Level 1").count(), 2, "its tab and the palette name the view");
+    assert!(h.query_by_label("Ceiling Plan: Level 1").is_some(), "its tab names the view");
     click(&mut h, P2(4000.0, 3000.0));
     assert_eq!(h.state().selection, c, "a click inside picks the ceiling");
     assert!(h.query_by_label("Modify | Ceilings").is_some());

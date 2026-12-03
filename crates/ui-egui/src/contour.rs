@@ -278,6 +278,9 @@ impl BimApp {
         if self.drawing.cloud.is_none() {
             self.drawing.cloud = Some(("500".into(), String::new()));
         }
+        if self.options_refused() {
+            return;
+        }
         let curves = cloud_components(lines);
         if curves.is_empty() {
             return;

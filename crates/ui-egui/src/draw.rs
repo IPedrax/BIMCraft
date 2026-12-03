@@ -280,7 +280,7 @@ impl BimApp {
         if offsets && !d.offset.trim().is_empty() && units.parse(&d.offset).is_none_or(|o| !o.is_finite()) {
             return Some((Field::Offset, &d.offset));
         }
-        if self.target() == Some(Target::Detail) {
+        if d.insulation.is_some() || d.cloud.is_some() {
             match (&d.insulation, &d.cloud) {
                 (Some(w), _) if length(w) => return Some((Field::Width, w)),
                 (_, Some((arc, _))) if length(arc) => return Some((Field::ArcLength, arc)),

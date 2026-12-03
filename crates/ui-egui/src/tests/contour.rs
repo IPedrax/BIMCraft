@@ -85,7 +85,7 @@ fn moving_a_shaft_moves_its_inner_contour() {
 
 #[test]
 fn a_framing_system_is_made_only_at_finish_and_keeps_a_hole() {
-    let mut h = app("");
+    let mut h = app(BOX);
     let steps = h.state().session.history().len();
     h.state_mut().new_framing_system();
     assert!(ids(&h, "framingsystem").is_empty(), "no temporary element while drawing");
@@ -151,7 +151,7 @@ fn a_roof_contour_with_an_island_makes_two_roofs() {
 
 #[test]
 fn a_framing_contour_with_an_island_makes_two_systems() {
-    let mut h = app("");
+    let mut h = app(BOX);
     h.state_mut().new_framing_system();
     let outer = [P2(0.0, 0.0), P2(4000.0, 0.0), P2(4000.0, 4000.0), P2(0.0, 4000.0)];
     let hole = [P2(1000.0, 1000.0), P2(3000.0, 1000.0), P2(3000.0, 3000.0), P2(1000.0, 3000.0)];

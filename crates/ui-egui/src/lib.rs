@@ -3707,10 +3707,9 @@ impl BimApp {
         self.typed.clear();
         self.clear_typed();
         // Insulation and Revision Cloud are the Detail Line tool's; the lines Fillet Arc and Trim/Extend have picked were
-        // picked for them, and are not for the tool that comes next.
-        if !matches!(tool, Tool::DetailLine(_)) {
-            (self.drawing.insulation, self.drawing.cloud) = (None, None);
-        }
+        // picked for them, and are not for the tool that comes next. A tool picked anew (Detail Line itself included)
+        // leaves its cloud/insulation behind; its own button sets them again after this.
+        (self.drawing.insulation, self.drawing.cloud) = (None, None);
         self.forget_picks();
         // The Floor tool makes structural floors only when the Structure tab asks (`structural_floor`).
         self.floor_structural = false;
