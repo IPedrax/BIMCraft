@@ -275,6 +275,11 @@ The lines are in the plane's own axes in millimetres, so every part is tested wi
 - Dimensions are not drawn over the sketch (slice 7's marks), the snap's tag (its name next to the marker) and the alignment guides, a dashed Axis Line (it is solid green),
   the sketch's work plane tinted in {3D}, and box selection in {3D} (a drag there turns the camera).
 - Modify with a grip in {3D}, a box in {3D}, and the status bar's prompt (the text is at the right of the Options Bar's row).
+- A core refusal at Finish is shown in the strip's one line, which is truncated, so the useful tail of "family `X`: type `T`: form N: ..." can be cut off.
+- While a sketch is open the sketch's pointer handlers replace the canvas's own (Rune keeps only the last `on_drag`, `on_pointer_move_local` and
+  `on_hover_change`), so selection hover, box select and click select of the plan, elevation or {3D} are the sketch's own until it is finished or cancelled.
+- The {3D} sketch overlay sits outside `family3d-world`, so it does not follow the live offset and scale: it is out of step with the picture for a moment
+  after a wheel or pan, until the new picture arrives.
 
 ## Risks the later slices carry
 

@@ -14,10 +14,25 @@ use bimcraft_core::family::views::Which;
 use bimcraft_core::family::{DimKind, DimRef, DimView, Family, FamilyDimension, Frame, MAX_DIMENSIONS};
 use bimcraft_core::geom::P2;
 use bimcraft_core::ids::Guid;
+use bimcraft_core::sketch::SketchLine;
 
 use super::form::{Dimensioning, FormSketch, is_axis};
 use crate::family::FamilyDoc;
 use crate::lang::t;
+
+/// How far apart two lines' directions may be and still be parallel, as the sine of their angle: the core's own (`PARALLEL`).
+const PARALLEL: f64 = 1e-6;
+
+/// The unit direction of a straight line (two points, no turn); none for any other curve, which the core refuses its own way.
+fn way(l: &SketchLine) -> Option<P2> {
+    match &l.curve {
+        Curve::Poly { points, arcs, .. } if arcs.iter().all(|a| *a == 0.0) => match points.as_slice() {
+            [a, b] => Some((*b - *a).unit()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
 
 impl FormSketch {
     /// The dimensions as Finish would write them: the draft's (`draft`) and those made while sketching, less what measures to a line
@@ -55,7 +70,7 @@ impl FormSketch {
         if line.guid.is_nil() {
             line.guid = Guid::new();
         }
-        let (g, circle) = (line.guid, matches!(line.curve, Curve::Circle { .. }));
+        let (g, circle, here) = (line.guid, matches!(line.curve, Curve::Circle { .. }), way(line));
         let make = |refs: Vec<DimRef>| FamilyDimension {
             id: 0,
             guid: Guid::new(),
@@ -80,6 +95,11 @@ impl FormSketch {
             }
             (DimKind::Aligned, Some(first)) if first == g => Ok(None),
             (DimKind::Aligned, Some(first)) => {
+                // Flexing says nothing of it (a family nothing constrains is not flexed), and Finish would refuse it, the sketch left open.
+                let there = self.lines.lines.iter().find(|l| l.guid == first).and_then(way);
+                if there.zip(here).is_some_and(|(a, b)| a.cross(b).abs() > PARALLEL) {
+                    return Err(t("The two lines aren't parallel; a dimension measures between parallel ones.").to_string());
+                }
                 self.dimensioning = Some(Dimensioning { first: None, ..tool });
                 Ok(Some(make(vec![DimRef::Sketch(form, first), DimRef::Sketch(form, g)])))
             }

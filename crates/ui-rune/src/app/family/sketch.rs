@@ -167,10 +167,11 @@ impl App {
     /// Where a snap or a pick can look, found again when the draft changes. A profile's plane has none of its own: it is not the host's.
     fn family_sketch_targets(&mut self) {
         let Some(doc) = self.families.active_doc_mut() else { return };
-        let key = Arc::as_ptr(doc.model()) as usize;
+        // The key is the model itself and the type previewed: the targets read the type's values, and a kept `Arc` cannot be reused.
+        let key = (Arc::clone(doc.model()), doc.preview_type());
         let values = doc.sketch_values();
         let Some(s) = doc.sketch.form.as_ref() else { return };
-        if s.targets.as_ref().is_some_and(|k| k.0 == key) {
+        if s.targets.as_ref().is_some_and(|k| Arc::ptr_eq(&k.0, &key.0) && k.1 == key.1) {
             return;
         }
         let targets = match (doc.family(), s.part) {
@@ -178,7 +179,7 @@ impl App {
             _ => Targets::default(),
         };
         if let Some(s) = doc.sketch.form.as_mut() {
-            s.targets = Some((key, targets));
+            s.targets = Some((key.0, key.1, targets));
         }
     }
 

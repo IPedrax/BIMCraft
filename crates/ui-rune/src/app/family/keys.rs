@@ -17,6 +17,10 @@ impl App {
     }
 
     pub fn family_redo(&mut self) -> bool {
+        // The sketch has no Redo: the document's would bring back a step under the open sketch (its form's place would move).
+        if self.family_sketching() {
+            return false;
+        }
         self.families.active_doc_mut().is_some_and(|d| d.redo())
     }
 

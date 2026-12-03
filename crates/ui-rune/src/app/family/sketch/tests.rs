@@ -212,6 +212,27 @@ fn the_keys_are_the_sketchs_while_it_is_open() {
 }
 
 #[test]
+fn redo_leaves_the_documents_history_alone_while_a_form_is_sketched() {
+    let mut app = opened();
+    made(&mut app);
+    assert!(app.family_create_form(FormKind::Extrusion, false));
+    rectangle(&mut app, (-1000.0, -800.0), (-600.0, -500.0));
+    assert!(app.family_finish_sketch(), "{:?}", app.message);
+    assert!(app.family_undo());
+    assert_eq!(forms(&app), 1);
+    // The step Undo took back waits; with a sketch open the button, Ctrl+Y and Ctrl+Shift+Z do not bring it back under the sketch.
+    assert!(app.family_create_form(FormKind::Extrusion, false));
+    assert!(!app.family_redo());
+    assert!(app.family_key(&key(Key::Command('y'), true)));
+    assert_eq!(forms(&app), 1);
+    assert!(app.family_sketching());
+    // With the sketch let go, Redo is the document's again.
+    app.family_cancel_sketch();
+    assert!(app.family_redo());
+    assert_eq!(forms(&app), 2);
+}
+
+#[test]
 fn modify_boxes_lines_and_drags_a_picked_lines_end_with_the_lines_joined_there() {
     let mut app = opened();
     made(&mut app);

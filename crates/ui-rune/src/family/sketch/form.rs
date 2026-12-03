@@ -3,6 +3,8 @@
 //! profiles), the Draw panel's tool and the points clicked so far, the typed Start and End, and the sketch's own history. It holds no
 //! window and no model: the clicks are plane points (millimetres in the plane's own axes) that the app works out from the view.
 
+use std::sync::Arc;
+
 use bimcraft_core::curves::{self, Curve};
 use bimcraft_core::draw::{self as shapes, Options, Shape};
 use bimcraft_core::family::forms::FormKind;
@@ -10,6 +12,7 @@ use bimcraft_core::family::sketch::{FormLine, Targets};
 use bimcraft_core::family::{DimKind, Expr, FamilyDimension, PlaneRef};
 use bimcraft_core::geom::P2;
 use bimcraft_core::ids::Guid;
+use bimcraft_core::model::Model;
 use bimcraft_core::sketch::SketchLine;
 use bimcraft_core::snap::{Found, Kind, Reach, Snaps, among};
 use rune::TextEdit;
@@ -150,8 +153,9 @@ pub struct FormSketch {
     /// Where the cursor is on the plane, snapped, and what it snapped to.
     pub hover: Option<P2>,
     pub found: Option<Found>,
-    /// What the sketch snaps to (`Family::sketch_targets`), and the draft (the address of its model) it was found for.
-    pub targets: Option<(usize, Targets)>,
+    /// What the sketch snaps to (`Family::sketch_targets`), and the draft's model and the type previewed it was found for (the model
+    /// is kept, so its address is not another's, and an edit copies it rather than changing it under the key).
+    pub targets: Option<(Arc<Model>, String, Targets)>,
     /// The form's GUID: its own when edited, a new one for a new form, so its lines can be named by a dimension before it is made.
     pub guid: Guid,
     /// The form's lines as the type previewed showed them when Edit began, each part's (by [`Part`]): a line that comes back there
@@ -369,7 +373,7 @@ impl FormSketch {
     /// (Shift) keeps the step from the last point horizontal or vertical.
     pub fn land(&self, raw: P2, reach: f64, snaps: &Snaps, square: bool) -> Found {
         let own: Vec<Curve> = self.lines.lines.iter().map(|l| l.curve.clone()).collect();
-        let (traces, segments) = self.targets.as_ref().map(|(_, t)| (t.traces.as_slice(), t.segments.as_slice())).unwrap_or_default();
+        let (traces, segments) = self.targets.as_ref().map(|(_, _, t)| (t.traces.as_slice(), t.segments.as_slice())).unwrap_or_default();
         among(traces, segments, &own, raw, Reach { point: reach, line: reach }, &self.points, square, snaps)
     }
 

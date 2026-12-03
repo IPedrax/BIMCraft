@@ -155,7 +155,8 @@ fn the_pointer_lands_on_a_reference_plane_near_it() {
     let mut doc = start(FormKind::Extrusion, false);
     s(&mut doc).set_tool(Some(Shape::Line), false);
     // Back stands at x -500: a click 6 mm off it lands on it.
-    s(&mut doc).targets = Some((0, Targets { traces: vec![(P2(-500.0, -2000.0), P2(-500.0, 2000.0))], segments: Vec::new() }));
+    let key = (doc.model().clone(), doc.preview_type());
+    s(&mut doc).targets = Some((key.0, key.1, Targets { traces: vec![(P2(-500.0, -2000.0), P2(-500.0, 2000.0))], segments: Vec::new() }));
     let sk = s(&mut doc);
     assert!(sk.snapping());
     let found = sk.land(P2(-506.0, -300.0), 8.0, &Snaps::default(), false);
@@ -373,6 +374,22 @@ fn a_dimension_made_while_sketching_is_written_at_finish_and_undone_with_the_for
     // One Ctrl+Z takes the form and its dimension back together.
     assert!(doc.undo());
     assert_eq!(doc.family().map(|f| (f.forms.len(), f.dimensions.len())), Some((1, 0)));
+}
+
+#[test]
+fn an_aligned_dimension_between_lines_that_are_not_parallel_is_refused_and_the_first_line_waits() {
+    let mut doc = start(FormKind::Extrusion, false);
+    rectangle(&mut doc, (0.0, 0.0), (400.0, 300.0));
+    s(&mut doc).dimensioning = Some(Dimensioning { kind: DimKind::Aligned, first: None });
+    // The west line, then the south one: the words are the core's, which Finish would say with the sketch left open.
+    let first = s(&mut doc).dimension_click(P2(0.0, 150.0), 5.0, &Frame::LEVEL, Which::Plan).expect("a line");
+    assert!(first.is_none());
+    let why = s(&mut doc).dimension_click(P2(200.0, 0.0), 5.0, &Frame::LEVEL, Which::Plan).expect_err("not parallel");
+    assert!(why.contains("aren't parallel; a dimension measures between parallel ones"), "{why}");
+    assert!(s(&mut doc).dimensioning.is_some_and(|d| d.first.is_some()), "the west line still waits");
+    // The east line is parallel to it.
+    let made = s(&mut doc).dimension_click(P2(400.0, 150.0), 5.0, &Frame::LEVEL, Which::Plan).expect("a line");
+    assert!(made.is_some());
 }
 
 #[test]
