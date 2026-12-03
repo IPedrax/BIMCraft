@@ -127,3 +127,54 @@ reads it and a form taken out moves the places after it (`taken_out`).
 - **No tabs or docking in Rune yet**, and a `SplitView` over the plan doubled Linux's wheel cost: the family window has its own strip and no splitter.
 - **Words.** `cargo i18n` skips ui-rune: reuse egui's English strings verbatim so the catalogs already hold them.
 - **CI.** One branch a slice, then `gh workflow run rune-ui.yml --ref <branch>`: a push alone starts only the main CI.
+
+## Slice 5: the dialogs
+
+Built on slice 2's branch, in files of its own (`family/dialogs/`, `app/family/dialog.rs`, `ui/family/dialog.rs`). A document holds the one dialog
+open (`FamilyDoc::dialogs`, `family::dialogs::Dialogs`), and it is a `discipline::Discipline`, the dialog as data, so the project's one widget
+draws it (`ui/discipline.rs` takes a `Route`, project or family, so a handler calls `App`'s project methods or the `family_dialog_*` ones) and it
+is tested with no window. A press runs through a `DocHost` (`app/family/dialog.rs`), which implements `discipline::Host` for the document and is
+the only second `impl Host`: its `model()` is the draft's, its `family` command, `edit_work_plane` and `undo` are the draft's own (`FamilyDoc::edit`
+and `run`), any other command is the project's, and the plugin, script and selection methods do nothing. The family dialogs are not in
+`discipline::Kind::ALL`. Three pseudo-commands reach the document itself and nothing else: `preview_type` (the type the views preview),
+`work_plane` (the plane Work Plane > Set gave it, `Dialogs::work_plane`) and `select` (the parts a dialog chose: `dialogs::encode` and `decode`).
+Every change a dialog makes is one `family` command on the draft's private session, so Undo takes it back; a refusal is the core's words, said
+inside the dialog, which stays open. A dialog starts from a copy of the draft's family, and what is typed waits in its boxes.
+
+- **Family Types** (`dialogs/types.rs`, `param.rs`). The Type name list with New, Rename and Delete Type (the last type stays), a search over the
+  parameters' names, one table (Parameter, Value, Formula, Lock) under the headings the palette lists, each folding its rows, and New, Edit and
+  Delete Parameter, Move Up, Move Down and Ascending, Descending. Value, formula and lock wait in the boxes until Apply or OK, which send one
+  command (`parameters`, `types`, `dimensions`): a formula that does not read, or "Constraints are not satisfied", comes back from the core and is
+  said in the dialog. The commands that are not typing (a type, a parameter, a move, a sort) run at once after what was typed, one command each;
+  Cancel takes back the commands made since the dialog opened or was last applied (`undo` on the draft). A page over the table is the Name box
+  of New and Rename Type, and Parameter Properties (family or shared parameter from a shared parameters file, name, Type or Instance,
+  Reporting, kind, category for a family type, group or a heading of its own): its OK is the `parameter` patch, which renames wherever the
+  parameter is named. The type picked is the one the views preview.
+- **Family Category and Parameters** (`dialogs/category.rs`). The name, the category list under a filter and the options table (Work
+  Plane-Based, Always Vertical, Cut with Voids When Loaded, Shared, Room Calculation Point, Enable Cutting in Views with By Category, OmniClass
+  Number and Title, Default Elevation, and a door's or a window's Operation). Apply and OK send what differs as one command (`rename`,
+  `category`, `operation`, `options`); Cancel changes nothing.
+- **Visibility Settings** (`visibility.rs`) of the form or the symbol selected alone (a symbol takes only the detail levels), **Work Plane**
+  (`workplane.rs`: Edit Work Plane for a form selected alone, `edit_work_plane`; else the document's own), **Purge Unused** (`purge.rs`: what
+  `Family::unused` finds, offered unticked, taken out by one `family` command), and the selection's **Filter**, **Select by ID** and **IDs of
+  Selection** (`selection.rs`).
+- **Manage** (`family::dialogs::Manage`, `App::open_family_manage`): Materials, Object Styles and Project Units are the project's own dialogs
+  (the library managers and Settings), drawn over the family window (`ui/family/dialog.rs` mounts the project's layers too) with a note, from
+  `App::family_manage_note`, that they change the project now: not on Load into Project, and the family's Undo leaves it. Escape closes them.
+- **Openers.** A plain method on `App`, `open_family_dialog(Kind)` and `open_family_manage(Manage)`; the family window's two rows of buttons
+  (`ui/family/dialog.rs`) call them, and slice 4's tabs will. With a dialog open the document's keys are its: Escape says no (inside Family
+  Types' Name page or Parameter Properties it goes back to the table), the rest goes on to the box that has the focus.
+
+### Not in slice 5
+
+- Family Types' lookup tables and type catalogs (egui has none either), the parameters the core works out from the opening's geometry (the
+  Area row of a door or a window), and the table's greyed look for a value a formula works out (the cell shows what it comes to).
+- Cancel takes back the commands the dialog made, not what egui's text draft held: a New Type or a deleted parameter is a command at once, so a
+  second Undo after Cancel is not needed but a typed value that was never applied is simply dropped.
+- Work Plane's Pick a plane and Pick a line (a click in a view, slice 6), Show, Dissociate (always greyed), Go To View and the work plane of a
+  form being sketched (slice 8); the document's work plane is kept for the tools to read, and no view draws it yet. Visibility Settings of a
+  nested instance (slice 6), and a dialog opened from a tab's contextual button (slice 4).
+- Object Styles opening at the family's category, and a Manage dialog's own Undo going through the project's history in the family window
+  (the project's Undo is the project's tab's).
+- Select Previous, and the status bar's Select Elements by Face and Drag Elements on Selection toggles.
+
