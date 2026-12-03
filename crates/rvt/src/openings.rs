@@ -149,6 +149,27 @@ struct OpeningFamilies {
 /// A type's shape in its opening's axes, and its width and height, mm.
 type Variant = (Vec<[[f64; 3]; 3]>, f64, f64);
 
+/// Which way a door or a window is flipped against its wall: `hand` hinged on the other jamb, `facing` swung or facing to the
+/// wall's other side, as BIMCraft's `flip_hand` and `flip_facing` say.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Flips {
+    pub hand: bool,
+    pub facing: bool,
+}
+
+/// The flips of a symbol placed by `t` in a wall whose line runs along `x` with `y` across it to its left: its x axis against
+/// the wall's way is a flip of the hand, its y axis to the wall's right one of facing. A flip in Revit mirrors the instance
+/// across its family's x axis (see "Flipped doors" in `docs/rvt-provenance.md`): its graphics draw the symbol mirrored by a
+/// transform that keeps a turn, and its data says so (`mirrored`), so its y axis is the other way. None for a symbol that
+/// stands at an angle to its wall or not upright.
+pub(crate) fn flips(t: &crate::placement::Transform, mirrored: bool, x: [f64; 2], y: [f64; 2]) -> Option<Flips> {
+    let [ax, ay, az] = t.axes;
+    let ay = if mirrored { ay.map(|v| -v) } else { ay };
+    let (along, across) = (ax[0] * x[0] + ax[1] * x[1], ay[0] * y[0] + ay[1] * y[1]);
+    let square = |v: f64| (v.abs() - 1.0).abs() <= 1e-6;
+    (square(along) && square(across) && square(az[2])).then_some(Flips { hand: along < 0.0, facing: across < 0.0 })
+}
+
 impl OpeningFamilies {
     /// The family and type opening `p` (record `r`, `width` wide at `offset` along its wall) comes in with, its shape what its
     /// graphics draw in the opening's own axes (x along its wall from its middle, y across from the wall's middle plane toward
@@ -161,7 +182,7 @@ impl OpeningFamilies {
         r: &Record,
         p: &Pending,
         (width, offset): (f64, f64),
-    ) -> Result<(String, String), String> {
+    ) -> Result<(String, String, Flips), String> {
         let drawn = crate::generic::drawn_where_it_stands(g, r)?;
         let wall = cx.model.wall(p.host).ok_or("its host wall is gone")?;
         let (start, end) = (wall.start, wall.end);
@@ -172,11 +193,18 @@ impl OpeningFamilies {
         let x = [(end.0 - start.0) / long, (end.1 - start.1) / long];
         let y = [-x[1], x[0]];
         let origin = [start.0 + x[0] * offset, start.1 + x[1] * offset, cx.model.own_base(wall) + p.sill];
+        // The flips its symbol is placed with, which the door takes, so the shape kept is the symbol's as it stands unflipped
+        // and doors flipped differently share it.
+        let mirrored = p.door && g.mirrors.get(&r.id).copied().unwrap_or(false);
+        let flips = crate::generic::placed_by(g, r).and_then(|t| flips(&t, mirrored, x, y)).unwrap_or_default();
+        let (fx, fy) = (if flips.hand { -1.0 } else { 1.0 }, if flips.facing { -1.0 } else { 1.0 });
         let local = |q: [f64; 3]| -> [f64; 3] {
             let d = [q[0] - origin[0], q[1] - origin[1]];
-            [micron(d[0] * x[0] + d[1] * x[1]), micron(d[0] * y[0] + d[1] * y[1]), micron(q[2] - origin[2])]
+            [micron(fx * (d[0] * x[0] + d[1] * x[1])) + 0.0, micron(fy * (d[0] * y[0] + d[1] * y[1])) + 0.0, micron(q[2] - origin[2])]
         };
-        let triangles: Vec<[[f64; 3]; 3]> = drawn.triangles.iter().map(|t| t.map(local)).collect();
+        let mirrored = fx * fy < 0.0;
+        let triangles: Vec<[[f64; 3]; 3]> =
+            drawn.triangles.iter().map(|t| t.map(local)).map(|[a, b, c]| if mirrored { [a, c, b] } else { [a, b, c] }).collect();
         let category = if p.door { OST_DOORS } else { OST_WINDOWS };
         let revit = crate::openings::family_of(r, g, category, f.release);
         let name = match self.names.get(&(p.door, revit.as_ref().map(|(id, _)| *id))) {
@@ -204,7 +232,7 @@ impl OpeningFamilies {
         let type_name = if k == 0 { p.name.clone() } else { clip(&format!("{} ({})", p.name, k + 1)) };
         let family = cx.model.families.entry(name.clone()).or_insert_with(|| opening_family(p.door));
         if family.types.contains_key(&type_name) {
-            return Ok((name, type_name));
+            return Ok((name, type_name, flips));
         }
         let solid = crate::shapes::Shape { triangles, materials: drawn.materials, ..crate::shapes::Shape::default() };
         if !crate::generic::show(family, &type_name, &solid, &g.materials) {
@@ -214,7 +242,7 @@ impl OpeningFamilies {
         let values = family.types.entry(type_name.clone()).or_default();
         values.insert("Width".to_string(), width.into());
         values.insert("Height".to_string(), p.height.into());
-        Ok((name, type_name))
+        Ok((name, type_name, flips))
     }
 }
 
@@ -391,10 +419,10 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
             .get(&p.id)
             .ok_or_else(|| "its record is gone".to_string())
             .and_then(|r| families.shaped(cx, f, g, r, &p, (width, offset)));
-        let (type_name, family) = match shaped {
-            Ok((family, type_name)) => {
+        let (type_name, family, flipped) = match shaped {
+            Ok((family, type_name, flipped)) => {
                 cx.note(label, p.id, "comes in with its shape, read from the file, in a family of its own");
-                (type_name, Some(family))
+                (type_name, Some(family), flipped)
             }
             Err(why) => {
                 // One whose graphics are not in the file at all is an opening of its box, as ever, said of none.
@@ -409,7 +437,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                     |t| (t.width - width).abs() < 0.05 && (t.height - p.height).abs() < 0.05,
                     OpeningType { width, height: p.height, sill: p.sill, operation: None },
                 );
-                (type_name, None)
+                (type_name, None, Flips::default())
             }
         };
         let opening = Opening {
@@ -419,8 +447,8 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
             offset,
             sill: p.sill,
             mark: String::new(),
-            flip_facing: false,
-            flip_hand: false,
+            flip_facing: flipped.facing,
+            flip_hand: flipped.hand,
             slanted: false,
             params: Default::default(),
         };

@@ -133,6 +133,11 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
   opening before its own id (`walls::infill`), so it comes in as the stretch of the host's line its box covers
   (`openings::along`), demolished in the opening's phase where the file's phases are read; on a curved host it keeps the whole line.
 
+  Flipped doors: Revit draws a flipped door's symbol mirrored by a transform that keeps a turn, and two flags in the door's data
+  (`placement::mirrored`) say whether it is mirrored. With them, the placement's axes against the wall's give the door's
+  `flip_hand` and `flip_facing` (`openings::flips`), and the shape its family keeps is the symbol's unflipped, so doors flipped
+  differently share one type. A door that comes in as an opening of its box, and a window, keep no flip.
+
   Every note of an element left out reads `N kinds left out, why (ids …)` (`Import::left_out`; an element the model's rules drop
   after it was made goes through `Import::dropped`), because the desktop adds those numbers up for its status line
   (`revit::count_left_out`); a note about something that came in reads `N kinds: why (ids …)`. A roof by extrusion (class `Roof`) is its
