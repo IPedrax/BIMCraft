@@ -21,12 +21,9 @@ use bimcraft_i18n::msg;
 use crate::lang::{t, tf};
 use crate::{BimApp, Status};
 
-/// How long a dialog may stay unanswered before the window lets it go and the next ask works again. A test uses a short
-/// one so that it does not wait a minute.
-#[cfg(not(test))]
+/// How long a dialog may stay unanswered before the window lets it go and the next ask works again. Tests age a dialog's
+/// `started` instead of waiting for this, so the value is the same in a test as in the window.
 pub(crate) const DIALOG_TIMEOUT: Duration = Duration::from_secs(60);
-#[cfg(test)]
-pub(crate) const DIALOG_TIMEOUT: Duration = Duration::from_millis(100);
 
 /// What is done with the paths a dialog gives.
 pub(crate) type Then = Box<dyn FnOnce(&mut BimApp, Vec<PathBuf>)>;
