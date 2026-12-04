@@ -57,7 +57,7 @@ fn save_is_a_barrier_with_one_undo_step_on_each_side_and_the_file_holds_the_firs
     let text = format!("{}\nsave {{\"path\": {}}}\n{}", wall(0.0), json!(a), wall(4000.0));
     let report = run(&mut s, &text);
     assert_eq!((report.lines, report.parts), (3, 2), "{report:?}");
-    assert_eq!(report.saved, [a.clone()]);
+    assert_eq!(report.saved.as_slice(), std::slice::from_ref(&a));
     assert_eq!(s.path.as_deref(), Some(a.as_path()));
     assert!(!s.dirty());
     assert_eq!(s.history(), ["Script", "Script"]);
@@ -117,8 +117,8 @@ fn open_saves_the_changed_project_to_its_own_file_and_opens_the_other() {
     s.execute("open", &json!({"path": a})).unwrap();
     s.execute("wall", &json!({"points": [[0, 3000], [8000, 3000]]})).unwrap();
     let report = run(&mut s, &format!("open {{\"path\": {}}}", json!(b)));
-    assert_eq!(report.saved, [a.clone()], "the changed project went to its own file");
-    assert_eq!(report.opened, [b.clone()]);
+    assert_eq!(report.saved.as_slice(), std::slice::from_ref(&a), "the changed project went to its own file");
+    assert_eq!(report.opened.as_slice(), std::slice::from_ref(&b));
     assert_eq!(s.path.as_deref(), Some(b.as_path()));
     assert!(!s.dirty());
     assert_eq!(counts(&a)["wall"], 2, "A holds the change made before the open");
@@ -144,7 +144,7 @@ fn an_open_template_saves_the_changed_project_and_starts_a_new_one_without_a_fil
     s.execute("open", &json!({"path": a})).unwrap();
     s.execute("wall", &json!({"points": [[0, 3000], [8000, 3000]]})).unwrap();
     let report = run(&mut s, &format!("open {{\"path\": {}}}", json!(template)));
-    assert_eq!(report.saved, [a.clone()], "the changed project went to its own file");
+    assert_eq!(report.saved.as_slice(), std::slice::from_ref(&a), "the changed project went to its own file");
     assert!(s.path.is_none() && !s.dirty(), "a template starts a project with no file");
     assert_eq!(walls(&mut s), 1, "the template's content is the new project");
     assert_eq!(counts(&a)["wall"], 2, "A holds the change made before the open");
@@ -167,7 +167,7 @@ fn a_changed_project_without_a_file_is_refused_until_discarded() {
     assert!(s.path.is_none() && s.dirty());
     // The same with `discard_current`.
     let report = run(&mut s, &format!("open {{\"path\": {}, \"discard_current\": true}}", json!(b)));
-    assert_eq!(report.opened, [b.clone()]);
+    assert_eq!(report.opened.as_slice(), std::slice::from_ref(&b));
     assert!(s.path.as_deref() == Some(b.as_path()) && !s.dirty());
     // `new` refuses it the same way before it writes anything.
     let mut s = Session::new();
@@ -189,8 +189,8 @@ fn new_writes_an_empty_project_after_saving_the_changed_one_and_refuses_overwrit
     s.execute("save", &json!({"path": a})).unwrap();
     s.execute("wall", &json!({"points": [[0, 3000], [8000, 3000]]})).unwrap();
     let report = run(&mut s, &format!("new {{\"file\": {}}}", json!(b)));
-    assert_eq!(report.saved, [a.clone()]);
-    assert_eq!(report.made, [b.clone()]);
+    assert_eq!(report.saved.as_slice(), std::slice::from_ref(&a));
+    assert_eq!(report.made.as_slice(), std::slice::from_ref(&b));
     assert_eq!(counts(&a)["wall"], 2, "the changed project was saved first");
     assert_eq!(counts(&b)["wall"], Value::Null, "the new project is empty");
     assert!(s.path.as_deref() == Some(b.as_path()) && !s.dirty());
@@ -200,7 +200,7 @@ fn new_writes_an_empty_project_after_saving_the_changed_one_and_refuses_overwrit
     assert!(e.contains("exists") && e.contains("overwrite"), "{e}");
     assert!(s.dirty(), "nothing was saved or replaced");
     let report = run(&mut s, &format!("new {{\"file\": {}, \"overwrite\": true}}", json!(b)));
-    assert_eq!(report.saved, [b.clone()], "the changed project was saved to its own file first");
+    assert_eq!(report.saved.as_slice(), std::slice::from_ref(&b), "the changed project was saved to its own file first");
     // A template is made with `save`, never `new`.
     let e = s.script_plan(&format!("new {{\"file\": {}}}", json!(dir.join("x.bimt"))), true).unwrap_err();
     assert!(e.contains("template"), "{e}");
@@ -233,7 +233,7 @@ fn a_save_before_new_makes_the_project_clean_so_new_without_a_file_may_follow() 
     s.execute("wall", &json!({"points": [[0, 0], [8000, 0]]})).unwrap();
     // The session had no file and unsaved changes, but the save before `new` gives it both a file and a clean model.
     let report = run(&mut s, &format!("save {{\"path\": {}}}\nnew {{}}", json!(a)));
-    assert_eq!(report.saved, [a.clone()]);
+    assert_eq!(report.saved.as_slice(), std::slice::from_ref(&a));
     assert!(s.path.is_none() && !s.dirty(), "the new project has no file");
     assert_eq!(walls(&mut s), 0);
     assert_eq!(counts(&a)["wall"], 1, "the project before the new was saved");
@@ -370,7 +370,7 @@ fn a_save_without_a_path_or_a_file_is_an_error_and_an_export_is_a_copy() {
     s.execute("wall", &json!({"points": [[0, 0], [8000, 0]]})).unwrap();
     let ifc = direct.join("house.ifc");
     let report = run(&mut s, &format!("save {{\"path\": {}}}", json!(ifc)));
-    assert_eq!(report.saved, [ifc.clone()]);
+    assert_eq!(report.saved.as_slice(), std::slice::from_ref(&ifc));
     assert!(ifc.exists());
     assert!(s.path.is_none() && s.dirty(), "an export is not the project's own file");
     let _ = std::fs::remove_dir_all(direct);
