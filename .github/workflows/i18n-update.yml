@@ -13,6 +13,11 @@ name: i18n update
 
 on:
   workflow_dispatch:
+  # A workflow file that is only on a side branch is not registered until it has a push trigger, so a push that changes this file runs it
+  # once on that branch. Its own commit touches translations/ alone, and a push made with its token starts nothing, so it cannot loop.
+  push:
+    branches: ['IPedrax-Test/**']
+    paths: ['.github/workflows/i18n-update.yml']
 
 permissions:
   contents: write
