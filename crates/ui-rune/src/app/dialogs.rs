@@ -8,6 +8,7 @@ use rune::TextEdit;
 use serde_json::Value;
 
 use super::App;
+use super::guard::Pending;
 use crate::discipline::report;
 use crate::finder::{self, Found, Hit};
 use crate::forms::{self, Form, Kind};
@@ -323,6 +324,10 @@ impl App {
                 return false;
             }
         };
+        // What replaces the project asks first when it has changes (`guard.rs`): the form goes, and the command runs once it is answered.
+        if engine::REPLACES.contains(&id) && self.asked_first(Pending::Replace(id.to_string(), params.clone())) {
+            return false;
+        }
         let outcome = self.execute(id, &params);
         let Some(f) = self.dialogs.form.as_mut() else { return false };
         match outcome {

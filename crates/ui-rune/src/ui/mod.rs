@@ -24,6 +24,7 @@ mod draw_bar;
 mod export;
 pub mod family;
 mod find;
+pub mod guard;
 mod library;
 mod menu;
 mod options_bar;
@@ -37,6 +38,7 @@ mod settings;
 mod sheet;
 mod start;
 mod status_bar;
+mod swap;
 mod tempdim;
 mod tools;
 mod topbar;
@@ -75,6 +77,8 @@ pub fn view(s: &App, _: &mut Cx<App>) -> El {
     if s.dialogs.any() || s.cowork_asking() || s.importing() {
         dialog::layers(s, &rune_kit::Kit::neutral(s.dark()), &mut dialogs);
     }
+    // The question about unsaved changes and the recovery copies are windows of their own, over whatever is open.
+    guard::layers(s, &mut dialogs);
     let body = col()
         .key("root")
         .w_full()
@@ -86,9 +90,12 @@ pub fn view(s: &App, _: &mut Cx<App>) -> El {
         .child(topbar::bar(s, &th))
         .children(top)
         .children(updater::banner(s, &th))
+        .children(swap::banner(s, &th))
         .child(middle)
         .child(status_bar::bar(s, &th))
         .children(dialogs);
+    // Files dropped anywhere on the window open as ones the system asked for.
+    let body = guard::drops(body);
     if layer.is_empty() { body } else { rune_kit::root(body, layer) }
 }
 
@@ -165,7 +172,9 @@ pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     clipboard_io(s, tx);
     // The family documents' own: nothing yet (the plans' and the {3D} view's workers will be polled here).
     let designed = s.poll_families(tx) | revit::poll(s, tx);
-    drawn || made || typed || ran || plugged || updated || flew || kept || talked || chatted || designed || agents
+    // The recovery copies' worker and timer, the swap warning, and a close that waited for a family document's answer.
+    let guarded = guard::poll(s, tx);
+    drawn || made || typed || ran || plugged || updated || flew || kept || talked || chatted || designed || guarded || agents
 }
 
 /// Ctrl+K opens Find (or closes it) and Ctrl+, the settings. Delete deletes the selection; Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y do again
@@ -182,6 +191,11 @@ pub fn on_key(s: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
     // While a family document is shown its keys are its own (a project dialog Manage opened over it is `family_key`'s too).
     if s.families.active.is_some() {
         return family::on_key(s, key, tx);
+    }
+    // The question about unsaved changes and the recovery copies are windows of their own: no other dialog opens under them, Find and
+    // Settings included.
+    if s.guard_asking() {
+        return false;
     }
     if key.mods.cmd && matches!(key.key, Key::Command('k')) {
         s.toggle_find();
@@ -279,9 +293,13 @@ mod clip_tests;
 #[cfg(test)]
 mod dialog_tests;
 #[cfg(test)]
+mod guard_tests;
+#[cfg(test)]
 mod keys_tests;
 #[cfg(test)]
 mod reading_tests;
+#[cfg(test)]
+mod swap_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
