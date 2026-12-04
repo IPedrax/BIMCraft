@@ -1551,12 +1551,8 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             Element::Mass(ms) if m.mass_cut_by(ms, r.cut) => extent.extend(m.mass_outline(ms, r.cut)),
             Element::Component(c) if c.level == level => {
                 extent.extend(components.outlines(c));
-                for mark in m.component_marks(c) {
-                    match mark {
-                        crate::family::Mark::Line(pts) => extent.extend(pts),
-                        crate::family::Mark::Dot { centre, .. } => extent.push(centre),
-                        crate::family::Mark::Label { at, .. } => extent.push(at),
-                    }
+                for (mark, _) in m.component_marks(c) {
+                    extent.extend(mark.points());
                 }
             }
             Element::Grid(g) => extent.extend([g.start, g.end]),
@@ -1632,7 +1628,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Component(c) => {
             component(&mut d, m, &m.component_pieces(c));
             if d.detail != Detail::Coarse {
-                marks(&mut d, &m.component_marks(c));
+                marks(&mut d, m, &m.component_marks(c));
             }
         }
         // Drawn at its sill, where the cut plane would pass through it whatever the plan's cut is.
@@ -3921,7 +3917,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
         // the detail levels their Visibility Settings say (Medium and Fine, unless they say).
         if c.level == level {
             let shown = m.component_marks_in(c, d.detail);
-            marks(&mut d, &shown);
+            marks(&mut d, m, &shown);
         }
     }
     // Walls and columns below the cut plane, as seen from it; past the bottom, faint.
@@ -4503,15 +4499,26 @@ fn toposolid_seen(m: &Model, t: &crate::model::Toposolid, r: &PlanRange) -> Opti
     }
 }
 
-/// A family's plan marks, in the model's axes: its lines and lettering in the category's pen, its dots solid ink.
-fn marks(d: &mut Drawing, marks: &[crate::family::Mark]) {
+/// A family's plan marks, in the model's axes, each in its symbol's colour (none, ink): its filled regions first, under the
+/// rest, as a drafting filled region's patterns are drawn (`fill_pattern`); then its lines and lettering in the category's pen,
+/// its dots solid. A view's override of the element or its subcategory that sets a colour recolours them all
+/// ([`crate::graphics::Look::dress`]), a symbol's colour included, and halftone fades them.
+fn marks(d: &mut Drawing, m: &Model, marks: &[(crate::family::Mark, Option<[u8; 3]>)]) {
     use crate::family::Mark;
-    for mark in marks {
+    let ink = |c: &Option<[u8; 3]>| c.map_or(INK, |[r, g, b]| Rgb(r, g, b));
+    for (mark, color) in marks {
+        if let Mark::Region { loops, pattern, origin, x } = mark {
+            region_mark(d, m, loops, pattern.as_deref(), (*origin, *x), ink(color));
+        }
+    }
+    for (mark, color) in marks {
+        let ink = ink(color);
         match mark {
-            Mark::Line(pts) => d.line(pts, BY_CATEGORY, INK, false),
+            Mark::Region { .. } => {}
+            Mark::Line(pts) => d.line(pts, BY_CATEGORY, ink, false),
             Mark::Label { at, height, text, align } => {
                 for line in crate::family::lettering(text, *at, *height, *align) {
-                    d.line(&line, BY_CATEGORY, INK, false);
+                    d.line(&line, BY_CATEGORY, ink, false);
                 }
             }
             Mark::Dot { centre, radius } => {
@@ -4522,10 +4529,42 @@ fn marks(d: &mut Drawing, marks: &[crate::family::Mark]) {
                         P2(centre.0 + radius * c, centre.1 + radius * s)
                     })
                     .collect::<Vec<_>>();
-                d.fill(&[ring], INK);
+                d.fill(&[ring], ink);
             }
         }
     }
+}
+
+/// A family's region symbol: its loops nested as a drafting filled region's sketch is (`family::region_profile`), each
+/// outline less its holes filled with fill pattern `pattern` of the project (none, or one it doesn't have, solid) in `color`,
+/// the pattern from `placed`'s origin along its x. A fill takes the view's fill colour override, a pattern's lines its line
+/// colour, as a symbol's lines do; loops that don't solve draw nothing.
+fn region_mark(d: &mut Drawing, m: &Model, loops: &[Vec<P2>], pattern: Option<&str>, placed: (P2, P2), color: Rgb) {
+    let Ok(profile) = crate::family::region_profile(loops) else { return };
+    let solid = crate::fills::FillPattern::default();
+    let p = match pattern {
+        None => &solid,
+        Some(name) => m.fill_patterns.get(name).unwrap_or_else(|| {
+            let note = format!("a family's region names fill pattern `{name}`, which the project doesn't have, so it is filled solid");
+            if d.notes.len() < 32 && !d.notes.contains(&note) {
+                d.notes.push(note);
+            }
+            &solid
+        }),
+    };
+    let (origin, x) = placed;
+    let angle = (x.1 - origin.1).atan2(x.0 - origin.0).to_degrees();
+    let part = std::mem::replace(&mut d.part, Part::Projection);
+    for region in &profile.regions {
+        let rings: Vec<Vec<P2>> = std::iter::once(region.outer.clone()).chain(region.holes.iter().cloned()).collect();
+        let pieces = region.holes.iter().fold(vec![region.outer.clone()], |ps, hole| walls::minus(&ps, hole));
+        if p.is_solid() {
+            d.fill(&pieces, color);
+        } else {
+            fill_pattern(d, p, &rings, &pieces, color, (origin, angle));
+        }
+    }
+    d.part = part;
 }
 
 /// Whether a plan at `detail` cutting at height `cut` draws `p`, as its form's Visibility Settings say (F8): where it has
@@ -5467,12 +5506,12 @@ fn opening(d: &mut Drawing, m: &Model, e: &Element, o: &Opening, w: &Wall, cut: 
             d.line(&[a, b], BY_CATEGORY, INK, false);
         }
         // Each in its subcategory, which the view may hide (Doors > Opening: the swing) or draw its own way.
-        for (mark, sub) in m.opening_marks_in(e, detail) {
-            if sub.is_some_and(hides) {
-                continue;
-            }
+        // Their filled regions first, under every line of them.
+        let shown: Vec<_> = m.opening_marks_in(e, detail).into_iter().filter(|(_, sub, _)| !sub.is_some_and(hides)).collect();
+        let (regions, rest): (Vec<_>, Vec<_>) = shown.into_iter().partition(|(k, ..)| matches!(k, crate::family::Mark::Region { .. }));
+        for (mark, sub, color) in regions.into_iter().chain(rest) {
             d.sub(sub);
-            marks(d, std::slice::from_ref(&mark));
+            marks(d, m, &[(mark, color)]);
         }
         d.sub(None);
         d.part(Part::Cut);
