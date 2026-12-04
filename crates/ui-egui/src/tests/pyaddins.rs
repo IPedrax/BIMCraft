@@ -243,6 +243,7 @@ fn the_pyaddins_tools_and_their_shortcuts_are_in_both_profiles() {
         h.state_mut().pyaddins.open = Some("Row".into());
         let ctx = h.ctx.clone();
         assert!(h.state_mut().execute_action(&ctx, "ui.pyaddins.run_script"), "rev {rev}");
+        h.run();
         let status = h.state().status.clone();
         assert!(status.error && status.text.contains("/no/such/python"), "PyAddins run (rev {rev}): {}", status.text);
         assert!(h.state().pyaddins.running.is_none(), "rev {rev}");
