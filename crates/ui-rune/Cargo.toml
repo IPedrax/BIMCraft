@@ -8,8 +8,9 @@ rust-version = "1.99"
 publish = false
 
 # A workspace of its own, left out of the root one (`exclude` there). Rune needs `[patch.crates-io]` forks of winit, wgpu-hal and
-# naga, and cargo applies a patch to every crate in a workspace: eframe's winit and wgpu would be replaced too. Nothing in the
-# root workspace depends on this crate, and it depends on the core and the i18n crate by path. docs/areas/rune-ui.md says why.
+# naga, and cargo applies a patch to every crate in a workspace. The root workspace has no winit or wgpu left to clash with, so the two
+# could be joined later; for now this one keeps its own lock and its own toolchain pin. Nothing in the root workspace depends on this
+# crate, and it depends on the core and the i18n crate by path. docs/areas/rune-ui.md says why.
 [workspace]
 
 # The desktop app: the release packages carry this binary as `bimcraft` (the name the installers, the updater and the .desktop file know).
@@ -18,7 +19,7 @@ name = "bimcraft"
 path = "src/main.rs"
 
 [features]
-# The readers the window is given, as apps/bimcraft has them (its `default`, `rvt` and `dwg`). Revit's .rvt reader is ported from rvt-rs and
+# The readers the window is given, as bimcraft-cli has them (its `default`, `rvt` and `dwg`). Revit's .rvt reader is ported from rvt-rs and
 # is Apache-2.0 only (docs/rvt-provenance.md), so a build without it, which keeps the repository's MIT OR Apache-2.0, is `--no-default-features`.
 default = ["rvt", "dwg"]
 rvt = ["dep:bimcraft-rvt"]
@@ -45,7 +46,7 @@ serde_json = { version = "1", features = ["raw_value"] }
 # The system's language, on Windows and macOS too, where no environment variable says it.
 sys-locale = "0.3"
 # What reading a file may take of the machine's memory (the core's `memory.rs`): `main.rs` counts what the program allocates with cap and reads
-# what the machine has free with sysinfo, so neither holds an `unsafe` of ours. The same versions as the root workspace's, as `apps/bimcraft` has them.
+# what the machine has free with sysinfo, so neither holds an `unsafe` of ours. The same versions as the root workspace's, as `apps/bimcraft-cli` has them.
 cap = "0.1"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 # Pre-release: a pinned revision of `dev`, which is never rewritten. Rune's default features but `ogg-audio` (BIMCraft plays no sound,

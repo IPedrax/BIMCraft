@@ -25,8 +25,9 @@ jobs:
   check:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
-    # Windows builds and tests the slowest: about 55 minutes before its desktop tests start. Linux and macOS take 55 to 62
-    # minutes with no build cache (a new Rust, or a branch before main has saved one), which 60 left no room for.
+    # The limits and timings below were measured while this workspace still built the egui window (Windows: about 55 minutes before its
+    # desktop tests started; Linux and macOS 55 to 62 with no build cache, which 60 left no room for). Without it the jobs are shorter;
+    # the limits stay until a run says by how much. The desktop app, crates/ui-rune, is not in this workspace: rune-ui.yml builds it.
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
@@ -46,13 +47,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The X11, Wayland and GL headers egui's window builds against, as the release workflow installs them.
-      - name: Linux libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev libx11-dev libxrandr-dev libxi-dev libgl1-mesa-dev
-
       - name: Rust
         shell: bash
         run: rustup update stable && rustup default stable && rustup component add rustfmt clippy
@@ -67,7 +61,7 @@ jobs:
             Windows) powershell -NoProfile -Command "(Get-CimInstance Win32_Processor).Name; (Get-CimInstance Win32_Processor).NumberOfLogicalProcessors" ;;
           esac
 
-      # The dependencies' builds, kept between runs (egui and wgpu from scratch take about 15 minutes). Only main saves the cache, so
+      # The dependencies' builds, kept between runs. Only main saves the cache, so
       # branch runs reuse it without filling the repository's 10 GB of caches with a copy each.
       - uses: Swatinem/rust-cache@v2
         with:
@@ -85,8 +79,8 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       # The test fixture of the guest SDK is built with it for WebAssembly: the module the plugin tests load. It is
-      # not in the repository, and `cargo test` fails without it here (the tests skip only outside CI). The plugin and
-      # window tests run on every runner, so this step does too.
+      # not in the repository, and `cargo test` fails without it here (the tests skip only outside CI). The plugin
+      # tests run on every runner, so this step does too.
       - name: Sample plugin
         run: |
           rustup target add wasm32-unknown-unknown

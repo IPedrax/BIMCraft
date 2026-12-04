@@ -1,5 +1,5 @@
 //! Revit files in the window, the part that needs no window: the reader the window is given (`bimcraft-rvt`'s, which is Apache-2.0 only
-//! (docs/rvt-provenance.md) and so sits behind the `rvt` feature, as in `apps/bimcraft`), which files are Revit's, a file read on a thread of
+//! (docs/rvt-provenance.md) and so sits behind the `rvt` feature), which files are Revit's, a file read on a thread of
 //! its own behind `catch_unwind`, and what an import says about itself as text. What the window does with them (the project the file becomes,
 //! the box held over it while a file is read) is `app/revit.rs` and `ui/revit.rs`. A window with no reader (a test that gives none, a build
 //! with `--no-default-features`) offers no `.rvt` and says why when it is given one.

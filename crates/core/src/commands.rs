@@ -228,7 +228,7 @@ other_files(
     ),
     other(
         "assets",
-        "Asset Manager",
+        ui_msg!("Asset Manager"),
         "{kind?: materials|fill_types|fill_patterns|line_patterns|line_styles|pictures} what the project draws with, as the \
          Asset Manager lists it: a list for each kind (`kind` answers its own alone), a row each with its `name`, library `id` \
          and `guid`, `uses` and `used_by`, where it is used: `{kind: element, id, category}` (a detail line its style, a face \
@@ -277,7 +277,7 @@ other_files(
     ),
     other_files(
         "links",
-        "Manage Links",
+        ui_msg!("Manage Links"),
         "{kind?: projects|ifc|cad|pdf|images|clouds|models} every file the project reads from elsewhere, as Revit's Manage Links \
          lists them: a list for each kind (`kind` answers its own alone), one row for each file however many instances place \
          it. A row has `name`, `path` as the project keeps it (null for what was imported and keeps no path), `path_type` \
@@ -465,7 +465,7 @@ other_files(
     ),
     edit_files(
         "image",
-        "Image",
+        ui_msg!("Image"),
         &[],
         "{path | picture, level?, view?, at?: [x, y], width?, link?, page?, front?, snaps?} places a picture in the plans of `level` (the \
          first unless given), or with `view` (a plan) in that view only, as Revit's Insert > Image and Insert > PDF. A PDF's \
@@ -923,7 +923,7 @@ other_files(
     ),
     Command {
         id: "steel_list",
-        label: "Steel List",
+        label: ui_msg!("Steel List"),
         // The desktop's Steel List dialog answers BL (`BimApp::shortcut`), as a listed shortcut must.
         aliases: &["BL"],
         params: "{level?, ids?, coil_to?, stock_length?, path?} the steel list of the project's bars: each bar's mark (N1, N2, numbered inside its host: bottom \
@@ -991,7 +991,7 @@ other_files(
     ),
     edit(
         "rebar_detail",
-        "Reinforcement Detail",
+        ui_msg!("Reinforcement Detail"),
         &["DD"],
         "{host | hosts, stations?, scale?, list?, sheet?, replace?} the detail drawing of reinforced beams, columns, footings and floors \
          (`hosts` up to 1,000): one view for each, named in the project's language, which goes on a sheet and prints with it. It draws a \
@@ -1911,7 +1911,7 @@ other_files(
     .menu("Manage > Materials"),
     edit_files(
         "standard_color",
-        "Standard Colors",
+        ui_msg!("Standard Colors"),
         &[],
         "{action?: list|create|import|remove, collection?, search?, code?, name?, file?, source?, replace?, path?} collections of named \
          colours, as near as a screen comes: `RAL` (RAL Classic, the default) and `CSS` ship with BIMCraft, and each says its `source`. \
@@ -2876,7 +2876,7 @@ other_files(
     ),
     Command {
         id: "edit_group",
-        label: "Edit Group",
+        label: ui_msg!("Edit Group"),
         // Revit's EG is the Earthing Electrode's on the desktop.
         aliases: &["GE"],
         params: "{id} starts editing group `id`, as Revit's Edit Group: its members change freely (one changed outside it is a \
@@ -3218,7 +3218,7 @@ other_files(
     ),
     edit(
         "frame",
-        "Framing",
+        ui_msg!("Framing"),
         &[],
         "{ids | id, type?, angle?} frames walls, floors and roofs: gives each a framing type (`type`, one of the project's, see \
          `type` {category: framing}; else the project's default, `2x4 @ 406`, made when the project has no framing type), and \
@@ -3250,7 +3250,7 @@ other_files(
     .menu("Structure > Framing"),
     edit(
         "unframe",
-        "Remove Framing",
+        ui_msg!("Remove Framing"),
         &[],
         "{ids | id} walls, floors and roofs framed no more: their framing type is left in the project",
         crate::framing::unframe,

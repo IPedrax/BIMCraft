@@ -1,7 +1,7 @@
 //! The Options Bar, as data and pure functions: what a tool in hand lets a person set before the click (a wall's height and location
 //! line, a beam's justification and offset, a ceiling's height, a roof's slope, a stair's width, Chain), the type the Type Selector picked
 //! for it, and how those settings join the params the tool's machine (`tooling.rs`) made. So a tool no longer runs on the command's
-//! defaults or the first type there is. It is egui's bar (`crates/ui-egui/src/lib.rs`, `options`; `canvas.rs`, `wall_params`, `run_params`),
+//! defaults or the first type there is. It is the bar the egui window had,
 //! with its values kept here and its fields typed in the project's units; nothing here meets a window, and the model changes only
 //! through the commands these params go to.
 

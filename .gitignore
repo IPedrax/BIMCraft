@@ -9,6 +9,4 @@ target/
 /COMPILADO_COMPLETO/
 .vscode/
 
-# Headless UI visual-verification exports.
-/crates/ui-egui/target/
 __pycache__/

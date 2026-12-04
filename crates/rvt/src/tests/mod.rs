@@ -47,20 +47,10 @@ pub(super) fn sweep(
 /// The commit of rvt-rs the code was ported from; the headers and NOTICE name it.
 const RVT_RS_COMMIT: &str = "b6086d41b9758fd9b92f42f0a47b8345b9c58056";
 
-/// A manifest's text, or none when its crate is not in the tree: the egui front end and its app, which a later commit deletes.
-fn read_if(path: &str) -> Option<String> {
-    std::fs::read_to_string(root().join(path)).ok()
-}
-
 /// The part of a manifest before its dev-dependencies, and the dev-dependencies' own section.
 fn sections(text: &str) -> (&str, &str) {
     let (normal, dev) = text.split_once("[dev-dependencies]").unwrap_or((text, ""));
     (normal, dev.split("\n[").next().unwrap_or(""))
-}
-
-/// Whether a manifest lists the reader among its own dependencies (the dev-dependencies' synthetic files do not count).
-fn lists_the_reader(text: &str) -> bool {
-    sections(text).0.lines().any(|l| l.starts_with("bimcraft-rvt"))
 }
 
 /// What the command line and the desktop do to take the reader: an optional dependency that a `rvt` feature, on by default, turns on
@@ -81,30 +71,9 @@ fn only_the_command_line_and_the_desktop_take_the_reader_and_only_through_a_defa
     for manifest in ["crates/core/Cargo.toml", "crates/update/Cargo.toml"] {
         assert!(!read(manifest).contains("bimcraft-rvt"), "{manifest} depends on bimcraft-rvt: the core and the updater never do");
     }
-    // The egui UI crate never does either; it is skipped once it is deleted.
-    if let Some(text) = read_if("crates/ui-egui/Cargo.toml") {
-        assert!(!text.contains("bimcraft-rvt"), "crates/ui-egui/Cargo.toml depends on bimcraft-rvt: the UI crate never does");
-    }
     takes_the_reader_by_a_default_feature("apps/bimcraft-cli/Cargo.toml", &read("apps/bimcraft-cli/Cargo.toml"));
-    // The desktop app is `apps/bimcraft` while the egui front end is in the tree and Rune's crate, which is the app itself, after it.
-    // Those present that list the reader take it the same way, and one of them must: Rune's manifest gains it with the readers.
-    let desktop: Vec<(&str, String)> =
-        ["apps/bimcraft/Cargo.toml", "crates/ui-rune/Cargo.toml"].into_iter().filter_map(|m| Some((m, read_if(m)?))).collect();
-    let taking: Vec<&(&str, String)> = desktop.iter().filter(|(_, text)| lists_the_reader(text)).collect();
-    assert!(!taking.is_empty(), "no desktop app takes the reader: {:?}", desktop.iter().map(|(m, _)| *m).collect::<Vec<_>>());
-    for (manifest, text) in taking {
-        takes_the_reader_by_a_default_feature(manifest, text);
-    }
-}
-
-#[test]
-fn a_desktop_manifest_is_held_to_the_reader_rule_whichever_app_it_is() {
-    let rune = "[features]\ndefault = [\"rvt\", \"dwg\"]\nrvt = [\"dep:bimcraft-rvt\"]\n\n[dependencies]\n\
-                bimcraft-rvt = { path = \"../rvt\", optional = true }\n\n[dev-dependencies]\n\
-                bimcraft-rvt = { path = \"../rvt\", features = [\"testing\"] }\n\n[patch.crates-io]\n";
-    assert!(lists_the_reader(rune));
-    takes_the_reader_by_a_default_feature("crates/ui-rune/Cargo.toml", rune);
-    assert!(!lists_the_reader("[dependencies]\nserde_json = \"1\"\n\n[dev-dependencies]\nbimcraft-rvt = { path = \"../rvt\" }\n"));
+    // The desktop app is Rune's crate, which hands the reader to its window's `Session` and takes it the same way.
+    takes_the_reader_by_a_default_feature("crates/ui-rune/Cargo.toml", &read("crates/ui-rune/Cargo.toml"));
 }
 
 #[test]

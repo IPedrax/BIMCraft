@@ -1,8 +1,8 @@
 //! The interface's words. English is the key, as the code writes it (`t("Properties")`), and the catalogs of
-//! `translations/ui/*.po` (the ones the egui front end reads) say it in the interface's language; a message a catalog hasn't
-//! finished comes back in English. The same four calls as `bimcraft-ui-egui`'s `lang`: [`t`], [`tf`], [`tc`] and [`set`].
+//! `translations/ui/*.po` say it in the interface's language; a message a catalog hasn't
+//! finished comes back in English. The four calls are [`t`], [`tf`], [`tc`] and [`set`].
 //!
-//! The language is the thread's, as in the egui crate: a window draws on its own thread.
+//! The language is the thread's: a window draws on its own thread.
 
 use std::cell::Cell;
 

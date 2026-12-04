@@ -1,4 +1,4 @@
-//! What the desktop knows the app by, as `apps/bimcraft` tells it for the egui window: the app id (Wayland's `app_id` and X11's window
+//! What the desktop knows the app by: the app id (Wayland's `app_id` and X11's window
 //! class, which a Linux desktop matches to the `.desktop` file of that name for the launcher and its icon) and the logo the window
 //! shows in its title bar and the taskbar.
 

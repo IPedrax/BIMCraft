@@ -1,4 +1,4 @@
-//! The Properties palette's logic, with no window: what egui's palette (`crates/ui-egui/src/properties.rs`) shows and does, as data and
+//! The Properties palette's logic, with no window: what the palette shows and does, as data and
 //! pure functions, so it is tested without one and every front end could use it (docs/areas/rune-ui-properties.md has the inventory).
 //!
 //! - `kind.rs`: the editor kinds, and how a value is shown and typed back, lengths and areas in the project's units, every number and size

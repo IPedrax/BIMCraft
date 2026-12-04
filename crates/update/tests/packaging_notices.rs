@@ -1,7 +1,6 @@
 //! The fonts BIMCraft carries and what every package owes with them: the notice, and the licence text beside each font (the SIL Open
 //! Font License asks for both with every copy). IBM Plex is built into the core (`text.rs`) and Inter into the desktop's executable. These
-//! tests only read the files of the source, as the ones for the Revit reader's notice do (`crates/rvt/src/tests`), so they hold
-//! whichever front end is in the tree.
+//! tests only read the files of the source, as the ones for the Revit reader's notice do (`crates/rvt/src/tests`).
 //!
 //! They live in this crate because the core may not depend on the updater (the network rule), which holds the one SHA-256 the
 //! workspace's tests can reach, and a crate of the root workspace runs in `ci.yml` on every change to the packaging scripts.
@@ -125,8 +124,7 @@ fn every_package_ships_the_notice_and_the_licences_of_the_plex_fonts() {
     assert!(!read("packaging/linux/package.sh").contains("rm -rf \"$APPDIR/usr/share/doc\""), "the AppImage ships its docs");
 }
 
-/// Rune's executable holds Inter, so a package of it owes Inter's licence as it owes Plex's. The scripts say so only once the
-/// packages carry Rune.
+/// Rune's executable holds Inter, so a package of it owes Inter's licence as it owes Plex's.
 #[test]
 fn every_package_ships_the_licence_of_inter() {
     every_script_spells(&[INTER]);
