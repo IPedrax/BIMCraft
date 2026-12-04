@@ -12,6 +12,7 @@
 pub mod app;
 pub mod assistant;
 pub mod camera;
+pub mod cli;
 pub mod clip;
 pub mod context;
 pub mod cowork;
@@ -20,6 +21,7 @@ pub mod family;
 pub mod finder;
 pub mod forms;
 pub mod grips;
+pub mod identity;
 pub mod keys;
 pub mod lang;
 pub mod library;
@@ -56,13 +58,14 @@ pub mod worker;
 use rune::AppSpec;
 
 /// The window's title and size, points.
-pub const TITLE: &str = "BIMCraft (Rune)";
+pub const TITLE: &str = "BIMCraft";
 pub const SIZE: (f32, f32) = (1280.0, 800.0);
 
-/// The state the window opens with: the arguments Rune did not take, read as `project::parse` reads them.
+/// The state the window opens with: the arguments Rune did not take, which `run` has checked (`cli::parse`), and the project they ask for.
 fn start() -> app::App {
     let args: Vec<std::ffi::OsString> = rune::extra_args().iter().map(std::ffi::OsString::from).collect();
-    let mut app = app::App::start(&project::parse(&args));
+    let options = cli::parse(&args).unwrap_or_default();
+    let mut app = app::App::start(&project::parse(&options.project));
     // The user's settings: the language, the theme and the profile (unless the arguments asked for one), and the window's size.
     if let Some(path) = settings::default_path() {
         let asked = args.iter().any(|a| a == "--rev" || a == "--bimcraft");
@@ -104,12 +107,24 @@ fn setup(s: &mut app::App, wake: rune::Waker) {
     s.cowork_discover(true);
 }
 
-/// Opens the window on the sample house, in the system's language. With `--software` the window stays on Rune's CPU renderer (`RUNE_CPU_FIRST` overrides).
-pub fn run() {
+/// Opens the window on the sample house, in the system's language, and returns what the program exits with: `--version` and `--help` make no window
+/// at all, and an option nobody knows is an error (2). With `--software` the window stays on Rune's CPU renderer (`RUNE_CPU_FIRST` overrides).
+pub fn run() -> std::process::ExitCode {
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    // Before Rune reads the arguments (it answers `--help` with its own text) and before any App, window or GPU exists.
+    if let Some(text) = cli::early(&args) {
+        println!("{text}");
+        return std::process::ExitCode::SUCCESS;
+    }
+    // Rune takes its own flags out first (`--snap`, `--tree`, `--script`); what is left is BIMCraft's to read.
+    let rest: Vec<std::ffi::OsString> = rune::extra_args().iter().map(std::ffi::OsString::from).collect();
+    if let Err(e) = cli::parse(&rest) {
+        eprintln!("bimcraft: {e}\n\n{}", cli::USAGE);
+        return std::process::ExitCode::from(2);
+    }
     let cpu_first = software::mode(&args, std::env::var("BIMCRAFT_SOFTWARE").ok().as_deref());
     lang::set(lang::from_system());
-    rune::set_app_id("com.ipedrax.bimcraft");
+    identity::apply();
     rune::App::new(AppSpec {
         on_key: Some(ui::on_key),
         poll: Some(ui::poll),
@@ -118,4 +133,5 @@ pub fn run() {
     })
     .cpu_first(cpu_first)
     .run();
+    std::process::ExitCode::SUCCESS
 }
