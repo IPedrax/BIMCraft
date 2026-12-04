@@ -147,7 +147,8 @@ fn main() -> ExitCode {
             }
             file => {
                 later = None;
-                let done = session.execute("open", &json!({ "path": file })).map(|_| ());
+                // The arguments choose what the window starts on: the last file wins, as `--sample` before it did.
+                let done = session.execute("open", &json!({ "path": file, "discard_current": true })).map(|_| ());
                 if done.is_ok() {
                     opened.push(PathBuf::from(file));
                 }

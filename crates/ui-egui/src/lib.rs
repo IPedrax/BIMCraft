@@ -4523,7 +4523,9 @@ impl BimApp {
         if big && !matches!(self.cowork, Some(cowork::Live::Guest(_))) {
             return self.open_in_background(path, template);
         }
-        let mut p = json!({"path": path.to_string_lossy()});
+        // The window has already asked about unsaved changes (Save, Don't Save or Cancel): an open from its menu or the system
+        // replaces what is left, so the command must not auto-save it first.
+        let mut p = json!({"path": path.to_string_lossy(), "discard_current": true});
         if template {
             p["as_template"] = json!(true);
         }
