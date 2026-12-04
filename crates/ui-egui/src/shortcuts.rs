@@ -2924,7 +2924,7 @@ impl BimApp {
                 self.set_shape(crate::draw::Target::Detail, crate::draw::Shape::Fillet);
             }
             "Filled Region" => {
-                if let Some(view) = self.plan_key() {
+                if let Some(view) = self.annotation_view() {
                     self.start_sketch(crate::sketch::Of::Region { view, masking: false }, Vec::new());
                 }
             }

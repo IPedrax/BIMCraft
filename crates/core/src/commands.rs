@@ -1409,9 +1409,15 @@ other_files(
         "dimension",
         ui_msg!("Aligned Dimension"),
         &["DI"],
-        "{refs: [ref, …], at: [x, y], level?, view?, kind?: aligned|linear|angular|radial|diameter|arc_length, orient?: \
-         horizontal|vertical} With a section/elevation `view`, `at` is [along, height] and aligned/linear dimensions take \
-         explicit references to levels, perpendicular grids or detail lines of that view; constraints and driving values are not yet supported. \
+        "{refs: [ref, …], at: [x, y], level?, view?, ceiling?, kind?: aligned|linear|angular|radial|diameter|arc_length, orient?: \
+         horizontal|vertical} `level` is the plan it is in: a level's, a plan view or a detail of a plan; `ceiling: true`, that \
+         plan's reflected ceiling plan rather than its floor plan. With a section/elevation `view`, `at` is [along, height] \
+         and aligned/linear dimensions take explicit references: levels, grids perpendicular to the view line, detail lines \
+         of that view, and what the view sees edge on of walls, floors, ceilings, columns, doors and windows: `face: top` or \
+         `bottom` (a floor's or a ceiling's faces, a wall's top and base, a door's or window's head and sill, a column's top \
+         and base; not of a sloped or shaped floor, a wall or a column attached to what is over or under it, or a profiled \
+         wall), and their upright faces, ends, jambs and centre lines that stand square to the view line; constraints and \
+         driving values are not yet supported. \
          aligned (the default): the distances between parallel references, along a line through `at` \
          (between points, along the first two; points and lines, square to the lines); linear: the same with its line \
          horizontal or vertical as `orient` says, or without one as `at` lies: east or west of the points, vertical, else \
@@ -1459,9 +1465,9 @@ other_files(
         "text",
         ui_msg!("Text"),
         &["TX"],
-        "{text, at: [x, y], view?, type?, angle?, leader?: [x, y], leader_kind?, override_format?, runs?: [{from, to, \
+        "{text, at: [x, y], view?, ceiling?, type?, angle?, leader?: [x, y], leader_kind?, override_format?, runs?: [{from, to, \
          bold?, italic?, underline?}, …]} a text note, its first line's top left at `at`, in a view by name or id: a level's \
-         plan (the lowest by default; `at` in plan mm), a section or an elevation (`at` along its line from its start, and \
+         plan (the lowest by default; `at` in plan mm; `ceiling: true`, its reflected ceiling plan), a section or an elevation (`at` along its line from its start, and \
          up), or a sheet by number (`at` in paper mm). Lettered as its text `type` says (2.5mm unless told; `text_type` \
          lists and makes them: its font, its size, its border), turned `angle` degrees counter-clockwise; with `leader`, a \
          line to that point, `leader_kind` being how it runs there: `straight` (the default), `two_segment` (a shoulder \
@@ -1560,21 +1566,21 @@ other_files(
         "{at: [x, y], view?, host?, origin?: base|survey} a spot elevation: in a level's plan (the lowest by default), the \
          height of the top of what stands on the level at `at` (or of `host`), following it; in a section or an elevation, \
          of its point `at`, along and up. It reads from `origin`: the Project Base Point (the default) or the Survey Point, \
-         the shared elevation",
+         the shared elevation. In a plan, `ceiling: true` puts it in the plan's reflected ceiling plan instead of its floor plan",
         spot,
     ),
     edit(
         "spot_coordinate",
         ui_msg!("Spot Coordinate"),
         &["PC"],
-        "{at: [x, y], view?, type?, origin?: base|survey|internal, host?, end?: [x, y], leader?, shoulder?} a spot \
+        "{at: [x, y], view?, ceiling?, type?, origin?: base|survey|internal, host?, end?: [x, y], leader?, shoulder?} a spot \
          coordinate in a level's plan (the lowest by default): the north and east of `at`, and its elevation, as its type \
          (`spot_coordinate_type`) says. Without `type`, the project's type that reads from `origin`: the Survey Point (the \
          shared coordinates of the active location, in metres) by default; `base`, the Project Base Point; `internal`. Its elevation is of the top of `host` (else of \
          what stands at `at`, else of the level). Its leader runs from `at` to `end` (else up and to the right, 8 mm on \
          paper), its text on a shoulder there; `leader: false` puts the text beside the point, `shoulder: false` leaves the \
-         shoulder out. `modify` changes `type`, `end`, `leader` and `shoulder`. The reply gives `north`, `east` (mm) and \
-         `text`, its lines",
+         shoulder out. `modify` changes `type`, `end`, `leader` and `shoulder`. `ceiling: true` puts it in the plan's reflected \
+         ceiling plan. The reply gives `north`, `east` (mm) and `text`, its lines",
         spot_coordinate,
     ),
     edit(
@@ -1601,7 +1607,8 @@ other_files(
         "spot_slope",
         ui_msg!("Spot Slope"),
         &[],
-        "{at: [x, y], view?, host?} a spot slope in a level's plan (the lowest by default): how steeply the top of the floor \
+        "{at: [x, y], view?, ceiling?, host?} a spot slope in a level's plan (the lowest by default; `ceiling: true`, its \
+         reflected ceiling plan): how steeply the top of the floor \
          or roof at `at` (or `host`) falls there, %, an arrow pointing downhill; it follows the top. The reply gives `slope` \
          and `toward`, the way down in plan (null on the level)",
         spot_slope,
@@ -1610,11 +1617,12 @@ other_files(
         "tag",
         ui_msg!("Tag by Category"),
         &["TG"],
-        "{ids?: [id,…], label?, level?, category?, offset?: [dx, dy], leader?} tags elements with a field of theirs: a door's or \
+        "{ids?: [id,…], label?, level?, ceiling?, category?, offset?: [dx, dy], leader?} tags elements with a field of theirs: a door's or \
          window's mark, a room's name, else the type, or `label`, any field its category's schedule has (`Height`, `Area`, a \
          project parameter); doors, windows, walls, columns, components, floors, ceilings, roofs, rooms, runs and stairs. `offset` \
          mm from the point it names (beside the wall for a door or window, else up and right); without ids, every door and window \
-         on the level not tagged yet, or of `category`",
+         on the level not tagged yet, or of `category`. `level` is the plan it is in: a level's, a plan view or a detail of a \
+         plan; `ceiling: true`, that plan's reflected ceiling plan rather than its floor plan",
         tag,
     ),
     edit(
@@ -2788,8 +2796,8 @@ other_files(
         "filled_region",
         ui_msg!("Filled Region"),
         &["FR"],
-        "{sketch: [[[x,y],[x,y]],…], view?, type?, line_style?: name | null} a filled region in a view (a plan, a section, an \
-         elevation or a sheet, in its own terms; the lowest plan by default): the loops its sketch closes into (see \
+        "{sketch: [[[x,y],[x,y]],…], view?, ceiling?, type?, line_style?: name | null} a filled region in a view (a plan, a section, an \
+         elevation or a sheet, in its own terms; the lowest plan by default; `ceiling: true`, a plan's reflected ceiling plan): the loops its sketch closes into (see \
          `sketch`: any number of outlines, a loop inside one a hole, one inside that an island), filled as type `type` \
          (Solid Black unless told) says, its boundary in line style `line_style` (Thin Lines unless told; null, unseen: a \
          masking region's way). It draws over the model, under the annotation; edit its sketch with edit_boundary. A model \
@@ -2818,7 +2826,8 @@ other_files(
         &[],
         "{type, at: [x,y], angle?, mirrored?, view?} a detail group of type `type` placed in a view (the lowest plan by \
          default): its members made there with their origin at `at`, turned `angle` degrees counter-clockwise, mirrored across \
-         their x axis first when `mirrored`. Move, copy, rotate, mirror and delete take it whole. Returns {id, members}",
+         their x axis first when `mirrored`. Move, copy, rotate, mirror and delete take it whole; `ceiling: true` is refused: a \
+         ceiling plan takes no detail groups yet. Returns {id, members}",
         crate::groups::commands::detail_group,
     ),
     edit(
@@ -2839,7 +2848,8 @@ other_files(
         "{type, start: [x,y], end: [x,y], spacing, mirrored?, view?} detail group `type` repeated along the line from \
          `start` to `end`, every `spacing` mm from `start` (at most 2000 of them), each turned along the line, as Revit's \
          Repeating Detail Component: brick coursing, blocking, batt ties. A view draws up to 10000 group members in all (a \
-         repeat places each member of the type again), so a type of 100 members repeats up to 100 times. Returns {id, count}",
+         repeat places each member of the type again), so a type of 100 members repeats up to 100 times. `ceiling: true` is \
+         refused: a ceiling plan takes no repeating details yet. Returns {id, count}",
         repeating_detail,
     ),
     edit(
@@ -2928,13 +2938,13 @@ other_files(
         "detail_line",
         ui_msg!("Detail Line"),
         &["DL"],
-        "{view?, style?, and a curve: `points` [[x, y], …] (with `arcs`, each segment's turn in degrees counter-clockwise, \
+        "{view?, ceiling?, style?, and a curve: `points` [[x, y], …] (with `arcs`, each segment's turn in degrees counter-clockwise, \
          and `closed`), `start` and `end` (with `arc` degrees or a `through` point), `centre` and `radius` (a circle), \
          `centre` and `radii` [a, b] (an ellipse, with `angle` degrees and `span` [from, to] degrees for part of one), \
          `control` [[x, y], …] (a spline by its control points, with `knots`), or `fit` [[x, y], …] (a spline through them, \
          with `start_tangent` and `end_tangent`)} a detail line in a view, by name or id, in the view's own terms: a \
-         level's plan (the lowest by default; plan mm), a section or an elevation (along its line from its start, and up) \
-         or a sheet by number (paper mm). It draws in line style `style` (Thin Lines unless told), only in its view, and \
+         level's plan (the lowest by default; plan mm; `ceiling: true`, its reflected ceiling plan), a section or an \
+         elevation (along its line from its start, and up) or a sheet by number (paper mm). It draws in line style `style` (Thin Lines unless told), only in its view, and \
          goes with it; with `insulation`, a width in mm, it draws as batt insulation along its curve, as Revit's Insulation; \
          with `centre_mark` true, a small cross marks the centre of its arcs, circle or ellipse; with `cloud`, an arc length \
          in mm, it draws as a revision cloud's scallops along it (outward round a loop, a scallop ending at each corner), of \
@@ -4177,6 +4187,30 @@ fn plan_param(c: &str, m: &Model, p: &Value, key: &str) -> Result<(Guid, Option<
     };
     let level = m.plan_level(id).map(|l| m.guid(l)).unwrap_or_default();
     Ok((level, m.plan_view(id).map(|_| m.guid(id))))
+}
+
+/// [`plan_param`] for a tag or a dimension, which may be in a detail (callout) of a plan too: that detail, not its level's plan.
+fn annotation_plan_param(c: &str, m: &Model, p: &Value, key: &str) -> Result<(Guid, Option<Guid>), String> {
+    let (level, view) = plan_param(c, m, p, key)?;
+    let detail = match p.get(key) {
+        Some(v) if !absent(Some(v)) => serde_json::from_value::<Guid>(v.clone())
+            .ok()
+            .and_then(|g| m.elements.id(g))
+            .filter(|id| matches!(m.elements.get(*id), Some(Element::DetailView(_))) && m.plan_level(*id).is_some())
+            .map(|id| m.guid(id)),
+        _ => None,
+    };
+    Ok((level, detail.or(view)))
+}
+
+/// `ceiling`: whether the annotation a command makes in view `view` goes in its reflected ceiling plan rather than its floor
+/// plan. A level's plan and a plan view have one; a section, an elevation, a detail and a sheet don't.
+fn ceiling_param(c: &str, m: &Model, p: &Value, view: impl Key) -> Result<bool, String> {
+    let up = flag(c, p, "ceiling")?;
+    if up && !matches!(m.elements.get(view), Some(Element::Level(_) | Element::PlanView(_))) {
+        return Err(bad(c, "`ceiling`: only a level's plan or a plan view has a ceiling plan to put it in"));
+    }
+    Ok(up)
 }
 
 /// `view` by name, id or GUID: a level's plan, a section, an elevation, a schedule or a 3D view, or with `sheets` a sheet
@@ -14089,7 +14123,7 @@ fn dimension(s: &mut Session, p: &Value) -> R {
             plan_param(c, m, &json!({"level":id}), "level")?
         }
     } else {
-        plan_param(c, m, p, "level")?
+        annotation_plan_param(c, m, p, "level")?
     };
     let at = point_req(c, p, "at")?;
     let kind = match string(c, p, "kind")? {
@@ -14118,6 +14152,7 @@ fn dimension(s: &mut Session, p: &Value) -> R {
     let d = Dimension {
         level,
         view,
+        ceiling: ceiling_param(c, m, p, view.unwrap_or(level))?,
         kind,
         orient,
         refs,
@@ -14332,7 +14367,8 @@ fn tag(s: &mut Session, p: &Value) -> R {
     let offset = point_opt(c, p, "offset")?;
     let leader = flag(c, p, "leader")?;
     let label = string(c, p, "label")?.filter(|l| !l.trim().is_empty());
-    let (level, view) = plan_param(c, m, p, "level")?;
+    let (level, view) = annotation_plan_param(c, m, p, "level")?;
+    let ceiling = ceiling_param(c, m, p, view.unwrap_or(level))?;
     let hosts = if absent(p.get("ids")) && absent(p.get("id")) {
         // Tag All: the plan's doors and windows, or its `category`, that have no tag in it.
         let of = string(c, p, "category")?.map(|s| category(&s));
@@ -14342,7 +14378,7 @@ fn tag(s: &mut Session, p: &Value) -> R {
             .elements
             .values()
             .filter_map(|e| match e {
-                Element::Tag(t) if m.annotation_in(e, plan) => Some(t.host),
+                Element::Tag(t) if m.annotation_in(e, plan, ceiling) => Some(t.host),
                 _ => None,
             })
             .collect();
@@ -14368,7 +14404,14 @@ fn tag(s: &mut Session, p: &Value) -> R {
     };
     let tags: Vec<Tag> = hosts
         .iter()
-        .map(|&host| Tag { host: m.guid(host), view, offset: offset.unwrap_or_else(|| m.tag_offset(host)), leader, label: label.clone() })
+        .map(|&host| Tag {
+            host: m.guid(host),
+            view,
+            ceiling,
+            offset: offset.unwrap_or_else(|| m.tag_offset(host)),
+            leader,
+            label: label.clone(),
+        })
         .collect();
     let m = s.model_mut();
     let ids: Vec<Id> = tags.into_iter().map(|t| m.insert(Element::Tag(t))).collect();
@@ -14380,7 +14423,7 @@ fn text_note(s: &mut Session, p: &Value) -> R {
     if p.get("size").is_some() {
         return Err(bad(c, "a note's size is its text type's: give `type` (`text_type` lists them, and makes one of a size)"));
     }
-    only(c, p, &["text", "at", "view", "type", "angle", "leader", "leader_kind", "override_format", "runs"])?;
+    only(c, p, &["text", "at", "view", "ceiling", "type", "angle", "leader", "leader_kind", "override_format", "runs"])?;
     let m = &s.model;
     let text = note_text(c, p)?.ok_or_else(|| bad(c, "`text` is required"))?;
     let at = point_req(c, p, "at")?;
@@ -14401,6 +14444,7 @@ fn text_note(s: &mut Session, p: &Value) -> R {
     };
     let n = Note {
         view: m.guid(view),
+        ceiling: ceiling_param(c, m, p, view)?,
         at,
         text,
         type_name,
@@ -14772,7 +14816,7 @@ fn spot(s: &mut Session, p: &Value) -> R {
         })?)),
         (None, None) => None,
     };
-    let sp = Spot { host, origin: origin_param(c, p)?, ..Spot::new(m.guid(view), at) };
+    let sp = Spot { host, origin: origin_param(c, p)?, ceiling: ceiling_param(c, m, p, view)?, ..Spot::new(m.guid(view), at) };
     let elevation = m.spot_reads(&sp).map(hundredth);
     let host = host.and_then(|h| m.elements.id(h));
     let id = s.model_mut().insert(Element::Spot(sp));
@@ -14860,7 +14904,7 @@ fn origin_param(c: &str, p: &Value) -> Result<crate::coordinates::Origin, String
 /// A spot coordinate: in a plan, the north and east of a point, and its elevation, as its type says.
 fn spot_coordinate(s: &mut Session, p: &Value) -> R {
     let c = "spot_coordinate";
-    only(c, p, &["at", "view", "origin", "type", "host", "end", "leader", "shoulder"])?;
+    only(c, p, &["at", "view", "ceiling", "origin", "type", "host", "end", "leader", "shoulder"])?;
     let m = &s.model;
     let at = point_req(c, p, "at")?;
     let view = view_param(c, m, p, false)?;
@@ -14888,6 +14932,7 @@ fn spot_coordinate(s: &mut Session, p: &Value) -> R {
         leader: flag_or(c, p, "leader", true)?,
         shoulder: flag_or(c, p, "shoulder", true)?,
         end: point_opt(c, p, "end")?,
+        ceiling: ceiling_param(c, m, p, view)?,
         ..Spot::new(m.guid(view), at)
     };
     let read = m.spot_coordinate(&sp);
@@ -14989,7 +15034,7 @@ fn spot_slope(s: &mut Session, p: &Value) -> R {
         let place = format!("[{}, {}] on {}", at.0, at.1, level_name(m, level));
         bad(c, format!("no slope to read at {place}; place it on a floor or a roof"))
     })?;
-    let sp = Spot { host: Some(m.guid(host)), slope: true, ..Spot::new(m.guid(view), at) };
+    let sp = Spot { host: Some(m.guid(host)), slope: true, ceiling: ceiling_param(c, m, p, view)?, ..Spot::new(m.guid(view), at) };
     let read = m.spot_slope(&sp);
     let id = s.model_mut().insert(Element::Spot(sp));
     Ok(
@@ -21930,6 +21975,8 @@ fn reference_way(r: &Reference) -> String {
         Face::End => "end",
         Face::Edge(_) => "stair edge",
         Face::Plane(_) => "reference plane",
+        Face::Top => "top",
+        Face::Bottom => "bottom",
     };
     match r.point {
         Some(End::Start) => format!("{face}'s start"),
@@ -24153,7 +24200,7 @@ fn rounded(c: crate::curves::Curve) -> crate::curves::Curve {
 
 fn detail_line(s: &mut Session, p: &Value) -> R {
     let c = "detail_line";
-    only(c, p, &[&["view", "level", "style", "insulation", "centre_mark", "cloud", "revision"], CURVE_KEYS].concat())?;
+    only(c, p, &[&["view", "level", "ceiling", "style", "insulation", "centre_mark", "cloud", "revision"], CURVE_KEYS].concat())?;
     let m = &s.model;
     let curve = curve_param(c, p)?;
     let insulation = num(c, p, "insulation")?;
@@ -24168,7 +24215,8 @@ fn detail_line(s: &mut Session, p: &Value) -> R {
             .cloned()
             .ok_or_else(|| bad(c, "the project has no line style; make one first"))?,
     };
-    let l = DetailLine { view: m.guid(view), curve, style, insulation, centre_mark, cloud, revision };
+    let ceiling = ceiling_param(c, m, p, view)?;
+    let l = DetailLine { view: m.guid(view), ceiling, curve, style, insulation, centre_mark, cloud, revision };
     let id = s.model_mut().insert(Element::DetailLine(l));
     Ok(json!({"id": id}))
 }
@@ -24414,7 +24462,10 @@ fn make_fill_pattern(s: &mut Session, p: &Value) -> R {
 
 fn repeating_detail(s: &mut Session, p: &Value) -> R {
     let c = "repeating_detail";
-    only(c, p, &["type", "start", "end", "spacing", "mirrored", "view", "level"])?;
+    only(c, p, &["type", "start", "end", "spacing", "mirrored", "view", "level", "ceiling"])?;
+    if flag(c, p, "ceiling")? {
+        return Err(bad(c, crate::groups::NOT_IN_CEILING));
+    }
     let m = &s.model;
     let type_name = name_param(c, p, "type")?.ok_or_else(|| bad(c, "`type`, the detail group to repeat, is required"))?;
     let (start, end) = (point_req(c, p, "start")?, point_req(c, p, "end")?);
@@ -24485,7 +24536,7 @@ fn filled_region_type(s: &mut Session, p: &Value) -> R {
 
 fn filled_region(s: &mut Session, p: &Value) -> R {
     let c = "filled_region";
-    only(c, p, &["sketch", "view", "level", "type", "line_style"])?;
+    only(c, p, &["sketch", "view", "level", "ceiling", "type", "line_style"])?;
     let m = &s.model;
     let lines = sketch_param(c, p, "sketch", &[])?.ok_or_else(|| bad(c, "`sketch`, its outlines' lines, is required"))?;
     let profile = sketch::solve(&lines)
@@ -24506,7 +24557,16 @@ fn filled_region(s: &mut Session, p: &Value) -> R {
         Some(Value::String(n)) => Some(n.trim().to_string()),
         Some(v) => return Err(bad(c, format!("`line_style` is a line style's name, or null for invisible lines, not {v}"))),
     };
-    let r = FilledRegion { view: m.guid(view), type_name, line_style, sketch: lines, pattern_origin: P2(0.0, 0.0), pattern_angle: 0.0 };
+    let ceiling = ceiling_param(c, m, p, view)?;
+    let r = FilledRegion {
+        view: m.guid(view),
+        ceiling,
+        type_name,
+        line_style,
+        sketch: lines,
+        pattern_origin: P2(0.0, 0.0),
+        pattern_angle: 0.0,
+    };
     let id = s.model_mut().insert(Element::FilledRegion(r));
     Ok(json!({"id": id, "area_m2": m2(profile.area())}))
 }

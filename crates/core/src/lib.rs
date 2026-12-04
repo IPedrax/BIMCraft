@@ -27,6 +27,8 @@ mod cad_tests;
 mod camera_view_tests;
 mod carrier_fill;
 #[cfg(test)]
+mod ceiling_plan_tests;
+#[cfg(test)]
 mod circuit_tests;
 pub mod classification;
 #[cfg(test)]
@@ -284,6 +286,8 @@ mod scale_tests;
 pub mod schedule;
 #[cfg(test)]
 mod section_box_tests;
+#[cfg(test)]
+mod section_dimension_tests;
 pub mod selection;
 #[cfg(test)]
 mod shape_tests;
