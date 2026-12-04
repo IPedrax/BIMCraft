@@ -1,9 +1,22 @@
 use super::*;
 use crate::engine;
 
-const EGUI_LIB: &str = include_str!("../../../ui-egui/src/lib.rs");
-const EGUI_SHORTCUTS: &str = include_str!("../../../ui-egui/src/shortcuts.rs");
-const EGUI_MEP: &str = include_str!("../../../ui-egui/src/mep.rs");
+/// The egui front end's sources, which hold the twin of these tables while that crate is in the tree.
+fn egui_src() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui-egui/src")
+}
+
+/// The three egui files the twin check reads (`lib.rs`, `shortcuts.rs`, `mep.rs`), read now and not at compile time so this crate's tests
+/// build without them. `None`, said on stderr, when the whole folder is gone: Rune reads the core's table, so with egui deleted there is
+/// no twin left to hold it to. A folder that is there with a file missing is a move, and fails.
+fn egui_sources(src: &std::path::Path) -> Option<[String; 3]> {
+    if !src.is_dir() {
+        eprintln!("skipped: {} is not here, so the core's shortcut tables have no egui twin to be held to", src.display());
+        return None;
+    }
+    let read = |name: &str| std::fs::read_to_string(src.join(name)).unwrap_or_else(|e| panic!("{name} of the egui source: {e}"));
+    Some([read("lib.rs"), read("shortcuts.rs"), read("mep.rs")])
+}
 
 /// The quoted strings of a line, in order: `("MM", msg!("Mirror Pick Axis")),` holds `MM` and `Mirror Pick Axis`.
 fn quoted(line: &str) -> Vec<&str> {
@@ -36,10 +49,11 @@ const WHY: &str = "the desktop's table and the core's differ: a shortcut is adde
 
 #[test]
 fn the_lists_are_the_ones_the_egui_front_end_has() {
-    assert_eq!(pairs(EGUI_LIB, "const SHORTCUTS: [(&str, &str);"), own(DESKTOP), "{WHY}");
-    assert_eq!(pairs(EGUI_SHORTCUTS, "const EXTRA_SEQUENCES"), own(EXTRA), "{WHY}");
+    let Some([lib, shortcuts, mep]) = egui_sources(&egui_src()) else { return };
+    assert_eq!(pairs(&lib, "const SHORTCUTS: [(&str, &str);"), own(DESKTOP), "{WHY}");
+    assert_eq!(pairs(&shortcuts, "const EXTRA_SEQUENCES"), own(EXTRA), "{WHY}");
     // The fixtures' letters sit in a struct each, the label on the line after.
-    let lines = block(EGUI_MEP, "pub(crate) const FIXTURES");
+    let lines = block(&mep, "pub(crate) const FIXTURES");
     let mut fixtures = Vec::new();
     for (i, l) in lines.iter().enumerate() {
         if l.starts_with("letters:") {
@@ -48,7 +62,7 @@ fn the_lists_are_the_ones_the_egui_front_end_has() {
         }
     }
     assert_eq!(fixtures, own(FIXTURES), "{WHY}");
-    let chords: Vec<(String, Vec<String>)> = block(EGUI_SHORTCUTS, "const DEFAULT_CHORDS")
+    let chords: Vec<(String, Vec<String>)> = block(&shortcuts, "const DEFAULT_CHORDS")
         .into_iter()
         .map(|l| {
             let q = quoted(l);
@@ -57,6 +71,26 @@ fn the_lists_are_the_ones_the_egui_front_end_has() {
         .collect();
     let ours: Vec<(String, Vec<String>)> = CHORDS.iter().map(|(a, k)| (a.to_string(), k.iter().map(|k| k.to_string()).collect())).collect();
     assert_eq!(chords, ours, "{WHY}");
+}
+
+#[test]
+fn the_twin_check_is_skipped_when_the_egui_folder_is_gone_and_reads_it_when_it_is_there() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(egui_sources(&dir.path().join("ui-egui/src")), None, "no folder, no twin to compare");
+    for (name, text) in [("lib.rs", "a"), ("shortcuts.rs", "b"), ("mep.rs", "c")] {
+        std::fs::write(dir.path().join(name), text).unwrap();
+    }
+    assert_eq!(egui_sources(dir.path()), Some(["a", "b", "c"].map(String::from)), "a folder with the three files is read");
+}
+
+#[test]
+#[should_panic(expected = "mep.rs of the egui source")]
+fn a_folder_that_lost_one_of_the_files_is_a_move_and_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["lib.rs", "shortcuts.rs"] {
+        std::fs::write(dir.path().join(name), "x").unwrap();
+    }
+    egui_sources(dir.path());
 }
 
 #[test]

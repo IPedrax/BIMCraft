@@ -1,0 +1,50 @@
+# A throwaway, run by hand on the branch that changes what `cargo i18n` reads (Actions > i18n update > Run workflow, with the branch
+# chosen): `cargo i18n update` rewrites the templates and merges them into every catalog, and the changed files of translations/ are
+# committed to that same branch. Nothing compiles of the app here and nothing is built beyond the extractor itself.
+#
+# The first run after the extractor learned crates/ui-rune/src (crates/i18n/src/catalog/extract.rs) adds Rune's places to the `#:` lines
+# of the template and of each of the 12 catalogs and adds the messages only Rune says as untranslated entries (by a regex count, about 1,700
+# places and 220 messages), and `cargo i18n check` in ci.yml fails until it has run. Run it again when crates/ui-egui and apps/bimcraft are
+# deleted: it takes about 6,800 `#:` lines out of each file, and what only egui said goes to the catalogs' `#~` entries, where the
+# translations are kept.
+#
+# A push made with the workflow's token starts no other workflow: dispatch ci.yml (and rune-ui.yml) on the branch afterwards.
+name: i18n update
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    name: Update the catalogs
+    # Never main: the commit goes straight to the branch it ran on, and main's changes go through the maintainer.
+    if: startsWith(github.ref, 'refs/heads/IPedrax-Test/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust
+        run: rustup update stable && rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+
+      - name: Update the templates and the catalogs
+        run: cargo i18n update
+
+      - name: Commit what changed
+        run: |
+          if [ -z "$(git status --porcelain -- translations)" ]; then
+            echo "The catalogs are up to date."
+            exit 0
+          fi
+          git config user.name "IPedrax"
+          git config user.email "64429409+IPedrax@users.noreply.github.com"
+          git add -- translations
+          git commit -m "Update the translation catalogs for the folders the extractor reads now"
+          git push origin "HEAD:refs/heads/${GITHUB_REF_NAME}"
