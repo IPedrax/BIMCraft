@@ -489,18 +489,16 @@ impl BimApp {
                 _ => node.on,
             };
             let row = ui.selectable_label(on, text);
-            let row_clicked = row.clicked();
             let r = if let Some(drag) = node.drag.clone() {
-                // A schedule: its row may be dragged to a sheet, while a plain press and release
-                // remains a click. The payload and the ghost are ours, so neither takes the click.
-                let id = ui.id().with(("schedule-drag", path, &node.label));
-                let r = ui.interact(row.rect, id, Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::Grab);
+                // The row itself senses the drag: its id, its accessibility node and its click stay
+                // the row's, so a press and release still opens the schedule.
+                let r = row.interact(Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::Grab);
                 r.dnd_set_drag_payload(drag);
-                if ui.ctx().is_being_dragged(id)
+                if ui.ctx().is_being_dragged(r.id)
                     && let Some(pointer) = ui.ctx().pointer_interact_pos()
                 {
                     let galley = ui.painter().layout_no_wrap(node.label.clone(), TextStyle::Body.resolve(ui.style()), pal().text);
-                    let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, id.with("ghost")));
+                    let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, r.id.with("ghost")));
                     let pad = vec2(6.0, 3.0);
                     let frame = Rect::from_min_size(pointer + vec2(12.0, 12.0), galley.size() + pad * 2.0);
                     p.rect_filled(frame, 3.0, pal().surface);
@@ -511,7 +509,7 @@ impl BimApp {
             } else {
                 row
             };
-            if row_clicked || r.clicked() {
+            if r.clicked() {
                 let mods = ui.input(|i| i.modifiers);
                 *act = Some(match pick {
                     Some(p) if mods.command || mods.shift => Act::Choose(p, mods.shift, mods.command),
