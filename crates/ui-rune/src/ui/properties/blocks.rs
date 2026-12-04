@@ -37,10 +37,14 @@ pub fn block(b: &Block, th: &Theme) -> El {
                 patch.fill(fill)
             };
             let patch = if q.picked { patch.border(2.0, pal.accent) } else { patch };
-            // The layers of a type are no place to press (their arg is past every line).
-            frame = frame.child(patch.on_press(move |s: &mut App| {
-                s.palette_block(kind, arg);
-            }));
+            // The layers of a type are no place to press (their arg is past every line): no control for a screen reader either.
+            frame = frame.child(if arg == usize::MAX {
+                patch
+            } else {
+                patch.on_press(move |s: &mut App| {
+                    s.palette_block(kind, arg);
+                })
+            });
         }
         for (i, (x, y, words)) in p.labels.iter().enumerate() {
             frame = frame.child(text(words.clone()).key(format!("block-{kind}-label-{i}")).font(type_::LABEL).color(ink).inert().pin(

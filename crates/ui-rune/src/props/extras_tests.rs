@@ -261,8 +261,13 @@ fn the_view_template_is_a_list_of_the_projects_templates_and_none() {
     assert!(made.is_ok(), "{made:?}");
     app.select(Vec::new());
     let Some(Editor::Choice { current, options }) = app.palette.panel.row("template").map(|r| r.editor.clone()) else { panic!("a list") };
-    assert_eq!((current, options.iter().map(|o| o.label.as_str()).collect::<Vec<_>>()), (Some(0), vec!["<None>", "Plans"]));
-    assert!(app.choose_row("template", 1), "{:?}", app.message);
+    // The project starts with templates of its own: none first, then each by name.
+    let mut want = vec!["<None>".to_string()];
+    want.extend(app.session.model.view_templates.keys().cloned());
+    let labels: Vec<String> = options.iter().map(|o| o.label.clone()).collect();
+    assert_eq!((current, labels), (Some(0), want.clone()));
+    let at = want.iter().position(|n| n == "Plans").expect("Plans is listed");
+    assert!(app.choose_row("template", at), "{:?}", app.message);
     assert_eq!(app.palette.panel.row("template").map(|r| r.shown.as_str()), Some("Plans"));
     assert!(app.choose_row("template", 0), "{:?}", app.message);
     assert_eq!(app.palette.panel.row("template").map(|r| r.shown.as_str()), Some("<None>"));

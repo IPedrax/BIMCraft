@@ -37,12 +37,21 @@ fn range_json(r: &ViewRange) -> Value {
     v
 }
 
+/// The most levels a list offers.
+const MOST_LEVELS: usize = 500;
+
 /// What plane `p` of a plan of `level` may be measured from, in the order the list shows them: the cut plane its own level alone, the others every level
 /// low to high and then Unlimited.
 fn bases(m: &Model, p: Plane, level: Guid) -> Vec<Base> {
     match p {
         Plane::Cut => vec![Base::Level(level)],
-        _ => m.levels().into_iter().map(|(id, _)| Base::Level(m.guid(id))).chain(std::iter::once(Base::Unlimited)).collect(),
+        _ => m
+            .levels()
+            .into_iter()
+            .take(MOST_LEVELS)
+            .map(|(id, _)| Base::Level(m.guid(id)))
+            .chain(std::iter::once(Base::Unlimited))
+            .collect(),
     }
 }
 
@@ -78,6 +87,9 @@ pub struct ViewRangeDialog {
     bases: Vec<Vec<Base>>,
     names: Vec<Vec<String>>,
     at: Vec<usize>,
+    /// What each plane was measured from as the plan has it (an implicit top is the level above, followed as levels change), and the place of it
+    /// in its list: a plane left as it was is written back as it was.
+    held: Vec<(Base, usize)>,
     offsets: Vec<TextEdit>,
     /// The template that controls the plan's range, if one does.
     template: Option<String>,
@@ -110,6 +122,7 @@ impl ViewRangeDialog {
             bases: Vec::new(),
             names: Vec::new(),
             at: Vec::new(),
+            held: Vec::new(),
             offsets: Vec::new(),
             template,
             error: None,
@@ -119,7 +132,9 @@ impl ViewRangeDialog {
             let (base, offset) = range.plane(p);
             let list = bases(m, p, level);
             let now = specific(m, level, base);
-            d.at.push(list.iter().position(|b| *b == now).unwrap_or(0));
+            let place = list.iter().position(|b| *b == now).unwrap_or(0);
+            d.at.push(place);
+            d.held.push((base, place));
             d.names.push(list.iter().map(|b| base_name(m, *b)).collect());
             d.bases.push(list);
             texts.push(m.field(offset));
@@ -132,7 +147,13 @@ impl ViewRangeDialog {
     fn range(&self) -> Result<ViewRange, String> {
         let mut r = ViewRange::default();
         for (i, p) in Plane::ALL.into_iter().enumerate() {
-            let base = self.bases.get(i).and_then(|l| l.get(self.at.get(i).copied().unwrap_or(0))).copied().unwrap_or(Base::Unlimited);
+            let place = self.at.get(i).copied().unwrap_or(0);
+            let chosen = self.bases.get(i).and_then(|l| l.get(place)).copied().unwrap_or(Base::Unlimited);
+            // A plane the list was not moved on keeps what the plan had: the level above stays the level above.
+            let base = match self.held.get(i) {
+                Some((was, at)) if *at == place => *was,
+                _ => chosen,
+            };
             let text = self.offsets.get(i).map(typed).unwrap_or_default();
             let offset = match base {
                 Base::Unlimited => 0.0,

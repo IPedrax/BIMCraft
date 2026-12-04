@@ -12,7 +12,7 @@ use super::panel::{Editor, Pick, Row, Via};
 use crate::lang::t;
 
 /// The most view templates the list offers.
-const MOST_TEMPLATES: usize = 200;
+const MOST_TEMPLATES: usize = 500;
 
 /// The English name of the group, which what is folded is kept by.
 pub const GROUP: &str = "Graphics";

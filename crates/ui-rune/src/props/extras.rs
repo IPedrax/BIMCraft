@@ -208,8 +208,9 @@ pub fn blocks(m: &Model, ids: &[Id], all: &[Value]) -> Vec<Block> {
 
 fn layers_block(m: &Model, ids: &[Id], all: &[Value]) -> Option<Block> {
     const W: f32 = 260.0;
+    // The category is the one the selection shares; the type is what each element's JSON says, so the types are not read again for every id.
     let first = crate::typeprops::of_element(m, *ids.first()?)?;
-    if !ids.iter().all(|i| crate::typeprops::of_element(m, *i).as_ref() == Some(&first)) {
+    if !all.iter().all(|j| j["type"].as_str() == Some(first.name.as_str())) {
         return None;
     }
     if !matches!(first.category.as_str(), "wall" | "floor" | "roof" | "ceiling" | "ramp") {
@@ -242,7 +243,8 @@ fn layers_block(m: &Model, ids: &[Id], all: &[Value]) -> Option<Block> {
         // The lines a wall can be located by, each a place to press; the one the walls share is picked.
         let shared: Vec<Location> = all.iter().map(|j| j["location"].as_str().and_then(Location::from_name).unwrap_or_default()).collect();
         let held = shared.first().filter(|l| shared.iter().all(|x| x == *l)).copied();
-        for (i, loc) in Location::ALL.into_iter().enumerate() {
+        // The first of `ALL` ends on top where lines share a place, as the first wins a tie in egui.
+        for (i, loc) in Location::ALL.into_iter().enumerate().rev() {
             let x = (bimcraft_core::walls::depth(thickness, layers, loc) / thickness) as f32 * W;
             patches.push(patch([x - 6.0, 0.0, 12.0, height], [30, 30, 30], 2.0, held == Some(loc), t(loc.label()), i));
         }
@@ -306,7 +308,7 @@ fn slope_block(m: &Model, ids: &[Id]) -> Option<Block> {
         patches.push(patch([x, 0.0, 60.0, 30.0], if on { [200, 220, 250] } else { [235, 235, 235] }, 0.0, on, word, i));
         labels.push((x + 8.0, 8.0, word.to_string()));
     }
-    let note = if shared { format!("{slope}\u{b0} ({:.1}%)", slope.to_radians().tan() * 100.0) } else { String::new() };
+    let note = if shared { format!("{slope:.2}\u{b0} ({:.1}%)", slope.to_radians().tan() * 100.0) } else { String::new() };
     Some(Block { kind: "slope", title, picture: Picture { width: 260.0, height: 30.0, patches, labels, hint: String::new() }, note })
 }
 
