@@ -709,6 +709,11 @@ impl Session {
             }
             Ok(v) => {
                 self.verified = Some(Arc::clone(&self.model));
+                // A command that replaces the project leaves a fresh baseline: the engine's own tidying after it
+                // (resolve, sync_library, room floors) may have copied the model since the command marked it saved.
+                if REPLACES.contains(&cmd.id) {
+                    self.mark_saved();
+                }
                 if cmd.undoable && !Arc::ptr_eq(&before, &self.model) {
                     let step = self.stamped(Step { checked: verified, ..Step::new(cmd.label, &before, &self.model) });
                     before.derived.forget();
