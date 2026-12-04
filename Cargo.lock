@@ -633,6 +633,7 @@ dependencies = [
  "egui_kittest",
  "hidapi",
  "image",
+ "log",
  "pollster 1.0.1",
  "quick-xml",
  "rayon",
