@@ -6,6 +6,8 @@
 //! - `{"token": T, "op": "execute", "command": "wall", "params": {...}}` runs a command, as `Session::execute` does;
 //! - `{"token": T, "op": "script", "text": "...", "atomic": false}` runs a script (`Session::script`, or all or nothing);
 //!   with `"dry_run": true` it is tried and taken back, and the reply says what it would do (`Session::script_dry_run`);
+//! - `{"token": T, "op": "lifecycle", "action": "save|new|open", "file": "/home/u/house.bimc"}` saves, creates or opens a
+//!   project file: the one narrow door through which an agent may replace the project, with the current one auto-saved first;
 //! - `{"token": T, "op": "catalog"}` is the command catalog, with the window's plugin commands (`Session::catalog`);
 //! - `{"token": T, "op": "context"}` reads the desktop selection and active view, answered by the window in its frame.
 //!
@@ -73,6 +75,26 @@ pub enum Request {
     },
     /// The command catalog, with the session's plugin commands.
     Catalog,
+    /// Save the current project to a file, or create or open one, the way the MCP tools `save`, `new` and `open` do. `file` is
+    /// absolute in a window; `new` and `open` require it, `save` without one writes the session's own file.
+    Lifecycle {
+        action: Lifecycle,
+        file: Option<PathBuf>,
+        name: Option<String>,
+        overwrite: bool,
+        discard_current: bool,
+        /// `save`: write a project compressed (`compress` in the MCP tool).
+        compress: bool,
+        read_only: bool,
+    },
+}
+
+/// The three file actions of [`Request::Lifecycle`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lifecycle {
+    Save,
+    New,
+    Open,
 }
 
 /// Why a request line was not taken.
@@ -138,7 +160,43 @@ pub fn parse(line: &str, token: &str) -> Result<Request, Error> {
             };
             Ok(Request::Script { text: text.to_string(), atomic, dry_run, read_only })
         }
-        Some(other) => Err(Error::Request(format!("unknown op `{other}`: hello, execute, script, catalog or context"))),
+        Some("lifecycle") => {
+            let action = match o.get("action").and_then(Value::as_str) {
+                Some("save") => Lifecycle::Save,
+                Some("new") => Lifecycle::New,
+                Some("open") => Lifecycle::Open,
+                Some(other) => return Err(bad(&format!("unknown lifecycle action `{other}`: save, new or open"))),
+                None => return Err(bad("`lifecycle` needs an `action`, save, new or open")),
+            };
+            let file = match o.get("file") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(s)) if s.is_empty() => return Err(bad("`file` is a path, not empty")),
+                Some(Value::String(s)) => {
+                    let path = PathBuf::from(s);
+                    if !path.is_absolute() {
+                        return Err(bad("`file` is an absolute path"));
+                    }
+                    Some(path)
+                }
+                Some(_) => return Err(bad("`file` is a path")),
+            };
+            if matches!(action, Lifecycle::New | Lifecycle::Open) && file.is_none() {
+                return Err(bad("`new` and `open` need a `file`, a path"));
+            }
+            let name = match o.get("name") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(s)) if s.chars().count() <= 1024 => Some(s.clone()),
+                Some(_) => return Err(bad("`name` is text of at most 1024 characters")),
+            };
+            let flag = |key: &str| match o.get(key) {
+                None | Some(Value::Null) => Ok(false),
+                Some(Value::Bool(b)) => Ok(*b),
+                Some(_) => Err(bad(&format!("`{key}` is true or false"))),
+            };
+            let (overwrite, discard_current, compress) = (flag("overwrite")?, flag("discard_current")?, flag("compress")?);
+            Ok(Request::Lifecycle { action, file, name, overwrite, discard_current, compress, read_only })
+        }
+        Some(other) => Err(Error::Request(format!("unknown op `{other}`: hello, execute, script, lifecycle, catalog or context"))),
         None => Err(bad("a request has an `op`")),
     }
 }
@@ -161,7 +219,10 @@ fn refuse(command: &str) -> Result<(), String> {
 pub fn run(session: &mut Session, request: &Request, access: Access) -> Result<Value, String> {
     let how = match (access, request) {
         (Access::Read, _) => Some(LET_EDIT),
-        (_, Request::Execute { read_only: true, .. } | Request::Script { read_only: true, .. }) => Some(ASKED),
+        (
+            _,
+            Request::Execute { read_only: true, .. } | Request::Script { read_only: true, .. } | Request::Lifecycle { read_only: true, .. },
+        ) => Some(ASKED),
         _ => None,
     };
     match how {
@@ -184,6 +245,23 @@ fn answer(session: &mut Session, request: &Request, access: Access) -> Result<Va
             session.execute(command, params)
         }
         Request::Catalog => Ok(session.catalog()),
+        Request::Lifecycle { action, file, name, overwrite, discard_current, compress, .. } => match action {
+            Lifecycle::Save => crate::commands::save_at(session, file.as_deref(), &json!({"compress": compress})),
+            Lifecycle::New => {
+                let Some(file) = file else { return Err("new: `file` is required".into()) };
+                if let Some(how) = session.read_only {
+                    return Err(format!("`new` would replace the project, {}: {how}", crate::engine::READ_ONLY));
+                }
+                crate::commands::new_at(session, file, name.as_deref(), *overwrite, *discard_current, None)
+            }
+            Lifecycle::Open => {
+                let Some(file) = file else { return Err("open: `file` is required".into()) };
+                if let Some(how) = session.read_only {
+                    return Err(format!("`open` would replace the project, {}: {how}", crate::engine::READ_ONLY));
+                }
+                crate::commands::open_at(session, file, *discard_current, &json!({}))
+            }
+        },
         Request::Script { text, atomic, dry_run, .. } => {
             for (n, line) in text.lines().enumerate() {
                 if let Ok(Some(line)) = crate::engine::script_line(line) {
@@ -467,6 +545,62 @@ mod tests {
         // A line that would replace the project stops it as it stops any script.
         let replace = Request::Script { text: "new".into(), atomic: false, dry_run: true, read_only: false };
         assert!(run(&mut s, &replace, Access::Edit).unwrap_err().contains("replace the project"));
+    }
+
+    #[test]
+    fn lifecycle_saves_creates_and_opens_a_file_with_the_current_project_saved_first() {
+        let dir = std::env::temp_dir().join(format!("bimcraft-bridge-lifecycle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.bimc");
+        let b = dir.join("b.bimc");
+        let lifecycle = |action, file: &std::path::Path, discard_current| Request::Lifecycle {
+            action,
+            file: Some(file.to_path_buf()),
+            name: None,
+            overwrite: false,
+            discard_current,
+            compress: false,
+            read_only: false,
+        };
+        // The request is read, and a window's path must be absolute.
+        assert_eq!(
+            parse(&json!({"token": T, "op": "lifecycle", "action": "new", "file": a}).to_string(), T),
+            Ok(lifecycle(Lifecycle::New, &a, false))
+        );
+        assert!(matches!(
+            parse(&json!({"token": T, "op": "lifecycle", "action": "open", "file": "house.bimc"}).to_string(), T),
+            Err(Error::Request(why)) if why.contains("absolute")
+        ));
+        assert!(matches!(
+            parse(&json!({"token": T, "op": "lifecycle", "action": "fly", "file": a}).to_string(), T),
+            Err(Error::Request(why)) if why.contains("unknown lifecycle action")
+        ));
+        let mut s = Session::new();
+        run(&mut s, &wall(0), Access::Edit).unwrap();
+        let reply = run(&mut s, &lifecycle(Lifecycle::Save, &a, false), Access::Edit).unwrap();
+        assert_eq!((reply["saved"].as_bool(), s.dirty()), (Some(true), false), "{reply}");
+        run(&mut s, &wall(3000), Access::Edit).unwrap();
+        let reply = run(&mut s, &lifecycle(Lifecycle::New, &b, false), Access::Edit).unwrap();
+        assert_eq!(reply["saved_current"], json!(a), "{reply}");
+        assert!(b.exists() && std::fs::read_dir(&dir).unwrap().count() == 2);
+        run(&mut s, &wall(6000), Access::Edit).unwrap();
+        let reply = run(&mut s, &lifecycle(Lifecycle::Open, &a, false), Access::Edit).unwrap();
+        assert_eq!(reply["saved_current"], json!(b), "{reply}");
+        assert!(s.path.as_deref() == Some(a.as_path()) && !s.dirty());
+        // A window that lets agents only read replaces nothing, and its save over the project's own file is refused.
+        let kept = std::sync::Arc::clone(&s.model);
+        for request in [lifecycle(Lifecycle::New, &b, true), lifecycle(Lifecycle::Open, &a, true)] {
+            let e = run(&mut s, &request, Access::Read).unwrap_err();
+            assert!(e.contains("read-only for agents") && e.contains("File > Settings > Agents"), "{e}");
+        }
+        let e = run(&mut s, &lifecycle(Lifecycle::Save, &a, false), Access::Read).unwrap_err();
+        assert!(e.contains("write over the project's own file") && e.contains("read-only for agents"), "{e}");
+        assert!(std::sync::Arc::ptr_eq(&kept, &s.model));
+        // A copy is not the project's file: a read-only agent may write it and the session keeps its own.
+        run(&mut s, &lifecycle(Lifecycle::Save, &dir.join("copy.bimc"), false), Access::Read).unwrap();
+        assert!(s.path.as_deref() == Some(a.as_path()) && std::sync::Arc::ptr_eq(&kept, &s.model));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
