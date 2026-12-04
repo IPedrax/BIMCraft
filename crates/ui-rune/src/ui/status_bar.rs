@@ -16,4 +16,6 @@ pub fn bar(s: &App, th: &Theme) -> El {
         .center_y()
         .fill(th.card)
         .child(text(s.status()).key("status-line").font(type_::LABEL).color(th.text_secondary).truncate())
+        // The control port's word, while it is open.
+        .children(super::control::indicator(s, th))
 }

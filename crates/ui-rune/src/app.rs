@@ -27,6 +27,7 @@ use crate::views::{self, ViewKind, Views};
 pub mod assistant;
 mod browser;
 mod clip;
+mod control;
 mod cowork;
 pub mod dialogs;
 pub mod discipline;
@@ -159,6 +160,8 @@ pub struct App {
     pub tempview: crate::tempview::Views,
     /// Co-Work: the session and the dialog's boxes (`cowork.rs`, `app/cowork.rs`).
     pub cowork: crate::cowork::State,
+    /// The agents' door: the control port, and what Settings keeps of it (`control.rs`, `app/control.rs`).
+    pub agents: crate::control::State,
     /// The 3D view shown, with the thread that makes its picture (`orbit.rs`).
     pub orbit: Orbit,
     /// The sheet shown, with the thread that paints it (`paper.rs`).
@@ -273,6 +276,7 @@ impl App {
             underlaid: None,
             tempview: crate::tempview::Views::default(),
             cowork: crate::cowork::State::default(),
+            agents: crate::control::State::default(),
             orbit: Orbit::new(),
             paper: Paper::new(),
             grid: Grid::default(),

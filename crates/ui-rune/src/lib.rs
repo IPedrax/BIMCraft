@@ -101,6 +101,8 @@ fn size() -> (f32, f32) {
 /// The window gave the threads a way to wake it: Co-Work's call it when something has come in, and its Join list may ask the network who hosts
 /// (a test never does).
 fn setup(s: &mut app::App, wake: rune::Waker) {
+    // The agents' door: the control port, opened when the arguments or Settings ask, wakes the window for a request.
+    s.control_from_process(std::sync::Arc::clone(&wake));
     s.cowork_wake_with(wake);
     s.cowork_discover(true);
 }
@@ -118,5 +120,6 @@ pub fn run() {
         ..AppSpec::new(TITLE, size(), start, ui::view)
     })
     .cpu_first(cpu_first)
+    .on_quit(ui::control::on_quit)
     .run();
 }
