@@ -68,6 +68,9 @@ fn start() -> app::App {
         let asked = args.iter().any(|a| a == "--rev" || a == "--bimcraft");
         app.use_settings(path, asked);
     }
+    // Recovery copies: snapshots of the project while it has unsaved changes, and the offer to bring back what an earlier window left (the
+    // project that would not open has its own looked for). After the settings, which say how often.
+    app.enable_autosave(std::env::temp_dir().join("bimcraft-autosave"), &project::parse(&args));
     // The Assistant: what settings.json kept of it, and the network it talks to the provider on (HTTPS to the three API hosts, only once the user
     // has a key and sends a message). The window comes back for a reply while the chat is busy (`ui::poll`), so it needs no wake of its own.
     app.use_assistant_settings();
@@ -117,5 +120,10 @@ pub fn run() {
         ..AppSpec::new(TITLE, size(), start, ui::view)
     })
     .cpu_first(cpu_first)
+    // A close, a macOS Quit and a file the system opens with the app ask first about unsaved changes (`ui/guard.rs`).
+    .on_close_request(ui::guard::close_request)
+    .on_quit_request(ui::guard::quit_request)
+    .on_close(ui::guard::closed)
+    .on_open_files(ui::guard::open_files)
     .run();
 }

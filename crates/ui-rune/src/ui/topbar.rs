@@ -30,16 +30,15 @@ fn labelled(key: &'static str, label: &str, shown: &str, th: &Theme, on_press: i
         .on_press_tx(on_press)
 }
 
-fn project_files(title: &str) -> FileDialogOptions {
+pub(super) fn project_files(title: &str) -> FileDialogOptions {
     FileDialogOptions { title: title.to_string(), ..Default::default() }.filter("BIMCraft", &["bimc", "bimcraft", "bimt", "ifc"])
 }
 
 /// Open: the system's dialog asks which project, and the method the answer runs opens it.
 pub(super) fn open(tx: &mut Tx) {
     tx.open_file(project_files(t("Open")), |s: &mut App, answer, _| match answer {
-        Ok(Some(path)) => {
-            s.open_path(path);
-        }
+        // Asks first when the project has changes (`app/guard.rs`).
+        Ok(Some(path)) => s.open_requested(&[path]),
         Ok(None) => {}
         Err(why) => s.message = Some(why.to_string()),
     });

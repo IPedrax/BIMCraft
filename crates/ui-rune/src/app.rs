@@ -25,6 +25,7 @@ use crate::tooling::Tooling;
 use crate::views::{self, ViewKind, Views};
 
 pub mod assistant;
+pub mod autosave;
 mod browser;
 mod clip;
 mod cowork;
@@ -33,6 +34,7 @@ pub mod discipline;
 mod export;
 mod family;
 mod groups;
+pub mod guard;
 mod keys;
 pub mod library;
 mod open;
@@ -46,6 +48,7 @@ mod schedule;
 mod section;
 pub mod settings;
 pub mod start;
+pub mod swap;
 mod tempview;
 pub mod types;
 mod underlay;
@@ -233,6 +236,10 @@ pub struct App {
     pub updater: Option<updater::Slot>,
     /// The model as it was when the project was opened or last saved: the project is modified when the session's is another (`app/updater.rs`).
     pub saved_model: std::sync::Arc<bimcraft_core::model::Model>,
+    /// The close guard's question, the recovery copies (`app/guard.rs`, `app/autosave.rs`) and the swap warning (`app/swap.rs`).
+    pub guard: guard::Guard,
+    pub autosave: autosave::Autosave,
+    pub swapping: swap::Swapping,
     /// The Assistant: its panel, the provider, the model and the key it holds, and the chat once the desktop has given it a network
     /// (`assistant.rs`, `app/assistant.rs`).
     pub assistant: crate::assistant::State,
@@ -312,6 +319,9 @@ impl App {
             prefs: settings::Prefs::default(),
             updater: None,
             saved_model,
+            guard: guard::Guard::default(),
+            autosave: autosave::Autosave::default(),
+            swapping: swap::Swapping::default(),
             assistant: crate::assistant::State::default(),
             families: crate::family::Families::default(),
             followed: (0.0, 0.0),
@@ -824,6 +834,7 @@ impl App {
         let saved = self.run("save", &json!({}));
         if saved {
             self.mark_saved();
+            self.autosave_saved();
         }
         saved
     }
@@ -833,6 +844,7 @@ impl App {
         if saved {
             self.mark_saved();
             self.note_recent(&path);
+            self.autosave_saved();
         }
         saved
     }

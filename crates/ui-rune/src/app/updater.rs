@@ -132,6 +132,8 @@ impl App {
 
     /// Puts the update in place with this project to open again, and the window closes when that has gone through (`poll_updater`).
     fn updater_install(&mut self) {
+        // The user has answered for the changes (saved, or restarting without): the recovery copy has done its work, as egui's Update step has it.
+        self.retire_autosave();
         let project = self.session.path.clone();
         if let Some(slot) = self.updater.as_mut() {
             slot.asking = false;
