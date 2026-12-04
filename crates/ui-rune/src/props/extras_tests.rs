@@ -1,7 +1,7 @@
 //! The rows the project's data adds to the palette, with no window: the project's parameters of the category and a component's family
 //! parameters, and an edit of each through the palette as `modify` with `params`.
 
-use bimcraft_core::model::{Element, Id};
+use bimcraft_core::model::{Element, Id, Location};
 use rune::TextEdit;
 use serde_json::{Value, json};
 
@@ -157,4 +157,113 @@ fn phasing_rows_list_the_phases_and_a_pick_sets_the_phase_demolished_on_the_wall
         assert_eq!(phasing::value(&app.session.model, e, phasing::DEMOLISHED), Some(later.as_str()), "{w}");
     }
     assert_eq!(app.palette.panel.row("params.Phase Demolished").map(|r| r.shown.clone()), Some(later));
+}
+
+fn first_of(app: &App, category: &str) -> Id {
+    app.session.model.elements.iter().find(|(_, e)| e.category() == category).map(|(id, _)| *id).unwrap_or_else(|| panic!("a {category}"))
+}
+
+fn block<'a>(app: &'a App, kind: &str) -> Option<&'a Block> {
+    app.palette.panel.blocks.iter().find(|b| b.kind == kind)
+}
+
+fn json_of(app: &App, id: Id, key: &str) -> Value {
+    bimcraft_core::element_json(&app.session.model, id)[key].clone()
+}
+
+#[test]
+fn a_walls_layers_are_drawn_to_thickness_with_the_lines_it_is_located_by_and_a_press_moves_the_line() {
+    let mut app = App::sample();
+    let wall = first_of(&app, "wall");
+    app.select(vec![wall]);
+    let layers = block(&app, "layers").expect("the layers of the wall's type");
+    let (lines, bands): (Vec<&Patch>, Vec<&Patch>) = layers.picture.patches.iter().partition(|q| q.bar > 0.0);
+    assert_eq!(lines.len(), 6, "the six lines a wall is located by");
+    assert_eq!(lines.iter().filter(|q| q.picked).count(), 1, "and the one it has is picked");
+    assert!(
+        !bands.is_empty() && (bands.iter().map(|q| q.rect[2]).sum::<f32>() - 260.0).abs() < 0.1,
+        "the layers fill the width, to thickness"
+    );
+    assert!(layers.note.starts_with("Location line"), "{}", layers.note);
+
+    let interior = lines.iter().find(|q| q.name == Location::InteriorFinish.label()).map(|q| q.arg).expect("the interior face's line");
+    assert!(app.palette_block("layers", interior), "{:?}", app.message);
+    assert_eq!(json_of(&app, wall, "location"), json!("interior-finish"));
+    let layers = block(&app, "layers").expect("still there");
+    assert!(layers.picture.patches.iter().any(|q| q.picked && q.name == Location::InteriorFinish.label()), "the line moved on the picture");
+    assert!(!app.palette_block("layers", usize::MAX), "a layer is no place to press");
+    assert!(!app.palette_block("layers", 99) && !app.palette_block("nothing", 0));
+
+    // A slab's layers run down, with no line to press.
+    let floor = first_of(&app, "floor");
+    app.select(vec![floor]);
+    if let Some(b) = block(&app, "layers") {
+        assert!(b.picture.patches.iter().all(|q| q.bar == 0.0), "no location lines on a slab");
+        assert!(
+            b.picture.patches.iter().all(|q| q.rect[2] > 259.0),
+            "its layers lie one over the other: {:?}",
+            b.picture.patches.iter().map(|q| q.rect).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn the_ways_a_door_opens_are_four_tiles_and_a_press_flips_the_doors_selected() {
+    let mut app = App::sample();
+    let door = first_of(&app, "door");
+    app.select(vec![door]);
+    let opens = block(&app, "opens").expect("a swing door has Opens positions");
+    assert_eq!(opens.picture.patches.len(), 4);
+    assert_eq!(opens.picture.patches.iter().filter(|q| q.picked).count(), 1, "the one it has, as placed or not");
+    assert!(app.palette_block("opens", 1), "{:?}", app.message);
+    assert_eq!((json_of(&app, door, "flip_hand"), json_of(&app, door, "flip_facing")), (json!(true), json!(false)));
+    let opens = block(&app, "opens").expect("still there");
+    assert!(opens.picture.patches[1].picked && opens.picture.patches.iter().filter(|q| q.picked).count() == 1);
+    assert!(!app.palette_block("opens", 9), "a tile that is none");
+    // A wall has no Opens.
+    app.select(vec![first_of(&app, "wall")]);
+    assert!(block(&app, "opens").is_none());
+}
+
+#[test]
+fn a_floors_slope_has_presets_that_keep_its_direction_and_one_with_no_arrow_says_it_is_flat() {
+    let mut app = App::sample();
+    // The sample's floors have no slope arrow: flat, said, with nothing to press.
+    app.select(vec![first_of(&app, "floor")]);
+    let flat = block(&app, "slope").expect("the slope block");
+    assert!(flat.picture.patches.is_empty() && flat.note.contains("no slope arrow"), "{}", flat.note);
+
+    let level = app.level.expect("a level");
+    let made = app.session.execute(
+        "floor",
+        &json!({"boundary": [[-40000.0, -40000.0], [-36000.0, -40000.0], [-36000.0, -36000.0], [-40000.0, -36000.0]], "level": level,
+            "slope": 3.0, "arrow": [[-40000.0, -38000.0], [-36000.0, -38000.0]]}),
+    );
+    assert!(made.is_ok(), "{made:?}");
+    let id = app.session.model.elements.iter().filter(|(_, e)| matches!(e, Element::Floor(_))).map(|(id, _)| *id).max().expect("a floor");
+    app.select(vec![id]);
+    let sloped = block(&app, "slope").expect("the slope block");
+    assert_eq!(sloped.picture.patches.len(), 4, "Flat, 1%, 2% and 5%");
+    assert!(sloped.picture.patches.iter().all(|q| !q.picked), "3 degrees is none of them");
+    assert!(app.palette_block("slope", 2), "{:?}", app.message);
+    let want = (0.02_f64).atan().to_degrees();
+    assert!((json_of(&app, id, "slope").as_f64().unwrap_or(f64::NAN) - want).abs() < 1e-9, "{}", json_of(&app, id, "slope"));
+    assert!(block(&app, "slope").is_some_and(|b| b.picture.patches[2].picked), "2% is picked now");
+    assert!(app.palette_block("slope", 0), "{:?}", app.message);
+    assert!(json_of(&app, id, "slope").as_f64().unwrap_or(0.0).abs() < 1e-9, "flat (the JSON leaves a zero out)");
+    assert!(!app.palette_block("slope", 9));
+}
+
+#[test]
+fn the_view_template_is_a_list_of_the_projects_templates_and_none() {
+    let mut app = App::sample();
+    let made = app.session.execute("template", &json!({"name": "Plans", "scale": 100}));
+    assert!(made.is_ok(), "{made:?}");
+    app.select(Vec::new());
+    let Some(Editor::Choice { current, options }) = app.palette.panel.row("template").map(|r| r.editor.clone()) else { panic!("a list") };
+    assert_eq!((current, options.iter().map(|o| o.label.as_str()).collect::<Vec<_>>()), (Some(0), vec!["<None>", "Plans"]));
+    assert!(app.choose_row("template", 1), "{:?}", app.message);
+    assert_eq!(app.palette.panel.row("template").map(|r| r.shown.as_str()), Some("Plans"));
+    assert!(app.choose_row("template", 0), "{:?}", app.message);
+    assert_eq!(app.palette.panel.row("template").map(|r| r.shown.as_str()), Some("<None>"));
 }

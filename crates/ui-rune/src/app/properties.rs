@@ -4,12 +4,14 @@
 
 use std::collections::BTreeSet;
 
-use bimcraft_core::model::Id;
+use bimcraft_core::model::{Element, Id, Location};
 use rune::TextEdit;
+use serde_json::json;
 
 use super::App;
 use crate::lang::{t, tf};
 use crate::props::apply::{self, Command, Edit};
+use crate::props::extras;
 use crate::props::panel::{Editor, Panel, Subject};
 use crate::typeprops;
 use crate::views::ViewKind;
@@ -146,6 +148,32 @@ impl App {
     pub fn choose_row(&mut self, key: &'static str, i: usize) -> bool {
         self.palette.open = None;
         self.edit_row(key, Edit::Choice(i))
+    }
+
+    /// A press on a patch of a drawing under the palette's rows (`props::panel::Block`): `layers` puts the walls' location line on line `arg`, `opens`
+    /// sets how the doors open (as placed, hand, facing, both), `slope` sets the floors' slope to a preset. True when the core took it.
+    pub fn palette_block(&mut self, kind: &str, arg: usize) -> bool {
+        let ids = self.palette.panel.ids.clone();
+        let m = &self.session.model;
+        let made = match kind {
+            "layers" => Location::ALL.get(arg).map(|l| ("modify", json!({"ids": ids, "location": l.name()}))),
+            "opens" => extras::FLIPS
+                .get(arg)
+                .map(|(hand, facing)| ("flip", json!({"ids": extras::flippable(m, &ids), "hand": hand, "facing": facing}))),
+            "slope" => {
+                // A floor that falls keeps falling: the sign is the first one's.
+                let sign = match ids.first().and_then(|i| m.elements.get(*i)) {
+                    Some(Element::Floor(f)) if f.slope < 0.0 => -1.0,
+                    _ => 1.0,
+                };
+                extras::PRESETS.get(arg).map(|p| ("modify", json!({"ids": ids, "slope": extras::preset_degrees(*p, sign)})))
+            }
+            _ => None,
+        };
+        match made {
+            Some((name, params)) => self.run(name, &params),
+            None => false,
+        }
     }
 
     /// Type `i` of the Type Selector's list was picked: its list closes, and the shown elements are of that type.

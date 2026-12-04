@@ -119,6 +119,7 @@ mod tests {
             ids,
             categories: Vec::new(),
             groups: vec![Group { key: "Constraints", name: "Constraints".into(), rows }],
+            blocks: Vec::new(),
             notes: Vec::new(),
             selector: None,
         }

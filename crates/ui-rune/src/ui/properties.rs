@@ -10,6 +10,7 @@ use crate::lang::{t, tf};
 use crate::props::names::category;
 use crate::props::panel::{Group, Subject};
 
+mod blocks;
 mod editors;
 mod selector;
 #[cfg(test)]
@@ -33,7 +34,12 @@ pub fn panel(s: &App, th: &Theme) -> El {
         });
         col().key("rows").child(text(said).font(type_::BODY).color(th.text_secondary).wrap())
     } else {
-        col().key("rows").gap(6.0).children(p.panel.groups.iter().map(|g| group(s, g, th, &kit)))
+        // The drawings come first, as egui's do, under the Type Selector.
+        col()
+            .key("rows")
+            .gap(6.0)
+            .children(p.panel.blocks.iter().map(|b| blocks::block(b, th)))
+            .children(p.panel.groups.iter().map(|g| group(s, g, th, &kit)))
     };
     col()
         .key("properties")
