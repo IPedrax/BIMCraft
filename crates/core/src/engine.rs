@@ -805,6 +805,11 @@ impl Session {
                 Err(e)
             }
             Ok(v) => {
+                // A project opened or created is saved as the session leaves it: the post-processing above may have called
+                // `model_mut` (a `resolve`, a sync), which copies the model away from the baseline `open_at`/`new_at` marked.
+                if matches!(cmd.id, "open" | "new") {
+                    self.mark_saved();
+                }
                 self.verified = Some(Arc::clone(&self.model));
                 if cmd.undoable && !Arc::ptr_eq(&before, &self.model) {
                     let step = self.stamped(Step { checked: verified, ..Step::new(cmd.label, &before, &self.model) });
