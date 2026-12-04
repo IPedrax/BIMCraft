@@ -7989,7 +7989,8 @@ fn make_line_pattern_makes_a_pattern_of_the_detail_lines_drawn_along_a_repeat_on
     // A name in use, Solid, a wall, nothing along the repeat: refused, and the project as it was.
     for (p, why) in [
         (json!({"ids": [long], "from": [0, 0], "to": [1500, 0], "name": "Long Short"}), "already"),
-        (json!({"ids": [long], "from": [0, 0], "to": [1500, 0], "name": "Solid"}), "already"),
+        (json!({"ids": [long], "from": [0, 0], "to": [1500, 0], "name": "Solid"}), "no pattern"),
+        (json!({"ids": [long], "from": [0, 0], "to": [1500, 0], "name": "solid"}), "no pattern"),
         (json!({"ids": [long], "from": [0, 5000], "to": [1500, 5000], "name": "Off"}), "off the line"),
     ] {
         let e = s.execute("make_line_pattern", &p).unwrap_err();

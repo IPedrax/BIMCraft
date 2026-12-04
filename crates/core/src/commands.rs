@@ -24426,7 +24426,10 @@ fn make_line_pattern(s: &mut Session, p: &Value) -> R {
     let ids = ids_param(c, m, p)?;
     let (from, to) = (point_req(c, p, "from")?, point_req(c, p, "to")?);
     let Some(name) = name_param(c, p, "name")? else { return Err(bad(c, "`name` the new pattern's is required")) };
-    if name == crate::lines::SOLID || m.line_patterns.contains_key(&name) {
+    if name.eq_ignore_ascii_case(crate::lines::SOLID) {
+        return Err(bad(c, format!("{} is a line with no pattern; name it another way", crate::lines::SOLID)));
+    }
+    if m.line_patterns.contains_key(&name) {
         return Err(bad(c, format!("there's already a line pattern `{name}`")));
     }
     let pattern = crate::lines::make::from_lines(m, &ids, from, to).map_err(|e| bad(c, e))?;

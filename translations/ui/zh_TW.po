@@ -149,7 +149,7 @@ msgstr "45° 斜短劃線 (斜線標記)"
 msgid "; and {} more"
 msgstr "；另外 {} 項"
 
-#: crates/ui-egui/src/linestyles.rs:390
+#: crates/ui-egui/src/linestyles.rs:406
 msgid "<By Category>"
 msgstr "<按類別>"
 
@@ -442,6 +442,10 @@ msgstr "參數需要名稱。"
 
 #: crates/ui-egui/src/codes.rs:106
 msgid "A part of the ramp rises too high without a landing. Add a landing."
+msgstr ""
+
+#: crates/ui-egui/src/linestyles.rs:269
+msgid "A pattern made of the detail lines selected, to adjust before it is saved."
 msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:634
@@ -1508,7 +1512,7 @@ msgstr "適用於所有視圖；捕捉到活動視圖中已啟用的主網格或
 #: crates/ui-egui/src/editor/document.rs:2091
 #: crates/ui-egui/src/graphics.rs:413
 #: crates/ui-egui/src/halftone.rs:65
-#: crates/ui-egui/src/linestyles.rs:343
+#: crates/ui-egui/src/linestyles.rs:359
 #: crates/ui-egui/src/lineweights.rs:150
 #: crates/ui-egui/src/objectstyles.rs:106
 #: crates/ui-egui/src/parameters.rs:729
@@ -2561,7 +2565,7 @@ msgstr "相機：單擊視點所在位置，再單擊其注視的目標：由該
 #: crates/ui-egui/src/groups.rs:556
 #: crates/ui-egui/src/halftone.rs:66
 #: crates/ui-egui/src/inquiry.rs:143
-#: crates/ui-egui/src/linestyles.rs:344
+#: crates/ui-egui/src/linestyles.rs:360
 #: crates/ui-egui/src/lineweights.rs:151
 #: crates/ui-egui/src/links.rs:112
 #: crates/ui-egui/src/materials.rs:851
@@ -2852,7 +2856,7 @@ msgstr "瓷磚"
 
 #: crates/ui-egui/src/editor/sketch.rs:1616
 #: crates/ui-egui/src/lib.rs:7154
-#: crates/ui-egui/src/linestyles.rs:431
+#: crates/ui-egui/src/linestyles.rs:447
 #: crates/ui-egui/src/structure.rs:256
 msgid "Chain"
 msgstr "鏈"
@@ -7980,6 +7984,10 @@ msgstr "從"
 msgid "From (degrees)"
 msgstr "起始角（度）"
 
+#: crates/ui-egui/src/linestyles.rs:267
+msgid "From Drawn Lines"
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:1213
 msgid "From a Project Parameter"
 msgstr ""
@@ -9869,21 +9877,21 @@ msgstr ""
 msgid "Line Patterns: the dashes, dots, spaces and shapes lines are drawn with"
 msgstr "線型圖案：繪製線條所用的劃線、點、間隔和形狀"
 
-#: crates/ui-egui/src/linestyles.rs:409
-#: crates/ui-egui/src/linestyles.rs:427
+#: crates/ui-egui/src/linestyles.rs:425
+#: crates/ui-egui/src/linestyles.rs:443
 #: crates/ui-egui/src/sketch.rs:1634
 msgid "Line Style"
 msgstr "線樣式"
 
-#: crates/ui-egui/src/linestyles.rs:401
-#: crates/ui-egui/src/linestyles.rs:419
+#: crates/ui-egui/src/linestyles.rs:417
+#: crates/ui-egui/src/linestyles.rs:435
 #: crates/ui-egui/src/sketch.rs:1622
 msgid "Line Style:"
 msgstr "線樣式："
 
 #: crates/core/src/commands.rs:2683
 #: crates/ui-egui/src/asset_manager.rs:22
-#: crates/ui-egui/src/linestyles.rs:315
+#: crates/ui-egui/src/linestyles.rs:331
 msgid "Line Styles"
 msgstr "線樣式"
 
@@ -11528,7 +11536,7 @@ msgid "New Parameter"
 msgstr "新建參數"
 
 #: crates/ui-egui/src/fillpatterns.rs:608
-#: crates/ui-egui/src/linestyles.rs:261
+#: crates/ui-egui/src/linestyles.rs:263
 msgid "New Pattern"
 msgstr "新建圖案"
 
@@ -12172,7 +12180,7 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:1121
 #: crates/ui-egui/src/halftone.rs:67
 #: crates/ui-egui/src/inquiry.rs:144
-#: crates/ui-egui/src/linestyles.rs:345
+#: crates/ui-egui/src/linestyles.rs:361
 #: crates/ui-egui/src/lineweights.rs:152
 #: crates/ui-egui/src/links.rs:113
 #: crates/ui-egui/src/mesh.rs:197
@@ -13009,7 +13017,7 @@ msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:263
 #: crates/ui-egui/src/fillpatterns.rs:618
-#: crates/ui-egui/src/linestyles.rs:263
+#: crates/ui-egui/src/linestyles.rs:278
 #: crates/ui-egui/src/materials.rs:571
 msgid "Pattern"
 msgstr "圖案"
@@ -20972,7 +20980,7 @@ msgid "Why"
 msgstr ""
 
 #: crates/core/src/lines.rs:227
-#: crates/ui-egui/src/linestyles.rs:398
+#: crates/ui-egui/src/linestyles.rs:414
 msgid "Wide Lines"
 msgstr "粗線"
 

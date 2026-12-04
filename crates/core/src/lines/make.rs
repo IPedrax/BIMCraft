@@ -105,6 +105,56 @@ fn push_space(out: &mut Vec<Segment>, l: f64) {
 /// The pattern detail lines `ids`, all of one view, make along the line from `a` to `b` (in the view's terms), on paper
 /// at the view's scale.
 pub fn from_lines(m: &Model, ids: &[Id], a: P2, b: P2) -> Result<LinePattern, String> {
+    let (segments, scale) = pieces(m, ids)?;
+    from_segments(&segments, a, b, scale)
+}
+
+/// The pattern detail lines `ids` make when no repeat is given, as the desktop's From Drawn Lines asks: the repeat runs from
+/// one end of what is drawn to the other, along the line between them, and closes with a space as long as the mean of the
+/// gaps drawn (half the dash, where there is only one). It is a draft to adjust.
+pub fn from_drawn(m: &Model, ids: &[Id]) -> Result<LinePattern, String> {
+    let (segments, scale) = pieces(m, ids)?;
+    let (a, b) = repeat_of(&segments)?;
+    from_segments(&segments, a, b, scale)
+}
+
+/// The ends of the repeat `segments` make by themselves: see [`from_drawn`].
+fn repeat_of(segments: &[[P2; 2]]) -> Result<(P2, P2), String> {
+    let points = || segments.iter().flatten().copied().filter(|p| p.is_finite());
+    let farthest = |from: P2| points().max_by(|x, y| from.dist(*x).total_cmp(&from.dist(*y)));
+    let ends = points().next().and_then(farthest).and_then(|one| farthest(one).map(|other| (one, other)));
+    let Some((mut a, mut b)) = ends else { return Err("pick the detail lines the pattern is made of".into()) };
+    // Read left to right, bottom to top, whichever way the lines were drawn.
+    if (b.0, b.1) < (a.0, a.1) {
+        std::mem::swap(&mut a, &mut b);
+    }
+    let length = a.dist(b);
+    if !(length.is_finite() && length > 0.0) {
+        return Err("the lines picked have no length".into());
+    }
+    let u = (b - a) * (1.0 / length);
+    let mut spans: Vec<(f64, f64)> = segments
+        .iter()
+        .map(|s| {
+            let (p, q) = (u.dot(s[0] - a), u.dot(s[1] - a));
+            (p.min(q), p.max(q))
+        })
+        .collect();
+    spans.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let (mut end, mut gaps, mut count) = (0.0f64, 0.0, 0usize);
+    for (lo, hi) in spans {
+        if lo - end > 1e-9 * length {
+            gaps += lo - end;
+            count += 1;
+        }
+        end = end.max(hi);
+    }
+    let gap = if count == 0 { length / 2.0 } else { gaps / count as f64 };
+    Ok((a, b + u * gap))
+}
+
+/// The straight pieces of detail lines `ids`, all of one view, and that view's scale.
+fn pieces(m: &Model, ids: &[Id]) -> Result<(Vec<[P2; 2]>, f64), String> {
     let mut view: Option<Guid> = None;
     let mut segments = Vec::new();
     let mut points = 0usize;
@@ -130,7 +180,7 @@ pub fn from_lines(m: &Model, ids: &[Id], a: P2, b: P2) -> Result<LinePattern, St
         _ => crate::graphics::scale_of(m, view),
     };
     let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
-    from_segments(&segments, a, b, scale)
+    Ok((segments, scale))
 }
 
 #[cfg(test)]
@@ -170,6 +220,17 @@ mod tests {
         let p = from_segments(&lines, a, b, 50.0).unwrap();
         assert_eq!(lengths(&p), ["dash 4.000", "space 2.000", "dash 2.000", "space 2.000"]);
         assert!((repeat(&p) - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn with_no_repeat_given_it_closes_with_the_mean_gap_drawn() {
+        let lines = [[P2(1500.0, 0.0), P2(1200.0, 0.0)], [P2(0.0, 0.0), P2(800.0, 0.0)]];
+        let (a, b) = repeat_of(&lines).unwrap();
+        assert_eq!((a, b), (P2(0.0, 0.0), P2(1900.0, 0.0)));
+        // One dash alone is followed by a space half as long.
+        assert_eq!(repeat_of(&[[P2(0.0, 0.0), P2(0.0, 600.0)]]).unwrap(), (P2(0.0, 0.0), P2(0.0, 900.0)));
+        assert!(repeat_of(&[]).is_err());
+        assert!(repeat_of(&[[P2(1.0, 1.0), P2(1.0, 1.0)]]).unwrap_err().contains("no length"));
     }
 
     #[test]

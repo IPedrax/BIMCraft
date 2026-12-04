@@ -633,8 +633,9 @@ A line pattern is made of lines drawn too (`lines::make`, the `make_line_pattern
 view, read along the line between two points, which is one repeat. What each covers of it is a dash (pieces that overlap are one,
 what runs past the repeat is cut off), one shorter than `DOT_BELOW` (0.25 mm) on paper is a dot at its middle, and the gaps are
 the spaces; the pattern starts with its first dash or dot, the space before it at its end, and its lengths are the drawing's on
-paper at the view's scale. A line more than 2% of the repeat off it is refused, as is a repeat the lines cover whole. The desktop
-has no screen for it yet.
+paper at the view's scale. A line more than 2% of the repeat off it is refused, as is a repeat the lines cover whole. On the desktop, Line Styles > Patterns > From Drawn Lines takes the detail lines selected before the dialog opened
+(`lines::make::from_drawn`: the repeat runs from one end of them to the other, closing with the mean of the gaps drawn) and
+opens the pattern creator on the result, to adjust before saving.
 
 A custom pattern is made of lines drawn, as pyRevit's Make Pattern makes one (`fills::make`, the `make_fill_pattern` command):
 the detail lines picked, all of one view, cut to the rectangle between two corners (the tile), each a family that runs on into the
