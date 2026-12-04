@@ -271,6 +271,18 @@ impl Frame {
     fn then(&self, local: Frame) -> Frame {
         Frame { o: self.at(local.o), x: self.dir(local.x), y: self.dir(local.y), z: self.dir(local.z) }
     }
+
+    /// The frame that takes this one's parent's points into its own terms: this one undone, its axes being square and of unit
+    /// length (as `orthonormal` makes them).
+    fn undone(&self) -> Frame {
+        let (x, y, z) = (self.x, self.y, self.z);
+        Frame {
+            o: [-dot(self.o, x), -dot(self.o, y), -dot(self.o, z)],
+            x: [x[0], y[0], z[0]],
+            y: [x[1], y[1], z[1]],
+            z: [x[2], y[2], z[2]],
+        }
+    }
 }
 
 /// Axes at `o`: along `z`, and `x` turned square to it.
@@ -626,6 +638,11 @@ struct Reader<'a> {
     /// Taken off every plan point: brings a model placed far out (a site at its map
     /// coordinates) near the origin.
     shift: P2,
+    /// The site's placement in the world where it is taken out of the geometry ([`site_placement`]), and the frame that takes
+    /// it out: every chain of placements starts from `base`, so the model comes in in the site's own terms. Both the world
+    /// itself for a file whose site stands at its origin.
+    site: Frame,
+    base: Frame,
     /// Why the representation item being read builds nothing, or less than it holds (`give_up`); and, by item, why each
     /// that did so, once read.
     why: Cell<Option<&'static str>>,
@@ -634,7 +651,12 @@ struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     fn new(f: &'a File, mm: f64, rad: f64, shift: P2) -> Reader<'a> {
-        Reader { f, mm, rad, shift, why: Cell::new(None), unread: RefCell::new(HashMap::new()) }
+        Reader { f, mm, rad, shift, site: WORLD, base: WORLD, why: Cell::new(None), unread: RefCell::new(HashMap::new()) }
+    }
+
+    /// This reader placing everything within `site`, the site's placement in the world.
+    fn within(self, site: Frame) -> Reader<'a> {
+        Reader { site, base: site.undone(), ..self }
     }
 
     fn get(&self, id: u64) -> Option<&'a Entity> {
@@ -696,7 +718,7 @@ impl<'a> Reader<'a> {
             Some(e) if e.name == "IFCLOCALPLACEMENT" && depth < 64 => {
                 self.placement(reference(e.args.first()), depth + 1).then(self.axes(reference(e.args.get(1))))
             }
-            _ => WORLD,
+            _ => self.base,
         }
     }
 
@@ -1495,6 +1517,33 @@ impl<'a> Reader<'a> {
         Some(self.frame(product).dir(self.axes(reference(solid.args.get(1))).dir(along)))
     }
 
+    /// A product's footprint in plan, model coordinates, where its body is one area solid extruded straight up or down: its
+    /// profile's outline and voids where they are drawn, which the outline found from its faces only comes to while no void
+    /// touches another or the outline. Counterclockwise, its holes clockwise; none for another body.
+    fn footprint(&self, product: &Entity) -> Option<geom::Region> {
+        let items: Vec<u64> =
+            self.reps(product).into_iter().filter(|(i, _)| i.eq_ignore_ascii_case("Body")).flat_map(|(_, it)| it).collect();
+        let [item] = items.as_slice() else { return None };
+        let solid = self.get(*item).filter(|s| s.name == "IFCEXTRUDEDAREASOLID")?;
+        let f = self.frame(product).then(self.axes(reference(solid.args.get(1))));
+        let along = f.dir(self.direction(reference(solid.args.get(2))).unwrap_or([0.0, 0.0, 1.0]));
+        if along[2].abs() < 1.0 - 1e-9 || f.z[2].abs() < 1.0 - 1e-9 {
+            return None;
+        }
+        let profile = reference(solid.args.first());
+        let at = |ring: Vec<P2>, ccw: bool| {
+            let mut ring: Vec<P2> = ring.into_iter().map(|p| f.at([p.0, p.1, 0.0])).map(|q| P2(q[0], q[1])).collect();
+            if (geom::area(&ring) > 0.0) != ccw {
+                ring.reverse();
+            }
+            ring
+        };
+        let outer = at(self.profile(profile, 0)?, true);
+        // A void drawn flat (under a square millimetre) is nothing to keep.
+        let holes = self.voids(profile, 0).into_iter().map(|h| at(h, false)).filter(|h| geom::area(h).abs() > 1.0).collect();
+        (outer.len() >= 3 && geom::area(&outer) > 1.0).then_some(geom::Region { outer, holes })
+    }
+
     /// A product's Axis representation, in model coordinates.
     fn axis(&self, product: &Entity) -> Option<Vec<P3>> {
         let (_, items) = self.reps(product).into_iter().find(|(i, _)| i.eq_ignore_ascii_case("Axis"))?;
@@ -1562,15 +1611,16 @@ fn georeference(r: &Reader, ids: &[u64]) -> Option<crate::model::Georeference> {
             [x, y, ..] if x.hypot(*y) > 1e-12 => x.atan2(*y).to_degrees(),
             _ => 0.0,
         };
-        if rotation.abs() < 1e-9 && r.shift == P2(0.0, 0.0) {
+        if rotation.abs() < 1e-9 && r.shift == P2(0.0, 0.0) && r.site == WORLD {
             return None;
         }
         let (sin, cos) = rotation.to_radians().sin_cos();
-        let (dx, dy) = (r.shift.0, r.shift.1);
+        let (w, turn) = origin_in_world(r);
         return Some(crate::model::Georeference {
-            eastings: cos * dx - sin * dy,
-            northings: sin * dx + cos * dy,
-            rotation,
+            eastings: cos * w[0] - sin * w[1],
+            northings: sin * w[0] + cos * w[1],
+            height: w[2],
+            rotation: degrees(rotation + turn),
             ..Default::default()
         });
     };
@@ -1586,7 +1636,8 @@ fn georeference(r: &Reader, ids: &[u64]) -> Option<crate::model::Georeference> {
     let scale = real(a(7)).unwrap_or(1.0) * factor * map / r.mm;
     let label = |i: usize| text(crs.args.get(i)).map(clip);
     let (sin, cos) = rotation.to_radians().sin_cos();
-    let (dx, dy) = (r.shift.0, r.shift.1);
+    let (w, turn) = origin_in_world(r);
+    let (dx, dy) = (w[0], w[1]);
     Some(crate::model::Georeference {
         crs: clip(text(crs.args.first())?),
         description: label(1),
@@ -1596,10 +1647,40 @@ fn georeference(r: &Reader, ids: &[u64]) -> Option<crate::model::Georeference> {
         map_zone: label(5),
         eastings: real(a(2))? * map + scale * (cos * dx - sin * dy),
         northings: real(a(3))? * map + scale * (sin * dx + cos * dy),
-        height: real(a(4)).unwrap_or(0.0) * map,
-        rotation,
+        height: real(a(4)).unwrap_or(0.0) * map + w[2],
+        rotation: degrees(rotation + turn),
         scale,
     })
+}
+
+/// Where the model's origin is in the file's world, mm (the site's placement, and the shift a far model was brought near by
+/// within it), and how far its x axis is turned from the world's x, degrees counterclockwise.
+fn origin_in_world(r: &Reader) -> (P3, f64) {
+    (r.site.at([r.shift.0, r.shift.1, 0.0]), r.site.x[1].atan2(r.site.x[0]).to_degrees())
+}
+
+/// An angle in degrees, from -180 to 180.
+fn degrees(a: f64) -> f64 {
+    let a = a.rem_euclid(360.0);
+    if a > 180.0 { a - 360.0 } else { a }
+}
+
+/// The placement of the file's first site, where it is placed in the world (no placement it is relative to) and moves or turns
+/// the model there, upright: where the project stands, not part of its geometry. IFC places a site in the world (IfcSite's
+/// `ObjectPlacement` is absolute) and everything else within it; Revit's export with its coordinate base its shared
+/// coordinates writes the internal origin's eastings, northings and height there, turned by the angle from project north to
+/// true north, and no `IfcMapConversion` (buildingSMART's georeferencing levels call it LoGeoRef 30). Taken out, the model
+/// comes in square to project north at its own elevations, as it was drawn, and the import's georeference keeps the
+/// placement, so nothing moves on the map. The world itself where there is none to take out.
+fn site_placement(r: &Reader, sites: &[u64]) -> Frame {
+    let Some(site) = sites.first().and_then(|id| r.get(*id)) else { return WORLD };
+    let placed = reference(site.args.get(5));
+    let absolute = placed.and_then(|p| r.get(p)).is_some_and(|p| p.name == "IFCLOCALPLACEMENT" && reference(p.args.first()).is_none());
+    let f = r.placement(placed, 0);
+    let upright = (f.z[2] - 1.0).abs() < 1e-9;
+    let finite = [f.o, f.x].iter().flatten().all(|c| c.is_finite());
+    let moves = f.o.iter().any(|c| c.abs() > 1e-6) || (f.x[0] - 1.0).abs() > 1e-12;
+    if absolute && upright && finite && moves { orthonormal(f.o, f.x, [0.0, 0.0, 1.0]) } else { WORLD }
 }
 
 /// The project's length unit in mm, and its plane angle unit in radians.
@@ -2349,16 +2430,20 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             "IFCRELASSIGNSTOGROUP",
         ]),
     );
-    // Far from the origin (a site at its map coordinates), the model comes nearer.
-    let probe = Reader::new(&file, mm, rad, P2(0.0, 0.0));
-    let origins: Vec<P3> = l.within.keys().filter_map(|id| probe.get(*id)).map(|x| probe.frame(x).o).collect();
+    // Far from the origin (a site at its map coordinates), the model comes nearer: by where its products stand, those contained in
+    // the spatial structure and those aggregated into it or into each other, spaces among them (a room model has nothing else).
+    let site = site_placement(&Reader::new(&file, mm, rad, P2(0.0, 0.0)), &named(&["IFCSITE"]));
+    let probe = Reader::new(&file, mm, rad, P2(0.0, 0.0)).within(site);
+    let product = |x: &&Entity| x.name == "IFCSPACE" || !SPATIAL.contains(&x.name.as_str());
+    let origins: Vec<P3> =
+        l.within.keys().chain(l.whole.keys()).filter_map(|id| probe.get(*id)).filter(product).map(|x| probe.frame(x).o).collect();
     let shift = match (span(origins.iter().map(|p| p[0])), span(origins.iter().map(|p| p[1]))) {
         (Some((x0, x1)), Some((y0, y1))) if x0.abs().max(x1.abs()).max(y0.abs()).max(y1.abs()) > 1e8 => {
             P2((x0 / 1000.0).floor() * 1000.0, (y0 / 1000.0).floor() * 1000.0)
         }
         _ => P2(0.0, 0.0),
     };
-    let r = Reader::new(&file, mm, rad, shift);
+    let r = Reader::new(&file, mm, rad, shift).within(site);
     // What an element is made of: its layers, when they add up to how thick it is, and so how thick. None when that comes to
     // no thickness at all (a body measured flat, or layers of nothing): no type can be made of it, so the element comes in as
     // a generic component of its class with the body it has (left unseen for them), never the file left unread.
@@ -4516,8 +4601,8 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         let Some(s) = e(id) else { continue };
         let faces = r.body(s);
         let floor = span(faces.iter().flatten().map(|p| p[2])).map(|(z0, _)| z0);
-        let footprint =
-            floor.and_then(|z0| outline(&faces, Plane::flat(z0), false)).and_then(|g| inside(&g.outer)).map(|p| r.flat([p.0, p.1, 0.0]));
+        let outlined = r.footprint(s).or_else(|| floor.and_then(|z0| outline(&faces, Plane::flat(z0), false)));
+        let footprint = outlined.as_ref().and_then(|g| inside(&g.outer)).map(|p| r.flat([p.0, p.1, 0.0]));
         let Some(point) = footprint.or_else(|| faces.is_empty().then(|| r.flat(r.frame(s).o))) else {
             leave(&mut skipped, &mut seen, id, "its footprint isn't one BIMCraft can read");
             continue;
@@ -4536,6 +4621,18 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         };
         let level = level_for(id, floor.unwrap_or(0.0));
         let mut room = Room::new(level, micron(point), clip(&room_name), clip(&number));
+        // It keeps the space's own outline, frozen, measured either way: the file's word for where the room is, which walls
+        // round it (or none, in a room model) needn't agree with. One of more corners than a boundary holds is found as ever.
+        if let Some(g) = outlined.filter(|g| g.holes.iter().map(Vec::len).sum::<usize>().saturating_add(g.outer.len()) <= MAX_POINTS) {
+            let at = |ring: &[P2]| ring.iter().map(|p| micron(r.flat([p.0, p.1, 0.0]))).collect::<Vec<P2>>();
+            let kept = geom::Region { outer: at(&g.outer), holes: g.holes.iter().map(|h| at(h)).collect() };
+            room.frozen = true;
+            room.kept = Some(crate::model::Kept { centre: Some(kept.clone()), finish: Some(kept) });
+            // One the model can't keep (a ring of no area, a corner out of range) is found from the walls as ever, never left out.
+            if crate::model::kept("", &room).is_err() {
+                (room.frozen, room.kept) = (false, None);
+            }
+        }
         // Its colour on plans: the colour its body is styled in.
         // (A room type's, so a type of that colour.)
         if let Some(colour) = r.reps(s).into_iter().flat_map(|(_, items)| items).find_map(|item| colours.get(&item).copied()) {
@@ -5511,8 +5608,8 @@ fn straight(r: &Reader, x: &Entity) -> Option<Vec<P3>> {
         .map(|u| u.unit())
         .max_by(|a, b| spread(*a).map_or(0.0, |(lo, hi)| hi - lo).total_cmp(&spread(*b).map_or(0.0, |(lo, hi)| hi - lo)))?;
     let ((s0, s1), (c0, c1)) = (spread(along)?, spread(along.perp())?);
-    // Thin: no wider than a rail and its balusters could be.
-    (c1 - c0 <= 300.0 && s1 - s0 > TOL).then(|| {
+    // Thin: no wider than a rail and its balusters could be, to within the tolerance (300 mm turned by a site rounds either way).
+    (c1 - c0 <= 300.0 + TOL && s1 - s0 > TOL).then(|| {
         let at = |s: f64| {
             let p = along * s + along.perp() * ((c0 + c1) / 2.0);
             [p.0, p.1, top]
