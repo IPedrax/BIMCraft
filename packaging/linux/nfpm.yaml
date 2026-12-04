@@ -20,12 +20,12 @@ description: |-
   IFC; exports PNG, SVG and PDF.
   Includes bimcraft-cli, which runs scripts, converts files and serves MCP.
 
-# What the program needs, read from Rune's manifests and not from the binary's ELF NEEDED list: glibc, libgcc_s and libxkbcommon are
-# linked, and libxkbcommon-x11 is what opens a window on X11. The window system (Wayland or X11) and the Vulkan loader are loaded while
-# it runs. Rune draws on the graphics card through Vulkan only, and on the processor when no card works, so the Vulkan loader and Mesa's
-# drivers are recommends: a machine without them still gets a window. The file dialogs go through the XDG desktop portal, which Rune
-# calls over D-Bus itself (zbus: no libdbus). No EGL or OpenGL. The release workflow's deb-install job installs the deb with its depends
-# alone, in a clean image, and runs it: that is what says this list is enough.
+# What the program needs, read from Rune's crates and not from the binary's ELF NEEDED list: libxkbcommon is linked (the xkbcommon crate's
+# `#[link]`), with glibc and libgcc_s; libxkbcommon-x11 (what opens a window on X11), the window system (Wayland or X11) and the Vulkan
+# loader are loaded while it runs. Rune draws on the graphics card through Vulkan only, and on the processor when no card works, so the
+# Vulkan loader and Mesa's drivers are recommends: a machine without them still gets a window. The file dialogs go through the XDG desktop
+# portal, which Rune calls over D-Bus itself (zbus: no libdbus). No EGL or OpenGL. The release workflow's deb-install job installs the deb
+# with its depends alone, in a clean image, and runs it: that proves the linked libraries are covered, not the loaded ones.
 overrides:
   deb:
     depends:
