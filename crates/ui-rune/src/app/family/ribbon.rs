@@ -33,6 +33,20 @@ impl App {
         }
     }
 
+    /// The button of list `id` pressed: the list drops down, or goes up when it was down.
+    pub fn family_ribbon_list(&mut self, id: &'static str) {
+        if let Some(doc) = self.families.active_doc_mut() {
+            doc.ribbon.list = if doc.ribbon.list == Some(id) { None } else { Some(id) };
+        }
+    }
+
+    /// The list that was down goes up: a row of it chosen, or a press outside it.
+    pub fn family_ribbon_list_close(&mut self) {
+        if let Some(doc) = self.families.active_doc_mut() {
+            doc.ribbon.list = None;
+        }
+    }
+
     /// A button of the ribbon pressed; `label` is its words, for what is said of a tool that is not in this window yet. Save and Save As
     /// need the system's file dialog, so the window's own handler answers Save when the document has no file (and Load Family, and the
     /// system clipboard Copy and Cut fill). True when it did something.

@@ -406,3 +406,77 @@ fn while_a_form_is_sketched_the_ribbon_keeps_select_and_properties_alone() {
     }
     assert!(buttons(&d).iter().all(|(_, b)| !b.key.starts_with("family-create-")), "the Create forms give way to the sketch's bars");
 }
+
+#[test]
+fn the_runs_of_a_list_are_one_slot_each_and_every_button_is_in_a_slot_once() {
+    let d = doc(Category::Furniture);
+    let lists = |tab: Tab| -> Vec<(&'static str, usize)> {
+        panels(tab, &d)
+            .iter()
+            .flat_map(slots)
+            .filter_map(|s| match s {
+                Slot::List { id, items, .. } => Some((id, items.len())),
+                Slot::One(_) => None,
+            })
+            .collect()
+    };
+    assert_eq!(lists(Tab::Create), [("void-forms", 5), ("connectors", 5)]);
+    assert_eq!(lists(Tab::Annotate), [("symbolic", 4)]);
+    assert_eq!(lists(Tab::Modify), [("paste-aligned", 2)]);
+    for tab in [Tab::Insert, Tab::View, Tab::Manage] {
+        assert!(lists(tab).is_empty(), "{tab:?}");
+    }
+    for tab in ALL_TABS {
+        for panel in panels(tab, &d) {
+            let drawn: usize = slots(&panel)
+                .iter()
+                .map(|s| match s {
+                    Slot::One(_) => 1,
+                    Slot::List { items, .. } => items.len(),
+                })
+                .sum();
+            assert_eq!(drawn, panel.buttons.len(), "{tab:?} {}", panel.name);
+        }
+    }
+    // A member is drawn as its list's button; the others as themselves; and the list is found for a member's key.
+    let create = panels(Tab::Create, &d);
+    let members: Vec<&Button> = create.iter().flat_map(|p| &p.buttons).filter(|b| b.list.is_some()).collect();
+    assert_eq!(members.len(), 10);
+    assert!(members.iter().any(|b| b.drawn_key() == "family-ribbon-list-void-forms" && b.key == "family-create-void-extrusion"));
+    assert!(create.iter().flat_map(|p| &p.buttons).filter(|b| b.list.is_none()).all(|b| b.drawn_key() == b.key));
+    assert_eq!(list_of("family-tool-connector-pipe", &d), Some("connectors"));
+    assert_eq!(list_of("family-create-extrusion", &d), None);
+    assert_eq!(list_of("no such key", &d), None);
+}
+
+#[test]
+fn a_list_goes_up_when_a_tab_is_shown_and_down_when_its_button_is_pressed_again() {
+    let mut r = Ribbon::default();
+    assert_eq!(r.list, None);
+    r.list = Some("void-forms");
+    r.show(Tab::Modify);
+    assert_eq!(r.list, None, "another tab: the list is up");
+    r.list = Some("paste-aligned");
+    r.follow(Some("Modify | Extrusion"));
+    assert_eq!(r.list, None, "the contextual tab came up");
+}
+
+#[test]
+fn a_hint_is_a_shortcut_of_the_core_and_every_tool_and_panel_that_has_one_is_hinted() {
+    let d = doc(Category::Furniture);
+    let mut codes: Vec<(&str, &'static str)> =
+        buttons(&d).into_iter().filter_map(|(_, b)| shortcut(&b).map(|code| (b.label, code))).collect();
+    codes.sort_unstable();
+    codes.dedup();
+    for (label, code) in &codes {
+        assert!(bimcraft_core::shortcuts::target(code).is_some(), "{label}: {code} is no shortcut of the core");
+    }
+    let mut only: Vec<&str> = codes.iter().map(|(_, c)| *c).collect();
+    only.sort_unstable();
+    only.dedup();
+    assert_eq!(
+        only,
+        ["AL", "CM", "CO", "DI", "DM", "HC", "HH", "HI", "HR", "IC", "MD", "ME", "MM", "MV", "OF", "PP", "RE", "RO", "RP"],
+        "one code for each button, and no two buttons the same"
+    );
+}

@@ -53,10 +53,38 @@ struct Whole {
     service: AlignmentGuideService,
 }
 
+/// A snap override typed as a shortcut, for the next point picked: Revit's SE, SM, SI, SC, SP, SQ, ST and SN (that snap alone) and SO (none).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Once {
+    Only(Kind),
+    Off,
+}
+
+impl Once {
+    /// The override a desktop shortcut's label names: none for a label that is no override (`Turn Snap Override Off` is none too, it
+    /// takes the override away).
+    pub fn of_label(label: &str) -> Option<Once> {
+        Some(match label {
+            "Snap to Endpoints" => Once::Only(Kind::Endpoint),
+            "Snap to Midpoints" => Once::Only(Kind::Midpoint),
+            "Snap to Intersections" => Once::Only(Kind::Intersection),
+            "Snap to Centres" => Once::Only(Kind::Centre),
+            "Snap to Perpendiculars" => Once::Only(Kind::Perpendicular),
+            "Snap to Quadrants" => Once::Only(Kind::Quadrant),
+            "Snap to Tangents" => Once::Only(Kind::Tangent),
+            "Snap to Nearest" => Once::Only(Kind::Nearest),
+            "Snaps Off" => Once::Off,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Default)]
 pub struct Snapper {
     /// The snaps in force (egui's Manage > Snaps): all on until a dialog changes them.
     pub snaps: Snaps,
+    /// A snap override waiting for the next point (`Once`): it replaces `snaps` for that point, then goes.
+    pub once: Option<Once>,
     /// Grid snapping (egui's, in Manage > Snaps): a free point goes to the nearest crossing of the plan's enabled background grid.
     pub grid_snapping: bool,
     /// The guide the last pick held, so leaving it takes more than entering.
@@ -65,6 +93,23 @@ pub struct Snapper {
 }
 
 impl Snapper {
+    /// The snaps in force for the next point: Manage > Snaps, unless a shortcut has overridden them for it.
+    pub fn now(&self) -> Snaps {
+        match self.once {
+            Some(Once::Only(kind)) => Snaps::only(kind),
+            Some(Once::Off) => Snaps::none(),
+            None => self.snaps,
+        }
+    }
+
+    /// What the status bar says of an override waiting for its point.
+    pub fn note(&self) -> Option<String> {
+        match self.once? {
+            Once::Only(kind) => Some(tf("Snap: {} (next point)", &[t(kind.name())])),
+            Once::Off => Some(t("Snaps off (next point)").to_string()),
+        }
+    }
+
     /// The model changed: what was found across the plan is found again, and no guide is held.
     pub fn forget(&mut self) {
         self.whole = None;
@@ -79,7 +124,7 @@ impl Snapper {
             return None;
         }
         let reach = Reach { point: POINT_REACH / view.scale, line: LINE_REACH / view.scale };
-        let found = snap::snap(m, level, p, reach, from, square, &self.snaps);
+        let found = snap::snap(m, level, p, reach, from, square, &self.now());
         // The lattice is a place for a free point, not a crossing of two model lines: a guide may still take it.
         let found = match self.grid_point(m, level, p, &found, square) {
             Some(at) => Found { at, kind: Kind::Free, guide: None, source: None, face: None },
@@ -105,7 +150,7 @@ impl Snapper {
     /// The guides a point that landed as `f` takes: a free point any, a point on an angle guide one that keeps it on that guide, a
     /// point on a line only a crossing of two.
     fn align(&mut self, m: &Model, level: Id, view: &View, f: &Found, at: P2, from: &[P2]) -> Vec<AlignmentResult> {
-        let o = self.snaps;
+        let o = self.now();
         let crossing_only = f.kind == Kind::Nearest;
         if !o.alignment_guides || !(matches!(f.kind, Kind::Free | Kind::Angle) || crossing_only) {
             return Vec::new();
@@ -228,6 +273,50 @@ mod tests {
         assert!(!s.land(m, level, &view, (x0, y0), &[], false).expect("a landing").guides.is_empty(), "found again");
         s.snaps.alignment_guides = false;
         assert!(s.land(m, level, &view, (x0, y0), &[], false).expect("a landing").guides.is_empty(), "off");
+    }
+
+    #[test]
+    fn an_override_replaces_the_snaps_for_the_point_and_says_so() {
+        let (app, level, view) = house();
+        let m = &app.session.model;
+        let (x, y) = view.px(P2(10000.0, 7000.0));
+        let kind = |s: &mut Snapper| s.land(m, level, &view, (x + 3.0, y - 2.0), &[], false).map(|l| l.found.kind);
+        let mut s = Snapper::default();
+        assert_eq!(s.now(), s.snaps, "no override: Manage > Snaps");
+        assert!(s.note().is_none());
+        assert_ne!(kind(&mut s), Some(Kind::Free), "a corner snaps by default");
+        s.once = Some(Once::Off);
+        assert_eq!(kind(&mut s), Some(Kind::Free), "SO: the same pointer lands on nothing");
+        assert_eq!(s.note().as_deref(), Some("Snaps off (next point)"));
+        s.once = Some(Once::Only(Kind::Endpoint));
+        assert_eq!(s.now(), Snaps::only(Kind::Endpoint));
+        assert_eq!(s.note().as_deref(), Some("Snap: Endpoint (next point)"));
+        s.once = Some(Once::Only(Kind::Midpoint));
+        assert_ne!(kind(&mut s), Some(Kind::Endpoint), "only midpoints: a corner is not one");
+        s.once = None;
+        assert_ne!(kind(&mut s), Some(Kind::Free), "taken away, the snaps are back");
+    }
+
+    #[test]
+    fn the_labels_of_the_override_shortcuts_name_one_each_and_no_other_does() {
+        let labels = [
+            "Snap to Endpoints",
+            "Snap to Midpoints",
+            "Snap to Intersections",
+            "Snap to Centres",
+            "Snap to Perpendiculars",
+            "Snap to Quadrants",
+            "Snap to Tangents",
+            "Snap to Nearest",
+            "Snaps Off",
+        ];
+        let made: Vec<Option<Once>> = labels.iter().map(|l| Once::of_label(l)).collect();
+        assert!(made.iter().all(Option::is_some), "{made:?}");
+        let mut distinct = made.clone();
+        distinct.dedup();
+        assert_eq!(distinct.len(), labels.len(), "each its own");
+        assert_eq!(Once::of_label("Turn Snap Override Off"), None, "that one takes the override away");
+        assert_eq!(Once::of_label("Zoom to Fit"), None);
     }
 
     #[test]

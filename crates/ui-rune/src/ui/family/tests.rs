@@ -36,7 +36,14 @@ fn settle(rt: &mut Runtime<App>) {
 /// tab. A key the ribbon does not hold leaves the tab as it is.
 pub(super) fn ribbon_to(rt: &mut Runtime<App>, key: &str) {
     let Some(tab) = rt.state.families.active_doc().and_then(|d| ribbon::tab_of(key, d)) else { return };
-    rt.update(move |s, _| s.family_ribbon_tab(tab));
+    // A member of a list (Void Forms, Connector...) is a row of its menu, which a button of the list opens.
+    let list = rt.state.families.active_doc().and_then(|d| ribbon::list_of(key, d));
+    rt.update(move |s, _| {
+        s.family_ribbon_tab(tab);
+        if let Some(list) = list {
+            s.family_ribbon_list(list);
+        }
+    });
     for _ in 0..2 {
         rt.frame(0.0);
     }
@@ -376,7 +383,7 @@ fn every_button_of_every_tab_is_inside_the_ribbon_and_the_window_so_a_click_reac
             .state
             .families
             .active_doc()
-            .map(|d| ribbon::panels(tab, d).into_iter().flat_map(|p| p.buttons).map(|b| b.key).collect())
+            .map(|d| ribbon::panels(tab, d).into_iter().flat_map(|p| p.buttons).map(|b| b.drawn_key()).collect())
             .unwrap_or_default();
         assert!(!keys.is_empty(), "{tab:?}");
         let (chrome, _) = rt.presented("family-ribbon").expect("the ribbon");

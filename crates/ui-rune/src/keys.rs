@@ -6,7 +6,10 @@
 //! it does not, and then the first is dropped and the second waits in its place (so `YWA` is `WA`). A letter that begins none does
 //! nothing. Escape, or time, drops what waits.
 
+use bimcraft_core::engine;
 use bimcraft_core::shortcuts::{self, Target};
+
+use crate::lang::t;
 
 /// How long a letter waits for the next, seconds.
 pub const WAIT: f64 = 2.0;
@@ -115,6 +118,51 @@ pub fn written(key: &rune::Key, mods: rune::Mods) -> Option<String> {
     }
     parts.push(&name);
     Some(parts.join("+"))
+}
+
+/// The words of what a chord's action does, in English: a command's label, or the window's own action named.
+fn action_label(action: &str) -> &str {
+    if let Some(id) = action.strip_prefix("cmd.") {
+        return engine::find(id).map_or(id, |c| c.label);
+    }
+    match action {
+        "ui.find" => "Find",
+        "ui.settings" => "Settings",
+        "ui.settings.shortcuts" => "Keyboard Shortcuts",
+        "ui.palette.properties" => "Properties",
+        "ui.palette.browser" => "Project Browser",
+        "ui.file.save_as" => "Save As",
+        "ui.file.export_pdf" => "Export",
+        "ui.view.home" => "Home",
+        "ui.view.zoom_fit" => "Zoom to Fit",
+        "ui.view.3d" => "3D View",
+        "ui.view.plan" => "Plan",
+        "ui.view.alignment_guides" => "Alignment Guides",
+        "ui.tool.mirror_draw" => "Mirror Draw Axis",
+        other => other,
+    }
+}
+
+/// Keyboard Shortcuts' text: the typed codes by their letters, then the chords, each with what it does in the interface's words. The
+/// list is read-only: egui's dialog also rebinds a key, which is a profile's job here when profiles come.
+pub fn listing() -> String {
+    let mut codes: Vec<(&str, &str)> = shortcuts::table()
+        .iter()
+        .map(|(code, target)| match target {
+            Target::Command(id) => (*code, engine::find(id).map_or(*id, |c| c.label)),
+            Target::Desktop(label) => (*code, *label),
+        })
+        .collect();
+    codes.sort_unstable_by_key(|(code, _)| *code);
+    let mut out = format!("{}\n", t("Type the letters one after the other:"));
+    for (code, label) in codes {
+        out.push_str(&format!("{code}  {}\n", t(label)));
+    }
+    out.push_str(&format!("\n{}\n", t("Keys:")));
+    for (action, keys) in shortcuts::CHORDS {
+        out.push_str(&format!("{}  {}\n", keys.join(", "), t(action_label(action))));
+    }
+    out
 }
 
 #[cfg(test)]

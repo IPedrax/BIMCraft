@@ -68,6 +68,10 @@ impl Host for App {
         self.select(ids);
     }
 
+    fn plan_shown(&self) -> Option<Id> {
+        self.underlay_target()
+    }
+
     fn open_form(&mut self, command: &'static str) {
         // The dialog is out of `Dialogs` while it presses, so the form is the only one left, and the dialog closes after it.
         self.open_command(command);

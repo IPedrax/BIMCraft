@@ -90,8 +90,8 @@ field the command takes, none of egui's tabs).
 
 **The window.** The size is read from the file when the window opens (`AppSpec::size`, held to 300 to 16,000 points) and kept again
 once it has held still for half a second (the window's root reports its layout: `on_layout`; `ui::poll` writes it). Only the size is
-kept, as in egui (Wayland tells an app no place). Not done: maximized is read and written but not applied (`AppSpec` has no option for
-it), a window too big for a smaller screen is not brought within it (Rune does not say the monitor's size), and the place.
+kept, as in egui (Wayland tells an app no place). Maximized is applied at start (`rune::App::maximized`) and kept as the poll reads it of the window (round 7). Not done: a window too big
+for a smaller screen is not brought within it (Rune does not say the monitor's size), and the place.
 
 **Keys.** Ctrl+K is Find and Ctrl+, is Settings (both also buttons on the top bar, and Settings is in Find). The Revit shortcuts wait
 for the shared registry.
@@ -118,7 +118,7 @@ the dialog then shows the type as the project now holds it. A field that is no n
 `type` command does not take under that name), is said under the rows. A type is not renamed, duplicated or deleted here: those are
 `rename_type`, `type` with `name` and `delete_type`, which Find opens as the generic form.
 
-**Not done in this piece.** Materials and Parameters (the generic form carries `material` and `parameter` for now, and Find opens it); a
+**Not done in this piece.** (Materials and Parameters were done in round 2: they are library managers.) A
 layer editor for compound types; a picker for a field that names another type or a material; units in the boxes (millimetres, as the
 type is held); the Type Properties of a family's types.
 
@@ -334,3 +334,23 @@ Fast-forwarded onto `IPedrax-Test/Rune-GUI` (3c4c8b7be, round 5 and the network 
 **Signatures.** `Cell` has a new variant, `Canvas`, and is `Clone`; `Gesture` is new; `Discipline` has three new defaulted methods (`drawing`, `stamp`, `gesture`) and `Host` two (`grid_snapping_in_force`, `put_grid_snapping`); `Snapper` has a field `grid_snapping`; `App` has a field `saved_model` and methods `dirty`, `discipline_gesture` and `drop_on_assistant`; the assistant's `State` has `dropping`; `Press` has three new variants and `Banner` one (`Asking`), and `Slot` a field `asking`; `paint::rgb8` and `rgba8` are `pub(crate)`; `ui::discipline`'s cell draws a `Canvas`. No `Kind` is new and no required `Host` method.
 
 New messages first written here: World map, Preview, True north is {}° from project north, clockwise, Edit…, Only the first boxes are shown: the rest of the rule is kept as it is., {} cannot be read: {}, Delete, Add Row, Back, Grid snapping and its note, Save and restart, Restart without saving, Cancel, BIMCraft {} is ready, and this project has changes that are not saved., Save the project first (Save As): it has no file yet.
+
+## Round 7: typed shortcuts that were "not in this window yet", Underlay Settings and Purge Unused
+
+Lane C of round 7, on `IPedrax-Test/Rune-GUI-dialogs` from `af0b1e449`. Every typed code and chord of the core's table was checked against `App::run_desktop`: what still said "not in this window yet" and has a dialog or a command here now does it.
+
+- **A snap override** (SE, SM, SI, SC, SP, SQ, ST, SN, SO; SS takes it away): `Snapper::once` (`snapping.rs`, `Once`, `Snapper::now`) replaces `Manage > Snaps` for the next point picked, as egui's `snap_once` does. `land` and the guides read `now()`; the status bar says "Snap: Endpoint (next point)" or "Snaps off (next point)" (`Snapper::note`) before the rest of the status line. It is spent by the click or the typed point that makes the point (`tool_took_point`), by Escape (first, before the points picked), by a tool put in hand and by Modify.
+- **AG, OG and F8** switch `Snaps::alignment_guides` (Orthogonal Guides is the same switch, as in egui). **A tool named by its words** (PX, PF, PA, EE, LF, AT, EG, IB, DT, VO, RK, PB and SB) is put in hand (`tools::id_of_label`; MM and DM are the `mirror` command's, DW (Demolish) has no tool here).
+- **The managers by their codes**: a library command's shortcut (LO Location, TB Title Blocks, PH Phasing and the others of `library::ALL`) opens the manager, as Find's first row does, not the generic form; FT (Filters), VT (View Templates) and CI (Classification Manager) are desktop codes and open theirs. Design Options (DO) has no manager: it stays the generic form of `option`.
+- **Keyboard Shortcuts** (KS, Ctrl+Shift+K): a report of every typed code and chord with what it does, in the interface's words (`keys::listing`, in the Report dialog). It is read-only: egui's dialog also rebinds keys, which waits for profiles.
+- **Underlay Settings** (UD; `discipline/underlayset.rs`, `Kind::UnderlaySettings`, `Host::plan_shown`): the plan on screen's underlay: Show Underlay, the view it shows (a list of the plans, sections and elevations but itself), its colour (the eight swatches, by their hex), fills, annotation, in front, and its place typed (east and north in millimetres, the angle in degrees; Apply, Reset Position), Remove Underlay. Each change is one `underlay` command. egui's Move and Rotate pick two points in the view, which a dialog cannot do, and the boxes are millimetres, not the project's units. Only plans are offered as the view shown (a section's picture is drawn by a worker in egui, not on the frame), and the dialog is of the plan on screen.
+- **Purge Unused** (PU; `discipline/purge.rs`, `Kind::PurgeUnused`, which stands in for `purge`): the seven kinds as boxes, what they would take out listed from a dry run (200 at most, the count whole), Purge N in one undo step.
+- **Convert to Sketch** (TS, a desktop code) and **Separate Storeys** (SY, the `stair_storeys` command's own) run `stair_sketch` and `stair_storeys` on the selected stair; with nothing selected they say so, and the core refuses anything but a stair.
+- **The window's maximized state** is applied at start and kept (`App::window_maximized`, read from `Tx` by the poll); a maximized window's size is not the one kept.
+- **Runtime tests** now tap through the Coordinates map (a press puts the degrees in the boxes, a drag pans and is no press, the wheel zooms) and Restart and install (one tap on a project as saved; the question, its three answers and the file saved first on a modified one).
+
+**Left out, and why.** PP and NP (hide the Properties palette and the Project Browser): the window has no state for either, and the panels belong to the properties lane. TL (Thin Lines): a paint flag of the plan, the views lane's. EU, UE, VU, EO, VV, VG, HH, HI, HR, RH are the views'; LS, NS and XS the properties' PyAddins. DO (Design Options), MM, DM and DW (no tool). MD and PP in the family window are wired (round 7's ribbon work).
+
+**Signatures.** `Kind` has two new variants (`UnderlaySettings`, `PurgeUnused`; `Kind::ALL` is 21) and `Kind::of_desktop` knows "Underlay Settings"; `Host` has one new defaulted method, `plan_shown`; `Snapper` has a field `once` and methods `now` and `note`, and `snapping::Once` is new; `tools::id_of_label`, `keys::listing` and `App::window_maximized` are new. No `App` field and no required `Host` method.
+
+New messages first written here (the ones the egui catalogs may already hold are English until `cargo i18n` learns this folder): Type the letters one after the other:, Keys:, {}: select a stair, The underlay of {}, Underlay Settings is for a plan: open one first., East, north (mm), Angle (degrees), East, North, Angle, Apply, Remove Underlay, Unused, and {} more, Paste Aligned, Connector.

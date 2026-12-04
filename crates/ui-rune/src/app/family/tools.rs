@@ -8,6 +8,7 @@ use std::path::Path;
 use bimcraft_core::family::ConnectorKind;
 
 use crate::app::{App, CLICK};
+use crate::family::ribbon::Act;
 use crate::family::select::{How, Pt};
 use crate::family::tools::create::Part;
 use crate::family::tools::{Hand, Paste, Tool, modify};
@@ -240,6 +241,9 @@ impl App {
             "Mirror Pick Axis" => self.family_modify_tool(modify::ALL[3]),
             "Mirror Draw Axis" => self.family_modify_tool(modify::ALL[4]),
             "Offset" => self.family_modify_tool(modify::ALL[6]),
+            // MD and PP are the ribbon's Modify and Properties.
+            "Modify" => self.family_act(Act::Select, label),
+            "Properties" => self.family_act(Act::Properties, label),
             _ => false,
         }
     }

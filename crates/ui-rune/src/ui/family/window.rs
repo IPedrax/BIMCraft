@@ -186,7 +186,7 @@ pub fn view(s: &App) -> El {
         .h_full()
         .fill(th.bg)
         .child(strip(s, &th))
-        .child(panel::ribbon(s, doc, &th))
+        .child(panel::ribbon(s, doc, &th, &kit, &mut dialogs))
         .child(bar(doc, &th))
         .child(views_bar(doc, &th))
         .children(tools::bar(s, doc, &th))

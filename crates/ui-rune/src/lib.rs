@@ -108,6 +108,11 @@ fn size() -> (f32, f32) {
     settings::default_path().and_then(|path| settings::load(&path).window.size).map_or(SIZE, |[w, h]| (w, h))
 }
 
+/// Whether the window was left maximized: the settings say.
+fn maximized() -> bool {
+    settings::default_path().is_some_and(|path| settings::load(&path).window.maximized)
+}
+
 /// The window gave the threads a way to wake it: Co-Work's call it when something has come in, and its Join list may ask the network who hosts
 /// (a test never does).
 fn setup(s: &mut app::App, wake: rune::Waker) {
@@ -142,6 +147,7 @@ pub fn run() -> std::process::ExitCode {
         ..AppSpec::new(TITLE, size(), start, ui::view)
     })
     .cpu_first(cpu_first)
+    .maximized(maximized())
     // A close, a macOS Quit and a file the system opens with the app ask first about unsaved changes (`ui/guard.rs`).
     .on_close_request(ui::guard::close_request)
     .on_quit_request(ui::guard::quit_request)

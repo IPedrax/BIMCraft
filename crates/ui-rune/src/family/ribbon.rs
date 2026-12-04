@@ -70,11 +70,13 @@ pub struct Ribbon {
     pub back: Tab,
     pub seen: Option<&'static str>,
     pub properties: bool,
+    /// The list dropped down from one button (`Button::list`), by its id.
+    pub list: Option<&'static str>,
 }
 
 impl Default for Ribbon {
     fn default() -> Ribbon {
-        Ribbon { tab: Tab::Create, back: Tab::Create, seen: None, properties: true }
+        Ribbon { tab: Tab::Create, back: Tab::Create, seen: None, properties: true, list: None }
     }
 }
 
@@ -84,9 +86,11 @@ impl Ribbon {
         if now.is_some() && now != self.seen && self.tab != Tab::Context {
             self.back = self.tab;
             self.tab = Tab::Context;
+            self.list = None;
         }
         if now.is_none() && self.tab == Tab::Context {
             self.tab = self.back;
+            self.list = None;
         }
         self.seen = now;
     }
@@ -94,6 +98,7 @@ impl Ribbon {
     /// A tab clicked.
     pub fn show(&mut self, tab: Tab) {
         self.tab = tab;
+        self.list = None;
     }
 
     /// The tab the window draws: the contextual one only while there is one.
@@ -219,6 +224,95 @@ pub struct Button {
     /// In English.
     pub label: &'static str,
     pub act: Act,
+    /// A member of a list the ribbon drops down from one button (egui's Void Forms, Connector, Symbolic Line and Paste's Aligned options):
+    /// the list's id and its words, in English. The table keeps every member as a button of its own, so each has its key and its tool;
+    /// the window draws the run of members of a list as one button and a menu (`slots`).
+    pub list: Option<List>,
+}
+
+/// A list's id and its words, in English.
+pub type List = (&'static str, &'static str);
+
+const VOID_FORMS: List = ("void-forms", "Void Forms");
+const CONNECTOR: List = ("connectors", "Connector");
+const SYMBOLIC: List = ("symbolic", "Symbolic Line");
+const PASTE_ALIGNED: List = ("paste-aligned", "Paste Aligned");
+
+/// `buttons`, each a member of `list`.
+fn all_in(list: List, buttons: Vec<Button>) -> Vec<Button> {
+    buttons
+        .into_iter()
+        .map(|mut b| {
+            b.list = Some(list);
+            b
+        })
+        .collect()
+}
+
+impl Button {
+    /// The key of what the ribbon draws for this button: its own, or the button of its list.
+    pub fn drawn_key(&self) -> String {
+        self.list.map_or_else(|| self.key.clone(), |(id, _)| list_key(id))
+    }
+}
+
+/// The key of the button that drops list `id` down.
+pub fn list_key(id: &str) -> String {
+    format!("family-ribbon-list-{id}")
+}
+
+/// What a panel draws: a button, or the one button that drops a list of them down.
+pub enum Slot<'a> {
+    One(&'a Button),
+    List { id: &'static str, title: &'static str, items: Vec<&'a Button> },
+}
+
+/// The panel as it is drawn: each run of members of one list is one slot.
+pub fn slots(panel: &Panel) -> Vec<Slot<'_>> {
+    let mut out: Vec<Slot> = Vec::new();
+    for b in &panel.buttons {
+        if let (Some((id, _)), Some(Slot::List { id: last, items, .. })) = (b.list, out.last_mut())
+            && *last == id
+        {
+            items.push(b);
+            continue;
+        }
+        out.push(match b.list {
+            Some((id, title)) => Slot::List { id, title, items: vec![b] },
+            None => Slot::One(b),
+        });
+    }
+    out
+}
+
+/// The typed shortcut a button has in the family window (`App::family_type` takes it): the hint its tooltip and its menu row show, as
+/// egui's do. Only a code that does the button's work here: the project's others do nothing in this window.
+pub fn shortcut(b: &Button) -> Option<&'static str> {
+    Some(match b.act {
+        Act::Select => "MD",
+        Act::Properties => "PP",
+        Act::Tool(id) => match id {
+            "ref-plane" => "RP",
+            "component" => "CM",
+            "measure" => "ME",
+            "align" => "AL",
+            "dimension" => "DI",
+            "move" => "MV",
+            "copy" => "CO",
+            "rotate" => "RO",
+            "mirror-pick" => "MM",
+            "mirror-draw" => "DM",
+            "scale" => "RE",
+            "offset" => "OF",
+            "hide-element" => "HH",
+            "hide-category" => "HC",
+            "isolate-element" => "HI",
+            "isolate-category" => "IC",
+            "temp-reset" => "HR",
+            _ => return None,
+        },
+        _ => return None,
+    })
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -235,12 +329,12 @@ fn b(id: &'static str, label: &'static str, act: Act) -> Button {
         Act::Manage(which) => format!("family-manage-{which:?}").to_lowercase(),
         _ => format!("family-ribbon-{id}"),
     };
-    Button { id, key, label, act }
+    Button { id, key, label, act, list: None }
 }
 
 /// The button of tool `id`, keyed `key`.
 fn tool(key: &str, id: &'static str, label: &'static str) -> Button {
-    Button { id, key: key.to_string(), label, act: Act::Tool(id) }
+    Button { id, key: key.to_string(), label, act: Act::Tool(id), list: None }
 }
 
 /// The button of tool `id`, keyed `<prefix>-<id>` (the older rows keyed `family-tool-move`, `family-clip-copy`, `family-detail-fine`).
@@ -375,16 +469,18 @@ fn create() -> Vec<Panel> {
                 keyed("family-create", "swept-blend", "Swept Blend"),
             ],
         ),
-        // egui has one Void Forms button with a list of these.
         p(
             "Void Forms",
-            vec![
-                keyed("family-create", "void-extrusion", "Void Extrusion"),
-                keyed("family-create", "void-blend", "Void Blend"),
-                keyed("family-create", "void-revolve", "Void Revolve"),
-                keyed("family-create", "void-sweep", "Void Sweep"),
-                keyed("family-create", "void-swept-blend", "Void Swept Blend"),
-            ],
+            all_in(
+                VOID_FORMS,
+                vec![
+                    keyed("family-create", "void-extrusion", "Void Extrusion"),
+                    keyed("family-create", "void-blend", "Void Blend"),
+                    keyed("family-create", "void-revolve", "Void Revolve"),
+                    keyed("family-create", "void-sweep", "Void Sweep"),
+                    keyed("family-create", "void-swept-blend", "Void Swept Blend"),
+                ],
+            ),
         ),
         p("Model", vec![keyed("family-tool", "component", "Component"), b("model-text", "Model Text", Act::Never)]),
         p(
@@ -409,16 +505,18 @@ fn create() -> Vec<Panel> {
             "Work Plane",
             vec![b("work-plane-set", "Set", Act::Dialog(Kind::WorkPlane)), b("work-plane-show", "Show", Act::Tool("work-plane-show"))],
         ),
-        // egui has one Connector button with a list of these.
         p(
             "Connectors",
-            vec![
-                keyed("family-tool", "connector-pipe", "Pipe Connector"),
-                keyed("family-tool", "connector-power", "Power Connector"),
-                keyed("family-tool", "connector-switch", "Switch Connector"),
-                keyed("family-tool", "connector-data", "Data Connector"),
-                keyed("family-tool", "connector-earthing", "Earthing Connector"),
-            ],
+            all_in(
+                CONNECTOR,
+                vec![
+                    keyed("family-tool", "connector-pipe", "Pipe Connector"),
+                    keyed("family-tool", "connector-power", "Power Connector"),
+                    keyed("family-tool", "connector-switch", "Switch Connector"),
+                    keyed("family-tool", "connector-data", "Data Connector"),
+                    keyed("family-tool", "connector-earthing", "Earthing Connector"),
+                ],
+            ),
         ),
     ]
 }
@@ -440,12 +538,15 @@ fn insert() -> Vec<Panel> {
 fn annotate() -> Vec<Panel> {
     vec![p(
         "Detail",
-        vec![
-            keyed("family-tool", "symbol-line", "Symbolic Line"),
-            keyed("family-tool", "symbol-arc", "Symbolic Arc"),
-            keyed("family-tool", "symbol-text", "Text"),
-            keyed("family-tool", "symbol-dot", "Dot"),
-        ],
+        all_in(
+            SYMBOLIC,
+            vec![
+                keyed("family-tool", "symbol-line", "Symbolic Line"),
+                keyed("family-tool", "symbol-arc", "Symbolic Arc"),
+                keyed("family-tool", "symbol-text", "Text"),
+                keyed("family-tool", "symbol-dot", "Dot"),
+            ],
+        ),
     )]
 }
 
@@ -472,11 +573,11 @@ fn view() -> Vec<Panel> {
         p(
             "Temporary Hide/Isolate",
             vec![
-                keyed("family", "hide-element", "Hide Element (HH)"),
-                keyed("family", "hide-category", "Hide Category (HC)"),
-                keyed("family", "isolate-element", "Isolate Element (HI)"),
-                keyed("family", "isolate-category", "Isolate Category (IC)"),
-                keyed("family", "temp-reset", "Reset Temporary Hide/Isolate (HR)"),
+                keyed("family", "hide-element", "Hide Element"),
+                keyed("family", "hide-category", "Hide Category"),
+                keyed("family", "isolate-element", "Isolate Element"),
+                keyed("family", "isolate-category", "Isolate Category"),
+                keyed("family", "temp-reset", "Reset Temporary Hide/Isolate"),
             ],
         ),
         p("Windows", vec![b("close-inactive", "Close Inactive Views", Act::Never)]),
@@ -519,13 +620,14 @@ fn modify_panels(doc: &FamilyDoc) -> Vec<Panel> {
         // egui's Paste has a list with the last two.
         p(
             "Clipboard",
-            vec![
-                keyed("family", "clip-copy", "Copy"),
-                keyed("family", "clip-cut", "Cut"),
-                keyed("family", "clip-paste", "Paste"),
-                keyed("family", "clip-same", "Aligned to Same Place"),
-                keyed("family", "clip-view", "Aligned to Current View"),
-            ],
+            [
+                vec![keyed("family", "clip-copy", "Copy"), keyed("family", "clip-cut", "Cut"), keyed("family", "clip-paste", "Paste")],
+                all_in(
+                    PASTE_ALIGNED,
+                    vec![keyed("family", "clip-same", "Aligned to Same Place"), keyed("family", "clip-view", "Aligned to Current View")],
+                ),
+            ]
+            .concat(),
         ),
         p(
             "Modify",
@@ -611,6 +713,14 @@ pub fn tab_of(key: &str, doc: &FamilyDoc) -> Option<Tab> {
     let has = |tab: Tab| panels(tab, doc).iter().any(|p| p.buttons.iter().any(|b| b.key == key));
     let shown = doc.ribbon.shown(context(doc));
     std::iter::once(shown).chain(Tab::PLAIN).chain([Tab::Context]).find(|t| has(*t))
+}
+
+/// The list the button keyed `key` is a member of, for `doc`: tests open it before they tap the member.
+#[cfg(test)]
+pub fn list_of(key: &str, doc: &FamilyDoc) -> Option<&'static str> {
+    Tab::PLAIN.into_iter().chain([Tab::Context]).find_map(|tab| {
+        panels(tab, doc).iter().flat_map(|p| p.buttons.iter()).find(|b| b.key == key).and_then(|b| b.list.map(|(id, _)| id))
+    })
 }
 
 #[cfg(test)]

@@ -73,3 +73,19 @@ fn a_chord_is_written_as_the_core_table_writes_it() {
     assert_eq!(written(&Key::Escape, Mods::default()), None);
     assert_eq!(written(&Key::Command(' '), m(true, false, false)), None);
 }
+
+#[test]
+fn the_listing_has_every_typed_code_and_every_chord_with_what_it_does() {
+    let text = listing();
+    for (code, _) in shortcuts::table() {
+        assert!(text.lines().any(|l| l.starts_with(&format!("{code}  ")) && l.len() > code.len() + 2), "{code}");
+    }
+    assert!(text.lines().any(|l| l == "ZF  Zoom to Fit"), "a desktop label as the window says it");
+    for (_, keys) in shortcuts::CHORDS {
+        for key in keys.iter() {
+            assert!(text.contains(key), "{key}");
+        }
+    }
+    assert!(text.lines().any(|l| l.starts_with("F8  ") && l.ends_with("Alignment Guides")), "{text}");
+    assert!(text.lines().all(|l| !l.ends_with("  ")), "no row without its words");
+}
