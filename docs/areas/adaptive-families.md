@@ -1,5 +1,7 @@
 # Adaptive families
 
+> **Note (2026-12-04):** the window this write-up names was egui's, and it was removed that day; paths under `crates/ui-egui` and `apps/bimcraft` and names such as `BimApp` are in git history, and the desktop is Rune's now ([the Rune UI](rune-ui.md)). The core's part of this write-up is unchanged; what the Rune window has of this feature and what it lacks is in its area's "Not done" paragraphs ([dialogs](rune-ui-dialogs.md), [properties](rune-ui-properties.md), [views](rune-ui-views.md), [plan tools](rune-ui-tools.md)).
+
 An adaptive family is modelled and placed as in Revit's Generic Model Adaptive: reference points on a work plane, some made
 adaptive and numbered, lines through them and forms made from the lines; an instance is placed by clicking its adaptive points
 in order, and dragging one reshapes it. `Family.adaptive` (`adaptive::Definition`) is the one definition: every tool of the
@@ -28,11 +30,10 @@ Undo, scripts and MCP get it too. An instance holds its frames in its own axes (
 frames are the project's and `adaptive_place` converts them.
 
 **Testing while working:** `cargo test -p bimcraft-core --lib adaptive` (the core's adaptive tests, about a second once built)
-and `cargo test -p bimcraft-ui-egui adaptive` (the window's). The core is optimised even in a dev build, which makes each build
+and, inside `crates/ui-rune`, `cargo test adaptive` (the window's). The core is optimised even in a dev build, which makes each build
 take minutes; `cargo --config 'profile.dev.package.bimcraft-core.opt-level=0' test …` builds it faster. The whole workspace's tests
-take about 25 minutes. To look at an adaptive family's Properties in the three looks, set `BIMCRAFT_ADAPTIVE_UI_DUMP` to a folder (under
-`target/`) and run `cargo test -p bimcraft-ui-egui adaptive_editor_visual_preview_in_three_looks`; to try it by hand,
-`cargo run -p bimcraft`.
+take about 25 minutes. To look at an adaptive family's Properties, render the window with `bimcraft --snap` ([looking at the result](looking-at-results.md))
+(egui's `BIMCRAFT_ADAPTIVE_UI_DUMP` test went with it); to try it by hand, `cargo run` inside `crates/ui-rune`.
 
 **What Revit does**, tool by tool and with its defaults, and where we differ, is in
 [adaptive-revit-parity.md](../adaptive-revit-parity.md): read it before changing a tool. **What to do next** is under Status and
