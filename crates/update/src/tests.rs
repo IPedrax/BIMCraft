@@ -332,11 +332,10 @@ fn a_file_is_hashed_as_it_is_checked_before_it_runs() {
 
 /// The manifests (path from the root, text) that break the network rule: `ureq` and the other HTTP clients belong to the two crates
 /// that reach the network by HTTPS, the updater and the assistant, and those two and Co-Work's transport are dependencies of the
-/// desktop and of nothing else: `crates/ui-rune`, which is the app, and `apps/bimcraft` and `crates/ui-egui` while the egui front end is
-/// in the tree. A prefix of a folder that is not there matches nothing, so the rule needs no edit when the egui folders are deleted.
+/// desktop and of nothing else: `crates/ui-rune`, which is the app.
 fn network_offenders(manifests: &[(String, String)]) -> Vec<String> {
     let owners = ["crates/update/", "crates/assistant/"];
-    let desktop = ["apps/bimcraft/", "crates/ui-egui/", "crates/ui-rune/"];
+    let desktop = ["crates/ui-rune/"];
     let depends = |text: &str, dep: &str| text.lines().any(|l| l.trim_start().starts_with(dep));
     let mut bad = Vec::new();
     for (path, text) in manifests {
@@ -376,9 +375,6 @@ fn the_network_rule_catches_a_manifest_that_breaks_it() {
     let fine = [
         m("crates/update/Cargo.toml", "[dependencies]\nureq = { workspace = true }\n"),
         m("crates/assistant/Cargo.toml", "[dependencies]\nureq = { workspace = true }\nbimcraft-core = { workspace = true }\n"),
-        m("crates/ui-egui/Cargo.toml", "bimcraft-update = { workspace = true }\nbimcraft-assistant = { workspace = true }\n"),
-        m("apps/bimcraft/Cargo.toml", "bimcraft-update = { workspace = true }\nbimcraft-assistant = { workspace = true }\n"),
-        m("crates/ui-egui/Cargo.toml", "bimcraft-cowork = { workspace = true }\n"),
         m(
             "crates/ui-rune/Cargo.toml",
             "bimcraft-update = { path = \"../update\" }\nbimcraft-assistant = { path = \"../assistant\" }\nbimcraft-cowork = { path = \"../cowork\" }\n",
