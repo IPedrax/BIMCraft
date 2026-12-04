@@ -174,7 +174,8 @@ pub fn extract(root: &Path, domain: &str) -> Result<Document, String> {
             sources(&root.join(directory), &mut paths)?;
         }
     }
-    if paths.is_empty() {
+    // The markers' folders alone would make a template of markers only, and `update` would turn every translation into an obsolete one.
+    if !full.iter().any(|directory| root.join(directory).is_dir()) {
         return Err(format!("no source folder of the {domain} domain under {}", root.display()));
     }
     let mut entries = Entries::new();

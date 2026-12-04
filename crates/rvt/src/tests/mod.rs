@@ -68,7 +68,8 @@ fn lists_the_reader(text: &str) -> bool {
 fn takes_the_reader_by_a_default_feature(manifest: &str, text: &str) {
     let (normal, dev) = sections(text);
     // The tests of the command line and the desktop build synthetic files with the crate's `testing` feature: a dev-dependency.
-    assert!(dev.is_empty() || dev.contains("features = [\"testing\"]"), "{manifest}: {dev}");
+    let dev_reader = dev.lines().find(|l| l.starts_with("bimcraft-rvt"));
+    assert!(dev_reader.is_none_or(|l| l.contains("features = [\"testing\"]")), "{manifest}: {dev}");
     let dep = normal.lines().find(|l| l.starts_with("bimcraft-rvt")).unwrap_or_else(|| panic!("{manifest} has no bimcraft-rvt"));
     assert!(dep.contains("optional = true"), "{manifest}: the reader is an optional dependency, `{dep}`");
     assert!(text.lines().any(|l| l.starts_with("default = [") && l.contains("\"rvt\"")), "{manifest}: the `rvt` feature is on by default");

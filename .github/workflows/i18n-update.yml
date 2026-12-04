@@ -21,7 +21,7 @@ jobs:
   update:
     name: Update the catalogs
     # Never main: the commit goes straight to the branch it ran on, and main's changes go through the maintainer.
-    if: github.ref != 'refs/heads/main'
+    if: startsWith(github.ref, 'refs/heads/IPedrax-Test/')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
