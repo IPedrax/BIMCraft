@@ -3000,7 +3000,7 @@ msgstr "Verificato"
 msgid "Checking for updates…"
 msgstr "Controllo aggiornamenti…"
 
-#: crates/core/src/commands.rs:5477
+#: crates/core/src/commands.rs:5478
 msgid "Checking the model"
 msgstr "Verifica del modello"
 
@@ -5488,7 +5488,7 @@ msgstr "Demolito"
 msgid "Demolition"
 msgstr "Demolizioni"
 
-#: crates/core/src/commands.rs:16794
+#: crates/core/src/commands.rs:16795
 msgid "Dependent"
 msgstr "Dipendente"
 
@@ -5565,7 +5565,7 @@ msgstr "Scollega sommità/base"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Scollega sommità/base: sommità e basi di muri e pilastri tornano indipendenti"
 
-#: crates/core/src/commands.rs:16584
+#: crates/core/src/commands.rs:16585
 #: crates/ui-egui/src/draw.rs:693
 #: crates/ui-egui/src/editor/document.rs:645
 #: crates/ui-egui/src/structure.rs:111
@@ -14385,7 +14385,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:851
-#: crates/core/src/commands.rs:11361
+#: crates/core/src/commands.rs:11362
 msgid "Property Line"
 msgstr "Confine di proprietà"
 
@@ -14612,7 +14612,7 @@ msgstr "Leggi un cartiglio disegnato al vero (in mm sulla carta) nello spazio mo
 msgid "Reading elements"
 msgstr "Lettura degli elementi"
 
-#: crates/core/src/commands.rs:5434
+#: crates/core/src/commands.rs:5435
 msgid "Reading the file"
 msgstr "Lettura del file"
 
@@ -19612,7 +19612,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr "Topologia: {} ({} triangoli)"
 
 #: crates/core/src/commands.rs:863
-#: crates/core/src/commands.rs:11403
+#: crates/core/src/commands.rs:11404
 msgid "Toposolid"
 msgstr "Terreno"
 
@@ -20167,11 +20167,11 @@ msgstr "Sblocca"
 msgid "Unlock alignment"
 msgstr "Sblocca allineamento"
 
-#: crates/core/src/commands.rs:17142
+#: crates/core/src/commands.rs:17143
 msgid "Unnamed"
 msgstr "Senza nome"
 
-#: crates/core/src/commands.rs:5451
+#: crates/core/src/commands.rs:5452
 msgid "Unpacking the project"
 msgstr "Estrazione del progetto"
 
