@@ -156,7 +156,7 @@ history nor an unsaved change), and slice 2's plans and elevations now read it.
   (slice 8) and Temporary Hide/Isolate of an adaptive family (slice 9). Apply Hide/Isolate to View waits for the views to keep anything for good.
 - Previous Pan/Zoom in {3D}, a home view, and a camera that is fitted again as the family grows (it stays where the hand left it; Zoom to Fit
   frames it again).
-- Detail Level and Preview Visibility are buttons in a row, not the popups egui has; Hide and Isolate are always enabled and say why in the
+- Detail Level and Preview Visibility are buttons on the View tab, not the popups egui has; Hide and Isolate are always enabled and say why in the
   status bar when nothing is selected, where egui greys them.
 
 ## Slice 4: Properties, the browser and the ribbon
@@ -220,7 +220,7 @@ document's own Undo takes it back. Rune's fields commit on Enter, so none of egu
 - Defines Origin on a datum (egui ticks it in its draft; the core's `ref_plane` patch refuses a datum, so a datum shows it read only and a plane
   gives it back by unticking the other). Adaptive families' rows and panels (slice 9), and the Create tab's panels for them.
 - Properties for a form being sketched (slice 8), and the palette docked or floating: the column is fixed at the project's width.
-- The ribbon's Modify panel has one Mirror where egui has Mirror (Pick Axis) and Mirror (Draw Axis), and lacks Trim/Extend to Corner,
+- The ribbon's Modify panel has `Mirror - Pick Axis` and `Mirror - Draw Axis` as egui's has them, and lacks Trim/Extend to Corner,
   Trim/Extend Single Element, Trim/Extend Multiple Elements and Split Element.
 - The Connectors panel has five buttons where egui has one Connector button with a list, and the Annotate panel has a separate Symbolic Arc where
   egui has Symbolic Line with a Line and Arc list.
@@ -556,7 +556,9 @@ the window around them.
 ## The slices together
 
 Slices 4 and 6 to 9 were written in parallel from the same base, so the places they share were reconciled when they were merged. What a
-reader of one slice needs to know of the others:
+reader of one slice needs to know of the others. The rows of buttons the slices above describe (slice 3's two, slice 5's two, slice 6's
+three, slice 7's tool bar, slice 8's Create rows, slice 9's three) were retired by the one-chrome work below: read each button they name as a
+button of the ribbon with the same key.
 
 - **One set of pointer hooks for each canvas.** Rune keeps only the last `on_drag`, `on_pointer_move_local` and `on_hover_change` set on an
   element. The plan and elevation canvas (`ui/family/canvas.rs`) has one closure of each: slice 7's `App::family_gesture` first (a handle, a
@@ -580,21 +582,63 @@ reader of one slice needs to know of the others:
   slice 7's. They are the core table's codes for `reference_plane`, `component`, `measure`, `move`, `copy`, `rotate`, `scale_elements`,
   `offset`, `mirror` (MM and DM both: the code typed tells them apart), `align` and `dimension`. No code is taken twice. Slice 7's arms come
   before slice 6's `Target::Command` arm, which takes every other command.
-- **The ribbon is not wired to the tools yet.** Slice 4's table names a tool of a later slice by an id (`Act::Tool`) and lights it once the
-  id is in `family::ribbon::WIRED` with an arm in `App::family_tool`. `WIRED` is empty, so those buttons are still greyed, and the older rows
-  of buttons slices 3 to 9 left under the ribbon are what runs the tools. The follow-up is to wire the ribbon (`ribbon::WIRED`) to every
-  tool and dialog of slices 3 to 9 and retire the older rows (`controls.rs`, `dialog.rs`, the tools' and the sketch's bars), so that one
-  ribbon is the only chrome. A scrolling or collapsible chrome was considered and not done: it would clip the buttons the tests tap by
-  their element's rectangle.
+- **The ribbon is the one chrome.** Every button that has a feature is a button of the ribbon, lit by naming its id in `ribbon::WIRED` and
+  an arm of `App::family_tool` (which calls the method the older row's button called; Load Family's file dialog and Copy's and Cut's text for
+  the system clipboard are the window's `press` in `ui/family/panel/tabs.rs`, which needs the `Tx`), and keyed as the older row's button was
+  (`Button::key`), so a test finds it by the key it always used. A button of a tool in hand is lit (`ribbon::lit`). Where each went:
+  - **View**: Graphics has Preview Visibility (`family-preview`); Detail Level has Coarse, Medium and Fine (`family-detail-*`); Temporary
+    Hide/Isolate has the five of slice 3 (`family-hide-element`, `-hide-category`, `family-isolate-element`, `-isolate-category`,
+    `family-temp-reset`). The note "Temporary Hide/Isolate (HR resets)" (`family-temp-note`) moved to the views bar, over every tab.
+  - **Create**: Forms (`family-create-extrusion`, `-blend`, `-revolve`, `-sweep`, `-swept-blend`), Void Forms, a panel of the five void ones
+    (`family-create-void-*`; egui has one Void Forms button with a list), Model (Component, `family-tool-component`), Datum (`family-tool-plane`,
+    `family-tool-ref-line`), Dimension (`family-tool-dimension`, `-angular`, `-radial`, `-diameter`), Work Plane (Set is the Work Plane dialog,
+    `family-dialog-workplane`) and Connectors (`family-tool-connector-*`). Select has Modify and, with several selected, Filter
+    (`family-dialog-filter`); Properties has Properties, Family Category and Parameters and Family Types (`family-dialog-category`, `-types`).
+  - **Insert**: Load Family (`family-tool-load`), Save Family, Add to Favorites. **Annotate**: the four symbols (`family-tool-symbol-*`).
+  - **Manage**: Settings has Object Styles, Materials and Project Units (`family-manage-*`) and Purge Unused (`family-dialog-purge`), Inquiry
+    has Select by ID and IDs of Selection (`family-dialog-byid`, `-ids`), Adaptive Component has Make Family Adaptive and Four-Point Panel
+    (`family-adaptive-make`, `-panel`) while the family is not adaptive.
+  - **Modify** and the contextual tab: Clipboard has Copy, Cut, Paste and the two Aligned pastes (`family-clip-*`); Modify has Align
+    (`family-tool-align`), Move, Copy, Rotate, `Mirror - Pick Axis`, `Mirror - Draw Axis`, Offset and Scale (`family-tool-*`) and Delete; Measure
+    (`family-tool-measure`). The contextual tab adds Work Plane (Edit Work Plane), Mode (`family-edit-form`), Visibility (`family-dialog-visibility`,
+    now also for a symbol selected alone, which the dialog takes), and for a reference line or plane that can turn Rotation (`family-tool-pivot`
+    and, with a pivot, `family-remove-pivot`).
+  - **An adaptive family** has its own panels (`ribbon/modelling.rs`, as egui's `draw_panel`, `work_plane_panel`, `form_panel` and
+    `test_placement_panel`): Select's Modify is the modelling view's tool (`family-adaptive-modify`); Create has Draw (Line, Point Element), Work
+    Plane (Set, Show), Form (Solid Form, Void Form) while lines are selected, Adaptive Component (Make Adaptive, `family-adaptive-adaptive`) while
+    points are, and Test Placement (Replay Instance with a source, Capture Placement, Apply to Instance once replayed, Place Instance, Reset);
+    Modify has Move, Copy, Rotate and Delete, lit while something is selected. Only the Options Bar stays as a row (below).
+  - **Greyed on purpose**: the ones Revit has and BIMCraft has not (Model Text, Level, Import CAD, Image, Visibility/Graphics, Thin Lines,
+    Close Inactive Views), Work Plane > Show of a family that is not adaptive (no view of the family draws a work plane yet) and Edit Family on
+    a nested instance (no method opens one).
+- **What is left of the rows.** The document's bar (Undo, Redo, Save, Save As, Add to Favorites, Load into Project, Load into Project and
+  Close, Close Family: Revit's quick access toolbar, whose Undo, Redo, Save As and Close Family the ribbon's table has no place for, so its
+  keys `family-undo`, `family-save`, `family-load`... stand), the views bar, and what only a mode needs: the Options Bar of a tool in hand
+  (`family-tools-options`, with its prompt: slice 6), the label of a dimension selected (`family-dimensions-bar`, slice 7), the sketch's four
+  bars while a form is sketched (slice 8) and an adaptive family's Options Bar (`family-adaptive-options`: Placement Plane while a tool draws, the
+  Depth box while lines are selected). While a form is sketched the sketch's bars are its contextual tab, as Revit's, so the ribbon loses its
+  tabs and keeps Select and Properties alone (Family Types is there; Load into Project is the document's bar).
 - **Properties rows of an adaptive point** (slice 9 leaves them to slice 4: Constraints, Adaptive Component, Graphics and the Associate
-  "=") are not built.
-- **Height.** Over the canvas the window stacks the strip (36), the ribbon (up to 187: tabs 36 and panels 151), the document's bar, the
-  views bar and the Detail Level and Temporary Hide rows (36 each), the dialog rows (72) and, while they apply, slice 6's three rows (about
-  146 at 1280 points wide) with the tool options and prompt row (38 more with a tool in hand), slice 7's bar (36), slice 8's Create and Void
-  rows (72) with the sketch's bars (72 more while a form is sketched) and slice 9's row (36) with the adaptive bar (72 more for an adaptive
-  family): 729 points at most. That leaves a canvas about 71 points high in a 1280 by 800 window (33 with a tool in hand, none with a
-  sketch open or for an adaptive family) and about 171 at 900 (99 with a sketch open or for an adaptive family). No test is off screen at
-  these sizes, but the editor needs a taller window than that to be usable. Folding the older rows into the ribbon gives the height back.
+  "=") are not built, and the one-chrome work did not build them: they are not small. A point is a node of the family's `Definition`, so they
+  need a `Panel::of` that reads `doc.adaptive.modeller.selection` and the node it names (its host, its offsets as expressions, its
+  placement number), new `Editor` kinds or reuse of the form rows' for a node's fields, an edit that is a change of the definition sent
+  through `FamilyDoc::set_adaptive` (one command, as every modelling edit), the "=" dialog over a node's fields and a test for each kind of
+  row. Left for a slice of their own.
+- **Not in the one-chrome work.** A tooltip or shortcut hint on a ribbon button (egui's Modify MD, Properties PP, Reference Plane RP...);
+  the lists egui drops down from one button (Void Forms, Connector, Symbolic Line, Paste's Aligned options, Project Units) are buttons here,
+  so Create wraps to about four lines while the other tabs are shorter and switching to Create moves the canvas by the difference (the panels
+  are held at 151 points so the others do not move it); the contextual tab of a tool in hand (`Modify | Place Reference Plane`); a ribbon
+  that folds panels as egui's does at a narrow width (panels wrap here); Undo, Redo, Save As and Close Family in the ribbon (the document's
+  bar has them); and every figure above, which no window has measured.
+- **Height.** Over the canvas the window stacks, in points at 1280 wide: the strip 36, the ribbon (tabs 36 and panels, at least 151: Create
+  wraps to as many lines as 1260 points need, about four with its seven panels; 187 or more together), the document's bar 36 and the views
+  bar 36: 295 in the common case (no tool in hand, no sketch), which leaves a canvas of 505 in a 1280 by 800 window (595 at 900) where the
+  nine slices left 71 (171 at 900). A tool in hand adds its Options Bar (one wrapped row of about 38), a dimension selected its label bar (36),
+  an adaptive family its Options Bar while it has one (36); a sketch replaces the tabs and panels by Select and Properties (about 53) and
+  adds four bars (144): 305 in all, 495 for the canvas. `ui/family/tests.rs` adds the rows up from the layout the Runtime reports (the rows
+  stay under 400 and the canvas keeps 240), checks that every button of every tab lies inside the ribbon and the window, and that no
+  button key appears twice in the window whichever tab is shown. These figures are estimates until CI has run: nothing here was measured
+  in a window.
 
 ## Risks the later slices carry
 
