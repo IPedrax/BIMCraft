@@ -4,7 +4,7 @@
 
 use bimcraft_i18n::{msg, ui_msg};
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -4581,34 +4581,70 @@ pub(crate) fn next_room_number(m: &Model) -> String {
 }
 
 pub(crate) fn next_number<'a>(taken: impl Iterator<Item = &'a str>) -> String {
-    let taken: Vec<&str> = taken.map(str::trim).collect();
-    // Each series by its prefix: how many marks it has, its largest number and the width its zero-padded ones keep.
-    let mut series: BTreeMap<&str, (usize, u64, usize)> = BTreeMap::new();
-    for t in taken.iter().filter(|t| t.len() <= MAX_TEXT) {
+    Numbering::new(taken).peek()
+}
+
+/// The marks taken, for [`next_number`] asked again and again as they grow by what it gives (an import's doors and rooms):
+/// each mark read once as it is taken, not every mark at each.
+pub(crate) struct Numbering {
+    taken: HashSet<String>,
+    /// Each series by its prefix: how many marks it has, its largest number and the width its zero-padded ones keep.
+    series: BTreeMap<String, (usize, u64, usize)>,
+}
+
+impl Numbering {
+    pub(crate) fn new<'a>(taken: impl Iterator<Item = &'a str>) -> Numbering {
+        let mut numbering = Numbering { taken: HashSet::new(), series: BTreeMap::new() };
+        for t in taken {
+            numbering.take(t);
+        }
+        numbering
+    }
+
+    /// `t` taken too.
+    pub(crate) fn take(&mut self, t: &str) {
+        let t = t.trim();
+        self.taken.insert(t.to_string());
+        if t.len() > MAX_TEXT {
+            return;
+        }
         let digits = t.len() - t.trim_end_matches(|c: char| c.is_ascii_digit()).len();
         let (prefix, number) = t.split_at(t.len() - digits);
-        let Ok(n) = number.parse::<u64>() else { continue };
-        let s = series.entry(prefix).or_insert((0, 0, 0));
+        let Ok(n) = number.parse::<u64>() else { return };
+        let s = self.series.entry(prefix.to_string()).or_insert((0, 0, 0));
         s.0 += 1;
         s.1 = s.1.max(n);
         if number.len() > 1 && number.starts_with('0') {
             s.2 = s.2.max(digits);
         }
     }
-    let plain = series.get("").map_or(0, |s| s.0);
-    let (prefix, (_, last, width)) = series
-        .iter()
-        .filter(|(p, s)| p.is_empty() || (s.0 >= 2 && s.0 > plain))
-        .max_by_key(|(p, s)| (s.0, s.1, std::cmp::Reverse(**p)))
-        .map_or(("", (0, 0, 0)), |(p, s)| (*p, *s));
-    // A mark longer than a name may be starts no series, so no width passes MAX_TEXT; this keeps it so.
-    let width = if prefix.is_empty() { 0 } else { width.min(MAX_TEXT) };
-    let mut n = last;
-    loop {
-        n = n.saturating_add(1);
-        let next = format!("{prefix}{n:0width$}");
-        if !taken.contains(&next.as_str()) || n == u64::MAX {
-            return next;
+
+    /// The next number, taken.
+    pub(crate) fn next(&mut self) -> String {
+        let next = self.peek();
+        self.take(&next);
+        next
+    }
+
+    /// The next number: on in the series most marks are of (numbers alone, unless one with a prefix has more), past every
+    /// mark taken.
+    fn peek(&self) -> String {
+        let plain = self.series.get("").map_or(0, |s| s.0);
+        let (prefix, (_, last, width)) = self
+            .series
+            .iter()
+            .filter(|(p, s)| p.is_empty() || (s.0 >= 2 && s.0 > plain))
+            .max_by_key(|(p, s)| (s.0, s.1, std::cmp::Reverse(p.as_str())))
+            .map_or(("", (0, 0, 0)), |(p, s)| (p.as_str(), *s));
+        // A mark longer than a name may be starts no series, so no width passes MAX_TEXT; this keeps it so.
+        let width = if prefix.is_empty() { 0 } else { width.min(MAX_TEXT) };
+        let mut n = last;
+        loop {
+            n = n.saturating_add(1);
+            let next = format!("{prefix}{n:0width$}");
+            if !self.taken.contains(&next) || n == u64::MAX {
+                return next;
+            }
         }
     }
 }
@@ -5307,10 +5343,12 @@ fn open_file(s: &mut Session, p: &Value) -> R {
     let budget = budget.watched(progress.clone());
     // IFC comes in as a new project: saving it asks where.
     if ifc {
+        stage(ui_msg!("Reading the file"));
         let bytes = std::fs::read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         let stem = path.file_stem().map_or_else(|| "Project".into(), |s| s.to_string_lossy().into_owned());
-        let file = crate::step::parse_within(&bytes, &budget).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-        let seed = crate::import::seed(&bytes);
+        // What the file's GUIDs are seeded from is worked out on another core as the file is read.
+        let (file, seed) = rayon::join(|| crate::step::parse_within(&bytes, &budget), || crate::import::seed(&bytes));
+        let file = file.map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         // The text is freed before the model is built from it, so the two are not both held at the peak.
         drop(bytes);
         let i = crate::import::from_step(file, &stem, seed, &budget).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;

@@ -4379,6 +4379,26 @@ fn marks_number_on_in_the_series_they_are_in() {
 }
 
 #[test]
+fn numbering_on_gives_what_next_number_gives_of_every_mark_so_far() {
+    use crate::commands::{Numbering, next_number};
+    for start in [&[][..], &["1", "2", "7"], &["P1", "P2", "P5", "1"], &["J-01", "J-02", " J-09 ", "J-02"], &["D2", "Entry", "3"]] {
+        let mut taken: Vec<String> = start.iter().map(|t| t.to_string()).collect();
+        let mut numbering = Numbering::new(start.iter().copied());
+        for i in 0..300 {
+            // Now and then a mark of the file's own comes in between.
+            if i % 7 == 3 {
+                let own = format!("P{}", i * 3);
+                numbering.take(&own);
+                taken.push(own);
+            }
+            let want = next_number(taken.iter().map(String::as_str));
+            assert_eq!(numbering.next(), want, "after {taken:?}");
+            taken.push(want);
+        }
+    }
+}
+
+#[test]
 fn a_tag_of_a_long_run_of_zeros_starts_no_series_and_pads_no_further_than_a_name_goes() {
     use crate::commands::next_number;
     use crate::model::MAX_TEXT;

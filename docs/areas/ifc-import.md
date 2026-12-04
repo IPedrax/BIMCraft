@@ -205,3 +205,30 @@ command and pastes the reply back, and what a structural program's files hold st
   its name and the types it is written with, with counts.
 - `relations`: each `IFCREL*` class with a count; and `left_out`, the rows a cap held back (500 rows a list, 200 members a set,
   and the whole reply under 256 KiB).
+
+## Speed
+
+A large file opens in seconds, not minutes, because nothing in the import goes over the whole file or the whole model once per
+element. On a 150-storey tower's 306 MB interiors file (81,695 walls, 10,269 doors, about six million entities, 97,000
+elements made) the import went from 316 s to 11 s from a local disk, with the same model and the same `skipped` list. The
+rules that got it there:
+
+- **The file is read on every core** (`step::on_every_core`). The DATA section is cut where a line ends in `;` and the next
+  starts with `#`, each piece is read on its own, and the pieces are put together in order, so a number written twice keeps
+  the later entity. A piece that doesn't end exactly where the next begins (a cut inside a string, a broken file) sends the
+  whole file through the one-by-one reader, which says what's wrong as it always has. The hash that seeds the file's GUIDs
+  runs beside it.
+- **Classes from an index.** `from_step` lists the file's entities by class once (`by_class`); `named` reads from it, and the
+  helpers that looked through the whole file for a few classes (`Links::read`, `looks`, `item_colours`, `material_colours`,
+  `georeference`) are given only those classes' entities. The leftover products are found once, on every core.
+- **Walls meet by a grid** (`Near`): each end looks only at the walls in the cells of plan and height round it, and at the
+  ends within reach at any height, in the order of the walls, so it finds what looking at every wall finds (`meet_every`, the
+  tests' twin). A tower's storeys stand over each other in plan, which is why the cells have a height.
+- **What breaks a rule is left out in one pass** (`Model::element_errors`, on every core), then what is wrong between elements
+  one thing at a time as `Model::check` says it. Checking the whole model again for each element left out took the 324 doors
+  the tower's walls don't fit nearly three minutes.
+- **Marks and room numbers count on** (`commands::Numbering`), each taken mark read once, rather than `next_number` going
+  through every mark taken so far for each door.
+
+The window opens an IFC file of 1 MB or more on a thread of its own (`opening::IFC_IN_BACKGROUND`), and the box says what is
+being read (`Reading the IFC file`, `Reading walls`, `Joining walls`, … `Checking the model`) with a bar where it is counted.
