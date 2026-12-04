@@ -3981,7 +3981,7 @@ msgstr "In senso orario"
 #: crates/ui-egui/src/pyaddins.rs:534
 #: crates/ui-egui/src/rebar_detail.rs:187
 #: crates/ui-egui/src/revit.rs:261
-#: crates/ui-egui/src/script.rs:103
+#: crates/ui-egui/src/script.rs:166
 #: crates/ui-egui/src/settings.rs:547
 #: crates/ui-egui/src/shortcuts.rs:3537
 #: crates/ui-egui/src/steel.rs:478
@@ -4178,7 +4178,7 @@ msgstr "In arrivo in una versione successiva"
 msgid "Command"
 msgstr ""
 
-#: crates/ui-egui/src/script.rs:73
+#: crates/ui-egui/src/script.rs:129
 msgid "Commands, one a line (id {json params}; # starts a comment):"
 msgstr "Comandi, uno per riga (id {parametri json}; # inizia un commento):"
 
@@ -9244,7 +9244,7 @@ msgstr ""
 msgid "It can't be offset: give a distance, and pick a line, an arc, a polyline or a circle."
 msgstr "Non si può creare l'offset: indica una distanza e scegli una linea, un arco, una polilinea o un cerchio."
 
-#: crates/ui-egui/src/script.rs:32
+#: crates/ui-egui/src/script.rs:34
 msgid "It changes the project's settings or library too."
 msgstr "Modifica anche le impostazioni o la libreria del progetto."
 
@@ -9954,6 +9954,10 @@ msgstr "Quota lineare: scegli punti finali (estremità e angoli dei muri, estrem
 #: crates/ui-egui/src/titleblocks.rs:23
 msgid "Lines"
 msgstr "Linee"
+
+#: crates/ui-egui/src/script.rs:66
+msgid "Lines after it run on the opened project and are not tried here."
+msgstr ""
 
 #: crates/ui-egui/src/stairtype.rs:377
 #: crates/ui-egui/src/stairtype.rs:642
@@ -14579,9 +14583,14 @@ msgstr "Rampa: clicca dove inizia, poi dove finisce; un pianerottolo la fa girar
 msgid "Ramps"
 msgstr "Rampe"
 
-#: crates/ui-egui/src/script.rs:61
+#: crates/ui-egui/src/script.rs:78
+#: crates/ui-egui/src/script.rs:106
 msgid "Ran {} lines as one undo step. {}"
 msgstr "Eseguite {} righe come un unico passo di annullamento. {}"
+
+#: crates/ui-egui/src/script.rs:80
+msgid "Ran {} lines in {} parts: {}."
+msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:844
 msgid "Raster"
@@ -15811,14 +15820,14 @@ msgstr "Regole e norme"
 #: crates/ui-egui/src/plugin_form.rs:279
 #: crates/ui-egui/src/pyaddins.rs:424
 #: crates/ui-egui/src/pyaddins.rs:542
-#: crates/ui-egui/src/script.rs:104
+#: crates/ui-egui/src/script.rs:167
 #: crates/ui-egui/src/sketch.rs:1300
 msgid "Run"
 msgstr "Esegui"
 
 #: crates/ui-egui/src/lib.rs:6113
 #: crates/ui-egui/src/pyaddins.rs:717
-#: crates/ui-egui/src/script.rs:70
+#: crates/ui-egui/src/script.rs:126
 msgid "Run Script"
 msgstr "Esegui script"
 
@@ -18547,6 +18556,10 @@ msgstr "La porta di controllo, attraverso cui un agente lavora su questo progett
 msgid "The current each cable carries, the corrections for heat, grouping and soil, voltage drop, cable sizes and breakers."
 msgstr "La portata di ogni cavo, le correzioni per temperatura, raggruppamento e terreno, la caduta di tensione, le sezioni dei cavi e gli interruttori."
 
+#: crates/ui-egui/src/script.rs:58
+msgid "The current project would be saved to {}."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:7552
 msgid "The cursor in shared coordinates: the active location's east and north, in the map system's unit"
 msgstr "Il cursore in coordinate condivise: est e nord della posizione attiva, nell'unità del sistema cartografico"
@@ -18845,7 +18858,7 @@ msgstr "Il progetto resta come l'hai lasciato."
 msgid "The project stops loading this dictionary. Its file stays where it is."
 msgstr "Il progetto smette di caricare questo dizionario. Il suo file resta dov'è."
 
-#: crates/ui-egui/src/script.rs:37
+#: crates/ui-egui/src/script.rs:39
 msgid "The project would then have {} warnings."
 msgstr "Il progetto avrebbe allora {} avvisi."
 
@@ -19774,13 +19787,13 @@ msgstr "Nord reale"
 msgid "True north is {}° from project north, clockwise"
 msgstr "Il nord reale è a {}° dal nord di progetto, in senso orario"
 
-#: crates/ui-egui/src/script.rs:105
+#: crates/ui-egui/src/script.rs:168
 msgid "Try"
 msgstr "Prova"
 
-#: crates/ui-egui/src/script.rs:94
-msgid "Try shows what it would do and changes nothing. Run does it as one undo step."
-msgstr "Prova mostra cosa farebbe e non cambia nulla. Esegui lo fa come un unico passo di annullamento."
+#: crates/ui-egui/src/script.rs:152
+msgid "Try checks paths and the parts up to open/new and changes nothing. Run does it in parts: one undo step for each part before a file command. open and new save the current project to its own file first, when it changed."
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3141
 msgid "Turn Angle"
@@ -21171,9 +21184,25 @@ msgstr "Piano di lavoro cucina"
 msgid "World map"
 msgstr "Mappa del mondo"
 
-#: crates/ui-egui/src/script.rs:29
+#: crates/ui-egui/src/script.rs:53
+msgid "Would create {}."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:31
 msgid "Would make {}, change {} and remove {} elements."
 msgstr "Creerebbe {}, modificherebbe {} e rimuoverebbe {} elementi."
+
+#: crates/ui-egui/src/script.rs:52
+msgid "Would open {}."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:54
+msgid "Would replace the project with an empty one."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:51
+msgid "Would save to {}."
+msgstr ""
 
 #: crates/ui-egui/src/steel.rs:503
 msgid "Written to {}"
@@ -21634,6 +21663,10 @@ msgstr "angolo {}: ogni angolo è `x, y`"
 msgid "create {} | modify {} | existing {} | conflict {} | skip {}"
 msgstr "crea {} | modifica {} | esistenti {} | conflitti {} | salta {}"
 
+#: crates/ui-egui/src/script.rs:76
+msgid "created {}"
+msgstr ""
+
 #: crates/core/src/library.rs:102
 msgid "design option"
 msgstr "opzione di progettazione"
@@ -21915,6 +21948,10 @@ msgstr "offset: si applica ai muri dritti"
 msgid "on this network, none"
 msgstr "su questa rete, nessuna"
 
+#: crates/ui-egui/src/script.rs:75
+msgid "opened {}"
+msgstr ""
+
 #: crates/core/src/library.rs:96
 msgid "parameter"
 msgstr "parametro"
@@ -22008,6 +22045,10 @@ msgstr ""
 #: crates/ui-egui/src/codes.rs:904
 msgid "save changes here"
 msgstr "salva qui le modifiche"
+
+#: crates/ui-egui/src/script.rs:74
+msgid "saved {}"
+msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:548
 msgid "scaled"
@@ -24483,3 +24524,6 @@ msgstr "Sopra"
 #: crates/ui-egui/src/dock.rs:930
 #~ msgid "Plugin panel"
 #~ msgstr ""
+#: crates/ui-egui/src/script.rs:94
+#~ msgid "Try shows what it would do and changes nothing. Run does it as one undo step."
+#~ msgstr "Prova mostra cosa farebbe e non cambia nulla. Esegui lo fa come un unico passo di annullamento."

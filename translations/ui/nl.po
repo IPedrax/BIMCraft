@@ -3981,7 +3981,7 @@ msgstr ""
 #: crates/ui-egui/src/pyaddins.rs:534
 #: crates/ui-egui/src/rebar_detail.rs:187
 #: crates/ui-egui/src/revit.rs:261
-#: crates/ui-egui/src/script.rs:103
+#: crates/ui-egui/src/script.rs:166
 #: crates/ui-egui/src/settings.rs:547
 #: crates/ui-egui/src/shortcuts.rs:3537
 #: crates/ui-egui/src/steel.rs:478
@@ -4178,7 +4178,7 @@ msgstr "Wordt geïmplementeerd in een latere versie"
 msgid "Command"
 msgstr ""
 
-#: crates/ui-egui/src/script.rs:73
+#: crates/ui-egui/src/script.rs:129
 msgid "Commands, one a line (id {json params}; # starts a comment):"
 msgstr "Opdrachten, één per regel (id {json-parameters}; # begint een opmerking):"
 
@@ -9244,7 +9244,7 @@ msgstr ""
 msgid "It can't be offset: give a distance, and pick a line, an arc, a polyline or a circle."
 msgstr "Kan niet verschoven worden: geef een afstand en kies een lijn, een boog, een polylijn of een cirkel."
 
-#: crates/ui-egui/src/script.rs:32
+#: crates/ui-egui/src/script.rs:34
 msgid "It changes the project's settings or library too."
 msgstr "Het wijzigt ook de instellingen of de bibliotheek van het project."
 
@@ -9954,6 +9954,10 @@ msgstr "Lineaire maatlijn: kies eindpunten (muuruiteinden en -hoeken, lijnuitein
 #: crates/ui-egui/src/titleblocks.rs:23
 msgid "Lines"
 msgstr "Lijnen"
+
+#: crates/ui-egui/src/script.rs:66
+msgid "Lines after it run on the opened project and are not tried here."
+msgstr ""
 
 #: crates/ui-egui/src/stairtype.rs:377
 #: crates/ui-egui/src/stairtype.rs:642
@@ -14579,9 +14583,14 @@ msgstr "Helling: klik waar ze begint en waar haar loop eindigt; een bordes laat 
 msgid "Ramps"
 msgstr "Hellingen"
 
-#: crates/ui-egui/src/script.rs:61
+#: crates/ui-egui/src/script.rs:78
+#: crates/ui-egui/src/script.rs:106
 msgid "Ran {} lines as one undo step. {}"
 msgstr "{} regels uitgevoerd als één stap om ongedaan te maken. {}"
+
+#: crates/ui-egui/src/script.rs:80
+msgid "Ran {} lines in {} parts: {}."
+msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:844
 msgid "Raster"
@@ -15811,14 +15820,14 @@ msgstr ""
 #: crates/ui-egui/src/plugin_form.rs:279
 #: crates/ui-egui/src/pyaddins.rs:424
 #: crates/ui-egui/src/pyaddins.rs:542
-#: crates/ui-egui/src/script.rs:104
+#: crates/ui-egui/src/script.rs:167
 #: crates/ui-egui/src/sketch.rs:1300
 msgid "Run"
 msgstr "Uitvoeren"
 
 #: crates/ui-egui/src/lib.rs:6113
 #: crates/ui-egui/src/pyaddins.rs:717
-#: crates/ui-egui/src/script.rs:70
+#: crates/ui-egui/src/script.rs:126
 msgid "Run Script"
 msgstr "Script uitvoeren"
 
@@ -18547,6 +18556,10 @@ msgstr "De besturingspoort waarlangs een agent aan dit project werkt (bimcraft-c
 msgid "The current each cable carries, the corrections for heat, grouping and soil, voltage drop, cable sizes and breakers."
 msgstr ""
 
+#: crates/ui-egui/src/script.rs:58
+msgid "The current project would be saved to {}."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:7552
 msgid "The cursor in shared coordinates: the active location's east and north, in the map system's unit"
 msgstr ""
@@ -18845,7 +18858,7 @@ msgstr "Het project blijft zoals je het liet."
 msgid "The project stops loading this dictionary. Its file stays where it is."
 msgstr ""
 
-#: crates/ui-egui/src/script.rs:37
+#: crates/ui-egui/src/script.rs:39
 msgid "The project would then have {} warnings."
 msgstr "Het project zou dan {} waarschuwingen hebben."
 
@@ -19774,13 +19787,13 @@ msgstr ""
 msgid "True north is {}° from project north, clockwise"
 msgstr ""
 
-#: crates/ui-egui/src/script.rs:105
+#: crates/ui-egui/src/script.rs:168
 msgid "Try"
 msgstr "Proberen"
 
-#: crates/ui-egui/src/script.rs:94
-msgid "Try shows what it would do and changes nothing. Run does it as one undo step."
-msgstr "Proberen toont wat het zou doen en verandert niets. Uitvoeren doet het als één stap om ongedaan te maken."
+#: crates/ui-egui/src/script.rs:152
+msgid "Try checks paths and the parts up to open/new and changes nothing. Run does it in parts: one undo step for each part before a file command. open and new save the current project to its own file first, when it changed."
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3141
 msgid "Turn Angle"
@@ -21171,9 +21184,25 @@ msgstr "Werkblad"
 msgid "World map"
 msgstr ""
 
-#: crates/ui-egui/src/script.rs:29
+#: crates/ui-egui/src/script.rs:53
+msgid "Would create {}."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:31
 msgid "Would make {}, change {} and remove {} elements."
 msgstr "Zou {} elementen maken, {} wijzigen en {} verwijderen."
+
+#: crates/ui-egui/src/script.rs:52
+msgid "Would open {}."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:54
+msgid "Would replace the project with an empty one."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:51
+msgid "Would save to {}."
+msgstr ""
 
 #: crates/ui-egui/src/steel.rs:503
 msgid "Written to {}"
@@ -21634,6 +21663,10 @@ msgstr "hoek {}: elke hoek is `x, y`"
 msgid "create {} | modify {} | existing {} | conflict {} | skip {}"
 msgstr ""
 
+#: crates/ui-egui/src/script.rs:76
+msgid "created {}"
+msgstr ""
+
 #: crates/core/src/library.rs:102
 msgid "design option"
 msgstr "ontwerpoptie"
@@ -21915,6 +21948,10 @@ msgstr "verschuiving: ze verschuift rechte muren"
 msgid "on this network, none"
 msgstr "op dit netwerk geen"
 
+#: crates/ui-egui/src/script.rs:75
+msgid "opened {}"
+msgstr ""
+
 #: crates/core/src/library.rs:96
 msgid "parameter"
 msgstr "parameter"
@@ -22007,6 +22044,10 @@ msgstr ""
 
 #: crates/ui-egui/src/codes.rs:904
 msgid "save changes here"
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:74
+msgid "saved {}"
 msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:548
@@ -24483,3 +24524,6 @@ msgstr "Boven"
 #: crates/ui-egui/src/dock.rs:930
 #~ msgid "Plugin panel"
 #~ msgstr ""
+#: crates/ui-egui/src/script.rs:94
+#~ msgid "Try shows what it would do and changes nothing. Run does it as one undo step."
+#~ msgstr "Proberen toont wat het zou doen en verandert niets. Uitvoeren doet het als één stap om ongedaan te maken."

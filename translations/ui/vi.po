@@ -3981,7 +3981,7 @@ msgstr ""
 #: crates/ui-egui/src/pyaddins.rs:534
 #: crates/ui-egui/src/rebar_detail.rs:187
 #: crates/ui-egui/src/revit.rs:261
-#: crates/ui-egui/src/script.rs:103
+#: crates/ui-egui/src/script.rs:166
 #: crates/ui-egui/src/settings.rs:547
 #: crates/ui-egui/src/shortcuts.rs:3537
 #: crates/ui-egui/src/steel.rs:478
@@ -4178,7 +4178,7 @@ msgstr "Sẽ có trong phiên bản sau"
 msgid "Command"
 msgstr ""
 
-#: crates/ui-egui/src/script.rs:73
+#: crates/ui-egui/src/script.rs:129
 msgid "Commands, one a line (id {json params}; # starts a comment):"
 msgstr "Lệnh, mỗi dòng một lệnh (id {tham số json}; # bắt đầu chú thích):"
 
@@ -9244,7 +9244,7 @@ msgstr ""
 msgid "It can't be offset: give a distance, and pick a line, an arc, a polyline or a circle."
 msgstr "Không thể tạo đường song song: hãy nhập khoảng cách, và chọn một đường thẳng, cung, đường đa tuyến hoặc đường tròn."
 
-#: crates/ui-egui/src/script.rs:32
+#: crates/ui-egui/src/script.rs:34
 msgid "It changes the project's settings or library too."
 msgstr "Nó cũng thay đổi cài đặt hoặc thư viện của dự án."
 
@@ -9954,6 +9954,10 @@ msgstr "Kích thước thẳng: chọn các điểm đầu mút (đầu và góc
 #: crates/ui-egui/src/titleblocks.rs:23
 msgid "Lines"
 msgstr "Đường"
+
+#: crates/ui-egui/src/script.rs:66
+msgid "Lines after it run on the opened project and are not tried here."
+msgstr ""
 
 #: crates/ui-egui/src/stairtype.rs:377
 #: crates/ui-egui/src/stairtype.rs:642
@@ -14579,9 +14583,14 @@ msgstr "Đường dốc: nhấp chỗ bắt đầu, rồi chỗ vế dốc kết
 msgid "Ramps"
 msgstr "Đường dốc"
 
-#: crates/ui-egui/src/script.rs:61
+#: crates/ui-egui/src/script.rs:78
+#: crates/ui-egui/src/script.rs:106
 msgid "Ran {} lines as one undo step. {}"
 msgstr "Đã chạy {} dòng thành một bước hoàn tác. {}"
+
+#: crates/ui-egui/src/script.rs:80
+msgid "Ran {} lines in {} parts: {}."
+msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:844
 msgid "Raster"
@@ -15811,14 +15820,14 @@ msgstr ""
 #: crates/ui-egui/src/plugin_form.rs:279
 #: crates/ui-egui/src/pyaddins.rs:424
 #: crates/ui-egui/src/pyaddins.rs:542
-#: crates/ui-egui/src/script.rs:104
+#: crates/ui-egui/src/script.rs:167
 #: crates/ui-egui/src/sketch.rs:1300
 msgid "Run"
 msgstr "Chạy"
 
 #: crates/ui-egui/src/lib.rs:6113
 #: crates/ui-egui/src/pyaddins.rs:717
-#: crates/ui-egui/src/script.rs:70
+#: crates/ui-egui/src/script.rs:126
 msgid "Run Script"
 msgstr "Chạy kịch bản"
 
@@ -18547,6 +18556,10 @@ msgstr "Cổng điều khiển, nơi tác nhân làm việc trên dự án này 
 msgid "The current each cable carries, the corrections for heat, grouping and soil, voltage drop, cable sizes and breakers."
 msgstr ""
 
+#: crates/ui-egui/src/script.rs:58
+msgid "The current project would be saved to {}."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:7552
 msgid "The cursor in shared coordinates: the active location's east and north, in the map system's unit"
 msgstr ""
@@ -18845,7 +18858,7 @@ msgstr "Dự án vẫn giữ nguyên như khi bạn rời đi."
 msgid "The project stops loading this dictionary. Its file stays where it is."
 msgstr ""
 
-#: crates/ui-egui/src/script.rs:37
+#: crates/ui-egui/src/script.rs:39
 msgid "The project would then have {} warnings."
 msgstr "Khi đó dự án sẽ có {} cảnh báo."
 
@@ -19774,13 +19787,13 @@ msgstr ""
 msgid "True north is {}° from project north, clockwise"
 msgstr ""
 
-#: crates/ui-egui/src/script.rs:105
+#: crates/ui-egui/src/script.rs:168
 msgid "Try"
 msgstr "Thử"
 
-#: crates/ui-egui/src/script.rs:94
-msgid "Try shows what it would do and changes nothing. Run does it as one undo step."
-msgstr "Thử cho biết nó sẽ làm gì mà không thay đổi gì. Chạy thực hiện nó thành một bước hoàn tác."
+#: crates/ui-egui/src/script.rs:152
+msgid "Try checks paths and the parts up to open/new and changes nothing. Run does it in parts: one undo step for each part before a file command. open and new save the current project to its own file first, when it changed."
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3141
 msgid "Turn Angle"
@@ -21171,9 +21184,25 @@ msgstr "Mặt bàn bếp"
 msgid "World map"
 msgstr ""
 
-#: crates/ui-egui/src/script.rs:29
+#: crates/ui-egui/src/script.rs:53
+msgid "Would create {}."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:31
 msgid "Would make {}, change {} and remove {} elements."
 msgstr "Sẽ tạo {}, thay đổi {} và xóa {} phần tử."
+
+#: crates/ui-egui/src/script.rs:52
+msgid "Would open {}."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:54
+msgid "Would replace the project with an empty one."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:51
+msgid "Would save to {}."
+msgstr ""
 
 #: crates/ui-egui/src/steel.rs:503
 msgid "Written to {}"
@@ -21634,6 +21663,10 @@ msgstr "góc {}: mỗi góc là `x, y`"
 msgid "create {} | modify {} | existing {} | conflict {} | skip {}"
 msgstr ""
 
+#: crates/ui-egui/src/script.rs:76
+msgid "created {}"
+msgstr ""
+
 #: crates/core/src/library.rs:102
 msgid "design option"
 msgstr "phương án thiết kế"
@@ -21915,6 +21948,10 @@ msgstr "song song: chỉ áp dụng cho tường thẳng"
 msgid "on this network, none"
 msgstr "trên mạng này, không có"
 
+#: crates/ui-egui/src/script.rs:75
+msgid "opened {}"
+msgstr ""
+
 #: crates/core/src/library.rs:96
 msgid "parameter"
 msgstr "tham số"
@@ -22007,6 +22044,10 @@ msgstr ""
 
 #: crates/ui-egui/src/codes.rs:904
 msgid "save changes here"
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:74
+msgid "saved {}"
 msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:548
@@ -24483,3 +24524,6 @@ msgstr ""
 #: crates/ui-egui/src/dock.rs:930
 #~ msgid "Plugin panel"
 #~ msgstr ""
+#: crates/ui-egui/src/script.rs:94
+#~ msgid "Try shows what it would do and changes nothing. Run does it as one undo step."
+#~ msgstr "Thử cho biết nó sẽ làm gì mà không thay đổi gì. Chạy thực hiện nó thành một bước hoàn tác."

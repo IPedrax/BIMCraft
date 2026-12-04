@@ -117,9 +117,17 @@ undo history are as they were. It only reads, so it answers where agents may onl
 would save, undo, redo or replace the project is refused, as is a `favorite` other than `list`: saving or deleting one writes the
 user's favorites file, outside the project, even with no `path` given.
 Manage > Macros > Run Script (`script.rs`) is the same for the user: a script typed or pasted in a dialog, one command a line as
-the command line and agents write them. Try is that dry run, said in a line (`script::summary`) with the project untouched; Run takes
-the dry run first, so it refuses what it would refuse, and then runs the script as one undo step, `Script` (`Session::script_atomic`),
-all or nothing, and the status box says what it did.
+the command line and agents write them. `Session::script_plan` cuts it at its file commands — `save`, `open` and `new` are
+barriers — and `Session::script_run_plan` tries or runs the parts. Try checks the paths and runs each part up to the first
+`open`/`new` as a cumulative dry run, and changes nothing: the project, its history and its files stay as they were. It says
+what the parts would make and where it would save, open or create a file, and says plainly that the lines after an `open`/`new`
+run on the opened project and are not tried here. Run does it in parts: each part is dry-run and then run as one undo step,
+`Script` (`Session::script_atomic`), so a part before a file command is fixed when the file is written. `save` writes the
+project (or an export) and starts a new part; `open` and `new` save the changed current project to its own file first
+(a project that has never been saved is refused unless `discard_current`), then replace it and clear the undo history, and a
+line's `@name`/`$last` never crosses a barrier. The status box says how many lines and parts ran and which files were saved,
+opened or created. A script from outside the window (MCP) has no file commands: `script_dry_run` and `script_atomic` still
+refuse them.
 
 The interface's language is `lang::Lang`: a project's language, or Simplified Chinese (issue 38), which only the window speaks
 (a drawing's lettering, `font.rs`, is drawn in code and has no hanzi, so a project is never in Chinese and `Lang::project()` gives
