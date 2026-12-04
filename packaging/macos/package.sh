@@ -167,12 +167,12 @@ unmount_dmg
 codesign --verify --strict --deep --verbose=2 "$WORK/from-dmg.app"
 # The check the updater makes of the copy it takes from the image (crates/update/src/macos.rs): the program in it runs and says its
 # version. The Intel half of a universal build runs under Rosetta where the runner has it.
-expect_version_line "$WORK/from-dmg.app/Contents/MacOS/BIMCraft"
+expect_version_line "$WORK/from-dmg.app/Contents/MacOS/BIMCraft" --version
 if [ "$ARCH" = universal ] || [ "$ARCH" = x86_64 ]; then
   if [ "$(uname -m)" = x86_64 ]; then
     : # this Mac is Intel: the line above ran that half
   elif arch -x86_64 /usr/bin/true 2>/dev/null; then
-    expect_version_line arch -x86_64 "$WORK/from-dmg.app/Contents/MacOS/BIMCraft"
+    expect_version_line arch -x86_64 "$WORK/from-dmg.app/Contents/MacOS/BIMCraft" --version
   else
     warn "no Rosetta here, so the Intel half of the app was not run"
   fi
@@ -198,6 +198,6 @@ ditto -c -k --keepParent "$CLI_DIR" "$CLI_ZIP"
 if [ "$NOTARIZE" = 1 ]; then notarize "$CLI_ZIP"; fi
 
 "$WORK/bin/bimcraft-cli" --version
-expect_version_line "$APP/Contents/MacOS/BIMCraft"
+expect_version_line "$APP/Contents/MacOS/BIMCraft" --version
 echo "==> done"
 ls -lh "$DMG" "$CLI_ZIP"

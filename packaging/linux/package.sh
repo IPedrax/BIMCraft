@@ -152,10 +152,10 @@ fi
 
 if [ -z "${CROSS_TARGET:-}" ]; then
   "$STAGE/usr/bin/bimcraft-cli" --version
-  expect_version_line "$STAGE/usr/bin/bimcraft"
+  expect_version_line "$STAGE/usr/bin/bimcraft" --version
 elif [ -n "${EMULATOR:-}" ]; then
   "$EMULATOR" "$STAGE/usr/bin/bimcraft-cli" --version
-  expect_version_line "$EMULATOR" "$STAGE/usr/bin/bimcraft"
+  expect_version_line "$EMULATOR" "$STAGE/usr/bin/bimcraft" --version
 fi
 echo "==> done"
 ls -lh "$DIST"
