@@ -332,7 +332,8 @@ fn a_file_is_hashed_as_it_is_checked_before_it_runs() {
 
 /// The manifests (path from the root, text) that break the network rule: `ureq` and the other HTTP clients belong to the two crates
 /// that reach the network by HTTPS, the updater and the assistant, and those two and Co-Work's transport are dependencies of the
-/// desktop (`apps/bimcraft`, which attaches them, and `crates/ui-egui` and `crates/ui-rune`, which draw them) and of nothing else.
+/// desktop and of nothing else: `crates/ui-rune`, which is the app, and `apps/bimcraft` and `crates/ui-egui` while the egui front end is
+/// in the tree. A prefix of a folder that is not there matches nothing, so the rule needs no edit when the egui folders are deleted.
 fn network_offenders(manifests: &[(String, String)]) -> Vec<String> {
     let owners = ["crates/update/", "crates/assistant/"];
     let desktop = ["apps/bimcraft/", "crates/ui-egui/", "crates/ui-rune/"];
@@ -381,6 +382,11 @@ fn the_network_rule_catches_a_manifest_that_breaks_it() {
         m(
             "crates/ui-rune/Cargo.toml",
             "bimcraft-update = { path = \"../update\" }\nbimcraft-assistant = { path = \"../assistant\" }\nbimcraft-cowork = { path = \"../cowork\" }\n",
+        ),
+        // What Rune's manifest also holds as the app: the readers (optional, behind default features), the memory meter, the system's language.
+        m(
+            "crates/ui-rune/Cargo.toml",
+            "bimcraft-rvt = { path = \"../rvt\", optional = true }\nbimcraft-dwg = { path = \"../dwg\", optional = true }\ncap = \"0.1\"\nsysinfo = \"0.40\"\n",
         ),
         m("crates/core/Cargo.toml", "name = \"bimcraft-core\"\n"),
     ];
