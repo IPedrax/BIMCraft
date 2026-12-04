@@ -145,6 +145,9 @@ pub(crate) struct FormSketch {
     pub(crate) edit_seen: Option<(Vec<SketchLine>, std::collections::BTreeSet<usize>)>,
     /// Paste following the pointer: the lines copied, their middle where the pointer is.
     pub(crate) pasting: Option<bimcraft_core::family::clipboard::SketchClip>,
+    /// A region symbol's loops sketched rather than a form (Annotate > Filled Region, on Ref. Level in a plan): the symbol
+    /// they are of, none a new one.
+    pub(crate) region: Option<Option<usize>>,
 }
 
 /// A step of a sketch's own history: what a change while sketching may change, together.
@@ -259,6 +262,11 @@ impl FormSketch {
 
     /// What the contextual tab is called: Revit's words for the form and the part on screen.
     pub(crate) fn title(&self) -> &'static str {
+        match self.region {
+            Some(None) => return msg!("Create Filled Region Boundary"),
+            Some(Some(_)) => return "Edit Boundary",
+            None => {}
+        }
         match (self.kind, self.part, self.void) {
             (FormKind::Extrusion | FormKind::Revolve, _, _) => self.sketch.title(),
             (FormKind::Blend, Part::Top, false) => msg!("Modify | Create Blend Top Boundary"),
@@ -781,6 +789,7 @@ impl FamilyEditor {
             typed: None,
             edit_seen: None,
             pasting: None,
+            region: None,
         }));
         self.let_everything_go();
         self.views.drawing = None;
@@ -814,9 +823,11 @@ impl FamilyEditor {
     /// Cancel Edit Mode: the lines dropped, and the dimensions, locks and parameters made, changed or taken off while
     /// sketching; the draft as it was.
     pub(crate) fn cancel_form_sketch(&mut self) {
-        // The form it was of, selected again.
-        if let Some(i) = self.sketch.take().and_then(|s| s.index) {
-            self.select_only_form(i);
+        // The form it was of, selected again; or the region symbol.
+        match self.sketch.take().map(|s| (s.index, s.region)) {
+            Some((_, Some(Some(i)))) => self.select_symbol(i),
+            Some((Some(i), None)) => self.select_only_form(i),
+            _ => {}
         }
         self.views.aligning = None;
         self.views.dimensioning = None;
@@ -830,6 +841,9 @@ impl FamilyEditor {
         // Every line a GUID of its own (F7b), so a lock or a dimension can name it: one drawn new gets a new one.
         for l in s.sketch.lines.iter_mut().chain(s.parts.iter_mut().flatten()).filter(|l| l.guid.is_nil()) {
             l.guid = Guid::new();
+        }
+        if let Some(symbol) = s.region {
+            return self.finish_region(symbol, units);
         }
         if s.kind != FormKind::Extrusion && s.kind != FormKind::Revolve {
             return self.finish_f6(units);
@@ -851,6 +865,77 @@ impl FamilyEditor {
         }
         let (index, form, before) = self.sketched_form()?;
         self.commit_form(index, form, &before)
+    }
+
+    /// Annotate > Filled Region (`index` none) or a region symbol's Edit Boundary (`index` it): sketch mode on Ref. Level, in
+    /// the plan (shown, unless a plan is), drawing with Line; the symbol's loops, as the type previewed works them out, to begin
+    /// with. Finish makes the loops the region's.
+    pub(crate) fn region_sketch(&mut self, index: Option<usize>) -> Result<(), String> {
+        if self.adaptive.is_some() {
+            return Ok(());
+        }
+        let mut lines = Vec::new();
+        if let Some(i) = index {
+            let values = self.values();
+            let f = self.family()?;
+            if let Some(bimcraft_core::family::Mark::Region { loops, .. }) = f.symbol_mark(i, &values, None)? {
+                for ring in &loops {
+                    lines.extend(bimcraft_core::geom::ring_edges(ring).map(|(a, b)| SketchLine::new(a, b)));
+                }
+            }
+        }
+        if !matches!(self.views.shown, Some(Which::Plan | Which::Ceiling)) {
+            self.views.show(Some(Which::Plan));
+        }
+        self.start_form_sketch(None, FormKind::Extrusion, false, PlaneRef::Plane(bimcraft_core::family::REF_LEVEL), lines);
+        if let Some(s) = self.sketch.as_mut() {
+            s.region = Some(index);
+        }
+        Ok(())
+    }
+
+    /// Finish Edit Mode for a region symbol: the lines checked as a filled region's sketch is (closed loops that don't cross,
+    /// holes and islands as they nest), each loop as its points (an arc as its chords), the region's; a new region symbol
+    /// last, selected, or the one edited keeping all else it has (its pattern, colour, Visible and the rest).
+    fn finish_region(&mut self, index: Option<usize>, units: bimcraft_core::units::Units) -> Result<(), String> {
+        use bimcraft_core::family::{MAX_LOOP_POINTS, MAX_LOOPS};
+        let Some(s) = self.sketch.as_mut() else { return Ok(()) };
+        let lines = s.boundary();
+        let profile = match bimcraft_core::sketch::solve(&lines) {
+            Ok(p) => p,
+            Err(problems) => {
+                s.sketch.wrong = problems.iter().flat_map(|p| p.lines()).collect();
+                return Err(crate::sketch::friendly(&problems, &lines, units));
+            }
+        };
+        let n = |x: f64| Expr::Number((x * 1000.0).round() / 1000.0 + 0.0);
+        let loops: Vec<Vec<[Expr; 2]>> = profile
+            .regions
+            .iter()
+            .flat_map(|r| std::iter::once(&r.outer).chain(&r.holes))
+            .map(|ring| ring.iter().map(|p| [n(p.0), n(p.1)]).collect())
+            .collect();
+        if loops.len() > MAX_LOOPS || loops.iter().any(|l| l.len() > MAX_LOOP_POINTS) {
+            let most = [MAX_LOOPS.to_string(), MAX_LOOP_POINTS.to_string()];
+            return Err(tf(
+                "A filled region takes up to {} loops of up to {} points each: draw fewer, or with fewer arcs.",
+                &[&most[0], &most[1]],
+            ));
+        }
+        let text = super::loops_text(&loops);
+        self.sketch = None;
+        match index.filter(|i| *i < self.symbols.len()) {
+            Some(i) => {
+                let y = &mut self.symbols[i];
+                (y.part, y.line) = (super::Part::Region, text);
+                self.select_symbol(i);
+            }
+            None => {
+                self.symbols.push(SymbolText { line: text, ..SymbolText::blank(super::Part::Region) });
+                self.select_symbol(self.symbols.len() - 1);
+            }
+        }
+        Ok(())
     }
 
     /// Finish Edit Mode for a Blend, a Sweep or a Swept Blend (F6): each part checked (a Blend's base and top, a sweep's path
@@ -1589,7 +1674,7 @@ pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: bimcraft_co
         }
         return;
     }
-    if matches!(s.kind, FormKind::Extrusion | FormKind::Blend) {
+    if matches!(s.kind, FormKind::Extrusion | FormKind::Blend) && s.region.is_none() {
         let l = ui.label(t("Depth"));
         let (from, to) =
             (crate::adaptive_editor::worth(&text_expr(&s.from), &values), crate::adaptive_editor::worth(&text_expr(&s.to), &values));
@@ -1658,7 +1743,11 @@ impl BimApp {
         let mut finish = false;
         let mut cancel = false;
         ribbon::panel(ui, msg!("Mode"), |ui| {
-            let tip = msg!("Finish Edit Mode: the lines, closed into loops, become the form");
+            let tip = if ed.sketch.as_ref().is_some_and(|s| s.region.is_some()) {
+                msg!("Finish Edit Mode: the lines, closed into loops, become the outline and its holes")
+            } else {
+                msg!("Finish Edit Mode: the lines, closed into loops, become the form")
+            };
             finish |= crate::big_button(ui, Icon::Check, "Finish Edit Mode", false, tip).clicked();
             cancel |= crate::big_button(ui, Icon::Close, "Cancel Edit Mode", false, "Cancel Edit Mode: drop the lines, keep it as it was")
                 .clicked();
@@ -1797,6 +1886,8 @@ impl BimApp {
         tools.extend(super::modify::SKETCH_TOOLS);
         let states = super::modify::states(ed, &tools);
         let Some(s) = ed.sketch.as_mut() else { return };
+        // A region symbol's loops lie on Ref. Level and keep no locks or dimensions: no Align, Dimension or Work Plane.
+        let region = s.region.is_some();
         // Two rows, as the project's Clipboard panel has (`clipboard::row`): the sketch's own tools over the Modify tools, so
         // the panel leaves the Dimension and Work Plane panels room.
         let (view_tools, sketch_tools) = states.split_at(super::modify::VIEW_TOOLS.len());
@@ -1819,7 +1910,7 @@ impl BimApp {
                     tool = super::modify::buttons(ui, sketch_tools);
                     // Align: a line of the sketch onto a plane, a reference line or another line; its padlock locks them.
                     let tip = msg!("Align (AL): pick a reference, then a line of the sketch that moves onto it; its padlock locks them");
-                    align = crate::small_button(ui, Icon::Align, "Align", aligning, tip).clicked();
+                    align = !region && crate::small_button(ui, Icon::Align, "Align", aligning, tip).clicked();
                     let tip = msg!("Delete (DE): the lines picked");
                     let can = !s.sketch.picked.is_empty() || s.selected_dim.is_some();
                     if ui.add_enabled_ui(can, |ui| crate::small_button(ui, Icon::Delete, "Delete", false, tip)).inner.clicked() {
@@ -1837,12 +1928,14 @@ impl BimApp {
             });
         });
         // The Dimension tools, in a plan or an elevation that sees the sketch's plane flat.
-        super::document::dimension_panel(ui, ed);
+        if !region {
+            super::document::dimension_panel(ui, ed);
+        }
         ribbon::panel(ui, msg!("Work Plane"), |ui| {
             let tip =
                 msg!("Set: the plane the sketch is drawn on, by name or picked in the view (the Work Plane dialog); its lines go with it");
             let on = ed.views.dialog.is_some() || ed.views.picking.is_some();
-            if crate::big_button(ui, Icon::PickFaces, msg!("Set"), on, tip).clicked() {
+            if !region && crate::big_button(ui, Icon::PickFaces, msg!("Set"), on, tip).clicked() {
                 ed.open_work_plane_dialog(super::work_plane::Target::Sketch);
             }
             crate::stacked(ui, |ui| {
@@ -1914,6 +2007,10 @@ impl BimApp {
         materials.extend(ed.params.iter().filter(|p| p.kind == Holds::Material).map(|p| p.name.clone()));
         materials.extend(self.session.model.materials.keys().cloned());
         let Some(s) = ed.sketch.as_mut() else { return };
+        if s.region.is_some() {
+            ui.label(RichText::new(t("Filled Region")).strong());
+            return;
+        }
         let what = match (s.kind, s.void) {
             (FormKind::Extrusion, false) => t("Extrusion"),
             (FormKind::Revolve, false) => t("Revolve"),

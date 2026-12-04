@@ -105,6 +105,28 @@ fn profile_text(p: &[[Expr; 2]]) -> String {
     p.iter().map(|[a, b]| format!("{}, {}", expr_text(a), expr_text(b))).collect::<Vec<_>>().join("\n")
 }
 
+/// A region's loops as typed: each its points, one a line, a blank line between loops.
+fn loops_text(loops: &[Vec<[Expr; 2]>]) -> String {
+    loops.iter().map(|l| profile_text(l)).collect::<Vec<_>>().join("\n\n")
+}
+
+fn text_loops(s: &str) -> Result<Vec<Vec<[Expr; 2]>>, String> {
+    let mut loops: Vec<Vec<[Expr; 2]>> = Vec::new();
+    let mut now = String::new();
+    for l in s.lines().chain([""]) {
+        if l.trim().is_empty() {
+            if !now.trim().is_empty() {
+                loops.push(text_profile(&now)?);
+            }
+            now.clear();
+        } else {
+            now.push_str(l);
+            now.push('\n');
+        }
+    }
+    Ok(loops)
+}
+
 fn text_profile(s: &str) -> Result<Vec<[Expr; 2]>, String> {
     s.lines()
         .filter(|l| !l.trim().is_empty())
@@ -384,10 +406,11 @@ pub(crate) enum Part {
     Arc,
     Text,
     Dot,
+    Region,
 }
 
-/// A symbol as typed. `centre` is an arc's or a dot's centre or a label's point; `radius` an arc's or a dot's radius or a
-/// label's height.
+/// A symbol as typed. `line` is a line's points, or a region's loops with a blank line between them; `centre` is an arc's or
+/// a dot's centre or a label's point; `radius` an arc's or a dot's radius or a label's height.
 #[derive(Clone, PartialEq)]
 struct SymbolText {
     /// Its id and GUID, which it keeps wherever it's moved to in the list.
@@ -405,6 +428,10 @@ struct SymbolText {
     subcategory: String,
     /// Its Visibility Settings (F8): the detail levels it is drawn at; none, Medium and Fine.
     visibility: Option<bimcraft_core::family::Visibility>,
+    /// A region's fill pattern, the project's by name; blank, solid.
+    pattern: String,
+    /// The colour it is drawn in; none, the element's.
+    color: Option<[u8; 3]>,
 }
 
 impl SymbolText {
@@ -423,12 +450,15 @@ impl SymbolText {
             visible: String::new(),
             subcategory: String::new(),
             visibility: None,
+            pattern: String::new(),
+            color: None,
         };
         match part {
             Part::Line => SymbolText { line: s("0, 0\n0, 900"), ..base },
             Part::Arc => SymbolText { centre: [s("0"), s("0")], radius: s("900"), from: s("0"), to: s("90"), ..base },
             Part::Text => SymbolText { centre: [s("0"), s("0")], radius: s("100"), value: s("A"), ..base },
             Part::Dot => SymbolText { centre: [s("0"), s("0")], radius: s("20"), ..base },
+            Part::Region => SymbolText { line: s("0, 0\n300, 0\n300, 300\n0, 300"), ..base },
         }
     }
 
@@ -440,7 +470,10 @@ impl SymbolText {
         t.visible = y.visible.as_ref().map(expr_text).unwrap_or_default();
         t.subcategory = y.subcategory.clone().unwrap_or_default();
         t.visibility = y.visibility;
-        if let Some(c) = &y.arc {
+        t.color = y.color;
+        if let Some(r) = &y.region {
+            (t.part, t.line, t.pattern) = (Part::Region, loops_text(&r.loops), r.pattern.clone().unwrap_or_default());
+        } else if let Some(c) = &y.arc {
             (t.part, t.centre, t.radius, t.from, t.to) =
                 (Part::Arc, [ex(&c.centre[0]), ex(&c.centre[1])], ex(&c.radius), ex(&c.from), ex(&c.to));
         } else if let Some(l) = &y.text {
@@ -457,7 +490,7 @@ impl SymbolText {
         let (id, guid) = self.ident;
         let centre = [text_expr(&self.centre[0]), text_expr(&self.centre[1])];
         let subcategory = (!self.subcategory.trim().is_empty()).then(|| self.subcategory.clone());
-        let base = Symbol { visible, id, guid, subcategory, visibility: self.visibility, ..Symbol::default() };
+        let base = Symbol { visible, id, guid, subcategory, visibility: self.visibility, color: self.color, ..Symbol::default() };
         Ok(match self.part {
             Part::Arc => Symbol {
                 arc: Some(Curve { centre, radius: text_expr(&self.radius), from: text_expr(&self.from), to: text_expr(&self.to) }),
@@ -469,6 +502,10 @@ impl SymbolText {
             },
             Part::Dot => Symbol { dot: Some(Circle { centre, radius: text_expr(&self.radius) }), ..base },
             Part::Line => Symbol { line: text_profile(&self.line)?, ..base },
+            Part::Region => {
+                let pattern = (!self.pattern.trim().is_empty()).then(|| self.pattern.trim().to_string());
+                Symbol { region: Some(bimcraft_core::family::Region { loops: text_loops(&self.line)?, pattern }), ..base }
+            }
         })
     }
 }
@@ -1150,7 +1187,8 @@ fn held_forms(ed: &FamilyEditor, values: &BTreeMap<String, bimcraft_core::family
 /// The selected symbol's Properties (symbol `i`): what it is drawn from, as typed, each number with "=" (Associate Family
 /// Parameter); Visible with "="; its subcategory and its Visibility Settings. Symbols are drawn in plan only, so they have no
 /// shape in the family's views to drag: their numbers are typed here.
-fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize) {
+/// A selected symbol's rows; `patterns`, the project's fill patterns but the solid ones, which a region may name.
+fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[String]) {
     use crate::adaptive_editor::{Field, Slot};
     let mut links = association::Controls::new(ed);
     let (values, params) = (ed.values(), ed.parameter_kinds());
@@ -1161,11 +1199,27 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize) {
     let n = i + 1;
     let w = (ui.available_width() / 2.0 - 16.0).max(60.0);
     document::group(ui, msg!("Constraints"), |ui| {
-        if y.part == Part::Line {
+        if matches!(y.part, Part::Line | Part::Region) {
+            // A region's loops one after another, a blank line between them.
             ui.label(t("Points"));
-            let r = ui.add(TextEdit::multiline(&mut y.line).desired_rows(3).desired_width(w).id_salt(("fe-symbol-line", i)));
+            let rows = if y.part == Part::Region { 6 } else { 3 };
+            let r = ui.add(TextEdit::multiline(&mut y.line).desired_rows(rows).desired_width(w).id_salt(("fe-symbol-line", i)));
             r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, format!("{} {n}", t("Symbol Points"))));
             ui.end_row();
+            if y.part == Part::Region {
+                // Its fill: solid, or one of the project's fill patterns by name.
+                ui.label(t("Pattern"));
+                let solid = t(bimcraft_core::fills::SOLID_FILL).to_string();
+                let shown = if y.pattern.is_empty() { solid.clone() } else { y.pattern.clone() };
+                let c = ComboBox::from_id_salt(("fe-symbol-pattern", i)).selected_text(shown).width(w).truncate().show_ui(ui, |ui| {
+                    ui.selectable_value(&mut y.pattern, String::new(), &solid);
+                    for name in patterns {
+                        ui.selectable_value(&mut y.pattern, name.clone(), name);
+                    }
+                });
+                c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, format!("{} {n}", t("Pattern"))));
+                ui.end_row();
+            }
             return;
         }
         let centre = if y.part == Part::Text { msg!("Middle of the text") } else { msg!("Centre") };
@@ -1235,6 +1289,23 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize) {
             c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, format!("{} {n}", t("Symbol Subcategory"))));
             ui.end_row();
         }
+        // Its own colour, or By Category: the element's (its category's, or what a view gives it).
+        ui.label(t("Colour"));
+        ui.horizontal(|ui| {
+            let mut by_category = y.color.is_none();
+            let r = ui.checkbox(&mut by_category, t(options::BY_CATEGORY));
+            r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, by_category, format!("{} {n}", t(options::BY_CATEGORY))));
+            if r.changed() {
+                y.color = if by_category { None } else { Some([0, 0, 0]) };
+            }
+            let mut c = y.color.unwrap_or([0, 0, 0]);
+            let r = ui.add_enabled_ui(y.color.is_some(), |ui| ui.color_edit_button_srgb(&mut c)).inner;
+            r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, format!("{} {n}", t("Colour"))));
+            if r.changed() && y.color.is_some() {
+                y.color = Some(c);
+            }
+        });
+        ui.end_row();
         // F8: the detail levels it is drawn at (Family Element Visibility Settings), named short so the column stays narrow.
         ui.label(t("Detail Levels"));
         let r = ui.button(t("Edit…"));
@@ -1286,6 +1357,7 @@ impl FamilyEditor {
             Some(Part::Arc) => t("Symbolic Arc"),
             Some(Part::Text) => t("Text"),
             Some(Part::Dot) => t("Dot"),
+            Some(Part::Region) => t("Filled Region"),
             _ => t("Symbolic Line"),
         };
         format!("{}. {what}", i + 1)
@@ -1919,7 +1991,23 @@ mod tests {
             ..Symbol::default()
         };
         assert_eq!(SymbolText::of(&dot).symbol().unwrap(), dot);
-        for part in [Part::Line, Part::Arc, Part::Text, Part::Dot] {
+        // A region of two loops, a pattern and a colour, and a line in a colour: as they were.
+        let n = Expr::Number;
+        let region = Symbol {
+            region: Some(bimcraft_core::family::Region {
+                loops: vec![
+                    vec![[n(0.0), n(0.0)], [Expr::Formula("Width".into()), n(0.0)], [n(0.0), n(400.0)]],
+                    vec![[n(10.0), n(10.0)], [n(50.0), n(10.0)], [n(10.0), n(50.0)]],
+                ],
+                pattern: Some("Diagonal Up".into()),
+            }),
+            color: Some([255, 210, 0]),
+            ..Symbol::default()
+        };
+        assert_eq!(SymbolText::of(&region).symbol().unwrap(), region);
+        let red = Symbol { color: Some([200, 0, 0]), ..line.clone() };
+        assert_eq!(SymbolText::of(&red).symbol().unwrap(), red);
+        for part in [Part::Line, Part::Arc, Part::Text, Part::Dot, Part::Region] {
             assert_eq!(SymbolText::of(&SymbolText::blank(part).symbol().unwrap()).part, part);
         }
         let p = Parameter { name: "Legs".into(), kind: Holds::YesNo, instance: true, value: json!(true), ..Parameter::default() };
