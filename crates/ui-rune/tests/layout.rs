@@ -1,6 +1,6 @@
-//! The layout is kept by a test, as the root `CLAUDE.md` is kept to its word budget: egui's `lib.rs` grew to 8,000 lines because
-//! nothing said stop. No source file of this crate passes `MOST` lines, apart from a module's tests (`tests.rs`, `tests/`), so a new
-//! area is a new module and a slice of `App`, never more of one file.
+//! The layout is kept by a test, as the root `CLAUDE.md` is kept to its word budget: the removed egui window's `lib.rs` grew to 8,000
+//! lines because nothing said stop. No source file of this crate passes `MOST` lines, apart from a module's tests (`tests.rs`,
+//! `tests/`), so a new area is a new module and a slice of `App`, never more of one file.
 
 use std::fs;
 use std::path::{Path, PathBuf};

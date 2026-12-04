@@ -52,7 +52,7 @@ pub fn opens_later(path: &Path) -> bool {
     crate::revit::is_revit(path) || bimcraft_core::files::is_family(path)
 }
 
-/// A session as a window starts one: the DWG reader and writer of `bimcraft-dwg` handed to it, as `apps/bimcraft` hands them (`dwg.rs`).
+/// A session as a window starts one: the DWG reader and writer of `bimcraft-dwg` handed to it (`dwg.rs`).
 fn fresh() -> Session {
     let mut session = Session::new();
     crate::dwg::attach(&mut session);

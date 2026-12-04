@@ -1,7 +1,6 @@
 //! A schedule on screen: the core's `schedule::Table` made into what a grid shows, its cells as text in the project's units and
 //! language, and the elements each row lists (a click on a row picks them, and a row is lit while they are selected). Pure but for the
 //! grid's own state (`rune_kit::TableState`, which keeps the keyboard cursor), so what a row says and picks is tested with no window.
-//! Egui's `schedule` view (`ui-egui/src/lib.rs`) is the reference.
 
 use std::sync::Arc;
 

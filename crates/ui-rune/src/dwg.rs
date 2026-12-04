@@ -1,5 +1,5 @@
-//! DWG drawings in the window: the reader and the writer a session is given, from `bimcraft-dwg` behind the `dwg` feature, as `apps/bimcraft`
-//! hands them (`dwg_reader`, `dwg_writer`). `bimcraft-dwg` reads a drawing in a child of this very program (`current_exe`, started with
+//! DWG drawings in the window: the reader and the writer a session is given, from `bimcraft-dwg` behind the `dwg` feature
+//! (`dwg_reader`, `dwg_writer`). `bimcraft-dwg` reads a drawing in a child of this very program (`current_exe`, started with
 //! `--dwg-to-dxf FILE`), because the decoder can't be interrupted and a hostile file may make it allocate past memory. So `main` asks
 //! [`child`] first thing: a program started that way answers and exits, and opens no window. A build without the feature hands the session
 //! none, and `import_cad` says to save the drawing as DXF.

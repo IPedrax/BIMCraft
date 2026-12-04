@@ -1,9 +1,9 @@
 //! Two things: the interface's catalogs, and the logo as the executable's icon.
 //!
-//! The catalogs are the ones the egui front end reads: `translations/ui/*.po`, both UIs speaking with one voice.
+//! The catalogs are `translations/ui/*.po`, which `cargo i18n` keeps from this crate's sources and the core's markers.
 //!
-//! The icon is what Explorer, the Start menu and a pinned taskbar button show for the file (`apps/bimcraft/build.rs` does the same for
-//! the egui app); the window sets its own icon once it opens (`identity.rs`). The .ico's images go in as a Win32 resource file, which
+//! The icon is what Explorer, the Start menu and a pinned taskbar button show for the file; the window
+//! sets its own icon once it opens (`identity.rs`). The .ico's images go in as a Win32 resource file, which
 //! the MSVC linker takes as one of its inputs.
 
 use std::path::Path;

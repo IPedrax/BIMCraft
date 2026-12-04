@@ -7094,7 +7094,7 @@ pub(crate) fn origin_marks(d: &mut Drawing, m: &Model, shows: impl Fn(&str) -> b
 }
 
 /// The on and off lengths of a grid's line pattern in pixels, no segment shorter than 2 px: a dot is 0.01 mm on paper, a
-/// fraction of a pixel that egui's kept canvas loses while a view moves (`retained.rs`), so the dot of a chain would go.
+/// fraction of a pixel that a canvas kept between frames loses while a view moves, so the dot of a chain would go.
 fn grid_dash(pattern: &crate::lines::LinePattern, px_per_mm: f32) -> Option<Vec<f32>> {
     pattern.dash(px_per_mm).map(|dash| dash.into_iter().map(|x| x.max(2.0)).collect())
 }
@@ -8962,7 +8962,7 @@ mod tests {
         assert!(upright, "upright, 4000 along");
     }
 
-    /// A grid's chain (F4): lengths scale with the paper, and its dot never falls below 2 px, which egui's kept canvas keeps.
+    /// A grid's chain (F4): lengths scale with the paper, and its dot never falls below 2 px.
     #[test]
     fn a_grid_dash_scales_with_the_paper_and_keeps_its_dot_visible() {
         let chain = crate::lines::LinePattern(vec![

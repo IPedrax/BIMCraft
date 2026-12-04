@@ -1,4 +1,4 @@
-//! The program's own command line, as `apps/bimcraft/src/main.rs` read it for the egui window. Rune takes its tooling flags first
+//! The program's own command line. Rune takes its tooling flags first
 //! (`rune::extra_args()` leaves what it did not take: `--snap`, `--tree` and `--script` never get here), and what is left is read here:
 //! `--version` and `--help` before anything else, then every flag and file, where a flag nobody knows is an error and not ignored.
 //! `--version` is the update gate: an installed copy runs the new build with it and refuses the update unless it prints exactly

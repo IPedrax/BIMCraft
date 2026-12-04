@@ -1,5 +1,5 @@
-//! The Markdown a plugin's report may be written in: the subset the report window draws. Copied from egui's `markdown.rs` (its parser,
-//! which has no window in it); `ui-egui` keeps its own copy and its own drawing, and Rune draws the blocks in `ui/markdown.rs`.
+//! The Markdown a plugin's report may be written in: the subset the report window draws. Its parser has no
+//! window in it, and Rune draws the blocks in `ui/markdown.rs`.
 //!
 //! The window parses the text once, when the report opens, into [`Document`]'s blocks, and draws those blocks on
 //! every frame. The plugin never draws anything: it sends text, and this module is what turns it into headings,

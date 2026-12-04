@@ -1,7 +1,7 @@
 //! `settings.json`, the user's own settings and never a project's: the interface's language, the theme, the profile and the window's
-//! size. It is the file the egui front end keeps (`crates/ui-egui/src/settings.rs`, beside the favorites in the user's configuration
-//! folder) and the keys have the same names and values, so one choice made in either shows in both. This front end keeps four keys of
-//! that file and leaves every other as it found it, since the file holds a hundred things only the egui app reads.
+//! size. It is the file the egui front end kept (beside the favorites in the user's configuration folder) and the keys have the same
+//! names and values, so a choice made in the old app still shows. This front end keeps four keys of that file and leaves every other as
+//! it found it, since an existing file holds a hundred things only the egui app read.
 //!
 //! A file is read kindly (a missing or damaged one is none, a key it cannot read keeps what it was, an unknown key is left alone) and
 //! written strictly (through a file beside it, so a crash never leaves half of one). Nothing here knows a window, so a test needs none.

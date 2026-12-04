@@ -4,9 +4,9 @@
 //! does what a button asks through a [`Host`], which is the `Session` (a refusal comes back as words, said inside the dialog). So a dialog
 //! is tested with no window: press, read the commands it made, read what it says.
 //!
-//! The pure parts that egui keeps inside its window crate (which fields a kind of host has, how a field is read) are copied into each
-//! dialog's module; `ui-egui` is left as it is. Commands that already do the job through the generic form (`forms.rs`) stay there: a
-//! dialog here is only for what egui has a dialog of its own for.
+//! The pure parts of these dialogs (which fields a kind of host has, how a field is read) are in each dialog's module. Commands that
+//! already do the job through the generic form (`forms.rs`) stay there: a dialog here is only for what the egui window once had a dialog
+//! of its own for.
 
 use bimcraft_core::ids::Id;
 use bimcraft_core::model::Model;

@@ -7686,7 +7686,7 @@ fn an_error_that_repeats_a_huge_value_stays_short() {
 
 /// F10, the Family Editor's exit test through commands (`ci/family-window.txt`, which CI writes to IFC for IfcOpenShell): the
 /// window drawn with reference planes, labelled dimensions, a frame locked to them and a void, flexed through its types as built,
-/// scheduled, and written to IFC with its opening. The desktop's twin is `crates/ui-egui/src/tests/family_exit.rs`.
+/// scheduled, and written to IFC with its opening.
 #[test]
 fn the_exit_tests_window_flexes_as_built_schedules_and_goes_to_ifc() {
     let mut s = Session::new();
