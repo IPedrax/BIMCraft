@@ -987,13 +987,13 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         let house = dir.join("house.bimc");
         let r = tool(&mut s, "new", json!({"file": house, "discard_current": true}));
         assert_eq!(r["path"], json!(house), "{r}");
-        assert_eq!(tool(&mut s, "inspect_model", json!({}))["counts"]["wall"], 0, "the new project is empty");
+        assert!(tool(&mut s, "inspect_model", json!({}))["counts"].get("wall").is_none(), "the new project is empty");
         let r = tool(&mut s, "open", json!({"path": house}));
         assert_eq!(r["path"], json!(house), "{r}");
         let r = call(&mut s, 6, "tools/call", json!({"name": "open", "arguments": {"file": "relative/house.bimc"}}));
         assert_eq!(r["error"]["code"], -32602, "a window needs an absolute path: {r}");
         let _ = std::fs::remove_dir_all(dir);
-        assert_eq!(tool(&mut s, "inspect_model", json!({}))["counts"]["wall"], 0, "the project the window opened is the one there");
+        assert!(tool(&mut s, "inspect_model", json!({}))["counts"].get("wall").is_none(), "the project the window opened is the one there");
         // What the window refuses by its own rules comes back as the tool's error, as the window says it.
         let r = call(&mut s, 6, "tools/call", json!({"name": "execute", "arguments": {"command": "new"}}));
         assert!(
