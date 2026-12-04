@@ -49,6 +49,8 @@ fn bimcraft(script: &str) -> Harness<'static, BimApp> {
 fn harness(script: &str, step: f32, profile: crate::style::Profile) -> Harness<'static, BimApp> {
     let mut s = Session::new();
     s.script(script).unwrap();
+    // The model a test starts on is what the window has open, not an unsaved change of the empty project before it.
+    s.mark_saved();
     let mut app = BimApp::new(s);
     if profile == crate::style::Profile::Rev {
         (app.profile, app.docking) = (profile, crate::dock::Docking::revit());

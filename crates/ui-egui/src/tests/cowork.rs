@@ -239,7 +239,7 @@ fn a_window_joins_a_session_edits_through_the_host_and_keeps_a_read_only_copy_wh
     assert!(error.contains("Save"), "{error}");
     assert!(!h.state().guest());
     // Saved, it joins.
-    h.state_mut().saved = Arc::clone(&h.state().session.model);
+    h.state_mut().session.mark_saved();
     press(&mut h, "Join");
     frames_until(&mut h, |h| h.state().guest());
     // The title follows on the next frame.

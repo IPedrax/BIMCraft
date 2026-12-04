@@ -1099,8 +1099,6 @@ pub struct BimApp {
     cut: section::Cut,
     minimap: minimap::Minimap,
     paper: paper::Papers,
-    /// The model as last opened or saved: any other is unsaved.
-    saved: Arc<Model>,
     autosave: autosave::State,
     /// The palette field being typed in: element, field, text so far.
     edit: Option<(Id, String, String)>,
@@ -1867,7 +1865,6 @@ impl BimApp {
         let first = Sheet::Plan(session.model.levels().first().map_or(0, |(id, _)| *id));
         let units = session.model.units;
         let app = BimApp {
-            saved: Arc::clone(&session.model),
             project: session.model.uid,
             autosave: autosave::State::default(),
             session,
@@ -2253,9 +2250,9 @@ impl BimApp {
         app
     }
 
-    /// Whether the model changed since it was last opened or saved.
+    /// Whether the model changed since it was last opened or saved: the session's own answer, so the window and MCP agree.
     pub fn dirty(&self) -> bool {
-        !Arc::ptr_eq(&self.saved, &self.session.model)
+        self.session.dirty()
     }
 
     /// Where model point `p` shows on screen, on the plan drawn last.
@@ -4460,7 +4457,6 @@ impl BimApp {
         }
         // Exports (IFC, glTF, the sheets' PDF) leave the project unsaved.
         if saved && !matches!(ext.as_str(), "ifc" | "glb" | "pdf") {
-            self.saved = Arc::clone(&self.session.model);
             self.note_recent(path);
             self.autosave_saved();
         }
