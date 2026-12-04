@@ -1,7 +1,8 @@
-//! The ribbon of an adaptive family (egui's `draw_panel`, `work_plane_panel`, `form_panel` and `test_placement_panel`): slice 9's tools in
-//! Revit's places, keyed as the three rows of buttons they replace were (`family-adaptive-*`). Create has Draw, Work Plane, Form (with lines
-//! selected in the modelling view), Adaptive Component (with points selected) and Test Placement; Modify has the tools that take the
-//! selection.
+//! The ribbon of the modelling view, an adaptive family's {3D} (egui's `draw_panel`, `work_plane_panel`, `form_panel` and
+//! `test_placement_panel`): slice 9's tools in Revit's places, keyed as the three rows of buttons they replace were (`family-adaptive-*`).
+//! Create has Draw, Work Plane, Form (with lines selected in the modelling view), Adaptive Component (with points selected) and Test
+//! Placement; Modify has the tools that take the selection. They replace Create and Modify only while that view is shown
+//! (`FamilyDoc::modelling`): the plan and the elevations of an adaptive family have the ordinary tabs, whose tools work there.
 
 use super::{FamilyDoc, Panel, keyed, p, tool};
 use crate::family::adaptive::selected;

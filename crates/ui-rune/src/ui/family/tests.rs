@@ -394,18 +394,21 @@ fn every_button_of_every_tab_is_inside_the_ribbon_and_the_window_so_a_click_reac
 fn no_key_of_a_button_appears_twice_in_the_window_whatever_tab_is_shown() {
     let mut rt = window();
     new_family(&mut rt);
+    // The tool first: putting a Datum tool in hand lets go of the selection, and the contextual tab needs one.
     rt.update(|s, _| {
+        assert!(s.family_datum_tool(false), "{:?}", s.message);
         let doc = s.families.active_doc_mut().expect("a document");
         doc.selection.apply(&[Picked::Form(0)], crate::family::select::How::Replace);
-        assert!(s.family_datum_tool(false), "{:?}", s.message);
     });
     frames(&mut rt);
+    assert!(rt.state.families.active_doc().and_then(ribbon::context).is_some(), "a form is selected: the contextual tab is there");
     for tab in Tab::PLAIN.into_iter().chain([Tab::Context]) {
         rt.update(move |s, _| s.family_ribbon_tab(tab));
         frames(&mut rt);
         let mut seen: Vec<String> = Vec::new();
+        // Only the window's own keys: a kit widget has keys of its own (a collapsible's header is `trigger`, one for each group).
         for e in rt.elements().into_iter().filter(|e| e.role == "button") {
-            if let Some(key) = e.key {
+            if let Some(key) = e.key.filter(|k| k.starts_with("family-")) {
                 assert!(!seen.contains(&key), "{tab:?}: {key} is the key of two buttons");
                 seen.push(key);
             }

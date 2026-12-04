@@ -57,7 +57,7 @@ fn ell() -> FamilyDoc {
     d
 }
 
-/// An adaptive family with two points and a line between them.
+/// An adaptive family with two points and a line between them, its modelling view ({3D}) shown.
 fn adaptive() -> (FamilyDoc, String, String) {
     let mut d = doc(Category::Generic);
     let mut definition = Definition::default();
@@ -65,6 +65,7 @@ fn adaptive() -> (FamilyDoc, String, String) {
     let line = definition.add_chain(&[a.clone(), b], false).unwrap_or_else(|e| panic!("a line: {e}"));
     d.set_adaptive(&definition).unwrap_or_else(|e| panic!("made adaptive: {e}"));
     d.adaptive.modeller.resize(900.0, 600.0);
+    d.scene.on = true;
     d.refresh_adaptive();
     (d, a, line)
 }
@@ -361,6 +362,24 @@ fn an_adaptive_family_has_the_modelling_views_tools_in_its_ribbon_where_they_app
     assert!(enabled(&Act::Tool("adaptive-move"), &d), "something is selected");
     d.adaptive.modeller.selection.clear();
     assert!(!enabled(&Act::Tool("adaptive-delete"), &d));
+}
+
+#[test]
+fn an_adaptive_familys_plan_has_the_ordinary_create_and_modify_tabs_and_only_its_3d_has_the_modelling_ones() {
+    let (mut d, ..) = adaptive();
+    let has = |tab: Tab, key: &str, d: &FamilyDoc| panels(tab, d).iter().any(|p| p.buttons.iter().any(|b| b.key == key));
+    // {3D} shown: the modelling view's Create and Modify, and none of the plan's tools.
+    assert!(d.modelling());
+    assert!(has(Tab::Create, "family-adaptive-point", &d) && !has(Tab::Create, "family-tool-plane", &d));
+    assert!(has(Tab::Modify, "family-adaptive-move", &d) && !has(Tab::Modify, "family-tool-move", &d));
+    // A plan shown: the family is adaptive still, and Create and Modify are the ordinary ones, whose tools work there.
+    d.scene.on = false;
+    assert!(d.is_adaptive() && !d.modelling());
+    assert!(has(Tab::Create, "family-tool-plane", &d) && has(Tab::Create, "family-tool-dimension", &d));
+    assert!(!has(Tab::Create, "family-adaptive-point", &d) && !has(Tab::Create, "family-adaptive-modify", &d));
+    assert!(has(Tab::Modify, "family-ribbon-modify", &d) && has(Tab::Modify, "family-tool-move", &d));
+    assert!(!has(Tab::Modify, "family-adaptive-move", &d));
+    assert!(!has(Tab::Manage, "family-adaptive-make", &d), "Manage holds Make Family Adaptive only while the family is not adaptive");
 }
 
 #[test]

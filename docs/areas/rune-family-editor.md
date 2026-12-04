@@ -603,11 +603,14 @@ button of the ribbon with the same key.
     (`family-tool-measure`). The contextual tab adds Work Plane (Edit Work Plane), Mode (`family-edit-form`), Visibility (`family-dialog-visibility`,
     now also for a symbol selected alone, which the dialog takes), and for a reference line or plane that can turn Rotation (`family-tool-pivot`
     and, with a pivot, `family-remove-pivot`).
-  - **An adaptive family** has its own panels (`ribbon/modelling.rs`, as egui's `draw_panel`, `work_plane_panel`, `form_panel` and
-    `test_placement_panel`): Select's Modify is the modelling view's tool (`family-adaptive-modify`); Create has Draw (Line, Point Element), Work
-    Plane (Set, Show), Form (Solid Form, Void Form) while lines are selected, Adaptive Component (Make Adaptive, `family-adaptive-adaptive`) while
-    points are, and Test Placement (Replay Instance with a source, Capture Placement, Apply to Instance once replayed, Place Instance, Reset);
-    Modify has Move, Copy, Rotate and Delete, lit while something is selected. Only the Options Bar stays as a row (below).
+  - **An adaptive family's modelling view** ({3D}) has its own panels (`ribbon/modelling.rs`, as egui's `draw_panel`, `work_plane_panel`,
+    `form_panel` and `test_placement_panel`), and only while it is shown (`FamilyDoc::modelling`): the family's plan and elevations are
+    views like any other, where Reference Plane, the dimensions, Component, Move and the rest work, so they keep the ordinary Create and
+    Modify (Manage is the family's: it drops Make Family Adaptive once the family is adaptive, whatever view is shown). Select's Modify is the
+    modelling view's tool (`family-adaptive-modify`); Create has Draw (Line, Point Element), Work Plane (Set, Show), Form (Solid Form, Void
+    Form) while lines are selected, Adaptive Component (Make Adaptive, `family-adaptive-adaptive`) while points are, and Test Placement
+    (Replay Instance with a source, Capture Placement, Apply to Instance once replayed, Place Instance, Reset); Modify has Move, Copy, Rotate
+    and Delete, lit while something is selected. Only the Options Bar stays as a row (below).
   - **Greyed on purpose**: the ones Revit has and BIMCraft has not (Model Text, Level, Import CAD, Image, Visibility/Graphics, Thin Lines,
     Close Inactive Views), Work Plane > Show of a family that is not adaptive (no view of the family draws a work plane yet) and Edit Family on
     a nested instance (no method opens one).
@@ -615,9 +618,9 @@ button of the ribbon with the same key.
   Close, Close Family: Revit's quick access toolbar, whose Undo, Redo, Save As and Close Family the ribbon's table has no place for, so its
   keys `family-undo`, `family-save`, `family-load`... stand), the views bar, and what only a mode needs: the Options Bar of a tool in hand
   (`family-tools-options`, with its prompt: slice 6), the label of a dimension selected (`family-dimensions-bar`, slice 7), the sketch's four
-  bars while a form is sketched (slice 8) and an adaptive family's Options Bar (`family-adaptive-options`: Placement Plane while a tool draws, the
-  Depth box while lines are selected). While a form is sketched the sketch's bars are its contextual tab, as Revit's, so the ribbon loses its
-  tabs and keeps Select and Properties alone (Family Types is there; Load into Project is the document's bar).
+  bars while a form is sketched (slice 8) and the modelling view's Options Bar (`family-adaptive-options`: Placement Plane while a tool draws, the
+  Depth box while lines are selected; only while the modelling view is shown, as both act on it alone). While a form is sketched the
+  sketch's bars are its contextual tab, as Revit's, so the ribbon loses its tabs and keeps Select and Properties alone (Family Types is there; Load into Project is the document's bar).
 - **Properties rows of an adaptive point** (slice 9 leaves them to slice 4: Constraints, Adaptive Component, Graphics and the Associate
   "=") are not built, and the one-chrome work did not build them: they are not small. A point is a node of the family's `Definition`, so they
   need a `Panel::of` that reads `doc.adaptive.modeller.selection` and the node it names (its host, its offsets as expressions, its
@@ -626,19 +629,19 @@ button of the ribbon with the same key.
   row. Left for a slice of their own.
 - **Not in the one-chrome work.** A tooltip or shortcut hint on a ribbon button (egui's Modify MD, Properties PP, Reference Plane RP...);
   the lists egui drops down from one button (Void Forms, Connector, Symbolic Line, Paste's Aligned options, Project Units) are buttons here,
-  so Create wraps to about four lines while the other tabs are shorter and switching to Create moves the canvas by the difference (the panels
-  are held at 151 points so the others do not move it); the contextual tab of a tool in hand (`Modify | Place Reference Plane`); a ribbon
-  that folds panels as egui's does at a narrow width (panels wrap here); Undo, Redo, Save As and Close Family in the ribbon (the document's
-  bar has them); and every figure above, which no window has measured.
-- **Height.** Over the canvas the window stacks, in points at 1280 wide: the strip 36, the ribbon (tabs 36 and panels, at least 151: Create
-  wraps to as many lines as 1260 points need, about four with its seven panels; 187 or more together), the document's bar 36 and the views
-  bar 36: 295 in the common case (no tool in hand, no sketch), which leaves a canvas of 505 in a 1280 by 800 window (595 at 900) where the
-  nine slices left 71 (171 at 900). A tool in hand adds its Options Bar (one wrapped row of about 38), a dimension selected its label bar (36),
-  an adaptive family its Options Bar while it has one (36); a sketch replaces the tabs and panels by Select and Properties (about 53) and
-  adds four bars (144): 305 in all, 495 for the canvas. `ui/family/tests.rs` adds the rows up from the layout the Runtime reports (the rows
-  stay under 400 and the canvas keeps 240), checks that every button of every tab lies inside the ribbon and the window, and that no
-  button key appears twice in the window whichever tab is shown. These figures are estimates until CI has run: nothing here was measured
-  in a window.
+  so Create wraps to four lines at 1280 wide, and the panels row is held at 202 points (those four lines) on every tab so that switching tabs
+  does not move the canvas; the contextual tab of a tool in hand (`Modify | Place Reference Plane`); a ribbon that folds panels as egui's
+  does at a narrow width (panels wrap here); Undo, Redo, Save As and Close Family in the ribbon (the document's bar has them); and every
+  figure above, which no window has measured.
+- **Height.** Over the canvas the window stacks, in points at 1280 wide: the strip 36, the ribbon (tabs 36 and panels, held at 202: Create
+  wraps to four lines of about 43 with 8 between and 6 under the last, which the other tabs, of one to three lines and 151 at most, are
+  raised to; 238 together), the document's bar 36 and the views bar 36: 346 in the common case (no tool in hand, no sketch), which leaves a
+  canvas of 454 in a 1280 by 800 window (554 at 900) where the nine slices left 71 (171 at 900). A tool in hand adds its Options Bar (27 for
+  a Datum tool, one wrapped row of about 38 for a tool with more to set), a dimension selected its label bar (36), the modelling view its
+  Options Bar while it has one (36); a sketch replaces the tabs and panels by Select and Properties (about 53) and adds four bars (144):
+  305 in all, 495 for the canvas. `ui/family/tests.rs` adds the rows up from the layout the Runtime reports (the rows stay under 400 and the
+  canvas keeps 240), checks that every button of every tab lies inside the ribbon and the window, and that no button key appears twice in
+  the window whichever tab is shown. These figures are estimates until CI has run: nothing here was measured in a window.
 
 ## Risks the later slices carry
 

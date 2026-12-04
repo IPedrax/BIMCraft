@@ -533,10 +533,11 @@ fn row_of(key: &'static str, th: &Theme) -> El {
 }
 
 /// The Options Bar of the modelling view: Placement Plane while a tool draws (it steps through the planes the family offers) and the Depth of
-/// Create Form while lines are selected. None while it has neither, and for a family that is not adaptive. The rest of the modelling view's
-/// chrome (its tools, work plane, Create Form, Make Adaptive and Test Placement) is the ribbon's (`family/ribbon/modelling.rs`).
+/// Create Form while lines are selected. None while it has neither, and while the modelling view is not the one shown (both act on it
+/// alone). The rest of the modelling view's chrome (its tools, work plane, Create Form, Make Adaptive and Test Placement) is the ribbon's
+/// (`family/ribbon/modelling.rs`).
 pub fn bar(doc: &FamilyDoc, th: &Theme, kit: &Kit) -> Option<El> {
-    if !doc.is_adaptive() {
+    if !doc.modelling() {
         return None;
     }
     let m = &doc.adaptive.modeller;

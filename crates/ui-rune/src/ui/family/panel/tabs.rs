@@ -112,6 +112,7 @@ pub fn bar(_s: &App, doc: &FamilyDoc, th: &Theme) -> El {
     chrome.child(tabs(shown, context, th)).child(panels.min_h(MIN_PANELS))
 }
 
-/// How tall the panels of a tab are at least, points: three lines of panels, so a tab with fewer keeps the canvas where it is. Create has
-/// the most panels and wraps to as many lines as its width needs.
-const MIN_PANELS: f32 = 151.0;
+/// How tall the panels of a tab are at least, points: four lines of panels (about 43 each, 8 between and 6 under the last), which is what
+/// Create wraps to at 1280 wide, so every tab is as tall as Create and the canvas does not move when a tab is clicked. A narrower window
+/// wraps Create to more lines and grows the row past this.
+const MIN_PANELS: f32 = 202.0;

@@ -2,8 +2,8 @@
 //! the project, closing: Revit's quick access toolbar), the views, then what only a mode needs (the Options Bar of the tool in hand, a
 //! selected dimension's label, the sketch's bars, an adaptive family's Options Bar) and the canvas with the Properties column. A button runs
 //! one method of `App`; Save and Save As ask the system's dialog and run the same method with the path it answers, as the project's do
-//! (`topbar.rs`). Over the canvas the common case (no tool, no sketch) stacks 295 points, so a window 800 points high leaves it 505
-//! (`ui/family/tests.rs` adds the rows up).
+//! (`topbar.rs`). Over the canvas the common case (no tool, no sketch) stacks 346 points (strip 36, ribbon 36 + 202, bar 36, views 36), so a
+//! window 800 points high leaves it 454 (`ui/family/tests.rs` adds the rows up).
 
 use rune::tok::{self, Theme, type_};
 use rune::{El, FileDialogOptions, Key, KeyEvent, Tx, col, el, row, text};

@@ -332,9 +332,9 @@ pub fn context(doc: &FamilyDoc) -> Option<&'static str> {
 }
 
 /// Revit's Select and Properties panels, which Create, Modify and the contextual tab begin with; Filter joins Select while several are
-/// selected. An adaptive family's Modify is the modelling view's tool.
+/// selected. While the modelling view is shown, Modify is its tool.
 fn select_panels(doc: &FamilyDoc) -> Vec<Panel> {
-    let modify = if doc.is_adaptive() { keyed("family", "adaptive-modify", "Modify") } else { b("modify", "Modify", Act::Select) };
+    let modify = if doc.modelling() { keyed("family", "adaptive-modify", "Modify") } else { b("modify", "Modify", Act::Select) };
     let mut select = vec![modify];
     if doc.selection.len() > 1 {
         select.push(b("filter", "Filter", Act::Dialog(Kind::Filter)));
@@ -509,10 +509,10 @@ fn manage(doc: &FamilyDoc) -> Vec<Panel> {
     out
 }
 
-/// What Modify and the contextual tab share: the clipboard, the tools that change what is selected, and Measure; an adaptive family's
-/// are the modelling view's.
+/// What Modify and the contextual tab share: the clipboard, the tools that change what is selected, and Measure; the modelling view's
+/// are its own, and the plan and elevations of an adaptive family keep these.
 fn modify_panels(doc: &FamilyDoc) -> Vec<Panel> {
-    if doc.is_adaptive() {
+    if doc.modelling() {
         return modelling::modify();
     }
     vec![
@@ -588,7 +588,7 @@ pub fn panels(tab: Tab, doc: &FamilyDoc) -> Vec<Panel> {
         out.extend(select_panels(doc));
     }
     match tab {
-        Tab::Create if doc.is_adaptive() => out.extend(modelling::create(doc)),
+        Tab::Create if doc.modelling() => out.extend(modelling::create(doc)),
         Tab::Create => out.extend(create()),
         Tab::Insert => out.extend(insert()),
         Tab::Annotate => out.extend(annotate()),
