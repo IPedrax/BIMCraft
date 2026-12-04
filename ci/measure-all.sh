@@ -5,7 +5,7 @@ set -euo pipefail
 
 bins=$1
 out=$2
-rune="$bins/bimcraft-rune/bimcraft-rune"
+rune="$bins/bimcraft/bimcraft"
 egui_main="$bins/bimcraft-egui-main/bimcraft-egui-main"
 egui_join="$bins/bimcraft-egui-join-628/bimcraft-egui-join-628"
 mkdir -p "$out"
