@@ -49,6 +49,8 @@ fn bimcraft(script: &str) -> Harness<'static, BimApp> {
 fn harness(script: &str, step: f32, profile: crate::style::Profile) -> Harness<'static, BimApp> {
     let mut s = Session::new();
     s.script(script).unwrap();
+    // The model a test starts on is what the window has open, not an unsaved change of the empty project before it.
+    s.mark_saved();
     let mut app = BimApp::new(s);
     if profile == crate::style::Profile::Rev {
         (app.profile, app.docking) = (profile, crate::dock::Docking::revit());
@@ -7767,7 +7769,7 @@ fn a_selected_levels_plane_has_a_grip_on_each_edge_in_3d_that_drags_it() {
 }
 
 #[test]
-fn run_script_tries_a_script_then_runs_it_as_one_undo_step_and_never_touches_a_file() {
+fn run_script_tries_then_runs_in_parts_and_writes_only_when_run() {
     let mut h = app(BOX);
     let walls = ids(&h, "wall").len();
     // Manage grew past what a narrower window shows of it: wide enough for its last panel.
@@ -7787,11 +7789,23 @@ fn run_script_tries_a_script_then_runs_it_as_one_undo_step_and_never_touches_a_f
     assert!(h.state().run_script.is_none());
     assert!(!h.state().status.error && h.state().status.text.starts_with("Ran 2 lines as one undo step."), "{}", h.state().status.text);
     assert_eq!(h.state().session.history().last().copied(), Some("Script"));
-    // A line that would write a file is refused before anything runs, and the dialog says which.
+    // A save is a barrier: Try checks it and writes nothing; Run writes it.
+    let file = std::env::temp_dir().join(format!("bimcraft-run-script-{}.bimc", std::process::id()));
+    let _ = std::fs::remove_file(&file);
     press(&mut h, "Run Script");
-    type_into(&mut h, field, "wall {\"points\": [[30000, 0], [34000, 0]]}\nsave {\"path\": \"/tmp/x.bimcraft\"}");
-    press(&mut h, "Run");
+    type_into(&mut h, field, &format!("wall {{\"points\": [[30000, 0], [34000, 0]]}}\nsave {{\"path\": {}}}", json!(file)));
+    press(&mut h, "Try");
+    assert!(!file.exists(), "Try writes no file");
     assert_eq!(ids(&h, "wall").len(), walls + 2);
+    press(&mut h, "Run");
+    assert!(file.exists(), "Run wrote the file");
+    assert_eq!(ids(&h, "wall").len(), walls + 3);
+    assert!(!h.state().status.error && h.state().status.text.contains("saved"), "{}", h.state().status.text);
+    let _ = std::fs::remove_file(&file);
+    press(&mut h, "Run Script");
+    type_into(&mut h, field, "wall {\"points\": [[30000, 0], [34000, 0]]}\nnope");
+    press(&mut h, "Run");
+    assert_eq!(ids(&h, "wall").len(), walls + 3, "the failing part was taken back");
     assert!(h.state().run_script.as_ref().is_some_and(|d| d.said().is_some_and(|(s, error)| error && s.contains("line 2"))));
     press(&mut h, "Close");
     assert!(h.state().run_script.is_none());

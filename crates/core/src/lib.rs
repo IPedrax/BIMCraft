@@ -188,6 +188,8 @@ pub mod insert;
 pub mod language;
 pub mod lenient;
 pub mod library;
+#[cfg(test)]
+mod lifecycle_tests;
 pub mod lines;
 pub mod link;
 #[cfg(test)]
@@ -195,6 +197,8 @@ mod link_dims_tests;
 #[cfg(test)]
 mod links_tests;
 pub mod loads;
+#[cfg(test)]
+mod macro_files_tests;
 pub mod massing;
 #[cfg(test)]
 mod material_tests;

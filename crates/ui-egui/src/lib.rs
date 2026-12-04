@@ -1099,8 +1099,6 @@ pub struct BimApp {
     cut: section::Cut,
     minimap: minimap::Minimap,
     paper: paper::Papers,
-    /// The model as last opened or saved: any other is unsaved.
-    saved: Arc<Model>,
     autosave: autosave::State,
     /// The palette field being typed in: element, field, text so far.
     edit: Option<(Id, String, String)>,
@@ -1112,6 +1110,8 @@ pub struct BimApp {
     /// When the one letter in `typed` was typed, by the window's clock.
     typed_at: f64,
     pending: Option<Pending>,
+    /// Whether the user chose not to save the project's changes: the next project open discards them instead of auto-saving.
+    discard_open: bool,
     /// What Delete was asked to take while it asks whether rooms' floors and ceilings go with them.
     deleting_rooms: Option<Vec<Id>>,
     type_dialog: Option<properties::TypeDialog>,
@@ -1867,7 +1867,6 @@ impl BimApp {
         let first = Sheet::Plan(session.model.levels().first().map_or(0, |(id, _)| *id));
         let units = session.model.units;
         let app = BimApp {
-            saved: Arc::clone(&session.model),
             project: session.model.uid,
             autosave: autosave::State::default(),
             session,
@@ -2118,6 +2117,7 @@ impl BimApp {
             typed: String::new(),
             typed_at: 0.0,
             pending: None,
+            discard_open: false,
             deleting_rooms: None,
             type_dialog: None,
             materials_dialog: None,
@@ -2253,9 +2253,9 @@ impl BimApp {
         app
     }
 
-    /// Whether the model changed since it was last opened or saved.
+    /// Whether the model changed since it was last opened or saved: the session's own answer, so the window and MCP agree.
     pub fn dirty(&self) -> bool {
-        !Arc::ptr_eq(&self.saved, &self.session.model)
+        self.session.dirty()
     }
 
     /// Where model point `p` shows on screen, on the plan drawn last.
@@ -4460,7 +4460,6 @@ impl BimApp {
         }
         // Exports (IFC, glTF, the sheets' PDF) leave the project unsaved.
         if saved && !matches!(ext.as_str(), "ifc" | "glb" | "pdf") {
-            self.saved = Arc::clone(&self.session.model);
             self.note_recent(path);
             self.autosave_saved();
         }
@@ -4531,6 +4530,8 @@ impl BimApp {
         if template {
             p["as_template"] = json!(true);
         }
+        // The window asked about the unsaved changes itself: Don't Save tells `open` to replace them, not auto-save them.
+        p["discard_current"] = json!(std::mem::take(&mut self.discard_open));
         let Some(reply) = self.run("open", p) else {
             self.open_failed(path);
             return false;
@@ -7949,7 +7950,10 @@ impl BimApp {
         }
         match choice {
             Some(Choice::Save) => self.save(ctx, Some(pending)),
-            Some(Choice::Discard) => self.proceed(pending, ctx),
+            Some(Choice::Discard) => {
+                self.discard_open = matches!(&pending, Pending::OpenPath(_) | Pending::Open);
+                self.proceed(pending, ctx);
+            }
             _ => {}
         }
     }
