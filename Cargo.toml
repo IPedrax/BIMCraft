@@ -1,7 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/*"]
-# The Rune front end is a workspace of its own: Rune needs patched winit, wgpu-hal and naga, which eframe's would clash with (docs/areas/rune-ui.md).
+# The desktop app, crates/ui-rune, is a workspace of its own: Rune needs patched winit, wgpu-hal and naga, and cargo applies a patch to every
+# crate of a workspace. It takes the core and the other crates by path, and nothing here depends on it (docs/areas/rune-ui.md).
 exclude = ["crates/ui-rune"]
 
 [workspace.package]
@@ -37,23 +38,11 @@ encoding_rs = "0.8"
 # Map projections (pure Rust PROJ.4) and EPSG's definitions, for coordinates' WGS84.
 proj4rs = { version = "0.3", default-features = false }
 crs-definitions = "0.6"
-bimcraft-ui-egui = { path = "crates/ui-egui" }
-bimcraft-update = { path = "crates/update" }
-# The assistant: an AI chat on the user's own key; the second code that reaches the network, desktop only.
-bimcraft-assistant = { path = "crates/assistant" }
-bimcraft-cowork = { path = "crates/cowork" }
 bimcraft-pyaddins = { path = "crates/pyaddins" }
 # The Revit reader: Apache-2.0 only, so the command line and the desktop take it through an optional feature.
 bimcraft-rvt = { path = "crates/rvt" }
 # The DWG bridge: MIT OR Apache-2.0 itself, over acadrust (MPL-2.0, unmodified); the core never depends on it.
 bimcraft-dwg = { path = "crates/dwg" }
-egui = "0.36"
-eframe = "0.36"
-log = { version = "0.4", features = ["std"] }
-egui_kittest = "0.36"
-rfd = "0.17"
-# The system's language, on Windows and macOS too, where no environment variable says it.
-sys-locale = "0.3"
 # The updater's: versions, HTTPS (rustls, with ring and the Mozilla roots built in) and SHA-256 (ring's, the one rustls brings).
 semver = "1"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
