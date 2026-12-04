@@ -805,8 +805,12 @@ impl App {
         self.reland();
     }
 
-    /// Opens the project at `path`, framed on its first level.
+    /// Opens the project at `path`, framed on its first level. While a Revit file is being read nothing is opened: what came in would be
+    /// replaced when the read ends (the box over the window says what the window is doing).
     pub fn open_path(&mut self, path: std::path::PathBuf) -> bool {
+        if self.importing() {
+            return false;
+        }
         // A Revit file is read on a thread of its own and comes in as a new project (`app/revit.rs`); a family opens in a document of its own,
         // the project left as it is.
         if crate::revit::is_revit(&path) {

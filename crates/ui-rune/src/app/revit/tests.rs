@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
+use bimcraft_core::engine::Session;
 use bimcraft_core::family::Category;
 use bimcraft_core::model::Model;
 
@@ -32,6 +33,19 @@ fn imported(skipped: &[&str]) -> Imported {
 
 fn reader(read: impl Fn(&Path) -> Result<Imported, String> + Send + Sync + 'static) -> Option<Importer> {
     Some(Arc::new(read))
+}
+
+/// A reader that waits for the sender before it answers, so a test can look at the app while the file is being read.
+fn gated() -> (mpsc::Sender<()>, Option<Importer>) {
+    let (open, gate) = mpsc::channel::<()>();
+    let gate = Mutex::new(gate);
+    let read = reader(move |_| {
+        if let Ok(g) = gate.lock() {
+            let _ = g.recv();
+        }
+        Ok(imported(&[]))
+    });
+    (open, read)
 }
 
 /// The poll, until the file has been read.
@@ -157,14 +171,10 @@ fn a_clean_import_opens_no_report_but_keeps_it_while_its_project_is_open() {
 
 #[test]
 fn one_file_is_read_at_a_time() {
-    let (open, gate) = mpsc::channel::<()>();
-    let gate = Mutex::new(gate);
+    // The read waits for the test to let it go: the box is up meanwhile.
+    let (open, read) = gated();
     let mut app = App::sample();
-    app.use_revit(reader(move |_| {
-        // The read waits for the test to let it go: the box is up meanwhile.
-        let _ = gate.lock().map(|g| g.recv());
-        Ok(imported(&[]))
-    }));
+    app.use_revit(read);
     assert!(app.open_path(PathBuf::from("/a/One.rvt")));
     assert!(!app.open_path(PathBuf::from("/a/Two.rvt")), "another is not started over the first");
     assert_eq!(app.importing_file(), Some("One.rvt"));
@@ -175,13 +185,34 @@ fn one_file_is_read_at_a_time() {
 }
 
 #[test]
+fn nothing_is_opened_over_a_revit_file_being_read() {
+    let dir = folder("while-reading");
+    let file = dir.join("house.bimc");
+    assert!(App::sample().save_as(file.clone()));
+    let (open, read) = gated();
+    let mut app = App::new(Session::new());
+    app.use_revit(read);
+    assert!(app.open_path(PathBuf::from("/a/One.rvt")));
+    let before = Arc::clone(&app.session.model);
+    // An Open or a drop meanwhile would be replaced when the read comes in, so it is not started.
+    assert!(!app.open_path(file), "{:?}", app.message);
+    assert!(Arc::ptr_eq(&app.session.model, &before) && app.importing_file() == Some("One.rvt"));
+    open.send(()).expect("the reader is waiting");
+    wait(&mut app);
+    assert_eq!(app.session.model.name, "Fake");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_revit_file_named_at_the_start_is_read_once_the_window_is_up() {
     let mut app = App::start(&Start { source: Source::File(PathBuf::from("/a/House.rvt")), profile: Profile::Bimcraft });
     assert!(app.message.is_none(), "the core's open did not refuse it: {:?}", app.message);
     assert!(!app.importing(), "the window comes first");
-    app.use_revit(reader(|_| Ok(imported(&[]))));
+    let (open, read) = gated();
+    app.use_revit(read);
     assert!(app.poll_revit(), "the read starts with the first poll, and the view runs again for its box");
-    assert!(app.importing());
+    assert!(app.importing(), "the reader is held, so it cannot have answered yet");
+    open.send(()).expect("the reader is waiting");
     wait(&mut app);
     assert_eq!(app.session.model.name, "Fake");
     assert!(!app.poll_revit(), "nothing is left to do");

@@ -90,7 +90,7 @@ fn a_drawing_the_child_reads_is_imported_by_the_window_and_a_hostile_file_is_ref
     let junk = dir.join("junk.dwg");
     std::fs::write(&junk, b"AC1018 this is not a drawing").map_err(|e| e.to_string())?;
     let refusal = session.execute("import_cad", &json!({"path": junk})).err().ok_or("a junk file was imported")?;
-    assert!(!refusal.trim().is_empty(), "the refusal says something");
+    assert!(refusal.contains("junk.dwg") && refusal.contains("DWG"), "the refusal names the file and is the DWG bridge's: {refusal}");
     assert_eq!(session.model.elements.len(), imported, "a refused file changed nothing");
     let whole = std::fs::read(&file).map_err(|e| e.to_string())?;
     let cut = dir.join("cut.dwg");
@@ -110,7 +110,8 @@ fn a_hostile_file_alone_is_refused_by_the_child_with_a_message() -> Result<(), S
     let junk = dir.join("junk.dwg");
     std::fs::write(&junk, vec![0xff_u8; 4096]).map_err(|e| e.to_string())?;
     let refusal = bimcraft_dwg::in_child(exe, &junk, TIME).err().ok_or("junk was read as a drawing")?;
-    assert!(!refusal.trim().is_empty());
+    // Only the child's own check says this (a program that never answered as the child gives a timeout or an exit status instead).
+    assert!(refusal.contains("isn't a DWG file"), "{refusal}");
     assert!(bimcraft_dwg::in_child(exe, &dir.join("missing.dwg"), TIME).is_err());
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())

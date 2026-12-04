@@ -92,6 +92,19 @@ dbg_macro = "warn"
 [profile.dev.package.bimcraft-core]
 opt-level = 2
 
+# The readers, as in the root workspace: the Revit reader inflates and scans tens of megabytes per file, and DWG files are decoded bit by
+# bit, so the tests that read a real file (and the debug child binary of tests/dwg_child.rs) are not left at opt-level 0.
+[profile.dev.package.bimcraft-rvt]
+opt-level = 2
+[profile.dev.package.acadrust]
+opt-level = 2
+[profile.dev.package.miniz_oxide]
+opt-level = 2
+[profile.dev.package.memchr]
+opt-level = 2
+[profile.dev.package.cfb]
+opt-level = 2
+
 # What the CI measurement runs (docs/areas/rune-ui.md): release, with line tables for a backtrace.
 [profile.release]
 debug = "line-tables-only"

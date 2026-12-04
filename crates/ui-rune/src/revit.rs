@@ -24,7 +24,7 @@ pub type Importer = Arc<dyn Fn(&Path) -> Result<Imported, String> + Send + Sync>
 #[cfg(feature = "rvt")]
 pub fn reader() -> Option<Importer> {
     Some(Arc::new(|path: &Path| {
-        let stem = path.file_stem().map_or_else(|| "Project".into(), |s| s.to_string_lossy().into_owned());
+        let stem = path.file_stem().map_or_else(|| bimcraft_i18n::ui_msg!("Project").into(), |s| s.to_string_lossy().into_owned());
         bimcraft_rvt::import_path(path, &stem)
     }))
 }

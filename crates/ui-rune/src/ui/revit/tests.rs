@@ -38,7 +38,9 @@ fn gated(skipped: &'static [&'static str]) -> (mpsc::Sender<()>, Importer) {
     let (open, gate) = mpsc::channel::<()>();
     let gate = Mutex::new(gate);
     let reader: Importer = Arc::new(move |_: &Path| {
-        let _ = gate.lock().map(|g| g.recv());
+        if let Ok(g) = gate.lock() {
+            let _ = g.recv();
+        }
         Ok(imported(skipped))
     });
     (open, reader)
