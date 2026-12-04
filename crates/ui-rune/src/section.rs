@@ -54,6 +54,9 @@ pub struct Cut {
     pub followed: (f32, f32),
     /// The element under the pointer, tinted in the picture.
     pub lit: Option<Id>,
+    /// The end of a level's line a grip holds (the level, and whether it is the far one), and the point along the line it is dragged to.
+    pub level_hold: Option<(Id, bool)>,
+    pub level_now: Option<f64>,
     /// Where Move began in the drawing plane (along the section's line, up), once its first point is picked.
     pub base: Option<(f64, f64)>,
     /// What the others of a Co-Work session have selected or just changed, tinted in each one's colour.
@@ -86,6 +89,8 @@ impl Cut {
             cursor: None,
             followed: (0.0, 0.0),
             lit: None,
+            level_hold: None,
+            level_now: None,
             base: None,
             theirs: Vec::new(),
             worker: None,

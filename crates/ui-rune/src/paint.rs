@@ -15,14 +15,18 @@ mod boxframe;
 mod cowork;
 mod dims;
 mod handles;
+mod levelends;
 mod preview;
 mod snap;
+mod viewgrips;
 pub use boxframe::{handle_squares, section_box as section_box_frame};
 pub use cowork::{eyes as cowork_eyes, pointers as cowork_pointers};
 pub use dims::{Placed, lines as dimension_lines, place as place_dimension};
 pub use handles::handles;
+pub use levelends::level_grips;
 pub use preview::ghost;
 pub use snap::over;
+pub use viewgrips::extent as view_extent;
 
 /// The most strokes one dashed line may split into: a hostile pattern (a dash of a millionth of a point) draws a line, not a hang.
 const MAX_DASHES: usize = 20_000;

@@ -293,7 +293,7 @@ now), and a drag of a square moves that face along its axis (`Camera::along`, `m
 `section_box`). *Handles:* the wall or column selected alone has its handles (`handles::of`): a wall's two ends and its top and base, a column's place, top and base; a drag moves an end
 over the plane of its height (to 10 mm), a top or base up or down its plumb line landing on a level within reach (`handles::settled`), the element drawn as it would stand
 (`handles::preview`), and `handles::command` runs when it is let go (`move` or `modify`). Esc, or a cancelled press, lets a held grip go. Not here: Linked 3D View, the faces typed
-in Properties, the snaps a plan lends a dragged end, the level and window grips (the core has no handles for them), the ViewCube. The cut while a face is dragged and fly mode are round 5's.
+in Properties, the snaps a plan lends a dragged end, the level and window grips (in a 3D view the core has no handles for them; sections and plans have them, section 13), the ViewCube. The cut while a face is dragged and fly mode are round 5's.
 
 **Schedules.** Every column header sorts (`rune_kit::Table`'s sortable columns): the grid is made again as the core lists it and ordered by that column, numbers by their value and the
 rest by their text without regard to case, the rows that tie in the core's order, the sort kept while the model changes and let go when another schedule is shown. A row keeps the id it
@@ -407,9 +407,41 @@ with the project, and here the join guard counts the steps that are not named Ca
 old project's state was forgotten. **With a dialog open,** shortcuts and Escape do not reach the plan or the 3D grips, which is what egui does (`keys_taken`: the window's shortcuts wait, Escape is the
 dialog's); a test pins it, and nothing was changed.
 
-**Not done:** the level and window grips. In a section egui draws the selected level's two ends (`render::level_ends`, a whole-model `SectionWork` the worker result carries) and a drag moves its elevation
-(`modify` with `elevation`); the core has both, so it is this window's to build: the section thread's frame would carry the ends, the canvas would draw and hit them, and a release would run one `modify`.
-A window has no handles in the core (`handles::of` is for walls and columns), and sliding a window on its wall is `move` along it. Neither was begun. Still left from section 9 and 10: Linked 3D View, the faces of
+**Not done in round 6:** the level and window grips, which round 7 built (section 13: egui's level grips set the level's extent, not its elevation, and its window grips are the plan's drag of the selection).
+Still left from section 9 and 10 (section 13 says what round 7 did of it): Linked 3D View, the faces of
 the section box typed in Properties, the snaps a plan lends a dragged end, the ViewCube, Dimension, Detail Line and Trim of a section's drawing tools (Rune's palette has neither of the first two), Unhide Elements and
 Category, Override Graphics by Element, Graphic Display Options and Thin Lines, a pointer lock in Fly Mode, and the Compositor pass and docking, which wait for a measurement run.
 
+
+## 13. Round 7: the level grips, the drag of the selection, the section and elevation grips (`app/section_levels.rs`, `paint/levelends.rs`, `dragmove.rs`, `app/dragmove.rs`, `viewgrips.rs`, `app/viewgrips.rs`, `paint/viewgrips.rs`)
+
+**What egui's grips are.** Reading egui (`canvas.rs`) before building corrected the round 6 note: its **level grips** are two squares at the ends of the selected level's line in a section or an elevation, and a drag
+sets the level's *extent* (`modify` with `extent`, from `Model::level_extent_along`), not its elevation. Its **window grips** are not grips: with Modify, a drag from an element moves the whole selection, and a lone
+door or window slides to the middle of its stretch of wall when it comes within 10 points of it (`Model::centred`).
+
+**Level grips** (`app/section_levels.rs`, `paint/levelends.rs`; the frame the section's thread makes carries `levels`, `SectionOverlay::levels`, so nothing is built on the interface's thread). A level selected alone, no tool in
+hand, in a section shows a square at each end of its line at its height; a press within 8 points takes an end, the end follows the pointer along the line to 10 mm (the grips never come closer than 100 mm), the line as it
+would stand shows while it is held, and the release runs one `modify` with the extent (a press that hardly moved sets nothing; Escape, or a cancelled press, lets go with the level as it was). The press is the grip's
+before it is a click or a box (`ui/section.rs`).
+
+**The drag of the selection** (`dragmove.rs` pure, `app/dragmove.rs`; `App::moving`). With nothing in hand, a press that lands on an element is the selection's drag once it goes past a click: the element is taken into the
+selection when it was not in it (the selection it replaced is kept), the plan shows the selection's own lines where they would stand (the `plan-moved` layer, moved by what the drag comes to), and the release runs one `move`
+(`ids`, `by` to 10 mm). A lone door or window slides to the middle of its stretch of wall near it; a dimension's line moves only square to itself; an elevation taken alone goes by its mark (`end: mark`). A press that never goes
+past a click is a click, a drag that comes back to where it began is one too (the selection is put back for the click to pick from), and Escape gives it up with the selection as it was. A drag from empty floor is the box
+it always was, and a tool in hand or Zoom In Region takes the press as before. The ghost is a pure translation: a wall joined to others slides its ends along them when `move` runs, so the result can differ from the ghost at the ends. Not here from egui's `dragged`: the Project Base Point and the Survey Point, which egui moves through `coordinates` when one is selected
+(Rune's plan does not select them), and the ghost of an elevation turned round past the line it looks at (it shows moved, not turned).
+
+**The grips of a section or an elevation in the plan** (`viewgrips.rs` pure, `app/viewgrips.rs`, `paint/viewgrips.rs`; `Tooling::view_grip`). Selected alone with no tool in hand, the view shows its extent as Revit does (the line
+it starts at dashed, with a far clip the line it sees as far as and the sides, a round grip at each end of the line while it is cropped, a pair of arrows on the far clip) and a press takes a part: a grip within 9 points, or an
+elevation's line anywhere along it and 18 points off its mark. The drag shows the view as the core's `elevation::dragged` leaves it, and the release runs `move` with `end` the part's name (`line`, `start`, `end`, `far`).
+They share the wall grips' door (`App::grip_down`, `grip_move` and `grip_up` hand over when a view's part is held), so the plan's handlers did not change.
+
+**Linked 3D View, found and not built.** In egui (`section_box.rs`, `footer.rs`) it is the 3D view floating over the plan's corner and cut, as Temporary Hide/Isolate is, by a `section_box` set on the *copy* of the model it draws
+(the plan's level from its view range's bottom to its top, across what the plan shows), set when the hand rests. The copy is the part this window already has (`App::tempview_model`, a `section_box` on it is the same kind of
+change), and what is missing is a second view on screen: a 3D picture with its own `Orbit` and thread beside or over the plan, which is docking, or a floating pane, and the measurement plan of section 9 says it is measured before
+it is built (a wrapper round the plan doubled the wheel's cost). It is left until that run.
+
+**Left from egui's views, found and not built:** the grips of a crop region and a callout (`crop_grips`, `callout_grips`: `modify` with `crop`, `move` of a callout), of a stair's path, a spot elevation, a placed image and a
+shape's points (`stair_grip_drag`, `spot_grip_drag`, `image_grip_drag`, `shape_grip_drag`), each its own piece with its own preview; Tab through what lies under the pointer in a section; Previous Pan/Zoom over a section, a
+sheet and a 3D view (the plan has it); the coordinates in the status bar over a section; Dimension, Detail Line and Trim in a section; Unhide Elements and Category, Override Graphics by Element, Graphic Display Options and Thin
+Lines (the shortcuts' lane); the ViewCube; a pointer lock in Fly Mode; the Compositor pass and docking.

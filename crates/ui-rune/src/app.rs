@@ -44,6 +44,7 @@ mod orbit_handles;
 mod paper;
 mod schedule;
 mod section;
+mod section_levels;
 pub mod settings;
 pub mod start;
 mod tempview;
@@ -197,6 +198,8 @@ pub struct App {
     pub rubber: Option<Rubber>,
     /// Zoom In Region is armed: the next box dragged out over the plan is zoomed to, and selects nothing.
     pub region: bool,
+    /// The press on an element, with nothing in hand, that is the selection's drag once it goes past a click (`app/dragmove.rs`).
+    pub moving: Option<dragmove::Moving>,
     /// How the plan was looked at before each zoom command (not the wheel or a pan), the newest last: what Previous Pan/Zoom goes back to.
     history: Vec<Camera>,
     /// The tool picked in the Tools palette, by its id in `tools::TOOLS`.
@@ -294,6 +297,7 @@ impl App {
             cycle: 0,
             rubber: None,
             region: false,
+            moving: None,
             history: Vec::new(),
             tool: None,
             snapper: Snapper::default(),
@@ -489,9 +493,13 @@ impl App {
         true
     }
 
-    /// Escape: disarms Zoom In Region, else closes the palette's open list, else gives up the points picked, else puts down the tool in hand, else clears the selection. False
+    /// Escape: gives up a drag of the selection or a level's grip held, else disarms Zoom In Region, else closes the palette's open list, else gives up the points picked, else puts down the tool in hand, else clears the selection. False
     /// when there was nothing to do.
     pub fn escape(&mut self) -> bool {
+        // A drag of the selection is given up first, the selection as it was.
+        if self.drag_move_cancel() {
+            return true;
+        }
         if std::mem::take(&mut self.region) {
             return true;
         }
@@ -503,8 +511,8 @@ impl App {
         if self.orbit_grip_cancel() {
             return true;
         }
-        // Move begun in a section gives its first point back.
-        if self.cut.base.take().is_some() {
+        // Move begun in a section gives its first point back, and a level's grip that is held is let go, the level as it was.
+        if self.cut.base.take().is_some() || self.section_level_cancel() {
             return true;
         }
         // What is typed is given up first.
@@ -676,6 +684,10 @@ impl App {
         if ![from.0, from.1, to.0, to.1].iter().all(|v| v.is_finite()) {
             return;
         }
+        // A press that landed on an element is the selection's drag, not a box.
+        if self.drag_move_sweep(from, to) {
+            return;
+        }
         if self.region {
             // A region has no crossing: the box is drawn as a window whichever way it is dragged.
             if (to.0 - from.0).hypot(to.1 - from.1) > CLICK {
@@ -695,6 +707,8 @@ impl App {
     /// The press that was dragging a box is given up (Escape, or the pointer taken away): nothing is selected.
     pub fn cancel_press(&mut self) {
         self.rubber = None;
+        self.drag_move_cancel();
+        self.moving = None;
     }
 
     /// The press that began at `from` ended at `to`: a click if it hardly moved, which picks; else the box it dragged out takes what
@@ -702,9 +716,13 @@ impl App {
     pub fn release(&mut self, from: (f32, f32), to: (f32, f32), how: How) {
         let band = self.rubber.take();
         if ![from.0, from.1, to.0, to.1].iter().all(|v| v.is_finite()) {
+            self.moving = None;
             return;
         }
         self.settle_view();
+        if self.drag_move_release(from, to) {
+            return;
+        }
         if self.region {
             // A click leaves it armed; a box zooms to what it holds.
             if band.is_some() {
@@ -871,6 +889,7 @@ impl App {
 }
 
 mod actions;
+mod dragmove;
 mod grips;
 mod menu;
 mod options;
@@ -882,6 +901,7 @@ pub use options::Bar;
 pub use properties::Palette;
 mod tempdim;
 mod tooling;
+mod viewgrips;
 
 #[cfg(test)]
 mod tests;

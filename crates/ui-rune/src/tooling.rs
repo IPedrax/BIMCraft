@@ -175,6 +175,8 @@ pub struct Tooling {
     pub menu: Option<(f32, f32)>,
     /// The end of the selected element being dragged by its grip (`grips.rs`).
     pub grip: Option<crate::grips::Grip>,
+    /// The part of the section or elevation selected alone being dragged by its grip (`viewgrips.rs`).
+    pub view_grip: Option<crate::viewgrips::Held>,
     /// The way the line before ran where a Tangent End Arc starts (`tangent_at`), as of the last click; the arc's ghost leaves along it.
     pub tangent: Option<P2>,
 }

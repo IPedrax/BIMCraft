@@ -61,6 +61,12 @@ pub fn view(s: &App) -> El {
         }
         _ => layer("section-move", Shape::new()),
     };
+    // The level selected alone has a grip at each end of its line.
+    let level_grips = s.section_level_grips().map(|g| {
+        let view = cut.camera.view(cut.size.0, cut.size.1);
+        let ends = [view.px(P2(g.ends.0, g.z)), view.px(P2(g.ends.1, g.z))];
+        layer("section-level-grips", paint::level_grips(ends, g.held.is_some(), &pal).shape)
+    });
     // What the picture is waiting for, or why it could not be made.
     let note = match (&cut.error, frame) {
         (Some(why), _) => Some(why.clone()),
@@ -92,18 +98,34 @@ pub fn view(s: &App) -> El {
             match (tx.button(), d.phase) {
                 (PointerButton::Middle, Phase::Move) => s.section_pan(d.dx, d.dy),
                 (PointerButton::Middle, Phase::Up) => {}
+                // A press on a grip of the level selected alone is the grip's: its end follows the pointer along the line.
+                (PointerButton::Primary, Phase::Down) => {
+                    if !s.section_level_press(from) {
+                        s.section_grab();
+                    }
+                }
                 (_, Phase::Down) => s.section_grab(),
-                (_, Phase::Move) => s.section_sweep(from, to),
-                (_, Phase::Up) if d.cancelled() => s.cancel_press(),
+                (_, Phase::Move) => {
+                    if !s.section_level_drag(to) {
+                        s.section_sweep(from, to);
+                    }
+                }
+                (_, Phase::Up) if d.cancelled() => {
+                    s.section_level_cancel();
+                    s.cancel_press();
+                }
                 (_, Phase::Up) => {
                     let m = tx.mods();
-                    s.section_release(from, to, How::of(m.shift, m.cmd));
+                    if !s.section_level_release(from, to) {
+                        s.section_release(from, to, How::of(m.shift, m.cmd));
+                    }
                 }
             }
         })
         .child(world)
         .child(band)
         .child(moving)
+        .children(level_grips)
         .children(super::cowork::pointers(s, |p| cut.camera.view(cut.size.0, cut.size.1).px(p)))
         .children(note.map(|n| {
             text(n).key("section-note").font(type_::BODY).color(paint::ink(Rgb(70, 70, 70), false)).inert().pin(

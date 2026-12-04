@@ -16,6 +16,7 @@ pub mod clip;
 pub mod context;
 pub mod cowork;
 pub mod discipline;
+pub mod dragmove;
 pub mod family;
 pub mod finder;
 pub mod forms;
@@ -50,6 +51,7 @@ pub mod tooling;
 pub mod tools;
 pub mod typeprops;
 pub mod ui;
+pub mod viewgrips;
 pub mod views;
 pub mod worker;
 
