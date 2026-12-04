@@ -158,16 +158,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The XKB, X11 and Wayland headers Rune's window builds against (the GL ones are for the tests of the root workspace, which
-      # still compile egui), and libxkbcommon-x11, which the window's tests load; the tools that check the desktop entry and the
-      # AppStream metadata, and write the AppImage's .zsync; nfpm for the deb and rpm.
+      # The XKB, X11 and Wayland headers Rune's window builds against, and libxkbcommon-x11, which the window's tests load; the tools
+      # that check the desktop entry and the AppStream metadata, and write the AppImage's .zsync; nfpm for the deb and rpm.
       # Ubuntu's archive can hang a download for the job's six hours; a slow mirror has taken 17 minutes.
       - name: Tools
         timeout-minutes: 30
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libx11-dev \
-            libxrandr-dev libxi-dev libgl1-mesa-dev desktop-file-utils appstream zsync
+            libxrandr-dev libxi-dev desktop-file-utils appstream zsync
           packaging/linux/install-nfpm.sh ${{ matrix.deb }}
 
       # The root workspace's compiler (the tests, bimcraft-cli) and the one crates/ui-rune pins, which the app is built with.

@@ -2,7 +2,7 @@
 # What a UI costs on a machine with no graphics card, the way a person would use it: start it under Xvfb on software Vulkan
 # (lavapipe), let it settle, read the process's CPU time over an idle stretch, then over a stretch of the pointer moving over the
 # plan (xdotool, about 50 moves a second), then over the wheel zooming it in and out, then over a drag that pans it (the middle button,
-# which egui and, since stage 3's selection slice, Rune pan with; PAN_BUTTON=1 is the left, which Rune panned with before), and keep a
+# which Rune pans with since stage 3's selection slice; PAN_BUTTON=1 is the left, which it panned with before), and keep a
 # screenshot. docs/areas/rune-ui.md has the numbers and what they leave out.
 #
 # usage: ci/measure-ui.sh NAME OUTDIR -- COMMAND [ARGS...]      (DISPLAY names a running X server; IDLE seconds, MOVES moves)
@@ -24,7 +24,7 @@ HOME="$home" XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_CACHE
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 
-# The window: found by its process, else by its title, and put at the top left at a size both UIs share.
+# The window: found by its process, else by its title, and put at the top left at a fixed size.
 win=""
 for _ in $(seq 1 240); do
     win=$(xdotool search --onlyvisible --pid "$pid" 2>/dev/null | tail -1 || true)
