@@ -744,10 +744,12 @@ other_files(
         "curtain_part",
         ui_msg!("Curtain Part"),
         &[],
-        "{wall, part: panel|vertical|horizontal|corner, column, row | parts: [{part, column, row}, …], type: name|null | reset: true} \
+        "{wall, part: panel|vertical|horizontal|corner|edge, column, row | parts: [{part, column, row}, …], type: name|null | reset: true} \
          gives one part of a curtain wall, or several in one step, another type, or with null none at all, or with `reset` what its \
          pattern says. A `corner` is the corner mullion at the wall's start (column 0) or end (1), row 0, on the wall that holds it; \
-         with none, the walls take their borders there. `curtain_parts` lists where they are. Returns the edit's `id`",
+         with none, the walls take their borders there. An `edge` is the border mullion along an edge of a wall with a profile or an \
+         attached top or base: column its ring (0 the outline, then each hole), row the edge from the ring's first point. \
+         `curtain_parts` lists where they are. Returns the edit's `id`",
         curtain_part,
     ),
     edit(

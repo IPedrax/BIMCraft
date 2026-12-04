@@ -39,6 +39,11 @@ pub(crate) struct CurtainEditor {
     columns: Vec<String>,
     rows: Vec<String>,
     smallest: String,
+    /// How far each row's columns shift on from the row below's, and each column's rows up from the one before's, as typed.
+    row_offset: String,
+    column_offset: String,
+    /// How far the whole pattern is turned, degrees, as typed.
+    angle: String,
     selected: Vec<Piece>,
     error: Option<String>,
 }
@@ -78,6 +83,9 @@ impl CurtainEditor {
             columns: typed(&l.columns),
             rows: typed(&l.rows),
             smallest: m.field(l.min_panel),
+            row_offset: m.field(l.row_offset),
+            column_offset: m.field(l.column_offset),
+            angle: format!("{}", l.angle),
             l,
             selected: Vec::new(),
             error: None,
@@ -137,6 +145,10 @@ impl CurtainEditor {
         read(&self.columns, &mut self.l.columns.segments)?;
         read(&self.rows, &mut self.l.rows.segments)?;
         self.l.min_panel = units.parse(&self.smallest).ok_or_else(|| tf("`{}` is not a length", &[&self.smallest]))?;
+        self.l.row_offset = units.parse(&self.row_offset).ok_or_else(|| tf("`{}` is not a length", &[&self.row_offset]))?;
+        self.l.column_offset = units.parse(&self.column_offset).ok_or_else(|| tf("`{}` is not a length", &[&self.column_offset]))?;
+        self.l.angle =
+            self.angle.trim().trim_end_matches('°').trim().parse::<f64>().map_err(|_| tf("`{}` is not an angle", &[&self.angle]))?;
         Ok(())
     }
 
@@ -535,7 +547,8 @@ fn grid_line(at: Address) -> (GridWay, i64) {
         Address::Cell { column, .. }
         | Address::Vertical { column, .. }
         | Address::Horizontal { column, .. }
-        | Address::Corner { column, .. } => (GridWay::Vertical, column),
+        | Address::Corner { column, .. }
+        | Address::Edge { column, .. } => (GridWay::Vertical, column),
     }
 }
 
@@ -567,6 +580,8 @@ impl BimApp {
             Address::Vertical { column, row } => (t("Vertical Mullion"), column, row, model.type_names("mullion")),
             Address::Horizontal { column, row } => (t("Horizontal Mullion"), column, row, model.type_names("mullion")),
             Address::Corner { column, row } => (t("Corner Mullion"), column, row, model.type_names("cornermullion")),
+            // A shaped wall's border: its ring and its edge, as `column` and `row`.
+            Address::Edge { column, row } => (t("Border Mullion"), column, row, model.type_names("mullion")),
             Address::VerticalGrid { .. } | Address::HorizontalGrid { .. } => return,
         };
         let picked = self.curtain_parts_picked().len();
@@ -932,6 +947,19 @@ impl BimApp {
                             ui.add(TextEdit::singleline(&mut d.smallest).desired_width(90.0)).labelled_by(name.id);
                             ui.label(model.units.name());
                         });
+                        // Staggered and turned: a brick bond with a row offset of half a module, diamonds turned 45°.
+                        ui.separator();
+                        for (label, text, unit) in [
+                            (msg!("Row Offset"), &mut d.row_offset, model.units.name()),
+                            (msg!("Column Offset"), &mut d.column_offset, model.units.name()),
+                            (msg!("Pattern Angle"), &mut d.angle, "°"),
+                        ] {
+                            ui.horizontal(|ui| {
+                                let name = ui.add_sized(vec2(130.0, 20.0), egui::Label::new(t(label)));
+                                ui.add(TextEdit::singleline(text).desired_width(90.0)).labelled_by(name.id);
+                                ui.label(unit);
+                            });
+                        }
                     });
                     ui.vertical(|ui| {
                         // What's typed shows as it's typed; what isn't a length yet waits, and OK says so.

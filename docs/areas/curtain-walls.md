@@ -202,6 +202,9 @@ be seen. Under the cursor, what Tab would go to next is marked in the darker blu
 - **Curtain Wall tool:** the Wall tool drawing the first curtain type, in the Build panel's list and the Tools palette (the ribbon has no
   width to spare); the Wall tool's Type Selector offers the same types. The Options Bar's Location Line is kept where it is a face.
 - **Type Properties:** a curtain wall type shows Layout [Edit…] and its thickness, which can't be typed. Duplicate keeps the pattern.
+- **Edit Profile** on one straight, upright curtain wall: its face sketched as a wall's is, with straight lines only, snapping to its
+  grid lines too; Attach Top/Base and Angle From Vertical in Properties work as they do on a wall. Tab picks a border mullion of a
+  shaped wall, which Properties names Border Mullion, column its ring and row its edge.
 - **Edit Pattern** (`crates/ui-egui/src/curtain.rs`): segments each way, fit, justification, borders, and one module to scale, on a
   sheet of the canvas's own ground with a short hint in it. Click a
   panel or a mullion, Shift to add to the selection, and pick its type, none or how it joins. Each piece is a widget named as tests
@@ -255,7 +258,37 @@ scene, a tilted copy on the graphics card, a tilted placement in IFC, and in a p
 
 Neither has corner mullions or mitred horizontals with its neighbour yet, nor walls in its cells (`check` refuses those).
 
+## Shaped: profile, and attached top and base
+
+A straight, upright curtain wall can have a profile as any wall can (`modify {id, profile}`, Edit Profile on the desktop), and its top
+or base attached to a roof or floor. Both make the same thing: the region of its face the grid fills (`Layout::region`, `region_of`),
+its profile (or its rectangle) less what lies over what its top is attached to or under what its base is, worked out by
+`walls::profile` as an attached wall's is, so the two combine. `curtain/shaped.rs` holds the geometry: a `Region` is an outline
+and holes in `[along, up]`.
+
+The rows are laid from the region's lowest point to its highest. Each edge of the region has a border mullion of its own,
+`Address::Edge { column: ring, row: edge }` (the outline is ring 0, each hole the next; edges counted from the ring's first point),
+its type the pattern's border on that side (left, right, bottom or top, by which way the edge faces: `border_of`), or set on its
+own with `curtain_part`, or none. The borders are mitred where edges meet, as a wall's layers are. Every other part is cut to what
+the region leaves inside the borders (`cut_to`, a planar arrangement of the part's rectangle and the region, `geom::faces`): a panel
+at a slope becomes a triangle or whatever shape is left, a hole through a cell leaves a panel with a hole, and a part the region
+misses is dropped. A part left square stays a box shared with its like; a cut one's `Shape::face` is its polygon, with `holes`, and
+its mesh is triangulated. Plans slice a cut part's mesh at the cut plane, and IFC gives each piece of a part its own GlobalId.
+
+A wall in a cell of a shaped wall takes its cell's rectangle, as it does in any curtain wall: a profile or attachment of a wall in a
+cell is refused (`Model::check`) and cleared when the panel is replaced. A shaped wall has no corner mullions with its neighbour.
+
+## Staggered and turned
+
+A pattern's `row_offset` shifts each row's columns on by that much from the row below's: half a module is a brick bond.
+`column_offset` shifts each column's rows up from the one before's, laid by transposing the pattern (`shaped::transposed`); a
+pattern can't have both. `angle` (degrees, within ±180) turns the whole pattern about the wall's start and base: 45° of a square
+module makes diamonds. Such a pattern (`CurtainLayout::is_free`) is laid in its own frame over the wall's region, turned back, and
+cut to the region with the same borders as a shaped wall (`free_layout`); each part's address is its place in the pattern's frame.
+A turned or staggered pattern can't be curved, and can't have grids added, segments removed or walls in its cells yet (`check`
+says so). On the desktop, Edit Pattern has Row Offset, Column Offset and Pattern Angle under Smallest Panel.
+
 ## What it can't be yet
 
-`curtain::check` refuses an attached top or base, a location line other than the exterior or interior face, a
-wall by face, a wall of over `MAX_CELLS` cells, and a door or window hosted directly in one.
+`curtain::check` refuses a location line other than the exterior or interior face, a wall by face, a wall of over `MAX_CELLS`
+cells, a door or window hosted directly in one, and a curved or slanted one attached to a roof or floor.

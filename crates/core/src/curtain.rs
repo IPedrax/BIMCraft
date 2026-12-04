@@ -2879,7 +2879,7 @@ impl CurtainLayout {
 /// A pattern from a `type` command's params: as a project holds it, with `panel` and `mullion` to fill what it leaves out
 /// (the project's first unless they're given; null for none).
 pub(crate) fn from_params(m: &Model, v: &Value) -> Result<CurtainLayout, String> {
-    let mut o = v.as_object().cloned().ok_or("`curtain` is {columns: {segments, fit?, justify?}, rows: {…}, panel?, mullion?, panels?, vertical?, horizontal?, borders?, continuous?, min_panel?, corner?, anchor_rows?}")?;
+    let mut o = v.as_object().cloned().ok_or("`curtain` is {columns: {segments, fit?, justify?}, rows: {…}, panel?, mullion?, panels?, vertical?, horizontal?, borders?, continuous?, min_panel?, corner?, anchor_rows?, row_offset?, column_offset?, angle?}")?;
     let name = |key: &str, category: &str, o: &mut serde_json::Map<String, Value>| match o.remove(key) {
         None => Ok(m.default_type(category).map(String::from)),
         Some(Value::Null) => Ok(None),
