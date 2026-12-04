@@ -488,15 +488,30 @@ impl BimApp {
                 Some(p) if self.browser_picked.len() > 1 => self.browser_picked.contains(&p),
                 _ => node.on,
             };
+            let row = ui.selectable_label(on, text);
+            let row_clicked = row.clicked();
             let r = if let Some(drag) = node.drag.clone() {
-                // A schedule: its row may be dragged to a sheet. The drag source leaves a plain press and
-                // release a click, so the row opens its view as it always did.
-                let id = egui::Id::new(("schedule-drag", path, &node.label));
-                ui.dnd_drag_source(id, drag, |ui| ui.selectable_label(on, text)).response
+                // A schedule: its row may be dragged to a sheet, while a plain press and release
+                // remains a click. The payload and the ghost are ours, so neither takes the click.
+                let id = ui.id().with(("schedule-drag", path, &node.label));
+                let r = ui.interact(row.rect, id, Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::Grab);
+                r.dnd_set_drag_payload(drag);
+                if ui.ctx().is_being_dragged(id)
+                    && let Some(pointer) = ui.ctx().pointer_interact_pos()
+                {
+                    let galley = ui.painter().layout_no_wrap(node.label.clone(), TextStyle::Body.resolve(ui.style()), pal().text);
+                    let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, id.with("ghost")));
+                    let pad = vec2(6.0, 3.0);
+                    let frame = Rect::from_min_size(pointer + vec2(12.0, 12.0), galley.size() + pad * 2.0);
+                    p.rect_filled(frame, 3.0, pal().surface);
+                    p.rect_stroke(frame, 3.0, Stroke::new(1.0, pal().accent), StrokeKind::Middle);
+                    p.galley(frame.min + pad, galley, pal().text);
+                }
+                r
             } else {
-                ui.selectable_label(on, text)
+                row
             };
-            if r.clicked() {
+            if row_clicked || r.clicked() {
                 let mods = ui.input(|i| i.modifiers);
                 *act = Some(match pick {
                     Some(p) if mods.command || mods.shift => Act::Choose(p, mods.shift, mods.command),
