@@ -11,16 +11,16 @@ msgstr ""
 msgid " Moved {}, {} mm to bring it near the origin."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2108
+#: crates/ui-egui/src/shortcuts.rs:2122
 msgid "\"{}\" is already assigned to \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1461
-#: crates/ui-egui/src/shortcuts.rs:1464
+#: crates/ui-egui/src/shortcuts.rs:1474
+#: crates/ui-egui/src/shortcuts.rs:1477
 msgid "\"{}\" is reserved by the application"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1427
+#: crates/ui-egui/src/shortcuts.rs:1440
 msgid "\"{}\" needs a modifier or a second key"
 msgstr ""
 
@@ -237,7 +237,7 @@ msgstr ""
 msgid "A chat is kept for each saved project, on this computer, beside settings.json (never in the project). A picture sent in it is not kept."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3675
+#: crates/ui-egui/src/shortcuts.rs:3698
 msgid "A chord such as Ctrl+D, or two keys such as WA. Esc cancels; Backspace clears."
 msgstr ""
 
@@ -353,7 +353,7 @@ msgstr ""
 msgid "A landing of the ramp is too short. Make it longer."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1467
+#: crates/ui-egui/src/shortcuts.rs:1480
 msgid "A letter or digit needs a modifier or a second key"
 msgstr ""
 
@@ -393,8 +393,8 @@ msgstr ""
 msgid "A model group of the walls, floors, doors, components and the like selected; the rest is left out"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1390
-#: crates/ui-egui/src/shortcuts.rs:1424
+#: crates/ui-egui/src/shortcuts.rs:1403
+#: crates/ui-egui/src/shortcuts.rs:1437
 msgid "A modifier alone is not a binding"
 msgstr ""
 
@@ -456,18 +456,18 @@ msgstr ""
 msgid "A plugin is a folder with plugin.json and its module; BIMCraft runs its functions in a sandbox, through commands."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2655
+#: crates/ui-egui/src/shortcuts.rs:2669
 msgid "A preset named “{}” already exists"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3205
+#: crates/ui-egui/src/shortcuts.rs:3228
 msgid "A preset named “{}” already exists. Replace it?"
 msgstr ""
 
 #: crates/ui-egui/src/presets.rs:237
-#: crates/ui-egui/src/shortcuts.rs:2590
-#: crates/ui-egui/src/shortcuts.rs:2607
-#: crates/ui-egui/src/shortcuts.rs:2642
+#: crates/ui-egui/src/shortcuts.rs:2604
+#: crates/ui-egui/src/shortcuts.rs:2621
+#: crates/ui-egui/src/shortcuts.rs:2656
 msgid "A preset needs a name, of at most 64 letters"
 msgstr ""
 
@@ -664,7 +664,7 @@ msgstr ""
 msgid "Acquire from {}"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3358
+#: crates/ui-egui/src/shortcuts.rs:3381
 msgid "Actions"
 msgstr ""
 
@@ -891,7 +891,7 @@ msgstr ""
 msgid "Add Wire Type"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3474
+#: crates/ui-egui/src/shortcuts.rs:3497
 msgid "Add a binding"
 msgstr ""
 
@@ -945,7 +945,7 @@ msgstr ""
 msgid "Add to Project"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3756
+#: crates/ui-egui/src/shortcuts.rs:3779
 msgid "Add to the current set"
 msgstr ""
 
@@ -1202,8 +1202,8 @@ msgstr ""
 msgid "All"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3061
-#: crates/ui-egui/src/shortcuts.rs:3063
+#: crates/ui-egui/src/shortcuts.rs:3084
+#: crates/ui-egui/src/shortcuts.rs:3086
 msgid "All categories"
 msgstr ""
 
@@ -1342,8 +1342,8 @@ msgstr ""
 msgid "An archive has its standard's version"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1359
-#: crates/ui-egui/src/shortcuts.rs:1366
+#: crates/ui-egui/src/shortcuts.rs:1372
+#: crates/ui-egui/src/shortcuts.rs:1379
 msgid "An empty binding"
 msgstr ""
 
@@ -1521,7 +1521,7 @@ msgstr ""
 msgid "Apply"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3531
+#: crates/ui-egui/src/shortcuts.rs:3554
 msgid "Apply Changes"
 msgstr ""
 
@@ -1530,7 +1530,7 @@ msgstr ""
 msgid "Apply Hide/Isolate to View"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3770
+#: crates/ui-egui/src/shortcuts.rs:3793
 msgid "Apply Import"
 msgstr ""
 
@@ -1538,7 +1538,7 @@ msgstr ""
 msgid "Apply Overrides"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3100
+#: crates/ui-egui/src/shortcuts.rs:3123
 msgid "Apply Preset"
 msgstr ""
 
@@ -1715,7 +1715,7 @@ msgstr ""
 msgid "Assign View Template"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3525
+#: crates/ui-egui/src/shortcuts.rs:3548
 msgid "Assigned {} of {}"
 msgstr ""
 
@@ -2049,7 +2049,7 @@ msgstr ""
 msgid "Based on the last completed export of each print set"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3152
+#: crates/ui-egui/src/shortcuts.rs:3175
 msgid "Based on: {}"
 msgstr ""
 
@@ -2361,11 +2361,11 @@ msgid "Building information modelling, open and free."
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3663
-#: crates/ui-egui/src/shortcuts.rs:3082
+#: crates/ui-egui/src/shortcuts.rs:3105
 msgid "Built-in"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2646
+#: crates/ui-egui/src/shortcuts.rs:2660
 msgid "Built-in presets cannot be renamed or deleted"
 msgstr ""
 
@@ -2588,15 +2588,15 @@ msgstr ""
 #: crates/ui-egui/src/reinforce.rs:558
 #: crates/ui-egui/src/scale.rs:136
 #: crates/ui-egui/src/scale.rs:197
-#: crates/ui-egui/src/shortcuts.rs:3157
-#: crates/ui-egui/src/shortcuts.rs:3184
-#: crates/ui-egui/src/shortcuts.rs:3197
-#: crates/ui-egui/src/shortcuts.rs:3210
-#: crates/ui-egui/src/shortcuts.rs:3266
-#: crates/ui-egui/src/shortcuts.rs:3534
-#: crates/ui-egui/src/shortcuts.rs:3706
-#: crates/ui-egui/src/shortcuts.rs:3712
-#: crates/ui-egui/src/shortcuts.rs:3798
+#: crates/ui-egui/src/shortcuts.rs:3180
+#: crates/ui-egui/src/shortcuts.rs:3207
+#: crates/ui-egui/src/shortcuts.rs:3220
+#: crates/ui-egui/src/shortcuts.rs:3233
+#: crates/ui-egui/src/shortcuts.rs:3289
+#: crates/ui-egui/src/shortcuts.rs:3557
+#: crates/ui-egui/src/shortcuts.rs:3729
+#: crates/ui-egui/src/shortcuts.rs:3735
+#: crates/ui-egui/src/shortcuts.rs:3821
 #: crates/ui-egui/src/standards.rs:334
 #: crates/ui-egui/src/templates.rs:749
 #: crates/ui-egui/src/titleblocks.rs:756
@@ -2711,7 +2711,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/selection.rs:200
 #: crates/ui-egui/src/objectstyles.rs:76
 #: crates/ui-egui/src/properties.rs:3758
-#: crates/ui-egui/src/shortcuts.rs:3325
+#: crates/ui-egui/src/shortcuts.rs:3348
 #: crates/ui-egui/src/standards.rs:193
 #: crates/ui-egui/src/steel.rs:331
 msgid "Category"
@@ -3983,7 +3983,7 @@ msgstr ""
 #: crates/ui-egui/src/revit.rs:261
 #: crates/ui-egui/src/script.rs:103
 #: crates/ui-egui/src/settings.rs:547
-#: crates/ui-egui/src/shortcuts.rs:3537
+#: crates/ui-egui/src/shortcuts.rs:3560
 #: crates/ui-egui/src/steel.rs:478
 #: crates/ui-egui/src/underlay.rs:467
 msgid "Close"
@@ -4174,7 +4174,7 @@ msgstr ""
 msgid "Coming in a later version"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3314
+#: crates/ui-egui/src/shortcuts.rs:3337
 msgid "Command"
 msgstr ""
 
@@ -4665,12 +4665,12 @@ msgstr ""
 msgid "Could not fit the 3D view: {}"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3249
+#: crates/ui-egui/src/shortcuts.rs:3272
 msgid "Could not open the file: {}"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3864
-#: crates/ui-egui/src/shortcuts.rs:3879
+#: crates/ui-egui/src/shortcuts.rs:3887
+#: crates/ui-egui/src/shortcuts.rs:3902
 msgid "Could not write the file: {}"
 msgstr ""
 
@@ -5318,7 +5318,7 @@ msgstr ""
 #: crates/ui-egui/src/phasing.rs:587
 #: crates/ui-egui/src/presets.rs:330
 #: crates/ui-egui/src/properties.rs:4063
-#: crates/ui-egui/src/shortcuts.rs:3194
+#: crates/ui-egui/src/shortcuts.rs:3217
 #: crates/ui-egui/src/templates.rs:477
 #: crates/ui-egui/src/titleblocks.rs:670
 msgid "Delete"
@@ -5366,7 +5366,7 @@ msgid "Delete Parameter"
 msgstr ""
 
 #: crates/ui-egui/src/reinforce.rs:482
-#: crates/ui-egui/src/shortcuts.rs:3123
+#: crates/ui-egui/src/shortcuts.rs:3146
 msgid "Delete Preset"
 msgstr ""
 
@@ -5427,7 +5427,7 @@ msgstr ""
 msgid "Delete the parameters no value, schedule, filter, tag or formula uses."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3192
+#: crates/ui-egui/src/shortcuts.rs:3215
 msgid "Delete the preset “{}”?"
 msgstr ""
 
@@ -5821,7 +5821,7 @@ msgstr ""
 
 #: crates/ui-egui/src/autosave.rs:307
 #: crates/ui-egui/src/classification.rs:766
-#: crates/ui-egui/src/shortcuts.rs:3277
+#: crates/ui-egui/src/shortcuts.rs:3300
 msgid "Discard"
 msgstr ""
 
@@ -5829,7 +5829,7 @@ msgstr ""
 msgid "Discard Changes"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3275
+#: crates/ui-egui/src/shortcuts.rs:3298
 msgid "Discard the changes made here?"
 msgstr ""
 
@@ -6997,7 +6997,7 @@ msgstr ""
 msgid "Exported {} to {}."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3861
+#: crates/ui-egui/src/shortcuts.rs:3884
 msgid "Exported."
 msgstr ""
 
@@ -7008,7 +7008,7 @@ msgstr ""
 #: crates/ui-egui/src/codes.rs:1031
 #: crates/ui-egui/src/export/mod.rs:365
 #: crates/ui-egui/src/lib.rs:5214
-#: crates/ui-egui/src/shortcuts.rs:3226
+#: crates/ui-egui/src/shortcuts.rs:3249
 #: crates/ui-egui/src/steel.rs:461
 msgid "Export…"
 msgstr ""
@@ -8425,7 +8425,7 @@ msgstr ""
 msgid "Held by Dimensions"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3229
+#: crates/ui-egui/src/shortcuts.rs:3252
 msgid "Help (Markdown)…"
 msgstr ""
 
@@ -8905,7 +8905,7 @@ msgstr ""
 msgid "Import units"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3748
+#: crates/ui-egui/src/shortcuts.rs:3771
 msgid "Import {}"
 msgstr ""
 
@@ -8940,7 +8940,7 @@ msgstr ""
 msgid "Imported {} assets, replaced {}, renamed {}, kept {} of the project's."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3790
+#: crates/ui-egui/src/shortcuts.rs:3813
 msgid "Imported {} bindings ({} skipped)."
 msgstr ""
 
@@ -8952,13 +8952,13 @@ msgstr ""
 msgid "Imported: {} made, {} changed."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3794
+#: crates/ui-egui/src/shortcuts.rs:3817
 msgid "Imported; the old profile is in {}."
 msgstr ""
 
 #: crates/ui-egui/src/asset_manager.rs:247
 #: crates/ui-egui/src/codes.rs:1029
-#: crates/ui-egui/src/shortcuts.rs:3223
+#: crates/ui-egui/src/shortcuts.rs:3246
 msgid "Import…"
 msgstr ""
 
@@ -9387,7 +9387,7 @@ msgstr ""
 msgid "Justification:"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3280
+#: crates/ui-egui/src/shortcuts.rs:3303
 msgid "Keep Editing"
 msgstr ""
 
@@ -9430,11 +9430,11 @@ msgstr ""
 msgid "Key"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3336
+#: crates/ui-egui/src/shortcuts.rs:3359
 msgid "Key combinations"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3046
+#: crates/ui-egui/src/shortcuts.rs:3069
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -9442,11 +9442,11 @@ msgstr ""
 msgid "Keyboard Shortcuts (KS): customize, edit, and load shortcut keys"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3078
+#: crates/ui-egui/src/shortcuts.rs:3101
 msgid "Keyboard presets"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2700
+#: crates/ui-egui/src/shortcuts.rs:2714
 msgid "Keyboard shortcuts applied."
 msgstr ""
 
@@ -10540,11 +10540,11 @@ msgstr ""
 msgid "Mark on hover (0.45 s)"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3876
+#: crates/ui-egui/src/shortcuts.rs:3899
 msgid "Markdown help written."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3849
+#: crates/ui-egui/src/shortcuts.rs:3872
 msgid "Markdown is a help file; use Help (Markdown)… to write it."
 msgstr ""
 
@@ -11348,7 +11348,7 @@ msgstr ""
 msgid "Multistorey"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3091
+#: crates/ui-egui/src/shortcuts.rs:3114
 msgid "My presets"
 msgstr ""
 
@@ -11608,7 +11608,7 @@ msgstr ""
 
 #: crates/ui-egui/src/printsets.rs:141
 #: crates/ui-egui/src/publisher.rs:606
-#: crates/ui-egui/src/shortcuts.rs:3136
+#: crates/ui-egui/src/shortcuts.rs:3159
 #: crates/ui-egui/src/typeprops.rs:101
 msgid "New name"
 msgstr ""
@@ -11932,15 +11932,15 @@ msgstr ""
 msgid "Not Loaded"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2072
+#: crates/ui-egui/src/shortcuts.rs:2086
 msgid "Not a binding: \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1364
+#: crates/ui-egui/src/shortcuts.rs:1377
 msgid "Not a key: \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2153
+#: crates/ui-egui/src/shortcuts.rs:2167
 msgid "Not a shortcuts file"
 msgstr ""
 
@@ -12435,7 +12435,7 @@ msgstr ""
 msgid "Open the project's building codes"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3245
+#: crates/ui-egui/src/shortcuts.rs:3268
 msgid "Open the saved file"
 msgstr ""
 
@@ -14076,7 +14076,7 @@ msgstr ""
 msgid "Preserve"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3136
+#: crates/ui-egui/src/shortcuts.rs:3159
 msgid "Preset name"
 msgstr ""
 
@@ -14084,19 +14084,19 @@ msgstr ""
 msgid "Preset name:"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2580
+#: crates/ui-egui/src/shortcuts.rs:2594
 msgid "Preset “{}” applied to the pending set."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2693
+#: crates/ui-egui/src/shortcuts.rs:2707
 msgid "Preset “{}” deleted."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2676
+#: crates/ui-egui/src/shortcuts.rs:2690
 msgid "Preset “{}” renamed."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2632
+#: crates/ui-egui/src/shortcuts.rs:2646
 msgid "Preset “{}” saved."
 msgstr ""
 
@@ -14117,7 +14117,7 @@ msgstr ""
 msgid "Presets"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3674
+#: crates/ui-egui/src/shortcuts.rs:3697
 msgid "Press a combination…"
 msgstr ""
 
@@ -14959,8 +14959,8 @@ msgstr ""
 msgid "Remove"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3304
-#: crates/ui-egui/src/shortcuts.rs:3497
+#: crates/ui-egui/src/shortcuts.rs:3327
+#: crates/ui-egui/src/shortcuts.rs:3520
 msgid "Remove All"
 msgstr ""
 
@@ -15099,7 +15099,7 @@ msgstr ""
 msgid "Rename Option"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3116
+#: crates/ui-egui/src/shortcuts.rs:3139
 msgid "Rename Preset…"
 msgstr ""
 
@@ -15154,9 +15154,9 @@ msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:823
 #: crates/ui-egui/src/parameters.rs:1480
-#: crates/ui-egui/src/shortcuts.rs:3181
-#: crates/ui-egui/src/shortcuts.rs:3207
-#: crates/ui-egui/src/shortcuts.rs:3698
+#: crates/ui-egui/src/shortcuts.rs:3204
+#: crates/ui-egui/src/shortcuts.rs:3230
+#: crates/ui-egui/src/shortcuts.rs:3721
 msgid "Replace"
 msgstr ""
 
@@ -15184,7 +15184,7 @@ msgstr ""
 msgid "Replace With Text:"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3755
+#: crates/ui-egui/src/shortcuts.rs:3778
 msgid "Replace everything"
 msgstr ""
 
@@ -15192,7 +15192,7 @@ msgstr ""
 msgid "Replace imported by same name"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3179
+#: crates/ui-egui/src/shortcuts.rs:3202
 msgid "Replace the set being edited with “{}”?"
 msgstr ""
 
@@ -15230,7 +15230,7 @@ msgstr ""
 msgid "Reservation"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2043
+#: crates/ui-egui/src/shortcuts.rs:2057
 msgid "Reserved key: \"{}\""
 msgstr ""
 
@@ -15239,9 +15239,9 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:1415
 #: crates/ui-egui/src/lineweights.rs:146
 #: crates/ui-egui/src/objectstyles.rs:99
-#: crates/ui-egui/src/shortcuts.rs:3259
-#: crates/ui-egui/src/shortcuts.rs:3304
-#: crates/ui-egui/src/shortcuts.rs:3494
+#: crates/ui-egui/src/shortcuts.rs:3282
+#: crates/ui-egui/src/shortcuts.rs:3327
+#: crates/ui-egui/src/shortcuts.rs:3517
 msgid "Reset"
 msgstr ""
 
@@ -15249,7 +15249,7 @@ msgstr ""
 msgid "Reset Accent"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3232
+#: crates/ui-egui/src/shortcuts.rs:3255
 msgid "Reset All"
 msgstr ""
 
@@ -15386,7 +15386,7 @@ msgstr ""
 msgid "Restore Down"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3257
+#: crates/ui-egui/src/shortcuts.rs:3280
 msgid "Return every action to the starting profile?"
 msgstr ""
 
@@ -15437,7 +15437,7 @@ msgstr ""
 msgid "Revision:"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3853
+#: crates/ui-egui/src/shortcuts.rs:3876
 msgid "Revit XML import is supported; export it from Revit."
 msgstr ""
 
@@ -15643,7 +15643,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:881
 #: crates/ui-egui/src/lib.rs:5419
-#: crates/ui-egui/src/shortcuts.rs:896
+#: crates/ui-egui/src/shortcuts.rs:900
 msgid "Room Separator"
 msgstr ""
 
@@ -15816,9 +15816,14 @@ msgstr ""
 msgid "Run"
 msgstr ""
 
+#: crates/ui-egui/src/shortcuts.rs:556
+msgid "Run PyAddin Script"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6117
 #: crates/ui-egui/src/pyaddins.rs:717
 #: crates/ui-egui/src/script.rs:70
+#: crates/ui-egui/src/shortcuts.rs:555
 msgid "Run Script"
 msgstr ""
 
@@ -15904,7 +15909,7 @@ msgstr ""
 msgid "Save Code"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3108
+#: crates/ui-egui/src/shortcuts.rs:3131
 msgid "Save Current as Preset…"
 msgstr ""
 
@@ -15935,7 +15940,7 @@ msgstr ""
 
 #: crates/ui-egui/src/presets.rs:349
 #: crates/ui-egui/src/reinforce.rs:480
-#: crates/ui-egui/src/shortcuts.rs:3156
+#: crates/ui-egui/src/shortcuts.rs:3179
 msgid "Save Preset"
 msgstr ""
 
@@ -16209,7 +16214,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/types_dialog.rs:205
 #: crates/ui-egui/src/printsets.rs:169
 #: crates/ui-egui/src/publisher.rs:884
-#: crates/ui-egui/src/shortcuts.rs:3054
+#: crates/ui-egui/src/shortcuts.rs:3077
 msgid "Search…"
 msgstr ""
 
@@ -16577,7 +16582,7 @@ msgid "Shaft"
 msgstr ""
 
 #: crates/core/src/commands.rs:620
-#: crates/ui-egui/src/shortcuts.rs:891
+#: crates/ui-egui/src/shortcuts.rs:895
 msgid "Shaft Opening"
 msgstr ""
 
@@ -17286,7 +17291,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:846
 #: crates/ui-egui/src/parameters.rs:1338
 #: crates/ui-egui/src/parameters.rs:1832
-#: crates/ui-egui/src/shortcuts.rs:3347
+#: crates/ui-egui/src/shortcuts.rs:3370
 msgid "Source"
 msgstr ""
 
@@ -18373,7 +18378,7 @@ msgid "That holds no JSON answer."
 msgstr ""
 
 #: crates/ui-egui/src/presets.rs:246
-#: crates/ui-egui/src/shortcuts.rs:2603
+#: crates/ui-egui/src/shortcuts.rs:2617
 msgid "That is as many presets as are kept: delete one first"
 msgstr ""
 
@@ -18385,7 +18390,7 @@ msgstr ""
 msgid "That is the reference: pick what moves onto it."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3822
+#: crates/ui-egui/src/shortcuts.rs:3845
 msgid "That is too big to be a shortcuts file."
 msgstr ""
 
@@ -18393,8 +18398,8 @@ msgstr ""
 msgid "That point of the work plane is too far off: click nearer the family, or turn the view."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2571
-#: crates/ui-egui/src/shortcuts.rs:2659
+#: crates/ui-egui/src/shortcuts.rs:2585
+#: crates/ui-egui/src/shortcuts.rs:2673
 msgid "That preset is no longer there"
 msgstr ""
 
@@ -18629,15 +18634,15 @@ msgstr ""
 msgid "The family {} you are loading is already in this project, defined differently. What would you like to do?"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3833
+#: crates/ui-egui/src/shortcuts.rs:3856
 msgid "The file has no usable bindings."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2112
+#: crates/ui-egui/src/shortcuts.rs:2126
 msgid "The file has too many bindings"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2016
+#: crates/ui-egui/src/shortcuts.rs:2030
 msgid "The file has too many lines"
 msgstr ""
 
@@ -18773,7 +18778,7 @@ msgstr ""
 msgid "The plugin's panel couldn't be shown: {}"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2613
+#: crates/ui-egui/src/shortcuts.rs:2627
 msgid "The presets hold as many bindings as are kept: delete one first"
 msgstr ""
 
@@ -19289,7 +19294,7 @@ msgstr ""
 msgid "This format has no settings."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3816
+#: crates/ui-egui/src/shortcuts.rs:3839
 msgid "This is a help file to read. Use .bks, .txt or .json to import."
 msgstr ""
 
@@ -19846,7 +19851,7 @@ msgstr ""
 msgid "Two {} are called {}."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3050
+#: crates/ui-egui/src/shortcuts.rs:3073
 msgid "Two- and three-key shortcuts are typed plainly, W then A for Wall. A combination runs only as it is assigned here: Ctrl+D does nothing until it is."
 msgstr ""
 
@@ -20014,7 +20019,7 @@ msgstr ""
 msgid "Underlay Settings"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2977
+#: crates/ui-egui/src/shortcuts.rs:3000
 msgid "Underlay Settings is for a plan, a section or an elevation"
 msgstr ""
 
@@ -20126,20 +20131,20 @@ msgstr ""
 msgid "Units Format"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2037
-#: crates/ui-egui/src/shortcuts.rs:2093
-#: crates/ui-egui/src/shortcuts.rs:2095
-#: crates/ui-egui/src/shortcuts.rs:2128
+#: crates/ui-egui/src/shortcuts.rs:2051
+#: crates/ui-egui/src/shortcuts.rs:2107
+#: crates/ui-egui/src/shortcuts.rs:2109
+#: crates/ui-egui/src/shortcuts.rs:2142
 msgid "Unknown action: \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1378
-#: crates/ui-egui/src/shortcuts.rs:1407
-#: crates/ui-egui/src/shortcuts.rs:1412
+#: crates/ui-egui/src/shortcuts.rs:1391
+#: crates/ui-egui/src/shortcuts.rs:1420
+#: crates/ui-egui/src/shortcuts.rs:1425
 msgid "Unknown key: \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1374
+#: crates/ui-egui/src/shortcuts.rs:1387
 msgid "Unknown modifier: \"{}\""
 msgstr ""
 
@@ -20352,7 +20357,7 @@ msgstr ""
 msgid "Version {}"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2057
+#: crates/ui-egui/src/shortcuts.rs:2071
 msgid "Version {} is not supported"
 msgstr ""
 
@@ -21484,7 +21489,7 @@ msgstr ""
 msgid "a whole number"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3130
+#: crates/ui-egui/src/shortcuts.rs:3153
 msgid "active"
 msgstr ""
 
@@ -21852,7 +21857,7 @@ msgstr ""
 msgid "mirrored"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3130
+#: crates/ui-egui/src/shortcuts.rs:3153
 msgid "modified"
 msgstr ""
 
@@ -22413,7 +22418,7 @@ msgstr ""
 msgid "{} bars in {} rows: {} of steel, {} kg."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3750
+#: crates/ui-egui/src/shortcuts.rs:3773
 msgid "{} bindings read; {} errors."
 msgstr ""
 
@@ -23191,15 +23196,15 @@ msgstr ""
 msgid "{}° to the Right"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3738
+#: crates/ui-egui/src/shortcuts.rs:3761
 msgid "“{}” assigned to “{}”."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2594
+#: crates/ui-egui/src/shortcuts.rs:2608
 msgid "“{}” is a built-in preset's name"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3692
+#: crates/ui-egui/src/shortcuts.rs:3715
 msgid "“{}” is already assigned to “{}”."
 msgstr ""
 
@@ -23275,7 +23280,7 @@ msgstr ""
 msgid "• changed in this project"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3767
+#: crates/ui-egui/src/shortcuts.rs:3790
 msgid "…and {} more"
 msgstr ""
 

@@ -68,7 +68,8 @@ right-click: Show in Player, Remove Button.
 The **Script Automation** palette docks on the right the first time it opens (it starts closed, and a settings file from before
 it keeps it closed): a search, and a row for each script, its ▶ running it with its form's values (■ stops it). A row opens to
 its description, its form, Advanced Settings (Make Button: a ribbon button of the form's values, in the panel named; Edit;
-Delete Script; where the file is), Run Script (RS runs the open one; with none open it shows the palette), and the last
+Delete Script; where the file is), Run Script (runs the open one; with none open it shows the palette; its action is Run
+PyAddin Script, without a starting shortcut, and `RS` opens Manage > Macros > Run Script), and the last
 run's log and result. The status bar says how a run ended. Revit has no PyAddins, so the letters are free ones: Revit's RL
 (Reload Latest) and SX (Snap to Points) stay unbound.
 
