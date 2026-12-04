@@ -1,11 +1,13 @@
 # The Rune UI
 
-BIMCraft's desktop is egui today (`crates/ui-egui`: 317 files, 172,000 lines with its tests, 253 of the files naming egui, `BimApp` in
-`lib.rs` the hub). `crates/ui-rune` is the start of the same app drawn by [Rune](https://github.com/anomalyco/rune), a pre-release
-native Rust UI framework, on the branch `IPedrax-Test/Rune-GUI`. **The egui app stays the shipped UI until Rune reaches parity**, and
-`crates/ui-egui` is untouched by this work, so the pull requests that land there keep merging. The rule holds for both: every
-feature in both UIs, differing only visually; the BIMCraft and Rev profiles are one app with a shared look. Notes for working in the
-crate: [crates/ui-rune/CLAUDE.md](../../crates/ui-rune/CLAUDE.md).
+BIMCraft's desktop is `crates/ui-rune`, drawn by [Rune](https://github.com/anomalyco/rune), a pre-release native Rust UI framework,
+and it is the only one: the user ruled on 2026-12-04 that Rune is the default and only UI ("The ruling of 2026-12-04", the last section
+here), and the egui window (`crates/ui-egui`, 317 files and 172,000 lines with its tests, with `BimApp` in `lib.rs` as its hub, and the
+app `apps/bimcraft`) was removed from the tree that day. It is in git history, in the last commit before the one that deleted it. This
+file began as the plan to replace egui, and it keeps that plan's measurements and the dated paragraph of each round, so most lines
+below still name egui and the binary `bimcraft-rune` (the name until the ruling, `bimcraft` now): read them as what Rune was measured
+against and ported from. The BIMCraft and Rev profiles are one app with a shared look. Notes for working in the crate:
+[crates/ui-rune/CLAUDE.md](../../crates/ui-rune/CLAUDE.md).
 
 Why: egui is immediate mode and repaints the whole interface when the pointer moves, which pins a CPU on a machine with no graphics
 card (PR 628 measured 1.78 of 2 cores on a Windows VM on WARP). Rune keeps a retained tree and redraws what changed.
@@ -55,7 +57,9 @@ workspace would build one of the two UIs wrong.
 path, and nothing depends on it. Against the other option, a branch that drops egui: that one cannot merge to main while egui ships,
 and it forks every outside contribution to the UI. The cost of a workspace of its own is that `cargo test --workspace` does not reach
 it, so `.github/workflows/rune-ui.yml` runs fmt, clippy and tests on Linux, Windows and macOS (a path filter: this crate, the core,
-the i18n crate, the catalogs), and a second lockfile has to be kept (`cargo generate-lockfile` inside the folder).
+the i18n crate, the catalogs, the root `Cargo.toml`), and a second lockfile has to be kept (`cargo generate-lockfile` inside the folder).
+With egui gone (2026-12-04) the reason is gone too and joining the root workspace would work (one lock, the patch table in the root
+manifest, one toolchain pin and `rust-version`); it is not done, and the release jobs build this folder on its own with `--locked`.
 
 Checked: the manifest test (`only_the_desktop_app_can_reach_the_network`) reads every `crates/*/Cargo.toml` and passes with this one
 (no `ureq`, `rustls`, `reqwest` or `hyper` line, and no crate of the core, the apps or the CLI depends on this one). Beyond the test,
@@ -64,8 +68,8 @@ of the Rune graph: Rune brings no HTTP client. Licences: 484 of the packages are
 combinations; counted at the first pin); `r-efi` offers LGPL beside MIT and Apache-2.0. Rune's `ogg-audio` default feature is left off because it
 brings MPL-2.0 audio decoders on macOS and BIMCraft plays no sound, and so is `hunspell`, which brings `spellbook` (MPL-2.0; at the first pin Rune
 compiled it for the web only, at the second it is out of the lock), with `png` (the web's) and `wayland-csd-title`. `NOTICE` carries
-Rune's MIT notice and Inter's (OFL) with its text in `assets/fonts/inter/OFL.txt`; a package of a build with the Rune UI must carry that
-file as `fonts/inter/OFL.txt`, as it carries the Plex ones.
+Rune's MIT notice and Inter's (OFL) with its text in `assets/fonts/inter/OFL.txt`, and every package carries that file as
+`fonts/inter/OFL.txt`, as it carries the Plex ones (a test in `crates/update/tests/packaging_notices.rs` holds the scripts to it).
 
 Rune is pinned to revision `3c25119c6f618f3bf4f4e14584fffc564087eed5` of `dev` (2026-12-01; it was `80cfdbc1a` of 2026-11-24 until the bump of
 this date, which took 907 commits and 732 changelog entries and needed no change of the crate's `ui/` beyond `software.rs`, one CI cycle). It never
@@ -334,6 +338,10 @@ NSAccessibility, AT-SPI), the same family egui's `accesskit` feature uses, and `
 
 ## The modules, and the order
 
+This is the plan as it stood while egui shipped. Its parity rule and its five extractions "to main as a pull request that touches
+`crates/ui-egui` as little as it can" are overtaken: nothing waits for egui to adopt anything, and a piece that both windows needed now
+moves into the core only when it earns it.
+
 The target layout of `crates/ui-rune/src`, so the next hundred modules have a place and no file becomes the next `lib.rs`:
 
 ```
@@ -443,52 +451,61 @@ manifest test lists it among the desktop's. Round 5 ported them (see "Round 5 me
 
 **Round 6 merged (2026-12-01).** Three branches, each green alone on three systems and each a fast-forward of Rune-GUI 3c4c8b7be, joined on a throwaway branch (`IPedrax-Test/Rune-GUI-merge-r6`) before Rune-GUI took them: the dialogs (drawn cells: the Coordinates dial and world map and the Fill Patterns preview; grid snapping in Manage Snaps; Building Codes' rule forms; Restart and install asking to save first; files dropped on the Assistant's panel), the properties (the palette's rows from the project's data, the curtain module drawn, previews of runs and components, Reinforce keeping what was typed for the next host of its kind, a dialog that does not outlive its project) and the views (the shared AI chat joined to Co-Work; the ways around the funnel, a script's requests and the Assistant's tools, relayed by the host's pump as egui does; the camera kept as a step named Camera that the join guard does not count; `open_path` through `exec`; shortcuts and Escape left to a dialog that is open, as egui does). The views and the dialogs joined clean and the properties met the dialogs in three files, all kept on both sides: `paint.rs` takes the documented `pub rgb8`, `ui/discipline.rs` both import lists, `dialog_tests.rs` both new tests. Scans of the combination (a method, field, variant, `mod` or `let` in `ui::poll` defined twice; a signature one branch changed that another calls) found nothing. Left, each in its area's doc: the level and window grips and Linked 3D View of the views; the properties' layers picture, floor slope presets, opening picker and sketch rows; the Coordinates map and Restart and install, which only state-level tests have exercised, never a real window. The Compositor pass and docking still wait for a measurement run.
 
-Before Rune becomes the default, one run on a machine with no graphics card must show it cheaper than egui on that machine with PR 628's
-join, on a big project (the tower sample), not only the sample house, and a person must have used it for a day of real work. Until
-then `bimcraft` stays egui, the Rune binary is `bimcraft-rune`, and packages do not carry it.
+## The ruling of 2026-12-04: Rune is the default and only UI
 
-## What the maintainer decides
+The plan above set three gates before Rune could become the default: a run on a machine with no graphics card that shows it cheaper than
+egui on a big project, a run on dansity's own Windows VM, and a person using it for a day of real work. On 2026-12-04 the user was asked
+how far to take the launch (Rune on main as an option, as the default, or the last round on its branch only) and ruled to finish
+what was left for Rune and make it the default and the only desktop UI on main that day, for Rune's launch. That is the go-on ruling of
+the gates, made by the maintainer.
 
-**Where stage 2 stands.** Done, with tests, on all three systems: the two profiles from one table, project sources, Open and Save through
-the system's dialogs (the feature builds on Windows and macOS), levels in a browser, editable Properties through `modify`, and the
-measurements the gates asked for. Not done: `settings.json` and the window's remembered size, docking and tabs (`SplitView` and `TabStrip`
-are in the kit, nothing here uses them), views in the browser besides levels, and all five extractions into the core (a pull request each
-to main, the tool registry first). The gates: the **Windows** gate is met on a GitHub Windows runner (WARP), not on dansity's VM; the **dense
-chrome and big project** gate is met with a ribbon, a palette, a browser and the hundred-storey tower (1.2 million elements); the **upstream
-issue** was filed on 2026-11-24 as [anomalyco/rune#2068](https://github.com/anomalyco/rune/issues/2068) and closed on 2026-11-25, answered by `App::cpu_first`
-(#2099), a Windows rule for WARP (#2130) and a Linux one for lavapipe and llvmpipe (#2150), which the pin of 2026-12-01 holds; measured
-on the runners, the default path now costs what the CPU path costs ("The default path after the bump").
+**Measured before the ruling.** The no-card run, on GitHub's Linux and Windows runners (WARP), against egui with PR 628's join, on the
+sample house, the three-storey tower and the hundred-storey tower (1.2 million elements); a chrome as dense as egui's (ribbon, palette,
+browser, hundred-storey tower); and the upstream issue ([anomalyco/rune#2068](https://github.com/anomalyco/rune/issues/2068), filed
+2026-11-24, closed 2026-11-25 by `App::cpu_first` and the software-adapter rules, which the pin of 2026-12-01 holds). On those runners
+the default path costs what the CPU painter costs ("The default path after the bump").
 
-1. **Go on to stage 3, or stop and take Iced?** The gates ran. With no card, Rune's CPU renderer costs a tenth to a fifteenth of
-   egui's CPU when the pointer moves over the plan on Linux, and a twenty-fifth to a thirty-fifth on a Windows runner (WARP), where egui
-   with PR 628's join is still at 3.2 cores; on a three-storey tower the lead narrows to a half (Linux, against the join) or a third
-   (Windows). At the first pin Rune's default path took a software GPU and was as expensive as egui on lavapipe and 2.7 times cheaper on WARP; at
-   the pin of 2026-12-01 it stays on the CPU renderer by itself on both, and costs what the CPU renderer costs (4.4 to 4.8 ms a move on the
-   house on lavapipe, 2 to 6 on WARP, 16 and 27 on the ten-storey tower and 15.6 and 26 on the hundred-storey one; Linux memory is 215 MB against 104 on the house). The case
-   for Rune is one feature, the CPU renderer, that is a few days old (Windows 2026-11-12, Linux 2026-11-24), unreleased, and now the default on
-   a machine with no card, asked for by `--software` or `App::cpu_first`. My recommendation is **to go on, with what is left of the gates**: a run of
-   `bimcraft-rune` (no flag) on dansity's own VM (the binary is the artifact `bimcraft-rune-windows` of the latest `rune-ui.yml` run); the
-   hundred-storey tower is measured and the answer upstream is in. If one fails, the fallback is Iced (0.14, tiny-skia, incremental
-   rendering), not measured here.
-2. **A pre-release dependency with no API promise.** Rune is `0.0.1`, pinned to a revision of `dev`; it changes daily (more than 1,200
-   unreleased changelog entries), takes no pull requests, and one company writes it. A bump is one revision in five places and a rebuilt
-   lock, plus whatever its API changed; the crate keeps Rune out of `app.rs`, `camera.rs`, `paint.rs`, `props.rs`, `status.rs` and
-   `lang.rs` (the logic, tested without a window) so a bump touches `ui/` only. Is that risk acceptable for a front end that may one
-   day be the only one?
-3. **The issue at github.com/anomalyco/rune: answered.** Filed 2026-11-24 as [#2068](https://github.com/anomalyco/rune/issues/2068) (its body names no
-   project and links nothing of ours; it points at their #296 and #301, which are the same machine class), closed 2026-11-25 by #2099, #2130 and
-   #2150, 143 to 160 commits past the first pin; the maintainers answered within hours. What the second pin leaves to ask them, if the user wants it (nothing is posted): a Linux `Auto` window still
-   makes the lavapipe device in the background after the first frame, which holds about 110 MB on the house; the cost of a move is the same. Its first draft read: "Linux and Windows: choose the CPU
-   renderer from the app, and by default when the adapter is a software one. `RUNE_CPU_FIRST=only` keeps a window on `CpuPainter`, which
-   costs a tenth of the GPU path on lavapipe when the pointer moves over a 12,500-instance scene (4.5 ms against 46 ms of CPU a move,
-   Mesa lavapipe, Xvfb, 4 vCPUs). An app that forbids `unsafe` cannot set the variable; an `App` option, and a rule that treats lavapipe
-   and WARP (`DXGI_ADAPTER_FLAG_SOFTWARE`) as no GPU, would let a machine with no card draw on the CPU without a flag." Plus the question
-   whether `CpuPainter` is meant to be used for a whole session, and what it does not draw.
-4. **One workspace or two**, decided here and open to reversal: two (`crates/ui-rune` excluded from the root), at the cost that
-   `cargo test --workspace` does not reach it, a second `Cargo.lock`, and a workflow of its own. The alternative, a branch that drops
-   egui, cannot merge while egui ships.
-5. **The extractions.** The plan above moves five pieces into the core before Rune uses them (the tool registry first). Each is a
-   pull request to main that touches `crates/ui-egui` a little, among the 25 open ones. Who does them, and in what order relative to
-   the contributors' PRs, is the maintainer's call; stage 2 needs the registry and the form schemas before its ribbon and dialogs.
-6. **Packaging.** Nothing ships Rune yet and `bimcraft` stays egui. A package with the Rune UI needs `fonts/inter/OFL.txt` beside
-   `NOTICE`, Rune's MIT notice (both are in the repository), and the MPL-2.0 `spellbook` crate named if it is ever compiled in.
+**Skipped by the ruling, and not done.** No run on dansity's Windows VM: the Windows gate was met on a GitHub runner, which is the same
+class of machine and not that VM. Nobody has used this build for a day of real work. Say so in any release note that claims more.
+
+**What the ruling changed in the tree.** `crates/ui-egui` and `apps/bimcraft` are deleted. The Rune binary is `bimcraft`
+(`[[bin]] name = "bimcraft"`), and the release builds it from `crates/ui-rune` in every package ([packaging](packaging.md)). What the
+egui `main` did that Rune's did not was added first, in pieces: the front door (`cli.rs`, `identity.rs`, `main.rs`: `--version`
+exactly `bimcraft <version>`, `--help`, `--finish-update`, the icon, the app id, the memory meter), the guard of the user's work (close,
+macOS Quit, Open With and drops ask first; autosave, recovery copies, the swap banner), the agents' door (`--control`, Settings >
+Agents, `bimcraft-cli mcp --connect`), Revit and DWG in the window (`bimcraft-rvt`, `bimcraft-dwg`), and the packages.
+
+**What egui had and Rune does not.** Each area's "Not done" paragraph in [the plan tools](rune-ui-tools.md), [the dialogs](rune-ui-dialogs.md),
+[the properties](rune-ui-properties.md) and [the views](rune-ui-views.md) is the list of what it left out, and the ruling accepted
+them. Beyond those, on purpose or not yet built:
+
+- **Startup**: no startup log (`bimcraft.log`) and no graphics ladder with a crash mark. Rune retries a failed card and then draws on its
+  CPU painter, and a driver that kills the process leaves nothing for the next start to learn from.
+- **Flags**: `--tower` and `--bench` are known and refused in words (`bimcraft-cli run --cmd 'tower {"annotation":true}' --save
+  tower.bimc` makes the project; Rune's `--script` replaces the frame timer). An unknown option is an error with exit code 2 (egui's was 1).
+- **Settings and input**: no way to rebind a shortcut and no shortcut profiles (the Keyboard Shortcuts list is read-only; [shortcuts](shortcuts.md)
+  describes egui's editor), no 3D mouse, no Settings > Files autosave row (`autosave_minutes` in `settings.json` is read), and no Co-Work host
+  question at close when guests are in.
+- **Files**: a Revit family or template (`.rfa`, `.rte`, `.rft`) is refused in words, as egui did (it read `.rvt` only). Open With on
+  macOS and the Dock, Linux's `%U` and a drag from a file manager are written against Rune's `on_open_files` and never run on a real window.
+- **Classification**: Ask the Agent, the AI step of the Classification Manager, is not built; Copy Brief and Paste Answer, and the CLI and
+  MCP route, still work ([classification](classification.md#the-ai-step)).
+- **The 3D view** has no graphics-card path (the `Compositor` pass waits for a measurement run), and docking and tabs are not built.
+
+**What no run has proved.** A GUI start from any package (no job opens one), Flatpak's GUI and portals, an Intel macOS slice, Linux on
+`ubuntu-22.04` and on arm64, `+crt-static` on Windows, and the update from an installed 0.12.0 to this build on each system. The gate
+every installed copy applies is `bimcraft --version`, asserted by the release jobs. **riscv64 is not packaged**: Rune asserts lock-free
+128-bit atomics when `Live::new` runs in `App::new`, so a board without them stops at start (inferred, never run); the APT index keeps
+riscv64 only for the old versions it still lists. macOS stays at 11 (Rune's own bundles ask for 13, but its library falls back to wgpu
+below that; read in its changelog, never run).
+
+**What stays open.**
+
+1. **A pre-release dependency with no API promise.** Rune is `0.0.1`, pinned by hash to a revision of `dev`; it changes daily, takes no pull
+   requests and one company writes it. A bump is one revision in every `rev` of `Cargo.toml` and a rebuilt lock, plus whatever its API
+   changed; the crate keeps Rune out of `app.rs`, `camera.rs`, `paint.rs`, `props.rs`, `status.rs` and `lang.rs` (the logic, tested without a
+   window) so a bump touches `ui/` only. With egui deleted there is no second front end in the tree to fall back on: the old one is in git
+   history, and Iced, the fallback this plan named, was never measured.
+2. **One workspace or two**: two, as chosen above. The join with the root is possible now and optional.
+3. **The version** in `crates/ui-rune/Cargo.toml` and its `Cargo.lock` is a literal that follows the root's `[workspace.package]` version:
+   a root bump alone fails `tests/entry.rs`, and the release's `--locked` builds.
