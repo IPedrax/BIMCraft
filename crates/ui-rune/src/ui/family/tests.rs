@@ -12,6 +12,7 @@ use serde_json::json;
 
 use crate::app::App;
 use crate::context::Action;
+use crate::family::ribbon::{self, Tab};
 use crate::ui::{on_key, view};
 
 fn window() -> Runtime<App> {
@@ -31,10 +32,26 @@ fn settle(rt: &mut Runtime<App>) {
     }
 }
 
+/// Shows the ribbon tab that holds the button keyed `key` (the one shown stays when it has it), so a test finds or taps a button of any
+/// tab. A key the ribbon does not hold leaves the tab as it is.
+pub(super) fn ribbon_to(rt: &mut Runtime<App>, key: &str) {
+    let Some(tab) = rt.state.families.active_doc().and_then(|d| ribbon::tab_of(key, d)) else { return };
+    rt.update(move |s, _| s.family_ribbon_tab(tab));
+    for _ in 0..2 {
+        rt.frame(0.0);
+    }
+}
+
+/// The middle of the element keyed `key`, with the ribbon showing the tab that holds it.
+pub(super) fn find_on_ribbon(rt: &mut Runtime<App>, key: &str) -> Option<(f32, f32)> {
+    ribbon_to(rt, key);
+    rt.find(key)
+}
+
 /// A press on an element keyed `key`; a dialog takes presses once it has come to rest.
 fn tap(rt: &mut Runtime<App>, key: &str) {
     settle(rt);
-    let at = rt.find(key).unwrap_or_else(|| panic!("an element keyed {key}"));
+    let at = find_on_ribbon(rt, key).unwrap_or_else(|| panic!("an element keyed {key}"));
     rt.pointer_down(at.0, at.1);
     rt.pointer_up(at.0, at.1);
     for _ in 0..2 {
@@ -315,4 +332,84 @@ fn escape_closes_a_family_dialog_and_the_document_keeps_its_keys_after() {
     tap(&mut rt, "discipline-foot-cancel");
     assert!(!rt.state.family_dialog_open());
     assert!(rt.find("family-root").is_some(), "the document is still the window");
+}
+
+/// The height of the element keyed `key`, as the layout drew it.
+fn height_of(rt: &Runtime<App>, key: &str) -> f32 {
+    rt.presented(key).map_or(0.0, |(rect, _)| rect[3])
+}
+
+#[test]
+fn the_one_chrome_stacks_under_400_points_and_leaves_the_canvas_240_or_more_in_an_800_point_window() {
+    let mut rt = window();
+    new_family(&mut rt);
+    // The rows the window stacks over the canvas in the common case (no tool, no sketch), as the layout reports them.
+    let rows = ["family-strip", "family-ribbon", "family-bar", "family-views"];
+    let above: f32 = rows.iter().map(|key| height_of(&rt, key)).sum();
+    let canvas = height_of(&rt, "family-canvas");
+    assert!(above > 200.0 && above < 400.0, "the rows over the canvas add up to {above} points");
+    assert!(canvas >= 240.0, "the canvas is {canvas} points high with {above} over it");
+    assert!((above + canvas - 800.0).abs() < 1.5, "nothing else is stacked: {above} + {canvas} fill 800");
+    // A tool in hand adds its Options Bar and nothing more.
+    rt.update(|s, _| {
+        assert!(s.family_datum_tool(false), "{:?}", s.message);
+    });
+    frames(&mut rt);
+    let options = height_of(&rt, "family-tools-options");
+    let with_tool = height_of(&rt, "family-canvas");
+    assert!(options > 0.0, "the Options Bar is there");
+    assert!(with_tool >= 240.0 && (with_tool + options - canvas).abs() < 1.5, "the canvas gave up what the Options Bar took: {with_tool}");
+    // None of the older rows is there: the ribbon has what they had.
+    for key in ["family-controls", "family-temp", "family-dialogs", "family-dialogs-more", "family-tools-create", "family-tools-modify"] {
+        assert!(rt.find(key).is_none(), "the row {key} is gone");
+    }
+}
+
+#[test]
+fn every_button_of_every_tab_is_inside_the_ribbon_and_the_window_so_a_click_reaches_it() {
+    let mut rt = window();
+    new_family(&mut rt);
+    for tab in Tab::PLAIN {
+        rt.update(move |s, _| s.family_ribbon_tab(tab));
+        frames(&mut rt);
+        let keys: Vec<String> = rt
+            .state
+            .families
+            .active_doc()
+            .map(|d| ribbon::panels(tab, d).into_iter().flat_map(|p| p.buttons).map(|b| b.key).collect())
+            .unwrap_or_default();
+        assert!(!keys.is_empty(), "{tab:?}");
+        let (chrome, _) = rt.presented("family-ribbon").expect("the ribbon");
+        for key in keys {
+            let (r, _) = rt.presented(&key).unwrap_or_else(|| panic!("{tab:?}: no button keyed {key}"));
+            assert!(
+                r[0] >= 0.0 && r[1] >= chrome[1] && r[0] + r[2] <= 1280.0 && r[1] + r[3] <= chrome[1] + chrome[3] + 0.5,
+                "{tab:?}: {key} at {r:?} is outside the ribbon {chrome:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn no_key_of_a_button_appears_twice_in_the_window_whatever_tab_is_shown() {
+    let mut rt = window();
+    new_family(&mut rt);
+    rt.update(|s, _| {
+        let doc = s.families.active_doc_mut().expect("a document");
+        doc.selection.apply(&[Picked::Form(0)], crate::family::select::How::Replace);
+        assert!(s.family_datum_tool(false), "{:?}", s.message);
+    });
+    frames(&mut rt);
+    for tab in Tab::PLAIN.into_iter().chain([Tab::Context]) {
+        rt.update(move |s, _| s.family_ribbon_tab(tab));
+        frames(&mut rt);
+        let mut seen: Vec<String> = Vec::new();
+        for e in rt.elements().into_iter().filter(|e| e.role == "button") {
+            if let Some(key) = e.key {
+                assert!(!seen.contains(&key), "{tab:?}: {key} is the key of two buttons");
+                seen.push(key);
+            }
+        }
+        assert!(seen.len() > 12, "{tab:?}: only {} buttons", seen.len());
+    }
 }

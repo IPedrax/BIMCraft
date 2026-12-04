@@ -1,8 +1,8 @@
-//! Sketch mode in the family window (slice 8): the row of Create buttons while nothing is sketched (Extrusion, Blend, Revolve, Sweep, Swept
-//! Blend, their void forms, and Edit on the form selected), the bars while a form is (Mode with Finish and Cancel Edit Mode and the parts
-//! of the form, Draw with the core's shapes, Modify, Dimension, the Options Bar), and the canvas, which is the document's own canvas (a plan,
-//! an elevation or {3D}) with its pointer taken over: the sketch's lines, the shape being drawn, the snap's marker and what is picked, laid
-//! over the picture. A handler only calls a method of `App` (`app/family/sketch.rs`).
+//! Sketch mode in the family window (slice 8): the bars while a form is sketched (Mode with Finish and Cancel Edit Mode and the parts of the
+//! form, Draw with the core's shapes, Modify, Dimension, the Options Bar), and the canvas, which is the document's own canvas (a plan, an
+//! elevation or {3D}) with its pointer taken over: the sketch's lines, the shape being drawn, the snap's marker and what is picked, laid
+//! over the picture. Create's buttons (Extrusion, Blend, Revolve, Sweep, Swept Blend and their void forms) and Edit are the ribbon's. A
+//! handler only calls a method of `App` (`app/family/sketch.rs`).
 
 use bimcraft_core::draw::Shape as Draw;
 use bimcraft_core::family::forms::FormKind;
@@ -41,15 +41,6 @@ fn ghost_ink() -> Color {
 /// How wide a typed box of the Options Bar is, points.
 const FIELD: f32 = 72.0;
 
-/// The kinds Create offers, in Revit's order, with their button's name and its void form's.
-const KINDS: [(FormKind, &str, &str, &str); 5] = [
-    (FormKind::Extrusion, "extrusion", "Extrusion", "Void Extrusion"),
-    (FormKind::Blend, "blend", "Blend", "Void Blend"),
-    (FormKind::Revolve, "revolve", "Revolve", "Void Revolve"),
-    (FormKind::Sweep, "sweep", "Sweep", "Void Sweep"),
-    (FormKind::SweptBlend, "swept-blend", "Swept Blend", "Void Swept Blend"),
-];
-
 fn bar(key: &str, th: &Theme) -> El {
     row().key(key.to_string()).w_full().h(HEIGHT).px(10.0).gap(8.0).center_y().fill(th.card)
 }
@@ -79,40 +70,6 @@ fn prompt(s: &FormSketch) -> &'static str {
         Some(Draw::Fillet) => "Click two lines that meet: they are rounded by an arc of the Options Bar's radius.",
         Some(_) => "Click the points of the shape; Finish Edit Mode when the lines close into loops.",
     }
-}
-
-/// What Edit calls itself on a form of `kind`, in English.
-fn edit_label(kind: FormKind) -> &'static str {
-    match kind {
-        FormKind::Extrusion => "Edit Extrusion",
-        FormKind::Revolve => "Edit Revolve",
-        FormKind::Blend => "Edit Blend",
-        FormKind::Sweep => "Edit Sweep",
-        FormKind::SweptBlend => "Edit Swept Blend",
-    }
-}
-
-/// The Create buttons, while nothing is sketched: each form, solid, then void, and Edit on the form selected alone.
-fn create(s: &App, doc: &FamilyDoc, th: &Theme) -> Vec<El> {
-    let mut solid = bar("family-create", th).child(label("family-create-label".into(), "Create", th));
-    let mut void = bar("family-create-void", th).child(label("family-create-void-label".into(), "Void Forms", th));
-    for (kind, id, name, void_name) in KINDS {
-        solid = solid.child(button(format!("family-create-{id}"), t(name).to_string(), false, th, move |s: &mut App, _: &mut Tx| {
-            s.family_create_form(kind, false);
-        }));
-        void =
-            void.child(button(format!("family-create-void-{id}"), t(void_name).to_string(), false, th, move |s: &mut App, _: &mut Tx| {
-                s.family_create_form(kind, true);
-            }));
-    }
-    let editing = s.family_selected_form().and_then(|i| doc.family().and_then(|f| f.forms.get(i))).filter(|f| f.mesh.is_empty());
-    if let Some(form) = editing {
-        let name = edit_label(form.kind());
-        solid = solid.child(button("family-edit-form".into(), t(name).to_string(), false, th, |s: &mut App, _: &mut Tx| {
-            s.family_edit_selected_form();
-        }));
-    }
-    vec![solid, void]
 }
 
 /// A typed box of the Options Bar, with its name.
@@ -279,13 +236,10 @@ fn sketching(sk: &FormSketch, th: &Theme, kit: &Kit) -> Vec<El> {
     vec![mode, draw, modify, options]
 }
 
-/// The bars of sketch mode: the Create buttons while nothing is sketched, the sketch's own while a form is.
+/// The bars of sketch mode, only while a form is sketched. Create's buttons and Edit are the ribbon's (`family/ribbon.rs`).
 pub fn bars(s: &App, th: &Theme, kit: &Kit) -> Vec<El> {
-    let Some(doc) = s.families.active_doc() else { return Vec::new() };
-    match doc.sketch.form.as_ref() {
-        Some(sk) => sketching(sk, th, kit),
-        None => create(s, doc, th),
-    }
+    let sketch = s.families.active_doc().and_then(|doc| doc.sketch.form.as_ref());
+    sketch.map_or_else(Vec::new, |sk| sketching(sk, th, kit))
 }
 
 fn layer(key: &'static str, shape: Shape) -> El {

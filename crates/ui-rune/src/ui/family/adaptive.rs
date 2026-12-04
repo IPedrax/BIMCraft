@@ -4,8 +4,8 @@
 //! point filled and numbered in blue, a shape handle a filled square, a reference point a ring) with their three planes and axes when
 //! Show Reference Planes says so; the selection in the accent, what the pointer is over in the hover colour, the gizmo of the point
 //! selected, the box being dragged. Everything is laid over the canvas as Rune shapes through the camera the modeller holds (nothing is
-//! a picture), so no thread is needed: the evaluation is the document's (`FamilyDoc::refresh_adaptive`). The three rows of buttons over it
-//! are the tools, the work plane and the Test Placement (egui's ribbon panels and Options Bar; slice 4's tabs will take their place).
+//! a picture), so no thread is needed: the evaluation is the document's (`FamilyDoc::refresh_adaptive`). The tools, the work plane, Create
+//! Form, Make Adaptive and the Test Placement are the ribbon's (`family/ribbon/modelling.rs`); `bar` is the Options Bar over the view.
 //!
 //! Not here from egui: the ViewCube (a face clicked looks from that side), Temporary Hide/Isolate of an adaptive family's elements, and
 //! the project's Properties of a point (slice 4).
@@ -15,7 +15,7 @@ use bimcraft_core::family::{CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, PlaneRef, REF_
 use bimcraft_core::render::{PAPER, Rgb};
 use bimcraft_core::view3d::{Camera, P3};
 use rune::tok::{Theme, type_};
-use rune::{Color, El, LineCap, Phase, PointerButton, Shape, Tx, canvas as shapes, col, el, row, text};
+use rune::{Color, El, LineCap, Phase, PointerButton, Shape, Tx, canvas as shapes, el, row, text};
 use rune_kit::{Kit, TextInput};
 
 use super::window::{HEIGHT, button};
@@ -532,96 +532,21 @@ fn row_of(key: &'static str, th: &Theme) -> El {
     row().key(key).w_full().h(HEIGHT).px(10.0).gap(8.0).center_y().fill(th.card)
 }
 
-/// The buttons of the modelling view, in rows under the document's own: for a family that is not adaptive the two that make it so (Manage, then
-/// Adaptive Component); for one that is, its tools (Create's Point Element and Line, Modify's Move, Copy, Rotate and Delete, the
-/// contextual Make Adaptive and Create Form), its work plane (Set, Show, and Placement Plane while a tool draws) and its Test Placement.
-pub fn bar(doc: &FamilyDoc, th: &Theme, kit: &Kit) -> El {
+/// The Options Bar of the modelling view: Placement Plane while a tool draws (it steps through the planes the family offers) and the Depth of
+/// Create Form while lines are selected. None while it has neither, and for a family that is not adaptive. The rest of the modelling view's
+/// chrome (its tools, work plane, Create Form, Make Adaptive and Test Placement) is the ribbon's (`family/ribbon/modelling.rs`).
+pub fn bar(doc: &FamilyDoc, th: &Theme, kit: &Kit) -> Option<El> {
     if !doc.is_adaptive() {
-        return col().key("family-adaptive-bar").w_full().child(
-            row_of("family-adaptive-make-row", th)
-                .child(button(
-                    "family-adaptive-make".into(),
-                    t("Make Family Adaptive").to_string(),
-                    false,
-                    th,
-                    |s: &mut App, _: &mut Tx| {
-                        s.family_make_adaptive(false);
-                    },
-                ))
-                .child(button("family-adaptive-panel".into(), t("Four-Point Panel").to_string(), false, th, |s: &mut App, _: &mut Tx| {
-                    s.family_make_adaptive(true);
-                })),
-        );
+        return None;
     }
     let m = &doc.adaptive.modeller;
     let seen = doc.adaptive.seen.as_ref();
-    let (points, lines) = seen.map(|s| selected(&s.eval, &m.selection)).unwrap_or_default();
-    let some = !m.selection.is_empty();
-    let tool = |key: &'static str, name: &str, lit: bool, to: Draw| {
-        button(key.into(), t(name).to_string(), lit, th, move |s: &mut App, _: &mut Tx| s.family_adaptive_tool(to.clone()))
-    };
-    let mut tools = row_of("family-adaptive-tools", th)
-        .child(tool("family-adaptive-modify", "Modify", m.tool == Draw::Modify, Draw::Modify))
-        .child(tool("family-adaptive-point", "Point Element", m.tool == Draw::Point, Draw::Point))
-        .child(tool("family-adaptive-line", "Line", matches!(m.tool, Draw::Line(_)), Draw::Line(Vec::new())));
-    if some {
-        tools = tools
-            .child(tool(
-                "family-adaptive-move",
-                "Move",
-                matches!(m.tool, Draw::Move { copy: false, .. }),
-                Draw::Move { from: None, copy: false },
-            ))
-            .child(tool(
-                "family-adaptive-copy",
-                "Copy",
-                matches!(m.tool, Draw::Move { copy: true, .. }),
-                Draw::Move { from: None, copy: true },
-            ))
-            .child(button(
-                "family-adaptive-rotate".into(),
-                t("Rotate").to_string(),
-                matches!(m.tool, Draw::Rotate { .. }),
-                th,
-                |s: &mut App, _: &mut Tx| {
-                    s.family_adaptive_rotate();
-                },
-            ))
-            .child(button("family-adaptive-delete".into(), t("Delete").to_string(), false, th, |s: &mut App, _: &mut Tx| {
-                s.family_adaptive_delete();
-            }));
-    }
-    if !points.is_empty() {
-        tools =
-            tools.child(button("family-adaptive-adaptive".into(), t("Make Adaptive").to_string(), false, th, |s: &mut App, _: &mut Tx| {
-                s.family_adaptive_make();
-            }));
-    }
-    if !lines.is_empty() {
-        tools = tools
-            .child(button("family-adaptive-solid".into(), t("Solid Form").to_string(), false, th, |s: &mut App, _: &mut Tx| {
-                s.family_adaptive_form(false);
-            }))
-            .child(button("family-adaptive-void".into(), t("Void Form").to_string(), false, th, |s: &mut App, _: &mut Tx| {
-                s.family_adaptive_form(true);
-            }))
-            .child(
-                TextInput::new(&doc.adaptive.depth_edit)
-                    .label(t("Depth (mm)").to_string())
-                    .placeholder(t("Depth (mm)").to_string())
-                    .width(Some(72.0))
-                    .on_edit(|s: &mut App| s.family_depth_edit())
-                    .on_submit(|s: &mut App, _: &mut Tx| s.family_depth_commit())
-                    .build(kit)
-                    .key("family-adaptive-depth"),
-            );
-    }
-    // The work plane: Set picks one in the view, Show draws it; Placement Plane (while a tool draws) steps through the family's planes.
-    let planes = seen.map(|s| work_planes(&s.basis.d, s.basis.planes())).unwrap_or_default();
-    let named = planes.iter().find(|(p, _)| *p == m.work_plane).map(|(_, n)| t(n).to_string()).unwrap_or_default();
-    let mut plane = row_of("family-adaptive-plane-row", th);
+    let lines = seen.map(|s| selected(&s.eval, &m.selection).1).unwrap_or_default();
+    let mut options: Vec<El> = Vec::new();
     if m.tool != Draw::Modify {
-        plane = plane.child(button(
+        let planes = seen.map(|s| work_planes(&s.basis.d, s.basis.planes())).unwrap_or_default();
+        let named = planes.iter().find(|(p, _)| *p == m.work_plane).map(|(_, n)| t(n).to_string()).unwrap_or_default();
+        options.push(button(
             "family-adaptive-placement".into(),
             format!("{}: {}", t("Placement Plane"), named),
             false,
@@ -629,50 +554,19 @@ pub fn bar(doc: &FamilyDoc, th: &Theme, kit: &Kit) -> El {
             |s: &mut App, _: &mut Tx| s.family_adaptive_next_plane(),
         ));
     }
-    plane = plane
-        .child(button("family-adaptive-set".into(), t("Set").to_string(), m.picking_plane, th, |s: &mut App, _: &mut Tx| {
-            s.family_adaptive_pick_plane();
-        }))
-        .child(button("family-adaptive-show".into(), t("Show").to_string(), m.show_work_plane, th, |s: &mut App, _: &mut Tx| {
-            s.family_adaptive_show_plane();
-        }));
-    // Test Placement: the family tried on a placement of its own.
-    let mut test = row_of("family-adaptive-test-row", th);
-    if doc.adaptive.source.is_some() {
-        test = test.child(button(
-            "family-adaptive-replay".into(),
-            t("Replay Instance").to_string(),
-            doc.adaptive.replay.is_some(),
-            th,
-            |s: &mut App, _: &mut Tx| {
-                s.family_replay_instance();
-            },
-        ));
+    if !lines.is_empty() {
+        options.push(
+            TextInput::new(&doc.adaptive.depth_edit)
+                .label(t("Depth (mm)").to_string())
+                .placeholder(t("Depth (mm)").to_string())
+                .width(Some(72.0))
+                .on_edit(|s: &mut App| s.family_depth_edit())
+                .on_submit(|s: &mut App, _: &mut Tx| s.family_depth_commit())
+                .build(kit)
+                .key("family-adaptive-depth"),
+        );
     }
-    test =
-        test.child(button("family-adaptive-capture".into(), t("Capture Placement").to_string(), false, th, |s: &mut App, _: &mut Tx| {
-            s.family_capture_placement();
-        }));
-    if doc.adaptive.replay.is_some() {
-        test =
-            test.child(button("family-adaptive-apply".into(), t("Apply to Instance").to_string(), false, th, |s: &mut App, _: &mut Tx| {
-                s.family_apply_to_instance();
-            }));
-    }
-    test = test
-        .child(button("family-adaptive-place".into(), t("Place Instance").to_string(), false, th, |s: &mut App, _: &mut Tx| {
-            s.family_place_instance();
-        }))
-        .child(button(
-            "family-adaptive-reset".into(),
-            t("Reset test placement to definition frames").to_string(),
-            false,
-            th,
-            |s: &mut App, _: &mut Tx| {
-                s.family_reset_placement();
-            },
-        ));
-    col().key("family-adaptive-bar").w_full().child(tools).child(plane).child(test)
+    (!options.is_empty()).then(|| row_of("family-adaptive-options", th).children(options))
 }
 
 #[cfg(test)]

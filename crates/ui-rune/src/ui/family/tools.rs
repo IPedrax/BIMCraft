@@ -1,7 +1,7 @@
-//! The family window's tools (slice 6): the Create, Modify and Clipboard rows of buttons (a button runs one method of `App`, as the other rows
-//! do), the Options Bar of the tool in hand (its prompt, its switches and the boxes Rotate's angle, Scale's factor and Offset's distance are
-//! typed in, and the nested types Component may place), what the tool lays over the canvas (`layers`: points, lines, the selection where a
-//! click would put it, Measure's ruler and its reading), and the clipboard's keys.
+//! The family window's tools (slice 6): the Options Bar of the tool in hand (its prompt, its switches and the boxes Rotate's angle, Scale's
+//! factor and Offset's distance are typed in, and the nested types Component may place), what the tool lays over the canvas (`layers`:
+//! points, lines, the selection where a click would put it, Measure's ruler and its reading), Load Family's file dialog, and the
+//! clipboard's keys. The buttons that put a tool in hand are the ribbon's (`panel/tabs.rs`).
 
 use rune::tok::{Theme, type_};
 use rune::{Color, El, FileDialogOptions, Key, KeyEvent, LineCap, Shape, Tx, canvas as shapes, row, text};
@@ -10,7 +10,7 @@ use rune_kit::{Kit, TextInput};
 use super::window::button;
 use crate::app::App;
 use crate::family::FamilyDoc;
-use crate::family::tools::{Hand, Paste, Tool, create, marks, modify};
+use crate::family::tools::{Hand, Paste, Tool, create, marks};
 use crate::lang::t;
 use crate::paint::Palette;
 
@@ -19,102 +19,17 @@ fn wrapped(key: &'static str, th: &Theme) -> El {
     row().key(key).w_full().padding(6.0).gap(6.0).fill(th.card).flex_wrap()
 }
 
-/// Reference Plane, Reference Line, the symbols Detail draws, the connectors, Component and Load Family.
-fn create_row(doc: &FamilyDoc, th: &Theme) -> El {
-    let hand = &doc.tools.hand;
-    let mut r = wrapped("family-tools-create", th);
-    r = r.child(button(
-        "family-tool-plane".into(),
-        t("Reference Plane").to_string(),
-        matches!(hand, Some(Hand::Datum { line: false, .. })),
-        th,
-        |s: &mut App, _: &mut Tx| {
-            s.family_datum_tool(false);
-        },
-    ));
-    r = r.child(button(
-        "family-tool-ref-line".into(),
-        t("Reference Line").to_string(),
-        matches!(hand, Some(Hand::Datum { line: true, .. })),
-        th,
-        |s: &mut App, _: &mut Tx| {
-            s.family_datum_tool(true);
-        },
-    ));
-    for (part, key, label) in create::PARTS {
-        r = r.child(button(format!("family-tool-{key}"), t(label).to_string(), false, th, move |s: &mut App, _: &mut Tx| {
-            s.family_add_symbol(part);
-        }));
-    }
-    for (kind, key, label) in create::KINDS {
-        r = r.child(button(format!("family-tool-{key}"), t(label).to_string(), false, th, move |s: &mut App, _: &mut Tx| {
-            s.family_add_connector(kind);
-        }));
-    }
-    r = r.child(button(
-        "family-tool-component".into(),
-        t("Component").to_string(),
-        matches!(hand, Some(Hand::Component { .. })),
-        th,
-        |s: &mut App, _: &mut Tx| {
-            s.family_component_tool();
-        },
-    ));
-    r.child(button("family-tool-load".into(), t("Load Family").to_string(), false, th, |_: &mut App, tx: &mut Tx| {
-        let options = FileDialogOptions { title: t("Load Family").to_string(), ..Default::default() }
-            .filter(t("BIMCraft family"), &bimcraft_core::files::FAMILIES);
-        tx.open_file(options, |s: &mut App, answer, _| match answer {
-            Ok(Some(path)) => {
-                s.family_nest_file(&path);
-            }
-            Ok(None) => {}
-            Err(why) => s.message = Some(why.to_string()),
-        });
-    }))
-}
-
-/// The Modify tools and Measure.
-fn modify_row(doc: &FamilyDoc, th: &Theme) -> El {
-    let hand = &doc.tools.hand;
-    let mut r = wrapped("family-tools-modify", th);
-    for tool in modify::ALL {
-        let lit = matches!(hand, Some(Hand::Modify(h)) if h.same(&tool));
-        r = r.child(button(format!("family-tool-{}", tool.key()), t(tool.label()).to_string(), lit, th, move |s: &mut App, _: &mut Tx| {
-            s.family_modify_tool(tool);
-        }));
-    }
-    r.child(button(
-        "family-tool-measure".into(),
-        t("Measure").to_string(),
-        matches!(hand, Some(Hand::Measure(_))),
-        th,
-        |s: &mut App, _: &mut Tx| {
-            s.family_measure_tool();
-        },
-    ))
-}
-
-/// Copy, Cut and Paste (the keys Ctrl+C, Ctrl+X and Ctrl+V do the same, through the system clipboard).
-fn clipboard_row(doc: &FamilyDoc, th: &Theme) -> El {
-    let copy = |cut: bool| {
-        move |s: &mut App, tx: &mut Tx| {
-            s.family_copy(cut);
-            if let Some(text) = s.take_family_clip_out() {
-                tx.copy(text);
-            }
+/// Load Family: the system's dialog asks for a family file, which is then nested in the document shown (the Insert tab's button).
+pub(super) fn load_family(tx: &mut Tx) {
+    let options = FileDialogOptions { title: t("Load Family").to_string(), ..Default::default() }
+        .filter(t("BIMCraft family"), &bimcraft_core::files::FAMILIES);
+    tx.open_file(options, |s: &mut App, answer, _| match answer {
+        Ok(Some(path)) => {
+            s.family_nest_file(&path);
         }
-    };
-    let paste = |how: Paste| {
-        move |s: &mut App, _: &mut Tx| {
-            s.family_pasted(None, how);
-        }
-    };
-    wrapped("family-tools-clipboard", th)
-        .child(button("family-clip-copy".into(), t("Copy to Clipboard").to_string(), false, th, copy(false)))
-        .child(button("family-clip-cut".into(), t("Cut to Clipboard").to_string(), false, th, copy(true)))
-        .child(button("family-clip-paste".into(), t("Paste from Clipboard").to_string(), doc.tool_pasting(), th, paste(Paste::Manual)))
-        .child(button("family-clip-same".into(), t("Aligned to Same Place").to_string(), false, th, paste(Paste::SamePlace)))
-        .child(button("family-clip-view".into(), t("Aligned to Current View").to_string(), false, th, paste(Paste::CurrentView)))
+        Ok(None) => {}
+        Err(why) => s.message = Some(why.to_string()),
+    });
 }
 
 /// A switch of the Options Bar, by what `App::family_tool_option` calls it.
@@ -150,8 +65,8 @@ fn field(kit: &Kit, doc: &FamilyDoc, which: &'static str, label: &str, hint: &st
         .key(format!("family-opt-{which}"))
 }
 
-/// What the tool in hand asks: its prompt, and what can be set before the click.
-fn options(s: &App, doc: &FamilyDoc, th: &Theme) -> Option<El> {
+/// The Options Bar, only while a tool is in hand: what it asks, its prompt, and what can be set before the click.
+pub fn bar(s: &App, doc: &FamilyDoc, th: &Theme) -> Option<El> {
     let hand = doc.tools.hand.as_ref()?;
     let o = &doc.tools.options;
     let kit = Kit::neutral(s.dark());
@@ -199,13 +114,6 @@ fn options(s: &App, doc: &FamilyDoc, th: &Theme) -> Option<El> {
         _ => {}
     }
     Some(r)
-}
-
-/// The rows the tools take over the canvas: Create, Modify, Clipboard, and the Options Bar of the tool in hand.
-pub fn bars(s: &App, doc: &FamilyDoc, th: &Theme) -> Vec<El> {
-    let mut rows = vec![create_row(doc, th), modify_row(doc, th), clipboard_row(doc, th)];
-    rows.extend(options(s, doc, th));
-    rows
 }
 
 fn circle(c: (f32, f32), radius: f32) -> Vec<[f32; 2]> {

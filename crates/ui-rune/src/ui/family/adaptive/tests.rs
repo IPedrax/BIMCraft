@@ -8,6 +8,7 @@ use bimcraft_core::view3d::P3;
 use rune::{Env, Runtime};
 
 use crate::app::App;
+use crate::ui::family::tests::find_on_ribbon;
 use crate::ui::{on_key, poll, view};
 
 fn window() -> Runtime<App> {
@@ -27,7 +28,7 @@ fn window() -> Runtime<App> {
 }
 
 fn tap(rt: &mut Runtime<App>, key: &str) {
-    let at = rt.find(key).unwrap_or_else(|| panic!("an element keyed {key}"));
+    let at = find_on_ribbon(rt, key).unwrap_or_else(|| panic!("an element keyed {key}"));
     rt.pointer_down(at.0, at.1);
     rt.pointer_up(at.0, at.1);
     for _ in 0..3 {
@@ -71,15 +72,15 @@ fn modelling() -> Runtime<App> {
 #[test]
 fn a_family_that_is_not_adaptive_offers_to_become_so_and_its_modelling_view_replaces_3d() {
     let mut rt = window();
-    assert!(rt.find("family-adaptive-make").is_some() && rt.find("family-adaptive-panel").is_some());
+    assert!(find_on_ribbon(&mut rt, "family-adaptive-make").is_some() && find_on_ribbon(&mut rt, "family-adaptive-panel").is_some());
     assert!(rt.find("family-adaptive").is_none() && rt.find("family-adaptive-point").is_none(), "no tools before it is adaptive");
     tap(&mut rt, "family-adaptive-make");
     assert!(doc(&rt).is_adaptive() && doc(&rt).modelling());
     assert!(rt.find("family-adaptive").is_some() && rt.find("family3d").is_none() && rt.find("family-canvas").is_none());
     for key in ["family-adaptive-modify", "family-adaptive-point", "family-adaptive-line", "family-adaptive-set", "family-adaptive-show"] {
-        assert!(rt.find(key).is_some(), "{key}");
+        assert!(find_on_ribbon(&mut rt, key).is_some(), "{key}");
     }
-    assert!(rt.find("family-adaptive-make").is_none(), "it is adaptive now");
+    assert!(find_on_ribbon(&mut rt, "family-adaptive-make").is_none(), "it is adaptive now");
     assert!(rt.find("family-adaptive-ground").is_some() && rt.find("family-adaptive-datums").is_some(), "the view is drawn");
     assert!(rt.find("family-adaptive-empty").is_some(), "an empty family says where to begin");
     // A plan is one button away, and the modelling view again.
@@ -99,8 +100,8 @@ fn point_element_places_a_point_where_the_canvas_is_clicked_and_make_adaptive_nu
     assert!(rt.find("family-adaptive-empty").is_none(), "something is drawn now");
     // Modify, the point made still selected: Make Adaptive is offered, and numbers it.
     tap(&mut rt, "family-adaptive-modify");
-    assert!(rt.find("family-adaptive-adaptive").is_some(), "Make Adaptive shows with a point selected");
-    assert!(rt.find("family-adaptive-solid").is_none(), "Create Form shows with a line selected");
+    assert!(find_on_ribbon(&mut rt, "family-adaptive-adaptive").is_some(), "Make Adaptive shows with a point selected");
+    assert!(find_on_ribbon(&mut rt, "family-adaptive-solid").is_none(), "Create Form shows with a line selected");
     tap(&mut rt, "family-adaptive-adaptive");
     let numbered = doc(&rt).family().and_then(|f| f.adaptive.as_ref()).and_then(|d| d.number("point1"));
     assert_eq!(numbered, Some(1));
@@ -155,7 +156,7 @@ fn a_closed_profile_selected_offers_create_form_and_the_depth_box_takes_a_number
         click(&mut rt, p);
     }
     for key in ["family-adaptive-solid", "family-adaptive-void", "family-adaptive-depth"] {
-        assert!(rt.find(key).is_some(), "{key} shows with a profile selected");
+        assert!(find_on_ribbon(&mut rt, key).is_some(), "{key} shows with a profile selected");
     }
     tap(&mut rt, "family-adaptive-solid");
     let made = doc(&rt)
@@ -164,7 +165,7 @@ fn a_closed_profile_selected_offers_create_form_and_the_depth_box_takes_a_number
         .is_some_and(|d| d.nodes.iter().any(|n| matches!(n.operation, Operation::Extrude { .. })));
     assert!(made, "{:?}", rt.state.message);
     assert!(rt.find("family-adaptive-ground").is_some(), "the form is drawn with the rest");
-    assert!(rt.find("family-adaptive-solid").is_none(), "the form is what is selected now, not a line");
+    assert!(find_on_ribbon(&mut rt, "family-adaptive-solid").is_none(), "the form is what is selected now, not a line");
 }
 
 #[test]
@@ -172,7 +173,10 @@ fn the_test_placement_buttons_reach_the_project() {
     let mut rt = window();
     tap(&mut rt, "family-adaptive-panel");
     assert!(doc(&rt).modelling(), "the four-point panel is adaptive and shown");
-    assert!(rt.find("family-adaptive-replay").is_none() && rt.find("family-adaptive-apply").is_none(), "no instance to replay or apply to");
+    assert!(
+        find_on_ribbon(&mut rt, "family-adaptive-replay").is_none() && find_on_ribbon(&mut rt, "family-adaptive-apply").is_none(),
+        "no instance to replay or apply to"
+    );
     assert!(rt.find("family-adaptive-number-p1").is_some(), "its placement points are numbered in the view");
     tap(&mut rt, "family-adaptive-place");
     assert!(rt.state.session.model.families.get("Family1").is_some_and(|f| f.adaptive.is_some()), "{:?}", rt.state.message);

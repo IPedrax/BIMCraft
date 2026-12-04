@@ -1,17 +1,12 @@
-//! The document's view control bars (slice 3), which every one of its views takes: the Detail Level and Preview Visibility, and Temporary
-//! Hide/Isolate (HH, HC, HI, IC, HR); and the frames a view wears while it hides anything for now (Revit's cyan one) or shows the family as
-//! placed (Preview Visibility's orange one, and its name over it). egui puts these in a bar at the view's bottom; here they are two rows
-//! of buttons under the views' own.
+//! What the document's views wear while they hide anything for now or show the family as placed (slice 3): the frames (Revit's cyan one for
+//! Temporary Hide/Isolate, and Preview Visibility's orange one with its name over it) and the note that says what resets them. The Detail
+//! Level, Preview Visibility and Temporary Hide/Isolate buttons are the ribbon's View tab (`family/ribbon.rs`).
 
-use bimcraft_core::graphics::Detail;
 use bimcraft_core::render::Rgb;
 use rune::tok::{Theme, type_};
-use rune::{El, Tx, el, row, text};
+use rune::{El, el, text};
 
-use super::window::{HEIGHT, button};
-use crate::app::App;
 use crate::family::FamilyDoc;
-use crate::family::scene::Asked;
 use crate::lang::t;
 use crate::paint;
 
@@ -19,52 +14,11 @@ use crate::paint;
 const CYAN: Rgb = Rgb(0, 190, 220);
 const ORANGE: Rgb = Rgb(232, 128, 0);
 
-/// The Detail Level, one button for each level (the one in force lit), and Preview Visibility.
-pub fn bar(doc: &FamilyDoc, th: &Theme) -> El {
-    let display = &doc.scene.display;
-    let mut bar = row()
-        .key("family-controls")
-        .w_full()
-        .h(HEIGHT)
-        .px(10.0)
-        .gap(8.0)
-        .center_y()
-        .fill(th.card)
-        .child(text(t("Detail Level").to_string()).key("family-detail-label").font(type_::LABEL).color(th.text_secondary));
-    for d in Detail::ALL {
-        bar = bar.child(button(
-            format!("family-detail-{}", d.name().to_lowercase()),
-            t(d.name()).to_string(),
-            display.detail == d,
-            th,
-            move |s: &mut App, _: &mut Tx| s.family_detail(d),
-        ));
-    }
-    bar.child(button("family-preview".into(), t("Preview Visibility").to_string(), display.preview, th, |s: &mut App, _: &mut Tx| {
-        s.family_preview_visibility();
-    }))
-}
-
-/// Temporary Hide/Isolate: what is selected, or its categories, goes from the views until it is reset.
-pub fn temp(doc: &FamilyDoc, th: &Theme) -> El {
-    let mut bar = row().key("family-temp").w_full().h(HEIGHT).px(10.0).gap(8.0).center_y().fill(th.card);
-    for (key, label, asked) in [
-        ("family-hide-element", "Hide Element (HH)", Asked::Hide { category: false }),
-        ("family-hide-category", "Hide Category (HC)", Asked::Hide { category: true }),
-        ("family-isolate-element", "Isolate Element (HI)", Asked::Isolate { category: false }),
-        ("family-isolate-category", "Isolate Category (IC)", Asked::Isolate { category: true }),
-        ("family-temp-reset", "Reset Temporary Hide/Isolate (HR)", Asked::Reset),
-    ] {
-        bar = bar.child(button(key.into(), t(label).to_string(), false, th, move |s: &mut App, _: &mut Tx| {
-            s.family_temp(asked);
-        }));
-    }
-    if doc.scene.display.temp.hides() {
-        bar = bar.child(
-            text(t("Temporary Hide/Isolate (HR resets)").to_string()).key("family-temp-note").font(type_::LABEL).color(th.text_secondary),
-        );
-    }
-    bar
+/// What says Temporary Hide/Isolate is in force, beside the views' buttons: none while nothing is hidden for now.
+pub fn note(doc: &FamilyDoc, th: &Theme) -> Option<El> {
+    doc.scene.display.temp.hides().then(|| {
+        text(t("Temporary Hide/Isolate (HR resets)").to_string()).key("family-temp-note").font(type_::LABEL).color(th.text_secondary)
+    })
 }
 
 /// The frames over a view: the cyan one while it hides anything for now, inside it the orange one while Preview Visibility is on, and the

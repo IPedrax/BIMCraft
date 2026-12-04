@@ -53,7 +53,7 @@ fn form_guids(rt: &Runtime<App>) -> Vec<bimcraft_core::ids::Guid> {
 fn the_window_has_a_ribbon_and_the_properties_of_the_family_itself() {
     let rt = window();
     for key in
-        ["family-ribbon-tab-create", "family-ribbon-tab-manage", "family-ribbon-extrusion", "family-ribbon-types", "family-ribbon-load"]
+        ["family-ribbon-tab-create", "family-ribbon-tab-manage", "family-create-extrusion", "family-dialog-types", "family-ribbon-load"]
     {
         assert!(rt.find(key).is_some(), "{key}");
     }
@@ -70,14 +70,15 @@ fn the_window_has_a_ribbon_and_the_properties_of_the_family_itself() {
 #[test]
 fn a_tab_shows_its_panels_and_a_button_opens_its_dialog_and_a_greyed_one_does_nothing() {
     let mut rt = window();
-    tap(&mut rt, "family-ribbon-extrusion");
+    // Model Text is Revit's own, which BIMCraft has not: greyed, it does nothing.
+    tap(&mut rt, "family-ribbon-model-text");
     assert!(
         rt.state.message.is_none() && !rt.state.families.active_doc().is_some_and(|d| d.unsaved()),
-        "a tool of a later slice is greyed"
+        "a button with no feature behind it is greyed"
     );
     tap(&mut rt, "family-ribbon-tab-manage");
-    assert!(rt.find("family-ribbon-extrusion").is_none() && rt.find("family-ribbon-purge").is_some());
-    tap(&mut rt, "family-ribbon-purge");
+    assert!(rt.find("family-create-extrusion").is_none() && rt.find("family-dialog-purge").is_some());
+    tap(&mut rt, "family-dialog-purge");
     assert!(rt.state.family_dialog_open(), "Purge Unused opens over the window");
     rt.update(|s, _| {
         s.family_dialog_close();
@@ -86,7 +87,7 @@ fn a_tab_shows_its_panels_and_a_button_opens_its_dialog_and_a_greyed_one_does_no
     assert!(!rt.state.family_dialog_open());
     // Create has Properties and Family Types, which open the family's own dialog.
     tap(&mut rt, "family-ribbon-tab-create");
-    tap(&mut rt, "family-ribbon-types");
+    tap(&mut rt, "family-dialog-types");
     assert!(rt.state.family_dialog_open());
 }
 
@@ -98,12 +99,12 @@ fn a_form_picked_in_the_browser_shows_its_rows_and_brings_up_the_contextual_tab(
     assert_eq!(text_of(&rt, "family-heading").as_deref(), Some("Extrusion"));
     assert_eq!(text_of(&rt, "family-selected-value").as_deref(), Some("1"));
     assert_eq!(text_of(&rt, "family-ribbon-tab-context-label").as_deref(), Some("Modify | Extrusion"));
-    for key in ["fprop-formto", "fprop-formfrom", "fprop-formvisible", "fprop-formsolid", "family-ribbon-edit-work-plane"] {
+    for key in ["fprop-formto", "fprop-formfrom", "fprop-formvisible", "fprop-formsolid", "family-dialog-workplane"] {
         assert!(rt.find(key).is_some(), "{key}");
     }
     assert!(rt.find("fprop-name").is_none(), "only what is selected");
     // Edit Work Plane on the contextual tab opens the Work Plane dialog for the form.
-    tap(&mut rt, "family-ribbon-edit-work-plane");
+    tap(&mut rt, "family-dialog-workplane");
     assert!(rt.state.family_dialog_open());
 }
 

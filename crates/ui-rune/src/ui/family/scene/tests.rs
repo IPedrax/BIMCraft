@@ -10,6 +10,7 @@ use bimcraft_core::graphics::Detail;
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
 use crate::app::App;
+use crate::ui::family::tests::find_on_ribbon;
 use crate::ui::{on_key, poll, view};
 
 fn window() -> Runtime<App> {
@@ -29,7 +30,7 @@ fn window() -> Runtime<App> {
 }
 
 fn tap(rt: &mut Runtime<App>, key: &str) {
-    let at = rt.find(key).unwrap_or_else(|| panic!("an element keyed {key}"));
+    let at = find_on_ribbon(rt, key).unwrap_or_else(|| panic!("an element keyed {key}"));
     rt.pointer_down(at.0, at.1);
     rt.pointer_up(at.0, at.1);
     for _ in 0..3 {
@@ -134,7 +135,7 @@ fn the_pointer_over_the_piece_tints_it_and_a_drag_turns_the_camera_and_selects_n
 fn the_control_bars_set_the_detail_level_preview_visibility_and_what_is_hidden_for_now() {
     let mut rt = shown();
     for d in Detail::ALL {
-        assert!(rt.find(&format!("family-detail-{}", d.name().to_lowercase())).is_some(), "{d:?}");
+        assert!(find_on_ribbon(&mut rt, &format!("family-detail-{}", d.name().to_lowercase())).is_some(), "{d:?}");
     }
     tap(&mut rt, "family-detail-coarse");
     assert_eq!(rt.state.families.active_doc().map(|d| d.scene.display.detail), Some(Detail::Coarse));

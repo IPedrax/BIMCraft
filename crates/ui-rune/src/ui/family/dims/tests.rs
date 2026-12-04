@@ -1,5 +1,5 @@
 //! The dimensions' part of the family window driven as a person drives it, headless: Rune's `Runtime` on the app's real state and view. The
-//! tool bar's buttons put a tool in hand, Create Parameter's dialog opens for a dimension selected, and the question "Constraints are not
+//! ribbon's dimension buttons put a tool in hand, Create Parameter's dialog opens for a dimension selected, and the question "Constraints are not
 //! satisfied" is answered by its buttons.
 
 use bimcraft_core::family::constraints::Unsat;
@@ -12,6 +12,7 @@ use serde_json::json;
 
 use crate::app::App;
 use crate::family::dims::{Retry, Tool};
+use crate::ui::family::tests::find_on_ribbon;
 use crate::ui::{on_key, view};
 
 fn window() -> Runtime<App> {
@@ -39,7 +40,7 @@ fn settle(rt: &mut Runtime<App>) {
 /// A press on an element keyed `key`; a dialog takes presses once it has come to rest.
 fn tap(rt: &mut Runtime<App>, key: &str) {
     settle(rt);
-    let at = rt.find(key).unwrap_or_else(|| panic!("an element keyed {key}"));
+    let at = find_on_ribbon(rt, key).unwrap_or_else(|| panic!("an element keyed {key}"));
     rt.pointer_down(at.0, at.1);
     rt.pointer_up(at.0, at.1);
     for _ in 0..2 {
@@ -55,7 +56,7 @@ fn tool(rt: &Runtime<App>) -> Option<Tool> {
 fn the_tool_bars_buttons_put_a_tool_in_hand() {
     let mut rt = window();
     for key in ["family-tool-dimension", "family-tool-radial", "family-tool-diameter", "family-tool-angular", "family-tool-align"] {
-        assert!(rt.find(key).is_some(), "{key}");
+        assert!(find_on_ribbon(&mut rt, key).is_some(), "{key}");
     }
     assert!(rt.find("family-label-none").is_none(), "no dimension selected: no label");
     tap(&mut rt, "family-tool-dimension");

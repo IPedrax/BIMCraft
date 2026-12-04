@@ -1,4 +1,4 @@
-//! The family window's tools driven as a person drives them, headless: Rune's `Runtime` on the app's real state and view. The rows of buttons
+//! The family window's tools driven as a person drives them, headless: Rune's `Runtime` on the app's real state and view. The ribbon's buttons
 //! put a tool in hand and show its Options Bar, a drag from the piece moves it, Ctrl+C and Ctrl+V go through the system clipboard (Rune's
 //! memory clipboard stands for it), and a press on nothing is still a box's.
 
@@ -11,6 +11,7 @@ use serde_json::json;
 
 use crate::app::App;
 use crate::family::tools::Hand;
+use crate::ui::family::tests::find_on_ribbon;
 use crate::ui::{on_key, poll, view};
 
 /// A new table of two boxes of numbers, shown in plan with its view made.
@@ -53,7 +54,7 @@ fn tap(rt: &mut Runtime<App>, key: &str) {
     for _ in 0..3 {
         rt.frame(0.05);
     }
-    let at = rt.find(key).unwrap_or_else(|| panic!("an element keyed {key}"));
+    let at = find_on_ribbon(rt, key).unwrap_or_else(|| panic!("an element keyed {key}"));
     rt.pointer_down(at.0, at.1);
     rt.pointer_up(at.0, at.1);
     for _ in 0..3 {
@@ -116,7 +117,7 @@ fn the_rows_of_buttons_put_a_tool_in_hand_and_show_its_options() {
         "family-clip-copy",
         "family-clip-paste",
     ] {
-        assert!(rt.find(key).is_some(), "a button keyed {key}");
+        assert!(find_on_ribbon(&mut rt, key).is_some(), "a button keyed {key}");
     }
     assert!(rt.find("family-prompt").is_none(), "no tool, no Options Bar");
     tap(&mut rt, "family-tool-plane");

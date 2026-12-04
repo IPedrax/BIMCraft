@@ -1,6 +1,7 @@
-//! The ribbon: a row of tabs (Create, Insert, Annotate, View, Manage, Modify, and the contextual one named for what is selected), and under
-//! it the panels of the tab shown, each its buttons over its name. A button that is a tool of a later slice, or Revit's own that BIMCraft
-//! has not, is drawn greyed and does nothing. The old rows of buttons the earlier slices left in the window stay as they are.
+//! The ribbon, the window's one chrome: a row of tabs (Create, Insert, Annotate, View, Manage, Modify, and the contextual one named for what
+//! is selected), and under it the panels of the tab shown, each its buttons over its name. Every tool and dialog of the family editor is a
+//! button here, keyed as the older row's button was; a button of Revit's that BIMCraft has not is drawn greyed and does nothing. While a
+//! form is sketched the sketch's bars are the contextual tab: the tabs go, and the panels are Select and Properties alone.
 
 use rune::tok::{Theme, type_};
 use rune::{El, Tx, col, el, row, text};
@@ -11,14 +12,24 @@ use crate::family::FamilyDoc;
 use crate::family::props::num::slug;
 use crate::family::ribbon::{self, Act, Button, Panel, Tab};
 use crate::lang::t;
+use crate::ui::family::tools::load_family;
 use crate::ui::family::window::{HEIGHT, button, save};
 
-/// What a press on a button does: Save asks the system's dialog when the document has no file, and the rest is the method of `App`.
+/// What a press on a button does: Save asks the system's dialog when the document has no file, Load Family always asks it, Copy and Cut
+/// put their text on the system clipboard, which a handler can reach only through the window's `Tx`; the rest is the method of `App`.
 fn press(s: &mut App, tx: &mut Tx, id: DocId, b: &Button) {
-    if b.act == Act::Save {
-        save(s, tx, id);
-    } else {
-        s.family_act(b.act, b.label);
+    match b.act {
+        Act::Save => save(s, tx, id),
+        Act::Tool("load-family") => load_family(tx),
+        Act::Tool("clip-copy" | "clip-cut") => {
+            s.family_act(b.act, b.label);
+            if let Some(text) = s.take_family_clip_out() {
+                tx.copy(text);
+            }
+        }
+        _ => {
+            s.family_act(b.act, b.label);
+        }
     }
 }
 
@@ -40,12 +51,13 @@ fn panel_of(doc: &FamilyDoc, panel: &Panel, th: &Theme) -> El {
     let id = doc.id;
     let mut buttons = row().gap(4.0).flex_wrap();
     for b in &panel.buttons {
-        let key = format!("family-ribbon-{}", b.id);
         buttons = buttons.child(if ribbon::enabled(&b.act, doc) {
-            let b = b.clone();
-            button(key, t(b.label).to_string(), false, th, move |s: &mut App, tx: &mut Tx| press(s, tx, id, &b))
+            let pressed = b.clone();
+            button(b.key.clone(), t(b.label).to_string(), ribbon::lit(&b.act, doc), th, move |s: &mut App, tx: &mut Tx| {
+                press(s, tx, id, &pressed);
+            })
         } else {
-            dim(key, b.label, th)
+            dim(b.key.clone(), b.label, th)
         });
     }
     col()
@@ -56,10 +68,8 @@ fn panel_of(doc: &FamilyDoc, panel: &Panel, th: &Theme) -> El {
         .child(text(t(panel.name).to_string()).font(type_::LABEL).color(th.text_secondary))
 }
 
-/// The ribbon of the document: the tabs, then the panels of the one shown.
-pub fn bar(_s: &App, doc: &FamilyDoc, th: &Theme) -> El {
-    let context = ribbon::context(doc);
-    let shown = doc.ribbon.shown(context);
+/// The row of tabs: the six, and the contextual one named `context` when there is one.
+fn tabs(shown: Tab, context: Option<&'static str>, th: &Theme) -> El {
     let mut tabs = row().key("family-ribbon-tabs").w_full().h(HEIGHT).px(10.0).gap(6.0).center_y().fill(th.card);
     for tab in Tab::PLAIN {
         tabs = tabs.child(button(
@@ -79,17 +89,29 @@ pub fn bar(_s: &App, doc: &FamilyDoc, th: &Theme) -> El {
             |s: &mut App, _: &mut Tx| s.family_ribbon_tab(Tab::Context),
         ));
     }
-    let panels = ribbon::panels(shown, doc);
-    col().key("family-ribbon").w_full().fill(th.card).child(tabs).child(
-        row()
-            .key("family-ribbon-panels")
-            .w_full()
-            // Create wraps to three lines; the other tabs rise to its height so a tab never resizes the canvas below.
-            .min_h(151.0)
-            .px(10.0)
-            .pb(6.0)
-            .gap(8.0)
-            .flex_wrap()
-            .children(panels.iter().map(|p| panel_of(doc, p, th))),
-    )
+    tabs
 }
+
+/// The ribbon of the document: the tabs, then the panels of the one shown.
+pub fn bar(_s: &App, doc: &FamilyDoc, th: &Theme) -> El {
+    let context = ribbon::context(doc);
+    let shown = doc.ribbon.shown(context);
+    let sketching = doc.sketching();
+    let panels = row()
+        .key("family-ribbon-panels")
+        .w_full()
+        .px(10.0)
+        .pb(6.0)
+        .gap(8.0)
+        .flex_wrap()
+        .children(ribbon::panels(shown, doc).iter().map(|p| panel_of(doc, p, th)));
+    let chrome = col().key("family-ribbon").w_full().fill(th.card);
+    if sketching {
+        return chrome.child(panels.pt(4.0));
+    }
+    chrome.child(tabs(shown, context, th)).child(panels.min_h(MIN_PANELS))
+}
+
+/// How tall the panels of a tab are at least, points: three lines of panels, so a tab with fewer keeps the canvas where it is. Create has
+/// the most panels and wraps to as many lines as its width needs.
+const MIN_PANELS: f32 = 151.0;

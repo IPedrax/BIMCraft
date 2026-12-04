@@ -1,6 +1,6 @@
 //! The family window's dimensions, drawn (slice 7): each dimension's mark over the plan or elevation (its line, ticks and witnesses, each
 //! segment's length or label or EQ, and for the one selected a padlock under each segment and the EQ toggle), the padlocks of Align, the
-//! references a tool has picked, the bar of tools and the label of the dimension selected, and the two dialogs (Create Parameter and
+//! references a tool has picked, the label of the dimension selected (its Options Bar), and the two dialogs (Create Parameter and
 //! "Constraints are not satisfied"). The marks and where the padlocks stand are `family::dims`'s (`Shown`); this only draws them. A
 //! dimension's text is level, not turned with its line as egui's is.
 
@@ -17,7 +17,7 @@ use super::window::{HEIGHT, button};
 use crate::app::App;
 use crate::family::FamilyDoc;
 use crate::family::dims::geom::{V, arcs, degrees, down, equal_at, lock_at, polar, v};
-use crate::family::dims::{Tool, pick};
+use crate::family::dims::pick;
 use crate::family::select::Picked;
 use crate::lang::t;
 use crate::paint::{Palette, rgb8};
@@ -265,44 +265,19 @@ pub fn overlay(s: &App, doc: &FamilyDoc) -> Vec<El> {
     out
 }
 
-/// The tools' buttons, and for a dimension selected its label: none, a length parameter of the family's (an angle, for an angular one), or
-/// Create Parameter.
-pub fn bar(doc: &FamilyDoc, th: &Theme) -> El {
-    let mut bar = row().key("family-dimensions-bar").w_full().h(HEIGHT).px(10.0).gap(8.0).center_y().fill(th.card);
-    for (key, label, tool) in [
-        ("family-tool-dimension", "Aligned Dimension", Tool::Dimension(DimKind::Aligned)),
-        ("family-tool-radial", "Radial", Tool::Dimension(DimKind::Radial)),
-        ("family-tool-diameter", "Diameter", Tool::Dimension(DimKind::Diameter)),
-        ("family-tool-angular", "Angular", Tool::Dimension(DimKind::Angular)),
-        ("family-tool-align", "Align", Tool::Align),
-    ] {
-        bar = bar.child(button(key.into(), t(label).to_string(), doc.dims.tool == Some(tool), th, move |s: &mut App, _: &mut Tx| {
-            match tool {
-                Tool::Dimension(kind) => s.family_dimension_tool(kind),
-                Tool::Align => s.family_align_tool(),
-                Tool::Pivot(_) => false,
-            };
-        }));
-    }
-    // Pivot, on a reference line or a plane of the family's own that is selected; Remove Pivot where it has one.
-    if let Some(g) = doc.pivot_candidate() {
-        let lit = matches!(doc.dims.tool, Some(Tool::Pivot(_)));
-        bar = bar.child(button("family-tool-pivot".into(), t("Pivot").to_string(), lit, th, |s: &mut App, _: &mut Tx| {
-            s.family_pivot_tool();
-        }));
-        if doc.draft_pivot(g).is_some() {
-            bar = bar.child(button("family-remove-pivot".into(), t("Remove Pivot").to_string(), false, th, |s: &mut App, _: &mut Tx| {
-                s.family_remove_pivot();
-            }));
-        }
-    }
-    let (Some(f), Some(g)) = (doc.family(), doc.selected_dimension()) else { return bar };
-    let Some(d) = f.dimensions.iter().find(|d| d.guid == g) else { return bar };
+/// The Options Bar of a dimension selected: its label, which is none, a length parameter of the family's (an angle, for an angular one), or
+/// Create Parameter. None while no dimension that takes a label is selected. The tools (Aligned, Radial, Diameter, Angular, Align and Pivot)
+/// are the ribbon's.
+pub fn bar(doc: &FamilyDoc, th: &Theme) -> Option<El> {
+    let f = doc.family()?;
+    let g = doc.selected_dimension()?;
+    let d = f.dimensions.iter().find(|d| d.guid == g)?;
     // Only a dimension of one segment takes a label.
     if d.segments() != 1 || d.alignment {
-        return bar;
+        return None;
     }
     let holds = if d.kind == DimKind::Angular { Kind::Angle } else { Kind::Length };
+    let mut bar = row().key("family-dimensions-bar").w_full().h(HEIGHT).px(10.0).gap(8.0).center_y().fill(th.card);
     bar = bar.child(text(t("Label").to_string()).key("family-label-name").font(type_::LABEL).color(th.text_secondary));
     bar = bar.child(button("family-label-none".into(), t("<None>").to_string(), d.label.is_none(), th, |s: &mut App, _: &mut Tx| {
         s.family_set_label(None);
@@ -315,9 +290,9 @@ pub fn bar(doc: &FamilyDoc, th: &Theme) -> El {
             s.family_set_label(Some(picked.clone()));
         }));
     }
-    bar.child(button("family-label-create".into(), t("Create Parameter…").to_string(), false, th, |s: &mut App, _: &mut Tx| {
+    Some(bar.child(button("family-label-create".into(), t("Create Parameter…").to_string(), false, th, |s: &mut App, _: &mut Tx| {
         s.family_create_open();
-    }))
+    })))
 }
 
 #[cfg(test)]

@@ -1,6 +1,9 @@
-//! The family window: the strip of documents on top (the project first), the document's bar of actions, then its canvas and panel. A
-//! button runs one method of `App`; Save and Save As ask the system's dialog and run the same method with the path it answers, as the
-//! project's do (`topbar.rs`).
+//! The family window: the strip of documents on top (the project first), the ribbon, the document's bar of actions (its history, its file,
+//! the project, closing: Revit's quick access toolbar), the views, then what only a mode needs (the Options Bar of the tool in hand, a
+//! selected dimension's label, the sketch's bars, an adaptive family's Options Bar) and the canvas with the Properties column. A button runs
+//! one method of `App`; Save and Save As ask the system's dialog and run the same method with the path it answers, as the project's do
+//! (`topbar.rs`). Over the canvas the common case (no tool, no sketch) stacks 295 points, so a window 800 points high leaves it 505
+//! (`ui/family/tests.rs` adds the rows up).
 
 use rune::tok::{self, Theme, type_};
 use rune::{El, FileDialogOptions, Key, KeyEvent, Tx, col, el, row, text};
@@ -138,7 +141,9 @@ fn views_bar(doc: &FamilyDoc, th: &Theme) -> El {
     bar = bar.child(button("family-view-3d".into(), t("{3D}").to_string(), doc.scene.on, th, |s: &mut App, _: &mut Tx| {
         s.family_show_3d();
     }));
+    // What Temporary Hide/Isolate says while it hides something, over every tab of the ribbon.
     bar.child(el().grow(1.0))
+        .children(controls::note(doc, th))
         .child(button("family-fit".into(), t("Zoom to Fit").to_string(), false, th, |s: &mut App, _: &mut Tx| s.family_fit()))
         .child(button("family-previous".into(), t("Previous Pan/Zoom").to_string(), false, th, |s: &mut App, _: &mut Tx| {
             s.family_previous_zoom();
@@ -184,13 +189,10 @@ pub fn view(s: &App) -> El {
         .child(panel::ribbon(s, doc, &th))
         .child(bar(doc, &th))
         .child(views_bar(doc, &th))
-        .child(controls::bar(doc, &th))
-        .child(controls::temp(doc, &th))
-        .child(dialog::bar(&th))
-        .children(tools::bars(s, doc, &th))
-        .child(dims::bar(doc, &th))
+        .children(tools::bar(s, doc, &th))
+        .children(dims::bar(doc, &th))
         .children(sketch::bars(s, &th, &kit))
-        .child(adaptive::bar(doc, &th, &kit))
+        .children(adaptive::bar(doc, &th, &kit))
         .child(row().grow(1.0).min_h(0.0).child(shown(s, doc, &th)).child(panel::panel(s, doc, &th)))
         .children(dialogs)
 }
