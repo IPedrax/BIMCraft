@@ -57,6 +57,10 @@ One line per module. A new module adds its line here, not to the root.
 
 - `lib.rs`: the modules, and `run()` (the window). `main.rs`: the `bimcraft-rune` binary. `software.rs`: `--software` (or `BIMCRAFT_SOFTWARE=1`), which tells the
   window `CpuFirst::Only` (`App::cpu_first`) so a machine with no card never makes a GPU; `RUNE_CPU_FIRST` still overrides it, inside Rune.
+- `cli.rs`: the program's command line, read once Rune has taken its tooling flags out (`rune::extra_args()`). `early` answers `--version` (exactly `bimcraft <version>`: an installed copy runs a new
+  build with it and refuses the update if it says anything else) and `--help` before any window, App or GPU; `parse` reads the project flags, files and `--control PORT`, and an option nobody
+  knows is an error (exit 2); `--tower` and `--bench` are known and refused in words. `identity.rs`: the app id (the `.desktop` file's `StartupWMClass`) and the window icon. `main.rs` also hands over
+  to the Windows update's copy (`--finish-update`) first and installs the memory meter (`cap`, `sysinfo`). `tests/entry.rs` runs the real binary, and holds the manifest's version to the root's.
 - `app.rs`: the state (`App`) and what its handlers do, the one place that meets the core: `render::draw`, `Drawing::pick`,
   `Session::execute` for every change. It holds no widget, so it is tested without a window (`app/tests.rs`). In `CameraMode::Live` (the
   Windows default; `BIMCRAFT_RUNE_CAMERA=live|exact` chooses, and the doc has the measurements behind the default) the plan on screen is the
