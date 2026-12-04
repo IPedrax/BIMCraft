@@ -5280,8 +5280,9 @@ pub(crate) fn open_at(s: &mut Session, file: &Path, discard_current: bool, p: &V
         o.insert("path".into(), json!(file.to_string_lossy()));
     }
     let reply = open_file(s, &params)?;
-    s.mark_saved();
     let mut reply = with_links(s, reply);
+    // The links are re-read after the file is opened and may touch the model: the baseline must follow them.
+    s.mark_saved();
     reply["saved_current"] = saved_current.map_or(Value::Null, |path| json!(path));
     Ok(reply)
 }
