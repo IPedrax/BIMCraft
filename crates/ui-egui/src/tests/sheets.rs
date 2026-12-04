@@ -28,3 +28,199 @@ fn a_sheets_title_block_is_shown_and_set_to_none_in_properties_in_both_profiles_
         }
     }
 }
+
+/// The middle of sheet `id`'s paper, in paper mm.
+fn paper_centre(h: &Harness<BimApp>, id: Id) -> P2 {
+    let size = bimcraft_core::model::paper(&h.state().session.model.sheet(id).unwrap().size).unwrap();
+    P2(size.0 / 2.0, size.1 / 2.0)
+}
+
+/// A schedule dragged from its row in the Project Browser and let go at paper point `at`.
+fn drag_schedule(h: &mut Harness<BimApp>, label: &str, at: P2) {
+    h.get_by_label(label).scroll_to_me();
+    h.run();
+    let from = h.get_by_label(label).rect().center();
+    let to = h.state().screen(at);
+    drag_screen(h, from, to, PointerButton::Primary);
+}
+
+/// Viewport `id`'s frame on its sheet, paper mm.
+fn viewport_size(h: &Harness<BimApp>, id: Id) -> P2 {
+    let m = &h.state().session.model;
+    let Some(Element::Viewport(vp)) = m.elements.get(id) else { panic!("viewport {id}") };
+    bimcraft_core::sheet::size(m, vp.view, vp.scale).expect("its view's size")
+}
+
+#[test]
+fn a_builtin_schedule_dragged_from_the_browser_lands_on_the_sheet_through_place() {
+    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}"));
+    let sheet = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    let at = paper_centre(&h, sheet);
+    let steps = h.state().session.history().len();
+    drag_schedule(&mut h, "Room Schedule", at);
+    let (schedules, viewports) = (ids(&h, "schedule"), ids(&h, "viewport"));
+    assert_eq!((schedules.len(), viewports.len()), (1, 1), "the built-in schedule became the project's, and it sits on the sheet");
+    let vp = viewports[0];
+    assert_eq!(field(&h, vp, "view"), json!(schedules[0]), "the viewport shows the schedule");
+    let placed = field(&h, vp, "at");
+    let (x, y) = (placed[0].as_f64().unwrap(), placed[1].as_f64().unwrap());
+    assert!((x - at.0).abs() <= 0.5 && (y - at.1).abs() <= 0.5, "placed where it was let go: {placed} vs {at:?}");
+    assert_eq!(h.state().selection, vec![vp], "the new viewport is selected");
+    assert_eq!(h.state().status.text, "Placed Room Schedule on A101 - Plans");
+    assert!(!h.state().status.error);
+    assert_eq!(h.state().session.history().len(), steps + 1, "one undo step");
+    h.state_mut().run("undo", json!({}));
+    assert!(ids(&h, "viewport").is_empty(), "undo takes the viewport away");
+}
+
+#[test]
+fn a_project_schedule_dragged_to_a_sheet_is_placed_as_it_is_without_making_another() {
+    let mut h =
+        app(&format!("{BOX}\nschedule {{\"name\": \"My Schedule\", \"category\": \"multicategory\"}}\nsheet {{\"name\": \"Plans\"}}"));
+    let sc = find(&h, |e| matches!(e, Element::Schedule(s) if s.name == "My Schedule"));
+    let sheet = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    let at = paper_centre(&h, sheet);
+    drag_schedule(&mut h, "My Schedule", at);
+    assert_eq!(ids(&h, "schedule"), [sc], "the project's own schedule is the one placed");
+    let viewports = ids(&h, "viewport");
+    assert_eq!(viewports.len(), 1);
+    assert_eq!(field(&h, viewports[0], "view"), json!(sc));
+}
+
+#[test]
+fn clicking_a_schedule_row_still_opens_it_now_that_the_row_can_be_dragged() {
+    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}"));
+    h.get_by_label("Room Schedule").scroll_to_me();
+    h.run();
+    let row = h.get_by_label("Room Schedule").rect().center();
+    click_at(&mut h, row);
+    assert_eq!(h.state().sheet, Sheet::Schedule("room"));
+}
+
+#[test]
+fn a_schedule_let_go_off_the_paper_or_with_no_sheet_open_places_nothing() {
+    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}"));
+    // No sheet on screen: a drop on the plan says where a schedule may go, and makes nothing.
+    let plan = P2(4000.0, 3000.0);
+    drag_schedule(&mut h, "Room Schedule", plan);
+    assert!(ids(&h, "viewport").is_empty() && ids(&h, "schedule").is_empty());
+    assert_eq!(h.state().status.text, "open a sheet to drop a schedule on it");
+    // With the sheet open, a release beside its paper makes nothing either.
+    let sheet = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    let size = bimcraft_core::model::paper(&h.state().session.model.sheet(sheet).unwrap().size).unwrap();
+    drag_schedule(&mut h, "Room Schedule", P2(size.0 / 2.0, -40.0));
+    assert!(ids(&h, "viewport").is_empty() && ids(&h, "schedule").is_empty());
+}
+
+#[test]
+fn a_dragged_schedule_snaps_its_corner_to_a_title_block_corner() {
+    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}"));
+    let sheet = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    let (title, half) = {
+        let m = &h.state().session.model;
+        let [lo, _] = bimcraft_core::sheet::title_frame(m, sheet).expect("a title block");
+        let sc = bimcraft_core::schedule::standard(m, "room").1;
+        let size = bimcraft_core::sheet::schedule_size(m, &sc);
+        (lo, P2(size.0 / 2.0, size.1 / 2.0))
+    };
+    // Its bottom left corner would meet the title block's, with the pointer a little off.
+    let target = P2(title.0 + half.0, title.1 + half.1);
+    drag_schedule(&mut h, "Room Schedule", P2(target.0 + 1.5, target.1 + 1.5));
+    let vp = ids(&h, "viewport")[0];
+    let at = field(&h, vp, "at");
+    let (x, y) = (at[0].as_f64().unwrap(), at[1].as_f64().unwrap());
+    assert!((x - target.0).abs() < 0.01 && (y - target.1).abs() < 0.01, "snapped to the title block: {at} vs {target:?}");
+    assert!((x - half.0 - title.0).abs() < 0.01 && (y - half.1 - title.1).abs() < 0.01, "the schedule's corner is on it");
+}
+
+#[test]
+fn a_dragged_schedule_snaps_its_corner_to_the_sheet_border_too() {
+    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}"));
+    let sheet = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    let (border, half) = {
+        let m = &h.state().session.model;
+        let [lo, _] = bimcraft_core::sheet::border_frame(m, sheet).expect("a border");
+        let sc = bimcraft_core::schedule::standard(m, "door").1;
+        let size = bimcraft_core::sheet::schedule_size(m, &sc);
+        (lo, P2(size.0 / 2.0, size.1 / 2.0))
+    };
+    let target = P2(border.0 + half.0, border.1 + half.1);
+    drag_schedule(&mut h, "Door Schedule", P2(target.0 + 1.5, target.1 + 1.5));
+    let vp = ids(&h, "viewport")[0];
+    let at = field(&h, vp, "at");
+    let (x, y) = (at[0].as_f64().unwrap(), at[1].as_f64().unwrap());
+    assert!((x - target.0).abs() < 0.01 && (y - target.1).abs() < 0.01, "snapped to the border: {at} vs {target:?}");
+    assert!((x - half.0 - border.0).abs() < 0.01 && (y - half.1 - border.1).abs() < 0.01, "the schedule's corner is on it");
+}
+
+#[test]
+fn a_dragged_schedule_snaps_its_corner_to_another_schedule_on_the_sheet() {
+    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}"));
+    let sheet = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    h.state_mut().run("place", json!({"sheet": sheet, "view": "Room Schedule", "at": [300.0, 300.0]})).unwrap();
+    h.run();
+    let first = ids(&h, "viewport")[0];
+    let at = field(&h, first, "at");
+    let (x, y) = (at[0].as_f64().unwrap(), at[1].as_f64().unwrap());
+    let size = viewport_size(&h, first);
+    let door = {
+        let m = &h.state().session.model;
+        let sc = bimcraft_core::schedule::standard(m, "door").1;
+        bimcraft_core::sheet::schedule_size(m, &sc)
+    };
+    // The dragged schedule's bottom left meets the placed one's top right, the pointer a little off.
+    let target = P2(x + size.0 / 2.0 + door.0 / 2.0, y + size.1 / 2.0 + door.1 / 2.0);
+    drag_schedule(&mut h, "Door Schedule", P2(target.0 + 1.5, target.1 + 1.5));
+    let vp = ids(&h, "viewport")[1];
+    let placed = field(&h, vp, "at");
+    let (px, py) = (placed[0].as_f64().unwrap(), placed[1].as_f64().unwrap());
+    assert!((px - target.0).abs() < 0.01 && (py - target.1).abs() < 0.01, "snapped to the schedule: {placed} vs {target:?}");
+    assert!(
+        (px - door.0 / 2.0 - x - size.0 / 2.0).abs() < 0.01 && (py - door.1 / 2.0 - y - size.1 / 2.0).abs() < 0.01,
+        "their corners meet"
+    );
+}
+
+#[test]
+fn a_schedule_already_on_the_sheet_is_not_placed_again_and_an_escape_cancels_a_drag() {
+    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}"));
+    let sheet = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    let at = paper_centre(&h, sheet);
+    drag_schedule(&mut h, "Room Schedule", at);
+    assert_eq!(ids(&h, "viewport").len(), 1);
+    // The same schedule again: `place` refuses it and the status says why.
+    drag_schedule(&mut h, "Room Schedule", at);
+    assert_eq!(ids(&h, "viewport").len(), 1);
+    assert!(h.state().status.error && h.state().status.text.contains("already"), "{:?}", h.state().status);
+    // Escape mid-drag: nothing is placed and the model stays as it was.
+    let steps = h.state().session.history().len();
+    h.get_by_label("Door Schedule").scroll_to_me();
+    h.run();
+    let from = h.get_by_label("Door Schedule").rect().center();
+    let to = h.state().screen(paper_centre(&h, sheet));
+    h.hover_at(from);
+    h.run();
+    h.event(button(from, true));
+    h.run();
+    h.hover_at(to);
+    h.run();
+    key(&mut h, Key::Escape);
+    h.event(button(to, false));
+    h.run();
+    assert_eq!(ids(&h, "viewport").len(), 1);
+    assert_eq!(h.state().session.history().len(), steps);
+}

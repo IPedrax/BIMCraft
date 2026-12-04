@@ -2784,6 +2784,13 @@ impl BimApp {
             // A family document's views are its own (`family_central`).
             Sheet::Family(..) => {}
         }
+        // A schedule let go anywhere while no sheet is open has nowhere to go.
+        if ui.input(|i| i.pointer.any_released())
+            && egui::DragAndDrop::payload::<crate::browser::DragSchedule>(ui.ctx()).is_some()
+            && !self.views.iter().any(|s| matches!(s, Sheet::Paper(_)))
+        {
+            self.status = Status { text: t("open a sheet to drop a schedule on it").into(), error: true };
+        }
         if floating {
             self.view_control_bar(ui);
         }

@@ -103,6 +103,52 @@ pub fn size(m: &Model, view: impl Key, scale: f64) -> Option<P2> {
     framing(m, view, scale).map(|v| P2(f64::from(v.width) / DENSITY, f64::from(v.height) / DENSITY))
 }
 
+/// How much paper schedule `sc` takes, mm: its own table's size, for one not yet in the model (a
+/// built-in schedule dragged onto a sheet before it becomes the project's).
+pub fn schedule_size(m: &Model, sc: &Schedule) -> P2 {
+    let (width, height) = table_size(&sc.name, &table_of(m, None, sc));
+    P2(f64::from(width) / DENSITY, f64::from(height) / DENSITY)
+}
+
+/// The title block of sheet `sheet` on its paper, mm: its bottom left and top right corners, as it
+/// is drawn; none where the sheet has no title block.
+pub fn title_frame(m: &Model, sheet: impl Key) -> Option<[P2; 2]> {
+    title_frame_of(m, m.sheet(sheet)?)
+}
+
+/// The border drawn round sheet `sheet`, mm: its bottom left and top right corners, as the title
+/// block draws it; none where the sheet has no title block (and so no border).
+pub fn border_frame(m: &Model, sheet: impl Key) -> Option<[P2; 2]> {
+    border_frame_of(m, m.sheet(sheet)?)
+}
+
+/// [`border_frame`], a sheet there.
+fn border_frame_of(m: &Model, sh: &Sheet) -> Option<[P2; 2]> {
+    if sh.has_no_title_block() {
+        return None;
+    }
+    let paper = paper(&sh.size)?;
+    let margins = m.standard().sheet_margins(&sh.size);
+    Some([P2(margins.left, margins.bottom), P2(paper.0 - margins.right, paper.1 - margins.top)])
+}
+
+/// [`title_frame`], a sheet there.
+fn title_frame_of(m: &Model, sh: &Sheet) -> Option<[P2; 2]> {
+    if sh.has_no_title_block() {
+        return None;
+    }
+    let paper = paper(&sh.size)?;
+    let margins = m.standard().sheet_margins(&sh.size);
+    let right = paper.0 - margins.right;
+    Some(match m.title_block_of(sh) {
+        Some((_, t)) => [P2(right - t.width, margins.bottom), P2(right, margins.bottom + t.height)],
+        None => [
+            P2(right - margins.title_width.min(paper.0 - margins.left - margins.right), margins.bottom),
+            P2(right, margins.bottom + margins.title_height),
+        ],
+    })
+}
+
 /// Whether any viewport of `view` takes its view's scale and hasn't `scale` yet: what `scale` asks before it
 /// changes the model, so a scale a view already has leaves it as it was, with no undo step of its own.
 pub fn follows_scale(m: &Model, view: impl Key, scale: f64) -> bool {
@@ -199,9 +245,9 @@ fn room(m: &Model, sheet: impl Key) -> Room {
     }
     // The title block in the border's bottom right corner: the project's the sheet names, else the built-in one.
     let right = paper.0 - margins.right;
-    let title = match own {
-        _ if sh.is_some_and(Sheet::has_no_title_block) => None,
-        Some(t) => Some([right - t.width, margins.bottom, right, margins.bottom + t.height]),
+    let title = match sh {
+        Some(sh) => title_frame_of(m, sh).map(|[lo, hi]| [lo.0, lo.1, hi.0, hi.1]),
+        // No sheet: an A3's built-in title box, as `paper` and the standard above say.
         None => Some([
             right - margins.title_width.min(paper.0 - margins.left - margins.right),
             margins.bottom,
@@ -383,8 +429,10 @@ fn title_block(d: &mut Drawing, m: &Model, id: impl Key, paper: P2, views: &[&Vi
     let margins = std.sheet_margins(&sheet.size);
     let rect = |a: P2, b: P2| vec![a, P2(b.0, a.1), b, P2(a.0, b.1)];
     let template = m.title_block_of(sheet).map(|(_, t)| t);
-    if !template.is_some_and(|t| t.template_border) {
-        d.line(&rect(P2(margins.left, margins.bottom), P2(paper.0 - margins.right, paper.1 - margins.top)), Pen::BORDER, INK, true);
+    if !template.is_some_and(|t| t.template_border)
+        && let Some([lo, hi]) = border_frame_of(m, sheet)
+    {
+        d.line(&rect(lo, hi), Pen::BORDER, INK, true);
     }
     if let Some(tb) = template {
         let at = P2(paper.0 - margins.right - tb.width, margins.bottom);
