@@ -59,7 +59,7 @@ fn save_is_a_barrier_with_one_undo_step_on_each_side_and_the_file_holds_the_firs
     assert_eq!((report.lines, report.parts), (3, 2), "{report:?}");
     assert_eq!(report.saved.as_slice(), std::slice::from_ref(&a));
     assert_eq!(s.path.as_deref(), Some(a.as_path()));
-    assert!(!s.dirty());
+    assert!(s.dirty(), "the part after the save is not saved yet");
     assert_eq!(s.history(), ["Script", "Script"]);
     assert_eq!(walls(&mut s), 2);
     assert_eq!(counts(&a)["wall"], 1, "the file holds the part before the save");
@@ -319,7 +319,7 @@ fn try_with_an_error_before_open_touches_nothing() {
         let mut made = Session::new();
         made.execute("save", &json!({"path": b})).unwrap();
     }
-    let plan = s.script_plan(&format!("nope\nopen {{\"path\": {}}}", json!(b)), true).unwrap();
+    let plan = s.script_plan(&format!("nope\nopen {{\"path\": {}, \"discard_current\": true}}", json!(b)), true).unwrap();
     let e = s.script_run_plan(&plan, ScriptMode::Try).unwrap_err();
     assert!(e.contains("line 1"), "{e}");
     assert!(b.exists(), "the file was not touched");
