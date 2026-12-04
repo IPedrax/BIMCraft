@@ -366,9 +366,6 @@ pub struct Orbit {
     /// What picks in the picture on screen, and what the picture is of.
     picker: Option<Picker>,
     shown: Option<Shot>,
-    /// The camera a half picture asked one more frame for, so a still view does not keep asking: the frame after it either
-    /// draws the full picture (the camera rested) or keeps the half one until the next movement.
-    half_asked: Option<Camera>,
     /// The processor's picture as it is shown before the work plane is laid over it, and the marks the picture on screen has:
     /// a change of marks alone lays them again, without drawing the picture anew.
     unmarked: Option<Vec<u8>>,
@@ -479,7 +476,6 @@ impl Default for Orbit {
             last: None,
             picker: None,
             shown: None,
-            half_asked: None,
             unmarked: None,
             marked: None,
             texture: None,
@@ -1283,6 +1279,8 @@ impl Orbit {
                     Some(s) => cam.zoom_about(factor, s.at),
                     None => cam.zoom(factor, input.px(at)),
                 };
+                // The wheel and a pinch are one frame of movement: the next frame shows the full picture.
+                ctx.request_repaint();
             }
         }
         if let Some(motion) = input.motion {
@@ -1480,15 +1478,10 @@ impl Orbit {
             // A half picture is kept, so holding the camera still does not draw it again; once the camera rests, the stored
             // scale no longer matches and the full picture is drawn once.
             self.shown = (exact || !drawn).then(|| (Arc::clone(model), cam, tints.to_vec(), dark, drawn, reboxed, caps.clone(), scale));
-            if !exact {
-                // The card's stand-in asks again until its exact surfaces come; a half picture asks once for the frame that
-                // draws the full one, so a still camera does not keep the window repainting.
-                if drawn || self.half_asked != Some(cam) {
-                    self.half_asked = Some(cam);
-                    ctx.request_repaint();
-                }
-            } else {
-                self.half_asked = None;
+            // The card's stand-in asks again until its exact surfaces come. A half picture asks nothing: the input that moved
+            // the camera brings the frame that draws the full one, and a still half picture must not keep the window repainting.
+            if !exact && drawn {
+                ctx.request_repaint();
             }
         }
         // The work plane laid over the picture again where only it has changed (the patch lit, Show turned on): over the
