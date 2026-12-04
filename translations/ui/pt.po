@@ -3000,7 +3000,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "Procurando atualizações…"
 
-#: crates/core/src/commands.rs:5477
+#: crates/core/src/commands.rs:5478
 msgid "Checking the model"
 msgstr ""
 
@@ -5488,7 +5488,7 @@ msgstr "Demolido"
 msgid "Demolition"
 msgstr "Demolição"
 
-#: crates/core/src/commands.rs:16794
+#: crates/core/src/commands.rs:16795
 msgid "Dependent"
 msgstr "Dependente"
 
@@ -5565,7 +5565,7 @@ msgstr "Desanexar topo/base"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:16584
+#: crates/core/src/commands.rs:16585
 #: crates/ui-egui/src/draw.rs:693
 #: crates/ui-egui/src/editor/document.rs:645
 #: crates/ui-egui/src/structure.rs:111
@@ -14389,7 +14389,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:851
-#: crates/core/src/commands.rs:11361
+#: crates/core/src/commands.rs:11362
 msgid "Property Line"
 msgstr ""
 
@@ -14621,7 +14621,7 @@ msgstr "Lê um carimbo desenhado em tamanho real (em mm do papel) no espaço do 
 msgid "Reading elements"
 msgstr ""
 
-#: crates/core/src/commands.rs:5434
+#: crates/core/src/commands.rs:5435
 msgid "Reading the file"
 msgstr ""
 
@@ -19625,7 +19625,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:863
-#: crates/core/src/commands.rs:11403
+#: crates/core/src/commands.rs:11404
 msgid "Toposolid"
 msgstr ""
 
@@ -20180,11 +20180,11 @@ msgstr "Desbloquear"
 msgid "Unlock alignment"
 msgstr "Desbloquear alinhamento"
 
-#: crates/core/src/commands.rs:17142
+#: crates/core/src/commands.rs:17143
 msgid "Unnamed"
 msgstr "Sem nome"
 
-#: crates/core/src/commands.rs:5451
+#: crates/core/src/commands.rs:5452
 msgid "Unpacking the project"
 msgstr ""
 
