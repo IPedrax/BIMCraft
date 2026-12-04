@@ -642,6 +642,7 @@ fn a_revision_cloud_is_sketched_round_a_rectangle_or_the_points_clicked_of_the_r
     h.run();
     press(&mut h, "Annotate");
     press(&mut h, "Detail Line");
+    press(&mut h, "Line");
     click(&mut h, P2(1000.0, 5000.0));
     click(&mut h, P2(2000.0, 5000.0));
     assert_eq!(field(&h, *ids(&h, "line").last().unwrap_or(&0), "cloud"), json!(null));
