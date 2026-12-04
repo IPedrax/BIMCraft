@@ -208,6 +208,11 @@ impl App {
     /// What a dialog does that this window does not have yet (the Type Properties dialog, View Range): said in the palette, until the
     /// dialogs session's window opens it.
     pub fn seam(&mut self, what: &str) {
+        // View Range has its dialog.
+        if what == "View Range" {
+            self.open_view_range();
+            return;
+        }
         self.palette.refusal = Some(tf("{} is not in this window yet", &[what]));
     }
 }
