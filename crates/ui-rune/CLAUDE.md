@@ -1,19 +1,27 @@
 # bimcraft-ui-rune
 
-The desktop front end in [Rune](https://github.com/anomalyco/rune), a thin shell over the core's `Session`, begun on `IPedrax-Test/Rune-GUI`.
-Experimental: **the egui front end (`crates/ui-egui`) is the shipped UI** until this one reaches parity, and the two stay in step
-(every feature in both, differing only visually). Why Rune, the measurements, the migration order and what is shared in the core:
+The desktop front end in [Rune](https://github.com/anomalyco/rune), a thin shell over the core's `Session`. **It is the default and
+the only UI** (the user's ruling of 2026-12-04): the egui front end (`crates/ui-egui`, `apps/bimcraft`) was removed that day, and this
+crate builds the `bimcraft` binary the packages carry. Why Rune, the measurements, the ruling and what the removal left out:
 [the Rune UI](../../docs/areas/rune-ui.md). The root rules hold: never crash, parameters are hostile, test first, the UI reads
 `session.model` and changes it only through `Session::execute`, words through `lang::t`, `tf` and `tc` with English fallback.
+When a comment or a line of the map below says "egui's" or "as egui does", it names the window this one replaced: its sources are in
+git history, in the last commit before the one that deleted `crates/ui-egui`.
 
 ## A workspace of its own
 
 `crates/ui-rune` is `exclude`d from the root workspace and has its own `Cargo.lock`. Rune needs `[patch.crates-io]` forks of winit,
-wgpu-hal, naga, parley_engine, sctk-adwaita and the accesskit crates, and a patch applies to every crate of a workspace, so eframe's
-winit and wgpu would be replaced too. So here, inside `crates/ui-rune`:
+wgpu-hal, naga, parley_engine, sctk-adwaita and the accesskit crates, and a patch applies to every crate of a workspace. The reason
+it was kept apart was eframe's winit and wgpu, which the patches would have replaced; with egui gone the join with the root is
+possible (one lock, the patch table in the root manifest, one toolchain pin) and is not done: the root builds on `stable`, this crate
+on 1.99.1. So here, inside `crates/ui-rune`:
 
 - `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` (the root's `--workspace` does not reach it); CI is
-  `.github/workflows/rune-ui.yml`. The toolchain is pinned in `rust-toolchain.toml` (Rune's own), not `stable`.
+  `.github/workflows/rune-ui.yml`, and every release job runs `cargo test --locked` here too. The toolchain is pinned in
+  `rust-toolchain.toml` (Rune's own, 1.99.1), not `stable`.
+- **The version** in this crate's `Cargo.toml` is a literal that follows the root's `[workspace.package]` version: bump both, and the
+  `Cargo.lock` here (`tests/entry.rs` fails when they differ, and `--locked` builds when the lock does not). The installed copies of
+  0.12.0 run a new build with `--version` and take the update only if it prints exactly `bimcraft <version>`.
 - **Bumping Rune** is one revision in every `rev` of `Cargo.toml`: `rune`, `rune-kit` and the nine `[patch.crates-io]` lines (winit, sctk-adwaita,
   parley_engine, wgpu-hal, naga, and accesskit_windows, accesskit_macos, accesskit_atspi_common and accesskit_unix), all the same hash.
   Read Rune's root `Cargo.toml` at the new revision for its patch list first (it gained `accesskit_unix` at 3c25119c6; a patch line Rune does
@@ -25,13 +33,15 @@ winit and wgpu would be replaced too. So here, inside `crates/ui-rune`:
   `bimcraft-assistant` and `bimcraft-cowork`, which bring `ureq` and `ring` into its graph, and on no HTTP client of its own
   (`reqwest`, `hyper`, `rustls` stay out of its manifest). It is no dependency of `bimcraft-core`, the apps or the CLI. The root's manifest
   test lists it among the desktop's. Only the panels of the updater, the assistant and Co-Work reach those crates; every other module and every
-  test stays off the network (an `App` starts with no updater, no assistant network and no Co-Work session, as a `BimApp` does; Co-Work's tests use this machine's address).
+  test stays off the network (an `App` starts with no updater, no assistant network and no Co-Work session; Co-Work's tests use this machine's address).
 - Rune's `ogg-audio` default feature is left off (it brings MPL-2.0 audio decoders on macOS). Rune's licence (MIT) and Inter (OFL) are in
   the root `NOTICE`, and the OFL text in `assets/fonts/inter/OFL.txt`.
 
-- **Words** go through `lang::t`, `tf` and `tc` (English fallback), over the catalogs the egui crate reads. `cargo i18n` extracts only
-  `crates/ui-egui`, `crates/core` and `apps/bimcraft`, so a message first written here is not in `translations/ui/bimcraft-ui.pot`
-  and shows in English until the tool learns this folder (`catalog/extract.rs`'s roots); the ones a test reads are already there.
+- **Words** go through `lang::t`, `tf` and `tc` (English fallback), over `translations/ui/*.po`. `cargo i18n` reads the calls to them in
+  `crates/ui-rune/src` (and the `msg!` and `ui_msg!` markers of `crates/core/src`), so a new message needs `cargo i18n update`
+  (on CI, the `i18n-update` workflow, dispatched by hand: nothing compiles on the maintainer's machine). The `cargo i18n check` of
+  `ci.yml` fails on a template that is out of date, and that includes a line of code that moved a message (the template keeps each
+  message's file and line), so run the update after the last code change.
 
 ## Testing
 
@@ -48,14 +58,14 @@ winit and wgpu would be replaced too. So here, inside `crates/ui-rune`:
 - The family window's buttons are the ribbon's, one tab at a time: a test finds or taps one with `find_on_ribbon` (`ui/family/tests.rs`), which shows the
   tab that holds the key first (`ribbon::tab_of`), and a ribbon button keeps the key the older row's button had (`family-tool-move`, `family-dialog-types`).
 - What needs no window is tested without one: `app.rs` (state and handlers), `camera.rs`, `paint.rs`, `props.rs`, `status.rs`, `lang.rs`.
-- Rune looks at itself: `bimcraft-rune --snap out.png --size 1280x800`, `--tree out.json`, `--script s.json --frames N` render and
+- Rune looks at itself: `bimcraft --snap out.png --size 1280x800`, `--tree out.json`, `--script s.json --frames N` render and
   drive it with no display, on whatever Vulkan the machine has (lavapipe with no card): [looking at the result](../../docs/areas/looking-at-results.md).
 
 ## Module map
 
 One line per module. A new module adds its line here, not to the root.
 
-- `lib.rs`: the modules, and `run()` (the window). `main.rs`: the `bimcraft-rune` binary. `software.rs`: `--software` (or `BIMCRAFT_SOFTWARE=1`), which tells the
+- `lib.rs`: the modules, and `run()` (the window). `main.rs`: the `bimcraft` binary. `software.rs`: `--software` (or `BIMCRAFT_SOFTWARE=1`), which tells the
   window `CpuFirst::Only` (`App::cpu_first`) so a machine with no card never makes a GPU; `RUNE_CPU_FIRST` still overrides it, inside Rune.
 - `cli.rs`: the program's command line, read once Rune has taken its tooling flags out (`rune::extra_args()`). `early` answers `--version` (exactly `bimcraft <version>`: an installed copy runs a new
   build with it and refuses the update if it says anything else) and `--help` before any window, App or GPU; `parse` reads the project flags, files and `--control PORT`, and an option nobody
@@ -100,7 +110,7 @@ One line per module. A new module adds its line here, not to the root.
   `app/dialogs.rs`: the dialogs' state and handlers (`Dialogs` on `App`: Find, the open form, Run through `Session::execute`; a refusal is kept for the dialog, not the status
   bar). `ui/dialog.rs` and `ui/find.rs`: the modal dialogs over the kit's `Dialog`, `TextInput` and `Select`, mounted as absolute children of the window's root. Detail:
   [dialogs](../../docs/areas/rune-ui-dialogs.md).
-- `settings.rs`: the user's `settings.json` (language, theme, profile, window size), the file the egui app keeps: read kindly, the four keys merged into the file as it is and written atomically. `app/settings.rs`: its state and
+- `settings.rs`: the user's `settings.json` (language, theme, profile, window size), the file egui kept, with the same keys: read kindly, the four keys merged into the file as it is and written atomically. `app/settings.rs`: its state and
   handlers (`Prefs`, the Settings dialog, units through the core's `units` command, the window's size kept once still). `ui/settings.rs`: the Settings dialog. Detail: [dialogs](../../docs/areas/rune-ui-dialogs.md).
 - `typeprops.rs`: Type Properties, pure: `Model::types` read as JSON, a category's types and one type's fields (scalars typed, the rest as rows), and `changes`, the `type` command's parameters for just what differs. `app/types.rs`: the dialog's state and handlers
   (Edit Type on the selection, switching type, Apply through `Session::execute`). `ui/types.rs`: the dialog.
@@ -124,9 +134,9 @@ One line per module. A new module adds its line here, not to the root.
   buttons, which ask the system's dialog for the file. The form for the command's other parameters is the dialogs' generic command form. Detail: [the views](../../docs/areas/rune-ui-views.md).
 - `library.rs`: the library managers, pure: Materials, Line Styles and Patterns, Fill Patterns, Phases and Phase Filters, View Filters and Templates, Text Types, Project Parameters and Object Styles, each a table of `Model` as JSON and one command; what can be typed is what the command's doc names. `app/library.rs`: the dialog's state and
   handlers (Apply, Delete, New through `Session::execute`). `ui/library.rs`: the dialog. `forms.rs` also has the pickers (`Kind::Pick`: a level, a material, a type, a family, a phase, a line style). Detail: [dialogs](../../docs/areas/rune-ui-dialogs.md).
-- `app/start.rs`, `ui/start.rs`, `recent.rs`: the Start dialog (New, Open, the sample house, the recent files and templates, found by Find) and the lists egui keeps beside `settings.json` (`recent.json`, `templates.json`), read capped and written whole. The managers of `library.rs` also take Locations, Classification, Title Blocks and the Publisher's sets, each with buttons to the forms of its related commands (`Source::also`). Detail: [dialogs](../../docs/areas/rune-ui-dialogs.md#round-3-the-project-level-dialogs).
+- `app/start.rs`, `ui/start.rs`, `recent.rs`: the Start dialog (New, Open, the sample house, the recent files and templates, found by Find) and the lists egui kept beside `settings.json` (`recent.json`, `templates.json`), read capped and written whole. The managers of `library.rs` also take Locations, Classification, Title Blocks and the Publisher's sets, each with buttons to the forms of its related commands (`Source::also`). Detail: [dialogs](../../docs/areas/rune-ui-dialogs.md#round-3-the-project-level-dialogs).
 - `keys.rs`: Revit's two-letter shortcuts typed (`Typed`: the letters waiting, the two seconds, the second that makes nothing) and a chord written as the core's table writes it; the table is the core's
-  (`crates/core/src/shortcuts.rs`, which a test holds to egui's). `app/keys.rs`: what a code or a chord does, through the buttons' own methods, and the status bar's "not in this window yet". `ui/mod.rs`
+  (`crates/core/src/shortcuts.rs`, built from the lists egui had; Rune's `keys::listing` shows it and rebinding is not here). `app/keys.rs`: what a code or a chord does, through the buttons' own methods, and the status bar's "not in this window yet". `ui/mod.rs`
   `on_key` reads the typed letters and the chords in every view. Detail: [the views](../../docs/areas/rune-ui-views.md#6-revit-shortcuts-cratescoresrcshortcutsrs-keysrs-appkeysrs-uimodrs).
 - `views/find.rs`: the browser's search (egui's wildcards). `app/browser.rs`: a press on a row (open, pick together with Ctrl or Shift, a type's Type Properties, select a link), the tab, and what the browser's menu items do; the
   menu's items are `context::browser_items`, the same `Action` and `App::act` as the plan's menu. Detail: [the views](../../docs/areas/rune-ui-views.md#7-the-project-browsers-leftovers-viewsrs-viewsfindrs-appbrowserrs-uibrowserrs-contextrs).
@@ -156,5 +166,5 @@ One line per module. A new module adds its line here, not to the root.
 - `assistant.rs` (the Assistant's state: provider, model, key, sealed, agreement, counts) with `assistant/persist.rs` (its `assistant` key in `settings.json`), `app/assistant.rs` (its slice of `App`: the turn taken in the frame, the chat kept for each saved project) and `ui/assistant.rs` with `ui/assistant/` (`thread.rs` and `composer.rs` hold nothing of the Assistant's, for Co-Work's chat; `page.rs` its settings); `app/updater.rs` and `ui/updater.rs` the updater's banner and Settings rows. The two network crates are dependencies of this crate (the user allowed it 2026-11-30); a window starts with none attached, so no test phones home: [the updater and the Assistant](../../docs/areas/rune-ui-dialogs.md#the-updaters-banner-and-the-assistants-panel).
 - Round 7 (dialogs): `discipline/underlayset.rs` (Underlay Settings, UD), `discipline/purge.rs` (Purge Unused, PU), `Snapper::once` and `snapping::Once` (SE to SO for the next point), `keys::listing` (Keyboard Shortcuts), the managers' and tools' typed codes in `app/keys.rs`, `App::window_maximized`; the family ribbon's tooltips and lists (`family/ribbon.rs` `shortcut`, `slots`; `ui/family/panel/tabs.rs`): [round 7](../../docs/areas/rune-ui-dialogs.md#round-7-typed-shortcuts-that-were-not-in-this-window-yet-underlay-settings-and-purge-unused).
 - Round 6 (dialogs): `discipline/mapdraw.rs` (the dial and the world map as shapes, the map's view) and `Cell::Canvas` with `Discipline::drawing`, `stamp` and `gesture` (a drawn cell, and the pointer on it); `discipline/ruletree.rs` (a rule that is a table, a list or an object, as a form: `codecheck.rs` Edit…); `Snapper::grid_snapping` (`snapping.rs`, `discipline/snapset.rs`); `App::dirty` and the restart question (`app/updater.rs`); files dropped on the Assistant's panel (`ui/assistant.rs`): [round 6](../../docs/areas/rune-ui-dialogs.md#round-6-drawn-cells-grid-snapping-building-codes-forms-and-the-updater-and-the-assistants-loose-ends).
-- The agents' door (`bimcraft-cli mcp --connect`; after egui's `control.rs`): `control.rs` (the listening half with no window: `Control`, the loopback-only `bind`, a line read to a limit and finished in time (`Limits`), the bridge file, `port_in` for `--control PORT`, `State` on `App::agents`), `control/kept.rs` (the `agents` key of `settings.json`, shared with egui), `app/control.rs` (the port opened by `--control` or Settings, `control_pump` which `ui::poll` calls and which runs each request through `bridge::run` on the window's session, the `context` answer from `App::selection` and `App::view`), `ui/control.rs` (Settings' Agents rows, the status bar's word on the port, `on_quit`, which closes the port because Rune ends a process with no destructors). A new way to run a request on the session without `App::exec` has to be named in `app/cowork/tests.rs`.
+- The agents' door (`bimcraft-cli mcp --connect`; the port of egui's `control.rs`): `control.rs` (the listening half with no window: `Control`, the loopback-only `bind`, a line read to a limit and finished in time (`Limits`), the bridge file, `port_in` for `--control PORT`, `State` on `App::agents`), `control/kept.rs` (the `agents` key of `settings.json`, in the shape egui kept), `app/control.rs` (the port opened by `--control` or Settings, `control_pump` which `ui::poll` calls and which runs each request through `bridge::run` on the window's session, the `context` answer from `App::selection` and `App::view`), `ui/control.rs` (Settings' Agents rows, the status bar's word on the port, `on_quit`, which closes the port because Rune ends a process with no destructors). A new way to run a request on the session without `App::exec` has to be named in `app/cowork/tests.rs`.
 - Ship piece guard (do not lose the user's work): `app/guard.rs` (`Guard`, `Pending`, `Choice`, `Next`: closing, a macOS Quit, a file the system or a drop hands over (only one the window opens, the last that does; one handed over while a question is up is dropped), a recovery copy, the Start dialog's New, Sample house and Open and a form of a command that replaces the project (`engine::REPLACES`) ask first about unsaved changes, the family documents with changes before the project, an update going in holds the window; `close_asked`, `open_requested`, `answer_unsaved`, `saved_as_then`, `guard_poll`) with `ui/guard.rs` (the two dialogs, "Save changes to {name}?" and "Recovery copy found", the hooks `lib.rs`'s `run` gives Rune: `close_request`, `quit_request`, `closed`, `open_files`, files dropped on the window's root, and the frame's poll); `app/autosave.rs` (`Autosave`, egui's `autosave.rs` over the core's `Worker`: a snapshot every few minutes while the project has changes, taken away by a save or a close that gives them up, kept when the project is replaced unasked, `settings.json`'s `autosave_minutes`, the copies found at start and beside a project, `recovery_recover`, `recovery_discard`, `recovery_postpone`, `autosave_exit` from `App::on_close`); `app/swap.rs` and `ui/swap.rs` (the swap banner over the core's `SwapWatch`, sampled every two seconds). Any new path that replaces the project goes through `forget_old_project`, which tells the autosave; `App::enable_autosave` is called by `start`, so a window made by a test has no recovery folder.
