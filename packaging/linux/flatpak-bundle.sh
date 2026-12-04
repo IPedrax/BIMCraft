@@ -9,8 +9,8 @@
 # built for the host's architecture (x86_64 or aarch64), which must be the tarball's. Needs flatpak,
 # flatpak-builder and the SVG pixbuf loader (librsvg2-common) for the host's `appstreamcli compose`;
 # the freedesktop runtime and SDK the manifest names are installed per user from Flathub. Unless
-# --no-test, the bundle is then installed per user and `bimcraft-cli --version` runs inside its
-# sandbox as a smoke test.
+# --no-test, the bundle is then installed per user and `bimcraft-cli --version` and `bimcraft --version`
+# (which must print exactly bimcraft <version>) run inside its sandbox as a smoke test.
 # Manifest: packaging/linux/flatpak/io.github.ipedrax.bimcraft.bundle.yml.
 set -euo pipefail
 # shellcheck source=../env.sh
@@ -24,7 +24,7 @@ TARBALL=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-test) TEST=0; shift ;;
-    -h | --help) sed -n '2,14p' "$0"; exit 0 ;;
+    -h | --help) sed -n '2,15p' "$0"; exit 0 ;;
     -*) echo "unknown argument: $1" >&2; exit 2 ;;
     *) TARBALL="$1"; shift ;;
   esac
@@ -66,6 +66,7 @@ if [ "$TEST" = 1 ]; then
   flatpak install --user -y --noninteractive --reinstall "$OUT"
   flatpak info --user "$APP_ID"
   flatpak run --command=bimcraft-cli "$APP_ID" --version
+  expect_version_line flatpak run --command=bimcraft "$APP_ID" --version
   flatpak run --command=sh "$APP_ID" -c 'ls /app/share/applications /app/share/metainfo /app/share/mime/packages /app/share/icons/hicolor/256x256/apps'
 fi
 echo "==> done"

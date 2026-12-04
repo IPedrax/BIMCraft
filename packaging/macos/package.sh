@@ -6,6 +6,9 @@
 #
 # Usage: packaging/macos/package.sh [--arch universal|aarch64|x86_64] [--skip-build]
 #
+# Needs the toolchain crates/ui-rune/rust-toolchain.toml pins, with both Apple targets added to it: the app is built there (build_window in
+# env.sh), and bimcraft-cli, the root workspace's, with the default one.
+#
 # Signing (env):
 #   MACOS_SIGN_IDENTITY  the codesign identity (a name or a SHA-1). Default "-", ad hoc: it runs on
 #                        the Mac that built it, and Gatekeeper turns it down elsewhere. In CI,
@@ -24,7 +27,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --arch) ARCH="$2"; shift 2 ;;
     --skip-build) SKIP_BUILD=1; shift ;;
-    -h | --help) sed -n '2,15p' "$0"; exit 0 ;;
+    -h | --help) sed -n '2,18p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -35,8 +38,10 @@ case "$ARCH" in
   *) echo "unknown --arch $ARCH" >&2; exit 2 ;;
 esac
 
-# As LSMinimumSystemVersion in Info.plist.in.
+# bimcraft-cli still runs on macOS 11, Big Sur, the first on Apple silicon. The app asks for macOS 13, Ventura, which is what Rune's own
+# bundles ask for (its Metal shaders are compiled for MSL 3.0): that is its LSMinimumSystemVersion in Info.plist.in.
 export MACOSX_DEPLOYMENT_TARGET=11.0
+APP_DEPLOYMENT_TARGET=13.0
 IDENTITY="${MACOS_SIGN_IDENTITY:--}"
 SHORT_VERSION="${VERSION%%-*}"
 WORK="$CARGO_TARGET_DIR/macos-package"
@@ -59,14 +64,18 @@ echo "==> BIMCraft $VERSION for macOS ($ARCH), identity: $IDENTITY, notarize: $N
 if [ "$SKIP_BUILD" = 0 ]; then
   args=()
   for t in "${TARGETS[@]}"; do args+=(--target "$t"); done
-  (cd "$ROOT" && cargo build --release --locked -p bimcraft -p bimcraft-cli "${args[@]}")
+  (cd "$ROOT" && cargo build --release --locked -p bimcraft-cli "${args[@]}")
+  MACOSX_DEPLOYMENT_TARGET="$APP_DEPLOYMENT_TARGET" build_window "${args[@]}"
 fi
 
 rm -rf "$WORK"
 mkdir -p "$WORK/bin"
+# bimcraft is the window's (crates/ui-rune, a workspace and a target directory of its own); bimcraft-cli is the root workspace's.
 for bin in bimcraft bimcraft-cli; do
+  target_dir="$CARGO_TARGET_DIR"
+  [ "$bin" != bimcraft ] || target_dir="$RUNE_TARGET_DIR"
   inputs=()
-  for t in "${TARGETS[@]}"; do inputs+=("$CARGO_TARGET_DIR/$t/release/$bin"); done
+  for t in "${TARGETS[@]}"; do inputs+=("$target_dir/$t/release/$bin"); done
   lipo -create -output "$WORK/bin/$bin" "${inputs[@]}"
   lipo -info "$WORK/bin/$bin"
 done
@@ -157,6 +166,18 @@ mount_dmg "$DMG" -readonly -noverify
 ditto "$MNT/BIMCraft.app" "$WORK/from-dmg.app" || true
 unmount_dmg
 codesign --verify --strict --deep --verbose=2 "$WORK/from-dmg.app"
+# The check the updater makes of the copy it takes from the image (crates/update/src/macos.rs): the program in it runs and says its
+# version. The Intel half of a universal build runs under Rosetta where the runner has it.
+expect_version_line "$WORK/from-dmg.app/Contents/MacOS/BIMCraft"
+if [ "$ARCH" = universal ] || [ "$ARCH" = x86_64 ]; then
+  if [ "$(uname -m)" = x86_64 ]; then
+    : # this Mac is Intel: the line above ran that half
+  elif arch -x86_64 /usr/bin/true 2>/dev/null; then
+    expect_version_line arch -x86_64 "$WORK/from-dmg.app/Contents/MacOS/BIMCraft"
+  else
+    warn "no Rosetta here, so the Intel half of the app was not run"
+  fi
+fi
 if [ "$NOTARIZE" = 1 ]; then
   notarize "$DMG"
   xcrun stapler staple "$DMG"
@@ -178,6 +199,6 @@ ditto -c -k --keepParent "$CLI_DIR" "$CLI_ZIP"
 if [ "$NOTARIZE" = 1 ]; then notarize "$CLI_ZIP"; fi
 
 "$WORK/bin/bimcraft-cli" --version
-"$APP/Contents/MacOS/BIMCraft" --version
+expect_version_line "$APP/Contents/MacOS/BIMCraft"
 echo "==> done"
 ls -lh "$DMG" "$CLI_ZIP"

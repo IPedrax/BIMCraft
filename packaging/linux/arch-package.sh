@@ -54,13 +54,15 @@ pkgdesc='Open-source building information modeling: plans, sections, 3D, schedul
 arch=('@ARCH@')
 url='https://github.com/IPedrax/BIMCraft'
 license=('Apache-2.0')
-# The window and OpenGL are loaded while it runs. Without the X11 libraries a session that isn't Wayland
-# gets no window at all, so they are dependencies (an optional dependency isn't installed with the package).
-depends=('glibc' 'gcc-libs' 'libxkbcommon' 'libxkbcommon-x11' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'libglvnd'
+# The window and Vulkan are loaded while it runs. Without the X11 libraries a session that isn't Wayland
+# gets no window at all, so they are dependencies (an optional dependency isn't installed with the package), and so is the Vulkan
+# loader: Rune draws on the graphics card through Vulkan, or on the processor when no card works. The loader is only the loader:
+# a driver (any package that provides vulkan-driver) is the user's choice. No OpenGL.
+depends=('glibc' 'gcc-libs' 'libxkbcommon' 'libxkbcommon-x11' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'vulkan-icd-loader'
          'hicolor-icon-theme')
 optdepends=(
   'wayland: native Wayland windows'
-  'mesa: OpenGL drivers'
+  'vulkan-driver: drawing on the graphics card (vulkan-radeon, vulkan-intel, nvidia-utils, ...)'
   'xdg-desktop-portal: file dialogs'
   'dbus: file dialogs through the portal'
 )
@@ -74,7 +76,7 @@ package() {
   find "$pkgdir/usr" -type f -perm /111 -exec chmod 0755 {} +
   find "$pkgdir/usr" -type f ! -perm /111 -exec chmod 0644 {} +
   install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" "$pkgdir"/usr/share/doc/bimcraft/LICENSE-* "$pkgdir"/usr/share/doc/bimcraft/NOTICE
-  for font in ibm-plex-sans ibm-plex-mono; do
+  for font in ibm-plex-sans ibm-plex-mono inter; do
     install -Dm644 "$pkgdir/usr/share/doc/bimcraft/fonts/$font/OFL.txt" "$pkgdir/usr/share/licenses/$pkgname/fonts/$font/OFL.txt"
   done
 }
