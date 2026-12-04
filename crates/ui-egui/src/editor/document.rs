@@ -2573,6 +2573,8 @@ impl BimApp {
                 mesh
             }
         };
+        // Half the pixels while the hand, the wheel or the 3D mouse move the camera, as in the project's 3D view.
+        let scale = if nav.settled { bimcraft_core::view3d::PictureScale::Full } else { bimcraft_core::view3d::PictureScale::Half };
         let shot = crate::orbit::Shown {
             model: &model,
             scene: &scene,
@@ -2582,6 +2584,7 @@ impl BimApp {
             dragged: None,
             cut: None,
             caps: None,
+            scale,
         };
         if let Some(status) = ed.orbit.paint(ui.ctx(), &p, &mut self.card, mesh.as_ref(), shot) {
             self.status = status;

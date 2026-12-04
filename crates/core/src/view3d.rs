@@ -20,8 +20,18 @@ use crate::walls::{self, Axis, Plane};
 
 pub mod gpu;
 
+// Tests turn the pool off, on their own thread, to compare a picture drawn on every core with one drawn on one.
+#[cfg(test)]
+thread_local! {
+    static SERIAL_RENDERING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Shared CPU rendering workers, bounded so background work leaves input and I/O capacity.
 fn render_pool() -> Option<&'static rayon::ThreadPool> {
+    #[cfg(test)]
+    if SERIAL_RENDERING.with(|serial| serial.get()) {
+        return None;
+    }
     static POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
     POOL.get_or_init(|| {
         let n = std::thread::available_parallelism().map_or(1, usize::from).saturating_sub(1).clamp(1, 8);
@@ -29,6 +39,10 @@ fn render_pool() -> Option<&'static rayon::ThreadPool> {
     })
     .as_ref()
 }
+
+/// The smallest picture, in pixels, whose bands the render pool is asked to draw: below it the pool costs more than it saves.
+/// Small windows and scenes asked for the pool before, and went without.
+const POOL_PIXELS: usize = 64 * 64;
 
 /// A model point in mm: x east, y north, z up.
 pub type P3 = [f64; 3];
@@ -38,6 +52,43 @@ pub const AZIMUTH: f64 = -45.0;
 pub const ELEVATION: f64 = 30.0;
 /// The largest picture, in px a side.
 pub const MAX_SIDE: u32 = 4096;
+
+/// How much of the view's pixels a processor picture is made from: all of them at rest, half of them on each axis while the
+/// camera moves. A half picture is stretched over the view, so it covers the same model with a quarter of the pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PictureScale {
+    Full,
+    Half,
+}
+
+impl PictureScale {
+    /// The picture's size for a view of `(w, h)` pixels: the same, or half, at least one pixel a side.
+    pub fn size(self, (w, h): (u32, u32)) -> (u32, u32) {
+        match self {
+            PictureScale::Full => (w.max(1), h.max(1)),
+            PictureScale::Half => ((w / 2).max(1), (h / 2).max(1)),
+        }
+    }
+
+    /// Whether this is the view's own size.
+    pub fn is_full(self) -> bool {
+        self == PictureScale::Full
+    }
+
+    /// `cam` looking at the same model through the same lens, but taking a picture of this scale's size.
+    fn camera(self, cam: &Camera) -> Camera {
+        if self.is_full() {
+            return *cam;
+        }
+        let (w, h) = self.size((cam.width, cam.height));
+        let mut scaled = cam.sized(w, h, cam.lens);
+        // A parallel camera's scale is pixels per mm, so a smaller picture must take fewer pixels per mm; `sized` keeps it.
+        if cam.focal().is_none() {
+            scaled.scale = cam.scale * f64::from(w) / f64::from(cam.width.max(1));
+        }
+        scaled
+    }
+}
 /// Where faces meet.
 pub const EDGE: Rgb = Rgb(48, 48, 48);
 /// What a level's plane is outlined in.
@@ -3618,6 +3669,12 @@ impl Scene {
         self.picture(cam, None, tints, look)
     }
 
+    /// The picture `cam` takes of what `look` shows, at `scale` of the view's pixels. A [`PictureScale::Half`] picture is
+    /// stretched over the view: its own pixels are half the view's on each axis, while its view coordinates stay the view's.
+    pub fn render_in_scaled(&self, cam: &Camera, tints: &[(Id, Rgb)], look: &Look, scale: PictureScale) -> Image {
+        self.picture_cancellable_scaled(cam, None, tints, look, scale, &|| false)
+    }
+
     /// A section's or an elevation's picture: what `clip` keeps, in hidden line (faces the paper's
     /// colour, edges dark), for the cut to be drawn over.
     pub fn cut(&self, cam: &Camera, clip: &Clip, tints: &[(Id, Rgb)]) -> Image {
@@ -3745,7 +3802,7 @@ impl Scene {
         };
         // A persistent bounded pool; keep CPU capacity for input, autosave and the OS.
         // If threads cannot be created (including restricted targets), render sequentially.
-        let pool = (w * h >= 256 * 256 && tris.len() >= 128).then(render_pool).flatten();
+        let pool = (w * h >= POOL_PIXELS && tris.len() >= 32 && h > ROWS).then(render_pool).flatten();
         let size = w * ROWS;
         if let Some(pool) = pool {
             use rayon::prelude::*;
@@ -3897,25 +3954,40 @@ impl Scene {
 
     /// The picture `cam` takes in wireframe: paper, and every edge of what `look` shows, in the colour it gives them (a
     /// tinted element's in its tint, over the rest). A pixel within two of a line picks the element the line is of.
-    fn wireframe(&self, cam: &Camera, tints: &[(Id, Rgb)], look: &Look) -> Image {
+    fn wireframe(&self, cam: &Camera, tints: &[(Id, Rgb)], look: &Look, cancelled: &(dyn Fn() -> bool + Sync)) -> Image {
         let (w, h) = (cam.width.clamp(1, MAX_SIDE) as usize, cam.height.clamp(1, MAX_SIDE) as usize);
         let tints: BTreeMap<Id, Rgb> = tints.iter().copied().collect();
-        let mut rgba = vec![255u8; w * h * 4];
-        let mut hit = vec![u32::MAX; w * h];
+        // Each line as it is drawn, in the order the edges come: its element, its colour and its ends in the picture.
+        let mut strokes: Vec<(u32, Rgb, P2, P2)> = Vec::new();
         for tinted in [false, true] {
-            for &(i, [a, b]) in self.edges() {
+            for (n, &(i, [a, b])) in self.edges().iter().enumerate() {
+                if n % 4096 == 0 && cancelled() {
+                    return Image::empty();
+                }
                 let Some(t) = self.tris.get(i).filter(|t| t.seen_in(look) && tints.contains_key(&t.owner) == tinted) else {
                     continue;
                 };
-                let Rgb(r, g, bl) = tints.get(&t.owner).copied().unwrap_or_else(|| t.edge(look, EDGE));
-                let Some((p, q)) = wire_line(cam, look.section_box(), [a, b], (w, h)) else { continue };
+                let color = tints.get(&t.owner).copied().unwrap_or_else(|| t.edge(look, EDGE));
+                if let Some((p, q)) = wire_line(cam, look.section_box(), [a, b], (w, h)) {
+                    strokes.push((i as u32, color, p, q));
+                }
+            }
+        }
+        let mut rgba = vec![255u8; w * h * 4];
+        let mut hit = vec![u32::MAX; w * h];
+        // Each band draws every line in order and keeps only its own rows: no two bands share a pixel, and the order within a
+        // band is the serial one.
+        const ROWS: usize = 32;
+        let band = |first: usize, rgba: &mut [u8], hit: &mut [u32]| {
+            let end = (first + ROWS).min(h);
+            for &(i, Rgb(r, g, bl), p, q) in &strokes {
                 for (x, y) in wire_pixels(p, q) {
                     for (dx, dy) in (-2..=2).flat_map(|dx| (-2..=2).map(move |dy| (dx, dy))) {
                         let (px, py) = (x + dx, y + dy);
-                        if (0..w as i64).contains(&px) && (0..h as i64).contains(&py) {
-                            let at = py as usize * w + px as usize;
+                        if (0..w as i64).contains(&px) && py >= first as i64 && py < end as i64 {
+                            let at = (py as usize - first) * w + px as usize;
                             if let Some(slot) = hit.get_mut(at) {
-                                *slot = i as u32;
+                                *slot = i;
                             }
                             if (dx, dy) == (0, 0)
                                 && let Some(px) = rgba.get_mut(4 * at..4 * at + 3)
@@ -3926,10 +3998,30 @@ impl Scene {
                     }
                 }
             }
+        };
+        let size = w * ROWS;
+        if let Some(pool) = (w * h >= POOL_PIXELS && !strokes.is_empty() && h > ROWS).then(render_pool).flatten() {
+            use rayon::prelude::*;
+            pool.install(|| {
+                rgba.par_chunks_mut(4 * size).zip(hit.par_chunks_mut(size)).enumerate().for_each(|(i, (r, h))| {
+                    if !cancelled() {
+                        band(i * ROWS, r, h);
+                    }
+                })
+            });
+        } else {
+            for (i, (r, h)) in rgba.chunks_mut(4 * size).zip(hit.chunks_mut(size)).enumerate() {
+                band(i * ROWS, r, h);
+            }
+        }
+        if cancelled() {
+            return Image::empty();
         }
         Image {
             width: w as u32,
             height: h as u32,
+            view_width: w as u32,
+            view_height: h as u32,
             rgba,
             hit: Arc::new(hit),
             depth: Arc::new(Vec::new()),
@@ -3941,6 +4033,7 @@ impl Scene {
 
     /// The points of the scans `keep` takes that `clip` keeps, drawn into `depth` and `hit` as dots [`DOT`] wide where they are
     /// nearer than what is there, no more than [`DRAWN`] of them; each pixel's colour, which is none where no scan is kept.
+    #[allow(clippy::too_many_arguments)]
     fn dots(
         &self,
         (cam, clip, cut): (&Camera, Option<&Clip>, Option<&Boxed>),
@@ -3949,16 +4042,30 @@ impl Scene {
         plain: bool,
         look: &Look,
         (depth, hit): (&mut [f32], &mut [u32]),
+        cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Vec<Rgb> {
+        struct Dot {
+            x0: i64,
+            y0: i64,
+            z: f32,
+            slot: u32,
+            colour: Rgb,
+        }
         let kept: Vec<(usize, &Scan)> = self.scans.iter().enumerate().filter(|(_, s)| keep(s)).collect();
         if kept.is_empty() {
             return Vec::new();
         }
-        let mut dots = vec![PAPER; w * h];
+        const ROWS: usize = 32;
+        let bands = h.div_ceil(ROWS);
+        let mut bins: Vec<Vec<u32>> = vec![Vec::new(); bands];
+        let mut points: Vec<Dot> = Vec::new();
         let step = every(kept.iter().map(|(_, s)| s.points.len()).sum());
         for (n, scan) in kept {
             let slot = (self.tris.len() + n) as u32;
             for (i, p) in scan.points.iter().enumerate().step_by(step) {
+                if i % 65536 == 0 && cancelled() {
+                    return Vec::new();
+                }
                 let at = scan.place(*p);
                 if cut.is_some_and(|k| !k.holds(at)) {
                     continue;
@@ -3971,17 +4078,48 @@ impl Scene {
                 }
                 let Some((x0, y0)) = dot_at((x, y, z), (w, h)) else { continue };
                 let colour = scan.colour(i, plain, look);
-                let z = z as f32;
-                for py in y0.max(0)..(y0 + DOT as i64).min(h as i64) {
-                    for px in x0.max(0)..(x0 + DOT as i64).min(w as i64) {
-                        let k = py as usize * w + px as usize;
-                        if let (Some(d), Some(s), Some(c)) = (depth.get_mut(k), hit.get_mut(k), dots.get_mut(k))
-                            && z > *d
+                let first = y0.max(0) as usize / ROWS;
+                let last = ((y0 + DOT as i64 - 1).min(h as i64 - 1).max(0) as usize) / ROWS;
+                let index = points.len() as u32;
+                points.push(Dot { x0, y0, z: z as f32, slot, colour });
+                for bin in bins.iter_mut().take(last + 1).skip(first) {
+                    bin.push(index);
+                }
+            }
+        }
+        let mut dots = vec![PAPER; w * h];
+        // Each band draws every point it holds, in the order the points came in, and keeps only its own rows.
+        let band = |first: usize, depth: &mut [f32], hit: &mut [u32], dots: &mut [Rgb]| {
+            let end = (first + ROWS).min(h);
+            for &n in &bins[first / ROWS] {
+                let d = &points[n as usize];
+                for py in d.y0.max(first as i64)..(d.y0 + DOT as i64).min(end as i64) {
+                    for px in d.x0.max(0)..(d.x0 + DOT as i64).min(w as i64) {
+                        let k = (py as usize - first) * w + px as usize;
+                        if let (Some(depth), Some(slot), Some(colour)) = (depth.get_mut(k), hit.get_mut(k), dots.get_mut(k))
+                            && d.z > *depth
                         {
-                            (*d, *s, *c) = (z, slot, colour);
+                            (*depth, *slot, *colour) = (d.z, d.slot, d.colour);
                         }
                     }
                 }
+            }
+        };
+        let size = w * ROWS;
+        if let Some(pool) = (w * h >= POOL_PIXELS && !points.is_empty() && h > ROWS).then(render_pool).flatten() {
+            use rayon::prelude::*;
+            pool.install(|| {
+                depth.par_chunks_mut(size).zip(hit.par_chunks_mut(size)).zip(dots.par_chunks_mut(size)).enumerate().for_each(
+                    |(i, ((d, h), c))| {
+                        if !cancelled() {
+                            band(i * ROWS, d, h, c);
+                        }
+                    },
+                )
+            });
+        } else {
+            for (i, ((d, h), c)) in depth.chunks_mut(size).zip(hit.chunks_mut(size)).zip(dots.chunks_mut(size)).enumerate() {
+                band(i * ROWS, d, h, c);
             }
         }
         dots
@@ -3989,6 +4127,29 @@ impl Scene {
 
     fn picture(&self, cam: &Camera, clip: Option<&Clip>, tints: &[(Id, Rgb)], look: &Look) -> Image {
         self.picture_cancellable(cam, clip, tints, look, &|| false)
+    }
+
+    /// [`picture_cancellable`](Self::picture_cancellable) at `scale` of the view's pixels: a [`PictureScale::Half`] picture
+    /// keeps the view's logical size in [`Image::view_width`] and [`Image::view_height`], so picking in view pixels maps to
+    /// its own.
+    pub(crate) fn picture_cancellable_scaled(
+        &self,
+        cam: &Camera,
+        clip: Option<&Clip>,
+        tints: &[(Id, Rgb)],
+        look: &Look,
+        scale: PictureScale,
+        cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Image {
+        let (view_width, view_height) = (cam.width.max(1), cam.height.max(1));
+        let scaled = scale.camera(cam);
+        let mut image = self.picture_cancellable(&scaled, clip, tints, look, cancelled);
+        if cancelled() {
+            return Image::empty();
+        }
+        image.view_width = view_width;
+        image.view_height = view_height;
+        image
     }
 
     pub(crate) fn picture_cancellable(
@@ -4005,7 +4166,7 @@ impl Scene {
         // A section's picture is hidden line, whatever the view says.
         let style = if clip.is_some() { VisualStyle::HiddenLine } else { look.style() };
         if style == VisualStyle::Wireframe {
-            return self.wireframe(cam, tints, look);
+            return self.wireframe(cam, tints, look, cancelled);
         }
         let flat = style != VisualStyle::Shaded;
         let plain = look.is_plain();
@@ -4026,12 +4187,35 @@ impl Scene {
         // A curve's corners are lit by their own normals, and its pixels take the blend of the three;
         // the faces of a section are paper.
         let smooth: &[Option<Arc<[P3; 3]>>] = if flat { &[] } else { &self.smooth };
-        // How lit each corner of a curve is: its normals turned to the viewer as its face is.
-        let corner_light = |i: usize| {
-            let (t, n) = (self.tris.get(i)?, smooth.get(i)?.as_deref()?);
-            let face = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
-            Some(n.map(|n| lit(if dot(face, toward(t.p[0])) < 0.0 { mul(n, -1.0) } else { n })))
+        // How lit each corner of a curve is: its normals turned to the viewer as its face is. Worked out once, on the render
+        // threads, each triangle writing only its own slot.
+        let corner_lit: Vec<Option<[f64; 3]>> = match (self.tris.len() >= 1000).then(render_pool).flatten() {
+            Some(pool) => {
+                use rayon::prelude::*;
+                pool.install(|| {
+                    self.tris
+                        .par_iter()
+                        .enumerate()
+                        .map(|(i, t)| {
+                            let n = smooth.get(i)?.as_deref()?;
+                            let face = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
+                            Some(n.map(|n| lit(if dot(face, toward(t.p[0])) < 0.0 { mul(n, -1.0) } else { n })))
+                        })
+                        .collect()
+                })
+            }
+            None => self
+                .tris
+                .iter()
+                .enumerate()
+                .map(|(i, t)| {
+                    let n = smooth.get(i)?.as_deref()?;
+                    let face = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
+                    Some(n.map(|n| lit(if dot(face, toward(t.p[0])) < 0.0 { mul(n, -1.0) } else { n })))
+                })
+                .collect(),
         };
+        let corner_light = |i: usize| corner_lit.get(i).copied().flatten();
         // What the view sees through is drawn over what lies behind it, after the opaque surfaces: the
         // nearest of them at each pixel, where nothing opaque is nearer. (Not in a section's hidden line.)
         let see_through = |t: &Tri| !flat && t.alpha(look) > 0;
@@ -4051,16 +4235,22 @@ impl Scene {
         // The view's edges, silhouettes and ambient shadows, from the opaque surfaces' depths before a scan's dots are in them;
         // a section's picture draws as ever. Hidden Line draws its edges whatever the view says.
         let display = if clip.is_some() { DisplayOptions::default() } else { look.display() };
-        let shadows = display.ambient_shadows.then(|| ambient(&depth, (w, h), cam));
+        let shadows = display.ambient_shadows.then(|| ambient(&depth, (w, h), cam, cancelled));
         let outlined = (display.silhouette > 0).then(|| {
             let plane = |k: usize| hit.get(k).and_then(|t| self.planes.get(*t as usize)).copied();
-            outlines(&depth, &plane, (w, h), cam, display.silhouette.min(MAX_SILHOUETTE))
+            outlines(&depth, &plane, (w, h), cam, display.silhouette.min(MAX_SILHOUETTE), cancelled)
         });
+        if cancelled() {
+            return Image::empty();
+        }
         let edges = display.edges || flat;
         // The scans' points, each a dot in its colour where nothing opaque is nearer; in a section's picture, those between its
         // line and its far clip. A pixel a point shows holds its scan's slot, after the triangles', and the point's colour.
         let first = self.tris.len();
-        let dots = self.dots((cam, clip, cut), (w, h), |s| plain || look.shows(s.owner), plain, look, (&mut depth, &mut hit));
+        let dots = self.dots((cam, clip, cut), (w, h), |s| plain || look.shows(s.owner), plain, look, (&mut depth, &mut hit), cancelled);
+        if cancelled() {
+            return Image::empty();
+        }
         // Only a picture with something in it to see through needs the second pass, and its buffers.
         let through_any = self.tris.iter().any(|t| shown(t) && see_through(t));
         let (mut seen, mut seen_lit, mut near) = (Vec::new(), Vec::new(), Vec::new());
@@ -4071,14 +4261,10 @@ impl Scene {
             self.raster((cam, clip, cut), (w, h), clear, Some(&depth), &corner_light, (&mut near, &mut seen, &mut seen_lit));
         }
         // How lit each triangle is, as its face turns to the light; and its flat colour, which a section's is the paper's.
-        let light: Vec<f64> = self
-            .tris
-            .iter()
-            .map(|t| {
-                let n = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
-                lit(if dot(n, toward(t.p[0])) < 0.0 { mul(n, -1.0) } else { n })
-            })
-            .collect();
+        let light: Vec<f64> = in_order(&self.tris, |t| {
+            let n = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
+            lit(if dot(n, toward(t.p[0])) < 0.0 { mul(n, -1.0) } else { n })
+        });
         let shade: Vec<Rgb> = self.tris.iter().zip(&light).map(|(t, l)| if flat { PAPER } else { paint(colour(t), *l) }).collect();
         // A textured triangle's colour at pixel `k`, where its surface lies `z` toward the camera: the texture at that point of
         // its plane, for a pixel's width of it. None for any other, or where the view colours it its own way, or in a section.
@@ -4164,7 +4350,7 @@ impl Scene {
                 out.copy_from_slice(&pixel(offset + i, &tints));
             }
         };
-        if let Some(pool) = (w * h >= 256 * 256).then(render_pool).flatten() {
+        if let Some(pool) = (w * h >= POOL_PIXELS).then(render_pool).flatten() {
             use rayon::prelude::*;
             const PIXELS: usize = 8192;
             pool.install(|| rgba.par_chunks_mut(4 * PIXELS).enumerate().for_each(|(i, out)| fill(i * PIXELS, out)));
@@ -4179,11 +4365,14 @@ impl Scene {
                 rgba.clone()
             } else {
                 let empty = BTreeMap::new();
-                (0..w * h).flat_map(|k| pixel(k, &empty)).collect()
+                per_pixel((w, h), [0u8; 4], &|k| pixel(k, &empty), cancelled).into_iter().flatten().collect()
             };
-            let edges = (0..w * h).map(|k| dot(k).is_none() && edge_at(k, (w, h), &plane, &|n| dot(n).is_some())).collect();
+            let edges = per_pixel((w, h), false, &|k| dot(k).is_none() && edge_at(k, (w, h), &plane, &|n| dot(n).is_some()), cancelled);
             SectionPaint { base, edges }
         });
+        if cancelled() {
+            return Image::empty();
+        }
 
         // What a pixel shows, for picking: a surface seen through is the one in front.
         if through_any {
@@ -4195,20 +4384,21 @@ impl Scene {
         // Unselected, the two edges nearer the camera are left out, as in Revit; selected, all four.
         // Its head goes past the far edges' right end: its name lettered, all of it picking the level.
         if clip.is_none() {
+            // The level's lines and the fill of its head, in the order they are drawn: a band applies them all, and keeps its
+            // own rows, so the picture is the serial one.
+            enum Action {
+                Line { a: (f64, f64, f64), b: (f64, f64, f64), wide: u8, slot: u32, color: Rgb },
+                Ring { ring: Vec<P2>, slot: u32, z: f64, slack: f64, x: (usize, usize), y: (usize, usize) },
+            }
             let color = |id: Id| (plain || look.shows(id)).then(|| tints.get(&id).map_or((look.edge(id, DATUM), false), |c| (*c, true)));
             // A section box leaves out a level whose plane is above or below it, and cuts the rest to its sides.
             let levels = cut.map_or_else(|| self.levels.clone(), |k| levels_in(&self.levels, (k.lo, k.hi)));
+            let mut actions: Vec<Action> = Vec::new();
             for marks in level_marks(&levels, cam, &color) {
                 let (c, slot) = (marks.color, owners.len() as u32);
                 owners.push(marks.id);
-                let mut paint = |k: usize| {
-                    if let (Some(px), Some(t)) = (rgba.get_mut(4 * k..4 * k + 3), hit.get_mut(k)) {
-                        px.copy_from_slice(&[c.0, c.1, c.2]);
-                        *t = slot;
-                    }
-                };
                 for ([a, b], wide) in &marks.lines {
-                    outline((cam.project(*a), cam.project(*b)), (w, h), *wide, &|z| cam.slack(1.5, z), &depth, &mut paint);
+                    actions.push(Action::Line { a: cam.project(*a), b: cam.project(*b), wide: *wide, slot, color: c });
                 }
                 // The rest of the head picks the level too, unpainted: where all of it is in front of the eye.
                 let ring: Vec<P2> = marks.head.iter().map(|p| cam.project(*p)).map(|(x, y, _)| P2(x, y)).collect();
@@ -4220,24 +4410,87 @@ impl Scene {
                 let (lo, hi) = ring.iter().fold((P2(f64::MAX, f64::MAX), P2(f64::MIN, f64::MIN)), |(lo, hi), q| {
                     (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1)))
                 });
-                let (x0, x1) = (lo.0.max(0.0).floor() as usize, hi.0.min(w as f64 - 1.0).max(0.0) as usize);
-                let (y0, y1) = (lo.1.max(0.0).floor() as usize, hi.1.min(h as f64 - 1.0).max(0.0) as usize);
-                for py in y0..=y1.min(y0.saturating_add(4 * MAX_SIDE as usize)) {
-                    for px in x0..=x1.min(x0.saturating_add(4 * MAX_SIDE as usize)) {
-                        let k = py * w + px;
-                        if geom::contains(&ring, P2(px as f64 + 0.5, py as f64 + 0.5))
-                            && depth.get(k).is_some_and(|d| f64::from(*d) <= z + slack)
-                            && let Some(t) = hit.get_mut(k)
-                        {
-                            *t = slot;
+                let x0 = lo.0.max(0.0).floor() as usize;
+                let x1 = hi.0.min(w as f64 - 1.0).max(0.0) as usize;
+                let y0 = lo.1.max(0.0).floor() as usize;
+                let y1 = hi.1.min(h as f64 - 1.0).max(0.0) as usize;
+                actions.push(Action::Ring {
+                    ring,
+                    slot,
+                    z,
+                    slack,
+                    x: (x0, x1.min(x0.saturating_add(4 * MAX_SIDE as usize))),
+                    y: (y0, y1.min(y0.saturating_add(4 * MAX_SIDE as usize))),
+                });
+            }
+            const ROWS: usize = 32;
+            let band = |first: usize, rgba: &mut [u8], hit: &mut [u32]| {
+                let end = (first + ROWS).min(h);
+                for action in &actions {
+                    match action {
+                        Action::Line { a, b, wide, slot, color } => {
+                            let steps = (b.0 - a.0).abs().max((b.1 - a.1).abs()).ceil();
+                            if !steps.is_finite() || steps > 4.0 * MAX_SIDE as f64 {
+                                continue;
+                            }
+                            let steps = steps.max(1.0) as usize;
+                            for i in 0..=steps {
+                                let t = i as f64 / steps as f64;
+                                let (x, y, z) = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t);
+                                let offsets: &[(f64, f64)] =
+                                    if *wide > 1 { &[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] } else { &[(0.5, 0.5)] };
+                                for &(dx, dy) in offsets {
+                                    let (px, py) = ((x - 0.5 + dx).floor(), (y - 0.5 + dy).floor());
+                                    if px < 0.0 || py < first as f64 || py >= end as f64 || px >= w as f64 {
+                                        continue;
+                                    }
+                                    let k = (py as usize - first) * w + px as usize;
+                                    if depth.get(py as usize * w + px as usize).is_some_and(|d| f64::from(*d) <= z + cam.slack(1.5, z)) {
+                                        rgba[4 * k..4 * k + 3].copy_from_slice(&[color.0, color.1, color.2]);
+                                        hit[k] = *slot;
+                                    }
+                                }
+                            }
+                        }
+                        Action::Ring { ring, slot, z, slack, x, y } => {
+                            for py in y.0.max(first)..=y.1.min(end - 1) {
+                                for px in x.0..=x.1 {
+                                    let k = py * w + px;
+                                    if geom::contains(ring, P2(px as f64 + 0.5, py as f64 + 0.5))
+                                        && depth.get(k).is_some_and(|d| f64::from(*d) <= z + slack)
+                                    {
+                                        hit[k - first * w] = *slot;
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+            };
+            let size = w * ROWS;
+            if let Some(pool) = (w * h >= POOL_PIXELS && !actions.is_empty() && h > ROWS).then(render_pool).flatten() {
+                use rayon::prelude::*;
+                pool.install(|| {
+                    rgba.par_chunks_mut(4 * size).zip(hit.par_chunks_mut(size)).enumerate().for_each(|(i, (r, h))| {
+                        if !cancelled() {
+                            band(i * ROWS, r, h);
+                        }
+                    })
+                });
+            } else {
+                for (i, (r, h)) in rgba.chunks_mut(4 * size).zip(hit.chunks_mut(size)).enumerate() {
+                    band(i * ROWS, r, h);
+                }
             }
+        }
+        if cancelled() {
+            return Image::empty();
         }
         Image {
             width: w as u32,
             height: h as u32,
+            view_width: w as u32,
+            view_height: h as u32,
             rgba,
             hit: Arc::new(hit),
             depth: Arc::new(depth),
@@ -4553,10 +4806,20 @@ pub(crate) fn tops_at(m: &Model, p: P2) -> BTreeMap<Id, f64> {
 }
 
 /// Each pixel's value from `at`, over all `w * h` of them: on the render pool for a big picture.
-fn per_pixel<T: Copy + Send + Sync>((w, h): (usize, usize), empty: T, at: &(dyn Fn(usize) -> T + Sync)) -> Vec<T> {
+fn per_pixel<T: Copy + Send + Sync>(
+    (w, h): (usize, usize),
+    empty: T,
+    at: &(dyn Fn(usize) -> T + Sync),
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Vec<T> {
     let mut out = vec![empty; w * h];
-    let fill = |offset: usize, out: &mut [T]| out.iter_mut().enumerate().for_each(|(i, o)| *o = at(offset + i));
-    if let Some(pool) = (w * h >= 256 * 256).then(render_pool).flatten() {
+    let fill = |offset: usize, out: &mut [T]| {
+        if cancelled() {
+            return;
+        }
+        out.iter_mut().enumerate().for_each(|(i, o)| *o = at(offset + i));
+    };
+    if let Some(pool) = (w * h >= POOL_PIXELS).then(render_pool).flatten() {
         use rayon::prelude::*;
         const PIXELS: usize = 8192;
         pool.install(|| out.par_chunks_mut(PIXELS).enumerate().for_each(|(i, o)| fill(i * PIXELS, o)));
@@ -4570,57 +4833,72 @@ fn per_pixel<T: Copy + Send + Sync>((w, h): (usize, usize), empty: T, at: &(dyn 
 /// it, nothing negative infinity. A pixel the surfaces round it rise toward the eye from, on both sides, is in a corner, and as
 /// dark as they rise, in pixels' worth of depth a pixel across. Over a plane the depth runs straight, so the pixels across from
 /// each other are as near on average as the one between them: a flat face takes no shadow, nor does an edge that stands out.
-fn ambient(depth: &[f32], (w, h): (usize, usize), cam: &Camera) -> Vec<f32> {
+fn ambient(depth: &[f32], (w, h): (usize, usize), cam: &Camera, cancelled: &(dyn Fn() -> bool + Sync)) -> Vec<f32> {
     let at = |x: i64, y: i64| -> Option<f64> {
         let inside = x >= 0 && y >= 0 && x < w as i64 && y < h as i64;
         inside.then(|| depth.get(y as usize * w + x as usize)).flatten().map(|d| f64::from(*d)).filter(|d| d.is_finite())
     };
-    per_pixel((w, h), 1.0, &|k| {
-        let (x, y) = ((k % w) as i64, (k / w) as i64);
-        let Some(z) = at(x, y) else { return 1.0 };
-        let px = cam.slack(1.0, z);
-        let (mut sum, mut n) = (0.0, 0.0);
-        for (dx, dy) in AMBIENT.map(|(dx, dy)| (i64::from(dx), i64::from(dy))) {
-            let (Some(a), Some(b)) = (at(x + dx, y + dy), at(x - dx, y - dy)) else { continue };
-            let unit = px * ((dx * dx + dy * dy) as f64).sqrt();
-            if !unit.is_finite() || unit <= 0.0 || (a - z).abs() > AMBIENT_REACH * unit || (b - z).abs() > AMBIENT_REACH * unit {
-                continue;
+    per_pixel(
+        (w, h),
+        1.0,
+        &|k| {
+            let (x, y) = ((k % w) as i64, (k / w) as i64);
+            let Some(z) = at(x, y) else { return 1.0 };
+            let px = cam.slack(1.0, z);
+            let (mut sum, mut n) = (0.0, 0.0);
+            for (dx, dy) in AMBIENT.map(|(dx, dy)| (i64::from(dx), i64::from(dy))) {
+                let (Some(a), Some(b)) = (at(x + dx, y + dy), at(x - dx, y - dy)) else { continue };
+                let unit = px * ((dx * dx + dy * dy) as f64).sqrt();
+                if !unit.is_finite() || unit <= 0.0 || (a - z).abs() > AMBIENT_REACH * unit || (b - z).abs() > AMBIENT_REACH * unit {
+                    continue;
+                }
+                sum += ((a + b) / 2.0 - z) / unit;
+                n += 1.0;
             }
-            sum += ((a + b) / 2.0 - z) / unit;
-            n += 1.0;
-        }
-        if n == 0.0 { 1.0 } else { (1.0 - AMBIENT_DARK * (sum / n).clamp(0.0, 1.0)) as f32 }
-    })
+            if n == 0.0 { 1.0 } else { (1.0 - AMBIENT_DARK * (sum / n).clamp(0.0, 1.0)) as f32 }
+        },
+        cancelled,
+    )
 }
 
 /// Where a picture draws a silhouette `width` px wide, from its `depth` (as [`ambient`] reads it) and the `plane` each pixel
 /// shows: wherever two neighbouring pixels are one on a surface and one on nothing, or on two surfaces [`OUTLINE_GAP`] pixels'
 /// worth apart in depth, each pixel whose square `width + 1` across (from `width / 2` before it) holds both is outlined. So a
 /// straight outline is `width` px wide, about the line between what stands in front and what is behind.
-fn outlines(depth: &[f32], plane: &dyn Fn(usize) -> Option<usize>, (w, h): (usize, usize), cam: &Camera, width: u32) -> Vec<bool> {
+fn outlines(
+    depth: &[f32],
+    plane: &(dyn Fn(usize) -> Option<usize> + Sync),
+    (w, h): (usize, usize),
+    cam: &Camera,
+    width: u32,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Vec<bool> {
     let near = |k: usize| depth.get(k).copied().filter(|d| d.is_finite());
     let gap = |k: usize, n: usize| match (near(k), near(n)) {
         (Some(a), Some(b)) => plane(k) != plane(n) && f64::from((a - b).abs()) > cam.slack(OUTLINE_GAP, f64::from(a.max(b))),
         (a, b) => a.is_some() != b.is_some(),
     };
-    let across: Vec<bool> = (0..w * h).map(|k| k % w + 1 < w && gap(k, k + 1)).collect();
-    let down: Vec<bool> = (0..w * h).map(|k| k / w + 1 < h && gap(k, k + w)).collect();
+    let across: Vec<bool> = per_pixel((w, h), false, &|k| k % w + 1 < w && gap(k, k + 1), cancelled);
+    let down: Vec<bool> = per_pixel((w, h), false, &|k| k / w + 1 < h && gap(k, k + w), cancelled);
     // Whether `mask` holds anywhere `lo..=hi` from each pixel, along a row or down a column.
     let spread = |mask: &[bool], (lo, hi): (i64, i64), along: bool| -> Vec<bool> {
-        (0..w * h)
-            .map(|k| {
+        per_pixel(
+            (w, h),
+            false,
+            &|k| {
                 let (x, y) = ((k % w) as i64, (k / w) as i64);
                 (lo..=hi).any(|d| {
                     let (qx, qy) = if along { (x + d, y) } else { (x, y + d) };
                     qx >= 0 && qy >= 0 && qx < w as i64 && qy < h as i64 && mask.get(qy as usize * w + qx as usize) == Some(&true)
                 })
-            })
-            .collect()
+            },
+            cancelled,
+        )
     };
     let (a, b) = (i64::from(width / 2), i64::from(width - width / 2));
     let across = spread(&spread(&across, (-a, b - 1), true), (-a, b), false);
     let down = spread(&spread(&down, (-a, b), true), (-a, b - 1), false);
-    across.iter().zip(&down).map(|(x, y)| *x || *y).collect()
+    per_pixel((w, h), false, &|k| across[k] || down[k], cancelled)
 }
 
 /// Whether pixel `k` of a `w` by `h` picture is on an edge, as each pixel's `plane` (none: nothing there) and whether a scan's
@@ -5113,8 +5391,13 @@ fn paint_mark(acc: &mut [[f32; 4]], depth: &[f32], (w, h): (usize, usize), cam: 
 /// A picture of the 3D view: its pixels, and which element each one shows.
 #[derive(Clone)]
 pub struct Image {
+    /// The picture's own pixels, which a half picture makes half the view's.
     pub width: u32,
     pub height: u32,
+    /// The view's logical size in pixels, which picking and points use: the same as `width` and `height` unless the picture
+    /// was made at a scale (a half picture while the camera moves).
+    pub view_width: u32,
+    pub view_height: u32,
     /// Row by row: red, green, blue and alpha.
     pub rgba: Vec<u8>,
     /// Each pixel's triangle (`u32::MAX` for none), how near the camera the opaque surface there is (none in a wireframe),
@@ -5136,6 +5419,8 @@ impl Image {
         Self {
             width: 1,
             height: 1,
+            view_width: 1,
+            view_height: 1,
             rgba: vec![255; 4],
             hit: Arc::new(vec![u32::MAX]),
             depth: Arc::new(Vec::new()),
@@ -5143,6 +5428,11 @@ impl Image {
             faces: Arc::new(Vec::new()),
             section_paint: None,
         }
+    }
+
+    /// Whether the picture is the view's own size, not a scaled stand-in while the camera moves.
+    pub fn is_full(&self) -> bool {
+        self.width == self.view_width && self.height == self.view_height
     }
 
     /// Repaint a section's hover/selection without rebuilding geometry or visibility.
@@ -5162,9 +5452,24 @@ impl Image {
         true
     }
 
+    /// The picture's pixel at view point `(x, y)`: the view's coordinates, which a scaled picture maps to its own.
     fn index(&self, x: f64, y: f64) -> Option<usize> {
-        let (w, h) = (f64::from(self.width), f64::from(self.height));
-        (x >= 0.0 && y >= 0.0 && x < w && y < h).then(|| y as usize * self.width as usize + x as usize)
+        let (vw, vh) = (f64::from(self.view_width.max(1)), f64::from(self.view_height.max(1)));
+        if !(x >= 0.0 && y >= 0.0 && x < vw && y < vh) {
+            return None;
+        }
+        let px = (x * f64::from(self.width) / vw) as usize;
+        let py = (y * f64::from(self.height) / vh) as usize;
+        (px < self.width as usize && py < self.height as usize).then(|| py * self.width as usize + px)
+    }
+
+    /// The view point at the middle of the picture's pixel `k`.
+    fn view_at(&self, k: usize) -> (f64, f64) {
+        let w = self.width.max(1) as usize;
+        (
+            ((k % w) as f64 + 0.5) * f64::from(self.view_width) / f64::from(self.width.max(1)),
+            ((k / w) as f64 + 0.5) * f64::from(self.view_height) / f64::from(self.height.max(1)),
+        )
     }
 
     /// Whether it is `other` to the pixel: its colours, and what each pixel picks, its face, and whether it's covered.
@@ -5284,8 +5589,9 @@ impl Image {
     /// The point of the model's surface the pixel at `(x, y)` shows, through `cam`, the camera it was taken through: the
     /// nearest opaque surface there. None where nothing is, and in a wireframe, which has no surfaces.
     pub fn point(&self, cam: &Camera, x: f64, y: f64) -> Option<P3> {
-        let z = *self.depth.get(self.index(x, y)?)?;
-        (z.is_finite()).then(|| cam.at_depth((x.floor() + 0.5, y.floor() + 0.5), f64::from(z)))
+        let k = self.index(x, y)?;
+        let z = *self.depth.get(k)?;
+        (z.is_finite()).then(|| cam.at_depth(self.view_at(k), f64::from(z)))
     }
 
     /// The element the pixel at `(x, y)` shows.
@@ -5309,7 +5615,7 @@ impl Image {
         let mut seen: BTreeMap<Id, (bool, bool)> = BTreeMap::new();
         for (k, t) in self.hit.iter().enumerate() {
             let Some(&id) = self.owners.get(*t as usize).filter(|id| !crate::link::is_linked(**id)) else { continue };
-            let (x, y) = ((k % self.width as usize) as f64 + 0.5, (k / self.width as usize) as f64 + 0.5);
+            let (x, y) = self.view_at(k);
             let inside = (lo.0..=hi.0).contains(&x) && (lo.1..=hi.1).contains(&y);
             let e = seen.entry(id).or_insert((true, false));
             *e = (e.0 && inside, e.1 || inside);
@@ -5667,6 +5973,8 @@ mod tests {
         let image = Image {
             width: 2,
             height: 1,
+            view_width: 2,
+            view_height: 1,
             rgba: vec![255; 8],
             hit: Arc::new(vec![0, u32::MAX]),
             depth: Arc::new(vec![1.0, f32::INFINITY]),
@@ -5729,6 +6037,56 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_scaled_picture_keeps_the_view_and_a_half_one_picks_in_view_pixels() {
+        let mut s = crate::engine::Session::new();
+        s.script(crate::sample::SAMPLE).unwrap();
+        let scene = Scene::new(&s.model);
+        let cam = scene.fit(AZIMUTH, ELEVATION, 400, 300);
+        let look = Look::default();
+        let full = scene.render_in(&cam, &[], &look);
+        let same = scene.render_in_scaled(&cam, &[], &look, PictureScale::Full);
+        same.same_as(&full).unwrap();
+        let half = scene.render_in_scaled(&cam, &[], &look, PictureScale::Half);
+        assert_eq!((half.width, half.height), (200, 150));
+        assert_eq!((half.view_width, half.view_height), (400, 300), "the view's own size");
+        assert!(!half.is_full());
+        // The same view pixel finds the same element, though it maps to a pixel of the half picture.
+        let at = (200.5, 150.5);
+        assert_eq!(full.pick(at.0, at.1), half.pick(at.0, at.1));
+        assert_eq!(full.covered(at.0, at.1), half.covered(at.0, at.1));
+    }
+
+    #[test]
+    fn a_picture_on_every_core_is_the_picture_of_one_core() {
+        let mut s = crate::engine::Session::new();
+        s.script(crate::sample::SAMPLE).unwrap();
+        let scene = Scene::new(&s.model);
+        let cam = scene.fit(AZIMUTH, ELEVATION, 700, 500);
+        let look = Look::default();
+        SERIAL_RENDERING.with(|serial| serial.set(true));
+        let serial = scene.render_in(&cam, &[], &look);
+        SERIAL_RENDERING.with(|serial| serial.set(false));
+        let parallel = scene.render_in(&cam, &[], &look);
+        assert_eq!(serial.rgba, parallel.rgba);
+        assert_eq!(serial.hit, parallel.hit);
+        assert_eq!(serial.depth, parallel.depth);
+        assert_eq!(serial.owners, parallel.owners);
+        assert_eq!(serial.faces, parallel.faces);
+    }
+
+    #[test]
+    fn a_cancelled_picture_is_empty_not_half_drawn() {
+        let mut s = crate::engine::Session::new();
+        s.script(crate::sample::SAMPLE).unwrap();
+        let scene = Scene::new(&s.model);
+        let cam = scene.fit(AZIMUTH, ELEVATION, 300, 200);
+        let empty = scene.picture_cancellable(&cam, None, &[], &Look::default(), &|| true);
+        assert_eq!((empty.width, empty.height), (1, 1));
+        let half = scene.picture_cancellable_scaled(&cam, None, &[], &Look::default(), PictureScale::Half, &|| true);
+        assert_eq!((half.width, half.height), (1, 1));
     }
 
     #[test]
