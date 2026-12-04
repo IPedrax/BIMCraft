@@ -29,6 +29,7 @@ pub mod keys;
 pub mod lang;
 pub mod library;
 pub mod markdown;
+pub mod messages;
 pub mod options;
 pub mod orbit;
 pub mod paint;
