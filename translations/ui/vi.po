@@ -309,7 +309,7 @@ msgstr ""
 msgid "A family type parameter needs the category of the families whose types it picks."
 msgstr "Tham số kiểu họ cần danh mục của các họ mà nó chọn kiểu."
 
-#: crates/ui-egui/src/dialog.rs:155
+#: crates/ui-egui/src/dialog.rs:152
 msgid "A file dialog is already open ({}). Close it or wait."
 msgstr ""
 
@@ -3028,7 +3028,7 @@ msgstr ""
 msgid "Choose a theme, including a dark interface with a light canvas"
 msgstr "Chọn chủ đề, kể cả giao diện tối với vùng vẽ sáng"
 
-#: crates/ui-egui/src/dialog.rs:115
+#: crates/ui-egui/src/dialog.rs:112
 msgid "Choose folder"
 msgstr ""
 
@@ -12382,8 +12382,8 @@ msgid "Opaque"
 msgstr "Đục"
 
 #: crates/core/src/commands.rs:117
-#: crates/ui-egui/src/dialog.rs:97
-#: crates/ui-egui/src/dialog.rs:131
+#: crates/ui-egui/src/dialog.rs:94
+#: crates/ui-egui/src/dialog.rs:128
 #: crates/ui-egui/src/lib.rs:4770
 #: crates/ui-egui/src/lib.rs:5191
 #: crates/ui-egui/src/pyaddins.rs:534
@@ -15906,7 +15906,7 @@ msgstr ""
 msgid "Save"
 msgstr "Lưu"
 
-#: crates/ui-egui/src/dialog.rs:97
+#: crates/ui-egui/src/dialog.rs:94
 #: crates/ui-egui/src/lib.rs:5214
 msgid "Save As"
 msgstr "Lưu thành"
@@ -18640,8 +18640,8 @@ msgstr "Họ {} bạn đang nạp đã có trong họ này nhưng được đị
 msgid "The family {} you are loading is already in this project, defined differently. What would you like to do?"
 msgstr "Họ {} bạn đang nạp đã có trong dự án này nhưng được định nghĩa khác. Bạn muốn làm gì?"
 
-#: crates/ui-egui/src/dialog.rs:159
-#: crates/ui-egui/src/dialog.rs:186
+#: crates/ui-egui/src/dialog.rs:156
+#: crates/ui-egui/src/dialog.rs:183
 msgid "The file dialog did not answer; try again."
 msgstr ""
 

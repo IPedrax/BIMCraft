@@ -309,7 +309,7 @@ msgstr ""
 msgid "A family type parameter needs the category of the families whose types it picks."
 msgstr "族类型参数需要其所选类型所属族的类别。"
 
-#: crates/ui-egui/src/dialog.rs:155
+#: crates/ui-egui/src/dialog.rs:152
 msgid "A file dialog is already open ({}). Close it or wait."
 msgstr ""
 
@@ -3028,7 +3028,7 @@ msgstr ""
 msgid "Choose a theme, including a dark interface with a light canvas"
 msgstr "选择主题，包括深色界面和浅色画布"
 
-#: crates/ui-egui/src/dialog.rs:115
+#: crates/ui-egui/src/dialog.rs:112
 msgid "Choose folder"
 msgstr ""
 
@@ -12382,8 +12382,8 @@ msgid "Opaque"
 msgstr "不透明"
 
 #: crates/core/src/commands.rs:117
-#: crates/ui-egui/src/dialog.rs:97
-#: crates/ui-egui/src/dialog.rs:131
+#: crates/ui-egui/src/dialog.rs:94
+#: crates/ui-egui/src/dialog.rs:128
 #: crates/ui-egui/src/lib.rs:4770
 #: crates/ui-egui/src/lib.rs:5191
 #: crates/ui-egui/src/pyaddins.rs:534
@@ -15906,7 +15906,7 @@ msgstr ""
 msgid "Save"
 msgstr "保存"
 
-#: crates/ui-egui/src/dialog.rs:97
+#: crates/ui-egui/src/dialog.rs:94
 #: crates/ui-egui/src/lib.rs:5214
 msgid "Save As"
 msgstr "另存为"
@@ -18640,8 +18640,8 @@ msgstr "您正在载入的族 {} 已存在于此族中，但定义不同。您�
 msgid "The family {} you are loading is already in this project, defined differently. What would you like to do?"
 msgstr "您正在载入的族 {} 已存在于此项目中，但定义不同。您想要执行什么操作？"
 
-#: crates/ui-egui/src/dialog.rs:159
-#: crates/ui-egui/src/dialog.rs:186
+#: crates/ui-egui/src/dialog.rs:156
+#: crates/ui-egui/src/dialog.rs:183
 msgid "The file dialog did not answer; try again."
 msgstr ""
 

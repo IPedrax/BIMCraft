@@ -309,7 +309,7 @@ msgstr ""
 msgid "A family type parameter needs the category of the families whose types it picks."
 msgstr "Um parâmetro de tipo de família precisa da categoria das famílias cujos tipos ele escolhe."
 
-#: crates/ui-egui/src/dialog.rs:155
+#: crates/ui-egui/src/dialog.rs:152
 msgid "A file dialog is already open ({}). Close it or wait."
 msgstr ""
 
@@ -3028,7 +3028,7 @@ msgstr "Escolher um sistema do mapa"
 msgid "Choose a theme, including a dark interface with a light canvas"
 msgstr "Escolha um tema, incluindo uma interface escura com uma tela clara"
 
-#: crates/ui-egui/src/dialog.rs:115
+#: crates/ui-egui/src/dialog.rs:112
 msgid "Choose folder"
 msgstr ""
 
@@ -12382,8 +12382,8 @@ msgid "Opaque"
 msgstr "Opaco"
 
 #: crates/core/src/commands.rs:117
-#: crates/ui-egui/src/dialog.rs:97
-#: crates/ui-egui/src/dialog.rs:131
+#: crates/ui-egui/src/dialog.rs:94
+#: crates/ui-egui/src/dialog.rs:128
 #: crates/ui-egui/src/lib.rs:4770
 #: crates/ui-egui/src/lib.rs:5191
 #: crates/ui-egui/src/pyaddins.rs:534
@@ -15906,7 +15906,7 @@ msgstr "Esgoto Sanitário e Ventilação"
 msgid "Save"
 msgstr "Salvar"
 
-#: crates/ui-egui/src/dialog.rs:97
+#: crates/ui-egui/src/dialog.rs:94
 #: crates/ui-egui/src/lib.rs:5214
 msgid "Save As"
 msgstr "Salvar como"
@@ -18640,8 +18640,8 @@ msgstr "A família {} que você está carregando já está nesta família, defin
 msgid "The family {} you are loading is already in this project, defined differently. What would you like to do?"
 msgstr "A família {} que você está carregando já está neste projeto, definida de outra forma. O que você deseja fazer?"
 
-#: crates/ui-egui/src/dialog.rs:159
-#: crates/ui-egui/src/dialog.rs:186
+#: crates/ui-egui/src/dialog.rs:156
+#: crates/ui-egui/src/dialog.rs:183
 msgid "The file dialog did not answer; try again."
 msgstr ""
 

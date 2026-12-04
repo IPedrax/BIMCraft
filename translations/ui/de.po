@@ -308,7 +308,7 @@ msgstr ""
 msgid "A family type parameter needs the category of the families whose types it picks."
 msgstr "Ein Familientyp-Parameter braucht die Kategorie der Familien, deren Typen er auswählt."
 
-#: crates/ui-egui/src/dialog.rs:155
+#: crates/ui-egui/src/dialog.rs:152
 msgid "A file dialog is already open ({}). Close it or wait."
 msgstr ""
 
@@ -3027,7 +3027,7 @@ msgstr ""
 msgid "Choose a theme, including a dark interface with a light canvas"
 msgstr "Ein Design wählen, auch eine dunkle Oberfläche mit heller Zeichenfläche"
 
-#: crates/ui-egui/src/dialog.rs:115
+#: crates/ui-egui/src/dialog.rs:112
 msgid "Choose folder"
 msgstr ""
 
@@ -12381,8 +12381,8 @@ msgid "Opaque"
 msgstr "Undurchsichtig"
 
 #: crates/core/src/commands.rs:117
-#: crates/ui-egui/src/dialog.rs:97
-#: crates/ui-egui/src/dialog.rs:131
+#: crates/ui-egui/src/dialog.rs:94
+#: crates/ui-egui/src/dialog.rs:128
 #: crates/ui-egui/src/lib.rs:4770
 #: crates/ui-egui/src/lib.rs:5191
 #: crates/ui-egui/src/pyaddins.rs:534
@@ -15905,7 +15905,7 @@ msgstr ""
 msgid "Save"
 msgstr "Speichern"
 
-#: crates/ui-egui/src/dialog.rs:97
+#: crates/ui-egui/src/dialog.rs:94
 #: crates/ui-egui/src/lib.rs:5214
 msgid "Save As"
 msgstr "Speichern unter"
@@ -18639,8 +18639,8 @@ msgstr "Die Familie {}, die geladen wird, ist in dieser Familie bereits vorhande
 msgid "The family {} you are loading is already in this project, defined differently. What would you like to do?"
 msgstr "Die Familie {}, die geladen wird, ist in diesem Projekt bereits vorhanden, aber anders definiert. Was soll geschehen?"
 
-#: crates/ui-egui/src/dialog.rs:159
-#: crates/ui-egui/src/dialog.rs:186
+#: crates/ui-egui/src/dialog.rs:156
+#: crates/ui-egui/src/dialog.rs:183
 msgid "The file dialog did not answer; try again."
 msgstr ""
 
