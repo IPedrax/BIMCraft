@@ -475,6 +475,9 @@ Commits:
 | `6fccb31` | tests: fix the macro file expectations |
 | `006b637` | docs: SPEC-048 after the rebase |
 | `9099a2a` | i18n: refresh the catalogs for the rebased sources |
+| `7ad59ce` | core: a project is saved after the command that opened it |
+| `26a38f9` | i18n: refresh after the open/new fix |
+| `40d53e3` | ui: open with `discard_current` after Don't Save |
 
 ### 13.1. Files
 
@@ -514,6 +517,13 @@ Commits:
    rolled back together, not one by one, so a later part sees the changes of the earlier ones.
 9. **File commands are not undone.** Undo after `save` returns the model to the state at the
    `save`, but the file on disk stays; after `open`/`new` the history starts again.
+10. **`open`/`new` mark the project saved after the post-processing.** `perform` calls
+    `model_mut` after a command (`resolve`, a sync), which copies the model away from the
+    baseline `open_at`/`new_at` set; so `mark_saved` for `open`/`new` runs at the end of a
+    successful `perform`.
+11. **The window's Don't Save passes `discard_current`.** The window asks about unsaved changes
+    itself; after Don't Save the next open must replace them, not auto-save them over the
+    project's own file.
 
 ### 13.3. Checks
 
@@ -530,8 +540,8 @@ cargo i18n check
 
 After the branch was moved onto the fresh head of #719, formatting and the compilation of the
 core and ui test targets were checked again; `clippy` and `i18n` were not run again. CI on PR
-#721 runs the full set (in progress at the time of this update: Linux, Windows, macOS, IFC;
-"Scripts and workflows" has passed).
+#721 runs the full set: on 2026-12-04 Linux, Windows, IFC and Scripts passed; the macOS job was
+cancelled by the runner (no logs) and is being re-run.
 
 The tests were **not run locally** under the project's rule; CI on PR #721 runs them.
 
