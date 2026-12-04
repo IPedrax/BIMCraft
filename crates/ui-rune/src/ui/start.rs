@@ -102,7 +102,7 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let open = Button::new(t("Open").to_string()).build(k).key("start-open").on_press_tx(|_: &mut App, tx: &mut Tx| {
         let options = FileDialogOptions { title: t("Open").to_string(), ..Default::default() }
             .filter("BIMCraft", &["bimc", "bimcraft", "bimt", "ifc"]);
-        tx.open_file(options, |s: &mut App, answer, _| match answer {
+        tx.open_file(super::revit::for_open(options), |s: &mut App, answer, _| match answer {
             Ok(Some(path)) => {
                 s.start_open(&path);
             }

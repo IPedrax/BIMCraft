@@ -93,8 +93,20 @@ impl App {
         true
     }
 
-    /// Opens a recent file or a template (a `.bimt` comes in as a new, unsaved project; the core's `open` clears its file).
+    /// Opens a recent file or a template (a `.bimt` comes in as a new, unsaved project; the core's `open` clears its file). A family opens in
+    /// its own document, and a Revit file is read on a thread of its own (`App::open_revit`), with the dialog closed for the box over the window.
     pub fn start_open(&mut self, path: &Path) -> bool {
+        if bimcraft_core::files::is_family(path) {
+            return self.start_open_family(path);
+        }
+        if crate::revit::is_revit(path) {
+            if self.open_revit(path) {
+                self.dialogs.clear();
+                return true;
+            }
+            let why = self.message.take().unwrap_or_default();
+            return self.start_refused(why);
+        }
         match self.execute("open", &json!({"path": path.to_string_lossy()})) {
             Ok(_) => {
                 if self.session.path.is_some() {

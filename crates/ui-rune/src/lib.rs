@@ -16,6 +16,7 @@ pub mod clip;
 pub mod context;
 pub mod cowork;
 pub mod discipline;
+pub mod dwg;
 pub mod family;
 pub mod finder;
 pub mod forms;
@@ -36,6 +37,7 @@ pub mod props;
 pub mod reading;
 pub mod recent;
 pub mod renames;
+pub mod revit;
 pub mod sched;
 pub mod section;
 pub mod select;
@@ -63,6 +65,8 @@ pub const SIZE: (f32, f32) = (1280.0, 800.0);
 fn start() -> app::App {
     let args: Vec<std::ffi::OsString> = rune::extra_args().iter().map(std::ffi::OsString::from).collect();
     let mut app = app::App::start(&project::parse(&args));
+    // Revit's .rvt files are read through `bimcraft-rvt`, handed to the window here and never to the core (the fence in docs/rvt-provenance.md).
+    app.use_revit(revit::reader());
     // The user's settings: the language, the theme and the profile (unless the arguments asked for one), and the window's size.
     if let Some(path) = settings::default_path() {
         let asked = args.iter().any(|a| a == "--rev" || a == "--bimcraft");

@@ -28,6 +28,7 @@ mod menu;
 mod options_bar;
 mod plan;
 mod properties;
+mod revit;
 mod ribbon;
 mod schedule;
 mod section;
@@ -70,7 +71,7 @@ pub fn view(s: &App, _: &mut Cx<App>) -> El {
     // A dialog that is open is a scrim and a panel over the whole window: absolute children of the root, so nothing wraps the plan.
     let mut dialogs = Vec::new();
     // Someone who asks to join is a window of its own, over whatever is open.
-    if s.dialogs.any() || s.cowork_asking() {
+    if s.dialogs.any() || s.cowork_asking() || s.importing() {
         dialog::layers(s, &rune_kit::Kit::neutral(s.dark()), &mut dialogs);
     }
     let body = col()
@@ -157,7 +158,7 @@ pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     // What a menu item asked of the clipboard (a copy to put on it, a paste to read from it).
     clipboard_io(s, tx);
     // The family documents' own: nothing yet (the plans' and the {3D} view's workers will be polled here).
-    let designed = s.poll_families(tx);
+    let designed = s.poll_families(tx) | revit::poll(s, tx);
     drawn || made || typed || ran || plugged || updated || flew || kept || talked || chatted || designed
 }
 
@@ -168,6 +169,10 @@ pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
 /// (`Ctrl+0`, `F3`, `Ctrl+S`), in every view. A key none of these takes goes on to the window.
 pub fn on_key(s: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
     s.tick(tx.clock());
+    // A Revit file being read holds the window still: the project that comes in replaces this one (`ui/revit.rs`).
+    if s.importing() {
+        return false;
+    }
     // While a family document is shown its keys are its own (a project dialog Manage opened over it is `family_key`'s too).
     if s.families.active.is_some() {
         return family::on_key(s, key, tx);
