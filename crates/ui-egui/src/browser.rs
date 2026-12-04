@@ -123,6 +123,15 @@ enum Act {
     Underlay(Id),
 }
 
+/// A schedule dragged out of the Project Browser onto a sheet.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum DragSchedule {
+    /// One of the seven every project has, by its category.
+    Builtin(&'static str),
+    /// A schedule of the project's, by id.
+    Schedule(Id),
+}
+
 /// An entry of the tree, or a group of them.
 #[derive(Clone, Debug)]
 struct Node {
@@ -135,19 +144,26 @@ struct Node {
     kids: Vec<Node>,
     /// Its right-click menu: each item's label and what it does.
     menu: Vec<(&'static str, Act)>,
+    /// What dragging it to a sheet would place: schedules alone.
+    drag: Option<DragSchedule>,
 }
 
 impl Node {
     fn group(label: &str, open: bool, kids: Vec<Node>) -> Node {
-        Node { label: label.to_string(), act: Act::Group, on: false, open, kids, menu: Vec::new() }
+        Node { label: label.to_string(), act: Act::Group, on: false, open, kids, menu: Vec::new(), drag: None }
     }
 
     fn leaf(label: &str, act: Act, on: bool) -> Node {
-        Node { label: label.to_string(), act, on, open: false, kids: Vec::new(), menu: Vec::new() }
+        Node { label: label.to_string(), act, on, open: false, kids: Vec::new(), menu: Vec::new(), drag: None }
     }
 
     fn with_menu(mut self, menu: Vec<(&'static str, Act)>) -> Node {
         self.menu = menu;
+        self
+    }
+
+    fn with_drag(mut self, drag: Option<DragSchedule>) -> Node {
+        self.drag = drag;
         self
     }
 
@@ -472,7 +488,14 @@ impl BimApp {
                 Some(p) if self.browser_picked.len() > 1 => self.browser_picked.contains(&p),
                 _ => node.on,
             };
-            let r = ui.selectable_label(on, text);
+            let r = if let Some(drag) = node.drag.clone() {
+                // A schedule: its row may be dragged to a sheet. The drag source leaves a plain press and
+                // release a click, so the row opens its view as it always did.
+                let id = egui::Id::new(("schedule-drag", path, &node.label));
+                ui.dnd_drag_source(id, drag, |ui| ui.selectable_label(on, text)).response
+            } else {
+                ui.selectable_label(on, text)
+            };
             if r.clicked() {
                 let mods = ui.input(|i| i.modifiers);
                 *act = Some(match pick {
@@ -563,7 +586,15 @@ impl BimApp {
     }
 
     fn view_leaf(&self, name: &str, sheet: Sheet) -> Node {
-        Node::leaf(name, Act::Open(sheet), self.sheet == sheet)
+        // A schedule may be dragged to a sheet; a panel schedule or a reinforcement detail is not one.
+        let drag = match sheet {
+            Sheet::Schedule(cat) => Some(DragSchedule::Builtin(cat)),
+            Sheet::Table(id) if matches!(self.session.model.elements.get(id), Some(Element::Schedule(_))) => {
+                Some(DragSchedule::Schedule(id))
+            }
+            _ => None,
+        };
+        Node::leaf(name, Act::Open(sheet), self.sheet == sheet).with_drag(drag)
     }
 
     /// Views (all): plans, ceiling plans, the 3D view, elevations and sections.
@@ -876,5 +907,23 @@ mod tests {
         assert!(tree.shows(&words("ceil*")));
         assert!(!tree.shows(&words("floor 2")));
         assert!(tree.kids[1].shows(&words("2")) && !tree.kids[0].shows(&words("2")));
+    }
+
+    #[test]
+    fn only_schedules_of_the_model_are_drag_sources() {
+        use bimcraft_core::engine::Session;
+        let mut s = Session::new();
+        s.script("schedule {\"name\": \"My Schedule\", \"category\": \"multicategory\"}").unwrap();
+        let app = BimApp::new(s);
+        let nodes = app.schedules_node().kids;
+        let room = nodes.iter().find(|n| n.label == "Room Schedule").expect("a built-in schedule");
+        assert_eq!(room.drag, Some(DragSchedule::Builtin("room")));
+        let own = nodes.iter().find(|n| n.label == "My Schedule").expect("the project's schedule");
+        let id = schedule::named(&app.session.model, "My Schedule").expect("its id");
+        assert_eq!(own.drag, Some(DragSchedule::Schedule(id)));
+        // A table entry that is another kind of view, a level here, is not dragged onto a sheet.
+        let level = app.session.model.levels().first().map_or(100000, |(id, _)| *id);
+        assert_eq!(app.view_leaf("Level 1", Sheet::Plan(level)).drag, None);
+        assert_eq!(app.view_leaf("Level 1", Sheet::Table(level)).drag, None);
     }
 }
