@@ -81,7 +81,7 @@ fn the_notice_names_inter_and_it_has_its_licence_beside_it() {
     }
 }
 
-/// What each script that makes a package must say to ship the notice, apart from the fonts' names (`spelled` below). The Linux packages, the
+/// What each script that makes a package must say to ship the notice, apart from the fonts' names (`SPELLED` below). The Linux packages, the
 /// macOS app and the macOS command line zip are given their docs by `copy_docs`; the AppImage keeps what it was staged with (it once
 /// dropped share/doc), the deb and the rpm take the whole share tree, and Flatpak copies share/doc.
 const SHIPS_THE_NOTICE: [(&str, &str); 9] = [
