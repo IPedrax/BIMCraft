@@ -86,7 +86,7 @@ msgid "1 change"
 msgstr ""
 
 #: crates/ui-egui/src/revit.rs:205
-#: crates/ui-rune/src/app/revit.rs:106
+#: crates/ui-rune/src/app/revit.rs:111
 msgid "1 element"
 msgstr "1 个图元"
 
@@ -13516,7 +13516,7 @@ msgid "Open the script in your editor"
 msgstr ""
 
 #: crates/ui-egui/src/revit.rs:206
-#: crates/ui-rune/src/app/revit.rs:107
+#: crates/ui-rune/src/app/revit.rs:112
 msgid "Opened from {}: {}, {} left out."
 msgstr "已从 {} 打开：{}，未导入 {} 个。"
 
@@ -16736,7 +16736,7 @@ msgstr ""
 
 #: crates/ui-egui/src/revit.rs:233
 #: crates/ui-egui/src/revit.rs:280
-#: crates/ui-rune/src/app/revit.rs:127
+#: crates/ui-rune/src/app/revit.rs:132
 #: crates/ui-rune/src/ui/topbar.rs:131
 msgid "Revit import report"
 msgstr "Revit 导入报告"
@@ -24673,7 +24673,7 @@ msgid "{} element(s) on the clipboard."
 msgstr ""
 
 #: crates/ui-egui/src/revit.rs:205
-#: crates/ui-rune/src/app/revit.rs:106
+#: crates/ui-rune/src/app/revit.rs:111
 msgid "{} elements"
 msgstr "{} 个图元"
 
