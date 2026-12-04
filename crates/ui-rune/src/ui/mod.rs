@@ -181,6 +181,11 @@ pub fn on_key(s: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
     if s.families.active.is_some() {
         return family::on_key(s, key, tx);
     }
+    // The question about unsaved changes and the recovery copies are windows of their own: no other dialog opens under them, Find and
+    // Settings included.
+    if s.guard_asking() {
+        return false;
+    }
     if key.mods.cmd && matches!(key.key, Key::Command('k')) {
         s.toggle_find();
         return true;
@@ -190,7 +195,7 @@ pub fn on_key(s: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     // With a dialog open the keys are its.
-    if s.dialogs.any() || s.guard_asking() {
+    if s.dialogs.any() {
         return false;
     }
     // Flying, W, A, S, D, Q and E are the flight's, and Escape leaves it.

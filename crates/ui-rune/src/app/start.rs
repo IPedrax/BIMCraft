@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 
 use super::App;
+use super::guard::Pending;
 use crate::project::{self, Source};
 use crate::recent;
 
@@ -68,8 +69,11 @@ impl App {
         self.start_refused(why)
     }
 
-    /// New: an empty project, with nothing to undo.
+    /// New: an empty project, with nothing to undo. A project with changes asks first (`guard.rs`), and this is false until it is answered.
     pub fn start_new(&mut self) -> bool {
+        if self.asked_first(Pending::Replace("new".into(), json!({}))) {
+            return false;
+        }
         match self.execute("new", &json!({})) {
             Ok(_) => {
                 self.dialogs.clear();
@@ -79,8 +83,16 @@ impl App {
         }
     }
 
-    /// The sample house, as the program starts on it.
+    /// The sample house, as the program starts on it. A project with changes asks first.
     pub fn start_sample(&mut self) -> bool {
+        if self.asked_first(Pending::Sample) {
+            return false;
+        }
+        self.open_sample()
+    }
+
+    /// The sample house opened, with no question: what an answered one goes on to.
+    pub(super) fn open_sample(&mut self) -> bool {
         let (session, why) = project::load(&Source::Sample);
         if let Some(why) = why {
             return self.start_refused(why);
@@ -93,8 +105,12 @@ impl App {
         true
     }
 
-    /// Opens a recent file or a template (a `.bimt` comes in as a new, unsaved project; the core's `open` clears its file).
+    /// Opens a recent file or a template (a `.bimt` comes in as a new, unsaved project; the core's `open` clears its file). A project with
+    /// changes asks first.
     pub fn start_open(&mut self, path: &Path) -> bool {
+        if self.asked_first(Pending::OpenPath(path.to_path_buf())) {
+            return false;
+        }
         match self.execute("open", &json!({"path": path.to_string_lossy()})) {
             Ok(_) => {
                 if self.session.path.is_some() {
@@ -147,10 +163,11 @@ impl App {
         true
     }
 
-    /// The core's refusal, said in the dialog.
+    /// The core's refusal, said in the dialog, or in the status bar when the dialog is gone (a question about changes closed it).
     fn start_refused(&mut self, why: String) -> bool {
-        if let Some(d) = self.dialogs.start.as_mut() {
-            d.error = Some(crate::forms::cut(&why, MAX_REFUSAL));
+        match self.dialogs.start.as_mut() {
+            Some(d) => d.error = Some(crate::forms::cut(&why, MAX_REFUSAL)),
+            None => self.message = Some(why),
         }
         false
     }

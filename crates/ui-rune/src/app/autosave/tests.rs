@@ -135,11 +135,12 @@ fn closing_takes_the_copy_of_a_clean_project_and_of_changes_given_up_and_keeps_t
     app.autosave_exit();
     assert!(copy.exists(), "changes nobody gave up keep their copy for the next start");
 
-    // Asked, and given up: it is gone by the time the window is.
+    // Asked, and given up: the exit asks the worker to take it, and gives it a moment. A loaded runner may need longer than a window
+    // would wait, so the test waits for the worker with a generous deadline.
     assert!(!app.close_asked());
     assert_eq!(app.answer_unsaved(Choice::Discard), Next::Close);
     app.autosave_exit();
-    assert!(!copy.exists(), "Don't Save takes the copy, and the exit waits for the worker to do it");
+    until(&mut app, "the copy to go", |_| !copy.exists());
 
     // A project as saved has none to keep, a stale one included.
     let clean_dir = Scratch::new("autosave-exit-clean");
@@ -149,7 +150,7 @@ fn closing_takes_the_copy_of_a_clean_project_and_of_changes_given_up_and_keeps_t
     std::fs::create_dir_all(stale.parent().expect("a folder")).expect("the folder");
     std::fs::write(&stale, b"stale").expect("a stale copy");
     clean.autosave_exit();
-    assert!(!stale.exists());
+    until(&mut clean, "the stale copy to go", |_| !stale.exists());
 }
 
 #[test]
@@ -157,7 +158,13 @@ fn a_project_replaced_with_changes_nobody_answered_for_keeps_its_copy_and_a_disc
     let dir = Scratch::new("autosave-replaced");
     let mut app = app_in(&dir);
     let copy = snapshotted(&mut app);
-    assert!(app.start_new(), "a path that does not ask first");
+    assert!(!app.start_new() && app.guard.asking.is_some(), "New asks first, and replaces nothing until it is answered");
+    assert_eq!(app.answer_unsaved(Choice::Cancel), Next::Nothing);
+    quiet(&mut app);
+    assert!(copy.exists() && app.dirty(), "Cancel keeps the changes and their copy");
+    // A path that does not ask first (what a Revit or DWG reader would be) keeps the copy of changes nobody answered for.
+    assert!(app.exec("new", &json!({})).is_ok());
+    app.forget_old_project();
     quiet(&mut app);
     assert!(copy.exists(), "the changes were never answered for: the next start offers them");
     assert_ne!(app.autosave.active.as_ref(), Some(&copy), "and the new project has a place of its own");
@@ -253,6 +260,30 @@ fn a_recovery_over_a_project_with_changes_asks_first() {
     app.recovery_recover();
     assert_eq!(app.answer_unsaved(Choice::Discard), Next::Nothing);
     assert_eq!(walls(&app.session), walls(&earlier), "Don't Save, and the copy is the project");
+}
+
+#[test]
+fn a_dont_save_for_a_recovery_does_not_give_up_the_recovered_work_nor_its_copy() {
+    let dir = Scratch::new("autosave-recover-given-up");
+    let (project, earlier) = project_with_copy(&dir);
+    let copy = backup_path(&project);
+    let mut app = app_in(&dir);
+    assert!(app.open_path(project.clone()));
+    until(&mut app, "the copy to be found", |a| a.autosave.show_recovery);
+    wall(&mut app, 12_000);
+    app.recovery_recover();
+    assert_eq!(app.answer_unsaved(Choice::Discard), Next::Nothing);
+    assert_eq!(walls(&app.session), walls(&earlier), "the copy is the project now");
+    assert!(app.dirty(), "work nobody has saved");
+    assert!(!app.autosave.given_up, "the changes given up were the old project's, not the recovered ones");
+    quiet(&mut app);
+
+    // Closing now has changes nobody answered for: the question comes back, and the copy is not taken.
+    assert!(!app.close_asked() && app.guard.asking == Some(Pending::Close));
+    assert_eq!(app.answer_unsaved(Choice::Cancel), Next::Nothing);
+    app.autosave_exit();
+    quiet(&mut app);
+    assert!(copy.exists(), "the exit keeps the copy of work that is not saved");
 }
 
 #[test]

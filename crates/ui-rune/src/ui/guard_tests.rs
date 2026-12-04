@@ -266,3 +266,37 @@ fn a_recovery_over_changes_gives_way_to_the_question_about_them() {
     settle(&mut rt);
     assert!(rt.find("unsaved-dialog").is_some() && rt.find("recover-dialog").is_none(), "one window at a time");
 }
+
+#[test]
+fn find_and_settings_do_not_open_under_the_question() {
+    let mut rt = window();
+    wall(&mut rt);
+    ask_close(&mut rt);
+    settle(&mut rt);
+    for key in [Key::Command('k'), Key::Command(',')] {
+        rt.key(KeyEvent { key, mods: Mods { cmd: true, ..Mods::default() } });
+        for _ in 0..2 {
+            rt.frame(0.0);
+        }
+    }
+    assert!(rt.state.dialogs.find.is_none() && rt.state.dialogs.settings.is_none(), "no other dialog opens under the question");
+    assert!(rt.state.guard.asking.is_some() && rt.find("unsaved-dialog").is_some(), "which is still up");
+}
+
+#[test]
+fn the_start_dialogs_new_asks_first_and_the_answer_does_it() {
+    let walls = |rt: &Runtime<App>| rt.state.session.model.elements.values().filter(|e| e.category() == "wall").count();
+    let mut rt = window();
+    wall(&mut rt);
+    assert!(walls(&rt) > 0);
+    rt.update(|s, _| s.open_start());
+    tap(&mut rt, "start-new");
+    assert!(rt.state.guard.asking.is_some() && rt.state.dialogs.start.is_none(), "the question replaces the Start dialog");
+    assert!(walls(&rt) > 0, "nothing is replaced before the answer");
+    settle(&mut rt);
+    assert!(rt.find("unsaved-dialog").is_some() && rt.find("start-new").is_none(), "one window at a time");
+
+    tap(&mut rt, "unsaved-discard");
+    assert!(!rt.state.dirty() && rt.state.guard.asking.is_none() && walls(&rt) == 0, "Don't Save, and New began");
+    assert!(rt.shell_request.is_none(), "the window stays");
+}

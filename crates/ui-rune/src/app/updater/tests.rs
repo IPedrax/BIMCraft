@@ -140,7 +140,9 @@ fn a_project_is_modified_from_its_first_change_until_it_is_saved_or_replaced() {
     assert!(app.dirty());
     assert!(app.save() && !app.dirty(), "Save keeps the file it has");
     assert!(app.undo() && app.dirty(), "undoing is a change from the file");
-    assert!(app.start_new() && !app.dirty(), "a new project is as opened");
+    assert!(!app.start_new() && app.guard.asking.is_some(), "a new project over changes asks first");
+    assert_eq!(app.answer_unsaved(crate::app::guard::Choice::Discard), crate::app::guard::Next::Nothing);
+    assert!(!app.dirty(), "a new project is as opened");
     wall(&mut app);
     assert!(app.open_path(project) && !app.dirty(), "an opened project is as opened");
 }

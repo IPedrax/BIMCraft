@@ -808,7 +808,7 @@ impl App {
     /// Opens the project at `path`, framed on its first level.
     pub fn open_path(&mut self, path: std::path::PathBuf) -> bool {
         // Not `run`, which settles at once: the project that came in would be drawn once through what the last one hid for now.
-        match self.exec("open", &json!({ "path": path })) {
+        match self.exec("open", &json!({ "path": path.to_string_lossy() })) {
             Ok(_) => {
                 self.message = None;
                 if self.session.path.is_some() {
@@ -840,8 +840,12 @@ impl App {
     }
 
     pub fn save_as(&mut self, path: std::path::PathBuf) -> bool {
-        let saved = self.run("save", &json!({ "path": path }));
-        if saved {
+        // The text the core is given: a name that is not text is not a crash (`json!` unwraps what it cannot serialise).
+        let text = path.to_string_lossy().into_owned();
+        let saved = self.run("save", &json!({ "path": text }));
+        // An export (an `.ifc`, a template, a picture) writes its file and leaves the project as it was: only a save makes the file the
+        // project's, so only a save is marked as saved, noted as recent and takes the recovery copy away.
+        if saved && self.session.path.as_deref() == Some(std::path::Path::new(&text)) {
             self.mark_saved();
             self.note_recent(&path);
             self.autosave_saved();
