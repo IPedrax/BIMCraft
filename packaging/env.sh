@@ -55,11 +55,37 @@ build_window() {
 }
 
 # `bimcraft --version` must print exactly `bimcraft <the root Cargo.toml's version>` (`version_line` in crates/update): an
-# installed copy runs the build it is updating to, and refuses the update unless it says that. Runs the command given.
+# installed copy runs the build it is updating to, and refuses the update unless it says that. Runs the command given, and kills it
+# when it has not answered in VERSION_LINE_SECS (120, because the Intel half of the macOS app translates under Rosetta on its first
+# run): a window that opens for a flag that should be answered before any window would hold the job until GitHub's limit. macOS has
+# no `timeout`, so a background watchdog does it, in what bash 3.2 has.
 expect_version_line() {
-  local said want
+  local said want out late pid dog secs="${VERSION_LINE_SECS:-120}" rc=0
   want="bimcraft $(workspace_version)"
-  said="$("$@")" || { echo "error: $* failed" >&2; return 1; }
+  out="$(mktemp "${TMPDIR:-/tmp}/version-line.XXXXXX")"
+  late="$out.late"
+  "$@" > "$out" &
+  pid=$!
+  # The watchdog polls once a second: one long `sleep` could not be stopped without looking as if its time had run out.
+  (
+    i=0
+    while kill -0 "$pid"; do
+      if [ "$i" -ge "$secs" ]; then pkill -P "$pid" || true; kill "$pid" && : > "$late"; break; fi
+      sleep 1
+      i=$((i + 1))
+    done
+  ) > /dev/null 2>&1 &
+  dog=$!
+  wait "$pid" 2> /dev/null || rc=$?
+  kill "$dog" > /dev/null 2>&1 || true
+  said="$(cat "$out")"
+  if [ -e "$late" ]; then
+    rm -f "$out" "$late"
+    echo "error: $* did not answer in $secs seconds, so it was killed" >&2
+    return 1
+  fi
+  rm -f "$out"
+  [ "$rc" = 0 ] || { echo "error: $* failed with $rc" >&2; return 1; }
   echo "$said"
   [ "$said" = "$want" ] || { echo "error: $* prints '$said', not '$want'" >&2; return 1; }
 }

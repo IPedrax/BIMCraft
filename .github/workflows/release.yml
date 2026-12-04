@@ -118,8 +118,10 @@ jobs:
 
       # Installs the MSI to a folder of the user's choosing, upgrades it with a rebuild (another product code, the same
       # upgrade code) and removes it: the folder has to survive the upgrade, as it must when an update runs the installer.
+      # No program of ours runs here, only msiexec, so a limit is for a stuck installer: the rebuild and three msiexec runs fit easily.
       - name: Install elsewhere
         shell: pwsh
+        timeout-minutes: 15
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           $rebuilt = "$env:RUNNER_TEMP\rebuilt.msi"
@@ -128,8 +130,10 @@ jobs:
           packaging/windows/check-install.ps1 -Msi $env:MSI -Upgrade $rebuilt
 
       # The same programs without an installer, for a PC whose user can't install software. Unzipped and run before it is uploaded.
+      # portable.ps1 gives bimcraft.exe --version a minute of its own, and the step five in all: a window opening for the flag must not hold the job.
       - name: Portable zip
         shell: pwsh
+        timeout-minutes: 5
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           packaging/windows/portable.ps1 -Version $version -BinDir bin-windows
@@ -203,6 +207,7 @@ jobs:
       # The AppImage is what an update runs (`--version`, in crates/update/src/appimage.rs) before it replaces the old one: its output
       # must be exactly the line `bimcraft <version>`, or every installed copy refuses the update.
       - name: Check
+        timeout-minutes: 5
         run: |
           want="bimcraft $(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
           dpkg-deb --info dist/release/*.deb
@@ -211,7 +216,7 @@ jobs:
           rpm -qip dist/release/*.rpm
           for appimage in dist/release/*.AppImage; do
             chmod +x "$appimage"
-            said="$(APPIMAGE_EXTRACT_AND_RUN=1 "$appimage" --version)"
+            said="$(APPIMAGE_EXTRACT_AND_RUN=1 timeout 120 "$appimage" --version)"
             echo "$said"
             [ "$said" = "$want" ] || { echo "error: $appimage says '$said', not '$want'" >&2; exit 1; }
           done
@@ -249,7 +254,7 @@ jobs:
           docker run --rm -e VERSION="$version" -v "$PWD/dist/linux:/pkg:ro" ubuntu:22.04 bash -euc '
             apt-get update -qq
             apt-get install -y -qq --no-install-recommends /pkg/*.deb
-            said="$(bimcraft --version)"
+            said="$(timeout 120 bimcraft --version)"
             echo "$said"
             [ "$said" = "bimcraft $VERSION" ] || { echo "error: bimcraft says $said, not bimcraft $VERSION" >&2; exit 1; }
             bimcraft-cli --version
@@ -374,6 +379,7 @@ jobs:
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: packaging/macos/import-cert.sh
 
+      # package.sh builds, signs and notarizes, so no step limit fits; each run of the app in it has two minutes of its own (`expect_version_line`).
       - name: Build, sign and notarize
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}

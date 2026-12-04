@@ -10,6 +10,7 @@ on:
     # for a dispatch (their `if`).
     branches: [main, 'IPedrax-Test/**']
     paths:
+      - 'Cargo.toml'
       - 'crates/ui-rune/**'
       - 'crates/core/**'
       - 'crates/i18n/**'
@@ -18,6 +19,7 @@ on:
       - '.github/workflows/rune-ui.yml'
   pull_request:
     paths:
+      - 'Cargo.toml'
       - 'crates/ui-rune/**'
       - '.github/workflows/rune-ui.yml'
   workflow_dispatch:
@@ -90,6 +92,7 @@ jobs:
       # one (`--finish-update` is how a Windows update installs: nothing may open a window for a junk one). `cargo test` has built the
       # binary (the layout test is an integration test), with the features the tests use: running it from there costs no second build.
       - name: Version line, and a junk update hand-over
+        timeout-minutes: 5
         run: |
           exe=target/debug/bimcraft
           [ "$RUNNER_OS" != Windows ] || exe=$exe.exe

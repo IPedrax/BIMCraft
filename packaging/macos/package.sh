@@ -38,10 +38,9 @@ case "$ARCH" in
   *) echo "unknown --arch $ARCH" >&2; exit 2 ;;
 esac
 
-# bimcraft-cli still runs on macOS 11, Big Sur, the first on Apple silicon. The app asks for macOS 13, Ventura, which is what Rune's own
-# bundles ask for (its Metal shaders are compiled for MSL 3.0): that is its LSMinimumSystemVersion in Info.plist.in.
+# As LSMinimumSystemVersion in Info.plist.in. Rune's own Metal backend needs macOS 13, and on 11 and 12 Rune draws with wgpu instead,
+# so the app keeps the floor the packages always had.
 export MACOSX_DEPLOYMENT_TARGET=11.0
-APP_DEPLOYMENT_TARGET=13.0
 IDENTITY="${MACOS_SIGN_IDENTITY:--}"
 SHORT_VERSION="${VERSION%%-*}"
 WORK="$CARGO_TARGET_DIR/macos-package"
@@ -65,7 +64,7 @@ if [ "$SKIP_BUILD" = 0 ]; then
   args=()
   for t in "${TARGETS[@]}"; do args+=(--target "$t"); done
   (cd "$ROOT" && cargo build --release --locked -p bimcraft-cli "${args[@]}")
-  MACOSX_DEPLOYMENT_TARGET="$APP_DEPLOYMENT_TARGET" build_window "${args[@]}"
+  build_window "${args[@]}"
 fi
 
 rm -rf "$WORK"

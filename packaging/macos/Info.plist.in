@@ -32,9 +32,9 @@
   <string>BIMCraft</string>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.graphics-design</string>
-  <!-- As MACOSX_DEPLOYMENT_TARGET in package.sh: Ventura, the oldest macOS Rune's own bundles ask for. -->
+  <!-- As MACOSX_DEPLOYMENT_TARGET in package.sh: Big Sur, the first macOS on Apple silicon. -->
   <key>LSMinimumSystemVersion</key>
-  <string>13.0</string>
+  <string>11.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSSupportsAutomaticGraphicsSwitching</key>

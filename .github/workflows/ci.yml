@@ -158,6 +158,10 @@ jobs:
       - name: shellcheck
         run: find packaging -name '*.sh' -print0 | xargs -0 shellcheck
 
+      # The helpers the packaging scripts share (the version line check, and the kill of a program that hangs on it).
+      - name: Packaging helpers
+        run: packaging/test-env.sh
+
       - name: Discord release post
         run: python3 ci/discord_release.py --self-test
 

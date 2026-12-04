@@ -28,7 +28,8 @@ apt-cache policy bimcraft
 sudo apt-get install -y bimcraft
 cli="$(bimcraft-cli --version)"
 echo "$cli"
-app="$(bimcraft --version)"
+# A window opening for the flag would hold the job, so it is given two minutes.
+app="$(timeout 120 bimcraft --version)"
 echo "$app"
 if [ -n "$WANT" ]; then
   case "$cli" in *" $WANT") ;; *) echo "error: the repository gave '$cli', not $WANT" >&2; exit 1 ;; esac
