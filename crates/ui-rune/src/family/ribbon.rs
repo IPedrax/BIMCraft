@@ -1,15 +1,23 @@
 //! Slice 4: Revit's tabs of the family window as a table (egui's `family_ribbon` and `family_panels` in `editor/document.rs`): Create, Insert,
 //! Annotate, View, Manage and Modify, and the contextual tab that appears with what is selected (`Modify | Extrusion`, `Modify |
 //! Multi-Select`) and, once it has appeared, is the one shown until the selection goes. A tab is its panels, a panel its buttons, a button
-//! one `Act`: data, so a test reads it with no window and a later slice lights its tool by naming it in `WIRED` and giving `App::family_tool`
-//! an arm. A button that is a tool of a later slice, or that Revit has and BIMCraft has not, is drawn greyed.
+//! one `Act`: data, so a test reads it with no window. The one chrome of the window: every tool and dialog of slices 3 to 9 is a button
+//! here, lit by naming its id in `WIRED` and giving `App::family_tool` an arm, and keyed as the older row's button was (`Button::key`), so
+//! a test finds it where it always did. A button Revit has and BIMCraft has not is drawn greyed.
 
+use bimcraft_core::family::DimKind;
 use bimcraft_core::family::forms::FormKind;
 use bimcraft_core::family::select as picked;
+use bimcraft_core::graphics::Detail;
 
 use super::FamilyDoc;
+use super::adaptive::Draw;
 use super::dialogs::{Kind, Manage};
+use super::dims::Tool as DimTool;
 use super::props::form::edit_label;
+use super::tools::{Hand, modify};
+
+mod modelling;
 
 /// The tabs, in the order the strip draws them; the contextual one last, when there is one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -94,8 +102,89 @@ impl Ribbon {
     }
 }
 
-/// The tools of the later slices a button may name, lit: a slice that builds its tool adds its id here and an arm to `App::family_tool`.
-pub const WIRED: &[&str] = &[];
+/// The tools a button may name that `App::family_tool` runs, lit: a tool that has no arm there (Work Plane > Show of a family that is not
+/// adaptive, Edit Family on a nested instance) stays greyed.
+pub const WIRED: &[&str] = &[
+    // Create: forms, solid and void, Component, the datums, the dimensions, the connectors.
+    "extrusion",
+    "blend",
+    "revolve",
+    "sweep",
+    "swept-blend",
+    "void-extrusion",
+    "void-blend",
+    "void-revolve",
+    "void-sweep",
+    "void-swept-blend",
+    "component",
+    "ref-plane",
+    "ref-line",
+    "dimension",
+    "angular",
+    "radial",
+    "diameter",
+    "connector-pipe",
+    "connector-power",
+    "connector-switch",
+    "connector-data",
+    "connector-earthing",
+    // Insert and Annotate.
+    "load-family",
+    "symbol-line",
+    "symbol-arc",
+    "symbol-text",
+    "symbol-dot",
+    // View: Preview Visibility, Detail Level and Temporary Hide/Isolate.
+    "preview",
+    "detail-coarse",
+    "detail-medium",
+    "detail-fine",
+    "hide-element",
+    "hide-category",
+    "isolate-element",
+    "isolate-category",
+    "temp-reset",
+    // Manage.
+    "make-adaptive",
+    "four-point",
+    // Modify: the Clipboard, the tools and Measure.
+    "clip-copy",
+    "clip-cut",
+    "clip-paste",
+    "clip-same",
+    "clip-view",
+    "align",
+    "move",
+    "copy",
+    "rotate",
+    "mirror-pick",
+    "mirror-draw",
+    "scale",
+    "offset",
+    "measure",
+    // The contextual tab: Edit on a form, Pivot.
+    "edit-form",
+    "pivot",
+    "remove-pivot",
+    // An adaptive family's modelling view.
+    "adaptive-modify",
+    "adaptive-point",
+    "adaptive-line",
+    "adaptive-set",
+    "adaptive-show",
+    "adaptive-solid",
+    "adaptive-void",
+    "adaptive-points",
+    "adaptive-move",
+    "adaptive-copy",
+    "adaptive-rotate",
+    "adaptive-delete",
+    "adaptive-replay",
+    "adaptive-capture",
+    "adaptive-apply",
+    "adaptive-place",
+    "adaptive-reset",
+];
 
 /// What a button does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,7 +205,7 @@ pub enum Act {
         close: bool,
     },
     Delete,
-    /// A tool of a later slice, by its id: lit once `WIRED` has it.
+    /// A tool, by its id: lit once `WIRED` has it.
     Tool(&'static str),
     /// Revit's own, which BIMCraft has not: greyed.
     Never,
@@ -125,6 +214,8 @@ pub enum Act {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Button {
     pub id: &'static str,
+    /// What its element is keyed by: the key the older row's button had where there was one, so a test finds it where it always did.
+    pub key: String,
     /// In English.
     pub label: &'static str,
     pub act: Act,
@@ -137,21 +228,73 @@ pub struct Panel {
     pub buttons: Vec<Button>,
 }
 
+/// A button whose key is its dialog's (`family-dialog-types`, `family-manage-materials`) or, for the rest, `family-ribbon-<id>`.
 fn b(id: &'static str, label: &'static str, act: Act) -> Button {
-    Button { id, label, act }
+    let key = match act {
+        Act::Dialog(kind) => format!("family-dialog-{kind:?}").to_lowercase(),
+        Act::Manage(which) => format!("family-manage-{which:?}").to_lowercase(),
+        _ => format!("family-ribbon-{id}"),
+    };
+    Button { id, key, label, act }
+}
+
+/// The button of tool `id`, keyed `key`.
+fn tool(key: &str, id: &'static str, label: &'static str) -> Button {
+    Button { id, key: key.to_string(), label, act: Act::Tool(id) }
+}
+
+/// The button of tool `id`, keyed `<prefix>-<id>` (the older rows keyed `family-tool-move`, `family-clip-copy`, `family-detail-fine`).
+fn keyed(prefix: &str, id: &'static str, label: &'static str) -> Button {
+    tool(&format!("{prefix}-{id}"), id, label)
 }
 
 fn p(name: &'static str, buttons: Vec<Button>) -> Panel {
     Panel { name, buttons }
 }
 
-/// Whether a button is lit: a tool of a later slice only once it is wired, Delete with something to delete, and the rest always.
+/// Whether a button is lit: a tool only once it is wired (the modelling view's Move, Copy, Rotate and Delete with something selected
+/// there), Delete with something to delete, and the rest always.
 pub fn enabled(act: &Act, doc: &FamilyDoc) -> bool {
     match act {
         Act::Delete => !doc.selection.is_empty(),
+        Act::Tool("adaptive-move" | "adaptive-copy" | "adaptive-rotate" | "adaptive-delete") => !doc.adaptive.modeller.selection.is_empty(),
         Act::Tool(id) => WIRED.contains(id),
         Act::Never => false,
         _ => true,
+    }
+}
+
+/// Whether a tool's button is shown as in use: the Detail Level in force, Preview Visibility on, the tool in hand.
+pub fn lit(act: &Act, doc: &FamilyDoc) -> bool {
+    let Act::Tool(id) = act else { return false };
+    let (display, hand, m) = (&doc.scene.display, &doc.tools.hand, &doc.adaptive.modeller);
+    let dimension = |tool: DimTool| doc.dims.tool == Some(tool);
+    match *id {
+        "detail-coarse" => display.detail == Detail::Coarse,
+        "detail-medium" => display.detail == Detail::Medium,
+        "detail-fine" => display.detail == Detail::Fine,
+        "preview" => display.preview,
+        "ref-plane" => matches!(hand, Some(Hand::Datum { line: false, .. })),
+        "ref-line" => matches!(hand, Some(Hand::Datum { line: true, .. })),
+        "component" => matches!(hand, Some(Hand::Component { .. })),
+        "measure" => matches!(hand, Some(Hand::Measure(_))),
+        "clip-paste" => doc.tool_pasting(),
+        "dimension" => dimension(DimTool::Dimension(DimKind::Aligned)),
+        "angular" => dimension(DimTool::Dimension(DimKind::Angular)),
+        "radial" => dimension(DimTool::Dimension(DimKind::Radial)),
+        "diameter" => dimension(DimTool::Dimension(DimKind::Diameter)),
+        "align" => dimension(DimTool::Align),
+        "pivot" => matches!(doc.dims.tool, Some(DimTool::Pivot(_))),
+        "adaptive-modify" => m.tool == Draw::Modify,
+        "adaptive-point" => m.tool == Draw::Point,
+        "adaptive-line" => matches!(m.tool, Draw::Line(_)),
+        "adaptive-move" => matches!(m.tool, Draw::Move { copy: false, .. }),
+        "adaptive-copy" => matches!(m.tool, Draw::Move { copy: true, .. }),
+        "adaptive-rotate" => matches!(m.tool, Draw::Rotate { .. }),
+        "adaptive-set" => m.picking_plane,
+        "adaptive-show" => m.show_work_plane,
+        "adaptive-replay" => doc.adaptive.replay.is_some(),
+        _ => modify::ALL.iter().any(|t| t.key() == *id && matches!(hand, Some(Hand::Modify(h)) if h.same(t))),
     }
 }
 
@@ -189,9 +332,10 @@ pub fn context(doc: &FamilyDoc) -> Option<&'static str> {
 }
 
 /// Revit's Select and Properties panels, which Create, Modify and the contextual tab begin with; Filter joins Select while several are
-/// selected.
+/// selected. An adaptive family's Modify is the modelling view's tool.
 fn select_panels(doc: &FamilyDoc) -> Vec<Panel> {
-    let mut select = vec![b("modify", "Modify", Act::Select)];
+    let modify = if doc.is_adaptive() { keyed("family", "adaptive-modify", "Modify") } else { b("modify", "Modify", Act::Select) };
+    let mut select = vec![modify];
     if doc.selection.len() > 1 {
         select.push(b("filter", "Filter", Act::Dialog(Kind::Filter)));
     }
@@ -224,44 +368,56 @@ fn create() -> Vec<Panel> {
         p(
             "Forms",
             vec![
-                b("extrusion", "Extrusion", Act::Tool("extrusion")),
-                b("blend", "Blend", Act::Tool("blend")),
-                b("revolve", "Revolve", Act::Tool("revolve")),
-                b("sweep", "Sweep", Act::Tool("sweep")),
-                b("swept-blend", "Swept Blend", Act::Tool("swept-blend")),
-                b("void-forms", "Void Forms", Act::Tool("void-forms")),
+                keyed("family-create", "extrusion", "Extrusion"),
+                keyed("family-create", "blend", "Blend"),
+                keyed("family-create", "revolve", "Revolve"),
+                keyed("family-create", "sweep", "Sweep"),
+                keyed("family-create", "swept-blend", "Swept Blend"),
             ],
         ),
-        p("Model", vec![b("component", "Component", Act::Tool("component")), b("model-text", "Model Text", Act::Never)]),
+        // egui has one Void Forms button with a list of these.
+        p(
+            "Void Forms",
+            vec![
+                keyed("family-create", "void-extrusion", "Void Extrusion"),
+                keyed("family-create", "void-blend", "Void Blend"),
+                keyed("family-create", "void-revolve", "Void Revolve"),
+                keyed("family-create", "void-sweep", "Void Sweep"),
+                keyed("family-create", "void-swept-blend", "Void Swept Blend"),
+            ],
+        ),
+        p("Model", vec![keyed("family-tool", "component", "Component"), b("model-text", "Model Text", Act::Never)]),
         p(
             "Datum",
             vec![
-                b("ref-plane", "Reference Plane", Act::Tool("ref-plane")),
-                b("ref-line", "Reference Line", Act::Tool("ref-line")),
+                tool("family-tool-plane", "ref-plane", "Reference Plane"),
+                tool("family-tool-ref-line", "ref-line", "Reference Line"),
                 b("level", "Level", Act::Never),
             ],
         ),
         p(
             "Dimension",
             vec![
-                b("dimension", "Aligned Dimension", Act::Tool("dimension")),
-                b("angular", "Angular", Act::Tool("angular")),
-                b("radial", "Radial", Act::Tool("radial")),
-                b("diameter", "Diameter", Act::Tool("diameter")),
+                keyed("family-tool", "dimension", "Aligned Dimension"),
+                keyed("family-tool", "angular", "Angular"),
+                keyed("family-tool", "radial", "Radial"),
+                keyed("family-tool", "diameter", "Diameter"),
             ],
         ),
+        // Show lays the work plane over a plan or an elevation, which no view of the family does yet.
         p(
             "Work Plane",
             vec![b("work-plane-set", "Set", Act::Dialog(Kind::WorkPlane)), b("work-plane-show", "Show", Act::Tool("work-plane-show"))],
         ),
+        // egui has one Connector button with a list of these.
         p(
             "Connectors",
             vec![
-                b("connector-pipe", "Pipe Connector", Act::Tool("connector-pipe")),
-                b("connector-power", "Power Connector", Act::Tool("connector-power")),
-                b("connector-switch", "Switch Connector", Act::Tool("connector-switch")),
-                b("connector-data", "Data Connector", Act::Tool("connector-data")),
-                b("connector-earthing", "Earthing Connector", Act::Tool("connector-earthing")),
+                keyed("family-tool", "connector-pipe", "Pipe Connector"),
+                keyed("family-tool", "connector-power", "Power Connector"),
+                keyed("family-tool", "connector-switch", "Switch Connector"),
+                keyed("family-tool", "connector-data", "Data Connector"),
+                keyed("family-tool", "connector-earthing", "Earthing Connector"),
             ],
         ),
     ]
@@ -272,7 +428,7 @@ fn insert() -> Vec<Panel> {
         p(
             "Family",
             vec![
-                b("load-family", "Load Family", Act::Tool("load-family")),
+                tool("family-tool-load", "load-family", "Load Family"),
                 b("save-family", "Save Family", Act::Save),
                 b("favorites", "Add to Favorites", Act::Favorites),
             ],
@@ -285,23 +441,51 @@ fn annotate() -> Vec<Panel> {
     vec![p(
         "Detail",
         vec![
-            b("symbol-line", "Symbolic Line", Act::Tool("symbol-line")),
-            b("symbol-arc", "Symbolic Arc", Act::Tool("symbol-arc")),
-            b("symbol-text", "Text", Act::Tool("symbol-text")),
-            b("symbol-dot", "Dot", Act::Tool("symbol-dot")),
+            keyed("family-tool", "symbol-line", "Symbolic Line"),
+            keyed("family-tool", "symbol-arc", "Symbolic Arc"),
+            keyed("family-tool", "symbol-text", "Text"),
+            keyed("family-tool", "symbol-dot", "Dot"),
         ],
     )]
 }
 
+/// The View tab: what egui keeps in the view control bar at the foot of each view (Detail Level, Preview Visibility, Temporary Hide/Isolate)
+/// is a panel here.
 fn view() -> Vec<Panel> {
     vec![
-        p("Graphics", vec![b("graphics", "Visibility/Graphics", Act::Never), b("thin-lines", "Thin Lines", Act::Never)]),
+        p(
+            "Graphics",
+            vec![
+                b("graphics", "Visibility/Graphics", Act::Never),
+                b("thin-lines", "Thin Lines", Act::Never),
+                keyed("family", "preview", "Preview Visibility"),
+            ],
+        ),
+        p(
+            "Detail Level",
+            vec![
+                keyed("family", "detail-coarse", "Coarse"),
+                keyed("family", "detail-medium", "Medium"),
+                keyed("family", "detail-fine", "Fine"),
+            ],
+        ),
+        p(
+            "Temporary Hide/Isolate",
+            vec![
+                keyed("family", "hide-element", "Hide Element (HH)"),
+                keyed("family", "hide-category", "Hide Category (HC)"),
+                keyed("family", "isolate-element", "Isolate Element (HI)"),
+                keyed("family", "isolate-category", "Isolate Category (IC)"),
+                keyed("family", "temp-reset", "Reset Temporary Hide/Isolate (HR)"),
+            ],
+        ),
         p("Windows", vec![b("close-inactive", "Close Inactive Views", Act::Never)]),
     ]
 }
 
-fn manage() -> Vec<Panel> {
-    vec![
+/// The Manage tab; an adaptive family has made itself so already, which leaves the Adaptive Component panel out.
+fn manage(doc: &FamilyDoc) -> Vec<Panel> {
+    let mut out = vec![
         p(
             "Settings",
             vec![
@@ -312,46 +496,57 @@ fn manage() -> Vec<Panel> {
             ],
         ),
         p("Inquiry", vec![b("by-id", "Select by ID", Act::Dialog(Kind::ById)), b("ids", "IDs of Selection", Act::Dialog(Kind::Ids))]),
-        p(
+    ];
+    if !doc.is_adaptive() {
+        out.push(p(
             "Adaptive Component",
             vec![
-                b("make-adaptive", "Make Family Adaptive", Act::Tool("make-adaptive")),
-                b("four-point", "Four-Point Panel", Act::Tool("four-point")),
+                tool("family-adaptive-make", "make-adaptive", "Make Family Adaptive"),
+                tool("family-adaptive-panel", "four-point", "Four-Point Panel"),
             ],
-        ),
-    ]
+        ));
+    }
+    out
 }
 
-/// What Modify and the contextual tab share: the clipboard, the tools that change what is selected, and Measure.
-fn modify() -> Vec<Panel> {
+/// What Modify and the contextual tab share: the clipboard, the tools that change what is selected, and Measure; an adaptive family's
+/// are the modelling view's.
+fn modify_panels(doc: &FamilyDoc) -> Vec<Panel> {
+    if doc.is_adaptive() {
+        return modelling::modify();
+    }
     vec![
+        // egui's Paste has a list with the last two.
         p(
             "Clipboard",
             vec![
-                b("clip-copy", "Copy", Act::Tool("clip-copy")),
-                b("clip-cut", "Cut", Act::Tool("clip-cut")),
-                b("clip-paste", "Paste", Act::Tool("clip-paste")),
+                keyed("family", "clip-copy", "Copy"),
+                keyed("family", "clip-cut", "Cut"),
+                keyed("family", "clip-paste", "Paste"),
+                keyed("family", "clip-same", "Aligned to Same Place"),
+                keyed("family", "clip-view", "Aligned to Current View"),
             ],
         ),
         p(
             "Modify",
             vec![
-                b("align", "Align", Act::Tool("align")),
-                b("move", "Move", Act::Tool("move")),
-                b("copy", "Copy", Act::Tool("copy")),
-                b("rotate", "Rotate", Act::Tool("rotate")),
-                b("mirror", "Mirror", Act::Tool("mirror")),
-                b("offset", "Offset", Act::Tool("offset")),
-                b("scale", "Scale", Act::Tool("scale")),
+                keyed("family-tool", "align", "Align"),
+                keyed("family-tool", "move", "Move"),
+                keyed("family-tool", "copy", "Copy"),
+                keyed("family-tool", "rotate", "Rotate"),
+                keyed("family-tool", "mirror-pick", "Mirror - Pick Axis"),
+                keyed("family-tool", "mirror-draw", "Mirror - Draw Axis"),
+                keyed("family-tool", "offset", "Offset"),
+                keyed("family-tool", "scale", "Scale"),
                 b("delete", "Delete", Act::Delete),
             ],
         ),
-        p("Measure", vec![b("measure", "Measure", Act::Tool("measure"))]),
+        p("Measure", vec![keyed("family-tool", "measure", "Measure")]),
     ]
 }
 
 /// The contextual tab's own panels, for what is selected alone: a form's Work Plane, Mode and Visibility, a nested instance's Mode and
-/// Visibility.
+/// Visibility, a symbol's Visibility, a reference line's or plane's Rotation (Pivot).
 fn context_panels(doc: &FamilyDoc) -> Vec<Panel> {
     let mut out = Vec::new();
     let family = doc.family();
@@ -359,39 +554,63 @@ fn context_panels(doc: &FamilyDoc) -> Vec<Panel> {
         Some(super::select::Picked::Form(i)) => {
             out.push(p("Work Plane", vec![b("edit-work-plane", "Edit Work Plane", Act::Dialog(Kind::WorkPlane))]));
             let edit = family.and_then(|f| f.forms.get(i)).filter(|f| f.mesh.is_empty()).map(|f| edit_label(f.kind()));
-            out.push(p("Mode", edit.map(|label| b("edit-form", label, Act::Tool("edit-form"))).into_iter().collect()));
+            out.push(p("Mode", edit.map(|label| keyed("family", "edit-form", label)).into_iter().collect()));
             out.push(p("Visibility", vec![b("visibility", "Visibility Settings", Act::Dialog(Kind::Visibility))]));
         }
         Some(super::select::Picked::Nested(_)) => {
             out.push(p("Mode", vec![b("edit-nested", "Edit Family", Act::Tool("edit-nested"))]));
             out.push(p("Visibility", vec![b("visibility", "Visibility Settings", Act::Dialog(Kind::Visibility))]));
         }
+        Some(super::select::Picked::Symbol(_)) => {
+            out.push(p("Visibility", vec![b("visibility", "Visibility Settings", Act::Dialog(Kind::Visibility))]));
+        }
         _ => {}
+    }
+    if let Some(g) = doc.pivot_candidate() {
+        let mut rotation = vec![keyed("family-tool", "pivot", "Pivot")];
+        if doc.draft_pivot(g).is_some() {
+            rotation.push(keyed("family", "remove-pivot", "Remove Pivot"));
+        }
+        out.push(p("Rotation", rotation));
     }
     out
 }
 
 /// The panels of `tab` for `doc`: Create, Modify and the contextual tab begin with Select and Properties, and every tab ends with Family
-/// Editor, kept in sight as egui keeps it.
+/// Editor, kept in sight as egui keeps it. While a form is sketched the sketch's own bars are its contextual tab, which replaces the tabs
+/// as Revit's does, and the ribbon keeps Select and Properties alone.
 pub fn panels(tab: Tab, doc: &FamilyDoc) -> Vec<Panel> {
+    if doc.sketching() {
+        return select_panels(doc);
+    }
     let mut out = Vec::new();
     if matches!(tab, Tab::Create | Tab::Modify | Tab::Context) {
         out.extend(select_panels(doc));
     }
     match tab {
+        Tab::Create if doc.is_adaptive() => out.extend(modelling::create(doc)),
         Tab::Create => out.extend(create()),
         Tab::Insert => out.extend(insert()),
         Tab::Annotate => out.extend(annotate()),
         Tab::View => out.extend(view()),
-        Tab::Manage => out.extend(manage()),
-        Tab::Modify => out.extend(modify()),
+        Tab::Manage => out.extend(manage(doc)),
+        Tab::Modify => out.extend(modify_panels(doc)),
         Tab::Context => {
-            out.extend(modify());
+            out.extend(modify_panels(doc));
             out.extend(context_panels(doc));
         }
     }
     out.push(family_editor());
     out
+}
+
+/// The tab that holds the button keyed `key` for `doc`: the one shown if it has it, else the first that does. Tests use it to show a
+/// button before they tap it.
+#[cfg(test)]
+pub fn tab_of(key: &str, doc: &FamilyDoc) -> Option<Tab> {
+    let has = |tab: Tab| panels(tab, doc).iter().any(|p| p.buttons.iter().any(|b| b.key == key));
+    let shown = doc.ribbon.shown(context(doc));
+    std::iter::once(shown).chain(Tab::PLAIN).chain([Tab::Context]).find(|t| has(*t))
 }
 
 #[cfg(test)]

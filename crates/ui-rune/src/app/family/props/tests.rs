@@ -175,9 +175,9 @@ fn a_button_of_the_ribbon_does_what_its_act_says() {
     assert!(a.family_dialog_open());
     a.family_dialog_close();
     assert!(!a.family_dialog_open());
-    // A tool of a later slice says it is not in this window yet, and does nothing.
-    assert!(!a.family_act(Act::Tool("extrusion"), "Extrusion"));
-    assert_eq!(a.message.as_deref(), Some("Extrusion is not in this window yet"));
+    // A tool with no feature behind it says it is not in this window yet, and does nothing.
+    assert!(!a.family_act(Act::Tool("work-plane-show"), "Show"));
+    assert_eq!(a.message.as_deref(), Some("Show is not in this window yet"));
     assert!(!a.family_act(Act::Never, "Level"));
     // Delete with nothing selected does nothing; with a form selected it takes it, in one step.
     assert!(!a.family_act(Act::Delete, "Delete"));
@@ -190,6 +190,11 @@ fn a_button_of_the_ribbon_does_what_its_act_says() {
     a.family_browse(Picked::Form(0));
     assert!(a.family_act(Act::Select, "Modify"));
     assert!(doc(&a).selection.is_empty());
+    // A wired tool runs the method the older row's button ran: Coarse sets the Detail Level, Extrusion starts a sketch.
+    assert!(a.family_act(Act::Tool("detail-coarse"), "Coarse"));
+    assert_eq!(doc(&a).scene.display.detail, bimcraft_core::graphics::Detail::Coarse);
+    assert!(a.family_act(Act::Tool("extrusion"), "Extrusion"));
+    assert!(doc(&a).sketching());
 }
 
 #[test]
@@ -206,4 +211,16 @@ fn the_contextual_tab_comes_up_with_the_selection_and_goes_back_unless_another_t
     a.family_escape();
     a.sync_family_props();
     assert_eq!(doc(&a).ribbon.tab, Tab::Manage, "a tab clicked meanwhile stays");
+}
+
+#[test]
+fn every_wired_tool_has_an_arm_in_family_tool_and_an_id_with_none_says_so() {
+    let mut a = app(Category::Furniture);
+    for &id in crate::family::ribbon::WIRED {
+        a.message = None;
+        a.family_tool(id, "Tool");
+        assert_ne!(a.message.as_deref(), Some("Tool is not in this window yet"), "{id} is wired and has no arm");
+    }
+    assert!(!a.family_tool("edit-nested", "Edit Family"));
+    assert_eq!(a.message.as_deref(), Some("Edit Family is not in this window yet"));
 }
