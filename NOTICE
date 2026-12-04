@@ -163,12 +163,12 @@ Reserved Font Name, so the fonts keep it. "IBM Plex" is a trademark of IBM Corp,
 The place the two files were obtained from was not recorded when they were added.
 
 ==============================================================================
-Rune and Inter, the experimental Rune front end (crates/ui-rune)
+Rune, Inter and Chromium's cursor images (the desktop app, crates/ui-rune)
 ==============================================================================
 
-crates/ui-rune is the desktop app drawn by Rune, https://github.com/anomalyco/rune, a native UI framework that is a dependency of that
-crate alone, at a pinned revision of its `dev` branch (its Cargo.toml says which). It is not in the app yet: the egui front end is
-what ships, and nothing below applies to a build without crates/ui-rune. Rune is licensed under the MIT License:
+The desktop app is drawn by Rune, https://github.com/anomalyco/rune, the native UI framework that is its interface toolkit. The app's
+crate, crates/ui-rune, depends on it at a pinned revision (its Cargo.toml says which), and every copy of the app carries it. Rune is
+licensed under the MIT License, and only that one:
 
     MIT License
 
@@ -194,16 +194,49 @@ what ships, and nothing below applies to a build without crates/ui-rune. Rune is
 
 Rune also carries patched copies of winit, sctk-adwaita, parley_engine, wgpu-hal, naga and the accesskit platform crates (its
 vendor/ folder), each under its own licence (MIT, Apache-2.0 or both), and the crates it builds on (wgpu, taffy, parley, swash, resvg
-and others), which are MIT, Apache-2.0, Zlib, BSD-3-Clause or Unicode-3.0. Of the 492 packages a build resolves, the one with a
-copyleft-style licence is spellbook (MPL-2.0), which Rune compiles for the web only; r-efi offers MIT or Apache-2.0 beside LGPL.
+and others), which are MIT, Apache-2.0, Zlib, BSD-3-Clause or Unicode-3.0; r-efi offers MIT or Apache-2.0 beside LGPL.
 
 Rune bundles Inter (Regular, Medium and SemiBold, Version 4.1) as the font its text uses when an app gives none, built into the
 executable. Inter is licensed under the SIL Open Font License, Version 1.1; the notice that heads its licence file reads:
 
     Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
 
-Its text is in assets/fonts/inter/OFL.txt, which a package of a build with the Rune front end carries beside this file as
-fonts/inter/OFL.txt. BIMCraft does not change the font.
+Its text is in assets/fonts/inter/OFL.txt, which every package carries beside this file as fonts/inter/OFL.txt. BIMCraft does not
+change the font.
+
+Rune also holds 18 PNG cursor images, in its own source, derived from Chromium's Windows cursor resources (ui/resources/cursors in
+https://chromium.googlesource.com/chromium/src): the cell, grab, zoom, alias and copy pointers it draws on Windows, and the arrows of
+middle-click scrolling it draws on Windows and Linux. Each 32 by 32 pixel bitmap was doubled to 64 by 64 pixels. Those resources are
+covered by Chromium's BSD 3-Clause License, whose notice Rune's THIRD_PARTY_NOTICES.md gives as follows, and which a copy of the app
+in binary form must reproduce:
+
+    Copyright 2015 The Chromium Authors
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are
+    met:
+
+       * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+       * Redistributions in binary form must reproduce the above
+    copyright notice, this list of conditions and the following disclaimer
+    in the documentation and/or other materials provided with the
+    distribution.
+       * Neither the name of Google LLC nor the names of its
+    contributors may be used to endorse or promote products derived from
+    this software without specific prior written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+    "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+    LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+    A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+    OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+    SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+    LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+    DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+    THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+    OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
 Map coordinate systems: EPSG, crs-definitions and proj4rs

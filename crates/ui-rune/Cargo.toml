@@ -12,8 +12,9 @@ publish = false
 # root workspace depends on this crate, and it depends on the core and the i18n crate by path. docs/areas/rune-ui.md says why.
 [workspace]
 
+# The desktop app: the release packages carry this binary as `bimcraft` (the name the installers, the updater and the .desktop file know).
 [[bin]]
-name = "bimcraft-rune"
+name = "bimcraft"
 path = "src/main.rs"
 
 [dependencies]

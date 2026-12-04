@@ -1,14 +1,16 @@
-# The Rune front end (crates/ui-rune), a workspace of its own that the main CI's `cargo test --workspace` does not reach, and the
-# measurement of what a UI costs with no graphics card (docs/areas/rune-ui.md). Nothing here is on the road to a release: the egui
-# front end is the shipped UI until Rune reaches parity.
+# The desktop app (crates/ui-rune, the binary `bimcraft`), a workspace of its own that the main CI's `cargo test --workspace` does not
+# reach, and the measurement of what a UI costs with no graphics card (docs/areas/rune-ui.md). The release workflow packages this app, and
+# runs the same tests of it; this one is what a push to a work branch gets. The egui legs of the measurement stay on the egui app of the
+# commits they name, for as long as it is in the tree.
 name: Rune UI
 
 on:
   push:
-    # The work branches of the port (IPedrax-Test/Rune-GUI-tools and so on) get the check job; the builds and the measurements below are for
-    # IPedrax-Test/Rune-GUI itself (their `if`).
-    branches: [main, 'IPedrax-Test/Rune-GUI', 'IPedrax-Test/Rune-GUI-*']
+    # Every work branch gets the check job, as in ci.yml; the builds and the measurements below are for IPedrax-Test/Rune-GUI itself, and
+    # for a dispatch (their `if`).
+    branches: [main, 'IPedrax-Test/**']
     paths:
+      - 'Cargo.toml'
       - 'crates/ui-rune/**'
       - 'crates/core/**'
       - 'crates/i18n/**'
@@ -17,6 +19,7 @@ on:
       - '.github/workflows/rune-ui.yml'
   pull_request:
     paths:
+      - 'Cargo.toml'
       - 'crates/ui-rune/**'
       - '.github/workflows/rune-ui.yml'
   workflow_dispatch:
@@ -84,6 +87,25 @@ jobs:
       - name: Test
         run: cargo test --locked
 
+      # The update gate (crates/update): an installed copy runs the new build with `--version` and refuses the update unless it prints
+      # exactly `bimcraft <the workspace's version>`, and that must come before any window. So must the refusal of a hand-over that is not
+      # one (`--finish-update` is how a Windows update installs: nothing may open a window for a junk one). `cargo test` has built the
+      # binary (the layout test is an integration test), with the features the tests use: running it from there costs no second build.
+      - name: Version line, and a junk update hand-over
+        timeout-minutes: 5
+        run: |
+          exe=target/debug/bimcraft
+          [ "$RUNNER_OS" != Windows ] || exe=$exe.exe
+          [ -x "$exe" ] || { echo "error: cargo test built no $exe" >&2; exit 1; }
+          want="bimcraft $(grep -m1 '^version' ../../Cargo.toml | cut -d'"' -f2)"
+          said="$("$exe" --version)"
+          echo "$said"
+          [ "$said" = "$want" ] || { echo "error: --version prints '$said', not '$want'" >&2; exit 1; }
+          if "$exe" --finish-update junk; then
+            echo "error: --finish-update junk succeeded" >&2
+            exit 1
+          fi
+
   # The two UIs on a machine with no graphics card: GitHub's runners have none, and Mesa's lavapipe stands in for one under Xvfb.
   # Binaries are built in parallel jobs and measured one after another in a third, on the same machine.
   build-rune:
@@ -108,8 +130,8 @@ jobs:
         run: cargo build --release --locked
       - uses: actions/upload-artifact@v4
         with:
-          name: bimcraft-rune
-          path: crates/ui-rune/target/release/bimcraft-rune
+          name: bimcraft
+          path: crates/ui-rune/target/release/bimcraft
           if-no-files-found: error
 
   # egui as it is on this branch's base (ec8b641df), and as main has it since the join of PR 628, commit 73aceeae8 (BIMCRAFT_SOFTWARE=1:
@@ -203,7 +225,7 @@ jobs:
           drag += [{"t": 2.4, "type": "up", "x": cx, "y": cy}]
           save("pan.json", drag)
           PY
-          rune=bins/bimcraft-rune/bimcraft-rune
+          rune=bins/bimcraft/bimcraft
           for scene in hover:180 zoom:120 pan:150; do
             echo "== ${scene%%:*}" | tee -a results/rune-headless.log
             "$rune" --script "${scene%%:*}.json" --frames "${scene##*:}" --size 1280x800 --out results/frames --every 1000 2>&1 | tee -a results/rune-headless.log
@@ -272,8 +294,8 @@ jobs:
         run: cargo build --release --locked
       - uses: actions/upload-artifact@v4
         with:
-          name: bimcraft-rune-windows
-          path: crates/ui-rune/target/release/bimcraft-rune.exe
+          name: bimcraft-windows
+          path: crates/ui-rune/target/release/bimcraft.exe
           if-no-files-found: error
 
   build-egui-windows:
@@ -323,7 +345,7 @@ jobs:
       - name: Measure every UI, twice
         shell: pwsh
         run: |
-          $rune = "bins/bimcraft-rune-windows/bimcraft-rune.exe"
+          $rune = "bins/bimcraft-windows/bimcraft.exe"
           $egui = "bins/bimcraft-egui-windows/bimcraft.exe"
           $tower = "bins/tower-project/tower.bimc"
           $settle = if ($env:TOWER_SETTLE) { [int]$env:TOWER_SETTLE } else { 45 }

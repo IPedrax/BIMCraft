@@ -6,8 +6,8 @@
 # vendored crate sources during the build, a few seconds instead of many minutes, and the same
 # binaries as the AppImage, the deb and the rpm. The script unpacks the tarball into `stage/` next
 # to a copy of this file. The binaries need glibc 2.35 or later and load X11, Wayland, xkbcommon
-# and EGL at run time; the freedesktop runtime has all of them, and the GPU driver comes from its
-# org.freedesktop.Platform.GL extension.
+# and the Vulkan loader at run time; the freedesktop runtime has them (the bundle's check runs `bimcraft --version` in the sandbox, which
+# fails on a library that is missing), and the GPU driver comes from its org.freedesktop.Platform.GL extension.
 id: io.github.ipedrax.bimcraft
 runtime: org.freedesktop.Platform
 runtime-version: '26.08'
@@ -19,7 +19,7 @@ finish-args:
   - --socket=fallback-x11
   # X11 shared memory (MIT-SHM). Without it the X11 fallback is slow or fails.
   - --share=ipc
-  # GPU access for the 3D view (OpenGL).
+  # GPU access for drawing (Vulkan; the program draws on the processor when no card works).
   - --device=dri
   # Open and Save dialogs go through the file-chooser portal (rfd), so a file picked there is
   # reachable anywhere without broad filesystem access. Documents is granted so a project passed
