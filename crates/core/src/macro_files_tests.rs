@@ -284,6 +284,32 @@ fn run_err(s: &mut Session, text: &str) -> String {
 }
 
 #[test]
+fn an_error_after_open_in_a_later_file_command_leaves_the_opened_project() {
+    let dir = dir("open-then-bad-save");
+    let a = dir.join("a.bimc");
+    let b = dir.join("b.bimc");
+    {
+        let mut made = Session::new();
+        made.execute("wall", &json!({"points": [[0, 0], [8000, 0]]})).unwrap();
+        made.execute("save", &json!({"path": a})).unwrap();
+        let mut other = Session::new();
+        other.execute("wall", &json!({"points": [[0, 0], [3000, 0]]})).unwrap();
+        other.execute("save", &json!({"path": b})).unwrap();
+    }
+    let mut s = Session::new();
+    s.execute("open", &json!({"path": a})).unwrap();
+    let missing = dir.join("nowhere").join("c.bimc");
+    let text = format!("open {{\"path\": {}}}\nsave {{\"path\": {}}}", json!(b), json!(missing));
+    // The plan checks only up to the open: the save after it is the new project's, found when it runs.
+    let plan = s.script_plan(&text, true).unwrap();
+    let e = s.script_run_plan(&plan, ScriptMode::Run).unwrap_err();
+    assert!(e.contains("line 2") && e.contains("nowhere"), "{e}");
+    assert!(s.path.as_deref() == Some(b.as_path()), "B stays open after the failed save");
+    assert_eq!(walls(&mut s), 1, "B's content is the project");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn try_with_an_error_before_open_touches_nothing() {
     let dir = dir("try-error");
     let b = dir.join("b.bimc");

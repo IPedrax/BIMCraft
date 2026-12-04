@@ -994,7 +994,10 @@ impl Session {
                 if part.changes {
                     planned_dirty = true;
                 }
-                let saved_current = self.check_file_step(&step, &planned_path, planned_dirty).map_err(at)?;
+                // Only the steps up to the first `open`/`new` are checked here: Try stops there, and a path after it is the
+                // new project's business, so an error there cannot stop the open before it.
+                let saved_current =
+                    if replacing_line.is_none() { self.check_file_step(&step, &planned_path, planned_dirty).map_err(at)? } else { None };
                 match &step {
                     FileStep::Save { path } if save_is_clean(path) => {
                         planned_path = Some(path.clone());
