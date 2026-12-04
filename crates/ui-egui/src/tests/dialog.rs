@@ -100,13 +100,14 @@ fn the_status_says_which_dialog_is_open() {
 #[test]
 fn file_open_begins_one_dialog_and_a_second_click_says_one_is_open() {
     let mut h = app(BOX);
-    // The Quick Access button first, the File menu then: a submenu keeps its open state between two presses of the menu.
-    press(&mut h, "Open");
-    assert_eq!(begun(), 1, "Open begins one dialog");
+    file_menu(&mut h, "Open", "Project…");
+    assert_eq!(begun(), 1, "File > Open begins one dialog");
     assert!(h.state().dialog.is_some());
     // Recent, so the status is about a dialog still within its timeout however long the test machine takes.
     h.state_mut().dialog.as_mut().unwrap().started = Instant::now();
-    file_menu(&mut h, "Open", "Project…");
+    // Ctrl+O is the other way to Open; the File menu is left out of a second run because its submenu keeps its state.
+    h.key_press_modifiers(Modifiers::COMMAND, Key::O);
+    h.run();
     assert_eq!(begun(), 1, "still one: the first has not answered");
     assert_eq!(h.state().status.text, "A file dialog is already open (Open). Close it or wait.");
 }
