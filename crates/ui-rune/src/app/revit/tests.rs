@@ -137,6 +137,7 @@ fn a_project_that_comes_in_is_new_and_unsaved_and_its_report_opens_by_itself() {
     assert!(!Arc::ptr_eq(&app.session.model, &before));
     assert_eq!(app.session.model.name, "Fake");
     assert!(app.session.path.is_none(), "saving asks for a .bimc name");
+    assert!(app.dirty(), "an import is work nobody has saved: closing or replacing it asks first");
     let n = app.session.model.elements.len();
     let count = if n == 1 { "1 element".to_string() } else { format!("{n} elements") };
     assert_eq!(said(&app), format!("Opened from Revit 2099: {count}, 2 left out."));

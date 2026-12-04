@@ -90,6 +90,8 @@ impl App {
             Ok(imported) => self.install_revit(&file, imported),
             Err(why) => self.message = Some(tf("Couldn't open {}: {}", &[&file, &forms::cut(&why, MAX_REFUSAL)])),
         }
+        // A Don't Save that let this read start was for this replace alone (`app/guard.rs` leaves it set while the read runs).
+        self.autosave.given_up = false;
         true
     }
 
@@ -99,8 +101,11 @@ impl App {
         let left = imported.skipped.iter().filter_map(|n| revit::count_left_out(n)).sum::<usize>();
         let counts = revit::tally(&imported.model);
         let (schema, notes, uid) = (imported.schema, imported.skipped, imported.model.uid);
+        let saved = std::sync::Arc::clone(&self.saved_model);
         self.session.reset(imported.model, None);
         self.forget_old_project();
+        // The import is work nobody has saved (it is no file yet), so closing or replacing it asks, as for a recovery copy.
+        self.saved_model = saved;
         self.dialogs.clear();
         self.settle();
         let count = if elements == 1 { t("1 element").to_string() } else { tf("{} elements", &[&elements.to_string()]) };

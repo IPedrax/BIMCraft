@@ -110,8 +110,11 @@ impl App {
             }
         }
         // The changes were given up for this step alone. If it did not go through they are still there and still unsaved; if it did, the
-        // project that came in has none to give up (a recovery skips `autosave_document`, which would have said so).
-        self.autosave.given_up = false;
+        // project that came in has none to give up (a recovery skips `autosave_document`, which would have said so). A Revit file is read
+        // on a thread: `poll_revit` clears it when the read lands, after the old project's recovery copy has been dropped.
+        if !self.importing() {
+            self.autosave.given_up = false;
+        }
         false
     }
 
