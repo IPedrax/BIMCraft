@@ -14,7 +14,7 @@ use crate::DimMode;
 use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::steel::Page;
-use crate::{BimApp, Status, Tool, big_button, panel, top_params};
+use crate::{BimApp, Status, Tool, big_button, panel, ribbon, top_params};
 
 /// The command that makes elements of `category`.
 pub(crate) fn command(category: &str) -> &'static str {
@@ -34,6 +34,7 @@ pub(crate) fn title(tool: &Tool) -> Option<&'static str> {
         Tool::Run("groundconductor", _) => Some(msg!("Place Earthing Conductor")),
         Tool::Run("cable", _) => Some(msg!("Place Cabling")),
         Tool::Run(_, _) => Some(msg!("Place Wall Footing")),
+        Tool::Member(_) => Some(msg!("Place Framing Member")),
         Tool::Stand("structuralcolumn") => Some(msg!("Place Structural Column")),
         Tool::Stand(_) => Some(msg!("Place Isolated Footing")),
         _ => None,
@@ -45,6 +46,10 @@ pub(crate) fn hint(tool: &Tool) -> Option<&'static str> {
     match tool {
         Tool::Run(_, None) => Some(msg!("Click the start of the run: a chain of clicks makes one for each step, Esc ends it.")),
         Tool::Run(_, Some(_)) => Some(msg!("Click the end of the run. Esc stops the chain.")),
+        Tool::Member(pl) if pl.start.is_none() => {
+            Some(msg!("Click the framing member's start; its role and section are the Options Bar's."))
+        }
+        Tool::Member(_) => Some(msg!("Click the framing member's end; another click starts the next, Esc ends it.")),
         Tool::Stand("structuralcolumn") => Some(msg!("Click to place a structural column, as high as the Options Bar says.")),
         Tool::Stand(_) => Some(msg!("Click to place an isolated footing: its top at the Options Bar's offset, as thick as it says.")),
         _ => None,
@@ -132,10 +137,52 @@ impl BimApp {
         });
         panel(ui, msg!("Framing"), |ui| {
             let tip = msg!(
-                "Frame: the selected wall's type in Type Properties, where its Framing is set for every wall of it; with floors or roofs selected, they're framed"
+                "Frame: the selected walls, floors and roofs framed, a wall's studs, plates and headers, a floor's joists, rims and trimmers and a roof's rafters and ridge boards worked out from each"
             );
-            if big_button(ui, Icon::Frame, "Frame", false, tip).clicked() {
-                self.frame_selection();
+            let r = big_button(ui, Icon::Frame, "Frame", false, tip);
+            // Of several framing types, the button drops them down; of one or none, it frames with the project's default. With
+            // nothing to frame, it runs at once and says what to select, rather than dropping a list down.
+            let types: Vec<String> = self.session.model.types.framing.keys().cloned().collect();
+            if types.len() > 1 && !self.selected_hosts().0.is_empty() {
+                ribbon::choices(ui, &r, false, |ui| {
+                    for name in &types {
+                        if ui.button(name).clicked() {
+                            self.frame_selection(Some(name));
+                        }
+                    }
+                });
+            } else if r.clicked() {
+                self.frame_selection(None);
+            }
+            let tip = msg!("Remove Framing: the selected walls, floors and roofs framed no more; their framing type stays in the project");
+            if big_button(ui, Icon::Unframe, "Remove Framing", false, tip).clicked() {
+                self.unframe_selection();
+            }
+            let tip = msg!(
+                "Framing System: draw a new system's contour in sketch mode (Finish then opens its dialog), or change the selected one"
+            );
+            if big_button(ui, Icon::Frame, "Framing System", self.framing_system_open(), tip).clicked() {
+                let editing = matches!(
+                    self.selection.as_slice().first().and_then(|id| self.session.model.elements.get(*id)),
+                    Some(Element::FramingSystem(_))
+                );
+                if editing {
+                    self.open_framing_system();
+                } else {
+                    self.new_framing_system();
+                }
+            }
+            let tip = msg!(
+                "Place Members: make or change framing members by key, as `framing_members` does; the selected member's values are filled in"
+            );
+            if big_button(ui, Icon::Frame, "Place Members", self.framing_members_open(), tip).clicked() {
+                self.open_framing_members();
+            }
+            let tip = msg!(
+                "Members: the selected framed wall's, floor's or roof's members and cut list, a Framing System's members, or a Framing Member's data; Copy takes the tables"
+            );
+            if big_button(ui, Icon::Schedule, "Members", false, tip).clicked() {
+                self.open_framing_info();
             }
         });
         panel(ui, msg!("Foundation"), |ui| {
@@ -171,25 +218,16 @@ impl BimApp {
 
     /// Structure > Frame: the selected walls, floors and roofs framed by `ty`, else by the project's default framing type (made
     /// when it has none), as one step.
-    pub(crate) fn frame_selection(&mut self) {
-        // A wall's framing is its type's: Frame opens that type, where Framing is set.
-        let m = std::sync::Arc::clone(&self.session.model);
-        if let Some(w) = self.selection.iter().find_map(|id| m.wall(*id)) {
-            if m.types.wall.get(&w.type_name).is_some_and(|t| t.curtain.is_some()) {
-                self.status = Status { text: t("A curtain wall isn't framed: select a wall of a layered type.").into(), error: true };
-                return;
-            }
-            let of_type: Vec<Id> =
-                self.selection.iter().copied().filter(|id| m.wall(*id).is_some_and(|x| x.type_name == w.type_name)).collect();
-            self.type_dialog = Some(crate::properties::TypeDialog::new(&m, "wall", w.type_name.clone(), of_type));
-            return;
-        }
+    pub(crate) fn frame_selection(&mut self, ty: Option<&str>) {
         let (hosts, [walls, floors, roofs]) = self.selected_hosts();
         if hosts.is_empty() {
-            self.status = Status { text: t("Select a wall to frame its type, or the floors or roofs to frame first.").into(), error: true };
+            self.status = Status { text: t("Select the walls, floors or roofs to frame first.").into(), error: true };
             return;
         }
-        let p = json!({"ids": hosts});
+        let mut p = json!({"ids": hosts});
+        if let Some(ty) = ty {
+            p["type"] = json!(ty);
+        }
         if let Some(done) = self.run("frame", p) {
             let (w, f, r) = (walls.to_string(), floors.to_string(), roofs.to_string());
             let (ty, members) = (done["type"].as_str().unwrap_or_default(), done["members"].as_u64().unwrap_or(0).to_string());
@@ -207,8 +245,19 @@ impl BimApp {
             if let Some(first) = warnings.first() {
                 text = format!("{text} {} {first}", tf("Warnings ({}):", &[&warnings.len().to_string()]));
             }
-            self.status = Status { text, error: !warnings.is_empty() };
+            // A warning is not a failure: the framing was made, and this only says what it couldn't lay as the type asks.
+            self.status = Status { text, error: false };
         }
+    }
+
+    /// Structure > Remove Framing: the selected walls, floors and roofs framed no more, as one step.
+    pub(crate) fn unframe_selection(&mut self) {
+        let (hosts, _) = self.selected_hosts();
+        if hosts.is_empty() {
+            self.status = Status { text: t("Select the walls, floors or roofs to remove framing from first.").into(), error: true };
+            return;
+        }
+        self.run("unframe", json!({"ids": hosts}));
     }
 
     /// The Floor tool, making structural floors (SB).

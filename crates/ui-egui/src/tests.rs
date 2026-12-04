@@ -2820,20 +2820,22 @@ fn the_railing_tool_follows_a_stair_picked_or_a_path_clicked() {
 }
 
 #[test]
-fn the_roof_tool_roofs_the_walls_of_the_plan_on_the_level_above() {
+fn the_roof_tool_draws_its_contour_on_the_level_above() {
     let mut h = app(BOX);
     tool(&mut h, "Roof");
     assert!(h.query_by_label("Modify | Create Roof Footprint").is_some());
     type_into(&mut h, "Slope:", "40");
     press(&mut h, "Gable");
-    click(&mut h, P2(4000.0, 3000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(7000.0, 5000.0));
+    press(&mut h, "Finish Edit Mode");
     let roof = ids(&h, "roof");
-    assert_eq!(roof.len(), 1);
+    assert_eq!(roof.len(), 1, "{}", h.state().status.text);
     assert_eq!(
         (field(&h, roof[0], "level"), field(&h, roof[0], "slope"), field(&h, roof[0], "gable")),
         (json!(100001), json!(40.0), json!(true))
     );
-    assert_eq!(field(&h, roof[0], "boundary")[0], json!([-600.0, -600.0]), "500 mm past the walls' faces");
     assert_eq!(h.state().selection, roof, "finished, the roof is selected");
     assert!(h.query_by_label("Modify | Roofs").is_some() && h.query_by_label("Slope").is_some());
 }
@@ -2843,11 +2845,16 @@ fn the_roof_tool_leaves_a_courtyard_open_inside_a_loop_of_walls_standing_free() 
     let mut h = app(r#"wall {"points": [[0, 0], [16000, 0], [16000, 16000], [0, 16000]], "closed": true}
 wall {"points": [[6000, 6000], [10000, 6000], [10000, 10000], [6000, 10000]], "closed": true}"#);
     tool(&mut h, "Roof");
-    click(&mut h, P2(3000.0, 8000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(0.0, 0.0));
+    click(&mut h, P2(16000.0, 16000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(6000.0, 6000.0));
+    click(&mut h, P2(10000.0, 10000.0));
+    press(&mut h, "Finish Edit Mode");
     let roof = ids(&h, "roof");
-    assert_eq!(roof.len(), 1);
-    let courtyard = json!([[[6600.0, 6600.0], [6600.0, 9400.0], [9400.0, 9400.0], [9400.0, 6600.0]]]);
-    assert_eq!(field(&h, roof[0], "courtyards"), courtyard, "500 mm past the courtyard walls' faces");
+    assert_eq!(roof.len(), 1, "{}", h.state().status.text);
+    assert_eq!(field(&h, roof[0], "courtyards").as_array().map(Vec::len), Some(1));
 }
 
 #[test]
@@ -3735,6 +3742,10 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
             press(&mut h, tr("Annotate"));
             press(&mut h, tr(tool));
             missed.extend(english(&h, l));
+            // Revision Cloud opens a contour sketch now: cancel it before the next tool.
+            if h.state().sketch.is_some() {
+                press(&mut h, tr("Cancel Edit Mode"));
+            }
         }
         key(&mut h, Key::Escape);
         topmost(&mut h, tr("Modify"));
@@ -4379,29 +4390,28 @@ wall {"points": [[6000, 6000], [10000, 6000], [10000, 10000], [6000, 10000]], "c
 }
 
 #[test]
-fn ceilings_go_in_the_room_clicked_and_show_in_its_ceiling_plan() {
+fn ceilings_are_sketched_and_show_in_their_ceiling_plan() {
     use egui_kittest::kittest::NodeT;
     let mut h = app(BOX);
     tool(&mut h, "Ceiling");
-    assert!(h.query_by_label("Modify | Place Ceiling").is_some());
-    press(&mut h, "Type Selector");
-    press(&mut h, "Tile 600 x 600");
+    assert!(h.query_by_label("Modify | Create Ceiling Boundary").is_some());
     type_into(&mut h, "Height Offset:", "2400");
-    click(&mut h, P2(4000.0, 3000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(7000.0, 5000.0));
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
     let c = ids(&h, "ceiling");
-    // Out to the walls' faces, 100 mm in from their centre lines.
-    assert_eq!((c.len(), field(&h, c[0], "offset"), field(&h, c[0], "area_m2")), (1, json!(2400.0), json!(45.24)));
-    assert_eq!(field(&h, c[0], "type"), json!("Tile 600 x 600"));
-    assert_eq!(h.state().tool, Tool::Ceiling, "ready for the next room");
+    assert_eq!((c.len(), field(&h, c[0], "offset"), field(&h, c[0], "area_m2")), (1, json!(2400.0), json!(24.0)));
+    assert_eq!(h.state().tool, Tool::Modify);
     // The browser's Ceiling Plans open the level's reflected ceiling plan: its tiles pick the ceiling.
-    key(&mut h, Key::Escape);
     let lowest = h.get_all_by_label("Level 1").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).map(|n| n.accesskit_node().id());
     h.get_by(|n| Some(n.id()) == lowest).click_accesskit();
     h.run();
     assert_eq!(h.state().sheet, Sheet::Ceiling(100000));
-    assert_eq!(h.get_all_by_label("Ceiling Plan: Level 1").count(), 2, "its tab and the palette name the view");
-    click(&mut h, P2(4000.0, 1000.0));
-    assert_eq!(h.state().selection, c, "a tile line through the ceiling's middle");
+    assert!(h.query_by_label("Ceiling Plan: Level 1").is_some(), "its tab names the view");
+    click(&mut h, P2(1000.0, 3000.0));
+    assert_eq!(h.state().selection, c, "a click on the ceiling's edge picks it");
     assert!(h.query_by_label("Modify | Ceilings").is_some());
 }
 
@@ -4420,38 +4430,59 @@ fn painted(h: &Harness<BimApp>) -> Vec<String> {
 }
 
 #[test]
-fn the_ceiling_tool_stops_at_the_faces_of_a_loop_of_walls_in_the_room() {
-    let mut h = app(r#"wall {"points": [[0, 0], [16000, 0], [16000, 16000], [0, 16000]], "closed": true}
-wall {"points": [[6000, 6000], [10000, 6000], [10000, 10000], [6000, 10000]], "closed": true}"#);
+fn a_ceiling_contour_with_an_inner_loop_makes_an_opening() {
+    let mut h = app(BOX);
     tool(&mut h, "Ceiling");
-    // Before the click, the ring the ceiling would fill and its area, 15.8² less 4.2².
-    h.hover_at(h.state().screen(P2(3000.0, 3000.0)));
-    h.run();
-    assert!(painted(&h).iter().any(|t| t == "232.00 m²"), "{:?}", painted(&h));
-    click(&mut h, P2(3000.0, 3000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(7000.0, 5000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(2000.0, 2000.0));
+    click(&mut h, P2(6000.0, 4000.0));
+    press(&mut h, "Finish Edit Mode");
     let c = ids(&h, "ceiling");
-    assert_eq!(c.len(), 1);
-    let island = json!([[[5900.0, 5900.0], [5900.0, 10100.0], [10100.0, 10100.0], [10100.0, 5900.0]]]);
-    assert_eq!((field(&h, c[0], "openings"), field(&h, c[0], "area_m2")), (island, json!(232.0)), "out to the loop's faces");
+    assert_eq!(c.len(), 1, "{}", h.state().status.text);
+    assert_eq!(field(&h, c[0], "openings").as_array().map(Vec::len), Some(1));
+    assert_eq!(field(&h, c[0], "area_m2"), json!(16.0), "24 m² less the 8 m² opening");
 }
 
 #[test]
-fn shaft_openings_take_two_corners_and_cut_the_floors_they_pass_through() {
+fn shaft_openings_are_sketched_and_cut_the_floors_they_pass_through() {
     let mut h = app(&format!("{BOX}\nfloor {{\"level\": 100001, \"boundary\": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]]}}"));
     tool(&mut h, "Shaft");
-    assert!(h.query_by_label("Modify | Create Shaft Opening").is_some());
+    assert!(h.query_by_label("Modify | Create Shaft Opening Sketch").is_some());
+    press(&mut h, "Rectangle");
     click(&mut h, P2(3000.0, 2000.0));
-    assert!(ids(&h, "shaft").is_empty(), "the first click is a corner");
     click(&mut h, P2(4000.0, 4000.0));
+    press(&mut h, "Finish Edit Mode");
     let shaft = ids(&h, "shaft");
     assert_eq!((shaft.len(), field(&h, shaft[0], "area_m2"), field(&h, shaft[0], "top_level")), (1, json!(2.0), json!(100001)));
     assert_eq!(field(&h, ids(&h, "floor")[0], "area_m2"), json!(46.0), "the floor above, less the hole");
-    assert_eq!(h.state().tool, Tool::Shaft(None), "ready for the next one");
+    assert_eq!(h.state().tool, Tool::Modify);
     // Selected by its cross, its palette.
-    key(&mut h, Key::Escape);
     click(&mut h, P2(3500.0, 3000.0));
     assert_eq!(h.state().selection, shaft);
     assert!(h.query_by_label("Modify | Shaft Openings").is_some() && h.query_by_label("Top Constraint").is_some());
+}
+
+#[test]
+fn a_shaft_contour_with_a_hole_and_an_island_makes_two_shafts() {
+    let mut h = app(&format!("{BOX}\nfloor {{\"level\": 100001, \"boundary\": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]]}}"));
+    tool(&mut h, "Shaft");
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(7000.0, 5000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(2000.0, 2000.0));
+    click(&mut h, P2(6000.0, 4000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(3000.0, 2500.0));
+    click(&mut h, P2(5000.0, 3500.0));
+    press(&mut h, "Finish Edit Mode");
+    let shafts = ids(&h, "shaft");
+    assert_eq!(shafts.len(), 2, "the outer shaft and the island: {}", h.state().status.text);
+    assert_eq!(field(&h, shafts[0], "openings").as_array().map(Vec::len), Some(1), "the outer shaft keeps its hole");
+    assert_eq!(field(&h, ids(&h, "floor")[0], "area_m2"), json!(30.0), "48 m² less 16 m² round the hole and the 2 m² island");
 }
 
 #[test]
@@ -6997,6 +7028,7 @@ mod classification;
 mod clipboard;
 mod clouds;
 mod codes;
+mod contour;
 mod control;
 mod coordinates;
 mod cowork;

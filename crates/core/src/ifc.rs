@@ -1963,7 +1963,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 };
                 w.quantities(ent, "Qto_SlabBaseQuantities", &values, id);
                 // Framed, its members are its parts, placed in its own placement; it keeps its own body, the whole slab.
-                if f.framing.is_some()
+                if m.floor_framing(f).is_some()
                     && let Ok(Some(framing)) = crate::framing::floor::floor(m, id)
                 {
                     framed.push((id, w.members(m, id, &framing, at, m.elevation(f.level))));
@@ -2135,6 +2135,64 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     w.typed_member("IFCCOLUMNTYPE", ".COLUMN.", &col.type_name, (section, String::new()), 5, ent);
                     let values = member_quantities(t.width, t.depth, t.round, top - bottom, t.profile.as_ref(), net_of(id, e));
                     w.quantities(ent, "Qto_ColumnBaseQuantities", &values, id);
+                }
+            }
+            // A framing member: its box swept from its start along its axis, its section's x along its width and y along its
+            // depth. A stud is an IfcMember, a joist an IfcBeam, a rafter or a ridge an IfcBeam whose object type says which.
+            Element::FramingMember(mb) => {
+                use crate::framing::Role;
+                let (Some(level), Some((axis, _))) = (m.level_of(e), crate::commands::unit3(mb.axis())) else { continue };
+                let Some(&(_, storey)) = storeys.get(&level) else { continue };
+                let elevation = m.elevation(level);
+                let at = w.place(Some(storey), (mb.start[0], mb.start[1], mb.start[2] - elevation), None);
+                let (wide, deep) = (mb.full_width(), mb.full_depth());
+                let profile = w.rectangle(P2(-wide / 2.0, -deep / 2.0), P2(wide, deep));
+                let along = w.aim(axis, mb.width_axis);
+                let shape = w.body_along(profile, along, mb.length());
+                let (class, kind, object) = match mb.role {
+                    Role::Joist | Role::Rim | Role::Trimmer => ("IFCBEAM", ".JOIST.", None),
+                    Role::Rafter => ("IFCBEAM", ".BEAM.", Some("Rafter")),
+                    Role::Ridge => ("IFCBEAM", ".BEAM.", Some("Ridge")),
+                    Role::Stud | Role::King | Role::Jack | Role::Cripple => ("IFCMEMBER", ".STUD.", None),
+                    Role::BottomPlate | Role::TopPlate | Role::Sill => ("IFCMEMBER", ".PLATE.", None),
+                    Role::Header | Role::Blocking => ("IFCMEMBER", ".MEMBER.", None),
+                };
+                let role = s(mb.role.name());
+                let object = s(object.unwrap_or(mb.role.name()));
+                // Its GlobalId comes from its host's or its system's GUID and its key, so it stays while the member does.
+                let owner = mb
+                    .host
+                    .or_else(|| {
+                        mb.system.and_then(|g| m.elements.get(g)).and_then(|e| match e {
+                            Element::FramingSystem(sys) => sys.host,
+                            _ => None,
+                        })
+                    })
+                    .or(mb.system);
+                let key = mb.key.bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3));
+                let base =
+                    owner.and_then(|g| m.elements.id(g)).map_or_else(|| fold(m.guid(id)), |hid| w.own.get(&hid).map_or(hid, |g| fold(*g)));
+                let ent = w.add(format!(
+                    "{class}({},$,{role},$,{object},#{at},#{shape},{},{kind})",
+                    w.guid(FRAMING_MEMBER, mix(base ^ key)),
+                    s(&mb.key)
+                ));
+                contained.entry(level).or_default().push(ent);
+                products.insert(id, ent);
+                let mut values = vec![
+                    ("Length", "LENGTH", mb.length()),
+                    ("Width", "LENGTH", wide),
+                    ("Depth", "LENGTH", deep),
+                    ("Volume", "VOLUME", mb.volume() / 1e9),
+                ];
+                if let Some(mass) = mb.mass() {
+                    values.push(("GrossWeight", "WEIGHT", mass));
+                }
+                let quantities = if matches!(class, "IFCBEAM") { "Qto_BeamBaseQuantities" } else { "Qto_MemberBaseQuantities" };
+                w.quantities(ent, quantities, &values, id);
+                if !mb.material.trim().is_empty() {
+                    let material = w.material(m, &mb.material);
+                    w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{ent}),#{material})", w.guid(FRAMING_MATERIALS, id)));
                 }
             }
             // A run: its section swept along its axis, in its material, a member of the system it is in.
@@ -2624,7 +2682,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 // origin and axes), none in a placement of its own that would place no product (IFC2x3 holds each to one); it
                 // keeps its own body, the whole roof. IFC2x3's IfcRoof may be decomposed only when it has no body of its own,
                 // so there they stand in its storey instead.
-                if r.framing.is_some()
+                if m.roof_framing(r).is_some()
                     && let Ok(Some(framing)) = crate::framing::roof::roof(m, id)
                 {
                     let members = w.members(m, id, &framing, at, m.elevation(r.level));
@@ -2680,6 +2738,14 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     // A bar is a part of the element it reinforces; one with none, or whose host isn't written, is in its level. A framed
     // wall's, floor's or roof's members are its parts with them.
     let mut reinforced: BTreeMap<Id, Vec<u64>> = framed.into_iter().collect();
+    // A materialized framing member is part of what it frames, where that host is written.
+    for (id, e) in &m.elements {
+        let Element::FramingMember(mb) = e else { continue };
+        let (Some(host), Some(&ent)) = (mb.host.and_then(|h| m.elements.id(h)), products.get(id)) else { continue };
+        if products.contains_key(&host) {
+            reinforced.entry(host).or_default().push(ent);
+        }
+    }
     for (level, host, ent) in bars {
         match host.filter(|h| products.contains_key(h)) {
             Some(h) => reinforced.entry(h).or_default().push(ent),

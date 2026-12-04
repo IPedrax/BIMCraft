@@ -152,6 +152,12 @@ pub struct FramingType {
     pub under_partitions: bool,
     /// A roof's: a ridge board where two of its slopes meet at a ridge, the rafters stopping at its faces.
     pub ridge: bool,
+    /// A Framing System's members run along `x` or `y` across its contour; none, x.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub direction: Option<String>,
+    /// The section each role's members take in a Framing System (stud, joist, rafter…): the rule's own, by role.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub sections: BTreeMap<String, crate::model::MemberSection>,
 }
 
 impl Default for FramingType {
@@ -183,6 +189,8 @@ impl Default for FramingType {
             trimmers: 2,
             under_partitions: true,
             ridge: true,
+            direction: None,
+            sections: BTreeMap::new(),
         }
     }
 }
@@ -230,6 +238,29 @@ impl Role {
     /// Whether it stands upright: its cut length is up it, not along the wall.
     pub fn upright(self) -> bool {
         matches!(self, Role::Stud | Role::King | Role::Jack | Role::Cripple)
+    }
+
+    /// Every role, in the order a list gives them.
+    pub const ALL: [Role; 14] = [
+        Role::BottomPlate,
+        Role::TopPlate,
+        Role::Stud,
+        Role::King,
+        Role::Jack,
+        Role::Cripple,
+        Role::Header,
+        Role::Sill,
+        Role::Blocking,
+        Role::Joist,
+        Role::Rim,
+        Role::Trimmer,
+        Role::Rafter,
+        Role::Ridge,
+    ];
+
+    /// The role `name` spells, as IFC and schedules write it (`stud`, `top_plate`, `joist`…).
+    pub fn parse(name: &str) -> Option<Role> {
+        Role::ALL.into_iter().find(|r| r.name().eq_ignore_ascii_case(name.trim()))
     }
 }
 
@@ -1504,7 +1535,7 @@ pub(crate) fn frame(s: &mut Session, p: &Value) -> Result<Value, String> {
         m.types.framing.insert(DEFAULT_TYPE.into(), t);
     }
     let name = given.or_else(|| m.default_type("framing").map(String::from)).unwrap_or_else(|| DEFAULT_TYPE.into());
-    // A wall's framing is its type's: every wall of the type is framed with it.
+    // A wall's framing is its type's; a floor's and a roof's is their own, unless their type frames them and they don't.
     let wall_types: std::collections::BTreeSet<String> = ids.iter().filter_map(|id| m.wall(*id)).map(|w| w.type_name.clone()).collect();
     for t in &wall_types {
         mark_framed(m, t);

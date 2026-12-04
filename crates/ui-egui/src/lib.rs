@@ -24,6 +24,7 @@ mod clipboard;
 mod clouds;
 mod codes;
 mod context;
+mod contour;
 pub mod control;
 mod coordinates;
 pub mod cowork;
@@ -45,6 +46,7 @@ mod fly;
 mod footer;
 mod framing_diagram;
 mod framing_members;
+mod framing_ui;
 mod gpu;
 mod halftone;
 mod plugin_form;
@@ -311,6 +313,9 @@ pub enum Tool {
     Column,
     /// A run (a beam, a pipe, a conduit…, by category, as `beam` and `pipe` name them): its first point, once clicked.
     Run(&'static str, Option<P2>),
+    /// A framing member placed by two clicks in a plan (`framing_ui`): its section, where it belongs, and the start once
+    /// clicked.
+    Member(crate::framing_ui::MemberPlacement),
     /// A structural column or an isolated footing (`structuralcolumn`, `footing`) where clicked.
     Stand(&'static str),
     /// A family's type where clicked: the one picked, turned by Space.
@@ -326,8 +331,7 @@ pub enum Tool {
     /// A railing's path, as clicked so far; with none, a click on a stair or a ramp puts one down
     /// each side.
     Railing(Vec<P2>),
-    /// A roof over the walls of the plan's level, on the level above: Revit's Roof by Footprint,
-    /// with every wall picked at once.
+    /// A roof by footprint: Boundary Line at once, its outline drawn from nothing, on the level above the plan's.
     Roof,
     /// A roof by extrusion, on the level above: its line's start and end, as clicked; the next
     /// click, how far across it's swept.
@@ -1171,6 +1175,8 @@ pub struct BimApp {
     project_info_dialog: Option<projectinfo::ProjectInfoDialog>,
     /// Structure > Reinforce, while open, and what was typed in it for each kind of host.
     reinforce_dialog: Option<reinforce::ReinforceDialog>,
+    /// Structure > Framing's framing_system, framing_members, framing and timber_framing dialogs, while open.
+    framing_dialog: Option<framing_ui::FramingDialog>,
     steel_dialog: Option<steel::SteelDialog>,
     detail_dialog: Option<rebar_detail::DetailDialog>,
     reinforce_kept: BTreeMap<reinforce::Form, BTreeMap<&'static str, String>>,
@@ -1833,7 +1839,7 @@ const TABS: [(Tab, &str, Icon); 14] = [
 /// comes from the drawing; `Tab::Modify` lists the panels it always draws, the tool in hand adding the rest.
 const PANELS: [(Tab, &[&str]); 14] = [
     (Tab::Architecture, &["Select", "Build", "Circulation", "Room & Area", "Opening", "Datum"]),
-    (Tab::Structure, &["Select", "Structure", "Reinforcement", "Quantities", "Foundation"]),
+    (Tab::Structure, &["Select", "Structure", "Reinforcement", "Quantities", "Framing", "Foundation"]),
     (Tab::Plumbing, &["Select", "Plumbing & Piping"]),
     (Tab::Electrical, &["Select", "Electrical", "Symbols", "Conduit & Wire"]),
     (Tab::Lightning, &["Select", "Capture & Descent", "Earthing"]),
@@ -2161,6 +2167,7 @@ impl BimApp {
             halftone_dialog: None,
             project_info_dialog: None,
             reinforce_dialog: None,
+            framing_dialog: None,
             steel_dialog: None,
             detail_dialog: None,
             reinforce_kept: BTreeMap::new(),
@@ -2421,7 +2428,7 @@ impl BimApp {
             Tool::Elevation => Some("Elevation"),
             Tool::Camera(_) => Some("Camera"),
             Tool::Column => Some(msg!("Place Column")),
-            Tool::Run(..) | Tool::Stand(_) => structure::title(&self.tool),
+            Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) => structure::title(&self.tool),
             Tool::Component => Some(msg!("Place Component")),
             Tool::Fixture(key) => mep::fixture(key).map(|f| f.title),
             Tool::Stair(_) => Some(msg!("Create Stair")),
@@ -3612,7 +3619,7 @@ impl BimApp {
         Some(self.paint_material.clone()).filter(|n| m.materials.contains_key(n)).or_else(|| m.materials.keys().next().cloned())
     }
 
-    fn set_tool(&mut self, mut tool: Tool) {
+    pub(crate) fn set_tool(&mut self, mut tool: Tool) {
         self.adaptive_clicks.clear();
         if !matches!(tool, Tool::Paste | Tool::PickLevel) {
             self.pasting = None;
@@ -3700,10 +3707,9 @@ impl BimApp {
         self.typed.clear();
         self.clear_typed();
         // Insulation and Revision Cloud are the Detail Line tool's; the lines Fillet Arc and Trim/Extend have picked were
-        // picked for them, and are not for the tool that comes next.
-        if !matches!(tool, Tool::DetailLine(_)) {
-            (self.drawing.insulation, self.drawing.cloud) = (None, None);
-        }
+        // picked for them, and are not for the tool that comes next. A tool picked anew (Detail Line itself included)
+        // leaves its cloud/insulation behind; its own button sets them again after this.
+        (self.drawing.insulation, self.drawing.cloud) = (None, None);
         self.forget_picks();
         // The Floor tool makes structural floors only when the Structure tab asks (`structural_floor`).
         self.floor_structural = false;
@@ -3718,13 +3724,20 @@ impl BimApp {
         self.door_flip_hand = false;
         self.window_flip_facing = false;
         self.tool = tool;
-        // Floor sketches its outline at once, as Revit's does (Walls' Outline puts the walls' in the sketch).
-        if self.tool == Tool::Floor
+        // Floor, Ceiling, Roof and Shaft sketch their outline at once, as Revit's do (Walls' Outline puts the walls' in a
+        // floor's sketch); Properties does not take the place of the contour.
+        if matches!(self.tool, Tool::Floor | Tool::Ceiling | Tool::Roof | Tool::Shaft(_))
             && self.sketch.is_none()
             && matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_))
             && let Some(level) = self.plan_level()
         {
-            self.start_sketch(crate::sketch::Of::Floor(level), Vec::new());
+            let target = match &self.tool {
+                Tool::Floor => crate::contour::ContourTarget::Floor { level },
+                Tool::Ceiling => crate::contour::ContourTarget::Ceiling { level },
+                Tool::Roof => crate::contour::ContourTarget::Roof { level },
+                _ => crate::contour::ContourTarget::Shaft { level },
+            };
+            self.begin_contour(target);
             return;
         }
         // In the 3D view the tools that sketch an outline sketch it on the work plane at once.
@@ -4020,6 +4033,7 @@ impl BimApp {
         match &self.tool {
             Tool::Wall(chain) => chain.last().copied(),
             Tool::Run(_, start) => *start,
+            Tool::Member(pl) => pl.start,
             Tool::Grid(start)
             | Tool::ReferencePlane(start)
             | Tool::RoomSeparator(start)
@@ -4125,6 +4139,10 @@ impl BimApp {
             Tool::ReferencePlane(Some(_)) => Tool::ReferencePlane(None),
             Tool::RoomSeparator(Some(_)) => Tool::RoomSeparator(None),
             Tool::Run(c, Some(_)) => Tool::Run(c, None),
+            Tool::Member(mut pl) if pl.start.is_some() => {
+                pl.start = None;
+                Tool::Member(pl)
+            }
             Tool::Mirror { draw, start: Some(_) } => Tool::Mirror { draw, start: None },
             Tool::Align(Some(_)) => {
                 self.drawing.align_reference = None;
@@ -4275,7 +4293,7 @@ impl BimApp {
     }
 
     /// Open a view in a tab, or bring its tab forward.
-    fn open_sheet(&mut self, sheet: Sheet) {
+    pub(crate) fn open_sheet(&mut self, sheet: Sheet) {
         let changed_vertical_plane = self.sheet != sheet && (matches!(self.sheet, Sheet::Section(_)) || matches!(sheet, Sheet::Section(_)));
         // A family document's view: its tab after the document's others (after the project's and the documents' before it),
         // and the document showing it. The project's tool, selection and views are left as they are.
@@ -4345,6 +4363,7 @@ impl BimApp {
         match &mut self.tool {
             Tool::Wall(chain) => chain.clear(),
             Tool::Grid(start) | Tool::ReferencePlane(start) | Tool::RoomSeparator(start) | Tool::Run(_, start) => *start = None,
+            Tool::Member(pl) => pl.start = None,
             Tool::Dimension(_, refs) | Tool::Angular(refs) => refs.clear(),
             Tool::Round(_, picked) => picked.clear(),
             Tool::Section(start) | Tool::Shaft(start) | Tool::Measure(start) | Tool::Camera(start) => *start = None,
@@ -6775,6 +6794,7 @@ impl BimApp {
                     }
                 }
                 Tool::Run(category, _) => self.run_options(ui, category),
+                Tool::Member(_) => self.member_options(ui),
                 Tool::Stand(category) => self.stand_options(ui, category),
                 Tool::Shaft(_) => {
                     if let Some(level) = self.plan_level() {
@@ -7451,7 +7471,7 @@ impl BimApp {
             Tool::Camera(None) => msg!("Click where the camera's eye stands: it looks at the point you click next."),
             Tool::Camera(Some(_)) => msg!("Click what the camera looks at; its eye and target heights are the Options Bar's."),
             Tool::Column => msg!("Click to place a column, as high as the Options Bar says."),
-            Tool::Run(..) | Tool::Stand(_) => structure::hint(&self.tool).unwrap_or_default(),
+            Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) => structure::hint(&self.tool).unwrap_or_default(),
             Tool::Component | Tool::Fixture(_) => msg!("Click where the component goes; Space turns it a quarter turn."),
             Tool::Stair(pts) if self.stair_shape == StairShape::Risers && pts.len() % 2 == 0 => {
                 msg!("Click the left end of the next riser, going up. Enter makes the stair of the risers drawn; Esc cancels.")
@@ -7869,6 +7889,7 @@ impl BimApp {
         self.halftone_window(ctx);
         self.project_info_window(ctx);
         self.reinforce_window(ctx);
+        self.framing_window(ctx);
         self.steel_window(ctx);
         self.rebar_detail_window(ctx);
         self.line_weights_window(ctx);

@@ -2,6 +2,7 @@
 //! out and Reset Members brings it back; the wall type's layers mark the one framed; the Framing drop-down.
 
 use super::*;
+use bimcraft_core::sketch::SketchLine;
 use egui_kittest::kittest::{By, NodeT};
 
 /// A framed 2x4 wall, 4 m east from the origin, 2700 tall, selected.
@@ -116,17 +117,24 @@ wall {"points": [[0, 0], [4000, 0]], "type": "Two cores"}"#,
 }
 
 #[test]
-fn frame_opens_the_wall_types_properties_whose_framing_needs_a_layer_marked_framed() {
-    // A generic wall's type has no layer marked Framed: its Framing says so and can't be picked.
+fn frame_refuses_a_wall_with_no_structure_layer_and_its_framing_row_is_disabled() {
+    // A generic wall's type has no structure layer: Frame refuses it, and its type shows why.
     let mut h = app(r#"wall {"points": [[0, 0], [4000, 0]]}"#);
     h.state_mut().selection = vec![100002];
     h.run();
     press(&mut h, "Structure");
     press(&mut h, "Frame");
-    assert!(h.state().type_dialog.is_some(), "Frame opens the wall's type");
-    assert!(h.query_by_label_contains("No layer is marked Framed").is_some());
+    if egui::Popup::is_any_open(&h.ctx) {
+        press(&mut h, bimcraft_core::framing::DEFAULT_TYPE);
+    }
+    let said = &h.state().status;
+    assert!(said.error && said.text.to_lowercase().contains("structure layer"), "{}", said.text);
+    assert!(h.state().type_dialog.is_none(), "Frame frames at once, without a dialog");
+    assert!(h.query_by_label("Remove Framing").is_some(), "Remove Framing is on the ribbon");
+    press(&mut h, "Edit Type");
+    assert!(h.state().type_dialog.is_some(), "Edit Type opens the wall's type");
+    assert!(h.query_by_label_contains("No layer is marked Framed").is_none(), "an unframed type says nothing of a Framed layer");
     assert!(h.get_by_role_and_label(Role::ComboBox, "Framing").accesskit_node().is_disabled(), "nothing to pick until a layer is marked");
-    assert!(h.query_by_label("Remove Framing").is_none(), "no Remove Framing on the ribbon");
 }
 
 #[test]
@@ -137,7 +145,7 @@ wall {"points": [[0, 3000], [4000, 3000]], "type": "Timber Frame - 205mm"}"#);
     h.state_mut().selection = vec![100002];
     h.run();
     press(&mut h, "Structure");
-    press(&mut h, "Frame");
+    press(&mut h, "Edit Type");
     choose(&mut h, "Framing", bimcraft_core::framing::EXTERIOR_TYPE);
     press(&mut h, "OK");
     let m = &h.state().session.model;
@@ -149,10 +157,10 @@ wall {"points": [[0, 3000], [4000, 3000]], "type": "Timber Frame - 205mm"}"#);
     }
 }
 
-/// The framing type's Type Properties: Structure > Frame opens the selected wall's type, and the button beside its Framing.
+/// The framing type's Type Properties: Properties' Edit Type opens the selected wall's type, and the button beside its Framing.
 fn framing_type_dialog(h: &mut Harness<BimApp>) {
     press(h, "Structure");
-    press(h, "Frame");
+    press(h, "Edit Type");
     h.get_by_label("Edit Framing Type").scroll_to_me();
     h.run();
     press(h, "Edit Framing Type");
@@ -202,4 +210,117 @@ fn a_framing_types_picture_names_rows_the_list_has_and_its_headers_are_edited_th
     press(&mut h, "OK");
     let t = &h.state().session.model.types.framing[bimcraft_core::framing::DEFAULT_TYPE];
     assert_eq!((t.headers[0].depth, t.depth), (235.0, 140.0), "{}", h.state().status.text);
+}
+
+#[test]
+fn a_new_manual_system_takes_its_type_and_contour_at_finish() {
+    let mut h = app(BOX);
+    h.state_mut().new_framing_system();
+    h.run();
+    assert!(
+        !h.state().session.model.elements.iter().any(|(_, e)| matches!(e, bimcraft_core::model::Element::FramingSystem(_))),
+        "nothing is made before Finish"
+    );
+    let corners = [P2(0.0, 0.0), P2(4000.0, 0.0), P2(4000.0, 4000.0), P2(0.0, 4000.0)];
+    h.state_mut().sketch.as_mut().expect("its contour is being drawn").lines =
+        (0..4).map(|i| SketchLine::new(corners[i], corners[(i + 1) % 4])).collect();
+    press(&mut h, "Finish Edit Mode");
+    let m = &h.state().session.model;
+    let (_, sys) = m
+        .elements
+        .iter()
+        .find_map(|(id, e)| match e {
+            bimcraft_core::model::Element::FramingSystem(s) => Some((*id, s)),
+            _ => None,
+        })
+        .expect("a new system");
+    assert!(!sys.type_name.trim().is_empty(), "a Framing System Type is given at Finish");
+    assert!(
+        m.types
+            .framing_system
+            .get(&sys.type_name)
+            .is_some_and(|t| { t.framing_type.as_deref().is_some_and(|r| !r.trim().is_empty() && m.types.framing.contains_key(r)) }),
+        "the type has a Framing Rule"
+    );
+    assert_eq!(sys.outline.as_ref().map(Vec::len), Some(4), "the contour is its outline");
+    assert!(h.state().framing_dialog.is_none(), "creation opens no dialog: its type is edited in Properties");
+}
+
+#[test]
+fn edit_type_of_a_system_with_no_type_gives_it_one_instead_of_a_nameless_dialog() {
+    let mut h = app(r#"framing_system {"kind": "manual"}"#);
+    let id = ids(&h, "framingsystem")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    h.state_mut().edit_type();
+    let m = &h.state().session.model;
+    let sys = match m.elements.get(id) {
+        Some(bimcraft_core::model::Element::FramingSystem(s)) => s,
+        _ => panic!("the system is there"),
+    };
+    assert!(!sys.type_name.trim().is_empty(), "Edit Type gives the system a type");
+    assert!(m.types.framing_system.contains_key(&sys.type_name), "the type is in the project");
+}
+
+/// A system of a Framing System type whose rule is `A`, with A and B framing rules in the project.
+fn a_system_on_a_rule() -> Harness<'static, BimApp> {
+    app(r#"type {"category": "framing", "name": "A", "spacing": 400, "thickness": 38, "depth": 89}
+type {"category": "framing", "name": "B", "spacing": 600, "thickness": 48, "depth": 140}
+type {"category": "framingsystem", "name": "Sys", "framing_type": "A"}
+framing_system {"kind": "manual", "name": "S", "type": "Sys", "outline": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "generate": true}"#)
+}
+
+fn system_rule(h: &Harness<BimApp>) -> (Option<String>, Option<f64>, Option<f64>) {
+    let m = &h.state().session.model;
+    let sys = m
+        .elements
+        .iter()
+        .find_map(|(_, e)| match e {
+            bimcraft_core::model::Element::FramingSystem(s) => Some(s),
+            _ => None,
+        })
+        .expect("the system");
+    (sys.rule.framing_type.clone(), sys.rule.spacing, sys.rule.depth)
+}
+
+fn auto_member_section(h: &Harness<BimApp>) -> Vec<(f64, f64)> {
+    h.state()
+        .session
+        .model
+        .elements
+        .iter()
+        .filter_map(|(_, e)| match e {
+            bimcraft_core::model::Element::FramingMember(mb) if mb.key.starts_with("auto/") => Some((mb.width, mb.depth)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn picking_another_framing_rule_in_a_system_changes_its_configuration() {
+    let mut h = a_system_on_a_rule();
+    assert_eq!(system_rule(&h), (Some("A".into()), Some(400.0), Some(89.0)));
+    let id = ids(&h, "framingsystem")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    press(&mut h, "Structure");
+    press(&mut h, "Framing System");
+    choose(&mut h, "Framing Rule", "B");
+    press(&mut h, "OK");
+    assert_eq!(system_rule(&h), (Some("B".into()), Some(600.0), Some(140.0)), "{}", h.state().status.text);
+    assert!(!auto_member_section(&h).is_empty(), "the members are laid again");
+    assert!(auto_member_section(&h).iter().all(|(w, d)| (*w - 48.0).abs() < 1e-6 && (*d - 140.0).abs() < 1e-6), "the new section");
+}
+
+#[test]
+fn picking_another_framing_rule_in_a_system_type_reaches_its_systems() {
+    let mut h = a_system_on_a_rule();
+    let id = ids(&h, "framingsystem")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    press(&mut h, "Edit Type");
+    choose(&mut h, "Framing Rule", "B");
+    press(&mut h, "OK");
+    assert_eq!(system_rule(&h), (Some("B".into()), Some(600.0), Some(140.0)), "{}", h.state().status.text);
+    assert!(auto_member_section(&h).iter().all(|(w, d)| (*w - 48.0).abs() < 1e-6 && (*d - 140.0).abs() < 1e-6), "the new section");
 }

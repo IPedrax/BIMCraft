@@ -24,11 +24,12 @@ use crate::massing;
 use crate::memory;
 use crate::model::{
     CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DetailView, DimKind, Dimension,
-    Dimension3D, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer,
-    LeaderKind, Level, Line, Location, MAX_COORD, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, Model, Note, Opening, OpeningType, Orient,
-    PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PointCloud, ProjectParameter, PropertyLine, Railing,
-    RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section,
-    SectionBox, Shaft, Sheet, Side, Spot, Stair, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall, WallType, heading, paper,
+    Dimension3D, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, FramingMember, FramingRule, FramingSystem, Grid, Guid,
+    HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location, MAX_COORD, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass,
+    MemberSection, Model, Note, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer, Perspective,
+    PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing, RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType,
+    Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, Side, Spot, Stair, SystemKind, TOL,
+    Tag, Toposolid, Unbound, View3D, Viewport, Wall, WallType, heading, paper,
 };
 use crate::paint;
 use crate::phasing;
@@ -619,9 +620,9 @@ other_files(
         "shaft",
         ui_msg!("Shaft Opening"),
         &[],
-        "{boundary: [[x,y],…] | sketch: [[[x,y],[x,y]],…], level?, top_level?, height?, base_offset?} a hole through the \
+        "{boundary: [[x,y],…], openings?: [[[x,y],…],…] | sketch: [[[x,y],[x,y]],…], level?, top_level?, height?, base_offset?} a hole through the \
          floors, ceilings and roofs it passes through, from `base_offset` above the level up to the next level, or `height` \
-         mm, or up to `top_level`",
+         mm, or up to `top_level`, open there through `openings` (holes inside it, apart)",
         shaft,
     )
     .menu("Architecture > Shaft"),
@@ -635,7 +636,8 @@ other_files(
          outline and holes it has now, as the lines to edit. The line a Pick Walls placed in the window's sketch remembers its \
          wall and face while that sketch is open, never in the project: a command gives every line by its coordinates, and \
          `floor`'s `outline` takes their place. The outline must be simple, as `floor` says; a line that \
-         crosses itself is found as two that cross are",
+         crosses itself is found as two that cross are. A framing system's contour is one simple polygon with holes in it, and \
+         drawing it again lays its `auto/` members again inside it, as its plan grips do",
         edit_boundary,
     ),
     edit(
@@ -3254,12 +3256,45 @@ other_files(
     )
     .menu("Structure > Framing"),
     edit(
+        "framing_system",
+        ui_msg!("Framing System"),
+        &[],
+        "{id? | name?, host?, path?, at?, envelope?, outline?, holes?, type?, kind: wall|joists|rafters|manual, rule?, generate?, members?} a \
+         framing system, made or changed: the owner of a set of framing members (`framing_members`). `kind` says what it frames: a `wall` \
+         system's `host` is a wall, a `joists` system's a floor, a `rafters` system's a roof (or a `path` between two points for joists \
+         and rafters); a `manual` system has none. `host` and `path` are never both given. `at` is a manual system's plan point, \
+         `envelope` its editable 3D box after its grips are dragged and `outline` its arbitrary plan contour; without either its \
+         contour follows its host, path or members. `holes` are holes in an `outline` (simple rings inside it), with no members laid \
+         in them. `rule` is what the framing is made to (`framing_type`, `spacing`, `thickness`, \
+         `depth`, `header_height`, `openings`, `direction`, `offset`, `length`, `material`, `density`). `generate: true` works the rule \
+         out into members: a framed host's computed studs, joists or rafters where it has one, else a grid across its contour at \
+         `spacing` along `direction` (`x` unless `y`), which makes `manual` systems real too; its old `auto/` members that the rule no \
+         longer lays are removed and hand-placed ones stay. `members` lists members already made. Returns the system's `id`, `guid`, \
+         `name`, `kind`, `host`, `path`, `at`, `envelope`, `outline`, `holes`, `rule`, `members` and, with `generate`, `generated` \
+         (`created`, `updated`, `removed`, `warnings`)",
+        framing_system,
+    ),
+    edit(
+        "framing_members",
+        ui_msg!("Framing Members"),
+        &[],
+        "{system?, host?, members: [{key, role, start, end, width, depth, plies?, plies_axis?, width_axis, depth_axis, material?, \
+         density?, params?}, …], prune?: true} framing members made or changed by their keys, all in one undo step, up to 5000. Each \
+         spec's `key` is unique within its system (or, with no system, within its manual group of the same host), and a member found \
+         by key keeps its id and GUID while its geometry, section, role and material change; one not found is made. `system` names a \
+         framing system, and the members join it; `host` names a wall, floor or roof (a system's own unless given); with neither, the \
+         members are free. `prune` (only with `system`) removes the system's members whose keys aren't in the list. Returns `system`, \
+         and the `created`, `updated` and `removed` counts, with `members` as {key, id, guid}",
+        framing_members,
+    ),
+    edit(
         "unframe",
         ui_msg!("Remove Framing"),
         &[],
         "{ids | id} walls (their types: every wall of each), floors and roofs framed no more: their framing type is left in the project",
         crate::framing::unframe,
-    ),
+    )
+    .menu("Structure > Framing"),
     other(
         "framing",
         ui_msg!("Framing Members"),
@@ -3349,8 +3384,9 @@ other_files(
         "{name?, category?, categories?, fields?, filters?, sort?, grouped?, template?, host?, level?, show?, path?} a schedule view, as Revit's View > Schedules makes one, \
          and its table: columns, rows, the `elements` each row lists, and totals (and a .csv file with a path, or an .xlsx workbook for a path ending .xlsx). A new one needs `name` and `category`: rooms, \
          doors, windows, walls, floors, ceilings, roofs, columns, structural columns, footings, beams, strip footings, components, \
-         stairs, ramps, railings, levels or sheets; `framingmembers`, a row for each member of every framed wall (Host, Host Type, \
-         Framing Type, Role, Section as `38 x 89` or `2 x 38 x 184`, Length cut to the mm, Stock Length, 0 when spliced; Level, \
+         stairs, ramps, railings, levels or sheets; `structuralframing`, a row for each framing member a plugin materialized \
+         (`framing_members`), with Host, Host Type, System, Role, Section, Length, Volume, Mass, Key, Level and Count; `framingmembers`, a row for each member of every framed wall (Host, Host Type, \
+         Framing Rule, Role, Section as `38 x 89` or `2 x 38 x 184`, Length cut to the mm, Stock Length, 0 when spliced; Level, \
          Key, Count; grouped by Role, Section and Length it is the cut list); or `multicategory`, as Revit's Multi-Category \
          Schedule: a row for each element of \
          `categories` ([\"walls\", \"doors\"…]; none, every built one but rooms, levels, masses and sheets), with the fields they share \
@@ -3402,10 +3438,10 @@ other_files(
          `wallthermal`, `wallmembrane`, `wallfinish` (a compound wall's layers of that function: hidden, plans, sections, \
          elevations and 3D draw the wall as its other layers); under floors, `floorframing` (a framed \
          floor's joists, rims and trimmers in 3D and sections: hidden, its structure layer is drawn whole) and \
-         `floorframingline` (their outlines in a plan, dashed under the floor's top: hidden unless the plan shows them, as a \
-         framing plan does); under roofs, `roofframing` (a framed roof's rafters, ridge boards, rims, trimmers, headers and \
+         `floorframingline` (their outlines in a plan: shown unless the view hides them); under \
+         roofs, `roofframing` (a framed roof's rafters, ridge boards, rims, trimmers, headers and \
          blocking in 3D and sections: hidden, its structure layer is drawn whole) and `roofframingline` (their outlines, \
-         dashed, in a plan of the roof's level: hidden unless the plan shows them). An \
+         in a plan of the roof's level: shown unless the view hides them). An \
          override is {hidden?, projection?: style, cut?: style, halftone?, transparency?}, a style {color?, weight? (a pen, \
          0 to 16: 0 a hairline, the thinnest line the screen or printer draws at any scale; 1 to 16 widths on paper from 0.10 to \
          4 mm, 4 being 0.18 mm and 10 0.35 mm, a cut wall's outline), dash? (solid, dashed, dotted), fill?, foreground?, background?}, a colour [r, g, b] or \"#rrggbb\". \
@@ -3971,7 +4007,9 @@ other_files(
          `host` is an element (id or GUID) whose hosted elements to list: the doors and windows in a wall, a component on a \
          wall's, floor's, ceiling's or roof's face or on a reference plane, the reinforcing bars in a beam, column, footing or \
          floor, a railing along a stair or a ramp; `room` is a room (id or GUID) whose components to list: those its volume \
-         holds, as an element's `room` field shows",
+         holds, as an element's `room` field shows. `structuralframing` lists the framing members a plugin materialized \
+         (`framing_members`), with `role`, `section`, `length`, `volume_m3`, `mass_kg`, `key`, `host` and `system`; \
+         `framingsystem` lists their systems (kind, host or path, rule and members)",
         elements,
     ),
     other(
@@ -4982,6 +5020,8 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 .fold(m.elevation(r.level) + r.offset, f64::max);
             let outline = m.roof_outline(r);
             extra.insert("ridge".into(), json!(hundredth(ridge)));
+            // Its framing type's name, its own or its type's.
+            extra.insert("framing".into(), json!(m.roof_framing(r)));
             extra.insert("thickness".into(), json!(m.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness)));
             planar_quantities(m, id, &mut extra);
             extra.insert("outline".into(), json!(outline.into_iter().map(micron).collect::<Vec<_>>()));
@@ -5035,6 +5075,8 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Floor(f) => {
             planar_quantities(m, id, &mut extra);
             extra.insert("thickness".into(), json!(m.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness)));
+            // Its framing type's name, its own or its type's.
+            extra.insert("framing".into(), json!(m.floor_framing(f)));
             // How high its top is, at its lowest and its highest, its shape's points too.
             extra.insert("top".into(), top_range(m, f));
             // Where its top's model pattern starts and how far it's turned: shown at their defaults too, to be set by modify.
@@ -5173,6 +5215,45 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             if let Some(h) = m.elements.id(rd.host) {
                 extra.insert("host_id".into(), json!(h));
             }
+        }
+        Element::FramingMember(mb) => {
+            extra.insert("kind".into(), json!("framing"));
+            extra.insert("key".into(), json!(mb.key));
+            extra.insert("role".into(), json!(mb.role.name()));
+            extra.insert("host".into(), json!(mb.host));
+            extra.insert("system".into(), json!(mb.system));
+            extra.insert("section".into(), json!(mb.section()));
+            extra.insert("plies".into(), json!(mb.plies));
+            extra.insert("width".into(), json!(mb.width));
+            extra.insert("depth".into(), json!(mb.depth));
+            extra.insert("length".into(), json!((mb.length() * 1000.0).round() / 1000.0));
+            extra.insert("volume_m3".into(), json!((mb.volume() / 1e9 * 1e6).round() / 1e6));
+            extra.insert("mass_kg".into(), json!(mb.mass().map(|x| (x * 1000.0).round() / 1000.0)));
+            extra.insert("material".into(), json!(mb.material));
+            extra.insert("level".into(), json!(m.level_of(e)));
+            extra.insert("start".into(), json!(mb.start));
+            extra.insert("end".into(), json!(mb.end));
+            // What it frames, by its type: a wall's, a floor's or a roof's.
+            let host = mb.host.and_then(|h| m.elements.get(h));
+            let host_type = host.map(|h| match h {
+                Element::Wall(w) => w.type_name.clone(),
+                Element::Floor(f) => f.type_name.clone(),
+                Element::Roof(r) => r.type_name.clone(),
+                _ => String::new(),
+            });
+            extra.insert("host_type".into(), json!(host_type));
+        }
+        Element::FramingSystem(sys) => {
+            extra.insert("kind".into(), json!(sys.kind.name()));
+            extra.insert("type".into(), json!(sys.type_name));
+            extra.insert("name".into(), json!(sys.name));
+            extra.insert("host".into(), json!(sys.host));
+            extra.insert("path".into(), json!(sys.path));
+            extra.insert("at".into(), json!(sys.at));
+            extra.insert("rule".into(), json!(sys.rule));
+            extra.insert("members".into(), json!(sys.members));
+            extra.insert("count".into(), json!(sys.members.len()));
+            extra.insert("mass_kg".into(), json!(m.framing_system_mass(m.guid(id)).map(|x| (x * 1000.0).round() / 1000.0)));
         }
         Element::Grid(_)
         | Element::RefPlane(_)
@@ -13245,17 +13326,16 @@ fn shaft(s: &mut Session, p: &Value) -> R {
     let c = "shaft";
     let m = &s.model;
     let level = level_param(c, m, p, "level")?;
-    let (mut boundary, sketch) = match sketched(c, p, "", &[])? {
-        Some((r, lines)) if r.holes.is_empty() => (r.outer, lines),
-        Some(_) => return Err(bad(c, "a shaft is one outline with no holes in it: sketch each hole as a shaft of its own")),
-        None => (ring(points(c, p, "boundary")?), Vec::new()),
+    let (mut boundary, openings, sketch) = match sketched(c, p, "openings", &[])? {
+        Some((r, lines)) => (r.outer, r.holes, lines),
+        None => (ring(points(c, p, "boundary")?), rings(c, p, "openings")?.unwrap_or_default(), Vec::new()),
     };
     if geom::area(&boundary) < 0.0 {
         boundary.reverse();
     }
     let (top_level, height) = top_param(c, m, p, level)?;
     let base_offset = num(c, p, "base_offset")?.unwrap_or(0.0);
-    let id = s.model_mut().insert(Element::Shaft(Shaft { level, boundary, top_level, height, base_offset, sketch }));
+    let id = s.model_mut().insert(Element::Shaft(Shaft { level, boundary, openings, top_level, height, base_offset, sketch }));
     Ok(json!({"id": id}))
 }
 
@@ -15106,6 +15186,871 @@ fn beam(s: &mut Session, p: &Value) -> R {
     chain(s, p, "beam")
 }
 
+/// A vector's length, and the same vector as a unit one; none for a zero vector.
+pub(crate) fn unit3(v: [f64; 3]) -> Option<([f64; 3], f64)> {
+    let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    (len > 1e-9).then(|| ([v[0] / len, v[1] / len, v[2] / len], len))
+}
+
+fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// A framing member's width and depth axes, where a spec gives none: its depth up (or, for a vertical member, along y) and its
+/// width square to both.
+fn framing_axes(axis: [f64; 3]) -> Result<([f64; 3], [f64; 3]), String> {
+    let Some((a, _)) = unit3(axis) else { return Err("its start and end are in one place".into()) };
+    let up = [0.0, 0.0, 1.0];
+    let d = if dot3(a, up).abs() > 1.0 - 1e-6 { [0.0, 1.0, 0.0] } else { [0.0, 0.0, 1.0] };
+    let depth = {
+        let v = [d[0] - a[0] * dot3(a, d), d[1] - a[1] * dot3(a, d), d[2] - a[2] * dot3(a, d)];
+        unit3(v).map(|(u, _)| u).ok_or("its axis has no depth direction")?
+    };
+    let width = cross3(depth, a);
+    let (width, _) = unit3(width).ok_or("its axis has no width direction")?;
+    Ok((width, depth))
+}
+
+/// `key` as three lengths in mm.
+fn vec3(c: &str, p: &Value, key: &str) -> Result<[f64; 3], String> {
+    let v = p.get(key).ok_or_else(|| bad(c, format!("`{key}` is required")))?;
+    let a = v.as_array().filter(|a| a.len() == 3).ok_or_else(|| bad(c, format!("`{key}` is [x, y, z] in mm, got {v}")))?;
+    let mut out = [0.0; 3];
+    for (i, x) in a.iter().enumerate() {
+        out[i] = x
+            .as_f64()
+            .filter(|x| x.is_finite() && x.abs() <= MAX_COORD)
+            .ok_or_else(|| bad(c, format!("`{key}` is [x, y, z] in mm, got {v}")))?;
+    }
+    Ok(out)
+}
+
+/// `key` as three lengths in mm, if given.
+fn vec3_opt(c: &str, p: &Value, key: &str) -> Result<Option<[f64; 3]>, String> {
+    match p.get(key) {
+        v if absent(v) => Ok(None),
+        _ => vec3(c, p, key).map(Some),
+    }
+}
+
+/// `key` as two points in plan, if given; `null` says none.
+fn path_param(c: &str, p: &Value, key: &str) -> Result<Option<[P2; 2]>, String> {
+    match p.get(key) {
+        v if absent(v) => Ok(None),
+        Some(Value::Array(a)) if a.len() == 2 => match (point(&a[0]), point(&a[1])) {
+            (Some(x), Some(y)) => Ok(Some([x, y])),
+            _ => Err(bad(c, format!("`{key}` is [[x, y], [x, y]] in mm"))),
+        },
+        Some(v) => Err(bad(c, format!("`{key}` is [[x, y], [x, y]] in mm, got {v}"))),
+        None => Ok(None),
+    }
+}
+
+/// The framing system `key` names, by id, GUID or name, if given.
+fn framing_system_of(c: &str, m: &Model, p: &Value, key: &str) -> Result<Option<Id>, String> {
+    match p.get(key) {
+        v if absent(v) => Ok(None),
+        Some(Value::String(n)) if Guid::parse(n).is_none() => m
+            .elements
+            .iter()
+            .find(|(_, e)| matches!(e, Element::FramingSystem(s) if s.name == *n))
+            .map(|(id, _)| *id)
+            .map(Some)
+            .ok_or_else(|| bad(c, format!("there's no framing system named `{n}`"))),
+        Some(v) => element_id(c, m, v).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// A framing system's members, in id order, as the system's `members` says.
+fn framing_system_members(m: &Model, system: Guid) -> Vec<Id> {
+    m.elements
+        .iter()
+        .filter_map(|(id, e)| match e {
+            Element::FramingMember(mb) if mb.system == Some(system) => Some(*id),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A framing member's spec, read as `framing_members` gives it.
+fn framing_member_spec(c: &str, spec: &Value, host: Option<Guid>, system: Option<Guid>) -> Result<FramingMember, String> {
+    let key = spec
+        .get("key")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|k| !k.is_empty() && k.chars().count() <= 128)
+        .ok_or_else(|| bad(c, "each member needs a `key` of 1 to 128 characters"))?
+        .to_string();
+    let role = spec.get("role").and_then(Value::as_str).and_then(crate::framing::Role::parse).ok_or_else(|| {
+        let roles: Vec<&str> = crate::framing::Role::ALL.iter().map(|r| r.name()).collect();
+        bad(c, format!("`{key}`: `role` is one of {}", roles.join(", ")))
+    })?;
+    let start = vec3(c, spec, "start").map_err(|e| format!("{key}: {e}"))?;
+    let end = vec3(c, spec, "end").map_err(|e| format!("{key}: {e}"))?;
+    let Some((axis, _length)) = unit3([end[0] - start[0], end[1] - start[1], end[2] - start[2]]) else {
+        return Err(bad(c, format!("`{key}`: its start and end are in one place")));
+    };
+    let width = spec
+        .get("width")
+        .and_then(Value::as_f64)
+        .filter(|x| x.is_finite() && *x > 0.0)
+        .ok_or_else(|| bad(c, format!("`{key}`: `width` is a length above zero, in mm")))?;
+    let depth = spec
+        .get("depth")
+        .and_then(Value::as_f64)
+        .filter(|x| x.is_finite() && *x > 0.0)
+        .ok_or_else(|| bad(c, format!("`{key}`: `depth` is a length above zero, in mm")))?;
+    let plies = match spec.get("plies") {
+        v if absent(v) => 1,
+        Some(v) => v
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|n| (1..=8).contains(n))
+            .ok_or_else(|| bad(c, format!("`{key}`: `plies` is a whole number from 1 to 8, got {v}")))?,
+        None => 1,
+    };
+    let plies_axis = match spec.get("plies_axis") {
+        v if absent(v) => PliesAxis::Width,
+        Some(Value::String(s)) if s.eq_ignore_ascii_case("width") => PliesAxis::Width,
+        Some(Value::String(s)) if s.eq_ignore_ascii_case("depth") => PliesAxis::Depth,
+        Some(v) => return Err(bad(c, format!("`{key}`: `plies_axis` is `width` or `depth`, got {v}"))),
+        None => PliesAxis::Width,
+    };
+    let (default_width, default_depth) = framing_axes(axis).map_err(|e| bad(c, format!("`{key}`: {e}")))?;
+    let normalize = |what: &str, v: [f64; 3]| -> Result<[f64; 3], String> {
+        unit3(v).map(|(u, _)| u).ok_or_else(|| bad(c, format!("`{key}`: `{what}` is a direction, not a zero vector")))
+    };
+    let width_axis = match vec3_opt(c, spec, "width_axis").map_err(|e| format!("{key}: {e}"))? {
+        Some(v) => normalize("width_axis", v)?,
+        None => default_width,
+    };
+    let depth_axis = match vec3_opt(c, spec, "depth_axis").map_err(|e| format!("{key}: {e}"))? {
+        Some(v) => normalize("depth_axis", v)?,
+        None => default_depth,
+    };
+    let material = spec.get("material").and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let density = match spec.get("density") {
+        v if absent(v) => None,
+        Some(v) => Some(
+            v.as_f64()
+                .filter(|x| x.is_finite() && *x >= 0.0)
+                .ok_or_else(|| bad(c, format!("`{key}`: `density` is kg/m³ at or above zero, got {v}")))?,
+        ),
+        None => None,
+    };
+    let params = match spec.get("params") {
+        v if absent(v) => BTreeMap::new(),
+        Some(Value::Object(o)) => o.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        Some(v) => return Err(bad(c, format!("`{key}`: `params` is an object of parameter values, got {v}"))),
+        None => BTreeMap::new(),
+    };
+    if width_axis.iter().chain(depth_axis.iter()).any(|x| !x.is_finite())
+        || (dot3(width_axis, depth_axis).abs() > 1e-6)
+        || dot3(width_axis, axis).abs() > 1e-6
+        || dot3(depth_axis, axis).abs() > 1e-6
+    {
+        return Err(bad(c, format!("`{key}`: `width_axis` and `depth_axis` must be square to its axis and to each other")));
+    }
+    Ok(FramingMember {
+        key,
+        role,
+        host,
+        system,
+        start,
+        end,
+        width,
+        depth,
+        plies,
+        plies_axis,
+        width_axis,
+        depth_axis,
+        material,
+        density,
+        params,
+    })
+}
+
+fn framing_system(s: &mut Session, p: &Value) -> R {
+    let c = "framing_system";
+    let generate = flag(c, p, "generate")?;
+    let m = &s.model;
+    let given_name = string(c, p, "name")?;
+    let id = match framing_system_of(c, m, p, "id")? {
+        Some(id) => Some(id),
+        None => given_name
+            .as_deref()
+            .and_then(|n| m.elements.iter().find(|(_, e)| matches!(e, Element::FramingSystem(s) if s.name == n)).map(|(id, _)| *id)),
+    };
+    let (id, mut sys) = match id {
+        Some(id) => match m.elements.get(id) {
+            Some(Element::FramingSystem(sys)) => (Some(id), sys.clone()),
+            Some(other) => return Err(bad(c, format!("{id} is a {}, not a framing system", other.category()))),
+            None => return Err(bad(c, format!("no element {id}"))),
+        },
+        None => (
+            None,
+            FramingSystem {
+                name: String::new(),
+                type_name: String::new(),
+                host: None,
+                path: None,
+                at: None,
+                envelope: None,
+                outline: None,
+                holes: Vec::new(),
+                kind: SystemKind::Manual,
+                rule: FramingRule::default(),
+                members: Vec::new(),
+            },
+        ),
+    };
+    if let Some(type_name) = string(c, p, "type")? {
+        let Some(t) = m.types.framing_system.get(&type_name) else {
+            let there: Vec<&str> = m.types.framing_system.keys().map(String::as_str).collect();
+            return Err(bad(c, format!("there's no Framing System type `{type_name}` (there are: {})", there.join(", "))));
+        };
+        if t.framing_type.as_deref().unwrap_or("").trim().is_empty() {
+            return Err(bad(c, format!("the Framing System type `{type_name}` has no Framing Rule; edit it and choose one first")));
+        }
+        sys.type_name = type_name;
+        // Its kind is the instance's own: a type carries no settings beside its Framing Rule.
+        sys.rule = t.rule(m);
+    }
+    if let Some(name) = given_name {
+        if name.chars().count() > MAX_TEXT {
+            return Err(bad(c, format!("`name` is longer than {MAX_TEXT} characters")));
+        }
+        sys.name = name;
+    } else if id.is_none() {
+        // A system with no name still needs one to be found by.
+        sys.name = "Framing System".to_string();
+    }
+    if let Some(kind) = string(c, p, "kind")? {
+        sys.kind = SystemKind::parse(&kind).ok_or_else(|| {
+            let names: Vec<&str> = SystemKind::ALL.iter().map(|k| k.name()).collect();
+            bad(c, format!("`kind` is one of {}, got `{kind}`", names.join(", ")))
+        })?;
+    } else if id.is_none() {
+        return Err(bad(c, "`kind` is required when a system is made: wall, joists, rafters or manual"));
+    }
+    if let Some(v) = p.get("host") {
+        if v.is_null() {
+            sys.host = None;
+        } else {
+            sys.host = Some(m.guid(element_id(c, m, v)?));
+        }
+    }
+    if let Some(v) = p.get("path") {
+        sys.path = if v.is_null() { None } else { path_param(c, p, "path")? };
+    }
+    if p.get("at").is_some() {
+        sys.at = point_opt(c, p, "at")?.map(|q| [q.0, q.1]);
+    }
+    if let Some(v) = p.get("envelope").filter(|v| !v.is_null()) {
+        sys.envelope = Some(serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`envelope`: {e}")))?);
+    }
+    if p.get("outline").is_some() {
+        sys.outline = match p.get("outline") {
+            Some(Value::Null) => None,
+            Some(v) => Some(serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`outline`: {e}")))?),
+            None => None,
+        };
+        if sys.outline.is_none() && p.get("holes").is_none() {
+            sys.holes.clear();
+        }
+    }
+    if p.get("holes").is_some() {
+        sys.holes = rings(c, p, "holes")?.unwrap_or_default();
+    }
+    if sys.host.is_some() && sys.path.is_some() {
+        return Err(bad(c, "`host` and `path` are never both given"));
+    }
+    if let Some(v) = p.get("rule").filter(|v| !v.is_null()) {
+        sys.rule = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`rule`: {e}")))?;
+    }
+    // Listed members are joined to it; those not listed are let go, as the recomputed list below says.
+    let listed: Option<Vec<Id>> = match p.get("members").filter(|v| !v.is_null()) {
+        None => None,
+        Some(Value::Array(a)) if a.len() <= 5000 => Some(a.iter().map(|v| element_id(c, m, v)).collect::<Result<Vec<_>, _>>()?),
+        Some(Value::Array(_)) => return Err(bad(c, "`members` lists more than 5000 members")),
+        Some(v) => return Err(bad(c, format!("`members` is a list of members, not {v}"))),
+    };
+    if let Some(ids) = &listed {
+        let mut seen = BTreeSet::new();
+        for id in ids {
+            if !seen.insert(*id) {
+                return Err(bad(c, format!("`members` names {id} twice")));
+            }
+            if !matches!(m.elements.get(*id), Some(Element::FramingMember(_))) {
+                return Err(bad(c, format!("{id} is not a framing member")));
+            }
+        }
+    }
+    let m = s.model_mut();
+    let id = match id {
+        Some(id) => {
+            m.elements.insert(id, Element::FramingSystem(sys.clone()));
+            id
+        }
+        None => m.insert(Element::FramingSystem(sys.clone())),
+    };
+    let system_guid = m.guid(id);
+    if let Some(ids) = listed {
+        for member in m
+            .elements
+            .iter()
+            .filter_map(|(mid, e)| match e {
+                Element::FramingMember(mb) if mb.system == Some(system_guid) && !ids.contains(mid) => Some(*mid),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+        {
+            if let Some(Element::FramingMember(mb)) = m.elements.get_mut(member) {
+                mb.system = None;
+            }
+        }
+        for member in ids {
+            let member_guid = m.guid(member);
+            let old = match m.elements.get(member) {
+                Some(Element::FramingMember(mb)) => mb.system,
+                _ => None,
+            };
+            // Leaving another system's list, if it was in one.
+            if let Some(old) = old.filter(|old| *old != system_guid)
+                && let Some(old_id) = m.elements.id(old)
+                && let Some(Element::FramingSystem(os)) = m.elements.get_mut(old_id)
+            {
+                os.members.retain(|g| *g != member_guid);
+            }
+            if let Some(Element::FramingMember(mb)) = m.elements.get_mut(member) {
+                mb.system = Some(system_guid);
+                if mb.host.is_none() {
+                    mb.host = sys.host;
+                }
+            }
+        }
+    }
+    let members = framing_system_members(m, system_guid);
+    let guids: Vec<Guid> = members.iter().map(|id| m.guid(*id)).collect();
+    if let Some(Element::FramingSystem(written)) = m.elements.get_mut(id) {
+        written.members = guids;
+    }
+    // Its rule and contour made into real members: the ones it had that the rule no longer makes go. A contour change made
+    // by its grips or its sketch moves them too, without a `generate`: they follow the outline that was just drawn.
+    let contour = p.get("envelope").is_some_and(|v| !v.is_null()) || p.get("outline").is_some() || p.get("holes").is_some();
+    let generated = regenerate_auto(s, id, generate || contour);
+    let m = &s.model;
+    let sys = match m.elements.get(id) {
+        Some(Element::FramingSystem(sys)) => sys,
+        _ => return Err(bad(c, "the framing system went missing")),
+    };
+    let mut out = json!({
+        "id": id, "guid": m.guid(id), "name": sys.name, "type": sys.type_name, "kind": sys.kind.name(), "host": sys.host,
+        "path": sys.path, "at": sys.at, "envelope": sys.envelope, "outline": sys.outline, "holes": sys.holes, "rule": sys.rule, "members": sys.members
+    });
+    if let Some(generated) = generated {
+        out["generated"] = generated;
+    }
+    Ok(out)
+}
+
+/// A system's own (`auto/…`) members remade from its current contour and rule: `Some` with what was made, kept and removed,
+/// or `None` when it has none and none were forced. Members placed by hand (`manual/…`) are never touched.
+fn regenerate_auto(s: &mut Session, system: Id, force: bool) -> Option<Value> {
+    let guid = s.model.guid(system);
+    let has_auto = s
+        .model
+        .elements
+        .iter()
+        .any(|(_, e)| matches!(e, Element::FramingMember(mb) if mb.system == Some(guid) && mb.key.starts_with("auto/")));
+    if !force && !has_auto {
+        return None;
+    }
+    let (specs, warnings) = match s.model.elements.get(system) {
+        Some(Element::FramingSystem(sys)) => auto_members(&s.model, sys, guid),
+        _ => (Vec::new(), vec!["the framing system went missing".to_string()]),
+    };
+    let (created, updated, removed) = apply_auto_members(s.model_mut(), system, specs);
+    Some(json!({"created": created, "updated": updated, "removed": removed, "warnings": warnings}))
+}
+
+/// The members a system's kind, contour and rule lay, and what couldn't be laid: its host's computed framing where it has one
+/// (a wall's studs and plates, a floor's joists, a roof's rafters), else a grid across its contour.
+fn auto_members(m: &Model, sys: &FramingSystem, system: Guid) -> (Vec<FramingMember>, Vec<String>) {
+    let mut warnings = Vec::new();
+    let mut out = Vec::new();
+    let role = match sys.kind {
+        SystemKind::Wall => crate::framing::Role::Stud,
+        SystemKind::Rafters => crate::framing::Role::Rafter,
+        SystemKind::Joists | SystemKind::Manual => crate::framing::Role::Joist,
+    };
+    // A host that is framed already has exact members: its own framing type knows the openings, plates and headers.
+    if sys.kind != SystemKind::Manual
+        && let Some(host) = sys.host.and_then(|g| m.elements.id(g))
+    {
+        match crate::framing::of(m, host) {
+            Ok(Some(f)) => {
+                for mb in &f.members {
+                    if let Some(spec) = auto_from_member(m, sys, &f, mb, system) {
+                        out.push(spec);
+                    }
+                }
+                if out.is_empty() {
+                    warnings.push("its host is framed but laid no members".to_string());
+                }
+                return (out, warnings);
+            }
+            // Its host isn't framed: the grid below lays it from the system's own contour and rule.
+            Ok(None) => {}
+            Err(e) => warnings.push(e),
+        }
+    }
+    let Some((poly, holes)) = auto_contour(m, sys) else {
+        warnings.push("it has no contour: drag its grips, edit its boundary, or give it a host".to_string());
+        return (out, warnings);
+    };
+    if poly.len() < 3 {
+        warnings.push("its contour has fewer than three points".to_string());
+        return (out, warnings);
+    }
+    let (width, depth, plies, plies_axis, material, density, spacing) = auto_section(m, sys, role);
+    if !(spacing.is_finite() && spacing > 0.0) {
+        warnings.push("its spacing is not a length above zero".to_string());
+        return (out, warnings);
+    }
+    let z_top = auto_z_top(sys, depth);
+    let along_x = sys.rule.direction.as_deref() != Some("y");
+    let (lo, hi) = poly.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
+        let v = if along_x { p.1 } else { p.0 };
+        (lo.min(v), hi.max(v))
+    });
+    if !(lo.is_finite() && hi.is_finite()) {
+        warnings.push("its contour has no finite extent".to_string());
+        return (out, warnings);
+    }
+    // At least the first and last members, wherever the contour is and however its spacing falls: they sit half a member
+    // inside its edges, and the grid between them is every `spacing`. A contour narrower than one member gets one in its middle.
+    let inset = (width / 2.0).min((hi - lo) / 2.0);
+    // The rule's Offset sets the first and last members back from the contour's edges, over the half a section they keep.
+    let set_back = sys.rule.offset.unwrap_or(0.0).max(0.0);
+    let middle = (lo + hi) / 2.0;
+    let (first_station, last_station) = ((lo + inset + set_back).min(middle), (hi - inset - set_back).max(middle));
+    let mut stations = vec![first_station];
+    if last_station - first_station > 0.01 {
+        let between = ((last_station - first_station) / spacing).floor().max(0.0) as usize;
+        for k in 1..=between {
+            let station = first_station + k as f64 * spacing;
+            if station < last_station - 0.01 {
+                stations.push(station);
+            }
+        }
+        stations.push(last_station);
+    }
+    stations.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let mut count = 0usize;
+    for station in stations {
+        for (seg, (a, b)) in auto_spans(&poly, &holes, along_x, station).into_iter().enumerate() {
+            if b - a < 1.0 {
+                continue;
+            }
+            let key = format!("auto/{}/{station:.1}/{seg}", if along_x { "x" } else { "y" });
+            let (start, end) = if along_x {
+                ([a, station, z_top - depth / 2.0], [b, station, z_top - depth / 2.0])
+            } else {
+                ([station, a, z_top - depth / 2.0], [station, b, z_top - depth / 2.0])
+            };
+            let Some((width_axis, depth_axis)) = framing_axes([end[0] - start[0], end[1] - start[1], end[2] - start[2]]).ok() else {
+                continue;
+            };
+            out.push(FramingMember {
+                key,
+                role,
+                host: sys.host,
+                system: Some(system),
+                start,
+                end,
+                width,
+                depth,
+                plies,
+                plies_axis,
+                width_axis,
+                depth_axis,
+                material: material.clone(),
+                density,
+                params: BTreeMap::new(),
+            });
+            count += 1;
+            if count >= 5000 {
+                warnings.push("its contour needs more than 5000 members: use a wider spacing".to_string());
+                return (out, warnings);
+            }
+        }
+    }
+    if out.is_empty() {
+        warnings.push("its contour left no room for a member".to_string());
+    }
+    (out, warnings)
+}
+
+/// A computed framing member as a `FramingMember`, in its host's or its slope's frame.
+fn auto_from_member(
+    m: &Model,
+    sys: &FramingSystem,
+    f: &crate::framing::Framing,
+    mb: &crate::framing::Member,
+    system: Guid,
+) -> Option<FramingMember> {
+    use crate::framing::Grain;
+    let [origin, x] = f.frame_of(mb);
+    let perp = x.perp();
+    let at = |s: f64, a: f64| origin + x * s + perp * a;
+    let (start, end) = match mb.grain {
+        Grain::Up => {
+            let p = at((mb.s[0] + mb.s[1]) / 2.0, (mb.across[0] + mb.across[1]) / 2.0);
+            ([p.0, p.1, mb.bottom[0]], [p.0, p.1, mb.top[0]])
+        }
+        Grain::Along => {
+            let a = (mb.across[0] + mb.across[1]) / 2.0;
+            let (p, q) = (at(mb.s[0], a), at(mb.s[1], a));
+            ([p.0, p.1, (mb.bottom[0] + mb.top[0]) / 2.0], [q.0, q.1, (mb.bottom[1] + mb.top[1]) / 2.0])
+        }
+        Grain::Across => {
+            let s = (mb.s[0] + mb.s[1]) / 2.0;
+            let (p, q) = (at(s, mb.across[0]), at(s, mb.across[1]));
+            let z = (mb.bottom[0] + mb.top[0]) / 2.0;
+            ([p.0, p.1, z], [q.0, q.1, z])
+        }
+    };
+    let (width_axis, depth_axis) = framing_axes([end[0] - start[0], end[1] - start[1], end[2] - start[2]]).ok()?;
+    let (mut width, mut depth, mut plies, mut plies_axis) = (mb.section[0], mb.section[1], mb.plies, PliesAxis::Width);
+    let mut material = f.material.clone();
+    let mut density = None;
+    if let Some(section) = f_section(m, sys, mb.role) {
+        width = section.width;
+        depth = section.depth;
+        plies = section.plies;
+        plies_axis = section.plies_axis;
+        if !section.material.is_empty() {
+            material = section.material.clone();
+        }
+        density = section.density;
+    }
+    if let Some(w) = sys.rule.thickness {
+        width = w;
+    }
+    if let Some(d) = sys.rule.depth {
+        depth = d;
+    }
+    if let Some(m) = &sys.rule.material
+        && !m.is_empty()
+    {
+        material = m.clone();
+    }
+    if let Some(d) = sys.rule.density {
+        density = Some(d);
+    }
+    Some(FramingMember {
+        key: format!("auto/{}", mb.key),
+        role: mb.role,
+        host: sys.host,
+        system: Some(system),
+        start,
+        end,
+        width,
+        depth,
+        plies,
+        plies_axis,
+        width_axis,
+        depth_axis,
+        material,
+        density,
+        params: BTreeMap::new(),
+    })
+}
+
+/// A Framing System type's section for `role`, if the system names one.
+fn f_section<'a>(m: &'a Model, sys: &FramingSystem, role: crate::framing::Role) -> Option<&'a MemberSection> {
+    m.types.framing.get(sys.rule.framing_type.as_deref()?)?.sections.get(role.name())
+}
+
+/// A system's contour in plan: its `outline`, else its `envelope`, else its host's outline, with the holes no member is laid in.
+fn auto_contour(m: &Model, sys: &FramingSystem) -> Option<(Vec<P2>, Vec<Vec<P2>>)> {
+    // The box its grips gave it wins, as it does in a plan; Edit Boundary clears it, leaving `outline`.
+    if let Some([lo, hi]) = sys.envelope {
+        return Some((vec![P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])], Vec::new()));
+    }
+    if let Some(outline) = &sys.outline
+        && outline.len() >= 3
+    {
+        return Some((outline.clone(), sys.holes.clone()));
+    }
+    let host = sys.host.and_then(|g| m.elements.id(g))?;
+    match m.elements.get(host) {
+        Some(Element::Wall(_)) => Some((walls::outline_in(m, host, None), Vec::new())),
+        Some(Element::Floor(f)) => Some((f.boundary.clone(), f.openings.clone())),
+        Some(Element::Roof(r)) => Some((m.roof_outline(r), r.courtyards.iter().chain(&r.openings).cloned().collect())),
+        Some(Element::Ceiling(c)) => Some((c.boundary.clone(), c.openings.clone())),
+        _ => None,
+    }
+}
+
+/// The width, depth, plies, the way they lie, material, density and spacing a system's rule and type give its members.
+fn auto_section(m: &Model, sys: &FramingSystem, role: crate::framing::Role) -> (f64, f64, u32, PliesAxis, String, Option<f64>, f64) {
+    // The Framing Rule is the source of the sizes; a rule's own fields only fill in where a system names no rule.
+    let ft = sys.rule.framing_type.as_deref().and_then(|n| m.types.framing.get(n));
+    let mut width = ft.map(|t| t.thickness).or(sys.rule.thickness);
+    let mut depth = sys.rule.depth;
+    let mut plies = 1;
+    let mut plies_axis = PliesAxis::Width;
+    let mut material = ft.and_then(|t| t.material.clone()).or_else(|| sys.rule.material.clone()).unwrap_or_default();
+    let mut density = sys.rule.density;
+    if let Some(section) = ft.and_then(|t| t.sections.get(role.name())) {
+        width = Some(section.width);
+        depth = Some(section.depth);
+        plies = section.plies;
+        plies_axis = section.plies_axis;
+        if material.is_empty() {
+            material = section.material.clone();
+        }
+        if density.is_none() {
+            density = section.density;
+        }
+    }
+    if let Some(ft) = ft {
+        if width.is_none() {
+            width = Some(ft.thickness);
+        }
+        if material.is_empty() {
+            material = ft.material.clone().unwrap_or_default();
+        }
+    }
+    let spacing = ft.map(|t| t.spacing).or(sys.rule.spacing).unwrap_or(406.4);
+    (width.unwrap_or(38.0), depth.unwrap_or(89.0), plies, plies_axis, material, density, spacing)
+}
+
+/// The top of a system's plane: its `envelope`'s top, else its members sit on the level (bottom at 0).
+fn auto_z_top(sys: &FramingSystem, depth: f64) -> f64 {
+    match sys.envelope {
+        Some([_, hi]) if hi[2] > 0.0 => hi[2],
+        _ => depth,
+    }
+}
+
+/// The stretches of `poly` a line crosses, less those inside any of `holes`: `(from, to)` in the line's own coordinate,
+/// paired across the polygon so a concave contour leaves its gaps, and split where a hole cuts them.
+fn auto_spans(poly: &[P2], holes: &[Vec<P2>], along_x: bool, c: f64) -> Vec<(f64, f64)> {
+    let coord = |p: &P2| if along_x { p.1 } else { p.0 };
+    let run = |p: &P2| if along_x { p.0 } else { p.1 };
+    let crossings = |ring: &[P2]| {
+        let mut hits: Vec<f64> = Vec::new();
+        for i in 0..ring.len() {
+            let (p, q) = (ring[i], ring[(i + 1) % ring.len()]);
+            let (a, b) = (coord(&p), coord(&q));
+            if (a <= c) == (b <= c) || (a - b).abs() < 1e-9 {
+                continue;
+            }
+            let t = (c - a) / (b - a);
+            hits.push(run(&p) + t * (run(&q) - run(&p)));
+        }
+        hits.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        hits.iter().step_by(2).zip(hits.iter().skip(1).step_by(2)).map(|(&a, &b)| (a, b)).filter(|(a, b)| b > a).collect::<Vec<_>>()
+    };
+    let mut spans = crossings(poly);
+    for hole in holes {
+        for (a, b) in crossings(hole) {
+            spans = spans
+                .into_iter()
+                .flat_map(|(s, e)| {
+                    if b <= s || a >= e {
+                        vec![(s, e)]
+                    } else {
+                        let mut left = Vec::with_capacity(2);
+                        if s < a {
+                            left.push((s, a.min(e)));
+                        }
+                        if b < e {
+                            left.push((b.max(s), e));
+                        }
+                        left
+                    }
+                })
+                .filter(|(s, e)| e - s > 1e-9)
+                .collect();
+        }
+    }
+    spans
+}
+
+/// Makes `specs` the system's auto members: those by key updated, new ones made, its old auto members the specs no longer
+/// name removed. Manual members are left alone.
+fn apply_auto_members(m: &mut Model, system: Id, specs: Vec<FramingMember>) -> (usize, usize, usize) {
+    let guid = m.guid(system);
+    let mut existing: BTreeMap<String, Id> = BTreeMap::new();
+    for (id, e) in m.elements.iter() {
+        if let Element::FramingMember(mb) = e
+            && mb.system == Some(guid)
+            && mb.key.starts_with("auto/")
+        {
+            existing.insert(mb.key.clone(), *id);
+        }
+    }
+    let keys: BTreeSet<String> = specs.iter().map(|s| s.key.clone()).collect();
+    let (mut created, mut updated) = (0usize, 0usize);
+    for spec in specs {
+        match existing.get(&spec.key).copied() {
+            Some(id) => {
+                m.elements.insert(id, Element::FramingMember(spec));
+                updated += 1;
+            }
+            None => {
+                m.insert(Element::FramingMember(spec));
+                created += 1;
+            }
+        }
+    }
+    let mut removed = 0usize;
+    for (key, id) in existing {
+        if !keys.contains(&key) {
+            let guid = m.guid(id);
+            m.pinned.remove(&guid);
+            m.elements.remove(id);
+            removed += 1;
+        }
+    }
+    let members = framing_system_members(m, guid);
+    let guids: Vec<Guid> = members.iter().map(|id| m.guid(*id)).collect();
+    if let Some(Element::FramingSystem(written)) = m.elements.get_mut(system) {
+        written.members = guids;
+    }
+    (created, updated, removed)
+}
+
+fn framing_members(s: &mut Session, p: &Value) -> R {
+    let c = "framing_members";
+    let m = &s.model;
+    let system = framing_system_of(c, m, p, "system")?;
+    let system_guid = match system {
+        Some(id) => match m.elements.get(id) {
+            Some(Element::FramingSystem(s)) => Some((m.guid(id), s.host)),
+            _ => None,
+        },
+        None => None,
+    };
+    if system.is_some() && system_guid.is_none() {
+        return Err(bad(c, "`system` must name a framing system"));
+    }
+    let host = match p.get("host").filter(|v| !v.is_null()) {
+        Some(v) => Some(m.guid(element_id(c, m, v)?)),
+        None => system_guid.and_then(|(_, h)| h),
+    };
+    let host = host.and_then(|g| m.elements.id(g));
+    if let Some(h) = host
+        && !matches!(m.elements.get(h), Some(Element::Wall(_) | Element::Floor(_) | Element::Roof(_)))
+    {
+        return Err(bad(c, format!("`host` must be a wall, a floor or a roof, and {h} is not")));
+    }
+    let prune = flag(c, p, "prune")?;
+    if prune && system.is_none() {
+        return Err(bad(c, "`prune` needs a `system`: a package of manual members is never removed"));
+    }
+    let specs = p.get("members").and_then(Value::as_array).ok_or_else(|| bad(c, "`members` is required: a list of member specs"))?;
+    if specs.len() > 5000 {
+        return Err(bad(c, format!("`members` lists {} members; up to 5000 in one call", specs.len())));
+    }
+    // The members in its scope: its system's, or the manual group of its host.
+    let mut existing: BTreeMap<String, Id> = BTreeMap::new();
+    for (id, e) in m.elements.iter() {
+        if let Element::FramingMember(mb) = e {
+            let inside = match system {
+                Some(sys) => mb.system == Some(m.guid(sys)),
+                None => mb.system.is_none() && mb.host == host.map(|h| m.guid(h)),
+            };
+            if inside && existing.insert(mb.key.clone(), *id).is_some() {
+                return Err(bad(c, format!("two of its members have the key `{}`; rename one with `modify`", mb.key)));
+            }
+        }
+    }
+    let mut seen = BTreeSet::new();
+    let mut made = Vec::new();
+    for spec in specs {
+        let mut member = framing_member_spec(c, spec, host.map(|h| m.guid(h)), system.map(|sys| m.guid(sys)))?;
+        if !seen.insert(member.key.clone()) {
+            return Err(bad(c, format!("`{}` is in the list twice", member.key)));
+        }
+        // A field its spec leaves out keeps what the member had, so an update of its geometry alone loses neither its plies,
+        // its material, its density, its parameters nor the way its plies lie.
+        if let Some(Element::FramingMember(old)) = existing.get(&member.key).and_then(|id| m.elements.get(*id)) {
+            let absent = |key: &str| spec.get(key).is_none_or(Value::is_null);
+            if absent("plies") {
+                member.plies = old.plies;
+            }
+            if absent("plies_axis") {
+                member.plies_axis = old.plies_axis;
+            }
+            if absent("material") {
+                member.material = old.material.clone();
+            }
+            if absent("density") {
+                member.density = old.density;
+            }
+            if absent("params") {
+                member.params = old.params.clone();
+            }
+        }
+        made.push(member);
+    }
+    let removed_keys: Vec<String> = if prune { existing.keys().filter(|k| !seen.contains(*k)).cloned().collect() } else { Vec::new() };
+    // What is pinned is refused before anything changes.
+    for key in &removed_keys {
+        if let Some(id) = existing.get(key)
+            && m.pinned.contains(&m.guid(*id))
+        {
+            return Err(bad(c, format!("the member `{key}` is pinned; unpin it before pruning it")));
+        }
+    }
+    let m = s.model_mut();
+    let (mut created, mut updated) = (0usize, 0usize);
+    let mut result = Vec::new();
+    for member in made {
+        let id = match existing.get(&member.key).copied() {
+            Some(id) => {
+                m.elements.insert(id, Element::FramingMember(member.clone()));
+                updated += 1;
+                id
+            }
+            None => {
+                created += 1;
+                m.insert(Element::FramingMember(member.clone()))
+            }
+        };
+        result.push(json!({"key": member.key, "id": id, "guid": m.guid(id)}));
+    }
+    let mut removed = 0usize;
+    for key in removed_keys {
+        if let Some(id) = existing.get(&key) {
+            let guid = m.guid(*id);
+            m.pinned.remove(&guid);
+            m.elements.remove(id);
+            removed += 1;
+        }
+    }
+    if let Some(sys) = system {
+        let members = framing_system_members(m, m.guid(sys));
+        let guids: Vec<Guid> = members.iter().map(|id| m.guid(*id)).collect();
+        if let Some(Element::FramingSystem(written)) = m.elements.get_mut(sys) {
+            written.members = guids;
+        }
+    }
+    Ok(json!({
+        "system": system, "created": created, "updated": updated, "removed": removed, "members": result
+    }))
+}
+
 fn strip_footing(s: &mut Session, p: &Value) -> R {
     chain(s, p, "stripfooting")
 }
@@ -15817,7 +16762,7 @@ fn boundary_now(e: &Element) -> Option<Vec<SketchLine>> {
         Element::Floor(f) => (f.boundary.clone(), f.openings.clone()),
         Element::Ceiling(x) => (x.boundary.clone(), x.openings.clone()),
         Element::Roof(r) if r.extrusion.is_none() => (r.boundary.clone(), r.courtyards.clone()),
-        Element::Shaft(sh) => (sh.boundary.clone(), Vec::new()),
+        Element::Shaft(sh) => (sh.boundary.clone(), sh.openings.clone()),
         _ => return None,
     };
     let kept = e.sketch().filter(|ls| sketch::draws(ls, &outline, &holes)).cloned();
@@ -15865,6 +16810,39 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         s.model_mut().elements.insert(id, Element::FilledRegion(FilledRegion { sketch: lines, ..r }));
         return Ok(json!({"id": id, "area_m2": m2(profile.area())}));
     }
+    // A framing system's contour, drawn with the same sketch as a floor's; its simple polygon is its own outline, with holes.
+    if let Element::FramingSystem(sys) = &e {
+        // The same contour a plan draws: the box its grips last gave it wins over the outline those grips replaced, so
+        // Edit Boundary opens where the person moved it, not where it was before.
+        let now = sys
+            .envelope
+            .map(|[lo, hi]| {
+                let ring = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])];
+                sketch::lines_of(&ring, &[])
+            })
+            .or_else(|| sys.outline.as_ref().map(|o| sketch::lines_of(o, &sys.holes)))
+            .or_else(|| {
+                m.framing_system_box(sys).map(|(lo, hi)| {
+                    let ring = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])];
+                    sketch::lines_of(&ring, &[])
+                })
+            })
+            .unwrap_or_default();
+        let Some((r, _lines)) = sketched(c, p, "", &now)? else { return Ok(json!({"id": id, "sketch": now})) };
+        let mut new = sys.clone();
+        new.outline = Some(r.outer.clone());
+        new.holes = r.holes.clone();
+        new.envelope = None;
+        let id = m.elements.id(id).ok_or_else(|| bad(c, "no such element"))?;
+        s.model_mut().elements.insert(id, Element::FramingSystem(new));
+        // Its own members follow the contour just drawn, as they do when its grips move it.
+        let generated = regenerate_auto(s, id, false);
+        let mut out = json!({"id": id, "area_m2": m2(r.area())});
+        if let Some(generated) = generated {
+            out["generated"] = generated;
+        }
+        return Ok(out);
+    }
     let now =
         boundary_now(&e).ok_or_else(|| bad(c, format!("{id} isn't a floor, a ceiling, a roof's footprint, a shaft or a filled region")))?;
     if !absent(p.get("sketch"))
@@ -15885,8 +16863,7 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
             Element::Floor(Floor { boundary: r.outer, openings: r.holes, sketch: lines, shape, ..f })
         }
         Element::Ceiling(x) => Element::Ceiling(Ceiling { boundary: r.outer, openings: r.holes, sketch: lines, ..x }),
-        Element::Shaft(_) if !r.holes.is_empty() => return Err(bad(c, "a shaft is one outline with no holes in it")),
-        Element::Shaft(sh) => Element::Shaft(Shaft { boundary: r.outer, sketch: lines, ..sh }),
+        Element::Shaft(sh) => Element::Shaft(Shaft { boundary: r.outer, openings: r.holes, sketch: lines, ..sh }),
         Element::Roof(old) => {
             let mut new = Roof { boundary: r.outer, courtyards: r.holes, gables: Vec::new(), sketch: unslope(&lines), ..old.clone() };
             // A slope stays with its edge too, where the edge stays or is cut in two; the lines may say it instead.
@@ -19867,17 +20844,70 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
             crate::framing::sync_wall_types(m);
             json!(m.types.wall.get(&name).cloned().unwrap_or(t))
         }
+        "framingsystem" => {
+            let old = m.types.framing_system.get(&name).cloned();
+            let mut t = old.unwrap_or_default();
+            if let Some(kind) = string(c, p, "kind")? {
+                t.kind = SystemKind::parse(&kind).ok_or_else(|| {
+                    let names: Vec<&str> = SystemKind::ALL.iter().map(|k| k.name()).collect();
+                    bad(c, format!("`kind` is one of {}, got `{kind}`", names.join(", ")))
+                })?;
+            }
+            for (key, slot) in [
+                ("spacing", &mut t.spacing),
+                ("thickness", &mut t.thickness),
+                ("depth", &mut t.depth),
+                ("header_height", &mut t.header_height),
+            ] {
+                if let Some(v) = num(c, p, key)? {
+                    *slot = Some(v);
+                }
+            }
+            if let Some(v) = num(c, p, "density")? {
+                t.density = Some(v);
+            }
+            for (key, slot) in [("material", &mut t.material), ("direction", &mut t.direction), ("framing_type", &mut t.framing_type)] {
+                if let Some(v) = string(c, p, key)? {
+                    *slot = Some(v);
+                }
+            }
+            if let Some(v) = p.get("sections").filter(|v| !v.is_null()) {
+                t.sections = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`sections`: {e}")))?;
+            }
+            if t.framing_type.as_deref().unwrap_or("").trim().is_empty() {
+                return Err(bad(
+                    c,
+                    "a Framing System type needs a Framing Rule (`framing_type`); make one with \
+                     `type {category: \"framing\", name: ...}` or in Project Browser > Families > Framing Rules",
+                ));
+            }
+            m.types.framing_system.insert(name.clone(), t.clone());
+            json!(t)
+        }
         "floor" => {
             let (thickness, layers) =
                 layered(c, p, m.types.floor.get(&name).map(|t| (t.thickness, t.layers.as_slice())), thickness, &need)?;
-            let t = FloorType { thickness, layers };
+            let framing = match p.get("framing") {
+                None => m.types.floor.get(&name).and_then(|t| t.framing.clone()),
+                Some(Value::Null) => None,
+                Some(Value::String(f)) => {
+                    if !m.types.framing.contains_key(f)
+                        && let Some(preset) = crate::framing::preset(m, f)
+                    {
+                        m.types.framing.insert(f.clone(), preset);
+                    }
+                    Some(f.clone())
+                }
+                Some(_) => return Err(bad(c, "`framing` is a framing type's name, or null for none")),
+            };
+            let t = FloorType { thickness, layers: with_structure(thickness, layers), framing };
             m.types.floor.insert(name.clone(), t.clone());
             json!(t)
         }
         "toposolid" => {
             let (thickness, layers) =
                 layered(c, p, m.types.toposolid.get(&name).map(|t| (t.thickness, t.layers.as_slice())), thickness, &need)?;
-            let t = FloorType { thickness, layers };
+            let t = FloorType { thickness, layers, framing: None };
             m.types.toposolid.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -19949,7 +20979,20 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         }
         "roof" => {
             let (thickness, layers) = layered(c, p, m.types.roof.get(&name).map(|t| (t.thickness, t.layers.as_slice())), thickness, &need)?;
-            let t = RoofType { thickness, layers };
+            let framing = match p.get("framing") {
+                None => m.types.roof.get(&name).and_then(|t| t.framing.clone()),
+                Some(Value::Null) => None,
+                Some(Value::String(f)) => {
+                    if !m.types.framing.contains_key(f)
+                        && let Some(preset) = crate::framing::preset(m, f)
+                    {
+                        m.types.framing.insert(f.clone(), preset);
+                    }
+                    Some(f.clone())
+                }
+                Some(_) => return Err(bad(c, "`framing` is a framing type's name, or null for none")),
+            };
+            let t = RoofType { thickness, layers: with_structure(thickness, layers), framing };
             m.types.roof.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -20342,6 +21385,15 @@ fn steel(c: &str, p: &Value, cat: &str, old: Option<&crate::model::Profile>) -> 
 /// A layered type's thickness and layers from `type`'s params, over the one named that way already
 /// (`old`). With layers, it's as thick as they are; a new thickness alone goes to its first
 /// structure layer (else its thickest).
+/// A floor's or a roof's layers, with a real structure layer when it holds only a thickness: `frame` and the layer table see
+/// the same type.
+fn with_structure(thickness: f64, mut layers: Vec<Layer>) -> Vec<Layer> {
+    if layers.is_empty() {
+        layers.push(Layer { thickness, ..Layer::default() });
+    }
+    layers
+}
+
 fn layered(
     c: &str,
     p: &Value,
@@ -20526,6 +21578,9 @@ fn modify(s: &mut Session, p: &Value) -> R {
     let moving_footings: Vec<Id> =
         ids.iter().copied().filter(|id| m.elements.get(*id).is_some_and(|e| e.category() == "stripfooting")).collect();
     let mut following: Vec<(Id, Element)> = Vec::new();
+    let mut section_updates: Vec<(Id, Element)> = Vec::new();
+    // Systems put on another type: their already-generated members are laid again from the new rule.
+    let mut regenerate: Vec<Id> = Vec::new();
     for &id in &ids {
         if m.is_pinned(id)
             && let Some(k) = fields.keys().find(|k| PLACED_BY.contains(&k.as_str()))
@@ -20611,6 +21666,37 @@ fn modify(s: &mut Session, p: &Value) -> R {
             }
         }
         let mut e2 = serde_json::from_value::<Element>(v).map_err(|e| bad(c, format!("element {id}: {e}")))?;
+        // A Framing System put on another of its types takes the type's kind and rule; its contour and members stay.
+        if let (Element::FramingSystem(old), Element::FramingSystem(new)) = (e, &mut e2)
+            && (old.type_name != new.type_name || fields.contains_key("type"))
+            && !new.type_name.is_empty()
+            && let Some(t) = m.types.framing_system.get(&new.type_name)
+        {
+            if t.framing_type.as_deref().unwrap_or("").trim().is_empty() {
+                return Err(bad(
+                    c,
+                    format!("the Framing System type `{}` has no Framing Rule; edit it and choose one first", new.type_name),
+                ));
+            }
+            new.rule = t.rule(m);
+            let system = m.guid(id);
+            for (mid, me) in &m.elements {
+                let Element::FramingMember(mb) = me else { continue };
+                if mb.system != Some(system) {
+                    continue;
+                }
+                let Some(section) = t.sections.get(mb.role.name()) else { continue };
+                let mut mb = mb.clone();
+                mb.width = section.width;
+                mb.depth = section.depth;
+                mb.plies = section.plies;
+                mb.plies_axis = section.plies_axis;
+                mb.material = section.material.clone();
+                mb.density = section.density;
+                section_updates.push((*mid, Element::FramingMember(mb)));
+            }
+            regenerate.push(id);
+        }
         // A note's new text keeps its runs on what didn't change, unless it is given runs of its own.
         if let (Element::Text(old), Element::Text(n)) = (e, &mut e2)
             && old.text != n.text
@@ -20677,6 +21763,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
         edited.push((id, e2));
     }
     edited.extend(rescaled);
+    edited.extend(section_updates);
     // A footing under a wall raised or lowered goes with it, unless the command set the footing itself.
     for (fid, e) in following {
         if !ids.contains(&fid) {
@@ -20687,6 +21774,23 @@ fn modify(s: &mut Session, p: &Value) -> R {
     let m = s.model_mut();
     for (id, e) in edited {
         m.elements.insert(id, e);
+    }
+    for id in regenerate {
+        // A system that already had generated members follows its new type; one that had none waits for `generate`.
+        let m = &*s.model;
+        let generated = m
+            .elements
+            .iter()
+            .any(|(_, e)| matches!(e, Element::FramingMember(mb) if mb.system == Some(m.guid(id)) && mb.key.starts_with("auto/")));
+        if !generated {
+            continue;
+        }
+        let guid = m.guid(id);
+        let specs = match m.elements.get(id) {
+            Some(Element::FramingSystem(sys)) => auto_members(m, sys, guid).0,
+            _ => continue,
+        };
+        apply_auto_members(s.model_mut(), id, specs);
     }
     match (p.get("ids"), ids.as_slice()) {
         (None, [one]) => Ok(element_json(&s.model, *one)),
@@ -21024,10 +22128,12 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             // Its top's pattern goes with it: turned as the element turns, moved as its origin moves.
             (t.pattern_origin, t.pattern_angle) = turned(f, t.pattern_origin, t.pattern_angle);
         }
-        Element::Shaft(Shaft { boundary, .. }) => {
-            boundary.iter_mut().for_each(|q| *q = f(*q));
-            if mo.mirror {
-                boundary.reverse();
+        Element::Shaft(Shaft { boundary, openings, .. }) => {
+            for ring in std::iter::once(boundary).chain(openings.iter_mut()) {
+                ring.iter_mut().for_each(|q| *q = f(*q));
+                if mo.mirror {
+                    ring.reverse();
+                }
             }
         }
         // Its top outline goes the same way, twin for twin.
@@ -21083,6 +22189,50 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
                 v.reference = v.reference.map(|[a, b]| [micron(f(a)), micron(f(b))]);
             }
             crate::elevation::settle(v);
+        }
+        // A member's axis and section directions go with it; its heights stay.
+        Element::FramingMember(mb) => {
+            let lift = |p: [f64; 3]| {
+                let q = f(P2(p[0], p[1]));
+                [q.0, q.1, p[2]]
+            };
+            const FAR: f64 = 1e6;
+            let o = f(P2(0.0, 0.0));
+            let dir = |v: [f64; 3]| {
+                let q = f(P2(v[0] * FAR, v[1] * FAR));
+                [(q.0 - o.0) / FAR, (q.1 - o.1) / FAR, v[2]]
+            };
+            (mb.start, mb.end) = (lift(mb.start), lift(mb.end));
+            mb.width_axis = dir(mb.width_axis);
+            mb.depth_axis = dir(mb.depth_axis);
+        }
+        // A system's path, contour, holes and box go with it; its host stays where it is.
+        Element::FramingSystem(sys) => {
+            if let Some(path) = &mut sys.path {
+                *path = path.map(f);
+            }
+            if let Some(outline) = &mut sys.outline {
+                outline.iter_mut().for_each(|q| *q = f(*q));
+                if mo.mirror {
+                    outline.reverse();
+                }
+            }
+            for hole in &mut sys.holes {
+                hole.iter_mut().for_each(|q| *q = f(*q));
+                if mo.mirror {
+                    hole.reverse();
+                }
+            }
+            if let Some(at) = &mut sys.at {
+                let q = f(P2(at[0], at[1]));
+                *at = [q.0, q.1];
+            }
+            if let Some([lo, hi]) = &mut sys.envelope {
+                let a = f(P2(lo[0], lo[1]));
+                let b = f(P2(hi[0], hi[1]));
+                *lo = [a.0.min(b.0), a.1.min(b.1), lo[2]];
+                *hi = [a.0.max(b.0), a.1.max(b.1), hi[2]];
+            }
         }
     }
     Ok(e)
@@ -21229,11 +22379,31 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
     // What is on a face of a floor, a ceiling or a roof taken whole goes with it, as Revit's hosted elements do; what is
     // on a wall's side keeps its place along it, so the wall takes it (mirrored, from its other end).
     let (carried_faces, on_sides) = face_hosted(m, ids);
-    let ids: Vec<Id> = if end.is_none() {
+    let mut ids: Vec<Id> = if end.is_none() {
         ids.iter().copied().filter(|id| !on_sides.contains(id)).chain(carried_faces.into_iter().filter(|id| !ids.contains(id))).collect()
     } else {
         ids.to_vec()
     };
+    // A manual framing system carries its members: they are its own, not their host's.
+    if end.is_none() {
+        let systems: BTreeSet<Guid> = ids
+            .iter()
+            .filter_map(|id| match m.elements.get(*id) {
+                Some(Element::FramingSystem(sys)) if sys.host.is_none() => Some(m.guid(*id)),
+                _ => None,
+            })
+            .collect();
+        if !systems.is_empty() {
+            for (member, e) in m.elements.iter() {
+                if let Element::FramingMember(mb) = e
+                    && mb.system.is_some_and(|system| systems.contains(&system))
+                    && !ids.contains(member)
+                {
+                    ids.push(*member);
+                }
+            }
+        }
+    }
     let ids = ids.as_slice();
     let sides: Vec<(Id, Element)> = if end.is_none() && mo.mirror {
         on_sides.iter().filter_map(|id| Some((*id, side_mirrored(m, m.elements.get(*id)?)?))).collect()
@@ -23343,6 +24513,11 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::PanelSchedule(v)) => gone.contains(&v.panel),
                 // A member takes its detail.
                 Some(Element::RebarDetail(v)) => gone.contains(&v.host),
+                // A framing member goes with its system and its host; a system with its host.
+                Some(Element::FramingMember(mb)) => {
+                    mb.host.is_some_and(|h| gone.contains(&h)) || mb.system.is_some_and(|s| gone.contains(&s))
+                }
+                Some(Element::FramingSystem(sys)) => sys.host.is_some_and(|h| gone.contains(&h)),
                 _ => false,
             };
             if hosted {
@@ -23379,6 +24554,10 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
     refuse_pinned("delete", m, &pinned, "delete")?;
     let mut deleted: Vec<Id> = gone.iter().filter_map(|g| m.elements.id(*g)).collect();
     deleted.sort_unstable();
+    let removed_systems: Vec<Id> =
+        deleted.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::FramingSystem(_)))).collect();
+    let removed_members: Vec<Id> =
+        deleted.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::FramingMember(_)))).collect();
     let ties: BTreeSet<Id> = gone
         .iter()
         .flat_map(|g| lookup.referrers(g))
@@ -23394,6 +24573,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             Some(Element::Component(c)) => c.panel.as_ref().and_then(|p| p.supply_from).is_some_and(|up| gone.contains(&up)),
             // A circuit loses the devices that go, and stays, a spare, when none is left.
             Some(Element::Circuit(x)) => x.devices.iter().any(|d| gone.contains(d)),
+            // A framing system loses the members that go; a member gone directly leaves its system.
+            Some(Element::FramingSystem(sys)) => sys.members.iter().any(|g| gone.contains(g)),
             _ => false,
         })
         .collect();
@@ -23468,10 +24649,12 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 }
             }
             Some(Element::Circuit(x)) => x.devices.retain(|d| !gone.contains(d)),
+            // A system loses the members that go; a member gone directly leaves its system.
+            Some(Element::FramingSystem(sys)) => sys.members.retain(|g| !gone.contains(g)),
             _ => {}
         }
     }
-    Ok(json!({"deleted": deleted}))
+    Ok(json!({"deleted": deleted, "removed_systems": removed_systems, "removed_members": removed_members}))
 }
 
 #[cfg(test)]
@@ -23500,6 +24683,11 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         Element::PanelSchedule(v) => gone.contains(&v.panel),
                         // A reinforced member's detail hangs on it.
                         Element::RebarDetail(v) => gone.contains(&v.host),
+                        // A framing member hangs on its system and its host; a system on its host.
+                        Element::FramingMember(mb) => {
+                            mb.host.is_some_and(|h| gone.contains(&h)) || mb.system.is_some_and(|s| gone.contains(&s))
+                        }
+                        Element::FramingSystem(sys) => sys.host.is_some_and(|h| gone.contains(&h)),
                         // A plan view goes with its level and its parent; what is annotated in a view goes with it.
                         Element::PlanView(v) => gone.contains(&v.level) || v.parent.is_some_and(|p| gone.contains(&p)),
                         // A detail goes with its parent.
@@ -23572,6 +24760,10 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
         }
     }
     let deleted: Vec<Id> = m.elements.with_guids().filter(|(_, g, _)| gone.contains(g)).map(|(id, ..)| id).collect();
+    let removed_systems: Vec<Id> =
+        deleted.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::FramingSystem(_)))).collect();
+    let removed_members: Vec<Id> =
+        deleted.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::FramingMember(_)))).collect();
     // A plan whose view range is measured from a level that goes is measured from its own level, at the height it was.
     let rebased = crate::view_range::rebased(&s.model, &gone);
     let m = s.model_mut();
@@ -23627,7 +24819,13 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
             }
         }
     }
-    Ok(json!({"deleted": deleted}))
+    // A system loses the members that go; a member gone directly leaves its system.
+    for e in m.elements.values_mut() {
+        if let Element::FramingSystem(sys) = e {
+            sys.members.retain(|g| !gone.contains(g));
+        }
+    }
+    Ok(json!({"deleted": deleted, "removed_systems": removed_systems, "removed_members": removed_members}))
 }
 
 // ---------- reading ----------
@@ -23793,6 +24991,7 @@ fn stair_opening(s: &mut Session, p: &Value) -> R {
             Shaft {
                 level: f.level,
                 boundary,
+                openings: Vec::new(),
                 top_level: None,
                 height: thickness + 2.0,
                 base_offset: f.offset - thickness - 1.0,

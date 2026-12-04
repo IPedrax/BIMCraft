@@ -164,7 +164,7 @@ fn floor_of(s: &Session, id: Id) -> Floor {
     let m = &s.model;
     let Some(Element::Floor(f)) = m.elements.get(id) else { panic!("{id} isn't a floor") };
     let (_, z) = crate::framing::floor::structure(m, f).expect("a structure layer");
-    let t = m.types.framing.get(f.framing.as_deref().unwrap_or("")).cloned().expect("a framing type");
+    let t = m.floor_framing(f).and_then(|n| m.types.framing.get(n)).cloned().expect("a framing type");
     let mut holes: Vec<(String, Vec<P2>)> = f.openings.iter().enumerate().map(|(i, r)| (format!("opening {i}"), r.clone())).collect();
     let mut supports = Vec::new();
     let mut bearing = Vec::new();
