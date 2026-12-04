@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cad::{Cad, Colors};
 use crate::cloud::{self, Cloud};
-use crate::engine::{Command, Files, Run, Session};
+use crate::engine::{Command, Files, Run, Session, same_file};
 use crate::favorites::{self, FamilyEntry, Favorites, MaterialEntry, TitleBlockEntry};
 use crate::fills::{FillPattern, FilledRegion, FilledRegionType, Target};
 use crate::geom::{self, P2};
@@ -104,22 +104,27 @@ pub static ALL: &[Command] = &[
         "{id} evaluate an adaptive component, returning exact local placement, ordered dependencies, valid geometry and diagnostics for replay",
         adaptive_evaluate,
     ),
-    other(
+    other_files(
         "new",
         ui_msg!("New"),
-        "{name?, language?: en|pt|es|sv|cs|fr|de|nl|it|pl|vi} an empty project with Level 1 (0) and Level 2 (3000), named in its \
-         language (Nível 1, Nível 2 in Portuguese; Nivel 1, Nivel 2 in Spanish; Nivå 1, Nivå 2 in Swedish; Niveau 1, Niveau 2 in \
-         Dutch; Tầng 1, Tầng 2 in Vietnamese)",
+        "{name?, language?: en|pt|es|sv|cs|fr|de|nl|it|pl|vi, file?, path?, overwrite?, discard_current?} an empty project with Level 1 \
+         (0) and Level 2 (3000), named in its language (Nível 1, Nível 2 in Portuguese; Nivel 1, Nivel 2 in Spanish; Nivå 1, Nivå 2 in \
+         Swedish; Niveau 1, Niveau 2 in Dutch; Tầng 1, Tầng 2 in Vietnamese). With `file` the project is written there at once and \
+         becomes the session's own: an existing file is refused unless `overwrite: true`, and the current project is saved to its \
+         own file first when it has unsaved changes (one that has never been saved is refused unless `discard_current: true`)",
         new,
+        Files::Conditional,
     ),
-other_files(
+    other_files(
         "open",
         ui_msg!("Open"),
-        "{path, as_template?} a .bimc project (and the .bimcraft of earlier versions), or an .ifc read into a new one, as large as the memory the \
-         machine has free allows (8 times a project's size, 14 times an IFC's; without the apps' meter, under 256 and 512 MiB) (its `elements` by \
-         category, `generic` the components of IFC classes BIMCraft has no element for, `skipped` what was left out and why). A .bimt \
-         template, or any project with `as_template: true`, is read and let go: its content is a new project with no file, so `save` \
-         needs a `path` and never writes over the template; the reply says `template: true`",
+        "{path, as_template?, discard_current?} a .bimc project (and the .bimcraft of earlier versions), or an .ifc read into a new one, as \
+         large as the memory the machine has free allows (8 times a project's size, 14 times an IFC's; without the apps' meter, under 256 \
+         and 512 MiB) (its `elements` by category, `generic` the components of IFC classes BIMCraft has no element for, `skipped` what was \
+         left out and why). The current project is saved to its own file first when it has unsaved changes (one that has never been \
+         saved is refused unless `discard_current: true`), and the reply says where in `saved_current`. A .bimt template, or any \
+         project with `as_template: true`, is read and let go: its content is a new project with no file, so `save` needs a `path` and \
+         never writes over the template; the reply says `template: true`",
         open,
         Files::Read,
     ),
@@ -5204,12 +5209,108 @@ fn ext(p: &Path) -> String {
 fn new(s: &mut Session, p: &Value) -> R {
     let c = "new";
     let language = match string(c, p, "language")? {
-        Some(code) => language_param(c, &code)?,
-        None => Language::English,
+        Some(code) => Some(language_param(c, &code)?),
+        None => None,
     };
+    // With a file, `new` starts a project on disk (`new_at`); without one it stays a project with no file until it is saved.
+    let file = match (string(c, p, "file")?, string(c, p, "path")?) {
+        (Some(file), Some(path)) if file != path => {
+            return Err(bad(c, "give `file` or `path`, not both; they name the same file"));
+        }
+        (Some(file), _) | (None, Some(file)) => Some(file),
+        (None, None) => None,
+    };
+    if let Some(file) = file {
+        let name = string(c, p, "name")?;
+        return new_at(s, Path::new(&file), name.as_deref(), flag(c, p, "overwrite")?, flag(c, p, "discard_current")?, language);
+    }
+    let language = language.unwrap_or(Language::English);
     let name = string(c, p, "name")?.unwrap_or_else(|| language.word("Project").into());
     s.reset(Model::new_in(&name, language), None);
     Ok(json!({"name": name, "language": language.code()}))
+}
+
+/// `new` as a project file: an empty project written to `file` atomically, and taken as the session's own only once it is there.
+/// Before replacing the current project, one with unsaved changes is saved to its own file; one that has never been saved is
+/// refused unless `discard_current`.
+pub(crate) fn new_at(
+    s: &mut Session,
+    file: &Path,
+    name: Option<&str>,
+    overwrite: bool,
+    discard_current: bool,
+    language: Option<Language>,
+) -> R {
+    let c = "new";
+    if !matches!(ext(file).as_str(), "bimc" | "bimcraft" | "json") {
+        return Err(bad(c, format!("{}: a project is .bimc, .bimcraft or .json; a template is made with `save`", file.display())));
+    }
+    if file.exists() && !overwrite {
+        return Err(bad(c, format!("{} exists; pass overwrite: true", file.display())));
+    }
+    // A folder that isn't there cannot be written to: say so before the current project is auto-saved for nothing.
+    if let Some(parent) = file.parent().filter(|p| !p.as_os_str().is_empty())
+        && !parent.is_dir()
+    {
+        return Err(bad(c, format!("{}: No such file or directory", file.display())));
+    }
+    let saved_current = if discard_current { None } else { auto_save_current(s, c)? };
+    let language = language.unwrap_or(s.model.language);
+    let name = name
+        .map(str::to_string)
+        .or_else(|| file.file_stem().map(|stem| stem.to_string_lossy().into_owned()))
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| language.word("Project").into());
+    let model = Model::new_in(&name, language);
+    let text = model.to_json().map_err(|e| bad(c, e))?;
+    crate::autosave::atomic_write(file, &text).map_err(|e| bad(c, e))?;
+    s.reset(model, Some(file.to_path_buf()));
+    s.mark_saved();
+    Ok(json!({"path": file, "name": name, "saved_current": saved_current}))
+}
+
+/// `open` with the current project saved first when it changed: the narrow path an agent takes to replace the project, and
+/// what the `open` command now does. A file that cannot be read leaves the current project as it was (and, if it was auto-saved,
+/// saved with its changes).
+pub(crate) fn open_at(s: &mut Session, file: &Path, discard_current: bool, p: &Value) -> R {
+    let c = "open";
+    let saved_current = if discard_current { None } else { auto_save_current(s, c)? };
+    let mut params = p.clone();
+    if let Some(o) = params.as_object_mut() {
+        o.insert("path".into(), json!(file.to_string_lossy()));
+    }
+    let reply = open_file(s, &params)?;
+    let mut reply = with_links(s, reply);
+    // The links are re-read after the file is opened and may touch the model: the baseline must follow them.
+    s.mark_saved();
+    reply["saved_current"] = saved_current.map_or(Value::Null, |path| json!(path));
+    Ok(reply)
+}
+
+/// Save `s` to its own file when it changed, before a project-replacing action. A project that has never been saved cannot be
+/// auto-saved: the caller decides whether to refuse. The path is the session's own, never the file about to be opened.
+fn auto_save_current(s: &mut Session, action: &str) -> Result<Option<PathBuf>, String> {
+    if !s.dirty() {
+        return Ok(None);
+    }
+    let Some(path) = s.path.clone() else {
+        return Err(format!("{action}: the current project has never been saved; save it first or pass discard_current: true"));
+    };
+    save_at(s, Some(&path), &json!({})).map_err(|e| {
+        let why = e.strip_prefix("save: ").unwrap_or(&e);
+        let then = if action == "open" { "the project was not opened" } else { "the new project was not created" };
+        format!("{action}: could not save {why}; {then}")
+    })?;
+    s.mark_saved();
+    Ok(Some(path))
+}
+
+impl Session {
+    /// Save the project to its own file when it changed, before a project-replacing action (`open`, a window's Revit import).
+    /// `action` names the action in an error; a project that has never been saved is refused.
+    pub fn auto_save_current(&mut self, action: &str) -> Result<Option<PathBuf>, String> {
+        auto_save_current(self, action)
+    }
 }
 
 fn language_param(c: &str, code: &str) -> Result<Language, String> {
@@ -5232,8 +5333,9 @@ fn language(s: &mut Session, p: &Value) -> R {
 const MAX_LEFT_OUT: usize = 100;
 
 fn open(s: &mut Session, p: &Value) -> R {
-    let reply = open_file(s, p)?;
-    Ok(with_links(s, reply))
+    let c = "open";
+    let file = PathBuf::from(string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required"))?);
+    open_at(s, &file, flag(c, p, "discard_current")?, p)
 }
 
 /// `reply` of an open, with the links that couldn't be read once the project is read.
@@ -5842,11 +5944,29 @@ fn links(s: &mut Session, p: &Value) -> R {
 }
 
 fn save(s: &mut Session, p: &Value) -> R {
+    let file = string("save", p, "path")?.map(PathBuf::from);
+    save_at(s, file.as_deref(), p)
+}
+
+/// `save` to `file`, or to the session's own file where `file` is none (`path?` in the command), with `p`'s options
+/// (`compress`, `ifc_origin`). A project file makes the session clean and sets its file; a template and an export are copies and
+/// do not.
+pub(crate) fn save_at(s: &mut Session, file: Option<&Path>, p: &Value) -> R {
     let c = "save";
-    let path = match string(c, p, "path")? {
-        Some(p) => PathBuf::from(p),
+    let path = match file {
+        Some(file) => file.to_path_buf(),
         None => s.path.clone().ok_or_else(|| bad(c, "`path` is required: this project hasn't been saved yet"))?,
     };
+    // A copy written as another file leaves the session with its own file; read-only agents may write that copy, never this one.
+    if let Some(how) = s.read_only {
+        let own = match s.path.as_deref() {
+            Some(own) => same_file(own, &path),
+            None => false,
+        };
+        if own {
+            return Err(format!("`save` would write over the project's own file, {}: {how}", crate::engine::READ_ONLY));
+        }
+    }
     let format = ext(&path);
     let options = crate::export::Options { ifc_origin: ifc_origin(c, p)?, ..Default::default() };
     if format == "ifc" {
@@ -5887,8 +6007,12 @@ fn save(s: &mut Session, p: &Value) -> R {
     if format == crate::files::TEMPLATE {
         return Ok(json!({"path": path, "format": "bimcraft", "compressed": compressed, "template": true}));
     }
-    s.path = Some(path.clone());
-    Ok(json!({"path": path, "format": "bimcraft", "compressed": compressed}))
+    // A read-only session writes a copy: the file it writes is not the project's own, and its own stays unsaved.
+    if s.read_only.is_none() {
+        s.path = Some(path.clone());
+        s.mark_saved();
+    }
+    Ok(json!({"path": path, "format": "bimcraft", "compressed": compressed, "saved": true}))
 }
 
 /// The project written to `path` as `save` and `autosave` write it: its JSON compact, zipped where `p` says `compress: true` and
