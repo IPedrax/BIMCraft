@@ -17,8 +17,20 @@ publish = false
 name = "bimcraft"
 path = "src/main.rs"
 
+[features]
+# The readers the window is given, as apps/bimcraft has them (its `default`, `rvt` and `dwg`). Revit's .rvt reader is ported from rvt-rs and
+# is Apache-2.0 only (docs/rvt-provenance.md), so a build without it, which keeps the repository's MIT OR Apache-2.0, is `--no-default-features`.
+default = ["rvt", "dwg"]
+rvt = ["dep:bimcraft-rvt"]
+# Reads DWG drawings in `import_cad`, through bimcraft-dwg, which uses acadrust (MPL-2.0, unmodified; NOTICE).
+dwg = ["dep:bimcraft-dwg"]
+
 [dependencies]
 bimcraft-core = { path = "../core" }
+# The readers: bimcraft-core never depends on them (the fence in docs/rvt-provenance.md), and neither does anything but the programs that
+# hand them to a `Session` or a window.
+bimcraft-rvt = { path = "../rvt", optional = true }
+bimcraft-dwg = { path = "../dwg", optional = true }
 bimcraft-i18n = { path = "../i18n", default-features = false }
 # The user's Python scripts (PyAddins): the folder, finding Python and running a script in a process of its own. No network, and no `unsafe` in it.
 bimcraft-pyaddins = { path = "../pyaddins" }
@@ -47,6 +59,8 @@ rune-kit = { git = "https://github.com/anomalyco/rune", rev = "3c25119c6f618f3bf
 [dev-dependencies]
 bimcraft-update = { path = "../update", features = ["testing"] }
 bimcraft-assistant = { path = "../assistant", features = ["testing"] }
+# Synthetic Revit-shaped files for the tests of the reader the window is given.
+bimcraft-rvt = { path = "../rvt", features = ["testing"] }
 
 [build-dependencies]
 bimcraft-i18n = { path = "../i18n", features = ["catalog"] }
@@ -81,6 +95,19 @@ dbg_macro = "warn"
 
 # The core draws plans in software: optimised in debug builds too, as in the root workspace.
 [profile.dev.package.bimcraft-core]
+opt-level = 2
+
+# The readers, as in the root workspace: the Revit reader inflates and scans tens of megabytes per file, and DWG files are decoded bit by
+# bit, so the tests that read a real file (and the debug child binary of tests/dwg_child.rs) are not left at opt-level 0.
+[profile.dev.package.bimcraft-rvt]
+opt-level = 2
+[profile.dev.package.acadrust]
+opt-level = 2
+[profile.dev.package.miniz_oxide]
+opt-level = 2
+[profile.dev.package.memchr]
+opt-level = 2
+[profile.dev.package.cfb]
 opt-level = 2
 
 # What the CI measurement runs (docs/areas/rune-ui.md): release, with line tables for a backtrace.

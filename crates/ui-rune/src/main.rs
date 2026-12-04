@@ -37,5 +37,10 @@ fn main() -> ExitCode {
     if let Some(finish) = bimcraft_update::install::parse(std::env::args_os().skip(1)) {
         return bimcraft_update::install::run(&finish);
     }
+    // Started as the child that reads one DWG for a window (`bimcraft-dwg`): no window of its own. It runs before `run`, because the
+    // command line parser would refuse its `--dwg-to-dxf`.
+    if let Some(code) = bimcraft_ui_rune::dwg::child() {
+        return code;
+    }
     bimcraft_ui_rune::run()
 }
