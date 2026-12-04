@@ -2,11 +2,15 @@
 # last job publishes them all as that tag's release; run by hand, they stay as the run's artifacts.
 #   Windows  bimcraft-<version>-windows-x64.msi
 #   Linux    bimcraft-<version>-linux-<x86_64|aarch64>.{AppImage,AppImage.zsync,deb,rpm,tar.gz,flatpak,pkg.tar.zst}
-#            bimcraft-<version>-linux-riscv64.{deb,rpm,tar.gz}
 #   macOS    bimcraft-<version>-macos-universal.dmg, bimcraft-cli-<version>-macos-universal.zip
 # The desktop app updates itself from three of these, by name: the .msi, the .AppImage of each architecture and the .dmg
 # (`Target::asset_name` in crates/update). Rename one here and there, or updates stop installing. Each must be published with
 # `gh release create`, which is what gives it the SHA-256 digest the updater checks it against.
+# The app, `bimcraft`, is crates/ui-rune: a workspace of its own, with its own Cargo.lock, target directory and the compiler its
+# rust-toolchain.toml pins (1.99.1: a bump changes it here, in rune-ui.yml and in that file). bimcraft-cli is the root workspace's. Every job
+# that tests runs both workspaces' tests, and every package check asserts that `bimcraft --version` prints exactly `bimcraft <version>`,
+# the line an installed copy looks for before it takes an update. There is no riscv64 package: Rune asserts lock-free 128-bit atomics when it
+# starts, which a riscv64 board very probably cannot give.
 # A stable tag (no pre-release suffix such as -rc.1) is also published, by the last two jobs, as the APT repository at
 # bimcraft.ipedrax.com, from the .deb files of the newest three stable releases (docs/areas/packaging.md).
 name: Release
@@ -34,8 +38,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The root workspace's compiler (the tests, bimcraft-cli) and the one crates/ui-rune pins, which the app is built with.
       - name: Rust
-        run: rustup update stable && rustup default stable
+        run: rustup update stable && rustup default stable && rustup toolchain install 1.99.1 --profile minimal
+
+      # Both workspaces' dependencies, kept between runs. A tag's run only reads: a cache made on a tag can be read by no other ref.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            crates/ui-rune -> target
+          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
       # As in ci.yml: the plugin tests load the guest SDK's sample module, which is not in the repository, and fail in CI
       # without it.
@@ -47,17 +60,36 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+      # crates/ui-rune is a workspace of its own, which --workspace does not reach.
+      - name: Test the app
+        working-directory: crates/ui-rune
+        run: cargo test --locked
+
       # The C runtime linked in, as CADCraft does, so the exes run on a Windows without the Visual C++
-      # redistributable. Scoped to the target, so build scripts and proc macros are left as they are.
-      - name: Build
+      # redistributable. Scoped to the target, so build scripts and proc macros are left as they are. (Untried with Rune: the Check
+      # below fails the job if the app ends up needing the runtime.)
+      - name: Build the command line
         env:
           CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
-        run: cargo build --release --locked --target x86_64-pc-windows-msvc -p bimcraft -p bimcraft-cli
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc -p bimcraft-cli
+
+      - name: Build the app
+        working-directory: crates/ui-rune
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc
+
+      # wix takes one folder for both programs, and so do the portable zip and the install check.
+      - name: Gather the programs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory bin-windows | Out-Null
+          Copy-Item crates\ui-rune\target\x86_64-pc-windows-msvc\release\bimcraft.exe, target\x86_64-pc-windows-msvc\release\bimcraft-cli.exe bin-windows
 
       - name: Check
         shell: pwsh
         run: |
-          $bin = "$PWD\target\x86_64-pc-windows-msvc\release"
+          $bin = "$PWD\bin-windows"
           # Explorer shows bimcraft.exe with the icon its build script links in: count it the way Explorer does.
           Add-Type -Namespace Win32 -Name Shell -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int ExtractIconExW(string file, int index, IntPtr large, IntPtr small, int n);'
           $icons = [Win32.Shell]::ExtractIconExW("$bin\bimcraft.exe", -1, [IntPtr]::Zero, [IntPtr]::Zero, 0)
@@ -80,7 +112,7 @@ jobs:
           # The desktop app's updater takes this exact name from the release (`Target::asset_name` in crates/update), and installs it
           # only if it matches the SHA-256 digest GitHub gives the uploaded asset: rename it there too, or updates stop installing.
           $msi = "bimcraft-$version-windows-x64.msi"
-          & $wix build packaging/windows/bimcraft.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=$version -d BinDir=target\x86_64-pc-windows-msvc\release -o $msi
+          & $wix build packaging/windows/bimcraft.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=$version -d BinDir=bin-windows -o $msi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Add-Content -Path $env:GITHUB_ENV -Value "MSI=$msi"
 
@@ -91,7 +123,7 @@ jobs:
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           $rebuilt = "$env:RUNNER_TEMP\rebuilt.msi"
-          & "$env:USERPROFILE\.dotnet\tools\wix.exe" build packaging/windows/bimcraft.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=$version -d BinDir=target\x86_64-pc-windows-msvc\release -o $rebuilt
+          & "$env:USERPROFILE\.dotnet\tools\wix.exe" build packaging/windows/bimcraft.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=$version -d BinDir=bin-windows -o $rebuilt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           packaging/windows/check-install.ps1 -Msi $env:MSI -Upgrade $rebuilt
 
@@ -100,7 +132,7 @@ jobs:
         shell: pwsh
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
-          packaging/windows/portable.ps1 -Version $version -BinDir target\x86_64-pc-windows-msvc\release
+          packaging/windows/portable.ps1 -Version $version -BinDir bin-windows
 
       - uses: actions/upload-artifact@v4
         with:
@@ -122,19 +154,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The X11, Wayland and GL headers egui's window builds against; the tools that check the
-      # desktop entry and the AppStream metadata, and write the AppImage's .zsync; nfpm for the deb and rpm.
+      # The XKB, X11 and Wayland headers Rune's window builds against (the GL ones are for the tests of the root workspace, which
+      # still compile egui), and libxkbcommon-x11, which the window's tests load; the tools that check the desktop entry and the
+      # AppStream metadata, and write the AppImage's .zsync; nfpm for the deb and rpm.
       # Ubuntu's archive can hang a download for the job's six hours; a slow mirror has taken 17 minutes.
       - name: Tools
         timeout-minutes: 30
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev libx11-dev \
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libx11-dev \
             libxrandr-dev libxi-dev libgl1-mesa-dev desktop-file-utils appstream zsync
           packaging/linux/install-nfpm.sh ${{ matrix.deb }}
 
+      # The root workspace's compiler (the tests, bimcraft-cli) and the one crates/ui-rune pins, which the app is built with.
       - name: Rust
-        run: rustup update stable && rustup default stable
+        run: |
+          rustup update stable && rustup default stable
+          rustup toolchain install 1.99.1 --profile minimal
+
+      # Both workspaces' dependencies, kept between runs. A tag's run only reads: a cache made on a tag can be read by no other ref.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            crates/ui-rune -> target
+          key: ${{ matrix.arch }}
+          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
       # As in ci.yml: the plugin tests load the guest SDK's sample module, which is not in the repository, and fail in CI
       # without it.
@@ -146,17 +191,29 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+      # crates/ui-rune is a workspace of its own, which --workspace does not reach.
+      - name: Test the app
+        working-directory: crates/ui-rune
+        run: cargo test --locked
+
+      # Builds bimcraft-cli in the root workspace and bimcraft in crates/ui-rune, and checks that the packaged bimcraft prints its version line.
       - name: Build and package
         run: packaging/linux/package.sh
 
+      # The AppImage is what an update runs (`--version`, in crates/update/src/appimage.rs) before it replaces the old one: its output
+      # must be exactly the line `bimcraft <version>`, or every installed copy refuses the update.
       - name: Check
         run: |
+          want="bimcraft $(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
           dpkg-deb --info dist/release/*.deb
           dpkg-deb --contents dist/release/*.deb | grep -E 'usr/bin/|metainfo|applications|mime'
+          dpkg-deb --contents dist/release/*.deb | grep -E 'fonts/inter/OFL.txt'
           rpm -qip dist/release/*.rpm
           for appimage in dist/release/*.AppImage; do
             chmod +x "$appimage"
-            APPIMAGE_EXTRACT_AND_RUN=1 "$appimage" --version
+            said="$(APPIMAGE_EXTRACT_AND_RUN=1 "$appimage" --version)"
+            echo "$said"
+            [ "$said" = "$want" ] || { echo "error: $appimage says '$said', not '$want'" >&2; exit 1; }
           done
 
       - uses: actions/upload-artifact@v4
@@ -164,6 +221,39 @@ jobs:
           name: bimcraft-linux-${{ matrix.arch }}
           path: dist/release/*
           if-no-files-found: error
+
+  # The deb on a machine with nothing else: installed in a clean Ubuntu, the oldest the build supports, with only what it depends on (no
+  # recommends), and run. This is what says the depends in packaging/linux/nfpm.yaml are enough for the program to start.
+  deb-install:
+    name: Install the deb ${{ matrix.arch }}
+    needs: linux
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: bimcraft-linux-${{ matrix.arch }}
+          path: dist/linux
+
+      - name: Install it and run it
+        run: |
+          version="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          docker run --rm -e VERSION="$version" -v "$PWD/dist/linux:/pkg:ro" ubuntu:22.04 bash -euc '
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends /pkg/*.deb
+            said="$(bimcraft --version)"
+            echo "$said"
+            [ "$said" = "bimcraft $VERSION" ] || { echo "error: bimcraft says $said, not bimcraft $VERSION" >&2; exit 1; }
+            bimcraft-cli --version
+          '
 
   # The Flatpak and the Arch package repackage the Linux job's tarball: the same binaries as the
   # AppImage, the deb and the rpm.
@@ -193,7 +283,7 @@ jobs:
           # Ubuntu 24.04 turns unprivileged user namespaces off, which flatpak-builder's sandbox needs.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
-      # Builds the bundle, installs it per user and runs bimcraft-cli --version inside its sandbox.
+      # Builds the bundle, installs it per user and runs bimcraft-cli --version and bimcraft --version inside its sandbox.
       - name: Build and check the bundle
         run: packaging/linux/flatpak-bundle.sh dist/linux/bimcraft-*-linux-${{ matrix.arch }}.tar.gz
 
@@ -237,70 +327,28 @@ jobs:
           path: dist/release/*.pkg.tar.zst
           if-no-files-found: error
 
-  linux-riscv64:
-    name: Linux riscv64
-    # Cross-built on Ubuntu 24.04, whose ports archive has the riscv64 libraries to build against: the
-    # packages need glibc 2.39 or later. No AppImage: appimagetool has no riscv64 runtime.
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Tools
-        timeout-minutes: 30
-        run: |
-          . /etc/os-release
-          sudo dpkg --add-architecture riscv64
-          # The archive's sources keep to amd64; riscv64 comes from the ports archive.
-          sudo sed -i '/^Types: deb/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
-          for suite in "$VERSION_CODENAME" "$VERSION_CODENAME-updates" "$VERSION_CODENAME-security"; do
-            echo "deb [arch=riscv64] https://ports.ubuntu.com/ubuntu-ports $suite main universe restricted multiverse"
-          done | sudo tee /etc/apt/sources.list.d/riscv64.list
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu \
-            libc6-dev-riscv64-cross libc6-dev:riscv64 qemu-user pkg-config desktop-file-utils appstream \
-            libxkbcommon-dev:riscv64 libwayland-dev:riscv64 libx11-dev:riscv64 libxrandr-dev:riscv64 \
-            libxi-dev:riscv64 libgl1-mesa-dev:riscv64
-          packaging/linux/install-nfpm.sh amd64
-
-      - name: Rust
-        run: rustup update stable && rustup default stable && rustup target add riscv64gc-unknown-linux-gnu
-
-      # package.sh runs both binaries once under QEMU.
-      - name: Build and package
-        env:
-          CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_GNU_LINKER: riscv64-linux-gnu-gcc
-          PKG_CONFIG_SYSROOT_DIR: /
-          PKG_CONFIG_PATH: /usr/lib/riscv64-linux-gnu/pkgconfig:/usr/share/pkgconfig
-          PKG_CONFIG_ALLOW_CROSS: "1"
-          CROSS_ARCH: riscv64
-          CROSS_TARGET: riscv64gc-unknown-linux-gnu
-          CROSS_COMPILE: riscv64-linux-gnu-
-          EMULATOR: qemu-riscv64
-          QEMU_LD_PREFIX: /usr/riscv64-linux-gnu
-        run: packaging/linux/package.sh --formats "deb rpm tar"
-
-      - name: Check
-        run: |
-          dpkg-deb --info dist/release/*-linux-riscv64.deb
-          dpkg-deb --contents dist/release/*-linux-riscv64.deb | grep -E 'usr/bin/|metainfo|applications|mime'
-          rpm -qip dist/release/*-linux-riscv64.rpm
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: bimcraft-linux-riscv64
-          path: dist/release/*
-          if-no-files-found: error
-
   macos:
     name: macOS universal
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
+      # The root workspace's compiler (the tests, bimcraft-cli) and the one crates/ui-rune pins, which the app is built with: both
+      # Apple targets in each, for the universal build.
       - name: Rust
         run: |
           rustup update stable && rustup default stable
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup target add --toolchain 1.99.1 aarch64-apple-darwin x86_64-apple-darwin
+
+      # Both workspaces' dependencies, kept between runs. A tag's run only reads: a cache made on a tag can be read by no other ref.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            crates/ui-rune -> target
+          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
       # As in ci.yml: the plugin tests load the guest SDK's sample module, which is not in the repository, and fail in CI
       # without it.
@@ -311,6 +359,11 @@ jobs:
 
       - name: Test
         run: cargo test --workspace
+
+      # crates/ui-rune is a workspace of its own, which --workspace does not reach.
+      - name: Test the app
+        working-directory: crates/ui-rune
+        run: cargo test --locked
 
       # Without the secrets (a fork, say) the app is signed ad hoc and not notarized: it runs, but
       # Gatekeeper asks before it does.
@@ -341,7 +394,7 @@ jobs:
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [windows, linux, flatpak, arch, linux-riscv64, macos]
+    needs: [windows, linux, deb-install, flatpak, arch, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

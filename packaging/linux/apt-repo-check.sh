@@ -3,8 +3,8 @@
 #
 #   apt-repo-check.sh <site-dir> [version]
 #
-# With [version] (a release's, without the v) the installed bimcraft-cli must say it, so the repository's newest package is the
-# release just made. Run by the release workflow before the site is published, so a repository apt can't read never goes out.
+# With [version] (a release's, without the v) the installed bimcraft-cli must say it, and bimcraft must print exactly `bimcraft <version>`,
+# so the repository's newest package is the release just made. Run by the release workflow before the site is published, so a repository apt can't read never goes out.
 # It adds a source under /etc/apt and installs the package: run it on a disposable Debian or Ubuntu machine (a CI runner) with sudo.
 set -euo pipefail
 
@@ -28,7 +28,10 @@ apt-cache policy bimcraft
 sudo apt-get install -y bimcraft
 cli="$(bimcraft-cli --version)"
 echo "$cli"
-bimcraft --version
+app="$(bimcraft --version)"
+echo "$app"
 if [ -n "$WANT" ]; then
   case "$cli" in *" $WANT") ;; *) echo "error: the repository gave '$cli', not $WANT" >&2; exit 1 ;; esac
+  # The line an installed copy looks for before it takes an update.
+  [ "$app" = "bimcraft $WANT" ] || { echo "error: the repository gave an app that says '$app', not 'bimcraft $WANT'" >&2; exit 1; }
 fi
