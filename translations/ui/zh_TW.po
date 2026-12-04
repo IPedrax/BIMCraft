@@ -337,6 +337,10 @@ msgstr ""
 msgid "A form of a file's triangles has no tool that makes another."
 msgstr ""
 
+#: crates/ui-egui/src/curtain.rs:417
+msgid "A grid line stands at the middle of the wall, and the pattern is laid either way from it."
+msgstr ""
+
 #: crates/ui-egui/src/groups.rs:135
 msgid "A group holds model elements, or one view's detail lines, regions, notes and dimensions: not both, and nothing that is in a group already or that no group holds (levels, grids, views, tags, links). Which do you want to group?"
 msgstr ""
@@ -555,7 +559,7 @@ msgstr ""
 msgid "A wall has no core: the outline follows its finish face."
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:595
+#: crates/ui-egui/src/curtain.rs:645
 msgid "A wall stands here: select it, or delete it to have the panel back."
 msgstr ""
 
@@ -744,7 +748,7 @@ msgstr ""
 msgid "Add Checked to Project"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:351
+#: crates/ui-egui/src/curtain.rs:392
 msgid "Add Column"
 msgstr ""
 
@@ -768,11 +772,11 @@ msgstr "添加過濾器"
 msgid "Add Folder"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:740
+#: crates/ui-egui/src/curtain.rs:790
 msgid "Add Horizontal Grid"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:738
+#: crates/ui-egui/src/curtain.rs:788
 msgid "Add Horizontal Grid: in a section, an elevation or the 3D view, hover over the curtain wall to see where, click to place it with its mullions. A grid added stays when the pattern changes"
 msgstr ""
 
@@ -833,7 +837,7 @@ msgstr ""
 #: crates/ui-egui/src/codes/tree.rs:397
 #: crates/ui-egui/src/codes/tree.rs:749
 #: crates/ui-egui/src/codes.rs:827
-#: crates/ui-egui/src/curtain.rs:351
+#: crates/ui-egui/src/curtain.rs:392
 msgid "Add Row"
 msgstr ""
 
@@ -879,11 +883,11 @@ msgstr "添加頂點"
 msgid "Add Vertex: click a polyline or a spline where a vertex goes; a spline keeps its shape"
 msgstr "添加頂點：在多段線或樣條曲線上單擊要添加頂點的位置；樣條曲線形狀不變"
 
-#: crates/ui-egui/src/curtain.rs:734
+#: crates/ui-egui/src/curtain.rs:784
 msgid "Add Vertical Grid"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:732
+#: crates/ui-egui/src/curtain.rs:782
 msgid "Add Vertical Grid: hover over the curtain wall to see where, click to place it with its mullions. A grid added stays when the pattern changes"
 msgstr ""
 
@@ -967,12 +971,12 @@ msgid "Add/Delete Vertex"
 msgstr ""
 
 #: crates/core/src/commands.rs:767
-#: crates/ui-egui/src/curtain.rs:747
+#: crates/ui-egui/src/curtain.rs:797
 #: crates/ui-egui/src/lib.rs:2384
 msgid "Add/Remove Segments"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:744
+#: crates/ui-egui/src/curtain.rs:794
 msgid "Add/Remove Segments: in a section, an elevation or the 3D view, click a stretch of a grid line to take it off and merge the panels either side, or click where one was to put it back"
 msgstr ""
 
@@ -1649,7 +1653,7 @@ msgstr ""
 msgid "As a guest, lend my AI key to those without one:"
 msgstr "身為訪客，將我的 AI 金鑰借給沒有金鑰的人："
 
-#: crates/ui-egui/src/curtain.rs:617
+#: crates/ui-egui/src/curtain.rs:667
 msgid "As in the Pattern"
 msgstr ""
 
@@ -1797,7 +1801,7 @@ msgstr ""
 msgid "Author"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:845
+#: crates/ui-egui/src/curtain.rs:895
 #: crates/ui-egui/src/export/mod.rs:810
 #: crates/ui-egui/src/lib.rs:6983
 msgid "Auto"
@@ -1947,7 +1951,7 @@ msgstr ""
 msgid "Back"
 msgstr "返回"
 
-#: crates/ui-egui/src/curtain.rs:846
+#: crates/ui-egui/src/curtain.rs:896
 msgid "Back to Auto"
 msgstr ""
 
@@ -2176,11 +2180,11 @@ msgstr "粗體"
 msgid "Bold (Ctrl+B)"
 msgstr "粗體 (Ctrl+B)"
 
-#: crates/ui-egui/src/curtain.rs:382
+#: crates/ui-egui/src/curtain.rs:432
 msgid "Border Bottom"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:380
+#: crates/ui-egui/src/curtain.rs:430
 msgid "Border Left"
 msgstr ""
 
@@ -2188,19 +2192,19 @@ msgstr ""
 msgid "Border Line Weight"
 msgstr "邊框線寬"
 
-#: crates/ui-egui/src/curtain.rs:584
+#: crates/ui-egui/src/curtain.rs:634
 msgid "Border Mullion"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:381
+#: crates/ui-egui/src/curtain.rs:431
 msgid "Border Right"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:383
+#: crates/ui-egui/src/curtain.rs:433
 msgid "Border Top"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:935
+#: crates/ui-egui/src/curtain.rs:985
 msgid "Borders"
 msgstr ""
 
@@ -2377,7 +2381,7 @@ msgstr ""
 msgid "Built-in presets cannot be renamed or deleted"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:323
+#: crates/ui-egui/src/curtain.rs:359
 msgid "Butt"
 msgstr ""
 
@@ -2819,14 +2823,14 @@ msgid "Centimetres"
 msgstr "厘米"
 
 #: crates/core/src/lines.rs:182
-#: crates/ui-egui/src/curtain.rs:367
+#: crates/ui-egui/src/curtain.rs:411
 #: crates/ui-egui/src/editor.rs:1171
 #: crates/ui-egui/src/editor.rs:1205
 #: crates/ui-egui/src/export/mod.rs:985
 msgid "Centre"
 msgstr "中心"
 
-#: crates/ui-egui/src/curtain.rs:368
+#: crates/ui-egui/src/curtain.rs:416
 msgid "Centre Line"
 msgstr ""
 
@@ -3226,7 +3230,7 @@ msgstr ""
 msgid "Click a painted face to take its paint off."
 msgstr "單擊已上漆的面以去除其油漆。"
 
-#: crates/ui-egui/src/curtain.rs:973
+#: crates/ui-egui/src/curtain.rs:1016
 msgid "Click a panel or a mullion to set its type; Shift adds to the selection."
 msgstr ""
 
@@ -4144,7 +4148,7 @@ msgid "Colour on plans"
 msgstr "平面上的顏色"
 
 #: crates/core/src/commands.rs:1178
-#: crates/ui-egui/src/curtain.rs:337
+#: crates/ui-egui/src/curtain.rs:373
 #: crates/ui-egui/src/steel.rs:283
 msgid "Column"
 msgstr "柱"
@@ -4153,16 +4157,12 @@ msgstr "柱"
 msgid "Column (CL): click where it stands"
 msgstr "柱 (CL)：單擊柱的位置"
 
-#: crates/ui-egui/src/curtain.rs:337
+#: crates/ui-egui/src/curtain.rs:373
 msgid "Column Fit"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:337
+#: crates/ui-egui/src/curtain.rs:373
 msgid "Column Justification"
-msgstr ""
-
-#: crates/ui-egui/src/curtain.rs:954
-msgid "Column Offset"
 msgstr ""
 
 #: crates/ui-egui/src/publisher.rs:859
@@ -4663,8 +4663,8 @@ msgid "Corner"
 msgstr ""
 
 #: crates/ui-egui/src/browser.rs:762
-#: crates/ui-egui/src/curtain.rs:394
-#: crates/ui-egui/src/curtain.rs:582
+#: crates/ui-egui/src/curtain.rs:444
+#: crates/ui-egui/src/curtain.rs:632
 msgid "Corner Mullion"
 msgstr ""
 
@@ -4986,7 +4986,7 @@ msgid "Current view only"
 msgstr "僅目前視圖"
 
 #: crates/core/src/commands.rs:757
-#: crates/ui-egui/src/curtain.rs:730
+#: crates/ui-egui/src/curtain.rs:780
 msgid "Curtain Grid"
 msgstr ""
 
@@ -5002,7 +5002,7 @@ msgstr ""
 msgid "Curtain Parts"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:1026
+#: crates/ui-egui/src/curtain.rs:1069
 #: crates/ui-egui/src/lib.rs:1863
 msgid "Curtain Wall"
 msgstr ""
@@ -6190,7 +6190,7 @@ msgstr "風管"
 msgid "Ducts and Piping"
 msgstr ""
 
-#: crates/core/src/curtain.rs:779
+#: crates/core/src/curtain.rs:789
 msgid "Due to the defined wall length the last grid segment draws a malformed panel"
 msgstr ""
 
@@ -6439,7 +6439,7 @@ msgstr "編輯選項：新圖元將創建於此選項中，目前螢幕上的視
 msgid "Edit Parameter"
 msgstr "編輯參數"
 
-#: crates/ui-egui/src/curtain.rs:910
+#: crates/ui-egui/src/curtain.rs:960
 msgid "Edit Pattern"
 msgstr ""
 
@@ -6730,7 +6730,7 @@ msgstr ""
 msgid "Enable Cutting in Views"
 msgstr "在視圖中啟用剖切"
 
-#: crates/ui-egui/src/curtain.rs:369
+#: crates/ui-egui/src/curtain.rs:419
 #: crates/ui-egui/src/properties.rs:175
 #: crates/ui-egui/src/reinforce.rs:93
 #: crates/ui-egui/src/titleblocks.rs:291
@@ -7577,7 +7577,7 @@ msgstr "第一端點"
 msgid "Fit"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:359
+#: crates/ui-egui/src/curtain.rs:400
 msgid "Fit Evenly"
 msgstr ""
 
@@ -7589,7 +7589,7 @@ msgstr ""
 msgid "Fixed"
 msgstr "固定"
 
-#: crates/ui-egui/src/curtain.rs:359
+#: crates/ui-egui/src/curtain.rs:400
 msgid "Fixed Grid"
 msgstr ""
 
@@ -8238,7 +8238,7 @@ msgstr ""
 msgid "Grid - ISO Dash Dot"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:845
+#: crates/ui-egui/src/curtain.rs:895
 msgid "Grid Kind: {}"
 msgstr ""
 
@@ -8542,22 +8542,22 @@ msgstr "彎鉤"
 
 #: crates/core/src/alignment.rs:70
 #: crates/core/src/fills.rs:410
-#: crates/ui-egui/src/curtain.rs:185
+#: crates/ui-egui/src/curtain.rs:221
 #: crates/ui-egui/src/lib.rs:6985
 #: crates/ui-egui/src/materials.rs:48
 msgid "Horizontal"
 msgstr "水平線"
 
-#: crates/ui-egui/src/curtain.rs:839
-#: crates/ui-egui/src/curtain.rs:925
+#: crates/ui-egui/src/curtain.rs:889
+#: crates/ui-egui/src/curtain.rs:975
 msgid "Horizontal Grid"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:581
+#: crates/ui-egui/src/curtain.rs:631
 msgid "Horizontal Mullion"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:942
+#: crates/ui-egui/src/curtain.rs:992
 msgid "Horizontal Mullions"
 msgstr ""
 
@@ -8621,6 +8621,14 @@ msgstr ""
 
 #: crates/ui-egui/src/stairtype.rs:314
 msgid "How far each tread reaches out over the riser below it."
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:378
+msgid "How far the columns in this row are shifted along"
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:378
+msgid "How far the rows in this column are shifted up"
 msgstr ""
 
 #: crates/ui-egui/src/stairtype.rs:354
@@ -8723,7 +8731,7 @@ msgstr ""
 msgid "Hydrants and Hose Reels"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:1034
+#: crates/ui-egui/src/curtain.rs:1077
 msgid "I will fix it myself"
 msgstr ""
 
@@ -9358,7 +9366,7 @@ msgid "Jog"
 msgstr "彎折"
 
 #: crates/ui-egui/src/cowork.rs:673
-#: crates/ui-egui/src/curtain.rs:323
+#: crates/ui-egui/src/curtain.rs:359
 msgid "Join"
 msgstr "加入"
 
@@ -9578,7 +9586,7 @@ msgstr "語言"
 msgid "Lap at Supports"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:359
+#: crates/ui-egui/src/curtain.rs:400
 msgid "Last Grid Flexible"
 msgstr ""
 
@@ -10434,7 +10442,7 @@ msgstr ""
 msgid "Make Host"
 msgstr "設為主機"
 
-#: crates/ui-egui/src/curtain.rs:846
+#: crates/ui-egui/src/curtain.rs:896
 msgid "Make Manual"
 msgstr ""
 
@@ -10510,7 +10518,7 @@ msgstr ""
 msgid "Manage Presets…"
 msgstr "管理模板…"
 
-#: crates/ui-egui/src/curtain.rs:845
+#: crates/ui-egui/src/curtain.rs:895
 msgid "Manual"
 msgstr ""
 
@@ -10924,7 +10932,7 @@ msgstr "鏡像 - 拾取軸 (MM)：選取作為鏡像軸的牆或軸網"
 msgid "Mirrored"
 msgstr "已鏡像"
 
-#: crates/ui-egui/src/curtain.rs:323
+#: crates/ui-egui/src/curtain.rs:359
 msgid "Mitre"
 msgstr ""
 
@@ -11220,7 +11228,7 @@ msgstr "修改 | 空心放樣融合"
 msgid "Modify | Walls > Edit Profile"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:970
+#: crates/ui-egui/src/curtain.rs:1013
 msgid "Module {} x {}, thickness {}"
 msgstr ""
 
@@ -11323,7 +11331,7 @@ msgstr ""
 msgid "Moving {} leaves this where it is: nothing the family sets places it."
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:313
+#: crates/ui-egui/src/curtain.rs:349
 msgid "Mullion Type"
 msgstr ""
 
@@ -11845,9 +11853,9 @@ msgid "Non-Normalized Curve Parameter"
 msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:271
-#: crates/ui-egui/src/curtain.rs:293
-#: crates/ui-egui/src/curtain.rs:376
-#: crates/ui-egui/src/curtain.rs:600
+#: crates/ui-egui/src/curtain.rs:329
+#: crates/ui-egui/src/curtain.rs:426
+#: crates/ui-egui/src/curtain.rs:650
 #: crates/ui-egui/src/dimtypes.rs:122
 #: crates/ui-egui/src/editor/pivot.rs:289
 #: crates/ui-egui/src/editor.rs:1228
@@ -12236,7 +12244,7 @@ msgstr ""
 msgid "Of"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:940
+#: crates/ui-egui/src/curtain.rs:990
 msgid "Of One Size, Runs Through"
 msgstr ""
 
@@ -12267,6 +12275,7 @@ msgstr "關閉：沒有智能體能連接到此視窗"
 
 #: crates/core/src/commands.rs:2591
 #: crates/core/src/schedule.rs:217
+#: crates/ui-egui/src/curtain.rs:385
 #: crates/ui-egui/src/editor/nested.rs:301
 #: crates/ui-egui/src/editor/sketch.rs:1631
 #: crates/ui-egui/src/linestyles/creator.rs:89
@@ -12788,8 +12797,8 @@ msgstr "面板"
 
 #: crates/core/src/commands.rs:1103
 #: crates/core/src/panel_schedule.rs:351
-#: crates/ui-egui/src/curtain.rs:183
-#: crates/ui-egui/src/curtain.rs:579
+#: crates/ui-egui/src/curtain.rs:219
+#: crates/ui-egui/src/curtain.rs:629
 #: crates/ui-egui/src/properties.rs:3535
 msgid "Panel"
 msgstr ""
@@ -12811,7 +12820,7 @@ msgstr ""
 msgid "Panel Schedules"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:297
+#: crates/ui-egui/src/curtain.rs:333
 msgid "Panel Type"
 msgstr ""
 
@@ -13022,7 +13031,7 @@ msgstr ""
 msgid "Pattern"
 msgstr "圖案"
 
-#: crates/ui-egui/src/curtain.rs:955
+#: crates/ui-egui/src/curtain.rs:1002
 msgid "Pattern Angle"
 msgstr ""
 
@@ -14992,7 +15001,7 @@ msgstr ""
 msgid "Remove Checked"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:351
+#: crates/ui-egui/src/curtain.rs:392
 msgid "Remove Column"
 msgstr ""
 
@@ -15024,7 +15033,7 @@ msgstr "移除樞軸"
 msgid "Remove Pivot: it stops turning and stays where it is drawn"
 msgstr "移除樞軸：它不再旋轉，停留在繪製的位置"
 
-#: crates/ui-egui/src/curtain.rs:351
+#: crates/ui-egui/src/curtain.rs:392
 msgid "Remove Row"
 msgstr ""
 
@@ -15052,8 +15061,8 @@ msgstr ""
 msgid "Remove last"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:1033
-#: crates/ui-egui/src/curtain.rs:1051
+#: crates/ui-egui/src/curtain.rs:1076
+#: crates/ui-egui/src/curtain.rs:1094
 msgid "Remove last interior grid"
 msgstr ""
 
@@ -15212,7 +15221,7 @@ msgstr "替換同名的導入圖案"
 msgid "Replace the set being edited with “{}”?"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:618
+#: crates/ui-egui/src/curtain.rs:668
 msgid "Replace with Wall"
 msgstr ""
 
@@ -15372,7 +15381,7 @@ msgstr ""
 msgid "Restart and install"
 msgstr "重啟並安裝"
 
-#: crates/ui-egui/src/curtain.rs:944
+#: crates/ui-egui/src/curtain.rs:994
 msgid "Restart pattern at levels crossing"
 msgstr ""
 
@@ -15804,20 +15813,16 @@ msgstr ""
 msgid "Rounded Walk Line"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:339
+#: crates/ui-egui/src/curtain.rs:375
 msgid "Row"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:339
+#: crates/ui-egui/src/curtain.rs:375
 msgid "Row Fit"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:339
+#: crates/ui-egui/src/curtain.rs:375
 msgid "Row Justification"
-msgstr ""
-
-#: crates/ui-egui/src/curtain.rs:953
-msgid "Row Offset"
 msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1158
@@ -16432,7 +16437,7 @@ msgstr "選擇填充圖案的線，然後按 Enter"
 msgid "Select its elements"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:215
+#: crates/ui-egui/src/curtain.rs:251
 msgid "Select members in the preview panel to edit them."
 msgstr ""
 
@@ -17133,7 +17138,7 @@ msgstr ""
 msgid "Slot {}"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:946
+#: crates/ui-egui/src/curtain.rs:996
 msgid "Smallest Panel"
 msgstr ""
 
@@ -17548,7 +17553,7 @@ msgstr "標準立面標高三角形"
 msgid "Standards Included in this Preset:"
 msgstr "此預設包含的標準:"
 
-#: crates/ui-egui/src/curtain.rs:366
+#: crates/ui-egui/src/curtain.rs:408
 #: crates/ui-egui/src/properties.rs:174
 #: crates/ui-egui/src/reinforce.rs:93
 #: crates/ui-egui/src/titleblocks.rs:291
@@ -18768,6 +18773,14 @@ msgstr ""
 #: crates/ui-egui/src/editor/sketch.rs:876
 msgid "The path can't be swept along: {}"
 msgstr "無法沿該路徑放樣：{}"
+
+#: crates/ui-egui/src/curtain.rs:419
+msgid "The pattern is laid from the wall's end; what's left over is at its start."
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:408
+msgid "The pattern is laid from the wall's start; what's left over is at its end."
+msgstr ""
 
 #: crates/ui-egui/src/objectstyles.rs:67
 msgid "The pen each category draws its lines in, seen and cut, in every plan and section. A view's Visibility/Graphics overrides them."
@@ -20378,22 +20391,22 @@ msgstr ""
 
 #: crates/core/src/alignment.rs:69
 #: crates/core/src/fills.rs:411
-#: crates/ui-egui/src/curtain.rs:184
+#: crates/ui-egui/src/curtain.rs:220
 #: crates/ui-egui/src/lib.rs:6986
 #: crates/ui-egui/src/materials.rs:49
 msgid "Vertical"
 msgstr "垂直線"
 
-#: crates/ui-egui/src/curtain.rs:839
-#: crates/ui-egui/src/curtain.rs:915
+#: crates/ui-egui/src/curtain.rs:889
+#: crates/ui-egui/src/curtain.rs:965
 msgid "Vertical Grid"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:580
+#: crates/ui-egui/src/curtain.rs:630
 msgid "Vertical Mullion"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:942
+#: crates/ui-egui/src/curtain.rs:992
 msgid "Vertical Mullions"
 msgstr ""
 
@@ -20970,6 +20983,10 @@ msgstr ""
 msgid "Whoever has a key of their own always uses it. Off, one who has none uses a key a guest lends"
 msgstr "有自己金鑰的人一律使用自己的。關閉後，沒有金鑰的人使用訪客借出的金鑰"
 
+#: crates/ui-egui/src/curtain.rs:412
+msgid "Whole modules are centred on the wall, and what's left over is shared equally between its two ends."
+msgstr ""
+
 #: crates/ui-egui/src/steel.rs:404
 #: crates/ui-egui/src/steel.rs:406
 msgid "Whole project"
@@ -21366,10 +21383,8 @@ msgstr "`{}` 不是有效的高度"
 #: crates/ui-egui/src/canvas.rs:5961
 #: crates/ui-egui/src/canvas.rs:6074
 #: crates/ui-egui/src/canvas.rs:6094
-#: crates/ui-egui/src/curtain.rs:141
-#: crates/ui-egui/src/curtain.rs:147
-#: crates/ui-egui/src/curtain.rs:148
-#: crates/ui-egui/src/curtain.rs:149
+#: crates/ui-egui/src/curtain.rs:171
+#: crates/ui-egui/src/curtain.rs:185
 #: crates/ui-egui/src/draw.rs:305
 #: crates/ui-egui/src/draw.rs:306
 #: crates/ui-egui/src/draw.rs:307
@@ -21434,7 +21449,7 @@ msgstr "`{}` 不是間距"
 
 #: crates/ui-egui/src/canvas.rs:4916
 #: crates/ui-egui/src/canvas.rs:5385
-#: crates/ui-egui/src/curtain.rs:151
+#: crates/ui-egui/src/curtain.rs:187
 #: crates/ui-egui/src/properties.rs:861
 #: crates/ui-egui/src/properties.rs:1581
 msgid "`{}` is not an angle"
@@ -21468,7 +21483,7 @@ msgstr "一個字段，例如類型或高度"
 msgid "a horizontal grid is placed in a section, an elevation or the 3D view"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:807
+#: crates/ui-egui/src/curtain.rs:857
 msgid "a horizontal grid moves in a section, an elevation or the 3D view"
 msgstr ""
 
@@ -21592,11 +21607,11 @@ msgstr ""
 msgid "click its line's end"
 msgstr "單擊其直線的終點"
 
-#: crates/ui-egui/src/curtain.rs:699
+#: crates/ui-egui/src/curtain.rs:749
 msgid "click on a grid line of the curtain wall"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:769
+#: crates/ui-egui/src/curtain.rs:819
 msgid "click on the curtain wall"
 msgstr ""
 
@@ -22945,7 +22960,7 @@ msgstr ""
 msgid "{} views and sheets, in one file"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:1029
+#: crates/ui-egui/src/curtain.rs:1072
 msgid "{} walls"
 msgstr ""
 
@@ -23152,7 +23167,7 @@ msgstr ""
 msgid "{}: `{}` isn't a number"
 msgstr "{}：`{}` 不是數字"
 
-#: crates/ui-egui/src/curtain.rs:591
+#: crates/ui-egui/src/curtain.rs:641
 msgid "{}: column {}, row {}"
 msgstr ""
 
@@ -23185,7 +23200,7 @@ msgstr ""
 msgid "{}: {}"
 msgstr "{}：{}"
 
-#: crates/ui-egui/src/curtain.rs:589
+#: crates/ui-egui/src/curtain.rs:639
 msgid "{}: {} along the grid"
 msgstr ""
 
@@ -24505,4 +24520,10 @@ msgstr "上"
 #~ msgstr "上行 {}"
 #: crates/ui-egui/src/dock.rs:930
 #~ msgid "Plugin panel"
+#~ msgstr ""
+#: crates/ui-egui/src/curtain.rs:954
+#~ msgid "Column Offset"
+#~ msgstr ""
+#: crates/ui-egui/src/curtain.rs:953
+#~ msgid "Row Offset"
 #~ msgstr ""

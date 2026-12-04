@@ -257,7 +257,7 @@ fn a_wall_in_a_cell_stays_where_the_profile_leaves_its_cell_whole() {
 
 #[test]
 fn a_shaped_wall_goes_through_a_file() {
-    let (mut s, id) = shaped(json!({"angle": 30, "row_offset": 250}), gable());
+    let (mut s, id) = shaped(json!({"angle": 30, "rows": {"segments": [1000, 1000], "offsets": [0, 250]}}), gable());
     run(&mut s, "curtain_part", json!({"wall": id, "part": "edge", "column": 0, "row": 2, "type": null}));
     let (back, left_out) = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
@@ -342,8 +342,8 @@ fn verticals(l: &Layout) -> Vec<(i64, f64)> {
 }
 
 #[test]
-fn a_row_offset_lays_a_brick_bond() {
-    let (s, id) = shaped(json!({"rows": {"segments": [500]}, "row_offset": 500}), Value::Null);
+fn rows_of_two_the_second_offset_half_a_module_lay_a_brick_bond() {
+    let (s, id) = shaped(json!({"rows": {"segments": [500, 500], "offsets": [0, 500]}}), Value::Null);
     let l = layout_of(&s, id);
     assert!(l.free);
     sound(&l);
@@ -361,8 +361,27 @@ fn a_row_offset_lays_a_brick_bond() {
 }
 
 #[test]
-fn a_column_offset_staggers_the_rows() {
-    let (s, id) = shaped(json!({"columns": {"segments": [500]}, "column_offset": 500}), Value::Null);
+fn each_row_of_the_pattern_has_its_own_offset() {
+    // Three rows to the module, offset 0, 250 and 600: no row's offset adds to the one below's.
+    let (s, id) = shaped(json!({"rows": {"segments": [500, 500, 500], "offsets": [0, 250, 600]}}), Value::Null);
+    let l = layout_of(&s, id);
+    sound(&l);
+    let v = verticals(&l);
+    let row = |r: i64| v.iter().filter(|x| x.0 == r).map(|x| x.1).collect::<Vec<_>>();
+    assert_eq!(row(0), vec![1000.0, 2000.0]);
+    assert_eq!(row(1), vec![250.0, 1250.0, 2250.0]);
+    assert_eq!(row(2), vec![600.0, 1600.0, 2600.0]);
+    assert_eq!(row(3), vec![1000.0, 2000.0], "the module again");
+    assert_eq!(row(4), vec![250.0, 1250.0, 2250.0]);
+    // An offset of every row the same is a pattern laid on from there, no stagger.
+    let (s, id) = shaped(json!({"rows": {"segments": [500], "offsets": [300]}}), Value::Null);
+    let v = verticals(&layout_of(&s, id));
+    assert!((0..6).all(|r| v.iter().filter(|x| x.0 == r).map(|x| x.1).collect::<Vec<_>>() == vec![300.0, 1300.0, 2300.0]), "{v:?}");
+}
+
+#[test]
+fn a_columns_offset_staggers_the_rows_in_it() {
+    let (s, id) = shaped(json!({"columns": {"segments": [500, 500], "offsets": [0, 500]}}), Value::Null);
     let l = layout_of(&s, id);
     sound(&l);
     // The horizontals' heights in the first two columns differ by the offset.
@@ -420,8 +439,12 @@ fn a_turned_or_staggered_pattern_refuses_what_it_cant_have_yet() {
     let turned = json!({"category": "wall", "name": "Turned", "curtain": {"columns": {"segments": [1000]}, "rows": {"segments": [1000]}, "angle": 30}});
     run(&mut s, "type", turned);
     assert!(fails(&mut s, "modify", json!({"id": id, "type": "Turned"})).contains("grids"));
-    let both = json!({"category": "wall", "name": "Both", "curtain": {"columns": {"segments": [1000]}, "rows": {"segments": [1000]}, "row_offset": 10, "column_offset": 10}});
+    let both = json!({"category": "wall", "name": "Both", "curtain": {"columns": {"segments": [1000], "offsets": [10]}, "rows": {"segments": [1000], "offsets": [10]}}});
     assert!(fails(&mut s, "type", both).contains("both"));
+    let more = json!({"category": "wall", "name": "More", "curtain": {"columns": {"segments": [1000]}, "rows": {"segments": [1000], "offsets": [0, 500]}}});
+    assert!(fails(&mut s, "type", more).contains("offsets for 1 segments"));
+    let wild = json!({"category": "wall", "name": "Wild", "curtain": {"columns": {"segments": [1000]}, "rows": {"segments": [1000], "offsets": [1e300]}}});
+    assert!(fails(&mut s, "type", wild).contains("offset"));
     let bad = json!({"category": "wall", "name": "Bad", "curtain": {"columns": {"segments": [1000]}, "rows": {"segments": [1000]}, "angle": 400}});
     assert!(fails(&mut s, "type", bad).contains("angle"));
     let (mut s, id) = shaped(json!({"angle": 30}), Value::Null);

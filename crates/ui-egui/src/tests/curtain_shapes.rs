@@ -104,23 +104,55 @@ fn tab_on_a_gables_slope_picks_its_border_mullion_and_properties_names_it() {
     assert!(!l.parts.iter().any(|p| p.address == Address::Edge { column: 0, row: 3 }));
 }
 
+/// Types `text` into the offset beside the `nth` segment of Edit Pattern, its columns' first, then its rows'.
+fn offset_into(h: &mut Harness<BimApp>, nth: usize, text: &str) {
+    let mut fields: Vec<egui::Rect> = h.get_all_by_role_and_label(egui::accesskit::Role::TextInput, "Offset").map(|n| n.rect()).collect();
+    fields.sort_by(|a, b| a.top().total_cmp(&b.top()));
+    let at = fields.get(nth).unwrap_or_else(|| panic!("no offset {nth} of {}", fields.len())).center();
+    click_at(h, at);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.event(egui::Event::Text(text.into()));
+    h.run();
+}
+
 #[test]
-fn edit_pattern_staggers_and_turns_the_pattern() {
+fn edit_pattern_offsets_each_row_and_turns_the_pattern() {
     let mut h = app(FACADE);
+    h.set_size(vec2(1600., 1000.));
     h.state_mut().open_curtain_editor("CW");
     h.run();
-    type_into(&mut h, "Row Offset", "500");
+    assert!(h.query_by_label("Row Offset").is_none() && h.query_by_label("Column Offset").is_none(), "no offset for the whole pattern");
+    // A second row, its columns half a module along: a brick bond.
+    press(&mut h, "Add Row");
+    offset_into(&mut h, 2, "500");
     type_into(&mut h, "Pattern Angle", "45");
     press(&mut h, "OK");
     let l = h.state().session.model.types.wall["CW"].curtain.clone().unwrap_or_else(|| panic!("no pattern"));
-    assert_eq!((l.row_offset, l.angle), (500.0, 45.0), "{}", h.state().status.text);
-    // Both ways at once is no grid: refused, and the dialog says so.
+    assert_eq!((l.rows.offsets.clone(), l.columns.offsets.clone(), l.angle), (vec![0.0, 500.0], vec![], 45.0), "{}", h.state().status.text);
+    // A column offset too is no grid: refused, and the dialog says so.
     h.state_mut().open_curtain_editor("CW");
     h.run();
-    type_into(&mut h, "Column Offset", "200");
+    offset_into(&mut h, 0, "200");
     press(&mut h, "OK");
     assert!(h.state().curtain_editor.is_some(), "it stays open");
-    assert_eq!(h.state().session.model.types.wall["CW"].curtain.as_ref().map(|l| l.column_offset), Some(0.0));
+    assert!(h.state().session.model.types.wall["CW"].curtain.as_ref().is_some_and(|l| l.columns.offsets.is_empty()));
+}
+
+#[test]
+fn edit_patterns_justification_says_what_centre_and_centre_line_each_do() {
+    for (justify, says) in [("centre", "Whole modules are centred"), ("centre-line", "A grid line stands at the middle")] {
+        let mut h =
+            app(&FACADE.replace(r#""columns":{"segments":[1000]}"#, &format!(r#""columns":{{"segments":[1000],"justify":"{justify}"}}"#)));
+        h.set_size(vec2(1600., 1000.));
+        h.state_mut().open_curtain_editor("CW");
+        h.run();
+        let at = h.get_by_label("Column Justification").rect().center();
+        h.hover_at(at);
+        for _ in 0..30 {
+            h.step();
+        }
+        assert!(h.query_by_label_contains(says).is_some(), "{justify}: its hover says {says:?}");
+    }
 }
 
 #[test]
@@ -197,7 +229,8 @@ fn curtain_shapes_in_three_looks() {
         h.set_size(vec2(1600., 1000.));
         h.state_mut().open_curtain_editor("CW");
         h.run();
-        type_into(&mut h, "Row Offset", "500");
+        press(&mut h, "Add Row");
+        offset_into(&mut h, 2, "500");
         save(&mut h, "edit-pattern");
         press(&mut h, "Cancel");
         let id = the_wall(&h);

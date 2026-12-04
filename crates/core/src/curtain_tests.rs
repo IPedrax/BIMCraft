@@ -188,7 +188,7 @@ fn lines(d: &curtain::Direction, length: f64) -> Vec<f64> {
 
 #[test]
 fn a_pattern_repeats_from_where_its_justified() {
-    let at = |justify| curtain::Direction { segments: vec![900.0, 650.0], fit: Fit::Flexible, justify };
+    let at = |justify| curtain::Direction { segments: vec![900.0, 650.0], fit: Fit::Flexible, justify, offsets: Vec::new() };
     assert_eq!(lines(&at(Justify::Start), 3000.0), [900.0, 1550.0, 2450.0]);
     assert_eq!(lines(&at(Justify::End), 3000.0), [800.0, 1450.0, 2350.0]);
     // Whole modules in the middle, what's over shared by the two ends.
@@ -1591,7 +1591,7 @@ fn a_section_and_an_elevation_hide_panels_and_mullions_apart() {
 
 #[test]
 fn fit_evenly_shares_the_length_among_whole_modules_in_their_proportions() {
-    let d = |segments: Vec<f64>, justify| curtain::Direction { segments, fit: Fit::Evenly, justify };
+    let d = |segments: Vec<f64>, justify| curtain::Direction { segments, fit: Fit::Evenly, justify, offsets: Vec::new() };
     // 4300 is nearest four modules of 1000: each takes 1075, and nothing is cut.
     let spans = curtain::divide(&d(vec![1000.0], Justify::Start), 4300.0);
     assert_eq!(

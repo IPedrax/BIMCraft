@@ -6,8 +6,9 @@
 //! triangle or whatever shape it leaves, drawn from its own face ([`super::Shape::face`]).
 //!
 //! A turned or staggered pattern is laid by [`free`]: its columns and rows in the pattern's own frame, turned `angle` degrees
-//! from the wall's run, each row's columns shifted `row_offset` mm on from the row below (a brick bond), or each column's rows
-//! `column_offset` mm up from the column before it. Turned 45° with square modules, its panels are diamonds.
+//! from the wall's run, the columns in each row shifted along by that row's segment's offset (rows of two, the second offset
+//! half a module, are a brick bond), or the rows in each column up by its column's. Turned 45° with square modules, its panels
+//! are diamonds.
 
 use std::collections::HashMap;
 
@@ -279,7 +280,7 @@ pub(crate) fn shifted(d: &Direction, from: f64, to: f64, shift: f64) -> Vec<Span
 /// row's columns.
 pub(crate) fn rows_and_columns(l: &CurtainLayout, lo: P2, hi: P2) -> (Vec<Span>, Vec<Vec<Span>>) {
     let rows = divide(&l.rows, hi.1 - lo.1).into_iter().map(|r| Span { from: r.from + lo.1, to: r.to + lo.1, ..r }).collect::<Vec<_>>();
-    let columns = rows.iter().map(|r| shifted(&l.columns, lo.0, hi.0, r.index as f64 * l.row_offset)).collect();
+    let columns = rows.iter().map(|r| shifted(&l.columns, lo.0, hi.0, l.rows.offset(r.seg))).collect();
     (rows, columns)
 }
 
@@ -293,7 +294,7 @@ pub(crate) fn free(
     width_of: &dyn Fn(&str) -> f64,
     edits: &HashMap<Address, Option<&str>>,
 ) -> (Vec<Span>, Vec<Vec<Span>>, Vec<Raw>, Vec<Address>) {
-    if l.column_offset != 0.0 && l.row_offset == 0.0 {
+    if l.columns.staggered() && !l.rows.staggered() {
         // Its columns staggered: its rows' way laid as columns, and turned back.
         let t = transposed(l);
         let theirs: HashMap<Address, Option<&str>> = edits.iter().map(|(a, v)| (swapped(*a), *v)).collect();
@@ -309,7 +310,7 @@ pub(crate) fn free(
         edits.get(&at).copied().unwrap_or(p.map(|x| x.type_name.as_str())).map(String::from)
     };
     // Which way runs through where they cross: the rows' when the columns are staggered, the columns' when the rows are.
-    let rows_win = l.column_offset == 0.0 && (l.row_offset != 0.0 || l.continuous != super::Continuous::Vertical);
+    let rows_win = !l.columns.staggered() && (l.rows.staggered() || l.continuous != super::Continuous::Vertical);
     // The horizontal mullions: along the line at each row's bottom but the first, in that row's columns.
     let mut along_rows: Vec<Vec<(f64, f64, f64)>> = vec![Vec::new(); rows.len()];
     for (j, r) in rows.iter().enumerate().skip(1) {
@@ -411,8 +412,6 @@ fn transposed(l: &CurtainLayout) -> CurtainLayout {
             super::Continuous::Vertical => super::Continuous::Horizontal,
             super::Continuous::Horizontal => super::Continuous::Vertical,
         },
-        row_offset: l.column_offset,
-        column_offset: 0.0,
         ..l.clone()
     }
 }

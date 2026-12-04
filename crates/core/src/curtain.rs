@@ -114,7 +114,7 @@ pub(crate) fn starter_types(m: &mut Model) {
     }
     corner_types(m);
     if !m.types.wall.contains_key(CURTAIN_WALL) {
-        let way = || Direction { segments: vec![1500.0], fit: Fit::Flexible, justify: Justify::Start };
+        let way = || Direction { segments: vec![1500.0], ..Default::default() };
         let l = CurtainLayout::uniform(
             way(),
             way(),
@@ -308,6 +308,22 @@ pub struct Direction {
     pub fit: Fit,
     #[serde(default)]
     pub justify: Justify,
+    /// How far what crosses each segment is shifted, mm, one for each segment (none past those given): a row's columns along
+    /// it, a column's rows up it. Rows of two segments, the second offset half a module, are a brick bond.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub offsets: Vec<f64>,
+}
+
+impl Direction {
+    /// How far what crosses segment `seg` is shifted, mm.
+    pub fn offset(&self, seg: usize) -> f64 {
+        self.offsets.get(seg).copied().unwrap_or(0.0)
+    }
+
+    /// Whether any of its segments shifts what crosses it.
+    pub fn staggered(&self) -> bool {
+        self.offsets.iter().any(|o| *o != 0.0)
+    }
 }
 
 /// The mullions round a curtain wall.
@@ -348,12 +364,6 @@ pub struct CurtainLayout {
     /// The rows start their pattern again at each level a wall passes, a grid line on the level.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub anchor_rows: bool,
-    /// How far each row's columns are shifted on from the row below's, mm: half a module is a brick bond.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub row_offset: f64,
-    /// How far each column's rows are shifted up from the column before's, mm.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub column_offset: f64,
     /// How far the whole pattern is turned from the wall's run, degrees, counter-clockwise on its face: 45 with square modules
     /// is diamonds.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -363,7 +373,7 @@ pub struct CurtainLayout {
 impl CurtainLayout {
     /// Whether it's laid turned or staggered ([`shaped::free`]): not in columns and rows square to the wall.
     pub fn is_free(&self) -> bool {
-        self.angle != 0.0 || self.row_offset != 0.0 || self.column_offset != 0.0
+        self.angle != 0.0 || self.rows.staggered() || self.columns.staggered()
     }
 }
 
@@ -2869,8 +2879,6 @@ impl CurtainLayout {
             min_panel: MIN_PANEL,
             corner: None,
             anchor_rows: false,
-            row_offset: 0.0,
-            column_offset: 0.0,
             angle: 0.0,
         }
     }
@@ -2879,7 +2887,7 @@ impl CurtainLayout {
 /// A pattern from a `type` command's params: as a project holds it, with `panel` and `mullion` to fill what it leaves out
 /// (the project's first unless they're given; null for none).
 pub(crate) fn from_params(m: &Model, v: &Value) -> Result<CurtainLayout, String> {
-    let mut o = v.as_object().cloned().ok_or("`curtain` is {columns: {segments, fit?, justify?}, rows: {…}, panel?, mullion?, panels?, vertical?, horizontal?, borders?, continuous?, min_panel?, corner?, anchor_rows?, row_offset?, column_offset?, angle?}")?;
+    let mut o = v.as_object().cloned().ok_or("`curtain` is {columns: {segments, fit?, justify?}, rows: {…}, panel?, mullion?, panels?, vertical?, horizontal?, borders?, continuous?, min_panel?, corner?, anchor_rows?, angle?}; each way also takes offsets?: [mm, …]")?;
     let name = |key: &str, category: &str, o: &mut serde_json::Map<String, Value>| match o.remove(key) {
         None => Ok(m.default_type(category).map(String::from)),
         Some(Value::Null) => Ok(None),
@@ -3134,21 +3142,28 @@ fn check_pattern(m: &Model, n: &str, l: &CurtainLayout) -> Result<(), String> {
     if !(l.angle.is_finite() && l.angle.abs() <= 180.0) {
         return Err(format!("{who}: angle {}°; a pattern turns from -180° to 180°", l.angle));
     }
-    for (what, v) in [("row_offset", l.row_offset), ("column_offset", l.column_offset)] {
-        if !(v.is_finite() && v.abs() <= MAX_COORD) {
-            return Err(format!("{who}: {what} {v} mm; it is at most {MAX_COORD} mm either way"));
+    for (what, d) in [("rows", &l.rows), ("columns", &l.columns)] {
+        if d.offsets.len() > d.segments.len() {
+            return Err(format!(
+                "{who}: its {what} have {} offsets for {} segments; give one for each segment at most",
+                d.offsets.len(),
+                d.segments.len()
+            ));
+        }
+        if let Some(v) = d.offsets.iter().find(|v| !(v.is_finite() && v.abs() <= MAX_COORD)) {
+            return Err(format!("{who}: an offset of its {what} is {v} mm; it is at most {MAX_COORD} mm either way"));
         }
     }
-    if l.row_offset != 0.0 && l.column_offset != 0.0 {
+    if l.rows.staggered() && l.columns.staggered() {
         return Err(format!(
-            "{who}: its rows and its columns can't both be offset, as no grid of panels is both; give one of row_offset and column_offset 0"
+            "{who}: its rows and its columns can't both be offset, as no grid of panels is both; give one way's offsets 0"
         ));
     }
     if !(l.min_panel.is_finite() && (0.0..=MAX_SIZE).contains(&l.min_panel)) {
         return Err(format!("{who}: min_panel {} mm; it is from 0 to {MAX_SIZE} mm", l.min_panel));
     }
     // Three whole modules each way hold every meeting of its segments with each other and the borders.
-    let whole = |d: &Direction| Direction { segments: d.segments.clone(), fit: d.fit, justify: Justify::Start };
+    let whole = |d: &Direction| Direction { segments: d.segments.clone(), fit: d.fit, justify: Justify::Start, offsets: Vec::new() };
     let (cs, rs) = (whole(&l.columns), whole(&l.rows));
     let (w, h) = (cs.segments.iter().sum::<f64>() * 3.0, rs.segments.iter().sum::<f64>() * 3.0);
     if build(m, l, &Edits::default(), divide(&cs, w), divide(&rs, h), w, h).too_small {
@@ -3230,7 +3245,7 @@ fn check_wall(m: &Model, id: u64, w: &Wall, l: &CurtainLayout) -> Result<(), Str
         let e = w.curtain.as_ref();
         if w.arc != 0.0 {
             return Err(format!(
-                "curtain wall {id}: a curved wall's pattern can't be turned or staggered (its type's angle, row_offset or column_offset); give it another type"
+                "curtain wall {id}: a curved wall's pattern can't be turned or staggered (its type's angle, or its rows' or columns' offsets); give it another type"
             ));
         }
         let what = if e.is_some_and(|e| !e.grids.is_empty()) {

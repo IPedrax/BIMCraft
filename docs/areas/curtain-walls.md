@@ -79,7 +79,9 @@ below, as it does at the wall's end. A level added within a wall renumbers the s
 until its row number comes back.
 
 `Justify` lays the pattern from the start, from the end, with whole modules centred (`Centre`) or with a grid line on the middle
-(`CentreLine`). What an end leaves over is the cut segment at that end.
+(`CentreLine`). What an end leaves over is the cut segment at that end. The two centres differ only where an odd number of whole
+modules fits: `Centre` puts a panel's middle on the wall's, `CentreLine` a grid line, the cut segments at the ends then unequal
+to a whole module's. Edit Pattern's justification says which does what on hover.
 
 ## Joins
 
@@ -205,7 +207,8 @@ be seen. Under the cursor, what Tab would go to next is marked in the darker blu
 - **Edit Profile** on one straight, upright curtain wall: its face sketched as a wall's is, with straight lines only, snapping to its
   grid lines too; Attach Top/Base and Angle From Vertical in Properties work as they do on a wall. Tab picks a border mullion of a
   shaped wall, which Properties names Border Mullion, column its ring and row its edge.
-- **Edit Pattern** (`crates/ui-egui/src/curtain.rs`): segments each way, fit, justification, borders, and one module to scale, on a
+- **Edit Pattern** (`crates/ui-egui/src/curtain.rs`): segments each way, each with its offset, fit, justification, borders, the
+  pattern's angle, and one module to scale (unshifted), on a
   sheet of the canvas's own ground with a short hint in it. Click a
   panel or a mullion, Shift to add to the selection, and pick its type, none or how it joins. Each piece is a widget named as tests
   and screen readers find it: `Panel B1`, `Vertical B1`, `Horizontal B1`.
@@ -280,13 +283,16 @@ cell is refused (`Model::check`) and cleared when the panel is replaced. A shape
 
 ## Staggered and turned
 
-A pattern's `row_offset` shifts each row's columns on by that much from the row below's: half a module is a brick bond.
-`column_offset` shifts each column's rows up from the one before's, laid by transposing the pattern (`shaped::transposed`); a
-pattern can't have both. `angle` (degrees, within ±180) turns the whole pattern about the wall's start and base: 45° of a square
+Each way's `offsets` (`Direction::offsets`, one for each of its segments, none past those given) shift what crosses that segment:
+a row's offset its columns along, a column's its rows up. An offset is the row's own, not added to the one below's, so the
+stagger repeats with the module: rows of two, the second offset half a module, are a brick bond; rows of three offset 0, a
+third and two thirds step. Columns' offsets are laid by transposing the pattern (`shaped::transposed`); a pattern can't have
+both ways offset. `angle` (degrees, within ±180) turns the whole pattern about the wall's start and base: 45° of a square
 module makes diamonds. Such a pattern (`CurtainLayout::is_free`) is laid in its own frame over the wall's region, turned back, and
 cut to the region with the same borders as a shaped wall (`free_layout`); each part's address is its place in the pattern's frame.
 A turned or staggered pattern can't be curved, and can't have grids added, segments removed or walls in its cells yet (`check`
-says so). On the desktop, Edit Pattern has Row Offset, Column Offset and Pattern Angle under Smallest Panel.
+says so). On the desktop, Edit Pattern has an Offset beside each column's and each row's size, and Pattern Angle under
+Smallest Panel.
 
 ## What it can't be yet
 

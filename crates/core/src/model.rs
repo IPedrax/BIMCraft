@@ -245,7 +245,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// And a ramp may be drawn along a line (`path`), sketched (`sketch`, its run lines styled `ramp run`) or `flipped`; a build that
 /// reads up to 20 would leave those out and lay it as one straight run. A file of 20 needs no step: it holds none.
 /// 21 also: a curtain wall may have a profile and be attached at its top or base, and a pattern may be turned (`angle`) or
-/// staggered (`row_offset`, `column_offset`); curtain walls are 21's, so a file of 20 holds none of them.
+/// staggered (its rows' or its columns' `offsets`); curtain walls are 21's, so a file of 20 holds none of them.
 pub const FORMAT: u32 = 21;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;

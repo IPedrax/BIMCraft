@@ -38,10 +38,10 @@ pub(crate) struct CurtainEditor {
     l: CurtainLayout,
     columns: Vec<String>,
     rows: Vec<String>,
+    /// How far each column's rows shift up and each row's columns shift along, as typed: one beside each segment.
+    column_offsets: Vec<String>,
+    row_offsets: Vec<String>,
     smallest: String,
-    /// How far each row's columns shift on from the row below's, and each column's rows up from the one before's, as typed.
-    row_offset: String,
-    column_offset: String,
     /// How far the whole pattern is turned, degrees, as typed.
     angle: String,
     selected: Vec<Piece>,
@@ -56,19 +56,44 @@ fn letter(i: usize) -> String {
 
 /// A combo box in a row of its own, named `label`: what was picked.
 fn row(ui: &mut Ui, label: &str, current: &str, options: &[String]) -> Option<String> {
+    hinted_row(ui, label, current, options, None)
+}
+
+/// [`row`], saying `hint` when hovered.
+fn hinted_row(ui: &mut Ui, label: &str, current: &str, options: &[String], hint: Option<&str>) -> Option<String> {
     ui.horizontal(|ui| {
         let name = ui.add_sized(vec2(130.0, 20.0), egui::Label::new(label));
-        crate::properties::combo(ui, (0, label), name.id, current, options)
+        let Some(h) = hint else { return crate::properties::combo(ui, (0, label), name.id, current, options) };
+        let name = name.on_hover_text(h);
+        // As `properties::combo`, the drop-down saying it too.
+        let mut picked = None;
+        let c = egui::ComboBox::from_id_salt((0, label)).selected_text(current).width(ui.available_width()).truncate().show_ui(ui, |ui| {
+            for o in options {
+                if ui.selectable_label(o == current, o).clicked() && o != current {
+                    picked = Some(o.clone());
+                }
+            }
+        });
+        c.response.labelled_by(name.id).on_hover_text(h);
+        picked
     })
     .inner
 }
 
 /// A row choosing one of `options`, each a value and its label.
 fn choice<T: Copy + PartialEq>(ui: &mut Ui, label: &str, value: &mut T, options: &[(T, &str)]) {
-    let labels: Vec<String> = options.iter().map(|(_, l)| t(l).to_string()).collect();
-    let now = options.iter().position(|(v, _)| v == value).and_then(|i| labels.get(i)).cloned().unwrap_or_default();
-    if let Some(picked) = row(ui, label, &now, &labels)
-        && let Some((v, _)) = labels.iter().position(|l| *l == picked).and_then(|i| options.get(i))
+    let plain: Vec<(T, &str, &str)> = options.iter().map(|(v, l)| (*v, *l, "")).collect();
+    hinted_choice(ui, label, value, &plain);
+}
+
+/// [`choice`] whose options each say what they do (`(value, label, hint)`): the chosen one's, on hovering the row.
+fn hinted_choice<T: Copy + PartialEq>(ui: &mut Ui, label: &str, value: &mut T, options: &[(T, &str, &str)]) {
+    let labels: Vec<String> = options.iter().map(|(_, l, _)| t(l).to_string()).collect();
+    let now = options.iter().position(|(v, ..)| v == value);
+    let current = now.and_then(|i| labels.get(i)).cloned().unwrap_or_default();
+    let hint = now.and_then(|i| options.get(i)).map(|(_, _, h)| *h).filter(|h| !h.is_empty()).map(t);
+    if let Some(picked) = hinted_row(ui, label, &current, &labels, hint)
+        && let Some((v, ..)) = labels.iter().position(|l| *l == picked).and_then(|i| options.get(i))
     {
         *value = *v;
     }
@@ -78,13 +103,14 @@ impl CurtainEditor {
     fn new(m: &Model, name: &str) -> Option<CurtainEditor> {
         let l = m.types.wall.get(name)?.curtain.clone()?;
         let typed = |d: &Direction| d.segments.iter().map(|s| m.field(*s)).collect::<Vec<_>>();
+        let offsets = |d: &Direction| (0..d.segments.len()).map(|i| m.field(d.offset(i))).collect::<Vec<_>>();
         Some(CurtainEditor {
             name: name.to_string(),
             columns: typed(&l.columns),
             rows: typed(&l.rows),
+            column_offsets: offsets(&l.columns),
+            row_offsets: offsets(&l.rows),
             smallest: m.field(l.min_panel),
-            row_offset: m.field(l.row_offset),
-            column_offset: m.field(l.column_offset),
             angle: format!("{}", l.angle),
             l,
             selected: Vec::new(),
@@ -96,6 +122,7 @@ impl CurtainEditor {
         let size = self.l.columns.segments.last().copied().unwrap_or(1000.0);
         self.l.columns.segments.push(size);
         self.columns.push(self.columns.last().cloned().unwrap_or_default());
+        self.column_offsets.push(self.column_offsets.last().cloned().unwrap_or_default());
         for row in &mut self.l.panels {
             row.push(row.last().cloned().flatten());
         }
@@ -108,6 +135,7 @@ impl CurtainEditor {
         let size = self.l.rows.segments.last().copied().unwrap_or(1000.0);
         self.l.rows.segments.push(size);
         self.rows.push(self.rows.last().cloned().unwrap_or_default());
+        self.row_offsets.push(self.row_offsets.last().cloned().unwrap_or_default());
         self.l.panels.push(self.l.panels.last().cloned().unwrap_or_default());
         self.l.vertical.push(self.l.vertical.last().cloned().unwrap_or_default());
         self.l.horizontal.push(self.l.horizontal.last().cloned().unwrap_or_default());
@@ -117,6 +145,7 @@ impl CurtainEditor {
         if self.l.columns.segments.len() > 1 {
             self.l.columns.segments.pop();
             self.columns.pop();
+            self.column_offsets.pop();
             self.l.panels.iter_mut().for_each(|r| drop(r.pop()));
             self.l.vertical.iter_mut().chain(self.l.horizontal.iter_mut()).for_each(|r| drop(r.pop()));
             self.selected.clear();
@@ -127,6 +156,7 @@ impl CurtainEditor {
         if self.l.rows.segments.len() > 1 {
             self.l.rows.segments.pop();
             self.rows.pop();
+            self.row_offsets.pop();
             self.l.panels.pop();
             self.l.vertical.pop();
             self.l.horizontal.pop();
@@ -144,9 +174,15 @@ impl CurtainEditor {
         };
         read(&self.columns, &mut self.l.columns.segments)?;
         read(&self.rows, &mut self.l.rows.segments)?;
+        // Offsets one for each segment, none kept when they're all 0.
+        let offsets = |typed: &[String]| -> Result<Vec<f64>, String> {
+            let mut out = vec![0.0; typed.len()];
+            read(typed, &mut out)?;
+            Ok(if out.iter().all(|o| *o == 0.0) { Vec::new() } else { out })
+        };
+        self.l.columns.offsets = offsets(&self.column_offsets)?;
+        self.l.rows.offsets = offsets(&self.row_offsets)?;
         self.l.min_panel = units.parse(&self.smallest).ok_or_else(|| tf("`{}` is not a length", &[&self.smallest]))?;
-        self.l.row_offset = units.parse(&self.row_offset).ok_or_else(|| tf("`{}` is not a length", &[&self.row_offset]))?;
-        self.l.column_offset = units.parse(&self.column_offset).ok_or_else(|| tf("`{}` is not a length", &[&self.column_offset]))?;
         self.l.angle =
             self.angle.trim().trim_end_matches('°').trim().parse::<f64>().map_err(|_| tf("`{}` is not an angle", &[&self.angle]))?;
         Ok(())
@@ -331,18 +367,27 @@ impl CurtainEditor {
         }
     }
 
-    /// A list of a way's segments, with its fit and justification.
-    fn way(ui: &mut Ui, columns: bool, d: &mut Direction, typed: &mut [String], units: Units) -> (bool, bool) {
+    /// A list of a way's segments, each with its offset (how far what crosses it is shifted), then its fit and justification.
+    fn way(ui: &mut Ui, columns: bool, d: &mut Direction, typed: &mut [String], offsets: &mut [String], units: Units) -> (bool, bool) {
         let (one, fit_label, justify_label) = if columns {
             (t("Column"), t("Column Fit"), t("Column Justification"))
         } else {
             (t("Row"), t("Row Fit"), t("Row Justification"))
         };
-        for (i, text) in typed.iter_mut().enumerate() {
+        // A column's rows go up by its offset, a row's columns along: rows of two, the second offset half a module, are a brick bond.
+        let shift = if columns {
+            t("How far the rows in this column are shifted up")
+        } else {
+            t("How far the columns in this row are shifted along")
+        };
+        for (i, (text, offset)) in typed.iter_mut().zip(offsets.iter_mut()).enumerate() {
             ui.horizontal(|ui| {
                 let id = if columns { letter(i) } else { (i + 1).to_string() };
-                let name = ui.add_sized(vec2(90.0, 20.0), egui::Label::new(format!("{one} {id}")));
-                ui.add(TextEdit::singleline(text).desired_width(90.0)).labelled_by(name.id);
+                let name = ui.add_sized(vec2(70.0, 20.0), egui::Label::new(format!("{one} {id}")));
+                ui.add(TextEdit::singleline(text).desired_width(60.0)).labelled_by(name.id);
+                ui.label(units.name());
+                let by = ui.label(t("Offset")).on_hover_text(shift);
+                ui.add(TextEdit::singleline(offset).desired_width(50.0)).labelled_by(by.id).on_hover_text(shift);
                 ui.label(units.name());
             });
         }
@@ -358,15 +403,24 @@ impl CurtainEditor {
             &mut d.fit,
             &[(Fit::Flexible, msg!("Last Grid Flexible")), (Fit::Fixed, msg!("Fixed Grid")), (Fit::Evenly, msg!("Fit Evenly"))],
         );
-        choice(
+        // Centre and Centre Line differ where an odd number of whole modules fits: a panel in the middle, or a grid line.
+        hinted_choice(
             ui,
             justify_label,
             &mut d.justify,
             &[
-                (Justify::Start, msg!("Start")),
-                (Justify::Centre, msg!("Centre")),
-                (Justify::CentreLine, msg!("Centre Line")),
-                (Justify::End, msg!("End")),
+                (Justify::Start, msg!("Start"), msg!("The pattern is laid from the wall's start; what's left over is at its end.")),
+                (
+                    Justify::Centre,
+                    msg!("Centre"),
+                    msg!("Whole modules are centred on the wall, and what's left over is shared equally between its two ends."),
+                ),
+                (
+                    Justify::CentreLine,
+                    msg!("Centre Line"),
+                    msg!("A grid line stands at the middle of the wall, and the pattern is laid either way from it."),
+                ),
+                (Justify::End, msg!("End"), msg!("The pattern is laid from the wall's end; what's left over is at its start.")),
             ],
         );
         (add, remove)
@@ -913,8 +967,8 @@ impl BimApp {
                     ui.vertical(|ui| {
                         ui.set_width(330.0);
                         ui.strong(t("Vertical Grid"));
-                        let (typed, dir) = (&mut d.columns, &mut d.l.columns);
-                        let (add, remove) = CurtainEditor::way(ui, true, dir, typed, model.units);
+                        let (typed, offsets, dir) = (&mut d.columns, &mut d.column_offsets, &mut d.l.columns);
+                        let (add, remove) = CurtainEditor::way(ui, true, dir, typed, offsets, model.units);
                         if add {
                             d.add_column();
                         }
@@ -923,8 +977,8 @@ impl BimApp {
                         }
                         ui.separator();
                         ui.strong(t("Horizontal Grid"));
-                        let (typed, dir) = (&mut d.rows, &mut d.l.rows);
-                        let (add, remove) = CurtainEditor::way(ui, false, dir, typed, model.units);
+                        let (typed, offsets, dir) = (&mut d.rows, &mut d.row_offsets, &mut d.l.rows);
+                        let (add, remove) = CurtainEditor::way(ui, false, dir, typed, offsets, model.units);
                         if add {
                             d.add_row();
                         }
@@ -947,19 +1001,12 @@ impl BimApp {
                             ui.add(TextEdit::singleline(&mut d.smallest).desired_width(90.0)).labelled_by(name.id);
                             ui.label(model.units.name());
                         });
-                        // Staggered and turned: a brick bond with a row offset of half a module, diamonds turned 45°.
-                        ui.separator();
-                        for (label, text, unit) in [
-                            (msg!("Row Offset"), &mut d.row_offset, model.units.name()),
-                            (msg!("Column Offset"), &mut d.column_offset, model.units.name()),
-                            (msg!("Pattern Angle"), &mut d.angle, "°"),
-                        ] {
-                            ui.horizontal(|ui| {
-                                let name = ui.add_sized(vec2(130.0, 20.0), egui::Label::new(t(label)));
-                                ui.add(TextEdit::singleline(text).desired_width(90.0)).labelled_by(name.id);
-                                ui.label(unit);
-                            });
-                        }
+                        // Turned: square modules at 45° are diamonds.
+                        ui.horizontal(|ui| {
+                            let name = ui.add_sized(vec2(130.0, 20.0), egui::Label::new(t("Pattern Angle")));
+                            ui.add(TextEdit::singleline(&mut d.angle).desired_width(90.0)).labelled_by(name.id);
+                            ui.label("°");
+                        });
                     });
                     ui.vertical(|ui| {
                         // What's typed shows as it's typed; what isn't a length yet waits, and OK says so.

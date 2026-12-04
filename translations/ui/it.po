@@ -337,6 +337,10 @@ msgstr "Una forma fatta di una mesh non ha facce che Allinea possa usare: scegli
 msgid "A form of a file's triangles has no tool that makes another."
 msgstr ""
 
+#: crates/ui-egui/src/curtain.rs:417
+msgid "A grid line stands at the middle of the wall, and the pattern is laid either way from it."
+msgstr ""
+
 #: crates/ui-egui/src/groups.rs:135
 msgid "A group holds model elements, or one view's detail lines, regions, notes and dimensions: not both, and nothing that is in a group already or that no group holds (levels, grids, views, tags, links). Which do you want to group?"
 msgstr "Un gruppo contiene elementi del modello, oppure linee di dettaglio, retini, note e quote di una vista: non entrambi, e niente che sia già in un gruppo o che nessun gruppo possa contenere (piani, griglie, viste, etichette, collegamenti). Cosa vuoi raggruppare?"
@@ -555,7 +559,7 @@ msgstr ""
 msgid "A wall has no core: the outline follows its finish face."
 msgstr "Un muro non ha nucleo: il contorno segue la sua faccia di finitura."
 
-#: crates/ui-egui/src/curtain.rs:595
+#: crates/ui-egui/src/curtain.rs:645
 msgid "A wall stands here: select it, or delete it to have the panel back."
 msgstr "Qui c'è un muro: selezionalo, o eliminalo per riavere il pannello."
 
@@ -744,7 +748,7 @@ msgstr "Aggiungi i parametri di progetto spuntati"
 msgid "Add Checked to Project"
 msgstr "Aggiungi gli spuntati al progetto"
 
-#: crates/ui-egui/src/curtain.rs:351
+#: crates/ui-egui/src/curtain.rs:392
 msgid "Add Column"
 msgstr "Aggiungi colonna"
 
@@ -768,11 +772,11 @@ msgstr "Aggiungi filtro"
 msgid "Add Folder"
 msgstr "Aggiungi cartella"
 
-#: crates/ui-egui/src/curtain.rs:740
+#: crates/ui-egui/src/curtain.rs:790
 msgid "Add Horizontal Grid"
 msgstr "Aggiungi linea di griglia orizzontale"
 
-#: crates/ui-egui/src/curtain.rs:738
+#: crates/ui-egui/src/curtain.rs:788
 msgid "Add Horizontal Grid: in a section, an elevation or the 3D view, hover over the curtain wall to see where, click to place it with its mullions. A grid added stays when the pattern changes"
 msgstr "Aggiungi linea di griglia orizzontale: in una sezione, un prospetto o nella vista 3D, passa con il puntatore sulla facciata continua per vedere dove, clicca per inserirla con i suoi montanti. Una linea aggiunta resta quando lo schema cambia"
 
@@ -833,7 +837,7 @@ msgstr "Aggiungi rettangolo"
 #: crates/ui-egui/src/codes/tree.rs:397
 #: crates/ui-egui/src/codes/tree.rs:749
 #: crates/ui-egui/src/codes.rs:827
-#: crates/ui-egui/src/curtain.rs:351
+#: crates/ui-egui/src/curtain.rs:392
 msgid "Add Row"
 msgstr "Aggiungi riga"
 
@@ -879,11 +883,11 @@ msgstr "Aggiungi vertice"
 msgid "Add Vertex: click a polyline or a spline where a vertex goes; a spline keeps its shape"
 msgstr "Aggiungi vertice: clicca una polilinea o una spline dove va un vertice; una spline mantiene la sua forma"
 
-#: crates/ui-egui/src/curtain.rs:734
+#: crates/ui-egui/src/curtain.rs:784
 msgid "Add Vertical Grid"
 msgstr "Aggiungi linea di griglia verticale"
 
-#: crates/ui-egui/src/curtain.rs:732
+#: crates/ui-egui/src/curtain.rs:782
 msgid "Add Vertical Grid: hover over the curtain wall to see where, click to place it with its mullions. A grid added stays when the pattern changes"
 msgstr "Aggiungi linea di griglia verticale: passa con il puntatore sulla facciata continua per vedere dove, clicca per inserirla con i suoi montanti. Una linea aggiunta resta quando lo schema cambia"
 
@@ -967,12 +971,12 @@ msgid "Add/Delete Vertex"
 msgstr "Aggiungi/elimina vertice"
 
 #: crates/core/src/commands.rs:767
-#: crates/ui-egui/src/curtain.rs:747
+#: crates/ui-egui/src/curtain.rs:797
 #: crates/ui-egui/src/lib.rs:2384
 msgid "Add/Remove Segments"
 msgstr "Aggiungi/rimuovi segmenti"
 
-#: crates/ui-egui/src/curtain.rs:744
+#: crates/ui-egui/src/curtain.rs:794
 msgid "Add/Remove Segments: in a section, an elevation or the 3D view, click a stretch of a grid line to take it off and merge the panels either side, or click where one was to put it back"
 msgstr "Aggiungi/rimuovi segmenti: in una sezione, un prospetto o nella vista 3D, clicca un tratto di una linea di griglia per toglierlo e unire i pannelli ai due lati, o clicca dove c'era per rimetterlo"
 
@@ -1649,7 +1653,7 @@ msgstr "Dimensione della punta"
 msgid "As a guest, lend my AI key to those without one:"
 msgstr "Come ospite, presta la mia chiave IA a chi non ne ha una:"
 
-#: crates/ui-egui/src/curtain.rs:617
+#: crates/ui-egui/src/curtain.rs:667
 msgid "As in the Pattern"
 msgstr "Come nello schema"
 
@@ -1797,7 +1801,7 @@ msgstr "I file allegati vanno a {} con il tuo messaggio."
 msgid "Author"
 msgstr "Autore"
 
-#: crates/ui-egui/src/curtain.rs:845
+#: crates/ui-egui/src/curtain.rs:895
 #: crates/ui-egui/src/export/mod.rs:810
 #: crates/ui-egui/src/lib.rs:6983
 msgid "Auto"
@@ -1947,7 +1951,7 @@ msgstr "SOTTO"
 msgid "Back"
 msgstr "Indietro"
 
-#: crates/ui-egui/src/curtain.rs:846
+#: crates/ui-egui/src/curtain.rs:896
 msgid "Back to Auto"
 msgstr "Torna ad automatico"
 
@@ -2176,11 +2180,11 @@ msgstr "Grassetto"
 msgid "Bold (Ctrl+B)"
 msgstr "Grassetto (Ctrl+B)"
 
-#: crates/ui-egui/src/curtain.rs:382
+#: crates/ui-egui/src/curtain.rs:432
 msgid "Border Bottom"
 msgstr "Bordo inferiore"
 
-#: crates/ui-egui/src/curtain.rs:380
+#: crates/ui-egui/src/curtain.rs:430
 msgid "Border Left"
 msgstr "Bordo sinistro"
 
@@ -2188,19 +2192,19 @@ msgstr "Bordo sinistro"
 msgid "Border Line Weight"
 msgstr "Spessore linea del bordo"
 
-#: crates/ui-egui/src/curtain.rs:584
+#: crates/ui-egui/src/curtain.rs:634
 msgid "Border Mullion"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:381
+#: crates/ui-egui/src/curtain.rs:431
 msgid "Border Right"
 msgstr "Bordo destro"
 
-#: crates/ui-egui/src/curtain.rs:383
+#: crates/ui-egui/src/curtain.rs:433
 msgid "Border Top"
 msgstr "Bordo superiore"
 
-#: crates/ui-egui/src/curtain.rs:935
+#: crates/ui-egui/src/curtain.rs:985
 msgid "Borders"
 msgstr "Bordi"
 
@@ -2377,7 +2381,7 @@ msgstr "Predefinito"
 msgid "Built-in presets cannot be renamed or deleted"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:323
+#: crates/ui-egui/src/curtain.rs:359
 msgid "Butt"
 msgstr "Di testa"
 
@@ -2819,14 +2823,14 @@ msgid "Centimetres"
 msgstr "Centimetri"
 
 #: crates/core/src/lines.rs:182
-#: crates/ui-egui/src/curtain.rs:367
+#: crates/ui-egui/src/curtain.rs:411
 #: crates/ui-egui/src/editor.rs:1171
 #: crates/ui-egui/src/editor.rs:1205
 #: crates/ui-egui/src/export/mod.rs:985
 msgid "Centre"
 msgstr "Centro"
 
-#: crates/ui-egui/src/curtain.rs:368
+#: crates/ui-egui/src/curtain.rs:416
 msgid "Centre Line"
 msgstr "Asse"
 
@@ -3226,7 +3230,7 @@ msgstr ""
 msgid "Click a painted face to take its paint off."
 msgstr "Clicca una faccia dipinta per togliere il materiale."
 
-#: crates/ui-egui/src/curtain.rs:973
+#: crates/ui-egui/src/curtain.rs:1016
 msgid "Click a panel or a mullion to set its type; Shift adds to the selection."
 msgstr "Clicca un pannello o un montante per impostarne il tipo; Shift aggiunge alla selezione."
 
@@ -4144,7 +4148,7 @@ msgid "Colour on plans"
 msgstr "Colore nelle piante"
 
 #: crates/core/src/commands.rs:1178
-#: crates/ui-egui/src/curtain.rs:337
+#: crates/ui-egui/src/curtain.rs:373
 #: crates/ui-egui/src/steel.rs:283
 msgid "Column"
 msgstr "Pilastro"
@@ -4153,17 +4157,13 @@ msgstr "Pilastro"
 msgid "Column (CL): click where it stands"
 msgstr "Pilastro (CL): clicca dove si trova"
 
-#: crates/ui-egui/src/curtain.rs:337
+#: crates/ui-egui/src/curtain.rs:373
 msgid "Column Fit"
 msgstr "Adattamento delle colonne"
 
-#: crates/ui-egui/src/curtain.rs:337
+#: crates/ui-egui/src/curtain.rs:373
 msgid "Column Justification"
 msgstr "Giustificazione delle colonne"
-
-#: crates/ui-egui/src/curtain.rs:954
-msgid "Column Offset"
-msgstr ""
 
 #: crates/ui-egui/src/publisher.rs:859
 msgid "Combine into one file"
@@ -4663,8 +4663,8 @@ msgid "Corner"
 msgstr ""
 
 #: crates/ui-egui/src/browser.rs:762
-#: crates/ui-egui/src/curtain.rs:394
-#: crates/ui-egui/src/curtain.rs:582
+#: crates/ui-egui/src/curtain.rs:444
+#: crates/ui-egui/src/curtain.rs:632
 msgid "Corner Mullion"
 msgstr "Montante d'angolo"
 
@@ -4986,7 +4986,7 @@ msgid "Current view only"
 msgstr "Solo vista corrente"
 
 #: crates/core/src/commands.rs:757
-#: crates/ui-egui/src/curtain.rs:730
+#: crates/ui-egui/src/curtain.rs:780
 msgid "Curtain Grid"
 msgstr "Griglia della facciata"
 
@@ -5002,7 +5002,7 @@ msgstr "Parte della facciata"
 msgid "Curtain Parts"
 msgstr "Parti della facciata"
 
-#: crates/ui-egui/src/curtain.rs:1026
+#: crates/ui-egui/src/curtain.rs:1069
 #: crates/ui-egui/src/lib.rs:1863
 msgid "Curtain Wall"
 msgstr "Facciata continua"
@@ -6190,7 +6190,7 @@ msgstr "Canale"
 msgid "Ducts and Piping"
 msgstr "Canali e tubazioni"
 
-#: crates/core/src/curtain.rs:779
+#: crates/core/src/curtain.rs:789
 msgid "Due to the defined wall length the last grid segment draws a malformed panel"
 msgstr "Con la lunghezza del muro definita, l'ultimo segmento della griglia disegna un pannello deformato"
 
@@ -6439,7 +6439,7 @@ msgstr "Modifica opzione: i nuovi elementi si creano in questa opzione, e la vis
 msgid "Edit Parameter"
 msgstr "Modifica parametro"
 
-#: crates/ui-egui/src/curtain.rs:910
+#: crates/ui-egui/src/curtain.rs:960
 msgid "Edit Pattern"
 msgstr "Modifica schema"
 
@@ -6730,7 +6730,7 @@ msgstr "Attiva"
 msgid "Enable Cutting in Views"
 msgstr "Abilita taglio nelle viste"
 
-#: crates/ui-egui/src/curtain.rs:369
+#: crates/ui-egui/src/curtain.rs:419
 #: crates/ui-egui/src/properties.rs:175
 #: crates/ui-egui/src/reinforce.rs:93
 #: crates/ui-egui/src/titleblocks.rs:291
@@ -7577,7 +7577,7 @@ msgstr "Primo estremo"
 msgid "Fit"
 msgstr "Adatta"
 
-#: crates/ui-egui/src/curtain.rs:359
+#: crates/ui-egui/src/curtain.rs:400
 msgid "Fit Evenly"
 msgstr "Distribuisci in modo uniforme"
 
@@ -7589,7 +7589,7 @@ msgstr "Adatta alla pagina"
 msgid "Fixed"
 msgstr "Fisso"
 
-#: crates/ui-egui/src/curtain.rs:359
+#: crates/ui-egui/src/curtain.rs:400
 msgid "Fixed Grid"
 msgstr "Griglia fissa"
 
@@ -8238,7 +8238,7 @@ msgstr "Griglia - ISO 128"
 msgid "Grid - ISO Dash Dot"
 msgstr "Griglia - punto e linea ISO"
 
-#: crates/ui-egui/src/curtain.rs:845
+#: crates/ui-egui/src/curtain.rs:895
 msgid "Grid Kind: {}"
 msgstr "Tipo di griglia: {}"
 
@@ -8542,22 +8542,22 @@ msgstr "Uncino"
 
 #: crates/core/src/alignment.rs:70
 #: crates/core/src/fills.rs:410
-#: crates/ui-egui/src/curtain.rs:185
+#: crates/ui-egui/src/curtain.rs:221
 #: crates/ui-egui/src/lib.rs:6985
 #: crates/ui-egui/src/materials.rs:48
 msgid "Horizontal"
 msgstr "Orizzontale"
 
-#: crates/ui-egui/src/curtain.rs:839
-#: crates/ui-egui/src/curtain.rs:925
+#: crates/ui-egui/src/curtain.rs:889
+#: crates/ui-egui/src/curtain.rs:975
 msgid "Horizontal Grid"
 msgstr "Linea di griglia orizzontale"
 
-#: crates/ui-egui/src/curtain.rs:581
+#: crates/ui-egui/src/curtain.rs:631
 msgid "Horizontal Mullion"
 msgstr "Traverso"
 
-#: crates/ui-egui/src/curtain.rs:942
+#: crates/ui-egui/src/curtain.rs:992
 msgid "Horizontal Mullions"
 msgstr "Traversi"
 
@@ -8622,6 +8622,14 @@ msgstr "Quanto ogni alzata è inclinata indietro rispetto al bordo anteriore del
 #: crates/ui-egui/src/stairtype.rs:314
 msgid "How far each tread reaches out over the riser below it."
 msgstr "Quanto ogni pedata sporge oltre l'alzata sotto."
+
+#: crates/ui-egui/src/curtain.rs:378
+msgid "How far the columns in this row are shifted along"
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:378
+msgid "How far the rows in this column are shifted up"
+msgstr ""
 
 #: crates/ui-egui/src/stairtype.rs:354
 msgid "How far the tread finish stands out past an open side."
@@ -8723,7 +8731,7 @@ msgstr "La larghezza di questa rampa o pianerottolo; vuoto per la stessa larghez
 msgid "Hydrants and Hose Reels"
 msgstr "Idranti e naspi"
 
-#: crates/ui-egui/src/curtain.rs:1034
+#: crates/ui-egui/src/curtain.rs:1077
 msgid "I will fix it myself"
 msgstr "Lo sistemo io"
 
@@ -9358,7 +9366,7 @@ msgid "Jog"
 msgstr "Piega a baionetta"
 
 #: crates/ui-egui/src/cowork.rs:673
-#: crates/ui-egui/src/curtain.rs:323
+#: crates/ui-egui/src/curtain.rs:359
 msgid "Join"
 msgstr "Unisciti"
 
@@ -9578,7 +9586,7 @@ msgstr "Lingua"
 msgid "Lap at Supports"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:359
+#: crates/ui-egui/src/curtain.rs:400
 msgid "Last Grid Flexible"
 msgstr "Ultima griglia flessibile"
 
@@ -10434,7 +10442,7 @@ msgstr "Crea motivo di retino"
 msgid "Make Host"
 msgstr "Rendi host"
 
-#: crates/ui-egui/src/curtain.rs:846
+#: crates/ui-egui/src/curtain.rs:896
 msgid "Make Manual"
 msgstr "Rendi manuale"
 
@@ -10510,7 +10518,7 @@ msgstr ""
 msgid "Manage Presets…"
 msgstr "Gestisci configurazioni…"
 
-#: crates/ui-egui/src/curtain.rs:845
+#: crates/ui-egui/src/curtain.rs:895
 msgid "Manual"
 msgstr "Manuale"
 
@@ -10924,7 +10932,7 @@ msgstr "Specchia, asse scelto (MM): scegli un muro o una griglia come asse"
 msgid "Mirrored"
 msgstr "Specchiato"
 
-#: crates/ui-egui/src/curtain.rs:323
+#: crates/ui-egui/src/curtain.rs:359
 msgid "Mitre"
 msgstr "A quartabuono"
 
@@ -11220,7 +11228,7 @@ msgstr "Modifica | Unione su percorso vuota"
 msgid "Modify | Walls > Edit Profile"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:970
+#: crates/ui-egui/src/curtain.rs:1013
 msgid "Module {} x {}, thickness {}"
 msgstr "Modulo {} x {}, spessore {}"
 
@@ -11323,7 +11331,7 @@ msgstr ""
 msgid "Moving {} leaves this where it is: nothing the family sets places it."
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:313
+#: crates/ui-egui/src/curtain.rs:349
 msgid "Mullion Type"
 msgstr "Tipo di montante"
 
@@ -11845,9 +11853,9 @@ msgid "Non-Normalized Curve Parameter"
 msgstr "Parametro di curva non normalizzato"
 
 #: crates/ui-egui/src/adaptive_editor.rs:271
-#: crates/ui-egui/src/curtain.rs:293
-#: crates/ui-egui/src/curtain.rs:376
-#: crates/ui-egui/src/curtain.rs:600
+#: crates/ui-egui/src/curtain.rs:329
+#: crates/ui-egui/src/curtain.rs:426
+#: crates/ui-egui/src/curtain.rs:650
 #: crates/ui-egui/src/dimtypes.rs:122
 #: crates/ui-egui/src/editor/pivot.rs:289
 #: crates/ui-egui/src/editor.rs:1228
@@ -12236,7 +12244,7 @@ msgstr "Densità di affollamento, larghezze delle uscite, lunghezze dei percorsi
 msgid "Of"
 msgstr "Di"
 
-#: crates/ui-egui/src/curtain.rs:940
+#: crates/ui-egui/src/curtain.rs:990
 msgid "Of One Size, Runs Through"
 msgstr "Di una sola misura, passante"
 
@@ -12267,6 +12275,7 @@ msgstr "Disattivato: nessun agente può raggiungere questa finestra"
 
 #: crates/core/src/commands.rs:2591
 #: crates/core/src/schedule.rs:217
+#: crates/ui-egui/src/curtain.rs:385
 #: crates/ui-egui/src/editor/nested.rs:301
 #: crates/ui-egui/src/editor/sketch.rs:1631
 #: crates/ui-egui/src/linestyles/creator.rs:89
@@ -12788,8 +12797,8 @@ msgstr "Palette"
 
 #: crates/core/src/commands.rs:1103
 #: crates/core/src/panel_schedule.rs:351
-#: crates/ui-egui/src/curtain.rs:183
-#: crates/ui-egui/src/curtain.rs:579
+#: crates/ui-egui/src/curtain.rs:219
+#: crates/ui-egui/src/curtain.rs:629
 #: crates/ui-egui/src/properties.rs:3535
 msgid "Panel"
 msgstr "Quadro"
@@ -12811,7 +12820,7 @@ msgstr "Schema del quadro: {}"
 msgid "Panel Schedules"
 msgstr "Schemi dei quadri"
 
-#: crates/ui-egui/src/curtain.rs:297
+#: crates/ui-egui/src/curtain.rs:333
 msgid "Panel Type"
 msgstr "Tipo di pannello"
 
@@ -13022,7 +13031,7 @@ msgstr "Percorso di Python"
 msgid "Pattern"
 msgstr "Motivo"
 
-#: crates/ui-egui/src/curtain.rs:955
+#: crates/ui-egui/src/curtain.rs:1002
 msgid "Pattern Angle"
 msgstr ""
 
@@ -14992,7 +15001,7 @@ msgstr "Rimuovi pulsante"
 msgid "Remove Checked"
 msgstr "Rimuovi gli spuntati"
 
-#: crates/ui-egui/src/curtain.rs:351
+#: crates/ui-egui/src/curtain.rs:392
 msgid "Remove Column"
 msgstr "Rimuovi colonna"
 
@@ -15024,7 +15033,7 @@ msgstr "Rimuovi punto di rotazione"
 msgid "Remove Pivot: it stops turning and stays where it is drawn"
 msgstr "Rimuovi punto di rotazione: smette di ruotare e resta dove è disegnato"
 
-#: crates/ui-egui/src/curtain.rs:351
+#: crates/ui-egui/src/curtain.rs:392
 msgid "Remove Row"
 msgstr "Rimuovi riga"
 
@@ -15052,8 +15061,8 @@ msgstr "Togli dal messaggio"
 msgid "Remove last"
 msgstr "Rimuovi l'ultimo"
 
-#: crates/ui-egui/src/curtain.rs:1033
-#: crates/ui-egui/src/curtain.rs:1051
+#: crates/ui-egui/src/curtain.rs:1076
+#: crates/ui-egui/src/curtain.rs:1094
 msgid "Remove last interior grid"
 msgstr "Rimuovi l'ultima griglia interna"
 
@@ -15212,7 +15221,7 @@ msgstr "Sostituisci gli importati con lo stesso nome"
 msgid "Replace the set being edited with “{}”?"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:618
+#: crates/ui-egui/src/curtain.rs:668
 msgid "Replace with Wall"
 msgstr "Sostituisci con un muro"
 
@@ -15372,7 +15381,7 @@ msgstr "Risolvi conflitto di gruppo"
 msgid "Restart and install"
 msgstr "Riavvia e installa"
 
-#: crates/ui-egui/src/curtain.rs:944
+#: crates/ui-egui/src/curtain.rs:994
 msgid "Restart pattern at levels crossing"
 msgstr "Ricomincia lo schema dove attraversa i piani"
 
@@ -15804,21 +15813,17 @@ msgstr ""
 msgid "Rounded Walk Line"
 msgstr "Linea di percorrenza arrotondata"
 
-#: crates/ui-egui/src/curtain.rs:339
+#: crates/ui-egui/src/curtain.rs:375
 msgid "Row"
 msgstr "Riga"
 
-#: crates/ui-egui/src/curtain.rs:339
+#: crates/ui-egui/src/curtain.rs:375
 msgid "Row Fit"
 msgstr "Adattamento delle righe"
 
-#: crates/ui-egui/src/curtain.rs:339
+#: crates/ui-egui/src/curtain.rs:375
 msgid "Row Justification"
 msgstr "Giustificazione delle righe"
-
-#: crates/ui-egui/src/curtain.rs:953
-msgid "Row Offset"
-msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1158
 msgid "Rule"
@@ -16432,7 +16437,7 @@ msgstr "Seleziona le linee del motivo di retino, poi premi Invio"
 msgid "Select its elements"
 msgstr "Seleziona i suoi elementi"
 
-#: crates/ui-egui/src/curtain.rs:215
+#: crates/ui-egui/src/curtain.rs:251
 msgid "Select members in the preview panel to edit them."
 msgstr "Seleziona i membri nel pannello di anteprima per modificarli."
 
@@ -17133,7 +17138,7 @@ msgstr "Posizione"
 msgid "Slot {}"
 msgstr "Posizione {}"
 
-#: crates/ui-egui/src/curtain.rs:946
+#: crates/ui-egui/src/curtain.rs:996
 msgid "Smallest Panel"
 msgstr "Pannello più piccolo"
 
@@ -17548,7 +17553,7 @@ msgstr "Triangolo standard del simbolo di quota"
 msgid "Standards Included in this Preset:"
 msgstr "Norme incluse in questa preimpostazione:"
 
-#: crates/ui-egui/src/curtain.rs:366
+#: crates/ui-egui/src/curtain.rs:408
 #: crates/ui-egui/src/properties.rs:174
 #: crates/ui-egui/src/reinforce.rs:93
 #: crates/ui-egui/src/titleblocks.rs:291
@@ -18768,6 +18773,14 @@ msgstr ""
 #: crates/ui-egui/src/editor/sketch.rs:876
 msgid "The path can't be swept along: {}"
 msgstr "Il percorso non può essere seguito: {}"
+
+#: crates/ui-egui/src/curtain.rs:419
+msgid "The pattern is laid from the wall's end; what's left over is at its start."
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:408
+msgid "The pattern is laid from the wall's start; what's left over is at its end."
+msgstr ""
 
 #: crates/ui-egui/src/objectstyles.rs:67
 msgid "The pen each category draws its lines in, seen and cut, in every plan and section. A view's Visibility/Graphics overrides them."
@@ -20378,22 +20391,22 @@ msgstr ""
 
 #: crates/core/src/alignment.rs:69
 #: crates/core/src/fills.rs:411
-#: crates/ui-egui/src/curtain.rs:184
+#: crates/ui-egui/src/curtain.rs:220
 #: crates/ui-egui/src/lib.rs:6986
 #: crates/ui-egui/src/materials.rs:49
 msgid "Vertical"
 msgstr "Verticale"
 
-#: crates/ui-egui/src/curtain.rs:839
-#: crates/ui-egui/src/curtain.rs:915
+#: crates/ui-egui/src/curtain.rs:889
+#: crates/ui-egui/src/curtain.rs:965
 msgid "Vertical Grid"
 msgstr "Linea di griglia verticale"
 
-#: crates/ui-egui/src/curtain.rs:580
+#: crates/ui-egui/src/curtain.rs:630
 msgid "Vertical Mullion"
 msgstr "Montante"
 
-#: crates/ui-egui/src/curtain.rs:942
+#: crates/ui-egui/src/curtain.rs:992
 msgid "Vertical Mullions"
 msgstr "Montanti"
 
@@ -20970,6 +20983,10 @@ msgstr "Quali circuiti richiedono un interruttore differenziale ad alta sensibil
 msgid "Whoever has a key of their own always uses it. Off, one who has none uses a key a guest lends"
 msgstr "Chi ha una chiave propria la usa sempre. Disattivato, chi non ne ha usa la chiave prestata da un ospite"
 
+#: crates/ui-egui/src/curtain.rs:412
+msgid "Whole modules are centred on the wall, and what's left over is shared equally between its two ends."
+msgstr ""
+
 #: crates/ui-egui/src/steel.rs:404
 #: crates/ui-egui/src/steel.rs:406
 msgid "Whole project"
@@ -21366,10 +21383,8 @@ msgstr "`{}` non è un'altezza"
 #: crates/ui-egui/src/canvas.rs:5961
 #: crates/ui-egui/src/canvas.rs:6074
 #: crates/ui-egui/src/canvas.rs:6094
-#: crates/ui-egui/src/curtain.rs:141
-#: crates/ui-egui/src/curtain.rs:147
-#: crates/ui-egui/src/curtain.rs:148
-#: crates/ui-egui/src/curtain.rs:149
+#: crates/ui-egui/src/curtain.rs:171
+#: crates/ui-egui/src/curtain.rs:185
 #: crates/ui-egui/src/draw.rs:305
 #: crates/ui-egui/src/draw.rs:306
 #: crates/ui-egui/src/draw.rs:307
@@ -21434,7 +21449,7 @@ msgstr "`{}` non è un interasse"
 
 #: crates/ui-egui/src/canvas.rs:4916
 #: crates/ui-egui/src/canvas.rs:5385
-#: crates/ui-egui/src/curtain.rs:151
+#: crates/ui-egui/src/curtain.rs:187
 #: crates/ui-egui/src/properties.rs:861
 #: crates/ui-egui/src/properties.rs:1581
 msgid "`{}` is not an angle"
@@ -21468,7 +21483,7 @@ msgstr "un campo, come Tipo o Altezza"
 msgid "a horizontal grid is placed in a section, an elevation or the 3D view"
 msgstr "una linea di griglia orizzontale si inserisce in una sezione, in un prospetto o nella vista 3D"
 
-#: crates/ui-egui/src/curtain.rs:807
+#: crates/ui-egui/src/curtain.rs:857
 msgid "a horizontal grid moves in a section, an elevation or the 3D view"
 msgstr "una linea di griglia orizzontale si sposta in una sezione, in un prospetto o nella vista 3D"
 
@@ -21592,11 +21607,11 @@ msgstr "clicca la linea di un piano in una sezione o in un prospetto"
 msgid "click its line's end"
 msgstr "clicca la fine della sua linea"
 
-#: crates/ui-egui/src/curtain.rs:699
+#: crates/ui-egui/src/curtain.rs:749
 msgid "click on a grid line of the curtain wall"
 msgstr "clicca una linea di griglia della facciata continua"
 
-#: crates/ui-egui/src/curtain.rs:769
+#: crates/ui-egui/src/curtain.rs:819
 msgid "click on the curtain wall"
 msgstr "clicca sulla facciata continua"
 
@@ -22945,7 +22960,7 @@ msgstr "{} viste e layout, un file ciascuno"
 msgid "{} views and sheets, in one file"
 msgstr "{} viste e layout, in un solo file"
 
-#: crates/ui-egui/src/curtain.rs:1029
+#: crates/ui-egui/src/curtain.rs:1072
 msgid "{} walls"
 msgstr "{} muri"
 
@@ -23152,7 +23167,7 @@ msgstr "{}: `{}` non è un numero intero"
 msgid "{}: `{}` isn't a number"
 msgstr "{}: `{}` non è un numero"
 
-#: crates/ui-egui/src/curtain.rs:591
+#: crates/ui-egui/src/curtain.rs:641
 msgid "{}: column {}, row {}"
 msgstr "{}: colonna {}, riga {}"
 
@@ -23185,7 +23200,7 @@ msgstr "{}: valido"
 msgid "{}: {}"
 msgstr "{}: {}"
 
-#: crates/ui-egui/src/curtain.rs:589
+#: crates/ui-egui/src/curtain.rs:639
 msgid "{}: {} along the grid"
 msgstr "{}: {} lungo la griglia"
 
@@ -24505,4 +24520,10 @@ msgstr "Sopra"
 #~ msgstr "{} su"
 #: crates/ui-egui/src/dock.rs:930
 #~ msgid "Plugin panel"
+#~ msgstr ""
+#: crates/ui-egui/src/curtain.rs:954
+#~ msgid "Column Offset"
+#~ msgstr ""
+#: crates/ui-egui/src/curtain.rs:953
+#~ msgid "Row Offset"
 #~ msgstr ""
