@@ -140,6 +140,7 @@ impl Segment {
     }
 }
 
+pub mod make;
 mod pattern;
 
 /// A line style: the pen it draws in, its colour, and its pattern by name (none, solid).
