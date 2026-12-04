@@ -484,7 +484,7 @@ or to any MCP client's configuration:
 | `query_elements {category?, level?, field?, value?, host?, room?}` | Elements with derived values: wall length and height, room area, door position; a field's value finds what holds it, `host` the elements hosted in one, `room` the components standing in one |
 | `schedule {name?, category?, fields?, filters?, sort?, grouped?}` | A schedule's columns, rows and totals; a new one, or one changed, as the command makes it |
 | `render {view?, ceiling?, width?, height?, azimuth?, elevation?}` | A level's floor plan (or reflected ceiling plan), a section or elevation by name, a sheet by number, or with `view: "{3D}"` the 3D view, as a PNG the agent can look at |
-| `new_model`, `open`, `save` | Projects; `open` imports `.ifc` files, `save` to `.ifc`, `.svg` or `.png` exports |
+| `new_model`, `new`, `open`, `save` | Projects. `new` starts an empty project on disk, `open` opens one (or imports `.ifc` and `.rvt`), `save` writes it or exports by extension (`.ifc`, `.glb`, `.pdf`, `.svg`, `.png`). `new` and `open` first save the current project to its own file when it has unsaved changes; one that has never been saved is refused unless `discard_current` is true |
 
 A command that fails comes back as a tool error saying what to fix (`door: no wall at [4000, 3000] on Level 1`), and it
 changes nothing.
@@ -501,8 +501,10 @@ claude mcp add bimcraft -- /path/to/bimcraft-cli mcp --connect
 
 `mcp --connect` takes the port from that file (or `--connect PORT` names it, which must be the window's). The port is on this
 machine's own address only, a connection that does not say the token in its first line is dropped, and only the user can read
-the file. The tools are the same, except `new_model` and `open`, which would replace your project: start or open another in
-the window. The window answers between its frames, so a long command holds the window as it would from a button.
+the file. The tools are the same: `save`, `new` and `open` work on files in the window too, and take absolute paths. `new` and
+`open` first save your project to its own file when it has unsaved changes (a project that has never been saved is refused
+unless `discard_current` is true), and generic `execute`/`script` still cannot replace it: only the three lifecycle tools can.
+The window answers between its frames, so a long command holds the window as it would from a button.
 
 File > Settings > Agents opens the same port without `--control` (and again at each start), on a port you choose or any free one,
 and closes it. With **Allow agents to edit this project** off, an agent only reads your project: it inspects it, reads its schedules,
@@ -664,7 +666,7 @@ for a headless server that opens the file and then only reads it.
 | `delete` | DE | `ids` |
 | `undo`, `redo` | | `count`: how many steps (1 by default) |
 | `inspect`, `elements`, `render` | | read the model |
-| `new`, `open`, `save` | | projects; `new` takes `name?` and `language?`; `open` imports IFC, listing what it left out; `save` exports by extension |
+| `new`, `open`, `save` | | projects; `new` takes `name?`, `language?` and with `file` starts a project on disk; `open` saves the current project first when it changed, imports IFC (listing what it left out) and takes `discard_current?`; `save` writes a project, a template or an export by extension |
 | `library` | | `kind?` (`type:wall`, `material`, `family`, `parameter`, `view-filter`, `view-template`, `phase`, `phase-filter`, `option-set`, `design-option`…), `name?`: the library's entries, each with its id, GUID, kind and name |
 | `select_by_id` | | `text` (ids, GUIDs, with or without dashes and braces, or IFC GlobalIds, any number, separated by spaces, commas, semicolons or lines): the elements found, each once in order, what named none, and the plan that shows them with where; a front end selects them |
 | `ids_of` | | `ids`: what names each element: its id, its GUID, its IFC GlobalId, its category and its name |
