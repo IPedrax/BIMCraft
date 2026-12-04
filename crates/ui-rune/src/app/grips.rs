@@ -27,7 +27,7 @@ impl App {
 
     /// Whether an end is being dragged.
     pub fn gripping(&self) -> bool {
-        self.tooling.grip.is_some()
+        self.tooling.grip.is_some() || self.tooling.view_grip.is_some()
     }
 
     /// The grips to draw now, if the element selected alone has any.
@@ -45,6 +45,10 @@ impl App {
     /// A press at canvas point `x`, `y`: on an end of the gripped element it takes that grip, and the press is the drag of it. False
     /// when it is not on one, and the press goes on as it did.
     pub fn grip_down(&mut self, x: f32, y: f32) -> bool {
+        // A section or an elevation selected alone has grips of its own (`app/viewgrips.rs`).
+        if self.view_grip_down(x, y) {
+            return true;
+        }
         let Some(id) = self.gripped() else { return false };
         let Some(ends) = grips::ends(&self.session.model, id) else { return false };
         let p = self.camera.view(self.size.0, self.size.1).mm((x, y));
@@ -56,6 +60,9 @@ impl App {
     /// The pointer is at canvas point `x`, `y` with the end held: it goes where the pointer lands, from the end that stays (with
     /// `keep_length`, turning about it at the length it has). A pointer that lands nowhere leaves it where it was.
     pub fn grip_move(&mut self, x: f32, y: f32, keep_length: bool) {
+        if self.tooling.view_grip.is_some() {
+            return self.view_grip_move(x, y);
+        }
         let Some(grip) = self.tooling.grip else { return };
         let (Some(ends), Some(level)) = (grips::ends(&self.session.model, grip.id), self.level) else { return };
         let fixed = if grip.start { ends.1 } else { ends.0 };
@@ -69,6 +76,9 @@ impl App {
 
     /// The press is let go: the end moves, unless the drag was cancelled.
     pub fn grip_up(&mut self, cancelled: bool) {
+        if self.tooling.view_grip.is_some() {
+            return self.view_grip_up(cancelled);
+        }
         let Some(grip) = self.tooling.grip.take() else { return };
         if cancelled {
             return;

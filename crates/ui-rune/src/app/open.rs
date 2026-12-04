@@ -14,7 +14,7 @@ impl App {
         self.leave();
         self.close_menu();
         (self.fitted, self.moved) = (false, false);
-        (self.rubber, self.region) = (None, false);
+        (self.rubber, self.region, self.moving) = (None, false, None);
         self.history.clear();
         self.picked.clear();
         self.forget_typed();

@@ -6,6 +6,7 @@
 //! model it was made of, and the picture of the last view, so a request that only changes what is selected tints the picture
 //! again and draws the overlay, and builds no geometry.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bimcraft_core::ids::Id;
@@ -44,6 +45,9 @@ pub struct Frame {
     pub pixels: View,
     pub image: Option<Arc<Image>>,
     pub drawing: Drawing,
+    /// Where each level shows in the view, along its line: its near end and its far one (`SectionOverlay::levels`), which a level
+    /// selected alone has grips at.
+    pub levels: BTreeMap<Id, (f64, f64)>,
 }
 
 type Base = (Id, View, View, render::SectionOverlay, Option<Arc<Image>>);
@@ -100,6 +104,7 @@ impl Renderer {
             Arc::make_mut(image).retint_section(&request.tints);
         }
         let drawing = overlay.draw_cancellable(m, picture.as_deref(), cancelled)?;
-        Some(Frame { request, view, pixels, image: picture.clone(), drawing })
+        let levels = overlay.levels().clone();
+        Some(Frame { request, view, pixels, image: picture.clone(), drawing, levels })
     }
 }

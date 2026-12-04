@@ -15,6 +15,7 @@ use super::{draw_bar, options_bar, tempdim};
 use crate::app::{App, CameraMode, PlanMode};
 use crate::paint::{self, Palette};
 use crate::select::How;
+use bimcraft_core::geom::P2;
 
 /// Asks for a frame when the plan, moved through the live offset and scale, is due to be drawn exactly (nothing in `Exact`).
 fn settle_soon(s: &App, tx: &mut Tx) {
@@ -70,6 +71,25 @@ pub fn plan(s: &App) -> El {
     // What a door, a window or a column would be where the pointer is, as the plan draws it.
     let stands =
         s.stands().map(|(d, id)| layer("plan-stands", paint::lit(&d, size, &HashSet::from([id]), pal.accent, pal.accent_fill).shape));
+    // The selection dragged, where it would stand: its own lines moved by what the drag comes to.
+    let moved = s.drag_move_by().and_then(|by| {
+        let d = s.drawing.as_ref()?;
+        let view = s.camera.view(size.0, size.1);
+        let (a, b) = (view.px(P2(0.0, 0.0)), view.px(by));
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        (dx.is_finite() && dy.is_finite()).then(|| {
+            layer("plan-moved", paint::lit(d, size, &selected, pal.accent, pal.accent_fill).shape).pin(
+                Some(dx),
+                Some(dy),
+                Some(-dx),
+                Some(-dy),
+            )
+        })
+    });
+    // The extent of the section or elevation selected alone, with its grips.
+    let extent = s
+        .view_extent_shown()
+        .map(|(v, held)| layer("plan-view-extent", paint::view_extent(&v, held, &s.camera.view(size.0, size.1), &pal).shape));
     // The grips of the element selected alone, and the reading of the end being dragged: there only while there is something to show.
     let grips = s.grips_shown().map(|g| {
         let live = g.held.map(|h| usize::from(!h.start));
@@ -146,6 +166,8 @@ pub fn plan(s: &App) -> El {
                     if !s.grip_down(d.x, d.y) {
                         s.grab();
                     }
+                    // A press on an element with nothing in hand is the selection's drag once it goes past a click.
+                    s.drag_move_press((d.x, d.y));
                 }
                 (_, Phase::Down) => s.grab(),
                 (_, Phase::Move) if s.gripping() => s.grip_move(d.x, d.y, tx.mods().cmd),
@@ -167,6 +189,8 @@ pub fn plan(s: &App) -> El {
         .children(super::cowork::pointers(s, |p| s.camera.view(size.0, size.1).px(p)))
         .children(snap)
         .children(ghost)
+        .children(moved)
+        .children(extent)
         .children(stands)
         .children(tag(s, &pal))
         .children(grips)

@@ -457,3 +457,39 @@ fn the_polls_reading_of_the_window_keeps_it_maximized_and_restored_in_the_settin
     assert!(!crate::settings::load(&path).window.maximized, "and restored");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn a_drag_from_a_wall_shows_it_where_it_would_stand_and_the_release_moves_it() {
+    let mut rt = window();
+    let (ox, oy) = plan_origin(&rt).expect("the plan");
+    let (w, h) = rt.state.size;
+    let (at, wall) = (0..(h as u32))
+        .step_by(3)
+        .flat_map(|y| (0..(w as u32)).step_by(3).map(move |x| (x as f32, y as f32)))
+        .find_map(|(x, y)| {
+            let id = rt.state.pick(x, y)?;
+            matches!(rt.state.session.model.elements.get(id), Some(bimcraft_core::model::Element::Wall(_)))
+                .then_some(((ox + x, oy + y), id))
+        })
+        .expect("a wall is drawn");
+    let start = rt.state.session.model.wall(wall).map(|w| w.start).expect("a wall");
+    assert!(rt.find("plan-moved").is_none(), "nothing is dragged yet");
+    rt.pointer_down(at.0, at.1);
+    rt.pointer_move(at.0 + 40.0, at.1 + 25.0);
+    rt.frame(0.0);
+    assert_eq!(rt.state.selection, vec![wall], "the press on the wall took it");
+    assert!(rt.state.rubber.is_none(), "it is no box");
+    assert!(rt.find("plan-moved").is_some(), "the wall is shown where it would stand");
+    rt.pointer_up(at.0 + 40.0, at.1 + 25.0);
+    for _ in 0..2 {
+        rt.frame(0.0);
+    }
+    assert!(rt.find("plan-moved").is_none(), "and the ghost goes with the release");
+    let now = rt.state.session.model.wall(wall).map(|w| w.start).expect("a wall");
+    // A wall joined to others slides its ends along them, so one coordinate of its start may stay: it moved, and no command refused.
+    assert!(
+        now.dist(start) > 100.0 && rt.state.message.is_none(),
+        "the wall went with the pointer: {start:?} to {now:?}: {:?}",
+        rt.state.message
+    );
+}
