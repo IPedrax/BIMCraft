@@ -13718,7 +13718,18 @@ fn curtain_panel_wall(s: &mut Session, p: &Value) -> R {
     }
     let guid = m.guid(id);
     let panel_of = Some(crate::curtain::PanelOf { host: guid, column, row });
-    let new = Wall { type_name, panel_of, curtain: None, room_bounding: false, location: Location::Centre, ..host };
+    let new = Wall {
+        type_name,
+        panel_of,
+        curtain: None,
+        room_bounding: false,
+        location: Location::Centre,
+        profile: Vec::new(),
+        attach_top: None,
+        attach_base: None,
+        slant: 0.0,
+        ..host
+    };
     let made = s.model_mut().insert(Element::Wall(new));
     Ok(json!({"id": made}))
 }

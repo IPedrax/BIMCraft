@@ -14,7 +14,7 @@ use bimcraft_i18n::ui_msg;
 pub mod classes;
 mod v2x3;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use crate::family::ConnectorKind;
@@ -411,6 +411,8 @@ fn curtain_wall(w: &mut Step, m: &Model, id: Id, wl: &crate::model::Wall, storey
     let mut parts = Vec::with_capacity(l.parts.len());
     let mut by_material: BTreeMap<String, Vec<u64>> = BTreeMap::new();
     let guid_of_wall = w.own.get(&id).map_or(u128::from(id), |g| g.as_u128());
+    // A place a shaped wall's region cuts in two has a part for each piece, each its own GlobalId.
+    let mut seen: HashMap<crate::curtain::Address, u32> = HashMap::new();
     for p in &l.parts {
         let Some(shape) = l.shapes.get(p.shape as usize) else { continue };
         let material = shape.material_in(m).unwrap_or_default().to_string();
@@ -447,7 +449,8 @@ fn curtain_wall(w: &mut Step, m: &Model, id: Id, wl: &crate::model::Wall, storey
             let turned = (p.turn != 0.0).then(|| P2(p.turn.cos(), p.turn.sin()));
             w.place(Some(at), (along, plane + across, up), turned)
         };
-        let global = s(&part_global(w.uid, guid_of_wall, p.address));
+        let piece = seen.entry(p.address).and_modify(|n| *n += 1).or_insert(0);
+        let global = s(&part_global(w.uid, guid_of_wall, p.address, *piece));
         let name = s(&shape.type_name);
         let part = match shape.kind {
             PartKind::Panel => {
@@ -483,7 +486,7 @@ fn curtain_wall(w: &mut Step, m: &Model, id: Id, wl: &crate::model::Wall, storey
 /// A curtain wall part's GlobalId, from a hash of the wall's GUID and the part's address (its kind, column and row), so it
 /// lasts while both do. Each is hashed whole: two addresses share one only by a 64-bit hash's chance, never as numbers packed
 /// into one's bits did.
-fn part_global(uid: u64, wall: u128, address: crate::curtain::Address) -> String {
+fn part_global(uid: u64, wall: u128, address: crate::curtain::Address, piece: u32) -> String {
     use crate::curtain::Address;
     let (kind, column, row) = match address {
         Address::Cell { column, row } => (0, column, row),
@@ -492,8 +495,11 @@ fn part_global(uid: u64, wall: u128, address: crate::curtain::Address) -> String
         Address::Corner { column, row } => (3, column, row),
         Address::VerticalGrid { column, row } => (4, column, row),
         Address::HorizontalGrid { column, row } => (5, column, row),
+        Address::Edge { column, row } => (6, column, row),
     };
-    guid(uid, CURTAIN_PART, key_of(&format!("{wall:032x}/{kind}/{column}/{row}")))
+    // The first piece's is what a part whole always had.
+    let more = if piece == 0 { String::new() } else { format!("/{piece}") };
+    guid(uid, CURTAIN_PART, key_of(&format!("{wall:032x}/{kind}/{column}/{row}{more}")))
 }
 
 /// A 22-character IFC GlobalId, the same for the same model, role and element on every export.
@@ -3247,7 +3253,7 @@ mod tests {
     fn curtain_parts_at_two_addresses_never_share_a_global_id() {
         use crate::curtain::Address::{Cell, HorizontalGrid, Vertical, VerticalGrid};
         let wall: u128 = 0x1234_5678_9abc_def0_0fed_cba9_8765_4321;
-        let g = |a| part_global(7, wall, a);
+        let g = |a| part_global(7, wall, a, 0);
         // Packed into one number, a column ran into the row's bits: these two shared a GlobalId.
         assert_ne!(g(Cell { column: 0, row: 1 << 30 }), g(Cell { column: 1, row: 0 }));
         // And a row past 32 bits lost its top ones.
@@ -3256,7 +3262,7 @@ mod tests {
         assert_ne!(g(VerticalGrid { column: 2, row: 0 }), g(HorizontalGrid { column: 2, row: 0 }));
         // The same place on the same wall keeps its GlobalId; another wall's is another.
         assert_eq!(g(Cell { column: 2, row: 3 }), g(Cell { column: 2, row: 3 }));
-        assert_ne!(g(Cell { column: 2, row: 3 }), part_global(7, wall + 1, Cell { column: 2, row: 3 }));
+        assert_ne!(g(Cell { column: 2, row: 3 }), part_global(7, wall + 1, Cell { column: 2, row: 3 }, 0));
     }
 
     #[test]

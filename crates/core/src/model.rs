@@ -244,6 +244,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `framing` (its rafters worked out as a floor's joists are) and a framing type's `ridge`, held with them.
 /// And a ramp may be drawn along a line (`path`), sketched (`sketch`, its run lines styled `ramp run`) or `flipped`; a build that
 /// reads up to 20 would leave those out and lay it as one straight run. A file of 20 needs no step: it holds none.
+/// 21 also: a curtain wall may have a profile and be attached at its top or base, and a pattern may be turned (`angle`) or
+/// staggered (`row_offset`, `column_offset`); curtain walls are 21's, so a file of 20 holds none of them.
 pub const FORMAT: u32 = 21;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -10286,14 +10288,16 @@ impl Model {
                     return Err(format!("{who}: slant {}° isn't between -{max}° and {max}° from upright", w.slant, max = walls::MAX_SLANT));
                 }
                 if let Some(outer) = w.profile.first() {
+                    // A curtain wall's profile and what it's attached to make one region its grid fills, so it may have both.
+                    let curtain = crate::curtain::pattern(self, w).is_some();
                     let why = if w.arc != 0.0 {
                         Some("a curved wall's")
                     } else if w.slant != 0.0 {
                         Some("a slanted wall's")
-                    } else if w.attach_top.is_some() || w.attach_base.is_some() {
+                    } else if !curtain && (w.attach_top.is_some() || w.attach_base.is_some()) {
                         Some("an attached wall's")
-                    } else if w.panel_of.is_some() || crate::curtain::pattern(self, w).is_some() {
-                        Some("a curtain wall's, or a wall in one's,")
+                    } else if w.panel_of.is_some() {
+                        Some("a wall in a curtain wall's cell's")
                     } else {
                         None
                     };
