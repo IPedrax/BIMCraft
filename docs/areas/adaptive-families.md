@@ -9,7 +9,7 @@ renaming one changes only its display name. A dependency never implies that one 
 
 ## For an agent picking this up
 
-**The goal** is Revit's behaviour for adaptive components, in BIMCraft's own clean-room code: model a Generic Model Adaptive family
+**The goal** is Revit's behaviour for adaptive components, in Tracer BIM's own clean-room code: model a Generic Model Adaptive family
 in a 3D view (points, adaptive numbering, lines, forms, gizmo), place instances by clicking their points, reshape them by their
 grips. When in doubt about how a tool should behave, it should behave as Revit's does; the user tests it against Revit. Nothing
 here is copied from Autodesk (the root rules).
@@ -27,12 +27,12 @@ there), so the window stays thin. In the project, every change is a command (`ad
 Undo, scripts and MCP get it too. An instance holds its frames in its own axes (`Component::adaptive`); captured and clicked
 frames are the project's and `adaptive_place` converts them.
 
-**Testing while working:** `cargo test -p bimcraft-core --lib adaptive` (the core's adaptive tests, about a second once built)
-and `cargo test -p bimcraft-ui-egui adaptive` (the window's). The core is optimised even in a dev build, which makes each build
-take minutes; `cargo --config 'profile.dev.package.bimcraft-core.opt-level=0' test …` builds it faster. The whole workspace's tests
-take about 25 minutes. To look at an adaptive family's Properties in the three looks, set `BIMCRAFT_ADAPTIVE_UI_DUMP` to a folder (under
-`target/`) and run `cargo test -p bimcraft-ui-egui adaptive_editor_visual_preview_in_three_looks`; to try it by hand,
-`cargo run -p bimcraft`.
+**Testing while working:** `cargo test -p tracer-core --lib adaptive` (the core's adaptive tests, about a second once built)
+and `cargo test -p tracer-ui-egui adaptive` (the window's). The core is optimised even in a dev build, which makes each build
+take minutes; `cargo --config 'profile.dev.package.tracer-old-core.opt-level=0' test …` builds it faster. The whole workspace's tests
+take about 25 minutes. To look at an adaptive family's Properties in the three looks, set `TRACER_ADAPTIVE_UI_DUMP` to a folder (under
+`target/`) and run `cargo test -p tracer-ui-egui adaptive_editor_visual_preview_in_three_looks`; to try it by hand,
+`cargo run -p tracer`.
 
 **What Revit does**, tool by tool and with its defaults, and where we differ, is in
 [adaptive-revit-parity.md](../adaptive-revit-parity.md): read it before changing a tool. **What to do next** is under Status and
@@ -52,19 +52,19 @@ point, the view's buttons by label).
    select the instance and drag its numbered grips.
 
 `samples/adaptive-panel.json` (the project's Load Family, then Edit Family; a family document's Insert > Load Family nests it, T6a) is a ready panel with four adaptive points on the family's axes (two raised), a warped
-extrusion, a reference line and a point hosted on it; `bimcraft-cli run --script
-samples/adaptive-panel.txt --save panel.bimc` places two instances of it, the second flexing one frame and its Thickness.
+extrusion, a reference line and a point hosted on it; `tracer-cli run --script
+samples/adaptive-panel.txt --save panel.tracer` places two instances of it, the second flexing one frame and its Thickness.
 
 ## Modelling as in Revit
 
 An adaptive family is edited as Revit edits a family: a **family document** that takes the whole window
-(`editor/document.rs`, `BimApp::family_doc`), the one every family opens as ([families](families.md)): an adaptive family's has
+(`editor/document.rs`, `TracerApp::family_doc`), the one every family opens as ([families](families.md)): an adaptive family's has
 the modelling view and the tools below, another's a 3D preview. The window's title
 and title bar name the family and its view. Its own ribbon has Revit's tabs, Create, Insert, View, Manage and Modify, and a
 contextual tab for the tool in hand or what is selected, as Revit names them ("Modify | Place Reference Point", "Modify | Place
 Lines", "Modify | Reference Points", "Modify | Lines", "Modify | Form", "Modify | Multi-Select"): Modify's panels with the
 selection's own; it comes up when it appears and goes back to the tab it came from. Its panels lay out as Revit's, and a tool
-BIMCraft does not have yet shows greyed where Revit has it ("Not in BIMCraft yet"):
+Tracer BIM does not have yet shows greyed where Revit has it ("Not in Tracer BIM yet"):
 
 - **Select** (Create, Modify, contextual): Modify.
 - **Properties** (the same): the palette, **Family Category and Parameters** and **Family Types** (dialogs, as Revit's: the
@@ -76,7 +76,7 @@ BIMCraft does not have yet shows greyed where Revit has it ("Not in BIMCraft yet
   with a grid); Viewer is greyed.
 - **Model**, **Datum** (Create): greyed (Component, Model Text, Level, Reference Plane).
 - **Form** (Create, and the contextual tab with lines selected): Create Form > Solid Form or Void Form.
-- **Test Placement** (Create, BIMCraft's own): Replay Instance, Capture Placement, Apply to Instance, Place Instance.
+- **Test Placement** (Create, Tracer BIM's own): Replay Instance, Capture Placement, Apply to Instance, Place Instance.
 - **Family** (Insert): Load Family, Save Family, Add to Favorites; **Import** greyed.
 - **Graphics**, **Windows** (View) and **Settings** (Manage): greyed.
 - **Clipboard**, **Modify**, **Measure** (Modify, contextual): Delete; **Move**, **Copy** and **Rotate**, as Revit's: two clicks in
@@ -234,7 +234,7 @@ Antipodal normals follow a deterministic great circle. A degenerate projected di
 
 Patch triangulates a closed simple chain. Extrude translates the original 3D boundary and its cap triangulation: it does **not** flatten a warped boundary. Default extrusion direction is the smallest-eigenvalue covariance normal of the boundary, with deterministic positive Z/Y/X sign; callers can supply an explicit direction. Clockwise and counterclockwise rings produce consistent directed edges. Loft connects an ordered series of open or closed profiles; all must agree on closure. The union of profile corner parameters preserves unequal profile corners; correspondence is parameter-based, not geometric matching. Closed lofts are capped.
 
-The actual kernel is BIMCraft's polygonal triangulation and BSP subtraction, not analytic B-rep. A closed profile must be simple and have nonzero area in its best-fit projection; folds or crossings in that projection are rejected with a diagnostic. Warped boundaries passing that check are supported. Closed meshes validate nonzero volume and two opposite directed uses per edge. Arbitrary global 3D self-intersection of a loft or swept form is not certified; split complicated profiles into simpler explicit forms and inspect them. There are no analytic NURBS faces here.
+The actual kernel is Tracer BIM's polygonal triangulation and BSP subtraction, not analytic B-rep. A closed profile must be simple and have nonzero area in its best-fit projection; folds or crossings in that projection are rejected with a diagnostic. Warped boundaries passing that check are supported. Closed meshes validate nonzero volume and two opposite directed uses per edge. Arbitrary global 3D self-intersection of a loft or swept form is not certified; split complicated profiles into simpler explicit forms and inspect them. There are no analytic NURBS faces here.
 
 A host reference is owner node ID + mesh connectivity token + native triangle/edge/vertex index. The token survives coordinate flex and rejects connectivity changes. Face coordinates are barycentric on a triangle; edges include triangulation diagonals, in sorted vertex-pair order. Vertex and edge normals average incident triangle area normals. Their auxiliary triangles never become independent model elements. Topology tokens and counts are shown under Evaluation and host references; `adaptive_evaluate` returns full indexed meshes. Hidden forms retain geometry for hosts. Appearance affects rendering; voids require closed solids and use the native CSG kernel. A failed cut is diagnosed and preceding geometry is retained atomically. As in traditional families, plan outlines retain their uncut footprint after CSG.
 

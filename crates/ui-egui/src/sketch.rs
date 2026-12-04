@@ -1,27 +1,27 @@
 //! Sketch mode: Revit's Edit Boundary, and the Boundary Line of a new floor, ceiling, roof or shaft. The outline is drawn as
 //! loose lines and arcs, held here until Finish Edit Mode hands them to the core, which solves them
-//! (`bimcraft_core::sketch`) or names what's wrong; the lines it names are drawn in the error colour until the sketch
+//! (`tracer_core::sketch`) or names what's wrong; the lines it names are drawn in the error colour until the sketch
 //! changes. A line the element kept from its last sketch keeps its id and GUID; a new one gets them at Finish.
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bimcraft_core::geom::{self, P2};
-use bimcraft_core::model::{Element, Id, Line, Model, TOL, Wall};
-use bimcraft_core::render::View;
-use bimcraft_core::sketch::{self as solver, Problem, SketchLine};
-use bimcraft_core::units::Units;
-use bimcraft_core::walls::{self, Axis, Face};
 use egui::{Align2, Color32, Modifiers, Painter, PointerButton, Pos2, Rect, Response, Shape, Stroke, StrokeKind, TextEdit, Ui, vec2};
 use serde_json::json;
+use tracer_core::geom::{self, P2};
+use tracer_core::model::{Element, Id, Line, Model, TOL, Wall};
+use tracer_core::render::View;
+use tracer_core::sketch::{self as solver, Problem, SketchLine};
+use tracer_core::units::Units;
+use tracer_core::walls::{self, Axis, Face};
 
 use crate::canvas::{box_shapes, tag};
 use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::properties::number;
 use crate::style::{canvas_pal, pal};
-use crate::{BimApp, Sheet, Status, Tool, big_button, draw, inked_button, panel, ribbon, small_button};
+use crate::{Sheet, Status, Tool, TracerApp, big_button, draw, inked_button, panel, ribbon, small_button};
 
 /// What Finish Edit Mode makes of the lines.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -136,7 +136,7 @@ pub struct Sketch {
     /// The plan it began in: the sketch belongs to it, and Finish Edit Mode makes its element there.
     pub plan: Sheet,
     /// The work plane a new one begun in the 3D view lies on (`workplane.rs`): what it makes stands on the level below it.
-    pub surface: Option<bimcraft_core::walls::Plane>,
+    pub surface: Option<tracer_core::walls::Plane>,
     /// The lines as they were before each change, oldest first, and as the last frame saw them: Ctrl+Z takes back one change
     /// (a line drawn, a trim, a fillet, a grip moved), not one line. The picks go with them, so a line taken back keeps its
     /// wall while it is still at that face.
@@ -224,7 +224,7 @@ impl Sketch {
             .iter()
             .enumerate()
             .flat_map(|(i, l)| {
-                bimcraft_core::align::curve_lines(&l.curve).into_iter().map(move |line| (i, line, geom::dist_to_segment(p, line.0, line.1)))
+                tracer_core::align::curve_lines(&l.curve).into_iter().map(move |line| (i, line, geom::dist_to_segment(p, line.0, line.1)))
             })
             .filter(|(_, _, d)| *d <= reach)
             .min_by(|a, b| a.2.total_cmp(&b.2))
@@ -280,7 +280,7 @@ impl Sketch {
             l.style = self.region.1.clone();
         }
         if matches!(self.of, Of::Ramp(_) | Of::RampEdit(_)) {
-            l.style = self.run.then(|| bimcraft_core::model::RAMP_RUN.to_string());
+            l.style = self.run.then(|| tracer_core::model::RAMP_RUN.to_string());
         }
         if l.curve.check("").is_ok() {
             self.lines.push(l);
@@ -395,8 +395,8 @@ impl Sketch {
                 if x.dist(ap) > reach || x.dist(bp) > reach {
                     continue;
                 }
-                let a_curve = if a_start { bimcraft_core::curves::Curve::line(x, ae) } else { bimcraft_core::curves::Curve::line(as_, x) };
-                let b_curve = if b_start { bimcraft_core::curves::Curve::line(x, be) } else { bimcraft_core::curves::Curve::line(bs, x) };
+                let a_curve = if a_start { tracer_core::curves::Curve::line(x, ae) } else { tracer_core::curves::Curve::line(as_, x) };
+                let b_curve = if b_start { tracer_core::curves::Curve::line(x, be) } else { tracer_core::curves::Curve::line(bs, x) };
                 if let Some(line) = self.lines.get_mut(ia) {
                     line.curve = a_curve;
                 }
@@ -486,7 +486,7 @@ impl Sketch {
                 () if self.picked.contains(&i) || lit.contains(&i) => (3.0, canvas_pal().accent),
                 () if hovered == Some(i) => (3.0, canvas_pal().hover),
                 () if self.wrong.contains(&i) => (3.0, canvas_pal().error),
-                () if l.style.as_deref() == Some(bimcraft_core::model::RAMP_RUN) => (2.0, RUN_LINE),
+                () if l.style.as_deref() == Some(tracer_core::model::RAMP_RUN) => (2.0, RUN_LINE),
                 () => (2.0, SKETCH),
             };
             let shown = match (self.drag, cursor) {
@@ -593,7 +593,7 @@ pub fn friendly(problems: &[Problem], lines: &[SketchLine], units: Units) -> Str
     out.join("\n")
 }
 
-impl BimApp {
+impl TracerApp {
     /// Sketch mode on: the lines given (none for a new outline), drawing them with Line.
     pub(crate) fn start_sketch(&mut self, of: Of, lines: Vec<SketchLine>) {
         // A filled region in Solid Black and Thin Lines; a masking one in Masking, its lines unseen (or the first of each).
@@ -606,7 +606,7 @@ impl BimApp {
             Of::Region { masking: true, .. } => {
                 let masks: Vec<&String> = m.region_types.iter().filter(|(_, t)| t.masking).map(|(n, _)| n).collect();
                 let masks = if masks.is_empty() { m.region_types.keys().collect() } else { masks };
-                (first(bimcraft_core::fills::MASKING, masks), None)
+                (first(tracer_core::fills::MASKING, masks), None)
             }
             Of::Edit(id) if matches!(m.elements.get(id), Some(Element::FilledRegion(_))) => {
                 let Some(Element::FilledRegion(r)) = m.elements.get(id) else { return };
@@ -617,8 +617,8 @@ impl BimApp {
                     .get("region")
                     .filter(|n| m.region_types.contains_key(*n))
                     .cloned()
-                    .unwrap_or_else(|| first(bimcraft_core::fills::SOLID_BLACK, m.region_types.keys().collect())),
-                bimcraft_core::lines::default_style(&m.line_styles, m.language).cloned(),
+                    .unwrap_or_else(|| first(tracer_core::fills::SOLID_BLACK, m.region_types.keys().collect())),
+                tracer_core::lines::default_style(&m.line_styles, m.language).cloned(),
             ),
         };
         let styled = match of {
@@ -683,7 +683,7 @@ impl BimApp {
 
     pub(crate) fn roof_profile_selected(&self) -> Option<Id> {
         let &[id] = self.selection.as_slice() else { return None };
-        bimcraft_core::workplane::roof_profile(&self.session.model, id).map(|_| id)
+        tracer_core::workplane::roof_profile(&self.session.model, id).map(|_| id)
     }
 
     pub(crate) fn editing_roof_profile(&self) -> bool {
@@ -696,7 +696,7 @@ impl BimApp {
         let Some(Element::Roof(r)) = self.session.model.elements.get(id) else { return };
         let Some(x) = &r.extrusion else { return };
         let lines = x.profile.windows(2).map(|p| SketchLine::new(p[0], p[1])).collect();
-        let Some(frame) = bimcraft_core::workplane::roof_profile(&self.session.model, id) else { return };
+        let Some(frame) = tracer_core::workplane::roof_profile(&self.session.model, id) else { return };
         let min = x.profile.iter().fold(P2(f64::INFINITY, f64::INFINITY), |a, b| P2(a.0.min(b.0), a.1.min(b.1)));
         let max = x.profile.iter().fold(P2(f64::NEG_INFINITY, f64::NEG_INFINITY), |a, b| P2(a.0.max(b.0), a.1.max(b.1)));
         self.open_sheet(Sheet::View3D);
@@ -706,7 +706,7 @@ impl BimApp {
         } else {
             self.orbit.camera.map_or((800, 500), |c| (c.width, c.height))
         };
-        self.orbit.camera = Some(bimcraft_core::view3d::Camera {
+        self.orbit.camera = Some(tracer_core::view3d::Camera {
             azimuth: frame.normal[1].atan2(frame.normal[0]).to_degrees(),
             elevation: 0.0,
             scale: (f64::from(width) / (max.0 - min.0).max(1000.0)).min(f64::from(height) / (max.1 - min.1).max(1000.0)) * 0.7,
@@ -824,7 +824,7 @@ impl BimApp {
         let m = &self.session.model;
         // Begun on the 3D view's (level) work plane: it stands on the level below the plane, as high above it as the plane is.
         if let Some(surface) = sk.surface {
-            let Some((level, offset)) = bimcraft_core::workplane::host(m, surface, P2(0.0, 0.0)) else { return };
+            let Some((level, offset)) = tracer_core::workplane::host(m, surface, P2(0.0, 0.0)) else { return };
             let (id, p) = match sk.of {
                 Of::Floor(_) => (
                     "floor",
@@ -898,10 +898,10 @@ impl BimApp {
 
     /// Finish Edit Mode on a floor sketch of nested loops: each region `solve` found becomes its own floor, the outer one
     /// with its holes and an island inside a hole as another floor.
-    fn finish_nested_floor(&mut self, level: Id, surface: Option<bimcraft_core::walls::Plane>, regions: Vec<(Vec<P2>, Vec<Vec<P2>>)>) {
+    fn finish_nested_floor(&mut self, level: Id, surface: Option<tracer_core::walls::Plane>, regions: Vec<(Vec<P2>, Vec<Vec<P2>>)>) {
         let m = std::sync::Arc::clone(&self.session.model);
         let (level, offset) = match surface {
-            Some(surface) => match bimcraft_core::workplane::host(&m, surface, P2(0.0, 0.0)) {
+            Some(surface) => match tracer_core::workplane::host(&m, surface, P2(0.0, 0.0)) {
                 Some(host) => host,
                 None => return,
             },
@@ -1024,7 +1024,7 @@ impl BimApp {
             _ => None,
         };
         let Some(sk) = &mut self.sketch else { return };
-        match bimcraft_core::align::sketch_lines(&sk.lines, target, reference, line, fixed) {
+        match tracer_core::align::sketch_lines(&sk.lines, target, reference, line, fixed) {
             Ok(lines) => {
                 sk.lines = lines;
                 sk.changed();
@@ -1112,14 +1112,14 @@ impl BimApp {
                         if let Some(prev) = sk.lines.get_mut(previous)
                             && let Some(x) = geom::line_intersection(prev.curve.start(), prev.curve.end(), a, b)
                         {
-                            prev.curve = bimcraft_core::curves::Curve::line(prev.curve.start(), x);
+                            prev.curve = tracer_core::curves::Curve::line(prev.curve.start(), x);
                             a = x;
                         }
                         if closes
                             && let Some(first) = sk.lines.get_mut(first)
                             && let Some(x) = geom::line_intersection(first.curve.start(), first.curve.end(), a, b)
                         {
-                            first.curve = bimcraft_core::curves::Curve::line(x, first.curve.end());
+                            first.curve = tracer_core::curves::Curve::line(x, first.curve.end());
                             b = x;
                         }
                     }
@@ -1397,9 +1397,9 @@ impl BimApp {
                     }
                 }
                 if placing {
-                    let tip = msg!("Load Family: a family saved as a .bimf file (or an earlier .json), BIMCraft's own");
+                    let tip = msg!("Load Family: a family saved as a .tracerf file (or an earlier .json), Tracer BIM's own");
                     if big_button(ui, Icon::LoadFamily, "Load Family", false, tip).clicked() {
-                        let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft family"), &bimcraft_core::files::FAMILIES);
+                        let dialog = rfd::AsyncFileDialog::new().add_filter(t("Tracer BIM family"), &tracer_core::files::FAMILIES);
                         // A family the project has otherwise asks first: Family Already Exists.
                         self.ask_file(ui.ctx(), dialog, false, |app, path| app.load_family_file(&path));
                     }
@@ -1534,12 +1534,12 @@ impl BimApp {
             return false;
         };
         let only = (!self.outline_walls.is_empty()).then(|| self.outline_walls.clone());
-        let mut made = bimcraft_core::floor_outline_faces_of(&self.session.model, level, face, offset, only.as_ref(), self.outline_flip);
+        let mut made = tracer_core::floor_outline_faces_of(&self.session.model, level, face, offset, only.as_ref(), self.outline_flip);
         // A core face needs every wall to have a core. Walls without a structural layer follow their finish face, as
         // individual Pick Walls lines do; Wall Centre Line stays for the user who asks for it.
         let mut fell_back = false;
         if made.is_err() && face.is_core() {
-            made = bimcraft_core::floor_outline_faces_of(
+            made = tracer_core::floor_outline_faces_of(
                 &self.session.model,
                 level,
                 face.with_core(false),
@@ -1764,7 +1764,7 @@ fn same_ring(a: &[P2], b: &[P2]) -> bool {
 }
 
 fn sent(l: &SketchLine) -> serde_json::Value {
-    let mut v = serde_json::to_value(bimcraft_core::curves::Fields::of(&l.curve)).unwrap_or_default();
+    let mut v = serde_json::to_value(tracer_core::curves::Fields::of(&l.curve)).unwrap_or_default();
     if l.id != 0 {
         v["id"] = json!(l.id);
     }
@@ -1780,7 +1780,7 @@ fn sent(l: &SketchLine) -> serde_json::Value {
     v
 }
 
-impl BimApp {
+impl TracerApp {
     /// A small palette over a plan at the middle of the sketch line picked alone, in Modify: what can be done to it, each button
     /// starting its tool as the panels' do (Add Vertex, which no panel offers while sketching, Split, Offset, Trim/Extend).
     pub(crate) fn edge_palette(&mut self, ctx: &egui::Context) {
@@ -1807,16 +1807,16 @@ impl BimApp {
             egui::Frame::popup(ui.style()).fill(crate::style::pal().surface).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     for (icon, label, tool) in [
-                        (crate::icons::Icon::AddVertex, bimcraft_i18n::msg!("Add Vertex"), Tool::Vertex { delete: false }),
-                        (crate::icons::Icon::Split, bimcraft_i18n::msg!("Split Element"), Tool::Split),
-                        (crate::icons::Icon::Offset, bimcraft_i18n::msg!("Offset"), Tool::Offset),
-                        (crate::icons::Icon::Trim, bimcraft_i18n::msg!("Trim/Extend to Corner"), Tool::Trim(None)),
+                        (crate::icons::Icon::AddVertex, tracer_i18n::msg!("Add Vertex"), Tool::Vertex { delete: false }),
+                        (crate::icons::Icon::Split, tracer_i18n::msg!("Split Element"), Tool::Split),
+                        (crate::icons::Icon::Offset, tracer_i18n::msg!("Offset"), Tool::Offset),
+                        (crate::icons::Icon::Trim, tracer_i18n::msg!("Trim/Extend to Corner"), Tool::Trim(None)),
                     ] {
                         if crate::icon_button(ui, icon, label).clicked() {
                             pick = Some(tool);
                         }
                     }
-                    if can_flip && crate::icon_button(ui, crate::icons::Icon::Flip, bimcraft_i18n::msg!("Flip")).clicked() {
+                    if can_flip && crate::icon_button(ui, crate::icons::Icon::Flip, tracer_i18n::msg!("Flip")).clicked() {
                         flip = true;
                     }
                 });

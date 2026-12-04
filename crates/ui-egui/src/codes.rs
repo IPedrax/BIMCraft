@@ -1,20 +1,20 @@
 //! Manage > Building Codes: the project's building codes, one tab for each discipline (architectural, structural,
 //! electrical, mechanical, plumbing) and an Overview with the region presets and the site's numbers. A tab picks its base
 //! code and the amendments over it, lists the sections of rules, and shows each rule with where it comes from (the code, an
-//! amendment, BIMCraft's library or the project), its source and its kind; any rule, tables included, can be changed for the
+//! amendment, Tracer BIM's library or the project), its source and its kind; any rule, tables included, can be changed for the
 //! project, and a tab is imported, exported and saved as a code on its own. Nothing is ever refused for breaking a rule:
 //! what is outside one is built and marked, and the window a Properties sign opens lists what to change.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bimcraft_core::codes::{self, BuildingCode, Codes, Discipline, Layer, ORDER};
-use bimcraft_core::model::{Element, Model};
-use bimcraft_core::units::Units;
-use bimcraft_i18n::msg;
 use egui::{Align, Color32, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
 use serde_json::{Map, Value, json};
+use tracer_core::codes::{self, BuildingCode, Codes, Discipline, Layer, ORDER};
+use tracer_core::model::{Element, Model};
+use tracer_core::units::Units;
+use tracer_i18n::msg;
 
-use crate::BimApp;
+use crate::TracerApp;
 
 pub(crate) mod tree;
 use crate::lang::{t, tf};
@@ -334,7 +334,7 @@ impl Tab {
         let fresh = Tab::new(m, self.discipline);
         // The settings the project changed go into the amendment edited, when there is one.
         let settings = self.target.is_some()
-            && bimcraft_core::electrical::SECTIONS.iter().any(|k| m.codes.choice(self.discipline).changes.contains_key(*k));
+            && tracer_core::electrical::SECTIONS.iter().any(|k| m.codes.choice(self.discipline).changes.contains_key(*k));
         fresh.code != self.code || fresh.amendments != self.amendments || fresh.rules != self.rules || !self.cleared.is_empty() || settings
     }
 
@@ -899,7 +899,7 @@ fn amendments(ui: &mut Ui, m: &Model, d: &mut CodesDialog, tab: &mut Tab, all: &
                     ui.set_width(280.0);
                     ui.add(egui::Label::new(RichText::new(&name)).truncate()).on_hover_text(&name);
                 });
-                let whose = if own { t("the project's") } else { t("BIMCraft's") };
+                let whose = if own { t("the project's") } else { t("Tracer BIM's") };
                 ui.label(RichText::new(whose).color(pal().muted).small());
                 let r = ui.radio(target.as_deref() == Some(a.as_str()), t("save changes here"));
                 r.widget_info(|| WidgetInfo::labeled(WidgetType::RadioButton, true, tf("Save changes in {}", &[&name])));
@@ -1055,7 +1055,7 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
     for (code, pinned, now) in gone {
         ui.label(
             RichText::new(tf(
-                "{} was chosen in edition {}, which this version of BIMCraft no longer has. Edition {} is used instead.",
+                "{} was chosen in edition {}, which this version of Tracer BIM no longer has. Edition {} is used instead.",
                 &[&code, &pinned, &now],
             ))
             .color(OUTSIDE)
@@ -1084,7 +1084,7 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
                 ui.add_space(4.0);
                 ui.label(RichText::new(t("Code Sections")).strong().small());
             }
-            for s in sections.iter().filter(|s| !(disc == Discipline::Electrical && bimcraft_core::electrical::SECTIONS.contains(&s.key))) {
+            for s in sections.iter().filter(|s| !(disc == Discipline::Electrical && tracer_core::electrical::SECTIONS.contains(&s.key))) {
                 let held = tab.rules.get(s.key).is_some_and(|r| !r.is_empty());
                 // A search shows the sections with a rule of that name, key or source.
                 if !search.is_empty() {
@@ -1480,7 +1480,7 @@ struct Actions {
     create: bool,
 }
 
-impl BimApp {
+impl TracerApp {
     /// The window an element's sign in Properties opens: the rules it is outside of. It closes when the element is inside
     /// them all, or gone.
     pub(crate) fn findings_window(&mut self, ctx: &Context) {
@@ -1619,7 +1619,7 @@ impl BimApp {
     /// The tabs the dialog shows written as an XML file at `path`, one discipline (`only`) or all five: worked out on a copy
     /// of the project, so that what is not applied yet is exported as shown and the project stays as it is.
     pub(crate) fn export_code(&mut self, path: &std::path::Path, tabs: &[Tab], only: Option<Discipline>, name: &str) {
-        let mut scratch = bimcraft_core::engine::Session::new();
+        let mut scratch = tracer_core::engine::Session::new();
         *scratch.model_mut() = (*self.session.model).clone();
         let mut reply = Ok(Value::Null);
         for tab in tabs {
@@ -1692,7 +1692,7 @@ impl BimApp {
         });
 
         // What can't be rules (a range upside down) is refused with what to fix, said in the dialog, which stays.
-        let tried = |app: &mut BimApp, d: &mut CodesDialog, command: &str, p: Value| {
+        let tried = |app: &mut TracerApp, d: &mut CodesDialog, command: &str, p: Value| {
             let reply = app.run(command, p);
             d.error = if reply.is_none() { std::mem::take(&mut app.status.text) } else { String::new() };
             reply
@@ -1757,7 +1757,7 @@ impl BimApp {
             if done {
                 let now = self.session.model.clone();
                 let e = d.tab_mut(Discipline::Electrical);
-                for key in bimcraft_core::electrical::SECTIONS {
+                for key in tracer_core::electrical::SECTIONS {
                     e.rules.insert(key.to_string(), now.resolve_code(Discipline::Electrical, key).value);
                 }
             }

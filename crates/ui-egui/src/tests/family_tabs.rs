@@ -7,24 +7,24 @@ use super::*;
 const FAMILIES: &str = r#"family {"name": "Box", "category": "generic", "types": {"T": {}}, "forms": [{"profile": [[0, 0], [500, 0], [500, 300], [0, 300]], "to": 400}]}
 family {"name": "Crate", "category": "generic", "types": {"T": {}}, "forms": [{"profile": [[0, 0], [800, 0], [800, 600], [0, 600]], "to": 600}]}"#;
 
-fn project() -> Harness<'static, BimApp> {
+fn project() -> Harness<'static, TracerApp> {
     let mut h = app(&format!("{BOX}\n{FAMILIES}"));
     h.set_size(vec2(1600.0, 1000.0));
     h.run();
     h
 }
 
-fn chord(h: &mut Harness<BimApp>, modifiers: Modifiers, k: Key) {
+fn chord(h: &mut Harness<TracerApp>, modifiers: Modifiers, k: Key) {
     h.key_press_modifiers(modifiers, k);
     h.run();
 }
 
-fn active_title(h: &Harness<BimApp>) -> Option<String> {
+fn active_title(h: &Harness<TracerApp>) -> Option<String> {
     h.state().active_family().map(|ed| ed.title().to_string())
 }
 
 /// The family document's name typed in Properties.
-fn rename(h: &mut Harness<BimApp>, name: &str) {
+fn rename(h: &mut Harness<TracerApp>, name: &str) {
     type_into(h, "Family name", name);
     key(h, Key::Enter);
 }
@@ -135,7 +135,7 @@ fn a_family_view_opened_from_the_browser_is_a_tab_of_its_own() {
     let mut h = project();
     h.state_mut().edit_family("Box");
     h.run();
-    super::family_views::view(&mut h, Some(bimcraft_core::family::views::Which::Plan));
+    super::family_views::view(&mut h, Some(tracer_core::family::views::Which::Plan));
     assert!(h.query_by_label("Box - Floor Plan: Ref. Level").is_some());
     assert!(h.query_by_label("Box - {3D}").is_some(), "{{3D}}'s tab stays");
     // Closing a tab that is not the document's last only closes it.
@@ -167,16 +167,16 @@ fn a_new_project_asks_about_the_open_documents_first() {
 #[test]
 fn new_families_are_named_family1_family2_and_open_side_by_side() {
     let mut h = project();
-    h.state_mut().new_family(bimcraft_core::family::Category::Generic);
+    h.state_mut().new_family(tracer_core::family::Category::Generic);
     h.run();
-    h.state_mut().new_family(bimcraft_core::family::Category::Furniture);
+    h.state_mut().new_family(tracer_core::family::Category::Furniture);
     h.run();
     assert!(h.query_by_label("Family1 - {3D}").is_some() && h.query_by_label("Family2 - {3D}").is_some());
     assert_eq!(active_title(&h).as_deref(), Some("Family2"));
 }
 
 /// Find opened from its button, `what` typed and Enter pressed: the first row run.
-fn find_and_run(h: &mut Harness<BimApp>, what: &str) {
+fn find_and_run(h: &mut Harness<TracerApp>, what: &str) {
     press(h, "Find");
     assert!(h.state().find.is_some(), "Find open");
     h.event(egui::Event::Text(what.to_string()));
@@ -210,7 +210,7 @@ fn find_on_a_family_tab_lists_and_runs_the_familys_own_commands() {
     h.state_mut().edit_family("Box");
     h.run();
     // Only what the family document does: no project tool, no project view.
-    let listed = |h: &Harness<BimApp>, q: &str| h.state().find_matches(q).into_iter().map(|(l, ..)| l).collect::<Vec<_>>();
+    let listed = |h: &Harness<TracerApp>, q: &str| h.state().find_matches(q).into_iter().map(|(l, ..)| l).collect::<Vec<_>>();
     assert!(listed(&h, "wall").is_empty(), "{:?}", listed(&h, "wall"));
     assert!(listed(&h, "level 1").is_empty(), "{:?}", listed(&h, "level 1"));
     assert!(listed(&h, "delete").contains(&"Delete".to_string()));
@@ -228,6 +228,6 @@ fn find_on_a_family_tab_lists_and_runs_the_familys_own_commands() {
     key(&mut h, Key::Escape);
     assert!(h.state().find.is_none());
     find_and_run(&mut h, "floor plan ref");
-    assert_eq!(h.state().active_family().unwrap().views.shown, Some(bimcraft_core::family::views::Which::Plan));
+    assert_eq!(h.state().active_family().unwrap().views.shown, Some(tracer_core::family::views::Which::Plan));
     assert!(h.query_by_label("Box - Floor Plan: Ref. Level").is_some());
 }

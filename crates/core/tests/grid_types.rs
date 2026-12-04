@@ -1,15 +1,15 @@
 //! Grid types on the drawing: a grid draws in its type's pattern, pen and colour, its pattern scales with the paper, its
 //! bubble is lettered in its type's text, and a view's overrides still win.
 
-use bimcraft_core::engine::Session;
-use bimcraft_core::grids::GridType;
-use bimcraft_core::language::Language;
-use bimcraft_core::library::Kind;
-use bimcraft_core::lines::{LinePattern, Segment};
-use bimcraft_core::model::{Element, Model};
-use bimcraft_core::pen::Pen;
-use bimcraft_core::render::{self, Drawing, Prim, Rgb, View};
 use serde_json::{Value, json};
+use tracer_core::engine::Session;
+use tracer_core::grids::GridType;
+use tracer_core::language::Language;
+use tracer_core::library::Kind;
+use tracer_core::lines::{LinePattern, Segment};
+use tracer_core::model::{Element, Model};
+use tracer_core::pen::Pen;
+use tracer_core::render::{self, Drawing, Prim, Rgb, View};
 
 #[allow(clippy::unwrap_used)] // Test fixture creation must succeed.
 fn id(reply: Value) -> u64 {
@@ -213,7 +213,7 @@ fn grid_types_are_made_changed_renamed_and_deleted_through_the_command() {
     assert!(e.contains(&format!("grid {g} is of `Ours`")), "{e}");
     let e = s.execute("modify", &json!({"ids": [g], "type": "Nope"})).unwrap_err();
     assert!(e.contains(&format!("grid {g}")) && e.contains("there's no grid type `Nope`"), "{e}");
-    assert_eq!(bimcraft_core::element_json(&s.model, g)["type"], json!("Ours"));
+    assert_eq!(tracer_core::element_json(&s.model, g)["type"], json!("Ours"));
 
     // A file keeps the type and what names it.
     let (back, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
@@ -306,7 +306,7 @@ fn a_file_of_format_twenty_opens_with_every_grid_in_the_default_type() {
         assert_eq!(m.line_patterns.get(name), Some(&LinePattern(segments)), "{name}");
     }
     assert_eq!(m.line_patterns.len(), OLD_PATTERNS.len() + 5, "nothing else is added");
-    assert_eq!(m.grid_types, bimcraft_core::grids::default_types(), "the starter set is put back");
+    assert_eq!(m.grid_types, tracer_core::grids::default_types(), "the starter set is put back");
     assert_eq!(grid_type_name(&m, g), "Grid - ISO 128");
 }
 
@@ -330,7 +330,7 @@ fn a_file_of_format_twenty_one_still_refuses_a_type_whose_pattern_is_gone() {
     let mut s = Session::new();
     let _ = grid(&mut s);
     let mut v: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-    assert_eq!(v["format"], json!(bimcraft_core::model::FORMAT));
+    assert_eq!(v["format"], json!(tracer_core::model::FORMAT));
     assert!(v["line_patterns"].as_object_mut().unwrap().remove("Grid - ASME Chain").is_some());
     let (m, left_out) = Model::read(&v.to_string()).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
@@ -373,7 +373,7 @@ fn a_non_english_project_gets_grid_patterns_named_as_its_types_are() {
             assert!(m.line_patterns.contains_key(p), "grid type `{name}` draws in `{p}`, which is there");
         }
     }
-    for (name, pattern) in bimcraft_core::lines::grid_patterns(Language::German) {
+    for (name, pattern) in tracer_core::lines::grid_patterns(Language::German) {
         assert_eq!(m.line_patterns.get(&name), Some(&pattern), "{name}");
     }
     assert_eq!(m.line_patterns.keys().filter(|n| n.starts_with("Grid - ")).count(), 5);
@@ -388,7 +388,7 @@ fn insert_from_file_brings_a_grids_type_and_its_pattern() {
     let g =
         src.execute("grid", &json!({"start": [0, 0], "end": [8000, 0], "name": "Z", "type": "Zig Type"})).unwrap()["id"].as_u64().unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("source.bimcraft");
+    let path = dir.path().join("source.tracer-old");
     src.execute("save", &json!({"path": path})).unwrap();
 
     let mut dst = Session::new();

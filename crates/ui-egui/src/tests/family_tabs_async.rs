@@ -13,7 +13,7 @@ const FAMILIES: &str = r#"family {"name": "Box", "category": "generic", "types":
 family {"name": "Crate", "category": "generic", "types": {"T": {}}, "forms": [{"profile": [[0, 0], [800, 0], [800, 600], [0, 600]], "to": 600}]}"#;
 
 /// Box and Crate open as documents, Box's tab the active one; their ids.
-fn two_documents() -> (Harness<'static, BimApp>, DocId, DocId) {
+fn two_documents() -> (Harness<'static, TracerApp>, DocId, DocId) {
     let mut h = app(&format!("{BOX}\n{FAMILIES}"));
     h.set_size(vec2(1600.0, 1000.0));
     h.run();
@@ -38,22 +38,22 @@ fn stool(dir: &std::path::Path, file: &str, width: u32) -> std::path::PathBuf {
 }
 
 /// The file dialog begun last, answered with `path`.
-fn answer(h: &mut Harness<BimApp>, path: &std::path::Path) {
+fn answer(h: &mut Harness<TracerApp>, path: &std::path::Path) {
     let tx = crate::dialog::BEGUN.with(|b| b.borrow_mut().pop()).expect("a dialog was begun");
     tx.send(Some(vec![path.to_path_buf()])).unwrap();
     h.run();
 }
 
-fn nested_names(h: &Harness<BimApp>, id: DocId) -> Vec<String> {
+fn nested_names(h: &Harness<TracerApp>, id: DocId) -> Vec<String> {
     h.state().family_of(id).expect("open").nested.iter().map(|n| n.name.clone()).collect()
 }
 
-fn unsaved(h: &Harness<BimApp>, id: DocId) -> bool {
+fn unsaved(h: &Harness<TracerApp>, id: DocId) -> bool {
     h.state().family_of(id).expect("open").unsaved()
 }
 
 /// The family document's name typed in Properties.
-fn rename(h: &mut Harness<BimApp>, name: &str) {
+fn rename(h: &mut Harness<TracerApp>, name: &str) {
     type_into(h, "Family name", name);
     key(h, Key::Enter);
 }
@@ -126,7 +126,7 @@ fn family_already_exists_answered_after_a_tab_switch_nests_into_the_document_tha
     h.run();
     press(&mut h, VALUES);
     assert!(h.query_by_label(EXISTS).is_none());
-    let width = |h: &Harness<BimApp>| {
+    let width = |h: &Harness<TracerApp>| {
         let ed = h.state().family_of(box_id).unwrap();
         ed.nested.iter().find(|n| n.name == "Stool").map(|n| n.family.parameters[0].value.clone())
     };
@@ -210,13 +210,13 @@ fn no_dialog_begun() -> bool {
     crate::dialog::BEGUN.with(|b| b.borrow().is_empty())
 }
 
-/// The project saved to `dir/House.bimcraft`, then changed so it is unsaved; Box open as a document, renamed `name`. The
+/// The project saved to `dir/House.tracer-old`, then changed so it is unsaved; Box open as a document, renamed `name`. The
 /// project's file and what it held when saved.
-fn saved_project_and_a_changed_family(dir: &std::path::Path, name: &str) -> (Harness<'static, BimApp>, std::path::PathBuf, Vec<u8>) {
+fn saved_project_and_a_changed_family(dir: &std::path::Path, name: &str) -> (Harness<'static, TracerApp>, std::path::PathBuf, Vec<u8>) {
     let mut h = app(&format!("{BOX}\n{FAMILIES}"));
     h.set_size(vec2(1600.0, 1000.0));
     h.run();
-    let project = dir.join("House.bimcraft");
+    let project = dir.join("House.tracer-old");
     assert!(h.state_mut().save_to(&project));
     let held = std::fs::read(&project).unwrap();
     h.state_mut().run("wall", json!({"points": [[0, 8000], [4000, 8000]]}));
@@ -255,7 +255,7 @@ fn save_on_a_family_tab_saves_the_family_and_never_the_project() {
     assert_eq!(std::fs::read(&project).unwrap(), held);
     // File > Save Family: the same.
     rename(&mut h, "Box S");
-    let keys = |h: &Harness<BimApp>, m| h.ctx.format_shortcut(&egui::KeyboardShortcut::new(m, Key::S));
+    let keys = |h: &Harness<TracerApp>, m| h.ctx.format_shortcut(&egui::KeyboardShortcut::new(m, Key::S));
     press(&mut h, "File");
     let item = format!("Save Family {}", keys(&h, Modifiers::COMMAND));
     press(&mut h, &item);

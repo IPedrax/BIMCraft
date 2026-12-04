@@ -397,7 +397,7 @@ fn a_framed_roof_is_saved_by_its_framing_types_guid_renamed_with_it_kept_from_de
     run(&mut s, "modify", json!({"id": id, "framing": null}));
     assert!(s.execute("framing", &json!({"id": id})).unwrap_err().contains("isn't framed"));
     run(&mut s, "modify", json!({"id": id, "framing": "Roof 2x10"}));
-    let path = std::env::temp_dir().join(format!("bimcraft-roof-framing-insert-{}.bimc", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-roof-framing-insert-{}.tracer", std::process::id()));
     run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
     let mut to = Session::new();
     let r = run(&mut to, "insert", json!({"path": path.to_str().unwrap(), "ids": [id]}));

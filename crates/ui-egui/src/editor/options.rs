@@ -4,8 +4,8 @@
 //! core's `family {options}` would refuse (an OmniClass number that isn't digits and dots, say) is
 //! [`FamilyEditor::options_refusal`], which the dialog says inside itself and keeps it open for.
 use super::*;
-use bimcraft_core::family::OmniClass;
-use bimcraft_core::units::Units;
+use tracer_core::family::OmniClass;
+use tracer_core::units::Units;
 
 /// Where Room Calculation Point starts when it is turned on: the insertion point, raised 300 mm so it is seen apart from it
 /// in the family's views. Which room a component is in is decided in plan, so the room is the insertion point's until the
@@ -183,7 +183,7 @@ fn length(ui: &mut Ui, key: UiId, label: Option<UiId>, name: &str, mm: f64, unit
         r = r.labelled_by(l);
     }
     r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, name));
-    let read = r.changed().then(|| units.parse(&typed)).flatten().filter(|x| x.is_finite() && x.abs() <= bimcraft_core::model::MAX_COORD);
+    let read = r.changed().then(|| units.parse(&typed)).flatten().filter(|x| x.is_finite() && x.abs() <= tracer_core::model::MAX_COORD);
     if r.has_focus() {
         ui.data_mut(|d| d.insert_temp(key, typed));
     } else {

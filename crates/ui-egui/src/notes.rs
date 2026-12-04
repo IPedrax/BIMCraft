@@ -7,22 +7,22 @@
 
 use crate::popup::Modal;
 
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, LeaderKind, Model, Note};
-use bimcraft_core::render::{self, Drawing};
-use bimcraft_core::text::{self, Format, Layout, Style, TextType};
-use bimcraft_i18n::msg;
 use egui::{
     Button, ComboBox, Context, DragValue, Event, Id as UiId, Key, PointerButton, Pos2, Response, RichText, Shape, Stroke, TextEdit, Ui,
     vec2,
 };
 use serde_json::{Value, json};
+use tracer_core::geom::P2;
+use tracer_core::model::{Element, Id, LeaderKind, Model, Note};
+use tracer_core::render::{self, Drawing};
+use tracer_core::text::{self, Format, Layout, Style, TextType};
+use tracer_i18n::msg;
 
 use crate::canvas::{Place, paint};
 use crate::lang::{t, tf};
 use crate::style::canvas_pal;
 use crate::typeprops::{self, Head, Naming};
-use crate::{BimApp, Status};
+use crate::{Status, TracerApp};
 
 /// Which of a note's formatting a key or a button flips.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -244,7 +244,7 @@ impl NoteEdit {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// The text type the Text tool writes in: the one picked in the Type Selector, while the project has it, else 2.5mm.
     pub(crate) fn note_type(&self) -> String {
         let m = &self.session.model;
@@ -517,7 +517,7 @@ impl TextTypeDialog {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Text Type Properties, while it's open.
     pub(crate) fn text_type_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.text_type_dialog.take() else { return };
@@ -533,7 +533,7 @@ impl BimApp {
                     // As Revit's: how it's drawn, then its lettering.
                     tb.group("Graphics");
                     tb.color(t("Color"), &mut d.t.color);
-                    tb.drag(t("Border Line Weight"), DragValue::new(&mut d.t.border_pen.0).range(0..=bimcraft_core::pen::MAX_PEN));
+                    tb.drag(t("Border Line Weight"), DragValue::new(&mut d.t.border_pen.0).range(0..=tracer_core::pen::MAX_PEN));
                     tb.check(t("Show Border"), &mut d.t.border);
                     tb.drag(
                         t("Leader/Border Offset"),

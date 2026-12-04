@@ -2,11 +2,11 @@
 //! leader's end, Edit Type opens Spot Coordinate Type Properties, the leader's end is a grip; and Manage > Acquire
 //! Coordinates takes the shared coordinates from a CAD drawing clicked.
 
-use bimcraft_core::spots::{Arrowhead, SURVEY};
+use tracer_core::spots::{Arrowhead, SURVEY};
 
 use super::*;
 
-fn spot(h: &Harness<BimApp>, id: Id) -> bimcraft_core::model::Spot {
+fn spot(h: &Harness<TracerApp>, id: Id) -> tracer_core::model::Spot {
     let Some(Element::Spot(sp)) = h.state().session.model.elements.get(id) else { panic!("{id} isn't a spot") };
     sp.clone()
 }
@@ -85,7 +85,7 @@ fn far_drawing() -> String {
         .collect();
     let header = pairs(&[(9, "$INSUNITS"), (70, "6")]);
     let text = format!("0\nSECTION\n2\nHEADER\n{header}0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{lines}0\nENDSEC\n0\nEOF\n");
-    let dir = std::env::temp_dir().join(format!("bimcraft-ui-acquire-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-ui-acquire-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("survey.dxf");
     std::fs::write(&path, text).unwrap();

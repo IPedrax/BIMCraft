@@ -163,7 +163,7 @@ fn a_nested_family_saves_inside_its_host_and_reloads_the_same() {
     assert_eq!(back.families["Cabinet"].nested_instances, s.model.families["Cabinet"].nested_instances);
     assert_eq!(extent(&back, "Cabinet", "Large"), extent(&s.model, "Cabinet", "Large"));
     // Saved to a family file and loaded into a new project, it brings the box with it.
-    let dir = std::env::temp_dir().join(format!("bimcraft-nested-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-nested-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("Cabinet.json");
     let mut s = s;
@@ -324,7 +324,7 @@ fn a_shared_family_nested_twice_otherwise_loads_as_one_definition_the_first_met(
 /// The cabinet saved to `file` in a directory of its own, its saved definition edited by `edit` before it is written back.
 fn cabinet_file(file: &str, edit: impl FnOnce(&mut serde_json::Map<String, Value>)) -> (Session, std::path::PathBuf) {
     let mut s = cabinet();
-    let dir = std::env::temp_dir().join(format!("bimcraft-family-keys-{}-{file}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-family-keys-{}-{file}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(file);
     run(&mut s, "family", json!({"name": "Cabinet", "save": path.to_string_lossy()}));

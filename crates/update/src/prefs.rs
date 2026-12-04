@@ -1,5 +1,5 @@
 //! What the user chose about updates, kept in a file of their own in their configuration folder, not in a project (which
-//! travels, and which somebody else opens): whether to look when BIMCraft starts, and the version they asked not to hear about.
+//! travels, and which somebody else opens): whether to look when Tracer BIM starts, and the version they asked not to hear about.
 
 use std::path::{Path, PathBuf};
 
@@ -11,7 +11,7 @@ const MAX_FILE: u64 = 64 << 10;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Prefs {
-    /// Look for a newer version when BIMCraft starts.
+    /// Look for a newer version when Tracer BIM starts.
     pub check: bool,
     /// A version the user chose not to be told about: neither it nor anything older is offered at startup.
     pub skip: Option<Version>,

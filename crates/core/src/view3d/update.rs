@@ -784,7 +784,7 @@ mod tests {
     }
 }
 
-/// What an edit costs the 10-storey annotated tower's scene, against making it whole: `cargo test --release -p bimcraft-core
+/// What an edit costs the 10-storey annotated tower's scene, against making it whole: `cargo test --release -p tracer-core
 /// update_speed -- --ignored --nocapture`.
 #[cfg(test)]
 #[test]

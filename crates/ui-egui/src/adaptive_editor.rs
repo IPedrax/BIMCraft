@@ -1,12 +1,12 @@
 //! Direct editing of the canonical adaptive dependency model, without a graph canvas: the Properties beside the modelling view
 //! (`adaptive_view.rs`), and the list of every element, the test placement and what the evaluation says.
 use crate::lang::{t, tf};
-use bimcraft_core::adaptive::{self, Constrained, Definition, Evaluated, Frame, Host, Operation, OrientsTo, Placement, PointType, Show};
-use bimcraft_core::family::{Expr, Kind as Holds, Val};
-use bimcraft_i18n::msg;
 use egui::{ComboBox, DragValue, RichText, TextEdit, Ui, WidgetInfo, WidgetType};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use tracer_core::adaptive::{self, Constrained, Definition, Evaluated, Frame, Host, Operation, OrientsTo, Placement, PointType, Show};
+use tracer_core::family::{Expr, Kind as Holds, Val};
+use tracer_i18n::msg;
 
 /// Where a point is, mm.
 fn position(ui: &mut Ui, value: &mut Frame) {
@@ -395,7 +395,7 @@ fn holds(kind: Holds) -> &'static str {
 pub(crate) fn worth(e: &Expr, values: &BTreeMap<String, Val>) -> Option<f64> {
     match e {
         Expr::Number(x) => Some(*x),
-        Expr::Formula(f) => bimcraft_core::family::eval(f, &mut |n| match values.get(n) {
+        Expr::Formula(f) => tracer_core::family::eval(f, &mut |n| match values.get(n) {
             Some(Val::Number(x)) => Ok(*x),
             _ => Err(format!("`{n}` is not a number")),
         })
@@ -540,7 +540,7 @@ fn measured(m: adaptive::Measurement) -> (&'static str, Holds) {
 pub(crate) fn point_properties(
     ui: &mut Ui,
     d: &mut Definition,
-    planes: bimcraft_core::family::Planes,
+    planes: tracer_core::family::Planes,
     id: &str,
     values: &BTreeMap<String, Val>,
     params: &[(String, Holds)],

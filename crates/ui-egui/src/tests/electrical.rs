@@ -4,11 +4,11 @@
 use super::*;
 
 /// The error the open dialog says, if it says one.
-fn said(h: &Harness<BimApp>) -> Option<String> {
+fn said(h: &Harness<TracerApp>) -> Option<String> {
     h.state().codes_dialog.as_ref().and_then(|d| d.electrical.error()).map(String::from)
 }
 
-fn open(h: &mut Harness<BimApp>) {
+fn open(h: &mut Harness<TracerApp>) {
     press(h, "Manage");
     press(h, "Electrical Settings");
     assert!(h.state().codes_dialog.as_ref().is_some_and(|d| d.on_electrical_settings()), "the button opens the Electrical tab's settings");

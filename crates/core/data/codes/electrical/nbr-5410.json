@@ -2754,8 +2754,8 @@
    "doc": "nbr5410",
    "item": "Tabela 31, note 3 (IEC 61663-2): components tied to a signal line at the entry (kV)"
   },
-  "voltages": "the Brazilian low-voltage systems, 127/220 and 220/380 V; the band of 10 % either way is BIMCraft's own practice",
-  "distribution_systems": "the Brazilian low-voltage systems, 127/220 and 220/380 V; the band of 10 % either way is BIMCraft's own practice",
+  "voltages": "the Brazilian low-voltage systems, 127/220 and 220/380 V; the band of 10 % either way is Tracer BIM's own practice",
+  "distribution_systems": "the Brazilian low-voltage systems, 127/220 and 220/380 V; the band of 10 % either way is Tracer BIM's own practice",
   "wire_types": "each wire type's own note names its table"
  },
  "kinds": {

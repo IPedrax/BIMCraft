@@ -7,7 +7,7 @@ server's agents do, and it is the second code that reaches the network (the firs
 ## What the user sees
 
 - **The palette.** Assistant, in View > User Interface and the app bar's Palettes menu, and AI (Keyboard Shortcuts lists it), in both
-  profiles. It is closed until asked for, and opens as a tab of the Project Browser's stack (the Navigator's in BIMCraft), which has
+  profiles. It is closed until asked for, and opens as a tab of the Project Browser's stack (the Navigator's in Tracer BIM), which has
   the height a chat needs.
 - **File > Settings > Assistant** holds the API config, on a tab of its own, and the palette has a button that opens it (and says when
   there is no key yet), so there is one place to set it.
@@ -17,8 +17,8 @@ server's agents do, and it is the second code that reaches the network (the firs
 - **The key.** The provider's own environment variable first (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`), and the page
   then says it is using it and asks for none; else a box that hides what is typed (a hidden box cannot be copied from: egui blocks it). A typed key lives in memory for the session. Remember
   the key keeps it in `settings.json`, **scrambled and not encrypted in any way that matters against someone with the program**: sealed
-  with AES-256-GCM under a key made from a secret that is built into BIMCraft (`seal.rs`), so it cannot be read at a glance in a file
-  that gets copied (a backup, a synced folder, a settings file sent for support), and anyone who has BIMCraft can unscramble it. The page
+  with AES-256-GCM under a key made from a secret that is built into Tracer BIM (`seal.rs`), so it cannot be read at a glance in a file
+  that gets copied (a backup, a synced folder, a settings file sent for support), and anyone who has Tracer BIM can unscramble it. The page
   says so in words next to the box. The key in the box is what is kept (sealed again as it is edited, taken out of the file when
   Remember is unticked), a saved key is opened at the start, and one this build cannot open (another kind of build saved it, or the file
   was changed) is dropped and typed again. Nothing else keeps it, and it is never written to a project, a log or the chat (`Secret`
@@ -32,17 +32,17 @@ server's agents do, and it is the second code that reaches the network (the firs
   so and changes nothing; Forget the saved key drops it). Unticking the passphrase returns the key to the built-in scrambling. A forgotten
   passphrase cannot be recovered: the key is typed again. What it does not do: the key is plain in memory while it is unlocked, and nothing
   zeroes it afterwards.
-- **The secret.** `BIMCRAFT_KEY_SECRET`, read when BIMCRAFT is compiled (`option_env!`). The release workflow gets it from a repository
-  secret of that name (`gh secret set BIMCRAFT_KEY_SECRET`, a long random value: `openssl rand -base64 32`), so its text is not in
+- **The secret.** `TRACER_KEY_SECRET`, read when TRACER is compiled (`option_env!`). The release workflow gets it from a repository
+  secret of that name (`gh secret set TRACER_KEY_SECRET`, a long random value: `openssl rand -base64 32`), so its text is not in
   the source; it is still in every release binary, which is the point above. A build without it (a source build, a pull request's CI,
   the tests) uses a public development secret, so a key saved by an official build does not open in one of those and the reverse. The
-  release workflow also sets `BIMCRAFT_REQUIRE_KEY_SECRET`, and `a_release_is_built_with_its_own_secret` fails the release's tests when
+  release workflow also sets `TRACER_REQUIRE_KEY_SECRET`, and `a_release_is_built_with_its_own_secret` fails the release's tests when
   the secret is missing or empty, instead of letting an installer seal keys with the public one.
 - **What is sent, said first.** Until the first message goes to a provider in this session, the palette says that the messages, and what
   the assistant reads of the project (levels, elements, schedules), are sent to that provider, and that nothing is sent until the user
   sends a message. The button says Agree and send; after the first it says Send. Nothing is requested at start, when a palette opens or
   when a key is typed.
-- **A project replaced.** File > New, Open and Recover start the window over (`BimApp::reopened`); the assistant's network and the user's
+- **A project replaced.** File > New, Open and Recover start the window over (`TracerApp::reopened`); the assistant's network and the user's
   choices (provider, model, key, the agreement) carry over, and the conversation and any request in flight are dropped: the conversation
   was about the other project, and a reply on its way must not run its tools on the new one. The reply is taken after that check, in the
   same frame (`poll_assistant`), for the same reason.
@@ -62,7 +62,7 @@ server's agents do, and it is the second code that reaches the network (the firs
   summary shows no *Thinking* line.
 - **Files.** Attach (or a file dropped on the palette, which then does not open it as a project) picks text files and pictures for the
   next message; each shows as a chip that takes it off again. A file is copied into a temporary folder that belongs to the chat
-  (`bimcraft-assistant-…` in the system's temp folder, `Chat::attach`) and goes when the chat does: New chat, a project replaced, or the
+  (`tracer-assistant-…` in the system's temp folder, `Chat::attach`) and goes when the chat does: New chat, a project replaced, or the
   window closing (the folder is a `TempDir`, removed as it is dropped). A text file (UTF-8, at most 100 KB) goes in the message as a
   `<file name="…">` block, a PNG, JPEG, GIF or WebP (at most 3 MB) as the provider's own image part; nothing else is sent, at most six
   go with a message, and a conversation may carry 12 MB of files in all (every request carries them again). The model has no tool to
@@ -90,7 +90,7 @@ server's agents do, and it is the second code that reaches the network (the firs
 ## How a turn runs
 
 `Chat::send` starts a turn. The request runs on a thread of its own (never the window's); the reply wakes the window, and `Chat::poll`,
-called once a frame (`BimApp::poll_assistant`), takes it. The tool calls in it run on the window's session, in one
+called once a frame (`TracerApp::poll_assistant`), takes it. The tool calls in it run on the window's session, in one
 `Session::transaction` named `Assistant`, through the same `bridge::run` that answers an agent connected over the control port: a project
 is never replaced, and while File > Settings > Agents says agents may only read, the assistant only reads. A call that fails is told so
 (its result is an error) and the others in the reply still run, since a failed command changed nothing. The results go back and the
@@ -134,13 +134,13 @@ that says the status and the message, and what to check for a 401, 403 or 429.
 
 ## Checking it
 
-`cargo test -p bimcraft-assistant` (the clients against recorded replies, the tools on a session, the loop against a fake network, the
-network layer against a server on this machine) and `cargo test -p bimcraft-ui-egui assistant` (the palette in both profiles, the
+`cargo test -p tracer-assistant` (the clients against recorded replies, the tools on a session, the loop against a fake network, the
+network layer against a server on this machine) and `cargo test -p tracer-ui-egui assistant` (the palette in both profiles, the
 shortcut, the agreement, the key, the settings). No test reaches a provider: a window starts with no assistant network, and `main`
 attaches `net::Ureq`.
 
-A real call is not in the tests. With a key in the environment, run the desktop (`cargo run -p bimcraft -- --sample`), open the palette
-with AI and ask for a wall; for a quick look at the wire without the window, give `bimcraft_assistant::complete` a `Net::Ureq` and one
+A real call is not in the tests. With a key in the environment, run the desktop (`cargo run -p tracer -- --sample`), open the palette
+with AI and ask for a wall; for a quick look at the wire without the window, give `tracer_assistant::complete` a `Net::Ureq` and one
 `Msg::User` in a scratch program. What a real provider does that a recorded reply cannot show (a model id that no longer exists, a
 schema one provider refuses) shows only that way, so when a provider changes, check it live.
 

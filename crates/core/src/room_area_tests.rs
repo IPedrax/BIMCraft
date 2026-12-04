@@ -56,7 +56,7 @@ fn the_setting_is_saved_and_a_file_without_it_reads_as_centre() {
     let mut s = Session::new();
     box_with_room(&mut s);
     run(&mut s, "room_area", json!({"at": "finish"}));
-    let path = std::env::temp_dir().join(format!("bimcraft-test-{}-room-area.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-test-{}-room-area.tracer-old", std::process::id()));
     run(&mut s, "save", json!({"path": path}));
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path}));

@@ -16,7 +16,7 @@ use crate::prefs::Prefs;
 use crate::{Install, Net, Release, Target, check, detect, download, install};
 
 /// Set (to anything but nothing), this keeps the app from phoning home at all: no check, no menu items.
-const NO_CHECK: &str = "BIMCRAFT_NO_UPDATE_CHECK";
+const NO_CHECK: &str = "TRACER_NO_UPDATE_CHECK";
 
 type Job = Box<dyn FnOnce() + Send>;
 
@@ -128,7 +128,7 @@ impl Updater {
     }
 
     /// The desktop app's: this version, GitHub over HTTPS, the user's own settings file at `prefs_path` ([`prefs::beside`] the favorites;
-    /// none keeps nothing). None when the environment variable `BIMCRAFT_NO_UPDATE_CHECK` is set, for a machine that must not phone
+    /// none keeps nothing). None when the environment variable `TRACER_NO_UPDATE_CHECK` is set, for a machine that must not phone
     /// home, and in a Flatpak, which has no network.
     pub fn desktop(prefs_path: Option<PathBuf>, wake: impl Fn() + Send + Sync + 'static) -> Option<Updater> {
         let flatpak = detect::in_flatpak(std::env::var_os("FLATPAK_ID"), Path::new("/.flatpak-info").exists());
@@ -192,7 +192,7 @@ impl Updater {
         self.up_to_date
     }
 
-    /// Whether BIMCraft looks for a newer version when it starts.
+    /// Whether Tracer BIM looks for a newer version when it starts.
     pub fn checks_at_startup(&self) -> bool {
         self.prefs.check
     }
@@ -313,7 +313,7 @@ impl Updater {
         }));
     }
 
-    /// Hides the offer for this run: BIMCraft asks again the next time it starts.
+    /// Hides the offer for this run: Tracer BIM asks again the next time it starts.
     pub fn later(&mut self) {
         if matches!(self.state, State::Available(_) | State::Ready { .. }) {
             self.state = State::Idle;
@@ -362,7 +362,7 @@ fn fit(release: Release, install: Option<&Install>) -> Release {
     release
 }
 
-/// Whether the desktop app may make requests: not with `no_check` (what `BIMCRAFT_NO_UPDATE_CHECK` holds) set to anything but
+/// Whether the desktop app may make requests: not with `no_check` (what `TRACER_NO_UPDATE_CHECK` holds) set to anything but
 /// nothing, and not in a Flatpak, which has no network to make them with.
 pub(crate) fn phones_home(no_check: Option<OsString>, flatpak: bool) -> bool {
     !flatpak && !no_check.is_some_and(|v| !v.is_empty())

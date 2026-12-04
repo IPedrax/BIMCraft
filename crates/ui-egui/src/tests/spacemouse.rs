@@ -5,7 +5,7 @@ use super::*;
 use crate::spacemouse::SpaceMouse;
 
 /// `n` frames, the cap held as it is: a held cap asks for frame after frame, so the harness never runs out of them.
-fn frames(h: &mut Harness<BimApp>, n: usize) {
+fn frames(h: &mut Harness<TracerApp>, n: usize) {
     for _ in 0..n {
         h.step();
     }

@@ -1,7 +1,7 @@
 // Portions of this file are ported from rvt-rs (https://github.com/DrunkOnJava/rvt-rs), Apache-2.0,
 // Copyright 2026 Griffin Long, at commit b6086d41b9758fd9b92f42f0a47b8345b9c58056: src/partition_instance_transforms.rs (a
 // family instance's placement in its own data, RE-87).
-// Changed: rewritten for BIMCraft; the reader takes the bytes of one instance's data and every read is bounds-checked.
+// Changed: rewritten for Tracer BIM; the reader takes the bytes of one instance's data and every read is bounds-checked.
 //! A family instance's placement: twelve `f64` in its data, a 3 × 3 rotation stored row by row and then the origin, in feet.
 //! The rotation's columns are the instance's X, Y and Z axes. The reader takes the first place in the data where nine `f64`
 //! form a rotation.

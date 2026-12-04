@@ -5,8 +5,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bimcraft_assistant::net::Net;
-use bimcraft_assistant::testing::Fake;
+use tracer_assistant::net::Net;
+use tracer_assistant::testing::Fake;
 
 use super::*;
 
@@ -19,20 +19,20 @@ const SS: &str = "Code,Group,Sub group,Section,Object,Title\n\
     Ss_25_10_30_35,25,10,30,35,Brick and block wall systems\n\
     Ss_30,30,,,,Roof and floor systems\n";
 
-fn answer(h: &mut Harness<BimApp>, path: &std::path::Path) {
+fn answer(h: &mut Harness<TracerApp>, path: &std::path::Path) {
     let tx = crate::dialog::BEGUN.with(|b| b.borrow_mut().pop()).expect("a dialog was begun");
     tx.send(Some(vec![path.to_path_buf()])).unwrap();
     h.run();
 }
 
-fn type_value(h: &Harness<BimApp>, param: &str, id: Id) -> Option<Value> {
+fn type_value(h: &Harness<TracerApp>, param: &str, id: Id) -> Option<Value> {
     let m = &h.state().session.model;
-    let g = bimcraft_core::parameters::type_guid(m, m.elements.get(id)?)?;
+    let g = tracer_core::parameters::type_guid(m, m.elements.get(id)?)?;
     m.parameters.get(param)?.type_values.get(&g).cloned()
 }
 
 /// The window open on Uniclass with its Ss table and parameters loaded, as a user does it.
-fn loaded() -> Harness<'static, BimApp> {
+fn loaded() -> Harness<'static, TracerApp> {
     let dir = tempfile::tempdir().unwrap().keep();
     let file = dir.join("Uniclass2015_Ss.csv");
     std::fs::write(&file, SS).unwrap();
@@ -81,7 +81,7 @@ fn an_agents_answer_is_reviewed_and_only_what_is_ticked_is_written() {
     let wall = ids(&h, "wall")[0];
     let key = {
         let m = &h.state().session.model;
-        bimcraft_core::parameters::type_guid(m, m.elements.get(wall).unwrap()).unwrap().to_string()
+        tracer_core::parameters::type_guid(m, m.elements.get(wall).unwrap()).unwrap().to_string()
     };
     h.state_mut().classification_answer(&json!({"rows": [
         {"key": key, "table": "Uniclass Ss", "code": "Ss_25_10_30_35", "confidence": 0.92, "reason": "Brick wall type"},
@@ -110,7 +110,7 @@ fn giving_codes_by_hand_again_and_again_keeps_the_windows_height() {
     h.run();
     press(&mut h, "By Hand");
     let window = || egui::Id::new("classification-manager");
-    let height = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(window())).map(|r| r.height()).unwrap();
+    let height = |h: &Harness<TracerApp>| h.ctx.memory(|m| m.area_rect(window())).map(|r| r.height()).unwrap();
     let before = height(&h);
     for code in ["Ss_25_10_30_35  Brick and block wall systems", "Ss_25_10  Framed wall systems", "Ss_25  Wall and barrier systems"] {
         press(&mut h, code);
@@ -123,9 +123,9 @@ fn giving_codes_by_hand_again_and_again_keeps_the_windows_height() {
 }
 
 /// The type GUID of element `id`: the key a brief's row has.
-fn type_key(h: &Harness<BimApp>, id: Id) -> String {
+fn type_key(h: &Harness<TracerApp>, id: Id) -> String {
     let m = &h.state().session.model;
-    bimcraft_core::parameters::type_guid(m, m.elements.get(id).unwrap()).unwrap().to_string()
+    tracer_core::parameters::type_guid(m, m.elements.get(id).unwrap()).unwrap().to_string()
 }
 
 /// Anthropic's reply with `text` as the model's words, and the tokens it counted.
@@ -136,19 +136,19 @@ fn says(text: &str) -> String {
 }
 
 /// The assistant given `net`, the user's key typed (none in the environment), and the AI Agent tab open.
-fn ready(h: &mut Harness<BimApp>, net: Arc<dyn Net>) {
+fn ready(h: &mut Harness<TracerApp>, net: Arc<dyn Net>) {
     h.state_mut().assistant.attach(net);
     h.state_mut().assistant.env = |_| None;
     h.state_mut().assistant.key = crate::assistant::Secret(KEY.into());
     press(h, "AI Agent");
 }
 
-fn busy(h: &Harness<BimApp>) -> bool {
+fn busy(h: &Harness<TracerApp>) -> bool {
     h.state().classification.as_ref().is_some_and(crate::classification::ClassificationManager::busy)
 }
 
 /// Clicks `label`, then frames until the model has answered: the window spins meanwhile, so it never settles to `run`.
-fn ask(h: &mut Harness<BimApp>, label: &str) {
+fn ask(h: &mut Harness<TracerApp>, label: &str) {
     h.get_by_label(label).click();
     h.step();
     let until = Instant::now() + Duration::from_secs(20);

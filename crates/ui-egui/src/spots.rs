@@ -4,21 +4,21 @@
 //! units and alternate units), the grip on a selected spot coordinate's leader end, and Acquire Coordinates' pick in the view
 //! (Location > Manage > Pick in the View).
 
-use bimcraft_core::coordinates::Origin;
-use bimcraft_core::dims::Background;
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::spots::{Alternate, Arrowhead, Indicator, SpotCoordinateType, Symbol, TextLocation, Value as Read};
-use bimcraft_core::units::Units;
-use bimcraft_i18n::msg;
 use egui::{ComboBox, Context, DragValue, Id as UiId, Painter, PointerButton, Rect, Response, Stroke, StrokeKind, TextEdit, Ui, vec2};
 use serde_json::{Value, json};
+use tracer_core::coordinates::Origin;
+use tracer_core::dims::Background;
+use tracer_core::geom::P2;
+use tracer_core::model::{Element, Id, Model};
+use tracer_core::spots::{Alternate, Arrowhead, Indicator, SpotCoordinateType, Symbol, TextLocation, Value as Read};
+use tracer_core::units::Units;
+use tracer_i18n::msg;
 
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::{canvas_pal, pal};
 use crate::typeprops::{self, Head, Naming, Table};
-use crate::{BimApp, Tool};
+use crate::{Tool, TracerApp};
 
 /// Spot Coordinate Type Properties: one type's values, and the spot coordinates it opened for, which OK puts on the type shown.
 #[derive(Clone, Debug, PartialEq)]
@@ -86,14 +86,14 @@ pub(crate) const ARROWHEADS: [(Arrowhead, &str); 5] = [
     (Arrowhead::None, msg!("None")),
 ];
 
-impl BimApp {
+impl TracerApp {
     /// The type a new spot coordinate is placed in: the one the Type Selector names, while the project has it, else the
     /// project's first in shared coordinates.
     pub(crate) fn spot_type(&self) -> Option<String> {
         let m = &self.session.model;
         match self.types.get("spotcoordinate") {
             Some(name) if m.spot_coordinate_types.contains_key(name) => Some(name.clone()),
-            _ => bimcraft_core::spots::default_type(&m.spot_coordinate_types, Origin::Survey).cloned(),
+            _ => tracer_core::spots::default_type(&m.spot_coordinate_types, Origin::Survey).cloned(),
         }
     }
 
@@ -117,7 +117,7 @@ impl BimApp {
         let Some(mut d) = self.spot_type_dialog.take() else { return };
         let model = std::sync::Arc::clone(&self.session.model);
         let names: Vec<String> = model.spot_coordinate_types.keys().cloned().collect();
-        let fonts = bimcraft_core::text::families();
+        let fonts = tracer_core::text::families();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let r = Modal::new(UiId::new("spot-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
@@ -194,16 +194,16 @@ impl BimApp {
     }
 
     /// Where the selected spot coordinate's leader ends in `view`.
-    fn spot_end(&self, id: Id, view: &bimcraft_core::render::View) -> Option<P2> {
+    fn spot_end(&self, id: Id, view: &tracer_core::render::View) -> Option<P2> {
         let m = &self.session.model;
         match m.elements.get(id) {
-            Some(Element::Spot(sp)) => Some(bimcraft_core::render::leader_end(m, *view, sp)),
+            Some(Element::Spot(sp)) => Some(tracer_core::render::leader_end(m, *view, sp)),
             _ => None,
         }
     }
 
     /// A drag from the selected spot coordinate's leader end moves it there, snapped; on release, `modify` with `end`.
-    pub(crate) fn spot_grip_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, view: &bimcraft_core::render::View, level: Id) {
+    pub(crate) fn spot_grip_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, view: &tracer_core::render::View, level: Id) {
         let Some(id) = self.spot_gripped() else {
             self.spot_grip = None;
             return;
@@ -235,7 +235,7 @@ impl BimApp {
     }
 
     /// The selected spot coordinate's grip at its leader's end, and while it is dragged, the leader to the cursor.
-    pub(crate) fn spot_grip_overlay(&self, p: &Painter, rect: Rect, view: &bimcraft_core::render::View, cursor: Option<P2>) {
+    pub(crate) fn spot_grip_overlay(&self, p: &Painter, rect: Rect, view: &tracer_core::render::View, cursor: Option<P2>) {
         let Some(id) = self.spot_gripped() else { return };
         let Some(end) = self.spot_end(id, view) else { return };
         let at = |q: P2| {
@@ -253,7 +253,7 @@ impl BimApp {
 
     /// The project's shared coordinates taken from what `picked` is of: a linked model's element names its link.
     pub(crate) fn acquire_from(&mut self, picked: Id) {
-        let from = bimcraft_core::link::link_of(&self.session.model, picked).unwrap_or(picked);
+        let from = tracer_core::link::link_of(&self.session.model, picked).unwrap_or(picked);
         if self.run("coordinates", json!({"acquire": from})).is_some() {
             let name = match self.session.model.elements.get(from) {
                 Some(Element::Link(l)) => l.name.clone(),
@@ -274,8 +274,8 @@ fn type_rows(tb: &mut Table, d: &mut SpotTypeDialog, fonts: &[String]) {
     tb.group("Graphics");
     choice(tb, t("Leader Arrowhead"), &mut x.leader_arrowhead, &ARROWHEADS);
     tb.drag(t("Arrowhead Size"), mm(&mut x.arrowhead_size));
-    tb.drag(t("Leader Line Weight"), DragValue::new(&mut x.leader_pen.0).range(0..=bimcraft_core::pen::MAX_PEN));
-    tb.drag(t("Leader Arrowhead Line Weight"), DragValue::new(&mut x.arrowhead_pen.0).range(0..=bimcraft_core::pen::MAX_PEN));
+    tb.drag(t("Leader Line Weight"), DragValue::new(&mut x.leader_pen.0).range(0..=tracer_core::pen::MAX_PEN));
+    tb.drag(t("Leader Arrowhead Line Weight"), DragValue::new(&mut x.arrowhead_pen.0).range(0..=tracer_core::pen::MAX_PEN));
     tb.color(t("Leader Color"), &mut x.leader_color);
     choice(
         tb,

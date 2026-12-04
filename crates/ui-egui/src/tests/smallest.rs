@@ -18,7 +18,7 @@ fn window(size: egui::Vec2) -> Rect {
 
 /// The cards the window drew: the ribbon, the palettes, the status bar (their ground is the panel colour, and each is wide and tall
 /// enough that no button or field is taken for one).
-fn cards(h: &Harness<BimApp>) -> Vec<Rect> {
+fn cards(h: &Harness<TracerApp>) -> Vec<Rect> {
     fn walk(s: &Shape, out: &mut Vec<Rect>) {
         match s {
             Shape::Rect(r) if r.fill == crate::style::pal().panel && r.rect.width() >= 200.0 && r.rect.height() >= 24.0 => out.push(r.rect),
@@ -32,10 +32,10 @@ fn cards(h: &Harness<BimApp>) -> Vec<Rect> {
 }
 
 /// The looks the window is laid out in: each profile in the Floating and Compact layouts.
-const LOOKS: [(bool, Profile); 4] = [(false, Profile::BimCraft), (true, Profile::BimCraft), (false, Profile::Rev), (true, Profile::Rev)];
+const LOOKS: [(bool, Profile); 4] = [(false, Profile::TracerBim), (true, Profile::TracerBim), (false, Profile::Rev), (true, Profile::Rev)];
 
 /// The window brought down to the least a window can be: from the start, or from a bigger one the palettes were sized in.
-fn at_the_least((compact, profile): (bool, Profile), from_bigger: bool) -> Harness<'static, BimApp> {
+fn at_the_least((compact, profile): (bool, Profile), from_bigger: bool) -> Harness<'static, TracerApp> {
     let mut h = own(BOX);
     h.state_mut().compact = compact;
     h.state_mut().profile = profile;
@@ -73,7 +73,7 @@ fn no_card_runs_under_another_or_off_the_window_at_the_least_a_window_can_be() {
 }
 
 /// The title the app bar paints (the project and the view), as the rectangle it covers.
-fn title_of(h: &Harness<BimApp>) -> Rect {
+fn title_of(h: &Harness<TracerApp>) -> Rect {
     fn walk(s: &Shape, out: &mut Vec<Rect>) {
         match s {
             Shape::Text(t) if t.galley.text().contains(" · ") && t.visual_bounding_rect().center().y < 34.0 => {
@@ -112,14 +112,14 @@ fn the_title_stays_between_the_quick_access_and_the_caption_buttons_whatever_the
 
 #[test]
 fn the_tab_just_picked_is_in_view_though_the_tabs_run_past_the_window() {
-    // The ribbon's tabs: BIMCraft has none.
+    // The ribbon's tabs: Tracer BIM has none.
     {
         let profile = Profile::Rev;
         let mut h = own(BOX);
         h.state_mut().profile = profile;
         h.set_size(least());
         h.run();
-        let in_view = |h: &Harness<BimApp>, label: &str| {
+        let in_view = |h: &Harness<TracerApp>, label: &str| {
             let (tab, fold) = (h.get_by_label(label).rect(), h.get_by_label("Minimize the Ribbon").rect());
             assert!(
                 tab.left() >= 0.0 && tab.right() <= fold.left(),
@@ -142,7 +142,7 @@ fn the_tab_just_picked_is_in_view_though_the_tabs_run_past_the_window() {
 
 #[test]
 fn the_options_bar_stays_clear_of_the_zoom_buttons_and_inside_the_window_at_the_least_a_window_can_be() {
-    for profile in [Profile::BimCraft, Profile::Rev] {
+    for profile in [Profile::TracerBim, Profile::Rev] {
         let mut h = own(BOX);
         h.state_mut().profile = profile;
         h.set_size(least());
@@ -167,7 +167,7 @@ fn the_options_bar_stays_clear_of_the_zoom_buttons_and_inside_the_window_at_the_
 
 /// A project with forty fill patterns, forty region types, forty line patterns and forty line styles, on the window at the least
 /// a window can be.
-fn crowded() -> Harness<'static, BimApp> {
+fn crowded() -> Harness<'static, TracerApp> {
     let mut h = at_the_least(LOOKS[0], false);
     let s = &mut h.state_mut().session;
     for i in 0..40 {
@@ -186,7 +186,7 @@ fn crowded() -> Harness<'static, BimApp> {
 }
 
 /// A PAT file of many patterns the dialog can't take, to leave a long note in it.
-fn long_note(h: &mut Harness<BimApp>) {
+fn long_note(h: &mut Harness<TracerApp>) {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("bad.pat");
     std::fs::write(&file, (0..60).map(|i| format!("*A Pattern With A Rather Long Name Number {i}\nnot numbers\n")).collect::<String>())
@@ -197,7 +197,7 @@ fn long_note(h: &mut Harness<BimApp>) {
 }
 
 /// Whether each of `labels` and the dialog `modal` itself lies inside the window.
-fn dialog_fits(h: &Harness<BimApp>, modal: &str, labels: &[&str], said: &str) {
+fn dialog_fits(h: &Harness<TracerApp>, modal: &str, labels: &[&str], said: &str) {
     let w = window(least());
     let area = h.ctx.memory(|m| m.area_rect(egui::Id::new(modal))).expect("the dialog is open");
     assert!(w.expand(0.5).contains_rect(area), "{said}: the dialog {area:?} runs off the window {w:?}");

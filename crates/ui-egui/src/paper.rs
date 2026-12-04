@@ -6,15 +6,15 @@
 
 use std::sync::Arc;
 
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, Model, paper};
-use bimcraft_core::render::{Drawing, Prim, View};
-use bimcraft_core::sheet::{self, DENSITY};
 use egui::{Color32, ColorImage, PointerButton, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2};
+use tracer_core::geom::P2;
+use tracer_core::model::{Element, Id, Model, paper};
+use tracer_core::render::{Drawing, Prim, View};
+use tracer_core::sheet::{self, DENSITY};
 
 use crate::canvas::{PICK, Place, click_modifiers, paint};
 use crate::style::pal;
-use crate::{BimApp, SCHEDULES, Sheet, Status, Tool};
+use crate::{SCHEDULES, Sheet, Status, Tool, TracerApp};
 
 /// The sheet on screen, between frames: its drawing and the pictures in it, and a view being
 /// dragged (from which paper point).
@@ -27,7 +27,7 @@ pub struct Papers {
     pub(crate) detail: Option<(Arc<Model>, Id, Arc<Drawing>)>,
 }
 
-impl BimApp {
+impl TracerApp {
     /// Sheet `id`, filling `ui`.
     pub(crate) fn paper_view(&mut self, ui: &mut Ui, id: Id) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
@@ -126,7 +126,7 @@ impl BimApp {
                 Some(Element::DetailView(_)) => model.elements.id(v.view).map(Sheet::Section),
                 Some(Element::View3D(_)) => Some(Sheet::View3D),
                 Some(Element::PanelSchedule(_) | Element::RebarDetail(_)) => model.elements.id(v.view).map(Sheet::Table),
-                Some(Element::Schedule(sc)) => match bimcraft_core::schedule::builtin(Some(&sc.name), None) {
+                Some(Element::Schedule(sc)) => match tracer_core::schedule::builtin(Some(&sc.name), None) {
                     Some((cat, _)) => SCHEDULES.iter().find(|(c, _)| *c == cat).map(|(c, _)| Sheet::Schedule(c)),
                     None => model.elements.id(v.view).map(Sheet::Table),
                 },

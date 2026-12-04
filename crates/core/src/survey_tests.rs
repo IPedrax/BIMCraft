@@ -47,7 +47,7 @@ ENDSEC;END-ISO-10303-21;
 ";
 
 fn temp(name: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("bimcraft-survey-{}-{name}", std::process::id()))
+    std::env::temp_dir().join(format!("tracer-survey-{}-{name}", std::process::id()))
 }
 
 fn survey(bytes: &[u8], name: &str) -> Result<Value, String> {

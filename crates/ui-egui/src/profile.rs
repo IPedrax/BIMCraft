@@ -8,13 +8,13 @@
 
 use std::sync::Arc;
 
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Id, Model};
 use egui::{Button, Context, Id as UiId};
+use tracer_core::geom::P2;
+use tracer_core::model::{Id, Model};
 
 use crate::lang::{t, tf};
 use crate::popup::Modal;
-use crate::{BimApp, Sheet};
+use crate::{Sheet, TracerApp};
 
 /// The wall's own rectangle, from its start to its end and its base to its top.
 pub(crate) fn rectangle(length: f64, height: f64) -> Vec<P2> {
@@ -46,7 +46,7 @@ pub(crate) fn profile_editable(m: &Model, id: Id) -> bool {
             && w.attach_top.is_none()
             && w.attach_base.is_none()
             && w.panel_of.is_none()
-            && bimcraft_core::curtain::pattern(m, w).is_none()
+            && tracer_core::curtain::pattern(m, w).is_none()
     })
 }
 
@@ -82,7 +82,7 @@ pub(crate) fn views_facing(m: &Model, id: Id) -> Vec<(Sheet, String)> {
     out
 }
 
-impl BimApp {
+impl TracerApp {
     /// Edit Profile on wall `id`: in a view that looks at it, sketch mode on its face with its outline and holes as lines; in a
     /// plan, Go To View first.
     pub(crate) fn edit_profile(&mut self, id: Id) {
@@ -104,7 +104,7 @@ impl BimApp {
         let loops = if w.profile.is_empty() { vec![rectangle(w.start.dist(w.end), m.top_z(w) - m.base_z(w))] } else { w.profile.clone() };
         let lines = loops
             .iter()
-            .flat_map(|l| (0..l.len()).map(move |i| bimcraft_core::sketch::SketchLine::new(l[i], l[(i + 1) % l.len()])))
+            .flat_map(|l| (0..l.len()).map(move |i| tracer_core::sketch::SketchLine::new(l[i], l[(i + 1) % l.len()])))
             .collect();
         self.start_sketch(crate::sketch::Of::Profile(id), lines);
         self.status = crate::Status {

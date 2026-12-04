@@ -13,7 +13,7 @@
 //!
 //! The notes say each came in from its box. Nothing new is read from the file: the record's category and box, and the levels.
 
-use bimcraft_core::model::{Column, ColumnType, Element, Justify, Run, RunType};
+use tracer_core::model::{Column, ColumnType, Element, Justify, Run, RunType};
 
 use crate::import::{Facts, Import, kind, level_at, micron, mm, point};
 

@@ -7,7 +7,7 @@
 use super::family_handle_params::{drag, handle, opened_on, press_move, release, screen, status, value};
 use super::family_views::{editor, open, view};
 use super::*;
-use bimcraft_core::family::views::{Side, Which};
+use tracer_core::family::views::{Side, Which};
 
 /// A box from x -500 to 500, y -300 to 300, from 0 up to `top`, with `params` and `types`.
 fn boxed(params: &str, types: &str, top: &str) -> String {
@@ -19,7 +19,7 @@ fn boxed(params: &str, types: &str, top: &str) -> String {
 const W: &str = r#"{"name": "Width", "value": 1000}"#;
 
 /// The box seen from the front, which sees its End edge-on.
-fn plan(script: &str) -> Harness<'static, BimApp> {
+fn plan(script: &str) -> Harness<'static, TracerApp> {
     opened_on(script, "R", Some(Which::Elevation(Side::Front)))
 }
 
@@ -29,7 +29,7 @@ fn top_at(z: f64, in_3d: bool) -> [f64; 3] {
 }
 
 /// The End dragged `by` mm up in the front elevation from where it stands at `z`.
-fn east(h: &mut Harness<BimApp>, z: f64, by: f64) {
+fn east(h: &mut Harness<TracerApp>, z: f64, by: f64) {
     drag(h, top_at(z, false), [0.0, 0.0, by], false);
 }
 
@@ -133,7 +133,7 @@ fn a_label_holds_the_side_before_an_eq_listed_first() {
 #[test]
 fn every_handle_a_door_shows_drags_or_is_greyed_saying_why() {
     let (mut h, _) = open(&boxed(W, r#"{"T": {}}"#, "Width / 2"), "R");
-    h.state_mut().new_family(bimcraft_core::family::Category::Door);
+    h.state_mut().new_family(tracer_core::family::Category::Door);
     h.run();
     view(&mut h, Some(Which::Plan));
     let forms = editor(&h).draft_family().unwrap().forms.len();

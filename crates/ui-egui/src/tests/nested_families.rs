@@ -3,8 +3,8 @@
 //! Edit Family on it, changed in its own document and loaded back into the host, Family Already Exists asking how.
 use super::family_views::{editor, view};
 use super::*;
-use bimcraft_core::family::Expr;
-use bimcraft_core::family::views::Which;
+use tracer_core::family::Expr;
+use tracer_core::family::views::Which;
 
 const EXISTS: &str = "Family Already Exists";
 const VERSION: &str = "Overwrite the existing version";
@@ -24,7 +24,7 @@ fn box_file(dir: &std::path::Path) -> std::path::PathBuf {
 }
 
 /// "=" on the selected instance's W, scrolled to in Properties first.
-fn associate_w(h: &mut Harness<BimApp>) {
+fn associate_w(h: &mut Harness<TracerApp>) {
     let label = "Associate Family Parameter: W";
     h.get_by_label(label).scroll_to_me();
     h.run();
@@ -32,7 +32,7 @@ fn associate_w(h: &mut Harness<BimApp>) {
 }
 
 /// The cabinet open in its document, the box loaded into it, placed at (300, 200) in the floor plan.
-fn placed(dir: &std::path::Path) -> Harness<'static, BimApp> {
+fn placed(dir: &std::path::Path) -> Harness<'static, TracerApp> {
     let mut h = app(CABINET);
     h.set_size(vec2(1600., 1000.));
     h.state_mut().edit_family("Cabinet");
@@ -111,7 +111,7 @@ fn edit_family_on_a_nested_family_loads_it_back_into_the_host_asking_family_alre
     assert!(h.query_by_label(EXISTS).is_some());
     press(&mut h, VALUES);
     assert_eq!(editor(&h).title(), "Cabinet", "back in the cabinet");
-    let d = |h: &Harness<BimApp>| editor(h).nested[0].family.types["B"].get("D").and_then(Value::as_f64);
+    let d = |h: &Harness<TracerApp>| editor(h).nested[0].family.types["B"].get("D").and_then(Value::as_f64);
     assert_eq!(d(&h), Some(250.0), "type B's D");
     assert_eq!(editor(&h).nested_instances.len(), 1, "its instance stays");
     assert_eq!(h.state().session.model.to_json().unwrap(), project, "the project is untouched until the cabinet is loaded");
@@ -133,10 +133,10 @@ fn edit_family_on_a_nested_family_loads_it_back_into_the_host_asking_family_alre
 }
 
 /// The cabinet's floor plan with the box placed and selected, its Properties showing, and the box's own document opened over
-/// it by Edit Family, saved where `BIMCRAFT_T6_DUMP` says (only then).
+/// it by Edit Family, saved where `TRACER_T6_DUMP` says (only then).
 #[test]
 fn nested_families_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_T6_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_T6_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let mut h = placed(dir.path());

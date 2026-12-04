@@ -5,8 +5,8 @@ use super::family_selection::command;
 use super::family_views::{click_family, editor};
 use super::*;
 use crate::editor::select_box::Picked;
-use bimcraft_core::family::DimKind;
-use bimcraft_core::family::forms::FormKind;
+use tracer_core::family::DimKind;
+use tracer_core::family::forms::FormKind;
 
 #[test]
 fn measure_lays_a_ruler_by_two_clicks_reads_it_and_changes_nothing() {
@@ -80,11 +80,11 @@ fn create_similar_starts_the_tool_that_makes_what_is_selected() {
     assert!(editor(&h).views.drawing.is_some() && editor(&h).views.drawing_line, "{}", status(&h));
 }
 
-/// A ruler laid in plan, read over the view and in the status bar, saved where `BIMCRAFT_FAMILY_MEASURE_DUMP` says (only
+/// A ruler laid in plan, read over the view and in the status bar, saved where `TRACER_FAMILY_MEASURE_DUMP` says (only
 /// then), in light and dark.
 #[test]
 fn family_measure_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_FAMILY_MEASURE_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_FAMILY_MEASURE_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for dark in [false, true] {
         let mut h = app(&super::family_drag_move::family_with(""));
@@ -94,7 +94,7 @@ fn family_measure_screenshots() {
         h.set_size(vec2(1600.0, 1000.0));
         h.state_mut().edit_family("Movers");
         h.run();
-        super::family_views::view(&mut h, Some(bimcraft_core::family::views::Which::Plan));
+        super::family_views::view(&mut h, Some(tracer_core::family::views::Which::Plan));
         command(&mut h, "Measure");
         click_family(&mut h, [100.0, 500.0, 0.0]);
         click_family(&mut h, [1000.0, 900.0, 0.0]);

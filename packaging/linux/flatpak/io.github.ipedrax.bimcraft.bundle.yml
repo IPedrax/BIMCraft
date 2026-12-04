@@ -1,18 +1,18 @@
 # Flatpak manifest for the single-file bundle attached to every GitHub release
-# (bimcraft-<version>-linux-<arch>.flatpak). Build it with packaging/linux/flatpak-bundle.sh.
+# (tracer-<version>-linux-<arch>.flatpak). Build it with packaging/linux/flatpak-bundle.sh.
 #
-# It repackages the release's own Linux tarball (bimcraft-<version>-linux-<arch>.tar.gz, built on
+# It repackages the release's own Linux tarball (tracer-<version>-linux-<arch>.tar.gz, built on
 # Ubuntu 22.04 by package.sh) instead of compiling Rust inside flatpak-builder: no network and no
 # vendored crate sources during the build, a few seconds instead of many minutes, and the same
 # binaries as the AppImage, the deb and the rpm. The script unpacks the tarball into `stage/` next
 # to a copy of this file. The binaries need glibc 2.35 or later and load X11, Wayland, xkbcommon
 # and EGL at run time; the freedesktop runtime has all of them, and the GPU driver comes from its
 # org.freedesktop.Platform.GL extension.
-id: io.github.ipedrax.bimcraft
+id: io.github.ipedrax.tracer-old
 runtime: org.freedesktop.Platform
 runtime-version: '26.08'
 sdk: org.freedesktop.Sdk
-command: bimcraft
+command: tracer
 finish-args:
   # Display: Wayland first; X11 only when no Wayland compositor is running.
   - --socket=wayland
@@ -27,17 +27,17 @@ finish-args:
   - --filesystem=xdg-documents
   # Deliberately not granted: network and the host filesystem.
 modules:
-  - name: bimcraft
+  - name: tracer
     buildsystem: simple
     build-commands:
-      - install -Dm755 bin/bimcraft /app/bin/bimcraft
-      - install -Dm755 bin/bimcraft-cli /app/bin/bimcraft-cli
-      - install -Dm644 share/applications/io.github.ipedrax.bimcraft.desktop /app/share/applications/io.github.ipedrax.bimcraft.desktop
-      # BIMCraft projects and families (.bimc, .bimf and the rest, and the earlier .bimcraft) and .ifc.
-      - install -Dm644 share/mime/packages/io.github.ipedrax.bimcraft.xml /app/share/mime/packages/io.github.ipedrax.bimcraft.xml
+      - install -Dm755 bin/tracer /app/bin/tracer
+      - install -Dm755 bin/tracer-cli /app/bin/tracer-cli
+      - install -Dm644 share/applications/io.github.ipedrax.tracer-old.desktop /app/share/applications/io.github.ipedrax.tracer-old.desktop
+      # Tracer BIM projects and families (.tracer, .tracerf and the rest, and the earlier .tracer-old) and .ifc.
+      - install -Dm644 share/mime/packages/io.github.ipedrax.tracer-old.xml /app/share/mime/packages/io.github.ipedrax.tracer-old.xml
       # Already has the release's version and date put in by package.sh.
-      - install -Dm644 share/metainfo/io.github.ipedrax.bimcraft.metainfo.xml /app/share/metainfo/io.github.ipedrax.bimcraft.metainfo.xml
-      - mkdir -p /app/share/icons /app/share/doc && cp -R share/icons/hicolor /app/share/icons/ && cp -R share/doc/bimcraft /app/share/doc/
+      - install -Dm644 share/metainfo/io.github.ipedrax.tracer-old.metainfo.xml /app/share/metainfo/io.github.ipedrax.tracer-old.metainfo.xml
+      - mkdir -p /app/share/icons /app/share/doc && cp -R share/icons/hicolor /app/share/icons/ && cp -R share/doc/tracer /app/share/doc/
     sources:
       - type: dir
         path: stage

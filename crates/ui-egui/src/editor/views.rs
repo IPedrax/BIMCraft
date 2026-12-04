@@ -10,13 +10,13 @@
 use super::dimensions::{self as dims, Clicked};
 use super::select_box::Picked;
 use super::*;
-use bimcraft_core::family::views::{self as fv, Side, Staged, Which};
-use bimcraft_core::family::{DimRef, FamilyDimension};
-use bimcraft_core::geom::P2;
-use bimcraft_core::graphics::Override;
-use bimcraft_core::ids::Guid;
-use bimcraft_core::model::Element;
-use bimcraft_core::render::{Drawing, Rgb, View};
+use tracer_core::family::views::{self as fv, Side, Staged, Which};
+use tracer_core::family::{DimRef, FamilyDimension};
+use tracer_core::geom::P2;
+use tracer_core::graphics::Override;
+use tracer_core::ids::Guid;
+use tracer_core::model::Element;
+use tracer_core::render::{Drawing, Rgb, View};
 
 /// A paste's strokes on screen: all of them, and those of what has a size of its own, whose middle the pointer holds.
 pub(crate) type PasteGhost = (Vec<[egui::Pos2; 2]>, Vec<[egui::Pos2; 2]>);
@@ -67,7 +67,7 @@ pub(crate) struct Views {
     /// Family Element Visibility Settings, open (F8).
     pub(crate) visibility: Option<super::visibility::Dialog>,
     /// The document's Detail Level, which every one of its views draws at (F8): the session's, Fine when a family opens.
-    pub(crate) detail: bimcraft_core::graphics::Detail,
+    pub(crate) detail: tracer_core::graphics::Detail,
     /// The Reference Plane tool, on, with its first click once made.
     pub(crate) drawing: Option<Option<P2>>,
     /// The Measure tool, on: its first click and the ruler last laid.
@@ -110,7 +110,7 @@ pub(crate) struct Views {
     pub(crate) modify: Option<super::modify::Modifying>,
     /// Where a Modify tool in hand in {3D} would put the forms it takes: their boxes, for the picture to draw with
     /// its depth in the next frame.
-    pub(crate) ghost_3d: Vec<bimcraft_core::view3d::PlaneMark>,
+    pub(crate) ghost_3d: Vec<tracer_core::view3d::PlaneMark>,
     /// What a Modify tool in hand in {3D} takes, as its work plane has it (`modify::taken_3d`), and what it was worked out
     /// for: worked out again only when the draft, the selection or the plane change, not as the pointer moves.
     pub(crate) taken_3d: Option<(u64, super::modify::Taken3d)>,
@@ -140,7 +140,7 @@ pub(crate) struct Views {
     /// circle picked once it is.
     pub(crate) dimensioning: Option<Vec<DimRef>>,
     /// What the dimension tool on measures: aligned, or a circle's radius or diameter (F7b).
-    pub(crate) dim_kind: bimcraft_core::family::DimKind,
+    pub(crate) dim_kind: tracer_core::family::DimKind,
     /// Align (AL): on, with the reference picked first once it is.
     pub(crate) aligning: Option<Option<DimRef>>,
     /// The padlock Align leaves until the next click: the two references, where it shows (the view's mm), in which view.
@@ -161,7 +161,7 @@ pub(crate) struct Views {
     pub(crate) pane: Option<Rect>,
     /// Where the pointer was last over {3D} and the camera {3D} was seen through, and the form or nested instance under it
     /// there (T11's hover).
-    pub(crate) hover3d: Option<(egui::Pos2, bimcraft_core::view3d::Camera, Option<bimcraft_core::family::views::Part>)>,
+    pub(crate) hover3d: Option<(egui::Pos2, tracer_core::view3d::Camera, Option<tracer_core::family::views::Part>)>,
     /// Pivot, on: the line or plane the next click pins.
     pub(crate) pivoting: Option<Guid>,
     /// A grip being dragged, and where the pointer was (the view's mm).
@@ -216,7 +216,7 @@ pub(super) struct Cached {
     /// An elevation's hidden-line picture, which its drawing is painted over; and the picture itself, kept for a test.
     texture: Option<TextureHandle>,
     #[cfg(test)]
-    picture: Option<bimcraft_core::view3d::Image>,
+    picture: Option<tracer_core::view3d::Image>,
 }
 
 #[cfg(test)]
@@ -224,7 +224,7 @@ impl FamilyEditor {
     /// The view shown's pixels, as its drawing paints over its picture: what a test reads where the painted vectors are.
     pub(crate) fn view_pixels(&self) -> Option<ColorImage> {
         let c = self.views.cache.as_ref()?;
-        let rgba = bimcraft_core::render::rgba(&c.drawing, c.picture.as_ref()).ok()?;
+        let rgba = tracer_core::render::rgba(&c.drawing, c.picture.as_ref()).ok()?;
         let pixels = rgba.as_chunks::<4>().0.iter().map(|p| Color32::from_rgb(p[0], p[1], p[2])).collect();
         Some(ColorImage { size: [c.view.width as usize, c.view.height as usize], pixels, source_size: Default::default() })
     }
@@ -438,7 +438,7 @@ impl FamilyEditor {
         let mut model = self.scratch(base, &shown)?;
         let mut ghost_id = None;
         // F8: what the view's Visibility Settings leave out, at the document's Detail Level, drawn halftone too.
-        let cut = model.levels().first().map_or(bimcraft_core::model::CUT_HEIGHT, |(_, l)| l.view_range.cut);
+        let cut = model.levels().first().map_or(tracer_core::model::CUT_HEIGHT, |(_, l)| l.view_range.cut);
         let by_view = fv::hidden_in(&f, &values, Some(which), self.views.detail, cut);
         if !self.document.preview_visibility
             && let Some(g) = ghosts(&f, &values, hidden, &by_view)
@@ -617,7 +617,7 @@ impl FamilyEditor {
         let c = self.views.cache.as_ref().filter(|c| c.which == which)?;
         let view = c.view;
         let painter = ui.painter_at(pane);
-        painter.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
+        painter.rect_filled(pane, 0.0, crate::canvas::color(tracer_core::render::PAPER));
         if let Some(t) = &c.texture {
             let at = Rect::from_min_size(pane.min, vec2(view.width as f32, view.height as f32));
             painter.image(t.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
@@ -688,11 +688,11 @@ impl FamilyEditor {
                 let lock = |r: DimRef| FamilyDimension {
                     id: 0,
                     guid: Guid::new(),
-                    view: bimcraft_core::family::DimView::of(which),
+                    view: tracer_core::family::DimView::of(which),
                     refs: vec![r],
                     at: cache.staged.from_view(which, at_view(p)),
                     label: None,
-                    locked: vec![bimcraft_core::model::Lock { segment: 0, length: 0.0 }],
+                    locked: vec![tracer_core::model::Lock { segment: 0, length: 0.0 }],
                     equal: false,
                     alignment: true,
                     kind: Default::default(),
@@ -729,7 +729,7 @@ impl FamilyEditor {
                 // An edge the view draws the form with: an L's inner edges, never its hull's chord across the corner.
                 for i in (0..f.forms.len()).filter(|i| Some(*i) != editing) {
                     for (a, b) in fv::outline_edges(f, &values, &cache.staged, which, i) {
-                        let d = bimcraft_core::geom::dist_to_segment(q, a, b);
+                        let d = tracer_core::geom::dist_to_segment(q, a, b);
                         if d <= reach && a.dist(b) > 1e-6 && best.is_none_or(|(e, _)| d < e) {
                             best = Some((d, (a, b)));
                         }
@@ -833,11 +833,11 @@ impl FamilyEditor {
         let pick_plane = |p: egui::Pos2| -> Option<Guid> { plane_at(&c.drawing, &c.staged, p) };
         let kind = self.views.dim_kind;
         let radial = kind.is_round();
-        let angular = kind == bimcraft_core::family::DimKind::Angular;
+        let angular = kind == tracer_core::family::DimKind::Angular;
         let circles = radial && self.views.dimensioning.is_some();
         let crossing = angular && self.views.dimensioning.is_some();
         // Radial and Diameter Dimension pick a circle or an arc by its edge, Angular Dimension lines, the others references.
-        let tool_kind = if circles || crossing { kind } else { bimcraft_core::family::DimKind::Aligned };
+        let tool_kind = if circles || crossing { kind } else { tracer_core::family::DimKind::Aligned };
         let reference_at = |p: egui::Pos2| -> Option<DimRef> {
             let f = family.as_ref()?;
             dims::pick_reference(f, &values, &c.staged, which, tool_kind, pick_plane(p), p, &on_screen)
@@ -853,7 +853,7 @@ impl FamilyEditor {
         };
         // Pivots (F7d): their marks, and the selected element's grips.
         let pivots = match family.as_ref() {
-            Some(f) if editable => bimcraft_core::family::constraints::pivot_marks(f, &values, &c.staged, which),
+            Some(f) if editable => tracer_core::family::constraints::pivot_marks(f, &values, &c.staged, which),
             _ => Vec::new(),
         };
         let grips = match family.as_ref() {
@@ -866,7 +866,7 @@ impl FamilyEditor {
         // one Align offers too (the last).
         let mut lines = drawn_lines(&c.drawing, pane.min);
         for m in marks.iter().filter(|m| !m.alignment) {
-            if m.kind == bimcraft_core::family::DimKind::Angular {
+            if m.kind == tracer_core::family::DimKind::Angular {
                 // Where its lines cross out to its arc, along each.
                 if let Some(v) = m.points.first() {
                     lines.extend(m.points.iter().skip(1).map(|p| [on_screen(*v), on_screen(*p)]));
@@ -960,7 +960,7 @@ impl FamilyEditor {
                 // A circle or an arc picked by Radial or Diameter Dimension: the circle or the arc itself.
                 if radial
                     && let Some(round) =
-                        bimcraft_core::family::constraints::sketch_circles(f, &values, &c.staged, which).into_iter().find(|x| x.r == *r)
+                        tracer_core::family::constraints::sketch_circles(f, &values, &c.staged, which).into_iter().find(|x| x.r == *r)
                 {
                     let (centre, radius) = (round.centre, round.radius);
                     match round.arc {
@@ -1054,7 +1054,7 @@ impl FamilyEditor {
                     .iter()
                     .find(|q| q.guid == g)
                     .cloned()
-                    .or_else(|| bimcraft_core::family::datums().into_iter().find(|d| d.guid == g))?;
+                    .or_else(|| tracer_core::family::datums().into_iter().find(|d| d.guid == g))?;
                 return plane_trace(&c.staged, which, &plane.frame());
             }
             let q = at_view(p);
@@ -1068,7 +1068,7 @@ impl FamilyEditor {
             // An edge the view draws a form with, as Pick Lines takes: never its hull's chord.
             for i in 0..f.forms.len() {
                 for (a, b) in fv::outline_edges(f, &values, &c.staged, which, i) {
-                    let d = bimcraft_core::geom::dist_to_segment(q, a, b);
+                    let d = tracer_core::geom::dist_to_segment(q, a, b);
                     if d <= reach && a.dist(b) > 1e-6 && best.is_none_or(|(e, _)| d < e) {
                         best = Some((d, (a, b)));
                     }
@@ -1100,7 +1100,7 @@ impl FamilyEditor {
                     .planes
                     .iter()
                     .cloned()
-                    .chain(bimcraft_core::family::datums().into_iter().filter(|d| !f.planes.iter().any(|p| p.guid == d.guid)));
+                    .chain(tracer_core::family::datums().into_iter().filter(|d| !f.planes.iter().any(|p| p.guid == d.guid)));
                 planes
                     .filter_map(|p| plane_trace(&c.staged, which, &p.frame()))
                     .chain(f.lines.iter().map(|l| (c.staged.to_view(which, l.start), c.staged.to_view(which, l.end))))
@@ -1218,7 +1218,7 @@ impl FamilyEditor {
         if self.views.pivoting.is_some()
             && let (Some(h), Some(f)) = (response.hover_pos(), family.as_ref())
         {
-            let targets = bimcraft_core::family::constraints::pivot_targets(f, &values, &c.staged, which);
+            let targets = tracer_core::family::constraints::pivot_targets(f, &values, &c.staged, which);
             let (_, p) = super::pivot::target(&c.staged, which, &targets, at_view(h), &on_screen);
             painter.circle_stroke(screen(c.staged.to_view(which, p)), 7.0, Stroke::new(2.0, PICKED));
         }
@@ -1241,7 +1241,7 @@ impl FamilyEditor {
             && let Some(hover) = response.hover_pos()
         {
             let hover =
-                if ui.input(|i| i.modifiers.shift) { screen(bimcraft_core::snap::orthogonal_step(first, at_view(hover)).0) } else { hover };
+                if ui.input(|i| i.modifiers.shift) { screen(tracer_core::snap::orthogonal_step(first, at_view(hover)).0) } else { hover };
             painter.line_segment([screen(first), hover], Stroke::new(1.5, PICKED));
         }
         // Measure's ruler: from its first click to the pointer, and the one laid in this view, read beside it.
@@ -1259,7 +1259,7 @@ impl FamilyEditor {
                 // Beside the ruler, on its upper side, clear of it whatever its slope.
                 let n = (pb - pa).normalized().rot90();
                 let n = if n.y > 0.0 { -n } else { n };
-                let text = super::measure::read(&bimcraft_core::snap::ruler(a, b), base.units);
+                let text = super::measure::read(&tracer_core::snap::ruler(a, b), base.units);
                 // On a backing of the canvas's colour, so it reads over what the view draws.
                 let galley = painter.layout_no_wrap(text, egui::FontId::proportional(12.0), PICKED);
                 let size = galley.size();
@@ -1377,7 +1377,7 @@ impl FamilyEditor {
         }
         // What a click selects (FE-1): an element, or (inner none) nothing.
         let mut select: Option<Option<Picked>> = None;
-        let mut pin: Option<(Guid, (bimcraft_core::family::PivotPoint, bimcraft_core::family::PivotAt))> = None;
+        let mut pin: Option<(Guid, (tracer_core::family::PivotPoint, tracer_core::family::PivotAt))> = None;
         let mut grip_moved: Option<super::pivot::GripMove> = None;
         // A grip pressed (F7d): the rotate grip, or a line's end; the drag is the grip's.
         if editable
@@ -1455,7 +1455,7 @@ impl FamilyEditor {
                 // Measure: a ruler by two clicks, snapped as a Modify tool's points are; Shift keeps it square.
                 let first = self.views.measuring.as_ref().and_then(|m| m.first);
                 let at = match first {
-                    Some(a) if ui.input(|i| i.modifiers.shift) => bimcraft_core::snap::orthogonal_step(a, snapped(p)).0,
+                    Some(a) if ui.input(|i| i.modifiers.shift) => tracer_core::snap::orthogonal_step(a, snapped(p)).0,
                     _ => snapped(p),
                 };
                 measure_at = Some(at);
@@ -1463,7 +1463,7 @@ impl FamilyEditor {
                 match first {
                     None => self.views.drawing = Some(Some(q)),
                     Some(a) => {
-                        let q = if ui.input(|i| i.modifiers.shift) { bimcraft_core::snap::orthogonal_step(a, q).0 } else { q };
+                        let q = if ui.input(|i| i.modifiers.shift) { tracer_core::snap::orthogonal_step(a, q).0 } else { q };
                         if self.views.drawing_line {
                             // Reference Line (FE-11): on the view's work plane, where the view looks onto it.
                             let host = self.views.work_plane();
@@ -1488,7 +1488,7 @@ impl FamilyEditor {
                 // Component (T6a): an instance on the view's work plane, where the click is on it.
                 let host = self.views.work_plane();
                 if let Some(f) = family.as_ref()
-                    && let Some((at, offset)) = bimcraft_core::family::nested::on_plane(f, &host, c.staged.from_view(which, q))
+                    && let Some((at, offset)) = tracer_core::family::nested::on_plane(f, &host, c.staged.from_view(which, q))
                 {
                     place_at = Some((host, (at.0, at.1), offset));
                 }
@@ -1711,7 +1711,7 @@ impl FamilyEditor {
                 && !shaking
             {
                 let to = if ui.input(|i| i.modifiers.shift) {
-                    self.views.drag_origin.map_or(to, |origin| bimcraft_core::snap::orthogonal_step(origin, to).0)
+                    self.views.drag_origin.map_or(to, |origin| tracer_core::snap::orthogonal_step(origin, to).0)
                 } else {
                     to
                 };
@@ -1958,7 +1958,7 @@ impl FamilyEditor {
 
     /// The work plane {3D} shows, while Work Plane > Show is on in a family that isn't adaptive, or a Modify tool is in hand
     /// there, whose clicks land on it: its frame.
-    pub(crate) fn shown_work_plane_3d(&self) -> Option<bimcraft_core::family::Frame> {
+    pub(crate) fn shown_work_plane_3d(&self) -> Option<tracer_core::family::Frame> {
         let tooling = self.views.shown.is_none() && self.views.modify.is_some() && !self.sketching();
         if self.adaptive.is_some() || !(self.views.show_work_plane || tooling) {
             return None;
@@ -1971,10 +1971,10 @@ impl FamilyEditor {
 /// (`workplane::patch`) over what the family takes up (`extents`) and [`WORK_PLANE_MARGIN`] round, tinted as the plans tint it,
 /// with a grid through the family's origin about 5 to 20 lines across (`workplane::grid_step`) and its outline; depth tested,
 /// so a form in front of it hides it.
-pub(crate) fn work_plane_mark(f: &bimcraft_core::family::Frame, extents: ([f64; 3], [f64; 3])) -> Option<bimcraft_core::view3d::PlaneMark> {
-    let plane = bimcraft_core::workplane::Frame { origin: f.origin, normal: f.z };
+pub(crate) fn work_plane_mark(f: &tracer_core::family::Frame, extents: ([f64; 3], [f64; 3])) -> Option<tracer_core::view3d::PlaneMark> {
+    let plane = tracer_core::workplane::Frame { origin: f.origin, normal: f.z };
     let p = crate::workplane::patch(plane, extents, WORK_PLANE_MARGIN, [0.0; 3])?;
-    let step = bimcraft_core::workplane::grid_step((p.hi.0 - p.lo.0).max(p.hi.1 - p.lo.1));
+    let step = tracer_core::workplane::grid_step((p.hi.0 - p.lo.0).max(p.hi.1 - p.lo.1));
     Some(crate::workplane::plane_mark(p, step))
 }
 
@@ -1984,7 +1984,7 @@ pub(crate) fn work_plane_mark(f: &bimcraft_core::family::Frame, extents: ([f64; 
 /// beside the opening rather than a second opening in the wall. None when nothing is hidden.
 fn ghosts(
     f: &Family,
-    values: &BTreeMap<String, bimcraft_core::family::Val>,
+    values: &BTreeMap<String, tracer_core::family::Val>,
     hidden: impl Fn(usize) -> bool,
     by_view: &[bool],
 ) -> Option<Family> {
@@ -2001,11 +2001,11 @@ fn ghosts(
         return None;
     }
     if g.category.hosted() {
-        let wall = match values.get(bimcraft_core::family::WALL) {
-            Some(bimcraft_core::family::Val::Number(t)) => *t,
-            _ => bimcraft_core::family::DEFAULT_WALL,
+        let wall = match values.get(tracer_core::family::WALL) {
+            Some(tracer_core::family::Val::Number(t)) => *t,
+            _ => tracer_core::family::DEFAULT_WALL,
         };
-        let p = serde_json::from_value(json!({"name": bimcraft_core::family::WALL, "value": wall})).ok()?;
+        let p = serde_json::from_value(json!({"name": tracer_core::family::WALL, "value": wall})).ok()?;
         g.parameters.push(p);
         g.category = Category::Generic;
         g.operation = None;
@@ -2024,7 +2024,7 @@ pub(super) fn drawn_lines(d: &Drawing, min: egui::Pos2) -> Vec<[egui::Pos2; 2]> 
     let at = |p: &(f32, f32)| min + vec2(p.0, p.1);
     let mut out = Vec::new();
     for prim in &d.prims {
-        if let bimcraft_core::render::Prim::Line { pts, closed, .. } = prim {
+        if let tracer_core::render::Prim::Line { pts, closed, .. } = prim {
             out.extend(pts.windows(2).map(|w| [at(&w[0]), at(&w[1])]));
             if *closed && let (Some(a), Some(b)) = (pts.last(), pts.first()) {
                 out.push([at(a), at(b)]);
@@ -2041,7 +2041,7 @@ pub(super) fn plane_strokes(d: &Drawing, st: &Staged, g: Guid, min: egui::Pos2) 
     let mut out = Vec::new();
     for (prim, owner) in d.prims.iter().zip(&d.owners) {
         if owner.and_then(|o| st.plane_of(o)) == Some(g)
-            && let bimcraft_core::render::Prim::Line { pts, .. } = prim
+            && let tracer_core::render::Prim::Line { pts, .. } = prim
         {
             out.extend(pts.windows(2).map(|w| [at(&w[0]), at(&w[1])]));
         }
@@ -2051,7 +2051,7 @@ pub(super) fn plane_strokes(d: &Drawing, st: &Staged, g: Guid, min: egui::Pos2) 
 
 /// Where a plane of frame `f` crosses view `which`: its trace across the view's room, ends in the view's millimetres. None
 /// for a plane the view looks straight at (or askew), which has none.
-pub(super) fn plane_trace(st: &Staged, which: Which, f: &bimcraft_core::family::Frame) -> Option<(P2, P2)> {
+pub(super) fn plane_trace(st: &Staged, which: Which, f: &tracer_core::family::Frame) -> Option<(P2, P2)> {
     let eye = match which {
         Which::Plan | Which::Ceiling => [0.0, 0.0, 1.0],
         Which::Elevation(side) => {

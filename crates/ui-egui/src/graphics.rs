@@ -7,29 +7,29 @@
 
 use crate::popup::Modal;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use bimcraft_core::graphics::{
-    ANNOTATION, Applied, Dash, Detail, Graphics, Group, IMPORTED, MODEL, Override, PatternFill, SCANS, Style, VisualStyle,
-};
-use bimcraft_core::model::{Element, Guid, Id, Model};
-use bimcraft_core::pen::{MAX_PEN, Pen};
-use bimcraft_core::schedule;
-use bimcraft_core::styles::ObjectStyle;
-use bimcraft_core::units::Units;
 use egui::{
     Align, Align2, Button, Checkbox, Color32, ComboBox, Context, DragValue, FontId, Grid, Id as UiId, Layout, Painter, Rect, RichText,
     ScrollArea, Sense, Shape, Slider, Stroke, StrokeKind, TextEdit, TextStyle, TextWrapMode, Ui, UiBuilder, WidgetInfo, WidgetType, pos2,
     vec2,
 };
 use serde_json::{Value, json};
+use tracer_core::graphics::{
+    ANNOTATION, Applied, Dash, Detail, Graphics, Group, IMPORTED, MODEL, Override, PatternFill, SCANS, Style, VisualStyle,
+};
+use tracer_core::model::{Element, Guid, Id, Model};
+use tracer_core::pen::{MAX_PEN, Pen};
+use tracer_core::schedule;
+use tracer_core::styles::ObjectStyle;
+use tracer_core::units::Units;
 
 use crate::lang::{self, t, tf};
 use crate::style::pal;
-use crate::{BimApp, Sheet, Status};
+use crate::{Sheet, Status, TracerApp};
 
 /// Visibility/Graphics' tabs.
 const TABS: [&str; 6] =
@@ -180,7 +180,7 @@ impl VgDialog {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// The view the active tab is, the way commands take it: none for a sheet or a schedule. A level's
     /// ceiling plan is its plan's view.
     pub(crate) fn graphic_view(&self) -> Option<Value> {
@@ -207,8 +207,8 @@ impl BimApp {
     /// The graphics view `id` holds now, with a Callout's scale, which it keeps in the view itself.
     pub(crate) fn graphics_for(&self, id: Id) -> Graphics {
         let m = &self.session.model;
-        let mut g = bimcraft_core::graphics::graphics_of(m, id).cloned().unwrap_or_default();
-        if let Some(bimcraft_core::model::Element::DetailView(v)) = m.elements.get(id) {
+        let mut g = tracer_core::graphics::graphics_of(m, id).cloned().unwrap_or_default();
+        if let Some(tracer_core::model::Element::DetailView(v)) = m.elements.get(id) {
             g.scale = Some(v.scale);
         }
         g
@@ -218,7 +218,7 @@ impl BimApp {
     pub(crate) fn graphics_shown_for(&self, id: Id) -> Graphics {
         let m = &self.session.model;
         let mut g = self.graphics_for(id).resolved(m).into_owned();
-        if let Some(bimcraft_core::model::Element::DetailView(v)) = m.elements.get(id) {
+        if let Some(tracer_core::model::Element::DetailView(v)) = m.elements.get(id) {
             g.scale = Some(v.scale);
         }
         g
@@ -278,11 +278,7 @@ impl BimApp {
 
     /// The selected elements views draw.
     pub(crate) fn drawn_selection(&self, m: &Model) -> Vec<Id> {
-        self.selection
-            .iter()
-            .copied()
-            .filter(|id| m.elements.get(id).is_some_and(|e| bimcraft_core::graphics::drawn(e.category())))
-            .collect()
+        self.selection.iter().copied().filter(|id| m.elements.get(id).is_some_and(|e| tracer_core::graphics::drawn(e.category()))).collect()
     }
 
     /// Hide in View: the selected elements, or with `category`, all the selected elements' categories.
@@ -298,7 +294,7 @@ impl BimApp {
         let mut p = json!({"view": view});
         if category {
             let cats: BTreeSet<&str> =
-                picked.iter().filter_map(|id| m.elements.get(id)).map(|e| bimcraft_core::graphics::category_of(&m, e)).collect();
+                picked.iter().filter_map(|id| m.elements.get(id)).map(|e| tracer_core::graphics::category_of(&m, e)).collect();
             p["hide"] = json!(cats);
         } else {
             p["hide_elements"] = json!(picked);
@@ -318,7 +314,7 @@ impl BimApp {
                 elements.push(id);
             }
             // A luminaire is hidden with Lighting, or with Components, which an older project may say of all of them.
-            if let Some(by) = g.hidden_by(bimcraft_core::graphics::category_of(m, e)) {
+            if let Some(by) = g.hidden_by(tracer_core::graphics::category_of(m, e)) {
                 categories.insert(by);
             }
         }
@@ -556,7 +552,7 @@ impl BimApp {
         // A Callout picked on its parent view has its own graphics and scale, not the parent's.
         let picked_detail = match self.subject() {
             crate::properties::Subject::Element(id)
-                if matches!(self.session.model.elements.get(id), Some(bimcraft_core::model::Element::DetailView(_))) =>
+                if matches!(self.session.model.elements.get(id), Some(tracer_core::model::Element::DetailView(_))) =>
             {
                 Some(id)
             }
@@ -615,7 +611,7 @@ impl BimApp {
                 ui.end_row();
                 // A plan's north: project north up, or true north, the plan turned on screen by the angle to it.
                 if matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_)) {
-                    use bimcraft_core::graphics::Orientation;
+                    use tracer_core::graphics::Orientation;
                     let label = ui.label(t("Orientation"));
                     let name = |o: Orientation| match o {
                         Orientation::ProjectNorth => t("Project North"),
@@ -892,7 +888,7 @@ fn table(ui: &mut Ui, d: &mut VgDialog, model: &Model, rows: &[Row], cols: &Colu
         || d.template
             .as_ref()
             .and_then(|n| model.view_templates.get(n))
-            .is_some_and(|t| t.kind == Some(bimcraft_core::graphics::ViewKind::ThreeD));
+            .is_some_and(|t| t.kind == Some(tracer_core::graphics::ViewKind::ThreeD));
     let total = NAME_W + cols.cells.len() as f32 * CELL_W + HALFTONE_W + if cols.detail { DETAIL_W } else { 0.0 };
     let line = ui.visuals().widgets.noninteractive.bg_stroke;
     let ink = ui.visuals().text_color();
@@ -952,8 +948,8 @@ fn table(ui: &mut Ui, d: &mut VgDialog, model: &Model, rows: &[Row], cols: &Colu
             p.hline(r.x_range(), r.bottom(), line);
             let cell = |x: f32, w: f32| Rect::from_min_size(pos2(x, r.top()), vec2(w, ROW_H));
             // Visibility, ticked to show it: a subcategory off unless shown (Rooms > Reference) is shown only by saying so.
-            let off = matches!(&row.pick, Pick::Category(c) if bimcraft_core::graphics::off_unless_shown(c)
-                || (three_d && bimcraft_core::graphics::OFF_IN_3D.contains(&c.as_str())));
+            let off = matches!(&row.pick, Pick::Category(c) if tracer_core::graphics::off_unless_shown(c)
+                || (three_d && tracer_core::graphics::OFF_IN_3D.contains(&c.as_str())));
             let mut visible = !row.over.hidden && (!off || row.over.shown);
             // A subcategory's box well in from its category's, which stands after the fold arrow.
             let indent = if row.sub { 14.0 + ui.spacing().item_spacing.x + 24.0 } else { 0.0 };
@@ -1166,11 +1162,11 @@ fn categories(ui: &mut Ui, d: &mut VgDialog, model: &Model, shown: &Graphics, na
     };
     // The categories, each with its subcategories under it while unfolded (or while the search finds one of them).
     let mut tops: Vec<(&str, String)> =
-        names.iter().filter(|c| bimcraft_core::graphics::sub(c).is_none()).map(|c| (*c, lang::category(c, true))).collect();
+        names.iter().filter(|c| tracer_core::graphics::sub(c).is_none()).map(|c| (*c, lang::category(c, true))).collect();
     tops.sort_by_cached_key(|(_, name)| name.to_lowercase());
     let mut rows: Vec<Row> = Vec::new();
     for (cat, name) in tops {
-        let subs: Vec<(&str, String)> = bimcraft_core::graphics::subcategories(cat).map(|s| (s.key, t(s.name).to_string())).collect();
+        let subs: Vec<(&str, String)> = tracer_core::graphics::subcategories(cat).map(|s| (s.key, t(s.name).to_string())).collect();
         let found: Vec<&(&str, String)> = subs.iter().filter(|(_, n)| n.to_lowercase().contains(&needle)).collect();
         let matched = name.to_lowercase().contains(&needle);
         if !matched && (needle.is_empty() || found.is_empty()) {
@@ -1214,7 +1210,7 @@ fn filters(ui: &mut Ui, d: &mut VgDialog, model: &Model, shown: &Graphics, enabl
         d.pick = None;
     }
     // A template's filters are only shown: editing them would go to the draft, which doesn't hold them.
-    let start = bimcraft_core::styles::default_of("");
+    let start = tracer_core::styles::default_of("");
     let rows: Vec<Row> = (shown.filters.iter().enumerate())
         .map(|(i, a)| Row { pick: Pick::Filter(i), name: a.filter.clone(), over: a.over.clone(), start, sub: false, fold: None })
         .collect();
@@ -1294,7 +1290,7 @@ fn elements(ui: &mut Ui, d: &mut VgDialog, model: &Model, selection: &[Id]) {
         let drawn: Vec<Id> = selection
             .iter()
             .copied()
-            .filter(|id| model.elements.get(id).is_some_and(|e| bimcraft_core::graphics::drawn(e.category())))
+            .filter(|id| model.elements.get(id).is_some_and(|e| tracer_core::graphics::drawn(e.category())))
             .collect();
         if ui.add_enabled(!drawn.is_empty(), Button::new(t("Add Selected"))).clicked() {
             d.listed.extend(drawn);
@@ -1492,10 +1488,10 @@ fn line_rows(ui: &mut Ui, section: &str, s: &mut Style, weight: Pen) {
             let ink = ui.visuals().text_color();
             for each in [Dash::Solid, Dash::Dashed, Dash::Dotted] {
                 // As the drawing dashes it: on and off, in mm of paper for the sample.
-                let segments: &[bimcraft_core::lines::Segment] = match each {
+                let segments: &[tracer_core::lines::Segment] = match each {
                     Dash::Solid => &[],
-                    Dash::Dashed => &[bimcraft_core::lines::Segment::Dash(3.0), bimcraft_core::lines::Segment::Space(1.5)],
-                    Dash::Dotted => &[bimcraft_core::lines::Segment::Dot, bimcraft_core::lines::Segment::Space(1.2)],
+                    Dash::Dashed => &[tracer_core::lines::Segment::Dash(3.0), tracer_core::lines::Segment::Space(1.5)],
+                    Dash::Dotted => &[tracer_core::lines::Segment::Dot, tracer_core::lines::Segment::Space(1.2)],
                 };
                 if crate::linestyles::sample_row(ui, Some((segments, ink)), *k == each, t(dash_name(each))) {
                     *k = each;

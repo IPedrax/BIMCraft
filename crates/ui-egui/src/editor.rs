@@ -36,28 +36,28 @@ pub(crate) mod zoom;
 
 use crate::popup::Modal;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
-use bimcraft_core::engine::Session;
-use bimcraft_core::family::{
-    Align as LabelAlign, CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Category, Circle, Curve, Expr, Family, Form, IfcClass, Kind as Holds, Label,
-    Parameter, PlaneRef, REF_LEVEL, RefLine, RefPlane, Symbol,
-};
-use bimcraft_core::model::{Model, Operation};
-use bimcraft_core::view3d::{AZIMUTH, ELEVATION};
 use egui::{
     Align, Color32, ColorImage, ComboBox, Context, Grid, Id as UiId, Layout, PointerButton, Rect, RichText, ScrollArea, Sense, Stroke,
     StrokeKind, TextEdit, TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 use serde_json::{Value, json};
+use tracer_core::engine::Session;
+use tracer_core::family::{
+    Align as LabelAlign, CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Category, Circle, Curve, Expr, Family, Form, IfcClass, Kind as Holds, Label,
+    Parameter, PlaneRef, REF_LEVEL, RefLine, RefPlane, Symbol,
+};
+use tracer_core::model::{Model, Operation};
+use tracer_core::view3d::{AZIMUTH, ELEVATION};
 
 use crate::lang::{t, tf};
 use crate::style::pal;
-use crate::{BimApp, Status, Tool};
+use crate::{Status, Tool, TracerApp};
 
 /// A number, as the editor writes it: whole, or to a millionth.
 pub(crate) fn number_text(x: f64) -> String {
@@ -167,10 +167,10 @@ impl FormText {
         // typed as numbers) would be drawn but never picked.
         let mut f = f.clone();
         if f.guid.is_nil() {
-            f.guid = bimcraft_core::ids::Guid::new();
+            f.guid = tracer_core::ids::Guid::new();
         }
         for l in f.all_lines_mut().filter(|l| l.guid.is_nil()) {
-            l.guid = bimcraft_core::ids::Guid::new();
+            l.guid = tracer_core::ids::Guid::new();
         }
         let f = &f;
         let axis =
@@ -217,7 +217,7 @@ impl FormText {
 
     /// What it says it is, for its heading.
     fn describe(&self) -> String {
-        use bimcraft_core::family::forms::FormKind;
+        use tracer_core::family::forms::FormKind;
         let what = match (self.mesh(), self.shape, self.revolve) {
             (true, _, _) => t("Mesh"),
             _ if self.original.kind() == FormKind::Blend => t("Blend"),
@@ -391,7 +391,7 @@ pub(crate) enum Part {
 #[derive(Clone, PartialEq)]
 struct SymbolText {
     /// Its id and GUID, which it keeps wherever it's moved to in the list.
-    ident: (bimcraft_core::model::Id, bimcraft_core::model::Guid),
+    ident: (tracer_core::model::Id, tracer_core::model::Guid),
     part: Part,
     line: String,
     centre: [String; 2],
@@ -404,7 +404,7 @@ struct SymbolText {
     /// The subcategory it is drawn in, by its English name (`Opening`); blank, its category.
     subcategory: String,
     /// Its Visibility Settings (F8): the detail levels it is drawn at; none, Medium and Fine.
-    visibility: Option<bimcraft_core::family::Visibility>,
+    visibility: Option<tracer_core::family::Visibility>,
 }
 
 impl SymbolText {
@@ -476,7 +476,7 @@ impl SymbolText {
 /// What {3D} drew last, for a test: the camera its picture was taken through and its size in pixels.
 #[cfg(test)]
 pub(crate) struct Drawn3d {
-    pub(crate) cam: bimcraft_core::view3d::Camera,
+    pub(crate) cam: tracer_core::view3d::Camera,
     pub(crate) size: [u32; 2],
 }
 
@@ -496,10 +496,10 @@ impl FamilyEditor {
         let cam = self.orbit.camera?;
         let (w, h) = (self.orbit.rect.width() * self.orbit.ppp, self.orbit.rect.height() * self.orbit.ppp);
         let size = [
-            (w.round().max(1.0) as u32).min(bimcraft_core::view3d::MAX_SIDE),
-            (h.round().max(1.0) as u32).min(bimcraft_core::view3d::MAX_SIDE),
+            (w.round().max(1.0) as u32).min(tracer_core::view3d::MAX_SIDE),
+            (h.round().max(1.0) as u32).min(tracer_core::view3d::MAX_SIDE),
         ];
-        Some(Drawn3d { cam: bimcraft_core::view3d::Camera { width: size[0], height: size[1], ..cam }, size })
+        Some(Drawn3d { cam: tracer_core::view3d::Camera { width: size[0], height: size[1], ..cam }, size })
     }
 }
 
@@ -513,10 +513,10 @@ pub(crate) struct FamilyEditor {
     /// Each type's name, and for each parameter of its own what's typed (blank: the family's).
     types: Vec<(String, BTreeMap<String, String>)>,
     forms: Vec<FormText>,
-    pub(crate) adaptive: Option<bimcraft_core::adaptive::Definition>,
+    pub(crate) adaptive: Option<tracer_core::adaptive::Definition>,
     /// The adaptive modelling view's camera, tool and selection.
     pub(crate) modeller: crate::adaptive_view::Modeller,
-    replay: Option<bimcraft_core::model::Id>,
+    replay: Option<tracer_core::model::Id>,
     preview_params: BTreeMap<String, Value>,
     /// Associate Family Parameter, open on a row of Properties its "=" was pressed on.
     pub(crate) associating: Option<crate::adaptive_editor::Associating>,
@@ -527,7 +527,7 @@ pub(crate) struct FamilyEditor {
     pub(crate) planes: Vec<RefPlane>,
     pub(crate) lines: Vec<RefLine>,
     /// Its dimensions (F7): drawn, labelled, locked and taken away in its plans and elevations.
-    pub(crate) dimensions: Vec<bimcraft_core::family::FamilyDimension>,
+    pub(crate) dimensions: Vec<tracer_core::family::FamilyDimension>,
     /// Which fixture or fitting it is, as the family has it: set with the `family` command, kept as it is here.
     kind: Option<String>,
     /// The IFC class a generic family from IFC remembers: set with the `family` command or by the import, kept as it is here.
@@ -564,18 +564,18 @@ pub(crate) struct FamilyEditor {
     /// The dialog its ribbon opened, if any.
     pub(crate) dialog: Option<DocDialog>,
     /// The instance it was opened from (Edit Family on it), whose placement Replay Instance takes.
-    source: Option<bimcraft_core::model::Id>,
+    source: Option<tracer_core::model::Id>,
     /// Its plans and elevations (`views.rs`): which one shows, and what each keeps for the session.
     pub(crate) views: views::Views,
     /// A form being sketched (F5, `editor/sketch.rs`): no part of the draft until Finish.
     pub(crate) sketch: Option<Box<sketch::FormSketch>>,
     /// What a sketch snaps to, as Manage > Snaps says: the window's, given each frame.
-    pub(crate) snaps: bimcraft_core::snap::Snaps,
+    pub(crate) snaps: tracer_core::snap::Snaps,
     /// The families loaded into it and their instances placed in it (T6a, `nested.rs`), as the family holds them.
-    pub(crate) nested: Vec<bimcraft_core::family::NestedFamily>,
+    pub(crate) nested: Vec<tracer_core::family::NestedFamily>,
     /// Manage > Purge Unused, open (FE-19).
     purging: Option<purge::Purging>,
-    pub(crate) nested_instances: Vec<bimcraft_core::family::NestedInstance>,
+    pub(crate) nested_instances: Vec<tracer_core::family::NestedInstance>,
     /// Create > Component, on: the nested family and type a click places.
     pub(crate) placing: Option<(String, String)>,
     /// Opened by Edit Family on a family nested in the document under it: its loads go into that one, not the project.
@@ -667,8 +667,8 @@ pub(crate) enum Manage {
 
 impl FamilyEditor {
     /// Its reference planes and lines, as the family has them: what an adaptive point's work plane is worked out from.
-    pub(crate) fn plane_set(&self) -> bimcraft_core::family::Planes<'_> {
-        bimcraft_core::family::Planes { planes: &self.planes, lines: &self.lines }
+    pub(crate) fn plane_set(&self) -> tracer_core::family::Planes<'_> {
+        tracer_core::family::Planes { planes: &self.planes, lines: &self.lines }
     }
 
     /// The editor of family `name` as the project has it.
@@ -680,10 +680,10 @@ impl FamilyEditor {
             .map(|(n, set)| (n.clone(), own.iter().filter_map(|p| Some((p.name.clone(), value_text(p.kind, set.get(&p.name)?)))).collect()))
             .collect();
         let mut params: Vec<ParamText> = f.parameters.iter().map(ParamText::of).collect();
-        if !params.iter().any(|p| p.name == bimcraft_core::family::OPENING_AREA)
+        if !params.iter().any(|p| p.name == tracer_core::family::OPENING_AREA)
             && (f.category.hosted() || f.forms.iter().any(|x| x.void && x.cuts().host()))
         {
-            params.push(ParamText::derived(bimcraft_core::family::OPENING_AREA, Holds::Area));
+            params.push(ParamText::derived(tracer_core::family::OPENING_AREA, Holds::Area));
         }
         FamilyEditor {
             original: Some(name.to_string()),
@@ -775,7 +775,7 @@ impl FamilyEditor {
     }
 
     /// The values of the type it previews (and the instance parameters it replays), for evaluating it.
-    pub(crate) fn values(&self) -> BTreeMap<String, bimcraft_core::family::Val> {
+    pub(crate) fn values(&self) -> BTreeMap<String, tracer_core::family::Val> {
         self.family()
             .ok()
             .and_then(|f| self.types.get(self.picked).and_then(|(name, _)| f.values(name, &self.preview_params).ok()))
@@ -787,7 +787,7 @@ impl FamilyEditor {
     /// Apply to Instance gives it back. Whether there was one to replay.
     pub(crate) fn replay_from(&mut self, model: &Model) -> bool {
         let Some(id) = self.source else { return false };
-        let Some(bimcraft_core::model::Element::Component(c)) = model.elements.get(id) else { return false };
+        let Some(tracer_core::model::Element::Component(c)) = model.elements.get(id) else { return false };
         let Some(d) = self.adaptive.as_mut() else { return false };
         d.preview = c.adaptive.clone().unwrap_or_default();
         self.replay = Some(id);
@@ -802,7 +802,7 @@ impl FamilyEditor {
     }
 
     /// The instance it was opened on, replaying its placement, if any.
-    pub(crate) fn replaying(&self) -> Option<bimcraft_core::model::Id> {
+    pub(crate) fn replaying(&self) -> Option<tracer_core::model::Id> {
         self.replay
     }
 
@@ -937,7 +937,7 @@ impl FamilyEditor {
             m.images = base.images.clone();
             // What a ghosted form is made of.
             m.materials
-                .insert(GHOST.into(), bimcraft_core::model::Material { color: [150, 150, 150], transparency: 65, ..Default::default() });
+                .insert(GHOST.into(), tracer_core::model::Material { color: [150, 150, 150], transparency: 65, ..Default::default() });
             m.families.insert(name.to_string(), family.clone());
         }
         let place = |s: &mut Session, id: &str, p: Value| s.execute(id, &p);
@@ -985,7 +985,7 @@ pub(crate) const PREVIEW_FRAME: Color32 = Color32::from_rgb(232, 128, 0);
 /// Visibility Settings leave out of {3D} at the document's Detail Level (`by_view`, F8), shown, in
 /// the ghost's material, as Revit's family editor greys a form hidden in a type so it can still be edited. A void stays as it
 /// builds: never seen, it cuts only where it is there. None when the type hides no form.
-pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::family::Val>, by_view: &[bool]) -> Option<Family> {
+pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, tracer_core::family::Val>, by_view: &[bool]) -> Option<Family> {
     let mut g = f.clone();
     let mut any = false;
     for (i, form) in g.forms.iter_mut().enumerate().filter(|(_, form)| !form.void) {
@@ -1074,8 +1074,8 @@ fn pick(ui: &mut Ui, label: String, current: &str, options: &[String]) -> Option
 
 /// What a formula works out, shown greyed as Revit's Family Types shows it and taking no typing: a tick, or the value as text;
 /// `label` names it for screen readers and tests.
-fn computed(ui: &mut Ui, label: String, kind: Holds, value: Option<&bimcraft_core::family::Val>, width: f32) {
-    use bimcraft_core::family::Val;
+fn computed(ui: &mut Ui, label: String, kind: Holds, value: Option<&tracer_core::family::Val>, width: f32) {
+    use tracer_core::family::Val;
     if kind == Holds::YesNo {
         let mut on = matches!(value, Some(Val::Number(x)) if *x != 0.0);
         let r = ui.add_enabled(false, egui::Checkbox::without_text(&mut on));
@@ -1095,7 +1095,7 @@ fn computed(ui: &mut Ui, label: String, kind: Holds, value: Option<&bimcraft_cor
 /// A form's or a symbol's Visible row, as Revit's Properties have it: a tick, and "=" at its end to tie it to a yes/no parameter;
 /// tied (or worked out by a formula), the tick shows what the type previewed comes to, greyed, the formula beside it. `name`
 /// names the tick for screen readers and tests. Whether "=" was pressed.
-fn visible_row(ui: &mut Ui, visible: &mut String, name: String, values: &BTreeMap<String, bimcraft_core::family::Val>) -> bool {
+fn visible_row(ui: &mut Ui, visible: &mut String, name: String, values: &BTreeMap<String, tracer_core::family::Val>) -> bool {
     let label = msg!("Visible");
     let l = ui.label(t(label));
     let typed = visible.trim().to_string();
@@ -1120,14 +1120,14 @@ fn visible_row(ui: &mut Ui, visible: &mut String, name: String, values: &BTreeMa
 }
 
 /// Whether a form or a symbol whose Visible is typed `visible` shows with `values`: unless it says otherwise, it does.
-fn shows(visible: &str, values: &BTreeMap<String, bimcraft_core::family::Val>) -> bool {
+fn shows(visible: &str, values: &BTreeMap<String, tracer_core::family::Val>) -> bool {
     let typed = visible.trim();
     typed.is_empty() || crate::adaptive_editor::worth(&text_expr(typed), values).is_some_and(|x| x != 0.0)
 }
 
 /// Each form of the draft as `values` (the type previewed) flex it, where that differs from how it is drawn in the shapes the
 /// Forms tab types (corners, circle, axis, From and To): what its dimensions and locks set. None for one they leave as drawn.
-fn held_forms(ed: &FamilyEditor, values: &BTreeMap<String, bimcraft_core::family::Val>) -> Vec<Option<FormText>> {
+fn held_forms(ed: &FamilyEditor, values: &BTreeMap<String, tracer_core::family::Val>) -> Vec<Option<FormText>> {
     let flexed = ed.family().ok().and_then(|f| f.flexed(values).ok().map(std::borrow::Cow::into_owned));
     ed.forms
         .iter()
@@ -1156,7 +1156,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize) {
     let (values, params) = (ed.values(), ed.parameter_kinds());
     let mut open_visibility = false;
     // The subcategories a symbol may be drawn in: its family's category's (a door's and a window's Opening).
-    let subs: Vec<&'static str> = bimcraft_core::graphics::subcategories(ed.category.graphics_category()).map(|s| s.name).collect();
+    let subs: Vec<&'static str> = tracer_core::graphics::subcategories(ed.category.graphics_category()).map(|s| s.name).collect();
     let Some(y) = ed.symbols.get_mut(i) else { return };
     let n = i + 1;
     let w = (ui.available_width() / 2.0 - 16.0).max(60.0);
@@ -1333,7 +1333,7 @@ fn read_family_file(path: &std::path::Path) -> Result<(String, Family), String> 
     Ok((name.unwrap_or(stem), family))
 }
 
-impl BimApp {
+impl TracerApp {
     /// Open the Family Editor on family `name` of the project: its document, in a tab of its own beside the project's; the one
     /// open brought forward, if it is.
     pub(crate) fn edit_family(&mut self, name: &str) {
@@ -1346,7 +1346,7 @@ impl BimApp {
             // As Revit's: the family as it is defined, its points on its own axes, whatever instance it was opened from; that
             // instance is remembered, for Replay Instance.
             if let Some((id, c)) = self.selection.iter().find_map(|id| match self.session.model.elements.get(id) {
-                Some(bimcraft_core::model::Element::Component(c)) if c.family == name => Some((*id, c)),
+                Some(tracer_core::model::Element::Component(c)) if c.family == name => Some((*id, c)),
                 _ => None,
             }) && editor.adaptive.is_some()
             {
@@ -1384,10 +1384,10 @@ impl BimApp {
         }
     }
 
-    /// File > Open > Family… and the start page's Open Family: a family file (BIMCraft's own JSON, as Load Family reads it)
+    /// File > Open > Family… and the start page's Open Family: a family file (Tracer BIM's own JSON, as Load Family reads it)
     /// asked for, then opened as its document.
     pub(crate) fn open_family(&mut self, ctx: &Context) {
-        let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft family"), &bimcraft_core::files::FAMILIES);
+        let dialog = rfd::AsyncFileDialog::new().add_filter(t("Tracer BIM family"), &tracer_core::files::FAMILIES);
         let home = self.home.shown;
         self.ask_file(ctx, dialog, false, move |app, path| {
             app.open_family_file(&path);
@@ -1469,15 +1469,15 @@ impl BimApp {
         self.selection
             .iter()
             .flat_map(|id| {
-                let Some(bimcraft_core::model::Element::Component(c)) = base.elements.get(id) else { return Vec::new() };
+                let Some(tracer_core::model::Element::Component(c)) = base.elements.get(id) else { return Vec::new() };
                 let Some(d) = base.families.get(&c.family).and_then(|f| f.adaptive.as_ref()) else { return Vec::new() };
                 let mut points = d
                     .nodes
                     .iter()
                     .filter_map(|n| match &n.operation {
-                        bimcraft_core::adaptive::Operation::Point {
-                            host: bimcraft_core::adaptive::Host::Adaptive { number, .. }, ..
-                        } => Some((*number, n.id.clone())),
+                        tracer_core::adaptive::Operation::Point { host: tracer_core::adaptive::Host::Adaptive { number, .. }, .. } => {
+                            Some((*number, n.id.clone()))
+                        }
                         _ => None,
                     })
                     .collect::<Vec<_>>();
@@ -1519,8 +1519,8 @@ impl BimApp {
                 // parameters; a family nesting this one holds a copy of its own, which this purge doesn't change.
                 let held = |p: &str| {
                     model.elements.values().any(|e| match e {
-                        bimcraft_core::model::Element::Component(c) => c.family == name && c.params.contains_key(p),
-                        bimcraft_core::model::Element::Door(o) | bimcraft_core::model::Element::Window(o) => {
+                        tracer_core::model::Element::Component(c) => c.family == name && c.params.contains_key(p),
+                        tracer_core::model::Element::Door(o) | tracer_core::model::Element::Window(o) => {
                             o.family.as_deref() == Some(name.as_str()) && o.params.contains_key(p)
                         }
                         _ => false,
@@ -1579,7 +1579,7 @@ impl BimApp {
             }
         }
         if load {
-            let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft family"), &bimcraft_core::files::FAMILIES);
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Tracer BIM family"), &tracer_core::files::FAMILIES);
             // Loaded into this family (T6a), as Revit's Insert > Load Family in a family, though another tab came forward
             // meanwhile; closed meanwhile, nothing to load into.
             self.ask_file(ctx, dialog, false, move |app, path| app.nest_family_file(doc, &path));
@@ -1603,8 +1603,8 @@ impl BimApp {
                         }
                     } else if save {
                         let dialog = rfd::AsyncFileDialog::new()
-                            .add_filter(t("BIMCraft family"), &[bimcraft_core::files::FAMILY])
-                            .set_file_name(bimcraft_core::files::file_name(&name, bimcraft_core::files::FAMILY));
+                            .add_filter(t("Tracer BIM family"), &[tracer_core::files::FAMILY])
+                            .set_file_name(tracer_core::files::file_name(&name, tracer_core::files::FAMILY));
                         self.ask_file(ctx, dialog, true, move |app, path| {
                             match draft.execute("family", &json!({"name":name,"save":path.to_string_lossy()})) {
                                 // Still open, the document that saved has nothing unsaved but what changed meanwhile, whichever
@@ -1664,8 +1664,8 @@ impl BimApp {
 /// dimensioned from it moves its head alone. A window's axes rise from its sill, so the two lie on one another; Tab picks
 /// between them in a view.
 fn sill_plane(family: &mut Family) {
-    use bimcraft_core::family::{DimKind, DimRef, DimView, FamilyDimension};
-    let guid = bimcraft_core::ids::Guid::new();
+    use tracer_core::family::{DimKind, DimRef, DimView, FamilyDimension};
+    let guid = tracer_core::ids::Guid::new();
     family.planes.push(RefPlane {
         id: 0,
         guid,
@@ -1682,12 +1682,12 @@ fn sill_plane(family: &mut Family) {
     });
     family.dimensions.push(FamilyDimension {
         id: 0,
-        guid: bimcraft_core::ids::Guid::new(),
+        guid: tracer_core::ids::Guid::new(),
         view: DimView::Front,
         refs: vec![DimRef::Plane(REF_LEVEL), DimRef::Plane(guid)],
         at: [1300.0, 0.0, 0.0],
         label: None,
-        locked: vec![bimcraft_core::model::Lock { segment: 0, length: 0.0 }],
+        locked: vec![tracer_core::model::Lock { segment: 0, length: 0.0 }],
         equal: false,
         alignment: true,
         kind: DimKind::Aligned,
@@ -1704,12 +1704,12 @@ mod tests {
     fn adaptive_editor_roundtrip_preserves_identity_and_independent_preview_frames() {
         let family = Family {
             types: [("A".into(), BTreeMap::new())].into(),
-            adaptive: Some(bimcraft_core::adaptive::four_point_panel()),
+            adaptive: Some(tracer_core::adaptive::four_point_panel()),
             ..Family::default()
         };
         let mut ed = FamilyEditor::of("Adaptive panel", &family);
         assert_eq!(ed.family().unwrap(), family);
-        ed.adaptive.as_mut().unwrap().preview.frames.insert(2, bimcraft_core::adaptive::Frame::at([2000., 0., 100.]));
+        ed.adaptive.as_mut().unwrap().preview.frames.insert(2, tracer_core::adaptive::Frame::at([2000., 0., 100.]));
         assert_eq!(family.adaptive.as_ref().unwrap().preview.frames.len(), 0);
         assert_eq!(ed.family().unwrap().adaptive.unwrap().nodes, family.adaptive.unwrap().nodes);
     }
@@ -1815,7 +1815,7 @@ mod tests {
         let ed = FamilyEditor::blank(Category::Window);
         let family = ed.family().unwrap();
         let scratch = ed.scratch(&m, &family).unwrap();
-        let window = scratch.elements.values().find(|e| matches!(e, bimcraft_core::model::Element::Window(_))).unwrap();
+        let window = scratch.elements.values().find(|e| matches!(e, tracer_core::model::Element::Window(_))).unwrap();
         let low = scratch.opening_pieces(window).iter().flat_map(|p| p.tris.iter()).flatten().map(|p| p[2]).fold(f64::INFINITY, f64::min);
         assert!(low.abs() < 1e-9, "the frame from the sill, on Ref. Level: {low}");
     }
@@ -1938,8 +1938,8 @@ mod tests {
             name: "Fire Rating".into(),
             kind: Holds::Text,
             value: json!("EI 60"),
-            group: Some(bimcraft_core::family::Under::Group(bimcraft_core::family::Group::IdentityData)),
-            shared: bimcraft_core::model::Guid::parse("6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7"),
+            group: Some(tracer_core::family::Under::Group(tracer_core::family::Group::IdentityData)),
+            shared: tracer_core::model::Guid::parse("6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7"),
             ..Parameter::default()
         };
         assert_eq!(ParamText::of(&shared).parameter().unwrap(), shared);

@@ -10,10 +10,10 @@
 //! opening, listed after the frame and cutting the wall alone (Cuts: Host).
 use super::family_views::{click_family, editor};
 use super::*;
-use bimcraft_core::family::views::{Side, Which};
-use bimcraft_core::family::{CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, DimRef, Family, PlaneRef, REF_LEVEL};
-use bimcraft_core::geom::P2;
 use std::collections::BTreeMap;
+use tracer_core::family::views::{Side, Which};
+use tracer_core::family::{CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, DimRef, Family, PlaneRef, REF_LEVEL};
+use tracer_core::geom::P2;
 
 /// The project: four walls round a room on a level, and the four building elevations.
 const PROJECT: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
@@ -29,42 +29,42 @@ const TYPES: [(&str, f64, f64); 3] = [("900 x 1200", 900.0, 1200.0), ("1200 x 15
 const MEMBER: f64 = 50.0;
 
 /// The project in the window, in Rev, as large as the views need.
-fn project() -> Harness<'static, BimApp> {
+fn project() -> Harness<'static, TracerApp> {
     let mut s = Session::new();
     s.script(PROJECT).unwrap();
-    let mut app = BimApp::new(s);
+    let mut app = TracerApp::new(s);
     (app.profile, app.docking) = (crate::style::Profile::Rev, crate::dock::Docking::revit());
     let mut h = Harness::builder()
         .with_size([1600.0, 1100.0])
         .with_max_steps(32)
         .with_step_dt(0.05)
-        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+        .build_ui_state(|ui, app: &mut TracerApp| app.show(ui), app);
     h.run();
     h
 }
 
-fn status(h: &Harness<BimApp>) -> String {
+fn status(h: &Harness<TracerApp>) -> String {
     h.state().status.text.clone()
 }
 
 /// The family document's view `which`, from its Project Browser.
-fn view(h: &mut Harness<BimApp>, which: Option<Which>) {
+fn view(h: &mut Harness<TracerApp>, which: Option<Which>) {
     super::family_views::view(h, which);
 }
 
 /// The ribbon's button `label` (a label Properties may show too).
-fn button(h: &mut Harness<BimApp>, label: &str) {
+fn button(h: &mut Harness<TracerApp>, label: &str) {
     h.get_by_role_and_label(Role::Button, label).click();
     h.run();
 }
 
 /// The draft as it stands.
-fn draft(h: &Harness<BimApp>) -> Family {
+fn draft(h: &Harness<TracerApp>) -> Family {
     editor(h).draft_family().unwrap()
 }
 
 /// A reference plane drawn by two clicks at family points `a` and `b` in the view shown, then named `name` in Properties.
-fn reference_plane(h: &mut Harness<BimApp>, a: [f64; 3], b: [f64; 3], name: &str) -> Guid {
+fn reference_plane(h: &mut Harness<TracerApp>, a: [f64; 3], b: [f64; 3], name: &str) -> Guid {
     shortcut(h, "RP");
     assert!(editor(h).views.drawing.is_some(), "Reference Plane is on");
     click_family(h, a);
@@ -85,7 +85,7 @@ fn reference_plane(h: &mut Harness<BimApp>, a: [f64; 3], b: [f64; 3], name: &str
 }
 
 /// Where plane `g` is along its normal, as type `t` flexes the draft.
-fn offset_in(h: &Harness<BimApp>, t: &str, g: Guid) -> f64 {
+fn offset_in(h: &Harness<TracerApp>, t: &str, g: Guid) -> f64 {
     let f = draft(h);
     let v = f.values(t, &BTreeMap::new()).unwrap();
     let flexed = f.flexed(&v).unwrap();
@@ -95,7 +95,7 @@ fn offset_in(h: &Harness<BimApp>, t: &str, g: Guid) -> f64 {
 }
 
 /// An Aligned Dimension picked through references at `refs` (family points), placed at `at`, then selected: its index.
-fn aligned_dimension(h: &mut Harness<BimApp>, refs: &[[f64; 3]], at: [f64; 3]) -> usize {
+fn aligned_dimension(h: &mut Harness<TracerApp>, refs: &[[f64; 3]], at: [f64; 3]) -> usize {
     let before = editor(h).dimensions.len();
     button(h, "Aligned Dimension");
     for r in refs {
@@ -246,7 +246,7 @@ fn a_parametric_window_drawn_from_blank_is_placed_flexed_scheduled_and_exported(
     assert_eq!(editor(&h).selected_form(), Some(void), "the void made is selected");
     press(&mut h, "Cuts");
     press_near(&mut h, "Host", "Cuts");
-    assert_eq!(draft(&h).forms[void].cuts, Some(bimcraft_core::family::Cuts::Host));
+    assert_eq!(draft(&h).forms[void].cuts, Some(tracer_core::family::Cuts::Host));
     assert!(!draft(&h).forms[0].void, "the frame stays first");
     assert_eq!(draft(&h).host_voids(&values).unwrap().len(), 1, "the void cuts the wall");
     assert_eq!(draft(&h).pieces(&values).unwrap().len(), 1, "and leaves the frame");
@@ -293,8 +293,8 @@ fn a_parametric_window_drawn_from_blank_is_placed_flexed_scheduled_and_exported(
     assert_eq!(h.get_by_label("Solid/Void").value().as_deref(), Some("Void"));
     assert_eq!(h.get_by_label("Cuts").value().as_deref(), Some("Host"));
     let numbers = |f: &Family| {
-        let n = |e: &bimcraft_core::family::Expr| match e {
-            bimcraft_core::family::Expr::Number(x) => *x,
+        let n = |e: &tracer_core::family::Expr| match e {
+            tracer_core::family::Expr::Number(x) => *x,
             other => panic!("{other:?}"),
         };
         f.forms[void].corners().unwrap().iter().map(|c| [n(&c[0]), n(&c[1])]).collect::<Vec<_>>()
@@ -307,7 +307,7 @@ fn a_parametric_window_drawn_from_blank_is_placed_flexed_scheduled_and_exported(
     // A round trip to the project mid-way: its floor plan's tab shows the project's ribbon, and the family's tab comes back
     // with the draft as it was.
     let (before, back) = (draft(&h), h.state().sheet);
-    let tab = |h: &Harness<BimApp>, sheet: &dyn Fn(&Sheet) -> bool| {
+    let tab = |h: &Harness<TracerApp>, sheet: &dyn Fn(&Sheet) -> bool| {
         h.state().tab_rects.iter().find(|(s, _)| sheet(s)).map(|(_, r)| r.center()).expect("its tab")
     };
     let at = tab(&h, &|s| matches!(s, Sheet::Plan(_)));
@@ -381,7 +381,7 @@ fn a_parametric_window_drawn_from_blank_is_placed_flexed_scheduled_and_exported(
     let sc = ids(&h, "schedule")[0];
     assert_eq!(h.state().sheet, crate::Sheet::Table(sc));
     let Some(Element::Schedule(schedule)) = h.state().session.model.elements.get(sc).cloned() else { panic!("no schedule") };
-    let table = bimcraft_core::schedule::table(&h.state().session.model, &schedule).unwrap();
+    let table = tracer_core::schedule::table(&h.state().session.model, &schedule).unwrap();
     let col = |name: &str| table.columns.iter().position(|c| c.heading == name).unwrap_or_else(|| panic!("no {name}"));
     let (tc, wc, hc) = (col("Type"), col("Width"), col("Height"));
     let mut rows: Vec<(String, String, String)> =
@@ -399,16 +399,16 @@ fn a_parametric_window_drawn_from_blank_is_placed_flexed_scheduled_and_exported(
     dump(&mut h, "schedule");
     // IFC: File > Export's IFC, as the dialog hands it a path; then read back: each window an IfcWindow of its size, filling an
     // opening that voids its wall, with its size in Qto_WindowBaseQuantities.
-    let dir = std::env::var("BIMCRAFT_F10_DUMP")
+    let dir = std::env::var("TRACER_F10_DUMP")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| std::env::temp_dir().join(format!("bimcraft-f10-{}", std::process::id())));
+        .unwrap_or_else(|_| std::env::temp_dir().join(format!("tracer-f10-{}", std::process::id())));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("f10-window.ifc");
     assert!(h.state_mut().save_to(&path), "{}", status(&h));
     let ifc = std::fs::read_to_string(&path).unwrap();
     check_ifc(&ifc, &[(1200.0, 1500.0), (600.0, 600.0)]);
     assert_eq!(table.ids.iter().flatten().copied().collect::<Vec<_>>(), [window, east], "a row each");
-    if std::env::var("BIMCRAFT_F10_DUMP").is_err() {
+    if std::env::var("TRACER_F10_DUMP").is_err() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -494,8 +494,8 @@ fn check_ifc(ifc: &str, sizes: &[(f64, f64)]) {
 }
 
 /// The project's plan, the wall's elevation and the 3D view with the window at the type `name`, saved by [`dump`].
-fn views(h: &mut Harness<BimApp>, name: &str) {
-    if std::env::var("BIMCRAFT_F10_DUMP").is_err() {
+fn views(h: &mut Harness<TracerApp>, name: &str) {
+    if std::env::var("TRACER_F10_DUMP").is_err() {
         return;
     }
     key(h, Key::Escape);
@@ -515,7 +515,7 @@ fn views(h: &mut Harness<BimApp>, name: &str) {
 }
 
 /// The Project Browser's first entry `label` (a floor plan's before its ceiling plan's), not a view's tab of that name.
-fn browser_entry(h: &mut Harness<BimApp>, label: &str) {
+fn browser_entry(h: &mut Harness<TracerApp>, label: &str) {
     use egui_kittest::kittest::NodeT;
     // The browser is docked on the left, under Properties; the views' tabs start right of it.
     let entry = h
@@ -534,7 +534,7 @@ fn near(a: [f64; 3], b: [f64; 3]) -> bool {
 /// What the project builds of `window` in `wall`: the frame's pieces exactly `w` by `ht` over the sill, and a picture of the 3D
 /// view looking north at the window, probed across its edges: the wall just outside the opening, the frame just inside it, and
 /// through the frame's light.
-fn built(h: &Harness<BimApp>, wall: Id, window: Id, w: f64, ht: f64) {
+fn built(h: &Harness<TracerApp>, wall: Id, window: Id, w: f64, ht: f64) {
     let m = &h.state().session.model;
     let e = m.elements.get(window).unwrap();
     let Element::Window(o) = e else { panic!("a window") };
@@ -548,8 +548,8 @@ fn built(h: &Harness<BimApp>, wall: Id, window: Id, w: f64, ht: f64) {
         }
     }
     assert!(near(lo, [4000.0 - w / 2.0, -40.0, sill]) && near(hi, [4000.0 + w / 2.0, 40.0, sill + ht]), "{w} x {ht}: frame {lo:?} {hi:?}");
-    let scene = bimcraft_core::view3d::Scene::new(m);
-    let cam = bimcraft_core::view3d::Camera {
+    let scene = tracer_core::view3d::Scene::new(m);
+    let cam = tracer_core::view3d::Camera {
         azimuth: 270.0,
         elevation: 0.0,
         scale: 0.5,
@@ -582,16 +582,16 @@ fn built(h: &Harness<BimApp>, wall: Id, window: Id, w: f64, ht: f64) {
     }
 }
 
-/// The window as it is, saved as `f10-<name>.png` where `BIMCRAFT_F10_DUMP` says (only then).
-fn dump(h: &mut Harness<BimApp>, name: &str) {
-    let Ok(folder) = std::env::var("BIMCRAFT_F10_DUMP") else { return };
+/// The window as it is, saved as `f10-<name>.png` where `TRACER_F10_DUMP` says (only then).
+fn dump(h: &mut Harness<TracerApp>, name: &str) {
+    let Ok(folder) = std::env::var("TRACER_F10_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     h.run();
     h.render().unwrap().save(std::path::Path::new(&folder).join(format!("f10-{name}.png"))).unwrap();
 }
 
 /// The wheel turned by `delta` points at `at` on screen: in (up) or out.
-fn wheel(h: &mut Harness<BimApp>, at: Pos2, delta: f32) {
+fn wheel(h: &mut Harness<TracerApp>, at: Pos2, delta: f32) {
     h.hover_at(at);
     h.run();
     h.event(Event::MouseWheel {
@@ -604,14 +604,14 @@ fn wheel(h: &mut Harness<BimApp>, at: Pos2, delta: f32) {
 }
 
 /// The pointer moved near the view's bottom right corner, where nothing is drawn.
-fn away(h: &mut Harness<BimApp>) {
+fn away(h: &mut Harness<TracerApp>) {
     let r = h.state().view_rect;
     h.hover_at(r.right_bottom() + vec2(-150.0, -100.0));
     h.run();
 }
 
 /// The wheel turned by `delta` points over family point `p`: in (up) or out.
-fn zoom(h: &mut Harness<BimApp>, p: [f64; 3], delta: f32) {
+fn zoom(h: &mut Harness<TracerApp>, p: [f64; 3], delta: f32) {
     let at = editor(h).views.screen_of(p).expect("a view shown");
     h.hover_at(at);
     h.run();
@@ -625,14 +625,14 @@ fn zoom(h: &mut Harness<BimApp>, p: [f64; 3], delta: f32) {
 }
 
 /// A rectangle drawn with Rectangle from `a` to `b` on the plane being sketched on.
-fn rectangle(h: &mut Harness<BimApp>, a: P2, b: P2) {
+fn rectangle(h: &mut Harness<TracerApp>, a: P2, b: P2) {
     button(h, "Rectangle");
     click_plane(h, a);
     click_plane(h, b);
 }
 
 /// A click at point `q` of the plane being sketched on (its own axes).
-fn click_plane(h: &mut Harness<BimApp>, q: P2) {
+fn click_plane(h: &mut Harness<TracerApp>, q: P2) {
     let ed = editor(h);
     let frame = ed.plane_set().frame(&ed.sketch.as_ref().expect("sketching").host).unwrap();
     let at = ed.views.screen_of(frame.point(q, 0.0)).expect("a view shown");
@@ -640,7 +640,7 @@ fn click_plane(h: &mut Harness<BimApp>, q: P2) {
 }
 
 /// The pointer over family point `p`, and Tab pressed until the plane a click there takes is `g` (F10c).
-fn tab_to(h: &mut Harness<BimApp>, p: [f64; 3], g: Guid) {
+fn tab_to(h: &mut Harness<TracerApp>, p: [f64; 3], g: Guid) {
     let at = editor(h).views.screen_of(p).expect("a view shown");
     h.hover_at(at);
     h.run();
@@ -654,7 +654,7 @@ fn tab_to(h: &mut Harness<BimApp>, p: [f64; 3], g: Guid) {
 }
 
 /// Align while sketching: the reference at `reference`, then the sketch's line at `line` (family points), and its padlock.
-fn lock_line(h: &mut Harness<BimApp>, reference: [f64; 3], line: [f64; 3]) {
+fn lock_line(h: &mut Harness<TracerApp>, reference: [f64; 3], line: [f64; 3]) {
     shortcut(h, "AL");
     assert!(editor(h).views.aligning.is_some(), "Align, while sketching");
     click_family(h, reference);
@@ -666,7 +666,7 @@ fn lock_line(h: &mut Harness<BimApp>, reference: [f64; 3], line: [f64; 3]) {
 }
 
 /// The dimension `i`, selected by a click at `on`, labelled with the type parameter `name` from the Options Bar's Label.
-fn label(h: &mut Harness<BimApp>, on: [f64; 3], i: usize, name: &str) {
+fn label(h: &mut Harness<TracerApp>, on: [f64; 3], i: usize, name: &str) {
     click_family(h, on);
     assert_eq!(editor(h).selected_dimension(), Some(editor(h).dimensions[i].guid), "selected: {}", status(h));
     h.get_by_label("Label").click();
@@ -674,12 +674,12 @@ fn label(h: &mut Harness<BimApp>, on: [f64; 3], i: usize, name: &str) {
     press_near(h, name, "Label");
     assert_eq!(editor(h).dimensions[i].label.as_deref(), Some(name));
     let p = draft(h).parameters.into_iter().find(|p| p.name == name).expect("the parameter");
-    assert!(!p.instance && p.kind == bimcraft_core::family::Kind::Length, "a type length: {p:?}");
+    assert!(!p.instance && p.kind == tracer_core::family::Kind::Length, "a type length: {p:?}");
     key(h, Key::Escape);
 }
 
 /// A click `by` pixels from family point `p` on screen.
-fn click_off(h: &mut Harness<BimApp>, p: [f64; 3], by: egui::Vec2) {
+fn click_off(h: &mut Harness<TracerApp>, p: [f64; 3], by: egui::Vec2) {
     let at = editor(h).views.screen_of(p).expect("a view shown") + by;
     click_at(h, at);
 }

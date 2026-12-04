@@ -4,10 +4,10 @@
 use super::family_handle_params::{STARTER, drag, handle, opened_on, press_move, release, screen, status};
 use super::family_views::{click_family, editor};
 use super::*;
-use bimcraft_core::family::views::{Side, Which};
-use bimcraft_core::family::{DimRef, Expr, Extent};
-use bimcraft_core::ids::Guid;
 use std::collections::BTreeMap;
+use tracer_core::family::views::{Side, Which};
+use tracer_core::family::{DimRef, Expr, Extent};
+use tracer_core::ids::Guid;
 
 const RIGHT: &str = "44444444-4444-4444-8444-000000000001";
 const SLAB: &str = "44444444-4444-4444-8444-000000000002";
@@ -47,7 +47,7 @@ fn beside() -> String {
 }
 
 /// Form `i`'s least and greatest along axis `k`, as type `ty` builds it.
-fn span(h: &Harness<BimApp>, ty: &str, i: usize, k: usize) -> (f64, f64) {
+fn span(h: &Harness<TracerApp>, ty: &str, i: usize, k: usize) -> (f64, f64) {
     let f = editor(h).draft_family().unwrap();
     let values = f.values(ty, &BTreeMap::new()).unwrap();
     let shape = f.shapes(&values).into_iter().find(|s| s.index == i).unwrap_or_else(|| panic!("form {i} builds"));
@@ -55,7 +55,7 @@ fn span(h: &Harness<BimApp>, ty: &str, i: usize, k: usize) -> (f64, f64) {
 }
 
 /// The corners of form `i`'s sketch as `values` size it, in its host's axes: where its lines start and end.
-fn sketch_corners(f: &bimcraft_core::family::Family, values: &BTreeMap<String, bimcraft_core::family::Val>, i: usize) -> Vec<[f64; 2]> {
+fn sketch_corners(f: &tracer_core::family::Family, values: &BTreeMap<String, tracer_core::family::Val>, i: usize) -> Vec<[f64; 2]> {
     let mut num = |e: &Expr| crate::adaptive_editor::worth(e, values).ok_or_else(|| format!("{e:?}"));
     f.forms[i]
         .sketch
@@ -86,7 +86,7 @@ fn the_starter_boxs_side_moves_alone_and_width_still_moves_it() {
         assert!((wide_east - (700.0 + east - 500.0)).abs() < 1e-6, "Wide's east side moved as far: {wide_east}");
         // Its numbers are still Width's, the move added.
         let x = match &f.forms[0].sketch[1].curve {
-            bimcraft_core::family::sketch::FormCurve::Line { start, .. } => start[0].clone(),
+            tracer_core::family::sketch::FormCurve::Line { start, .. } => start[0].clone(),
             _ => panic!(),
         };
         assert!(matches!(&x, Expr::Formula(s) if s.starts_with("(Width / 2) + ")), "{x:?}");
@@ -100,7 +100,7 @@ fn the_starter_boxs_side_moves_alone_and_width_still_moves_it() {
 #[test]
 fn a_drag_that_takes_the_form_past_what_the_view_framed_leaves_the_view_as_it_was() {
     let mut h = opened_on(STARTER, "Starter", Some(Which::Elevation(Side::Front)));
-    let marks = |h: &Harness<BimApp>| [screen(h, [0.0, 0.0, 0.0]), screen(h, [1000.0, 0.0, 1000.0])];
+    let marks = |h: &Harness<TracerApp>| [screen(h, [0.0, 0.0, 0.0]), screen(h, [1000.0, 0.0, 1000.0])];
     let before = marks(&h);
     // The top (End, Height 750) up 1000: taller than the room the view was fitted to.
     let at = drag(&mut h, [0.0, -300.0, 750.0], [0.0, 0.0, 1000.0], true);
@@ -224,7 +224,7 @@ fn a_face_aligned_and_locked_lets_its_corners_slide_along_it() {
                 .sketch
                 .iter()
                 .flat_map(|l| match &l.curve {
-                    bimcraft_core::family::sketch::FormCurve::Line { start, end, .. } => [start[1].clone(), end[1].clone()],
+                    tracer_core::family::sketch::FormCurve::Line { start, end, .. } => [start[1].clone(), end[1].clone()],
                     _ => panic!(),
                 })
                 .map(|e| format!("{e:?}"))

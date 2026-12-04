@@ -2,9 +2,9 @@
 //! edited as a draft and applied as one step.
 
 use super::*;
-use bimcraft_core::lines::{self, LineStyle, Segment};
-use bimcraft_core::pen::Pen;
 use egui_kittest::kittest::NodeT;
+use tracer_core::lines::{self, LineStyle, Segment};
+use tracer_core::pen::Pen;
 
 #[test]
 fn detail_lines_are_made_a_line_a_click_as_walls_are_or_as_one_polyline() {
@@ -132,9 +132,9 @@ fn linework_draws_the_edge_clicked_in_the_style_chosen_hides_it_or_puts_it_back(
     let mut h = app(BOX);
     let wall = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(0.0, 0.0)));
     // What the view's graphics hold: each edge's style, `None` hidden.
-    let marked = |h: &Harness<BimApp>| -> Vec<Option<String>> {
+    let marked = |h: &Harness<TracerApp>| -> Vec<Option<String>> {
         let m = &h.state().session.model;
-        let all = m.elements.values().filter_map(bimcraft_core::graphics::graphics_of_element);
+        let all = m.elements.values().filter_map(tracer_core::graphics::graphics_of_element);
         all.flat_map(|g| g.linework.iter().map(|l| l.style.clone())).collect()
     };
     // LW, as Revit's shortcut; the Options Bar starts on Wide Lines.
@@ -143,7 +143,7 @@ fn linework_draws_the_edge_clicked_in_the_style_chosen_hides_it_or_puts_it_back(
     click(&mut h, P2(4000.0, -60.0));
     assert_eq!(marked(&h), [Some("Wide Lines".to_string())]);
     let m = Arc::clone(&h.state().session.model);
-    let edge = m.elements.values().filter_map(bimcraft_core::graphics::graphics_of_element).flat_map(|g| g.linework.clone()).next();
+    let edge = m.elements.values().filter_map(tracer_core::graphics::graphics_of_element).flat_map(|g| g.linework.clone()).next();
     assert!(edge.is_some_and(|l| l.element == gid(&h, wall) && l.from.1 < 0.0 && l.to.1 < 0.0), "the south face");
     // The same edge again, hidden; then back by category.
     choose(&mut h, "Line Style", "<Invisible lines>");
@@ -184,7 +184,7 @@ fn detail_lines_selected_become_a_group_placed_again_from_the_detail_panel_and_u
     let mut h = app(&format!(
         "{BOX}\ndetail_line {{\"start\": [1000, 1000], \"end\": [3000, 1000]}}\ndetail_line {{\"start\": [1000, 1000], \"end\": [1000, 2000]}}"
     ));
-    let groups = |h: &Harness<BimApp>| ids(h, "detailgroup");
+    let groups = |h: &Harness<TracerApp>| ids(h, "detailgroup");
     // Selected, then GP: one group where they were, selected.
     click(&mut h, P2(2000.0, 1000.0));
     click_with(&mut h, P2(1000.0, 1600.0), Modifiers::COMMAND);
@@ -235,7 +235,7 @@ fn repeating_detail_lays_the_group_on_the_options_bar_along_two_clicks_every_spa
 
 #[test]
 fn the_default_line_style_is_thin_lines_in_a_project_of_any_language_in_the_options_bar_and_a_region_sketch() {
-    use bimcraft_core::language::Language;
+    use tracer_core::language::Language;
     // A Portuguese project whose styles carry Portuguese names, and one from before they were named in a language.
     for (named, thin) in [(true, "Linhas finas"), (false, "Thin Lines")] {
         let mut h = app(BOX);
@@ -296,9 +296,9 @@ fn pattern_creator_edits_every_segment_in_a_separate_draft_and_can_cancel() {
 
 #[test]
 fn pattern_text_counters_remain_open_on_the_canvas_and_on_paper_when_selected_or_hovered() {
-    use bimcraft_core::lines::LinePattern;
-    use bimcraft_core::render::{Drawing, Part, Prim, Rgb, View};
     use egui::Shape;
+    use tracer_core::lines::LinePattern;
+    use tracer_core::render::{Drawing, Part, Prim, Rgb, View};
 
     fn covers(shape: &Shape, p: egui::Pos2) -> bool {
         match shape {
@@ -344,7 +344,7 @@ fn pattern_text_counters_remain_open_on_the_canvas_and_on_paper_when_selected_or
                 let n = ring.len() as f32;
                 holes.push(pos2(ring.iter().map(|p| p.0).sum::<f32>() / n, ring.iter().map(|p| p.1).sum::<f32>() / n));
             }
-            let triangle = bimcraft_core::text::triangles(rings)
+            let triangle = tracer_core::text::triangles(rings)
                 .into_iter()
                 .max_by(|[a, b, c], [d, e, f]| {
                     let area = |a: (f32, f32), b: (f32, f32), c: (f32, f32)| ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs();

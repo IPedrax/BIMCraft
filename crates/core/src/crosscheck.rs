@@ -18,7 +18,7 @@ use crate::rooms::Rooms;
 use crate::walls::{self, Axis};
 
 /// What a description says it is, and its version.
-pub const FORMAT: &str = "bimcraft-crosscheck";
+pub const FORMAT: &str = "tracer-crosscheck";
 pub const VERSION: u32 = 1;
 /// The most rows a table of results is read to, and its most bytes.
 pub const MAX_ROWS: usize = 1_000_000;

@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use bimcraft_core::memory::{Budget, bytes};
+use tracer_core::memory::{Budget, bytes};
 
 use crate::noise::Cipher;
 use crate::{MAX_FRAME, MAX_INFLATED};

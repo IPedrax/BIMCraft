@@ -434,7 +434,7 @@ fn a_file_with_a_tilted_bolt_is_of_a_format_0_12_refuses_as_newer_rather_than_st
     let mut newer = v.clone();
     newer["format"] = serde_json::json!(FORMAT + 1);
     let e = Model::read(&newer.to_string()).unwrap_err();
-    assert!(e.contains("saved by a newer BIMCraft"), "{e}");
+    assert!(e.contains("saved by a newer Tracer BIM"), "{e}");
     // A file of 0.12's still opens.
     let mut was = v.clone();
     was["format"] = serde_json::json!(20);

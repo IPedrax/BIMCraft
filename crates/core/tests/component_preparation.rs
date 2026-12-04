@@ -1,11 +1,11 @@
 //! Conservative preparation may defer exact extrema, while fitting remains identical.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::engine::Session;
-    use bimcraft_core::model::{Id, Model};
-    use bimcraft_core::render::{self, SectionOverlay, SectionWork};
     use serde_json::json;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use tracer_core::engine::Session;
+    use tracer_core::model::{Id, Model};
+    use tracer_core::render::{self, SectionOverlay, SectionWork};
 
     fn fixture() -> (Session, Id) {
         let mut s = Session::new();
@@ -72,7 +72,7 @@ component {"family":"Desk","type":"1400 x 700","at":[5000,5000],"offset":300}"#,
 section {"start":[-2000,-2000],"end":[2000,-2000]}"#,
         )
         .unwrap();
-        let id = s.model.elements.iter().find_map(|(&id, e)| matches!(e, bimcraft_core::model::Element::Section(_)).then_some(id)).unwrap();
+        let id = s.model.elements.iter().find_map(|(&id, e)| matches!(e, tracer_core::model::Element::Section(_)).then_some(id)).unwrap();
         let work = SectionWork::new_deferred(&s.model);
         same_output(&s.model, id, &work);
         assert_eq!(work.preparation_stats().resolved_components, 1);
@@ -208,7 +208,7 @@ section {"start":[-2000,-2000],"end":[2000,-2000]}"#,
         assert!(work.preparation_stats().resolved_components < 7, "interior runs need no exact points: {:?}", work.preparation_stats());
         // The section really cuts a lazy pipe: its ink has that owner, or the sweep above would prove nothing of the cut.
         let cut = s.model.elements.iter().find_map(|(&id, e)| match e {
-            bimcraft_core::model::Element::Pipe(r) if r.start.0 == 2000.0 => Some(id),
+            tracer_core::model::Element::Pipe(r) if r.start.0 == 2000.0 => Some(id),
             _ => None,
         });
         let view = render::section_fit_with(m, &work, section, 240, 180);
@@ -218,7 +218,7 @@ section {"start":[-2000,-2000],"end":[2000,-2000]}"#,
     #[test]
     fn a_hidden_or_cropped_run_is_left_out_as_the_full_preparation_leaves_it() {
         let (mut s, elevation, section) = runs();
-        let pipe = s.model.elements.iter().find_map(|(&id, e)| matches!(e, bimcraft_core::model::Element::Pipe(_)).then_some(id)).unwrap();
+        let pipe = s.model.elements.iter().find_map(|(&id, e)| matches!(e, tracer_core::model::Element::Pipe(_)).then_some(id)).unwrap();
         s.execute("graphics", &json!({"view":section,"hide_elements":[pipe]})).unwrap();
         s.execute("crop", &json!({"view":elevation,"region":[[0,500],[12000,2600]]})).unwrap();
         for id in [section, elevation] {
@@ -228,7 +228,7 @@ section {"start":[-2000,-2000],"end":[2000,-2000]}"#,
 
     #[test]
     fn tower_sections_and_elevations_match_full_preparation_with_interior_extrema_deferred() {
-        use bimcraft_core::sample::tower::{Drawings, Plate, drawn};
+        use tracer_core::sample::tower::{Drawings, Plate, drawn};
         let m = drawn(Plate::SMALL, 2, Drawings { annotation: false, sheets: true }).unwrap();
         let full = SectionWork::new(&m);
         let deferred = SectionWork::new_deferred(&m);
@@ -238,7 +238,7 @@ section {"start":[-2000,-2000],"end":[2000,-2000]}"#,
                 .elements
                 .iter()
                 .find_map(|(&id, e)| {
-                    matches!(e,bimcraft_core::model::Element::Section(v) | bimcraft_core::model::Element::Elevation(v) if v.name == name)
+                    matches!(e,tracer_core::model::Element::Section(v) | tracer_core::model::Element::Elevation(v) if v.name == name)
                         .then_some(id)
                 })
                 .unwrap();

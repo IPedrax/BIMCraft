@@ -1,41 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  BIMCraft's Windows installer, for the WiX Toolset 5 (the wix .NET tool, 5.0.2) and its UI extension,
+  Tracer BIM's Windows installer, for the WiX Toolset 5 (the wix .NET tool, 5.0.2) and its UI extension,
   which draws the setup wizard: wix extension add -g WixToolset.UI.wixext/5.0.2
-  From the repository root, after a release build of bimcraft and bimcraft-cli for x86_64-pc-windows-msvc:
+  From the repository root, after a release build of tracer and tracer-cli for x86_64-pc-windows-msvc:
 
-    wix build packaging\windows\bimcraft.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=0.2.0
-      -d BinDir=target\x86_64-pc-windows-msvc\release -o bimcraft-0.2.0-windows-x64.msi
+    wix build packaging\windows\tracer.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=0.2.0
+      -d BinDir=target\x86_64-pc-windows-msvc\release -o tracer-0.2.0-windows-x64.msi
 
-  It works as CADCraft's installer does. It installs for every user into Program Files\BIMCraft, or into the
-  folder chosen on the wizard's folder page (silent: INSTALLFOLDER="D:\Apps\BIMCraft"), which an upgrade keeps:
-  the app, the CLI and the licences, a Start menu shortcut, projects (.bimc, .bimt, .bimb and the earlier
-  .bimcraft) and families (.bimf) opening in BIMCraft, and
-  BIMCraft offered under "Open with" for .ifc files, without taking over the user's default app. A
+  It works as CADCraft's installer does. It installs for every user into Program Files\Tracer BIM, or into the
+  folder chosen on the wizard's folder page (silent: INSTALLFOLDER="D:\Apps\Tracer BIM"), which an upgrade keeps:
+  the app, the CLI and the licences, a Start menu shortcut, projects (.tracer, .tracert, .tracerb and the earlier
+  .tracer-old) and families (.tracerf) opening in Tracer BIM, and
+  Tracer BIM offered under "Open with" for .ifc files, without taking over the user's default app. A
   newer version upgrades an older one in place, and so does a rebuild of the same version.
 
   Desktop shortcut: the setup wizard asks (unticked by default). A silent install leaves it out unless
-  asked: msiexec /i bimcraft-0.2.0-windows-x64.msi /qn DESKTOPSHORTCUT=1. An upgrade keeps the
+  asked: msiexec /i tracer-0.2.0-windows-x64.msi /qn DESKTOPSHORTCUT=1. An upgrade keeps the
   previous choice unless DESKTOPSHORTCUT=1 or DESKTOPSHORTCUT=0 is given.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="BIMCraft" Manufacturer="IPedrax" Version="$(var.Version)" UpgradeCode="5D7C2E8B-3F4A-4C1E-9B6D-2A8F0E1C7B34" Scope="perMachine" Compressed="yes" Language="1033">
-    <SummaryInformation Description="BIMCraft: building information modeling in pure Rust" />
+  <Package Name="Tracer BIM" Manufacturer="IPedrax" Version="$(var.Version)" UpgradeCode="5D7C2E8B-3F4A-4C1E-9B6D-2A8F0E1C7B34" Scope="perMachine" Compressed="yes" Language="1033">
+    <SummaryInformation Description="Tracer BIM: building information modeling in pure Rust" />
     <!-- Whatever their language: 0.1.0 and 0.2.0 were language neutral, and an upgrade that only
          looked for 1033 left them installed beside it. -->
-    <MajorUpgrade AllowSameVersionUpgrades="yes" IgnoreLanguage="yes" DowngradeErrorMessage="A newer version of BIMCraft is already installed." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" IgnoreLanguage="yes" DowngradeErrorMessage="A newer version of Tracer BIM is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <!-- Windows Installer writes the icon to a file named after its Id, and the shell only reads an icon
          from a file named .ico or .exe: without the extension, the shortcuts showed no icon. -->
-    <Icon Id="BIMCraftIcon.ico" SourceFile="assets\app-icon\bimcraft.ico" />
-    <Property Id="ARPPRODUCTICON" Value="BIMCraftIcon.ico" />
+    <Icon Id="Tracer BIMIcon.ico" SourceFile="assets\app-icon\tracer.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Tracer BIMIcon.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/IPedrax/BIMCraft" />
     <Property Id="ARPURLUPDATEINFO" Value="https://github.com/IPedrax/BIMCraft/releases" />
     <Property Id="ARPHELPLINK" Value="https://github.com/IPedrax/BIMCraft/issues" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="BIMCraft">
+      <Directory Id="INSTALLFOLDER" Name="Tracer BIM">
         <!-- The fonts' licence, where NOTICE says it is: fonts\ibm-plex-sans\OFL.txt and fonts\ibm-plex-mono\OFL.txt.
              Not "FontsFolder": that Id is Windows Installer's own for the system Fonts folder, and a directory of that name
              is taken for it, so the licences did not land in the folder that was chosen. -->
@@ -46,11 +46,11 @@
       </Directory>
     </StandardDirectory>
 
-    <!-- Where the previous install put BIMCraft, from the key the app component writes, so an upgrade (the wizard's, or an
+    <!-- Where the previous install put Tracer BIM, from the key the app component writes, so an upgrade (the wizard's, or an
          update's /passive) stays in the folder that was chosen. None, or a folder that's gone: the default above. Secure,
          so the elevated install sees the folder the wizard picked. -->
     <Property Id="INSTALLFOLDER" Secure="yes">
-      <RegistrySearch Id="PreviousInstallFolder" Root="HKLM" Key="Software\BIMCraft" Name="InstallFolder" Type="directory" Bitness="always64" />
+      <RegistrySearch Id="PreviousInstallFolder" Root="HKLM" Key="Software\Tracer BIM" Name="InstallFolder" Type="directory" Bitness="always64" />
     </Property>
     <!-- The folder page edits this directory. -->
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
@@ -60,25 +60,25 @@
     <Property Id="DESKTOPSHORTCUT" Secure="yes" />
     <!-- The previous install's choice, from the shortcut's key path, so an upgrade keeps it unasked. -->
     <Property Id="PREVIOUSDESKTOPSHORTCUT">
-      <RegistrySearch Id="PreviousDesktopShortcut" Root="HKCU" Key="Software\BIMCraft" Name="DesktopShortcut" Type="raw" />
+      <RegistrySearch Id="PreviousDesktopShortcut" Root="HKCU" Key="Software\Tracer BIM" Name="DesktopShortcut" Type="raw" />
     </Property>
     <!-- Only when DESKTOPSHORTCUT wasn't given; "first" runs it once (in the wizard's sequence when there
          is one), so unticking the box isn't undone when the install runs. -->
     <SetProperty Id="DESKTOPSHORTCUT" Value="1" After="AppSearch" Sequence="first"
         Condition="NOT DESKTOPSHORTCUT AND PREVIOUSDESKTOPSHORTCUT = &quot;1&quot;" />
 
-    <UIRef Id="BIMCraftUI" />
+    <UIRef Id="Tracer BIMUI" />
 
-    <Feature Id="Main" Title="BIMCraft" Level="1">
+    <Feature Id="Main" Title="Tracer BIM" Level="1">
       <Component Id="App" Directory="INSTALLFOLDER">
-        <File Id="BimcraftExe" Source="$(var.BinDir)\bimcraft.exe" KeyPath="yes">
-          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="BIMCraft" Description="Building information modeling" WorkingDirectory="INSTALLFOLDER" Icon="BIMCraftIcon.ico" Advertise="yes" />
+        <File Id="BimcraftExe" Source="$(var.BinDir)\tracer.exe" KeyPath="yes">
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Tracer BIM" Description="Building information modeling" WorkingDirectory="INSTALLFOLDER" Icon="Tracer BIMIcon.ico" Advertise="yes" />
         </File>
-        <!-- A project is a .bimc. A .bimt (a template) and a .bimb (a backup) open the same way,
-             and so does the .bimcraft of versions before the short names. A content type is registered once, with the
+        <!-- A project is a .tracer. A .tracert (a template) and a .tracerb (a backup) open the same way,
+             and so does the .tracer-old of versions before the short names. A content type is registered once, with the
              first extension. -->
-        <ProgId Id="BIMCraft.Project" Description="BIMCraft project" Icon="BIMCraftIcon.ico" Advertise="yes">
-          <Extension Id="bimc" ContentType="application/x-bimcraft">
+        <ProgId Id="Tracer BIM.Project" Description="Tracer BIM project" Icon="Tracer BIMIcon.ico" Advertise="yes">
+          <Extension Id="tracer" ContentType="application/x-tracer">
             <Verb Id="open" Command="Open" Argument="&quot;%1&quot;" />
           </Extension>
           <Extension Id="bimt">
@@ -87,25 +87,25 @@
           <Extension Id="bimb">
             <Verb Id="open" Command="Open" Argument="&quot;%1&quot;" />
           </Extension>
-          <Extension Id="bimcraft">
+          <Extension Id="tracer">
             <Verb Id="open" Command="Open" Argument="&quot;%1&quot;" />
           </Extension>
         </ProgId>
-        <ProgId Id="BIMCraft.Family" Description="BIMCraft family" Icon="BIMCraftIcon.ico" Advertise="yes">
-          <Extension Id="bimf" ContentType="application/x-bimcraft-family">
+        <ProgId Id="Tracer BIM.Family" Description="Tracer BIM family" Icon="Tracer BIMIcon.ico" Advertise="yes">
+          <Extension Id="bimf" ContentType="application/x-tracer-family">
             <Verb Id="open" Command="Open" Argument="&quot;%1&quot;" />
           </Extension>
         </ProgId>
-        <!-- Run as `bimcraft`, and listed under "Open with" for .ifc files as BIMCraft. -->
-        <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\bimcraft.exe" Value="[#BimcraftExe]" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\bimcraft.exe" Name="FriendlyAppName" Value="BIMCraft" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\bimcraft.exe\shell\open\command" Value="&quot;[#BimcraftExe]&quot; &quot;%1&quot;" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\.ifc\OpenWithProgids" Name="BIMCraft.Ifc" Value="" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\BIMCraft.Ifc\shell\open\command" Value="&quot;[#BimcraftExe]&quot; &quot;%1&quot;" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\BIMCraft" Name="InstallFolder" Value="[INSTALLFOLDER]" Type="string" />
+        <!-- Run as `tracer`, and listed under "Open with" for .ifc files as Tracer BIM. -->
+        <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\tracer.exe" Value="[#BimcraftExe]" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\tracer.exe" Name="FriendlyAppName" Value="Tracer BIM" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\tracer.exe\shell\open\command" Value="&quot;[#BimcraftExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.ifc\OpenWithProgids" Name="Tracer BIM.Ifc" Value="" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Tracer BIM.Ifc\shell\open\command" Value="&quot;[#BimcraftExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Tracer BIM" Name="InstallFolder" Value="[INSTALLFOLDER]" Type="string" />
       </Component>
       <Component Id="Cli" Directory="INSTALLFOLDER">
-        <File Id="BimcraftCliExe" Source="$(var.BinDir)\bimcraft-cli.exe" KeyPath="yes" />
+        <File Id="BimcraftCliExe" Source="$(var.BinDir)\tracer-cli.exe" KeyPath="yes" />
       </Component>
       <Component Id="LicenceMit" Directory="INSTALLFOLDER">
         <File Id="LicenseMit" Source="LICENSE-MIT" KeyPath="yes" />
@@ -125,8 +125,8 @@
       <!-- A shortcut that isn't advertised needs a registry key path, and in a profile folder (the
            desktop, which per-machine is the Public one) that key must be under HKCU (ICE38, ICE43, ICE57). -->
       <Component Id="DesktopShortcut" Directory="DesktopFolder" Condition="DESKTOPSHORTCUT = &quot;1&quot;">
-        <Shortcut Id="DesktopShortcut" Name="BIMCraft" Description="Building information modeling" Target="[INSTALLFOLDER]bimcraft.exe" WorkingDirectory="INSTALLFOLDER" Icon="BIMCraftIcon.ico" />
-        <RegistryValue Root="HKCU" Key="Software\BIMCraft" Name="DesktopShortcut" Value="1" Type="string" KeyPath="yes" />
+        <Shortcut Id="DesktopShortcut" Name="Tracer BIM" Description="Building information modeling" Target="[INSTALLFOLDER]tracer.exe" WorkingDirectory="INSTALLFOLDER" Icon="Tracer BIMIcon.ico" />
+        <RegistryValue Root="HKCU" Key="Software\Tracer BIM" Name="DesktopShortcut" Value="1" Type="string" KeyPath="yes" />
       </Component>
     </Feature>
   </Package>
@@ -138,7 +138,7 @@
       maintenance: Maintenance welcome > Repair or Remove > Ready > Progress > Finish
   -->
   <Fragment>
-    <UI Id="BIMCraftUI">
+    <UI Id="Tracer BIMUI">
       <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
       <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
       <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />

@@ -1,9 +1,9 @@
 //! Bounds are conservative query data, distinct from exact section framing.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::bounds::{Bounds, BoundsCache};
-    use bimcraft_core::engine::Session;
-    use bimcraft_core::model::Element;
+    use tracer_core::bounds::{Bounds, BoundsCache};
+    use tracer_core::engine::Session;
+    use tracer_core::model::Element;
 
     fn fixture() -> (Session, u64) {
         let mut s = Session::new();
@@ -130,7 +130,7 @@ column {"at":[18000,2000],"height":3000}"#,
             .unwrap();
         let mut cache = BoundsCache::default();
         let first = cache.get(&s.model, id);
-        let encloses = |m: &bimcraft_core::model::Model, bounds| {
+        let encloses = |m: &tracer_core::model::Model, bounds| {
             let Bounds::Box([lo, hi]) = bounds else { panic!("supported family bound") };
             let Element::Component(c) = m.elements.get(id).unwrap() else { panic!("component") };
             let pieces = m.component_pieces(c);

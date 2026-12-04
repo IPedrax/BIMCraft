@@ -2,7 +2,7 @@ use super::*;
 use std::time::{Duration, Instant};
 
 /// The app on its start page, its recent files kept in `dir`.
-fn home(dir: &std::path::Path, files: &[&std::path::Path]) -> Harness<'static, BimApp> {
+fn home(dir: &std::path::Path, files: &[&std::path::Path]) -> Harness<'static, TracerApp> {
     let mut h = app("");
     h.state_mut().keep_recent_in(dir.join("recent.json"));
     for f in files.iter().rev() {
@@ -14,7 +14,7 @@ fn home(dir: &std::path::Path, files: &[&std::path::Path]) -> Harness<'static, B
 }
 
 /// Frames until every tile's picture is drawn, or found not to be.
-fn settle(h: &mut Harness<BimApp>) {
+fn settle(h: &mut Harness<TracerApp>) {
     let deadline = Instant::now() + Duration::from_secs(30);
     while !h.state().home.settled() {
         assert!(Instant::now() < deadline, "the pictures were not drawn");
@@ -95,19 +95,19 @@ fn ctrl_d_and_the_back_arrow_go_between_the_start_page_and_the_project() {
 #[test]
 fn recent_files_are_tiles_with_a_picture_that_open_with_a_click() {
     let dir = tempfile::tempdir().unwrap();
-    let (a, b) = (project(dir.path(), "office.bimcraft"), project(dir.path(), "school.bimcraft"));
-    let gone = dir.path().join("gone.bimcraft");
+    let (a, b) = (project(dir.path(), "office.tracer-old"), project(dir.path(), "school.tracer-old"));
+    let gone = dir.path().join("gone.tracer-old");
     let mut h = home(dir.path(), &[&a, &b, &gone]);
     settle(&mut h);
     assert!(h.state().home.has_picture(&std::path::absolute(&a).unwrap()));
     assert!(!h.state().home.has_picture(&std::path::absolute(&gone).unwrap()));
     // A file that's gone can be taken off the list.
-    h.get_by_label("gone.bimcraft").click_secondary();
+    h.get_by_label("gone.tracer-old").click_secondary();
     h.run();
     press(&mut h, "Remove from List");
-    assert!(h.query_by_label("gone.bimcraft").is_none());
+    assert!(h.query_by_label("gone.tracer-old").is_none());
     assert_eq!(h.state().recent.paths().len(), 2);
-    press(&mut h, "school.bimcraft");
+    press(&mut h, "school.tracer-old");
     assert!(!h.state().home.shown);
     assert_eq!(h.state().session.path.as_deref().and_then(|p| p.file_name()), b.file_name());
     assert_eq!(walls(&h).len(), 4);
@@ -115,8 +115,8 @@ fn recent_files_are_tiles_with_a_picture_that_open_with_a_click() {
 
 #[test]
 fn the_footer_says_whether_an_update_is_out() {
-    use bimcraft_update::testing::{Fake, release_json};
-    use bimcraft_update::{LATEST_URL, Updater, Version};
+    use tracer_update::testing::{Fake, release_json};
+    use tracer_update::{LATEST_URL, Updater, Version};
     let dir = tempfile::tempdir().unwrap();
     let offer = |tag: &str| {
         let net = std::sync::Arc::new(Fake::default().answer(LATEST_URL, release_json(tag, None)));
@@ -127,28 +127,28 @@ fn the_footer_says_whether_an_update_is_out() {
     h.run();
     h.get_by_label("Check for updates").click();
     h.run();
-    h.get_by_label("BIMCraft 0.5.0 is available");
+    h.get_by_label("Tracer BIM 0.5.0 is available");
     h.get_by_label("Download");
     h.state_mut().updates = Some(offer("v0.4.0"));
     h.state_mut().updates.as_mut().unwrap().check_now();
     h.run();
-    h.get_by_label("BIMCraft 0.4.0 is up to date");
+    h.get_by_label("Tracer BIM 0.4.0 is up to date");
 }
 
 /// The ids of every element a model holds, to compare two models by what they are made of.
-fn element_ids(m: &bimcraft_core::model::Model) -> Vec<Id> {
+fn element_ids(m: &tracer_core::model::Model) -> Vec<Id> {
     m.elements.iter().map(|(id, _)| *id).collect()
 }
 
-/// The sample house, built the way `bimcraft --sample` builds it.
-fn sample_model() -> bimcraft_core::model::Model {
+/// The sample house, built the way `tracer --sample` builds it.
+fn sample_model() -> tracer_core::model::Model {
     let mut s = Session::new();
     s.script(SAMPLE).unwrap();
     (*s.model).clone()
 }
 
 /// Pressing "Sample Project" on the start page opens the sample house as a project nobody has saved.
-fn opens_the_sample(mut h: Harness<'static, BimApp>) {
+fn opens_the_sample(mut h: Harness<'static, TracerApp>) {
     h.state_mut().show_start_page();
     h.run();
     press(&mut h, "Sample Project");
@@ -167,8 +167,8 @@ fn the_start_page_opens_the_sample_house_in_rev() {
 }
 
 #[test]
-fn the_start_page_opens_the_sample_house_in_bimcraft() {
-    opens_the_sample(bimcraft(""));
+fn the_start_page_opens_the_sample_house_in_tracer() {
+    opens_the_sample(tracer(""));
 }
 
 #[test]

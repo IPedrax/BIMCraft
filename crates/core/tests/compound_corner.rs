@@ -1,5 +1,5 @@
 //! MOD-01: two 200 mm walls, drawn east then south, with different cores and matching finishes.
-//! Run the fixture with `bimcraft-cli run --script samples/compound-corner.txt --save corner.svg`.
+//! Run the fixture with `tracer-cli run --script samples/compound-corner.txt --save corner.svg`.
 //! Revit 2027.3 (27.3.0.28), Fine plan: in the default Butt order the masonry extends through,
 //! giving a 120 mm horizontal seam. Next Butt order puts the concrete through instead, giving a
 //! 160 mm vertical seam at x = -60. The command fixture exercises the automatic order only.
@@ -7,11 +7,11 @@
 //! placed first the lower one, so H runs through, as above.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::engine::Session;
-    use bimcraft_core::geom::{self, P2};
-    use bimcraft_core::model::Id;
-    use bimcraft_core::render::{self, Drawing, PAPER, Prim, View};
-    use bimcraft_core::walls;
+    use tracer_core::engine::Session;
+    use tracer_core::geom::{self, P2};
+    use tracer_core::model::Id;
+    use tracer_core::render::{self, Drawing, PAPER, Prim, View};
+    use tracer_core::walls;
 
     const CORNER: &str = include_str!("../../../samples/compound-corner.txt");
 
@@ -237,7 +237,7 @@ mod tests {
             let before = caps(&s, h, v);
             assert_eq!(before.0.len(), 5);
             let dir = tempfile::tempdir().unwrap();
-            let path = dir.path().join("corner.bimcraft");
+            let path = dir.path().join("corner.tracer-old");
             s.execute("save", &serde_json::json!({"path": path})).unwrap();
             let mut t = Session::new();
             let mut far =

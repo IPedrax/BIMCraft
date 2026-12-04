@@ -346,10 +346,10 @@ fn a_revision_cloud_stays_within_the_points_a_curve_draws_and_never_cuts_a_corne
     assert!(e.contains("cloud") && e.contains("insulation"), "{e}");
 }
 
-/// What `MAX_PLACED` (10,000) hatched regions cost a plan to draw: `cargo test -p bimcraft-core --lib probe_ -- --ignored
+/// What `MAX_PLACED` (10,000) hatched regions cost a plan to draw: `cargo test -p tracer-core --lib probe_ -- --ignored
 /// --nocapture` (and with `--release`), whose numbers `MAX_PLACED` and the docs quote.
 #[test]
-#[ignore = "a probe: cargo test -p bimcraft-core --lib probe_ -- --ignored --nocapture"]
+#[ignore = "a probe: cargo test -p tracer-core --lib probe_ -- --ignored --nocapture"]
 fn probe_the_cost_of_the_most_hatched_regions_a_view_may_place() {
     for (side, of) in [(300.0, "Diagonal Up"), (3000.0, "Diagonal Up"), (30000.0, "Diagonal Up"), (3000.0, "Crosshatch"), (3000.0, "Brick")]
     {
@@ -378,9 +378,9 @@ fn probe_the_cost_of_the_most_hatched_regions_a_view_may_place() {
 
 /// What placed members that are huge circles cost a plan to draw and to rasterize, each: a curve is drawn through up to
 /// `MAX_DRAWN` points wherever it is, so `MAX_PLACED` of them take a long while to render, a figure `MAX_PLACED` and the docs
-/// quote (`cargo test -p bimcraft-core --lib probe_ -- --ignored --nocapture`).
+/// quote (`cargo test -p tracer-core --lib probe_ -- --ignored --nocapture`).
 #[test]
-#[ignore = "a probe: cargo test -p bimcraft-core --lib probe_ -- --ignored --nocapture"]
+#[ignore = "a probe: cargo test -p tracer-core --lib probe_ -- --ignored --nocapture"]
 fn probe_the_cost_of_placed_members_that_are_huge_circles() {
     for count in [100, 400, 800] {
         let mut s = Session::new();

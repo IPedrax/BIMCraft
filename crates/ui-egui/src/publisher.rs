@@ -9,14 +9,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use bimcraft_core::export::{self, Family, Format, ModelTokens, Options, Registry, Status as Ready, naming};
-use bimcraft_core::model::Model;
-use bimcraft_core::publish::{self, Entry, Folder, PublishSet};
 use egui::{Align, ComboBox, Context, Layout, RichText, ScrollArea, TextEdit, Ui};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tracer_core::export::{self, Family, Format, ModelTokens, Options, Registry, Status as Ready, naming};
+use tracer_core::model::Model;
+use tracer_core::publish::{self, Entry, Folder, PublishSet};
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::export::{family_name, format_name, format_options, pdf_settings};
 use crate::lang::{t, tf};
 use crate::popup::Modal;
@@ -33,7 +33,7 @@ enum TransferChoice {
 }
 
 #[derive(Serialize, Deserialize)]
-#[serde(rename = "BIMCraftPublisher")]
+#[serde(rename = "Tracer BIMPublisher")]
 struct Transfer {
     #[serde(rename = "@version")]
     version: u32,
@@ -224,7 +224,7 @@ pub(crate) fn with_token(template: &str, token: &str, separator: &str) -> String
     format!("{had}{between}{{{token}}}")
 }
 
-impl BimApp {
+impl TracerApp {
     /// Opens the Publisher on the project's first publishing set, or none.
     pub(crate) fn open_publisher(&mut self) {
         let m = &self.session.model;
@@ -301,7 +301,7 @@ impl BimApp {
         for set in &transfer.print_sets {
             let mut views = Vec::new();
             for view in &set.views {
-                let by_guid = bimcraft_core::ids::Guid::parse(&view.guid).and_then(|g| model.elements.id(g));
+                let by_guid = tracer_core::ids::Guid::parse(&view.guid).and_then(|g| model.elements.id(g));
                 let by_title = || {
                     let mut matches = model.elements.iter().filter_map(|(id, _)| {
                         let kind = export::kind_of(model, Some(*id))?;
@@ -519,7 +519,7 @@ impl BimApp {
             });
         }
         if matches!(transfer, Some(TransferChoice::Export)) && (!d.changed() || self.save_publish_set(&mut d)) {
-            let dialog = rfd::AsyncFileDialog::new().add_filter("Publisher XML", &["xml"]).set_file_name("bimcraft-publishing-sets.xml");
+            let dialog = rfd::AsyncFileDialog::new().add_filter("Publisher XML", &["xml"]).set_file_name("tracer-publishing-sets.xml");
             self.ask_file(ctx, dialog, true, |app, path| {
                 let result = transfer_xml(&app.session.model).and_then(|xml| export::write_file(&path, xml.as_bytes()));
                 if let Err(error) = result {

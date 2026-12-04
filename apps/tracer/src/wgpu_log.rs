@@ -1,4 +1,4 @@
-//! What wgpu, egui-wgpu and eframe warn about, in `bimcraft.log`. They write through the `log` crate, and with no logger
+//! What wgpu, egui-wgpu and eframe warn about, in `tracer.log`. They write through the `log` crate, and with no logger
 //! installed their warnings went nowhere: a frame dropped because the swap chain timed out said nothing. Only warnings and errors
 //! from those crates are kept, and few of them ([`Limiter`]): the first [`FIRST`] lines of a start, then one line a minute that counts
 //! the rest, so a storm of dropped frames can't grow the log (which `startup` also starts over past 64 KiB).
@@ -145,7 +145,7 @@ mod tests {
             assert!(kept(target, Level::Error), "{target}");
             assert!(!kept(target, Level::Info), "{target}: not info");
         }
-        for target in ["ureq", "rustls", "wgpuish", "bimcraft", ""] {
+        for target in ["ureq", "rustls", "wgpuish", "tracer", ""] {
             assert!(!kept(target, Level::Error), "{target}");
         }
     }
@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn a_poisoned_lock_still_logs() {
         let dir = tempfile_dir();
-        let path = dir.join("bimcraft.log");
+        let path = dir.join("tracer.log");
         let logger = Logger { path: path.clone(), limiter: Mutex::new(Limiter::default()) };
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let _guard = logger.limiter.lock();
@@ -177,7 +177,7 @@ mod tests {
     }
 
     fn tempfile_dir() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("bimcraft-wgpu-log-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tracer-wgpu-log-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         dir
     }

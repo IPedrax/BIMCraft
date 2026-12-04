@@ -20,7 +20,7 @@
 //! `centre` and `radius`, `centre` and `radii` (with `angle` and `span`), `control` (with `knots`), or `fit` (with
 //! `start_tangent` and `end_tangent`).
 
-use bimcraft_i18n::ui_msg;
+use tracer_i18n::ui_msg;
 
 use std::f64::consts::TAU;
 

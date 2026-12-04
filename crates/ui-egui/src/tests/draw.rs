@@ -2,17 +2,17 @@
 //! Bar's Radius, Sides and Offset; Join into Polyline and Explode Polyline; and Split on a detail line.
 
 use super::*;
-use bimcraft_core::curves::Curve;
+use tracer_core::curves::Curve;
 
 /// The plan of the box of walls with the Detail Line tool in hand.
-fn detailing() -> Harness<'static, BimApp> {
+fn detailing() -> Harness<'static, TracerApp> {
     let mut h = app(BOX);
     press(&mut h, "Annotate");
     press(&mut h, "Detail Line");
     h
 }
 
-fn curve(h: &Harness<BimApp>, id: Id) -> Curve {
+fn curve(h: &Harness<TracerApp>, id: Id) -> Curve {
     match h.state().session.model.elements.get(id) {
         Some(Element::DetailLine(l)) => l.curve.clone(),
         e => panic!("{id} is {e:?}"),
@@ -20,7 +20,7 @@ fn curve(h: &Harness<BimApp>, id: Id) -> Curve {
 }
 
 /// The shapes of the detail lines, in the order made.
-fn kinds(h: &Harness<BimApp>) -> Vec<&'static str> {
+fn kinds(h: &Harness<TracerApp>) -> Vec<&'static str> {
     ids(h, "line").into_iter().map(|id| curve(h, id).kind()).collect()
 }
 
@@ -344,7 +344,7 @@ fn modify_tools_change_the_sketch_lines_while_sketching() {
             key(&mut h, Key::Escape);
         }
     }
-    let lines = |h: &Harness<BimApp>| {
+    let lines = |h: &Harness<TracerApp>| {
         h.state().sketch.as_ref().map(|s| s.lines.iter().map(|l| l.curve.clone()).collect::<Vec<_>>()).unwrap_or_default()
     };
     assert_eq!(lines(&h).len(), 2);
@@ -514,7 +514,7 @@ fn a_rectangles_width_and_height_a_radius_and_a_sketchs_lengths_are_typed() {
     h.event(Event::Text("1600".into()));
     h.run();
     key(&mut h, Key::Enter);
-    let sketched = |h: &Harness<BimApp>| h.state().sketch.as_ref().map(|s| s.lines.clone()).unwrap_or_default();
+    let sketched = |h: &Harness<TracerApp>| h.state().sketch.as_ref().map(|s| s.lines.clone()).unwrap_or_default();
     assert_eq!(sketched(&h).first().map(|l| l.end()), Some(P2(2600.0, 1000.0)));
     key(&mut h, Key::Escape);
     press(&mut h, "Start-End-Radius Arc");

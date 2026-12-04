@@ -556,7 +556,7 @@ fn a_file_with_two_dimensions_reporting_one_parameter_still_opens_and_warns() {
     // The family's file loads into another project, and says what it reads.
     let mut fam = v["families"]["Box"].clone();
     fam["name"] = json!("Box");
-    let path = std::env::temp_dir().join(format!("bimcraft-two-reports-{}.json", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-two-reports-{}.json", std::process::id()));
     std::fs::write(&path, fam.to_string()).unwrap();
     let mut other = Session::new();
     let r = run(&mut other, "family", json!({"path": path}));

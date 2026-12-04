@@ -1,18 +1,18 @@
 //! Rooms: a name and a number at a level, and a point inside the walls that enclose them.
 //!
 //! A room's **name** and **number** are parameter entries in its object (see [`crate::data`]); its **level** is read as a wall's
-//! is, from the levels its reference list names. BIMCraft finds a room's boundary from the walls round a point of it, so a room's
+//! is, from the levels its reference list names. Tracer BIM finds a room's boundary from the walls round a point of it, so a room's
 //! **point** is a point of its record's box that the imported walls enclose: the middle of the box if they do, else the nearest
 //! point of a grid over the box that they do. The walls must enclose a region whose box is the room's box to within the walls'
 //! thickness (600 mm), or the room is left out and listed: a room that is open, or whose walls were not imported, has no region
-//! in BIMCraft, and nothing here draws its outline for it. Making the regions of a level is what costs, and a room tries a grid
+//! in Tracer BIM, and nothing here draws its outline for it. Making the regions of a level is what costs, and a room tries a grid
 //! of points, so a level's faces are made once for all its rooms.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bimcraft_core::geom::{self, P2};
-use bimcraft_core::ids::Guid;
-use bimcraft_core::model::{Element, Room, TOL};
+use tracer_core::geom::{self, P2};
+use tracer_core::ids::Guid;
+use tracer_core::model::{Element, Room, TOL};
 
 use crate::import::{Facts, Import, clip, point};
 use crate::inventory::{Gathered, Wants};

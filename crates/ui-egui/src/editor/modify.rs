@@ -17,14 +17,14 @@
 use super::drag_move::{Kept, Names, Origin};
 use super::select_box::{How, Picked};
 use super::*;
-use bimcraft_core::curves::Curve;
-use bimcraft_core::family::Unsat;
-use bimcraft_core::family::constraints::{Named, Stays, Transform, TransformRefused, Transforming};
-use bimcraft_core::family::views::Which;
-use bimcraft_core::geom::P2;
-use bimcraft_core::ids::Guid;
-use bimcraft_core::sketch::SketchLine;
 use egui::Pos2;
+use tracer_core::curves::Curve;
+use tracer_core::family::Unsat;
+use tracer_core::family::constraints::{Named, Stays, Transform, TransformRefused, Transforming};
+use tracer_core::family::views::Which;
+use tracer_core::geom::P2;
+use tracer_core::ids::Guid;
+use tracer_core::sketch::SketchLine;
 
 /// A Modify tool in hand, with the points clicked so far: in the view's millimetres outside sketch mode, on the sketch's plane
 /// in it.
@@ -163,7 +163,7 @@ pub(crate) struct Options {
     pub(crate) offset: String,
     pub(crate) offset_copy: bool,
     /// The project's units, which Offset's distance is typed in: the window's, given each frame.
-    pub(crate) units: bimcraft_core::units::Units,
+    pub(crate) units: tracer_core::units::Units,
 }
 
 impl Default for Options {
@@ -231,12 +231,12 @@ pub(crate) struct Space {
 }
 
 impl Space {
-    pub(crate) fn of(st: &bimcraft_core::family::views::Staged, which: Which) -> Space {
+    pub(crate) fn of(st: &tracer_core::family::views::Staged, which: Which) -> Space {
         Space { origin: st.from_view(which, P2(0.0, 0.0)), across: st.vector(which, P2(1.0, 0.0)), up: st.vector(which, P2(0.0, 1.0)) }
     }
 
     /// {3D}'s way in: its work plane, whose two axes are the tools' as a plan's are.
-    pub(crate) fn on_plane(f: &bimcraft_core::family::Frame) -> Space {
+    pub(crate) fn on_plane(f: &tracer_core::family::Frame) -> Space {
         Space { origin: f.origin, across: f.x, up: f.y }
     }
 
@@ -287,13 +287,13 @@ pub(crate) type Taken3d = (Vec<[(P2, f64); 8]>, Vec<[(P2, f64); 2]>);
 
 /// The faces of a box by its corners `at` (numbered by three bits: across, up and off the plane), as marks the 3D picture draws with its
 /// depth: no fill, each face's outline in `ink`, hidden where a solid stands in front of it.
-fn box_marks(at: &[[f64; 3]; 8], ink: egui::Color32) -> Vec<bimcraft_core::view3d::PlaneMark> {
+fn box_marks(at: &[[f64; 3]; 8], ink: egui::Color32) -> Vec<tracer_core::view3d::PlaneMark> {
     const FACES: [[usize; 3]; 6] = [[0, 1, 2], [4, 5, 6], [0, 1, 4], [2, 3, 6], [0, 2, 4], [1, 3, 5]];
     let face = |[a, b, c]: [usize; 3]| {
         let (o, u, v) =
             (at[a], std::array::from_fn::<f64, 3, _>(|k| at[b][k] - at[a][k]), std::array::from_fn::<f64, 3, _>(|k| at[c][k] - at[a][k]));
         let (lu, lv) = (u.iter().map(|x| x * x).sum::<f64>().sqrt(), v.iter().map(|x| x * x).sum::<f64>().sqrt());
-        (lu > 1e-6 && lv > 1e-6).then(|| bimcraft_core::view3d::PlaneMark {
+        (lu > 1e-6 && lv > 1e-6).then(|| tracer_core::view3d::PlaneMark {
             origin: o,
             axes: (u.map(|x| x / lu), v.map(|x| x / lv)),
             lo: (0.0, 0.0),
@@ -324,7 +324,7 @@ fn boxed(space: &Space, points: &[[f64; 3]]) -> Option<[(P2, f64); 8]> {
 }
 
 /// The turn from `from` to `to` about `centre`, degrees counter-clockwise, snapped to the Snaps' angle as the project's Rotate.
-fn turn(centre: P2, from: P2, to: P2, snaps: &bimcraft_core::snap::Snaps) -> f64 {
+fn turn(centre: P2, from: P2, to: P2, snaps: &tracer_core::snap::Snaps) -> f64 {
     crate::canvas::angle_between(centre, from, to, snaps.angle)
 }
 
@@ -345,7 +345,7 @@ fn preview_map(
     o: &Options,
     to: P2,
     shift: bool,
-    snaps: &bimcraft_core::snap::Snaps,
+    snaps: &tracer_core::snap::Snaps,
     axis: Option<(P2, P2)>,
 ) -> Option<Box<dyn Fn(P2) -> P2>> {
     match *tool {
@@ -409,7 +409,7 @@ pub(crate) fn snap_to(q: P2, traces: &[(P2, P2)], reach: f64) -> P2 {
     let near: Vec<(f64, (P2, P2))> = traces
         .iter()
         .filter(|(a, b)| a.dist(*b) > 1e-9)
-        .map(|s| (bimcraft_core::geom::dist_to_segment(q, s.0, s.1), *s))
+        .map(|s| (tracer_core::geom::dist_to_segment(q, s.0, s.1), *s))
         .filter(|(d, _)| *d <= reach)
         .collect();
     let crossing = |(a, b): (P2, P2), (c, d): (P2, P2)| -> Option<P2> {
@@ -486,7 +486,7 @@ pub(crate) fn prompt(tool: &Tool, o: &Options, sketch: bool) -> &'static str {
 }
 
 /// The Options Bar while a Modify tool is in hand, in or out of sketch mode.
-pub(crate) fn options_bar(ui: &mut Ui, o: &mut Options, tool: &mut Tool, units: bimcraft_core::units::Units) -> Option<f64> {
+pub(crate) fn options_bar(ui: &mut Ui, o: &mut Options, tool: &mut Tool, units: tracer_core::units::Units) -> Option<f64> {
     let mut typed = None;
     match tool {
         Tool::Move { copy, .. } => {
@@ -535,7 +535,7 @@ fn datum_host(names: &Names, n: Named) -> Option<String> {
         Named::Plane(_) => return None,
     };
     match host {
-        bimcraft_core::family::PlaneRef::Plane(g) if bimcraft_core::family::DATUMS.contains(&g) => Some(f.said(Named::Plane(g))),
+        tracer_core::family::PlaneRef::Plane(g) if tracer_core::family::DATUMS.contains(&g) => Some(f.said(Named::Plane(g))),
         _ => None,
     }
 }
@@ -659,7 +659,7 @@ impl FamilyEditor {
     }
 
     /// {3D}'s work plane: where a Modify tool's clicks land there.
-    fn work_frame_3d(&self) -> Result<bimcraft_core::family::Frame, String> {
+    fn work_frame_3d(&self) -> Result<tracer_core::family::Frame, String> {
         self.plane_set().frame(&self.views.work_plane())
     }
 
@@ -675,7 +675,7 @@ impl FamilyEditor {
         ui: &egui::Ui,
         response: &egui::Response,
         painter: &egui::Painter,
-        cam: &bimcraft_core::view3d::Camera,
+        cam: &tracer_core::view3d::Camera,
         size: [u32; 2],
         pane: egui::Rect,
         click: Option<Pos2>,
@@ -732,7 +732,7 @@ impl FamilyEditor {
                     None => msg!("The work plane is seen edge on from here: turn the view, or set another work plane."),
                 });
             };
-            if !q.iter().all(|v| v.is_finite() && v.abs() <= bimcraft_core::model::MAX_COORD) {
+            if !q.iter().all(|v| v.is_finite() && v.abs() <= tracer_core::model::MAX_COORD) {
                 return Err(msg!("That point of the work plane is too far off: click nearer the family, or turn the view."));
             }
             Ok(space.coords(q).0)
@@ -784,7 +784,7 @@ impl FamilyEditor {
             match at(p) {
                 Ok(q) => {
                     // The view a drag would be read through isn't read by a move of two clicks.
-                    let free = bimcraft_core::render::View { scale: 1.0, cx: 0.0, cy: 0.0, width: 1, height: 1, angle: 0.0 };
+                    let free = tracer_core::render::View { scale: 1.0, cx: 0.0, cy: 0.0, width: 1, height: 1, angle: 0.0 };
                     said = self.modify_click(q, (Which::Plan, free, 0), space, &shown, None, None, shift);
                 }
                 Err(why) => said = Some(t(why).to_string()),
@@ -839,7 +839,7 @@ impl FamilyEditor {
         for p in shown {
             let ends = match p {
                 Picked::Form(i) => {
-                    boxes.extend(boxed(space, &bimcraft_core::family::views::form_corners(&f, &values, *i)));
+                    boxes.extend(boxed(space, &tracer_core::family::views::form_corners(&f, &values, *i)));
                     None
                 }
                 Picked::Plane(g) => flexed.planes.iter().find(|x| x.guid == *g).map(|x| (x.start, x.end)),
@@ -896,7 +896,7 @@ impl FamilyEditor {
         shown: &[Picked],
         d: [f64; 3],
         copy: bool,
-        (which, view, seen): (Which, bimcraft_core::render::View, u64),
+        (which, view, seen): (Which, tracer_core::render::View, u64),
     ) -> Result<(), String> {
         let drag = self.move_drag((P2(0.0, 0.0), view, which, seen), shown, copy, None);
         self.views.moving = Some(drag);
@@ -1042,7 +1042,7 @@ impl FamilyEditor {
     pub(super) fn modify_click(
         &mut self,
         q: P2,
-        (which, view, seen): (Which, bimcraft_core::render::View, u64),
+        (which, view, seen): (Which, tracer_core::render::View, u64),
         space: Space,
         shown: &[Picked],
         axis: Option<(P2, P2)>,
@@ -1093,7 +1093,7 @@ impl FamilyEditor {
             },
             Tool::Mirror { draw: true, start: None } => set(self, Tool::Mirror { draw: true, start: Some(q) }),
             Tool::Mirror { draw: true, start: Some(a) } => {
-                let b = if shift { bimcraft_core::snap::orthogonal_step(a, q).0 } else { q };
+                let b = if shift { tracer_core::snap::orthogonal_step(a, q).0 } else { q };
                 if a.dist(b) < 1e-6 {
                     return Some(t("Click the axis' second point away from its first.").to_string());
                 }
@@ -1183,7 +1183,7 @@ impl FamilyEditor {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn paint_modify(
     (modify, o): (&mut Option<Modifying>, &Options),
-    snaps: &bimcraft_core::snap::Snaps,
+    snaps: &tracer_core::snap::Snaps,
     painter: &egui::Painter,
     hover: Option<P2>,
     (pieces, centred): (&[[Pos2; 2]], &[[Pos2; 2]]),
@@ -1226,7 +1226,7 @@ pub(crate) fn paint_tool(
     at_view: &dyn Fn(Pos2) -> P2,
     axis: Option<(P2, P2)>,
     shift: bool,
-    snaps: &bimcraft_core::snap::Snaps,
+    snaps: &tracer_core::snap::Snaps,
 ) {
     let accent = crate::style::canvas_pal().accent;
     let mark = Stroke::new(1.5, accent);
@@ -1251,7 +1251,7 @@ pub(crate) fn paint_tool(
         }
         Tool::Mirror { draw: true, start: Some(a) } => {
             if let Some(h) = hover {
-                let b = if shift { bimcraft_core::snap::orthogonal_step(a, h).0 } else { h };
+                let b = if shift { tracer_core::snap::orthogonal_step(a, h).0 } else { h };
                 painter.extend(egui::Shape::dashed_line(&[screen(a), screen(b)], Stroke::new(2.0, accent), 10.0, 5.0));
             }
         }
@@ -1358,7 +1358,7 @@ pub(crate) fn sketch_click(
     p: P2,
     reach: f64,
     o: &Options,
-    snaps: &bimcraft_core::snap::Snaps,
+    snaps: &tracer_core::snap::Snaps,
     pick: &dyn Fn() -> Result<super::sketch::Picked, String>,
     shift: bool,
 ) -> SketchDone {
@@ -1414,7 +1414,7 @@ pub(crate) fn sketch_click(
         }
         Tool::Mirror { draw: true, start: None } => set(s, Tool::Mirror { draw: true, start: Some(p) }),
         Tool::Mirror { draw: true, start: Some(a) } => {
-            let b = if shift { bimcraft_core::snap::orthogonal_step(a, p).0 } else { p };
+            let b = if shift { tracer_core::snap::orthogonal_step(a, p).0 } else { p };
             let Some(m) = mirror_map(a, b) else { return said(msg!("Click the axis' second point away from its first.")) };
             s.edit = None;
             return map_picked(s, &*m, o.mirror_copy);
@@ -1447,7 +1447,7 @@ pub(crate) fn sketch_click(
             if axis_line(&l) {
                 return said(msg!("The Axis Line isn't offset: draw it again where it goes."));
             }
-            let Some(c) = bimcraft_core::draw::pick(&l.curve, p, d) else {
+            let Some(c) = tracer_core::draw::pick(&l.curve, p, d) else {
                 return said(msg!("It can't be offset by so much: an arc or a circle would close up."));
             };
             let mut done = SketchDone::default();
@@ -1471,7 +1471,7 @@ pub(crate) fn sketch_click(
             let (Some(edge), Some(l)) = (s.sketch.lines.get(b).cloned(), s.sketch.lines.get(i).cloned()) else {
                 return SketchDone::default();
             };
-            let made = bimcraft_core::draw::meet(&l.curve, &edge.curve, p).and_then(|x| bimcraft_core::draw::trim_to(&l.curve, p, x));
+            let made = tracer_core::draw::meet(&l.curve, &edge.curve, p).and_then(|x| tracer_core::draw::trim_to(&l.curve, p, x));
             let Some(c) = made else { return said(msg!("The lines don't meet: they're parallel, or an arc's circle misses the other.")) };
             s.sketch.lines[i].curve = c;
             s.sketch.changed();
@@ -1537,7 +1537,7 @@ pub(crate) fn paint_sketch_tool(
     at: &dyn Fn(P2) -> Option<Pos2>,
     o: &Options,
     shift: bool,
-    snaps: &bimcraft_core::snap::Snaps,
+    snaps: &tracer_core::snap::Snaps,
 ) {
     let Some(tool) = s.edit else { return };
     let mut tool = tool;
@@ -1581,7 +1581,7 @@ pub(crate) fn paint_sketch_tool(
             let d = o.units.parse(&o.offset).filter(|d| d.is_finite() && *d > 0.0);
             if let (Some(h), Some(d)) = (s.hover, d)
                 && let Some(l) = s.sketch.line_at(h, 1e9).and_then(|i| s.sketch.lines.get(i)).filter(|l| l.curve.dist(h) <= 3.0 * d)
-                && let Some(c) = bimcraft_core::draw::pick(&l.curve, h, d)
+                && let Some(c) = tracer_core::draw::pick(&l.curve, h, d)
             {
                 let pts: Vec<Pos2> = c.points().into_iter().map(screen).collect();
                 painter.extend(egui::Shape::dashed_line(&pts, mark, 8.0, 4.0));
@@ -1609,11 +1609,11 @@ impl FamilyEditor {
     /// end measures to the new half's, so a dimension or a lock there stays on the same point. The sketch's own dimensions
     /// and locks change at once; the draft's are held as changed while sketching (written at Finish, dropped by Cancel).
     pub(crate) fn rebind_split(&mut self, old: Guid, new: Guid) {
-        use bimcraft_core::family::{DimRef, Spot};
+        use tracer_core::family::{DimRef, Spot};
         let Some(s) = self.sketch.as_mut() else { return };
         let own = s.guid;
         let at_end = |r: &DimRef| matches!(r, DimRef::Point(f, l, Spot::End) if *f == own && *l == old);
-        let rebind = |d: &mut bimcraft_core::family::FamilyDimension| {
+        let rebind = |d: &mut tracer_core::family::FamilyDimension| {
             for r in &mut d.refs {
                 if at_end(r) {
                     *r = DimRef::Point(own, new, Spot::End);
@@ -1634,11 +1634,11 @@ impl FamilyEditor {
     pub(crate) fn release_sketch_locks(&mut self, moved: &[Guid]) -> Option<String> {
         let s = self.sketch.as_mut()?;
         let own = s.guid;
-        let moves = |r: &bimcraft_core::family::DimRef| match *r {
-            bimcraft_core::family::DimRef::Sketch(f, l) | bimcraft_core::family::DimRef::Point(f, l, _) => f == own && moved.contains(&l),
+        let moves = |r: &tracer_core::family::DimRef| match *r {
+            tracer_core::family::DimRef::Sketch(f, l) | tracer_core::family::DimRef::Point(f, l, _) => f == own && moved.contains(&l),
             _ => false,
         };
-        let breaks = |d: &bimcraft_core::family::FamilyDimension| {
+        let breaks = |d: &tracer_core::family::FamilyDimension| {
             (d.alignment || !d.locked.is_empty()) && d.refs.iter().any(moves) && !d.refs.iter().all(moves)
         };
         let before = s.locks.len();

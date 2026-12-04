@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use bimcraft_core::import::Imported;
+use tracer_core::import::Imported;
 
 use super::*;
 use crate::revit::{Importer, open_extensions};
@@ -25,7 +25,7 @@ fn survey(notes: &[&str]) -> Imported {
 type Inbox = Rc<RefCell<Vec<OsEvent>>>;
 
 struct Rig {
-    h: Harness<'static, BimApp>,
+    h: Harness<'static, TracerApp>,
     /// The system's requests, which the window reads once a frame.
     inbox: Inbox,
     /// The files the reader was asked for.
@@ -79,27 +79,27 @@ impl Rig {
 #[test]
 fn a_build_without_the_reader_offers_no_revit_files_and_says_why_when_given_one() {
     assert!(!open_extensions(false).contains(&"rvt") && open_extensions(false).contains(&"ifc"));
-    assert!(open_extensions(true).contains(&"rvt") && open_extensions(true).contains(&"bimcraft"));
+    assert!(open_extensions(true).contains(&"rvt") && open_extensions(true).contains(&"tracer"));
     let mut h = app(BOX);
     assert!(h.state().revit.is_none(), "a window starts without one: the desktop's main attaches it");
     let model = Arc::clone(&h.state().session.model);
     assert!(!h.state_mut().open_path(Path::new("/nowhere/house.rvt")));
     let status = h.state().status.clone();
-    assert!(status.error && status.text.starts_with("house.rvt: this build of BIMCraft was made without Revit support"), "{status:?}");
+    assert!(status.error && status.text.starts_with("house.rvt: this build of Tracer BIM was made without Revit support"), "{status:?}");
     assert!(Arc::ptr_eq(&model, &h.state().session.model), "the project is as it was");
 }
 
 #[test]
 fn a_revit_file_the_system_opens_replaces_the_project_with_a_new_unsaved_one() {
     let mut r = rig(|| Ok(survey(&[])));
-    let recent = std::env::temp_dir().join(format!("bimcraft-ui-revit-{}-opens.json", std::process::id()));
+    let recent = std::env::temp_dir().join(format!("tracer-ui-revit-{}-opens.json", std::process::id()));
     r.h.state_mut().keep_recent_in(recent.clone());
     assert_eq!(walls(&r.h).len(), 4);
     r.open("/projects/house.rvt");
     r.done();
     assert_eq!(r.project(), "Survey");
     assert_eq!(walls(&r.h).len(), 1, "the project that came in");
-    assert!(r.h.state().session.path.is_none(), "saving it asks for a .bimcraft name: nothing is written back to the .rvt");
+    assert!(r.h.state().session.path.is_none(), "saving it asks for a .tracer-old name: nothing is written back to the .rvt");
     assert!(!r.h.state().dirty() && r.h.state().session.history().is_empty());
     assert_eq!(*r.asked.lock().unwrap(), [PathBuf::from("/projects/house.rvt")]);
     assert!(r.h.state().recent.paths().is_empty() && !recent.exists(), "a Revit file does not go into File > Open Recent");
@@ -275,7 +275,7 @@ fn the_status_box_says_how_many_elements_came_in_and_how_many_were_left_out() {
     // One element is "1 element"; none left out is none.
     let mut r = rig(|| {
         let mut i = survey(&[]);
-        i.model.elements.retain(|_, e| matches!(e, bimcraft_core::model::Element::Wall(_)));
+        i.model.elements.retain(|_, e| matches!(e, tracer_core::model::Element::Wall(_)));
         Ok(i)
     });
     r.open("/projects/house.rvt");

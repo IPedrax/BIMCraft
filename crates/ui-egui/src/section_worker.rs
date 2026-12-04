@@ -1,9 +1,9 @@
 //! Section jobs retain geometry on the worker and publish picture/picking/overlay together.
 use crate::view_worker::Cancel;
-use bimcraft_core::model::{Id, Model};
-use bimcraft_core::render::{self, Rgb, View};
-use bimcraft_core::view3d::{Image, MAX_SIDE};
 use std::sync::Arc;
+use tracer_core::model::{Id, Model};
+use tracer_core::render::{self, Rgb, View};
+use tracer_core::view3d::{Image, MAX_SIDE};
 
 #[derive(Clone)]
 pub(super) struct Request {
@@ -102,8 +102,8 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bimcraft_core::engine::Session;
     use serde_json::json;
+    use tracer_core::engine::Session;
 
     fn request() -> Request {
         let mut s = Session::new();

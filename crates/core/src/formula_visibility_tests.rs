@@ -122,7 +122,7 @@ fn old_file(tag: &str) -> std::path::PathBuf {
     if let Some(f) = s.model_mut().families.get_mut("Box") {
         f.forms[0].to = Expr::Formula(HIDDEN.into());
     }
-    let path = std::env::temp_dir().join(format!("bimcraft-formula-{tag}-{}.json", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-formula-{tag}-{}.json", std::process::id()));
     run(&mut s, "save", json!({"path": path}));
     path
 }
@@ -159,7 +159,7 @@ fn a_command_that_brings_in_a_family_with_such_a_formula_is_refused() {
     family.forms[0].to = Expr::Formula(HIDDEN.into());
     let mut kept = crate::favorites::Favorites { version: 1, ..Default::default() };
     kept.families.insert("Bad Box".into(), crate::favorites::FamilyEntry { family, materials: Default::default() });
-    let path = std::env::temp_dir().join(format!("bimcraft-formula-favorites-{}.json", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-formula-favorites-{}.json", std::process::id()));
     kept.write(&path).unwrap_or_else(|e| panic!("{e}"));
     let e = err(&mut s, "favorite", json!({"action": "load", "kind": "family", "name": "Bad Box", "path": path}));
     let _ = std::fs::remove_file(&path);

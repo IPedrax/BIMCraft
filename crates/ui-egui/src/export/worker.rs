@@ -1,5 +1,5 @@
 //! An export on a thread of its own: the window goes on while it writes, the status bar shows how far it is, and Cancel stops
-//! it soon after (between pages and files: [`bimcraft_core::export::Ctx`]). The job is run on a snapshot of the project, which
+//! it soon after (between pages and files: [`tracer_core::export::Ctx`]). The job is run on a snapshot of the project, which
 //! an export never changes, so editing goes on under it; what is written is the project as it was when Export was pressed.
 //! What it wrote, what it couldn't and why, and whether it was stopped, is said in the status box when it is done.
 
@@ -9,13 +9,13 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bimcraft_core::export::{self, Ctx, Job, Report};
-use bimcraft_i18n::msg;
 use egui::{Context, ProgressBar, Ui};
+use tracer_core::export::{self, Ctx, Job, Report};
+use tracer_i18n::msg;
 
 use crate::lang::{t, tf};
 use crate::style::pal;
-use crate::{BimApp, Status};
+use crate::{Status, TracerApp};
 use serde_json::json;
 
 /// How far an export is: steps done, steps there are, and what it is on.
@@ -86,7 +86,7 @@ fn stopped(panic: &(dyn std::any::Any + Send)) -> String {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Whether an export is being written.
     pub(crate) fn exporting(&self) -> bool {
         self.export_job.is_some()
@@ -147,7 +147,7 @@ impl BimApp {
             // The writers read a project that may be anyone's: whatever they do, the window gets an answer.
             let report = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match &work {
                 Work::Job(job) => export::run(&model, &registry, job, &ctx),
-                Work::Publish { set, root } => bimcraft_core::publish::run(&model, &registry, set, root, &ctx),
+                Work::Publish { set, root } => tracer_core::publish::run(&model, &registry, set, root, &ctx),
             }))
             .unwrap_or_else(|p| Err(stopped(&*p)));
             let answer = report.map(|report| {

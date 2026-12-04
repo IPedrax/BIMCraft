@@ -2,8 +2,8 @@
 
 use super::walls::{WALLS, base, import, straight, wall_of, walls};
 use crate::project_fixture::{Block, NameEntry, Project, Rec, line_bytes, orientation_bytes};
-use bimcraft_core::import::Imported;
-use bimcraft_core::model::{Element, Id, Opening};
+use tracer_core::import::Imported;
+use tracer_core::model::{Element, Id, Opening};
 
 const DOORS: i64 = -2_000_023;
 const WINDOWS: i64 = -2_000_014;
@@ -82,20 +82,20 @@ fn a_window_whose_graphics_draw_its_symbol_comes_in_with_that_shape_in_a_family_
     assert!(d.family.is_none());
     let (id, _, w) = ops.iter().find(|(_, door, _)| !*door).copied().unwrap_or_else(|| panic!("{:?}", i.skipped));
     let family = w.family.as_deref().and_then(|f| i.model.families.get(f)).unwrap_or_else(|| panic!("{w:?}"));
-    assert_eq!(family.category, bimcraft_core::family::Category::Window);
+    assert_eq!(family.category, tracer_core::family::Category::Window);
     let ty = &family.types[&w.type_name];
     assert_eq!((ty["Width"].as_f64(), ty["Height"].as_f64()), (Some(1219.2), Some(1219.2)), "{ty:?}");
     let shown = ty["Shape"].as_u64().unwrap_or(0);
     let meshes: usize = family
         .forms
         .iter()
-        .filter(|f| f.visible == Some(bimcraft_core::family::Expr::Formula(format!("Shape = {shown}"))))
+        .filter(|f| f.visible == Some(tracer_core::family::Expr::Formula(format!("Shape = {shown}"))))
         .map(|f| f.mesh.len())
         .sum();
     assert_eq!(meshes, 12);
     // It stands where Revit draws it: its box the record's to a millimetre.
     let ids: std::collections::HashSet<Id> = [id].into();
-    let boxes = bimcraft_core::view3d::Scene::new(&i.model).boxes(&ids);
+    let boxes = tracer_core::view3d::Scene::new(&i.model).boxes(&ids);
     let [(lo, hi)] = boxes.values().copied().collect::<Vec<_>>()[..] else { panic!("{boxes:?}") };
     let want = whole.map(|v| v * 304.8);
     let got = [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]];
@@ -155,12 +155,12 @@ fn the_host_is_the_nearest_wall_below_an_openings_id_then_the_nearest_above_and_
     assert_eq!(host(250).as_deref(), Some("Wall 300"));
     assert_eq!(host(95), None, "{:?}", i.skipped);
     assert_eq!(host(410), None);
-    // They come in as components of a family of their own (a BIMCraft door stands in a wall), drawn as Revit draws them.
-    let doors: Vec<&bimcraft_core::model::Component> = i
+    // They come in as components of a family of their own (a Tracer BIM door stands in a wall), drawn as Revit draws them.
+    let doors: Vec<&tracer_core::model::Component> = i
         .model
         .elements
         .values()
-        .filter_map(|e| if let bimcraft_core::model::Element::Component(c) = e { Some(c) } else { None })
+        .filter_map(|e| if let tracer_core::model::Element::Component(c) = e { Some(c) } else { None })
         .filter(|c| c.family == "Doors")
         .collect();
     assert_eq!(doors.len(), 2, "{:?}", i.skipped);
@@ -310,7 +310,7 @@ fn types_are_named_by_their_name_entries_and_told_apart_by_size() {
     for release in [2019, 2023, 2024] {
         let mut p = project(release);
         door(&mut p, 200, 5.0, &[100]);
-        // The same type, a wider door: BIMCraft's type has one size.
+        // The same type, a wider door: Tracer BIM's type has one size.
         p.recs.push(Rec::new(201, DOORS).at([9.0, -0.4, 0.0, 13.0, 1.2, 7.0], &[100, 600, 201]));
         // No name entry for its symbol: a name of its own.
         p.recs.push(Rec { placed: false, ..Rec::new(602, DOORS) });
@@ -447,7 +447,7 @@ fn an_opening_is_measured_along_a_wall_that_starts_away_from_the_origin_in_eithe
 #[test]
 fn neighbours_that_overlap_by_more_than_a_tenth_of_the_narrower_are_not_fitted_whatever_the_wider_is() {
     // A 4 ft window from 10 ft and a 2 ft one from 13.7: 0.3 ft (91 mm) overlap, more than a tenth of the narrower (61 mm) and less
-    // than a tenth of the wider (122 mm). BIMCraft refuses overlapping openings, so one of them is dropped, none narrowed.
+    // than a tenth of the wider (122 mm). Tracer BIM refuses overlapping openings, so one of them is dropped, none narrowed.
     let mut p = project(2024);
     p.recs.push(Rec::new(200, WINDOWS).at([10.0, -0.4, 3.0, 14.0, 0.4, 7.0], &[100, 601, 200]));
     p.recs.push(Rec::new(201, WINDOWS).at([13.7, -0.4, 3.0, 15.7, 0.4, 7.0], &[100, 601, 201]));

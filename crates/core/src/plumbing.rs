@@ -1,5 +1,5 @@
 //! The plumbing fixtures library: what `water_size` and `drain_size` know of each kind of fixture, the Plumbing tab's Fixtures
-//! section of the project's building code (`data/codes/plumbing/nbr.json` in BIMCraft's library), which a project may change. A row holds the fixture's design flows (L/s: cold, and
+//! section of the project's building code (`data/codes/plumbing/nbr.json` in Tracer BIM's library), which a project may change. A row holds the fixture's design flows (L/s: cold, and
 //! hot where a source gives one), its relative weight (NBR 5626 method of weights), its units of contribution (UHC, NBR 8160) and the
 //! smallest DN of its drain, each group with the source it comes from. A row without a source is refused by [`validate`], and a test
 //! runs it over the shipped file, so a number is never added without saying where it is from.
@@ -89,7 +89,7 @@ pub fn validate(fixtures: &[Fixture]) -> Result<(), String> {
     Ok(())
 }
 
-/// The library's fixtures, as BIMCraft ships them.
+/// The library's fixtures, as Tracer BIM ships them.
 pub fn fixtures() -> std::sync::Arc<Fixtures> {
     crate::codes::library_rules::<Fixtures>()
 }

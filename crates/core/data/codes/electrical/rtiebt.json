@@ -7,7 +7,7 @@
  "references": [
   "Portugal's Regras Técnicas das Instalações Eléctricas de Baixa Tensão (RTIEBT, Portaria 949-A/2006, Diário da República 1.ª série no. 175, 1st supplement, 11/09/2006), section 803.2.4.3"
  ],
- "note": "A building's demand by this country's method (`building_demand`). The rest of the discipline comes from BIMCraft's library, and says so.",
+ "note": "A building's demand by this country's method (`building_demand`). The rest of the discipline comes from Tracer BIM's library, and says so.",
  "sections": {
   "building_demand": {
    "standard": "RTIEBT 803.2.4.3",

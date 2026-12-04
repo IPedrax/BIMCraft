@@ -1,7 +1,7 @@
 use super::*;
-use bimcraft_core::{curves::Curve, sketch::SketchLine};
+use tracer_core::{curves::Curve, sketch::SketchLine};
 
-fn sketching(lines: Vec<SketchLine>) -> Harness<'static, BimApp> {
+fn sketching(lines: Vec<SketchLine>) -> Harness<'static, TracerApp> {
     let mut h = app(BOX);
     h.state_mut().start_sketch(crate::sketch::Of::Floor(100000), lines);
     h.run();
@@ -12,7 +12,7 @@ fn line(a: [f64; 2], b: [f64; 2]) -> SketchLine {
     SketchLine::new(P2(a[0], a[1]), P2(b[0], b[1]))
 }
 
-fn curves(h: &Harness<BimApp>) -> Vec<Curve> {
+fn curves(h: &Harness<TracerApp>) -> Vec<Curve> {
     h.state().sketch.as_ref().unwrap().lines.iter().map(|l| l.curve.clone()).collect()
 }
 

@@ -1,17 +1,17 @@
 # Performance baseline
 
 The shareable fixture is an original procedural office tower: 48 × 36 m, 6 m structural bays,
-20 storeys at 3.6 m, and 9,521 elements. It uses ordinary BIMCraft walls, windows, structural
+20 storeys at 3.6 m, and 9,521 elements. It uses ordinary Tracer BIM walls, windows, structural
 columns, beams, floors, ceilings and furniture. Its source is
 [`sample/highrise.rs`](../crates/core/src/sample/highrise.rs); it contains no customer geometry,
 identifiers, names, locations or other project data. It is a load test, not construction documentation.
 Generate another size with `highrise {"storeys": 40}` (1–80).
 
 ```sh
-cargo run --release -p bimcraft -- --highrise
-cargo run --release -p bimcraft-cli -- run --highrise --save dist/highrise.bimc
+cargo run --release -p tracer -- --highrise
+cargo run --release -p tracer-cli -- run --highrise --save dist/highrise.tracer
 # Equivalently, use the small version-controlled script:
-cargo run --release -p bimcraft-cli -- run --script samples/highrise.txt --save dist/highrise.bimc
+cargo run --release -p tracer-cli -- run --script samples/highrise.txt --save dist/highrise.tracer
 ```
 
 ## Repeatable measurements
@@ -21,11 +21,11 @@ builds, or measurements made while compiling or running the test suite. Record t
 build, resolution, thread count and fixture size. CPU rasterization scales with pixel count.
 
 ```sh
-cargo build --release -p bimcraft-core --example performance
+cargo build --release -p tracer-core --example performance
 # Generates native/IFC files and plan/3D PNGs under ignored dist/.
 target/release/examples/performance --repeat 9 --output dist/performance --report dist/performance.json
 # Measures complete egui CPU frames after first paint; excludes GPU presentation.
-cargo run --release -p bimcraft-ui-egui --example redraw
+cargo run --release -p tracer-ui-egui --example redraw
 ```
 
 The core report separates fixture construction/import, complete model validation, a read command,
@@ -46,7 +46,7 @@ all-visible shaded default; the UI probe includes project/view graphics, so thei
 
 `/test_model/` is ignored in Git, including reports, exported models, images and derived files.
 Keep all results from private inputs there. Do not move them into public sample or documentation
-folders. Inspect source IFCs outside BIMCraft with IfcOpenShell. For local measurements:
+folders. Inspect source IFCs outside Tracer BIM with IfcOpenShell. For local measurements:
 
 ```sh
 target/release/examples/performance --input test_model/PRIVATE.ifc --repeat 9 --report test_model/results/private.json
@@ -129,7 +129,7 @@ This exposes the remaining cost of whole-model validation and processing every i
 bound**, 1,001,701 elements in all. It is built through the ordinary commands, then stacked.
 
 ```sh
-cargo build --release -p bimcraft-core --example performance
+cargo build --release -p tracer-core --example performance
 target/release/examples/performance --fixture tower --storeys 1 --repeat 5 --output dist/tower1 --report dist/tower1.json
 target/release/examples/performance --fixture tower --storeys 10 --repeat 3 --rooms 100 --skip ifc,inspect --report dist/tower10.json
 target/release/examples/performance --fixture tower --storeys 100 --repeat 3 --rooms 3 --skip ifc,inspect,plan,scene --report dist/tower100.json
@@ -328,7 +328,7 @@ edges, ground and the blend, then the levels' lines. It was opt-in then
 | Mesh built from the scene | | 60 ms |
 
 A changed frame is 83 times faster, and a tint changed by hover or selection is another 1.3 ms draw, not a second rasterization.
-`cargo test -p bimcraft-ui-egui --release gpu_speed -- --ignored --nocapture` repeats it. On the sample house at 640 × 480 the card's
+`cargo test -p tracer-ui-egui --release gpu_speed -- --ignored --nocapture` repeats it. On the sample house at 640 × 480 the card's
 picture differs from the processor's by more than six levels of a channel in 358 of 307,200 pixels (0.12%), all on the level lines,
 which the card draws as quads and the processor as stamped pixels. Picking through the mesh agrees with the processor's picture at every
 sampled pixel.
@@ -399,7 +399,7 @@ The measured next priorities are:
    speed work; never count skipped source geometry as a performance improvement.
 6. Introduce dependency-aware validation while retaining a full-check oracle and command rollback.
    Keep command mutation ordered; parallelize independent read-only work rather than racing edits.
-7. Opening, saving and checking a project of a million elements. Measured in the window itself (`bimcraft --bench`,
+7. Opening, saving and checking a project of a million elements. Measured in the window itself (`tracer --bench`,
    [the desktop](areas/desktop.md#benchmarking-the-window)) on the annotated 100-storey tower, 2026-11-14: the open no longer
    holds the window (it reads on a thread, with a progress box and Cancel), a frame with nothing to do went from 0.9 s to
    17 ms, a zoom's frames from up to 0.9 s to 38 ms, the 3D view streams within a budget rather than run out of memory, and

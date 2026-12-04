@@ -4,13 +4,13 @@
 //!
 //! While a view moves they are drawn moved, whole, until a worker's exact drawing and triangles replace them ([`make`], [`Retained::adopt`]).
 use crate::canvas::{self, Place};
-use bimcraft_core::model::Id;
-use bimcraft_core::render::Drawing;
 use eframe::egui_wgpu::{self, wgpu};
 use egui::epaint::{self, TessellationOptions, Tessellator};
 use egui::{Context, Painter};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use tracer_core::model::Id;
+use tracer_core::render::Drawing;
 
 /// eframe's own default, which the app doesn't change: what egui's renderer draws with beside these.
 const DITHERING: bool = true;
@@ -439,7 +439,7 @@ impl Retained {
 }
 
 fn holds_picture(d: &Drawing) -> bool {
-    d.prims.iter().any(|prim| matches!(prim, bimcraft_core::render::Prim::Image { .. }))
+    d.prims.iter().any(|prim| matches!(prim, tracer_core::render::Prim::Image { .. }))
 }
 
 /// A drawing's triangles, made away from the interface's thread.
@@ -616,9 +616,9 @@ fn retint(pipeline: &Pipeline, key: &Key, mesh: &Mesh, tinted: &mut Tinted, sele
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bimcraft_core::engine::Session;
-    use bimcraft_core::render::{self, View};
     use egui::{Color32, Pos2, RawInput, Rect, Stroke, ViewportId, pos2, vec2};
+    use tracer_core::engine::Session;
+    use tracer_core::render::{self, View};
 
     const SIDE: [u32; 2] = [900, 640];
 
@@ -737,9 +737,9 @@ mod tests {
     }
 
     /// A house with dashed lines, fills and lettering, its plan fitted to the window; and an element of it.
-    fn drawing() -> (Arc<bimcraft_core::model::Model>, Id, View, Id) {
+    fn drawing() -> (Arc<tracer_core::model::Model>, Id, View, Id) {
         let mut s = Session::new();
-        s.script(bimcraft_core::sample::SAMPLE).unwrap();
+        s.script(tracer_core::sample::SAMPLE).unwrap();
         let m = Arc::clone(&s.model);
         let level = m.levels()[0].0;
         let view = render::plan(&m, level, SIDE[0], SIDE[1]).view;
@@ -851,10 +851,10 @@ mod tests {
         light_canvas: bool,
     ) -> (Vec<u8>, bool) {
         let mut s = Session::new();
-        s.script(bimcraft_core::sample::SAMPLE).unwrap();
+        s.script(tracer_core::sample::SAMPLE).unwrap();
         let level = s.model.levels()[0].0;
-        let wall = s.model.elements.iter().find_map(|(&id, e)| matches!(e, bimcraft_core::model::Element::Wall(_)).then_some(id)).unwrap();
-        let mut app = crate::BimApp::new(s);
+        let wall = s.model.elements.iter().find_map(|(&id, e)| matches!(e, tracer_core::model::Element::Wall(_)).then_some(id)).unwrap();
+        let mut app = crate::TracerApp::new(s);
         app.light_canvas = light_canvas;
         app.open_sheet(crate::Sheet::Plan(level));
         app.selection = vec![wall];
@@ -888,13 +888,13 @@ mod tests {
         let dir = std::path::Path::new("target/a3-verification/looks");
         std::fs::create_dir_all(dir).unwrap();
         std::fs::write(dir.join("size.txt"), format!("{} {}", SIDE[0], SIDE[1])).unwrap();
-        for profile in [crate::style::Profile::Rev, crate::style::Profile::BimCraft] {
+        for profile in [crate::style::Profile::Rev, crate::style::Profile::TracerBim] {
             for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
-                let mut app = crate::BimApp::new(Session::new());
+                let mut app = crate::TracerApp::new(Session::new());
                 app.profile = profile;
                 app.light_canvas = light_canvas;
                 app.theme_wanted = Some(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
-                app.new_family(bimcraft_core::family::Category::Generic);
+                app.new_family(tracer_core::family::Category::Generic);
                 let ctx = Context::default();
                 let side = Rect::from_min_size(Pos2::ZERO, vec2(SIDE[0] as f32, SIDE[1] as f32));
                 let mut outputs = Vec::new();
@@ -994,7 +994,7 @@ mod tests {
     }
 
     /// One frame of the app in `ctx`.
-    fn step(app: &mut crate::BimApp, ctx: &Context, i: u32) -> egui::FullOutput {
+    fn step(app: &mut crate::TracerApp, ctx: &Context, i: u32) -> egui::FullOutput {
         let side = Rect::from_min_size(Pos2::ZERO, vec2(SIDE[0] as f32, SIDE[1] as f32));
         let mut raw = RawInput { screen_rect: Some(side), time: Some(f64::from(i) * 10.0), ..RawInput::default() };
         raw.viewports.entry(ViewportId::ROOT).or_default().native_pixels_per_point = Some(1.0);
@@ -1009,13 +1009,13 @@ mod tests {
         let (_, level, _, _) = drawing();
         let start = |pipeline: Option<Arc<Pipeline>>| {
             let mut s = Session::new();
-            s.script(bimcraft_core::sample::SAMPLE).unwrap();
-            let mut app = crate::BimApp::new(s);
+            s.script(tracer_core::sample::SAMPLE).unwrap();
+            let mut app = crate::TracerApp::new(s);
             app.open_sheet(crate::Sheet::Plan(level));
             app.card.canvas = pipeline;
             app
         };
-        let (lo, hi) = (bimcraft_core::geom::P2(1000.0, 1000.0), bimcraft_core::geom::P2(6000.0, 5000.0));
+        let (lo, hi) = (tracer_core::geom::P2(1000.0, 1000.0), tracer_core::geom::P2(6000.0, 5000.0));
 
         let mut app = start(Some(Arc::clone(&pipeline)));
         let ctx = Context::default();
@@ -1074,8 +1074,8 @@ mod tests {
         let pipeline = Arc::new(Pipeline::new(&card.0, &card.1, wgpu::TextureFormat::Bgra8Unorm));
         let (_, level, _, _) = drawing();
         let mut s = Session::new();
-        s.script(bimcraft_core::sample::SAMPLE).unwrap();
-        let mut app = crate::BimApp::new(s);
+        s.script(tracer_core::sample::SAMPLE).unwrap();
+        let mut app = crate::TracerApp::new(s);
         app.open_sheet(crate::Sheet::Plan(level));
         app.card.canvas = Some(pipeline);
         let ctx = Context::default();
@@ -1084,7 +1084,7 @@ mod tests {
             outputs.push(step(&mut app, &ctx, i));
         }
         let before = app.canvas.drawing.shown_drawing().unwrap().prims.len();
-        app.canvas.show(level, bimcraft_core::geom::P2(1000.0, 1000.0), bimcraft_core::geom::P2(6000.0, 5000.0));
+        app.canvas.show(level, tracer_core::geom::P2(1000.0, 1000.0), tracer_core::geom::P2(6000.0, 5000.0));
         outputs.push(step(&mut app, &ctx, 4));
         app.session.execute("wall", &serde_json::json!({"points": [[500, 500], [500, 3000]]})).unwrap();
         outputs.push(step(&mut app, &ctx, 5));

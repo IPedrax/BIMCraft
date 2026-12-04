@@ -6,7 +6,7 @@ with a throwaway timing test that read the file stage by stage, as `open` does, 
 
 ## In the window (2026-11-14)
 
-The headless numbers below were true and misleading: the window was far slower than the CLI. Measured with `bimcraft --bench`
+The headless numbers below were true and misleading: the window was far slower than the CLI. Measured with `tracer --bench`
 ([the desktop](areas/desktop.md#benchmarking-the-window)) on the annotated tower (`tower {"storeys": 100, "annotation": true}`,
 1.2 million elements, 455 MB of pretty JSON), 1920 × 1080, RTX 2060, 16 threads, the main thread sampled with `eu-stack`:
 
@@ -26,13 +26,13 @@ What changed:
 - `render::plan_fit` stands a plan's view without drawing the plan.
 - `open` of a file of 16 MB or more runs on a thread of its own (`ui-egui/src/opening.rs`), with the core's `Progress` (stage,
   elements read, Cancel through the read's `Budget`).
-- The file is compact JSON, read element by element on every core; Compressed save (an option) zips it (`bimc.rs`), deflated and
+- The file is compact JSON, read element by element on every core; Compressed save (an option) zips it (`tracer.rs`), deflated and
   inflated on every core.
 - A 3D view of a model bigger than a quarter of the memory that's free (at most 8 GB) holds the building's fabric and the detail of the
   storeys round where it looks (`view3d::stream`), and streams other storeys' as the camera moves to them.
 - A banner says when the machine starts to swap (`memory::SwapWatch`, `ui-egui/src/swap.rs`).
 
-After (same tower, zipped, `bimcraft --bench`, the window's frames):
+After (same tower, zipped, `tracer --bench`, the window's frames):
 
 | | Now |
 |---|---:|
@@ -49,17 +49,17 @@ and is made afresh, not brought up to date, on an edit.
 
 ## What happened
 
-1. `bimcraft-cli run --cmd 'tower {"storeys": 100}' --save tower.bimcraft` wrote a **367 MB** file.
+1. `tracer-cli run --cmd 'tower {"storeys": 100}' --save tower.tracer-old` wrote a **367 MB** file.
 2. The desktop refused to open it: projects are capped at **256 MiB** (`MAX_FILE`, `commands.rs`, 268,435,456 bytes).
 3. The file is pretty-printed JSON (13.7 million lines). Re-writing it compact (`python3 -I -c "import json;
    d=json.load(open('IN'));json.dump(d,open('OUT','w'),separators=(',',':'),ensure_ascii=False)"`; not `jq`, which rounds
-   the project's 64-bit `uid`) gave **260.5 MB**, which opens: all 1,001,701 elements, checked with `bimcraft-cli info`.
-   Saving it again from BIMCraft writes it pretty, over the cap again.
+   the project's 64-bit `uid`) gave **260.5 MB**, which opens: all 1,001,701 elements, checked with `tracer-cli info`.
+   Saving it again from Tracer BIM writes it pretty, over the cap again.
 4. Opening it, the window runs on one core (100%) and doesn't answer until it is done.
 
 ## Where the time goes
 
-`open` of the compact tower, about 15 to 17 s, every stage on one thread (`bimcraft-cli run FILE`: 16.9 s, 3 GB peak):
+`open` of the compact tower, about 15 to 17 s, every stage on one thread (`tracer-cli run FILE`: 16.9 s, 3 GB peak):
 
 | Stage | Time | Where |
 |---|---|---|
@@ -94,14 +94,14 @@ Other costs found on the way:
    per-element half of `Model::check` can run in parallel with rayon (already a dependency of the core; see
    `view3d.rs`'s pool). Keep the order of ids and the first error reported the same as the serial path, and keep the
    serial one as the oracle in a test.
-3. **[Done] Open off the interface thread.** `BimApp::open_path` runs `open` in the frame, so the window freezes. Read and check the
+3. **[Done] Open off the interface thread.** `TracerApp::open_path` runs `open` in the frame, so the window freezes. Read and check the
    model on a worker (as `section_worker.rs` and `view_worker.rs` do for views), show a progress box, and install the
    model when it is done; a failure leaves the open project as it was.
 4. **[Done] Write compact JSON, and raise the cap.** Compact: 455 MB → 316 MB. Compressed save, an option (File > Settings >
-   Files, the File menu; `save {compress: true}`), zips it (`bimc.rs`): 44 MB, slower to save and open. `open` reads either.
+   Files, the File menu; `save {compress: true}`), zips it (`tracer.rs`): 44 MB, slower to save and open. `open` reads either.
    `MAX_FILE` is 1 GiB of JSON where nothing measures memory. `Model::to_json` writes pretty JSON: compact is about 30% smaller (367 →
    260 MB) and faster to write and read. Then size `MAX_FILE` for the towers the core is measured on (the reference
-   tower must save and open again), keeping a cap: files are hostile. An older BIMCraft reads compact JSON as it is, so
+   tower must save and open again), keeping a cap: files are hostile. An older Tracer BIM reads compact JSON as it is, so
    no `FORMAT` bump.
 5. **Warnings without every room.** `Model::warnings` could take each level's rooms once (`rooms.rs` already finds a
    level's boundaries together) and in parallel, or `inspect` could say how many warnings there are only when asked.

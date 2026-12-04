@@ -1,8 +1,8 @@
 //! CON03-W1. Dimensions in the fixture drawing are inches; the command takes and returns mm.
 #![cfg(test)]
 
-use bimcraft_core::engine::Session;
 use serde_json::{Value, json};
+use tracer_core::engine::Session;
 
 const IN: f64 = 25.4;
 
@@ -72,7 +72,7 @@ fn a_window_move_retires_the_niche_bay_and_preserves_the_outlet_bay() {
     s.execute("redo", &json!({})).unwrap();
     assert_eq!(moved, s.execute("timber_framing", &p).unwrap());
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("wall.bimcraft");
+    let file = dir.path().join("wall.tracer-old");
     s.execute("save", &json!({"path":file})).unwrap();
     let saved = std::fs::read(&file).unwrap();
     let mut reopened = Session::new();

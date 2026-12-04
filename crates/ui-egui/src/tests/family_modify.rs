@@ -8,19 +8,19 @@ use super::family_views::editor;
 use super::*;
 use crate::editor::modify::Tool as M;
 use crate::editor::select_box::Picked;
-use bimcraft_core::family::views::Which;
+use tracer_core::family::views::Which;
 
 /// A click at family point `p` (on Ref. Level) in the view shown.
-fn click(h: &mut Harness<BimApp>, p: [f64; 2]) {
+fn click(h: &mut Harness<TracerApp>, p: [f64; 2]) {
     let at = editor(h).views.screen_of([p[0], p[1], 0.0]).expect("a view shown");
     click_at(h, at);
 }
 
-fn tool(h: &Harness<BimApp>) -> Option<M> {
+fn tool(h: &Harness<TracerApp>) -> Option<M> {
     editor(h).modify_in_hand()
 }
 
-fn plane_x(h: &Harness<BimApp>, guid: &str) -> f64 {
+fn plane_x(h: &Harness<TracerApp>, guid: &str) -> f64 {
     family(h).planes.iter().find(|p| p.guid == g(guid)).map(|p| p.start[0]).expect("the plane")
 }
 
@@ -127,9 +127,9 @@ fn rotate_turns_the_selection_about_its_centre_by_two_clicks_or_a_typed_angle() 
 }
 
 /// The turn (degrees) of line `k` of form `i`'s sketch, if it is an arc.
-fn turn_of(h: &Harness<BimApp>, i: usize, k: usize) -> Option<f64> {
+fn turn_of(h: &Harness<TracerApp>, i: usize, k: usize) -> Option<f64> {
     match &family(h).forms[i].sketch[k].curve {
-        bimcraft_core::family::sketch::FormCurve::Line { turn: Some(bimcraft_core::family::Expr::Number(x)), .. } => Some(*x),
+        tracer_core::family::sketch::FormCurve::Line { turn: Some(tracer_core::family::Expr::Number(x)), .. } => Some(*x),
         _ => None,
     }
 }
@@ -171,26 +171,26 @@ fn mirror_pick_axis_copies_across_a_plane_and_draw_axis_mirrors_in_place() {
 }
 
 /// A click at family point `p` in the view shown, whatever it is.
-fn click3(h: &mut Harness<BimApp>, p: [f64; 3]) {
+fn click3(h: &mut Harness<TracerApp>, p: [f64; 3]) {
     let at = editor(h).views.screen_of(p).expect("a view shown");
     click_at(h, at);
 }
 
 /// The family's plan, then its Front elevation shown.
-fn front() -> Harness<'static, BimApp> {
+fn front() -> Harness<'static, TracerApp> {
     let mut h = plan();
-    super::family_views::view(&mut h, Some(Which::Elevation(bimcraft_core::family::views::Side::Front)));
+    super::family_views::view(&mut h, Some(Which::Elevation(tracer_core::family::views::Side::Front)));
     h
 }
 
-fn extents(h: &Harness<BimApp>, i: usize) -> (bimcraft_core::family::Expr, bimcraft_core::family::Expr) {
+fn extents(h: &Harness<TracerApp>, i: usize) -> (tracer_core::family::Expr, tracer_core::family::Expr) {
     let f = family(h);
     (f.forms[i].from.clone(), f.forms[i].to.clone())
 }
 
 #[test]
 fn in_an_elevation_a_half_turn_and_a_mirror_across_the_level_put_the_box_below_it() {
-    use bimcraft_core::family::Expr;
+    use tracer_core::family::Expr;
     // A half turn about a centre placed on the level line at x 300: x 100..500 stays, the box hangs below the level.
     let mut h = front();
     pick(&mut h, &[Picked::Form(0)]);
@@ -258,7 +258,7 @@ fn rotate_mirror_and_scale_with_only_a_dimension_selected_say_why() {
 
 #[test]
 fn rotating_in_plan_a_form_drawn_on_a_datum_says_the_datum_stays() {
-    let fb = bimcraft_core::family::CENTER_FRONT_BACK;
+    let fb = tracer_core::family::CENTER_FRONT_BACK;
     let script = family_with("").replacen(
         r#""forms": ["#,
         &format!(
@@ -381,7 +381,7 @@ fn remove_constraints_refused_again_leaves_neither_the_constraints_off_nor_a_ste
     click(&mut h, [300.0, 700.0]);
     assert!(editor(&h).views.unsatisfied.is_some());
     // Meanwhile another lock ties the box's east side (x 500) to Center (Left/Right): the turn asked again would break it.
-    let lock: bimcraft_core::family::FamilyDimension = serde_json::from_value(serde_json::json!({
+    let lock: tracer_core::family::FamilyDimension = serde_json::from_value(serde_json::json!({
         "refs": [{"plane": CENTER_LR}, {"form": A, "line": format!("{A_LINE}1")}], "view": "plan", "at": [250, -50, 0],
         "locked": [{"segment": 0, "length": 500}]
     }))
@@ -540,8 +540,8 @@ fn sketch_scale_scales_a_circles_radius() {
     h.run();
     {
         let s = ed(&mut h).sketch.as_mut().unwrap();
-        s.sketch.lines.push(bimcraft_core::sketch::SketchLine::from(bimcraft_core::curves::Curve::Circle {
-            centre: bimcraft_core::geom::P2(300.0, 300.0),
+        s.sketch.lines.push(tracer_core::sketch::SketchLine::from(tracer_core::curves::Curve::Circle {
+            centre: tracer_core::geom::P2(300.0, 300.0),
             radius: 50.0,
         }));
         s.sketch.picked = [4].into();
@@ -555,7 +555,7 @@ fn sketch_scale_scales_a_circles_radius() {
     }
     click(&mut h, [300.0, 300.0]);
     let c = ed(&mut h).sketch.as_ref().unwrap().sketch.lines[4].curve.clone();
-    assert!(matches!(c, bimcraft_core::curves::Curve::Circle { radius, .. } if near(radius, 100.0)), "{c:?} {}", status(&h));
+    assert!(matches!(c, tracer_core::curves::Curve::Circle { radius, .. } if near(radius, 100.0)), "{c:?} {}", status(&h));
 }
 
 #[test]
@@ -570,11 +570,11 @@ fn the_ribbon_greys_a_tool_that_cant_be_used_and_its_button_picks_it() {
     assert!(editor(&h).modify_blocked(&M::Split).is_some());
 }
 
-/// Each tool at work in plan, saved where `BIMCRAFT_MODIFY_TOOLS_DUMP` says (only then): its marks, the preview of where the click would
+/// Each tool at work in plan, saved where `TRACER_MODIFY_TOOLS_DUMP` says (only then): its marks, the preview of where the click would
 /// put the selection, its Options Bar and its prompt.
 #[test]
 fn family_modify_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_MODIFY_TOOLS_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_MODIFY_TOOLS_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     let start = || {
         let dim = format!(
@@ -584,15 +584,15 @@ fn family_modify_screenshots() {
         h.set_size(vec2(1600.0, 1000.0));
         h.state_mut().edit_family("Movers");
         h.run();
-        super::family_views::view(&mut h, Some(bimcraft_core::family::views::Which::Plan));
+        super::family_views::view(&mut h, Some(tracer_core::family::views::Which::Plan));
         h
     };
-    let save = |h: &mut Harness<BimApp>, name: &str| {
+    let save = |h: &mut Harness<TracerApp>, name: &str| {
         h.run();
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("modify-{name}.png"))).unwrap();
     };
-    let hover = |h: &mut Harness<BimApp>, p: [f64; 2]| {
+    let hover = |h: &mut Harness<TracerApp>, p: [f64; 2]| {
         let at = editor(h).views.screen_of([p[0], p[1], 0.0]).unwrap();
         h.hover_at(at);
         h.run();
@@ -683,7 +683,7 @@ fn family_modify_screenshots() {
     save(&mut h, "sketch-offset");
     // In the Front elevation: a half turn about a centre placed on the level line, under way and done; the box below the level.
     let mut h = start();
-    super::family_views::view(&mut h, Some(Which::Elevation(bimcraft_core::family::views::Side::Front)));
+    super::family_views::view(&mut h, Some(Which::Elevation(tracer_core::family::views::Side::Front)));
     pick(&mut h, &[Picked::Form(0)]);
     command(&mut h, "Rotate");
     if let Some(m) = ed(&mut h).views.modify.as_mut() {
@@ -709,7 +709,7 @@ fn family_modify_screenshots() {
 
 #[test]
 fn a_split_line_keeps_what_measured_to_its_end_on_its_end() {
-    use bimcraft_core::family::{DimRef, Spot};
+    use tracer_core::family::{DimRef, Spot};
     // A plain dimension from box A's south line's end (500, 100) to Edge (x 1000).
     let dim = format!(
         r#", {{"refs": [{{"form": "{A}", "line": "{A_LINE}0", "point": "end"}}, {{"plane": "{EDGE}"}}], "view": "plan", "at": [750, 0, 0]}}"#

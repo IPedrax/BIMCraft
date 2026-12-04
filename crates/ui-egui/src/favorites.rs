@@ -7,18 +7,18 @@ use crate::popup::Modal;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
-use bimcraft_core::favorites::{self, Favorites};
-use bimcraft_core::model::Material;
-use bimcraft_core::texture::{Picture, Sampler};
 use egui::{
     Align, Color32, ColorImage, Context, Id as UiId, Layout, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle,
     TextureOptions, Ui, pos2, vec2,
 };
 use serde_json::json;
+use tracer_core::favorites::{self, Favorites};
+use tracer_core::model::Material;
+use tracer_core::texture::{Picture, Sampler};
 
 use crate::lang::{t, tf};
 use crate::style::pal;
-use crate::{BimApp, Status};
+use crate::{Status, TracerApp};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tab {
@@ -35,7 +35,7 @@ pub(crate) struct FavoritesDialog {
 }
 
 /// A family's category, as the window names it.
-fn category_name(c: bimcraft_core::family::Category) -> String {
+fn category_name(c: tracer_core::family::Category) -> String {
     crate::editor::category_label(c)
 }
 
@@ -79,7 +79,7 @@ pub(crate) fn paint_swatch(ui: &mut Ui, size: f32, color: [u8; 3], texture: Opti
     p.rect_stroke(rect, 2.0, Stroke::new(1.0, pal().border), StrokeKind::Inside);
 }
 
-impl BimApp {
+impl TracerApp {
     /// Open the Favorites window.
     pub(crate) fn open_favorites(&mut self) {
         self.favorites_dialog = Some(FavoritesDialog::new(self.favorites_path.as_ref()));

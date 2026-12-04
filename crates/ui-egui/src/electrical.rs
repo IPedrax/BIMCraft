@@ -6,16 +6,16 @@
 
 use std::collections::BTreeSet;
 
-use bimcraft_core::electrical::{EARTHINGS, MATERIALS, MAX_SIZES, MAX_SYSTEMS, MAX_VOLTAGES, MAX_WIRE_TYPES, Voltage, WireSize, WireType};
-use bimcraft_core::model::Model;
-use bimcraft_i18n::msg;
 use egui::{Button, ComboBox, DragValue, Grid, RichText, TextEdit, Ui, WidgetInfo, WidgetType};
 use serde_json::{Value, json};
+use tracer_core::electrical::{EARTHINGS, MATERIALS, MAX_SIZES, MAX_SYSTEMS, MAX_VOLTAGES, MAX_WIRE_TYPES, Voltage, WireSize, WireType};
+use tracer_core::model::Model;
+use tracer_i18n::msg;
 
 use crate::lang::{t, tf};
 use crate::renames;
 use crate::style::{ERROR_HEIGHT, boxed_text, pal};
-use crate::{BimApp, Status};
+use crate::{Status, TracerApp};
 
 /// The settings' tables, as the Electrical tab lists them.
 pub(crate) const TABS: [&str; 3] = [msg!("Voltages"), msg!("Distribution Systems"), msg!("Wire Types")];
@@ -486,7 +486,7 @@ pub(crate) fn table(ui: &mut Ui, d: &mut ElectricalDialog, i: usize) {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// OK and Apply: what changed, as one undo step, all or nothing; a refusal (a name blank or used twice, the core's reasons)
     /// keeps the Building Codes dialog open to fix it, saying why under the table. Whether it was done.
     pub(crate) fn apply_electrical(&mut self, d: &mut ElectricalDialog, apply: bool) -> bool {

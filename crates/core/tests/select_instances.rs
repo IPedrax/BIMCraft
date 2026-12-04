@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
-use bimcraft_core::engine::Session;
 use serde_json::json;
+use tracer_core::engine::Session;
 
 #[test]
 fn select_instances_matches_types_with_optional_candidate_scope_without_editing() {
@@ -57,7 +57,7 @@ fn select_instances_accepts_a_selection_larger_than_the_drawing_point_limit() {
     let mut ids = vec![id];
     // A large but valid project fixture; the command under test still goes through Session.
     let model = Arc::make_mut(&mut s.model);
-    for _ in 0..bimcraft_core::model::MAX_POINTS {
+    for _ in 0..tracer_core::model::MAX_POINTS {
         ids.push(model.insert(note.clone()));
     }
     model.check().unwrap();

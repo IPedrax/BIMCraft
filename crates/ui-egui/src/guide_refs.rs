@@ -7,12 +7,12 @@
 
 use std::collections::BTreeMap;
 
-use bimcraft_core::alignment::{GuideContext, GuideSource, ReferencePoint, ReferenceType};
-use bimcraft_core::geom::{self, P2};
-use bimcraft_core::model::{self, Element, Face, Guid, Id, Model, Reference};
-use bimcraft_core::render::View;
-use bimcraft_core::snap::{Found, Kind};
-use bimcraft_core::walls::{self, Axis};
+use tracer_core::alignment::{GuideContext, GuideSource, ReferencePoint, ReferenceType};
+use tracer_core::geom::{self, P2};
+use tracer_core::model::{self, Element, Face, Guid, Id, Model, Reference};
+use tracer_core::render::View;
+use tracer_core::snap::{Found, Kind};
+use tracer_core::walls::{self, Axis};
 
 /// How many temporary references a view keeps: the oldest goes when a fourth is marked.
 pub(crate) const CAP: usize = 3;
@@ -437,7 +437,7 @@ mod tests {
     /// beyond it, the switch that turns them off, the edge a chain started on, and the lines and point of a mark.
     #[test]
     fn a_plans_context_is_its_chain_the_grids_near_the_cursor_and_its_marks() {
-        use bimcraft_core::engine::Session;
+        use tracer_core::engine::Session;
         let mut s = Session::new();
         s.execute("grid", &serde_json::json!({"start": [0, 0], "end": [0, 5000]})).expect("a grid");
         let m = &s.model;

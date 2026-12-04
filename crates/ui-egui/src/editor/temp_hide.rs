@@ -13,8 +13,8 @@
 use super::select_box::Picked;
 use super::*;
 use crate::adaptive_view::Hidden;
-use bimcraft_core::adaptive::{Definition, Operation as Node};
 use std::collections::BTreeSet;
+use tracer_core::adaptive::{Definition, Operation as Node};
 
 /// What the family document's view counts as a category, for Hide and Isolate Category.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -39,7 +39,7 @@ pub(crate) struct Temp {
     /// An adaptive family's elements, by id.
     nodes: BTreeSet<String>,
     /// A family's reference planes, by GUID, selected in a plan or an elevation (F4).
-    planes: BTreeSet<bimcraft_core::ids::Guid>,
+    planes: BTreeSet<tracer_core::ids::Guid>,
     kinds: BTreeSet<Kind>,
 }
 
@@ -51,7 +51,7 @@ impl Temp {
 }
 
 /// The category an adaptive family's element `n` is drawn as.
-fn kind_of(n: &bimcraft_core::adaptive::Node) -> Kind {
+fn kind_of(n: &tracer_core::adaptive::Node) -> Kind {
     match n.operation {
         _ if n.is_form() => Kind::Forms,
         Node::Point { .. } => Kind::Points,
@@ -129,8 +129,8 @@ impl FamilyEditor {
                 }
             };
         // The planes selected in a plan or an elevation, and every plane of the family's own (the datums are Planes alone).
-        let plane: BTreeSet<bimcraft_core::ids::Guid> = self.picked_planes().collect();
-        let every_plane: BTreeSet<bimcraft_core::ids::Guid> = self.planes.iter().filter(|p| !p.level).map(|p| p.guid).collect();
+        let plane: BTreeSet<tracer_core::ids::Guid> = self.picked_planes().collect();
+        let every_plane: BTreeSet<tracer_core::ids::Guid> = self.planes.iter().filter(|p| !p.level).map(|p| p.guid).collect();
         let t = &mut self.document.temp;
         match asked {
             Asked::Hide { category: false } => {
@@ -162,7 +162,7 @@ impl FamilyEditor {
     }
 
     /// Whether plane `g` (a datum or the family's own) is hidden for now, in a plan or an elevation.
-    pub(super) fn temp_hidden_plane(&self, g: bimcraft_core::ids::Guid) -> bool {
+    pub(super) fn temp_hidden_plane(&self, g: tracer_core::ids::Guid) -> bool {
         let t = &self.document.temp;
         t.kinds.contains(&Kind::Planes) || t.planes.contains(&g)
     }
@@ -200,7 +200,7 @@ pub(super) fn without(f: &Family, hidden: impl Fn(usize) -> bool) -> Option<Fami
     any.then_some(g)
 }
 
-impl BimApp {
+impl TracerApp {
     /// Temporary Hide/Isolate in the family document's view; what it can't do, in the status bar.
     pub(crate) fn family_temp(&mut self, asked: Asked) {
         let Some(ed) = self.active_family_mut() else { return };
@@ -230,7 +230,7 @@ impl BimApp {
             }
             ui.separator();
             // A family's views keep nothing hidden for good yet.
-            ui.add_enabled(false, egui::Button::new(t("Apply Hide/Isolate to View"))).on_disabled_hover_text(t("Not in BIMCraft yet"));
+            ui.add_enabled(false, egui::Button::new(t("Apply Hide/Isolate to View"))).on_disabled_hover_text(t("Not in Tracer BIM yet"));
             if ui.add_enabled(hides, egui::Button::new(t("Reset Temporary Hide/Isolate (HR)"))).clicked() {
                 asked = Some(Asked::Reset);
             }

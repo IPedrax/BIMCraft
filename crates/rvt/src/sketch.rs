@@ -2,7 +2,7 @@
 // Copyright 2026 Griffin Long, at commit b6086d41b9758fd9b92f42f0a47b8345b9c58056: src/element_record_plan_profiles.rs
 // (a sketched element's boundary from its sketch lines, RE-25, RE-50, RE-96) and src/partition_beam_axes.rs (a sketch line's
 // curve, RE-96).
-// Changed: rewritten for BIMCraft; one tracer serves lines of known ends and lines known by their boxes, loops are
+// Changed: rewritten for Tracer BIM; one tracer serves lines of known ends and lines known by their boxes, loops are
 // bounded in number and size, and the pieces and voids are found by containment alone.
 //! The boundary of a sketched element (a floor, a ceiling, a roof): its sketch lines, closed into loops.
 //!

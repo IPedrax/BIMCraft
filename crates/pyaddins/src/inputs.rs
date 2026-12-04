@@ -1,4 +1,4 @@
-//! What a script asks for: its `main`'s parameters, read by Python's own parser without running anything (`bimcraft.py
+//! What a script asks for: its `main`'s parameters, read by Python's own parser without running anything (`tracer.py
 //! describe`), and the values given for them checked before it starts. The Player builds its form from them, a button
 //! keeps values for them, and an agent passes them to `pyaddin_run`.
 //!
@@ -97,7 +97,7 @@ impl Description {
         json!({"title": self.title, "doc": self.doc, "main": self.main, "inputs": self.inputs.iter().map(Input::to_json).collect::<Vec<_>>()})
     }
 
-    /// Reads what `bimcraft.py describe` printed. It is checked as any outside input is: a description that is not one is an
+    /// Reads what `tracer.py describe` printed. It is checked as any outside input is: a description that is not one is an
     /// error.
     pub fn from_json(v: &Value) -> Result<Description, String> {
         if let Some(e) = v["error"].as_str() {
@@ -199,8 +199,8 @@ fn check(i: &Input, v: Value) -> Result<Value, String> {
         }
         Kind::Float | Kind::Length => {
             let x = number(&v)?;
-            if i.kind == Kind::Length && x.abs() > bimcraft_core::model::MAX_COORD {
-                return Err(format!("`{n}` is at most {} mm", bimcraft_core::model::MAX_COORD));
+            if i.kind == Kind::Length && x.abs() > tracer_core::model::MAX_COORD {
+                return Err(format!("`{n}` is at most {} mm", tracer_core::model::MAX_COORD));
             }
             Ok(json!(x))
         }
@@ -236,7 +236,7 @@ mod tests {
     const STUDS: &str = r#""""Studs along walls."""
 __title__ = "Studs"
 from typing import Annotated, Literal
-import bimcraft as bc
+import tracer as bc
 
 def main(level: bc.Level, walls: bc.Selection = bc.SELECTION,
          spacing: Annotated[bc.Length, bc.Range(300, 5000)] = 1200,

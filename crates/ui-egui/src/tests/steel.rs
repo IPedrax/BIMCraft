@@ -8,7 +8,7 @@ const BEAM: &str = r#"beam {"points": [[1000, 1000], [5000, 1000]], "offset": 28
 const COLUMN: &str = r#"structural_column {"at": [1000, 1000]}"#;
 
 /// A window on a beam armed with 3 bottom bars of 16 mm and stirrups of 5 mm every 150, the beam selected.
-fn armed(window: fn(&str) -> Harness<'static, BimApp>) -> Harness<'static, BimApp> {
+fn armed(window: fn(&str) -> Harness<'static, TracerApp>) -> Harness<'static, TracerApp> {
     let mut h = window(&format!("{BOX}\n{BEAM}"));
     let beam = ids(&h, "beam")[0];
     let spec = json!({"hosts": [beam], "cover": 25, "bottom": {"count": 3, "diameter": 16}, "stirrup": {"diameter": 5, "spacing": 150}});
@@ -18,13 +18,13 @@ fn armed(window: fn(&str) -> Harness<'static, BimApp>) -> Harness<'static, BimAp
     h
 }
 
-fn plan(h: &Harness<BimApp>) -> serde_json::Value {
+fn plan(h: &Harness<TracerApp>) -> serde_json::Value {
     h.state().steel_dialog.as_ref().and_then(|d| d.plan.clone()).expect("a cut plan was calculated")
 }
 
 #[test]
 fn bl_opens_the_steel_list_of_the_selected_beam_with_its_marks_and_summary_in_both_profiles() {
-    let windows: [fn(&str) -> Harness<'static, BimApp>; 2] = [app, bimcraft];
+    let windows: [fn(&str) -> Harness<'static, TracerApp>; 2] = [app, tracer];
     for window in windows {
         let mut h = armed(window);
         shortcut(&mut h, "BL");
@@ -115,17 +115,17 @@ fn the_structure_tab_has_the_quantities_panel_and_a_bar_shows_its_marks_in_prope
 }
 
 /// A window on a beam and a structural column, nothing selected (so the dialog counts both).
-fn framed(window: fn(&str) -> Harness<'static, BimApp>) -> Harness<'static, BimApp> {
+fn framed(window: fn(&str) -> Harness<'static, TracerApp>) -> Harness<'static, TracerApp> {
     window(&format!("{BOX}\n{BEAM}\n{COLUMN}"))
 }
 
-fn quantities(h: &Harness<BimApp>) -> serde_json::Value {
+fn quantities(h: &Harness<TracerApp>) -> serde_json::Value {
     h.state().steel_dialog.as_ref().and_then(|d| d.quantities.clone()).expect("the materials were calculated")
 }
 
 #[test]
 fn qt_opens_the_materials_page_with_the_members_of_each_level_in_both_profiles() {
-    let windows: [fn(&str) -> Harness<'static, BimApp>; 2] = [app, bimcraft];
+    let windows: [fn(&str) -> Harness<'static, TracerApp>; 2] = [app, tracer];
     for window in windows {
         let mut h = framed(window);
         shortcut(&mut h, "QT");

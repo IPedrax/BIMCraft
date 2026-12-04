@@ -7,7 +7,7 @@ use super::*;
 
 /// A scan file in a folder of this test's own: a wall face 2 m long and 2 m tall at `y` m, in metres.
 fn face(test: &str, name: &str, y: f64) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("bimcraft-ui-clouds-{}-{test}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-ui-clouds-{}-{test}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(name);
     let text: String =
@@ -16,7 +16,7 @@ fn face(test: &str, name: &str, y: f64) -> PathBuf {
     path
 }
 
-fn scans(h: &Harness<BimApp>) -> Vec<Id> {
+fn scans(h: &Harness<TracerApp>) -> Vec<Id> {
     let m = &h.state().session.model;
     m.elements.iter().filter(|(_, e)| matches!(e, Element::PointCloud(_))).map(|(id, _)| *id).collect()
 }
@@ -80,14 +80,14 @@ fn properties_show_a_scan_and_move_it() {
 }
 
 /// The fill the active plan's graphics give point clouds, and whether they halftone them.
-fn scan_fill(h: &Harness<BimApp>) -> (Option<[u8; 3]>, bool) {
+fn scan_fill(h: &Harness<TracerApp>) -> (Option<[u8; 3]>, bool) {
     let g = h.state().graphics_shown();
     g.categories.get("pointcloud").map_or((None, false), |o| (o.projection.fill, o.halftone))
 }
 
 /// Settings > Graphics' High contrast colour, set as a user does: the colour well opened, then each of R, G and B typed into its
 /// field (a field shows `R 220` and, while it is edited, `220`).
-fn pick_colour(h: &mut Harness<BimApp>, to: [u8; 3]) {
+fn pick_colour(h: &mut Harness<TracerApp>, to: [u8; 3]) {
     h.get_by_role_and_label(Role::ColorWell, "High contrast colour").click();
     h.run();
     for (k, letter) in ["R", "G", "B"].into_iter().enumerate() {
@@ -105,7 +105,7 @@ fn pick_colour(h: &mut Harness<BimApp>, to: [u8; 3]) {
 }
 
 /// The tint of each picture the window painted this frame: the plan's scans, the one thing in it drawn as a texture besides text.
-fn picture_tints(h: &Harness<BimApp>) -> Vec<egui::Color32> {
+fn picture_tints(h: &Harness<TracerApp>) -> Vec<egui::Color32> {
     fn walk(s: &egui::Shape, out: &mut Vec<egui::Color32>) {
         match s {
             egui::Shape::Mesh(m) if m.vertices.len() == 4 && m.texture_id != egui::TextureId::default() => {
@@ -136,8 +136,8 @@ fn high_contrast_on_the_view_control_bar_fills_the_views_point_clouds_with_one_c
     assert!(lit(&h, "High Contrast Point Clouds"));
     // The plan draws the scan as ink, which a dark canvas doesn't dim.
     let m = &h.state().session.model;
-    let d = bimcraft_core::render::plan(m, m.levels()[0].0, 600, 600);
-    assert!(d.prims.iter().any(|p| matches!(p, bimcraft_core::render::Prim::Image { ink: true, .. })));
+    let d = tracer_core::render::plan(m, m.levels()[0].0, 600, 600);
+    assert!(d.prims.iter().any(|p| matches!(p, tracer_core::render::Prim::Image { ink: true, .. })));
     // Again, and the scans have their own colours back, with the rest of the override kept.
     press(&mut h, "High Contrast Point Clouds");
     assert_eq!(scan_fill(&h), (None, true));
@@ -215,13 +215,13 @@ fn visibility_graphics_lists_point_clouds_with_the_model_categories() {
     press(&mut h, "OK");
     let m = &h.state().session.model;
     let level = m.levels()[0].0;
-    assert!(!bimcraft_core::graphics::Look::of(m, level).shows(scans(&h)[0]), "the plan hides them now");
+    assert!(!tracer_core::graphics::Look::of(m, level).shows(scans(&h)[0]), "the plan hides them now");
 }
 
 #[test]
 fn new_and_open_keep_the_users_high_contrast_colour_and_settings_json_keeps_it_too() {
     let dir = tempfile::tempdir().unwrap();
-    let (file, project) = (dir.path().join("settings.json"), dir.path().join("house.bimcraft"));
+    let (file, project) = (dir.path().join("settings.json"), dir.path().join("house.tracer-old"));
     let blue = [0, 90, 255];
     std::fs::write(&file, json!({"high_contrast": blue}).to_string()).unwrap();
     let kept = || serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).unwrap()["high_contrast"].clone();
@@ -250,7 +250,7 @@ fn new_and_open_keep_the_users_high_contrast_colour_and_settings_json_keeps_it_t
 fn high_contrast_is_greyed_out_in_a_view_following_a_template_that_controls_the_categories_and_says_whose() {
     let path = face("template", "face.xyz", 0.0);
     let mut h = app(&format!("point_cloud {}", json!({"path": path})));
-    let run = |h: &mut Harness<BimApp>, p: Value| h.state_mut().session.execute("graphics", &p).unwrap();
+    let run = |h: &mut Harness<TracerApp>, p: Value| h.state_mut().session.execute("graphics", &p).unwrap();
     // A template made from the view holds the colour it had, and the view follows it.
     run(&mut h, json!({"view": 100000, "categories": {"pointcloud": {"projection": {"fill": [0, 0, 255]}}}}));
     h.state_mut().session.execute("template", &json!({"name": "Scans", "from": 100000, "controls": ["categories"]})).unwrap();
@@ -282,14 +282,14 @@ fn high_contrast_is_greyed_out_in_a_view_following_a_template_that_controls_the_
 
 #[test]
 fn high_contrast_is_on_the_3d_views_bar_and_a_sections_and_fills_the_scans_of_that_view_alone() {
-    use bimcraft_core::graphics::Look;
-    use bimcraft_core::render::Rgb;
+    use tracer_core::graphics::Look;
+    use tracer_core::render::Rgb;
     let path = face("views", "face.xyz", 0.0);
     let script = format!("section {{\"start\": [-1000, 3000], \"end\": [9000, 3000]}}\npoint_cloud {}", json!({"path": path}));
     let mut h = app(&script);
     let (scan, section, level) = (scans(&h)[0], ids(&h, "section")[0], h.state().session.model.levels()[0].0);
     let [r, g, b] = crate::footer::HIGH_CONTRAST;
-    let filled = |h: &Harness<BimApp>, view: Option<Id>| {
+    let filled = |h: &Harness<TracerApp>, view: Option<Id>| {
         let m = &h.state().session.model;
         let look = view.map_or_else(|| Look::of_3d(m), |v| Look::of(m, v));
         look.surface(scan, Rgb(1, 2, 3)) == Rgb(r, g, b) && look.filled(scan)
@@ -359,9 +359,9 @@ fn a_scan_on_a_light_canvas_in_a_dark_interface_is_not_dimmed() {
 
 #[test]
 fn high_contrast_is_offered_where_only_a_linked_model_holds_the_scans_and_fills_them() {
-    use bimcraft_core::graphics::Look;
+    use tracer_core::graphics::Look;
     let dir = tempfile::tempdir().unwrap();
-    let survey = dir.path().join("survey.bimcraft");
+    let survey = dir.path().join("survey.tracer-old");
     let mut s = Session::new();
     s.execute("point_cloud", &json!({"path": face("link", "face.xyz", 0.0)})).unwrap();
     s.execute("save", &json!({"path": survey})).unwrap();
@@ -397,8 +397,8 @@ fn high_contrast_goes_with_the_last_scan_placed_and_comes_back_with_it() {
 
 #[test]
 fn a_scan_with_a_colour_of_its_own_keeps_it_and_the_buttons_tip_says_so() {
-    use bimcraft_core::graphics::Look;
-    use bimcraft_core::render::Rgb;
+    use tracer_core::graphics::Look;
+    use tracer_core::render::Rgb;
     let path = face("own", "face.xyz", 0.0);
     let mut h = app(&format!("point_cloud {}", json!({"path": path})));
     let scan = scans(&h)[0];

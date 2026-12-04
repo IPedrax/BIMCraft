@@ -1,12 +1,12 @@
 //! A room's floor and ceiling in the window: the rows at the head of Properties that say what follows what, with Disconnect and
 //! Regenerate, and what Delete asks about them. The work is the core's (`room_finish`, `delete {keep_finishes}`).
 
-use bimcraft_core::model::{Element, Finish, Id, Model, Part};
-use bimcraft_i18n::msg;
 use egui::{Context, Id as UiId, RichText, Ui};
 use serde_json::json;
+use tracer_core::model::{Element, Finish, Id, Model, Part};
+use tracer_i18n::msg;
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::t;
 use crate::popup::Modal;
 use crate::properties::{grid, group_header, link};
@@ -22,7 +22,7 @@ enum Ask {
     Finish(Id, Part, &'static str),
 }
 
-impl BimApp {
+impl TracerApp {
     /// Whether any of `ids` is a floor or a ceiling that follows a room: its type, level, offset and outline are the room's.
     pub(crate) fn follows_a_room(&self, ids: &[Id]) -> bool {
         let m = &self.session.model;
@@ -49,7 +49,7 @@ impl BimApp {
                         ui.label(t(label));
                         ui.vertical(|ui| match finish.connected().and_then(|g| model.elements.id(g)) {
                             Some(other) => {
-                                let ty = bimcraft_core::element_json(model, other)["type"].as_str().unwrap_or_default().to_string();
+                                let ty = tracer_core::element_json(model, other)["type"].as_str().unwrap_or_default().to_string();
                                 ui.label(ty);
                                 if link(ui, model, other) {
                                     ask = Some(Ask::Select(other));

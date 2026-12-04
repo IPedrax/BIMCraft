@@ -382,7 +382,7 @@ fn a_section_with_the_picture_in_hand_draws_its_region_ink_without_drawing_the_p
 }
 
 #[test]
-#[ignore = "a probe: cargo test -p bimcraft-core --lib probe -- --ignored --nocapture"]
+#[ignore = "a probe: cargo test -p tracer-core --lib probe -- --ignored --nocapture"]
 fn probe_the_cost_of_a_section_with_a_region() {
     for (storeys, cut) in [(1, false), (1, true), (20, false), (20, true)] {
         let (s, id) = tower(storeys, cut, true);
@@ -419,7 +419,7 @@ fn overlapping_concave_masks_cost_a_draw_milliseconds_not_seconds() {
 }
 
 #[test]
-#[ignore = "a probe: cargo test -p bimcraft-core --lib probe -- --ignored --nocapture"]
+#[ignore = "a probe: cargo test -p tracer-core --lib probe -- --ignored --nocapture"]
 fn probe_the_cost_of_overlapping_concave_masks() {
     for n in [50, 100, 200, 400] {
         let s = masked(n);
@@ -492,7 +492,7 @@ fn a_solid_region_with_a_big_hole_is_cut_into_pieces_quickly() {
 }
 
 #[test]
-#[ignore = "a probe: cargo test -p bimcraft-core --lib probe -- --ignored --nocapture"]
+#[ignore = "a probe: cargo test -p tracer-core --lib probe -- --ignored --nocapture"]
 fn probe_the_cost_of_a_big_hole() {
     for n in [100, 200, 400, 800] {
         let view = View { angle: 0.0, scale: 0.1, cx: 0.0, cy: 0.0, width: 700, height: 700 };
@@ -504,9 +504,9 @@ fn probe_the_cost_of_a_big_hole() {
     }
 }
 
-/// The pictures of the cases above, to look at: `DUMP=/some/folder cargo test -p bimcraft-core --lib probe_pictures -- --ignored`.
+/// The pictures of the cases above, to look at: `DUMP=/some/folder cargo test -p tracer-core --lib probe_pictures -- --ignored`.
 #[test]
-#[ignore = "a probe: DUMP=/some/folder cargo test -p bimcraft-core --lib probe_pictures -- --ignored"]
+#[ignore = "a probe: DUMP=/some/folder cargo test -p tracer-core --lib probe_pictures -- --ignored"]
 fn probe_pictures() {
     let Ok(dir) = std::env::var("DUMP") else { return };
     let save = |name: &str, png: Vec<u8>| std::fs::write(format!("{dir}/{name}.png"), png).unwrap();

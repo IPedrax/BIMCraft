@@ -41,10 +41,10 @@ const TAB: usize = 4;
 /// The font a new text type has: on Windows and macOS, Arial itself; elsewhere, what stands in for it.
 pub const ARIAL: &str = "Arial";
 /// Our single-stroke lettering.
-pub const LETTERING: &str = "BIMCraft Lettering";
+pub const LETTERING: &str = "Tracer BIM Lettering";
 pub const SANS: &str = "IBM Plex Sans";
 pub const MONO: &str = "IBM Plex Mono";
-/// The fonts every BIMCraft has.
+/// The fonts every Tracer BIM has.
 pub const BUNDLED: [&str; 3] = [SANS, MONO, LETTERING];
 
 /// Where a face's letters come from.
@@ -865,7 +865,7 @@ mod tests {
         // A font no one has, and Arial where nothing stands in: Plex Sans. Ours, by name.
         assert_eq!(resolve_in(&index, "Futura", false, false).source, Source::Sans);
         assert_eq!(resolve_in(&system::Index::default(), "Arial", false, false).source, Source::Sans);
-        assert_eq!(resolve_in(&index, "bimcraft LETTERING", true, false), Face::bundled(Source::Lettering, true, false));
+        assert_eq!(resolve_in(&index, "tracer LETTERING", true, false), Face::bundled(Source::Lettering, true, false));
         assert_eq!(known_in(&index, "arial").as_deref(), Some("Arial"));
         assert_eq!(known_in(&index, "liberation SANS").as_deref(), Some("Liberation Sans"));
         assert_eq!(known_in(&system::Index::default(), "Futura"), None);

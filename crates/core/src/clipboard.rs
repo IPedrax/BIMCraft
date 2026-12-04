@@ -2,7 +2,7 @@
 //!
 //! What's copied is text: a small project of its own, holding the elements copied and what they point at (their levels, the
 //! wall a door is in, the view a note is drawn in), with where it was copied from. Text goes on the system clipboard, so
-//! another BIMCraft window pastes it as this one does. A paste takes the copied elements of it (never what they only
+//! another Tracer BIM window pastes it as this one does. A paste takes the copied elements of it (never what they only
 //! pointed at): onto the levels and into the views the mode says, moved as it says, and brings them in through
 //! [`crate::insert`], Insert from File's engine, which brings the types, families and materials they use that the project
 //! hasn't and gives a copy of an element the project has its own id and GUID.
@@ -18,8 +18,8 @@ use crate::model::{Dimension, Element, Finish, Guid, HostRef, Id, Model, Note, S
 use crate::walls::Axis;
 
 /// What a clipboard's text says it is.
-pub const KIND: &str = "bimcraft clipboard";
-/// The clipboard's own format: one a newer BIMCraft wrote with a larger number is refused.
+pub const KIND: &str = "tracer clipboard";
+/// The clipboard's own format: one a newer Tracer BIM wrote with a larger number is refused.
 pub const VERSION: u32 = 1;
 /// The longest clipboard text read: what a whole project of that size would take.
 pub const MAX_CLIPBOARD: usize = 512 << 20;
@@ -312,20 +312,20 @@ pub fn copy(m: &Model, ids: &[Id], view: Option<Id>) -> Result<Copied, String> {
     clip.pinned.clear();
     let project = clip.to_json()?;
     let head = serde_json::to_string(&source).map_err(|e| format!("the clipboard couldn't be written: {e}"))?;
-    let text = format!("{{\"bimcraft\":\"{KIND}\",\"version\":{VERSION},\"source\":{head},\"project\":{project}}}");
+    let text = format!("{{\"tracer\":\"{KIND}\",\"version\":{VERSION},\"source\":{head},\"project\":{project}}}");
     Ok(Copied { text, count: take.len(), left_out })
 }
 
 #[derive(Deserialize)]
 struct Raw<'a> {
-    bimcraft: String,
+    tracer: String,
     version: u32,
     source: Source,
     #[serde(borrow)]
     project: &'a RawValue,
 }
 
-/// Whether `text` looks like a clipboard of BIMCraft's, without reading it: what a window checks before offering Paste.
+/// Whether `text` looks like a clipboard of Tracer BIM's, without reading it: what a window checks before offering Paste.
 pub fn is_clipboard(text: &str) -> bool {
     marked(text, KIND)
 }
@@ -342,12 +342,12 @@ pub fn read(text: &str) -> Result<Clip, String> {
     if text.len() > MAX_CLIPBOARD {
         return Err(format!("the clipboard is too large ({} bytes; a paste takes one under {MAX_CLIPBOARD})", text.len()));
     }
-    let raw: Raw = serde_json::from_str(text).map_err(|e| format!("the clipboard holds no BIMCraft elements ({e})"))?;
-    if raw.bimcraft != KIND {
-        return Err("the clipboard holds no BIMCraft elements".into());
+    let raw: Raw = serde_json::from_str(text).map_err(|e| format!("the clipboard holds no Tracer BIM elements ({e})"))?;
+    if raw.tracer != KIND {
+        return Err("the clipboard holds no Tracer BIM elements".into());
     }
     if raw.version > VERSION {
-        return Err(format!("the clipboard was written by a newer BIMCraft (clipboard version {}); update to paste it", raw.version));
+        return Err(format!("the clipboard was written by a newer Tracer BIM (clipboard version {}); update to paste it", raw.version));
     }
     // Held to the memory this machine has free, as a file is (`memory.rs`): the text may come from any program's clipboard.
     let budget = crate::memory::Budget::start(text.len() as u64, crate::memory::PROJECT)

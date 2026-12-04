@@ -1,4 +1,4 @@
-//! BIMCraft core: the building model, the command engine every front end drives, plan views
+//! Tracer BIM core: the building model, the command engine every front end drives, plan views
 //! rendered to SVG and PNG, sections, elevations, the 3D view, sheets printed to PDF, schedules
 //! and IFC4 export. Nothing here knows about a UI.
 
@@ -16,7 +16,6 @@ mod autosave_tests;
 pub mod background_grid;
 pub mod bath;
 pub mod bima;
-pub mod bimc;
 pub mod bounds;
 pub mod bridge;
 pub mod building_demand;
@@ -318,6 +317,7 @@ pub mod titleblock;
 mod titleblock_logos_tests;
 #[cfg(test)]
 mod titleblock_tests;
+pub mod tracer;
 pub mod triad;
 pub mod triangulation;
 pub mod underlay;

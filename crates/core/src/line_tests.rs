@@ -426,7 +426,7 @@ fn insert_from_file_brings_the_line_styles_and_patterns_a_detail_line_is_drawn_i
     run(&mut s, "line_pattern", json!({"name": "Fence", "segments": [{"dash": 4}, {"space": 1}, "dot", {"space": 1}]}));
     run(&mut s, "line_style", json!({"name": "Fence Line", "pen": 3, "color": [200, 0, 0], "pattern": "Fence"}));
     let l = line(&mut s, json!({"points": [[0, 0], [1000, 0]], "style": "Fence Line"}));
-    let path = std::env::temp_dir().join(format!("bimcraft-insert-styles-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-insert-styles-{}.tracer-old", std::process::id()));
     std::fs::write(&path, s.model.to_json().unwrap_or_default()).unwrap_or_else(|e| panic!("{e}"));
     let mut t = Session::new();
     let r = t.execute("insert", &json!({"path": path.to_string_lossy(), "ids": [l]}));

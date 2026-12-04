@@ -4,7 +4,7 @@
 use super::*;
 
 /// An 8 by 6 m floor with a drain 300 mm down in its middle, selected in the 3D view with a click on its top.
-fn drained() -> (Harness<'static, BimApp>, Id) {
+fn drained() -> (Harness<'static, TracerApp>, Id) {
     let mut h = app(r#"floor {"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]]}"#);
     let floor = ids(&h, "floor")[0];
     h.state_mut().run("edit_shape", json!({"id": floor, "points": [{"at": [4000, 3000], "z": -300}]}));
@@ -17,7 +17,7 @@ fn drained() -> (Harness<'static, BimApp>, Id) {
 }
 
 /// Floor `id`'s shape point at plan point (`x`, `y`): where it is and its height.
-fn point_near(h: &Harness<BimApp>, id: Id, x: f64, y: f64, within: f64) -> Option<(P2, f64)> {
+fn point_near(h: &Harness<TracerApp>, id: Id, x: f64, y: f64, within: f64) -> Option<(P2, f64)> {
     match h.state().session.model.elements.get(id) {
         Some(Element::Floor(f)) => f.shape.points.iter().find(|p| p.at.dist(P2(x, y)) <= within).map(|p| (p.at, p.z)),
         _ => None,
@@ -91,7 +91,7 @@ fn in_3d_a_click_picks_what_the_elevation_then_sets_and_adds_points_and_split_li
     press(&mut h, "Add Point");
     pick(&mut h, Role::RadioButton, "Absolute");
     type_into(&mut h, "Elevation:", "-20");
-    let top = |h: &Harness<BimApp>, x: f64, y: f64| {
+    let top = |h: &Harness<TracerApp>, x: f64, y: f64| {
         let m = &h.state().session.model;
         let Some(Element::Floor(f)) = m.elements.get(floor) else { panic!("no floor") };
         m.floor_top(f).at(P2(x, y)) + m.shape_height(f, P2(x, y))
@@ -140,7 +140,7 @@ roof {"level": 100001, "boundary": [[10000, 0], [18000, 0], [18000, 6000], [1000
     // In 3D its point's grip drags it, as a floor's.
     press(&mut h, "Default 3D View");
     press(&mut h, "Modify Sub Elements");
-    let top = |h: &Harness<BimApp>, x: f64, y: f64| {
+    let top = |h: &Harness<TracerApp>, x: f64, y: f64| {
         let m = &h.state().session.model;
         let f = m.shapeable(roofs[0]).expect("a flat roof");
         m.floor_top(&f).at(P2(x, y)) + m.shape_height(&f, P2(x, y))
@@ -168,7 +168,7 @@ fn spot_slope_reads_the_fall_of_a_shaped_floor_where_its_clicked() {
 }
 
 /// A click on point `label`'s height label, `text` typed over it and Enter.
-fn retype_height(h: &mut Harness<BimApp>, label: &str, text: &str) {
+fn retype_height(h: &mut Harness<TracerApp>, label: &str, text: &str) {
     h.get_by_label(label).click();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
@@ -310,7 +310,7 @@ fn under_modify_sub_elements_the_edge_under_the_cursor_is_what_a_click_would_pic
     click(&mut h, P2(4000.0, 0.0));
     press(&mut h, "Modify Sub Elements");
     // The lines drawn thick: what's lit or selected.
-    fn thick(h: &Harness<BimApp>) -> Vec<[egui::Pos2; 2]> {
+    fn thick(h: &Harness<TracerApp>) -> Vec<[egui::Pos2; 2]> {
         fn walk(s: &egui::Shape, out: &mut Vec<[egui::Pos2; 2]>) {
             match s {
                 egui::Shape::LineSegment { points, stroke } if stroke.width >= 2.9 => out.push(*points),
@@ -323,7 +323,7 @@ fn under_modify_sub_elements_the_edge_under_the_cursor_is_what_a_click_would_pic
         out
     }
     let (a, b) = (h.state().screen(P2(0.0, 0.0)), h.state().screen(P2(4000.0, 3000.0)));
-    let along = |h: &Harness<BimApp>| {
+    let along = |h: &Harness<TracerApp>| {
         thick(h).iter().any(|[p, q]| (p.distance(a) < 1.0 && q.distance(b) < 1.0) || (p.distance(b) < 1.0 && q.distance(a) < 1.0))
     };
     assert!(!along(&h));

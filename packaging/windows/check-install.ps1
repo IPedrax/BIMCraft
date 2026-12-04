@@ -3,7 +3,7 @@
 # build of the same source, as an update does, and checks the folder is kept; then removes it. Needs an administrator
 # (the installer is for every user), and installs for real: use a CI runner or a throwaway machine.
 #
-#   packaging\windows\check-install.ps1 -Msi bimcraft-0.12.0-windows-x64.msi -Upgrade rebuilt.msi
+#   packaging\windows\check-install.ps1 -Msi tracer-0.12.0-windows-x64.msi -Upgrade rebuilt.msi
 #
 # A rebuild of the same version has a product code of its own and the same upgrade code, so Windows Installer takes it for
 # an upgrade (the installer allows same-version upgrades).
@@ -16,8 +16,8 @@ $msiPath = (Resolve-Path $Msi).Path
 $upgradePath = (Resolve-Path $Upgrade).Path
 $work = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
 # Not Program Files, and with a space in the name, as a folder somebody types would have.
-$dir = Join-Path $work 'BIMCraft elsewhere'
-$programFiles = Join-Path $env:ProgramFiles 'BIMCraft'
+$dir = Join-Path $work 'Tracer BIM elsewhere'
+$programFiles = Join-Path $env:ProgramFiles 'Tracer BIM'
 $log = Join-Path $work 'check-install.log'
 
 function Run-Msiexec([string]$what) {
@@ -53,24 +53,24 @@ Expect (@(Rows 'SELECT `Property`, `Value` FROM `Property`' 2) -contains 'WIXUI_
 
 try {
   Run-Msiexec "/i `"$msiPath`" INSTALLFOLDER=`"$dir`""
-  Expect (Test-Path "$dir\bimcraft.exe") 'bimcraft.exe in the folder that was chosen'
-  Expect (Test-Path "$dir\bimcraft-cli.exe") 'bimcraft-cli.exe in the folder that was chosen'
-  # The notice and the fonts' licence (the OFL asks for it with every copy of the fonts bimcraft.exe holds).
+  Expect (Test-Path "$dir\tracer.exe") 'tracer.exe in the folder that was chosen'
+  Expect (Test-Path "$dir\tracer-cli.exe") 'tracer-cli.exe in the folder that was chosen'
+  # The notice and the fonts' licence (the OFL asks for it with every copy of the fonts tracer.exe holds).
   foreach ($file in 'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'fonts\ibm-plex-sans\OFL.txt', 'fonts\ibm-plex-mono\OFL.txt') {
     Expect (Test-Path "$dir\$file") "$file in the folder that was chosen"
   }
   Expect (-not (Test-Path $programFiles)) 'nothing in Program Files'
-  $appPath = (Get-Item 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\bimcraft.exe').GetValue('')
-  Expect ($appPath -eq "$dir\bimcraft.exe") "App Paths names the chosen folder, not '$appPath'"
+  $appPath = (Get-Item 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\tracer.exe').GetValue('')
+  Expect ($appPath -eq "$dir\tracer.exe") "App Paths names the chosen folder, not '$appPath'"
 
-  # No folder given this time: the upgrade has to find where BIMCraft is.
+  # No folder given this time: the upgrade has to find where Tracer BIM is.
   Run-Msiexec "/i `"$upgradePath`""
-  Expect (Test-Path "$dir\bimcraft.exe") 'the upgrade kept the chosen folder'
-  Expect (-not (Test-Path $programFiles)) 'the upgrade did not move BIMCraft to Program Files'
+  Expect (Test-Path "$dir\tracer.exe") 'the upgrade kept the chosen folder'
+  Expect (-not (Test-Path $programFiles)) 'the upgrade did not move Tracer BIM to Program Files'
 
   Run-Msiexec "/x `"$upgradePath`""
-  Expect (-not (Test-Path "$dir\bimcraft.exe")) 'the uninstall removed the program'
-  Expect (-not (Test-Path 'HKLM:\SOFTWARE\BIMCraft')) 'the uninstall removed the remembered folder'
+  Expect (-not (Test-Path "$dir\tracer.exe")) 'the uninstall removed the program'
+  Expect (-not (Test-Path 'HKLM:\SOFTWARE\Tracer BIM')) 'the uninstall removed the remembered folder'
   Write-Host "ok: installed to '$dir', kept it through an upgrade, removed it"
 } catch {
   Write-Host "msiexec log, last lines:"

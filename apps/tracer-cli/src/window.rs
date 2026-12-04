@@ -1,14 +1,14 @@
 //! `mcp --connect`: the MCP server's tools run on the session of a window that was started with `--control PORT`, as the user's own
 //! project, instead of on a headless one of its own (issue 41). The protocol, and the file the window leaves its port and token in,
-//! are `bimcraft_core::bridge`; this is the asking side. Nothing here listens, and the window is on this machine: the address is its own.
+//! are `tracer_core::bridge`; this is the asking side. Nothing here listens, and the window is on this machine: the address is its own.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::path::Path;
 use std::time::Duration;
 
-use bimcraft_core::bridge::{self, Entry, MAX_LINE};
 use serde_json::{Value, json};
+use tracer_core::bridge::{self, Entry, MAX_LINE};
 
 /// How long the window has to take the connection.
 const CONNECT: Duration = Duration::from_secs(5);
@@ -33,14 +33,14 @@ fn gone(e: &std::io::Error) -> bool {
 impl Window {
     /// Connects to the window that left its bridge file, or, given `port`, to that one if the file is its.
     pub fn connect(port: Option<u16>) -> Result<Window, String> {
-        let path = bridge::entry_path().ok_or("there is no folder for the bridge file here: set BIMCRAFT_FAVORITES")?;
+        let path = bridge::entry_path().ok_or("there is no folder for the bridge file here: set TRACER_FAVORITES")?;
         Window::connect_with(&path, port)
     }
 
     /// [`Window::connect`] with the bridge file at `path`.
     pub(crate) fn connect_with(path: &Path, port: Option<u16>) -> Result<Window, String> {
         let entry = bridge::read_entry(path)
-            .ok_or_else(|| format!("{}: no window has opened a control port (start one with `bimcraft --control 0`)", path.display()))?;
+            .ok_or_else(|| format!("{}: no window has opened a control port (start one with `tracer --control 0`)", path.display()))?;
         if let Some(port) = port.filter(|p| *p != entry.port) {
             return Err(format!(
                 "{} has the token of the window on port {}, not {port}: start that window with `--control {port}` again, or connect without a port",
@@ -51,7 +51,7 @@ impl Window {
         Window::connect_to(&entry)
     }
 
-    /// Connects to the window `entry` names, and checks that it is BIMCraft that answers.
+    /// Connects to the window `entry` names, and checks that it is Tracer BIM that answers.
     pub fn connect_to(entry: &Entry) -> Result<Window, String> {
         let stream = TcpStream::connect_timeout(&SocketAddr::new(Ipv4Addr::LOCALHOST.into(), entry.port), CONNECT).map_err(|e| {
             format!("no window answers on port {}: {e} (is it still open? the bridge file may be left from one that closed)", entry.port)
@@ -60,8 +60,8 @@ impl Window {
         let reader = BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);
         let mut window = Window { reader, writer: stream, token: entry.token.clone(), read_only: false, window_read_only: false };
         let hello = window.ask(json!({"op": "hello"}))?;
-        if hello["app"] != "bimcraft" {
-            return Err(format!("port {} is not a BIMCraft window", entry.port));
+        if hello["app"] != "tracer" {
+            return Err(format!("port {} is not a Tracer BIM window", entry.port));
         }
         window.window_read_only = hello["read_only"].as_bool().unwrap_or(false);
         Ok(window)
@@ -96,9 +96,9 @@ impl Window {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use bimcraft_core::bridge::Access;
-    use bimcraft_core::engine::Session;
     use std::net::TcpListener;
+    use tracer_core::bridge::Access;
+    use tracer_core::engine::Session;
 
     /// A window's control port for a test: a thread that answers each line as the desktop does, on a session of its own, until
     /// the agent hangs up or `after` requests have been answered (the window closing).
@@ -160,7 +160,7 @@ pub(crate) mod tests {
         // A port nothing listens on: the first, which no program of a user's does.
         let gone = Entry { port: 1, token: "x".into() };
         assert!(Window::connect_to(&gone).err().is_some_and(|e| e.contains("no window answers")));
-        // Something that answers, and is no BIMCraft: a line that is no JSON.
+        // Something that answers, and is no Tracer BIM: a line that is no JSON.
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let other = Entry { port: listener.local_addr().unwrap().port(), token: "x".into() };
         std::thread::spawn(move || {
@@ -175,7 +175,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_bridge_file_names_the_window_and_a_port_that_is_not_its_own_is_refused() {
-        let dir = std::env::temp_dir().join(format!("bimcraft-cli-bridge-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tracer-cli-bridge-{}", std::process::id()));
         let file = dir.join(bridge::FILE);
         assert!(Window::connect_with(&file, None).err().is_some_and(|e| e.contains("no window has opened a control port")));
         let entry = stand_in(usize::MAX);

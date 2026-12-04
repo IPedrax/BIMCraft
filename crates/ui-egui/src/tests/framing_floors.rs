@@ -19,17 +19,17 @@ fn with_type() -> String {
     format!("{FLOOR}\ntype {{\"category\": \"framing\", \"name\": \"2x4 @ 406\"}}")
 }
 
-fn structural(h: &mut Harness<BimApp>, label: &str) {
+fn structural(h: &mut Harness<TracerApp>, label: &str) {
     press(h, "Structure");
     press(h, label);
 }
 
-fn select(h: &mut Harness<BimApp>, ids: &[Id]) {
+fn select(h: &mut Harness<TracerApp>, ids: &[Id]) {
     h.state_mut().selection = ids.to_vec();
     h.run();
 }
 
-fn framing_type(h: &Harness<BimApp>, name: &str) -> Value {
+fn framing_type(h: &Harness<TracerApp>, name: &str) -> Value {
     json!(h.state().session.model.types.framing.get(name))
 }
 
@@ -105,8 +105,8 @@ fn a_floors_framing_and_joist_direction_are_set_in_properties() {
     assert_eq!(h.state().session.history().len(), steps + 1);
     // Framed, its joists' direction: blank, square to its longest edge, until it's typed.
     assert_eq!(h.get_by_role_and_label(Role::TextInput, DIRECTION).value().unwrap_or_default(), "");
-    let way = |h: &Harness<BimApp>| match h.state().session.model.elements.get(floor) {
-        Some(Element::Floor(f)) => bimcraft_core::framing::floor::angle(f),
+    let way = |h: &Harness<TracerApp>| match h.state().session.model.elements.get(floor) {
+        Some(Element::Floor(f)) => tracer_core::framing::floor::angle(f),
         _ => f64::NAN,
     };
     assert!((way(&h) - 90.0).abs() < 1e-9, "the joists span the short way: {}", way(&h));
@@ -205,7 +205,7 @@ fn visibility_graphics_has_floors_framing_and_framing_lines() {
 fn floor_framing_speaks_portuguese_and_spanish_and_leaves_no_english() {
     use crate::lang::Lang;
     use egui_kittest::kittest::{By, NodeT};
-    let english = |h: &Harness<BimApp>, l: Lang| -> Vec<String> {
+    let english = |h: &Harness<TracerApp>, l: Lang| -> Vec<String> {
         h.query_all(By::new())
             .filter_map(|n| n.accesskit_node().label().or_else(|| n.accesskit_node().value()))
             .filter(|s| crate::lang::translated_in(l, s).is_some_and(|x| x != s))
@@ -245,14 +245,14 @@ fn floor_framing_speaks_portuguese_and_spanish_and_leaves_no_english() {
     }
 }
 
-/// What floor framing looks like in the window, for a person to look at: `BIMCRAFT_FRAMING_DUMP=<folder>` writes the Structure
+/// What floor framing looks like in the window, for a person to look at: `TRACER_FRAMING_DUMP=<folder>` writes the Structure
 /// tab with a framed floor selected, its Properties and its framing type's Type Properties, light and dark.
 #[test]
 fn floor_framing_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_FRAMING_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_FRAMING_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for (dark, look) in [(false, "light"), (true, "dark")] {
-        let save = |h: &mut Harness<BimApp>, name: &str| {
+        let save = |h: &mut Harness<TracerApp>, name: &str| {
             if dark {
                 h.ctx.set_theme(egui::Theme::Dark);
             }

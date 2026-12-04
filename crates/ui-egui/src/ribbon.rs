@@ -55,7 +55,7 @@ impl Seen {
 thread_local! {
     /// Whether the tools drawn now are a panel's list: rows of an icon and its name, not the ribbon's buttons.
     static LISTING: Cell<bool> = const { Cell::new(false) };
-    /// Whether the rows drawn now are BIMCraft's Tools palette, each panel's under its name ([`rows`]).
+    /// Whether the rows drawn now are Tracer BIM's Tools palette, each panel's under its name ([`rows`]).
     static IN_PALETTE: Cell<bool> = const { Cell::new(false) };
     /// Whether the tabs' Select panel is left out: the Tools palette draws it once, over the tabs it shows.
     static SKIP_SELECT: Cell<bool> = const { Cell::new(false) };
@@ -113,7 +113,7 @@ pub(crate) fn in_palette() -> bool {
     IN_PALETTE.with(Cell::get)
 }
 
-/// Draws a tab's panels, `add` drawing them, as rows down `ui`, each panel's under its name: BIMCraft's Tools palette, which
+/// Draws a tab's panels, `add` drawing them, as rows down `ui`, each panel's under its name: Tracer BIM's Tools palette, which
 /// shows as rows what the ribbon lays out as buttons. (After PR 194's tool palette, by PolyglotOpenstreetmap.)
 pub(crate) fn rows(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     LISTING.with(|l| l.set(true));
@@ -387,7 +387,7 @@ pub(crate) fn kept(ui: &mut Ui, title: &str, add: impl FnMut(&mut Ui)) {
 }
 
 /// A ribbon panel that makes room before the others when the tab is too wide, whatever its place: one whose last tools are
-/// greyed, not in BIMCraft yet (the family's Model Text and Level), which cost nothing to hand over to its list.
+/// greyed, not in Tracer BIM yet (the family's Model Text and Level), which cost nothing to hand over to its list.
 pub(crate) fn yielding(ui: &mut Ui, title: &str, add: impl FnMut(&mut Ui)) {
     YIELD.with(|k| k.set(true));
     panel(ui, title, add);

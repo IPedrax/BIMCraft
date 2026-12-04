@@ -8,7 +8,7 @@ use crate::autosave::{Notice, Worker, backup_path};
 use crate::engine::Session;
 
 fn dir() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bimcraft-recovery-test-{}", crate::ids::Guid::new()));
+    let dir = std::env::temp_dir().join(format!("tracer-recovery-test-{}", crate::ids::Guid::new()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -27,7 +27,7 @@ fn notice(worker: &mut Worker) -> Notice {
 #[test]
 fn autosave_and_recover_are_commands_and_preserve_the_project() {
     let dir = dir();
-    let project = dir.join("house.bimcraft");
+    let project = dir.join("house.tracer-old");
     let backup = backup_path(&project);
     assert_eq!(backup.parent(), project.parent());
     let mut s = Session::new();
@@ -58,7 +58,7 @@ fn autosave_and_recover_are_commands_and_preserve_the_project() {
 #[test]
 fn worker_keeps_a_consistent_snapshot_and_serializes_cleanup_after_writes() {
     let dir = dir();
-    let backup = backup_path(&dir.join("house.bimcraft"));
+    let backup = backup_path(&dir.join("house.tracer-old"));
     let mut worker = Worker::start(dir.join("temp"), || {}).unwrap();
     let mut s = Session::new();
     let snapshot = Arc::clone(&s.model);
@@ -113,7 +113,7 @@ fn startup_finds_orphaned_untitled_backups_but_skips_live_sessions() {
 
 #[test]
 fn a_killed_process_leaves_a_recoverable_snapshot_and_releases_its_lock() {
-    const CHILD: &str = "BIMCRAFT_AUTOSAVE_CRASH_TEST";
+    const CHILD: &str = "TRACER_AUTOSAVE_CRASH_TEST";
     if let Some(path) = std::env::var_os(CHILD) {
         let dir = std::path::PathBuf::from(path);
         let backup = backup_path(&dir.join("untitled"));

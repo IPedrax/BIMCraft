@@ -378,7 +378,7 @@ fn by_a_parameter_the_totals_split_and_still_add_up() {
 fn csv_and_xlsx_hold_the_rows_of_the_reply() {
     let mut s = Session::new();
     frame(&mut s);
-    let dir = std::env::temp_dir().join(format!("bimcraft-quantities-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-quantities-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let csv = dir.join("q.csv");
     run(&mut s, "quantities", json!({"path": csv}));
@@ -437,7 +437,7 @@ pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
 }
 
 /// What the quantities cost for each member at two sizes of the tower, as `crates/core/CLAUDE.md` asks (compare the cost per member,
-/// not the totals): `cargo test -p bimcraft-core quantities_cost -- --ignored --nocapture`.
+/// not the totals): `cargo test -p tracer-core quantities_cost -- --ignored --nocapture`.
 #[test]
 #[ignore = "a timing, run by hand"]
 fn quantities_cost_per_member_at_two_sizes() {

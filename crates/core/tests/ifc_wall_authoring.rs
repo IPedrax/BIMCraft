@@ -1,9 +1,9 @@
 //! Wall location and attachment intent survive the same save/open commands used by CLI and MCP clients.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::engine::Session;
-    use bimcraft_core::model::{Element, Guid, Location, Wall};
     use serde_json::json;
+    use tracer_core::engine::Session;
+    use tracer_core::model::{Element, Guid, Location, Wall};
 
     fn walls(s: &Session) -> Vec<(Guid, Wall)> {
         s.model
@@ -74,7 +74,7 @@ mod tests {
             assert!(actual.start.dist(wall.start) < 0.002 && actual.end.dist(wall.end) < 0.002, "drawn endpoints for {guid}: {actual:?}");
             assert!((actual.arc - wall.arc).abs() < 0.00001);
         }
-        assert_eq!(walls(&read), walls(&reopen(&mut read, "bimcraft")));
+        assert_eq!(walls(&read), walls(&reopen(&mut read, "tracer")));
     }
 
     #[test]
@@ -97,7 +97,7 @@ mod tests {
             assert_eq!(actual.location, wall.location, "location line");
             assert!(actual.start.dist(wall.start) < 0.002 && actual.end.dist(wall.end) < 0.002);
         }
-        assert_eq!(walls(&read), walls(&reopen(&mut read, "bimcraft")));
+        assert_eq!(walls(&read), walls(&reopen(&mut read, "tracer")));
     }
 
     #[test]
@@ -127,8 +127,8 @@ mod tests {
         let unattached = file.replace("'AttachTop'", "'OtherProperty'");
         let read = open_ifc(&unattached);
         assert_eq!(read.model.wall(guid).unwrap().attach_top, None);
-        // Without BIMCraft's metadata, the original generic roof inference remains available.
-        let generic = file.replace("'BIMCraft_Wall'", "'Other_Wall'");
+        // Without Tracer BIM's metadata, the original generic roof inference remains available.
+        let generic = file.replace("'Tracer BIM_Wall'", "'Other_Wall'");
         let read = open_ifc(&generic);
         assert_eq!(read.model.wall(guid).unwrap().attach_top, original.attach_top);
     }
@@ -139,7 +139,7 @@ mod tests {
         s.execute("wall", &json!({"points":[[0,0],[5000,0]],"location":"exterior-finish","height":2800})).unwrap();
         let (guid, _) = walls(&s).remove(0);
         let file = export(&mut s);
-        let generic = open_ifc(&file.replace("'BIMCraft_Wall'", "'Other_Wall'"));
+        let generic = open_ifc(&file.replace("'Tracer BIM_Wall'", "'Other_Wall'"));
         let expected = generic.model.wall(guid).unwrap();
         for value in ["IFCTEXT('future-location')", "IFCINTEGER(7)", "$"] {
             let read = open_ifc(&file.replace("IFCTEXT('exterior-finish')", value));
@@ -153,9 +153,9 @@ mod tests {
         let mut s = roof_wall();
         let (guid, original) = walls(&s).remove(0);
         let file = export(&mut s);
-        let target = bimcraft_core::ifc::compress(original.attach_top.unwrap().as_u128());
-        let level = bimcraft_core::ifc::compress(original.level.as_u128());
-        for value in ["invalid".to_string(), level, bimcraft_core::ifc::compress(123)] {
+        let target = tracer_core::ifc::compress(original.attach_top.unwrap().as_u128());
+        let level = tracer_core::ifc::compress(original.level.as_u128());
+        for value in ["invalid".to_string(), level, tracer_core::ifc::compress(123)] {
             let read = open_ifc(&file.replace(&format!("IFCIDENTIFIER('{target}')"), &format!("IFCIDENTIFIER('{value}')")));
             assert_eq!(read.model.wall(guid).unwrap().attach_top, None);
         }
@@ -168,7 +168,7 @@ mod tests {
             wall {"points":[[0,0],[5000,0]],"type":"Layered","location":"exterior-finish","height":2800}"#).unwrap();
         let (guid, _) = walls(&s).remove(0);
         let file = export(&mut s).replace(".AXIS2.,.NEGATIVE.", ".AXIS2.,.POSITIVE.");
-        let generic = open_ifc(&file.replace("'BIMCraft_Wall'", "'Other_Wall'"));
+        let generic = open_ifc(&file.replace("'Tracer BIM_Wall'", "'Other_Wall'"));
         let read = open_ifc(&file);
         let (actual, expected) = (read.model.wall(guid).unwrap(), generic.model.wall(guid).unwrap());
         assert_eq!((actual.start, actual.end, actual.location), (expected.start, expected.end, Location::Centre));
@@ -180,7 +180,7 @@ mod tests {
         let mut s = roof_wall();
         let (guid, expected) = walls(&s).remove(0);
         let file = export(&mut s);
-        let parsed = bimcraft_core::step::parse(file.as_bytes()).unwrap();
+        let parsed = tracer_core::step::parse(file.as_bytes()).unwrap();
         let wall = *parsed.entities.iter().find(|(_, e)| e.name == "IFCWALL").unwrap().0;
         let roof = *parsed.entities.iter().find(|(_, e)| e.name == "IFCROOF").unwrap().0;
         let mut next = parsed.entities.keys().max().unwrap() + 1;
@@ -194,14 +194,14 @@ mod tests {
             next += 1;
         }
         for (name, value) in
-            [("Location", "centre".to_string()), ("AttachTop", bimcraft_core::ifc::compress(expected.attach_top.unwrap().as_u128()))]
+            [("Location", "centre".to_string()), ("AttachTop", tracer_core::ifc::compress(expected.attach_top.unwrap().as_u128()))]
         {
             extra.push_str(&format!("#{next}=IFCPROPERTYSINGLEVALUE('{name}',$,IFCTEXT('{value}'),$);\n"));
             properties.push(format!("#{next}"));
             next += 1;
         }
         let set = next;
-        extra.push_str(&format!("#{set}=IFCPROPERTYSET('0AAAAAAAAAAAAAAAAAAAAA',$,'BIMCraft_Wall',$,({}));\n", properties.join(",")));
+        extra.push_str(&format!("#{set}=IFCPROPERTYSET('0AAAAAAAAAAAAAAAAAAAAA',$,'Tracer BIM_Wall',$,({}));\n", properties.join(",")));
         let mut targets: Vec<String> = (0..1024).map(|i| format!("#{}", 1_000_000 + i)).collect();
         targets.extend([format!("#{roof}"), format!("#{wall}")]);
         extra.push_str(&format!(
@@ -217,6 +217,6 @@ mod tests {
         assert_eq!((actual.start, actual.end), (expected.start, expected.end));
         assert_eq!(walls(&read).len(), 1);
         assert_eq!(read.execute("elements", &json!({"category":"wall"})).unwrap()["count"], 1);
-        assert_eq!(walls(&read), walls(&reopen(&mut read, "bimcraft")));
+        assert_eq!(walls(&read), walls(&reopen(&mut read, "tracer")));
     }
 }

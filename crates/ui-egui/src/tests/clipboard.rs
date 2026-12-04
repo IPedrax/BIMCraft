@@ -3,24 +3,24 @@
 
 use super::*;
 
-fn walls(h: &Harness<BimApp>) -> usize {
+fn walls(h: &Harness<TracerApp>) -> usize {
     ids(h, "wall").len()
 }
 
 /// Ctrl+C: what the window's system sends, and the text it put on the system clipboard.
-fn ctrl_c(h: &mut Harness<BimApp>) -> String {
+fn ctrl_c(h: &mut Harness<TracerApp>) -> String {
     h.event(Event::Copy);
     h.run();
     h.state().copied.clone().unwrap_or_default()
 }
 
-fn ctrl_v(h: &mut Harness<BimApp>, text: &str) {
+fn ctrl_v(h: &mut Harness<TracerApp>, text: &str) {
     h.event(Event::Paste(text.into()));
     h.run();
 }
 
 /// What the window put on the system clipboard this frame, if anything.
-fn copied_text(h: &Harness<BimApp>) -> Option<String> {
+fn copied_text(h: &Harness<TracerApp>) -> Option<String> {
     h.output().platform_output.commands.iter().find_map(|c| match c {
         egui::OutputCommand::CopyText(text) => Some(text.clone()),
         _ => None,
@@ -28,7 +28,7 @@ fn copied_text(h: &Harness<BimApp>) -> Option<String> {
 }
 
 /// An error in the status box, from Ctrl+C with nothing selected: the box's message.
-fn an_error(h: &mut Harness<BimApp>) -> String {
+fn an_error(h: &mut Harness<TracerApp>) -> String {
     h.event(Event::Copy);
     h.run();
     let message = h.state().status.text.clone();
@@ -39,7 +39,7 @@ fn an_error(h: &mut Harness<BimApp>) -> String {
 }
 
 /// Select all of a label's text with the mouse, as a person does before Ctrl+C.
-fn select_label_text(h: &mut Harness<BimApp>, text: &str) {
+fn select_label_text(h: &mut Harness<TracerApp>, text: &str) {
     let rect = h.get_by_label(text).rect();
     let a = rect.left_center() + vec2(1.0, 0.0);
     let b = rect.right_center() - vec2(1.0, 0.0);
@@ -47,7 +47,7 @@ fn select_label_text(h: &mut Harness<BimApp>, text: &str) {
 }
 
 /// The status box's own Copy button: the Copy inside the view's bottom-right corner.
-fn status_copy_button(h: &Harness<BimApp>) -> egui::Rect {
+fn status_copy_button(h: &Harness<TracerApp>) -> egui::Rect {
     let view = h.state().view_rect;
     h.get_all_by_label("Copy")
         .map(|n| n.rect())
@@ -96,7 +96,7 @@ fn after_the_error_text_is_deselected_ctrl_c_copies_the_model_again() {
     click(&mut h, P2(4000.0, 3000.0));
     click(&mut h, P2(4000.0, 0.0));
     let copied = ctrl_c(&mut h);
-    assert!(bimcraft_core::clipboard::is_clipboard(&copied), "the model's clipboard text");
+    assert!(tracer_core::clipboard::is_clipboard(&copied), "the model's clipboard text");
     assert!(!h.state().status.error, "{}", h.state().status.text);
     assert_eq!(walls(&h), 4);
 }
@@ -145,7 +145,7 @@ fn ctrl_v_still_pastes_the_model_while_the_error_text_is_selected() {
     let mut h = app(BOX);
     click(&mut h, P2(4000.0, 0.0));
     let text = ctrl_c(&mut h);
-    assert!(bimcraft_core::clipboard::is_clipboard(&text));
+    assert!(tracer_core::clipboard::is_clipboard(&text));
     let message = "Something went wrong".to_string();
     h.state_mut().status = crate::Status { text: message.clone(), error: true };
     h.run();
@@ -166,7 +166,7 @@ fn the_ribbons_copy_still_copies_the_model_while_the_error_text_is_selected() {
     h.state_mut().act(Action::CopyToClipboard);
     h.step();
     let copied = h.state().copied.clone().unwrap_or_default();
-    assert!(bimcraft_core::clipboard::is_clipboard(&copied), "the explicit command copies the model, not the text");
+    assert!(tracer_core::clipboard::is_clipboard(&copied), "the explicit command copies the model, not the text");
     assert_ne!(copied, message);
     assert_eq!(h.state().selection.len(), 1);
 }
@@ -177,7 +177,7 @@ fn ctrl_c_then_ctrl_v_pastes_what_is_selected_where_it_is_clicked() {
     click(&mut h, P2(4000.0, 0.0));
     assert_eq!(h.state().selection.len(), 1);
     let text = ctrl_c(&mut h);
-    assert!(bimcraft_core::clipboard::is_clipboard(&text), "the system clipboard has the core's text");
+    assert!(tracer_core::clipboard::is_clipboard(&text), "the system clipboard has the core's text");
     ctrl_v(&mut h, &text);
     assert_eq!(h.state().tool, Tool::Paste, "the copy follows the cursor");
     assert_eq!(walls(&h), 4);
@@ -216,7 +216,7 @@ fn what_another_window_copied_is_pasted_here() {
 }
 
 #[test]
-fn ctrl_v_with_nothing_of_bimcrafts_on_the_system_clipboard_pastes_this_windows_copy() {
+fn ctrl_v_with_nothing_of_tracers_on_the_system_clipboard_pastes_this_windows_copy() {
     let mut h = app(BOX);
     click(&mut h, P2(4000.0, 0.0));
     ctrl_c(&mut h);
@@ -252,7 +252,7 @@ fn the_right_click_menu_copies_and_pastes_as_the_keys_do() {
     h.state_mut().act(Action::CopyToClipboard);
     h.run();
     let text = h.state().copied.clone().unwrap_or_default();
-    assert!(bimcraft_core::clipboard::is_clipboard(&text));
+    assert!(tracer_core::clipboard::is_clipboard(&text));
     h.state_mut().act(Action::Paste);
     h.run();
     // The system clipboard's answer to the menu's request.
@@ -263,10 +263,10 @@ fn the_right_click_menu_copies_and_pastes_as_the_keys_do() {
 }
 
 /// What the Clipboard panel and a paste following the cursor look like, for a person to look at:
-/// `BIMCRAFT_CLIPBOARD_DUMP=<folder>` writes the Paste menu open and the copy of a room's walls under the cursor, light and dark.
+/// `TRACER_CLIPBOARD_DUMP=<folder>` writes the Paste menu open and the copy of a room's walls under the cursor, light and dark.
 #[test]
 fn clipboard_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_CLIPBOARD_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_CLIPBOARD_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for (dark, look) in [(false, "light"), (true, "dark")] {
         let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}"));
@@ -326,7 +326,7 @@ fn the_clipboard_panels_list_is_as_narrow_as_a_list_and_stays_in_the_window() {
 }
 
 /// The box's south wall copied, and the default 3D view open.
-fn copied_into_3d(h: &mut Harness<BimApp>) -> String {
+fn copied_into_3d(h: &mut Harness<TracerApp>) -> String {
     click(h, P2(4000.0, 0.0));
     let text = ctrl_c(h);
     press(h, "Default 3D View");
@@ -395,7 +395,7 @@ fn aligned_to_picked_level_lights_the_level_under_the_cursor() {
     assert!(h.state().prompt().contains("level line"), "{}", h.state().prompt());
     let levels: Vec<Id> = ids(&h, "level");
     let rect = h.state().view_rect;
-    let lit = |h: &Harness<BimApp>| h.state().cut.tints.iter().map(|(id, _)| *id).find(|id| levels.contains(id));
+    let lit = |h: &Harness<TracerApp>| h.state().cut.tints.iter().map(|(id, _)| *id).find(|id| levels.contains(id));
     let mut found = None;
     let x = rect.center().x;
     let mut y = rect.top() + 4.0;
@@ -420,9 +420,9 @@ fn a_familys_copy_on_the_system_clipboard_isnt_pasted_as_the_projects_older_one(
     click(&mut h, P2(4000.0, 0.0));
     ctrl_c(&mut h);
     // A family's copy made since, in this window or another: the project's paste refuses it, saying where it goes.
-    let source = bimcraft_core::family::clipboard::Source { family: "Box".into(), copy: Guid::new() };
-    let clip = bimcraft_core::family::clipboard::Clip::default();
-    let text = bimcraft_core::family::clipboard::text(&source, bimcraft_core::family::clipboard::Copied::Elements(&clip)).unwrap();
+    let source = tracer_core::family::clipboard::Source { family: "Box".into(), copy: Guid::new() };
+    let clip = tracer_core::family::clipboard::Clip::default();
+    let text = tracer_core::family::clipboard::text(&source, tracer_core::family::clipboard::Copied::Elements(&clip)).unwrap();
     ctrl_v(&mut h, &text);
     assert_ne!(h.state().tool, Tool::Paste, "nothing follows the cursor");
     assert!(h.state().status.error && h.state().status.text.contains("family's copy"), "{}", h.state().status.text);

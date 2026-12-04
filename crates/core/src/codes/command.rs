@@ -87,7 +87,7 @@ pub fn in_force_layered(codes: &Codes, d: Discipline, name: &str) -> Result<Vec<
         return Ok(vec![base]);
     }
     let of_key = |at: &str, key: &str| at == key || at.starts_with(&format!("{key}."));
-    // Each amendment is named after the code and the layer it keeps, never a name the project or BIMCraft has.
+    // Each amendment is named after the code and the layer it keeps, never a name the project or Tracer BIM has.
     let mut taken: Vec<String> = codes.own.iter().filter(|k| k.discipline == d).map(|k| k.code.to_lowercase()).collect();
     taken.push(base.name.to_lowercase());
     let mut out = Vec::new();
@@ -127,7 +127,7 @@ pub fn in_force_layered(codes: &Codes, d: Discipline, name: &str) -> Result<Vec<
 }
 
 /// A name for the amendment that keeps layer `layer` of the code called `base`: `<base> · <layer>`, the base's part cut to
-/// fit, numbered past any name `taken` or BIMCraft's, so it never stands for another code.
+/// fit, numbered past any name `taken` or Tracer BIM's, so it never stands for another code.
 pub(super) fn amendment_name(base: &str, layer: &str, taken: &[String]) -> Option<String> {
     for n in 1..1000 {
         let tail = if n == 1 { format!(" · {layer}") } else { format!(" · {layer} ({n})") };
@@ -364,7 +364,7 @@ pub(crate) fn building_code(s: &mut Session, p: &Value) -> R {
         .filter(|(key, _)| d == Discipline::Electrical && crate::electrical::SECTIONS.contains(&key.as_str()))
         .flat_map(|(key, rules)| rules.iter().filter(|(_, v)| v.is_null()).map(|(k, _)| (key.clone(), k.clone())))
         .collect();
-    // The rules changed in an amendment are its own: one of BIMCraft's becomes the project's copy of it.
+    // The rules changed in an amendment are its own: one of Tracer BIM's becomes the project's copy of it.
     if let Some(target) = &amend {
         let held: Vec<String> = next.layers(d).iter().skip(1).map(|k| k.code.clone()).collect();
         if !held.contains(target) {
@@ -444,7 +444,7 @@ pub(crate) fn building_code(s: &mut Session, p: &Value) -> R {
         } else {
             Vec::new()
         };
-        // The project's copy of one of BIMCraft's: the library's is there again, and still chosen.
+        // The project's copy of one of Tracer BIM's: the library's is there again, and still chosen.
         let held = held && next.library_of(d, name).is_none();
         // A utility's or a country's method is no rule of the project's own: it would be laid over whatever code holds the
         // section then, and answer as that one. The project chooses another code first.
@@ -520,7 +520,7 @@ fn full(left: Vec<String>) -> Result<(), String> {
 type Patches = Vec<(String, Map<String, Value>)>;
 
 /// `patches` laid into amendment `target` of discipline `d`, or `reset` taken out of it: a rule set to null leaves it, so the
-/// layers under it give it again. One of BIMCraft's is copied as the project's own first, under its name; a reset of the
+/// layers under it give it again. One of Tracer BIM's is copied as the project's own first, under its name; a reset of the
 /// whole of such a copy takes the copy away, and of a section gives it the library's section back.
 fn amend_rules(next: &mut Codes, d: Discipline, target: &str, reset: Option<Option<String>>, patches: Patches) -> Result<(), String> {
     let library = next.library_of(d, target);
@@ -628,7 +628,7 @@ fn amend_rules(next: &mut Codes, d: Discipline, target: &str, reset: Option<Opti
             }
         }
         let own = &mut next.own[i];
-        // A number of BIMCraft's copy that is changed is no longer its document's: said so where it is.
+        // A number of Tracer BIM's copy that is changed is no longer its document's: said so where it is.
         for k in &set {
             let at = format!("{key}.{k}");
             if library.is_some_and(|lib| lib.section(&key).and_then(|o| o.get(k)) != section.get(k)) {
@@ -755,7 +755,7 @@ pub(crate) fn building_code_import(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("{path}: larger than building codes' file ({} MB)", super::MAX_XML >> 20)));
     }
     let text = std::fs::read_to_string(&path).map_err(|e| bad(c, format!("{path}: {e}")))?;
-    // A file named after a code BIMCraft has (one exported as it was) comes in under another name.
+    // A file named after a code Tracer BIM has (one exported as it was) comes in under another name.
     let renamed = string(c, p, "name")?;
     let (read, left_out) = super::read_xml(&text, renamed.as_deref()).map_err(|e| bad(c, format!("{path}: {e}")))?;
     let mut next = (*s.model.codes).clone();

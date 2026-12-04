@@ -7,7 +7,7 @@
 //! colour (the scene's sRGB colour, in linear light as glTF takes it), blended where the scene sees through it, and double
 //! sided, since the scene draws both sides of everything. Textures, edges, levels and point clouds are not written.
 //!
-//! BIMCraft is z up in millimetres and glTF y up in metres: a point `(x, y, z)` mm is written at `(x, z, -y)` thousandths, a
+//! Tracer BIM is z up in millimetres and glTF y up in metres: a point `(x, y, z)` mm is written at `(x, z, -y)` thousandths, a
 //! turn about the east axis and not a mirror, so winding and handedness are kept. A .glb is a 12-byte header, a JSON chunk and a
 //! binary chunk, each 4-byte aligned; nothing here needs a glTF library.
 
@@ -223,8 +223,8 @@ impl File {
         let document = json!({
             "asset": {
                 "version": "2.0",
-                "generator": concat!("BIMCraft ", env!("CARGO_PKG_VERSION")),
-                "extras": {"units": "metres", "up": "+Y, BIMCraft's +Z", "source": "the default 3D view"},
+                "generator": concat!("Tracer BIM ", env!("CARGO_PKG_VERSION")),
+                "extras": {"units": "metres", "up": "+Y, Tracer BIM's +Z", "source": "the default 3D view"},
             },
             "scene": 0,
             "scenes": [{"nodes": (0..self.nodes.len()).collect::<Vec<_>>()}],
@@ -501,7 +501,7 @@ mod tests {
     #[test]
     fn saving_as_glb_writes_the_file_through_the_command() {
         let (mut s, _) = boxes(&[(4000.0, 2000.0, 3000.0)]);
-        let dir = std::env::temp_dir().join(format!("bimcraft-gltf-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tracer-gltf-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("scene.GLB");
         let r = s.execute("save", &json!({"path": path})).unwrap();

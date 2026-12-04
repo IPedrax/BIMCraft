@@ -1,6 +1,6 @@
-"""BIMCraft from Python: what a PyAddin script imports.
+"""Tracer BIM from Python: what a PyAddin script imports.
 
-    import bimcraft as bc
+    import tracer as bc
 
     def main(level: bc.Level, spacing: bc.Length = 1200, tag: bool = True):
         \"\"\"Place a column every `spacing` along each selected wall.
@@ -11,7 +11,7 @@
             ...
         return "done"
 
-Every BIMCraft command is a function: `bc.wall(points=[[0, 0], [4000, 0]])` runs `wall`, and `bc.execute("wall", {...})`
+Every Tracer BIM command is a function: `bc.wall(points=[[0, 0], [4000, 0]])` runs `wall`, and `bc.execute("wall", {...})`
 does the same. Lengths are millimetres. A command that fails raises `bc.CommandError`, and what the script did before it
 stays done; `with bc.batch():` sends the commands inside it together, all or nothing.
 
@@ -48,7 +48,7 @@ class Selection(list):
 
 class _Selected:
     def __repr__(self):
-        return "bimcraft.SELECTION"
+        return "tracer.SELECTION"
 
 
 SELECTION = _Selected()
@@ -84,7 +84,7 @@ _select = None
 
 def _send(message):
     if _proto is None:
-        raise RuntimeError("bimcraft talks to the app only in a script the app runs (PyAddins > Player)")
+        raise RuntimeError("tracer talks to the app only in a script the app runs (PyAddins > Player)")
     _proto.write((json.dumps(message, ensure_ascii=True) + "\n").encode("ascii"))
     _proto.flush()
 
@@ -104,7 +104,7 @@ _batch = None
 
 
 def execute(command, params=None, **more):
-    """Run a BIMCraft command: `execute("wall", {"points": [[0, 0], [4000, 0]]})`, or with keywords."""
+    """Run a Tracer BIM command: `execute("wall", {"points": [[0, 0], [4000, 0]]})`, or with keywords."""
     p = dict(params or {})
     p.update(more)
     if _batch is not None:
@@ -114,7 +114,7 @@ def execute(command, params=None, **more):
 
 
 def script(text, atomic=False):
-    """Run a BIMCraft script, one `command {json}` a line; `atomic`: all or nothing. Its results, a line each."""
+    """Run a Tracer BIM script, one `command {json}` a line; `atomic`: all or nothing. Its results, a line each."""
     return _ask({"op": "script", "text": text, "atomic": bool(atomic)})
 
 
@@ -189,7 +189,7 @@ _OURS = {"Length": "length", "Level": "level", "Selection": "selection"}
 
 
 def _name_of(node):
-    """`bc.Length`, `bimcraft.Length` or `Length` all name `Length`."""
+    """`bc.Length`, `tracer.Length` or `Length` all name `Length`."""
     if isinstance(node, ast.Name):
         return node.id
     if isinstance(node, ast.Attribute):
@@ -354,7 +354,7 @@ def _run(path):
             source = f.read()
         sys.path.insert(0, os.path.dirname(os.path.abspath(path)))
         code = compile(source, path, "exec")
-        scope = {"__name__": "__bimcraft__", "__file__": path, "__builtins__": __builtins__}
+        scope = {"__name__": "__tracer__", "__file__": path, "__builtins__": __builtins__}
         exec(code, scope)
         result = None
         main = scope.get("main")
@@ -396,14 +396,14 @@ def _main(argv):
         sys.stdout.write(json.dumps(out, ensure_ascii=True) + "\n")
         return 0
     if len(argv) == 3 and argv[1] == "run":
-        # A script's `import bimcraft` is this module, not a second copy of it.
-        sys.modules["bimcraft"] = sys.modules[__name__]
+        # A script's `import tracer` is this module, not a second copy of it.
+        sys.modules["tracer"] = sys.modules[__name__]
         _run(argv[2])
         return 0
     if len(argv) == 2 and argv[1] == "version":
         sys.stdout.write("%d.%d.%d\n" % sys.version_info[:3])
         return 0
-    sys.stderr.write("usage: bimcraft.py describe|run SCRIPT\n")
+    sys.stderr.write("usage: tracer.py describe|run SCRIPT\n")
     return 2
 
 

@@ -63,7 +63,7 @@ The triangulation is the floor shape editor's (`triangulation::constrained`), no
   axes turned by the same angle from the same origin: a paving meets itself at a fold, and turns as the plan's pattern does.
 - **Schedules**: category `toposolid`: Name, Level, Area, Volume, Thickness.
 - **IFC**: an `IfcSlab` with `.BASESLAB.`, a closed faceted Brep, in the level's storey, with `Qto_SlabBaseQuantities`.
-- **File**: `FORMAT` 21, the next release's (0.12 writes and reads 20, and would answer a toposolid with a serde error rather than "saved by a newer BIMCraft").
+- **File**: `FORMAT` 21, the next release's (0.12 writes and reads 20, and would answer a toposolid with a serde error rather than "saved by a newer Tracer BIM").
 - **Visibility/Graphics and Object Styles**: the `toposolid` category.
 
 ## Not yet

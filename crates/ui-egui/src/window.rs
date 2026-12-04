@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use egui::{Context, Vec2, ViewportCommand, vec2};
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::settings::Window;
 
 /// The least a window can be, in points.
@@ -40,7 +40,7 @@ pub(crate) struct Tracker {
     fitting: Option<(Vec2, u32)>,
 }
 
-impl BimApp {
+impl TracerApp {
     /// Once a frame: a window too big for its screen is made smaller (once) and centred, and how the window is left is noted for
     /// the settings.
     pub(crate) fn watch_window(&mut self, ctx: &Context) {

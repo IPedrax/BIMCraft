@@ -13,28 +13,28 @@ fn with_type() -> String {
 }
 
 /// The framing type's Type Properties, from the button beside the wall's Framing in Properties.
-fn edit_framing_type(h: &mut Harness<BimApp>) {
+fn edit_framing_type(h: &mut Harness<TracerApp>) {
     h.get_by_label("Edit Framing Type").scroll_to_me();
     h.run();
     press(h, "Edit Framing Type");
 }
 
 /// Structure > `label`.
-fn structural(h: &mut Harness<BimApp>, label: &str) {
+fn structural(h: &mut Harness<TracerApp>, label: &str) {
     press(h, "Structure");
     press(h, label);
 }
 
-fn select(h: &mut Harness<BimApp>, ids: &[Id]) {
+fn select(h: &mut Harness<TracerApp>, ids: &[Id]) {
     h.state_mut().selection = ids.to_vec();
     h.run();
 }
 
-fn framing(h: &Harness<BimApp>, id: Id) -> Value {
+fn framing(h: &Harness<TracerApp>, id: Id) -> Value {
     field(h, id, "framing")
 }
 
-fn framing_type(h: &Harness<BimApp>, name: &str) -> Value {
+fn framing_type(h: &Harness<TracerApp>, name: &str) -> Value {
     json!(h.state().session.model.types.framing.get(name))
 }
 
@@ -204,8 +204,8 @@ fn framing_members_are_a_schedule_category_and_framing_a_walls_subcategory() {
 }
 
 #[test]
-fn the_tools_palette_has_frame_in_bimcrafts_own_profile() {
-    let mut h = bimcraft(STUDS);
+fn the_tools_palette_has_frame_in_tracers_own_profile() {
+    let mut h = tracer(STUDS);
     let walls = ids(&h, "wall");
     select(&mut h, &walls[..1]);
     let structure = h.get_all_by_label("Structure").map(|n| n.rect()).find(|r| r.left() < 60.0).unwrap();
@@ -233,7 +233,7 @@ fn find_has_frame_and_remove_framing() {
 fn framing_speaks_portuguese_and_spanish_and_leaves_no_english() {
     use crate::lang::Lang;
     use egui_kittest::kittest::{By, NodeT};
-    let english = |h: &Harness<BimApp>, l: Lang| -> Vec<String> {
+    let english = |h: &Harness<TracerApp>, l: Lang| -> Vec<String> {
         h.query_all(By::new())
             .filter_map(|n| n.accesskit_node().label().or_else(|| n.accesskit_node().value()))
             .filter(|s| crate::lang::translated_in(l, s).is_some_and(|x| x != s))
@@ -265,14 +265,14 @@ fn framing_speaks_portuguese_and_spanish_and_leaves_no_english() {
     }
 }
 
-/// What framing looks like in the window, for a person to look at: `BIMCRAFT_FRAMING_DUMP=<folder>` writes the Structure tab with
+/// What framing looks like in the window, for a person to look at: `TRACER_FRAMING_DUMP=<folder>` writes the Structure tab with
 /// the Framing panel, a framed wall's Properties and its framing type's Type Properties, light and dark, and the Tools palette.
 #[test]
 fn framing_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_FRAMING_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_FRAMING_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for (dark, look) in [(false, "light"), (true, "dark")] {
-        let save = |h: &mut Harness<BimApp>, name: &str| {
+        let save = |h: &mut Harness<TracerApp>, name: &str| {
             if dark {
                 h.ctx.set_theme(egui::Theme::Dark);
             }
@@ -291,7 +291,7 @@ fn framing_screenshots() {
         save(&mut h, "properties");
         edit_framing_type(&mut h);
         save(&mut h, "typeprops");
-        let mut h = bimcraft(&with_type());
+        let mut h = tracer(&with_type());
         let structure = h.get_all_by_label("Structure").map(|n| n.rect()).find(|r| r.left() < 60.0).unwrap();
         click_at(&mut h, structure.center());
         save(&mut h, "tools");

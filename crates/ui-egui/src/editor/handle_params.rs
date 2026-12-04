@@ -20,12 +20,12 @@
 use super::document::Draft;
 use super::sketch::reader;
 use super::*;
-use bimcraft_core::family::constraints::Edit;
-use bimcraft_core::family::handles::{self as hs, Held};
-use bimcraft_core::family::sketch::{FormCurve, FormLine};
-use bimcraft_core::family::{Form, Kind, Val};
-use bimcraft_core::geom::P2;
-use bimcraft_core::ids::Guid;
+use tracer_core::family::constraints::Edit;
+use tracer_core::family::handles::{self as hs, Held};
+use tracer_core::family::sketch::{FormCurve, FormLine};
+use tracer_core::family::{Form, Kind, Val};
+use tracer_core::geom::P2;
+use tracer_core::ids::Guid;
 
 /// What a handle's drag moves: a side of the profile (its line, the way out in the plane's axes), or the End (true) or the Start.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -86,7 +86,7 @@ pub(crate) struct ParamDrag {
 /// The parameters `formulas` read, as `f` lists them: each formula parsed (`family::names`), so a name is matched whole, never
 /// inside another name or a function's (`a` isn't read by `abs(b)`). A formula that doesn't parse names none.
 fn named(f: &Family, formulas: &[&str]) -> Vec<String> {
-    let read: Vec<String> = formulas.iter().filter_map(|text| bimcraft_core::family::names(text).ok()).flatten().collect();
+    let read: Vec<String> = formulas.iter().filter_map(|text| tracer_core::family::names(text).ok()).flatten().collect();
     f.parameters.iter().filter(|p| !p.name.is_empty() && read.contains(&p.name)).map(|p| p.name.clone()).collect()
 }
 
@@ -239,7 +239,7 @@ impl FamilyEditor {
                 (held, Vec::new())
             }
             Target::End(end) => {
-                let extent = if end { bimcraft_core::family::Extent::End } else { bimcraft_core::family::Extent::Start };
+                let extent = if end { tracer_core::family::Extent::End } else { tracer_core::family::Extent::Start };
                 let held = if form.guid.is_nil() { None } else { drawn.end_held(form.guid, extent) };
                 let e = if end { &form.to } else { &form.from };
                 if held.is_none() && matches!(e, Expr::Number(_)) {

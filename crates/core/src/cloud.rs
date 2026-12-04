@@ -55,10 +55,10 @@ impl Format {
             "xyz" | "txt" => Ok(Format::Xyz),
             "ply" => Ok(Format::Ply),
             "las" => Ok(Format::Las),
-            "laz" => Err("LAZ is compressed LAS, which BIMCraft doesn't read: decompress it to LAS first (laszip or PDAL)".into()),
+            "laz" => Err("LAZ is compressed LAS, which Tracer BIM doesn't read: decompress it to LAS first (laszip or PDAL)".into()),
             "e57" => Ok(Format::E57),
             "rcp" | "rcs" => Err("ReCap's RCP and RCS are closed formats: export the scan from ReCap as E57, LAS or PTS".into()),
-            _ => Err(format!("a .{ext} file isn't a point cloud BIMCraft reads: PTS, XYZ, PLY, LAS or E57")),
+            _ => Err(format!("a .{ext} file isn't a point cloud Tracer BIM reads: PTS, XYZ, PLY, LAS or E57")),
         }
     }
 }
@@ -692,7 +692,7 @@ fn text(bytes: &[u8], pts: bool, f: &mut impl FnMut(Raw) -> Result<(), String>) 
         for (k, w) in words.iter().take(7).enumerate() {
             let x: f64 = w.parse().map_err(|_| format!("line {n}: {w} isn't a number"))?;
             if !x.is_finite() {
-                return Err(format!("line {n}: {w} isn't a number BIMCraft can place"));
+                return Err(format!("line {n}: {w} isn't a number Tracer BIM can place"));
             }
             v[k] = x;
         }
@@ -890,9 +890,9 @@ fn ply(bytes: &[u8], f: &mut impl FnMut(Raw) -> Result<(), String>) -> Result<()
         Some(big) => {
             let mut skip = 0_usize;
             for e in before {
-                let stride = e
-                    .stride()
-                    .ok_or_else(|| format!("its {} elements, before its vertices, hold a list, which BIMCraft can't step over", e.name))?;
+                let stride = e.stride().ok_or_else(|| {
+                    format!("its {} elements, before its vertices, hold a list, which Tracer BIM can't step over", e.name)
+                })?;
                 skip = e.count.checked_mul(stride).and_then(|b| b.checked_add(skip)).ok_or("it's cut short")?;
             }
             let stride = vertex.stride().unwrap_or(0);
@@ -940,7 +940,7 @@ fn las(bytes: &[u8], f: &mut impl FnMut(Raw) -> Result<(), String>) -> Result<()
     }
     let (major, minor) = (u8_at(24)?, u8_at(25)?);
     if major != 1 || minor > 4 {
-        return Err(format!("it's LAS {major}.{minor}; BIMCraft reads 1.0 to 1.4"));
+        return Err(format!("it's LAS {major}.{minor}; Tracer BIM reads 1.0 to 1.4"));
     }
     let header = usize::from(u16_at(94)?);
     if header < 227 || header > bytes.len() {

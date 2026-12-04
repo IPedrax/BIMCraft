@@ -8,8 +8,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
-use bimcraft_core::bridge::Access;
-use bimcraft_core::engine::Session;
+use tracer_core::bridge::Access;
+use tracer_core::engine::Session;
 
 use crate::attach::{self, Attached, Attachment};
 use crate::net::Net;
@@ -129,7 +129,7 @@ impl Chat {
         let dir = match &self.stage {
             Some(dir) => Ok(dir.path().to_path_buf()),
             None => tempfile::Builder::new()
-                .prefix("bimcraft-assistant-")
+                .prefix("tracer-assistant-")
                 .tempdir()
                 .map(|d| (d.path().to_path_buf(), self.stage = Some(d)).0)
                 .map_err(|e| format!("could not make a temporary folder for the file: {e}")),

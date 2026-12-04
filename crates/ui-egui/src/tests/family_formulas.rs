@@ -7,15 +7,15 @@ use egui_kittest::kittest::NodeT;
 const CABINET: &str = r#"family {"name": "Cabinet", "category": "generic", "parameters": [{"name": "Width", "value": 1000}, {"name": "Height", "formula": "Width / 2"}, {"name": "Show Top", "kind": "yesno", "group": "visibility", "value": true}], "types": {"A": {}, "B": {"Width": 600, "Show Top": false}}, "forms": [{"profile": [[0, 0], ["Width", 0], ["Width", 500], [0, 500]], "to": "Height"}, {"profile": [[2000, 0], [3000, 0], [3000, 500], [2000, 500]], "to": 600, "visible": "Show Top"}]}
 component {"family": "Cabinet", "type": "A", "at": [2000, 2000]}"#;
 
-fn disabled(h: &Harness<BimApp>, label: &str) -> bool {
+fn disabled(h: &Harness<TracerApp>, label: &str) -> bool {
     h.get_by_label(label).accesskit_node().is_disabled()
 }
 
-fn value(h: &Harness<BimApp>, label: &str) -> Option<String> {
+fn value(h: &Harness<TracerApp>, label: &str) -> Option<String> {
     h.get_by_label(label).accesskit_node().value().map(|v| v.to_string())
 }
 
-fn ticked(h: &Harness<BimApp>, label: &str) -> bool {
+fn ticked(h: &Harness<TracerApp>, label: &str) -> bool {
     h.get_by_label(label).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
 }
 
@@ -59,7 +59,7 @@ fn a_forms_visible_tied_to_a_yes_no_parameter_through_equals_greys_its_tick() {
     assert!(ticked(&h, "Visible"));
     let equals = "Associate Family Parameter: Visible";
     // Properties scrolls: the row is brought into view before its "=" is pressed.
-    let press_equals = |h: &mut Harness<BimApp>| {
+    let press_equals = |h: &mut Harness<TracerApp>| {
         h.get_by_label(equals).scroll_to_me();
         h.run();
         press(h, equals);
@@ -81,8 +81,8 @@ fn a_forms_visible_tied_to_a_yes_no_parameter_through_equals_greys_its_tick() {
     assert!(disabled(&h, "Visible") && ticked(&h, "Visible"));
     press(&mut h, "Load into Project");
     let f = &h.state().session.model.families["Cabinet"];
-    assert_eq!(f.forms[1].visible, Some(bimcraft_core::family::Expr::Formula("Show Top".into())));
+    assert_eq!(f.forms[1].visible, Some(tracer_core::family::Expr::Formula("Show Top".into())));
     // Each type's tick: B's is clear, so the family worked out for B leaves the top out.
     let values = h.state().session.model.families["Cabinet"].values("B", &Default::default()).unwrap();
-    assert_eq!(values.get("Show Top"), Some(&bimcraft_core::family::Val::Number(0.0)));
+    assert_eq!(values.get("Show Top"), Some(&tracer_core::family::Val::Number(0.0)));
 }

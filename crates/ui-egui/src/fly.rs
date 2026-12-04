@@ -8,15 +8,15 @@
 //! and the mouse's own motion turns the view. The camera is the core's (`Camera::flown`); a camera view writes where it was
 //! left back to its camera once fly mode ends, not at every pause, so a flight is one step to undo.
 
-use bimcraft_core::model::{Element, ViewCamera};
-use bimcraft_core::view3d::{Camera, P3};
-use bimcraft_i18n::msg;
 use egui::{Align2, Context, Frame, Key, Margin, Rect, RichText, Vec2, ViewportCommand, pos2, vec2};
 use serde_json::json;
+use tracer_core::model::{Element, ViewCamera};
+use tracer_core::view3d::{Camera, P3};
+use tracer_i18n::msg;
 
 use crate::lang::t;
 use crate::style::pal;
-use crate::{BimApp, Sheet, Status};
+use crate::{Sheet, Status, TracerApp};
 
 /// How far the view turns for a point the mouse moves, degrees.
 const LOOK_DEGREES: f64 = 0.15;
@@ -108,7 +108,7 @@ pub(crate) fn step(cam: Camera, fly: Fly, keys: Keys, look: Vec2, seconds: f64) 
 
 /// The words over the view while it flies, at the top of `rect`, the speed it flies at in `speed`.
 pub(crate) fn banner(ctx: &Context, rect: Rect, speed: &str) {
-    // Below the view's tabs, which float over its top in BIMCraft's profile (as the streamed note keeps clear of them).
+    // Below the view's tabs, which float over its top in Tracer BIM's profile (as the streamed note keeps clear of them).
     let at = pos2(rect.center().x, rect.top() + 48.0);
     egui::Area::new(egui::Id::new("fly-mode-banner"))
         .order(egui::Order::Foreground)
@@ -135,7 +135,7 @@ pub(crate) fn banner(ctx: &Context, rect: Rect, speed: &str) {
         });
 }
 
-impl BimApp {
+impl TracerApp {
     /// Fly Mode (FY, the wing): flies the 3D view, or stops. Elsewhere than the 3D view, says it is the 3D view's.
     pub(crate) fn toggle_fly(&mut self) {
         if self.orbit.fly.is_some() {
@@ -149,7 +149,7 @@ impl BimApp {
         }
         // A parallel view has no eye: it is seen in perspective first, as Revit's walk is.
         let parallel = match self.active_3d().and_then(|id| self.session.model.elements.get(id)) {
-            Some(bimcraft_core::model::Element::View3D(v)) => v.lens().is_none(),
+            Some(tracer_core::model::Element::View3D(v)) => v.lens().is_none(),
             _ => true,
         };
         if parallel {
@@ -219,7 +219,7 @@ impl BimApp {
 }
 
 /// A speed as the banner shows it: metres a second, or feet in a project in feet and inches.
-pub(crate) fn speed_text(units: bimcraft_core::units::Units, speed: f64) -> String {
+pub(crate) fn speed_text(units: tracer_core::units::Units, speed: f64) -> String {
     match units.imperial() {
         true => crate::lang::tf("{} ft/s", &[&format!("{:.1}", speed / 304.8)]),
         false => crate::lang::tf("{} m/s", &[&format!("{:.1}", speed / 1000.0)]),

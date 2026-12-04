@@ -1,11 +1,11 @@
 //! What rooms' own floors and ceilings cost on the benchmark tower: a wall moved with and without them, every room's made
-//! at once, and an edit that bounds nothing. `cargo run --release -p bimcraft-core --example room_finishes [storeys] [centre|finish]`.
+//! at once, and an edit that bounds nothing. `cargo run --release -p tracer-core --example room_finishes [storeys] [centre|finish]`.
 
 use std::time::Instant;
 
-use bimcraft_core::engine::Session;
-use bimcraft_core::model::Element;
 use serde_json::json;
+use tracer_core::engine::Session;
+use tracer_core::model::Element;
 
 fn main() -> Result<(), String> {
     let storeys: u32 = std::env::args().nth(1).map_or(Ok(10), |s| s.parse().map_err(|e| format!("storeys: {e}")))?;

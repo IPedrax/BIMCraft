@@ -1,19 +1,19 @@
-//! Project templates: the `.bimt` files New starts a project from. A template is read and let go (the core's `open` of a `.bimt`),
+//! Project templates: the `.tracert` files New starts a project from. A template is read and let go (the core's `open` of a `.tracert`),
 //! so what it holds comes in as a new, unsaved project, and Save asks where to put it. The templates New lists are kept in a file
 //! of their own in the user's configuration folder, beside the recent files, in the order Settings > Templates gives them; New
 //! shows the first [`MAX_SHOWN`].
 
 use std::path::{Path, PathBuf};
 
-use bimcraft_core::files;
-use bimcraft_i18n::msg;
 use egui::{Button, Context, Id as UiId, Layout, RichText, ScrollArea, Ui, vec2};
 use serde_json::{Value, json};
+use tracer_core::files;
+use tracer_i18n::msg;
 
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
-use crate::{BimApp, Pending, Status};
+use crate::{Pending, Status, TracerApp};
 
 /// How many templates New lists. More are kept, and Settings > Templates moves one up to list it.
 pub const MAX_SHOWN: usize = 10;
@@ -130,7 +130,7 @@ enum Choice {
     Cancel,
 }
 
-impl BimApp {
+impl TracerApp {
     /// Keep the templates in the file at `path`, starting from what it holds. Until the app is told where, it keeps none: a window
     /// made in a test never reads or writes the user's own.
     pub fn keep_templates_in(&mut self, path: PathBuf) {
@@ -178,9 +178,9 @@ impl BimApp {
         self.open_project_file(path, true)
     }
 
-    /// Save As > Template…: the project as a `.bimt`, listed from then on. The project keeps its own file.
+    /// Save As > Template…: the project as a `.tracert`, listed from then on. The project keeps its own file.
     pub(crate) fn save_as_template(&mut self, ctx: &Context) {
-        self.ask_path(ctx, msg!("BIMCraft template"), &[files::TEMPLATE], |app, p| {
+        self.ask_path(ctx, msg!("Tracer BIM template"), &[files::TEMPLATE], |app, p| {
             app.save_to(&p);
         });
     }
@@ -241,7 +241,7 @@ impl BimApp {
             Choice::Template(path) => self.guard(Pending::Template(path), ctx),
             Choice::Empty => self.guard(Pending::New, ctx),
             Choice::Browse => {
-                let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft template"), &[files::TEMPLATE]);
+                let dialog = rfd::AsyncFileDialog::new().add_filter(t("Tracer BIM template"), &[files::TEMPLATE]);
                 let later = ctx.clone();
                 self.ask_file(ctx, dialog, false, move |app, path| app.guard(Pending::Template(path), &later));
             }
@@ -254,7 +254,7 @@ impl BimApp {
         crate::settings::heading(ui, msg!("Project Templates"));
         ui.label(
             RichText::new(tf(
-                "New lists the first {} of these; move one up to list it. A template is a .bimt file: Save As > Template… makes one.",
+                "New lists the first {} of these; move one up to list it. A template is a .tracert file: Save As > Template… makes one.",
                 &[&MAX_SHOWN.to_string()],
             ))
             .color(pal().muted),
@@ -287,7 +287,7 @@ impl BimApp {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             if ui.button(t("Add…")).clicked() {
-                let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft template"), &[files::TEMPLATE]);
+                let dialog = rfd::AsyncFileDialog::new().add_filter(t("Tracer BIM template"), &[files::TEMPLATE]);
                 self.ask_file(ctx, dialog, false, |app, path| {
                     if app.templates.add(&path) {
                         app.template_picked = Some(app.templates.paths().len().saturating_sub(1));
@@ -330,37 +330,37 @@ mod tests {
     #[test]
     fn a_template_picked_comes_first_once_and_one_added_goes_last() {
         let mut list = Templates::default();
-        assert!(list.add(Path::new("/t/a.bimt")) && list.add(Path::new("/t/b.bimt")));
-        assert!(!list.add(Path::new("/t/a.bimt")), "once");
-        assert!(list.pick(Path::new("/t/c.bimt")));
-        assert_eq!(list.paths(), [abs("/t/c.bimt"), abs("/t/a.bimt"), abs("/t/b.bimt")]);
+        assert!(list.add(Path::new("/t/a.tracert")) && list.add(Path::new("/t/b.tracert")));
+        assert!(!list.add(Path::new("/t/a.tracert")), "once");
+        assert!(list.pick(Path::new("/t/c.tracert")));
+        assert_eq!(list.paths(), [abs("/t/c.tracert"), abs("/t/a.tracert"), abs("/t/b.tracert")]);
         // A template already listed stays where it was put.
-        assert!(!list.pick(Path::new("/t/b.bimt")));
-        assert_eq!(list.paths()[2], abs("/t/b.bimt"));
+        assert!(!list.pick(Path::new("/t/b.tracert")));
+        assert_eq!(list.paths()[2], abs("/t/b.tracert"));
         assert!(list.shift(2, true));
-        assert_eq!(list.paths(), [abs("/t/c.bimt"), abs("/t/b.bimt"), abs("/t/a.bimt")]);
+        assert_eq!(list.paths(), [abs("/t/c.tracert"), abs("/t/b.tracert"), abs("/t/a.tracert")]);
         assert!(list.shift(0, false));
-        assert_eq!(list.paths(), [abs("/t/b.bimt"), abs("/t/c.bimt"), abs("/t/a.bimt")]);
+        assert_eq!(list.paths(), [abs("/t/b.tracert"), abs("/t/c.tracert"), abs("/t/a.tracert")]);
         assert!(!list.shift(0, true) && !list.shift(2, false) && !list.shift(7, true), "no further than the ends");
-        list.remove(Path::new("/t/c.bimt"));
-        assert_eq!(list.paths(), [abs("/t/b.bimt"), abs("/t/a.bimt")]);
+        list.remove(Path::new("/t/c.tracert"));
+        assert_eq!(list.paths(), [abs("/t/b.tracert"), abs("/t/a.tracert")]);
     }
 
     #[test]
     fn new_lists_the_first_ten_and_more_are_kept() {
         let mut list = Templates::default();
         for n in 0..MAX_SHOWN + 2 {
-            list.add(Path::new(&format!("/t/t{n}.bimt")));
+            list.add(Path::new(&format!("/t/t{n}.tracert")));
         }
         assert_eq!(list.paths().len(), MAX_SHOWN + 2);
         assert_eq!(list.shown().len(), MAX_SHOWN);
-        assert_eq!(list.shown()[0], abs("/t/t0.bimt"));
+        assert_eq!(list.shown()[0], abs("/t/t0.tracert"));
         for n in 0..MAX_KEPT {
-            list.add(Path::new(&format!("/u/u{n}.bimt")));
+            list.add(Path::new(&format!("/u/u{n}.tracert")));
         }
         assert_eq!(list.paths().len(), MAX_KEPT, "kept to so many");
-        list.pick(Path::new("/v/new.bimt"));
-        assert_eq!((list.paths().len(), list.paths()[0].clone()), (MAX_KEPT, abs("/v/new.bimt")), "a pick still comes in first");
+        list.pick(Path::new("/v/new.tracert"));
+        assert_eq!((list.paths().len(), list.paths()[0].clone()), (MAX_KEPT, abs("/v/new.tracert")), "a pick still comes in first");
     }
 
     #[test]
@@ -369,17 +369,17 @@ mod tests {
         let file = beside(&dir.path().join("favorites.json"));
         assert_eq!(file, dir.path().join("templates.json"));
         let mut list = Templates::default();
-        for p in ["/t/b.bimt", "/t/a.bimt", "/s/a.bimt"] {
+        for p in ["/t/b.tracert", "/t/a.tracert", "/s/a.tracert"] {
             list.add(Path::new(p));
         }
         list.save(&file).unwrap();
         let read = Templates::load(&file);
         assert_eq!(read, list);
-        assert_eq!(read.labels(), ["b.bimt", "a.bimt (t)", "a.bimt (s)"]);
+        assert_eq!(read.labels(), ["b.tracert", "a.tracert (t)", "a.tracert (s)"]);
         std::fs::write(&file, b"{ not json").unwrap();
         assert!(Templates::load(&file).paths().is_empty());
-        std::fs::write(&file, r#"{"files": ["", 7, "/t/a.bimt", "/t/a.bimt"]}"#).unwrap();
-        assert_eq!(Templates::load(&file).paths(), [abs("/t/a.bimt")], "odd entries and repeats are dropped");
+        std::fs::write(&file, r#"{"files": ["", 7, "/t/a.tracert", "/t/a.tracert"]}"#).unwrap();
+        assert_eq!(Templates::load(&file).paths(), [abs("/t/a.tracert")], "odd entries and repeats are dropped");
         std::fs::write(&file, vec![b' '; MAX_FILE as usize + 1]).unwrap();
         assert!(Templates::load(&file).paths().is_empty(), "too large to be ours");
         assert!(Templates::load(&dir.path().join("missing.json")).paths().is_empty());

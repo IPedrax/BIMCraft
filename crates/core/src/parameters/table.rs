@@ -1,4 +1,4 @@
-//! Parameter definitions as files: tables (`.xlsx`, `.csv`), a dictionary (`.bimparams`), and Revit's shared parameter files
+//! Parameter definitions as files: tables (`.xlsx`, `.csv`), a dictionary (`.tracerparams`), and Revit's shared parameter files
 //! (`.txt`), which are read and never written. Their layout is the one Autodesk's Revit API documentation gives under
 //! "Definition File": tab-separated blocks, each headed by a `*` line naming its columns. Columns are found by those names,
 //! so one this reader doesn't know is passed over. Every file is hostile: sizes are capped, and a row that can't be read is
@@ -354,7 +354,7 @@ pub fn read_dictionary(text: &str) -> Result<Read, String> {
     let v: Value = serde_json::from_str(text).map_err(|e| format!("it isn't a dictionary: {e}"))?;
     let format = v.get("format").and_then(Value::as_u64).ok_or("it isn't a dictionary: it has no `format`")?;
     if format > u64::from(DICTIONARY_FORMAT) {
-        return Err(format!("it is a dictionary of format {format}, newer than this BIMCraft's {DICTIONARY_FORMAT}: update BIMCraft"));
+        return Err(format!("it is a dictionary of format {format}, newer than this Tracer BIM's {DICTIONARY_FORMAT}: update Tracer BIM"));
     }
     let name =
         v.get("name").and_then(Value::as_str).map(clip).filter(|n| !n.is_empty()).ok_or("it isn't a dictionary: it has no `name`")?;

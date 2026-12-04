@@ -1,7 +1,7 @@
 //! Persistent render work must include every geometry dependency in its identity.
-use bimcraft_core::engine::Session;
-use bimcraft_core::model::Element;
-use bimcraft_core::render::{self, SectionWork};
+use tracer_core::engine::Session;
+use tracer_core::model::Element;
+use tracer_core::render::{self, SectionWork};
 
 #[test]
 fn section_work_refreshes_after_a_type_edit_without_any_element_mutation() {
@@ -68,9 +68,9 @@ section {"start":[-2000,-2000],"end":[2000,-2000]}"#,
 
 #[test]
 fn section_framing_refreshes_after_cad_data_changes_without_element_edits() {
-    use bimcraft_core::cad::{Cad, Colors};
-    use bimcraft_core::geom::P2;
-    use bimcraft_core::model::CadImport;
+    use tracer_core::cad::{Cad, Colors};
+    use tracer_core::geom::P2;
+    use tracer_core::model::CadImport;
     let cad = |span| {
         Cad::new(
             "Envelope probe",
@@ -107,9 +107,9 @@ fn section_framing_refreshes_after_cad_data_changes_without_element_edits() {
 
 #[test]
 fn section_framing_refreshes_after_cloud_data_changes_without_element_edits() {
-    use bimcraft_core::cloud::{Cloud, Scan};
-    use bimcraft_core::geom::P2;
-    use bimcraft_core::model::PointCloud;
+    use tracer_core::cloud::{Cloud, Scan};
+    use tracer_core::geom::P2;
+    use tracer_core::model::PointCloud;
     let cloud = |span| {
         Cloud::new("Envelope probe", Scan { origin: [0.0; 3], points: vec![[0.0; 3], [span, 1000.0, 0.0]], colours: None, read: 2 })
             .unwrap()
@@ -132,7 +132,7 @@ fn section_framing_refreshes_after_cloud_data_changes_without_element_edits() {
 
 #[test]
 fn definition_snapshots_share_until_edited_and_keep_the_existing_file_shape() {
-    let model = bimcraft_core::model::Model::new("Shared definitions");
+    let model = tracer_core::model::Model::new("Shared definitions");
     let mut edited = model.clone();
     assert!(model.types.same_allocation(&edited.types));
     assert!(model.materials.same_allocation(&edited.materials));
@@ -147,7 +147,7 @@ fn definition_snapshots_share_until_edited_and_keep_the_existing_file_shape() {
     assert_eq!(serde_json::to_value(&model.materials).unwrap(), serde_json::to_value(&*model.materials).unwrap());
     assert_eq!(serde_json::to_value(&model.families).unwrap(), serde_json::to_value(&*model.families).unwrap());
     let text = model.to_json().unwrap();
-    let loaded = bimcraft_core::model::Model::from_json(&text).unwrap();
+    let loaded = tracer_core::model::Model::from_json(&text).unwrap();
     loaded.check().unwrap();
     assert_eq!(text, loaded.to_json().unwrap());
 }

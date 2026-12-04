@@ -7,29 +7,29 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Weak};
 
-use bimcraft_core::alignment::{AlignmentAxis, AlignmentResult};
-use bimcraft_core::geom::{self, P2, micron};
-use bimcraft_core::model::{
-    Clearance, Column, Component, DEFAULT_HEIGHT, DimKind, Dimension, Element, Extrusion, Face, Floor, Id, Landing, Line, MAX_COORD, Mass,
-    Model, Ramp, Reference, Roof, Section, Spot, Stair, TOL, Tag, Wall,
-};
-use bimcraft_core::render::{self, Drawing, Prim, Rgb, View};
-use bimcraft_core::snap::{self, Found, Kind, Reach, Snaps};
-use bimcraft_core::view3d::shape_snap_plan;
-use bimcraft_core::walls::{self, Axis};
-use bimcraft_core::{floor_outline_faces, opening_of, roof_footprint};
 use egui::{
     Align, Align2, Color32, ColorImage, Event, FontId, Key, Layout, Mesh, Modifiers, Painter, PointerButton, Pos2, Rect, Response, Sense,
     Shape, Stroke, StrokeKind, TextEdit, TextureHandle, TextureId, TextureOptions, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
 };
 use serde_json::{Value, json};
+use tracer_core::alignment::{AlignmentAxis, AlignmentResult};
+use tracer_core::geom::{self, P2, micron};
+use tracer_core::model::{
+    Clearance, Column, Component, DEFAULT_HEIGHT, DimKind, Dimension, Element, Extrusion, Face, Floor, Id, Landing, Line, MAX_COORD, Mass,
+    Model, Ramp, Reference, Roof, Section, Spot, Stair, TOL, Tag, Wall,
+};
+use tracer_core::render::{self, Drawing, Prim, Rgb, View};
+use tracer_core::snap::{self, Found, Kind, Reach, Snaps};
+use tracer_core::view3d::shape_snap_plan;
+use tracer_core::walls::{self, Axis};
+use tracer_core::{floor_outline_faces, opening_of, roof_footprint};
 
 use crate::draw;
 use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::properties::number;
 use crate::style::{GuideInk, GuideStyle, canvas_pal, guide_ink, pal};
-use crate::{BimApp, Sheet, Status, Tool, icon_button, top_params};
+use crate::{Sheet, Status, Tool, TracerApp, icon_button, top_params};
 
 /// How near the cursor an element is picked, in px.
 pub(crate) const PICK: f32 = 6.0;
@@ -236,7 +236,7 @@ impl PlanCache {
             self.outlines = Some((Arc::downgrade(model), HashMap::new()));
         }
         let known = &mut self.outlines.get_or_insert_with(Default::default).1;
-        let rooms = bimcraft_core::rooms::Rooms::new(model);
+        let rooms = tracer_core::rooms::Rooms::new(model);
         for id in ids {
             if !known.contains_key(id)
                 && let Some(Element::Room(r)) = model.elements.get(*id)
@@ -328,7 +328,7 @@ struct AlignmentCache {
     next_id: Id,
     len: usize,
     at: usize,
-    service: bimcraft_core::alignment::AlignmentGuideService,
+    service: tracer_core::alignment::AlignmentGuideService,
 }
 
 pub struct Canvas {
@@ -367,9 +367,9 @@ pub struct Canvas {
     grip: Option<(Id, bool)>,
     /// A part of the selected section or elevation being dragged in plan: the view, the part (its line, an end, its far
     /// clip) and the model point it was taken at.
-    view_grip: Option<(Id, bimcraft_core::elevation::Part, P2)>,
+    view_grip: Option<(Id, tracer_core::elevation::Part, P2)>,
     /// A selected stair's grip being dragged: the stair, and which.
-    pub(crate) stair_grip: Option<(Id, bimcraft_core::stairs::Grip)>,
+    pub(crate) stair_grip: Option<(Id, tracer_core::stairs::Grip)>,
     /// A part of the selected stair picked on its own (a flight, a landing): the stair, and which part
     /// (`stairs::stair_parts`).
     pub(crate) stair_part: Option<(Id, usize)>,
@@ -405,7 +405,7 @@ pub struct Canvas {
     /// The elements the plan's picking found under the pointer this frame: what `Q` may mark.
     pub(crate) under_cursor: Vec<Id>,
     /// The wall face or centre line the chain started on: its direction and its collinear extension are passive guides.
-    pub(crate) start_edge: Option<bimcraft_core::alignment::GuideSource>,
+    pub(crate) start_edge: Option<tracer_core::alignment::GuideSource>,
     /// The frame's time, for the dwell.
     pub(crate) now: Cell<f64>,
     /// The guide the last frame held, so leaving it takes 12 px, not 8.
@@ -978,7 +978,7 @@ fn letter(rings: &[Vec<(f32, f32)>]) -> Triangles {
     if let Some(t) = KEPT.with(|k| k.borrow().get(&key).cloned()) {
         return t;
     }
-    let t: Triangles = std::sync::Arc::new(bimcraft_core::text::triangles(rings));
+    let t: Triangles = std::sync::Arc::new(tracer_core::text::triangles(rings));
     KEPT.with(|k| {
         let mut k = k.borrow_mut();
         if k.len() > 50_000 {
@@ -1031,8 +1031,8 @@ const GREYED: f32 = 0.72;
 /// cross at its origin.
 fn group_frames(p: &Painter, m: &Model, d: &Shown, lit: &[Id], hovered: usize) {
     for (i, id) in lit.iter().enumerate() {
-        let Some(inst) = m.elements.get(*id).and_then(bimcraft_core::groups::instance) else { continue };
-        let members: HashSet<Id> = bimcraft_core::groups::members(m, *id).into_iter().collect();
+        let Some(inst) = m.elements.get(*id).and_then(tracer_core::groups::instance) else { continue };
+        let members: HashSet<Id> = tracer_core::groups::members(m, *id).into_iter().collect();
         let mut lo = Pos2::new(f32::INFINITY, f32::INFINITY);
         let mut hi = Pos2::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
         let mut take = |q: &(f32, f32)| {
@@ -1096,7 +1096,7 @@ const PASTE_GHOSTS: usize = 400;
 
 /// What Paste from Clipboard would put down with its middle at `at`, in the plan of frame `to`: each element drawn as the
 /// clipboard's project draws it, moved there; or, for a large clipboard, the box round it.
-fn paste_ghost(p: &Painter, origin: Pos2, v: &View, ps: &crate::clipboard::Pasting, to: &bimcraft_core::clipboard::Frame, at: P2) {
+fn paste_ghost(p: &Painter, origin: Pos2, v: &View, ps: &crate::clipboard::Pasting, to: &tracer_core::clipboard::Frame, at: P2) {
     let c = &ps.clip;
     let Some([lo, hi]) = c.extent_in(to) else { return };
     let delta = at - (lo + hi) * 0.5;
@@ -1146,7 +1146,7 @@ fn selection_box(p: &Painter, at: Pos2, align: Align2, text: &str) {
 
 /// What the guides at a point say: the one inference, or the two that cross there, so a point both
 /// of them lock says which two.
-pub(crate) fn alignment_tag(alignments: &[bimcraft_core::alignment::AlignmentResult]) -> String {
+pub(crate) fn alignment_tag(alignments: &[tracer_core::alignment::AlignmentResult]) -> String {
     match alignments {
         [] => String::new(),
         [one] => t(one.axis.name()).to_string(),
@@ -1335,7 +1335,7 @@ pub(crate) fn alignment_shapes(
 pub(crate) const CLASSIC_GUIDE: Color32 = Color32::from_rgb(255, 0, 255);
 pub(crate) const CLASSIC_ANCHOR: Color32 = Color32::from_rgb(0, 160, 255);
 
-impl BimApp {
+impl TracerApp {
     /// The view's name in the bottom left corner of the canvas `rect`, over the view control bar where that floats over the corner.
     fn corner_name(&self, ctx: &egui::Context, p: &Painter, rect: Rect, name: &str) {
         let galley = p.layout_no_wrap(name.to_string(), FontId::proportional(12.0), pal().text);
@@ -1388,7 +1388,7 @@ fn padlock(p: &Painter, at: Pos2, locked: bool, ink: Color32) {
 /// before it (or the wall's start) to the middle of the opening, and from there to the next face (or the wall's end)
 /// (`Model::opening_span`), each as where its number goes, its text, and its length in mm. None on a curved wall, and for
 /// a span too short to draw.
-pub(crate) fn opening_dimensions(p: &Painter, m: &Model, v: &View, o: &bimcraft_core::model::Opening) -> Vec<(Pos2, String, f64)> {
+pub(crate) fn opening_dimensions(p: &Painter, m: &Model, v: &View, o: &tracer_core::model::Opening) -> Vec<(Pos2, String, f64)> {
     let (Some(w), Some((start, end))) = (m.wall(o.host).filter(|w| w.arc == 0.0), m.opening_span(o)) else { return Vec::new() };
     let axis = Axis::of(w);
     let (origin, c) = (p.clip_rect().min, axis.at(o.offset, 0.0));
@@ -1537,7 +1537,7 @@ fn nearest_line(m: &Model, id: Id, p: P2) -> Option<(P2, P2)> {
 /// The same candidate for hover and a click: a model edge/axis, or, on the second pick,
 /// a model pattern line when it is closer than the element's boundary.
 fn alignment_line(m: &Model, key: Id, id: Id, at: P2, reach: f64, pattern: bool) -> Option<(Line, bool)> {
-    let edge = bimcraft_core::align::nearest(m, id, at).filter(|(_, d)| *d <= reach);
+    let edge = tracer_core::align::nearest(m, id, at).filter(|(_, d)| *d <= reach);
     let fill = pattern.then(|| render::pattern_line_at(m, key, id, at, reach)).flatten();
     match (edge, fill) {
         (Some((_, distance)), Some(fill)) if geom::dist_to_segment(at, fill.0, fill.1) + 1e-6 < distance => Some((fill, true)),
@@ -1794,7 +1794,7 @@ pub(crate) fn click_modifiers(ui: &Ui) -> Modifiers {
     })
 }
 
-impl BimApp {
+impl TracerApp {
     /// Where `response` was clicked this frame: a press and release a few points apart, as egui has
     /// it. A press that travels further before the button comes up is no click to egui (a drag if
     /// the frames let it be, which Modify moves or boxes with); it is a click where it began for
@@ -1812,7 +1812,7 @@ impl BimApp {
     }
 
     /// A drag has begun on `id`: it is selected, and the selection it replaces is kept for
-    /// [`BimApp::finish_drag`].
+    /// [`TracerApp::finish_drag`].
     pub(crate) fn grab(&mut self, id: Id) {
         self.canvas.prior = None;
         if !self.selection.contains(&id) {
@@ -1882,8 +1882,8 @@ impl BimApp {
         v: &View,
         cursor: P2,
         from: &[P2],
-    ) -> Vec<bimcraft_core::alignment::AlignmentResult> {
-        use bimcraft_core::alignment::{AlignmentConfig, AlignmentGuideService};
+    ) -> Vec<tracer_core::alignment::AlignmentResult> {
+        use tracer_core::alignment::{AlignmentConfig, AlignmentGuideService};
         let snaps = self.snaps_now();
         if !snaps.alignment_guides {
             return Vec::new();
@@ -2362,7 +2362,7 @@ impl BimApp {
             && let [id] = self.selection.as_slice()
             && let Some(Element::Ramp(r)) = model.elements.get(*id)
         {
-            let n = bimcraft_core::ramps::pieces(&model, r).len();
+            let n = tracer_core::ramps::pieces(&model, r).len();
             if n > 1 {
                 let next = match c.ramp_part {
                     Some((held, i)) if held == *id => (i + 1) % n,
@@ -2485,7 +2485,7 @@ impl BimApp {
                 // Search all candidates: a non-alignable annotation must not hide a model edge.
                 Tool::Align(Some(_)) if sketching => None,
                 Tool::Align(reference) => d.pick_all(q, PICK).into_iter().find(|id| {
-                    (reference.is_none() || !bimcraft_core::link::is_linked(*id))
+                    (reference.is_none() || !tracer_core::link::is_linked(*id))
                         && alignment_line(&model, key, *id, view.mm(q), near, reference.is_some()).is_some()
                 }),
                 Tool::Mirror { draw: false, .. } => d.pick(q, PICK).filter(|id| !model.reference_lines(*id).is_empty()),
@@ -2500,15 +2500,15 @@ impl BimApp {
                     .into_iter()
                     .find(|id| reference_for(&model, DimKind::Angular, refs.first(), *id, view.mm(q), near).is_some()),
                 Tool::Round(kind, picked) if picked.is_empty() => {
-                    d.pick_all(q, PICK).into_iter().find(|id| bimcraft_core::dims::round_at(&model, *id, view.mm(q), *kind).is_some())
+                    d.pick_all(q, PICK).into_iter().find(|id| tracer_core::dims::round_at(&model, *id, view.mm(q), *kind).is_some())
                 }
                 // An arc length's points, on its arc.
                 Tool::Round(DimKind::ArcLength, picked) => picked.first().and_then(|arc| {
-                    d.pick_all(q, PICK).into_iter().find(|id| bimcraft_core::dims::arc_point(&model, arc, *id, view.mm(q), near).is_some())
+                    d.pick_all(q, PICK).into_iter().find(|id| tracer_core::dims::arc_point(&model, arc, *id, view.mm(q), near).is_some())
                 }),
                 // What an elevation would look at: a straight wall, a line, a slab's edge, the project's or a link's.
                 Tool::Elevation => {
-                    d.pick_all(q, PICK).into_iter().find(|id| bimcraft_core::elevation::reference(&model, *id, view.mm(q)).is_some())
+                    d.pick_all(q, PICK).into_iter().find(|id| tracer_core::elevation::reference(&model, *id, view.mm(q)).is_some())
                 }
                 // What a spot elevation would read.
                 Tool::Spot => model.spot_host(level, view.mm(q)),
@@ -2521,7 +2521,7 @@ impl BimApp {
                 Tool::Acquire => d
                     .pick_all(q, PICK)
                     .into_iter()
-                    .find(|id| bimcraft_core::link::is_linked(*id) || matches!(model.elements.get(id), Some(Element::CadImport(_)))),
+                    .find(|id| tracer_core::link::is_linked(*id) || matches!(model.elements.get(id), Some(Element::CadImport(_)))),
                 // What a spot coordinate's elevation would read.
                 Tool::SpotCoordinate(None) => model.spot_host(level, view.mm(q)),
                 Tool::Attach => {
@@ -2770,7 +2770,7 @@ impl BimApp {
         // The floor or roof being shaped is drawn as it is, not in the selection's colour: edit mode's marks are what's lit.
         let shaped = self.shaping();
         // A group selected lights its members; a curtain wall selected stays as it is drawn, for the part Tab picks to be seen.
-        let mut marked: Vec<Id> = crate::curtain::tinted_selection(&model, &bimcraft_core::groups::with_members(&model, &self.selection))
+        let mut marked: Vec<Id> = crate::curtain::tinted_selection(&model, &tracer_core::groups::with_members(&model, &self.selection))
             .into_iter()
             .filter(|id| Some(*id) != shaped)
             .collect();
@@ -2810,8 +2810,8 @@ impl BimApp {
             grey_outside(&p, rect, place, &d, &keep, &marked, painted_hover, self.thin);
         }
         // A group under the pointer (a click takes it, Tab steps into it) has no lines of its own: its members light instead.
-        if let Some(g) = painted_hover.filter(|g| model.elements.get(*g).and_then(bimcraft_core::groups::instance).is_some()) {
-            let members: HashSet<Id> = bimcraft_core::groups::members(&model, g).into_iter().filter(|id| !marked.contains(id)).collect();
+        if let Some(g) = painted_hover.filter(|g| model.elements.get(*g).and_then(tracer_core::groups::instance).is_some()) {
+            let members: HashSet<Id> = tracer_core::groups::members(&model, g).into_iter().filter(|id| !marked.contains(id)).collect();
             paint_hovered(&p, place, &d, &members, self.thin);
         }
         // The guides' marks and the dwell ring are aids over the plan, not part of it: the retained plan is painted
@@ -2841,7 +2841,7 @@ impl BimApp {
         // A curtain wall selected shows by its outline, and the part Tab has picked, and the one it would go to, on it.
         if self.curtain_part.is_none() {
             for w in self.selection.iter().filter_map(|id| model.wall(*id).filter(|_| crate::curtain::is_curtain(&model, *id))) {
-                let ring = bimcraft_core::curtain::outline_on_plan(&model, w).iter().map(|q| pos(rect.min, view.px(*q))).collect();
+                let ring = tracer_core::curtain::outline_on_plan(&model, w).iter().map(|q| pos(rect.min, view.px(*q))).collect();
                 crate::curtain::mark_wall(&p, ring);
             }
         }
@@ -2851,7 +2851,7 @@ impl BimApp {
         self.curtain_part_aim(under_cursor);
         let plan_mark = |p: &egui::Painter, id: Id, at, picked: bool| {
             let l = self.curtain_laid.of(&model, id);
-            if let Some(ring) = model.wall(id).and_then(|w| bimcraft_core::curtain::plan_ring(&l, &model, w, at)) {
+            if let Some(ring) = model.wall(id).and_then(|w| tracer_core::curtain::plan_ring(&l, &model, w, at)) {
                 crate::curtain::mark_part(p, ring.iter().map(|q| pos(rect.min, view.px(*q))).collect(), picked);
             }
         };
@@ -2866,17 +2866,17 @@ impl BimApp {
         // The Curtain Grid tool: where the cursor would place a line.
         if let Tool::CurtainGrid { wall, way } = self.tool {
             let aim = self.canvas.cursor.zip(model.wall(wall)).and_then(|(q, w)| {
-                let (along, off) = bimcraft_core::walls::Axis::of(w).project(q);
-                let (ext, int) = bimcraft_core::walls::faces(&model, w);
+                let (along, off) = tracer_core::walls::Axis::of(w).project(q);
+                let (ext, int) = tracer_core::walls::faces(&model, w);
                 let reach = f64::from(PICK) / view.scale;
-                let near = off >= int - reach && off <= ext + reach && way == bimcraft_core::curtain::GridWay::Vertical;
+                let near = off >= int - reach && off <= ext + reach && way == tracer_core::curtain::GridWay::Vertical;
                 near.then_some((along, 0.0))
             });
             self.curtain_hover = crate::curtain::grid_aim(&model, &self.tool, aim);
             if let Some((id, at, _)) = self.curtain_grid_hover()
                 && let Some(w) = model.wall(id)
             {
-                let ends = bimcraft_core::curtain::line_on_plan(&model, w, at).map(|q| pos(rect.min, view.px(q)));
+                let ends = tracer_core::curtain::line_on_plan(&model, w, at).map(|q| pos(rect.min, view.px(q)));
                 p.line_segment(ends, Stroke::new(2.0, pal().accent));
             }
         }
@@ -2943,9 +2943,9 @@ impl BimApp {
                 // An elevation dragged alone: its mark as it will stand, turned round past the line it looks at.
                 let turned = match self.selection.as_slice() {
                     &[id] => match model.elements.get(id) {
-                        Some(Element::Elevation(e)) => bimcraft_core::elevation::dragged(e, true, bimcraft_core::elevation::Part::Mark, by)
-                            .ok()
-                            .map(Element::Elevation),
+                        Some(Element::Elevation(e)) => {
+                            tracer_core::elevation::dragged(e, true, tracer_core::elevation::Part::Mark, by).ok().map(Element::Elevation)
+                        }
                         _ => None,
                     },
                     _ => None,
@@ -2997,7 +2997,7 @@ impl BimApp {
         if let Some((id, i)) = self.canvas.ramp_part
             && self.selection.as_slice() == [id]
             && let Some(Element::Ramp(r)) = model.elements.get(id)
-            && let Some(piece) = bimcraft_core::ramps::pieces(&model, r).get(i)
+            && let Some(piece) = tracer_core::ramps::pieces(&model, r).get(i)
         {
             let ring: Vec<Pos2> = piece.ring.iter().map(|q| pos(rect.min, view.px(*q))).collect();
             ui.painter_at(rect).add(Shape::closed_line(ring, Stroke::new(3.0, pal().accent)));
@@ -3165,7 +3165,7 @@ impl BimApp {
         let at = |p: P2| pos(rect.min, view.px(p - offset));
         let to_parent = |q: (f32, f32)| view.mm(q) + offset;
         let k = render::annotation(&m, current, *view);
-        let r = (4.0 * bimcraft_core::sheet::DENSITY as f32) * k;
+        let r = (4.0 * tracer_core::sheet::DENSITY as f32) * k;
         let mark_at = |mark: Option<P2>, region: [P2; 2]| -> Pos2 {
             match mark {
                 Some(p) => at(p),
@@ -3400,7 +3400,7 @@ impl BimApp {
         let Some(Element::Door(o) | Element::Window(o)) = m.elements.get(id) else { return by };
         let Some(w) = m.wall(o.host).filter(|w| w.arc == 0.0) else { return by };
         let u = (w.end - w.start).unit();
-        let moved = bimcraft_core::model::Opening { offset: o.offset + by.dot(u), ..o.clone() };
+        let moved = tracer_core::model::Opening { offset: o.offset + by.dot(u), ..o.clone() };
         m.centred(&moved, SNAP / v.scale).map_or(by, |middle| by + u * (middle - moved.offset))
     }
 
@@ -3415,7 +3415,7 @@ impl BimApp {
             return;
         }
         if let Tool::CurtainGrid { way, .. } = self.tool {
-            if way == bimcraft_core::curtain::GridWay::Horizontal {
+            if way == tracer_core::curtain::GridWay::Horizontal {
                 self.status =
                     Status { text: t("a horizontal grid is placed in a section, an elevation or the 3D view").into(), error: true };
             } else {
@@ -3450,7 +3450,7 @@ impl BimApp {
                     && self.selection.as_slice() == hovered.as_slice()
                     && let Some(Element::Stair(st)) = hovered.and_then(|id| m.elements.get(id))
                     && !st.path.is_empty()
-                    && let Some(i) = bimcraft_core::stairs::part_at(st, v.mm(at)) =>
+                    && let Some(i) = tracer_core::stairs::part_at(st, v.mm(at)) =>
             {
                 self.canvas.stair_part = hovered.map(|id| (id, i));
             }
@@ -3461,7 +3461,7 @@ impl BimApp {
                     && hovered.is_some()
                     && self.selection.as_slice() == hovered.as_slice()
                     && let Some(Element::Ramp(r)) = hovered.and_then(|id| m.elements.get(id))
-                    && let Some(i) = bimcraft_core::ramps::pieces(m, r).iter().position(|p| geom::contains(&p.ring, v.mm(at))) =>
+                    && let Some(i) = tracer_core::ramps::pieces(m, r).iter().position(|p| geom::contains(&p.ring, v.mm(at))) =>
             {
                 self.canvas.ramp_part = hovered.map(|id| (id, i));
             }
@@ -3506,7 +3506,7 @@ impl BimApp {
                 }
             }
             Tool::Wall(_) if self.shape() == draw::Shape::PickFaces => {
-                match bimcraft_core::massing::face_at(m, v.mm(at), 2.0 * f64::from(PICK) / v.scale) {
+                match tracer_core::massing::face_at(m, v.mm(at), 2.0 * f64::from(PICK) / v.scale) {
                     Some((mass, face)) => {
                         let mut p = json!({"mass": mass, "faces": [face]});
                         if let Some(t) = self.types.get("wall") {
@@ -3581,7 +3581,7 @@ impl BimApp {
                 let (f, found) = self.landed(m, level, v, at, &[], false);
                 let source = f.source;
                 let p = Self::on_guide(f, &found);
-                let z = bimcraft_core::coordinates::picked_z(m, level, p, source);
+                let z = tracer_core::coordinates::picked_z(m, level, p, source);
                 self.specify_at([p.0, p.1, z]);
             }
             &Tool::RotateNorth { centre, start, place } => {
@@ -3741,12 +3741,12 @@ impl BimApp {
                 let (kind, mut picked) = (*kind, picked.clone());
                 let near = 2.0 * f64::from(PICK) / v.scale;
                 let on_arc = match (kind, picked.first()) {
-                    (DimKind::ArcLength, Some(arc)) => hovered.and_then(|id| bimcraft_core::dims::arc_point(m, arc, id, v.mm(at), near)),
+                    (DimKind::ArcLength, Some(arc)) => hovered.and_then(|id| tracer_core::dims::arc_point(m, arc, id, v.mm(at), near)),
                     _ => None,
                 };
                 match (picked.len(), on_arc) {
                     (0, _) => {
-                        if let Some(r) = hovered.and_then(|id| bimcraft_core::dims::round_at(m, id, v.mm(at), kind)) {
+                        if let Some(r) = hovered.and_then(|id| tracer_core::dims::round_at(m, id, v.mm(at), kind)) {
                             self.tool = Tool::Round(kind, vec![r]);
                         }
                     }
@@ -4111,7 +4111,7 @@ impl BimApp {
             // opening's): selected, or with Shift or Ctrl added to the selection; the Options Bar's Elevation then reads it.
             Tool::ModifySubElements => {
                 let (q, reach) = (v.mm(at), 2.0 * f64::from(PICK) / v.scale);
-                self.shape_select(|f| bimcraft_core::view3d::shape_pick_plan(m, f, q, reach), mods.shift || mods.command);
+                self.shape_select(|f| tracer_core::view3d::shape_pick_plan(m, f, q, reach), mods.shift || mods.command);
             }
             // A split line across the selected floor's top, from one click to the next; then ready for another.
             &Tool::AddSplitLine(start) => {
@@ -4175,7 +4175,7 @@ impl BimApp {
                 .ok_or_else(|| tf("The width \"{}\" isn't a length. Type a number, such as 1200.", &[&self.stair_width]))?;
             // The rules of the type the stair will be of: its own where it has them, else the building code's.
             let kind = self.types.get("stair").cloned().or_else(|| m.default_type("stair").map(String::from)).unwrap_or_default();
-            let held = bimcraft_core::codes::limits_of(m, &kind);
+            let held = tracer_core::codes::limits_of(m, &kind);
             let rules = &held.rules;
             let top = top_params(m, level, self.stair_top, &self.stair_height).map_err(|e| tf("stair: {}", &[&e]))?;
             let (top_level, height) = (top["top_level"].as_u64().map(|t| m.guid(t)), top["height"].as_f64().unwrap_or(DEFAULT_HEIGHT));
@@ -4209,7 +4209,7 @@ impl BimApp {
             if self.stair_shape == crate::StairShape::Risers {
                 st.sketch = (pts.as_chunks::<2>().0.iter())
                     .filter(|[a, b]| a.dist(*b) >= 1.0)
-                    .map(|[a, b]| bimcraft_core::model::SketchStep { riser: [*a, *b], outline: Vec::new() })
+                    .map(|[a, b]| tracer_core::model::SketchStep { riser: [*a, *b], outline: Vec::new() })
                     .collect();
                 let [a, b, ..] = st.sketch.as_slice() else {
                     return Err(t("Click both ends of each riser. A stair needs two risers at least.").into());
@@ -4230,7 +4230,7 @@ impl BimApp {
                 if radius < width / 2.0 {
                     return Err(tf("stair: its centre is {} from its middle line at least, half its width", &[&m.with_unit(width / 2.0)]));
                 }
-                st.spiral = Some(bimcraft_core::model::Spiral { radius: if self.stair_clockwise { -radius } else { radius }, sweep: 0.0 });
+                st.spiral = Some(tracer_core::model::Spiral { radius: if self.stair_clockwise { -radius } else { radius }, sweep: 0.0 });
                 return Ok((Element::Stair(st), true));
             }
             // Along the line clicked: each stretch a flight or a landing, straight or an arc that leaves the one before it
@@ -4261,7 +4261,7 @@ impl BimApp {
                 };
                 let after_flight = st.path.last().is_some_and(|s| !s.landing);
                 let winders = if !landing && after_flight && arc == 0.0 { self.stair_winders.min(30) } else { 0 };
-                st.path.push(bimcraft_core::model::PathSeg { to: b, landing, arc, winders, width: own });
+                st.path.push(tracer_core::model::PathSeg { to: b, landing, arc, winders, width: own });
                 // The way it goes on from there: along the chord, or round the arc.
                 let (s, c) = arc.to_radians().sin_cos();
                 way = Some(match way {
@@ -4273,13 +4273,13 @@ impl BimApp {
             let along = first.to - st.start;
             st.angle = (along.1.atan2(along.0).to_degrees() * 1e9).round() / 1e9;
             // Done when its flights, as drawn, hold all its risers.
-            let done = st.path.last().is_some_and(|s| !s.landing) && bimcraft_core::stairs::path_full(m, &st);
+            let done = st.path.last().is_some_and(|s| !s.landing) && tracer_core::stairs::path_full(m, &st);
             // Short of that, it is what is drawn and no more: each flight the risers its length holds, the stair's top
             // under its top level by the risers not drawn. What was clicked stays put whatever is drawn next, and a
             // double click finishes it there.
             if !done && !st.multistorey {
                 let (n, each, _) = m.flight(&st);
-                let k = bimcraft_core::stairs::drawn_risers(m, &st);
+                let k = tracer_core::stairs::drawn_risers(m, &st);
                 if (2..n).contains(&k) {
                     let short = f64::from(n - k) * each;
                     if st.top_level.is_some() {
@@ -4300,7 +4300,7 @@ impl BimApp {
             }
             // Drawn from the top, it climbs the other way along what was drawn.
             if self.stair_from_top
-                && let Some(up) = bimcraft_core::stairs::flipped(m, &st)
+                && let Some(up) = tracer_core::stairs::flipped(m, &st)
             {
                 st = up;
             }
@@ -4313,8 +4313,8 @@ impl BimApp {
     /// smoothly; a flight that would climb past the top cut short there, which finishes it. Circular: about the first click,
     /// from the second, round until it reaches its top.
     pub(crate) fn ramp_flight(&self, m: &Model, level: Id, pts: &[P2]) -> Result<(Element, bool), String> {
-        use bimcraft_core::model::RampSeg;
-        use bimcraft_core::ramps;
+        use tracer_core::model::RampSeg;
+        use tracer_core::ramps;
         let slope = self
             .slope_unit
             .read(&self.ramp_slope)
@@ -4932,7 +4932,7 @@ impl BimApp {
     /// through the typed length along the typed angle (else the pointer's). `cursor` is the pointer's snapped point, so
     /// the direction is the snap's and the numbers only ever narrow it. What the preview draws, what `Enter` places and
     /// what a click places is this one answer. A typed angle not seen before is recorded here with the pointer it was typed
-    /// at, for [`BimApp::angle_swept`].
+    /// at, for [`TracerApp::angle_swept`].
     pub(crate) fn typed_end(&self, points: &[P2], cursor: P2) -> P2 {
         let (len, ang) = self.typed_texts();
         // Nothing typed is the pointer's own point, exactly: the lock changes nothing until a number is in hand.
@@ -4940,7 +4940,7 @@ impl BimApp {
             return cursor;
         }
         let shape = self.shape();
-        let names = bimcraft_core::draw::numbers(shape, points.len());
+        let names = tracer_core::draw::numbers(shape, points.len());
         if !names.is_empty() {
             let values: Vec<Option<f64>> = names
                 .iter()
@@ -4950,7 +4950,7 @@ impl BimApp {
                     self.number_value(name, text)
                 })
                 .collect();
-            return bimcraft_core::draw::typed(shape, points, cursor, &values).unwrap_or(cursor);
+            return tracer_core::draw::typed(shape, points, cursor, &values).unwrap_or(cursor);
         }
         let Some(base) = self.base() else { return cursor };
         let toward = match parse_angle(ang) {
@@ -5036,7 +5036,7 @@ impl BimApp {
             if curtain
                 && !matches!(
                     self.wall_location,
-                    bimcraft_core::model::Location::ExteriorFinish | bimcraft_core::model::Location::InteriorFinish
+                    tracer_core::model::Location::ExteriorFinish | tracer_core::model::Location::InteriorFinish
                 )
             {
                 p.as_object_mut().map(|o| o.remove("location"));
@@ -5075,7 +5075,7 @@ impl BimApp {
     /// view is cropped), its far clip to and from it; from an elevation's line, the line the way it looks, its mark staying.
     /// On release, `move` with the part as its `end`.
     fn view_grip_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, view: &View) {
-        use bimcraft_core::elevation::{self, Part};
+        use tracer_core::elevation::{self, Part};
         let Some((id, v, is_elevation)) = self.view_gripped() else {
             self.canvas.view_grip = None;
             return;
@@ -5125,7 +5125,7 @@ impl BimApp {
     /// clip, the line it sees as far as and the sides between them; a round grip at each end of the line while the view
     /// is cropped, and a pair of arrows on the far clip. A part being dragged shows where it would come to.
     fn view_extent_overlay(&self, ui: &Ui, m: &Model, view: &View, rect: Rect) {
-        use bimcraft_core::elevation;
+        use tracer_core::elevation;
         let Some((id, v, is_elevation)) = self.view_gripped() else { return };
         if m.section(id).is_none() {
             return;
@@ -5204,7 +5204,7 @@ impl BimApp {
         // A wall of a Fixed Grid stays in its pattern's lengths.
         let wall = self.gripped().and_then(|id| m.wall(id));
         let pattern = wall.and_then(|w| m.types.wall.get(&w.type_name)).and_then(|t| t.curtain.as_ref()).map(|l| &l.columns);
-        let at = self.fixed_end(pattern.filter(|d| d.fit == bimcraft_core::curtain::Fit::Fixed), fixed, at);
+        let at = self.fixed_end(pattern.filter(|d| d.fit == tracer_core::curtain::Fit::Fixed), fixed, at);
         (found, at)
     }
 
@@ -5391,7 +5391,7 @@ impl BimApp {
     /// the field is left (None inside it for Esc). `key` is the element and which of its dimensions.
     fn dimension_number(&mut self, ui: &mut Ui, at: Rect, key: (Id, usize), text: &str) -> Option<Option<String>> {
         let look = NumberInk { size: 12.0, color: pal().accent };
-        self.number_field(ui, at, key, text, bimcraft_i18n::msg!("Temporary dimension {}"), look)
+        self.number_field(ui, at, key, text, tracer_i18n::msg!("Temporary dimension {}"), look)
     }
 
     /// A dimension's number at `at`, as [`dimension_number`](Self::dimension_number) shows one, named `name` (with the number
@@ -5486,7 +5486,7 @@ impl BimApp {
         }
         // Each segment's number, which a click turns into a field: a length typed there moves what the segment ends at
         // (`dimension_value`), as a temporary dimension's does; under it, a small T opens the number's Dimension Text.
-        if m.dimension_type(d).string == bimcraft_core::dims::DimString::Continuous {
+        if m.dimension_type(d).string == tracer_core::dims::DimString::Continuous {
             for (i, (pair, label)) in cross.windows(2).zip(m.dimension_labels(d)).enumerate() {
                 let [(s0, _), (s1, _)] = pair else { continue };
                 let size = p.layout_no_wrap(label.clone(), FontId::proportional(12.0), pal().accent).size() + vec2(10.0, 4.0);
@@ -5506,7 +5506,7 @@ impl BimApp {
                     self.dimension_text_dialog = Some(crate::dimtypes::DimensionTextDialog::new(m, id, i));
                 }
                 let look = NumberInk { size: 12.0, color: pal().accent };
-                let Some(Some(typed)) = self.number_field(ui, at, (id, i), &label, bimcraft_i18n::msg!("Dimension {}"), look) else {
+                let Some(Some(typed)) = self.number_field(ui, at, (id, i), &label, tracer_i18n::msg!("Dimension {}"), look) else {
                     continue;
                 };
                 match m.units.parse(&typed) {
@@ -5568,7 +5568,7 @@ impl BimApp {
                     self.over_dimension_control = true;
                 }
                 let look = NumberInk { size: 11.0, color: pal().accent_ink };
-                let Some(Some(typed)) = self.number_field(ui, at, (id, i), &label, bimcraft_i18n::msg!("Dimension {}"), look) else {
+                let Some(Some(typed)) = self.number_field(ui, at, (id, i), &label, tracer_i18n::msg!("Dimension {}"), look) else {
                     continue;
                 };
                 let Some(value) = m.units.parse(&typed) else {
@@ -5731,7 +5731,7 @@ impl BimApp {
         let Some(edit) = self.dimension_refs_edit.take() else { return };
         self.dimension_reference_hover = None;
         if edit.refs.len() < 2 {
-            self.status = Status { text: bimcraft_i18n::msg!("A dimension has two references at least.").to_string(), error: true };
+            self.status = Status { text: tracer_i18n::msg!("A dimension has two references at least.").to_string(), error: true };
             return;
         }
         // The line may have been dragged while its references were picked: commit where the dimension is now.
@@ -5968,7 +5968,7 @@ impl BimApp {
     /// their sides, a radius, an angle or a reach by the cursor, each as typed once something is; else the length
     /// from the last point, as a line's. The number Tab is on is boxed.
     fn shape_dimensions(&self, sc: &Scene, chain: &[P2], next: P2) {
-        let names = bimcraft_core::draw::numbers(self.shape(), chain.len());
+        let names = tracer_core::draw::numbers(self.shape(), chain.len());
         let field = self.drawing.field.min(names.len().saturating_sub(1));
         for (i, (at, text)) in self.shape_texts(sc.m, chain, next).into_iter().enumerate() {
             let q = sc.screen(at) + vec2(12.0, -12.0);
@@ -6016,10 +6016,10 @@ impl BimApp {
         })
     }
 
-    /// What [`BimApp::shape_dimensions`] says, and where (a model point each).
+    /// What [`TracerApp::shape_dimensions`] says, and where (a model point each).
     pub(crate) fn shape_texts(&self, m: &Model, chain: &[P2], next: P2) -> Vec<(P2, String)> {
         let shape = self.shape();
-        let names = bimcraft_core::draw::numbers(shape, chain.len());
+        let names = tracer_core::draw::numbers(shape, chain.len());
         // The radius by the cursor, or as typed.
         if shape == draw::Shape::Fillet {
             return match self.fillet_radius_at(next).filter(|_| self.filleting()) {
@@ -6034,7 +6034,7 @@ impl BimApp {
             let Some(reading) = self.line_reading(m, chain, next) else { return Vec::new() };
             return vec![(next, reading.text())];
         }
-        let now = bimcraft_core::draw::reading(shape, chain, next);
+        let now = tracer_core::draw::reading(shape, chain, next);
         let field = self.drawing.field.min(names.len() - 1);
         let places: Vec<P2> = match (shape, chain) {
             (draw::Shape::Rectangle, &[a]) => vec![(a + P2(next.0, a.1)) * 0.5, (P2(next.0, a.1) + next) * 0.5],
@@ -6057,7 +6057,7 @@ impl BimApp {
 
     /// A selected door's or window's two temporary dimensions: how far its middle stands from the faces of the walls
     /// meeting its wall either side of it, or its wall's ends. Typing one moves it along the wall; the other follows.
-    fn opening_dimension(&mut self, ui: &mut Ui, m: &Model, v: &View, rect: Rect, id: Id, o: &bimcraft_core::model::Opening) {
+    fn opening_dimension(&mut self, ui: &mut Ui, m: &Model, v: &View, rect: Rect, id: Id, o: &tracer_core::model::Opening) {
         let Some((start, end)) = m.opening_span(o) else { return };
         let p = ui.painter_at(rect);
         for (n, (middle, text, _)) in opening_dimensions(&p, m, v, o).into_iter().enumerate() {
@@ -6121,7 +6121,7 @@ impl BimApp {
             Tool::SketchPick => &[],
             // What a click would paste, its middle at the cursor.
             Tool::Paste => {
-                if let (Some(ps), Some(frame)) = (&self.pasting, bimcraft_core::clipboard::Frame::of(m, key)) {
+                if let (Some(ps), Some(frame)) = (&self.pasting, tracer_core::clipboard::Frame::of(m, key)) {
                     paste_ghost(p, origin, v, ps, &frame, self.found(sc, q, &[], false));
                 }
                 return;
@@ -6185,7 +6185,7 @@ impl BimApp {
                                 .unwrap_or(st.height);
                             let whole = Stair { top_offset: 0.0, height, ..st.clone() };
                             let (full, each, _) = m.flight(&whole);
-                            let drawn = bimcraft_core::stairs::drawn_risers(m, &whole).clamp(1, full.max(1));
+                            let drawn = tracer_core::stairs::drawn_risers(m, &whole).clamp(1, full.max(1));
                             Some(tf("Step {} of {} - {}", &[&drawn.to_string(), &full.to_string(), &m.with_unit(f64::from(drawn) * each)]))
                         }
                         Element::Stair(st) => {
@@ -6200,7 +6200,7 @@ impl BimApp {
                                     t - b
                                 })
                                 .unwrap_or(0.0);
-                            let up = bimcraft_core::ramps::path_rise(r);
+                            let up = tracer_core::ramps::path_rise(r);
                             Some(tf("{} of {} up, at {}", &[&m.with_unit(up), &m.with_unit(target), &self.ramp_slope]))
                         }
                         _ => None,
@@ -6211,7 +6211,7 @@ impl BimApp {
                     }
                     // What the project's building code would say of the stair as it would be made: under the cursor.
                     if let Element::Stair(st) = &e {
-                        let outside = bimcraft_core::codes::stair_findings(m, st);
+                        let outside = tracer_core::codes::stair_findings(m, st);
                         let named: Vec<&str> = outside.iter().take(3).map(|f| crate::codes::rule_label(f.rule)).collect();
                         let (said, color) = match outside.len() {
                             0 => (t("Inside the rules").to_string(), pal().muted),
@@ -6221,9 +6221,8 @@ impl BimApp {
                         p.text(cursor + vec2(18.0, 22.0), Align2::LEFT_TOP, said, FontId::proportional(11.5), color);
                         // The nearest stair that fits, offered: Tab takes its riser, tread and width.
                         if !outside.is_empty() && st.sketch.is_empty() {
-                            let locks = bimcraft_core::codes::Locks { landings: true, ..Default::default() };
-                            if let Some(best) =
-                                bimcraft_core::codes::solve(m, st, locks).into_iter().next().filter(|b| b.findings.is_empty())
+                            let locks = tracer_core::codes::Locks { landings: true, ..Default::default() };
+                            if let Some(best) = tracer_core::codes::solve(m, st, locks).into_iter().next().filter(|b| b.findings.is_empty())
                             {
                                 let tip = tf(
                                     "Tab: {} risers of {}, treads {}",
@@ -6297,8 +6296,8 @@ impl BimApp {
             }
             Tool::Elevation => {
                 let at = round(v.mm(q));
-                if let Some(line) = hovered.and_then(|id| bimcraft_core::elevation::reference(m, id, at))
-                    && let Some((start, end)) = bimcraft_core::elevation::new_line(line, bimcraft_core::elevation::place(line, at))
+                if let Some(line) = hovered.and_then(|id| tracer_core::elevation::reference(m, id, at))
+                    && let Some((start, end)) = tracer_core::elevation::new_line(line, tracer_core::elevation::place(line, at))
                 {
                     let name = m.free_view_name(m.language.word("Elevation"), true);
                     let reference = Some([line.0, line.1]);
@@ -6495,7 +6494,7 @@ impl BimApp {
                         .and_then(|id| draw::element_curve(m, id)),
                 };
                 if let (Some(c), Some(d)) = (line, d) {
-                    if let Some(copy) = bimcraft_core::draw::pick(&c, at, d) {
+                    if let Some(copy) = tracer_core::draw::pick(&c, at, d) {
                         let pts: Vec<Pos2> = copy.points().into_iter().map(|pt| sc.screen(pt)).collect();
                         p.extend(Shape::dashed_line(&pts, stroke, 8.0, 4.0));
                     }
@@ -6570,7 +6569,7 @@ impl BimApp {
                         orient: None,
                         refs: refs.clone(),
                         at: round(v.mm(q)),
-                        type_name: bimcraft_core::dims::default_type(&m.dimension_types, DimKind::Angular).cloned().unwrap_or_default(),
+                        type_name: tracer_core::dims::default_type(&m.dimension_types, DimKind::Angular).cloned().unwrap_or_default(),
                         ..Dimension::default()
                     }));
                 }
@@ -6723,8 +6722,7 @@ impl BimApp {
             }
             // The floor a click would make, under the walls, along the faces Pick Walls' options choose.
             Tool::Floor => {
-                let face =
-                    if self.pick_core { bimcraft_core::walls::Face::InteriorCore } else { bimcraft_core::walls::Face::InteriorFinish };
+                let face = if self.pick_core { tracer_core::walls::Face::InteriorCore } else { tracer_core::walls::Face::InteriorFinish };
                 let offset = match self.pick_offset.trim() {
                     "" => Some(0.0),
                     text => m.units.parse(text),
@@ -7020,7 +7018,7 @@ pub(crate) fn reading_spot(from: Pos2, to: Pos2, prev: Option<Pos2>, size: Vec2,
     middle + n * off
 }
 
-impl BimApp {
+impl TracerApp {
     /// `Q`: marks the point or edge under the pointer as a snap reference for this command, or unmarks it. It works
     /// before the first point, so a wall can start where two marked references cross.
     pub(crate) fn pin_under_cursor(&mut self) {
@@ -7056,7 +7054,7 @@ impl BimApp {
         ui: &Ui,
         response: &Response,
         rect: Rect,
-        view: &bimcraft_core::render::View,
+        view: &tracer_core::render::View,
         level: Id,
     ) -> bool {
         let floor = self.selected_shapeable().filter(|_| self.tool == Tool::ModifySubElements);
@@ -7098,7 +7096,7 @@ impl BimApp {
 
     /// While a floor is shaped, each of its points' heights beside it, as the Options Bar's Elevation reads them (relative,
     /// or with Absolute above the level); under Modify Sub Elements, a grip on each, the one held at the cursor.
-    pub(crate) fn shape_overlay(&mut self, ui: &mut Ui, m: &Model, view: &bimcraft_core::render::View, rect: Rect, level: Id) {
+    pub(crate) fn shape_overlay(&mut self, ui: &mut Ui, m: &Model, view: &tracer_core::render::View, rect: Rect, level: Id) {
         self.shape_label_rects.clear();
         let Some(f) = self.shaping().and_then(|id| m.shapeable(id).ok()) else {
             self.shape_label_edit = None;
@@ -7123,7 +7121,7 @@ impl BimApp {
         let lit = hover.filter(|_| self.shape_grip.is_none()).and_then(|h| {
             if self.tool == Tool::ModifySubElements {
                 let q = view.mm((h.x - rect.min.x, h.y - rect.min.y));
-                crate::shape::Sub::of(&bimcraft_core::view3d::shape_pick_plan(m, f, q, 2.0 * f64::from(PICK) / view.scale))
+                crate::shape::Sub::of(&tracer_core::view3d::shape_pick_plan(m, f, q, 2.0 * f64::from(PICK) / view.scale))
             } else {
                 let near = marks.points.iter().map(|(q, ..)| (*q, at(*q).distance(h))).filter(|(_, d)| *d <= 8.0);
                 near.min_by(|a, b| a.1.total_cmp(&b.1)).map(|(q, _)| crate::shape::Sub::Point(q))
@@ -7305,7 +7303,7 @@ mod text_carrier_tests {
 
     #[test]
     fn text_carrier_canvas_shapes_match_fallback() {
-        let mut s = bimcraft_core::engine::Session::new();
+        let mut s = tracer_core::engine::Session::new();
         let id = s.execute("text", &json!({"text":"AV note", "at":[0,0]})).unwrap()["id"].as_u64().unwrap();
         let d = render::plan(&s.model, 100000, 400, 300);
         let text = d.prims.iter().find(|p| matches!(p, Prim::Text { .. })).unwrap();

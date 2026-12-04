@@ -74,7 +74,7 @@ fn options_merge_round_trip_and_null_takes_one_back_to_its_default() {
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(back.families["Cabinet"], s.model.families["Cabinet"]);
     // So does a family file another project loads.
-    let path = std::env::temp_dir().join(format!("bimcraft-family-options-{}.json", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-family-options-{}.json", std::process::id()));
     run(&mut s, "family", json!({"name": "Cabinet", "save": path}));
     let mut other = Session::new();
     run(&mut other, "family", json!({"path": path}));

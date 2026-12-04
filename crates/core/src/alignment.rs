@@ -5,7 +5,7 @@
 //! direction being drawn is parallel or square to a line already drawn, providing visual guide lines,
 //! reference markers, and magnetic snapping.
 
-use bimcraft_i18n::ui_msg;
+use tracer_i18n::ui_msg;
 
 use crate::geom::{self, P2, micron};
 use crate::model::{Element, Id, Model, TOL};

@@ -4,18 +4,18 @@
 //! case aside) must match an entry's name or the name of a group it is in, so `ceiling 2` finds Level 2's ceiling plan,
 //! and what matched is marked.
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use egui::text::{LayoutJob, TextFormat};
 use egui::{Align, CollapsingHeader, Layout, Rect, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, WidgetInfo, WidgetType, vec2};
 
-use bimcraft_core::model::{Element, Id};
-use bimcraft_core::schedule;
+use tracer_core::model::{Element, Id};
+use tracer_core::schedule;
 
 use crate::icons::{self, Icon};
 use crate::lang::{t, tf};
 use crate::style::pal;
-use crate::{BimApp, SCHEDULES, Sheet, Tool, icon_button};
+use crate::{SCHEDULES, Sheet, Tool, TracerApp, icon_button};
 
 /// How long a search may be, in characters.
 pub const MAX_FIND: usize = 64;
@@ -237,7 +237,7 @@ pub fn words(find: &str) -> Vec<String> {
     find.split_whitespace().map(str::to_string).collect()
 }
 
-impl BimApp {
+impl TracerApp {
     /// The Project Browser's palette: the minimap of the view, its tabs and its search over the tree, which scrolls under them.
     pub(crate) fn browser_palette(&mut self, ui: &mut Ui) {
         egui::Frame::new().inner_margin(egui::Margin { left: 8, right: 8, top: 6, bottom: 4 }).show(ui, |ui| {
@@ -545,7 +545,7 @@ impl BimApp {
     /// Every view the browser opens (plans, 3D views, sections, schedules, sheets), in its order, as Find lists them.
     pub(crate) fn openable(&self) -> Vec<(String, crate::find::Found)> {
         use crate::find::Found;
-        fn walk(app: &BimApp, nodes: &[Node], out: &mut Vec<(String, Found)>) {
+        fn walk(app: &TracerApp, nodes: &[Node], out: &mut Vec<(String, Found)>) {
             for n in nodes {
                 match &n.act {
                     Act::Open(sheet) => out.push((app.view_title(*sheet), Found::View(*sheet))),
@@ -745,7 +745,7 @@ impl BimApp {
         let type_menu = |params: serde_json::Value| {
             vec![(msg!("Select All Instances"), Act::Instances(params.clone())), ("Delete", Act::Do("delete_type", params))]
         };
-        let system = SYSTEM_FAMILIES.iter().chain(&bimcraft_core::model::RUN_CATEGORIES).filter_map(|category| {
+        let system = SYSTEM_FAMILIES.iter().chain(&tracer_core::model::RUN_CATEGORIES).filter_map(|category| {
             let names = m.type_names(category);
             let leaves = names
                 .iter()

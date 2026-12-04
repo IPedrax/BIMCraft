@@ -2,23 +2,23 @@
 //! structural floors. A tool that makes a run takes its category (`Tool::Run`), and one that makes a column or a footing
 //! takes its (`Tool::Stand`), so a tab that draws pipes or conduits adds a button and a row to the tables here, not a tool.
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, Justify, Model, TOL};
-use bimcraft_core::{runs_of, stood_of};
 use egui::{ComboBox, TextEdit, Ui};
 use serde_json::{Value, json};
+use tracer_core::geom::P2;
+use tracer_core::model::{Element, Id, Justify, Model, TOL};
+use tracer_core::{runs_of, stood_of};
 
 use crate::DimMode;
 use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::steel::Page;
-use crate::{BimApp, Status, Tool, big_button, panel, ribbon, top_params};
+use crate::{Status, Tool, TracerApp, big_button, panel, ribbon, top_params};
 
 /// The command that makes elements of `category`.
 pub(crate) fn command(category: &str) -> &'static str {
-    bimcraft_core::command_of(category)
+    tracer_core::command_of(category)
 }
 
 /// The title of the contextual tab while the tool is on.
@@ -62,7 +62,7 @@ pub(crate) fn same_tool(a: &Tool, b: &Tool) -> bool {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Switching to the run tool of `category`: the justification and the offset on the Options Bar are the last that tool had,
     /// or its usual.
     pub(crate) fn keep_run_options(&mut self, category: &'static str) {
@@ -73,7 +73,7 @@ impl BimApp {
         self.run_kept.insert(self.run_loaded, was);
         let zero = self.session.model.length(0.0);
         (self.run_justify, self.beam_offset) =
-            self.run_kept.remove(category).unwrap_or_else(|| (bimcraft_core::runs::default_justify(category), zero));
+            self.run_kept.remove(category).unwrap_or_else(|| (tracer_core::runs::default_justify(category), zero));
         self.run_loaded = category;
     }
 

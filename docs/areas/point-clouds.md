@@ -96,7 +96,7 @@ above, made the first time something snaps to it and shared by its clones) that 
 costs microseconds.
 
 In the desktop (`clouds.rs`), Insert > Point Cloud, in the Insert tab's Link panel beside Link Model as in Revit, asks for one
-file or several (`BimApp::ask_files`: a dialog's answer is a list of paths now) and opens `CloudBox`: its name (the first file's),
+file or several (`TracerApp::ask_files`: a dialog's answer is a list of paths now) and opens `CloudBox`: its name (the first file's),
 the units of its coordinates, a spacing, and Revit's positioning, Auto - Center to Center or Auto - Origin to Origin. OK runs
 `point_cloud` on the level of the plan on screen and selects what it placed; a refusal stays in the box with its reason
 (`point_cloud_paths` opens the box, what a test hands the files to). The Properties palette shows a point cloud's level and offset

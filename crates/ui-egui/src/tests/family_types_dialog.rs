@@ -2,13 +2,13 @@
 //! search, one table (Parameter, Value, Formula, Lock) under the groups' headings, and New, Edit and Delete Parameter under it.
 //! Everything goes to the draft; Cancel puts back what the dialog began from.
 use super::*;
-use bimcraft_core::family::{Expr, Family, Group};
 use egui_kittest::kittest::NodeT;
+use tracer_core::family::{Expr, Family, Group};
 
 const CABINET: &str = r#"family {"name": "Cabinet", "category": "generic", "parameters": [{"name": "Width", "value": 1000}, {"name": "Height", "formula": "Width / 2"}, {"name": "Depth", "value": 600}, {"name": "Show Top", "kind": "yesno", "group": "visibility", "value": true}, {"name": "Note", "kind": "text", "instance": true, "value": "dry"}], "types": {"A": {}, "B": {"Width": 600}}, "forms": [{"profile": [[0, 0], ["Width", 0], ["Width", "Depth"], [0, "Depth"]], "to": "Height"}]}"#;
 
 /// Cabinet opened as a document, Family Types open on it.
-fn opened() -> Harness<'static, BimApp> {
+fn opened() -> Harness<'static, TracerApp> {
     let mut h = app(CABINET);
     h.set_size(vec2(1800.0, 1000.0));
     h.state_mut().edit_family("Cabinet");
@@ -18,19 +18,19 @@ fn opened() -> Harness<'static, BimApp> {
 }
 
 /// The draft as it stands, built.
-fn draft(h: &Harness<BimApp>) -> Family {
+fn draft(h: &Harness<TracerApp>) -> Family {
     h.state().active_family().unwrap().draft_family().unwrap()
 }
 
-fn open(h: &Harness<BimApp>) -> bool {
+fn open(h: &Harness<TracerApp>) -> bool {
     h.state().active_family().is_some_and(|e| e.dialog.is_some())
 }
 
-fn disabled(h: &Harness<BimApp>, label: &str) -> bool {
+fn disabled(h: &Harness<TracerApp>, label: &str) -> bool {
     h.get_by_label(label).accesskit_node().is_disabled()
 }
 
-fn value(h: &Harness<BimApp>, label: &str) -> Option<String> {
+fn value(h: &Harness<TracerApp>, label: &str) -> Option<String> {
     h.get_by_label(label).accesskit_node().value().map(|v| v.to_string())
 }
 
@@ -39,12 +39,12 @@ fn names(f: &Family) -> Vec<&str> {
 }
 
 /// The Name or Parameter Properties dialog's OK, over Family Types' own.
-fn ok_over(h: &mut Harness<BimApp>) {
+fn ok_over(h: &mut Harness<TracerApp>) {
     press_near(h, "OK", "Name:");
 }
 
 /// The type `name` picked in Type name.
-fn pick_type(h: &mut Harness<BimApp>, name: &str) {
+fn pick_type(h: &mut Harness<TracerApp>, name: &str) {
     press(h, "Type Name");
     press_near(h, name, "Type Name");
 }
@@ -97,7 +97,7 @@ fn search_keeps_the_rows_whose_name_holds_what_is_typed_whatever_its_case() {
 fn rows_go_under_their_groups_headings_in_the_palettes_order_and_a_heading_folds_them() {
     let mut h = opened();
     // The dialog's heading: Properties' Other group, under it on the left, is the family's options (T5b).
-    let y = |h: &Harness<BimApp>, label: &str| {
+    let y = |h: &Harness<TracerApp>, label: &str| {
         h.get_all_by_label(label).map(|n| n.rect()).max_by(|a, b| a.center().x.total_cmp(&b.center().x)).unwrap().top()
     };
     // Dimensions before Visibility before Other, as `Group::ALL` (the Properties palette's order).
@@ -180,7 +180,7 @@ fn new_edit_and_delete_parameter_and_a_parameter_in_use_is_not_deleted() {
     let f = draft(&h);
     let shelf = f.parameters.iter().find(|p| p.name == "Shelf").unwrap();
     assert!(shelf.instance);
-    assert_eq!(shelf.group(), bimcraft_core::family::Under::Group(Group::Constraints));
+    assert_eq!(shelf.group(), tracer_core::family::Under::Group(Group::Constraints));
     assert!(h.query_by_label("Shelf (default)").is_some());
     assert!(h.get_by_label("Constraints").rect().top() < h.get_by_label("Dimensions").rect().top());
     // A name taken is refused in Parameter Properties.
@@ -241,7 +241,7 @@ fn move_up_and_sort_order_a_groups_rows_and_the_family_keeps_the_order() {
     press(&mut h, "Ascending");
     assert_eq!(names(&draft(&h)), ["Depth", "Height", "Width", "Show Top", "Note"], "each group sorted in its places");
     // The dialog's heading: Properties' Other group, under it on the left, is the family's options (T5b).
-    let y = |h: &Harness<BimApp>, label: &str| {
+    let y = |h: &Harness<TracerApp>, label: &str| {
         h.get_all_by_label(label).map(|n| n.rect()).max_by(|a, b| a.center().x.total_cmp(&b.center().x)).unwrap().top()
     };
     assert!(y(&h, "Parameter Value Depth") < y(&h, "Parameter Value Width"), "shown in that order");
@@ -281,7 +281,7 @@ fn a_parameter_goes_under_a_heading_of_the_familys_own_listed_after_revits_group
     type_into(&mut h, "Or a heading of its own:", "Finishes");
     ok_over(&mut h);
     let code = draft(&h).parameters.iter().find(|p| p.name == "Finish Code").cloned().unwrap();
-    assert_eq!(code.group(), bimcraft_core::family::Under::Own("Finishes".into()));
+    assert_eq!(code.group(), tracer_core::family::Under::Own("Finishes".into()));
     // Its heading comes after the groups of Revit's the family uses.
     assert!(h.get_by_label("Finishes").rect().top() > h.get_by_label("Dimensions").rect().top());
 }

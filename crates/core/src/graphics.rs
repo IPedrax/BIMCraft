@@ -7,7 +7,7 @@
 //! what a view's graphics come to for each element: the drawing code asks it what to leave out and
 //! how to draw the rest, and it dresses the finished drawing.
 
-use bimcraft_i18n::{msg, ui_msg};
+use tracer_i18n::{msg, ui_msg};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1650,7 +1650,7 @@ pub(crate) mod testing {
     pub(crate) const PAPER: Rgb = render::PAPER;
 
     pub(crate) fn picture(s: &mut Session, view: &str, name: &str) -> tiny_skia::Pixmap {
-        let path = std::env::temp_dir().join(format!("bimcraft-gfx-{}-{name}.png", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-gfx-{}-{name}.png", std::process::id()));
         run(s, "render", json!({"view": view, "width": 240, "height": 180, "path": path.to_str().unwrap()}));
         let pm = tiny_skia::Pixmap::load_png(&path).unwrap();
         let _ = std::fs::remove_file(&path);
@@ -2729,7 +2729,7 @@ mod tests {
             "graphics",
             json!({"view": 100000, "hide": ["rooms"], "hide_elements": [100002], "categories": {"walls": {"cut": {"fill": [1, 2, 3], "weight": 5}}}}),
         );
-        let path = std::env::temp_dir().join(format!("bimcraft-gfx-{}.bimcraft", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-gfx-{}.tracer-old", std::process::id()));
         run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
         let mut t = Session::new();
         run(&mut t, "open", json!({"path": path.to_str().unwrap()}));

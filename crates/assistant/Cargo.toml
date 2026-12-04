@@ -1,6 +1,6 @@
 [package]
-name = "bimcraft-assistant"
-description = "BIMCraft's assistant: an AI chat, on the user's own key, that manages the open project through its commands"
+name = "tracer-assistant"
+description = "Tracer BIM's assistant: an AI chat, on the user's own key, that manages the open project through its commands"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,7 +14,7 @@ workspace = true
 testing = []
 
 [dependencies]
-bimcraft-core = { workspace = true }
+tracer-core = { workspace = true }
 serde_json = { workspace = true }
 ureq = { workspace = true }
 # The folder the files sent with a message are copied into, removed as it is dropped.

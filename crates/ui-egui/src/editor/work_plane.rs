@@ -10,8 +10,8 @@
 //! (`on_work_plane`, `Then`), the sketch beginning in the view opened. A form's moves with the plane (`edit_work_plane`), so
 //! it asks nothing.
 use super::*;
-use bimcraft_core::family::views::{self as fv, Which};
-use bimcraft_core::ids::Guid;
+use tracer_core::family::views::{self as fv, Which};
+use tracer_core::ids::Guid;
 
 /// What the dialog sets the work plane of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,7 +32,7 @@ pub(crate) enum Then {
     /// The form being sketched put on it too.
     Sketch,
     /// Create > Extrusion, Blend, Revolve, Sweep or Swept Blend (`kind`), solid or `void`: sketch mode on it (F5, F6).
-    Create { kind: bimcraft_core::family::forms::FormKind, void: bool },
+    Create { kind: tracer_core::family::forms::FormKind, void: bool },
 }
 
 /// How the dialog's Specify a new Work Plane takes it.

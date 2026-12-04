@@ -1,5 +1,5 @@
-//! The `.bima` file: a project's assets taken out to share with another project, and brought in from one. It's a zip, as a
-//! `.bimc` is ([`crate::bimc`]): `assets.json` says what it holds, and each picture is a file of its own beside it,
+//! The `.tracera` file: a project's assets taken out to share with another project, and brought in from one. It's a zip, as a
+//! `.tracer` is ([`crate::tracer`]): `assets.json` says what it holds, and each picture is a file of its own beside it,
 //! `images/<id>.png` or `images/<id>.jpg`, the file as the project held it, byte for byte: a JPEG stays the JPEG it came in
 //! as, and loses nothing a second time.
 //!
@@ -24,7 +24,7 @@ use crate::texture::Picture;
 pub const FORMAT: u32 = 1;
 /// The entry that says what it holds.
 pub const ENTRY: &str = "assets.json";
-/// The largest `.bima` read, bytes.
+/// The largest `.tracera` read, bytes.
 pub const MAX_FILE: u64 = 64 << 20;
 /// The most assets of each kind a file may hold.
 pub const MAX_ASSETS: usize = 10_000;
@@ -154,7 +154,7 @@ fn closure(m: &Model, sel: &Selection) -> BTreeSet<(&'static str, String)> {
     out
 }
 
-/// The `.bima` of the assets of `m` that `sel` chooses, with what they need; and how many of each kind it holds.
+/// The `.tracera` of the assets of `m` that `sel` chooses, with what they need; and how many of each kind it holds.
 pub fn export(m: &Model, sel: &Selection) -> Result<(Vec<u8>, BTreeMap<&'static str, usize>), String> {
     let take = closure(m, sel);
     let mut file = File { format: FORMAT, ..File::default() };
@@ -192,7 +192,7 @@ pub fn export(m: &Model, sel: &Selection) -> Result<(Vec<u8>, BTreeMap<&'static 
     let json = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
     let mut entries: Vec<(&str, &[u8], bool)> = vec![(ENTRY, json.as_bytes(), true)];
     entries.extend(images.iter().map(|(n, b)| (n.as_str(), b.as_slice(), false)));
-    Ok((crate::bimc::zip_files(&entries)?, counts))
+    Ok((crate::tracer::zip_files(&entries)?, counts))
 }
 
 /// What an import did: each asset's `(kind, name)` added, replaced, skipped, renamed `(kind, from, to)`, or left out with why.
@@ -218,17 +218,17 @@ impl Imported {
     }
 }
 
-/// The assets of the `.bima` `bytes` that `sel` chooses, brought into `m`; a name `m` has, as `existing` says.
+/// The assets of the `.tracera` `bytes` that `sel` chooses, brought into `m`; a name `m` has, as `existing` says.
 pub fn import(m: &mut Model, bytes: &[u8], sel: &Selection, existing: Existing) -> Result<Imported, String> {
     if bytes.len() as u64 > MAX_FILE {
         return Err(format!("it's {} bytes; an assets file is up to {MAX_FILE}", bytes.len()));
     }
-    let files: BTreeMap<String, Vec<u8>> = crate::bimc::unzip_files(bytes, MAX_FILE * 4)?.into_iter().collect();
-    let json = files.get(ENTRY).ok_or_else(|| format!("it is a zip without an `{ENTRY}`: not a BIMCraft assets file"))?;
+    let files: BTreeMap<String, Vec<u8>> = crate::tracer::unzip_files(bytes, MAX_FILE * 4)?.into_iter().collect();
+    let json = files.get(ENTRY).ok_or_else(|| format!("it is a zip without an `{ENTRY}`: not a Tracer BIM assets file"))?;
     let raw: Value = serde_json::from_slice(json).map_err(|e| format!("its `{ENTRY}` isn't JSON: {e}"))?;
     let format = raw.get("format").and_then(Value::as_u64).ok_or_else(|| format!("its `{ENTRY}` has no `format`"))?;
     if format > u64::from(FORMAT) {
-        return Err(format!("it is an assets file of format {format}, newer than this BIMCraft reads ({FORMAT}): update BIMCraft"));
+        return Err(format!("it is an assets file of format {format}, newer than this Tracer BIM reads ({FORMAT}): update Tracer BIM"));
     }
     let file: File = serde_json::from_value(raw).map_err(|e| format!("its `{ENTRY}`: {e}"))?;
     for (kind, n) in [
@@ -365,7 +365,7 @@ fn rename_refs(kind: &str, value: &mut Value, here: &BTreeMap<&'static str, BTre
 
 /// Asset `value` of `kind` put in `m` as `name`; or why it can't be read.
 fn put(m: &mut Model, kind: &str, name: &str, value: Value) -> Result<(), String> {
-    let why = |e: serde_json::Error| format!("this BIMCraft can't read it: {e}");
+    let why = |e: serde_json::Error| format!("this Tracer BIM can't read it: {e}");
     match kind {
         "materials" => {
             let x = serde_json::from_value(value).map_err(why)?;

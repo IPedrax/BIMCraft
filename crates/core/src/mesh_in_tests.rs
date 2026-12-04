@@ -207,7 +207,7 @@ fn a_compressed_gltf_is_refused_with_why_and_hostile_bytes_never_panic() {
 
 /// A folder of this test's own.
 fn dir(test: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bimcraft-mesh-{}-{test}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-mesh-{}-{test}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }

@@ -1,7 +1,7 @@
 # The .deb and the .rpm (nfpm: https://nfpm.goreleaser.com). Run by package.sh, which stages the
 # file tree, puts its path for ${STAGE} (nfpm doesn't expand variables in `src`) and exports
-# VERSION, NFPM_ARCH and BIMCRAFT_MAINTAINER.
-name: bimcraft
+# VERSION, NFPM_ARCH and TRACER_MAINTAINER.
+name: tracer
 arch: ${NFPM_ARCH}
 platform: linux
 version: ${VERSION}
@@ -10,7 +10,7 @@ version_schema: semver
 release: 1
 section: graphics
 priority: optional
-maintainer: ${BIMCRAFT_MAINTAINER}
+maintainer: ${TRACER_MAINTAINER}
 homepage: https://github.com/IPedrax/BIMCraft
 license: Apache-2.0
 description: |-
@@ -18,7 +18,7 @@ description: |-
   stairs, doors and windows on levels, with plans, sections, elevations, a 3D
   view, rooms, schedules and sheets drawn from the one model. Opens and saves
   IFC; exports PNG, SVG and PDF.
-  Includes bimcraft-cli, which runs scripts, converts files and serves MCP.
+  Includes tracer-cli, which runs scripts, converts files and serves MCP.
 
 # The binaries link only glibc and libgcc_s. The window (X11 or Wayland, xkbcommon) and OpenGL,
 # through EGL on both, are loaded while it runs, so they are dependencies here, not ELF NEEDED
@@ -61,11 +61,11 @@ overrides:
       - xdg-desktop-portal
 
 contents:
-  - src: ${STAGE}/usr/bin/bimcraft
-    dst: /usr/bin/bimcraft
+  - src: ${STAGE}/usr/bin/tracer
+    dst: /usr/bin/tracer
     file_info: { mode: 0755 }
-  - src: ${STAGE}/usr/bin/bimcraft-cli
-    dst: /usr/bin/bimcraft-cli
+  - src: ${STAGE}/usr/bin/tracer-cli
+    dst: /usr/bin/tracer-cli
     file_info: { mode: 0755 }
   - src: ${STAGE}/usr/share/
     dst: /usr/share/

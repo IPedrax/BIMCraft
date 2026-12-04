@@ -10,9 +10,9 @@ use crate::Status;
 use crate::dialog::Dialog;
 
 /// A dialog that, once answered, says the paths in the status box.
-fn open_dialog(h: &mut Harness<BimApp>) -> std::sync::mpsc::Sender<Option<Vec<PathBuf>>> {
+fn open_dialog(h: &mut Harness<TracerApp>) -> std::sync::mpsc::Sender<Option<Vec<PathBuf>>> {
     let (tx, answer) = channel();
-    let then = Box::new(|app: &mut BimApp, paths: Vec<PathBuf>| {
+    let then = Box::new(|app: &mut TracerApp, paths: Vec<PathBuf>| {
         let said: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
         app.status = Status { text: said.join("; "), error: false };
     });
@@ -27,10 +27,10 @@ fn a_dialogs_path_is_acted_on_in_a_later_frame_and_the_window_goes_on_meanwhile(
     h.step();
     h.step();
     assert!(h.state().dialog.is_some() && h.state().status.text.is_empty(), "no answer yet: nothing done, and the frames run");
-    tx.send(Some(vec!["/projects/house.bimcraft".into()])).unwrap();
+    tx.send(Some(vec!["/projects/house.tracer-old".into()])).unwrap();
     h.step();
     assert!(h.state().dialog.is_none());
-    assert_eq!(h.state().status.text, "/projects/house.bimcraft");
+    assert_eq!(h.state().status.text, "/projects/house.tracer-old");
     // A dialog that picks several gives them all, in order.
     let tx = open_dialog(&mut h);
     tx.send(Some(vec!["/scans/a.ply".into(), "/scans/b.ply".into()])).unwrap();

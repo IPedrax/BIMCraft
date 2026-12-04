@@ -79,9 +79,9 @@ fn select_instances_visible_scope_respects_temporary_hidden_elements() {
 
 #[test]
 fn select_instances_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_T15_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_T15_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
-    for profile in [crate::style::Profile::Rev, crate::style::Profile::BimCraft] {
+    for profile in [crate::style::Profile::Rev, crate::style::Profile::TracerBim] {
         for (name, theme, light_canvas) in [
             ("light", egui::ThemePreference::Light, false),
             ("dark", egui::ThemePreference::Dark, false),

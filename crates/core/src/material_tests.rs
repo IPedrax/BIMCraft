@@ -197,7 +197,7 @@ fn every_ral_colour_has_a_code_a_name_and_a_colour_near_what_it_is_known_by() {
 
 /// A file of the user's collections, and a CSV beside it, for this test alone.
 fn scratch(test: &str) -> (std::path::PathBuf, std::path::PathBuf) {
-    let folder = std::env::temp_dir().join(format!("bimcraft-colors-{test}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("tracer-colors-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     (folder.join("kept.json"), folder.join("table.csv"))
@@ -281,7 +281,7 @@ fn a_table_of_colours_is_imported_for_every_project_and_taken_away_again() {
     assert_eq!(reply["name"], "Office 18 E 53 Poppy");
     assert_eq!(other.model.materials["Office 18 E 53 Poppy"].color, [0xc8, 0x10, 0x2e]);
     assert!(!serde_json::to_string(&*other.model).unwrap().contains("Our licensed table"));
-    // Kept unless told to replace it, BIMCraft's own names are its own, and only the user's go.
+    // Kept unless told to replace it, Tracer BIM's own names are its own, and only the user's go.
     let again = json!({"action": "import", "collection": "Office", "file": csv, "path": kept});
     assert!(s.execute("standard_color", &again).unwrap_err().contains("replace"));
     let own = json!({"action": "import", "collection": "ral", "file": csv, "path": kept});
@@ -406,7 +406,7 @@ fn a_value_of_a_parameter_the_file_has_not_is_left_out_on_reading() {
 
 #[test]
 fn a_favorite_with_a_parameter_this_project_has_not_comes_in_without_it() {
-    let file = std::env::temp_dir().join(format!("bimcraft-material-favorites-{}.json", std::process::id()));
+    let file = std::env::temp_dir().join(format!("tracer-material-favorites-{}.json", std::process::id()));
     let _ = std::fs::remove_file(&file);
     let mut s = Session::new();
     run(&mut s, "parameter", json!({"name": "Rating", "categories": ["material"]}));
@@ -501,7 +501,7 @@ fn a_pattern_has_a_swatch_to_show_in_a_list() {
 
 /// A PNG of `w` by `h` pixels of one colour, written for test `test`, and its path.
 fn png_file(test: &str, w: u32, h: u32, color: [u8; 4]) -> std::path::PathBuf {
-    let folder = std::env::temp_dir().join(format!("bimcraft-image-fill-{test}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("tracer-image-fill-{test}-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let rgba: Vec<u8> = (0..w * h).flat_map(|_| color).collect();
     let png = tiny_skia::Pixmap::from_vec(rgba, tiny_skia::IntSize::from_wh(w, h).unwrap()).unwrap().encode_png().unwrap();

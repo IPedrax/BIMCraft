@@ -114,7 +114,7 @@ fn fill_overrides_render_section_cuts_and_regions_with_holes_without_changing_th
     assert_eq!(pixel(&d, P2(2000.0, 2800.0)), Rgb(20, 180, 40));
     assert_eq!(pixel(&d, P2(4000.0, 2800.0)), PAPER, "the hole stays open");
     assert_eq!(s.model.region_types, types);
-    if let Ok(path) = std::env::var("BIMCRAFT_VG_PLAN_PREVIEW") {
+    if let Ok(path) = std::env::var("TRACER_VG_PLAN_PREVIEW") {
         std::fs::write(path, render::png(&d).unwrap()).unwrap();
     }
 }

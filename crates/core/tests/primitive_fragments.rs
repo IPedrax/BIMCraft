@@ -1,10 +1,10 @@
 //! Cross-snapshot reuse begins with isolated primitives; the full renderer is the oracle.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::engine::Session;
-    use bimcraft_core::model::{Element, Id, Model};
-    use bimcraft_core::render::{self, SectionCache, SectionWork};
     use serde_json::json;
+    use tracer_core::engine::Session;
+    use tracer_core::model::{Element, Id, Model};
+    use tracer_core::render::{self, SectionCache, SectionWork};
 
     fn fixture() -> (Session, Id, Id, Id) {
         let mut s = Session::new();

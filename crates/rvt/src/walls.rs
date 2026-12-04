@@ -2,23 +2,23 @@
 // Copyright 2026 Griffin Long, at commit b6086d41b9758fd9b92f42f0a47b8345b9c58056: src/element_record_level_refs.rs (the
 // levels a record's reference list names, RE-27, RE-59), src/element_record_wall_joins.rs (what the record box of a wall
 // is, RE-26, RE-29) and src/partition_compound_structure.rs (a wall's location line and which side is its exterior, RE-54).
-// Changed: rewritten for BIMCraft, which builds a parametric wall from them instead of a solid.
+// Changed: rewritten for Tracer BIM, which builds a parametric wall from them instead of a solid.
 //! Walls: straight and curved, with their type's layers.
 //!
 //! A wall's **location line** is the first curve record in its data (see [`crate::curves`]): its centreline whatever its
-//! location-line setting, so BIMCraft's wall has `location: centre` and the line's ends. Its **record box** is the untrimmed
-//! wall (its line to its raw ends, inflated by half its thickness): joins cut it back in Revit's own export, and BIMCraft cuts
+//! location-line setting, so Tracer BIM's wall has `location: centre` and the line's ends. Its **record box** is the untrimmed
+//! wall (its line to its raw ends, inflated by half its thickness): joins cut it back in Revit's own export, and Tracer BIM cuts
 //! walls where they meet by itself, so the ends are the line's. Its **height** is the box's, and its **levels** are the two its
 //! reference list names (the base is the higher of the two at or below the box's bottom); the wall is *up to* the other one
 //! only where the box's top is at that level, else it is as tall as its box. Its **type** is the one type of the wall category
-//! the reference list names; the type's layers are its compound structure, **exterior first**, which is BIMCraft's order for a
+//! the reference list names; the type's layers are its compound structure, **exterior first**, which is Tracer BIM's order for a
 //! wall drawn so that its exterior is to the left. A wall whose exterior is to the right of its line is turned round.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bimcraft_core::curtain::{CurtainLayout, Direction, Fit, Justify};
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Function, Id, Layer, Location, Wall, WallType};
+use tracer_core::curtain::{CurtainLayout, Direction, Fit, Justify};
+use tracer_core::geom::P2;
+use tracer_core::model::{Element, Function, Id, Layer, Location, Wall, WallType};
 
 use crate::curves::{BoundedArc, BoundedLine, first_arc, first_line};
 use crate::data::{Copy, newest};
@@ -125,7 +125,7 @@ pub(crate) fn constraints(r: &Record, elevations: &BTreeMap<u32, f64>) -> (Optio
     }
 }
 
-/// A Revit layer function as BIMCraft's.
+/// A Revit layer function as Tracer BIM's.
 pub(crate) fn function(revit: u32) -> Function {
     match revit {
         1 | 200 => Function::Structure,
@@ -155,12 +155,12 @@ pub(crate) fn layered_type(f: &Facts, g: &Gathered, id: u32, category: i64) -> O
     Some(layered(name, &layers, g, category))
 }
 
-/// BIMCraft's layers for a type's, and the thickness they add up to.
+/// Tracer BIM's layers for a type's, and the thickness they add up to.
 pub(crate) fn layered(name: Option<String>, layers: &[CompoundLayer], g: &Gathered, category: i64) -> LayeredType {
     let layers: Vec<Layer> = layers
         .iter()
         // A structural deck may take its thickness from the layer above it and write none of its own; a layer of no thickness
-        // that is not a membrane is not a layer BIMCraft's model can hold, and it adds nothing to the type.
+        // that is not a membrane is not a layer Tracer BIM's model can hold, and it adds nothing to the type.
         .filter(|l| l.width_feet > 0.0 || l.function == 100)
         .map(|l| Layer {
             function: function(l.function),
@@ -281,14 +281,14 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
             let tid = unique_type(&r.refs, &types).unwrap_or(0);
             let read_type = read.entry(tid).or_insert_with(|| layered_type(f, g, tid, OST_WALLS));
             // A wall of a type with no compound structure that a panel, a mullion or a grid line names as its host is a curtain wall
-            // or a storefront, whose panels and mullions are elements of their own: it comes in as a BIMCraft curtain wall of a
-            // pattern of neither, which draws nothing of its own, set out by its exterior face. A curved one, which a BIMCraft
+            // or a storefront, whose panels and mullions are elements of their own: it comes in as a Tracer BIM curtain wall of a
+            // pattern of neither, which draws nothing of its own, set out by its exterior face. A curved one, which a Tracer BIM
             // curtain wall cannot be, is left out. One that nothing names (a type whose layers are not read) comes in as the plane
             // its own box gives.
             let curtain = read_type.is_none() && tid != 0 && hosts.contains(&r.id);
             if curtain && arc != 0.0 {
                 return Err(who(&format!(
-                    "{}, and it is curved, which a BIMCraft curtain wall cannot be: its panels and mullions come in on their own",
+                    "{}, and it is curved, which a Tracer BIM curtain wall cannot be: its panels and mullions come in on their own",
                     no_layers(f, g, tid)
                 )));
             }
@@ -339,7 +339,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                     n
                 }
             };
-            // The exterior is to the left of a BIMCraft wall; to the right of a Revit wall whose flip is set.
+            // The exterior is to the left of a Tracer BIM wall; to the right of a Revit wall whose flip is set.
             let (start, end, arc) = if flip == Some(true) { (end, start, -arc) } else { (start, end, arc) };
             let wall = Wall {
                 params: Default::default(),
@@ -415,7 +415,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 }
             }
             Err((id, why)) => {
-                // A wall whose type has no compound layers is a curtain wall (or the like): BIMCraft has no element for it, and a
+                // A wall whose type has no compound layers is a curtain wall (or the like): Tracer BIM has no element for it, and a
                 // door set in it is set in no wall.
                 if why.contains("no layers") {
                     cx.curtain.insert(id);

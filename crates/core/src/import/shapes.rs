@@ -1,7 +1,7 @@
 //! Solids IFC builds by turning a profile about an axis or sweeping one along a curve, and advanced B-reps, read as faces
 //! turned out, as `Reader::faces` reads the rest; and the B-spline curves profiles and edges follow. An item builds at most
 //! `MAX_FACES` faces. One that builds nothing, or less than it holds, says why through `Reader::give_up`, and the import
-//! puts that in its note: a B-rep with a B-spline surface, a surface BIMCraft doesn't tessellate, a face that wouldn't
+//! puts that in its note: a B-rep with a B-spline surface, a surface Tracer BIM doesn't tessellate, a face that wouldn't
 //! triangulate, a sweep along part of a curve it can't measure by parameter.
 //!
 //! - A revolved solid is its profile turned in `TURN` steps a whole turn, its holes cut as an extrusion's are (convex
@@ -34,12 +34,12 @@ use crate::walls;
 pub(super) const MAX_FACES: usize = MAX_TRIANGLES;
 /// Why an item past them is left out.
 pub(super) const TOO_MANY: &str = "it would take more than 100000 faces";
-const BSPLINE: &str = "a B-rep with B-spline surfaces, which BIMCraft doesn't tessellate";
-const SURFACE: &str = "a B-rep with a face on a surface BIMCraft doesn't tessellate";
-const EDGE: &str = "a B-rep with an edge along a curve BIMCraft doesn't read";
-const UNTRIANGULATED: &str = "a B-rep with a face BIMCraft couldn't triangulate";
+const BSPLINE: &str = "a B-rep with B-spline surfaces, which Tracer BIM doesn't tessellate";
+const SURFACE: &str = "a B-rep with a face on a surface Tracer BIM doesn't tessellate";
+const EDGE: &str = "a B-rep with an edge along a curve Tracer BIM doesn't read";
+const UNTRIANGULATED: &str = "a B-rep with a face Tracer BIM couldn't triangulate";
 const NOT_PLANE: &str = "a profile swept along a curve on a surface other than a plane";
-const PARAMETERS: &str = "a profile swept along part of a curve BIMCraft can't measure by its parameters";
+const PARAMETERS: &str = "a profile swept along part of a curve Tracer BIM can't measure by its parameters";
 
 /// Steps of a whole turn, as a family's revolved form takes.
 const TURN: f64 = 32.0;
@@ -873,7 +873,7 @@ impl Reader<'_> {
         (pts.len() <= MAX_POINTS).then(|| pts.into_iter().map(|p| pos.at(p)).collect())
     }
 
-    /// The surface a face lies on, where BIMCraft tessellates it.
+    /// The surface a face lies on, where Tracer BIM tessellates it.
     fn surface(&self, e: Option<&Entity>) -> Result<Surface, &'static str> {
         let e = e.ok_or(SURFACE)?;
         let a = |i: usize| e.args.get(i);

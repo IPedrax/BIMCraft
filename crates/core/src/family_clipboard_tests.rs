@@ -221,7 +221,7 @@ fn the_text_is_marked_a_familys_and_its_source_reads_back_alone() {
     assert_eq!(clipboard::source(&clipboard::text(&source, Copied::Lines(&lines)).unwrap()).unwrap(), source);
     // Not a family's, or a newer one's: refused, saying why.
     assert!(!clipboard::is_family_clipboard("some text"));
-    assert!(clipboard::source(r#"{"bimcraft":"bimcraft clipboard","version":1}"#).is_err());
+    assert!(clipboard::source(r#"{"tracer":"tracer clipboard","version":1}"#).is_err());
     let newer = text.replacen(&format!("\"version\":{}", clipboard::VERSION), "\"version\":99", 1);
-    assert!(clipboard::source(&newer).unwrap_err().contains("newer BIMCraft"));
+    assert!(clipboard::source(&newer).unwrap_err().contains("newer Tracer BIM"));
 }

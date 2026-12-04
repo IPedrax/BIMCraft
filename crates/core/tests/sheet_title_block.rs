@@ -2,10 +2,10 @@
 //! with none paints nothing; placed content survives.
 use std::io::Read as _;
 
-use bimcraft_core::engine::Session;
-use bimcraft_core::model::FORMAT;
 use flate2::read::ZlibDecoder;
 use serde_json::{Value, json};
+use tracer_core::engine::Session;
+use tracer_core::model::FORMAT;
 
 fn printed(session: &mut Session) -> Result<(Vec<u8>, String), String> {
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
@@ -103,9 +103,9 @@ fn no_title_block_keeps_viewports_and_sheet_annotations_and_round_trips() {
     assert_ne!(off_pdf, on_pdf);
     assert_eq!(session.model.on_sheet(id), views);
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("sheet.bimcraft");
+    let file = dir.path().join("sheet.tracer-old");
     session.execute("save", &json!({"path": file})).unwrap();
-    let stored: Value = serde_json::from_str(&bimcraft_core::bimc::read_to_string(&file).unwrap()).unwrap();
+    let stored: Value = serde_json::from_str(&tracer_core::tracer::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(stored["format"], FORMAT);
     assert_eq!(stored["elements"][id.to_string()]["title_block"], "none");
     let mut reopened = Session::new();
@@ -131,7 +131,7 @@ fn old_sheets_default_to_a_title_block_and_bad_options_roll_back() {
         element.as_object_mut().unwrap().remove("title_block");
     }
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("old.bimcraft");
+    let file = dir.path().join("old.tracer-old");
     std::fs::write(&file, old.to_string()).unwrap();
     let mut reopened = Session::new();
     reopened.execute("open", &json!({"path": file})).unwrap();

@@ -43,8 +43,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use std::sync::Arc;
 
-use bimcraft_core::family::{Category, Expr, Family, Form, Kind, MAX_BUILT, MAX_FORMS, MAX_TYPES, Parameter};
-use bimcraft_core::model::{Component, Element};
+use tracer_core::family::{Category, Expr, Family, Form, Kind, MAX_BUILT, MAX_FORMS, MAX_TYPES, Parameter};
+use tracer_core::model::{Component, Element};
 
 use crate::import::{Facts, Import, clip, fresh, level_at, micron, mm, point};
 use crate::inventory::{Gathered, Inventory, Wants, category_name};
@@ -429,8 +429,8 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered, inv: &Inventory) 
     for (category, family, kind, label, shape) in KINDS {
         boxes(cx, &read, &mut families, Scope::Named, category, (family, kind, label), shape);
     }
-    // The doors and windows set in curtain walls, which a BIMCraft curtain wall holds only in a wall in its cell: components of a
-    // family of their own (a BIMCraft door's family stands in a wall), drawn as Revit draws them.
+    // The doors and windows set in curtain walls, which a Tracer BIM curtain wall holds only in a wall in its cell: components of a
+    // family of their own (a Tracer BIM door's family stands in a wall), drawn as Revit draws them.
     let in_curtain = std::mem::take(&mut cx.in_curtain);
     for (category, family, label) in [(crate::openings::OST_DOORS, "Doors", "door"), (crate::openings::OST_WINDOWS, "Windows", "window")] {
         boxes(cx, &read, &mut families, Scope::Only(&in_curtain), category, (family, Category::Generic, label), Shape::Envelope);

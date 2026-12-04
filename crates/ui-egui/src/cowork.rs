@@ -1,10 +1,10 @@
 //! Co-Work in the window (COWORK-PLAN.md, [Co-Work](../../../docs/areas/cowork.md)): Collaborate > Co-Work (CW) hosts this
 //! window's project or joins another's, and Settings > Co-Work keeps the name, the address and port, and whether the host is
-//! visible on the network. The session itself is `bimcraft_cowork::live`: the window pumps it once a pass ([`BimApp::pump`]),
-//! and a guest's commands go through it from [`BimApp::exec`]. A guest's project is the host's, kept read-only in this
+//! visible on the network. The session itself is `tracer_cowork::live`: the window pumps it once a pass ([`TracerApp::pump`]),
+//! and a guest's commands go through it from [`TracerApp::exec`]. A guest's project is the host's, kept read-only in this
 //! window ([`GUEST`]), and stays so when the session ends, to save as a copy.
 //!
-//! Each window sends where it is ([`BimApp::my_presence`]) and draws the others in their colours ([`colour`]): their pointers on
+//! Each window sends where it is ([`TracerApp::my_presence`]) and draws the others in their colours ([`colour`]): their pointers on
 //! the plan it shows and what they have selected or just changed ([`paint_plan`]), their cameras and selections in 3D
 //! ([`paint_3d`]), a badge for each on the view control bar that follows them, and in Properties who else has the selection.
 
@@ -14,15 +14,15 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use bimcraft_core::cowork::{Look, MAX_SELECTION, On, Presence};
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Id, Model};
-use bimcraft_core::render::{Drawing, Prim, View};
-use bimcraft_core::view3d::{Camera, P3, Scene};
-use bimcraft_cowork::live::{Happened, Hosting, Joined, Other, VERSION};
-use bimcraft_cowork::{Code, DISCOVERY_PORT, Found, HostConfig, PORT, Timing, discover, lan_address};
 use egui::{Color32, Context, FontId, Id as UiId, Painter, Pos2, Rect, RichText, Sense, Shape, Stroke, Ui, vec2};
 use serde_json::{Value, json};
+use tracer_core::cowork::{Look, MAX_SELECTION, On, Presence};
+use tracer_core::geom::P2;
+use tracer_core::model::{Id, Model};
+use tracer_core::render::{Drawing, Prim, View};
+use tracer_core::view3d::{Camera, P3, Scene};
+use tracer_cowork::live::{Happened, Hosting, Joined, Other, VERSION};
+use tracer_cowork::{Code, DISCOVERY_PORT, Found, HostConfig, PORT, Timing, discover, lan_address};
 
 use crate::lang::{t, tf};
 use crate::popup::Modal;
@@ -30,7 +30,7 @@ use crate::popup::Modal;
 mod chat;
 mod door;
 use crate::style::pal;
-use crate::{BimApp, Sheet};
+use crate::{Sheet, TracerApp};
 pub use chat::{Ai, Lending};
 
 /// What a guest's copy says when something would change it in this window: the host makes every change.
@@ -63,7 +63,7 @@ impl Default for Prefs {
     fn default() -> Self {
         let name = ["USER", "USERNAME"].iter().find_map(|v| std::env::var(v).ok()).unwrap_or_default();
         Prefs {
-            name: name.chars().take(bimcraft_cowork::MAX_NAME).collect(),
+            name: name.chars().take(tracer_cowork::MAX_NAME).collect(),
             addr: "0.0.0.0".into(),
             port: PORT,
             visible: true,
@@ -83,7 +83,7 @@ impl Prefs {
 
     pub fn from_json(v: &Value, base: Prefs) -> Prefs {
         Prefs {
-            name: v["name"].as_str().map_or(base.name, |n| n.chars().take(bimcraft_cowork::MAX_NAME).collect()),
+            name: v["name"].as_str().map_or(base.name, |n| n.chars().take(tracer_cowork::MAX_NAME).collect()),
             addr: v["addr"].as_str().filter(|a| a.parse::<IpAddr>().is_ok()).map_or(base.addr, str::to_string),
             port: v["port"].as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(base.port),
             visible: v["visible"].as_bool().unwrap_or(base.visible),
@@ -139,7 +139,7 @@ fn look_up(name: &str) -> Option<SocketAddr> {
     name.to_socket_addrs().or_else(|_| (name, PORT).to_socket_addrs()).ok().and_then(|mut a| a.next())
 }
 
-impl BimApp {
+impl TracerApp {
     /// Collaborate > Co-Work (CW).
     pub(crate) fn open_cowork(&mut self) {
         if self.cowork_dialog.is_none() {
@@ -169,7 +169,7 @@ impl BimApp {
                     continue;
                 }
                 Happened::ChatSay { peer, name, text, files } => {
-                    let taken = match bimcraft_assistant::wire::files_from(&files) {
+                    let taken = match tracer_assistant::wire::files_from(&files) {
                         Some(files) => self.chat_on_host(ctx, peer, &name, &text, files),
                         None => Err(t("The files with that message weren't ones the assistant takes").to_string()),
                     };
@@ -391,7 +391,7 @@ impl BimApp {
         let r = Modal::new(UiId::new("cowork-quit"), t("End the Co-Work session?")).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(tf(
-                    "{} are in your Co-Work session: closing BIMCraft ends it for them, and they keep a read-only copy.",
+                    "{} are in your Co-Work session: closing Tracer BIM ends it for them, and they keep a read-only copy.",
                     &[&names],
                 ));
             });
@@ -664,7 +664,7 @@ impl BimApp {
                             ui.add_sized([220.0, 22.0], egui::TextEdit::singleline(&mut d.address).hint_text(hint));
                         });
                         if let Some(digits) = d.shown.as_ref().filter(|_| d.joining.is_some()) {
-                            let said = bimcraft_i18n::msg!("Asking the host to let you in. Read out these digits: the host lets you in only if they see the same: {}");
+                            let said = tracer_i18n::msg!("Asking the host to let you in. Read out these digits: the host lets you in only if they see the same: {}");
                             ui.label(tf(said, &[digits]));
                         } else if d.joining.is_some() {
                             ui.label(RichText::new(t("Joining…")).color(pal().muted));
@@ -732,11 +732,11 @@ impl BimApp {
     /// File > Settings > Co-Work: the name the others see, where a host listens, and whether it is visible on the network.
     pub(crate) fn cowork_page(&mut self, ui: &mut Ui) {
         let p = &mut self.cowork_prefs;
-        ui.label(t("Co-Work lets others on BIMCraft work on this project with you, live (Collaborate > Co-Work, CW)."));
+        ui.label(t("Co-Work lets others on Tracer BIM work on this project with you, live (Collaborate > Co-Work, CW)."));
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             ui.label(t("Your name:"));
-            ui.add_sized([200.0, 22.0], egui::TextEdit::singleline(&mut p.name).char_limit(bimcraft_cowork::MAX_NAME));
+            ui.add_sized([200.0, 22.0], egui::TextEdit::singleline(&mut p.name).char_limit(tracer_cowork::MAX_NAME));
         });
         ui.horizontal(|ui| {
             ui.label(t("Listen on:"));
@@ -923,7 +923,7 @@ pub(crate) fn paint_3d(p: &Painter, live: &Option<Live>, seen: &mut Seen, m: &Mo
         seen.boxes = Some((at, wanted, boxes));
     }
     for (c, b) in seen.boxes.iter().flat_map(|(_, _, b)| b) {
-        for [a, z] in bimcraft_core::view3d::box_edges(*b) {
+        for [a, z] in tracer_core::view3d::box_edges(*b) {
             let (a, z) = (screen(a), screen(z));
             if a.is_finite() && z.is_finite() {
                 p.line_segment([a, z], Stroke::new(2.0, colour(*c)));

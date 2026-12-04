@@ -442,7 +442,7 @@ fn a_framing_type_renames_on_its_walls_is_kept_while_used_and_comes_in_with_a_wa
     let e = s.execute("delete_type", &json!({"category": "framing", "type": "Cabin 16"})).unwrap_err();
     assert!(e.contains("used 1 time"), "{e}");
     // Insert from File brings the wall with its framing type, its GUID kept.
-    let path = std::env::temp_dir().join(format!("bimcraft-framing-insert-{}.bimc", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-framing-insert-{}.tracer", std::process::id()));
     run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
     let mut to = Session::new();
     let r = run(&mut to, "insert", json!({"path": path.to_str().unwrap(), "ids": [w]}));

@@ -5,10 +5,10 @@
 //! Its Dock menu does the same by name. A view's tab drags off the views' tab bar into a window (or its menu's Float),
 //! and that window's title drags it back onto the bar. [`Docking`] is the palettes' layout, apart from how it's drawn,
 //! so it can be tested and kept in the settings file; the view that takes the tools is the active one
-//! ([`BimApp::sheet`]): any other on screen draws as it is, and a click on it makes it the active one.
+//! ([`TracerApp::sheet`]): any other on screen draws as it is, and a click on it makes it the active one.
 
-use bimcraft_i18n::msg;
-use bimcraft_plugin::{Dock as PluginDock, PluginPanel, Widget};
+use tracer_i18n::msg;
+use tracer_plugin::{Dock as PluginDock, PluginPanel, Widget};
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,14 +23,14 @@ use serde_json::{Value, json};
 use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::style::pal;
-use crate::{BimApp, Sheet, icon_button};
+use crate::{Sheet, TracerApp, icon_button};
 
-/// A palette that docks. A new one is a row here, its body in [`BimApp::palette_body`] and its name in `lang.rs`.
+/// A palette that docks. A new one is a row here, its body in [`TracerApp::palette_body`] and its name in `lang.rs`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Palette {
     Properties,
     Browser,
-    /// BIMCraft's tools, in place of the ribbon: Rev, which has the ribbon, never shows it.
+    /// Tracer BIM's tools, in place of the ribbon: Rev, which has the ribbon, never shows it.
     Tools,
     /// The chat with a model that manages the project (`assistant.rs`): closed until the user opens it.
     Assistant,
@@ -67,7 +67,7 @@ thread_local! {
     static PLUGIN_PALETTES: RefCell<Vec<&'static PluginPalette>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Puts the panels of the plugins just read in the registry, in the order [`Plugins::panels`](bimcraft_plugin::Plugins::panels)
+/// Puts the panels of the plugins just read in the registry, in the order [`Plugins::panels`](tracer_plugin::Plugins::panels)
 /// gave them. Their strings are kept for the session: a palette's name is `&'static str`, as every built-in palette's is.
 pub fn set_plugin_palettes(panels: &[PluginPanel]) {
     let old = plugin_palettes();
@@ -175,7 +175,7 @@ impl Palette {
         }
     }
 
-    /// What its title and tab say in the profile this frame wears: BIMCraft calls Properties the Inspector and the Project
+    /// What its title and tab say in the profile this frame wears: Tracer BIM calls Properties the Inspector and the Project
     /// Browser the Navigator. A plugin's palette is named by its plugin and its panel's title; [`Palette::title`] puts
     /// `Plugin:` before them.
     pub fn label(self) -> &'static str {
@@ -316,7 +316,7 @@ pub struct Docking {
 }
 
 impl Default for Docking {
-    /// BIMCraft's: the tools down the left, the Inspector over the Navigator down the right.
+    /// Tracer BIM's: the tools down the left, the Inspector over the Navigator down the right.
     fn default() -> Docking {
         Docking {
             left: vec![Stack::of(Palette::Tools)],
@@ -729,7 +729,7 @@ enum Land {
     Snap(Edge),
 }
 
-impl BimApp {
+impl TracerApp {
     /// A stack as this frame draws it: in Rev the ribbon is the tools, so the Tools palette is left out of the drawing and takes no
     /// room, though it stays in the layout as the user's intent (`Docking::show`). None when nothing of it is left to draw.
     fn drawn_stack(&self, stack: &Stack) -> Option<Stack> {

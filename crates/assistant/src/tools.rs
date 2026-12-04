@@ -4,9 +4,9 @@
 //! model steered by a note inside the project must not be able to write the user's disk), no picture (the model has no use for
 //! a PNG's bytes), and every answer is capped at [`MAX_RESULT`].
 
-use bimcraft_core::bridge::{self, Access, Request};
-use bimcraft_core::engine::{Session, find, touches_files};
 use serde_json::{Value, json};
+use tracer_core::bridge::{self, Access, Request};
+use tracer_core::engine::{Session, find, touches_files};
 
 use crate::{Call, MAX_RESULT, MAX_TODO_TEXT, MAX_TODOS, clip};
 
@@ -59,7 +59,7 @@ pub fn all() -> Vec<Tool> {
     vec![
         Tool {
             name: "execute",
-            about: "Run a BIMCraft command with JSON params, e.g. wall {points: [[0,0],[5000,0]]}, door {at: [2500, 0]}, room {point: [x, y], name}, \
+            about: "Run a Tracer BIM command with JSON params, e.g. wall {points: [[0,0],[5000,0]]}, door {at: [2500, 0]}, room {point: [x, y], name}, \
                     modify {id, ...fields}, delete {ids}. list_commands shows every command with its parameters. A command that fails changes nothing.",
             schema: json!({"type": "object", "properties": {
                 "command": {"type": "string", "description": "a command id such as wall, or its shortcut"},

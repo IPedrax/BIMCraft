@@ -2,7 +2,7 @@
 
 Revit's Clipboard panel: Copy to Clipboard (Ctrl+C), Cut to Clipboard (Ctrl+X) and Paste (Ctrl+V) with its six ways of
 placing what's pasted. Anything selected in any view can be copied and pasted into any view it can stand in: a plan, a
-ceiling plan, a section, an elevation, a 3D view; in this project, or in another one open in another BIMCraft window.
+ceiling plan, a section, an elevation, a 3D view; in this project, or in another one open in another Tracer BIM window.
 
 ## What Revit does (the behaviour we follow)
 
@@ -43,11 +43,11 @@ elevation, paper millimetres on a sheet. Pasted into another view it is taken by
   Revit's "view orientation".
 - By hand, the view's coordinates of the copy's middle follow the cursor in either case.
 
-## Between BIMCraft windows
+## Between Tracer BIM windows
 
-The clipboard is text: a small project of its own (`bimcraft clipboard` JSON) holding what was copied, what it needs that
+The clipboard is text: a small project of its own (`tracer clipboard` JSON) holding what was copied, what it needs that
 isn't a view or a host (its levels, types, families, materials, line styles…), and where it was copied from (the project's
-uid, the view and its frame, the level). The window puts it on the system clipboard, so another BIMCraft window (another
+uid, the view and its frame, the level). The window puts it on the system clipboard, so another Tracer BIM window (another
 process, another project) pastes it as this one does; Paste reads it through `insert`, Insert from File's engine, so a
 project's library comes over as Insert from File brings it.
 

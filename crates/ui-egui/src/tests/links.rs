@@ -10,19 +10,19 @@ use egui_kittest::kittest::NodeT;
 fn shell(name: &str) -> PathBuf {
     let mut s = Session::new();
     s.script(BOX).unwrap();
-    let path = std::env::temp_dir().join(format!("bimcraft-ui-link-{name}-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-ui-link-{name}-{}.tracer-old", std::process::id()));
     s.execute("save", &json!({"path": path})).unwrap();
     path
 }
 
-fn in_browser<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
+fn in_browser<'a>(h: &'a Harness<TracerApp>, label: &'a str) -> egui_kittest::Node<'a> {
     let entries = h.get_all_by_label(label).filter(|n| n.rect().center().x < 290.0 && n.accesskit_node().role() == Role::Button);
     entries.min_by(|a, b| a.rect().center().y.total_cmp(&b.rect().center().y)).unwrap()
 }
 
 const FIND: &str = "Search the Project Browser";
 
-fn links(h: &Harness<BimApp>) -> Vec<Id> {
+fn links(h: &Harness<TracerApp>) -> Vec<Id> {
     ids(h, "link")
 }
 
@@ -103,7 +103,7 @@ fn the_insert_tab_offers_link_model_once_and_the_linked_models_group_reloads_the
     assert!(h.query_by_label("Link Model").is_some());
     h.state_mut().link_path(&path);
     h.run();
-    let walls = |h: &mut Harness<BimApp>| h.state_mut().view_model().elements.values().filter(|e| e.category() == "wall").count();
+    let walls = |h: &mut Harness<TracerApp>| h.state_mut().view_model().elements.values().filter(|e| e.category() == "wall").count();
     assert_eq!(walls(&mut h), 4);
     // The file gains a wall on disk; a right click on the group reads every link again.
     let mut other = Session::new();
@@ -120,7 +120,7 @@ fn the_insert_tab_offers_link_model_once_and_the_linked_models_group_reloads_the
 
 #[test]
 fn lk_asks_for_the_file_on_the_next_frame_and_is_listed_in_ks() {
-    let mut app = BimApp::new(Session::new());
+    let mut app = TracerApp::new(Session::new());
     app.typed = "LK".into();
     assert!(app.shortcut());
     assert!(app.link_dialog, "the dialog is asked for, not opened where the shortcut is typed");
@@ -134,7 +134,7 @@ fn a_walls_levels_and_a_plan_views_level_and_parent_are_named_in_properties() {
     h.state_mut().selection = vec![w];
     h.run();
     h.run();
-    let shown = |h: &Harness<BimApp>, label: &str| h.get_by_role_and_label(Role::ComboBox, label).value();
+    let shown = |h: &Harness<TracerApp>, label: &str| h.get_by_role_and_label(Role::ComboBox, label).value();
     assert_eq!(shown(&h, "Base Constraint").as_deref(), Some("Level 1"));
     assert_eq!(shown(&h, "Top Constraint").as_deref(), Some("Level 2"));
 }
@@ -152,7 +152,7 @@ fn link_model_asks_how_to_position_the_file_and_links_it_by_shared_coordinates()
     let made = links(&h);
     assert_eq!(made.len(), 1, "{}", h.state().status.text);
     let Some(Element::Link(l)) = h.state().session.model.elements.get(made[0]) else { panic!() };
-    assert_eq!(l.by, bimcraft_core::link::By::Shared);
+    assert_eq!(l.by, tracer_core::link::By::Shared);
     assert!(h.state().link_box.is_none(), "the box closed");
 }
 

@@ -1,7 +1,7 @@
 // Portions of this file are ported from rvt-rs (https://github.com/DrunkOnJava/rvt-rs), Apache-2.0,
 // Copyright 2026 Griffin Long, at commit b6086d41b9758fd9b92f42f0a47b8345b9c58056: src/reader.rs (opening a file as a
 // Compound File, its size and stream limits, listing and reading streams) and src/streams.rs (the stream names).
-// Changed: rewritten for BIMCraft; the file is read through the container on demand instead of being loaded whole, every
+// Changed: rewritten for Tracer BIM; the file is read through the container on demand instead of being loaded whole, every
 // limit is one field of `Limits`, the signature and Revit-ness are checked up front with an error that says what the file
 // is, and a failure inside the container library is an error, never a panic.
 //! Opening a Revit file: the Compound File container, its streams, and the limits that keep a hostile file harmless.

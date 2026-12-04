@@ -3,15 +3,15 @@
 use super::*;
 
 /// The left edge of the ribbon's first tab.
-fn first_tab(h: &Harness<BimApp>) -> f32 {
+fn first_tab(h: &Harness<TracerApp>) -> f32 {
     h.get_by_label("Architecture").rect().left()
 }
 
 #[test]
 fn the_compact_layout_puts_the_cards_flush_and_the_settings_file_keeps_it() {
-    let file = std::env::temp_dir().join(format!("bimcraft-ui-look-{}", std::process::id())).join("settings.json");
+    let file = std::env::temp_dir().join(format!("tracer-ui-look-{}", std::process::id())).join("settings.json");
     let _ = std::fs::remove_file(&file);
-    let mut h = bimcraft(BOX);
+    let mut h = tracer(BOX);
     h.state_mut().use_settings(file.clone());
     h.run();
     let floating = first_tab(&h);
@@ -26,7 +26,7 @@ fn the_compact_layout_puts_the_cards_flush_and_the_settings_file_keeps_it() {
     let kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(kept["layout"], "compact");
     // A window started on the same file is laid out as this one was left, and Floating puts the cards back.
-    let mut again = bimcraft(BOX);
+    let mut again = tracer(BOX);
     again.state_mut().use_settings(file.clone());
     again.run();
     assert!(again.state().compact);
@@ -41,7 +41,7 @@ fn the_compact_layout_puts_the_cards_flush_and_the_settings_file_keeps_it() {
 
 #[test]
 fn a_click_on_a_card_or_between_cards_is_no_click_on_the_view() {
-    let mut h = bimcraft(BOX);
+    let mut h = tracer(BOX);
     tool(&mut h, "Wall");
     let walls = ids(&h, "wall").len();
     let view = h.state().view_rect;
@@ -56,7 +56,7 @@ fn a_click_on_a_card_or_between_cards_is_no_click_on_the_view() {
 
 #[test]
 fn the_views_tabs_and_its_control_bar_float_over_it_and_a_click_on_them_is_no_click_on_the_view() {
-    let mut h = bimcraft(BOX);
+    let mut h = tracer(BOX);
     let view = h.state().view_rect;
     let tab = h.state().tab_rects.first().map(|(_, r)| *r).unwrap();
     let bar = h.get_by_label("Temporary Hide/Isolate").rect().union(h.get_by_label("Reveal Hidden Elements").rect());
@@ -88,7 +88,7 @@ fn the_views_tabs_and_its_control_bar_float_over_it_and_a_click_on_them_is_no_cl
 
 #[test]
 fn the_options_bar_floats_over_the_view_while_it_has_something_on_it_and_the_view_never_moves() {
-    let mut h = bimcraft(BOX);
+    let mut h = tracer(BOX);
     let view = h.state().view_rect;
     assert!(h.query_by_label("Location Line:").is_none(), "with nothing to set there's no bar");
     tool(&mut h, "Wall");
@@ -104,7 +104,7 @@ fn the_options_bar_floats_over_the_view_while_it_has_something_on_it_and_the_vie
 
 #[test]
 fn a_click_on_the_floating_options_bar_is_no_click_on_the_view_under_it() {
-    let mut h = bimcraft(BOX);
+    let mut h = tracer(BOX);
     tool(&mut h, "Wall");
     let label = h.get_by_label("Location Line:").rect();
     // On the bar's label, and on the bar just left of it.
@@ -126,13 +126,13 @@ fn the_ground_under_the_cards_is_the_canvas_in_all_three_looks() {
     for (theme, light_canvas, paper) in
         [(ThemePreference::Light, false, true), (ThemePreference::Dark, false, false), (ThemePreference::Dark, true, true)]
     {
-        let mut h = bimcraft(BOX);
+        let mut h = tracer(BOX);
         h.state_mut().light_canvas = light_canvas;
         h.ctx.set_theme(theme);
         h.run();
         h.run();
         let ground = h.state().backdrop();
         assert_eq!(ground == Color32::WHITE, paper, "{theme:?}, light canvas {light_canvas}: {ground:?}");
-        assert_eq!(ground, crate::canvas::color(bimcraft_core::render::PAPER));
+        assert_eq!(ground, crate::canvas::color(tracer_core::render::PAPER));
     }
 }

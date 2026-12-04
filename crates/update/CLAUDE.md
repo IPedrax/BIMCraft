@@ -1,6 +1,6 @@
-# bimcraft-update
+# tracer-update
 
-The updater, one of the two crates that reach the network (the other is [`bimcraft-assistant`](../assistant/CLAUDE.md)): `apps/bimcraft`'s
+The updater, one of the two crates that reach the network (the other is [`tracer-assistant`](../assistant/CLAUDE.md)): `apps/tracer`'s
 `main` attaches it and starts the check on a thread, and the core, the CLI and the MCP server do not depend on it (a test reads every manifest). What it takes from the network is hostile:
 the reply and the download are capped, the installer's address is built from the release's tag and never read from the reply, an
 asset is taken only if it is named exactly for the version and the kind of install (`Target::asset_name`), uploaded, and carries its
@@ -13,7 +13,7 @@ asset is taken only if it is named exactly for the version and the kind of insta
   `#[cfg(unix)]`; the script tests take the `serial()` guard against ETXTBSY. A helper only such tests call is gated too, or clippy
   on Windows stops on it as dead code.
 - Rename a release asset in `.github/workflows/release.yml` and updates quietly stop installing: keep it as `Target::asset_name` names it.
-- `cargo test -p bimcraft-update` runs in about five seconds.
+- `cargo test -p tracer-update` runs in about five seconds.
 
 ## Modules
 

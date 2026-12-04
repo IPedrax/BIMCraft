@@ -117,7 +117,7 @@ impl Language {
         if self == Language::English {
             return None;
         }
-        bimcraft_i18n::translated(CATALOGS, self.code(), "", english)
+        tracer_i18n::translated(CATALOGS, self.code(), "", english)
     }
 
     /// Which of `options` (English words) `name` is, in English or in this language.

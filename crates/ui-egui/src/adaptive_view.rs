@@ -8,14 +8,14 @@
 use crate::lang::t;
 use crate::orbit::{Cube, Input, Orbit};
 use crate::style::pal;
-use bimcraft_core::adaptive::{
-    Definition, Evaluated, Evaluation, Frame, Host, Operation, Picked, Plane, PointType, Show, WorkPlane, gizmo_end,
-};
-use bimcraft_core::family::{CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, PlaneRef, Planes, REF_LEVEL, Val};
-use bimcraft_core::view3d::{AZIMUTH, Camera, ELEVATION, P3};
-use bimcraft_i18n::msg;
 use egui::{Color32, Key, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, vec2};
 use std::collections::BTreeMap;
+use tracer_core::adaptive::{
+    Definition, Evaluated, Evaluation, Frame, Host, Operation, Picked, Plane, PointType, Show, WorkPlane, gizmo_end,
+};
+use tracer_core::family::{CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, PlaneRef, Planes, REF_LEVEL, Val};
+use tracer_core::view3d::{AZIMUTH, Camera, ELEVATION, P3};
+use tracer_i18n::msg;
 
 /// The tool the view's clicks are for.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -279,7 +279,7 @@ fn orthogonal_cursor(p: P3, m: &Modeller, r: &Evaluation, planes: Planes, shift:
     };
     let frame = m.work_plane.frame(r, planes)?;
     let (from, to) = (frame.inverse_point(from), frame.inverse_point(p));
-    let (to, _) = bimcraft_core::snap::orthogonal_step(bimcraft_core::geom::P2(from[0], from[1]), bimcraft_core::geom::P2(to[0], to[1]));
+    let (to, _) = tracer_core::snap::orthogonal_step(tracer_core::geom::P2(from[0], from[1]), tracer_core::geom::P2(to[0], to[1]));
     let height = if matches!(m.tool, Draw::Line(_)) { 0.0 } else { from[2] };
     Some(frame.point([to.0, to.1, height]))
 }
@@ -415,9 +415,9 @@ pub(crate) fn show(
                 if let Some(mut to) = cam.on(px(now), start, frame.z) {
                     if mods.shift {
                         let (from, local) = (frame.inverse_point(start), frame.inverse_point(to));
-                        let (p, _) = bimcraft_core::snap::orthogonal_step(
-                            bimcraft_core::geom::P2(from[0], from[1]),
-                            bimcraft_core::geom::P2(local[0], local[1]),
+                        let (p, _) = tracer_core::snap::orthogonal_step(
+                            tracer_core::geom::P2(from[0], from[1]),
+                            tracer_core::geom::P2(local[0], local[1]),
                         );
                         to = frame.point([p.0, p.1, from[2]]);
                     }
@@ -712,7 +712,7 @@ fn draw(
     // over as much of each as the room's box spans in it, named at a corner.
     for (own, label) in planes.listed().into_iter().skip(3).filter(|(own, _)| !hidden.datums && matches!(own, PlaneRef::Plane(_))) {
         let Ok(f) = planes.frame(&own) else { continue };
-        let f = bimcraft_core::adaptive::Frame::from(f);
+        let f = tracer_core::adaptive::Frame::from(f);
         let plane = WorkPlane::Plane(own);
         let corners: Vec<P3> = (0..8).map(|k| f.inverse_point([[a, b][k & 1][0], [a, b][(k >> 1) & 1][1], [a, b][k >> 2][2]])).collect();
         let span = |i: usize| {

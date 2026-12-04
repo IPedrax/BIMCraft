@@ -27,14 +27,14 @@ pub const IFC: &[(&str, &str, &str)] = &[
     ("duct", "IFCDUCTSEGMENT", ".RIGIDSEGMENT."),
     ("conduit", "IFCCABLECARRIERSEGMENT", ".CONDUITSEGMENT."),
     ("cabletray", "IFCCABLECARRIERSEGMENT", ".CABLETRAYSEGMENT."),
-    // A ladder is a tray to BIMCraft, written as a tray: only a file of another tool's says it.
+    // A ladder is a tray to Tracer BIM, written as a tray: only a file of another tool's says it.
     ("cabletray", "IFCCABLECARRIERSEGMENT", ".CABLELADDERSEGMENT."),
     ("wire", "IFCCABLESEGMENT", ".CABLESEGMENT."),
-    // IFC has no lightning protection: a down conductor is a conductor segment, as is an earthing conductor (BIMCraft's own
+    // IFC has no lightning protection: a down conductor is a conductor segment, as is an earthing conductor (Tracer BIM's own
     // `Category` tells them apart).
     ("downconductor", "IFCCABLESEGMENT", ".CONDUCTORSEGMENT."),
     ("groundconductor", "IFCCABLESEGMENT", ".CONDUCTORSEGMENT."),
-    // A data cable is a cable segment, as a wire is (BIMCraft's own `Category` tells them apart).
+    // A data cable is a cable segment, as a wire is (Tracer BIM's own `Category` tells them apart).
     ("cable", "IFCCABLESEGMENT", ".CABLESEGMENT."),
 ];
 
@@ -43,7 +43,7 @@ pub fn ifc(category: &str) -> Option<(&'static str, &'static str)> {
     IFC.iter().find(|(c, ..)| *c == category).map(|(_, class, kind)| (*class, *kind))
 }
 
-/// The category of a run an IFC product is, from its `class`, its `kind` (the predefined type) and, when a file of BIMCraft's says
+/// The category of a run an IFC product is, from its `class`, its `kind` (the predefined type) and, when a file of Tracer BIM's says
 /// so, the `declared` category: that one if the class has it, else the one whose type it is, else the class's first.
 pub fn from_ifc(class: &str, kind: Option<&str>, declared: Option<&str>) -> Option<&'static str> {
     let class = if class == "IFCBEAMSTANDARDCASE" { "IFCBEAM" } else { class };

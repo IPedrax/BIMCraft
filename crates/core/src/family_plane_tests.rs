@@ -424,7 +424,7 @@ fn planes_lines_and_hosts_come_back_from_a_file_and_a_copy_keeps_its_own() {
         "forms": [{"host": {"plane": SHELF}, "profile": [[0, 0], [10, 0], [10, 10]], "to": 1},
                   {"host": {"line": RAIL, "face": "vertical"}, "profile": [[0, 0], [10, 0], [10, 10]], "to": 1}]}),
     );
-    let path = std::env::temp_dir().join(format!("bimcraft-test-{}-planes.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-test-{}-planes.tracer-old", std::process::id()));
     run(&mut s, "save", json!({"path": path}));
     let mut back = Session::new();
     run(&mut back, "open", json!({"path": path}));
@@ -432,7 +432,7 @@ fn planes_lines_and_hosts_come_back_from_a_file_and_a_copy_keeps_its_own() {
     assert_eq!(back.model.families["P"], s.model.families["P"]);
     // Saved as a family file and loaded again under another name: the copy's plane and line take GUIDs of their own,
     // and its forms follow them.
-    let file = std::env::temp_dir().join(format!("bimcraft-test-{}-planes.json", std::process::id()));
+    let file = std::env::temp_dir().join(format!("tracer-test-{}-planes.json", std::process::id()));
     run(&mut s, "family", json!({"name": "P", "save": file}));
     run(&mut s, "family", json!({"name": "Q", "path": file}));
     let _ = std::fs::remove_file(&file);

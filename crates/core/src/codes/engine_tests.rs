@@ -11,7 +11,7 @@ fn run(s: &mut Session, id: &str, p: Value) -> Value {
 }
 
 fn dir(name: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("bimcraft-codes-{name}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("tracer-codes-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
@@ -126,7 +126,7 @@ fn amendments_go_in_any_order_and_a_change_goes_into_the_amendment_edited() {
     run(&mut s, "building_code", json!({"amend": "City", "rules": {"stairs": {"landing_length": 1300}}}));
     assert!(s.model.codes.architectural.changes.is_empty(), "no longer the project's own");
 
-    // One of BIMCraft's amendments is changed as the project's copy, listed once; reset gives the library's back.
+    // One of Tracer BIM's amendments is changed as the project's copy, listed once; reset gives the library's back.
     let p = Discipline::Plumbing;
     run(&mut s, "building_code", json!({"discipline": "plumbing", "set": "nbr", "amendments": ["cbpmesp-it22"]}));
     let before = s.model.resolve_code(p, "hydrants").value["max_speed"].clone();
@@ -388,7 +388,7 @@ fn code_rules_says_each_rule_s_value_layer_source_and_kind() {
 #[test]
 fn the_plumbing_commands_size_by_the_project_s_code_and_say_where_the_rain_is_from() {
     let mut s = Session::new();
-    // As BIMCraft ships it: the library's numbers.
+    // As Tracer BIM ships it: the library's numbers.
     let r = run(&mut s, "water_size", json!({"flow": 1.5}));
     let dn = r["dn"].as_f64().unwrap();
     // A project that allows only 2 m/s: a larger pipe for the same flow.
@@ -635,7 +635,7 @@ fn the_electrical_commands_follow_the_project_s_code_and_what_it_changed() {
     run(&mut s, "building_code", json!({"discipline": "electrical", "amend": "cemig", "rules": {"building_demand": {"min_dwellings": 3}}}));
     let r = run(&mut s, "building_demand", flats.clone());
     assert_eq!(r["standard"], "CEMIG ND-5.2");
-    // Named, BIMCraft's: the project's copy is the one by that name.
+    // Named, Tracer BIM's: the project's copy is the one by that name.
     assert!(s.execute("building_demand", &json!({"utility": "CEMIG", "dwellings": [{"count": 3, "area": 60}]})).is_ok());
     assert!(s.execute("building_demand", &json!({"utility": "CELESC", "dwellings": [{"count": 3, "area": 60}]})).is_ok());
 
@@ -805,7 +805,7 @@ fn setting_the_base_in_force_again_keeps_its_amendments_for_every_base() {
         run(&mut s, "building_code", json!({"discipline": "electrical", "set": base.code}));
         assert_eq!(s.model.codes.electrical.amendments, vec!["Site".to_string()], "{}", base.code);
         assert_eq!(s.model.resolve_code(e, "surge").value["follow_current"], json!(50), "{}", base.code);
-        // Each of BIMCraft's amendments over it, as well.
+        // Each of Tracer BIM's amendments over it, as well.
         for a in of(e).filter(|c| c.amends == base.code) {
             let mut s = Session::new();
             run(&mut s, "building_code", json!({"discipline": "electrical", "set": base.code, "amendments": [a.code]}));

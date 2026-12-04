@@ -12,10 +12,10 @@ use super::handle_params::{Drive, Target};
 use super::shape_handles::ShapeHandle;
 use super::sketch::reader;
 use super::*;
-use bimcraft_core::family::forms::FormKind;
-use bimcraft_core::family::handles as hs;
-use bimcraft_core::family::sketch::{FormCurve, FormLine};
-use bimcraft_core::geom::P2;
+use tracer_core::family::forms::FormKind;
+use tracer_core::family::handles as hs;
+use tracer_core::family::sketch::{FormCurve, FormLine};
+use tracer_core::geom::P2;
 
 /// How near a handle, in points, a press takes it: the plans' reach.
 pub(crate) const REACH: f32 = 10.0;
@@ -73,7 +73,7 @@ fn middle(lines: &[FormLine], num: &mut dyn FnMut(&Expr) -> Result<f64, String>)
             FormCurve::Circle { centre, .. } => Some(P2(num(&centre[0]).ok()?, num(&centre[1]).ok()?)),
         })
         .collect::<Option<_>>()?;
-    (!pts.is_empty()).then(|| bimcraft_core::geom::centroid(&pts))
+    (!pts.is_empty()).then(|| tracer_core::geom::centroid(&pts))
 }
 
 impl FamilyEditor {
@@ -135,7 +135,7 @@ impl FamilyEditor {
     pub(crate) fn handles_3d_on(
         &self,
         project: &dyn Fn([f64; 3]) -> Option<egui::Pos2>,
-        cam: &bimcraft_core::view3d::Camera,
+        cam: &tracer_core::view3d::Camera,
     ) -> Vec<(egui::Pos2, egui::Vec2, Handle3d)> {
         // A millimetre, as the view is scaled: what a way across the view shows as.
         let k = 40.0 / cam.scale.max(1e-9);

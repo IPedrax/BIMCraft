@@ -2,16 +2,16 @@
 
 use super::*;
 
-type Build = fn(&str) -> Harness<'static, BimApp>;
+type Build = fn(&str) -> Harness<'static, TracerApp>;
 
-fn open_materials(h: &mut Harness<BimApp>) {
+fn open_materials(h: &mut Harness<TracerApp>) {
     press(h, "Manage");
     press(h, "Materials");
 }
 
 /// A folder of this test's own for the favorites and the colours the user keeps, and the app told of it.
-fn keep_in(h: &mut Harness<BimApp>, test: &str) -> std::path::PathBuf {
-    let folder = std::env::temp_dir().join(format!("bimcraft-ui-materials-{test}-{}", std::process::id()));
+fn keep_in(h: &mut Harness<TracerApp>, test: &str) -> std::path::PathBuf {
+    let folder = std::env::temp_dir().join(format!("tracer-ui-materials-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     h.state_mut().favorites_path = Some(folder.join("favorites.json"));
@@ -22,7 +22,7 @@ fn keep_in(h: &mut Harness<BimApp>, test: &str) -> std::path::PathBuf {
 fn its_three_columns_stand_side_by_side() {
     let mut h = app(BOX);
     open_materials(&mut h);
-    let x = |h: &Harness<BimApp>, role, name: &str| h.get_by_role_and_label(role, name).rect().center().x;
+    let x = |h: &Harness<TracerApp>, role, name: &str| h.get_by_role_and_label(role, name).rect().center().x;
     let list = x(&h, Role::Button, "Duplicate");
     let settings = x(&h, Role::ComboBox, "Surface Foreground Pattern");
     let side = h.get_by_label("Mark").rect().center().x;
@@ -32,7 +32,7 @@ fn its_three_columns_stand_side_by_side() {
 
 #[test]
 fn each_pattern_is_picked_from_a_list_that_shows_it() {
-    use bimcraft_core::model::Pattern;
+    use tracer_core::model::Pattern;
     let mut h = app(BOX);
     open_materials(&mut h);
     press(&mut h, "Brick");
@@ -67,7 +67,7 @@ fn a_star_keeps_a_material_in_the_favorites_and_the_list_can_show_them_alone() {
     open_materials(&mut h);
     pick(&mut h, Role::CheckBox, "Favorite Concrete");
     let kept =
-        |h: &Harness<BimApp>| bimcraft_core::favorites::Favorites::read(h.state().favorites_path.as_ref().unwrap()).unwrap().materials;
+        |h: &Harness<TracerApp>| tracer_core::favorites::Favorites::read(h.state().favorites_path.as_ref().unwrap()).unwrap().materials;
     assert!(kept(&h).contains_key("Concrete"));
     pick(&mut h, Role::CheckBox, "Favorites only");
     assert!(h.query_by_label("Favorite Concrete").is_some());
@@ -91,8 +91,8 @@ fn a_standard_colour_is_searched_for_and_makes_a_material() {
     press(&mut h, "RAL 3020 Traffic red");
     press(&mut h, "Create Material");
     let m = &h.state().session.model.materials["RAL 3020 Traffic red"];
-    assert_eq!(m.surface, bimcraft_core::model::Pattern::Solid);
-    assert_eq!(m.cut, bimcraft_core::model::Pattern::Solid);
+    assert_eq!(m.surface, tracer_core::model::Pattern::Solid);
+    assert_eq!(m.cut, tracer_core::model::Pattern::Solid);
     assert_eq!((m.surface_color, m.cut_color), (Some(m.color), Some(m.color)));
     assert_eq!(h.get_by_label("Name").value().as_deref(), Some("RAL 3020 Traffic red"));
     assert!(h.query_by_label("Create Material").is_none(), "the window has closed");
@@ -128,7 +128,7 @@ fn parameters_are_typed_beside_the_preview_and_new_ones_added_there() {
     key(&mut h, Key::Enter);
     type_into(&mut h, "Cost", "12.5");
     key(&mut h, Key::Enter);
-    let held = |h: &Harness<BimApp>, n: &str| h.state().session.model.materials["Brick"].parameters.get(n).cloned();
+    let held = |h: &Harness<TracerApp>, n: &str| h.state().session.model.materials["Brick"].parameters.get(n).cloned();
     assert_eq!(held(&h, "Mark"), Some(json!("M-01")));
     assert_eq!(held(&h, "Cost"), Some(json!(12.5)));
     // Nonsense is said in the window, and nothing changes.
@@ -223,13 +223,13 @@ fn the_window_fits_a_small_screen() {
     assert!(close.right() <= 1000.0 && close.bottom() <= 640.0, "{close:?}");
 }
 
-/// What the window looks like, for a person to look at: `BIMCRAFT_MATERIALS_DUMP=<folder>` writes it, a pattern's list open and
+/// What the window looks like, for a person to look at: `TRACER_MATERIALS_DUMP=<folder>` writes it, a pattern's list open and
 /// the Standard Colors window, in the three looks.
 #[test]
 fn materials_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_MATERIALS_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_MATERIALS_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
-    let builds: [(&str, Build); 2] = [("rev", app), ("bimcraft", bimcraft)];
+    let builds: [(&str, Build); 2] = [("rev", app), ("tracer", tracer)];
     for (profile, build) in builds {
         for (dark, light_canvas, look) in [(false, false, "light"), (true, false, "dark"), (true, true, "dark-ui")] {
             let mut h = build(BOX);
@@ -239,7 +239,7 @@ fn materials_screenshots() {
                 h.ctx.set_theme(egui::Theme::Dark);
             }
             h.run();
-            let save = |h: &mut Harness<BimApp>, name: &str| {
+            let save = |h: &mut Harness<TracerApp>, name: &str| {
                 h.run();
                 h.render().unwrap().save(std::path::Path::new(&folder).join(format!("materials-{profile}-{name}-{look}.png"))).unwrap();
             };

@@ -493,7 +493,7 @@ pub struct Made {
 }
 
 /// The standard a `check` names, with what it is told: the project's structural code's Concrete section, which names it
-/// (`NBR 6118` in BIMCraft's library), or EN 1992-1-1.
+/// (`NBR 6118` in Tracer BIM's library), or EN 1992-1-1.
 enum Check {
     Nbr(Norm),
     En(En1992),

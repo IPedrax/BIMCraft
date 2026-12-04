@@ -8,7 +8,7 @@ const HOUSE: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "c
 door {"at": [4000, 0]}
 level {"elevation": 3000}"#;
 
-fn views(h: &Harness<BimApp>) -> Vec<(Id, String)> {
+fn views(h: &Harness<TracerApp>) -> Vec<(Id, String)> {
     let m = &h.state().session.model;
     let plan_views = m.elements.iter().filter(|(_, e)| matches!(e, Element::PlanView(_)));
     plan_views.map(|(id, _)| (*id, m.view_name(*id).unwrap_or_default().to_string())).collect()
@@ -16,7 +16,7 @@ fn views(h: &Harness<BimApp>) -> Vec<(Id, String)> {
 
 /// The first entry named `label` in the Project Browser: a button left of the views' tabs (Properties names a view too, but in a
 /// label).
-fn in_browser<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
+fn in_browser<'a>(h: &'a Harness<TracerApp>, label: &'a str) -> egui_kittest::Node<'a> {
     let entries = h.get_all_by_label(label).filter(|n| n.rect().center().x < 290.0 && n.accesskit_node().role() == Role::Button);
     entries.min_by(|a, b| a.rect().center().y.total_cmp(&b.rect().center().y)).unwrap()
 }
@@ -130,7 +130,7 @@ fn a_plan_in_the_window_carries_no_title_of_its_own_as_the_tab_names_it() {
     let s = app(HOUSE);
     let model = Arc::clone(&s.state().session.model);
     let level = model.levels()[0].0;
-    let view = bimcraft_core::render::plan(&model, level, 800, 600).view;
+    let view = tracer_core::render::plan(&model, level, 800, 600).view;
     let mut cache = crate::canvas::PlanCache::default();
     for ceiling in [false, true] {
         let d = cache.drawing(&model, level, view, ceiling);
@@ -140,7 +140,7 @@ fn a_plan_in_the_window_carries_no_title_of_its_own_as_the_tab_names_it() {
 
 #[test]
 fn a_plan_paints_the_scan_it_sees() {
-    let dir = std::env::temp_dir().join(format!("bimcraft-ui-scan-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-ui-scan-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("floor.xyz");
     let floor: String =
@@ -154,8 +154,8 @@ fn a_plan_paints_the_scan_it_sees() {
 
 #[test]
 fn a_wall_drawn_over_a_scan_snaps_to_where_the_plan_cuts_it_unless_manage_snaps_says_not() {
-    use bimcraft_core::snap::Kind;
-    let dir = std::env::temp_dir().join(format!("bimcraft-ui-snap-{}", std::process::id()));
+    use tracer_core::snap::Kind;
+    let dir = std::env::temp_dir().join(format!("tracer-ui-snap-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("face.xyz");
     // A scanned wall face a metre south of the house (clear of the Options Bar floating over the view's top), along x from
@@ -181,16 +181,16 @@ fn a_wall_drawn_over_a_scan_snaps_to_where_the_plan_cuts_it_unless_manage_snaps_
 fn a_rooms_outline_stays_lit_without_being_found_again_until_the_model_changes() {
     let mut s = Session::new();
     s.execute("wall", &json!({"points": [[0, 0], [4000, 0], [4000, 4000], [0, 4000], [0, 0]]})).unwrap();
-    let id = |made: serde_json::Value| made["id"].as_u64().unwrap() as bimcraft_core::model::Id;
+    let id = |made: serde_json::Value| made["id"].as_u64().unwrap() as tracer_core::model::Id;
     let bounded = id(s.execute("room", &json!({"point": [2000, 2000]})).unwrap());
     let open = id(s.execute("room", &json!({"point": [9000, 9000]})).unwrap());
-    let wall = s.model.elements.iter().find_map(|(i, e)| matches!(e, bimcraft_core::model::Element::Wall(_)).then_some(*i)).unwrap();
+    let wall = s.model.elements.iter().find_map(|(i, e)| matches!(e, tracer_core::model::Element::Wall(_)).then_some(*i)).unwrap();
     let mut cache = crate::canvas::PlanCache::default();
     let lit = [wall, bounded, open];
     let found = cache.room_outlines(&s.model, &lit);
     assert!(!found.contains_key(&wall), "only rooms have one");
     for room in [bounded, open] {
-        let Some(bimcraft_core::model::Element::Room(r)) = s.model.elements.get(room) else { panic!("a room") };
+        let Some(tracer_core::model::Element::Room(r)) = s.model.elements.get(room) else { panic!("a room") };
         assert_eq!(found[&room], s.model.room_outline(r), "what the model says it covers");
     }
     assert!(found[&bounded].1 && !found[&open].1);
@@ -198,7 +198,7 @@ fn a_rooms_outline_stays_lit_without_being_found_again_until_the_model_changes()
     assert_eq!(cache.room_outlines(&s.model, &lit)[&bounded].0.as_ptr(), kept, "the next frame finds nothing");
     let before = cache.room_outlines(&s.model, &lit)[&bounded].0.clone();
     s.execute("wall", &json!({"points": [[2000, 0], [2000, 4000]]})).unwrap();
-    let Some(bimcraft_core::model::Element::Room(r)) = s.model.elements.get(bounded) else { panic!("a room") };
+    let Some(tracer_core::model::Element::Room(r)) = s.model.elements.get(bounded) else { panic!("a room") };
     let after = &cache.room_outlines(&s.model, &lit)[&bounded];
     assert_eq!(*after, s.model.room_outline(r), "an edit is seen");
     assert_ne!(after.0, before, "the wall split the room");
@@ -207,13 +207,13 @@ fn a_rooms_outline_stays_lit_without_being_found_again_until_the_model_changes()
 #[test]
 fn the_browser_lists_the_same_from_the_lookup_as_from_every_element() {
     let mut s = Session::new();
-    s.script(bimcraft_core::sample::SAMPLE).unwrap();
+    s.script(tracer_core::sample::SAMPLE).unwrap();
     let level = s.model.levels()[0].0;
     s.execute("duplicate_view", &json!({"view": level})).unwrap();
-    let scanned = |m: &bimcraft_core::model::Model| -> Vec<bimcraft_core::model::Id> {
+    let scanned = |m: &tracer_core::model::Model| -> Vec<tracer_core::model::Id> {
         m.elements
             .iter()
-            .filter(|(_, e)| matches!(e, bimcraft_core::model::Element::PlanView(v) if m.same(v.level, level)))
+            .filter(|(_, e)| matches!(e, tracer_core::model::Element::PlanView(v) if m.same(v.level, level)))
             .map(|(i, _)| *i)
             .collect()
     };

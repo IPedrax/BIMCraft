@@ -224,9 +224,9 @@ fn a_project_saved_before_the_split_opens_and_draws_unchanged() {
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(m.check(), Ok(()));
     // Through `open`, as a front end reads it.
-    let dir = std::env::temp_dir().join(format!("bimcraft-split-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-split-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("before.bimcraft");
+    let path = dir.join("before.tracer-old");
     std::fs::write(&path, &text).unwrap();
     let mut s = Session::new();
     run(&mut s, "open", json!({"path": path.to_str().unwrap()}));

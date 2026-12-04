@@ -5,17 +5,17 @@
 
 use std::collections::BTreeMap;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
-use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::units::Units;
 use egui::{Align, ComboBox, Context, Id as UiId, Layout, RichText, TextEdit, Ui, WidgetInfo, WidgetType};
 use serde_json::{Value, json};
+use tracer_core::model::{Element, Id, Model};
+use tracer_core::units::Units;
 
 use crate::lang::{category, t, tf};
 use crate::popup::{self, Modal};
 use crate::style::pal;
-use crate::{BimApp, Status};
+use crate::{Status, TracerApp};
 
 /// How a field's text is read: a whole number, a bar size in mm, a plain number (an angle, a slope, a strength) or a length in
 /// the project's units.
@@ -196,7 +196,7 @@ pub(crate) enum Form {
 }
 
 impl Form {
-    fn of(m: &bimcraft_core::model::Model, e: &Element) -> Option<Form> {
+    fn of(m: &tracer_core::model::Model, e: &Element) -> Option<Form> {
         match e {
             Element::Beam(_) => Some(Form::Beam),
             Element::Column(_) | Element::StructuralColumn(_) if m.column_type(e).is_some_and(|t| t.round) => Some(Form::RoundColumn),
@@ -407,7 +407,7 @@ pub(crate) fn edit(ui: &mut Ui, text: &mut String, name: String, width: f32, hin
     r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, name.clone()));
 }
 
-impl BimApp {
+impl TracerApp {
     /// Reinforce (RF): the dialog for the elements selected, if they are ones that can be armed, all of one kind.
     pub(crate) fn open_reinforce(&mut self) {
         let m = &self.session.model;

@@ -4,12 +4,12 @@
 use super::*;
 
 /// A tool from a tab: its contextual tab takes the ribbon, as in Revit.
-fn from_tab(h: &mut Harness<BimApp>, tab: &str, label: &str) {
+fn from_tab(h: &mut Harness<TracerApp>, tab: &str, label: &str) {
     press(h, tab);
     press(h, label);
 }
 
-fn axis(h: &Harness<BimApp>, id: Id) -> Value {
+fn axis(h: &Harness<TracerApp>, id: Id) -> Value {
     field(h, id, "axis")
 }
 
@@ -337,10 +337,10 @@ fn the_options_of_a_run_tool_set_its_justification_height_and_type_and_are_its_o
         key(&mut h, Key::Escape);
         press(&mut h, "Structure");
         press(&mut h, "Beam");
-        assert_eq!(h.state().run_justify, bimcraft_core::model::Justify::Top);
+        assert_eq!(h.state().run_justify, tracer_core::model::Justify::Top);
         key(&mut h, Key::Escape);
         from_tab(&mut h, c.tab, c.button);
-        assert_eq!(h.state().run_justify, bimcraft_core::model::Justify::Bottom, "each tool keeps its own");
+        assert_eq!(h.state().run_justify, tracer_core::model::Justify::Bottom, "each tool keeps its own");
     }
 }
 
@@ -369,7 +369,7 @@ fn a_run_tool_shows_the_run_a_click_would_make_and_how_long_it_is() {
 }
 
 /// The accent-coloured closed outlines the window drew, as the Structure tests find a preview.
-fn tests_previewed(h: &Harness<BimApp>) -> Vec<Vec<Pos2>> {
+fn tests_previewed(h: &Harness<TracerApp>) -> Vec<Vec<Pos2>> {
     fn walk(s: &egui::Shape, out: &mut Vec<Vec<Pos2>>) {
         match s {
             egui::Shape::Path(p) if p.closed && p.stroke.color == egui::epaint::ColorMode::Solid(crate::style::pal().accent) => {
@@ -419,7 +419,7 @@ fn the_fixture_tool_shows_the_fixture_a_click_would_place() {
     let mut h = app(BOX);
     from_tab(&mut h, "Plumbing", "Plumbing Fixture");
     // Shapes in the accent over the drawing: the ribbon's button that is on has its icon in the accent too, which this must not count.
-    let in_accent = |h: &Harness<BimApp>| {
+    let in_accent = |h: &Harness<TracerApp>| {
         fn walk(s: &egui::Shape, view: egui::Rect, n: &mut usize) {
             let accent = egui::epaint::ColorMode::Solid(crate::style::pal().accent);
             match s {
@@ -571,7 +571,7 @@ fn the_new_schedule_dialog_lists_the_categories_of_the_discipline_tabs_and_names
 fn the_discipline_tabs_speak_portuguese_and_spanish_and_leave_no_english() {
     use crate::lang::Lang;
     use egui_kittest::kittest::{By, NodeT};
-    let english = |h: &Harness<BimApp>, l: Lang| -> Vec<String> {
+    let english = |h: &Harness<TracerApp>, l: Lang| -> Vec<String> {
         h.query_all(By::new())
             .filter_map(|n| n.accesskit_node().label().or_else(|| n.accesskit_node().value()))
             .filter(|s| crate::lang::translated_in(l, s).is_some_and(|x| x != s))
@@ -677,7 +677,7 @@ fn the_electrical_tab_loads_the_arei_symbols_on_request_and_only_once() {
     assert!(!h.state().session.model.families.contains_key("Switch, single-pole"));
     press(&mut h, "Electrical");
     press(&mut h, "Load AREI Symbols");
-    let families = |h: &Harness<BimApp>| h.state().session.model.families.clone();
+    let families = |h: &Harness<TracerApp>| h.state().session.model.families.clone();
     let loaded = families(&h);
     assert!(loaded.contains_key("Switch, single-pole") && loaded.contains_key("Socket, protective contact"));
     assert!(!h.state().status.error, "{}", h.state().status.text);
@@ -704,18 +704,18 @@ component {"family": "Outlet", "type": "Low 300", "at": [1000, 300]}
 component {"family": "Switch", "type": "Low 300", "at": [3000, 300]}"#;
 
 /// The component of `family`, by its id.
-fn placed(h: &Harness<BimApp>, family: &str) -> Id {
+fn placed(h: &Harness<TracerApp>, family: &str) -> Id {
     ids(h, "component").into_iter().find(|id| field(h, *id, "family") == json!(family)).unwrap()
 }
 
 /// What the plan of Level 1 draws of element `id`, as the window's own view of it shows: its primitives.
-fn drawn_of(h: &Harness<BimApp>, id: Id) -> usize {
-    let d = bimcraft_core::render::plan(&h.state().session.model, 100000, 1600, 1000);
+fn drawn_of(h: &Harness<TracerApp>, id: Id) -> usize {
+    let d = tracer_core::render::plan(&h.state().session.model, 100000, 1600, 1000);
     d.owners.iter().filter(|o| **o == Some(id)).count()
 }
 
 /// Hiding Lighting Fixtures in Visibility/Graphics on the plan leaves the luminaires out of it, and the outlets and switches in.
-fn lighting_hidden_in_visibility_graphics(mut h: Harness<'static, BimApp>) {
+fn lighting_hidden_in_visibility_graphics(mut h: Harness<'static, TracerApp>) {
     let (lamp, outlet, switch) = (placed(&h, "Ceiling Luminaire"), placed(&h, "Outlet"), placed(&h, "Switch"));
     assert!([lamp, outlet, switch].iter().all(|id| drawn_of(&h, *id) > 0), "all three are drawn to begin with");
     shortcut(&mut h, "VV");
@@ -731,7 +731,7 @@ fn lighting_hidden_in_visibility_graphics(mut h: Harness<'static, BimApp>) {
     assert_eq!(drawn_of(&h, lamp), 0, "the luminaire is gone from the plan");
     assert!(drawn_of(&h, outlet) > 0 && drawn_of(&h, switch) > 0, "the outlet and the switch stay");
     // Level 2's plan is its own view: its luminaires are not touched.
-    assert!(bimcraft_core::graphics::Look::of(&h.state().session.model, 100001).shows(lamp));
+    assert!(tracer_core::graphics::Look::of(&h.state().session.model, 100001).shows(lamp));
 }
 
 #[test]
@@ -740,13 +740,13 @@ fn hiding_lighting_in_visibility_graphics_hides_the_luminaires_of_the_plan_in_re
 }
 
 #[test]
-fn hiding_lighting_in_visibility_graphics_hides_the_luminaires_of_the_plan_in_bimcraft() {
-    lighting_hidden_in_visibility_graphics(bimcraft(FIXTURES_PLAN));
+fn hiding_lighting_in_visibility_graphics_hides_the_luminaires_of_the_plan_in_tracer() {
+    lighting_hidden_in_visibility_graphics(tracer(FIXTURES_PLAN));
 }
 
 /// A project from before the rows were split, which hid `component` in a view, shows its rows as hidden and lets the view show
 /// one of them again.
-fn an_older_components_override_is_the_rows_of_the_family_categories(mut h: Harness<'static, BimApp>) {
+fn an_older_components_override_is_the_rows_of_the_family_categories(mut h: Harness<'static, TracerApp>) {
     let (lamp, outlet) = (placed(&h, "Ceiling Luminaire"), placed(&h, "Outlet"));
     h.state_mut().run("graphics", json!({"view": 100000, "hide": ["component"]}));
     h.run();
@@ -766,12 +766,12 @@ fn an_older_components_override_is_the_rows_of_the_family_categories_in_rev() {
 }
 
 #[test]
-fn an_older_components_override_is_the_rows_of_the_family_categories_in_bimcraft() {
-    an_older_components_override_is_the_rows_of_the_family_categories(bimcraft(FIXTURES_PLAN));
+fn an_older_components_override_is_the_rows_of_the_family_categories_in_tracer() {
+    an_older_components_override_is_the_rows_of_the_family_categories(tracer(FIXTURES_PLAN));
 }
 
 /// A distribution board placed by command, and selected.
-fn board_selected(h: &mut Harness<BimApp>, at: [i32; 2]) -> Id {
+fn board_selected(h: &mut Harness<TracerApp>, at: [i32; 2]) -> Id {
     let r = h.state_mut().session.execute("component", &json!({"family": "Distribution Board", "type": "12 circuits", "at": at}));
     let id = r.expect("a board")["id"].as_u64().expect("its id");
     h.state_mut().selection = vec![id];
@@ -779,7 +779,7 @@ fn board_selected(h: &mut Harness<BimApp>, at: [i32; 2]) -> Id {
     id
 }
 
-fn panel_of(h: &Harness<BimApp>, id: Id) -> Option<bimcraft_core::electrical::Panel> {
+fn panel_of(h: &Harness<TracerApp>, id: Id) -> Option<tracer_core::electrical::Panel> {
     match h.state().session.model.elements.get(id) {
         Some(Element::Component(c)) => c.panel.clone(),
         _ => None,
@@ -830,7 +830,7 @@ fn only_a_distribution_board_has_the_electrical_group() {
 }
 
 /// A board on 127/220 V and `n` luminaires (127 V, 12 VA), by command; the board and the luminaires selected.
-fn board_and_lamps(h: &mut Harness<BimApp>, n: i32) -> (Id, Vec<Id>) {
+fn board_and_lamps(h: &mut Harness<TracerApp>, n: i32) -> (Id, Vec<Id>) {
     let board = board_selected(h, [1000, 1000]);
     let s = &mut h.state_mut().session;
     s.execute("panel", &json!({"id": board, "distribution": "127/220 V", "mains": 63, "slots": 24})).expect("the board's system");
@@ -845,7 +845,7 @@ fn board_and_lamps(h: &mut Harness<BimApp>, n: i32) -> (Id, Vec<Id>) {
     (board, lamps)
 }
 
-fn circuit_of(h: &Harness<BimApp>, id: Id) -> Option<bimcraft_core::electrical::Circuit> {
+fn circuit_of(h: &Harness<TracerApp>, id: Id) -> Option<tracer_core::electrical::Circuit> {
     match h.state().session.model.elements.get(id) {
         Some(Element::Circuit(c)) => Some(c.clone()),
         _ => None,
@@ -915,7 +915,7 @@ fn a_circuits_properties_edit_it_through_the_circuit_command_and_say_what_it_loa
 }
 
 /// A board on 127/220 V with a circuit of two luminaires, selected, and its panel schedule made by the command.
-fn board_with_a_circuit(h: &mut Harness<BimApp>) -> (Id, Id, Id) {
+fn board_with_a_circuit(h: &mut Harness<TracerApp>) -> (Id, Id, Id) {
     let (board, lamps) = board_and_lamps(h, 2);
     let s = &mut h.state_mut().session;
     let circuit = s.execute("circuit", &json!({"devices": lamps, "panel": board})).expect("a circuit")["id"].as_u64().expect("its id");

@@ -5,18 +5,18 @@
 use super::*;
 
 /// `item` picked from the bar's menu `menu`: of the widgets so named, the one nearest the menu's button.
-fn choose(h: &mut Harness<BimApp>, menu: &str, item: &str) {
+fn choose(h: &mut Harness<TracerApp>, menu: &str, item: &str) {
     press(h, menu);
     press_near(h, item, menu);
 }
 
 /// What the bar's menu `menu` shows, the setting it holds, as a screen reader reads it.
-fn shows(h: &Harness<BimApp>, menu: &str) -> String {
+fn shows(h: &Harness<TracerApp>, menu: &str) -> String {
     h.get_by_role_and_label(Role::Button, menu).value().unwrap_or_default()
 }
 
 /// The phase and the phase filter the plan of Level 1 holds.
-fn phasing(h: &Harness<BimApp>) -> (Option<String>, Option<String>) {
+fn phasing(h: &Harness<TracerApp>) -> (Option<String>, Option<String>) {
     let g = plan_graphics(h, 100000);
     (g.phase, g.phase_filter)
 }
@@ -24,7 +24,7 @@ fn phasing(h: &Harness<BimApp>) -> (Option<String>, Option<String>) {
 #[test]
 fn the_renovation_filter_sets_the_phase_and_the_phase_filter_a_view_shows_in_both_profiles() {
     for rev in [false, true] {
-        let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
+        let mut h = if rev { app(BOX) } else { tracer(BOX) };
         // A view with no phasing of its own shows everything.
         assert_eq!(shows(&h, "Renovation"), "All", "rev {rev}");
         choose(&mut h, "Renovation", "Demolition");
@@ -52,7 +52,7 @@ fn the_renovation_filter_sets_the_phase_and_the_phase_filter_a_view_shows_in_bot
 
 #[test]
 fn a_view_template_that_sets_the_phase_greys_the_renovation_filter_out() {
-    let mut h = bimcraft(BOX);
+    let mut h = tracer(BOX);
     h.state_mut().run("template", json!({"name": "Phased", "from": 100000, "controls": ["phase"]}));
     h.state_mut().run("graphics", json!({"view": 100000, "template": "Phased"}));
     h.run();
@@ -61,10 +61,10 @@ fn a_view_template_that_sets_the_phase_greys_the_renovation_filter_out() {
 
 #[test]
 fn a_visibility_set_saved_on_the_bar_switches_a_view_at_a_click_in_both_profiles() {
-    use bimcraft_core::graphics::Group;
+    use tracer_core::graphics::Group;
     for rev in [false, true] {
-        let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
-        let hides_walls = |h: &Harness<BimApp>| plan_graphics(h, 100000).resolved(&h.state().session.model).hides("wall");
+        let mut h = if rev { app(BOX) } else { tracer(BOX) };
+        let hides_walls = |h: &Harness<TracerApp>| plan_graphics(h, 100000).resolved(&h.state().session.model).hides("wall");
         assert_eq!(shows(&h, "Visibility Set"), "<None>", "rev {rev}: the view's own settings");
         // Walls hidden and the demolition shown, saved under a name: a template of what the view shows and its phase, which
         // the view follows, one undo step.
@@ -103,18 +103,18 @@ fn a_visibility_set_saved_on_the_bar_switches_a_view_at_a_click_in_both_profiles
 }
 
 /// The section box the 3D view is drawn cut to, if it is.
-fn drawn_box(h: &mut Harness<BimApp>) -> Option<([f64; 3], [f64; 3])> {
+fn drawn_box(h: &mut Harness<TracerApp>) -> Option<([f64; 3], [f64; 3])> {
     let app = h.state_mut();
     let was = std::mem::replace(&mut app.sheet, Sheet::View3D);
     let model = app.view_model();
     app.sheet = was;
-    bimcraft_core::graphics::Look::of_3d(&model).section_box()
+    tracer_core::graphics::Look::of_3d(&model).section_box()
 }
 
 #[test]
 fn the_linked_3d_view_floats_beside_the_plan_cut_to_what_the_plan_shows_in_both_profiles() {
     for rev in [false, true] {
-        let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
+        let mut h = if rev { app(BOX) } else { tracer(BOX) };
         let project = Arc::clone(&h.state().session.model);
         assert!(drawn_box(&mut h).is_none(), "rev {rev}");
         press(&mut h, "Linked 3D View");

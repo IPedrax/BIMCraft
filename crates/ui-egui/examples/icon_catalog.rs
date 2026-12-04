@@ -1,12 +1,12 @@
 //! Exports the icons' outlines for review, as `catalog.json`.
-//! Run with `cargo run -p bimcraft-ui-egui --example icon_catalog`.
+//! Run with `cargo run -p tracer-ui-egui --example icon_catalog`.
 
 use std::path::PathBuf;
 
 use egui::{Color32, Context, RawInput, Rect, pos2, vec2};
 use serde_json::{Value, json};
 
-use bimcraft_ui_egui::icons;
+use tracer_ui_egui::icons;
 
 fn contours(icon: icons::Icon, compact: bool) -> Value {
     Value::Array(

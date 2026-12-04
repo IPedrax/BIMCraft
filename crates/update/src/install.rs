@@ -1,6 +1,6 @@
-//! Installing a downloaded update on Windows. The installer upgrades BIMCraft in place, which it can't while the app runs, and
+//! Installing a downloaded update on Windows. The installer upgrades Tracer BIM in place, which it can't while the app runs, and
 //! the app can't wait for it, so the app hands over to a copy of itself and exits. The copy waits until the app is gone,
-//! checks the installer's SHA-256 once more, runs it, and starts BIMCraft again with the same project. A copy because the
+//! checks the installer's SHA-256 once more, runs it, and starts Tracer BIM again with the same project. A copy because the
 //! installer replaces the app's own file, which a running program holds.
 //!
 //! Nothing here uses a shell or a script: the copy is this program, started with `--finish-update`, and everything it runs is
@@ -18,7 +18,7 @@ use std::time::Duration;
 use crate::{parse_digest, tag_version};
 
 /// What a folder made for an update starts with, which [`sweep`] looks for.
-pub const FOLDER_PREFIX: &str = "bimcraft-update-";
+pub const FOLDER_PREFIX: &str = "tracer-update-";
 
 /// The argument that makes the program the copy that finishes an update, not the app.
 const FLAG: &str = "--finish-update";
@@ -53,7 +53,7 @@ pub fn installed_here() -> bool {
 /// Whether this process can write in `folder`. A program's folder under Program Files is for administrators: a process that can
 /// write there is running as one (or the folder was opened to everyone, which is no better). Nothing is left behind.
 pub fn writable(folder: &Path) -> bool {
-    let probe = folder.join(format!(".bimcraft-probe-{}", std::process::id()));
+    let probe = folder.join(format!(".tracer-old-probe-{}", std::process::id()));
     let made = OpenOptions::new().write(true).create_new(true).open(&probe).is_ok();
     if made {
         let _ = fs::remove_file(&probe);
@@ -64,7 +64,7 @@ pub fn writable(folder: &Path) -> bool {
 /// [`installed_here`] for the program at `exe`, with Program Files at `program_files`: paths as Windows writes them, case aside.
 pub fn is_installed(exe: &str, program_files: &str) -> bool {
     let plain = |s: &str| s.trim_start_matches("\\\\?\\").replace('\\', "/").trim_end_matches('/').to_lowercase();
-    !program_files.is_empty() && plain(exe) == format!("{}/bimcraft/bimcraft.exe", plain(program_files))
+    !program_files.is_empty() && plain(exe) == format!("{}/tracer/tracer.exe", plain(program_files))
 }
 
 /// The arguments the copy is started with, which [`parse`] reads back.
@@ -93,7 +93,7 @@ pub fn start(msi: &Path, sha256: &[u8; 32], project: Option<&Path>) -> Result<()
 
 /// [`start`] for the program at `exe`: copied beside the installer, in the folder of its own, and started.
 pub fn start_with(exe: &Path, msi: &Path, sha256: &[u8; 32], project: Option<&Path>) -> Result<(), String> {
-    let copy = msi.with_file_name(format!("bimcraft-update{}", std::env::consts::EXE_SUFFIX));
+    let copy = msi.with_file_name(format!("tracer-update{}", std::env::consts::EXE_SUFFIX));
     fs::copy(exe, &copy).map_err(|e| format!("{}: {e}", copy.display()))?;
     let mut child = Command::new(&copy)
         .args(helper_args(msi, sha256, exe, project))
@@ -112,7 +112,7 @@ pub fn start_with(exe: &Path, msi: &Path, sha256: &[u8; 32], project: Option<&Pa
 /// with these arguments, so the copy checks them before it deletes or starts anything.
 pub fn plausible(finish: &Finish, program_files: Option<&str>) -> bool {
     let name = finish.msi.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    let version = name.strip_prefix("bimcraft-").and_then(|n| n.strip_suffix("-windows-x64.msi"));
+    let version = name.strip_prefix("tracer-").and_then(|n| n.strip_suffix("-windows-x64.msi"));
     let named = version.and_then(|v| tag_version(&format!("v{v}"))).is_some();
     let folder = finish.msi.parent().and_then(Path::file_name).and_then(|f| f.to_str()).is_some_and(|f| f.starts_with(FOLDER_PREFIX));
     named && folder && program_files.is_none_or(|pf| is_installed(&finish.exe.to_string_lossy(), pf))

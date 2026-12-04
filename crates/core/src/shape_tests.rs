@@ -166,9 +166,9 @@ fn a_shape_is_kept_in_the_file_and_goes_to_ifc_as_its_planes() {
     let f = slab(&mut s);
     run(&mut s, "edit_shape", json!({"id": f, "points": [{"at": [4000, 3000], "z": -30}]}));
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("shaped.bimcraft");
+    let path = dir.path().join("shaped.tracer-old");
     run(&mut s, "save", json!({"path": path}));
-    let file: Value = serde_json::from_str(&crate::bimc::read_to_string(&path).unwrap()).unwrap();
+    let file: Value = serde_json::from_str(&crate::tracer::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(file["format"], crate::model::FORMAT);
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path}));
@@ -177,7 +177,7 @@ fn a_shape_is_kept_in_the_file_and_goes_to_ifc_as_its_planes() {
     // In IFC, its slab is shells round its four planes, not a profile swept up.
     let ifc = dir.path().join("shaped.ifc");
     run(&mut s, "save", json!({"path": ifc}));
-    let text = crate::bimc::read_to_string(&ifc).unwrap();
+    let text = crate::tracer::read_to_string(&ifc).unwrap();
     assert!(text.contains("'Body','Brep'") && !text.contains("SweptSolid"), "the slab isn't its planes");
 }
 

@@ -116,7 +116,7 @@ pub struct Rules {
     pub least_breaker: f64,
 }
 
-/// BIMCraft's sizing rules, each electrical code's `circuits` section: a project reads its own (`Model::section_as`).
+/// Tracer BIM's sizing rules, each electrical code's `circuits` section: a project reads its own (`Model::section_as`).
 pub fn rule_sets() -> &'static [Rules] {
     static SETS: OnceLock<Vec<Rules>> = OnceLock::new();
     SETS.get_or_init(|| crate::codes::library_sections(crate::codes::Discipline::Electrical, "circuits"))

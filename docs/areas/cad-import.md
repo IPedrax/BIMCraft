@@ -42,7 +42,7 @@ drawing holds"). A file that ends after a group code, a value that isn't a numbe
 
 ## DWG
 
-The core reads no DWG of its own. `crates/dwg` (`bimcraft-dwg`) is a bridge: the acadrust crate (pure Rust, MPL-2.0, used
+The core reads no DWG of its own. `crates/dwg` (`tracer-dwg`) is a bridge: the acadrust crate (pure Rust, MPL-2.0, used
 unmodified as a separate library; its DWG code is ported from ACadSharp, MIT, after the Open Design Alliance's published DWG
 specification; NOTICE carries both) reads the file in failsafe mode, and its DXF writer writes what it read as ASCII DXF, which
 `dxf.rs` reads as any other. `Limits` holds a DWG to 128 MB before the decoder runs and its DXF to `dxf::MAX_BYTES` (512 MB) while it is
@@ -51,13 +51,13 @@ the status bar). The project holds the DXF, so a project file opens where no DWG
 
 A session reads a DWG through the `DwgReader` it is given (`Session::dwg`; `read_dxf_file` in `commands.rs` is the one place
 `import_cad`, `reload_cad` and opening a project read a drawing), and one without says to save it as DXF. The desktop and the
-command line (so MCP too) hand theirs `bimcraft_dwg::reader()` behind their default `dwg` feature: it starts the program
+command line (so MCP too) hand theirs `tracer_dwg::reader()` behind their default `dwg` feature: it starts the program
 itself as a child (`--dwg-to-dxf <path>`, answered by `child_main` before anything else runs) and reads the DXF from its
 output. The decoder allocates what a file declares and can't be interrupted, so a hostile file could abort the process; in
 the child it takes only the child, which is also stopped after `CHILD_TIME` or past the limits, and the reply says the file
 couldn't be read. Tests make their DWG files from DXF text with the same library (`dwg_from_dxf`, the `testing` feature),
-since Autodesk's are never committed; `BIMCRAFT_DWG_SAMPLES` names a folder of real ones for
-`real_drawings_where_a_folder_of_them_is_named`, and `apps/bimcraft-cli/tests/dwg.rs` drives the child.
+since Autodesk's are never committed; `TRACER_DWG_SAMPLES` names a folder of real ones for
+`real_drawings_where_a_folder_of_them_is_named`, and `apps/tracer-cli/tests/dwg.rs` drives the child.
 
 ## The project
 

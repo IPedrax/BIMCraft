@@ -2,21 +2,21 @@
 //! the next adaptive point (on the level, or on another adaptive instance's point within reach) and the last places the
 //! instance (`adaptive_place`, its frames the project's); Escape forgets the points clicked. An adaptive instance selected
 //! alone has a grip on each adaptive point, which a drag moves over the plan (`adaptive_move`, one undo step).
-use bimcraft_core::adaptive::Frame;
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::render::View;
 use egui::{Align2, FontId, PointerButton, Pos2, Rect, Response, Stroke, StrokeKind, Ui, vec2};
 use serde_json::json;
+use tracer_core::adaptive::Frame;
+use tracer_core::geom::P2;
+use tracer_core::model::{Element, Id, Model};
+use tracer_core::render::View;
 
 use crate::lang::tf;
 use crate::style::pal;
-use crate::{BimApp, Status, Tool};
+use crate::{Status, Tool, TracerApp};
 
 /// How near, px, a click must be to another instance's adaptive point to snap to it, and to a grip to hold it.
 const REACH: f32 = 10.0;
 
-impl BimApp {
+impl TracerApp {
     /// How many adaptive points the family the Component tool places has; none for a family that isn't adaptive.
     pub(crate) fn adaptive_count(&self) -> Option<u32> {
         if !matches!(self.tool, Tool::Component) {

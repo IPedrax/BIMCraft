@@ -3,14 +3,14 @@
 use super::*;
 
 /// The walls, a camera looking at the south wall, and the default 3D view made; the camera view's id.
-fn walk(h: &mut Harness<BimApp>) -> Id {
+fn walk(h: &mut Harness<TracerApp>) -> Id {
     h.state_mut().run("camera", json!({"view": "{3D}", "eye": [-6000.0, -9000.0, 6000.0], "target": [4000.0, 3000.0, 1500.0]}));
     h.state_mut().run("camera", json!({"name": "Walk", "eye": [4000.0, -8000.0, 1500.0], "target": [4000.0, 3000.0, 1500.0]}));
     find(h, |e| matches!(e, Element::View3D(v) if v.name == "Walk"))
 }
 
 /// The south wall's middle, as the 3D view shows it, clicked in Modify: what that selects.
-fn click_south_wall(h: &mut Harness<BimApp>) -> Vec<Id> {
+fn click_south_wall(h: &mut Harness<TracerApp>) -> Vec<Id> {
     key(h, Key::Escape);
     h.state_mut().selection.clear();
     h.run();
@@ -58,7 +58,7 @@ fn the_section_box_toggle_cuts_the_camera_view_on_screen_and_leaves_the_default_
     let mut h = app(BOX);
     let view = walk(&mut h);
     let default = h.state().session.model.default_3d().unwrap();
-    let cut = |h: &Harness<BimApp>, id: Id| matches!(h.state().session.model.elements.get(id), Some(Element::View3D(v)) if v.section_box.is_some_and(|b| b.on));
+    let cut = |h: &Harness<TracerApp>, id: Id| matches!(h.state().session.model.elements.get(id), Some(Element::View3D(v)) if v.section_box.is_some_and(|b| b.on));
     h.state_mut().open_3d(Some(view));
     h.run();
     shortcut(&mut h, "BX");

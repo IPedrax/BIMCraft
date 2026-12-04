@@ -1,10 +1,10 @@
-//! A script running: the user's Python in a process of its own, `bimcraft.py run SCRIPT`, so nothing it does (a crash in a
+//! A script running: the user's Python in a process of its own, `tracer.py run SCRIPT`, so nothing it does (a crash in a
 //! C extension, a loop that never ends) takes the window down, and Stop kills it. It talks JSON a line at a time: the app
 //! sends its inputs and the selection first; the script sends `execute` and `script` requests, each answered `{"ok": …}` or
 //! `{"error": …}` on its standard input, what it prints, and at its end `done` (a message, and what to select) or `failed`
 //! (the traceback). Its standard error is printed too.
 //!
-//! The requests run through `bimcraft_core::bridge::run`, as an agent's do: each a command, checked and rolled back on
+//! The requests run through `tracer_core::bridge::run`, as an agent's do: each a command, checked and rolled back on
 //! failure, and nothing that would replace the user's project. Whoever runs the script answers them on the session they
 //! choose (`Run::poll`): the window a frame at a time, the MCP server to the end (`run_to_end`). What comes from the
 //! process is hostile: a line is capped, and one that is no message ends the run.
@@ -16,8 +16,8 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
-use bimcraft_core::bridge::{MAX_LINE, Request};
 use serde_json::{Map, Value, json};
+use tracer_core::bridge::{MAX_LINE, Request};
 
 use crate::python::Python;
 
@@ -380,11 +380,11 @@ mod tests {
     use super::*;
     use crate::python::tests::python;
     use crate::store::Store;
-    use bimcraft_core::bridge;
-    use bimcraft_core::engine::Session;
+    use tracer_core::bridge;
+    use tracer_core::engine::Session;
 
     fn walls(s: &Session) -> usize {
-        s.model.elements.values().filter(|e| matches!(e, bimcraft_core::model::Element::Wall(_))).count()
+        s.model.elements.values().filter(|e| matches!(e, tracer_core::model::Element::Wall(_))).count()
     }
 
     fn run(py: &Python, code: &str, inputs: Value, s: &mut Session) -> Outcome {
@@ -408,7 +408,7 @@ mod tests {
         let Some(py) = python() else { return };
         let mut s = Session::new();
         let code = r#"
-import bimcraft as bc
+import tracer as bc
 
 def main(length: bc.Length = 4000, n: int = 2):
     print("selected", bc.selection())
@@ -433,20 +433,20 @@ def main(length: bc.Length = 4000, n: int = 2):
     fn a_command_refused_raises_in_python_and_a_failure_says_the_script_line() {
         let Some(py) = python() else { return };
         let mut s = Session::new();
-        let code = "import bimcraft as bc\n\ndef main():\n    bc.wall(points=[[0, 0], [4000, 0]])\n    bc.door(at=[99000, 99000])\n";
+        let code = "import tracer as bc\n\ndef main():\n    bc.wall(points=[[0, 0], [4000, 0]])\n    bc.door(at=[99000, 99000])\n";
         let out = run(&py, code, json!({}), &mut s);
         let e = out.error.unwrap();
         assert!(e.starts_with("line 5: CommandError:") && e.contains("no wall"), "{e}");
         assert_eq!(walls(&s), 1, "what it did before stays done");
         // Caught, the script goes on.
-        let code = "import bimcraft as bc\ntry:\n    bc.new()\nexcept bc.CommandError as e:\n    print('refused:', e)\n";
+        let code = "import tracer as bc\ntry:\n    bc.new()\nexcept bc.CommandError as e:\n    print('refused:', e)\n";
         let out = run(&py, code, json!({}), &mut s);
         assert_eq!(out.error, None);
         assert!(out.log[0].0.starts_with("refused:") && out.log[0].0.contains("would replace the project"), "{:?}", out.log);
         // Python's own errors: the traceback of the script's lines, not the module's.
         let out = run(&py, "x = 1\ny = x / 0\n", json!({}), &mut s);
         let e = out.error.unwrap();
-        assert!(e.contains("line 2") && e.ends_with("ZeroDivisionError: division by zero") && !e.contains("bimcraft.py"), "{e}");
+        assert!(e.contains("line 2") && e.ends_with("ZeroDivisionError: division by zero") && !e.contains("tracer.py"), "{e}");
         let out = run(&py, "import sys\nsys.exit('gave up')\n", json!({}), &mut s);
         assert_eq!(out.error.as_deref(), Some("gave up"));
         let out = run(&py, "import sys\nprint('bye')\nsys.exit(0)\n", json!({}), &mut s);
@@ -535,7 +535,7 @@ def main(length: bc.Length = 4000, n: int = 2):
         let mut s = Session::new();
         let lines: Vec<String> = (0..520).map(|i| format!("wall {{\"points\": [[0, {y}], [1000, {y}]]}}", y = i * 1000)).collect();
         s.script_atomic(&lines.join("\n")).unwrap();
-        let code = "import bimcraft as bc\ndef main():\n    return '%d %d' % (len(bc.query(category='wall')), len(bc.query(category='wall', limit=10)))\n";
+        let code = "import tracer as bc\ndef main():\n    return '%d %d' % (len(bc.query(category='wall')), len(bc.query(category='wall', limit=10)))\n";
         let out = run(&py, code, json!({}), &mut s);
         assert_eq!(out.message.as_deref(), Some("520 10"), "{out:?}");
     }

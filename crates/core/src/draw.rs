@@ -9,7 +9,7 @@
 //! spline through points and a polyline, which Revit's detail lines don't have. Fillet Arc rounds two lines already
 //! drawn ([`crate::curves::fillet`]), and Pick Lines copies one ([`pick`]).
 
-use bimcraft_i18n::ui_msg;
+use tracer_i18n::ui_msg;
 
 use serde::{Deserialize, Serialize};
 

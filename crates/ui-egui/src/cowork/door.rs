@@ -1,22 +1,22 @@
 //! Who comes into a session and who hosts it: someone without the code asks to join (Ask to Join), and the host lets them in once
-//! the two have compared the digits both windows show (`bimcraft_cowork::knock`); and a host hands the session to a guest (Make
+//! the two have compared the digits both windows show (`tracer_cowork::knock`); and a host hands the session to a guest (Make
 //! Host, or Hand Over and Close), whose window hosts it from its copy while the others move there.
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::sync::mpsc::channel;
 
-use bimcraft_cowork::live::{Joined, VERSION};
-use bimcraft_cowork::{PORT, Timing, knock};
 use egui::{Context, Id as UiId, RichText};
+use tracer_cowork::live::{Joined, VERSION};
+use tracer_cowork::{PORT, Timing, knock};
 
 use super::{Dialog, GUEST, Live, look_up};
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
 
-impl BimApp {
+impl TracerApp {
     /// Ask to Join: knocks at the address typed (or the session picked in the list) on a thread, shows the digits once the host has
     /// them too, and joins with the code if the host lets this window in.
     pub(super) fn start_knocking(&mut self, d: &mut Dialog, ctx: &Context) {

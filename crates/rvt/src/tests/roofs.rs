@@ -3,12 +3,12 @@
 use super::floors::{project, rectangle};
 use super::walls::{import, level_named};
 use crate::project_fixture::{PROFILE_ROOF, Rec, TypeRec};
-use bimcraft_core::geom::{P2, area};
-use bimcraft_core::model::{Element, Roof};
+use tracer_core::geom::{P2, area};
+use tracer_core::model::{Element, Roof};
 
 const ROOFS: i64 = -2_000_035;
 
-fn roofs(i: &bimcraft_core::import::Imported) -> Vec<&Roof> {
+fn roofs(i: &tracer_core::import::Imported) -> Vec<&Roof> {
     i.model
         .elements
         .values()
@@ -87,7 +87,7 @@ fn a_wall_whose_record_names_a_roof_has_its_top_cut_by_it() {
         p.data.push(crate::project_fixture::Block { id, payload: line_bytes(0.0, 20.0, [0.0, y, 0.0], [1.0, 0.0, 0.0]) });
     }
     let i = import(&p);
-    let walls: Vec<&bimcraft_core::model::Wall> = i
+    let walls: Vec<&tracer_core::model::Wall> = i
         .model
         .elements
         .values()
@@ -196,7 +196,7 @@ fn the_roof_by_extrusion_of_the_architectural_sample_comes_in_and_fills_the_box_
     }
 }
 
-fn roofs_with_ids(i: &bimcraft_core::import::Imported) -> Vec<(u64, &Roof)> {
+fn roofs_with_ids(i: &tracer_core::import::Imported) -> Vec<(u64, &Roof)> {
     i.model.elements.iter().filter_map(|(m, e)| if let Element::Roof(r) = e { Some((*m, r)) } else { None }).collect()
 }
 

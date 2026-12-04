@@ -7,10 +7,10 @@ use std::path::PathBuf;
 use egui::Context;
 use serde_json::{Value, json};
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{t, tf};
 
-impl BimApp {
+impl TracerApp {
     /// Insert > Import 3D Model: the file the user picks, brought in.
     pub(crate) fn import_mesh_dialog(&mut self, ctx: &Context) {
         let dialog = rfd::AsyncFileDialog::new().add_filter(t("3D models (OBJ, glTF)"), &["obj", "gltf", "glb"]);
@@ -41,7 +41,7 @@ impl BimApp {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Insert > Image, or Link Image with `link`: the PNG or JPEG the user picks (with `pdf`, a PDF, its first page), placed on
     /// the plan on screen.
     pub(crate) fn image_dialog(&mut self, ctx: &Context, link: bool, pdf: bool) {
@@ -126,9 +126,9 @@ impl PdfPageBox {
         let _ = std::thread::Builder::new().name("pdf-thumbnails".into()).spawn(move || {
             // A hostile PDF that panics hayro ends this thread, nothing more.
             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let small = std::fs::metadata(&file).is_ok_and(|m| m.len() <= bimcraft_core::pdf_in::MAX_BYTES);
+                let small = std::fs::metadata(&file).is_ok_and(|m| m.len() <= tracer_core::pdf_in::MAX_BYTES);
                 let Some(bytes) = small.then(|| std::fs::read(&file).ok()).flatten() else { return };
-                let _ = bimcraft_core::pdf_in::thumbnails(bytes, THUMB, |n, w, h, rgba| {
+                let _ = tracer_core::pdf_in::thumbnails(bytes, THUMB, |n, w, h, rgba| {
                     let image = egui::ColorImage::from_rgba_premultiplied([w as usize, h as usize], &rgba);
                     !halt.load(std::sync::atomic::Ordering::Relaxed) && tx.send((n as u64, image)).is_ok()
                 });
@@ -162,7 +162,7 @@ impl Drop for PdfPageBox {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// The page picker, while a PDF waits for its page.
     pub(crate) fn pdf_page_window(&mut self, ctx: &Context) {
         let Some(mut b) = self.pdf_page_box.take() else { return };

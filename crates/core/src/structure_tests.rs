@@ -211,7 +211,7 @@ fn a_project_with_structure_saves_and_opens_again() {
     run(&mut s, "footing", json!({"at": [0, 0]}));
     run(&mut s, "strip_footing", json!({"points": [[0, 0], [4000, 0]]}));
     run(&mut s, "floor", json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "structural": true}));
-    let path = std::env::temp_dir().join(format!("bimcraft-test-{}-structure.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-test-{}-structure.tracer-old", std::process::id()));
     run(&mut s, "save", json!({"path": path}));
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path}));
@@ -417,9 +417,9 @@ fn every_category_of_the_structure_has_a_schedule_and_hides_by_category() {
 
 /// The IFC4 file of the project, and the entities of one kind in it: `#n=NAME(…);`.
 fn ifc(s: &mut Session) -> String {
-    let path = std::env::temp_dir().join(format!("bimcraft-test-{}-{}.ifc", std::process::id(), s.model.uid));
+    let path = std::env::temp_dir().join(format!("tracer-test-{}-{}.ifc", std::process::id(), s.model.uid));
     run(s, "save", json!({"path": path}));
-    let text = crate::bimc::read_to_string(&path).unwrap();
+    let text = crate::tracer::read_to_string(&path).unwrap();
     let _ = std::fs::remove_file(path);
     text
 }
@@ -455,7 +455,7 @@ fn a_beam_is_an_ifc_beam_swept_along_its_axis_in_its_material() {
             && file.contains("IFCPROPERTYSINGLEVALUE('LoadBearing',$,IFCBOOLEAN(.T.),$)")
     );
     // In the system it is in: an IfcSystem it is assigned to, and its justification in a property set of its own.
-    assert!(file.contains("'BIMCraft_Run'") && file.contains("IFCTEXT('top')"));
+    assert!(file.contains("'Tracer BIM_Run'") && file.contains("IFCTEXT('top')"));
     assert!(entities(&file, "IFCSYSTEM")[0].contains("'Frame A'") && entities(&file, "IFCRELASSIGNSTOGROUP").len() == 1);
 }
 
@@ -593,7 +593,7 @@ fn the_structure(s: &mut Session) {
 fn the_structure_comes_back_from_ifc() {
     let mut s = Session::new();
     the_structure(&mut s);
-    let path = std::env::temp_dir().join(format!("bimcraft-test-{}-structure-round.ifc", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-test-{}-structure-round.ifc", std::process::id()));
     run(&mut s, "save", json!({"path": path}));
     let mut t = Session::new();
     let r = run(&mut t, "open", json!({"path": path}));

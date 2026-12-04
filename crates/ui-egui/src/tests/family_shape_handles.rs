@@ -4,9 +4,9 @@
 //! left as it was. A void shows them too, and an elevation shows the sides it sees edge-on, beside the Start and End handles.
 use super::family_views::{editor, open, view};
 use super::*;
-use bimcraft_core::family::sketch::FormCurve;
-use bimcraft_core::family::views::{Side, Which};
-use bimcraft_core::family::{Expr, Family};
+use tracer_core::family::sketch::FormCurve;
+use tracer_core::family::views::{Side, Which};
+use tracer_core::family::{Expr, Family};
 
 const L: &str = "55555555-5555-4555-8555-000000000001";
 const WEST: &str = "55555555-5555-4555-8555-000000000002";
@@ -34,24 +34,24 @@ fn family_with(types: &str, dims: &str) -> String {
     )
 }
 
-fn in_plan() -> Harness<'static, BimApp> {
+fn in_plan() -> Harness<'static, TracerApp> {
     let (mut h, _) = open(&family(), "Ell");
     view(&mut h, Some(Which::Plan));
     h
 }
 
-fn select(h: &mut Harness<BimApp>, i: usize) {
+fn select(h: &mut Harness<TracerApp>, i: usize) {
     h.state_mut().active_family_mut().unwrap().select_form(i);
     h.run();
 }
 
 /// The handles shown: where on screen, and whether each can be dragged.
-fn shown(h: &Harness<BimApp>) -> Vec<(egui::Pos2, bool)> {
+fn shown(h: &Harness<TracerApp>) -> Vec<(egui::Pos2, bool)> {
     editor(h).views.shapes_shown.iter().map(|(p, s)| (*p, s.blocked.is_none())).collect()
 }
 
 /// The handle shown nearest family point `p`, which must be within a few points of it.
-fn handle_at(h: &Harness<BimApp>, p: [f64; 3]) -> (egui::Pos2, bool) {
+fn handle_at(h: &Harness<TracerApp>, p: [f64; 3]) -> (egui::Pos2, bool) {
     let want = editor(h).views.screen_of(p).unwrap();
     let best = shown(h).into_iter().min_by(|a, b| a.0.distance(want).total_cmp(&b.0.distance(want))).expect("handles shown");
     assert!(best.0.distance(want) < 2.0, "no handle at {p:?}: {:?}", shown(h));
@@ -59,7 +59,7 @@ fn handle_at(h: &Harness<BimApp>, p: [f64; 3]) -> (egui::Pos2, bool) {
 }
 
 /// A drag from the handle at family point `p` by `by` (mm, family axes).
-fn drag_handle(h: &mut Harness<BimApp>, p: [f64; 3], by: [f64; 3]) {
+fn drag_handle(h: &mut Harness<TracerApp>, p: [f64; 3], by: [f64; 3]) {
     let (a, _) = handle_at(h, p);
     let s = editor(h).views.screen_of(p).unwrap();
     let e = editor(h).views.screen_of([p[0] + by[0], p[1] + by[1], p[2] + by[2]]).unwrap();
@@ -67,7 +67,7 @@ fn drag_handle(h: &mut Harness<BimApp>, p: [f64; 3], by: [f64; 3]) {
 }
 
 /// Form `i`'s lines' ends as numbers (a formula infinite).
-fn ends(h: &Harness<BimApp>, i: usize) -> Vec<[f64; 4]> {
+fn ends(h: &Harness<TracerApp>, i: usize) -> Vec<[f64; 4]> {
     let f: Family = editor(h).draft_family().unwrap();
     let v = |e: &Expr| match e {
         Expr::Number(x) => *x,
@@ -87,17 +87,17 @@ fn near(a: [f64; 4], b: [f64; 4], tol: f64) -> bool {
     a.iter().zip(b).all(|(x, y)| (x - y).abs() <= tol)
 }
 
-fn status(h: &Harness<BimApp>) -> String {
+fn status(h: &Harness<TracerApp>) -> String {
     h.state().status.text.clone()
 }
 
 /// Whether the draft is as it was opened: no step of its history, nothing unsaved.
-fn untouched(h: &Harness<BimApp>) -> bool {
+fn untouched(h: &Harness<TracerApp>) -> bool {
     editor(h).steps() == 0 && !editor(h).unsaved()
 }
 
 /// A press on the handle at family point `p`, a move by `by` (mm) in steps, and the button held: what a test does mid-drag.
-fn press_and_move(h: &mut Harness<BimApp>, p: [f64; 3], by: [f64; 3]) -> egui::Pos2 {
+fn press_and_move(h: &mut Harness<TracerApp>, p: [f64; 3], by: [f64; 3]) -> egui::Pos2 {
     let (a, _) = handle_at(h, p);
     let s = editor(h).views.screen_of(p).unwrap();
     let e = editor(h).views.screen_of([p[0] + by[0], p[1] + by[1], p[2] + by[2]]).unwrap();
@@ -113,7 +113,7 @@ fn press_and_move(h: &mut Harness<BimApp>, p: [f64; 3], by: [f64; 3]) -> egui::P
 }
 
 /// The button let go at `at`.
-fn release(h: &mut Harness<BimApp>, at: egui::Pos2) {
+fn release(h: &mut Harness<TracerApp>, at: egui::Pos2) {
     h.event(egui::Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
     h.run();
     h.run();
@@ -262,16 +262,16 @@ fn an_end_a_lock_holds_has_no_handle() {
 }
 
 /// The L selected in plan with its handles, the same after its notch's floor is dragged up, and Front with its side and end
-/// handles (Back, which sees the notch's wall across it), saved where `BIMCRAFT_SHAPE_HANDLES_DUMP` says (only then).
+/// handles (Back, which sees the notch's wall across it), saved where `TRACER_SHAPE_HANDLES_DUMP` says (only then).
 #[test]
 fn family_shape_handles_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_SHAPE_HANDLES_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_SHAPE_HANDLES_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     let mut h = app(&family());
     h.set_size(vec2(1600.0, 1000.0));
     h.state_mut().edit_family("Ell");
     h.run();
-    let save = |h: &mut Harness<BimApp>, name: &str| {
+    let save = |h: &mut Harness<TracerApp>, name: &str| {
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("fe5-{name}.png"))).unwrap();
     };
@@ -405,7 +405,8 @@ fn a_thin_slots_handle_is_not_greyed_and_takes_a_widening_drag() {
     let (mut h, _) = open(script, "Plate");
     view(&mut h, Some(Which::Plan));
     select(&mut h, 0);
-    let side = |h: &Harness<BimApp>| editor(h).views.shapes_shown.iter().find(|(_, s)| s.line == 6).cloned().expect("the slot's east side");
+    let side =
+        |h: &Harness<TracerApp>| editor(h).views.shapes_shown.iter().find(|(_, s)| s.line == 6).cloned().expect("the slot's east side");
     let (at, east) = side(&h);
     assert!(east.blocked.is_none(), "not greyed: {:?}", east.blocked);
     // Out of the solid is into the slot (west): a drag east, 50 mm, widens it.
@@ -430,8 +431,8 @@ fn a_thin_slots_handle_is_not_greyed_and_takes_a_widening_drag() {
 /// not drawn.) An edge whose numbers are formulas drags too, the formula kept with the move added.
 #[test]
 fn a_handle_is_never_greyed_by_where_a_probe_would_take_it() {
-    use bimcraft_core::family::handles as hs;
-    use bimcraft_core::family::sketch::FormLine;
+    use tracer_core::family::handles as hs;
+    use tracer_core::family::sketch::FormLine;
     let n = |x: f64| Expr::Number(x);
     let line = |a: [f64; 2], b: [f64; 2], turn: Option<f64>| FormLine {
         curve: FormCurve::Line { start: [n(a[0]), n(a[1])], end: [n(b[0]), n(b[1])], turn: turn.map(n) },
@@ -444,7 +445,7 @@ fn a_handle_is_never_greyed_by_where_a_probe_would_take_it() {
         Expr::Formula(f) => Err(f.clone()),
     };
     // Out of the solid round a hole is toward the arc's centre: a millimetre that way takes it below nothing.
-    let out = [bimcraft_core::geom::P2(1.0, 0.0), bimcraft_core::geom::P2(-1.0, 0.0)]
+    let out = [tracer_core::geom::P2(1.0, 0.0), tracer_core::geom::P2(-1.0, 0.0)]
         .into_iter()
         .find(|o| hs::offset_lines(&lines, 1, *o, 1.0, &mut num).is_err())
         .expect("a way the arc shrinks");

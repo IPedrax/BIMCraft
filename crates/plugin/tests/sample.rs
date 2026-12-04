@@ -1,18 +1,18 @@
-//! The guest SDK end to end: a plugin built with `bimcraft-plugin-sdk` is run by the same host a user's plugin runs in.
+//! The guest SDK end to end: a plugin built with `tracer-plugin-sdk` is run by the same host a user's plugin runs in.
 //!
 //! The module isn't in the repository: `crates/plugin/tests/sample-plugin` is built for `wasm32-unknown-unknown`
-//! before the tests run, and they load that build (`bimcraft_plugin::testing`). Without it — no target, no build —
+//! before the tests run, and they load that build (`tracer_plugin::testing`). Without it — no target, no build —
 //! they are skipped with what to run; in CI a skip is a failure, so the build is always checked there.
 
 // A test target of its own: the workspace's lints allow these in `#[cfg(test)]` modules, which an integration
 // test's whole crate is.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use bimcraft_core::engine::Session;
-use bimcraft_core::sample::SAMPLE;
-use bimcraft_plugin::testing::sample_wasm_or_skip;
-use bimcraft_plugin::{Plugins, Status};
 use serde_json::{Value, json};
+use tracer_core::engine::Session;
+use tracer_core::sample::SAMPLE;
+use tracer_plugin::testing::sample_wasm_or_skip;
+use tracer_plugin::{Plugins, Status};
 
 /// A folder with the built module and the manifest the tests drive it by, or none when it wasn't built.
 fn plugins() -> Option<(Plugins, tempfile::TempDir)> {
@@ -81,7 +81,7 @@ fn the_sdk_s_built_plugin_is_loaded_and_its_functions_run_the_model() {
     assert_eq!(s.history().len(), before, "a read makes no undo step");
 
     // One command: one undo step, which takes back the note it wrote.
-    let texts = |s: &Session| s.model.elements.values().filter(|e| matches!(e, bimcraft_core::model::Element::Text(_))).count();
+    let texts = |s: &Session| s.model.elements.values().filter(|e| matches!(e, tracer_core::model::Element::Text(_))).count();
     let texts_before = texts(&s);
     let written: Value = s.execute("plugin:sample:write_note", &json!({"at": [0, 0]})).unwrap();
     assert!(written["note"].as_u64().is_some(), "{written}");

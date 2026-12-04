@@ -1,8 +1,8 @@
-# Assets: the Asset Manager and `.bima` files
+# Assets: the Asset Manager and `.tracera` files
 
 The Asset Manager (Manage > Annotation Settings > Asset Manager, `crates/ui-egui/src/asset_manager.rs`) gathers what a project draws with:
 its materials, fill types (filled region types), fill patterns, line patterns, line styles and pictures. Each kind has a tab.
-Each asset shows where it is used, and assets go out to a `.bima` file and come back in from one. The window only shows what
+Each asset shows where it is used, and assets go out to a `.tracera` file and come back in from one. The window only shows what
 the core's commands answer and runs them.
 
 ## What uses an asset (`assets`)
@@ -23,9 +23,9 @@ together. One undo step.
 A picture also says its `size` in px and its `label`, the name it came in with. A picture lives in `Model::images`, keyed by
 `img-<hash>` of its PNG (`texture::Picture::id`), so the same pixels are one picture.
 
-## The `.bima` file (`bima.rs`)
+## The `.tracera` file (`bima.rs`)
 
-`files::ASSETS` (`bima`). It's a zip, written and read by `bimc::zip_files` and `bimc::unzip_files`, the same in-house zip as
+`files::ASSETS` (`bima`). It's a zip, written and read by `tracer::zip_files` and `tracer::unzip_files`, the same in-house zip as
 a project's: `assets.json` (deflated) and `images/<id>.png` or `images/<id>.jpg` (stored), each picture's file byte for byte, as
 the project holds it. A picture that came in as a JPEG is held as that JPEG (`texture::Picture::import_at`), so it stays as
 small as it was and going out and back loses nothing.

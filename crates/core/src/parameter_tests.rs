@@ -48,7 +48,7 @@ fn a_parameter_renamed_in_another_copy_is_still_itself_when_its_elements_come_in
     there.reset((*here.model).clone(), None);
     run(&mut there, "parameter", json!({"name": "Fire Rating", "rename": "Fire Class"}));
     run(&mut there, "modify", json!({"id": wall, "params": {"Fire Class": "EI90"}}));
-    let path = saved(&mut there, "there.bimcraft");
+    let path = saved(&mut there, "there.tracer-old");
     let r = run(&mut here, "insert", json!({"path": path, "ids": [wall]}));
     assert_eq!(r["parameters"]["Fire Class"], "Fire Rating", "{r}");
     assert_eq!(here.model.parameters.len(), 1, "one parameter: {:?}", here.model.parameters.keys());
@@ -64,7 +64,7 @@ fn two_parameters_of_one_name_and_different_guids_stay_apart_unless_said_to_be_t
     let (mut there, other) = walled();
     run(&mut there, "parameter", json!({"name": "Rating", "categories": ["wall"]}));
     run(&mut there, "modify", json!({"id": other, "params": {"Rating": "acoustic"}}));
-    let path = saved(&mut there, "there.bimcraft");
+    let path = saved(&mut there, "there.tracer-old");
 
     let mut apart = Session::new();
     apart.reset((*here.model).clone(), None);
@@ -92,7 +92,7 @@ fn only_what_comes_in_uses_comes_along_and_a_parameter_takes_on_the_categories_i
     run(&mut there, "parameter", json!({"name": "Used", "categories": ["wall"]}));
     run(&mut there, "parameter", json!({"name": "Unused", "kind": "number", "categories": ["roof"]}));
     run(&mut there, "modify", json!({"id": wall, "params": {"Used": "x"}}));
-    let path = saved(&mut there, "there.bimcraft");
+    let path = saved(&mut there, "there.tracer-old");
     let mut here = Session::new();
     run(&mut here, "insert", json!({"path": path, "ids": [wall]}));
     assert_eq!(here.model.parameters.keys().collect::<Vec<_>>(), ["Used"]);
@@ -119,7 +119,7 @@ fn a_value_a_parameter_here_cant_hold_is_left_off_and_said_and_the_rest_comes_in
     run(&mut there, "modify", json!({"id": wall, "params": {"Rate": "high"}}));
     run(&mut here, "parameter", json!({"name": "Rate", "kind": "number"}));
     let n = walls(&here).len();
-    let path = saved(&mut there, "there.bimcraft");
+    let path = saved(&mut there, "there.tracer-old");
     let r = run(&mut here, "insert", json!({"path": path, "ids": [wall]}));
     assert_eq!(walls(&here).len(), n + 1);
     assert!(r["left_out"].to_string().contains("Rate"), "{r}");
@@ -161,14 +161,14 @@ fn the_new_kinds_hold_their_values_and_go_through_a_file_and_ifc() {
     }
     assert!(s.execute("modify", &json!({"id": wall, "params": {"Panels": 1.5}})).is_err(), "a whole number");
     run(&mut s, "modify", json!({"id": wall, "params": {"Panels": 3, "Paint Area": 12.5, "Fill": 2.0, "Pitch": 30.0}}));
-    let path = saved(&mut s, "kinds.bimcraft");
+    let path = saved(&mut s, "kinds.tracer-old");
     let mut again = Session::new();
     run(&mut again, "open", json!({"path": path}));
     assert_eq!(again.model.parameters["Paint Area"].kind, ParameterKind::Area);
 
     let ifc = file("kinds.ifc");
     run(&mut s, "save", json!({"path": ifc}));
-    let text = crate::bimc::read_to_string(&ifc).unwrap();
+    let text = crate::tracer::read_to_string(&ifc).unwrap();
     for needle in ["IFCINTEGER(3)", "IFCAREAMEASURE(12.5", "IFCVOLUMEMEASURE(2", "IFCPLANEANGLEMEASURE(0.5235"] {
         assert!(text.contains(needle), "{needle}");
     }
@@ -313,7 +313,7 @@ fn a_row_of_a_name_taken_by_another_guid_waits_for_a_decision() {
 #[test]
 fn a_dictionary_is_made_shared_followed_and_opened_without_its_file() {
     let (mut s, wall) = walled();
-    let path = file("office.bimparams");
+    let path = file("office.tracerparams");
     let r = run(
         &mut s,
         "dictionary",
@@ -337,17 +337,17 @@ fn a_dictionary_is_made_shared_followed_and_opened_without_its_file() {
     run(&mut s, "modify", json!({"id": wall, "params": {"Fire Rating": "EI60"}}));
 
     // The project opens with the dictionary gone, and its name goes by GUID in the file.
-    let saved_at = saved(&mut s, "p.bimcraft");
-    let text = crate::bimc::read_to_string(&saved_at).unwrap();
+    let saved_at = saved(&mut s, "p.tracer-old");
+    let text = crate::tracer::read_to_string(&saved_at).unwrap();
     assert!(text.contains(&format!("\"dictionary\":\"{}\"", dict_guid.unwrap())), "by GUID in a file");
-    let moved = file("elsewhere.bimparams");
+    let moved = file("elsewhere.tracerparams");
     std::fs::rename(&path, &moved).unwrap();
     let mut opened = Session::new();
     run(&mut opened, "open", json!({"path": saved_at}));
     assert_eq!(opened.model.parameters["Cost"].dictionary.as_deref(), Some("office"));
 
     // A new version: nothing changes until it's imported, then a rename and a new description follow, by GUID.
-    let d: Value = serde_json::from_str(&crate::bimc::read_to_string(&moved).unwrap()).unwrap();
+    let d: Value = serde_json::from_str(&crate::tracer::read_to_string(&moved).unwrap()).unwrap();
     let cost = d["parameters"].as_array().unwrap().iter().find(|p| p["name"] == "Cost").unwrap()["guid"].clone();
     run(
         &mut opened,
@@ -365,7 +365,7 @@ fn a_dictionary_is_made_shared_followed_and_opened_without_its_file() {
     assert_eq!(params_of(&opened, wall)["Fire Class"], "EI60");
     assert_eq!(opened.model.dictionaries["office"].version, "1.1.0");
     // A dictionary of a newer format is refused, not guessed at.
-    let newer = file("newer.bimparams");
+    let newer = file("newer.tracerparams");
     std::fs::write(&newer, r#"{"format": 99, "name": "x", "parameters": []}"#).unwrap();
     assert!(opened.execute("parameter_import", &json!({"path": newer})).unwrap_err().contains("newer"));
 }
@@ -374,7 +374,7 @@ fn a_dictionary_is_made_shared_followed_and_opened_without_its_file() {
 fn a_dictionary_merges_other_files_and_a_parameter_can_leave_it() {
     let shared = file("revit.txt");
     std::fs::write(&shared, SHARED).unwrap();
-    let path = file("office.bimparams");
+    let path = file("office.tracerparams");
     let mut s = Session::new();
     let r = run(&mut s, "dictionary", json!({"path": path, "merge": [shared], "remove": ["Load"]}));
     let names: Vec<&str> = r["parameters"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
@@ -534,15 +534,15 @@ fn hostile_files_are_refused_or_read_as_far_as_they_go() {
         ("empty.xlsx", &b""[..]),
         ("junk.xlsx", &b"PK\x05\x06junk that is not a workbook at all, no directory to be found"[..]),
         ("junk.txt", &b"\xFF\xFE\x00"[..]),
-        ("junk.bimparams", &b"{not json"[..]),
-        ("no-format.bimparams", &br#"{"name": "x"}"#[..]),
-        ("bad-rows.bimparams", &br#"{"format": 1, "name": "x", "parameters": [5, {"name": ""}, {"name": "ok", "kind": "plasma"}]}"#[..]),
+        ("junk.tracerparams", &b"{not json"[..]),
+        ("no-format.tracerparams", &br#"{"name": "x"}"#[..]),
+        ("bad-rows.tracerparams", &br#"{"format": 1, "name": "x", "parameters": [5, {"name": ""}, {"name": "ok", "kind": "plasma"}]}"#[..]),
     ] {
         let path = file(name);
         std::fs::write(&path, bytes).unwrap();
         let _ = s.execute("parameter_import", &json!({"path": path, "dry_run": true}));
         let _ = s.execute("parameter_import", &json!({"path": path, "categories": ["wall"], "skip_conflicts": true}));
-        let _ = s.execute("dictionary", &json!({"path": file("d.bimparams"), "merge": [path], "skip_conflicts": true}));
+        let _ = s.execute("dictionary", &json!({"path": file("d.tracerparams"), "merge": [path], "skip_conflicts": true}));
     }
     assert!(s.model.check().is_ok());
     // A row of far more cells than a table has is read to its first 256.
@@ -658,7 +658,7 @@ fn a_type_s_values_follow_it_through_a_rename_a_delete_a_copy_and_a_file() {
     let r = run(&mut s, "type_parameter", json!({"category": "wall", "type": "A3"}));
     assert_eq!(r["values"]["Rating"], "EI60", "{r}");
 
-    let path = saved(&mut s, "typed.bimcraft");
+    let path = saved(&mut s, "typed.tracer-old");
     let mut opened = Session::new();
     run(&mut opened, "open", json!({"path": path}));
     assert_eq!(field(&opened, a, "Rating").as_deref(), Some("EI60"), "through a file");
@@ -701,7 +701,7 @@ fn a_type_parameter_goes_out_in_ifc_on_each_element_of_the_type() {
     typed(&mut s, "A", json!("EI60"));
     let path = file("typed.ifc");
     run(&mut s, "save", json!({"path": path}));
-    let text = crate::bimc::read_to_string(&path).unwrap();
+    let text = crate::tracer::read_to_string(&path).unwrap();
     assert!(text.contains("IFCPROPERTYSINGLEVALUE('Rating',$,IFCTEXT('EI60'),$)"), "its value, in the property set");
 }
 
@@ -710,7 +710,7 @@ fn insert_from_file_brings_a_type_s_values_and_leaves_off_a_value_that_is_a_type
     let (mut there, a, _) = two_types();
     run(&mut there, "parameter", json!({"name": "Rating", "scope": "type"}));
     typed(&mut there, "A", json!("EI60"));
-    let path = saved(&mut there, "types_there.bimcraft");
+    let path = saved(&mut there, "types_there.tracer-old");
     let mut here = Session::new();
     run(&mut here, "insert", json!({"path": path, "ids": [a]}));
     let copy = *walls(&here).last().unwrap();
@@ -720,7 +720,7 @@ fn insert_from_file_brings_a_type_s_values_and_leaves_off_a_value_that_is_a_type
     let (mut other, b, _) = two_types();
     run(&mut other, "modify", json!({"id": b, "params": {"Rating": "mine"}}));
     let guid = other.model.library.guid(&crate::library::Kind::Parameter, "Rating").unwrap();
-    let path = saved(&mut other, "instance_there.bimcraft");
+    let path = saved(&mut other, "instance_there.tracer-old");
     let mut here = Session::new();
     here.reset((*other.model).clone(), None);
     run(&mut here, "parameter", json!({"name": "Rating", "scope": "type"}));
@@ -775,7 +775,7 @@ fn hidden_and_hide_when_empty_are_gone_and_editable_stays() {
     assert!(s.model.parameters["Rating"].read_only);
     let path = file("columns.csv");
     run(&mut s, "parameter_export", json!({"path": path}));
-    let text = crate::bimc::read_to_string(&path).unwrap();
+    let text = crate::tracer::read_to_string(&path).unwrap();
     let head = text.lines().next().unwrap();
     assert!(head.contains("Instance/Type") && head.contains("User Modifiable"), "{head}");
     assert!(!head.contains("Visible") && !head.contains("Hide"), "{head}");
@@ -786,7 +786,7 @@ fn hidden_and_hide_when_empty_are_gone_and_editable_stays() {
 #[test]
 fn a_dictionary_counts_its_revisions_and_a_project_remembers_the_one_it_took() {
     let (mut s, ..) = two_types();
-    let path = file("rev.bimparams");
+    let path = file("rev.tracerparams");
     let r = run(
         &mut s,
         "dictionary",
@@ -894,7 +894,7 @@ fn a_family_parameter_tied_to_a_definition_is_one_parameter_with_the_project_s()
     let e = s.execute("parameter", &json!({"name": "Code", "rename": "Mark Code"})).unwrap_err();
     assert!(e.contains("Plinth"), "{e}");
     // And comes through a file, tied.
-    let path = saved(&mut s, "tied.bimcraft");
+    let path = saved(&mut s, "tied.tracer-old");
     let mut opened = Session::new();
     run(&mut opened, "open", json!({"path": path}));
     let q = opened.model.families["Plinth"].parameters.iter().find(|q| q.name == "Code").unwrap();
@@ -904,7 +904,7 @@ fn a_family_parameter_tied_to_a_definition_is_one_parameter_with_the_project_s()
 #[test]
 fn a_dictionary_loaded_stays_with_the_project_and_several_can_be() {
     let (mut s, ..) = two_types();
-    let (one, two) = (file("one.bimparams"), file("two.bimparams"));
+    let (one, two) = (file("one.tracerparams"), file("two.tracerparams"));
     run(&mut s, "dictionary", json!({"path": one, "add": [{"name": "Code"}]}));
     run(&mut s, "dictionary", json!({"path": two, "add": [{"name": "Mark"}]}));
     assert_eq!(run(&mut s, "dictionary_mount", json!({"path": one}))["name"], "one");
@@ -914,17 +914,17 @@ fn a_dictionary_loaded_stays_with_the_project_and_several_can_be() {
     assert!(!s.model.parameters.contains_key("Code"), "loading takes nothing into the project");
 
     // Through a file.
-    let path = saved(&mut s, "mounted.bimcraft");
+    let path = saved(&mut s, "mounted.tracer-old");
     let mut opened = Session::new();
     run(&mut opened, "open", json!({"path": path}));
     assert_eq!(opened.model.dictionaries["two"].path, two);
 
     // The same file moved is the same dictionary, by its GUID; another of the name is refused.
-    let moved = file("one.bimparams");
+    let moved = file("one.tracerparams");
     std::fs::copy(&one, &moved).unwrap();
     run(&mut s, "dictionary_mount", json!({"path": moved}));
     assert_eq!((s.model.dictionaries.len(), s.model.dictionaries["one"].path.as_str()), (2, moved.as_str()));
-    let other = file("one.bimparams");
+    let other = file("one.tracerparams");
     run(&mut s, "dictionary", json!({"path": other}));
     let e = s.execute("dictionary_mount", &json!({"path": other})).unwrap_err();
     assert!(e.contains("one"), "{e}");
@@ -935,7 +935,7 @@ fn a_dictionary_loaded_stays_with_the_project_and_several_can_be() {
     assert!(e.contains("Mark"), "says which: {e}");
     run(&mut s, "dictionary_mount", json!({"name": "one", "remove": true}));
     assert!(!s.model.dictionaries.contains_key("one"));
-    assert!(s.execute("dictionary_mount", &json!({"path": "/nonexistent/x.bimparams"})).is_err());
+    assert!(s.execute("dictionary_mount", &json!({"path": "/nonexistent/x.tracerparams"})).is_err());
 }
 
 #[test]
@@ -954,7 +954,7 @@ fn a_table_that_doesnt_say_whether_a_parameter_can_be_changed_leaves_it_as_it_is
 #[test]
 fn a_dictionary_carries_whether_values_vary_by_group_instance_and_an_import_sets_it() {
     let (mut s, _) = walled();
-    let path = file("groups.bimparams");
+    let path = file("groups.tracerparams");
     run(
         &mut s,
         "dictionary",
@@ -969,7 +969,7 @@ fn a_dictionary_carries_whether_values_vary_by_group_instance_and_an_import_sets
     assert!(!s.model.parameters["Code"].vary_by_group, "a file that doesn't say is aligned per group type");
 
     // Exported, the project's choice goes with each parameter.
-    let out = file("out.bimparams");
+    let out = file("out.tracerparams");
     run(&mut s, "parameter_export", json!({"path": out}));
     let d = crate::parameters::table::read_dictionary_file(&out).unwrap();
     let vary = |n: &str| d.parameters.iter().find(|q| q.name == n).unwrap().vary_by_group;

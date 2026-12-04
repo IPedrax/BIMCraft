@@ -8,11 +8,11 @@
 //! parameter that labels none or that a formula works out. Lookup tables and type catalogs are not here.
 use super::*;
 use crate::properties::group_header;
-use bimcraft_core::family::{Group, Under, Val};
-use bimcraft_core::ids::Guid;
-use bimcraft_core::shared_parameters::SharedFile;
-use bimcraft_core::units::Units;
 use std::collections::BTreeSet;
+use tracer_core::family::{Group, Under, Val};
+use tracer_core::ids::Guid;
+use tracer_core::shared_parameters::SharedFile;
+use tracer_core::units::Units;
 
 /// The widths of the table's columns: a parameter's name, its value, its formula and its lock.
 const NAME_W: f32 = 230.0;
@@ -394,7 +394,7 @@ fn row(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, values: &BTreeMap<String, V
             let d = &mut dimensions[k];
             d.locked.retain(|l| l.segment != 0);
             if on {
-                d.locked.insert(0, bimcraft_core::model::Lock { segment: 0, length });
+                d.locked.insert(0, tracer_core::model::Lock { segment: 0, length });
             }
         }
     }

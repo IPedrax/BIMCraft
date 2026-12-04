@@ -6,14 +6,14 @@
 //! elevation, unless tied to a parameter.
 use super::preview_visibility::Pictures;
 use super::*;
-use bimcraft_core::family::views::{Side, Which};
-use bimcraft_core::family::{CENTER_FRONT_BACK, Expr, Frame, PlaneRef, REF_LEVEL};
 use egui::accesskit::Role;
+use tracer_core::family::views::{Side, Which};
+use tracer_core::family::{CENTER_FRONT_BACK, Expr, Frame, PlaneRef, REF_LEVEL};
 
 /// A box from Ref. Level up to `Height`, its corners formulas of `Width`; and a plane of its own facing -x, `Back`.
 const FAMILY: &str = r#"family {"name": "Box", "category": "generic", "parameters": [{"name": "Width", "value": 400}, {"name": "Height", "value": 600}], "types": {"T": {}}, "forms": [{"profile": [[0, 0], ["Width", 0], ["Width", 300], [0, 300]], "from": 0, "to": "Height"}], "ref_planes": [{"name": "Back", "start": [-500, 2000, 0], "end": [-500, -2000, 0], "up": [0, 0, 1]}]}"#;
 
-fn open() -> Harness<'static, BimApp> {
+fn open() -> Harness<'static, TracerApp> {
     let mut s = Session::new();
     s.script(FAMILY).unwrap();
     let mut h = Harness::builder()
@@ -21,23 +21,23 @@ fn open() -> Harness<'static, BimApp> {
         .with_max_steps(32)
         .with_step_dt(0.05)
         .renderer(Pictures::default())
-        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s));
+        .build_ui_state(|ui, app: &mut TracerApp| app.show(ui), TracerApp::new(s));
     h.run();
     h.state_mut().edit_family("Box");
     h.run();
     h
 }
 
-fn editor<'a>(h: &'a Harness<'_, BimApp>) -> &'a crate::editor::FamilyEditor {
+fn editor<'a>(h: &'a Harness<'_, TracerApp>) -> &'a crate::editor::FamilyEditor {
     h.state().active_family().expect("a family open")
 }
 
-fn editor_mut<'a>(h: &'a mut Harness<'_, BimApp>) -> &'a mut crate::editor::FamilyEditor {
+fn editor_mut<'a>(h: &'a mut Harness<'_, TracerApp>) -> &'a mut crate::editor::FamilyEditor {
     h.state_mut().active_family_mut().expect("a family open")
 }
 
 /// The Project Browser's entry for `which` clicked.
-fn view(h: &mut Harness<BimApp>, which: Option<Which>) {
+fn view(h: &mut Harness<TracerApp>, which: Option<Which>) {
     let (label, nth) = match which {
         None => ("{3D}", 0),
         Some(Which::Plan) => ("Ref. Level", 0),
@@ -54,19 +54,19 @@ fn view(h: &mut Harness<BimApp>, which: Option<Which>) {
 }
 
 /// The ribbon's button `label` pressed (a label the Properties may show too).
-fn button(h: &mut Harness<BimApp>, label: &str) {
+fn button(h: &mut Harness<TracerApp>, label: &str) {
     h.get_by_role_and_label(Role::Button, label).click();
     h.run();
 }
 
 /// The frame of the plane being sketched on.
-fn frame(h: &Harness<BimApp>) -> Frame {
+fn frame(h: &Harness<TracerApp>) -> Frame {
     let ed = editor(h);
     ed.plane_set().frame(&ed.sketch.as_ref().expect("sketching").host).unwrap()
 }
 
 /// Where family point `p` is on screen, in the view shown.
-fn screen(h: &Harness<BimApp>, p: [f64; 3]) -> Pos2 {
+fn screen(h: &Harness<TracerApp>, p: [f64; 3]) -> Pos2 {
     let ed = editor(h);
     match ed.views.shown {
         Some(_) => ed.views.screen_of(p).expect("a view shown"),
@@ -75,14 +75,14 @@ fn screen(h: &Harness<BimApp>, p: [f64; 3]) -> Pos2 {
 }
 
 /// A click at point `q` of the plane being sketched on (its own axes).
-fn click_plane(h: &mut Harness<BimApp>, q: P2) {
+fn click_plane(h: &mut Harness<TracerApp>, q: P2) {
     let at = screen(h, frame(h).point(q, 0.0));
     click_at(h, at);
     h.run();
 }
 
 /// Each form's solid, built for the type: its least and greatest corners in the family's axes.
-fn boxes(h: &Harness<BimApp>) -> Vec<([f64; 3], [f64; 3])> {
+fn boxes(h: &Harness<TracerApp>) -> Vec<([f64; 3], [f64; 3])> {
     let f = editor(h).draft_family().unwrap();
     let values = f.values("T", &std::collections::BTreeMap::new()).unwrap();
     f.shapes(&values).iter().map(|s| (s.min, s.max)).collect()
@@ -93,7 +93,7 @@ fn near<const N: usize>(a: [f64; N], b: [f64; N], tol: f64) -> bool {
 }
 
 /// A rectangle drawn with Rectangle from `a` to `b` on the plane.
-fn rectangle(h: &mut Harness<BimApp>, a: P2, b: P2) {
+fn rectangle(h: &mut Harness<TracerApp>, a: P2, b: P2) {
     button(h, "Rectangle");
     click_plane(h, a);
     click_plane(h, b);
@@ -328,16 +328,16 @@ fn an_extrusions_end_drags_by_its_handle_unless_it_is_tied() {
 }
 
 /// Sketch mode with a rectangle drawn in plan, a revolve with its axis in an elevation, and the forms finished in {3D}, saved
-/// where `BIMCRAFT_F5_DUMP` says (only then).
+/// where `TRACER_F5_DUMP` says (only then).
 #[test]
 fn family_sketch_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_F5_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_F5_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     let mut h = app(FAMILY);
     h.set_size(vec2(1600.0, 1000.0));
     h.state_mut().edit_family("Box");
     h.run();
-    let save = |h: &mut Harness<BimApp>, name: &str| {
+    let save = |h: &mut Harness<TracerApp>, name: &str| {
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("f5-{name}.png"))).unwrap();
     };
@@ -372,7 +372,7 @@ fn family_sketch_screenshots() {
 }
 
 /// Two clicks at `pos` in one frame: a double click.
-fn double_click_at(h: &mut Harness<BimApp>, pos: Pos2) {
+fn double_click_at(h: &mut Harness<TracerApp>, pos: Pos2) {
     // Let the last clicks age first: a third click within 600 ms of two others is a triple.
     h.run_steps(15);
     h.hover_at(pos);
@@ -450,7 +450,7 @@ fn a_double_click_on_a_form_sketches_it_again_and_a_mesh_says_it_has_no_sketch()
         .with_max_steps(32)
         .with_step_dt(0.05)
         .renderer(Pictures::default())
-        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s));
+        .build_ui_state(|ui, app: &mut TracerApp| app.show(ui), TracerApp::new(s));
     h.run();
     h.state_mut().edit_family("Mesh");
     h.run();

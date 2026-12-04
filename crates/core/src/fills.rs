@@ -9,7 +9,7 @@
 //! says, its boundary in a line style or unseen. Patterns and types are entries of the project's library; a type names its
 //! patterns, a region its type and its line style.
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use std::collections::BTreeMap;
 
@@ -978,7 +978,7 @@ mod tests {
         let far = crate::render::draw(&s.model, level, View { angle: 0.0, scale: 0.05, cx: 0.0, cy: 0.0, width: 800, height: 800 });
         assert!(far.notes.is_empty() && far.prims.len() > 1000, "{} prims, {:?}", far.prims.len(), far.notes);
         // The command that draws it says it too.
-        let path = std::env::temp_dir().join(format!("bimcraft-dense-{}.svg", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-dense-{}.svg", std::process::id()));
         let said = run(&mut s, "render", json!({"view": "Level 1", "width": 4096, "height": 4096, "path": path}));
         let _ = std::fs::remove_file(&path);
         assert!(said["notes"][0].as_str().is_some_and(|n| n.contains("more lines")), "{said}");
@@ -1010,7 +1010,7 @@ mod tests {
         run(&mut s, "place", json!({"sheet": "A101", "view": elevation, "at": [200, 150], "scale": 1}));
         let r = run(&mut s, "render", json!({"view": sheet}));
         assert!(said(&r), "the sheet as a PNG: {}", r["notes"]);
-        let path = std::env::temp_dir().join(format!("bimcraft-notes-{}.pdf", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-notes-{}.pdf", std::process::id()));
         let r = run(&mut s, "render", json!({"view": sheet, "path": path}));
         let _ = std::fs::remove_file(&path);
         assert!(said(&r), "the sheet as a PDF: {}", r["notes"]);

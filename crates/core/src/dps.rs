@@ -89,7 +89,7 @@ pub struct Rules {
     pub signal_entry_withstand: f64,
 }
 
-/// BIMCraft's surge rules, each electrical code's `surge` section: a project reads its own (`Model::section_as`).
+/// Tracer BIM's surge rules, each electrical code's `surge` section: a project reads its own (`Model::section_as`).
 pub fn rule_sets() -> &'static [Rules] {
     static SETS: OnceLock<Vec<Rules>> = OnceLock::new();
     SETS.get_or_init(|| crate::codes::library_sections(crate::codes::Discipline::Electrical, "surge"))

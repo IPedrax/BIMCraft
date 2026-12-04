@@ -1,6 +1,6 @@
 [package]
-name = "bimcraft-update"
-description = "BIMCraft's updater: asks GitHub for a newer release, downloads its installer and checks it"
+name = "tracer-update"
+description = "Tracer BIM's updater: asks GitHub for a newer release, downloads its installer and checks it"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

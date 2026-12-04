@@ -4,11 +4,11 @@
 
 use super::*;
 use crate::adaptive_view::Draw;
-use bimcraft_core::adaptive::{Definition, Evaluated, Host, Operation};
-use bimcraft_core::family::Category;
+use tracer_core::adaptive::{Definition, Evaluated, Host, Operation};
+use tracer_core::family::Category;
 
 /// The app with a new family open on its Adaptive tab, made adaptive, on a screen wide enough for the view.
-fn modelling() -> Harness<'static, BimApp> {
+fn modelling() -> Harness<'static, TracerApp> {
     let mut h = app("");
     h.set_size(vec2(1800., 1000.));
     h.state_mut().new_family(Category::Generic);
@@ -19,12 +19,12 @@ fn modelling() -> Harness<'static, BimApp> {
     h
 }
 
-fn definition(h: &Harness<BimApp>) -> Definition {
+fn definition(h: &Harness<TracerApp>) -> Definition {
     h.state().active_family().and_then(|e| e.adaptive.clone()).expect("an adaptive family in the editor")
 }
 
 /// A click in the modelling view at model point `p`, holding `modifiers`.
-fn click_model(h: &mut Harness<BimApp>, p: [f64; 3], modifiers: Modifiers) {
+fn click_model(h: &mut Harness<TracerApp>, p: [f64; 3], modifiers: Modifiers) {
     let pos = h.state().active_family().map(|e| e.modeller.screen(p)).unwrap();
     h.hover_at(pos);
     h.run();
@@ -37,8 +37,8 @@ fn click_model(h: &mut Harness<BimApp>, p: [f64; 3], modifiers: Modifiers) {
 /// A button of the family document's ribbon (or the title bar's Undo), as a user finds it: Point and Line on the Create tab,
 /// Create Solid Form as Create Form's Solid Form, the rest on the tab in front. Of two of a name, the ribbon's: the Modify tool
 /// under the Modify tab, Delete over the Delete of the element's Properties.
-fn tool(h: &mut Harness<BimApp>, label: &str) {
-    let lowest = |h: &Harness<BimApp>, label: &str| {
+fn tool(h: &mut Harness<TracerApp>, label: &str) {
+    let lowest = |h: &Harness<TracerApp>, label: &str| {
         h.get_all_by_label(label).map(|n| n.rect().center()).max_by(|a, b| a.y.total_cmp(&b.y)).unwrap_or_else(|| panic!("no {label}"))
     };
     let label = if label == "Point" { "Point Element" } else { label };
@@ -64,7 +64,7 @@ fn tool(h: &mut Harness<BimApp>, label: &str) {
 const CORNERS: [[f64; 3]; 4] = [[0., 0., 0.], [2000., 0., 0.], [2000., 1500., 0.], [0., 1500., 0.]];
 
 /// The four corners clicked with Point, then a closed profile drawn through them with Line.
-fn four_points_and_a_profile(h: &mut Harness<BimApp>) {
+fn four_points_and_a_profile(h: &mut Harness<TracerApp>) {
     // The view fits what there is when it first shows: an empty family, round the work plane's origin.
     tool(h, "Point");
     for p in CORNERS {
@@ -127,7 +127,7 @@ fn a_gizmo_arrow_dragged_moves_the_point_along_its_axis_and_undo_puts_it_back() 
     let d = definition(&h);
     let id = d.nodes[0].id.clone();
     assert_eq!(h.state().active_family().unwrap().modeller.selection, vec![id.clone()], "the point made is selected");
-    let at = |h: &Harness<BimApp>| {
+    let at = |h: &Harness<TracerApp>| {
         let d = definition(h);
         d.evaluate(&Default::default(), &d.preview).origin(&id).unwrap()
     };
@@ -169,11 +169,11 @@ fn a_point_clicked_on_a_line_is_hosted_on_it() {
 }
 
 /// The four-point panel in the project, the Component tool placing it.
-fn placing_the_panel() -> Harness<'static, BimApp> {
+fn placing_the_panel() -> Harness<'static, TracerApp> {
     let mut h = app("");
     h.state_mut()
         .session
-        .execute("family", &json!({"name":"Adaptive panel","types":{"A":{}},"adaptive":bimcraft_core::adaptive::four_point_panel()}))
+        .execute("family", &json!({"name":"Adaptive panel","types":{"A":{}},"adaptive":tracer_core::adaptive::four_point_panel()}))
         .unwrap();
     h.state_mut().component = Some(("Adaptive panel".into(), "A".into()));
     h.state_mut().set_tool(Tool::Component);
@@ -181,7 +181,7 @@ fn placing_the_panel() -> Harness<'static, BimApp> {
     h
 }
 
-fn instances(h: &Harness<BimApp>) -> Vec<Vec<(u32, [f64; 3])>> {
+fn instances(h: &Harness<TracerApp>) -> Vec<Vec<(u32, [f64; 3])>> {
     let m = &h.state().session.model;
     m.elements
         .values()
@@ -310,7 +310,7 @@ fn edit_family_on_a_deformed_instance_shows_the_family_straight_until_it_is_repl
     h.set_size(vec2(1800., 1000.));
     h.state_mut()
         .session
-        .execute("family", &json!({"name":"Adaptive panel","types":{"A":{}},"adaptive":bimcraft_core::adaptive::four_point_panel()}))
+        .execute("family", &json!({"name":"Adaptive panel","types":{"A":{}},"adaptive":tracer_core::adaptive::four_point_panel()}))
         .unwrap();
     // Point 3 raised 260 mm in this instance: the instance leans.
     let raised = json!({"family":"Adaptive panel","at":[0,0],"adaptive":{"frames":{"3":{"origin":[1200,900,500]}}}});
@@ -318,7 +318,7 @@ fn edit_family_on_a_deformed_instance_shows_the_family_straight_until_it_is_repl
     h.state_mut().selection = vec![id];
     h.state_mut().edit_family("Adaptive panel");
     h.run();
-    let z_of_p3 = |h: &Harness<BimApp>| {
+    let z_of_p3 = |h: &Harness<TracerApp>| {
         let ed = h.state().active_family().unwrap();
         let d = ed.adaptive.as_ref().unwrap();
         match d.evaluate(&ed.values(), &d.preview).values.get("p3") {
@@ -353,7 +353,7 @@ fn a_point_drawn_on_the_placement_plane_chosen_lies_on_it_as_in_revit() {
     assert!(at[1].abs() < 1e-6 && (at[0] - 800.).abs() < 20. && (at[2] - 600.).abs() < 20., "on the plane y = 0: {at:?}");
     assert_eq!(
         d.work_plane(&id),
-        Some(bimcraft_core::adaptive::WorkPlane::Plane(bimcraft_core::family::PlaneRef::Plane(bimcraft_core::family::CENTER_FRONT_BACK)))
+        Some(tracer_core::adaptive::WorkPlane::Plane(tracer_core::family::PlaneRef::Plane(tracer_core::family::CENTER_FRONT_BACK)))
     );
     // Properties says so, as Revit's Work Plane.
     tool(&mut h, "Modify");
@@ -380,8 +380,8 @@ fn placement_plane_lists_the_familys_own_named_planes_and_a_point_drawn_on_one_l
     let id = d.nodes.last().map(|n| n.id.clone()).expect("a point made");
     let at = d.evaluate(&Default::default(), &d.preview).origin(&id).expect("it evaluates");
     assert!((at[1] + 400.).abs() < 1e-6 && (at[0] - 800.).abs() < 20. && (at[2] - 600.).abs() < 20., "on the plane y = -400: {at:?}");
-    let face = bimcraft_core::family::PlaneRef::Plane(bimcraft_core::ids::Guid::parse("1b2c3d4e-5f60-4a71-8b92-a3b4c5d6e7f8").unwrap());
-    assert_eq!(d.work_plane(&id), Some(bimcraft_core::adaptive::WorkPlane::Plane(face)));
+    let face = tracer_core::family::PlaneRef::Plane(tracer_core::ids::Guid::parse("1b2c3d4e-5f60-4a71-8b92-a3b4c5d6e7f8").unwrap());
+    assert_eq!(d.work_plane(&id), Some(tracer_core::adaptive::WorkPlane::Plane(face)));
     tool(&mut h, "Modify");
     assert!(h.query_all_by_label("Reference Plane : Face").count() >= 1, "Properties names it as its Work Plane");
 }
@@ -398,7 +398,7 @@ fn pick_in_placement_plane_takes_the_plane_clicked_in_the_view_as_in_revit() {
     assert!(!ed.modeller.picking_plane, "picked");
     assert_eq!(
         ed.modeller.work_plane,
-        bimcraft_core::adaptive::WorkPlane::Plane(bimcraft_core::family::PlaneRef::Plane(bimcraft_core::family::CENTER_FRONT_BACK))
+        tracer_core::adaptive::WorkPlane::Plane(tracer_core::family::PlaneRef::Plane(tracer_core::family::CENTER_FRONT_BACK))
     );
     assert!(definition(&h).nodes.is_empty(), "a pick places nothing");
     assert_eq!(combo_value(&h, "Placement Plane"), "Reference Plane : Center (Front/Back)");
@@ -412,8 +412,7 @@ fn a_point_clicked_near_another_snaps_onto_it_as_in_revit() {
     let parent = definition(&h).nodes[0].id.clone();
     // Drawn on the parent's own XY plane, clicked a few pixels off it: on it exactly, no offset.
     if let Some(ed) = h.state_mut().active_family_mut() {
-        ed.modeller.work_plane =
-            bimcraft_core::adaptive::WorkPlane::Point { point: parent.clone(), plane: bimcraft_core::adaptive::Plane::Xy };
+        ed.modeller.work_plane = tracer_core::adaptive::WorkPlane::Point { point: parent.clone(), plane: tracer_core::adaptive::Plane::Xy };
     }
     h.run();
     let near = h.state().active_family().unwrap().modeller.screen([500., 500., 0.]) + vec2(4.0, -3.0);
@@ -425,7 +424,7 @@ fn a_point_clicked_near_another_snaps_onto_it_as_in_revit() {
     assert_eq!(r.origin(&child), r.origin(&parent), "snapped onto its parent");
     assert!(
         matches!(&d.nodes.last().unwrap().operation, Operation::Point { host: Host::Plane { point, .. }, transform } if *point == parent
-            && transform.offset.iter().all(|o| *o == bimcraft_core::family::Expr::Number(0.))),
+            && transform.offset.iter().all(|o| *o == tracer_core::family::Expr::Number(0.))),
         "hosted on its plane at no offset: {:?}",
         d.nodes.last()
     );
@@ -440,7 +439,7 @@ fn a_box_dragged_selects_what_is_inside_it_or_what_it_touches_as_in_revit() {
     tool(&mut h, "Modify");
     let d = definition(&h);
     let (a, b) = (d.nodes[0].id.clone(), d.nodes[1].id.clone());
-    let screen = |h: &Harness<BimApp>, p: [f64; 3]| h.state().active_family().unwrap().modeller.screen(p);
+    let screen = |h: &Harness<TracerApp>, p: [f64; 3]| h.state().active_family().unwrap().modeller.screen(p);
     let (pa, pb) = (screen(&h, [0., 0., 0.]), screen(&h, [2000., 0., 0.]));
     let (lo, hi) = (pa.min(pb) - vec2(30., 30.), pa.max(pb) + vec2(30., 30.));
     // Left to right round both: both.
@@ -475,7 +474,7 @@ fn the_viewcube_looks_from_the_face_clicked_and_its_house_goes_home_as_in_revit(
     assert_eq!((now.azimuth, now.elevation), (-90., 0.), "seen from the front");
     click_at(&mut h, crate::orbit::Orbit::home_rect(rect).center());
     let home = h.state().active_family().unwrap().modeller.camera.unwrap();
-    assert_eq!((home.azimuth, home.elevation), (bimcraft_core::view3d::AZIMUTH, bimcraft_core::view3d::ELEVATION), "home again");
+    assert_eq!((home.azimuth, home.elevation), (tracer_core::view3d::AZIMUTH, tracer_core::view3d::ELEVATION), "home again");
     assert!(definition(&h).nodes.is_empty(), "the cube's clicks select and place nothing");
 }
 
@@ -494,7 +493,7 @@ fn move_copy_and_rotate_take_the_selection_from_two_clicks_as_in_revit() {
         Operation::Line { a, b } => (a.clone(), b.clone()),
         other => panic!("{other:?}"),
     };
-    let at = |h: &Harness<BimApp>, id: &str| {
+    let at = |h: &Harness<TracerApp>, id: &str| {
         let d = definition(h);
         d.evaluate(&Default::default(), &d.preview).origin(id).unwrap()
     };
@@ -528,15 +527,15 @@ fn move_copy_and_rotate_take_the_selection_from_two_clicks_as_in_revit() {
 }
 
 /// The value of `name` in the type the family document previews.
-fn parameter(h: &Harness<BimApp>, name: &str) -> Option<f64> {
+fn parameter(h: &Harness<TracerApp>, name: &str) -> Option<f64> {
     match h.state().active_family()?.values().get(name)? {
-        bimcraft_core::family::Val::Number(x) => Some(*x),
-        bimcraft_core::family::Val::Text(_) => None,
+        tracer_core::family::Val::Number(x) => Some(*x),
+        tracer_core::family::Val::Text(_) => None,
     }
 }
 
 /// How high the only point of the family stands, as the type it previews has it.
-fn height(h: &Harness<BimApp>) -> f64 {
+fn height(h: &Harness<TracerApp>) -> f64 {
     let ed = h.state().active_family().unwrap();
     let d = definition(h);
     let r = d.evaluate(&ed.values(), &d.preview);
@@ -544,7 +543,7 @@ fn height(h: &Harness<BimApp>) -> f64 {
 }
 
 /// The "=" of the row of Properties named `row`, scrolled to first, as a user scrolls the palette to it.
-fn equals(h: &mut Harness<BimApp>, row: &str) {
+fn equals(h: &mut Harness<TracerApp>, row: &str) {
     let label = format!("Associate Family Parameter: {row}");
     h.get_by_label(&label).scroll_to_me();
     h.run();
@@ -573,11 +572,11 @@ fn the_equals_button_ties_each_offset_and_rotation_of_a_point_to_a_family_parame
     assert_eq!(parameter(&h, "Panel Offset"), Some(250.), "the new parameter takes the value the field had");
     press(&mut h, "OK");
     assert!(h.query_by_label("Associate Family Parameter").is_none(), "OK closes it");
-    let tied = |h: &Harness<BimApp>| match &definition(h).nodes[0].operation {
+    let tied = |h: &Harness<TracerApp>| match &definition(h).nodes[0].operation {
         Operation::Point { transform, .. } => transform.offset[2].clone(),
         _ => panic!("a point"),
     };
-    assert_eq!(tied(&h), bimcraft_core::family::Expr::Formula("Panel Offset".into()));
+    assert_eq!(tied(&h), tracer_core::family::Expr::Formula("Panel Offset".into()));
     // The type's value changed in Family Types moves the point.
     tool(&mut h, "Family Types");
     type_into(&mut h, "Parameter Value Panel Offset", "800");
@@ -591,7 +590,7 @@ fn the_equals_button_ties_each_offset_and_rotation_of_a_point_to_a_family_parame
     equals(&mut h, "OffsetZ (mm)");
     press(&mut h, "<None>");
     press(&mut h, "OK");
-    assert_eq!(tied(&h), bimcraft_core::family::Expr::Number(800.));
+    assert_eq!(tied(&h), tracer_core::family::Expr::Number(800.));
 }
 
 #[test]
@@ -608,7 +607,7 @@ fn pick_takes_a_points_plane_even_with_a_reference_plane_in_front_of_it_as_in_re
         let ed = h.state().active_family().unwrap();
         assert!(!ed.modeller.picking_plane, "picked");
         assert!(
-            matches!(&ed.modeller.work_plane, bimcraft_core::adaptive::WorkPlane::Point { point: p, .. } if *p == point),
+            matches!(&ed.modeller.work_plane, tracer_core::adaptive::WorkPlane::Point { point: p, .. } if *p == point),
             "one of the point's planes, {off:?}: {:?}",
             ed.modeller.work_plane
         );
@@ -619,13 +618,13 @@ fn pick_takes_a_points_plane_even_with_a_reference_plane_in_front_of_it_as_in_re
     let ed = h.state().active_family().unwrap();
     assert_eq!(
         ed.modeller.work_plane,
-        bimcraft_core::adaptive::WorkPlane::Plane(bimcraft_core::family::PlaneRef::Plane(bimcraft_core::family::CENTER_FRONT_BACK))
+        tracer_core::adaptive::WorkPlane::Plane(tracer_core::family::PlaneRef::Plane(tracer_core::family::CENTER_FRONT_BACK))
     );
 }
 
 #[test]
 fn family_ortho_shift_constrains_move_on_horizontal_and_vertical_3d_work_planes() {
-    use bimcraft_core::family::{CENTER_FRONT_BACK, PlaneRef, REF_LEVEL};
+    use tracer_core::family::{CENTER_FRONT_BACK, PlaneRef, REF_LEVEL};
     for (plane, target) in [(REF_LEVEL, [650.0, 200.0, 0.0]), (CENTER_FRONT_BACK, [650.0, 0.0, 200.0])] {
         let mut h = modelling();
         tool(&mut h, "Line");
@@ -642,7 +641,7 @@ fn family_ortho_shift_constrains_move_on_horizontal_and_vertical_3d_work_planes(
         };
         let ed = h.state_mut().active_family_mut().unwrap();
         ed.modeller.selection = vec![node.id.clone()];
-        ed.modeller.work_plane = bimcraft_core::adaptive::WorkPlane::Plane(PlaneRef::Plane(plane));
+        ed.modeller.work_plane = tracer_core::adaptive::WorkPlane::Plane(PlaneRef::Plane(plane));
         h.run();
         tool(&mut h, "Move");
         click_model(&mut h, [0.0, 0.0, 0.0], Modifiers::NONE);
@@ -708,7 +707,7 @@ fn family_ortho_shift_line_from_a_raised_point_snaps_to_an_axis_point_on_the_pla
 
 #[test]
 fn family_ortho_point_drag_uses_rotated_plane_axes_and_reads_shift_each_frame() {
-    use bimcraft_core::adaptive::{Frame, Plane, Transform, WorkPlane};
+    use tracer_core::adaptive::{Frame, Plane, Transform, WorkPlane};
     let mut h = modelling();
     let d = h.state_mut().active_family_mut().unwrap().adaptive.as_mut().unwrap();
     let anchor = d.add_point([-2000.0, -2000.0, 0.0]);

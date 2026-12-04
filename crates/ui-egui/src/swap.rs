@@ -1,13 +1,13 @@
 //! The warning that the machine has started to swap: memory ran short and the system is paging to disk (swap on Linux and
 //! macOS, the pagefile on Windows), so everything will be slower until memory is freed. The core decides
-//! ([`bimcraft_core::memory::SwapWatch`]); this samples the machine every few seconds and shows a banner while it lasts.
+//! ([`tracer_core::memory::SwapWatch`]); this samples the machine every few seconds and shows a banner while it lasts.
 
 use std::time::{Duration, Instant};
 
-use bimcraft_core::memory::{self, Swap, SwapWatch};
 use egui::{Frame, RichText, Stroke, Ui, vec2};
+use tracer_core::memory::{self, Swap, SwapWatch};
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{t, tf};
 use crate::style::pal;
 
@@ -23,7 +23,7 @@ pub(crate) struct Swapping {
     dismissed: bool,
 }
 
-impl BimApp {
+impl TracerApp {
     /// Samples the machine's memory, every [`EVERY`] at most.
     pub(crate) fn poll_swap(&mut self, ctx: &egui::Context) {
         let s = &mut self.swapping;
@@ -54,7 +54,7 @@ impl BimApp {
                 ui.label(RichText::new("⚠").color(pal().error).strong());
                 ui.label(
                     RichText::new(tf(
-                        "This computer is out of memory and is using its disk instead ({} swapped): BIMCraft and other programs will be slow until memory is freed. Close other programs or views you don't need.",
+                        "This computer is out of memory and is using its disk instead ({} swapped): Tracer BIM and other programs will be slow until memory is freed. Close other programs or views you don't need.",
                         &[&memory::bytes(grown)],
                     ))
                     .strong(),

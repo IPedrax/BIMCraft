@@ -17,7 +17,7 @@
     "CELESC"
    ],
    "country": "BR",
-   "source": "Celesc Distribuição N-321.0003 (revision December 2023, RES. DCL 235/2023), item 5.6.2: DP = k·(F·Da + Di + Dt + Dm) + De + Ds. Equivalents abroad multiply a dwelling's demand by a factor for the number of dwellings in the same way: Spain's ITC-BT-10 (in BIMCraft's codes), Germany's DIN 18015-1, France's NF C 14-100, the US NEC 220.84 and the UK's ADMD.",
+   "source": "Celesc Distribuição N-321.0003 (revision December 2023, RES. DCL 235/2023), item 5.6.2: DP = k·(F·Da + Di + Dt + Dm) + De + Ds. Equivalents abroad multiply a dwelling's demand by a factor for the number of dwellings in the same way: Spain's ITC-BT-10 (in Tracer BIM's codes), Germany's DIN 18015-1, France's NF C 14-100, the US NEC 220.84 and the UK's ADMD.",
    "unit": "kVA",
    "min_dwellings": 2,
    "mean_of": "area",
@@ -3121,7 +3121,7 @@
   }
  },
  "sources": {
-  "building_demand": "Celesc Distribuição N-321.0003 (revision December 2023, RES. DCL 235/2023), item 5.6.2: DP = k·(F·Da + Di + Dt + Dm) + De + Ds. Equivalents abroad multiply a dwelling's demand by a factor for the number of dwellings in the same way: Spain's ITC-BT-10 (in BIMCraft's codes), Germany's DIN 18015-1, France's NF C 14-100, the US NEC 220.84 and the UK's ADMD.",
+  "building_demand": "Celesc Distribuição N-321.0003 (revision December 2023, RES. DCL 235/2023), item 5.6.2: DP = k·(F·Da + Di + Dt + Dm) + De + Ds. Equivalents abroad multiply a dwelling's demand by a factor for the number of dwellings in the same way: Spain's ITC-BT-10 (in Tracer BIM's codes), Germany's DIN 18015-1, France's NF C 14-100, the US NEC 220.84 and the UK's ADMD.",
   "unit_demand": "Celesc Distribuição, Norma Técnica N-321.0001 'Fornecimento de Energia Elétrica em Tensão de Distribuição Baixa Tensão', revision of December 2025 (RES. DCL nº 143/2025, 12/11/2025): Tabela 01"
  }
 }

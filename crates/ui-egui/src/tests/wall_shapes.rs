@@ -3,7 +3,7 @@
 
 use super::*;
 
-fn wall(h: &Harness<BimApp>) -> (Id, bimcraft_core::model::Wall) {
+fn wall(h: &Harness<TracerApp>) -> (Id, tracer_core::model::Wall) {
     let m = &h.state().session.model;
     m.elements
         .iter()
@@ -35,7 +35,7 @@ fn a_door_in_a_slanted_wall_stands_upright_until_slanted_with_wall_is_checked_in
         let m = &h.state().session.model;
         m.elements.iter().find_map(|(id, e)| matches!(e, Element::Door(_)).then_some(*id)).unwrap_or_else(|| panic!("no door"))
     };
-    let slanted = |h: &Harness<BimApp>| matches!(h.state().session.model.elements.get(door), Some(Element::Door(o)) if o.slanted);
+    let slanted = |h: &Harness<TracerApp>| matches!(h.state().session.model.elements.get(door), Some(Element::Door(o)) if o.slanted);
     assert!(!slanted(&h), "vertical by default");
     h.state_mut().selection = vec![door];
     h.run();
@@ -47,21 +47,21 @@ fn a_door_in_a_slanted_wall_stands_upright_until_slanted_with_wall_is_checked_in
 }
 
 /// Where a point of wall `id`'s face, `[along, up]`, shows in section `view` as last drawn.
-fn on_face(h: &Harness<BimApp>, view: Id, id: Id, q: P2) -> egui::Pos2 {
+fn on_face(h: &Harness<TracerApp>, view: Id, id: Id, q: P2) -> egui::Pos2 {
     let m = &h.state().session.model;
     let w = m.wall(id).unwrap_or_else(|| panic!("no wall"));
     let p = w.start + (w.end - w.start).unit() * q.0;
     let shown = h.state().canvas.view(view).unwrap_or_else(|| panic!("the section isn't drawn"));
-    let (cam, _) = bimcraft_core::render::section_camera(m, view, shown).unwrap_or_else(|| panic!("no camera"));
+    let (cam, _) = tracer_core::render::section_camera(m, view, shown).unwrap_or_else(|| panic!("no camera"));
     let (x, y, _) = cam.project([p.0, p.1, m.own_base(w) + q.1]);
     h.state().canvas.rect.min + egui::vec2(x as f32, y as f32)
 }
 
-fn click_at(h: &mut Harness<BimApp>, at: egui::Pos2) {
+fn click_at(h: &mut Harness<TracerApp>, at: egui::Pos2) {
     click_at_with(h, at, Modifiers::NONE);
 }
 
-fn click_at_with(h: &mut Harness<BimApp>, at: egui::Pos2, modifiers: Modifiers) {
+fn click_at_with(h: &mut Harness<TracerApp>, at: egui::Pos2, modifiers: Modifiers) {
     h.event(egui::Event::ModifiersChanged(modifiers));
     h.hover_at(at);
     h.run();
@@ -125,7 +125,8 @@ fn edit_profile_snaps_to_the_sketchs_lines_and_shift_draws_square_with_no_palett
     press(&mut h, "Edit Profile");
     assert!(h.state().sketch.is_some(), "{}", h.state().status.text);
     h.run();
-    let last = |h: &Harness<BimApp>| h.state().sketch.as_ref().and_then(|sk| sk.lines.last().cloned()).unwrap_or_else(|| panic!("no line"));
+    let last =
+        |h: &Harness<TracerApp>| h.state().sketch.as_ref().and_then(|sk| sk.lines.last().cloned()).unwrap_or_else(|| panic!("no line"));
     // A few pixels under the wall's top edge, clicked: on the edge, as a plan's line takes it.
     let near_top = on_face(&h, view, id, P2(2500.0, 3000.0)) + egui::vec2(0.0, 4.0);
     click_at(&mut h, near_top);
@@ -170,7 +171,7 @@ fn edit_profile_in_the_3d_view_sketches_on_the_walls_face() {
 const ALONG: &str = r#"wall {"points": [[0, 0], [6000, 0]], "height": 3000}
 section {"start": [-1000, -3000], "end": [7000, -3000]}"#;
 
-fn section_of(h: &Harness<BimApp>) -> Id {
+fn section_of(h: &Harness<TracerApp>) -> Id {
     let m = &h.state().session.model;
     m.elements.iter().find_map(|(k, e)| matches!(e, Element::Section(_)).then_some(*k)).unwrap_or_else(|| panic!("no section"))
 }

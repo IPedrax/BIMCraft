@@ -19,21 +19,21 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
-use bimcraft_core::export::page::{self, Anchor, Colour, Orientation, PageSetup, Pages, Scale};
-use bimcraft_core::export::{self, Content, Family, Format, Item, Job, Kind, Options, Paged, Status as Ready, Takes};
-use bimcraft_core::geom::P2;
-use bimcraft_core::ifc::Origin;
-use bimcraft_core::model::{Id, Model};
-use bimcraft_core::pdf::{Archive, Version};
-use bimcraft_core::render::Drawing;
-use bimcraft_i18n::msg;
 use egui::{Align, ComboBox, Context, DragValue, Layout, Painter, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use tracer_core::export::page::{self, Anchor, Colour, Orientation, PageSetup, Pages, Scale};
+use tracer_core::export::{self, Content, Family, Format, Item, Job, Kind, Options, Paged, Status as Ready, Takes};
+use tracer_core::geom::P2;
+use tracer_core::ifc::Origin;
+use tracer_core::model::{Id, Model};
+use tracer_core::pdf::{Archive, Version};
+use tracer_core::render::Drawing;
+use tracer_i18n::msg;
 
 use crate::canvas::Place;
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
-use crate::{BimApp, Sheet, Status, Tool};
+use crate::{Sheet, Status, Tool, TracerApp};
 
 /// The papers the dialog lists, by the names `model::paper` knows.
 const PAPERS: [&str; 12] = ["A4", "A3", "A2", "A1", "A0", "Letter", "Tabloid", "ARCH A", "ARCH B", "ARCH C", "ARCH D", "ARCH E"];
@@ -192,7 +192,7 @@ pub(crate) fn region_band(p: &Painter, first: Option<Pos2>, cursor: Pos2) {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// What the window shows, as an export's source: the element and its kind (none, the project).
     pub(crate) fn export_source(&self) -> Option<Id> {
         let m = &self.session.model;
@@ -229,7 +229,7 @@ impl BimApp {
         options.page.region = None;
         let ratio = match options.page.scale {
             Scale::Custom(n) => n,
-            _ => source.map_or(100.0, |id| bimcraft_core::graphics::scale_of(&self.session.model, id)).max(1.0),
+            _ => source.map_or(100.0, |id| tracer_core::graphics::scale_of(&self.session.model, id)).max(1.0),
         };
         self.export_dialog = Some(Dialog {
             format,
@@ -463,7 +463,7 @@ impl BimApp {
     fn print(&mut self, printer: String, copies: u32, items: Vec<Item>, options: Options, title: String) {
         static PRINTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = PRINTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let folder = std::env::temp_dir().join(format!("bimcraft-print-{}-{n}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("tracer-print-{}-{n}", std::process::id()));
         let media = print::media(options.page.paper.as_deref()).filter(|_| options.page.size.is_none());
         let job = Job {
             items,
@@ -766,7 +766,7 @@ fn page_setup(
     ratio: &mut f64,
     picture: bool,
     own: Option<P2>,
-    pdf: Option<&mut bimcraft_core::pdf::Settings>,
+    pdf: Option<&mut tracer_core::pdf::Settings>,
     pages: u32,
     list: &mut String,
 ) {
@@ -907,7 +907,7 @@ fn paint_lines(ui: &Ui, left: f32, width: f32, lines: &[f32]) {
 }
 
 /// A PDF's document settings, in their own window: the archive standard, the version, and the document's title.
-pub(crate) fn pdf_settings(ui: &mut Ui, s: &mut bimcraft_core::pdf::Settings) {
+pub(crate) fn pdf_settings(ui: &mut Ui, s: &mut tracer_core::pdf::Settings) {
     egui::Grid::new("export-pdf").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
         ui.label(t("Archive"));
         ComboBox::from_id_salt("export-archive")
@@ -944,15 +944,8 @@ pub(crate) fn pdf_settings(ui: &mut Ui, s: &mut bimcraft_core::pdf::Settings) {
         text_row(ui, msg!("Title"), &mut s.title, "export-pdf-title");
         text_row(ui, msg!("Author"), &mut s.author, "export-pdf-author");
         text_row(ui, msg!("Subject"), &mut s.subject, "export-pdf-subject");
-        pdf_tool_row(ui, msg!("Creator"), msg!("Default Creator"), &mut s.creator, bimcraft_core::pdf::CREATOR, "export-pdf-creator");
-        pdf_tool_row(
-            ui,
-            msg!("Producer"),
-            msg!("Default Producer"),
-            &mut s.producer,
-            &bimcraft_core::pdf::producer(),
-            "export-pdf-producer",
-        );
+        pdf_tool_row(ui, msg!("Creator"), msg!("Default Creator"), &mut s.creator, tracer_core::pdf::CREATOR, "export-pdf-creator");
+        pdf_tool_row(ui, msg!("Producer"), msg!("Default Producer"), &mut s.producer, &tracer_core::pdf::producer(), "export-pdf-producer");
     });
 }
 
@@ -1052,7 +1045,7 @@ impl Preview {
             let (m, repaint) = (Arc::clone(m), ctx.clone());
             let spawned = std::thread::Builder::new().name("export-preview".into()).spawn(move || {
                 let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    let seen = bimcraft_core::link::seen(&m);
+                    let seen = tracer_core::link::seen(&m);
                     match export::prepare(&m, &seen, source, Takes::Drawing)?.content {
                         Content::Drawing(paged) => Ok(*paged),
                         _ => Err("nothing to draw".to_string()),

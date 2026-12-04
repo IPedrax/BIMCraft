@@ -9,11 +9,11 @@ use crate::scale::Step;
 const LINE: &str = r#"detail_line {"points": [[1000, 1000], [3000, 1000]]}
 text {"text": "Kitchen", "at": [1000, 4000]}"#;
 
-fn line(h: &Harness<BimApp>) -> Id {
+fn line(h: &Harness<TracerApp>) -> Id {
     find(h, |e| matches!(e, Element::DetailLine(_)))
 }
 
-fn ends(h: &Harness<BimApp>, id: Id) -> Vec<P2> {
+fn ends(h: &Harness<TracerApp>, id: Id) -> Vec<P2> {
     let Some(Element::DetailLine(l)) = h.state().session.model.elements.get(id) else { panic!("{id} isn't a line") };
     l.curve.points()
 }
@@ -138,18 +138,18 @@ fn a_sections_detail_line_is_scaled_about_a_point_clicked_in_the_section() {
     assert_eq!(ends(&h, id), [P2(2000.0, 1000.0), P2(5000.0, 1000.0)]);
 }
 
-/// What Scale looks like, for a person to look at: `BIMCRAFT_SCALE_DUMP=<folder>` writes its popup, the selection grown about
+/// What Scale looks like, for a person to look at: `TRACER_SCALE_DUMP=<folder>` writes its popup, the selection grown about
 /// the cursor, the line between the two points and the length's field, light and dark.
 #[test]
 fn scale_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_SCALE_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_SCALE_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for (dark, look) in [(false, "light"), (true, "dark")] {
         let mut h = wide(&format!("{LINE}\ndetail_line {{\"centre\": [2000, 2500], \"radius\": 600}}"));
         if dark {
             h.ctx.set_theme(egui::Theme::Dark);
         }
-        let save = |h: &mut Harness<BimApp>, name: &str| {
+        let save = |h: &mut Harness<TracerApp>, name: &str| {
             h.run_steps(4);
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("scale-{name}-{look}.png"))).unwrap();
         };

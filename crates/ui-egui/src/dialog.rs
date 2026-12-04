@@ -10,10 +10,10 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 
 use egui::Context;
 
-use crate::BimApp;
+use crate::TracerApp;
 
 /// What is done with the paths a dialog gives.
-pub(crate) type Then = Box<dyn FnOnce(&mut BimApp, Vec<PathBuf>)>;
+pub(crate) type Then = Box<dyn FnOnce(&mut TracerApp, Vec<PathBuf>)>;
 
 /// A dialog that is open: what it answers, and what to do with its paths.
 pub(crate) struct Dialog {
@@ -21,7 +21,7 @@ pub(crate) struct Dialog {
     pub(crate) then: Then,
 }
 
-impl BimApp {
+impl TracerApp {
     /// Asks for a file to open, or for where to save one (`save`), and calls `then` with the path in a later frame. Nothing
     /// happens if the dialog is cancelled, and a second dialog is not opened while one is.
     pub(crate) fn ask_file(
@@ -29,7 +29,7 @@ impl BimApp {
         ctx: &Context,
         dialog: rfd::AsyncFileDialog,
         save: bool,
-        then: impl FnOnce(&mut BimApp, PathBuf) + 'static,
+        then: impl FnOnce(&mut TracerApp, PathBuf) + 'static,
     ) {
         let future: Pin<Box<dyn Future<Output = Option<Vec<rfd::FileHandle>>> + Send>> = if save {
             Box::pin(async move { dialog.save_file().await.map(|f| vec![f]) })
@@ -47,8 +47,8 @@ impl BimApp {
         );
     }
 
-    /// Asks for a folder, and calls `then` with its path in a later frame, as [`BimApp::ask_file`] does.
-    pub(crate) fn ask_folder(&mut self, ctx: &Context, dialog: rfd::AsyncFileDialog, then: impl FnOnce(&mut BimApp, PathBuf) + 'static) {
+    /// Asks for a folder, and calls `then` with its path in a later frame, as [`TracerApp::ask_file`] does.
+    pub(crate) fn ask_folder(&mut self, ctx: &Context, dialog: rfd::AsyncFileDialog, then: impl FnOnce(&mut TracerApp, PathBuf) + 'static) {
         let future: Pin<Box<dyn Future<Output = Option<Vec<rfd::FileHandle>>> + Send>> =
             Box::pin(async move { dialog.pick_folder().await.map(|f| vec![f]) });
         self.begin(
@@ -62,12 +62,12 @@ impl BimApp {
         );
     }
 
-    /// Asks for one file or several to open, and calls `then` with their paths in a later frame, as [`BimApp::ask_file`] does.
+    /// Asks for one file or several to open, and calls `then` with their paths in a later frame, as [`TracerApp::ask_file`] does.
     pub(crate) fn ask_files(
         &mut self,
         ctx: &Context,
         dialog: rfd::AsyncFileDialog,
-        then: impl FnOnce(&mut BimApp, Vec<PathBuf>) + 'static,
+        then: impl FnOnce(&mut TracerApp, Vec<PathBuf>) + 'static,
     ) {
         self.begin(ctx, Box::pin(dialog.pick_files()), Box::new(then));
     }

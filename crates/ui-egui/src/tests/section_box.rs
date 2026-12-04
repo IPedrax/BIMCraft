@@ -4,7 +4,7 @@
 use super::*;
 use egui_kittest::kittest::NodeT;
 
-fn boxed(h: &Harness<BimApp>) -> Option<([f64; 3], [f64; 3])> {
+fn boxed(h: &Harness<TracerApp>) -> Option<([f64; 3], [f64; 3])> {
     let m = &h.state().session.model;
     m.default_3d().and_then(|v| m.section_box(v))
 }

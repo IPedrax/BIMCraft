@@ -1,9 +1,9 @@
 //! A plugin built with the guest SDK, for the host's tests: the rooms' areas, read with a command and written back
-//! into the project with another. It is the end-to-end check of the SDK — `export!`, `bimcraft_alloc`/`bimcraft_free`,
-//! `bimcraft_run` and reading the call's pointers out of linear memory — not a user-facing example: the repository
+//! into the project with another. It is the end-to-end check of the SDK — `export!`, `tracer_alloc`/`tracer_free`,
+//! `tracer_run` and reading the call's pointers out of linear memory — not a user-facing example: the repository
 //! has none, and `docs/areas/plugins.md` is what an author builds from.
 
-use bimcraft_plugin_sdk::{Value, execute, info_log};
+use tracer_plugin_sdk::{Value, execute, info_log};
 use serde_json::json;
 
 /// How many rooms there are and how much floor they have, m².
@@ -43,7 +43,7 @@ fn write_note(params: &Value) -> Result<Value, String> {
     Ok(json!({"note": note["id"], "rooms": rooms, "total_area_m2": report["total_area_m2"]}))
 }
 
-bimcraft_plugin_sdk::export! {
+tracer_plugin_sdk::export! {
     "summary" => summary,
     "write_note" => write_note,
     "fail" => fail,

@@ -6,11 +6,11 @@ use crate::popup::Modal;
 
 use std::collections::BTreeSet;
 
-use bimcraft_core::model::Id;
-use bimcraft_core::selection::{self, CATEGORY, Group};
 use egui::{Align, Button, ComboBox, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui};
+use tracer_core::model::Id;
+use tracer_core::selection::{self, CATEGORY, Group};
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{category, t, tf};
 
 /// The Filter dialog: the selection it opened on, the parameter it goes by, that parameter's values, and those cleared.
@@ -61,7 +61,7 @@ fn shown(by: &str, value: &str) -> String {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Filter: the selection, by category.
     pub(crate) fn open_filter(&mut self) {
         if self.selection.is_empty() {

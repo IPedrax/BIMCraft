@@ -7,17 +7,17 @@
 
 use crate::popup::Modal;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use std::sync::Arc;
 
-use bimcraft_core::graphics::{Graphics, Group, Override};
-use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::phasing::{self, PhaseFilter, Presentation, Status};
 use egui::{Align, Button, ComboBox, Context, Grid, Id as UiId, Layout, Popup, RichText, ScrollArea, TextEdit, Ui, vec2};
 use serde_json::{Value, json};
+use tracer_core::graphics::{Graphics, Group, Override};
+use tracer_core::model::{Element, Id, Model};
+use tracer_core::phasing::{self, PhaseFilter, Presentation, Status};
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::graphics::{controls, editor, merge_patch};
 use crate::lang::{category, t, tf};
 use crate::properties::{combo, group_header};
@@ -111,7 +111,7 @@ fn presentation_name(p: Presentation) -> &'static str {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// What a command makes is made in the active design option, and in the phase of the view on
     /// screen when that view has one of its own or a phase filter; else in the project's first
     /// phase, which leaves no value.

@@ -39,7 +39,7 @@ pub struct FileGroup {
     pub name: String,
 }
 
-/// A parameter of the file, as the file says it: its data type and category kept as written, so a type BIMCraft has no kind
+/// A parameter of the file, as the file says it: its data type and category kept as written, so a type Tracer BIM has no kind
 /// for is written back as it came.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Definition {
@@ -60,12 +60,12 @@ pub struct Definition {
 }
 
 impl Definition {
-    /// The kind it is, and for a family type the category whose types it picks, if the file says one BIMCraft knows; or why
-    /// BIMCraft has no kind for it, naming its line.
+    /// The kind it is, and for a family type the category whose types it picks, if the file says one Tracer BIM knows; or why
+    /// Tracer BIM has no kind for it, naming its line.
     pub fn kind(&self) -> Result<(Kind, Option<Category>), String> {
         kind_of(&self.datatype, &self.category).ok_or_else(|| {
             format!(
-                "{}shared parameter `{}`: its data type `{}` is none BIMCraft has (text, integer, number, length, area, volume, \
+                "{}shared parameter `{}`: its data type `{}` is none Tracer BIM has (text, integer, number, length, area, volume, \
                  angle, yes/no, URL, material, family type)",
                 self.at(),
                 self.name,
@@ -95,7 +95,7 @@ impl Default for SharedFile {
     }
 }
 
-/// Revit's numbers for the categories a family type parameter may pick from, where BIMCraft has the category: the public
+/// Revit's numbers for the categories a family type parameter may pick from, where Tracer BIM has the category: the public
 /// API's built-in category values.
 const CATEGORY_IDS: &[(&str, Category)] = &[
     ("-2000080", Category::Furniture),
@@ -111,7 +111,7 @@ const CATEGORY_IDS: &[(&str, Category)] = &[
     ("-2000014", Category::Window),
 ];
 
-/// The kind a data type is, and a family type's category from its data category; none, a type BIMCraft has no kind for.
+/// The kind a data type is, and a family type's category from its data category; none, a type Tracer BIM has no kind for.
 pub fn kind_of(datatype: &str, category: &str) -> Option<(Kind, Option<Category>)> {
     let kind = match datatype {
         "TEXT" => Kind::Text,
@@ -154,7 +154,7 @@ pub fn kind_of(datatype: &str, category: &str) -> Option<(Kind, Option<Category>
 }
 
 /// The data type and data category a parameter of `kind` is written with (`of`, a family type's category); refused for a family
-/// type of a category whose number BIMCraft doesn't know, which a file can't say.
+/// type of a category whose number Tracer BIM doesn't know, which a file can't say.
 pub fn datatype(kind: Kind, of: Option<Category>) -> Result<(String, String), String> {
     let name = match kind {
         Kind::Text => "TEXT",
@@ -176,7 +176,7 @@ pub fn datatype(kind: Kind, of: Option<Category>) -> Result<(String, String), St
                     .collect();
                 format!(
                     "a family type parameter of `{}` can't be written: the file names its category by Revit's number, which \
-                     BIMCraft knows for {} only",
+                     Tracer BIM knows for {} only",
                     category_name(of),
                     known.join(", ")
                 )
@@ -324,7 +324,7 @@ impl SharedFile {
                     file.min_version = whole("MINVERSION", need(cols, "MINVERSION")?).map_err(said)?;
                     if file.min_version > VERSION {
                         return Err(said(format!(
-                            "a file of version {}, which a reader of version {} at least reads; BIMCraft reads up to {VERSION}",
+                            "a file of version {}, which a reader of version {} at least reads; Tracer BIM reads up to {VERSION}",
                             file.version, file.min_version
                         )));
                     }
@@ -396,7 +396,7 @@ impl SharedFile {
 
     /// The file's text, in version 2's layout: lines ended as Windows ends them, the parameters in their groups' order.
     pub fn to_text(&self) -> String {
-        let mut out = String::from("# Shared parameters, written by BIMCraft: tab-separated, one header line for each kind of line.\r\n");
+        let mut out = String::from("# Shared parameters, written by Tracer BIM: tab-separated, one header line for each kind of line.\r\n");
         out.push_str(&format!("*META\tVERSION\tMINVERSION\r\nMETA\t{VERSION}\t{MIN_VERSION}\r\n*GROUP\tID\tNAME\r\n"));
         for g in &self.groups {
             out.push_str(&format!("GROUP\t{}\t{}\r\n", g.id, g.name));

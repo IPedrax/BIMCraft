@@ -238,7 +238,7 @@ fn tables_and_what_they_fill_are_kept_in_the_file_and_a_new_edition_says_what_it
     uniclass(&mut s);
     run(&mut s, "classify", json!({"assign": [{"target": wall.to_string(), "table": "Uniclass Ss", "code": "Ss_25_10_30_35"}]}));
     let dir = tempfile::tempdir().unwrap().keep();
-    let path = dir.join("p.bimcraft").to_string_lossy().into_owned();
+    let path = dir.join("p.tracer-old").to_string_lossy().into_owned();
     run(&mut s, "save", json!({"path": path}));
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path}));

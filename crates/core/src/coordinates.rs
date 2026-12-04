@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use crate::model::{Georeference, MAX_COORD, MAX_MAP, MAX_TEXT, Model};
 
 /// The name of the site a project starts with: the internal coordinates, unmoved.
-pub const INTERNAL: &str = bimcraft_i18n::msg!("Internal");
+pub const INTERNAL: &str = tracer_i18n::msg!("Internal");
 /// The three points' names, as the library lists them.
 pub const BASE_POINT: &str = "Project Base Point";
 pub const SURVEY_POINT: &str = "Survey Point";

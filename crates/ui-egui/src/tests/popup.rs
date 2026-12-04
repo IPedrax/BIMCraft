@@ -1,11 +1,11 @@
 //! Dialog title bars move the whole window; their close buttons discard drafts and their footers stay in reach.
 use super::*;
 
-fn area(h: &Harness<BimApp>, id: &str) -> egui::Rect {
+fn area(h: &Harness<TracerApp>, id: &str) -> egui::Rect {
     h.ctx.memory(|m| m.area_rect(egui::Id::new(id))).expect("open dialog")
 }
 
-fn action(h: &Harness<BimApp>, id: &str, label: &str) -> egui::Rect {
+fn action(h: &Harness<TracerApp>, id: &str, label: &str) -> egui::Rect {
     let r = area(h, id);
     h.get_all_by_role_and_label(Role::Button, label)
         .map(|n| n.rect())
@@ -13,7 +13,7 @@ fn action(h: &Harness<BimApp>, id: &str, label: &str) -> egui::Rect {
         .unwrap_or_else(|| panic!("{label} is not in the dialog {r:?}"))
 }
 
-fn close(h: &mut Harness<BimApp>, id: &str) {
+fn close(h: &mut Harness<TracerApp>, id: &str) {
     let r = area(h, id);
     let button = h
         .get_all_by_role(Role::Button)
@@ -113,7 +113,7 @@ fn a_click_beside_an_open_dialog_leaves_it_open_and_only_its_buttons_and_corner_
 }
 
 /// The family `Box` open as a document, `w` by `h`.
-fn family_box(w: f32, height: f32) -> Harness<'static, BimApp> {
+fn family_box(w: f32, height: f32) -> Harness<'static, TracerApp> {
     let mut h = app(
         r#"family {"name": "Box", "category": "furniture", "parameters": [{"name": "Width", "value": 1000}], "types": {"A": {}}, "forms": [{"profile": [[0, 0], ["Width", 0], ["Width", 1000], [0, 1000]], "to": 500}]}"#,
     );
@@ -124,7 +124,7 @@ fn family_box(w: f32, height: f32) -> Harness<'static, BimApp> {
 }
 
 /// The open dialog `id`'s height over `frames` frames, each frame's.
-fn heights(h: &mut Harness<BimApp>, id: egui::Id, frames: usize) -> Vec<f32> {
+fn heights(h: &mut Harness<TracerApp>, id: egui::Id, frames: usize) -> Vec<f32> {
     (0..frames)
         .map(|_| {
             h.step();
@@ -133,18 +133,18 @@ fn heights(h: &mut Harness<BimApp>, id: egui::Id, frames: usize) -> Vec<f32> {
         .collect()
 }
 
-fn family_dialog(h: &mut Harness<BimApp>, which: crate::editor::DocDialog) -> egui::Id {
+fn family_dialog(h: &mut Harness<TracerApp>, which: crate::editor::DocDialog) -> egui::Id {
     h.state_mut().active_family_mut().unwrap().dialog = Some(which);
     egui::Id::new(("family-dialog", which as u8))
 }
 
 /// The widget named `label` furthest right: the dialog's, over the Properties palette's on the left.
-fn right(h: &Harness<BimApp>, label: &str) -> egui::Rect {
+fn right(h: &Harness<TracerApp>, label: &str) -> egui::Rect {
     h.get_all_by_label(label).map(|n| n.rect()).max_by(|a, b| a.center().x.total_cmp(&b.center().x)).unwrap()
 }
 
 /// Whether the dialog's height settles at once (from the frame after its sizing pass) and stays.
-fn settles(h: &mut Harness<BimApp>, id: egui::Id) -> f32 {
+fn settles(h: &mut Harness<TracerApp>, id: egui::Id) -> f32 {
     let seen = heights(h, id, 6);
     assert!(seen[1..].windows(2).all(|w| (w[0] - w[1]).abs() < 0.5), "it keeps its size: {seen:?}");
     seen[5]
@@ -172,7 +172,7 @@ fn a_dialog_shrinks_again_when_what_it_holds_does() {
     let id = family_dialog(&mut h, crate::editor::DocDialog::Category);
     let base = settles(&mut h, id);
     // Room Calculation Point's three rows come and go.
-    let tick = |h: &mut Harness<BimApp>| {
+    let tick = |h: &mut Harness<TracerApp>| {
         let at = right(h, "Room Calculation Point").center();
         h.get_all_by_label("Room Calculation Point").find(|n| n.rect().center() == at).unwrap().click();
         h.run();
@@ -207,7 +207,7 @@ fn a_long_dialog_is_capped_at_the_window_and_scrolls_with_its_buttons_in_reach()
 #[test]
 fn every_dialog_keeps_its_size_from_frame_to_frame_with_its_buttons_at_the_bottom() {
     use crate::editor::DocDialog;
-    let check = |h: &mut Harness<BimApp>, id: egui::Id, name: &str| {
+    let check = |h: &mut Harness<TracerApp>, id: egui::Id, name: &str| {
         settles(h, id);
         let r = h.ctx.memory(|m| m.area_rect(id)).unwrap();
         let bottom =

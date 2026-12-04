@@ -8,11 +8,11 @@
 //! while it is selected. A reference plane or line selected in a plan or an elevation is laid over the picture in the
 //! selection's colour, depth tested as the work plane is (`view3d::PlaneMark`).
 use super::*;
-use bimcraft_core::family::views::Part;
-use bimcraft_core::ids::Guid;
-use bimcraft_core::model::{Element, Id, View3D};
-use bimcraft_core::render::Rgb;
-use bimcraft_core::view3d::{Camera, PlaneMark};
+use tracer_core::family::views::Part;
+use tracer_core::ids::Guid;
+use tracer_core::model::{Element, Id, View3D};
+use tracer_core::render::Rgb;
+use tracer_core::view3d::{Camera, PlaneMark};
 
 /// What {3D} draws highlighted: a part of the family (`Part`), a reference plane or a reference line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -137,7 +137,7 @@ impl FamilyEditor {
     /// is (a door's or a window's at its opening's frame, a generic family with its wall's thickness, as the views' ghosts are).
     fn staged_3d(&self, base: &Model, f: &Family, void: Option<usize>, key: u64) -> Result<FamilyScene, String> {
         let values = self.values();
-        let by_view = bimcraft_core::family::views::hidden_in(f, &values, None, self.views.detail, 0.0);
+        let by_view = tracer_core::family::views::hidden_in(f, &values, None, self.views.detail, 0.0);
         let shown = if self.document.preview_visibility { f.clone() } else { ghosted(f, &values, &by_view).unwrap_or_else(|| f.clone()) };
         let shown = temp_hide::without(&shown, |i| self.temp_hidden_form(i)).unwrap_or(shown);
         let off = || Some(Expr::Number(0.0));
@@ -172,7 +172,7 @@ impl FamilyEditor {
         let mut part = BTreeMap::new();
         s.model_mut()
             .materials
-            .insert(VOID.into(), bimcraft_core::model::Material { color: [40, 120, 230], transparency: 55, ..Default::default() });
+            .insert(VOID.into(), tracer_core::model::Material { color: [40, 120, 230], transparency: 55, ..Default::default() });
         for (k, p) in parts.enumerate() {
             let mut g = alone(&shown, p);
             if hosted {
@@ -190,8 +190,8 @@ impl FamilyEditor {
         let m = s.model_mut();
         // The view it is seen in: the document's Detail Level, the scratch project's levels hidden, and the door's or the window's
         // wall while Temporary Hide/Isolate hides it.
-        let mut graphics = bimcraft_core::graphics::Graphics { detail: self.views.detail, ..Default::default() };
-        let hidden = bimcraft_core::graphics::Override { hidden: true, ..Default::default() };
+        let mut graphics = tracer_core::graphics::Graphics { detail: self.views.detail, ..Default::default() };
+        let hidden = tracer_core::graphics::Override { hidden: true, ..Default::default() };
         graphics.categories.insert("level".into(), hidden.clone());
         if self.temp_hidden_host() {
             graphics.categories.insert("wall".into(), hidden);
@@ -214,7 +214,7 @@ impl FamilyEditor {
     pub(crate) fn marks_3d(&self, cam: &Camera) -> Vec<PlaneMark> {
         let Ok(f) = self.family() else { return Vec::new() };
         let values = self.values();
-        let extents = bimcraft_core::family::views::extents(&f, &values);
+        let extents = tracer_core::family::views::extents(&f, &values);
         let mut marks: Vec<PlaneMark> =
             self.shown_work_plane_3d().and_then(|shown| super::views::work_plane_mark(&shown, extents)).into_iter().collect();
         // Where a Modify tool in hand would put the forms it takes.
@@ -259,13 +259,13 @@ fn alone(f: &Family, p: Part) -> Family {
 
 /// A door's or a window's part made a generic family, its wall's thickness a parameter, so it stands as a component at the
 /// opening's frame beside the opening rather than a second opening in the wall.
-fn generic(g: &mut Family, values: &BTreeMap<String, bimcraft_core::family::Val>) {
-    let wall = match values.get(bimcraft_core::family::WALL) {
-        Some(bimcraft_core::family::Val::Number(t)) => *t,
-        _ => bimcraft_core::family::DEFAULT_WALL,
+fn generic(g: &mut Family, values: &BTreeMap<String, tracer_core::family::Val>) {
+    let wall = match values.get(tracer_core::family::WALL) {
+        Some(tracer_core::family::Val::Number(t)) => *t,
+        _ => tracer_core::family::DEFAULT_WALL,
     };
-    if !g.parameters.iter().any(|p| p.name == bimcraft_core::family::WALL)
-        && let Ok(p) = serde_json::from_value(json!({"name": bimcraft_core::family::WALL, "value": wall}))
+    if !g.parameters.iter().any(|p| p.name == tracer_core::family::WALL)
+        && let Ok(p) = serde_json::from_value(json!({"name": tracer_core::family::WALL, "value": wall}))
     {
         g.parameters.push(p);
     }
@@ -280,7 +280,7 @@ fn datum_mark(cam: &Camera, f: &Family, lit: Lit, c: Color32, extents: ([f64; 3]
     match lit {
         Lit::Plane(g) => {
             let frame = f.frame(&PlaneRef::Plane(g)).ok()?;
-            let plane = bimcraft_core::workplane::Frame { origin: frame.origin, normal: frame.z };
+            let plane = tracer_core::workplane::Frame { origin: frame.origin, normal: frame.z };
             let p = crate::workplane::patch(plane, extents, super::views::WORK_PLANE_MARGIN, [0.0; 3])?;
             Some(PlaneMark {
                 origin: p.origin,

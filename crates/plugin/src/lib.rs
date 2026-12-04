@@ -1,4 +1,4 @@
-//! BIMCraft's plugins: folders of a manifest and a WebAssembly module that run in a sandbox and reach the
+//! Tracer BIM's plugins: folders of a manifest and a WebAssembly module that run in a sandbox and reach the
 //! application only through commands. This crate reads the folder, checks the manifests, compiles the modules,
 //! registers their functions as commands of a [`Session`] and runs them under [`runtime`]'s limits.
 //!
@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use bimcraft_core::engine::{ExternalCommand, Session};
+use tracer_core::engine::{ExternalCommand, Session};
 
 pub use answer::{PanelAnswer, PanelTable};
 pub use manifest::{Align, Choice, Column, Dock, EnabledWhen, Function, FunctionUi, Manifest, Panel, Unit, Widget};
@@ -199,13 +199,13 @@ impl PluginPanel {
     }
 }
 
-/// Where a plugin's folder is: `BIMCRAFT_PLUGINS` if it is set (empty disables plugins), else `plugins`
+/// Where a plugin's folder is: `TRACER_PLUGINS` if it is set (empty disables plugins), else `plugins`
 /// beside the favorites file, in the user's configuration folder.
 pub fn default_folder() -> Option<PathBuf> {
-    match std::env::var_os("BIMCRAFT_PLUGINS") {
+    match std::env::var_os("TRACER_PLUGINS") {
         Some(path) if path.is_empty() => None,
         Some(path) => Some(PathBuf::from(path)),
-        None => bimcraft_core::favorites::default_path().and_then(|favorites| favorites.parent().map(|p| p.join("plugins"))),
+        None => tracer_core::favorites::default_path().and_then(|favorites| favorites.parent().map(|p| p.join("plugins"))),
     }
 }
 

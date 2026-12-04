@@ -1,12 +1,12 @@
 //! The MCP server's PyAddins tools: an agent writes the user's Python scripts and the buttons made of them into the
-//! PyAddins folder (`bimcraft_pyaddins::Store`), where the window's Player and its PyAddins tab show them as they come, and
+//! PyAddins folder (`tracer_pyaddins::Store`), where the window's Player and its PyAddins tab show them as they come, and
 //! runs one, on the server's session or, with `--connect`, on the window's.
 
 use std::time::Duration;
 
-use bimcraft_core::engine::READ_ONLY;
-use bimcraft_pyaddins::{Button, Description, Store, inputs, run};
 use serde_json::{Map, Value, json};
+use tracer_core::engine::READ_ONLY;
+use tracer_pyaddins::{Button, Description, Store, inputs, run};
 
 /// How long a script may run for an agent, by default and at most.
 const RUN: u64 = 120;
@@ -19,7 +19,7 @@ pub fn tools() -> Vec<Value> {
         json!({"name": "pyaddin_read", "description": "A PyAddin script's code, and what its `main` asks for (the Player's form).",
          "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}}),
         json!({"name": "pyaddin_save", "description": "Write a PyAddin script (new, or over the one of that name): it is in the user's Player at once. \
-            `import bimcraft as bc`; every command is a function (bc.wall(points=[[0,0],[4000,0]]), or bc.execute(\"wall\", {...})); bc.query(category, level) lists elements \
+            `import tracer as bc`; every command is a function (bc.wall(points=[[0,0],[4000,0]]), or bc.execute(\"wall\", {...})); bc.query(category, level) lists elements \
             with their ids and values; bc.selection() is what was selected; bc.select(ids) selects at the end; `with bc.batch():` sends commands together, all or nothing; \
             a refused command raises bc.CommandError. The Player's form is `main`'s typed parameters: bool, int, float, str, Literal[\"a\", \"b\"], bc.Length (mm), bc.Level, \
             bc.Selection = bc.SELECTION, Annotated[str, bc.Library(\"type:wall\")], Annotated[float, bc.Range(lo, hi)], defaults written out; `name: hint` lines in its docstring; \
@@ -97,7 +97,7 @@ pub fn call(
         return Some(Err(format!("`{name}` would {}, {READ_ONLY}: {how}", writes(name))));
     }
     let Some(store) = store else {
-        return Some(Err("there is no PyAddins folder: no home folder to keep it in (set BIMCRAFT_PYADDINS)".into()));
+        return Some(Err("there is no PyAddins folder: no home folder to keep it in (set TRACER_PYADDINS)".into()));
     };
     Some(match name {
         "pyaddin_list" => {

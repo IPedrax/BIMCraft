@@ -12,7 +12,7 @@ use ring::{aead, agreement, digest, hmac};
 
 const NAME: &[u8] = b"Noise_NNpsk0_25519_ChaChaPoly_SHA256";
 /// What both sides mix in first, so a peer of another protocol or version never gets through.
-pub(crate) const PROLOGUE: &[u8] = b"bimcraft-cowork/1";
+pub(crate) const PROLOGUE: &[u8] = b"tracer-cowork/1";
 /// A public key, and the tag that seals each message.
 const KEY: usize = 32;
 const TAG: usize = 16;

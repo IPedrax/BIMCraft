@@ -1,9 +1,9 @@
-//! The fixtures and devices a new project starts with, BIMCraft's own drawings: what the discipline tabs place as components
+//! The fixtures and devices a new project starts with, Tracer BIM's own drawings: what the discipline tabs place as components
 //! (Plumbing's basins, sinks, showers, drains, fittings and valves, and the other tabs' as they come). Each stands with its
 //! back on its x axis and its front toward -y, as the furniture does; a pipe fitting or a valve is centred on its pipe, so
 //! placing it at a pipe's height lines them up.
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use serde_json::{Value, json};
 

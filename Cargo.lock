@@ -474,186 +474,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
-name = "bimcraft"
-version = "0.12.0"
-dependencies = [
- "bimcraft-assistant",
- "bimcraft-core",
- "bimcraft-dwg",
- "bimcraft-i18n",
- "bimcraft-plugin",
- "bimcraft-pyaddins",
- "bimcraft-rvt",
- "bimcraft-ui-egui",
- "bimcraft-update",
- "cap",
- "eframe",
- "fmv-macos-events",
- "log",
- "rfd",
- "serde_json",
- "sysinfo",
-]
-
-[[package]]
-name = "bimcraft-assistant"
-version = "0.12.0"
-dependencies = [
- "bimcraft-core",
- "ring",
- "serde_json",
- "tempfile",
- "ureq",
-]
-
-[[package]]
-name = "bimcraft-cli"
-version = "0.12.0"
-dependencies = [
- "bimcraft-core",
- "bimcraft-dwg",
- "bimcraft-plugin",
- "bimcraft-pyaddins",
- "bimcraft-rvt",
- "cap",
- "serde_json",
- "sysinfo",
- "tempfile",
-]
-
-[[package]]
-name = "bimcraft-core"
-version = "0.12.0"
-dependencies = [
- "bimcraft-i18n",
- "cap",
- "crs-definitions",
- "encoding_rs",
- "flate2",
- "getrandom 0.3.4",
- "hayro",
- "jpeg-encoder",
- "jxl-oxide",
- "krilla",
- "proj4rs",
- "quick-xml",
- "rayon",
- "rustix 1.1.5",
- "serde",
- "serde_json",
- "tempfile",
- "tiny-skia",
- "ttf-parser",
- "zip",
- "zune-core",
- "zune-jpeg",
- "zune-jpegxl",
-]
-
-[[package]]
-name = "bimcraft-cowork"
-version = "0.12.0"
-dependencies = [
- "bimcraft-core",
- "flate2",
- "ring",
- "serde_json",
-]
-
-[[package]]
-name = "bimcraft-dwg"
-version = "0.12.0"
-dependencies = [
- "acadrust",
- "bimcraft-core",
-]
-
-[[package]]
-name = "bimcraft-i18n"
-version = "0.12.0"
-dependencies = [
- "proc-macro2",
- "syn 2.0.119",
- "tempfile",
-]
-
-[[package]]
-name = "bimcraft-plugin"
-version = "0.12.0"
-dependencies = [
- "bimcraft-core",
- "serde",
- "serde_json",
- "tempfile",
- "wasmi",
- "wat",
-]
-
-[[package]]
-name = "bimcraft-plugin-sdk"
-version = "0.12.0"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
-name = "bimcraft-pyaddins"
-version = "0.12.0"
-dependencies = [
- "bimcraft-core",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "bimcraft-rvt"
-version = "0.12.0"
-dependencies = [
- "bimcraft-core",
- "cfb",
- "flate2",
- "memchr",
- "serde_json",
-]
-
-[[package]]
-name = "bimcraft-ui-egui"
-version = "0.12.0"
-dependencies = [
- "bimcraft-assistant",
- "bimcraft-core",
- "bimcraft-cowork",
- "bimcraft-i18n",
- "bimcraft-plugin",
- "bimcraft-pyaddins",
- "bimcraft-update",
- "bytemuck",
- "eframe",
- "egui",
- "egui_kittest",
- "hidapi",
- "image",
- "pollster 1.0.1",
- "quick-xml",
- "rayon",
- "rfd",
- "serde",
- "serde_json",
- "sys-locale",
- "tempfile",
-]
-
-[[package]]
-name = "bimcraft-update"
-version = "0.12.0"
-dependencies = [
- "ring",
- "semver",
- "serde_json",
- "ureq",
-]
-
-[[package]]
 name = "bit-set"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4304,6 +4124,186 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "baa693a8032d7e1cada7d0041e96126df243179ff061456783ac7f12bda4744c"
 dependencies = [
  "winnow",
+]
+
+[[package]]
+name = "tracer"
+version = "0.12.0"
+dependencies = [
+ "cap",
+ "eframe",
+ "fmv-macos-events",
+ "log",
+ "rfd",
+ "serde_json",
+ "sysinfo",
+ "tracer-assistant",
+ "tracer-core",
+ "tracer-dwg",
+ "tracer-i18n",
+ "tracer-plugin",
+ "tracer-pyaddins",
+ "tracer-rvt",
+ "tracer-ui-egui",
+ "tracer-update",
+]
+
+[[package]]
+name = "tracer-assistant"
+version = "0.12.0"
+dependencies = [
+ "ring",
+ "serde_json",
+ "tempfile",
+ "tracer-core",
+ "ureq",
+]
+
+[[package]]
+name = "tracer-cli"
+version = "0.12.0"
+dependencies = [
+ "cap",
+ "serde_json",
+ "sysinfo",
+ "tempfile",
+ "tracer-core",
+ "tracer-dwg",
+ "tracer-plugin",
+ "tracer-pyaddins",
+ "tracer-rvt",
+]
+
+[[package]]
+name = "tracer-core"
+version = "0.12.0"
+dependencies = [
+ "cap",
+ "crs-definitions",
+ "encoding_rs",
+ "flate2",
+ "getrandom 0.3.4",
+ "hayro",
+ "jpeg-encoder",
+ "jxl-oxide",
+ "krilla",
+ "proj4rs",
+ "quick-xml",
+ "rayon",
+ "rustix 1.1.5",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tiny-skia",
+ "tracer-i18n",
+ "ttf-parser",
+ "zip",
+ "zune-core",
+ "zune-jpeg",
+ "zune-jpegxl",
+]
+
+[[package]]
+name = "tracer-cowork"
+version = "0.12.0"
+dependencies = [
+ "flate2",
+ "ring",
+ "serde_json",
+ "tracer-core",
+]
+
+[[package]]
+name = "tracer-dwg"
+version = "0.12.0"
+dependencies = [
+ "acadrust",
+ "tracer-core",
+]
+
+[[package]]
+name = "tracer-i18n"
+version = "0.12.0"
+dependencies = [
+ "proc-macro2",
+ "syn 2.0.119",
+ "tempfile",
+]
+
+[[package]]
+name = "tracer-plugin"
+version = "0.12.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracer-core",
+ "wasmi",
+ "wat",
+]
+
+[[package]]
+name = "tracer-plugin-sdk"
+version = "0.12.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "tracer-pyaddins"
+version = "0.12.0"
+dependencies = [
+ "serde_json",
+ "tempfile",
+ "tracer-core",
+]
+
+[[package]]
+name = "tracer-rvt"
+version = "0.12.0"
+dependencies = [
+ "cfb",
+ "flate2",
+ "memchr",
+ "serde_json",
+ "tracer-core",
+]
+
+[[package]]
+name = "tracer-ui-egui"
+version = "0.12.0"
+dependencies = [
+ "bytemuck",
+ "eframe",
+ "egui",
+ "egui_kittest",
+ "hidapi",
+ "image",
+ "pollster 1.0.1",
+ "quick-xml",
+ "rayon",
+ "rfd",
+ "serde",
+ "serde_json",
+ "sys-locale",
+ "tempfile",
+ "tracer-assistant",
+ "tracer-core",
+ "tracer-cowork",
+ "tracer-i18n",
+ "tracer-plugin",
+ "tracer-pyaddins",
+ "tracer-update",
+]
+
+[[package]]
+name = "tracer-update"
+version = "0.12.0"
+dependencies = [
+ "ring",
+ "semver",
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]

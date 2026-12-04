@@ -480,7 +480,7 @@ mod tests {
 mod measurements {
     use super::*;
 
-    /// How long a tower's solids take to find, and a moved face to cut: `cargo test --release -p bimcraft-core caps_on_a_tower -- --ignored --nocapture`.
+    /// How long a tower's solids take to find, and a moved face to cut: `cargo test --release -p tracer-core caps_on_a_tower -- --ignored --nocapture`.
     #[test]
     #[ignore = "a measurement"]
     fn caps_on_a_tower() {

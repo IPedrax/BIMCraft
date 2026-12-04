@@ -482,7 +482,7 @@ fn a_guest_finds_a_host_on_the_lan_by_its_code_and_ignores_junk() {
     let target = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     // Junk to the host first: it still answers after.
     let junk = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-    for bytes in [&b"hello"[..], &[0u8; 2000][..], br#"{"bimcraft-cowork": 2, "op": "who"}"#] {
+    for bytes in [&b"hello"[..], &[0u8; 2000][..], br#"{"tracer-cowork": 2, "op": "who"}"#] {
         junk.send_to(bytes, target).unwrap();
     }
     // Asked twice (the broadcast address and this machine's, say), a host is listed once.
@@ -496,9 +496,7 @@ fn a_guest_finds_a_host_on_the_lan_by_its_code_and_ignores_junk() {
     let liar_at = liar.local_addr().unwrap();
     let answering = std::thread::spawn(move || {
         let mut buf = [0u8; 512];
-        for reply in
-            [&br#"{"bimcraft-cowork": 1, "op": "here", "port": 70000}"#[..], b"\xff\xfe", br#"{"bimcraft-cowork": 1, "op": "here"}"#]
-        {
+        for reply in [&br#"{"tracer-cowork": 1, "op": "here", "port": 70000}"#[..], b"\xff\xfe", br#"{"tracer-cowork": 1, "op": "here"}"#] {
             let (_, from) = liar.recv_from(&mut buf).unwrap();
             liar.send_to(reply, from).unwrap();
         }
@@ -515,7 +513,8 @@ fn a_guest_finds_a_host_on_the_lan_by_its_code_and_ignores_junk() {
         let mut buf = [0u8; 512];
         let (_, from) = forger.recv_from(&mut buf).unwrap();
         for (name, project, tag) in [("An\u{202e}a", "Ho\u{200b}use", "01ab23cd"), ("José", "Casa 李", "01ab23ce")] {
-            let reply = json!({"bimcraft-cowork": 1, "op": "here", "name": name, "project": project, "version": VERSION, "port": 41730, "tag": tag});
+            let reply =
+                json!({"tracer-cowork": 1, "op": "here", "name": name, "project": project, "version": VERSION, "port": 41730, "tag": tag});
             forger.send_to(reply.to_string().as_bytes(), from).unwrap();
         }
     });

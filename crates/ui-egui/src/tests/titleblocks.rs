@@ -101,7 +101,7 @@ fn each_text_in_the_texts_tab_is_made_a_field_and_back_showing_what_it_says() {
     assert_eq!(tb.texts[2].text, "{PLANTA_BAIXA_TERREO}");
     assert_eq!(
         tb.field("PLANTA_BAIXA_TERREO").map(|f| (f.scope, f.default.as_str())),
-        Some((bimcraft_core::titleblock::Scope::Sheet, "Planta Baixa Térreo"))
+        Some((tracer_core::titleblock::Scope::Sheet, "Planta Baixa Térreo"))
     );
     // Make Text puts back what it said; the field goes with it.
     h.state_mut().open_title_blocks(Some("ESCRITORIO"));
@@ -125,11 +125,11 @@ fn tb_opens_view_title_blocks_and_ks_lists_it() {
     assert!(crate::shortcuts().contains(&("TB", "Title Blocks")), "and Keyboard Shortcuts (KS) lists it");
 }
 
-/// The same flow in BIMCraft's own profile: View > Title Blocks is a row of the Tools palette, and a sheet's title block
+/// The same flow in Tracer BIM's own profile: View > Title Blocks is a row of the Tools palette, and a sheet's title block
 /// is picked in the Inspector, as Rev's Properties picks it.
 #[test]
 fn the_tools_palette_opens_title_blocks_and_the_inspector_picks_a_sheets() {
-    let mut h = bimcraft(&format!("{BOX}\n{SELO}"));
+    let mut h = tracer(&format!("{BOX}\n{SELO}"));
     assert!(h.query_by_label("Title Blocks").is_none(), "the palette shows its first tab's tools");
     let view = h.get_all_by_label("View").map(|n| n.rect()).find(|r| r.left() < 60.0).unwrap();
     click_at(&mut h, view.center());
@@ -147,7 +147,7 @@ fn the_tools_palette_opens_title_blocks_and_the_inspector_picks_a_sheets() {
     assert_eq!(h.state().session.model.title_blocks["Title Block 1"].fields.len(), 1);
     // TB opens it here too.
     shortcut(&mut h, "TB");
-    assert!(h.state().title_blocks_dialog.is_some(), "TB in BIMCraft's profile");
+    assert!(h.state().title_blocks_dialog.is_some(), "TB in Tracer BIM's profile");
     press(&mut h, "Cancel");
     // The sheet on the built-in one picks ESCRITORIO in the Inspector, and fills in its sheet field there.
     let sheets = ids(&h, "sheet");
@@ -246,7 +246,7 @@ fn a_title_block_is_saved_to_the_favorites_from_its_dialog_and_added_to_a_projec
     h.state_mut().open_title_blocks(Some("T"));
     h.run();
     press(&mut h, "Save to Favorites");
-    let kept = bimcraft_core::favorites::Favorites::read(&favorites).unwrap();
+    let kept = tracer_core::favorites::Favorites::read(&favorites).unwrap();
     assert_eq!((kept.title_blocks["T"].title_block.logos.len(), kept.title_blocks["T"].images.len()), (1, 1), "with its logo's picture");
     press(&mut h, "OK");
     // The Favorites window lists it under Title Blocks and adds it, as another name since the project has T.
@@ -256,5 +256,5 @@ fn a_title_block_is_saved_to_the_favorites_from_its_dialog_and_added_to_a_projec
     press(&mut h, "Add to Project");
     assert_eq!(h.state().session.model.title_blocks["T 2"], h.state().session.model.title_blocks["T"]);
     press(&mut h, "Remove");
-    assert!(bimcraft_core::favorites::Favorites::read(&favorites).unwrap().title_blocks.is_empty());
+    assert!(tracer_core::favorites::Favorites::read(&favorites).unwrap().title_blocks.is_empty());
 }

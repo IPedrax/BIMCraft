@@ -4,51 +4,51 @@
 //! edge (click-select, Aligned Dimension).
 use super::family_views::{click_family, editor, open};
 use super::*;
-use bimcraft_core::family::sketch::FormCurve;
-use bimcraft_core::family::views::{Side, Which};
-use bimcraft_core::family::{CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, DimRef, Family};
-use bimcraft_core::geom::P2;
-use bimcraft_core::ids::Guid;
+use tracer_core::family::sketch::FormCurve;
+use tracer_core::family::views::{Side, Which};
+use tracer_core::family::{CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, DimRef, Family};
+use tracer_core::geom::P2;
+use tracer_core::ids::Guid;
 
-type Values = std::collections::BTreeMap<String, bimcraft_core::family::Val>;
+type Values = std::collections::BTreeMap<String, tracer_core::family::Val>;
 
-fn project() -> Harness<'static, BimApp> {
+fn project() -> Harness<'static, TracerApp> {
     let mut s = Session::new();
     s.script(r#"wall {"points": [[0,0],[8000,0]]}"#).unwrap();
-    let mut app = BimApp::new(s);
+    let mut app = TracerApp::new(s);
     (app.profile, app.docking) = (crate::style::Profile::Rev, crate::dock::Docking::revit());
     let mut h = Harness::builder()
         .with_size([1600.0, 1100.0])
         .with_max_steps(32)
         .with_step_dt(0.05)
-        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+        .build_ui_state(|ui, app: &mut TracerApp| app.show(ui), app);
     h.run();
     h
 }
 
-fn status(h: &Harness<BimApp>) -> String {
+fn status(h: &Harness<TracerApp>) -> String {
     let ed = editor(h);
     format!("{} / {:?}", h.state().status.text, ed.views.status)
 }
 
-fn draft(h: &Harness<BimApp>) -> Family {
+fn draft(h: &Harness<TracerApp>) -> Family {
     editor(h).draft_family().unwrap()
 }
 
-fn button(h: &mut Harness<BimApp>, label: &str) {
+fn button(h: &mut Harness<TracerApp>, label: &str) {
     h.get_by_role_and_label(Role::Button, label).click();
     h.run();
 }
 
 /// The draft as the type previewed flexes it.
-fn flexed(h: &Harness<BimApp>) -> Family {
+fn flexed(h: &Harness<TracerApp>) -> Family {
     let f = draft(h);
     f.flexed(&editor(h).values()).unwrap().into_owned()
 }
 
 /// Form `i`'s straight sketch lines of `f` (flexed) with `values`: start and end, in the plane's axes.
 pub(super) fn lines_of(f: &Family, values: &Values, i: usize) -> Vec<(Guid, [f64; 2], [f64; 2])> {
-    let n = |e: &bimcraft_core::family::Expr| crate::adaptive_editor::worth(e, values).unwrap();
+    let n = |e: &tracer_core::family::Expr| crate::adaptive_editor::worth(e, values).unwrap();
     f.forms[i]
         .sketch
         .iter()
@@ -60,7 +60,7 @@ pub(super) fn lines_of(f: &Family, values: &Values, i: usize) -> Vec<(Guid, [f64
 }
 
 /// Form `i`'s extent along x and y in plan, as flexed.
-fn extent(h: &Harness<BimApp>, i: usize) -> [f64; 4] {
+fn extent(h: &Harness<TracerApp>, i: usize) -> [f64; 4] {
     let ls = lines_of(&flexed(h), &editor(h).values(), i);
     let span = |k: usize| {
         ls.iter().flat_map(|(_, a, b)| [a[k], b[k]]).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)))
@@ -70,7 +70,7 @@ fn extent(h: &Harness<BimApp>, i: usize) -> [f64; 4] {
 }
 
 /// A click at point `q` of the plane being sketched on (its own axes).
-fn click_plane(h: &mut Harness<BimApp>, q: P2) {
+fn click_plane(h: &mut Harness<TracerApp>, q: P2) {
     let ed = editor(h);
     let frame = ed.plane_set().frame(&ed.sketch.as_ref().expect("sketching").host).unwrap();
     let at = ed.views.screen_of(frame.point(q, 0.0)).expect("a view shown");
@@ -78,7 +78,7 @@ fn click_plane(h: &mut Harness<BimApp>, q: P2) {
 }
 
 /// A new Generic family, its starter box (Width 1000 by Depth 600, 750 tall) as File > New > Family gives it, in its plan.
-fn generic() -> Harness<'static, BimApp> {
+fn generic() -> Harness<'static, TracerApp> {
     let mut h = project();
     new_family_of(&mut h, "Generic");
     assert!(h.state().active_family().is_some(), "the family document is open");
@@ -90,7 +90,7 @@ fn generic() -> Harness<'static, BimApp> {
 }
 
 /// A box drawn as a user draws one: Create > Extrusion, Rectangle from `a` to `b` on Ref. Level, Finish. Its index.
-fn draw_box(h: &mut Harness<BimApp>, a: P2, b: P2) -> usize {
+fn draw_box(h: &mut Harness<TracerApp>, a: P2, b: P2) -> usize {
     let before = draft(h).forms.len();
     button(h, "Extrusion");
     assert!(editor(h).sketching(), "{}", status(h));
@@ -104,7 +104,7 @@ fn draw_box(h: &mut Harness<BimApp>, a: P2, b: P2) -> usize {
 }
 
 /// A reference plane drawn by two clicks at family points `a` and `b` in the view shown: its GUID.
-fn reference_plane(h: &mut Harness<BimApp>, a: [f64; 3], b: [f64; 3]) -> Guid {
+fn reference_plane(h: &mut Harness<TracerApp>, a: [f64; 3], b: [f64; 3]) -> Guid {
     shortcut(h, "RP");
     click_family(h, a);
     click_family(h, b);
@@ -115,7 +115,7 @@ fn reference_plane(h: &mut Harness<BimApp>, a: [f64; 3], b: [f64; 3]) -> Guid {
 }
 
 /// Align (AL): a click at `reference`, then at `target` (family points), and the padlock it offers clicked.
-fn align(h: &mut Harness<BimApp>, reference: [f64; 3], target: [f64; 3]) {
+fn align(h: &mut Harness<TracerApp>, reference: [f64; 3], target: [f64; 3]) {
     shortcut(h, "AL");
     assert!(editor(h).views.aligning.is_some(), "Align is on");
     click_family(h, reference);
@@ -129,12 +129,12 @@ fn align(h: &mut Harness<BimApp>, reference: [f64; 3], target: [f64; 3]) {
 }
 
 /// The Align locks of the draft: their two references.
-fn locks(h: &Harness<BimApp>) -> Vec<Vec<DimRef>> {
+fn locks(h: &Harness<TracerApp>) -> Vec<Vec<DimRef>> {
     editor(h).dimensions.iter().filter(|d| d.alignment).map(|d| d.refs.clone()).collect()
 }
 
 /// Form `i`'s sketch line through family point `q` in plan.
-fn line_through(h: &Harness<BimApp>, i: usize, q: [f64; 2]) -> DimRef {
+fn line_through(h: &Harness<TracerApp>, i: usize, q: [f64; 2]) -> DimRef {
     let f = flexed(h);
     let on = |a: [f64; 2], b: [f64; 2]| {
         let (d, e) = ([b[0] - a[0], b[1] - a[1]], [q[0] - a[0], q[1] - a[1]]);
@@ -186,7 +186,7 @@ fn the_blank_generic_box_s_side_and_end_align_in_an_elevation() {
     let z = editor(&h).planes.iter().find(|p| p.guid == top).map(|p| p.start[2]).unwrap();
     let to = crate::adaptive_editor::worth(&form.to, &editor(&h).values()).unwrap();
     assert!((to - z).abs() < 1e-6 && (z - 1000.0).abs() < 0.1, "its top on the plane: {to} {z} {}", status(&h));
-    let end = DimRef::Form(form.guid, bimcraft_core::family::Extent::End);
+    let end = DimRef::Form(form.guid, tracer_core::family::Extent::End);
     assert!(locks(&h).contains(&vec![DimRef::Plane(top), end]), "{:?}", locks(&h));
 }
 
@@ -233,11 +233,11 @@ fn a_click_inside_a_form_says_what_of_it_align_takes() {
 }
 
 /// The blank Generic box in plan before Align, aligned to Center (Front/Back) with the padlock offered, and locked; and its
-/// side in Front aligned to Center (Left/Right). `align-*.png` where `BIMCRAFT_ALIGN_DUMP` says (only then).
+/// side in Front aligned to Center (Left/Right). `align-*.png` where `TRACER_ALIGN_DUMP` says (only then).
 #[test]
 fn align_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_ALIGN_DUMP") else { return };
-    let save = |h: &mut Harness<BimApp>, name: &str| {
+    let Ok(folder) = std::env::var("TRACER_ALIGN_DUMP") else { return };
+    let save = |h: &mut Harness<TracerApp>, name: &str| {
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("align-{name}.png"))).unwrap();
     };

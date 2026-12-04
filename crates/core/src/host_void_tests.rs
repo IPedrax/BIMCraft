@@ -190,9 +190,9 @@ fn a_plan_cuts_the_wall_where_the_void_is_at_its_cut_plane() {
 
 /// The STEP text of the project as IFC.
 fn ifc(s: &mut Session) -> String {
-    let path = std::env::temp_dir().join(format!("bimcraft-host-void-{}-{:?}.ifc", std::process::id(), std::thread::current().id()));
+    let path = std::env::temp_dir().join(format!("tracer-host-void-{}-{:?}.ifc", std::process::id(), std::thread::current().id()));
     run(s, "save", json!({"path": path}));
-    let text = crate::bimc::read_to_string(&path).unwrap();
+    let text = crate::tracer::read_to_string(&path).unwrap();
     let _ = std::fs::remove_file(&path);
     text
 }
@@ -373,9 +373,9 @@ fn cuts_is_a_voids_and_a_file_of_17_keeps_what_its_voids_cut() {
     arched(&mut s);
     let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
     file["format"] = json!(17);
-    let dir = std::env::temp_dir().join(format!("bimcraft-f10d-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-f10d-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("old.bimcraft");
+    let path = dir.join("old.tracer-old");
     std::fs::write(&path, file.to_string()).unwrap();
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path}));

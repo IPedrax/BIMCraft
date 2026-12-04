@@ -3,9 +3,9 @@
 Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the map, and this file is read when the area is touched.
 
 - Revit files: Autodesk's files are never committed. Download sample projects into folders of their own outside the repo (the
-  URLs, sizes and hashes are in [docs/rvt-provenance.md](../rvt-provenance.md)), then `BIMCRAFT_RVT_SAMPLES=<folder> cargo test -p
-  bimcraft-rvt` runs the real-file tests (they skip when it is unset; the variable takes several folders, parted like a PATH) and
-  `bimcraft-cli info x.rvt` shows what a file holds. `bimcraft-cli run x.rvt --save /tmp/plan.png` imports one (`--cmd 'render
+  URLs, sizes and hashes are in [docs/rvt-provenance.md](../rvt-provenance.md)), then `TRACER_RVT_SAMPLES=<folder> cargo test -p
+  tracer-rvt` runs the real-file tests (they skip when it is unset; the variable takes several folders, parted like a PATH) and
+  `tracer-cli info x.rvt` shows what a file holds. `tracer-cli run x.rvt --save /tmp/plan.png` imports one (`--cmd 'render
   {"view": "{3D}", "path": "/tmp/3d.png"}'` for the 3D view; look at both) and `--save out.ifc` writes it as IFC, which IfcOpenShell
   validates (`express_rules=True`) and builds shapes of, to compare with rvt-rs's own export. After touching the reader, compare it
   with rvt-rs built from its own clone and target directory on the same files (a measuring stick, never a dependency), pin what
@@ -13,7 +13,7 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
   new kind of element), and add a row to the provenance document for every module and every format finding. Mutation checks of the
   reader go on a scratch copy of the workspace with its own target, as the other crates' do.
 
-  The import (`crates/rvt/src/import.rs`) reads a Revit file into a `bimcraft_core` model and says what it left out. `build` runs one
+  The import (`crates/rvt/src/import.rs`) reads a Revit file into a `tracer_core` model and says what it left out. `build` runs one
   survey of the file (`inventory::Survey`: the records of the categories it maps, the type records, the levels), then one reader per
   kind in this order, because each reads what the one before made: levels, walls, floors and ceilings, roofs, doors and windows
   (hosted in the walls made), columns, rooms (their point found among the walls made). A reader takes the newest copy of a record
@@ -28,7 +28,7 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
   of its `OST_SketchLines` (the owner of a curve is the one id among its second reference list's that is a floor, a ceiling or a
   roof, first, middle or last; a curve's record reads as both a line and an arc, and the box it carries says which it is);
   a floor edited with Revit's shape tools comes in shaped by its top's vertices, which its data holds, its top at the height most
-  of them have (the creases between them are BIMCraft's own, and a variable layer's level underside is not read); a sketch that
+  of them have (the creases between them are Tracer BIM's own, and a variable layer's level underside is not read); a sketch that
   does not close is tried again without the lines that cannot bound it (another sketch's, past the element's box, and a line
   drawn twice); a roof by footprint comes in level (one that rises is a stand-in, its slopes unread), one by extrusion only where its box
   confirms it, and a wall that names a flat roof or one by extrusion has its top cut by it. A room tries the
@@ -108,16 +108,16 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
   a truss, a beam system) is left out where its box holds a box of its parts' categories, which come in on their own. Conduits come
   in as boxes and not as runs: the finding that a duct's or a cable tray's data holds its line (below) was made on those two
   categories, and no conduit was looked at. A curtain wall (a wall of a type with no layers that a panel, a mullion or a grid line
-  names as its host) comes in as a BIMCraft curtain wall of a pattern of neither panels nor mullions, 0 mm thick and set out by its
+  names as its host) comes in as a Tracer BIM curtain wall of a pattern of neither panels nor mullions, 0 mm thick and set out by its
   exterior face, which draws nothing of its own: its panels and mullions come in as components with their shapes, so its facade is
-  Revit's. A curved one, which a BIMCraft curtain wall cannot be, is left out, and a wall of a type with no layers that nothing
+  Revit's. A curved one, which a Tracer BIM curtain wall cannot be, is left out, and a wall of a type with no layers that nothing
   names comes in as the plane of its box. A door or a window set in a wall comes in with **its shape** where its
   graphics draw one that reads (`generic::drawn_where_it_stands`, the components' reading): a family of the door or window
   category of its Revit family's name, its types Revit's (each shape and size a type, numbered on), each with `Width` and
   `Height` (the hole in the wall, from its box) and the shape in the opening's own axes as a mesh (`openings::OpeningFamilies`);
   one whose graphics draw nothing (a schematic opening cut) or do not read keeps a type of the project's own, the size of its
   box, and the note says why. The hole is the rectangle of its box: an arched one's arch is not read. A door or a window whose nearest wall is a curtain wall (a door panel of the grid) is set
-  in no other wall: a BIMCraft curtain wall holds one only in a wall in its cell, so it comes in as a component of a generic family
+  in no other wall: a Tracer BIM curtain wall holds one only in a wall in its cell, so it comes in as a component of a generic family
   of its Revit family's name, with its shape (`openings::in_curtain`, `Import::in_curtain`, `generic::Scope::Only`). A curtain grid
   line (class `CurtainGridLine`) is left out, its box being no body.
 
@@ -127,7 +127,7 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
   sketch lines' chain as the profile of its top, with its type's thickness square to each slope, cut plumb, and it comes in only where
   the box that makes is the record's box to a millimetre (`roofs::extruded`): rvt-rs does not read it, so the provenance row says it is
   read from the sample's bytes. The desktop (`crates/ui-egui/src/revit.rs`) never depends on this crate: the window has a hook,
-  `BimApp::revit: Option<Importer>`, which `apps/bimcraft`'s `main` fills when built with the `rvt` feature, so a test never reads a real
+  `TracerApp::revit: Option<Importer>`, which `apps/tracer`'s `main` fills when built with the `rvt` feature, so a test never reads a real
   file and a build without it has no `.rvt` option (`open_extensions`) and says why when given one. `open_revit` reads the file on a thread
   of its own behind `catch_unwind`; `poll_revit` takes the answer each frame (a refusal, a panic or a lost thread is a status message),
   `importing_box` holds the window still (keys stand down, `os_requests` queues the files that come meanwhile, the last wins, and Quit is
@@ -135,5 +135,5 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
   with a `Report` that File > Revit import report shows until another project replaces it (`reopened` drops it); its Copy Report button
   puts `Report::text`, the whole report in plain text with every note and its ids, on the clipboard, since the window's labels select
   one at a time (issue 45). A file named on the
-  command line is `BimApp::open_later`: the window comes up first. Tests give the window a closure for a reader and block it at a gate
+  command line is `TracerApp::open_later`: the window comes up first. Tests give the window a closure for a reader and block it at a gate
   (`tests/revit.rs`, with `step`, never `run`).

@@ -1,17 +1,17 @@
-# Плагины BIMCraft: папка, манифест, хост-ABI 1 и 2, панели и SDK
+# Плагины Tracer BIM: папка, манифест, хост-ABI 1 и 2, панели и SDK
 
 Плагин — это стороннее расширение, которое выполняется в песочнице WebAssembly и обращается к приложению
 только через команды (`Session::execute`). Ядро о WASM не знает: у сессии есть динамический реестр внешних
 команд (`engine::ExternalCommand`, `Session::register`), а всё остальное — чтение папки, проверка манифеста,
-интерпретатор и лимиты — живёт в отдельном крейте `crates/plugin` (`bimcraft-plugin`). Гостевой SDK —
-`crates/plugin-sdk` (`bimcraft-plugin-sdk`).
+интерпретатор и лимиты — живёт в отдельном крейте `crates/plugin` (`tracer-plugin`). Гостевой SDK —
+`crates/plugin-sdk` (`tracer-plugin-sdk`).
 
 ## Где лежат плагины
 
-- `BIMCRAFT_PLUGINS` — папка плагинов. Пустое значение выключает плагины целиком.
+- `TRACER_PLUGINS` — папка плагинов. Пустое значение выключает плагины целиком.
 - Иначе — подпапка `plugins` рядом с `favorites.json` в папке конфигурации пользователя:
-  Linux `$XDG_CONFIG_HOME/bimcraft/plugins` или `~/.config/bimcraft/plugins`, Windows
-  `%APPDATA%\BIMCraft\plugins`, macOS `~/Library/Application Support/BIMCraft/plugins`.
+  Linux `$XDG_CONFIG_HOME/tracer/plugins` или `~/.config/tracer/plugins`, Windows
+  `%APPDATA%\Tracer BIM\plugins`, macOS `~/Library/Application Support/Tracer BIM/plugins`.
 - Отсутствующая папка — это норма: плагинов нет, поведение приложения не меняется.
 - Плагин — папка с `plugin.json` и модулем (по умолчанию `plugin.wasm`), либо одиночный `*.json`
   манифест в корне папки плагинов; путь к модулю в нём считается от папки манифеста.
@@ -35,7 +35,7 @@
   "description": "What the plugin is, for a person.",
   "abi": 1,
   "module": "rooms.wasm",
-  "author": "BIMCraft",
+  "author": "Tracer BIM",
   "license": "MIT OR Apache-2.0",
   "link": "https://example.org/rooms",
   "permissions": [],
@@ -82,33 +82,33 @@
 | Экспорт | Подпись | Назначение |
 |---|---|---|
 | `memory` | память | входные JSON и ответы |
-| `bimcraft_alloc` | `(i32 len) -> i32 ptr` | блок ровно `len` байт для хоста |
-| `bimcraft_free` | `(i32 ptr, i32 len)` | необязательный: вернуть блок |
-| `bimcraft_run` | `(i32 name_ptr, i32 name_len, i32 params_ptr, i32 params_len) -> i64` | вызов функции |
+| `tracer_alloc` | `(i32 len) -> i32 ptr` | блок ровно `len` байт для хоста |
+| `tracer_free` | `(i32 ptr, i32 len)` | необязательный: вернуть блок |
+| `tracer_run` | `(i32 name_ptr, i32 name_len, i32 params_ptr, i32 params_len) -> i64` | вызов функции |
 
-Ответ `bimcraft_run` упакован: старшие 32 бита — указатель, младшие 32 — длина JSON-ответа.
+Ответ `tracer_run` упакован: старшие 32 бита — указатель, младшие 32 — длина JSON-ответа.
 
 Хост предоставляет ровно три функции; всё остальное запрещено на этапе загрузки модуля (импорт WASI,
 файлов, времени, случайных чисел — отказ «the module imports ...»):
 
 | Импорт | Подпись | Назначение |
 |---|---|---|
-| `bimcraft.execute` | `(i32 ptr, i32 len) -> i64` | выполнить команду |
-| `bimcraft.log` | `(i32 level, i32 ptr, i32 len)` | журнал: 0 info, 1 warning, 2 error |
-| `bimcraft.info` | `() -> i64` | сведения о хосте |
+| `tracer.execute` | `(i32 ptr, i32 len) -> i64` | выполнить команду |
+| `tracer.log` | `(i32 level, i32 ptr, i32 len)` | журнал: 0 info, 1 warning, 2 error |
+| `tracer.info` | `() -> i64` | сведения о хосте |
 
 `execute` принимает `{"command": "level", "params": {...}}` и возвращает конверт
 `{"ok": true, "result": ...}` либо `{"ok": false, "error": "..."}`. Команда выполняется тем же
 `Session::execute`: откат при ошибке, проверка всей модели и отказ в панике — бесплатно. Плагин может
-вызывать команды BIMCraft, но не команды других плагинов.
+вызывать команды Tracer BIM, но не команды других плагинов.
 
-`info` возвращает `{"app":"bimcraft","version":"0.10.0","abi":2,"units":"mm","project":"...","markdown_reports":true}`.
+`info` возвращает `{"app":"tracer","version":"0.10.0","abi":2,"units":"mm","project":"...","markdown_reports":true}`.
 ABI 1 и 2 — один и тот же набор импортов и лимитов: версия 2 добавила панели, но не дала гостю ничего
 нового. Поле `markdown_reports` — расширение без смены ABI: если оно есть, функция может ответить отчётом
 `{"report": {"text": "...", "format": "markdown"}}` и окно покажет его оформленным. Старый хост без этого
 поля понимает только строковый `report`, поэтому плагин может оставить для него обычный текст.
 
-Ошибка обработчика в SDK приходит как `{"bimcraftError": "..."}`: хост превращает её в ошибку вызова,
+Ошибка обработчика в SDK приходит как `{"tracerError": "..."}`: хост превращает её в ошибку вызова,
 транзакция откатывает всё, что успело измениться.
 
 ## Песочница и лимиты
@@ -180,19 +180,19 @@ ABI 1 и 2 — один и тот же набор импортов и лимит
 
 - Один вызов функции плагина — одна транзакция. Успешный вызов, изменивший модель, даёт **один** шаг
   истории с подписью `<Имя плагина>: <подпись функции>`; чтение шага не даёт.
-- Ошибка в середине вызова (ловушка, ошибка команды, `bimcraftError`) откатывает модель, историю, фазу и
+- Ошибка в середине вызова (ловушка, ошибка команды, `tracerError`) откатывает модель, историю, фазу и
   путь сессии; новых шагов не остаётся.
 - Журнал виден в окне Manage > Plugins и печатается в stderr CLI и MCP-сервера.
 
 ## CLI, MCP и агенты
 
-Плагины читаются при старте `bimcraft-cli run`, `bimcraft-cli mcp` (собственная сессия сервера) и
+Плагины читаются при старте `tracer-cli run`, `tracer-cli mcp` (собственная сессия сервера) и
 десктопа (на отдельном потоке, не задерживая первый кадр). Команды плагинов попадают в каталог
 `list_commands` с полем `"plugin"`:
 
 ```sh
 # выполнить функцию плагина из папки plugins
-BIMCRAFT_PLUGINS="$PWD/plugins" cargo run -q -p bimcraft-cli -- run --cmd 'plugin:rooms:summary'
+TRACER_PLUGINS="$PWD/plugins" cargo run -q -p tracer-cli -- run --cmd 'plugin:rooms:summary'
 ```
 
 MCP-инструмент `execute` принимает ту же команду, новых инструментов для плагинов нет. В режиме
@@ -213,7 +213,7 @@ Manage > Plugins: путь к папке, список загруженных п
 открывается в том же диалоге.
 
 Каждый плагин объявляет свою вкладку в манифесте; вкладки плагинов идут после статических вкладок
-BIMCraft, в порядке чтения плагинов, а функции без вкладки собираются в общий раздел «Plugins». Кнопка
+Tracer BIM, в порядке чтения плагинов, а функции без вкладки собираются в общий раздел «Plugins». Кнопка
 первой версии запускает функцию без параметров. Если в `params` есть свойства, кнопка открывает форму
 (см. «Форма параметров»); обязательное поле, оставленное пустым, — ошибка у поля, а не в строке состояния.
 Выключенный плагин убирает свои команды, вкладку и палитры при следующем чтении папки.
@@ -256,7 +256,7 @@ Markdown показывает само окно (плагин по-прежне�
 и одну строку предупреждения.
 
 Встроенная функция языка скриптов `markdown(text)` включает этот формат для отчёта вызова; правила
-смешивания с `print` описаны в `bimcraft-plugin-vm-python/docs/spec-language-v1.md`. Обычные `print`,
+смешивания с `print` описаны в `tracer-plugin-vm-python/docs/spec-language-v1.md`. Обычные `print`,
 `warn` и `error` остаются журналом плагина.
 
 ## Форма параметров
@@ -280,17 +280,17 @@ Markdown показывает само окно (плагин по-прежне�
 | `"description"` | подсказка при наведении |
 | `"required": [...]` | обязательные поля |
 
-Расширения BIMCraft — в пространстве `x-bimcraft`, чтобы не конфликтовать со стандартом:
+Расширения Tracer BIM — в пространстве `x-tracer`, чтобы не конфликтовать со стандартом:
 
 ```json
 {
   "type": "object",
   "properties": {
-    "level": {"type": "string", "x-bimcraft": {"kind": "level"}},
-    "width": {"type": "number", "x-bimcraft": {"kind": "length"}},
-    "wall":  {"type": "string", "x-bimcraft": {"kind": "library:type:wall"}},
-    "ids":   {"type": "array",  "x-bimcraft": {"kind": "selection"}},
-    "path":  {"type": "string", "x-bimcraft": {"kind": "path"}}
+    "level": {"type": "string", "x-tracer": {"kind": "level"}},
+    "width": {"type": "number", "x-tracer": {"kind": "length"}},
+    "wall":  {"type": "string", "x-tracer": {"kind": "library:type:wall"}},
+    "ids":   {"type": "array",  "x-tracer": {"kind": "selection"}},
+    "path":  {"type": "string", "x-tracer": {"kind": "path"}}
   },
   "required": ["level"]
 }
@@ -433,7 +433,7 @@ Refresh — `refresh`; изменение виджета и каждый кад�
 
 ## Как собрать плагин (SDK)
 
-Плагин — отдельный `cdylib` со своим `[workspace]`, чтобы не входить в воркспейс BIMCraft. В папке
+Плагин — отдельный `cdylib` со своим `[workspace]`, чтобы не входить в воркспейс Tracer BIM. В папке
 плагина его собирают и кладут рядом с `plugin.json`:
 
 ```sh
@@ -449,12 +449,12 @@ cp target/wasm32-unknown-unknown/release/<имя крейта>.wasm plugin.wasm
 crate-type = ["cdylib"]
 
 [dependencies]
-bimcraft-plugin-sdk = { path = "путь/к/клонированному/BIMCraft/crates/plugin-sdk" }
+tracer-plugin-sdk = { path = "путь/к/клонированному/Tracer BIM/crates/plugin-sdk" }
 serde_json = "1"
 ```
 
 ```rust
-use bimcraft_plugin_sdk::{Value, execute, info_log};
+use tracer_plugin_sdk::{Value, execute, info_log};
 
 fn summary(_: &Value) -> Result<Value, String> {
     let rooms = execute("elements", &serde_json::json!({"category": "room"}))?;
@@ -462,10 +462,10 @@ fn summary(_: &Value) -> Result<Value, String> {
     Ok(serde_json::json!({"rooms": rooms["count"]}))
 }
 
-bimcraft_plugin_sdk::export! { "summary" => summary }
+tracer_plugin_sdk::export! { "summary" => summary }
 ```
 
-`export!` объявляет функции, экспортирует `bimcraft_run`, `bimcraft_alloc` и `bimcraft_free`. В
+`export!` объявляет функции, экспортирует `tracer_run`, `tracer_alloc` и `tracer_free`. В
 `crates/plugin-sdk` есть единственный `unsafe` воркспейса: чтение указателей линейной памяти на границе
 ABI гостя; в хосте, ядре и интерфейсе `unsafe` нет.
 
@@ -479,10 +479,10 @@ ABI гостя; в хосте, ядре и интерфейсе `unsafe` нет.
 
 На машине разработки (Linux x86-64, release):
 
-- release-бинарь `bimcraft-cli` — 33 121 456 байт; из них на символы `wasmi`/`wasmparser` приходится
+- release-бинарь `tracer-cli` — 33 121 456 байт; из них на символы `wasmi`/`wasmparser` приходится
   1 177 673 байта (≈1,15 МБ) — это и есть прирост от интерпретатора.
 - модуль плагина — около 80 КБ (сборка `opt-level = "s"`, `lto`, `strip`).
-- старт `bimcraft-cli commands` на 200 прогонах: 1,37 с без плагинов и 1,91 с одним плагином из 82 КБ,
+- старт `tracer-cli commands` на 200 прогонах: 1,37 с без плагинов и 1,91 с одним плагином из 82 КБ,
   то есть около 2,7 мс на чтение, проверку и компиляцию одного плагина (кэш файлов прогрет).
 
 Интерпретатор — `wasmi` 2.0.0 (MIT OR Apache-2.0), чистый Rust; зависимость не тянет C и системных

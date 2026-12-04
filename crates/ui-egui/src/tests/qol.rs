@@ -4,7 +4,7 @@ use super::*;
 use egui::accesskit::Role;
 
 /// Two rooms' worth of wall to measure across: `BOX`'s corners are at z 0 and 3000.
-fn three_d(script: &str) -> Harness<'static, BimApp> {
+fn three_d(script: &str) -> Harness<'static, TracerApp> {
     let mut h = app(script);
     press(&mut h, "Default 3D View");
     h
@@ -95,7 +95,7 @@ fn the_measure_tool_in_3d_reads_between_two_corners_at_different_heights_whateve
     click_at(&mut h, to);
     let chain = h.state().orbit.chain.clone();
     assert_eq!(chain.len(), 2, "{chain:?}");
-    let long = bimcraft_core::dims3d::reading(chain[0], chain[1]).0;
+    let long = tracer_core::dims3d::reading(chain[0], chain[1]).0;
     assert!((long - 8200.0f64.hypot(3000.0)).abs() < 1.0, "{long} along {chain:?}");
     // Esc takes the chain away, then the tool; the camera stayed.
     key(&mut h, Key::Escape);
@@ -116,7 +116,7 @@ fn a_measured_chain_round_a_wall_s_face_closes_on_its_first_point_and_reads_its_
         click_at(&mut h, at);
     }
     assert_eq!(h.state().orbit.chain_done, Some(true), "closed: {:?}", h.state().orbit.chain);
-    let (total, area) = bimcraft_core::dims3d::chain_reading(&h.state().orbit.chain, true);
+    let (total, area) = tracer_core::dims3d::chain_reading(&h.state().orbit.chain, true);
     assert!((total - 2.0 * (8200.0 + 3000.0)).abs() < 2.0, "{total}");
     assert!((area.unwrap_or_default() - 8200.0 * 3000.0).abs() < 8200.0 * 3000.0 * 1e-3, "{area:?}");
     // The next click begins another chain.
@@ -136,7 +136,7 @@ fn over_nothing_the_measure_tool_says_what_it_needs() {
     assert!(h.state().status.error, "{}", h.state().status.text);
 }
 
-fn all(h: &Harness<BimApp>, category: &str) -> Vec<Id> {
+fn all(h: &Harness<TracerApp>, category: &str) -> Vec<Id> {
     let m = &h.state().session.model;
     m.elements.iter().filter(|(_, e)| e.category() == category).map(|(id, _)| *id).collect()
 }
@@ -147,14 +147,14 @@ wall {"points": [[0, 0], [8000, 0]], "level": "Level 1", "top_level": "Upper"}
 column {"at": [4000, 3000], "level": "Level 1", "top_level": "Upper"}
 roof {"boundary": [[-500, -500], [8500, -500], [8500, 6500], [-500, 6500]], "level": "Upper", "slope": 20}"#;
 
-fn handle_of(h: &Harness<BimApp>, id: Id, which: bimcraft_core::handles::Handle) -> Pos2 {
-    let (_, q) = bimcraft_core::handles::of(&h.state().session.model, id).into_iter().find(|(k, _)| *k == which).expect("that handle");
+fn handle_of(h: &Harness<TracerApp>, id: Id, which: tracer_core::handles::Handle) -> Pos2 {
+    let (_, q) = tracer_core::handles::of(&h.state().session.model, id).into_iter().find(|(k, _)| *k == which).expect("that handle");
     h.state().screen3(q)
 }
 
 #[test]
 fn in_3d_a_wall_s_top_arrow_and_end_grip_drag_without_turning_the_view_or_losing_the_selection() {
-    use bimcraft_core::handles::Handle;
+    use tracer_core::handles::Handle;
     let mut h = three_d(STOREY);
     let wall = all(&h, "wall")[0];
     h.state_mut().selection = vec![wall];
@@ -180,7 +180,7 @@ fn in_3d_a_wall_s_top_arrow_and_end_grip_drag_without_turning_the_view_or_losing
 
 #[test]
 fn in_3d_attach_top_takes_the_roof_clicked_for_a_wall_and_for_a_column_which_loses_its_arrow() {
-    use bimcraft_core::handles::Handle;
+    use tracer_core::handles::Handle;
     for category in ["wall", "column"] {
         let mut h = three_d(STOREY);
         let id = all(&h, category)[0];
@@ -204,7 +204,7 @@ fn in_3d_attach_top_takes_the_roof_clicked_for_a_wall_and_for_a_column_which_los
         let v = element_json(&h.state().session.model, id);
         assert!(!v["attach_top"].is_null(), "{category}: {v}");
         assert_eq!(h.state().tool, Tool::Modify);
-        let kinds: Vec<Handle> = bimcraft_core::handles::of(&h.state().session.model, id).into_iter().map(|x| x.0).collect();
+        let kinds: Vec<Handle> = tracer_core::handles::of(&h.state().session.model, id).into_iter().map(|x| x.0).collect();
         assert!(!kinds.contains(&Handle::Top), "{category}: {kinds:?}");
         if h.query_by_label("Detach Top/Base").is_none() {
             press(&mut h, if category == "wall" { "Modify Wall ▾" } else { "Modify Column ▾" });
@@ -217,12 +217,13 @@ fn in_3d_attach_top_takes_the_roof_clicked_for_a_wall_and_for_a_column_which_los
 
 #[test]
 fn in_3d_a_column_s_top_arrow_and_place_drag_as_a_wall_s_do() {
-    use bimcraft_core::handles::Handle;
+    use tracer_core::handles::Handle;
     let mut h = three_d(STOREY);
     let column = all(&h, "column")[0];
     h.state_mut().selection = vec![column];
     h.run();
-    let span = |h: &Harness<BimApp>| h.state().session.model.elements.get(column).map(|e| h.state().session.model.column_span(e)).unwrap();
+    let span =
+        |h: &Harness<TracerApp>| h.state().session.model.elements.get(column).map(|e| h.state().session.model.column_span(e)).unwrap();
     let top = handle_of(&h, column, Handle::Top);
     drag_screen(&mut h, top, top + vec2(0.0, -40.0), PointerButton::Primary);
     assert!(span(&h).1 > 3000.0, "raised: {:?} ({})", span(&h), h.state().status.text);

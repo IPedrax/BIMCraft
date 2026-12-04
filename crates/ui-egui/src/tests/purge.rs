@@ -6,21 +6,21 @@ use egui_kittest::kittest::NodeT;
 const FIND: &str = "Search the Project Browser";
 
 /// The first entry named `label` in the Project Browser: a button left of the views' tabs (Properties names types in labels).
-fn in_browser<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
+fn in_browser<'a>(h: &'a Harness<TracerApp>, label: &'a str) -> egui_kittest::Node<'a> {
     let entries = h.get_all_by_label(label).filter(|n| n.rect().center().x < 290.0 && n.accesskit_node().role() == Role::Button);
     entries.min_by(|a, b| a.rect().center().y.total_cmp(&b.rect().center().y)).unwrap()
 }
 
 /// The wall type `label` in the browser: Floors list a type of the same name and come before Walls, so it is the entry just
 /// under the Walls header.
-fn wall_type<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
+fn wall_type<'a>(h: &'a Harness<TracerApp>, label: &'a str) -> egui_kittest::Node<'a> {
     let walls = in_browser(h, "Walls").rect().center().y;
     let entries = h.get_all_by_label(label);
     let under = entries.filter(|n| n.rect().center().x < 290.0 && n.accesskit_node().role() == Role::Button && n.rect().center().y > walls);
     under.min_by(|a, b| a.rect().center().y.total_cmp(&b.rect().center().y)).unwrap()
 }
 
-fn with_spare_types() -> Harness<'static, BimApp> {
+fn with_spare_types() -> Harness<'static, TracerApp> {
     app(&format!(
         "{BOX}\ntype {{\"category\": \"wall\", \"name\": \"Spare 100\", \"thickness\": 100}}\n\
          type {{\"category\": \"window\", \"name\": \"Round 600\", \"width\": 600, \"height\": 600}}"
@@ -28,7 +28,7 @@ fn with_spare_types() -> Harness<'static, BimApp> {
 }
 
 /// The dialog's button that purges, named by how many it takes out (`Purge 12`).
-fn purge_button<'a>(h: &'a Harness<BimApp>) -> Option<egui_kittest::Node<'a>> {
+fn purge_button<'a>(h: &'a Harness<TracerApp>) -> Option<egui_kittest::Node<'a>> {
     h.get_all_by_role(Role::Button).find(|n| {
         n.accesskit_node()
             .label()
@@ -41,7 +41,7 @@ fn purge_unused_lists_what_the_checked_kinds_would_take_out_and_takes_it_out_in_
     let mut h = with_spare_types();
     press(&mut h, "Manage");
     press(&mut h, "Purge Unused");
-    let listed = |h: &Harness<BimApp>| h.state().purge_dialog.as_ref().map_or(0, |d| d.listed.len());
+    let listed = |h: &Harness<TracerApp>| h.state().purge_dialog.as_ref().map_or(0, |d| d.listed.len());
     let (types, steps) = (h.state().session.model.types.wall.len(), h.state().session.history().len());
     assert!(listed(&h) > 0 && h.state().purge_dialog.as_ref().is_some_and(|d| d.kinds[..2] == [true, true]));
     // Unchecking Types and Families takes everything off the list; a kind of its own puts some back.
@@ -118,5 +118,5 @@ fn the_browsers_families_list_grids_and_a_right_click_deletes_an_unused_axis_typ
     h.run();
     press(&mut h, "Delete");
     assert!(!h.state().session.model.grid_types.contains_key("Spare Axis"));
-    assert!(h.state().session.model.library.id(&bimcraft_core::library::Kind::GridType, "Spare Axis").is_none());
+    assert!(h.state().session.model.library.id(&tracer_core::library::Kind::GridType, "Spare Axis").is_none());
 }

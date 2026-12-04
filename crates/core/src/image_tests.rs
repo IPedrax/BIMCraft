@@ -15,7 +15,7 @@ fn run(s: &mut Session, id: &str, p: Value) -> Value {
 
 /// A folder of this test's own, empty.
 fn dir(test: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bimcraft-image-{}-{test}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-image-{}-{test}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -66,7 +66,7 @@ fn an_image_is_drawn_in_its_levels_plan_where_it_stands_at_its_width() {
     run(&mut s, "move", json!({"ids": [id], "by": [10_000, 0]}));
     assert_eq!(colour_at(&s, P2(-1000.0, 0.0)), Rgb(255, 255, 255));
     // Saved and opened again, it is there with its picture.
-    let file = dir.join("p.bimc").to_string_lossy().into_owned();
+    let file = dir.join("p.tracer").to_string_lossy().into_owned();
     run(&mut s, "save", json!({"path": file}));
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": file}));
@@ -185,8 +185,8 @@ fn a_jpeg_is_kept_as_the_jpeg_it_came_in_as() {
     let picture = &s.model.images[v["picture"].as_str().unwrap()];
     assert!(picture.is_jpeg());
     assert_eq!(picture.file(), &out[..], "byte for byte");
-    // Through a .bima and back, still the same JPEG.
-    let bima = dir.join("a.bima").to_string_lossy().into_owned();
+    // Through a .tracera and back, still the same JPEG.
+    let bima = dir.join("a.tracera").to_string_lossy().into_owned();
     run(&mut s, "export_assets", json!({"path": bima, "pictures": true}));
     let mut t = Session::new();
     run(&mut t, "import_assets", json!({"path": bima}));
@@ -224,7 +224,7 @@ fn a_pdf_is_drawn_as_its_lines_not_a_picture_and_its_pages_are_listed() {
     assert!(lines > 4, "{lines} lines");
     assert!(!d.prims.iter().any(|p| matches!(p, render::Prim::Image { .. })), "no picture of it");
     // Saved and opened, it is still drawn as lines.
-    let path = dir.join("p.bimc").to_string_lossy().into_owned();
+    let path = dir.join("p.tracer").to_string_lossy().into_owned();
     run(&mut s, "save", json!({"path": path}));
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path}));

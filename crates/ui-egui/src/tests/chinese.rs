@@ -5,7 +5,7 @@ use crate::lang::{self, Lang, Script};
 use crate::settings::language_in;
 
 fn settings_file(name: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("bimcraft-ui-chinese-{}-{name}", std::process::id())).join("settings.json")
+    std::env::temp_dir().join(format!("tracer-ui-chinese-{}-{name}", std::process::id())).join("settings.json")
 }
 
 #[test]
@@ -108,16 +108,16 @@ fn the_language_list_offers_chinese_and_picking_it_puts_the_window_in_it() {
 
 /// A window that looks for its fonts in `find` from its first frame on: the lookup is the window's, once, and the harness's
 /// first frame is in the build, so the finder goes in the app before it.
-fn app_of(find: lang::FontFinder) -> Harness<'static, BimApp> {
+fn app_of(find: lang::FontFinder) -> Harness<'static, TracerApp> {
     let mut s = Session::new();
     s.script(BOX).unwrap();
-    let mut app = BimApp::new(s);
+    let mut app = TracerApp::new(s);
     app.font_finder = find;
     let mut h = Harness::builder()
         .with_size([1280.0, 800.0])
         .with_max_steps(32)
         .with_step_dt(0.25)
-        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+        .build_ui_state(|ui, app: &mut TracerApp| app.show(ui), app);
     h.run();
     h
 }

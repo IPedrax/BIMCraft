@@ -3,16 +3,16 @@
 //! Style menu, in both looks of the window; OK and Apply run `graphic_display_options` on the view the 3D tab shows, which both
 //! painters (the processor's and the card's) draw as it says.
 
-use bimcraft_core::graphics::VisualStyle;
-use bimcraft_core::model::Element;
-use bimcraft_core::view3d::{DisplayOptions, MAX_SILHOUETTE};
 use egui::{Align, Checkbox, ComboBox, Context, Id as UiId, Layout, RichText};
 use serde_json::json;
+use tracer_core::graphics::VisualStyle;
+use tracer_core::model::Element;
+use tracer_core::view3d::{DisplayOptions, MAX_SILHOUETTE};
 
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
-use crate::{BimApp, Sheet, Status};
+use crate::{Sheet, Status, TracerApp};
 
 /// The options as the dialog has them, until OK, Apply or Cancel; and why the last Apply was refused.
 pub(crate) struct DisplayDialog {
@@ -25,7 +25,7 @@ fn width(px: u32) -> String {
     if px == 0 { t("<None>").to_string() } else { tf("{} px", &[&px.to_string()]) }
 }
 
-impl BimApp {
+impl TracerApp {
     /// The options of the 3D view the 3D tab shows: the default's until something sets them.
     pub(crate) fn display_now(&self) -> DisplayOptions {
         let m = &self.session.model;

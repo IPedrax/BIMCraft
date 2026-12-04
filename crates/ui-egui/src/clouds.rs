@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use egui::{Align, Button, Context, Grid, Id as UiId, Layout, RichText, TextEdit};
 use serde_json::json;
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{t, tf};
 use crate::properties::number;
 use crate::style::pal;
@@ -32,7 +32,7 @@ pub(crate) struct CloudBox {
     error: Option<String>,
 }
 
-impl BimApp {
+impl TracerApp {
     /// Insert > Point Cloud: the files the user picks, then the box for them.
     pub(crate) fn point_cloud_dialog(&mut self, ctx: &Context) {
         let formats = ["pts", "xyz", "txt", "ply", "las", "laz", "e57", "rcp", "rcs"];

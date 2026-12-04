@@ -34,8 +34,8 @@ use crate::sketch::SketchLine;
 use crate::view3d::P3;
 
 /// What a family's clipboard text says it is: not a project's ([`crate::clipboard::KIND`]).
-pub const KIND: &str = "bimcraft family clipboard";
-/// The text's own format: one a newer BIMCraft wrote with a larger number is refused.
+pub const KIND: &str = "tracer family clipboard";
+/// The text's own format: one a newer Tracer BIM wrote with a larger number is refused.
 pub const VERSION: u32 = 1;
 
 /// Where a family's clipboard text was copied: the family's name, and the copy's own GUID, by which the window that made it
@@ -60,7 +60,7 @@ pub fn text(source: &Source, copied: Copied) -> Result<String, String> {
     let failed = |e: serde_json::Error| format!("the clipboard couldn't be written: {e}");
     let head = serde_json::to_string(source).map_err(failed)?;
     let body = serde_json::to_string(&copied).map_err(failed)?;
-    Ok(format!("{{\"bimcraft\":\"{KIND}\",\"version\":{VERSION},\"source\":{head},\"copied\":{body}}}"))
+    Ok(format!("{{\"tracer\":\"{KIND}\",\"version\":{VERSION},\"source\":{head},\"copied\":{body}}}"))
 }
 
 /// Whether `text` looks like a family's clipboard, without reading it.
@@ -70,7 +70,7 @@ pub fn is_family_clipboard(text: &str) -> bool {
 
 #[derive(Deserialize)]
 struct Raw<'a> {
-    bimcraft: String,
+    tracer: String,
     version: u32,
     source: Source,
     #[serde(borrow, rename = "copied")]
@@ -84,11 +84,11 @@ pub fn source(text: &str) -> Result<Source, String> {
         return Err(format!("the clipboard is too large ({} bytes; a paste takes one under {max})", text.len()));
     }
     let raw: Raw = serde_json::from_str(text).map_err(|e| format!("the clipboard holds no family's elements ({e})"))?;
-    if raw.bimcraft != KIND {
+    if raw.tracer != KIND {
         return Err("the clipboard holds no family's elements".into());
     }
     if raw.version > VERSION {
-        return Err(format!("the clipboard was written by a newer BIMCraft (clipboard version {}); update to paste it", raw.version));
+        return Err(format!("the clipboard was written by a newer Tracer BIM (clipboard version {}); update to paste it", raw.version));
     }
     Ok(raw.source)
 }

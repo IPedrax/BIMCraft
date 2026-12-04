@@ -1,6 +1,6 @@
 # Coordinates: research
 
-What Revit does with coordinates, what its users complain about, where BIMCraft stands, and where we can do better.
+What Revit does with coordinates, what its users complain about, where Tracer BIM stands, and where we can do better.
 This write-up comes before the code. Its proposal is for the owner to decide on (see "Open questions" at the end).
 
 ## How Revit does it
@@ -112,7 +112,7 @@ From Autodesk's forums, the Revit IFC GitHub issues, and consultancy and blog po
 11. **Workshared friction.** Changing coordinates borrows the Shared Site element (Project Information), which blocks
     or is blocked by other users.
 
-## Where BIMCraft stands (main at 5a283703)
+## Where Tracer BIM stands (main at 5a283703)
 
 - Millimetres; x east, y north, z up. There is one origin, the file's, and nothing else: no base point, survey point,
   north, shared system or location.

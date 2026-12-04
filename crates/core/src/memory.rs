@@ -19,7 +19,7 @@ use serde_json::Value;
 /// tower (184 MB of file, 1.49 GB at the peak).
 pub const PROJECT: u64 = 8;
 /// About how many times its size an IFC file takes while it is read: 12 to 14 measured on Revit-like, meshed and
-/// BIMCraft-written files of 17 to 81 MB.
+/// Tracer BIM-written files of 17 to 81 MB.
 pub const IFC: u64 = 14;
 /// What a read leaves free for the rest of the machine, at least: a tenth of what's free when that's more.
 const MARGIN: u64 = 256 << 20;

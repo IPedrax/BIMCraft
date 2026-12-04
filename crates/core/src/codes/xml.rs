@@ -130,7 +130,7 @@ fn value_of(t: &str) -> Value {
     }
 }
 
-/// The rules a section of discipline `d` may have, where BIMCraft knows them: the keys of the library's own section.
+/// The rules a section of discipline `d` may have, where Tracer BIM knows them: the keys of the library's own section.
 /// None for a section of rules for reference, which takes any.
 fn known(d: Discipline, section: &str) -> Option<Vec<String>> {
     let def = section_def(d, section)?;

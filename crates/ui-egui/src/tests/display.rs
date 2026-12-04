@@ -2,19 +2,19 @@
 //! control bar's Visual Style menu open, alike in both looks of the window.
 
 use super::*;
-use bimcraft_core::graphics::Look;
-use bimcraft_core::view3d::DisplayOptions;
+use tracer_core::graphics::Look;
+use tracer_core::view3d::DisplayOptions;
 
-fn options(h: &Harness<BimApp>) -> DisplayOptions {
+fn options(h: &Harness<TracerApp>) -> DisplayOptions {
     Look::of_3d(&h.state().session.model).display()
 }
 
-fn open(h: &Harness<BimApp>) -> bool {
+fn open(h: &Harness<TracerApp>) -> bool {
     h.state().display_dialog.is_some()
 }
 
 /// The dialog's own button `label`: of those so named (Properties has an Apply too), the one under its title nearest across.
-fn button_of_dialog(h: &mut Harness<BimApp>, label: &str) {
+fn button_of_dialog(h: &mut Harness<TracerApp>, label: &str) {
     let title = h.get_by_label("Graphic Display Options").rect().center();
     let off = |r: egui::Rect| (r.center().x - title.x).abs();
     let at = h.get_all_by_label(label).map(|n| n.rect()).filter(|r| r.top() > title.y).min_by(|a, b| off(*a).total_cmp(&off(*b)));
@@ -24,7 +24,7 @@ fn button_of_dialog(h: &mut Harness<BimApp>, label: &str) {
 #[test]
 fn graphic_display_options_open_by_gd_and_from_the_visual_style_menu_in_both_looks_and_set_the_3d_views() {
     for rev in [false, true] {
-        let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
+        let mut h = if rev { app(BOX) } else { tracer(BOX) };
         // A plan has none to set, and says so.
         shortcut(&mut h, "GD");
         assert!(!open(&h) && h.state().status.error, "rev {rev}");
@@ -69,7 +69,7 @@ fn graphic_display_options_open_by_gd_and_from_the_visual_style_menu_in_both_loo
 #[test]
 fn hidden_line_draws_its_edges_whatever_the_view_says_so_show_edges_is_greyed_out() {
     for rev in [false, true] {
-        let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
+        let mut h = if rev { app(BOX) } else { tracer(BOX) };
         shortcut(&mut h, "3D");
         shortcut(&mut h, "HL");
         shortcut(&mut h, "GD");

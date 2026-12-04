@@ -12,9 +12,9 @@ use crate::icons::Icon;
 use crate::properties::group_header;
 use crate::ribbon;
 use crate::{big_button, icon_button, tab_button};
-use bimcraft_core::adaptive::{Definition, Evaluated, Plane, PointType, WorkPlane};
-use bimcraft_core::units::Units;
 use egui::{Align2, Event, FontId, Frame, Margin, UiBuilder};
+use tracer_core::adaptive::{Definition, Evaluated, Plane, PointType, WorkPlane};
+use tracer_core::units::Units;
 
 /// What the family document keeps of its own: its history.
 #[derive(Default)]
@@ -66,12 +66,12 @@ pub(super) struct Draft {
     /// Its reference lines: drawn, pivoted and deleted in its plans and elevations.
     lines: Vec<RefLine>,
     /// Its dimensions: drawn, labelled and locked in its plans and elevations.
-    dimensions: Vec<bimcraft_core::family::FamilyDimension>,
+    dimensions: Vec<tracer_core::family::FamilyDimension>,
     /// Its options: Family Category and Parameters' table, Properties' Other group.
     options: super::options::OptionsText,
     /// Its nested families and their instances (T6a).
-    nested: Vec<bimcraft_core::family::NestedFamily>,
-    nested_instances: Vec<bimcraft_core::family::NestedInstance>,
+    nested: Vec<tracer_core::family::NestedFamily>,
+    nested_instances: Vec<tracer_core::family::NestedInstance>,
 }
 
 impl Draft {
@@ -145,7 +145,7 @@ impl Draft {
 /// Where what was at place `i` of `before` is in `after`, a step of the document's history between them: by its GUID, or,
 /// with none yet (made since the family was last loaded), at its place while the step left it there as it was. None where
 /// it is gone, or can't be told from another.
-fn followed<T: PartialEq>(before: &[T], after: &[T], i: usize, guid: impl Fn(&T) -> bimcraft_core::ids::Guid) -> Option<usize> {
+fn followed<T: PartialEq>(before: &[T], after: &[T], i: usize, guid: impl Fn(&T) -> tracer_core::ids::Guid) -> Option<usize> {
     let was = before.get(i)?;
     let g = guid(was);
     if g.is_nil() { (after.get(i) == Some(was)).then_some(i) } else { after.iter().position(|x| guid(x) == g) }
@@ -294,7 +294,7 @@ pub(super) fn dimension_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
         let tip =
             msg!("Aligned Dimension (DI): pick parallel reference planes, extrusion ends or lines of forms, then click where it goes");
         let on = ed.views.dimensioning.is_some();
-        let aligned = ed.views.dim_kind == bimcraft_core::family::DimKind::Aligned;
+        let aligned = ed.views.dim_kind == tracer_core::family::DimKind::Aligned;
         if ui
             .add_enabled_ui(usable, |ui| big_button(ui, Icon::Dimension, msg!("Aligned Dimension"), on && aligned, tip))
             .inner
@@ -307,7 +307,7 @@ pub(super) fn dimension_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
         //.
         for (kind, icon, label, tip) in [
             (
-                bimcraft_core::family::DimKind::Angular,
+                tracer_core::family::DimKind::Angular,
                 Icon::Angular,
                 msg!("Angular"),
                 msg!(
@@ -315,13 +315,13 @@ pub(super) fn dimension_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
                 ),
             ),
             (
-                bimcraft_core::family::DimKind::Radial,
+                tracer_core::family::DimKind::Radial,
                 Icon::Radial,
                 msg!("Radial"),
                 msg!("Radial Dimension: pick a circle or an arc of a form's sketch, then click where it goes"),
             ),
             (
-                bimcraft_core::family::DimKind::Diameter,
+                tracer_core::family::DimKind::Diameter,
                 Icon::Diameter,
                 msg!("Diameter"),
                 msg!("Diameter Dimension: pick a circle or an arc of a form's sketch, then click where it goes"),
@@ -337,15 +337,15 @@ pub(super) fn dimension_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
 }
 
 /// What the status bar asks for while a dimension tool of `kind` is on, in sketch mode or not.
-fn dimension_prompt(kind: bimcraft_core::family::DimKind) -> &'static str {
+fn dimension_prompt(kind: tracer_core::family::DimKind) -> &'static str {
     match kind {
-        bimcraft_core::family::DimKind::Angular => {
+        tracer_core::family::DimKind::Angular => {
             msg!("Click lines that cross (reference lines, reference planes, lines of forms), then click where the dimension goes.")
         }
-        bimcraft_core::family::DimKind::Radial | bimcraft_core::family::DimKind::Diameter => {
+        tracer_core::family::DimKind::Radial | tracer_core::family::DimKind::Diameter => {
             msg!("Click a circle or an arc, then click where the dimension goes.")
         }
-        bimcraft_core::family::DimKind::Aligned => {
+        tracer_core::family::DimKind::Aligned => {
             msg!("Click parallel reference planes, extrusion ends or lines of forms, then click where the dimension goes.")
         }
     }
@@ -428,7 +428,7 @@ fn context(ed: &FamilyEditor) -> Option<&'static str> {
 /// A selected form's contextual tab, named for its kind as Revit's (Modify | Extrusion, Modify | Void Blend); a mesh from a
 /// file, Modify | Form.
 fn form_context(ed: &FamilyEditor, i: usize) -> &'static str {
-    use bimcraft_core::family::forms::FormKind;
+    use tracer_core::family::forms::FormKind;
     let Some(f) = ed.forms.get(i).filter(|f| !f.mesh()).and_then(|f| f.form().ok()) else { return msg!("Modify | Form") };
     match (f.kind(), f.void) {
         (FormKind::Extrusion, false) => msg!("Modify | Extrusion"),
@@ -447,7 +447,7 @@ fn form_context(ed: &FamilyEditor, i: usize) -> &'static str {
 /// What a family document's view tab and title call its view.
 pub(crate) const VIEW: &str = "{3D}";
 
-impl BimApp {
+impl TracerApp {
     /// Whether a family document has the window: a family open in the Family Editor.
     pub(crate) fn family_doc(&self) -> bool {
         self.active_family().is_some()
@@ -520,7 +520,7 @@ impl BimApp {
 
     /// The panels of the family document's active tab, as Revit's family editor lays them out: Create (drawing), Insert, View,
     /// Manage, Modify (editing what is selected), and the contextual tab, Modify's panels with the selection's own. A tool
-    /// BIMCraft does not have yet shows where Revit has it, greyed.
+    /// Tracer BIM does not have yet shows where Revit has it, greyed.
     fn family_panels(&mut self, ui: &mut Ui, ed: &mut FamilyEditor) {
         let values = ed.values();
         let (points, lines) = match ed.adaptive.as_ref() {
@@ -544,11 +544,11 @@ impl BimApp {
                 draw_panel(ui, ed);
                 work_plane_panel(ui, ed);
             }
-            // A family that isn't adaptive is made of forms drawn in sketches, which BIMCraft doesn't have yet: its forms are
+            // A family that isn't adaptive is made of forms drawn in sketches, which Tracer BIM doesn't have yet: its forms are
             // added and edited in Properties.
             DocTab::Create => ribbon::panel(ui, msg!("Forms"), |ui| {
                 // Extrusion and Revolve sketch on the work plane (F5); Blend, Sweep and Swept Blend too (F6).
-                use bimcraft_core::family::forms::FormKind;
+                use tracer_core::family::forms::FormKind;
                 let tip = msg!("Extrusion: sketch a profile on the work plane, extruded along its normal");
                 if big_button(ui, Icon::CreateForm, msg!("Extrusion"), false, tip).clicked() {
                     ed.create_form(FormKind::Extrusion, false);
@@ -592,7 +592,7 @@ impl BimApp {
         }
         match tab {
             DocTab::Create => {
-                // Model and Datum make room first in a narrow window: their last tools are greyed, not in BIMCraft yet.
+                // Model and Datum make room first in a narrow window: their last tools are greyed, not in Tracer BIM yet.
                 ribbon::yielding(ui, msg!("Model"), |ui| {
                     // A family loaded into this one placed (T6a): in a plan or an elevation, on the view's work plane.
                     let tip =
@@ -712,7 +712,7 @@ impl BimApp {
                     let asked = self.open_units;
                     let opened = ribbon::choices(ui, &r, asked, |ui| {
                         ui.label(RichText::new(t(super::PROJECT_NOTE_UNITS)).small().color(pal().muted));
-                        for u in bimcraft_core::units::Units::ALL {
+                        for u in tracer_core::units::Units::ALL {
                             if ui.selectable_label(u == now, t(u.label())).clicked() {
                                 self.run("units", json!({"length": u.name()}));
                             }
@@ -734,11 +734,11 @@ impl BimApp {
                             "Make Family Adaptive: its points are placed where each instance is clicked, as Revit's Generic Model Adaptive"
                         );
                         if big_button(ui, Icon::MakeAdaptive, msg!("Make Family Adaptive"), false, tip).clicked() {
-                            ed.adaptive = Some(bimcraft_core::adaptive::Definition::default());
+                            ed.adaptive = Some(tracer_core::adaptive::Definition::default());
                         }
                         let tip = msg!("Four-Point Panel: the family made adaptive, as a panel on four placement points");
                         if big_button(ui, Icon::MakeAdaptive, msg!("Four-Point Panel"), false, tip).clicked() {
-                            ed.adaptive = Some(bimcraft_core::adaptive::four_point_panel());
+                            ed.adaptive = Some(tracer_core::adaptive::four_point_panel());
                         }
                     });
                 }
@@ -980,7 +980,7 @@ impl BimApp {
         });
     }
 
-    /// BIMCraft's own Test Placement panel: replaying the instance the family was opened from, capturing the project's
+    /// Tracer BIM's own Test Placement panel: replaying the instance the family was opened from, capturing the project's
     /// selection, giving the test placement to an instance or placing a new one.
     fn test_placement_panel(&mut self, ui: &mut Ui, ed: &mut FamilyEditor) {
         let sources = !self.capture_sources().is_empty();
@@ -1139,7 +1139,7 @@ impl BimApp {
         }
         // A connector selected (#269): its own rows, as Revit's Connector Element shows them.
         if let Some(i) = ed.selected_connector() {
-            let icon = if ed.connectors[i].kind() == bimcraft_core::family::ConnectorKind::Pipe { Icon::Pipe } else { Icon::Device };
+            let icon = if ed.connectors[i].kind() == tracer_core::family::ConnectorKind::Pipe { Icon::Pipe } else { Icon::Device };
             selector(ui, icon, t(super::connectors::kind_name(ed.connectors[i].kind())));
             ui.add_space(6.0);
             super::connectors::connector_properties(&mut ed, ui, i);
@@ -1187,7 +1187,7 @@ impl BimApp {
             let mut delete = Vec::new();
             for id in &selected {
                 ui.push_id(id, |ui| {
-                    let planes = bimcraft_core::family::Planes { planes: &ed.planes, lines: &ed.lines };
+                    let planes = tracer_core::family::Planes { planes: &ed.planes, lines: &ed.lines };
                     if let Some(a) = crate::adaptive_editor::point_properties(ui, d, planes, id, &values, &params) {
                         ed.associating = Some(a);
                     }
@@ -1271,7 +1271,7 @@ impl BimApp {
         ScrollArea::vertical().id_salt("family-browser").auto_shrink([false, false]).show(ui, |ui| {
             Frame::new().inner_margin(8.0).show(ui, |ui| {
                 egui::CollapsingHeader::new(t("Views (all)")).id_salt("family-views").default_open(true).show(ui, |ui| {
-                    use bimcraft_core::family::views::{Side, Which};
+                    use tracer_core::family::views::{Side, Which};
                     let elevations: Vec<(Option<Which>, &str)> = Side::ALL.iter().map(|s| (Some(Which::Elevation(*s)), s.name())).collect();
                     type Entries<'a> = Vec<(Option<Which>, &'a str)>;
                     let groups: [(&str, Entries); 4] = [
@@ -1407,7 +1407,7 @@ impl BimApp {
             }
         } else if let Some(d) = ed.adaptive.as_mut() {
             ui.scope_builder(UiBuilder::new().max_rect(pane), |ui| {
-                let planes = bimcraft_core::family::Planes { planes: &ed.planes, lines: &ed.lines };
+                let planes = tracer_core::family::Planes { planes: &ed.planes, lines: &ed.lines };
                 adaptive_view::show(ui, d, planes, &mut ed.modeller, &values, pane.size(), &hidden);
             });
             // What a tool in the view could not do, in the status bar.
@@ -1440,7 +1440,7 @@ impl BimApp {
                     let tip = msg!("Detail Level: the forms and symbols each view of the family draws, as their Visibility Settings say");
                     let r = crate::footer::menu_button(ui, "Detail Level", now.name(), tip, None);
                     egui::Popup::menu(&r).show(|ui| {
-                        for d in bimcraft_core::graphics::Detail::ALL {
+                        for d in tracer_core::graphics::Detail::ALL {
                             if ui.selectable_label(now == d, t(d.name())).clicked() {
                                 ed.views.detail = d;
                             }
@@ -1931,7 +1931,7 @@ impl BimApp {
             self.family_typed(ctx);
         }
         // Ctrl+C, Ctrl+X and Ctrl+V in a family that isn't adaptive: the window's Copy, Cut and Paste, taken as on a
-        // project's tab (`BimApp::clipboard_events`), for the family's clipboard.
+        // project's tab (`TracerApp::clipboard_events`), for the family's clipboard.
         // Not while a dialog of the window's has the keys, as on a project's tab.
         if !self.keys_taken(ctx) && self.active_family().is_some_and(|ed| ed.adaptive.is_none()) {
             self.clipboard_events(ctx);
@@ -2234,10 +2234,10 @@ const PICK: &str = msg!("Pick…");
 
 /// The work planes a family offers, as Placement Plane lists them: the family's planes (its datums, its named planes, its
 /// reference lines' faces: `Planes::listed`), then each point's three planes.
-pub(crate) fn work_planes(d: &bimcraft_core::adaptive::Definition, planes: bimcraft_core::family::Planes) -> Vec<(WorkPlane, String)> {
+pub(crate) fn work_planes(d: &tracer_core::adaptive::Definition, planes: tracer_core::family::Planes) -> Vec<(WorkPlane, String)> {
     let mut out: Vec<(WorkPlane, String)> =
         planes.listed().into_iter().map(|(r, label)| (WorkPlane::Plane(r), t(&label).to_string())).collect();
-    for n in d.nodes.iter().filter(|n| matches!(n.operation, bimcraft_core::adaptive::Operation::Point { .. })) {
+    for n in d.nodes.iter().filter(|n| matches!(n.operation, tracer_core::adaptive::Operation::Point { .. })) {
         for (plane, name) in [(Plane::Xy, "XY"), (Plane::Xz, "XZ"), (Plane::Yz, "YZ")] {
             let label = tf("{} : {} plane", &[if n.name.is_empty() { &n.id } else { &n.name }, name]);
             out.push((WorkPlane::Point { point: n.id.clone(), plane }, label));
@@ -2246,14 +2246,14 @@ pub(crate) fn work_planes(d: &bimcraft_core::adaptive::Definition, planes: bimcr
     out
 }
 
-/// A tool Revit's family editor has and BIMCraft does not yet: where Revit has it, greyed.
+/// A tool Revit's family editor has and Tracer BIM does not yet: where Revit has it, greyed.
 fn later(ui: &mut Ui, icon: Icon, label: &str) {
-    ui.add_enabled_ui(false, |ui| big_button(ui, icon, label, false, msg!("Not in BIMCraft yet")));
+    ui.add_enabled_ui(false, |ui| big_button(ui, icon, label, false, msg!("Not in Tracer BIM yet")));
 }
 
 /// Where a point of the family's axes shows on `pane`, the {3D} picture `size` pixels wide drawn through `cam` and stretched over
 /// it; none behind the eye.
-fn on_pane(cam: bimcraft_core::view3d::Camera, size: [u32; 2], pane: Rect) -> impl Fn([f64; 3]) -> Option<egui::Pos2> {
+fn on_pane(cam: tracer_core::view3d::Camera, size: [u32; 2], pane: Rect) -> impl Fn([f64; 3]) -> Option<egui::Pos2> {
     move |q| {
         let (x, y, _) = cam.project(q);
         let (sx, sy) = (pane.width() / size[0].max(1) as f32, pane.height() / size[1].max(1) as f32);
@@ -2279,7 +2279,7 @@ fn connectors_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
 
 /// The same, a small button.
 fn later_small(ui: &mut Ui, icon: Icon, label: &str) {
-    ui.add_enabled_ui(false, |ui| crate::small_button(ui, icon, label, false, msg!("Not in BIMCraft yet")));
+    ui.add_enabled_ui(false, |ui| crate::small_button(ui, icon, label, false, msg!("Not in Tracer BIM yet")));
 }
 
 /// Revit's Draw panel: what a line is (Model, Reference, Plane) over the gallery of what draws, Line and Point Element working.
@@ -2288,9 +2288,9 @@ fn draw_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
         crate::stacked(ui, |ui| {
             crate::stacked_button(ui, Icon::Line, msg!("Model"), true, msg!("Model: lines drawn are model lines"));
             ui.add_enabled_ui(false, |ui| {
-                crate::stacked_button(ui, Icon::PickLines, msg!("Reference"), false, msg!("Not in BIMCraft yet"))
+                crate::stacked_button(ui, Icon::PickLines, msg!("Reference"), false, msg!("Not in Tracer BIM yet"))
             });
-            ui.add_enabled_ui(false, |ui| crate::stacked_button(ui, Icon::Level, msg!("Plane"), false, msg!("Not in BIMCraft yet")));
+            ui.add_enabled_ui(false, |ui| crate::stacked_button(ui, Icon::Level, msg!("Plane"), false, msg!("Not in Tracer BIM yet")));
         });
         ui.vertical(|ui| {
             ui.horizontal(|ui| {
@@ -2333,7 +2333,7 @@ fn work_plane_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
             if crate::stacked_button(ui, Icon::Visibility, msg!("Show"), ed.modeller.show_work_plane, tip).clicked() {
                 ed.modeller.show_work_plane = !ed.modeller.show_work_plane;
             }
-            ui.add_enabled_ui(false, |ui| crate::stacked_button(ui, Icon::View3D, msg!("Viewer"), false, msg!("Not in BIMCraft yet")));
+            ui.add_enabled_ui(false, |ui| crate::stacked_button(ui, Icon::View3D, msg!("Viewer"), false, msg!("Not in Tracer BIM yet")));
         });
     });
 }
@@ -2416,7 +2416,7 @@ fn visibility_panel(ui: &mut Ui, ed: &mut FamilyEditor, target: super::visibilit
     });
 }
 
-impl BimApp {
+impl TracerApp {
     /// The family's {3D} in `pane`, drawn as the project's 3D view is (`orbit.rs`): its scene and mesh made on the document's own
     /// worker, its picture on the card or the processor, and turned, panned and zoomed by the hand, the wheel, the 3D mouse, the
     /// triad and the ViewCube. A click selects the form or the nested instance under it (the connectors' symbols first, which lie
@@ -2435,7 +2435,7 @@ impl BimApp {
         ed.stage_3d(&base);
         let p = ui.painter_at(pane);
         let Some(model) = ed.scene3d.as_ref().map(|s| Arc::clone(&s.model)) else {
-            p.rect_filled(pane, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
+            p.rect_filled(pane, 0.0, crate::canvas::color(tracer_core::render::PAPER));
             return;
         };
         // On the card, unless the project's 3D view floats beside it: the card's picture is one, which that view draws in the same
@@ -2464,7 +2464,7 @@ impl BimApp {
             .flatten()
             .and_then(|at| crate::orbit::Orbit::cube_click(&cam, pane, at))
         {
-            Some(crate::orbit::Cube::Look(azimuth, elevation)) => bimcraft_core::view3d::Camera { azimuth, elevation, ..cam },
+            Some(crate::orbit::Cube::Look(azimuth, elevation)) => tracer_core::view3d::Camera { azimuth, elevation, ..cam },
             Some(crate::orbit::Cube::Home) => {
                 ed.orbit.home(None);
                 cam
@@ -2532,7 +2532,7 @@ impl BimApp {
             }
             if response.double_clicked()
                 && let Some(p) = response.interact_pointer_pos()
-                && let Some(bimcraft_core::family::views::Part::Form(i)) = part_at(ed, p)
+                && let Some(tracer_core::family::views::Part::Form(i)) = part_at(ed, p)
             {
                 ed.select_form_at(i);
                 if let Err(e) = ed.edit_form_sketch(i) {

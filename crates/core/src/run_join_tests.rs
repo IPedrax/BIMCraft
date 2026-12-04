@@ -538,9 +538,9 @@ fn snaps_take_the_corners_of_a_runs_joined_outline() {
 
 /// The IFC4 file of the project, and the entities of one kind in it: `#n=NAME(...);`.
 fn ifc(s: &mut Session) -> String {
-    let path = std::env::temp_dir().join(format!("bimcraft-run-join-{}-{}.ifc", std::process::id(), s.model.uid));
+    let path = std::env::temp_dir().join(format!("tracer-run-join-{}-{}.ifc", std::process::id(), s.model.uid));
     s.execute("save", &json!({"path": path})).unwrap();
-    let text = crate::bimc::read_to_string(&path).unwrap();
+    let text = crate::tracer::read_to_string(&path).unwrap();
     let _ = std::fs::remove_file(path);
     text
 }

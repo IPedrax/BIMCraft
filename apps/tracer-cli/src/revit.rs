@@ -1,8 +1,8 @@
-//! Revit files (`.rvt`, `.rfa`) on the command line: `info` reads one with `bimcraft-rvt`, which is Apache-2.0 only (see
+//! Revit files (`.rvt`, `.rfa`) on the command line: `info` reads one with `tracer-rvt`, which is Apache-2.0 only (see
 //! docs/rvt-provenance.md) and so sits behind the `rvt` feature, and `open` imports one into the session as a new project.
 
-use bimcraft_core::engine::Session;
 use serde_json::Value;
+use tracer_core::engine::Session;
 
 /// Whether a path names a Revit file: a project, a family, a template or a family template.
 pub fn is_revit(path: &str) -> bool {
@@ -11,7 +11,7 @@ pub fn is_revit(path: &str) -> bool {
 }
 
 #[cfg(not(feature = "rvt"))]
-const WITHOUT: &str = "this build of bimcraft-cli was made without Revit support (`--no-default-features`); build with the default `rvt` feature to read Revit files";
+const WITHOUT: &str = "this build of tracer-cli was made without Revit support (`--no-default-features`); build with the default `rvt` feature to read Revit files";
 
 #[cfg(not(feature = "rvt"))]
 pub fn info(path: &str) -> Result<Value, String> {
@@ -36,7 +36,7 @@ pub fn open(s: &mut Session, path: &str) -> Result<Value, String> {
     use std::collections::BTreeMap;
 
     let stem = std::path::Path::new(path).file_stem().map_or_else(|| "Project".into(), |s| s.to_string_lossy().into_owned());
-    let i = bimcraft_rvt::import_path(std::path::Path::new(path), &stem).map_err(|e| format!("{path}: {e}"))?;
+    let i = tracer_rvt::import_path(std::path::Path::new(path), &stem).map_err(|e| format!("{path}: {e}"))?;
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for e in i.model.elements.values() {
         *counts.entry(e.category()).or_default() += 1;
@@ -55,11 +55,11 @@ pub fn info(path: &str) -> Result<Value, String> {
 
 #[cfg(feature = "rvt")]
 pub fn info_with_options(path: &str, include_detail: bool) -> Result<Value, String> {
-    use bimcraft_rvt::inventory::category_name;
-    use bimcraft_rvt::{Limits, Revit};
     use serde_json::json;
+    use tracer_rvt::inventory::category_name;
+    use tracer_rvt::{Limits, Revit};
 
-    let failed = |e: bimcraft_rvt::Error| format!("{path}: {e}");
+    let failed = |e: tracer_rvt::Error| format!("{path}: {e}");
     let mut revit = Revit::open(std::path::Path::new(path), Limits::default()).map_err(failed)?;
     let basic = revit.basic_file_info().map_err(failed)?;
     let partition_streams: Vec<String> =
@@ -153,7 +153,7 @@ pub fn info_with_options(path: &str, include_detail: bool) -> Result<Value, Stri
 #[cfg(test)]
 #[cfg(feature = "rvt")]
 pub mod tests {
-    use bimcraft_rvt::project_fixture::{
+    use tracer_rvt::project_fixture::{
         Block, KIND_MATERIAL, Lev, Mat, Project, Rec, TypeRec, layers_bytes, line_bytes, name_bytes, orientation_bytes,
     };
 
@@ -173,7 +173,7 @@ pub mod tests {
         line.extend(orientation_bytes(0, 1, false, true));
         p.data = vec![Block { id: 500, payload: named }, Block { id: 100, payload: line }];
         p.recs.push(Rec::new(100, WALLS).at([0.0, -0.375, 0.0, 20.0, 0.375, 10.0], &[10, 11, 500, 100]));
-        let dir = std::env::temp_dir().join(format!("bimcraft-cli-rvt-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tracer-cli-rvt-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(name);
         std::fs::write(&path, p.file()).unwrap();

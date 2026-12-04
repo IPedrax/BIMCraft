@@ -1,4 +1,4 @@
-//! A small single-storey house built from commands: the demo (`bimcraft-cli run --sample`) and
+//! A small single-storey house built from commands: the demo (`tracer-cli run --sample`) and
 //! a test of the whole command set.
 
 mod highrise;

@@ -1,26 +1,26 @@
 //! Manage > Classification Manager: a classification system picked, its tables loaded from the user's files and its
 //! parameters made, then codes given by hand to what's selected, or proposed by the AI assistant's model and reviewed before
 //! they're written. It stays open beside the views, so the selection can change under it. The logic is the core's
-//! (`bimcraft_core::classification`); the model is asked through `bimcraft_assistant`, with the provider, model and key of the
+//! (`tracer_core::classification`); the model is asked through `tracer_assistant`, with the provider, model and key of the
 //! Assistant settings, on a thread of its own.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use bimcraft_assistant::net::Net;
-use bimcraft_assistant::{Chat, Done, MAX_HISTORY, Msg, Provider, Usage, complete};
-use bimcraft_core::classification::{self as cls, Brief, BriefAsk, Proposal, SystemDef, Table};
-use bimcraft_core::ids::Id;
-use bimcraft_core::model::{Model, Scope};
-use bimcraft_i18n::msg;
 use egui::{
     Align, Button, Color32, ComboBox, Context, CursorIcon, Frame, Grid, Layout, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui,
     WidgetInfo, WidgetType, vec2,
 };
 use serde_json::{Value, json};
+use tracer_assistant::net::Net;
+use tracer_assistant::{Chat, Done, MAX_HISTORY, Msg, Provider, Usage, complete};
+use tracer_core::classification::{self as cls, Brief, BriefAsk, Proposal, SystemDef, Table};
+use tracer_core::ids::Id;
+use tracer_core::model::{Model, Scope};
+use tracer_i18n::msg;
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{t, tf};
 use crate::style::pal;
 
@@ -28,7 +28,7 @@ use crate::style::pal;
 const BATCH: usize = 25;
 
 /// What a batch is asked with, before the brief: the assistant's model has its tools, and this task needs none.
-const LEAD: &str = "This is a task from BIMCraft's Classification Manager, not a chat: use no tool, everything you need is below. \
+const LEAD: &str = "This is a task from Tracer BIM's Classification Manager, not a chat: use no tool, everything you need is below. \
 Answer with the JSON object only.";
 
 /// How long a code given by hand blinks.
@@ -239,7 +239,7 @@ fn scope_word(s: Scope) -> &'static str {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Runs a command for the window: an error is said in it, not behind it.
     fn classifying(&mut self, d: &mut ClassificationManager, id: &str, p: Value) -> Option<Value> {
         let r = self.run(id, p);
@@ -363,7 +363,7 @@ impl BimApp {
         ui.label(RichText::new(sys.note).color(pal().muted).small());
         ui.add_space(6.0);
         if !sys.tables.is_empty() {
-            ui.label(RichText::new(t("1. Load the tables you hold, from their .csv or .xlsx. BIMCraft ships none.")).strong());
+            ui.label(RichText::new(t("1. Load the tables you hold, from their .csv or .xlsx. Tracer BIM ships none.")).strong());
             Grid::new("classification-tables").striped(true).num_columns(5).show(ui, |ui| {
                 for h in [msg!("Table"), msg!("Whose code"), msg!("Loaded"), "", ""] {
                     ui.label(RichText::new(t(h)).strong());
@@ -846,7 +846,7 @@ impl BimApp {
         }
     }
 
-    /// The instructions and the whole brief on the clipboard, for an agent BIMCraft can't run.
+    /// The instructions and the whole brief on the clipboard, for an agent Tracer BIM can't run.
     fn classification_copy_brief(&mut self, ctx: &Context, d: &mut ClassificationManager) {
         let ask = BriefAsk {
             tables: d.tables_on.iter().cloned().collect(),

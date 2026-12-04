@@ -2,13 +2,13 @@
 
 use super::walls::{base, import, level_named};
 use crate::project_fixture::{Block, Project, Rec};
-use bimcraft_core::import::Imported;
-use bimcraft_core::model::{Element, Justify, Run};
+use tracer_core::import::Imported;
+use tracer_core::model::{Element, Justify, Run};
 
 const PIPES: i64 = -2_008_044;
 
 /// A pipe's start and end in plan, its end offset, level and type name.
-type Got<'a> = (f64, f64, f64, f64, Option<f64>, bimcraft_core::ids::Guid, &'a str);
+type Got<'a> = (f64, f64, f64, f64, Option<f64>, tracer_core::ids::Guid, &'a str);
 
 fn pipes(i: &Imported) -> Vec<&Run> {
     i.model

@@ -2,11 +2,11 @@
 //! Settings, or Properties' Visibility/Graphics Overrides Edit…), a nested instance and a symbol (its row's Visibility…, the
 //! detail levels only, as Revit's symbolic lines have them). View Specific Display (Plan/RCP, Front/Back, Left/Right, Only
 //! shown when cut) and Detail Levels (Coarse, Medium, Fine); Default ticks them as a new element is, OK writes them to the
-//! draft (a step of its history), Cancel leaves them. What the dialog sets is `bimcraft_core::family::visibility`'s: drawing
+//! draft (a step of its history), Cancel leaves them. What the dialog sets is `tracer_core::family::visibility`'s: drawing
 //! only, never the model's or IFC's.
 use super::*;
-use bimcraft_core::family::Visibility;
-use bimcraft_core::family::visibility::SYMBOL_DEFAULT;
+use tracer_core::family::Visibility;
+use tracer_core::family::visibility::SYMBOL_DEFAULT;
 
 /// What the dialog sets the Visibility Settings of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

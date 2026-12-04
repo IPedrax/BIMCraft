@@ -2,12 +2,12 @@
 //! project's building code decides, and its number shows greyed); how its stairs show in plan on the level below, their
 //! own level and the level above; and the line patterns and the fill they are drawn with.
 
-use bimcraft_core::model::{Model, PlanPart, PlanShow};
-use bimcraft_core::units::Units;
 use egui::{Grid, RichText, TextEdit, Ui};
 use serde_json::{Value, json};
+use tracer_core::model::{Model, PlanPart, PlanShow};
+use tracer_core::units::Units;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use crate::lang::{t, tf};
 use crate::properties::number;
@@ -163,7 +163,7 @@ impl StairDraft {
             Rule { label, keys, on: [low.0, high.0], typed: [low.1, high.1], holds }
         };
         let both = |a: &'static str, b: &'static str| [Some(a), Some(b)];
-        let way = |w: bimcraft_core::model::PlanShow| {
+        let way = |w: tracer_core::model::PlanShow| {
             let key = serde_json::to_value(w).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
             WAYS.iter().find(|(k, _)| *k == key).map_or(String::new(), |(_, l)| t(l).to_string())
         };
@@ -180,8 +180,8 @@ impl StairDraft {
             ],
             plan: [way(kind.plan.below), way(kind.plan.same), way(kind.plan.above)],
             // A style it names, else the one its plan is drawn in: shown, so it is plain which.
-            line_visible: usual_style(m, kind.line_visible, bimcraft_core::lines::MEDIUM),
-            line_hidden: usual_style(m, kind.line_hidden, bimcraft_core::lines::HIDDEN),
+            line_visible: usual_style(m, kind.line_visible, tracer_core::lines::MEDIUM),
+            line_hidden: usual_style(m, kind.line_hidden, tracer_core::lines::HIDDEN),
             fill: kind.fill,
             material: kind.material,
             cover_material: kind.cover_material,
@@ -593,8 +593,8 @@ impl RampDraft {
             solid: kind.solid,
             material: kind.material,
             plan: [way(kind.plan.below), way(kind.plan.same), way(kind.plan.above)],
-            line_visible: usual_style(m, kind.line_visible, bimcraft_core::lines::MEDIUM),
-            line_hidden: usual_style(m, kind.line_hidden, bimcraft_core::lines::HIDDEN),
+            line_visible: usual_style(m, kind.line_visible, tracer_core::lines::MEDIUM),
+            line_hidden: usual_style(m, kind.line_hidden, tracer_core::lines::HIDDEN),
             fill: kind.fill,
             arrow: key_of(&ARROWS, serde_json::to_value(kind.arrow)),
             walk_start: key_of(&WALK_STARTS, serde_json::to_value(kind.walk_start)),

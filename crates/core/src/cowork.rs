@@ -219,7 +219,7 @@ pub fn import_for_guest(
     if name.trim_start_matches('.').is_empty() {
         return Err("the file has no name the host can keep it by".into());
     }
-    let dir = tempfile::Builder::new().prefix("bimcraft-cowork-").tempdir().map_err(|e| format!("the host couldn't keep the file: {e}"))?;
+    let dir = tempfile::Builder::new().prefix("tracer-cowork-").tempdir().map_err(|e| format!("the host couldn't keep the file: {e}"))?;
     let path = dir.path().join(&name);
     std::fs::write(&path, bytes).map_err(|e| format!("the host couldn't keep the file: {e}"))?;
     let mut params = params.clone();

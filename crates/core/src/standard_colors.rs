@@ -1,4 +1,4 @@
-//! Standard colours: collections of named colours a material can be made of in a few clicks (`standard_color`). BIMCraft ships
+//! Standard colours: collections of named colours a material can be made of in a few clicks (`standard_color`). Tracer BIM ships
 //! the ones whose data is open: RAL Classic ([`crate::ral`]) and the CSS named colours of the W3C's CSS Color specification.
 //! Any other standard is the user's to bring: a table they are licensed to use, imported from a CSV file into a file of their
 //! own, next to their favorites, never into a project and never shipped.
@@ -129,7 +129,7 @@ fn check_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The collections BIMCraft ships.
+/// The collections Tracer BIM ships.
 pub fn built_in() -> Vec<Collection> {
     let ral = crate::ral::ALL.iter().map(|c| Color { code: c.code.to_string(), name: c.name.to_string(), rgb: c.rgb() }).collect();
     let css = CSS.iter().map(|(name, rgb)| Color { code: (*name).to_string(), name: String::new(), rgb: *rgb }).collect();
@@ -139,7 +139,7 @@ pub fn built_in() -> Vec<Collection> {
     ]
 }
 
-/// The collections there are: BIMCraft's, then those in the user's file.
+/// The collections there are: Tracer BIM's, then those in the user's file.
 pub fn all(kept: &Kept) -> Vec<Collection> {
     let theirs = kept.collections.iter().map(|(id, c)| Collection {
         id: id.clone(),
@@ -306,7 +306,7 @@ pub(crate) fn command(s: &mut Session, p: &Value) -> Result<Value, String> {
             let id = wanted.clone().ok_or_else(|| bad(c, "`collection` is required: the name to keep it under"))?;
             check_name(&id).map_err(|e| bad(c, e))?;
             if built_in().iter().any(|x| x.id.eq_ignore_ascii_case(&id)) {
-                return Err(bad(c, format!("`{id}` is one of BIMCraft's collections; name it otherwise")));
+                return Err(bad(c, format!("`{id}` is one of Tracer BIM's collections; name it otherwise")));
             }
             if kept.collections.contains_key(&id) && !flag(c, p, "replace")? {
                 return Err(bad(c, format!("you have a collection `{id}` already: name it otherwise, or `replace` it")));
@@ -329,7 +329,7 @@ pub(crate) fn command(s: &mut Session, p: &Value) -> Result<Value, String> {
         "remove" => {
             let id = wanted.clone().ok_or_else(|| bad(c, "`collection` is required: the one to take away"))?;
             if kept.collections.remove(&id).is_none() {
-                return Err(bad(c, format!("you have no collection `{id}`; BIMCraft's own can't be taken away")));
+                return Err(bad(c, format!("you have no collection `{id}`; Tracer BIM's own can't be taken away")));
             }
             kept.write(&need_path()?).map_err(|e| bad(c, e))?;
             Ok(json!({"removed": id}))

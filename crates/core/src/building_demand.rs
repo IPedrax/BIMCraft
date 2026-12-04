@@ -199,7 +199,7 @@ pub struct Method {
     pub not_covered: Vec<String>,
 }
 
-/// The methods of BIMCraft's electrical codes, each code's `building_demand` section (a utility's amendment, a country's
+/// The methods of Tracer BIM's electrical codes, each code's `building_demand` section (a utility's amendment, a country's
 /// code), in the library's order: a project reads its own (`Model::section_as`), and a method named reads the library's.
 pub fn methods() -> &'static [Method] {
     static ALL: OnceLock<Vec<Method>> = OnceLock::new();

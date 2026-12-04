@@ -2,14 +2,14 @@
 
 use super::walls::{base, import, level_named};
 use crate::project_fixture::{Block, Project, Rec};
-use bimcraft_core::import::Imported;
-use bimcraft_core::model::{Element, Run};
+use tracer_core::import::Imported;
+use tracer_core::model::{Element, Run};
 
 const DUCTS: i64 = -2_008_000;
 const CABLE_TRAYS: i64 = -2_008_130;
 
 /// A run's start and end in plan, its end offset, level and type name.
-type Got<'a> = (f64, f64, f64, f64, Option<f64>, bimcraft_core::ids::Guid, &'a str);
+type Got<'a> = (f64, f64, f64, f64, Option<f64>, tracer_core::ids::Guid, &'a str);
 
 fn runs<'a>(i: &'a Imported, category: &str) -> Vec<&'a Run> {
     i.model.elements.values().filter(|e| e.category() == category).filter_map(|e| e.run()).collect()

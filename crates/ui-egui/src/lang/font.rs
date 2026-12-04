@@ -167,7 +167,7 @@ mod tests {
 
     #[test]
     fn folders_are_looked_through_a_few_levels_for_fonts_named_as_cjk_ones_best_first() {
-        let root = std::env::temp_dir().join(format!("bimcraft-fonts-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("tracer-fonts-{}", std::process::id()));
         let files = [
             "truetype/wqy/wqy-microhei.ttc",
             "opentype/noto/NotoSansCJK-Regular.ttc",

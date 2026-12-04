@@ -42,7 +42,7 @@ fn a_file_read_on_every_core_is_the_model_the_whole_read_makes_of_it() {
 fn what_a_file_holds_that_this_version_doesnt_know_is_left_out_the_same_way_on_every_core() {
     let s = house();
     let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-    // A field a newer BIMCraft added to two elements and to the project.
+    // A field a newer Tracer BIM added to two elements and to the project.
     let ids: Vec<String> = file["elements"].as_object().unwrap().keys().take(2).cloned().collect();
     for id in &ids {
         file["elements"][id]["sparkle"] = json!(3);
@@ -81,15 +81,15 @@ fn a_project_saves_as_compact_json_or_zipped_when_asked_and_opens_either_way() {
     let mut s = house();
     let json = s.model.to_json().unwrap();
     assert!(!json.contains("\n  "), "compact");
-    // Plain by default, as every BIMCraft reads it.
-    let plain = dir.path().join("house.bimc");
+    // Plain by default, as every Tracer BIM reads it.
+    let plain = dir.path().join("house.tracer");
     assert_eq!(s.execute("save", &json!({"path": plain})).unwrap()["compressed"], json!(false));
     assert_eq!(std::fs::read_to_string(&plain).unwrap(), json);
     // Zipped when asked: several times smaller.
-    let zipped = dir.path().join("house-zipped.bimc");
+    let zipped = dir.path().join("house-zipped.tracer");
     assert_eq!(s.execute("save", &json!({"path": zipped, "compress": true})).unwrap()["compressed"], json!(true));
     let bytes = std::fs::read(&zipped).unwrap();
-    assert!(crate::bimc::is_zip(&bytes));
+    assert!(crate::tracer::is_zip(&bytes));
     // The project's text, that is: its pictures are JPEGs and PNGs, compressed already, which zip to about their own bytes.
     let pictures = serde_json::to_string(&s.model.images).unwrap().len();
     let (text, zipped_text) = (json.len() - pictures, bytes.len().saturating_sub(pictures * 3 / 4));
@@ -99,7 +99,7 @@ fn a_project_saves_as_compact_json_or_zipped_when_asked_and_opens_either_way() {
     assert_eq!(s.execute("save", &json!({"path": as_json, "compress": true})).unwrap()["compressed"], json!(false));
     assert!(s.execute("save", &json!({"path": plain, "compress": "yes"})).is_err());
     // A recovery copy, either way.
-    let backup = dir.path().join("house.bimc.bimb");
+    let backup = dir.path().join("house.tracer.tracerb");
     assert_eq!(s.execute("autosave", &json!({"path": backup, "compress": true})).unwrap()["compressed"], json!(true));
     for path in [&plain, &zipped, &as_json, &backup] {
         let mut t = Session::new();
@@ -112,16 +112,16 @@ fn a_project_saves_as_compact_json_or_zipped_when_asked_and_opens_either_way() {
 fn a_damaged_zip_is_refused_with_a_reason_and_the_project_stays() {
     let dir = tempfile::tempdir().unwrap();
     let mut s = house();
-    let path = dir.path().join("house.bimc");
+    let path = dir.path().join("house.tracer");
     s.execute("save", &json!({"path": path, "compress": true})).unwrap();
     let mut bytes = std::fs::read(&path).unwrap();
     let half = bytes.len() / 2;
     bytes[half] ^= 0xff;
-    let broken = dir.path().join("broken.bimc");
+    let broken = dir.path().join("broken.tracer");
     std::fs::write(&broken, &bytes).unwrap();
     let before = Arc::clone(&s.model);
     let e = s.execute("open", &json!({"path": broken})).unwrap_err();
-    assert!(e.contains("broken.bimc"), "{e}");
+    assert!(e.contains("broken.tracer"), "{e}");
     assert!(Arc::ptr_eq(&before, &s.model));
 }
 
@@ -129,7 +129,7 @@ fn a_damaged_zip_is_refused_with_a_reason_and_the_project_stays() {
 fn an_open_cancelled_stops_and_leaves_the_project_as_it_was() {
     let dir = tempfile::tempdir().unwrap();
     let mut s = house();
-    let path = dir.path().join("house.bimc");
+    let path = dir.path().join("house.tracer");
     s.execute("save", &json!({"path": path, "compress": true})).unwrap();
     let mut t = Session::new();
     let progress = Arc::new(Progress::new());
@@ -192,9 +192,9 @@ fn a_file_naming_a_line_pattern_it_doesnt_hold_opens_with_it_replaced_by_solid_a
     s.execute("line_pattern", &json!({"name": "Chain", "segments": [{"dash": 4}, {"space": 1}]})).unwrap();
     s.execute("line_style", &json!({"name": "Chained", "pen": 2, "pattern": "Chain"})).unwrap();
     s.execute("grid_type", &json!({"name": "Zig", "like": "Grid - ISO 128", "line_pattern": "Chain"})).unwrap();
-    let path = dir.path().join("house.bimc");
+    let path = dir.path().join("house.tracer");
     s.execute("save", &json!({"path": path})).unwrap();
-    // The pattern goes missing, as it does in a file edited by hand or one an older BIMCraft wrote without it.
+    // The pattern goes missing, as it does in a file edited by hand or one an older Tracer BIM wrote without it.
     let mut file: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     file["line_patterns"].as_object_mut().unwrap().remove("Chain");
     std::fs::write(&path, file.to_string()).unwrap();
@@ -207,7 +207,7 @@ fn a_file_naming_a_line_pattern_it_doesnt_hold_opens_with_it_replaced_by_solid_a
     assert_eq!(t.model.line_styles["Chained"].pattern, None);
     assert_eq!(t.model.grid_types["Zig"].line_pattern, None);
     // And a file that holds its patterns opens saying nothing.
-    let again = dir.path().join("whole.bimc");
+    let again = dir.path().join("whole.tracer");
     s.execute("save", &json!({"path": again})).unwrap();
     let mut u = Session::new();
     let reply = u.execute("open", &json!({"path": again})).unwrap();

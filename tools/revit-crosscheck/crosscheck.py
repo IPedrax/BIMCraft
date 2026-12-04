@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Build a BIMCraft cross-check description in Revit and write what Revit reports of it.
+"""Build a Tracer BIM cross-check description in Revit and write what Revit reports of it.
 
 Run inside Revit, in an open, empty metric project (pyRevit, RevitPythonShell or Revit's Python node all do), with
 DESCRIPTION set to the JSON file `export_crosscheck` wrote and RESULTS to the table to write. The project's own door and
 window families are used, one type of each size the description asks for; nothing of the template is copied out.
 
-The table is `kind,id,quantity,value`, the ids those of the description (BIMCraft's element ids), in square metres,
+The table is `kind,id,quantity,value`, the ids those of the description (Tracer BIM's element ids), in square metres,
 metres and cubic metres:
 
     room   enclosed, area_m2, perimeter_m, height_m, volume_m3
     wall   length_m, openings, area_m2, volume_m3
     floor  area_m2, volume_m3
 
-Written for Revit 2022 and later (Floor.Create). An original script of BIMCraft's, under the project's licence; it calls
+Written for Revit 2022 and later (Floor.Create). An original script of Tracer BIM's, under the project's licence; it calls
 Revit's public API and holds nothing of Autodesk's.
 """
 
@@ -100,7 +100,7 @@ def sized(doc, symbols, width, height, made):
     key = (symbols[0].Family.Name, round(width), round(height))
     if key in made:
         return made[key]
-    t = symbols[0].Duplicate("BIMCraft %d x %d" % (round(width), round(height)))
+    t = symbols[0].Duplicate("Tracer BIM %d x %d" % (round(width), round(height)))
     put(t, BuiltInParameter.FAMILY_WIDTH_PARAM, width * MM)
     put(t, BuiltInParameter.FAMILY_HEIGHT_PARAM, height * MM)
     if not t.IsActive:
@@ -110,7 +110,7 @@ def sized(doc, symbols, width, height, made):
 
 
 def build(doc, d):
-    """The description `d` built in `doc`: each element by its BIMCraft id."""
+    """The description `d` built in `doc`: each element by its Tracer BIM id."""
     settings = AreaVolumeSettings.GetAreaVolumeSettings(doc)
     settings.ComputeVolumes = True
     where = SpatialElementBoundaryLocation.Finish if d["room_area"] == "finish" else SpatialElementBoundaryLocation.Center
@@ -119,14 +119,14 @@ def build(doc, d):
     levels = {}
     for l in sorted(d["levels"], key=lambda l: l["elevation"]):
         lv = Level.Create(doc, l["elevation"] * MM)
-        lv.Name = "BIMCraft " + l["name"]
+        lv.Name = "Tracer BIM " + l["name"]
         put(lv, BuiltInParameter.LEVEL_ROOM_COMPUTATION_HEIGHT, l.get("computation_height", d["computation_height"]) * MM)
         levels[l["guid"]] = lv
 
     base_wall = FilteredElementCollector(doc).OfClass(WallType).FirstElement()
-    wall_types = {t["name"]: one_layer(doc, base_wall, "BIMCraft " + t["name"], t["thickness"]) for t in d["wall_types"]}
+    wall_types = {t["name"]: one_layer(doc, base_wall, "Tracer BIM " + t["name"], t["thickness"]) for t in d["wall_types"]}
     base_floor = FilteredElementCollector(doc).OfClass(FloorType).FirstElement()
-    floor_types = {t["name"]: one_layer(doc, base_floor, "BIMCraft " + t["name"], t["thickness"]) for t in d["floor_types"]}
+    floor_types = {t["name"]: one_layer(doc, base_floor, "Tracer BIM " + t["name"], t["thickness"]) for t in d["floor_types"]}
 
     walls, floors, rooms = {}, {}, {}
     for w in d["walls"]:
@@ -172,7 +172,7 @@ def build(doc, d):
         put(inst, BuiltInParameter.INSTANCE_SILL_HEIGHT_PARAM, o["sill"] * MM)
 
     # A room reaches from its level and base offset up to its upper limit (its level, unless it names another) and limit
-    # offset, as BIMCraft's: its Unbounded Height, and its volume while nothing lower bounds it.
+    # offset, as Tracer BIM's: its Unbounded Height, and its volume while nothing lower bounds it.
     for r in d["rooms"]:
         room = doc.Create.NewRoom(levels[r["level"]], UV(r["point"][0] * MM, r["point"][1] * MM))
         room.Name = r["name"]
@@ -221,9 +221,9 @@ def report(doc, d, walls, floors, rooms):
 def main(doc):
     with io.open(DESCRIPTION, encoding="utf-8") as f:
         d = json.load(f)
-    if d.get("format") != "bimcraft-crosscheck" or d.get("version") != 1 or d.get("units") != "mm":
-        raise Exception("not a BIMCraft cross-check description of version 1")
-    t = Transaction(doc, "BIMCraft cross-check")
+    if d.get("format") != "tracer-crosscheck" or d.get("version") != 1 or d.get("units") != "mm":
+        raise Exception("not a Tracer BIM cross-check description of version 1")
+    t = Transaction(doc, "Tracer BIM cross-check")
     t.Start()
     built = build(doc, d)
     t.Commit()  # Revit works out rooms, joins and quantities as the transaction ends

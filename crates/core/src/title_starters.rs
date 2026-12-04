@@ -8,7 +8,7 @@
 //! Every field a starter draws is an automatic one (`titleblock::AUTO`, filled from Manage > Project Information and the sheet)
 //! except Checked by and Approved by, which are each sheet's own. Labels go through the project's language.
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use crate::geom::P2;
 use crate::language::Language;

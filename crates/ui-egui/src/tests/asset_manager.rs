@@ -1,4 +1,4 @@
-//! Manage > Asset Manager, driven as a user drives it: each kind's tab, where an asset is used, and a .bima out and in.
+//! Manage > Asset Manager, driven as a user drives it: each kind's tab, where an asset is used, and a .tracera out and in.
 
 use super::*;
 
@@ -27,7 +27,7 @@ fn the_asset_manager_lists_what_the_project_draws_with_and_where_it_is_used() {
 
 #[test]
 fn assets_go_out_to_a_bima_and_come_into_another_project() {
-    let path = std::env::temp_dir().join(format!("bimcraft-ui-assets-{}.bima", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-ui-assets-{}.tracera", std::process::id()));
     let mut a = app("material {\"name\": \"Oak\", \"color\": \"#a0522d\"}");
     a.state_mut().open_asset_manager();
     a.run();
@@ -46,7 +46,7 @@ fn hovering_the_asset_managers_rows_leaves_it_where_it_stands() {
     let mut h = app(&format!("{BOX}\nmaterial {{\"name\": \"Oak\", \"color\": \"#a0522d\"}}"));
     h.state_mut().open_asset_manager();
     h.run();
-    let rect = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(egui::Id::new("asset-manager"))).expect("the window");
+    let rect = |h: &Harness<TracerApp>| h.ctx.memory(|m| m.area_rect(egui::Id::new("asset-manager"))).expect("the window");
     let first = rect(&h);
     let names: Vec<String> =
         h.state().asset_manager.as_ref().unwrap().rows().iter().take(6).filter_map(|r| r["name"].as_str().map(str::to_string)).collect();

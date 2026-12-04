@@ -5,8 +5,8 @@
 
 use std::collections::BTreeMap;
 
-use bimcraft_i18n::msg;
 use serde::{Deserialize, Serialize};
+use tracer_i18n::msg;
 
 use crate::language::Language;
 use crate::lines::{LinePattern, SOLID};

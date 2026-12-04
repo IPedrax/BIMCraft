@@ -26,7 +26,7 @@ fn project() -> Session {
 
 /// A folder of its own for a test's files.
 fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("bimcraft-publish-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-publish-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
 }
@@ -100,9 +100,9 @@ fn a_default_pdf_publish_entry_saves_without_creator_or_producer() {
     let dir = folder("default-pdf-metadata");
     std::fs::create_dir_all(&dir).unwrap();
     run(&mut s, "publish_set", json!({"name": "Issue", "folders": [{"entries": [{"print_set": "Sheets", "format": "pdf"}]}]}));
-    let file = dir.join("project.bimc");
+    let file = dir.join("project.tracer");
     run(&mut s, "save", json!({"path": file}));
-    let saved = crate::bimc::read_to_string(&file).unwrap();
+    let saved = crate::tracer::read_to_string(&file).unwrap();
     let saved: Value = serde_json::from_str(&saved).unwrap();
     let entry = &saved["publish_sets"]["Issue"]["folders"][0]["entries"][0];
     assert_eq!(entry["format"], "pdf");
@@ -181,9 +181,9 @@ fn a_set_is_a_library_entry_renamed_duplicated_saved_and_listed() {
     assert_eq!(s.model.publish_sets["Tender"].folders[0].entries[0].print_set, "All Sheets");
     let dir = folder("saved");
     std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("p.bimcraft");
+    let file = dir.join("p.tracer-old");
     run(&mut s, "save", json!({"path": file}));
-    let text = crate::bimc::read_to_string(&file).unwrap_or_default();
+    let text = crate::tracer::read_to_string(&file).unwrap_or_default();
     assert!(!text.contains("\"print_set\":\"All Sheets\""), "a file holds the print set's GUID, not its name");
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": file}));

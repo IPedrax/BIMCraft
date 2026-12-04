@@ -21,12 +21,12 @@
 use super::select_box::{How, Picked};
 use super::sketch::reader;
 use super::*;
-use bimcraft_core::family::constraints::{CopyRefused, Copying, Edit, MoveRefused, Moving, Named, Stays};
-use bimcraft_core::family::sketch::FormCurve;
-use bimcraft_core::family::views::Which;
-use bimcraft_core::family::{DimRef, Family, FamilyDimension, NestedInstance, Unsat, Val};
-use bimcraft_core::geom::P2;
-use bimcraft_core::ids::Guid;
+use tracer_core::family::constraints::{CopyRefused, Copying, Edit, MoveRefused, Moving, Named, Stays};
+use tracer_core::family::sketch::FormCurve;
+use tracer_core::family::views::Which;
+use tracer_core::family::{DimRef, Family, FamilyDimension, NestedInstance, Unsat, Val};
+use tracer_core::geom::P2;
+use tracer_core::ids::Guid;
 
 /// What a move may change of the draft, as it was when the drag began: what Escape and a refusal put back.
 #[derive(Clone)]
@@ -79,7 +79,7 @@ pub(crate) struct MoveDrag {
     pub(super) which: Which,
     pub(super) seen: u64,
     pub(super) from: P2,
-    pub(super) view: bimcraft_core::render::View,
+    pub(super) view: tracer_core::render::View,
     items: Vec<Picked>,
     before: Kept,
     broken: Vec<String>,
@@ -104,10 +104,10 @@ impl MoveDrag {
 }
 
 /// The drag's way in the view, from where the button went down (the view's millimetres): what the selection moves by.
-/// With Shift held it is square to the view's axes (`bimcraft_core::snap::orthogonal_step`, as Shift keeps a drawn line square), from where the
+/// With Shift held it is square to the view's axes (`tracer_core::snap::orthogonal_step`, as Shift keeps a drawn line square), from where the
 /// drag began; nothing else reads the pointer for a move.
 pub(super) fn delta(from: P2, to: P2, shift: bool) -> P2 {
-    let to = if shift { bimcraft_core::snap::orthogonal_step(from, to).0 } else { to };
+    let to = if shift { tracer_core::snap::orthogonal_step(from, to).0 } else { to };
     P2(to.0 - from.0, to.1 - from.1)
 }
 
@@ -217,7 +217,7 @@ impl FamilyEditor {
     /// `copy`: Ctrl held as it begins, a copy.
     pub(super) fn move_drag(
         &self,
-        (from, view, which, seen): (P2, bimcraft_core::render::View, Which, u64),
+        (from, view, which, seen): (P2, tracer_core::render::View, Which, u64),
         shown: &[Picked],
         copy: bool,
         lone: Option<Guid>,
@@ -351,7 +351,7 @@ impl FamilyEditor {
     /// `of` names in its place (as a Ctrl+drag's, so a void's cuts what its original cuts); with none, and the rest, at the end.
     pub(super) fn add_copies(
         &mut self,
-        copies: bimcraft_core::family::constraints::Copies,
+        copies: tracer_core::family::constraints::Copies,
         of: Option<&Copying>,
     ) -> (Vec<Picked>, Vec<Picked>, Origin) {
         let none = Copying::default();
@@ -595,11 +595,11 @@ impl FamilyEditor {
         &mut self,
         i: usize,
         k: usize,
-        spot: bimcraft_core::family::Spot,
+        spot: tracer_core::family::Spot,
         p: [f64; 2],
         values: &BTreeMap<String, Val>,
     ) {
-        use bimcraft_core::family::Spot;
+        use tracer_core::family::Spot;
         let Some(ft) = self.forms.get(i) else { return };
         let Ok(mut f) = ft.form() else { return };
         let Some(line) = f.plane_line_mut(k) else { return };

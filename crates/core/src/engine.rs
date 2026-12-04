@@ -202,7 +202,7 @@ pub struct Session {
     /// process, so two sessions and the tests never share them.
     external: Vec<ExternalCommand>,
     /// Whether the session may only read its project, and if so what would let it edit, which each refusal ends with: an agent's,
-    /// when the user lets agents only read (the window's File > Settings > Agents, `bimcraft-cli mcp --read-only`). Then a command
+    /// when the user lets agents only read (the window's File > Settings > Agents, `tracer-cli mcp --read-only`). Then a command
     /// that would replace the project, undo or redo, or write over its own file is refused before it runs, and one that changed the
     /// project, its history or the phase and option the session makes things in is taken back and refused ([`Session::execute`]).
     /// What reads it (inspect, schedules, render, exports to new files, the sheets to PDF) answers; a copy saved as another file
@@ -390,7 +390,7 @@ impl Session {
     }
 
     /// Registers a plugin's command. A command may not take the id or an alias of one there already, static
-    /// or of another plugin: a plugin is refused, not allowed to shadow BIMCraft.
+    /// or of another plugin: a plugin is refused, not allowed to shadow Tracer BIM.
     pub fn register(&mut self, command: ExternalCommand) -> Result<(), String> {
         let taken = |s: &str| {
             find(s).is_some()

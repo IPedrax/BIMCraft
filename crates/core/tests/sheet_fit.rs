@@ -1,10 +1,10 @@
 //! Default sheet scales exercised through the same commands as CLI and MCP users.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::engine::Session;
-    use bimcraft_core::model::Element;
-    use bimcraft_core::{render, sheet};
     use serde_json::{Value, json};
+    use tracer_core::engine::Session;
+    use tracer_core::model::Element;
+    use tracer_core::{render, sheet};
 
     fn building(width: f64, depth: f64) -> Session {
         let mut s = Session::new();
@@ -51,7 +51,7 @@ mod tests {
         );
 
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("sheet.bimcraft");
+        let path = dir.path().join("sheet.tracer-old");
         s.execute("save", &json!({"path": path})).unwrap();
         let mut reopened = Session::new();
         let opened = reopened.execute("open", &json!({"path": path})).unwrap();

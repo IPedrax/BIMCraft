@@ -36,7 +36,7 @@ impl Pool {
             for n in 0..2 {
                 let receive = Arc::clone(&receive);
                 if std::thread::Builder::new()
-                    .name(format!("bimcraft-view-{n}"))
+                    .name(format!("tracer-view-{n}"))
                     .spawn(move || {
                         loop {
                             let task = match receive.lock() {

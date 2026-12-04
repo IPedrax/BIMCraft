@@ -11,7 +11,7 @@
 //! angle, so every column comes in as the rectangle of its box and the notes say so. A round column or a rolled steel section
 //! is therefore drawn square and solid.
 
-use bimcraft_core::model::{Column, ColumnType, Element};
+use tracer_core::model::{Column, ColumnType, Element};
 
 use crate::data::newest;
 use crate::import::{Facts, Import, kind, micron, mm, point};

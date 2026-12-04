@@ -2,7 +2,7 @@
 
 This is the plan for IDEAS **MOD-16**: points and split lines on the top of a floor or a flat roof, so one element can fall
 to drains, carry cross-falls, ridges and valleys, and keep a flat structure under a screed that tapers. It is what a
-terrace, a roof garden, a podium's paving, a shower floor or a car park deck needs, and what BIMCraft can't model today:
+terrace, a roof garden, a podium's paving, a shower floor or a car park deck needs, and what Tracer BIM can't model today:
 each floor is level or one sloped plane, and nothing else. The rules in [CLAUDE.md](../CLAUDE.md) apply to all of it
 (everything is a command, `Model::check` validates, the core has no UI, test first, clean room).
 
@@ -14,7 +14,7 @@ Status, on the branch `mod-16-shape-editing` (raised upstream as IPedrax/BIMCraf
   `floor_faces` and `shape_planes`, 3D, plans, sections, IFC (one closed faceted Brep per slab, `Model::shape_solid`,
   with `GrossVolume` and `NetVolume`), `volume_m3` in a floor's details, attached walls, transforms, `edit_boundary`,
   snaps and file format 13 (12 when written; upstream took 12 meanwhile). IfcOpenShell validates it with `express_rules=True` (`ci/ifc-coverage.txt` has a shaped
-  floor) and measures the slab's volume as BIMCraft gives it.
+  floor) and measures the slab's volume as Tracer BIM gives it.
 - **Phase 2**, the variable layer, is built: `Layer::variable`, one a floor or roof type; a shaped floor's level underside
   (`Model::floor_under`) and prisms (`floor_prisms`); its layers in the 3D view and sections (`Variable::bounds`); its
   volume (`floor_volume`, and IFC's from its closed solid); attached walls under it; `Model::check` refusing a point that
@@ -33,10 +33,10 @@ Status, on the branch `mod-16-shape-editing` (raised upstream as IPedrax/BIMCraf
   in plan, in pixels (`view3d::shape_pick_3d`), and Add Point and Add Split Line land on the top under the cursor
   (`Camera::on_slope`, `view3d::on_floor_top`), or on a point or corner within reach (tests in
   `crates/ui-egui/src/tests/shape3d.rs`). While a grip is held, in plan or in 3D, the creases the release will leave are
-  drawn over the floor (`BimApp::shape_preview`, `Model::shape_creases`, `Shape::raised`; tests
+  drawn over the floor (`TracerApp::shape_preview`, `Model::shape_creases`, `Shape::raised`; tests
   `a_shape_points_grip_held_mid_drag_previews_where_it_and_its_creases_will_go` and
   `in_3d_a_grip_held_mid_drag_previews_the_creases_its_release_will_leave`). In both views a grip lights up under the
-  cursor, a point's height label is a button that turns into a field to type its height in (`BimApp::shape_label`;
+  cursor, a point's height label is a button that turns into a field to type its height in (`TracerApp::shape_label`;
   Enter sets it as the Options Bar's Elevation reads it, Esc keeps it, and a click on a label is never the tool's), and
   Add Point and Add Split Line snap onto the shape's points and corners, else onto the nearest edge (outline, openings,
   split lines, creases), the edge lit (`view3d::shape_snap_plan`, `shape_snap_3d`; tests
@@ -49,7 +49,7 @@ Status, on the branch `mod-16-shape-editing` (raised upstream as IPedrax/BIMCraf
   `modify_sub_elements_selects_then_sets_*`, `in_3d_a_picked_edges_arrow_*`). Add Point has Revit's two modes on the
   Options Bar: Along Surface (the default), an offset over the top as it is there now (`add_point`'s `offset`), so a
   point on a part that already slopes stays on it; or Absolute, an elevation above the floor's level. While Add Point or
-  Add Split Line is on, the cursor reads how high above the level a click would land (`BimApp::landing_height`; tests
+  Add Split Line is on, the cursor reads how high above the level a click would land (`TracerApp::landing_height`; tests
   `add_point_with_an_offset_*`, `add_point_along_the_surface_*`). Both tools' Elevation Base says what elevations
   count from (`shape::Base`): the top as it would be without the shape, the floor's level, or the project's zero, Revit's
   Internal Origin (its Project Base Point and Survey Point wait for shared coordinates); test
@@ -114,7 +114,7 @@ The workflow architects know from the established tools, in our own words:
   at its type's thickness.
 - **Reset Shape** takes it all off again.
 
-## What BIMCraft has today
+## What Tracer BIM has today
 
 | What | Where | Note |
 |---|---|---|

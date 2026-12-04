@@ -9,25 +9,25 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use bimcraft_core::coordinates::{Coordinates, Frame, Frames, Location, MAX_LOCATIONS, Move, NONE, Point};
-use bimcraft_core::crs::{self, Info};
-use bimcraft_core::geom::P2;
-use bimcraft_core::library::Kind;
-use bimcraft_core::model::{Element, Georeference, Id, Model};
-use bimcraft_core::places::{self, Kind as PlaceKind, Place, Suggestion};
-use bimcraft_core::units::Units;
-use bimcraft_i18n::msg;
 use egui::{
     Align, Button, ComboBox, Context, CornerRadius, DragValue, Frame as UiFrame, Grid, Id as UiId, Layout, Margin, RichText, ScrollArea,
     Sense, Stroke, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 use serde_json::{Value, json};
+use tracer_core::coordinates::{Coordinates, Frame, Frames, Location, MAX_LOCATIONS, Move, NONE, Point};
+use tracer_core::crs::{self, Info};
+use tracer_core::geom::P2;
+use tracer_core::library::Kind;
+use tracer_core::model::{Element, Georeference, Id, Model};
+use tracer_core::places::{self, Kind as PlaceKind, Place, Suggestion};
+use tracer_core::units::Units;
+use tracer_i18n::msg;
 
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::renames;
 use crate::style::{ERROR_HEIGHT, boxed_text, pal};
-use crate::{BimApp, Status};
+use crate::{Status, TracerApp};
 
 /// The window's tabs.
 const TABS: [&str; 5] = [msg!("Locations"), msg!("Points"), msg!("Map System"), msg!("Manage"), msg!("Convert")];
@@ -1110,7 +1110,7 @@ fn world_map(ui: &mut Ui, d: &mut CoordinatesDialog) {
         }
     }
     let (coast, border) = (Stroke::new(1.1, pal().muted), Stroke::new(0.6, pal().border));
-    for l in bimcraft_core::world::lines() {
+    for l in tracer_core::world::lines() {
         let pts: Vec<egui::Pos2> = l.points.iter().map(|q| to_px(at, zoom, *q)).collect();
         let bounds = egui::Rect::from_points(&pts);
         if !bounds.intersects(rect) {
@@ -1229,7 +1229,7 @@ fn convert_tab(ui: &mut Ui, d: &mut CoordinatesDialog) {
     });
 }
 
-impl BimApp {
+impl TracerApp {
     /// The Location window, while it's open.
     pub(crate) fn coordinates_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.coordinates_dialog.take() else { return };
@@ -1321,13 +1321,8 @@ impl BimApp {
 
     /// Reset Coordinates' question: Reset or Cancel, saying what it does.
     fn confirm_reset(&mut self, ctx: &Context, d: &mut CoordinatesDialog) {
-        let links = self
-            .session
-            .model
-            .elements
-            .values()
-            .filter(|e| matches!(e, Element::Link(l) if l.by != bimcraft_core::link::By::Manual))
-            .count();
+        let links =
+            self.session.model.elements.values().filter(|e| matches!(e, Element::Link(l) if l.by != tracer_core::link::By::Manual)).count();
         let (mut yes, mut no) = (false, false);
         let r = Modal::new(UiId::new("coordinates-reset"), t("Reset Coordinates")).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
@@ -1411,7 +1406,7 @@ impl BimApp {
     pub(crate) fn points_in_3d(&self) -> Vec<(Point, [f64; 3])> {
         let m = &self.session.model;
         let Some(v) = self.active_3d() else { return Vec::new() };
-        let Some(g) = bimcraft_core::graphics::graphics_of(m, v) else { return Vec::new() };
+        let Some(g) = tracer_core::graphics::graphics_of(m, v) else { return Vec::new() };
         let g = g.resolved(m);
         Point::ALL.into_iter().filter(|p| !g.hides(p.subcategory())).map(|p| (p, p.at(&m.coordinates))).collect()
     }

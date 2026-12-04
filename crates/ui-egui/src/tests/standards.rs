@@ -2,7 +2,7 @@
 //! line weights, sheet layouts, object styles, and dimensioning conventions.
 
 use super::*;
-use bimcraft_core::standards::TechnicalStandard;
+use tracer_core::standards::TechnicalStandard;
 
 #[test]
 fn technical_standards_configure_and_adapt_program() {
@@ -18,8 +18,8 @@ fn technical_standards_configure_and_adapt_program() {
 
     let m = &h.state().session.model;
     assert_eq!(m.standard(), TechnicalStandard::Nbr);
-    assert_eq!(m.object_style("wall").cut, bimcraft_core::pen::Pen(10));
-    assert_eq!(m.object_style("column").cut, bimcraft_core::pen::Pen(12));
+    assert_eq!(m.object_style("wall").cut, tracer_core::pen::Pen(10));
+    assert_eq!(m.object_style("column").cut, tracer_core::pen::Pen(12));
 
     // Verify NBR sheet margins
     let margins = m.standard().sheet_margins("A1");
@@ -33,7 +33,7 @@ fn technical_standards_configure_and_adapt_program() {
     press_near(&mut h, "Apply", "Cancel");
     assert!(h.state().standards_dialog.is_some(), "Apply keeps dialog open");
     assert_eq!(h.state().session.model.standard(), TechnicalStandard::Ansi);
-    assert_eq!(h.state().session.model.units, bimcraft_core::units::Units::FeetInches);
+    assert_eq!(h.state().session.model.units, tracer_core::units::Units::FeetInches);
 
     press(&mut h, "Cancel");
     assert!(h.state().standards_dialog.is_none(), "Cancel closes dialog");

@@ -19,34 +19,34 @@
 //! What any 3D view needs is the `Orbit`'s: `input` reads the frame (the triad's widget first), `zoom` and `navigate` move the
 //! camera, `paint` draws the picture on the card or the processor with what picks in it, and the ViewCube is drawn from a camera
 //! alone. The project's tools (grips, the section box, shape editing, sketching, dimensions, the work plane) stay in
-//! `BimApp::view3d`, between them.
+//! `TracerApp::view3d`, between them.
 
 mod placement;
 use placement::PlacementDrag;
 
 use std::sync::Arc;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
-use bimcraft_core::dims3d;
-use bimcraft_core::geom::{self, P2};
-use bimcraft_core::graphics::{Look, VisualStyle};
-use bimcraft_core::handles::{self, Handle};
-use bimcraft_core::model::{Dimension3D, Id, Model, Ref3, TOL, ViewCamera};
-use bimcraft_core::render::{self, Rgb};
-use bimcraft_core::snap::{self, Found, Kind, Reach, Snaps};
-use bimcraft_core::view3d;
-use bimcraft_core::view3d::gpu::{Hit, Mesh};
-use bimcraft_core::view3d::{
-    AZIMUTH, Camera, CapSource, Caps, ELEVATION, Image, MAX_SIDE, P3, PlaneMark, Scene, Surface, box_grips, move_box_face, on_floor_top,
-    shape_handles, shape_pick_3d, shape_snap_3d,
-};
-use bimcraft_core::workplane::{CursorPlane, Frame, cursor_plane};
 use egui::{
     Align, Color32, ColorImage, Layout, PointerButton, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, UiBuilder,
     pos2, vec2,
 };
 use serde_json::json;
+use tracer_core::dims3d;
+use tracer_core::geom::{self, P2};
+use tracer_core::graphics::{Look, VisualStyle};
+use tracer_core::handles::{self, Handle};
+use tracer_core::model::{Dimension3D, Id, Model, Ref3, TOL, ViewCamera};
+use tracer_core::render::{self, Rgb};
+use tracer_core::snap::{self, Found, Kind, Reach, Snaps};
+use tracer_core::view3d;
+use tracer_core::view3d::gpu::{Hit, Mesh};
+use tracer_core::view3d::{
+    AZIMUTH, Camera, CapSource, Caps, ELEVATION, Image, MAX_SIDE, P3, PlaneMark, Scene, Surface, box_grips, move_box_face, on_floor_top,
+    shape_handles, shape_pick_3d, shape_snap_3d,
+};
+use tracer_core::workplane::{CursorPlane, Frame, cursor_plane};
 
 use crate::canvas::{PICK, SNAP, click_modifiers, color};
 use crate::icons::Icon;
@@ -55,7 +55,7 @@ use crate::sketch3d::Plane;
 use crate::style::{canvas_pal, pal};
 use crate::triad::Ask;
 use crate::workplane::Picking;
-use crate::{BimApp, Status, Tool, icon_button};
+use crate::{Status, Tool, TracerApp, icon_button};
 
 /// What a picture is of: the model, the camera, the elements tinted, the ground it is drawn on (which says whether it is dark
 /// too), whether the card drew it, the section box it is cut to while one is dragged, and the caps it shows.
@@ -418,7 +418,7 @@ pub struct Orbit {
     /// a run's end falls back to it where nothing is under the cursor.
     plane: Option<(P2, CursorPlane)>,
     /// While the Wall tool places a point in the 3D view, the base offset its walls take there: the height of the face they
-    /// stand on over their level, which `BimApp::wall_params` puts in.
+    /// stand on over their level, which `TracerApp::wall_params` puts in.
     pub(crate) wall_base: Option<f64>,
     /// Where the pointer was over the navigation triad in the last frame (`triad.rs`).
     pub(crate) triad: crate::triad::Over,
@@ -572,7 +572,7 @@ fn dim_ref(scene: &Scene, cam: &Camera, at: (f64, f64), under: Option<Surface>, 
 
 /// Whether Attach Top/Base takes element `id`: a roof or a floor.
 fn attach_target(m: &Model, id: Id) -> bool {
-    matches!(m.elements.get(id), Some(bimcraft_core::model::Element::Roof(_) | bimcraft_core::model::Element::Floor(_)))
+    matches!(m.elements.get(id), Some(tracer_core::model::Element::Roof(_) | tracer_core::model::Element::Floor(_)))
 }
 
 /// A handle of the wall or column selected, as a section box's are drawn: an arrow up or down the screen for its top or base, a
@@ -622,7 +622,7 @@ fn measure_point(scene: &Scene, cam: &Camera, at: (f64, f64), under: Option<Surf
 /// A chain of measured points, a dot at each and the line between, each segment's length at its middle; then by its last point
 /// (or `to`, the point the cursor is on while it grows) its total and, closed in one plane, its area. `closed` draws its way
 /// back to its start.
-fn draw_chain(p: &egui::Painter, m: &bimcraft_core::model::Model, points: &[P3], closed: bool, screen: &dyn Fn(P3) -> Pos2) {
+fn draw_chain(p: &egui::Painter, m: &tracer_core::model::Model, points: &[P3], closed: bool, screen: &dyn Fn(P3) -> Pos2) {
     let n = points.len();
     if n == 0 {
         return;
@@ -974,7 +974,7 @@ impl Orbit {
     /// default view named by its id once it is made is the same view.
     pub(crate) fn show_view(&mut self, model: &Model, view: Option<Id>) {
         let shown = |v: Option<Id>| {
-            v.filter(|v| matches!(model.elements.get(*v), Some(bimcraft_core::model::Element::View3D(_)))).or_else(|| model.default_3d())
+            v.filter(|v| matches!(model.elements.get(*v), Some(tracer_core::model::Element::View3D(_)))).or_else(|| model.default_3d())
         };
         if shown(self.view) == shown(view) {
             return;
@@ -1012,7 +1012,7 @@ impl Orbit {
     /// is nothing to make again, or to wait for.
     fn keep_for_a_new_box(&mut self, model: &Arc<Model>) {
         let Some((before, scene)) = &self.scene else { return };
-        if Arc::ptr_eq(before, model) || !bimcraft_core::view3d::scene_kept_in(before, model, self.view) {
+        if Arc::ptr_eq(before, model) || !tracer_core::view3d::scene_kept_in(before, model, self.view) {
             return;
         }
         let scene = Arc::clone(scene);
@@ -1033,7 +1033,7 @@ impl Orbit {
             self.caps = Some((done.model, done.cut, done.caps));
         }
         let view = self.view;
-        let same = |m: &Arc<Model>| Arc::ptr_eq(m, model) || bimcraft_core::view3d::scene_kept_in(m, model, view);
+        let same = |m: &Arc<Model>| Arc::ptr_eq(m, model) || tracer_core::view3d::scene_kept_in(m, model, view);
         if let Some((m, c, caps)) = &mut self.caps
             && *c == cut
             && same(m)
@@ -1104,7 +1104,7 @@ impl Orbit {
             {
                 // What the machine has free says how much of a big model the view may hold: a quarter, at most 8 GB, the rest
                 // for the model itself, the window and everything else. Where nothing measures it (the tests), the whole model.
-                let ask = |focus: f64| match bimcraft_core::memory::free() {
+                let ask = |focus: f64| match tracer_core::memory::free() {
                     Some(free) => Stream::Ask { budget: (free / 4).min(8 << 30), focus },
                     None => Stream::Kept(None),
                 };
@@ -1339,7 +1339,7 @@ impl Orbit {
         }
         // A click on one of the triad's ends turns the camera to look from that side (or from the opposite one, if it does already).
         if let Some(Ask::Turn(end)) = input.asked {
-            cam = bimcraft_core::triad::turned(cam, end);
+            cam = tracer_core::triad::turned(cam, end);
         }
         self.camera = Some(cam);
         // The hand, the wheel and the 3D mouse have let the camera be.
@@ -1498,7 +1498,7 @@ impl Orbit {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Where model point `p` shows on screen, in the 3D view as last shown.
     pub fn screen3(&self, p: P3) -> Pos2 {
         let o = &self.orbit;
@@ -1523,7 +1523,7 @@ impl BimApp {
     }
 
     /// Paint (PT): the face clicked of element `id` takes the material in the Options Bar, or with `remove` loses its paint.
-    pub(crate) fn paint_face(&mut self, id: bimcraft_core::model::Id, face: Option<&'static str>, remove: bool) {
+    pub(crate) fn paint_face(&mut self, id: tracer_core::model::Id, face: Option<&'static str>, remove: bool) {
         let Some(face) = face else {
             self.status = Status { text: crate::lang::t("there's no face to paint there").into(), error: true };
             return;
@@ -1575,8 +1575,8 @@ impl BimApp {
         let picks = std::mem::take(&mut self.orbit.dim3);
         match (picks.as_slice(), r) {
             (&[a, b], _) => {
-                let (p, q) = bimcraft_core::dims3d::ends([a, b]);
-                let Some(on) = bimcraft_core::dims3d::line_through(cam, p, q, at) else {
+                let (p, q) = tracer_core::dims3d::ends([a, b]);
+                let Some(on) = tracer_core::dims3d::line_through(cam, p, q, at) else {
                     self.status = Status { text: t("The view runs along the dimension: turn it to place its line.").into(), error: true };
                     self.orbit.dim3 = picks;
                     return;
@@ -1723,7 +1723,7 @@ impl BimApp {
         // and its lens is the one it is seen through.
         let active = self.active_3d();
         let three_d = active.and_then(|id| match self.session.model.elements.get(id) {
-            Some(bimcraft_core::model::Element::View3D(v)) => Some((v.camera, v.lens())),
+            Some(tracer_core::model::Element::View3D(v)) => Some((v.camera, v.lens())),
             _ => None,
         });
         let lens = three_d.and_then(|(_, l)| l);
@@ -1746,7 +1746,7 @@ impl BimApp {
         // Paste from Clipboard: the view's work plane it is put on, and the box of what's pasted, in plan.
         let pasting = self.tool == Tool::Paste && sketch_z.is_none() && !picking;
         let paste_plane = pasting.then(|| model.work_plane(active).resolve(&model).ok()).flatten();
-        let paste_box = paste_plane.and_then(|_| self.paste_extent(&bimcraft_core::clipboard::Frame::ThreeD));
+        let paste_box = paste_plane.and_then(|_| self.paste_extent(&tracer_core::clipboard::Frame::ThreeD));
         let o = &mut self.orbit;
         (o.rect, o.ppp) = (rect, ppp);
         o.show_view(&model, active);
@@ -1827,7 +1827,7 @@ impl BimApp {
                 (None, _) => false,
                 (Some(q), Some(s)) => {
                     let z = cam.project(q).2;
-                    cam.project(s.at).2 <= z + cam.slack(bimcraft_core::view3d::MARK_SLACK, z)
+                    cam.project(s.at).2 <= z + cam.slack(tracer_core::view3d::MARK_SLACK, z)
                 }
                 (Some(_), None) => true,
             }
@@ -2005,7 +2005,7 @@ impl BimApp {
         // While it's dragged, the floor as it would be with those points or corners there.
         let preview = match (&shaping, &o.lift, lifted_by) {
             (Some(f), Some((qs, ..)), Some(by)) => {
-                crate::shape::raised_all(&model, f, qs, by).map(|shape| bimcraft_core::model::Floor { shape, ..f.clone() })
+                crate::shape::raised_all(&model, f, qs, by).map(|shape| tracer_core::model::Floor { shape, ..f.clone() })
             }
             _ => None,
         };
@@ -2101,7 +2101,7 @@ impl BimApp {
             && let (Some(at), Some(id)) = (hover, hovered)
             && crate::curtain::tab_wall(&model, &selection, &[id], Some(id), self.tool == Tool::Modify) == Some(id)
             && let Some(w) = model.wall(id)
-            && let Some((along, up)) = bimcraft_core::curtain::on_plane(&model, w, cam.point_at(px(at), 0.0), cam.point_at(px(at), 1000.0))
+            && let Some((along, up)) = tracer_core::curtain::on_plane(&model, w, cam.point_at(px(at), 0.0), cam.point_at(px(at), 1000.0))
         {
             let reach = crate::curtain::REACH.max(f64::from(crate::canvas::PICK) * wall_mm_per_pixel(&cam, &model, w, along, up));
             let list = self.curtain_laid.of(&model, id).at(along, up, reach);
@@ -2205,7 +2205,7 @@ impl BimApp {
                 &[a, b] => {
                     let (from, to) = dims3d::ends([a, b]);
                     if let Some(on) = dims3d::line_through(&cam, from, to, px(at)) {
-                        let type_name = bimcraft_core::dims::default_type(&model.dimension_types, bimcraft_core::model::DimKind::Aligned);
+                        let type_name = tracer_core::dims::default_type(&model.dimension_types, tracer_core::model::DimKind::Aligned);
                         let d = Dimension3D {
                             view: Default::default(),
                             refs: [a, b],
@@ -2262,7 +2262,7 @@ impl BimApp {
         // their top, over their boundary (an unbounded one's square).
         // With Rooms shown in the view's Visibility/Graphics (they are off in every new 3D view), all of them so.
         let all_rooms =
-            active.and_then(|v| bimcraft_core::graphics::graphics_of(&model, v)).is_some_and(|g| g.resolved(&model).shows_in_3d("room"));
+            active.and_then(|v| tracer_core::graphics::graphics_of(&model, v)).is_some_and(|g| g.resolved(&model).shows_in_3d("room"));
         let look = all_rooms.then(|| o.look(&model));
         if !o.rooms.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, &model)) {
             o.rooms = None;
@@ -2271,7 +2271,7 @@ impl BimApp {
         let selected: std::collections::HashSet<Id> = selection.iter().copied().collect();
         for (id, e) in model.elements.iter() {
             let shown = selected.contains(id) || look.as_ref().is_some_and(|l| l.shows(*id));
-            if let (true, bimcraft_core::model::Element::Room(r)) = (shown, e) {
+            if let (true, tracer_core::model::Element::Room(r)) = (shown, e) {
                 let solid = solids.entry(*id).or_insert_with(|| {
                     let (bottom, top) = model.room_span(r);
                     (model.room_outline(r).0, bottom, top)
@@ -2299,13 +2299,13 @@ impl BimApp {
         // A curtain wall selected shows by its outline, and the part Tab has picked, and the one it would go to, on it.
         if self.curtain_part.is_none() {
             for w in selection.iter().filter_map(|i| model.wall(*i).filter(|_| crate::curtain::is_curtain(&model, *i))) {
-                let ring = bimcraft_core::curtain::outline_on_face(&model, w).iter().map(|q| screen(*q)).collect();
+                let ring = tracer_core::curtain::outline_on_face(&model, w).iter().map(|q| screen(*q)).collect();
                 crate::curtain::mark_wall(&p, ring);
             }
         }
         let under_cursor = crate::curtain::wall_to_tab(&model, &self.selection, &self.tool).zip(hover).and_then(|(id, at)| {
             let w = model.wall(id)?;
-            let (along, up) = bimcraft_core::curtain::on_plane(&model, w, cam.point_at(px(at), 0.0), cam.point_at(px(at), 1000.0))?;
+            let (along, up) = tracer_core::curtain::on_plane(&model, w, cam.point_at(px(at), 0.0), cam.point_at(px(at), 1000.0))?;
             let reach = crate::curtain::REACH.max(f64::from(crate::canvas::PICK) * wall_mm_per_pixel(&cam, &model, w, along, up));
             let list = self.curtain_laid.of(&model, id).at(along, up, reach);
             Some((
@@ -2319,14 +2319,14 @@ impl BimApp {
         self.curtain_aim = under_cursor.and_then(|(id, list)| crate::curtain::next_part(self.curtain_part, id, &list));
         if let Some((id, part)) = self.curtain_aim {
             let l = self.curtain_laid.of(&model, id);
-            for ring in model.wall(id).map_or_else(Vec::new, |w| bimcraft_core::curtain::face_rings(&l, &model, w, part)) {
+            for ring in model.wall(id).map_or_else(Vec::new, |w| tracer_core::curtain::face_rings(&l, &model, w, part)) {
                 crate::curtain::mark_part(&p, ring.iter().map(|q| screen(*q)).collect(), false);
             }
         }
         if let Some((id, first)) = self.curtain_part {
             let l = self.curtain_laid.of(&model, id);
             for part in std::iter::once(first).chain(self.curtain_more.iter().copied().filter(|a| *a != first)) {
-                for ring in model.wall(id).map_or_else(Vec::new, |w| bimcraft_core::curtain::face_rings(&l, &model, w, part)) {
+                for ring in model.wall(id).map_or_else(Vec::new, |w| tracer_core::curtain::face_rings(&l, &model, w, part)) {
                     crate::curtain::mark_part(&p, ring.iter().map(|q| screen(*q)).collect(), true);
                 }
             }
@@ -2338,7 +2338,7 @@ impl BimApp {
             _ => None,
         };
         let face_at = |at: Pos2| {
-            bimcraft_core::curtain::on_plane(&model, model.wall(face_wall?)?, cam.point_at(px(at), 0.0), cam.point_at(px(at), 1000.0))
+            tracer_core::curtain::on_plane(&model, model.wall(face_wall?)?, cam.point_at(px(at), 0.0), cam.point_at(px(at), 1000.0))
         };
         if matches!(self.tool, Tool::CurtainGrid { .. }) {
             let aim = hover.and_then(face_at);
@@ -2346,7 +2346,7 @@ impl BimApp {
             if let Some((id, at, way)) = self.curtain_hover
                 && let Some(w) = model.wall(id)
             {
-                let [a, b] = bimcraft_core::curtain::line_on_face(&model, w, way, at);
+                let [a, b] = tracer_core::curtain::line_on_face(&model, w, way, at);
                 p.line_segment([screen(a), screen(b)], egui::Stroke::new(2.0, pal().accent));
             }
         }
@@ -2354,7 +2354,7 @@ impl BimApp {
             let aim = hover.and_then(face_at);
             self.curtain_segment_hover = crate::curtain::segment_aim(&model, &self.tool, aim);
             if let Some((id, at)) = self.curtain_segment_hover
-                && let Some([a, b]) = model.wall(id).and_then(|w| bimcraft_core::curtain::segment_on_face(&model, w, at))
+                && let Some([a, b]) = model.wall(id).and_then(|w| tracer_core::curtain::segment_on_face(&model, w, at))
             {
                 p.line_segment([screen(a), screen(b)], egui::Stroke::new(3.0, pal().accent));
             }
@@ -2433,7 +2433,7 @@ impl BimApp {
         }
         // Where a click lands on the floor being shaped, in plan: a point or corner within reach of it, else on an edge within
         // reach (the edge, to light up), else its top there.
-        let snapped = |at: Pos2| -> Option<(P2, Option<[P3; 2]>, Option<bimcraft_core::view3d::ShapeSnap>)> {
+        let snapped = |at: Pos2| -> Option<(P2, Option<[P3; 2]>, Option<tracer_core::view3d::ShapeSnap>)> {
             let f = shaping.as_ref()?;
             shape_snap_3d(&model, f, &cam, px(at), 8.0 * f64::from(ppp))
                 .map(|(q, e, k)| (q, e, Some(k)))
@@ -2569,7 +2569,7 @@ impl BimApp {
         let under = click.filter(|_| sketch_z.is_some()).and_then(|at| pick(&o.picker, at)).map(|h| h.id);
         // A dimension's lines are picked before what the picture shows under them.
         // Site's points the view shows, as marks over the picture; a click on one picks it before what's under it.
-        let points: Vec<(bimcraft_core::coordinates::Point, Pos2)> =
+        let points: Vec<(tracer_core::coordinates::Point, Pos2)> =
             shown_points.into_iter().map(|(pt, q)| (pt, on_screen(&cam, rect, ppp, q))).collect();
         for (pt, c) in &points {
             let lit = pt.id(&model).is_some_and(|id| lit_ids.contains(&id));
@@ -2772,7 +2772,7 @@ impl BimApp {
             && let Some(id) = active
         {
             let stored = match self.session.model.elements.get(id) {
-                Some(bimcraft_core::model::Element::View3D(v)) => v.camera,
+                Some(tracer_core::model::Element::View3D(v)) => v.camera,
                 _ => None,
             };
             let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.01);
@@ -2789,7 +2789,7 @@ impl BimApp {
     /// the model on the worker, the picture as it was meanwhile.
     pub(crate) fn home3d(&mut self) {
         let view = self.active_3d().and_then(|id| match self.session.model.elements.get(id) {
-            Some(bimcraft_core::model::Element::View3D(v)) => Some((v.camera, v.lens())),
+            Some(tracer_core::model::Element::View3D(v)) => Some((v.camera, v.lens())),
             _ => None,
         });
         match (view, self.orbit.camera) {
@@ -2837,13 +2837,13 @@ impl BimApp {
 
 /// How many mm of wall `w`'s face, near `along` and `up` on it, one pixel of a 3D view covers: for reaching a thin line from afar.
 fn wall_mm_per_pixel(
-    cam: &bimcraft_core::view3d::Camera,
-    m: &bimcraft_core::model::Model,
-    w: &bimcraft_core::model::Wall,
+    cam: &tracer_core::view3d::Camera,
+    m: &tracer_core::model::Model,
+    w: &tracer_core::model::Wall,
     along: f64,
     up: f64,
 ) -> f64 {
-    let f = bimcraft_core::curtain::surface(m, w);
+    let f = tracer_core::curtain::surface(m, w);
     let point = |a: f64| f.at(a, up, 0.0);
     let (x0, y0, _) = cam.project(point(along));
     let (x1, y1, _) = cam.project(point(along + 100.0));
@@ -2859,7 +2859,7 @@ mod edits {
 
     #[test]
     fn after_an_edit_the_worker_brings_the_last_scene_up_to_date_and_draws_the_whole_scene_s_picture() {
-        let mut s = bimcraft_core::engine::Session::new();
+        let mut s = tracer_core::engine::Session::new();
         s.script(
             r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
                door {"at": [2000, 0]}
@@ -2902,7 +2902,7 @@ mod edits {
 
     #[test]
     fn the_worker_makes_the_mesh_of_the_3d_view_asked_for_as_its_own_graphics_say() {
-        let mut s = bimcraft_core::engine::Session::new();
+        let mut s = tracer_core::engine::Session::new();
         s.script(
             r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
                camera {"name": "Walk", "eye": [4000, -8000, 1500], "target": [4000, 3000, 1500]}
@@ -2913,7 +2913,7 @@ mod edits {
             .model
             .elements
             .iter()
-            .find_map(|(id, e)| matches!(e, bimcraft_core::model::Element::View3D(v) if v.name == "Walk").then_some(*id))
+            .find_map(|(id, e)| matches!(e, tracer_core::model::Element::View3D(v) if v.name == "Walk").then_some(*id))
             .unwrap();
         let model = Arc::clone(&s.model);
         let made = |view: Option<Id>| {
@@ -2967,10 +2967,10 @@ mod worker_measurements {
     #[ignore]
     fn tower_on_a_card_that_holds_little() {
         let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
-        let model = bimcraft_core::sample::tower::annotated(bimcraft_core::sample::tower::Plate::REFERENCE, 10).unwrap();
-        let scene = bimcraft_core::view3d::Scene::new(&model);
+        let model = tracer_core::sample::tower::annotated(tracer_core::sample::tower::Plate::REFERENCE, 10).unwrap();
+        let scene = tracer_core::view3d::Scene::new(&model);
         let look = Look::of_3d(&model);
-        let mesh = Arc::new(bimcraft_core::view3d::gpu::Mesh::new(&scene, &look).unwrap());
+        let mesh = Arc::new(tracer_core::view3d::gpu::Mesh::new(&scene, &look).unwrap());
         let fitted = scene.fit_in(30.0, 30.0, 1920, 1080, &look);
         eprintln!("{} MB of vertices of their own, in {} groups", (mesh.vertices.len() * 44) >> 20, mesh.groups.len());
         eprintln!(
@@ -2987,14 +2987,14 @@ mod worker_measurements {
             gpu.vertex_bytes = chunk << 20;
             gpu.card_bytes = if room == u64::MAX >> 20 { u64::MAX } else { room << 20 };
             let t = Instant::now();
-            gpu.draw(&mesh, &fitted, &[], bimcraft_core::render::PAPER).unwrap();
+            gpu.draw(&mesh, &fitted, &[], tracer_core::render::PAPER).unwrap();
             gpu.wait();
             eprintln!("{chunk} MB buffers, room for {room} MB: first frame {:.0} ms", ms(t));
             let mut frames = Vec::new();
             for i in 0..30 {
                 let cam = Camera { azimuth: fitted.azimuth + f64::from(i) * 3.0, ..fitted };
                 let t = Instant::now();
-                gpu.draw(&mesh, &cam, &[], bimcraft_core::render::PAPER).unwrap();
+                gpu.draw(&mesh, &cam, &[], tracer_core::render::PAPER).unwrap();
                 gpu.wait();
                 if i >= 5 {
                     frames.push(ms(t));
@@ -3011,7 +3011,7 @@ mod worker_measurements {
             let (t, mut settle, mut worst) = (Instant::now(), 0, 0.0f64);
             loop {
                 let one = Instant::now();
-                let whole = gpu.draw(&mesh, &cam, &[], bimcraft_core::render::PAPER).unwrap();
+                let whole = gpu.draw(&mesh, &cam, &[], tracer_core::render::PAPER).unwrap();
                 gpu.wait();
                 worst = worst.max(ms(one));
                 settle += 1;
@@ -3022,23 +3022,23 @@ mod worker_measurements {
             eprintln!("  settling: {settle} frames, {:.0} ms in all, the longest {worst:.1} ms", ms(t));
         }
         // A wireframe's lines, the most of a view the card holds.
-        let mut session = bimcraft_core::engine::Session::new();
+        let mut session = tracer_core::engine::Session::new();
         session.model = model.into();
         session.execute("visual_style", &serde_json::json!({"style": "wireframe"})).unwrap();
         let look = Look::of_3d(&session.model);
-        let mesh = Arc::new(bimcraft_core::view3d::gpu::Mesh::new(&scene, &look).unwrap());
+        let mesh = Arc::new(tracer_core::view3d::gpu::Mesh::new(&scene, &look).unwrap());
         eprintln!("wireframe: {} MB of lines", (mesh.wires.len() * 28) >> 20);
         for (chunk, room) in [(256u64, u64::MAX >> 20), (16, 64), (16, 32)] {
             let Some(mut gpu) = crate::gpu::headless() else { return };
             gpu.vertex_bytes = chunk << 20;
             gpu.card_bytes = if room == u64::MAX >> 20 { u64::MAX } else { room << 20 };
-            gpu.draw(&mesh, &fitted, &[], bimcraft_core::render::PAPER).unwrap();
+            gpu.draw(&mesh, &fitted, &[], tracer_core::render::PAPER).unwrap();
             gpu.wait();
             let mut frames = Vec::new();
             for i in 0..30 {
                 let cam = Camera { azimuth: fitted.azimuth + f64::from(i) * 3.0, ..fitted };
                 let t = Instant::now();
-                gpu.draw(&mesh, &cam, &[], bimcraft_core::render::PAPER).unwrap();
+                gpu.draw(&mesh, &cam, &[], tracer_core::render::PAPER).unwrap();
                 gpu.wait();
                 if i >= 5 {
                     frames.push(ms(t));
@@ -3054,7 +3054,7 @@ mod worker_measurements {
             let (t, mut settle, mut worst) = (Instant::now(), 0, 0.0f64);
             loop {
                 let one = Instant::now();
-                let whole = gpu.draw(&mesh, &cam, &[], bimcraft_core::render::PAPER).unwrap();
+                let whole = gpu.draw(&mesh, &cam, &[], tracer_core::render::PAPER).unwrap();
                 gpu.wait();
                 worst = worst.max(ms(one));
                 settle += 1;
@@ -3070,8 +3070,8 @@ mod worker_measurements {
     #[ignore]
     fn tower_with_a_scan_on_the_card() {
         let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
-        let mut session = bimcraft_core::engine::Session::new();
-        session.model = bimcraft_core::sample::tower::annotated(bimcraft_core::sample::tower::Plate::REFERENCE, 10).unwrap().into();
+        let mut session = tracer_core::engine::Session::new();
+        session.model = tracer_core::sample::tower::annotated(tracer_core::sample::tower::Plate::REFERENCE, 10).unwrap().into();
         // As many points as a picture draws, on a sheet across the tower's plate.
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("scan.xyz");
@@ -3084,20 +3084,20 @@ mod worker_measurements {
         std::fs::write(&path, text).unwrap();
         session.execute("point_cloud", &serde_json::json!({"path": path, "at": [0, 0]})).unwrap();
         let Some(mut gpu) = crate::gpu::headless() else { return };
-        let scene = bimcraft_core::view3d::Scene::new(&session.model);
+        let scene = tracer_core::view3d::Scene::new(&session.model);
         let look = Look::of_3d(&session.model);
         let t = Instant::now();
-        let mesh = Arc::new(bimcraft_core::view3d::gpu::Mesh::new(&scene, &look).unwrap());
+        let mesh = Arc::new(tracer_core::view3d::gpu::Mesh::new(&scene, &look).unwrap());
         eprintln!("mesh {:.0} ms, {} triangles, {} points", ms(t), mesh.triangles(), mesh.dots.len());
         let t = Instant::now();
         mesh.prepare_picking();
         eprintln!("picking hierarchies: {:.0} ms", ms(t));
         let fitted = scene.fit_in(30.0, 30.0, 1920, 1080, &look);
         let t = Instant::now();
-        gpu.draw(&mesh, &fitted, &[], bimcraft_core::render::PAPER).unwrap();
+        gpu.draw(&mesh, &fitted, &[], tracer_core::render::PAPER).unwrap();
         gpu.wait();
         eprintln!("first frame, with the upload: {:.0} ms", ms(t));
-        let inside = bimcraft_core::view3d::inside(&session.model, Camera { lens: Some(bimcraft_core::view3d::LENS), ..fitted });
+        let inside = tracer_core::view3d::inside(&session.model, Camera { lens: Some(tracer_core::view3d::LENS), ..fitted });
         let plain = gpu.budget;
         for (name, base, budget) in
             [("whole, moving", fitted, plain), ("whole, all of it a frame", fitted, usize::MAX), ("inside", inside, plain)]
@@ -3107,7 +3107,7 @@ mod worker_measurements {
             for i in 0..30 {
                 let cam = Camera { azimuth: base.azimuth + f64::from(i) * 3.0, ..base };
                 let t = Instant::now();
-                gpu.draw(&mesh, &cam, &[], bimcraft_core::render::PAPER).unwrap();
+                gpu.draw(&mesh, &cam, &[], tracer_core::render::PAPER).unwrap();
                 gpu.wait();
                 if i >= 5 {
                     frames.push(ms(t));
@@ -3125,20 +3125,20 @@ mod worker_measurements {
         std::hint::black_box(scene.render_in(&fitted, &[], &look));
         eprintln!("the processor's picture: {:.0} ms", ms(t));
         // The points alone.
-        let mut alone = bimcraft_core::engine::Session::new();
+        let mut alone = tracer_core::engine::Session::new();
         alone.execute("point_cloud", &serde_json::json!({"path": path, "at": [0, 0]})).unwrap();
-        let scene = bimcraft_core::view3d::Scene::new(&alone.model);
+        let scene = tracer_core::view3d::Scene::new(&alone.model);
         let look = Look::of_3d(&alone.model);
-        let mesh = Arc::new(bimcraft_core::view3d::gpu::Mesh::new(&scene, &look).unwrap());
+        let mesh = Arc::new(tracer_core::view3d::gpu::Mesh::new(&scene, &look).unwrap());
         let fitted = scene.fit_in(30.0, 30.0, 1920, 1080, &look);
         gpu.budget = plain;
-        gpu.draw(&mesh, &fitted, &[], bimcraft_core::render::PAPER).unwrap();
+        gpu.draw(&mesh, &fitted, &[], tracer_core::render::PAPER).unwrap();
         gpu.wait();
         let mut frames = Vec::new();
         for i in 0..30 {
             let cam = Camera { azimuth: fitted.azimuth + f64::from(i) * 3.0, ..fitted };
             let t = Instant::now();
-            gpu.draw(&mesh, &cam, &[], bimcraft_core::render::PAPER).unwrap();
+            gpu.draw(&mesh, &cam, &[], tracer_core::render::PAPER).unwrap();
             gpu.wait();
             if i >= 5 {
                 frames.push(ms(t));
@@ -3152,22 +3152,22 @@ mod worker_measurements {
     #[ignore]
     fn tower_in_the_styles_of_lines() {
         let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
-        let mut session = bimcraft_core::engine::Session::new();
+        let mut session = tracer_core::engine::Session::new();
         let storeys = std::env::var("STOREYS").ok().and_then(|s| s.parse().ok()).unwrap_or(10);
-        session.model = bimcraft_core::sample::tower::annotated(bimcraft_core::sample::tower::Plate::REFERENCE, storeys).unwrap().into();
+        session.model = tracer_core::sample::tower::annotated(tracer_core::sample::tower::Plate::REFERENCE, storeys).unwrap().into();
         let Some(mut gpu) = crate::gpu::headless() else { return };
         let t = Instant::now();
-        let scene = bimcraft_core::view3d::Scene::new(&session.model);
+        let scene = tracer_core::view3d::Scene::new(&session.model);
         eprintln!("scene: {:.0} ms", ms(t));
         for style in ["hidden_line", "wireframe"] {
             session.execute("visual_style", &serde_json::json!({"style": style})).unwrap();
             let look = Look::of_3d(&session.model);
             let t = Instant::now();
-            let mesh = Arc::new(bimcraft_core::view3d::gpu::Mesh::new(&scene, &look).unwrap());
+            let mesh = Arc::new(tracer_core::view3d::gpu::Mesh::new(&scene, &look).unwrap());
             eprintln!("{style}: mesh {:.0} ms, {} triangles, {} lines", ms(t), mesh.triangles(), mesh.wires.len());
             if std::env::var("MESH_ONLY").is_ok() {
                 let t = Instant::now();
-                std::hint::black_box(bimcraft_core::view3d::gpu::Mesh::new(&scene, &look).unwrap());
+                std::hint::black_box(tracer_core::view3d::gpu::Mesh::new(&scene, &look).unwrap());
                 eprintln!("  mesh again, its edges kept: {:.0} ms", ms(t));
                 let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
                 eprintln!("  {}", status.lines().filter(|l| l.starts_with("VmHWM")).collect::<String>());
@@ -3178,10 +3178,10 @@ mod worker_measurements {
             eprintln!("  picking hierarchy: {:.0} ms", ms(t));
             let fitted = scene.fit_in(30.0, 30.0, 1920, 1080, &look);
             let t = Instant::now();
-            gpu.draw(&mesh, &fitted, &[], bimcraft_core::render::PAPER).unwrap();
+            gpu.draw(&mesh, &fitted, &[], tracer_core::render::PAPER).unwrap();
             gpu.wait();
             eprintln!("  first frame, with the upload: {:.0} ms", ms(t));
-            let inside = bimcraft_core::view3d::inside(&session.model, Camera { lens: Some(bimcraft_core::view3d::LENS), ..fitted });
+            let inside = tracer_core::view3d::inside(&session.model, Camera { lens: Some(tracer_core::view3d::LENS), ..fitted });
             let wall = session.model.elements.iter().find(|(_, e)| e.category() == "wall").map(|(id, _)| *id);
             let tinted: Vec<(Id, Rgb)> = wall.into_iter().map(|id| (id, Rgb(255, 160, 0))).collect();
             for (name, base, tints) in
@@ -3191,7 +3191,7 @@ mod worker_measurements {
                 for i in 0..30 {
                     let cam = Camera { azimuth: base.azimuth + f64::from(i) * 3.0, ..base };
                     let t = Instant::now();
-                    while !gpu.draw(&mesh, &cam, tints, bimcraft_core::render::PAPER).unwrap() {}
+                    while !gpu.draw(&mesh, &cam, tints, tracer_core::render::PAPER).unwrap() {}
                     gpu.wait();
                     if i >= 5 {
                         frames.push(ms(t));
@@ -3220,7 +3220,7 @@ mod worker_measurements {
     #[test]
     #[ignore = "measures the annotated ten-storey tower in release"]
     fn tower_scene_and_upload_leave_the_requesting_thread_free() {
-        let model = Arc::new(bimcraft_core::sample::tower::annotated(bimcraft_core::sample::tower::Plate::REFERENCE, 10).unwrap());
+        let model = Arc::new(tracer_core::sample::tower::annotated(tracer_core::sample::tower::Plate::REFERENCE, 10).unwrap());
         let model_for_inside = Arc::clone(&model);
         let (send, receive) = mpsc::channel();
         let worker = crate::view_worker::Latest::new(build_scene, move || {
@@ -3277,7 +3277,7 @@ mod worker_measurements {
         let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
         let fitted = done.fitted;
         let corner = [fitted.target[0] - 15000.0, fitted.target[1] - 10000.0, fitted.target[2]];
-        let inside = bimcraft_core::view3d::inside(&model_for_inside, Camera { lens: Some(bimcraft_core::view3d::LENS), ..fitted });
+        let inside = tracer_core::view3d::inside(&model_for_inside, Camera { lens: Some(tracer_core::view3d::LENS), ..fitted });
         for (name, base, cull) in [
             ("whole, all drawn", fitted, false),
             ("4x nearer, all drawn", Camera { scale: fitted.scale * 4.0, target: corner, ..fitted }, false),
@@ -3294,7 +3294,7 @@ mod worker_measurements {
             for i in 0..40 {
                 let cam = Camera { azimuth: base.azimuth + f64::from(i) * 3.0, ..base };
                 let t = Instant::now();
-                gpu.draw(&mesh, &cam, &[], bimcraft_core::render::PAPER).unwrap();
+                gpu.draw(&mesh, &cam, &[], tracer_core::render::PAPER).unwrap();
                 gpu.wait();
                 if i >= 5 {
                     frames.push(ms(t));
@@ -3330,7 +3330,7 @@ mod worker_measurements {
                 let cam = if drags { fitted } else { Camera { azimuth: fitted.azimuth + f64::from(i) * 3.0, ..fitted } };
                 let at = if drags { ([cut.0[0], cut.0[1], cut.0[2]], [cut.1[0] + f64::from(i) * 200.0, cut.1[1], cut.1[2]]) } else { cut };
                 let t = Instant::now();
-                gpu.draw_cut(&mesh, &cam, &[], bimcraft_core::render::PAPER, Some(at)).unwrap();
+                gpu.draw_cut(&mesh, &cam, &[], tracer_core::render::PAPER, Some(at)).unwrap();
                 gpu.wait();
                 if i >= 5 {
                     frames.push(ms(t));

@@ -51,14 +51,14 @@ impl Code {
 
     /// What a host says on the LAN so a guest with the code can pick it out: 32 bits of HMAC-SHA256 under the code, in hex.
     pub fn tag(&self) -> String {
-        let tag = hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, &self.0), b"bimcraft-cowork tag");
+        let tag = hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, &self.0), b"tracer-cowork tag");
         tag.as_ref()[..4].iter().map(|b| format!("{b:02x}")).collect()
     }
 
     /// The handshake's pre-shared key.
     pub(crate) fn psk(&self) -> [u8; 32] {
         let mut c = digest::Context::new(&digest::SHA256);
-        c.update(b"bimcraft-cowork psk");
+        c.update(b"tracer-cowork psk");
         c.update(&self.0);
         let mut psk = [0u8; 32];
         psk.copy_from_slice(c.finish().as_ref());

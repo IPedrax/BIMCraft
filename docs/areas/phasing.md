@@ -15,13 +15,13 @@ overrides, below the view's own overrides. `Session::phase` and `Session::option
 gives each new element its `Phase Created` (none for the first phase, but a door or window is named, or it would follow its
 wall) and its `Design Option` where it holds none; a copy takes the session's and loses its `Phase Demolished`; `split`, undo,
 redo and the commands that replace the project stamp nothing); a refused command leaves them as they were; they
-belong to the session, not the model, and the desktop sets them before each command (`BimApp::made_in`): the phase of the view
+belong to the session, not the model, and the desktop sets them before each command (`TracerApp::made_in`): the phase of the view
 on screen when it has a phase or a phase filter of its own, and the active design option (`activate`, which shows it in the
 view too). What was made in the first phase holds no value, so a phase put in before the first, or the first deleted, names it first
 (`phasing::pin_first`; a door or window follows its wall, which is named). Deleting or combining a phase moves what was in it to
 `into` (`phasing::move_phase`), and renaming a phase, an option or a set takes the elements, the views and the rules of filters
 and schedules along; accepting a set keeps the primary's elements and deletes the rest.
-IFC carries them in property sets named `ifc::PHASING`, `BIMCraft_Phasing`. An element that holds a phase or an option gets one:
+IFC carries them in property sets named `ifc::PHASING`, `Tracer BIM_Phasing`. An element that holds a phase or an option gets one:
 `Phase Created` (always: the first phase is named too, with `ifc::IMPLIED` as its description where the element holds none, but a
 door or window holds only what it says, or one with no phase would stop following its wall), `Phase Demolished` and `Design
 Option`, as text. The project gets one when an element holds a phase or an option, or it changed its phases, filters or overrides,
@@ -30,13 +30,13 @@ or has an option set: `Phases`, a list of the names in order, and, where it chan
 was. A phased project also says, for any tool that reads IFC's own words, what the work does to each element: `Status`
 (`ifc::ifc_status`) in its `Pset_*Common` (`ifc::common_pset`, the one set that holds `LoadBearing` too), `DEMOLISH` where it is
 taken down, `TEMPORARY` where that is in the phase it was made in, `EXISTING` where it was made in the first phase and `NEW`
-else; a door or window with no phase says its wall's. It is written, not read: the import still takes phases from `BIMCraft_Phasing`. `import.rs` reads them beside the project parameters: what the project can't have (a phase or an option it hasn't, a
+else; a door or window with no phase says its wall's. It is written, not read: the import still takes phases from `Tracer BIM_Phasing`. `import.rs` reads them beside the project parameters: what the project can't have (a phase or an option it hasn't, a
 demolition before the creation, a list or a JSON that breaks `phasing::check_project`) is left out and listed, and the element
 stays (it is the property, not the element, that breaks the rule); an implied `Phase Created` is no value; no other set is read, so
 one another tool writes for phases, `Phasing` say, changes nothing.
 A schedule sorts and groups `Phase Created` and `Phase Demolished` by the phase's place in `Model::phases`, not by its name, no
 `Phase Demolished` coming after every phase (`schedule::sorts_as`); its filters still compare the names. The desktop's Demolish
-tool (DW, `BimApp::demolish`, in the Modify tab's Phasing panel) runs `modify {params: {Phase Demolished}}` on the element clicked in a
+tool (DW, `TracerApp::demolish`, in the Modify tab's Phasing panel) runs `modify {params: {Phase Demolished}}` on the element clicked in a
 plan, a section or the 3D view: the phase of the view on screen (the project's last unless it has one), or null when the element
 already comes down in it, one undo step a click. A door or window that only follows its wall gets a note instead, and an element that
 holds no `params` (annotation, levels, grids, shafts) says so and changes nothing.
@@ -51,7 +51,7 @@ and `option`), that renaming or deleting a phase moves, and that `phase {now}` c
 phase of the session's own). `{status, ids}` gives elements the status in one undo step (`phasing::give_status`): existing
 and demolished keep an earlier phase an element was made in, and a door or window is given a phase of its own, so it no
 longer follows its wall. `ids` alone reads each one's status in the work's phase and the selection's (or `mixed`).
-The view control bar's Renovation menu (`BimApp::renovation_menu`, `phasing.rs` in the desktop, the same in both profiles) says in plain
+The view control bar's Renovation menu (`TracerApp::renovation_menu`, `phasing.rs` in the desktop, the same in both profiles) says in plain
 words which phase of the work a plan, a section or the 3D view shows: All (no phase and no phase filter of its own, the view as it
 starts), Existing (the project's first phase, every status by its category), Demolition (the last phase through a filter that hides
 what is new, draws what stood before by its category and what comes down overridden) and New (the last through one that draws what

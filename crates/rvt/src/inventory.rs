@@ -3,7 +3,7 @@
 // 64-bit element record, its fixed offsets, the record chain and the second-prologue rule, the BuiltInCategory names),
 // src/partition_element_records_2023.rs (the 32-bit form, 2015 to 2023) and src/partition_level_records.rs (Level records and
 // their name and elevation blocks).
-// Changed: rewritten for BIMCraft; the record marker always comes from the file's own schema, every offset is bounds-checked,
+// Changed: rewritten for Tracer BIM; the record marker always comes from the file's own schema, every offset is bounds-checked,
 // only the id, category, class and whether the record is a placed instance are kept (no bounding boxes, no reference
 // lists), the walk over a partition is one function per record form, and a Level's Building Story setting and the Levels that
 // sit inside other elements (RE-51, RE-118) are read from the same blocks.

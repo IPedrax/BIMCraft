@@ -5,15 +5,15 @@
 
 use super::*;
 use crate::gpu::{Card, headless};
-use bimcraft_core::view3d::P3;
+use tracer_core::view3d::P3;
 
-/// The 3D view of `script` in each window it is driven in: BIMCraft's and Rev's, drawn on the processor and on the card (where
+/// The 3D view of `script` in each window it is driven in: Tracer BIM's and Rev's, drawn on the processor and on the card (where
 /// there is one: a runner without a graphics adapter says so and drives the processor's alone), each named for its failures.
-fn views(script: &str) -> Vec<(String, Harness<'static, BimApp>)> {
+fn views(script: &str) -> Vec<(String, Harness<'static, TracerApp>)> {
     let mut out = Vec::new();
     for rev in [false, true] {
         for card in [false, true] {
-            let mut h = if rev { app(script) } else { bimcraft(script) };
+            let mut h = if rev { app(script) } else { tracer(script) };
             if card {
                 let Some(gpu) = headless() else {
                     eprintln!("no graphics adapter here: the card's 3D view is not driven");
@@ -24,7 +24,7 @@ fn views(script: &str) -> Vec<(String, Harness<'static, BimApp>)> {
             shortcut(&mut h, "3D");
             assert_eq!(h.state().sheet, Sheet::View3D);
             assert_eq!(h.state().orbit.on_card, card, "{:?}", h.state().card.note);
-            let name = format!("{} on the {}", if rev { "Rev" } else { "BIMCraft" }, if card { "card" } else { "processor" });
+            let name = format!("{} on the {}", if rev { "Rev" } else { "Tracer BIM" }, if card { "card" } else { "processor" });
             out.push((name, h));
         }
     }
@@ -88,7 +88,7 @@ fn in_perspective_the_wheel_zooms_toward_the_point_under_the_cursor() {
         let now = h.state().screen3(FACE);
         assert!(now.distance(at) < 0.5, "{name}: the face under the cursor went from {at:?} to {now:?}");
         // The eye closed in on the face by as much as it zoomed: through it, it would never go.
-        let far = |c: bimcraft_core::view3d::Camera| c.eye().map(|e| (0..3).map(|i| (e[i] - FACE[i]).powi(2)).sum::<f64>().sqrt());
+        let far = |c: tracer_core::view3d::Camera| c.eye().map(|e| (0..3).map(|i| (e[i] - FACE[i]).powi(2)).sum::<f64>().sqrt());
         let (d0, d1) = (far(before).unwrap(), far(cam).unwrap());
         assert!((d0 / d1 - k).abs() < 1e-6 * k, "{name}: {d0} mm from the face, then {d1}, zoomed by {k}");
     }
@@ -129,7 +129,7 @@ fn the_wall_tool_and_a_component_draw_on_a_floors_top_in_the_3d_view_and_stand_o
 }
 
 /// The runs of `category` in the model, as they are.
-fn runs(h: &Harness<BimApp>, category: &str) -> Vec<bimcraft_core::model::Run> {
+fn runs(h: &Harness<TracerApp>, category: &str) -> Vec<tracer_core::model::Run> {
     let m = &h.state().session.model;
     m.elements.values().filter(|e| e.category() == category).filter_map(|e| e.run().cloned()).collect()
 }
@@ -273,7 +273,7 @@ fn over_empty_space_each_tool_says_what_it_needs_in_the_3d_view() {
     shortcut(&mut h, "3D");
     // Looking level at the model: the ground is edge-on, and nothing is at the view's top corner.
     let cam = h.state().orbit.camera.unwrap();
-    h.state_mut().orbit.camera = Some(bimcraft_core::view3d::Camera { elevation: 0.0, ..cam });
+    h.state_mut().orbit.camera = Some(tracer_core::view3d::Camera { elevation: 0.0, ..cam });
     h.run();
     // Under the view's tabs and the Options Bar, which float over its top left corner.
     let empty = h.state().orbit.rect.min + vec2(30.0, 110.0);

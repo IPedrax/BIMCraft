@@ -1,4 +1,4 @@
-//! The icons: monochrome, original BIMCraft artwork on a 24 × 24 grid. A single 1.5 pt pen is
+//! The icons: monochrome, original Tracer BIM artwork on a 24 × 24 grid. A single 1.5 pt pen is
 //! used at every display size; compact glyphs leave out secondary details at 19 pt and below. Shapes
 //! are centred in the smaller dimension of their allocation, including tall or wide rectangles. No
 //! fill, embedded colour or third-party assets are used. The `icon_catalog` example exports these

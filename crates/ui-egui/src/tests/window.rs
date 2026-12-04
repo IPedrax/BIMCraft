@@ -24,7 +24,7 @@ fn a_size_is_brought_within_its_screen_and_never_below_the_least_a_window_can_be
 #[test]
 fn a_window_bigger_than_its_screen_is_made_smaller_once_it_knows_the_screen() {
     let mut h = app(BOX);
-    let sized = |h: &Harness<BimApp>| {
+    let sized = |h: &Harness<TracerApp>| {
         h.output().viewport_output[&ROOT].commands.iter().find_map(|c| if let ViewportCommand::InnerSize(s) = c { Some(*s) } else { None })
     };
     h.step();
@@ -44,7 +44,7 @@ fn a_window_bigger_than_its_screen_is_made_smaller_once_it_knows_the_screen() {
 
 #[test]
 fn the_size_a_window_holds_is_kept_in_the_settings_and_a_window_left_as_it_started_writes_nothing() {
-    let file = std::env::temp_dir().join(format!("bimcraft-ui-window-{}", std::process::id())).join("settings.json");
+    let file = std::env::temp_dir().join(format!("tracer-ui-window-{}", std::process::id())).join("settings.json");
     let _ = std::fs::remove_file(&file);
     let mut h = app(BOX);
     h.state_mut().use_settings(file.clone());
@@ -75,7 +75,7 @@ fn the_size_a_window_holds_is_kept_in_the_settings_and_a_window_left_as_it_start
 
 #[test]
 fn a_hostile_window_in_the_settings_file_reads_as_sense() {
-    let dir = std::env::temp_dir().join(format!("bimcraft-ui-window-hostile-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-ui-window-hostile-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("settings.json");
     let none = Window::default();

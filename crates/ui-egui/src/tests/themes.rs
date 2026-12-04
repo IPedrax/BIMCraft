@@ -4,16 +4,16 @@
 use super::*;
 use crate::settings::Settings;
 use crate::style::{MIDNIGHT, Scheme, contrast, pal};
-use bimcraft_core::render::PAPER;
 use egui::epaint::ColorMode;
 use egui::{Color32, Shape, ThemePreference};
+use tracer_core::render::PAPER;
 
 #[test]
 fn a_theme_preset_and_an_accent_hold_in_both_profiles_and_the_settings_file_keeps_them() {
     for rev in [false, true] {
-        let file = std::env::temp_dir().join(format!("bimcraft-ui-themes-{rev}-{}", std::process::id())).join("settings.json");
+        let file = std::env::temp_dir().join(format!("tracer-ui-themes-{rev}-{}", std::process::id())).join("settings.json");
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
-        let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
+        let mut h = if rev { app(BOX) } else { tracer(BOX) };
         h.state_mut().use_settings(file.clone());
         h.run();
         assert_eq!(h.state().scheme, Scheme::Own, "the profile's own colours, light or dark as the system is");
@@ -47,13 +47,13 @@ fn rgb([r, g, b]: [u8; 3]) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
-/// The window in BIMCraft's profile, or in Rev's.
-fn window(rev: bool, script: &str) -> Harness<'static, BimApp> {
-    if rev { app(script) } else { bimcraft(script) }
+/// The window in Tracer BIM's profile, or in Rev's.
+fn window(rev: bool, script: &str) -> Harness<'static, TracerApp> {
+    if rev { app(script) } else { tracer(script) }
 }
 
 /// The panel, canvas and text colours the window keeps of the user's own.
-fn own(h: &Harness<BimApp>) -> [Option<[u8; 3]>; 3] {
+fn own(h: &Harness<TracerApp>) -> [Option<[u8; 3]>; 3] {
     let s = h.state();
     [s.panel_colour, s.canvas_colour, s.text_colour]
 }
@@ -161,7 +161,7 @@ fn a_text_colour_too_close_to_its_ground_is_stepped_to_4_5_to_1_and_the_dialog_s
 
 /// The colours of the solid strokes (a path's, a segment's) the last frame painted over the plan on `ground` and that show: what is
 /// clipped to the rectangle the ground fills. None if no ground of that colour was painted.
-fn plan_ink(h: &Harness<BimApp>, ground: Color32) -> Vec<Color32> {
+fn plan_ink(h: &Harness<TracerApp>, ground: Color32) -> Vec<Color32> {
     fn walk(s: &Shape, out: &mut Vec<Color32>) {
         match s {
             Shape::Path(p) => out.extend(match p.stroke.color {
@@ -214,7 +214,7 @@ fn a_new_canvas_colour_draws_a_sections_picture_again_on_it() {
         browse(&mut h, "Section 1");
         h.run();
         // The picture is the same; it goes into the texture again with its paper in the new colour.
-        let drawn = |h: &Harness<BimApp>| h.state().cut.uploads;
+        let drawn = |h: &Harness<TracerApp>| h.state().cut.uploads;
         let still = drawn(&h);
         // Two dark ones: the drawing stays dark, its ground is new.
         for canvas in [[16, 24, 48], [48, 16, 16]] {

@@ -1,22 +1,22 @@
 ---
-name: bimcraft-pyaddins
-description: Write, test and publish BIMCraft PyAddins - Python scripts that automate a BIMCraft model, shown in its Script Automation palette (Player) and as buttons on its PyAddins tab. Use when the user asks for a BIMCraft script, plugin, add-in, macro, automation, or a new ribbon button.
+name: tracer-pyaddins
+description: Write, test and publish Tracer BIM PyAddins - Python scripts that automate a Tracer BIM model, shown in its Script Automation palette (Player) and as buttons on its PyAddins tab. Use when the user asks for a Tracer BIM script, plugin, add-in, macro, automation, or a new ribbon button.
 ---
 
-# BIMCraft PyAddins
+# Tracer BIM PyAddins
 
-A PyAddin is one Python file in the user's PyAddins folder. BIMCraft lists it in its Script Automation palette with a form
+A PyAddin is one Python file in the user's PyAddins folder. Tracer BIM lists it in its Script Automation palette with a form
 built from its `main`'s parameters, and can put it on its PyAddins tab as a button. It runs in the user's own Python (3.9 or
-newer) and changes the model only through BIMCraft's commands.
+newer) and changes the model only through Tracer BIM's commands.
 
 ## Setup
 
-`bimcraft-cli skill install` puts this skill where Claude Code and Codex find it, and prints the `claude mcp add` and
-`codex mcp add` lines that give the agent BIMCraft's tools. PyAddins > Python in the window has the same button.
+`tracer-cli skill install` puts this skill where Claude Code and Codex find it, and prints the `claude mcp add` and
+`codex mcp add` lines that give the agent Tracer BIM's tools. PyAddins > Python in the window has the same button.
 
 ## Tools
 
-Use the `bimcraft` MCP server (`bimcraft-cli mcp`, or `bimcraft-cli mcp --connect` to work on the project open in the window):
+Use the `tracer` MCP server (`tracer-cli mcp`, or `tracer-cli mcp --connect` to work on the project open in the window):
 
 - `pyaddin_save {name, code}` writes the script. It shows in the user's Player at once. The reply has the inputs it read, or
   `problem`: fix that before going on.
@@ -27,15 +27,15 @@ Use the `bimcraft` MCP server (`bimcraft-cli mcp`, or `bimcraft-cli mcp --connec
 - `list_commands {filter}` shows each command's parameters. `query_elements` and `render` let you check what a run did.
 
 Without the MCP server, write the file to the folder yourself:
-- Linux: `~/.config/BIMCraft/pyaddins/scripts/<name>.py`
-- macOS: `~/Library/Application Support/BIMCraft/pyaddins/scripts/<name>.py`
-- Windows: `%APPDATA%\BIMCraft\pyaddins\scripts\<name>.py`
+- Linux: `~/.config/Tracer BIM/pyaddins/scripts/<name>.py`
+- macOS: `~/Library/Application Support/Tracer BIM/pyaddins/scripts/<name>.py`
+- Windows: `%APPDATA%\Tracer BIM\pyaddins\scripts\<name>.py`
 
 ## Workflow
 
 1. Read what the commands take: `list_commands {filter: "wall"}`, and so on.
 2. Write the script (see below), `pyaddin_save` it, and fix any `problem`.
-3. Try it on a scratch model. Build one with `new_model` and `execute`/`script`, or `bimcraft-cli run --sample` gives a house.
+3. Try it on a scratch model. Build one with `new_model` and `execute`/`script`, or `tracer-cli run --sample` gives a house.
    `pyaddin_run` it, then check the result with `query_elements` or `render`. Undo after every try (`execute {command: "undo"}`):
    a run is one undo step.
 4. Make a button when the user wants one.
@@ -46,7 +46,7 @@ Without the MCP server, write the file to the folder yourself:
 """Number the rooms of a level, left to right: the Player shows this line."""
 __title__ = "Number Rooms"
 from typing import Annotated, Literal
-import bimcraft as bc
+import tracer as bc
 
 
 def main(level: bc.Level,

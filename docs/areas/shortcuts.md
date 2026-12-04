@@ -1,6 +1,6 @@
-# BIMCraft keyboard shortcuts
+# Tracer BIM keyboard shortcuts
 
-Keyboard shortcuts are application settings, not project settings: they live in `settings.json`, survive New/Open, and are never written into a `.bimcraft` file.
+Keyboard shortcuts are application settings, not project settings: they live in `settings.json`, survive New/Open, and are never written into a `.tracer-old` file.
 
 ## What can be assigned
 
@@ -63,7 +63,7 @@ survive New/Open and are never written into a project.
 
 ### Starting sets
 
-- **BIMCraft**: the starting set: the familiar two-letter commands (`WA`, `DR`, `WN`, `RM`, `CL`, `DI`, `TG`, `MV`, `CO`, `RO`, `MM`, `DM`, `AL`, `OF`, `DW`, `ZF`, `TL`, `CS`, `PP`, `NP`, `SA`, `VV`, `EH`, `HH`, `KS`, and others) plus the chords `Ctrl+S`, `Ctrl+O`, `Ctrl+N`, `Ctrl+K`, `Ctrl+,`, `Ctrl+P`, `Ctrl+Z`, `F8`, `F2`, `F3`, `Ctrl+0`, and others.
+- **Tracer BIM**: the starting set: the familiar two-letter commands (`WA`, `DR`, `WN`, `RM`, `CL`, `DI`, `TG`, `MV`, `CO`, `RO`, `MM`, `DM`, `AL`, `OF`, `DW`, `ZF`, `TL`, `CS`, `PP`, `NP`, `SA`, `VV`, `EH`, `HH`, `KS`, and others) plus the chords `Ctrl+S`, `Ctrl+O`, `Ctrl+N`, `Ctrl+K`, `Ctrl+,`, `Ctrl+P`, `Ctrl+Z`, `F8`, `F2`, `F3`, `Ctrl+0`, and others.
 - **Revit-like**: mostly sequences.
 - **Archicad-like**: the same, plus `Ctrl+D` for Move.
 - **Empty**: no bindings.
@@ -96,7 +96,7 @@ keeps the starting set it was saved from.
 | Action | Before | Now |
 |---|---|---|
 | Home / start page | `Ctrl+U` under the earlier plan | `Ctrl+D` (2026-11-12) |
-| `Ctrl+D` | free under the earlier plan | Home in BIMCraft; Move in the Archicad-like profile |
+| `Ctrl+D` | free under the earlier plan | Home in Tracer BIM; Move in the Archicad-like profile |
 | `Ctrl+U` | Home | free |
 | Alignment guides | `F8`, `F11` | `F8` only |
 | `F11` | alignment guides | free |
@@ -108,9 +108,9 @@ keeps the starting set it was saved from.
 UTF-8, optional BOM, LF or CRLF. A line starting with `#` is a comment. Blank lines are ignored. One line holds one binding.
 
 ```text
-# BIMCraft keyboard shortcuts
+# Tracer BIM keyboard shortcuts
 version = 2
-profile = bimcraft
+profile = tracer
 
 # Move
 cmd.move = Ctrl+Shift+M
@@ -175,7 +175,7 @@ Lines like `<Shortcut CommandName="Wall" Shortcuts="WA#W1"/>` are read as sequen
 
 ## Markdown help
 
-Help (Markdown)… in the Keyboard Shortcuts dialog writes `bimcraft-shortcuts.md`:
+Help (Markdown)… in the Keyboard Shortcuts dialog writes `tracer-shortcuts.md`:
 
 - every action in the registry, including actions without keys;
 - one table per category with exactly two columns: **Command** and **Active**;

@@ -92,7 +92,7 @@ impl Format for Obj {
 
 /// The OBJ file of `facets`, an object each element.
 fn obj(m: &Model, facets: &[Facet], ctx: &Ctx) -> Result<String, String> {
-    let mut out = format!("# {} — BIMCraft {}\n# Metres, y up.\n", m.name.replace(['\n', '\r'], " "), env!("CARGO_PKG_VERSION"));
+    let mut out = format!("# {} — Tracer BIM {}\n# Metres, y up.\n", m.name.replace(['\n', '\r'], " "), env!("CARGO_PKG_VERSION"));
     // Corners and normals each written once, numbered from 1 across the file.
     let mut vertex: HashMap<[u32; 6], usize> = HashMap::new();
     let mut normal: HashMap<[u32; 3], usize> = HashMap::new();
@@ -159,7 +159,7 @@ impl Format for Stl {
 
 /// The binary STL of `facets`: an 80-byte header, the count, and 50 bytes a triangle.
 fn stl(m: &Model, facets: &[Facet], ctx: &Ctx) -> Result<Vec<u8>, String> {
-    let mut header = format!("BIMCraft {} {} mm", env!("CARGO_PKG_VERSION"), m.name).into_bytes();
+    let mut header = format!("Tracer BIM {} {} mm", env!("CARGO_PKG_VERSION"), m.name).into_bytes();
     // A binary STL whose header begins "solid" is taken for a text one.
     if header.starts_with(b"solid") {
         header.insert(0, b'_');

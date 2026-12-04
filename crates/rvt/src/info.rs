@@ -1,7 +1,7 @@
 // Portions of this file are ported from rvt-rs (https://github.com/DrunkOnJava/rvt-rs), Apache-2.0,
 // Copyright 2026 Griffin Long, at commit b6086d41b9758fd9b92f42f0a47b8345b9c58056: src/basic_file_info.rs (the `Key: value`
 // text block, its list of known keys, and the narrow `True`/`False` quirk).
-// Changed: rewritten for BIMCraft; the block is found by its first line instead of scoring both byte alignments, each line
+// Changed: rewritten for Tracer BIM; the block is found by its first line instead of scoring both byte alignments, each line
 // is split on its CR LF bytes and read from its own start (so a narrow value cannot shift the lines after it), the release
 // comes from the `Format` or `Revit Build` line only, and nothing is guessed from the binary head.
 //! `BasicFileInfo`: the release, build, document GUID and the last save's details.

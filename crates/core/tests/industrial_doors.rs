@@ -1,10 +1,10 @@
 //! Industrial gates through the same commands used by the CLI and MCP.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::engine::Session;
-    use bimcraft_core::model::{Element, Model};
-    use bimcraft_core::render::{self, Prim, View};
     use serde_json::{Value, json};
+    use tracer_core::engine::Session;
+    use tracer_core::model::{Element, Model};
+    use tracer_core::render::{self, Prim, View};
 
     fn gate(operation: &str) -> (Session, u64) {
         let mut s = Session::new();
@@ -21,7 +21,7 @@ mod tests {
             let schedule = s.execute("schedule", &json!({"category":"doors", "fields":["Operation", "Width", "Height"]})).unwrap();
             assert_eq!(schedule["rows"], json!([[label, 3000.0, 3200.0]]));
             let dir = tempfile::tempdir().unwrap();
-            let path = dir.path().join("gate.bimcraft");
+            let path = dir.path().join("gate.tracer-old");
             s.execute("save", &json!({"path":path})).unwrap();
             let mut back = Session::new();
             let opened = back.execute("open", &json!({"path":path})).unwrap();
@@ -84,7 +84,7 @@ mod tests {
                     }
                 }
                 assert!(!render::png(&drawing).unwrap().is_empty());
-                let scene = bimcraft_core::view3d::Scene::new(&s.model);
+                let scene = tracer_core::view3d::Scene::new(&s.model);
                 let camera = scene.fit(-90.0, 15.0, 500, 400);
                 let picture = scene.render(&camera, &[]);
                 assert!(
@@ -148,8 +148,8 @@ mod tests {
         assert_eq!(back.types.door["Legacy"].operation, None);
         assert_eq!(back.library, s.model.library);
         assert_eq!(back.elements, s.model.elements);
-        file["format"] = json!(bimcraft_core::model::FORMAT + 1);
-        assert!(Model::read(&file.to_string()).unwrap_err().contains("newer BIMCraft"));
+        file["format"] = json!(tracer_core::model::FORMAT + 1);
+        assert!(Model::read(&file.to_string()).unwrap_err().contains("newer Tracer BIM"));
     }
 
     #[test]
@@ -162,11 +162,11 @@ mod tests {
             assert_eq!(family.forms, original.forms);
             assert_eq!(family.symbols, original.symbols);
             s.script("wall {\"points\":[[0,0],[8000,0]]}\ndoor {\"at\":[2000,0],\"family\":\"Single Door\"}").unwrap();
-            let step = bimcraft_core::ifc::export(&s.model);
+            let step = tracer_core::ifc::export(&s.model);
             let user = if operation == "sectional" { "'SECTIONAL'" } else { "$" };
             let typed = step.replacen(&format!("{ifc},{user})"), "$,$)", 1);
             assert_ne!(step, typed, "remove occurrence operation so the imported type supplies it");
-            let back = bimcraft_core::import::ifc(typed.as_bytes(), "Gate").unwrap();
+            let back = tracer_core::import::ifc(typed.as_bytes(), "Gate").unwrap();
             let door = back.model.elements.values().find(|e| matches!(e, Element::Door(_))).unwrap();
             assert_eq!(back.model.opening_type(door).unwrap().operation.unwrap().name(), operation);
         }
@@ -185,7 +185,7 @@ mod tests {
             let (mut s, door) = gate(operation);
             for (hand, expected) in [(false, left), (true, right)] {
                 s.execute("modify", &json!({"id":door,"flip_hand":hand})).unwrap();
-                let step = bimcraft_core::ifc::export(&s.model);
+                let step = tracer_core::ifc::export(&s.model);
                 assert!(step.lines().any(|l| l.contains("=IFCDOOR(") && l.contains(expected)), "{operation}: {expected}");
             }
         }
@@ -231,15 +231,15 @@ mod tests {
         for operation in ["sectional", "roller"] {
             let (mut s, door) = gate(operation);
             s.execute("modify", &json!({"id":door,"flip_facing":true,"flip_hand":true})).unwrap();
-            let step = bimcraft_core::ifc::export(&s.model);
-            let back = bimcraft_core::import::ifc(step.as_bytes(), "Gate").unwrap();
+            let step = tracer_core::ifc::export(&s.model);
+            let back = tracer_core::import::ifc(step.as_bytes(), "Gate").unwrap();
             let original_guid = s.model.elements.guid(door).unwrap();
             let imported = back.model.elements.get(original_guid).unwrap();
             assert!(matches!(imported, Element::Door(o) if o.flip_facing));
             let before = s.model.opening_pieces(&s.model.elements[&door]);
             let after = back.model.opening_pieces(imported);
             for k in 0..3 {
-                let extent = |pieces: &[bimcraft_core::family::Piece]| {
+                let extent = |pieces: &[tracer_core::family::Piece]| {
                     pieces
                         .iter()
                         .flat_map(|p| p.tris.iter().flatten())

@@ -1,8 +1,8 @@
-# bimcraft-assistant
+# tracer-assistant
 
 The AI chat of the desktop: a conversation with a model (Anthropic, OpenAI or Google, the user's choice and the user's key) that manages
 the project open in the window through the commands, and the second code that reaches the network (the first is
-[`bimcraft-update`](../update/CLAUDE.md)). `apps/bimcraft` attaches `net::Ureq` and `crates/ui-egui` draws the palette
+[`tracer-update`](../update/CLAUDE.md)). `apps/tracer` attaches `net::Ureq` and `crates/ui-egui` draws the palette
 (`assistant.rs` there); the core, the CLI and the MCP server do not depend on this crate, and a test in `crates/update` reads every
 manifest for that and for `ureq`. How it works for the user, and what it sends where: [the assistant](../../docs/areas/assistant.md).
 
@@ -18,7 +18,7 @@ What comes from the network is hostile, and what goes out is the user's:
 - The tools run on the window's session through `bridge::run`, as a connected agent's do, and refuse what reads or writes a file, what
   replaces the project and what makes a picture: a note inside the project must not steer the model into the user's disk.
 
-- The saved key (`seal.rs`) has two levels. `bc1`, the default, is sealed with AES-256-GCM under a key made from `BIMCRAFT_KEY_SECRET`, which
+- The saved key (`seal.rs`) has two levels. `bc1`, the default, is sealed with AES-256-GCM under a key made from `TRACER_KEY_SECRET`, which
   the release workflow builds in from a repository secret (a public development secret otherwise): it is no secret from anyone who has the
   program, and the docs and the page say so. `bc2`, which the user may add, is under a passphrase alone (600,000 rounds of PBKDF2), so it
   opens in any build; the two bind different associated data, so neither is taken for the other. A change to a format keeps `well_formed`
@@ -53,4 +53,4 @@ What comes from the network is hostile, and what goes out is the user's:
   chat's `Net`: one user message a batch, its tools sent and never run (a model that calls one is told the task has none), the
   first message held to `MAX_HISTORY`. A change to `complete`, `SYSTEM` or the tools reaches it: its tests are in the desktop's
   ([classification](../../docs/areas/classification.md#the-ai-step)).
-- `cargo test -p bimcraft-assistant` runs in about a second.
+- `cargo test -p tracer-assistant` runs in about a second.

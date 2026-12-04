@@ -1,7 +1,7 @@
 //! The bridge driven as the apps drive it: DWG files made in the tests (a DXF written as DWG by the same library, since
 //! Autodesk's own files are never committed) read back as DXF the core reads, and hostile files refused with a reason.
 
-use bimcraft_core::dxf::{self, Shape};
+use tracer_core::dxf::{self, Shape};
 
 use super::*;
 
@@ -116,7 +116,7 @@ fn bytes_changed_anywhere_in_a_dwg_never_panic() {
 
 #[test]
 fn a_file_too_large_is_refused_before_it_is_read() {
-    let dir = std::env::temp_dir().join(format!("bimcraft-dwg-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-dwg-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("big.dwg");
     std::fs::write(&path, room_dwg()).unwrap();
@@ -132,11 +132,11 @@ fn only_a_childs_arguments_make_one() {
     assert!(child_main(&["--sample".into(), "x".into()]).is_none());
 }
 
-/// Real drawings, read where `BIMCRAFT_DWG_SAMPLES` names a folder of them (they're never committed): each comes back as DXF
+/// Real drawings, read where `TRACER_DWG_SAMPLES` names a folder of them (they're never committed): each comes back as DXF
 /// the core reads, or says why, and none takes the process down.
 #[test]
 fn real_drawings_where_a_folder_of_them_is_named() {
-    let Some(dir) = std::env::var_os("BIMCRAFT_DWG_SAMPLES") else { return };
+    let Some(dir) = std::env::var_os("TRACER_DWG_SAMPLES") else { return };
     let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().filter_map(Result::ok).map(|e| e.path()).collect();
     files.retain(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("dwg")));
     files.sort();
@@ -162,16 +162,16 @@ fn real_drawings_where_a_folder_of_them_is_named() {
 
 /// The core's DXF of a plan of the walls of a box, a door in them, as an export writes it.
 fn plan_dxf() -> Vec<u8> {
-    use bimcraft_core::export::{Ctx, Format, Options, Takes, prepare};
-    let mut s = bimcraft_core::engine::Session::new();
+    use tracer_core::export::{Ctx, Format, Options, Takes, prepare};
+    let mut s = tracer_core::engine::Session::new();
     s.script(
         r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
            door {"at": [2000, 0]}"#,
     )
     .unwrap();
-    let m = bimcraft_core::link::seen(&s.model);
+    let m = tracer_core::link::seen(&s.model);
     let p = prepare(&s.model, &m, m.view_named("Level 1"), Takes::Drawing).unwrap();
-    bimcraft_core::export::formats::Dxf.write(&[p], &Options::default(), &Ctx::quiet()).unwrap().remove(0).bytes
+    tracer_core::export::formats::Dxf.write(&[p], &Options::default(), &Ctx::quiet()).unwrap().remove(0).bytes
 }
 
 #[test]
@@ -280,5 +280,5 @@ fn a_dwgs_contours_keep_their_elevations() {
 fn the_limits_hold_the_largest_real_drawings_and_the_dxf_one_is_the_readers() {
     // Measured on real projects: a DWG of 77 MB, and 301 MB of DXF from one of 38 MB.
     assert_eq!(Limits::DEFAULT.dwg_bytes, 128 << 20);
-    assert_eq!(Limits::DEFAULT.dxf_bytes, bimcraft_core::dxf::MAX_BYTES);
+    assert_eq!(Limits::DEFAULT.dxf_bytes, tracer_core::dxf::MAX_BYTES);
 }

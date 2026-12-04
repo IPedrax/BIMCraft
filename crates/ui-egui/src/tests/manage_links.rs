@@ -10,12 +10,12 @@ use egui_kittest::kittest::NodeT;
 fn shell(name: &str) -> PathBuf {
     let mut s = Session::new();
     s.script(BOX).unwrap();
-    let path = std::env::temp_dir().join(format!("bimcraft-ui-manage-links-{name}-{}.bimc", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-ui-manage-links-{name}-{}.tracer", std::process::id()));
     s.execute("save", &json!({"path": path})).unwrap();
     path
 }
 
-fn walls_drawn(h: &mut Harness<BimApp>) -> usize {
+fn walls_drawn(h: &mut Harness<TracerApp>) -> usize {
     h.state_mut().view_model().elements.values().filter(|e| e.category() == "wall").count()
 }
 
@@ -30,7 +30,7 @@ fn manage_links_lists_a_link_with_its_instances_and_unloads_and_reloads_it() {
     press(&mut h, "Manage Links");
     assert!(h.state().manage_links.is_some());
     let name = path.file_stem().unwrap().to_string_lossy().into_owned();
-    assert!(h.query_by_label("BIMCraft (1)").is_some(), "the tab says how many files it lists");
+    assert!(h.query_by_label("Tracer BIM (1)").is_some(), "the tab says how many files it lists");
     let rows = h.state().manage_links.as_ref().unwrap().rows();
     assert_eq!((rows.len(), rows[0]["instances"].clone()), (1, json!(2)), "{rows:?}");
     assert!(h.query_by_label("Loaded").is_some());
@@ -57,7 +57,7 @@ fn reload_from_reads_the_file_picked() {
     let a = shell("from-a");
     let mut s = Session::new();
     s.execute("wall", &json!({"points": [[0, 0], [3000, 0]]})).unwrap();
-    let b = std::env::temp_dir().join(format!("bimcraft-ui-manage-links-from-b-{}.bimc", std::process::id()));
+    let b = std::env::temp_dir().join(format!("tracer-ui-manage-links-from-b-{}.tracer", std::process::id()));
     s.execute("save", &json!({"path": b})).unwrap();
     let mut h = app("");
     h.state_mut().link_path(&a);
@@ -71,10 +71,10 @@ fn reload_from_reads_the_file_picked() {
 
 #[test]
 fn a_linked_image_is_placed_on_the_plan_selected_and_listed_on_the_images_tab() {
-    let path = std::env::temp_dir().join(format!("bimcraft-ui-manage-links-image-{}.png", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-ui-manage-links-image-{}.png", std::process::id()));
     // A blank drawing's picture: a white PNG of 4 by 4 px.
-    let view = bimcraft_core::render::View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width: 4, height: 4 };
-    let png = bimcraft_core::render::png(&bimcraft_core::render::Drawing::new(view)).unwrap();
+    let view = tracer_core::render::View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width: 4, height: 4 };
+    let png = tracer_core::render::png(&tracer_core::render::Drawing::new(view)).unwrap();
     std::fs::write(&path, png).unwrap();
     let mut h = app("");
     h.state_mut().image_path(&path, true);
@@ -85,28 +85,28 @@ fn a_linked_image_is_placed_on_the_plan_selected_and_listed_on_the_images_tab() 
     h.state_mut().open_manage_links();
     h.run();
     let d = h.state_mut().manage_links.as_mut().unwrap();
-    d.tab = bimcraft_ui_images_tab();
+    d.tab = tracer_ui_images_tab();
     let rows = d.rows();
     assert_eq!((rows.len(), rows[0]["status"].clone()), (1, json!("loaded")), "{rows:?}");
     let _ = std::fs::remove_file(&path);
 }
 
 /// Where Manage Links has its Images tab.
-fn bimcraft_ui_images_tab() -> usize {
+fn tracer_ui_images_tab() -> usize {
     crate::manage_links::TABS.iter().position(|(k, _)| *k == "images").unwrap()
 }
 
 /// A white PNG of 40 by 20 px: its path.
 fn white_png(name: &str) -> PathBuf {
-    let view = bimcraft_core::render::View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width: 40, height: 20 };
-    let png = bimcraft_core::render::png(&bimcraft_core::render::Drawing::new(view)).unwrap();
-    let path = std::env::temp_dir().join(format!("bimcraft-ui-image-{name}-{}.png", std::process::id()));
+    let view = tracer_core::render::View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width: 40, height: 20 };
+    let png = tracer_core::render::png(&tracer_core::render::Drawing::new(view)).unwrap();
+    let path = std::env::temp_dir().join(format!("tracer-ui-image-{name}-{}.png", std::process::id()));
     std::fs::write(&path, png).unwrap();
     path
 }
 
 /// The box with an image 2 m wide in its middle: the app, and the image's id.
-fn with_image(name: &str) -> (Harness<'static, BimApp>, Id) {
+fn with_image(name: &str) -> (Harness<'static, TracerApp>, Id) {
     let path = white_png(name);
     let mut h = app(BOX);
     let v = h.state_mut().run("image", json!({"path": path.to_string_lossy(), "at": [4000, 3000], "width": 2000})).unwrap();
@@ -116,9 +116,9 @@ fn with_image(name: &str) -> (Harness<'static, BimApp>, Id) {
     (h, id)
 }
 
-fn image(h: &Harness<BimApp>, id: Id) -> bimcraft_core::model::PlacedImage {
+fn image(h: &Harness<TracerApp>, id: Id) -> tracer_core::model::PlacedImage {
     match h.state().session.model.elements.get(id) {
-        Some(bimcraft_core::model::Element::Image(im)) => im.clone(),
+        Some(tracer_core::model::Element::Image(im)) => im.clone(),
         _ => panic!("no image {id}"),
     }
 }
@@ -174,7 +174,7 @@ fn a_pdf_of_several_pages_asks_which_to_place() {
     let mut s = Session::new();
     let one = s.execute("sheet", &json!({})).unwrap()["id"].as_u64().unwrap();
     let two = s.execute("sheet", &json!({})).unwrap()["id"].as_u64().unwrap();
-    let file = std::env::temp_dir().join(format!("bimcraft-ui-pdf-pages-{}.pdf", std::process::id()));
+    let file = std::env::temp_dir().join(format!("tracer-ui-pdf-pages-{}.pdf", std::process::id()));
     s.execute("export", &json!({"format": "pdf", "views": [one, two], "path": file})).unwrap();
     let mut h = app("");
     h.state_mut().image_path(&file, false);
@@ -207,7 +207,7 @@ fn manage_links_is_of_one_size_whatever_its_tab() {
     h.state_mut().link_path(&path);
     h.state_mut().open_manage_links();
     h.run();
-    let rect = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(egui::Id::new("manage-links"))).expect("the window");
+    let rect = |h: &Harness<TracerApp>| h.ctx.memory(|m| m.area_rect(egui::Id::new("manage-links"))).expect("the window");
     let first = rect(&h);
     for i in 0..crate::manage_links::TABS.len() {
         h.state_mut().manage_links.as_mut().unwrap().tab = i;
@@ -222,7 +222,7 @@ fn manage_links_is_of_one_size_whatever_its_tab() {
 fn a_pdf_snaps_to_its_lines_when_its_box_is_ticked_and_a_picture_has_no_box() {
     let mut s = Session::new();
     let sheet = s.execute("sheet", &json!({})).unwrap()["id"].as_u64().unwrap();
-    let file = std::env::temp_dir().join(format!("bimcraft-ui-pdf-snaps-{}.pdf", std::process::id()));
+    let file = std::env::temp_dir().join(format!("tracer-ui-pdf-snaps-{}.pdf", std::process::id()));
     s.execute("export", &json!({"format": "pdf", "view": sheet, "path": file})).unwrap();
     let mut h = app("");
     h.state_mut().place_image(&file, false, None);

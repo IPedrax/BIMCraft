@@ -1,12 +1,12 @@
-//! The extensions of BIMCraft's files: what a save writes, and what an open still reads (discussion 310).
+//! The extensions of Tracer BIM's files: what a save writes, and what an open still reads (discussion 310).
 //!
-//! A project is a `.bimc`, its backup a `.bimb`, a template a `.bimt`, a family a `.bimf` and a set of assets a `.bima`; a template and a backup hold the
+//! A project is a `.tracer`, its backup a `.tracerb`, a template a `.tracert`, a family a `.tracerf` and a set of assets a `.tracera`; a template and a backup hold the
 //! same JSON as a project. They are short because a long extension eats into a path where systems limit its length. What
-//! earlier versions wrote still opens: a project's `.bimcraft` (and the `.revcraft` before it), and a family's `.json`.
+//! earlier versions wrote still opens: a project's `.tracer-old` (and the `.revcraft` before it), and a family's `.json`.
 use std::path::{Path, PathBuf};
 
 /// A project's, which Save As offers first.
-pub const PROJECT: &str = "bimc";
+pub const PROJECT: &str = "tracer";
 /// A project's backup, the recovery copy autosave keeps.
 pub const BACKUP: &str = "bimb";
 pub const TEMPLATE: &str = "bimt";
@@ -16,7 +16,7 @@ pub const FAMILY: &str = "bimf";
 pub const ASSETS: &str = "bima";
 
 /// A project before the short names, and before that.
-pub const OLD_PROJECT: &str = "bimcraft";
+pub const OLD_PROJECT: &str = "tracer";
 pub const OLDER_PROJECT: &str = "revcraft";
 /// A family before the short names.
 pub const OLD_FAMILY: &str = "json";

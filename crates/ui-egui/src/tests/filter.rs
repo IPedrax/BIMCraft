@@ -3,7 +3,7 @@
 use super::*;
 
 /// The box's four walls, the east and west ones of a thicker type, and a door in the south one: all selected.
-fn house() -> (Harness<'static, BimApp>, Vec<Id>, Id) {
+fn house() -> (Harness<'static, TracerApp>, Vec<Id>, Id) {
     let mut h = app(BOX);
     let s = &mut h.state_mut().session;
     let mut walls: Vec<Id> = s.model.elements.iter().filter(|(_, e)| e.category() == "wall").map(|(id, _)| *id).collect();

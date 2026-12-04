@@ -5,20 +5,20 @@
 
 use std::sync::Arc;
 
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id};
-use bimcraft_core::render::View;
-use bimcraft_core::sheet::{self, DENSITY};
-use bimcraft_core::units::Units;
 use egui::{Align, Checkbox, Color32, ComboBox, Context, Id as UiId, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use serde_json::{Value, json};
+use tracer_core::geom::P2;
+use tracer_core::model::{Element, Id};
+use tracer_core::render::View;
+use tracer_core::sheet::{self, DENSITY};
+use tracer_core::units::Units;
 
 use crate::canvas::{Place, paint};
 use crate::lang::{t, tf};
 use crate::popup::{self, Modal};
 use crate::reinforce::labelled;
 use crate::style::pal;
-use crate::{BimApp, Sheet, Status};
+use crate::{Sheet, Status, TracerApp};
 
 /// Where the details go when they are made.
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -66,12 +66,12 @@ impl DetailDialog {
 }
 
 /// The first sheet number A101, A102, … that no sheet has.
-fn free_number(m: &bimcraft_core::model::Model) -> String {
+fn free_number(m: &tracer_core::model::Model) -> String {
     let taken: std::collections::BTreeSet<&str> = m.sheets().into_iter().filter_map(|id| m.sheet(id)).map(|s| s.number.as_str()).collect();
     (101..).map(|n| format!("A{n}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default()
 }
 
-impl BimApp {
+impl TracerApp {
     /// The project's rebar details: their ids and names, by name.
     pub(crate) fn rebar_details(&self) -> Vec<(Id, &str)> {
         // A rare kind, kept by the lookup: the browser asks every frame.

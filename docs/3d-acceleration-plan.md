@@ -509,7 +509,7 @@ view's eye and target, which the 3D view writes back each time the hand lets it 
 
 ## Streaming a model bigger than memory (2026-11-14)
 
-Found in the window (`bimcraft --bench`): the 3D view of the annotated 100-storey tower passed 35 GB of the machine's 46 three
+Found in the window (`tracer --bench`): the 3D view of the annotated 100-storey tower passed 35 GB of the machine's 46 three
 minutes into `Scene::new` and was on its way out of memory, which the system answers by killing the app. `Scene` keeps every
 triangle of every copy in full for the processor, picking and sections: about 93 million at 100 storeys, and with them their
 planes, normals and faces, then the card's mesh.

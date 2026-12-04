@@ -6,18 +6,18 @@ The Project Browser (`browser.rs`) builds its tree as `Node`s and draws it throu
 (`browser::spans`, wildcards and all, a pure function with its tests): a new kind of entry is a `Node` in `browser_tree`.
 Palettes dock and float (`dock.rs`): `Docking` is where they are (stacks of tabs down the left or right side or along the
 bottom, or floating windows), apart from its drawing, so tests and the settings file read it; a new palette is a row of
-`Palette` and its body in `palette_body`. A view's tab floats it in a window (`BimApp::floating`; `views` are the tabs and
-`front` the one the views' area shows): the active view (`BimApp::sheet`) takes the tools, any other on screen draws through
+`Palette` and its body in `palette_body`. A view's tab floats it in a window (`TracerApp::floating`; `views` are the tabs and
+`front` the one the views' area shows): the active view (`TracerApp::sheet`) takes the tools, any other on screen draws through
 `view_pane` as it is, with the canvas `at_rest` and `passive` set so it takes no clicks, and a click makes it active. Widget
-ids inside a view are per view (`push_id`), so two views on screen never clash. The start page is `start.rs` (`BimApp::home`; the desktop's `main` shows it when given no file, the quick access bar's Home and Ctrl+D bring it back over a project and go back to it, `BimApp::toggle_home`, and `Home::over` says there is one behind it): its tiles' pictures are drawn on a thread (`start::picture`, a project file's 3D view) and a test waits for them with `Home::settled`. Its Sample Project button (`Pending::Sample`, `BimApp::open_sample`) builds the sample house, `bimcraft_core::sample::SAMPLE`, as a project with no file, so Save asks where to put it; it goes through `guard` like New and Open, and the script's steps are not undo steps, as with `--sample`. Its Families group (New Family, its categories dropped down, and Open Family…) opens a family document over the page ([families](families.md)). File > Settings is `settings.rs`, the user's
-`settings.json` beside the favorites (`BimApp::use_settings`, which the desktop's `main` calls; tests never write it unless
+ids inside a view are per view (`push_id`), so two views on screen never clash. The start page is `start.rs` (`TracerApp::home`; the desktop's `main` shows it when given no file, the quick access bar's Home and Ctrl+D bring it back over a project and go back to it, `TracerApp::toggle_home`, and `Home::over` says there is one behind it): its tiles' pictures are drawn on a thread (`start::picture`, a project file's 3D view) and a test waits for them with `Home::settled`. Its Sample Project button (`Pending::Sample`, `TracerApp::open_sample`) builds the sample house, `tracer_core::sample::SAMPLE`, as a project with no file, so Save asks where to put it; it goes through `guard` like New and Open, and the script's steps are not undo steps, as with `--sample`. Its Families group (New Family, its categories dropped down, and Open Family…) opens a family document over the page ([families](families.md)). File > Settings is `settings.rs`, the user's
+`settings.json` beside the favorites (`TracerApp::use_settings`, which the desktop's `main` calls; tests never write it unless
 they hand it a file): what it keeps is `Settings`, written when it changes, between drags; a setting still to come goes on
 its page greyed out (`later`).
 
 A working aid is drawn over a plan's or a ceiling plan's canvas, in `canvas()` right after the drawing: the view's name in the
-bottom left corner (`BimApp::corner_name`, over the view control bar where that floats over the corner, `bar_cover`; a ceiling plan's
+bottom left corner (`TracerApp::corner_name`, over the view control bar where that floats over the corner, `bar_cover`; a ceiling plan's
 reads `Level 1 (Ceiling Plan)`, as an image's does). It is the window's alone: `render::draw` hasn't it, so no PNG, sheet or
-printout does. File > Settings > User Interface > Plans has a box for it (`BimApp::show_view_name`; kept in `settings.json` as
+printout does. File > Settings > User Interface > Plans has a box for it (`TracerApp::show_view_name`; kept in `settings.json` as
 `view_name`, on when the file doesn't say), and New and Open keep it. The screen-only origin marker it once had beside it is gone:
 where the project's 0, 0 is, is the Internal Origin's mark, Site's in Visibility/Graphics ([coordinates](coordinates.md)), so the
 view's graphics alone say whether it shows (`settings.json`'s `origin_marker` is still read and written, and does nothing). Tests:
@@ -45,7 +45,7 @@ a crop region's outline) takes it from `style::canvas_pal`, which follows the ca
 selection tint than the interface's `LIGHT`, which keeps the tints it always had, so the plain Light window's chrome is unchanged). A scan is dimmed only on a dark canvas (`canvas_dark`), so a dark interface
 around a light drawing leaves it as it is.
 
-New and Open (`BimApp::reopened`) keep the look: a new `BimApp` would run `style::apply` again, which sets the theme
+New and Open (`TracerApp::reopened`) keep the look: a new `TracerApp` would run `style::apply` again, which sets the theme
 preference back to the system's (and `keep_settings` would then write that over the user's choice), so `reopened` carries
 `styled`, `theme_wanted` and `light_canvas` over.
 
@@ -57,26 +57,26 @@ OK, Cancel, Apply and other closing actions stay at the bottom, including on sho
 Imports and installations keep their close button disabled while they replace the project or application. Native file dialogs keep their system frames.
 
 The system's file dialogs (Open, Save As, the exports, Load Family, Link Model, a material's picture) are asked for through
-`BimApp::ask_file` (`dialog.rs`), never with a blocking `rfd::FileDialog`: a native dialog run inside the window's event
+`TracerApp::ask_file` (`dialog.rs`), never with a blocking `rfd::FileDialog`: a native dialog run inside the window's event
 handler nests a run loop in it, and on macOS a drag reaching the window meanwhile re-enters the handler and aborts the app
 (issue 43). The dialog (`rfd::AsyncFileDialog`) is begun on the window's thread, where AppKit wants it and where a sheet does not
-block, and waited for on a thread of its own; `ask_file` is given what to do with the path, and `BimApp::dialog_answered` does it in a later frame (a cancel does nothing; one dialog is open at a time). A step
+block, and waited for on a thread of its own; `ask_file` is given what to do with the path, and `TracerApp::dialog_answered` does it in a later frame (a cancel does nothing; one dialog is open at a time). A step
 that goes on after a save (the unsaved-changes prompt's Save) is that `then`. A file dropped on the window is queued in
 `opens`, as one the system asked for. A test hands the app a `Dialog` whose answer it sends itself (`tests/dialog.rs`).
 
 The window's size (`window.rs`, issue 37) is `Settings::window` (its size in points and whether it was maximized, never its place:
-Wayland tells an app none, and the window starts centred): `BimApp::watch_window` notes it once a frame, keeps it once it has held
+Wayland tells an app none, and the window starts centred): `TracerApp::watch_window` notes it once a frame, keeps it once it has held
 still for half a second, and writes nothing for a window left as it started; `main` starts the window at the size the file holds
 (`settings::window_in`). A window too big for its screen (the default 1440 x 900 on a laptop's, or a kept size after the screen
 changed) is made smaller, once, in the first frame that knows the screen (`fitted`: 96% by 90% of it, never below the least a
 window can be), and centred when it has taken the size.
 
-The control port (`control.rs`, issue 41) is how an agent works on the project the window has open: `bimcraft --control PORT` binds
+The control port (`control.rs`, issue 41) is how an agent works on the project the window has open: `tracer --control PORT` binds
 only 127.0.0.1, makes a token of 128 random bits and writes both to `bridge.json` beside the favorites (for the user alone; the
-window takes it away when it closes), and `bimcraft-cli mcp --connect` runs its tools on the window's session. The protocol, and
+window takes it away when it closes), and `tracer-cli mcp --connect` runs its tools on the window's session. The protocol, and
 what an agent may not do (`bridge::REFUSED`: `new`, `open`, `recover`, `highrise`, by any name, and a script is read through before it
-runs), are `bimcraft_core::bridge`. A connection thread reads a line (at most 16 MB), checks the token, and hands the request to the
-window through a channel; `BimApp::answer_agents` runs it in the frame as `BimApp::run` runs a button's command (`made_in`, then
+runs), are `tracer_core::bridge`. A connection thread reads a line (at most 16 MB), checks the token, and hands the request to the
+window through a channel; `TracerApp::answer_agents` runs it in the frame as `TracerApp::run` runs a button's command (`made_in`, then
 `Session::execute`) and sends the reply back, up to sixteen a frame, and not while a file is being read or an update installed. A
 request wakes the window (`Context::request_repaint`, from the context the first frame left in a `OnceLock`). Eight connections at
 most; ten seconds, in all, to say the first line whole (a byte now and then does not count), and what is not a request, a web page's
@@ -128,7 +128,7 @@ language is Chinese. Where there is none, `set_lang` leaves the language as it w
 Chinese on such a machine starts the window in English. The app holds the finder (`font_finder`) so a test can say there is none.
 
 What a view hides or reveals for now (Temporary Hide/Isolate, Reveal Hidden Elements; `footer.rs`) is the window's, per `Sheet`, never the
-project's: the plan, the section and the 3D view draw `BimApp::view_model`, a copy of the model whose view graphics went through the `graphics`
+project's: the plan, the section and the 3D view draw `TracerApp::view_model`, a copy of the model whose view graphics went through the `graphics`
 command on a scratch `Session`, made once for each model and each setting. A tool that needs the view's real model (select all, commands)
 still reads `session.model`. The Door and Window tools preview with `opening_of`, which the `door` and `window` commands insert too, so a
 sketch is the element the click makes (`render::sketch`). When placing a single-swing door in plan, Space swaps its hinge jamb
@@ -137,7 +137,7 @@ A click takes the pending hinge or face and the next one starts as placed. With 
 can: a swing door steps through the four Opens pictures in Inspector order, a window turns its face, and a sliding or fixed door
 is left alone. Walls in the selection turn as Space always did, and each press is one `flip` and one Undo step. A door's or a window's
 flip capabilities are `Model::opening_flips`, from its operation; the flip arrows on the plan do the same. With nothing in the
-selection to flip, Space gives what is taken up again a quarter turn, as Revit's does (`BimApp::space_turn`, issue 470): while the
+selection to flip, Space gives what is taken up again a quarter turn, as Revit's does (`TracerApp::space_turn`, issue 470): while the
 selection is dragged it turns as it goes, about the one component's or column's own point or else the point it was taken by
 (`Canvas::moving_from`), and the drag goes on with it turned; not dragged, one component or column selected turns where it stands.
 Each press is one `rotate`. A selected door or window shows two temporary dimensions from its middle
@@ -173,7 +173,7 @@ the draft curve, keeps its id, GUID and style, and moves joined endpoints so a c
 reference stays fixed. Changes use the sketch's Ctrl+Z history and reach the model only through Finish Edit Mode; Cancel
 leaves the model as it was. Invalid geometry leaves the draft and reference intact, and undo or Escape drops stale picks.
 
-A sketch line picked alone in Modify has a small palette over a plan at its middle (`BimApp::edge_palette`, both profiles): Add
+A sketch line picked alone in Modify has a small palette over a plan at its middle (`TracerApp::edge_palette`, both profiles): Add
 Vertex (which no panel offers while sketching), Split Element, Offset and Trim/Extend to Corner, each starting its tool. Edit Profile
 and a sketch in the 3D view have none: the ribbon has the same tools. The sketch's contextual ribbon includes Align, Trim/Extend to Corner, Trim/Extend Single/Multiple Elements, Split and
 Offset. Trim highlights sketch candidates and keeps its first pick lit; its prompt says which line to pick and to click
@@ -199,18 +199,18 @@ groups and repeating details. A camera's mark is not a symbol to snap to: its bo
 is an endpoint, and its sight line gives no nearest point. Rotate's Place Centre runs its preview through `found` and
 `show_snap`, so its cross and marker stand on the point a click takes; so do the angle's start and end (with the angle guides
 running from the centre), and the angle is the exact one between the snapped points. Digits typed over the view while Rotate
-(or Rotate Project North) waits for its angle are the angle (`BimApp::typed_angle`, a leading minus turns clockwise), shown
+(or Rotate Project North) waits for its angle are the angle (`TracerApp::typed_angle`, a leading minus turns clockwise), shown
 on the ghost as "45° (Enter)", and Enter turns by it.
-Scale (RE, `scale.rs`) is `Tool::Scale(Step)`: `Choose` while its popup asks how (`BimApp::scaling` keeps the choice, the
+Scale (RE, `scale.rs`) is `Tool::Scale(Step)`: `Choose` while its popup asks how (`TracerApp::scaling` keeps the choice, the
 percentage and the length from one use to the next), `Base(factor)` waiting for the point that stays, `First` and `Second(a)` for
 the two points (snapped through `found`, Shift squaring the second, a line and its length following the cursor), and
 `Length(a, b)` while the popup at the second click asks the length they come to. It starts only in a plan, a ceiling plan, a
-section or an elevation and with something selected it takes (`bimcraft_core::scale::scalable`; `BimApp::scale_refused` says
+section or an elevation and with something selected it takes (`tracer_core::scale::scalable`; `TracerApp::scale_refused` says
 why not), and runs the core's `scale_elements` in the view's own terms, so a section's detail lines scale by its along and up.
 The plan's preview draws what it scales grown about the point (`ghost_of` with the factor, the percentage's at the cursor, the
 length's as typed). What the core leaves out goes in the status bar, each with why. The 3D view and sheets show nothing it
 takes, so it says so there.
-Revit's Quadrants (SQ) and Tangents (ST) are snaps of their own, in Manage > Snaps with the rest. The desktop's `BimApp::snap` gives
+Revit's Quadrants (SQ) and Tangents (ST) are snaps of their own, in Manage > Snaps with the rest. The desktop's `TracerApp::snap` gives
 it the reach in px (`SNAP`, `PICK`) and the snaps in force (Manage > Snaps, kept while the window is open, or for one point
 a shortcut's override: `snap_once`, `Snaps::only`, `Snaps::none`); `found` and
 `show_snap` draw what a pick would land on (a line's or a wall's length is typed at the cursor; `Tab` arms the length and
@@ -264,14 +264,14 @@ A selected grid's ends are grips by the same code: a drag lengthens, shortens or
 
 A click is made where the button was, not where the hand has got to. egui reads a click's position, and what lay under it, from the
 pointer's last position in the frame, and counts two clicks in a frame as one, so a hand that moves on in the time between frames
-(fast drawing) would click elsewhere, or once: `BimApp::pace` (run by `raw_input_hook`, with `show` asking for the frame that takes
+(fast drawing) would click elsewhere, or once: `TracerApp::pace` (run by `raw_input_hook`, with `show` asking for the frame that takes
 the rest) cuts a window's events after each button press or release, and tests hand events over through `deliver`. egui also takes a
 press and release more than six points apart for no click (a drag, if a frame falls between), which a hand clicking on the move
-makes, so for every tool but Modify that is a click where the button went down (`BimApp::clicked_at`, where the plan, sections and
+makes, so for every tool but Modify that is a click where the button went down (`TracerApp::clicked_at`, where the plan, sections and
 sheets take their clicks), and what lay under it is read there (`under_at`), not where the hand has got to. In Modify a drag is its
 move and its box, so only a press let go within `QUICK` (0.2 s) is a click wherever the hand went: the drag it began is not
-finished (`Canvas::quick`, `BimApp::finish_drag`: grips, crop regions, a sheet's views, the plan's move and box) and the selection
-that drag's start replaced comes back (`BimApp::grab`) for the click to pick from. A slower press is the drag it is. In the 3D view
+finished (`Canvas::quick`, `TracerApp::finish_drag`: grips, crop regions, a sheet's views, the plan's move and box) and the selection
+that drag's start replaced comes back (`TracerApp::grab`) for the click to pick from. A slower press is the drag it is. In the 3D view
 a captured window or wall placement drag commits even when quick; another quick press is a click, and a camera the hand turned
 meanwhile goes back (`Orbit::before`). There, as in Revit, Shift and the middle button orbit, round the point under the pointer,
 and the middle button alone pans. Alt (Option on a Mac) and the primary button are the middle button, which a Mac's trackpad and
@@ -279,7 +279,7 @@ mouse don't have (`Orbit::navigate`, issue 459). A primary drag alone never move
 selection box, as in a plan, adding to the selection with Shift held (the family editor's views have no box, so there it still orbits, `Orbit::hand_orbits`); it takes levels by what of
 them is drawn, the far edges of each plane and its head (`Orbit::select`, drawn by `canvas::box_shapes`), which picks what `Scene::in_box` finds: from the left what lies wholly
 inside, from the right what it touches, by where the model is rather than what's in front, so what's behind is boxed too.
-In Modify the arrow keys nudge the selection, as Revit's do (`BimApp::nudge_keys`, issue 529): right, left, up or down on screen in a
+In Modify the arrow keys nudge the selection, as Revit's do (`TracerApp::nudge_keys`, issue 529): right, left, up or down on screen in a
 plan or a ceiling plan however it is turned, along its line or up in a section or an elevation (`move` with its `view`). A step is
 `NUDGE_PX` pixels at the view's zoom rounded down to 1, 2 or 5 times a power of ten, at least a millimetre (`nudge_step`); Shift
 makes it ten. Each press is one `move` and one Undo step, under Move's rules. A field with the keyboard, a dialog or another tool
@@ -289,9 +289,9 @@ model (`spacemouse.rs`): the cap pans, pulling it toward you zooms in, twisting 
 it raises or lowers the eye, about the middle of the picture, while the window has focus. Like the hand it moves only the active
 view, and only a 3D one: plans, sections and sheets it leaves alone, and a 3D view drawn beside the active one too. A camera
 view's position is written back once the cap rests, and wheel turns 3DxWare may make of the cap are ignored while it moves. The
-desktop app starts its reader (`BimApp::space_mouse`, Windows only for now), which reads the device's HID reports itself (with
-3DxWare running too, while its profile for BIMCraft passes the axes on as `HIDMultiAxis_*`), the axes found in its report
-descriptor (`spacemouse/descriptor.rs`). With `BIMCRAFT_SPACEMOUSE_LOG=<file>` the reader logs what it found and every report.
+desktop app starts its reader (`TracerApp::space_mouse`, Windows only for now), which reads the device's HID reports itself (with
+3DxWare running too, while its profile for Tracer BIM passes the axes on as `HIDMultiAxis_*`), the axes found in its report
+descriptor (`spacemouse/descriptor.rs`). With `TRACER_SPACEMOUSE_LOG=<file>` the reader logs what it found and every report.
 
 A window selected alone in Modify has a contrasting perimeter and its mark above the head in 3D.
 Dragging its body slides it along and up its straight host wall. Shift holds the sill at its starting height,
@@ -304,7 +304,7 @@ dimensions and the visible work-plane patch take precedence. The window keeps it
 moving the wall uses the core's Move command to carry its openings and maintain joins.
 
 Both gestures (`orbit/placement.rs`) preview the existing `modify` or `move` command against a snapshot and
-commit once through `BimApp::run`. An invalid placement, lost focus, changed selection or intervening model edit
+commit once through `TracerApp::run`. An invalid placement, lost focus, changed selection or intervening model edit
 drops the pending gesture. A valid release adds one Undo step. Curved-host window dragging, rehosting, multiple
 selection dragging, drag-time numeric entry and snapping are outside this interaction.
 Fly mode (FY, or the wing on the 3D view's control bar; `fly.rs`) flies the active 3D view as a game's camera: W and S forward and
@@ -315,23 +315,23 @@ pointer, hidden (locked where the system can, else confined to the window; the m
 view), and a banner over the view says so. Clicks are dropped while it flies (`raw_input_hook`): X11 can't lock the pointer, and the
 hidden one would click whatever it roamed over. The letters fly only with no Ctrl, Cmd or Alt held, so Ctrl+S saves and Alt+drag still
 turns the view. Esc, FY or the wing again end it, and so do leaving the 3D view, opening a family, a dialog that takes the keys
-(`keys_taken`) or the window losing focus (`BimApp::fly_frame`). A camera view writes where it flew to back to its camera once, as fly
+(`keys_taken`) or the window losing focus (`TracerApp::fly_frame`). A camera view writes where it flew to back to its camera once, as fly
 mode ends however it ends, so a flight is one step to undo. It is the 3D view's only: elsewhere FY says so.
 
 A wall or column selected alone in Modify has handles in the 3D view (core `handles.rs`, drawn by `orbit::draw_handle`): a wall's two
 ends at its base on its location line, which is drawn dashed along its base (`handles::location_line`), a column's place, and an arrow on the top and under the base of each, as a section box's faces have. A drag previews the element
 and runs its command when it ends: an end or the place over its level's plane, snapped as a plan snaps; an arrow up or down, landing on
 a level within a few pixels, changing the top offset or unconnected height and the base offset. A base dragged keeps the top where it
-is. A top or base attached to a roof or a floor has no arrow, since it follows that. Attach Top/Base (`Tool::Attach`, `BimApp::attach_to`)
+is. A top or base attached to a roof or a floor has no arrow, since it follows that. Attach Top/Base (`Tool::Attach`, `TracerApp::attach_to`)
 takes walls and columns, and picks its roof or floor in a plan or the 3D view; a column attached stands on or under what it's attached
 to as a wall does (`walls::column_prisms`), and `Model::column_span` is what everything reads its heights from.
 
 The Measure tool in the 3D view (`measure_point`, `Orbit::chain`) measures a chain of points of the model, corners, edges, the middle
 of an edge or a point on a face, whatever the work plane: each segment's length at its middle, the total, and for one segment its run
 along each axis (`dims3d::reading`). A click on the first point of three or more closes it, and if they lie in one plane its area
-reads too (`dims3d::chain_reading`); Enter ends a chain, Esc clears it. Trim/Extend works in the 3D view as in a plan (`BimApp::trim_click`).
+reads too (`dims3d::chain_reading`); Enter ends a chain, Esc clears it. Trim/Extend works in the 3D view as in a plan (`TracerApp::trim_click`).
 
-Startup (`apps/bimcraft/src/startup.rs`). A release build on Windows has no console, so a start that fails must say itself: `bimcraft.log`
+Startup (`apps/tracer/src/startup.rs`). A release build on Windows has no console, so a start that fails must say itself: `tracer.log`
 and `graphics.json` sit beside the favorites (`startup::Files::beside`). `startup::begin` runs once the arguments are read (never for
 `--version` or `--help`, which return before it), writes the log's first line and the panic hook, and picks the graphics for this start
 (`Mark`: the choice, and whether the last start finished). A start is marked unfinished until its window has stayed up for `SURVIVE` (15 s)
@@ -342,13 +342,13 @@ reordering the ladder cannot change what a kept mark means; 0.8.0's marks (`"cho
 entries in the interface's PO catalogs). `WGPU_BACKEND` set by the user switches all of it off. A new way for the start to fail goes through `startup::note`, not `eprintln!` alone.
 
 Frame pacing (`ui-egui/src/pacing.rs`). On Linux and macOS the system's vertical sync paces the window (wgpu's `AutoVsync`). On Windows it
-held the window to a fraction of the screen's rate: measured with `bimcraft --bench` on the highrise (Radeon RX 590, 59 Hz, 2026-11-15), a
+held the window to a fraction of the screen's rate: measured with `tracer --bench` on the highrise (Radeon RX 590, 59 Hz, 2026-11-15), a
 frame the window made in 2 to 4 ms came every 31 ms over Vulkan, every 33 to 47 ms over OpenGL and every 265 ms over DirectX 12, whatever the
 frame latency or the timer's resolution, and every 1.3 to 3.6 ms without vsync. So on Windows (`pacing::system_policy`) the window starts
 with `AutoNoVsync`, switches to Mailbox once its card is known to be DirectX 12 (`present_for`: it never tears; over Vulkan and OpenGL
-`AutoNoVsync` is Immediate, which may tear), and `BimApp::frames` sleeps at the start of each frame (`logic`, its first pass only: egui's
+`AutoNoVsync` is Immediate, which may tear), and `TracerApp::frames` sleeps at the start of each frame (`logic`, its first pass only: egui's
 sizing pass comes at once) so that frames come no closer than the monitor's refresh (`Pacer`, the rate asked of winit once a second,
-60 Hz where it doesn't say). eframe counts that wait in the frame's `cpu_usage`; the benchmark's `cpu_ms` leaves it out (`Pacer::slept`). Every step of the same benchmark then ran at 16.9 to 17.0 ms on every backend. `BIMCRAFT_VSYNC=1` keeps the
+60 Hz where it doesn't say). eframe counts that wait in the frame's `cpu_usage`; the benchmark's `cpu_ms` leaves it out (`Pacer::slept`). Every step of the same benchmark then ran at 16.9 to 17.0 ms on every backend. `TRACER_VSYNC=1` keeps the
 driver's vsync, to compare. The tests have no pacer (`frames: None`). The core's own times on Windows matched Linux's (`docs/performance.md`), so
 a Windows-only slowness is to be looked for in presentation first: run the benchmark and compare the frames' interval with their `cpu_ms`.
 
@@ -358,16 +358,16 @@ No graphics card (software rendering). Where the machine has no graphics card, w
 the process at 1.78 of 2 cores and starved the other applications, the processor stayed busy for 2 s after the pointer stopped (two frames
 queued), and the pan's frames alternated between about 1050 ms and 50 to 90 ms, wgpu's one-second wait for the swap chain timing out. Now
 `main` reads the adapter's type when the window comes up (`pacing::software`: type `Cpu`, or a known rasterizer's name), the log's
-`window up:` line names it (`(Dx12, Cpu, software rendering, …)`), and `BimApp::software_rendering` says so once on the status bar and on
+`window up:` line names it (`(Dx12, Cpu, software rendering, …)`), and `TracerApp::software_rendering` says so once on the status bar and on
 Settings > Performance. On a software adapter the surface is Fifo with one frame in flight (`pacing::surface_for`: Mailbox renders frames
 only to throw them away), and the pacer paces frames by their cost (`Pacer::every_for`): a running average of the time from one frame's
 start to the next (a gap of over 1.5 s is a pause, not a cost), and frames no closer than that over `BUDGET` (0.5), so a 400 ms frame is
-followed by 400 ms of rest, never more than a second. Input that comes meanwhile is gathered into the next frame, and `BimApp::pace`
+followed by 400 ms of rest, never more than a second. Input that comes meanwhile is gathered into the next frame, and `TracerApp::pace`
 still cuts it after a click, so a click lands where it was made. Settings > Performance > Frame rate limit (Automatic, 60, 30, 15, 10;
 `frame_limit` in `settings.json`, `pacing::Limit`) caps the rate on any adapter; on Linux, where vsync paces a card, a limit makes the
-pacer wait too (`Pacer::active`). `BIMCRAFT_SOFTWARE=1` draws on a software adapter anyway (DirectX 12's WARP on Windows; on Linux
+pacer wait too (`Pacer::active`). `TRACER_SOFTWARE=1` draws on a software adapter anyway (DirectX 12's WARP on Windows; on Linux
 lavapipe where Mesa has it), to reproduce a machine with no card, or for a user whose driver is broken; like `WGPU_BACKEND` it is never
-kept. wgpu's, egui-wgpu's and eframe's own warnings now reach `bimcraft.log` (`apps/bimcraft/src/wgpu_log.rs`: the first 20 of a start,
+kept. wgpu's, egui-wgpu's and eframe's own warnings now reach `tracer.log` (`apps/tracer/src/wgpu_log.rs`: the first 20 of a start,
 then one line a minute counting the rest), and the frames whose surface wgpu couldn't give are counted (`on_surface_status`,
 `pacing::surface_failures`) and reported by the benchmark per step and in all (`surface_failures`). Not changed, for now: dithering
 (egui-wgpu's renderer is made before the adapter is known, so it would mean choosing the adapter before the window); the 3D view's CPU
@@ -392,21 +392,21 @@ state and its commands: the project's own types and a family's in `properties.rs
 pattern's … opens the Patterns tab. The dialogs are one width, and the table's body one height where the window has room, known from the first frame:
 a body that fitted its rows grew over a few frames, and a click meant for one row landed on the next. A refusal is said in the dialog.
 
-BIMCraft's tools and Find. BIMCraft has no ribbon: its tools are the Tools palette (`dock::Palette::Tools`, `BimApp::tool_column`), a
+Tracer BIM's tools and Find. Tracer BIM has no ribbon: its tools are the Tools palette (`dock::Palette::Tools`, `TracerApp::tool_column`), a
 palette like the others, so it docks on any side, floats and closes, and the settings file keeps where (one a file from before it never
 named docks first on the left). Down its left a rail of the ribbon's tabs (`TABS`, each with an icon); beside it, as rows under their panels'
 names (`ribbon::rows`, which draws a tab's own panel code in the list mode a folded panel uses), the Select panel once
 (`ribbon::skip_select`), the contextual tab's rows named for the tool in hand or the selection, and the open tab's. The rows scroll both ways
-and never widen the column. Rev never shows the palette (`show` puts it away each frame) and BIMCraft brings it back. BIMCraft's default
-layout (`Docking::default`) is the Tools palette on the left and Properties over the Project Browser on the right, which BIMCraft calls the
+and never widen the column. Rev never shows the palette (`show` puts it away each frame) and Tracer BIM brings it back. Tracer BIM's default
+layout (`Docking::default`) is the Tools palette on the left and Properties over the Project Browser on the right, which Tracer BIM calls the
 Inspector and the Navigator (`Palette::label`); Rev resets to Revit's (`Docking::revit`). Find (`find.rs`, Ctrl+K in both profiles, and a
-button on BIMCraft's title bar) lists every action a shortcut can be given (`shortcuts::ACTIONS`, with its keys) and every view the browser
-opens (`BimApp::openable`), by every word typed (`find::matches`); Enter takes the first, a click the one clicked, Escape or a click beside it
+button on Tracer BIM's title bar) lists every action a shortcut can be given (`shortcuts::ACTIONS`, with its keys) and every view the browser
+opens (`TracerApp::openable`), by every word typed (`find::matches`); Enter takes the first, a click the one clicked, Escape or a click beside it
 closes it. Keyboard shortcuts are the same in both profiles. The tests of what the tools do drive Rev's ribbon (`app` is Rev's, with Revit's
-layout); BIMCraft's own chrome is tested through `bimcraft` (`tests/profile.rs`, `tests/look.rs`, `tests/smallest.rs`).
+layout); Tracer BIM's own chrome is tested through `tracer` (`tests/profile.rs`, `tests/look.rs`, `tests/smallest.rs`).
 
 The profiles differ in looks only: every feature one has, the other has too, the way its look shows it (Find is a wide button on
-BIMCraft's title bar and an icon among Rev's; the tools are the Tools palette or the ribbon). Scale, Edit Tools and presets (`presets.rs`)
+Tracer BIM's title bar and an icon among Rev's; the tools are the Tools palette or the ribbon). Scale, Edit Tools and presets (`presets.rs`)
 are window settings in `settings.json`, never in a project, and work the same on both. The project's scale (`presets::Scale`: Sketch,
 Studio, Team, Team the default so nobody loses a tool) leaves out panels and tools a project doesn't need yet (`Scale::hides`, by English
 name: below Team design options, links and inquiry, in Sketch also sheets, phasing and view templates); a chip on the title bar of both
@@ -487,7 +487,7 @@ and 5%, the one they share lit, a click setting `slope` through `modify` as the 
 floor with no slope arrow says it is flat and how to slope it, with a button that starts the Slope Arrow tool for it: the picture
 never makes up an arrow, since `Model::check` refuses a sloped floor without one.
 
-What an element is tied to, the same in both profiles (Rev's in its ruled grid, BIMCraft's as Inspector rows). Each tie is a link,
+What an element is tied to, the same in both profiles (Rev's in its ruled grid, Tracer BIM's as Inspector rows). Each tie is a link,
 named by the other element's category and id, that makes it the selection, which every view shows. In the element's own rows: a
 door's or a window's Host Wall, a railing's, a spot's and a tag's host (`Kind::Link`), and beside a wall's greyed Top and Base is
 Attached, the roof or floor it is attached to. For one element, a Tied To group (`properties::ties`) lists the rest: a wall's
@@ -497,12 +497,12 @@ segment that ends at it). egui gives a link's node a label's role when its text 
 link again; a test clicks one with `click_accesskit`, since a wall's rows run below the palette's fold.
 
 Properties' filter. With a selection of several categories, the line under the Type Selector is a drop-down of them, as Revit's is
-(`BimApp::selection_categories`): Multiple Categories first, then each category with its count. One picked is what the palette shows
-and edits, the selection staying as it is: `BimApp::palette_ids` is the selection narrowed to it, and the palette's subject, the Type
+(`TracerApp::selection_categories`): Multiple Categories first, then each category with its count. One picked is what the palette shows
+and edits, the selection staying as it is: `TracerApp::palette_ids` is the selection narrowed to it, and the palette's subject, the Type
 Selector, Edit Type (from the palette, the ribbon or the right-click menu) and every edit the palette sends read it, never the selection.
 `palette_filter` keeps the selection it was picked for, so a new selection starts it over.
 What the palette reads of its elements, `element_json`, it reads several times a frame (the Type Selector, the rows, a family's
-parameters), and a component's says the room it stands in, which costs its level's room boundaries: `BimApp::elements_json` keeps
+parameters), and a component's says the room it stands in, which costs its level's room boundaries: `TracerApp::elements_json` keeps
 each element's for the model it was found in (`palette_json`, by a `Weak<Model>` as the canvas keeps room outlines) and finds what it
 lacks together, among one `Rooms`, so a level's rooms are found once for the whole selection. On the 20-storey highrise with two rooms
 a storey, 50 selected components cost 180 ms a frame read afresh; kept, 0.004 ms, and the frame after a change 3 ms on one level, 27 ms
@@ -527,7 +527,7 @@ drawing's layers, which are a view's own; its OK puts the categories, filters an
 its four offsets, and Background Grids the grid editor. A view's Properties name its template on a button (`properties::wide_button`, as wide as the drop-downs, as Edit… is), which
 opens the same dialog as Assign View Template: <None> first, the view's kind's tab showing, and OK also sets the template the view follows.
 
-Visibility sets (`BimApp::visibility_sets`, `templates.rs`, the same in both profiles) are view templates, switched from the view control bar: no
+Visibility sets (`TracerApp::visibility_sets`, `templates.rs`, the same in both profiles) are view templates, switched from the view control bar: no
 layer is given to an element, and no new kind of entry was needed, because a template already holds what a view shows and its phase and a view
 that stops following one has its own settings back as they were. The bar's Visibility Set menu names the template the view follows (<None> for
 its own), lists <None> and the templates of the view's kind (`listed`), and a pick is one `graphics {template}`. Its Save as field makes one from
@@ -559,9 +559,9 @@ plan's (and a plan view's) Properties have Section Box under Extents too, a `Fla
 Linked 3D View (VIEW-13; `section_box.rs`, a button on a plan's view control bar in both profiles). On, the 3D view floats beside the plan
 (`float_view`, the plan staying the view the tools work in) and is cut to what the plan shows (`plan_box`): its level, from its view range's
 bottom (the level, unless the range says) up to its top (the model's top over the highest level, which has none), across the part of the plan
-the canvas shows (`Canvas::view`). `BimApp::follow_plan`, run with the active plan's bar, sets it again when the hand rests (no button down,
+the canvas shows (`Canvas::view`). `TracerApp::follow_plan`, run with the active plan's bar, sets it again when the hand rests (no button down,
 no wheel turning), so the 3D view follows a pan when it ends and another level's plan when one is opened. The box is the window's, like
-Temporary Hide/Isolate: `footer::Temp::section_box` on the 3D view's sheet, which `BimApp::view_model` puts through `section_box` on the copy
+Temporary Hide/Isolate: `footer::Temp::section_box` on the 3D view's sheet, which `TracerApp::view_model` puts through `section_box` on the copy
 of the model the 3D view draws, so the project, its undo and its file never hold it, and the 3D view's own box stays as it was. Off, the 3D
 view goes back where it was (`section_box::Was`: closed, its tab at its place, or floating) and is drawn as the project has it; closing its
 window ends the link. The selection is the model's, so the plan and the 3D view share it already. The plan's own Section Box flag reads the
@@ -576,11 +576,11 @@ the model unchanged. [Scope, properties and tests](levels-walls-roofs.md).
 Sketching in 3D (`sketch3d.rs`). Edit Boundary on a floor, ceiling, roof by footprint or shaft selected in the 3D view keeps the
 sketch there, as Revit does: the lines are drawn over the picture on the element's own plane, `Model::sketch_plane` (a floor's
 top, sloped with it; a ceiling's underside; a roof's base; a shaft's bottom), and `Sketch::plan` is
-`Sheet::View3D`, so the window comes back to the 3D view until Finish or Cancel as it does to a plan (`BimApp::sketch_plan`,
+`Sheet::View3D`, so the window comes back to the 3D view until Finish or Cancel as it does to a plan (`TracerApp::sketch_plan`,
 while the element still has a plane). The view turns, pans and zooms as ever, and its clicks pick no elements: `sketch3d::Plane`
 takes a point on screen to the plane (`Camera::on_slope`) and back. Modify picks a line where it shows (within `PICK` points of it
 on screen, so a foreshortened line is as easy to hit as any), and a primary drag from a picked line's end holds that grip, not the
-camera (`BimApp::sketch3d_grab`, before the camera moves), the ends there moved where it is let go; a Shift drag from anywhere else
+camera (`TracerApp::sketch3d_grab`, before the camera moves), the ends there moved where it is let go; a Shift drag from anywhere else
 is a box picking the sketch's lines (`sketch3d_box`: wholly inside from the left, touching from the right). The Draw panel's shapes, Pick Walls and Pick Lines (the element the picture shows under the
 click), Split, Trim/Extend, Offset and Vertex take the plane's point as the plan takes its own, through `sketch_click`,
 `sketch_modify` and `vertex_click`, snapped by `snap::in_sketch` in the element's level with reaches from the view's scale.
@@ -592,12 +592,12 @@ on a level plane and about the point it was set through on another, lit with the
 opens the dialog from (where a wall in front hides it, the click is the wall's); so do the 3D view's right-click menu (Set Work Plane…, `Action::WorkPlane`) and the Architecture tab's Set, in
 its Datum panel. The 3D view's control bar has Work Plane, a `footer::menu_button` showing the plane (`Level : Level 1`, `Reference
 Plane : Ramp`, `Surface, 90°` or `Three points, 14°`, and `+ offset` when moved), which opens Revit's Work Plane dialog (T12,
-`workplane::Draft`, a `popup::Modal`). Current Work Plane names it (a surface by the way it faces), with Show (`BimApp::show_work_plane`:
+`workplane::Draft`, a `popup::Modal`). Current Work Plane names it (a surface by the way it faces), with Show (`TracerApp::show_work_plane`:
 the plane drawn in the 3D view whether or not the dialog is up) and Dissociate (enabled only for a work plane on a reference
 plane: `work_plane {dissociate}`, leaving it where the plane is now). Specify a new Work Plane takes it four ways (`By`): Name, a level or
 a named reference plane of the project (`workplane::choices`); Pick a plane, a face of the model; Pick a line and use the work plane it
 was sketched in, a wall, a beam, a pipe or another element drawn along a line, whose level is taken (`workplane::sketched_in`); Pick
-three points (BIMCraft's own); and one Offset for each, along the plane's normal (up from a level, out from a surface). As Revit's, OK
+three points (Tracer BIM's own); and one Offset for each, along the plane's normal (up from a level, out from a surface). As Revit's, OK
 by name runs `work_plane` at once; OK with a Pick closes the dialog while the pick is made (`Picking`) and the click sets the plane
 (the third, for points), Esc going back to the dialog: Pick a plane and Pick a line light the face under the pointer (`Scene::face_at`,
 the element's triangles in the plane of the one hit); Pick three points snaps each click to the corner seen nearest the pointer within
@@ -618,7 +618,7 @@ angle, for what comes to sketch on one later (an opening on a wall). A Line or P
 from the last point to the cursor, with its length (`sketch3d_preview`; the other shapes' previews are `shape_preview`'s).
 
 The navigation triad (`triad.rs`; the core's `triad.rs` has what any front end needs of it). Left of the 3D view's navigation bar
-(`BimApp::triad_rect`, which steps under the Options Bar as the bar does) stand the x, y and z axes in red, green and blue, turning
+(`TracerApp::triad_rect`, which steps under the Options Bar as the bar does) stand the x, y and z axes in red, green and blue, turning
 with the camera, each end a marker (the positive a disc with its letter, the negative a ring with a minus), the far ones fainter. It
 is a triad, not a cube (#154 argues about a patent on clickable cubes). A click on an end turns the camera to look from that side
 (`triad::turned`): +z the top, -z the bottom, -y the front, +y the back, -x the left, +x the right; the target, closeness and lens stay,
@@ -629,7 +629,7 @@ A camera view's new position is written back to it as any turn is. Alt and a cli
 target, to the millimetre, facing the way the end points (a plane square to z always faces up); Alt and a click on the triad's empty
 space clears the view's own plane, back to the lowest level (nothing is done, and there is no undo step, where it is there already).
 Hovering an end names the view a click turns to (`Top`, or `Bottom` when the camera is on top already), and with Alt held the plane it
-would set. `BimApp::triad_input` makes the widget over the view's, sensing clicks and drags, so a click or a drag that begins on it is
+would set. `TracerApp::triad_input` makes the widget over the view's, sensing clicks and drags, so a click or a drag that begins on it is
 its own and never reaches the model behind (the view under it is not hovered either); `view3d` turns the camera with what it asks, and
 `triad_draw` draws over the picture, so the processor's and the card's alike, and the pick uses the camera alone, so it picks the same
 on both. A floating or linked 3D view beside the active one draws it but takes no clicks.
@@ -639,7 +639,7 @@ Floor goes into sketch mode at once, in a plan as in 3D, as Revit's does (`set_t
 (`floor_outline`): what the tool's one click inside the walls made before.
 
 Unhide. Only Reveal Hidden Elements lets what a view hides be picked, so the Modify tab's View panel offers Unhide Element and Unhide Category (EU, VU) for a selection
-`BimApp::hidden_selection` finds the active view hiding: the elements hidden one by one, and the categories hidden whole. They run `graphics` with `show_elements` or `show`
+`TracerApp::hidden_selection` finds the active view hiding: the elements hidden one by one, and the categories hidden whole. They run `graphics` with `show_elements` or `show`
 (`unhide_selection`), the selection stays, and with nothing of it hidden EU opens the Elements tab as before and VU says so.
 
 Filter. While something is selected, every tab's Select panel has Filter, and the funnel by the status bar's count opens it too
@@ -650,7 +650,7 @@ schedules aren't of, lines, regions, text, tags, grids and views, has its fields
 the list becomes that parameter's values (`selection::groups`, as schedules show them, numbers by value, `(none)` last), to keep or
 leave out the same way. The `filter_selection` command gives agents the same: the groups, the shared fields, and with `keep`, the ids kept.
 
-Undo's list. The arrows beside Undo and Redo (`BimApp::steps_list`) list `Session::steps`, each a `Step` the core keeps with its
+Undo's list. The arrows beside Undo and Redo (`TracerApp::steps_list`) list `Session::steps`, each a `Step` the core keeps with its
 undo snapshot: the command's label and the elements it made and took away, by category, which `step_name` turns into Create Walls
 or Delete Door (else the label). A click runs `undo` or `redo` with `count`.
 
@@ -661,20 +661,20 @@ sideways with the wheel in a window too narrow for it.
 The look. `style.rs` holds the tokens: the palettes, light and dark, with a dark app bar; the
 card frame (`style::card`: 8 px corners, a hairline border and a soft shadow, standing `GAP` off the edges it's told to); IBM Plex Sans
 and Mono (`assets/fonts`, SIL OFL 1.1; built into the executable, so `NOTICE` names them with their versions and sha256 and every package
-carries it and both OFL.txt, as `copy_docs` in `packaging/env.sh`, `bimcraft.wxs` and `portable.ps1` do: `tests/fonts.rs` checks), with
+carries it and both OFL.txt, as `copy_docs` in `packaging/env.sh`, `tracer.wxs` and `portable.ps1` do: `tests/fonts.rs` checks), with
 `style::semibold` for titles and tabs (the body's face until the window has loaded it, a frame after `apply`). The semibold face is a
 family of its own, and egui does not fall back across families, so the fonts with the hanzi and the Hangul join every family in
-`style::families` (`lang::use_cjk_font`), whatever language the window speaks. `BimApp::show` paints the active view's ground (`backdrop`) under everything, then the app bar (Home, File, the
+`style::families` (`lang::use_cjk_font`), whatever language the window speaks. `TracerApp::show` paints the active view's ground (`backdrop`) under everything, then the app bar (Home, File, the
 Quick Access Toolbar and the title, light on dark, `style::on_app_bar`), and the ribbon, the Options Bar, the status bar and each docked
 palette stack as cards, so the gaps between them read as the view going on beneath. A drawn view (a plan, a section, the 3D view, a
 sheet) fills its pane from the top of the pane to its foot: its tabs float over its top left on a card of their own and the view control
 bar over its bottom left, each drawn after the view in a child `Ui` that takes no room of it (`Ui::new_child`; `scope_builder` would
 allocate it, and an auto-sized floating view window would grow a little every frame), so they are over it for the hand too. A schedule
 keeps its tab strip, so its first rows aren't under the tabs. A plan or a section is fitted into what the two cards leave clear
-(`Canvas::room`, `FLOATING_CARD`), the Options Bar comes below the tabs (`BimApp::tabs_foot`), and a palette docks along the view only below
-them. The Options Bar (`BimApp::options_bar`) floats over the view's top left, an `Area` above it, while there's something on it (a
+(`Canvas::room`, `FLOATING_CARD`), the Options Bar comes below the tabs (`TracerApp::tabs_foot`), and a palette docks along the view only below
+them. The Options Bar (`TracerApp::options_bar`) floats over the view's top left, an `Area` above it, while there's something on it (a
 contextual tab's name, a tool's options): coming and going it takes no room, so the view never moves under a drag when a selection
-fills it, and a click on it never reaches the view. File > Settings > Layout picks Floating (the cards) or Compact (`BimApp::compact`, kept in `settings.json` as
+fills it, and a click on it never reaches the view. File > Settings > Layout picks Floating (the cards) or Compact (`TracerApp::compact`, kept in `settings.json` as
 `layout`): the same pieces flush to the edges and square, the view's tabs and its control bar strips above and below it, `style::gap` and `style::card` reading it each frame (`style::follow`, given the `Look` the user kept: Compact and the Light Canvas).
 Text holds 4.5:1 and a focus ring or an icon 3:1 on what it sits on, in both themes (`style::tests` computes WCAG's ratio for every pair the
 window draws): `accent` is for fills, strokes and the drawing, `accent_ink` for the accent as text, an icon or a focus ring
@@ -682,15 +682,15 @@ window draws): `accent` is for fills, strokes and the drawing, `accent_ink` for 
 colours goes in that test.
 
 Profiles. File > Settings > User Interface > Profile picks the interface the window wears (`style::Profile`, kept in `settings.json` as
-`profile`, a name this version doesn't know read as the default): BIMCraft's own, the default, or Rev, the ribbon tool its users know.
-They differ in where things are, never in what the window is drawn in: Rev has the ribbon where BIMCraft has the Tools palette (`BimApp::show`), Revit's
+`profile`, a name this version doesn't know read as the default): Tracer BIM's own, the default, or Rev, the ribbon tool its users know.
+They differ in where things are, never in what the window is drawn in: Rev has the ribbon where Tracer BIM has the Tools palette (`TracerApp::show`), Revit's
 palette layout and names (`Docking::revit`, `Palette::label`), and Find as an icon among the app bar's. The cards, the colours, the dark
 app bar with File on it, the pills of the ribbon's and the view's tabs, the Options Bar over the view and the Layout choice are one code path and one
 palette in both, so a change to the look reaches both.
 What's left of the difference is read in the frame through `style::rev()`, never a second copy of a widget. Rev copies a layout, never another program's pictures or
 words: its icons are the ones `icons.rs` draws. `tests/profile.rs` drives it, and `tests/smallest.rs` runs the least window in both profiles and both layouts.
 
-The title bar (`titlebar.rs`). On Windows and Linux the window draws its own (`BimApp::own_title_bar`, set by `main`, which opens
+The title bar (`titlebar.rs`). On Windows and Linux the window draws its own (`TracerApp::own_title_bar`, set by `main`, which opens
 the window without the system's decorations): the app bar is the title bar. Its bare ground moves the window and a double-click
 there maximizes or restores it (`titlebar::drag_area`, laid out before the bar's buttons so they keep their presses), Minimize,
 Maximize (Restore Down when maximized) and Close sit flush in its right end (`caption_buttons`, 46 points each, Close red under the
@@ -709,7 +709,7 @@ The least a window can be is `window::MIN_SIZE`, 900 by 560 points (`main` gives
 past anything else there (`tests/smallest.rs`, in the window's real geometry): the app bar's title sits between the quick access and the
 caption buttons, in the window's middle if it fits there and cut short with an ellipsis if not; the ribbon's tab row scrolls, and a tab just
 picked (a contextual tab comes last of all) is scrolled into view; the Options Bar wraps to a second line, and a view's navigation bar
-steps under it where a drop-down (which doesn't wrap) still reaches over it (`BimApp::nav_corner`); and a stack of palettes standing over another leaves it `dock::LAST_MIN`, so its last card never runs under the status bar,
+steps under it where a drop-down (which doesn't wrap) still reaches over it (`TracerApp::nav_corner`); and a stack of palettes standing over another leaves it `dock::LAST_MIN`, so its last card never runs under the status bar,
 even when the window was brought down from a taller one. Nothing is fitted to a size below that: the window is asked not to go there.
 
 The ribbon's panels (`ribbon.rs`). A panel's name, under its tools, is a button (named `Build ▾` for screen readers) whose list
@@ -718,7 +718,7 @@ wide for the window makes room from the right, on the last frame's widths (`ribb
 over to its list (`ribbon::handed_over`: counted, not drawn), and when one tool left isn't room enough it folds to one button that lists
 them all, and the panel before it is asked; what still doesn't fit scrolls sideways. A panel drawn with `ribbon::yielding` is asked
 first and hands over all but its first tool at most (the family document's Model and Datum, whose last tools are greyed, not in
-BIMCraft yet); one drawn with `ribbon::kept` is asked last, once every other has folded (the family document's Family Editor, Load
+Tracer BIM yet); one drawn with `ribbon::kept` is asked last, once every other has folded (the family document's Family Editor, Load
 into Project). Once every panel has made what room it can, `ribbon::tab` asks no frame more. A tool that drops a list of choices down (Project
 Units, Schedules, Duplicate View...) goes through `ribbon::choices`, never `Popup::menu` on its own button: egui keeps one
 popup open, so a popup of a row's own closes the panel's list that holds the row, and with it itself. In a list the choices are a
@@ -729,7 +729,7 @@ Keyboard Shortcuts. Manage > Shortcuts (or KS, or Ctrl+Shift+K) opens `shortcuts
 (`ui_actions` plus `engine::commands()`, and the old names kept as legacy actions), with the bindings it has. A binding is a chord
 (`Ctrl+D`, `Ctrl+Shift+D`, `F8`) or a two-key sequence (`WA`, `MV`); an action may have several, and the dialog's chips add, edit and remove them.
 Sequences are typed plainly, without Ctrl, as the user chose on 2026-11-15: `sequence_letters` takes the letters and digits out of the frame's
-events (a key held with Ctrl, Alt or Cmd is never one of them), and `BimApp::sequences` feeds them to the registry's sequences. A letter that begins
+events (a key held with Ctrl, Alt or Cmd is never one of them), and `TracerApp::sequences` feeds them to the registry's sequences. A letter that begins
 no sequence is dropped, and one that begins one waits for the next (`SEQUENCE_WAIT`, two seconds) before it is forgotten. A combination with Ctrl runs
 only when Keyboard Shortcuts assigned it (`action_for_chord`), at once and with no wait. Digits and a unit still make a typed length while a tool takes one,
 and a letter typed after them is the length's too, so a length never becomes a sequence.
@@ -743,11 +743,11 @@ set, so a default the user deleted does not creep back. Controls: All, Assigned,
 Export (`txt`/`json`), Help (Markdown) and Reset All. The text format is `action = binding`, one line per binding, `#` comments; the same parser reads the old
 `{"WA": "Wall"}` JSON, `<Shortcut … Shortcuts="WA#W1"/>` and `WA - Wall` / `WA = Wall` lines. Import has a preview with line-numbered errors and conflicts,
 replace and merge modes, and writes `shortcuts.bak` beside the settings before applying; Markdown is a read-only cheat sheet and is refused on import.
-The BIMCraft profile keeps the Revit-style sequences and adds chords; Home is `Ctrl+D`, `Ctrl+U` is free, and the guides are
+The Tracer BIM profile keeps the Revit-style sequences and adds chords; Home is `Ctrl+D`, `Ctrl+U` is free, and the guides are
 `F8` only. A text field keeps its letters but allows Save, Save As, Open, New, Find, Settings, Export PDF and Properties (Ctrl+P and Ctrl+1); dialogs and
-menus keep all global bindings away. A key never carries Revit's name for a tool BIMCraft lacks (Sun Settings, Detail and Model Line, Split Face, Brace, Beam System,
+menus keep all global bindings away. A key never carries Revit's name for a tool Tracer BIM lacks (Sun Settings, Detail and Model Line, Split Face, Brace, Beam System,
 Reference Plane, the duct tools): it waits for the tool.
-`BimApp::keys` checks bindings before the tool's contextual keys, and a binding that finds nothing to run reports it in the status bar rather than falling through.
+`TracerApp::keys` checks bindings before the tool's contextual keys, and a binding that finds nothing to run reports it in the status bar rather than falling through.
 Tests: `tests/shortcuts_kept.rs` and the unit tests in `shortcuts.rs`. Match Properties (MA) is the `match_properties`
 command; with one element selected the window remembers its type for the next one drawn, with several it gives the others of the first's category its type.
 The user-facing format, the ЙЦУКЕН table and the migration are described in [`shortcuts.md`](shortcuts.md).
@@ -771,7 +771,7 @@ fill pattern's families are open they share the room with the list, half each. L
 note at the least window and asks that every button lie inside it. The room is worked out from the heights of the rows, not measured after layout, so a label that wraps
 in a language with long words can take a row or two more than it reserved: the dialog then scrolls a little instead of fitting exactly.
 
-The window is on one project, the `uid` of the model it was built on (`BimApp::project`): a model of another `uid` in the session's place (a script's or an embedder's
+The window is on one project, the `uid` of the model it was built on (`TracerApp::project`): a model of another `uid` in the session's place (a script's or an embedder's
 New or Open; the control port turns an agent's away, `bridge::REFUSED`) starts the window over (`reopened`), so a sketch or a dialog's draft of the old project cannot be
 finished into the new one, and gives the new project a recovery copy of its own (`autosave_document`). The replaced project's own recovery copy is not asked about: it stays until the new project's first snapshot is written and is deleted then (`select_destination` retires it, `cleanup_retired_autosaves` removes it), where the old code wrote the new project over it; File > New asks about unsaved changes first and then retires the copy at once, and a copy found on disk and not yet answered (a candidate in the Recover dialog) is never deleted this way. Hover and selection are drawn in the canvas's palette, not the interface's (`canvas_pal`): on a light canvas inside a dark interface the dark palette's
 blues were 2.5:1 on white; `style`'s tests keep the two told apart and 3:1 on the paper in `CANVAS_LIGHT`, and keep `LIGHT`'s tints as they were. A section's picture is drawn first and once a frame, and the drawing over it
@@ -783,7 +783,7 @@ Trim/Extend (`forget_picks`), a sketch's picks are dropped when its lines change
 dropped when the shape changes. A fillet that does not fit keeps its two lines picked and spends the digits; a click that sizes the arc clears them. A number of the
 Options Bar that the shape in hand takes and cannot read (`options_error`) is red and makes nothing. A sketch keeps the lines as they were before each change
 (`Sketch::track`), so Ctrl+Z takes back a fillet, a trim or a grip move whole; it belongs to the plan it began in, and the window comes back to that plan until Finish or
-Cancel Edit Mode (`BimApp::sketch_plan`; a plan whose level was deleted is nowhere to come back to, and holds neither the window nor the tool: a view that cannot use the tool takes Modify, as for no sketch). egui draws a Dot (a dash of a hundredth of a millimetre) about a pixel and a half long, so it shows; `a_dot_of_a_hundredth_of_a_millimetre_still_draws_about_a_pixel_on_the_canvas`
+Cancel Edit Mode (`TracerApp::sketch_plan`; a plan whose level was deleted is nowhere to come back to, and holds neither the window nor the tool: a view that cannot use the tool takes Modify, as for no sketch). egui draws a Dot (a dash of a hundredth of a millimetre) about a pixel and a half long, so it shows; `a_dot_of_a_hundredth_of_a_millimetre_still_draws_about_a_pixel_on_the_canvas`
 fails if that changes.
 
 Limits of the annotation stack, left as they are: the desktop has no group type rename, delete or edit (the `group_type` command does them), and a group taken
@@ -805,7 +805,7 @@ The following interaction details describe plan dimensions; [vertical drawing to
 have their own supported references and restrictions.
 
 Annotate > Dimension has Aligned (DI) and Linear, and Angular, Radial, Diameter, Arc Length, Spot Elevation and Spot Slope small beside
-them (`BimApp::dimension_panel`); Spot Slope (`Tool::SpotSlope`) runs `spot_slope` where a floor or a roof is clicked in a plan. Aligned and Linear are one tool, `Tool::Dimension(mode, refs)`: a click near an endpoint picks it before the line
+them (`TracerApp::dimension_panel`); Spot Slope (`Tool::SpotSlope`) runs `spot_slope` where a floor or a roof is clicked in a plan. Aligned and Linear are one tool, `Tool::Dimension(mode, refs)`: a click near an endpoint picks it before the line
 it ends (`canvas::dimension_pick`), marked with a square; a click on a reference already picked takes it out, Backspace the last, and Esc starts the chain over; after two, a click away places the dimension the Options Bar's Place says (Auto,
 Aligned, Horizontal, Vertical; Space steps them), drawn as it would be while the cursor moves. `Tool::Round(kind, picked)` is Radial, Diameter
 and Arc Length; after its arc, Arc Length takes two ends on it to measure between (`dims::arc_point`), or a click places the whole arc's. A new dimension takes the type the Type Selector names, else its kind's (`dimtypes::dimension_type_for`); Edit Type on one opens
@@ -831,7 +831,7 @@ and leaves the edit (Enter too), and Esc cancels. Tab over an element steps thro
 bind, while creating a chain or editing one (`dimension_references`). Dragging a dimension moves it only square to its line (`dragged`
 projects onto the line's normal); it never slides along itself.
 
-In the app bar beside Settings, the AI button (`BimApp::agents_toggle`) is Settings > Agents' Let agents work on this project, for a
+In the app bar beside Settings, the AI button (`TracerApp::agents_toggle`) is Settings > Agents' Let agents work on this project, for a
 quick switch, and is lit while it is on. Finish and Cancel Edit Mode wear green and red, in any theme, through the palette's `context`
 and `error` (`inked_button`). The Line Style lists show a sample of each style (`linestyles::style_row`): the Options Bar's, Properties', and the patterns of the
 Line Styles dialog and Visibility/Graphics' dashes (`sample_row`). A padlock open is hollow with its shackle swung clear; shut, it is
@@ -863,7 +863,7 @@ Dense subgrids disappear below four screen pixels; main grids thin by whole mult
 is bounded to 4096 lines. Section/elevation textures expose empty paper behind the model while retaining opaque model faces.
 Grids are canvas aids; they do not create elements or appear in sheet/export drawings.
 
-Grid snapping is a global application preference (`BimApp::grid_snapping`, saved as `Settings::grid_snapping`), available
+Grid snapping is a global application preference (`TracerApp::grid_snapping`, saved as `Settings::grid_snapping`), available
 in Manage > Snaps and the bottom grid menu. It is not part of view graphics or view templates: the checkbox stays editable
 when a template controls the active view's grid, and changing it creates no project undo step. New/Open retain the setting.
 It uses intersections of the active view's enabled subgrid, or main grid when the subgrid is disabled; with neither enabled,
@@ -902,13 +902,13 @@ the places as `DimensionType::length` and `schedule::shown_to` do. Typed lengths
 
 ## Benchmarking the window
 
-`bimcraft --bench SCENARIO [--bench-out REPORT.json] [FILE]` runs a scenario on the real window and times every frame
+`tracer --bench SCENARIO [--bench-out REPORT.json] [FILE]` runs a scenario on the real window and times every frame
 (`bench.rs`): what a headless test measures is the core's work alone; this is what the user waits for, the frames the window
 shows on its own thread, with the card, the workers and the compositor as they are. A scenario is a step a line:
 
 ```text
 idle 2                       two seconds of frames with nothing asked
-open /path/tower.bimc        File > Open (a big file opens on a thread, with its progress box)
+open /path/tower.tracer        File > Open (a big file opens on a thread, with its progress box)
 wait 900                     until nothing is being made (the open, a plan, the 3D scene) for five frames, at most 900 s
 zoom in 8                    eight notches of the wheel over the middle of the view, a frame apart (`out` the other way)
 pan 300 150 30               a middle-button drag, 300 px right and 150 down, over 30 frames
@@ -920,8 +920,8 @@ quit
 
 Each step prints a line on standard error (its time, its frames, the median, 95th percentile and longest frame, the memory
 allocated) and the report has every frame's interval, and the frames whose surface wgpu couldn't give (`surface_failures`, per step
-and in all: a swap chain that timed out). To measure a machine without a graphics card on one that has it, set `BIMCRAFT_SOFTWARE=1`,
-and on Windows hold the process to two cores: `cmd /c start "" /affinity 3 bimcraft.exe --sample --bench bench.txt --bench-out out.json`. A benchmark sends nothing to the network. Every frame is drawn while it
+and in all: a swap chain that timed out). To measure a machine without a graphics card on one that has it, set `TRACER_SOFTWARE=1`,
+and on Windows hold the process to two cores: `cmd /c start "" /affinity 3 tracer.exe --sample --bench bench.txt --bench-out out.json`. A benchmark sends nothing to the network. Every frame is drawn while it
 runs, as if the user kept moving.
 
 Run it where frames are presented: a locked or hidden window gets no frames from its compositor (Wayland withholds them), so
@@ -929,7 +929,7 @@ on a machine nobody is at, start a virtual one and point the window at it:
 
 ```sh
 kwin_wayland --virtual --width 1920 --height 1080 --socket wayland-bench --no-lockscreen &
-WAYLAND_DISPLAY=wayland-bench bimcraft --bench tower.scenario --bench-out run.json
+WAYLAND_DISPLAY=wayland-bench tracer --bench tower.scenario --bench-out run.json
 ```
 
 The window still draws on the real card; only the presentation is virtual. To see where a slow frame goes, sample the window's
@@ -939,20 +939,20 @@ samples are the ones to fix. Measured with it on the annotated 100-storey tower 
 ## Compressed save
 
 File > Settings > Files has **Compressed save** (a tick in the File menu too), off at first and kept in `settings.json`: on, Save
-and Save As write the project as `save {compress: true}` does, its JSON in a zip (`bimcraft_core::bimc`), several times smaller
+and Save As write the project as `save {compress: true}` does, its JSON in a zip (`tracer_core::tracer`), several times smaller
 and slower to save and open, as the box says; off, plain JSON. Exports take no such choice, and Open reads either.
 
 ## Project templates
 
-A project template is a `.bimt`: the same content as a `.bimc`. The core's `open` reads one (or any project given
+A project template is a `.tracert`: the same content as a `.tracer`. The core's `open` reads one (or any project given
 `as_template: true`) and lets the file go: the session has no path, its undo history is empty, and the reply says `template:
-true`, so Save asks where to put the new project and the template is never written over. `save` of a `.bimt` writes a template
+true`, so Save asks where to put the new project and the template is never written over. `save` of a `.tracert` writes a template
 and leaves the session's path as it was: the project still saves to its own file.
 
 New Project (File > New > Project, Ctrl+N, the start page's New Project) shows a popup first (`project_templates.rs`,
-`BimApp::new_project_window`): the templates by file name (with their folder when two share one), the first `MAX_SHOWN` (10)
+`TracerApp::new_project_window`): the templates by file name (with their folder when two share one), the first `MAX_SHOWN` (10)
 of the list, a line saying how many more Settings holds, then **Empty Project** (`Pending::New`, the empty project New always
-made) and **Browse…** (the system's dialog, `.bimt` only). A template picked goes through `guard` as `Pending::Template`, so
+made) and **Browse…** (the system's dialog, `.tracert` only). A template picked goes through `guard` as `Pending::Template`, so
 unsaved changes are asked about first; `open_template` opens it, and one that is gone is said and taken off the list. A template
 opened (Browse…, Open, the system's open event) or saved is put first on the list when it isn't on it already, so New shows it;
 one already listed keeps its place. Templates are not added to Open Recent.
@@ -962,6 +962,6 @@ reads it kindly, capped at `MAX_KEPT` entries and 256 KiB; a window made in a te
 Settings > Templates (`Page::Templates`) shows all of it, a line under the tenth marking those New doesn't list, a template
 whose file is gone marked "(not found)", and Add… (at the end), Remove (the entry, never the file), Move Up and Move Down.
 
-File > Save As is a submenu, as Revit's: **Project…** (Ctrl+Shift+S, as before) and **Template…**, which asks for a `.bimt` and
-lists it. A `.bimt` typed in the project's dialog saves a template the same way, and what waited on the save (closing, New)
+File > Save As is a submenu, as Revit's: **Project…** (Ctrl+Shift+S, as before) and **Template…**, which asks for a `.tracert` and
+lists it. A `.tracert` typed in the project's dialog saves a template the same way, and what waited on the save (closing, New)
 waits on, the project still being unsaved.

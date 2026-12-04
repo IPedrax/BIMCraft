@@ -1,4 +1,4 @@
-# bimcraft-cowork
+# tracer-cowork
 
 Co-Work's transport: a host's window and its guests over TCP, everything encrypted under the join code, and hosts found on the
 LAN. It carries JSON messages (each an object with an `op`) and knows nothing of what they say; the desktop builds and reads
@@ -27,10 +27,10 @@ It talks only to peers the user chose, by a code or an address, never to a serve
 - **The host's threads never wait for the window.** Presence is relayed by the guest's own thread, and every event calls the
   `Wake` the window gave, its `request_repaint`, so a minimised window answers too.
 
-- **`live.rs` is the session on the core's `Session`** (the crate depends on `bimcraft-core`; the core never on it): the host's
+- **`live.rs` is the session on the core's `Session`** (the crate depends on `tracer-core`; the core never on it): the host's
   (`Hosting`) and a guest's (`Joined`), which the window pumps, and the others each keeps (`Other`, with their `Presence`). A new kind of message (the chat) is answered there, and
   tested in `live_tests.rs`, which runs a host's session on a thread and a guest's on the test's, with no window.
 
 Tests run on this machine's address only, with short `Timing`s (`tests::quick`), and take a few seconds:
-`cargo test -p bimcraft-cowork`. A test against a window that hosts uses the default `Timing`, as the window does: a guest that
+`cargo test -p tracer-cowork`. A test against a window that hosts uses the default `Timing`, as the window does: a guest that
 expects pings sooner than the host sends them takes the line for broken.

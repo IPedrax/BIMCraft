@@ -75,15 +75,15 @@ pub fn appimage_install(appimage: Option<OsString>, appdir: Option<OsString>, ex
     file.is_file().then_some(Install { target, place: file })
 }
 
-/// The app this program stands in: BIMCraft's own.
+/// The app this program stands in: Tracer BIM's own.
 pub fn mac_install(exe: &Path) -> Option<Install> {
     let bundle = fs::canonicalize(mac_bundle(exe)?).ok()?;
     let plist = fs::read_to_string(bundle.join("Contents").join("Info.plist")).ok()?;
     names_bundle(&plist).then_some(Install { target: Target::MacApp, place: bundle })
 }
 
-/// The identifier of BIMCraft's macOS bundle: `CFBundleIdentifier` in its Info.plist.
-const BUNDLE_ID: &str = "io.github.ipedrax.bimcraft";
+/// The identifier of Tracer BIM's macOS bundle: `CFBundleIdentifier` in its Info.plist.
+const BUNDLE_ID: &str = "io.github.ipedrax.tracer-old";
 
 /// The AppImage this program runs from. Its runtime sets `APPIMAGE` to the file and `APPDIR` to where the image's files are mounted,
 /// and this program (`exe`) stands inside that mount. All of that must hold: a variable left over from another run, or typed, doesn't
@@ -103,7 +103,7 @@ pub fn mac_bundle(exe: &Path) -> Option<PathBuf> {
     right.then(|| bundle.to_path_buf())
 }
 
-/// Whether `plist` (an Info.plist in XML) gives BIMCraft's identifier as the bundle's own.
+/// Whether `plist` (an Info.plist in XML) gives Tracer BIM's identifier as the bundle's own.
 pub fn names_bundle(plist: &str) -> bool {
     plist_string(plist, "CFBundleIdentifier") == Some(BUNDLE_ID)
 }

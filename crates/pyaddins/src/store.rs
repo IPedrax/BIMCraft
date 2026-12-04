@@ -31,17 +31,17 @@ const BUTTONS: &str = "buttons.json";
 const LIB: &str = "lib";
 const SETTINGS: &str = "settings.json";
 /// The module scripts import, written beside them.
-pub const CLIENT: &str = include_str!("bimcraft.py");
+pub const CLIENT: &str = include_str!("tracer.py");
 
 /// The scripts a new folder starts with, by name: examples to run and to read.
 pub const SAMPLES: &[(&str, &str)] = &[("Change Wall Type", include_str!("samples/Change Wall Type.py"))];
 
-/// The folder, by default beside the user's favorites; `BIMCRAFT_PYADDINS` puts it elsewhere.
+/// The folder, by default beside the user's favorites; `TRACER_PYADDINS` puts it elsewhere.
 pub fn default_dir() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("BIMCRAFT_PYADDINS").filter(|p| !p.is_empty()) {
+    if let Some(dir) = std::env::var_os("TRACER_PYADDINS").filter(|p| !p.is_empty()) {
         return Some(PathBuf::from(dir));
     }
-    bimcraft_core::favorites::default_path().map(|p| p.with_file_name("pyaddins"))
+    tracer_core::favorites::default_path().map(|p| p.with_file_name("pyaddins"))
 }
 
 /// Whether `name` can name a script: letters, digits, spaces, `_` and `-`, not starting or ending with a space, and at
@@ -271,7 +271,7 @@ impl Store {
 
     /// The module scripts import, written beside them when it isn't there as this version has it.
     pub fn client(&self) -> Result<PathBuf, String> {
-        let path = self.dir.join(LIB).join("bimcraft.py");
+        let path = self.dir.join(LIB).join("tracer.py");
         if std::fs::read_to_string(&path).ok().as_deref() != Some(CLIENT) {
             write_whole(&path, CLIENT.as_bytes())?;
         }

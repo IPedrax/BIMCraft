@@ -76,9 +76,9 @@ def post(url, data):
 
 
 def self_test():
-    release = {"name": "BIMCraft v1.2.3", "url": "https://example.test/r", "body": "## What's Changed\n* a fix"}
+    release = {"name": "Tracer BIM v1.2.3", "url": "https://example.test/r", "body": "## What's Changed\n* a fix"}
     out = payload(release, "123456789")
-    assert out["content"] == "<@&123456789> BIMCraft v1.2.3 is out."
+    assert out["content"] == "<@&123456789> Tracer BIM v1.2.3 is out."
     assert out["allowed_mentions"] == {"roles": ["123456789"]}
     assert out["embeds"][0]["description"] == release["body"]
     for bad in ("", "  ", "everyone", "1> @everyone"):

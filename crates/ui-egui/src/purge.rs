@@ -3,13 +3,13 @@
 
 use crate::popup::Modal;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
-use bimcraft_core::library::PURGE_KINDS;
 use egui::{Context, Id as UiId, RichText, ScrollArea};
 use serde_json::{Value, json};
+use tracer_core::library::PURGE_KINDS;
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{t, tf};
 use crate::style::pal;
 
@@ -22,7 +22,7 @@ pub struct PurgeDialog {
     pub(crate) listed: Vec<(String, String)>,
 }
 
-impl BimApp {
+impl TracerApp {
     /// Opens Purge Unused, as Revit's does: types and families checked.
     pub(crate) fn open_purge(&mut self) {
         let mut d = PurgeDialog { kinds: [true, true, false, false, false, false, false], listed: Vec::new() };

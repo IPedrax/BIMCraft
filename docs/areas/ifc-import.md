@@ -9,7 +9,7 @@ how a file builds a body is what decides whether it comes in.
 `Reader::faces` reads a representation item as faces in its own coordinates: an extruded profile (tapered as its first
 profile), a disk swept along a curve (polygonal or not), a faceted B-rep, a shell or face set, a triangulated or polygonal
 face set, a mapped item, a box, a boolean result's first operand (and its second, a union's). `import/shapes.rs` reads the
-rest that BIMCraft builds:
+rest that Tracer BIM builds:
 
 - **Turned** (`IfcRevolvedAreaSolid`, tapered as its first profile): the profile turned about its axis in 32 steps a turn,
   its holes cut in convex pieces as an extrusion's. A positive angle turns it as IfcOpenShell does, against the right hand
@@ -41,7 +41,7 @@ rest that BIMCraft builds:
 An item builds at most `shapes::MAX_FACES` (a family mesh's `MAX_TRIANGLES`) faces; past them it builds none. A curved face
 takes at most `MAX_ROUND` points round it and `MAX_INSIDE` inside. Why an item built nothing, or less than it holds, is
 `Reader::give_up`'s, kept by item (`Reader::unread`): a product left out as having no body says it after `it has no body
-BIMCraft can read: `, and one that came in without part of its body has its own note, `part of its body was left out, …`.
+Tracer BIM can read: `, and one that came in without part of its body has its own note, `part of its body was left out, …`.
 
 A roof's body is read by `Reader::body_out`: each item whose faces close a body (their vector areas sum to nothing) and
 whose signed volume is negative is wound inside out, so its faces are turned the other way before its top and underside are
@@ -93,7 +93,7 @@ name alone: a styled item on their bodies doesn't colour them.
 
 ## Classes
 
-A product comes in as BIMCraft's element where BIMCraft has one with its meaning, and as a generic component that remembers its
+A product comes in as Tracer BIM's element where Tracer BIM has one with its meaning, and as a generic component that remembers its
 class where it hasn't ([families](families.md)); a class is never forced into an element of another meaning.
 
 - **`IfcMember` as a beam.** A member that frames, its predefined type (else its type object's) a brace, strut, chord, collar,
@@ -104,25 +104,25 @@ class where it hasn't ([families](families.md)); a class is never forced into an
   is), one that stands or slopes past a beam's limit: generic, as before. A member that comes in as a beam goes back out as an
   `IfcBeam`.
 - **A beam that is a slab's or a wall's part stays out.** An `IfcBeam` aggregated to an `IfcSlab` or an `IfcWall` is that
-  element's framing (a framed floor's joists, rims, trimmers and headers, as BIMCraft writes them, `IfcBeam` `JOIST`): the
+  element's framing (a framed floor's joists, rims, trimmers and headers, as Tracer BIM writes them, `IfcBeam` `JOIST`): the
   floor comes back unframed and its beams are left out, as a framed wall's `IfcMember`s are. A framed roof's rafters, ridge
-  and eave boards, headers and blocking (`IfcMember`s aggregated to its `IfcRoof`, as BIMCraft writes them) are its framing
+  and eave boards, headers and blocking (`IfcMember`s aggregated to its `IfcRoof`, as Tracer BIM writes them) are its framing
   too: the roof comes back unframed, its shape from its own body, the members neither added to it nor brought in.
-- **`IfcAirTerminal` stays generic.** BIMCraft's `Category::AirTerminal` is a lightning air terminal (a captor), written as a
+- **`IfcAirTerminal` stays generic.** Tracer BIM's `Category::AirTerminal` is a lightning air terminal (a captor), written as a
   proxy of object type `LightningTerminal`; IFC's is a supply or extract grille or diffuser. Reading one as the other would put
   diffusers in the SPDA tab's category, so it stays a generic component of its class, as Revit's Air Terminals do
   (`crates/rvt` `generic.rs`).
-- **No new categories for mechanical equipment, duct fittings or fire protection terminals.** A category of BIMCraft's goes
+- **No new categories for mechanical equipment, duct fittings or fire protection terminals.** A category of Tracer BIM's goes
   out as one IFC class (`Category::ifc`), and these are many (`IfcPump`, `IfcFan`, `IfcBoiler`, `IfcTank`, `IfcChiller`…;
   `IfcDuctFitting` of its kinds; `IfcFireSuppressionTerminal`'s sprinklers and hydrants): a category would send each back out
   as one class, where the generic family sends it out as its own class, predefined type and object type. A category of its
   own would also need its place in Visibility/Graphics, Object Styles, the schedules' `OWN` table, the Family Editor's list, the
-  discipline tabs, `lenient` and the translations; worth doing when BIMCraft has tools for those systems, not as an import's
+  discipline tabs, `lenient` and the translations; worth doing when Tracer BIM has tools for those systems, not as an import's
   side effect.
 
 ## Authored wall location and attachments
 
-BIMCraft exports a `BIMCraft_Wall` property set on each wall. `Location` names its native location line; the IFC Axis
+Tracer BIM exports a `Tracer BIM_Wall` property set on each wall. `Location` names its native location line; the IFC Axis
 representation lies on that line. `AttachTop` and `AttachBase`, when present, are the GlobalIds of the roof or floor the
 wall follows. Reopening keeps those choices and the drawn endpoints, without extending them to nearby walls. A recognized
 location with no attachment property means unattached, so geometric roof inference does not add a link.
@@ -156,7 +156,7 @@ model's own coordinates and drawings don't move with it.
 - **The command** `georeference` says it, sets it (a project with none takes one with `crs`; what isn't given keeps its value) and
   clears it; `Georeference::check` bounds it (`MAX_MAP`, 1e13 mm; a scale of 1e-6 to 1e6; one-line texts of `MAX_TEXT`), as
   `Model::check` does for a file.
-- **The file**: an older BIMCraft leaves `georeference` out of a project and opens the rest (`lenient`), so it took no `FORMAT`
+- **The file**: an older Tracer BIM leaves `georeference` out of a project and opens the rest (`lenient`), so it took no `FORMAT`
   step. The desktop doesn't show it yet.
 
 ## Property sets and classification
@@ -169,8 +169,8 @@ goes back out where it came from (#223).
   that names the element's own `Pset_*Common` goes in the one the export writes for it (with `LoadBearing` and `Status`), so an
   element never has two sets of a name. A category's values of a name come in one set, the first; the same property in another set
   on the same category is left out and listed. What the export writes itself (`ifc::own_property`: a common set's `LoadBearing`
-  and `Status`, a device's poles, power factor and voltage) is the export's, and a set BIMCraft reads into fields of its own
-  (`BIMCraft_*`, `RoomSeparation`, `Project Parameters`) isn't a parameter's (`ifc::foreign_set`). A property renamed to be a
+  and `Status`, a device's poles, power factor and voltage) is the export's, and a set Tracer BIM reads into fields of its own
+  (`Tracer BIM_*`, `RoomSeparation`, `Project Parameters`) isn't a parameter's (`ifc::foreign_set`). A property renamed to be a
   parameter's name (`Cargas (G2)`) goes to `Project Parameters`, since it couldn't go back by its own.
 - **A type's sets** (`HasPropertySets` of the type object): its occurrences' values, unless they hold their own of the name.
 - **Classification** (`ProjectParameter::classification`): an `IfcRelAssociatesClassification` to an
@@ -183,7 +183,7 @@ goes back out where it came from (#223).
   name, and the system's source and location, aren't kept yet.
 - **The command** `parameter` takes `sets` (a category's set, `null` back to `Project Parameters`) and `classification`
   (`{system, edition?}`, or `null`); `Model::check` holds both to what IFC can write.
-- **The file**: an older BIMCraft leaves `sets` and `classification` out (`lenient`), and the values stay as plain parameters,
+- **The file**: an older Tracer BIM leaves `sets` and `classification` out (`lenient`), and the values stay as plain parameters,
   so it took no `FORMAT` step. Other kinds of property (enumerated, bounded, list, table, complex) are not read yet.
 
 ## What a file holds: `ifc_survey`

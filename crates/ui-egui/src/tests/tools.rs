@@ -2,20 +2,20 @@
 //! Options Bar's numbers when they are wrong, and a sketch's undo, closing and plan.
 
 use super::*;
-use bimcraft_core::curves::Curve;
+use tracer_core::curves::Curve;
 
 const TWO_LINES: &str =
     "detail_line {\"start\": [1000, 1000], \"end\": [4000, 1000]}\ndetail_line {\"start\": [5000, 2000], \"end\": [5000, 5000]}";
 
 /// The plan of the box with the Detail Line tool in hand and `extra` drawn.
-fn detailing(extra: &str) -> Harness<'static, BimApp> {
+fn detailing(extra: &str) -> Harness<'static, TracerApp> {
     let mut h = app(&format!("{BOX}\n{extra}"));
     press(&mut h, "Annotate");
     press(&mut h, "Detail Line");
     h
 }
 
-fn curve(h: &Harness<BimApp>, id: Id) -> Curve {
+fn curve(h: &Harness<TracerApp>, id: Id) -> Curve {
     match h.state().session.model.elements.get(id) {
         Some(Element::DetailLine(l)) => l.curve.clone(),
         e => panic!("{id} is {e:?}"),
@@ -23,14 +23,14 @@ fn curve(h: &Harness<BimApp>, id: Id) -> Curve {
 }
 
 /// The two lines of `TWO_LINES` picked for a fillet.
-fn picked_two(h: &mut Harness<BimApp>) {
+fn picked_two(h: &mut Harness<TracerApp>) {
     press(h, "Fillet Arc");
     click(h, P2(2000.0, 1000.0));
     click(h, P2(5000.0, 4000.0));
 }
 
 /// Digits typed with the cursor over the plan.
-fn digits(h: &mut Harness<BimApp>, text: &str) {
+fn digits(h: &mut Harness<TracerApp>, text: &str) {
     h.event(Event::Text(text.into()));
     h.run();
 }
@@ -260,11 +260,11 @@ fn a_dot_of_a_hundredth_of_a_millimetre_still_draws_about_a_pixel_on_the_canvas(
     assert!(dot > 1.0 && (dot - pixel).abs() < pixel * 0.2, "a dot covers {dot} px², a dash 1.5 px long {pixel}");
 }
 
-fn sketched(h: &Harness<BimApp>) -> Vec<Curve> {
+fn sketched(h: &Harness<TracerApp>) -> Vec<Curve> {
     h.state().sketch.as_ref().map(|s| s.lines.iter().map(|l| l.curve.clone()).collect()).unwrap_or_default()
 }
 
-fn undo(h: &mut Harness<BimApp>) {
+fn undo(h: &mut Harness<TracerApp>) {
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run();
 }
@@ -342,23 +342,23 @@ fn a_sketch_stays_in_the_plan_it_began_in() {
 }
 
 /// Ctrl+Z as the user presses it: the Ctrl keys are read by `keys`, not the ribbon's Undo.
-fn ctrl_z(h: &mut Harness<BimApp>) {
+fn ctrl_z(h: &mut Harness<TracerApp>) {
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run();
 }
 
 /// The wall through `a` and `b`, whichever way round it was drawn.
-fn wall_through(h: &Harness<BimApp>, a: P2, b: P2) -> bool {
+fn wall_through(h: &Harness<TracerApp>, a: P2, b: P2) -> bool {
     walls(h).iter().any(|(s, e)| (s.dist(a) < 1.0 && e.dist(b) < 1.0) || (s.dist(b) < 1.0 && e.dist(a) < 1.0))
 }
 
 /// The one element of `category` that is not in `before`: what the next click made.
-fn made(h: &Harness<BimApp>, category: &str, before: &[Id]) -> Id {
+fn made(h: &Harness<TracerApp>, category: &str, before: &[Id]) -> Id {
     ids(h, category).into_iter().find(|id| !before.contains(id)).expect("the element the next click made")
 }
 
 /// What `before` names still stands, and the element an undo made is gone.
-fn survived(h: &Harness<BimApp>, category: &str, before: &[Id], made: Id) {
+fn survived(h: &Harness<TracerApp>, category: &str, before: &[Id], made: Id) {
     let now = ids(h, category);
     assert!(!now.contains(&made), "the element the undo took back is gone");
     for id in before {

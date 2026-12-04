@@ -4,22 +4,22 @@
 
 use super::*;
 
-fn text_tool(h: &mut Harness<BimApp>) {
+fn text_tool(h: &mut Harness<TracerApp>) {
     press(h, "Annotate");
     press(h, "Text");
 }
 
-fn typed(h: &mut Harness<BimApp>, s: &str) {
+fn typed(h: &mut Harness<TracerApp>, s: &str) {
     h.event(Event::Text(s.into()));
     h.run();
 }
 
-fn chord(h: &mut Harness<BimApp>, modifiers: Modifiers, k: Key) {
+fn chord(h: &mut Harness<TracerApp>, modifiers: Modifiers, k: Key) {
     h.key_press_modifiers(modifiers, k);
     h.run();
 }
 
-fn note(h: &Harness<BimApp>, id: Id) -> bimcraft_core::model::Note {
+fn note(h: &Harness<TracerApp>, id: Id) -> tracer_core::model::Note {
     match h.state().session.model.elements.get(id) {
         Some(Element::Text(n)) => n.clone(),
         e => panic!("{id} is {e:?}"),
@@ -109,7 +109,7 @@ fn edit_type_on_a_note_opens_text_type_properties_where_its_font_and_border_chan
     press(&mut h, "Edit Type");
     assert!(h.state().text_type_dialog.is_some());
     // Where it is from its first frame, so a click lands on the row it was meant for.
-    let at = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(egui::Id::new("text-type-properties")));
+    let at = |h: &Harness<TracerApp>| h.ctx.memory(|m| m.area_rect(egui::Id::new("text-type-properties")));
     let first = at(&h);
     h.step();
     assert_eq!(at(&h), first, "the dialog doesn't move after it opens");

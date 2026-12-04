@@ -336,9 +336,9 @@ fn circuits_are_saved_by_guid_and_open_again_in_the_inspect_with_their_load() {
     let listed = r["circuits"].as_array().unwrap().iter().find(|x| x["id"] == json!(c)).cloned().expect("inspect lists it");
     assert_eq!((listed["installed_va"].as_f64(), listed["panel_id"].as_u64(), listed["number"].as_u64()), (Some(24.0), Some(b), Some(1)));
     assert_eq!(r["counts"]["circuit"], json!(1));
-    let path = std::env::temp_dir().join(format!("bimcraft-circuit-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-circuit-{}.tracer-old", std::process::id()));
     run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
-    let file: Value = serde_json::from_str(&crate::bimc::read_to_string(&path).unwrap()).unwrap();
+    let file: Value = serde_json::from_str(&crate::tracer::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(file["format"], json!(crate::model::FORMAT));
     let mut t = Session::new();
     let r = run(&mut t, "open", json!({"path": path.to_str().unwrap()}));
@@ -349,7 +349,7 @@ fn circuits_are_saved_by_guid_and_open_again_in_the_inspect_with_their_load() {
     }
     assert_eq!(t.model.check(), Ok(()));
     // The voltage and the wire type are the file's GUIDs, so a rename in the project follows.
-    let text = crate::bimc::read_to_string(&path).unwrap();
+    let text = crate::tracer::read_to_string(&path).unwrap();
     assert!(!text.contains("\"voltage\":\"127 V\""), "a name of the library is its GUID in a file");
     let _ = std::fs::remove_file(&path);
 }
@@ -374,7 +374,7 @@ fn circuits_come_in_from_another_project_with_their_board_and_devices() {
     let mut from = Session::new();
     let (b, d) = (board(&mut from), lamps(&mut from, 2));
     let c = make(&mut from, json!({"devices": d, "panel": b, "name": "Luz"}));
-    let path = std::env::temp_dir().join(format!("bimcraft-circuit-insert-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-circuit-insert-{}.tracer-old", std::process::id()));
     run(&mut from, "save", json!({"path": path.to_str().unwrap()}));
     let mut to = Session::new();
     let r = run(&mut to, "insert", json!({"path": path.to_str().unwrap(), "ids": [c]}));
@@ -438,14 +438,14 @@ fn every_circuit_payload_is_safe() {
 // ---------- IFC ----------
 
 fn ifc_path(tag: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("bimcraft-circuit-{tag}-{}.ifc", std::process::id()))
+    std::env::temp_dir().join(format!("tracer-circuit-{tag}-{}.ifc", std::process::id()))
 }
 
 /// The IFC file the project is written as.
 fn written(s: &mut Session, tag: &str) -> String {
     let path = ifc_path(tag);
     run(s, "save", json!({"path": path}));
-    let text = crate::bimc::read_to_string(&path).unwrap();
+    let text = crate::tracer::read_to_string(&path).unwrap();
     let _ = std::fs::remove_file(&path);
     text
 }
@@ -499,8 +499,8 @@ fn a_circuit_is_an_ifc_distribution_circuit_with_its_devices_and_a_breaker_in_th
     // Nested in the system of its board: an aggregate of the system.
     assert!(!entities(&file, "IFCRELAGGREGATES").is_empty());
     assert_eq!(entities(&file, "IFCDISTRIBUTIONSYSTEM").len(), 1);
-    // Its numbers, in the set BIMCraft reads them back from, and the breaker's in the standard device set.
-    let sets: Vec<&str> = entities(&file, "IFCPROPERTYSET").into_iter().filter(|l| l.contains("'BIMCraft_Circuit'")).collect();
+    // Its numbers, in the set Tracer BIM reads them back from, and the breaker's in the standard device set.
+    let sets: Vec<&str> = entities(&file, "IFCPROPERTYSET").into_iter().filter(|l| l.contains("'Tracer BIM_Circuit'")).collect();
     assert_eq!(sets.len(), 1, "{sets:?}");
     assert!(file.contains("IFCELECTRICCURRENTMEASURE(10.)"), "the breaker's rating");
     assert!(file.contains("'Pset_ElectricalDeviceCommon'"));
@@ -513,7 +513,7 @@ fn a_project_without_circuits_adds_nothing_of_them_to_the_file() {
     board(&mut s);
     let file = written(&mut s, "none");
     assert!(entities(&file, "IFCDISTRIBUTIONCIRCUIT").is_empty() && entities(&file, "IFCPROTECTIVEDEVICE").is_empty());
-    assert!(!file.contains("BIMCraft_Circuit"));
+    assert!(!file.contains("Tracer BIM_Circuit"));
 }
 
 #[test]
@@ -625,7 +625,7 @@ fn with_junk_set(file: &str, called: &str, base: u64, props: u64, on: &[u64], gh
 
 #[test]
 fn a_circuit_or_device_set_on_many_products_is_read_once_however_many_the_file_names() {
-    // A small hostile file: a BIMCraft_Circuit set and a BIMCraft_Connector set of many properties each, related to the
+    // A small hostile file: a Tracer BIM_Circuit set and a Tracer BIM_Connector set of many properties each, related to the
     // circuit, the luminaires and many ids the file doesn't have. Read once for each product, each would be held as
     // many times as there are products, more than memory holds; read once, the file opens and the circuit comes back.
     let (mut s, _, _, c) = wired();

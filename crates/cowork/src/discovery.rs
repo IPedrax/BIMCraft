@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 /// Both kinds of datagram say this, so nothing else on the port is taken for one.
-const MAGIC: &str = "bimcraft-cowork";
+const MAGIC: &str = "tracer-cowork";
 /// The longest datagram read.
 const MAX_DATAGRAM: usize = 1024;
 

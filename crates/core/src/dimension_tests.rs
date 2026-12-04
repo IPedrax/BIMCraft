@@ -590,7 +590,7 @@ fn a_project_with_a_dimension_across_a_column_is_saved_in_format_18_and_opens_as
     let b = id_of(&run(&mut s, "structural_column", json!({"at": [7000, 5000]})));
     let d =
         id_of(&run(&mut s, "dimension", json!({"refs": [{"id": a, "face": "across"}, {"id": b, "face": "across"}], "at": [5000, 4000]})));
-    // `across` is new in 18: a build that reads up to 17 refuses the file as one from a newer BIMCraft, not with "unknown variant".
+    // `across` is new in 18: a build that reads up to 17 refuses the file as one from a newer Tracer BIM, not with "unknown variant".
     let file: Value = serde_json::from_str(&s.model.to_json().unwrap_or_default()).unwrap_or_default();
     assert!(file["format"].as_u64().is_some_and(|f| f >= 18), "{}", file["format"]);
     let (m, left_out) = Model::read(&file.to_string()).unwrap_or_else(|e| panic!("{e}"));

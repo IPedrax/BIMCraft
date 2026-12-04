@@ -1,9 +1,9 @@
-# bimcraft-rvt
+# tracer-rvt
 
-The reader of Autodesk Revit files (`.rvt`, `.rfa`), which puts a project's elements into a BIMCraft model. Policy comes first:
+The reader of Autodesk Revit files (`.rvt`, `.rfa`), which puts a project's elements into a Tracer BIM model. Policy comes first:
 the crate is Apache-2.0 only, ported in part from rvt-rs and fenced by [docs/rvt-provenance.md](../../docs/rvt-provenance.md)
 (what may be read from where, and what is never copied). Autodesk's files are never committed: tests build synthetic ones
-(`fixture.rs`, `project_fixture.rs`) and the real samples are read only where `BIMCRAFT_RVT_SAMPLES` names a folder of them.
+(`fixture.rs`, `project_fixture.rs`) and the real samples are read only where `TRACER_RVT_SAMPLES` names a folder of them.
 
 - **Read only what a record says, and say what is not.** Anything the reader cannot decode (groups, families, rebar, a skylight,
   a room no walls enclose) is left out and listed in the import's `skipped` as `N kinds left out, why`, which the desktop adds up;
@@ -19,4 +19,4 @@ the crate is Apache-2.0 only, ported in part from rvt-rs and fenced by [docs/rvt
   the tests.
 - References to levels and hosts in the model are GUIDs (`Model::guid`), and what the import puts in the library is given its ids
   by `sync_library` before the model is checked.
-- `cargo test -p bimcraft-rvt` runs in about twenty seconds; filter by module (`walls::`, `floors::`, `container::`).
+- `cargo test -p tracer-rvt` runs in about twenty seconds; filter by module (`walls::`, `floors::`, `container::`).

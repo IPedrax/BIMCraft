@@ -10,14 +10,14 @@ use super::family_drag_move::{
 use super::family_views::{editor, view};
 use super::*;
 use crate::editor::select_box::Picked;
-use bimcraft_core::family::sketch::FormCurve;
-use bimcraft_core::family::views::{Side, Which};
-use bimcraft_core::family::{DimRef, Expr};
-use bimcraft_core::ids::Guid;
+use tracer_core::family::sketch::FormCurve;
+use tracer_core::family::views::{Side, Which};
+use tracer_core::family::{DimRef, Expr};
+use tracer_core::ids::Guid;
 
 const DIM2: &str = "fe400000-0000-4000-8000-000000000001";
 
-fn release_with(h: &mut Harness<BimApp>, at: egui::Pos2, mods: Modifiers) {
+fn release_with(h: &mut Harness<TracerApp>, at: egui::Pos2, mods: Modifiers) {
     h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: false, modifiers: mods });
     h.run();
     h.event(Event::ModifiersChanged(Modifiers::NONE));
@@ -25,19 +25,19 @@ fn release_with(h: &mut Harness<BimApp>, at: egui::Pos2, mods: Modifiers) {
 }
 
 /// Ctrl and a drag from family point `p` by `by` (mm), Ctrl still held as the button comes up.
-pub(super) fn copy_drag(h: &mut Harness<BimApp>, p: [f64; 3], by: [f64; 3]) {
+pub(super) fn copy_drag(h: &mut Harness<TracerApp>, p: [f64; 3], by: [f64; 3]) {
     let at = press_and_move(h, p, by, Modifiers::CTRL);
     release_with(h, at, Modifiers::CTRL);
 }
 
-fn mods(h: &mut Harness<BimApp>, m: Modifiers) {
+fn mods(h: &mut Harness<TracerApp>, m: Modifiers) {
     h.event(Event::ModifiersChanged(m));
     h.run();
     h.run();
 }
 
 /// The GUIDs of form `i`'s sketch lines.
-fn line_guids(h: &Harness<BimApp>, i: usize) -> Vec<Guid> {
+fn line_guids(h: &Harness<TracerApp>, i: usize) -> Vec<Guid> {
     family(h).forms[i].sketch.iter().map(|l| l.guid).collect()
 }
 
@@ -49,7 +49,7 @@ fn locked(more: &str) -> String {
     family_with(&lock).replace("[1000, -1500, 0], \"end\": [1000, 1500, 0]", "[500, -1500, 0], \"end\": [500, 1500, 0]")
 }
 
-fn edge_of(h: &Harness<BimApp>, guid: Guid) -> f64 {
+fn edge_of(h: &Harness<TracerApp>, guid: Guid) -> f64 {
     family(h).planes.iter().find(|p| p.guid == guid).map_or(f64::NAN, |p| p.start[0])
 }
 
@@ -334,17 +334,17 @@ fn a_nested_instance_is_copied_as_another_of_its_type() {
     assert_eq!(editor(&h).selection.items(), &[Picked::Nested(1)]);
 }
 
-/// A and Edge selected in plan with Ctrl held over A (the prompt), mid-copy, and copied, saved where `BIMCRAFT_DRAG_COPY_DUMP`
+/// A and Edge selected in plan with Ctrl held over A (the prompt), mid-copy, and copied, saved where `TRACER_DRAG_COPY_DUMP`
 /// says (only then).
 #[test]
 fn family_drag_copy_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_DRAG_COPY_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_DRAG_COPY_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     let mut h = app(&family_with(""));
     h.set_size(vec2(1600.0, 1000.0));
     h.state_mut().edit_family("Movers");
     h.run();
-    let save = |h: &mut Harness<BimApp>, name: &str| {
+    let save = |h: &mut Harness<TracerApp>, name: &str| {
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("fe4-{name}.png"))).unwrap();
     };
@@ -422,7 +422,7 @@ fn a_lone_plane_pressed_with_ctrl_and_let_go_without_moves_as_its_own_drag_does(
     assert_eq!(f.planes.iter().filter(|p| !p.datum()).count(), 1, "no copy: {}", status(&h));
     assert!(near(edge_of(&h, g(EDGE)), 1200.0), "{} {}", edge_of(&h, g(EDGE)), status(&h));
     let len = f.values("T", &std::collections::BTreeMap::new()).unwrap()["Len"].clone();
-    assert!(matches!(len, bimcraft_core::family::Val::Number(v) if near(v, 1200.0)), "{len:?}");
+    assert!(matches!(len, tracer_core::family::Val::Number(v) if near(v, 1200.0)), "{len:?}");
 }
 
 #[test]

@@ -4,13 +4,13 @@ use egui_kittest::kittest::NodeT;
 
 use super::*;
 
-fn open(h: &mut Harness<BimApp>) {
+fn open(h: &mut Harness<TracerApp>) {
     super::press(h, "Manage");
     super::press(h, "Project Parameters");
 }
 
 /// Clicks `label` where it's on top: the window's, over a ribbon or a browser that says the same.
-fn press(h: &mut Harness<BimApp>, label: &str) {
+fn press(h: &mut Harness<TracerApp>, label: &str) {
     let nodes: Vec<_> = h.query_all_by_label(label).collect();
     nodes.last().unwrap_or_else(|| panic!("no `{label}`")).click();
     h.run();
@@ -22,7 +22,7 @@ fn temp(name: &str) -> String {
 
 #[test]
 fn a_parameter_is_made_in_the_table_applied_at_once_and_given_values_in_properties() {
-    use bimcraft_core::model::ParameterKind;
+    use tracer_core::model::ParameterKind;
     let mut h = app(BOX);
     open(&mut h);
     assert!(h.query_by_label("No project parameters yet: Add Parameter makes one, Import/Export brings them from a file.").is_some());
@@ -139,7 +139,7 @@ fn an_import_shows_what_it_would_do_asks_what_it_cant_tell_and_then_does_it() {
     let m = &h.state().session.model;
     assert_eq!(m.parameters["Odd"].categories, ["column"]);
     assert_eq!(m.parameters["Rating 2"].categories, ["door"]);
-    assert_eq!(m.library.guid(&bimcraft_core::library::Kind::Parameter, "Rating 2").unwrap().to_string(), other);
+    assert_eq!(m.library.guid(&tracer_core::library::Kind::Parameter, "Rating 2").unwrap().to_string(), other);
     assert_eq!(m.parameter_map["Gizmos"].as_deref(), Some("column"), "kept for next time");
     assert!(h.query_by_label("4 parameters | create 0 | modify 0 | existing 4 | delete 0").is_some());
 }
@@ -172,7 +172,7 @@ fn a_revit_shared_parameter_file_needs_categories_and_a_bad_file_is_said_in_the_
 
 #[test]
 fn a_dictionary_is_made_filled_and_taken_from_in_the_window() {
-    let path = temp("office.bimparams");
+    let path = temp("office.tracerparams");
     let mut h = app(BOX);
     h.state_mut().run("parameter", json!({"name": "Fire Rating", "categories": ["wall"]}));
     open(&mut h);
@@ -183,9 +183,9 @@ fn a_dictionary_is_made_filled_and_taken_from_in_the_window() {
     assert!(std::path::Path::new(&path).exists());
     press(&mut h, "Edit");
     press(&mut h, "Add Checked Project Parameters");
-    let read = bimcraft_core::parameters::table::read_dictionary_file(&path).unwrap();
+    let read = tracer_core::parameters::table::read_dictionary_file(&path).unwrap();
     assert_eq!(read.parameters[0].name, "Fire Rating");
-    assert_eq!(read.parameters[0].guid, h.state().session.model.library.guid(&bimcraft_core::library::Kind::Parameter, "Fire Rating"));
+    assert_eq!(read.parameters[0].guid, h.state().session.model.library.guid(&tracer_core::library::Kind::Parameter, "Fire Rating"));
 
     // Into another project, from the dictionary's own table.
     let mut other = app(BOX);
@@ -198,7 +198,7 @@ fn a_dictionary_is_made_filled_and_taken_from_in_the_window() {
     press(&mut other, "Import");
     let m = &other.state().session.model;
     assert_eq!(m.parameters["Fire Rating"].dictionary.as_deref(), Some("office"));
-    assert_eq!(m.library.guid(&bimcraft_core::library::Kind::Parameter, "Fire Rating"), read.parameters[0].guid);
+    assert_eq!(m.library.guid(&tracer_core::library::Kind::Parameter, "Fire Rating"), read.parameters[0].guid);
     press(&mut other, "Parameters");
     assert!(other.query_by_label("Shared: office").is_some(), "the table says so");
 }
@@ -228,7 +228,7 @@ fn a_table_is_exported_and_a_familys_parameters_are_transferred() {
     assert!(h.query_by_label("1 added, 0 skipped: their names are taken.").is_some());
 }
 
-fn pick_in(h: &mut Harness<BimApp>, combo: &str, option: &str) {
+fn pick_in(h: &mut Harness<TracerApp>, combo: &str, option: &str) {
     h.get_by_role_and_label(Role::ComboBox, combo).click();
     h.run();
     press(h, option);
@@ -236,7 +236,7 @@ fn pick_in(h: &mut Harness<BimApp>, combo: &str, option: &str) {
 
 #[test]
 fn a_parameter_made_a_type_s_is_wiped_off_elements_and_set_in_type_properties() {
-    use bimcraft_core::model::Scope;
+    use tracer_core::model::Scope;
     let mut h = app(BOX);
     let wall = ids(&h, "wall")[0];
     h.state_mut().run("parameter", json!({"name": "Rating", "categories": ["wall"]}));
@@ -256,7 +256,7 @@ fn a_parameter_made_a_type_s_is_wiped_off_elements_and_set_in_type_properties() 
     press(&mut h, "Edit Type");
     type_role(&mut h, Role::TextInput, "Rating", "EI60");
     press(&mut h, "OK");
-    assert_eq!(bimcraft_core::schedule::field_text(&h.state().session.model, wall, "Rating").as_deref(), Some("EI60"));
+    assert_eq!(tracer_core::schedule::field_text(&h.state().session.model, wall, "Rating").as_deref(), Some("EI60"));
     key(&mut h, Key::Escape);
 
     // And back: each type's value comes down to its elements.
@@ -270,10 +270,10 @@ fn a_parameter_made_a_type_s_is_wiped_off_elements_and_set_in_type_properties() 
 #[test]
 fn many_categories_break_onto_new_lines_and_the_window_stays_its_width() {
     let mut h = app(BOX);
-    let all: Vec<&str> = bimcraft_core::model::PARAMETER_CATEGORIES.to_vec();
+    let all: Vec<&str> = tracer_core::model::PARAMETER_CATEGORIES.to_vec();
     h.state_mut().run("parameter", json!({"name": "Few", "categories": ["wall"]}));
     open(&mut h);
-    let right = |h: &Harness<BimApp>| h.get_by_role_and_label(Role::Button, "Close").rect().right();
+    let right = |h: &Harness<TracerApp>| h.get_by_role_and_label(Role::Button, "Close").rect().right();
     let before = right(&h);
     press(&mut h, "Close");
     h.state_mut().run("parameter", json!({"name": "Many", "categories": all}));
@@ -286,7 +286,7 @@ fn many_categories_break_onto_new_lines_and_the_window_stays_its_width() {
     }
     assert!((right(&h) - before).abs() < 2.0, "the window keeps its width: {} against {before}", right(&h));
     // A row is as tall as its text, and the next starts under it.
-    let row = |h: &Harness<BimApp>, n: &str| h.get_by_label(n).rect();
+    let row = |h: &Harness<TracerApp>, n: &str| h.get_by_label(n).rect();
     let walls = h.get_by_label_contains("Beams, Cables").rect();
     assert!(walls.height() > row(&h, "After").height() * 2.0, "it breaks onto new lines: {walls:?}");
     assert!(row(&h, "Zed").top() >= walls.bottom() - 1.0, "not over the next row: {:?} under {walls:?}", row(&h, "Zed"));
@@ -296,7 +296,7 @@ fn many_categories_break_onto_new_lines_and_the_window_stays_its_width() {
     assert!(h.query_by_label("Name").is_some() && h.query_by_label("Type of Parameter").is_some(), "a table, with headers");
 }
 
-fn two_families(h: &mut Harness<BimApp>) {
+fn two_families(h: &mut Harness<TracerApp>) {
     for name in ["Aaa", "Bbb"] {
         h.state_mut().run(
             "family",
@@ -308,7 +308,7 @@ fn two_families(h: &mut Harness<BimApp>) {
 
 #[test]
 fn the_families_tab_adds_parameters_to_the_families_checked_in_bulk() {
-    use bimcraft_core::family::Val;
+    use tracer_core::family::Val;
     let mut h = app(BOX);
     two_families(&mut h);
     h.state_mut().run("parameter", json!({"name": "Code", "kind": "text", "categories": ["component"]}));
@@ -336,7 +336,7 @@ fn the_families_tab_adds_parameters_to_the_families_checked_in_bulk() {
             assert_eq!(f.values(ty, &Default::default()).unwrap()["Mark"], Val::Text("M1".into()), "{family} {ty}: on every type");
         }
         let code = f.parameters.iter().find(|q| q.name == "Code").unwrap();
-        assert_eq!(code.shared, m.library.guid(&bimcraft_core::library::Kind::Parameter, "Code"));
+        assert_eq!(code.shared, m.library.guid(&tracer_core::library::Kind::Parameter, "Code"));
     }
     assert!(h.query_by_label("0 parameters will be created in 2 families").is_some(), "the table is empty again");
     press(&mut h, "Clear");
@@ -345,8 +345,8 @@ fn the_families_tab_adds_parameters_to_the_families_checked_in_bulk() {
 
 #[test]
 fn a_dictionary_s_parameter_is_edited_saved_as_a_revision_and_pushed_to_the_project() {
-    use bimcraft_core::model::Scope;
-    let path = temp("office.bimparams");
+    use tracer_core::model::Scope;
+    let path = temp("office.tracerparams");
     let mut h = app(BOX);
     h.state_mut().run("dictionary", json!({"path": path, "add": [{"name": "Code", "kind": "text", "categories": ["wall"]}]}));
     h.state_mut().run("parameter_import", json!({"path": path}));
@@ -362,7 +362,7 @@ fn a_dictionary_s_parameter_is_edited_saved_as_a_revision_and_pushed_to_the_proj
     key(&mut h, Key::Escape);
     pick_in(&mut h, "Instance or Type of Code", "Type");
     press(&mut h, "Save Dictionary");
-    let read = bimcraft_core::parameters::table::read_dictionary_file(&path).unwrap();
+    let read = tracer_core::parameters::table::read_dictionary_file(&path).unwrap();
     assert_eq!(read.revision, 2);
     assert_eq!(read.parameters[0].categories, vec!["floor", "wall"]);
     assert_eq!(read.parameters[0].scope, Some(Scope::Type));
@@ -379,7 +379,7 @@ fn a_dictionary_s_parameter_is_edited_saved_as_a_revision_and_pushed_to_the_proj
 
 #[test]
 fn an_import_shows_instance_or_type_and_lets_it_be_picked_row_by_row_or_for_all() {
-    use bimcraft_core::model::Scope;
+    use tracer_core::model::Scope;
     let path = temp("rows.csv");
     std::fs::write(&path, "Name,Kind,Categories\nOne,text,wall\nTwo,text,wall\nThree,text,wall\n").unwrap();
     let mut h = app(BOX);
@@ -388,7 +388,7 @@ fn an_import_shows_instance_or_type_and_lets_it_be_picked_row_by_row_or_for_all(
     h.run();
     pick_in(&mut h, "Instance or Type of One", "Type");
     press(&mut h, "Import");
-    let scope = |h: &Harness<BimApp>, n: &str| h.state().session.model.parameters[n].scope;
+    let scope = |h: &Harness<TracerApp>, n: &str| h.state().session.model.parameters[n].scope;
     assert_eq!((scope(&h, "One"), scope(&h, "Two")), (Scope::Type, Scope::Instance));
 
     let all = temp("all.csv");
@@ -405,7 +405,7 @@ fn an_import_shows_instance_or_type_and_lets_it_be_picked_row_by_row_or_for_all(
 
 #[test]
 fn dictionaries_stay_loaded_after_the_window_closes_and_one_is_picked_from_a_dropdown() {
-    let (one, two) = (temp("one.bimparams"), temp("two.bimparams"));
+    let (one, two) = (temp("one.tracerparams"), temp("two.tracerparams"));
     let mut h = app(BOX);
     h.state_mut().run("dictionary", json!({"path": two, "add": [{"name": "Mark", "kind": "text"}]}));
     h.state_mut().run("parameter", json!({"name": "Rating", "categories": ["wall"]}));
@@ -441,7 +441,7 @@ fn dictionaries_stay_loaded_after_the_window_closes_and_one_is_picked_from_a_dro
         "not while there are changes to save"
     );
     press(&mut h, "Save Dictionary");
-    let read = bimcraft_core::parameters::table::read_dictionary_file(&one).unwrap();
+    let read = tracer_core::parameters::table::read_dictionary_file(&one).unwrap();
     assert_eq!(read.parameters[0].categories, vec!["floor", "wall"]);
     press(&mut h, "Edit");
     pick(&mut h, Role::CheckBox, "Check Parameter 1");
@@ -453,7 +453,7 @@ fn dictionaries_stay_loaded_after_the_window_closes_and_one_is_picked_from_a_dro
 #[test]
 fn a_dictionary_s_group_values_are_picked_in_its_table_and_greyed_for_a_type_parameter() {
     use egui_kittest::kittest::NodeT;
-    let path = temp("group-values.bimparams");
+    let path = temp("group-values.tracerparams");
     let mut h = app(BOX);
     h.state_mut().run("dictionary", json!({"path": path, "add": [{"name": "Code", "kind": "text", "categories": ["wall"]}]}));
     h.state_mut().run("parameter_import", json!({"path": path}));
@@ -463,7 +463,7 @@ fn a_dictionary_s_group_values_are_picked_in_its_table_and_greyed_for_a_type_par
     h.run();
     pick_in(&mut h, "Group values of Code", "Vary by group instance");
     press(&mut h, "Save Dictionary");
-    let read = bimcraft_core::parameters::table::read_dictionary_file(&path).unwrap();
+    let read = tracer_core::parameters::table::read_dictionary_file(&path).unwrap();
     assert_eq!(read.parameters[0].vary_by_group, Some(true));
     press(&mut h, "Update Project");
     press(&mut h, "Import");

@@ -3,7 +3,7 @@
 version = 4
 
 [[package]]
-name = "bimcraft-plugin-sdk"
+name = "tracer-plugin-sdk"
 version = "0.12.0"
 dependencies = [
  "serde_json",
@@ -43,7 +43,7 @@ dependencies = [
 name = "sample-plugin"
 version = "0.1.0"
 dependencies = [
- "bimcraft-plugin-sdk",
+ "tracer-plugin-sdk",
  "serde_json",
 ]
 

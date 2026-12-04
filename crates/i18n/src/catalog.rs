@@ -285,7 +285,7 @@ pub fn compile(directory: &Path, output: &Path) -> Result<(), String> {
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
     paths.sort();
-    let mut generated = String::from("pub const CATALOGS: bimcraft_i18n::Catalogs = &[\n");
+    let mut generated = String::from("pub const CATALOGS: tracer_i18n::Catalogs = &[\n");
     for path in paths.iter().filter(|p| p.extension().is_some_and(|e| e == "po")) {
         let language = path.file_stem().and_then(|s| s.to_str()).ok_or("invalid catalog filename")?;
         let document = read(path)?;

@@ -246,14 +246,14 @@ fn italian_rooms_are_known_by_their_names() {
 }
 
 #[test]
-fn the_names_are_data_and_a_set_without_them_takes_bimcraft_s() {
+fn the_names_are_data_and_a_set_without_them_takes_tracer_s() {
     for set in rule_sets() {
         for r in set.rooms.iter().filter(|r| r.kind != "other") {
             assert!(!r.names.is_empty(), "{} {}: no names say the kind", set.standard, r.kind);
         }
         assert!(set.check().is_ok(), "{}: {:?}", set.standard, set.check());
     }
-    // A project's rows changed before the names were data hold none: they keep finding the kinds by BIMCraft's.
+    // A project's rows changed before the names were data hold none: they keep finding the kinds by Tracer BIM's.
     let old: RuleSet = serde_json::from_str(
         r#"{"standard": "Old", "source": "a test",
             "lighting": {"va": 100, "up_to_m2": 6, "step_m2": 4, "step_va": 60, "source": "t"},

@@ -1,14 +1,14 @@
-# The installers: on a version tag (v0.1.0) each platform's job tests and packages BIMCraft, and the
+# The installers: on a version tag (v0.1.0) each platform's job tests and packages Tracer BIM, and the
 # last job publishes them all as that tag's release; run by hand, they stay as the run's artifacts.
-#   Windows  bimcraft-<version>-windows-x64.msi
-#   Linux    bimcraft-<version>-linux-<x86_64|aarch64>.{AppImage,AppImage.zsync,deb,rpm,tar.gz,flatpak,pkg.tar.zst}
-#            bimcraft-<version>-linux-riscv64.{deb,rpm,tar.gz}
-#   macOS    bimcraft-<version>-macos-universal.dmg, bimcraft-cli-<version>-macos-universal.zip
+#   Windows  tracer-<version>-windows-x64.msi
+#   Linux    tracer-<version>-linux-<x86_64|aarch64>.{AppImage,AppImage.zsync,deb,rpm,tar.gz,flatpak,pkg.tar.zst}
+#            tracer-<version>-linux-riscv64.{deb,rpm,tar.gz}
+#   macOS    tracer-<version>-macos-universal.dmg, tracer-cli-<version>-macos-universal.zip
 # The desktop app updates itself from three of these, by name: the .msi, the .AppImage of each architecture and the .dmg
 # (`Target::asset_name` in crates/update). Rename one here and there, or updates stop installing. Each must be published with
 # `gh release create`, which is what gives it the SHA-256 digest the updater checks it against.
 # A stable tag (no pre-release suffix such as -rc.1) is also published, by the last two jobs, as the APT repository at
-# bimcraft.ipedrax.com, from the .deb files of the newest three stable releases (docs/areas/packaging.md).
+# tracer.ipedrax.com, from the .deb files of the newest three stable releases (docs/areas/packaging.md).
 name: Release
 
 on:
@@ -20,12 +20,12 @@ permissions:
   contents: write
 
 # The secret a user's saved API key is scrambled with (crates/assistant/src/seal.rs) is built into the program, and comes from this
-# repository secret, so its text is not in the source (`gh secret set BIMCRAFT_KEY_SECRET`). Every job that compiles has it; the Flatpak
+# repository secret, so its text is not in the source (`gh secret set TRACER_KEY_SECRET`). Every job that compiles has it; the Flatpak
 # and Arch jobs only repackage the Linux tarball. A release whose build has none (the secret missing, or empty) fails its tests here,
 # rather than sealing keys with the public development key.
 env:
-  BIMCRAFT_KEY_SECRET: ${{ secrets.BIMCRAFT_KEY_SECRET }}
-  BIMCRAFT_REQUIRE_KEY_SECRET: "1"
+  TRACER_KEY_SECRET: ${{ secrets.TRACER_KEY_SECRET }}
+  TRACER_REQUIRE_KEY_SECRET: "1"
 
 jobs:
   windows:
@@ -52,19 +52,19 @@ jobs:
       - name: Build
         env:
           CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
-        run: cargo build --release --locked --target x86_64-pc-windows-msvc -p bimcraft -p bimcraft-cli
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc -p tracer -p tracer-cli
 
       - name: Check
         shell: pwsh
         run: |
           $bin = "$PWD\target\x86_64-pc-windows-msvc\release"
-          # Explorer shows bimcraft.exe with the icon its build script links in: count it the way Explorer does.
+          # Explorer shows tracer.exe with the icon its build script links in: count it the way Explorer does.
           Add-Type -Namespace Win32 -Name Shell -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int ExtractIconExW(string file, int index, IntPtr large, IntPtr small, int n);'
-          $icons = [Win32.Shell]::ExtractIconExW("$bin\bimcraft.exe", -1, [IntPtr]::Zero, [IntPtr]::Zero, 0)
-          if ($icons -ne 1) { throw "bimcraft.exe should carry one icon, not $icons" }
+          $icons = [Win32.Shell]::ExtractIconExW("$bin\tracer.exe", -1, [IntPtr]::Zero, [IntPtr]::Zero, 0)
+          if ($icons -ne 1) { throw "tracer.exe should carry one icon, not $icons" }
           # This runner has the Visual C++ runtime, so a build needing it would pass here and fail on a clean PC.
           # ponytail: looks for the DLL's name anywhere in the file, not just in the import table.
-          foreach ($exe in 'bimcraft.exe', 'bimcraft-cli.exe') {
+          foreach ($exe in 'tracer.exe', 'tracer-cli.exe') {
             $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$bin\$exe"))
             if ($text.IndexOf('VCRUNTIME140', [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "$exe needs the Visual C++ runtime" }
           }
@@ -79,8 +79,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The desktop app's updater takes this exact name from the release (`Target::asset_name` in crates/update), and installs it
           # only if it matches the SHA-256 digest GitHub gives the uploaded asset: rename it there too, or updates stop installing.
-          $msi = "bimcraft-$version-windows-x64.msi"
-          & $wix build packaging/windows/bimcraft.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=$version -d BinDir=target\x86_64-pc-windows-msvc\release -o $msi
+          $msi = "tracer-$version-windows-x64.msi"
+          & $wix build packaging/windows/tracer.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=$version -d BinDir=target\x86_64-pc-windows-msvc\release -o $msi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Add-Content -Path $env:GITHUB_ENV -Value "MSI=$msi"
 
@@ -91,7 +91,7 @@ jobs:
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           $rebuilt = "$env:RUNNER_TEMP\rebuilt.msi"
-          & "$env:USERPROFILE\.dotnet\tools\wix.exe" build packaging/windows/bimcraft.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=$version -d BinDir=target\x86_64-pc-windows-msvc\release -o $rebuilt
+          & "$env:USERPROFILE\.dotnet\tools\wix.exe" build packaging/windows/tracer.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=$version -d BinDir=target\x86_64-pc-windows-msvc\release -o $rebuilt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           packaging/windows/check-install.ps1 -Msi $env:MSI -Upgrade $rebuilt
 
@@ -104,7 +104,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: bimcraft-windows-x64
+          name: tracer-windows-x64
           path: |
             ${{ env.MSI }}
             ${{ env.PORTABLE }}
@@ -161,7 +161,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: bimcraft-linux-${{ matrix.arch }}
+          name: tracer-linux-${{ matrix.arch }}
           path: dist/release/*
           if-no-files-found: error
 
@@ -182,7 +182,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: bimcraft-linux-${{ matrix.arch }}
+          name: tracer-linux-${{ matrix.arch }}
           path: dist/linux
 
       - name: Tools
@@ -193,13 +193,13 @@ jobs:
           # Ubuntu 24.04 turns unprivileged user namespaces off, which flatpak-builder's sandbox needs.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
-      # Builds the bundle, installs it per user and runs bimcraft-cli --version inside its sandbox.
+      # Builds the bundle, installs it per user and runs tracer-cli --version inside its sandbox.
       - name: Build and check the bundle
-        run: packaging/linux/flatpak-bundle.sh dist/linux/bimcraft-*-linux-${{ matrix.arch }}.tar.gz
+        run: packaging/linux/flatpak-bundle.sh dist/linux/tracer-*-linux-${{ matrix.arch }}.tar.gz
 
       - uses: actions/upload-artifact@v4
         with:
-          name: bimcraft-flatpak-${{ matrix.arch }}
+          name: tracer-flatpak-${{ matrix.arch }}
           path: dist/release/*.flatpak
           if-no-files-found: error
 
@@ -216,7 +216,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: bimcraft-linux-${{ matrix.arch }}
+          name: tracer-linux-${{ matrix.arch }}
           path: dist/linux
 
       # makepkg exists only on Arch and refuses root: an Arch container, and an ordinary user in it.
@@ -228,12 +228,12 @@ jobs:
             -v "$PWD:/work" -w /work archlinux:base-devel bash -s <<'EOF'
           set -euo pipefail
           useradd -m builder
-          su builder -c "cd /work && DIST=/work/dist/release CARGO_TARGET_DIR=/tmp/target packaging/linux/arch-package.sh --arch $TARGET dist/linux/bimcraft-*-linux-$TARGET.tar.gz"
+          su builder -c "cd /work && DIST=/work/dist/release CARGO_TARGET_DIR=/tmp/target packaging/linux/arch-package.sh --arch $TARGET dist/linux/tracer-*-linux-$TARGET.tar.gz"
           EOF
 
       - uses: actions/upload-artifact@v4
         with:
-          name: bimcraft-arch-${{ matrix.arch }}
+          name: tracer-arch-${{ matrix.arch }}
           path: dist/release/*.pkg.tar.zst
           if-no-files-found: error
 
@@ -287,7 +287,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: bimcraft-linux-riscv64
+          name: tracer-linux-riscv64
           path: dist/release/*
           if-no-files-found: error
 
@@ -330,7 +330,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: bimcraft-macos-universal
+          name: tracer-macos-universal
           path: dist/release/*
           if-no-files-found: error
 
@@ -355,7 +355,7 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --title "BIMCraft ${{ github.ref_name }}" --generate-notes
+        run: gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --title "Tracer BIM ${{ github.ref_name }}" --generate-notes
 
   # The APT repository. It runs once the release exists and only for a stable tag, inside this workflow and not on `release: published`,
   # because an event that the workflow's GITHUB_TOKEN causes starts no other workflow run. The environment `apt` holds the signing key

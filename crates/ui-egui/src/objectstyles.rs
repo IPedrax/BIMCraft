@@ -5,14 +5,14 @@ use crate::popup::Modal;
 
 use std::collections::BTreeMap;
 
-use bimcraft_core::graphics::{CURTAIN_PARTS, MODEL};
-use bimcraft_core::model::Model;
-use bimcraft_core::pen::{MAX_PEN, Pen};
-use bimcraft_core::styles::ObjectStyle;
 use egui::{Align, ComboBox, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
 use serde_json::{Value, json};
+use tracer_core::graphics::{CURTAIN_PARTS, MODEL};
+use tracer_core::model::Model;
+use tracer_core::pen::{MAX_PEN, Pen};
+use tracer_core::styles::ObjectStyle;
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::graphics::pen_name;
 use crate::lang::{category, t};
 
@@ -27,7 +27,7 @@ impl ObjectStylesDialog {
     /// Open on the project's object styles.
     pub(crate) fn new(m: &Model) -> ObjectStylesDialog {
         // Every model category, the subcategories that have rows of their own (Doors > Opening), and a curtain wall's parts.
-        let keys = MODEL.iter().copied().chain(bimcraft_core::styles::model_subs()).chain(CURTAIN_PARTS);
+        let keys = MODEL.iter().copied().chain(tracer_core::styles::model_subs()).chain(CURTAIN_PARTS);
         ObjectStylesDialog { draft: keys.map(|c| (c, m.object_style(c))).collect(), family: None }
     }
 
@@ -39,7 +39,7 @@ impl ObjectStylesDialog {
 
 /// What a row is called: its category's name, a subcategory's under its category's (Doors > Opening), so it sorts beside it.
 fn row_name(key: &str) -> String {
-    match bimcraft_core::graphics::sub(key) {
+    match tracer_core::graphics::sub(key) {
         Some(s) => format!("{} > {}", category(s.parent, true), t(s.name)),
         None => category(key, true),
     }
@@ -55,7 +55,7 @@ fn pen_field(ui: &mut Ui, pen: &mut Pen, name: String) {
     c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, name.clone()));
 }
 
-impl BimApp {
+impl TracerApp {
     /// The Object Styles dialog, while it's open.
     pub(crate) fn object_styles_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.object_styles_dialog.take() else { return };
@@ -80,7 +80,7 @@ impl BimApp {
                         // A family's category, and its subcategories, first (FE-19); the rest by name.
                         let family = d.family;
                         let theirs =
-                            |c: &str| family.is_some_and(|f| c == f || bimcraft_core::graphics::sub(c).is_some_and(|s| s.parent == f));
+                            |c: &str| family.is_some_and(|f| c == f || tracer_core::graphics::sub(c).is_some_and(|s| s.parent == f));
                         let mut rows: Vec<(bool, String, &mut ObjectStyle)> =
                             d.draft.iter_mut().map(|(c, s)| (!theirs(c), row_name(c), s)).collect();
                         rows.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
@@ -99,7 +99,7 @@ impl BimApp {
                     if ui.button(t("Reset")).on_hover_text(t("Back to the pens a project starts with")).clicked() {
                         for (c, s) in &mut d.draft {
                             // As a project starts: a subcategory as its category does, a curtain wall's part with its own.
-                            *s = bimcraft_core::styles::inherited(&BTreeMap::new(), c);
+                            *s = tracer_core::styles::inherited(&BTreeMap::new(), c);
                         }
                     }
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {

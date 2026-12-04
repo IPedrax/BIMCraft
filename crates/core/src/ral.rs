@@ -8,7 +8,7 @@
 
 /// Where the colours are from, for whoever picks one.
 pub const SOURCE: &str = "the CIELAB values in the open-source Color library by Alexey Kuleshevich (BSD-3-Clause). Match a real \
-                          color against a physical sample. RAL is a trademark of its owner, who has no connection with BIMCraft.";
+                          color against a physical sample. RAL is a trademark of its owner, who has no connection with Tracer BIM.";
 
 /// A colour of the RAL Classic collection.
 #[derive(Clone, Copy, Debug, PartialEq)]

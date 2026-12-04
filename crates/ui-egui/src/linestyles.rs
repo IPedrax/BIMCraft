@@ -4,23 +4,23 @@
 
 use crate::popup::Modal;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bimcraft_core::lines::{LinePattern, LineStyle, SOLID, Segment};
-use bimcraft_core::model::Model;
-use bimcraft_core::pen::{MAX_PEN, Pen};
 use egui::{
     Align, Button, ComboBox, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, Sense, TextEdit, Ui, WidgetInfo, WidgetType, vec2,
 };
 use serde_json::{Value, json};
+use tracer_core::lines::{LinePattern, LineStyle, SOLID, Segment};
+use tracer_core::model::Model;
+use tracer_core::pen::{MAX_PEN, Pen};
 
 use crate::graphics::pen_name;
 use crate::lang::{t, tf};
 use crate::renames::{self, Row};
 use crate::style::{ERROR_HEIGHT, boxed_text, dialog_room, dialog_row, pal};
-use crate::{BimApp, Status};
+use crate::{Status, TracerApp};
 
 /// The dialog's tabs.
 mod creator;
@@ -306,7 +306,7 @@ fn styles_match(x: &LineStyle, mine: &LineStyle, d: &LineStylesDialog) -> bool {
     x.pen == mine.pen && x.color == mine.color && x.pattern.as_ref().map(renamed) == mine.pattern
 }
 
-impl BimApp {
+impl TracerApp {
     /// The Line Styles dialog, while it's open.
     pub(crate) fn line_styles_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.line_styles_dialog.take() else { return };
@@ -389,7 +389,7 @@ impl BimApp {
 pub(crate) const INVISIBLE: &str = "<Invisible lines>";
 pub(crate) const BY_CATEGORY: &str = msg!("<By Category>");
 
-impl BimApp {
+impl TracerApp {
     /// The Linework tool's Options Bar: the style the edge clicked takes, hidden, or back by category.
     pub(crate) fn linework_options(&mut self, ui: &mut Ui) {
         let m = &self.session.model;
@@ -414,7 +414,7 @@ impl BimApp {
     pub(crate) fn line_style_options(&mut self, ui: &mut Ui) {
         let m = &self.session.model;
         if !m.line_styles.contains_key(&self.line_style) {
-            self.line_style = bimcraft_core::lines::default_style(&m.line_styles, m.language).cloned().unwrap_or_default();
+            self.line_style = tracer_core::lines::default_style(&m.line_styles, m.language).cloned().unwrap_or_default();
         }
         let l = ui.label(t("Line Style:"));
         let c = ComboBox::from_id_salt("detail-line-style").selected_text(&self.line_style).width(160.0).show_ui(ui, |ui| {

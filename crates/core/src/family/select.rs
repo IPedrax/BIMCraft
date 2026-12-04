@@ -6,7 +6,7 @@
 //! A part is named as an element is: by its id (six digits, given when the family is loaded into a project: one made since
 //! has none yet) or its GUID, however written (`inquiry`'s words).
 
-use bimcraft_i18n::ui_msg;
+use tracer_i18n::ui_msg;
 
 use super::Family;
 use super::forms::FormKind;

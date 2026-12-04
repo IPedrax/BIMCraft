@@ -1,13 +1,13 @@
 //! A selected image's grips in a plan: a square at each corner. A drag from one resizes it about the corner across from it,
 //! keeping its aspect, and on release runs `modify {width, at}`.
 
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id};
 use egui::{Painter, PointerButton, Rect, Response, Stroke, StrokeKind, Ui, vec2};
 use serde_json::json;
+use tracer_core::geom::P2;
+use tracer_core::model::{Element, Id};
 
 use crate::style::{canvas_pal, pal};
-use crate::{BimApp, Tool};
+use crate::{Tool, TracerApp};
 
 /// How strong the tint over a selected or hovered image is: light, so what it draws reads through.
 const TINT: f32 = 0.14;
@@ -33,7 +33,7 @@ pub(crate) fn resized(lo: P2, hi: P2, k: usize, to: P2, aspect: f64) -> Option<(
     Some((width, P2(fixed.0 + sx * width / 2.0, fixed.1 + sy * height / 2.0)))
 }
 
-impl BimApp {
+impl TracerApp {
     /// The image selected alone, with Modify, and its corners: what has grips.
     pub(crate) fn image_gripped(&self) -> Option<(Id, P2, P2)> {
         let m = &self.session.model;
@@ -47,7 +47,7 @@ impl BimApp {
     }
 
     /// A drag from a corner of the selected image: held while it goes, and on release the image resized to where it stopped.
-    pub(crate) fn image_grip_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, view: &bimcraft_core::render::View) {
+    pub(crate) fn image_grip_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, view: &tracer_core::render::View) {
         let Some((id, lo, hi)) = self.image_gripped() else {
             self.image_grip = None;
             return;
@@ -81,7 +81,7 @@ impl BimApp {
 
     /// Every selected or hovered image washed with a light tint, over its whole page, and a selected one outlined, so its edges
     /// show: its own colours are kept (the drawing doesn't light what a picture draws, `Part::Picture`), so it still reads.
-    pub(crate) fn image_frames(&self, p: &Painter, rect: Rect, view: &bimcraft_core::render::View, hovered: Option<Id>) {
+    pub(crate) fn image_frames(&self, p: &Painter, rect: Rect, view: &tracer_core::render::View, hovered: Option<Id>) {
         let m = &self.session.model;
         let lit = self.selection.iter().map(|id| (*id, true)).chain(hovered.filter(|h| !self.selection.contains(h)).map(|h| (h, false)));
         for (id, selected) in lit {
@@ -101,7 +101,7 @@ impl BimApp {
     }
 
     /// The selected image's corner grips, and while one is dragged, the outline it would take.
-    pub(crate) fn image_grip_overlay(&self, ui: &Ui, p: &Painter, rect: Rect, view: &bimcraft_core::render::View) {
+    pub(crate) fn image_grip_overlay(&self, ui: &Ui, p: &Painter, rect: Rect, view: &tracer_core::render::View) {
         let Some((id, lo, hi)) = self.image_gripped() else { return };
         let at = |q: P2| {
             let (x, y) = view.px(q);
@@ -133,8 +133,8 @@ impl BimApp {
 mod tests {
     use super::*;
     use crate::canvas::{Place, paint_prim};
-    use bimcraft_core::render::{Part, Prim, Rgb};
     use egui::{Color32, Pos2, Shape, pos2};
+    use tracer_core::render::{Part, Prim, Rgb};
 
     /// What the fill `rings` of a placed PDF paints, `selected` or not: each mesh vertex's colour, and whether its triangles
     /// cover `q`.

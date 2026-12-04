@@ -1,21 +1,21 @@
 //! The PyAddins tab and the Script Automation palette (its Player): the user's Python scripts from their PyAddins folder
-//! (`bimcraft_pyaddins`), each a row that opens to a form of what its `main` asks for and runs it, and ribbon buttons made of
+//! (`tracer_pyaddins`), each a row that opens to a form of what its `main` asks for and runs it, and ribbon buttons made of
 //! them. The folder is read again whenever it changes while the tab or the palette is shown, so a script an agent writes
 //! is there a moment later. A run is a process of the user's Python; its commands are answered here, a few each frame, as
 //! an agent's are, and the whole run is one undo step. Stop kills it; Restart runs the last script again with the same
-//! values. The window has no folder until `main` gives it one (`BimApp::use_pyaddins`), so no test touches the user's.
+//! values. The window has no folder until `main` gives it one (`TracerApp::use_pyaddins`), so no test touches the user's.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use bimcraft_core::bridge;
-use bimcraft_core::engine::Mark;
-use bimcraft_i18n::msg;
-use bimcraft_pyaddins::store::Stamp;
-use bimcraft_pyaddins::{Button, Description, Event, Kind, Python, Run, Store, inputs};
 use egui::{Align, ComboBox, Context, Frame, Id as UiId, Layout, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui, vec2};
 use serde_json::{Map, Value, json};
+use tracer_core::bridge;
+use tracer_core::engine::Mark;
+use tracer_i18n::msg;
+use tracer_pyaddins::store::Stamp;
+use tracer_pyaddins::{Button, Description, Event, Kind, Python, Run, Store, inputs};
 
 use crate::dock::Palette;
 use crate::icons::Icon;
@@ -23,7 +23,7 @@ use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::ribbon::panel;
 use crate::style::pal;
-use crate::{BimApp, Status, big_button, stacked, stacked_button};
+use crate::{Status, TracerApp, big_button, stacked, stacked_button};
 
 /// How often the folder is looked at while the tab or the palette shows it.
 const LOOK: Duration = Duration::from_millis(800);
@@ -34,7 +34,7 @@ const TEMPLATE: &str = r#""""Dummy script: every kind of field the Player makes,
 __title__ = "Dummy Script"
 from typing import Annotated, Literal
 
-import bimcraft as bc
+import tracer as bc
 
 
 def main(dummy_level: bc.Level,
@@ -176,7 +176,7 @@ impl PyAddins {
     fn python(&mut self) -> Result<Python, String> {
         if self.python.is_none() {
             let set = self.store.as_ref().and_then(Store::python_setting);
-            self.python = Some(bimcraft_pyaddins::python::find(set.as_deref()));
+            self.python = Some(tracer_pyaddins::python::find(set.as_deref()));
         }
         self.python.clone().unwrap_or_else(|| Err("no Python".into()))
     }
@@ -250,7 +250,7 @@ fn play(ui: &mut Ui, running: bool, label: &str) -> egui::Response {
     r.on_hover_text(label)
 }
 
-impl BimApp {
+impl TracerApp {
     /// The PyAddins folder the window keeps its scripts in: `main` gives the user's.
     pub fn use_pyaddins(&mut self, store: Store) {
         store.seed();
@@ -276,7 +276,7 @@ impl BimApp {
             for e in events {
                 match e {
                     Event::Print { text, err } => {
-                        if last.log.len() >= bimcraft_pyaddins::run::MAX_LOG {
+                        if last.log.len() >= tracer_pyaddins::run::MAX_LOG {
                             last.log.remove(0);
                         }
                         last.log.push((text, err));
@@ -410,7 +410,7 @@ impl BimApp {
                 if stacked_button(ui, Icon::Reload, "Reload", false, tip).clicked() {
                     self.reload_pyaddins();
                 }
-                let tip = msg!("Python: the Python scripts run in; BIMCraft has none of its own (3.9 or newer)");
+                let tip = msg!("Python: the Python scripts run in; Tracer BIM has none of its own (3.9 or newer)");
                 if stacked_button(ui, Icon::Settings, "Python", self.pyaddins.python_dialog.is_some(), tip).clicked() {
                     let setting = |key: &str| self.pyaddins.store.as_ref().and_then(|s| s.setting(key)).unwrap_or_default();
                     self.pyaddins.python_dialog = Some(PythonDialog { python: setting("python"), editor: setting("editor"), skill: None });
@@ -488,7 +488,7 @@ impl BimApp {
         Frame::new().inner_margin(8.0).show(ui, |ui| {
             if self.pyaddins.store.is_none() {
                 ui.label(
-                    RichText::new(t("There is no PyAddins folder: BIMCraft found no home folder to keep scripts in.")).color(pal().muted),
+                    RichText::new(t("There is no PyAddins folder: Tracer BIM found no home folder to keep scripts in.")).color(pal().muted),
                 );
                 return;
             }
@@ -603,7 +603,7 @@ impl BimApp {
 
     /// A field's value as the form starts it: its default, in the project's units; a library name with none, the first of its
     /// kind that `taken` (the fields before it) hasn't, so two lists of types start on two types.
-    fn first_field(&self, i: &bimcraft_pyaddins::Input, taken: &[String]) -> Field {
+    fn first_field(&self, i: &tracer_pyaddins::Input, taken: &[String]) -> Field {
         match (&i.kind, &i.default) {
             (Kind::Library(kind), None) => {
                 let names: Vec<&str> = self
@@ -817,12 +817,12 @@ impl BimApp {
         if let Some(mut d) = self.pyaddins.python_dialog.take() {
             let (mut close, mut save, mut find, mut install) = (false, false, false, false);
             let found = self.pyaddins.python();
-            let home = bimcraft_pyaddins::skill::home();
-            let installed = home.as_deref().is_some_and(bimcraft_pyaddins::skill::installed);
+            let home = tracer_pyaddins::skill::home();
+            let installed = home.as_deref().is_some_and(tracer_pyaddins::skill::installed);
             let r = Modal::new(UiId::new("pyaddins-python"), t("Python")).width(560.0).show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(
-                        RichText::new(t("Scripts run in your own Python, 3.9 or newer: BIMCraft has none of its own. Leave the path empty to use the one found."))
+                        RichText::new(t("Scripts run in your own Python, 3.9 or newer: Tracer BIM has none of its own. Leave the path empty to use the one found."))
                             .color(pal().muted),
                     );
                     ui.add_space(6.0);
@@ -845,7 +845,7 @@ impl BimApp {
                     ui.separator();
                     ui.label(RichText::new(t("AI agents")).strong());
                     ui.label(
-                        RichText::new(t("Claude Code and Codex write PyAddins for you with BIMCraft's skill: install it, then give the agent BIMCraft's tools."))
+                        RichText::new(t("Claude Code and Codex write PyAddins for you with Tracer BIM's skill: install it, then give the agent Tracer BIM's tools."))
                             .color(pal().muted),
                     );
                     ui.add_space(4.0);
@@ -864,8 +864,8 @@ impl BimApp {
                         None => {}
                     }
                     ui.add_space(4.0);
-                    ui.label(RichText::new(t("Then, in a terminal, with the window started as bimcraft --control 0:")).small().color(pal().muted));
-                    for c in bimcraft_pyaddins::skill::mcp_commands(&bimcraft_pyaddins::skill::cli_beside()) {
+                    ui.label(RichText::new(t("Then, in a terminal, with the window started as tracer --control 0:")).small().color(pal().muted));
+                    for c in tracer_pyaddins::skill::mcp_commands(&tracer_pyaddins::skill::cli_beside()) {
                         ui.add(egui::Label::new(RichText::new(c).monospace().small()).selectable(true));
                     }
                 });
@@ -878,7 +878,7 @@ impl BimApp {
                 });
             });
             if install && let Some(home) = &home {
-                d.skill = Some(bimcraft_pyaddins::skill::install(home).map(|written| {
+                d.skill = Some(tracer_pyaddins::skill::install(home).map(|written| {
                     written.iter().map(|(agent, file)| format!("{agent}: {}", file.display())).collect::<Vec<_>>().join("\n")
                 }));
             }
@@ -938,7 +938,7 @@ impl BimApp {
 }
 
 /// The panel a new button goes in.
-pub(crate) const DEFAULT_PANEL: &str = bimcraft_pyaddins::store::PANEL;
+pub(crate) const DEFAULT_PANEL: &str = tracer_pyaddins::store::PANEL;
 
 #[cfg(test)]
 mod tests {

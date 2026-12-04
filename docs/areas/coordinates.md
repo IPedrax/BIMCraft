@@ -181,7 +181,7 @@ two locations' scales differ, `link` says so in a `warning` and places it by ori
 where it stands (`at`, `angle`, `raised`). A link placed by `base` or `shared` isn't moved or turned by hand: `move` and
 `rotate` refuse it and say to `modify` it with `by: manual` first.
 
-`coordinates {acquire: <id>}` is Revit's Acquire Coordinates. From a link (a BIMCraft project, or an IFC file, whose
+`coordinates {acquire: <id>}` is Revit's Acquire Coordinates. From a link (a Tracer BIM project, or an IFC file, whose
 `IfcMapConversion` the import reads as its location): this project's active site is solved, rotation and scale from the
 link's site, so that the link's origin, where it stands now, has the link's map coordinates here, and its map system
 comes with it. From a CAD drawing placed in the project: its file's coordinates are taken for the map's, so where its origin
@@ -289,14 +289,14 @@ deletes. The map system the window picks is the active row's. A refusal stays in
 ### The rest of the desktop
 
 The selection keeps the three points as it keeps elements.
-Selected, Properties shows the point (`BimApp::point_properties`): its name and id, where it is internal (X, Y, Z typed move
+Selected, Properties shows the point (`TracerApp::point_properties`): its name and id, where it is internal (X, Y, Z typed move
 it, the Internal Origin's fixed) and shared, in the map's unit (with latitude and longitude under a map system), the angle to
 true north at the Project Base Point (typed, the active location's), and for the Survey Point its clip, Revit's paperclip:
-**Move the point only** (the default; the world stays) or **Move the shared coordinates with it** (`BimApp::survey_moves`).
+**Move the point only** (the default; the world stays) or **Move the shared coordinates with it** (`TracerApp::survey_moves`).
 Dragged, or moved with Move, a point runs `coordinates` with `base` or `survey` (and `move` as the clip says), never `move`
-(`BimApp::move_point`); the Internal Origin refuses, saying it is the file's own 0, 0, 0.
+(`TracerApp::move_point`); the Internal Origin refuses, saying it is the file's own 0, 0, 0.
 
-The status bar reads the cursor out in shared coordinates beside its x and y, in the map's unit (`BimApp::shared_readout`),
+The status bar reads the cursor out in shared coordinates beside its x and y, in the map's unit (`TracerApp::shared_readout`),
 once they are not the file's own.
 
 Link Model asks how to position the file, as Revit's link dialog does (`links::LinkBox`): Origin to Origin, Project Base
@@ -305,9 +305,9 @@ Point to Project Base Point, or By Shared Coordinates (with which of its locatio
 Origin, with **Acquire coordinates from it** (`acquire: true`).
 
 In the desktop, Annotate > Dimension > Spot Coordinate places one with two clicks, both snapped: the point, then the
-leader's end, as the Type Selector's type (`BimApp::spot_type`). Selected, its Properties show Leader, Has Shoulder and what it
+leader's end, as the Type Selector's type (`TracerApp::spot_type`). Selected, its Properties show Leader, Has Shoulder and what it
 reads; Edit Type opens Spot Coordinate Type Properties (`spots::SpotTypeDialog`), every parameter in Revit's groups, with
-Duplicate and Rename; the leader's end is a grip (`BimApp::spot_grip_drag`), which `modify` moves. Tests:
+Duplicate and Rename; the leader's end is a grip (`TracerApp::spot_grip_drag`), which `modify` moves. Tests:
 `spot_coordinate_tests.rs`, `crates/ui-egui/src/tests/spots.rs`.
 
 Shortcuts: Location LO, Specify Coordinates at a Point CP (the window steps aside at once for the point), Rotate Project

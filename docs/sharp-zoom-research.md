@@ -1,11 +1,11 @@
-# Sharp lines at every zoom: how fast viewers do it, and what BIMCraft should do
+# Sharp lines at every zoom: how fast viewers do it, and what Tracer BIM should do
 
 Asked 2026-11-14: "how do those superfast PDF readers draw sharp lines all the time when zooming in and out, without you
-seeing the blocks redraw?" What we found, what BIMCraft does today, and the plan.
+seeing the blocks redraw?" What we found, what Tracer BIM does today, and the plan.
 
-## What BIMCraft does today, measured in the window
+## What Tracer BIM does today, measured in the window
 
-`bimcraft --bench` on the annotated 100-storey tower (`docs/areas/desktop.md`, *Benchmarking the window*), 1920 × 1080, RTX 2060:
+`tracer --bench` on the annotated 100-storey tower (`docs/areas/desktop.md`, *Benchmarking the window*), 1920 × 1080, RTX 2060:
 
 - A plan's drawing (`render::draw`) is made **in screen pixels for one view**: one zoom, one pan. egui tessellates it into
   triangles with a 1-pixel anti-aliasing feather baked into each edge, and `retained.rs` keeps them on the card.
@@ -63,7 +63,7 @@ rasterised or tessellated again, so every frame is sharp, at the frame rate. Wha
   "the vector paths will be re-rendered at full resolution with vector crispness"
   ([Vello's vision](https://skia.googlesource.com/external/github.com/linebender/vello/+/231a434e70025f4020383ca86bcd2db61eca57dd/doc/vision.md)).
 
-## What BIMCraft should do
+## What Tracer BIM should do
 
 The second family. It is [the canvas plan's](canvas-acceleration-plan.md) piece 5 ("geometry apart from the view"), and the
 answer to "sharp while zooming" is the same piece:
@@ -77,7 +77,7 @@ answer to "sharp while zooming" is the same piece:
    model-space triangles in the same pass, in draw order.
 3. **Zoom and pan are a uniform.** No worker, no tessellation, no scaled picture: every frame of a wheel zoom is sharp, at
    60 Hz on a tower storey (88,000 primitives is a few hundred thousand instances, well inside one draw call).
-4. **What depends on the zoom is little, and late.** Annotation in BIMCraft is sized on paper by the view's scale, not by the
+4. **What depends on the zoom is little, and late.** Annotation in Tracer BIM is sized on paper by the view's scale, not by the
    zoom, so it is model-space geometry too. Only what is laid out in screen pixels (the tools' overlays, grips) is made per
    frame, as it is now.
 5. **The exact drawing stays the oracle.** The rule of the canvas plan is that the window shows the pixels egui's tessellator
@@ -102,7 +102,7 @@ and the shader works those out on screen. A frame that zooms draws the segments;
 ## Status
 
 - [x] Research (this note)
-- [x] Measured in the window (`bimcraft --bench`)
+- [x] Measured in the window (`tracer --bench`)
 - [x] The segment pipeline (`retained.rs`, `motion.rs`) for frames that zoom
 - [ ] Its pixels compared with egui's on a real card, at zoom 1 (where it should all but match)
 - [ ] Model-space primitives from `render::draw`, so a zoom needs no new drawing at all (canvas plan, piece 5)

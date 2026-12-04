@@ -2,7 +2,7 @@
 
 A plan, in pieces, for stairs that are better than Revit's rather than as good. It starts from research: what people who
 draw stairs for a living say is wrong with Revit's tool, and what Archicad, Vectorworks and BricsCAD do instead, good and
-bad. Then what BIMCraft's stair was before, the principles the new one follows, the pieces in the order they were built,
+bad. Then what Tracer BIM's stair was before, the principles the new one follows, the pieces in the order they were built,
 and what was decided along the way. The pieces went in together (#386); the area write-ups say how they work now:
 [levels, walls and roofs](areas/levels-walls-roofs.md) and [building codes](areas/building-codes.md).
 
@@ -87,7 +87,7 @@ pushed into the straight flights.
 **BricsCAD BIM**: two clicks, the tool picks the configuration (straight, L, U) that best fits its numbers between them,
 and **cuts the hole in the slab above from the headroom**.
 
-## What BIMCraft had before
+## What Tracer BIM had before
 
 `Stair` (`model.rs`) is a start point, an angle, one width, a maximum riser, a tread and a list of landings, each after so
 many risers and turning 0, ±90 or ±180 degrees, as deep as the stair is wide (`stairs::chain`). No stair type, no winders,
@@ -209,12 +209,12 @@ What was left of each piece, and what became of it.
   An opening that follows the stair: decided against; the shafts `stair_opening` makes are elements of their own, run again
   after a change.
 - **15, railings**: out of scope (a category of their own).
-- **16, IFC both ways**: done, both ways for BIMCraft's own files; another tool's stair is still measured from its flights.
+- **16, IFC both ways**: done, both ways for Tracer BIM's own files; another tool's stair is still measured from its flights.
 - **17, finish**: the NBR numbers checked by a contributor (the others say they are unchecked, rule by rule); translations
   updated with `cargo i18n update`; `FORMAT` 21: an older version would refuse a dimension to a stair's edge, a view
   naming a stair's subcategories and a landing turned 5 to 135 degrees, and leave out a stair's path, spiral, location line,
   offsets and storeys, drawing it straight, shifted or a storey high, so the format went up (`FORMAT` in `model.rs`).
-- **Archicad's Rules and Standards panel**: baseline lock is how BIMCraft always works (the location line holds); length
+- **Archicad's Rules and Standards panel**: baseline lock is how Tracer BIM always works (the location line holds); length
   calculation is along the walk line, the only way; the landing's extra length goes where the user drags its free edge;
   walk line at a landing, angular or rounded, done (`walk_rounded`).
 - **Revit's ribbon**: Connect Levels is a ribbon button (Modify Stair); Support as a component drawn on its own: decided

@@ -5,7 +5,7 @@
 //! beyond, and the 3D view's, go in as images. A schedule is a ruled table under its title, the
 //! size its lettering makes it. Text notes go on the paper itself.
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use crate::geom::P2;
 use crate::graphics::{self, Look};

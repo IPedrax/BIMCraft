@@ -1,12 +1,12 @@
 //! T11: a form selected in the family document shows its instance Properties as Revit's Extrusion does (Constraints, Graphics,
 //! Materials and Finishes, Identity Data), its Depth in the Options Bar, and Edit Work Plane on its contextual tab.
 use super::*;
-use bimcraft_core::family::{Expr, Family, PlaneRef};
 use egui_kittest::kittest::NodeT;
+use tracer_core::family::{Expr, Family, PlaneRef};
 
 /// A family with an extrusion from 10 to 60 on Ref. Level, a plane Up 300 over it, and a length, a material and a yes/no
 /// parameter, opened as a document with the extrusion selected from the Project Browser's Forms list.
-fn selected() -> Harness<'static, BimApp> {
+fn selected() -> Harness<'static, TracerApp> {
     let mut h = app("");
     h.set_size(vec2(1600., 1000.));
     let material = h.state().session.model.materials.keys().next().unwrap().clone();
@@ -26,12 +26,12 @@ fn selected() -> Harness<'static, BimApp> {
 }
 
 /// The draft as it stands, built.
-fn draft(h: &Harness<BimApp>) -> Family {
+fn draft(h: &Harness<TracerApp>) -> Family {
     h.state().active_family().unwrap().draft_family().unwrap()
 }
 
 /// The draft's built triangles: their lowest and highest z.
-fn heights(h: &Harness<BimApp>) -> (f64, f64) {
+fn heights(h: &Harness<TracerApp>) -> (f64, f64) {
     let f = draft(h);
     let values = f.values("A", &Default::default()).unwrap();
     let zs: Vec<f64> = f.pieces(&values).unwrap().iter().flat_map(|p| p.tris.iter().flatten().map(|q| q[2])).collect();
@@ -39,7 +39,7 @@ fn heights(h: &Harness<BimApp>) -> (f64, f64) {
 }
 
 /// Focus taken off the field typed in, so the edit becomes a step of the document's history.
-fn leave(h: &mut Harness<BimApp>) {
+fn leave(h: &mut Harness<TracerApp>) {
     h.get_by_label("Close Family").focus();
     h.run();
     h.run();

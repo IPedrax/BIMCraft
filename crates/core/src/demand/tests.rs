@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// BIMCraft's utilities, as a project that changed nothing reads them.
+/// Tracer BIM's utilities, as a project that changed nothing reads them.
 fn method(utility: &str) -> &'static Method {
     &find(utility).unwrap_or_else(|| panic!("{utility}")).0.method
 }

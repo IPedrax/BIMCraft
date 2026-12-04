@@ -9,7 +9,7 @@ const VALUES: &str = "Overwrite the existing version and its parameter values";
 const SHARED: &str = "Shared Family Already Loaded";
 
 /// A project with the family Reload: Width 100 by default, its type A 150.
-fn project() -> Harness<'static, BimApp> {
+fn project() -> Harness<'static, TracerApp> {
     let mut h = app("");
     h.set_size(vec2(1600., 1000.));
     let made = h.state_mut().run(
@@ -22,7 +22,7 @@ fn project() -> Harness<'static, BimApp> {
 }
 
 /// Reload opened as a document and changed both ways: a parameter added (its definition) and type A's Width 200 (a value).
-fn changed() -> Harness<'static, BimApp> {
+fn changed() -> Harness<'static, TracerApp> {
     let mut h = project();
     h.state_mut().edit_family("Reload");
     h.run();
@@ -35,15 +35,15 @@ fn changed() -> Harness<'static, BimApp> {
     h
 }
 
-fn reload<'a>(h: &'a Harness<BimApp>) -> &'a bimcraft_core::family::Family {
+fn reload<'a>(h: &'a Harness<TracerApp>) -> &'a tracer_core::family::Family {
     &h.state().session.model.families["Reload"]
 }
 
-fn steps(h: &Harness<BimApp>) -> usize {
+fn steps(h: &Harness<TracerApp>) -> usize {
     h.state().session.history().len()
 }
 
-fn asked(h: &Harness<BimApp>, title: &str) -> bool {
+fn asked(h: &Harness<TracerApp>, title: &str) -> bool {
     h.query_by_label(title).is_some()
 }
 
@@ -121,7 +121,7 @@ fn an_identical_family_loads_as_a_no_op_without_asking() {
 #[test]
 fn a_new_family_loads_without_asking() {
     let mut h = project();
-    h.state_mut().new_family(bimcraft_core::family::Category::Generic);
+    h.state_mut().new_family(tracer_core::family::Category::Generic);
     h.run();
     type_into(&mut h, "Family name", "Brand New");
     h.get_by_label("Close Family").focus();
@@ -130,7 +130,7 @@ fn a_new_family_loads_without_asking() {
     assert!(!asked(&h, EXISTS));
     assert!(h.state().session.model.families.contains_key("Brand New"));
     // A new document named as a family the project has asks, as a file of that name would.
-    h.state_mut().new_family(bimcraft_core::family::Category::Generic);
+    h.state_mut().new_family(tracer_core::family::Category::Generic);
     h.run();
     type_into(&mut h, "Family name", "Reload");
     // Two documents open now, each its tab: the new one's, last.

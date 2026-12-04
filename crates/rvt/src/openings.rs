@@ -12,8 +12,8 @@
 
 use std::collections::BTreeSet;
 
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Opening, OpeningType};
+use tracer_core::geom::P2;
+use tracer_core::model::{Element, Opening, OpeningType};
 
 use crate::import::{Facts, Import, clip, kind, micron, mm};
 use crate::inventory::Gathered;
@@ -128,7 +128,7 @@ pub(crate) fn symbol_name(r: &Record, symbols: &BTreeSet<u32>, g: &Gathered, cat
 struct Pending {
     id: u32,
     door: bool,
-    host: bimcraft_core::model::Id,
+    host: tracer_core::model::Id,
     name: String,
     /// The hole along the wall: from and to, in millimetres from the wall's start.
     span: (f64, f64),
@@ -220,8 +220,8 @@ impl OpeningFamilies {
 
 /// A door's or a window's family whose types are Revit's: its opening's width and height, each type's own, and no form but the
 /// shapes its types show.
-fn opening_family(door: bool) -> bimcraft_core::family::Family {
-    use bimcraft_core::family::{Category, Family, Kind, Parameter};
+fn opening_family(door: bool) -> tracer_core::family::Family {
+    use tracer_core::family::{Category, Family, Kind, Parameter};
     let length = |name: &str| Parameter { name: name.to_string(), kind: Kind::Length, value: 1000.0.into(), ..Parameter::default() };
     Family {
         category: if door { Category::Door } else { Category::Window },
@@ -230,7 +230,7 @@ fn opening_family(door: bool) -> bimcraft_core::family::Family {
     }
 }
 
-/// The most two neighbouring holes may overlap and be fitted, as a share of the narrower one: Revit lets windows overlap, BIMCraft
+/// The most two neighbouring holes may overlap and be fitted, as a share of the narrower one: Revit lets windows overlap, Tracer BIM
 /// does not.
 const MAX_FITTED_OVERLAP: f64 = 0.1;
 
@@ -259,23 +259,23 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
             let read = (|| -> Result<Pending, String> {
                 let named = candidates(r, &walls);
                 if named.is_empty() {
-                    // A window set in a roof or a floor is a skylight: BIMCraft's windows stand in walls, and it has no opening
+                    // A window set in a roof or a floor is a skylight: Tracer BIM's windows stand in walls, and it has no opening
                     // for another plane, so it is left out.
                     let planes = [crate::roofs::OST_ROOFS, crate::floors::OST_FLOORS, crate::floors::OST_CEILINGS];
                     if planes.iter().any(|c| f.of_category(*c).any(|o| r.refs.contains(&u64::from(o.id)))) {
-                        return Err("it is set in a roof or a floor (a skylight), and BIMCraft's windows stand in walls".into());
+                        return Err("it is set in a roof or a floor (a skylight), and Tracer BIM's windows stand in walls".into());
                     }
                     return Err("its record names no wall".into());
                 }
                 // The host is the nearest wall the list names (rvt-rs RE-23, RE-85) that the opening fits in; failing one, the
                 // nearest it names, and then the hole is cut down to what that wall gives. A wall whose box cuts the opening
                 // short is the file's own inconsistency: Revit draws the frame a little past the wall's box.
-                // The nearest a curtain wall: it is the host, and a BIMCraft curtain wall holds a door or a window only in a wall
+                // The nearest a curtain wall: it is the host, and a Tracer BIM curtain wall holds a door or a window only in a wall
                 // set in its cell, so it is set in no other wall.
                 if named.first().is_some_and(|w| cx.curtain.contains(w)) {
                     return Err(CURTAIN_HOST.into());
                 }
-                let mut first: Option<(u32, bimcraft_core::model::Id, f64, f64, f64, f64)> = None;
+                let mut first: Option<(u32, tracer_core::model::Id, f64, f64, f64, f64)> = None;
                 let mut fits = None;
                 let mut unreadable: Option<String> = None;
                 for host in named.iter().filter(|w| !cx.curtain.contains(w)) {
@@ -375,7 +375,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 cx.note(
                     "opening",
                     id,
-                    "it overlaps a neighbour in its wall by up to a tenth of its width, which BIMCraft does not allow: narrowed to fit",
+                    "it overlaps a neighbour in its wall by up to a tenth of its width, which Tracer BIM does not allow: narrowed to fit",
                 );
             }
         }

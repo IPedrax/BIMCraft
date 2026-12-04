@@ -9,21 +9,21 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bimcraft_core::graphics::{Group, ViewKind, ViewTemplate};
-use bimcraft_core::model::Model;
-use bimcraft_i18n::msg;
 use egui::text::{CCursor, CCursorRange};
 use egui::{
     Align, Button, Checkbox, ComboBox, Context, Frame, Id as UiId, Key, Label, Layout, Popup, Rect, RichText, ScrollArea, Sense, Stroke,
     TextEdit, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
 };
 use serde_json::{Value, json};
+use tracer_core::graphics::{Group, ViewKind, ViewTemplate};
+use tracer_core::model::Model;
+use tracer_i18n::msg;
 
 use crate::graphics::{FILTERS_TAB, OPTIONS_TAB, VgDialog, detail_combo, group_name, merge_patch, scale_combo, style_combo};
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::{pal, semibold};
-use crate::{BimApp, Sheet, Status};
+use crate::{Sheet, Status, TracerApp};
 
 /// The dialog's width, and its list's.
 const WIDTH: f32 = 860.0;
@@ -179,7 +179,7 @@ impl TemplatesDialog {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// The kind of view the active tab is, for a template; none for a sheet or a schedule.
     fn view_kind(&self) -> Option<ViewKind> {
         match self.sheet {
@@ -545,7 +545,7 @@ fn settings(ui: &mut Ui, d: &mut TemplatesDialog, m: &Model) -> Option<Ask> {
     let views = m
         .elements
         .values()
-        .filter(|e| bimcraft_core::graphics::graphics_of_element(e).is_some_and(|g| g.template.as_ref() == Some(&name)))
+        .filter(|e| tracer_core::graphics::graphics_of_element(e).is_some_and(|g| g.template.as_ref() == Some(&name)))
         .count();
     ui.horizontal(|ui| {
         ui.label(RichText::new(t("View Properties")).font(semibold(13.0)));
@@ -783,9 +783,9 @@ mod tests {
         assert!(patch(&was, &was).is_none());
         let mut now = was.clone();
         now.controls.remove(&Group::Range);
-        now.graphics.detail = bimcraft_core::graphics::Detail::Coarse;
+        now.graphics.detail = tracer_core::graphics::Detail::Coarse;
         let p = patch(&was, &now).unwrap();
         assert_eq!(p.keys().collect::<Vec<_>>(), ["controls", "detail"]);
-        assert_eq!(p["detail"], bimcraft_core::graphics::Detail::Coarse.name());
+        assert_eq!(p["detail"], tracer_core::graphics::Detail::Coarse.name());
     }
 }

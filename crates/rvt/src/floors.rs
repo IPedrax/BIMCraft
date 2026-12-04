@@ -15,9 +15,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bimcraft_core::geom;
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Ceiling, CeilingType, Element, Floor, FloorType, Layer, MAX_SHAPE_POINTS, Shape, ShapePoint};
+use tracer_core::geom;
+use tracer_core::geom::P2;
+use tracer_core::model::{Ceiling, CeilingType, Element, Floor, FloorType, Layer, MAX_SHAPE_POINTS, Shape, ShapePoint};
 
 use crate::data::newest;
 use crate::import::{Facts, Import, kind, micron, mm, point};
@@ -161,7 +161,7 @@ pub(crate) fn level_of(r: &Record, elevations: &BTreeMap<u32, f64>, z: f64) -> O
 pub(crate) struct Sketched {
     pub pieces: Vec<Piece>,
     pub type_name: String,
-    pub level: bimcraft_core::ids::Guid,
+    pub level: tracer_core::ids::Guid,
     /// How far above its level the box's top (bottom, for a ceiling or a roof) is.
     pub offset: f64,
     /// Whether its box is as tall as its type is thick. A sloped or stepped one is not: it comes in level, a stand-in for what it is.
@@ -291,7 +291,7 @@ pub(crate) fn sketched(
             what,
             r.id,
             &format!(
-                "its top is shaped by the {} points of Revit's shape editing; BIMCraft draws its own creases between them",
+                "its top is shaped by the {} points of Revit's shape editing; Tracer BIM draws its own creases between them",
                 vertices.len()
             ),
         );

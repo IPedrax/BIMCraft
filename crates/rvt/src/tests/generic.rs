@@ -2,9 +2,9 @@
 
 use super::walls::{base, import, level_named};
 use crate::project_fixture::Rec;
-use bimcraft_core::family::Category;
-use bimcraft_core::import::Imported;
-use bimcraft_core::model::{Component, Element};
+use tracer_core::family::Category;
+use tracer_core::import::Imported;
+use tracer_core::model::{Component, Element};
 
 const PIPE_FITTINGS: i64 = -2_008_049;
 const PLUMBING_FIXTURES: i64 = -2_001_160;
@@ -34,7 +34,7 @@ fn a_placed_element_of_another_category_comes_in_as_a_box_of_a_family_of_its_cat
         p.recs.push(Rec::new(304, GENERIC_MODELS).at([0.0, 0.0, 0.0, 1.0, 1.0, 0.0], &[])); // flat: no body to import
         let i = import(&p);
         let (l1, l2) = (level_named(&i, "Level 1"), level_named(&i, "Level 2"));
-        let got: Vec<(&str, f64, f64, f64, bimcraft_core::ids::Guid)> =
+        let got: Vec<(&str, f64, f64, f64, tracer_core::ids::Guid)> =
             components(&i).iter().map(|c| (c.family.as_str(), c.at.0, c.at.1, c.offset, c.level)).collect();
         assert_eq!(
             got,
@@ -79,7 +79,7 @@ fn a_placed_element_of_a_category_with_no_name_comes_in_as_a_box_of_a_family_nam
         p.recs.push(Rec::new(306, -2_000_051).at([0.0, 0.0, 0.0, 1.0, 1.0, 1.0], &[]));
         let i = import(&p);
         let (l1, l2) = (level_named(&i, "Level 1"), level_named(&i, "Level 2"));
-        let got: Vec<(&str, f64, f64, f64, bimcraft_core::ids::Guid)> =
+        let got: Vec<(&str, f64, f64, f64, tracer_core::ids::Guid)> =
             components(&i).iter().map(|c| (c.family.as_str(), c.at.0, c.at.1, c.offset, c.level)).collect();
         assert_eq!(
             got,
@@ -269,7 +269,7 @@ fn a_turned_component_comes_in_as_its_types_box_at_its_placement_with_its_types_
         // Its body is the desk where Revit has it: the 3D view's box of it is the record's box.
         let ids: std::collections::HashSet<_> =
             i.model.elements.iter().filter(|(_, e)| matches!(e, Element::Component(_))).map(|(id, _)| *id).collect();
-        let boxes = bimcraft_core::view3d::Scene::new(&i.model).boxes(&ids);
+        let boxes = tracer_core::view3d::Scene::new(&i.model).boxes(&ids);
         let [(lo, hi)] = boxes.values().copied().collect::<Vec<_>>()[..] else { panic!("Revit {release}: {boxes:?}") };
         let want = envelope(local, 30f64.to_radians(), [10.0, 5.0, 0.0]).map(|f| f * 304.8);
         let got = [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]];
@@ -390,7 +390,7 @@ fn a_type_and_a_family_named_only_by_name_entries_make_a_family_of_that_name_wit
     // Each solid stands on its record's box.
     let ids: std::collections::HashSet<_> =
         i.model.elements.iter().filter(|(_, e)| matches!(e, Element::Component(_))).map(|(id, _)| *id).collect();
-    let boxes = bimcraft_core::view3d::Scene::new(&i.model).boxes(&ids);
+    let boxes = tracer_core::view3d::Scene::new(&i.model).boxes(&ids);
     let records: Vec<[f64; 6]> = p.recs.iter().filter(|r| r.category == FURNITURE).map(|r| r.bbox.map(|f| f * 304.8)).collect();
     let solids: Vec<[f64; 6]> = boxes.values().map(|(lo, hi)| [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]]).collect();
     for (s, r) in solids.iter().zip(&records) {
@@ -492,7 +492,7 @@ fn a_component_hung_upside_down_or_on_a_wall_comes_in_turned_and_one_on_a_slope_
     // The two that turn stand on their record boxes; the one on a slope is its record box.
     let ids: std::collections::HashSet<_> =
         i.model.elements.iter().filter(|(_, e)| matches!(e, Element::Component(_))).map(|(id, _)| *id).collect();
-    let boxes = bimcraft_core::view3d::Scene::new(&i.model).boxes(&ids);
+    let boxes = tracer_core::view3d::Scene::new(&i.model).boxes(&ids);
     let solids: Vec<[f64; 6]> = boxes.values().map(|(lo, hi)| [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]]).collect();
     for (s, (_, _, _, local, axes, origin)) in solids.iter().zip(placed) {
         let r = placed_by(local, axes, origin).map(|f| f * 304.8);
@@ -648,7 +648,7 @@ fn a_component_drawn_mirrored_on_its_side_or_on_a_slope_comes_in_with_its_shape_
     for (c, (_, axes, origin)) in [a, b, c].into_iter().zip(placed) {
         let id = i.model.elements.iter().find(|(_, e)| matches!(e, Element::Component(k) if k == c)).map(|(id, _)| *id);
         let ids: std::collections::HashSet<_> = id.into_iter().collect();
-        let boxes = bimcraft_core::view3d::Scene::new(&i.model).boxes(&ids);
+        let boxes = tracer_core::view3d::Scene::new(&i.model).boxes(&ids);
         let [(lo, hi)] = boxes.values().copied().collect::<Vec<_>>()[..] else { panic!("{boxes:?}") };
         let want = placed_by(local, axes, origin).map(|f| f * 304.8);
         let got = [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]];
@@ -768,8 +768,8 @@ fn the_families_numbered_on_take_the_shapes_one_has_no_room_for_until_they_too_a
     let mut families = crate::generic::Families::new(["Railings".to_string(), "Railings (3)".to_string()].into());
     let one = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
     let solid = crate::shapes::Shape {
-        triangles: vec![one; bimcraft_core::family::MAX_TRIANGLES],
-        materials: vec![None; bimcraft_core::family::MAX_TRIANGLES],
+        triangles: vec![one; tracer_core::family::MAX_TRIANGLES],
+        materials: vec![None; tracer_core::family::MAX_TRIANGLES],
         ..crate::shapes::Shape::default()
     };
     let names = std::collections::BTreeMap::new();
@@ -867,7 +867,7 @@ fn a_shapes_faces_come_in_in_the_materials_they_are_drawn_in() {
     let shown: Vec<(&str, usize)> = family
         .forms
         .iter()
-        .filter(|f| f.visible == Some(bimcraft_core::family::Expr::Formula(format!("Shape = {k}"))))
+        .filter(|f| f.visible == Some(tracer_core::family::Expr::Formula(format!("Shape = {k}"))))
         .map(|f| (f.material.as_str(), f.mesh.len()))
         .collect();
     assert_eq!(shown, [("", 10), ("Oak", 2)], "{:?}", i.skipped);
@@ -877,16 +877,16 @@ fn a_shapes_faces_come_in_in_the_materials_they_are_drawn_in() {
 #[test]
 fn a_family_whose_types_would_build_more_than_one_family_may_keeps_the_box_for_the_type_past_it() {
     // Types of a hundred thousand triangles each: the family takes them while its types build no more than the core allows.
-    let mut family = bimcraft_core::family::Family::default();
+    let mut family = tracer_core::family::Family::default();
     let one = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
     let solid = crate::shapes::Shape {
-        triangles: vec![one; bimcraft_core::family::MAX_TRIANGLES],
-        materials: vec![None; bimcraft_core::family::MAX_TRIANGLES],
+        triangles: vec![one; tracer_core::family::MAX_TRIANGLES],
+        materials: vec![None; tracer_core::family::MAX_TRIANGLES],
         ..crate::shapes::Shape::default()
     };
     let shown: Vec<bool> =
         (0..5).map(|k| crate::generic::show(&mut family, &format!("T{k}"), &solid, &std::collections::BTreeMap::new())).collect();
     assert_eq!(shown, [true, true, true, false, false]);
     let built: usize = family.forms.iter().map(|f| f.mesh.len()).sum();
-    assert!(built + 12 * family.types.len() <= bimcraft_core::family::MAX_BUILT, "{built}");
+    assert!(built + 12 * family.types.len() <= tracer_core::family::MAX_BUILT, "{built}");
 }

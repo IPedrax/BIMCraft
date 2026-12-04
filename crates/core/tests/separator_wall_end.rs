@@ -1,9 +1,9 @@
 //! A separator along a straight offset wall meets its end without moving the line; curved cap gaps stay open.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::engine::Session;
-    use bimcraft_core::step::{self, V};
     use serde_json::{Value, json};
+    use tracer_core::engine::Session;
+    use tracer_core::step::{self, V};
 
     fn run(s: &mut Session, command: &str, params: Value) -> Value {
         s.execute(command, &params).unwrap_or_else(|error| panic!("{command} {params}: {error}"))
@@ -109,7 +109,7 @@ mod tests {
         assert_areas(&mut s, "centre", [30.30, 31.14]);
         let before = run(&mut s, "elements", json!({"category": "roomseparator"}));
         let dir = tempfile::tempdir().unwrap();
-        let native = dir.path().join("separator-end.bimcraft");
+        let native = dir.path().join("separator-end.tracer-old");
         let ifc = dir.path().join("separator-end.ifc");
         run(&mut s, "save", json!({"path": native}));
         let mut reopened = Session::new();

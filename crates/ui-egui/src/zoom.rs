@@ -2,10 +2,10 @@
 //! (2x) about the view's middle, and Previous Pan/Zoom, a short history of what the commands left. A 3D view's camera is the
 //! core's `view3d::Camera`; a 2D view's is the scale and middle of a `render::View`. The family document's views use them
 //! (`editor::zoom`).
-use bimcraft_core::geom::P2;
-use bimcraft_core::render::View;
-use bimcraft_core::view3d::Camera;
 use egui::{CursorIcon, Id, Pos2, Rect, Response, Sense, Ui};
+use tracer_core::geom::P2;
+use tracer_core::render::View;
+use tracer_core::view3d::Camera;
 
 /// Zoom Out (2x): half as close.
 pub(crate) const OUT: f64 = 0.5;

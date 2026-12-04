@@ -2,16 +2,16 @@
 //! author, organization, building) and its values of the project parameters for the project. OK runs `project_info` with
 //! what changed; a refusal is said in the dialog, which stays open.
 
-use bimcraft_core::model::{Model, ParameterKind, Scope};
-use bimcraft_core::project_info::{CATEGORY, FIELDS};
 use egui::{Align, Context, Grid, Id as UiId, Layout, RichText, TextEdit, WidgetInfo, WidgetType};
 use serde_json::{Map, Value, json};
+use tracer_core::model::{Model, ParameterKind, Scope};
+use tracer_core::project_info::{CATEGORY, FIELDS};
 
 use crate::lang::t;
 use crate::popup::Modal;
 use crate::properties::{parameter_parsed, parameter_shown};
 use crate::style::pal;
-use crate::{BimApp, Status};
+use crate::{Status, TracerApp};
 
 /// A project parameter as the dialog has it: its name, kind, and what's typed (or ticked).
 struct Param {
@@ -100,7 +100,7 @@ fn changes(was: &Value, now: &Value) -> Value {
     Value::Object(out)
 }
 
-impl BimApp {
+impl TracerApp {
     pub(crate) fn open_project_info(&mut self) {
         self.project_info_dialog = Some(ProjectInfoDialog::new(&self.session.model));
     }

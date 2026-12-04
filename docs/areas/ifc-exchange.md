@@ -8,11 +8,11 @@ form U; the rest form V. The grid's `Axis` representation also draws their curve
 IFC4 requires nonempty U and V lists and exclusive membership of an axis in those lists. If all lines are parallel,
 the last real axis forms V and the others form U; `PredefinedType = IRREGULAR` promises no rectangular arrangement.
 A lone line cannot form a valid `IfcGrid` without another axis. It is instead an `IfcAnnotation` with its native name
-and GlobalId, an `Axis` curve representation and `ObjectType = BIMCraft_GridAxis`. BIMCraft restores that annotation as
+and GlobalId, an `Axis` curve representation and `ObjectType = Tracer BIM_GridAxis`. Tracer BIM restores that annotation as
 a native grid. Other IFC readers can display its curve, but will identify it as an annotation, not an `IfcGrid`.
 No extra axes are invented. A project without grids writes neither grid products nor this fallback annotation.
 
-Grid styles are not written: a grid's type, its line pattern, pen, colour and bubble text are BIMCraft's, and IFC carries
+Grid styles are not written: a grid's type, its line pattern, pen, colour and bubble text are Tracer BIM's, and IFC carries
 the geometry and names alone (`IfcGridAxis`). Reading a file creates native grids without a style, in the default type.
 
 Import reads external `IfcGrid` U, V and W axes, transforms their curves through the grid's placement and respects

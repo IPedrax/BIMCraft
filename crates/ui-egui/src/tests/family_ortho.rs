@@ -1,17 +1,17 @@
 //! FE-2: Shift uses the project's orthogonal constraint in family views.
 use super::family_views::{editor, open, view};
 use super::*;
-use bimcraft_core::family::views::{Side, Which};
-use bimcraft_core::family::{CENTER_FRONT_BACK, PlaneRef, REF_LEVEL};
+use tracer_core::family::views::{Side, Which};
+use tracer_core::family::{CENTER_FRONT_BACK, PlaneRef, REF_LEVEL};
 
 const FAMILY: &str = r#"family {"name":"Ortho","types":{"T":{}},"forms":[{"profile":[[400,300],[1400,300],[1400,900],[400,900]],"to":1500}],"ref_planes":[{"name":"Edge","start":[-400,-2000,0],"end":[-400,2000,0],"up":[0,0,1]}]}"#;
 
-fn button(h: &mut Harness<BimApp>, label: &str) {
+fn button(h: &mut Harness<TracerApp>, label: &str) {
     h.get_by_role_and_label(Role::Button, label).click();
     h.run();
 }
 
-fn click_mod(h: &mut Harness<BimApp>, pos: Pos2, modifiers: Modifiers) {
+fn click_mod(h: &mut Harness<TracerApp>, pos: Pos2, modifiers: Modifiers) {
     h.event(Event::ModifiersChanged(modifiers));
     h.hover_at(pos);
     h.run();
@@ -21,7 +21,7 @@ fn click_mod(h: &mut Harness<BimApp>, pos: Pos2, modifiers: Modifiers) {
     h.run();
 }
 
-fn sketch_point(h: &Harness<BimApp>, q: P2) -> Pos2 {
+fn sketch_point(h: &Harness<TracerApp>, q: P2) -> Pos2 {
     let ed = editor(h);
     let frame = ed.plane_set().frame(&ed.sketch.as_ref().unwrap().host).unwrap();
     let p = frame.point(q, 0.0);
@@ -65,7 +65,7 @@ fn family_ortho_shift_constrains_sketch_lines_in_plan_elevation_and_3d() {
 
 #[test]
 fn family_ortho_shift_leaves_other_shapes_and_an_arcs_third_point_free() {
-    use bimcraft_core::draw::Shape;
+    use tracer_core::draw::Shape;
     for shape in [Shape::Rectangle, Shape::Circle, Shape::Inscribed, Shape::Circumscribed, Shape::Arc, Shape::CentreArc] {
         let mut drawings = Vec::new();
         for shifted in [false, true] {
@@ -136,9 +136,9 @@ fn family_ortho_shift_constrains_a_reference_plane_drag_from_its_origin() {
 
 #[test]
 fn family_ortho_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_FAMILY_ORTHO_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_FAMILY_ORTHO_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
-    for profile in [crate::style::Profile::Rev, crate::style::Profile::BimCraft] {
+    for profile in [crate::style::Profile::Rev, crate::style::Profile::TracerBim] {
         for (name, theme, light_canvas) in [
             ("light", egui::ThemePreference::Light, false),
             ("dark", egui::ThemePreference::Dark, false),

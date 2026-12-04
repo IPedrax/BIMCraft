@@ -10,10 +10,10 @@
 //! - A project ([`Codes`], `Model::codes`) picks a **base** code for each discipline, any **amendments** over it (a state's
 //!   fire brigade, a city's own code, a utility), and may change any rule (`changes`). The rules in force are those
 //!   layers, the last one winning, rule by rule ([`Model::resolve_code`], [`Model::rules`], kept until the codes change).
-//!   A section the base hasn't is taken from the first code BIMCraft has that holds it (the library), under what the
+//!   A section the base hasn't is taken from the first code Tracer BIM has that holds it (the library), under what the
 //!   amendments change of it, so a command works whatever the project chose, and says where its numbers came from.
 //!   Amendments go in the order chosen, each over the base or another amendment held; a change made with `amend` is
-//!   that amendment's (one of BIMCraft's becomes the project's copy, under its name).
+//!   that amendment's (one of Tracer BIM's becomes the project's copy, under its name).
 //! - Site and Climate ([`Site`]) are the numbers a code's maps give for the project's place, shared by every tab.
 //!
 //! The area, and the rule that every check is fast and spatial: `docs/areas/building-codes.md`; the plan:
@@ -23,10 +23,10 @@ use std::any::{Any, TypeId};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use bimcraft_i18n::ui_msg;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use tracer_i18n::ui_msg;
 
 use crate::model::Model;
 
@@ -556,7 +556,7 @@ pub struct BuildingCode {
     /// apart from the rules so a moved link changes one line.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub documents: BTreeMap<String, Document>,
-    /// Whether a project that chose none of its discipline's codes is held to this one (BIMCraft's own, one for each).
+    /// Whether a project that chose none of its discipline's codes is held to this one (Tracer BIM's own, one for each).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub default: bool,
     /// Where each rule's number comes from, by `section.rule` (or `section` for all of it): a document of `documents`
@@ -722,7 +722,7 @@ impl Source {
     }
 }
 
-/// What a name for a project's own code must be: something, 64 characters at most, on one line, and not what BIMCraft
+/// What a name for a project's own code must be: something, 64 characters at most, on one line, and not what Tracer BIM
 /// calls one of its own. The name, trimmed.
 pub fn own_name(name: &str) -> Result<String, String> {
     let name = name.trim();
@@ -730,7 +730,7 @@ pub fn own_name(name: &str) -> Result<String, String> {
         return Err(format!("a building code's name is 1 to {MAX_NAME} characters on one line"));
     }
     if codes().iter().any(|c| c.code.eq_ignore_ascii_case(name) || c.name.eq_ignore_ascii_case(name)) {
-        return Err(format!("`{name}` is a building code BIMCraft has: give the project's own another name"));
+        return Err(format!("`{name}` is a building code Tracer BIM has: give the project's own another name"));
     }
     Ok(name.to_string())
 }
@@ -829,7 +829,7 @@ impl BuildingCode {
 
     /// `check`, keeping a method that can't be read where `keep` says so (`Codes::check_keeping`).
     pub fn check_keeping(&self, keep: &dyn Fn(&str, &Value) -> bool) -> Result<(), String> {
-        // The project's copy of one of BIMCraft's amendments, changed for it, keeps that one's name.
+        // The project's copy of one of Tracer BIM's amendments, changed for it, keeps that one's name.
         let copy = self.based_on == self.code && !self.amends.is_empty() && find(self.discipline, &self.code).is_some();
         if copy {
             return self.check_rules_keeping(keep);
@@ -918,20 +918,20 @@ pub fn complete(code: &mut BuildingCode) {
     }
 }
 
-/// The codes BIMCraft has, every discipline's, read once from `data/codes/`.
+/// The codes Tracer BIM has, every discipline's, read once from `data/codes/`.
 pub fn codes() -> &'static [BuildingCode] {
     static CODES: OnceLock<Vec<BuildingCode>> = OnceLock::new();
     CODES.get_or_init(data::read)
 }
 
-/// The codes BIMCraft has for discipline `d` in their current editions, its default first.
+/// The codes Tracer BIM has for discipline `d` in their current editions, its default first.
 pub fn of(d: Discipline) -> impl Iterator<Item = &'static BuildingCode> {
     let current = move |c: &&BuildingCode| c.discipline == d && c.superseded_by.is_empty();
     let first = codes().iter().filter(current).filter(|c| c.default);
     first.chain(codes().iter().filter(current).filter(|c| !c.default))
 }
 
-/// One of BIMCraft's codes of discipline `d`, by what it is called.
+/// One of Tracer BIM's codes of discipline `d`, by what it is called.
 pub fn find(d: Discipline, name: &str) -> Option<&'static BuildingCode> {
     if name.is_empty() {
         return None;
@@ -941,7 +941,7 @@ pub fn find(d: Discipline, name: &str) -> Option<&'static BuildingCode> {
     codes().iter().find(|c| c.discipline == d && c.code == name && c.superseded_by.is_empty())
 }
 
-/// One of BIMCraft's codes of discipline `d` in edition `edition`, if the library keeps it.
+/// One of Tracer BIM's codes of discipline `d` in edition `edition`, if the library keeps it.
 pub fn find_edition(d: Discipline, name: &str, edition: &str) -> Option<&'static BuildingCode> {
     codes().iter().find(|c| c.discipline == d && c.code == name && c.edition == edition)
 }
@@ -962,13 +962,13 @@ pub fn generic() -> &'static BuildingCode {
     default_of(Discipline::Architectural)
 }
 
-/// The first of BIMCraft's codes of discipline `d` that holds section `key`, the default first: where a section none of
+/// The first of Tracer BIM's codes of discipline `d` that holds section `key`, the default first: where a section none of
 /// a project's layers has is read from.
 pub fn library(d: Discipline, key: &str) -> Option<&'static BuildingCode> {
     of(d).find(|c| c.sections.contains_key(key))
 }
 
-/// Section `S` as BIMCraft's library has it (the default code's, else the first code's that holds it), read once: what
+/// Section `S` as Tracer BIM's library has it (the default code's, else the first code's that holds it), read once: what
 /// the modules' functions without a project read, and what a project that chose nothing is held to.
 pub fn library_rules<S: Section>() -> Arc<S> {
     type Kept = Mutex<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>;
@@ -988,7 +988,7 @@ pub fn library_rules<S: Section>() -> Arc<S> {
     made
 }
 
-/// Section `key` of every one of BIMCraft's codes of discipline `d` that holds it, read as `T`, in the library's order: where a
+/// Section `key` of every one of Tracer BIM's codes of discipline `d` that holds it, read as `T`, in the library's order: where a
 /// module that knows its rules by a standard's or a utility's own name looks them up.
 pub fn library_sections<T: DeserializeOwned>(d: Discipline, key: &str) -> Vec<T> {
     of(d).filter_map(|c| c.section(key)).filter_map(|o| serde_json::from_value(Value::Object(o.clone())).ok()).collect()
@@ -1028,7 +1028,7 @@ pub struct Choice {
     pub code: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub amendments: Vec<String>,
-    /// The edition of each of BIMCraft's codes it chose, by the code: the one it is held to while the library keeps it.
+    /// The edition of each of Tracer BIM's codes it chose, by the code: the one it is held to while the library keeps it.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub editions: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -1157,7 +1157,7 @@ impl Codes {
     /// of one among its own changes, where nothing reads it now (`building_code` refuses to put one there). It goes into the
     /// layer whose method it changed, as `amend` puts a change today: the layer whose method names the same utility or
     /// standard, else the last that holds the method (the one in force when the file was saved), copied as the project's
-    /// if it is BIMCraft's. A change no amendment holds (a country's method, a utility not chosen) stays where it is, as does
+    /// if it is Tracer BIM's. A change no amendment holds (a country's method, a utility not chosen) stays where it is, as does
     /// one a project with as many codes of its own as it may keep would need a copy for.
     pub fn methods_into_layers(&mut self) {
         for (d, key) in WHOLE {
@@ -1175,7 +1175,7 @@ impl Codes {
             let named = |m: &Map<String, Value>| m.get(field).and_then(Value::as_str).map(str::to_lowercase);
             let wanted = named(&changed);
             // An amendment's: a country's method, held by the base, is left as it is (a copy of a base under its own
-            // name would be a project code BIMCraft has).
+            // name would be a project code Tracer BIM has).
             let target = self
                 .layers(d)
                 .iter()
@@ -1237,7 +1237,7 @@ impl Codes {
             None => layered(self, d, key).value,
         };
         let base = self.base(d).code.clone();
-        // A name of its own, never one the project or BIMCraft has.
+        // A name of its own, never one the project or Tracer BIM has.
         let stem = wanted.clone().unwrap_or_else(|| self.base(d).name.clone());
         let taken = |n: &str| self.own.iter().any(|c| c.code.eq_ignore_ascii_case(n)) || own_name(n).is_err();
         // The stem is shortened, never the mark, so a long stem still makes names of their own.
@@ -1328,14 +1328,14 @@ impl Codes {
             .collect()
     }
 
-    /// Every code of discipline `d` there is for this project: BIMCraft's, then its own.
-    /// One of BIMCraft's that the project changed (an amendment edited) is its own copy, listed once.
+    /// Every code of discipline `d` there is for this project: Tracer BIM's, then its own.
+    /// One of Tracer BIM's that the project changed (an amendment edited) is its own copy, listed once.
     pub fn all(&self, d: Discipline) -> impl Iterator<Item = (&BuildingCode, bool)> {
         let shadowed = move |c: &BuildingCode| self.own.iter().any(|o| o.discipline == d && o.code == c.code);
         of(d).filter(move |c| !shadowed(c)).map(|c| (c, false)).chain(self.own.iter().filter(move |c| c.discipline == d).map(|c| (c, true)))
     }
 
-    /// BIMCraft's code of discipline `d` called `name`, in the edition the project pinned while the library keeps it: what
+    /// Tracer BIM's code of discipline `d` called `name`, in the edition the project pinned while the library keeps it: what
     /// a copy of the project's own of it was taken from.
     pub fn library_of(&self, d: Discipline, name: &str) -> Option<&'static BuildingCode> {
         let pinned = self.choice(d).editions.get(name).and_then(|e| find_edition(d, name, e));
@@ -1400,7 +1400,7 @@ impl Codes {
             // An amendment's method is not checked by itself (it is laid over what it amends): one that can't be read is
             // let through only where it already was, so an edit never copies one into another code.
             for (key, v) in c.sections.iter().filter(|(k, _)| is_whole(c.discipline, k)) {
-                // As it reads: a copy of one of BIMCraft's keeps that one's rules it left out.
+                // As it reads: a copy of one of Tracer BIM's keeps that one's rules it left out.
                 let read = whole_section(c, key).map_or_else(|| v.clone(), Value::Object);
                 if !c.amends.is_empty() && unreadable(c.discipline, key, &read) && !kept(c.discipline, key, Some(&c.code), v) {
                     return Err(format!("the building code `{}`, its {key}: it can't be read", c.code));
@@ -1457,7 +1457,7 @@ pub enum Layer {
     Base(String),
     /// An amendment over it.
     Amendment(String),
-    /// None of the project's codes has the section: the code of BIMCraft's it was read from.
+    /// None of the project's codes has the section: the code of Tracer BIM's it was read from.
     Library(String),
     /// The project changed it.
     Project,
@@ -1516,7 +1516,7 @@ pub fn unreadable(d: Discipline, key: &str, v: &Value) -> bool {
 }
 
 /// Section `key` of `c` as a method whole: what `c` holds, over what the code it was made from holds (a project's copy of
-/// one of BIMCraft's utilities keeps that utility's rules it took out), never another code's.
+/// one of Tracer BIM's utilities keeps that utility's rules it took out), never another code's.
 pub fn whole_section(c: &BuildingCode, key: &str) -> Option<Map<String, Value>> {
     let own = c.section(key)?;
     let origin = [c.based_on.as_str(), c.code.as_str()].into_iter().find_map(|n| find(c.discipline, n)).filter(|o| !std::ptr::eq(*o, c));
@@ -1641,7 +1641,7 @@ impl Model {
         self.codes.base(Discipline::Architectural)
     }
 
-    /// An architectural code by name: the project's own first, then BIMCraft's.
+    /// An architectural code by name: the project's own first, then Tracer BIM's.
     pub fn code(&self, name: &str) -> Option<&BuildingCode> {
         let name = if name == "nbr" { "nbr-9050" } else { name };
         self.codes.find(Discipline::Architectural, name)
@@ -1675,7 +1675,7 @@ impl Model {
     }
 
     /// Section `key` of discipline `d` in force for the project, read as a module's own type `T`, and whether one of the
-    /// project's layers or changes holds it (false: it is BIMCraft's library's). Read each time: for commands, not for checks.
+    /// project's layers or changes holds it (false: it is Tracer BIM's library's). Read each time: for commands, not for checks.
     pub fn section_as<T: DeserializeOwned>(&self, d: Discipline, key: &str) -> Option<(T, bool)> {
         let r = self.resolve_code(d, key);
         if r.value.is_empty() {

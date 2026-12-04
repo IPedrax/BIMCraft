@@ -417,7 +417,7 @@ fn serve(mut s: TcpStream, shared: &Shared, joined: &mut Option<u32>) -> io::Res
         Some("a guest says hello first".to_string())
     } else if version != shared.version {
         Some(format!(
-            "the host runs BIMCraft {} and you run {}: a session needs the same version on both",
+            "the host runs Tracer BIM {} and you run {}: a session needs the same version on both",
             shared.version,
             version.chars().take(32).collect::<String>()
         ))
@@ -461,7 +461,7 @@ fn answer_knock(s: &mut TcpStream, mut t: noise::Transport, shared: &Shared, ip:
         return end("a knock says knock first, with its commitment");
     };
     if version != shared.version {
-        return end(&format!("the host runs BIMCraft {} and you run {}", shared.version, version.chars().take(32).collect::<String>()));
+        return end(&format!("the host runs Tracer BIM {} and you run {}", shared.version, version.chars().take(32).collect::<String>()));
     }
     {
         let mut knocking = lock(&shared.knocking);

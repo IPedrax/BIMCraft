@@ -3,17 +3,17 @@
 //! Where they are and what a drag makes of the stair is the core's (`stairs::grips`, `stairs::dragged`); a drag shows
 //! the stair as it would be, with what its building code would say of it, and on release runs `modify`.
 
-use bimcraft_core::codes;
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, Model, Stair};
-use bimcraft_core::stairs::{self, Grip};
 use egui::{Align2, FontId, PointerButton, Pos2, Rect, Response, Shape, Stroke, StrokeKind, Ui, vec2};
 use serde_json::json;
+use tracer_core::codes;
+use tracer_core::geom::P2;
+use tracer_core::model::{Element, Id, Model, Stair};
+use tracer_core::stairs::{self, Grip};
 
 use crate::lang::{t, tf};
 use crate::style::pal;
-use crate::{BimApp, Tool};
-use bimcraft_core::render::View;
+use crate::{Tool, TracerApp};
+use tracer_core::render::View;
 
 fn pos(origin: Pos2, (x, y): (f32, f32)) -> Pos2 {
     origin + vec2(x, y)
@@ -22,7 +22,7 @@ fn pos(origin: Pos2, (x, y): (f32, f32)) -> Pos2 {
 /// How near a grip, in pixels, a press takes hold of it.
 const REACH: f32 = 8.0;
 
-impl BimApp {
+impl TracerApp {
     /// The stair selected alone, with Modify, on the plan of the level it stands on.
     fn gripped_stair(&self, m: &Model, level: Id) -> Option<(Id, Stair)> {
         match (self.selection.as_slice(), &self.tool) {

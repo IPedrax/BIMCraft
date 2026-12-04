@@ -1,7 +1,7 @@
 //! Family documents as tabs beside the project's, as Revit opens a family: any number open at once, each with its own draft,
 //! history, selection and tool, and each of its views a tab of the window's (`Sheet::Family`), grouped after the project's and
 //! titled "{family} - {view}". The project stays the one `Session`; the active tab says which document the ribbon, Properties,
-//! the Project Browser, the title, the status bar and Undo are for (`BimApp::active_family`).
+//! the Project Browser, the title, the status bar and Undo are for (`TracerApp::active_family`).
 //!
 //! A frame works on the active document by taking it out of its place and putting it back (`take_family`, `put_family`). What
 //! finishes later than it started (a file dialog answered, "Family Already Exists" answered) holds the `DocId` of the document
@@ -53,7 +53,7 @@ pub(crate) enum Then {
     Pending(Pending),
 }
 
-impl BimApp {
+impl TracerApp {
     /// The document the active tab is of.
     pub(crate) fn active_doc(&self) -> Option<DocId> {
         match self.sheet {

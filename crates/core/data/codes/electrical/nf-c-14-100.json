@@ -7,7 +7,7 @@
  "references": [
   "France's NF C 14-100 (the supply from the network to the connection breaker), as SéQuélec's guide GP 16 (December 2017, the dossier of a collective connection that Enedis and the local distributors ask) works it"
  ],
- "note": "A building's demand by this country's method (`building_demand`). The rest of the discipline comes from BIMCraft's library, and says so.",
+ "note": "A building's demand by this country's method (`building_demand`). The rest of the discipline comes from Tracer BIM's library, and says so.",
  "sections": {
   "building_demand": {
    "standard": "NF C 14-100 (SéQuélec GP 16)",

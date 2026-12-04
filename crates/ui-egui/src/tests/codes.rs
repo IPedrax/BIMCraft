@@ -1,7 +1,7 @@
 //! Manage > Building Codes: the code stairs and railings are held to, and the rules the project changes of it.
 
 use super::*;
-use bimcraft_core::codes::Discipline;
+use tracer_core::codes::Discipline;
 
 #[test]
 fn building_codes_choose_a_code_and_change_its_rules() {
@@ -80,7 +80,7 @@ fn a_code_changed_is_custom_and_is_saved_under_a_name_and_deleted() {
     );
     assert_eq!(h.state_mut().codes_dialog.as_mut().unwrap().tab_mut(Discipline::Architectural).code, "City Hall");
     assert!(h.query_by_label("Custom").is_none(), "saved, it is a code like the others");
-    // A name BIMCraft has is refused inside the dialog.
+    // A name Tracer BIM has is refused inside the dialog.
     h.state_mut().codes_dialog.as_mut().unwrap().stairs_mut().insert("width_min".into(), json!(1000.0));
     h.state_mut().codes_dialog.as_mut().unwrap().name = "ibc".into();
     h.run();
@@ -159,7 +159,7 @@ fn a_selected_stair_s_grips_drag_its_width_its_turn_and_its_foot() {
 #[test]
 fn building_codes_and_the_stair_tools_have_their_shortcuts_in_both_profiles() {
     for rev in [false, true] {
-        let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
+        let mut h = if rev { app(BOX) } else { tracer(BOX) };
         shortcut(&mut h, "BC");
         assert!(h.state().codes_dialog.is_some(), "BC opens Building Codes (rev {rev})");
         h.state_mut().codes_dialog = None;
@@ -263,7 +263,7 @@ fn the_building_codes_dialog_writes_lengths_in_the_project_s_units() {
     // riser's least and most.
     h.state_mut().codes_dialog.as_mut().unwrap().stairs_mut().insert("riser_max".into(), json!(200.0));
     h.run();
-    let code = bimcraft_core::units::Units::Metres.with_unit(177.8);
+    let code = tracer_core::units::Units::Metres.with_unit(177.8);
     assert!(code.ends_with(" m"), "{code}");
     assert!(h.query_by_label(&format!("Changed. The code says max. {code}")).is_some(), "{code}");
 }
@@ -306,7 +306,7 @@ fn the_stair_tool_draws_a_stair_along_the_line_clicked_flights_and_landings() {
     assert!((top - 7.0 * 3000.0 / 17.0).abs() < 1e-6, "{top}: below Level 2 by the risers not drawn");
     let m = &h.state().session.model;
     let Some(Element::Stair(made)) = m.elements.get(st[0]) else { panic!("no stair") };
-    let l = bimcraft_core::stairs::stair(m, made);
+    let l = tracer_core::stairs::stair(m, made);
     assert_eq!((l.runs.len(), l.pads.len(), l.runs.iter().map(|r| r.risers).sum::<u32>()), (2, 1, 10));
     assert_eq!(h.state().tool, Tool::Stair(Vec::new()), "ready for the next one");
 }
@@ -317,7 +317,7 @@ fn the_stair_tool_s_corner_is_a_landing_or_winders_and_a_long_flight_finishes_it
     tool(&mut h, "Stair");
     press(&mut h, "Railings");
     h.state_mut().stair_winders = 3;
-    h.state_mut().stair_line = bimcraft_core::model::StairLine::Left;
+    h.state_mut().stair_line = tracer_core::model::StairLine::Left;
     click(&mut h, P2(1000.0, 1000.0));
     click(&mut h, P2(1000.0, 2400.0));
     assert!(ids(&h, "stair").is_empty());
@@ -329,7 +329,7 @@ fn the_stair_tool_s_corner_is_a_landing_or_winders_and_a_long_flight_finishes_it
     assert_eq!((field(&h, st[0], "line"), field(&h, st[0], "start")), (json!("left"), json!([1000.0, 1000.0])));
     let m = &h.state().session.model;
     let Some(Element::Stair(made)) = m.elements.get(st[0]) else { panic!("no stair") };
-    assert_eq!(bimcraft_core::stairs::stair(m, made).winders, 3);
+    assert_eq!(tracer_core::stairs::stair(m, made).winders, 3);
 }
 
 #[test]
@@ -427,7 +427,7 @@ fn each_discipline_has_its_tab_its_sections_and_a_search() {
     assert!(h.query_by_label("CBPMESP IT 22 (hydrants and hose reels, São Paulo)").is_some(), "the amendment's chip");
     press(&mut h, "OK");
     let m = &h.state().session.model;
-    assert_eq!(m.rules::<bimcraft_core::water::WaterRules>().max_speed, 2.0);
+    assert_eq!(m.rules::<tracer_core::water::WaterRules>().max_speed, 2.0);
     assert_eq!(m.codes.plumbing.amendments, ["cbpmesp-it22"]);
     assert_eq!(m.building_code().code, "generic", "the other tabs as they were");
 }
@@ -440,7 +440,7 @@ fn the_overview_picks_a_region_and_keeps_the_site_s_numbers() {
     press(&mut h, "Overview");
     assert!(h.query_by_label("Site and Climate").is_some());
     // A new project's codes are the "no building code" preset's; the drop-down says the region picked, not "Pick a region…".
-    let brasil = bimcraft_core::codes::presets().iter().position(|p| p.name == "Brasil");
+    let brasil = tracer_core::codes::presets().iter().position(|p| p.name == "Brasil");
     assert_ne!(h.state().codes_dialog.as_ref().unwrap().region(), brasil);
     press(&mut h, "Region Preset");
     press(&mut h, "Brasil");
@@ -478,7 +478,7 @@ fn the_kinds_of_room_are_rows_with_their_area_height_and_natural_light() {
     type_role(&mut h, Role::SpinButton, "Kind 5 natural light", "12.5");
     press(&mut h, "OK");
     let m = &h.state().session.model;
-    let rules = m.rules::<bimcraft_core::codes::checks::RoomRules>();
+    let rules = m.rules::<tracer_core::codes::checks::RoomRules>();
     let k = rules.kinds.iter().find(|k| k.kind == "office").expect("the new kind");
     assert_eq!((k.names.clone(), k.area_min, k.light_min), (vec!["office".to_string(), "study room".to_string()], 9.0, 0.125));
     assert_eq!(rules.kinds.iter().find(|k| k.kind == "habitable").map(|k| k.light_min), Some(0.08), "the IBC's 8 %");
@@ -527,7 +527,7 @@ fn amendments_are_chosen_ordered_and_hold_the_rules_changed() {
     assert!(m.codes.plumbing.changes.is_empty(), "not the project's own: the amendment's");
     let ours = m.codes.own.iter().find(|c| c.code == "Our city").unwrap();
     assert_eq!((ours.amends.as_str(), ours.sections["cold_water"]["max_speed"].clone()), ("nbr", json!(2.5)));
-    assert_eq!(m.rules::<bimcraft_core::water::WaterRules>().max_speed, 2.5);
+    assert_eq!(m.rules::<tracer_core::water::WaterRules>().max_speed, 2.5);
 
     // Taken out of the amendment again: the code's number.
     press(&mut h, "Building Codes");
@@ -541,13 +541,13 @@ fn amendments_are_chosen_ordered_and_hold_the_rules_changed() {
     press(&mut h, "Remove");
     press(&mut h, "OK");
     let m = &h.state().session.model;
-    assert_ne!(m.rules::<bimcraft_core::water::WaterRules>().max_speed, 2.5);
+    assert_ne!(m.rules::<tracer_core::water::WaterRules>().max_speed, 2.5);
     assert!(m.codes.own.iter().find(|c| c.code == "Our city").unwrap().sections.is_empty());
 }
 
 #[test]
 fn one_tab_goes_out_as_a_file_and_comes_into_another_project_alone() {
-    let dir = std::env::temp_dir().join(format!("bimcraft-ui-codes-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-ui-codes-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("plumbing.xml");
     let mut h = app(BOX);
@@ -575,7 +575,7 @@ fn one_tab_goes_out_as_a_file_and_comes_into_another_project_alone() {
     assert_eq!(d.tab_mut(Discipline::Architectural).code, "din", "the other tabs as they were");
     press(&mut other, "OK");
     let m = &other.state().session.model;
-    assert_eq!(m.rules::<bimcraft_core::drainage::DrainageRules>().main_min_dn, 150.0);
+    assert_eq!(m.rules::<tracer_core::drainage::DrainageRules>().main_min_dn, 150.0);
     assert_eq!(m.building_code().code, "din");
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -613,7 +613,7 @@ fn a_table_is_edited_and_rows_are_pasted_from_a_spreadsheet() {
     assert_eq!(d.tab_mut(Discipline::Plumbing).rules["cold_water"]["pipes"], json!([[20, 1.5], [25, 1.7], [32, 2.1]]));
     press(&mut h, "OK");
     let m = &h.state().session.model;
-    assert_eq!(m.rules::<bimcraft_core::water::WaterRules>().pipes.len(), 3, "three pipes, as pasted");
+    assert_eq!(m.rules::<tracer_core::water::WaterRules>().pipes.len(), 3, "three pipes, as pasted");
 }
 
 #[test]
@@ -632,14 +632,14 @@ fn a_door_outside_its_code_lists_the_rules_in_the_popup_too() {
     assert!(h.query_by_label("The door is too narrow to pass through. Use a wider door type.").is_some(), "advice for a door");
 }
 
-/// What Manage > Building Codes looks like, for a person to look at: `BIMCRAFT_CODES_DUMP=<folder>` writes the architectural
+/// What Manage > Building Codes looks like, for a person to look at: `TRACER_CODES_DUMP=<folder>` writes the architectural
 /// tab with a rule changed and its card, the plumbing tab with a table open, and the Overview, light and dark.
 #[test]
 fn building_codes_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_CODES_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_CODES_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for (dark, look) in [(false, "light"), (true, "dark")] {
-        let save = |h: &mut Harness<BimApp>, name: &str| {
+        let save = |h: &mut Harness<TracerApp>, name: &str| {
             if dark {
                 h.ctx.set_theme(egui::Theme::Dark);
             }

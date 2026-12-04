@@ -2,8 +2,8 @@
 
 use super::walls::{WALLS, base, import, level_named};
 use crate::project_fixture::{Block, Project, Rec, line_bytes, orientation_bytes};
-use bimcraft_core::import::Imported;
-use bimcraft_core::model::{Element, Room};
+use tracer_core::import::Imported;
+use tracer_core::model::{Element, Room};
 
 const ROOMS: i64 = -2_000_160;
 

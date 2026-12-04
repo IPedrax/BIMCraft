@@ -2,13 +2,13 @@
 //! line goes; the dimension is the view's, drawn over its picture on either painter, and stays as the view turns.
 
 use super::*;
-use bimcraft_core::dims3d;
-use bimcraft_core::model::Dimension3D;
-use bimcraft_core::view3d::P3;
+use tracer_core::dims3d;
+use tracer_core::model::Dimension3D;
+use tracer_core::view3d::P3;
 
-/// The 3D view of the box, with the Aligned Dimension tool on: in Rev's profile, or with `own` BIMCraft's.
-fn dimensioning_in(own: bool) -> Harness<'static, BimApp> {
-    let mut h = if own { bimcraft(BOX) } else { app(BOX) };
+/// The 3D view of the box, with the Aligned Dimension tool on: in Rev's profile, or with `own` Tracer BIM's.
+fn dimensioning_in(own: bool) -> Harness<'static, TracerApp> {
+    let mut h = if own { tracer(BOX) } else { app(BOX) };
     shortcut(&mut h, "3D");
     assert_eq!(h.state().sheet, Sheet::View3D);
     shortcut(&mut h, "DI");
@@ -16,13 +16,13 @@ fn dimensioning_in(own: bool) -> Harness<'static, BimApp> {
     h
 }
 
-fn dimensioning() -> Harness<'static, BimApp> {
+fn dimensioning() -> Harness<'static, TracerApp> {
     dimensioning_in(false)
 }
 
 /// Clicks a point off each of `points` on the model, in order: a corner there is snapped to (another of the model's within a
 /// few points, where walls join, would be nearer a click further off).
-fn clicks(h: &mut Harness<BimApp>, points: &[P3]) {
+fn clicks(h: &mut Harness<TracerApp>, points: &[P3]) {
     for p in points {
         let at = h.state().screen3(*p) + vec2(1.0, 0.5);
         click_at(h, at);
@@ -30,7 +30,7 @@ fn clicks(h: &mut Harness<BimApp>, points: &[P3]) {
 }
 
 /// The 3D dimensions of the model, by id.
-fn dims(h: &Harness<BimApp>) -> Vec<(Id, Dimension3D)> {
+fn dims(h: &Harness<TracerApp>) -> Vec<(Id, Dimension3D)> {
     let m = &h.state().session.model;
     m.elements.iter().filter_map(|(id, e)| if let Element::Dimension3D(d) = e { Some((*id, d.clone())) } else { None }).collect()
 }

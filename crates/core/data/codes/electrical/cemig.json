@@ -16,7 +16,7 @@
     "CEMIG"
    ],
    "country": "BR",
-   "source": "Cemig ND-5.2 (March 2026), item 7.2: D = D1 + D2, D1 = 1.4·f·a, D2 the condominium and shops by installed load; a least criterion, which another method may replace only with a demand no lower. The tables come from CODI's RTD-027. Equivalents abroad multiply a dwelling's demand by a factor for the number of dwellings in the same way: Spain's ITC-BT-10 (in BIMCraft's codes), Germany's DIN 18015-1, France's NF C 14-100, the US NEC 220.84 and the UK's ADMD.",
+   "source": "Cemig ND-5.2 (March 2026), item 7.2: D = D1 + D2, D1 = 1.4·f·a, D2 the condominium and shops by installed load; a least criterion, which another method may replace only with a demand no lower. The tables come from CODI's RTD-027. Equivalents abroad multiply a dwelling's demand by a factor for the number of dwellings in the same way: Spain's ITC-BT-10 (in Tracer BIM's codes), Germany's DIN 18015-1, France's NF C 14-100, the US NEC 220.84 and the UK's ADMD.",
    "unit": "kVA",
    "min_dwellings": 4,
    "mean_of": "area",
@@ -1526,6 +1526,6 @@
   }
  },
  "sources": {
-  "building_demand": "Cemig ND-5.2 (March 2026), item 7.2: D = D1 + D2, D1 = 1.4·f·a, D2 the condominium and shops by installed load; a least criterion, which another method may replace only with a demand no lower. The tables come from CODI's RTD-027. Equivalents abroad multiply a dwelling's demand by a factor for the number of dwellings in the same way: Spain's ITC-BT-10 (in BIMCraft's codes), Germany's DIN 18015-1, France's NF C 14-100, the US NEC 220.84 and the UK's ADMD."
+  "building_demand": "Cemig ND-5.2 (March 2026), item 7.2: D = D1 + D2, D1 = 1.4·f·a, D2 the condominium and shops by installed load; a least criterion, which another method may replace only with a demand no lower. The tables come from CODI's RTD-027. Equivalents abroad multiply a dwelling's demand by a factor for the number of dwellings in the same way: Spain's ITC-BT-10 (in Tracer BIM's codes), Germany's DIN 18015-1, France's NF C 14-100, the US NEC 220.84 and the UK's ADMD."
  }
 }

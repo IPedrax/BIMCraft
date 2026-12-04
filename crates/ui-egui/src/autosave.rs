@@ -1,21 +1,21 @@
 //! Desktop policy over the core's background writer. Tests opt in with their own temp directory;
-//! constructing a BimApp by itself never touches recovery files.
+//! constructing a TracerApp by itself never touches recovery files.
 use crate::popup::Modal;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
-use bimcraft_core::autosave::{Backup, Notice, Worker, backup_path};
-use bimcraft_core::ids::Guid;
-use bimcraft_core::model::Model;
 use egui::{Context, Id};
 use serde_json::json;
+use tracer_core::autosave::{Backup, Notice, Worker, backup_path};
+use tracer_core::ids::Guid;
+use tracer_core::model::Model;
 
 use crate::lang::{t, tf};
-use crate::{BimApp, Pending, Status};
+use crate::{Pending, Status, TracerApp};
 
 pub(crate) struct State {
     worker: Option<Worker>,
@@ -90,7 +90,7 @@ impl State {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Enable desktop recovery after the egui context exists. All discovery and disk writes run
     /// on the worker; only an Arc reference to the committed model crosses the UI boundary.
     pub fn enable_autosave(&mut self, temporary_directory: PathBuf, ctx: &Context) {

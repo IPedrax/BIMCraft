@@ -1,5 +1,5 @@
 # Read by the Windows and macOS jobs' `cargo test` (`--config ci/fast-build.toml`, in ci.yml). The workspace's own crates are built
-# without debug info: bimcraft-core is optimised even in a debug build, and on those runners its debug info made the compile the
+# without debug info: tracer-core is optimised even in a debug build, and on those runners its debug info made the compile the
 # longest part of the job (macOS: 3 cores and 7 GB).
 #
 # Only the workspace's crates are named, one by one. A `[profile.dev.package."*"]` entry, or a `[profile.dev]` one, also changes the
@@ -7,41 +7,41 @@
 # saves would no longer fit and all of them would compile again (163 crates did, on Windows). The Scripts job checks that every
 # crate of the workspace is named here.
 
-[profile.dev.package.bimcraft]
+[profile.dev.package.tracer-old]
 debug = 0
 
-[profile.dev.package.bimcraft-assistant]
+[profile.dev.package.tracer-old-assistant]
 debug = 0
 
-[profile.dev.package.bimcraft-cli]
+[profile.dev.package.tracer-old-cli]
 debug = 0
 
-[profile.dev.package.bimcraft-core]
+[profile.dev.package.tracer-old-core]
 debug = 0
 
-[profile.dev.package.bimcraft-cowork]
+[profile.dev.package.tracer-old-cowork]
 debug = 0
 
-[profile.dev.package.bimcraft-dwg]
+[profile.dev.package.tracer-old-dwg]
 debug = 0
 
-[profile.dev.package.bimcraft-i18n]
+[profile.dev.package.tracer-old-i18n]
 debug = 0
 
-[profile.dev.package.bimcraft-plugin]
+[profile.dev.package.tracer-old-plugin]
 debug = 0
 
-[profile.dev.package.bimcraft-plugin-sdk]
+[profile.dev.package.tracer-old-plugin-sdk]
 debug = 0
 
-[profile.dev.package.bimcraft-pyaddins]
+[profile.dev.package.tracer-old-pyaddins]
 debug = 0
 
-[profile.dev.package.bimcraft-rvt]
+[profile.dev.package.tracer-old-rvt]
 debug = 0
 
-[profile.dev.package.bimcraft-ui-egui]
+[profile.dev.package.tracer-old-ui-egui]
 debug = 0
 
-[profile.dev.package.bimcraft-update]
+[profile.dev.package.tracer-old-update]
 debug = 0

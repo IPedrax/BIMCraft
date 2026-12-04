@@ -12,7 +12,7 @@
 //! same way along their line and up: the cut in poché, levels and grids, notes and spot
 //! elevations, over the 3D view's hidden-line picture of what lies beyond.
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use std::f64::consts::PI;
 use std::fmt::Write;

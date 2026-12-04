@@ -309,7 +309,7 @@ fn a_project_saves_its_rules_as_a_code_of_its_own_and_hands_it_on_as_xml() {
     assert_eq!(back.stair_rules().width_min, 1100.0);
 
     // Out as XML, and into another project.
-    let dir = std::env::temp_dir().join(format!("bimcraft-codes-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-codes-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("it11.xml").to_string_lossy().to_string();
     run(&mut s, "building_code_export", json!({"path": path}));
@@ -337,7 +337,7 @@ fn a_project_saves_its_rules_as_a_code_of_its_own_and_hands_it_on_as_xml() {
     assert_eq!((own.stairs().riser_max, own.stairs().going), (170.0, 280.0));
     assert_eq!(other.model.building_code().code, "São Paulo IT 11", "not set: the project stays as it was");
 
-    // A code BIMCraft has, exported as it is, needs a name of the project's own to come back.
+    // A code Tracer BIM has, exported as it is, needs a name of the project's own to come back.
     run(&mut other, "building_code_export", json!({"path": hand, "code": "ibc"}));
     assert!(other.execute("building_code_import", &json!({"path": hand})).unwrap_err().contains("name"));
     run(&mut other, "building_code_import", json!({"path": hand, "name": "IBC, ours"}));
@@ -727,7 +727,7 @@ fn a_multistorey_stair_stands_on_each_level_with_the_risers_its_storey_asks() {
     assert!((f["value"].as_f64().unwrap() - 3.53).abs() < 0.01, "{f}");
 
     // The plan of the middle level shows its own storey, going up.
-    let png = std::env::temp_dir().join(format!("bimcraft-storeys-{}.png", std::process::id())).to_string_lossy().to_string();
+    let png = std::env::temp_dir().join(format!("tracer-storeys-{}.png", std::process::id())).to_string_lossy().to_string();
     let r = run(&mut s, "render", json!({"view": "Level 3", "path": png}));
     assert_eq!(r["kind"], "plan");
     std::fs::remove_file(&png).ok();
@@ -1292,13 +1292,13 @@ fn a_stair_goes_out_to_ifc_as_its_type_builds_it_and_comes_back_a_stair() {
         "Pset_StairFlightCommon",
         "Qto_StairFlightBaseQuantities",
         ".STRINGER.",
-        "BIMCraft_Stair",
+        "Tracer BIM_Stair",
         ".LANDING.",
         ".HALF_TURN_STAIR.",
     ] {
         assert!(file.contains(want), "{want}");
     }
-    let dir = std::env::temp_dir().join(format!("bimcraft-stair-ifc-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-stair-ifc-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("stair.ifc");
     std::fs::write(&path, &file).unwrap();
@@ -1336,13 +1336,13 @@ fn an_ifc_stair_s_common_set_brings_what_isn_t_the_stair_itself_as_parameters() 
     let mut s = Session::new();
     run(&mut s, "stair", json!({"start": [0, 0], "angle": 0, "type": "Monolithic 150mm"}));
     let file = crate::ifc::export(&s.model);
-    // Another program's fire rating, beside what BIMCraft writes of the stair.
+    // Another program's fire rating, beside what Tracer BIM writes of the stair.
     let set = "'Pset_StairCommon',$,(";
     assert!(file.contains(set));
     let file = file.replacen(set, &format!("{set}#999999,"), 1);
     let end = file.rfind("ENDSEC;").unwrap();
     let file = format!("{}#999999=IFCPROPERTYSINGLEVALUE('FireRating',$,IFCLABEL('REI 60'),$);\n{}", &file[..end], &file[end..]);
-    let dir = std::env::temp_dir().join(format!("bimcraft-stair-pset-ifc-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-stair-pset-ifc-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("stair.ifc");
     std::fs::write(&path, &file).unwrap();
@@ -1373,11 +1373,11 @@ fn a_stair_type_in_an_ifc_that_breaks_a_rule_stays_out_and_its_stair_comes_in_of
     run(&mut s, "stair", json!({"start": [0, 0], "angle": 0, "type": "Ours"}));
     let file = crate::ifc::export(&s.model);
     // The type as a hand or another program left it: a waist no stair has.
-    let marker = "'Its stair type as BIMCraft holds it, as JSON',IFCTEXT('";
+    let marker = "'Its stair type as Tracer BIM holds it, as JSON',IFCTEXT('";
     let at = file.find(marker).unwrap() + marker.len();
     let end = at + file[at..].find("')").unwrap();
     let file = format!("{}{}{}", &file[..at], r#"{"waist":1e300}"#, &file[end..]);
-    let dir = std::env::temp_dir().join(format!("bimcraft-stair-type-ifc-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-stair-type-ifc-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("stair.ifc");
     std::fs::write(&path, &file).unwrap();

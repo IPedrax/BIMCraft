@@ -2,7 +2,7 @@
 // Copyright 2026 Griffin Long, at commit b6086d41b9758fd9b92f42f0a47b8345b9c58056: src/partition_compound_structure.rs (a
 // type's layers and a wall's orientation, RE-53, RE-112), src/partition_names.rs (the name a type gives itself in its data,
 // RE-111) and src/partition_type_records.rs (the one type a record's reference list names, RE-28).
-// Changed: rewritten for BIMCraft; the readers take the bytes of one element's data, every offset is bounds-checked, the frame
+// Changed: rewritten for Tracer BIM; the readers take the bytes of one element's data, every offset is bounds-checked, the frame
 // tags come from the file's own schema instead of a table per release, and a name is looked for only in the type's own data.
 //! What an element's data says about its type: the type's name, its layers, and which side of a wall is its exterior.
 //!

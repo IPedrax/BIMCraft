@@ -1,4 +1,4 @@
-//! BIMCraft's MCP server: JSON-RPC 2.0 over stdio, one message per line (MCP's stdio transport).
+//! Tracer BIM's MCP server: JSON-RPC 2.0 over stdio, one message per line (MCP's stdio transport).
 //! Its tools run the same commands as the CLI and scripts, on a headless session, or, with `--connect`, on the session of a window
 //! (`window.rs`): the project the user has open. With `--read-only` the agent may only read the project: the headless session is
 //! read-only (`Session::read_only`), and a window is asked to run each request read-only. Either way, or when the window lets agents
@@ -6,11 +6,11 @@
 
 use std::io::{BufRead, Write};
 
-use bimcraft_core::bridge::{self, Request};
-use bimcraft_core::engine::Session;
-use bimcraft_plugin::Plugins;
-use bimcraft_pyaddins::{Store, run};
 use serde_json::{Value, json};
+use tracer_core::bridge::{self, Request};
+use tracer_core::engine::Session;
+use tracer_plugin::Plugins;
+use tracer_pyaddins::{Store, run};
 
 use crate::window::Window;
 
@@ -22,7 +22,7 @@ const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 
-const INSTRUCTIONS: &str = "BIMCraft is a BIM modeler, a Revit-class building model. Lengths are millimetres; x east, y north, z up; \
+const INSTRUCTIONS: &str = "Tracer BIM is a BIM modeler, a Revit-class building model. Lengths are millimetres; x east, y north, z up; \
 the model starts with Level 1 (0) and Level 2 (3000). Model with execute: wall {points: [[0,0],[8000,0],[8000,6000],[0,6000]], \
 closed: true}, door {at: [2000, 0]}, window {at: [8000, 3000]}, room {point: [4000, 3000], name: \"Living\"}, floor {} (open \
 over a loop of walls standing free inside), \
@@ -35,7 +35,7 @@ window); or send several at once with script, one `command {json}` per line. lis
 parameters, and the menu it sits in. Check your work with inspect_model and query_elements, look at it with render (a PNG of a level's plan, with \
 ceiling: true its reflected ceiling plan, of a section or elevation by name, or of the 3D view with view \"{3D}\"; or a family \
 alone with family, type and mode \"3d\", \"plan\" or \"elevation\" — which draws in no project of yours), and save \
-to .bimc or .ifc.";
+to .tracer or .ifc.";
 
 /// What a refusal of a read-only server says lets the agent edit.
 const READ_ONLY_HOW: &str = "this MCP server was started with --read-only: start it without to edit";
@@ -57,7 +57,7 @@ enum Backend {
 impl Backend {
     fn desktop_context(&mut self) -> Result<Value, String> {
         match self {
-            Backend::Own(_) => Err(bimcraft_core::bridge::NO_CONTEXT.into()),
+            Backend::Own(_) => Err(tracer_core::bridge::NO_CONTEXT.into()),
             Backend::Window(w) => w.ask(json!({"op": "context"})),
         }
     }
@@ -90,7 +90,7 @@ impl Backend {
         match self {
             Backend::Own(s) => Ok(s),
             Backend::Window(_) => Err("that would replace the project the window has open, which is the user's: an agent never starts \
-                 or opens a project in a window; the user does, with File > New and File > Open (or run `bimcraft-cli mcp` without \
+                 or opens a project in a window; the user does, with File > New and File > Open (or run `tracer-cli mcp` without \
                  --connect for a project of the agent's own)"
                 .into()),
         }
@@ -167,7 +167,7 @@ fn core_tools() -> Value {
     json!([
         {"name": "desktop_context", "description": "Read the connected desktop's current selection (element IDs, GUIDs and categories) and active view (kind, name, ID and GUID). Empty selection is []; Home has no active view (null). Built-in views without model elements have null IDs/GUIDs. Read-only; requires mcp --connect and never changes selection or navigation.",
          "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false}, "annotations": {"readOnlyHint": true}},
-        {"name": "execute", "description": "Run any BIMCraft command with JSON params, e.g. wall {points: [[0,0],[5000,0]]}, door {at: [2500, 0]}, \
+        {"name": "execute", "description": "Run any Tracer BIM command with JSON params, e.g. wall {points: [[0,0],[5000,0]]}, door {at: [2500, 0]}, \
             room {point: [x, y], name}, modify {id, …fields}, delete {ids}, undo. list_commands shows them all with their parameters.",
          "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}, "params": {"type": "object"}}, "required": ["command"]}},
         {"name": "script", "description": "Run several commands, one per line: `wall {\"points\": [[0,0],[4000,0]]}`. Stops at the first failing line and names it; the lines before it stay done, each its own undo step. \
@@ -191,9 +191,9 @@ fn core_tools() -> Value {
          "inputSchema": {"type": "object", "properties": {"view": {"type": ["string", "integer"]}, "family": {"type": "string"}, "type": {"type": "string"}, "mode": {"type": "string", "enum": ["3d", "plan", "elevation"]}, "wall_thickness": {"type": "number"}, "ceiling": {"type": "boolean"}, "width": {"type": "integer"}, "height": {"type": "integer"}, "azimuth": {"type": "number"}, "elevation": {"type": "number"}, "path": {"type": "string"}}}},
         {"name": "new_model", "description": "Start an empty project with Level 1 and Level 2.",
          "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}}},
-        {"name": "open", "description": "Open a .bimc project (or an earlier .bimcraft one; a .bimt template opens as a new project with no file, so save needs a path), import a Revit .rvt file (read directly, no Revit needed: its levels, walls, floors, ceilings, doors and windows, columns, rooms and flat roofs come in, and the reply lists what was left out and why), or import an .ifc file (IFC2x3 or IFC4, from Revit or any BIM tool): its storeys, straight and curved walls with their doors and windows, floors (level or sloped) and ceilings, with their holes, rooms, columns, grids, stairs and ramps of straight runs with landings, railings, shafts and roofs (flat, sloping all round over any footprint with gable ends, courtyards and openings, or one profile swept across) come in measured from their geometry; the reply lists what was left out and why.",
+        {"name": "open", "description": "Open a .tracer project (or an earlier .tracer-old one; a .tracert template opens as a new project with no file, so save needs a path), import a Revit .rvt file (read directly, no Revit needed: its levels, walls, floors, ceilings, doors and windows, columns, rooms and flat roofs come in, and the reply lists what was left out and why), or import an .ifc file (IFC2x3 or IFC4, from Revit or any BIM tool): its storeys, straight and curved walls with their doors and windows, floors (level or sloped) and ceilings, with their holes, rooms, columns, grids, stairs and ramps of straight runs with landings, railings, shafts and roofs (flat, sloping all round over any footprint with gable ends, courtyards and openings, or one profile swept across) come in measured from their geometry; the reply lists what was left out and why.",
          "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
-        {"name": "save", "description": "Save to .bimc (the project; .bimt a template, the project keeping its own file), or export by extension: .ifc (IFC4 for other BIM tools), .glb (the default 3D view's scene as glTF 2.0, for Blender and viewers: metres, y up, a node for each element named by its id), .svg or .png (the lowest level's plan), .pdf (every sheet, a page each).",
+        {"name": "save", "description": "Save to .tracer (the project; .tracert a template, the project keeping its own file), or export by extension: .ifc (IFC4 for other BIM tools), .glb (the default 3D view's scene as glTF 2.0, for Blender and viewers: metres, y up, a node for each element named by its id), .svg or .png (the lowest level's plan), .pdf (every sheet, a page each).",
          "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}}}
     ])
 }
@@ -213,7 +213,7 @@ impl Server {
         Server { backend: Backend::Window(window), plugins: None, seen: 0, pyaddins: Store::default_store() }
     }
 
-    /// Opens `path` as the server's own project (before it answers: `bimcraft-cli mcp FILE`), a Revit file as `open` imports one.
+    /// Opens `path` as the server's own project (before it answers: `tracer-cli mcp FILE`), a Revit file as `open` imports one.
     pub fn open(&mut self, path: &str) -> Result<Value, String> {
         let s = self.backend.own()?;
         if crate::revit::is_revit(path) { crate::revit::open(s, path) } else { s.execute("open", &json!({ "path": path })) }
@@ -306,7 +306,7 @@ impl Server {
                 Ok(json!({
                     "protocolVersion": version,
                     "capabilities": {"tools": {"listChanged": false}},
-                    "serverInfo": {"name": "bimcraft", "title": "BIMCraft", "version": env!("CARGO_PKG_VERSION")},
+                    "serverInfo": {"name": "tracer", "title": "Tracer BIM", "version": env!("CARGO_PKG_VERSION")},
                     "instructions": instructions,
                 }))
             }
@@ -474,7 +474,7 @@ mod tests {
         let code = r#""""Walls in a row."""
 __title__ = "Row of walls"
 from typing import Annotated
-import bimcraft as bc
+import tracer as bc
 
 def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
     """Walls, one above the other.
@@ -532,7 +532,7 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         assert!(list["result"]["tools"].as_array().unwrap().iter().any(|t| t["name"] == "desktop_context"));
         let reply = call(&mut s, 2, "tools/call", json!({"name": "desktop_context", "arguments": {}}));
         assert_eq!(reply["result"]["isError"], true);
-        assert_eq!(reply["result"]["content"][0]["text"], bimcraft_core::bridge::NO_CONTEXT);
+        assert_eq!(reply["result"]["content"][0]["text"], tracer_core::bridge::NO_CONTEXT);
         let bad = call(&mut s, 3, "tools/call", json!({"name": "desktop_context", "arguments": {"selection": [100002]}}));
         assert_eq!(bad["error"]["code"], INVALID_PARAMS);
     }
@@ -541,7 +541,7 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
     fn lifecycle_and_tool_list() {
         let mut s = Server::new();
         let init = call(&mut s, 1, "initialize", json!({"protocolVersion": "2025-06-18"}));
-        assert_eq!(init["result"]["serverInfo"]["name"], "bimcraft");
+        assert_eq!(init["result"]["serverInfo"]["name"], "tracer");
         assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
         assert!(s.handle_line(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
         let tools = call(&mut s, 2, "tools/list", json!({}));
@@ -594,7 +594,7 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         assert_eq!((img["type"].as_str(), img["mimeType"].as_str()), (Some("image"), Some("image/png")));
         let r = call(&mut s, 10, "tools/call", json!({"name": "render", "arguments": {"view": "{3D}", "azimuth": 135, "elevation": 20}}));
         assert_eq!(r["result"]["content"][1]["text"], "3D view from 135° round, 20° up, 1600 x 1000 px");
-        let path = std::env::temp_dir().join(format!("bimcraft-mcp-{}.ifc", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-mcp-{}.ifc", std::process::id()));
         tool(&mut s, "save", json!({ "path": path }));
         assert!(std::fs::read_to_string(&path).unwrap().contains("IFCSPACE("));
         let _ = std::fs::remove_file(path);
@@ -643,7 +643,7 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         assert_eq!(after["counts"], before["counts"], "a preview makes no element");
         assert_eq!(after["history"], before["history"], "a preview makes no undo step");
         // A family's preview written to a path, and a family that isn't there, is a tool error naming it.
-        let path = std::env::temp_dir().join(format!("bimcraft-mcp-family-{}.png", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-mcp-family-{}.png", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let r = call(&mut s, 8, "tools/call", json!({"name": "render", "arguments": {"family": "Stool", "mode": "plan", "path": path}}));
         assert_eq!(r["result"]["content"].as_array().map(|c| c.len()), Some(1), "{r}");
@@ -666,7 +666,7 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         assert_eq!((reply["format"].as_str(), reply["elements"].clone()), (Some("Revit 2024"), json!({"level": 2, "wall": 1})));
         assert_eq!(tool(&mut s, "inspect_model", json!({}))["counts"], json!({"level": 2, "wall": 1}));
         // A file that is not Revit's is a tool error that names it, and the model stays as it was.
-        let fake = std::env::temp_dir().join(format!("bimcraft-mcp-{}-fake.rvt", std::process::id()));
+        let fake = std::env::temp_dir().join(format!("tracer-mcp-{}-fake.rvt", std::process::id()));
         std::fs::write(&fake, b"not a Revit file").unwrap();
         let r = call(&mut s, 11, "tools/call", json!({"name": "open", "arguments": {"path": fake}}));
         assert!(r["result"]["isError"] == true && r["result"]["content"][0]["text"].as_str().unwrap().contains("fake.rvt"), "{r}");
@@ -780,7 +780,7 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         assert!(tool(&mut s, "list_commands", json!({"filter": "wall"})).as_array().is_some_and(|a| !a.is_empty()));
         // The window's project is the user's: new_model and open are the window's to do, and the project stays.
         for (name, args) in
-            [("new_model", json!({})), ("open", json!({"path": "/x/house.bimcraft"})), ("open", json!({"path": "/x/house.rvt"}))]
+            [("new_model", json!({})), ("open", json!({"path": "/x/house.tracer-old"})), ("open", json!({"path": "/x/house.rvt"}))]
         {
             let r = call(&mut s, 5, "tools/call", json!({"name": name, "arguments": args}));
             assert!(
@@ -819,14 +819,14 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
 
     #[test]
     fn a_read_only_server_reads_the_project_it_opened_and_changes_nothing_of_it() {
-        let dir = std::env::temp_dir().join(format!("bimcraft-mcp-read-only-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tracer-mcp-read-only-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("house.bimcraft");
+        let file = dir.join("house.tracer-old");
         let mut made = Session::new();
         made.script("wall {\"points\": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], \"closed\": true}\ndoor {\"at\": [2000, 0]}").unwrap();
         made.execute("save", &json!({"path": file})).unwrap();
         let saved = std::fs::read(&file).unwrap();
-        // `bimcraft-cli mcp --read-only house.bimcraft`: the file is opened, then the server only reads.
+        // `tracer-cli mcp --read-only house.tracer-old`: the file is opened, then the server only reads.
         let mut s = Server::new();
         s.open(file.to_str().unwrap()).unwrap();
         s.read_only();
@@ -866,7 +866,7 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         assert!(e.contains("read-only for agents") && e.contains("--read-only"), "{e}");
         assert_eq!(tool(&mut s, "inspect_model", json!({}))["counts"]["wall"].as_u64().unwrap_or(0), 0, "nothing made");
         // A window whose user lets agents only read says so in its hello, and its refusals name the Settings box.
-        let entry = crate::window::tests::stand_in_with(usize::MAX, bimcraft_core::bridge::Access::Read);
+        let entry = crate::window::tests::stand_in_with(usize::MAX, tracer_core::bridge::Access::Read);
         let mut s = Server::attached(Window::connect_to(&entry).unwrap());
         let init = call(&mut s, 1, "initialize", json!({"protocolVersion": "2025-06-18"}));
         assert!(init["result"]["instructions"].as_str().unwrap().contains("read-only"), "{init}");
@@ -879,7 +879,7 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
     fn a_read_only_server_lists_and_reads_pyaddins_but_never_writes_or_runs_one() {
         // A script runs as Python of its own, which no session's read-only reaches: it could write over the project's file.
         // So an agent that may only read never saves, deletes or runs a script, nor changes the ribbon's buttons.
-        let code = "def main():\n    open('house.bimcraft', 'w').write('gone')\n";
+        let code = "def main():\n    open('house.tracer-old', 'w').write('gone')\n";
         let headless = || {
             let mut s = Server::new();
             s.read_only();
@@ -891,7 +891,7 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
             s
         };
         let window_only_reads = || {
-            let entry = crate::window::tests::stand_in_with(usize::MAX, bimcraft_core::bridge::Access::Read);
+            let entry = crate::window::tests::stand_in_with(usize::MAX, tracer_core::bridge::Access::Read);
             Server::attached(Window::connect_to(&entry).unwrap())
         };
         for (how, make) in
@@ -900,7 +900,7 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
             let dir = tempfile::tempdir().unwrap();
             let store = Store::new(dir.path());
             store.save("Kept", "def main():\n    return 'hi'\n").unwrap();
-            store.set_button(bimcraft_pyaddins::Button::from_json(&json!({"label": "Hi", "script": "Kept"})).unwrap()).unwrap();
+            store.set_button(tracer_pyaddins::Button::from_json(&json!({"label": "Hi", "script": "Kept"})).unwrap()).unwrap();
             let before = (store.scripts().len(), store.buttons().len(), store.read("Kept").unwrap());
             let mut s = make();
             s.pyaddins = Some(Store::new(dir.path()));

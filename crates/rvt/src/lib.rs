@@ -1,7 +1,7 @@
-//! Reads Autodesk Revit files (`.rvt`, `.rfa`), and puts a project's elements into a BIMCraft model ([`import`]).
+//! Reads Autodesk Revit files (`.rvt`, `.rfa`), and puts a project's elements into a Tracer BIM model ([`import`]).
 //!
 //! Revit's format has no public specification, so this crate is fenced: its code is Apache-2.0 only (some of it is
-//! ported from rvt-rs), `bimcraft-core` never depends on it, and every module and format finding names its source in
+//! ported from rvt-rs), `tracer-core` never depends on it, and every module and format finding names its source in
 //! `docs/rvt-provenance.md`. It reads a user's file and nothing more: it never bundles or extracts assets (families,
 //! templates, icons, help text) for the project.
 

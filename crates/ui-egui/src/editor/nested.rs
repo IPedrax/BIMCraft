@@ -10,9 +10,9 @@ use super::*;
 use crate::adaptive_editor::{Associating, Field, NestedSlot, Tied, associating, equals, worth};
 use crate::icons::Icon;
 use crate::ribbon;
-use bimcraft_core::family::nested::{self, Nesting};
-use bimcraft_core::family::{Keep, NestedInstance, Under, Val};
-use bimcraft_core::units::Units;
+use tracer_core::family::nested::{self, Nesting};
+use tracer_core::family::{Keep, NestedInstance, Under, Val};
+use tracer_core::units::Units;
 
 /// The largest number a row takes, mm or degrees.
 const LIMIT: f64 = 1e7;
@@ -45,7 +45,7 @@ impl FamilyEditor {
             self.views.measuring = None;
         }
         if self.placing.is_some() && self.views.shown.is_none() {
-            self.views.show(Some(bimcraft_core::family::views::Which::Plan));
+            self.views.show(Some(tracer_core::family::views::Which::Plan));
         }
     }
 
@@ -259,7 +259,7 @@ impl Rows<'_> {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// A selected nested instance's Properties: its type (any nested family's), Constraints (its Work Plane, X, Y, Offset and
     /// Angle, each with "="), Graphics (Visible with "="), and its family's parameters under their groups, each set here (a
     /// number, words, or "=" tied to one of the host's) or left as its type has it.
@@ -470,7 +470,7 @@ pub(super) fn placing_options(ui: &mut Ui, ed: &mut FamilyEditor) {
 }
 
 /// The name Properties' Work Plane gives the plane an instance stands on, as Placement Plane lists it (`Planes::listed`).
-fn host_label(planes: bimcraft_core::family::Planes, host: &PlaneRef) -> String {
+fn host_label(planes: tracer_core::family::Planes, host: &PlaneRef) -> String {
     match planes.listed().into_iter().find(|(p, _)| p == host) {
         Some((_, label)) => t(&label).to_string(),
         None => t("Reference Plane").to_string(),

@@ -99,10 +99,10 @@ fn vertical_tools_grid_projection_details_trim_persistence_and_drawing() {
     assert!(!plan.owners.contains(&Some(id)), "dimension must not leak into plan");
     let png = render::section_png(&reopened, view, frame).unwrap();
     assert!(png.len() > 1000);
-    if let Ok(dir) = std::env::var("BIMCRAFT_VERTICAL_DUMP") {
+    if let Ok(dir) = std::env::var("TRACER_VERTICAL_DUMP") {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(format!("{dir}/rotated-section.png"), png).unwrap();
-        std::fs::write(format!("{dir}/rotated-section.bimc"), text).unwrap();
+        std::fs::write(format!("{dir}/rotated-section.tracer"), text).unwrap();
     }
 }
 

@@ -3,7 +3,7 @@
 #
 # Exports:
 #   ROOT              workspace root
-#   VERSION           [workspace.package] version from Cargo.toml (override: BIMCRAFT_VERSION)
+#   VERSION           [workspace.package] version from Cargo.toml (override: TRACER_VERSION)
 #   DIST              where the packages go (default: $ROOT/dist/release)
 #   BUILD_DATE        UTC build date, YYYY-MM-DD (AppStream's release date)
 #   BUILD_SHA         the git commit, for the macOS bundle's Info.plist
@@ -20,7 +20,7 @@ workspace_version() {
   ' "$ROOT/Cargo.toml"
 }
 
-VERSION="${BIMCRAFT_VERSION:-$(workspace_version)}"
+VERSION="${TRACER_VERSION:-$(workspace_version)}"
 if [ -z "$VERSION" ]; then
   echo "error: could not read [workspace.package] version from $ROOT/Cargo.toml" >&2
   exit 1

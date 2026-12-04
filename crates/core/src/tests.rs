@@ -333,7 +333,7 @@ fn a_views_scale_and_detail_level_are_its_own_set_by_commands_and_kept_in_the_fi
     run(&mut s, "scale", json!({"view": 100000, "scale": 50}));
     assert_eq!(s.history().len(), steps + 5);
     // Saved and opened again, the same; a view always has a scale, so null is refused.
-    let project = temp("view-settings.bimcraft");
+    let project = temp("view-settings.tracer-old");
     run(&mut s, "save", json!({"path": project}));
     let saved = s.model.clone();
     run(&mut s, "open", json!({"path": project}));
@@ -438,7 +438,7 @@ fn the_3d_view_has_a_visual_style_that_a_command_sets_and_the_file_keeps() {
     run(&mut s, "redo", json!({}));
     run(&mut s, "redo", json!({}));
     assert_eq!(style(&s), crate::graphics::VisualStyle::HiddenLine);
-    let project = temp("visual-style.bimcraft");
+    let project = temp("visual-style.tracer-old");
     run(&mut s, "save", json!({"path": project}));
     let saved = s.model.clone();
     run(&mut s, "open", json!({"path": project}));
@@ -1252,7 +1252,7 @@ fn a_failed_transaction_puts_back_the_history_the_phase_and_the_path_too() {
     run(&mut s, "level", json!({"elevation": 3000}));
     run(&mut s, "undo", json!({}));
     let (model, history) = (Arc::clone(&s.model), s.history().len());
-    s.path = Some("kept.bimcraft".into());
+    s.path = Some("kept.tracer-old".into());
     let e = s
         .transaction("Grouped", |s| {
             // Undo inside reaches no further back than the transaction, and a new project inside is taken back with the rest.
@@ -1267,7 +1267,7 @@ fn a_failed_transaction_puts_back_the_history_the_phase_and_the_path_too() {
     assert!(Arc::ptr_eq(&s.model, &model), "the very model it started from");
     assert_eq!(s.history().len(), history);
     assert_eq!(s.phase, None);
-    assert_eq!(s.path.as_deref(), Some(std::path::Path::new("kept.bimcraft")));
+    assert_eq!(s.path.as_deref(), Some(std::path::Path::new("kept.tracer-old")));
     // The redo that was there before is still there.
     run(&mut s, "redo", json!({}));
     assert_eq!(count(&mut s, "level"), 3);
@@ -1435,7 +1435,7 @@ fn measure_reads_the_length_parts_and_angle_between_two_points_and_changes_nothi
     assert_eq!(run(&mut s, "measure", json!({"from": [500, 500], "to": [500, -500]}))["angle"], json!(270.0));
     assert_eq!(run(&mut s, "measure", json!({"from": [7, 7], "to": [7, 7]}))["length"], json!(0.0));
     // Its ME shortcut runs it, and it's no undo step.
-    assert_eq!(bimcraft_core_find("ME"), Some("measure"));
+    assert_eq!(tracer_core_find("ME"), Some("measure"));
     assert_eq!(run(&mut s, "inspect", json!({}))["history"], before);
     for (bad, says) in [
         (json!({"from": [0, 0]}), "to"),
@@ -1448,7 +1448,7 @@ fn measure_reads_the_length_parts_and_angle_between_two_points_and_changes_nothi
     }
 }
 
-fn bimcraft_core_find(alias: &str) -> Option<&'static str> {
+fn tracer_core_find(alias: &str) -> Option<&'static str> {
     crate::engine::find(alias).map(|c| c.id)
 }
 
@@ -1934,7 +1934,7 @@ fn a_family_loads_from_its_file() {
     // A family as `family` returns it, with its name, saved to a file and loaded by another project.
     let mut f = run(&mut s, "family", json!({"name": "Work Desk"}))["family"].clone();
     f["name"] = json!("Work Desk");
-    let path = std::env::temp_dir().join(format!("bimcraft-desk-{}.json", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-desk-{}.json", std::process::id()));
     std::fs::write(&path, f.to_string()).unwrap();
     let mut other = Session::new();
     assert_eq!(run(&mut other, "family", json!({"path": path}))["name"], json!("Work Desk"));
@@ -2171,7 +2171,7 @@ fn a_family_is_saved_with_the_fields_it_has_always_had() {
     }
     assert_eq!(keys(&f), ["category", "forms", "parameters", "planes", "types"], "`symbols` and `operation` are only there when they are");
     assert_eq!(keys(&f["forms"][0]), ["from", "guid", "host", "id", "material", "sketch", "to"], "every other field is unset");
-    let path = temp("family-format.bimcraft");
+    let path = temp("family-format.tracer-old");
     run(&mut s, "save", json!({"path": path}));
     let mut back = Session::new();
     run(&mut back, "open", json!({"path": path}));
@@ -2236,7 +2236,7 @@ fn a_family_is_drawn_on_its_own_and_the_project_is_left_alone() {
     // The first type when `type` isn't given: a family's types are by name in a `BTreeMap`, so say which.
     assert_eq!(run(&mut s, "render", json!({"family": "Single Door"}))["type"], json!("1000 x 2100"));
     // Written to a path: a PNG on disk, and no picture sent back.
-    let path = std::env::temp_dir().join(format!("bimcraft-family-preview-{}.png", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-family-preview-{}.png", std::process::id()));
     let _ = std::fs::remove_file(&path);
     let written = run(&mut s, "render", json!({"family": "Single Door", "mode": "plan", "path": path}));
     assert_eq!(written["path"], json!(path.to_string_lossy()));
@@ -2381,7 +2381,7 @@ fn a_new_project_comes_with_a_library_of_families() {
 fn a_family_file_brings_only_a_family_and_nulls_take_values_away() {
     let mut s = Session::new();
     // A file that says to delete or rename: only the family it holds comes in.
-    let path = std::env::temp_dir().join(format!("bimcraft-chair-{}.json", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-chair-{}.json", std::process::id()));
     std::fs::write(&path, json!({"name": "Chair", "delete": true, "rename": "Gone", "types": {"Tall": {"Height": 1100}}}).to_string())
         .unwrap();
     run(&mut s, "family", json!({"path": path}));
@@ -2571,7 +2571,7 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"ops": [{"op": "rename", "names": ["x"], "prefix": 1e300}, {"op": "zap"}, 5, {"op": "duplicate", "name": []}]}),
         json!({"ops": [{"op": "duplicate", "name": "Rating", "as": "\u{1}"}, {"op": "rename", "names": [5]}], "dry_run": true}),
         json!({"path": "/nonexistent/x.csv", "map": {"a": 5}, "resolve": {"a": "zap"}, "categories": [1], "names": "x", "replace_categories": 3}),
-        json!({"path": "/nonexistent/x.bimparams", "add": [{"name": 5}], "merge": [1], "remove": {}, "names": 5, "version": []}),
+        json!({"path": "/nonexistent/x.tracerparams", "add": [{"name": 5}], "merge": [1], "remove": {}, "names": 5, "version": []}),
         json!({"from": [], "into": 5, "overwrite": "x"}),
         json!({"from": "a", "to": [1], "names": "x", "prefix": 5, "find": []}),
         json!({"name": "P", "description": 5, "group": [], "read_only": 1, "vary_by_group": "yes", "scope": "x", "dictionary": "d", "kind": "plasma"}),
@@ -2677,7 +2677,7 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"angle": 359.99, "true_north": "x", "about": "x"}),
         json!({"acquire": 999999999, "move": "point"}),
         json!({"acquire": "x"}),
-        json!({"path": "no/such/folder/nowhere.bimcraft", "by": "shared", "location": "Nowhere"}),
+        json!({"path": "no/such/folder/nowhere.tracer-old", "by": "shared", "location": "Nowhere"}),
         json!({"path": "no/such/folder/nowhere.ifc", "by": 5, "location": 5, "at": [1e300, 0], "angle": f64::MAX}),
         json!({"path": "", "by": "base", "location": ""}),
         json!({"name": "Internal", "east": 1e11, "north": -1e11, "elevation": 1e11, "angle": 360, "scale": 1.1}),
@@ -3520,7 +3520,7 @@ fn draw_plans(m: &Model) {
 }
 
 fn temp(name: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("bimcraft-test-{}-{name}", std::process::id()))
+    std::env::temp_dir().join(format!("tracer-test-{}-{name}", std::process::id()))
 }
 
 #[test]
@@ -3703,7 +3703,7 @@ fn schedules_and_the_3d_view_go_on_sheets() {
     let pdf = temp("schedules.pdf");
     run(&mut s, "save", json!({"path": pdf}));
     assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF-"));
-    let project = temp("schedules.bimcraft");
+    let project = temp("schedules.tracer-old");
     run(&mut s, "save", json!({"path": project}));
     let saved = s.model.clone();
     run(&mut s, "open", json!({"path": project}));
@@ -3726,7 +3726,7 @@ fn render_returns_a_png_or_writes_svg_and_png_files() {
     assert_eq!((r["width"].as_u64(), r["view"].as_str()), (Some(320), Some("Level 1")));
     let svg = temp("plan.svg");
     run(&mut s, "render", json!({"view": "Level 1", "path": svg}));
-    assert!(crate::bimc::read_to_string(&svg).unwrap().starts_with("<svg"));
+    assert!(crate::tracer::read_to_string(&svg).unwrap().starts_with("<svg"));
     let png = temp("plan.png");
     run(&mut s, "save", json!({"path": png}));
     assert!(std::fs::read(&png).unwrap().starts_with(b"\x89PNG"));
@@ -3874,7 +3874,7 @@ fn roofs_cover_the_walls_below_flat_or_pitched() {
     run(&mut s, "stair", json!({"start": [1000, 1000], "end": [1000, 2000]}));
     let path = temp("roofed.ifc");
     run(&mut s, "save", json!({"path": path}));
-    let ifc = crate::bimc::read_to_string(&path).unwrap();
+    let ifc = crate::tracer::read_to_string(&path).unwrap();
     assert!(ifc.contains("IFCCOLUMN(") && ifc.contains("IFCSTAIR(") && ifc.matches("IFCROOF(").count() == 3, "{ifc}");
     let _ = std::fs::remove_file(path);
 }
@@ -3888,7 +3888,7 @@ fn schedules_come_back_as_rows_or_csv_files() {
     assert_eq!(t["rows"][0][1], "Living");
     let csv = temp("rooms.csv");
     run(&mut s, "schedule", json!({"category": "rooms", "path": csv}));
-    assert!(crate::bimc::read_to_string(&csv).unwrap().starts_with("Number,Name,Level"));
+    assert!(crate::tracer::read_to_string(&csv).unwrap().starts_with("Number,Name,Level"));
     let _ = std::fs::remove_file(csv);
 }
 
@@ -3913,7 +3913,7 @@ fn a_sheet_list_is_the_projects_sheets_by_number() {
         "a multi-category schedule lists what's built"
     );
     // Saved and opened again it is there, still listing them.
-    let path = temp("sheet-list.bimcraft");
+    let path = temp("sheet-list.tracer-old");
     run(&mut s, "save", json!({"path": path}));
     let mut back = Session::new();
     run(&mut back, "open", json!({"path": path}));
@@ -3927,7 +3927,7 @@ fn projects_save_and_open_unchanged() {
     let mut s = Session::new();
     house(&mut s);
     run(&mut s, "door", json!({"at": [2000, 0], "flip_hand": true}));
-    let path = temp("house.bimcraft");
+    let path = temp("house.tracer-old");
     run(&mut s, "save", json!({"path": path}));
     let saved = s.model.clone();
     let mut t = Session::new();
@@ -3935,7 +3935,7 @@ fn projects_save_and_open_unchanged() {
     assert_eq!(*t.model, *saved);
     assert_eq!(t.path.as_deref(), Some(path.as_path()));
     std::fs::write(&path, "{\"name\": 3}").unwrap();
-    assert!(t.execute("open", &json!({"path": path})).unwrap_err().contains("not a BIMCraft project"));
+    assert!(t.execute("open", &json!({"path": path})).unwrap_err().contains("not a Tracer BIM project"));
     assert_eq!(*t.model, *saved, "a failed open keeps the open project");
     let _ = std::fs::remove_file(path);
 }
@@ -3963,7 +3963,7 @@ fn saving_to_ifc_exports_without_changing_the_project_file() {
     house(&mut s);
     let path = temp("house.ifc");
     assert_eq!(run(&mut s, "save", json!({"path": path}))["format"], "IFC4");
-    assert!(crate::bimc::read_to_string(&path).unwrap().contains("FILE_SCHEMA(('IFC4'));"));
+    assert!(crate::tracer::read_to_string(&path).unwrap().contains("FILE_SCHEMA(('IFC4'));"));
     assert_eq!(s.path, None);
     let _ = std::fs::remove_file(path);
 }
@@ -4157,7 +4157,7 @@ fn ifc_files_open_as_the_building_they_describe() {
         .collect();
     assert_eq!(uses, [json!("Housing")]);
     // It saves as a project like any other.
-    let project = temp("imported.bimcraft");
+    let project = temp("imported.tracer-old");
     run(&mut t, "save", json!({"path": project}));
     let _ = std::fs::remove_file(project);
 }
@@ -4169,7 +4169,7 @@ fn a_lofted_mass_goes_to_ifc_as_a_face_set_and_comes_back_only_where_its_corners
     run(&mut s, "mass", json!({"boundary": block(), "height": 3000, "name": "Plain"}));
     let file = crate::ifc::export(&s.model);
     // One closed face set and one property set for the lofted mass; the plain one is swept up as ever.
-    assert_eq!((file.matches("IFCTRIANGULATEDFACESET").count(), file.matches("'BIMCraft_Mass'").count()), (1, 1));
+    assert_eq!((file.matches("IFCTRIANGULATEDFACESET").count(), file.matches("'Tracer BIM_Mass'").count()), (1, 1));
     assert_eq!(file.matches("IFCEXTRUDEDAREASOLID").count(), 1);
     // Read back, the loft is as it was: the same corners, twin for twin, and the same volume.
     let back = crate::import::ifc(file.as_bytes(), "t").unwrap();
@@ -4187,12 +4187,12 @@ fn a_lofted_mass_goes_to_ifc_as_a_face_set_and_comes_back_only_where_its_corners
     let (bottom, top) = t.model.span(ms.level, ms.base_offset, ms.top_level, ms.height);
     assert!((t.model.mass_volume(&ms, bottom, top) - 200e9).abs() < 1e3);
     // Without its property set, or with one that no longer fits the body, the corners can't be paired and it is left out, listed.
-    for broken in [file.replace("'BIMCraft_Mass'", "'Other'"), file.replace("[2000.0,2000.0]", "[2100.0,2000.0]")] {
+    for broken in [file.replace("'Tracer BIM_Mass'", "'Other'"), file.replace("[2000.0,2000.0]", "[2100.0,2000.0]")] {
         assert_ne!(broken, file);
         let back = crate::import::ifc(broken.as_bytes(), "t").unwrap();
         let masses: Vec<_> = back.model.elements.values().filter(|e| e.category() == "mass").collect();
         assert_eq!(masses.len(), 1, "only the plain one: {:?}", back.skipped);
-        assert!(back.skipped.iter().any(|why| why.contains("BIMCraft_Mass")), "{:?}", back.skipped);
+        assert!(back.skipped.iter().any(|why| why.contains("Tracer BIM_Mass")), "{:?}", back.skipped);
     }
 }
 
@@ -4354,7 +4354,7 @@ fn ifc_files_from_other_tools_come_in_measured_from_their_geometry() {
     let marks: Vec<&str> =
         m.elements.values().filter_map(|e| if let crate::model::Element::Window(o) = e { Some(o.mark.as_str()) } else { None }).collect();
     assert_eq!(marks, ["1"]);
-    // What BIMCraft has no element for is left out, and said so.
+    // What Tracer BIM has no element for is left out, and said so.
     let skipped = r["skipped"].to_string();
     assert!(skipped.contains("IFCFURNISHINGELEMENT"), "{skipped}");
 }
@@ -4476,7 +4476,7 @@ fn project_units_change_what_is_shown_not_the_model() {
     assert_eq!(run(&mut s, "inspect", json!({}))["project_units"], "mm");
     // Saved with the project.
     run(&mut s, "units", json!({"length": "m"}));
-    let path = temp("units.bimcraft");
+    let path = temp("units.tracer-old");
     run(&mut s, "save", json!({"path": path}));
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path}));
@@ -4575,9 +4575,9 @@ fn a_project_in_dutch_names_what_it_makes_in_dutch_and_keeps_its_language_in_a_f
     // Sides are named in any language there is.
     assert_eq!([Facing::parse("Zuid"), Facing::parse("oost")], [Some(Facing::South), Some(Facing::East)]);
     // The language is the file's `nl`, and a file of it opens in Dutch again.
-    let path = temp("dutch.bimcraft");
+    let path = temp("dutch.tracer-old");
     run(&mut s, "save", json!({"path": path}));
-    let text = crate::bimc::read_to_string(&path).unwrap();
+    let text = crate::tracer::read_to_string(&path).unwrap();
     assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["language"], "nl");
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path}));
@@ -4829,7 +4829,7 @@ fn shafts_cut_the_floors_ceilings_and_roofs_they_pass_through() {
     // In IFC, an opening voids each element it cuts.
     let path = temp("shaft.ifc");
     run(&mut s, "save", json!({"path": path}));
-    let ifc = crate::bimc::read_to_string(&path).unwrap();
+    let ifc = crate::tracer::read_to_string(&path).unwrap();
     let _ = std::fs::remove_file(path);
     assert_eq!((ifc.matches("IFCOPENINGELEMENT(").count(), ifc.matches("IFCRELVOIDSELEMENT(").count()), (3, 3));
     assert!(ifc.contains(".CEILING.)"), "the ceiling, as a covering");
@@ -5480,7 +5480,7 @@ fn materials_and_layers_go_to_ifc_and_come_back() {
     run(&mut s, "floor", json!({"type": "Oak 200"}));
     let path = temp("materials.ifc");
     run(&mut s, "save", json!({"path": path}));
-    let ifc = crate::bimc::read_to_string(&path).unwrap();
+    let ifc = crate::tracer::read_to_string(&path).unwrap();
     assert!(ifc.contains("IFCMATERIAL('Oak'") && ifc.contains("IFCMATERIALLAYERSET(") && ifc.contains("'Oak 200'"), "{ifc}");
     // Its colour, for viewers to shade it.
     assert!(ifc.contains("IFCCOLOURRGB($,0.627") && ifc.contains("IFCMATERIALDEFINITIONREPRESENTATION("), "{ifc}");
@@ -5511,7 +5511,7 @@ fn a_materials_transparency_goes_to_ifc_in_its_surface_style_and_comes_back() {
     run(&mut s, "floor", json!({"type": "Tinted"}));
     let path = temp("transparency.ifc");
     run(&mut s, "save", json!({"path": path}));
-    let ifc = crate::bimc::read_to_string(&path).unwrap();
+    let ifc = crate::tracer::read_to_string(&path).unwrap();
     assert!(ifc.contains("IFCSURFACESTYLESHADING(#") && ifc.contains(",0.4)"), "{ifc}");
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path}));
@@ -5524,10 +5524,10 @@ fn a_materials_transparency_goes_to_ifc_in_its_surface_style_and_comes_back() {
 fn a_project_from_before_the_library_brings_its_layers_materials_into_it() {
     let mut s = Session::new();
     cavity(&mut s);
-    let path = temp("old.bimcraft");
+    let path = temp("old.tracer-old");
     run(&mut s, "save", json!({"path": path}));
-    // As an older BIMCraft saved it: no library, its layers' materials free text.
-    let mut v: Value = serde_json::from_str(&crate::bimc::read_to_string(&path).unwrap()).unwrap();
+    // As an older Tracer BIM saved it: no library, its layers' materials free text.
+    let mut v: Value = serde_json::from_str(&crate::tracer::read_to_string(&path).unwrap()).unwrap();
     v.as_object_mut().unwrap().remove("materials");
     v["types"]["wall"]["Cavity 300"]["layers"][1]["material"] = json!("Rock wool");
     std::fs::write(&path, v.to_string()).unwrap();
@@ -5796,7 +5796,7 @@ fn a_family_door_and_window_show_in_a_schedule_by_their_family() {
 fn picture_file(name: &str, w: u32, h: u32, color: [u8; 4]) -> std::path::PathBuf {
     let rgba: Vec<u8> = (0..w * h).flat_map(|_| color).collect();
     let png = tiny_skia::Pixmap::from_vec(rgba, tiny_skia::IntSize::from_wh(w, h).unwrap()).unwrap().encode_png().unwrap();
-    let path = std::env::temp_dir().join(format!("bimcraft-{name}-{}.png", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-{name}-{}.png", std::process::id()));
     std::fs::write(&path, png).unwrap();
     path
 }
@@ -5830,7 +5830,7 @@ fn a_materials_texture_is_set_changed_and_taken_away_and_a_picture_comes_into_th
     let inspected = run(&mut s, "inspect", json!({}))["images"].clone();
     let id = s.model.images.keys().find(|k| !starter.contains_key(*k)).unwrap().clone();
     assert_eq!(
-        (&inspected[&id]["size"], inspected[&id]["name"].as_str().map(|n| n.starts_with("bimcraft-wide"))),
+        (&inspected[&id]["size"], inspected[&id]["name"].as_str().map(|n| n.starts_with("tracer-wide"))),
         (&json!([8, 4]), Some(true))
     );
     // A picture is the project's while a material's texture is made of it: out of one, still there for the other; out of both, gone.
@@ -5842,19 +5842,19 @@ fn a_materials_texture_is_set_changed_and_taken_away_and_a_picture_comes_into_th
     assert_eq!(s.model.images, starter);
     // A project that holds one saves it with it, and opens with it.
     run(&mut s, "material", json!({"name": "Oak", "texture": {"kind": "image", "path": tall, "angle": 45}}));
-    let project = temp("textured.bimcraft");
+    let project = temp("textured.tracer-old");
     run(&mut s, "save", json!({"path": project}));
     let mut t2 = Session::new();
     run(&mut t2, "open", json!({"path": project}));
     assert_eq!((t2.model.images.len(), &t2.model.materials["Oak"]), (starter.len() + 1, &s.model.materials["Oak"]));
     assert_eq!(t2.model.images, s.model.images);
     // As a hand might spoil it: a picture's data cut short comes back with its name, and the project isn't opened.
-    let mut v: Value = serde_json::from_str(&crate::bimc::read_to_string(&project).unwrap()).unwrap();
+    let mut v: Value = serde_json::from_str(&crate::tracer::read_to_string(&project).unwrap()).unwrap();
     let key = v["images"].as_object().unwrap().keys().next().unwrap().clone();
     v["images"][&key]["png"] = json!("iVBORw0KGgo=");
     std::fs::write(&project, v.to_string()).unwrap();
     let e = Session::new().execute("open", &json!({"path": project})).unwrap_err();
-    assert!(e.contains("not a BIMCraft project") && e.contains("cut short"), "{e}");
+    assert!(e.contains("not a Tracer BIM project") && e.contains("cut short"), "{e}");
     for f in [wide, tall, project] {
         let _ = std::fs::remove_file(f);
     }
@@ -6028,7 +6028,7 @@ fn favorites_keep_materials_and_families_for_every_project() {
     std::fs::write(&file, "not favorites").unwrap();
     let e = a.execute("favorite", &json!({"action": "save", "name": "My Oak", "path": file})).unwrap_err();
     assert!(e.contains("isn't a favorites file"), "{e}");
-    assert_eq!(crate::bimc::read_to_string(&file).unwrap(), "not favorites");
+    assert_eq!(crate::tracer::read_to_string(&file).unwrap(), "not favorites");
     // A family goes to a file of its own, and comes back from it.
     let bench_file = temp("bench.json");
     run(&mut a, "family", json!({"name": "Bench", "save": bench_file}));
@@ -6103,7 +6103,7 @@ fn a_mass_is_a_footprint_extruded_from_a_level_up_to_a_level_or_a_height() {
     run(&mut s, "rotate", json!({"ids": [id], "about": [0, 0], "angle": 90}));
     assert_eq!(element(&mut s, id)["area_m2"], 60.0);
     // The project file keeps masses as they are.
-    let file = temp("mass.bimcraft");
+    let file = temp("mass.tracer-old");
     run(&mut s, "save", json!({"path": file}));
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": file}));
@@ -6897,7 +6897,7 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
     run(&mut s, "graphics", json!({"view": 100_000, "hide_elements": [walls[1]]}));
     let old = before_guids(&serde_json::to_value(&*s.model).unwrap());
     assert_eq!(old["elements"]["3"]["level"], 1, "{}", old["elements"]["3"]);
-    let path = std::env::temp_dir().join(format!("bimcraft-old-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-old-{}.tracer-old", std::process::id()));
     std::fs::write(&path, old.to_string()).unwrap();
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path.to_str().unwrap()}));
@@ -6917,7 +6917,7 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
     std::fs::write(&path, newer.to_string()).unwrap();
     let e = t.execute("open", &json!({"path": path.to_str().unwrap()})).unwrap_err();
     let _ = std::fs::remove_file(&path);
-    assert!(e.contains("newer BIMCraft"), "{e}");
+    assert!(e.contains("newer Tracer BIM"), "{e}");
 }
 
 #[test]
@@ -6935,7 +6935,7 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
         was["format"] = json!(old);
         let e = Model::read(&was.to_string()).unwrap_err();
         assert!(
-            e.contains("saved by a newer BIMCraft")
+            e.contains("saved by a newer Tracer BIM")
                 && e.contains(&format!("file format {old}"))
                 && e.contains(&format!("reads up to {FORMAT}")),
             "{old}: {e}"
@@ -6977,10 +6977,10 @@ fn a_project_is_saved_in_the_current_format_and_one_of_format_4_up_opens_as_it_i
     newer["format"] = json!(FORMAT + 1);
     let e = Model::read(&newer.to_string()).unwrap_err();
     assert!(
-        e.contains("newer BIMCraft")
+        e.contains("newer Tracer BIM")
             && e.contains(&format!("file format {}", FORMAT + 1))
             && e.contains(&format!("reads up to {FORMAT}"))
-            && e.contains("update BIMCraft"),
+            && e.contains("update Tracer BIM"),
         "{e}"
     );
     // A file of this format with a field it doesn't know is read without it, and says which.
@@ -7035,7 +7035,7 @@ fn a_format_5_file_that_holds_elements_and_scans_migrates_to_the_current_format_
     let mut s = Session::new();
     house(&mut s);
     run(&mut s, "detail_line", json!({"start": [0, 0], "end": [1000, 0]}));
-    let scan = std::env::temp_dir().join(format!("bimcraft-format5-{}.xyz", std::process::id()));
+    let scan = std::env::temp_dir().join(format!("tracer-format5-{}.xyz", std::process::id()));
     std::fs::write(&scan, "0 0 0\n1 0 0\n").unwrap();
     run(&mut s, "point_cloud", json!({"path": scan.to_str().unwrap(), "name": "dot"}));
     let _ = std::fs::remove_file(&scan);
@@ -7052,14 +7052,14 @@ fn a_format_5_file_that_holds_elements_and_scans_migrates_to_the_current_format_
 }
 
 #[test]
-fn a_file_with_fields_this_bimcraft_does_not_know_opens_without_them_and_says_which() {
+fn a_file_with_fields_this_tracer_does_not_know_opens_without_them_and_says_which() {
     let mut s = Session::new();
     s.script(crate::sample::SAMPLE).unwrap();
     let mut v = serde_json::to_value(&*s.model).unwrap();
     let first = |cat: &str| v["elements"].as_object().unwrap().iter().find(|(_, e)| e["category"] == cat).unwrap().0.clone();
     let (wall, level, schedule) = (first("wall"), first("level"), first("schedule"));
     let family = v["families"].as_object().unwrap().keys().next().unwrap().clone();
-    // What a newer BIMCraft might add, at every depth: the project, an element, a struct inside one, a type's layer,
+    // What a newer Tracer BIM might add, at every depth: the project, an element, a struct inside one, a type's layer,
     // a family's form, a material, and a key with a `/` in it.
     let added = [
         "/weather".to_string(),
@@ -7075,7 +7075,7 @@ fn a_file_with_fields_this_bimcraft_does_not_know_opens_without_them_and_says_wh
         let parent = v.pointer_mut(parent).unwrap_or_else(|| panic!("{parent}"));
         parent[key.replace("~1", "/")] = json!(42);
     }
-    let path = std::env::temp_dir().join(format!("bimcraft-newer-fields-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-newer-fields-{}.tracer-old", std::process::id()));
     std::fs::write(&path, v.to_string()).unwrap();
     let mut t = Session::new();
     let r = t.execute("open", &json!({"path": path.to_str().unwrap()}));
@@ -7104,7 +7104,7 @@ fn a_file_with_a_great_many_unknown_fields_lists_the_first_hundred_and_counts_th
     for i in 0..500 {
         v[format!("made_later_{i}")] = json!(i);
     }
-    let path = std::env::temp_dir().join(format!("bimcraft-many-fields-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-many-fields-{}.tracer-old", std::process::id()));
     std::fs::write(&path, v.to_string()).unwrap();
     let r = Session::new().execute("open", &json!({"path": path.to_str().unwrap()}));
     let _ = std::fs::remove_file(&path);

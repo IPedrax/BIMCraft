@@ -2,7 +2,7 @@
 //! millimetres, and so does every command; units change only what drawings, schedules and the
 //! desktop show. Feet and inches round to the nearest sixteenth of an inch.
 
-use bimcraft_i18n::ui_msg;
+use tracer_i18n::ui_msg;
 
 use serde::{Deserialize, Serialize};
 

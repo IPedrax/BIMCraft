@@ -3,13 +3,13 @@
 use super::*;
 
 /// A tool from the Structure tab.
-fn structural(h: &mut Harness<BimApp>, label: &str) {
+fn structural(h: &mut Harness<TracerApp>, label: &str) {
     press(h, "Structure");
     press(h, label);
 }
 
 /// The strokes in the accent colour, a tool's preview, as the closed outlines (on screen) the window drew.
-fn previewed(h: &Harness<BimApp>) -> Vec<Vec<Pos2>> {
+fn previewed(h: &Harness<TracerApp>) -> Vec<Vec<Pos2>> {
     fn walk(s: &egui::Shape, out: &mut Vec<Vec<Pos2>>) {
         match s {
             egui::Shape::Path(p) if p.closed && p.stroke.color == egui::epaint::ColorMode::Solid(crate::style::pal().accent) => {
@@ -25,7 +25,7 @@ fn previewed(h: &Harness<BimApp>) -> Vec<Vec<Pos2>> {
 }
 
 /// Replace the contents of the text field of `role` named `label`.
-fn type_into_role(h: &mut Harness<BimApp>, role: Role, label: &str, text: &str) {
+fn type_into_role(h: &mut Harness<TracerApp>, role: Role, label: &str, text: &str) {
     h.get_by_role_and_label(role, label).focus();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
@@ -33,7 +33,7 @@ fn type_into_role(h: &mut Harness<BimApp>, role: Role, label: &str, text: &str) 
     h.run();
 }
 
-fn axis(h: &Harness<BimApp>, id: Id) -> Value {
+fn axis(h: &Harness<TracerApp>, id: Id) -> Value {
     field(h, id, "axis")
 }
 
@@ -326,7 +326,7 @@ fn a_selected_structural_column_shows_its_distances_to_the_walls_and_can_be_dime
 fn the_structure_speaks_portuguese_and_spanish_and_leaves_no_english() {
     use crate::lang::Lang;
     use egui_kittest::kittest::{By, NodeT};
-    let english = |h: &Harness<BimApp>, l: Lang| -> Vec<String> {
+    let english = |h: &Harness<TracerApp>, l: Lang| -> Vec<String> {
         h.query_all(By::new())
             .filter_map(|n| n.accesskit_node().label().or_else(|| n.accesskit_node().value()))
             .filter(|s| crate::lang::translated_in(l, s).is_some_and(|x| x != s))
@@ -424,10 +424,10 @@ fn steel_profile_survives_duplicate_edit_type_and_native_reopen() {
     assert_eq!(field(&h, beam, "type"), json!("Custom steel"));
     let ty = &h.state().session.model.types.runs["beam"]["Custom steel"];
     let profile = ty.profile.as_ref().expect("duplicating a steel type must retain its section");
-    assert_eq!(profile.shape, bimcraft_core::profiles::Shape::I);
+    assert_eq!(profile.shape, tracer_core::profiles::Shape::I);
     assert_eq!((profile.web, profile.flange, profile.radius), (7.1, 10.7, 15.0));
     assert!(profile.name.is_empty(), "resizing a section removes its catalogue designation");
-    let path = std::env::temp_dir().join(format!("steel-ui-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("steel-ui-{}.tracer-old", std::process::id()));
     h.state_mut().session.execute("save", &json!({"path":path})).unwrap();
     h.state_mut().session.execute("open", &json!({"path":path})).unwrap();
     std::fs::remove_file(path).unwrap();

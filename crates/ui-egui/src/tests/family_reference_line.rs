@@ -4,15 +4,15 @@
 use super::family_views::{click_family, editor, open, view};
 use super::*;
 use crate::editor::select_box::Picked;
-use bimcraft_core::family::views::{Side, Which};
-use bimcraft_core::family::{CENTER_FRONT_BACK, PlaneRef, REF_LEVEL};
+use tracer_core::family::views::{Side, Which};
+use tracer_core::family::{CENTER_FRONT_BACK, PlaneRef, REF_LEVEL};
 
 const BOX: &str = r#"family {"name": "Box", "category": "generic", "types": {"T": {}}, "forms": [{"profile": [[500, 300], [1000, 300], [1000, 600], [500, 600]], "to": 2000}]}"#;
 
 const WINDOW: &str = r#"family {"name": "Pane", "category": "window", "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 1200}], "types": {"T": {}}, "forms": [{"plane": "xz", "profile": [[-450, 0], [450, 0], [450, 1200], [-450, 1200]], "from": -40, "to": 40}]}"#;
 
 /// What the status bar says.
-fn status(h: &Harness<BimApp>) -> String {
+fn status(h: &Harness<TracerApp>) -> String {
     h.state().status.text.clone()
 }
 
@@ -22,7 +22,7 @@ fn near(a: [f64; 3], b: [f64; 3]) -> bool {
 
 /// Reference Line pressed: on the ribbon, or, in a window too narrow for it, from the Datum panel's list (Datum yields first,
 /// keeping Reference Plane in sight).
-fn reference_line(h: &mut Harness<BimApp>) {
+fn reference_line(h: &mut Harness<TracerApp>) {
     if h.query_by_label("Reference Line").is_none() {
         press(h, "Datum ▾");
     }
@@ -123,12 +123,12 @@ fn undo_takes_a_drawn_reference_line_away_and_redo_puts_it_back() {
 }
 
 /// The Datum panel in a wide window and, folded, in a narrow one with its list open, and a line just drawn in plan,
-/// selected, saved where `BIMCRAFT_REFERENCE_LINE_DUMP` says (only then).
+/// selected, saved where `TRACER_REFERENCE_LINE_DUMP` says (only then).
 #[test]
 fn family_reference_line_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_REFERENCE_LINE_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_REFERENCE_LINE_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
-    let save = |h: &mut Harness<BimApp>, name: &str| {
+    let save = |h: &mut Harness<TracerApp>, name: &str| {
         h.run();
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("fe11-{name}.png"))).unwrap();

@@ -4,8 +4,8 @@ English messages stay in Rust as lookup keys and fallback text. Translations bel
 
 | Domain | Template | Language catalogs | Used by |
 |---|---|---|---|
-| Interface | `translations/ui/bimcraft-ui.pot` | `pt.po`, `es.po`, `pl.po`, `cs.po`, `fr.po`, `de.po`, `nl.po`, `it.po`, `vi.po`, `zh.po`, `zh_TW.po` | `lang::t`, `lang::tf`, `lang::tc` |
-| Project | `translations/project/bimcraft-project.pot` | `pt.po`, `es.po`, `sv.po`, `cs.po`, `fr.po`, `de.po`, `nl.po`, `it.po`, `pl.po`, `vi.po` | `Language::word`, `Language::translated`, `Language::find` |
+| Interface | `translations/ui/tracer-ui.pot` | `pt.po`, `es.po`, `pl.po`, `cs.po`, `fr.po`, `de.po`, `nl.po`, `it.po`, `vi.po`, `zh.po`, `zh_TW.po` | `lang::t`, `lang::tf`, `lang::tc` |
+| Project | `translations/project/tracer-project.pot` | `pt.po`, `es.po`, `sv.po`, `cs.po`, `fr.po`, `de.po`, `nl.po`, `it.po`, `pl.po`, `vi.po` | `Language::word`, `Language::translated`, `Language::find` |
 
 Interface and project language remain independent. Settings and project files retain `en`, `pt`, `es`, `sv`, `cs`, `fr`,
 `de`, `nl`, `it`, `pl`, `vi` (Vietnamese), `zh` and `zh_TW` (Simplified and Traditional Chinese, interface only; the catalog's file name is the code); the project languages after `es` came with file format 11, German and Dutch with 12, Italian with 17 and Polish and Vietnamese with 18, whose steps have nothing to convert. Native language names and locale aliases remain language metadata in Rust. Chinese, either kind, still needs a system font, and the project's stroke lettering still cannot draw it. Diagnostics returned by the core,
@@ -40,7 +40,7 @@ The extractor recognizes literal arguments to these functions and the ribbon's b
 an enum, table, conditional or other indirect path must be marked where its English literal is defined:
 
 ```rust
-use bimcraft_i18n::{msg, ui_msg};
+use tracer_i18n::{msg, ui_msg};
 
 let prompt = msg!("Click the wall.");
 let category = msg!("category", "Wall");
@@ -70,7 +70,7 @@ an empty translation; the tool does not guess one. `check` is part of CI and acc
 
 ## Building and supported syntax
 
-Core and UI build scripts compile their own PO files into sorted static tables through `crates/i18n` (`bimcraft-i18n`).
+Core and UI build scripts compile their own PO files into sorted static tables through `crates/i18n` (`tracer-i18n`).
 Cargo tracks the catalog directories and recompiles after edits. Lookup uses binary search, with no runtime parsing,
 filesystem reads, process-wide locale changes, network access, gettext installation or native `libintl` requirement.
 Translation changes take effect after rebuilding; installed applications do not load external catalog overrides.

@@ -17,7 +17,7 @@
     "FECOERGS"
    ],
    "country": "BR",
-   "source": "Fecoergs REGD 035.01.06 (23/08/2024), item 7.2.2.1: the demand by floor area × the diversity factor by the number of units × 1.2, plus the condominium (item 7.2.1). Equivalents abroad multiply a dwelling's demand by a factor for the number of dwellings in the same way: Spain's ITC-BT-10 (in BIMCraft's codes), Germany's DIN 18015-1, France's NF C 14-100, the US NEC 220.84 and the UK's ADMD.",
+   "source": "Fecoergs REGD 035.01.06 (23/08/2024), item 7.2.2.1: the demand by floor area × the diversity factor by the number of units × 1.2, plus the condominium (item 7.2.1). Equivalents abroad multiply a dwelling's demand by a factor for the number of dwellings in the same way: Spain's ITC-BT-10 (in Tracer BIM's codes), Germany's DIN 18015-1, France's NF C 14-100, the US NEC 220.84 and the UK's ADMD.",
    "unit": "kVA",
    "min_dwellings": 2,
    "mean_of": "area",
@@ -3199,7 +3199,7 @@
   }
  },
  "sources": {
-  "building_demand": "Fecoergs REGD 035.01.06 (23/08/2024), item 7.2.2.1: the demand by floor area × the diversity factor by the number of units × 1.2, plus the condominium (item 7.2.1). Equivalents abroad multiply a dwelling's demand by a factor for the number of dwellings in the same way: Spain's ITC-BT-10 (in BIMCraft's codes), Germany's DIN 18015-1, France's NF C 14-100, the US NEC 220.84 and the UK's ADMD.",
+  "building_demand": "Fecoergs REGD 035.01.06 (23/08/2024), item 7.2.2.1: the demand by floor area × the diversity factor by the number of units × 1.2, plus the condominium (item 7.2.1). Equivalents abroad multiply a dwelling's demand by a factor for the number of dwellings in the same way: Spain's ITC-BT-10 (in Tracer BIM's codes), Germany's DIN 18015-1, France's NF C 14-100, the US NEC 220.84 and the UK's ADMD.",
   "entrance": "Fecoergs, Regulamento de Instalações Consumidoras – Fornecimento em Tensão Secundária (RIC BT), REGD 035.01.06, issued 10/05/2007, revision of 23/08/2024: Anexo J"
  }
 }

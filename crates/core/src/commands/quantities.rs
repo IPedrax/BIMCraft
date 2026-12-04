@@ -135,7 +135,7 @@ pub(super) fn quantities(s: &mut Session, p: &Value) -> R {
         }
     }
     let mut notes = vec![
-        "BIMCraft's own rules, not any program's: a beam is counted between the faces of its concrete columns and a structural floor \
+        "Tracer BIM's own rules, not any program's: a beam is counted between the faces of its concrete columns and a structural floor \
          over a side of it takes its thickness of forms and half the beam's width of concrete; a column stops at the floor over it; a \
          floor's forms are its soffit, net of what carries it, and its free edges (docs/areas/quantities.md)"
             .to_string(),

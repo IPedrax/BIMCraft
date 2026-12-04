@@ -74,7 +74,7 @@ fn agent(https_only: bool) -> Agent {
         .http_status_as_error(false)
         .timeout_connect(Some(Duration::from_secs(10)))
         .timeout_global(Some(WAIT))
-        .user_agent(format!("BIMCraft/{} (+https://github.com/IPedrax/BIMCraft)", env!("CARGO_PKG_VERSION")))
+        .user_agent(format!("Tracer BIM/{} (+https://github.com/IPedrax/BIMCraft)", env!("CARGO_PKG_VERSION")))
         .build()
         .into()
 }

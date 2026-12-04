@@ -5,8 +5,8 @@
 //! and the project's own zoom never touches the family's.
 use super::family_views::{editor, view};
 use super::*;
-use bimcraft_core::family::views::{Side, Which};
-use bimcraft_core::view3d::Camera;
+use tracer_core::family::views::{Side, Which};
+use tracer_core::view3d::Camera;
 
 /// A box from Ref. Level up to 600, 400 by 300.
 const FAMILY: &str = r#"family {"name": "Box", "category": "generic", "types": {"T": {}}, "forms": [{"profile": [[0, 0], [400, 0], [400, 300], [0, 300]], "from": 0, "to": 600}]}"#;
@@ -19,7 +19,7 @@ const B: [f64; 3] = [400.0, 300.0, 600.0];
 const VIEWS: [Option<Which>; 4] = [Some(Which::Plan), Some(Which::Ceiling), Some(Which::Elevation(Side::Front)), None];
 
 /// The project's four walls, one of them selected, and its family Box open in its document over them.
-fn open() -> Harness<'static, BimApp> {
+fn open() -> Harness<'static, TracerApp> {
     let mut h = app(&format!("{BOX}\n{FAMILY}"));
     h.set_size(vec2(1600.0, 1100.0));
     h.run();
@@ -31,7 +31,7 @@ fn open() -> Harness<'static, BimApp> {
 }
 
 /// Where the family's point `q` is on screen, in the view shown: a plan's or an elevation's drawing, or {3D}'s picture.
-fn on_screen(h: &Harness<BimApp>, q: [f64; 3]) -> Pos2 {
+fn on_screen(h: &Harness<TracerApp>, q: [f64; 3]) -> Pos2 {
     let ed = editor(h);
     match ed.views.shown {
         Some(_) => ed.views.screen_of(q).expect("a plan or an elevation drawn"),
@@ -40,12 +40,12 @@ fn on_screen(h: &Harness<BimApp>, q: [f64; 3]) -> Pos2 {
 }
 
 /// How the view shown is looked at: where [`A`] and [`B`] are on screen.
-fn look(h: &Harness<BimApp>) -> [Pos2; 2] {
+fn look(h: &Harness<TracerApp>) -> [Pos2; 2] {
     [on_screen(h, A), on_screen(h, B)]
 }
 
 /// The middle of the view, which Zoom Out keeps.
-fn middle(h: &Harness<BimApp>) -> Pos2 {
+fn middle(h: &Harness<TracerApp>) -> Pos2 {
     h.state().view_rect.center()
 }
 
@@ -68,7 +68,7 @@ struct Project {
     tool: Tool,
 }
 
-fn project(h: &Harness<BimApp>) -> Project {
+fn project(h: &Harness<TracerApp>) -> Project {
     let app = h.state();
     Project {
         plan: [app.screen(P2(0.0, 0.0)), app.screen(P2(8000.0, 6000.0))],
@@ -79,13 +79,13 @@ fn project(h: &Harness<BimApp>) -> Project {
 }
 
 /// A rectangle in the view, clear of its tabs, its ViewCube and its control bar, a little left of and above its middle.
-fn rectangle(h: &Harness<BimApp>) -> (Pos2, Pos2) {
+fn rectangle(h: &Harness<TracerApp>) -> (Pos2, Pos2) {
     let c = middle(h);
     (c + vec2(-160.0, -90.0), c + vec2(90.0, 50.0))
 }
 
 /// The view control bar's button `label` clicked, and the pointer taken off it, so its tip doesn't stay.
-fn bar(h: &mut Harness<BimApp>, label: &str) {
+fn bar(h: &mut Harness<TracerApp>, label: &str) {
     press(h, label);
     h.hover_at(pos2(2.0, 2.0));
     h.run();
@@ -97,14 +97,14 @@ const OUT: &str = "Zoom Out (2x)";
 const PREVIOUS: &str = "Previous Pan/Zoom";
 
 /// Zoom In Region, dragged from `a` to `b`.
-fn region(h: &mut Harness<BimApp>, a: Pos2, b: Pos2) {
+fn region(h: &mut Harness<TracerApp>, a: Pos2, b: Pos2) {
     bar(h, REGION);
     drag_screen(h, a, b, PointerButton::Primary);
     h.run();
 }
 
 /// The wheel turned over the view's middle: no step of Previous Pan/Zoom.
-fn wheel(h: &mut Harness<BimApp>) {
+fn wheel(h: &mut Harness<TracerApp>) {
     h.hover_at(middle(h) + vec2(40.0, 30.0));
     h.event(Event::MouseWheel {
         unit: MouseWheelUnit::Point,
@@ -115,12 +115,12 @@ fn wheel(h: &mut Harness<BimApp>) {
     h.run();
 }
 
-fn editor_mut<'a>(h: &'a mut Harness<'_, BimApp>) -> &'a mut crate::editor::FamilyEditor {
+fn editor_mut<'a>(h: &'a mut Harness<'_, TracerApp>) -> &'a mut crate::editor::FamilyEditor {
     h.state_mut().active_family_mut().expect("a family open")
 }
 
 /// Frames for {3D} to fit itself on its worker.
-fn settle(h: &mut Harness<BimApp>) {
+fn settle(h: &mut Harness<TracerApp>) {
     for _ in 0..20 {
         h.run();
         std::thread::sleep(std::time::Duration::from_millis(10));
@@ -281,7 +281,7 @@ fn the_view_control_bar_has_them_beside_zoom_to_fit() {
 fn an_adaptive_familys_modelling_view_zooms_too() {
     let (mut h, ..) = super::family_temporary_hide::adaptive();
     h.run();
-    let cam = |h: &Harness<BimApp>| editor(h).modeller.camera.expect("the modelling view drawn");
+    let cam = |h: &Harness<TracerApp>| editor(h).modeller.camera.expect("the modelling view drawn");
     let before = cam(&h);
     bar(&mut h, OUT);
     let out = cam(&h);
@@ -346,7 +346,7 @@ fn a_family_zoom_never_touches_the_projects_views_nor_the_projects_zoom_the_fami
 /// What the status bar says while Zoom In Region is armed.
 const PROMPT: &str = "Zoom In Region: drag a rectangle over the view to fit it. Esc cancels.";
 
-fn prompted(h: &Harness<BimApp>) -> bool {
+fn prompted(h: &Harness<TracerApp>) -> bool {
     h.query_all_by_label_contains(PROMPT).next().is_some()
 }
 
@@ -588,12 +588,12 @@ fn the_region_given_up_mid_drag_of_the_middle_button_lets_the_hand_go() {
 }
 
 /// The view control bar with the new buttons, light and dark, and a region being dragged in the plan and once it is fitted,
-/// saved where `BIMCRAFT_FE3_DUMP` says (only then).
+/// saved where `TRACER_FE3_DUMP` says (only then).
 #[test]
 fn family_zoom_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_FE3_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_FE3_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
-    let save = |h: &mut Harness<BimApp>, name: &str| {
+    let save = |h: &mut Harness<TracerApp>, name: &str| {
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("fe3u-{name}.png"))).unwrap();
     };
     for (shade, theme) in [("light", egui::ThemePreference::Light), ("dark", egui::ThemePreference::Dark)] {
@@ -627,11 +627,11 @@ fn family_zoom_screenshots() {
 }
 
 /// The view control bar's zoom icons beside Zoom In, Zoom Out and Undo, at 18 points as the bar paints them, once at one pixel a
-/// point and once at four, saved where `BIMCRAFT_FE3_DUMP` says (only then).
+/// point and once at four, saved where `TRACER_FE3_DUMP` says (only then).
 #[test]
 fn zoom_icons_screenshot() {
     use crate::icons::Icon;
-    let Ok(folder) = std::env::var("BIMCRAFT_FE3_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_FE3_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     let icons = [Icon::Fit, Icon::ZoomRegion, Icon::ZoomOut, Icon::ZoomPrevious, Icon::ZoomIn, Icon::Undo];
     for ppp in [1.0, 4.0] {
@@ -648,13 +648,13 @@ fn zoom_icons_screenshot() {
 }
 
 /// Rendered as the window shows it (egui's renderer, on a real adapter, as `family_views::gpu` does): {3D}'s pixels show the box
-/// smaller after Zoom Out (2x) and larger after a region round it, saved where `BIMCRAFT_FE3_DUMP` says. Without an adapter,
+/// smaller after Zoom Out (2x) and larger after a region round it, saved where `TRACER_FE3_DUMP` says. Without an adapter,
 /// nothing.
 mod gpu {
     use super::*;
 
     /// The family's {3D}, the pointer out of the way; none where nothing renders.
-    fn rendered() -> Option<Harness<'static, BimApp>> {
+    fn rendered() -> Option<Harness<'static, TracerApp>> {
         let mut h = open();
         view(&mut h, None);
         h.hover_at(pos2(2.0, 2.0));
@@ -664,7 +664,7 @@ mod gpu {
     }
 
     /// The picture of the view shown, and how many of its pixels are not the background's: the box's.
-    fn boxed(h: &mut Harness<BimApp>) -> (image::RgbaImage, usize) {
+    fn boxed(h: &mut Harness<TracerApp>) -> (image::RgbaImage, usize) {
         let picture = h.render().unwrap();
         let pane = h.state().view_rect.shrink2(vec2(60.0, 70.0));
         let ppp = h.ctx.pixels_per_point();
@@ -685,7 +685,7 @@ mod gpu {
     #[test]
     fn zoom_out_and_a_region_change_the_box_in_the_3d_picture() {
         let Some(mut h) = rendered() else { return };
-        let folder = std::env::var("BIMCRAFT_FE3_DUMP").ok();
+        let folder = std::env::var("TRACER_FE3_DUMP").ok();
         let save = |name: &str, picture: &image::RgbaImage| {
             if let Some(folder) = &folder {
                 std::fs::create_dir_all(folder).unwrap();

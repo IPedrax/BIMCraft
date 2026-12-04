@@ -8,12 +8,12 @@ use super::*;
 const SHELF: &str = r#"family {"name": "Shelf", "category": "furniture", "parameters": [{"name": "Depth", "value": 300}, {"name": "Spare", "value": 7}], "types": {"T": {}}, "forms": [{"profile": [[0, 0], [600, 0], [600, "Depth"], [0, "Depth"]], "to": 20}]}"#;
 
 /// The family document's Manage tab shown (the project's ribbon names a tab Manage too).
-fn manage(h: &mut Harness<BimApp>) {
+fn manage(h: &mut Harness<TracerApp>) {
     h.state_mut().active_family_mut().unwrap().doc_tab = crate::editor::DocTab::Manage;
     h.run();
 }
 
-fn ctrl_z(h: &mut Harness<BimApp>) {
+fn ctrl_z(h: &mut Harness<TracerApp>) {
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run();
 }
@@ -57,12 +57,12 @@ fn project_units_from_a_family_says_it_changes_the_project() {
     press(&mut h, "Project Units");
     assert!(h.query_by_label_contains("changes the project's units now").is_some(), "the list says so");
     press(&mut h, "Metres");
-    assert_eq!(h.state().session.model.units, bimcraft_core::units::Units::Metres, "the project's units");
+    assert_eq!(h.state().session.model.units, tracer_core::units::Units::Metres, "the project's units");
     ctrl_z(&mut h);
-    assert_eq!(h.state().session.model.units, bimcraft_core::units::Units::Metres, "the family's Undo leaves them");
+    assert_eq!(h.state().session.model.units, tracer_core::units::Units::Metres, "the family's Undo leaves them");
     press(&mut h, "Level 1");
     ctrl_z(&mut h);
-    assert_ne!(h.state().session.model.units, bimcraft_core::units::Units::Metres, "the project's Undo takes them back");
+    assert_ne!(h.state().session.model.units, tracer_core::units::Units::Metres, "the project's Undo takes them back");
 }
 
 #[test]
@@ -108,12 +108,12 @@ fn find_lists_the_manage_commands_and_opens_them() {
 }
 
 /// The family's Manage tab, Object Styles and Materials opened from it with their notes, Project Units' list, and Purge
-/// Unused offering Spare, saved where `BIMCRAFT_FAMILY_MANAGE_DUMP` says (only then).
+/// Unused offering Spare, saved where `TRACER_FAMILY_MANAGE_DUMP` says (only then).
 #[test]
 fn family_manage_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_FAMILY_MANAGE_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_FAMILY_MANAGE_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
-    let save = |h: &mut Harness<BimApp>, name: &str| {
+    let save = |h: &mut Harness<TracerApp>, name: &str| {
         h.run();
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("fe19-{name}.png"))).unwrap();

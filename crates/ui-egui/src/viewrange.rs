@@ -5,13 +5,13 @@
 //! plan (Associated Level, the level above or below), or Unlimited. OK and Apply run `modify` on the plans; the core keeps the
 //! planes in order and says which is out of place against which.
 
-use bimcraft_core::model::{Element, Guid, Id, Model};
-use bimcraft_core::view_range::{Base, Plane, ViewRange};
-use bimcraft_i18n::msg;
 use egui::{Align, Button, ComboBox, Context, Id as UiId, Layout, RichText, TextEdit, TextureHandle, Ui, vec2};
 use serde_json::{Value, json};
+use tracer_core::model::{Element, Guid, Id, Model};
+use tracer_core::view_range::{Base, Plane, ViewRange};
+use tracer_i18n::msg;
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
@@ -189,7 +189,7 @@ fn label(p: Plane) -> &'static str {
 
 /// The picture, as a texture.
 fn load_picture(ctx: &Context) -> TextureHandle {
-    let image = bimcraft_core::texture::Picture::import("view-range", PICTURE)
+    let image = tracer_core::texture::Picture::import("view-range", PICTURE)
         .map(|p| {
             let (w, h) = p.size();
             egui::ColorImage::from_rgba_unmultiplied([w, h], &p.rgba(w as u32, h as u32))
@@ -208,7 +208,7 @@ pub(crate) struct RangeDialog {
     pub(crate) error: Option<String>,
 }
 
-impl BimApp {
+impl TracerApp {
     /// View Range for the plans `views` (a level's own plan or a plan view; a dependent view, its parent's): one, its planes from
     /// levels by name; several, from each one's own level, as the first has them.
     pub(crate) fn open_view_ranges(&mut self, views: &[Id]) {
@@ -224,11 +224,11 @@ impl BimApp {
                 Some(Element::PlanView(p)) => p.graphics.template.clone(),
                 _ => None,
             })
-            .find(|n| m.view_templates.get(n).is_some_and(|t| t.controls.contains(&bimcraft_core::graphics::Group::Range)));
+            .find(|n| m.view_templates.get(n).is_some_and(|t| t.controls.contains(&tracer_core::graphics::Group::Range)));
         let level = m.plan_level(first).map(|l| m.guid(l)).unwrap_or_default();
         let form = match plans.len() {
             1 => RangeForm::new(m, &m.view_range_of(first), Mode::Plan(level)),
-            _ => RangeForm::new(m, &bimcraft_core::view_range::relative(m, level, &m.view_range_of(first)), Mode::Relative),
+            _ => RangeForm::new(m, &tracer_core::view_range::relative(m, level, &m.view_range_of(first)), Mode::Relative),
         };
         self.view_range_dialog = Some(RangeDialog { views: plans, form, template, error: None });
     }

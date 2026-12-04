@@ -8,8 +8,8 @@ use super::family_selection::command;
 use super::family_views::{click_family, editor, open, view};
 use super::*;
 use crate::editor::select_box::Picked;
-use bimcraft_core::family::views::{Side, Which};
-use bimcraft_core::ids::Guid;
+use tracer_core::family::views::{Side, Which};
+use tracer_core::ids::Guid;
 
 /// Two boxes on Ref. Level, west (A) and east (B) of the Center (Left/Right) plane, both behind Center (Front/Back); a plane of
 /// its own, Edge, further west; a reference line north of them; a symbolic line in front; and a dimension in plan from Edge to
@@ -34,14 +34,14 @@ pub(super) fn g(s: &str) -> Guid {
 }
 
 /// The family's document open on its floor plan.
-pub(super) fn plan() -> Harness<'static, BimApp> {
+pub(super) fn plan() -> Harness<'static, TracerApp> {
     let (mut h, _) = open(BOXES, "Boxes");
     view(&mut h, Some(Which::Plan));
     h
 }
 
 /// What is selected, in order.
-pub(super) fn selected(h: &Harness<BimApp>) -> Vec<Picked> {
+pub(super) fn selected(h: &Harness<TracerApp>) -> Vec<Picked> {
     let mut v = editor(h).selection.items().to_vec();
     v.sort();
     v
@@ -53,7 +53,7 @@ pub(super) fn set(mut v: Vec<Picked>) -> Vec<Picked> {
 }
 
 /// A primary drag on screen from family point `a` to `b` of the view shown, in steps as a hand makes it, `mods` held.
-fn drag_family(h: &mut Harness<BimApp>, a: [f64; 3], b: [f64; 3], mods: Modifiers, button: PointerButton) {
+fn drag_family(h: &mut Harness<TracerApp>, a: [f64; 3], b: [f64; 3], mods: Modifiers, button: PointerButton) {
     let (a, b) = (editor(h).views.screen_of(a).expect("a view shown"), editor(h).views.screen_of(b).expect("a view shown"));
     h.event(Event::ModifiersChanged(mods));
     h.hover_at(a);
@@ -70,12 +70,12 @@ fn drag_family(h: &mut Harness<BimApp>, a: [f64; 3], b: [f64; 3], mods: Modifier
     h.run();
 }
 
-pub(super) fn boxed(h: &mut Harness<BimApp>, a: [f64; 3], b: [f64; 3], mods: Modifiers) {
+pub(super) fn boxed(h: &mut Harness<TracerApp>, a: [f64; 3], b: [f64; 3], mods: Modifiers) {
     drag_family(h, a, b, mods, PointerButton::Primary);
 }
 
 /// A click at family point `p` of the view shown, `mods` held.
-pub(super) fn click_with_mods(h: &mut Harness<BimApp>, p: [f64; 3], mods: Modifiers) {
+pub(super) fn click_with_mods(h: &mut Harness<TracerApp>, p: [f64; 3], mods: Modifiers) {
     let pos = editor(h).views.screen_of(p).expect("a view shown");
     h.hover_at(pos);
     h.run();
@@ -140,7 +140,7 @@ fn ctrl_adds_to_the_selection_shift_takes_away_and_a_box_or_a_click_alone_replac
 fn several_selected_show_their_count_and_go_with_one_delete_that_one_undo_brings_back() {
     let mut h = plan();
     let project = h.state().session.model.to_json().unwrap();
-    let pick_four = |h: &mut Harness<BimApp>| {
+    let pick_four = |h: &mut Harness<TracerApp>| {
         boxed(h, [400.0, 700.0, 0.0], [1000.0, 100.0, 0.0], Modifiers::NONE);
         boxed(h, [-400.0, 500.0, 0.0], [-1400.0, 300.0, 0.0], Modifiers::COMMAND);
         boxed(h, [-200.0, -600.0, 0.0], [200.0, -800.0, 0.0], Modifiers::COMMAND);
@@ -151,7 +151,7 @@ fn several_selected_show_their_count_and_go_with_one_delete_that_one_undo_brings
     assert!(h.query_by_label("Extrusion End").is_none() && h.query_by_label("Family name").is_none(), "and none of their rows");
     assert!(h.query_all_by_label("Modify | Multi-Select").count() > 0, "the contextual tab");
     // Each drawn in the selection's colour, as one alone is: both boxes' outlines.
-    let lit = |h: &Harness<BimApp>, p: [f64; 3]| {
+    let lit = |h: &Harness<TracerApp>, p: [f64; 3]| {
         let at = editor(h).views.screen_of(p).unwrap();
         painted_lines(h).iter().any(|(a, b, c)| *c == crate::editor::views::PICKED && near_segment(at, *a, *b) < 2.0)
     };
@@ -180,16 +180,16 @@ fn several_selected_show_their_count_and_go_with_one_delete_that_one_undo_brings
     // Delete, as Find runs it, deletes them as the Delete key does, a datum among them staying.
     pick_four(&mut h);
     click_with_mods(&mut h, [0.0, -300.0, 0.0], Modifiers::COMMAND);
-    assert!(selected(&h).contains(&Picked::Plane(bimcraft_core::family::CENTER_LEFT_RIGHT)));
+    assert!(selected(&h).contains(&Picked::Plane(tracer_core::family::CENTER_LEFT_RIGHT)));
     command(&mut h, "Delete");
     let f = editor(&h).draft_family().unwrap();
     assert!(f.forms.is_empty() && f.symbols.is_empty());
-    assert!(f.planes.iter().any(|p| p.guid == bimcraft_core::family::CENTER_LEFT_RIGHT), "the datum stays");
-    assert_eq!(selected(&h), vec![Picked::Plane(bimcraft_core::family::CENTER_LEFT_RIGHT)], "and stays selected");
+    assert!(f.planes.iter().any(|p| p.guid == tracer_core::family::CENTER_LEFT_RIGHT), "the datum stays");
+    assert_eq!(selected(&h), vec![Picked::Plane(tracer_core::family::CENTER_LEFT_RIGHT)], "and stays selected");
     assert_eq!(h.state().session.model.to_json().unwrap(), project, "nothing of it reaches the project");
 }
 
-/// Delete, as Find runs it (`BimApp::family_find_action`), with several selected: all of them go as one step, as the Delete
+/// Delete, as Find runs it (`TracerApp::family_find_action`), with several selected: all of them go as one step, as the Delete
 /// key takes them, and one Ctrl+Z brings them all back.
 #[test]
 fn delete_with_several_selected_takes_them_all_away_and_one_undo_brings_them_all_back() {
@@ -346,7 +346,7 @@ fn what_went_while_another_tab_was_in_front_goes_from_the_selection() {
 }
 
 /// Every line segment the last frame painted, with its colour.
-fn painted_lines(h: &Harness<BimApp>) -> Vec<(Pos2, Pos2, egui::Color32)> {
+fn painted_lines(h: &Harness<TracerApp>) -> Vec<(Pos2, Pos2, egui::Color32)> {
     fn walk(s: &egui::Shape, out: &mut Vec<(Pos2, Pos2, egui::Color32)>) {
         match s {
             egui::Shape::LineSegment { points, stroke } => out.push((points[0], points[1], stroke.color)),
@@ -378,11 +378,11 @@ fn near_segment(p: Pos2, a: Pos2, b: Pos2) -> f32 {
     (a + ab * t).distance(p)
 }
 
-/// Looking at the result: with `BIMCRAFT_FAMILY_BOX_DUMP` naming a folder, the family's plan while a window and a crossing
+/// Looking at the result: with `TRACER_FAMILY_BOX_DUMP` naming a folder, the family's plan while a window and a crossing
 /// box are dragged, and what each took once let go, light and dark.
 #[test]
 fn box_selection_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_FAMILY_BOX_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_FAMILY_BOX_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for (name, dark) in [("light", false), ("dark", true)] {
         let mut h = app(BOXES);
@@ -391,7 +391,7 @@ fn box_selection_screenshots() {
         h.state_mut().edit_family("Boxes");
         h.run();
         view(&mut h, Some(Which::Plan));
-        let save = |h: &mut Harness<BimApp>, what: &str| {
+        let save = |h: &mut Harness<TracerApp>, what: &str| {
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("box-{what}-{name}.png"))).unwrap();
         };
         for (what, a, b) in

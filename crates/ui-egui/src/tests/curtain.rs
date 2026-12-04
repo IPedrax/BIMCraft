@@ -1,10 +1,10 @@
 //! Curtain walls in the desktop: the tool, Fixed Grid drawing, the message about a malformed last segment, and Edit Pattern.
 
 use super::*;
-use bimcraft_core::model::Wall;
+use tracer_core::model::Wall;
 
 /// The walls, as the model has them.
-fn walls(h: &Harness<BimApp>) -> Vec<(Id, Wall)> {
+fn walls(h: &Harness<TracerApp>) -> Vec<(Id, Wall)> {
     let m = &h.state().session.model;
     m.elements.iter().filter_map(|(id, e)| if let Element::Wall(w) = e { Some((*id, w.clone())) } else { None }).collect()
 }
@@ -13,7 +13,7 @@ const FIXED: &str =
     r#"type {"category":"wall","name":"Fixed CW","curtain":{"columns":{"segments":[1000],"fit":"fixed"},"rows":{"segments":[3000]}}}"#;
 const LOOSE: &str = r#"type {"category":"wall","name":"Loose CW","curtain":{"columns":{"segments":[1000]},"rows":{"segments":[3000]}}}"#;
 
-fn draw_wall(h: &mut Harness<BimApp>, name: &str, from: P2, to: P2) {
+fn draw_wall(h: &mut Harness<TracerApp>, name: &str, from: P2, to: P2) {
     h.state_mut().types.insert("wall", name.to_string());
     tool(h, "Wall");
     h.state_mut().types.insert("wall", name.to_string());
@@ -34,7 +34,7 @@ fn the_curtain_wall_tool_draws_a_wall_of_a_curtain_type_on_its_face() {
     let w = walls(&h);
     assert_eq!(w.len(), 1, "{}", h.state().status.text);
     assert_eq!(w[0].1.type_name, "Curtain Wall");
-    assert_eq!(w[0].1.location, bimcraft_core::model::Location::ExteriorFinish);
+    assert_eq!(w[0].1.location, tracer_core::model::Location::ExteriorFinish);
     // Back to the plain tool, a plain wall.
     key(&mut h, Key::Escape);
     tool(&mut h, "Wall");
@@ -67,7 +67,7 @@ fn a_fixed_grid_snaps_the_length_drawn_and_a_chain_goes_on_from_there() {
 fn a_malformed_last_segment_asks_and_removing_the_grid_keeps_the_length() {
     let mut h = app(LOOSE);
     draw_wall(&mut h, "Loose CW", P2(0.0, 0.0), P2(3100.0, 0.0));
-    let message = bimcraft_core::curtain::MALFORMED;
+    let message = tracer_core::curtain::MALFORMED;
     assert!(h.query_by_label(message).is_some(), "{}", h.state().status.text);
     press(&mut h, "Remove last interior grid");
     assert!(h.query_by_label(message).is_none());
@@ -75,14 +75,14 @@ fn a_malformed_last_segment_asks_and_removing_the_grid_keeps_the_length() {
     let (_, w) = walls(&h).remove(0);
     assert!(w.curtain.as_ref().is_some_and(|c| c.absorb_columns));
     assert_eq!(w.end, P2(3100.0, 0.0), "the wall keeps its length");
-    assert!(bimcraft_core::curtain::malformed_walls(&h.state().session.model).is_empty());
+    assert!(tracer_core::curtain::malformed_walls(&h.state().session.model).is_empty());
 }
 
 #[test]
 fn i_will_fix_it_myself_leaves_the_wall_and_doesnt_ask_again_for_it() {
     let mut h = app(LOOSE);
     draw_wall(&mut h, "Loose CW", P2(0.0, 0.0), P2(3100.0, 0.0));
-    let message = bimcraft_core::curtain::MALFORMED;
+    let message = tracer_core::curtain::MALFORMED;
     press(&mut h, "I will fix it myself");
     assert!(h.query_by_label(message).is_none());
     assert_eq!(walls(&h)[0].1.curtain, None);
@@ -99,9 +99,9 @@ fn i_will_fix_it_myself_leaves_the_wall_and_doesnt_ask_again_for_it() {
 #[test]
 fn a_wall_that_fits_asks_nothing_and_opening_a_file_doesnt_ask() {
     let mut h = app(&format!("{LOOSE}\nwall {{\"points\": [[0, 0], [3100, 0]], \"type\": \"Loose CW\", \"height\": 3000}}"));
-    assert!(h.query_by_label(bimcraft_core::curtain::MALFORMED).is_none(), "already so when it opened");
+    assert!(h.query_by_label(tracer_core::curtain::MALFORMED).is_none(), "already so when it opened");
     draw_wall(&mut h, "Loose CW", P2(0.0, 2000.0), P2(3000.0, 2000.0));
-    assert!(h.query_by_label(bimcraft_core::curtain::MALFORMED).is_none());
+    assert!(h.query_by_label(tracer_core::curtain::MALFORMED).is_none());
 }
 
 #[test]
@@ -127,9 +127,9 @@ fn edit_pattern_adds_segments_and_sets_each_panel_and_mullion() {
     assert_eq!(l.panels[0][1].as_deref(), Some("Spandrel"));
     assert_eq!(l.vertical[0][1], None);
     assert!(l.vertical[0][0].is_some());
-    assert_eq!(l.horizontal[0][0].as_ref().unwrap().join, bimcraft_core::curtain::Join::Mitre);
-    assert_eq!(l.columns.fit, bimcraft_core::curtain::Fit::Fixed);
-    assert_eq!(l.columns.justify, bimcraft_core::curtain::Justify::Centre);
+    assert_eq!(l.horizontal[0][0].as_ref().unwrap().join, tracer_core::curtain::Join::Mitre);
+    assert_eq!(l.columns.fit, tracer_core::curtain::Fit::Fixed);
+    assert_eq!(l.columns.justify, tracer_core::curtain::Justify::Centre);
     assert!(h.state().curtain_editor.is_none());
 }
 
@@ -142,7 +142,7 @@ fn edit_pattern_fits_evenly_and_anchors_rows_to_levels() {
     pick(&mut h, egui::accesskit::Role::CheckBox, "Restart pattern at levels crossing");
     press(&mut h, "OK");
     let l = h.state().session.model.types.wall["Loose CW"].curtain.clone().unwrap();
-    assert_eq!(l.columns.fit, bimcraft_core::curtain::Fit::Evenly);
+    assert_eq!(l.columns.fit, tracer_core::curtain::Fit::Evenly);
     assert!(l.anchor_rows);
 }
 
@@ -194,7 +194,7 @@ fn the_browser_edits_a_panel_and_a_mullions_type() {
 fn a_curtain_wall_shows_no_wall_layers_a_plain_one_does_in_both_profiles() {
     for rev in [false, true] {
         let script = "wall {\"points\":[[0,0],[6000,0]],\"type\":\"Curtain Wall\"}\nwall {\"points\":[[0,3000],[6000,3000]]}";
-        let mut h = if rev { app(script) } else { bimcraft(script) };
+        let mut h = if rev { app(script) } else { tracer(script) };
         let w = walls(&h);
         let (curtain, plain) =
             (w.iter().find(|x| x.1.type_name == "Curtain Wall").unwrap().0, w.iter().find(|x| x.1.type_name != "Curtain Wall").unwrap().0);
@@ -212,7 +212,7 @@ fn a_curtain_wall_shows_no_wall_layers_a_plain_one_does_in_both_profiles() {
 const TALL: &str = r#"type {"category":"wall","name":"Tall","curtain":{"columns":{"segments":[2000]},"rows":{"segments":[3000]}}}
 wall {"points":[[0,0],[4000,0]],"type":"Tall","height":6000}"#;
 
-fn tall_wall(h: &Harness<BimApp>) -> Id {
+fn tall_wall(h: &Harness<TracerApp>) -> Id {
     walls(h).iter().find(|w| w.1.type_name == "Tall").map(|w| w.0).unwrap()
 }
 
@@ -224,17 +224,17 @@ fn a_curtain_walls_layout_is_worked_out_once_for_each_model() {
     let m = h.state().session.model.clone();
     let first = laid.of(&m, id);
     assert!(std::sync::Arc::ptr_eq(&first, &laid.of(&m, id)), "the same model: kept");
-    assert_eq!(*first, bimcraft_core::curtain::layout(&m, m.wall(id).unwrap()));
+    assert_eq!(*first, tracer_core::curtain::layout(&m, m.wall(id).unwrap()));
     h.state_mut().run("curtain_grid", serde_json::json!({"wall": id, "way": "vertical", "at": 1500}));
     let m = h.state().session.model.clone();
     let now = laid.of(&m, id);
-    assert_eq!(*now, bimcraft_core::curtain::layout(&m, m.wall(id).unwrap()), "a new model: worked out again");
+    assert_eq!(*now, tracer_core::curtain::layout(&m, m.wall(id).unwrap()), "a new model: worked out again");
     assert_ne!(*now, *first);
-    assert_eq!(*laid.of(&m, 0), bimcraft_core::curtain::Layout::default(), "no such wall, no layout");
+    assert_eq!(*laid.of(&m, 0), tracer_core::curtain::Layout::default(), "no such wall, no layout");
 }
 
 /// The wall selected, the cursor on it at `along`, and Tab pressed `times` times.
-fn tab_to(h: &mut Harness<BimApp>, along: f64, times: usize) {
+fn tab_to(h: &mut Harness<TracerApp>, along: f64, times: usize) {
     let id = tall_wall(h);
     h.state_mut().selection = vec![id];
     let at = h.state().screen(P2(along, 0.0));
@@ -247,7 +247,7 @@ fn tab_to(h: &mut Harness<BimApp>, along: f64, times: usize) {
 
 #[test]
 fn tab_goes_from_a_selected_curtain_wall_to_the_parts_under_the_cursor_and_back() {
-    use bimcraft_core::curtain::Address::{Cell, Vertical};
+    use tracer_core::curtain::Address::{Cell, Vertical};
     let mut h = app(TALL);
     let id = tall_wall(&h);
     tab_to(&mut h, 1000.0, 1);
@@ -270,7 +270,7 @@ fn tab_goes_from_a_selected_curtain_wall_to_the_parts_under_the_cursor_and_back(
 
 #[test]
 fn cg_as_and_pw_are_curtain_grid_add_remove_segments_and_replace_panel_with_wall() {
-    use bimcraft_core::curtain::GridWay;
+    use tracer_core::curtain::GridWay;
     let mut h = app(TALL);
     shortcut(&mut h, "CG");
     assert_eq!(h.state().tool, crate::Tool::Modify, "with no curtain wall selected, nothing");
@@ -302,21 +302,18 @@ fn properties_replaces_the_picked_panel_with_a_wall_that_takes_a_door() {
     let m = &h.state().session.model;
     let host = m.wall(id).unwrap();
     assert!(
-        !bimcraft_core::curtain::layout(m, host)
-            .parts
-            .iter()
-            .any(|p| p.address == bimcraft_core::curtain::Address::Cell { column: 0, row: 0 })
+        !tracer_core::curtain::layout(m, host).parts.iter().any(|p| p.address == tracer_core::curtain::Address::Cell { column: 0, row: 0 })
     );
 }
 
 #[test]
 fn delete_takes_only_the_picked_part_and_reset_brings_it_back() {
-    use bimcraft_core::curtain::{self, Address::Cell};
+    use tracer_core::curtain::{self, Address::Cell};
     let mut h = app(TALL);
     let id = tall_wall(&h);
     tab_to(&mut h, 1000.0, 1);
     key(&mut h, Key::Delete);
-    let panel = |h: &Harness<BimApp>| {
+    let panel = |h: &Harness<TracerApp>| {
         let m = &h.state().session.model;
         m.wall(id).is_some_and(|w| curtain::layout(m, w).parts.iter().any(|p| p.address == Cell { column: 0, row: 0 }))
     };
@@ -342,7 +339,7 @@ fn nothing_of_a_part_shows_for_a_plain_wall_and_tab_still_cycles() {
 
 #[test]
 fn tab_in_3d_reaches_a_part_above_the_plans_cut_plane() {
-    use bimcraft_core::curtain::{self, Address::Cell};
+    use tracer_core::curtain::{self, Address::Cell};
     let mut h = app(TALL);
     let id = tall_wall(&h);
     browse(&mut h, "{3D}");
@@ -352,7 +349,7 @@ fn tab_in_3d_reaches_a_part_above_the_plans_cut_plane() {
     let (m, w) = (&h.state().session.model, walls(&h).into_iter().find(|x| x.0 == id).unwrap().1);
     let plane = curtain::grid_plane(m, &w);
     let at = {
-        let q = bimcraft_core::walls::Axis::of(&w).at(1000.0, plane);
+        let q = tracer_core::walls::Axis::of(&w).at(1000.0, plane);
         h.state().screen3([q.0, q.1, 4500.0])
     };
     h.hover_at(at);
@@ -374,11 +371,11 @@ fn the_pattern_s_preview_says_what_to_do_in_it() {
 
 #[test]
 fn visibility_graphics_lists_panels_and_mullions_under_walls_and_tab_skips_what_a_view_hides() {
-    use bimcraft_core::curtain::Address::Cell;
+    use tracer_core::curtain::Address::Cell;
     let mut h = app(TALL);
     let id = tall_wall(&h);
     let level = h.state().session.model.levels()[0].0;
-    let hidden = |h: &Harness<BimApp>, c: &str| bimcraft_core::graphics::graphics_of(&h.state().session.model, level).unwrap().hides(c);
+    let hidden = |h: &Harness<TracerApp>, c: &str| tracer_core::graphics::graphics_of(&h.state().session.model, level).unwrap().hides(c);
     assert!(!hidden(&h, "mullion"));
     h.state_mut().session.execute("graphics", &serde_json::json!({"view": level, "categories": {"mullion": {"hidden": true}}})).unwrap();
     assert!(hidden(&h, "mullion") && !hidden(&h, "curtainpanel"));
@@ -386,20 +383,20 @@ fn visibility_graphics_lists_panels_and_mullions_under_walls_and_tab_skips_what_
     // Beside a grid line, where the mullion would come first, Tab goes to the panel.
     h.state_mut().selection = vec![id];
     let w = walls(&h).into_iter().find(|x| x.0 == id).unwrap().1;
-    let plane = bimcraft_core::curtain::grid_plane(&h.state().session.model, &w);
-    let at = h.state().screen(bimcraft_core::walls::Axis::of(&w).at(1960.0, plane));
+    let plane = tracer_core::curtain::grid_plane(&h.state().session.model, &w);
+    let at = h.state().screen(tracer_core::walls::Axis::of(&w).at(1960.0, plane));
     h.hover_at(at);
     h.run();
     // The mullion is hidden: its grid, which is no part to hide, and the panel.
     key(&mut h, Key::Tab);
-    assert_eq!(h.state().curtain_part, Some((id, bimcraft_core::curtain::Address::VerticalGrid { column: 1, row: 0 })));
+    assert_eq!(h.state().curtain_part, Some((id, tracer_core::curtain::Address::VerticalGrid { column: 1, row: 0 })));
     key(&mut h, Key::Tab);
     assert_eq!(h.state().curtain_part, Some((id, Cell { column: 0, row: 0 })));
 }
 
 #[test]
 fn tab_in_a_section_reaches_a_part_of_the_wall_it_looks_at() {
-    use bimcraft_core::curtain::Address::Cell;
+    use tracer_core::curtain::Address::Cell;
     let script = format!("{TALL}\nsection {{\"start\": [-1000, -3000], \"end\": [9000, -3000]}}");
     let mut h = app(&script);
     let id = tall_wall(&h);
@@ -412,10 +409,10 @@ fn tab_in_a_section_reaches_a_part_of_the_wall_it_looks_at() {
     h.state_mut().selection = vec![id];
     h.run();
     let (m, w) = (&h.state().session.model, walls(&h).into_iter().find(|x| x.0 == id).unwrap().1);
-    let plane = bimcraft_core::curtain::grid_plane(m, &w);
-    let q = bimcraft_core::walls::Axis::of(&w).at(1000.0, plane);
+    let plane = tracer_core::curtain::grid_plane(m, &w);
+    let q = tracer_core::walls::Axis::of(&w).at(1000.0, plane);
     let shown = h.state().canvas.view(view).unwrap();
-    let (cam, _) = bimcraft_core::render::section_camera(m, view, shown).unwrap();
+    let (cam, _) = tracer_core::render::section_camera(m, view, shown).unwrap();
     let (x, y, _) = cam.project([q.0, q.1, 4500.0]);
     let at = h.state().canvas.rect.min + egui::vec2(x as f32, y as f32);
     h.hover_at(at);
@@ -427,14 +424,14 @@ fn tab_in_a_section_reaches_a_part_of_the_wall_it_looks_at() {
 
 // ---------- grids by hand, and parts by Tab ----------
 
-fn manual_lines(h: &Harness<BimApp>, id: Id) -> Vec<f64> {
+fn manual_lines(h: &Harness<TracerApp>, id: Id) -> Vec<f64> {
     let m = &h.state().session.model;
     let w = m.wall(id).unwrap();
-    bimcraft_core::curtain::layout(m, w).columns.iter().filter(|c| c.manual).map(|c| c.from).collect()
+    tracer_core::curtain::layout(m, w).columns.iter().filter(|c| c.manual).map(|c| c.from).collect()
 }
 
 /// The tall wall selected and the Modify tab's panel on it.
-fn select_tall(h: &mut Harness<BimApp>) -> Id {
+fn select_tall(h: &mut Harness<TracerApp>) -> Id {
     let id = tall_wall(h);
     h.state_mut().selection = vec![id];
     h.state_mut().tab = crate::Tab::Modify;
@@ -444,7 +441,7 @@ fn select_tall(h: &mut Harness<BimApp>) -> Id {
 
 #[test]
 fn a_selected_curtain_wall_offers_grids_and_a_click_on_it_places_one_with_its_mullion() {
-    use bimcraft_core::curtain::{Address, GridWay};
+    use tracer_core::curtain::{Address, GridWay};
     let mut h = app(TALL);
     assert!(h.query_by_label(crate::lang::t("Add Vertical Grid")).is_none(), "only with a curtain wall selected");
     let id = select_tall(&mut h);
@@ -461,7 +458,7 @@ fn a_selected_curtain_wall_offers_grids_and_a_click_on_it_places_one_with_its_mu
     assert_eq!(lines.len(), 1, "one manual grid");
     assert!((lines[0] - 1500.0).abs() < 30.0, "{lines:?}");
     let m = &h.state().session.model;
-    let l = bimcraft_core::curtain::layout(m, m.wall(id).unwrap());
+    let l = tracer_core::curtain::layout(m, m.wall(id).unwrap());
     let c = l.columns.iter().find(|c| c.manual).unwrap().index;
     assert!(l.parts.iter().any(|p| matches!(p.address, Address::Vertical { column, .. } if column == c)), "with mullions");
     // It goes on placing until Esc, the wall still selected.
@@ -474,16 +471,16 @@ fn a_selected_curtain_wall_offers_grids_and_a_click_on_it_places_one_with_its_mu
 
 #[test]
 fn horizontal_grids_are_placed_on_a_section_not_a_plan() {
-    use bimcraft_core::curtain::GridWay;
+    use tracer_core::curtain::GridWay;
     let script = format!("{TALL}\nsection {{\"start\": [-1000, -3000], \"end\": [9000, -3000]}}");
     let mut h = wide(&script);
     let id = select_tall(&mut h);
     press(&mut h, "Add Horizontal Grid");
     assert_eq!(h.state().tool, crate::Tool::CurtainGrid { wall: id, way: GridWay::Horizontal });
     click(&mut h, P2(1500.0, 0.0));
-    let rows = |h: &Harness<BimApp>| {
+    let rows = |h: &Harness<TracerApp>| {
         let m = &h.state().session.model;
-        bimcraft_core::curtain::layout(m, m.wall(id).unwrap()).rows.iter().filter(|r| r.manual).count()
+        tracer_core::curtain::layout(m, m.wall(id).unwrap()).rows.iter().filter(|r| r.manual).count()
     };
     assert_eq!(rows(&h), 0, "a plan can't say how high");
     assert!(h.state().status.error, "and says where to do it");
@@ -494,9 +491,9 @@ fn horizontal_grids_are_placed_on_a_section_not_a_plan() {
     h.state_mut().open_sheet(Sheet::Section(view));
     h.run();
     let (m, w) = (&h.state().session.model, walls(&h).into_iter().find(|x| x.0 == id).unwrap().1);
-    let q = bimcraft_core::walls::Axis::of(&w).at(1000.0, bimcraft_core::curtain::grid_plane(m, &w));
+    let q = tracer_core::walls::Axis::of(&w).at(1000.0, tracer_core::curtain::grid_plane(m, &w));
     let shown = h.state().canvas.view(view).unwrap();
-    let (cam, _) = bimcraft_core::render::section_camera(m, view, shown).unwrap();
+    let (cam, _) = tracer_core::render::section_camera(m, view, shown).unwrap();
     let (x, y, _) = cam.project([q.0, q.1, 4500.0]);
     let at = h.state().canvas.rect.min + egui::vec2(x as f32, y as f32);
     h.hover_at(at);
@@ -509,7 +506,7 @@ fn horizontal_grids_are_placed_on_a_section_not_a_plan() {
 
 #[test]
 fn tab_goes_through_the_mullion_the_grid_and_the_panel() {
-    use bimcraft_core::curtain::Address::{Cell, Vertical, VerticalGrid};
+    use tracer_core::curtain::Address::{Cell, Vertical, VerticalGrid};
     let mut h = app(TALL);
     let id = tall_wall(&h);
     tab_to(&mut h, 2000.0, 1);
@@ -524,7 +521,7 @@ fn tab_goes_through_the_mullion_the_grid_and_the_panel() {
 
 #[test]
 fn tab_on_a_curtain_wall_not_selected_yet_selects_it_and_its_part() {
-    use bimcraft_core::curtain::Address::Cell;
+    use tracer_core::curtain::Address::Cell;
     let mut h = app(TALL);
     let id = tall_wall(&h);
     assert!(h.state().selection.is_empty());
@@ -542,22 +539,22 @@ fn right_click_on_a_mullion_selects_all_along_its_grid_and_they_change_type_toge
     let mut h = app(TALL);
     let id = tall_wall(&h);
     let offered =
-        |h: &Harness<BimApp>| h.state().context_items().iter().flatten().any(|i| i.action == Action::SelectAlongGrid && i.enabled);
+        |h: &Harness<TracerApp>| h.state().context_items().iter().flatten().any(|i| i.action == Action::SelectAlongGrid && i.enabled);
     tab_to(&mut h, 2000.0, 1);
     assert!(offered(&h), "a mullion offers it");
     h.state_mut().act(Action::SelectAlongGrid);
     h.run();
     let m = &h.state().session.model;
-    let rows = bimcraft_core::curtain::layout(m, m.wall(id).unwrap()).rows.len();
+    let rows = tracer_core::curtain::layout(m, m.wall(id).unwrap()).rows.len();
     assert_eq!(h.state().curtain_parts_picked().len(), rows, "every row's");
     let (first, more) = (h.state().curtain_part, h.state().curtain_parts_picked());
     assert!(first.is_some());
-    assert!(more.iter().all(|a| matches!(a, bimcraft_core::curtain::Address::Vertical { column: 1, .. })));
+    assert!(more.iter().all(|a| matches!(a, tracer_core::curtain::Address::Vertical { column: 1, .. })));
     h.state_mut().session.execute("type", &serde_json::json!({"category": "mullion", "name": "Fat", "width": 80, "depth": 150})).unwrap();
     h.state_mut().set_curtain_part_type(Some("Fat".into()));
     h.run();
     let m = &h.state().session.model;
-    let l = bimcraft_core::curtain::layout(m, m.wall(id).unwrap());
+    let l = tracer_core::curtain::layout(m, m.wall(id).unwrap());
     let fat = l.parts.iter().filter(|p| l.shapes[p.shape as usize].type_name == "Fat").count();
     assert_eq!(fat, rows);
     // A panel doesn't offer it.
@@ -569,7 +566,7 @@ fn right_click_on_a_mullion_selects_all_along_its_grid_and_they_change_type_toge
 
 #[test]
 fn a_grid_picked_by_tab_moves_with_the_move_tool_and_becomes_manual() {
-    use bimcraft_core::curtain::Address::VerticalGrid;
+    use tracer_core::curtain::Address::VerticalGrid;
     let mut h = app(TALL);
     let id = tall_wall(&h);
     tab_to(&mut h, 2000.0, 2);
@@ -613,7 +610,7 @@ fn the_browser_lists_the_corner_mullion_family_and_its_rotation_is_typed_in_degr
     let d = crate::properties::TypeDialog::new(
         &h.state().session.model,
         "cornermullion",
-        bimcraft_core::curtain::RECTANGULAR_CORNER.to_string(),
+        tracer_core::curtain::RECTANGULAR_CORNER.to_string(),
         Vec::new(),
     );
     let rotation = d.field_text("rotation").unwrap();
@@ -623,7 +620,7 @@ fn the_browser_lists_the_corner_mullion_family_and_its_rotation_is_typed_in_degr
 
 #[test]
 fn a_horizontal_grid_picked_in_a_section_moves_with_the_move_tool() {
-    use bimcraft_core::curtain::Address::HorizontalGrid;
+    use tracer_core::curtain::Address::HorizontalGrid;
     let script = format!("{TALL}\nsection {{\"start\": [-1000, -3000], \"end\": [9000, -3000]}}");
     let mut h = app(&script);
     let id = tall_wall(&h);
@@ -639,9 +636,9 @@ fn a_horizontal_grid_picked_in_a_section_moves_with_the_move_tool() {
     h.state_mut().set_tool(crate::Tool::Move(None));
     h.run();
     let (m, w) = (&h.state().session.model, walls(&h).into_iter().find(|x| x.0 == id).unwrap().1);
-    let q = bimcraft_core::walls::Axis::of(&w).at(1000.0, bimcraft_core::curtain::grid_plane(m, &w));
+    let q = tracer_core::walls::Axis::of(&w).at(1000.0, tracer_core::curtain::grid_plane(m, &w));
     let shown = h.state().canvas.view(view).unwrap();
-    let (cam, _) = bimcraft_core::render::section_camera(m, view, shown).unwrap();
+    let (cam, _) = tracer_core::render::section_camera(m, view, shown).unwrap();
     let on = |z: f64| {
         let (x, y, _) = cam.project([q.0, q.1, z]);
         h.state().canvas.rect.min + egui::vec2(x as f32, y as f32)
@@ -652,7 +649,7 @@ fn a_horizontal_grid_picked_in_a_section_moves_with_the_move_tool() {
     click_at(&mut h, to);
     h.run();
     let m = &h.state().session.model;
-    let l = bimcraft_core::curtain::layout(m, m.wall(id).unwrap());
+    let l = tracer_core::curtain::layout(m, m.wall(id).unwrap());
     let moved: Vec<f64> = l.rows.iter().filter(|r| r.manual).map(|r| r.from).collect();
     assert_eq!(moved.len(), 1, "{:?}", h.state().status.text);
     assert!((moved[0] - 3600.0).abs() < 60.0, "{moved:?}");
@@ -674,15 +671,15 @@ fn type_properties_of_a_corner_mullion_has_an_auto_rotation_box() {
     let d = crate::properties::TypeDialog::new(
         &h.state().session.model,
         "cornermullion",
-        bimcraft_core::curtain::SQUARE_CORNER.to_string(),
+        tracer_core::curtain::SQUARE_CORNER.to_string(),
         Vec::new(),
     );
     h.state_mut().type_dialog = Some(d);
     h.run();
-    assert!(!h.state().session.model.types.corner_mullion[bimcraft_core::curtain::SQUARE_CORNER].auto_rotation);
+    assert!(!h.state().session.model.types.corner_mullion[tracer_core::curtain::SQUARE_CORNER].auto_rotation);
     press(&mut h, "Auto Rotation");
     press(&mut h, "OK");
-    assert!(h.state().session.model.types.corner_mullion[bimcraft_core::curtain::SQUARE_CORNER].auto_rotation);
+    assert!(h.state().session.model.types.corner_mullion[tracer_core::curtain::SQUARE_CORNER].auto_rotation);
 }
 
 #[test]
@@ -707,8 +704,8 @@ fn a_curtain_wall_selected_isnt_tinted_and_tab_marks_the_part_in_a_lighter_blue_
 
 #[test]
 fn tab_reaches_a_grid_line_in_a_section_far_zoomed_out() {
-    use bimcraft_core::curtain::Address::VerticalGrid;
-    let m_id = |h: &Harness<BimApp>| {
+    use tracer_core::curtain::Address::VerticalGrid;
+    let m_id = |h: &Harness<TracerApp>| {
         let m = &h.state().session.model;
         m.elements.iter().find_map(|(k, e)| matches!(e, Element::Section(_)).then_some(*k)).unwrap()
     };
@@ -719,7 +716,7 @@ fn tab_reaches_a_grid_line_in_a_section_far_zoomed_out() {
     let m = h.state().session.model.clone();
     let w = m.wall(id).unwrap();
     // 40 px a metre: a mullion is two pixels, and six pixels off the line is 150 mm.
-    let l = bimcraft_core::curtain::layout(&m, w);
+    let l = tracer_core::curtain::layout(&m, w);
     let list = crate::curtain::parts_on_ray(&m, &l, view, id, ray(w, 2000.0 + 140.0).0, ray(w, 2000.0 + 140.0).1, 25.0).unwrap();
     assert!(list.iter().any(|a| matches!(a, VerticalGrid { .. })), "{list:?}");
     let near = crate::curtain::parts_on_ray(&m, &l, view, id, ray(w, 2000.0 + 140.0).0, ray(w, 2000.0 + 140.0).1, 1.0).unwrap();
@@ -727,8 +724,8 @@ fn tab_reaches_a_grid_line_in_a_section_far_zoomed_out() {
 }
 
 /// A ray straight through a wall along x at `along`, 1500 mm up.
-fn ray(w: &bimcraft_core::model::Wall, along: f64) -> ([f64; 3], [f64; 3]) {
-    let q = bimcraft_core::walls::Axis::of(w).at(along, 0.0);
+fn ray(w: &tracer_core::model::Wall, along: f64) -> ([f64; 3], [f64; 3]) {
+    let q = tracer_core::walls::Axis::of(w).at(along, 0.0);
     ([q.0, q.1 - 1000.0, 1500.0], [q.0, q.1 + 1000.0, 1500.0])
 }
 
@@ -751,14 +748,14 @@ fn add_remove_segments_clicked_in_a_section_merges_the_panels_and_a_second_click
     h.state_mut().open_sheet(Sheet::Section(view));
     h.run();
     assert_eq!(h.state().tool, crate::Tool::CurtainSegment { wall: id }, "it stays on in a section");
-    let line = bimcraft_core::curtain::layout(&h.state().session.model, h.state().session.model.wall(id).unwrap()).columns[1].from;
+    let line = tracer_core::curtain::layout(&h.state().session.model, h.state().session.model.wall(id).unwrap()).columns[1].from;
     let (m, w) = (&h.state().session.model, walls(&h).into_iter().find(|x| x.0 == id).unwrap().1);
-    let q = bimcraft_core::walls::Axis::of(&w).at(line + 20.0, bimcraft_core::curtain::grid_plane(m, &w));
+    let q = tracer_core::walls::Axis::of(&w).at(line + 20.0, tracer_core::curtain::grid_plane(m, &w));
     let shown = h.state().canvas.view(view).unwrap();
-    let (cam, _) = bimcraft_core::render::section_camera(m, view, shown).unwrap();
+    let (cam, _) = tracer_core::render::section_camera(m, view, shown).unwrap();
     let (x, y, _) = cam.project([q.0, q.1, 500.0]);
     let at = h.state().canvas.rect.min + egui::vec2(x as f32, y as f32);
-    let removed = |h: &Harness<BimApp>| h.state().session.model.wall(id).unwrap().curtain.as_ref().map_or(0, |e| e.removed.len());
+    let removed = |h: &Harness<TracerApp>| h.state().session.model.wall(id).unwrap().curtain.as_ref().map_or(0, |e| e.removed.len());
     h.hover_at(at);
     h.run();
     h.run();

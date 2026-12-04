@@ -1,17 +1,17 @@
 //! View-owned grid editing and the canvas background layer.
-use bimcraft_core::background_grid::{BackgroundGrid, GridStyle};
-use bimcraft_core::graphics::{self, Group};
-use bimcraft_core::model::{Id, MAX_COORD};
-use bimcraft_core::pen::MAX_PEN;
-use bimcraft_core::render::View;
-use bimcraft_core::units::Units;
-use bimcraft_i18n::msg;
 use egui::{Align, Context, DragValue, Layout, Painter, Rect, Stroke, Ui};
 use serde_json::json;
+use tracer_core::background_grid::{BackgroundGrid, GridStyle};
+use tracer_core::graphics::{self, Group};
+use tracer_core::model::{Id, MAX_COORD};
+use tracer_core::pen::MAX_PEN;
+use tracer_core::render::View;
+use tracer_core::units::Units;
+use tracer_i18n::msg;
 
 use crate::lang::{t, tf};
 use crate::popup::Modal;
-use crate::{BimApp, Sheet};
+use crate::{Sheet, TracerApp};
 
 pub(crate) enum Target {
     View(Id),
@@ -25,7 +25,7 @@ pub(crate) struct GridDialog {
     error: Option<String>,
 }
 
-impl BimApp {
+impl TracerApp {
     pub(crate) fn grid_view(&self) -> Option<Id> {
         match self.sheet {
             Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) => Some(id),
@@ -84,7 +84,7 @@ impl BimApp {
             });
             let width = if self.thin { 1.0 } else { (weights.mm(line.style.pen, false) * scale * view.scale) as f32 };
             let [r, g, b] = line.style.color;
-            painter.line_segment(points, Stroke::new(width.max(1.0), crate::canvas::color(bimcraft_core::render::Rgb(r, g, b))));
+            painter.line_segment(points, Stroke::new(width.max(1.0), crate::canvas::color(tracer_core::render::Rgb(r, g, b))));
         }
     }
 

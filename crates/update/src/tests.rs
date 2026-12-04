@@ -10,7 +10,7 @@ use crate::testing::{Cut, Fake, Scratch, digest_field};
 use crate::*;
 
 const V040: &str = include_str!("../testdata/latest-v0.4.0.json");
-const NAME: &str = "bimcraft-0.5.0-windows-x64.msi";
+const NAME: &str = "tracer-0.5.0-windows-x64.msi";
 
 fn v(s: &str) -> Version {
     Version::parse(s).unwrap()
@@ -103,8 +103,8 @@ fn the_real_v0_4_0_reply_parses() {
     assert_eq!(r.version, v("0.4.0"));
     assert_eq!(r.page, "https://github.com/IPedrax/BIMCraft/releases/tag/v0.4.0");
     let i = r.installer.unwrap();
-    assert_eq!(i.name, "bimcraft-0.4.0-windows-x64.msi");
-    assert_eq!(i.url, "https://github.com/IPedrax/BIMCraft/releases/download/v0.4.0/bimcraft-0.4.0-windows-x64.msi");
+    assert_eq!(i.name, "tracer-0.4.0-windows-x64.msi");
+    assert_eq!(i.url, "https://github.com/IPedrax/BIMCraft/releases/download/v0.4.0/tracer-0.4.0-windows-x64.msi");
     assert_eq!(i.size, 8_966_144);
     assert_eq!(hex(&i.sha256), "52ec6b0f58ed78fef0353e5f2e75ab230bf6e0e66ddc3d4cc3add4baffeacb68");
 }
@@ -160,10 +160,10 @@ fn only_our_own_whole_installer_with_a_digest_is_offered() {
     assert_eq!(hex(&i.sha256), good.strip_prefix("sha256:").unwrap());
     let digest = "a".repeat(64);
     let cases = [
-        ("another name", asset("bimcraft-0.5.0-windows-x64.zip", json!(12), &good)),
-        ("a path with backslashes", asset("..\\bimcraft-0.5.0-windows-x64.msi", json!(12), &good)),
-        ("a path with slashes", asset("sub/bimcraft-0.5.0-windows-x64.msi", json!(12), &good)),
-        ("another version", asset("bimcraft-0.4.0-windows-x64.msi", json!(12), &good)),
+        ("another name", asset("tracer-0.5.0-windows-x64.zip", json!(12), &good)),
+        ("a path with backslashes", asset("..\\tracer-0.5.0-windows-x64.msi", json!(12), &good)),
+        ("a path with slashes", asset("sub/tracer-0.5.0-windows-x64.msi", json!(12), &good)),
+        ("another version", asset("tracer-0.4.0-windows-x64.msi", json!(12), &good)),
         ("no digest", json!({"name": NAME, "size": 12, "state": "uploaded"})),
         ("a null digest", json!({"name": NAME, "size": 12, "digest": null, "state": "uploaded"})),
         ("an md5", asset(NAME, json!(12), &format!("md5:{}", "a".repeat(32)))),
@@ -247,7 +247,7 @@ fn a_download_that_matches_is_kept_in_a_folder_of_its_own() {
     assert_eq!(file.file_name().unwrap(), NAME);
     let folder = file.parent().unwrap();
     assert_eq!(folder.parent().unwrap(), parent.0);
-    assert!(folder.file_name().unwrap().to_string_lossy().starts_with("bimcraft-update-"));
+    assert!(folder.file_name().unwrap().to_string_lossy().starts_with("tracer-update-"));
     assert_eq!(net.asked(), std::slice::from_ref(&i.url));
     assert!(seen.windows(2).all(|w| w[0] < w[1]), "progress only goes up: {seen:?}");
     assert_eq!(seen.last(), Some(&200_000));
@@ -332,10 +332,10 @@ fn a_file_is_hashed_as_it_is_checked_before_it_runs() {
 
 /// The manifests (path from the root, text) that break the network rule: `ureq` and the other HTTP clients belong to the two crates
 /// that reach the network by HTTPS, the updater and the assistant, and those two and Co-Work's transport are dependencies of the
-/// desktop (`apps/bimcraft`, which attaches them, and `crates/ui-egui`, which draws them) and of nothing else.
+/// desktop (`apps/tracer`, which attaches them, and `crates/ui-egui`, which draws them) and of nothing else.
 fn network_offenders(manifests: &[(String, String)]) -> Vec<String> {
     let owners = ["crates/update/", "crates/assistant/"];
-    let desktop = ["apps/bimcraft/", "crates/ui-egui/"];
+    let desktop = ["apps/tracer/", "crates/ui-egui/"];
     let depends = |text: &str, dep: &str| text.lines().any(|l| l.trim_start().starts_with(dep));
     let mut bad = Vec::new();
     for (path, text) in manifests {
@@ -344,7 +344,7 @@ fn network_offenders(manifests: &[(String, String)]) -> Vec<String> {
                 bad.push(format!("{path} depends on {dep}: only the updater and the assistant reach the network"));
             }
         }
-        for dep in ["bimcraft-update", "bimcraft-assistant", "bimcraft-cowork"] {
+        for dep in ["tracer-update", "tracer-assistant", "tracer-cowork"] {
             if depends(text, dep) && !desktop.iter().any(|d| path.starts_with(d)) {
                 bad.push(format!("{path} depends on {dep}: the core, the CLI and the MCP server never reach the network"));
             }
@@ -374,22 +374,22 @@ fn the_network_rule_catches_a_manifest_that_breaks_it() {
     let m = |path: &str, text: &str| (path.to_string(), text.to_string());
     let fine = [
         m("crates/update/Cargo.toml", "[dependencies]\nureq = { workspace = true }\n"),
-        m("crates/assistant/Cargo.toml", "[dependencies]\nureq = { workspace = true }\nbimcraft-core = { workspace = true }\n"),
-        m("crates/ui-egui/Cargo.toml", "bimcraft-update = { workspace = true }\nbimcraft-assistant = { workspace = true }\n"),
-        m("apps/bimcraft/Cargo.toml", "bimcraft-update = { workspace = true }\nbimcraft-assistant = { workspace = true }\n"),
-        m("crates/ui-egui/Cargo.toml", "bimcraft-cowork = { workspace = true }\n"),
-        m("crates/core/Cargo.toml", "name = \"bimcraft-core\"\n"),
+        m("crates/assistant/Cargo.toml", "[dependencies]\nureq = { workspace = true }\ntracer-core = { workspace = true }\n"),
+        m("crates/ui-egui/Cargo.toml", "tracer-update = { workspace = true }\ntracer-assistant = { workspace = true }\n"),
+        m("apps/tracer/Cargo.toml", "tracer-update = { workspace = true }\ntracer-assistant = { workspace = true }\n"),
+        m("crates/ui-egui/Cargo.toml", "tracer-cowork = { workspace = true }\n"),
+        m("crates/core/Cargo.toml", "name = \"tracer-core\"\n"),
     ];
     assert!(network_offenders(&fine).is_empty());
     for (path, text) in [
-        ("crates/core/Cargo.toml", "bimcraft-assistant = { workspace = true }\n"),
-        ("apps/bimcraft-cli/Cargo.toml", "bimcraft-assistant = { workspace = true }\n"),
-        ("apps/bimcraft-cli/Cargo.toml", "bimcraft-update = { workspace = true }\n"),
+        ("crates/core/Cargo.toml", "tracer-assistant = { workspace = true }\n"),
+        ("apps/tracer-cli/Cargo.toml", "tracer-assistant = { workspace = true }\n"),
+        ("apps/tracer-cli/Cargo.toml", "tracer-update = { workspace = true }\n"),
         ("crates/core/Cargo.toml", "ureq = \"3\"\n"),
         ("crates/plugin/Cargo.toml", "reqwest = \"0.12\"\n"),
-        ("apps/bimcraft-cli/Cargo.toml", "  hyper = \"1\"\n"),
-        ("apps/bimcraft-cli/Cargo.toml", "bimcraft-cowork = { workspace = true }\n"),
-        ("crates/core/Cargo.toml", "bimcraft-cowork = { path = \"../cowork\" }\n"),
+        ("apps/tracer-cli/Cargo.toml", "  hyper = \"1\"\n"),
+        ("apps/tracer-cli/Cargo.toml", "tracer-cowork = { workspace = true }\n"),
+        ("crates/core/Cargo.toml", "tracer-cowork = { path = \"../cowork\" }\n"),
     ] {
         assert_eq!(network_offenders(&[m(path, text)]).len(), 1, "{path}: {text}");
     }
@@ -405,7 +405,7 @@ use crate::prefs::{self, Prefs};
 #[test]
 fn preferences_check_by_default_and_keep_what_was_saved() {
     let dir = Scratch::new("prefs");
-    let path = dir.0.join("BIMCraft").join("update.json");
+    let path = dir.0.join("Tracer BIM").join("update.json");
     assert_eq!(Prefs::load(&path), Prefs::default());
     assert_eq!(Prefs::default(), Prefs { check: true, skip: None });
     let chosen = Prefs { check: false, skip: Some(v("0.5.0")) };
@@ -436,10 +436,10 @@ fn a_damaged_preferences_file_gives_the_defaults_a_field_at_a_time() {
 #[test]
 fn preferences_sit_beside_the_favorites_under_a_name_of_their_own() {
     let same = |favorites: &str, update: &str| assert_eq!(prefs::beside(Path::new(favorites)), PathBuf::from(update), "{favorites}");
-    same("/h/.config/bimcraft/favorites.json", "/h/.config/bimcraft/update.json");
-    same("/Users/x/Library/Application Support/BIMCraft/favorites.json", "/Users/x/Library/Application Support/BIMCraft/update.json");
+    same("/h/.config/tracer/favorites.json", "/h/.config/tracer/update.json");
+    same("/Users/x/Library/Application Support/Tracer BIM/favorites.json", "/Users/x/Library/Application Support/Tracer BIM/update.json");
     same("favorites.json", "update.json");
-    // Wherever the user pointed the favorites (`BIMCRAFT_FAVORITES`), whatever the file is called.
+    // Wherever the user pointed the favorites (`TRACER_FAVORITES`), whatever the file is called.
     same("/data/mine.json", "/data/update.json");
 }
 
@@ -453,7 +453,7 @@ fn a_redirect_may_only_go_where_github_serves_releases() {
         "https://release-assets.githubusercontent.com/github-production-release-asset/1/2?sp=r&sv=2018",
         "https://objects.githubusercontent.com/github-production-release-asset-2e65be/1/2",
         "https://RELEASE-ASSETS.githubusercontent.com/x",
-        "https://GitHub.com/ipedrax/bimcraft/releases/download/v0.5.0/x.msi",
+        "https://GitHub.com/ipedrax/tracer/releases/download/v0.5.0/x.msi",
     ];
     for url in ok {
         assert!(net::hop_allowed(url), "{url}");
@@ -597,29 +597,29 @@ use crate::install::{self, Finish};
 fn only_the_exe_the_installer_put_in_program_files_is_updated_in_place() {
     let pf = "C:\\Program Files";
     let yes = [
-        "C:\\Program Files\\BIMCraft\\bimcraft.exe",
-        "c:\\program files\\bimcraft\\BIMCRAFT.EXE",
-        "\\\\?\\C:\\Program Files\\BIMCraft\\bimcraft.exe",
-        "C:/Program Files/BIMCraft/bimcraft.exe",
+        "C:\\Program Files\\Tracer BIM\\tracer.exe",
+        "c:\\program files\\tracer\\TRACER.EXE",
+        "\\\\?\\C:\\Program Files\\Tracer BIM\\tracer.exe",
+        "C:/Program Files/Tracer BIM/tracer.exe",
     ];
     for exe in yes {
         assert!(install::is_installed(exe, pf), "{exe}");
     }
-    assert!(install::is_installed("C:\\Program Files\\BIMCraft\\bimcraft.exe", "C:\\Program Files\\"));
+    assert!(install::is_installed("C:\\Program Files\\Tracer BIM\\tracer.exe", "C:\\Program Files\\"));
     let no = [
-        "D:\\dev\\BIMCraft\\target\\release\\bimcraft.exe",
-        "C:\\Program Files\\BIMCraft\\sub\\bimcraft.exe",
-        "C:\\Program Files (x86)\\BIMCraft\\bimcraft.exe",
-        "C:\\Program Files\\Other\\bimcraft.exe",
-        "C:\\Program Files\\BIMCraft\\bimcraft-cli.exe",
-        "C:\\Program Files\\BIMCraft\\bimcraft.exe.bak",
-        "/usr/bin/bimcraft",
+        "D:\\dev\\Tracer BIM\\target\\release\\tracer.exe",
+        "C:\\Program Files\\Tracer BIM\\sub\\tracer.exe",
+        "C:\\Program Files (x86)\\Tracer BIM\\tracer.exe",
+        "C:\\Program Files\\Other\\tracer.exe",
+        "C:\\Program Files\\Tracer BIM\\tracer-cli.exe",
+        "C:\\Program Files\\Tracer BIM\\tracer.exe.bak",
+        "/usr/bin/tracer",
         "",
     ];
     for exe in no {
         assert!(!install::is_installed(exe, pf), "{exe}");
     }
-    assert!(!install::is_installed("C:\\Program Files\\BIMCraft\\bimcraft.exe", ""));
+    assert!(!install::is_installed("C:\\Program Files\\Tracer BIM\\tracer.exe", ""));
 }
 
 #[test]
@@ -642,21 +642,21 @@ fn a_folder_that_can_be_written_to_marks_a_process_with_administrator_rights() {
 #[test]
 fn the_copy_does_nothing_for_arguments_an_update_does_not_make() {
     let finish = |msi: &str, exe: &str| Finish { msi: msi.into(), sha256: [0; 32], exe: exe.into(), project: None };
-    let (installed, good) = ("C:\\Program Files\\BIMCraft\\bimcraft.exe", "/tmp/bimcraft-update-1f-2a-0/bimcraft-0.5.0-windows-x64.msi");
+    let (installed, good) = ("C:\\Program Files\\Tracer BIM\\tracer.exe", "/tmp/tracer-update-1f-2a-0/tracer-0.5.0-windows-x64.msi");
     let pf = Some("C:\\Program Files");
     assert!(install::plausible(&finish(good, installed), pf));
     assert!(install::plausible(&finish(good, "/anything"), None), "where there's no Program Files to check against");
     let bad = [
         ("/home/me/thesis.docx", installed),
-        ("/tmp/bimcraft-update-1/bimcraft-0.5.0-windows-x64.msi.bak", installed),
-        ("/tmp/bimcraft-update-1/bimcraft-01.5.0-windows-x64.msi", installed),
-        ("/tmp/bimcraft-update-1/bimcraft-0.5.0-rc.1-windows-x64.msi", installed),
-        ("/tmp/bimcraft-update-1/bimcraft-0.5.0-windows-arm64.msi", installed),
-        ("/tmp/bimcraft-update-1/other-0.5.0-windows-x64.msi", installed),
-        ("/tmp/Documents/bimcraft-0.5.0-windows-x64.msi", installed),
-        ("bimcraft-0.5.0-windows-x64.msi", installed),
+        ("/tmp/tracer-update-1/tracer-0.5.0-windows-x64.msi.bak", installed),
+        ("/tmp/tracer-update-1/tracer-01.5.0-windows-x64.msi", installed),
+        ("/tmp/tracer-update-1/tracer-0.5.0-rc.1-windows-x64.msi", installed),
+        ("/tmp/tracer-update-1/tracer-0.5.0-windows-arm64.msi", installed),
+        ("/tmp/tracer-update-1/other-0.5.0-windows-x64.msi", installed),
+        ("/tmp/Documents/tracer-0.5.0-windows-x64.msi", installed),
+        ("tracer-0.5.0-windows-x64.msi", installed),
         (good, "C:\\evil\\any.exe"),
-        (good, "C:\\Program Files\\BIMCraft\\other.exe"),
+        (good, "C:\\Program Files\\Tracer BIM\\other.exe"),
     ];
     for (msi, exe) in bad {
         assert!(!install::plausible(&finish(msi, exe), pf), "{msi} then {exe}");
@@ -666,7 +666,7 @@ fn the_copy_does_nothing_for_arguments_an_update_does_not_make() {
 #[test]
 fn the_handover_names_what_to_install_and_what_to_start_again() {
     let (msi, exe, project) =
-        (Path::new("/t/bimcraft-update-1/x.msi"), Path::new("/p/BIMCraft/bimcraft.exe"), Path::new("/w/house.bimcraft"));
+        (Path::new("/t/tracer-update-1/x.msi"), Path::new("/p/Tracer BIM/tracer.exe"), Path::new("/w/house.tracer-old"));
     let digest = sha(b"x");
     let parse = |args: Vec<OsString>| install::parse(args);
     let with = parse(install::helper_args(msi, &digest, exe, Some(project))).unwrap();
@@ -683,7 +683,7 @@ fn the_handover_names_what_to_install_and_what_to_start_again() {
     let os = |args: &[&str]| args.iter().map(OsString::from).collect::<Vec<_>>();
     let bad = [
         os(&[]),
-        os(&["file.bimcraft"]),
+        os(&["file.tracer-old"]),
         os(&["--sample"]),
         os(&["--finish-update"]),
         os(&["--finish-update", "a.msi", &good]),
@@ -753,7 +753,7 @@ mod unix {
 
     fn rig(installer_exit: i32) -> Rig {
         let dir = Scratch::new("finish");
-        let msi = dir.0.join("bimcraft-0.5.0-windows-x64.msi");
+        let msi = dir.0.join("tracer-0.5.0-windows-x64.msi");
         std::fs::write(&msi, "installer bytes").unwrap();
         let log = dir.0.join("log");
         let installer = script(&dir.0, "msiexec", &format!("echo installer \"$@\" >> {}\nexit {installer_exit}", log.display()));
@@ -769,7 +769,7 @@ mod unix {
     fn the_helper_waits_for_the_app_to_exit_then_installs_then_starts_it_again() {
         let _one = serial();
         let rig = rig(0);
-        let f = finish(&rig, b"installer bytes", Some("/w/house.bimcraft"));
+        let f = finish(&rig, b"installer bytes", Some("/w/house.tracer-old"));
         let (exit, gate) = mpsc::channel::<()>();
         let helper = {
             let (f, installer) = (f.clone(), rig.installer.clone());
@@ -782,7 +782,7 @@ mod unix {
         let lines = log(&rig.log, 2);
         let installer_log = rig.dir.0.join("install.log");
         assert_eq!(lines[0], format!("installer /i {} /passive /norestart /l*v {}", rig.msi.display(), installer_log.display()));
-        assert_eq!(lines[1], "app /w/house.bimcraft");
+        assert_eq!(lines[1], "app /w/house.tracer-old");
         assert!(!rig.msi.exists(), "the installer is taken away once it has run");
     }
 
@@ -820,7 +820,7 @@ mod unix {
         let trace = dir.0.join("log");
         script(&system, "msiexec.exe", &format!("echo installer >> {}", trace.display()));
         let app = script(&dir.0, "app", &format!("echo app >> {}", trace.display()));
-        let folder = dir.0.join("bimcraft-update-1");
+        let folder = dir.0.join("tracer-update-1");
         std::fs::create_dir(&folder).unwrap();
         let made = |msi: PathBuf| {
             std::fs::write(&msi, "installer bytes").unwrap();
@@ -830,12 +830,12 @@ mod unix {
         // Not named for a version, or not in a folder an update made: nothing is run, deleted or started.
         let odd = made(dir.0.join("thesis.docx"));
         assert!(!install::run_with(&odd, &mut std::io::empty(), None, root.clone()));
-        let misplaced = made(dir.0.join("bimcraft-0.5.0-windows-x64.msi"));
+        let misplaced = made(dir.0.join("tracer-0.5.0-windows-x64.msi"));
         assert!(!install::run_with(&misplaced, &mut std::io::empty(), None, root.clone()));
         std::thread::sleep(Duration::from_millis(150));
         assert!(!trace.exists() && odd.msi.exists() && misplaced.msi.exists(), "nothing happened");
         // What an update makes runs Windows' own installer, from where Windows says its folder is.
-        let real = made(folder.join("bimcraft-0.5.0-windows-x64.msi"));
+        let real = made(folder.join("tracer-0.5.0-windows-x64.msi"));
         assert!(install::run_with(&real, &mut std::io::empty(), None, root));
         assert_eq!(log(&trace, 2), ["installer", "app"]);
     }
@@ -866,19 +866,19 @@ mod unix {
     fn the_handover_copies_the_app_beside_the_installer_and_starts_the_copy() {
         let _one = serial();
         let dir = Scratch::new("handover");
-        let folder = dir.0.join("bimcraft-update-1");
+        let folder = dir.0.join("tracer-update-1");
         std::fs::create_dir(&folder).unwrap();
-        let msi = folder.join("bimcraft-0.5.0-windows-x64.msi");
+        let msi = folder.join("tracer-0.5.0-windows-x64.msi");
         std::fs::write(&msi, "installer bytes").unwrap();
         let log = dir.0.join("log");
         // The stand-in for the app notes its arguments, then reads its input to the end, as the helper does, and notes that too.
-        let exe = script(&dir.0, "bimcraft", &format!("echo \"$@\" >> {0}\ncat > /dev/null\necho eof >> {0}", log.display()));
-        install::start_with(&exe, &msi, &sha(b"installer bytes"), Some(Path::new("/w/house.bimcraft"))).unwrap();
-        let copy = folder.join(format!("bimcraft-update{}", std::env::consts::EXE_SUFFIX));
+        let exe = script(&dir.0, "tracer", &format!("echo \"$@\" >> {0}\ncat > /dev/null\necho eof >> {0}", log.display()));
+        install::start_with(&exe, &msi, &sha(b"installer bytes"), Some(Path::new("/w/house.tracer-old"))).unwrap();
+        let copy = folder.join(format!("tracer-update{}", std::env::consts::EXE_SUFFIX));
         assert!(copy.exists(), "a copy that no installer replaces, beside the installer");
         let args = log_args(&log);
         let finish = install::parse(args).unwrap();
-        assert_eq!(finish, Finish { msi, sha256: sha(b"installer bytes"), exe, project: Some("/w/house.bimcraft".into()) });
+        assert_eq!(finish, Finish { msi, sha256: sha(b"installer bytes"), exe, project: Some("/w/house.tracer-old".into()) });
         std::thread::sleep(Duration::from_millis(200));
         assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 1, "the copy's input stays open as long as this process lives");
     }
@@ -898,15 +898,15 @@ mod unix {
             std::fs::File::open(&path).unwrap().set_modified(SystemTime::now() - Duration::from_secs(days * 86_400)).unwrap();
             path
         };
-        let (old, new, other) = (make("bimcraft-update-aaa", 3), make("bimcraft-update-bbb", 0), make("somebody-else", 30));
-        let kept = make("bimcraft-update-ccc", 5);
-        std::os::unix::fs::symlink(&other, dir.0.join("bimcraft-update-link")).unwrap();
-        std::fs::write(dir.0.join("bimcraft-update-file"), "x").unwrap();
+        let (old, new, other) = (make("tracer-update-aaa", 3), make("tracer-update-bbb", 0), make("somebody-else", 30));
+        let kept = make("tracer-update-ccc", 5);
+        std::os::unix::fs::symlink(&other, dir.0.join("tracer-update-link")).unwrap();
+        std::fs::write(dir.0.join("tracer-update-file"), "x").unwrap();
         install::sweep(&dir.0, Some(&kept));
         assert!(!old.exists());
         assert!(kept.exists(), "the folder of an update that's ready is not swept");
         assert!(new.exists() && other.join("f").exists());
-        assert!(dir.0.join("bimcraft-update-link").exists() && dir.0.join("bimcraft-update-file").exists());
+        assert!(dir.0.join("tracer-update-link").exists() && dir.0.join("tracer-update-file").exists());
     }
 }
 
@@ -1043,7 +1043,7 @@ fn install_hands_the_checked_installer_over_once() {
         log.lock().unwrap().push((job.file.clone(), job.sha256, job.version.clone(), job.project.clone()));
         Ok(())
     });
-    let project_open = std::env::temp_dir().join("house.bimcraft");
+    let project_open = std::env::temp_dir().join("house.tracer-old");
     u.install(None);
     assert!(handed.lock().unwrap().is_empty(), "nothing has been downloaded");
     u.check_at_startup();
@@ -1072,10 +1072,10 @@ fn the_project_is_handed_over_by_an_absolute_path() {
         *log.lock().unwrap() = Some(job.project.clone());
         Ok(())
     });
-    u.install(Some(Path::new("house.bimcraft")));
+    u.install(Some(Path::new("house.tracer-old")));
     assert_eq!(u.poll(), Some(Note::Installed));
     let project = handed.lock().unwrap().clone().unwrap().unwrap();
-    assert!(project.is_absolute() && project.ends_with("house.bimcraft"), "{project:?}");
+    assert!(project.is_absolute() && project.ends_with("house.tracer-old"), "{project:?}");
 }
 
 /// An updater whose update is downloaded and ready, and whose hand-over `handing_over` is.
@@ -1191,7 +1191,7 @@ fn while_it_installs_nothing_else_changes_the_update_or_takes_its_folder() {
 #[test]
 fn a_download_that_fails_its_check_goes_back_to_the_offer_and_says_why() {
     let dir = Scratch::new("u8");
-    let url = "https://github.com/IPedrax/BIMCraft/releases/download/v0.5.0/bimcraft-0.5.0-windows-x64.msi";
+    let url = "https://github.com/IPedrax/BIMCraft/releases/download/v0.5.0/tracer-0.5.0-windows-x64.msi";
     let net =
         Arc::new(Fake::default().answer(LATEST_URL, release_json("v0.5.0", Some(INSTALLER))).answer(url, "pretend this is another one"));
     let mut u = updater(&net, &dir);
@@ -1201,7 +1201,7 @@ fn a_download_that_fails_its_check_goes_back_to_the_offer_and_says_why() {
     assert!(matches!(u.poll(), Some(Note::DownloadFailed(_))));
     assert_eq!(offered(&u), Some(v("0.5.0")), "it can be tried again");
     let left: Vec<_> =
-        std::fs::read_dir(&dir.0).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("bimcraft-update-")).collect();
+        std::fs::read_dir(&dir.0).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("tracer-update-")).collect();
     assert!(left.is_empty(), "no folder with a failed download in it");
 }
 
@@ -1267,14 +1267,14 @@ fn a_panic_in_the_network_is_an_error_not_a_hang() {
 
 /// Every file the release workflow would publish for `version`, by name, each with bytes of its own.
 fn files(version: &str) -> Vec<(String, Vec<u8>)> {
-    let mut names = vec![format!("bimcraft-{version}-windows-x64.msi"), format!("bimcraft-{version}-windows-x64-portable.zip")];
+    let mut names = vec![format!("tracer-{version}-windows-x64.msi"), format!("tracer-{version}-windows-x64-portable.zip")];
     for arch in ["x86_64", "aarch64"] {
         for extension in ["AppImage", "AppImage.zsync", "deb", "rpm", "tar.gz"] {
-            names.push(format!("bimcraft-{version}-linux-{arch}.{extension}"));
+            names.push(format!("tracer-{version}-linux-{arch}.{extension}"));
         }
     }
-    names.push(format!("bimcraft-{version}-macos-universal.dmg"));
-    names.push(format!("bimcraft-cli-{version}-macos-universal.zip"));
+    names.push(format!("tracer-{version}-macos-universal.dmg"));
+    names.push(format!("tracer-cli-{version}-macos-universal.zip"));
     names.into_iter().map(|name| (name.clone(), format!("the bytes of {name}").into_bytes())).collect()
 }
 
@@ -1294,10 +1294,10 @@ const SUMS_URL: &str = "https://github.com/IPedrax/BIMCraft/releases/download/v0
 
 #[test]
 fn each_kind_of_install_has_its_own_file_in_a_release() {
-    assert_eq!(Target::Windows.asset_name("0.5.0"), "bimcraft-0.5.0-windows-x64.msi");
-    assert_eq!(Target::AppImage(Arch::X86_64).asset_name("0.5.0"), "bimcraft-0.5.0-linux-x86_64.AppImage");
-    assert_eq!(Target::AppImage(Arch::Aarch64).asset_name("0.5.0"), "bimcraft-0.5.0-linux-aarch64.AppImage");
-    assert_eq!(Target::MacApp.asset_name("0.5.0"), "bimcraft-0.5.0-macos-universal.dmg");
+    assert_eq!(Target::Windows.asset_name("0.5.0"), "tracer-0.5.0-windows-x64.msi");
+    assert_eq!(Target::AppImage(Arch::X86_64).asset_name("0.5.0"), "tracer-0.5.0-linux-x86_64.AppImage");
+    assert_eq!(Target::AppImage(Arch::Aarch64).asset_name("0.5.0"), "tracer-0.5.0-linux-aarch64.AppImage");
+    assert_eq!(Target::MacApp.asset_name("0.5.0"), "tracer-0.5.0-macos-universal.dmg");
     assert_eq!((Arch::from_name("x86_64"), Arch::from_name("aarch64")), (Some(Arch::X86_64), Some(Arch::Aarch64)));
     for other in ["arm", "arm64", "x86", "riscv64", "powerpc64", "", "X86_64", "x86_64 "] {
         assert_eq!(Arch::from_name(other), None, "{other:?}");
@@ -1309,10 +1309,10 @@ fn a_release_with_a_file_for_every_platform_gives_each_install_its_own() {
     let all = files("0.5.0");
     let json = release_of("v0.5.0", &all, Some(&sums_of(&all)));
     let wanted = [
-        (Target::Windows, "bimcraft-0.5.0-windows-x64.msi"),
-        (Target::AppImage(Arch::X86_64), "bimcraft-0.5.0-linux-x86_64.AppImage"),
-        (Target::AppImage(Arch::Aarch64), "bimcraft-0.5.0-linux-aarch64.AppImage"),
-        (Target::MacApp, "bimcraft-0.5.0-macos-universal.dmg"),
+        (Target::Windows, "tracer-0.5.0-windows-x64.msi"),
+        (Target::AppImage(Arch::X86_64), "tracer-0.5.0-linux-x86_64.AppImage"),
+        (Target::AppImage(Arch::Aarch64), "tracer-0.5.0-linux-aarch64.AppImage"),
+        (Target::MacApp, "tracer-0.5.0-macos-universal.dmg"),
     ];
     for (target, name) in wanted {
         let i = parse_release(&json, Some(&target)).unwrap().installer.unwrap();
@@ -1493,7 +1493,7 @@ fn a_checksum_file_that_disagrees_stops_an_update_and_says_so() {
     other[0].1 = b"another file".to_vec();
     let sums = sums_of(&other);
     let all = files("0.5.0");
-    let installer_url = "https://github.com/IPedrax/BIMCraft/releases/download/v0.5.0/bimcraft-0.5.0-windows-x64.msi";
+    let installer_url = "https://github.com/IPedrax/BIMCraft/releases/download/v0.5.0/tracer-0.5.0-windows-x64.msi";
     let net = Arc::new(
         Fake::default()
             .answer(LATEST_URL, release_of("v0.5.0", &all, Some(&sums)))
@@ -1514,7 +1514,7 @@ fn a_checksum_file_that_disagrees_stops_an_update_and_says_so() {
 fn an_update_checks_the_checksum_file_before_the_installer_and_is_ready_when_they_agree() {
     let all = files("0.5.0");
     let sums = sums_of(&all);
-    let installer_url = "https://github.com/IPedrax/BIMCraft/releases/download/v0.5.0/bimcraft-0.5.0-windows-x64.msi";
+    let installer_url = "https://github.com/IPedrax/BIMCraft/releases/download/v0.5.0/tracer-0.5.0-windows-x64.msi";
     let net = Arc::new(
         Fake::default()
             .answer(LATEST_URL, release_of("v0.5.0", &all, Some(&sums)))
@@ -1555,9 +1555,9 @@ fn an_update_that_has_no_target_has_no_file_and_a_disk_image_downloads_like_any_
 
 #[test]
 fn a_new_build_has_to_say_its_name_and_exactly_the_version() {
-    assert_eq!(version_line("0.5.0"), "bimcraft 0.5.0", "what `bimcraft --version` prints: the desktop makes it with this");
-    assert!(crate::exec::says_version("bimcraft 0.5.0\n", "0.5.0").is_ok());
-    for said in ["", "bimcraft 0.4.9", "bimcraft 10.5.0", "bimcraft 0.5.01", "other 0.5.0", "bimcraft 0.5.0 and more", "0.5.0"] {
+    assert_eq!(version_line("0.5.0"), "tracer 0.5.0", "what `tracer --version` prints: the desktop makes it with this");
+    assert!(crate::exec::says_version("tracer 0.5.0\n", "0.5.0").is_ok());
+    for said in ["", "tracer 0.4.9", "tracer 10.5.0", "tracer 0.5.01", "other 0.5.0", "tracer 0.5.0 and more", "0.5.0"] {
         let e = crate::exec::says_version(said, "0.5.0").unwrap_err();
         assert!(e.contains(said.trim()) && e.contains("0.5.0"), "{said:?}: {e}");
     }
@@ -1651,9 +1651,9 @@ mod exec {
 #[test]
 fn an_appimage_is_known_by_what_its_runtime_sets_and_by_this_program_being_inside_it() {
     let os = |s: &str| Some(OsString::from(s));
-    let exe = Path::new("/tmp/.mount_BIMCraAbc123/usr/bin/bimcraft");
-    let found = detect::appimage_file(os("/home/me/Apps/BIMCraft.AppImage"), os("/tmp/.mount_BIMCraAbc123"), exe);
-    assert_eq!(found, Some(PathBuf::from("/home/me/Apps/BIMCraft.AppImage")));
+    let exe = Path::new("/tmp/.mount_BIMCraAbc123/usr/bin/tracer");
+    let found = detect::appimage_file(os("/home/me/Apps/Tracer BIM.AppImage"), os("/tmp/.mount_BIMCraAbc123"), exe);
+    assert_eq!(found, Some(PathBuf::from("/home/me/Apps/Tracer BIM.AppImage")));
     let cases = [
         ("no APPIMAGE", None, os("/tmp/.mount_BIMCraAbc123")),
         ("no APPDIR", os("/home/me/b.AppImage"), None),
@@ -1663,7 +1663,7 @@ fn an_appimage_is_known_by_what_its_runtime_sets_and_by_this_program_being_insid
         ("a relative APPDIR", os("/home/me/b.AppImage"), os("tmp/.mount_BIMCraAbc123")),
         ("this program is somewhere else", os("/home/me/b.AppImage"), os("/tmp/.mount_other")),
         ("another mount whose name starts the same", os("/home/me/b.AppImage"), os("/tmp/.mount_BIMCra")),
-        ("the file is inside the mount", os("/tmp/.mount_BIMCraAbc123/usr/bin/bimcraft"), os("/tmp/.mount_BIMCraAbc123")),
+        ("the file is inside the mount", os("/tmp/.mount_BIMCraAbc123/usr/bin/tracer"), os("/tmp/.mount_BIMCraAbc123")),
         ("no file name", os("/"), os("/tmp/.mount_BIMCraAbc123")),
     ];
     for (what, file, dir) in cases {
@@ -1674,24 +1674,24 @@ fn an_appimage_is_known_by_what_its_runtime_sets_and_by_this_program_being_insid
 #[test]
 fn a_mac_app_is_known_by_the_bundle_this_program_stands_in() {
     for (exe, bundle) in [
-        ("/Applications/BIMCraft.app/Contents/MacOS/BIMCraft", "/Applications/BIMCraft.app"),
-        ("/Users/me/Applications/BIMCraft.app/Contents/MacOS/bimcraft", "/Users/me/Applications/BIMCraft.app"),
-        ("/Volumes/Work Disk/BIMCraft.app/Contents/MacOS/BIMCraft", "/Volumes/Work Disk/BIMCraft.app"),
+        ("/Applications/Tracer BIM.app/Contents/MacOS/Tracer BIM", "/Applications/Tracer BIM.app"),
+        ("/Users/me/Applications/Tracer BIM.app/Contents/MacOS/tracer", "/Users/me/Applications/Tracer BIM.app"),
+        ("/Volumes/Work Disk/Tracer BIM.app/Contents/MacOS/Tracer BIM", "/Volumes/Work Disk/Tracer BIM.app"),
     ] {
         assert_eq!(detect::mac_bundle(Path::new(exe)), Some(PathBuf::from(bundle)), "{exe}");
     }
     for exe in [
         "",
-        "BIMCraft",
-        "/usr/local/bin/bimcraft",
-        "/Users/me/BIMCraft/target/release/bimcraft",
-        "/Applications/BIMCraft.app/Contents/Resources/bimcraft",
-        "/Applications/BIMCraft.app/Contents/MacOS",
-        "/Applications/BIMCraft/Contents/MacOS/BIMCraft",
-        "/Applications/BIMCraft.app/MacOS/BIMCraft",
-        "/Applications/BIMCraft.app/Contents/Frameworks/MacOS/BIMCraft",
-        "/Applications/BIMCraft.app/Other/MacOS/BIMCraft",
-        "/Applications/BIMCraft.app/Contents/Other/BIMCraft",
+        "Tracer BIM",
+        "/usr/local/bin/tracer",
+        "/Users/me/Tracer BIM/target/release/tracer",
+        "/Applications/Tracer BIM.app/Contents/Resources/tracer",
+        "/Applications/Tracer BIM.app/Contents/MacOS",
+        "/Applications/Tracer BIM/Contents/MacOS/Tracer BIM",
+        "/Applications/Tracer BIM.app/MacOS/Tracer BIM",
+        "/Applications/Tracer BIM.app/Contents/Frameworks/MacOS/Tracer BIM",
+        "/Applications/Tracer BIM.app/Other/MacOS/Tracer BIM",
+        "/Applications/Tracer BIM.app/Contents/Other/Tracer BIM",
     ] {
         assert_eq!(detect::mac_bundle(Path::new(exe)), None, "{exe:?}");
     }
@@ -1701,17 +1701,21 @@ fn a_mac_app_is_known_by_the_bundle_this_program_stands_in() {
 fn a_bundle_is_ours_when_its_identifier_says_so() {
     let plist = |id: &str| {
         format!(
-            "<?xml version=\"1.0\"?>\n<plist><dict>\n  <key>CFBundleName</key>\n  <string>BIMCraft</string>\n  <key>CFBundleIdentifier</key>\n  <string>{id}</string>\n</dict></plist>"
+            "<?xml version=\"1.0\"?>\n<plist><dict>\n  <key>CFBundleName</key>\n  <string>Tracer BIM</string>\n  <key>CFBundleIdentifier</key>\n  <string>{id}</string>\n</dict></plist>"
         )
     };
-    assert!(detect::names_bundle(&plist("io.github.ipedrax.bimcraft")));
-    for other in
-        ["io.github.ipedrax.bimcraft.project", "io.github.ipedrax.bimcraft2", "com.example.bimcraft", "", " io.github.ipedrax.bimcraft"]
-    {
+    assert!(detect::names_bundle(&plist("io.github.ipedrax.tracer-old")));
+    for other in [
+        "io.github.ipedrax.tracer-old.project",
+        "io.github.ipedrax.tracer-old2",
+        "com.example.tracer-old",
+        "",
+        " io.github.ipedrax.tracer-old",
+    ] {
         assert!(!detect::names_bundle(&plist(other)), "{other:?}");
     }
     // The name of our identifier somewhere else in the file, under another key, is not the bundle's identifier.
-    let elsewhere = "<plist><dict><key>CFBundleName</key><string>io.github.ipedrax.bimcraft</string><key>CFBundleIdentifier</key><string>x</string></dict></plist>";
+    let elsewhere = "<plist><dict><key>CFBundleName</key><string>io.github.ipedrax.tracer-old</string><key>CFBundleIdentifier</key><string>x</string></dict></plist>";
     assert!(!detect::names_bundle(elsewhere));
     for junk in ["", "<key>CFBundleIdentifier</key>", "<key>CFBundleIdentifier</key><string>", "bplist00\u{0}\u{1}", "\u{0}"] {
         assert!(!detect::names_bundle(junk), "{junk:?}");
@@ -1720,7 +1724,7 @@ fn a_bundle_is_ours_when_its_identifier_says_so() {
 
 #[test]
 fn a_flatpak_has_no_network_so_it_is_known_to_leave_it_alone() {
-    assert!(detect::in_flatpak(Some(OsString::from("io.github.ipedrax.bimcraft")), false), "by its variable");
+    assert!(detect::in_flatpak(Some(OsString::from("io.github.ipedrax.tracer-old")), false), "by its variable");
     assert!(detect::in_flatpak(None, true), "by its marker file");
     assert!(!detect::in_flatpak(None, false));
     assert!(!detect::in_flatpak(Some(OsString::new()), false), "an empty variable is none");
@@ -1754,7 +1758,7 @@ mod appimage {
     fn rig_with(reply: &str, exit: i32, needs_unpacking: bool) -> Rig {
         let dir = Scratch::new("appimage");
         let log = dir.0.join("log");
-        let target = script(&dir.0, "BIMCraft.AppImage", &format!("echo old >> {}", log.display()));
+        let target = script(&dir.0, "Tracer BIM.AppImage", &format!("echo old >> {}", log.display()));
         // Without the right to run, so that the new file only runs because the update gave it that.
         std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
         let download = dir.0.join("download");
@@ -1764,7 +1768,7 @@ mod appimage {
             log.display(),
             needs = i32::from(needs_unpacking),
         );
-        let new = script(&download, "bimcraft-0.5.0-linux-x86_64.AppImage", &body);
+        let new = script(&download, "tracer-0.5.0-linux-x86_64.AppImage", &body);
         Rig { dir, target, new, log }
     }
 
@@ -1776,32 +1780,32 @@ mod appimage {
     #[test]
     fn a_new_appimage_that_runs_replaces_the_old_one_and_starts() {
         let _one = serial();
-        let r = rig("bimcraft 0.5.0", 0);
+        let r = rig("tracer 0.5.0", 0);
         let new_bytes = std::fs::read(&r.new).unwrap();
-        appimage::replace(&r.new, &r.target, "0.5.0", Some(Path::new("/w/house.bimcraft"))).unwrap();
+        appimage::replace(&r.new, &r.target, "0.5.0", Some(Path::new("/w/house.tracer-old"))).unwrap();
         assert_eq!(std::fs::read(&r.target).unwrap(), new_bytes, "the target is the new file now");
         assert!(std::fs::metadata(&r.target).unwrap().permissions().mode() & 0o111 != 0, "and it runs");
         assert!(leftovers(&r).is_empty(), "nothing left beside it: {:?}", leftovers(&r));
         // It was tried first, as it would be run, and then started with the project.
         let lines = log(&r.log, 2);
-        assert_eq!(lines, ["version check, extract-and-run=", "ran /w/house.bimcraft []"]);
+        assert_eq!(lines, ["version check, extract-and-run=", "ran /w/house.tracer-old []"]);
         assert!(r.new.exists(), "the download is the caller's to remove");
     }
 
     #[test]
     fn a_new_appimage_that_cannot_mount_itself_is_tried_again_unpacking_itself() {
         let _one = serial();
-        let r = rig_with("bimcraft 0.5.0", 0, true);
+        let r = rig_with("tracer 0.5.0", 0, true);
         let new_bytes = std::fs::read(&r.new).unwrap();
-        appimage::replace(&r.new, &r.target, "0.5.0", Some(Path::new("/w/house.bimcraft"))).unwrap();
+        appimage::replace(&r.new, &r.target, "0.5.0", Some(Path::new("/w/house.tracer-old"))).unwrap();
         assert_eq!(std::fs::read(&r.target).unwrap(), new_bytes, "the second try shows it runs");
         assert_eq!(
             log(&r.log, 3),
-            ["version check, extract-and-run=", "version check, extract-and-run=1", "ran /w/house.bimcraft [1]"],
+            ["version check, extract-and-run=", "version check, extract-and-run=1", "ran /w/house.tracer-old [1]"],
             "and it is started that way too, or it would fail as it did the first time"
         );
         // And one that fails both ways is not installed.
-        let r = rig_with("bimcraft 0.4.9", 0, true);
+        let r = rig_with("tracer 0.4.9", 0, true);
         let old_bytes = std::fs::read(&r.target).unwrap();
         assert!(appimage::replace(&r.new, &r.target, "0.5.0", None).is_err());
         assert_eq!(std::fs::read(&r.target).unwrap(), old_bytes);
@@ -1810,9 +1814,9 @@ mod appimage {
     #[test]
     fn a_new_appimage_that_will_not_start_is_said_to_be_installed() {
         let _one = serial();
-        let r = rig("bimcraft 0.5.0", 0);
+        let r = rig("tracer 0.5.0", 0);
         // It runs once, and takes its own right to run away as it does, as a file that can't be started later has lost it.
-        std::fs::write(&r.new, "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo bimcraft 0.5.0; chmod a-x \"$0\"; fi\n").unwrap();
+        std::fs::write(&r.new, "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo tracer 0.5.0; chmod a-x \"$0\"; fi\n").unwrap();
         let e = appimage::replace(&r.new, &r.target, "0.5.0", None).unwrap_err();
         assert!(e.contains("is installed") && e.contains("starting it failed"), "{e}");
         assert!(leftovers(&r).is_empty());
@@ -1821,10 +1825,10 @@ mod appimage {
     #[test]
     fn a_name_someone_else_planted_for_the_new_file_is_never_written_through() {
         let _one = serial();
-        let r = rig("bimcraft 0.5.0", 0);
+        let r = rig("tracer 0.5.0", 0);
         let victim = r.dir.0.join("precious");
         std::fs::write(&victim, "keep me").unwrap();
-        let planted = r.dir.0.join(format!(".BIMCraft.AppImage.update-{}", std::process::id()));
+        let planted = r.dir.0.join(format!(".Tracer BIM.AppImage.update-{}", std::process::id()));
         std::os::unix::fs::symlink(&victim, &planted).unwrap();
         let old_bytes = std::fs::read(&r.target).unwrap();
         let e = appimage::replace(&r.new, &r.target, "0.5.0", None).unwrap_err();
@@ -1836,7 +1840,7 @@ mod appimage {
     #[test]
     fn a_new_appimage_that_does_not_run_or_says_another_version_leaves_the_old_one_alone() {
         let _one = serial();
-        for (what, reply, exit) in [("another version", "bimcraft 0.4.9", 0), ("a failure", "bimcraft 0.5.0", 1), ("nothing", "", 0)] {
+        for (what, reply, exit) in [("another version", "tracer 0.4.9", 0), ("a failure", "tracer 0.5.0", 1), ("nothing", "", 0)] {
             let r = rig(reply, exit);
             let old_bytes = std::fs::read(&r.target).unwrap();
             let e = appimage::replace(&r.new, &r.target, "0.5.0", None).unwrap_err();
@@ -1851,7 +1855,7 @@ mod appimage {
     #[test]
     fn a_new_appimage_that_hangs_is_given_up_on() {
         let _one = serial();
-        let r = rig("bimcraft 0.5.0", 0);
+        let r = rig("tracer 0.5.0", 0);
         std::fs::write(&r.new, "#!/bin/sh\nsleep 30\n").unwrap();
         let old_bytes = std::fs::read(&r.target).unwrap();
         let start = std::time::Instant::now();
@@ -1865,17 +1869,17 @@ mod appimage {
     #[test]
     fn an_appimage_that_cannot_be_written_beside_or_a_download_that_is_gone_is_an_error() {
         let _one = serial();
-        let r = rig("bimcraft 0.5.0", 0);
-        assert!(appimage::replace(&r.new, Path::new("/no/such/folder/BIMCraft.AppImage"), "0.5.0", None).is_err());
+        let r = rig("tracer 0.5.0", 0);
+        assert!(appimage::replace(&r.new, Path::new("/no/such/folder/Tracer BIM.AppImage"), "0.5.0", None).is_err());
         assert!(appimage::replace(&r.dir.0.join("missing"), &r.target, "0.5.0", None).is_err());
         assert!(leftovers(&r).is_empty());
     }
 
     #[test]
     fn the_new_appimage_starts_with_the_project_and_with_none_of_the_old_ones_environment() {
-        let with = appimage::relaunch(Path::new("/home/me/BIMCraft.AppImage"), Some(Path::new("/w/house.bimcraft")), false);
-        assert_eq!(with.get_program(), "/home/me/BIMCraft.AppImage");
-        assert_eq!(with.get_args().collect::<Vec<_>>(), ["/w/house.bimcraft"]);
+        let with = appimage::relaunch(Path::new("/home/me/Tracer BIM.AppImage"), Some(Path::new("/w/house.tracer-old")), false);
+        assert_eq!(with.get_program(), "/home/me/Tracer BIM.AppImage");
+        assert_eq!(with.get_args().collect::<Vec<_>>(), ["/w/house.tracer-old"]);
         let removed: Vec<_> =
             with.get_envs().filter(|(_, value)| value.is_none()).map(|(key, _)| key.to_string_lossy().into_owned()).collect();
         for name in ["APPIMAGE", "APPDIR", "ARGV0", "OWD"] {
@@ -1898,8 +1902,8 @@ mod appimage {
 
 #[test]
 fn a_plists_strings_are_read_by_their_keys() {
-    let plist = "<dict><key>CFBundleExecutable</key>\n  <string>BIMCraft</string><key>CFBundleName</key><string>Name</string></dict>";
-    assert_eq!(detect::plist_string(plist, "CFBundleExecutable"), Some("BIMCraft"));
+    let plist = "<dict><key>CFBundleExecutable</key>\n  <string>Tracer BIM</string><key>CFBundleName</key><string>Name</string></dict>";
+    assert_eq!(detect::plist_string(plist, "CFBundleExecutable"), Some("Tracer BIM"));
     assert_eq!(detect::plist_string(plist, "CFBundleName"), Some("Name"));
     for (plist, key) in [
         (plist, "CFBundleVersion"),
@@ -1919,10 +1923,10 @@ mod macos {
     use super::*;
     use crate::macos::{self, Tools};
 
-    const PLIST: &str = "<plist><dict><key>CFBundleExecutable</key><string>BIMCraft</string>\n<key>CFBundleIdentifier</key><string>io.github.ipedrax.bimcraft</string></dict></plist>";
+    const PLIST: &str = "<plist><dict><key>CFBundleExecutable</key><string>Tracer BIM</string>\n<key>CFBundleIdentifier</key><string>io.github.ipedrax.tracer-old</string></dict></plist>";
 
-    /// A disk image's contents (what `hdiutil attach` is made to mount) holding a BIMCraft.app that says it is `version`, and an installed
-    /// BIMCraft.app that is the old one, in a folder of their own, with stand-ins for the macOS programs that write down how they were run.
+    /// A disk image's contents (what `hdiutil attach` is made to mount) holding a Tracer BIM.app that says it is `version`, and an installed
+    /// Tracer BIM.app that is the old one, in a folder of their own, with stand-ins for the macOS programs that write down how they were run.
     struct Rig {
         dir: Scratch,
         installed: PathBuf,
@@ -1936,12 +1940,12 @@ mod macos {
         let dir = Scratch::new("mac");
         let log = dir.0.join("log");
         let app = |root: &Path, marker: &str, version_script: &str| {
-            let contents = root.join("BIMCraft.app").join("Contents");
+            let contents = root.join("Tracer BIM.app").join("Contents");
             std::fs::create_dir_all(contents.join("MacOS")).unwrap();
             std::fs::create_dir_all(contents.join("Resources")).unwrap();
             std::fs::write(contents.join("Info.plist"), PLIST).unwrap();
             std::fs::write(contents.join("Resources").join(marker), "").unwrap();
-            script(&contents.join("MacOS"), "BIMCraft", version_script);
+            script(&contents.join("MacOS"), "Tracer BIM", version_script);
         };
         let image = dir.0.join("image");
         app(&image, "new", &format!("if [ \"$1\" = \"--version\" ]; then echo \"{says}\"; fi"));
@@ -1966,9 +1970,9 @@ mod macos {
         );
         let codesign = script(&bin, "codesign", &format!("echo \"codesign $@\" >> {}\nexit {}", log.display(), codesign));
         let open = script(&bin, "open", &format!("echo \"open $@\" >> {}", log.display()));
-        let dmg = dir.0.join("bimcraft-0.5.0-macos-universal.dmg");
+        let dmg = dir.0.join("tracer-0.5.0-macos-universal.dmg");
         std::fs::write(&dmg, "a disk image").unwrap();
-        Rig { installed: apps.join("BIMCraft.app"), dmg, log, tools: Tools { hdiutil, ditto, codesign, open }, dir }
+        Rig { installed: apps.join("Tracer BIM.app"), dmg, log, tools: Tools { hdiutil, ditto, codesign, open }, dir }
     }
 
     fn marker(rig: &Rig, name: &str) -> bool {
@@ -1981,7 +1985,7 @@ mod macos {
             .unwrap()
             .flatten()
             .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| n != "BIMCraft.app")
+            .filter(|n| n != "Tracer BIM.app")
             .collect()
     }
 
@@ -1999,21 +2003,21 @@ mod macos {
     #[test]
     fn a_new_app_that_verifies_and_runs_replaces_the_installed_one_and_starts() {
         let _one = serial();
-        let r = rig("bimcraft 0.5.0", 0, 0, 0);
-        replace(&r, Some("/w/house.bimcraft")).unwrap();
+        let r = rig("tracer 0.5.0", 0, 0, 0);
+        replace(&r, Some("/w/house.tracer-old")).unwrap();
         assert!(marker(&r, "new") && !marker(&r, "old"), "the installed app is the new one");
         assert!(leftovers(&r).is_empty(), "no copy, no old bundle left beside it: {:?}", leftovers(&r));
         let mount = r.dir.0.join("work").join("mount");
-        let staged = r.installed.with_file_name(format!(".BIMCraft-update-{}.app", std::process::id()));
+        let staged = r.installed.with_file_name(format!(".Tracer BIM-update-{}.app", std::process::id()));
         let lines = log(&r.log, 5);
         assert_eq!(
             lines,
             [
                 format!("hdiutil attach -nobrowse -readonly -noverify -noautoopen -mountpoint {} {}", mount.display(), r.dmg.display()),
-                format!("ditto {}/BIMCraft.app {}", mount.display(), staged.display()),
+                format!("ditto {}/Tracer BIM.app {}", mount.display(), staged.display()),
                 format!("hdiutil detach -force {}", mount.display()),
                 format!("codesign --verify --strict --deep {}", staged.display()),
-                format!("open -n {} --args /w/house.bimcraft", r.installed.display()),
+                format!("open -n {} --args /w/house.tracer-old", r.installed.display()),
             ]
         );
     }
@@ -2021,7 +2025,7 @@ mod macos {
     #[test]
     fn it_starts_without_a_project_too() {
         let _one = serial();
-        let r = rig("bimcraft 0.5.0", 0, 0, 0);
+        let r = rig("tracer 0.5.0", 0, 0, 0);
         replace(&r, None).unwrap();
         assert_eq!(log(&r.log, 5)[4], format!("open -n {}", r.installed.display()));
     }
@@ -2031,15 +2035,15 @@ mod macos {
         let _one = serial();
         // (what, tool exit codes, what the new app prints, whether anything was mounted to detach)
         let cases = [
-            ("the image won't mount", (7, 0, 0), "bimcraft 0.5.0", false),
-            ("the copy fails", (0, 7, 0), "bimcraft 0.5.0", true),
-            ("the signature doesn't verify", (0, 0, 7), "bimcraft 0.5.0", true),
-            ("the app says another version", (0, 0, 0), "bimcraft 0.4.9", true),
+            ("the image won't mount", (7, 0, 0), "tracer 0.5.0", false),
+            ("the copy fails", (0, 7, 0), "tracer 0.5.0", true),
+            ("the signature doesn't verify", (0, 0, 7), "tracer 0.5.0", true),
+            ("the app says another version", (0, 0, 0), "tracer 0.4.9", true),
             ("the app says nothing", (0, 0, 0), "", true),
         ];
         for (what, (attach, ditto, codesign), says, mounted) in cases {
             let r = rig(says, attach, ditto, codesign);
-            let e = replace(&r, Some("/w/house.bimcraft")).unwrap_err();
+            let e = replace(&r, Some("/w/house.tracer-old")).unwrap_err();
             assert!(!e.is_empty(), "{what}");
             assert!(marker(&r, "old") && !marker(&r, "new"), "{what}: the installed app is as it was");
             assert!(leftovers(&r).is_empty(), "{what}: {:?}", leftovers(&r));
@@ -2052,10 +2056,10 @@ mod macos {
     #[test]
     fn an_image_with_no_app_in_it_is_an_error_and_is_let_go() {
         let _one = serial();
-        let r = rig("bimcraft 0.5.0", 0, 0, 0);
-        std::fs::remove_dir_all(r.dir.0.join("image").join("BIMCraft.app")).unwrap();
+        let r = rig("tracer 0.5.0", 0, 0, 0);
+        std::fs::remove_dir_all(r.dir.0.join("image").join("Tracer BIM.app")).unwrap();
         let e = replace(&r, None).unwrap_err();
-        assert!(e.contains("the disk image holds no BIMCraft.app"), "{e}");
+        assert!(e.contains("the disk image holds no Tracer BIM.app"), "{e}");
         assert!(std::fs::read_to_string(&r.log).unwrap().contains("hdiutil detach"));
         assert!(marker(&r, "old"));
     }
@@ -2063,7 +2067,7 @@ mod macos {
     #[test]
     fn a_tool_that_hangs_is_given_up_on_and_the_app_is_left_alone() {
         let _one = serial();
-        let r = rig("bimcraft 0.5.0", 0, 0, 0);
+        let r = rig("tracer 0.5.0", 0, 0, 0);
         script(r.tools.hdiutil.parent().unwrap(), "hdiutil", "sleep 30");
         let work = work(&r);
         let start = std::time::Instant::now();
@@ -2076,10 +2080,10 @@ mod macos {
     #[test]
     fn an_app_that_cannot_be_swapped_in_is_an_error_and_nothing_is_started() {
         let _one = serial();
-        let r = rig("bimcraft 0.5.0", 0, 0, 0);
+        let r = rig("tracer 0.5.0", 0, 0, 0);
         std::fs::remove_dir_all(&r.installed).unwrap();
-        let e = replace(&r, Some("/w/house.bimcraft")).unwrap_err();
-        assert!(e.contains("BIMCraft.app"), "{e}");
+        let e = replace(&r, Some("/w/house.tracer-old")).unwrap_err();
+        assert!(e.contains("Tracer BIM.app"), "{e}");
         assert!(leftovers(&r).is_empty(), "the copy that was made is gone: {:?}", leftovers(&r));
         assert!(!std::fs::read_to_string(&r.log).unwrap().contains("open -n"), "nothing was started");
     }
@@ -2087,10 +2091,10 @@ mod macos {
     #[test]
     fn a_folder_someone_else_planted_for_the_new_app_is_never_copied_into() {
         let _one = serial();
-        let r = rig("bimcraft 0.5.0", 0, 0, 0);
+        let r = rig("tracer 0.5.0", 0, 0, 0);
         let victim = r.dir.0.join("precious");
         std::fs::create_dir(&victim).unwrap();
-        let planted = r.installed.parent().unwrap().join(format!(".BIMCraft-update-{}.app", std::process::id()));
+        let planted = r.installed.parent().unwrap().join(format!(".Tracer BIM-update-{}.app", std::process::id()));
         std::os::unix::fs::symlink(&victim, &planted).unwrap();
         let e = replace(&r, None).unwrap_err();
         assert!(e.contains("exists"), "{e}");
@@ -2102,7 +2106,7 @@ mod macos {
     #[test]
     fn a_second_try_after_a_failed_one_goes_through() {
         let _one = serial();
-        let r = rig("bimcraft 0.5.0", 0, 0, 7);
+        let r = rig("tracer 0.5.0", 0, 0, 7);
         assert!(replace(&r, None).is_err());
         assert!(marker(&r, "old") && leftovers(&r).is_empty(), "nothing of the first try is left in the way");
         script(r.tools.codesign.parent().unwrap(), "codesign", "exit 0");
@@ -2113,10 +2117,10 @@ mod macos {
     #[test]
     fn a_program_name_that_is_a_path_is_refused_and_nothing_is_run() {
         let _one = serial();
-        for name in ["../MacOS/BIMCraft", "/bin/sh", "..", "", "a/b"] {
-            let r = rig("bimcraft 0.5.0", 0, 0, 0);
-            let plist = r.dir.0.join("image").join("BIMCraft.app").join("Contents").join("Info.plist");
-            std::fs::write(&plist, PLIST.replace("<string>BIMCraft</string>", &format!("<string>{name}</string>"))).unwrap();
+        for name in ["../MacOS/Tracer BIM", "/bin/sh", "..", "", "a/b"] {
+            let r = rig("tracer 0.5.0", 0, 0, 0);
+            let plist = r.dir.0.join("image").join("Tracer BIM.app").join("Contents").join("Info.plist");
+            std::fs::write(&plist, PLIST.replace("<string>Tracer BIM</string>", &format!("<string>{name}</string>"))).unwrap();
             let e = replace(&r, None).unwrap_err();
             assert!(e.contains("names no program"), "{name:?}: {e}");
             assert!(marker(&r, "old") && leftovers(&r).is_empty(), "{name:?}");
@@ -2126,7 +2130,7 @@ mod macos {
     #[test]
     fn an_app_that_is_in_but_will_not_start_is_said_to_be_installed() {
         let _one = serial();
-        let r = rig("bimcraft 0.5.0", 0, 0, 0);
+        let r = rig("tracer 0.5.0", 0, 0, 0);
         script(r.tools.open.parent().unwrap(), "open", "exit 7");
         let e = replace(&r, None).unwrap_err();
         assert!(e.contains("installed") && e.contains("starting it failed"), "{e}");
@@ -2136,7 +2140,7 @@ mod macos {
     #[test]
     fn the_swap_puts_the_old_app_back_when_the_new_one_cannot_go_in() {
         let _one = serial();
-        let r = rig("bimcraft 0.5.0", 0, 0, 0);
+        let r = rig("tracer 0.5.0", 0, 0, 0);
         let (staged, old) = (r.dir.0.join("Applications").join(".gone.app"), r.dir.0.join("Applications").join(".old.app"));
         assert!(macos::swap(&r.installed, &staged, &old).is_err(), "there is no new app to put in");
         assert!(marker(&r, "old"), "the installed app is back where it was");
@@ -2174,7 +2178,7 @@ fn the_desktop_phones_home_unless_switched_off_or_sandboxed_with_no_network() {
 
 #[test]
 fn only_a_folder_an_update_made_is_removed_and_only_after_an_install_that_went_through() {
-    let update = Path::new("/tmp/bimcraft-update-1f-2a-0");
+    let update = Path::new("/tmp/tracer-update-1f-2a-0");
     for (target, installed, folder, removed) in [
         (Target::AppImage(Arch::X86_64), true, update, true),
         (Target::AppImage(Arch::Aarch64), true, update, true),
@@ -2184,7 +2188,7 @@ fn only_a_folder_an_update_made_is_removed_and_only_after_an_install_that_went_t
         (Target::Windows, true, update, false),
         (Target::Windows, false, update, false),
         (Target::AppImage(Arch::X86_64), true, Path::new("/home/me/Downloads"), false),
-        (Target::MacApp, true, Path::new("/tmp/not-a-bimcraft-update-1"), false),
+        (Target::MacApp, true, Path::new("/tmp/not-a-tracer-update-1"), false),
         (Target::MacApp, true, Path::new("/"), false),
         (Target::MacApp, true, Path::new(""), false),
     ] {
@@ -2195,7 +2199,7 @@ fn only_a_folder_an_update_made_is_removed_and_only_after_an_install_that_went_t
 #[test]
 fn a_download_that_is_not_the_one_that_was_checked_is_not_installed_on_any_system() {
     let dir = Scratch::new("inst11");
-    let file = dir.0.join("bimcraft-update-1").join("bimcraft-0.5.0-windows-x64.msi");
+    let file = dir.0.join("tracer-update-1").join("tracer-0.5.0-windows-x64.msi");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, "what came down").unwrap();
     let job = |digest: [u8; 32]| Handover { version: v("0.5.0"), file: file.clone(), sha256: digest, project: None };
@@ -2212,7 +2216,7 @@ fn a_download_that_is_not_the_one_that_was_checked_is_not_installed_on_any_syste
 
 #[test]
 fn the_test_program_is_no_kind_of_install() {
-    assert_eq!(Install::detect(), None, "a build run by cargo test is not an installed BIMCraft, whatever its environment");
+    assert_eq!(Install::detect(), None, "a build run by cargo test is not an installed Tracer BIM, whatever its environment");
 }
 
 #[cfg(unix)]
@@ -2222,7 +2226,7 @@ mod installs {
     use super::unix::{log, script, serial};
     use super::*;
 
-    const PLIST: &str = "<plist><dict><key>CFBundleIdentifier</key><string>io.github.ipedrax.bimcraft</string></dict></plist>";
+    const PLIST: &str = "<plist><dict><key>CFBundleIdentifier</key><string>io.github.ipedrax.tracer-old</string></dict></plist>";
 
     /// Takes the right to write away from `folder`: whether that stops this process, which it doesn't when it's root's.
     fn shut(folder: &Path) -> bool {
@@ -2244,11 +2248,11 @@ mod installs {
 
     fn image(name: &str) -> Image {
         let dir = Scratch::new(name);
-        let file = dir.0.join("BIMCraft.AppImage");
+        let file = dir.0.join("Tracer BIM.AppImage");
         std::fs::write(&file, "an appimage").unwrap();
         let mount = dir.0.join("mnt");
         std::fs::create_dir_all(mount.join("usr").join("bin")).unwrap();
-        let exe = mount.join("usr").join("bin").join("bimcraft");
+        let exe = mount.join("usr").join("bin").join("tracer");
         Image { dir, file, mount, exe }
     }
 
@@ -2287,15 +2291,15 @@ mod installs {
         let i = image("inst3b");
         let appimage = found(&i, &i.file, "x86_64").unwrap();
         assert!(appimage.replaceable());
-        assert!(Install { target: Target::Windows, place: PathBuf::from("/no/such/folder/bimcraft.exe") }.replaceable(), "the installer's");
+        assert!(Install { target: Target::Windows, place: PathBuf::from("/no/such/folder/tracer.exe") }.replaceable(), "the installer's");
         assert!(!Install { target: Target::MacApp, place: PathBuf::new() }.replaceable(), "no folder at all");
         assert!(
-            !Install { target: Target::MacApp, place: i.dir.0.join("gone").join("BIMCraft.app") }.replaceable(),
+            !Install { target: Target::MacApp, place: i.dir.0.join("gone").join("Tracer BIM.app") }.replaceable(),
             "a folder that isn't there"
         );
         let shut_in = i.dir.0.join("shut");
         std::fs::create_dir(&shut_in).unwrap();
-        let there = Install { target: Target::MacApp, place: shut_in.join("BIMCraft.app") };
+        let there = Install { target: Target::MacApp, place: shut_in.join("Tracer BIM.app") };
         if shut(&shut_in) {
             assert!(!there.replaceable(), "a read-only folder");
         }
@@ -2310,7 +2314,7 @@ mod installs {
         let net = Arc::new(Fake::default().answer(LATEST_URL, release_of("v0.5.0", &files("0.5.0"), None)));
         let shut_in = dir.0.join("shut");
         std::fs::create_dir(&shut_in).unwrap();
-        let place = Install { target: Target::AppImage(Arch::X86_64), place: shut_in.join("BIMCraft.AppImage") };
+        let place = Install { target: Target::AppImage(Arch::X86_64), place: shut_in.join("Tracer BIM.AppImage") };
         let offered = |net: &Arc<Fake>, place: &Install| {
             let mut u = Updater::new(net.clone(), v("0.4.0"), None, || {}).inline().in_folder(dir.0.clone()).found(place.clone());
             u.check_at_startup();
@@ -2329,19 +2333,19 @@ mod installs {
     }
 
     fn bundle(dir: &Scratch, plist: Option<&str>) -> PathBuf {
-        let app = dir.0.join("Applications").join("BIMCraft.app");
+        let app = dir.0.join("Applications").join("Tracer BIM.app");
         std::fs::create_dir_all(app.join("Contents").join("MacOS")).unwrap();
         if let Some(plist) = plist {
             std::fs::write(app.join("Contents").join("Info.plist"), plist).unwrap();
         }
-        app.join("Contents").join("MacOS").join("BIMCraft")
+        app.join("Contents").join("MacOS").join("Tracer BIM")
     }
 
     #[test]
     fn a_bundle_that_can_be_replaced_is_found() {
         let dir = Scratch::new("inst4");
         let exe = bundle(&dir, Some(PLIST));
-        let app = std::fs::canonicalize(dir.0.join("Applications").join("BIMCraft.app")).unwrap();
+        let app = std::fs::canonicalize(dir.0.join("Applications").join("Tracer BIM.app")).unwrap();
         assert_eq!(detect::mac_install(&exe), Some(Install { target: Target::MacApp, place: app }));
     }
 
@@ -2351,9 +2355,9 @@ mod installs {
         bundle(&dir, Some(PLIST));
         let link = dir.0.join("link");
         std::os::unix::fs::symlink(dir.0.join("Applications"), &link).unwrap();
-        let exe = link.join("BIMCraft.app").join("Contents").join("MacOS").join("BIMCraft");
+        let exe = link.join("Tracer BIM.app").join("Contents").join("MacOS").join("Tracer BIM");
         let place = detect::mac_install(&exe).unwrap().place;
-        assert_eq!(place, std::fs::canonicalize(dir.0.join("Applications").join("BIMCraft.app")).unwrap());
+        assert_eq!(place, std::fs::canonicalize(dir.0.join("Applications").join("Tracer BIM.app")).unwrap());
     }
 
     #[test]
@@ -2363,14 +2367,14 @@ mod installs {
         assert_eq!(detect::mac_install(&exe), None, "no Info.plist");
         std::fs::write(exe.parent().unwrap().parent().unwrap().join("Info.plist"), PLIST.replace("ipedrax", "someone")).unwrap();
         assert_eq!(detect::mac_install(&exe), None, "another app's identifier");
-        assert_eq!(detect::mac_install(&dir.0.join("bimcraft")), None, "not in an app at all");
+        assert_eq!(detect::mac_install(&dir.0.join("tracer")), None, "not in an app at all");
         std::fs::write(exe.parent().unwrap().parent().unwrap().join("Info.plist"), PLIST).unwrap();
         assert!(detect::mac_install(&exe).is_some());
     }
 
     /// A folder an update made, holding the download.
     fn download(dir: &Scratch, name: &str, body: &str) -> (PathBuf, PathBuf) {
-        let folder = dir.0.join("bimcraft-update-1");
+        let folder = dir.0.join("tracer-update-1");
         std::fs::create_dir_all(&folder).unwrap();
         (folder.clone(), script(&folder, name, body))
     }
@@ -2385,15 +2389,14 @@ mod installs {
         let _one = serial();
         let dir = Scratch::new("inst6");
         let log_file = dir.0.join("log");
-        let target = script(&dir.0, "BIMCraft.AppImage", "echo old");
-        let body =
-            format!("if [ \"$1\" = \"--version\" ]; then echo bimcraft 0.5.0; exit 0; fi\necho \"ran $@\" >> {}", log_file.display());
-        let (folder, new) = download(&dir, "bimcraft-0.5.0-linux-x86_64.AppImage", &body);
+        let target = script(&dir.0, "Tracer BIM.AppImage", "echo old");
+        let body = format!("if [ \"$1\" = \"--version\" ]; then echo tracer 0.5.0; exit 0; fi\necho \"ran $@\" >> {}", log_file.display());
+        let (folder, new) = download(&dir, "tracer-0.5.0-linux-x86_64.AppImage", &body);
         let new_bytes = std::fs::read(&new).unwrap();
         let install = Install { target: Target::AppImage(Arch::X86_64), place: target.clone() };
-        install.hand_over(&job(&new, Some("/w/house.bimcraft"))).unwrap();
+        install.hand_over(&job(&new, Some("/w/house.tracer-old"))).unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), new_bytes);
-        assert_eq!(log(&log_file, 1), ["ran /w/house.bimcraft"]);
+        assert_eq!(log(&log_file, 1), ["ran /w/house.tracer-old"]);
         assert!(!folder.exists(), "the download's folder is gone");
     }
 
@@ -2401,16 +2404,16 @@ mod installs {
     fn a_download_that_is_not_the_one_that_was_checked_is_not_installed() {
         let _one = serial();
         let dir = Scratch::new("inst10");
-        let target = script(&dir.0, "BIMCraft.AppImage", "echo old");
+        let target = script(&dir.0, "Tracer BIM.AppImage", "echo old");
         let old_bytes = std::fs::read(&target).unwrap();
-        let (folder, new) = download(&dir, "bimcraft-0.5.0-linux-x86_64.AppImage", "echo bimcraft 0.5.0");
+        let (folder, new) = download(&dir, "tracer-0.5.0-linux-x86_64.AppImage", "echo tracer 0.5.0");
         let changed = Handover { sha256: sha(b"the file that was checked"), ..job(&new, None) };
         let appimage = Install { target: Target::AppImage(Arch::X86_64), place: target.clone() };
         let e = appimage.hand_over(&changed).unwrap_err();
         assert!(e.contains("not the one that was checked"), "{e}");
         assert_eq!(std::fs::read(&target).unwrap(), old_bytes, "the install is as it was");
         // The disk image is turned down before anything is mounted.
-        let mac = Install { target: Target::MacApp, place: dir.0.join("BIMCraft.app") };
+        let mac = Install { target: Target::MacApp, place: dir.0.join("Tracer BIM.app") };
         assert!(mac.hand_over(&changed).unwrap_err().contains("not the one that was checked"));
         assert!(new.exists() && folder.exists(), "and the download is kept");
     }
@@ -2419,10 +2422,10 @@ mod installs {
     fn a_download_in_any_other_folder_is_never_removed() {
         let _one = serial();
         let dir = Scratch::new("inst9");
-        let target = script(&dir.0, "BIMCraft.AppImage", "echo old");
+        let target = script(&dir.0, "Tracer BIM.AppImage", "echo old");
         let folder = dir.0.join("Downloads");
         std::fs::create_dir(&folder).unwrap();
-        let new = script(&folder, "bimcraft-0.5.0-linux-x86_64.AppImage", "echo bimcraft 0.5.0");
+        let new = script(&folder, "tracer-0.5.0-linux-x86_64.AppImage", "echo tracer 0.5.0");
         let install = Install { target: Target::AppImage(Arch::X86_64), place: target };
         install.hand_over(&job(&new, None)).unwrap();
         assert!(folder.exists() && new.exists(), "it is somebody's folder, whatever was in it");
@@ -2432,9 +2435,9 @@ mod installs {
     fn a_hand_over_that_fails_leaves_the_install_and_the_download_as_they_were() {
         let _one = serial();
         let dir = Scratch::new("inst7");
-        let target = script(&dir.0, "BIMCraft.AppImage", "echo old");
+        let target = script(&dir.0, "Tracer BIM.AppImage", "echo old");
         let old_bytes = std::fs::read(&target).unwrap();
-        let (folder, new) = download(&dir, "bimcraft-0.5.0-linux-x86_64.AppImage", "echo bimcraft 0.4.9");
+        let (folder, new) = download(&dir, "tracer-0.5.0-linux-x86_64.AppImage", "echo tracer 0.4.9");
         let install = Install { target: Target::AppImage(Arch::X86_64), place: target.clone() };
         assert!(install.hand_over(&job(&new, None)).is_err());
         assert_eq!(std::fs::read(&target).unwrap(), old_bytes);
@@ -2448,9 +2451,9 @@ mod installs {
     #[test]
     fn a_disk_image_that_hdiutil_cannot_open_leaves_the_app_and_the_download_alone() {
         let dir = Scratch::new("inst8");
-        let bundle = dir.0.join("Applications").join("BIMCraft.app");
+        let bundle = dir.0.join("Applications").join("Tracer BIM.app");
         std::fs::create_dir_all(bundle.join("Contents")).unwrap();
-        let (folder, dmg) = download(&dir, "bimcraft-0.5.0-macos-universal.dmg", "not a disk image");
+        let (folder, dmg) = download(&dir, "tracer-0.5.0-macos-universal.dmg", "not a disk image");
         let install = Install { target: Target::MacApp, place: bundle.clone() };
         let e = install.hand_over(&job(&dmg, None)).unwrap_err();
         assert!(e.contains("hdiutil"), "{e}");

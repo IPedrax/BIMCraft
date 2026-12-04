@@ -34,7 +34,7 @@ pub fn page(name: &str, bytes: Vec<u8>, page: usize) -> Result<(Picture, [f64; 2
     if !bytes.starts_with(b"%PDF") {
         return Err("it isn't a PDF".into());
     }
-    let pdf = hayro::hayro_syntax::Pdf::new(bytes).map_err(|e| format!("it isn't a PDF BIMCraft can read: {e:?}"))?;
+    let pdf = hayro::hayro_syntax::Pdf::new(bytes).map_err(|e| format!("it isn't a PDF Tracer BIM can read: {e:?}"))?;
     let pages = pdf.pages();
     let count = pages.len();
     let Some(p) = page.checked_sub(1).and_then(|i| pages.get(i)) else {
@@ -65,7 +65,7 @@ const MAX_IMAGE_PIXELS: usize = 16_000_000;
 /// How close a curve is followed, points (a point is 0.35 mm on paper).
 const TOLERANCE: f64 = 0.05;
 
-/// What a page draws, as BIMCraft draws it: in the page's points, x right and y down from its top left corner, as hayro lays
+/// What a page draws, as Tracer BIM draws it: in the page's points, x right and y down from its top left corner, as hayro lays
 /// a page out to draw it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Item {
@@ -88,7 +88,7 @@ impl Item {
 }
 
 /// A page's drawing: its size, points, what it draws, and whether some of it was left out (past [`MAX_POINTS`], or what
-/// BIMCraft doesn't draw: patterns and shadings fill grey); and the fonts it names but doesn't hold that are drawn in a
+/// Tracer BIM doesn't draw: patterns and shadings fill grey); and the fonts it names but doesn't hold that are drawn in a
 /// stand-in of another family.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Drawing {
@@ -338,7 +338,7 @@ pub fn thumbnails(bytes: Vec<u8>, side: u32, mut each: impl FnMut(usize, u32, u3
     if !bytes.starts_with(b"%PDF") {
         return Err("it isn't a PDF".into());
     }
-    let pdf = hayro::hayro_syntax::Pdf::new(bytes).map_err(|e| format!("it isn't a PDF BIMCraft can read: {e:?}"))?;
+    let pdf = hayro::hayro_syntax::Pdf::new(bytes).map_err(|e| format!("it isn't a PDF Tracer BIM can read: {e:?}"))?;
     let side = f64::from(side.clamp(16, MAX_THUMBNAIL_SIDE));
     let fonts = interpreter(&Default::default());
     for (i, p) in pdf.pages().iter().enumerate().take(MAX_THUMBNAILS) {
@@ -371,7 +371,7 @@ pub fn pages(bytes: Vec<u8>) -> Result<Vec<[f64; 2]>, String> {
     if !bytes.starts_with(b"%PDF") {
         return Err("it isn't a PDF".into());
     }
-    let pdf = hayro::hayro_syntax::Pdf::new(bytes).map_err(|e| format!("it isn't a PDF BIMCraft can read: {e:?}"))?;
+    let pdf = hayro::hayro_syntax::Pdf::new(bytes).map_err(|e| format!("it isn't a PDF Tracer BIM can read: {e:?}"))?;
     Ok(pdf
         .pages()
         .iter()
@@ -390,7 +390,7 @@ pub fn drawing(bytes: Vec<u8>, page: usize) -> Result<Drawing, String> {
     if !bytes.starts_with(b"%PDF") {
         return Err("it isn't a PDF".into());
     }
-    let pdf = hayro::hayro_syntax::Pdf::new(bytes).map_err(|e| format!("it isn't a PDF BIMCraft can read: {e:?}"))?;
+    let pdf = hayro::hayro_syntax::Pdf::new(bytes).map_err(|e| format!("it isn't a PDF Tracer BIM can read: {e:?}"))?;
     let pages = pdf.pages();
     let count = pages.len();
     let Some(p) = page.checked_sub(1).and_then(|i| pages.get(i)) else {

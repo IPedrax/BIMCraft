@@ -9,14 +9,14 @@ use egui::{Color32, ImageData, Shape, ThemePreference};
 use egui_kittest::kittest::NodeT;
 
 /// View > Dark Mode > the look named `label`.
-fn pick_look(h: &mut Harness<BimApp>, label: &str) {
+fn pick_look(h: &mut Harness<TracerApp>, label: &str) {
     press(h, "View");
     press(h, "Dark Mode");
     pick(h, Role::RadioButton, label);
 }
 
 /// What the last frame painted: the colours of its fills (a polygon's, a mesh's vertices') and of its closed outlines.
-fn painted(h: &Harness<BimApp>) -> (Vec<Color32>, Vec<Color32>) {
+fn painted(h: &Harness<TracerApp>) -> (Vec<Color32>, Vec<Color32>) {
     fn walk(s: &Shape, out: &mut (Vec<Color32>, Vec<Color32>)) {
         match s {
             Shape::Path(p) => {
@@ -67,7 +67,7 @@ impl egui_kittest::TestRenderer for Uploads {
 }
 
 /// [`app`], with the pictures it puts in textures kept.
-fn app_keeping_uploads(script: &str) -> (Harness<'static, BimApp>, Uploads) {
+fn app_keeping_uploads(script: &str) -> (Harness<'static, TracerApp>, Uploads) {
     let mut s = Session::new();
     s.script(script).unwrap();
     let uploads = Uploads::default();
@@ -75,13 +75,13 @@ fn app_keeping_uploads(script: &str) -> (Harness<'static, BimApp>, Uploads) {
         .with_size([1280.0, 800.0])
         .with_max_steps(32)
         .renderer(uploads.clone())
-        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s));
+        .build_ui_state(|ui, app: &mut TracerApp| app.show(ui), TracerApp::new(s));
     h.run();
     (h, uploads)
 }
 
 /// The corner of the last picture put in the texture named `texture` since the last call, or none if there was none.
-fn ground(h: &Harness<BimApp>, uploads: &Uploads, texture: &str) -> Option<Color32> {
+fn ground(h: &Harness<TracerApp>, uploads: &Uploads, texture: &str) -> Option<Color32> {
     let named = |id: &egui::TextureId| h.ctx.tex_manager().read().meta(*id).is_some_and(|m| m.name == texture);
     uploads.take().into_iter().rev().find(|(id, _)| named(id)).map(|(_, corner)| corner)
 }
@@ -106,7 +106,7 @@ fn a_selected_or_hovered_element_is_filled_in_the_canvas_palette_not_the_interfa
 }
 
 /// The colours of every solid stroke the last frame painted: a path's, a segment's.
-fn strokes(h: &Harness<BimApp>) -> Vec<Color32> {
+fn strokes(h: &Harness<TracerApp>) -> Vec<Color32> {
     fn walk(s: &Shape, out: &mut Vec<Color32>) {
         match s {
             Shape::Path(p) => out.extend(match p.stroke.color {
@@ -158,7 +158,7 @@ fn the_crop_regions_outline_is_drawn_for_the_canvas_not_the_interface() {
 
 /// What the last frame painted of a sketch: the colours of its strokes, and the fills of its 8 px squares that have one (a
 /// picked line's grips).
-fn sketch_ink(h: &Harness<BimApp>) -> (Vec<Color32>, Vec<Color32>) {
+fn sketch_ink(h: &Harness<TracerApp>) -> (Vec<Color32>, Vec<Color32>) {
     fn walk(s: &Shape, out: &mut (Vec<Color32>, Vec<Color32>)) {
         match s {
             Shape::Path(p) => out.0.extend(match p.stroke.color {
@@ -225,7 +225,7 @@ fn a_sections_picture_is_redrawn_when_the_canvas_turns_light_and_dark_again() {
 #[test]
 fn new_and_open_keep_the_look_and_the_settings_file_does_too() {
     let dir = tempfile::tempdir().unwrap();
-    let (file, saved) = (dir.path().join("settings.json"), dir.path().join("saved.bimcraft"));
+    let (file, saved) = (dir.path().join("settings.json"), dir.path().join("saved.tracer-old"));
     let mut s = Session::new();
     s.script(BOX).unwrap();
     s.execute("save", &json!({"path": saved})).unwrap();
@@ -234,7 +234,7 @@ fn new_and_open_keep_the_look_and_the_settings_file_does_too() {
     h.run();
     pick_look(&mut h, "Dark UI, Light Canvas");
     // What the window shows, and what the settings file keeps.
-    let looks = |h: &Harness<BimApp>| {
+    let looks = |h: &Harness<TracerApp>| {
         let kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
         let shown = (h.ctx.options(|o| o.theme_preference), h.state().light_canvas, crate::style::dark(), crate::style::canvas_dark());
         (shown, kept["theme"].clone(), kept["light_canvas"].clone())
@@ -263,7 +263,7 @@ fn a_settings_file_with_a_hostile_or_stray_light_canvas_reads_as_sense() {
     h.run();
     assert!(!h.state().light_canvas);
     press(&mut h, "Settings");
-    let lit = |h: &Harness<BimApp>, label: &str| h.get_by_role_and_label(Role::RadioButton, label).accesskit_node().toggled();
+    let lit = |h: &Harness<TracerApp>, label: &str| h.get_by_role_and_label(Role::RadioButton, label).accesskit_node().toggled();
     assert_eq!(
         (lit(&h, "Light"), lit(&h, "Dark UI, Light Canvas")),
         (Some(egui::accesskit::Toggled::True), Some(egui::accesskit::Toggled::False))

@@ -180,7 +180,7 @@ fn a_parameter_is_grouped_by_its_kind_unless_told_and_keeps_its_group_in_files()
     let (back, left_out) = crate::model::Model::read(&s.model.to_json().unwrap_or_default()).unwrap_or_else(|e| panic!("{e}"));
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(back.families["Cabinet"], s.model.families["Cabinet"]);
-    let path = std::env::temp_dir().join(format!("bimcraft-cabinet-params-{}.json", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-cabinet-params-{}.json", std::process::id()));
     run(&mut s, "family", json!({"name": "Cabinet", "save": path}));
     let mut other = Session::new();
     run(&mut other, "family", json!({"path": path}));

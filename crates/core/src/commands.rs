@@ -2,7 +2,7 @@
 //! millimetres. Commands build elements; [`Model::check`] then validates the whole model, so a
 //! command only has to read its parameters carefully.
 
-use bimcraft_i18n::{msg, ui_msg};
+use tracer_i18n::{msg, ui_msg};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -115,9 +115,9 @@ pub static ALL: &[Command] = &[
 other_files(
         "open",
         ui_msg!("Open"),
-        "{path, as_template?} a .bimc project (and the .bimcraft of earlier versions), or an .ifc read into a new one, as large as the memory the \
+        "{path, as_template?} a .tracer project (and the .tracer-old of earlier versions), or an .ifc read into a new one, as large as the memory the \
          machine has free allows (8 times a project's size, 14 times an IFC's; without the apps' meter, under 256 and 512 MiB) (its `elements` by \
-         category, `generic` the components of IFC classes BIMCraft has no element for, `skipped` what was left out and why). A .bimt \
+         category, `generic` the components of IFC classes Tracer BIM has no element for, `skipped` what was left out and why). A .tracert \
          template, or any project with `as_template: true`, is read and let go: its content is a new project with no file, so `save` \
          needs a `path` and never writes over the template; the reply says `template: true`",
         open,
@@ -168,7 +168,7 @@ other_files(
         "insert",
         ui_msg!("Insert from File"),
         &[],
-        "{path, ids?: [id, …], same_parameters?: [name, …]} elements of another project (.bimc, .bimcraft or .ifc) brought into this one: those `ids` names \
+        "{path, ids?: [id, …], same_parameters?: [name, …]} elements of another project (.tracer, .tracer-old or .ifc) brought into this one: those `ids` names \
          (their ids there), else all of them, and what they point at that this project hasn't (a level they stand on is \
          this project's of the same name, where it has one). Each keeps its id unless this project has that id, and its GUID \
          unless this project has that GUID: then it's a copy, with a GUID of its own (the same file inserted into itself is \
@@ -183,7 +183,7 @@ other_files(
         "link",
         ui_msg!("Link Model"),
         &["LK"],
-        "{path, name?, at?: [x, y], angle?: degrees, by?: manual|base|shared, location?} another project (.bimc, .bimcraft or .ifc) \
+        "{path, name?, at?: [x, y], angle?: degrees, by?: manual|base|shared, location?} another project (.tracer, .tracer-old or .ifc) \
          shown in this one as a reference that \
          can't be edited, as Revit's Link Revit: its walls, floors, roofs, columns, stairs and the rest of what it builds are \
          drawn in the plans, sections and 3D views, halftone, and snapped to; nothing of it is selected, scheduled, checked or \
@@ -210,7 +210,7 @@ other_files(
         "reload_from",
         ui_msg!("Reload From"),
         &[],
-        "{id, path} Reload From, as Manage Links has it: the file `path` (a .bimc, .bimcraft or .ifc) read in place of the one \
+        "{id, path} Reload From, as Manage Links has it: the file `path` (a .tracer, .tracer-old or .ifc) read in place of the one \
          link `id` reads, for every link of that file, each staying where it stands and loaded again if it was unloaded. A \
          relative `path` is relative to this project's file. A file that can't be read changes nothing. Returns `path`, \
          `links` (their names) and `elements`, how many the file holds",
@@ -252,9 +252,9 @@ other_files(
         "export_assets",
         ui_msg!("Export Assets"),
         "{path, materials?: [name, …], fill_types?, fill_patterns?, line_patterns?, line_styles?, pictures?} writes the \
-         project's assets to a .bima file, to bring into another project with `import_assets`: those the lists name (a list \
+         project's assets to a .tracera file, to bring into another project with `import_assets`: those the lists name (a list \
          given as true takes every asset of its kind), or with none, every asset. What they need goes with them: a material's \
-         fill patterns and picture, a fill type's patterns, a line style's line pattern. A .bima is a zip: `assets.json` (each \
+         fill patterns and picture, a fill type's patterns, a line style's line pattern. A .tracera is a zip: `assets.json` (each \
          asset by name, with its GUID and its value as a project file writes it) and each picture as `images/<id>.png` or \
          `.jpg`, the file the project holds. Returns `path` and how many of each kind it holds",
         export_assets,
@@ -265,7 +265,7 @@ other_files(
         ui_msg!("Import Assets"),
         &[],
         "{path, materials?: [name, …], fill_types?, fill_patterns?, line_patterns?, line_styles?, pictures?, existing?: \
-         skip|replace|rename} brings the assets of a .bima file (`export_assets`) into the project: those the lists name (true \
+         skip|replace|rename} brings the assets of a .tracera file (`export_assets`) into the project: those the lists name (true \
          for every asset of a kind), or with none, all of them, and what they need. An asset whose name the project has is \
          `existing`: skip (the default) keeps the project's, and what needs it uses it; replace puts the file's in its place; \
          rename brings it in as `name 2`, `name 3`…, and what came with it names it so. A picture the project holds (the \
@@ -291,7 +291,7 @@ other_files(
     other_files(
         "save",
         ui_msg!("Save"),
-        "{path?, ifc_origin?, compress?} .bimc saves the project (Save As with a path); .bimt saves it as a template, which `open` starts \
+        "{path?, ifc_origin?, compress?} .tracer saves the project (Save As with a path); .tracert saves it as a template, which `open` starts \
          a new project from, and the project keeps its own file (the reply says `template: true`): compact JSON, \
          or with `compress: true` the same JSON in a zip of one entry, `project.json`, deflated on every core (several times \
          smaller, slower to save and open; a .json path is always plain; `open` reads either); .ifc exports IFC4, its \
@@ -811,7 +811,7 @@ other_files(
          Update to Face): the walls on its edges, as tall as it is, a floor and a roof on its top face. The ones of `mass`, or the \
          `ids` given, or every one in the project; what was done to them since (their type, a roof's slope) stays. A face that \
          is gone (a footprint with fewer corners) refuses the lot and says which; a deleted mass's are ordinary elements. Revit \
-         has no default shortcut for it: UF is BIMCraft's. The reply has `updated` and `unchanged`",
+         has no default shortcut for it: UF is Tracer BIM's. The reply has `updated` and `unchanged`",
         update_by_face,
     ),
     edit(
@@ -820,7 +820,7 @@ other_files(
         &["MH"],
         "{view?, show?} hides the masses in a view if it shows them, shows them if it hides them (or as `show`, a yes or no, \
          says): the `mass` category of `graphics {hide|show}`, in one step. The reply has `shown` and `hidden`, the categories \
-         the view hides. Revit's Show Mass has no default shortcut; MH is BIMCraft's",
+         the view hides. Revit's Show Mass has no default shortcut; MH is Tracer BIM's",
         show_mass,
     ),
     edit(
@@ -924,7 +924,7 @@ other_files(
     Command {
         id: "steel_list",
         label: "Steel List",
-        // The desktop's Steel List dialog answers BL (`BimApp::shortcut`), as a listed shortcut must.
+        // The desktop's Steel List dialog answers BL (`TracerApp::shortcut`), as a listed shortcut must.
         aliases: &["BL"],
         params: "{level?, ids?, coil_to?, stock_length?, path?} the steel list of the project's bars: each bar's mark (N1, N2, numbered inside its host: bottom \
                  bars first, bars drawn by hand last, bars of one grade, diameter and shape sharing one), its shape (the legs in mm and the angles it turns), \
@@ -960,7 +960,7 @@ other_files(
     Command {
         id: "quantities",
         label: ui_msg!("Quantities"),
-        // The desktop's Materials page answers QT (`BimApp::shortcut`), as a listed shortcut must.
+        // The desktop's Materials page answers QT (`TracerApp::shortcut`), as a listed shortcut must.
         aliases: &["QT"],
         params: "{level?, ids?, by?, categories?, path?} what the project's beams, columns, structural columns, footings, strip footings and floors \
                  come to in concrete (`volume_m3`), formwork (`formwork_m2`) and steel (`rebar_kg`, the bars that name the member as their host, \
@@ -968,7 +968,7 @@ other_files(
                  and `ids` are members (none: the whole project); `categories` names some of beam, column, structuralcolumn, footing, stripfooting \
                  and floor. `by` is a project parameter's name: each level and category is split by its value (up to 1,000 values), so \
                  cast-in-place, precast and the rest are told apart. Bars that name no host are a line of their own on their level, so the steel \
-                 is the steel list's. The rules are BIMCraft's own and are written in the notes: a beam is counted between its concrete columns' faces \
+                 is the steel list's. The rules are Tracer BIM's own and are written in the notes: a beam is counted between its concrete columns' faces \
                  and loses the thickness of a structural floor on each side that floor covers; a column stops at the floor over it; a floor's forms \
                  are its soffit net of what carries it and its free edges. A steel section is weighed under Weight and is not here. `path` writes \
                  the rows as a .csv or an .xlsx workbook. Reads the project; changes nothing. Returns rows (level, category, value with `by`, \
@@ -1114,7 +1114,7 @@ other_files(
         "{base?: [x,y,z], survey?: [x,y,z], move?: point|system, acquire?: link or CAD id, reset?: true} the project's \
          coordinates. `reset` puts the active location back on the internal origin (shared coordinates the file's own) and both \
          points on it, and pins every link placed by base points or shared coordinates by hand where it stands, so none moves. `acquire` takes \
-         the shared coordinates of a link (its id; a BIMCraft project or an IFC file) or of a CAD drawing placed in the \
+         the shared coordinates of a link (its id; a Tracer BIM project or an IFC file) or of a CAD drawing placed in the \
          project (its coordinates taken for the map's) where it stands now, as Revit's Acquire Coordinates: this project's active \
          location is solved so that the link's origin has the link's map coordinates here and its true north agrees. Without parameters, reports them: the \
          internal origin, the Project Base Point and the Survey Point, each `internal` (the file's own mm, where geometry is) and \
@@ -1477,8 +1477,8 @@ other_files(
         ui_msg!("Text Types"),
         &[],
         "{name?, font?, size?, bold?, italic?, underline?, width_factor?, color?, border?, border_offset?, border_pen?, \
-         like?, rename?, delete?: true} a text type of the project's: its `font`, any the system has, or one BIMCraft carries \
-         (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: single-stroke capitals); Arial, the default, letters on any system \
+         like?, rename?, delete?: true} a text type of the project's: its `font`, any the system has, or one Tracer BIM carries \
+         (IBM Plex Sans, IBM Plex Mono, Tracer BIM Lettering: single-stroke capitals); Arial, the default, letters on any system \
          (where it isn't installed, Liberation Sans, Arimo, Helvetica or the like stands in, else IBM Plex Sans), and a font a \
          file names that this system hasn't is stood in for likewise. Its capitals' height on paper (`size`, mm, 2.5 for a new \
          one), bold, italic and underlined or not (a family's own bold and italic faces where it has them), `width_factor` (1: \
@@ -1914,7 +1914,7 @@ other_files(
         "Standard Colors",
         &[],
         "{action?: list|create|import|remove, collection?, search?, code?, name?, file?, source?, replace?, path?} collections of named \
-         colours, as near as a screen comes: `RAL` (RAL Classic, the default) and `CSS` ship with BIMCraft, and each says its `source`. \
+         colours, as near as a screen comes: `RAL` (RAL Classic, the default) and `CSS` ship with Tracer BIM, and each says its `source`. \
          `list` (the default) gives a collection's colours, those whose code or name holds every word of `search`, and the \
          `collections` there are. `create` (the default given a `code`) makes a material of colour `code`, solid on its surfaces and \
          where it is cut, named `RAL 3020 Traffic red` or `name`; one of that name already there is left as it is (`created` false). \
@@ -1950,7 +1950,7 @@ other_files(
          Revit's tab-separated layout (versions 2 and 1 read, 2 written), listing groups and in them parameters, each a GUID, a \
          name, a data type, a description, whether it is `visible` and whether the user may change it (`modifiable`). `list` \
          (the default) reads it: its `version`, its groups (`id`, `name`) and each one's `parameters` (`guid`, `name`, `kind` — \
-         null for a data type BIMCraft has no kind for, which is listed and kept but can't be loaded — `datatype` as written, `of` \
+         null for a data type Tracer BIM has no kind for, which is listed and kept but can't be loaded — `datatype` as written, `of` \
          for a family type, `description`, `visible`, `modifiable`, the `line` it is on, and the project's `families` holding \
          it). `create` writes an empty file (refused over one there unless `replace`). `add_group` adds a `group`, named. `add` \
          adds parameter `name` of `kind` to an existing `group`, with a new GUID unless `guid` is given, a family type with `of`, \
@@ -2025,7 +2025,7 @@ other_files(
         &[],
         "{path, dry_run?: true, map?: {their category: ours | null}, categories?: [..], resolve?: {name: same|separate|skip}, \
          scopes?: {name: instance|type}, names?: [..], replace_categories?: true, skip_conflicts?: true} parameter definitions from a .xlsx \
-         or .csv table (columns GUID, Name, Kind, Categories, Group, Description, Instance/Type, User Modifiable), a .bimparams dictionary or a Revit \
+         or .csv table (columns GUID, Name, Kind, Categories, Group, Description, Instance/Type, User Modifiable), a .tracerparams dictionary or a Revit \
          shared parameter .txt. Answers each row's status: `create`, `modify`, `existing`, `conflict` or `skip`, with notes; `dry_run` \
          stops there. A row is matched by GUID first, so it follows a rename; one of a name taken by another GUID is a conflict until \
          `resolve` says `same` (the file's GUID means that parameter from now on), `separate` (it comes in as `name 2`) or `skip`. \
@@ -2039,7 +2039,7 @@ other_files(
     other_files(
         "parameter_export",
         ui_msg!("Export Parameters"),
-        "{path, names?: [..], definitions?: [..], name?, version?} the project's parameters, those named, or the `definitions` given, to a .xlsx or .csv table or a .bimparams \
+        "{path, names?: [..], definitions?: [..], name?, version?} the project's parameters, those named, or the `definitions` given, to a .xlsx or .csv table or a .tracerparams \
          dictionary (with its `name` and `version`). Definitions only, not values. Revit's shared parameter .txt is read, not written",
         crate::parameters::export,
         Files::Write,
@@ -2049,7 +2049,7 @@ other_files(
         ui_msg!("Parameter Dictionary"),
         "{path, name?, version?, add?: [{name, kind?, description?, group?, categories?, guid?, read_only?, scope?: instance|type}], \
          names?: [project parameters], merge?: [paths], remove?: [names or GUIDs], skip_conflicts?: true} makes or changes the \
-         dictionary file at `path` (.bimparams); the project isn't changed. A definition with a GUID the file has replaces it; a new one \
+         dictionary file at `path` (.tracerparams); the project isn't changed. A definition with a GUID the file has replaces it; a new one \
          gets a GUID; another GUID under a name the file has stops it unless `skip_conflicts`. `merge` takes in other files of any kind \
          `parameter_import` reads. A change counts up its `revision` and dates it `changed`. `version` is a label of the team's own. \
          Answers what the file now holds",
@@ -2114,7 +2114,7 @@ other_files(
     other(
         "classification_systems",
         ui_msg!("Classification Systems"),
-        "{system?: uniclass|omniclass|uniformat|masterformat|nbr15965|coclass|cci|nlsfb|cobie} the classification systems BIMCraft \
+        "{system?: uniclass|omniclass|uniformat|masterformat|nbr15965|coclass|cci|nlsfb|cobie} the classification systems Tracer BIM \
          knows: their tables, which parameters each fills, whether those are each element's or each type's and why, how a code is \
          written; COBie's fields. No table is shipped: the user loads the edition they hold with `classification_table`. Also \
          answers the tables loaded and the parameters bound to them",
@@ -2237,7 +2237,7 @@ other_files(
          shared_nested?: {name: project|family}, nest?: {path | definition, name?, overwrite?, shared_nested?}, nested?: [{name, family}], \
          delete_nested?: [names], nested_instances?: [...], nested_instance?: {id | guid?, family, type, host?, at?: [x, y], offset?, \
          angle?, visible?, visibility?, params?: {name: number | formula}}, delete_nested_instance?: [ids or GUIDs]} a family of \
-         the project's, BIMCraft's own parametric component: created, changed, read, or loaded from the .bimf file (or the .json of earlier versions) at `path` (a \
+         the project's, Tracer BIM's own parametric component: created, changed, read, or loaded from the .tracerf file (or the .json of earlier versions) at `path` (a \
          family as `inspect` shows it, with its `name`). Without `name` it lists the project's families, each its category and \
          how many types, forms and symbols it has; with only a `name` it reads one — its definition, each of its types' \
          parameter values worked out, and `warnings` — and changes nothing: no undo step, no file. `dry_run` reads a change the \
@@ -2351,7 +2351,7 @@ other_files(
          their own, as `parameters`, `forms` and `symbols` do. The `symbols` of a family of any category are what its plan \
          draws besides its forms, in its own axes, turned and moved (and mirrored) with the component or opening and hidden at \
          coarse detail: each one `line` (points), `arc` (degrees from +x counter-clockwise, up to a full turn), `text` or `dot`, \
-         one of them, with `visible` a yes/no parameter or formula. A `text` is lettered in BIMCraft's own strokes, capitals \
+         one of them, with `visible` a yes/no parameter or formula. A `text` is lettered in Tracer BIM's own strokes, capitals \
          `height` mm tall, `at` the middle of the line of text vertically (`align` says whether `at` is where it starts, its \
          middle or its end); its anchor moves with the component but its letters always read upright, left to right, never \
          turned or mirrored; `{Parameter Name}` in its \
@@ -2515,7 +2515,7 @@ other_files(
         "copy_to_clipboard",
         msg!("Copy to Clipboard"),
         "{ids: [id,…], view?} Revit's Copy to Clipboard (Ctrl+C): elements of any view (with the doors and windows of copied \
-         walls, a stair's railings) kept as text for `paste`, here or in another BIMCraft. `view` is the one they're copied in \
+         walls, a stair's railings) kept as text for `paste`, here or in another Tracer BIM. `view` is the one they're copied in \
          (a level's plan, a plan view, a section, an elevation, a sheet or a 3D view), which a paste by hand measures from. \
          Levels, sheets, viewports, views and schedules can't be copied and are left out. Returns {clipboard, count, left_out}; \
          the session keeps the text for a `paste` without `clipboard`",
@@ -2534,7 +2534,7 @@ other_files(
         msg!("Paste"),
         &[],
         "{clipboard?, mode?, view?, at?: [x, y], by?: [dx, dy], levels?: [level,…], level?, views?: [view,…]} Revit's Paste \
-         (Ctrl+V) of what `copy_to_clipboard` kept (or the text `clipboard` gives, from another BIMCraft), into `view` (the open \
+         (Ctrl+V) of what `copy_to_clipboard` kept (or the text `clipboard` gives, from another Tracer BIM), into `view` (the open \
          one: a level's plan, a plan view, a section, an elevation, a sheet or a 3D view). `mode`: `manual` (Paste from \
          Clipboard, the default with `at` or `by`): moved `by`, or with its middle `at`, in the view's terms (a plan's x and y; a \
          section's along and up, the height taking model elements to the nearest level; a 3D view's x and y, with `level` the \
@@ -3094,13 +3094,13 @@ other_files(
          rules?: {section: {rule: value, …}, …}, stairs?: {…}, reset?: true|section, save?: name, delete?: name, amend?: code, \
          create?: name, over?: code} the project's \
          building code for one discipline (architectural where none is named), apart from its technical standard, which is about \
-         drafting. A code is BIMCraft's (`data/codes/`) or one of the project's own; its rules are grouped in sections (`code_rules` \
+         drafting. A code is Tracer BIM's (`data/codes/`) or one of the project's own; its rules are grouped in sections (`code_rules` \
          lists them: stairs, ramps, rooms…; plumbing's fixtures, cold_water, drainage…). `set` chooses the base code and brings its \
          rules, unless `keep_rules` keeps the project's changes; `amendments` lays codes over it in the order given, the last \
          winning (a fire brigade's instruction over a standard, a member's document over its group's), each amending the base or \
          another amendment given. `rules` changes rules for the project (a state's or a city's numbers), each by its name in its \
          section, whole: a table is given whole; `stairs` is `rules.stairs`. With `amend` (one of the amendments held), `rules` \
-         and `reset` change that amendment instead: one of BIMCraft's becomes the project's copy under its name (reset whole, the \
+         and `reset` change that amendment instead: one of Tracer BIM's becomes the project's copy under its name (reset whole, the \
          library's again), and a rule set to null leaves it. `create` makes an empty amendment of the project's own over the \
          base (or the code `over` names), which `amendments` then chooses. The architectural stairs' rules, mm: `riser` and `going` a new stair starts with; \
          `riser_min`, `riser_max`, `going_min`, `going_max`; `step_min`, `step_max` (two risers and a going); `width_min`; \
@@ -3124,7 +3124,7 @@ other_files(
         ui_msg!("Export Building Code"),
         "{path, discipline?, all?: bool, code?, name?} writes building codes as an XML file, to hand to another project or office: \
          the discipline's rules in force (base, amendments and the project's changes, each rule with its source), or the one \
-         `code` names, or with `all` the five disciplines' in one file; `name` is what the file calls it (a code BIMCraft has \
+         `code` names, or with `all` the five disciplines' in one file; `name` is what the file calls it (a code Tracer BIM has \
          needs another name to be read back). A <section> for each section, a <rule name value/> for each rule (mm), a table \
          as <rule name json/>",
         building_code_export,
@@ -3686,8 +3686,8 @@ other_files(
         ui_msg!("Residential Load Points"),
         "{rooms?: [{name, area, perimeter, kind?: bath|kitchen|service|dry|veranda|other, points?}], alternative?, standard?} the lighting \
          and the general-use outlets (TUG) of a dwelling's rooms as NBR 5410:2004 item 9.5.2 asks. The numbers are the \
-         project's electrical code's `load_points` section (Manage > Building Codes, NBR 5410 in BIMCraft's codes; every row naming \
-         its source), as the project or an amendment changed them; `standard` names a set of BIMCraft's instead, and the answer gives `standard`, `standard_source`, `lighting_source` and \
+         project's electrical code's `load_points` section (Manage > Building Codes, NBR 5410 in Tracer BIM's codes; every row naming \
+         its source), as the project or an amendment changed them; `standard` names a set of Tracer BIM's instead, and the answer gives `standard`, `standard_source`, `lighting_source` and \
          each room's `source`. The rooms are `rooms` (`area` in m², \
          `perimeter` in millimetres, `points` the outlets the room has, the least it needs when absent) or, without it, the rooms of the \
          model, measured inside the walls' finish, with the power outlets and the luminaires that stand in each (the room a \
@@ -3710,8 +3710,8 @@ other_files(
         ui_msg!("Check Residual-Current Protection"),
         "{circuits: [{name, points: [{place, kind, rating?, height?, outdoor?}], residual?, it_continuity?}], building?: residential|other, standard?} \
          which circuits NBR 5410:2004 asks additional protection by a high-sensitivity residual-current device (DR, 30 mA at most) \
-         for. The rules are the project's electrical code's `rcd` section (NBR 5410 in BIMCraft's codes, every rule naming its \
-         source), as the project or an amendment changed them; `standard` names a set of BIMCraft's instead, and the answer gives `standard`, `standard_source` and, \
+         for. The rules are the project's electrical code's `rcd` section (NBR 5410 in Tracer BIM's codes, every rule naming its \
+         source), as the project or an amendment changed them; `standard` names a set of Tracer BIM's instead, and the answer gives `standard`, `standard_source` and, \
          for each circuit, the `sources` of its `reasons`. A circuit's `points` are what it serves: `place` is bath (a place with a bathtub or a shower), external, kitchen (or \
          pantry-kitchen), laundry, service (service area), garage, wet (another wet internal area) or dry; `kind` is outlet, lighting or \
          fixed (another point of use); `rating` an outlet's rated current in A (32 A at most is covered; unknown, it is taken as covered), \
@@ -3730,9 +3730,9 @@ other_files(
         ui_msg!("Check Bathroom Volumes"),
         "{fixture: {outline?: [[x, y], …], shower?: [x, y], floor?, rim?}, things: [{name?, kind, at: [x, y, z], ip?, class?, supply?, voltage?, rcd?, serving?}], public?, standard?} \
          which of the volumes around a bathtub or a shower each thing stands in, and whether it may stand there, as NBR 5410:2004 \
-         item 9.1 asks. The numbers are the project's electrical code's `bath_volumes` section (NBR 5410 in BIMCraft's codes, every \
+         item 9.1 asks. The numbers are the project's electrical code's `bath_volumes` section (NBR 5410 in Tracer BIM's codes, every \
          volume and every thing it allows naming its source), as the project or an amendment changed them; `standard` names a set of \
-         BIMCraft's instead. `fixture` is the \
+         Tracer BIM's instead. `fixture` is the \
          tub, tray or recess in plan (`outline`, mm) or the outlet of a shower with no tray (`shower`), `floor` the level one stands on \
          (mm, 0 by default) and `rim` the tub's rim above it (mm, 0 by default). Volume 0 is the inside up to the rim (none for a shower \
          with no tray); 1 over it up to 2.25 m (0.6 m round a shower with no tray); 2 out 0.60 m more, up to 3 m, so over volume 1 \
@@ -5191,7 +5191,7 @@ mod max_file_tests {
         // Issue #264: an IFC file of 282,607,463 bytes was refused as too large; a project or a family keeps its 256 MiB.
         assert!(max_file("ifc") > 282_607_463);
         assert_eq!(max_file("ifc"), 512 << 20);
-        for other in ["bimcraft", "json", "", "ifczip", "IFC"] {
+        for other in ["tracer", "json", "", "ifczip", "IFC"] {
             assert_eq!(max_file(other), MAX_FILE, "{other}");
         }
     }
@@ -5318,7 +5318,7 @@ fn open_file(s: &mut Session, p: &Value) -> R {
         for e in i.model.elements.values() {
             *counts.entry(e.category()).or_default() += 1;
         }
-        // What came in as generic components, of the IFC classes BIMCraft has no element for.
+        // What came in as generic components, of the IFC classes Tracer BIM has no element for.
         let generic = i
             .model
             .elements
@@ -5333,7 +5333,7 @@ fn open_file(s: &mut Session, p: &Value) -> R {
     stage(ui_msg!("Reading the file"));
     let bytes = std::fs::read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
     // A project in its container takes what its JSON does: held to the memory there is for that, or to the fixed size.
-    let inflated = crate::bimc::is_zip(&bytes).then(|| crate::bimc::inflated_size(&bytes)).flatten();
+    let inflated = crate::tracer::is_zip(&bytes).then(|| crate::tracer::inflated_size(&bytes)).flatten();
     let budget = match inflated {
         Some(json) => match memory::Budget::start(json, memory::PROJECT) {
             Ok(Some(b)) => b,
@@ -5348,9 +5348,9 @@ fn open_file(s: &mut Session, p: &Value) -> R {
     let budget = budget.watched(progress.clone());
     let most = budget.left().unwrap_or(MAX_FILE);
     stage(ui_msg!("Unpacking the project"));
-    let text = crate::bimc::unpack(bytes, most).map_err(|e| bad(c, format!("{} is not a BIMCraft project: {e}", path.display())))?;
+    let text = crate::tracer::unpack(bytes, most).map_err(|e| bad(c, format!("{} is not a Tracer BIM project: {e}", path.display())))?;
     let (mut m, left_out) = Model::read_within(&text, &budget).map_err(|e| match budget.check() {
-        Ok(()) => bad(c, format!("{} is not a BIMCraft project: {e}", path.display())),
+        Ok(()) => bad(c, format!("{} is not a Tracer BIM project: {e}", path.display())),
         Err(_) => bad(c, format!("{}: {e}", path.display())),
     })?;
     drop(text);
@@ -5388,7 +5388,7 @@ fn open_file(s: &mut Session, p: &Value) -> R {
     if template {
         reply["template"] = json!(true);
     }
-    // A formula saying a name its family lacks, which this BIMCraft refuses a command making: the file opens, saying so.
+    // A formula saying a name its family lacks, which this Tracer BIM refuses a command making: the file opens, saying so.
     let mut warnings: Vec<String> = repairs;
     warnings.extend(s.model.families.iter().flat_map(|(n, f)| f.unknown_names().into_iter().map(move |w| format!("family `{n}`: {w}"))));
     if !warnings.is_empty() {
@@ -5792,7 +5792,7 @@ fn delete_assets(s: &mut Session, p: &Value) -> R {
 
 fn export_assets(s: &mut Session, p: &Value) -> R {
     let c = "export_assets";
-    let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path`, the .bima file to write, is required"))?;
+    let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path`, the .tracera file to write, is required"))?;
     let sel = asset_selection(c, p)?;
     for (kind, names) in &sel {
         let have = crate::assets::names(&s.model, kind);
@@ -5802,7 +5802,7 @@ fn export_assets(s: &mut Session, p: &Value) -> R {
     }
     let (bytes, counts) = crate::bima::export(&s.model, &sel).map_err(|e| bad(c, e))?;
     let full = beside(s, &path);
-    crate::bimc::write(&full, &bytes).map_err(|e| bad(c, format!("{}: {e}", full.display())))?;
+    crate::tracer::write(&full, &bytes).map_err(|e| bad(c, format!("{}: {e}", full.display())))?;
     let mut reply = json!({"path": full.to_string_lossy()});
     for (kind, n) in counts {
         reply[kind] = json!(n);
@@ -5812,7 +5812,7 @@ fn export_assets(s: &mut Session, p: &Value) -> R {
 
 fn import_assets(s: &mut Session, p: &Value) -> R {
     let c = "import_assets";
-    let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path`, the .bima file to read, is required"))?;
+    let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path`, the .tracera file to read, is required"))?;
     let sel = asset_selection(c, p)?;
     let existing = match string(c, p, "existing")? {
         None => crate::bima::Existing::Skip,
@@ -5885,10 +5885,10 @@ fn save(s: &mut Session, p: &Value) -> R {
     let compressed = write_project(s, c, p, &path)?;
     // A template is a copy for new projects to start from: the project still saves to its own file.
     if format == crate::files::TEMPLATE {
-        return Ok(json!({"path": path, "format": "bimcraft", "compressed": compressed, "template": true}));
+        return Ok(json!({"path": path, "format": "tracer", "compressed": compressed, "template": true}));
     }
     s.path = Some(path.clone());
-    Ok(json!({"path": path, "format": "bimcraft", "compressed": compressed}))
+    Ok(json!({"path": path, "format": "tracer", "compressed": compressed}))
 }
 
 /// The project written to `path` as `save` and `autosave` write it: its JSON compact, zipped where `p` says `compress: true` and
@@ -5902,9 +5902,9 @@ fn write_project(s: &Session, c: &str, p: &Value, path: &Path) -> Result<bool, S
     };
     let text = s.model.to_json().map_err(|e| bad(c, e))?;
     if compress {
-        let bytes = crate::bimc::pack(&text, 6).map_err(|e| bad(c, e))?;
+        let bytes = crate::tracer::pack(&text, 6).map_err(|e| bad(c, e))?;
         drop(text);
-        crate::bimc::write(path, &bytes).map_err(|e| bad(c, e))?;
+        crate::tracer::write(path, &bytes).map_err(|e| bad(c, e))?;
     } else {
         crate::autosave::atomic_write(path, &text).map_err(|e| bad(c, e))?;
     }
@@ -6092,7 +6092,7 @@ fn autosave(s: &mut Session, p: &Value) -> R {
     }
     // As large as the project is: `recover` opens it held to the memory that's free, as `open` does.
     let compressed = write_project(s, "autosave", p, &path)?;
-    Ok(json!({"path": path, "format": "bimcraft", "compressed": compressed}))
+    Ok(json!({"path": path, "format": "tracer", "compressed": compressed}))
 }
 
 fn recover(s: &mut Session, p: &Value) -> R {
@@ -7901,7 +7901,7 @@ fn within(c: &str, p: &Value, key: &str, default: f64, lo: f64, hi: f64) -> Resu
 }
 
 /// A choice among `names`, as text; `default` when absent.
-/// A set of rules an electrical command follows: the project's (its code, amendments and changes), or one of BIMCraft's library.
+/// A set of rules an electrical command follows: the project's (its code, amendments and changes), or one of Tracer BIM's library.
 enum Held<T: 'static> {
     Project(Box<T>),
     Library(&'static T),
@@ -7918,7 +7918,7 @@ impl<T> std::ops::Deref for Held<T> {
 }
 
 /// The rules of electrical section `key` a command follows: the project's where `param` names none or names the project's own
-/// (`name` says a set's name), else BIMCraft's of that name, from `all`. `own_only` takes the project's only where one of its
+/// (`name` says a set's name), else Tracer BIM's of that name, from `all`. `own_only` takes the project's only where one of its
 /// codes or changes holds the section, not the library's (a utility's method, which no project follows by default).
 fn held<T: serde::de::DeserializeOwned>(
     s: &Session,
@@ -7951,7 +7951,7 @@ fn held<T: serde::de::DeserializeOwned>(
     }
 }
 
-/// The rules of electrical section `key` a command follows: the project's, else BIMCraft's.
+/// The rules of electrical section `key` a command follows: the project's, else Tracer BIM's.
 fn rules_of<T: serde::de::DeserializeOwned>(s: &Session, c: &str, key: &str, all: &'static [T]) -> Result<Held<T>, String> {
     held(s, c, &Value::Null, (key, ""), all, |_| "", false)?
         .ok_or_else(|| bad(c, format!("the building codes have no `{key}` section (Manage > Building Codes > Electrical)")))
@@ -8636,11 +8636,11 @@ fn building_demand(s: &mut Session, p: &Value) -> R {
     let names = || bd::methods().iter().map(|m| m.standard.as_str()).collect::<Vec<_>>().join(", ");
     let utilities = || bd::methods().iter().flat_map(|m| m.utilities.iter().map(String::as_str)).collect::<Vec<_>>().join(", ");
     // The project's method (its utility's amendment or its country's code, as it changed them) where it names none, or names
-    // the project's own; else BIMCraft's by the standard's or the utility's name.
+    // the project's own; else Tracer BIM's by the standard's or the utility's name.
     let project = s.model.section_as::<bd::Method>(crate::codes::Discipline::Electrical, "building_demand").filter(|(_, own)| *own);
     let project = project.map(|(m, _)| m);
     // Each of the project's amendments' own method, wherever it stands: named, a utility under another answers by its own.
-    // The one on top answers, the project's or BIMCraft's: a copy under BIMCraft's own is passed over.
+    // The one on top answers, the project's or Tracer BIM's: a copy under Tracer BIM's own is passed over.
     let held_at = s.model.held_wholes_at::<bd::Method>(crate::codes::Discipline::Electrical, "building_demand", "standard");
     let places: Vec<(usize, String, Vec<String>)> =
         held_at.iter().map(|(m, .., at)| (*at, m.standard.clone(), m.utilities.clone())).collect();
@@ -8694,7 +8694,7 @@ fn building_demand(s: &mut Session, p: &Value) -> R {
             let named = |m: &bd::Method| m.utilities.iter().any(|x| x.eq_ignore_ascii_case(&u));
             match project.filter(|m| named(m)).map(|m| (m, true)).or_else(|| on_top(held, &named)) {
                 Some((m, true)) => Held::Project(Box::new(m)),
-                // BIMCraft's on top: its method of that standard.
+                // Tracer BIM's on top: its method of that standard.
                 Some((m, false)) if bd::methods().iter().any(|x| x.standard == m.standard) => Held::Library(
                     bd::methods().iter().find(|x| x.standard == m.standard).ok_or_else(|| bad(c, format!("no method `{}`", m.standard)))?,
                 ),
@@ -8971,7 +8971,7 @@ fn demand(s: &mut Session, p: &Value) -> R {
         )
     })?;
     // The utility's method, of the layers that hold one for it (its service entrance or its unit demand, the project's or
-    // BIMCraft's), the one on top: never another utility's layered with it, never a version under another of its own.
+    // Tracer BIM's), the one on top: never another utility's layered with it, never a version under another of its own.
     // A member of a group of utilities answers by its group's methods too (its unit demand is the group's).
     let groups: Vec<String> = entrances
         .iter()
@@ -9012,7 +9012,7 @@ fn demand(s: &mut Session, p: &Value) -> R {
     }
     let project = unit.and_then(|(u, source, own, _)| match own {
         true => Some((u, source.unwrap_or_else(|| "changed in this project".into()))),
-        // BIMCraft's on top: its own, with its own source.
+        // Tracer BIM's on top: its own, with its own source.
         false => d::find(&utility).cloned(),
     });
     if project.is_none()
@@ -9764,7 +9764,7 @@ fn bath_volumes(s: &mut Session, p: &Value) -> R {
 fn hydrant_size(s: &mut Session, p: &Value) -> R {
     use crate::hydrant;
     let c = "hydrant_size";
-    // The project's rules: its plumbing code's Hydrants (CBPMESP IT 22 in BIMCraft's library).
+    // The project's rules: its plumbing code's Hydrants (CBPMESP IT 22 in Tracer BIM's library).
     let rules = s.model.rules::<hydrant::HydrantRules>();
     let keys: Vec<&str> = rules.types.iter().map(|t| t.key.as_str()).collect();
     let columns = rules.reserve.len().max(1) as f64;
@@ -10456,14 +10456,14 @@ fn read_dxf_file(s: &Session, path: &str) -> Result<(Vec<u8>, Vec<String>), Stri
         "dwg" => {
             let Some(read) = &s.dwg else {
                 return Err(format!(
-                    "{}: this BIMCraft has no DWG reader built in; save it as DXF (any version, ASCII) from the program that \
+                    "{}: this Tracer BIM has no DWG reader built in; save it as DXF (any version, ASCII) from the program that \
                      made it, or convert it with a DWG to DXF converter, and bring that in",
                     full.display()
                 ));
             };
             return read(&full).map_err(|e| format!("{}: {e}", full.display()));
         }
-        other => return Err(format!("{}: a .{other} file isn't a CAD drawing BIMCraft reads; it reads DXF", full.display())),
+        other => return Err(format!("{}: a .{other} file isn't a CAD drawing Tracer BIM reads; it reads DXF", full.display())),
     }
     let len = std::fs::metadata(&full).map_err(|e| format!("{}: {e}", full.display()))?.len();
     if len > crate::dxf::MAX_BYTES as u64 {
@@ -11235,7 +11235,7 @@ fn property_line(s: &mut Session, p: &Value) -> R {
     let name = match string(c, p, "name")? {
         Some(n) => n,
         None => {
-            let word = m.language.word(bimcraft_i18n::msg!("Property Line"));
+            let word = m.language.word(tracer_i18n::msg!("Property Line"));
             let taken: BTreeSet<&str> = m
                 .elements
                 .values()
@@ -11277,7 +11277,7 @@ fn toposolid(s: &mut Session, p: &Value) -> R {
     let name = match string(c, p, "name")? {
         Some(n) => n,
         None => {
-            let word = m.language.word(bimcraft_i18n::msg!("Toposolid"));
+            let word = m.language.word(tracer_i18n::msg!("Toposolid"));
             let taken: BTreeSet<&str> = m
                 .elements
                 .values()
@@ -19341,7 +19341,7 @@ fn shared_parameters(s: &mut Session, p: &Value) -> R {
             let name = string(c, p, "name")?.ok_or_else(|| bad(c, "`name` is required: the parameter's"))?;
             let kind: crate::family::Kind = match p.get("kind") {
                 v if absent(v) => return Err(bad(c, "`kind` is required: what the parameter holds")),
-                Some(v) => serde_json::from_value(v.clone()).map_err(|_| bad(c, format!("`kind` is none BIMCraft has: {v}")))?,
+                Some(v) => serde_json::from_value(v.clone()).map_err(|_| bad(c, format!("`kind` is none Tracer BIM has: {v}")))?,
                 None => return Err(bad(c, "`kind` is required")),
             };
             let of = category()?;
@@ -19422,7 +19422,7 @@ fn shared_parameters(s: &mut Session, p: &Value) -> R {
                     return Err(bad(
                         c,
                         format!(
-                            "{}shared parameter `{}` is a family type of a category the file doesn't say one BIMCraft knows (`{}`): \
+                            "{}shared parameter `{}` is a family type of a category the file doesn't say one Tracer BIM knows (`{}`): \
                              give `of`",
                             def.at(),
                             def.name,

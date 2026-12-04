@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// Frames until `done` says so, a few seconds at most: the preview and the export are made on threads of their own.
-fn until(h: &mut Harness<BimApp>, done: impl Fn(&BimApp) -> bool) {
+fn until(h: &mut Harness<TracerApp>, done: impl Fn(&TracerApp) -> bool) {
     for _ in 0..2000 {
         if done(h.state()) {
             return;
@@ -18,7 +18,7 @@ fn until(h: &mut Harness<BimApp>, done: impl Fn(&BimApp) -> bool) {
     panic!("it never came: {}", h.state().status.text);
 }
 
-fn answer(h: &mut Harness<BimApp>, path: &std::path::Path) {
+fn answer(h: &mut Harness<TracerApp>, path: &std::path::Path) {
     let tx = crate::dialog::BEGUN.with(|b| b.borrow_mut().pop()).expect("a file dialog was begun");
     tx.send(Some(vec![path.to_path_buf()])).unwrap();
     h.run();
@@ -41,7 +41,7 @@ fn ctrl_p_opens_the_export_dialog_on_the_plan_and_export_writes_the_pdf_on_a_thr
     assert!(bottom - top < 600.0, "the dialog is {} tall", bottom - top);
     h.get_by_role_and_label(Role::RadioButton, "Fit to page").click_accesskit();
     h.step();
-    assert_eq!(h.state().export_dialog.as_ref().unwrap().options.page.scale, bimcraft_core::export::page::Scale::Fit);
+    assert_eq!(h.state().export_dialog.as_ref().unwrap().options.page.scale, tracer_core::export::page::Scale::Fit);
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("plan {1}.pdf");
     h.get_by_label("Export…").click_accesskit();
@@ -60,7 +60,7 @@ fn ctrl_p_opens_the_export_dialog_on_the_plan_and_export_writes_the_pdf_on_a_thr
     // Its settings are kept for the next export.
     h.key_press_modifiers(Modifiers::COMMAND, Key::P);
     h.step();
-    assert_eq!(h.state().export_dialog.as_ref().unwrap().options.page.scale, bimcraft_core::export::page::Scale::Fit);
+    assert_eq!(h.state().export_dialog.as_ref().unwrap().options.page.scale, tracer_core::export::page::Scale::Fit);
 }
 
 #[test]
@@ -72,10 +72,10 @@ fn a_cancelled_export_writes_nothing_more_and_says_so() {
         .sheets()
         .into_iter()
         .chain(m.levels().into_iter().map(|(id, _)| id))
-        .map(|id| bimcraft_core::export::Item { view: Some(m.guid(id)), format: "png".into() })
+        .map(|id| tracer_core::export::Item { view: Some(m.guid(id)), format: "png".into() })
         .collect::<Vec<_>>();
     assert!(items.len() > 1);
-    let job = bimcraft_core::export::Job { items, folder: dir.path().to_path_buf(), ..Default::default() };
+    let job = tracer_core::export::Job { items, folder: dir.path().to_path_buf(), ..Default::default() };
     let (open, gate) = std::sync::mpsc::channel();
     assert!(h.state_mut().start_export_after(job, Some(gate)));
     // While it runs the status bar shows it, with its Cancel. (A frame at a time: the window looks again while it runs.)
@@ -182,7 +182,7 @@ fn a_printer_prints_the_pdf_the_page_setup_makes_and_the_status_says_where_it_we
     assert_eq!(d.format, "pdf", "a printer prints PDF");
     h.state_mut().export_dialog.as_mut().unwrap().copies = 2;
     h.state_mut().export_dialog.as_mut().unwrap().options.page.paper = Some("A4".into());
-    h.state_mut().export_dialog.as_mut().unwrap().options.page.scale = bimcraft_core::export::page::Scale::Fit;
+    h.state_mut().export_dialog.as_mut().unwrap().options.page.scale = tracer_core::export::page::Scale::Fit;
     press(&mut h, "Print");
     assert!(h.state().export_dialog.is_none(), "Print asks for no file");
     until(&mut h, |app| !app.exporting());
@@ -205,9 +205,9 @@ fn a_pdf_can_be_an_archive_with_cut_marks_and_the_dialog_says_so() {
     {
         let d = h.state_mut().export_dialog.as_mut().unwrap();
         d.options.page.paper = Some("A4".into());
-        d.options.page.scale = bimcraft_core::export::page::Scale::Custom(20.0);
+        d.options.page.scale = tracer_core::export::page::Scale::Custom(20.0);
         d.options.page.margin = 10.0;
-        d.options.pdf.archive = bimcraft_core::pdf::Archive::A2b;
+        d.options.pdf.archive = tracer_core::pdf::Archive::A2b;
     }
     h.run();
     pick(&mut h, Role::CheckBox, "Draw cut marks");
@@ -248,14 +248,14 @@ fn pdf_creator_and_producer_can_be_set_omitted_and_reset_in_the_dialog() {
     assert_eq!(h.state().export_dialog.as_ref().unwrap().options.pdf.producer.as_deref(), Some(""));
 }
 
-/// The PDF Settings form in both profiles and three looks, saved only when BIMCRAFT_PDF_DUMP names a folder.
+/// The PDF Settings form in both profiles and three looks, saved only when TRACER_PDF_DUMP names a folder.
 #[test]
 fn pdf_settings_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_PDF_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_PDF_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for profile in crate::style::Profile::ALL {
         for (dark, light_canvas, look) in [(false, false, "light"), (true, false, "dark"), (true, true, "dark-light-canvas")] {
-            let mut h = if profile == crate::style::Profile::Rev { app(SAMPLE) } else { bimcraft(SAMPLE) };
+            let mut h = if profile == crate::style::Profile::Rev { app(SAMPLE) } else { tracer(SAMPLE) };
             h.ctx.set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
             h.state_mut().light_canvas = light_canvas;
             h.key_press_modifiers(Modifiers::COMMAND, Key::P);

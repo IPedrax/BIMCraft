@@ -1,7 +1,7 @@
 //! The Assistant palette (AI): a chat with a model of the user's choice (Anthropic, OpenAI or Google) that manages the project open
-//! in this window. The chat, its provider clients and its tools are `bimcraft-assistant`'s; this is the palette that holds the
+//! in this window. The chat, its provider clients and its tools are `tracer-assistant`'s; this is the palette that holds the
 //! user's provider, model and key, says before the first send that the project's contents go to the provider, and takes the
-//! chat's turns in the frame ([`BimApp::poll_assistant`]), where what the model asks for runs on the window's session as a
+//! chat's turns in the frame ([`TracerApp::poll_assistant`]), where what the model asks for runs on the window's session as a
 //! command from a button does: the user sees it made, undoes it as one step, and saves it.
 //!
 //! The window starts with no network (`State::attach` is the desktop's, as the updater's is), so a test never reaches a provider.
@@ -13,13 +13,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
-use bimcraft_assistant::net::Net;
-use bimcraft_assistant::{Chat, Line, Provider, Status, Todo, Usage, clip, key_ok, model_ok, seal};
-use bimcraft_core::bridge::Access;
-use bimcraft_i18n::msg;
 use egui::{Color32, Context, Frame, Key, RichText, ScrollArea, Shape, Stroke, TextEdit, Ui, Vec2};
+use tracer_assistant::net::Net;
+use tracer_assistant::{Chat, Line, Provider, Status, Todo, Usage, clip, key_ok, model_ok, seal};
+use tracer_core::bridge::Access;
+use tracer_i18n::msg;
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{t, tf};
 use crate::settings::{Page, heading};
 use crate::style::pal;
@@ -49,8 +49,8 @@ pub struct State {
     pub model: String,
     /// The key typed in the palette; the environment's comes before it.
     pub key: Secret,
-    /// Keep the key between sessions: in `settings.json`, scrambled under the secret built into BIMCraft, or, with `protect`, encrypted
-    /// under a passphrase (`bimcraft_assistant::seal`).
+    /// Keep the key between sessions: in `settings.json`, scrambled under the secret built into Tracer BIM, or, with `protect`, encrypted
+    /// under a passphrase (`tracer_assistant::seal`).
     pub remember: bool,
     /// Also protect the saved key with a passphrase the user types, once a session, and not only with the built-in secret.
     pub protect: bool,
@@ -211,7 +211,7 @@ impl State {
         }
         if !self.protect {
             let said = msg!(
-                "Kept in settings.json scrambled with a key built into BIMCraft: it can't be read at a glance, but anyone who has BIMCraft can unscramble it. A passphrase makes it encryption. Leave Remember off on a computer others use."
+                "Kept in settings.json scrambled with a key built into Tracer BIM: it can't be read at a glance, but anyone who has Tracer BIM can unscramble it. A passphrase makes it encryption. Leave Remember off on a computer others use."
             );
             ui.label(RichText::new(t(said)).small().color(pal().muted));
             return;
@@ -326,7 +326,7 @@ impl State {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Opens or closes the palette, as AI does.
     pub(crate) fn toggle_assistant(&mut self) {
         let p = crate::dock::Palette::Assistant;
@@ -374,7 +374,7 @@ impl BimApp {
         let Some(chat) = a.chat.as_mut().filter(|c| !c.busy()) else { return };
         match &a.chat_for {
             None => {
-                if let Some(v) = path.as_deref().and_then(|p| bimcraft_assistant::saved::read(&dir, p)) {
+                if let Some(v) = path.as_deref().and_then(|p| tracer_assistant::saved::read(&dir, p)) {
                     chat.restore(&v, provider);
                 }
                 a.saved_rev = chat.revision();
@@ -386,10 +386,10 @@ impl BimApp {
         let rev = chat.revision();
         if let (Some(project), true) = (path, rev != a.saved_rev) {
             if rev == 0 {
-                bimcraft_assistant::saved::remove(&dir, &project);
+                tracer_assistant::saved::remove(&dir, &project);
             } else {
                 // shortcut: a failed write is dropped silently; the next change tries again.
-                let _ = bimcraft_assistant::saved::write(&dir, &project, chat);
+                let _ = tracer_assistant::saved::write(&dir, &project, chat);
             }
             a.saved_rev = rev;
         }
@@ -398,7 +398,7 @@ impl BimApp {
     /// What the palette shows, laid out as Claude Code's is: a header with the model, the conversation (what the user wrote in a box,
     /// the model's reasoning folded apart from its answers, each tool call with its result under it), the checklist the model is
     /// working through, and the box the user writes in, with the files attached to the message. All of it is one column that scrolls and
-    /// sticks to the bottom as the conversation grows, so a short stack of palettes (BIMCraft's Navigator) still reaches every part of it.
+    /// sticks to the bottom as the conversation grows, so a short stack of palettes (Tracer BIM's Navigator) still reaches every part of it.
     pub(crate) fn assistant_palette(&mut self, ui: &mut Ui) {
         if self.assistant.chat.is_none() {
             Frame::new().inner_margin(8.0).show(ui, |ui| {
@@ -790,7 +790,7 @@ fn log_line(ui: &mut Ui, i: usize, line: &Line) {
 
 /// Names the palette and its choices for Undo's list: an undo step the assistant made, `Assistant: <what was asked>`.
 pub(crate) fn step_label(label: &str) -> Option<String> {
-    label.strip_prefix(&format!("{}: ", bimcraft_assistant::LABEL)).map(|asked| tf(msg!("Assistant: {}"), &[asked]))
+    label.strip_prefix(&format!("{}: ", tracer_assistant::LABEL)).map(|asked| tf(msg!("Assistant: {}"), &[asked]))
 }
 
 /// A count with its thousands told apart: 1,234,567.

@@ -2,18 +2,18 @@
 //! status, how many instances place it, its saved path and whether that's relative, and Reload, Reload From… and Unload.
 //! What it lists is the core's `links`; what its buttons do, `reload`, `reload_from`, `unload`, `reload_cad` and `reload_mesh`.
 
-use bimcraft_i18n::msg;
 use egui::{Align, Button, Context, Id as UiId, Layout, RichText, ScrollArea};
 use serde_json::{Value, json};
+use tracer_i18n::msg;
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
 
 /// The tabs: the kind `links` names each, and what the dialog calls it.
 pub(crate) const TABS: [(&str, &str); 7] = [
-    ("projects", msg!("BIMCraft")),
+    ("projects", msg!("Tracer BIM")),
     ("ifc", "IFC"),
     ("cad", msg!("CAD Formats")),
     ("pdf", msg!("PDFs")),
@@ -67,7 +67,7 @@ fn status_label(status: &str) -> String {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Opens Manage Links on its first tab.
     pub(crate) fn open_manage_links(&mut self) {
         let mut d = ManageLinks { tab: 0, listed: Value::Null, picked: None };

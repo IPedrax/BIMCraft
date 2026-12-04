@@ -657,7 +657,7 @@ mod tests {
         run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));
         run(&mut s, "door", json!({"at": [2000, 0]}));
         run(&mut s, "grid", json!({"start": [-1000, 3000], "end": [9000, 3000]}));
-        let path = std::env::temp_dir().join(format!("bimcraft-insert-{name}-{}.bimcraft", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-insert-{name}-{}.tracer-old", std::process::id()));
         let path = path.to_string_lossy().into_owned();
         run(&mut s, "save", json!({"path": path}));
         (s, path)
@@ -741,7 +741,7 @@ mod tests {
     fn what_isnt_there_or_isnt_a_project_is_refused() {
         let mut s = Session::new();
         assert!(s.execute("insert", &json!({})).unwrap_err().contains("`path`"));
-        assert!(s.execute("insert", &json!({"path": "/nowhere/x.bimcraft"})).is_err());
+        assert!(s.execute("insert", &json!({"path": "/nowhere/x.tracer-old"})).is_err());
         let (_, path) = saved("missing");
         let e = s.execute("insert", &json!({"path": path, "ids": [5]})).unwrap_err();
         let _ = std::fs::remove_file(&path);
@@ -754,7 +754,7 @@ mod tests {
         run(&mut other, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));
         let made = run(&mut other, "camera", json!({"eye": [-5000.0, -4000.0, 1600.0], "target": [4000.0, 3000.0, 1200.0], "lens": 24}));
         let camera_there = made["id"].as_u64().unwrap();
-        let path = std::env::temp_dir().join(format!("bimcraft-insert-camera-{}.bimcraft", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-insert-camera-{}.tracer-old", std::process::id()));
         let path = path.to_string_lossy().into_owned();
         run(&mut other, "save", json!({"path": path}));
         // This project already has a Camera 1, so the inserted one is named apart.
@@ -778,7 +778,7 @@ mod tests {
         };
         let mut other = Session::new();
         let there = group(&mut other, json!([[0, 0], [4000, 0], [4000, 3000]]));
-        let path = std::env::temp_dir().join(format!("bimcraft-insert-group-{}.bimcraft", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-insert-group-{}.tracer-old", std::process::id()));
         let path = path.to_string_lossy().into_owned();
         run(&mut other, "save", json!({"path": path}));
         // This project has a Model Group 1 of its own, of one wall: the other's comes in as Model Group 1 2, its walls with it.

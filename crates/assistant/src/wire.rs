@@ -1,4 +1,4 @@
-//! The chat as it goes between the windows of a Co-Work session (`bimcraft_cowork`): the log and the checklist the guests are
+//! The chat as it goes between the windows of a Co-Work session (`tracer_cowork`): the log and the checklist the guests are
 //! shown, a guest's message's files, the conversation a turn sends to the window whose key pays, and its reply. The forms of a
 //! saved chat (`saved.rs`), with the pictures kept, read as strictly: what another window sends is hostile, and a part that isn't
 //! what it should be refuses the whole.

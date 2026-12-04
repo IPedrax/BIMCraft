@@ -112,7 +112,7 @@ pub struct Utility {
     pub not_covered: String,
 }
 
-/// Every utility of BIMCraft's electrical codes, each one's amendment's `entrance` section, in the library's order: a project
+/// Every utility of Tracer BIM's electrical codes, each one's amendment's `entrance` section, in the library's order: a project
 /// reads its own (`Model::section_as`), and a utility named reads the library's.
 pub fn utilities() -> &'static [Utility] {
     static ALL: OnceLock<Vec<Utility>> = OnceLock::new();

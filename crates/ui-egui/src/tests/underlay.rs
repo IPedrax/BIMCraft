@@ -4,11 +4,11 @@ use super::*;
 const FLOORS: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true, "level": "Level 1"}
 wall {"points": [[2000,1000],[6000,1000],[6000,5000]], "level": "Level 2"}"#;
 
-/// What underlays look like, for a person to look at: `BIMCRAFT_UNDERLAY_DUMP=<folder>` writes Level 2 over Level 1, light
+/// What underlays look like, for a person to look at: `TRACER_UNDERLAY_DUMP=<folder>` writes Level 2 over Level 1, light
 /// and dark, its Properties and Underlay Settings.
 #[test]
 fn underlay_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_UNDERLAY_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_UNDERLAY_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for (dark, look) in [(false, "light"), (true, "dark")] {
         let mut h = app(FLOORS);
@@ -26,13 +26,13 @@ fn underlay_screenshots() {
     }
 }
 
-fn level_two(h: &mut Harness<BimApp>) -> Id {
+fn level_two(h: &mut Harness<TracerApp>) -> Id {
     topmost(h, "Level 2");
     h.state().plan_key().unwrap()
 }
 
-fn underlay(h: &Harness<BimApp>, view: Id) -> Option<bimcraft_core::underlay::Underlay> {
-    bimcraft_core::underlay::of(&h.state().session.model, view).cloned()
+fn underlay(h: &Harness<TracerApp>, view: Id) -> Option<tracer_core::underlay::Underlay> {
+    tracer_core::underlay::of(&h.state().session.model, view).cloned()
 }
 
 #[test]

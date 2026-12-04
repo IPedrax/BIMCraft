@@ -1,6 +1,6 @@
 //! File > Settings (Ctrl+,): the window's own settings, the user's and never a project's. They live in
 //! `settings.json` beside the favorites and the update settings ([`beside`]), which the desktop's `main` hands the app
-//! ([`BimApp::use_settings`]); a window that wasn't given the file (every test's) keeps them for as long as it's open.
+//! ([`TracerApp::use_settings`]); a window that wasn't given the file (every test's) keeps them for as long as it's open.
 //! What it keeps: the theme and whether the drawing stays light in a dark one, the user's own accent, panel, canvas and text colours,
 //! the profile, the layout, interface language, ribbon, palettes, the
 //! window's size, the background autosave interval, the colour High Contrast Point Clouds draws scans in, whether plans show the
@@ -11,7 +11,7 @@
 
 use crate::popup::Modal;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -19,9 +19,9 @@ use std::path::{Path, PathBuf};
 use egui::{Align, Color32, ComboBox, Context, Id as UiId, Layout, RichText, ScrollArea, ThemePreference, Ui, vec2};
 use serde_json::{Value, json};
 
-use bimcraft_assistant::{Provider, Usage, model_ok, seal};
+use tracer_assistant::{Provider, Usage, model_ok, seal};
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::assistant::Secret;
 use crate::dock::{Docking, Palette, Policy};
 use crate::lang::{Lang, t, tf};
@@ -78,7 +78,7 @@ impl Window {
 }
 
 /// Whether the settings file at `path` asks for the system's title bar, as `use_settings` reads it: `main` calls that before the
-/// window opens, and builds the window from `BimApp::system_title_bar`. This reads the file alone, for the tests.
+/// window opens, and builds the window from `TracerApp::system_title_bar`. This reads the file alone, for the tests.
 pub fn system_title_bar_in(path: &Path) -> bool {
     read(path).and_then(|v| v["system_title_bar"].as_bool()).unwrap_or(false)
 }
@@ -131,7 +131,7 @@ pub struct Settings {
     pub drag_on_selection: bool,
     /// How guides and the live drawing's aids are drawn: the refined look, or the classic one to compare it with.
     pub guide_style: GuideStyle,
-    /// Save and Save As write the project zipped (`bimcraft_core::bimc`): a much smaller file, slower to save and open.
+    /// Save and Save As write the project zipped (`tracer_core::tracer`): a much smaller file, slower to save and open.
     pub compressed_save: bool,
     /// The plans' old origin marker (now the Internal Origin, Site's in Visibility/Graphics: kept so a settings file reads
     /// back as it was written), and the view's name in their corner, a working aid on the screen.
@@ -366,7 +366,7 @@ impl Page {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Puts the interface in `lang`. The fonts with the hanzi and the Hangul are already behind the window's own, whatever it
     /// speaks. Chinese needs its glyphs: where the system has none the language stays as it was, and the status says why.
     pub(crate) fn set_lang(&mut self, ctx: &Context, lang: Lang) {
@@ -592,7 +592,7 @@ impl BimApp {
             }
         }
         let (tip, layout) = match self.profile {
-            Profile::BimCraft => (
+            Profile::TracerBim => (
                 msg!("The tools on the left, the Inspector over the Navigator on the right, every panel and tool shown again, as at first"),
                 Docking::default(),
             ),
@@ -612,7 +612,7 @@ impl BimApp {
         heading(ui, msg!("Profile"));
         ui.horizontal(|ui| {
             for (profile, tip) in [
-                (Profile::BimCraft, msg!("BIMCraft's own: the tools in a palette, the Inspector and the Navigator on the right")),
+                (Profile::TracerBim, msg!("Tracer BIM's own: the tools in a palette, the Inspector and the Navigator on the right")),
                 (Profile::Rev, msg!("The ribbon over the view, Properties and the Project Browser on the left")),
             ] {
                 ui.radio_value(&mut self.profile, profile, profile.name()).on_hover_text(t(tip));
@@ -623,7 +623,7 @@ impl BimApp {
         heading(ui, msg!("Theme"));
         self.theme_choices(ui, false);
         // Colours of the user's own over any theme, each showing what is drawn now until one is picked.
-        let (now, ground) = (pal(), crate::canvas::color(bimcraft_core::render::PAPER));
+        let (now, ground) = (pal(), crate::canvas::color(tracer_core::render::PAPER));
         let rgb = |c: Color32| [c.r(), c.g(), c.b()];
         for (label, tip, reset, kept, shown) in [
             (
@@ -729,7 +729,7 @@ impl BimApp {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     fn performance_page(&mut self, ui: &mut Ui) {
         heading(ui, msg!("Graphics card"));
         let found = self.card.available();
@@ -788,7 +788,7 @@ impl BimApp {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     fn graphics_page(&mut self, ui: &mut Ui) {
         heading(ui, "Point clouds");
         ui.horizontal(|ui| {
@@ -820,7 +820,7 @@ fn graphics_later(ui: &mut Ui) {
     });
 }
 
-impl BimApp {
+impl TracerApp {
     fn files_page(&mut self, ui: &mut Ui) {
         heading(ui, msg!("Saving"));
         self.compressed_save_box(ui);
@@ -850,7 +850,7 @@ impl BimApp {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// The Compressed save box, with what it costs: in File > Settings > Files and, as a tick, in the File menu.
     pub(crate) fn compressed_save_box(&mut self, ui: &mut Ui) {
         ui.checkbox(&mut self.compressed_save, t("Compressed save")).on_hover_text(t(
@@ -862,14 +862,14 @@ impl BimApp {
         );
     }
 
-    /// Agents: the control port, through which an agent works on this project (`bimcraft-cli mcp --connect`), opened and closed
+    /// Agents: the control port, through which an agent works on this project (`tracer-cli mcp --connect`), opened and closed
     /// here as `--control PORT` opens it at the start, and whether agents may change the project or only read it.
     fn agents_page(&mut self, ui: &mut Ui) {
         let muted = |ui: &mut Ui, text: &str| ui.label(RichText::new(text).color(pal().muted));
         heading(ui, msg!("Control port"));
         let mut on = self.control.is_some();
         let tip =
-            t("Opens the control port now and whenever BIMCraft starts: an agent connects with bimcraft-cli mcp --connect. Only this \
+            t("Opens the control port now and whenever Tracer BIM starts: an agent connects with tracer-cli mcp --connect. Only this \
              machine can reach it, and only with the token in bridge.json beside your favorites");
         if ui.checkbox(&mut on, t("Let agents work on this project")).on_hover_text(tip).changed() {
             self.set_agents(on);
@@ -888,7 +888,7 @@ impl BimApp {
         let state = match (&self.control, &self.agents.failed) {
             (Some(c), _) => {
                 let port = c.entry.port.to_string();
-                tf("Listening on 127.0.0.1, port {}: agents connect with bimcraft-cli mcp --connect {}", &[&port, &port])
+                tf("Listening on 127.0.0.1, port {}: agents connect with tracer-cli mcp --connect {}", &[&port, &port])
             }
             (None, Some(why)) => why.clone(),
             (None, None) => t("Off: no agent can reach this window").to_string(),

@@ -1,9 +1,9 @@
-//! The 3D view's work plane (`bimcraft_core::workplane`): the view control bar's Work Plane button names it and opens Revit's
+//! The 3D view's work plane (`tracer_core::workplane`): the view control bar's Work Plane button names it and opens Revit's
 //! Work Plane dialog (T12). Current Work Plane names it (`Level : Level 1`, `Reference Plane : Ramp`, a surface or three
 //! points and how steep), with Show (its grid drawn in the 3D view while on) and Dissociate (a work plane on a reference
 //! plane left where it is, no longer following it). Specify a new Work Plane: Name, a level or a named reference plane of the
 //! project; Pick a plane, a face of the model (a wall's: the face under the pointer lights up); Pick a line, a wall, a beam or
-//! another element drawn along a line, whose level is taken; or Pick three points (BIMCraft's own), each snapping to a corner
+//! another element drawn along a line, whose level is taken; or Pick three points (Tracer BIM's own), each snapping to a corner
 //! seen near the pointer as a dimension's ends do in plan; each with an offset along its normal. As Revit's, OK with a Pick
 //! closes the dialog and the click (the third, for points) sets the plane; Escape brings the dialog back. The plane may lie
 //! at any angle; the Floor, Ceiling, Roof and Shaft tools picked in the 3D view sketch a new one on it at once
@@ -14,19 +14,19 @@
 //! picture depth tested, as surfaces are (`view3d::PlaneMark`, on the processor and the card alike): what stands in front of
 //! the plane hides it, a face it lies on doesn't, and a click on the patch where something hides it is that thing's.
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
-use bimcraft_core::geom::P2;
-use bimcraft_core::graphics::Look;
-use bimcraft_core::view3d::{Camera, Face, P3, PlaneMark, Scene};
-use bimcraft_core::workplane::{self, Frame, Surface};
 use egui::{Align, Color32, Context, Id as UiId, Layout, Painter, Pos2, Rect, RichText, Stroke, TextEdit, Ui, vec2};
 use serde_json::json;
+use tracer_core::geom::P2;
+use tracer_core::graphics::Look;
+use tracer_core::view3d::{Camera, Face, P3, PlaneMark, Scene};
+use tracer_core::workplane::{self, Frame, Surface};
 
 use crate::lang::{t, tf};
 use crate::sketch::Of;
 use crate::style::pal;
-use crate::{BimApp, Sheet, Status, Tool};
+use crate::{Sheet, Status, Tool, TracerApp};
 
 /// How the Work Plane dialog's Specify a new Work Plane takes it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -63,15 +63,15 @@ pub struct Draft {
     /// Why OK was refused.
     pub error: Option<String>,
     /// Edit Work Plane: the components it puts on another plane (`edit_work_plane`); none, the 3D view's work plane.
-    pub components: Vec<bimcraft_core::model::Id>,
+    pub components: Vec<tracer_core::model::Id>,
 }
 
 /// What the dialog took for the plane: a name chosen, a level (Pick a line), a face picked (its point and way, and its
 /// element), or three points.
 enum Took {
     Name(String),
-    Level(bimcraft_core::model::Id),
-    Surface(Surface, bimcraft_core::model::Id),
+    Level(tracer_core::model::Id),
+    Surface(Surface, tracer_core::model::Id),
     Points([P3; 3]),
 }
 
@@ -140,7 +140,7 @@ pub(crate) fn draw_aim(painter: &Painter, aim: &Aim, screen: impl Fn(P3) -> Pos2
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// What the 3D view sketches on, for the button: the level, or a surface or three points and how steep, and the offset.
     pub(crate) fn work_plane_name(&self) -> String {
         let m = &self.session.model;
@@ -219,10 +219,10 @@ impl BimApp {
 
     /// The selection's components that Edit Work Plane can put on another plane: each of a work plane-based family placed by
     /// its insertion point (not an adaptive one); none unless the whole selection is.
-    pub(crate) fn work_plane_components(&self) -> Vec<bimcraft_core::model::Id> {
+    pub(crate) fn work_plane_components(&self) -> Vec<tracer_core::model::Id> {
         let m = &self.session.model;
-        let ok = |id: &bimcraft_core::model::Id| match m.elements.get(*id) {
-            Some(bimcraft_core::model::Element::Component(c)) => {
+        let ok = |id: &tracer_core::model::Id| match m.elements.get(*id) {
+            Some(tracer_core::model::Element::Component(c)) => {
                 m.families.get(&c.family).is_some_and(|f| f.work_plane_based) && !m.placed_by_points(c)
             }
             _ => false,
@@ -232,7 +232,7 @@ impl BimApp {
 
     /// Edit Work Plane on the components `ids` (their contextual tab's Work Plane panel): the Work Plane dialog, naming the
     /// first one's, which puts them on a level, a named reference plane or a face picked (`edit_work_plane`).
-    pub(crate) fn open_component_work_plane(&mut self, ids: Vec<bimcraft_core::model::Id>) {
+    pub(crate) fn open_component_work_plane(&mut self, ids: Vec<tracer_core::model::Id>) {
         let m = &self.session.model;
         let Some(first) = ids.first().and_then(|id| m.elements.get(*id)) else { return };
         let current = m.work_plane_name_of(first);
@@ -601,7 +601,7 @@ const LEVEL_ONLY: &str = msg!(
 /// Whether `at` on screen is on the patch `ring`.
 pub(crate) fn on_patch(ring: &[Pos2; 4], at: Pos2) -> bool {
     let ring: Vec<P2> = ring.iter().map(|p| P2(f64::from(p.x), f64::from(p.y))).collect();
-    bimcraft_core::geom::contains(&ring, P2(f64::from(at.x), f64::from(at.y)))
+    tracer_core::geom::contains(&ring, P2(f64::from(at.x), f64::from(at.y)))
 }
 
 /// Model `m`'s 3D view's work plane's patch, a square of the plane `PATCH` points wide through `cam` (`ppp` pixels a point):
@@ -609,7 +609,7 @@ pub(crate) fn on_patch(ring: &[Pos2; 4], at: Pos2) -> bool {
 /// through. The plane, and the patch's corner from which it runs `side` mm along the plane's axes. None without a plane.
 /// The work plane's patch: its plane, its corner and its side. `extent` is the box round what the 3D view shows, its scene's
 /// ([`crate::orbit::Orbit::extent`]): working it out from the model made every solid of it again, every frame.
-fn patch_square(m: &bimcraft_core::model::Model, cam: &Camera, ppp: f32, extent: Option<(P3, P3)>) -> Option<(Frame, P3, f64)> {
+fn patch_square(m: &tracer_core::model::Model, cam: &Camera, ppp: f32, extent: Option<(P3, P3)>) -> Option<(Frame, P3, f64)> {
     let plane = m.work_plane(m.default_3d()).resolve(m).ok()?;
     let side = PATCH * f64::from(ppp) / cam.scale.max(1e-12);
     let (across, up) = plane.axes();
@@ -628,7 +628,7 @@ fn patch_square(m: &bimcraft_core::model::Model, cam: &Camera, ppp: f32, extent:
 /// on another, and its patch (with `square`: in Modify), lit while the pointer is on it (`lit`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn marks(
-    m: &bimcraft_core::model::Model,
+    m: &tracer_core::model::Model,
     cam: &Camera,
     ppp: f32,
     plane: bool,

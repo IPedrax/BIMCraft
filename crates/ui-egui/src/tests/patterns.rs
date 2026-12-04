@@ -2,10 +2,10 @@
 //! renames that chain or swap, to a project that changed under the draft, and to names left blank or used twice.
 
 use super::*;
-use bimcraft_core::fills::HatchLine;
+use tracer_core::fills::HatchLine;
 
 /// Replace the text of the `n`th field named `label` (two rows may carry one name while a draft is being renamed).
-fn type_into_nth(h: &mut Harness<BimApp>, label: &str, n: usize, text: &str) {
+fn type_into_nth(h: &mut Harness<TracerApp>, label: &str, n: usize, text: &str) {
     use egui_kittest::kittest::{By, NodeT};
     let id = h.query_all(By::new().role(Role::TextInput).label(label)).nth(n).map(|f| f.accesskit_node().id()).unwrap();
     h.get_by(|f| f.id() == id).focus();
@@ -16,21 +16,21 @@ fn type_into_nth(h: &mut Harness<BimApp>, label: &str, n: usize, text: &str) {
 }
 
 /// Whether something on screen says `text` (the dialog and the status box may both).
-fn said(h: &Harness<BimApp>, text: &str) -> bool {
+fn said(h: &Harness<TracerApp>, text: &str) -> bool {
     h.query_all_by_label_contains(text).count() > 0
 }
 
 /// Manage > Annotation Settings > Fill Patterns: the patterns, all the dialog shows there.
-fn fill_patterns(h: &mut Harness<BimApp>) {
+fn fill_patterns(h: &mut Harness<TracerApp>) {
     annotation(h, "Fill Patterns");
 }
 
-fn patterns_tab(h: &mut Harness<BimApp>) {
+fn patterns_tab(h: &mut Harness<TracerApp>) {
     fill_patterns(h);
 }
 
 /// New Pattern > Simple Lines: a row of 45°, 2 mm.
-fn new_simple(h: &mut Harness<BimApp>) {
+fn new_simple(h: &mut Harness<TracerApp>) {
     press(h, "New Pattern");
     press(h, "Simple Lines");
 }
@@ -60,7 +60,7 @@ fn renames_that_chain_swap_or_take_a_deleted_name_are_done_in_an_order_the_core_
         lines(20.0),
         lines(30.0)
     );
-    let angle = |h: &Harness<BimApp>, n: &str| h.state().session.model.fill_patterns[n].lines[0].angle;
+    let angle = |h: &Harness<TracerApp>, n: &str| h.state().session.model.fill_patterns[n].lines[0].angle;
     // A chain: Cc becomes Dd, Bb takes Cc's name, Aa takes Bb's.
     let mut h = app(&script);
     patterns_tab(&mut h);
@@ -132,7 +132,7 @@ fn blank_and_repeated_names_are_refused_inside_the_dialog_and_nothing_is_done() 
 }
 
 /// What a frame painted, in the order it was painted, with groups of shapes opened up.
-fn painted(h: &Harness<BimApp>) -> Vec<egui::Shape> {
+fn painted(h: &Harness<TracerApp>) -> Vec<egui::Shape> {
     fn walk(s: &egui::Shape, out: &mut Vec<egui::Shape>) {
         match s {
             egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
@@ -153,7 +153,7 @@ struct Preview {
     strokes: Vec<usize>,
 }
 
-fn preview_order(h: &Harness<BimApp>, paper: egui::Color32) -> Preview {
+fn preview_order(h: &Harness<TracerApp>, paper: egui::Color32) -> Preview {
     let shapes = painted(h);
     let rect = |height: f32| {
         shapes.iter().position(|s| matches!(s, egui::Shape::Rect(r) if r.fill == paper && (r.rect.height() - height).abs() < 0.5))
@@ -183,7 +183,7 @@ fn the_preview_keeps_the_model_line_over_a_fill_that_does_not_mask_and_under_the
     shortcut(&mut h, "FR");
     press(&mut h, "Edit Type");
     choose(&mut h, "Foreground Pattern", "Diagonal Up");
-    let paper = crate::canvas::color(bimcraft_core::render::PAPER);
+    let paper = crate::canvas::color(tracer_core::render::PAPER);
     let p = preview_order(&h, paper);
     let (sheet, line) = (p.sheet.expect("the paper"), p.line.expect("the line"));
     assert!(!p.strokes.is_empty() && p.cover.is_none() && line > sheet);
@@ -202,7 +202,7 @@ fn the_preview_is_painted_in_the_canvas_colours_in_the_dark_look_too() {
     h.run();
     shortcut(&mut h, "FR");
     press(&mut h, "Edit Type");
-    let dark = crate::canvas::color(bimcraft_core::render::PAPER);
+    let dark = crate::canvas::color(tracer_core::render::PAPER);
     assert_ne!(dark, egui::Color32::WHITE, "a dark canvas has dark paper");
     assert!(preview_order(&h, dark).sheet.is_some(), "the preview's paper is the canvas's");
     assert!(preview_order(&h, egui::Color32::WHITE).sheet.is_none(), "and not a literal white");
@@ -231,13 +231,13 @@ fn a_crosshatch_that_is_not_square_the_way_angle_plus_90_is_is_left_as_it_is() {
 
 /// The button named `label` pressed as a screen reader does: the dialog's rows shift as a long note changes its height, and a
 /// pointer click made where the button was a frame ago can miss it.
-fn activate(h: &mut Harness<BimApp>, label: &str) {
+fn activate(h: &mut Harness<TracerApp>, label: &str) {
     h.get_by_label(label).click_accesskit();
     h.run();
 }
 
 /// The system's file dialog the last button press began, answered with `path`.
-fn answer(h: &mut Harness<BimApp>, path: &std::path::Path) {
+fn answer(h: &mut Harness<TracerApp>, path: &std::path::Path) {
     let tx = crate::dialog::BEGUN.with(|b| b.borrow_mut().pop()).expect("a dialog was begun");
     tx.send(Some(vec![path.to_path_buf()])).unwrap();
     h.run();
@@ -263,7 +263,7 @@ fn the_import_and_export_buttons_ask_for_a_file_and_work_on_the_draft_not_the_pr
     let out = dir.path().join("out.pat");
     activate(&mut h, "Export...");
     answer(&mut h, &out);
-    let back = bimcraft_core::pat::read_file(&out).unwrap();
+    let back = tracer_core::pat::read_file(&out).unwrap();
     let named = |n: &str| back.patterns.iter().find(|(name, _)| name == n).map(|(_, p)| p.clone());
     assert!(named("Wicker").is_some(), "the draft's pattern, not in the project");
     assert_eq!(named("Sand").map(|p| p.lines[0].spacing), Some(9.0), "the draft's Sand, the file's");
@@ -364,14 +364,14 @@ fn a_solid_fill_is_told_solid_in_portuguese_and_spanish_not_as_a_continuous_line
     }
 }
 
-fn line_styles(h: &mut Harness<BimApp>) {
+fn line_styles(h: &mut Harness<TracerApp>) {
     press(h, "Manage");
     annotation(h, "Line Styles");
 }
 
 #[test]
 fn a_line_pattern_or_style_deleted_and_made_again_under_its_name_is_the_new_one() {
-    use bimcraft_core::lines::{LinePattern, Segment};
+    use tracer_core::lines::{LinePattern, Segment};
     let mut h = app(BOX);
     line_styles(&mut h);
     press(&mut h, "Medium Lines: Delete");
@@ -395,7 +395,7 @@ fn a_line_pattern_or_style_deleted_and_made_again_under_its_name_is_the_new_one(
 
 #[test]
 fn line_style_and_pattern_renames_that_chain_or_swap_are_done_in_an_order_the_core_accepts() {
-    use bimcraft_core::lines::{LinePattern, Segment};
+    use tracer_core::lines::{LinePattern, Segment};
     let mut h = app(BOX);
     line_styles(&mut h);
     // A chain of styles: Wide Lines becomes Heavy, Medium Lines takes the name Wide Lines had.
@@ -456,7 +456,7 @@ fn a_duplicate_made_in_edit_type_goes_to_the_regions_selected_and_not_to_the_oth
         square(5500)
     ));
     let regions = ids(&h, "region");
-    let type_of = |h: &Harness<BimApp>, id: Id| field(h, id, "type");
+    let type_of = |h: &Harness<TracerApp>, id: Id| field(h, id, "type");
     // Two of the three of one type selected: both go to the copy, the third and the other type stay.
     h.state_mut().selection = vec![regions[0], regions[1]];
     h.run();

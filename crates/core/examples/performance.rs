@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use std::hint::black_box;
 use std::time::Instant;
 
-use bimcraft_core::{engine::Session, model::Element, render, view3d};
 use serde_json::{Value, json};
+use tracer_core::{engine::Session, model::Element, render, view3d};
 
 fn timed<T>(report: &mut Value, name: &str, f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     eprintln!("measuring {name}");
@@ -178,7 +178,7 @@ fn run() -> Result<(), String> {
         let text = timed(&mut report, "native_serialize", || s.model.to_json())?;
         report["native_bytes"] = json!(text.len());
         if !skipped("reopen") {
-            let reopened = timed(&mut report, "native_read", || bimcraft_core::model::Model::from_json(&text))?;
+            let reopened = timed(&mut report, "native_read", || tracer_core::model::Model::from_json(&text))?;
             if reopened.elements.len() != s.model.elements.len() {
                 return Err("the project read back has another number of elements".into());
             }
@@ -338,7 +338,7 @@ fn measure_sheets(report: &mut Value, s: &mut Session, repeats: usize, scene_ski
         }
         let Some(id) = sheet(s, number) else { continue };
         let d = timed(report, &format!("sheet_{name}_draw"), || {
-            bimcraft_core::sheet::draw(&s.model, id).ok_or_else(|| format!("sheet {number} doesn't draw"))
+            tracer_core::sheet::draw(&s.model, id).ok_or_else(|| format!("sheet {number} doesn't draw"))
         })?;
         report[format!("sheet_{name}_primitives")] = json!(d.prims.len());
     }
@@ -386,10 +386,10 @@ fn finish(
     let dir = std::path::Path::new(dir);
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let name = report["fixture"].as_str().unwrap_or("model").trim_start_matches("synthetic-").to_string();
-    std::fs::write(dir.join(format!("{name}.bimc")), text).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(format!("{name}.tracer")), text).map_err(|e| e.to_string())?;
     let skipped = report["skipped"].as_array().is_some_and(|a| a.iter().any(|s| s == "ifc"));
     if !skipped {
-        let ifc = timed(report, "ifc_export", || Ok(bimcraft_core::ifc::export(&s.model)))?;
+        let ifc = timed(report, "ifc_export", || Ok(tracer_core::ifc::export(&s.model)))?;
         std::fs::write(dir.join(format!("{name}.ifc")), ifc).map_err(|e| e.to_string())?;
     }
     if let Some(png) = plan {

@@ -28,15 +28,15 @@
 //! may hold more than its solids (lines drawn in plan, the conditions on the views it shows in): only the solids are read, and
 //! a family nested in the type's (a `GInstance`) is drawn in by its own type's shape, placed by its transform ([`nest`]).
 
-use bimcraft_core::geom::P2;
-use bimcraft_core::triangulation;
+use tracer_core::geom::P2;
+use tracer_core::triangulation;
 
 use crate::graphics::{Layouts, MAX_OBJECTS, Obj, Tree, Value};
 
 /// How far apart the two faces of an edge may put one of its points, feet (0.03 mm).
 pub(crate) const MEET: f64 = 1e-4;
 /// The most triangles a type's shape may have.
-pub(crate) const MAX_TRIANGLES: usize = bimcraft_core::family::MAX_TRIANGLES;
+pub(crate) const MAX_TRIANGLES: usize = tracer_core::family::MAX_TRIANGLES;
 /// The most edges a loop may have.
 const MAX_LOOP: usize = 10_000;
 /// The most edges the loops of all a tree's faces may walk together: each edge bounds two faces, so a tree that holds at most
@@ -692,7 +692,7 @@ pub(crate) fn triangles(surface: &Surface, loops: &[Vec<[f64; 2]>], out: &mut Ve
     let steps = surface.steps();
     // More corners than the triangulation takes are refused there, so a face that comes to more is refused here, before its loops
     // are compared with each other (which takes their corners squared).
-    let mut room = bimcraft_core::triangulation::MAX_CORNERS;
+    let mut room = tracer_core::triangulation::MAX_CORNERS;
     let mut dense = Vec::new();
     for l in loops {
         dense.push(densify(l, steps, &mut room).ok_or_else(|| "it has more corners than a triangulation takes".to_string())?);
@@ -1118,7 +1118,7 @@ fn boxes(tree: &Tree, layouts: &Layouts) -> Step<([f64; 6], [f64; 6])> {
 /// Whether every corner of `triangles` is a number the model reaches: a family's mesh form is refused, and with it the whole import,
 /// for a corner that is not.
 fn usable(triangles: &[[P3; 3]]) -> Step<()> {
-    if triangles.iter().flatten().flatten().any(|x| !x.is_finite() || x.abs() > bimcraft_core::model::MAX_COORD) {
+    if triangles.iter().flatten().flatten().any(|x| !x.is_finite() || x.abs() > tracer_core::model::MAX_COORD) {
         return Err("a corner of it is not a usable number".to_string());
     }
     Ok(())

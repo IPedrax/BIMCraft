@@ -1,10 +1,10 @@
-//! Gives bimcraft.exe the logo as its icon, which Explorer, the Start menu and a pinned taskbar button show
+//! Gives tracer.exe the logo as its icon, which Explorer, the Start menu and a pinned taskbar button show
 //! for the file; the window sets its own icon once it opens. The .ico's images go in as a Win32 resource
 //! file, which the MSVC linker takes as one of its inputs.
 
 use std::{env, fs, path::Path};
 
-const ICO: &str = "../../assets/app-icon/bimcraft.ico";
+const ICO: &str = "../../assets/app-icon/tracer.ico";
 const RT_ICON: u16 = 3;
 const RT_GROUP_ICON: u16 = 14;
 
@@ -17,7 +17,7 @@ fn main() -> Result<(), String> {
     }
     let ico = fs::read(ICO).map_err(|e| format!("{ICO}: {e}"))?;
     let res = resource(&ico).ok_or_else(|| format!("{ICO} isn't an icon file"))?;
-    let out = Path::new(&env::var("OUT_DIR").map_err(|e| e.to_string())?).join("bimcraft.res");
+    let out = Path::new(&env::var("OUT_DIR").map_err(|e| e.to_string())?).join("tracer.res");
     fs::write(&out, res).map_err(|e| format!("{}: {e}", out.display()))?;
     println!("cargo:rustc-link-arg-bins={}", out.display());
     Ok(())

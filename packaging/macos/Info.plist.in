@@ -7,13 +7,13 @@
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>BIMCraft</string>
+  <string>Tracer BIM</string>
   <key>CFBundleName</key>
-  <string>BIMCraft</string>
+  <string>Tracer BIM</string>
   <key>CFBundleExecutable</key>
-  <string>BIMCraft</string>
+  <string>Tracer BIM</string>
   <key>CFBundleIdentifier</key>
-  <string>io.github.ipedrax.bimcraft</string>
+  <string>io.github.ipedrax.tracer-old</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundlePackageType</key>
@@ -24,12 +24,12 @@
   <string>@SHORT_VERSION@</string>
   <key>CFBundleVersion</key>
   <string>@SHORT_VERSION@</string>
-  <key>BIMCraftVersion</key>
+  <key>Tracer BIMVersion</key>
   <string>@VERSION@</string>
-  <key>BIMCraftBuildCommit</key>
+  <key>Tracer BIMBuildCommit</key>
   <string>@BUILD_SHA@</string>
   <key>CFBundleIconFile</key>
-  <string>BIMCraft</string>
+  <string>Tracer BIM</string>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.graphics-design</string>
   <!-- As MACOSX_DEPLOYMENT_TARGET in package.sh: Big Sur, the first macOS on Apple silicon. -->
@@ -42,45 +42,45 @@
   <key>NSRequiresAquaSystemAppearance</key>
   <false/>
   <key>NSHumanReadableCopyright</key>
-  <string>Copyright © 2026 IPedrax and the BIMCraft contributors. Apache-2.0.</string>
+  <string>Copyright © 2026 IPedrax and the Tracer BIM contributors. Apache-2.0.</string>
 
-  <!-- A project is BIMCraft's own type: a .bimc, and the .bimt and .bimb that hold the same JSON, and the
-       .bimcraft of versions before the short names. A family is a .bimf. IFC is buildingSMART's, declared here in
+  <!-- A project is Tracer BIM's own type: a .tracer, and the .tracert and .tracerb that hold the same JSON, and the
+       .tracer-old of versions before the short names. A family is a .tracerf. IFC is buildingSMART's, declared here in
        case nothing on the Mac declares it. -->
   <key>UTExportedTypeDeclarations</key>
   <array>
     <dict>
       <key>UTTypeIdentifier</key>
-      <string>io.github.ipedrax.bimcraft.project</string>
+      <string>io.github.ipedrax.tracer-old.project</string>
       <key>UTTypeDescription</key>
-      <string>BIMCraft project</string>
+      <string>Tracer BIM project</string>
       <key>UTTypeConformsTo</key>
       <array><string>public.json</string></array>
       <key>UTTypeIconFile</key>
-      <string>BIMCraft</string>
+      <string>Tracer BIM</string>
       <key>UTTypeTagSpecification</key>
       <dict>
         <key>public.filename-extension</key>
-        <array><string>bimc</string><string>bimt</string><string>bimb</string><string>bimcraft</string></array>
+        <array><string>tracer</string><string>bimt</string><string>bimb</string><string>tracer</string></array>
         <key>public.mime-type</key>
-        <array><string>application/x-bimcraft</string></array>
+        <array><string>application/x-tracer</string></array>
       </dict>
     </dict>
     <dict>
       <key>UTTypeIdentifier</key>
-      <string>io.github.ipedrax.bimcraft.family</string>
+      <string>io.github.ipedrax.tracer-old.family</string>
       <key>UTTypeDescription</key>
-      <string>BIMCraft family</string>
+      <string>Tracer BIM family</string>
       <key>UTTypeConformsTo</key>
       <array><string>public.json</string></array>
       <key>UTTypeIconFile</key>
-      <string>BIMCraft</string>
+      <string>Tracer BIM</string>
       <key>UTTypeTagSpecification</key>
       <dict>
         <key>public.filename-extension</key>
         <array><string>bimf</string></array>
         <key>public.mime-type</key>
-        <array><string>application/x-bimcraft-family</string></array>
+        <array><string>application/x-tracer-family</string></array>
       </dict>
     </dict>
   </array>
@@ -88,7 +88,7 @@
   <array>
     <dict>
       <key>UTTypeIdentifier</key>
-      <string>io.github.ipedrax.bimcraft.ifc</string>
+      <string>io.github.ipedrax.tracer-old.ifc</string>
       <key>UTTypeDescription</key>
       <string>IFC building model</string>
       <key>UTTypeConformsTo</key>
@@ -106,27 +106,27 @@
   <array>
     <dict>
       <key>CFBundleTypeName</key>
-      <string>BIMCraft project</string>
+      <string>Tracer BIM project</string>
       <key>CFBundleTypeRole</key>
       <string>Editor</string>
       <key>LSHandlerRank</key>
       <string>Owner</string>
       <key>LSItemContentTypes</key>
-      <array><string>io.github.ipedrax.bimcraft.project</string></array>
+      <array><string>io.github.ipedrax.tracer-old.project</string></array>
       <key>CFBundleTypeIconFile</key>
-      <string>BIMCraft</string>
+      <string>Tracer BIM</string>
     </dict>
     <dict>
       <key>CFBundleTypeName</key>
-      <string>BIMCraft family</string>
+      <string>Tracer BIM family</string>
       <key>CFBundleTypeRole</key>
       <string>Editor</string>
       <key>LSHandlerRank</key>
       <string>Owner</string>
       <key>LSItemContentTypes</key>
-      <array><string>io.github.ipedrax.bimcraft.family</string></array>
+      <array><string>io.github.ipedrax.tracer-old.family</string></array>
       <key>CFBundleTypeIconFile</key>
-      <string>BIMCraft</string>
+      <string>Tracer BIM</string>
     </dict>
     <!-- Offered under Open With, never taking .ifc from another app. -->
     <dict>
@@ -137,7 +137,7 @@
       <key>LSHandlerRank</key>
       <string>Alternate</string>
       <key>LSItemContentTypes</key>
-      <array><string>io.github.ipedrax.bimcraft.ifc</string></array>
+      <array><string>io.github.ipedrax.tracer-old.ifc</string></array>
     </dict>
   </array>
 </dict>

@@ -29,7 +29,7 @@ fn sha256(parts: &[&[u8]]) -> [u8; 32] {
 
 /// The handshake's key for a knock, which everyone knows.
 pub(crate) fn psk() -> [u8; 32] {
-    sha256(&[b"bimcraft-cowork knock psk"])
+    sha256(&[b"tracer-cowork knock psk"])
 }
 
 fn hex(b: &[u8]) -> String {
@@ -55,7 +55,7 @@ pub(crate) fn nonce() -> Result<[u8; 32], String> {
 
 /// What a guest sends of its nonce before it sees the host's.
 pub(crate) fn commit(nonce: &[u8; 32]) -> String {
-    hex(&sha256(&[b"bimcraft-cowork knock commit", nonce]))
+    hex(&sha256(&[b"tracer-cowork knock commit", nonce]))
 }
 
 /// Whether `nonce` is the one `commitment` was made of.
@@ -65,7 +65,7 @@ pub(crate) fn kept(commitment: &[u8; 32], nonce: &[u8; 32]) -> bool {
 
 /// The digits both windows show: six, as "482 913", from the handshake and the two nonces.
 pub(crate) fn digits(hash: &[u8; 32], guest: &[u8; 32], host: &[u8; 32]) -> String {
-    let d = sha256(&[b"bimcraft-cowork knock digits", hash, guest, host]);
+    let d = sha256(&[b"tracer-cowork knock digits", hash, guest, host]);
     let n = u32::from_be_bytes([d[0], d[1], d[2], d[3]]) % 1_000_000;
     format!("{:03} {:03}", n / 1000, n % 1000)
 }

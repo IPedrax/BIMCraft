@@ -3,9 +3,9 @@
 
 use std::sync::{Arc, Mutex};
 
-use bimcraft_core::bridge::Access;
-use bimcraft_core::engine::Session;
 use serde_json::json;
+use tracer_core::bridge::Access;
+use tracer_core::engine::Session;
 
 use crate::attach::{Attached, Body};
 use crate::chat::{Chat, Line, Pays};

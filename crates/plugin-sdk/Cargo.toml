@@ -1,6 +1,6 @@
 [package]
-name = "bimcraft-plugin-sdk"
-description = "The guest SDK of BIMCraft's WASM plugins: the host ABI's typed calls, the entry points and the manifest's shape"
+name = "tracer-plugin-sdk"
+description = "The guest SDK of Tracer BIM's WASM plugins: the host ABI's typed calls, the entry points and the manifest's shape"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

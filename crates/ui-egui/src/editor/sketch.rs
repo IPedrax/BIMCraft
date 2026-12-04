@@ -2,21 +2,21 @@
 //! Void Forms') sketches on the view's work plane, in a plan or an elevation that sees the plane flat, or in {3D}; Edit
 //! Extrusion and Edit Revolve sketch a selected form's lines again. The lines are the project's sketch's (`crate::sketch::Sketch`:
 //! its lines, picks, grips, local undo and paint), in the host plane's own axes, drawn with the Draw panel's shapes
-//! (`bimcraft_core::draw`); a revolve's Axis Line is one more line, marked. Finish Edit Mode checks them as the core does
+//! (`tracer_core::draw`); a revolve's Axis Line is one more line, marked. Finish Edit Mode checks them as the core does
 //! (`family::sketch::finish_check`), refusing with what to fix and leaving the draft as it was, and on success puts the form
 //! in the draft, one step of its history; Cancel Edit Mode leaves the draft as it was. A line kept from the form keeps its id,
 //! its GUID and, unmoved, its formulas.
 use super::*;
-use bimcraft_core::curves::Curve;
-use bimcraft_core::draw::{self as shapes, Options, Shape};
-use bimcraft_core::family::forms::{self as forms, FormKind, Swept};
-use bimcraft_core::family::sketch::{self as fs, FormLine};
-use bimcraft_core::family::views::{Staged, Which};
-use bimcraft_core::family::{DimKind, DimRef, DimView, Extent, FamilyDimension, Frame, Val};
-use bimcraft_core::geom::P2;
-use bimcraft_core::ids::Guid;
-use bimcraft_core::sketch::SketchLine;
 use egui::Pos2;
+use tracer_core::curves::Curve;
+use tracer_core::draw::{self as shapes, Options, Shape};
+use tracer_core::family::forms::{self as forms, FormKind, Swept};
+use tracer_core::family::sketch::{self as fs, FormLine};
+use tracer_core::family::views::{Staged, Which};
+use tracer_core::family::{DimKind, DimRef, DimView, Extent, FamilyDimension, Frame, Val};
+use tracer_core::geom::P2;
+use tracer_core::ids::Guid;
+use tracer_core::sketch::SketchLine;
 
 use crate::icons::Icon;
 use crate::ribbon;
@@ -98,7 +98,7 @@ pub(crate) struct FormSketch {
     /// Where the cursor is on the plane, for the preview, snapped.
     pub(crate) hover: Option<P2>,
     /// What the cursor snapped to, for its marker.
-    found: Option<bimcraft_core::snap::Found>,
+    found: Option<tracer_core::snap::Found>,
     /// Chain: a line or an arc drawn starts the next where it ends (the Options Bar's, for the session).
     pub(crate) chain: bool,
     /// What the sketch snaps to (`Family::sketch_targets`), and the draft it was found for.
@@ -144,7 +144,7 @@ pub(crate) struct FormSketch {
     /// clicked is let go, so a boundary or a start that moved or went isn't used.
     pub(crate) edit_seen: Option<(Vec<SketchLine>, std::collections::BTreeSet<usize>)>,
     /// Paste following the pointer: the lines copied, their middle where the pointer is.
-    pub(crate) pasting: Option<bimcraft_core::family::clipboard::SketchClip>,
+    pub(crate) pasting: Option<tracer_core::family::clipboard::SketchClip>,
 }
 
 /// A step of a sketch's own history: what a change while sketching may change, together.
@@ -275,8 +275,8 @@ impl FormSketch {
 
     /// What the cursor snaps to now, if anything.
     #[cfg(test)]
-    pub(crate) fn snapped(&self) -> Option<bimcraft_core::snap::Found> {
-        self.found.filter(|f| f.kind != bimcraft_core::snap::Kind::Free)
+    pub(crate) fn snapped(&self) -> Option<tracer_core::snap::Found> {
+        self.found.filter(|f| f.kind != tracer_core::snap::Kind::Free)
     }
 
     /// The lines of the profile: all but the axis.
@@ -333,7 +333,7 @@ impl FormSketch {
             return;
         }
         for c in curves {
-            for piece in bimcraft_core::curves::explode(&c) {
+            for piece in tracer_core::curves::explode(&c) {
                 let end = piece.end();
                 let way = piece.tangent(piece.domain().1);
                 // A GUID of its own as it is drawn, so a dimension can name it while sketching.
@@ -825,7 +825,7 @@ impl FamilyEditor {
     /// Finish Edit Mode: the lines checked as the core checks a sketch, and the form they make built with the family; then
     /// put in the draft (a new one last, an edited one where it was, keeping its id and GUID) and selected. Refused, saying
     /// what to fix (the lines it is about shown in red, the part they are in put on screen), the draft left as it was.
-    pub(crate) fn finish_form_sketch(&mut self, units: bimcraft_core::units::Units) -> Result<(), String> {
+    pub(crate) fn finish_form_sketch(&mut self, units: tracer_core::units::Units) -> Result<(), String> {
         let Some(s) = self.sketch.as_mut() else { return Ok(()) };
         // Every line a GUID of its own (F7b), so a lock or a dimension can name it: one drawn new gets a new one.
         for l in s.sketch.lines.iter_mut().chain(s.parts.iter_mut().flatten()).filter(|l| l.guid.is_nil()) {
@@ -855,7 +855,7 @@ impl FamilyEditor {
 
     /// Finish Edit Mode for a Blend, a Sweep or a Swept Blend (F6): each part checked (a Blend's base and top, a sweep's path
     /// as one chain and its profiles closed), then the form made of them all.
-    fn finish_f6(&mut self, units: bimcraft_core::units::Units) -> Result<(), String> {
+    fn finish_f6(&mut self, units: tracer_core::units::Units) -> Result<(), String> {
         let Some(s) = self.sketch.as_mut() else { return Ok(()) };
         let kind = s.kind;
         let parts: Vec<Part> = match kind {
@@ -1079,7 +1079,7 @@ impl FamilyEditor {
         painter: &egui::Painter,
         st: &Staged,
         which: Which,
-        view: &bimcraft_core::render::View,
+        view: &tracer_core::render::View,
         pane: Rect,
         pick_view: &dyn Fn(Pos2) -> Option<PickedInView>,
     ) -> Option<String> {
@@ -1119,7 +1119,7 @@ impl FamilyEditor {
         ui: &Ui,
         response: &egui::Response,
         painter: &egui::Painter,
-        cam: &bimcraft_core::view3d::Camera,
+        cam: &tracer_core::view3d::Camera,
         size: [u32; 2],
         pane: Rect,
     ) -> Option<String> {
@@ -1176,7 +1176,7 @@ impl FamilyEditor {
             let at = P2(f64::from(p.x), f64::from(p.y));
             let near = edges
                 .iter()
-                .filter_map(|e| Some((bimcraft_core::geom::dist_to_segment(at, shown(e.0)?, shown(e.1)?), *e)))
+                .filter_map(|e| Some((tracer_core::geom::dist_to_segment(at, shown(e.0)?, shown(e.1)?), *e)))
                 .filter(|(d, _)| *d <= f64::from(REACH))
                 .min_by(|a, b| a.0.total_cmp(&b.0));
             let (_, edge) = near.ok_or_else(|| t("Pick a reference plane, a reference line or a form's edge in the view.").to_string())?;
@@ -1233,11 +1233,11 @@ impl FamilyEditor {
             || s.sketch.drag.is_some()
             || super::modify::snaps_points(s.edit)
             || s.pasting.is_some();
-        let snap = |s: &FormSketch, raw: P2| -> bimcraft_core::snap::Found {
+        let snap = |s: &FormSketch, raw: P2| -> tracer_core::snap::Found {
             let own: Vec<Curve> = s.sketch.lines.iter().map(|l| l.curve.clone()).collect();
             let (traces, segments) = s.targets.as_ref().map(|(_, t)| (t.traces.as_slice(), t.segments.as_slice())).unwrap_or_default();
-            let reach = bimcraft_core::snap::Reach { point: reach, line: reach };
-            bimcraft_core::snap::among(traces, segments, &own, raw, reach, &s.points, square, &snaps)
+            let reach = tracer_core::snap::Reach { point: reach, line: reach };
+            tracer_core::snap::among(traces, segments, &own, raw, reach, &s.points, square, &snaps)
         };
         let found = response.hover_pos().and_then(at).filter(|_| snapping).map(|raw| snap(s, raw));
         let hover = found.map(|f| f.at).or_else(|| response.hover_pos().and_then(at));
@@ -1388,7 +1388,7 @@ impl FamilyEditor {
                     return Some(t("Pick a straight line of the sketch: it moves onto the reference.").to_string());
                 };
                 let was = (s.sketch.lines[target].start(), s.sketch.lines[target].end());
-                match bimcraft_core::align::sketch_lines(&s.sketch.lines, target, line, was, fixed) {
+                match tracer_core::align::sketch_lines(&s.sketch.lines, target, line, was, fixed) {
                     Ok(lines) => {
                         s.sketch.lines = lines;
                         s.sketch.changed();
@@ -1403,7 +1403,7 @@ impl FamilyEditor {
                             refs: vec![reference, DimRef::Sketch(s.guid, l.guid)],
                             at: st.from_view(which, q),
                             label: None,
-                            locked: vec![bimcraft_core::model::Lock { segment: 0, length: 0.0 }],
+                            locked: vec![tracer_core::model::Lock { segment: 0, length: 0.0 }],
                             equal: false,
                             alignment: true,
                             kind: DimKind::Aligned,
@@ -1493,7 +1493,7 @@ impl FamilyEditor {
         let values = self.values();
         let Ok(loops) = f.loops(&mut reader(&values)) else { return Vec::new() };
         let Some(first) = loops.first() else { return Vec::new() };
-        let c = bimcraft_core::geom::centroid(&first.outer);
+        let c = tracer_core::geom::centroid(&first.outer);
         let Ok(family) = self.family() else { return Vec::new() };
         let key = self.drive_key(&family);
         let mut out = Vec::new();
@@ -1578,7 +1578,7 @@ pub(crate) fn prompt(s: &FormSketch, o: &super::modify::Options) -> &'static str
 
 /// The Options Bar while a form is sketched: Depth (an extrusion's End less its Start: typed, Start stays and End moves),
 /// a polygon's sides, a fixed Radius and Offset, as the project's Draw panel has them.
-pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: bimcraft_core::units::Units) {
+pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: tracer_core::units::Units) {
     let values = ed.values();
     let flat_view = ed.views.shown.is_some();
     let Some(s) = ed.sketch.as_mut() else { return };
@@ -1648,7 +1648,7 @@ pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: bimcraft_co
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// The contextual tab while a form is sketched, as Revit's "Modify | Create Extrusion": Mode (Finish and Cancel Edit
     /// Mode), Draw (Boundary Line and, for a revolve, Axis Line over the gallery and Pick Lines), Modify (Delete), Work Plane
     /// (Show). A sketch's Copy, Cut and Paste are Ctrl+C, Ctrl+X, Ctrl+V and Find's: a Clipboard panel would fold

@@ -21,7 +21,7 @@ fn fails(s: &mut Session, id: &str, p: Value) -> String {
 
 /// A scan file in a folder of this test's own, so its name is its stem.
 fn scan(test: &str, name: &str, text: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("bimcraft-cloud-{}-{test}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-cloud-{}-{test}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path: PathBuf = dir.join(name);
     std::fs::write(&path, text).unwrap();
@@ -137,7 +137,7 @@ fn several_files_come_in_as_one_scan_with_a_station_for_each() {
     assert_eq!(stations.iter().map(|t| t.points).collect::<Vec<_>>(), [2, 1]);
     // Saved, it opens with its stations.
     let before = s.model.clouds.clone();
-    let file = std::env::temp_dir().join(format!("bimcraft-cloud-{}-stations.bimcraft", std::process::id()));
+    let file = std::env::temp_dir().join(format!("tracer-cloud-{}-stations.tracer-old", std::process::id()));
     run(&mut s, "save", json!({"path": file}));
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": file}));
@@ -215,7 +215,7 @@ fn a_scan_is_saved_with_the_project_and_opens_as_it_was() {
     let mut s = Session::new();
     let r = run(&mut s, "point_cloud", json!({"path": scan("save", "box.xyz", BOX), "angle": 30, "at": [100, 200]}));
     let before = (one(&mut s), s.model.clouds.clone());
-    let file = std::env::temp_dir().join(format!("bimcraft-cloud-{}-save.bimcraft", std::process::id()));
+    let file = std::env::temp_dir().join(format!("tracer-cloud-{}-save.tracer-old", std::process::id()));
     run(&mut s, "save", json!({"path": file}));
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": file}));
@@ -229,9 +229,9 @@ fn ifc_leaves_scans_out_as_revit_does() {
     let mut s = Session::new();
     run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}));
     let entities = |s: &mut Session, name: &str| {
-        let file = std::env::temp_dir().join(format!("bimcraft-cloud-{}-{name}.ifc", std::process::id()));
+        let file = std::env::temp_dir().join(format!("tracer-cloud-{}-{name}.ifc", std::process::id()));
         run(s, "save", json!({"path": file}));
-        let text = crate::bimc::read_to_string(&file).unwrap();
+        let text = crate::tracer::read_to_string(&file).unwrap();
         assert!(text.starts_with("ISO-10303-21;") && text.contains("IFCPROJECT"));
         text.lines().filter(|l| l.starts_with('#')).count()
     };
@@ -245,7 +245,7 @@ fn ifc_leaves_scans_out_as_revit_does() {
 fn insert_from_file_brings_a_scan_with_the_point_cloud_that_places_it() {
     let mut from = Session::new();
     let id = run(&mut from, "point_cloud", json!({"path": scan("insert", "box.xyz", BOX), "at": [500, 0]}))["id"].as_u64().unwrap();
-    let file = std::env::temp_dir().join(format!("bimcraft-cloud-{}-insert.bimcraft", std::process::id()));
+    let file = std::env::temp_dir().join(format!("tracer-cloud-{}-insert.tracer-old", std::process::id()));
     run(&mut from, "save", json!({"path": file}));
     let mut s = Session::new();
     run(&mut s, "insert", json!({"path": file, "ids": [id]}));

@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use bimcraft_core::engine::Session;
-use bimcraft_core::model::{Element, Model};
 use serde_json::{Value, json};
+use tracer_core::engine::Session;
+use tracer_core::model::{Element, Model};
 
 use crate::live::{Happened, Hosting, Joined, VERSION};
 use crate::{HostConfig, Timing};
@@ -35,7 +35,7 @@ impl Host {
         let log = Arc::clone(&said);
         let thread = std::thread::spawn(move || {
             let mut session = Session::new();
-            session.script(bimcraft_core::sample::SAMPLE).unwrap();
+            session.script(tracer_core::sample::SAMPLE).unwrap();
             let config = HostConfig {
                 addr: SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
                 version: VERSION.into(),
@@ -138,7 +138,7 @@ fn a_project_longer_than_a_frame_comes_to_a_guest_in_parts() {
     // connection closed. Now it comes in parts, the guest waiting for them all past the time a welcome is given to start.
     let host = Host::start();
     let model = host.model();
-    let whole = json!({"op": "welcome", "delta": bimcraft_core::cowork::whole(&model).unwrap()}).to_string();
+    let whole = json!({"op": "welcome", "delta": tracer_core::cowork::whole(&model).unwrap()}).to_string();
     assert!(crate::wire::deflate(whole.as_bytes()).unwrap().len() > 2 * FRAME, "the welcome must take several frames");
     let (_bo, copy) = join(&host, "Bo");
     assert_eq!(json_of(&copy.model), json_of(&model));
@@ -165,7 +165,7 @@ fn a_guest_edits_the_hosts_model_and_both_keep_the_same_one() {
     assert_eq!(host.on(|s, _| (s.steps(false)[0].label.clone(), s.steps(false)[0].by.clone())), ("Draw".into(), Some("Bo".into())));
     // What reads runs on the copy; what would replace the project isn't done; the copy alone can't change.
     assert!(bo.exec(&mut copy, "inspect", &json!({})).unwrap()["counts"]["wall"].is_number());
-    assert!(bo.exec(&mut copy, "open", &json!({"path": "/nowhere.bimc"})).unwrap_err().contains("leave"));
+    assert!(bo.exec(&mut copy, "open", &json!({"path": "/nowhere.tracer"})).unwrap_err().contains("leave"));
     assert!(copy.execute("wall", &wall(52000)).is_err(), "the copy is read-only");
     // The host's own edit reaches him between commands.
     host.on(|s, _| s.execute("wall", &wall(55000)).map(|_| ()).unwrap());
@@ -315,8 +315,8 @@ fn pump_until(who: &mut Joined, s: &mut Session, ok: impl Fn(&Joined) -> bool) -
 
 #[test]
 fn everyone_sees_where_the_others_are_and_who_changed_what_in_their_colours() {
-    use bimcraft_core::cowork::Presence;
-    use bimcraft_core::geom::P2;
+    use tracer_core::cowork::Presence;
+    use tracer_core::geom::P2;
     let host = Host::start();
     let (mut bo, mut sb) = join(&host, "Bo");
     let (mut cy, mut sc) = join(&host, "Cy");
@@ -397,7 +397,7 @@ fn a_guests_script_runs_on_the_hosts_model_as_one_step_of_theirs() {
 fn a_guests_import_goes_to_the_host_with_its_file() {
     let host = Host::start();
     let (mut bo, mut sb) = join(&host, "Bo");
-    let dir = std::env::temp_dir().join(format!("bimcraft-guest-import-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-guest-import-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let pat = dir.join("mine.pat");
     std::fs::write(&pat, "*Bo Diagonal, his\n45, 0,0, 0,3.175\n").unwrap();

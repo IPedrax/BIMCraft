@@ -1,5 +1,5 @@
-BIMCraft's Revit file reader (bimcraft-rvt)
-Copyright (c) 2026 IPedrax and the BIMCraft contributors
+Tracer BIM's Revit file reader (tracer-rvt)
+Copyright (c) 2026 IPedrax and the Tracer BIM contributors
 
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
@@ -19,7 +19,7 @@ The version ported from is commit b6086d41b9758fd9b92f42f0a47b8345b9c58056
 (after the v0.6.1 tag). What was taken, and from which file, is listed module by
 module in docs/rvt-provenance.md. Every source file that holds ported code names
 its rvt-rs source file and that commit in a header, and states that it was
-changed: the code was rewritten for BIMCraft (no panics, explicit size limits,
+changed: the code was rewritten for Tracer BIM (no panics, explicit size limits,
 no dependencies beyond cfb, flate2 and memchr, a different structure), and the
 format findings it applies were checked again on sample files.
 

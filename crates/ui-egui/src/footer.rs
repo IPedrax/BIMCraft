@@ -1,28 +1,28 @@
 //! The view control bar under a view, as Revit's has it: the view's Scale and Detail Level, or the 3D view's Visual Style, which
 //! the project keeps (the `scale`, `detail` and `visual_style` commands), then Temporary Hide/Isolate and Reveal Hidden Elements. What is hidden or revealed here is
 //! the window's, per view: it isn't in the project, saved or undone. Last on the bar, the control port's state (`control.rs`). The view draws a copy of the model with its graphics
-//! changed ([`BimApp::view_model`]), made once for each model and each setting, through the same `graphics` command the
+//! changed ([`TracerApp::view_model`]), made once for each model and each setting, through the same `graphics` command the
 //! project's own changes go through; Apply to View makes the same change for good.
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use bimcraft_core::engine::Session;
-use bimcraft_core::graphics::{self, ANNOTATION, Detail, Group, MODEL, VisualStyle};
-use bimcraft_core::model::{Element, Id, Model};
 use egui::{
     Color32, FontId, Frame, Key, Margin, Popup, Rect, Response, RichText, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder,
     WidgetInfo, WidgetType, pos2, vec2,
 };
 use serde_json::{Value, json};
+use tracer_core::engine::Session;
+use tracer_core::graphics::{self, ANNOTATION, Detail, Group, MODEL, VisualStyle};
+use tracer_core::model::{Element, Id, Model};
 
 use crate::graphics::controlled_note;
 use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::style::pal;
-use crate::{BimApp, Sheet, Status, small_button};
+use crate::{Sheet, Status, TracerApp, small_button};
 
 /// What Revit draws round a view that is hiding or isolating for now.
 pub(crate) const FRAME: Color32 = Color32::from_rgb(0, 190, 220);
@@ -145,7 +145,7 @@ fn shadowed(base: &Arc<Model>, sheet: Sheet, three_d: Option<Id>, temp: &Temp) -
     Ok(s.model)
 }
 
-impl BimApp {
+impl TracerApp {
     /// What the active view hides or reveals for now.
     pub(crate) fn temporary(&self) -> Option<&Temp> {
         self.temporary.get(&self.sheet)
@@ -185,7 +185,7 @@ impl BimApp {
         {
             return Arc::clone(seen);
         }
-        let seen = bimcraft_core::link::seen(&model);
+        let seen = tracer_core::link::seen(&model);
         self.seen = Some((model, Arc::clone(&seen)));
         seen
     }

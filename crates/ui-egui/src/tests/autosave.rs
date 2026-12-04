@@ -1,13 +1,13 @@
 use super::*;
-use bimcraft_core::autosave::{backup_path, old_backup_path};
 use std::time::{Duration, Instant};
+use tracer_core::autosave::{backup_path, old_backup_path};
 
-fn enable(h: &mut Harness<BimApp>, root: &std::path::Path) {
+fn enable(h: &mut Harness<TracerApp>, root: &std::path::Path) {
     let ctx = h.ctx.clone();
     h.state_mut().enable_autosave(root.to_path_buf(), &ctx);
 }
 
-fn until(h: &mut Harness<BimApp>, ready: impl Fn(&Harness<BimApp>) -> bool) {
+fn until(h: &mut Harness<TracerApp>, ready: impl Fn(&Harness<TracerApp>) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !ready(h) {
         assert!(Instant::now() < deadline, "autosave did not finish: {}", h.state().status.text);
@@ -17,13 +17,13 @@ fn until(h: &mut Harness<BimApp>, ready: impl Fn(&Harness<BimApp>) -> bool) {
     h.run();
 }
 
-fn due(h: &mut Harness<BimApp>) {
+fn due(h: &mut Harness<TracerApp>) {
     h.state_mut().autosave.next_due = Instant::now();
     h.step();
 }
 
 fn fixture(dir: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf, Vec<u8>) {
-    let project = dir.join("house.bimcraft");
+    let project = dir.join("house.tracer-old");
     let backup = backup_path(&project);
     let mut s = Session::new();
     s.execute("save", &json!({"path": project})).unwrap();
@@ -49,7 +49,7 @@ fn background_autosave_keeps_the_editing_session_dirty_and_moves_out_of_temp_on_
     assert!(h.state().dirty());
     assert!(Arc::ptr_eq(&model, &h.state().session.model));
     assert_eq!(history, h.state().session.history().into_iter().map(str::to_string).collect::<Vec<_>>());
-    let project = dir.path().join("house.bimcraft");
+    let project = dir.path().join("house.tracer-old");
     assert!(h.state_mut().save_to(&project));
     until(&mut h, |_| !temp.exists());
     assert!(!h.state().dirty());
@@ -152,7 +152,7 @@ fn startup_recovers_an_untitled_project_without_adopting_the_temporary_file_as_i
     press(&mut h, "Recover");
     assert_eq!(walls(&h).len(), 1);
     assert!(h.state().dirty() && h.state().session.path.is_none());
-    let project = dir.path().join("recovered.bimcraft");
+    let project = dir.path().join("recovered.tracer-old");
     assert!(h.state_mut().save_to(&project));
     until(&mut h, |_| !backup.exists());
 }
@@ -218,7 +218,7 @@ fn failed_background_write_reports_an_error_and_can_retry_without_interrupting_e
     until(&mut h, |h| !h.state().autosave.busy);
     let original = std::fs::read(&backup).unwrap();
     h.state_mut().session.execute("wall", &json!({"points": [[0,1000],[4000,1000]]})).unwrap();
-    h.state_mut().autosave.active = Some(dir.path().join("missing-folder").join("snapshot.bimcraft"));
+    h.state_mut().autosave.active = Some(dir.path().join("missing-folder").join("snapshot.tracer-old"));
     due(&mut h);
     until(&mut h, |h| !h.state().autosave.busy);
     assert!(h.state().status.error && h.state().dirty());
@@ -256,9 +256,9 @@ fn a_project_put_in_the_sessions_place_gets_a_copy_of_its_own_and_the_old_one_st
 
 #[test]
 fn a_backup_an_earlier_version_left_is_offered_recovered_and_gone_once_saved() {
-    // Before the short names a backup was `house.bimcraft.autosave.bimcraft`; one left by a crash still counts.
+    // Before the short names a backup was `house.tracer-old.autosave.tracer-old`; one left by a crash still counts.
     let dir = tempfile::tempdir().unwrap();
-    let project = dir.path().join("house.bimcraft");
+    let project = dir.path().join("house.tracer-old");
     let backup = old_backup_path(&project);
     let mut s = Session::new();
     s.execute("save", &json!({"path": project})).unwrap();
@@ -296,6 +296,6 @@ fn untitled_backups_of_either_name_are_offered_at_startup() {
     press(&mut h, "Recover");
     assert_eq!(walls(&h).len(), 1);
     assert!(h.state().dirty() && h.state().session.path.is_none());
-    assert!(h.state_mut().save_to(&dir.path().join("recovered.bimc")));
+    assert!(h.state_mut().save_to(&dir.path().join("recovered.tracer")));
     until(&mut h, |_| !old.exists());
 }

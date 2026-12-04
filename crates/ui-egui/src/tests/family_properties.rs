@@ -5,10 +5,10 @@
 //! connectors, Manage's Adaptive Component makes the family adaptive.
 use super::family_views::editor;
 use super::*;
-use bimcraft_core::family::Category;
+use tracer_core::family::Category;
 
 /// A new family of `category` in its document, in a window wide enough for its ribbon.
-fn document(category: Category) -> Harness<'static, BimApp> {
+fn document(category: Category) -> Harness<'static, TracerApp> {
     let mut h = app("");
     h.set_size(vec2(1600.0, 1000.0));
     h.state_mut().new_family(category);
@@ -17,14 +17,14 @@ fn document(category: Category) -> Harness<'static, BimApp> {
 }
 
 /// The browser's row `label` clicked, brought into view first: it may lie below the palette's fold.
-fn browse(h: &mut Harness<BimApp>, label: &str) {
+fn browse(h: &mut Harness<TracerApp>, label: &str) {
     h.get_by_label(label).scroll_to_me();
     h.run();
     press(h, label);
 }
 
 /// The browser's row `label` right-clicked, then its menu's `item` (the one drawn last, over the palette).
-fn browser_menu(h: &mut Harness<BimApp>, label: &str, item: &str) {
+fn browser_menu(h: &mut Harness<TracerApp>, label: &str, item: &str) {
     h.get_by_label(label).scroll_to_me();
     h.run();
     h.get_by_label(label).click_secondary();
@@ -80,7 +80,7 @@ fn a_void_selected_shows_solid_void_and_in_a_doors_family_what_it_cuts() {
 #[test]
 fn the_browsers_menu_moves_a_form_down_and_up_deletes_it_and_edits_its_sketch() {
     let mut h = document(Category::Door);
-    let guids = |h: &Harness<BimApp>| editor(h).draft_family().unwrap().forms.iter().map(|f| f.guid).collect::<Vec<_>>();
+    let guids = |h: &Harness<TracerApp>| editor(h).draft_family().unwrap().forms.iter().map(|f| f.guid).collect::<Vec<_>>();
     let before = guids(&h);
     assert_eq!(before.len(), 3);
     // Move Down: the first goes second (a void cuts the forms listed above it).
@@ -156,17 +156,17 @@ fn a_sweeps_properties_name_its_path_and_profile() {
     assert!(h.query_by_label("Extrusion End").is_none(), "a sweep has no ends of its own");
 }
 
-/// The window as it looks at each step this area changed, saved as `rv2-*.png` in `BIMCRAFT_RV2_DUMP`: the start page, File's
+/// The window as it looks at each step this area changed, saved as `rv2-*.png` in `TRACER_RV2_DUMP`: the start page, File's
 /// New, Modify | Furniture's Edit Family, and the family document's Properties with nothing, an extrusion and a void selected, and
 /// the browser's Forms with a form's menu.
 #[test]
 #[ignore = "saves screenshots for looking at"]
 fn rv2_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_RV2_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_RV2_DUMP") else { return };
     let folder = std::path::PathBuf::from(folder);
     std::fs::create_dir_all(&folder).unwrap();
     // Each picture, and a crop of `zoom` (x, y, width, height) three times as large, to look at closely.
-    let save = |h: &mut Harness<BimApp>, name: &str, zoom: [u32; 4]| {
+    let save = |h: &mut Harness<TracerApp>, name: &str, zoom: [u32; 4]| {
         // The pointer off to the side, where it lights nothing.
         h.hover_at(pos2(1590.0, 600.0));
         h.run();
@@ -211,7 +211,7 @@ fn rv2_screenshots() {
 
 #[test]
 fn creates_connectors_panel_places_connectors_the_browser_lists_and_properties_types() {
-    use bimcraft_core::family::{ConnectorKind, Domain, Expr};
+    use tracer_core::family::{ConnectorKind, Domain, Expr};
     let mut h = document(Category::Plumbing);
     press(&mut h, "Connector");
     press(&mut h, "Pipe Connector");
@@ -224,7 +224,7 @@ fn creates_connectors_panel_places_connectors_the_browser_lists_and_properties_t
     choose(&mut h, "Connector Flow 1", "out");
     let f = editor(&h).draft_family().unwrap();
     let c = &f.connectors[0];
-    assert_eq!((c.kind, c.domain, c.flow), (ConnectorKind::Pipe, Some(Domain::Waste), bimcraft_core::family::Flow::Out));
+    assert_eq!((c.kind, c.domain, c.flow), (ConnectorKind::Pipe, Some(Domain::Waste), tracer_core::family::Flow::Out));
     assert_eq!(c.at.as_ref().map(|p| p[2].clone()), Some(Expr::Number(400.0)));
     assert_eq!(c.size, Some(Expr::Number(50.0)));
     // An electrical one from the same list; the browser lists both and a click selects one.

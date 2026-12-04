@@ -7,7 +7,7 @@
 //! element's values of project parameters are keyed by theirs: renaming changes nothing a file holds but the name. A name
 //! that is a GUID is refused, so the two never mix.
 
-use bimcraft_i18n::ui_msg;
+use tracer_i18n::ui_msg;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -1823,9 +1823,9 @@ impl Model {
             }
         });
         m.rekey_params(&|n| lib.guid(&Kind::Parameter, n).map(|g| g.to_string()));
-        // Compact, its elements written on every core (`bimc::json`): pretty JSON made a file a third bigger, and slower to read.
+        // Compact, its elements written on every core (`tracer::json`): pretty JSON made a file a third bigger, and slower to read.
         let elements = std::mem::take(&mut m.elements);
-        crate::bimc::json(&m, &elements)
+        crate::tracer::json(&m, &elements)
     }
 
     /// What a file's GUIDs name, named again, and what has no id and GUID given them: what [`Model::to_json`] did, undone.
@@ -1928,7 +1928,7 @@ mod tests {
     }
 
     fn temp(name: &str) -> String {
-        std::env::temp_dir().join(format!("bimcraft-library-{name}-{}.bimcraft", std::process::id())).to_string_lossy().into_owned()
+        std::env::temp_dir().join(format!("tracer-library-{name}-{}.tracer-old", std::process::id())).to_string_lossy().into_owned()
     }
 
     /// A project with something of every kind its elements name: a wall of a layered type, a project parameter it holds, a

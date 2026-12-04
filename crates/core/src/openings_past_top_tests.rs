@@ -188,7 +188,7 @@ fn pixel(png: &[u8], (x, y): (f32, f32)) -> (u8, u8, u8) {
     (c.red(), c.green(), c.blue())
 }
 
-/// The file another program writes of [`low_wall`]'s model, as BIMCraft writes it but for the window's height: `height`.
+/// The file another program writes of [`low_wall`]'s model, as Tracer BIM writes it but for the window's height: `height`.
 fn file_with_window(height: f64) -> String {
     let (s, _, _) = low_wall();
     // Its OverallHeight is the IFCWINDOW's ninth attribute.
@@ -218,7 +218,7 @@ fn an_ifc_with_a_window_past_its_walls_top_opens_with_it_and_saves_and_opens_aga
     let Element::Window(o) = windows[0] else { panic!("not a window") };
     assert_eq!((t.height, o.sill), (2500.0, 30.0), "its own size, 1470 mm past the wall's top");
     // Opened as a project, saved as IFC and as a project, and opened again: the same window.
-    let dir = std::env::temp_dir().join(format!("bimcraft-openings-past-top-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-openings-past-top-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
     std::fs::write(path("other.ifc"), &file).unwrap();
@@ -230,7 +230,7 @@ fn an_ifc_with_a_window_past_its_walls_top_opens_with_it_and_saves_and_opens_aga
         (s.model.opening_dims(w).unwrap().height, o.sill)
     };
     assert_eq!(size(&s), (2500.0, 30.0));
-    for name in ["again.ifc", "again.bimcraft"] {
+    for name in ["again.ifc", "again.tracer-old"] {
         run(&mut s, "save", json!({"path": path(name)}));
         run(&mut s, "open", json!({"path": path(name)}));
         assert_eq!(size(&s), (2500.0, 30.0), "{name}");
@@ -267,7 +267,7 @@ fn an_ifc_window_whose_sill_is_over_its_walls_top_is_left_out_naming_the_files_w
     let i = crate::import::ifc(file.as_bytes(), "x").unwrap();
     assert!(i.model.elements.values().all(|e| !matches!(e, Element::Window(_))), "{:?}", i.skipped);
     let note = i.skipped.iter().find(|n| n.starts_with("IFCWINDOW")).unwrap();
-    assert!(note.contains("its wall IFCWALL #"), "names the file's wall, not BIMCraft's id for it: {note}");
+    assert!(note.contains("its wall IFCWALL #"), "names the file's wall, not Tracer BIM's id for it: {note}");
     assert!(note.contains("sill 30") && note.contains("20 mm"), "says the sill and the wall's height: {note}");
     assert!(note.contains("nothing of it is in the wall") && !note.contains("Revit"), "says why, which isn't Revit's leave: {note}");
 }

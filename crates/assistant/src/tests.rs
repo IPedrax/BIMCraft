@@ -6,9 +6,9 @@ use std::net::TcpListener;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bimcraft_core::bridge::Access;
-use bimcraft_core::engine::Session;
 use serde_json::{Value, json};
+use tracer_core::bridge::Access;
+use tracer_core::engine::Session;
 
 use crate::attach::base64;
 use crate::net::{Net, Request, Ureq, allowed};
@@ -397,7 +397,7 @@ fn what_would_touch_a_file_or_replace_the_project_or_make_a_picture_is_refused()
     let mut s = Session::new();
     run(&mut s, "execute", json!({"command": "wall", "params": {"points": [[0, 0], [4000, 0]]}})).unwrap();
     for (command, params) in [
-        ("save", json!({"path": "/tmp/bimcraft-assistant-test.bimcraft"})),
+        ("save", json!({"path": "/tmp/tracer-assistant-test.tracer-old"})),
         ("open", json!({"path": "/etc/passwd"})),
         ("highrise", json!({})),
         ("render", json!({})),
@@ -407,7 +407,7 @@ fn what_would_touch_a_file_or_replace_the_project_or_make_a_picture_is_refused()
         let e = run(&mut s, "execute", json!({"command": command, "params": params})).unwrap_err();
         assert!(e.contains("file") || e.contains("picture") || e.contains("replace"), "{command}: {e}");
     }
-    assert!(!std::path::Path::new("/tmp/bimcraft-assistant-test.bimcraft").exists());
+    assert!(!std::path::Path::new("/tmp/tracer-assistant-test.tracer-old").exists());
     assert_eq!(count(&mut s, "wall"), 1, "the project is still the user's");
 }
 
@@ -716,14 +716,11 @@ fn what_is_not_a_sealed_key_is_refused_quickly_and_never_panics() {
 
 #[test]
 fn a_release_is_built_with_its_own_secret() {
-    // `built_with_secret` is what the build was given. The release workflow says a release must have one (`BIMCRAFT_REQUIRE_KEY_SECRET`),
+    // `built_with_secret` is what the build was given. The release workflow says a release must have one (`TRACER_REQUIRE_KEY_SECRET`),
     // and this is the test that fails it when the GitHub secret is missing or empty: it would otherwise seal with the public one.
-    assert_eq!(seal::built_with_secret(), option_env!("BIMCRAFT_KEY_SECRET").is_some_and(|s| !s.trim().is_empty()));
-    if std::env::var_os("BIMCRAFT_REQUIRE_KEY_SECRET").is_some() {
-        assert!(
-            seal::built_with_secret(),
-            "this build has no BIMCRAFT_KEY_SECRET: set the repository secret of that name before a release"
-        );
+    assert_eq!(seal::built_with_secret(), option_env!("TRACER_KEY_SECRET").is_some_and(|s| !s.trim().is_empty()));
+    if std::env::var_os("TRACER_REQUIRE_KEY_SECRET").is_some() {
+        assert!(seal::built_with_secret(), "this build has no TRACER_KEY_SECRET: set the repository secret of that name before a release");
     }
 }
 
@@ -1090,7 +1087,7 @@ fn first_turn_net() -> Arc<Fake> {
 fn a_saved_chat_comes_back_as_it_was_and_the_model_is_sent_the_same_conversation_again() {
     let net = first_turn_net();
     let (chat, mut s) = had_a_turn(&net);
-    let project = std::path::Path::new("/work/house.bimc");
+    let project = std::path::Path::new("/work/house.tracer");
     let saved = chat.to_saved(project);
     assert!(!saved.to_string().contains(KEY), "the key is in none of it");
     let mut back = chat_on(&net);
@@ -1115,7 +1112,7 @@ fn a_saved_chat_comes_back_as_it_was_and_the_model_is_sent_the_same_conversation
 fn a_chat_had_with_another_provider_is_shown_and_not_continued() {
     let net = first_turn_net();
     let (chat, _s) = had_a_turn(&net);
-    let saved = chat.to_saved(std::path::Path::new("/work/house.bimc"));
+    let saved = chat.to_saved(std::path::Path::new("/work/house.tracer"));
     let mut back = chat_on(&net);
     assert!(back.restore(&saved, Provider::OpenAi));
     assert!(back.history.is_empty(), "another provider's reasoning means nothing to this one");
@@ -1127,7 +1124,7 @@ fn a_chat_had_with_another_provider_is_shown_and_not_continued() {
 fn a_file_that_is_not_a_saved_chat_is_refused_whole_and_never_panics() {
     let net = first_turn_net();
     let (chat, _s) = had_a_turn(&net);
-    let good = chat.to_saved(std::path::Path::new("/p.bimc"));
+    let good = chat.to_saved(std::path::Path::new("/p.tracer"));
     let mut bad = vec![json!(null), json!([]), json!("x"), json!({}), json!({"v": 99, "log": [], "history": [], "todos": []})];
     for key in ["log", "history", "todos"] {
         let mut v = good.clone();
@@ -1165,13 +1162,13 @@ fn a_chat_is_written_into_a_folder_by_its_projects_path_read_back_and_removed() 
     let net = first_turn_net();
     let (chat, _s) = had_a_turn(&net);
     let dir = tempfile::tempdir().unwrap();
-    let (a, b) = (std::path::Path::new("/work/a.bimc"), std::path::Path::new("/work/b.bimc"));
+    let (a, b) = (std::path::Path::new("/work/a.tracer"), std::path::Path::new("/work/b.tracer"));
     assert_ne!(crate::saved::file_name(a), crate::saved::file_name(b));
     assert_eq!(crate::saved::file_name(a).len(), 64 + ".json".len());
     assert!(crate::saved::read(dir.path(), a).is_none());
     crate::saved::write(&dir.path().join("chats"), a, &chat).unwrap();
     let kept = crate::saved::read(&dir.path().join("chats"), a).unwrap();
-    assert_eq!(kept["project"], "/work/a.bimc");
+    assert_eq!(kept["project"], "/work/a.tracer");
     assert!(crate::saved::read(&dir.path().join("chats"), b).is_none(), "each project has its own");
     assert_eq!(std::fs::read_dir(dir.path().join("chats")).unwrap().count(), 1, "no half-written file is left beside it");
     crate::saved::remove(&dir.path().join("chats"), a);

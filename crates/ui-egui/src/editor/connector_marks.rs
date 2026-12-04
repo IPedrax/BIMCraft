@@ -6,8 +6,8 @@
 //! screen (none, behind the eye). The symbols keep their size on screen whatever the zoom, so a view hands over its camera and
 //! nothing else, and the {3D} preview or the project's 3D view can draw them alike.
 
-use bimcraft_core::family::ConnectorKind;
 use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, Vec2, vec2};
+use tracer_core::family::ConnectorKind;
 
 use super::FamilyEditor;
 

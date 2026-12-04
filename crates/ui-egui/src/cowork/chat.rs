@@ -9,14 +9,14 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use bimcraft_assistant::chat::{Pays, Remote};
-use bimcraft_assistant::{Attached, Line, Msg, Provider, Reply, Todo, complete, key_ok, model_ok, wire};
-use bimcraft_cowork::live::{AiKey, payer};
 use egui::{Context, Id as UiId, RichText};
 use serde_json::{Value, json};
+use tracer_assistant::chat::{Pays, Remote};
+use tracer_assistant::{Attached, Line, Msg, Provider, Reply, Todo, complete, key_ok, model_ok, wire};
+use tracer_cowork::live::{AiKey, payer};
 
 use super::Live;
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
@@ -51,9 +51,9 @@ impl Lending {
 
     pub fn label(self) -> &'static str {
         match self {
-            Lending::Ask => bimcraft_i18n::msg!("Ask me first"),
-            Lending::Always => bimcraft_i18n::msg!("Always"),
-            Lending::Never => bimcraft_i18n::msg!("Never"),
+            Lending::Ask => tracer_i18n::msg!("Ask me first"),
+            Lending::Always => tracer_i18n::msg!("Always"),
+            Lending::Never => tracer_i18n::msg!("Never"),
         }
     }
 }
@@ -108,7 +108,7 @@ fn shown(v: &Value) -> Option<Shown> {
     })
 }
 
-impl BimApp {
+impl TracerApp {
     /// Once a pass, in a session: the host sends its chat when it changed; a guest tells the host its key and answers the requests
     /// on it that are done.
     pub(crate) fn pump_chat(&mut self, ctx: &Context) {
@@ -126,7 +126,7 @@ impl BimApp {
                 let lends = self.cowork_prefs.lending != Lending::Never && self.cowork_ai.lent != Some(false);
                 let has = a.chat.is_some() && key_ok(&a.key()) && model_ok(a.model.trim());
                 j.ai_key(has.then(|| AiKey { provider: a.provider.key().into(), model: a.model.trim().into(), lends }));
-                let mut used = bimcraft_assistant::Usage::default();
+                let mut used = tracer_assistant::Usage::default();
                 self.cowork_ai.flights.retain(|(reference, rx)| match rx.try_recv() {
                     Ok(got) => {
                         if let Ok(r) = &got {
@@ -141,7 +141,7 @@ impl BimApp {
                         false
                     }
                 });
-                if used != bimcraft_assistant::Usage::default() {
+                if used != tracer_assistant::Usage::default() {
                     let project = self.session.path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
                     self.assistant.add_usage(project, used);
                 }
@@ -246,7 +246,7 @@ impl BimApp {
     /// Another's waits for its owner's yes, once a session, unless they said Always or Never.
     pub(crate) fn lend_for(&mut self, reference: u64, own: bool, provider: &str, model: String, history: Value) {
         let me = self.cowork_prefs.name.clone();
-        let refuse = |app: &BimApp, why: String| {
+        let refuse = |app: &TracerApp, why: String| {
             if let Some(Live::Guest(j)) = &app.cowork {
                 j.ai_reply(reference, Err(why));
             }
@@ -272,7 +272,7 @@ impl BimApp {
         self.run_lent(asked);
     }
 
-    /// Makes a request the host asked on this window's key, on a thread; its answer goes back at a later pass ([`BimApp::pump_chat`]).
+    /// Makes a request the host asked on this window's key, on a thread; its answer goes back at a later pass ([`TracerApp::pump_chat`]).
     fn run_lent(&mut self, asked: Asked) {
         let me = self.cowork_prefs.name.clone();
         let ai = &mut self.cowork_ai;

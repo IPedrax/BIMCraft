@@ -5,9 +5,9 @@
 
 use super::walls::{base, import, level_named};
 use crate::project_fixture::Rec;
-use bimcraft_core::family::Category;
-use bimcraft_core::import::Imported;
-use bimcraft_core::model::{Column, Component, Element, Justify, Run};
+use tracer_core::family::Category;
+use tracer_core::import::Imported;
+use tracer_core::model::{Column, Component, Element, Justify, Run};
 
 const FRAMING: i64 = -2_001_320;
 const FOUNDATIONS: i64 = -2_001_300;
@@ -21,7 +21,7 @@ const TRUSSES: i64 = -2_001_336;
 const CONDUITS: i64 = -2_008_132;
 
 /// A beam's ends in plan, the heights of its ends over its level (the second where it differs), its justification and its level.
-type Line = ([f64; 2], [f64; 2], f64, Option<f64>, Justify, bimcraft_core::ids::Guid);
+type Line = ([f64; 2], [f64; 2], f64, Option<f64>, Justify, tracer_core::ids::Guid);
 
 fn beams(i: &Imported) -> Vec<&Run> {
     i.model.elements.values().filter_map(|e| if let Element::Beam(r) = e { Some(r) } else { None }).collect()
@@ -80,7 +80,7 @@ fn structural_foundations_come_in_as_isolated_footings_of_their_box() {
         p.recs.push(Rec::new(301, FOUNDATIONS).at([0.0, -1.0, -1.0, 20.0, 1.0, 0.0], &[]));
         let i = import(&p);
         let l1 = level_named(&i, "Level 1");
-        let got: Vec<([f64; 2], f64, f64, f64, bimcraft_core::ids::Guid)> =
+        let got: Vec<([f64; 2], f64, f64, f64, tracer_core::ids::Guid)> =
             footings(&i).iter().map(|c| ([c.at.0, c.at.1], c.angle, c.height, c.base_offset, c.level)).collect();
         assert_eq!(got, [([0.0, 0.0], 0.0, 609.6, -609.6, l1), ([3048.0, 0.0], 0.0, 304.8, -304.8, l1)], "Revit {release}");
         let sizes: Vec<(f64, f64)> = footings(&i)
@@ -134,7 +134,7 @@ fn the_other_known_categories_come_in_as_boxes_of_a_family_of_their_category() {
             .into_iter()
             .find(|c| c.family == "Stair Landings")
             .map(|c| (c.at, c.offset, ["Width", "Depth", "Height"].map(|n| c.params[n].as_f64().unwrap_or(f64::NAN))));
-        assert_eq!(landing, Some((bimcraft_core::geom::P2(3657.6, 457.2), 1371.6, [1219.2, 914.4, 152.4])));
+        assert_eq!(landing, Some((tracer_core::geom::P2(3657.6, 457.2), 1371.6, [1219.2, 914.4, 152.4])));
         assert!(i.model.check().is_ok());
         let says = |what: &str| i.skipped.iter().any(|s| s.contains(what));
         for kind in ["stair run", "stair landing", "railing", "mullion", "slab edge", "conduit", "furniture system"] {

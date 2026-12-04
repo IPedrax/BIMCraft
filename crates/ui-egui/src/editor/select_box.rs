@@ -9,7 +9,7 @@
 //! the Start and End handles and the grips act on one element as they always have, never on one element out of several.
 //! With several selected, Properties say how many (Multi-Select (N)), the contextual tab is Modify | Multi-Select, Delete
 //! takes them all away in one step of the document's history (none of them, saying why, when one can't go), and Escape and
-//! Modify let them all go; the Delete key, the ribbon's buttons and Find's commands (`BimApp::family_find_action`) all come
+//! Modify let them all go; the Delete key, the ribbon's buttons and Find's commands (`TracerApp::family_find_action`) all come
 //! to `delete_selected` and `modify_tool`. Each is drawn in the selection's
 //! colour, in the views and in {3D}, as one selected alone is.
 //!
@@ -36,17 +36,17 @@
 //! Select Elements by Face on or off), is the element's and draws none: it moves the selection (`drag_move.rs`), the
 //! element selected first if it isn't. {3D} has no box: a drag there turns the view.
 use super::*;
-use bimcraft_core::family::constraints::DimMark;
-use bimcraft_core::family::views::{self as fv, Staged, Which};
-use bimcraft_core::family::{FamilyDimension, Val};
-use bimcraft_core::geom::{P2, SelectBox};
-use bimcraft_core::ids::Guid;
-use bimcraft_core::render::{Drawing, View};
 use egui::{Modifiers, Painter, Pos2, Response};
+use tracer_core::family::constraints::DimMark;
+use tracer_core::family::views::{self as fv, Staged, Which};
+use tracer_core::family::{FamilyDimension, Val};
+use tracer_core::geom::{P2, SelectBox};
+use tracer_core::ids::Guid;
+use tracer_core::render::{Drawing, View};
 
 /// One thing selected in a family document that isn't adaptive: the core's, with what any front end needs of a selection
 /// (`family::select`: Filter's kinds, Select by ID).
-pub(crate) use bimcraft_core::family::select::Picked;
+pub(crate) use tracer_core::family::select::Picked;
 
 /// What a click or a box does with what it takes, by the keys held: Ctrl adds it, Shift takes it away, else it
 /// is the selection.
@@ -357,7 +357,7 @@ pub(super) struct Scene<'a> {
     pub(super) dimensions: &'a [FamilyDimension],
     pub(super) connectors: &'a [super::connector_marks::Mark],
     /// The document's Detail Level, which says which symbols its plans draw.
-    pub(super) detail: bimcraft_core::graphics::Detail,
+    pub(super) detail: tracer_core::graphics::Detail,
     /// The forms the view leaves out, by place: Temporary Hide/Isolate's, and while Preview Visibility is on those their
     /// Visibility Settings hide there (F8). No box takes them, and no click or drag picks them.
     pub(super) hidden: &'a [bool],
@@ -425,7 +425,7 @@ impl Scene<'_> {
                 let pts: Vec<Pos2> = m.points.iter().map(|q| self.screen(*q)).collect();
                 match (m.kind, pts.split_first()) {
                     // An angle's: from where its lines cross out along each.
-                    (bimcraft_core::family::DimKind::Angular, Some((v, rays))) => rays.iter().map(|r| [*v, *r]).collect(),
+                    (tracer_core::family::DimKind::Angular, Some((v, rays))) => rays.iter().map(|r| [*v, *r]).collect(),
                     _ => pts.windows(2).map(|w| [w[0], w[1]]).collect(),
                 }
             }
@@ -434,7 +434,7 @@ impl Scene<'_> {
                 if !matches!(self.which, Which::Plan | Which::Ceiling) {
                     return Vec::new();
                 }
-                use bimcraft_core::family::Mark;
+                use tracer_core::family::Mark;
                 match self.family.symbol_mark(i, self.values, Some(self.detail)) {
                     Ok(Some(Mark::Line(pts))) => open(&pts),
                     Ok(Some(Mark::Dot { centre, radius })) => {
@@ -447,7 +447,7 @@ impl Scene<'_> {
                         open(&ring)
                     }
                     Ok(Some(Mark::Label { at, height, text, align })) => {
-                        bimcraft_core::family::lettering(&text, at, height, align).iter().flat_map(|stroke| open(stroke)).collect()
+                        tracer_core::family::lettering(&text, at, height, align).iter().flat_map(|stroke| open(stroke)).collect()
                     }
                     _ => Vec::new(),
                 }
@@ -598,7 +598,7 @@ impl Scene<'_> {
             selected.iter().copied().filter(|s| matches!(s, Picked::Symbol(_))).find(|s| {
                 self.pieces(*s).iter().any(|[a, b]| {
                     let (a, b, c) = (P2(a.x.into(), a.y.into()), P2(b.x.into(), b.y.into()), P2(p.x.into(), p.y.into()));
-                    bimcraft_core::geom::dist_to_segment(c, a, b) <= 6.0
+                    tracer_core::geom::dist_to_segment(c, a, b) <= 6.0
                 })
             })
         };

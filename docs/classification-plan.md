@@ -1,6 +1,6 @@
 # Classification Manager: plan
 
-Branch `feat/classification-manager`, on top of `feat/parameter-manager` (PR #250). Worktree `../BIMCraft-classify`.
+Branch `feat/classification-manager`, on top of `feat/parameter-manager` (PR #250). Worktree `../Tracer BIM-classify`.
 
 The goal: pick a classification system, load its parameters and its tables into the project, then classify the elements
 either by hand (a window that follows the selection, as Revit's Interoperability Tools do) or with the AI assistant's model
@@ -9,7 +9,7 @@ either by hand (a window that follows the selection, as Revit's Interoperability
 ## The workflow, as the user sees it
 
 1. **Manage > Classification Manager.** Pick a system (Uniclass 2015, OmniClass, NBR 15965, a table of your own…).
-2. **Load Parameters.** A `.bimparams` dictionary of our own with fixed GUIDs (for example `Uniclass Ss Number`,
+2. **Load Parameters.** A `.tracerparams` dictionary of our own with fixed GUIDs (for example `Uniclass Ss Number`,
    `Uniclass Ss Title`) is mounted and imported through PR #250's `dictionary_mount` and `parameter_import`. These are
    type parameters by default.
 3. **Load Table.** The system's table, for the chosen edition, is read into the project and kept there, so the project
@@ -28,7 +28,7 @@ Every stage is commands first, with tests (CLAUDE.md: everything is a command, t
 
 ### 1. Systems and tables (core, `classification.rs`)
 - `Kind::Classification` library entries (id and GUID). Each has a name, an edition, a source, a licence note and its
-  items `{code, title, parent}`. Each table has category hints, saying which BIMCraft categories go to which sections
+  items `{code, title, parent}`. Each table has category hints, saying which Tracer BIM categories go to which sections
   (walls to `Ss_25`, `EF_25`; doors to `Pr_30_59`…).
 - `classification_load {path | builtin, system, edition}` reads `.csv` or `.xlsx` with code, title and parent (or depth)
   columns, matched by heading. It reads kindly, with caps (`MAX_ITEMS`, `MAX_TEXT`, `MAX_FILE`). A newer edition shows
@@ -73,7 +73,7 @@ Every stage is commands first, with tests (CLAUDE.md: everything is a command, t
 ### 6. Asking the model (ui, `classification.rs`, through `crates/assistant`)
 - The owner's decision of 2026-11-11 (below): the AI step is the built-in assistant's, not a crate of its own that runs
   Claude Code, Codex or Ollama. The window asks the provider, model and key of File > Settings > Assistant, through the
-  assistant's own client and network (`bimcraft_assistant::complete`), under its rules: the three hosts, the key in a header,
+  assistant's own client and network (`tracer_assistant::complete`), under its rules: the three hosts, the key in a header,
   a reply read to its cap, and a request only when the user asks, said first.
 - **The handover** is a user message for each batch of 25 rows: a line saying it is a task with no tools, the instructions,
   the answer's JSON Schema and the brief with its candidates, as Copy Brief puts them. It runs on a thread, with a progress
@@ -100,7 +100,7 @@ Every stage is commands first, with tests (CLAUDE.md: everything is a command, t
 
 ## Owner's decisions (2026-11-07)
 
-1. **Every system is supported, none is bundled.** BIMCraft knows how each looks (its tables, how a code is written, which
+1. **Every system is supported, none is bundled.** Tracer BIM knows how each looks (its tables, how a code is written, which
    parameters it fills and whose they are), and the user loads the tables they hold: Uniclass 2015, OmniClass, UniFormat,
    MasterFormat, NBR 15965, CoClass, CCI, NL-SfB, and a custom table of any other.
 2. **COBie is in**, and whose value each field is was decided field by field: its Type sheet's are the type's (make, model,

@@ -349,7 +349,7 @@ pub struct ByTable {
     pub not_covered: String,
 }
 
-/// BIMCraft's utilities, each one's code's `unit_demand` section, with its source: a project reads its own
+/// Tracer BIM's utilities, each one's code's `unit_demand` section, with its source: a project reads its own
 /// (`Model::section_as`), and a utility named reads the library's.
 pub fn standards() -> &'static [(Standard, String)] {
     static ALL: OnceLock<Vec<(Standard, String)>> = OnceLock::new();

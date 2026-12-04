@@ -2,8 +2,8 @@
 
 use super::walls::{base, import, level_named};
 use crate::project_fixture::{Block, NameEntry, Project, Rec, transform_bytes};
-use bimcraft_core::import::Imported;
-use bimcraft_core::model::{Column, Element};
+use tracer_core::import::Imported;
+use tracer_core::model::{Column, Element};
 
 const COLUMNS: i64 = -2_000_100;
 const STRUCTURAL: i64 = -2_001_330;

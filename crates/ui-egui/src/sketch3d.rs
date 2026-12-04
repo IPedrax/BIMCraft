@@ -3,22 +3,22 @@
 //! view's work plane (`workplane.rs`). Modify picks a line
 //! where it shows and drags a picked line's end over the plane; the Draw panel's shapes, Pick Walls and the sketch's Modify
 //! tools click points on it, snapped as in its level's plan. Any other drag still turns the view. The sketch belongs to the
-//! 3D view as one begun in a plan belongs to the plan (`BimApp::sketch_plan`).
+//! 3D view as one begun in a plan belongs to the plan (`TracerApp::sketch_plan`).
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::snap::{self, Reach};
-use bimcraft_core::view3d::Camera;
-use bimcraft_core::walls;
-use bimcraft_core::workplane::{self, Frame};
 use egui::{PointerButton, Pos2, Rect, Response, Shape, Stroke, Ui, vec2};
+use tracer_core::geom::P2;
+use tracer_core::model::{Element, Id, Model};
+use tracer_core::snap::{self, Reach};
+use tracer_core::view3d::Camera;
+use tracer_core::walls;
+use tracer_core::workplane::{self, Frame};
 
 use crate::canvas::{PICK, SNAP, click_modifiers};
 use crate::sketch::{Drag, Of, Sketch, picked_face};
 use crate::style::pal;
-use crate::{BimApp, Sheet, Status, Tool, draw};
+use crate::{Sheet, Status, Tool, TracerApp, draw};
 
 /// How near a grip, in points, a press takes it.
 const GRIP: f32 = 8.0;
@@ -110,9 +110,9 @@ fn crosses(r: Rect, a: Pos2, b: Pos2) -> bool {
     let p2 = |q: Pos2| P2(f64::from(q.x), f64::from(q.y));
     let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()].map(p2);
     let (a, b) = (p2(a), p2(b));
-    bimcraft_core::geom::ring_edges(&corners).any(|(c, d)| {
-        bimcraft_core::geom::line_intersection(a, b, c, d).is_some_and(|x| {
-            let on = |p: P2, q: P2| bimcraft_core::geom::dist_to_segment(x, p, q) <= 1e-6 * p.dist(q).max(1.0);
+    tracer_core::geom::ring_edges(&corners).any(|(c, d)| {
+        tracer_core::geom::line_intersection(a, b, c, d).is_some_and(|x| {
+            let on = |p: P2, q: P2| tracer_core::geom::dist_to_segment(x, p, q) <= 1e-6 * p.dist(q).max(1.0);
             on(a, b) && on(c, d)
         })
     })
@@ -125,7 +125,7 @@ pub(crate) fn to_segment(p: Pos2, a: Pos2, b: Pos2) -> f32 {
     p.distance(a + ab * t)
 }
 
-impl BimApp {
+impl TracerApp {
     /// The plane the sketch lies on while it is sketched in the 3D view: an Edit Boundary begun there, of what still has a
     /// plane, or a new one on the work plane it began on.
     pub(crate) fn sketch_surface(&self) -> Option<Surface> {
@@ -153,7 +153,7 @@ impl BimApp {
         // A wall's profile, in its face's own axes: onto the sketch's lines (their ends, middles, crossings, the nearest point
         // of one), the wall's base and ends and the levels across it, with the plan's switches and Shift's square step.
         let on_lines = |traces: &[(P2, P2)]| {
-            let curves: Vec<bimcraft_core::curves::Curve> = sk.lines.iter().map(|l| l.curve.clone()).collect();
+            let curves: Vec<tracer_core::curves::Curve> = sk.lines.iter().map(|l| l.curve.clone()).collect();
             snap::among(traces, &[], &curves, raw, reach, from, square, &self.snaps_now()).at
         };
         if let Of::Profile(id) = sk.of {

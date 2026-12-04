@@ -9,9 +9,9 @@ use std::sync::{Arc, Weak, mpsc};
 use crate::engine::Session;
 use crate::model::Model;
 
-pub const SUFFIX: &str = ".bimb";
+pub const SUFFIX: &str = ".tracerb";
 /// What backups were called before the short names; one left by an older version is still found and recovered.
-pub const OLD_SUFFIX: &str = ".autosave.bimcraft";
+pub const OLD_SUFFIX: &str = ".autosave.tracer-old";
 
 /// Append, rather than replace, the extension so differently named projects cannot collide.
 pub fn backup_path(project: &Path) -> PathBuf {
@@ -84,7 +84,7 @@ impl Worker {
         let (jobs, inbox) = mpsc::channel();
         let (outbox, notes) = mpsc::channel();
         std::thread::Builder::new()
-            .name("bimcraft-autosave".into())
+            .name("tracer-autosave".into())
             .spawn(move || {
                 let mut leases = BTreeMap::new();
                 for job in inbox {
@@ -182,7 +182,7 @@ fn lease(path: &Path, leases: &mut BTreeMap<PathBuf, File>) -> Result<(), String
     lock.push(".lock");
     let file =
         OpenOptions::new().read(true).write(true).create(true).truncate(false).open(PathBuf::from(lock)).map_err(|e| e.to_string())?;
-    file.try_lock().map_err(|e| format!("recovery file is in use by another BIMCraft window: {e}"))?;
+    file.try_lock().map_err(|e| format!("recovery file is in use by another Tracer BIM window: {e}"))?;
     leases.insert(path.to_path_buf(), file);
     Ok(())
 }

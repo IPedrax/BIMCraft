@@ -1,16 +1,16 @@
-//! Co-Work (COWORK-PLAN.md): the interface changes the project only through `BimApp::exec` and `exec_batch`, so that a guest's
+//! Co-Work (COWORK-PLAN.md): the interface changes the project only through `TracerApp::exec` and `exec_batch`, so that a guest's
 //! commands go to the host instead of to a copy that would drift from it; and the window hosting a session and joining one, each
-//! against the other side run with no window, as `bimcraft_cowork::live` runs it.
+//! against the other side run with no window, as `tracer_cowork::live` runs it.
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
-use bimcraft_core::model::Model;
-use bimcraft_cowork::live::{Happened, Hosting, Joined, VERSION};
-use bimcraft_cowork::{Code, HostConfig, Timing};
 use serde_json::json;
+use tracer_core::model::Model;
+use tracer_cowork::live::{Happened, Hosting, Joined, VERSION};
+use tracer_cowork::{Code, HostConfig, Timing};
 
 use super::*;
 use crate::cowork::{GUEST, Live, Prefs};
@@ -62,7 +62,7 @@ fn the_interface_changes_the_project_only_through_exec() {
         let at = found.iter().position(|x| x == f).unwrap_or_else(|| panic!("the funnel is there: {f}"));
         found.remove(at);
     }
-    assert_eq!(found, Vec::<String>::new(), "call BimApp::exec or exec_batch instead");
+    assert_eq!(found, Vec::<String>::new(), "call TracerApp::exec or exec_batch instead");
 }
 
 fn quick() -> Timing {
@@ -71,12 +71,12 @@ fn quick() -> Timing {
         silence: Duration::from_secs(3),
         handshake: Duration::from_secs(3),
         lockout: Duration::from_millis(500),
-        frame: bimcraft_cowork::MAX_FRAME,
+        frame: tracer_cowork::MAX_FRAME,
     }
 }
 
 /// A window that hosts as Ana, on this machine's address, out of sight of the network.
-fn host_window() -> Harness<'static, BimApp> {
+fn host_window() -> Harness<'static, TracerApp> {
     let mut h = app(BOX);
     h.state_mut().cowork_prefs =
         Prefs { name: "Ana".into(), addr: "127.0.0.1".into(), port: 0, visible: false, edit: true, ..Prefs::default() };
@@ -85,7 +85,7 @@ fn host_window() -> Harness<'static, BimApp> {
     h
 }
 
-fn hosted(h: &Harness<BimApp>) -> (SocketAddr, Code) {
+fn hosted(h: &Harness<TracerApp>) -> (SocketAddr, Code) {
     match &h.state().cowork {
         Some(Live::Host(hosting)) => (SocketAddr::from((Ipv4Addr::LOCALHOST, hosting.host().port())), hosting.host().code().clone()),
         _ => panic!("the window hosts"),
@@ -93,7 +93,7 @@ fn hosted(h: &Harness<BimApp>) -> (SocketAddr, Code) {
 }
 
 /// Runs the window's frames until `done` holds, or fails.
-fn frames_until(h: &mut Harness<BimApp>, done: impl Fn(&Harness<BimApp>) -> bool) {
+fn frames_until(h: &mut Harness<TracerApp>, done: impl Fn(&Harness<TracerApp>) -> bool) {
     let until = Instant::now() + Duration::from_secs(20);
     while !done(h) {
         assert!(Instant::now() < until, "the window never got there: {:?}", h.state().status);
@@ -108,7 +108,7 @@ fn wall_count(m: &Model) -> usize {
 
 #[test]
 fn co_work_opens_from_its_shortcut_and_the_collaborate_tab_in_both_profiles() {
-    for mut h in [app(BOX), bimcraft(BOX)] {
+    for mut h in [app(BOX), tracer(BOX)] {
         shortcut(&mut h, "CW");
         assert!(h.state().cowork_dialog.is_some());
         h.get_by_label("Start Co-Work");
@@ -136,7 +136,7 @@ fn a_window_hosts_and_a_guest_edits_its_project_even_with_no_frame_drawn() {
     let (ready, go) = (channel(), channel::<()>());
     let bo = std::thread::spawn(move || {
         let (mut bo, model) = Joined::join(addr, &code, "Bo", Arc::new(|| {})).unwrap();
-        let mut copy = bimcraft_core::engine::Session::new();
+        let mut copy = tracer_core::engine::Session::new();
         copy.adopt(model);
         copy.read_only = Some("a guest's copy");
         bo.exec(&mut copy, "wall", &json!({"points": [[0, 9000], [5000, 9000]]})).unwrap();
@@ -176,7 +176,7 @@ fn a_window_that_opens_another_project_ends_the_session_it_hosts() {
     let (addr, code) = hosted(&h);
     let bo = std::thread::spawn(move || {
         let (mut bo, model) = Joined::join(addr, &code, "Bo", Arc::new(|| {})).unwrap();
-        let mut copy = bimcraft_core::engine::Session::new();
+        let mut copy = tracer_core::engine::Session::new();
         copy.adopt(model);
         let until = Instant::now() + Duration::from_secs(20);
         loop {
@@ -201,7 +201,7 @@ fn a_window_joins_a_session_edits_through_the_host_and_keeps_a_read_only_copy_wh
     // Ana hosts with no window, on a thread of her own.
     let (info, stop) = (channel(), channel::<&'static str>());
     let ana = std::thread::spawn(move || {
-        let mut s = bimcraft_core::engine::Session::new();
+        let mut s = tracer_core::engine::Session::new();
         s.script(BOX).unwrap();
         let config = HostConfig {
             addr: SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
@@ -271,21 +271,21 @@ fn a_window_joins_a_session_edits_through_the_host_and_keeps_a_read_only_copy_wh
 fn a_join_address_is_read_at_once_and_a_name_is_looked_up_on_the_join_thread() {
     let code = Code::new().unwrap();
     let here = |typed: &str| super::super::cowork::tests_address(typed, &code);
-    assert_eq!(here("192.168.1.20").unwrap(), Some(SocketAddr::from(([192, 168, 1, 20], bimcraft_cowork::PORT))));
+    assert_eq!(here("192.168.1.20").unwrap(), Some(SocketAddr::from(([192, 168, 1, 20], tracer_cowork::PORT))));
     assert_eq!(here(" 10.0.0.5:5000 ").unwrap(), Some(SocketAddr::from(([10, 0, 0, 5], 5000))));
     assert_eq!(here("[::1]:41730").unwrap().map(|a| a.port()), Some(41730));
     assert_eq!(here("ana-laptop.local").unwrap(), None, "a name waits for the thread");
     assert!(here("").unwrap_err().contains("address"), "no host on this network has the code");
 }
 
-/// What Co-Work looks like, for a person to look at: `BIMCRAFT_COWORK_DUMP=<folder>` writes the Join dialog, the hosting one
+/// What Co-Work looks like, for a person to look at: `TRACER_COWORK_DUMP=<folder>` writes the Join dialog, the hosting one
 /// and Settings > Co-Work, light and dark.
 #[test]
 fn co_work_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_COWORK_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_COWORK_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for (dark, look) in [(false, "light"), (true, "dark")] {
-        let save = |h: &mut Harness<BimApp>, name: &str| {
+        let save = |h: &mut Harness<TracerApp>, name: &str| {
             if dark {
                 h.ctx.set_theme(egui::Theme::Dark);
             }
@@ -298,7 +298,7 @@ fn co_work_screenshots() {
         save(&mut h, "join");
         let mut h = host_window();
         save(&mut h, "host");
-        let mut h = bimcraft(BOX);
+        let mut h = tracer(BOX);
         h.state_mut().settings_page = Some(crate::settings::Page::Cowork);
         save(&mut h, "settings");
         // Bo in the session: his pointer and his selection on the plan, his badge on the bar.
@@ -307,8 +307,8 @@ fn co_work_screenshots() {
         let key = level(&h, "Level 1");
         let wall = ids(&h, "wall")[0];
         let (plan, guid) = (h.state().session.model.elements.guid(key), h.state().session.model.elements.guid(wall).unwrap());
-        let (_, tx, thread) = bo_at(&mut h, move |_| bimcraft_core::cowork::Presence {
-            view: Some(bimcraft_core::cowork::On { kind: "plan".into(), of: plan }),
+        let (_, tx, thread) = bo_at(&mut h, move |_| tracer_core::cowork::Presence {
+            view: Some(tracer_core::cowork::On { kind: "plan".into(), of: plan }),
             cursor: Some(P2(4000.0, 3000.0)),
             selection: vec![guid],
             ..Default::default()
@@ -322,14 +322,14 @@ fn co_work_screenshots() {
 /// Bo, with no window, in `h`'s session: joins, says where he is (`p`, made from his copy of the project), and stays until the
 /// sender is dropped. His number in the session comes back.
 fn bo_at(
-    h: &mut Harness<'static, BimApp>,
-    p: impl FnOnce(&Model) -> bimcraft_core::cowork::Presence + Send + 'static,
+    h: &mut Harness<'static, TracerApp>,
+    p: impl FnOnce(&Model) -> tracer_core::cowork::Presence + Send + 'static,
 ) -> (u32, std::sync::mpsc::Sender<Option<Value>>, std::thread::JoinHandle<()>) {
     let (addr, code) = hosted(h);
     let (tx, rx) = channel::<Option<Value>>();
     let bo = std::thread::spawn(move || {
         let (mut bo, model) = Joined::join(addr, &code, "Bo", Arc::new(|| {})).unwrap();
-        let mut copy = bimcraft_core::engine::Session::new();
+        let mut copy = tracer_core::engine::Session::new();
         let p = p(&model);
         copy.adopt(model);
         bo.present(p);
@@ -347,7 +347,7 @@ fn bo_at(
     (id, tx, bo)
 }
 
-fn level(h: &Harness<BimApp>, name: &str) -> Id {
+fn level(h: &Harness<TracerApp>, name: &str) -> Id {
     h.state().session.model.levels().into_iter().find(|(_, l)| l.name == name).map(|(id, _)| id).unwrap()
 }
 
@@ -358,15 +358,15 @@ fn the_others_show_on_the_plan_they_are_on_in_their_colours_and_in_properties() 
     let key = level(&h, "Level 1");
     let wall = ids(&h, "wall")[0];
     let (plan, wall_guid) = (h.state().session.model.elements.guid(key), h.state().session.model.elements.guid(wall).unwrap());
-    let (bo, tx, thread) = bo_at(&mut h, move |_| bimcraft_core::cowork::Presence {
-        view: Some(bimcraft_core::cowork::On { kind: "plan".into(), of: plan }),
+    let (bo, tx, thread) = bo_at(&mut h, move |_| tracer_core::cowork::Presence {
+        view: Some(tracer_core::cowork::On { kind: "plan".into(), of: plan }),
         cursor: Some(P2(2000.0, 3000.0)),
         selection: vec![wall_guid],
         ..Default::default()
     });
-    let marks = |h: &Harness<BimApp>, kind: &str| {
+    let marks = |h: &Harness<TracerApp>, kind: &str| {
         let s = h.state();
-        let here = bimcraft_core::cowork::On { kind: kind.into(), of: plan };
+        let here = tracer_core::cowork::On { kind: kind.into(), of: plan };
         crate::cowork::marks(crate::cowork::others_of(&s.cowork).unwrap(), &s.session.model, &here, &s.cowork_seen)
     };
     let on_plan = marks(&h, "plan");
@@ -396,8 +396,8 @@ fn following_someone_shows_their_view_until_you_move_it_yourself() {
     h.state_mut().cowork_dialog = None;
     let up = level(&h, "Level 2");
     let plan = h.state().session.model.elements.guid(up);
-    let (bo, tx, thread) = bo_at(&mut h, move |_| bimcraft_core::cowork::Presence {
-        view: Some(bimcraft_core::cowork::On { kind: "plan".into(), of: plan }),
+    let (bo, tx, thread) = bo_at(&mut h, move |_| tracer_core::cowork::Presence {
+        view: Some(tracer_core::cowork::On { kind: "plan".into(), of: plan }),
         zoom: Some((1000.0, 500.0, 0.2)),
         ..Default::default()
     });
@@ -422,7 +422,7 @@ fn a_window_says_where_it_is_and_a_3d_view_boxes_what_the_others_selected() {
     h.state_mut().cowork_dialog = None;
     let wall = ids(&h, "wall")[0];
     let guid = h.state().session.model.elements.guid(wall).unwrap();
-    let camera = bimcraft_core::view3d::Camera {
+    let camera = tracer_core::view3d::Camera {
         azimuth: 225.0,
         elevation: 30.0,
         scale: 0.05,
@@ -431,9 +431,9 @@ fn a_window_says_where_it_is_and_a_3d_view_boxes_what_the_others_selected() {
         height: 600,
         lens: Some(35.0),
     };
-    let (_, tx, thread) = bo_at(&mut h, move |_| bimcraft_core::cowork::Presence {
-        view: Some(bimcraft_core::cowork::On { kind: "3d".into(), of: None }),
-        camera: Some(bimcraft_core::cowork::Look::of(&camera)),
+    let (_, tx, thread) = bo_at(&mut h, move |_| tracer_core::cowork::Presence {
+        view: Some(tracer_core::cowork::On { kind: "3d".into(), of: None }),
+        camera: Some(tracer_core::cowork::Look::of(&camera)),
         selection: vec![guid],
         ..Default::default()
     });
@@ -463,7 +463,7 @@ fn anthropic(content: serde_json::Value, stop: &str) -> String {
 }
 
 /// The window's assistant on a fake network, with `key` (none: no key) and no environment's.
-fn with_assistant(h: &mut Harness<BimApp>, net: bimcraft_assistant::testing::Fake, key: &str) -> Arc<bimcraft_assistant::testing::Fake> {
+fn with_assistant(h: &mut Harness<TracerApp>, net: tracer_assistant::testing::Fake, key: &str) -> Arc<tracer_assistant::testing::Fake> {
     let net = Arc::new(net);
     let a = &mut h.state_mut().assistant;
     a.attach(net.clone());
@@ -476,7 +476,7 @@ fn with_assistant(h: &mut Harness<BimApp>, net: bimcraft_assistant::testing::Fak
 fn a_guests_message_runs_in_the_hosts_chat_as_the_guests_on_the_hosts_key() {
     let mut h = host_window();
     let wall = json!({"command": "wall", "params": {"points": [[0, 9000], [5000, 9000]]}});
-    let net = bimcraft_assistant::testing::Fake::default()
+    let net = tracer_assistant::testing::Fake::default()
         .reply(200, anthropic(json!([{"type": "tool_use", "id": "t1", "name": "execute", "input": wall}]), "tool_use"))
         .reply(200, anthropic(json!([{"type": "text", "text": "Drew the wall."}]), "end_turn"));
     let net = with_assistant(&mut h, net, KEY);
@@ -485,7 +485,7 @@ fn a_guests_message_runs_in_the_hosts_chat_as_the_guests_on_the_hosts_key() {
     // Bo has no key: he is lent the host's, and sees the chat as the host's window sends it.
     let bo = std::thread::spawn(move || {
         let (mut bo, model) = Joined::join(addr, &code, "Bo", Arc::new(|| {})).unwrap();
-        let mut copy = bimcraft_core::engine::Session::new();
+        let mut copy = tracer_core::engine::Session::new();
         copy.adopt(model);
         bo.say("draw a wall", json!([]));
         let until = Instant::now() + Duration::from_secs(20);
@@ -516,7 +516,7 @@ fn a_guests_window_lends_its_key_once_its_owner_says_yes_and_the_key_stays_there
     let ((info, info_rx), (got, got_rx)) = (channel(), channel());
     // Ana hosts with no window and no key: Bo's window lends his, for a message of someone else's.
     let ana = std::thread::spawn(move || {
-        let mut s = bimcraft_core::engine::Session::new();
+        let mut s = tracer_core::engine::Session::new();
         s.script(BOX).unwrap();
         let config = HostConfig {
             addr: SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
@@ -554,7 +554,7 @@ fn a_guests_window_lends_its_key_once_its_owner_says_yes_and_the_key_stays_there
     h.state_mut().cowork_prefs.name = "Bo".into();
     let said = json!({"type": "message", "role": "assistant", "content": [{"type": "text", "text": "Hi from Bo's key."}],
         "stop_reason": "end_turn", "usage": {"input_tokens": 12, "output_tokens": 3}});
-    let net = bimcraft_assistant::testing::Fake::default().reply(200, said.to_string());
+    let net = tracer_assistant::testing::Fake::default().reply(200, said.to_string());
     let net = with_assistant(&mut h, net, KEY);
     shortcut(&mut h, "CW");
     {
@@ -595,7 +595,7 @@ fn a_refused_undo_lights_what_the_other_changed_in_their_colour() {
     let ((moved_tx, moved), (stay, stop)) = (channel::<()>(), channel::<()>());
     let bo = std::thread::spawn(move || {
         let (mut bo, model) = Joined::join(addr, &code, "Bo", Arc::new(|| {})).unwrap();
-        let mut copy = bimcraft_core::engine::Session::new();
+        let mut copy = tracer_core::engine::Session::new();
         copy.adopt(model);
         bo.exec(&mut copy, "move", &json!({"ids": [w], "by": [0, 500]})).unwrap();
         let _ = moved_tx.send(());
@@ -621,7 +621,7 @@ fn a_host_with_guests_in_is_asked_before_the_window_closes() {
         let _ = stop.recv();
     });
     frames_until(&mut h, |h| matches!(&h.state().cowork, Some(Live::Host(x)) if !x.people().is_empty()));
-    let close = |h: &mut Harness<BimApp>| {
+    let close = |h: &mut Harness<TracerApp>| {
         h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
         h.step();
         h.output().viewport_output.get(&egui::ViewportId::ROOT).is_some_and(|v| v.commands.contains(&egui::ViewportCommand::CancelClose))
@@ -661,14 +661,14 @@ fn a_pointer_on_a_section_or_a_sheet_goes_to_the_others_and_theirs_shows_there()
     }
     // Bo's on the section shows there, and not on the sheet.
     let of = h.state().session.model.elements.guid(section);
-    let (_, tx, thread) = bo_at(&mut h, move |_| bimcraft_core::cowork::Presence {
-        view: Some(bimcraft_core::cowork::On { kind: "section".into(), of }),
+    let (_, tx, thread) = bo_at(&mut h, move |_| tracer_core::cowork::Presence {
+        view: Some(tracer_core::cowork::On { kind: "section".into(), of }),
         cursor: Some(P2(1000.0, 1500.0)),
         ..Default::default()
     });
-    let marks = |h: &Harness<BimApp>, kind: &str, id: Id| {
+    let marks = |h: &Harness<TracerApp>, kind: &str, id: Id| {
         let s = h.state();
-        let here = bimcraft_core::cowork::On { kind: kind.into(), of: s.session.model.elements.guid(id) };
+        let here = tracer_core::cowork::On { kind: kind.into(), of: s.session.model.elements.guid(id) };
         crate::cowork::marks(crate::cowork::others_of(&s.cowork).unwrap(), &s.session.model, &here, &s.cowork_seen).pointers.len()
     };
     assert_eq!((marks(&h, "section", section), marks(&h, "sheet", sheet)), (1, 0));
@@ -682,7 +682,7 @@ fn a_knock_shows_its_digits_on_the_host_and_let_in_it_is_told_the_code() {
     h.state_mut().cowork_dialog = None;
     let (addr, code) = hosted(&h);
     let (tx, rx) = channel();
-    let bo = std::thread::spawn(move || bimcraft_cowork::knock(addr, "Bo", VERSION, quick(), move |d| drop(tx.send(d.to_string()))));
+    let bo = std::thread::spawn(move || tracer_cowork::knock(addr, "Bo", VERSION, quick(), move |d| drop(tx.send(d.to_string()))));
     frames_until(&mut h, |h| !h.state().cowork_seen.knocks.is_empty());
     h.run();
     let digits = rx.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -699,10 +699,10 @@ fn make_host_hands_the_session_to_a_guests_window_which_hosts_it_from_its_copy()
     ana.state_mut().cowork_dialog = None;
     let (addr, code) = hosted(&ana);
     // Ana's window has a chat going; Bo's has an assistant to go on with it.
-    with_assistant(&mut ana, bimcraft_assistant::testing::Fake::default(), KEY);
-    ana.state_mut().assistant.chat.as_mut().unwrap().log.push(bimcraft_assistant::Line::You("hello".into()));
+    with_assistant(&mut ana, tracer_assistant::testing::Fake::default(), KEY);
+    ana.state_mut().assistant.chat.as_mut().unwrap().log.push(tracer_assistant::Line::You("hello".into()));
     let mut bo = app("");
-    with_assistant(&mut bo, bimcraft_assistant::testing::Fake::default(), "");
+    with_assistant(&mut bo, tracer_assistant::testing::Fake::default(), "");
     bo.state_mut().cowork_prefs =
         Prefs { name: "Bo".into(), addr: "127.0.0.1".into(), port: 0, visible: false, edit: true, ..Prefs::default() };
     shortcut(&mut bo, "CW");
@@ -712,7 +712,7 @@ fn make_host_hands_the_session_to_a_guests_window_which_hosts_it_from_its_copy()
     }
     bo.run();
     press(&mut bo, "Join");
-    let both = |ana: &mut Harness<BimApp>, bo: &mut Harness<BimApp>, done: &dyn Fn(&BimApp, &BimApp) -> bool| {
+    let both = |ana: &mut Harness<TracerApp>, bo: &mut Harness<TracerApp>, done: &dyn Fn(&TracerApp, &TracerApp) -> bool| {
         let until = Instant::now() + Duration::from_secs(20);
         while !done(ana.state(), bo.state()) {
             assert!(Instant::now() < until, "{:?} / {:?}", ana.state().status, bo.state().status);
@@ -736,5 +736,5 @@ fn make_host_hands_the_session_to_a_guests_window_which_hosts_it_from_its_copy()
     assert_eq!(bo.state().session.read_only, None, "his copy is his to change");
     assert_eq!(bo.state().session.model.to_json().unwrap(), theirs);
     assert_eq!(bo.state().session.author.as_deref(), Some("Bo"));
-    assert!(bo.state().assistant.log().contains(&bimcraft_assistant::Line::You("hello".into())), "the chat came with the session");
+    assert!(bo.state().assistant.log().contains(&tracer_assistant::Line::You("hello".into())), "the chat came with the session");
 }

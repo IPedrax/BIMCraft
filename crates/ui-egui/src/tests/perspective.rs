@@ -3,7 +3,7 @@
 
 use super::*;
 
-fn lens(h: &Harness<BimApp>) -> Option<f64> {
+fn lens(h: &Harness<TracerApp>) -> Option<f64> {
     let m = &h.state().session.model;
     match m.default_3d().and_then(|v| m.elements.get(v)) {
         Some(Element::View3D(v)) => v.lens(),
@@ -11,7 +11,7 @@ fn lens(h: &Harness<BimApp>) -> Option<f64> {
     }
 }
 
-fn camera(h: &Harness<BimApp>) -> bimcraft_core::view3d::Camera {
+fn camera(h: &Harness<TracerApp>) -> tracer_core::view3d::Camera {
     h.state().orbit.camera.expect("the 3D view has shown")
 }
 
@@ -24,9 +24,9 @@ fn properties_turn_the_3d_view_to_perspective_type_its_lens_and_eye_and_turn_it_
     assert_eq!(combo_value(&h, "Projection"), "Axonometric");
     choose(&mut h, "Projection", "Perspective");
     assert_eq!(combo_value(&h, "Projection"), "Perspective");
-    assert_eq!(lens(&h), Some(bimcraft_core::view3d::LENS));
+    assert_eq!(lens(&h), Some(tracer_core::view3d::LENS));
     let cam = camera(&h);
-    assert_eq!(cam.lens, Some(bimcraft_core::view3d::LENS));
+    assert_eq!(cam.lens, Some(tracer_core::view3d::LENS));
     let eye = cam.eye().expect("an eye");
     // A longer lens: the eye stays where it stood.
     type_into(&mut h, "Focal Length", "70");

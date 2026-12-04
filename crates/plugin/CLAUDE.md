@@ -1,4 +1,4 @@
-# bimcraft-plugin: the sandbox
+# tracer-plugin: the sandbox
 
 The plugin folder (`lib.rs`), the manifest (`manifest.rs`) and the WASM runtime (`runtime.rs`). The core knows nothing of
 WASM: this crate fills `Session`'s external command registry and calls `Session::execute` for everything a plugin does.
@@ -14,7 +14,7 @@ WASM: this crate fills `Session`'s external command registry and calls `Session:
   picture and isn't marked. The permission itself is the user's: a manifest only asks (`Manifest::asks_for`), and
   `Plugins::set_permission` (Manage > Plugins) grants it, kept in the folder's `state.json`.
 - **The host trusts nothing.** A manifest, a module and every byte a guest returns are hostile: sizes capped, imports
-  limited to `bimcraft`, replies capped, fuel, memory, wall-clock and command budgets, permissions checked here before
+  limited to `tracer`, replies capped, fuel, memory, wall-clock and command budgets, permissions checked here before
   `execute`, and every refusal logged. A trap, a limit or bad JSON is a `Result::Err`, never a panic.
 - **A call is a transaction.** `Plugins::register` wraps the runtime in `Session::transaction`, so a successful change is
   one undo step and a failed one leaves model, history, phase and path as they were. A read creates no step.

@@ -1,4 +1,4 @@
-//! Find (Ctrl+K in both profiles, and the Find button on BIMCraft's title bar): every tool and command the window runs by name
+//! Find (Ctrl+K in both profiles, and the Find button on Tracer BIM's title bar): every tool and command the window runs by name
 //! (`shortcuts::ACTIONS`, the ones a shortcut can be given) and every view the Project Browser opens, found by the words typed.
 //! Enter takes the first, a click the one clicked; Escape or a click elsewhere closes it. On a family tab it lists what the
 //! family document does and its own views, and runs them on the document (`family_find_actions`): never the project's tools,
@@ -6,11 +6,11 @@
 
 use egui::{Align2, Area, Context, Frame, Id as UiId, Key, Order, RichText, Sense, TextEdit, WidgetInfo, WidgetType, vec2};
 
-use bimcraft_core::model::Id;
+use tracer_core::model::Id;
 
 use crate::lang::t;
 use crate::style::pal;
-use crate::{BimApp, Sheet};
+use crate::{Sheet, TracerApp};
 
 /// The most rows Find lists.
 const MOST: usize = 12;
@@ -26,7 +26,7 @@ pub(crate) enum Found {
     /// A 3D view: the default `{3D}` when none.
     View3D(Option<Id>),
     /// A view of the active family document: none, its {3D}.
-    FamilyView(Option<bimcraft_core::family::views::Which>),
+    FamilyView(Option<tracer_core::family::views::Which>),
     /// A function a plugin registered, by its command id (`plugin:<plugin>:<function>`), run as its ribbon button runs it.
     Plugin(String),
 }
@@ -38,7 +38,7 @@ pub(crate) fn matches(label: &str, query: &str) -> bool {
     words.peek().is_some() && words.all(|w| label.contains(&w.to_lowercase()))
 }
 
-/// The Find button on BIMCraft's title bar: a search icon, its name, and Ctrl K.
+/// The Find button on Tracer BIM's title bar: a search icon, its name, and Ctrl K.
 pub(crate) fn button(ui: &mut egui::Ui) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(vec2(96.0, 24.0), Sense::click());
     let name = t("Find");
@@ -61,7 +61,7 @@ pub(crate) fn button(ui: &mut egui::Ui) -> egui::Response {
     r.on_hover_text(t("Find a tool, a view or a setting (Ctrl+K)"))
 }
 
-impl BimApp {
+impl TracerApp {
     /// What Find lists for `query`: the tools and commands, then the views, `MOST` at most; each with the bindings it has.
     pub(crate) fn find_matches(&self, query: &str) -> Vec<(String, Option<String>, Found)> {
         if self.active_family().is_some() {
@@ -113,7 +113,7 @@ impl BimApp {
 
     /// What Find lists on a family tab: the family document's commands, then its views.
     fn family_find_matches(&self, query: &str) -> Vec<(String, Option<String>, Found)> {
-        use bimcraft_core::family::views::{Side, Which};
+        use tracer_core::family::views::{Side, Which};
         let actions = self.family_find_actions().into_iter().map(|a| (t(a).to_string(), None, Found::FamilyAction(a)));
         let views = [None, Some(Which::Plan), Some(Which::Ceiling)]
             .into_iter()

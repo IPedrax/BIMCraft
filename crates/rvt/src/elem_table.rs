@@ -1,7 +1,7 @@
 // Portions of this file are ported from rvt-rs (https://github.com/DrunkOnJava/rvt-rs), Apache-2.0,
 // Copyright 2026 Griffin Long, at commit b6086d41b9758fd9b92f42f0a47b8345b9c58056: src/elem_table.rs (the record layouts of
 // `Global/ElemTable` and the rule that picks one, which rvt-rs credits to STE1200's frame measured by puzzbobb).
-// Changed: rewritten for BIMCraft; only the ElementIds are read (not the owners), 12/28/40-byte layouts are supported,
+// Changed: rewritten for Tracer BIM; only the ElementIds are read (not the owners), 12/28/40-byte layouts are supported,
 // either column may be the one that rises and both are listed, and every count and offset is checked before it is used.
 //! `Global/ElemTable`: every ElementId in the file, in ascending order.
 //!

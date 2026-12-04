@@ -35,9 +35,9 @@ fn pixel(d: &Drawing, p: P2) -> Rgb {
 
 /// The IFC4 file of the project.
 fn ifc(s: &mut Session) -> String {
-    let path = std::env::temp_dir().join(format!("bimcraft-profiles-{}-{}.ifc", std::process::id(), s.model.uid));
+    let path = std::env::temp_dir().join(format!("tracer-profiles-{}-{}.ifc", std::process::id(), s.model.uid));
     run(s, "save", json!({"path": path}));
-    let text = crate::bimc::read_to_string(&path).unwrap();
+    let text = crate::tracer::read_to_string(&path).unwrap();
     let _ = std::fs::remove_file(path);
     text
 }
@@ -380,7 +380,7 @@ fn steel_sections_come_back_from_ifc() {
     made(&mut s, "structural_column", json!({"at": [3000, 0], "type": "IPE 550", "angle": 90}));
     made(&mut s, "structural_column", json!({"at": [6000, 0], "type": "RHS", "angle": 45}));
     made(&mut s, "structural_column", json!({"at": [9000, 0], "type": "CHS"}));
-    let path = std::env::temp_dir().join(format!("bimcraft-profiles-{}-round.ifc", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-profiles-{}-round.ifc", std::process::id()));
     run(&mut s, "save", json!({"path": path}));
     let mut t = Session::new();
     let r = run(&mut t, "open", json!({"path": path}));
@@ -399,7 +399,7 @@ fn a_project_with_steel_sections_saves_and_opens_again() {
     let mut s = Session::new();
     made(&mut s, "beam", json!({"points": [[0, 0], [6000, 0]], "type": "IPE 300"}));
     run(&mut s, "type", json!({"category": "structuralcolumn", "name": "CHS", "shape": "CHS", "width": 168.3, "thickness": 6}));
-    let path = std::env::temp_dir().join(format!("bimcraft-profiles-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-profiles-{}.tracer-old", std::process::id()));
     run(&mut s, "save", json!({"path": path}));
     let mut t = Session::new();
     let r = run(&mut t, "open", json!({"path": path}));

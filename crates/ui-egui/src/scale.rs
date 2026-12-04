@@ -4,14 +4,14 @@
 //! core's `scale_elements`, in plans and ceiling plans and in sections and elevations; what keeps its size it leaves out,
 //! said in the status bar.
 
-use bimcraft_core::geom::P2;
-use bimcraft_i18n::msg;
 use egui::{Align, Align2, Context, Key, Layout, Order, Pos2, RichText, TextEdit, vec2};
 use serde_json::json;
+use tracer_core::geom::P2;
+use tracer_i18n::msg;
 
 use crate::lang::{t, tf};
 use crate::popup::Modal;
-use crate::{BimApp, Sheet, Status, Tool};
+use crate::{Sheet, Status, Tool, TracerApp};
 
 /// Where Scale is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -56,11 +56,11 @@ fn refused(k: f64) -> Option<String> {
     if !(k.is_finite() && k > 0.0) {
         return Some(t(msg!("Enter a size above 0.")).into());
     }
-    let (lo, hi) = (*bimcraft_core::scale::FACTORS.start(), *bimcraft_core::scale::FACTORS.end());
+    let (lo, hi) = (*tracer_core::scale::FACTORS.start(), *tracer_core::scale::FACTORS.end());
     (!(lo..=hi).contains(&k)).then(|| tf(msg!("Scale makes things from {} to {} times their size."), &[&lo.to_string(), &hi.to_string()]))
 }
 
-impl BimApp {
+impl TracerApp {
     /// Why Scale can't start here with this selection, said as the status says it; None when it can.
     pub(crate) fn scale_refused(&self) -> Option<String> {
         let m = &self.session.model;
@@ -73,7 +73,7 @@ impl BimApp {
         if self.selection.is_empty() {
             return Some(t(msg!("select the annotation, CAD drawing, image or PDF to scale first")).into());
         }
-        let scalable = self.selection.iter().filter_map(|id| m.elements.get(*id)).any(bimcraft_core::scale::scalable);
+        let scalable = self.selection.iter().filter_map(|id| m.elements.get(*id)).any(tracer_core::scale::scalable);
         (!scalable).then(|| {
             t(msg!("Scale takes detail lines, filled regions, dimensions, CAD drawings, images and PDFs: text, families and model elements keep their size"))
                 .into()
@@ -240,7 +240,7 @@ impl BimApp {
         match self.tool {
             Tool::Scale(Step::Base(k)) => self.apply_scale(at, k),
             Tool::Scale(Step::First) => self.tool = Tool::Scale(Step::Second(at)),
-            Tool::Scale(Step::Second(a)) if a.dist(at) <= bimcraft_core::model::TOL => {
+            Tool::Scale(Step::Second(a)) if a.dist(at) <= tracer_core::model::TOL => {
                 self.status = Status { text: t(msg!("Click a second point away from the first")).into(), error: true };
             }
             Tool::Scale(Step::Second(a)) => {
@@ -284,8 +284,8 @@ impl BimApp {
     }
 
     /// What of the selection Scale takes: what its preview draws.
-    pub(crate) fn scaled_selection(&self) -> Vec<bimcraft_core::model::Id> {
+    pub(crate) fn scaled_selection(&self) -> Vec<tracer_core::model::Id> {
         let m = &self.session.model;
-        self.selection.iter().copied().filter(|id| m.elements.get(*id).is_some_and(bimcraft_core::scale::scalable)).collect()
+        self.selection.iter().copied().filter(|id| m.elements.get(*id).is_some_and(tracer_core::scale::scalable)).collect()
     }
 }

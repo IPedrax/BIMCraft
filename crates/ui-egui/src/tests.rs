@@ -3,53 +3,53 @@
 //! or what the window shows.
 
 use crate::DimMode;
-use bimcraft_core::element_json;
-use bimcraft_core::engine::Session;
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{DimKind, Element, Guid, Id};
-use bimcraft_core::pen::Pen;
-use bimcraft_core::sample::SAMPLE;
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, TouchPhase, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 use std::sync::Arc;
+use tracer_core::element_json;
+use tracer_core::engine::Session;
+use tracer_core::geom::P2;
+use tracer_core::model::{DimKind, Element, Guid, Id};
+use tracer_core::pen::Pen;
+use tracer_core::sample::SAMPLE;
 
 use crate::context::Action;
-use crate::{BimApp, Sheet, Tab, Tool};
+use crate::{Sheet, Tab, Tool, TracerApp};
 
 const BOX: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}"#;
 
-fn app(script: &str) -> Harness<'static, BimApp> {
+fn app(script: &str) -> Harness<'static, TracerApp> {
     app_at(script, 0.25)
 }
 
 /// The app with frames `step` seconds apart. Each queued event runs a frame, so a double click
 /// (two clicks within 300 ms) needs short ones.
-fn app_at(script: &str, step: f32) -> Harness<'static, BimApp> {
+fn app_at(script: &str, step: f32) -> Harness<'static, TracerApp> {
     harness(script, step, crate::style::Profile::Rev)
 }
 
 /// `app` in a window wide enough for a selected wall's Modify tab: at 1280 its panels fold into lists (Clipboard, Modify, View...),
 /// so the tests that press Rotate, Delete and the like on a selection use this one.
-fn wide(script: &str) -> Harness<'static, BimApp> {
+fn wide(script: &str) -> Harness<'static, TracerApp> {
     let mut h = app(script);
     h.set_size(vec2(1600.0, 800.0));
     h.run();
     h
 }
 
-/// The app on a script in BIMCraft's own profile: no ribbon, the Tools palette down the left, the Inspector and the Navigator down
+/// The app on a script in Tracer BIM's own profile: no ribbon, the Tools palette down the left, the Inspector and the Navigator down
 /// the right. `app` is Rev's, with Revit's palette layout: the tests of what the tools do were written round the ribbon.
-fn bimcraft(script: &str) -> Harness<'static, BimApp> {
-    harness(script, 0.25, crate::style::Profile::BimCraft)
+fn tracer(script: &str) -> Harness<'static, TracerApp> {
+    harness(script, 0.25, crate::style::Profile::TracerBim)
 }
 
-fn harness(script: &str, step: f32, profile: crate::style::Profile) -> Harness<'static, BimApp> {
+fn harness(script: &str, step: f32, profile: crate::style::Profile) -> Harness<'static, TracerApp> {
     let mut s = Session::new();
     s.script(script).unwrap();
-    let mut app = BimApp::new(s);
+    let mut app = TracerApp::new(s);
     if profile == crate::style::Profile::Rev {
         (app.profile, app.docking) = (profile, crate::dock::Docking::revit());
     }
@@ -57,26 +57,26 @@ fn harness(script: &str, step: f32, profile: crate::style::Profile) -> Harness<'
         .with_size([1280.0, 800.0])
         .with_max_steps(32)
         .with_step_dt(step)
-        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+        .build_ui_state(|ui, app: &mut TracerApp| app.show(ui), app);
     h.run();
     h
 }
 
 /// A tool of the Modify Wall panel: from its list where a narrow ribbon has handed it over.
-fn wall_tool(h: &mut Harness<BimApp>, label: &str) {
+fn wall_tool(h: &mut Harness<TracerApp>, label: &str) {
     if h.query_by_label(label).is_none() {
         press(h, "Modify Wall ▾");
     }
     press(h, label);
 }
 
-fn press(h: &mut Harness<BimApp>, label: &str) {
+fn press(h: &mut Harness<TracerApp>, label: &str) {
     h.get_by_label(label).click();
     h.run();
 }
 
 /// File > `menu` > `item`, as Revit's New and Open each have a project and a family; `item` as it reads out, its shortcut too.
-fn file_menu(h: &mut Harness<BimApp>, menu: &str, item: &str) {
+fn file_menu(h: &mut Harness<TracerApp>, menu: &str, item: &str) {
     press(h, "File");
     // A submenu's label carries its arrow.
     press(h, &format!("{menu} ⏵"));
@@ -84,7 +84,7 @@ fn file_menu(h: &mut Harness<BimApp>, menu: &str, item: &str) {
 }
 
 /// File > New > Family…'s category `name`, then OK: the row in the dialog, under its "Category:", not a ribbon button of the name.
-fn new_family_of(h: &mut Harness<BimApp>, name: &str) {
+fn new_family_of(h: &mut Harness<TracerApp>, name: &str) {
     file_menu(h, "New", "Family…");
     let top = h.get_by_label("Category:").rect().top();
     let row = h.get_all_by_label(name).map(|n| n.rect()).filter(|r| r.top() > top).min_by(|a, b| a.top().total_cmp(&b.top()));
@@ -94,24 +94,24 @@ fn new_family_of(h: &mut Harness<BimApp>, name: &str) {
 
 /// Ctrl+N (Cmd+N) as the File menu reads it out: what the window's context makes of the shortcut, which a test's context
 /// spells the same on every system.
-fn cmd_n(h: &Harness<BimApp>) -> String {
+fn cmd_n(h: &Harness<TracerApp>) -> String {
     h.ctx.format_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::N))
 }
 
 /// File > New > Project, then Empty Project in the popup that asks what to start from.
-fn new_project(h: &mut Harness<BimApp>) {
+fn new_project(h: &mut Harness<TracerApp>) {
     let n = cmd_n(h);
     file_menu(h, "New", &format!("Project {n}"));
     empty_project(h);
 }
 
 /// Empty Project, in the New Project popup, in the interface's language.
-fn empty_project(h: &mut Harness<BimApp>) {
+fn empty_project(h: &mut Harness<TracerApp>) {
     press(h, crate::lang::t("Empty Project"));
 }
 
 /// One of Manage > Annotation Settings' dialogs (Line Weights, Line Styles, Line Patterns, Fill Patterns), from its list.
-fn annotation(h: &mut Harness<BimApp>, item: &str) {
+fn annotation(h: &mut Harness<TracerApp>, item: &str) {
     if h.query_by_label("Annotation Settings").is_none() {
         press(h, "Manage");
     }
@@ -121,7 +121,7 @@ fn annotation(h: &mut Harness<BimApp>, item: &str) {
 
 /// A tool from the Architecture tab: a tool's contextual tab takes the ribbon, as in Revit. With a contextual tab the tabs are
 /// wider than the window and scrolled to it, so the Architecture tab is scrolled back into view first, as a user would.
-fn tool(h: &mut Harness<BimApp>, label: &str) {
+fn tool(h: &mut Harness<TracerApp>, label: &str) {
     h.get_by_label("Architecture").scroll_to_me();
     h.run();
     press(h, "Architecture");
@@ -129,7 +129,7 @@ fn tool(h: &mut Harness<BimApp>, label: &str) {
 }
 
 /// Replace a text field's contents, as a user selecting all and typing does.
-fn type_into(h: &mut Harness<BimApp>, label: &str, text: &str) {
+fn type_into(h: &mut Harness<TracerApp>, label: &str, text: &str) {
     h.get_by_label(label).focus();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
@@ -139,7 +139,7 @@ fn type_into(h: &mut Harness<BimApp>, label: &str, text: &str) {
 
 /// Of the widgets named `name`, a view tab, else the one highest up: a view tab over the browser's entry and over what a view
 /// under the tabs draws, a ribbon tab over the tool of the same name.
-fn topmost(h: &mut Harness<BimApp>, name: &str) {
+fn topmost(h: &mut Harness<TracerApp>, name: &str) {
     let tabs: Vec<egui::Rect> = h.state().tab_rects.iter().map(|(_, r)| *r).collect();
     let tab = h.get_all_by_label(name).map(|n| n.rect()).find(|r| tabs.iter().any(|t| t.contains(r.center())));
     let top = tab.map(|r| r.center());
@@ -154,7 +154,7 @@ fn topmost(h: &mut Harness<BimApp>, name: &str) {
 
 /// A tool from its panel's list (the panel's name, `Build ▾`), which has it whether the panel is folded to fit the window or not:
 /// the first row of that name under the list's button, not the ribbon's own nor one further down the window.
-fn from_list(h: &mut Harness<BimApp>, panel: &str, tool: &str) {
+fn from_list(h: &mut Harness<TracerApp>, panel: &str, tool: &str) {
     let name = format!("{panel} ▾");
     press(h, &name);
     let under = h.get_by_label(&name).rect().bottom();
@@ -168,7 +168,7 @@ fn from_list(h: &mut Harness<BimApp>, panel: &str, tool: &str) {
 }
 
 /// The ribbon's tab scrolled to its right end with the wheel, for a tab wider than the window.
-fn scroll_ribbon_right(h: &mut Harness<BimApp>) {
+fn scroll_ribbon_right(h: &mut Harness<TracerApp>) {
     h.hover_at(pos2(400.0, 110.0));
     h.event(Event::MouseWheel {
         unit: MouseWheelUnit::Point,
@@ -180,20 +180,20 @@ fn scroll_ribbon_right(h: &mut Harness<BimApp>) {
 }
 
 /// A button named `name` beside the widget `beside`, when another window has one by that name too: the nearest.
-fn press_near(h: &mut Harness<BimApp>, name: &str, beside: &str) {
+fn press_near(h: &mut Harness<TracerApp>, name: &str, beside: &str) {
     let from = h.get_by_label(beside).rect().center();
     let pos = h.get_all_by_label(name).map(|n| n.rect().center()).min_by(|a, b| a.distance(from).total_cmp(&b.distance(from)));
     click_at(h, pos.unwrap());
 }
 
 /// A view in the Project Browser, opened as screen readers do: it may lie below the browser's fold.
-fn browse(h: &mut Harness<BimApp>, label: &str) {
+fn browse(h: &mut Harness<TracerApp>, label: &str) {
     h.get_by_label(label).click_accesskit();
     h.run();
 }
 
 /// A view's entry in the Project Browser while its tab is open too: the lower of the two.
-fn browse_entry(h: &mut Harness<BimApp>, label: &str) {
+fn browse_entry(h: &mut Harness<TracerApp>, label: &str) {
     use egui_kittest::kittest::NodeT;
     let entry = h.get_all_by_label(label).max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).map(|n| n.accesskit_node().id());
     h.get_by(|n| Some(n.id()) == entry).click_accesskit();
@@ -201,12 +201,12 @@ fn browse_entry(h: &mut Harness<BimApp>, label: &str) {
 }
 
 /// A primary click on the plan at a model point.
-fn click(h: &mut Harness<BimApp>, p: P2) {
+fn click(h: &mut Harness<TracerApp>, p: P2) {
     click_with(h, p, Modifiers::NONE);
 }
 
 /// A click holding modifier keys (Ctrl adds to the selection, Shift takes away).
-fn click_with(h: &mut Harness<BimApp>, p: P2, modifiers: Modifiers) {
+fn click_with(h: &mut Harness<TracerApp>, p: P2, modifiers: Modifiers) {
     let pos = h.state().screen(p);
     h.hover_at(pos);
     h.run();
@@ -217,7 +217,7 @@ fn click_with(h: &mut Harness<BimApp>, p: P2, modifiers: Modifiers) {
 }
 
 /// A primary click at a point on screen.
-fn click_at(h: &mut Harness<BimApp>, pos: Pos2) {
+fn click_at(h: &mut Harness<TracerApp>, pos: Pos2) {
     h.hover_at(pos);
     h.run();
     for pressed in [true, false] {
@@ -228,7 +228,7 @@ fn click_at(h: &mut Harness<BimApp>, pos: Pos2) {
 
 /// Two primary clicks at a model point, a frame apart: a double click, in a harness with short
 /// frames ([`app_at`]).
-fn double_click(h: &mut Harness<BimApp>, p: P2) {
+fn double_click(h: &mut Harness<TracerApp>, p: P2) {
     // Let the last clicks age first: a third click within 600 ms of two others is a triple.
     h.run_steps(15);
     let pos = h.state().screen(p);
@@ -246,8 +246,8 @@ fn button(pos: Pos2, pressed: bool) -> Event {
 }
 
 /// What a window hands the app for one frame, then the frames the app asks for to take what it held
-/// back (`BimApp::pace`, as `raw_input_hook` runs it): a hand moves on between one frame and the next.
-fn deliver(h: &mut Harness<BimApp>, mut events: Vec<Event>) {
+/// back (`TracerApp::pace`, as `raw_input_hook` runs it): a hand moves on between one frame and the next.
+fn deliver(h: &mut Harness<TracerApp>, mut events: Vec<Event>) {
     loop {
         let more = h.state_mut().pace(&mut events);
         h.input_mut().events.append(&mut events);
@@ -260,7 +260,7 @@ fn deliver(h: &mut Harness<BimApp>, mut events: Vec<Event>) {
 
 /// A press at `a`, a move halfway and a release at `b`, in three frames: a click made on the move
 /// (a quick one in a harness with short frames, [`app_at`]).
-fn flick(h: &mut Harness<BimApp>, a: Pos2, b: Pos2, modifiers: Modifiers) {
+fn flick(h: &mut Harness<TracerApp>, a: Pos2, b: Pos2, modifiers: Modifiers) {
     let at = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers };
     deliver(h, vec![Event::PointerMoved(a), at(a, true)]);
     deliver(h, vec![Event::PointerMoved(a + (b - a) * 0.5)]);
@@ -268,7 +268,7 @@ fn flick(h: &mut Harness<BimApp>, a: Pos2, b: Pos2, modifiers: Modifiers) {
 }
 
 /// A drag with `button` between points on screen, in steps.
-fn drag_screen(h: &mut Harness<BimApp>, a: Pos2, b: Pos2, button: PointerButton) {
+fn drag_screen(h: &mut Harness<TracerApp>, a: Pos2, b: Pos2, button: PointerButton) {
     h.hover_at(a);
     h.run();
     h.event(Event::PointerButton { pos: a, button, pressed: true, modifiers: Modifiers::NONE });
@@ -282,7 +282,7 @@ fn drag_screen(h: &mut Harness<BimApp>, a: Pos2, b: Pos2, button: PointerButton)
 }
 
 /// Shift and a middle drag between points on screen: how the 3D view orbits, as in Revit.
-fn orbit_screen(h: &mut Harness<BimApp>, a: Pos2, b: Pos2) {
+fn orbit_screen(h: &mut Harness<TracerApp>, a: Pos2, b: Pos2) {
     h.event(Event::ModifiersChanged(Modifiers::SHIFT));
     drag_screen(h, a, b, PointerButton::Middle);
     h.event(Event::ModifiersChanged(Modifiers::NONE));
@@ -290,7 +290,7 @@ fn orbit_screen(h: &mut Harness<BimApp>, a: Pos2, b: Pos2) {
 }
 
 /// A primary drag on the plan between model points, in steps, as a hand makes it.
-fn drag(h: &mut Harness<BimApp>, from: P2, to: P2) {
+fn drag(h: &mut Harness<TracerApp>, from: P2, to: P2) {
     let (a, b) = (h.state().screen(from), h.state().screen(to));
     h.hover_at(a);
     h.run();
@@ -306,16 +306,16 @@ fn drag(h: &mut Harness<BimApp>, from: P2, to: P2) {
 
 /// The id of the element `f` picks out.
 /// Element `id`'s GUID: what views and other elements hold it by.
-fn gid(h: &Harness<BimApp>, id: Id) -> Guid {
+fn gid(h: &Harness<TracerApp>, id: Id) -> Guid {
     h.state().session.model.guid(id)
 }
 
-fn find(h: &Harness<BimApp>, f: impl Fn(&Element) -> bool) -> Id {
+fn find(h: &Harness<TracerApp>, f: impl Fn(&Element) -> bool) -> Id {
     h.state().session.model.elements.iter().find(|(_, e)| f(e)).map(|(id, _)| *id).unwrap()
 }
 
 /// A click on the widget of `role` named `label`: of those named alike, the one that role picks out.
-fn pick(h: &mut Harness<BimApp>, role: Role, label: &str) {
+fn pick(h: &mut Harness<TracerApp>, role: Role, label: &str) {
     // Alphabetical VG rows can start outside the table's viewport; scroll as a user would before clicking.
     if h.state().vg_dialog.is_some() {
         h.get_by_role_and_label(role, label).scroll_to_me();
@@ -326,7 +326,7 @@ fn pick(h: &mut Harness<BimApp>, role: Role, label: &str) {
 }
 
 /// Replace the text of the field of `role` named `label`, and press Enter.
-fn type_role(h: &mut Harness<BimApp>, role: Role, label: &str, text: &str) {
+fn type_role(h: &mut Harness<TracerApp>, role: Role, label: &str, text: &str) {
     h.get_by_role_and_label(role, label).focus();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
@@ -336,13 +336,13 @@ fn type_role(h: &mut Harness<BimApp>, role: Role, label: &str, text: &str) {
     key(h, Key::Enter);
 }
 
-fn key(h: &mut Harness<BimApp>, k: Key) {
+fn key(h: &mut Harness<TracerApp>, k: Key) {
     h.key_press(k);
     h.run();
 }
 
 /// `Shift+Tab`: the wall's three lines, before the first point and mid-chain alike.
-fn shift_key(h: &mut Harness<BimApp>, k: Key) {
+fn shift_key(h: &mut Harness<TracerApp>, k: Key) {
     h.key_combination_modifiers(Modifiers::SHIFT, &[k]);
     h.run();
 }
@@ -350,7 +350,7 @@ fn shift_key(h: &mut Harness<BimApp>, k: Key) {
 /// Letters typed over the view: a two-letter shortcut, read from the physical keys as the window does.
 /// The keys go down and up in turn, as a hand does, with no modifier: a sequence is typed plainly, and Ctrl is left to the
 /// combinations Keyboard Shortcuts assigned.
-fn shortcut(h: &mut Harness<BimApp>, letters: &str) {
+fn shortcut(h: &mut Harness<TracerApp>, letters: &str) {
     let keys: Vec<Key> = letters.chars().filter_map(|c| Key::from_name(&c.to_ascii_uppercase().to_string())).collect();
     assert_eq!(keys.len(), letters.chars().count(), "every letter of {letters} is a key");
     for key in keys {
@@ -361,11 +361,11 @@ fn shortcut(h: &mut Harness<BimApp>, letters: &str) {
     h.run();
 }
 
-fn ids(h: &Harness<BimApp>, category: &str) -> Vec<Id> {
+fn ids(h: &Harness<TracerApp>, category: &str) -> Vec<Id> {
     h.state().session.model.elements.iter().filter(|(_, e)| e.category() == category).map(|(id, _)| *id).collect()
 }
 
-fn walls(h: &Harness<BimApp>) -> Vec<(P2, P2)> {
+fn walls(h: &Harness<TracerApp>) -> Vec<(P2, P2)> {
     h.state()
         .session
         .model
@@ -379,7 +379,7 @@ fn walls(h: &Harness<BimApp>) -> Vec<(P2, P2)> {
 }
 
 /// Element `id`'s `key`, as its JSON has it; what it points at, as the id of that element.
-fn field(h: &Harness<BimApp>, id: Id, key: &str) -> serde_json::Value {
+fn field(h: &Harness<TracerApp>, id: Id, key: &str) -> serde_json::Value {
     let m = &h.state().session.model;
     let v = element_json(m, id)[key].clone();
     match serde_json::from_value::<Guid>(v.clone()) {
@@ -406,7 +406,7 @@ fn same_point(a: [f64; 3], b: [f64; 3]) -> bool {
 
 #[test]
 fn the_window_draws_a_thin_stroke_s_soft_edge_past_a_clip_as_the_kept_triangles_do() {
-    for h in [app(""), bimcraft("")] {
+    for h in [app(""), tracer("")] {
         assert!(!h.ctx.tessellation_options(|o| o.coarse_tessellation_culling), "style::tessellation");
     }
 }
@@ -459,7 +459,7 @@ fn escape_ends_the_chain_keeping_its_walls_and_clicking_its_start_closes_it() {
 
 #[test]
 fn pace_cuts_the_events_of_a_frame_after_each_button_and_holds_the_rest_in_order() {
-    let mut app = BimApp::new(Session::new());
+    let mut app = TracerApp::new(Session::new());
     let (a, b) = (pos2(1.0, 1.0), pos2(9.0, 9.0));
     let mut events = vec![Event::PointerMoved(a), button(a, true), Event::PointerMoved(b), button(b, false), Event::PointerMoved(a)];
     assert!(app.pace(&mut events), "the rest is held");
@@ -713,7 +713,7 @@ wall {"points":[[0,0],[8000,0],[8000,6000],[0,6000]],"closed":true,"height":7200
         tool(&mut h, name);
         assert_eq!(h.state().sheet, Sheet::Plan(upper));
         let s = &h.state().session;
-        let preview = bimcraft_core::opening_of(&s.model, &json!({"at":[point.0,point.1],"level":"Upper"}), name == "Door").unwrap();
+        let preview = tracer_core::opening_of(&s.model, &json!({"at":[point.0,point.1],"level":"Upper"}), name == "Door").unwrap();
         let (Element::Door(o) | Element::Window(o)) = preview else { panic!("not an opening") };
         assert_eq!(s.model.opening_frame(&o).unwrap().2, expected, "preview {name}");
         click(&mut h, point);
@@ -901,7 +901,7 @@ fn the_selection_stays_as_views_change_and_a_schedule_shows_and_picks_it() {
     assert_eq!(h.state().sheet, Sheet::Schedule("room"));
     assert_eq!(h.state().selection, [hall], "kept in a schedule");
     use egui_kittest::kittest::NodeT;
-    let selected = |h: &Harness<BimApp>, name: &str| h.get_by_label(name).accesskit_node().toggled();
+    let selected = |h: &Harness<TracerApp>, name: &str| h.get_by_label(name).accesskit_node().toggled();
     use egui::accesskit::Toggled;
     assert_eq!((selected(&h, "Hall"), selected(&h, "Den")), (Some(Toggled::True), Some(Toggled::False)), "its row is highlighted");
     // A click on a row picks what it lists; Ctrl adds.
@@ -923,9 +923,9 @@ fn a_ctrl_chord_runs_at_once_and_ctrl_is_never_part_of_a_sequence() {
         h.state_mut().session.execute("wall", &json!({"points": [[0, y], [4000, y]]})).unwrap();
     }
     h.run();
-    let walls = |h: &Harness<BimApp>| ids(h, "wall").len();
+    let walls = |h: &Harness<TracerApp>| ids(h, "wall").len();
     // Ctrl+Z is the Undo chord: it runs the moment the key goes down, with no wait for a second letter.
-    let chord = |h: &mut Harness<BimApp>, key: Key, command: Modifiers| {
+    let chord = |h: &mut Harness<TracerApp>, key: Key, command: Modifiers| {
         for pressed in [true, false] {
             h.input_mut().events.push(Event::Key { key, pressed, modifiers: command, repeat: false, physical_key: None });
         }
@@ -1019,7 +1019,7 @@ fn typed_shortcuts_pick_tools_like_revit() {
 
 #[test]
 fn copy_cut_and_paste_are_no_letters_of_a_sequence() {
-    fn press(h: &mut Harness<BimApp>, command: Modifiers, key: Key) {
+    fn press(h: &mut Harness<TracerApp>, command: Modifiers, key: Key) {
         for pressed in [true, false] {
             h.input_mut().events.push(Event::Key { key, pressed, modifiers: command, repeat: false, physical_key: None });
         }
@@ -1197,7 +1197,7 @@ fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
     }
     for a in 'A'..='Z' {
         for b in 'A'..='Z' {
-            let mut app = BimApp::new(Session::new());
+            let mut app = TracerApp::new(Session::new());
             app.typed = format!("{a}{b}");
             assert_eq!(app.shortcut(), listed.contains(&format!("{a}{b}").as_str()), "{a}{b}");
         }
@@ -1265,7 +1265,7 @@ fn ma_gives_the_walls_selected_after_the_first_its_type_in_one_undo_step() {
     let mut h = app(BOX);
     let walls = ids(&h, "wall");
     h.state_mut().run("modify", json!({"id": walls[0], "type": "Exterior - 300mm"}));
-    let types = |h: &Harness<BimApp>| [walls[0], walls[1], walls[2]].map(|id| field(h, id, "type"));
+    let types = |h: &Harness<TracerApp>| [walls[0], walls[1], walls[2]].map(|id| field(h, id, "type"));
     assert_eq!(types(&h), [json!("Exterior - 300mm"), json!("Generic - 200mm"), json!("Generic - 200mm")]);
     // One selected: its type becomes the one the next wall takes, and nothing changes.
     h.state_mut().selection = vec![walls[0]];
@@ -1286,10 +1286,10 @@ fn ma_gives_the_walls_selected_after_the_first_its_type_in_one_undo_step() {
 }
 
 #[test]
-fn keys_for_tools_bimcraft_lacks_are_bound_to_nothing_rather_than_to_another_tool() {
+fn keys_for_tools_tracer_lacks_are_bound_to_nothing_rather_than_to_another_tool() {
     // RL is Revit's Reload Latest and SX its Snap to Points, so PyAddins' Reload is LS and its Stop XS.
     for keys in ["SU", "LI", "SF", "BR", "BS", "RN", "CV", "TF", "DA", "FD", "RL", "SX"] {
-        let mut app = BimApp::new(Session::new());
+        let mut app = TracerApp::new(Session::new());
         app.typed = keys.into();
         assert!(!app.shortcut(), "{keys}");
     }
@@ -1319,11 +1319,11 @@ fn the_level_and_grid_tools_add_datums() {
 #[test]
 fn saving_writes_the_project_and_exports_by_extension() {
     let mut h = app(SAMPLE);
-    let dir = std::env::temp_dir().join(format!("bimcraft-ui-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-ui-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     h.state_mut().session.execute("level", &json!({"elevation": 6000})).unwrap();
     assert!(h.state().dirty());
-    let project = dir.join("house.bimcraft");
+    let project = dir.join("house.tracer-old");
     assert!(h.state_mut().save_to(&project));
     assert!(!h.state().dirty() && h.state().session.path.as_deref() == Some(project.as_path()));
     for (name, starts) in [("house.ifc", &b"ISO-10303-21"[..]), ("scene.glb", b"glTF"), ("plan.png", b"\x89PNG"), ("plan.svg", b"<svg")] {
@@ -1336,7 +1336,7 @@ fn saving_writes_the_project_and_exports_by_extension() {
 
 #[test]
 fn file_export_lists_export_publisher_and_print_set_in_both_profiles_and_an_export_leaves_the_project_unsaved() {
-    for (name, mut h) in [("Rev", app(SAMPLE)), ("BIMCraft", bimcraft(SAMPLE))] {
+    for (name, mut h) in [("Rev", app(SAMPLE)), ("Tracer BIM", tracer(SAMPLE))] {
         press(&mut h, "File");
         // The submenu's label carries its arrow too.
         h.get_by_label_contains("Export").click();
@@ -1351,7 +1351,7 @@ fn file_export_lists_export_publisher_and_print_set_in_both_profiles_and_an_expo
         }
     }
     let mut h = app(SAMPLE);
-    let dir = std::env::temp_dir().join(format!("bimcraft-ui-gltf-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-ui-gltf-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     h.state_mut().session.execute("level", &json!({"elevation": 6000})).unwrap();
     assert!(h.state_mut().save_to(&dir.join("house.glb")), "{}", h.state().status.text);
@@ -1362,7 +1362,7 @@ fn file_export_lists_export_publisher_and_print_set_in_both_profiles_and_an_expo
 #[test]
 fn import_3d_model_brings_an_objs_objects_in_on_the_plans_level_selected_and_says_what_came_in() {
     let mut h = app("");
-    let dir = std::env::temp_dir().join(format!("bimcraft-ui-mesh-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-ui-mesh-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let obj = "o Table\nv 0 0 0\nv 1 0 0\nv 1 0 1\nv 0 0 1\nv 0 0.75 0\nf 1 2 3 4\nf 1 2 5\no Lamp\nv 2 0 0\nv 2.2 0 0\nv 2 1.5 0\nf 6 7 8\nl 1 2\n";
     std::fs::write(dir.join("room.obj"), obj).unwrap();
@@ -1384,7 +1384,7 @@ fn new_asks_before_dropping_unsaved_changes() {
     let mut h = app("");
     h.state_mut().session.execute("wall", &json!({"points": [[0, 0], [4000, 0]]})).unwrap();
     // Menu items read out their shortcut too: "New Ctrl+N".
-    let new = |h: &mut Harness<BimApp>| new_project(h);
+    let new = |h: &mut Harness<TracerApp>| new_project(h);
     new(&mut h);
     press(&mut h, "Cancel");
     assert_eq!(walls(&h).len(), 1);
@@ -1690,7 +1690,7 @@ fn a_door_placed_or_dragged_near_the_middle_between_the_faces_snaps_to_it() {
 }
 
 /// Click the number of a temporary dimension and type another.
-fn retype_dimension(h: &mut Harness<BimApp>, was: &str, now: &str) {
+fn retype_dimension(h: &mut Harness<TracerApp>, was: &str, now: &str) {
     h.get_by_label(&format!("Temporary dimension {was}")).click();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
@@ -1799,10 +1799,10 @@ fn a_project_in_feet_and_inches_offers_the_architects_and_engineers_scales() {
 
 #[test]
 fn the_view_control_bar_sets_a_views_scale_and_detail_level() {
-    use bimcraft_core::graphics::Detail;
+    use tracer_core::graphics::Detail;
     let mut h = app(&format!("{BOX}\nsection {{\"start\": [-1000, 3000], \"end\": [9000, 3000]}}"));
     let section = ids(&h, "section")[0];
-    let g = |h: &Harness<BimApp>, id| plan_graphics(h, id);
+    let g = |h: &Harness<TracerApp>, id| plan_graphics(h, id);
     // A view with no scale of its own is at 1 : 100; every view starts at fine.
     let shown = painted_text(&h);
     assert!(shown.contains(&"1 : 100".to_string()) && shown.contains(&"Fine".to_string()), "{shown:?}");
@@ -1842,9 +1842,9 @@ fn the_view_control_bar_sets_a_views_scale_and_detail_level() {
 
 #[test]
 fn the_view_control_bar_sets_the_3d_views_visual_style_and_wf_hl_and_sd_do_too() {
-    use bimcraft_core::graphics::{Look, VisualStyle};
+    use tracer_core::graphics::{Look, VisualStyle};
     let mut h = app(BOX);
-    let style = |h: &Harness<BimApp>| Look::of_3d(&h.state().session.model).style();
+    let style = |h: &Harness<TracerApp>| Look::of_3d(&h.state().session.model).style();
     press(&mut h, "Default 3D View");
     assert_eq!(h.state().sheet, Sheet::View3D);
     // Shaded until told otherwise; a 3D view has no scale, and (F8) has a detail level, which a family's forms read.
@@ -1870,18 +1870,18 @@ fn the_view_control_bar_sets_the_3d_views_visual_style_and_wf_hl_and_sd_do_too()
 }
 
 /// What the drop-down named `label` shows, as a screen reader reads it.
-fn combo_value(h: &Harness<BimApp>, label: &str) -> String {
+fn combo_value(h: &Harness<TracerApp>, label: &str) -> String {
     h.get_by_role_and_label(Role::ComboBox, label).value().unwrap_or_default()
 }
 
 /// What the text field named `label` holds.
-fn field_text(h: &Harness<BimApp>, label: &str) -> String {
+fn field_text(h: &Harness<TracerApp>, label: &str) -> String {
     h.get_by_role_and_label(Role::TextInput, label).value().unwrap_or_default()
 }
 
 /// Open the drop-down named `label` and pick `option` from it, as screen readers do. A palette's foot, and a list's, can lie below
 /// the window.
-fn choose(h: &mut Harness<BimApp>, label: &str, option: &str) {
+fn choose(h: &mut Harness<TracerApp>, label: &str, option: &str) {
     h.get_by_role_and_label(Role::ComboBox, label).click_accesskit();
     h.run();
     h.get_by_label(option).click_accesskit();
@@ -1895,10 +1895,10 @@ fn choose(h: &mut Harness<BimApp>, label: &str, option: &str) {
 
 #[test]
 fn properties_of_a_view_show_and_set_its_scale_detail_level_and_visual_style() {
-    use bimcraft_core::graphics::{Detail, Look, VisualStyle};
+    use tracer_core::graphics::{Detail, Look, VisualStyle};
     let mut h = app(&format!("{BOX}\nsection {{\"start\": [-1000, 3000], \"end\": [9000, 3000]}}"));
     let section = ids(&h, "section")[0];
-    let steps = |h: &Harness<BimApp>| h.state().session.history().len();
+    let steps = |h: &Harness<TracerApp>| h.state().session.history().len();
     // A plan: 1 : 100 and fine detail, until set; a plan has no visual style.
     assert_eq!((combo_value(&h, "View Scale"), combo_value(&h, "Detail Level")), ("1 : 100".into(), "Fine".into()));
     assert_eq!(field_text(&h, "Scale Value 1:"), "100");
@@ -1936,7 +1936,7 @@ fn properties_of_a_view_show_and_set_its_scale_detail_level_and_visual_style() {
     assert_eq!((combo_value(&h, "View Scale"), combo_value(&h, "Detail Level")), ("1 : 100".into(), "Fine".into()));
     choose(&mut h, "View Scale", "1 : 200");
     choose(&mut h, "Detail Level", "Medium");
-    let g = bimcraft_core::graphics::graphics_of(&h.state().session.model, section).unwrap();
+    let g = tracer_core::graphics::graphics_of(&h.state().session.model, section).unwrap();
     assert_eq!((g.scale, g.detail), (Some(200.0), Detail::Medium));
     assert_eq!((plan_graphics(&h, 100000).scale, plan_graphics(&h, 100000).detail), (Some(75.0), Detail::Coarse));
     // The 3D view: a visual style and (F8) a detail level, no scale.
@@ -1956,7 +1956,7 @@ fn properties_of_a_view_show_and_set_its_scale_detail_level_and_visual_style() {
 }
 
 /// The text the last frame painted, whatever widget or painter put it there.
-fn painted_text(h: &Harness<BimApp>) -> Vec<String> {
+fn painted_text(h: &Harness<TracerApp>) -> Vec<String> {
     fn walk(s: &egui::Shape, out: &mut Vec<String>) {
         match s {
             egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
@@ -1970,7 +1970,7 @@ fn painted_text(h: &Harness<BimApp>) -> Vec<String> {
 }
 
 /// How many boxes filled with `fill` the last frame painted: a reading's field in the accent's selection fill, say.
-fn painted_boxes(h: &Harness<BimApp>, fill: egui::Color32) -> usize {
+fn painted_boxes(h: &Harness<TracerApp>, fill: egui::Color32) -> usize {
     fn walk(s: &egui::Shape, fill: egui::Color32, n: &mut usize) {
         match s {
             egui::Shape::Rect(r) if r.fill == fill => *n += 1,
@@ -2007,12 +2007,12 @@ fn the_door_and_window_tools_sketch_what_a_click_would_put_in_the_wall() {
 
 #[test]
 fn a_door_pointed_at_a_wall_shows_how_far_it_stands_from_the_ends() {
-    use bimcraft_core::model::Element;
+    use tracer_core::model::Element;
     let m = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}")).state().session.model.clone();
     let Some(Element::Door(o)) = m.elements.values().find(|e| matches!(e, Element::Door(_))) else { panic!("no door") };
     let ctx = egui::Context::default();
     let painter = egui::Painter::new(ctx, egui::LayerId::background(), egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)));
-    let v = bimcraft_core::render::View { angle: 0.0, scale: 0.06, cx: 4000.0, cy: 3000.0, width: 800, height: 600 };
+    let v = tracer_core::render::View { angle: 0.0, scale: 0.06, cx: 4000.0, cy: 3000.0, width: 800, height: 600 };
     let spans: Vec<String> = crate::canvas::opening_dimensions(&painter, &m, &v, o).into_iter().map(|(_, text, _)| text).collect();
     assert_eq!(spans, ["1900", "5900"]);
 }
@@ -2036,7 +2036,7 @@ fn properties_edit_every_selected_element_in_one_step() {
 #[test]
 fn properties_show_0_where_the_json_leaves_a_number_out_and_blank_where_it_is_none() {
     let mut h = app(&format!("{BOX}\nfloor {{}}\nfloor {{\"offset\": 300}}\nsection {{\"start\": [-1000, 3000], \"end\": [9000, 3000]}}"));
-    let value = |h: &Harness<BimApp>, label: &str| h.get_by_role_and_label(Role::TextInput, label).value().unwrap_or_default();
+    let value = |h: &Harness<TracerApp>, label: &str| h.get_by_role_and_label(Role::TextInput, label).value().unwrap_or_default();
     let floors = ids(&h, "floor");
     // A floor on its level, flat: its JSON leaves its offset and its slope out.
     h.state_mut().selection = floors[..1].to_vec();
@@ -2065,7 +2065,7 @@ fn clearing_a_sections_far_clip_offset_lets_it_see_all_there_is() {
         "{BOX}\nsection {{\"start\": [-1000, 3000], \"end\": [9000, 3000], \"depth\": 4000}}\nsection {{\"start\": [4000, -1000], \"end\": [4000, 7000]}}"
     ));
     // What the field holds, and the hint it shows while blank.
-    let clip = |h: &Harness<BimApp>| {
+    let clip = |h: &Harness<TracerApp>| {
         let n = h.get_by_role_and_label(Role::TextInput, "Far Clip Offset");
         (n.value().unwrap_or_default(), n.accesskit_node().placeholder().filter(|p| !p.is_empty()).map(String::from))
     };
@@ -2269,7 +2269,7 @@ fn a_click_made_on_the_move_in_3d_picks_what_was_under_the_press_and_leaves_the_
 fn in_3d_a_primary_drag_boxes_shift_and_the_middle_button_orbit_the_middle_button_pans_and_the_wheel_zooms() {
     let mut h = app(BOX);
     press(&mut h, "Default 3D View");
-    let cam = |h: &Harness<BimApp>| h.state().orbit.camera.unwrap();
+    let cam = |h: &Harness<TracerApp>| h.state().orbit.camera.unwrap();
     let (start, mid) = (cam(&h), h.state().orbit.rect.center());
     // A primary drag is a selection box, as in a plan, with Shift held or not: the view stays.
     drag_screen(&mut h, mid, mid + vec2(100.0, 0.0), PointerButton::Primary);
@@ -2310,7 +2310,7 @@ fn in_3d_a_primary_drag_boxes_shift_and_the_middle_button_orbit_the_middle_butto
 fn in_3d_alt_and_a_primary_drag_pan_and_with_shift_orbit_where_there_is_no_middle_button() {
     let mut h = app(BOX);
     press(&mut h, "Default 3D View");
-    let cam = |h: &Harness<BimApp>| h.state().orbit.camera.unwrap();
+    let cam = |h: &Harness<TracerApp>| h.state().orbit.camera.unwrap();
     let (start, mid) = (cam(&h), h.state().orbit.rect.center());
     // Alt (Option on a Mac) and the primary button are the middle button, which a Mac's trackpad and mouse lack: it pans.
     h.event(Event::ModifiersChanged(Modifiers { alt: true, ..Modifiers::NONE }));
@@ -2388,7 +2388,7 @@ fn the_elevation_tool_looks_at_the_wall_clicked_and_turns_round_when_dragged_pas
     assert_eq!((field(&h, made[0], "name"), field(&h, made[0], "looking")), (json!("Elevation 1"), json!([0.0, -1.0])));
     // The wall's centre line, as far as its mitred corners reach.
     assert_eq!(field(&h, made[0], "reference"), json!([[8100.0, 6000.0], [-100.0, 6000.0]]));
-    let mid = |h: &Harness<'static, BimApp>| {
+    let mid = |h: &Harness<'static, TracerApp>| {
         let v = h.state().session.model.section(made[0]).unwrap().clone();
         (v.start + v.end) * 0.5
     };
@@ -2413,7 +2413,7 @@ fn a_selected_sections_far_clip_and_cropped_ends_are_grips_in_plan() {
         "{BOX}\nsection {{\"start\": [-1000, 3000], \"end\": [9000, 3000], \"depth\": 2000}}\ncrop {{\"view\": \"Section 1\"}}"
     ));
     let section = ids(&h, "section")[0];
-    let line = |h: &Harness<'static, BimApp>| {
+    let line = |h: &Harness<'static, TracerApp>| {
         let v = h.state().session.model.section(section).unwrap().clone();
         (v.start, v.end, v.depth)
     };
@@ -2664,7 +2664,7 @@ fn a_viewport_follows_its_views_scale_until_it_is_given_one() {
     press(&mut h, "Place View");
     press(&mut h, "Floor Plan: Level 1");
     let vp = ids(&h, "viewport")[0];
-    let size = |h: &Harness<BimApp>| field(h, vp, "size");
+    let size = |h: &Harness<TracerApp>| field(h, vp, "size");
     let at = field(&h, vp, "at");
     let (x, y) = (at[0].as_f64().unwrap(), at[1].as_f64().unwrap());
     let at_a_hundred = size(&h);
@@ -2855,9 +2855,9 @@ fn files_the_system_opens_open_as_from_the_menu_and_quit_asks_first() {
     // macOS hands the app a file Finder opened, and Quit from the Dock, as Apple events, not arguments.
     use crate::OsEvent;
     use std::{cell::RefCell, rc::Rc};
-    let dir = std::env::temp_dir().join(format!("bimcraft-ui-os-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-ui-os-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let (house, box_) = (dir.join("house.bimcraft"), dir.join("box.bimcraft"));
+    let (house, box_) = (dir.join("house.tracer-old"), dir.join("box.tracer-old"));
     for (script, path) in [(SAMPLE, &house), (BOX, &box_)] {
         let mut s = Session::new();
         s.script(script).unwrap();
@@ -2867,7 +2867,7 @@ fn files_the_system_opens_open_as_from_the_menu_and_quit_asks_first() {
     let inbox: Rc<RefCell<Vec<OsEvent>>> = Rc::default();
     let queue = Rc::clone(&inbox);
     h.state_mut().os_events = Some(Box::new(move || queue.borrow_mut().drain(..).collect()));
-    let wall = |h: &mut Harness<BimApp>| h.state_mut().session.execute("wall", &json!({"points": [[0, 0], [0, 9000]]})).unwrap();
+    let wall = |h: &mut Harness<TracerApp>| h.state_mut().session.execute("wall", &json!({"points": [[0, 0], [0, 9000]]})).unwrap();
     wall(&mut h);
     inbox.borrow_mut().push(OsEvent::Open(house.clone()));
     h.run();
@@ -2888,14 +2888,14 @@ fn files_the_system_opens_open_as_from_the_menu_and_quit_asks_first() {
 }
 
 /// File > Open Recent: a submenu's label reads out its arrow too, "Open Recent ⏵".
-fn open_recent(h: &mut Harness<BimApp>) {
+fn open_recent(h: &mut Harness<TracerApp>) {
     h.get_by_label_contains("Open Recent").click();
     h.run();
 }
 
 /// Where a test keeps its recent files, and a folder with two projects to open.
-fn recent_rig(tag: &str) -> (Harness<'static, BimApp>, std::path::PathBuf, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("bimcraft-ui-recent-{tag}-{}", std::process::id()));
+fn recent_rig(tag: &str) -> (Harness<'static, TracerApp>, std::path::PathBuf, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!("tracer-ui-recent-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut h = app(SAMPLE);
@@ -2907,9 +2907,9 @@ fn recent_rig(tag: &str) -> (Harness<'static, BimApp>, std::path::PathBuf, std::
 #[test]
 fn a_window_told_of_no_file_keeps_no_recent_files_and_offers_none() {
     let mut h = app(SAMPLE);
-    let dir = std::env::temp_dir().join(format!("bimcraft-ui-recent-none-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-ui-recent-none-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    assert!(h.state_mut().save_to(&dir.join("a.bimcraft")));
+    assert!(h.state_mut().save_to(&dir.join("a.tracer-old")));
     assert!(h.state().recent.paths().is_empty(), "so no test writes the user's own list");
     press(&mut h, "File");
     assert!(h.query_by_label("Open Recent").is_some());
@@ -2919,34 +2919,34 @@ fn a_window_told_of_no_file_keeps_no_recent_files_and_offers_none() {
 #[test]
 fn saved_and_opened_projects_are_listed_in_open_recent_newest_first_and_exports_are_not() {
     let (mut h, dir, file) = recent_rig("list");
-    for name in ["a.bimcraft", "b.bimcraft", "plan.png", "house.pdf", "house.ifc", "scene.glb"] {
+    for name in ["a.tracer-old", "b.tracer-old", "plan.png", "house.pdf", "house.ifc", "scene.glb"] {
         assert!(h.state_mut().save_to(&dir.join(name)), "{name}");
     }
     // An IFC or glTF export leaves the project unsaved and is not a file to come back to.
-    let names = |h: &Harness<BimApp>| h.state().recent.labels();
-    assert_eq!(names(&h), ["b.bimcraft", "a.bimcraft"]);
+    let names = |h: &Harness<TracerApp>| h.state().recent.labels();
+    assert_eq!(names(&h), ["b.tracer-old", "a.tracer-old"]);
     // Opening one moves it to the top; an IFC file that is opened (imported) is listed too.
-    assert!(h.state_mut().open_path(&dir.join("a.bimcraft")));
+    assert!(h.state_mut().open_path(&dir.join("a.tracer-old")));
     assert!(h.state_mut().open_path(&dir.join("house.ifc")));
-    assert!(h.state_mut().open_path(&dir.join("a.bimcraft")));
-    assert_eq!(names(&h), ["a.bimcraft", "house.ifc", "b.bimcraft"], "once each, though the window was started over each time");
+    assert!(h.state_mut().open_path(&dir.join("a.tracer-old")));
+    assert_eq!(names(&h), ["a.tracer-old", "house.ifc", "b.tracer-old"], "once each, though the window was started over each time");
     // The list is in the file, for the next time the app starts.
-    let mut next = BimApp::new(Session::new());
+    let mut next = TracerApp::new(Session::new());
     next.keep_recent_in(file);
-    assert_eq!(next.recent.labels(), ["a.bimcraft", "house.ifc", "b.bimcraft"]);
+    assert_eq!(next.recent.labels(), ["a.tracer-old", "house.ifc", "b.tracer-old"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn choosing_a_recent_file_opens_it_after_asking_about_unsaved_changes() {
     let (mut h, dir, _) = recent_rig("choose");
-    assert!(h.state_mut().save_to(&dir.join("sample.bimcraft")));
+    assert!(h.state_mut().save_to(&dir.join("sample.tracer-old")));
     h.state_mut().session.execute("wall", &json!({"points": [[0, 0], [4000, 0]]})).unwrap();
     let walls_now = walls(&h).len();
-    let choose = |h: &mut Harness<BimApp>| {
+    let choose = |h: &mut Harness<TracerApp>| {
         press(h, "File");
         open_recent(h);
-        press(h, "sample.bimcraft");
+        press(h, "sample.tracer-old");
     };
     choose(&mut h);
     press(&mut h, "Cancel");
@@ -2954,23 +2954,23 @@ fn choosing_a_recent_file_opens_it_after_asking_about_unsaved_changes() {
     choose(&mut h);
     press(&mut h, "Don't Save");
     assert_eq!(walls(&h).len(), walls_now - 1, "the saved project, without the wall added since");
-    assert_eq!(h.state().session.path.as_deref(), Some(dir.join("sample.bimcraft").as_path()));
-    assert_eq!(h.state().recent.labels(), ["sample.bimcraft"], "the list survived starting the window over");
+    assert_eq!(h.state().session.path.as_deref(), Some(dir.join("sample.tracer-old").as_path()));
+    assert_eq!(h.state().recent.labels(), ["sample.tracer-old"], "the list survived starting the window over");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_recent_file_that_has_gone_is_said_and_dropped_and_clear_empties_the_list() {
     let (mut h, dir, file) = recent_rig("gone");
-    for name in ["gone.bimcraft", "kept.bimcraft"] {
+    for name in ["gone.tracer-old", "kept.tracer-old"] {
         assert!(h.state_mut().save_to(&dir.join(name)));
     }
-    std::fs::remove_file(dir.join("gone.bimcraft")).unwrap();
+    std::fs::remove_file(dir.join("gone.tracer-old")).unwrap();
     press(&mut h, "File");
     open_recent(&mut h);
-    press(&mut h, "gone.bimcraft");
+    press(&mut h, "gone.tracer-old");
     assert!(h.state().status.error, "{}", h.state().status.text);
-    assert_eq!(h.state().recent.labels(), ["kept.bimcraft"]);
+    assert_eq!(h.state().recent.labels(), ["kept.tracer-old"]);
     assert_eq!(listed_in(&file), 1, "and the file says so");
     press(&mut h, "File");
     open_recent(&mut h);
@@ -2987,7 +2987,7 @@ fn listed_in(file: &std::path::Path) -> usize {
 #[test]
 fn opening_an_ifc_file_imports_it_and_says_what_came_in() {
     let mut h = app(SAMPLE);
-    let dir = std::env::temp_dir().join(format!("bimcraft-ui-ifc-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-ui-ifc-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let ifc = dir.join("house.ifc");
     assert!(h.state_mut().save_to(&ifc));
@@ -3003,7 +3003,7 @@ fn opening_an_ifc_file_imports_it_and_says_what_came_in() {
 
 #[test]
 fn dark_mode_turns_the_window_and_the_drawing_dark() {
-    use bimcraft_core::render::{PAPER, Rgb};
+    use tracer_core::render::{PAPER, Rgb};
     let mut h = app(BOX);
     assert!(!crate::style::dark(), "light, as the system's theme is here");
     press(&mut h, "View");
@@ -3022,8 +3022,8 @@ fn dark_mode_turns_the_window_and_the_drawing_dark() {
 
 #[test]
 fn dark_ui_with_light_canvas_is_shared_with_settings_and_survives_new_projects() {
-    use bimcraft_core::render::{PAPER, Rgb};
     use egui_kittest::kittest::NodeT;
+    use tracer_core::render::{PAPER, Rgb};
     let mut h = app(BOX);
     press(&mut h, "View");
     press(&mut h, "Dark Mode");
@@ -3170,7 +3170,7 @@ fn angular_and_radial_dimensions_and_spot_elevations_from_the_annotate_tab() {
 fn crop_view_and_its_grips_frame_plans_and_sections() {
     let mut h = app(&format!("{BOX}\nsection {{\"start\": [-1000, 3000], \"end\": [9000, 3000]}}"));
     let section = ids(&h, "section")[0];
-    let crop_view = |h: &mut Harness<BimApp>| {
+    let crop_view = |h: &mut Harness<TracerApp>| {
         // The ribbon's button; Properties has a Crop View row too.
         h.get_by_role_and_label(Role::Button, "Crop View").click();
         h.run();
@@ -3188,7 +3188,7 @@ fn crop_view_and_its_grips_frame_plans_and_sections() {
     // A section uncropped has no crop region to drag: it shows all there is along its line.
     browse(&mut h, "Section 1");
     assert_eq!(field(&h, section, "crop"), Value::Null);
-    assert!(bimcraft_core::render::crop_region(&h.state().session.model, section).is_none());
+    assert!(tracer_core::render::crop_region(&h.state().session.model, section).is_none());
     // Cropped, its top dragged down; its start, dragged along its line: what's on screen stays put.
     crop_view(&mut h);
     assert_eq!(field(&h, section, "crop"), json!([-600.0, 3600.0]));
@@ -3234,11 +3234,11 @@ fn a_box_dragged_in_a_section_selects_as_in_a_plan() {
 fn a_plans_view_range_is_edited_in_its_own_dialog_each_plane_from_a_level() {
     let mut h = app(BOX);
     // The palette's last row may lie under its fold: clicked as a screen reader would.
-    let open = |h: &mut Harness<BimApp>| {
+    let open = |h: &mut Harness<TracerApp>| {
         h.get_by_label("Edit View Range").click_accesskit();
         h.run();
     };
-    let field_in = |h: &mut Harness<BimApp>, plane: &str, text: &str| {
+    let field_in = |h: &mut Harness<TracerApp>, plane: &str, text: &str| {
         let f = h.get_by_role_and_label(Role::TextInput, plane);
         f.focus();
         h.run();
@@ -3346,7 +3346,7 @@ fn place_view_menu_keeps_long_view_titles_separate_on_the_sheet() {
     let viewports = ids(&h, "viewport");
     assert_eq!(viewports.len(), 2);
     let Sheet::Paper(id) = h.state().sheet else { panic!("placing a view must keep the sheet open") };
-    let d = bimcraft_core::sheet::draw(&h.state().session.model, id).unwrap();
+    let d = tracer_core::sheet::draw(&h.state().session.model, id).unwrap();
     let bounds: Vec<_> = viewports
         .iter()
         .map(|id| {
@@ -3554,12 +3554,12 @@ fn nothing_a_translated_interface_shows_is_left_in_english() {
             }
         }
     }
-    for (_, list) in crate::shortcuts::Shortcuts::defaults(crate::shortcuts::Profile::BimCraft).actions() {
+    for (_, list) in crate::shortcuts::Shortcuts::defaults(crate::shortcuts::Profile::TracerBim).actions() {
         for b in list {
             keys.push(crate::shortcuts::display_binding(*b));
         }
     }
-    let english = |h: &Harness<BimApp>, l: Lang| -> Vec<String> {
+    let english = |h: &Harness<TracerApp>, l: Lang| -> Vec<String> {
         h.query_all(By::new())
             .filter_map(|n| n.accesskit_node().label().or_else(|| n.accesskit_node().value()))
             .filter(|s| !keys.contains(s))
@@ -3841,7 +3841,7 @@ fn type_properties_build_a_wall_types_layers() {
     press(&mut h, "Edit Type");
     // One structure layer as thick as the type; a finish inserted outside it, a brick 100 thick.
     press(&mut h, "Insert Layer");
-    let nth = |h: &Harness<BimApp>, role: Role, label: &'static str, n: usize| {
+    let nth = |h: &Harness<TracerApp>, role: Role, label: &'static str, n: usize| {
         h.query_all(By::new().role(role).label(label)).nth(n).map(|n| n.accesskit_node().id()).unwrap()
     };
     // Its material from the library.
@@ -3873,7 +3873,7 @@ fn duplicate_copies_a_types_layers() {
     let types = &h.state().session.model.types.wall;
     // The same layers, each a copy with an id and a GUID of its own.
     let bare = |n: &str| {
-        types[n].layers.iter().map(|l| bimcraft_core::model::Layer { id: 0, guid: Default::default(), ..l.clone() }).collect::<Vec<_>>()
+        types[n].layers.iter().map(|l| tracer_core::model::Layer { id: 0, guid: Default::default(), ..l.clone() }).collect::<Vec<_>>()
     };
     assert_eq!(bare("Exterior copy"), bare("Exterior - 300mm"));
     assert!(types["Exterior copy"].layers.iter().zip(&types["Exterior - 300mm"].layers).all(|(a, b)| a.id != b.id && a.guid != b.guid));
@@ -3905,7 +3905,7 @@ fn the_arrow_keys_nudge_the_selection_a_step_the_zoom_gives_and_shift_ten() {
     // Issue 529: as in Revit, the arrow keys move what is selected a little, without Move.
     let mut h = app(&format!("{BOX}\ncolumn {{\"at\": [4000, 3000]}}"));
     let column = ids(&h, "column")[0];
-    let at = |h: &Harness<BimApp>| serde_json::from_value::<[f64; 2]>(field(h, column, "at")).unwrap();
+    let at = |h: &Harness<TracerApp>| serde_json::from_value::<[f64; 2]>(field(h, column, "at")).unwrap();
     // Nothing selected: the arrows move nothing.
     key(&mut h, Key::ArrowRight);
     assert_eq!(at(&h), [4000.0, 3000.0]);
@@ -4055,7 +4055,7 @@ fn rotating_a_camera_about_its_eye_keeps_the_eye_and_turns_the_target() {
 
 #[test]
 fn rotate_centre_shows_a_walls_snap_before_the_click_and_takes_it() {
-    use bimcraft_core::snap::Kind;
+    use tracer_core::snap::Kind;
     let mut h = wide(BOX);
     click(&mut h, P2(4000.0, 0.0));
     press(&mut h, "Rotate");
@@ -4101,7 +4101,7 @@ fn rotate_takes_an_angle_typed_over_the_view() {
 
 #[test]
 fn rotate_centre_snaps_to_a_notes_anchor() {
-    use bimcraft_core::snap::Kind;
+    use tracer_core::snap::Kind;
     let mut h = wide(&format!("{BOX}\ntext {{\"text\": \"Note\", \"at\": [4000, 3000], \"leader\": [5000, 3000]}}"));
     click(&mut h, P2(4000.0, 0.0));
     press(&mut h, "Rotate");
@@ -4405,7 +4405,7 @@ fn ceilings_go_in_the_room_clicked_and_show_in_its_ceiling_plan() {
 }
 
 /// What the last frame painted as text: labels, and what the canvas writes beside the cursor.
-fn painted(h: &Harness<BimApp>) -> Vec<String> {
+fn painted(h: &Harness<TracerApp>) -> Vec<String> {
     fn texts(s: &egui::Shape, out: &mut Vec<String>) {
         match s {
             egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
@@ -4523,7 +4523,7 @@ fn gable_edge_stands_a_roof_edge_upright_and_slopes_it_again() {
 
 #[test]
 fn the_materials_window_edits_the_projects_library() {
-    use bimcraft_core::model::Pattern;
+    use tracer_core::model::Pattern;
     let mut h = app(BOX);
     press(&mut h, "Manage");
     press(&mut h, "Materials");
@@ -4563,7 +4563,7 @@ fn a_floor_types_layers_go_from_its_top_down() {
     press(&mut h, "Edit Type");
     // A layer on top of its structure: tiles, 10 mm.
     press(&mut h, "Insert Layer");
-    let first = |h: &Harness<BimApp>, role: Role, label: &'static str| {
+    let first = |h: &Harness<TracerApp>, role: Role, label: &'static str| {
         h.query_all(By::new().role(role).label(label)).next().map(|n| n.accesskit_node().id()).unwrap()
     };
     let pick = first(&h, Role::ComboBox, "Material");
@@ -4578,7 +4578,7 @@ fn a_floor_types_layers_go_from_its_top_down() {
     h.run();
     assert!(h.get_all_by_label("Down").count() > 0 && h.query_by_label("In").is_none(), "a floor's layers move up and down");
     // A floor's layer may be variable, to take up a shaped top's falls: one at most, so ticking another unticks it.
-    let boxes = |h: &Harness<BimApp>| {
+    let boxes = |h: &Harness<TracerApp>| {
         h.query_all(By::new().role(Role::CheckBox).label("Variable")).map(|n| n.accesskit_node().id()).collect::<Vec<_>>()
     };
     let (top, under) = (boxes(&h)[0], boxes(&h)[1]);
@@ -4609,8 +4609,8 @@ fn a_multi_category_schedule_is_made_from_the_new_schedule_dialog_and_lists_wall
     let sc = ids(&h, "schedule")[0];
     assert_eq!(h.state().sheet, Sheet::Table(sc));
     let Some(Element::Schedule(s)) = h.state().session.model.elements.get(sc).cloned() else { panic!("no schedule {sc}") };
-    assert_eq!(s.of, bimcraft_core::schedule::MULTI);
-    let t = bimcraft_core::schedule::table(&h.state().session.model, &s).unwrap();
+    assert_eq!(s.of, tracer_core::schedule::MULTI);
+    let t = tracer_core::schedule::table(&h.state().session.model, &s).unwrap();
     let cats: Vec<&str> = t.rows.iter().filter_map(|r| r[0].as_str()).collect();
     assert!(cats.contains(&"wall") && cats.contains(&"door"), "{cats:?}");
 }
@@ -4651,7 +4651,7 @@ fn a_schedule_of_the_projects_own_is_deleted_from_the_browser_and_its_tab_closes
 
 #[test]
 fn a_new_schedule_takes_its_fields_filter_and_sorting_from_schedule_properties() {
-    use bimcraft_core::schedule::{Filter, Op, Sort};
+    use tracer_core::schedule::{Filter, Op, Sort};
     let rooms = r#"wall {"points": [[5000,0],[5000,6000]], "type": "Interior - 100mm"}
 room {"point": [6500, 3000], "name": "Kitchen"}
 room {"point": [2000, 3000], "name": "Living"}"#;
@@ -4670,7 +4670,7 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     press(&mut h, "OK");
     let sc = ids(&h, "schedule")[0];
     assert_eq!(h.state().sheet, Sheet::Table(sc));
-    let schedule = |h: &Harness<BimApp>| match h.state().session.model.elements.get(sc) {
+    let schedule = |h: &Harness<TracerApp>| match h.state().session.model.elements.get(sc) {
         Some(Element::Schedule(s)) => s.clone(),
         _ => panic!("schedule {sc} is gone"),
     };
@@ -4771,7 +4771,7 @@ fn a_new_schedule_named_as_another_view_stays_open_to_be_named_again() {
 }
 
 /// Move the cursor over the plan to a model point; what the tool's pick there would snap to.
-fn hover(h: &mut Harness<BimApp>, p: P2) -> Option<bimcraft_core::snap::Found> {
+fn hover(h: &mut Harness<TracerApp>, p: P2) -> Option<tracer_core::snap::Found> {
     let at = h.state().screen(p);
     h.hover_at(at);
     h.run();
@@ -4779,7 +4779,7 @@ fn hover(h: &mut Harness<BimApp>, p: P2) -> Option<bimcraft_core::snap::Found> {
 }
 
 /// Marks a reference exactly as `Q` does, without the pointer's snap: a test can name a face or a grid the numbers know.
-fn mark(h: &mut Harness<BimApp>, target: crate::guide_refs::PinTarget) {
+fn mark(h: &mut Harness<TracerApp>, target: crate::guide_refs::PinTarget) {
     let level = h.state().plan_key().expect("a plan");
     let lines = {
         let m = &h.state().session.model;
@@ -4797,12 +4797,12 @@ fn degrees(a: P2, b: P2) -> f64 {
 /// steps the length to the angle — and the reading brackets the field that takes the digits, so the move is seen.
 #[test]
 fn tab_over_a_wall_steps_its_faces_and_away_from_it_the_numbers() {
-    use bimcraft_core::model::Face;
+    use tracer_core::model::Face;
     let mut h = app(r#"wall {"points": [[0,0],[6000,0]]}"#);
     let (id, ext) = {
         let m = &h.state().session.model;
         let id = ids(&h, "wall")[0];
-        (id, bimcraft_core::walls::faces(m, m.wall(id).expect("the wall")).0)
+        (id, tracer_core::walls::faces(m, m.wall(id).expect("the wall")).0)
     };
     tool(&mut h, "Wall");
     click(&mut h, P2(0.0, 1000.0));
@@ -4901,7 +4901,7 @@ fn a_typed_length_draws_the_line_at_it_and_a_click_places_it() {
     assert!(h.state().typed_length.is_empty() && h.state().drawing.other.is_empty(), "the number is spent");
     let wall = ids(&h, "wall")[0];
     let m = &h.state().session.model;
-    let length = bimcraft_core::walls::Axis::of(m.wall(wall).expect("the wall")).length();
+    let length = tracer_core::walls::Axis::of(m.wall(wall).expect("the wall")).length();
     assert!((length - 500.0).abs() < 0.01, "the wall is 500 long: {length}");
 }
 
@@ -5201,7 +5201,7 @@ fn a_selected_runs_ends_are_grips_that_drag_one_end_with_snaps_and_ctrl_keeps_th
     let footing = ids(&h, "stripfooting")[0];
     h.state_mut().selection = vec![footing];
     h.run();
-    let ends = |h: &Harness<BimApp>| match h.state().session.model.elements.get(footing).map(|e| e.run().unwrap().clone()) {
+    let ends = |h: &Harness<TracerApp>| match h.state().session.model.elements.get(footing).map(|e| e.run().unwrap().clone()) {
         Some(r) => (r.start, r.end),
         None => panic!("the footing is there"),
     };
@@ -5240,9 +5240,9 @@ fn a_selected_runs_ends_are_grips_that_drag_one_end_with_snaps_and_ctrl_keeps_th
 #[test]
 fn a_selected_grids_ends_are_grips_that_each_drag_one_end_as_one_undo_step_in_both_profiles() {
     let script = r#"grid {"start": [0, -2000], "end": [0, 8000]}"#;
-    for (name, mut h) in [("Rev", app(script)), ("BIMCraft", bimcraft(script))] {
+    for (name, mut h) in [("Rev", app(script)), ("Tracer BIM", tracer(script))] {
         let grid = ids(&h, "grid")[0];
-        let ends = |h: &Harness<BimApp>| match h.state().session.model.elements.get(grid) {
+        let ends = |h: &Harness<TracerApp>| match h.state().session.model.elements.get(grid) {
             Some(Element::Grid(g)) => (g.start, g.end),
             _ => panic!("the grid is there"),
         };
@@ -5324,10 +5324,10 @@ wall {"points": [[0,6000],[1000,6000]]}"#);
 #[test]
 fn a_snap_shortcut_overrides_the_snaps_for_the_next_pick_only() {
     use crate::Once;
-    use bimcraft_core::snap::Kind;
+    use tracer_core::snap::Kind;
     let mut h = app(BOX);
     tool(&mut h, "Wall");
-    let kind = |h: &mut Harness<BimApp>, p: P2| hover(h, p).map(|f| f.kind);
+    let kind = |h: &mut Harness<TracerApp>, p: P2| hover(h, p).map(|f| f.kind);
     // SE: ends alone; a middle beside the cursor is passed by.
     shortcut(&mut h, "SE");
     assert!(h.query_by_label("Snap: Endpoint (next point)").is_some(), "the status bar says so");
@@ -5429,7 +5429,7 @@ fn committing_a_walls_angle_unchanged_turns_nothing() {
 
 #[test]
 fn an_arcs_through_point_sticks_to_what_is_there_but_not_to_angle_guides() {
-    use bimcraft_core::snap::Kind;
+    use tracer_core::snap::Kind;
     let mut h = app(BOX);
     tool(&mut h, "Wall");
     press(&mut h, "Start-End-Radius Arc");
@@ -5477,8 +5477,8 @@ fn a_typed_length_too_long_is_refused_and_a_far_point_does_not_stall_the_guide()
 }
 
 /// The graphics the plan of `level` holds.
-fn plan_graphics(h: &Harness<BimApp>, level: Id) -> bimcraft_core::graphics::Graphics {
-    bimcraft_core::graphics::graphics_of(&h.state().session.model, level).cloned().unwrap()
+fn plan_graphics(h: &Harness<TracerApp>, level: Id) -> tracer_core::graphics::Graphics {
+    tracer_core::graphics::graphics_of(&h.state().session.model, level).cloned().unwrap()
 }
 
 #[test]
@@ -5576,9 +5576,9 @@ fn visibility_graphics_is_a_table_each_cell_overriding_its_own_part() {
 }
 
 /// What Level 1's plan shows of the model it is drawn from, as the view control bar leaves it.
-fn plan_shows(h: &mut Harness<BimApp>, id: Id) -> bool {
+fn plan_shows(h: &mut Harness<TracerApp>, id: Id) -> bool {
     let model = h.state_mut().view_model();
-    bimcraft_core::graphics::Look::of(&model, 100000).shows(id)
+    tracer_core::graphics::Look::of(&model, 100000).shows(id)
 }
 
 #[test]
@@ -5621,7 +5621,7 @@ fn temporary_hide_and_isolate_change_what_a_view_shows_and_nothing_in_the_projec
     // What is hidden for now is the view's: another view has all of it.
     h.state_mut().sheet = Sheet::View3D;
     let model = h.state_mut().view_model();
-    assert!(bimcraft_core::graphics::Look::of_3d(&model).shows(door));
+    assert!(tracer_core::graphics::Look::of_3d(&model).shows(door));
 }
 
 #[test]
@@ -5645,12 +5645,12 @@ fn the_temporary_hide_menu_greys_out_what_needs_a_selection_as_revits_does() {
 }
 
 /// Whether a frame in the colour Revit draws round a view that hides or reveals for now was painted.
-fn framed(h: &Harness<BimApp>) -> bool {
+fn framed(h: &Harness<TracerApp>) -> bool {
     h.output().shapes.iter().any(|c| matches!(&c.shape, egui::Shape::Rect(r) if r.stroke.color == egui::Color32::from_rgb(0, 190, 220)))
 }
 
 /// Whether the bar's button named `label` is lit.
-fn lit(h: &Harness<BimApp>, label: &str) -> bool {
+fn lit(h: &Harness<TracerApp>, label: &str) -> bool {
     use egui_kittest::kittest::NodeT;
     h.get_by_role_and_label(Role::Button, label).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
 }
@@ -5659,9 +5659,9 @@ fn lit(h: &Harness<BimApp>, label: &str) -> bool {
 fn isolating_leaves_out_the_annotation_the_selection_isnt_too() {
     let mut h = app(&format!("{BOX}\ngrid {{\"start\": [-1000, 3000], \"end\": [9000, 3000]}}"));
     let (walls, grid) = (ids(&h, "wall"), ids(&h, "grid")[0]);
-    let seen = |h: &mut Harness<BimApp>, id: Id| {
+    let seen = |h: &mut Harness<TracerApp>, id: Id| {
         let model = h.state_mut().view_model();
-        bimcraft_core::graphics::Look::of(&model, 100000).shows(id)
+        tracer_core::graphics::Look::of(&model, 100000).shows(id)
     };
     assert!(seen(&mut h, grid));
     // Isolate Category (IC) on a wall: the walls, and neither the grid nor anything else.
@@ -5743,7 +5743,7 @@ fn a_plan_and_a_section_draw_what_they_hide_for_now() {
 #[test]
 fn a_3d_view_following_a_template_shows_its_visual_style_greyed_out() {
     let mut h = app(BOX);
-    let run = |h: &mut Harness<BimApp>, id: &str, p: serde_json::Value| h.state_mut().session.execute(id, &p).unwrap();
+    let run = |h: &mut Harness<TracerApp>, id: &str, p: serde_json::Value| h.state_mut().session.execute(id, &p).unwrap();
     run(&mut h, "visual_style", json!({"style": "wireframe"}));
     run(&mut h, "template", json!({"name": "Wire", "from": "{3D}"}));
     // Its own is shaded again, but the template says wireframe.
@@ -5761,7 +5761,7 @@ fn a_3d_view_following_a_template_shows_its_visual_style_greyed_out() {
 #[test]
 fn a_view_that_hides_isolates_or_reveals_wears_a_frame_and_lights_the_bar_and_says_so() {
     let mut h = app(BOX);
-    let note = |h: &Harness<BimApp>| painted_text(h).into_iter().find(|t| t.contains("(HR resets)") || t.contains("Revealing"));
+    let note = |h: &Harness<TracerApp>| painted_text(h).into_iter().find(|t| t.contains("(HR resets)") || t.contains("Revealing"));
     assert!(!framed(&h) && !lit(&h, "Temporary Hide/Isolate") && !lit(&h, "Reveal Hidden Elements") && note(&h).is_none());
     click(&mut h, P2(5000.0, 0.0));
     shortcut(&mut h, "HH");
@@ -5813,9 +5813,9 @@ fn temporary_hide_and_isolate_want_a_selection_and_a_view_with_graphics_and_belo
     shortcut(&mut h, "HI");
     assert!(h.state().temporary().is_none() && h.state().status.error, "a sheet isn't drawn in a plan");
     // What one view hides for now another that hides the same keeps shown until it does: each is its own.
-    let shows = |h: &mut Harness<BimApp>, level: Id| {
+    let shows = |h: &mut Harness<TracerApp>, level: Id| {
         let model = h.state_mut().view_model();
-        bimcraft_core::graphics::Look::of(&model, level).shows(walls[0])
+        tracer_core::graphics::Look::of(&model, level).shows(walls[0])
     };
     for level in [100_000, 100_001] {
         h.state_mut().open_sheet(Sheet::Plan(level));
@@ -5836,7 +5836,7 @@ fn the_3d_view_draws_what_it_hides_for_now_and_the_project_again_after_a_reset()
     press(&mut h, "Default 3D View");
     assert_eq!(h.state().sheet, Sheet::View3D);
     // The model the 3D view last drew: the project's own, until something is hidden for now.
-    let project = |h: &Harness<BimApp>| h.state().orbit.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, &h.state().session.model));
+    let project = |h: &Harness<TracerApp>| h.state().orbit.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, &h.state().session.model));
     assert!(project(&h));
     h.state_mut().selection = vec![ids(&h, "wall")[0]];
     shortcut(&mut h, "HH");
@@ -5858,7 +5858,7 @@ fn reveal_hidden_elements_shows_what_the_view_hides_for_good_and_apply_makes_a_h
     assert!(plan_shows(&mut h, walls[0]), "revealed");
     let model = h.state_mut().view_model();
     let magenta =
-        bimcraft_core::graphics::graphics_of(&model, 100000).and_then(|g| g.elements.get(&gid(&h, walls[0]))).cloned().unwrap_or_default();
+        tracer_core::graphics::graphics_of(&model, 100000).and_then(|g| g.elements.get(&gid(&h, walls[0]))).cloned().unwrap_or_default();
     assert_eq!((magenta.projection.color, magenta.cut.color), (Some([255, 0, 255]), Some([255, 0, 255])), "drawn in magenta, cut or seen");
     assert!(
         !plan_graphics(&h, 100000).elements.is_empty() && plan_graphics(&h, 100000).elements[&gid(&h, walls[0])].hidden,
@@ -5873,10 +5873,8 @@ fn reveal_hidden_elements_shows_what_the_view_hides_for_good_and_apply_makes_a_h
     shortcut(&mut h, "RH");
     let model = h.state_mut().view_model();
     let colours = |id: &Id| {
-        let o = bimcraft_core::graphics::graphics_of(&model, 100000)
-            .and_then(|g| g.elements.get(&model.guid(*id)))
-            .cloned()
-            .unwrap_or_default();
+        let o =
+            tracer_core::graphics::graphics_of(&model, 100000).and_then(|g| g.elements.get(&model.guid(*id))).cloned().unwrap_or_default();
         (o.projection.color, o.cut.color)
     };
     assert!(walls.iter().all(|w| plan_shows(&mut h, *w) && colours(w) == (Some([255, 0, 255]), Some([255, 0, 255]))));
@@ -6028,22 +6026,22 @@ fn filters_are_made_in_their_dialog_and_applied_by_a_view() {
 }
 
 /// Whether the widget of `role` named `label` is greyed out.
-fn is_disabled(h: &Harness<BimApp>, role: Role, label: &str) -> bool {
+fn is_disabled(h: &Harness<TracerApp>, role: Role, label: &str) -> bool {
     use egui_kittest::kittest::NodeT;
     h.get_by_role_and_label(role, label).accesskit_node().is_disabled()
 }
 
 #[test]
 fn a_templates_controls_are_ticked_and_unticked_one_at_a_time() {
-    use bimcraft_core::graphics::Group;
+    use tracer_core::graphics::Group;
     let mut h = app(BOX);
     h.state_mut().session.execute("template", &json!({"name": "T", "from": 100000, "controls": ["categories"]})).unwrap();
     shortcut(&mut h, "VT");
     press(&mut h, "T");
-    let controls = |h: &Harness<BimApp>| h.state().session.model.view_templates["T"].controls.iter().copied().collect::<Vec<_>>();
+    let controls = |h: &Harness<TracerApp>| h.state().session.model.view_templates["T"].controls.iter().copied().collect::<Vec<_>>();
     assert_eq!(controls(&h), [Group::Categories]);
     // Each is ticked on its own, the others staying as they were; Apply (the dialog's, over the palette's) sends them.
-    let apply = |h: &mut Harness<BimApp>| {
+    let apply = |h: &mut Harness<TracerApp>| {
         h.get_all_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Apply")).last().unwrap().click();
         h.run();
     };
@@ -6072,7 +6070,7 @@ fn the_3d_view_leaves_out_what_its_graphics_hide() {
     pick(&mut h, Role::CheckBox, "Walls");
     press(&mut h, "OK");
     let id = h.state().session.model.default_3d().unwrap();
-    assert!(bimcraft_core::graphics::graphics_of(&h.state().session.model, id).unwrap().hides("wall"));
+    assert!(tracer_core::graphics::graphics_of(&h.state().session.model, id).unwrap().hides("wall"));
     click_at(&mut h, at);
     assert!(h.state().selection.is_empty(), "no wall to pick");
 }
@@ -6101,12 +6099,12 @@ fn sheets_and_schedules_have_no_graphics_to_override() {
 }
 
 /// The value of parameter `key` that element `id` holds, if it holds one.
-fn param(h: &Harness<BimApp>, id: Id, key: &str) -> Option<Value> {
+fn param(h: &Harness<TracerApp>, id: Id, key: &str) -> Option<Value> {
     h.state().session.model.elements.get(id).and_then(Element::params).and_then(|p| p.get(key)).cloned()
 }
 
 /// A wall drawn with the Wall tool from `a` to `b`, the tool left again: its id.
-fn draw_wall(h: &mut Harness<BimApp>, a: P2, b: P2) -> Id {
+fn draw_wall(h: &mut Harness<TracerApp>, a: P2, b: P2) -> Id {
     tool(h, "Wall");
     click(h, a);
     click(h, b);
@@ -6116,7 +6114,7 @@ fn draw_wall(h: &mut Harness<BimApp>, a: P2, b: P2) -> Id {
 }
 
 /// A drop-down opened the way a screen reader does, for the ones lying below the palette's fold.
-fn open_combo(h: &mut Harness<BimApp>, label: &str) {
+fn open_combo(h: &mut Harness<TracerApp>, label: &str) {
     h.get_by_role_and_label(Role::ComboBox, label).click_accesskit();
     h.run();
 }
@@ -6200,7 +6198,7 @@ fn a_tool_with_choices_of_its_own_opens_them_from_a_panels_list() {
     h.run();
     from_list(&mut h, "Settings", "Project Units");
     press(&mut h, "Feet and inches");
-    assert_eq!(h.state().session.model.units, bimcraft_core::units::Units::FeetInches);
+    assert_eq!(h.state().session.model.units, tracer_core::units::Units::FeetInches);
     assert!(!egui::Popup::is_any_open(&h.ctx), "the list and its choices close with it");
 }
 
@@ -6208,7 +6206,7 @@ fn a_tool_with_choices_of_its_own_opens_them_from_a_panels_list() {
 /// (#367), and picking it puts the project in it.
 #[test]
 fn project_language_lists_every_project_language_and_picks_vietnamese() {
-    use bimcraft_core::language::Language;
+    use tracer_core::language::Language;
     let mut h = app(BOX);
     h.state_mut().tab = Tab::Manage;
     h.run();
@@ -6239,15 +6237,16 @@ fn the_units_shortcut_gets_to_the_choices_in_the_smallest_window_too() {
     let row = h.get_by_label("Project Units").rect().center();
     click_at(&mut h, row);
     press(&mut h, "Feet and inches");
-    assert_eq!(h.state().session.model.units, bimcraft_core::units::Units::FeetInches);
+    assert_eq!(h.state().session.model.units, tracer_core::units::Units::FeetInches);
 }
 
 #[test]
 fn a_panels_name_lists_its_tools() {
     let mut h = app(BOX);
     press(&mut h, "Build ▾");
-    let lowest =
-        |h: &Harness<BimApp>, name: &str| h.get_all_by_label(name).map(|n| n.rect().center()).max_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
+    let lowest = |h: &Harness<TracerApp>, name: &str| {
+        h.get_all_by_label(name).map(|n| n.rect().center()).max_by(|a, b| a.y.total_cmp(&b.y)).unwrap()
+    };
     // The list under the name, with the ribbon's own button above it.
     assert_eq!(h.get_all_by_label("Wall").count(), 2);
     let row = lowest(&h, "Wall");
@@ -6279,7 +6278,7 @@ fn the_phasing_dialog_adds_renames_and_combines_phases() {
     use egui_kittest::kittest::NodeT;
     let mut h = app(BOX);
     let walls = ids(&h, "wall");
-    let phases = |h: &Harness<BimApp>| h.state().session.model.phases.clone();
+    let phases = |h: &Harness<TracerApp>| h.state().session.model.phases.clone();
     shortcut(&mut h, "PH");
     // After the one picked.
     pick(&mut h, Role::Button, "Existing");
@@ -6316,9 +6315,9 @@ fn the_phasing_dialog_adds_renames_and_combines_phases() {
 
 #[test]
 fn phase_filters_are_made_and_set_status_by_status_in_the_phasing_dialog() {
-    use bimcraft_core::phasing::{Presentation, Status};
+    use tracer_core::phasing::{Presentation, Status};
     let mut h = app(BOX);
-    let filter = |h: &Harness<BimApp>, name: &str| h.state().session.model.phase_filters.get(name).cloned();
+    let filter = |h: &Harness<TracerApp>, name: &str| h.state().session.model.phase_filters.get(name).cloned();
     shortcut(&mut h, "PH");
     press(&mut h, "Phase Filters");
     type_into(&mut h, "New filter:", "Survey Only");
@@ -6347,10 +6346,10 @@ fn phase_filters_are_made_and_set_status_by_status_in_the_phasing_dialog() {
 
 #[test]
 fn a_statuss_graphic_overrides_are_applied_as_one_command() {
-    use bimcraft_core::phasing::Status;
     use egui_kittest::kittest::NodeT;
+    use tracer_core::phasing::Status;
     let mut h = app(BOX);
-    let over = |h: &Harness<BimApp>, s: Status| h.state().session.model.phase_overrides.get(&s).cloned().unwrap_or_default();
+    let over = |h: &Harness<TracerApp>, s: Status| h.state().session.model.phase_overrides.get(&s).cloned().unwrap_or_default();
     let steps = h.state().session.history().len();
     shortcut(&mut h, "PH");
     press(&mut h, "Graphic Overrides");
@@ -6360,13 +6359,13 @@ fn a_statuss_graphic_overrides_are_applied_as_one_command() {
     assert_eq!(over(&h, Status::Demolished).cut.weight, None);
     press(&mut h, "Apply Overrides");
     assert_eq!(over(&h, Status::Demolished).cut.weight, Some(Pen(10)));
-    assert_eq!(over(&h, Status::Demolished).cut.dash, Some(bimcraft_core::graphics::Dash::Dashed), "the rest stays as it was");
+    assert_eq!(over(&h, Status::Demolished).cut.dash, Some(tracer_core::graphics::Dash::Dashed), "the rest stays as it was");
     assert_eq!(h.state().session.history().len(), steps + 1, "one command");
     // Unticked again, the patch takes that one away and leaves the rest.
     pick(&mut h, Role::CheckBox, "Cut: Line weight");
     press(&mut h, "Apply Overrides");
     assert_eq!(over(&h, Status::Demolished).cut.weight, None);
-    assert_eq!(over(&h, Status::Demolished).cut.dash, Some(bimcraft_core::graphics::Dash::Dashed));
+    assert_eq!(over(&h, Status::Demolished).cut.dash, Some(tracer_core::graphics::Dash::Dashed));
     // A phase filter hides what it doesn't display; overrides draw, so no transparency to set.
     assert!(h.query_by_label("Transparency").is_none());
     // Another status, edited and dropped by moving on.
@@ -6382,7 +6381,7 @@ fn a_statuss_graphic_overrides_are_applied_as_one_command() {
 #[test]
 fn the_active_design_option_in_the_status_bar_is_what_new_walls_are_made_in() {
     let mut h = app(&format!("{BOX}\n{MASSING}"));
-    let option = |h: &Harness<BimApp>, id: Id| param(h, id, "Design Option");
+    let option = |h: &Harness<TracerApp>, id: Id| param(h, id, "Design Option");
     // The main model first: a wall made there is in no option.
     let main = draw_wall(&mut h, P2(2000.0, 1500.0), P2(6000.0, 1500.0));
     assert!(!ids(&h, "wall")[..4].contains(&main), "a new wall");
@@ -6394,7 +6393,7 @@ fn the_active_design_option_in_the_status_bar_is_what_new_walls_are_made_in() {
     assert_eq!(plan_graphics(&h, 100000).options["Massing"], "Low");
     let low = draw_wall(&mut h, P2(2000.0, 3000.0), P2(6000.0, 3000.0));
     assert_eq!(option(&h, low), Some(json!("Massing: Low")));
-    let look = bimcraft_core::graphics::Look::of(&h.state().session.model, 1);
+    let look = tracer_core::graphics::Look::of(&h.state().session.model, 1);
     assert!(look.shows(low) && look.shows(main), "what was made in it is in the view");
     // Back to the main model: what is made now is in none.
     pick(&mut h, Role::ComboBox, "Active design option:");
@@ -6408,7 +6407,7 @@ fn the_active_design_option_in_the_status_bar_is_what_new_walls_are_made_in() {
 #[test]
 fn what_is_drawn_in_a_view_with_a_phase_of_its_own_is_made_in_that_phase() {
     let mut h = app(BOX);
-    let made = |h: &Harness<BimApp>, id: Id| param(h, id, "Phase Created");
+    let made = |h: &Harness<TracerApp>, id: Id| param(h, id, "Phase Created");
     // A view with neither a phase nor a phase filter makes nothing phased: the first phase, no value.
     let plain = draw_wall(&mut h, P2(2000.0, 1500.0), P2(6000.0, 1500.0));
     assert_eq!(made(&h, plain), None);
@@ -6439,7 +6438,7 @@ fn an_elements_phases_and_design_option_are_set_in_properties() {
     use egui_kittest::kittest::NodeT;
     let mut h = app(&format!("{BOX}\n{MASSING}"));
     let wall = ids(&h, "wall")[0];
-    let shown = |h: &Harness<BimApp>, label: &str| h.get_by_role_and_label(Role::ComboBox, label).accesskit_node().value();
+    let shown = |h: &Harness<TracerApp>, label: &str| h.get_by_role_and_label(Role::ComboBox, label).accesskit_node().value();
     click(&mut h, P2(4000.0, 0.0));
     assert_eq!(h.state().selection, [wall]);
     assert_eq!(shown(&h, "Phase Created").as_deref(), Some("Existing"), "no value is the first phase");
@@ -6478,7 +6477,7 @@ fn an_elements_phases_and_design_option_are_set_in_properties() {
 fn the_design_options_dialog_makes_sets_and_options_and_edits_one() {
     let mut h = app(BOX);
     let walls = ids(&h, "wall");
-    let set = |h: &Harness<BimApp>| h.state().session.model.option_sets.get("Massing").cloned();
+    let set = |h: &Harness<TracerApp>| h.state().session.model.option_sets.get("Massing").cloned();
     shortcut(&mut h, "DO");
     type_into(&mut h, "Name:", "Massing");
     press(&mut h, "New Set");
@@ -6592,18 +6591,18 @@ fn a_view_that_does_not_show_the_active_option_says_so_and_picking_it_again_show
 }
 
 /// The value of `Phase Demolished` that element `id` holds of its own.
-fn demolished(h: &Harness<BimApp>, id: Id) -> Option<Value> {
+fn demolished(h: &Harness<TracerApp>, id: Id) -> Option<Value> {
     param(h, id, "Phase Demolished")
 }
 
 #[test]
 fn demolish_takes_what_is_clicked_down_in_the_views_phase_and_a_second_click_takes_it_back() {
-    use bimcraft_core::phasing::{self, Status};
+    use tracer_core::phasing::{self, Status};
     let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}\nphase {{\"name\": \"Demolition\", \"before\": \"New Construction\"}}"));
     let wall = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(0.0, 0.0)));
     let east = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(8000.0, 0.0)));
     let door = find(&h, |e| matches!(e, Element::Door(_)));
-    let steps = |h: &Harness<BimApp>| h.state().session.history().len();
+    let steps = |h: &Harness<TracerApp>| h.state().session.history().len();
     // The Modify tab has the tool, in a panel of its own.
     topmost(&mut h, "Modify");
     press(&mut h, "Demolish");
@@ -6767,14 +6766,14 @@ fn pt_picks_the_paint_tool_in_3d_from_any_view_and_ks_lists_it() {
 
 #[test]
 fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites_for_other_projects() {
-    let file = std::env::temp_dir().join(format!("bimcraft-ui-favorites-{}.json", std::process::id()));
+    let file = std::env::temp_dir().join(format!("tracer-ui-favorites-{}.json", std::process::id()));
     let _ = std::fs::remove_file(&file);
     let mut h = app(BOX);
     h.state_mut().favorites_path = Some(file.clone());
     press(&mut h, "Manage");
     press(&mut h, "Materials");
     // Brick comes first, with its pattern; give it a tile's, of its own size and turned.
-    let texture = |h: &Harness<BimApp>| h.state().session.model.materials["Brick"].texture.clone();
+    let texture = |h: &Harness<TracerApp>| h.state().session.model.materials["Brick"].texture.clone();
     assert_eq!(texture(&h).map(|t| t.kind.name()), Some("brick"));
     pick(&mut h, Role::ComboBox, "Texture");
     press(&mut h, "Tile");
@@ -6791,7 +6790,7 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     assert!(h.state().status.error && texture(&h) == Some(t));
     // Kept in the Favorites, once, whatever it is now.
     pick(&mut h, Role::CheckBox, "Favorite Brick");
-    let kept = bimcraft_core::favorites::Favorites::read(&file).unwrap();
+    let kept = tracer_core::favorites::Favorites::read(&file).unwrap();
     assert_eq!(kept.materials["Brick"].material.texture.as_ref().map(|t| t.angle), Some(45.0));
     // And, from the Favorites window, into the project again, under another name, since it has that one.
     press(&mut h, "Close");
@@ -6799,7 +6798,7 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     press(&mut h, "Add to Project");
     assert_eq!(h.state().session.model.materials["Brick 2"].texture.as_ref().map(|t| t.angle), Some(45.0));
     press(&mut h, "Remove");
-    assert!(bimcraft_core::favorites::Favorites::read(&file).unwrap().materials.is_empty());
+    assert!(tracer_core::favorites::Favorites::read(&file).unwrap().materials.is_empty());
     let _ = std::fs::remove_file(file);
 }
 
@@ -6823,7 +6822,7 @@ fn the_family_editor_edits_a_family_says_what_wont_build_and_starts_a_new_one_of
     press(&mut h, "Load into Project");
     // The project has the table otherwise: its values too, as they were typed.
     press(&mut h, "Overwrite the existing version and its parameter values");
-    let thickness = |h: &Harness<BimApp>| h.state().session.model.families["Table"].types["1200 x 800"]["Thickness"].clone();
+    let thickness = |h: &Harness<TracerApp>| h.state().session.model.families["Table"].types["1200 x 800"]["Thickness"].clone();
     assert_eq!(thickness(&h), json!(55.0));
     // A formula naming what isn't there is refused, said in the window; the project's family is as it was.
     press(&mut h, "Family Types");
@@ -6842,7 +6841,7 @@ fn the_family_editor_edits_a_family_says_what_wont_build_and_starts_a_new_one_of
     type_into(&mut h, "Family name", "Cupboard Door");
     press(&mut h, "Load into Project and Close");
     let f = &h.state().session.model.families["Cupboard Door"];
-    assert_eq!(f.category, bimcraft_core::family::Category::Door);
+    assert_eq!(f.category, tracer_core::family::Category::Door);
     assert!(f.parameters.iter().any(|p| p.name == "Width") && !f.forms.is_empty());
 }
 
@@ -6902,7 +6901,7 @@ fn the_door_tool_places_the_projects_single_door_of_a_family_and_the_type_select
 // ---------- updates ----------
 
 /// A tool or button from the Massing tab.
-fn massing(h: &mut Harness<BimApp>, label: &str) {
+fn massing(h: &mut Harness<TracerApp>, label: &str) {
     press(h, "Massing");
     press(h, label);
 }
@@ -7126,7 +7125,7 @@ fn update_to_face_makes_what_was_made_by_face_follow_the_selected_mass_again() {
     let floor = *ids(&h, "floor").last().unwrap();
     // The mass grows; nothing follows it until Update to Face.
     h.state_mut().session.execute("modify", &json!({"id": mass[0], "boundary": [[0, 0], [5000, 0], [5000, 3000], [0, 3000]]})).unwrap();
-    let area_of = |h: &mut Harness<BimApp>| {
+    let area_of = |h: &mut Harness<TracerApp>| {
         h.state_mut().session.execute("elements", &json!({"category": "floor"})).unwrap()["elements"]
             .as_array()
             .and_then(|a| a.iter().find(|e| e["id"] == floor).and_then(|e| e["area_m2"].as_f64()))
@@ -7146,8 +7145,8 @@ fn update_to_face_makes_what_was_made_by_face_follow_the_selected_mass_again() {
 #[test]
 fn show_mass_hides_and_shows_the_masses_in_the_view_on_screen() {
     let mut h = app(&format!("{BOX}\nmass {{\"boundary\": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], \"height\": 3000}}"));
-    let hidden = |h: &Harness<BimApp>, view| {
-        bimcraft_core::graphics::graphics_of(&h.state().session.model, view)
+    let hidden = |h: &Harness<TracerApp>, view| {
+        tracer_core::graphics::graphics_of(&h.state().session.model, view)
             .is_some_and(|g| g.categories.get("mass").is_some_and(|o| o.hidden))
     };
     assert!(!hidden(&h, 100_000));
@@ -7180,8 +7179,8 @@ mod updates {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use bimcraft_update::testing::{Fake, Scratch, release_json};
-    use bimcraft_update::{Handover, LATEST_URL, State, Target, Updater, Version};
+    use tracer_update::testing::{Fake, Scratch, release_json};
+    use tracer_update::{Handover, LATEST_URL, State, Target, Updater, Version};
 
     use super::*;
 
@@ -7191,7 +7190,7 @@ mod updates {
     type Handed = Arc<Mutex<Vec<(PathBuf, Option<PathBuf>)>>>;
 
     struct Rig {
-        h: Harness<'static, BimApp>,
+        h: Harness<'static, TracerApp>,
         net: Arc<Fake>,
         dir: Scratch,
         handed: Handed,
@@ -7205,7 +7204,7 @@ mod updates {
         let mut h = app(BOX);
         let dir = Scratch::new("ui-updates");
         let installer_url =
-            format!("https://github.com/IPedrax/BIMCraft/releases/download/{tag}/bimcraft-{}-windows-x64.msi", tag.trim_start_matches('v'));
+            format!("https://github.com/IPedrax/BIMCraft/releases/download/{tag}/tracer-{}-windows-x64.msi", tag.trim_start_matches('v'));
         let net = Arc::new(Fake::default().answer(LATEST_URL, release_json(tag, Some(INSTALLER))).answer(&installer_url, INSTALLER));
         let handed: Handed = Arc::default();
         let (log, failing) = (Arc::clone(&handed), Arc::new(AtomicBool::new(false)));
@@ -7240,7 +7239,7 @@ mod updates {
         }
     }
 
-    const OFFER: &str = "BIMCraft 0.5.0 is available. You have 0.4.0.";
+    const OFFER: &str = "Tracer BIM 0.5.0 is available. You have 0.4.0.";
 
     #[test]
     fn a_window_without_an_updater_shows_none_of_it() {
@@ -7286,7 +7285,7 @@ mod updates {
         let mut r = rig("v0.5.0", true);
         r.start();
         press(&mut r.h, "Update now");
-        assert!(r.h.query_by_label("BIMCraft 0.5.0 is ready. It will close, update and start again.").is_some());
+        assert!(r.h.query_by_label("Tracer BIM 0.5.0 is ready. It will close, update and start again.").is_some());
         assert!(r.h.query_by_label("Update now").is_none() && r.handed.lock().unwrap().is_empty(), "nothing is installed yet");
         assert!(!r.h.state().closing);
         press(&mut r.h, "Restart and install");
@@ -7301,7 +7300,7 @@ mod updates {
     #[test]
     fn restart_keeps_the_project_open_and_asks_about_unsaved_changes_first() {
         let mut r = rig("v0.5.0", true);
-        let project = r.dir.0.join("house.bimcraft");
+        let project = r.dir.0.join("house.tracer-old");
         assert!(r.h.state_mut().save_to(&project));
         r.h.state_mut().session.execute("wall", &json!({"points": [[0, 0], [4000, 0]]})).unwrap();
         assert!(r.h.state().dirty());
@@ -7319,7 +7318,7 @@ mod updates {
         click_at(&mut r.h, save.unwrap());
         assert!(!r.h.state().dirty(), "saved");
         let handed = r.handed.lock().unwrap().clone();
-        assert_eq!(handed[0].1.as_deref(), Some(project.as_path()), "the project is opened again when BIMCraft starts");
+        assert_eq!(handed[0].1.as_deref(), Some(project.as_path()), "the project is opened again when Tracer BIM starts");
         assert!(r.h.state().closing);
     }
 
@@ -7333,14 +7332,14 @@ mod updates {
         let status = r.h.state().status.clone();
         assert!(status.error && status.text == "Couldn't install the update: no room", "{status:?}");
         assert!(!r.h.state().closing, "the window stays, with the project in it");
-        assert!(r.h.query_by_label("Restart and install").is_some() && r.h.query_by_label("Installing BIMCraft 0.5.0…").is_none());
+        assert!(r.h.query_by_label("Restart and install").is_some() && r.h.query_by_label("Installing Tracer BIM 0.5.0…").is_none());
         r.failing.store(false, Ordering::SeqCst);
         press(&mut r.h, "Restart and install");
         assert!(r.h.state().closing && r.handed.lock().unwrap().len() == 2, "the second try went through");
     }
 
     /// Frames a few milliseconds apart until `done`: for an updater on threads of its own, as in the app.
-    fn wait(h: &mut Harness<'static, BimApp>, done: impl Fn(&BimApp) -> bool) {
+    fn wait(h: &mut Harness<'static, TracerApp>, done: impl Fn(&TracerApp) -> bool) {
         for _ in 0..2000 {
             h.step();
             if done(h.state()) {
@@ -7368,7 +7367,7 @@ mod updates {
         // A project that is saved, with a wall in its history that Ctrl+Z could take out: nothing is asked when the install starts.
         let bare = app(BOX).state().view_rect;
         r.h.state_mut().session.execute("wall", &json!({"points": [[0, 0], [0, 9000]]})).unwrap();
-        assert!(r.h.state_mut().save_to(&r.dir.0.join("house.bimcraft")));
+        assert!(r.h.state_mut().save_to(&r.dir.0.join("house.tracer-old")));
         r.updater().check_at_startup();
         wait(&mut r.h, |app| app.has_update_banner());
         r.h.get_by_label("Update now").click();
@@ -7378,7 +7377,7 @@ mod updates {
         r.h.step();
         r.h.step();
         assert!(r.h.state().installing());
-        assert!(r.h.query_by_label("Installing BIMCraft 0.5.0…").is_some(), "the box says what is going on");
+        assert!(r.h.query_by_label("Installing Tracer BIM 0.5.0…").is_some(), "the box says what is going on");
         assert!(r.h.query_by_label("Restart and install").is_none(), "and the banner gives way to it");
         assert_eq!(r.h.state().view_rect, bare, "leaving no empty strip of it over the views");
         // Nothing can start or change under it: a new project, an undo, the system asking to quit or to open a file, or the window's
@@ -7422,7 +7421,7 @@ mod updates {
         assert!(r.h.query_by_label(OFFER).is_some());
         assert!(r.h.query_by_label("Update now").is_none(), "no promise it can't keep");
         // What the frame of the click asked the system to open.
-        let opened = |h: &Harness<BimApp>| -> Vec<String> {
+        let opened = |h: &Harness<TracerApp>| -> Vec<String> {
             let commands = &h.output().platform_output.commands;
             commands.iter().filter_map(|c| if let egui::OutputCommand::OpenUrl(u) = c { Some(u.url.clone()) } else { None }).collect()
         };
@@ -7465,7 +7464,7 @@ mod updates {
     fn the_file_menu_checks_by_hand_and_switches_the_startup_check() {
         let mut r = rig("v0.4.0", true);
         r.menu("Check for Updates Now");
-        assert_eq!(r.h.state().status.text, "BIMCraft 0.4.0 is up to date.");
+        assert_eq!(r.h.state().status.text, "Tracer BIM 0.4.0 is up to date.");
         assert!(!r.h.state().status.error);
         assert!(r.h.query_by_label(OFFER).is_none());
         // Off, and it stays off for the next run.
@@ -7476,7 +7475,7 @@ mod updates {
         let net = Arc::clone(&r.net);
         r.updater().check_at_startup();
         assert_eq!(net.asked().len(), 1, "no check at startup once it's off");
-        let settings = bimcraft_update::prefs::Prefs::load(&r.dir.0.join("update.json"));
+        let settings = tracer_update::prefs::Prefs::load(&r.dir.0.join("update.json"));
         assert!(!settings.check, "kept in the settings file");
     }
 
@@ -7496,7 +7495,7 @@ mod updates {
     #[test]
     fn a_download_that_fails_its_check_says_why_and_the_offer_stays() {
         let mut r = rig("v0.5.0", true);
-        let url = "https://github.com/IPedrax/BIMCraft/releases/download/v0.5.0/bimcraft-0.5.0-windows-x64.msi";
+        let url = "https://github.com/IPedrax/BIMCraft/releases/download/v0.5.0/tracer-0.5.0-windows-x64.msi";
         let net = Arc::new(Fake::default().answer(LATEST_URL, release_json("v0.5.0", Some(INSTALLER))).answer(url, "another file"));
         let updater =
             Updater::new(net, Version::new(0, 4, 0), None, || {}).inline().target(Some(Target::Windows)).in_folder(r.dir.0.clone());
@@ -7522,18 +7521,18 @@ mod updates {
         let cases = [
             (
                 Lang::Portuguese,
-                "O BIMCraft 0.5.0 está disponível. Você tem a versão 0.4.0.",
+                "O Tracer BIM 0.5.0 está disponível. Você tem a versão 0.4.0.",
                 ["Atualizar agora", "Depois", "Ignorar esta versão", "O que há de novo"],
                 ["Verificar atualizações ao iniciar", "Verificar atualizações agora"],
-                "O BIMCraft 0.5.0 está pronto. Ele vai fechar, atualizar e abrir de novo.",
+                "O Tracer BIM 0.5.0 está pronto. Ele vai fechar, atualizar e abrir de novo.",
                 "Reiniciar e instalar",
             ),
             (
                 Lang::Spanish,
-                "BIMCraft 0.5.0 está disponible. Tienes la versión 0.4.0.",
+                "Tracer BIM 0.5.0 está disponible. Tienes la versión 0.4.0.",
                 ["Actualizar ahora", "Más tarde", "Omitir esta versión", "Novedades"],
                 ["Buscar actualizaciones al iniciar", "Buscar actualizaciones ahora"],
-                "BIMCraft 0.5.0 está listo. Se cerrará, se actualizará y se abrirá de nuevo.",
+                "Tracer BIM 0.5.0 está listo. Se cerrará, se actualizará y se abrirá de nuevo.",
                 "Reiniciar e instalar",
             ),
         ];
@@ -7555,26 +7554,26 @@ mod updates {
         }
         // Every word the updater's windows use is in the table in both languages, however it got there.
         let words = [
-            "BIMCraft {} is available. You have {}.",
+            "Tracer BIM {} is available. You have {}.",
             "Update now",
             "Download",
             "Later",
             "Skip this version",
             "What's new",
-            "Downloading BIMCraft {}…",
-            "BIMCraft {} is ready. It will close, update and start again.",
+            "Downloading Tracer BIM {}…",
+            "Tracer BIM {} is ready. It will close, update and start again.",
             "Restart and install",
             "Check for updates at startup",
             "Check for Updates Now",
-            "BIMCraft {} is up to date.",
+            "Tracer BIM {} is up to date.",
             "Couldn't check for updates: {}",
             "Couldn't download the update: {}",
             "Couldn't install the update: {}",
-            "Installing BIMCraft {}…",
+            "Installing Tracer BIM {}…",
             "Couldn't save the setting: {}",
-            "Downloads and checks the update; BIMCraft then closes, updates and starts again.",
+            "Downloads and checks the update; Tracer BIM then closes, updates and starts again.",
             "Opens the release page on GitHub. This copy can't update itself.",
-            "Asks to save first if there are unsaved changes, then closes BIMCraft, installs the update and starts it again.",
+            "Asks to save first if there are unsaved changes, then closes Tracer BIM, installs the update and starts it again.",
         ];
         for language in [Lang::Portuguese, Lang::Spanish] {
             for word in words {
@@ -7585,7 +7584,7 @@ mod updates {
 }
 
 /// A right click at a point on screen.
-fn right_click_at(h: &mut Harness<BimApp>, pos: Pos2) {
+fn right_click_at(h: &mut Harness<TracerApp>, pos: Pos2) {
     h.hover_at(pos);
     h.run();
     for pressed in [true, false] {
@@ -7596,15 +7595,15 @@ fn right_click_at(h: &mut Harness<BimApp>, pos: Pos2) {
 
 /// Which of `labels` a right click at `pos` offers: those the menu it opens adds to the window
 /// (the navigation bar's Zoom to Fit is there anyway).
-fn offered(h: &mut Harness<BimApp>, pos: Pos2, labels: &[&'static str]) -> Vec<&'static str> {
-    let count = |h: &Harness<BimApp>, l: &str| h.query_all_by(|n| n.label().is_some_and(|x| x.starts_with(l))).count();
+fn offered(h: &mut Harness<TracerApp>, pos: Pos2, labels: &[&'static str]) -> Vec<&'static str> {
+    let count = |h: &Harness<TracerApp>, l: &str| h.query_all_by(|n| n.label().is_some_and(|x| x.starts_with(l))).count();
     let before: Vec<usize> = labels.iter().map(|l| count(h, l)).collect();
     right_click_at(h, pos);
     labels.iter().zip(before).filter(|(l, n)| count(h, l) > *n).map(|(l, _)| *l).collect()
 }
 
 /// The open menu's item `label` (its shortcut beside it): the one drawn last, over the view.
-fn choose_item(h: &mut Harness<BimApp>, label: &str) {
+fn choose_item(h: &mut Harness<TracerApp>, label: &str) {
     h.get_all_by(|n| n.label().is_some_and(|x| x.starts_with(label))).last().unwrap().click();
     h.run();
 }
@@ -7648,7 +7647,7 @@ fn a_family_instance_selected_offers_edit_family_on_the_right_click_as_revit_doe
     let mut h = app("");
     h.state_mut()
         .session
-        .execute("family", &json!({"name":"Adaptive panel","types":{"A":{}},"adaptive":bimcraft_core::adaptive::four_point_panel()}))
+        .execute("family", &json!({"name":"Adaptive panel","types":{"A":{}},"adaptive":tracer_core::adaptive::four_point_panel()}))
         .unwrap();
     let result = h.state_mut().session.execute("component", &json!({"family":"Adaptive panel","at":[0,0]})).unwrap();
     let id = serde_json::from_value(result["id"].clone()).unwrap();
@@ -7675,7 +7674,7 @@ fn a_family_instance_selected_offers_edit_family_on_the_right_click_as_revit_doe
 fn a_wall_or_a_run_selected_offers_to_refuse_or_take_up_its_joins() {
     let mut h = app(r#"strip_footing {"points": [[0, 0], [4000, 0]]}"#);
     let footing = ids(&h, "stripfooting")[0];
-    let joined = |h: &Harness<BimApp>| h.state().session.model.run_of(footing).unwrap().join;
+    let joined = |h: &Harness<TracerApp>| h.state().session.model.run_of(footing).unwrap().join;
     click(&mut h, P2(2000.0, 0.0));
     assert_eq!(h.state().selection, [footing]);
     let at = h.state().screen(P2(2000.0, 2000.0));
@@ -7789,7 +7788,7 @@ fn run_script_tries_a_script_then_runs_it_as_one_undo_step_and_never_touches_a_f
     assert_eq!(h.state().session.history().last().copied(), Some("Script"));
     // A line that would write a file is refused before anything runs, and the dialog says which.
     press(&mut h, "Run Script");
-    type_into(&mut h, field, "wall {\"points\": [[30000, 0], [34000, 0]]}\nsave {\"path\": \"/tmp/x.bimcraft\"}");
+    type_into(&mut h, field, "wall {\"points\": [[30000, 0], [34000, 0]]}\nsave {\"path\": \"/tmp/x.tracer-old\"}");
     press(&mut h, "Run");
     assert_eq!(ids(&h, "wall").len(), walls + 2);
     assert!(h.state().run_script.as_ref().is_some_and(|d| d.said().is_some_and(|(s, error)| error && s.contains("line 2"))));
@@ -7802,7 +7801,7 @@ fn select_by_id_finds_elements_by_id_guid_or_ifc_globalid_says_what_it_missed_an
     let mut h = app(&format!("{BOX}\nwall {{\"points\": [[20000, 20000], [23000, 20000]], \"level\": \"Level 2\"}}"));
     let walls = ids(&h, "wall");
     let (high, low) = (walls[4], walls[1]);
-    let ifc = bimcraft_core::ifc::compress(gid(&h, low).as_u128());
+    let ifc = tracer_core::ifc::compress(gid(&h, low).as_u128());
     // Manage grew with Room Area Computation and Technical Standards: the ribbon folds Inquiry away in a narrower window.
     h.set_size(vec2(1800.0, 900.0));
     press(&mut h, "Manage");
@@ -7829,7 +7828,7 @@ fn select_by_id_finds_elements_by_id_guid_or_ifc_globalid_says_what_it_missed_an
     assert_eq!(h.state().sheet, Sheet::Plan(100_001));
     assert!(!h.state().status.error);
     // A material's id is the library's, not an element to select: it says so, and the selection stays.
-    let brick = h.state().session.model.library.id(&bimcraft_core::library::Kind::Material, "Brick").unwrap();
+    let brick = h.state().session.model.library.id(&tracer_core::library::Kind::Material, "Brick").unwrap();
     press(&mut h, "Select by ID");
     type_into(&mut h, "IDs, GUIDs or IFC GlobalIds, as many as you like:", &brick.to_string());
     assert!(h.query_by_label("Finds 1 in the library, not elements.").is_some());
@@ -7858,7 +7857,7 @@ fn ids_of_selection_shows_each_ones_id_guid_and_ifc_globalid_and_copies_them() {
     h.run();
     from_list(&mut h, "Inquiry", "IDs of Selection");
     let (a, b) = (gid(&h, walls[0]), gid(&h, walls[2]));
-    for text in [walls[0].to_string(), a.to_string(), bimcraft_core::ifc::compress(b.as_u128()), "2 selected.".to_string()] {
+    for text in [walls[0].to_string(), a.to_string(), tracer_core::ifc::compress(b.as_u128()), "2 selected.".to_string()] {
         assert!(h.query_by_label(&text).is_some(), "{text}");
     }
     press(&mut h, "Copy GUIDs");
@@ -7883,12 +7882,12 @@ fn plan_cache_reuses_drawings_and_invalidates_geometry_view_and_ceiling() {
     let mut s = Session::new();
     s.script(BOX).unwrap();
     let level = s.model.levels()[0].0;
-    let view = bimcraft_core::render::plan(&s.model, level, 800, 600).view;
+    let view = tracer_core::render::plan(&s.model, level, 800, 600).view;
     let mut cache = crate::canvas::PlanCache::default();
     let first = cache.drawing(&s.model, level, view, false);
     let again = cache.drawing(&s.model, level, view, false);
     assert!(Arc::ptr_eq(&first, &again), "idle and pointer-only frames reuse geometry");
-    let zoom = cache.drawing(&s.model, level, bimcraft_core::render::View { scale: view.scale * 2.0, ..view }, false);
+    let zoom = cache.drawing(&s.model, level, tracer_core::render::View { scale: view.scale * 2.0, ..view }, false);
     assert!(!Arc::ptr_eq(&first, &zoom));
     let ceiling = cache.drawing(&s.model, level, view, true);
     assert!(!Arc::ptr_eq(&first, &ceiling));
@@ -7908,7 +7907,7 @@ fn plan_cache_reuses_drawings_and_invalidates_geometry_view_and_ceiling() {
 #[test]
 fn opening_a_file_with_fields_a_newer_version_added_says_they_are_left_out() {
     let dir = tempfile::tempdir().unwrap();
-    let project = dir.path().join("newer.bimcraft");
+    let project = dir.path().join("newer.tracer-old");
     let mut s = Session::new();
     s.execute("wall", &json!({"points": [[0, 0], [4000, 0]]})).unwrap();
     let mut v = serde_json::to_value(&*s.model).unwrap();
@@ -7920,7 +7919,7 @@ fn opening_a_file_with_fields_a_newer_version_added_says_they_are_left_out() {
     h.run();
     assert_eq!(walls(&h).len(), 1);
     let status = &h.state().status;
-    assert!(!status.error && status.text.contains("newer.bimcraft opened without 2 fields"), "{}", status.text);
+    assert!(!status.error && status.text.contains("newer.tracer-old opened without 2 fields"), "{}", status.text);
 }
 
 #[test]
@@ -7968,7 +7967,7 @@ fn a_view_tabs_close_button_is_part_of_its_tab() {
 /// and undo puts it back.
 #[test]
 fn room_area_computation_is_set_from_manage_and_undone() {
-    use bimcraft_core::model::RoomArea;
+    use tracer_core::model::RoomArea;
     let mut h = app(BOX);
     // Manage grew with Electrical Settings: the ribbon folds Room Area Computation away in a narrower window.
     h.set_size(vec2(1800.0, 900.0));
@@ -7989,10 +7988,10 @@ fn adaptive_family_editor_reopens_exact_failed_instance_and_keeps_valid_dependen
     let mut h = app("");
     h.state_mut()
         .session
-        .execute("family", &json!({"name":"Adaptive panel","types":{"A":{}},"adaptive":bimcraft_core::adaptive::four_point_panel()}))
+        .execute("family", &json!({"name":"Adaptive panel","types":{"A":{}},"adaptive":tracer_core::adaptive::four_point_panel()}))
         .unwrap();
-    let p = bimcraft_core::adaptive::Placement {
-        frames: [(2, bimcraft_core::adaptive::Frame::at([0., 0., 0.]))].into(),
+    let p = tracer_core::adaptive::Placement {
+        frames: [(2, tracer_core::adaptive::Frame::at([0., 0., 0.]))].into(),
         context: "Failed panel 7".into(),
         ..Default::default()
     };
@@ -8024,7 +8023,7 @@ fn adaptive_test_frames_place_where_they_are_even_on_a_raised_level() {
     h.state_mut().session.execute("modify", &json!({"id": level, "elevation": 1000})).unwrap();
     h.state_mut()
         .session
-        .execute("family", &json!({"name":"Adaptive panel","types":{"A":{}},"adaptive":bimcraft_core::adaptive::four_point_panel()}))
+        .execute("family", &json!({"name":"Adaptive panel","types":{"A":{}},"adaptive":tracer_core::adaptive::four_point_panel()}))
         .unwrap();
     h.set_size(vec2(1800., 1000.));
     h.state_mut().edit_family("Adaptive panel");
@@ -8036,17 +8035,17 @@ fn adaptive_test_frames_place_where_they_are_even_on_a_raised_level() {
     let c = placed.next().unwrap_or_else(|| panic!("an instance is placed: {problem:?}"));
     let f = &m.families["Adaptive panel"];
     let d = f.adaptive.as_ref().unwrap();
-    let low = |pieces: Vec<bimcraft_core::family::Piece>| {
+    let low = |pieces: Vec<tracer_core::family::Piece>| {
         pieces.iter().flat_map(|p| p.tris.iter().flatten()).map(|q| q[2]).fold(f64::INFINITY, f64::min)
     };
     let want = low(d.evaluate(&f.values("A", &Default::default()).unwrap(), &d.preview).pieces());
     assert!((low(m.component_pieces(c)) - want).abs() < 1e-6, "the test frames are the project's, whatever the level's elevation");
 }
 
-/// The View Range and Halftone/Underlay dialogs in the three looks, to look at: run with `BIMCRAFT_VIEW_RANGE_UI_DUMP` a folder.
+/// The View Range and Halftone/Underlay dialogs in the three looks, to look at: run with `TRACER_VIEW_RANGE_UI_DUMP` a folder.
 #[test]
 fn view_range_and_halftone_dialogs_in_three_looks() {
-    let Ok(folder) = std::env::var("BIMCRAFT_VIEW_RANGE_UI_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_VIEW_RANGE_UI_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
         let mut h = app(BOX);
@@ -8065,7 +8064,7 @@ fn view_range_and_halftone_dialogs_in_three_looks() {
 
 #[test]
 fn adaptive_editor_visual_preview_in_three_looks() {
-    let Ok(folder) = std::env::var("BIMCRAFT_ADAPTIVE_UI_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_ADAPTIVE_UI_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
         let mut h = app("");
@@ -8073,7 +8072,7 @@ fn adaptive_editor_visual_preview_in_three_looks() {
         h.state_mut().light_canvas = light_canvas;
         h.state_mut()
             .session
-            .execute("family", &json!({"name":"Adaptive panel","types":{"A":{}},"adaptive":bimcraft_core::adaptive::four_point_panel()}))
+            .execute("family", &json!({"name":"Adaptive panel","types":{"A":{}},"adaptive":tracer_core::adaptive::four_point_panel()}))
             .unwrap();
         h.set_size(vec2(1600., 1000.));
         h.state_mut().edit_family("Adaptive panel");

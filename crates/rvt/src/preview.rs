@@ -1,7 +1,7 @@
 // Portions of this file are ported from rvt-rs (https://github.com/DrunkOnJava/rvt-rs), Apache-2.0,
 // Copyright 2026 Griffin Long, at commit b6086d41b9758fd9b92f42f0a47b8345b9c58056: src/reader.rs (`preview_png`: the
 // stream `RevitPreview4.0` is a wrapper of about 300 bytes and then a PNG, found by its signature).
-// Changed: rewritten for BIMCraft; the PNG is walked chunk by chunk (each chunk's size capped and its CRC-32 checked) from
+// Changed: rewritten for Tracer BIM; the PNG is walked chunk by chunk (each chunk's size capped and its CRC-32 checked) from
 // IHDR to IEND, its dimensions are bounded, and what is returned ends at IEND.
 //! The preview image Revit saves in `RevitPreview4.0`: a wrapper of about 300 bytes, then a PNG.
 //!

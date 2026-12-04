@@ -1,11 +1,11 @@
 //! Automatic placement is exercised through the commands used by CLI and MCP clients.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::engine::Session;
-    use bimcraft_core::model::{Element, Id};
-    use bimcraft_core::render::{self, Drawing, Prim};
-    use bimcraft_core::sheet;
     use serde_json::json;
+    use tracer_core::engine::Session;
+    use tracer_core::model::{Element, Id};
+    use tracer_core::render::{self, Drawing, Prim};
+    use tracer_core::sheet;
 
     fn project(size: &str) -> Session {
         let mut s = Session::new();
@@ -72,7 +72,7 @@ mod tests {
         assert_inside(&d, b_bounds);
 
         let dir = tempfile::tempdir().unwrap();
-        let native = dir.path().join("placement.bimcraft");
+        let native = dir.path().join("placement.tracer-old");
         let png = dir.path().join("placement.png");
         s.execute("save", &json!({"path":native})).unwrap();
         s.execute("render", &json!({"view":"A101","path":png})).unwrap();
@@ -231,8 +231,8 @@ mod tests {
 
     /// A box of paper mm (left, bottom, right, top) as the sheet drawing's pixels (y down), as `output_bounds` gives them.
     fn px(d: &Drawing, [left, bottom, right, top]: [f64; 4]) -> [f32; 4] {
-        let (x0, y1) = d.view.px(bimcraft_core::geom::P2(left, bottom));
-        let (x1, y0) = d.view.px(bimcraft_core::geom::P2(right, top));
+        let (x0, y1) = d.view.px(tracer_core::geom::P2(left, bottom));
+        let (x1, y0) = d.view.px(tracer_core::geom::P2(right, top));
         [x0, y0, x1, y1]
     }
 

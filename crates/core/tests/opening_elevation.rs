@@ -1,10 +1,10 @@
 //! Requested-level opening placement, exercised through the shared CLI/MCP command entry point.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::engine::Session;
-    use bimcraft_core::model::{Element, Id};
-    use bimcraft_core::render::{self, View};
     use serde_json::json;
+    use tracer_core::engine::Session;
+    use tracer_core::model::{Element, Id};
+    use tracer_core::render::{self, View};
 
     const WALL: &str = r#"level {"name":"Upper","elevation":3400}
 wall {"points":[[0,0],[8000,0]],"level":"Level 1","height":7200}"#;
@@ -24,11 +24,11 @@ wall {"points":[[0,0],[8000,0]],"level":"Level 1","height":7200}"#;
         let view = View { angle: 0.0, scale: 0.1, cx: 4000.0, cy: 0.0, width: 1000, height: 400 };
         let drawing = render::draw(&s.model, upper, view);
         assert!(
-            drawing.pick_all(view.px(bimcraft_core::geom::P2(4000.0, 0.0)), 5.0).contains(&id),
+            drawing.pick_all(view.px(tracer_core::geom::P2(4000.0, 0.0)), 5.0).contains(&id),
             "window visible and pickable on upper plan"
         );
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("upper.bimcraft");
+        let path = dir.path().join("upper.tracer-old");
         s.execute("save", &json!({"path":path})).unwrap();
         let guid = s.model.guid(id);
         let mut reopened = Session::new();
@@ -82,7 +82,7 @@ wall {"points":[[0,0],[8000,0]],"base_offset":500,"height":7200}"#,
         let mut s = Session::new();
         s.script(WALL).unwrap();
         let params = json!({"at":[4000,0],"level":"Upper","family":"Fixed Window","type":"600 x 900"});
-        let Element::Window(preview) = bimcraft_core::opening_of(&s.model, &params, false).unwrap() else { panic!("not a window") };
+        let Element::Window(preview) = tracer_core::opening_of(&s.model, &params, false).unwrap() else { panic!("not a window") };
         assert_eq!(s.model.opening_frame(&preview).unwrap().2, 4500.0);
         let result = s.execute("window", &params).unwrap();
         assert_eq!(sill_z(&s, result["id"].as_u64().unwrap()), 4500.0);

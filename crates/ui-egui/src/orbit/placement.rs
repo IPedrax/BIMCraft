@@ -1,8 +1,8 @@
 //! Drag a window on its host, or a wall's selected location line over its base plane.
 use super::*;
-use bimcraft_core::engine::Session;
-use bimcraft_core::model::Element;
-use bimcraft_core::walls::{self, Axis};
+use tracer_core::engine::Session;
+use tracer_core::model::Element;
+use tracer_core::walls::{self, Axis};
 
 /// Project the opening rectangle in its host plane, including a pending drag displacement.
 fn window_ring(model: &Model, id: Id, by: P2, screen: impl Fn(P3) -> Pos2) -> Option<[Pos2; 4]> {

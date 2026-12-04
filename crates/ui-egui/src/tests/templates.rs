@@ -2,15 +2,15 @@
 //! Visibility/Graphics on a template, and the template a view follows picked from its Properties.
 
 use super::*;
-use bimcraft_core::graphics::{Detail, Group, ViewKind};
+use tracer_core::graphics::{Detail, Group, ViewKind};
 
 /// The last of the widgets of `role` named `label`: the dialog's, drawn over the Properties palette's of the same name.
-fn last<'h>(h: &'h Harness<BimApp>, role: Role, label: &'h str) -> egui_kittest::Node<'h> {
+fn last<'h>(h: &'h Harness<TracerApp>, role: Role, label: &'h str) -> egui_kittest::Node<'h> {
     h.get_all_by(move |n| n.role() == role && n.label().as_deref() == Some(label)).last().unwrap()
 }
 
 /// Pick `option` from the dialog's drop-down named `label`.
-fn choose_last(h: &mut Harness<BimApp>, label: &str, option: &str) {
+fn choose_last(h: &mut Harness<TracerApp>, label: &str, option: &str) {
     last(h, Role::ComboBox, label).click_accesskit();
     h.run();
     h.get_all_by(|n| n.label().as_deref() == Some(option)).last().unwrap().click_accesskit();
@@ -21,7 +21,7 @@ fn choose_last(h: &mut Harness<BimApp>, label: &str, option: &str) {
     }
 }
 
-fn template(h: &Harness<BimApp>, name: &str) -> bimcraft_core::graphics::ViewTemplate {
+fn template(h: &Harness<TracerApp>, name: &str) -> tracer_core::graphics::ViewTemplate {
     h.state().session.model.view_templates[name].clone()
 }
 
@@ -132,7 +132,7 @@ fn properties_view_template_is_a_button_that_picks_the_views_template_in_the_sam
     h.state_mut().session.execute("template", &json!({"name": "Plans", "from": 100000, "detail": "coarse"})).unwrap();
     topmost(&mut h, "Level 2");
     // As wide as the drop-downs above it, as Edit… is.
-    let width = |h: &Harness<BimApp>, role, label| h.get_by_role_and_label(role, label).rect().width();
+    let width = |h: &Harness<TracerApp>, role, label| h.get_by_role_and_label(role, label).rect().width();
     let combo = width(&h, Role::ComboBox, "View Scale");
     assert_eq!(width(&h, Role::Button, "View Template"), combo);
     assert_eq!(width(&h, Role::Button, "Edit Visibility/Graphics Overrides"), combo);

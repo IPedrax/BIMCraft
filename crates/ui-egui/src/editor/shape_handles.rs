@@ -12,12 +12,12 @@
 use super::handle_params::Target;
 use super::sketch::{edge_on, flat, looking, reader};
 use super::*;
-use bimcraft_core::family::forms::FormKind;
-use bimcraft_core::family::handles::{self as hs, Held, Refused};
-use bimcraft_core::family::sketch::FormLine;
-use bimcraft_core::family::views::{Staged, Which};
-use bimcraft_core::family::{DimRef, Extent};
-use bimcraft_core::geom::P2;
+use tracer_core::family::forms::FormKind;
+use tracer_core::family::handles::{self as hs, Held, Refused};
+use tracer_core::family::sketch::FormLine;
+use tracer_core::family::views::{Staged, Which};
+use tracer_core::family::{DimRef, Extent};
+use tracer_core::geom::P2;
 
 /// A handle on an edge of the selected form's profile, as a view shows it.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,7 +48,7 @@ pub(crate) struct EdgeDrag {
     way: [f64; 3],
     /// In a plan or an elevation, where the button went down and the view as the drag began: the pointer is read through it
     /// while the drag goes on. {3D} reads it itself (`handles3d.rs`).
-    pub(super) on: Option<(P2, bimcraft_core::render::View)>,
+    pub(super) on: Option<(P2, tracer_core::render::View)>,
     before: FormText,
     shown: Vec<FormLine>,
     last: f64,
@@ -196,7 +196,7 @@ impl FamilyEditor {
     pub(crate) fn edge_drag(
         &self,
         h: &ShapeHandle,
-        (on, which, seen): (Option<(P2, bimcraft_core::render::View)>, Option<Which>, u64),
+        (on, which, seen): (Option<(P2, tracer_core::render::View)>, Option<Which>, u64),
         shown: &Family,
     ) -> Result<EdgeDrag, String> {
         if let Some(why) = &h.blocked {
@@ -290,9 +290,9 @@ impl FamilyEditor {
         };
         let values = self.values();
         let flexed = f.flexed(&values).ok()?;
-        let from = bimcraft_core::family::constraints::place(&flexed, &own, &values, way).ok().filter(|x| x.is_finite())?;
+        let from = tracer_core::family::constraints::place(&flexed, &own, &values, way).ok().filter(|x| x.is_finite())?;
         // What the view hides is nothing to line up with.
-        let hidden: Vec<bimcraft_core::ids::Guid> =
+        let hidden: Vec<tracer_core::ids::Guid> =
             f.forms.iter().enumerate().filter(|(j, _)| self.temp_hidden_form(*j)).map(|(_, x)| x.guid).collect();
         let shown = |r: &DimRef| match *r {
             DimRef::Plane(g) => !self.temp_hidden_plane(g),
@@ -326,7 +326,7 @@ impl FamilyEditor {
         let f = self.family().ok()?;
         let values = self.values();
         let flexed = f.flexed(&values).ok()?;
-        let now = bimcraft_core::family::constraints::place(&flexed, &s.own, &values, s.way).ok()?;
+        let now = tracer_core::family::constraints::place(&flexed, &s.own, &values, s.way).ok()?;
         ((now - at).abs() <= 1e-3).then_some((on, s.own))
     }
 

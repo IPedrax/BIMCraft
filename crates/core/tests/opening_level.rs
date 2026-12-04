@@ -1,8 +1,8 @@
 //! Opening host inference through the same commands used by the CLI and MCP.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::engine::Session;
     use serde_json::{Value, json};
+    use tracer_core::engine::Session;
 
     fn run(s: &mut Session, command: &str, params: Value) -> Value {
         s.execute(command, &params).unwrap_or_else(|e| panic!("{command} {params}: {e}"))
@@ -28,7 +28,7 @@ mod tests {
         assert_eq!(window["host"], host);
         let before = run(&mut s, "elements", json!({}));
         let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("openings.bimcraft");
+        let path = folder.path().join("openings.tracer-old");
         run(&mut s, "save", json!({"path": path}));
         let mut reopened = Session::new();
         let opened = run(&mut reopened, "open", json!({"path": path}));
@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn inferred_openings_render_in_the_ground_plan_and_export_as_hosted_ifc() {
-        use bimcraft_core::step::{self, V};
+        use tracer_core::step::{self, V};
 
         let mut s = fixture();
         wall(&mut s, "Level 1", 0.0);

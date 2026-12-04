@@ -6,19 +6,19 @@
 
 use std::sync::Arc;
 
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::render::{self, Rgb, View};
-use bimcraft_core::view3d::{Image, MAX_SIDE};
 use egui::{Color32, ColorImage, Context, Rect, Sense, TextureHandle, TextureOptions, Ui, pos2};
 use serde_json::json;
+use tracer_core::geom::P2;
+use tracer_core::model::{Element, Id, Model};
+use tracer_core::render::{self, Rgb, View};
+use tracer_core::view3d::{Image, MAX_SIDE};
 
 use crate::canvas::{PICK, Place, click_modifiers, color, paint};
 use crate::orbit::rgb;
 use crate::section_worker::{Frame, Renderer, Request};
 use crate::style::canvas_pal;
 use crate::view_worker::Latest;
-use crate::{BimApp, Sheet, Status, Tool};
+use crate::{Sheet, Status, Tool, TracerApp};
 
 mod tools;
 
@@ -217,7 +217,7 @@ impl Cut {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Section or elevation `id`, filling `ui`.
     pub(crate) fn section_view(&mut self, ui: &mut Ui, id: Id) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
@@ -421,7 +421,7 @@ impl BimApp {
             // A curtain wall selected shows by its outline, and the part Tab has picked, and the one it would go to, on it.
             if self.curtain_part.is_none() {
                 for w in self.selection.iter().filter_map(|i| model.wall(*i).filter(|_| crate::curtain::is_curtain(&model, *i))) {
-                    let ring = bimcraft_core::curtain::outline_on_face(&model, w).iter().map(|c| screen(*c)).collect();
+                    let ring = tracer_core::curtain::outline_on_face(&model, w).iter().map(|c| screen(*c)).collect();
                     crate::curtain::mark_wall(&p, ring);
                 }
             }
@@ -442,7 +442,7 @@ impl BimApp {
             self.curtain_part_aim(aim);
             let face_mark = |p: &egui::Painter, wall: Id, part, picked: bool| {
                 let l = self.curtain_laid.of(&model, wall);
-                for ring in model.wall(wall).map_or_else(Vec::new, |w| bimcraft_core::curtain::face_rings(&l, &model, w, part)) {
+                for ring in model.wall(wall).map_or_else(Vec::new, |w| tracer_core::curtain::face_rings(&l, &model, w, part)) {
                     crate::curtain::mark_part(p, ring.iter().map(|c| screen(*c)).collect(), picked);
                 }
             };
@@ -458,11 +458,11 @@ impl BimApp {
             if let Tool::CurtainSegment { wall } = self.tool {
                 let aim = local.zip(model.wall(wall)).and_then(|(q, w)| {
                     let at = (f64::from(q.0), f64::from(q.1));
-                    bimcraft_core::curtain::on_plane(&model, w, cam.point_at(at, 0.0), cam.point_at(at, 1000.0))
+                    tracer_core::curtain::on_plane(&model, w, cam.point_at(at, 0.0), cam.point_at(at, 1000.0))
                 });
                 self.curtain_segment_aim(aim);
                 if let Some((wall, at)) = self.curtain_segment_hover
-                    && let Some([a, b]) = model.wall(wall).and_then(|w| bimcraft_core::curtain::segment_on_face(&model, w, at))
+                    && let Some([a, b]) = model.wall(wall).and_then(|w| tracer_core::curtain::segment_on_face(&model, w, at))
                 {
                     p.line_segment([screen(a), screen(b)], egui::Stroke::new(3.0, canvas_pal().accent));
                 }
@@ -471,13 +471,13 @@ impl BimApp {
             if let Tool::CurtainGrid { wall, .. } = self.tool {
                 let aim = local.zip(model.wall(wall)).and_then(|(q, w)| {
                     let at = (f64::from(q.0), f64::from(q.1));
-                    bimcraft_core::curtain::on_plane(&model, w, cam.point_at(at, 0.0), cam.point_at(at, 1000.0))
+                    tracer_core::curtain::on_plane(&model, w, cam.point_at(at, 0.0), cam.point_at(at, 1000.0))
                 });
                 self.curtain_grid_aim(aim);
                 if let Some((wall, at, way)) = self.curtain_grid_hover()
                     && let Some(w) = model.wall(wall)
                 {
-                    let [a, b] = bimcraft_core::curtain::line_on_face(&model, w, way, at);
+                    let [a, b] = tracer_core::curtain::line_on_face(&model, w, way, at);
                     p.line_segment([screen(a), screen(b)], egui::Stroke::new(2.0, canvas_pal().accent));
                 }
             }
@@ -529,9 +529,9 @@ impl BimApp {
         let at = |q: (f32, f32)| {
             let p = view.mm(q);
             // What the view shows there first: a stair's nosing, a detail line's end.
-            let reach = bimcraft_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(PICK) / view.scale };
-            let found = bimcraft_core::snap::snap(&model, id, p, reach, &[], false, &snaps);
-            if !matches!(found.kind, bimcraft_core::snap::Kind::Free) {
+            let reach = tracer_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(PICK) / view.scale };
+            let found = tracer_core::snap::snap(&model, id, p, reach, &[], false, &snaps);
+            if !matches!(found.kind, tracer_core::snap::Kind::Free) {
                 return found.at;
             }
             if snapping && let Some(at) = grid.nearest(p) {
@@ -566,7 +566,7 @@ impl BimApp {
         }
         // What a click would paste: the box round it, its middle at the cursor.
         if self.tool == Tool::Paste
-            && let Some(frame) = bimcraft_core::clipboard::Frame::of(&model, id)
+            && let Some(frame) = tracer_core::clipboard::Frame::of(&model, id)
             && let Some([lo, hi]) = self.paste_extent(&frame)
             && let Some(cursor) = ui.input(|i| i.pointer.latest_pos()).filter(|c| rect.contains(*c))
         {
@@ -592,7 +592,7 @@ impl BimApp {
                 };
                 let on = wall.and_then(|w| model.wall(w)).zip(render::section_camera(&model, id, view)).and_then(|(w, (cam, _))| {
                     let at = (f64::from(q.0), f64::from(q.1));
-                    bimcraft_core::curtain::on_plane(&model, w, cam.point_at(at, 0.0), cam.point_at(at, 1000.0))
+                    tracer_core::curtain::on_plane(&model, w, cam.point_at(at, 0.0), cam.point_at(at, 1000.0))
                 });
                 self.curtain_face_click(on);
             }
@@ -631,21 +631,22 @@ impl BimApp {
 mod worker_tests {
     use super::*;
     use crate::Sheet;
-    use bimcraft_core::engine::Session;
     use std::time::{Duration, Instant};
+    use tracer_core::engine::Session;
 
-    fn harness() -> (egui_kittest::Harness<'static, BimApp>, Id) {
+    fn harness() -> (egui_kittest::Harness<'static, TracerApp>, Id) {
         let mut session = Session::new();
         session.script(r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}"#).unwrap();
         let id = session.execute("section", &json!({"start": [-1000,3000], "end": [9000,3000]})).unwrap()["id"].as_u64().unwrap();
-        let mut app = BimApp::new(session);
+        let mut app = TracerApp::new(session);
         app.cut.mode.0 = true;
         app.open_sheet(Sheet::Section(id));
-        let harness = egui_kittest::Harness::builder().with_size([1280.0, 800.0]).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+        let harness =
+            egui_kittest::Harness::builder().with_size([1280.0, 800.0]).build_ui_state(|ui, app: &mut TracerApp| app.show(ui), app);
         (harness, id)
     }
 
-    fn settle(harness: &mut egui_kittest::Harness<BimApp>, id: Id) {
+    fn settle(harness: &mut egui_kittest::Harness<TracerApp>, id: Id) {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             // Idle before the step, whose poll then takes what the worker finished: idle after it, a frame may wait unpolled.

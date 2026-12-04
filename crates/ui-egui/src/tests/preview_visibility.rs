@@ -31,7 +31,7 @@ impl egui_kittest::TestRenderer for Pictures {
 }
 
 /// The Cabinet open in the family document, with the preview's pictures kept.
-pub(super) fn cabinet() -> (Harness<'static, BimApp>, Pictures) {
+pub(super) fn cabinet() -> (Harness<'static, TracerApp>, Pictures) {
     let mut s = Session::new();
     s.script(&format!("{BOX}\n{CABINET}")).unwrap();
     let pictures = Pictures::default();
@@ -39,7 +39,7 @@ pub(super) fn cabinet() -> (Harness<'static, BimApp>, Pictures) {
         .with_size([1600.0, 900.0])
         .with_max_steps(32)
         .renderer(pictures.clone())
-        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s));
+        .build_ui_state(|ui, app: &mut TracerApp| app.show(ui), TracerApp::new(s));
     h.run();
     h.state_mut().edit_family("Cabinet");
     h.run();
@@ -47,14 +47,14 @@ pub(super) fn cabinet() -> (Harness<'static, BimApp>, Pictures) {
 }
 
 /// The preview's last picture.
-pub(super) fn preview(h: &Harness<BimApp>, pictures: &Pictures) -> egui::ColorImage {
+pub(super) fn preview(h: &Harness<TracerApp>, pictures: &Pictures) -> egui::ColorImage {
     let named = |id: &egui::TextureId| h.ctx.tex_manager().read().meta(*id).is_some_and(|m| m.name == "family-preview");
     let kept = pictures.0.lock().unwrap();
     kept.iter().rev().find(|(id, _)| named(id)).map(|(_, p)| p.clone()).expect("the preview was drawn")
 }
 
 /// Type `name` previewed, picked in Family Types.
-fn preview_type(h: &mut Harness<BimApp>, name: &str) {
+fn preview_type(h: &mut Harness<TracerApp>, name: &str) {
     press(h, "Family Types");
     press(h, "Type Name");
     press_near(h, name, "Type Name");
@@ -62,18 +62,18 @@ fn preview_type(h: &mut Harness<BimApp>, name: &str) {
 }
 
 /// The view control bar's Preview Visibility pressed: the lowest node of the name, the banner being over the view.
-pub(super) fn toggle(h: &mut Harness<BimApp>) {
+pub(super) fn toggle(h: &mut Harness<TracerApp>) {
     let at = h.get_all_by_label("Preview Visibility").map(|n| n.rect().center()).max_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
     click_at(h, at);
 }
 
 /// Whether Preview Visibility is on in the family document.
-fn previewing(h: &Harness<BimApp>) -> bool {
+fn previewing(h: &Harness<TracerApp>) -> bool {
     h.state().active_family().is_some_and(|ed| ed.preview_visibility())
 }
 
 /// The colours of the closed outlines the last frame stroked.
-pub(super) fn outlines(h: &Harness<BimApp>) -> Vec<(egui::Rect, Color32)> {
+pub(super) fn outlines(h: &Harness<TracerApp>) -> Vec<(egui::Rect, Color32)> {
     fn walk(s: &Shape, out: &mut Vec<(egui::Rect, Color32)>) {
         match s {
             Shape::Rect(r) => out.push((r.rect, r.stroke.color)),
@@ -139,7 +139,7 @@ fn preview_visibility_frames_the_view_and_names_itself() {
     let (mut h, _) = cabinet();
     let frame = crate::editor::PREVIEW_FRAME;
     let pane = h.state().view_rect;
-    let framed = |h: &Harness<BimApp>| {
+    let framed = |h: &Harness<TracerApp>| {
         outlines(h).iter().any(|(r, c)| *c == frame && r.width() > pane.width() * 0.9 && r.height() > pane.height() * 0.9)
     };
     assert!(!framed(&h), "no frame while it is off");

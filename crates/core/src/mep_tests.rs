@@ -11,7 +11,7 @@ use crate::render::{self, Drawing, POCHE, Prim, View};
 /// A run category and what is true of it.
 struct Case {
     category: &'static str,
-    /// The command that makes it, and its Revit shortcut (or the letters BIMCraft gives it).
+    /// The command that makes it, and its Revit shortcut (or the letters Tracer BIM gives it).
     command: &'static str,
     alias: &'static str,
     /// The type a new one gets, and whether its section is round.
@@ -20,7 +20,7 @@ struct Case {
     /// The schedule's columns, from the system on.
     columns: &'static [&'static str],
     /// Whether its class and predefined type say which category it is when another tool wrote them, with nothing of
-    /// BIMCraft's beside them.
+    /// Tracer BIM's beside them.
     alone: bool,
     /// The IFC class and predefined type it is written as.
     class: &'static str,
@@ -276,7 +276,7 @@ fn a_project_with_runs_of_the_mep_saves_and_opens_again() {
     for c in CASES {
         run(&mut s, c.command, json!({"points": [[0, 0], [4000, 0]], "system": "S"}));
     }
-    let path = std::env::temp_dir().join(format!("bimcraft-test-{}-mep.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-test-{}-mep.tracer-old", std::process::id()));
     run(&mut s, "save", json!({"path": path}));
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path}));
@@ -423,9 +423,9 @@ fn a_run_of_the_mep_has_a_schedule_by_system_hides_by_category_and_holds_project
 // ---------- IFC ----------
 
 fn ifc(s: &mut Session) -> String {
-    let path = std::env::temp_dir().join(format!("bimcraft-test-{}-{}.ifc", std::process::id(), s.model.uid));
+    let path = std::env::temp_dir().join(format!("tracer-test-{}-{}.ifc", std::process::id(), s.model.uid));
     run(s, "save", json!({"path": path}));
-    let text = crate::bimc::read_to_string(&path).unwrap();
+    let text = crate::tracer::read_to_string(&path).unwrap();
     let _ = std::fs::remove_file(path);
     text
 }
@@ -521,7 +521,7 @@ fn the_mep(s: &mut Session) {
 fn the_runs_of_the_mep_come_back_from_ifc_with_their_justification_and_their_system() {
     let mut s = Session::new();
     the_mep(&mut s);
-    let path = std::env::temp_dir().join(format!("bimcraft-test-{}-mep-round.ifc", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-test-{}-mep-round.ifc", std::process::id()));
     run(&mut s, "save", json!({"path": path}));
     let mut t = Session::new();
     let r = run(&mut t, "open", json!({"path": path}));
@@ -543,11 +543,11 @@ fn a_system_an_ifc_file_names_comes_back_on_its_runs_and_a_class_alone_says_the_
     for c in CASES.iter().filter(|c| c.alone) {
         let mut s = Session::new();
         made(&mut s, c.command, json!({"points": [[0, 0], [3000, 0]], "system": "Cold water"}));
-        let path = std::env::temp_dir().join(format!("bimcraft-test-{}-mep-system-{}.ifc", std::process::id(), c.category));
+        let path = std::env::temp_dir().join(format!("tracer-test-{}-mep-system-{}.ifc", std::process::id(), c.category));
         run(&mut s, "save", json!({"path": path}));
-        let text = crate::bimc::read_to_string(&path).unwrap();
-        // Another tool's file: the run and its system, with BIMCraft's own property set taken out.
-        let other: String = text.lines().filter(|l| !l.contains("BIMCraft_Run")).collect::<Vec<_>>().join("\n");
+        let text = crate::tracer::read_to_string(&path).unwrap();
+        // Another tool's file: the run and its system, with Tracer BIM's own property set taken out.
+        let other: String = text.lines().filter(|l| !l.contains("Tracer BIM_Run")).collect::<Vec<_>>().join("\n");
         std::fs::write(&path, other).unwrap();
         let mut t = Session::new();
         run(&mut t, "open", json!({"path": path}));
@@ -835,11 +835,11 @@ fn a_category_of_family_is_written_as_its_ifc_class_and_read_back_as_the_same_ca
         assert_eq!(Category::from_ifc(f.class, Some(f.predefined.trim_matches('.')), f.object_type), Some(f.category), "{}", f.family);
         assert_eq!(f.category.kind_of(Some(f.predefined.trim_matches('.'))), f.kind, "{}", f.family);
     }
-    // A class BIMCraft makes no family of, or a proxy that says nothing, is the generic one's, or none.
+    // A class Tracer BIM makes no family of, or a proxy that says nothing, is the generic one's, or none.
     assert_eq!(Category::from_ifc("IFCBEAM", None, None), None);
     assert_eq!(Category::from_ifc("IFCBUILDINGELEMENTPROXY", None, None), Some(Category::Generic));
     assert_eq!(Category::from_ifc("IFCFURNISHINGELEMENT", None, None), Some(Category::Furniture));
-    // An outlet of no type, or of one BIMCraft has no category for, is the power outlet, the class's first; a type it has is its own.
+    // An outlet of no type, or of one Tracer BIM has no category for, is the power outlet, the class's first; a type it has is its own.
     assert_eq!(Category::from_ifc("IFCOUTLET", None, None), Some(Category::Outlet));
     assert_eq!(Category::from_ifc("IFCOUTLET", Some("NOTDEFINED"), None), Some(Category::Outlet));
     assert_eq!(Category::from_ifc("IFCOUTLET", Some("TELEPHONEOUTLET"), None), Some(Category::VoiceOutlet));
@@ -863,7 +863,7 @@ fn fixtures_are_ifc_products_of_their_class_and_come_back_in_a_family_of_their_c
             assert!(written[0].contains(&format!(",'{object}',")), "{}: its object type says what it is: {}", f.family, written[0]);
         }
     }
-    let path = std::env::temp_dir().join(format!("bimcraft-test-{}-fixtures.ifc", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-test-{}-fixtures.ifc", std::process::id()));
     run(&mut s, "save", json!({"path": path}));
     let mut t = Session::new();
     let r = run(&mut t, "open", json!({"path": path}));
@@ -932,7 +932,7 @@ fn an_upright_run_comes_back_running_up_whichever_end_it_was_drawn_from() {
         let mut s = Session::new();
         // Drawn downward: from 3000 to 500 over its level.
         made(&mut s, c.command, json!({"points": [[2000, 2000], [2000, 2000]], "offset": 3000, "end_offset": 500}));
-        let path = std::env::temp_dir().join(format!("bimcraft-test-{}-riser-{}.ifc", std::process::id(), c.category));
+        let path = std::env::temp_dir().join(format!("tracer-test-{}-riser-{}.ifc", std::process::id(), c.category));
         run(&mut s, "save", json!({"path": path}));
         let mut t = Session::new();
         run(&mut t, "open", json!({"path": path}));
@@ -1108,7 +1108,7 @@ fn a_connector_keeps_its_id_and_guid_while_the_family_is_edited_and_a_family_fil
     let second = &s.model.families["Lamp"].connectors[0];
     assert_eq!((second.id, second.guid), (first.id, first.guid), "the one at its place stays itself");
     // The file a family is saved to holds them, and loading it brings them back.
-    let path = std::env::temp_dir().join(format!("bimcraft-test-{}-lamp.json", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-test-{}-lamp.json", std::process::id()));
     run(&mut s, "family", json!({"name": "Lamp", "save": path}));
     let mut t = Session::new();
     run(&mut t, "family", json!({"path": path}));
@@ -1120,7 +1120,7 @@ fn a_connector_keeps_its_id_and_guid_while_the_family_is_edited_and_a_family_fil
         ("lighting", crate::family::Load::One(crate::family::Expr::Number(12.0)))
     );
     // Saved with the project and opened, they are the same connectors, by GUID.
-    let project = std::env::temp_dir().join(format!("bimcraft-test-{}-lamp.bimcraft", std::process::id()));
+    let project = std::env::temp_dir().join(format!("tracer-test-{}-lamp.tracer-old", std::process::id()));
     run(&mut s, "save", json!({"path": project}));
     let mut u = Session::new();
     run(&mut u, "open", json!({"path": project}));
@@ -1139,7 +1139,7 @@ fn a_placed_device_is_written_to_ifc_with_the_electrical_device_property_set() {
         |name: &str| entities(&file, "IFCPROPERTYSET").into_iter().filter(|l| l.contains(&format!(",'{name}',"))).collect::<Vec<_>>();
     // A device holding a connector, not the board, and not a set for each connector twice.
     assert_eq!(sets("Pset_ElectricalDeviceCommon").len(), 2, "{file}");
-    assert_eq!(sets("BIMCraft_Connector").len(), 2, "{file}");
+    assert_eq!(sets("Tracer BIM_Connector").len(), 2, "{file}");
     // What each holds, by the property it names: a single value is one line of the file.
     let has = |text: &str| file.contains(text);
     for what in [
@@ -1211,7 +1211,7 @@ fn measured_carrier_fill_checks_the_selected_enclosure_and_dimensions() {
 fn carrier_type_measurements_survive_save_and_keep_type_guids() {
     let mut s = Session::new();
     let files = tempfile::tempdir().unwrap();
-    let path = files.path().join("carriers.bim");
+    let path = files.path().join("carriers.tracer");
     for (alias, category, section) in
         [("CN", "conduit", json!({"diameter":40})), ("CT", "cabletray", json!({"width":80,"depth":40,"enclosure":"lidded_box"}))]
     {

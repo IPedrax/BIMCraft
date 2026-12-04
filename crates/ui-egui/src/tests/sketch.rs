@@ -2,10 +2,10 @@
 //! shaft's) outline and holes, and what's wrong with them shown on the lines.
 
 use super::*;
-use bimcraft_core::sketch::SketchLine;
+use tracer_core::sketch::SketchLine;
 
 /// The plan with the box of walls floored, the floor selected.
-fn floored() -> (Harness<'static, BimApp>, Id) {
+fn floored() -> (Harness<'static, TracerApp>, Id) {
     let mut h = app(&format!("{BOX}\nfloor {{}}"));
     let f = ids(&h, "floor")[0];
     h.state_mut().selection = vec![f];
@@ -14,7 +14,7 @@ fn floored() -> (Harness<'static, BimApp>, Id) {
     (h, f)
 }
 
-fn sketched(h: &Harness<BimApp>) -> usize {
+fn sketched(h: &Harness<TracerApp>) -> usize {
     h.state().sketch.as_ref().map_or(0, |s| s.lines.len())
 }
 
@@ -90,16 +90,16 @@ fn a_floor_is_sketched_line_by_line_closed_on_its_first_point_and_ctrl_z_takes_b
 }
 
 /// The sketch's lines.
-fn lines(h: &Harness<BimApp>) -> Vec<SketchLine> {
+fn lines(h: &Harness<TracerApp>) -> Vec<SketchLine> {
     h.state().sketch.as_ref().map(|s| s.lines.clone()).unwrap_or_default()
 }
 
-fn picked(h: &Harness<BimApp>) -> Vec<usize> {
+fn picked(h: &Harness<TracerApp>) -> Vec<usize> {
     h.state().sketch.as_ref().map(|s| s.picked.iter().copied().collect()).unwrap_or_default()
 }
 
 /// The one line of the sketch from `a` to `b`, either way round.
-fn line_of(h: &Harness<BimApp>, a: P2, b: P2) -> Option<usize> {
+fn line_of(h: &Harness<TracerApp>, a: P2, b: P2) -> Option<usize> {
     let near = |p: P2, q: P2| p.dist(q) < 1.0;
     lines(h).iter().position(|l| (near(l.start(), a) && near(l.end(), b)) || (near(l.start(), b) && near(l.end(), a)))
 }
@@ -227,7 +227,7 @@ fn a_line_snaps_to_the_middle_of_a_sketch_line() {
 fn finish_cancel_and_edit_boundary_stand_at_the_ribbons_right_end() {
     let (mut h, _) = floored();
     let width = h.ctx.content_rect().width();
-    let x = |h: &Harness<BimApp>, label: &str| h.get_by_label(label).rect().center().x;
+    let x = |h: &Harness<TracerApp>, label: &str| h.get_by_label(label).rect().center().x;
     assert!(x(&h, "Edit Boundary") > width * 0.75, "{} of {width}", x(&h, "Edit Boundary"));
     press(&mut h, "Edit Boundary");
     let (fx, cx) = (x(&h, "Finish Edit Mode"), x(&h, "Cancel Edit Mode"));
@@ -350,7 +350,7 @@ wall {"points": [[0, 0], [8000, 0], [8000, 3000], [4000, 3000], [4000, 6000], [0
 }
 
 /// Where the sketch's one line lies across the y axis, by its middle.
-fn line_y(h: &Harness<BimApp>, i: usize) -> f64 {
+fn line_y(h: &Harness<TracerApp>, i: usize) -> f64 {
     lines(h).get(i).map_or(f64::NAN, |l| l.middle().1)
 }
 
@@ -536,7 +536,7 @@ const SLOPED: &str = r#"roof {"boundary": [[0,0],[8000,0],[8000,6000],[0,6000]],
 fn a_picked_line_of_a_roofs_sketch_shows_its_slope_in_properties_and_sets_it_in_both_profiles() {
     for rev in [false, true] {
         let script = format!("{BOX}\n{SLOPED}");
-        let mut h = if rev { app(&script) } else { bimcraft(&script) };
+        let mut h = if rev { app(&script) } else { tracer(&script) };
         let roof = ids(&h, "roof")[0];
         h.state_mut().selection = vec![roof];
         h.run();
@@ -544,7 +544,7 @@ fn a_picked_line_of_a_roofs_sketch_shows_its_slope_in_properties_and_sets_it_in_
         h.run();
         key(&mut h, Key::Escape);
         assert!(h.query_by_role_and_label(Role::TextInput, "Slope").is_none(), "rev {rev}: no line picked, no slope");
-        let slope = |h: &Harness<BimApp>| h.get_by_role_and_label(Role::TextInput, "Slope").value().unwrap_or_default();
+        let slope = |h: &Harness<TracerApp>| h.get_by_role_and_label(Role::TextInput, "Slope").value().unwrap_or_default();
         // The east line, which the roof's edge there rises along at 45°; the south one has the roof's, blank.
         click(&mut h, P2(8000.0, 3000.0));
         assert_eq!(slope(&h), "45", "rev {rev}");
@@ -579,7 +579,7 @@ fn a_picked_line_of_a_roofs_sketch_shows_its_slope_in_properties_and_sets_it_in_
         assert_eq!(field(&h, roof, "slopes"), json!([20.0, 0.0, 0.0, 45.0]), "rev {rev}");
         // A floor's sketch has no slope to give.
         let floor = format!("{BOX}\nfloor {{}}");
-        let mut f = if rev { app(&floor) } else { bimcraft(&floor) };
+        let mut f = if rev { app(&floor) } else { tracer(&floor) };
         let id = ids(&f, "floor")[0];
         f.state_mut().selection = vec![id];
         f.run();

@@ -4,7 +4,7 @@
 use super::*;
 
 /// The system's file dialog the last press began, answered with `path`.
-fn answer(h: &mut Harness<BimApp>, path: &std::path::Path) {
+fn answer(h: &mut Harness<TracerApp>, path: &std::path::Path) {
     let tx = crate::dialog::BEGUN.with(|b| b.borrow_mut().pop()).expect("a dialog was begun");
     tx.send(Some(vec![path.to_path_buf()])).unwrap();
     h.run();
@@ -25,12 +25,12 @@ fn stool(dir: &std::path::Path) -> std::path::PathBuf {
 }
 
 /// The family document's name, as its title has it.
-fn open_family(h: &Harness<BimApp>) -> Option<String> {
+fn open_family(h: &Harness<TracerApp>) -> Option<String> {
     h.state().active_family().map(|ed| ed.title().to_string())
 }
 
 /// The app on its start page, as the window opens with no project.
-fn home() -> Harness<'static, BimApp> {
+fn home() -> Harness<'static, TracerApp> {
     let mut h = app("");
     h.state_mut().show_start_page();
     h.run();
@@ -47,7 +47,7 @@ fn the_start_pages_new_family_picks_a_category_and_closing_it_goes_back_to_the_p
     press(&mut h, "New Family");
     press(&mut h, "Casework");
     assert!(!h.state().home.shown, "the family document has the window");
-    assert_eq!(h.state().active_family().unwrap().draft_family().unwrap().category, bimcraft_core::family::Category::Casework);
+    assert_eq!(h.state().active_family().unwrap().draft_family().unwrap().category, tracer_core::family::Category::Casework);
     press(&mut h, "Close Family");
     assert!(h.state().active_family().is_none());
     assert!(h.state().home.shown, "with no project behind it, the start page comes back");
@@ -83,7 +83,7 @@ fn file_new_family_asks_for_a_category_over_the_project() {
     assert!(h.state().new_family_dialog.is_none() && h.state().active_family().is_none());
     new_family_of(&mut h, "Lighting");
     let ed = h.state().active_family().expect("the family document is open");
-    assert_eq!(ed.draft_family().unwrap().category, bimcraft_core::family::Category::Lighting);
+    assert_eq!(ed.draft_family().unwrap().category, tracer_core::family::Category::Lighting);
     press(&mut h, "Close Family");
     assert!(!h.state().home.shown, "the project is still open");
     assert_eq!(walls(&h).len(), 4);
@@ -141,7 +141,7 @@ fn edit_family_is_on_the_contextual_tab_of_a_family_instance_and_of_place_compon
     assert_eq!(h.state().tab, Tab::Context);
     assert_eq!(h.state().context().as_deref(), Some("Modify | Furniture"));
     // Its Mode panel at the tab's right end, as Revit's: past Geometry's Paint and Remove Paint.
-    let right = |h: &Harness<BimApp>, l: &str| h.get_by_label(l).rect().left();
+    let right = |h: &Harness<TracerApp>, l: &str| h.get_by_label(l).rect().left();
     assert!(right(&h, "Edit Family") > right(&h, "Remove Paint"), "Mode is last");
     press(&mut h, "Edit Family");
     assert_eq!(open_family(&h).as_deref(), Some("Table"));

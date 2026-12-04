@@ -4,21 +4,21 @@
 //! family closes; the view wears the project's cyan frame while it hides anything, beside Preview Visibility's orange one.
 use super::preview_visibility::{Pictures, differ, outlines, preview, toggle};
 use super::*;
-use bimcraft_core::adaptive::{Definition, WorkPlane};
-use bimcraft_core::family::{Category, Planes};
 use egui::{Color32, Shape};
+use tracer_core::adaptive::{Definition, WorkPlane};
+use tracer_core::family::{Category, Planes};
 
 /// The project's Temporary Hide/Isolate frame.
 const CYAN: Color32 = Color32::from_rgb(0, 190, 220);
 
 /// Whether a closed outline of `color` goes round the view.
-fn framed_in(h: &Harness<BimApp>, color: Color32) -> bool {
+fn framed_in(h: &Harness<TracerApp>, color: Color32) -> bool {
     let pane = h.state().view_rect;
     outlines(h).iter().any(|(r, c)| *c == color && r.width() > pane.width() * 0.9 && r.height() > pane.height() * 0.9)
 }
 
 /// Preview Visibility's Cabinet, its two forms both shown in type A, on a screen tall enough for the browser's Forms list.
-fn cabinet() -> (Harness<'static, BimApp>, Pictures) {
+fn cabinet() -> (Harness<'static, TracerApp>, Pictures) {
     let (mut h, pictures) = super::preview_visibility::cabinet();
     h.set_size(vec2(1600.0, 1200.0));
     h.run();
@@ -26,12 +26,12 @@ fn cabinet() -> (Harness<'static, BimApp>, Pictures) {
 }
 
 /// Whether the family document's view hides anything for now.
-fn hiding(h: &Harness<BimApp>) -> bool {
+fn hiding(h: &Harness<TracerApp>) -> bool {
     h.state().active_family().is_some_and(|ed| ed.temporary().hides())
 }
 
 /// Form `n` (from 1) of a family that isn't adaptive selected from the Project Browser's Forms list, as a user picks it.
-fn select_form(h: &mut Harness<BimApp>, n: usize) {
+fn select_form(h: &mut Harness<TracerApp>, n: usize) {
     press(h, &format!("{n}. Extrusion"));
 }
 
@@ -107,13 +107,13 @@ fn the_view_control_bar_has_the_projects_temporary_hide_menu() {
 }
 
 /// A door family new in the document: three forms standing in the preview's wall.
-fn door() -> (Harness<'static, BimApp>, Pictures) {
+fn door() -> (Harness<'static, TracerApp>, Pictures) {
     let pictures = Pictures::default();
     let mut h = Harness::builder()
         .with_size([1600.0, 1400.0])
         .with_max_steps(32)
         .renderer(pictures.clone())
-        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(Session::new()));
+        .build_ui_state(|ui, app: &mut TracerApp| app.show(ui), TracerApp::new(Session::new()));
     h.run();
     h.state_mut().new_family(Category::Door);
     h.run();
@@ -181,7 +181,7 @@ fn temporary_hide_is_not_saved_no_step_and_no_unsaved_change_and_goes_with_the_f
 #[test]
 fn the_view_wears_the_projects_cyan_frame_and_note_beside_preview_visibilitys_orange_one() {
     let (mut h, _) = cabinet();
-    let note = |h: &Harness<BimApp>| painted_text(h).into_iter().any(|t| t == "Temporary Hide/Isolate (HR resets)");
+    let note = |h: &Harness<TracerApp>| painted_text(h).into_iter().any(|t| t == "Temporary Hide/Isolate (HR resets)");
     assert!(!framed_in(&h, CYAN) && !note(&h));
     select_form(&mut h, 1);
     shortcut(&mut h, "HH");
@@ -200,7 +200,7 @@ const CORNERS: [[f64; 3]; 4] = [[0., 0., 0.], [2000., 0., 0.], [2000., 1500., 0.
 
 /// An adaptive family of four reference points, a closed profile through them and a solid form of it, open in its document;
 /// the points' ids and the form's.
-pub(super) fn adaptive() -> (Harness<'static, BimApp>, Vec<String>, String) {
+pub(super) fn adaptive() -> (Harness<'static, TracerApp>, Vec<String>, String) {
     let mut d = Definition::default();
     let planes = Planes { planes: &[], lines: &[] };
     let mut points = Vec::new();
@@ -222,7 +222,7 @@ pub(super) fn adaptive() -> (Harness<'static, BimApp>, Vec<String>, String) {
 }
 
 /// A click in the modelling view at model point `p`.
-fn click_model(h: &mut Harness<BimApp>, p: [f64; 3]) {
+fn click_model(h: &mut Harness<TracerApp>, p: [f64; 3]) {
     let pos = h.state().active_family().map(|e| e.modeller.screen(p)).unwrap();
     h.hover_at(pos);
     h.run();
@@ -232,19 +232,19 @@ fn click_model(h: &mut Harness<BimApp>, p: [f64; 3]) {
     h.run();
 }
 
-fn select(h: &mut Harness<BimApp>, ids: &[&String]) {
+fn select(h: &mut Harness<TracerApp>, ids: &[&String]) {
     if let Some(ed) = h.state_mut().active_family_mut() {
         ed.modeller.selection = ids.iter().map(|s| s.to_string()).collect();
     }
     h.run();
 }
 
-fn selection(h: &Harness<BimApp>) -> Vec<String> {
+fn selection(h: &Harness<TracerApp>) -> Vec<String> {
     h.state().active_family().unwrap().modeller.selection.clone()
 }
 
 /// What the modelling view drew: the forms' triangles, the reference points (filled dots 3.5 across), and whether the datums are.
-fn drawn(h: &Harness<BimApp>) -> (usize, usize, bool) {
+fn drawn(h: &Harness<TracerApp>) -> (usize, usize, bool) {
     fn walk(s: &Shape, out: &mut (usize, usize)) {
         match s {
             // The ground is a mesh of four corners; the forms', of their triangles.

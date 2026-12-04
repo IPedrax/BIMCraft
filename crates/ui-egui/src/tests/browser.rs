@@ -5,7 +5,7 @@ use super::*;
 const FIND: &str = "Search the Project Browser";
 
 /// How many of the browser's entries are named `label`: those under its search field.
-fn count(h: &Harness<BimApp>, label: &str) -> usize {
+fn count(h: &Harness<TracerApp>, label: &str) -> usize {
     let find = h.get_by_label(FIND).rect();
     h.query_all_by_label(label).filter(|n| n.rect().top() > find.bottom() && n.rect().left() < find.right()).count()
 }

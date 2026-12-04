@@ -4,13 +4,13 @@
 //! Properties: what it is pinned to, its Swing Angle with "=", its limits and Remove Pivot.
 use super::*;
 use crate::adaptive_editor::{Associating, Field, Tied, associating, equals};
-use bimcraft_core::family::Kind;
-use bimcraft_core::family::constraints::Edit;
-use bimcraft_core::family::views::{Staged, Which};
-use bimcraft_core::family::{Pivot, PivotMark, PivotPoint, Spot, Val};
-use bimcraft_core::geom::P2;
-use bimcraft_core::ids::Guid;
 use egui::{Painter, Pos2};
+use tracer_core::family::Kind;
+use tracer_core::family::constraints::Edit;
+use tracer_core::family::views::{Staged, Which};
+use tracer_core::family::{Pivot, PivotMark, PivotPoint, Spot, Val};
+use tracer_core::geom::P2;
+use tracer_core::ids::Guid;
 
 /// What a grip of the family's views drags: a pivot's rotate grip (its element's GUID), or a reference line's end.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -119,8 +119,8 @@ pub(super) fn picked(
     q: P2,
     screen: &dyn Fn(P2) -> Pos2,
     scale: f64,
-) -> Option<(PivotPoint, bimcraft_core::family::PivotAt)> {
-    let targets = bimcraft_core::family::constraints::pivot_targets(flexed, values, st, which)
+) -> Option<(PivotPoint, tracer_core::family::PivotAt)> {
+    let targets = tracer_core::family::constraints::pivot_targets(flexed, values, st, which)
         .into_iter()
         .filter(|(t, _)| !t.names(g))
         .collect::<Vec<_>>();
@@ -184,7 +184,7 @@ impl FamilyEditor {
     }
 
     /// Line or plane `g` pinned to `to` at `at` (what it held before kept: its angle, its parameter, its limits).
-    pub(crate) fn set_pivot(&mut self, g: Guid, to: PivotPoint, at: bimcraft_core::family::PivotAt) -> Result<(), String> {
+    pub(crate) fn set_pivot(&mut self, g: Guid, to: PivotPoint, at: tracer_core::family::PivotAt) -> Result<(), String> {
         self.change_pivot(g, |slot| match slot {
             Some(p) => {
                 p.to = to;
@@ -280,7 +280,7 @@ impl FamilyEditor {
 
     /// Properties' rows of line or plane `g`'s pivot (Constraints): what it is pinned to, its Swing Angle with "=", its
     /// minimum and maximum (blank: none) and Remove Pivot. Associate Family Parameter asked for, when "=" was pressed.
-    pub(crate) fn pivot_properties(&mut self, ui: &mut Ui, g: Guid, units: bimcraft_core::units::Units) -> Option<String> {
+    pub(crate) fn pivot_properties(&mut self, ui: &mut Ui, g: Guid, units: tracer_core::units::Units) -> Option<String> {
         let _ = units;
         let mut problem = None;
         let Some(p) = self.draft_pivot(g).cloned() else {

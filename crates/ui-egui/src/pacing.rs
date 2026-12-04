@@ -1,10 +1,10 @@
 //! How the window's frames reach the screen. On Linux and macOS the system's vertical sync paces them (wgpu's `AutoVsync`). On
-//! Windows it doesn't: measured with `bimcraft --bench` on a Radeon RX 590 at 59 Hz (2026-11-15), a frame that took the window
+//! Windows it doesn't: measured with `tracer --bench` on a Radeon RX 590 at 59 Hz (2026-11-15), a frame that took the window
 //! 2 to 4 ms came every 31 ms over Vulkan with vsync, every 33 to 47 ms over OpenGL and every 265 ms over DirectX 12, whatever the
 //! frame latency or the timer's resolution; without vsync the same frames came every 1.3 to 3.6 ms. So on Windows the window
 //! presents without the driver's vsync (DirectX 12's Mailbox, which never tears; Immediate elsewhere, which may tear, Mailbox or
 //! Fifo where that is missing) and paces itself to the monitor's refresh rate, so a view that keeps asking for frames never runs faster than the
-//! screen shows them. `BIMCRAFT_VSYNC=1` keeps the driver's vsync, as before.
+//! screen shows them. `TRACER_VSYNC=1` keeps the driver's vsync, as before.
 //!
 //! **No graphics card.** On a machine without one wgpu draws on a software adapter: Direct3D's WARP ("Microsoft Basic Render
 //! Driver") on Windows, llvmpipe or lavapipe on Linux. Measured on a two-core Windows 11 VM with WARP (2026-11-24, 0.12.0), a frame
@@ -13,7 +13,7 @@
 //! 1050 ms and 50 to 90 ms, the swap chain's acquire timing out. So on a software adapter ([`software`]) the window presents with
 //! Fifo and one frame in flight ([`surface_for`]) and paces frames by their cost ([`Pacer::every_for`]): after a frame that took
 //! `c` it waits until `c / BUDGET` has passed, leaving the rest of the processor to the user's other applications. Input that
-//! arrives meanwhile isn't lost: egui gathers it into the next frame, and `BimApp::pace` still splits a frame after a click. The
+//! arrives meanwhile isn't lost: egui gathers it into the next frame, and `TracerApp::pace` still splits a frame after a click. The
 //! user's limit (Settings > Performance, [`Limit`]) caps the rate on any adapter.
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -48,9 +48,9 @@ pub fn policy(windows: bool, driver_vsync: bool) -> Policy {
     }
 }
 
-/// This system's policy: the environment's `BIMCRAFT_VSYNC` (anything but empty or `0`) keeps the driver's vsync.
+/// This system's policy: the environment's `TRACER_VSYNC` (anything but empty or `0`) keeps the driver's vsync.
 pub fn system_policy() -> Policy {
-    let driver = std::env::var("BIMCRAFT_VSYNC").is_ok_and(|v| !v.is_empty() && v != "0");
+    let driver = std::env::var("TRACER_VSYNC").is_ok_and(|v| !v.is_empty() && v != "0");
     policy(cfg!(windows), driver)
 }
 
@@ -154,16 +154,16 @@ pub fn counts_as_failure(status: &eframe::wgpu::CurrentSurfaceTexture) -> bool {
     !matches!(status, S::Success(_) | S::Suboptimal(_) | S::Occluded)
 }
 
-/// The adapter `BIMCRAFT_SOFTWARE=1` draws on, among adapters of these types and names: the first software one
+/// The adapter `TRACER_SOFTWARE=1` draws on, among adapters of these types and names: the first software one
 /// ([`software`]), DirectX 12's WARP on Windows, lavapipe or llvmpipe on Linux. None where the system has none.
 pub fn software_choice<'a>(adapters: impl IntoIterator<Item = (DeviceType, &'a str)>) -> Option<usize> {
     adapters.into_iter().position(|(kind, name)| software(kind, name))
 }
 
-/// Whether the environment asks for a software adapter (`BIMCRAFT_SOFTWARE`, anything but empty or `0`): the user's own choice,
+/// Whether the environment asks for a software adapter (`TRACER_SOFTWARE`, anything but empty or `0`): the user's own choice,
 /// as `WGPU_BACKEND` is, never kept. It shows on a machine with a graphics card what a machine without one does.
 pub fn software_asked() -> bool {
-    std::env::var("BIMCRAFT_SOFTWARE").is_ok_and(|v| !v.is_empty() && v != "0")
+    std::env::var("TRACER_SOFTWARE").is_ok_and(|v| !v.is_empty() && v != "0")
 }
 
 /// The time between frames for a monitor of `millihertz` (none where it doesn't say).
@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn windows_presents_without_the_drivers_vsync_and_paces_itself_and_other_systems_keep_vsync() {
         assert_eq!(policy(true, false), Policy { start: PresentMode::AutoNoVsync, paced: true });
-        assert_eq!(policy(true, true), Policy { start: PresentMode::AutoVsync, paced: false }, "BIMCRAFT_VSYNC keeps the driver's");
+        assert_eq!(policy(true, true), Policy { start: PresentMode::AutoVsync, paced: false }, "TRACER_VSYNC keeps the driver's");
         assert_eq!(policy(false, false), Policy { start: PresentMode::AutoVsync, paced: false });
         assert_eq!(present_for(Backend::Dx12, PresentMode::AutoNoVsync), PresentMode::Mailbox, "DirectX 12 never tears");
         assert_eq!(present_for(Backend::Vulkan, PresentMode::AutoNoVsync), PresentMode::AutoNoVsync);

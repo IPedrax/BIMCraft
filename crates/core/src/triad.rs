@@ -3,7 +3,7 @@
 //! which one a point is on ([`pick`]), the camera a click turns to ([`turned`]), and the work plane square to an end's axis
 //! ([`plane`]). The desktop draws it and takes the clicks (`ui-egui/src/triad.rs`).
 
-use bimcraft_i18n::ui_msg;
+use tracer_i18n::ui_msg;
 
 use crate::view3d::{Camera, P3, dot};
 use crate::workplane::{Frame, Surface};

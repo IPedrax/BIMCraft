@@ -61,7 +61,7 @@ fn a_project_starts_with_text_types_that_are_library_entries_and_text_type_makes
     let listed = run(&mut s, "text_type", json!({}));
     assert_eq!(listed["types"].as_object().unwrap().keys().collect::<Vec<_>>(), ["2.5mm", "3.5mm", "5mm"]);
     let fonts: Vec<&str> = listed["fonts"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
-    for f in ["Arial", "IBM Plex Sans", "IBM Plex Mono", "BIMCraft Lettering"] {
+    for f in ["Arial", "IBM Plex Sans", "IBM Plex Mono", "Tracer BIM Lettering"] {
         assert!(fonts.contains(&f), "{f} in {fonts:?}");
     }
     assert_eq!(listed["types"]["2.5mm"]["font"], "Arial", "the default font");
@@ -169,7 +169,7 @@ fn a_note_is_drawn_in_its_types_font_size_and_weight_and_its_bold_runs_draw_heav
     let (under, _) = with_note("Heavy text", "5mm", json!({"override_format": true, "runs": [{"from": 0, "to": 10, "underline": true}]}));
     assert!(ink(&under.model).0 > p.0 + 100);
     let (mut lettered, n) = with_note("Heavy text", "5mm", json!({}));
-    run(&mut lettered, "text_type", json!({"name": "5mm", "font": "BIMCraft Lettering"}));
+    run(&mut lettered, "text_type", json!({"name": "5mm", "font": "Tracer BIM Lettering"}));
     assert_ne!(ink(&lettered.model), p);
     // A border round it, which a leader starts from.
     let (mut boxed, _) = with_note("Heavy text", "5mm", json!({}));
@@ -185,7 +185,7 @@ fn letters_no_font_has_are_question_marks_and_every_other_one_is_drawn() {
     // Of the last private-use plane: no font has them.
     let (unknown, _) = with_note("\u{10FFFD}\u{10FFFD}", "5mm", json!({}));
     let (mut asked, n) = with_note("??", "5mm", json!({}));
-    run(&mut asked, "text_type", json!({"name": "Lettered", "font": "BIMCraft Lettering", "size": 5}));
+    run(&mut asked, "text_type", json!({"name": "Lettered", "font": "Tracer BIM Lettering", "size": 5}));
     run(&mut asked, "modify", json!({"id": n, "type": "Lettered"}));
     assert_eq!(ink(&unknown.model), ink(&asked.model), "drawn as the lettering's question mark");
     assert_ne!(ink(&hungarian.model), ink(&unknown.model));

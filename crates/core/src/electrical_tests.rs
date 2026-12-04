@@ -302,10 +302,10 @@ fn the_settings_are_saved_with_the_project_and_come_back() {
         json!({"name": "W", "material": "copper", "temperature": 70, "insulation": "PVC", "sizes": [{"section": 4, "ampacity": 32}]}),
     );
     let guid = |s: &Session, k: Kind, n: &str| s.model.library.entries().find(|(_, e)| e.kind == k && e.name == n).map(|(_, e)| e.guid);
-    let path = std::env::temp_dir().join(format!("bimcraft-electrical-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-electrical-{}.tracer-old", std::process::id()));
     run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
     // A file holds them by GUID, and a system names its voltages by theirs.
-    let file: Value = serde_json::from_str(&crate::bimc::read_to_string(&path).unwrap()).unwrap();
+    let file: Value = serde_json::from_str(&crate::tracer::read_to_string(&path).unwrap()).unwrap();
     let g = guid(&s, Kind::Voltage, "690 V").unwrap().to_string();
     assert_eq!(file["distribution_systems"]["Mina"]["l_l"], json!(g), "{}", file["distribution_systems"]["Mina"]);
     let mut t = Session::new();
@@ -350,7 +350,7 @@ fn the_settings_come_in_with_insert_from_file() {
         json!({"name": "W", "material": "copper", "temperature": 70, "insulation": "PVC", "sizes": [{"section": 4, "ampacity": 32}]}),
     );
     run(&mut from, "wall", json!({"points": [[0, 0], [3000, 0]]}));
-    let path = std::env::temp_dir().join(format!("bimcraft-electrical-insert-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-electrical-insert-{}.tracer-old", std::process::id()));
     run(&mut from, "save", json!({"path": path.to_str().unwrap()}));
     let mut to = Session::new();
     let r = run(&mut to, "insert", json!({"path": path.to_str().unwrap()}));

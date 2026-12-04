@@ -1,15 +1,15 @@
 //! The right-click menu every view has (plans, ceiling plans, sections, elevations, the 3D view,
 //! sheets and schedules), as Revit's: what the open view and the selection can do. A menu is groups
-//! of [`Item`]s, drawn with separators between them; [`BimApp::context_items`] says which items the
-//! moment offers, and [`BimApp::act`] does what one says. A new item is an [`Action`] variant, its
+//! of [`Item`]s, drawn with separators between them; [`TracerApp::context_items`] says which items the
+//! moment offers, and [`TracerApp::act`] does what one says. A new item is an [`Action`] variant, its
 //! label (a row in `lang::WORDS`), the group it joins in `context_items`, and its arm in `act`.
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use egui::{Button, Response};
 
 use crate::lang::t;
-use crate::{BimApp, Sheet, Tool};
+use crate::{Sheet, Tool, TracerApp};
 
 /// The two scopes offered wherever a type can select its instances.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -200,7 +200,7 @@ pub(crate) fn menu(response: &Response, groups: &[Vec<Item>], chosen: &mut Optio
     });
 }
 
-impl BimApp {
+impl TracerApp {
     /// What the menu offers now, in groups: cancelling; what the selection can do; what the view
     /// can (zooming, but not in a schedule).
     pub(crate) fn context_items(&self) -> Vec<Vec<Item>> {
@@ -217,7 +217,7 @@ impl BimApp {
             let m = &self.session.model;
             // A camera picked in a plan: open its 3D view, or delete it.
             let camera =
-                matches!(self.selection.as_slice(), [id] if matches!(m.elements.get(id), Some(bimcraft_core::model::Element::View3D(_))));
+                matches!(self.selection.as_slice(), [id] if matches!(m.elements.get(id), Some(tracer_core::model::Element::View3D(_))));
             if self.curtain_mullion_picked() {
                 groups.push(vec![Item::new(Action::SelectAlongGrid, true)]);
             }
@@ -237,7 +237,7 @@ impl BimApp {
                         self.selection
                             .iter()
                             .filter_map(|id| m.elements.get(*id))
-                            .any(|e| bimcraft_core::selection::instance_type(e).is_some()),
+                            .any(|e| tracer_core::selection::instance_type(e).is_some()),
                     ),
                     Item::new(Action::Delete, true),
                 ]);
@@ -249,7 +249,7 @@ impl BimApp {
                 // Tab picked is excluded.
                 // A mixed selection groups too: Create Group asks which kind to make of it.
                 let groupable = self.groupable().is_some() || {
-                    let split = bimcraft_core::groups::split(&self.session.model, &self.selection);
+                    let split = tracer_core::groups::split(&self.session.model, &self.selection);
                     !split.model.is_empty() || !split.detail.is_empty()
                 };
                 let (grouped, members) = (self.groups_selected(), self.members_selected());
@@ -271,7 +271,7 @@ impl BimApp {
                 .selection
                 .iter()
                 .filter_map(|id| match m.elements.get(*id) {
-                    Some(bimcraft_core::model::Element::Wall(w)) => Some(w.join),
+                    Some(tracer_core::model::Element::Wall(w)) => Some(w.join),
                     Some(e) => e.run().map(|r| r.join),
                     _ => None,
                 })
@@ -295,7 +295,7 @@ impl BimApp {
             }
             // A dimension selected alone may have its references edited.
             if let [id] = self.selection.as_slice()
-                && let Some(bimcraft_core::model::Element::Dimension(d)) = m.elements.get(*id)
+                && let Some(tracer_core::model::Element::Dimension(d)) = m.elements.get(*id)
                 && !d.alignment
             {
                 groups.push(vec![Item::new(Action::EditDimensionReferences, true)]);
@@ -373,7 +373,7 @@ impl BimApp {
 
     /// Pin every selected element, or unpin them, as one command; those already as asked are left.
     pub(crate) fn set_pinned(&mut self, pinned: bool) {
-        let ids: Vec<bimcraft_core::model::Id> =
+        let ids: Vec<tracer_core::model::Id> =
             self.selection.iter().copied().filter(|id| self.session.model.is_pinned(*id) != pinned).collect();
         if !ids.is_empty() {
             self.run(if pinned { "pin" } else { "unpin" }, serde_json::json!({"ids": ids}));
@@ -383,16 +383,12 @@ impl BimApp {
     /// Turn the joins of every selected wall and run off or on, as one command: the flag acts on the
     /// whole element, both ends alike, and is saved with it.
     fn set_joins(&mut self, join: bool) {
-        let ids: Vec<bimcraft_core::model::Id> = self
+        let ids: Vec<tracer_core::model::Id> = self
             .selection
             .iter()
             .copied()
             .filter(|id| {
-                self.session
-                    .model
-                    .elements
-                    .get(*id)
-                    .is_some_and(|e| matches!(e, bimcraft_core::model::Element::Wall(_)) || e.run().is_some())
+                self.session.model.elements.get(*id).is_some_and(|e| matches!(e, tracer_core::model::Element::Wall(_)) || e.run().is_some())
             })
             .collect();
         if !ids.is_empty() {
@@ -406,7 +402,7 @@ impl BimApp {
         let mut names = Vec::new();
         for id in &self.selection {
             match m.elements.get(*id) {
-                Some(bimcraft_core::model::Element::CadImport(ci)) if m.cads.get(&ci.cad).is_some_and(|c| c.path().is_some()) => {
+                Some(tracer_core::model::Element::CadImport(ci)) if m.cads.get(&ci.cad).is_some_and(|c| c.path().is_some()) => {
                     if !names.contains(&ci.cad) {
                         names.push(ci.cad.clone());
                     }

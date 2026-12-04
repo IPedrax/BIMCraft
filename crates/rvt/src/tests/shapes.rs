@@ -471,7 +471,7 @@ fn a_face_whose_loops_bound_two_regions_and_a_hole_is_cut_as_each() {
 #[test]
 fn a_face_of_more_corners_than_a_triangulation_takes_is_refused_before_its_loops_are_compared() {
     let s = Surface::Plane { origin: [0.0; 3], x: [1.0, 0.0, 0.0], y: [0.0, 1.0, 0.0] };
-    let n = bimcraft_core::triangulation::MAX_CORNERS + 1;
+    let n = tracer_core::triangulation::MAX_CORNERS + 1;
     let ring: Vec<[f64; 2]> = (0..n).map(|k| [(2.0 * PI * k as f64 / n as f64).cos(), (2.0 * PI * k as f64 / n as f64).sin()]).collect();
     let mut out = Vec::new();
     let why = triangles(&s, &[ring], &mut out).unwrap_err();

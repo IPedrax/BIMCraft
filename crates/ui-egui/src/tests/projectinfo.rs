@@ -2,13 +2,13 @@
 
 use super::*;
 
-fn open(h: &mut Harness<BimApp>) {
+fn open(h: &mut Harness<TracerApp>) {
     press(h, "Manage");
     press(h, "Project Information");
 }
 
 /// Types `text` into the field named `label`, without pressing Enter (which an address's lines take).
-fn type_in(h: &mut Harness<BimApp>, label: &str, text: &str) {
+fn type_in(h: &mut Harness<TracerApp>, label: &str, text: &str) {
     h.get_by_role_and_label(Role::TextInput, label).focus();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);

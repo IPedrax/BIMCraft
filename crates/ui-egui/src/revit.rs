@@ -1,4 +1,4 @@
-//! Revit files on the desktop. The reader, `bimcraft-rvt`, is Apache-2.0 only (docs/rvt-provenance.md), so this crate never depends
+//! Revit files on the desktop. The reader, `tracer-rvt`, is Apache-2.0 only (docs/rvt-provenance.md), so this crate never depends
 //! on it: the desktop's `main` attaches one as an [`Importer`], and a window without one (every test, a build with
 //! `--no-default-features`) offers no `.rvt` and says why when it is given one. A file is read on a thread of its own while a box
 //! says so and holds the window still; what comes back replaces the project as a new unsaved one, and a refusal, a panic or a
@@ -6,7 +6,7 @@
 
 use crate::popup::Modal;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -15,20 +15,20 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
-use bimcraft_core::import::Imported;
 use egui::{Align, Context, Id, Label, Layout, RichText, ScrollArea};
+use tracer_core::import::Imported;
 
 use crate::lang::{category, t, tf};
 use crate::style::pal;
-use crate::{BimApp, Status};
+use crate::{Status, TracerApp};
 
 /// Reads a Revit project into a model, or says why not. It runs on a thread of its own, and may take minutes on a big file.
 pub type Importer = Arc<dyn Fn(&Path) -> Result<Imported, String> + Send + Sync>;
 
-/// The extensions File > Open offers: a project's every name (`.bimcraft` and `.revcraft` are from before the short ones), `.ifc`,
+/// The extensions File > Open offers: a project's every name (`.tracer-old` and `.revcraft` are from before the short ones), `.ifc`,
 /// and `.rvt` only with a reader.
 pub fn open_extensions(revit: bool) -> Vec<&'static str> {
-    let mut extensions = bimcraft_core::files::PROJECTS.to_vec();
+    let mut extensions = tracer_core::files::PROJECTS.to_vec();
     extensions.push("ifc");
     if revit {
         extensions.push("rvt");
@@ -117,7 +117,7 @@ fn stopped(panic: &(dyn Any + Send)) -> String {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// A file to open once the window is up, as the command line names one: read like any the system asks for, so the same
     /// questions are asked first.
     pub fn open_later(&mut self, path: PathBuf) {
@@ -135,7 +135,7 @@ impl BimApp {
         let file = file_name(path);
         let Some(reader) = self.revit.clone() else {
             let template = msg!(
-                "{}: this build of BIMCraft was made without Revit support (`--no-default-features`); build with the default `rvt` feature to read Revit files"
+                "{}: this build of Tracer BIM was made without Revit support (`--no-default-features`); build with the default `rvt` feature to read Revit files"
             );
             self.status = Status { text: tf(template, &[&file]), error: true };
             return false;
@@ -176,7 +176,7 @@ impl BimApp {
         }
     }
 
-    /// A Revit project that came in is the project now: new, unsaved (saving asks for a `.bimc` name) and in no list of recent files.
+    /// A Revit project that came in is the project now: new, unsaved (saving asks for a `.tracer` name) and in no list of recent files.
     fn install_revit(&mut self, file: &str, imported: Imported) {
         let elements = imported.model.elements.len();
         let left = imported.skipped.iter().filter_map(|n| count_left_out(n)).sum::<usize>();
@@ -221,7 +221,7 @@ impl BimApp {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// The report of the last Revit import, while it is open: what came in, what was left out and why, with the element ids.
     pub(crate) fn report_window(&mut self, ctx: &Context) {
         let Some(report) = self.revit_report.as_ref().filter(|r| r.open) else { return };

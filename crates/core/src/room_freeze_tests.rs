@@ -98,7 +98,7 @@ fn a_frozen_room_is_saved_with_its_boundary_and_undone() {
     let mut s = Session::new();
     let (walls, frozen, _) = two_rooms(&mut s);
     run(&mut s, "delete", json!({"ids": walls}));
-    let path = std::env::temp_dir().join(format!("bimcraft-test-{}-frozen-room.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-test-{}-frozen-room.tracer-old", std::process::id()));
     run(&mut s, "save", json!({"path": path}));
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path}));

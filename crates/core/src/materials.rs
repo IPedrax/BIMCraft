@@ -4,8 +4,8 @@
 
 use std::collections::BTreeMap;
 
-use bimcraft_i18n::ui_msg;
 use serde_json::Value;
+use tracer_i18n::ui_msg;
 
 use crate::model::{MAX_TEXT, Material, Model, ParameterKind, PatternLayer};
 use crate::texture::{Kind, Picture, Sampler, Texture};

@@ -6,7 +6,7 @@
 //! row for each set of their values. A multi-category schedule (`MULTI`) lists the elements of several
 //! categories, with the fields they share.
 
-use bimcraft_i18n::{msg, ui_msg};
+use tracer_i18n::{msg, ui_msg};
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};

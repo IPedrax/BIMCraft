@@ -4,11 +4,11 @@
 //! each view; the wheel and the middle button leave none. Nothing here reaches the project's views.
 use super::FamilyEditor;
 use crate::zoom::{self, Previous};
-use bimcraft_core::family::views::Which;
-use bimcraft_core::geom::P2;
-use bimcraft_core::view3d::Camera;
 use egui::{Pos2, Rect, Response, Ui};
 use std::collections::BTreeMap;
+use tracer_core::family::views::Which;
+use tracer_core::geom::P2;
+use tracer_core::view3d::Camera;
 
 /// How a view of the document is looked at: a plan's or an elevation's frame (times as close as fitted, and moved mm), or
 /// {3D}'s camera (none: fitted afresh as it next shows).
@@ -46,7 +46,7 @@ struct Armed {
 }
 
 /// The tools of the document's views in hand, as far as they tell one from another: a tool picked changes it.
-type Tools = ([bool; 8], Option<(Option<bimcraft_core::draw::Shape>, bool, bool)>, crate::adaptive_view::Draw);
+type Tools = ([bool; 8], Option<(Option<tracer_core::draw::Shape>, bool, bool)>, crate::adaptive_view::Draw);
 
 impl FamilyEditor {
     /// The tools in hand: a plane or a line being drawn, a pick, a dimension, Align, a pivot, a component, a sketch and its shape,

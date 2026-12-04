@@ -13,7 +13,7 @@ print_set {"name": "Sheets", "views": ["A101", "A102"]}
 print_set {"name": "Plans", "views": ["Level 1"]}"#;
 
 /// Frames until `done` says so, a few seconds at most: a set is published on a thread of its own.
-fn until(h: &mut Harness<BimApp>, done: impl Fn(&BimApp) -> bool) {
+fn until(h: &mut Harness<TracerApp>, done: impl Fn(&TracerApp) -> bool) {
     for _ in 0..2000 {
         if done(h.state()) {
             return;
@@ -25,19 +25,19 @@ fn until(h: &mut Harness<BimApp>, done: impl Fn(&BimApp) -> bool) {
 }
 
 /// The window's own button `label`, not the title bar's or the ribbon's of that name: the lowest one.
-fn lowest(h: &mut Harness<BimApp>, label: &str) {
+fn lowest(h: &mut Harness<TracerApp>, label: &str) {
     h.get_all_by_label(label).max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap().click();
     h.run();
 }
 
 fn folder(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bimcraft-ui-publisher-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-ui-publisher-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
 }
 
 /// The Publisher open on a new set called `name`.
-fn publisher(name: &str) -> Harness<'static, BimApp> {
+fn publisher(name: &str) -> Harness<'static, TracerApp> {
     let mut h = app(PROJECT);
     h.state_mut().open_publisher();
     h.run();
@@ -229,17 +229,17 @@ fn an_entrys_settings_are_the_export_dialogs_and_cancel_puts_them_back() {
     press(&mut h, "Settings…");
     assert!(h.query_by_label("PDF Settings").is_some(), "the window is named for the format");
     pick(&mut h, Role::RadioButton, "Greyscale");
-    let colour = |h: &Harness<BimApp>| h.state().publisher.as_ref().unwrap().draft.folders[0].entries[0].options.page.colour;
-    assert_eq!(colour(&h), bimcraft_core::export::page::Colour::Grey);
+    let colour = |h: &Harness<TracerApp>| h.state().publisher.as_ref().unwrap().draft.folders[0].entries[0].options.page.colour;
+    assert_eq!(colour(&h), tracer_core::export::page::Colour::Grey);
     press(&mut h, "Cancel");
-    assert_eq!(colour(&h), bimcraft_core::export::page::Colour::Colour, "Cancel puts them back");
+    assert_eq!(colour(&h), tracer_core::export::page::Colour::Colour, "Cancel puts them back");
     press(&mut h, "Settings…");
     pick(&mut h, Role::RadioButton, "Black and white");
     press(&mut h, "OK");
-    assert_eq!(colour(&h), bimcraft_core::export::page::Colour::Black);
+    assert_eq!(colour(&h), tracer_core::export::page::Colour::Black);
     lowest(&mut h, "Save");
     let saved = &h.state().session.model.publish_sets["Issue"].folders[0].entries[0];
-    assert_eq!(saved.options.page.colour, bimcraft_core::export::page::Colour::Black);
+    assert_eq!(saved.options.page.colour, tracer_core::export::page::Colour::Black);
 }
 
 #[test]

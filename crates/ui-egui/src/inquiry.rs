@@ -4,13 +4,13 @@
 
 use crate::popup::Modal;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
-use bimcraft_core::inquiry::{self, Names};
 use egui::{Align, Button, Context, Grid, Id as UiId, Label, Layout, RichText, ScrollArea, TextEdit};
+use tracer_core::inquiry::{self, Names};
 
 use crate::lang::{category, t, tf};
-use crate::{BimApp, Sheet, Status};
+use crate::{Sheet, Status, TracerApp};
 
 /// Select by ID: what's typed or pasted, whether it adds to the selection, and whether the plan that shows it opens.
 pub(crate) struct SelectById {
@@ -56,7 +56,7 @@ fn copied(rows: &[Names], column: Option<Column>) -> String {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Manage > Select by ID.
     pub(crate) fn open_select_by_id(&mut self) {
         self.select_by_id = Some(SelectById::default());

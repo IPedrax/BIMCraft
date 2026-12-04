@@ -1,5 +1,5 @@
 //! The bridge (issue 41): how an agent works on the project a window has open. The window, started with `--control PORT`,
-//! listens on a local port; `bimcraft-cli mcp --connect` is the MCP server of a headless session, and with a port it runs
+//! listens on a local port; `tracer-cli mcp --connect` is the MCP server of a headless session, and with a port it runs
 //! its tools on the window's session instead. One JSON request a line, one JSON reply a line:
 //!
 //! - `{"token": T, "op": "hello"}` asks which app is there, what project it has open and whether agents may only read it;
@@ -9,7 +9,7 @@
 //! - `{"token": T, "op": "catalog"}` is the command catalog, with the window's plugin commands (`Session::catalog`);
 //! - `{"token": T, "op": "context"}` reads the desktop selection and active view, answered by the window in its frame.
 //!
-//! `execute` and `script` may say `"read_only": true`: the agent's side asks to only read (`bimcraft-cli mcp --connect
+//! `execute` and `script` may say `"read_only": true`: the agent's side asks to only read (`tracer-cli mcp --connect
 //! --read-only`). The reply is `{"ok": value}` or `{"error": text}`. The token is made when the window starts and kept in a file
 //! only the user can read ([`Entry`]), so another user's process on the machine, or a web page that tries the port, is turned
 //! away. An agent never replaces the window's project ([`REFUSED`]), and while the user lets agents only read it
@@ -44,13 +44,13 @@ pub const LET_EDIT: &str = "the user lets agents edit it in the window, with Fil
 
 /// What a refusal says when the agent's own side asked to only read.
 pub const ASKED: &str =
-    "this agent's connection asked to only read it (bimcraft-cli mcp --connect --read-only): connect without --read-only to edit";
+    "this agent's connection asked to only read it (tracer-cli mcp --connect --read-only): connect without --read-only to edit";
 
 /// The file the window leaves its port and token in, in the folder of the user's favorites.
 pub const FILE: &str = "bridge.json";
 
 /// A headless session has neither a desktop selection nor an active view.
-pub const NO_CONTEXT: &str = "desktop context requires a connected window: start bimcraft --control 0 and use bimcraft-cli mcp --connect";
+pub const NO_CONTEXT: &str = "desktop context requires a connected window: start tracer --control 0 and use tracer-cli mcp --connect";
 
 /// A request, read.
 #[derive(Debug, PartialEq)]
@@ -174,7 +174,7 @@ fn answer(session: &mut Session, request: &Request, access: Access) -> Result<Va
     match request {
         Request::Context => Err(NO_CONTEXT.into()),
         Request::Hello => Ok(json!({
-            "app": "bimcraft",
+            "app": "tracer",
             "version": env!("CARGO_PKG_VERSION"),
             "project": session.model.name,
             "read_only": access == Access::Read,
@@ -345,7 +345,7 @@ mod tests {
         assert_eq!(walls(&s), 1);
         // hello says what is there.
         let hello = run(&mut s, &Request::Hello, Access::Edit).unwrap();
-        assert_eq!((hello["app"].as_str(), hello["project"].as_str()), (Some("bimcraft"), Some(s.model.name.as_str())));
+        assert_eq!((hello["app"].as_str(), hello["project"].as_str()), (Some("tracer"), Some(s.model.name.as_str())));
         // catalog is the engine's list, and the window's plugin commands with it.
         let catalog = run(&mut s, &Request::Catalog, Access::Edit).unwrap();
         assert!(catalog.as_array().is_some_and(|list| list.iter().any(|c| c["id"] == json!("wall"))));
@@ -424,7 +424,7 @@ mod tests {
         assert!(run(&mut s, &script("inspect\nschedule {\"category\": \"walls\"}", true), Access::Read).is_ok());
         // Replacing the project is refused whatever the window lets, and says what the user does instead.
         for access in [Access::Edit, Access::Read] {
-            let e = run(&mut s, &execute("open", json!({"path": "/nowhere.bimcraft"})), access).unwrap_err();
+            let e = run(&mut s, &execute("open", json!({"path": "/nowhere.tracer-old"})), access).unwrap_err();
             assert!(e.contains("would replace the project") && e.contains("File > Open"), "{e}");
         }
         // Let edit, the same agent's edit goes through.
@@ -471,7 +471,7 @@ mod tests {
 
     #[test]
     fn the_file_keeps_a_port_and_a_token_for_the_user_alone_and_is_removed_only_by_its_own_window() {
-        let dir = std::env::temp_dir().join(format!("bimcraft-bridge-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tracer-bridge-{}", std::process::id()));
         let path = dir.join("nested").join(FILE);
         let entry = Entry { port: 40123, token: "abc".into() };
         assert_eq!(read_entry(&path), None, "no file");

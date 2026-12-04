@@ -6,23 +6,23 @@ use super::preview_visibility::{Pictures, cabinet};
 use super::*;
 use crate::orbit::Orbit;
 use crate::spacemouse::SpaceMouse;
-use bimcraft_core::triad::{self, End};
-use bimcraft_core::view3d::Camera;
+use tracer_core::triad::{self, End};
+use tracer_core::view3d::Camera;
 
 /// The cabinet's first box's front, and its second's, in the family's axes.
 const PLINTH: [f64; 3] = [500.0, 0.0, 250.0];
 const TOP: [f64; 3] = [2500.0, 0.0, 300.0];
 
-fn camera(h: &Harness<BimApp>) -> Camera {
+fn camera(h: &Harness<TracerApp>) -> Camera {
     h.state().active_family().and_then(|ed| ed.orbit.camera).expect("{3D} drawn")
 }
 
-fn at(h: &Harness<BimApp>, p: [f64; 3]) -> Pos2 {
+fn at(h: &Harness<TracerApp>, p: [f64; 3]) -> Pos2 {
     h.state().family_screen3(p).expect("{3D} drawn")
 }
 
 /// A drag with `button` and `modifiers` between points on screen, in steps.
-fn drag_with(h: &mut Harness<BimApp>, a: Pos2, b: Pos2, button: PointerButton, modifiers: Modifiers) {
+fn drag_with(h: &mut Harness<TracerApp>, a: Pos2, b: Pos2, button: PointerButton, modifiers: Modifiers) {
     h.event(Event::ModifiersChanged(modifiers));
     h.hover_at(a);
     h.run();
@@ -38,7 +38,7 @@ fn drag_with(h: &mut Harness<BimApp>, a: Pos2, b: Pos2, button: PointerButton, m
     h.run();
 }
 
-fn opened() -> (Harness<'static, BimApp>, Pictures) {
+fn opened() -> (Harness<'static, TracerApp>, Pictures) {
     let (mut h, pictures) = cabinet();
     // Off the view, so nothing is lit under the pointer.
     h.hover_at(pos2(2.0, 2.0));
@@ -113,7 +113,7 @@ fn the_triad_and_the_viewcube_turn_the_family_s_3d() {
     assert_eq!(h.state().active_family().unwrap().selected_form(), None, "the cube's clicks select nothing");
     click_at(&mut h, home);
     let now = camera(&h);
-    assert_eq!((now.azimuth, now.elevation), (bimcraft_core::view3d::AZIMUTH, bimcraft_core::view3d::ELEVATION), "home again");
+    assert_eq!((now.azimuth, now.elevation), (tracer_core::view3d::AZIMUTH, tracer_core::view3d::ELEVATION), "home again");
 }
 
 #[test]
@@ -134,14 +134,14 @@ mod gpu {
     use super::*;
 
     /// The cabinet's family open in a window with a card, and the project's 3D view drawn on it before.
-    fn on_card() -> Option<Harness<'static, BimApp>> {
+    fn on_card() -> Option<Harness<'static, TracerApp>> {
         let gpu = crate::gpu::headless()?;
         let mut s = Session::new();
         s.script(&format!("{BOX}\n{}", super::super::preview_visibility::CABINET)).unwrap();
-        let mut app = BimApp::new(s);
+        let mut app = TracerApp::new(s);
         app.card = crate::gpu::Card::with(gpu);
         let mut h =
-            Harness::builder().with_size([1600.0, 900.0]).with_max_steps(64).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+            Harness::builder().with_size([1600.0, 900.0]).with_max_steps(64).build_ui_state(|ui, app: &mut TracerApp| app.show(ui), app);
         h.run();
         press(&mut h, "Default 3D View");
         h.run();

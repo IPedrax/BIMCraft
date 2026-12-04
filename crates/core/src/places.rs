@@ -8,8 +8,8 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use bimcraft_i18n::ui_msg;
 use serde_json::{Value, json};
+use tracer_i18n::ui_msg;
 
 use crate::crs::{self, Info};
 

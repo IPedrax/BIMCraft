@@ -1,11 +1,11 @@
 //! DWG drawings on the command line, read as the apps read them: in a child process of the program itself
-//! (`bimcraft-cli --dwg-to-dxf`), so a file that brings the decoder down takes only the child with it.
+//! (`tracer-cli --dwg-to-dxf`), so a file that brings the decoder down takes only the child with it.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-const EXE: &str = env!("CARGO_BIN_EXE_bimcraft-cli");
+const EXE: &str = env!("CARGO_BIN_EXE_tracer-cli");
 
 fn pairs(list: &[(i32, &str)]) -> String {
     list.iter().map(|(c, v)| format!("{c:>3}\n{v}\n")).collect()
@@ -44,12 +44,12 @@ fn dwg(dir: &Path) -> Result<PathBuf, String> {
     table += &pairs(&[(0, "ENDTAB")]);
     let dxf = section("HEADER", &header) + &section("TABLES", &table) + &section("ENTITIES", &(line + &circle)) + &pairs(&[(0, "EOF")]);
     let path = dir.join("site.dwg");
-    std::fs::write(&path, bimcraft_dwg::dwg_from_dxf(&dxf)?).map_err(|e| e.to_string())?;
+    std::fs::write(&path, tracer_dwg::dwg_from_dxf(&dxf)?).map_err(|e| e.to_string())?;
     Ok(path)
 }
 
 fn dir(test: &str) -> Result<PathBuf, String> {
-    let dir = std::env::temp_dir().join(format!("bimcraft-cli-dwg-{}-{test}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-cli-dwg-{}-{test}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
 }
@@ -73,18 +73,18 @@ fn import_cad_reads_a_dwg_through_a_child_of_the_program() {
 fn the_child_gives_dxf_and_a_child_that_fails_or_runs_too_long_says_so() {
     let dir = dir("child").unwrap();
     let path = dwg(&dir).unwrap();
-    let read = bimcraft_dwg::in_child(Path::new(EXE), &path, Duration::from_secs(60)).unwrap();
+    let read = tracer_dwg::in_child(Path::new(EXE), &path, Duration::from_secs(60)).unwrap();
     assert!(String::from_utf8_lossy(&read.dxf).contains("WALLS"));
     // A file that isn't a DWG: the child says why, and the parent passes it on.
     let bad = dir.join("bad.dwg");
     std::fs::write(&bad, "AC1032 not a drawing at all").unwrap();
-    let e = bimcraft_dwg::in_child(Path::new(EXE), &bad, Duration::from_secs(60)).unwrap_err();
+    let e = tracer_dwg::in_child(Path::new(EXE), &bad, Duration::from_secs(60)).unwrap_err();
     assert!(!e.is_empty() && !e.contains("took longer"), "{e}");
     // Out of time: stopped.
-    let e = bimcraft_dwg::in_child(Path::new(EXE), &path, Duration::ZERO).unwrap_err();
+    let e = tracer_dwg::in_child(Path::new(EXE), &path, Duration::ZERO).unwrap_err();
     assert!(e.contains("took longer"), "{e}");
     // A program that isn't there: the reader couldn't start.
-    let e = bimcraft_dwg::in_child(&dir.join("nowhere.exe"), &path, Duration::from_secs(5)).unwrap_err();
+    let e = tracer_dwg::in_child(&dir.join("nowhere.exe"), &path, Duration::from_secs(5)).unwrap_err();
     assert!(e.contains("couldn't start"), "{e}");
 }
 
@@ -115,10 +115,10 @@ fn export_writes_a_plan_as_dwg_through_a_child_and_it_reads_back() {
 #[test]
 fn the_writing_child_says_why_and_stops_when_asked() {
     let dir = dir("write-child").unwrap();
-    let e = bimcraft_dwg::write_in_child(Path::new(EXE), b"not a drawing", Duration::from_secs(60), &|| false).unwrap_err();
+    let e = tracer_dwg::write_in_child(Path::new(EXE), b"not a drawing", Duration::from_secs(60), &|| false).unwrap_err();
     assert!(!e.is_empty() && !e.contains("took longer"), "{e}");
-    let e = bimcraft_dwg::write_in_child(Path::new(EXE), b"0\nEOF\n", Duration::from_secs(60), &|| true).unwrap_err();
+    let e = tracer_dwg::write_in_child(Path::new(EXE), b"0\nEOF\n", Duration::from_secs(60), &|| true).unwrap_err();
     assert_eq!(e, "cancelled");
-    let e = bimcraft_dwg::write_in_child(&dir.join("nowhere.exe"), b"0\nEOF\n", Duration::from_secs(5), &|| false).unwrap_err();
+    let e = tracer_dwg::write_in_child(&dir.join("nowhere.exe"), b"0\nEOF\n", Duration::from_secs(5), &|| false).unwrap_err();
     assert!(e.contains("couldn't start"), "{e}");
 }

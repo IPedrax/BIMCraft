@@ -522,7 +522,7 @@ fn a_framed_floor_undoes_redoes_and_reopens_by_its_framing_types_guid() {
 fn a_framed_floor_comes_in_from_another_file_with_its_framing_type() {
     let mut s = Session::new();
     let id = cabin(&mut s);
-    let path = std::env::temp_dir().join(format!("bimcraft-floor-framing-insert-{}.bimc", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-floor-framing-insert-{}.tracer", std::process::id()));
     run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
     let mut to = Session::new();
     let r = run(&mut to, "insert", json!({"path": path.to_str().unwrap(), "ids": [id]}));

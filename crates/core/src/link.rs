@@ -220,7 +220,7 @@ mod tests {
         let mut s = Session::new();
         run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));
         run(&mut s, "door", json!({"at": [2000, 0]}));
-        let path = std::env::temp_dir().join(format!("bimcraft-link-{name}-{}.bimcraft", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-link-{name}-{}.tracer-old", std::process::id()));
         let path = path.to_string_lossy().into_owned();
         run(&mut s, "save", json!({"path": path}));
         path
@@ -291,7 +291,7 @@ mod tests {
         let mut other = Session::new();
         run(&mut other, "level", json!({"name": "Roof deck", "elevation": 9100}));
         run(&mut other, "wall", json!({"points": [[0, 0], [4000, 0]], "level": "Roof deck"}));
-        let path = std::env::temp_dir().join(format!("bimcraft-link-levels-{}.bimcraft", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-link-levels-{}.tracer-old", std::process::id()));
         let path = path.to_string_lossy().into_owned();
         run(&mut other, "save", json!({"path": path}));
         run(&mut s, "link", json!({"path": path, "name": "Shell"}));
@@ -303,7 +303,7 @@ mod tests {
     }
 
     fn dir(name: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("bimcraft-link-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("tracer-link-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -368,7 +368,7 @@ mod tests {
     fn a_link_to_an_ifc_file_is_drawn_too() {
         let mut other = Session::new();
         run(&mut other, "wall", json!({"points": [[0, 0], [5000, 0], [5000, 4000]]}));
-        let path = std::env::temp_dir().join(format!("bimcraft-link-ifc-{}.ifc", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-link-ifc-{}.ifc", std::process::id()));
         let path = path.to_string_lossy().into_owned();
         run(&mut other, "save", json!({"path": path}));
         let mut s = Session::new();
@@ -381,18 +381,18 @@ mod tests {
     #[test]
     fn a_link_is_kept_by_its_path_and_read_again_when_the_project_opens() {
         let d = dir("file");
-        let (arch, project) = (d.join("arch.bimcraft"), d.join("project.bimcraft"));
+        let (arch, project) = (d.join("arch.tracer-old"), d.join("project.tracer-old"));
         let mut other = Session::new();
         run(&mut other, "wall", json!({"points": [[0, 0], [8000, 0]]}));
         run(&mut other, "save", json!({"path": arch}));
         let mut s = Session::new();
         run(&mut s, "save", json!({"path": project}));
         // A relative path is read from the project's folder, and kept as it was given.
-        run(&mut s, "link", json!({"path": "arch.bimcraft", "name": "Arch"}));
+        run(&mut s, "link", json!({"path": "arch.tracer-old", "name": "Arch"}));
         run(&mut s, "save", json!({"path": project}));
-        let text = crate::bimc::read_to_string(&project).unwrap();
+        let text = crate::tracer::read_to_string(&project).unwrap();
         assert!(
-            text.contains("arch.bimcraft") && !text.contains("\"loaded\"") && !text.contains("\"Wall\""),
+            text.contains("arch.tracer-old") && !text.contains("\"loaded\"") && !text.contains("\"Wall\""),
             "the file holds the path alone"
         );
         let mut again = Session::new();
@@ -457,7 +457,7 @@ mod tests {
         let path = architect("refused");
         let mut s = Session::new();
         assert!(s.execute("link", &json!({})).unwrap_err().contains("`path`"));
-        assert!(s.execute("link", &json!({"path": "/nowhere/x.bimcraft"})).is_err());
+        assert!(s.execute("link", &json!({"path": "/nowhere/x.tracer-old"})).is_err());
         run(&mut s, "link", json!({"path": path, "name": "A"}));
         assert!(s.execute("link", &json!({"path": path, "name": "A"})).unwrap_err().contains("already named"));
         assert!(s.execute("link", &json!({"path": path, "name": "B", "angle": 1e9})).unwrap_err().contains("angle"));
@@ -465,7 +465,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         // The project that is itself a link, and the project that is not a project at all.
         assert_eq!(s.model.elements.iter().filter(|(_, e)| matches!(e, Element::Link(_))).count(), 1);
-        let junk = std::env::temp_dir().join(format!("bimcraft-link-junk-{}.bimcraft", std::process::id()));
+        let junk = std::env::temp_dir().join(format!("tracer-link-junk-{}.tracer-old", std::process::id()));
         std::fs::write(&junk, "not a project").unwrap();
         assert!(s.execute("link", &json!({"path": junk})).is_err());
         let _ = std::fs::remove_file(&junk);
@@ -476,7 +476,7 @@ mod tests {
         let inner = architect("inner");
         let mut mid = Session::new();
         run(&mut mid, "link", json!({"path": inner}));
-        let outer_path = std::env::temp_dir().join(format!("bimcraft-link-mid-{}.bimcraft", std::process::id()));
+        let outer_path = std::env::temp_dir().join(format!("tracer-link-mid-{}.tracer-old", std::process::id()));
         run(&mut mid, "save", json!({"path": outer_path}));
         let mut s = Session::new();
         run(&mut s, "link", json!({"path": outer_path}));
@@ -519,17 +519,17 @@ mod tests {
     #[test]
     fn a_recovered_project_reads_its_links_from_where_the_project_lives() {
         let (d, elsewhere) = (dir("recover"), dir("backups"));
-        let (arch, project, backup) = (d.join("arch.bimcraft"), d.join("project.bimcraft"), elsewhere.join("backup.bimcraft"));
+        let (arch, project, backup) = (d.join("arch.tracer-old"), d.join("project.tracer-old"), elsewhere.join("backup.tracer-old"));
         let mut other = Session::new();
         run(&mut other, "wall", json!({"points": [[0, 0], [8000, 0]]}));
         run(&mut other, "save", json!({"path": arch}));
         let mut s = Session::new();
         run(&mut s, "save", json!({"path": project}));
-        run(&mut s, "link", json!({"path": "arch.bimcraft"}));
+        run(&mut s, "link", json!({"path": "arch.tracer-old"}));
         run(&mut s, "autosave", json!({"path": backup}));
         let mut back = Session::new();
         run(&mut back, "recover", json!({"path": backup, "project": project}));
-        assert_eq!(walls(&seen(&back.model)).len(), 1, "the backup's folder has no arch.bimcraft; the project's has");
+        assert_eq!(walls(&seen(&back.model)).len(), 1, "the backup's folder has no arch.tracer-old; the project's has");
         let _ = (std::fs::remove_dir_all(&d), std::fs::remove_dir_all(&elsewhere));
     }
 
@@ -576,7 +576,7 @@ mod tests {
                 .map(|l| json!(l))
                 .collect();
         run(&mut other, "filled_region", json!({"sketch": square, "type": "Masking"}));
-        let path = std::env::temp_dir().join(format!("bimcraft-link-detail-{}.bimcraft", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-link-detail-{}.tracer-old", std::process::id()));
         let path = path.to_string_lossy().into_owned();
         run(&mut other, "save", json!({"path": path}));
         let mut s = Session::new();

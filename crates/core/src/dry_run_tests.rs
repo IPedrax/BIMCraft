@@ -73,8 +73,8 @@ fn a_dry_run_that_fails_names_the_line_and_changes_nothing() {
 fn a_dry_run_opens_and_writes_no_file_and_keeps_the_history() {
     let mut s = house();
     let (model, steps) = (Arc::clone(&s.model), history(&s));
-    let dir = std::env::temp_dir().join(format!("bimcraft-dry-run-{}", std::process::id()));
-    let file = dir.join("never.bimcraft");
+    let dir = std::env::temp_dir().join(format!("tracer-dry-run-{}", std::process::id()));
+    let file = dir.join("never.tracer-old");
     for line in [
         format!("save {{\"path\": {}}}", json!(file)),
         "save".to_string(),
@@ -117,7 +117,7 @@ fn a_dry_run_looks_at_each_command_as_it_runs_with_the_params_it_is_given() {
     // comes, before it runs, and the line before it is taken back with the rest.
     let mut s = house();
     let (model, steps) = (Arc::clone(&s.model), history(&s));
-    let picture = std::env::temp_dir().join(format!("bimcraft-dry-run-texture-{}.png", std::process::id()));
+    let picture = std::env::temp_dir().join(format!("tracer-dry-run-texture-{}.png", std::process::id()));
     let text = format!("level {{\"elevation\": 3000}}\nmaterial {{\"name\": \"Brick\", \"texture\": {{\"path\": {}}}}}", json!(picture));
     let e = s.script_dry_run(&text).unwrap_err();
     assert!(e.contains("line 2") && e.contains("a file") && e.contains("dry run"), "{e}");
@@ -128,11 +128,11 @@ fn a_dry_run_looks_at_each_command_as_it_runs_with_the_params_it_is_given() {
 }
 
 /// What the favorites are where no `path` is given ([`crate::favorites::default_path`]): in the user's own folder, outside the
-/// project. Run in a child of this test with `BIMCRAFT_FAVORITES` at a file of the test's own, so the user's are never touched,
+/// project. Run in a child of this test with `TRACER_FAVORITES` at a file of the test's own, so the user's are never touched,
 /// even by a dry run that wrongly let a line through.
 #[test]
 fn a_dry_run_leaves_the_users_favorites_as_they_were() {
-    const CHILD: &str = "BIMCRAFT_DRY_RUN_FAVORITES_TEST";
+    const CHILD: &str = "TRACER_DRY_RUN_FAVORITES_TEST";
     if let Some(file) = std::env::var_os(CHILD).map(std::path::PathBuf::from) {
         assert_eq!(crate::favorites::default_path(), Some(file.clone()), "the favorites are the test's, not the user's");
         let mut s = house();
@@ -172,14 +172,14 @@ fn a_dry_run_leaves_the_users_favorites_as_they_were() {
         assert_eq!(std::fs::read(&file).unwrap(), kept);
         return;
     }
-    let dir = std::env::temp_dir().join(format!("bimcraft-dry-run-favorites-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-dry-run-favorites-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("favorites.json");
     let out = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "dry_run_tests::a_dry_run_leaves_the_users_favorites_as_they_were", "--nocapture", "--test-threads=1"])
         .env(CHILD, &file)
-        .env("BIMCRAFT_FAVORITES", &file)
+        .env("TRACER_FAVORITES", &file)
         .output()
         .unwrap();
     let _ = std::fs::remove_dir_all(&dir);

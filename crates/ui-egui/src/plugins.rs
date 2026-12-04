@@ -1,24 +1,24 @@
 //! The Plugins window (Manage > Plugins) and the tabs the plugins put on the ribbon.
 //!
 //! The folder is read on a thread of its own when the app starts, so the first frame isn't kept waiting for it
-//! ([`BimApp::load_plugins_soon`]); the result is put into the session's command registry on the next frame. The window
+//! ([`TracerApp::load_plugins_soon`]); the result is put into the session's command registry on the next frame. The window
 //! lists what was loaded, what was switched off and what failed and why, the plugin log, and a Refresh that reads the
 //! folder again without a restart. Plugin labels, tab names and log lines are the plugins' own data and are not translated;
 //! everything the window says around them is. A function that answers with a `report` has its text shown in a dialog of
-//! its own ([`BimApp::plugin_report_window`]).
+//! its own ([`TracerApp::plugin_report_window`]).
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::TryRecvError;
 
-use bimcraft_i18n::msg;
-use bimcraft_plugin::{Broken, Entry, Level, Plugin, Plugins, RibbonTab, Status};
 use egui::{Align, Context, Id as UiId, Label, Layout, RichText, ScrollArea, Ui};
+use tracer_i18n::msg;
+use tracer_plugin::{Broken, Entry, Level, Plugin, Plugins, RibbonTab, Status};
 
 use crate::markdown::{self, Document};
 use crate::popup::Modal;
 use crate::{
-    BimApp, Tab,
+    Tab, TracerApp,
     lang::{t, tf},
     style::pal,
 };
@@ -133,7 +133,7 @@ pub(crate) fn report_parts(report: &serde_json::Value) -> Result<(String, Report
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Reads the plugin folder at `folder` on a thread of its own. The window comes up at once; the plugins are put in the
     /// session's registry in a frame or two. None: no folder, no plugins.
     pub fn load_plugins_soon(&mut self, folder: Option<PathBuf>) {
@@ -264,7 +264,7 @@ impl BimApp {
         }
     }
 
-    /// A plugin tab that is open while the folder is read again gives way to BIMCraft's own: its index may name another tab
+    /// A plugin tab that is open while the folder is read again gives way to Tracer BIM's own: its index may name another tab
     /// now, or none.
     fn leave_a_gone_plugin_tab(&mut self) {
         if matches!(self.tab, Tab::Plugin(_)) {
@@ -340,7 +340,7 @@ impl BimApp {
     }
 
     /// A loaded plugin's function, by its command id.
-    fn plugin_function(&self, id: &str) -> Option<bimcraft_plugin::Function> {
+    fn plugin_function(&self, id: &str) -> Option<tracer_plugin::Function> {
         let (plugin, function) = id.strip_prefix("plugin:")?.split_once(':')?;
         let p = self.plugins.plugins.iter().find(|p| p.manifest.id == plugin && p.status.is_loaded())?;
         p.manifest.functions.iter().find(|f| f.id == function).cloned()
@@ -459,7 +459,7 @@ impl BimApp {
                 });
                 ui.label(
                     RichText::new(t(
-                        "A plugin is a folder with plugin.json and its module; BIMCraft runs its functions in a sandbox, through commands.",
+                        "A plugin is a folder with plugin.json and its module; Tracer BIM runs its functions in a sandbox, through commands.",
                     ))
                     .color(pal().muted),
                 );

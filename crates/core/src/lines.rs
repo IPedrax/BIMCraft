@@ -4,7 +4,7 @@
 //! is a pen, a colour and a pattern (or none, solid); a [`DetailLine`] is a line drawn in one view, in a style. Both are
 //! entries of the project's library: a style names its pattern, a line its style, and a file holds their GUIDs.
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use std::collections::BTreeMap;
 

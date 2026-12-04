@@ -3,7 +3,7 @@
 // 64-bit element record, its fixed offsets, the counted reference lists after the box, the record chain and the
 // second-prologue rule), src/partition_element_records_2023.rs (the 32-bit form, 2015 to 2023) and
 // src/partition_type_records.rs (the bounding-box-less record of a type).
-// Changed: rewritten for BIMCraft; the record marker always comes from the file's own schema, every offset is
+// Changed: rewritten for Tracer BIM; the record marker always comes from the file's own schema, every offset is
 // bounds-checked, records are handed to a callback instead of collected whole, and one function reads either form.
 //! The records of a partition: one for every element, found by their marker.
 //!

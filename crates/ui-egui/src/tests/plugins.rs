@@ -2,9 +2,9 @@
 
 use std::path::Path;
 
-use bimcraft_core::sample::SAMPLE;
-use bimcraft_plugin::Plugins;
 use serde_json::json;
+use tracer_core::sample::SAMPLE;
+use tracer_plugin::Plugins;
 
 use crate::plugins::{ReportFormat, report_parts};
 
@@ -13,7 +13,7 @@ use super::*;
 /// A folder whose module is the sample plugin's build named beside it: the app's own `refresh` then finds it,
 /// as it would a plugin a user built. Without the build it writes nothing and says so: the window's tests then skip.
 fn folder(path: &Path) -> Option<()> {
-    let module = bimcraft_plugin::testing::sample_wasm_or_skip()?;
+    let module = tracer_plugin::testing::sample_wasm_or_skip()?;
     let plugin = path.join("sample");
     std::fs::create_dir_all(&plugin).unwrap();
     std::fs::write(plugin.join("sample_plugin.wasm"), module).unwrap();
@@ -34,14 +34,14 @@ fn folder(path: &Path) -> Option<()> {
 
 /// The window's plugins for `path`, read as the app reads them.
 /// The window with the folder's plugins, or none when the sample plugin wasn't built: a test then skips.
-fn window_with_plugins(path: &Path) -> Option<Harness<'static, BimApp>> {
-    bimcraft_plugin::testing::sample_wasm_or_skip()?;
+fn window_with_plugins(path: &Path) -> Option<Harness<'static, TracerApp>> {
+    tracer_plugin::testing::sample_wasm_or_skip()?;
     Some(app_with_plugins(path))
 }
 
 /// What the Plugins window's row and a ribbon button call, without the drawing: the grant (as `permit_plugin` keeps it)
 /// and a function run as its button runs it. The window itself is what the tests above draw.
-impl BimApp {
+impl TracerApp {
     fn set_permission_for_test(&mut self, id: &str, permission: &str, granted: bool) {
         self.plugins.set_permission(id, permission, granted).unwrap();
         self.plugins.register(&mut self.session);
@@ -53,7 +53,7 @@ impl BimApp {
     }
 }
 
-fn app_with_plugins(path: &Path) -> Harness<'static, BimApp> {
+fn app_with_plugins(path: &Path) -> Harness<'static, TracerApp> {
     let plugins = Plugins::load_from(Some(path));
     assert!(plugins.plugins[0].status.is_loaded(), "{:?}", plugins.plugins[0].status);
     let mut h = app(SAMPLE);
@@ -157,7 +157,7 @@ fn a_plugin_function_that_needs_a_file_asks_for_it_in_the_system_dialog() {
     }));
     std::fs::write(&manifest, serde_json::to_string_pretty(&value).unwrap()).unwrap();
     let Some(mut h) = window_with_plugins(dir.path()) else { return };
-    let project = dir.path().join("Other.bimcraft");
+    let project = dir.path().join("Other.tracer-old");
     std::fs::write(&project, h.state().session.model.to_json().unwrap()).unwrap();
 
     // Without the permission the click says what to allow and begins no dialog at all: a folder the plugin may not
@@ -212,17 +212,17 @@ fn a_new_project_keeps_the_plugins_their_tab_and_their_commands() {
     new_project(&mut h);
     assert!(h.state().session.model.name == "Project", "a new project");
     assert_eq!(h.state().plugin_tabs.len(), 1, "the plugin's tab stays");
-    assert_eq!(h.state().plugins.plugins[0].status, bimcraft_plugin::Status::Loaded);
+    assert_eq!(h.state().plugins.plugins[0].status, tracer_plugin::Status::Loaded);
     assert!(h.state().session.external_command("plugin:sample:summary").is_some(), "its commands stay registered");
     assert!(h.query_by_label("Areas").is_some(), "and the tab is drawn again");
 }
 
-fn open_report(h: &mut Harness<'static, BimApp>, title: &str, text: &str, format: ReportFormat) {
+fn open_report(h: &mut Harness<'static, TracerApp>, title: &str, text: &str, format: ReportFormat) {
     h.state_mut().open_plugin_report(title.to_string(), text, format);
     h.run();
 }
 
-fn opened_pages(h: &Harness<BimApp>) -> Vec<String> {
+fn opened_pages(h: &Harness<TracerApp>) -> Vec<String> {
     h.output()
         .platform_output
         .commands
@@ -346,7 +346,7 @@ fn the_plugins_window_lists_a_plugin_and_switches_it_off_so_its_tab_goes() {
     h.run();
     assert_eq!(h.state().plugin_tabs.len(), 0, "the disabled plugin's tab is gone");
     assert!(h.state().session.external_command("plugin:sample:summary").is_none());
-    assert!(h.state().plugins.plugins[0].status == bimcraft_plugin::Status::Disabled);
+    assert!(h.state().plugins.plugins[0].status == tracer_plugin::Status::Disabled);
     // Switched back on, the folder is read again — this time with the built module, as an app's own read would
     // have it (`use_plugins` after the state change; the file names a module the folder doesn't keep).
     press(&mut h, "Enable");

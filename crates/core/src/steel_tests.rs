@@ -23,7 +23,7 @@ fn near(a: f64, b: f64) -> bool {
 }
 
 fn temp(name: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("bimcraft-steel-{}-{name}", std::process::id()))
+    std::env::temp_dir().join(format!("tracer-steel-{}-{name}", std::process::id()))
 }
 
 /// A beam 200 x 500 and 6 m long along y = `y`, with its top at the level.
@@ -511,7 +511,7 @@ pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
 }
 
 /// What marks cost for each bar at two sizes, as `crates/core/CLAUDE.md` asks (compare the cost per element, not the totals):
-/// `cargo test -p bimcraft-core marks_cost -- --ignored --nocapture`.
+/// `cargo test -p tracer-core marks_cost -- --ignored --nocapture`.
 #[test]
 #[ignore = "a timing, run by hand"]
 fn marks_cost_per_bar_at_two_sizes() {

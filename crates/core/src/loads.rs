@@ -125,7 +125,7 @@ pub struct RoomRule {
     /// A key of `KINDS`.
     pub kind: String,
     /// What a room's name says to be of this kind: words found anywhere in it, in lower case without accents. They are
-    /// ours, in the languages BIMCraft speaks, not the standard's: a standard tells the kinds apart, not their names.
+    /// ours, in the languages Tracer BIM speaks, not the standard's: a standard tells the kinds apart, not their names.
     /// The rows are read in their order, so a name that says two kinds is the first's ("banheiro de serviço" a service area).
     #[serde(default)]
     pub names: Vec<String>,
@@ -157,7 +157,7 @@ pub struct RoomRule {
     pub source: String,
 }
 
-/// The rule sets of BIMCraft's electrical codes, each code's `load_points` section, in the library's order: a project reads
+/// The rule sets of Tracer BIM's electrical codes, each code's `load_points` section, in the library's order: a project reads
 /// its own (`Model::section_as`), and a standard named reads the library's.
 pub fn rule_sets() -> &'static [RuleSet] {
     static SETS: OnceLock<Vec<RuleSet>> = OnceLock::new();
@@ -204,7 +204,7 @@ impl RuleSet {
         Ok(())
     }
 
-    /// Whether any row names its kind: a set changed before names were data names none, and reads BIMCraft's instead.
+    /// Whether any row names its kind: a set changed before names were data names none, and reads Tracer BIM's instead.
     fn names_any(&self) -> bool {
         self.rooms.iter().any(|r| !r.names.is_empty() || !r.words.is_empty() || !r.counter_names.is_empty())
     }

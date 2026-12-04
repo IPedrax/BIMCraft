@@ -169,7 +169,7 @@ fn the_panel_data_is_saved_by_guid_and_opened_again() {
     let (main, sub) = (board(&mut s, [0, 0]), board(&mut s, [2000, 0]));
     run(&mut s, "panel", json!({"id": main, "distribution": "230/400 V", "mains": 125, "slots": 36}));
     run(&mut s, "panel", json!({"id": sub, "distribution": "230/400 V", "mains": 40, "slots": 12, "supply_from": main}));
-    let path = std::env::temp_dir().join(format!("bimcraft-panel-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-panel-{}.tracer-old", std::process::id()));
     run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path.to_str().unwrap()}));
@@ -198,7 +198,7 @@ fn boards_come_in_from_another_project_with_their_supply() {
     let (main, sub) = (board(&mut from, [0, 0]), board(&mut from, [2000, 0]));
     run(&mut from, "panel", json!({"id": main, "distribution": "230/400 V", "slots": 36}));
     run(&mut from, "panel", json!({"id": sub, "distribution": "230/400 V", "slots": 12, "supply_from": main}));
-    let path = std::env::temp_dir().join(format!("bimcraft-panel-insert-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-panel-insert-{}.tracer-old", std::process::id()));
     run(&mut from, "save", json!({"path": path.to_str().unwrap()}));
     // Only the sub-board is asked for: the board that supplies it comes with it.
     let mut to = Session::new();
@@ -246,14 +246,14 @@ fn every_panel_command_payload_is_safe() {
 // ---------- IFC ----------
 
 fn ifc_path(tag: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("bimcraft-panel-{tag}-{}.ifc", std::process::id()))
+    std::env::temp_dir().join(format!("tracer-panel-{tag}-{}.ifc", std::process::id()))
 }
 
 /// The IFC file the project is written as.
 fn written(s: &mut Session, tag: &str) -> String {
     let path = ifc_path(tag);
     run(s, "save", json!({"path": path}));
-    let text = crate::bimc::read_to_string(&path).unwrap();
+    let text = crate::tracer::read_to_string(&path).unwrap();
     let _ = std::fs::remove_file(&path);
     text
 }
@@ -300,8 +300,8 @@ fn a_boards_distribution_system_is_an_electrical_ifc_system_it_is_assigned_to() 
     let assigns = entities(&file, "IFCRELASSIGNSTOGROUP");
     assert_eq!(assigns.len(), 1, "{assigns:?}");
     assert_eq!(assigns[0].matches('#').count(), 4, "two boards and the system: {}", assigns[0]);
-    // The rest, in the property set BIMCraft reads it back from: the mains, the slots and the board that supplies it, by GlobalId.
-    let sets: Vec<&str> = entities(&file, "IFCPROPERTYSET").into_iter().filter(|l| l.contains("'BIMCraft_Panel'")).collect();
+    // The rest, in the property set Tracer BIM reads it back from: the mains, the slots and the board that supplies it, by GlobalId.
+    let sets: Vec<&str> = entities(&file, "IFCPROPERTYSET").into_iter().filter(|l| l.contains("'Tracer BIM_Panel'")).collect();
     assert_eq!(sets.len(), 2, "{sets:?}");
     assert!(file.contains("IFCELECTRICCURRENTMEASURE(125.)") && file.contains("IFCINTEGER(36)"), "{file}");
     let up = global_id(&file, 0);
@@ -316,7 +316,7 @@ fn a_board_without_panel_data_adds_nothing_to_the_file() {
     let mut s = Session::new();
     board(&mut s, [0, 0]);
     let file = written(&mut s, "plain");
-    assert!(entities(&file, "IFCDISTRIBUTIONSYSTEM").is_empty() && !file.contains("BIMCraft_Panel"));
+    assert!(entities(&file, "IFCDISTRIBUTIONSYSTEM").is_empty() && !file.contains("Tracer BIM_Panel"));
 }
 
 #[test]
@@ -337,8 +337,8 @@ fn the_distribution_system_and_the_supply_chain_come_back_from_ifc() {
 #[test]
 fn a_board_another_tool_put_in_a_system_takes_its_name_as_its_distribution_system() {
     let (mut s, main, _) = two_boards();
-    // Another tool's file: the group, and none of BIMCraft's property set.
-    let file = written(&mut s, "other").replace("'BIMCraft_Panel'", "'Pset_Other'");
+    // Another tool's file: the group, and none of Tracer BIM's property set.
+    let file = written(&mut s, "other").replace("'Tracer BIM_Panel'", "'Pset_Other'");
     let (t, r) = read(&file, "other");
     assert_eq!(r["skipped"], json!([]), "{r}");
     let a = t.model.elements.id(s.model.guid(main)).unwrap();
@@ -396,7 +396,7 @@ fn step_id(file: &str, nth: usize) -> u64 {
 
 #[test]
 fn a_panel_set_on_many_products_is_read_once_however_many_the_file_names() {
-    // A small hostile file: one BIMCraft_Panel set of many properties related to many products, the file's two boards
+    // A small hostile file: one Tracer BIM_Panel set of many properties related to many products, the file's two boards
     // among them and the rest ids the file doesn't have. Read once for each product it would be held as many times as
     // there are products, the properties times the products, more than memory holds; read once, the file opens.
     let (mut s, main, sub) = two_boards();
@@ -408,7 +408,7 @@ fn a_panel_set_on_many_products_is_read_once_however_many_the_file_names() {
     }
     let set = base + props;
     let listed: Vec<String> = (0..props).map(|k| format!("#{}", base + k)).collect();
-    extra.push_str(&format!("#{set}=IFCPROPERTYSET('0ccccccccccccccccccccc',$,'BIMCraft_Panel',$,({}));\n", listed.join(",")));
+    extra.push_str(&format!("#{set}=IFCPROPERTYSET('0ccccccccccccccccccccc',$,'Tracer BIM_Panel',$,({}));\n", listed.join(",")));
     let mut named: Vec<String> = vec![format!("#{}", step_id(&file, 0)), format!("#{}", step_id(&file, 1))];
     named.extend((0..products).map(|k| format!("#{}", 2_000_000 + k)));
     extra.push_str(&format!("#{}=IFCRELDEFINESBYPROPERTIES('0ddddddddddddddddddddd',$,$,$,({}),#{set});\n", set + 1, named.join(",")));

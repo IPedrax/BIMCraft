@@ -22,7 +22,7 @@ fn id(v: &Value) -> Id {
 fn architect(name: &str) -> String {
     let mut s = Session::new();
     run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));
-    let path = std::env::temp_dir().join(format!("bimcraft-link-dims-{name}-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-link-dims-{name}-{}.tracer-old", std::process::id()));
     let path = path.to_string_lossy().into_owned();
     run(&mut s, "save", json!({"path": path}));
     path

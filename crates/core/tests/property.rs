@@ -11,7 +11,7 @@
 //! A failure prints its seed, sequence and the sequence shrunk to what it needs.
 //!
 //! A short run goes with `cargo test`; a long one:
-//!   P_SEQS=5000 cargo test -p bimcraft-core --release --test property -- --nocapture --test-threads=1
+//!   P_SEQS=5000 cargo test -p tracer-core --release --test property -- --nocapture --test-threads=1
 //! Knobs: P_SEQS (200), P_SEED (1), P_THREADS (the cores), P_TMP, P_OUT (a file for the report), P_ONLY (changes|nochange).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // A test: a fixture that fails is the test failing.
@@ -19,10 +19,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use bimcraft_core::codes::{self, BuildingCode, Codes, Discipline};
-use bimcraft_core::engine::Session;
-use bimcraft_core::shared::Shared;
 use serde_json::{Map, Value, json};
+use tracer_core::codes::{self, BuildingCode, Codes, Discipline};
+use tracer_core::engine::Session;
+use tracer_core::shared::Shared;
 
 const E: Discipline = Discipline::Electrical;
 const SETTINGS: [&str; 3] = ["voltages", "distribution_systems", "wire_types"];
@@ -141,7 +141,7 @@ struct Lib {
 }
 
 fn starter_has(key: &str, name: &str) -> bool {
-    use bimcraft_core::electrical;
+    use tracer_core::electrical;
     match key {
         "voltages" => electrical::voltages().contains_key(name),
         "distribution_systems" => electrical::distribution_systems().contains_key(name),
@@ -246,7 +246,7 @@ fn at_mut<'a>(v: &'a mut Value, path: &[Value]) -> Option<&'a mut Value> {
 fn lib() -> &'static Lib {
     static L: OnceLock<Lib> = OnceLock::new();
     L.get_or_init(|| {
-        let tmp = std::env::var("P_TMP").unwrap_or_else(|_| std::env::temp_dir().join("bimcraft-property").to_string_lossy().into_owned());
+        let tmp = std::env::var("P_TMP").unwrap_or_else(|_| std::env::temp_dir().join("tracer-property").to_string_lossy().into_owned());
         std::fs::create_dir_all(&tmp).expect("tmp");
         let (probes, named) = build_probes();
         let mut s = Session::new();
@@ -756,8 +756,8 @@ impl Ledger {
 
     /// Select the method in the ledger before letting the command compute the answer.
     /// The method a probe's answer comes from, chosen from the ledger's layers as the commands' contract says: of the
-    /// layers holding one for the identity the probe names, the one on top, the project's or BIMCraft's (a copy under
-    /// BIMCraft's own is passed over).
+    /// layers holding one for the identity the probe names, the one on top, the project's or Tracer BIM's (a copy under
+    /// Tracer BIM's own is passed over).
     fn probe_method(&self, cmd: &str, p: &Value) -> Option<(&'static str, Map<String, Value>)> {
         let layers = self.layers();
         let named_in = |v: Option<&Value>, n: &str| v.and_then(Value::as_str).is_some_and(|x| x.eq_ignore_ascii_case(n));
@@ -767,14 +767,14 @@ impl Ledger {
         match cmd {
             "demand" => {
                 let utility = p["utility"].as_str().expect("demand probe names a utility");
-                // A member of a group answers by its group's methods too: the groups that list it, held or BIMCraft's.
+                // A member of a group answers by its group's methods too: the groups that list it, held or Tracer BIM's.
                 let mut groups: Vec<String> = layers
                     .iter()
                     .filter_map(|(n, c)| Self::whole_of(n, c, "entrance"))
                     .filter(|w| lists(w, "members", utility))
                     .filter_map(|w| w.get("id").and_then(Value::as_str).map(str::to_string))
                     .collect();
-                if let Some((g, Some(_))) = bimcraft_core::entrance::find(utility) {
+                if let Some((g, Some(_))) = tracer_core::entrance::find(utility) {
                     groups.push(g.id.clone());
                 }
                 // Layer by layer from the top; in one layer, the entrance before the unit demand.
@@ -855,7 +855,7 @@ fn kept_by_boards(s: &Session) -> [BTreeSet<String>; 3] {
 
 /// The distribution systems the project's boards are on.
 fn boards_on(s: &Session) -> BTreeSet<String> {
-    use bimcraft_core::model::{Component, Element};
+    use tracer_core::model::{Component, Element};
     s.model
         .elements
         .values()

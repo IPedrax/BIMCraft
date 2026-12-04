@@ -3,14 +3,14 @@
 
 use crate::popup::Modal;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use std::path::PathBuf;
 
 use egui::{Align, Button, Checkbox, ComboBox, Context, Grid, Id as UiId, Layout, RichText, TextEdit};
 use serde_json::{Value, json};
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{t, tc};
 use crate::style::pal;
 
@@ -48,7 +48,7 @@ impl CadBox {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Insert > Import CAD or Link CAD: the file the user picks, then the box for it.
     pub(crate) fn import_cad_dialog(&mut self, ctx: &Context, link: bool) {
         let dialog = rfd::AsyncFileDialog::new().add_filter(t("CAD drawings (DWG, DXF)"), &["dxf", "dwg"]);

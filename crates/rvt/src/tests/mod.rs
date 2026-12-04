@@ -10,12 +10,7 @@ fn read(path: &str) -> String {
 
 /// Imports `rounds` damaged copies of a synthetic project (one to eight bytes changed, one in seven cut short) and hands each
 /// import that comes back to `check`, after checking it passes the model's rules: none may panic.
-pub(super) fn sweep(
-    p: &crate::project_fixture::Project,
-    seed: u64,
-    rounds: usize,
-    check: impl Fn(&bimcraft_core::import::Imported, usize),
-) {
+pub(super) fn sweep(p: &crate::project_fixture::Project, seed: u64, rounds: usize, check: impl Fn(&tracer_core::import::Imported, usize)) {
     let bytes = p.partition_bytes();
     let mut seed = seed;
     let mut next = move || {
@@ -51,21 +46,21 @@ const RVT_RS_COMMIT: &str = "b6086d41b9758fd9b92f42f0a47b8345b9c58056";
 fn only_the_command_line_and_the_desktop_take_the_reader_and_only_through_a_default_feature() {
     for manifest in ["crates/core/Cargo.toml", "crates/update/Cargo.toml", "crates/ui-egui/Cargo.toml"] {
         let text = read(manifest);
-        assert!(!text.contains("bimcraft-rvt"), "{manifest} depends on bimcraft-rvt: the core, the updater and the UI never do");
+        assert!(!text.contains("tracer-rvt"), "{manifest} depends on tracer-rvt: the core, the updater and the UI never do");
     }
-    for manifest in ["apps/bimcraft-cli/Cargo.toml", "apps/bimcraft/Cargo.toml"] {
+    for manifest in ["apps/tracer-cli/Cargo.toml", "apps/tracer/Cargo.toml"] {
         let text = read(manifest);
         // The tests of the command line and the desktop build synthetic files with the crate's `testing` feature: a dev-dependency.
         let (normal, dev) = text.split_once("[dev-dependencies]").unwrap_or((text.as_str(), ""));
         let dev = dev.split("\n[").next().unwrap_or("");
         assert!(dev.is_empty() || dev.contains("features = [\"testing\"]"), "{manifest}: {dev}");
-        let dep = normal.lines().find(|l| l.starts_with("bimcraft-rvt")).unwrap_or_else(|| panic!("{manifest} has no bimcraft-rvt"));
+        let dep = normal.lines().find(|l| l.starts_with("tracer-rvt")).unwrap_or_else(|| panic!("{manifest} has no tracer-rvt"));
         assert!(dep.contains("optional = true"), "{manifest}: the reader is an optional dependency, `{dep}`");
         assert!(
             text.lines().any(|l| l.starts_with("default = [") && l.contains("\"rvt\"")),
             "{manifest}: the `rvt` feature is on by default"
         );
-        assert!(text.contains("rvt = [\"dep:bimcraft-rvt\"]"), "{manifest}: the `rvt` feature turns the reader on and nothing else");
+        assert!(text.contains("rvt = [\"dep:tracer-rvt\"]"), "{manifest}: the `rvt` feature turns the reader on and nothing else");
     }
 }
 
@@ -89,13 +84,13 @@ fn every_package_says_apache_and_ships_the_notice_that_a_build_with_the_reader_o
     for (file, wants) in [
         ("packaging/linux/nfpm.yaml", "license: Apache-2.0"),
         ("packaging/linux/arch-package.sh", "license=('Apache-2.0')"),
-        ("packaging/linux/io.github.ipedrax.bimcraft.metainfo.xml.in", "<project_license>Apache-2.0</project_license>"),
-        ("packaging/macos/Info.plist.in", "BIMCraft contributors. Apache-2.0."),
+        ("packaging/linux/io.github.ipedrax.tracer-old.metainfo.xml.in", "<project_license>Apache-2.0</project_license>"),
+        ("packaging/macos/Info.plist.in", "Tracer BIM contributors. Apache-2.0."),
     ] {
         assert!(read(file).contains(wants), "{file} says what the default build is under: `{wants}`");
         assert!(!read(file).contains("MIT OR Apache-2.0"), "{file}");
     }
-    for (file, wants) in [("packaging/env.sh", "LICENSE-APACHE NOTICE"), ("packaging/windows/bimcraft.wxs", "Source=\"NOTICE\"")] {
+    for (file, wants) in [("packaging/env.sh", "LICENSE-APACHE NOTICE"), ("packaging/windows/tracer.wxs", "Source=\"NOTICE\"")] {
         assert!(read(file).contains(wants), "{file} ships the NOTICE");
     }
 }
@@ -220,7 +215,7 @@ fn a_file_over_the_size_limit_is_refused_whether_it_is_in_memory_or_on_disk() {
     let bytes = container(&[("BasicFileInfo", BASIC)]);
     let small = Limits { max_file: bytes.len() as u64 - 1, ..Limits::default() };
     assert!(matches!(Revit::from_bytes(bytes.clone(), small), Err(Error::TooBig { .. })));
-    let path = std::env::temp_dir().join(format!("bimcraft-rvt-{}.rvt", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-rvt-{}.rvt", std::process::id()));
     std::fs::write(&path, &bytes).unwrap();
     assert!(Revit::open(&path, Limits::default()).is_ok());
     let e = Revit::open(&path, small).unwrap_err();
@@ -523,7 +518,7 @@ fn a_file_cut_short_anywhere_is_an_error_or_a_smaller_file_never_a_panic() {
 
 // ---------- real files ----------
 
-/// The sample files, when `BIMCRAFT_RVT_SAMPLES` names folders of them (several are parted like a `PATH`, each file may be in a
+/// The sample files, when `TRACER_RVT_SAMPLES` names folders of them (several are parted like a `PATH`, each file may be in a
 /// folder of its own). Autodesk's files are never committed, so these tests skip without it.
 fn all_samples() -> Vec<PathBuf> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -537,7 +532,7 @@ fn all_samples() -> Vec<PathBuf> {
             }
         }
     }
-    let Some(dirs) = std::env::var_os("BIMCRAFT_RVT_SAMPLES") else { return Vec::new() };
+    let Some(dirs) = std::env::var_os("TRACER_RVT_SAMPLES") else { return Vec::new() };
     let mut out = Vec::new();
     for dir in std::env::split_paths(&dirs) {
         walk(&dir, &mut out);
@@ -549,7 +544,7 @@ fn all_samples() -> Vec<PathBuf> {
 /// Whether a release of the architectural basic sample is one rvt-rs's export (the numbers in `rvt_rs.rs`) was made from, 2023 to
 /// 2025. The 2026 file Autodesk offers is another file, not the older one saved again, so its boxes are not those numbers: the
 /// comparisons of that sample pass it by. The structural sample's comparisons cover every release, and do not use this.
-fn pinned(i: &bimcraft_core::import::Imported) -> bool {
+fn pinned(i: &tracer_core::import::Imported) -> bool {
     i.schema.rsplit(' ').next().and_then(|y| y.parse::<u32>().ok()).is_some_and(|y| y <= 2025)
 }
 

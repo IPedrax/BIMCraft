@@ -82,7 +82,7 @@ Each piece is a set of commits that leaves the workspace green and the product w
 10. **The same numbers as Revit.** Faster is only worth having if the results are right, and "right" for a BIM tool is
     what the commercial tool its users check against reports. A cross-check replicates the small tower in Revit and
     compares its calculations with ours:
-    - BIMCraft writes the tower as a neutral description (`export_crosscheck`: levels, wall axes with their types'
+    - Tracer BIM writes the tower as a neutral description (`export_crosscheck`: levels, wall axes with their types'
       thickness and height, floors by outline, doors and windows by host and offset, rooms by point), never Autodesk
       content;
     - an original script for Revit's API (in `tools/revit-crosscheck/`, run by the user on Windows, since Revit can't

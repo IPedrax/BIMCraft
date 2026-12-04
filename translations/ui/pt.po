@@ -1,7 +1,7 @@
-# BIMCraft ui translations.
+# Tracer BIM ui translations.
 # SPDX-License-Identifier: MIT OR Apache-2.0
 msgid ""
-msgstr "Project-Id-Version: BIMCraft\nLanguage: pt\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n"
+msgstr "Project-Id-Version: Tracer BIM\nLanguage: pt\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n"
 
 #: crates/ui-egui/src/lib.rs:656
 msgid " Left out: {}{}."
@@ -90,8 +90,8 @@ msgid "1 page"
 msgstr ""
 
 #: crates/ui-egui/src/classification.rs:366
-msgid "1. Load the tables you hold, from their .csv or .xlsx. BIMCraft ships none."
-msgstr "1. Carregue as tabelas que você tem, do .csv ou .xlsx. O BIMCraft não traz nenhuma."
+msgid "1. Load the tables you hold, from their .csv or .xlsx. Tracer BIM ships none."
+msgstr "1. Carregue as tabelas que você tem, do .csv ou .xlsx. O Tracer BIM não traz nenhuma."
 
 #: crates/ui-egui/src/classification.rs:435
 msgid "2. Make its parameters in the project."
@@ -206,12 +206,12 @@ msgid "A / puts it inside another: Issue/PDF"
 msgstr ""
 
 #: crates/ui-egui/src/start.rs:321
-msgid "A BIMCraft project or an IFC file."
-msgstr "Um projeto BIMCraft ou um arquivo IFC."
+msgid "A Tracer BIM project or an IFC file."
+msgstr "Um projeto Tracer BIM ou um arquivo IFC."
 
 #: crates/ui-egui/src/start.rs:319
-msgid "A BIMCraft project, an IFC or a Revit file."
-msgstr "Um projeto BIMCraft, um arquivo IFC ou do Revit."
+msgid "A Tracer BIM project, an IFC or a Revit file."
+msgstr "Um projeto Tracer BIM, um arquivo IFC ou do Revit."
 
 #: crates/ui-egui/src/materials.rs:627
 msgid "A JPG or PNG of up to {} MB, kept at up to {} px a side"
@@ -453,7 +453,7 @@ msgid "A picture (PNG or JPEG) placed in the title block, under its lines and le
 msgstr "Uma imagem (PNG ou JPEG) colocada no carimbo, sob as suas linhas e textos: o canto inferior esquerdo e a largura, em mm a partir do canto inferior esquerdo do carimbo. O projeto guarda cada imagem uma só vez."
 
 #: crates/ui-egui/src/plugins.rs:462
-msgid "A plugin is a folder with plugin.json and its module; BIMCraft runs its functions in a sandbox, through commands."
+msgid "A plugin is a folder with plugin.json and its module; Tracer BIM runs its functions in a sandbox, through commands."
 msgstr ""
 
 #: crates/ui-egui/src/shortcuts.rs:2655
@@ -1335,8 +1335,8 @@ msgid "An adaptive family's points are placed where each instance is clicked, as
 msgstr ""
 
 #: crates/ui-egui/src/control.rs:308
-msgid "An agent can work on this project: bimcraft-cli mcp --connect {}"
-msgstr "Um agente pode trabalhar neste projeto: bimcraft-cli mcp --connect {}"
+msgid "An agent can work on this project: tracer-cli mcp --connect {}"
+msgstr "Um agente pode trabalhar neste projeto: tracer-cli mcp --connect {}"
 
 #: crates/ui-egui/src/export/mod.rs:933
 msgid "An archive has its standard's version"
@@ -1700,15 +1700,15 @@ msgid "Asking the host to let you in. Read out these digits: the host lets you i
 msgstr "Pedindo ao host que deixe você entrar. Leia estes dígitos: o host só deixa você entrar se vir os mesmos: {}"
 
 #: crates/ui-egui/src/updates.rs:128
-msgid "Asks to save first if there are unsaved changes, then closes BIMCraft, installs the update and starts it again."
-msgstr "Pergunta se quer salvar, se houver alterações não salvas; depois fecha o BIMCraft, instala a atualização e o abre de novo."
+msgid "Asks to save first if there are unsaved changes, then closes Tracer BIM, installs the update and starts it again."
+msgstr "Pergunta se quer salvar, se houver alterações não salvas; depois fecha o Tracer BIM, instala a atualização e o abre de novo."
 
 #: crates/ui-egui/src/asset_manager.rs:152
 msgid "Asset Manager"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:5982
-msgid "Asset Manager: the project's materials, fill types and patterns, line patterns and styles and pictures, where each is used, and their import and export as a .bima file"
+msgid "Asset Manager: the project's materials, fill types and patterns, line patterns and styles and pictures, where each is used, and their import and export as a .tracera file"
 msgstr ""
 
 #: crates/ui-egui/src/templates.rs:303
@@ -1866,73 +1866,73 @@ msgid "BACK"
 msgstr ""
 
 #: crates/ui-egui/src/manage_links.rs:16
-msgid "BIMCraft"
+msgid "Tracer BIM"
 msgstr ""
 
 #: crates/ui-egui/src/asset_manager.rs:286
 #: crates/ui-egui/src/asset_manager.rs:294
-msgid "BIMCraft assets"
+msgid "Tracer BIM assets"
 msgstr ""
 
-#: apps/bimcraft/src/startup.rs:149
-msgid "BIMCraft couldn't start"
-msgstr "O BIMCraft não conseguiu iniciar"
+#: apps/tracer/src/startup.rs:149
+msgid "Tracer BIM couldn't start"
+msgstr "O Tracer BIM não conseguiu iniciar"
 
 #: crates/ui-egui/src/editor.rs:1390
 #: crates/ui-egui/src/editor.rs:1582
 #: crates/ui-egui/src/editor.rs:1606
 #: crates/ui-egui/src/sketch.rs:1402
-msgid "BIMCraft family"
-msgstr "Família do BIMCraft"
+msgid "Tracer BIM family"
+msgstr "Família do Tracer BIM"
 
 #: crates/ui-egui/src/lib.rs:4486
-msgid "BIMCraft project"
-msgstr "Projeto BIMCraft"
+msgid "Tracer BIM project"
+msgstr "Projeto Tracer BIM"
 
 #: crates/ui-egui/src/links.rs:58
-msgid "BIMCraft project or IFC"
-msgstr "Projeto BIMCraft ou IFC"
+msgid "Tracer BIM project or IFC"
+msgstr "Projeto Tracer BIM ou IFC"
 
 #: crates/ui-egui/src/lib.rs:4724
-msgid "BIMCraft project, IFC or Revit"
-msgstr "Projeto BIMCraft, IFC ou Revit"
+msgid "Tracer BIM project, IFC or Revit"
+msgstr "Projeto Tracer BIM, IFC ou Revit"
 
 #: crates/ui-egui/src/project_templates.rs:183
 #: crates/ui-egui/src/project_templates.rs:244
 #: crates/ui-egui/src/project_templates.rs:290
-msgid "BIMCraft template"
-msgstr "Modelo do BIMCraft"
+msgid "Tracer BIM template"
+msgstr "Modelo do Tracer BIM"
 
 #: crates/ui-egui/src/start.rs:495
-msgid "BIMCraft {} is available"
-msgstr "O BIMCraft {} está disponível"
+msgid "Tracer BIM {} is available"
+msgstr "O Tracer BIM {} está disponível"
 
 #: crates/ui-egui/src/updates.rs:94
-msgid "BIMCraft {} is available. You have {}."
-msgstr "O BIMCraft {} está disponível. Você tem a versão {}."
+msgid "Tracer BIM {} is available. You have {}."
+msgstr "O Tracer BIM {} está disponível. Você tem a versão {}."
 
 #: crates/ui-egui/src/start.rs:505
-msgid "BIMCraft {} is ready to install"
-msgstr "O BIMCraft {} está pronto para instalar"
+msgid "Tracer BIM {} is ready to install"
+msgstr "O Tracer BIM {} está pronto para instalar"
 
 #: crates/ui-egui/src/updates.rs:122
-msgid "BIMCraft {} is ready. It will close, update and start again."
-msgstr "O BIMCraft {} está pronto. Ele vai fechar, atualizar e abrir de novo."
+msgid "Tracer BIM {} is ready. It will close, update and start again."
+msgstr "O Tracer BIM {} está pronto. Ele vai fechar, atualizar e abrir de novo."
 
 #: crates/ui-egui/src/start.rs:515
-msgid "BIMCraft {} is up to date"
-msgstr "O BIMCraft {} está atualizado"
+msgid "Tracer BIM {} is up to date"
+msgstr "O Tracer BIM {} está atualizado"
 
 #: crates/ui-egui/src/updates.rs:45
-msgid "BIMCraft {} is up to date."
-msgstr "O BIMCraft {} está atualizado."
+msgid "Tracer BIM {} is up to date."
+msgstr "O Tracer BIM {} está atualizado."
 
 #: crates/ui-egui/src/codes.rs:902
-msgid "BIMCraft's"
-msgstr "do BIMCraft"
+msgid "Tracer BIM's"
+msgstr "do Tracer BIM"
 
 #: crates/ui-egui/src/settings.rs:615
-msgid "BIMCraft's own: the tools in a palette, the Inspector and the Navigator on the right"
+msgid "Tracer BIM's own: the tools in a palette, the Inspector and the Navigator on the right"
 msgstr ""
 
 #: crates/ui-egui/src/orbit.rs:738
@@ -3109,7 +3109,7 @@ msgid "Classify"
 msgstr "Classificar"
 
 #: crates/ui-egui/src/pyaddins.rs:848
-msgid "Claude Code and Codex write PyAddins for you with BIMCraft's skill: install it, then give the agent BIMCraft's tools."
+msgid "Claude Code and Codex write PyAddins for you with Tracer BIM's skill: install it, then give the agent Tracer BIM's tools."
 msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:985
@@ -4036,12 +4036,12 @@ msgid "Co-Work"
 msgstr "Co-Work"
 
 #: crates/ui-egui/src/lib.rs:5904
-msgid "Co-Work (CW): host this project for others on BIMCraft, or join someone's session, and see each other's edits live"
+msgid "Co-Work (CW): host this project for others on Tracer BIM, or join someone's session, and see each other's edits live"
 msgstr ""
 
 #: crates/ui-egui/src/cowork.rs:735
-msgid "Co-Work lets others on BIMCraft work on this project with you, live (Collaborate > Co-Work, CW)."
-msgstr "O Co-Work permite que outras pessoas trabalhem com você neste projeto no BIMCraft, ao vivo (Colaborar > Co-Work, CW)."
+msgid "Co-Work lets others on Tracer BIM work on this project with you, live (Collaborate > Co-Work, CW)."
+msgstr "O Co-Work permite que outras pessoas trabalhem com você neste projeto no Tracer BIM, ao vivo (Colaborar > Co-Work, CW)."
 
 #: crates/ui-egui/src/cowork.rs:441
 msgid "Co-Work: hosting, {} in"
@@ -4600,8 +4600,8 @@ msgid "Copy to Clipboard"
 msgstr "Copiar para a área de transferência"
 
 #: crates/ui-egui/src/clipboard.rs:257
-msgid "Copy to Clipboard (Ctrl+C): the selection, to paste in any view, or in another BIMCraft"
-msgstr "Copiar para a área de transferência (Ctrl+C): a seleção, para colar em qualquer vista ou em outro BIMCraft"
+msgid "Copy to Clipboard (Ctrl+C): the selection, to paste in any view, or in another Tracer BIM"
+msgstr "Copiar para a área de transferência (Ctrl+C): a seleção, para colar em qualquer vista ou em outro Tracer BIM"
 
 #: crates/ui-egui/src/editor/clipboard.rs:89
 msgid "Copy to Clipboard (Ctrl+C): what is selected, or the lines picked in a sketch, for Paste"
@@ -6053,12 +6053,12 @@ msgstr "Baixar"
 
 #: crates/ui-egui/src/start.rs:499
 #: crates/ui-egui/src/updates.rs:114
-msgid "Downloading BIMCraft {}…"
-msgstr "Baixando o BIMCraft {}…"
+msgid "Downloading Tracer BIM {}…"
+msgstr "Baixando o Tracer BIM {}…"
 
 #: crates/ui-egui/src/updates.rs:97
-msgid "Downloads and checks the update; BIMCraft then closes, updates and starts again."
-msgstr "Baixa e confere a atualização; depois o BIMCraft fecha, atualiza e abre de novo."
+msgid "Downloads and checks the update; Tracer BIM then closes, updates and starts again."
+msgstr "Baixa e confere a atualização; depois o Tracer BIM fecha, atualiza e abre de novo."
 
 #: crates/ui-egui/src/fillpatterns.rs:547
 msgid "Drafting"
@@ -9100,8 +9100,8 @@ msgid "Install Skill"
 msgstr ""
 
 #: crates/ui-egui/src/updates.rs:71
-msgid "Installing BIMCraft {}…"
-msgstr "Instalando o BIMCraft {}…"
+msgid "Installing Tracer BIM {}…"
+msgstr "Instalando o Tracer BIM {}…"
 
 #: crates/ui-egui/src/adaptive_editor.rs:725
 #: crates/ui-egui/src/editor/dimensions.rs:1050
@@ -9417,8 +9417,8 @@ msgid "Kept in settings.json encrypted with the passphrase alone (AES-256-GCM, P
 msgstr "Guardada em settings.json criptografada só com a senha-frase (AES-256-GCM, PBKDF2 com 600.000 rodadas): é tão segura quanto a senha-frase é difícil de adivinhar, e abre em qualquer versão. Você a digita uma vez por sessão. Se a esquecer, a chave não pode ser recuperada: digite a chave de novo."
 
 #: crates/ui-egui/src/assistant.rs:214
-msgid "Kept in settings.json scrambled with a key built into BIMCraft: it can't be read at a glance, but anyone who has BIMCraft can unscramble it. A passphrase makes it encryption. Leave Remember off on a computer others use."
-msgstr "Guardada em settings.json embaralhada com uma chave embutida no BIMCraft: não dá para lê-la à primeira vista, mas quem tiver o BIMCraft pode desembaralhá-la. Uma senha-frase a torna criptografia. Deixe Lembrar desligado em um computador que outras pessoas usam."
+msgid "Kept in settings.json scrambled with a key built into Tracer BIM: it can't be read at a glance, but anyone who has Tracer BIM can unscramble it. A passphrase makes it encryption. Leave Remember off on a computer others use."
+msgstr "Guardada em settings.json embaralhada com uma chave embutida no Tracer BIM: não dá para lê-la à primeira vista, mas quem tiver o Tracer BIM pode desembaralhá-la. Uma senha-frase a torna criptografia. Deixe Lembrar desligado em um computador que outras pessoas usam."
 
 #: crates/ui-egui/src/steel.rs:97
 #: crates/ui-egui/src/steel.rs:439
@@ -10004,8 +10004,8 @@ msgid "Link Model"
 msgstr "Vincular modelo"
 
 #: crates/ui-egui/src/lib.rs:5836
-msgid "Link Model (LK): another project, a BIMCraft file or an IFC, shown in this one as a reference that can't be edited: halftone in the plans, the sections and the 3D view, and snapped to"
-msgstr "Vincular modelo (LK): outro projeto, um arquivo BIMCraft ou um IFC, mostrado neste como referência que não se edita: em meio-tom nas plantas, nos cortes e na vista 3D, e com snap nele"
+msgid "Link Model (LK): another project, a Tracer BIM file or an IFC, shown in this one as a reference that can't be edited: halftone in the plans, the sections and the 3D view, and snapped to"
+msgstr "Vincular modelo (LK): outro projeto, um arquivo Tracer BIM ou um IFC, mostrado neste como referência que não se edita: em meio-tom nas plantas, nos cortes e na vista 3D, e com snap nele"
 
 #: crates/ui-egui/src/lib.rs:5893
 msgid "Link PDF…"
@@ -10041,8 +10041,8 @@ msgid "Listen on:"
 msgstr "Escutar em:"
 
 #: crates/ui-egui/src/settings.rs:891
-msgid "Listening on 127.0.0.1, port {}: agents connect with bimcraft-cli mcp --connect {}"
-msgstr "Escutando em 127.0.0.1, porta {}: os agentes se conectam com bimcraft-cli mcp --connect {}"
+msgid "Listening on 127.0.0.1, port {}: agents connect with tracer-cli mcp --connect {}"
+msgstr "Escutando em 127.0.0.1, porta {}: os agentes se conectam com tracer-cli mcp --connect {}"
 
 #: crates/core/src/fixtures.rs:289
 #: crates/ui-egui/src/properties.rs:3536
@@ -10076,7 +10076,7 @@ msgid "Load Family: a family file loaded into this family, to place with Compone
 msgstr "Carregar família: um arquivo de família carregado nesta família, para inserir com Componente"
 
 #: crates/ui-egui/src/sketch.rs:1400
-msgid "Load Family: a family saved as a .bimf file (or an earlier .json), BIMCraft's own"
+msgid "Load Family: a family saved as a .tracerf file (or an earlier .json), Tracer BIM's own"
 msgstr ""
 
 #: crates/ui-egui/src/materials.rs:547
@@ -11603,8 +11603,8 @@ msgid "New line {}"
 msgstr "Linha nova {}"
 
 #: crates/ui-egui/src/project_templates.rs:257
-msgid "New lists the first {} of these; move one up to list it. A template is a .bimt file: Save As > Template… makes one."
-msgstr "Novo lista os primeiros {} destes; mova um para cima para listá-lo. Um modelo é um arquivo .bimt: Salvar como > Modelo… cria um."
+msgid "New lists the first {} of these; move one up to list it. A template is a .tracert file: Save As > Template… makes one."
+msgstr "Novo lista os primeiros {} destes; mova um para cima para listá-lo. Um modelo é um arquivo .tracert: Salvar como > Modelo… cria um."
 
 #: crates/ui-egui/src/printsets.rs:141
 #: crates/ui-egui/src/publisher.rs:606
@@ -11962,7 +11962,7 @@ msgstr "Não encontrado"
 #: crates/ui-egui/src/editor/document.rs:2293
 #: crates/ui-egui/src/editor/document.rs:2336
 #: crates/ui-egui/src/editor/temp_hide.rs:233
-msgid "Not in BIMCraft yet"
+msgid "Not in Tracer BIM yet"
 msgstr ""
 
 #: crates/ui-egui/src/project_templates.rs:276
@@ -12492,8 +12492,8 @@ msgid "Opens"
 msgstr "Sentido de abertura"
 
 #: crates/ui-egui/src/settings.rs:872
-msgid "Opens the control port now and whenever BIMCraft starts: an agent connects with bimcraft-cli mcp --connect. Only this machine can reach it, and only with the token in bridge.json beside your favorites"
-msgstr "Abre a porta de controle agora e sempre que o BIMCraft iniciar: um agente se conecta com bimcraft-cli mcp --connect. Só este computador a alcança, e apenas com o token em bridge.json ao lado dos seus favoritos"
+msgid "Opens the control port now and whenever Tracer BIM starts: an agent connects with tracer-cli mcp --connect. Only this machine can reach it, and only with the token in bridge.json beside your favorites"
+msgstr "Abre a porta de controle agora e sempre que o Tracer BIM iniciar: um agente se conecta com tracer-cli mcp --connect. Só este computador a alcança, e apenas com o token em bridge.json ao lado dos seus favoritos"
 
 #: crates/ui-egui/src/updates.rs:100
 msgid "Opens the release page on GitHub. This copy can't update itself."
@@ -14207,7 +14207,7 @@ msgstr "Perfil 2"
 msgid "Profile 2: sketch the profile at the path's end, square to it"
 msgstr "Perfil 2: desenhar o perfil no fim do caminho, perpendicular a ele"
 
-#: apps/bimcraft/src/main.rs:384
+#: apps/tracer/src/main.rs:384
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
 #: crates/core/src/title_starters.rs:75
@@ -14474,7 +14474,7 @@ msgid "Python"
 msgstr ""
 
 #: crates/ui-egui/src/pyaddins.rs:413
-msgid "Python: the Python scripts run in; BIMCraft has none of its own (3.9 or newer)"
+msgid "Python: the Python scripts run in; Tracer BIM has none of its own (3.9 or newer)"
 msgstr ""
 
 #: crates/core/src/snap.rs:67
@@ -16163,7 +16163,7 @@ msgid "Scripts are kept in {}"
 msgstr ""
 
 #: crates/ui-egui/src/pyaddins.rs:825
-msgid "Scripts run in your own Python, 3.9 or newer: BIMCraft has none of its own. Leave the path empty to use the one found."
+msgid "Scripts run in your own Python, 3.9 or newer: Tracer BIM has none of its own. Leave the path empty to use the one found."
 msgstr ""
 
 #: crates/ui-egui/src/classification.rs:555
@@ -18540,8 +18540,8 @@ msgid "The clipboard holds what was copied in {}: paste it there. Pasting from o
 msgstr ""
 
 #: crates/ui-egui/src/control.rs:403
-msgid "The control port, through which an agent works on this project (bimcraft-cli mcp --connect): whether it is open, how many agents are connected, and whether they may only read. Click for File > Settings > Agents"
-msgstr "A porta de controle, por onde um agente trabalha neste projeto (bimcraft-cli mcp --connect): se está aberta, quantos agentes estão conectados e se podem apenas ler. Clique para abrir Arquivo > Configurações > Agentes"
+msgid "The control port, through which an agent works on this project (tracer-cli mcp --connect): whether it is open, how many agents are connected, and whether they may only read. Click for File > Settings > Agents"
+msgstr "A porta de controle, por onde um agente trabalha neste projeto (tracer-cli mcp --connect): se está aberta, quantos agentes estão conectados e se podem apenas ler. Clique para abrir Arquivo > Configurações > Agentes"
 
 #: crates/core/src/codes.rs:397
 msgid "The current each cable carries, the corrections for heat, grouping and soil, voltage drop, cable sizes and breakers."
@@ -19129,7 +19129,7 @@ msgid "Then by:"
 msgstr "Depois por:"
 
 #: crates/ui-egui/src/pyaddins.rs:867
-msgid "Then, in a terminal, with the window started as bimcraft --control 0:"
+msgid "Then, in a terminal, with the window started as tracer --control 0:"
 msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:565
@@ -19141,7 +19141,7 @@ msgid "There is a script named {} already."
 msgstr ""
 
 #: crates/ui-egui/src/pyaddins.rs:491
-msgid "There is no PyAddins folder: BIMCraft found no home folder to keep scripts in."
+msgid "There is no PyAddins folder: Tracer BIM found no home folder to keep scripts in."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7081
@@ -19243,7 +19243,7 @@ msgid "This code doesn't allow winders. Use a landing at the turn instead."
 msgstr ""
 
 #: crates/ui-egui/src/swap.rs:57
-msgid "This computer is out of memory and is using its disk instead ({} swapped): BIMCraft and other programs will be slow until memory is freed. Close other programs or views you don't need."
+msgid "This computer is out of memory and is using its disk instead ({} swapped): Tracer BIM and other programs will be slow until memory is freed. Close other programs or views you don't need."
 msgstr ""
 
 #: crates/ui-egui/src/settings.rs:727
@@ -22294,7 +22294,7 @@ msgstr "tipo de fio"
 msgid "wire types"
 msgstr "tipos de fio"
 
-#: apps/bimcraft/src/startup.rs:143
+#: apps/tracer/src/startup.rs:143
 msgid "{}\n\nThe details are in {}."
 msgstr "{}\n\nOs detalhes estão em {}."
 
@@ -22394,8 +22394,8 @@ msgid "{} answers left out"
 msgstr "{} respostas deixadas de fora"
 
 #: crates/ui-egui/src/cowork.rs:394
-msgid "{} are in your Co-Work session: closing BIMCraft ends it for them, and they keep a read-only copy."
-msgstr "{} estão na sua sessão do Co-Work: fechar o BIMCraft a encerra para eles, e eles ficam com uma cópia somente leitura."
+msgid "{} are in your Co-Work session: closing Tracer BIM ends it for them, and they keep a read-only copy."
+msgstr "{} estão na sua sessão do Co-Work: fechar o Tracer BIM a encerra para eles, e eles ficam com uma cópia somente leitura."
 
 #: crates/ui-egui/src/cowork.rs:708
 msgid "{} asked you to leave"
@@ -22658,7 +22658,7 @@ msgid "{} joined the session"
 msgstr "{} entrou na sessão"
 
 #: crates/ui-egui/src/asset_manager.rs:121
-msgid "{} left out: this BIMCraft can't read them."
+msgid "{} left out: this Tracer BIM can't read them."
 msgstr ""
 
 #: crates/ui-egui/src/cowork.rs:164
@@ -22943,8 +22943,8 @@ msgid "{} walls, {} floors and {} roofs framed as {}: {} members."
 msgstr "{} paredes, {} pisos e {} telhados estruturados com {}: {} peças."
 
 #: crates/ui-egui/src/codes.rs:1058
-msgid "{} was chosen in edition {}, which this version of BIMCraft no longer has. Edition {} is used instead."
-msgstr "{} foi escolhido na edição {}, que esta versão do BIMCraft não tem mais. A edição {} é usada no lugar."
+msgid "{} was chosen in edition {}, which this version of Tracer BIM no longer has. Edition {} is used instead."
+msgstr "{} foi escolhido na edição {}, que esta versão do Tracer BIM não tem mais. A edição {} é usada no lugar."
 
 #: crates/ui-egui/src/pyaddins.rs:307
 msgid "{} was stopped."
@@ -23150,8 +23150,8 @@ msgid "{}: the offset is a length"
 msgstr "{}: o deslocamento é um comprimento"
 
 #: crates/ui-egui/src/revit.rs:138
-msgid "{}: this build of BIMCraft was made without Revit support (`--no-default-features`); build with the default `rvt` feature to read Revit files"
-msgstr "{}: esta versão do BIMCraft foi feita sem suporte ao Revit (`--no-default-features`); compile com o recurso `rvt`, que vem ativado por padrão, para ler arquivos do Revit"
+msgid "{}: this build of Tracer BIM was made without Revit support (`--no-default-features`); build with the default `rvt` feature to read Revit files"
+msgstr "{}: esta versão do Tracer BIM foi feita sem suporte ao Revit (`--no-default-features`); compile com o recurso `rvt`, que vem ativado por padrão, para ler arquivos do Revit"
 
 #: crates/ui-egui/src/adaptive_editor.rs:231
 msgid "{}: valid"

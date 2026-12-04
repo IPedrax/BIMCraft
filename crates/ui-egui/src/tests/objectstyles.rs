@@ -1,8 +1,8 @@
 //! Manage > Object Styles: each model category's pens, cut and in projection, edited as a draft and applied as one command.
 
 use super::*;
-use bimcraft_core::pen::Pen;
-use bimcraft_core::styles::ObjectStyle;
+use tracer_core::pen::Pen;
+use tracer_core::styles::ObjectStyle;
 
 #[test]
 fn object_styles_set_each_categorys_pens_in_one_step() {

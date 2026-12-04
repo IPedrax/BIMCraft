@@ -4,7 +4,7 @@
 
 use super::*;
 
-fn dimension(h: &Harness<BimApp>, id: Id) -> bimcraft_core::model::Dimension {
+fn dimension(h: &Harness<TracerApp>, id: Id) -> tracer_core::model::Dimension {
     match h.state().session.model.elements.get(id) {
         Some(Element::Dimension(d)) => d.clone(),
         e => panic!("{id} is {e:?}"),
@@ -25,7 +25,7 @@ fn linear_dimensions_pick_two_endpoints_and_run_as_the_cursor_lies_or_the_option
     click(&mut h, P2(4000.0, -1000.0));
     let dims = ids(&h, "dimension");
     assert_eq!(field(&h, dims[0], "values"), json!([8200.0]));
-    assert_eq!(dimension(&h, dims[0]).orient, Some(bimcraft_core::model::Orient::Horizontal));
+    assert_eq!(dimension(&h, dims[0]).orient, Some(tracer_core::model::Orient::Horizontal));
     // East of them: vertical.
     click(&mut h, P2(-95.0, -95.0));
     click(&mut h, P2(8095.0, 6095.0));
@@ -77,7 +77,7 @@ fn diameter_and_arc_length_dimensions_pick_what_is_round_then_where_they_go() {
     let wall = ids(&h, "wall").into_iter().max().unwrap_or_default();
     let mid = match h.state().session.model.elements.get(wall) {
         Some(Element::Wall(w)) => {
-            let axis = bimcraft_core::walls::Axis::of(w);
+            let axis = tracer_core::walls::Axis::of(w);
             axis.at(axis.length() / 2.0, 0.0)
         }
         _ => P2(0.0, 0.0),
@@ -166,7 +166,7 @@ fn a_selected_dimension_shows_padlocks_and_eq_which_lock_its_segments_and_make_t
     h.state_mut().selection = vec![id];
     h.run();
     press(&mut h, "Lock segment 2");
-    let dim = |h: &Harness<BimApp>| dimension(h, id);
+    let dim = |h: &Harness<TracerApp>| dimension(h, id);
     assert_eq!(dim(&h).locked.iter().map(|l| (l.segment, l.length)).collect::<Vec<_>>(), [(1, 7000.0)]);
     // Pressed again, it unlocks.
     press(&mut h, "Lock segment 2");
@@ -186,7 +186,7 @@ dimension {"refs": [[0, 2000], [2000, 2000]], "at": [1000, -1000]}"#;
 #[test]
 fn typing_3000_into_a_dimension_between_two_walls_moves_the_second_wall() {
     for own in [false, true] {
-        let mut h = if own { bimcraft(TWO_WALLS) } else { app(TWO_WALLS) };
+        let mut h = if own { tracer(TWO_WALLS) } else { app(TWO_WALLS) };
         let id = ids(&h, "dimension")[0];
         h.state_mut().selection = vec![id];
         h.run();
@@ -280,7 +280,7 @@ wall {"points": [[2000, 0], [2000, 4000]]}
 wall {"points": [[5000, 0], [5000, 4000]]}
 dimension {"refs": [[0, 2000], [2000, 2000], [5000, 2000]], "at": [2500, -1000]}"#;
 
-fn pick_dimension_tool(h: &mut Harness<BimApp>) {
+fn pick_dimension_tool(h: &mut Harness<TracerApp>) {
     press(h, "Annotate");
     if h.query_by_label("Linear").is_none() {
         press(h, "Dimension ▾");
@@ -329,7 +329,7 @@ fn esc_clears_the_whole_chain() {
 }
 
 /// The dimension of `TWO_WALLS`, selected.
-fn two_walls_selected() -> (Harness<'static, BimApp>, Id) {
+fn two_walls_selected() -> (Harness<'static, TracerApp>, Id) {
     let mut h = app(TWO_WALLS);
     let id = ids(&h, "dimension")[0];
     h.state_mut().selection = vec![id];
@@ -724,6 +724,6 @@ fn the_aligned_dimension_takes_a_components_centre_lines_where_it_is_clicked() {
     let d = dimension(&h, dims[0]);
     let model = &h.state().session.model;
     assert_eq!(d.refs.iter().filter_map(|r| model.elements.id(r.id)).collect::<Vec<_>>(), boxes);
-    assert!(d.refs.iter().all(|r| r.face == bimcraft_core::model::Face::Across), "{:?}", d.refs);
+    assert!(d.refs.iter().all(|r| r.face == tracer_core::model::Face::Across), "{:?}", d.refs);
     assert_eq!(field(&h, dims[0], "values"), json!([2000.0]));
 }

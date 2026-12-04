@@ -1,7 +1,7 @@
 // Portions of this file are ported from rvt-rs (https://github.com/DrunkOnJava/rvt-rs), Apache-2.0,
 // Copyright 2026 Griffin Long, at commit b6086d41b9758fd9b92f42f0a47b8345b9c58056: src/partition_beam_axes.rs (the bounded
 // line and arc records in an element's data, RE-49, RE-75).
-// Changed: rewritten for BIMCraft; only the record readers are kept (not the beam solver or the scans over the file), every
+// Changed: rewritten for Tracer BIM; only the record readers are kept (not the beam solver or the scans over the file), every
 // read is bounds-checked, and the readers take the bytes of one element's data.
 //! The curves an element's data holds: a wall's location line or arc.
 //!

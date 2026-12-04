@@ -1,11 +1,11 @@
 //! The built-in title block through the same commands used by the CLI and MCP.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::engine::Session;
-    use bimcraft_core::geom::P2;
-    use bimcraft_core::model::paper;
     use serde_json::json;
     use std::path::Path;
+    use tracer_core::engine::Session;
+    use tracer_core::geom::P2;
+    use tracer_core::model::paper;
 
     fn project(project: &str, name: &str, number: &str, standard: &str, size: &str) -> Session {
         let mut s = Session::new();
@@ -104,7 +104,7 @@ mod tests {
         let number = "SYNTHETIC-A-2026-001-REVISION-A";
         let mut s = project(project_name, name, number, "iso", "A3");
         let before = render(&mut s, number, &dir.path().join("before.png"));
-        let native = dir.path().join("drawing.bimcraft");
+        let native = dir.path().join("drawing.tracer-old");
         let pdf = dir.path().join("before.pdf");
         s.execute("save", &json!({"path": native})).unwrap();
         s.execute("save", &json!({"path": pdf})).unwrap();
@@ -117,7 +117,7 @@ mod tests {
             .elements
             .values()
             .find_map(|e| match e {
-                bimcraft_core::model::Element::Sheet(sh) => Some(sh),
+                tracer_core::model::Element::Sheet(sh) => Some(sh),
                 _ => None,
             })
             .unwrap();

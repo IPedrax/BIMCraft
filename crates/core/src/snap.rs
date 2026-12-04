@@ -4,7 +4,7 @@
 //! and from the line before it), to a wall's centre line, or to the nearest 10 mm. The ruler's
 //! numbers and graduations are here too, so every front end reads them alike.
 
-use bimcraft_i18n::ui_msg;
+use tracer_i18n::ui_msg;
 
 use crate::curves::Curve;
 use crate::geom::{self, P2, micron};

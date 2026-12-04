@@ -1,15 +1,15 @@
-//! IFC import: an IFC2x3 or IFC4 file, as Revit, other BIM tools and BIMCraft itself write them,
+//! IFC import: an IFC2x3 or IFC4 file, as Revit, other BIM tools and Tracer BIM itself write them,
 //! read into a model. Storeys become levels. Walls, straight or curved, and the doors and windows
 //! in them, floors (level or sloped), ceilings, rooms, columns, grids, stairs and ramps of straight
 //! flights with landings between them, railings that have an axis, and roofs (flat, or pitched
-//! over a rectangle) come in as BIMCraft elements, each measured from its
+//! over a rectangle) come in as Tracer BIM elements, each measured from its
 //! geometry: an extruded profile, a Brep or a triangle mesh alike, so how a file describes an
 //! element doesn't matter. A wall cut to a roof over it comes in attached to it; the openings
 //! through floors, ceilings and roofs, as shafts.
-//! What BIMCraft has no element for, or what breaks one of its rules, is left out and listed.
-//! Phases and design options come back from the property sets BIMCraft writes them in, `ifc::PHASING`.
+//! What Tracer BIM has no element for, or what breaks one of its rules, is left out and listed.
+//! Phases and design options come back from the property sets Tracer BIM writes them in, `ifc::PHASING`.
 
-use bimcraft_i18n::{msg, ui_msg};
+use tracer_i18n::{msg, ui_msg};
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -39,7 +39,7 @@ use serde_json::json;
 mod shapes;
 
 /// What a product whose body builds nothing is left out with; where the reader knows why, the note says that too.
-const NO_BODY: &str = "it has no body BIMCraft can read";
+const NO_BODY: &str = "it has no body Tracer BIM can read";
 
 /// The most project parameter values an import reads: a set related to many elements hands each
 /// all its values.
@@ -224,7 +224,7 @@ fn clip(text: &str) -> String {
     text.trim().chars().take(MAX_TEXT).collect()
 }
 
-/// The categories whose products a structural program names with marks (V1, P1, L1). Not a stair: BIMCraft names its own
+/// The categories whose products a structural program names with marks (V1, P1, L1). Not a stair: Tracer BIM names its own
 /// "Stair", with no type behind the name to tell it by.
 const MARKED: [&str; 6] = ["beam", "column", "structuralcolumn", "footing", "stripfooting", "floor"];
 
@@ -1401,7 +1401,7 @@ impl<'a> Reader<'a> {
 
     /// The line a product's body sweeps along: its points in the world and the radius of the section, mm. A disk swept along
     /// a line, also through the map of an `IfcMappedItem`, or a circle extruded straight. A body of several such of one
-    /// radius, each starting where the last ended, is one line bent between them, as BIMCraft writes a bar; any other is no
+    /// radius, each starting where the last ended, is one line bent between them, as Tracer BIM writes a bar; any other is no
     /// one line.
     fn sweep(&self, product: &Entity) -> Option<(Vec<P3>, f64)> {
         let (_, body) = self.reps(product).into_iter().find(|(i, _)| i.eq_ignore_ascii_case("Body"))?;
@@ -1617,7 +1617,7 @@ fn units(f: &File) -> Result<(f64, f64), String> {
         }
     }
     if !(1e-6..=1e9).contains(&mm) || !(rad.is_finite() && rad > 0.0) {
-        return Err("its length or angle unit isn't one BIMCraft can use".into());
+        return Err("its length or angle unit isn't one Tracer BIM can use".into());
     }
     Ok((mm, rad))
 }
@@ -1735,7 +1735,7 @@ struct RawWall {
 }
 
 /// Walls that nearly meet, made to meet: an end within a wall's thickness of another wall's centre
-/// line moves onto it, so corners and T-junctions join as BIMCraft joins walls. Authored axes keep their drawn endpoints.
+/// line moves onto it, so corners and T-junctions join as Tracer BIM joins walls. Authored axes keep their drawn endpoints.
 fn meet(walls: &mut [RawWall]) {
     for i in 0..walls.len() {
         for at_end in [false, true] {
@@ -1846,7 +1846,7 @@ fn layers_of(r: &Reader, l: &Links, id: u64, t: f64) -> Vec<Layer> {
 /// The colours a file shades its materials in, by their names, and how see-through (percent): each material's surface style's.
 fn material_colours(r: &Reader, ids: &[u64]) -> HashMap<String, ([u8; 3], u8)> {
     let mut out = HashMap::new();
-    // Surface styles by their own names, which name materials as BIMCraft and Revit write them;
+    // Surface styles by their own names, which name materials as Tracer BIM and Revit write them;
     // then the materials' styles, over them.
     for id in ids {
         if let Some(x) = r.get(*id).filter(|x| x.name == "IFCSURFACESTYLE")
@@ -2251,7 +2251,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     }
     let located = |id: u64| wall_props.get(&id)?.location;
 
-    // What BIMCraft's property set on a run says: its justification and its category, by product.
+    // What Tracer BIM's property set on a run says: its justification and its category, by product.
     let mut run_props: HashMap<u64, (Option<Justify>, Option<String>)> = HashMap::new();
     for rel in named(&["IFCRELDEFINESBYPROPERTIES"]).into_iter().filter_map(e) {
         let Some(set) =
@@ -2352,7 +2352,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         let pts: Vec<P3> = faces.iter().flatten().copied().collect();
         let axis = r.axis(w);
         let f = r.frame(w);
-        // BIMCraft lists a wall's layers from its left, its exterior: the wall runs so the file's
+        // Tracer BIM lists a wall's layers from its left, its exterior: the wall runs so the file's
         // first is there, which its usage stacks from across its own y, or up it from the other side.
         let faced = |a: P2, b: P2| {
             let side = P2(f.y[0], f.y[1]).dot((b - a).perp());
@@ -2428,7 +2428,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             continue;
         };
         if a.dist(b) <= TOL || c1 - c0 <= 0.0 || u.length() < 0.5 {
-            leave(&mut skipped, &mut seen, id, "it has no length or thickness BIMCraft can read");
+            leave(&mut skipped, &mut seen, id, "it has no length or thickness Tracer BIM can read");
             continue;
         }
         // A location choice only describes the authored axis in its original direction. A reversed layer usage, or
@@ -2736,7 +2736,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         let mut faces = r.body_out(roof);
         for part in l.parts.get(&id).into_iter().flatten() {
             if let Some(p) = e(*part) {
-                // A member that is a part of it (a framed roof's rafter, as BIMCraft writes one) is its framing, not its shape:
+                // A member that is a part of it (a framed roof's rafter, as Tracer BIM writes one) is its framing, not its shape:
                 // left out, as a framed wall's members are.
                 if !matches!(p.name.as_str(), "IFCMEMBER" | "IFCMEMBERSTANDARDCASE") {
                     faces.extend(r.body_out(p));
@@ -3000,7 +3000,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                     &mut skipped,
                     &mut seen,
                     id,
-                    "its outline changes from its base to its top, and no BIMCraft_Mass property set says how its corners pair up",
+                    "its outline changes from its base to its top, and no Tracer BIM_Mass property set says how its corners pair up",
                 );
                 continue;
             }
@@ -3076,7 +3076,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         let profile = steel.map(|(p, ..)| p).filter(|_| structural && !footing);
         let round = profile.as_ref().map_or(round, |p| p.shape == crate::profiles::Shape::Chs);
         if w <= 0.0 || d <= 0.0 {
-            leave(&mut skipped, &mut seen, id, "it has no section BIMCraft can read");
+            leave(&mut skipped, &mut seen, id, "it has no section Tracer BIM can read");
             continue;
         }
         let base = label(id)
@@ -3123,7 +3123,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
 
     // Runs (beams, strip footings, pipes): found in their bodies as the longest direction they run along and the section
     // square to it. A run rolled about its axis reads as the box round it. A product's class and type say which, or, where
-    // it is one of BIMCraft's, its property set.
+    // it is one of Tracer BIM's, its property set.
     // A member that frames (its predefined type, else its type object's, one of `FRAMING`, or none), part of nothing but the
     // building's spaces or an element assembly (a truss), is a beam where it runs along a line as a beam may; any other stays
     // for the generic components, which remember it was a member.
@@ -3149,7 +3149,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         if member && !framing(id, b) {
             continue;
         }
-        // A beam that is a part of a slab or a wall (a framed floor's joist, as BIMCraft writes one) is that element's
+        // A beam that is a part of a slab or a wall (a framed floor's joist, as Tracer BIM writes one) is that element's
         // framing: left out, as a framed wall's members are.
         if l.whole.get(&id).and_then(|w| e(*w)).is_some_and(|w| matches!(w.name.as_str(), "IFCSLAB" | "IFCWALL" | "IFCWALLSTANDARDCASE")) {
             continue;
@@ -3169,7 +3169,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             continue;
         }
         let Some(found) = found else {
-            leave(&mut skipped, &mut seen, id, "it has no body BIMCraft can read, or it stands (a column) or lies flat");
+            leave(&mut skipped, &mut seen, id, "it has no body Tracer BIM can read, or it stands (a column) or lies flat");
             continue;
         };
         if let Some(Err(why)) = ruled {
@@ -3181,7 +3181,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         let base = label(id).unwrap_or_else(|| {
             if found.round { format!("Imported Round {}", num(w)) } else { format!("Imported {} x {}", num(w), num(d)) }
         });
-        // Made of a material the library has, by name: the file gives it directly, or by a material profile set (as BIMCraft
+        // Made of a material the library has, by name: the file gives it directly, or by a material profile set (as Tracer BIM
         // writes a beam's, on its type and its usage).
         let material = element_material(&r, &l, id).filter(|n| m.materials.contains_key(n.as_str())).unwrap_or_default();
         let profile = r.section(b).filter(|(_, sw, sd, _)| category == "beam" && (sw - w).abs() < 0.05 && (sd - d).abs() < 0.05);
@@ -3199,7 +3199,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             RunType { width: w, depth: d, round, material: material.clone(), profile: profile.clone(), clear_section: None },
         );
         let height = |z: f64| ((z - elevation(level)) * 1000.0).round() / 1000.0 + 0.0;
-        // The body is the centre line; the justification BIMCraft wrote puts the heights back on the line they were typed at.
+        // The body is the centre line; the justification Tracer BIM wrote puts the heights back on the line they were typed at.
         let justify = run_props.get(&id).and_then(|(j, _)| *j).unwrap_or(Justify::Centre);
         let g = crate::runs::Geom { a: found.start, b: found.end, width: w, depth: d, round: found.round };
         let shift = match justify {
@@ -3238,7 +3238,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
 
     // Furniture, sanitary terminals, light fixtures and proxies: components of families made of
     // their bodies, each a mesh in its own axes stood upright, its faces grouped by what they're made
-    // of. A family for each name the file gives them ("Family:Type", as Revit and BIMCraft name
+    // of. A family for each name the file gives them ("Family:Type", as Revit and Tracer BIM name
     // them), a type for each type; the file's family over the library's of its name.
     let looks = looks(&r, &ids);
     // Each family: its category, the IFC class a generic one remembers, its types in the order they came (each its forms and its
@@ -3251,14 +3251,14 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         kind: Option<&'static str>,
         /// Each type: its name, its forms, and the key and the forms it is told apart by ([`identity`]).
         types: Vec<(String, Vec<Form>, u64, Vec<Form>)>,
-        /// What the product of each type drew, where BIMCraft wrote its connector: the same order as `types`.
+        /// What the product of each type drew, where Tracer BIM wrote its connector: the same order as `types`.
         draws: Vec<Option<Draw>>,
         named: HashMap<String, Vec<usize>>,
         names: HashSet<String>,
         forms: usize,
         planes: HashSet<Guid>,
     }
-    // What a device's connector says, as BIMCraft writes it (`Pset_ElectricalDeviceCommon` and `BIMCraft_Connector`): a family
+    // What a device's connector says, as Tracer BIM writes it (`Pset_ElectricalDeviceCommon` and `Tracer BIM_Connector`): a family
     // gets a connector of it, its type's load a parameter of the type. A device another tool wrote has no such set, and no connector.
     #[derive(Clone)]
     struct Draw {
@@ -3282,7 +3282,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             let voltage = find("RatedVoltage")
                 .or_else(|| find("NominalVoltage"))
                 .and_then(|p| if p.name == "IFCPROPERTYBOUNDEDVALUE" { real(p.args.get(5)) } else { real(p.args.get(2)) });
-            // The systems BIMCraft writes: any other is no connector of its.
+            // The systems Tracer BIM writes: any other is no connector of its.
             let system = text(value("System")).and_then(|s| ["power-balanced", "power-unbalanced", "switch"].into_iter().find(|k| *k == s));
             let (Some(system), Some(poles), Some(voltage)) = (system, real(value("NumberOfPoles")), voltage) else {
                 continue;
@@ -3313,7 +3313,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     type Placed = (u64, String, String, bool, P2, f64, f64, Option<[P3; 2]>);
     // Reads product `x` as a component of a family of `category` in `made`, its type found or made, and puts it in `placed`; a
     // generic family remembers `class`, its name apart from those `taken` and from a family of another class. Leaves it out
-    // where it breaks a rule; false where it has no body BIMCraft can read.
+    // where it breaks a rule; false where it has no body Tracer BIM can read.
     let component = |id: u64,
                      x: &Entity,
                      category: Category,
@@ -3650,7 +3650,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     let of_file: HashSet<String> = made.keys().cloned().collect();
     settle(made, placed, &mut m, &mut skipped, &mut seen, &mut from, &mut origin, &mut elements_from);
 
-    // A distribution board's data: what BIMCraft's property set says of it, else the IfcDistributionSystem it is assigned to for
+    // A distribution board's data: what Tracer BIM's property set says of it, else the IfcDistributionSystem it is assigned to for
     // its system; the board that supplies it by the GlobalId it names, which is that board's GUID. What the project cannot hold is
     // left out, with why, and the board stays.
     {
@@ -3709,7 +3709,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         }
     }
 
-    // Circuits: an IfcDistributionCircuit with BIMCraft's property set, its devices the members of its group and its board the
+    // Circuits: an IfcDistributionCircuit with Tracer BIM's property set, its devices the members of its group and its board the
     // one whose GlobalId the set names (a board's GUID). One that names no board the file has is left out, with why; what the
     // project cannot hold of the rest (a wire type it lacks, a voltage, a device its board does not take) is left out with the rule.
     {
@@ -3727,7 +3727,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             seen.insert(step);
             let at = who(step);
             if !sets.has(step) {
-                skipped.push(format!("{at}: it has no {} set, so BIMCraft cannot tell which board it is on", crate::ifc::CIRCUIT_SET));
+                skipped.push(format!("{at}: it has no {} set, so Tracer BIM cannot tell which board it is on", crate::ifc::CIRCUIT_SET));
                 continue;
             }
             let said = |name: &str| sets.said(step, name).filter(|p| p.name == "IFCPROPERTYSINGLEVALUE").and_then(|p| p.args.get(2));
@@ -3791,7 +3791,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     // Stairs: each flight measured from its treads, a landing between each two and the way the next
     // one turns there. The railings among a stair's parts come in along it.
     let mut railings_on: HashMap<u64, Id> = HashMap::new();
-    // What BIMCraft's own set on a stair says: the stair as it held it, the heights of its levels, and its type.
+    // What Tracer BIM's own set on a stair says: the stair as it held it, the heights of its levels, and its type.
     let mut stair_own: HashMap<u64, (String, f64, Option<f64>, Option<String>)> = HashMap::new();
     for rel in named(&["IFCRELDEFINESBYPROPERTIES"]).into_iter().filter_map(e) {
         let Some(set) =
@@ -3831,7 +3831,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         seen.insert(id);
         seen.extend(&parts);
         let of = |name: &str| parts.iter().copied().filter(|p| e(*p).is_some_and(|x| x.name == name)).collect::<Vec<u64>>();
-        // One BIMCraft wrote: the stair it held, on the levels at its heights, of its type.
+        // One Tracer BIM wrote: the stair it held, on the levels at its heights, of its type.
         if let Some((definition, elevation, top, kind)) = stair_own.get(&id) {
             let level = level_for(id, *elevation);
             let top_level = top.and_then(|t| topped(level, *elevation, t).0);
@@ -4019,7 +4019,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         let Some(x) = e(id) else { continue };
         seen.insert(id);
         let Some(axis) = r.axis(x).filter(|a| a.len() >= 2).or_else(|| straight(&r, x)) else {
-            leave(&mut skipped, &mut seen, id, "it has no axis for BIMCraft to follow, and it isn't straight");
+            leave(&mut skipped, &mut seen, id, "it has no axis for Tracer BIM to follow, and it isn't straight");
             continue;
         };
         let first = axis.first().copied().unwrap_or_default();
@@ -4075,7 +4075,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         elements_from.entry(id).or_default().push(rid);
     }
 
-    // Room separation lines: virtual elements BIMCraft wrote, a line per segment of their axis, MAX_POINTS of them at most
+    // Room separation lines: virtual elements Tracer BIM wrote, a line per segment of their axis, MAX_POINTS of them at most
     // between all, since an axis of millions of points would be millions of elements.
     let mut separations = 0;
     for id in named(&["IFCVIRTUALELEMENT"]) {
@@ -4173,13 +4173,13 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         let is_door = o.name.starts_with("IFCDOOR");
         let opening = l.fills.get(&id).copied();
         let Some(&(host, a, b, base)) = opening.and_then(|op| l.host.get(&op)).and_then(|h| walls.get(h)) else {
-            // A roof is no wall either: BIMCraft sets its openings' doors and windows in walls only.
+            // A roof is no wall either: Tracer BIM sets its openings' doors and windows in walls only.
             let roof = opening
                 .and_then(|op| l.host.get(&op))
                 .and_then(|h| e(*h))
                 .is_some_and(|h| h.name == "IFCROOF" || (SLABS.contains(&h.name.as_str()) && enumeration(h.args.get(8)) == Some("ROOF")));
             let why = match (roof, opening.is_some()) {
-                (true, _) => "it is in a roof; BIMCraft sets doors and windows only in walls",
+                (true, _) => "it is in a roof; Tracer BIM sets doors and windows only in walls",
                 (false, true) => "its wall was left out",
                 (false, false) => "it isn't in a wall",
             };
@@ -4274,7 +4274,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         let footprint =
             floor.and_then(|z0| outline(&faces, Plane::flat(z0), false)).and_then(|g| inside(&g.outer)).map(|p| r.flat([p.0, p.1, 0.0]));
         let Some(point) = footprint.or_else(|| faces.is_empty().then(|| r.flat(r.frame(s).o))) else {
-            leave(&mut skipped, &mut seen, id, "its footprint isn't one BIMCraft can read");
+            leave(&mut skipped, &mut seen, id, "its footprint isn't one Tracer BIM can read");
             continue;
         };
         let (long, short) = (text(s.args.get(7)), text(s.args.get(2)));
@@ -4412,7 +4412,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             elements_from.entry(id).or_default().push(gid);
         }
     }
-    // A single real axis cannot satisfy IfcGrid's U/V cardinalities. BIMCraft writes it as a truthful curve annotation.
+    // A single real axis cannot satisfy IfcGrid's U/V cardinalities. Tracer BIM writes it as a truthful curve annotation.
     for id in named(&["IFCANNOTATION"]) {
         let Some(g) = e(id).filter(|g| text(g.args.get(4)) == Some(crate::ifc::GRID_AXIS)) else { continue };
         seen.insert(id);
@@ -4500,11 +4500,11 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     settle(made, placed, &mut m, &mut skipped, &mut seen, &mut from, &mut origin, &mut elements_from);
 
     // The project's parameters: a mark for what a structural program has named (its name, where that is no one's type), and
-    // a parameter for each single value in the property sets, the project's own as BIMCraft writes them and any other
+    // a parameter for each single value in the property sets, the project's own as Tracer BIM writes them and any other
     // program's, named for the property (less what a formula can't say, as the brackets of "Cargas (G2)"). Each one's kind from
     // its first value's, for the categories of the elements holding one; up to as many as a project holds, and as many values
     // as `MAX_VALUES`.
-    // The project's information: its phase is its status, its building's name and address are its own; what BIMCraft wrote
+    // The project's information: its phase is its status, its building's name and address are its own; what Tracer BIM wrote
     // in its set, all of it as it was typed. Its element stands for the project, so the project's parameters come in on it.
     if let Some(pid) = ids.iter().copied().find(|id| e(*id).is_some_and(|x| x.name == "IFCPROJECT")) {
         let has_sets = |pid: u64| {
@@ -4594,7 +4594,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                     continue;
                 }
                 if values >= MAX_VALUES {
-                    skipped.push(format!("project parameter values past the {MAX_VALUES} BIMCraft reads"));
+                    skipped.push(format!("project parameter values past the {MAX_VALUES} Tracer BIM reads"));
                     return false;
                 }
                 values += 1;
@@ -4612,7 +4612,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             }
             true
         };
-    // Eberick names a beam V1 and a column P1, and BIMCraft names a product by its type (and says so as its object type too).
+    // Eberick names a beam V1 and a column P1, and Tracer BIM names a product by its type (and says so as its object type too).
     for &pid in &ids {
         budget.check()?;
         let Some(x) = e(pid) else { continue };
@@ -4641,7 +4641,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         occurrences.iter().filter_map(|(&ty, on)| Some(refs(e(ty)?.args.get(5)).into_iter().map(move |set| (set, on.clone(), true))));
     'sets: for (set, on, weak) in own.chain(held.flatten()) {
         let Some(set) = e(set).filter(|x| x.name == "IFCPROPERTYSET") else { continue };
-        // What BIMCraft writes in sets of its own, other than the parameters, it reads into fields.
+        // What Tracer BIM writes in sets of its own, other than the parameters, it reads into fields.
         let called = text(set.args.get(2)).unwrap_or("");
         let ours = called == crate::ifc::PARAMETERS;
         if !ours && !crate::ifc::foreign_set(called) {
@@ -4654,7 +4654,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         };
         for prop in refs(set.args.get(4)).into_iter().filter_map(e).filter(|x| x.name == "IFCPROPERTYSINGLEVALUE") {
             let Some(raw) = text(prop.args.first()) else { continue };
-            // What a stair is (its risers, its going), which it is made from, and the type of one BIMCraft wrote, which its own
+            // What a stair is (its risers, its going), which it is made from, and the type of one Tracer BIM wrote, which its own
             // set brings: no parameters of it. The rest of a stair's common sets (a fire rating, another program's type) is.
             if crate::ifc::stair_property(called, raw)
                 || (called == "Pset_StairCommon" && raw == "Reference" && on.iter().any(|p| stair_own.contains_key(p)))
@@ -4672,7 +4672,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                         Some(x) => (ParameterKind::Length, json!((x * mm * 1e6).round() / 1e6)),
                         None => continue,
                     },
-                    // What BIMCraft writes has its units fixed: m², m³ and radians.
+                    // What Tracer BIM writes has its units fixed: m², m³ and radians.
                     ("IFCINTEGER", v) if ours => match real(Some(v)) {
                         Some(x) => (ParameterKind::Integer, json!(x)),
                         None => continue,
@@ -4932,7 +4932,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         let id = culprit(&error).filter(|id| from.contains_key(id)).ok_or_else(|| error.clone())?;
         let why = error.split_once(": ").map_or(error.as_str(), |(_, why)| why);
         // A door or a window whose sill is at or over its wall's top (one only rising past the top comes in, as Revit lets
-        // it): said with the file's wall, not BIMCraft's id for it, and its height there.
+        // it): said with the file's wall, not Tracer BIM's id for it, and its height there.
         let why = match m.elements.get(id) {
             Some(e @ (Element::Door(o) | Element::Window(o))) if why.starts_with("sill ") && why.contains(" top ") => {
                 match (m.wall(o.host), m.opening_dims(e)) {
@@ -4969,7 +4969,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     }
     m.check()?;
 
-    // The rest of what's in the building, by kind: an assembly whose parts came in, what has no body BIMCraft can read, and
+    // The rest of what's in the building, by kind: an assembly whose parts came in, what has no body Tracer BIM can read, and
     // what it has no element for.
     let mut left: BTreeMap<(&str, u8, Option<&str>), usize> = BTreeMap::new();
     let held = wholes_of(&mut elements_from.keys().copied());
@@ -4988,12 +4988,12 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     }
     skipped.extend(left.into_iter().map(|((name, why, because), n)| {
         let why = match (why, n == 1) {
-            (0, true) => "its parts came in; BIMCraft has no element for the whole",
-            (0, false) => "their parts came in; BIMCraft has no element for the wholes",
+            (0, true) => "its parts came in; Tracer BIM has no element for the whole",
+            (0, false) => "their parts came in; Tracer BIM has no element for the wholes",
             (1, true) => NO_BODY,
-            (1, false) => "they have no body BIMCraft can read",
-            (_, true) => "BIMCraft has no element for it",
-            (_, false) => "BIMCraft has no element for them",
+            (1, false) => "they have no body Tracer BIM can read",
+            (_, true) => "Tracer BIM has no element for it",
+            (_, false) => "Tracer BIM has no element for them",
         };
         match because {
             Some(because) => format!("{n} {name}: {why}: {because}"),
@@ -5141,7 +5141,7 @@ fn roof_from(r: &Reader, faces: &[Vec<P3>], cut: &[Vec<P2>]) -> Result<RoofRead,
     let u = along.g.unit();
     let u = if u.0 > 1e-9 || (u.0.abs() <= 1e-9 && u.1 > 0.0) { u } else { u * -1.0 };
     if up.iter().any(|(_, p)| p.g.cross(u).abs() > 1e-4) {
-        return Err("its slopes don't make a roof BIMCraft draws: one slope all round, or one profile swept across".into());
+        return Err("its slopes don't make a roof Tracer BIM draws: one slope all round, or one profile swept across".into());
     }
     let unders: Vec<(f64, f64, Plane)> = up
         .iter()
@@ -5211,7 +5211,7 @@ type RampRun = (P2, f64, f64, f64, f64, f64);
 
 /// How the run from one flight (its start, the way it climbs in degrees, its length) to the next
 /// (its start and way) turns at the landing between: straight on, left or right, or back to
-/// whichever side it lies on; not a turn BIMCraft makes, not a number.
+/// whichever side it lies on; not a turn Tracer BIM makes, not a number.
 fn turn_between((a, along, _): (P2, f64, f64), (b, toward): (P2, f64)) -> f64 {
     let d = (toward - along).rem_euclid(360.0);
     let d = if d > 180.0 { d - 360.0 } else { d };
@@ -5255,7 +5255,7 @@ fn straight(r: &Reader, x: &Entity) -> Option<Vec<P3>> {
 
 /// A ramp's flight, from its sloping top: up its slope, across it, and how steep.
 fn ramp_from(r: &Reader, faces: &[Vec<P3>]) -> Result<RampRun, String> {
-    let (top, geom::Region { outer: ring, .. }, _) = top_of(faces).ok_or("its top isn't one flat face BIMCraft can read")?;
+    let (top, geom::Region { outer: ring, .. }, _) = top_of(faces).ok_or("its top isn't one flat face Tracer BIM can read")?;
     let tan = top.g.length();
     if tan < 1e-6 {
         return Err("its top is level".into());
@@ -5287,7 +5287,7 @@ fn stair_from(r: &Reader, s: &Entity, faces: &[Vec<P3>]) -> Result<Flight, Strin
     let counted = real(s.args.get(8)).filter(|_| s.name == "IFCSTAIRFLIGHT").filter(|n| (2.0..=200.0).contains(n)).map(|n| n as u32);
     let risers = counted.unwrap_or(u32::try_from(treads.len()).unwrap_or(0) + 1);
     if risers < 2 {
-        return Err("BIMCraft can't find its treads".into());
+        return Err("Tracer BIM can't find its treads".into());
     }
     let each = r.len(s.args.get(10)).filter(|_| counted.is_some()).filter(|h| *h > 0.0).unwrap_or((z1 - z0) / f64::from(risers - 1));
     // It climbs along whichever of its own axes its treads spread out along.
@@ -5490,13 +5490,13 @@ ENDSEC;END-ISO-10303-21;",
                 index.join(",")
             )
         };
-        // MAX_POINTS segments are read; one more is a body BIMCraft will not build, and the cable is left out.
+        // MAX_POINTS segments are read; one more is a body Tracer BIM will not build, and the cable is left out.
         let within = ifc(cable(MAX_POINTS + 1).as_bytes(), "x").unwrap();
         assert_eq!((only(&within.model, "wire").len(), within.skipped.len()), (1, 0), "{:?}", within.skipped);
         let past = ifc(cable(MAX_POINTS + 2).as_bytes(), "x").unwrap();
         assert!(only(&past.model, "wire").is_empty());
         assert_eq!(past.skipped.len(), 1);
-        assert!(past.skipped[0].contains("no body BIMCraft can read"), "{:?}", past.skipped);
+        assert!(past.skipped[0].contains("no body Tracer BIM can read"), "{:?}", past.skipped);
     }
 
     #[test]
@@ -5628,7 +5628,7 @@ ENDSEC;END-ISO-10303-21;",
         assert!(only(&i.model, "window").is_empty(), "the skylight is not set");
         let reasons: Vec<&String> = i.skipped.iter().filter(|s| s.contains("roof")).collect();
         assert_eq!(reasons.len(), 1, "{:?}", i.skipped);
-        assert!(reasons[0].contains("it is in a roof; BIMCraft sets doors and windows only in walls"), "{reasons:?}");
+        assert!(reasons[0].contains("it is in a roof; Tracer BIM sets doors and windows only in walls"), "{reasons:?}");
     }
 
     #[test]
@@ -6116,7 +6116,7 @@ ENDSEC;END-ISO-10303-21;"
     fn open_seeds_elements_as_ifc_does() {
         // The command path hashes, parses, drops the text and imports: the model is `ifc`'s, GUIDs and all.
         let text = holed("#35=IFCSLAB('f',$,'Slab',$,$,#6,#34,$,.FLOOR.);", 35);
-        let dir = std::env::temp_dir().join(format!("bimcraft-test-{}-open-seeds-elements", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tracer-test-{}-open-seeds-elements", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("holes.ifc");
         std::fs::write(&path, &text).unwrap();
@@ -6170,10 +6170,10 @@ ENDSEC;END-ISO-10303-21;"
         let m = ifc(reused.as_bytes(), "x").unwrap().model;
         assert_eq!(m.spatial_guids.site, None);
         unique(&crate::ifc::export(&m));
-        // A file whose GlobalIds aren't GlobalIds keeps none, and its export makes its own, as a project of BIMCraft's does.
+        // A file whose GlobalIds aren't GlobalIds keeps none, and its export makes its own, as a project of Tracer BIM's does.
         let unnamed = ifc(proxies("Box", 1, &ring, "0.,0.,1.", 450.0).as_bytes(), "x").unwrap().model;
         assert_eq!(unnamed.spatial_guids, crate::ifc::SpatialGuids::default());
-        // A project of BIMCraft's own has none, writes none in its file, and exports the same GlobalIds every time.
+        // A project of Tracer BIM's own has none, writes none in its file, and exports the same GlobalIds every time.
         let native = crate::engine::Session::new().model;
         assert!(serde_json::to_value(&native).unwrap().get("spatial_guids").is_none());
         let project_line = |text: &str| text.lines().find(|l| l.contains("=IFCPROJECT(")).map(str::to_string);
@@ -6276,7 +6276,7 @@ ENDSEC;END-ISO-10303-21;"
         ] {
             run(&mut s, "modify", json!({"id": id, "params": values}));
         }
-        let path = std::env::temp_dir().join(format!("bimcraft-phasing-{}.ifc", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-phasing-{}.ifc", std::process::id()));
         run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
         let mut t = crate::engine::Session::new();
         let r = run(&mut t, "open", json!({"path": path.to_str().unwrap()}));
@@ -6335,7 +6335,7 @@ ENDSEC;END-ISO-10303-21;"
         for (i, id) in ids.iter().enumerate() {
             run(&mut s, "modify", json!({"id": id, "params": values[i % values.len()]}));
         }
-        let path = std::env::temp_dir().join(format!("bimcraft-phasing-kinds-{}.ifc", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-phasing-kinds-{}.ifc", std::process::id()));
         run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
         let mut t = crate::engine::Session::new();
         let r = run(&mut t, "open", json!({"path": path.to_str().unwrap()}));
@@ -6363,7 +6363,7 @@ ENDSEC;END-ISO-10303-21;"
         run(&mut s, "phase_filter", json!({"name": r#"Só o "novo""#, "new": "by-category", "existing": "not-displayed"}));
         run(&mut s, "modify", json!({"id": walls[1], "params": {"Phase Created": phase, "Design Option": format!("{set}: {option}")}}));
         run(&mut s, "modify", json!({"id": walls[2], "params": {"Phase Created": "Nova construção"}}));
-        let path = std::env::temp_dir().join(format!("bimcraft-phasing-names-{}.ifc", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-phasing-names-{}.ifc", std::process::id()));
         run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
         let mut t = crate::engine::Session::new();
         let r = run(&mut t, "open", json!({"path": path.to_str().unwrap()}));
@@ -6374,7 +6374,7 @@ ENDSEC;END-ISO-10303-21;"
         assert_eq!(held(&t.model), held(&s.model));
     }
 
-    /// The file BIMCraft writes of a house with a wall made in a later phase, one made then and taken down in another, one in
+    /// The file Tracer BIM writes of a house with a wall made in a later phase, one made then and taken down in another, one in
     /// an option, and the project's own filter and overrides.
     fn phased_file() -> String {
         use crate::graphics::testing::{house, run};
@@ -6400,12 +6400,12 @@ ENDSEC;END-ISO-10303-21;"
         let usual = phasing_of(&new);
         let mut s = crate::engine::Session::new();
         s.script(crate::sample::SAMPLE).unwrap();
-        // A file from another tool, and one of BIMCraft's own that uses no phases.
+        // A file from another tool, and one of Tracer BIM's own that uses no phases.
         for file in [meshes("0.,0.,0."), crate::ifc::export(&s.model)] {
             let i = ifc(file.as_bytes(), "x").unwrap();
             assert_eq!(phasing_of(&i.model), usual);
             assert!(held(&i.model).values().all(|v| v == &json!({})), "no element holds a phase or an option");
-            // A set another tool calls its own, with a `Phase Created` in it, isn't BIMCraft's to read.
+            // A set another tool calls its own, with a `Phase Created` in it, isn't Tracer BIM's to read.
             let walls: Vec<String> =
                 file.lines().filter(|l| l.contains("=IFCWALL(")).filter_map(|l| l.split('=').next().map(String::from)).collect();
             let foreign = format!(

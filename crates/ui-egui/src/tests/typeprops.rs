@@ -10,7 +10,7 @@ text {"text": "Note", "at": [5000, 3000]}
 filled_region {"sketch": [[[1000,4000],[2000,4000]],[[2000,4000],[2000,5000]],[[2000,5000],[1000,4000]]]}"#;
 
 /// The dialog `id` is open, where on the screen.
-fn area(h: &Harness<BimApp>, id: &str) -> egui::Rect {
+fn area(h: &Harness<TracerApp>, id: &str) -> egui::Rect {
     h.ctx.memory(|m| m.area_rect(egui::Id::new(id))).unwrap_or_else(|| panic!("{id} is not open"))
 }
 
@@ -85,7 +85,7 @@ fn rename_in_type_properties_renames_a_wall_type_and_a_family_type_and_what_is_o
     assert!(h.state().family_dialog.is_some());
 }
 
-impl BimApp {
+impl TracerApp {
     fn select_and_edit_type(&mut self, id: Id) {
         self.selection = vec![id];
         self.edit_type();
@@ -108,7 +108,7 @@ fn a_stair_type_shows_its_model_then_its_graphics_and_only_the_sizes_its_constru
     assert!(h.query_by_label("Stringer Width").is_some() && h.query_by_label("Slab Thickness").is_none());
     press(&mut h, "OK");
     let m = &h.state().session.model;
-    assert_eq!(m.types.stair["Monolithic 150mm"].built(), bimcraft_core::model::Construction::Stringers);
+    assert_eq!(m.types.stair["Monolithic 150mm"].built(), tracer_core::model::Construction::Stringers);
 }
 
 /// A project in metres, which shows two decimals: a layer 3 mm thick reads 0.00, and a sill of 55 mm 0.06. Type Properties
@@ -119,13 +119,13 @@ type {"category": "wall", "name": "Thin Two", "thickness": 103.0, "layers": [{"f
 type {"category": "window", "name": "Slot", "width": 1200.0, "height": 1003.0, "sill": 55.0}"#;
 
 /// Type Properties of the `category` type `name`, open.
-fn open_type_of(h: &mut Harness<BimApp>, category: &'static str, name: &str) {
+fn open_type_of(h: &mut Harness<TracerApp>, category: &'static str, name: &str) {
     h.state_mut().type_dialog = Some(crate::properties::TypeDialog::new(&h.state().session.model, category, name.into(), Vec::new()));
     h.run();
 }
 
 /// The `n`th text field named `label` given `text` in place of what it held, as a user selecting all and typing does.
-fn retype(h: &mut Harness<BimApp>, label: &str, n: usize, text: &str) {
+fn retype(h: &mut Harness<TracerApp>, label: &str, n: usize, text: &str) {
     h.get_all_by_role_and_label(Role::TextInput, label).nth(n).expect("the field").focus();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);

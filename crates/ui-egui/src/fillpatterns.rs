@@ -7,28 +7,28 @@
 
 use crate::popup::Modal;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use bimcraft_core::engine::Session;
-use bimcraft_core::fills::make::{self, Made};
-use bimcraft_core::fills::{self, FillPattern, FilledRegionType, HatchLine, MAX_SPACING, MIN_SPACING, Target};
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::render::{PAPER, Rgb};
 use egui::{
     Align, Button, Color32, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, Sense, Shape, Stroke, TextEdit,
     Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 use serde_json::{Value, json};
+use tracer_core::engine::Session;
+use tracer_core::fills::make::{self, Made};
+use tracer_core::fills::{self, FillPattern, FilledRegionType, HatchLine, MAX_SPACING, MIN_SPACING, Target};
+use tracer_core::geom::P2;
+use tracer_core::model::{Element, Id, Model};
+use tracer_core::render::{PAPER, Rgb};
 
 use crate::lang::{t, tf};
 use crate::renames::{self, Row};
 use crate::style::{ERROR_HEIGHT, boxed_text, canvas_pal, dialog_room, dialog_row, pal};
 use crate::typeprops::{self, Head, Naming};
-use crate::{BimApp, Status, Tool};
+use crate::{Status, Tool, TracerApp};
 
 /// A pattern as edited: the name it had (none, new), the name it has, what it is.
 struct PatternRow {
@@ -683,7 +683,7 @@ impl FillPatternsDialog {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// The Fill Patterns dialog, while it's open; away while a custom pattern's lines and corners are picked in the plan (Esc,
     /// another tool or another view brings it back).
     pub(crate) fn fill_patterns_window(&mut self, ctx: &Context) {
@@ -918,8 +918,8 @@ impl BimApp {
         let (text, error) = if !named && target.exists() {
             (tf("{} already exists: save under a name ending in .pat to replace it.", &[&target.display().to_string()]), true)
         } else {
-            let text = bimcraft_core::pat::write(patterns.iter().map(|(n, p)| (n, p)));
-            match bimcraft_core::autosave::atomic_write(&target, &text) {
+            let text = tracer_core::pat::write(patterns.iter().map(|(n, p)| (n, p)));
+            match tracer_core::autosave::atomic_write(&target, &text) {
                 Ok(()) => (tf("Fill patterns exported to {}", &[&target.display().to_string()]), false),
                 Err(e) => (e, true),
             }
@@ -938,7 +938,7 @@ const WIDTH: f32 = 560.0;
 const MADE_HEIGHT: f32 = 300.0;
 
 /// The pattern lines picked made, on the canvas's paper: three tiles each way about the one picked, which is outlined.
-fn made_preview(ui: &mut Ui, made: &Made, of: Option<&str>, units: bimcraft_core::units::Units) {
+fn made_preview(ui: &mut Ui, made: &Made, of: Option<&str>, units: tracer_core::units::Units) {
     ui.add_space(6.0);
     let head = of.map_or_else(|| t("New pattern from lines").to_string(), |name| tf("{} redefined from lines", &[name]));
     ui.label(RichText::new(head).strong());

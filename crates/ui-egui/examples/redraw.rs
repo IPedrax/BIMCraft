@@ -1,10 +1,10 @@
 //! Measure CPU UI frames after the initial view is ready; excludes GPU presentation.
 use std::time::Instant;
 
-use bimcraft_core::engine::Session;
-use bimcraft_ui_egui::{BimApp, Sheet};
 use egui_kittest::Harness;
 use serde_json::json;
+use tracer_core::engine::Session;
+use tracer_ui_egui::{Sheet, TracerApp};
 
 fn run() -> Result<(), String> {
     let mut s = Session::new();
@@ -12,7 +12,7 @@ fn run() -> Result<(), String> {
     let mut h = Harness::builder()
         .with_size([1280.0, 800.0])
         .with_max_steps(32)
-        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s));
+        .build_ui_state(|ui, app: &mut TracerApp| app.show(ui), TracerApp::new(s));
     h.run();
     let mut report = json!({"fixture":"synthetic-highrise", "resolution":[1280,800], "ms":{}});
     for (name, sheet) in [("plan", h.state().sheet), ("3d", Sheet::View3D)] {

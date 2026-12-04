@@ -4,17 +4,17 @@
 //! command's words, said inside the dialog. Nothing is calculated until Calculate, except the page the dialog opens on: a cut plan is
 //! a purchase, so it waits for the stock length the engineer types.
 
-use bimcraft_core::model::Id;
-use bimcraft_core::units::Units;
-use bimcraft_i18n::msg;
 use egui::{Align, Checkbox, ComboBox, Context, Grid, Id as UiId, Layout, RichText, Ui, vec2};
 use serde_json::{Value, json};
+use tracer_core::model::Id;
+use tracer_core::units::Units;
+use tracer_i18n::msg;
 
 use crate::lang::{t, tf};
 use crate::popup::{self, Modal};
 use crate::reinforce::labelled;
 use crate::style::pal;
-use crate::{BimApp, Sheet, Status};
+use crate::{Sheet, Status, TracerApp};
 
 /// The most rows of the list the dialog draws: the rest are in the file.
 const SHOWN: usize = 300;
@@ -343,7 +343,7 @@ fn materials_view(ui: &mut Ui, r: &Value, units: Units, by: &str) {
     notes(ui, r);
 }
 
-impl BimApp {
+impl TracerApp {
     /// Materials (QT), Steel List (BL) or Cut Plan (CU): the dialog, on that page. What is not yet calculated for the page, except a
     /// cut plan, is made at once.
     pub(crate) fn open_steel(&mut self, page: Page) {

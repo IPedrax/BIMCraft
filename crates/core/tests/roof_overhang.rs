@@ -1,8 +1,8 @@
 //! Roof commands exercised through the same public session used by CLI and MCP.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::engine::Session;
     use serde_json::{Value, json};
+    use tracer_core::engine::Session;
 
     fn run(s: &mut Session, cmd: &str, params: Value) -> Value {
         s.execute(cmd, &params).unwrap_or_else(|e| panic!("{cmd} {params}: {e}"))
@@ -28,7 +28,7 @@ mod tests {
             assert_eq!(outline, vec![[-750., -750.], [-750., 20750.], [10750., -750.], [10750., 20750.]]);
             assert!((expected["ridge"].as_f64().unwrap() - (6000. + 10750. * 10f64.to_radians().tan())).abs() < 0.02);
             let dir = tempfile::tempdir().unwrap();
-            let path = dir.path().join("roof.bimcraft");
+            let path = dir.path().join("roof.tracer-old");
             run(&mut s, "save", json!({"path":path}));
             let mut reopened = Session::new();
             run(&mut reopened, "open", json!({"path":path}));
@@ -54,7 +54,7 @@ mod tests {
         assert_eq!(before["outline"], json!([[-400., -400.], [8400., -400.], [8400., 6400.], [-400., 6400.]]));
         assert_eq!(before["slopes"], json!([0., 45., 0., 45.]));
         // Alignment picks the visible eave, rather than the input wall line, before the user edits it.
-        let picked = bimcraft_core::align::lines(&s.model, id.as_u64().unwrap());
+        let picked = tracer_core::align::lines(&s.model, id.as_u64().unwrap());
         assert!(picked.iter().any(|(a, b)| a.1 == -400. && b.1 == -400.), "visible south eave missing from alignment picks: {picked:?}");
         let sketch = run(&mut s, "edit_boundary", json!({"id":id}))["sketch"].clone();
         run(&mut s, "edit_boundary", json!({"id":id,"sketch":sketch}));
@@ -113,7 +113,7 @@ mod tests {
             assert_eq!(after[key], before[key], "updating the face must keep {key}");
         }
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("mass-roof.bimcraft");
+        let path = dir.path().join("mass-roof.tracer-old");
         run(&mut s, "save", json!({"path":path}));
         let mut reopened = Session::new();
         run(&mut reopened, "open", json!({"path":path}));

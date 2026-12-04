@@ -4,15 +4,15 @@
 //! command) shows its Name, where its eye stands and what it looks at, each editable, and its lens. How a camera sees in
 //! perspective is the core's (`view3d::Camera`).
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use egui::Ui;
 use serde_json::json;
 
-use bimcraft_core::model::{Element, Id};
-use bimcraft_core::units::Units;
+use tracer_core::model::{Element, Id};
+use tracer_core::units::Units;
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::t;
 
 const TIP: &str = msg!("Perspective: see the 3D view as through a camera, its eye standing back as far as the lens and the zoom say");
@@ -30,7 +30,7 @@ fn point3(s: &str, units: Units) -> Option<[f64; 3]> {
     (v.len() == 3).then(|| [v[0], v[1], v[2]])
 }
 
-impl BimApp {
+impl TracerApp {
     /// The Camera properties of 3D view `view`: the view the 3D tab shows, or a camera view picked on a plan (None for the
     /// default `{3D}` before it exists). A default view shows Projection, Focal Length and the eye's height on screen; a
     /// camera view shows its Name, Eye, Target and Focal Length, each typed through the `camera` and `modify` commands.

@@ -126,8 +126,8 @@ fn a_guests_command_never_touches_the_hosts_disk_nor_replaces_the_project() {
     let mut s = house();
     s.author = Some("Ana".into());
     let w = wall(&mut s, 40000);
-    let dir = std::env::temp_dir().join(format!("bimcraft-cowork-{}", std::process::id()));
-    let file = dir.join("taken.bimcraft");
+    let dir = std::env::temp_dir().join(format!("tracer-cowork-{}", std::process::id()));
+    let file = dir.join("taken.tracer-old");
     let kept = Arc::clone(&s.model);
     let none = MadeIn::default();
     for (cmd, params, says) in [
@@ -355,9 +355,9 @@ fn outside_a_session_undo_and_redo_are_as_they_always_were() {
 
 #[test]
 fn a_whole_model_carries_the_linked_models_a_guest_cant_read_from_its_own_disk() {
-    let dir = std::env::temp_dir().join(format!("bimcraft-cowork-links-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-cowork-links-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("neighbour.bimc");
+    let file = dir.join("neighbour.tracer");
     let mut neighbour = house();
     neighbour.execute("save", &json!({"path": file.to_string_lossy()})).unwrap();
     let mut host = house();
@@ -394,7 +394,7 @@ fn a_guests_batch_is_one_step_of_theirs_or_nothing() {
     assert_eq!(s.author.as_deref(), Some("Ana"), "the host's again");
     let kept = Arc::clone(&s.model);
     for bad in [
-        vec![walls(46000), ("save".to_string(), json!({"path": "/tmp/x.bimc"}))],
+        vec![walls(46000), ("save".to_string(), json!({"path": "/tmp/x.tracer"}))],
         vec![walls(46000), ("new".to_string(), json!({}))],
         vec![walls(46000), ("door".to_string(), json!({"at": [99000, 99000]}))],
     ] {
@@ -418,7 +418,7 @@ fn a_guests_script_is_one_step_of_theirs_once_its_dry_run_passes() {
     assert_eq!(s.author.as_deref(), Some("Ana"));
     let kept = Arc::clone(&s.model);
     // What a dry run refuses, a guest's script never does: a file, another project, an undo.
-    for bad in ["wall {\"points\": [[0, 50000], [6000, 50000]]}\nsave {\"path\": \"/tmp/x.bimc\"}", "new {}", "undo {}"] {
+    for bad in ["wall {\"points\": [[0, 50000], [6000, 50000]]}\nsave {\"path\": \"/tmp/x.tracer\"}", "new {}", "undo {}"] {
         assert!(script_for_guest(&mut s, "Bo", bad, none.clone(), true).is_err(), "{bad}");
         assert!(Arc::ptr_eq(&kept, &s.model), "none of it stays");
     }
@@ -440,7 +440,7 @@ fn a_guest_imports_a_file_of_its_own_through_the_host_which_keeps_nothing_of_it(
     assert_eq!(top.by.as_deref(), Some("Bo"));
     assert!(!s.no_files && s.author.as_deref() == Some("Ana"), "the session as it was");
     // A link would point at the host's temporary folder; a save, a file of the host's; neither is a guest's import.
-    for (command, params) in [("import_cad", json!({"path": "/home/bo/a.dxf", "link": true})), ("save", json!({"path": "/tmp/x.bimc"}))] {
+    for (command, params) in [("import_cad", json!({"path": "/home/bo/a.dxf", "link": true})), ("save", json!({"path": "/tmp/x.tracer"}))] {
         assert!(guest_import(command, &params).is_none(), "{command}");
         assert!(import_for_guest(&mut s, "Bo", command, &params, "a.dxf", &pat, none.clone(), true).is_err(), "{command}");
     }
@@ -461,13 +461,13 @@ fn a_guests_window_runs_what_reads_itself_and_sends_what_edits() {
         ("redo", json!({"count": 2}), Place::Host),
         ("my_plugin_command", none.clone(), Place::Host),
         ("inspect", none.clone(), Place::Here),
-        ("save", json!({"path": "/tmp/copy.bimc"}), Place::Here),
+        ("save", json!({"path": "/tmp/copy.tracer"}), Place::Here),
         ("render", none.clone(), Place::Here),
     ] {
         assert_eq!(place(command, &params), want, "{command} {params}");
     }
     for (command, params, says) in [
-        ("open", json!({"path": "/tmp/x.bimc"}), "leave"),
+        ("open", json!({"path": "/tmp/x.tracer"}), "leave"),
         ("New", none.clone(), "leave"),
         ("import_cad", json!({"path": "/tmp/plan.dxf"}), "host"),
         ("point_cloud", json!({"path": "/tmp/scan.pts"}), "host"),

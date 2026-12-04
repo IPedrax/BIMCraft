@@ -262,11 +262,11 @@ fn ifc_and_the_model_keep_the_leaf_whatever_the_views_draw() {
 #[test]
 fn settings_are_kept_through_a_file_and_read_back_by_the_family_command() {
     let (mut s, _) = project(leaf_hidden(), json!({"coarse": true}));
-    let dir = std::env::temp_dir().join(format!("bimcraft-f8-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-f8-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("door.bimcraft");
+    let path = dir.join("door.tracer-old");
     run(&mut s, "save", json!({"path": path}));
-    let text = crate::bimc::read_to_string(&path).unwrap();
+    let text = crate::tracer::read_to_string(&path).unwrap();
     let format = crate::model::FORMAT;
     assert!(text.contains(&format!("\"format\": {format}")) || text.contains(&format!("\"format\":{format}")), "FORMAT {format}");
     let mut t = Session::new();
@@ -292,11 +292,11 @@ fn a_file_of_17_reads_with_no_settings_and_draws_as_it_did() {
     let mut s = Session::new();
     run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]}));
     run(&mut s, "door", json!({"at": [3000, 0], "family": "Single Door"}));
-    let dir = std::env::temp_dir().join(format!("bimcraft-f8-17-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-f8-17-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("seventeen.bimcraft");
+    let path = dir.join("seventeen.tracer-old");
     run(&mut s, "save", json!({"path": path}));
-    let mut file: Value = serde_json::from_str(&crate::bimc::read_to_string(&path).unwrap()).unwrap();
+    let mut file: Value = serde_json::from_str(&crate::tracer::read_to_string(&path).unwrap()).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
     file["format"] = json!(17);
     assert!(!file.to_string().contains("\"visibility\""));

@@ -1,5 +1,5 @@
 use super::*;
-use bimcraft_core::sketch::SketchLine;
+use tracer_core::sketch::SketchLine;
 
 #[test]
 fn sketch_align_uses_a_model_edge_keeps_the_loop_closed_and_undoes_without_editing_the_model() {
@@ -17,7 +17,7 @@ fn sketch_align_uses_a_model_edge_keeps_the_loop_closed_and_undoes_without_editi
     click(&mut h, P2(3000.0, 1000.0));
     let sk = h.state().sketch.as_ref().unwrap();
     assert!(sk.lines.iter().any(|l| l.start().1 == 0.0 && l.end().1 == 0.0), "{:?}", sk.lines);
-    assert!(bimcraft_core::sketch::solve_one(&sk.lines).is_ok(), "the two joined sides follow the aligned edge");
+    assert!(tracer_core::sketch::solve_one(&sk.lines).is_ok(), "the two joined sides follow the aligned edge");
     assert_eq!(h.state().session.model.elements, model.elements);
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run();
@@ -77,7 +77,7 @@ fn sketch_align_only_edits_the_active_sketch_and_escape_drops_its_reference() {
 #[test]
 fn sketch_align_picks_a_straight_segment_of_a_polyline_and_highlights_it() {
     let mut h = app(BOX);
-    let polyline: SketchLine = bimcraft_core::curves::Curve::Poly {
+    let polyline: SketchLine = tracer_core::curves::Curve::Poly {
         points: vec![P2(1000.0, 1000.0), P2(4000.0, 1000.0), P2(4000.0, 3000.0)],
         arcs: Vec::new(),
         closed: false,

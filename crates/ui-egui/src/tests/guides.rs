@@ -1,17 +1,17 @@
 //! Snapping and alignment guides: what a pick lands on, what a guide says, the references a hand marks, and the
-//! two screenshot galleries behind BIMCRAFT_GUIDES_DUMP.
+//! two screenshot galleries behind TRACER_GUIDES_DUMP.
 
 use super::*;
 
 #[test]
 fn a_wall_is_drawn_to_a_columns_edge_and_not_only_to_its_centre() {
-    use bimcraft_core::snap::Kind;
+    use tracer_core::snap::Kind;
     // A 400 x 400 column at 4000, 3000: its left edge is at 3800 (issue #88 asked for a wall flush with one).
     let mut h = app(&format!("{BOX}\ncolumn {{\"at\": [4000, 3000], \"type\": \"Rectangular 400 x 400\"}}"));
     // The three hovers below rest long enough for the dwell to mark the column; the test is the wall's edge, not the pins.
     h.state_mut().snaps.mark_on_hover = false;
     tool(&mut h, "Wall");
-    let at = |h: &mut Harness<BimApp>, p: P2| hover(h, p).map(|f| (f.kind, f.at));
+    let at = |h: &mut Harness<TracerApp>, p: P2| hover(h, p).map(|f| (f.kind, f.at));
     assert_eq!(at(&mut h, P2(3790.0, 3020.0)), Some((Kind::Midpoint, P2(3800.0, 3000.0))), "the middle of its left edge");
     assert_eq!(at(&mut h, P2(3790.0, 2790.0)), Some((Kind::Endpoint, P2(3800.0, 2800.0))), "its corner");
     assert_eq!(at(&mut h, P2(4030.0, 3020.0)), Some((Kind::Centre, P2(4000.0, 3000.0))), "and still its centre");
@@ -52,10 +52,10 @@ fn walls_drawn_near_an_angle_guide_snap_onto_it_and_turn_exact_corners() {
 
 #[test]
 fn the_cursor_snaps_to_ends_middles_and_perpendicular_feet_and_the_pick_says_which() {
-    use bimcraft_core::snap::Kind;
+    use tracer_core::snap::Kind;
     let mut h = app(BOX);
     tool(&mut h, "Wall");
-    let kind = |h: &mut Harness<BimApp>, p: P2| hover(h, p).map(|f| (f.kind, f.at));
+    let kind = |h: &mut Harness<TracerApp>, p: P2| hover(h, p).map(|f| (f.kind, f.at));
     assert_eq!(kind(&mut h, P2(8030.0, 20.0)), Some((Kind::Endpoint, P2(8000.0, 0.0))));
     assert_eq!(kind(&mut h, P2(4030.0, 20.0)), Some((Kind::Midpoint, P2(4000.0, 0.0))));
     assert_eq!(kind(&mut h, P2(2040.0, 30.0)), Some((Kind::Nearest, P2(2040.0, 0.0))));
@@ -74,7 +74,7 @@ wall {"points": [[3000,5500],[4000,5500]]}"#);
 
 #[test]
 fn a_snaps_tag_names_the_element_it_came_from_by_its_id() {
-    use bimcraft_core::snap::Kind;
+    use tracer_core::snap::Kind;
     let mut h = app(r#"wall {"points": [[0,0],[6000,0]]}
 wall {"points": [[0,4000],[6000,4000]]}"#);
     let wall = ids(&h, "wall")[0];
@@ -87,7 +87,7 @@ wall {"points": [[0,4000],[6000,4000]]}"#);
 
 #[test]
 fn manage_snaps_switches_each_snap_and_the_angle_steps() {
-    use bimcraft_core::snap::Kind;
+    use tracer_core::snap::Kind;
     let mut h = app(BOX);
     press(&mut h, "Manage");
     press(&mut h, "Snaps");
@@ -145,7 +145,7 @@ fn walls_drawn_near_alignment_guide_snap_to_other_walls_reference_points() {
 /// a constraint badge stacks what is locked.
 #[test]
 fn a_guide_names_the_inference_and_a_crossing_names_both() {
-    use bimcraft_core::alignment::{AlignmentAxis, AlignmentResult, GuideLine, Inference, ReferenceType};
+    use tracer_core::alignment::{AlignmentAxis, AlignmentResult, GuideLine, Inference, ReferenceType};
     let guide = |axis| AlignmentResult {
         snapped_point: P2(1000.0, 2000.0),
         guide_line: GuideLine { from: P2(0.0, 1000.0), to: P2(1000.0, 2000.0) },
@@ -205,8 +205,8 @@ fn manage_snaps_toggles_alignment_guides() {
 /// it, and a dot and ring on the source. The classic one keeps the dashed magenta and its blue square.
 #[test]
 fn a_guide_draws_a_ray_a_relation_and_its_source() {
-    use bimcraft_core::alignment::{AlignmentAxis, AlignmentResult, GuideLine, ReferenceType};
     use egui::Shape;
+    use tracer_core::alignment::{AlignmentAxis, AlignmentResult, GuideLine, ReferenceType};
     let guide = AlignmentResult {
         snapped_point: P2(1000.0, 2000.0),
         guide_line: GuideLine { from: P2(0.0, 2000.0), to: P2(1000.0, 2000.0) },
@@ -298,7 +298,7 @@ fn a_badge_stays_inside_the_view_and_off_its_guides() {
 #[test]
 fn a_point_held_by_guides_says_so_whatever_else_it_snapped_to() {
     use crate::canvas::{Lock, LockGlyph, lock_glyph};
-    use bimcraft_core::snap::Kind;
+    use tracer_core::snap::Kind;
     assert_eq!(lock_glyph(Kind::Angle, Lock::Cross, true), Some(LockGlyph::Bullseye), "the lock wins over the step's dot");
     assert_eq!(lock_glyph(Kind::Free, Lock::Cross, true), Some(LockGlyph::Bullseye));
     assert_eq!(lock_glyph(Kind::Angle, Lock::One(vec2(1.0, 0.0)), true), Some(LockGlyph::Slide(vec2(1.0, 0.0))));
@@ -327,7 +327,7 @@ fn a_label_at_the_views_edge_is_kept_inside_it() {
 /// source would otherwise paint a bright line across the whole plan.
 #[test]
 fn a_guides_strong_segment_reaches_only_a_screen_from_the_point_it_locks() {
-    use bimcraft_core::alignment::{AlignmentAxis, AlignmentResult, GuideLine, ReferenceType};
+    use tracer_core::alignment::{AlignmentAxis, AlignmentResult, GuideLine, ReferenceType};
     let (at, far) = (P2(0.0, 0.0), P2(-20_000.0, 0.0));
     let res = AlignmentResult {
         snapped_point: at,
@@ -384,7 +384,7 @@ fn a_reading_pill_stays_off_its_segment_and_its_badge() {
 #[test]
 fn the_dwell_ring_waits_150_ms_and_marks_at_450() {
     use crate::guide_refs::{Dwell, PinKey};
-    let d = Dwell { key: PinKey::Edge { id: None, face: bimcraft_core::model::Face::Centre }, from: (0.0, 0.0), start: 0.0, marked: false };
+    let d = Dwell { key: PinKey::Edge { id: None, face: tracer_core::model::Face::Centre }, from: (0.0, 0.0), start: 0.0, marked: false };
     assert!(!d.filling(0.10), "nothing is drawn in the dead zone");
     assert_eq!(d.progress(0.10), 0.0);
     assert!(d.filling(0.20));
@@ -415,8 +415,8 @@ fn q_marks_a_wall_face_before_the_first_point() {
     let pins = h.state().canvas.pins.borrow();
     let pin = pins.at(view).first().expect("Q marked the face before Point 1");
     let PinTarget::Edge { a, b, face: line, .. } = pin.target else { panic!("an edge, not a point: {:?}", pin.target) };
-    assert_eq!(line, bimcraft_core::model::Face::Left, "the exterior face is its left one");
-    assert!(bimcraft_core::geom::dist_to_segment(face, a, b) < 0.01, "the face itself, not the centre line");
+    assert_eq!(line, tracer_core::model::Face::Left, "the exterior face is its left one");
+    assert!(tracer_core::geom::dist_to_segment(face, a, b) < 0.01, "the face itself, not the centre line");
 }
 
 /// `Esc` ends the command, so the references it marked go with it.
@@ -460,7 +460,7 @@ fn the_rotated_shaft_marks_the_inner_face_and_snaps_to_their_crossing() {
     };
     // The wall the chain started on: its face, not its centre line, and only it.
     let start_edge = h.state().canvas.start_edge.expect("the starting wall's edge");
-    assert!(bimcraft_core::geom::dist_to_segment(start_face, start_edge.a, start_edge.b) < 0.01, "{start_edge:?}");
+    assert!(tracer_core::geom::dist_to_segment(start_face, start_edge.a, start_edge.b) < 0.01, "{start_edge:?}");
 
     // Mark the inner re-entrant wall's face under the pointer.
     let at = h.state().screen(q);
@@ -471,8 +471,8 @@ fn the_rotated_shaft_marks_the_inner_face_and_snaps_to_their_crossing() {
         let pins = h.state().canvas.pins.borrow();
         let pin = pins.at(view).first().expect("the inner face is marked");
         let PinTarget::Edge { a, b, face, .. } = pin.target else { panic!("an edge: {:?}", pin.target) };
-        assert_eq!(face, bimcraft_core::model::Face::Left, "the exterior face is its left one");
-        assert!(bimcraft_core::geom::dist_to_segment(q, a, b) < 0.01, "the face itself, not the centre line");
+        assert_eq!(face, tracer_core::model::Face::Left, "the exterior face is its left one");
+        assert!(tracer_core::geom::dist_to_segment(q, a, b) < 0.01, "the face itself, not the centre line");
     }
 
     // Seven and a half pixels off the face, on the shaft's line: a free point near both guides, not a `Nearest` snap.
@@ -482,11 +482,11 @@ fn the_rotated_shaft_marks_the_inner_face_and_snaps_to_their_crossing() {
     assert!(found.at.dist(q) < 0.1, "the crossing of the perpendicular and the face's extension: {:?}", found.at);
 }
 
-/// The 45° building's shaft, for a person to look at: `BIMCRAFT_GUIDES_DUMP=<folder>` writes the ring filling on the
+/// The 45° building's shaft, for a person to look at: `TRACER_GUIDES_DUMP=<folder>` writes the ring filling on the
 /// inner wall's face, the face marked, and the crossing of the shaft's perpendicular with its extension.
 #[test]
 fn shaft_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_GUIDES_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_GUIDES_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     let s = std::f64::consts::FRAC_1_SQRT_2;
     let u = P2(s, s);
@@ -549,7 +549,7 @@ fn shaft_screenshots() {
 /// A guide is entered at 8 px and left at 12: the ray does not blink on and off as the hand shakes at the tolerance's edge.
 #[test]
 fn a_guide_is_entered_at_8_px_and_left_at_12() {
-    use bimcraft_core::alignment::AlignmentAxis;
+    use tracer_core::alignment::AlignmentAxis;
     let h = app("wall {\"points\": [[0, 0], [0, 5000]]}");
     let m = &h.state().session.model;
     let level = m.levels()[0].0;
@@ -592,7 +592,7 @@ fn a_guide_that_was_not_drawn_is_not_held_for_the_leave() {
 /// nothing, so a plan is not crossed by every grid in it.
 #[test]
 fn a_grid_near_the_cursor_lends_a_guide_until_its_switch_is_off() {
-    use bimcraft_core::alignment::AlignmentAxis;
+    use tracer_core::alignment::AlignmentAxis;
     let mut h = app("grid {\"start\": [0, 0], \"end\": [0, 5000]}");
     let (level, scale) = {
         let m = &h.state().session.model;
@@ -653,11 +653,11 @@ fn a_long_grids_relation_starts_at_the_grid_and_not_the_cursor() {
 /// any of them.
 #[test]
 fn the_snap_names_the_wall_line_its_pointer_is_on() {
-    use bimcraft_core::model::Face;
+    use tracer_core::model::Face;
     let h = app(r#"wall {"points": [[0,0],[6000,0]]}"#);
     let m = &h.state().session.model;
     let id = ids(&h, "wall")[0];
-    let (ext, int) = bimcraft_core::walls::faces(m, m.wall(id).expect("the wall"));
+    let (ext, int) = tracer_core::walls::faces(m, m.wall(id).expect("the wall"));
     let level = m.levels()[0].0;
     let v = h.state().canvas.current_view(level).expect("a view");
     let near = |y: f64| h.state().snap(m, level, &v, v.px(P2(2000.0, y)), &[], false);
@@ -674,12 +674,12 @@ fn the_snap_names_the_wall_line_its_pointer_is_on() {
 /// has now; a number already typed keeps Tab for the field it belongs to.
 #[test]
 fn tab_cycles_a_walls_three_lines_until_a_number_is_typed() {
-    use bimcraft_core::model::Face;
+    use tracer_core::model::Face;
     let mut h = app(r#"wall {"points": [[0,0],[6000,0]]}"#);
     let (id, ext) = {
         let m = &h.state().session.model;
         let id = ids(&h, "wall")[0];
-        let (ext, _) = bimcraft_core::walls::faces(m, m.wall(id).expect("the wall"));
+        let (ext, _) = tracer_core::walls::faces(m, m.wall(id).expect("the wall"));
         (id, ext)
     };
     tool(&mut h, "Wall");
@@ -714,12 +714,12 @@ fn tab_cycles_a_walls_three_lines_until_a_number_is_typed() {
 /// face marked again unmarks it.
 #[test]
 fn one_pin_per_wall_moves_to_the_face_marked_last() {
-    use bimcraft_core::model::Face;
+    use tracer_core::model::Face;
     let mut h = app(r#"wall {"points": [[0,0],[6000,0]]}"#);
     let (ext, int) = {
         let m = &h.state().session.model;
         let id = ids(&h, "wall")[0];
-        bimcraft_core::walls::faces(m, m.wall(id).expect("the wall"))
+        tracer_core::walls::faces(m, m.wall(id).expect("the wall"))
     };
     tool(&mut h, "Wall");
     // The rest marks nothing here: this test is what Q does, once, per wall.
@@ -753,7 +753,7 @@ fn a_wall_swept_over_is_marked_once() {
     let (ext, int) = {
         let m = &h.state().session.model;
         let id = ids(&h, "wall")[0];
-        bimcraft_core::walls::faces(m, m.wall(id).expect("the wall"))
+        tracer_core::walls::faces(m, m.wall(id).expect("the wall"))
     };
     tool(&mut h, "Wall");
     let view = match h.state().sheet {
@@ -772,10 +772,10 @@ fn a_wall_swept_over_is_marked_once() {
 #[test]
 fn a_pin_is_a_line_or_a_dot_and_never_a_square() {
     use crate::guide_refs::{Pin, PinTarget};
-    use bimcraft_core::model::Face;
     use egui::Shape;
+    use tracer_core::model::Face;
     let edge = PinTarget::Edge { a: P2(0.0, 0.0), b: P2(1000.0, 0.0), id: Some(100002), face: Face::Left, near: None };
-    let point = PinTarget::Point { at: P2(0.0, 500.0), kind: bimcraft_core::snap::Kind::Endpoint, id: Some(100002) };
+    let point = PinTarget::Point { at: P2(0.0, 500.0), kind: tracer_core::snap::Kind::Endpoint, id: Some(100002) };
     let pins = vec![Pin { target: edge, lines: Vec::new() }, Pin { target: point, lines: Vec::new() }];
     let shapes = crate::canvas::pin_shapes(&pins, |p| pos2(p.0 as f32, p.1 as f32), 1.0);
     assert!(shapes.iter().any(|s| matches!(s, Shape::LineSegment { .. })), "the face is its line");
@@ -788,7 +788,7 @@ fn a_pin_is_a_line_or_a_dot_and_never_a_square() {
 #[test]
 fn a_view_keeps_three_references_and_a_point_is_one_of_its_own() {
     use crate::guide_refs::{Marked, PinTarget, Pins};
-    use bimcraft_core::model::Face;
+    use tracer_core::model::Face;
     let edge = |id: Id| PinTarget::Edge { a: P2(0.0, 0.0), b: P2(1000.0, 0.0), id: Some(id), face: Face::Left, near: None };
     let mut pins = Pins::default();
     for id in [1, 2, 3] {
@@ -798,7 +798,7 @@ fn a_view_keeps_three_references_and_a_point_is_one_of_its_own() {
     assert_eq!(pins.at(9).len(), 3, "and three is what a view keeps");
     assert!(pins.at(9).iter().all(|p| p.target.id() != Some(1)), "the oldest went");
     // A point marked at one wall's end sits beside that wall's edge pin rather than moving it.
-    let point = PinTarget::Point { at: P2(0.0, 0.0), kind: bimcraft_core::snap::Kind::Endpoint, id: Some(2) };
+    let point = PinTarget::Point { at: P2(0.0, 0.0), kind: tracer_core::snap::Kind::Endpoint, id: Some(2) };
     let mut pins = Pins::default();
     assert_eq!(pins.toggle(9, edge(2), Vec::new()), Marked::New);
     assert_eq!(pins.toggle(9, point, Vec::new()), Marked::New, "a point is a reference of its own");
@@ -844,8 +844,8 @@ fn a_guide_locks_the_point_in_both_guide_styles() {
 /// one used to be quantised to the grid.
 #[test]
 fn a_guide_at_two_px_a_mm_is_taken_from_the_pointer_not_the_ten_mm_point() {
-    use bimcraft_core::render::View;
-    use bimcraft_core::snap::Kind;
+    use tracer_core::render::View;
+    use tracer_core::snap::Kind;
     let h = app("grid {\"start\":[0,3],\"end\":[8000,3]}");
     let level = h.state().plan_key().expect("a plan");
     let v = View { angle: 0.0, scale: 2.0, cx: 4000.0, cy: 0.0, width: 800, height: 600 };
@@ -862,15 +862,15 @@ fn a_guide_at_two_px_a_mm_is_taken_from_the_pointer_not_the_ten_mm_point() {
 #[test]
 fn a_guide_crossing_beats_a_wall_face_and_one_guide_alone_does_not() {
     use crate::guide_refs::PinTarget;
-    use bimcraft_core::model::{Face, Reference};
-    use bimcraft_core::render::View;
-    use bimcraft_core::snap::Kind;
+    use tracer_core::model::{Face, Reference};
+    use tracer_core::render::View;
+    use tracer_core::snap::Kind;
     let mut h = app("wall {\"points\":[[0,0],[8000,0]]}\ngrid {\"start\":[2234.7,0],\"end\":[2234.7,8000]}");
     let level = h.state().plan_key().expect("a plan");
     let (wall, ext, face) = {
         let m = &h.state().session.model;
         let wall = ids(&h, "wall")[0];
-        let (ext, _) = bimcraft_core::walls::faces(m, m.wall(wall).expect("the wall"));
+        let (ext, _) = tracer_core::walls::faces(m, m.wall(wall).expect("the wall"));
         (wall, ext, m.reference_line(&Reference::line(m.guid(wall), Face::Left)).expect("the face"))
     };
     let grid = ids(&h, "grid")[0];
@@ -893,8 +893,8 @@ fn a_guide_crossing_beats_a_wall_face_and_one_guide_alone_does_not() {
 /// A passive 15° step does not take a pick off the wall face under the pointer; Shift's step, which was asked for, does.
 #[test]
 fn a_passive_angle_step_does_not_take_a_pick_off_a_wall_face() {
-    use bimcraft_core::render::View;
-    use bimcraft_core::snap::Kind;
+    use tracer_core::render::View;
+    use tracer_core::snap::Kind;
     let h = app("wall {\"points\":[[0,0],[12000,0]]}");
     let level = h.state().plan_key().expect("a plan");
     let v = View { angle: 0.0, scale: 0.05, cx: 6000.0, cy: 0.0, width: 1280, height: 800 };
@@ -912,7 +912,7 @@ fn a_passive_angle_step_does_not_take_a_pick_off_a_wall_face() {
 /// A background grid point is not a crossing of two model lines: it is a free place a guide can still take.
 #[test]
 fn a_background_grid_point_lets_a_guide_through() {
-    use bimcraft_core::snap::Kind;
+    use tracer_core::snap::Kind;
     let mut h = app("grid {\"start\":[-5000,-1030],\"end\":[5000,-1030]}");
     h.state_mut().grid_snapping = true;
     h.state_mut().run("graphics", json!({"view": "Level 1", "background_grid": {"main": {"enabled": true}}}));
@@ -930,7 +930,7 @@ fn a_background_grid_point_lets_a_guide_through() {
 #[test]
 fn undo_clears_the_marked_references() {
     use crate::guide_refs::PinTarget;
-    use bimcraft_core::model::{Face, Reference};
+    use tracer_core::model::{Face, Reference};
     let mut h = app("wall {\"points\":[[0,0],[8000,0]]}");
     tool(&mut h, "Wall");
     click(&mut h, P2(0.0, 3000.0));
@@ -955,7 +955,7 @@ fn undo_clears_the_marked_references() {
 #[test]
 fn split_takes_the_point_its_preview_shows() {
     use crate::guide_refs::PinTarget;
-    use bimcraft_core::model::{Face, Reference};
+    use tracer_core::model::{Face, Reference};
     let mut h = app("wall {\"points\":[[0,0],[8000,0]]}\ngrid {\"start\":[2234.7,0],\"end\":[2234.7,8000]}");
     let (wall, face) = {
         let m = &h.state().session.model;
@@ -978,7 +978,7 @@ fn split_takes_the_point_its_preview_shows() {
 #[test]
 fn spot_coordinate_takes_the_point_its_preview_shows() {
     use crate::guide_refs::PinTarget;
-    use bimcraft_core::model::{Face, Reference};
+    use tracer_core::model::{Face, Reference};
     let mut h = app("wall {\"points\":[[0,0],[8000,0]]}\ngrid {\"start\":[2234.7,0],\"end\":[2234.7,8000]}");
     let (wall, face) = {
         let m = &h.state().session.model;
@@ -1013,7 +1013,7 @@ fn tab_cycles_a_walls_lines_while_a_move_waits_for_its_base() {
 /// `Q` reads the tool's own chain, not five tools' chains: a beam's start point is a mark like a wall's.
 #[test]
 fn q_marks_the_beam_s_own_start_point() {
-    use bimcraft_core::snap::Kind;
+    use tracer_core::snap::Kind;
     let mut h = app(BOX);
     // The click's own rest would fill the ring and mark the start; this test is `Q`'s mark.
     h.state_mut().snaps.mark_on_hover = false;
@@ -1034,22 +1034,22 @@ fn q_marks_the_beam_s_own_start_point() {
 }
 
 /// The audit gallery: twelve scenes a person can look at, each one of the cases the guide and snap audit named. Set
-/// `BIMCRAFT_GUIDES_DUMP=<folder>` to have them written; nothing is committed, and without the variable the test does
+/// `TRACER_GUIDES_DUMP=<folder>` to have them written; nothing is committed, and without the variable the test does
 /// nothing. Run it alone or with `--test-threads=1`: the screenshot tests share the frame's ink and are not parallel-safe.
 #[test]
 fn guides_audit_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_GUIDES_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_GUIDES_DUMP") else { return };
     std::fs::create_dir_all(&folder).expect("the dump folder");
-    fn zoom(h: &mut Harness<BimApp>, cx: f64, cy: f64, scale: f64) {
+    fn zoom(h: &mut Harness<TracerApp>, cx: f64, cy: f64, scale: f64) {
         let level = h.state().plan_key().expect("a plan");
         h.state_mut().canvas.set_view(level, cx, cy, scale);
         h.run();
     }
-    fn shot(h: &mut Harness<BimApp>, folder: &str, name: &str) {
+    fn shot(h: &mut Harness<TracerApp>, folder: &str, name: &str) {
         h.run();
         h.render().expect("a rendered frame").save(std::path::Path::new(folder).join(name)).expect("the screenshot");
     }
-    fn hover_at(h: &mut Harness<BimApp>, p: P2) {
+    fn hover_at(h: &mut Harness<TracerApp>, p: P2) {
         let at = h.state().screen(p);
         h.hover_at(at);
         h.run();
@@ -1144,7 +1144,7 @@ fn guides_audit_screenshots() {
     // 7. Shift's 0° ray and a 45° marked detail line meeting: the badge says both, and the point is the crossing.
     {
         use crate::guide_refs::PinTarget;
-        use bimcraft_core::model::Face;
+        use tracer_core::model::Face;
         let mut h = app("detail_line {\"start\":[1000,0],\"end\":[4000,3000]}");
         let line = h
             .state()
@@ -1254,12 +1254,12 @@ fn guides_audit_screenshots() {
     }
 }
 
-/// What the guides look like in both styles, for a person to look at: `BIMCRAFT_GUIDES_DUMP=<folder>` writes a wall being
+/// What the guides look like in both styles, for a person to look at: `TRACER_GUIDES_DUMP=<folder>` writes a wall being
 /// drawn to the crossing of two guides, once with each.
 #[test]
 fn guides_screenshots() {
     use crate::style::GuideStyle;
-    let Ok(folder) = std::env::var("BIMCRAFT_GUIDES_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_GUIDES_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for style in GuideStyle::ALL {
         // A crossing of two guides in open space: x from the end of the wall above, y from the end of the wall to the
@@ -1288,7 +1288,7 @@ fn guides_screenshots() {
 
 #[test]
 fn grids_drawn_near_alignment_guide_snap_to_other_grids_reference_points() {
-    use bimcraft_core::snap::Kind;
+    use tracer_core::snap::Kind;
     let mut h = app("");
     // The first grid's end is marked by hand: a rest would mark whichever end the hand last stood on, and the test is the
     // guide that mark lends, not the dwell.

@@ -4,7 +4,7 @@
 //! it keeps what it came to.
 use super::*;
 use crate::adaptive_editor::{Associating, Field, Slot, Tied, associating, equals, worth};
-use bimcraft_core::family::Val;
+use tracer_core::family::Val;
 
 /// What a row of a form or a symbol comes to for `values`, as typed: a number worked out, a material a parameter holds, else
 /// as it is.

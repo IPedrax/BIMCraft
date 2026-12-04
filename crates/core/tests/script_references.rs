@@ -1,8 +1,8 @@
 //! Scripts create, reference, persist and reopen synthetic elements through the public session.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::engine::Session;
     use serde_json::json;
+    use tracer_core::engine::Session;
 
     #[test]
     fn named_script_results_create_a_hosted_door_and_survive_save_reopen() {
@@ -17,12 +17,12 @@ modify {"id": "$last", "mark": "Entry"}"#,
         let door = out[1]["id"].as_u64().unwrap();
         let wall = out[0]["ids"][1].as_u64().unwrap();
         let before = s.execute("elements", &json!({"category":"doors"})).unwrap();
-        let host: bimcraft_core::model::Guid = serde_json::from_value(before["elements"][0]["host"].clone()).unwrap();
+        let host: tracer_core::model::Guid = serde_json::from_value(before["elements"][0]["host"].clone()).unwrap();
         assert!(s.model.same(host, wall));
         assert_eq!(before["elements"][0]["id"], door);
         assert_eq!(before["elements"][0]["mark"], "Entry");
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("references.bimcraft");
+        let path = dir.path().join("references.tracer-old");
         s.execute("save", &json!({"path":path})).unwrap();
         let mut reopened = Session::new();
         reopened.execute("open", &json!({"path":path})).unwrap();
@@ -44,15 +44,15 @@ delete {"ids":["@a","@b"]}"#,
             )
             .unwrap();
         let wall = out[2]["ids"][0].as_u64().unwrap();
-        let Some(bimcraft_core::model::Element::Wall(wall)) = s.model.elements.get(wall) else { panic!("no wall") };
+        let Some(tracer_core::model::Element::Wall(wall)) = s.model.elements.get(wall) else { panic!("no wall") };
         assert!(wall.attach_top.is_some_and(|guid| s.model.same(guid, out[1]["id"].as_u64().unwrap())));
         assert_eq!(s.execute("elements", &json!({"category":"grid"})).unwrap()["count"], 0);
     }
 
     #[test]
     fn external_command_results_resolve_nested_values_once_without_interpolating_keys() {
-        use bimcraft_core::engine::ExternalCommand;
         use std::sync::Arc;
+        use tracer_core::engine::ExternalCommand;
         let mut s = Session::new();
         s.register(ExternalCommand {
             id: "plugin:reference:echo".into(),
@@ -170,7 +170,7 @@ text {"text":"Email a@b and $5","at":[0,200]}"#,
 
     #[test]
     fn named_control_port_lines_cannot_replace_the_project_or_bypass_read_only() {
-        use bimcraft_core::bridge::{self, Access, Request};
+        use tracer_core::bridge::{self, Access, Request};
         let mut s = Session::new();
         for atomic in [false, true] {
             for name in ["new", "OPEN", "recover", "highrise", "tower"] {
@@ -193,7 +193,7 @@ text {"text":"Email a@b and $5","at":[0,200]}"#,
 
     #[test]
     fn non_atomic_control_port_scripts_keep_completed_lines_before_a_malformed_name() {
-        use bimcraft_core::bridge::{self, Access, Request};
+        use tracer_core::bridge::{self, Access, Request};
         for atomic in [false, true] {
             let mut s = Session::new();
             let text = "wall {\"points\":[[0,0],[8000,0]]}\n@bad.name = inspect".to_owned();
@@ -203,11 +203,11 @@ text {"text":"Email a@b and $5","at":[0,200]}"#,
         }
     }
     fn external_reply_session(reply: serde_json::Value) -> (Session, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
-        use bimcraft_core::engine::ExternalCommand;
         use std::sync::{
             Arc,
             atomic::{AtomicUsize, Ordering},
         };
+        use tracer_core::engine::ExternalCommand;
         let mut s = Session::new();
         let calls = Arc::new(AtomicUsize::new(0));
         s.register(ExternalCommand {
@@ -287,7 +287,7 @@ text {"text":"Email a@b and $5","at":[0,200]}"#,
     fn reference_expansion_accepts_an_id_list_at_the_existing_command_cap() {
         let mut s = Session::new();
         let id = s.execute("grid", &json!({"start":[0,0],"end":[0,4000]})).unwrap()["id"].as_u64().unwrap();
-        let ids = vec![id; bimcraft_core::model::MAX_POINTS];
+        let ids = vec![id; tracer_core::model::MAX_POINTS];
         let script = "@list = plugin:reference:source\ndelete {\"ids\":\"@list.ids\"}";
         let (mut receiver, _) = external_reply_session(json!({"ids":ids}));
         receiver.execute("grid", &json!({"start":[0,0],"end":[0,4000]})).unwrap();

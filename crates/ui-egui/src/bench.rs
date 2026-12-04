@@ -1,4 +1,4 @@
-//! A benchmark of the real window (`bimcraft --bench SCENARIO`): a scenario of steps a user takes (open a file, wait for it,
+//! A benchmark of the real window (`tracer --bench SCENARIO`): a scenario of steps a user takes (open a file, wait for it,
 //! zoom and pan the plan, open the 3D view and orbit it, take a screenshot), driven through egui's raw input as the user's
 //! wheel and mouse are, with every frame of the window timed. What a headless test measures is the core's work alone; this
 //! is what the user waits for: the frames the window shows, on its own thread, with the card, the workers and the
@@ -7,7 +7,7 @@
 //! A scenario is a text file, a step a line (`#` begins a comment):
 //!
 //! ```text
-//! open /path/to/tower.bimc     open a project, as File > Open does
+//! open /path/to/tower.tracer     open a project, as File > Open does
 //! wait 600                     until nothing is being made (the open, a plan, the 3D scene) for a few frames, at most 600 s
 //! zoom in 10                   ten notches of the wheel over the middle of the view, a frame apart (`out` the other way)
 //! pan 400 0 20                 a middle-button drag 400 px right over 20 frames
@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use egui::{Context, Event, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Vec2, vec2};
 use serde_json::{Value, json};
 
-use crate::BimApp;
+use crate::TracerApp;
 
 /// How many frames in a row nothing may be in the making for a wait to end.
 const SETTLED_FRAMES: u32 = 5;
@@ -184,7 +184,7 @@ impl Bench {
                 if let Event::Screenshot { image, .. } = e {
                     let [w, h] = image.size;
                     let rgba: Vec<u8> = image.pixels.iter().flat_map(|c| c.to_array()).collect();
-                    let note = match bimcraft_core::render::rgba_png(w as u32, h as u32, &rgba)
+                    let note = match tracer_core::render::rgba_png(w as u32, h as u32, &rgba)
                         .and_then(|png| std::fs::write(path, png).map_err(|e| e.to_string()))
                     {
                         Ok(()) => format!("{} ({w} x {h})", path.display()),
@@ -199,7 +199,7 @@ impl Bench {
     }
 
     /// Runs the step under way for this frame, on the window, before its pass.
-    pub(crate) fn step(&mut self, app: &mut BimApp, ctx: &Context, cpu: f32) {
+    pub(crate) fn step(&mut self, app: &mut TracerApp, ctx: &Context, cpu: f32) {
         let now = Instant::now();
         if let Some(last) = self.last {
             let memory = (self.memory)();
@@ -353,7 +353,7 @@ impl Bench {
 /// core's meter.
 fn resident() -> Option<usize> {
     let pages = std::fs::read_to_string("/proc/self/statm").ok().and_then(|s| s.split_whitespace().nth(1)?.parse::<usize>().ok());
-    pages.map(|p| p * 4096).or_else(bimcraft_core::memory::used)
+    pages.map(|p| p * 4096).or_else(tracer_core::memory::used)
 }
 
 /// The median, the 95th percentile and the longest of `ms`.
@@ -388,12 +388,12 @@ mod tests {
 
     #[test]
     fn a_scenario_reads_its_steps_and_says_which_line_is_not_one() {
-        let s = parse("open /a b.bimc\n# a comment\nwait 60\nzoom in 3\nzoom out 2\npan 10 -5 4\nview 3d\norbit 9\nidle 1.5\nscreenshot x.png\nquit\n")
+        let s = parse("open /a b.tracer\n# a comment\nwait 60\nzoom in 3\nzoom out 2\npan 10 -5 4\nview 3d\norbit 9\nidle 1.5\nscreenshot x.png\nquit\n")
             .unwrap();
         assert_eq!(
             s,
             vec![
-                Step::Open("/a b.bimc".into()),
+                Step::Open("/a b.tracer".into()),
                 Step::Wait(Duration::from_secs(60)),
                 Step::Zoom { notches: 3, inward: true },
                 Step::Zoom { notches: 2, inward: false },

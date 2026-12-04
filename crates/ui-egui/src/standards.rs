@@ -1,14 +1,14 @@
 //! Manage > Technical Standards (Normas Técnicas): configure national and international drawing standards
 //! (NBR, ISO, ANSI/AIA, EN, JIS), adapting line weights, sheet formats, margins, object styles, and dimensioning.
 
-use bimcraft_core::model::Model;
-use bimcraft_core::standards::TechnicalStandard;
 use egui::{Align, ComboBox, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
+use tracer_core::model::Model;
+use tracer_core::standards::TechnicalStandard;
 
 use crate::popup::{self, Modal};
 use serde_json::json;
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{category, t, tf};
 
 const TABS: [&str; 5] = ["Overview", "Line Weights", "Sheets & Margins", "Object Styles", "Dimensions & Annotations"];
@@ -215,15 +215,15 @@ fn dimensions_tab(ui: &mut Ui, std: TechnicalStandard) {
     Grid::new("std-dim-grid").striped(true).num_columns(2).min_col_width(200.0).show(ui, |ui| {
         ui.label(RichText::new(t("Dimension Terminator:")).strong());
         ui.label(match dim.terminator {
-            bimcraft_core::standards::Terminator::Tick45 => t("45° Oblique Stroke (Tick)"),
-            bimcraft_core::standards::Terminator::FilledArrow => t("Filled Arrowhead"),
+            tracer_core::standards::Terminator::Tick45 => t("45° Oblique Stroke (Tick)"),
+            tracer_core::standards::Terminator::FilledArrow => t("Filled Arrowhead"),
         });
         ui.end_row();
 
         ui.label(RichText::new(t("Dimension Text Placement:")).strong());
         ui.label(match dim.text_placement {
-            bimcraft_core::standards::TextPlacement::AboveLine => t("Above dimension line (continuous)"),
-            bimcraft_core::standards::TextPlacement::InlineBreak => t("Centered in dimension line break"),
+            tracer_core::standards::TextPlacement::AboveLine => t("Above dimension line (continuous)"),
+            tracer_core::standards::TextPlacement::InlineBreak => t("Centered in dimension line break"),
         });
         ui.end_row();
 
@@ -262,7 +262,7 @@ fn dimensions_tab(ui: &mut Ui, std: TechnicalStandard) {
     });
 }
 
-impl BimApp {
+impl TracerApp {
     /// The Technical Standards modal dialog.
     pub(crate) fn standards_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.standards_dialog.take() else { return };

@@ -1,5 +1,5 @@
-BIMCraft's Revit file reader (bimcraft-rvt)
-Copyright (c) 2026 IPedrax and the BIMCraft contributors
+Tracer BIM's Revit file reader (tracer-rvt)
+Copyright (c) 2026 IPedrax and the Tracer BIM contributors
 
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
@@ -19,7 +19,7 @@ The version ported from is commit b6086d41b9758fd9b92f42f0a47b8345b9c58056
 (after the v0.6.1 tag). What was taken, and from which file, is listed module by
 module in docs/rvt-provenance.md. Every source file that holds ported code names
 its rvt-rs source file and that commit in a header, and states that it was
-changed: the code was rewritten for BIMCraft (no panics, explicit size limits,
+changed: the code was rewritten for Tracer BIM (no panics, explicit size limits,
 no dependencies beyond cfb, flate2 and memchr, a different structure), and the
 format findings it applies were checked again on sample files.
 
@@ -63,7 +63,7 @@ DWG drawings: acadrust and ACadSharp
 ==============================================================================
 
 The desktop app and the command line, built with their default `dwg` feature,
-read and write DWG drawings through BIMCraft's bridge (crates/dwg, MIT OR Apache-2.0),
+read and write DWG drawings through Tracer BIM's bridge (crates/dwg, MIT OR Apache-2.0),
 which uses the acadrust crate, version 0.6.6, unmodified, as a separate
 library:
 
@@ -128,7 +128,7 @@ data tables from the WHATWG Encoding Standard carry the BSD 3-Clause licence:
     CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
     OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-"AutoCAD" and "DWG" are trademarks of Autodesk, Inc. BIMCraft is not
+"AutoCAD" and "DWG" are trademarks of Autodesk, Inc. Tracer BIM is not
 affiliated with, endorsed by, or sponsored by Autodesk; the names identify the
 file format read. No Autodesk code or content is used.
 
@@ -136,7 +136,7 @@ file format read. No Autodesk code or content is used.
 IBM Plex, the desktop app's lettering
 ==============================================================================
 
-The desktop app (bimcraft) letters its windows in two fonts that are built into its executable (crates/ui-egui/src/style.rs
+The desktop app (tracer) letters its windows in two fonts that are built into its executable (crates/ui-egui/src/style.rs
 includes them when it is compiled). They are kept in assets/fonts of the source:
 
   IBM Plex Sans, the variable font, Version 3.201
@@ -155,10 +155,10 @@ The notice that heads the licence file beside each of them reads:
 
 These Font Software files are licensed under the SIL Open Font License, Version 1.1. Its text is in
 assets/fonts/ibm-plex-sans/OFL.txt and assets/fonts/ibm-plex-mono/OFL.txt (the same text, one beside each font), and every
-copy of BIMCraft carries it: in a package the two files are fonts/ibm-plex-sans/OFL.txt and fonts/ibm-plex-mono/OFL.txt
-beside this file (in the Linux packages under /usr/share/doc/bimcraft, in the macOS app in Contents/Resources).
+copy of Tracer BIM carries it: in a package the two files are fonts/ibm-plex-sans/OFL.txt and fonts/ibm-plex-mono/OFL.txt
+beside this file (in the Linux packages under /usr/share/doc/tracer, in the macOS app in Contents/Resources).
 
-BIMCraft does not change the fonts: it picks a weight of the variable font when it draws, and that is all. "Plex" is a
+Tracer BIM does not change the fonts: it picks a weight of the variable font when it draws, and that is all. "Plex" is a
 Reserved Font Name, so the fonts keep it. "IBM Plex" is a trademark of IBM Corp, registered in many jurisdictions worldwide.
 The place the two files were obtained from was not recorded when they were added.
 
@@ -166,7 +166,7 @@ The place the two files were obtained from was not recorded when they were added
 Map coordinate systems: EPSG, crs-definitions and proj4rs
 ==============================================================================
 
-The core (bimcraft-core) converts a project's shared coordinates to WGS84
+The core (tracer-core) converts a project's shared coordinates to WGS84
 through two crates, unmodified:
 
   crs-definitions  CC0-1.0            EPSG's CRS definitions as proj strings
@@ -176,7 +176,7 @@ through two crates, unmodified:
 
 The definitions come from the EPSG Geodetic Parameter Dataset, maintained by
 the International Association of Oil & Gas Producers (IOGP), https://epsg.org,
-used under its terms of use. BIMCraft names each system by its EPSG code and
+used under its terms of use. Tracer BIM names each system by its EPSG code and
 name as the dataset gives them; it does not change the dataset's data.
 
 ==============================================================================
@@ -197,7 +197,7 @@ places, their names and positions only. Made with Natural Earth.
 Pictures: jpeg-encoder and zune-jpegxl
 ==============================================================================
 
-The core (bimcraft-core) writes JPEG and JPEG XL pictures of views and sheets
+The core (tracer-core) writes JPEG and JPEG XL pictures of views and sheets
 through two crates, unmodified:
 
   jpeg-encoder  (MIT OR Apache-2.0) AND IJG  JPEG
@@ -214,7 +214,7 @@ Apache-2.0.
 PDF: krilla
 ==============================================================================
 
-The core (bimcraft-core) writes PDF files, PDF/A among them, through krilla,
+The core (tracer-core) writes PDF files, PDF/A among them, through krilla,
 unmodified:
 
   krilla  MIT OR Apache-2.0  PDF writing and PDF/A checks
@@ -233,7 +233,7 @@ output intent are from Compact-ICC-Profiles
 Reading PDFs: hayro, and PDFium's Foxit fonts
 ==============================================================================
 
-The core (bimcraft-core) draws a PDF's page to place it in a view (Insert >
+The core (tracer-core) draws a PDF's page to place it in a view (Insert >
 PDF) through hayro, unmodified:
 
   hayro  Apache-2.0 OR MIT  PDF interpretation and rendering, in Rust
@@ -250,11 +250,11 @@ BSD-3-Clause OR Apache-2.0 (moxcms, pic-scale, pxfm), Apache-2.0
 (ab_glyph_rasterizer), Zlib (zlib-rs, foldhash), MIT (phf, libm) and
 Unicode-3.0 (yoke, zerofrom).
 
-hayro-font carries fourteen Type 1 fonts from PDFium, built into BIMCraft's
+hayro-font carries fourteen Type 1 fonts from PDFium, built into Tracer BIM's
 executables, which draw a PDF's text in the standard fonts it doesn't embed
 (Helvetica, Times, Courier, Symbol, ZapfDingbats): FoxitSans, FoxitSerif and
 FoxitFixed in their regular, bold, italic and bold italic, FoxitSymbol and
-FoxitDingbats. BIMCraft does not change them. They carry this notice:
+FoxitDingbats. Tracer BIM does not change them. They carry this notice:
 
     Copyright 2014 PDFium Authors. All rights reserved.
 
@@ -285,7 +285,7 @@ FoxitDingbats. BIMCraft does not change them. They carry this notice:
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 "Foxit" is a trademark of Foxit Software Inc.; the fonts keep the names PDFium
-gave them. BIMCraft is not affiliated with Foxit or Google.
+gave them. Tracer BIM is not affiliated with Foxit or Google.
 
 ==============================================================================
 RAL Classic colour values

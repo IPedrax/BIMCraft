@@ -4,8 +4,8 @@
 //! screen), so it keeps its size whatever the zoom. Defines Origin on a plane's Properties moves it; an adaptive family, whose
 //! points place it, has none.
 
-use bimcraft_core::model::Guid;
 use egui::{Color32, Painter, Stroke, vec2};
+use tracer_core::model::Guid;
 
 use super::FamilyEditor;
 use super::connector_marks::Project;
@@ -23,7 +23,7 @@ impl FamilyEditor {
         if self.adaptive.is_some() {
             return None;
         }
-        let f = bimcraft_core::family::Family { planes: self.planes.clone(), ..Default::default() };
+        let f = tracer_core::family::Family { planes: self.planes.clone(), ..Default::default() };
         Some(f.origin()).filter(|o| o.iter().all(|v| v.is_finite()))
     }
 

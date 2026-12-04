@@ -2,7 +2,7 @@
 //! NBR 15965, CoClass, CCI, NL-SfB), COBie's fields, the tables a user loads into the project, the parameters that hold each
 //! element's or type's code, and the brief and answer through which an AI agent proposes codes.
 //!
-//! BIMCraft knows how each system looks, which tables it has and which parameters they fill, but it **ships no table**: their
+//! Tracer BIM knows how each system looks, which tables it has and which parameters they fill, but it **ships no table**: their
 //! publishers own them, and the user loads the edition they hold (`.csv` or `.xlsx`, columns by heading). A loaded table is
 //! kept in the project, so it opens without the file. The systems' facts here come from their publishers' public
 //! descriptions and are the contributor's: where a table's key or scope is unsure, its note says so.
@@ -177,7 +177,7 @@ const WHY_NO_HOME: &str = "what it classifies (materials, properties, phases, se
 /// No category: a table whose subject isn't an element here, made only for the categories the user names.
 const NONE: &[&str] = &[];
 
-/// The systems BIMCraft knows. None of their tables is shipped: the user loads the edition they hold.
+/// The systems Tracer BIM knows. None of their tables is shipped: the user loads the edition they hold.
 pub const SYSTEMS: &[SystemDef] = &[
     SystemDef {
         id: "uniclass",
@@ -400,7 +400,7 @@ pub struct Item {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Table {
-    /// The system's id: `uniclass`; `custom` for one BIMCraft doesn't know.
+    /// The system's id: `uniclass`; `custom` for one Tracer BIM doesn't know.
     pub system: String,
     /// The table's key within its system: `Ss`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -677,7 +677,7 @@ pub fn read_table_file(path: &str, prefix: Option<&str>) -> Result<ReadTable, St
 
 /// The GUID of the parameter `name` a system makes: the same in every project, so their schedules and IFC line up.
 pub fn parameter_guid(name: &str) -> Guid {
-    Guid::seeded(fnv("bimcraft classification parameters"), fnv(name))
+    Guid::seeded(fnv("tracer classification parameters"), fnv(name))
 }
 
 fn fnv(t: &str) -> u64 {
@@ -842,7 +842,7 @@ fn type_or_all(t: &TableDef) -> Vec<String> {
     if t.scope == Scope::Type { type_categories(t.categories) } else { t.categories.iter().map(|s| s.to_string()).collect() }
 }
 
-/// The `classification_systems` command: the systems BIMCraft knows, their tables and parameters, and what the project holds.
+/// The `classification_systems` command: the systems Tracer BIM knows, their tables and parameters, and what the project holds.
 pub(crate) fn systems(s: &mut Session, p: &Value) -> R {
     let c = "classification_systems";
     only(c, p, &["system"])?;

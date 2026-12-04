@@ -1,4 +1,4 @@
-//! The user's Python: BIMCraft bundles none. The one File > Settings names, or else the first of `python3`, `python` (and
+//! The user's Python: Tracer BIM bundles none. The one File > Settings names, or else the first of `python3`, `python` (and
 //! on Windows the `py -3` launcher first) that answers, and is 3.9 or newer. It is asked its version in a process of its
 //! own, with a time limit, so a broken install can't hang the window.
 
@@ -163,9 +163,9 @@ pub(crate) mod tests {
     use super::*;
 
     /// The machine's Python, for the tests that need one: CI's runners all have it. Without one, they say so and pass.
-    /// `BIMCRAFT_TEST_PYTHON` runs them in another (the oldest, 3.9, say).
+    /// `TRACER_TEST_PYTHON` runs them in another (the oldest, 3.9, say).
     pub(crate) fn python() -> Option<Python> {
-        match find(std::env::var("BIMCRAFT_TEST_PYTHON").ok().as_deref()) {
+        match find(std::env::var("TRACER_TEST_PYTHON").ok().as_deref()) {
             Ok(p) => Some(p),
             Err(e) => {
                 eprintln!("skipped, no Python here: {e}");

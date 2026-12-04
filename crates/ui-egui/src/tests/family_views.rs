@@ -6,8 +6,8 @@
 //! planes drawn and moved.
 use super::preview_visibility::{CABINET, Pictures, toggle};
 use super::*;
-use bimcraft_core::family::views::{Side, Which};
 use egui::Color32;
+use tracer_core::family::views::{Side, Which};
 
 /// A box from Ref. Level to 2 m, east and behind the origin, crossing the plan's cut plane, and a plane of its own, Edge.
 const BOX_FAMILY: &str = r#"family {"name": "Box", "category": "generic", "types": {"T": {}}, "forms": [{"profile": [[500, 300], [1000, 300], [1000, 600], [500, 600]], "to": 2000}], "ref_planes": [{"name": "Edge", "start": [-400, -2000, 0], "end": [-400, 2000, 0], "up": [0, 0, 1]}]}"#;
@@ -16,7 +16,7 @@ const BOX_FAMILY: &str = r#"family {"name": "Box", "category": "generic", "types
 const LINES: &str = r#""ref_lines": [{"start": [-1300, -1000, 0], "end": [-700, -1000, 0]}, {"start": [-1300, 0, 300], "end": [-700, 0, 1100], "host": {"plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2"}}]"#;
 
 /// Family `name` (of `script`) open in its document, the views' pictures kept.
-pub(super) fn open(script: &str, name: &str) -> (Harness<'static, BimApp>, Pictures) {
+pub(super) fn open(script: &str, name: &str) -> (Harness<'static, TracerApp>, Pictures) {
     let mut s = Session::new();
     s.script(script).unwrap();
     let pictures = Pictures::default();
@@ -24,19 +24,19 @@ pub(super) fn open(script: &str, name: &str) -> (Harness<'static, BimApp>, Pictu
         .with_size([1600.0, 1200.0])
         .with_max_steps(32)
         .renderer(pictures.clone())
-        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s));
+        .build_ui_state(|ui, app: &mut TracerApp| app.show(ui), TracerApp::new(s));
     h.run();
     h.state_mut().edit_family(name);
     h.run();
     (h, pictures)
 }
 
-fn boxed() -> (Harness<'static, BimApp>, Pictures) {
+fn boxed() -> (Harness<'static, TracerApp>, Pictures) {
     open(BOX_FAMILY, "Box")
 }
 
 /// The Project Browser's entry for `which` clicked: Ref. Level is there twice, the floor plan's first.
-pub(super) fn view(h: &mut Harness<BimApp>, which: Option<Which>) {
+pub(super) fn view(h: &mut Harness<TracerApp>, which: Option<Which>) {
     let (label, nth) = match which {
         None => ("{3D}", 0),
         Some(Which::Plan) => ("Ref. Level", 0),
@@ -52,17 +52,17 @@ pub(super) fn view(h: &mut Harness<BimApp>, which: Option<Which>) {
     h.run();
 }
 
-pub(super) fn editor<'a>(h: &'a Harness<'_, BimApp>) -> &'a crate::editor::FamilyEditor {
+pub(super) fn editor<'a>(h: &'a Harness<'_, TracerApp>) -> &'a crate::editor::FamilyEditor {
     h.state().active_family().expect("a family open")
 }
 
 /// The view's pixels, as its drawing paints them over its picture (the drawing is painted as vectors).
-fn picture(h: &Harness<BimApp>, _: &Pictures) -> egui::ColorImage {
+fn picture(h: &Harness<TracerApp>, _: &Pictures) -> egui::ColorImage {
     editor(h).view_pixels().expect("the view was drawn")
 }
 
 /// The picture's pixels within `r` of family point `p`.
-pub(super) fn around(h: &Harness<BimApp>, pictures: &Pictures, p: [f64; 3], r: i32) -> Vec<Color32> {
+pub(super) fn around(h: &Harness<TracerApp>, pictures: &Pictures, p: [f64; 3], r: i32) -> Vec<Color32> {
     let img = picture(h, pictures);
     let (x, y) = editor(h).views.pixel_of(p).expect("a view shown");
     let mut out = Vec::new();
@@ -87,7 +87,7 @@ pub(super) fn darkest(cs: &[Color32]) -> u32 {
 }
 
 /// Whether a dashed green trace runs through family point `p`, along `d` (mm), within 300 mm.
-fn green_trace(h: &Harness<BimApp>, pictures: &Pictures, p: [f64; 3], d: [f64; 3]) -> bool {
+fn green_trace(h: &Harness<TracerApp>, pictures: &Pictures, p: [f64; 3], d: [f64; 3]) -> bool {
     (0..12).any(|k| {
         let t = f64::from(k) * 25.0;
         around(h, pictures, [p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t], 2).iter().any(green)
@@ -95,20 +95,20 @@ fn green_trace(h: &Harness<BimApp>, pictures: &Pictures, p: [f64; 3], d: [f64; 3
 }
 
 /// A click at family point `p` in the view shown.
-pub(super) fn click_family(h: &mut Harness<BimApp>, p: [f64; 3]) {
+pub(super) fn click_family(h: &mut Harness<TracerApp>, p: [f64; 3]) {
     let at = editor(h).views.screen_of(p).expect("a view shown");
     click_at(h, at);
 }
 
 /// Form `n` (from 1) selected from the Project Browser's Forms list.
-pub(super) fn select_form(h: &mut Harness<BimApp>, n: usize) {
+pub(super) fn select_form(h: &mut Harness<TracerApp>, n: usize) {
     let label = format!("{n}. Extrusion");
     h.get_by_label(&label).scroll_to_me();
     h.run();
     press(h, &label);
 }
 
-fn plane<'a>(h: &'a Harness<'_, BimApp>, name: &str) -> &'a bimcraft_core::family::RefPlane {
+fn plane<'a>(h: &'a Harness<'_, TracerApp>, name: &str) -> &'a tracer_core::family::RefPlane {
     editor(h).planes.iter().find(|p| p.name == name).expect("the plane")
 }
 
@@ -240,7 +240,7 @@ fn a_click_selects_a_form_or_a_plane_and_a_selected_plane_moves_by_a_drag() {
     // A datum is selected, never moved.
     click_family(&mut h, [0.0, -1000.0, 0.0]);
     let center = editor(&h).selected_plane().unwrap();
-    assert_eq!(center, bimcraft_core::family::CENTER_LEFT_RIGHT);
+    assert_eq!(center, tracer_core::family::CENTER_LEFT_RIGHT);
     let (a, b) = (editor(&h).views.screen_of([0.0, 0.0, 0.0]).unwrap(), editor(&h).views.screen_of([300.0, 0.0, 0.0]).unwrap());
     drag_screen(&mut h, a, b, PointerButton::Primary);
     assert!(editor(&h).planes.iter().all(|p| !p.datum() || p.as_datum()), "the datums as they are");
@@ -292,7 +292,7 @@ fn a_press_on_a_plane_not_selected_wobbling_a_few_points_moves_nothing() {
 const SILL_WINDOW: &str = r#"family {"name": "Sill Window", "category": "window", "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 1200}], "types": {"T": {}}, "ref_planes": [{"guid": "f1000000-0000-4000-8000-000000000003", "name": "Head", "start": [-1500, 0, 1200], "end": [1500, 0, 1200], "up": [0, 1, 0]}, {"guid": "f1000000-0000-4000-8000-000000000004", "name": "Sill", "start": [-1500, 0, 0], "end": [1500, 0, 0], "up": [0, 1, 0]}], "dimensions": [{"refs": [{"plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"}, {"plane": "f1000000-0000-4000-8000-000000000004"}], "view": "front", "at": [1300, 0, 0], "locked": [{"segment": 0, "length": 0}], "alignment": true}], "forms": [{"plane": "xz", "profile": [[-450, 0], [450, 0], [450, 1200], [-450, 1200]], "from": -40, "to": 40}]}"#;
 
 /// The pointer over family point `p` in the view shown.
-fn hover_family(h: &mut Harness<BimApp>, p: [f64; 3]) {
+fn hover_family(h: &mut Harness<TracerApp>, p: [f64; 3]) {
     let at = editor(h).views.screen_of(p).expect("a view shown");
     h.hover_at(at);
     h.run();
@@ -306,7 +306,7 @@ fn a_sill_plane_on_ref_level_is_picked_with_tab_and_dimensioned_to() {
     view(&mut h, Some(Which::Elevation(Side::Front)));
     let sill = plane(&h, "Sill").guid;
     let head = plane(&h, "Head").guid;
-    let level = bimcraft_core::family::REF_LEVEL;
+    let level = tracer_core::family::REF_LEVEL;
     // Both drawn there: the pointer over them finds both.
     hover_family(&mut h, [-1300.0, 0.0, 0.0]);
     let mut under = editor(&h).views.under.clone();
@@ -336,13 +336,13 @@ fn a_sill_plane_on_ref_level_is_picked_with_tab_and_dimensioned_to() {
     click_family(&mut h, [-1300.0, 0.0, 1200.0]);
     click_family(&mut h, [-1700.0, 0.0, 600.0]);
     let d = editor(&h).dimensions.last().unwrap().clone();
-    assert_eq!(d.refs, vec![bimcraft_core::family::DimRef::Plane(sill), bimcraft_core::family::DimRef::Plane(head)]);
+    assert_eq!(d.refs, vec![tracer_core::family::DimRef::Plane(sill), tracer_core::family::DimRef::Plane(head)]);
     // The blank window ships with Sill, Align-locked to Ref. Level, and builds.
-    let blank = crate::editor::FamilyEditor::blank(bimcraft_core::family::Category::Window).draft_family().unwrap();
+    let blank = crate::editor::FamilyEditor::blank(tracer_core::family::Category::Window).draft_family().unwrap();
     let sill = blank.planes.iter().find(|p| p.name == "Sill").expect("the blank's Sill");
     assert!(sill.start[2] == 0.0 && sill.end[2] == 0.0, "on Ref. Level");
     let lock = blank.dimensions.iter().find(|d| d.alignment).expect("its lock");
-    assert_eq!(lock.refs, vec![bimcraft_core::family::DimRef::Plane(level), bimcraft_core::family::DimRef::Plane(sill.guid)]);
+    assert_eq!(lock.refs, vec![tracer_core::family::DimRef::Plane(level), tracer_core::family::DimRef::Plane(sill.guid)]);
     assert_eq!(blank.check(&|_| true), Ok(()));
 }
 
@@ -350,7 +350,7 @@ fn a_sill_plane_on_ref_level_is_picked_with_tab_and_dimensioned_to() {
 fn work_plane_set_picks_a_plane_and_show_tints_it() {
     let (mut h, _) = boxed();
     view(&mut h, Some(Which::Elevation(Side::Front)));
-    assert_eq!(editor(&h).views.work_plane(), bimcraft_core::family::PlaneRef::Plane(bimcraft_core::family::CENTER_FRONT_BACK));
+    assert_eq!(editor(&h).views.work_plane(), tracer_core::family::PlaneRef::Plane(tracer_core::family::CENTER_FRONT_BACK));
     let edge = plane(&h, "Edge").guid;
     // Set: the Work Plane dialog (T12); Pick a plane, OK, then Edge's trace. Seen edge-on here, so Go To View: Left.
     super::family_work_plane::set(&mut h);
@@ -362,21 +362,21 @@ fn work_plane_set_picks_a_plane_and_show_tints_it() {
     assert!(editor(&h).views.go_to.is_some(), "Edge is upright across Front: Go To View");
     press(&mut h, "Open View");
     assert_eq!(editor(&h).views.shown, Some(Which::Elevation(Side::Left)));
-    assert_eq!(editor(&h).views.work_plane(), bimcraft_core::family::PlaneRef::Plane(edge), "picked, set in Left");
+    assert_eq!(editor(&h).views.work_plane(), tracer_core::family::PlaneRef::Plane(edge), "picked, set in Left");
     press(&mut h, "Show");
     assert!(editor(&h).views.show_work_plane);
     // Each view keeps its own: the plan's is still Ref. Level.
     view(&mut h, Some(Which::Plan));
-    assert_eq!(editor(&h).views.work_plane(), bimcraft_core::family::PlaneRef::Plane(bimcraft_core::family::REF_LEVEL));
+    assert_eq!(editor(&h).views.work_plane(), tracer_core::family::PlaneRef::Plane(tracer_core::family::REF_LEVEL));
 }
 
 /// Where family point `p` is on screen in {3D}.
-fn in_3d(h: &Harness<BimApp>, p: [f64; 3]) -> egui::Pos2 {
+fn in_3d(h: &Harness<TracerApp>, p: [f64; 3]) -> egui::Pos2 {
     editor(h).drawn_3d().expect("{3D} drawn").screen(h.state().view_rect, p)
 }
 
 /// The {3D} preview's last picture's colour at family point `p`.
-fn preview_at(h: &Harness<BimApp>, pictures: &Pictures, p: [f64; 3]) -> Color32 {
+fn preview_at(h: &Harness<TracerApp>, pictures: &Pictures, p: [f64; 3]) -> Color32 {
     let img = super::preview_visibility::preview(h, pictures);
     let (x, y, _) = editor(h).drawn_3d().expect("{3D} drawn").cam.project(p);
     img.pixels[y as usize * img.size[0] + x as usize]
@@ -396,18 +396,18 @@ fn work_plane_show_draws_the_work_plane_into_3d_hidden_by_the_forms_in_front_of_
     press(&mut h, "Show");
     h.run();
     assert!(editor(&h).views.show_work_plane);
-    assert_eq!(editor(&h).views.work_plane(), bimcraft_core::family::PlaneRef::Plane(bimcraft_core::family::REF_LEVEL), "{{3D}}'s own");
+    assert_eq!(editor(&h).views.work_plane(), tracer_core::family::PlaneRef::Plane(tracer_core::family::REF_LEVEL), "{{3D}}'s own");
     assert_ne!(preview_at(&h, &pictures, ON_PLANE), plane, "Ref. Level tinted where it is seen");
     assert_eq!(preview_at(&h, &pictures, ON_BOX), front, "the box in front of it keeps its colours");
     // Set to Center (Front/Back), upright through the origin, in front of the box: the box behind it is tinted.
     if let Some(ed) = h.state_mut().active_family_mut() {
-        ed.views.set_work_plane(bimcraft_core::family::PlaneRef::Plane(bimcraft_core::family::CENTER_FRONT_BACK));
+        ed.views.set_work_plane(tracer_core::family::PlaneRef::Plane(tracer_core::family::CENTER_FRONT_BACK));
     }
     h.run();
     assert_ne!(preview_at(&h, &pictures, low), box_low, "the box seen through it");
     // The plans keep theirs.
     view(&mut h, Some(Which::Plan));
-    assert_eq!(editor(&h).views.work_plane(), bimcraft_core::family::PlaneRef::Plane(bimcraft_core::family::REF_LEVEL));
+    assert_eq!(editor(&h).views.work_plane(), tracer_core::family::PlaneRef::Plane(tracer_core::family::REF_LEVEL));
     press(&mut h, "Show");
     view(&mut h, None);
     assert_eq!(preview_at(&h, &pictures, ON_PLANE), plane, "off");
@@ -500,10 +500,10 @@ fn an_adaptive_familys_plans_and_elevations_only_show_it() {
 }
 
 /// The family's floor plan and Front elevation as the window shows them, with two named planes close together and a reference
-/// line, and {3D} with Work Plane > Show on, saved where `BIMCRAFT_F4_DUMP` says (only then).
+/// line, and {3D} with Work Plane > Show on, saved where `TRACER_F4_DUMP` says (only then).
 #[test]
 fn family_views_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_F4_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_F4_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     let script = BOX_FAMILY.replace(
         r#""ref_planes": ["#,
@@ -582,7 +582,7 @@ fn a_connector_is_lit_under_the_pointer_and_selected_by_a_click_in_3d_and_in_a_p
 }
 
 /// Every point of the lines the last frame painted, on screen.
-fn painted_points(h: &Harness<BimApp>) -> Vec<egui::Pos2> {
+fn painted_points(h: &Harness<TracerApp>) -> Vec<egui::Pos2> {
     fn walk(s: &egui::Shape, out: &mut Vec<egui::Pos2>) {
         match s {
             egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),

@@ -8,17 +8,17 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
-use bimcraft_core::engine::Session;
-use bimcraft_core::model::Model;
-use bimcraft_core::progress::{CANCELLED, Progress};
-use bimcraft_i18n::msg;
 use egui::{Context, Id, ProgressBar, RichText};
 use serde_json::{Value, json};
+use tracer_core::engine::Session;
+use tracer_core::model::Model;
+use tracer_core::progress::{CANCELLED, Progress};
+use tracer_i18n::msg;
 
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
-use crate::{BimApp, Status};
+use crate::{Status, TracerApp};
 
 /// Files at least this big open on a thread of their own, with the box.
 pub(crate) const IN_BACKGROUND: u64 = 16 << 20;
@@ -35,7 +35,7 @@ pub(crate) struct Opening {
     since: Instant,
 }
 
-impl BimApp {
+impl TracerApp {
     /// Starts reading the project at `path` on a thread of its own. Whether it started: the project is replaced later, by
     /// [`poll_opening`](Self::poll_opening), and only if the file comes through.
     pub(crate) fn open_in_background(&mut self, path: &Path, template: bool) -> bool {

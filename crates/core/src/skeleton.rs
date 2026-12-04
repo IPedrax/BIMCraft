@@ -374,7 +374,7 @@ pub fn faces<R: AsRef<[P2]>>(rings: &[R], speeds: &[f64]) -> Result<Vec<Vec<Face
         return Err("its upright edges fence in part of it that no slope reaches; let one of them slope".into());
     }
     if w.broken || !left.is_empty() {
-        return Err("BIMCraft can't find where its slopes meet".into());
+        return Err("Tracer BIM can't find where its slopes meet".into());
     }
     // Each edge's face: along it, then from its end back to its start through the arcs it borders;
     // then any loops of them left, holes in it (a slope closing round a courtyard and the slopes up

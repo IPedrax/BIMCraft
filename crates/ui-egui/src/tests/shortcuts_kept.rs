@@ -10,7 +10,7 @@ fn kept(file: &std::path::Path) -> Value {
 }
 
 /// A binding made in the dialog as a user makes it: the action picked, the combination captured, Apply.
-fn add_in_the_dialog(h: &mut Harness<BimApp>, keys: &str, action: &str) {
+fn add_in_the_dialog(h: &mut Harness<TracerApp>, keys: &str, action: &str) {
     shortcut(h, "KS");
     assert!(h.state().show_shortcuts);
     let id = resolve_action(action).unwrap();
@@ -19,7 +19,7 @@ fn add_in_the_dialog(h: &mut Harness<BimApp>, keys: &str, action: &str) {
     press(h, "Apply Changes");
 }
 
-fn has(h: &Harness<BimApp>, keys: &str, action: &str) -> bool {
+fn has(h: &Harness<TracerApp>, keys: &str, action: &str) -> bool {
     let id = resolve_action(action).unwrap();
     let binding = parse_binding(keys).unwrap();
     h.state().shortcuts.bindings(&id).contains(&binding)
@@ -27,7 +27,7 @@ fn has(h: &Harness<BimApp>, keys: &str, action: &str) -> bool {
 
 #[test]
 fn a_shortcut_made_is_kept_in_the_settings_and_works_in_the_next_window() {
-    for (profile, build) in [("Rev", app as fn(&str) -> Harness<'static, BimApp>), ("BIMCraft", bimcraft)] {
+    for (profile, build) in [("Rev", app as fn(&str) -> Harness<'static, TracerApp>), ("Tracer BIM", tracer)] {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("settings.json");
         let mut h = build("");
@@ -58,7 +58,7 @@ fn reset_all_in_the_dialog_is_kept_too() {
     assert!(has(&h, "ZW", "Door"));
 
     press(&mut h, "Reset All");
-    h.state_mut().shortcuts_dialog.pending = Shortcuts::defaults(crate::shortcuts::Profile::BimCraft);
+    h.state_mut().shortcuts_dialog.pending = Shortcuts::defaults(crate::shortcuts::Profile::TracerBim);
     press(&mut h, "Apply Changes");
     assert!(!has(&h, "ZW", "Door"));
     press(&mut h, "Close");

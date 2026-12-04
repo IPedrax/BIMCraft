@@ -89,7 +89,7 @@ fn a_logo_stays_with_its_project_file_and_its_picture_goes_when_it_does() {
     // Changing a material, which prunes the pictures nothing uses, leaves the logo's.
     run(&mut s, "material", json!({"name": "Plaster", "color": "#ffffff"}));
     assert_eq!(s.model.images.len(), starter() + 1);
-    let file = dir.path().join("logo.bimc");
+    let file = dir.path().join("logo.tracer");
     run(&mut s, "save", json!({"path": file}));
     let mut t = Session::new();
     let opened = run(&mut t, "open", json!({"path": file}));

@@ -6,30 +6,30 @@
 
 use crate::popup::Modal;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use bimcraft_core::element_json_with;
-use bimcraft_core::family::{Kind as Holds, Under, Val};
-use bimcraft_core::library::Kind as LibKind;
-use bimcraft_core::model::{Element, Function, Guid, Id, Layer, Location, Model, ParameterKind, ProjectParameter, Scope};
-use bimcraft_core::rooms::Rooms;
-use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
-use bimcraft_core::snap::Kind as Snap;
-use bimcraft_core::units::Units;
 use egui::{
     Align, Align2, Button, Checkbox, ComboBox, Context, FontId, Frame, Grid, Id as UiId, Key, Layout, Margin, Popup, Rect, RichText,
     ScrollArea, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 use serde_json::{Value, json};
+use tracer_core::element_json_with;
+use tracer_core::family::{Kind as Holds, Under, Val};
+use tracer_core::library::Kind as LibKind;
+use tracer_core::model::{Element, Function, Guid, Id, Layer, Location, Model, ParameterKind, ProjectParameter, Scope};
+use tracer_core::rooms::Rooms;
+use tracer_core::schedule::{self, Field, Filter, Op, Sort};
+use tracer_core::snap::Kind as Snap;
+use tracer_core::units::Units;
 
 use crate::icons::{self, Icon};
 use crate::lang::{self, t, tf};
 use crate::style::{GuideStyle, pal};
 use crate::typeprops::{self, Head, Naming};
-use crate::{BimApp, Sheet, Status, Tool};
+use crate::{Sheet, Status, Tool, TracerApp};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -424,7 +424,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Quantities", "rebar_kg", msg!("Rebar Weight"), Shown),
             ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Shown),
         ],
-        run if bimcraft_core::model::RUN_CATEGORIES.contains(&run) => &[
+        run if tracer_core::model::RUN_CATEGORIES.contains(&run) => &[
             ("Constraints", "level", msg!("Reference Level"), Level),
             ("Constraints", "offset", msg!("Start Level Offset"), Length),
             ("Constraints", "end_offset", msg!("End Level Offset"), Limit(msg!("Same as start"))),
@@ -655,7 +655,7 @@ fn type_json<'a>(types: &'a Value, category: &str, name: &str) -> &'a Value {
         "structuralcolumn" => &types["structural_column"],
         "curtainpanel" => &types["curtain_panel"],
         "cornermullion" => &types["corner_mullion"],
-        run if bimcraft_core::model::RUN_CATEGORIES.contains(&run) => &types["runs"][category],
+        run if tracer_core::model::RUN_CATEGORIES.contains(&run) => &types["runs"][category],
         other => &types[other],
     };
     &of[name]
@@ -679,7 +679,7 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
         "door" => &[(D, "width", msg!("Width")), (D, "height", msg!("Height"))],
         "window" => &[(D, "width", msg!("Width")), (D, "height", msg!("Height")), (C, "sill", msg!("Default Sill Height"))],
         "column" | "structuralcolumn" | "footing" => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
-        run if bimcraft_core::model::RUN_CATEGORIES.contains(&run) => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
+        run if tracer_core::model::RUN_CATEGORIES.contains(&run) => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
         "roof" => &[(C, "thickness", msg!("Thickness"))],
         "ceiling" => &[(C, "thickness", msg!("Thickness")), (C, "grid", msg!("Tile Size"))],
         "railing" => &[(C, "height", msg!("Height")), (C, "spacing", msg!("Baluster Spacing"))],
@@ -1006,7 +1006,7 @@ pub(crate) struct TypeValue {
     typed: String,
 }
 
-/// The palette's groups for what a family's parameter holds, by the names [`BimApp::component_parameters`] lists.
+/// The palette's groups for what a family's parameter holds, by the names [`TracerApp::component_parameters`] lists.
 /// A parameter's value as the palette and Type Properties show it.
 fn value_shown(kind: ParameterKind, v: &Value, units: Units) -> String {
     match kind {
@@ -1108,7 +1108,7 @@ fn type_value_changes(values: &[TypeValue], units: Units) -> Result<serde_json::
     Ok(out)
 }
 
-impl BimApp {
+impl TracerApp {
     /// Commands a Type Properties dialog runs together: one undo step. Whether they were done; why not in `error`.
     fn run_type_commands(&mut self, commands: Vec<(&'static str, Value)>, error: &mut Option<String>) -> bool {
         if let [(id, p)] = commands.as_slice() {
@@ -1162,7 +1162,7 @@ pub(crate) struct TypeDialog {
     /// A ramp type's structure and how plans draw it.
     ramp: Option<crate::stairtype::RampDraft>,
     /// A curtain wall type's pattern and how thick that makes it: it has no fields or layers to type.
-    curtain: Option<(bimcraft_core::curtain::CurtainLayout, f64)>,
+    curtain: Option<(tracer_core::curtain::CurtainLayout, f64)>,
 }
 
 /// A room type's parameters, as picked and typed: the floor type and the ceiling type its rooms have of their own ("" for
@@ -1455,7 +1455,7 @@ impl TypeDialog {
     pub(crate) fn new(m: &Model, category: &'static str, name: String, elements: Vec<Id>) -> TypeDialog {
         let (fields, layers) = (TypeDialog::fields(m, category, &name), TypeDialog::layers(m, category, &name));
         let auto_rotation = (category == "cornermullion").then(|| m.types.corner_mullion.get(&name).is_some_and(|t| t.auto_rotation));
-        let shape = bimcraft_core::model::RUN_CATEGORIES.contains(&category).then(|| {
+        let shape = tracer_core::model::RUN_CATEGORIES.contains(&category).then(|| {
             let t = m.types.runs.get(category).and_then(|t| t.get(&name));
             (t.is_some_and(|t| t.round), t.map(|t| t.material.clone()).unwrap_or_default())
         });
@@ -1609,7 +1609,7 @@ impl TypeDialog {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// What the palette shows and edits: the selection, or, while its filter is on one of the selection's categories, the part of the
     /// selection of that category. The selection itself stays as it is.
     pub(crate) fn palette_ids(&self) -> Vec<Id> {
@@ -1864,7 +1864,7 @@ impl BimApp {
         // A group's member, Tab-selected outside Edit Group of it, is its group type's: only its values of the parameters that
         // vary by group instance change here, the rest greyed.
         let group_scope = self.session.group_scope();
-        let held = bimcraft_core::groups::held(&model, &self.selection, group_scope.as_ref());
+        let held = tracer_core::groups::held(&model, &self.selection, group_scope.as_ref());
         ui.add_enabled_ui(held.is_none(), |ui| self.type_selector(ui, &model, subject));
         self.held_by_others(ui);
         let (filter, ids, rows) = match subject {
@@ -1924,7 +1924,7 @@ impl BimApp {
             });
         });
         ui.add_space(4.0);
-        if let Some(name) = held.and_then(|g| model.elements.get(g)).and_then(bimcraft_core::groups::instance).map(|i| i.type_name) {
+        if let Some(name) = held.and_then(|g| model.elements.get(g)).and_then(tracer_core::groups::instance).map(|i| i.type_name) {
             ui.add(egui::Label::new(tf(
                 "A member of group {}: only the parameters that vary by group instance change here. The rest change in Edit Group.",
                 &[name],
@@ -1971,8 +1971,8 @@ impl BimApp {
         }
         // A 3D view on a sheet: where it looks from, too; a camera view's azimuth and elevation mean nothing, so its name only.
         if let Subject::Element(id) = subject
-            && let Some(bimcraft_core::model::Element::Viewport(vp)) = model.elements.get(id)
-            && let Some(bimcraft_core::model::Element::View3D(v)) = model.elements.get(vp.view)
+            && let Some(tracer_core::model::Element::Viewport(vp)) = model.elements.get(id)
+            && let Some(tracer_core::model::Element::View3D(v)) = model.elements.get(vp.view)
         {
             let view_rows = if v.camera.is_some() { VIEW3D_CAMERA } else { self::rows("view3d") };
             self.parameters(ui, &model, &[model.elements.id(vp.view).unwrap_or_default()], view_rows);
@@ -2094,7 +2094,7 @@ impl BimApp {
             return;
         }
         // The line the selected walls share, dashed where it runs; a click puts it at the line nearest.
-        let depth = |loc: Location| bimcraft_core::walls::depth(thickness, layers, loc);
+        let depth = |loc: Location| tracer_core::walls::depth(thickness, layers, loc);
         let x = |d: f64| rect.left() + (d / thickness) as f32 * rect.width();
         let json = self.elements_json(model, &ids);
         let shared: Vec<Location> = json.iter().map(|j| j["location"].as_str().and_then(Location::from_name).unwrap_or_default()).collect();
@@ -2230,7 +2230,7 @@ impl BimApp {
 
     /// Profile endpoints in their own plane: numeric changes move joined ends just as the grips do.
     fn roof_profile_coordinates(&mut self, ui: &mut Ui) {
-        use bimcraft_core::geom::P2;
+        use tracer_core::geom::P2;
         if !self.editing_roof_profile() {
             return;
         }
@@ -2292,7 +2292,7 @@ impl BimApp {
             ui.end_row();
         });
         let Some(typed) = typed else { return };
-        let max = bimcraft_core::model::MAX_SLOPE;
+        let max = tracer_core::model::MAX_SLOPE;
         match Some(typed.trim()).filter(|s| !s.is_empty()).map_or(Some(0.0), |s| number(s).filter(|x| (0.0..=max).contains(x))) {
             Some(slope) => {
                 if let Some(l) = self.sketch.as_mut().and_then(|sk| sk.lines.get_mut(i)) {
@@ -2335,7 +2335,7 @@ impl BimApp {
             ui.end_row();
         });
         let face_changed = core != p.face.is_core();
-        if face_changed && core && bimcraft_core::walls::core_faces(&m, w).is_none() {
+        if face_changed && core && tracer_core::walls::core_faces(&m, w).is_none() {
             self.status = Status { text: msg!("This wall has no core: its faces are its finish faces.").into(), error: true };
             return;
         }
@@ -2389,8 +2389,8 @@ impl BimApp {
         // A component's: its family over its type; every family's types to pick from. A door's or a window's: the project's own
         // types, then those of its families, each as `Family: Type`.
         let hosted = match category {
-            "door" => Some(bimcraft_core::family::Category::Door),
-            "window" => Some(bimcraft_core::family::Category::Window),
+            "door" => Some(tracer_core::family::Category::Door),
+            "window" => Some(tracer_core::family::Category::Window),
             _ => None,
         };
         let pairs: Vec<(String, String)> = model
@@ -2903,7 +2903,7 @@ impl BimApp {
         if !open {
             return;
         }
-        let pieces = bimcraft_core::ramps::pieces(model, r);
+        let pieces = tracer_core::ramps::pieces(model, r);
         let picked = self.canvas.ramp_part.filter(|(s, _)| *s == id).map(|(_, i)| i);
         let mut order: Vec<usize> = (0..pieces.len()).collect();
         if let Some(i) = picked.filter(|i| *i < pieces.len()) {
@@ -2931,7 +2931,7 @@ impl BimApp {
                     match u.read(&typed).filter(|k| (1.0..=50.0).contains(k)) {
                         Some(k) if r.path.is_empty() => change = Some(json!({"id": id, "slope": k})),
                         Some(k) => {
-                            let next = bimcraft_core::ramps::with_all_slopes(r, k);
+                            let next = tracer_core::ramps::with_all_slopes(r, k);
                             change = Some(json!({"id": id, "slope": k, "path": next.path}));
                         }
                         None => failed = Some(tf("`{}` is not a slope from 1 to 50%", &[typed.trim()])),
@@ -2976,7 +2976,7 @@ impl BimApp {
                             if let Some(typed) = self.field(ui, id, &format!("ramp-{i}-{label}"), now.clone(), name.id, &now) {
                                 match u.read(&typed).filter(|k| (1.0..=50.0).contains(k)) {
                                     Some(k) => {
-                                        let next = bimcraft_core::ramps::with_slope(r, seg, k);
+                                        let next = tracer_core::ramps::with_slope(r, seg, k);
                                         change = Some(json!({"id": id, "path": next.path}));
                                     }
                                     None => failed = Some(tf("`{}` is not a slope from 1 to 50%", &[typed.trim()])),
@@ -3013,7 +3013,7 @@ impl BimApp {
         if !open {
             return;
         }
-        let parts = bimcraft_core::stairs::stair_parts(st);
+        let parts = tracer_core::stairs::stair_parts(st);
         let picked = self.canvas.stair_part.filter(|(s, _)| *s == id).map(|(_, i)| i);
         // The one picked first, then the rest in order.
         let mut order: Vec<usize> = (0..parts.len()).collect();
@@ -3076,7 +3076,7 @@ impl BimApp {
     /// whether the turn is winders and how many, and how long the landing is. A landing is added (where the longest run
     /// is halved), taken away, or all of them placed as the building code asks.
     fn stair_turns(&mut self, ui: &mut Ui, model: &Model, id: Id) {
-        use bimcraft_core::model::Landing;
+        use tracer_core::model::Landing;
         let Some(Element::Stair(st)) = model.elements.get(id) else { return };
         // A stair drawn along a path, by hand or as a spiral has its landings in what was drawn.
         if !st.path.is_empty() || !st.sketch.is_empty() || st.spiral.is_some() {
@@ -3236,8 +3236,8 @@ impl BimApp {
                 ))
                 .clicked()
             {
-                let locks = bimcraft_core::codes::Locks { risers: true, tread: true, width: true, landings: false };
-                match bimcraft_core::codes::solve(model, st, locks).into_iter().find(|p| p.landings.len() > landings.len()) {
+                let locks = tracer_core::codes::Locks { risers: true, tread: true, width: true, landings: false };
+                match tracer_core::codes::solve(model, st, locks).into_iter().find(|p| p.landings.len() > landings.len()) {
                     Some(p) => (landings, changed) = (p.landings, true),
                     None => failed = Some(t("No landing is due: every flight is within what the building code allows.").to_string()),
                 }
@@ -3368,7 +3368,7 @@ impl BimApp {
     /// its value away.
     fn panel_parameters(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
         let [id] = ids else { return };
-        let Some((id, board)) = bimcraft_core::electrical::board(model, *id) else { return };
+        let Some((id, board)) = tracer_core::electrical::board(model, *id) else { return };
         let data = board.panel.clone().unwrap_or_default();
         let group = "Electrical";
         let open = !self.collapsed.contains(group);
@@ -3384,7 +3384,7 @@ impl BimApp {
         let boards: Vec<(Id, String)> = model
             .elements
             .iter()
-            .filter_map(|(i, _)| bimcraft_core::electrical::board(model, *i))
+            .filter_map(|(i, _)| tracer_core::electrical::board(model, *i))
             .filter(|(i, _)| *i != id)
             .map(|(i, c)| (i, format!("{i} {}", c.type_name)))
             .collect();
@@ -3463,12 +3463,12 @@ impl BimApp {
         let panel = model.elements.id(c.panel);
         let board = panel.map_or_else(String::new, |b| b.to_string());
         let there: Vec<String> = panel
-            .and_then(|b| bimcraft_core::electrical::board(model, b))
+            .and_then(|b| tracer_core::electrical::board(model, b))
             .and_then(|(_, b)| b.panel.as_ref()?.distribution.as_ref().and_then(|n| model.distribution_systems.get(n)))
             .map(|s| s.voltage_names().cloned().collect())
             .unwrap_or_default();
         let voltages: Vec<String> = std::iter::once(NONE.to_string()).chain(there).collect();
-        let totals = bimcraft_core::electrical::circuit_totals(model, c);
+        let totals = tracer_core::electrical::circuit_totals(model, c);
         let load = totals.as_ref().map_or_else(String::new, |x| format!("{} VA", text(&json!(x.installed_va))));
         let current = totals.as_ref().map_or_else(String::new, |x| format!("{} A", text(&json!(x.current_a))));
         let devices: Vec<String> = c.devices.iter().filter_map(|g| model.elements.id(*g)).map(|d| d.to_string()).collect();
@@ -3669,26 +3669,26 @@ impl BimApp {
             Some((n, _)) if sheet.title_block.is_empty() => tf("{} (by paper size)", &[n]),
             _ => built_in.to_string(),
         };
-        let values = bimcraft_core::sheet::title_values(model, id);
+        let values = tracer_core::sheet::title_values(model, id);
         grid(ui, ("sheet-title-block", id), |ui| {
             let label = ui.label(t("Title Block"));
             let shown = match chosen.as_str() {
                 "" => automatic.clone(),
-                bimcraft_core::titleblock::NONE => none.to_string(),
+                tracer_core::titleblock::NONE => none.to_string(),
                 _ => chosen.clone(),
             };
             let r =
                 ComboBox::from_id_salt(("sheet-title-block-pick", id)).selected_text(shown).width(ui.available_width()).show_ui(ui, |ui| {
                     ui.selectable_value(&mut chosen, String::new(), automatic.clone());
                     // No border, title box or folding marks, for one drawn on the sheet itself.
-                    ui.selectable_value(&mut chosen, bimcraft_core::titleblock::NONE.to_string(), none);
+                    ui.selectable_value(&mut chosen, tracer_core::titleblock::NONE.to_string(), none);
                     for n in model.title_blocks.keys() {
                         ui.selectable_value(&mut chosen, n.clone(), n);
                     }
                 });
             r.response.labelled_by(label.id);
             ui.end_row();
-            for f in tb.iter().flat_map(|tb| tb.fields.iter()).filter(|f| f.scope == bimcraft_core::titleblock::Scope::Sheet) {
+            for f in tb.iter().flat_map(|tb| tb.fields.iter()).filter(|f| f.scope == tracer_core::titleblock::Scope::Sheet) {
                 let key = f.key.to_ascii_uppercase();
                 let label = ui.label(f.shown());
                 let current = sheet.fields.get(&key).cloned().unwrap_or_default();
@@ -4112,7 +4112,7 @@ impl FamilyDialog {
             .get(&family)
             .map(|f| {
                 let values = f.values(&name, &Default::default()).unwrap_or_default();
-                let typed = |p: &bimcraft_core::family::Parameter| match values.get(&p.name) {
+                let typed = |p: &tracer_core::family::Parameter| match values.get(&p.name) {
                     Some(Val::Number(x)) if p.kind == Holds::Length => m.field(*x),
                     Some(Val::Number(x)) if p.kind == Holds::YesNo => (if *x != 0.0 { "1" } else { "0" }).to_string(),
                     Some(Val::Number(x)) => format!("{}", (x * 1e6).round() / 1e6),
@@ -4127,7 +4127,7 @@ impl FamilyDialog {
             })
             .unwrap_or_default();
         // A family's parameter tied to a project's is the family's; the rest of the project's type parameters are as for any type.
-        let category = m.families.get(&family).map_or("component", |f| bimcraft_core::parameters::family_category(f.category));
+        let category = m.families.get(&family).map_or("component", |f| tracer_core::parameters::family_category(f.category));
         let guid = m.library.guid(&LibKind::FamilyType, &format!("{family}: {name}"));
         let own = |n: &str| m.families.get(&family).is_some_and(|f| f.parameters.iter().any(|q| q.name == n));
         let project = type_values(m, category, guid).into_iter().filter(|v| !own(&v.name)).collect();
@@ -4158,7 +4158,7 @@ impl FamilyDialog {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Type Properties for a family's type, while it's open.
     pub(crate) fn family_type_properties(&mut self, ctx: &Context) {
         let Some(mut d) = self.family_dialog.take() else { return };
@@ -4267,7 +4267,7 @@ impl BimApp {
 /// The angles a direction snaps to multiples of, degrees: none, or every one of these.
 const ANGLE_STEPS: [f64; 6] = [0.0, 5.0, 15.0, 30.0, 45.0, 90.0];
 
-impl BimApp {
+impl TracerApp {
     /// Manage > Snaps: what a picked point sticks to, and the angles a direction steps by. A change
     /// is in force at once.
     pub(crate) fn snaps_window(&mut self, ctx: &Context) {
@@ -4352,7 +4352,7 @@ impl BimApp {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// The rows of a filter editor, as Schedule Properties' Filter tab and the Filters dialog have
     /// them: each a field of `names`, how to compare it, and a value, with Remove, and Add Filter
     /// under them. `kind_of` says what a field holds, and `key` names the element whose field is
@@ -4537,7 +4537,7 @@ fn blank(kind: schedule::Kind) -> Value {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// View > Schedules > Schedule/Quantities: a category and a name, and OK makes the schedule,
     /// opens it, and opens its properties on Fields.
     pub(crate) fn new_schedule_window(&mut self, ctx: &Context) {

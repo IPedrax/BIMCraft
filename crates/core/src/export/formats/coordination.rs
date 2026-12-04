@@ -124,8 +124,8 @@ fn markup(m: &Model, title: &str, topic: &str, viewpoint: &str, now: &str) -> St
         "<Topic Guid=\"{topic}\" TopicType=\"Issue\" TopicStatus=\"Open\"><Title>{}</Title><CreationDate>{now}</CreationDate>\
          <CreationAuthor>{}</CreationAuthor><Description>{}</Description></Topic>",
         escape(&format!("{} — {title}", m.name)),
-        escape(&format!("BIMCraft {}", env!("CARGO_PKG_VERSION"))),
-        escape(&format!("The view {title} of {}, as BIMCraft shows it.", m.name)),
+        escape(&format!("Tracer BIM {}", env!("CARGO_PKG_VERSION"))),
+        escape(&format!("The view {title} of {}, as Tracer BIM shows it.", m.name)),
     );
     let _ =
         write!(out, "<Viewpoints Guid=\"{viewpoint}\"><Viewpoint>viewpoint.bcfv</Viewpoint><Snapshot>snapshot.png</Snapshot></Viewpoints>");

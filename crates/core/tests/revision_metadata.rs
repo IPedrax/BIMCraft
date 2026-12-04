@@ -1,9 +1,9 @@
 //! Per-element revisions are runtime metadata, independent of semantic model storage.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::ids::{CHUNK, Elements, Id};
-    use bimcraft_core::model::{Element, Model};
     use std::collections::BTreeSet;
+    use tracer_core::ids::{CHUNK, Elements, Id};
+    use tracer_core::model::{Element, Model};
 
     fn elements() -> Elements {
         Model::new("Revision fixture").elements
@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn annotation_commands_and_undo_do_not_revise_unrelated_geometry() {
-        let mut session = bimcraft_core::engine::Session::new();
+        let mut session = tracer_core::engine::Session::new();
         session.script(r#"wall {"points":[[0,0],[8000,0]]}"#).unwrap();
         let before = session.model.elements.revision_snapshot();
         session.script(r#"text {"view":100000,"at":[2000,2000],"text":"Note"}"#).unwrap();

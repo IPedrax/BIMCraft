@@ -37,7 +37,7 @@ and refuses the lot, naming each, when a face is gone or too small for a roof's 
 mirrored in place runs its outline round the other way, so `relocate` renumbers the faces its walls hold (`massing::mirrored`). Nothing
 else ties them to the mass, and IFC carries no mark: what comes back from a file is ordinary. `commands::category` reads `mass` and
 `masses` as `mass` (it trims every trailing `s`, which would make `ma`). IFC writes a mass as an `IFCBUILDINGELEMENTPROXY` of object type
-`Mass`, its footprint swept up; a lofted one is a closed `IFCTRIANGULATEDFACESET` with a `BIMCraft_Mass` property set (`ifc::LOFT`) whose
+`Mass`, its footprint swept up; a lofted one is a closed `IFCTRIANGULATEDFACESET` with a `Tracer BIM_Mass` property set (`ifc::LOFT`) whose
 `Loft` says as JSON how the footprint and the top outline pair up, since a face set doesn't. Import reads those before the proxies that
 become components of families, and takes a lofted one only when that set's outlines are the body's bottom and its top; a mass whose
 outline changes from base to top with no such set is left out and listed. The desktop's Massing tab has the Mass tool (`Tool::Mass`:

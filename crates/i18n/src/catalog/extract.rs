@@ -169,7 +169,7 @@ pub fn extract(root: &Path, domain: &str) -> Result<Document, String> {
     sources(&root.join(directory), &mut paths)?;
     if domain == "ui" {
         sources(&root.join("crates/core/src"), &mut paths)?;
-        sources(&root.join("apps/bimcraft/src"), &mut paths)?;
+        sources(&root.join("apps/tracer/src"), &mut paths)?;
     }
     let mut entries = Entries::new();
     for path in paths {
@@ -184,9 +184,12 @@ pub fn extract(root: &Path, domain: &str) -> Result<Document, String> {
     Ok(Document {
         entries,
         header:
-            "Project-Id-Version: BIMCraft\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n"
+            "Project-Id-Version: Tracer BIM\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n"
                 .into(),
-        header_comments: vec![format!("# BIMCraft {domain} translation template."), "# SPDX-License-Identifier: MIT OR Apache-2.0".into()],
+        header_comments: vec![
+            format!("# Tracer BIM {domain} translation template."),
+            "# SPDX-License-Identifier: MIT OR Apache-2.0".into(),
+        ],
         ..Document::default()
     })
 }

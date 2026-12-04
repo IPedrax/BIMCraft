@@ -1,5 +1,5 @@
 //! A structural code's usual limits on the bars `reinforce` makes, as notes: the check asks, it never refuses, and it designs
-//! nothing. The limits are the Structural tab's Concrete section of the project's building code ([`ConcreteRules`]); BIMCraft's
+//! nothing. The limits are the Structural tab's Concrete section of the project's building code ([`ConcreteRules`]); Tracer BIM's
 //! library has NBR 6118:2014's (`data/codes/structural/nbr-6118.json`), typed from course material and handbooks and not read
 //! from the standard's own text (which is paid for): check one against your copy before relying on it. Each note cites the
 //! code's standard and the item its rule names. A limit that needs what a bar list doesn't hold (shear, the load, the aggregate)

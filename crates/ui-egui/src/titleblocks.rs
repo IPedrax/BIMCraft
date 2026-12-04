@@ -6,19 +6,19 @@
 
 use std::collections::BTreeMap;
 
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Model};
-use bimcraft_core::pen::{MAX_PEN, Pen};
-use bimcraft_core::texture::Picture;
-use bimcraft_core::titleblock::{self, Align as TextAlign, Field, Scope, Stroke, Text, TitleBlock};
 use egui::{Align, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, Sense, TextEdit, Ui, vec2};
 use serde_json::{Value, json};
+use tracer_core::geom::P2;
+use tracer_core::model::{Element, Model};
+use tracer_core::pen::{MAX_PEN, Pen};
+use tracer_core::texture::Picture;
+use tracer_core::titleblock::{self, Align as TextAlign, Field, Scope, Stroke, Text, TitleBlock};
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::canvas::{Place, paint};
 use crate::lang::{t, tf};
 use crate::popup::{self, Modal};
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 const TABS: [&str; 5] = [msg!("Fields"), msg!("Texts"), msg!("Lines"), msg!("Size"), msg!("Logos")];
 
@@ -340,8 +340,8 @@ fn size_tab(ui: &mut Ui, d: &mut TitleBlocksDialog) {
         for (label, point) in [(msg!("Bottom left"), lo), (msg!("Top right"), hi)] {
             ui.horizontal(|ui| {
                 ui.label(t(label));
-                ui.add(mm(&mut point.0, 0.0, bimcraft_core::model::MAX_PAPER).prefix("X "));
-                ui.add(mm(&mut point.1, 0.0, bimcraft_core::model::MAX_PAPER).prefix("Y "));
+                ui.add(mm(&mut point.0, 0.0, tracer_core::model::MAX_PAPER).prefix("X "));
+                ui.add(mm(&mut point.1, 0.0, tracer_core::model::MAX_PAPER).prefix("Y "));
             });
         }
     }
@@ -367,7 +367,7 @@ fn size_tab(ui: &mut Ui, d: &mut TitleBlocksDialog) {
         ui.add(mm(&mut d.tb.height, 1.0, titleblock::MAX_SIZE));
         ui.end_row();
         ui.label(t("Font"));
-        let fonts = bimcraft_core::text::families();
+        let fonts = tracer_core::text::families();
         ComboBox::from_id_salt("title-block-font").selected_text(d.tb.font.clone()).width(220.0).show_ui(ui, |ui| {
             ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
                 for f in &fonts {
@@ -452,7 +452,7 @@ fn canvas(ui: &mut Ui, model: &Model, d: &mut TitleBlocksDialog, values: &BTreeM
 }
 
 /// [`canvas`], drawn `k` screen points a drawing pixel.
-fn canvas_at(ui: &mut Ui, d: &mut TitleBlocksDialog, values: &BTreeMap<String, String>, drawing: &bimcraft_core::render::Drawing, k: f32) {
+fn canvas_at(ui: &mut Ui, d: &mut TitleBlocksDialog, values: &BTreeMap<String, String>, drawing: &tracer_core::render::Drawing, k: f32) {
     let (dw, dh) = (drawing.view.width as f32, drawing.view.height as f32);
     let (rect, r) = ui.allocate_exact_size(vec2(dw * k, dh * k), Sense::click_and_drag());
     ui.painter().rect_filled(rect, 0.0, egui::Color32::WHITE);
@@ -466,7 +466,7 @@ fn canvas_at(ui: &mut Ui, d: &mut TitleBlocksDialog, values: &BTreeMap<String, S
     };
     let outlines: Vec<[P2; 4]> = d.tb.texts.iter().map(|x| x.outline(&d.tb.font, &titleblock::fill(&x.text, values))).collect();
     // The last drawn wins, as it shows on top.
-    let under = |q: egui::Pos2| outlines.iter().rposition(|o| bimcraft_core::geom::contains(o, to_mm(q)));
+    let under = |q: egui::Pos2| outlines.iter().rposition(|o| tracer_core::geom::contains(o, to_mm(q)));
     let hovered = r.hover_pos().and_then(under);
     if r.clicked() {
         d.select(r.interact_pointer_pos().and_then(under));
@@ -581,7 +581,7 @@ fn selected_text(ui: &mut Ui, d: &mut TitleBlocksDialog) {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// View > Title Blocks, on `name` or the project's first.
     pub(crate) fn open_title_blocks(&mut self, name: Option<&str>) {
         self.title_blocks_dialog = Some(TitleBlocksDialog::new(&self.session.model, name));
@@ -677,7 +677,7 @@ impl BimApp {
                         }
                         let l = ui.label(t("New from starter:"));
                         let combo = ComboBox::from_id_salt("title-block-starter").selected_text("").width(180.0).show_ui(ui, |ui| {
-                            for n in bimcraft_core::title_starters::names() {
+                            for n in tracer_core::title_starters::names() {
                                 if ui.selectable_label(false, n).clicked() {
                                     starter = Some(n.to_string());
                                 }
@@ -702,7 +702,7 @@ impl BimApp {
                         // What it looks like, filled in as the first sheet that names it would be, else with its defaults.
                         let sheet = model.elements.iter().find_map(|(id, e)| matches!(e, Element::Sheet(s) if model.title_block_of(s).is_some_and(|(n, _)| n == d.name)).then_some(*id));
                         // No sheet names it yet: the automatic fields as a sheet of one view at 1 : 100 would have them.
-                        let mut values = sheet.map(|s| bimcraft_core::sheet::title_values(&model, s)).unwrap_or_else(|| {
+                        let mut values = sheet.map(|s| tracer_core::sheet::title_values(&model, s)).unwrap_or_else(|| {
                             [
                                 ("PROJECT", model.name.clone()),
                                 ("SHEET_NAME", t("Sheet Name").to_string()),
@@ -759,7 +759,7 @@ impl BimApp {
             });
         });
         let dirty = !d.name.is_empty() && (model.title_blocks.get(&d.name) != Some(&d.tb) || d.rename.trim() != d.name);
-        let commit = |app: &mut BimApp, d: &mut TitleBlocksDialog| -> bool {
+        let commit = |app: &mut TracerApp, d: &mut TitleBlocksDialog| -> bool {
             if d.name.is_empty() {
                 return true;
             }

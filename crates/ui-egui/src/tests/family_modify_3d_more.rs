@@ -7,12 +7,12 @@ use super::family_views::{editor, open, view};
 use super::*;
 use crate::editor::modify::Tool as M;
 use crate::editor::select_box::Picked;
-use bimcraft_core::family::Expr;
-use bimcraft_core::family::views::Which;
+use tracer_core::family::Expr;
+use tracer_core::family::views::Which;
 
 const FRONT_BACK: &str = "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2";
 
-fn in_3d_of(script: &str) -> Harness<'static, BimApp> {
+fn in_3d_of(script: &str) -> Harness<'static, TracerApp> {
     let (mut h, _) = open(script, "Movers");
     view(&mut h, None);
     for _ in 0..4 {
@@ -21,12 +21,12 @@ fn in_3d_of(script: &str) -> Harness<'static, BimApp> {
     h
 }
 
-fn click3(h: &mut Harness<BimApp>, p: [f64; 3]) {
+fn click3(h: &mut Harness<TracerApp>, p: [f64; 3]) {
     let at = h.state().family_screen3(p).expect("{3D} drawn");
     click_at(h, at);
 }
 
-fn tool(h: &Harness<BimApp>) -> Option<M> {
+fn tool(h: &Harness<TracerApp>) -> Option<M> {
     editor(h).modify_in_hand()
 }
 
@@ -119,7 +119,7 @@ fn a_view_that_sees_the_work_plane_edge_on_refuses_the_click() {
         {
             let e = ed(&mut h);
             let c = e.orbit.camera.expect("a camera");
-            e.orbit.camera = Some(bimcraft_core::view3d::Camera { elevation: elev, lens, ..c });
+            e.orbit.camera = Some(tracer_core::view3d::Camera { elevation: elev, lens, ..c });
             e.orbit.fitted = None;
         }
         h.run();
@@ -148,7 +148,7 @@ fn a_grazing_view_refuses_the_click() {
     {
         let e = ed(&mut h);
         let c = e.orbit.camera.expect("a camera");
-        e.orbit.camera = Some(bimcraft_core::view3d::Camera { elevation: 0.01, lens: None, ..c });
+        e.orbit.camera = Some(tracer_core::view3d::Camera { elevation: 0.01, lens: None, ..c });
         e.orbit.fitted = None;
     }
     h.run();
@@ -163,7 +163,7 @@ fn a_grazing_view_refuses_the_click() {
 #[test]
 fn rotate_on_an_upright_plane_refuses_to_take_a_form_off_its_level() {
     let mut h = in_3d_of(&family_with(""));
-    ed(&mut h).views.set_work_plane(bimcraft_core::family::PlaneRef::Plane(g(FRONT_BACK)));
+    ed(&mut h).views.set_work_plane(tracer_core::family::PlaneRef::Plane(g(FRONT_BACK)));
     pick(&mut h, &[Picked::Form(0)]);
     let before = serde_json::to_value(&family(&h).forms[0]).unwrap();
     command(&mut h, "Rotate");
@@ -249,7 +249,7 @@ fn a_drag_with_a_tool_in_hand_turns_the_view_and_places_nothing() {
 
 #[test]
 fn modify_in_3d_on_an_upright_plane_screenshots() {
-    let Ok(dir) = std::env::var("BIMCRAFT_MODIFY_3D_DUMP") else { return };
+    let Ok(dir) = std::env::var("TRACER_MODIFY_3D_DUMP") else { return };
     for (name, tool, first, then) in [
         ("move-upright", "Move", [0.0, 0.0, 0.0], [200.0, 0.0, 500.0]),
         ("mirror-upright", "Mirror - Draw Axis", [0.0, 0.0, 0.0], [0.0, 0.0, 500.0]),
@@ -265,7 +265,7 @@ fn modify_in_3d_on_an_upright_plane_screenshots() {
         for _ in 0..4 {
             h.run();
         }
-        ed(&mut h).views.set_work_plane(bimcraft_core::family::PlaneRef::Plane(g(FRONT_BACK)));
+        ed(&mut h).views.set_work_plane(tracer_core::family::PlaneRef::Plane(g(FRONT_BACK)));
         pick(&mut h, &[Picked::Form(0)]);
         command(&mut h, tool);
         for _ in 0..2 {

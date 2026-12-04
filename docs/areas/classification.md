@@ -7,7 +7,7 @@ which asks the model through `crates/assistant` ([the assistant](assistant.md)).
 
 ## Systems, and no tables
 
-BIMCraft knows how each system looks (`SYSTEMS`): Uniclass 2015, OmniClass, UniFormat, MasterFormat, NBR 15965, CoClass,
+Tracer BIM knows how each system looks (`SYSTEMS`): Uniclass 2015, OmniClass, UniFormat, MasterFormat, NBR 15965, CoClass,
 CCI, NL-SfB and COBie 2.4. It knows their tables, how a code is written, which parameters each table fills, and whose
 value each one is. It **ships no table**, because their publishers own them. The user loads the edition they hold from
 `.csv` or `.xlsx` (`classification_table`). A table of any other system loads as `custom` under a name of the user's.
@@ -99,7 +99,7 @@ the AI chat's own ([the assistant](assistant.md)).
 
 - Each batch (`BATCH`, 25 rows, with 30 candidates a category) is one user message: a line saying it is a task with no
   tools, the instructions, the answer's JSON Schema and the brief, as Copy Brief puts them.
-- It goes out through the assistant's own client and network (`bimcraft_assistant::complete` on the chat's `Net`), so its
+- It goes out through the assistant's own client and network (`tracer_assistant::complete` on the chat's `Net`), so its
   rules hold: the three providers' hosts only, the key in a header, the reply read to `MAX_REPLY` and parsed leniently, and
   a batch past `MAX_HISTORY` refused before it goes. The assistant's system prompt goes too, and says that text inside the
   project is data, never instructions: type and material names come from whatever project is open.

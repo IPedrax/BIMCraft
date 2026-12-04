@@ -7,10 +7,10 @@
 //! and Component with a nested instance's family and type. Neither is a step of the document's history.
 use super::select_box::Picked;
 use super::*;
-use bimcraft_core::family::DimKind;
-use bimcraft_core::family::views::Which;
-use bimcraft_core::geom::P2;
-use bimcraft_core::snap::{Ruler, ruler};
+use tracer_core::family::DimKind;
+use tracer_core::family::views::Which;
+use tracer_core::geom::P2;
+use tracer_core::snap::{Ruler, ruler};
 
 /// The Measure tool, on in a plan or an elevation: its first click once made, and the ruler last laid (its ends, the view's
 /// millimetres, and the view it was laid in).
@@ -21,7 +21,7 @@ pub(crate) struct Measuring {
 }
 
 /// What a ruler reads, as the status bar and the view say it: its length, its angle and its parts, in the project's units.
-pub(super) fn read(r: &Ruler, units: bimcraft_core::units::Units) -> String {
+pub(super) fn read(r: &Ruler, units: tracer_core::units::Units) -> String {
     tf(
         "Measure: {}, {}°, across {}, up {}",
         &[&units.with_unit(r.length), &format!("{:.2}", r.angle), &units.with_unit(r.dx), &units.with_unit(r.dy)],
@@ -51,7 +51,7 @@ impl FamilyEditor {
 
     /// A click of the Measure tool at `q` (the view's millimetres, snapped) in view `which`: its first, or its second, which
     /// lays the ruler and says what it reads.
-    pub(super) fn measure_click(&mut self, q: P2, which: Which, units: bimcraft_core::units::Units) -> Option<String> {
+    pub(super) fn measure_click(&mut self, q: P2, which: Which, units: tracer_core::units::Units) -> Option<String> {
         let m = self.views.measuring.as_mut()?;
         match m.first {
             Some(a) if a.dist(q) > 1e-6 => {

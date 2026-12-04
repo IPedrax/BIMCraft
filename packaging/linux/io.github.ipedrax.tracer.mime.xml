@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- shared-mime-info has no type for any of these, so Tracer BIM declares them. application/x-tracer is
+     the content type the Windows installer registers for a project: .tracer, and .tracert and .tracerb, which hold
+     the same JSON, and .tracer-old, which versions before the short names wrote. A family is a .tracerf. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-tracer">
+    <comment>Tracer BIM project</comment>
+    <sub-class-of type="application/json"/>
+    <generic-icon name="io.github.ipedrax.tracer-old"/>
+    <glob pattern="*.tracer"/>
+    <glob pattern="*.tracert"/>
+    <glob pattern="*.tracerb"/>
+    <glob pattern="*.tracer-old"/>
+  </mime-type>
+  <mime-type type="application/x-tracer-family">
+    <comment>Tracer BIM family</comment>
+    <sub-class-of type="application/json"/>
+    <generic-icon name="io.github.ipedrax.tracer-old"/>
+    <glob pattern="*.tracerf"/>
+  </mime-type>
+  <mime-type type="application/x-ifc">
+    <comment>IFC building model</comment>
+    <sub-class-of type="text/plain"/>
+    <!-- An IFC file is ISO 10303-21 (STEP) text. -->
+    <magic priority="50"><match type="string" value="ISO-10303-21;" offset="0"/></magic>
+    <glob pattern="*.ifc"/>
+  </mime-type>
+</mime-info>

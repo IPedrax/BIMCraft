@@ -10,20 +10,20 @@ const PROJECT: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], 
 sheet {"name": "Plans"}
 place {"sheet": "A101", "view": "Level 1"}"#;
 
-fn in_browser<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
+fn in_browser<'a>(h: &'a Harness<TracerApp>, label: &'a str) -> egui_kittest::Node<'a> {
     let entries = h.get_all_by_label(label).filter(|n| n.rect().center().x < 290.0 && n.accesskit_node().role() == Role::Button);
     entries.min_by(|a, b| a.rect().center().y.total_cmp(&b.rect().center().y)).unwrap()
 }
 
 /// Clicks the browser's entry `label` with `mods`, scrolled to first: the browser shows only part of its tree.
-fn click_in(h: &mut Harness<BimApp>, label: &str, mods: Modifiers) {
+fn click_in(h: &mut Harness<TracerApp>, label: &str, mods: Modifiers) {
     in_browser(h, label).scroll_to_me();
     h.run();
     in_browser(h, label).click_modifiers(mods);
     h.run();
 }
 
-fn levels(h: &Harness<BimApp>) -> Vec<Id> {
+fn levels(h: &Harness<TracerApp>) -> Vec<Id> {
     h.state().session.model.levels().iter().map(|(id, _)| *id).collect()
 }
 
@@ -52,7 +52,7 @@ fn ctrl_picks_views_in_the_browser_and_its_right_click_makes_them_a_print_set() 
     let m = &h.state().session.model;
     let set = m.print_sets.get("Plans only").expect("saved under its name");
     assert_eq!(set.views, vec![m.guid(l[0]), m.guid(l[1])]);
-    assert!(m.library.id(&bimcraft_core::library::Kind::PrintSet, "Plans only").is_some(), "with an id of its own");
+    assert!(m.library.id(&tracer_core::library::Kind::PrintSet, "Plans only").is_some(), "with an id of its own");
     assert!(h.state().name_set.is_none());
 }
 
@@ -161,10 +161,7 @@ fn pages_take_a_typed_list() {
     h.run();
     pick(&mut h, Role::RadioButton, "Custom");
     type_into(&mut h, "Pages to print", "1, 3-4");
-    assert_eq!(
-        h.state().export_dialog.as_ref().unwrap().options.page.pages,
-        Some(bimcraft_core::export::page::Pages::List("1, 3-4".into()))
-    );
+    assert_eq!(h.state().export_dialog.as_ref().unwrap().options.page.pages, Some(tracer_core::export::page::Pages::List("1, 3-4".into())));
     pick(&mut h, Role::RadioButton, "All");
     assert_eq!(h.state().export_dialog.as_ref().unwrap().options.page.pages, None);
 }

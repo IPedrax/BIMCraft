@@ -31,7 +31,7 @@ How it works now is in [docs/areas/building-codes.md](areas/building-codes.md).
   - the sections with search, and the rules grid with From and Source;
   - the table editor with Copy and Paste, and the rule card.
 
-  The window is tested with egui_kittest, and looked at in light and dark (`BIMCRAFT_CODES_DUMP`).
+  The window is tested with egui_kittest, and looked at in light and dark (`TRACER_CODES_DUMP`).
 - **Step 3.**
   - **Done:** stairs; ramps (a new ramp's slope and width); plumbing (fixtures, cold water, reservation, drainage and
     vents, storm drainage with the rain from Site and Climate, hydrants as IT 22's amendment); and NBR 6118's concrete
@@ -66,7 +66,7 @@ ffishman's three points are in:
 3. **Sources apart from the rows.** A code lists its `documents` once, each with its title, edition, publisher, link and
    the date it was read. A rule's source cites a document by id, with its item and page.
 
-No `FORMAT` bump was needed: an older BIMCraft leaves the `codes` field out and lists it, which only loses the codes.
+No `FORMAT` bump was needed: an older Tracer BIM leaves the `codes` field out and lists it, which only loses the codes.
 
 ## The new rule: no hardcoded values
 
@@ -198,7 +198,7 @@ The design takes each of these on:
   basic wind speed, seismic zone, frost depth, climate zone, thunderstorm days (AQ1 to AQ3), outdoor design temperatures.
   They are project data shared by every tab (storm drains read the rain; `dps_check` reads the AQ class). They are shown on
   the Overview.
-- **Occupancy vocabulary**: a short, neutral list of uses that BIMCraft knows: residential (single, multi), office, retail,
+- **Occupancy vocabulary**: a short, neutral list of uses that Tracer BIM knows: residential (single, multi), office, retail,
   assembly, education, healthcare, industrial, storage, parking, and a few more. Each code maps its own classes onto it
   (IBC groups A to U, NBR 9077 groups A to M, the UK purpose groups). A room's `use` and the building's main use then drive
   egress, fixture counts and ventilation, whichever codes the five tabs hold.
@@ -549,7 +549,7 @@ read by wall and floor types later.
 - Setbacks (front, side, rear), coverage, floor-area ratio, height limit: property boundaries are in `site.rs`.
 - Parking: stall 2500 × 5000, aisle 5000 to 6000, headroom 2100 to 2300, bays per dwelling or per m² by use.
 
-**A12. Occupancy and use.** The code's classes mapped to BIMCraft's use vocabulary (table), and which case of each
+**A12. Occupancy and use.** The code's classes mapped to Tracer BIM's use vocabulary (table), and which case of each
 section a use takes. Read by A5, P2, M2 and E8.
 
 ### Structural

@@ -8,13 +8,13 @@ use super::family_views::{editor, open, view};
 use super::*;
 use crate::editor::modify::Tool as M;
 use crate::editor::select_box::Picked;
-use bimcraft_core::family::views::Which;
+use tracer_core::family::views::Which;
 
 /// Center (Front/Back), the family's upright plane through its origin, facing front.
 const FRONT_BACK: &str = "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2";
 
 /// The Movers family (box A from 100 to 500 square and 300 high, box B west of it) in its {3D}, drawn.
-fn in_3d() -> Harness<'static, BimApp> {
+fn in_3d() -> Harness<'static, TracerApp> {
     let (mut h, _) = open(&family_with(""), "Movers");
     view(&mut h, None);
     for _ in 0..4 {
@@ -25,17 +25,17 @@ fn in_3d() -> Harness<'static, BimApp> {
 }
 
 /// A click in {3D} where family point `p` shows.
-fn click3(h: &mut Harness<BimApp>, p: [f64; 3]) {
+fn click3(h: &mut Harness<TracerApp>, p: [f64; 3]) {
     let at = h.state().family_screen3(p).expect("{3D} drawn");
     click_at(h, at);
 }
 
-fn tool(h: &Harness<BimApp>) -> Option<M> {
+fn tool(h: &Harness<TracerApp>) -> Option<M> {
     editor(h).modify_in_hand()
 }
 
 /// Form `i`'s sketch's first corner.
-fn corner(h: &Harness<BimApp>, i: usize) -> [f64; 2] {
+fn corner(h: &Harness<TracerApp>, i: usize) -> [f64; 2] {
     points(h, i)[0]
 }
 
@@ -106,7 +106,7 @@ fn rotate_and_mirror_draw_axis_work_in_3d_about_the_work_planes_normal() {
     }
 }
 
-fn editor_mut<'a>(h: &'a mut Harness<'_, BimApp>) -> &'a mut crate::editor::FamilyEditor {
+fn editor_mut<'a>(h: &'a mut Harness<'_, TracerApp>) -> &'a mut crate::editor::FamilyEditor {
     ed(h)
 }
 
@@ -114,7 +114,7 @@ fn editor_mut<'a>(h: &'a mut Harness<'_, BimApp>) -> &'a mut crate::editor::Fami
 fn an_upright_work_plane_moves_up_and_down() {
     let mut h = in_3d();
     // Work Plane > Set, for {3D}: Center (Front/Back), upright through the origin.
-    let plane = bimcraft_core::family::PlaneRef::Plane(super::family_drag_move::g(FRONT_BACK));
+    let plane = tracer_core::family::PlaneRef::Plane(super::family_drag_move::g(FRONT_BACK));
     ed(&mut h).views.set_work_plane(plane);
     pick(&mut h, &[Picked::Form(0)]);
     let (before, ends) = (corner(&h, 0), serde_json::to_value(&family(&h).forms[0]).unwrap());
@@ -213,10 +213,10 @@ fn a_form_hidden_in_3d_is_not_taken_by_a_tool_there() {
 }
 
 /// Move and Rotate mid-way in {3D}, the work plane shown under them, the rubber band and the box where the click would put
-/// the form, in the three looks: saved where `BIMCRAFT_MODIFY_3D_DUMP` says (only then).
+/// the form, in the three looks: saved where `TRACER_MODIFY_3D_DUMP` says (only then).
 #[test]
 fn modify_in_3d_screenshots() {
-    let Ok(dir) = std::env::var("BIMCRAFT_MODIFY_3D_DUMP") else { return };
+    let Ok(dir) = std::env::var("TRACER_MODIFY_3D_DUMP") else { return };
     std::fs::create_dir_all(&dir).unwrap();
     for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
         for (name, tool, first, then) in
@@ -252,7 +252,7 @@ fn modify_in_3d_screenshots() {
 }
 
 /// The Movers family in {3D} in the ribbon's harness, whose renderer draws (the family's own keeps pictures and draws none).
-fn drawn_3d() -> Harness<'static, BimApp> {
+fn drawn_3d() -> Harness<'static, TracerApp> {
     let mut h = app(&family_with(""));
     h.set_size(vec2(1400.0, 900.0));
     h.state_mut().edit_family("Movers");
@@ -267,7 +267,7 @@ fn drawn_3d() -> Harness<'static, BimApp> {
 }
 
 /// The colours drawn round family point `p` in {3D}: five pixels square, since a line is a pixel or two wide.
-fn round(h: &mut Harness<BimApp>, p: [f64; 3]) -> Vec<[u8; 4]> {
+fn round(h: &mut Harness<TracerApp>, p: [f64; 3]) -> Vec<[u8; 4]> {
     for _ in 0..3 {
         h.run();
     }
@@ -301,7 +301,7 @@ fn the_box_of_what_a_move_takes_is_drawn_where_the_click_would_put_it() {
     click3(&mut h, [0.0, 0.0, 0.0]);
     // Box A's top front edge runs from (100, 100, 300) to (500, 100, 300): moved by (-400, 500), its middle is here.
     let edge = [-100.0, 600.0, 300.0];
-    let hover = |h: &mut Harness<BimApp>, p: [f64; 3]| {
+    let hover = |h: &mut Harness<TracerApp>, p: [f64; 3]| {
         let at = h.state().family_screen3(p).expect("{3D} drawn");
         h.hover_at(at);
     };
@@ -330,7 +330,7 @@ fn a_shape_handle_gives_way_to_a_modify_tool_in_hand() {
         h.run();
     }
     assert!(editor(&h).views.handles3d_shown.is_empty(), "no handle with a tool in hand");
-    let camera = |h: &Harness<BimApp>| editor(h).orbit.camera.expect("{3D} drawn");
+    let camera = |h: &Harness<TracerApp>| editor(h).orbit.camera.expect("{3D} drawn");
     let (before, was) = (serde_json::to_string(&family(&h)).unwrap(), camera(&h));
     // A press and a drag where a handle stood: the view turns, as a drag does with a tool in hand, and nothing changes.
     let to = at + vec2(80.0, 30.0);

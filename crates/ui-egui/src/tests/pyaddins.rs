@@ -4,15 +4,15 @@
 
 use super::*;
 use crate::dock::{Docking, Palette, Policy, Side};
-use bimcraft_pyaddins::{Button, Store};
+use tracer_pyaddins::{Button, Store};
 
 /// The app on `script`'s model, with a PyAddins folder of its own.
-fn with_folder(script: &str) -> (Harness<'static, BimApp>, tempfile::TempDir, Store) {
+fn with_folder(script: &str) -> (Harness<'static, TracerApp>, tempfile::TempDir, Store) {
     folder(app(script))
 }
 
 /// `h` with a PyAddins folder of its own.
-fn folder(mut h: Harness<'static, BimApp>) -> (Harness<'static, BimApp>, tempfile::TempDir, Store) {
+fn folder(mut h: Harness<'static, TracerApp>) -> (Harness<'static, TracerApp>, tempfile::TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::new(dir.path());
     h.state_mut().use_pyaddins(store.clone());
@@ -21,7 +21,7 @@ fn folder(mut h: Harness<'static, BimApp>) -> (Harness<'static, BimApp>, tempfil
 }
 
 fn has_python() -> bool {
-    match bimcraft_pyaddins::python::find(None) {
+    match tracer_pyaddins::python::find(None) {
         Ok(_) => true,
         Err(e) => {
             eprintln!("skipped, no Python here: {e}");
@@ -31,7 +31,7 @@ fn has_python() -> bool {
 }
 
 /// Frames, the window's clock going on, until the run is over (a real process, so real time passes too).
-fn until_done(h: &mut Harness<BimApp>) {
+fn until_done(h: &mut Harness<TracerApp>) {
     for _ in 0..500 {
         h.step();
         if h.state().pyaddins.running.is_none() {
@@ -44,7 +44,7 @@ fn until_done(h: &mut Harness<BimApp>) {
 }
 
 /// Clicks what starts a script: while it runs the window repaints every frame, so frames are stepped, not run to rest.
-fn start(h: &mut Harness<BimApp>, label: &str) {
+fn start(h: &mut Harness<TracerApp>, label: &str) {
     // Below the fold of a long form too, as a screen reader presses it.
     h.get_by_label(label).click_accesskit();
     h.step();
@@ -52,18 +52,18 @@ fn start(h: &mut Harness<BimApp>, label: &str) {
 }
 
 /// Frames for the window's clock to pass the folder's next look.
-fn a_moment(h: &mut Harness<BimApp>) {
+fn a_moment(h: &mut Harness<TracerApp>) {
     h.run_steps(5);
     h.run();
 }
 
-fn wall_count(h: &Harness<BimApp>) -> usize {
+fn wall_count(h: &Harness<TracerApp>) -> usize {
     h.state().session.model.elements.values().filter(|e| matches!(e, Element::Wall(_))).count()
 }
 
 const ROW: &str = r#""""Walls in a row, one above the other."""
 __title__ = "Row of Walls"
-import bimcraft as bc
+import tracer as bc
 
 def main(count: int = 2, length: bc.Length = 3000):
     """Walls in a row.
@@ -175,7 +175,7 @@ fn a_ribbon_button_runs_with_its_values_a_failure_says_its_line_and_restart_runs
     until_done(&mut h);
     assert_eq!(wall_count(&h), walls + 8, "the same values again");
     // A script that fails: the status says why, by the script's line.
-    store.save("Broken", "import bimcraft as bc\nbc.door(at=[99000, 99000])\n").unwrap();
+    store.save("Broken", "import tracer as bc\nbc.door(at=[99000, 99000])\n").unwrap();
     store.set_button(Button::from_json(&json!({"label": "Broken Door", "script": "Broken"})).unwrap()).unwrap();
     h.state_mut().pyaddins.reload();
     h.run();
@@ -215,8 +215,8 @@ fn stop_ends_a_script_that_would_run_forever() {
 #[test]
 fn the_pyaddins_tools_and_their_shortcuts_are_in_both_profiles() {
     for rev in [false, true] {
-        let (mut h, _dir, store) = folder(if rev { app(BOX) } else { bimcraft(BOX) });
-        // The tab: the ribbon's in Rev, the Tools palette's rail in BIMCraft.
+        let (mut h, _dir, store) = folder(if rev { app(BOX) } else { tracer(BOX) });
+        // The tab: the ribbon's in Rev, the Tools palette's rail in Tracer BIM.
         press(&mut h, "PyAddins");
         assert_eq!(h.state().tab, Tab::PyAddins, "rev {rev}");
         for tool in ["Player", "Python", "New Script", "Restart"] {
@@ -298,13 +298,13 @@ fn the_sample_changes_wall_types_picked_from_two_lists() {
     press(&mut h, "Change Wall Type");
     assert!(h.query_by_label("From Type").is_some() && h.query_by_label("To Type").is_some());
     // The two lists start on two types: the project's first, and its next.
-    let form = |h: &Harness<BimApp>, input: &str| match h.state().pyaddins.forms["Change Wall Type"].get(input) {
+    let form = |h: &Harness<TracerApp>, input: &str| match h.state().pyaddins.forms["Change Wall Type"].get(input) {
         Some(crate::pyaddins::Field::Text(t)) => t.clone(),
         other => panic!("{other:?}"),
     };
     assert_eq!((form(&h, "from_type"), form(&h, "to_type")), ("Interior - 100mm".into(), "Generic - 200mm".into()));
     // From: Generic, what the box's walls are; To: Exterior.
-    let list = |h: &mut Harness<BimApp>, input: &str, pick: &str| {
+    let list = |h: &mut Harness<TracerApp>, input: &str, pick: &str| {
         h.get_by_role_and_label(Role::ComboBox, input).click();
         h.run();
         h.get_all_by_label(pick).last().unwrap().click();
@@ -338,7 +338,7 @@ fn the_player_keeps_its_width_frame_after_frame() {
     h.state_mut().pyaddins.reload();
     press(&mut h, "PyAddins");
     press(&mut h, "Player");
-    let width = |h: &Harness<BimApp>| egui::PanelState::load(&h.ctx, egui::Id::new("dock-right")).map(|s| s.outer_rect.width()).unwrap();
+    let width = |h: &Harness<TracerApp>| egui::PanelState::load(&h.ctx, egui::Id::new("dock-right")).map(|s| s.outer_rect.width()).unwrap();
     let before = width(&h);
     h.run_steps(20);
     assert_eq!(width(&h), before, "the palette with its rows closed");
@@ -390,8 +390,8 @@ fn the_python_dialog_sets_an_editor_and_offers_the_skill_for_agents() {
     press(&mut h, "PyAddins");
     press(&mut h, "Python");
     assert!(h.query_by_label_contains("Install Skill").is_some() || h.query_by_label("Reinstall Skill").is_some());
-    assert!(h.query_by_label_contains("claude mcp add bimcraft").is_some());
-    assert!(h.query_by_label_contains("codex mcp add bimcraft").is_some());
+    assert!(h.query_by_label_contains("claude mcp add tracer").is_some());
+    assert!(h.query_by_label_contains("codex mcp add tracer").is_some());
     h.get_by_role_and_label(Role::TextInput, "Editor").focus();
     h.run();
     h.get_by_role_and_label(Role::TextInput, "Editor").type_text("kate");

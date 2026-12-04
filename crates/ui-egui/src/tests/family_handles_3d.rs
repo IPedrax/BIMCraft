@@ -4,26 +4,26 @@
 //! not turning (`family_handle_params.rs`); Escape mid-drag puts the form back; a drag is one step Undo takes back. A sweep has no handles.
 use super::family_views::{editor, view};
 use super::*;
-use bimcraft_core::family::forms::FormKind;
-use bimcraft_core::family::sketch::FormCurve;
-use bimcraft_core::family::views::{Side, Which};
-use bimcraft_core::family::{Expr, Family};
 use egui::accesskit::Role;
+use tracer_core::family::forms::FormKind;
+use tracer_core::family::sketch::FormCurve;
+use tracer_core::family::views::{Side, Which};
+use tracer_core::family::{Expr, Family};
 
-fn button(h: &mut Harness<BimApp>, label: &str) {
+fn button(h: &mut Harness<TracerApp>, label: &str) {
     h.get_by_role_and_label(Role::Button, label).click();
     h.run();
 }
 
 /// A new generic family (its starter box, form 0, tied to Width and Depth), and in Ref. Level `kind` (Extrusion or Blend)
 /// sketched as a rectangle from (-1000, -800) to (-600, -500), Finish, then clicked on its outline to select it.
-fn sketched(kind: &str) -> Harness<'static, BimApp> {
+fn sketched(kind: &str) -> Harness<'static, TracerApp> {
     let (h, _) = super::family_views::open(r#"family {"name": "Scratch", "category": "generic", "types": {"T": {}}}"#, "Scratch");
     sketched_in(h, kind)
 }
 
-fn sketched_in(mut h: Harness<'static, BimApp>, kind: &str) -> Harness<'static, BimApp> {
-    h.state_mut().new_family(bimcraft_core::family::Category::Generic);
+fn sketched_in(mut h: Harness<'static, TracerApp>, kind: &str) -> Harness<'static, TracerApp> {
+    h.state_mut().new_family(tracer_core::family::Category::Generic);
     h.run();
     view(&mut h, Some(Which::Plan));
     button(&mut h, kind);
@@ -51,14 +51,14 @@ fn sketched_in(mut h: Harness<'static, BimApp>, kind: &str) -> Harness<'static, 
 }
 
 /// A drag as a mouse makes it: over the arrow, the button down, eight frames of moves with it held, then up.
-fn mouse_drag(h: &mut Harness<BimApp>, a: egui::Pos2, b: egui::Pos2) {
+fn mouse_drag(h: &mut Harness<TracerApp>, a: egui::Pos2, b: egui::Pos2) {
     mouse_down_and_move(h, a, b);
     h.event(egui::Event::PointerButton { pos: b, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
     h.run();
     h.run();
 }
 
-fn mouse_down_and_move(h: &mut Harness<BimApp>, a: egui::Pos2, b: egui::Pos2) {
+fn mouse_down_and_move(h: &mut Harness<TracerApp>, a: egui::Pos2, b: egui::Pos2) {
     h.hover_at(a);
     h.run();
     h.event(egui::Event::PointerButton { pos: a, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
@@ -69,12 +69,12 @@ fn mouse_down_and_move(h: &mut Harness<BimApp>, a: egui::Pos2, b: egui::Pos2) {
     }
 }
 
-fn status(h: &Harness<BimApp>) -> String {
+fn status(h: &Harness<TracerApp>) -> String {
     h.state().status.text.clone()
 }
 
 /// Form 1's corners' x and y least and greatest, and its Start and End, as numbers.
-fn extent(h: &Harness<BimApp>) -> ([f64; 4], (Expr, Expr)) {
+fn extent(h: &Harness<TracerApp>) -> ([f64; 4], (Expr, Expr)) {
     let f: Family = editor(h).draft_family().unwrap();
     let form = &f.forms[1];
     let v = |e: &Expr| match e {
@@ -97,7 +97,7 @@ fn near(a: [f64; 4], b: [f64; 4]) -> bool {
 }
 
 /// The 2D view's handle at family point `p`, dragged by `by` mm.
-fn drag_2d(h: &mut Harness<BimApp>, p: [f64; 3], by: [f64; 3]) {
+fn drag_2d(h: &mut Harness<TracerApp>, p: [f64; 3], by: [f64; 3]) {
     let s = editor(h).views.screen_of(p).unwrap();
     let e = editor(h).views.screen_of([p[0] + by[0], p[1] + by[1], p[2] + by[2]]).unwrap();
     let shapes = editor(h).views.shapes_shown.iter().map(|x| x.0);
@@ -108,12 +108,12 @@ fn drag_2d(h: &mut Harness<BimApp>, p: [f64; 3], by: [f64; 3]) {
 }
 
 /// Where family point `p` shows in {3D}.
-fn screen3(h: &Harness<BimApp>, p: [f64; 3]) -> egui::Pos2 {
+fn screen3(h: &Harness<TracerApp>, p: [f64; 3]) -> egui::Pos2 {
     editor(h).drawn_3d().expect("{3D} drawn").screen(h.state().view_rect, p)
 }
 
 /// The {3D} handle nearest family point `p` (within a few points of it): where it shows, and it.
-fn handle3(h: &Harness<BimApp>, p: [f64; 3]) -> (egui::Pos2, crate::editor::handles3d::Handle3d) {
+fn handle3(h: &Harness<TracerApp>, p: [f64; 3]) -> (egui::Pos2, crate::editor::handles3d::Handle3d) {
     let want = screen3(h, p);
     let best = editor(h)
         .views
@@ -128,7 +128,7 @@ fn handle3(h: &Harness<BimApp>, p: [f64; 3]) -> (egui::Pos2, crate::editor::hand
 }
 
 /// The {3D} handle at family point `p` dragged `by` mm along its way, the mouse held at the end when `hold`.
-fn drag_3d(h: &mut Harness<BimApp>, p: [f64; 3], by: f64, hold: bool) -> egui::Pos2 {
+fn drag_3d(h: &mut Harness<TracerApp>, p: [f64; 3], by: f64, hold: bool) -> egui::Pos2 {
     let (a, hd) = handle3(h, p);
     let to = [p[0] + hd.way[0] * by, p[1] + hd.way[1] * by, p[2] + hd.way[2] * by];
     let b = a + (screen3(h, to) - screen3(h, p));
@@ -140,7 +140,7 @@ fn drag_3d(h: &mut Harness<BimApp>, p: [f64; 3], by: f64, hold: bool) -> egui::P
     b
 }
 
-fn in_3d(kind: &str) -> Harness<'static, BimApp> {
+fn in_3d(kind: &str) -> Harness<'static, TracerApp> {
     let mut h = sketched(kind);
     view(&mut h, None);
     // The default camera, fitted to what the family has now.
@@ -224,7 +224,7 @@ fn in_3d_a_blends_base_side_drags_its_top_staying() {
 #[test]
 fn a_sweep_has_no_handles_in_plan_or_3d() {
     let (mut h, _) = super::family_views::open(r#"family {"name": "Scratch", "category": "generic", "types": {"T": {}}}"#, "Scratch");
-    h.state_mut().new_family(bimcraft_core::family::Category::Generic);
+    h.state_mut().new_family(tracer_core::family::Category::Generic);
     h.run();
     view(&mut h, Some(Which::Plan));
     button(&mut h, "Sweep");
@@ -292,10 +292,10 @@ fn in_3d_escape_mid_drag_puts_the_form_back_and_a_drag_is_one_step_undo_takes_ba
 }
 
 /// A form selected with its handles in plan and in {3D}, and after a drag in {3D}, in the three looks, saved where
-/// `BIMCRAFT_HANDLES_3D_DUMP` says (only then).
+/// `TRACER_HANDLES_3D_DUMP` says (only then).
 #[test]
 fn family_handles_3d_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_HANDLES_3D_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_HANDLES_3D_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
         let mut h = app("");
@@ -304,7 +304,7 @@ fn family_handles_3d_screenshots() {
         h.state_mut().light_canvas = light_canvas;
         h.run();
         let mut h = sketched_in(h, "Extrusion");
-        let save = |h: &mut Harness<BimApp>, name: &str| {
+        let save = |h: &mut Harness<TracerApp>, name: &str| {
             h.run();
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("fe25-{name}-{look}.png"))).unwrap();
         };

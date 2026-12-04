@@ -11,46 +11,46 @@ use super::family_views::{editor, view};
 use super::*;
 use crate::clipboard::{Command, PasteMode};
 use crate::editor::select_box::Picked;
-use bimcraft_core::family::constraints::DimView;
-use bimcraft_core::family::views::{Side, Which};
-use bimcraft_core::family::{DimRef, Expr};
+use tracer_core::family::constraints::DimView;
+use tracer_core::family::views::{Side, Which};
+use tracer_core::family::{DimRef, Expr};
 
-fn click3(h: &mut Harness<BimApp>, p: [f64; 3]) {
+fn click3(h: &mut Harness<TracerApp>, p: [f64; 3]) {
     let at = editor(h).views.screen_of(p).expect("a view shown");
     click_at(h, at);
 }
 
-fn hover3(h: &mut Harness<BimApp>, p: [f64; 3]) {
+fn hover3(h: &mut Harness<TracerApp>, p: [f64; 3]) {
     let at = editor(h).views.screen_of(p).expect("a view shown");
     h.hover_at(at);
     h.run();
 }
 
 /// Ctrl and `k`, as the window gets Ctrl+Z.
-fn ctrl(h: &mut Harness<BimApp>, k: Key) {
+fn ctrl(h: &mut Harness<TracerApp>, k: Key) {
     h.key_press_modifiers(Modifiers::COMMAND, k);
     h.run();
 }
 
 /// Ctrl+C, Ctrl+X and Ctrl+V as the window's system hands them over: Copy, Cut, and Paste with the system clipboard's text,
 /// here what the window copied last.
-fn ctrl_c(h: &mut Harness<BimApp>) {
+fn ctrl_c(h: &mut Harness<TracerApp>) {
     h.event(Event::Copy);
     h.run();
 }
 
-fn ctrl_x(h: &mut Harness<BimApp>) {
+fn ctrl_x(h: &mut Harness<TracerApp>) {
     h.event(Event::Cut);
     h.run();
 }
 
-fn ctrl_v(h: &mut Harness<BimApp>) {
+fn ctrl_v(h: &mut Harness<TracerApp>) {
     let text = h.state().copied.clone().unwrap_or_default();
     h.event(Event::Paste(text));
     h.run();
 }
 
-fn paste(h: &mut Harness<BimApp>, how: PasteMode) {
+fn paste(h: &mut Harness<TracerApp>, how: PasteMode) {
     h.state_mut().family_clipboard(Command::Paste(how));
     h.run();
     h.run();
@@ -297,14 +297,14 @@ fn in_a_sketch_lines_paste_into_it_with_the_locks_among_them() {
         (s.lines[0].guid, s.lines[1].guid, s.lines[2].guid)
     };
     // A lock between lines 0 and 1, and one from 1 to 2.
-    let lock = |a, b| bimcraft_core::family::FamilyDimension {
+    let lock = |a, b| tracer_core::family::FamilyDimension {
         id: 0,
-        guid: bimcraft_core::ids::Guid::new(),
+        guid: tracer_core::ids::Guid::new(),
         view: DimView::Plan,
         refs: vec![DimRef::Sketch(form, a), DimRef::Sketch(form, b)],
         at: [0.0; 3],
         label: None,
-        locked: vec![bimcraft_core::model::Lock { segment: 0, length: 400.0 }],
+        locked: vec![tracer_core::model::Lock { segment: 0, length: 400.0 }],
         equal: false,
         alignment: false,
         kind: Default::default(),
@@ -351,7 +351,7 @@ fn in_a_sketch_lines_paste_into_it_with_the_locks_among_them() {
     let held = Some(crate::editor::clipboard::Held::Elements {
         doc,
         family: "Movers".into(),
-        copy: bimcraft_core::ids::Guid::new(),
+        copy: tracer_core::ids::Guid::new(),
         clip: Default::default(),
     });
     assert!(editor(&h).clipboard_blocked(Command::Paste(PasteMode::Manual), held.as_ref(), doc).is_some());
@@ -377,17 +377,17 @@ fn find_lists_the_clipboards_commands_and_runs_them_on_the_next_frame() {
 }
 
 /// The Clipboard panel with Paste dropped down, and a paste following the pointer in plan, saved where
-/// `BIMCRAFT_FAMILY_CLIPBOARD_DUMP` says (only then).
+/// `TRACER_FAMILY_CLIPBOARD_DUMP` says (only then).
 #[test]
 fn family_clipboard_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_FAMILY_CLIPBOARD_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_FAMILY_CLIPBOARD_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     let mut h = app(&constrained());
     h.set_size(vec2(1600.0, 1000.0));
     h.state_mut().edit_family("Movers");
     h.run();
     view(&mut h, Some(Which::Plan));
-    let save = |h: &mut Harness<BimApp>, name: &str| {
+    let save = |h: &mut Harness<TracerApp>, name: &str| {
         h.run();
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("clipboard-{name}.png"))).unwrap();
@@ -478,8 +478,8 @@ fn a_copy_puts_its_text_on_the_system_clipboard_and_ctrl_v_pastes_this_windows_c
         })
         .collect();
     assert_eq!(wrote.len(), 1, "the system clipboard has the copy's text");
-    assert!(bimcraft_core::family::clipboard::is_family_clipboard(&wrote[0]));
-    assert!(!bimcraft_core::clipboard::is_clipboard(&wrote[0]), "not a project's");
+    assert!(tracer_core::family::clipboard::is_family_clipboard(&wrote[0]));
+    assert!(!tracer_core::clipboard::is_clipboard(&wrote[0]), "not a project's");
     assert_eq!(h.state().copied.as_deref(), Some(wrote[0].as_str()));
     h.run();
     // That text: this window's copy, following the pointer.
@@ -493,9 +493,9 @@ fn a_copy_puts_its_text_on_the_system_clipboard_and_ctrl_v_pastes_this_windows_c
     click3(&mut h, [1300.0, 1100.0, 0.0]);
     assert_eq!(family(&h).forms.len(), 3, "{}", status(&h));
     // A family's copy made in another window: refused, naming its family, nothing changed.
-    let source = bimcraft_core::family::clipboard::Source { family: "Elsewhere".into(), copy: bimcraft_core::ids::Guid::new() };
-    let clip = bimcraft_core::family::clipboard::Clip::default();
-    let other = bimcraft_core::family::clipboard::text(&source, bimcraft_core::family::clipboard::Copied::Elements(&clip)).unwrap();
+    let source = tracer_core::family::clipboard::Source { family: "Elsewhere".into(), copy: tracer_core::ids::Guid::new() };
+    let clip = tracer_core::family::clipboard::Clip::default();
+    let other = tracer_core::family::clipboard::text(&source, tracer_core::family::clipboard::Copied::Elements(&clip)).unwrap();
     h.event(Event::Paste(other));
     h.run();
     assert!(!editor(&h).pasting());
@@ -506,13 +506,13 @@ fn a_copy_puts_its_text_on_the_system_clipboard_and_ctrl_v_pastes_this_windows_c
 #[test]
 fn cut_in_a_revolves_sketch_leaves_the_axis_line_it_doesnt_copy() {
     let mut h = plan();
-    ed(&mut h).create_form(bimcraft_core::family::forms::FormKind::Revolve, false);
+    ed(&mut h).create_form(tracer_core::family::forms::FormKind::Revolve, false);
     h.run();
     {
         let s = ed(&mut h).sketch.as_mut().expect("a sketch");
-        let mut axis = bimcraft_core::sketch::SketchLine::new(P2(0.0, -500.0), P2(0.0, 500.0));
+        let mut axis = tracer_core::sketch::SketchLine::new(P2(0.0, -500.0), P2(0.0, 500.0));
         axis.style = Some(crate::editor::sketch::AXIS.to_string());
-        s.sketch.lines = vec![bimcraft_core::sketch::SketchLine::new(P2(100.0, 0.0), P2(300.0, 0.0)), axis];
+        s.sketch.lines = vec![tracer_core::sketch::SketchLine::new(P2(100.0, 0.0), P2(300.0, 0.0)), axis];
         s.sketch.picked = [0, 1].into();
     }
     h.run();
@@ -528,7 +528,7 @@ fn a_projects_copy_made_since_isnt_taken_for_the_familys() {
     pick(&mut h, &[Picked::Form(0)]);
     ctrl_c(&mut h);
     // A project's clipboard text, as a project tab's Copy writes it (marked as the project's kind).
-    let text = format!(r#"{{"bimcraft":"{}","version":1}}"#, bimcraft_core::clipboard::KIND);
+    let text = format!(r#"{{"tracer":"{}","version":1}}"#, tracer_core::clipboard::KIND);
     h.event(Event::Paste(text));
     h.run();
     assert!(!editor(&h).pasting());

@@ -8,11 +8,11 @@ continuous modeling must not starve autosave. There are no periodic dialogs, foc
 ## Approach and research
 
 - Rust's [Arc documentation](https://doc.rust-lang.org/std/sync/struct.Arc.html) describes shared immutable ownership and
-  copy-on-write. BIMCraft already uses `Arc<Model>` for undo and rollback. The UI passes a reference-counted snapshot to
+  copy-on-write. Tracer BIM already uses `Arc<Model>` for undo and rollback. The UI passes a reference-counted snapshot to
   one worker; serialization and every recovery-file operation run there. There is no model mutex, UI-thread model copy,
   or wait for a writer. At most one snapshot is outstanding, so a slow disk cannot accumulate obsolete full models.
 - Qt's [QSaveFile](https://doc.qt.io/qt-6/qsavefile.html) documents writing a temporary file and committing it to avoid
-  partial documents. BIMCraft follows that pattern using Rust's
+  partial documents. Tracer BIM follows that pattern using Rust's
   [NamedTempFile::persist](https://docs.rs/tempfile/latest/tempfile/struct.NamedTempFile.html#method.persist): write beside
   the destination, sync the complete file, then atomically replace the old one, without a direct-write fallback.
   Unix also syncs the containing directory. Normal project Save uses the same replacement helper.
@@ -26,9 +26,9 @@ still consumes CPU and memory in proportion to model size. This does not impleme
 
 ## Files and lifecycle
 
-- A saved project `house.bimc` uses `house.bimc.bimb` in the same directory (a backup an earlier version left, `house.bimcraft.autosave.bimcraft`, is found and offered as well, and once recovered and saved it goes like any other). No numbered history is
+- A saved project `house.tracer` uses `house.tracer.tracerb` in the same directory (a backup an earlier version left, `house.tracer-old.autosave.tracer-old`, is found and offered as well, and once recovered and saved it goes like any other). No numbered history is
   accumulated. An in-progress replacement cannot truncate the previous complete recovery copy.
-- Untitled work uses `<system temp>/bimcraft-autosave/untitled-<GUID>.bimb` (or an earlier version's `.autosave.bimcraft`). The name is unique per document.
+- Untitled work uses `<system temp>/tracer-autosave/untitled-<GUID>.tracerb` (or an earlier version's `.autosave.tracer-old`). The name is unique per document.
   On first Save, its temporary snapshot is removed and subsequent snapshots go beside the saved project. The operating
   system may clear its temporary directory, so untitled recovery cannot promise survival of a reboot or system cleanup.
 - A small adjacent `.lock` file holds an OS file lock for each claimed backup. Another live window's copies are skipped;

@@ -25,7 +25,7 @@ fn render_pool() -> Option<&'static rayon::ThreadPool> {
     static POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
     POOL.get_or_init(|| {
         let n = std::thread::available_parallelism().map_or(1, usize::from).saturating_sub(1).clamp(1, 8);
-        rayon::ThreadPoolBuilder::new().num_threads(n).thread_name(|n| format!("bimcraft-render-{n}")).build().ok()
+        rayon::ThreadPoolBuilder::new().num_threads(n).thread_name(|n| format!("tracer-render-{n}")).build().ok()
     })
     .as_ref()
 }
@@ -6248,7 +6248,7 @@ mod tests {
         let (w, h) = (64u32, 8u32);
         let rgba: Vec<u8> = (0..w * h).flat_map(|k| if k % w < w / 2 { [255, 0, 0, 255] } else { [0, 0, 255, 255] }).collect();
         let png = tiny_skia::Pixmap::from_vec(rgba, tiny_skia::IntSize::from_wh(w, h).unwrap()).unwrap().encode_png().unwrap();
-        let path = std::env::temp_dir().join(format!("bimcraft-{name}-{}.png", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-{name}-{}.png", std::process::id()));
         std::fs::write(&path, png).unwrap();
         path.to_string_lossy().into_owned()
     }

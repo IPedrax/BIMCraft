@@ -2,23 +2,23 @@
 //! reference planes and extrusion ends one after another and a click on nothing places the string; a dimension selected shows
 //! a padlock under each segment and, with two or more, the EQ toggle over it, and the Options Bar's Label gives it a length
 //! parameter (or Create Parameter…). Align (AL) moves what is picked second onto what is picked first and leaves a padlock,
-//! which locks them. Flexing a type solves them (`bimcraft_core::family::constraints`); what can't hold says "Constraints are
+//! which locks them. Flexing a type solves them (`tracer_core::family::constraints`); what can't hold says "Constraints are
 //! not satisfied", with Remove Constraints or Cancel; a label, lock or EQ that adds nothing to the others is refused as
 //! over-constrained. The marks are the core's (`constraints::marks`), painted over the view's picture. Angular Dimension
 //! (F7c) picks lines that cross (reference lines, plane traces, lines of forms) and a click on nothing places its arc; its
 //! label is an Angle parameter.
 use super::views::{PICKED, Views};
 use super::*;
-pub(super) use bimcraft_core::family::constraints::DimMark;
-use bimcraft_core::family::constraints::{self, Edit, NOT_SATISFIED, Unsat};
-use bimcraft_core::family::views::{Staged, Which};
-use bimcraft_core::family::{DimKind, DimRef, DimView, FamilyDimension, Spot, Val};
-use bimcraft_core::geom::P2;
-use bimcraft_core::ids::Guid;
-use bimcraft_core::model::Lock;
-use bimcraft_core::render::View;
-use bimcraft_core::units::Units;
 use egui::{Painter, Pos2, Vec2};
+pub(super) use tracer_core::family::constraints::DimMark;
+use tracer_core::family::constraints::{self, Edit, NOT_SATISFIED, Unsat};
+use tracer_core::family::views::{Staged, Which};
+use tracer_core::family::{DimKind, DimRef, DimView, FamilyDimension, Spot, Val};
+use tracer_core::geom::P2;
+use tracer_core::ids::Guid;
+use tracer_core::model::Lock;
+use tracer_core::render::View;
+use tracer_core::units::Units;
 
 /// What T19 says of a label, lock or EQ that adds nothing to the constraints there are.
 pub(crate) const OVER: &str = msg!("The dimension is over-constrained");
@@ -236,7 +236,7 @@ fn ink() -> Color32 {
 
 /// The view's paper, which a dimension's text is set on.
 fn paper() -> Color32 {
-    crate::canvas::color(bimcraft_core::render::PAPER)
+    crate::canvas::color(tracer_core::render::PAPER)
 }
 
 /// A padlock at `c`: shut, or open (its shackle lifted to one side).
@@ -788,8 +788,8 @@ impl FamilyEditor {
                 Edit::End(i, end, v) => {
                     if let Some(f) = self.forms.get_mut(i) {
                         let slot = match end {
-                            bimcraft_core::family::Extent::Start => &mut f.from,
-                            bimcraft_core::family::Extent::End => &mut f.to,
+                            tracer_core::family::Extent::Start => &mut f.from,
+                            tracer_core::family::Extent::End => &mut f.to,
                         };
                         *slot = number_text(v);
                     }
@@ -843,7 +843,7 @@ impl FamilyEditor {
 
     /// Form `i`'s sketch (and a blend's top) slid `by` along its plane's axes, each coordinate keeping its formula.
     fn shift_sketch(&mut self, i: usize, by: [f64; 2]) {
-        use bimcraft_core::family::sketch::FormCurve;
+        use tracer_core::family::sketch::FormCurve;
         let Some(ft) = self.forms.get(i) else { return };
         let Ok(mut f) = ft.form() else { return };
         let plus = |e: &mut Expr, d: f64| {
@@ -872,7 +872,7 @@ impl FamilyEditor {
 
     /// Line `k` of form `i`'s sketch, an arc, turning `t` degrees, a number.
     fn turn_sketch_arc(&mut self, i: usize, k: usize, t: f64) {
-        use bimcraft_core::family::sketch::FormCurve;
+        use tracer_core::family::sketch::FormCurve;
         let Some(ft) = self.forms.get(i) else { return };
         let Ok(mut f) = ft.form() else { return };
         let Some(FormCurve::Line { turn, .. }) = f.sketch.get_mut(k).map(|l| &mut l.curve) else { return };
@@ -1107,8 +1107,8 @@ impl FamilyEditor {
     /// What form `i`'s start and end are, where the type previewed's dimensions set them.
     pub(crate) fn driven_ends(&self, i: usize) -> [Option<f64>; 2] {
         let Some(s) = self.family().ok().filter(Family::constrained).and_then(|f| f.solve(&self.values()).ok()) else { return [None; 2] };
-        let at = |e: bimcraft_core::family::Extent| s.ends.iter().find(|(k, x, _)| *k == i && *x == e).map(|(.., v)| *v);
-        [at(bimcraft_core::family::Extent::Start), at(bimcraft_core::family::Extent::End)]
+        let at = |e: tracer_core::family::Extent| s.ends.iter().find(|(k, x, _)| *k == i && *x == e).map(|(.., v)| *v);
+        [at(tracer_core::family::Extent::Start), at(tracer_core::family::Extent::End)]
     }
 
     /// Dimension `g`'s first segment's length, flexed for the type previewed.

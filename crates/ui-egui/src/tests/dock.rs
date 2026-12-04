@@ -7,27 +7,27 @@ use egui::{Rect, Vec2};
 use egui_kittest::kittest::NodeT;
 
 /// The middle of the widget named `label`.
-fn at(h: &Harness<BimApp>, label: &str) -> Pos2 {
+fn at(h: &Harness<TracerApp>, label: &str) -> Pos2 {
     h.get_by_label(label).rect().center()
 }
 
 /// The middle of the widget whose name starts with `label`: the Project Browser's title names the project too.
-fn at_start(h: &Harness<BimApp>, label: &str) -> Pos2 {
+fn at_start(h: &Harness<TracerApp>, label: &str) -> Pos2 {
     h.get_by_label_contains(label).rect().center()
 }
 
 /// A palette's Dock menu, and an item of it.
-fn dock_by_menu(h: &mut Harness<BimApp>, palette: &str, item: &str) {
+fn dock_by_menu(h: &mut Harness<TracerApp>, palette: &str, item: &str) {
     press(h, &format!("Dock {palette}"));
     press(h, item);
 }
 
-fn docking<'a>(h: &'a Harness<BimApp>) -> &'a Docking {
+fn docking<'a>(h: &'a Harness<TracerApp>) -> &'a Docking {
     &h.state().docking
 }
 
 /// The two plans of a box with two levels, Level 1's open.
-fn two_plans() -> (Harness<'static, BimApp>, Sheet, Sheet) {
+fn two_plans() -> (Harness<'static, TracerApp>, Sheet, Sheet) {
     let h = app(BOX);
     let levels: Vec<Id> = h.state().session.model.levels().iter().map(|(id, _)| *id).collect();
     (h, Sheet::Plan(levels[0]), Sheet::Plan(levels[1]))
@@ -105,7 +105,7 @@ fn a_palette_dragged_onto_another_stacks_as_its_tab_and_to_an_edge_docks_there()
     // Its corner where it was let go, as far as the window lets it: it stays on screen.
     assert!((float.at.x - 560.0).abs() < 1.0 && float.at.y <= 387.0 && float.at.y + float.size.y <= 800.0, "{float:?}");
     // Its window is named for it too: its title is where the window starts.
-    let title = |h: &Harness<BimApp>| docking(h).float_of(Palette::Properties).unwrap().at + vec2(60.0, 13.0);
+    let title = |h: &Harness<TracerApp>| docking(h).float_of(Palette::Properties).unwrap().at + vec2(60.0, 13.0);
     let from = title(&h);
     drag_screen(&mut h, from, from + vec2(-100.0, -50.0), PointerButton::Primary);
     let moved = docking(&h).float_of(Palette::Properties).unwrap().at;
@@ -140,7 +140,7 @@ fn a_view_floats_off_the_tab_bar_takes_the_tools_and_docks_back() {
     click(&mut h, P2(3000.0, 1000.0));
     key(&mut h, Key::Escape);
     key(&mut h, Key::Escape);
-    let level = |h: &Harness<BimApp>, at: P2| {
+    let level = |h: &Harness<TracerApp>, at: P2| {
         h.state().session.model.elements.values().find_map(|e| match e {
             Element::Wall(w) if w.start == at => Some(h.state().session.model.elements.id(w.level)),
             _ => None,
@@ -273,7 +273,7 @@ fn settings_open_from_the_file_menu_and_set_the_theme_the_ribbon_and_the_palette
 
 #[test]
 fn the_settings_file_keeps_the_window_as_it_was_left() {
-    let file = std::env::temp_dir().join(format!("bimcraft-ui-settings-{}", std::process::id())).join("settings.json");
+    let file = std::env::temp_dir().join(format!("tracer-ui-settings-{}", std::process::id())).join("settings.json");
     let _ = std::fs::remove_file(&file);
     let mut h = app(BOX);
     h.state_mut().use_settings(file.clone());
@@ -305,7 +305,7 @@ fn dark_ui_with_light_canvas_is_saved_and_old_settings_keep_their_canvas() {
     let mut h = app(BOX);
     h.state_mut().use_settings(file.clone());
     h.run();
-    assert!(crate::canvas::color(bimcraft_core::render::PAPER).r() < 40);
+    assert!(crate::canvas::color(tracer_core::render::PAPER).r() < 40);
     press(&mut h, "View");
     press(&mut h, "Dark Mode");
     pick(&mut h, Role::RadioButton, "Dark UI, Light Canvas");
@@ -316,11 +316,11 @@ fn dark_ui_with_light_canvas_is_saved_and_old_settings_keep_their_canvas() {
     again.state_mut().use_settings(file.clone());
     again.run();
     assert!(crate::style::dark());
-    assert_eq!(crate::canvas::color(bimcraft_core::render::PAPER), egui::Color32::WHITE);
+    assert_eq!(crate::canvas::color(tracer_core::render::PAPER), egui::Color32::WHITE);
     press(&mut again, "View");
     press(&mut again, "Dark Mode");
     pick(&mut again, Role::RadioButton, "Dark");
-    assert!(crate::canvas::color(bimcraft_core::render::PAPER).r() < 40);
+    assert!(crate::canvas::color(tracer_core::render::PAPER).r() < 40);
     let kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(kept["light_canvas"], false);
 }
@@ -357,10 +357,10 @@ fn a_layout_reads_back_as_written_and_a_hostile_one_reads_as_sense() {
 #[test]
 fn a_palette_dropped_at_the_top_of_another_goes_above_it_in_its_own_stack_in_both_profiles() {
     for rev in [true, false] {
-        let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
+        let mut h = if rev { app(BOX) } else { tracer(BOX) };
         let (side, first, second) =
             if rev { (Side::Left, "Properties", "Project Browser") } else { (Side::Right, "Inspector", "Navigator") };
-        let stacks = |h: &Harness<BimApp>| docking(h).side(side).iter().map(|s| s.tabs.clone()).collect::<Vec<_>>();
+        let stacks = |h: &Harness<TracerApp>| docking(h).side(side).iter().map(|s| s.tabs.clone()).collect::<Vec<_>>();
         assert_eq!(stacks(&h), [vec![Palette::Properties], vec![Palette::Browser]], "rev {rev}: as they start");
         // The second's title to the top edge of the first's header: above it, no tabs made.
         let header = h.state().drop_headers.iter().find(|(p, _, _)| *p == Palette::Properties).map(|(_, r, _)| *r).unwrap();
@@ -372,7 +372,7 @@ fn a_palette_dropped_at_the_top_of_another_goes_above_it_in_its_own_stack_in_bot
 
 #[test]
 fn the_app_bars_palettes_menu_brings_a_closed_palette_back_and_resets_the_layout() {
-    let mut h = bimcraft(BOX);
+    let mut h = tracer(BOX);
     h.state_mut().show_palette(Palette::Tools, false);
     h.state_mut().show_palette(Palette::Browser, false);
     h.run();
@@ -387,12 +387,12 @@ fn the_app_bars_palettes_menu_brings_a_closed_palette_back_and_resets_the_layout
 // ---------- the windows of views: magnets, columns, rows and tiles ----------
 
 /// The rectangles of the windows off the tab bar, in the order the layout places them.
-fn cells(h: &Harness<BimApp>) -> Vec<(Sheet, Rect)> {
+fn cells(h: &Harness<TracerApp>) -> Vec<(Sheet, Rect)> {
     h.state().placements.clone()
 }
 
 /// A view's window title, as the hand takes it: 80 points in, on its strip's line.
-fn title(h: &Harness<BimApp>, sheet: Sheet) -> Pos2 {
+fn title(h: &Harness<TracerApp>, sheet: Sheet) -> Pos2 {
     cells(h).into_iter().find(|(s, _)| *s == sheet).map_or_else(
         || h.state().floating.iter().find(|f| f.sheet == sheet).map_or(Pos2::ZERO, |f| f.at + vec2(80.0, 13.0)),
         |(_, r)| r.min + vec2(80.0, 13.0),
@@ -400,14 +400,14 @@ fn title(h: &Harness<BimApp>, sheet: Sheet) -> Pos2 {
 }
 
 /// A view's window title dragged to `to`: the hand takes it on its strip and lets it go there.
-fn drag_view(h: &mut Harness<BimApp>, sheet: Sheet, to: Pos2) {
+fn drag_view(h: &mut Harness<TracerApp>, sheet: Sheet, to: Pos2) {
     let from = title(h, sheet);
     drag_screen(h, from, to, PointerButton::Primary);
 }
 
 /// The views' area as this frame laid it out, checked: every column of `width` cells and the tabbed pane is equal,
 /// and their widths add up to the pane's.
-fn assert_columns(h: &Harness<BimApp>, columns: usize, rows: usize) {
+fn assert_columns(h: &Harness<TracerApp>, columns: usize, rows: usize) {
     let views = h.state().views_rect;
     assert!(views.width() > 0.0 && views.height() > 0.0, "{views:?}");
     let placements = cells(h);
@@ -771,7 +771,7 @@ fn the_bottom_left_corner_belongs_to_the_bottom_zone() {
 
 #[test]
 fn resetting_the_palette_layout_brings_panels_and_tools_back() {
-    let mut h = bimcraft(BOX);
+    let mut h = tracer(BOX);
     h.state_mut().docking.put(Palette::Tools, Target::Side(Side::Right));
     h.state_mut().tools_hidden.insert("Door".to_string());
     h.state_mut().panels_hidden.insert("tab:View/Phasing".to_string());

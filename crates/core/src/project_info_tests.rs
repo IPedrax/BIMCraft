@@ -52,7 +52,7 @@ fn the_projects_information_is_set_read_saved_and_one_undo_step() {
     assert_eq!((r["status"].as_str(), r["author"].as_str(), r["number"].as_str()), (Some("Construction"), Some(""), Some("2026-014")));
 
     // Through a file, with its GUID.
-    let path = file("info.bimcraft");
+    let path = file("info.tracer-old");
     run(&mut s, "save", json!({"path": path}));
     let mut again = Session::new();
     run(&mut again, "open", json!({"path": path}));
@@ -119,7 +119,7 @@ fn the_projects_information_goes_to_ifc_and_comes_back() {
     );
     let ifc = file("info.ifc");
     run(&mut s, "save", json!({"path": ifc}));
-    let text = crate::bimc::read_to_string(&ifc).unwrap();
+    let text = crate::tracer::read_to_string(&ifc).unwrap();
     let line = |start: &str| text.lines().find(|l| l.contains(start)).unwrap_or_else(|| panic!("no {start}")).to_string();
     let id = |l: &str| l.split('=').next().unwrap().to_string();
     // IFC's own attributes: the project's phase is its status, the building's name and address.

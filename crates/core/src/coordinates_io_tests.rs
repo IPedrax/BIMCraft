@@ -21,7 +21,7 @@ fn fails(s: &mut Session, id: &str, p: Value) -> String {
 
 /// A file in a folder of this test's own.
 fn file(test: &str, name: &str, text: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("bimcraft-coords-{}-{test}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-coords-{}-{test}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
     let path: PathBuf = dir.join(name);
     std::fs::write(&path, text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
@@ -80,7 +80,7 @@ fn ifc_of(s: &mut Session, test: &str, origin: Option<&str>) -> String {
         p["ifc_origin"] = json!(o);
     }
     run(s, "save", p);
-    crate::bimc::read_to_string(&path).unwrap()
+    crate::tracer::read_to_string(&path).unwrap()
 }
 
 /// The wall's start in a project read from `text`, in its shared coordinates, and its site.
@@ -353,7 +353,7 @@ fn linked_file(test: &str, locations: &[(&str, Value)], base: [f64; 3]) -> Strin
         run(&mut s, "location", p);
     }
     run(&mut s, "coordinates", json!({"base": base}));
-    let path = file(test, "linked.bimcraft", "");
+    let path = file(test, "linked.tracer-old", "");
     run(&mut s, "save", json!({"path": path}));
     path
 }
@@ -621,7 +621,7 @@ fn ifc4x3_scales_the_grid_in_plan_only_and_reads_back_the_same() {
     let mut s = surveyed();
     let path = file("ifc-4x3-scaled", "out.ifc", "");
     run(&mut s, "export", json!({"format": "ifc4x3", "path": path}));
-    let text = crate::bimc::read_to_string(&path).unwrap();
+    let text = crate::tracer::read_to_string(&path).unwrap();
     let line = text.lines().find(|l| l.contains("IFCMAPCONVERSIONSCALED(")).unwrap_or_else(|| panic!("no scaled conversion:\n{text}"));
     assert!(!text.contains("IFCMAPCONVERSION("), "one conversion only");
     assert!(line.ends_with(",0.001,0.9996,0.9996,1.);"), "{line}");

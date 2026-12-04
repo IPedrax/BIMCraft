@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use egui::{Align, Context, Id as UiId, Layout, RichText, TextEdit};
 use serde_json::json;
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::t;
 use crate::popup::Modal;
 use crate::style::pal;
@@ -15,18 +15,18 @@ use crate::style::pal;
 const POSITIONS: [(&str, &str, &str); 3] = [
     (
         "manual",
-        bimcraft_i18n::msg!("Auto - Origin to Origin"),
-        bimcraft_i18n::msg!("Its internal origin on this project's: where it was modelled, as it was modelled"),
+        tracer_i18n::msg!("Auto - Origin to Origin"),
+        tracer_i18n::msg!("Its internal origin on this project's: where it was modelled, as it was modelled"),
     ),
     (
         "base",
-        bimcraft_i18n::msg!("Auto - Project Base Point to Project Base Point"),
-        bimcraft_i18n::msg!("Its Project Base Point on this project's, turned as the two base points are"),
+        tracer_i18n::msg!("Auto - Project Base Point to Project Base Point"),
+        tracer_i18n::msg!("Its Project Base Point on this project's, turned as the two base points are"),
     ),
     (
         "shared",
-        bimcraft_i18n::msg!("Auto - By Shared Coordinates"),
-        bimcraft_i18n::msg!("Where its shared coordinates put it in the world: the two projects agree on the site"),
+        tracer_i18n::msg!("Auto - By Shared Coordinates"),
+        tracer_i18n::msg!("Where its shared coordinates put it in the world: the two projects agree on the site"),
     ),
 ];
 
@@ -47,15 +47,15 @@ impl LinkBox {
 
 /// What Link Model offers: a project of any of its names, or an IFC file.
 pub(crate) fn link_extensions() -> Vec<&'static str> {
-    let mut extensions = bimcraft_core::files::PROJECTS.to_vec();
+    let mut extensions = tracer_core::files::PROJECTS.to_vec();
     extensions.push("ifc");
     extensions
 }
 
-impl BimApp {
+impl TracerApp {
     /// Link Model (LK): the file the user picks, then its box.
     pub(crate) fn link_model_dialog(&mut self, ctx: &Context) {
-        let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft project or IFC"), &link_extensions());
+        let dialog = rfd::AsyncFileDialog::new().add_filter(t("Tracer BIM project or IFC"), &link_extensions());
         self.ask_file(ctx, dialog, false, |app, path| {
             app.link_box = Some(LinkBox { path, by: "manual", location: String::new(), error: None })
         });

@@ -4,8 +4,8 @@
 use super::family_views::{editor, view};
 use super::preview_visibility::Pictures;
 use super::*;
-use bimcraft_core::family::views::{Part, Which};
 use egui::Color32;
+use tracer_core::family::views::{Part, Which};
 
 /// A cabinet: a plinth 600 by 400, 300 high, and a top 600 by 400 from 700 to 800; a void through the top; a reference plane
 /// of its own, Edge, upright at x = -450; and a reference line on Ref. Level in front of it.
@@ -22,7 +22,7 @@ fn box_file(dir: &std::path::Path) -> std::path::PathBuf {
 
 /// The cabinet open in its document in {3D} (in `h`), the box loaded into it and placed at (-150, -100) on Ref. Level, 300
 /// above it (by Offset): on the plinth, under the top.
-fn nest_box(h: &mut Harness<BimApp>, dir: &std::path::Path) {
+fn nest_box(h: &mut Harness<TracerApp>, dir: &std::path::Path) {
     let doc = h.state().active_doc().expect("a family document");
     h.state_mut().nest_family_file(doc, &box_file(dir));
     h.run();
@@ -33,7 +33,7 @@ fn nest_box(h: &mut Harness<BimApp>, dir: &std::path::Path) {
     click_at(h, at);
     h.run();
     if let Some(ed) = h.state_mut().active_family_mut() {
-        ed.nested_instances[0].offset = bimcraft_core::family::Expr::Number(300.0);
+        ed.nested_instances[0].offset = tracer_core::family::Expr::Number(300.0);
     }
     key(h, Key::Escape);
     view(h, None);
@@ -41,7 +41,7 @@ fn nest_box(h: &mut Harness<BimApp>, dir: &std::path::Path) {
 }
 
 /// [`nest_box`] in a window that draws.
-fn cabinet(dir: &std::path::Path) -> Harness<'static, BimApp> {
+fn cabinet(dir: &std::path::Path) -> Harness<'static, TracerApp> {
     let mut h = app(CABINET);
     h.set_size(vec2(1600., 1000.));
     h.state_mut().edit_family("Cabinet");
@@ -51,25 +51,25 @@ fn cabinet(dir: &std::path::Path) -> Harness<'static, BimApp> {
 }
 
 /// [`nest_box`] in a window that keeps its pictures.
-fn cabinet_kept(dir: &std::path::Path) -> (Harness<'static, BimApp>, Pictures) {
+fn cabinet_kept(dir: &std::path::Path) -> (Harness<'static, TracerApp>, Pictures) {
     let (mut h, pictures) = super::family_views::open(CABINET, "Cabinet");
     nest_box(&mut h, dir);
     (h, pictures)
 }
 
-fn ed_mut<'a>(h: &'a mut Harness<'_, BimApp>) -> &'a mut crate::editor::FamilyEditor {
+fn ed_mut<'a>(h: &'a mut Harness<'_, TracerApp>) -> &'a mut crate::editor::FamilyEditor {
     h.state_mut().active_family_mut().expect("a family open")
 }
 
 /// The last picture kept of the texture named `name` (`family-preview`, `view3d`).
-fn kept(h: &Harness<BimApp>, pictures: &Pictures, name: &str) -> egui::ColorImage {
+fn kept(h: &Harness<TracerApp>, pictures: &Pictures, name: &str) -> egui::ColorImage {
     let named = |id: &egui::TextureId| h.ctx.tex_manager().read().meta(*id).is_some_and(|m| m.name == name);
     let kept = pictures.0.lock().unwrap();
     kept.iter().rev().find(|(id, _)| named(id)).map(|(_, p)| p.clone()).expect("a picture drawn")
 }
 
 /// {3D}'s colour at family point `p`, and where it is on screen.
-fn in_3d(h: &Harness<BimApp>, pictures: &Pictures, p: [f64; 3]) -> (Color32, egui::Pos2) {
+fn in_3d(h: &Harness<TracerApp>, pictures: &Pictures, p: [f64; 3]) -> (Color32, egui::Pos2) {
     let img = kept(h, pictures, "family-preview");
     let preview = editor(h).drawn_3d().expect("drawn");
     let (x, y, _) = preview.cam.project(p);
@@ -90,7 +90,7 @@ const NESTED: [f64; 3] = [0.0, -100.0, 500.0];
 fn a_form_and_a_nested_instance_selected_are_drawn_in_the_selection_s_colour_in_3d_and_nothing_else_is() {
     let dir = tempfile::tempdir().unwrap();
     let (mut h, pictures) = cabinet_kept(dir.path());
-    let colour = |h: &Harness<BimApp>, p| in_3d(h, &pictures, p).0;
+    let colour = |h: &Harness<TracerApp>, p| in_3d(h, &pictures, p).0;
     let (top, plinth, nested) = (colour(&h, TOP), colour(&h, PLINTH), colour(&h, NESTED));
     ed_mut(&mut h).select_form(1);
     h.run();
@@ -134,7 +134,7 @@ fn the_pointer_over_a_form_or_a_nested_instance_lights_it_and_a_click_selects_it
     let cam = ed.drawn_3d().unwrap().cam;
     let f = ed.draft_family().unwrap();
     let (x, y, _) = cam.project(NESTED);
-    assert_eq!(bimcraft_core::family::views::part_at_3d(&f, &ed.values(), &cam, (x, y)), Some(Part::Nested(0)));
+    assert_eq!(tracer_core::family::views::part_at_3d(&f, &ed.values(), &cam, (x, y)), Some(Part::Nested(0)));
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn a_reference_plane_or_line_selected_in_a_plan_is_drawn_in_3d_in_the_selection_
 }
 
 /// The project's 3D picture's colour where model point `p` is.
-fn in_project(h: &Harness<BimApp>, pictures: &Pictures, p: [f64; 3]) -> Color32 {
+fn in_project(h: &Harness<TracerApp>, pictures: &Pictures, p: [f64; 3]) -> Color32 {
     let img = kept(h, pictures, "view3d");
     let cam = h.state().orbit.camera.expect("the 3D view shown");
     let (x, y, _) = cam.project(p);
@@ -165,7 +165,7 @@ fn in_project(h: &Harness<BimApp>, pictures: &Pictures, p: [f64; 3]) -> Color32 
 }
 
 /// The project of `script` in its 3D view, its pictures kept.
-fn project(script: &str) -> (Harness<'static, BimApp>, Pictures) {
+fn project(script: &str) -> (Harness<'static, TracerApp>, Pictures) {
     let mut s = Session::new();
     s.script(script).unwrap();
     let pictures = Pictures::default();
@@ -173,7 +173,7 @@ fn project(script: &str) -> (Harness<'static, BimApp>, Pictures) {
         .with_size([1600.0, 1000.0])
         .with_max_steps(32)
         .renderer(pictures.clone())
-        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s));
+        .build_ui_state(|ui, app: &mut TracerApp| app.show(ui), TracerApp::new(s));
     h.run();
     press(&mut h, "Default 3D View");
     h.run();
@@ -203,19 +203,19 @@ fn the_project_s_work_plane_is_drawn_into_its_3d_picture_where_it_is_seen_and_no
     assert_ne!(in_project(&h, &pictures, middle), floor, "on the floor it lies on");
 }
 
-/// The project's 3D view and the family's {3D}, saved where `BIMCRAFT_P1_DUMP` says (only then); with `BIMCRAFT_P1_CROPS`
+/// The project's 3D view and the family's {3D}, saved where `TRACER_P1_DUMP` says (only then); with `TRACER_P1_CROPS`
 /// (x, y, w, h; ';' between), those parts of each three times as big.
 #[test]
 fn p1_pictures() {
-    let Ok(folder) = std::env::var("BIMCRAFT_P1_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_P1_DUMP") else { return };
     let folder = std::path::Path::new(&folder);
     std::fs::create_dir_all(folder).unwrap();
-    let crops: Vec<[u32; 4]> = std::env::var("BIMCRAFT_P1_CROPS")
+    let crops: Vec<[u32; 4]> = std::env::var("TRACER_P1_CROPS")
         .unwrap_or_default()
         .split(';')
         .filter_map(|c| c.split(',').map(|v| v.trim().parse().ok()).collect::<Option<Vec<u32>>>()?.try_into().ok())
         .collect();
-    let save = |h: &mut Harness<BimApp>, name: &str| {
+    let save = |h: &mut Harness<TracerApp>, name: &str| {
         h.run();
         let img = h.render().unwrap();
         img.save(folder.join(format!("p1-{name}.png"))).unwrap();
@@ -225,7 +225,7 @@ fn p1_pictures() {
             big.save(folder.join(format!("crop-{name}-{k}.png"))).unwrap();
         }
     };
-    let dark = |h: &mut Harness<BimApp>| {
+    let dark = |h: &mut Harness<TracerApp>| {
         h.ctx.set_theme(egui::ThemePreference::Dark);
         h.run();
         h.run();
@@ -280,7 +280,7 @@ fn p1_pictures() {
 
 /// The project's 3D view of the box turned to look from the north-east, low: the work plane's patch, by the south-west corner,
 /// lies behind the walls.
-pub(super) fn patch_behind(h: &mut Harness<BimApp>) -> egui::Pos2 {
+pub(super) fn patch_behind(h: &mut Harness<TracerApp>) -> egui::Pos2 {
     press(h, "Default 3D View");
     let patch = h.state().work_plane_patch().expect("drawn in the 3D view");
     click_at(h, patch);
@@ -311,9 +311,9 @@ fn a_door_s_form_selected_in_3d_is_tinted_where_it_stands_in_the_wall_and_nothin
         .with_size([1600.0, 1200.0])
         .with_max_steps(32)
         .renderer(pictures.clone())
-        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(Session::new()));
+        .build_ui_state(|ui, app: &mut TracerApp| app.show(ui), TracerApp::new(Session::new()));
     h.run();
-    h.state_mut().new_family(bimcraft_core::family::Category::Door);
+    h.state_mut().new_family(tracer_core::family::Category::Door);
     h.run();
     let before = kept(&h, &pictures, "family-preview");
     ed_mut(&mut h).select_form(1);

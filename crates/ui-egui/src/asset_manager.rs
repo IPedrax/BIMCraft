@@ -1,14 +1,14 @@
 //! Manage > Asset Manager: what the project draws with, a tab for each kind (materials, fill types, fill patterns, line
-//! patterns, line styles and pictures), each asset with where it's used, and Import… and Export… of a `.bima` file. What it
+//! patterns, line styles and pictures), each asset with where it's used, and Import… and Export… of a `.tracera` file. What it
 //! lists is the core's `assets`; its buttons run `import_assets` and `export_assets`.
 
 use std::collections::BTreeSet;
 
-use bimcraft_i18n::msg;
 use egui::{Align, Button, Color32, Context, Id as UiId, Layout, RichText, ScrollArea, Sense, vec2};
 use serde_json::{Value, json};
+use tracer_i18n::msg;
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
@@ -86,7 +86,7 @@ pub(crate) fn use_label(u: &Value) -> String {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     pub(crate) fn open_asset_manager(&mut self) {
         let mut d = AssetManager { tab: 0, listed: Value::Null, picked: None, checked: BTreeSet::new(), existing: 0, error: None };
         self.relist_assets(&mut d);
@@ -97,7 +97,7 @@ impl BimApp {
         d.listed = self.exec("assets", &json!({})).unwrap_or_default();
     }
 
-    /// The assets `chosen` chooses (none, all of them) written to the .bima at `path`: whether it was.
+    /// The assets `chosen` chooses (none, all of them) written to the .tracera at `path`: whether it was.
     pub(crate) fn export_assets_to(&mut self, path: &std::path::Path, chosen: Value) -> bool {
         let mut p = chosen;
         p["path"] = json!(path.to_string_lossy());
@@ -107,7 +107,7 @@ impl BimApp {
         true
     }
 
-    /// The assets of the .bima at `path` brought in, a name the project has as `existing` says: whether they were.
+    /// The assets of the .tracera at `path` brought in, a name the project has as `existing` says: whether they were.
     pub(crate) fn import_assets_from(&mut self, path: &std::path::Path, existing: &str) -> bool {
         let Some(v) = self.run("import_assets", json!({"path": path.to_string_lossy(), "existing": existing})) else { return false };
         let count = |k: &str| v[k].as_array().map_or(0, Vec::len);
@@ -118,7 +118,7 @@ impl BimApp {
         );
         if count("left_out") > 0 {
             text += " ";
-            text += &tf("{} left out: this BIMCraft can't read them.", &[&count("left_out").to_string()]);
+            text += &tf("{} left out: this Tracer BIM can't read them.", &[&count("left_out").to_string()]);
         }
         self.status = crate::Status { text, error: false };
         if let Some(mut d) = self.asset_manager.take() {
@@ -283,7 +283,7 @@ impl BimApp {
         }
         if import {
             let existing = EXISTING[d.existing].0;
-            let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft assets"), &[bimcraft_core::files::ASSETS]);
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Tracer BIM assets"), &[tracer_core::files::ASSETS]);
             self.ask_file(ctx, dialog, false, move |app, path| {
                 app.import_assets_from(&path, existing);
             });
@@ -291,8 +291,8 @@ impl BimApp {
         if export_some || export_all {
             let chosen = if export_all { json!({}) } else { d.chosen() };
             let dialog = rfd::AsyncFileDialog::new()
-                .add_filter(t("BIMCraft assets"), &[bimcraft_core::files::ASSETS])
-                .set_file_name(format!("{}.{}", self.session.model.name, bimcraft_core::files::ASSETS));
+                .add_filter(t("Tracer BIM assets"), &[tracer_core::files::ASSETS])
+                .set_file_name(format!("{}.{}", self.session.model.name, tracer_core::files::ASSETS));
             self.ask_file(ctx, dialog, true, move |app, path| {
                 app.export_assets_to(&path, chosen);
             });
@@ -304,7 +304,7 @@ impl BimApp {
 }
 
 /// A small square of what asset `name` of `kind` looks like: a material's colour, a line style's.
-fn swatch(ui: &mut egui::Ui, m: &bimcraft_core::model::Model, kind: &str, name: &str) {
+fn swatch(ui: &mut egui::Ui, m: &tracer_core::model::Model, kind: &str, name: &str) {
     let colour = match kind {
         "materials" => m.materials.get(name).map(|x| x.color),
         "line_styles" => m.line_styles.get(name).map(|x| x.color),

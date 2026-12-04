@@ -64,13 +64,13 @@ list, dragged), the last winning rule by rule.
 **A change goes into the amendment edited.** With `amend` (in the dialog, the amendment marked "changes go here", the last
 one by default), `building_code`'s `rules` and `reset` change that amendment, not the project's own changes:
 - one of the project's own amendments is changed in place;
-- one of BIMCraft's becomes the project's copy under its name (`Codes::library_of` is what it was taken from); each number
+- one of Tracer BIM's becomes the project's copy under its name (`Codes::library_of` is what it was taken from); each number
   changed says so in its source, and a reset of the whole copy takes it away, so the library's is there again;
 - a rule set to null leaves the amendment, so the layers under it give it again (the dialog's Take Out).
 
 `create` makes an empty amendment of the project's own over the base (or `over`), which `amendments` then chooses.
 
-**A section none of the layers has comes from BIMCraft's library**: the first code of its discipline that holds it, the
+**A section none of the layers has comes from Tracer BIM's library**: the first code of its discipline that holds it, the
 default first (`codes::library`). So a command works whatever the project chose. Its `from` says so (`library`). A
 project's changes still apply over it. A section only amendments hold, that is not whole without the rules they leave out
 (an amendment of the project's own that changes one door width), is the library's under what they change; one an amendment

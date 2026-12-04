@@ -6,7 +6,7 @@ use crate::view3d::{P3, add, cross, dot, mul, sub};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-/// BIMCraft's native geometry is polygonal. Face references address triangles, not analytic B-rep surfaces.
+/// Tracer BIM's native geometry is polygonal. Face references address triangles, not analytic B-rep surfaces.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Mesh {
     pub vertices: Vec<P3>,

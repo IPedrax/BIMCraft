@@ -46,7 +46,7 @@ struct Pieces {
 pub fn pack(json: &str, level: u32) -> Result<Vec<u8>, String> {
     let data = json.as_bytes();
     if data.len() as u64 >= u64::from(u32::MAX) {
-        return Err(format!("a project's JSON of {} bytes is past what a zip of this BIMCraft holds (4 GiB)", data.len()));
+        return Err(format!("a project's JSON of {} bytes is past what a zip of this Tracer BIM holds (4 GiB)", data.len()));
     }
     let chunks: Vec<&[u8]> = if data.is_empty() { vec![data] } else { data.chunks(PIECE).collect() };
     let last = chunks.len() - 1;
@@ -110,7 +110,7 @@ pub fn unpack(bytes: Vec<u8>, most: u64) -> Result<String, String> {
     }
     let entries = entries(&bytes)?;
     let Some(entry) = entries.iter().find(|e| e.name == ENTRY) else {
-        return Err(format!("it is a zip without a `{ENTRY}`: not a BIMCraft project"));
+        return Err(format!("it is a zip without a `{ENTRY}`: not a Tracer BIM project"));
     };
     if entry.size > most {
         return Err(format!("its project inflates to {} bytes, past the {most} it may take here", entry.size));
@@ -128,7 +128,7 @@ pub fn unpack(bytes: Vec<u8>, most: u64) -> Result<String, String> {
                 None => inflate(data, entry.size.min(most))?,
             }
         }
-        m => return Err(format!("its project is compressed in a way this BIMCraft doesn't read (zip method {m})")),
+        m => return Err(format!("its project is compressed in a way this Tracer BIM doesn't read (zip method {m})")),
     };
     if raw.len() as u64 != entry.size {
         return Err(format!("its project inflates to {} bytes where the zip says {}: the file is damaged", raw.len(), entry.size));
@@ -208,10 +208,10 @@ fn inflate_pieces(data: &[u8], p: &Pieces) -> Result<Vec<u8>, String> {
 }
 
 /// Files in one zip, each `(name, bytes, deflate)`: deflated where asked (a PNG is deflated already, and stored as it is). What
-/// a `.bima` holds (`bima.rs`).
+/// a `.tracera` holds (`bima.rs`).
 pub fn zip_files(files: &[(&str, &[u8], bool)]) -> Result<Vec<u8>, String> {
     if files.len() > MAX_ENTRIES {
-        return Err(format!("a zip of this BIMCraft holds up to {MAX_ENTRIES} files, not {}", files.len()));
+        return Err(format!("a zip of this Tracer BIM holds up to {MAX_ENTRIES} files, not {}", files.len()));
     }
     let mut zip = Zip::default();
     for (name, data, deflated) in files {
@@ -241,7 +241,7 @@ pub fn unzip_files(bytes: &[u8], most: u64) -> Result<Vec<(String, Vec<u8>)>, St
         let raw = match e.method {
             0 => data.to_vec(),
             8 => inflate(data, e.size)?,
-            m => return Err(format!("`{}` is compressed in a way this BIMCraft doesn't read (zip method {m})", e.name)),
+            m => return Err(format!("`{}` is compressed in a way this Tracer BIM doesn't read (zip method {m})", e.name)),
         };
         let mut crc = Crc::new();
         crc.update(&raw);
@@ -327,7 +327,7 @@ struct Zip {
 impl Zip {
     /// An entry `name` of `data`, stored as `method` (0 stored, 8 deflated) with the checksum and size of what it holds.
     fn add(&mut self, name: &str, method: u16, data: &[u8], crc: u32, size: u64) -> Result<(), String> {
-        let too_big = || "a project file of 4 GiB or more is past what this BIMCraft writes".to_string();
+        let too_big = || "a project file of 4 GiB or more is past what this Tracer BIM writes".to_string();
         let offset = u32::try_from(self.out.len()).map_err(|_| too_big())?;
         let packed = u32::try_from(data.len()).map_err(|_| too_big())?;
         let size = u32::try_from(size).map_err(|_| too_big())?;
@@ -362,7 +362,7 @@ impl Zip {
     }
 
     fn finish(mut self) -> Result<Vec<u8>, String> {
-        let at = u32::try_from(self.out.len()).map_err(|_| "a project file of 4 GiB or more is past what this BIMCraft writes")?;
+        let at = u32::try_from(self.out.len()).map_err(|_| "a project file of 4 GiB or more is past what this Tracer BIM writes")?;
         let len = self.central.len() as u32;
         self.out.append(&mut self.central);
         self.out.extend(0x0605_4b50u32.to_le_bytes());

@@ -1,4 +1,4 @@
-//! The building codes BIMCraft ships: `data/codes/<discipline>/<code>.json`, one file a code, and the region presets of
+//! The building codes Tracer BIM ships: `data/codes/<discipline>/<code>.json`, one file a code, and the region presets of
 //! `data/codes/presets.json`. A new country is a new file here and a line below; a test fails on a file of the folder
 //! that isn't listed.
 

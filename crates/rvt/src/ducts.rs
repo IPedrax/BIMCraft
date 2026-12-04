@@ -12,7 +12,7 @@
 
 use std::collections::BTreeSet;
 
-use bimcraft_core::model::{Element, Justify, Run, RunType};
+use tracer_core::model::{Element, Justify, Run, RunType};
 
 use crate::curves::first_line;
 use crate::data::newest;
@@ -25,7 +25,7 @@ pub(crate) const OST_DUCTS: i64 = -2_008_000;
 /// `OST_CableTray`.
 pub(crate) const OST_CABLE_TRAYS: i64 = -2_008_130;
 
-/// Revit's category, BIMCraft's run category and what one is called in the notes.
+/// Revit's category, Tracer BIM's run category and what one is called in the notes.
 const KINDS: [(i64, &str, &str); 2] = [(OST_DUCTS, "duct", "duct"), (OST_CABLE_TRAYS, "cabletray", "cable tray")];
 
 pub(crate) fn wanted(f: &Facts, out: &mut BTreeSet<u32>) {

@@ -1,8 +1,8 @@
 //! Drawing lettering exercised through the same commands as CLI and MCP callers.
 #[cfg(test)]
 mod tests {
-    use bimcraft_core::engine::Session;
     use serde_json::{Value, json};
+    use tracer_core::engine::Session;
 
     fn grid(label: &str) -> Session {
         let mut session = Session::new();
@@ -46,7 +46,7 @@ mod tests {
                 assert!(&pixels != previous, "engineering marks must remain distinguishable");
             }
             let dir = tempfile::tempdir().unwrap();
-            let path = dir.path().join("marks.bimcraft");
+            let path = dir.path().join("marks.tracer-old");
             session.execute("save", &json!({"path": path})).unwrap();
             let mut reopened = Session::new();
             reopened.execute("open", &json!({"path": path})).unwrap();
@@ -65,7 +65,7 @@ mod tests {
         let inline = session.execute("render", &json!({"view": "Level 1", "width": 640, "height": 480})).unwrap();
         assert!(inline["pngBase64"].as_str().is_some_and(|s| !s.is_empty()));
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("drawing.bimcraft");
+        let path = dir.path().join("drawing.tracer-old");
         session.execute("save", &json!({"path": path})).unwrap();
         let mut reopened = Session::new();
         reopened.execute("open", &json!({"path": path})).unwrap();
@@ -98,7 +98,7 @@ mod tests {
 
     #[test]
     fn non_latin_note_fallback_does_not_get_a_drawing_lettering_warning() {
-        for font in ["IBM Plex Sans", "BIMCraft Lettering"] {
+        for font in ["IBM Plex Sans", "Tracer BIM Lettering"] {
             let mut session = Session::new();
             session.execute("text_type", &json!({"name": "Note", "font": font})).unwrap();
             let note = session.execute("text", &json!({"text": "ωΣ", "at": [0, 0], "type": "Note"})).unwrap();
@@ -160,7 +160,7 @@ mod tests {
         let (before, reply) = picture(&mut session);
         assert!(reply.get("notes").is_none(), "{reply}");
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("ukrainian.bimcraft");
+        let path = dir.path().join("ukrainian.tracer-old");
         session.execute("save", &json!({"path": path})).unwrap();
         let mut reopened = Session::new();
         reopened.execute("open", &json!({"path": path})).unwrap();
@@ -173,7 +173,7 @@ mod tests {
     fn a_ukrainian_grid_head_is_lettered_in_our_own_lettering() {
         let axis = |name: &str| {
             let mut session = Session::new();
-            session.execute("grid_type", &json!({"name": "Lettering", "font": "BIMCraft Lettering"})).unwrap();
+            session.execute("grid_type", &json!({"name": "Lettering", "font": "Tracer BIM Lettering"})).unwrap();
             session.execute("grid", &json!({"start": [0, 0], "end": [0, 5000], "type": "Lettering", "name": name})).unwrap();
             session
         };

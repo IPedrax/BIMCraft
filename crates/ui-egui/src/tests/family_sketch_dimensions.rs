@@ -4,10 +4,10 @@
 //! them; a line deleted takes its dimensions with it; the draft's dimensions of the form show and are edited while it is.
 use super::family_views::{click_family, editor, open, view};
 use super::*;
-use bimcraft_core::family::views::Which;
-use bimcraft_core::family::{DimKind, DimRef, Expr, FamilyDimension};
-use bimcraft_core::ids::Guid;
 use std::collections::BTreeMap;
+use tracer_core::family::views::Which;
+use tracer_core::family::{DimKind, DimRef, Expr, FamilyDimension};
+use tracer_core::ids::Guid;
 
 const LEFT: &str = "11111111-1111-4111-8111-000000000001";
 const RIGHT: &str = "11111111-1111-4111-8111-000000000002";
@@ -38,16 +38,16 @@ fn g(s: &str) -> Guid {
     serde_json::from_value(json!(s)).unwrap()
 }
 
-fn ed_mut<'a>(h: &'a mut Harness<'_, BimApp>) -> &'a mut crate::editor::FamilyEditor {
+fn ed_mut<'a>(h: &'a mut Harness<'_, TracerApp>) -> &'a mut crate::editor::FamilyEditor {
     h.state_mut().active_family_mut().unwrap()
 }
 
-fn status(h: &Harness<BimApp>) -> String {
+fn status(h: &Harness<TracerApp>) -> String {
     h.state().status.text.clone()
 }
 
 /// Form `i` sketched again in plan (Edit Extrusion), its history and Unsaved mark as they were.
-fn sketching(dims: &str, i: usize) -> Harness<'static, BimApp> {
+fn sketching(dims: &str, i: usize) -> Harness<'static, TracerApp> {
     let (mut h, _) = open(&family(dims), "Box");
     view(&mut h, Some(Which::Plan));
     ed_mut(&mut h).edit_form_sketch(i).unwrap();
@@ -57,19 +57,19 @@ fn sketching(dims: &str, i: usize) -> Harness<'static, BimApp> {
 }
 
 /// Where line `line` of the sketch is: its start and end.
-fn line(h: &Harness<BimApp>, line: &str) -> (P2, P2) {
+fn line(h: &Harness<TracerApp>, line: &str) -> (P2, P2) {
     let l = editor(h).sketch.as_ref().unwrap().sketch.lines.iter().find(|l| l.guid == g(line)).expect("the line").clone();
     (l.start(), l.end())
 }
 
 /// The dimensions made while sketching.
-fn made(h: &Harness<BimApp>) -> Vec<FamilyDimension> {
+fn made(h: &Harness<TracerApp>) -> Vec<FamilyDimension> {
     editor(h).sketch.as_ref().unwrap().dims.clone()
 }
 
 /// The slab's west and east lines dimensioned with Aligned Dimension (DI), the dimension placed below the slab; the tool
 /// put down.
-fn dimension_west_to_east(h: &mut Harness<BimApp>) -> FamilyDimension {
+fn dimension_west_to_east(h: &mut Harness<TracerApp>) -> FamilyDimension {
     press(h, "Aligned Dimension");
     assert!(editor(h).views.dimensioning.is_some(), "Aligned Dimension, while sketching");
     click_family(h, [-300.0, 100.0, 0.0]);
@@ -81,7 +81,7 @@ fn dimension_west_to_east(h: &mut Harness<BimApp>) -> FamilyDimension {
 }
 
 /// Segment 0's padlock of the aligned dimension whose line runs level through `y`, its middle at `x`, clicked.
-fn click_padlock(h: &mut Harness<BimApp>, x: f64, y: f64) {
+fn click_padlock(h: &mut Harness<TracerApp>, x: f64, y: f64) {
     let at = editor(h).views.screen_of([x, y, 0.0]).unwrap() + vec2(0.0, 16.0);
     click_at(h, at);
 }
@@ -244,7 +244,7 @@ fn a_label_made_by_create_parameter_while_sketching_goes_with_cancel() {
 fn a_sketch_line_deleted_takes_its_dimensions_with_it() {
     let mut h = sketching(&span(), 0);
     let mine = dimension_west_to_east(&mut h);
-    let names_west = |h: &Harness<BimApp>| {
+    let names_west = |h: &Harness<TracerApp>| {
         editor(h).sketch_dimensions().iter().any(|d| d.refs.iter().any(|r| matches!(r, DimRef::Sketch(_, l) if *l == g(WEST))))
     };
     assert!(names_west(&h));
@@ -279,7 +279,7 @@ fn radial_dimension_on_a_sketch_circle_and_its_label_drives_the_radius() {
     ed_mut(&mut h).set_label(r.guid, Some("R".into())).unwrap();
     let ring = editor(&h).sketch.as_ref().unwrap().sketch.lines.iter().find(|l| l.guid == g(RING)).unwrap().clone();
     match ring.curve {
-        bimcraft_core::curves::Curve::Circle { radius, .. } => assert!((radius - 120.0).abs() < 1e-6, "Large's R: {radius}"),
+        tracer_core::curves::Curve::Circle { radius, .. } => assert!((radius - 120.0).abs() < 1e-6, "Large's R: {radius}"),
         c => panic!("a circle: {c:?}"),
     }
     press(&mut h, "Finish Edit Mode");
@@ -391,7 +391,7 @@ fn sweep_family() -> String {
 }
 
 /// A sweep's profile, shown in an elevation that sees it flat, dimensioned and labelled while sketching.
-fn sweep_profile_dimensioned(h: &mut Harness<BimApp>) -> FamilyDimension {
+fn sweep_profile_dimensioned(h: &mut Harness<TracerApp>) -> FamilyDimension {
     ed_mut(h).edit_form_sketch(0).unwrap();
     h.run();
     ed_mut(h).show_part(crate::editor::sketch::Part::Profile).unwrap();
@@ -426,10 +426,10 @@ fn a_sweeps_profile_is_dimensioned_and_labelled_while_sketched() {
 }
 
 /// A sketch in plan with an aligned dimension between two of its lines, labelled and locked, selected; and a disc's sketch
-/// with a radial dimension. Saved where `BIMCRAFT_SKETCH_DIMENSIONS_DUMP` says (only then).
+/// with a radial dimension. Saved where `TRACER_SKETCH_DIMENSIONS_DUMP` says (only then).
 #[test]
 fn family_sketch_dimensions_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_SKETCH_DIMENSIONS_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_SKETCH_DIMENSIONS_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     let mut h = app(&family(""));
     h.set_size(vec2(1600.0, 1000.0));
@@ -521,7 +521,7 @@ fn a_label_set_while_sketching_keeps_the_lines_formulas_as_one_set_after_finish(
     view(&mut h2, Some(Which::Plan));
     ed_mut(&mut h2).set_label(g(BOX_SPAN), Some("Depth".into())).unwrap();
     let outside = editor(&h2).draft_family().unwrap().forms[0].sketch.clone();
-    let strip = |ls: &[bimcraft_core::family::sketch::FormLine]| ls.iter().map(|l| l.curve.clone()).collect::<Vec<_>>();
+    let strip = |ls: &[tracer_core::family::sketch::FormLine]| ls.iter().map(|l| l.curve.clone()).collect::<Vec<_>>();
     assert_eq!(strip(&in_sketch), strip(&outside));
 }
 

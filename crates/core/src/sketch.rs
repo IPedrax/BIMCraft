@@ -1840,7 +1840,7 @@ mod command_tests {
             fl.boundary = BOW.iter().map(|p| crate::geom::P2(f64::from(p[0]), f64::from(p[1]))).collect();
         }
         assert_eq!(s.model.check(), Ok(()));
-        let path = std::env::temp_dir().join(format!("bimcraft-bow-{}.bimcraft", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tracer-bow-{}.tracer-old", std::process::id()));
         std::fs::write(&path, s.model.to_json().unwrap()).unwrap();
         let mut t = Session::new();
         let opened = t.execute("open", &json!({"path": path.to_string_lossy()}));

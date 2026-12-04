@@ -1,7 +1,7 @@
-//! What a project file holds that this BIMCraft doesn't know, found so that it can be left out.
+//! What a project file holds that this Tracer BIM doesn't know, found so that it can be left out.
 //!
 //! The model's types refuse fields they don't know (`deny_unknown_fields`), which is what catches a misspelled key in a
-//! command's params. A file is read more kindly: a field a newer BIMCraft added (without changing the file's format) is
+//! command's params. A file is read more kindly: a field a newer Tracer BIM added (without changing the file's format) is
 //! left out and named, and the rest of the project opens. [`unknown`] walks a JSON value as `T` would read it, and lists
 //! every key a struct on the way doesn't have; the caller takes those out and reads the value as strictly as ever.
 //! It sees into a struct wherever serde asks for one by its fields: not inside an internally tagged or untagged enum,
@@ -23,7 +23,7 @@ pub fn unknown<'de, T: de::Deserialize<'de>>(v: &Value) -> Vec<String> {
 }
 
 /// The keys of an element's JSON (its `category`, and `guid`, taken out) that its kind doesn't have; none for a category
-/// this BIMCraft doesn't know, which the strict reading refuses.
+/// this Tracer BIM doesn't know, which the strict reading refuses.
 pub fn element(category: &str, v: &Value) -> Vec<String> {
     use crate::model::*;
     macro_rules! kinds {

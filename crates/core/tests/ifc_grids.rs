@@ -4,8 +4,8 @@
 mod tests {
     use serde_json::{Value, json};
 
-    use bimcraft_core::engine::Session;
-    use bimcraft_core::step::{self, V};
+    use tracer_core::engine::Session;
+    use tracer_core::step::{self, V};
 
     fn run(s: &mut Session, command: &str, params: Value) -> Value {
         s.execute(command, &params).unwrap_or_else(|e| panic!("{command}: {e}"))
@@ -20,7 +20,7 @@ mod tests {
             .collect()
     }
 
-    /// Inspect the exported entity graph independently of BIMCraft's importer.
+    /// Inspect the exported entity graph independently of Tracer BIM's importer.
     fn axis_line(file: &step::File, axis: &V) -> Value {
         let V::Ref(axis) = axis else { panic!("axis reference required") };
         let axis = &file.entities[axis];
@@ -94,7 +94,7 @@ ENDSEC;END-ISO-10303-21;";
 
     #[test]
     fn ifc_grids_import_a_shared_axis_once_and_keep_reversed_sense_and_placement() {
-        let imported = bimcraft_core::import::ifc(SHARED_AXIS_GRID.as_bytes(), "Shared axis").unwrap();
+        let imported = tracer_core::import::ifc(SHARED_AXIS_GRID.as_bytes(), "Shared axis").unwrap();
         let mut s = Session::new();
         s.model = imported.model.into();
         assert_eq!(grids(&mut s), vec![json!(["A", [104.0, 224.0], [108.0, 221.0]])]);
@@ -109,7 +109,7 @@ ENDSEC;END-ISO-10303-21;";
 #18=IFCGRID('0000000000000000000018',$,'Other',$,$,#3,$,(#11),(#11),$,.IRREGULAR.);
 ENDSEC;END-ISO-10303-21;",
         );
-        let imported = bimcraft_core::import::ifc(text.as_bytes(), "Distinct axes").unwrap();
+        let imported = tracer_core::import::ifc(text.as_bytes(), "Distinct axes").unwrap();
         let mut s = Session::new();
         s.model = imported.model.into();
         assert_eq!(
@@ -127,10 +127,10 @@ ENDSEC;END-ISO-10303-21;",
     fn ifc_grids_unrelated_annotations_do_not_become_grids_and_missing_axes_are_reported() {
         let text = SHARED_AXIS_GRID.replace(
             "#12=IFCGRID('0000000000000000000012',$,'Grid',$,$,#7,$,(#11),(#11),$,.IRREGULAR.);",
-            "#12=IFCANNOTATION('0000000000000000000012',$,'Broken',$,'BIMCraft_GridAxis',#7,$);
+            "#12=IFCANNOTATION('0000000000000000000012',$,'Broken',$,'Tracer BIM_GridAxis',#7,$);
 #16=IFCANNOTATION('0000000000000000000016',$,'Ordinary',$,'Other',#7,$);",
         );
-        let imported = bimcraft_core::import::ifc(text.as_bytes(), "Annotations").unwrap();
+        let imported = tracer_core::import::ifc(text.as_bytes(), "Annotations").unwrap();
         assert!(imported.skipped.iter().any(|s| s.contains("its grid annotation has no axis")), "{:?}", imported.skipped);
         let mut s = Session::new();
         s.model = imported.model.into();
@@ -178,7 +178,7 @@ ENDSEC;END-ISO-10303-21;",
         assert!(!f.entities.values().any(|e| e.name == "IFCGRID" || e.name == "IFCGRIDAXIS"), "no dummy or repeated axes");
         let annotation = f.entities.values().find(|e| e.name == "IFCANNOTATION").expect("a lone grid is exported as a curve annotation");
         assert_eq!(annotation.args[2], V::Str("Solo".into()));
-        assert_eq!(annotation.args[4], V::Str("BIMCraft_GridAxis".into()));
+        assert_eq!(annotation.args[4], V::Str("Tracer BIM_GridAxis".into()));
         let mut reopened = Session::new();
         run(&mut reopened, "open", json!({"path": path}));
         assert_eq!(grids(&mut reopened), vec![json!(["Solo", [100.0, 200.0], [3100.0, 4200.0]])]);
@@ -189,7 +189,7 @@ ENDSEC;END-ISO-10303-21;",
 
     #[test]
     fn ifc_grids_without_native_grids_write_no_grid_entities_or_annotations() {
-        let text = bimcraft_core::ifc::export(&Session::new().model);
+        let text = tracer_core::ifc::export(&Session::new().model);
         let f = step::parse(text.as_bytes()).unwrap();
         assert!(!f.entities.values().any(|e| matches!(e.name.as_str(), "IFCGRID" | "IFCGRIDAXIS" | "IFCANNOTATION")));
     }

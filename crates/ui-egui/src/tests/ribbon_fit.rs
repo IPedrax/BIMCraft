@@ -1,9 +1,9 @@
 //! The ribbon's panels fit the window: none folds or hands its tools over while the tab has room for them.
 use super::*;
-use bimcraft_core::family::Category;
+use tracer_core::family::Category;
 
 /// A new family's document in a window `width` wide, on its Create tab.
-fn family(width: f32) -> Harness<'static, BimApp> {
+fn family(width: f32) -> Harness<'static, TracerApp> {
     let mut h = app("");
     h.set_size(vec2(width, 900.0));
     h.state_mut().new_family(Category::Furniture);
@@ -12,7 +12,7 @@ fn family(width: f32) -> Harness<'static, BimApp> {
 }
 
 /// The family's extrusion selected: Modify | Extrusion.
-fn select_extrusion(h: &mut Harness<BimApp>) {
+fn select_extrusion(h: &mut Harness<TracerApp>) {
     h.get_by_label("1. Extrusion").scroll_to_me();
     h.run();
     press(h, "1. Extrusion");
@@ -32,14 +32,14 @@ fn a_family_at_1280_folds_no_panel_its_ribbon_has_room_for() {
 }
 
 /// Modify | Extrusion at 1280 and 1440, the family's Create tab and the project's Architecture tab at 1280, saved where
-/// `BIMCRAFT_RIBBON_DUMP` says (only then): the window and the ribbon three times as large.
+/// `TRACER_RIBBON_DUMP` says (only then): the window and the ribbon three times as large.
 #[test]
 #[ignore = "saves screenshots for looking at"]
 fn ribbon_fit_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_RIBBON_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_RIBBON_DUMP") else { return };
     let folder = std::path::PathBuf::from(folder);
     std::fs::create_dir_all(&folder).unwrap();
-    let save = |h: &mut Harness<BimApp>, name: &str| {
+    let save = |h: &mut Harness<TracerApp>, name: &str| {
         // The pointer off to the side, where it lights nothing.
         let size = h.ctx.content_rect().size();
         h.hover_at(pos2(size.x - 10.0, size.y - 10.0));

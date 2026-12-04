@@ -4,18 +4,18 @@
 
 use std::sync::{Arc, Weak};
 
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Id, Model};
-use bimcraft_core::render::{self, Drawing, Rgb, View};
 use egui::{
     CollapsingHeader, Color32, ColorImage, Context, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, WidgetInfo,
     WidgetType, pos2, vec2,
 };
+use tracer_core::geom::P2;
+use tracer_core::model::{Id, Model};
+use tracer_core::render::{self, Drawing, Rgb, View};
 
 use crate::canvas::{Place, color, paint};
 use crate::lang::t;
 use crate::style::{canvas_pal, pal};
-use crate::{BimApp, Sheet};
+use crate::{Sheet, TracerApp};
 
 /// The size the minimap is drawn at, px: shown as wide as the palette and no taller than a third of what is left of it, up to a
 /// quarter bigger.
@@ -50,7 +50,7 @@ impl Minimap {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// The id the active view's camera is kept by, when it is one the minimap maps: a plan, a ceiling plan, a section or an
     /// elevation.
     fn mapped(&self) -> Option<Id> {

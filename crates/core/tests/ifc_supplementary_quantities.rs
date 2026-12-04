@@ -3,15 +3,15 @@
 mod tests {
     use std::collections::BTreeMap;
 
-    use bimcraft_core::engine::Session;
-    use bimcraft_core::step::{self, V};
     use serde_json::json;
+    use tracer_core::engine::Session;
+    use tracer_core::step::{self, V};
 
     fn exported(script: &str) -> step::File {
         let mut session = Session::new();
         session.script(script).unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let native = dir.path().join("quantities.bimcraft");
+        let native = dir.path().join("quantities.tracer-old");
         let ifc = dir.path().join("quantities.ifc");
         session.execute("save", &json!({"path":native})).unwrap();
         let mut reopened = Session::new();

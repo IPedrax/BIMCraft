@@ -72,7 +72,7 @@ fn graphic_segments_render_as_pixels_and_keep_their_paper_size() {
     assert!(black(200, 110) && black(220, 90), "wave peaks reach the amplitude");
     assert!(black(280, 110) && black(300, 90), "zigzag peaks reach the amplitude");
     assert!((350..490).any(|x| (82..116).any(|y| black(x, y))), "font outlines produce pixels");
-    if let Ok(folder) = std::env::var("BIMCRAFT_PATTERN_PREVIEW") {
+    if let Ok(folder) = std::env::var("TRACER_PATTERN_PREVIEW") {
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(format!("{folder}/segments.png"), png).unwrap();
         d.prims = pattern.draw(

@@ -176,7 +176,7 @@ pub fn read_file(path: &std::path::Path) -> Result<Read, String> {
 
 /// `patterns` as a PAT file in millimetres, solid ones left out (a PAT file has no way to say solid).
 pub fn write<'a>(patterns: impl IntoIterator<Item = (&'a String, &'a FillPattern)>) -> String {
-    let mut out = String::from(";%UNITS=MM\n;%VERSION=3.0\n;Fill patterns from BIMCraft\n");
+    let mut out = String::from(";%UNITS=MM\n;%VERSION=3.0\n;Fill patterns from Tracer BIM\n");
     let num = |x: f64| {
         let r = (x * 1e6).round() / 1e6;
         format!("{}", r + 0.0)
@@ -331,7 +331,7 @@ mod tests {
 
     #[test]
     fn a_file_over_the_most_is_refused_unread_and_old_ones_read_as_latin_1() {
-        let dir = std::env::temp_dir().join(format!("bimcraft-pat-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tracer-pat-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let big = dir.join("big.pat");
         std::fs::File::create(&big).and_then(|f| f.set_len(MAX_TEXT as u64 + 1)).unwrap_or_default();

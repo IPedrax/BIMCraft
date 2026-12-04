@@ -3,13 +3,13 @@
 
 use crate::popup::Modal;
 
-use bimcraft_core::grids::GridType;
-use bimcraft_core::lines::SOLID;
-use bimcraft_core::model::{Element, Id, Model};
 use egui::{ComboBox, Context, DragValue, Id as UiId, TextEdit};
 use serde_json::{Value, json};
+use tracer_core::grids::GridType;
+use tracer_core::lines::SOLID;
+use tracer_core::model::{Element, Id, Model};
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{t, tf};
 use crate::typeprops::{self, Head, Naming};
 
@@ -45,13 +45,13 @@ impl GridTypeDialog {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// The type a new grid is drawn in: the one the Type Selector names, while the project has it, else the default.
     pub(crate) fn grid_type_for(&self) -> Option<String> {
         let types = &self.session.model.grid_types;
         match self.types.get("grid") {
             Some(name) if types.contains_key(name) => Some(name.clone()),
-            _ => bimcraft_core::grids::default_type(types, self.session.model.language).cloned(),
+            _ => tracer_core::grids::default_type(types, self.session.model.language).cloned(),
         }
     }
 
@@ -60,7 +60,7 @@ impl BimApp {
         let Some(mut d) = self.grid_type_dialog.take() else { return };
         let model = std::sync::Arc::clone(&self.session.model);
         let names: Vec<String> = model.grid_types.keys().cloned().collect();
-        let fonts = bimcraft_core::text::families();
+        let fonts = tracer_core::text::families();
         let mut patterns: Vec<String> = vec![t(SOLID).to_string()];
         patterns.extend(model.line_patterns.keys().cloned());
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
@@ -73,7 +73,7 @@ impl BimApp {
                     let mut pattern = d.t.line_pattern.clone().unwrap_or_else(|| t(SOLID).to_string());
                     tb.pick(t("Line Pattern"), &mut pattern, &patterns);
                     d.t.line_pattern = (pattern != t(SOLID)).then_some(pattern);
-                    tb.drag(t("Line Weight"), DragValue::new(&mut d.t.line_pen.0).range(0..=bimcraft_core::pen::MAX_PEN));
+                    tb.drag(t("Line Weight"), DragValue::new(&mut d.t.line_pen.0).range(0..=tracer_core::pen::MAX_PEN));
                     tb.color(t("Color"), &mut d.t.color);
                     tb.group("Text");
                     let font = &mut d.t.font;
@@ -94,7 +94,7 @@ impl BimApp {
                             .labelled_by(l)
                     });
                     // What letters it on this system, where that is another font.
-                    let drawn = bimcraft_core::text::resolve(&d.t.font, false, false);
+                    let drawn = tracer_core::text::resolve(&d.t.font, false, false);
                     if !drawn.family().eq_ignore_ascii_case(d.t.font.trim()) {
                         tb.shown("", &tf("Not on this system: drawn with {}", &[drawn.family()]));
                     }

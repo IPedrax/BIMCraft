@@ -6,7 +6,7 @@ use super::*;
 
 /// The template's messages that have no context, as `lang::t` looks them up.
 fn template() -> std::collections::HashSet<String> {
-    let pot = include_str!("../../../../translations/ui/bimcraft-ui.pot");
+    let pot = include_str!("../../../../translations/ui/tracer-ui.pot");
     let mut out = std::collections::HashSet::new();
     let mut context = false;
     for line in pot.lines() {
@@ -25,7 +25,7 @@ fn template() -> std::collections::HashSet<String> {
 #[test]
 fn every_command_and_tool_name_the_window_shows_is_in_the_template() {
     let messages = template();
-    let commands: Vec<&str> = bimcraft_core::engine::commands().iter().map(|c| c.label).filter(|l| !messages.contains(*l)).collect();
+    let commands: Vec<&str> = tracer_core::engine::commands().iter().map(|c| c.label).filter(|l| !messages.contains(*l)).collect();
     assert!(commands.is_empty(), "commands whose label no translator sees: {commands:?}");
     let tools: Vec<&str> = crate::shortcuts::ACTIONS.iter().copied().filter(|a| !messages.contains(*a)).collect();
     assert!(tools.is_empty(), "tools whose name no translator sees: {tools:?}");

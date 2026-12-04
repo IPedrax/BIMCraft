@@ -5,23 +5,23 @@ use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Weak};
 
-use bimcraft_core::curtain::{
-    self, Address, Continuous, CurtainEdits, CurtainLayout, Direction, Fit, GridWay, Join, Justify, MullionPick, Way,
-};
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::units::Units;
-use bimcraft_core::walls;
-use bimcraft_i18n::msg;
 use egui::{Button, Color32, Context, Id as UiId, Rect, Sense, Stroke, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2};
 use serde_json::json;
+use tracer_core::curtain::{
+    self, Address, Continuous, CurtainEdits, CurtainLayout, Direction, Fit, GridWay, Join, Justify, MullionPick, Way,
+};
+use tracer_core::geom::P2;
+use tracer_core::model::{Element, Id, Model};
+use tracer_core::units::Units;
+use tracer_core::walls;
+use tracer_i18n::msg;
 
 use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::{canvas_pal, pal};
 use crate::typeprops;
-use crate::{BimApp, Status, Tool};
+use crate::{Status, Tool, TracerApp};
 
 /// A place on the pattern that holds a type or nothing: `row` and `column` of its segments.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -197,7 +197,7 @@ impl CurtainEditor {
         let y = |v: f64| area.bottom() - (v * k) as f32;
         let p = ui.painter_at(rect);
         // A sheet of the canvas's own ground, for the wall to stand out from the dialog.
-        p.rect_filled(rect, 0.0, crate::canvas::color(bimcraft_core::render::PAPER));
+        p.rect_filled(rect, 0.0, crate::canvas::color(tracer_core::render::PAPER));
         p.rect_stroke(rect, 0.0, Stroke::new(1.0, pal().border), egui::StrokeKind::Inside);
         // Painted, and named for tests and screen readers: a widget here would move what comes after the preview.
         let hint = t("Select members in the preview panel to edit them.");
@@ -447,7 +447,7 @@ pub(crate) fn parts_under(m: &Model, l: &curtain::Layout, view: Id, id: Id, at: 
 
 /// Of the parts in `list`, those view `view` draws: Tab goes only through what can be seen.
 pub(crate) fn shown_parts(m: &Model, view: Id, mut list: Vec<Address>) -> Vec<Address> {
-    let look = bimcraft_core::graphics::Look::of(m, view);
+    let look = tracer_core::graphics::Look::of(m, view);
     // A grid is no part to hide.
     list.retain(|a| a.is_grid() || look.shows_curtain_part(a.kind()));
     list
@@ -551,7 +551,7 @@ pub(crate) fn next_part(now: Option<(Id, Address)>, id: Id, list: &[Address]) ->
     list.get(next).map(|a| (id, *a))
 }
 
-impl BimApp {
+impl TracerApp {
     /// The part Tab went to: what it is, another type or none, what its pattern says, or a wall in its place.
     pub(crate) fn curtain_part_panel(&mut self, ui: &mut Ui, model: &Arc<Model>) {
         let Some((id, at)) = self.curtain_part else { return };
@@ -872,16 +872,11 @@ impl BimApp {
     }
 
     /// Where a wall drawn from `from` toward `to` ends: at its pattern's nearest length, on a Fixed Grid.
-    pub(crate) fn fixed_end(
-        &self,
-        d: Option<&Direction>,
-        from: bimcraft_core::geom::P2,
-        to: bimcraft_core::geom::P2,
-    ) -> bimcraft_core::geom::P2 {
+    pub(crate) fn fixed_end(&self, d: Option<&Direction>, from: tracer_core::geom::P2, to: tracer_core::geom::P2) -> tracer_core::geom::P2 {
         match d {
-            Some(d) if from.dist(to) > bimcraft_core::model::TOL => {
+            Some(d) if from.dist(to) > tracer_core::model::TOL => {
                 let at = from + (to - from).unit() * curtain::snap_length(d, from.dist(to));
-                bimcraft_core::geom::P2((at.0 * 1e3).round() / 1e3, (at.1 * 1e3).round() / 1e3)
+                tracer_core::geom::P2((at.0 * 1e3).round() / 1e3, (at.1 * 1e3).round() / 1e3)
             }
             _ => to,
         }

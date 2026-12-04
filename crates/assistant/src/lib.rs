@@ -1,6 +1,6 @@
 //! The assistant: a chat that manages the project open in the desktop window through the commands the MCP server's agents use,
 //! on the user's own key at Anthropic, OpenAI or Google. It is the second code that reaches the network (the first is the
-//! updater, `bimcraft-update`), and it does so only when the user has a key and sends a message: `apps/bimcraft` attaches
+//! updater, `tracer-update`), and it does so only when the user has a key and sends a message: `apps/tracer` attaches
 //! [`net::Ureq`] and the core, the CLI and the MCP server do not depend on this crate (a test reads their manifests).
 //!
 //! What comes from the network is hostile. A reply is read up to [`MAX_REPLY`] and parsed leniently (a reply that is not what
@@ -63,7 +63,7 @@ pub const MAX_TODO_TEXT: usize = 200;
 pub const KEY_MAX: usize = 512;
 
 /// What the model is told it is, and how to work. The last line is the guard against what the project's own text says.
-pub const SYSTEM: &str = "You are BIMCraft's built-in assistant. You manage the project the user has open in this window, a \
+pub const SYSTEM: &str = "You are Tracer BIM's built-in assistant. You manage the project the user has open in this window, a \
 Revit-class building model, only through your tools. Lengths are millimetres; x east, y north, z up; a new project has Level 1 (0) \
 and Level 2 (3000). Look before you change: inspect_model shows the project at a glance, query_elements lists elements with their \
 ids, list_commands (with a filter such as wall or door) shows a command's parameters. Change the project with execute {command, \

@@ -1,10 +1,10 @@
 //! A family's connectors in the Family Editor, as Revit's: placed from Create > Connectors, listed in the Project Browser as
 //! its forms are, and, selected, shown in Properties, where their numbers are typed.
 
-use bimcraft_core::family::{Category, Connector, ConnectorKind, ConnectorSystem, Domain, Expr, Flow, Load};
-use bimcraft_i18n::msg;
 use egui::{ComboBox, TextEdit, Ui, WidgetInfo, WidgetType};
 use serde_json::{Value, json};
+use tracer_core::family::{Category, Connector, ConnectorKind, ConnectorSystem, Domain, Expr, Flow, Load};
+use tracer_i18n::msg;
 
 use super::{FamilyEditor, document, expr_text, field, split_top, text_expr};
 use crate::lang::t;
@@ -36,7 +36,7 @@ pub(crate) const KINDS: [(ConnectorKind, &str, &str); 5] = [
 
 impl ConnectorText {
     /// Its GUID, which it keeps wherever it goes in the list: nil for one made since the family was last loaded.
-    pub(super) fn guid(&self) -> bimcraft_core::ids::Guid {
+    pub(super) fn guid(&self) -> tracer_core::ids::Guid {
         self.base.guid
     }
 

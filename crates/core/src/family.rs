@@ -1,9 +1,9 @@
-//! Families: BIMCraft's own parametric components (never Autodesk's `.rfa`). A family has
+//! Families: Tracer BIM's own parametric components (never Autodesk's `.rfa`). A family has
 //! parameters, types that set its type parameters, and forms, each a profile swept across a
 //! sketch plane and sized by the parameters; a component places one of its types. Formulas read
 //! as Revit's do: `Width / 2`, `if(Depth > 600, 4, 2)`.
 
-use bimcraft_i18n::{msg, ui_msg};
+use tracer_i18n::{msg, ui_msg};
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -197,11 +197,11 @@ impl Category {
         matches!(self, Category::Lighting | Category::Outlet | Category::Switch)
     }
 
-    /// The classes other tools write a product of it as, besides the one BIMCraft does.
+    /// The classes other tools write a product of it as, besides the one Tracer BIM does.
     fn classes(self) -> &'static [&'static str] {
         match self {
             Category::Furniture => &["IFCFURNISHINGELEMENT", "IFCSYSTEMFURNITUREELEMENT"],
-            // IFC4.3's board, which BIMCraft writes there too.
+            // IFC4.3's board, which Tracer BIM writes there too.
             Category::Equipment => &["IFCDISTRIBUTIONBOARD"],
             _ => &[],
         }
@@ -1168,7 +1168,7 @@ impl Default for Family {
     }
 }
 
-/// The IFC class a product came in as, which a generic family remembers (BIMCraft has no element for it): the class as STEP
+/// The IFC class a product came in as, which a generic family remembers (Tracer BIM has no element for it): the class as STEP
 /// writes it (`IFCPLATE`), its predefined type (`CURTAIN_PANEL`), and the object type that says what it is where its predefined
 /// type is `USERDEFINED` or its type object is named otherwise.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -3276,7 +3276,7 @@ fn mesh(tris: &[[P3; 3]], material: String) -> Result<Piece, String> {
     Ok(Piece { tris: tris.to_vec(), caps: tris.len(), outline, holes: Vec::new(), bottom, top, material, round: false, vis: None })
 }
 
-/// The families a new project starts with, BIMCraft's own: tables, chairs, beds, sofas, desks,
+/// The families a new project starts with, Tracer BIM's own: tables, chairs, beds, sofas, desks,
 /// wardrobes, base cabinets, WCs, washbasins and bathtubs, named in `language`, their formulas in
 /// its words. A table or a chair stands on its centre, its back (a chair's) to its +y; the rest
 /// stand with their backs on their x axis, their fronts toward -y, so they go against a wall.

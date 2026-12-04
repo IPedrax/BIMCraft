@@ -538,7 +538,7 @@ impl Manifest {
             }
         }
         if !SUPPORTED.contains(&self.abi) {
-            return Err(format!("host ABI {}, this BIMCraft speaks ABI {}: rebuild the plugin for it", self.abi, spoken()));
+            return Err(format!("host ABI {}, this Tracer BIM speaks ABI {}: rebuild the plugin for it", self.abi, spoken()));
         }
         check_relative("the module", &self.module)?;
         if self.functions.len() > MAX_FUNCTIONS {

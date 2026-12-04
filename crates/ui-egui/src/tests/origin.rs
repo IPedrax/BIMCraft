@@ -10,7 +10,7 @@ use egui_kittest::kittest::NodeT;
 
 /// Where the arms of a marker drawn from `o` end: its x arm in the canvas's red, its y arm in its green. Nothing else on the
 /// screen is a line in those colours that starts at the origin.
-fn arms(h: &Harness<BimApp>, o: Pos2) -> (Option<Pos2>, Option<Pos2>) {
+fn arms(h: &Harness<TracerApp>, o: Pos2) -> (Option<Pos2>, Option<Pos2>) {
     fn find(s: &Shape, o: Pos2, colour: Color32, out: &mut Option<Pos2>) {
         match s {
             Shape::LineSegment { points, stroke } if stroke.color == colour && points[0].distance(o) < 0.2 => *out = Some(points[1]),
@@ -27,7 +27,7 @@ fn arms(h: &Harness<BimApp>, o: Pos2) -> (Option<Pos2>, Option<Pos2>) {
 }
 
 /// The lettering of the marker's arms, X and Y, in the arms' colours.
-fn letters(h: &Harness<BimApp>) -> Vec<String> {
+fn letters(h: &Harness<TracerApp>) -> Vec<String> {
     fn walk(s: &Shape, out: &mut Vec<String>) {
         match s {
             Shape::Text(t) if [canvas_pal().error, canvas_pal().context].contains(&t.fallback_color) => {
@@ -45,7 +45,7 @@ fn letters(h: &Harness<BimApp>) -> Vec<String> {
 
 /// Whether `name` is lettered in the plan canvas's bottom left corner, as the view's name is (the view control bar, whose scale and
 /// detail level are in that corner too, is not it).
-fn in_corner(h: &Harness<BimApp>, name: &str) -> bool {
+fn in_corner(h: &Harness<TracerApp>, name: &str) -> bool {
     fn walk(s: &Shape, near: &dyn Fn(Pos2) -> bool, out: &mut Vec<String>) {
         match s {
             Shape::Text(t) if near(t.pos) => out.push(t.galley.text().to_string()),
@@ -60,11 +60,11 @@ fn in_corner(h: &Harness<BimApp>, name: &str) -> bool {
     out.iter().any(|t| t == name)
 }
 
-/// A way to build the app on a script: Rev's, or BIMCraft's own.
-type Build = fn(&str) -> Harness<'static, BimApp>;
+/// A way to build the app on a script: Rev's, or Tracer BIM's own.
+type Build = fn(&str) -> Harness<'static, TracerApp>;
 
 fn both_profiles() -> [(&'static str, Build); 2] {
-    [("Rev", app), ("BIMCraft", bimcraft)]
+    [("Rev", app), ("Tracer BIM", tracer)]
 }
 
 #[test]

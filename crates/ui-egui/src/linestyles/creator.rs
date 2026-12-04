@@ -2,11 +2,11 @@
 use crate::popup::Modal;
 
 use super::*;
-use bimcraft_core::{
+use egui::{DragValue, Rect, Stroke, pos2};
+use tracer_core::{
     lines::{MAX_SEGMENT, MAX_SEGMENTS, MIN_SEGMENT},
     render::{Prim, Rgb},
 };
-use egui::{DragValue, Rect, Stroke, pos2};
 
 pub(in crate::linestyles) struct PatternEditor {
     row: Option<usize>,
@@ -61,7 +61,7 @@ fn paint_with(ui: &Ui, segments: &[Segment], rect: Rect, k: f32, curved: bool, i
             }
             Prim::Fill { rings, .. } => {
                 let mut mesh = egui::Mesh::default();
-                for triangle in bimcraft_core::text::triangles(&rings) {
+                for triangle in tracer_core::text::triangles(&rings) {
                     let start = mesh.vertices.len() as u32;
                     for (x, y) in triangle {
                         mesh.colored_vertex(pos2(x, y), ink);

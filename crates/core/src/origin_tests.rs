@@ -359,9 +359,9 @@ fn a_component_inserted_from_a_file_keeps_its_place_by_this_projects_family_of_i
     let wall = id_of(&run(&mut other, "wall", json!({"points": [[0, 8000], [6000, 8000]]})));
     door_family(&mut other);
     let door = id_of(&run(&mut other, "door", json!({"wall": wall, "offset": 2000, "family": "Door", "flip_hand": true})));
-    let dir = std::env::temp_dir().join(format!("bimcraft-origin-insert-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-origin-insert-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("other.bimc");
+    let path = dir.join("other.tracer");
     std::fs::write(&path, other.model.to_json().unwrap()).unwrap();
     // This project has its own Box and Door, the same but for where their origins are.
     let mut s = Session::new();
@@ -521,7 +521,7 @@ fn nested_and_shared_instances_stay_where_they_stand_when_their_familys_origin_m
 
 #[test]
 fn an_imported_3d_models_family_keeps_its_origin_at_its_base() {
-    let dir = std::env::temp_dir().join(format!("bimcraft-origin-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-origin-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     // A box 2 by 1 by 1 m, its corner at (3, 0, -1) in the file (y up).
     let corners: Vec<String> = (0..8)

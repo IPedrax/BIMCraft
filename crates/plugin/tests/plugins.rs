@@ -8,9 +8,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use bimcraft_core::engine::{Session, catalog};
-use bimcraft_plugin::{Level, Log, Plugins, Status, runtime::Runtime};
 use serde_json::{Value, json};
+use tracer_core::engine::{Session, catalog};
+use tracer_plugin::{Level, Log, Plugins, Status, runtime::Runtime};
 
 fn wat(name: &str) -> Vec<u8> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
@@ -125,7 +125,7 @@ fn more_memory_than_the_limit_is_an_error() {
 fn the_files_permission_is_checked_before_the_command_runs() {
     let rt = runtime("forward.wat");
     let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("saved.bimcraft");
+    let path = folder.path().join("saved.tracer-old");
     let request = json!({"command": "save", "params": {"path": path}});
     let mut s = Session::new();
     let reply = invoke(&rt, &mut s, false, request.clone()).unwrap();
@@ -174,7 +174,7 @@ fn a_session_keeps_its_path_and_commands_through_a_call_that_traps() {
     let folder = Plugins::load_from(Some(root.path()));
     let mut s = Session::new();
     folder.register(&mut s);
-    let path = root.path().join("project.bimcraft");
+    let path = root.path().join("project.tracer-old");
     s.path = Some(path.clone());
     let before = s.history().len();
     let e = invoke(&rt, &mut s, false, level("Roof")).unwrap_err();
@@ -191,7 +191,7 @@ fn a_plugin_cannot_import_the_file_system() {
         Ok(_) => panic!("a WASI import must be refused"),
         Err(e) => e,
     };
-    assert!(e.contains("wasi_snapshot_preview1") && e.contains("bimcraft"), "{e}");
+    assert!(e.contains("wasi_snapshot_preview1") && e.contains("tracer"), "{e}");
 }
 
 #[test]
@@ -235,7 +235,7 @@ fn folder() -> tempfile::TempDir {
 /// The host's refusal comes back as the plugin's own error: `{"ok": false, "error": …}`.
 fn saves(s: &mut Session, plugins: &Plugins) -> Value {
     plugins.register(s);
-    s.execute("plugin:good:run", &json!({"command": "save", "params": {"path": "saved.bimcraft"}})).unwrap()
+    s.execute("plugin:good:run", &json!({"command": "save", "params": {"path": "saved.tracer-old"}})).unwrap()
 }
 
 fn refusal(reply: &Value) -> String {
@@ -249,21 +249,21 @@ fn a_files_requesting_plugin_gets_no_files_until_the_user_grants_it() {
     write_plugin(root.path(), "good", "forward.wat", functions(), json!(["files"]));
     let mut plugins = Plugins::load_from(Some(root.path()));
     let mut s = Session::new();
-    s.path = Some(root.path().join("project.bimcraft"));
+    s.path = Some(root.path().join("project.tracer-old"));
     // The manifest asks; nobody granted it yet, so the call is refused before it writes anything.
     assert!(!plugins.permission_granted("good", "files"), "no grant until the user gives one");
     let e = refusal(&saves(&mut s, &plugins));
     assert!(e.contains("files permission"), "{e}");
-    assert!(!root.path().join("saved.bimcraft").exists(), "nothing was written");
+    assert!(!root.path().join("saved.tracer-old").exists(), "nothing was written");
 
     // The user's grant, kept in the folder's state file, is what lets it through.
     plugins.set_permission("good", "files", true).unwrap();
     assert!(root.path().join("state.json").is_file(), "the grant is kept beside the folder's plugins");
     let reply = saves(&mut s, &plugins);
     assert_eq!(reply["ok"], json!(true), "{reply}");
-    assert_eq!(reply["result"]["format"], json!("bimcraft"), "{reply}");
+    assert_eq!(reply["result"]["format"], json!("tracer"), "{reply}");
     // `save` without a path writes the session's own file, named as the session's path names it.
-    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("saved.bimcraft");
+    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("saved.tracer-old");
     let wrote = own.is_file();
     let _ = std::fs::remove_file(&own);
     assert!(wrote, "the granted call wrote the project, at the session's own path");
@@ -430,7 +430,7 @@ fn a_plugin_log_is_kept_for_the_window() {
     log.note("good", Level::Info, "hello");
     let runtime = runtime("forward.wat");
     let mut s = Session::new();
-    let request = json!({"command": "save", "params": {"path": "/nonexistent/x.bimcraft"}});
+    let request = json!({"command": "save", "params": {"path": "/nonexistent/x.tracer-old"}});
     let _ = runtime.invoke(&mut s, "good", "run", false, &request, &log);
     assert!(log.of("good").iter().any(|e| e.level == Level::Warning), "{:?}", log.of("good"));
     assert!(!plugins.log().is_empty());

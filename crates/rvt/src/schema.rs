@@ -1,7 +1,7 @@
 // Portions of this file are ported from rvt-rs (https://github.com/DrunkOnJava/rvt-rs), Apache-2.0,
 // Copyright 2026 Griffin Long, at commit b6086d41b9758fd9b92f42f0a47b8345b9c58056: src/formats.rs (`schema_classes` and
 // its `GrammarReader`: the record grammar of `Formats/Latest`, which rvt-rs credits to STE1200, Discussion #112).
-// Changed: rewritten for BIMCraft; the class list is kept with each field's name and type (kind, modifier, count, inner type,
+// Changed: rewritten for Tracer BIM; the class list is kept with each field's name and type (kind, modifier, count, inner type,
 // class), every read is bounds-checked, and nesting is capped by `MAX_NESTING`.
 //! `Formats/Latest`: the schema Revit embeds in every file.
 //!

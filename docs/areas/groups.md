@@ -113,5 +113,5 @@ origin (`canvas::group_frames`); sections and the 3D view pick a member's group 
 pointer lights its members in the hover colour (`groups::hover_lit`; in a plan, `canvas::paint_hovered`), so what a click takes
 is seen before Tab steps into it. A command the core refuses as a group
 conflict opens Group Changed (`groups::Conflict`): Ungroup, Create New Type or Cancel, which run it again through
-`resolve_group`. `BIMCRAFT_GROUPS_DUMP=<folder>` with the test
+`resolve_group`. `TRACER_GROUPS_DUMP=<folder>` with the test
 `group_screenshots` writes pictures of these, light and dark.

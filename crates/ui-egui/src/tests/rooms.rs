@@ -4,7 +4,7 @@
 use super::*;
 use egui_kittest::kittest::NodeT;
 
-fn separators(h: &Harness<BimApp>) -> Vec<(P2, P2)> {
+fn separators(h: &Harness<TracerApp>) -> Vec<(P2, P2)> {
     h.state()
         .session
         .model
@@ -18,7 +18,7 @@ fn separators(h: &Harness<BimApp>) -> Vec<(P2, P2)> {
 }
 
 /// A fold arrow in Visibility/Graphics, scrolled to in its table first, as a user would.
-fn unfold(h: &mut Harness<BimApp>, label: &str) {
+fn unfold(h: &mut Harness<TracerApp>, label: &str) {
     h.get_by_label(label).scroll_to_me();
     h.run();
     press(h, label);
@@ -75,7 +75,7 @@ fn a_room_is_frozen_from_its_properties_and_keeps_its_size() {
 #[test]
 fn visibility_graphics_shows_the_rooms_reference_points() {
     let mut h = app(&format!("{BOX}\nroom {{\"point\": [2000, 3000]}}"));
-    let shown = |h: &Harness<BimApp>| !h.state().graphics_shown().hides("roomreference");
+    let shown = |h: &Harness<TracerApp>| !h.state().graphics_shown().hides("roomreference");
     assert!(!shown(&h), "off unless shown");
     shortcut(&mut h, "VV");
     unfold(&mut h, "Rooms: Unfold");
@@ -92,7 +92,7 @@ fn visibility_graphics_folds_a_categorys_subcategories_under_it_indented() {
     shortcut(&mut h, "VV");
     assert!(h.query_by_label("Reference").is_none(), "folded at first");
     unfold(&mut h, "Rooms: Unfold");
-    let left = |h: &Harness<BimApp>, label: &str| h.get_by_role_and_label(Role::CheckBox, label).rect().left();
+    let left = |h: &Harness<TracerApp>, label: &str| h.get_by_role_and_label(Role::CheckBox, label).rect().left();
     assert!(left(&h, "Reference") - left(&h, "Rooms") >= 24.0, "a subcategory sits well in from its category");
     assert!(h.query_by_role_and_label(Role::CheckBox, "Room Separation Lines").is_some());
     unfold(&mut h, "Rooms: Fold");
@@ -134,10 +134,10 @@ fn a_3d_views_rooms_are_unticked_until_ticked_in_visibility_graphics() {
     let mut h = app(&format!("{BOX}\nroom {{\"point\": [2000, 3000]}}"));
     press(&mut h, "Default 3D View");
     assert_eq!(h.state().sheet, Sheet::View3D);
-    let shown = |h: &Harness<BimApp>| h.state().graphics_shown().shows_in_3d("room");
+    let shown = |h: &Harness<TracerApp>| h.state().graphics_shown().shows_in_3d("room");
     assert!(!shown(&h));
     shortcut(&mut h, "VV");
-    let ticked = |h: &Harness<BimApp>| {
+    let ticked = |h: &Harness<TracerApp>| {
         use egui_kittest::kittest::NodeT;
         h.get_by_role_and_label(Role::CheckBox, "Rooms").accesskit_node().toggled()
     };
@@ -161,7 +161,7 @@ fn the_palette_finds_the_room_its_components_stand_in_once_a_model() {
     h.state_mut().selection = chairs.clone();
     h.run();
     // What the palette keeps of the model the window holds now.
-    let kept = |h: &Harness<BimApp>| -> Vec<Arc<Value>> {
+    let kept = |h: &Harness<TracerApp>| -> Vec<Arc<Value>> {
         let app = h.state();
         let kept = app.palette_json.borrow();
         match kept.as_ref() {
@@ -189,7 +189,7 @@ const FINISHED: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]],
 room {"point": [4000, 3000]}
 type {"category": "room", "name": "Standard", "floor": "Generic - 200mm", "ceiling": "Generic - 20mm"}"#;
 
-fn finish_of_room(h: &Harness<BimApp>, room: Id, part: bimcraft_core::model::Part) -> bimcraft_core::model::Finish {
+fn finish_of_room(h: &Harness<TracerApp>, room: Id, part: tracer_core::model::Part) -> tracer_core::model::Finish {
     match h.state().session.model.elements.get(room) {
         Some(Element::Room(r)) => r.finish(part),
         _ => panic!("no room {room}"),
@@ -198,9 +198,9 @@ fn finish_of_room(h: &Harness<BimApp>, room: Id, part: bimcraft_core::model::Par
 
 #[test]
 fn a_rooms_floor_and_ceiling_head_its_properties_with_disconnect_then_regenerate_in_both_profiles() {
-    use bimcraft_core::model::{Finish, Part};
+    use tracer_core::model::{Finish, Part};
     for rev in [false, true] {
-        let mut h = if rev { app(FINISHED) } else { bimcraft(FINISHED) };
+        let mut h = if rev { app(FINISHED) } else { tracer(FINISHED) };
         let room = ids(&h, "room")[0];
         let (floor, ceiling) = (ids(&h, "floor")[0], ids(&h, "ceiling")[0]);
         h.state_mut().selection = vec![room];
@@ -253,7 +253,7 @@ fn a_floor_that_follows_a_room_names_it_and_is_its_rooms_until_disconnected() {
     assert!(h.query_by_role_and_label(Role::TextInput, "Height Offset From Level").is_none());
     press(&mut h, "Disconnect");
     assert_eq!(h.state().session.model.finish_of(floor), None);
-    assert_eq!(finish_of_room(&h, room, bimcraft_core::model::Part::Floor), bimcraft_core::model::Finish::Disconnected);
+    assert_eq!(finish_of_room(&h, room, tracer_core::model::Part::Floor), tracer_core::model::Finish::Disconnected);
     assert!(h.query_by_label("Connected to").is_none());
     assert!(!h.get_by_label("Edit Boundary").accesskit_node().is_disabled());
     assert!(!h.get_by_label("Type Selector").accesskit_node().is_disabled());

@@ -3,10 +3,10 @@
 //! the fin on its face turning); Create Parameter… making an Angle; and Radial Dimension on an arc.
 use super::family_views::{click_family, editor, open, view};
 use super::*;
-use bimcraft_core::family::views::{Side, Which};
-use bimcraft_core::family::{DimKind, DimRef, Face, Family};
-use bimcraft_core::ids::Guid;
 use std::collections::BTreeMap;
+use tracer_core::family::views::{Side, Which};
+use tracer_core::family::{DimKind, DimRef, Face, Family};
+use tracer_core::ids::Guid;
 
 const RIG: &str = "66666666-6666-4666-8666-000000000001";
 const FIN: &str = "77777777-7777-4777-8777-000000000001";
@@ -29,22 +29,22 @@ fn g(s: &str) -> Guid {
     serde_json::from_value(json!(s)).unwrap()
 }
 
-fn in_plan(dims: &str) -> Harness<'static, BimApp> {
+fn in_plan(dims: &str) -> Harness<'static, TracerApp> {
     let (mut h, _) = open(&family(dims), "Rig");
     view(&mut h, Some(Which::Plan));
     h
 }
 
-fn ed_mut<'a>(h: &'a mut Harness<'_, BimApp>) -> &'a mut crate::editor::FamilyEditor {
+fn ed_mut<'a>(h: &'a mut Harness<'_, TracerApp>) -> &'a mut crate::editor::FamilyEditor {
     h.state_mut().active_family_mut().unwrap()
 }
 
-fn status(h: &Harness<BimApp>) -> String {
+fn status(h: &Harness<TracerApp>) -> String {
     h.state().status.text.clone()
 }
 
 /// The rig's line as type `t` flexes the draft.
-fn line_end(h: &Harness<BimApp>, t: &str) -> [f64; 3] {
+fn line_end(h: &Harness<TracerApp>, t: &str) -> [f64; 3] {
     let f = editor(h).draft_family().unwrap();
     let v = f.values(t, &BTreeMap::new()).unwrap();
     let flexed: Family = f.flexed(&v).unwrap().into_owned();
@@ -52,7 +52,7 @@ fn line_end(h: &Harness<BimApp>, t: &str) -> [f64; 3] {
 }
 
 /// The point on screen `r` pixels from where the rig's lines cross, at `deg` degrees (counter-clockwise in plan).
-fn round_the_origin(h: &Harness<BimApp>, r: f32, deg: f32) -> egui::Pos2 {
+fn round_the_origin(h: &Harness<TracerApp>, r: f32, deg: f32) -> egui::Pos2 {
     let v = editor(h).views.screen_of([0.0, 0.0, 0.0]).unwrap();
     v + vec2(deg.to_radians().cos(), -deg.to_radians().sin()) * r
 }
@@ -86,12 +86,7 @@ fn angular_dimension_measures_a_line_from_a_plane_and_its_label_turns_the_rig() 
         let at = round_the_origin(&h, r - 20.0, 15.0);
         click_at(&mut h, at);
     }
-    assert_eq!(
-        editor(&h).dimensions.last().unwrap().locked,
-        vec![bimcraft_core::model::Lock { segment: 0, length: 30.0 }],
-        "{}",
-        status(&h)
-    );
+    assert_eq!(editor(&h).dimensions.last().unwrap().locked, vec![tracer_core::model::Lock { segment: 0, length: 30.0 }], "{}", status(&h));
     {
         let at = round_the_origin(&h, r - 20.0, 15.0);
         click_at(&mut h, at);
@@ -134,8 +129,8 @@ fn angular_dimension_measures_a_line_from_a_plane_and_its_label_turns_the_rig() 
     assert!(editor(&h).views.creating.is_none(), "{}", status(&h));
     let f = editor(&h).draft_family().unwrap();
     let rest = f.parameters.iter().find(|p| p.name == "Rest").unwrap();
-    assert_eq!(rest.kind, bimcraft_core::family::Kind::Angle);
-    assert_eq!(editor(&h).values().get("Rest"), Some(&bimcraft_core::family::Val::Number(60.0)), "it reports 90° less the angle");
+    assert_eq!(rest.kind, tracer_core::family::Kind::Angle);
+    assert_eq!(editor(&h).values().get("Rest"), Some(&tracer_core::family::Val::Number(60.0)), "it reports 90° less the angle");
 }
 
 #[test]
@@ -158,10 +153,10 @@ fn radial_dimension_picks_an_arc_and_its_label_sets_the_turn() {
 }
 
 /// The rig at 30° and turned to 90° in plan with its angle selected; its fin in the front elevation; the arch's radius; and an
-/// angle being placed. Saved where `BIMCRAFT_F7C_DUMP` says (only then).
+/// angle being placed. Saved where `TRACER_F7C_DUMP` says (only then).
 #[test]
 fn family_angles_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_F7C_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_F7C_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     let dims = format!(
         r#", {{"kind": "angular", "refs": [{{"plane": "{CFB}"}}, {{"line": "{RIG}", "face": "vertical"}}], "at": [580, 155, 0], "label": "Angle"}}, {{"kind": "radial", "refs": [{{"form": "{ARCH}", "line": "{CURVE}"}}], "at": [-700, -1700, 0], "label": "R"}}"#
@@ -173,7 +168,7 @@ fn family_angles_screenshots() {
     view(&mut h, Some(Which::Plan));
     h.run();
     // The pointer off the drawing, so it lies over nothing shown.
-    let save = |h: &mut Harness<BimApp>, name: &str| {
+    let save = |h: &mut Harness<TracerApp>, name: &str| {
         deliver(h, vec![Event::PointerMoved(pos2(1590.0, 600.0))]);
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(name)).unwrap();

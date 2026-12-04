@@ -2,9 +2,9 @@
 
 use super::walls::{base, import, level_named};
 use crate::project_fixture::{Block, Project, Rec, TypeRec, layers_bytes, line_bytes, name_bytes};
-use bimcraft_core::geom::area;
-use bimcraft_core::import::Imported;
-use bimcraft_core::model::{Ceiling, Element, Floor, Id};
+use tracer_core::geom::area;
+use tracer_core::import::Imported;
+use tracer_core::model::{Ceiling, Element, Floor, Id};
 
 const FLOORS: i64 = -2_000_032;
 const CEILINGS: i64 = -2_000_038;

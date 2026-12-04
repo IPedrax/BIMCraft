@@ -1,7 +1,7 @@
 // Portions of this file are ported from rvt-rs (https://github.com/DrunkOnJava/rvt-rs), Apache-2.0,
 // Copyright 2026 Griffin Long, at commit b6086d41b9758fd9b92f42f0a47b8345b9c58056: src/compression.rs (the gzip header
 // parse, the list of paged streams, the bounded inflate loop, finding members by their magic).
-// Changed: rewritten for BIMCraft with no panics and no anyhow, page stripping done in place, members found by walking
+// Changed: rewritten for Tracer BIM with no panics and no anyhow, page stripping done in place, members found by walking
 // from the end of the last one instead of inflating every magic hit, the inflate limit applied to a whole stream, and the
 // trailer checked against the data (rvt-rs does not read it).
 // Not ported: the page size and the data in a page. They are observed in the sample files (see `PAGE_STORED`). rvt-rs has the

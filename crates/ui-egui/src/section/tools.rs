@@ -2,13 +2,13 @@
 //! a section cursor position; all mutations use the same commands as CLI/MCP.
 use super::*;
 use crate::canvas::{Place, paint};
-use bimcraft_core::{
+use tracer_core::{
     draw::Shape,
     drawing_plane,
     model::{Dimension, Element},
 };
 
-impl BimApp {
+impl TracerApp {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn vertical_tools(
         &mut self,

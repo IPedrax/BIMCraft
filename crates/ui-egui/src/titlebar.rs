@@ -1,15 +1,15 @@
-//! The window's own title bar, where it draws one ([`BimApp::own_title_bar`], Windows and Linux, unless Settings > User Interface
+//! The window's own title bar, where it draws one ([`TracerApp::own_title_bar`], Windows and Linux, unless Settings > User Interface
 //! asks for the system's): the app bar's empty space moves the window and a double-click there maximizes or restores it,
 //! Minimize, Maximize and Close sit flush in its top right corner, and thin zones along its edges and corners resize it. Moving
 //! and resizing are the system's own (`StartDrag`, `BeginResize`), so Windows' snapping to the screen's edges works as it does
 //! with the system's bar, and Close asks as the system's Close does, so unsaved work is still asked about.
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use egui::{Color32, CursorIcon, Id, LayerId, Order, PointerButton, Rect, ResizeDirection, Sense, Stroke, StrokeKind, Ui, ViewportCommand};
 use egui::{WidgetInfo, WidgetType, pos2, vec2};
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::t;
 use crate::style::pal;
 
@@ -36,7 +36,7 @@ fn maximized(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.viewport().maximized.unwrap_or(false))
 }
 
-impl BimApp {
+impl TracerApp {
     /// Whether the window draws its own title bar now.
     pub(crate) fn own_bar(&self) -> bool {
         self.own_title_bar && !self.system_title_bar

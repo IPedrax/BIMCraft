@@ -180,7 +180,7 @@ pub struct RuleSet {
     pub not_covered: String,
 }
 
-/// The rule sets of BIMCraft's electrical codes, each code's `rcd` section, in the library's order: a project reads
+/// The rule sets of Tracer BIM's electrical codes, each code's `rcd` section, in the library's order: a project reads
 /// its own (`Model::section_as`), and a standard named reads the library's.
 pub fn rule_sets() -> &'static [RuleSet] {
     static SETS: OnceLock<Vec<RuleSet>> = OnceLock::new();

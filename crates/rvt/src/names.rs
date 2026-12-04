@@ -1,7 +1,7 @@
 // Portions of this file are ported from rvt-rs (https://github.com/DrunkOnJava/rvt-rs), Apache-2.0,
 // Copyright 2026 Griffin Long, at commit b6086d41b9758fd9b92f42f0a47b8345b9c58056: src/partition_names.rs (the name entries
 // of families and family types, RE-38, RE-109, RE-145).
-// Changed: rewritten for BIMCraft; both entry forms are read by one module, every offset is bounds-checked, and the newest
+// Changed: rewritten for Tracer BIM; both entry forms are read by one module, every offset is bounds-checked, and the newest
 // partition's entries win.
 //! The names of families and family types.
 //!

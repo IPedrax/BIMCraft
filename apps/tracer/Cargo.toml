@@ -1,6 +1,6 @@
 [package]
-name = "bimcraft"
-description = "BIMCraft desktop app"
+name = "tracer"
+description = "Tracer BIM desktop app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,31 +14,31 @@ workspace = true
 # Reads Revit's .rvt and .rfa files. That code is ported from rvt-rs and is Apache-2.0 only (docs/rvt-provenance.md),
 # so a build without it, which keeps the repository's MIT OR Apache-2.0, is `--no-default-features`.
 default = ["rvt", "dwg"]
-rvt = ["dep:bimcraft-rvt"]
-# Reads DWG drawings in `import_cad`, through bimcraft-dwg, which uses acadrust (MPL-2.0, unmodified; NOTICE).
-dwg = ["dep:bimcraft-dwg"]
+rvt = ["dep:tracer-rvt"]
+# Reads DWG drawings in `import_cad`, through tracer-dwg, which uses acadrust (MPL-2.0, unmodified; NOTICE).
+dwg = ["dep:tracer-dwg"]
 
 [dependencies]
 cap = { workspace = true }
 sysinfo = { workspace = true }
-bimcraft-i18n = { workspace = true }
-bimcraft-core = { workspace = true }
-bimcraft-plugin = { workspace = true }
-bimcraft-rvt = { workspace = true, optional = true }
-bimcraft-dwg = { workspace = true, optional = true }
-bimcraft-ui-egui = { workspace = true }
-bimcraft-update = { workspace = true }
-bimcraft-assistant = { workspace = true }
-bimcraft-pyaddins = { workspace = true }
+tracer-i18n = { workspace = true }
+tracer-core = { workspace = true }
+tracer-plugin = { workspace = true }
+tracer-rvt = { workspace = true, optional = true }
+tracer-dwg = { workspace = true, optional = true }
+tracer-ui-egui = { workspace = true }
+tracer-update = { workspace = true }
+tracer-assistant = { workspace = true }
+tracer-pyaddins = { workspace = true }
 eframe = { workspace = true }
-# wgpu's and eframe's warnings, into bimcraft.log (`wgpu_log.rs`): the crate they already write through.
+# wgpu's and eframe's warnings, into tracer.log (`wgpu_log.rs`): the crate they already write through.
 log = { workspace = true }
 rfd = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
 # Synthetic Revit-shaped files for the test of the reader the window is given.
-bimcraft-rvt = { workspace = true, features = ["testing"] }
+tracer-rvt = { workspace = true, features = ["testing"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Finder's double-click, Open With and drops on the Dock icon arrive as Apple events, which winit doesn't

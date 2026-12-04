@@ -1,5 +1,5 @@
 //! A session that may only read (`Session::read_only`): the window's agents when the user lets them only read, and
-//! `bimcraft-cli mcp --read-only`. What would change the project, replace it, step through its history or write over its
+//! `tracer-cli mcp --read-only`. What would change the project, replace it, step through its history or write over its
 //! file is refused and leaves it as it was; what reads it answers.
 
 use std::sync::Arc;
@@ -13,9 +13,9 @@ const HOW: &str = "the test lets it edit";
 
 /// A house with a door, a room and a sheet, an undo step to take back, saved to a file of its own; and that file.
 fn house(name: &str) -> (Session, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("bimcraft-read-only-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-read-only-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("house.bimcraft");
+    let file = dir.join("house.tracer-old");
     let mut s = Session::new();
     s.script(
         "wall {\"points\": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], \"closed\": true}\n\
@@ -77,7 +77,7 @@ fn a_session_that_may_only_read_refuses_what_would_change_the_project_and_change
         // Its own file is not written over, by a save or by anything else given its path.
         ("save", json!({})),
         ("save", json!({"path": file})),
-        ("save", json!({"path": file.parent().unwrap().join(".").join("house.bimcraft")})),
+        ("save", json!({"path": file.parent().unwrap().join(".").join("house.tracer-old")})),
         ("render", json!({"view": "Level 1", "width": 16, "height": 16, "path": file})),
         ("schedule", json!({"category": "doors", "path": file})),
         ("export", json!({"format": "pdf", "view": "A101", "path": file})),
@@ -119,11 +119,11 @@ fn a_session_that_may_only_read_reads_schedules_renders_and_exports_to_new_files
     // A schedule of the project's is read, and its quantities written to a file of their own.
     let doors = s.execute("schedule", &json!({"category": "doors", "path": dir.join("doors.csv")})).unwrap();
     assert_eq!(doors["rows"].as_array().map(Vec::len), Some(1), "{doors}");
-    assert!(crate::bimc::read_to_string(dir.join("doors.csv")).unwrap().lines().count() >= 2);
+    assert!(crate::tracer::read_to_string(dir.join("doors.csv")).unwrap().lines().count() >= 2);
     let plan = s.execute("render", &json!({"view": "Level 1", "width": 64, "height": 64})).unwrap();
     assert!(plan["pngBase64"].is_string(), "{plan}");
     // Exports, the sheets to PDF among them; a copy of the project saved as another file leaves the session with its own.
-    for name in ["house.ifc", "sheets.pdf", "plan.png", "copy.bimcraft"] {
+    for name in ["house.ifc", "sheets.pdf", "plan.png", "copy.tracer-old"] {
         let to = dir.join(name);
         s.execute("save", &json!({"path": to})).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(std::fs::metadata(&to).is_ok_and(|m| m.len() > 0), "{name} is written");

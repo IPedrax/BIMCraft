@@ -1,6 +1,6 @@
 //! Custom paper is checked in saved PDFs and actual PNG headers, including its bounds.
-use bimcraft_core::engine::Session;
 use serde_json::json;
+use tracer_core::engine::Session;
 
 fn save_pdf(session: &mut Session, path: &std::path::Path) -> Result<Vec<u8>, String> {
     session.execute("save", &json!({"path": path}))?;
@@ -39,7 +39,7 @@ fn custom_paper_keeps_its_order_and_exact_media_box_after_reopening() {
         let text = String::from_utf8_lossy(&bytes);
         assert_eq!(text.matches("/MediaBox").count(), 1);
         assert!(media_box_is(&text, points), "{size}");
-        let file = dir.path().join("custom.bimcraft");
+        let file = dir.path().join("custom.tracer-old");
         session.execute("save", &json!({"path": file})).unwrap();
         let mut reopened = Session::new();
         reopened.execute("open", &json!({"path": file})).unwrap();

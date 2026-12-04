@@ -5,13 +5,13 @@
 //! every part, and Edit Vertices' twist is kept.
 use super::preview_visibility::Pictures;
 use super::*;
-use bimcraft_core::family::forms::FormKind;
-use bimcraft_core::family::views::{Side, Which};
 use egui::accesskit::Role;
+use tracer_core::family::forms::FormKind;
+use tracer_core::family::views::{Side, Which};
 
 const FAMILY: &str = r#"family {"name": "Box", "category": "generic", "parameters": [{"name": "Width", "value": 400}], "types": {"T": {}}, "forms": [{"profile": [[2000, 2000], [2400, 2000], [2400, 2300], [2000, 2300]], "from": 0, "to": 300}]}"#;
 
-fn open() -> Harness<'static, BimApp> {
+fn open() -> Harness<'static, TracerApp> {
     let mut s = Session::new();
     s.script(FAMILY).unwrap();
     let mut h = Harness::builder()
@@ -19,22 +19,22 @@ fn open() -> Harness<'static, BimApp> {
         .with_max_steps(32)
         .with_step_dt(0.05)
         .renderer(Pictures::default())
-        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s));
+        .build_ui_state(|ui, app: &mut TracerApp| app.show(ui), TracerApp::new(s));
     h.run();
     h.state_mut().edit_family("Box");
     h.run();
     h
 }
 
-fn editor<'a>(h: &'a Harness<'_, BimApp>) -> &'a crate::editor::FamilyEditor {
+fn editor<'a>(h: &'a Harness<'_, TracerApp>) -> &'a crate::editor::FamilyEditor {
     h.state().active_family().expect("a family open")
 }
 
-fn editor_mut<'a>(h: &'a mut Harness<'_, BimApp>) -> &'a mut crate::editor::FamilyEditor {
+fn editor_mut<'a>(h: &'a mut Harness<'_, TracerApp>) -> &'a mut crate::editor::FamilyEditor {
     h.state_mut().active_family_mut().expect("a family open")
 }
 
-fn view(h: &mut Harness<BimApp>, which: Option<Which>) {
+fn view(h: &mut Harness<TracerApp>, which: Option<Which>) {
     let (label, nth) = match which {
         None => ("{3D}", 0),
         Some(Which::Plan) => ("Ref. Level", 0),
@@ -50,13 +50,13 @@ fn view(h: &mut Harness<BimApp>, which: Option<Which>) {
     h.run();
 }
 
-fn button(h: &mut Harness<BimApp>, label: &str) {
+fn button(h: &mut Harness<TracerApp>, label: &str) {
     h.get_by_role_and_label(Role::Button, label).click();
     h.run();
 }
 
 /// A click at point `q` of the plane being sketched on (its own axes), in the view shown.
-fn click_plane(h: &mut Harness<BimApp>, q: P2) {
+fn click_plane(h: &mut Harness<TracerApp>, q: P2) {
     let ed = editor(h);
     let p = ed.sketch_frame().expect("sketching on a plane").point(q, 0.0);
     let at = match ed.views.shown {
@@ -67,14 +67,14 @@ fn click_plane(h: &mut Harness<BimApp>, q: P2) {
     h.run();
 }
 
-fn rectangle(h: &mut Harness<BimApp>, a: P2, b: P2) {
+fn rectangle(h: &mut Harness<TracerApp>, a: P2, b: P2) {
     button(h, "Rectangle");
     click_plane(h, a);
     click_plane(h, b);
 }
 
 /// The draft's form `i`'s solid's box for the type, in the family's axes.
-fn bounds(h: &Harness<BimApp>, i: usize) -> ([f64; 3], [f64; 3]) {
+fn bounds(h: &Harness<TracerApp>, i: usize) -> ([f64; 3], [f64; 3]) {
     let f = editor(h).draft_family().unwrap();
     let values = f.values("T", &std::collections::BTreeMap::new()).unwrap();
     let s = f.shapes(&values).into_iter().find(|s| s.index == i).expect("the form builds");
@@ -85,7 +85,7 @@ fn near(a: [f64; 3], b: [f64; 3], tol: f64) -> bool {
     a.iter().zip(b).all(|(x, y)| (x - y).abs() <= tol)
 }
 
-fn title(h: &Harness<BimApp>) -> &'static str {
+fn title(h: &Harness<TracerApp>) -> &'static str {
     editor(h).sketch_title().unwrap_or("")
 }
 
@@ -201,16 +201,16 @@ fn a_swept_blend_takes_one_line_and_two_profiles_and_a_void_cuts() {
 /// A blend, a sweep along an L and a swept blend along an arc, side by side.
 const SHOWN: &str = r#"family {"name": "Forms", "category": "generic", "types": {"T": {}}, "forms": [ {"sketch": [{"start": [-2600, -400], "end": [-1800, -400]}, {"start": [-1800, -400], "end": [-1800, 400]}, {"start": [-1800, 400], "end": [-2600, 400]}, {"start": [-2600, 400], "end": [-2600, -400]}], "top": [{"centre": [-2200, 0], "radius": 200}], "from": 0, "to": 900}, {"sketch": [{"start": [-800, -600], "end": [600, -600]}, {"start": [600, -600], "end": [600, 600]}], "sweep": {"profile": [{"start": [-100, 0], "end": [100, 0]}, {"start": [100, 0], "end": [100, 300]}, {"start": [100, 300], "end": [-100, 300]}, {"start": [-100, 300], "end": [-100, 0]}]}}, {"sketch": [{"start": [1600, -600], "end": [1600, 600], "turn": -120}], "sweep": {"profile": [{"start": [-200, 0], "end": [200, 0]}, {"start": [200, 0], "end": [200, 400]}, {"start": [200, 400], "end": [-200, 400]}, {"start": [-200, 400], "end": [-200, 0]}], "end": [{"centre": [0, 100], "radius": 100}]}}, {"sketch": [{"centre": [0, 1600], "radius": 500}], "sweep": {"profile": [{"centre": [0, 100], "radius": 80}]}}]}"#;
 
-/// Each form in plan, an elevation and {3D}, and each in sketch mode, saved where `BIMCRAFT_F6_DUMP` says (only then).
+/// Each form in plan, an elevation and {3D}, and each in sketch mode, saved where `TRACER_F6_DUMP` says (only then).
 #[test]
 fn family_blend_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_F6_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_F6_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     let mut h = app(SHOWN);
     h.set_size(vec2(1600.0, 1000.0));
     h.state_mut().edit_family("Forms");
     h.run();
-    let save = |h: &mut Harness<BimApp>, name: &str| {
+    let save = |h: &mut Harness<TracerApp>, name: &str| {
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("f6-{name}.png"))).unwrap();
     };

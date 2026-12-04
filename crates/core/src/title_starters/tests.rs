@@ -136,7 +136,7 @@ fn the_papers_a_title_block_is_for_are_kept_in_the_file() {
     run(&mut s, "title_block", json!({"starter": "ASME Y14.1 A-B"}));
     run(&mut s, "sheet", json!({"number": "A101", "size": "ANSI B"}));
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("stamps.bimc");
+    let path = dir.path().join("stamps.tracer");
     run(&mut s, "save", json!({"path": path}));
     let mut t = Session::new();
     let opened = run(&mut t, "open", json!({"path": path}));

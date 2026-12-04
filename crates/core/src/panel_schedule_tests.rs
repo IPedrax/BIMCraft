@@ -276,7 +276,7 @@ fn it_goes_on_a_sheet_and_prints_with_it_a_space_struck_through_and_a_spare_grey
     let big = crate::sheet::size(&s.model, v, 1.0).unwrap();
     assert!(big.0 > small_size.0 * 1.9 && big.1 > small_size.1 * 1.9, "{small_size:?} {big:?}");
     // Printed with the sheets.
-    let pdf = std::env::temp_dir().join(format!("bimcraft-qd-{}.pdf", std::process::id()));
+    let pdf = std::env::temp_dir().join(format!("tracer-qd-{}.pdf", std::process::id()));
     run(&mut s, "save", json!({"path": pdf.to_str().unwrap()}));
     let bytes = std::fs::read(&pdf).unwrap();
     assert!(bytes.starts_with(b"%PDF-") && bytes.len() > 2000);
@@ -290,7 +290,7 @@ fn it_is_saved_with_its_board_and_goes_with_it() {
     let v = view(&mut s, b, json!({"template": "list", "show_space": false, "notes": "n", "scale": 1.5}));
     run(&mut s, "sheet", json!({}));
     run(&mut s, "place", json!({"sheet": "A101", "view": v}));
-    let path = std::env::temp_dir().join(format!("bimcraft-qd-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-qd-{}.tracer-old", std::process::id()));
     run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
     let mut t = Session::new();
     let r = run(&mut t, "open", json!({"path": path.to_str().unwrap()}));

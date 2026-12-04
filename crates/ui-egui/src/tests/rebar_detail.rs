@@ -6,7 +6,7 @@ use crate::rebar_detail::Onto;
 const BEAM: &str = r#"beam {"points": [[1000, 1000], [5000, 1000]], "offset": 2800}"#;
 
 /// A window on a beam, the beam selected; armed with 3 bottom bars of 16 mm and stirrups of 5 mm every 150 when `bars`.
-fn window_on(window: fn(&str) -> Harness<'static, BimApp>, bars: bool) -> Harness<'static, BimApp> {
+fn window_on(window: fn(&str) -> Harness<'static, TracerApp>, bars: bool) -> Harness<'static, TracerApp> {
     let mut h = window(&format!("{BOX}\n{BEAM}"));
     let beam = ids(&h, "beam")[0];
     if bars {
@@ -21,7 +21,7 @@ fn window_on(window: fn(&str) -> Harness<'static, BimApp>, bars: bool) -> Harnes
 
 #[test]
 fn dd_opens_the_dialog_and_make_makes_the_detail_and_opens_its_tab_in_both_profiles() {
-    let windows: [fn(&str) -> Harness<'static, BimApp>; 2] = [app, bimcraft];
+    let windows: [fn(&str) -> Harness<'static, TracerApp>; 2] = [app, tracer];
     for window in windows {
         let mut h = window_on(window, true);
         let steps = h.state().session.history().len();
@@ -108,7 +108,7 @@ fn dd_makes_the_detail_of_a_column_a_footing_and_a_floor_in_both_profiles() {
         (r#"footing {"at": [3000, 3000], "type": "Footing 1200 x 1200"}"#, "footing", footing),
         (r#"floor {"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]]}"#, "floor", floor),
     ];
-    let windows: [fn(&str) -> Harness<'static, BimApp>; 2] = [app, bimcraft];
+    let windows: [fn(&str) -> Harness<'static, TracerApp>; 2] = [app, tracer];
     for window in windows {
         for (script, category, spec) in &members {
             let mut h = window(&format!("{BOX}\n{script}"));

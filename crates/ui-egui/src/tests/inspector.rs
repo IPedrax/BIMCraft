@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn a_walls_layers_are_drawn_and_a_click_on_them_sets_its_location_line_in_both_profiles() {
     for rev in [false, true] {
-        let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
+        let mut h = if rev { app(BOX) } else { tracer(BOX) };
         let wall = ids(&h, "wall")[0];
         h.state_mut().selection = vec![wall];
         h.run();
@@ -24,11 +24,11 @@ fn a_walls_layers_are_drawn_and_a_click_on_them_sets_its_location_line_in_both_p
 fn which_way_a_door_opens_is_picked_from_four_pictures_in_both_profiles() {
     for rev in [false, true] {
         let script = format!("{BOX}\ndoor {{\"at\": [2000, 0]}}");
-        let mut h = if rev { app(&script) } else { bimcraft(&script) };
+        let mut h = if rev { app(&script) } else { tracer(&script) };
         let door = ids(&h, "door")[0];
         h.state_mut().selection = vec![door];
         h.run();
-        let flips = |h: &Harness<BimApp>| {
+        let flips = |h: &Harness<TracerApp>| {
             let on = |key: &str| field(h, door, key).as_bool().unwrap_or(false);
             (on("flip_hand"), on("flip_facing"))
         };
@@ -48,7 +48,7 @@ fn which_way_a_door_opens_is_picked_from_four_pictures_in_both_profiles() {
 fn a_room_types_colour_floor_and_ceiling_are_set_in_its_type_properties_in_both_profiles() {
     for rev in [false, true] {
         let script = format!("{BOX}\nroom {{\"point\": [4000, 3000]}}");
-        let mut h = if rev { app(&script) } else { bimcraft(&script) };
+        let mut h = if rev { app(&script) } else { tracer(&script) };
         let room = ids(&h, "room")[0];
         h.state_mut().selection = vec![room];
         h.run();
@@ -86,13 +86,13 @@ fn a_room_types_colour_floor_and_ceiling_are_set_in_its_type_properties_in_both_
 fn a_floors_slope_is_drawn_at_its_angle_and_stepped_on_its_picture_in_both_profiles() {
     for rev in [false, true] {
         let script = format!("{BOX}\nfloor {{\"slope\": 2, \"arrow\": [[0, 3000], [8000, 3000]]}}\nfloor {{\"offset\": 3000}}");
-        let mut h = if rev { app(&script) } else { bimcraft(&script) };
+        let mut h = if rev { app(&script) } else { tracer(&script) };
         let [sloped, flat] = ids(&h, "floor")[..] else { panic!("two floors") };
         h.state_mut().selection = vec![sloped];
         h.run();
         // Its section at its angle, which the picture says.
         assert!(h.query_by_label("Floor slope: 2° (3.49%)").is_some(), "rev {rev}");
-        let slope = |h: &Harness<BimApp>| field(h, sloped, "slope").as_f64().unwrap_or(0.0);
+        let slope = |h: &Harness<TracerApp>| field(h, sloped, "slope").as_f64().unwrap_or(0.0);
         // A step sets it, through the command the Slope field runs.
         press(&mut h, "1%");
         assert!((slope(&h).to_radians().tan() - 0.01).abs() < 1e-9, "rev {rev}: {}", slope(&h));
@@ -116,7 +116,7 @@ fn a_floors_slope_is_drawn_at_its_angle_and_stepped_on_its_picture_in_both_profi
 fn what_an_element_is_tied_to_is_a_link_that_selects_it_in_both_profiles() {
     for rev in [false, true] {
         let script = format!("{BOX}\ndoor {{\"at\": [2000, 0]}}\nroof {{}}");
-        let mut h = if rev { app(&script) } else { bimcraft(&script) };
+        let mut h = if rev { app(&script) } else { tracer(&script) };
         let (walls, door, roof) = (ids(&h, "wall"), ids(&h, "door")[0], ids(&h, "roof")[0]);
         let (south, east, west) = (walls[0], walls[1], walls[3]);
         let session = &mut h.state_mut().session;
@@ -124,7 +124,7 @@ fn what_an_element_is_tied_to_is_a_link_that_selects_it_in_both_profiles() {
         let d = session.execute("dimension", &json!({"refs": [{"id": west}, {"id": east}], "at": [4000, 3000]})).unwrap()["id"].clone();
         session.execute("dimension_constraint", &json!({"id": d, "locked": [0]})).unwrap();
         // By the link's own action: a wall's rows run below the palette's fold.
-        let follow = |h: &mut Harness<BimApp>, link: String| {
+        let follow = |h: &mut Harness<TracerApp>, link: String| {
             h.get_by_role_and_label(Role::Link, &link).click_accesskit();
             h.run();
             h.state().selection.clone()
@@ -147,9 +147,9 @@ fn what_an_element_is_tied_to_is_a_link_that_selects_it_in_both_profiles() {
 fn a_walls_top_offset_is_a_row_under_its_top_constraint_in_both_profiles() {
     for rev in [false, true] {
         let script = format!("{BOX}\nwall {{\"points\": [[0, -2000], [4000, -2000]], \"height\": 2700}}");
-        let mut h = if rev { app(&script) } else { bimcraft(&script) };
+        let mut h = if rev { app(&script) } else { tracer(&script) };
         let (connected, free) = (ids(&h, "wall")[0], ids(&h, "wall")[4]);
-        let value = |h: &Harness<BimApp>| h.get_by_role_and_label(Role::TextInput, "Top Offset").value().unwrap_or_default();
+        let value = |h: &Harness<TracerApp>| h.get_by_role_and_label(Role::TextInput, "Top Offset").value().unwrap_or_default();
         // To Level 2, it shows 0 where the wall's JSON leaves the offset out, and sets one through `modify`.
         h.state_mut().selection = vec![connected];
         h.run();
@@ -172,7 +172,7 @@ fn a_walls_top_offset_is_a_row_under_its_top_constraint_in_both_profiles() {
 }
 
 /// The 900 mm Single Door family draws its open leaf between the two jambs' inner faces (800 mm).
-fn preview_leaf(h: &Harness<BimApp>, hinge: P2, tip: P2) -> bool {
+fn preview_leaf(h: &Harness<TracerApp>, hinge: P2, tip: P2) -> bool {
     let (a, b) = (h.state().screen(hinge), h.state().screen(tip));
     h.output().shapes.iter().any(|s| {
         matches!(&s.shape, egui::Shape::Path(p)
@@ -208,7 +208,7 @@ fn door_space_and_pointer_choose_the_leaf_shown_before_and_after_a_click() {
         let model = &h.state().session.model;
         let (hinge, tip) = leaf(1.0, -1.0);
         assert!(model.opening_marks(&model.elements[&door]).iter().any(|mark| matches!(mark,
-            (bimcraft_core::family::Mark::Line(p), _) if p.len() == 2 && p[0].dist(hinge) < 1.0 && p[1].dist(tip) < 1.0)));
+            (tracer_core::family::Mark::Line(p), _) if p.len() == 2 && p[0].dist(hinge) < 1.0 && p[1].dist(tip) < 1.0)));
     }
 }
 
@@ -236,7 +236,7 @@ fn door_space_cycles_the_opens_choices_with_one_undo_each_and_reopens() {
     h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
     h.run();
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("door.bimcraft");
+    let path = dir.path().join("door.tracer-old");
     h.state_mut().session.execute("save", &json!({"path":path})).unwrap();
     let mut reopened = Session::new();
     reopened.execute("open", &json!({"path":path})).unwrap();
@@ -247,7 +247,7 @@ fn door_space_cycles_the_opens_choices_with_one_undo_each_and_reopens() {
 fn door_space_leaves_typing_and_other_operations_alone_and_turns_every_flippable_door() {
     let mut h = app(&format!("{BOX}\ndoor {{\"at\":[2000,0]}}\ndoor {{\"at\":[6000,0],\"family\":\"Sliding Door\"}}"));
     let [single, sliding] = ids(&h, "door")[..] else { panic!("two doors") };
-    let state_of = |h: &Harness<BimApp>, id: Id| {
+    let state_of = |h: &Harness<TracerApp>, id: Id| {
         let Element::Door(o) = &h.state().session.model.elements[&id] else { panic!("door") };
         (o.flip_hand, o.flip_facing)
     };
@@ -290,7 +290,7 @@ fn a_selected_window_space_turns_its_face_with_one_undo_each() {
     click(&mut h, P2(2000.0, 0.0));
     let window = ids(&h, "window")[0];
     assert_eq!(h.state().selection, [window]);
-    let facing = |h: &Harness<BimApp>| {
+    let facing = |h: &Harness<TracerApp>| {
         let Element::Window(o) = &h.state().session.model.elements[&window] else { panic!("window") };
         o.flip_facing
     };
@@ -307,7 +307,7 @@ fn a_selected_window_space_turns_its_face_with_one_undo_each() {
 fn two_selected_doors_space_turns_each_by_its_own_cycle_in_one_undo() {
     let mut h = app(&format!("{BOX}\ndoor {{\"at\":[2000,0]}}\ndoor {{\"at\":[6000,0],\"flip_hand\":true}}"));
     let [first, second] = ids(&h, "door")[..] else { panic!("two doors") };
-    let state_of = |h: &Harness<BimApp>, id: Id| {
+    let state_of = |h: &Harness<TracerApp>, id: Id| {
         let Element::Door(o) = &h.state().session.model.elements[&id] else { panic!("door") };
         (o.flip_hand, o.flip_facing)
     };
@@ -325,7 +325,7 @@ fn two_selected_doors_space_turns_each_by_its_own_cycle_in_one_undo() {
 fn a_door_and_a_wall_space_turn_both_in_one_undo_and_keep_the_selection() {
     let mut h = app(&format!("{BOX}\ndoor {{\"at\":[2000,0]}}"));
     let door = ids(&h, "door")[0];
-    let flips = |h: &Harness<BimApp>| {
+    let flips = |h: &Harness<TracerApp>| {
         let Element::Door(o) = &h.state().session.model.elements[&door] else { panic!("door") };
         (o.flip_hand, o.flip_facing)
     };

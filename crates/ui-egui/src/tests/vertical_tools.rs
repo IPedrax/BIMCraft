@@ -6,7 +6,7 @@ detail_line {"view":"Rotated", "start":[0,0], "end":[4000,0]}
 detail_line {"view":"Rotated", "start":[0,2000], "end":[4000,2000]}
 "#;
 
-fn vertical() -> (Harness<'static, BimApp>, Id) {
+fn vertical() -> (Harness<'static, TracerApp>, Id) {
     let mut h = app(VERTICAL);
     let id = ids(&h, "section")[0];
     h.state_mut().open_sheet(Sheet::Section(id));
@@ -53,7 +53,7 @@ fn vertical_tools_draw_trim_numeric_move_history_and_switch_cancel() {
     h.run();
     click(&mut h, P2(1000.0, 2000.0));
     click(&mut h, P2(2000.0, 1000.0));
-    let end = |h: &Harness<BimApp>| match h.state().session.model.elements.get(made).unwrap() {
+    let end = |h: &Harness<TracerApp>| match h.state().session.model.elements.get(made).unwrap() {
         Element::DetailLine(l) => l.curve.end(),
         _ => panic!(),
     };
@@ -89,9 +89,9 @@ fn vertical_tools_draw_trim_numeric_move_history_and_switch_cancel() {
 
 #[test]
 fn vertical_tools_screenshots_in_both_profiles_and_three_looks() {
-    let Ok(folder) = std::env::var("BIMCRAFT_VERTICAL_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_VERTICAL_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
-    for (profile, name) in [(crate::style::Profile::Rev, "rev"), (crate::style::Profile::BimCraft, "bimcraft")] {
+    for (profile, name) in [(crate::style::Profile::Rev, "rev"), (crate::style::Profile::TracerBim, "tracer")] {
         for (theme, light, look) in
             [(egui::Theme::Light, false, "light"), (egui::Theme::Dark, false, "dark"), (egui::Theme::Dark, true, "dark-light")]
         {

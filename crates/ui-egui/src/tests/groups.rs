@@ -5,7 +5,7 @@ use egui_kittest::kittest::NodeT;
 
 use super::*;
 
-fn grouped(h: &mut Harness<BimApp>, at: P2) {
+fn grouped(h: &mut Harness<TracerApp>, at: P2) {
     click(h, at);
     shortcut(h, "GP");
     key(h, Key::Escape);
@@ -45,12 +45,12 @@ fn a_spacing_that_is_not_a_length_makes_no_repeating_detail_and_says_so() {
     assert!(h.state().status.error && h.state().status.text.contains("often"), "{}", h.state().status.text);
 }
 
-fn parameters(h: &mut Harness<BimApp>, id: Id) {
+fn parameters(h: &mut Harness<TracerApp>, id: Id) {
     h.state_mut().selection = vec![id];
     h.run();
 }
 
-fn shown(h: &Harness<BimApp>, label: &str) -> bool {
+fn shown(h: &Harness<TracerApp>, label: &str) -> bool {
     h.query_all_by_label(label).count() > 0
 }
 
@@ -182,8 +182,8 @@ fn exclude_restore_edit_group_and_place_model_group_have_their_shortcuts() {
 }
 
 #[test]
-fn create_group_is_in_bimcrafts_tools_palette_too() {
-    let mut h = bimcraft(BOX);
+fn create_group_is_in_tracers_tools_palette_too() {
+    let mut h = tracer(BOX);
     let walls = ids(&h, "wall");
     h.state_mut().selection = walls.clone();
     h.run();
@@ -263,13 +263,13 @@ fn create_group_is_offered_for_a_selection_of_one_kind_only() {
     assert_eq!(h.state().groupable(), None, "a wall and a line are two kinds");
     h.state_mut().selection = walls.clone();
     h.run();
-    assert_eq!(h.state().groupable(), Some(bimcraft_core::groups::Kind::Model));
+    assert_eq!(h.state().groupable(), Some(tracer_core::groups::Kind::Model));
     shortcut(&mut h, "GP");
     assert_eq!(ids(&h, "modelgroup").len(), 1);
     assert_eq!(ids(&h, "wall"), walls, "its walls stay");
     h.state_mut().selection = line.clone();
     h.run();
-    assert_eq!(h.state().groupable(), Some(bimcraft_core::groups::Kind::Detail));
+    assert_eq!(h.state().groupable(), Some(tracer_core::groups::Kind::Detail));
 }
 
 #[test]
@@ -289,7 +289,7 @@ fn create_group_of_a_mixed_selection_asks_which_kind_and_leaves_the_rest_out() {
     press(&mut h, &format!("Model elements only ({})", walls.len()));
     assert!(h.state().group_split.is_none());
     assert_eq!(ids(&h, "modelgroup").len(), 1);
-    assert_eq!(bimcraft_core::groups::group_of(&h.state().session.model, line[0]), None, "the line left out");
+    assert_eq!(tracer_core::groups::group_of(&h.state().session.model, line[0]), None, "the line left out");
     // Undone, GP asks the same, and the detail elements make a detail group.
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run();
@@ -344,12 +344,12 @@ fn in_edit_group_only_members_pick_and_add_and_remove_are_picks() {
     assert!(h.state().session.group_scope().is_some_and(|s| !s.editable(walls[0])));
     press(&mut h, "Finish Edit Group");
     assert_eq!(h.state().group_pick, None);
-    let members = bimcraft_core::groups::members(&h.state().session.model, group[0]);
+    let members = tracer_core::groups::members(&h.state().session.model, group[0]);
     assert!(members.contains(&loose) && !members.contains(&walls[0]), "{members:?}");
 }
 
 /// The colours of the fills the last frame painted.
-fn fills(h: &Harness<BimApp>) -> Vec<egui::Color32> {
+fn fills(h: &Harness<TracerApp>) -> Vec<egui::Color32> {
     fn walk(s: &egui::Shape, out: &mut Vec<egui::Color32>) {
         match s {
             egui::Shape::Path(p) => out.push(p.fill),
@@ -390,8 +390,8 @@ fn in_3d_a_click_takes_a_group_lit_whole_and_edit_group_greys_and_blocks_the_res
     let groups = ids(&h, "modelgroup");
     h.state_mut().selection.clear();
     press(&mut h, "Default 3D View");
-    let mine = bimcraft_core::groups::members(&h.state().session.model, groups[0]);
-    let other = bimcraft_core::groups::members(&h.state().session.model, groups[1]);
+    let mine = tracer_core::groups::members(&h.state().session.model, groups[0]);
+    let other = tracer_core::groups::members(&h.state().session.model, groups[1]);
     let at = h.state().screen3([2000.0, -100.0, 1500.0]);
     click_at(&mut h, at);
     assert_eq!(h.state().selection, [groups[0]], "the group, not its wall");
@@ -437,14 +437,14 @@ fn place_model_group_puts_one_where_clicked() {
     assert_eq!(ids(&h, "wall").len(), 6);
 }
 
-/// What groups look like, for a person to look at: `BIMCRAFT_GROUPS_DUMP=<folder>` writes a group selected with the Group panel,
+/// What groups look like, for a person to look at: `TRACER_GROUPS_DUMP=<folder>` writes a group selected with the Group panel,
 /// Edit Group's panel and the conflict dialog, light and dark.
 #[test]
 fn group_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_GROUPS_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_GROUPS_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap_or_default();
     for (dark, look) in [(false, "light"), (true, "dark")] {
-        let save = |h: &mut Harness<BimApp>, name: &str| {
+        let save = |h: &mut Harness<TracerApp>, name: &str| {
             if dark {
                 h.ctx.set_theme(egui::Theme::Dark);
             }

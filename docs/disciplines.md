@@ -2,13 +2,13 @@
 
 A client asked for the complementary-project tabs Revit users know: structure (estrutural), plumbing and drainage
 (hidrossanitário), electrical (elétrico), lightning protection (SPDA) and data and voice (lógica, dados e voz). This note
-is how BIMCraft builds all five with as little new machinery as possible. All five are built, each a follow-up that added data
+is how Tracer BIM builds all five with as little new machinery as possible. All five are built, each a follow-up that added data
 to what is described here, not new engine code. The rules in [CLAUDE.md](../CLAUDE.md) apply
 to all of it (everything is a command, `Model::check` validates, the core has no UI, clean-room).
 
 ## What the five have in common
 
-Look at what each tab draws and there are three shapes, and BIMCraft has two of them already.
+Look at what each tab draws and there are three shapes, and Tracer BIM has two of them already.
 
 | Shape | Examples | What builds it |
 |---|---|---|
@@ -96,7 +96,7 @@ is a pipe schedule with `System` as a sort-and-group field. No second schedule e
 IFC4 (ISO 16739-1:2018). Class names are checked against the IFC4 and IFC4X3_ADD2 schemas that ship with IfcOpenShell
 0.9. Built is the Structure rows.
 
-| BIMCraft | IFC class and predefined type | Built |
+| Tracer BIM | IFC class and predefined type | Built |
 |---|---|---|
 | `beam` | `IfcBeam` `.BEAM.`; braces `IfcMember` `.BRACE.` | beam (braces are a sloped beam of a brace type: not yet) |
 | `structuralcolumn` | `IfcColumn` `.COLUMN.`, with `Pset_ColumnCommon.LoadBearing` | yes |
@@ -107,17 +107,17 @@ IFC4 (ISO 16739-1:2018). Class names are checked against the IFC4 and IFC4X3_ADD
 | sanitary fixtures | `IfcSanitaryTerminal` of the family's `kind` (`wc` `.TOILETPAN.`, `lav` `.WASHHANDBASIN.`, `sink` and `laundry` `.SINK.`, `shower`, `bath`, `bidet`, `urinal`), `.NOTDEFINED.` without one; floor drains `IfcWasteTerminal` `.FLOORTRAP.` (`floor_waste`, `roof_drain` their own); fittings by kind (`bend` `.BEND.`, `tee` and `cross` `.JUNCTION.`, `transition`, `coupling` `.CONNECTOR.`) | yes |
 | `conduit` | `IfcCableCarrierSegment` `.CONDUITSEGMENT.` | yes |
 | `cabletray` | `IfcCableCarrierSegment` `.CABLETRAYSEGMENT.` (`.CABLELADDERSEGMENT.`, which only another tool writes, is read as a tray) | yes |
-| `wire`, `cable` | `IfcCableSegment` `.CABLESEGMENT.`, which BIMCraft's `Category` tells apart | yes |
+| `wire`, `cable` | `IfcCableSegment` `.CABLESEGMENT.`, which Tracer BIM's `Category` tells apart | yes |
 | panels, boards | `IfcElectricDistributionBoard` `.DISTRIBUTIONBOARD.` | yes |
 | luminaires | `IfcLightFixture` | yes |
 | outlets, switches | `IfcOutlet` (`.POWEROUTLET.`, `.DATAOUTLET.`, `.TELEPHONEOUTLET.`), `IfcSwitchingDevice` (`.TOGGLESWITCH.`) | power outlets and switches |
 | data equipment | `IfcCommunicationsAppliance` `.NETWORKAPPLIANCE.` (a patch panel; a router, a switch would be `.ROUTER.`, `.NETWORKAPPLIANCE.`). A rack has no class: an `IfcBuildingElementProxy` of object type `Rack`, which a filter finds and an `IfcElectricDistributionBoard` would hide among boards | yes |
-| `downconductor`, `groundconductor` | `IfcCableSegment` `.CONDUCTORSEGMENT.`, which BIMCraft's `Category` tells apart | yes |
+| `downconductor`, `groundconductor` | `IfcCableSegment` `.CONDUCTORSEGMENT.`, which Tracer BIM's `Category` tells apart | yes |
 | air terminals, earthing rods, inspection boxes | **no IFC class.** IFC4 and IFC4X3 have none for lightning protection. `IfcBuildingElementProxy` (`.USERDEFINED.`) with `ObjectType` `LightningTerminal`, `EarthingRod` or `InspectionBox`, so a reader can filter on it, and the family and type in its name. Surge protection has `IfcProtectiveDevice` `.VARISTOR.`; an `IfcDistributionChamberElement` `.INSPECTIONCHAMBER.` exists for the box but would hide it from a filter on the others | yes |
 
 A run is written as an extrusion along its own axis (`IfcExtrudedAreaSolid`), so a reader gets the profile and the
 length and not a mesh. Its system is an `IfcSystem`, named for it, that an `IfcRelAssignsToGroup` assigns the runs in it to;
-`BIMCraft_Run` carries what has no attribute: the line its heights are at (`Justification`) and its `Category`, for the classes
+`Tracer BIM_Run` carries what has no attribute: the line its heights are at (`Justification`) and its `Category`, for the classes
 that several categories share. One table, `runs::IFC`, gives the class and predefined type of each category, and import reads it
 back (`runs::from_ifc`); the same for a family's category (`family::Category::ifc`, `from_ifc`).
 
@@ -125,7 +125,7 @@ back (`runs::from_ifc`); the same for a family's category (`family::Category::if
 
 Each tab is a ribbon tab with the panels a Revit user expects, built with the `tools` helper the Architecture tab uses.
 A tool is a `Tool` value, a click handler, a preview and a tooltip with its shortcut. Shortcuts are Autodesk's published
-defaults where there is one; where BIMCraft has already given the letters to something else, the tool gets two others
+defaults where there is one; where Tracer BIM has already given the letters to something else, the tool gets two others
 and says so.
 
 | Tab (EN / PT / ES) | Tools and shortcuts | Brazilian vocabulary |

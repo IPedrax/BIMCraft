@@ -2,7 +2,7 @@
 //! each file (as Revit lists a link's type, its instances under it), with the path the project keeps, whether it's relative
 //! to the project's file, where it resolves, its status and the elements that place it.
 //!
-//! A link (a BIMCraft project or an IFC) is never in the project's file, only its path; a CAD drawing and a scan are, so an
+//! A link (a Tracer BIM project or an IFC) is never in the project's file, only its path; a CAD drawing and a scan are, so an
 //! imported one is listed as `imported`, with no path to read again.
 
 use std::path::{Path, PathBuf};

@@ -40,14 +40,14 @@ cursors, cameras and selections, and shares one AI chat. The whole design, the d
 
 ## Built: the interface's funnel
 
-`BimApp::exec` and `exec_batch` (`crates/ui-egui/src/lib.rs`) are the one way the desktop changes the project: `run` goes
+`TracerApp::exec` and `exec_batch` (`crates/ui-egui/src/lib.rs`) are the one way the desktop changes the project: `run` goes
 through `exec`, and the dialogs that ran several commands as one step (Visibility Set, Fill Patterns, Line Styles, Electrical
 Settings, Draw's runs) go through `exec_batch`. `tests/cowork.rs` reads the interface's sources and fails on any other
 `self.session.execute`, `transaction` or `script`. It is where a guest's commands will go to the host.
 
 ## Built: the transport (slice 2)
 
-`crates/cowork` (`bimcraft-cowork`; its rules for agents are in [its notes](../../crates/cowork/CLAUDE.md)). Nothing uses it yet:
+`crates/cowork` (`tracer-cowork`; its rules for agents are in [its notes](../../crates/cowork/CLAUDE.md)). Nothing uses it yet:
 the desktop wires it in slice 3.
 
 - **The code** (`Code`): 80 random bits, written `7KQ2-M9XD-4TPA-R3HC` in Crockford's base 32, read back in any case, with or
@@ -78,7 +78,7 @@ the desktop wires it in slice 3.
 
 ## Built: hosting and joining in the desktop (slice 3)
 
-- **A session on a `Session`** (`bimcraft_cowork::live`, tested with no window in `live_tests.rs`). `Hosting::start` makes the
+- **A session on a `Session`** (`tracer_cowork::live`, tested with no window in `live_tests.rs`). `Hosting::start` makes the
   host's steps its own (`Session::author`), and `pump`, once a pass, lets guests in with the whole project (`welcome`, a
   `cowork::whole` delta with the linked models in it), runs their `execute` and `batch` as theirs (`run_for_guest`,
   `batch_for_guest`) and answers each after the delta of what it changed, sends what changed since the last pass whoever changed
@@ -97,11 +97,11 @@ the desktop wires it in slice 3.
   says it too.
 - **File > Settings > Co-Work** keeps the name the others see, the address and port a host listens on (0.0.0.0 and 41730 by
   default; anything beyond that, such as forwarding a port, is the user's), Visible on this network, and Guests may edit.
-- **What a guest's window does.** `BimApp::exec` and `exec_batch` send a guest's commands through `Joined`; the project is
+- **What a guest's window does.** `TracerApp::exec` and `exec_batch` send a guest's commands through `Joined`; the project is
   read-only in the window otherwise (`cowork::GUEST`), so nothing changes it but what the host sends. Autosave is off (the
   host's keeps the project). An agent on a guest's control port only reads, by the same read-only. When the session ends the
   project stays, read-only, to save as a file of the guest's own; a project the user opens after is theirs to change.
-- **Answering while minimised.** `BimApp::pump` answers agents, pumps the session and polls the assistant. `App::logic`
+- **Answering while minimised.** `TracerApp::pump` answers agents, pumps the session and polls the assistant. `App::logic`
   calls it, which eframe runs while the window is hidden too (at least every 100 ms when woken), and the session's threads
   wake the window when anything comes; `show` calls it as well, for the tests that drive `show` alone.
 - **The host opening another project, or closing,** ends the session: guests are told "Ana opened another project" or "the
@@ -115,7 +115,7 @@ the desktop wires it in slice 3.
   finite or past the model's range, a camera no 3D view could have, more than `MAX_SELECTION` GUIDs), and a window keeps only
   what passes. `Look::eye` is where a camera looks from, for drawing it in another's 3D view (back along its line in a parallel
   view, which has no eye). `Scene::boxes` is the box each of some elements takes in a scene, from their triangles.
-- **Who is where** (`bimcraft_cowork::live`): `Hosting` and `Joined` keep the others (`Other`: name, colour number, presence),
+- **Who is where** (`tracer_cowork::live`): `Hosting` and `Joined` keep the others (`Other`: name, colour number, presence),
   the host as 0 with colour 0 and the guests in join order. `present` sends the window's own when it changed; the transport
   hands a guest's to the other guests at once, and a newcomer gets everyone's right after the people. Every delta says who made
   it (`by`), so a window lights what someone else changed (`Happened::Edited`), never its own.
@@ -135,7 +135,7 @@ the desktop wires it in slice 3.
 ## Built: the shared AI chat (slice 5)
 
 - **The chat is the host's.** Its conversation and its tools run in the host's window, on the host's session, as they do outside
-  a session. A guest's message comes as `chat_say` (`Happened::ChatSay`), with its files in the form `bimcraft_assistant::wire`
+  a session. A guest's message comes as `chat_say` (`Happened::ChatSay`), with its files in the form `tracer_assistant::wire`
   writes (pictures and all, read strictly), and runs as `Chat::send_shared`: its edits are the guest's (the session's author is
   swapped while a reply's calls run), and its undo step is `Assistant (Bo): <message>`, Bo's to undo. A guest who may only look
   has a turn that only reads. Anyone may stop a turn (`chat_stop`); only the host starts a new chat. A message sent while a turn
@@ -149,7 +149,7 @@ the desktop wires it in slice 3.
   has a key, for which provider and model, and whether it lends it (`ai_key`, `AiKey`), never the key.
 - **The key stays home.** A turn on a guest's key asks that guest's window for each reply (`Lend::ask` on the assistant's
   thread, `ai_request` and `ai_reply`, through a `Mailer` the host's threads share); that window makes the request with its own
-  key (`bimcraft_assistant::complete`, on a thread), at most `MAX_LENT` a minute, and counts the tokens. A guest who leaves ends
+  key (`tracer_assistant::complete`, on a thread), at most `MAX_LENT` a minute, and counts the tokens. A guest who leaves ends
   the turn: "Bo left: ask again".
 - **Asked once.** Before a guest's key pays for someone else's message, its owner is asked, once a session ("Lend your AI
   key?"); Settings > Co-Work keeps a standing answer (Ask me first, Always, Never). Their own messages on their own key need no
@@ -162,7 +162,7 @@ the desktop wires it in slice 3.
 - **Undo lists.** In a session the Undo and Redo lists show what that person's undo takes back (`Session::own_steps`: their
   edits still standing, and to redo the edits their undos took back, named as those edits). The host's window reads its own
   session; a guest's has its lists from the host (`history`, sent when they change, read strictly into `live::Named`).
-- **A refused undo** lights what the other person changed after the step, in their colour (`BimApp::light_refused`, which finds
+- **A refused undo** lights what the other person changed after the step, in their colour (`TracerApp::light_refused`, which finds
   the ids in the core's error, "…: Bo changed wall 100004 after it").
 - **The host is asked before it closes** while guests are in ("End the Co-Work session?", `quit_window`); a host with nobody in
   closes as any window does.
@@ -170,7 +170,7 @@ the desktop wires it in slice 3.
   point of a section's drawing or of a sheet's paper. Each view draws the others' pointers and selections over its drawing
   (`paint_plan`).
 - **Run Script for a guest** goes to the host (`script`, `cowork::script_for_guest`): its dry run there first, then the script as
-  one undo step, the guest's. The window's scripts go through `BimApp::exec_script`, which the funnel test counts.
+  one undo step, the guest's. The window's scripts go through `TracerApp::exec_script`, which the funnel test counts.
 - **Edit Group** is the session's, so a guest's Edit Group commands, and `resolve_group`, go to the host as edits do, though
   they are no undo step of their own (`cowork::ON_HOST`, with undo and redo); the guest's copy follows the edit it started, to
   show it ([groups](groups.md#edit-group)).

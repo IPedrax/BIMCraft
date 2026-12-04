@@ -11,16 +11,16 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, RwLock};
 
-use bimcraft_core::geom::P2;
-use bimcraft_core::snap::Kind as Snap;
-use bimcraft_i18n::msg;
 use egui::{Align, ComboBox, Context, Event, Id as UiId, Key, Layout, Modifiers, RichText, ScrollArea, TextEdit, vec2};
 use serde_json::{Value, json};
+use tracer_core::geom::P2;
+use tracer_core::snap::Kind as Snap;
+use tracer_i18n::msg;
 
 use crate::graphics;
 use crate::lang::{Lang, t, tf, translated_in};
 use crate::pal;
-use crate::{BimApp, Once, Pending, Tab, Tool, phasing};
+use crate::{Once, Pending, Tab, Tool, TracerApp, phasing};
 
 /// The largest shortcuts file read: 4096 bindings of a line of prose each still fit.
 const MAX_FILE: u64 = 256 << 10;
@@ -151,7 +151,7 @@ impl Category {
 /// The built-in starting sets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Profile {
-    BimCraft,
+    TracerBim,
     Revit,
     Archicad,
     Empty,
@@ -159,11 +159,11 @@ pub enum Profile {
 }
 
 impl Profile {
-    pub const CHOICES: [Profile; 4] = [Profile::BimCraft, Profile::Revit, Profile::Archicad, Profile::Empty];
+    pub const CHOICES: [Profile; 4] = [Profile::TracerBim, Profile::Revit, Profile::Archicad, Profile::Empty];
 
     pub fn code(self) -> &'static str {
         match self {
-            Profile::BimCraft => "bimcraft",
+            Profile::TracerBim => "tracer",
             Profile::Revit => "revit",
             Profile::Archicad => "archicad",
             Profile::Empty => "empty",
@@ -173,7 +173,7 @@ impl Profile {
 
     pub fn from_code(code: &str) -> Option<Profile> {
         match code.to_ascii_lowercase().as_str() {
-            "bimcraft" => Some(Profile::BimCraft),
+            "tracer" => Some(Profile::TracerBim),
             "revit" => Some(Profile::Revit),
             "archicad" => Some(Profile::Archicad),
             "empty" => Some(Profile::Empty),
@@ -184,7 +184,7 @@ impl Profile {
 
     pub fn name(self) -> &'static str {
         match self {
-            Profile::BimCraft => "BIMCraft",
+            Profile::TracerBim => "Tracer BIM",
             Profile::Revit => "Revit-like",
             Profile::Archicad => "Archicad-like",
             Profile::Empty => "Empty",
@@ -282,11 +282,11 @@ pub enum PresetChoice {
 }
 
 impl PresetChoice {
-    /// The choice a set that starts from `profile` shows: its own built-in preset, or BIMCraft's for
+    /// The choice a set that starts from `profile` shows: its own built-in preset, or Tracer BIM's for
     /// a set that has no starting set of its own.
     pub fn for_profile(profile: Profile) -> PresetChoice {
         match profile {
-            Profile::Custom => PresetChoice::BuiltIn(Profile::BimCraft),
+            Profile::Custom => PresetChoice::BuiltIn(Profile::TracerBim),
             p => PresetChoice::BuiltIn(p),
         }
     }
@@ -566,7 +566,7 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.snap.reset", "Turn Snap Override Off", Category::Snaps, ActionKind::Immediate, "Turn Snap Override Off"),
 ];
 
-/// The chords the BIMCraft profile starts with. The two-letter sequences come from the desktop's
+/// The chords the Tracer BIM profile starts with. The two-letter sequences come from the desktop's
 /// own table and the commands' aliases.
 const DEFAULT_CHORDS: &[(&str, &[&str])] = &[
     ("cmd.save", &["Ctrl+S"]),
@@ -644,7 +644,7 @@ fn build_registry() -> Registry {
         push(ActionDef { id: Arc::from(id), label, category, kind, defaults: Vec::new(), menu: None, legacy: Some(legacy) }, &mut actions);
     }
 
-    for c in bimcraft_core::engine::commands() {
+    for c in tracer_core::engine::commands() {
         let kind = if TOOL_COMMANDS.contains(&c.id) {
             ActionKind::Tool
         } else if DIALOG_COMMANDS.contains(&c.id) {
@@ -1617,7 +1617,7 @@ impl Config {
 
 impl Default for Config {
     fn default() -> Config {
-        Config::defaults(Profile::BimCraft)
+        Config::defaults(Profile::TracerBim)
     }
 }
 
@@ -1633,7 +1633,7 @@ pub struct Shortcuts {
 
 impl Default for Shortcuts {
     fn default() -> Self {
-        Shortcuts::defaults(Profile::BimCraft)
+        Shortcuts::defaults(Profile::TracerBim)
     }
 }
 
@@ -1641,7 +1641,7 @@ impl Shortcuts {
     /// The starting bindings of `profile`, from the registry's sequences and the profile's chords.
     pub fn defaults(profile: Profile) -> Shortcuts {
         let chords: &[(&str, &[&str])] = match profile {
-            Profile::BimCraft | Profile::Archicad => DEFAULT_CHORDS,
+            Profile::TracerBim | Profile::Archicad => DEFAULT_CHORDS,
             Profile::Revit => &DEFAULT_CHORDS[..10],
             Profile::Empty | Profile::Custom => &[],
         };
@@ -1891,7 +1891,7 @@ impl Shortcuts {
 
     pub fn from_config(config: &Config) -> Shortcuts {
         if config.version != 2 {
-            return Shortcuts::defaults(Profile::BimCraft);
+            return Shortcuts::defaults(Profile::TracerBim);
         }
         let mut s = Shortcuts::empty(config.profile);
         for (action, keys) in &config.bindings {
@@ -1929,7 +1929,7 @@ pub fn defaults_for_action(profile: Profile, id: &str) -> Vec<Binding> {
     }
     let mut out: Vec<Binding> = def.defaults.iter().filter_map(|s| parse_binding(s).ok()).collect();
     let chord_sets: &[&[(&str, &[&str])]] = match profile {
-        Profile::BimCraft => &[DEFAULT_CHORDS],
+        Profile::TracerBim => &[DEFAULT_CHORDS],
         Profile::Archicad => &[DEFAULT_CHORDS, ARCHICAD_CHORDS],
         Profile::Revit => &[&DEFAULT_CHORDS[..10]],
         Profile::Empty | Profile::Custom => &[],
@@ -2156,7 +2156,7 @@ fn parse_json_file(value: &Value, mut out: ParsedProfile) -> ParsedProfile {
 
 /// The v2 text: `<action> = <binding>`, one line per binding, actions by id.
 pub fn serialize_shortcuts(shortcuts: &Shortcuts, mode: ExportMode) -> String {
-    let mut text = String::from("# BIMCraft keyboard shortcuts\n# version: 2\nversion = 2\n");
+    let mut text = String::from("# Tracer BIM keyboard shortcuts\n# version: 2\nversion = 2\n");
     text.push_str(&format!("profile = {}\n\n", shortcuts.profile.code()));
     for (id, keys) in shortcuts.actions() {
         if keys.is_empty() {
@@ -2224,7 +2224,7 @@ fn escape_cell(text: &str) -> String {
 /// the reserved combinations, and any conflicts.
 pub fn markdown(shortcuts: &Shortcuts, options: &MarkdownOptions) -> String {
     let lang = options.lang;
-    let mut text = String::from("# BIMCraft — ");
+    let mut text = String::from("# Tracer BIM — ");
     text.push_str(&localized(lang, "Keyboard Shortcuts"));
     text.push_str("\n\n");
     text.push_str(&format!(
@@ -2516,7 +2516,7 @@ fn binding_chip(ui: &mut egui::Ui, text: &str, name: &str, editable: bool) -> (b
     (editable && clicked && !over_cross, editable && clicked && over_cross)
 }
 
-impl BimApp {
+impl TracerApp {
     /// Project Browser (NP): shown, or hidden.
     pub(crate) fn toggle_browser(&mut self) {
         let p = crate::dock::Palette::Browser;
@@ -2582,7 +2582,7 @@ impl BimApp {
 
     /// Keeps the set being edited under `name`, on top of the same name, when `replace`.
     fn save_preset_named(&mut self, name: &str, replace: bool) {
-        let note = |app: &mut BimApp, text: String| {
+        let note = |app: &mut TracerApp, text: String| {
             app.shortcuts_dialog.preset_failed = true;
             app.shortcuts_dialog.preset_note = Some(text);
         };
@@ -2634,7 +2634,7 @@ impl BimApp {
 
     /// Renames a user's preset; the bindings and the active label follow it.
     fn rename_preset(&mut self, from: &str, to: &str) {
-        let note = |app: &mut BimApp, text: String| {
+        let note = |app: &mut TracerApp, text: String| {
             app.shortcuts_dialog.preset_failed = true;
             app.shortcuts_dialog.preset_note = Some(text);
         };
@@ -2806,7 +2806,7 @@ impl BimApp {
                 true
             }
             _ => {
-                let label = bimcraft_core::engine::find(id).map(|c| c.label);
+                let label = tracer_core::engine::find(id).map(|c| c.label);
                 let Some(label) = label else { return false };
                 if self.execute_shortcut_action(label) {
                     return true;
@@ -2933,9 +2933,9 @@ impl BimApp {
             "Cabling" => self.set_tool(Tool::Run("cable", None)),
             "Reinforce" => self.open_reinforce(),
             "Reference Plane" => self.set_tool(Tool::ReferencePlane(None)),
-            "Wireframe" => self.set_visual_style(bimcraft_core::graphics::VisualStyle::Wireframe),
-            "Hidden Line" => self.set_visual_style(bimcraft_core::graphics::VisualStyle::HiddenLine),
-            "Shaded" => self.set_visual_style(bimcraft_core::graphics::VisualStyle::Shaded),
+            "Wireframe" => self.set_visual_style(tracer_core::graphics::VisualStyle::Wireframe),
+            "Hidden Line" => self.set_visual_style(tracer_core::graphics::VisualStyle::HiddenLine),
+            "Shaded" => self.set_visual_style(tracer_core::graphics::VisualStyle::Shaded),
             "Fly Mode" => self.toggle_fly(),
             "Building Codes" => {
                 self.codes_dialog = Some(crate::codes::CodesDialog::new(&self.session.model));
@@ -2961,7 +2961,7 @@ impl BimApp {
             // A curtain wall's tools, on the one alone selected.
             "Curtain Grid" => {
                 if let Some(wall) = self.curtain_alone() {
-                    self.set_tool(Tool::CurtainGrid { wall, way: bimcraft_core::curtain::GridWay::Vertical });
+                    self.set_tool(Tool::CurtainGrid { wall, way: tracer_core::curtain::GridWay::Vertical });
                 }
             }
             "Add/Remove Segments" => {
@@ -3545,11 +3545,11 @@ impl BimApp {
             self.ask_file(ctx, dialog, false, |app, path| app.preview_shortcuts_file(&path));
         }
         if export_asked {
-            let dialog = rfd::AsyncFileDialog::new().set_file_name("bimcraft-shortcuts.txt");
+            let dialog = rfd::AsyncFileDialog::new().set_file_name("tracer-shortcuts.txt");
             self.ask_file(ctx, dialog, true, |app, path| app.export_shortcuts_file(&path));
         }
         if md_asked {
-            let dialog = rfd::AsyncFileDialog::new().set_file_name("bimcraft-shortcuts.md").add_filter("Markdown (*.md)", &["md"]);
+            let dialog = rfd::AsyncFileDialog::new().set_file_name("tracer-shortcuts.md").add_filter("Markdown (*.md)", &["md"]);
             self.ask_file(ctx, dialog, true, |app, path| app.export_shortcuts_markdown(&path));
         }
         if apply {
@@ -3885,7 +3885,7 @@ impl BimApp {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use bimcraft_core::engine::Session;
+    use tracer_core::engine::Session;
 
     #[test]
     fn chords_and_sequences_parse_in_the_canonical_form() {
@@ -3996,7 +3996,7 @@ mod tests {
         for a in registry().actions() {
             assert!(ids.insert(a.id.to_string()), "duplicate id {}", a.id);
         }
-        for c in bimcraft_core::engine::commands() {
+        for c in tracer_core::engine::commands() {
             assert!(registry().get(&format!("cmd.{}", c.id)).is_some(), "missing cmd.{}", c.id);
         }
         for label in ACTIONS {
@@ -4006,18 +4006,18 @@ mod tests {
 
     #[test]
     fn every_core_command_keeps_its_own_label_and_conduit_is_not_conduit_fill() {
-        for c in bimcraft_core::engine::commands() {
+        for c in tracer_core::engine::commands() {
             let action = registry().get(&format!("cmd.{}", c.id)).unwrap();
             assert_eq!(action.label, c.label, "cmd.{}", c.id);
         }
-        let s = Shortcuts::defaults(Profile::BimCraft);
+        let s = Shortcuts::defaults(Profile::TracerBim);
         assert_ne!(s.source("cmd.conduit"), "cantchanged", "Conduit is a tool");
         assert_eq!(s.source("cmd.conduit_fill"), "cantchanged", "Conduit Fill needs parameters");
     }
 
     #[test]
-    fn the_bimcraft_profile_has_home_on_ctrl_d_ctrl_u_free_and_f8_for_the_guides() {
-        let s = Shortcuts::defaults(Profile::BimCraft);
+    fn the_tracer_profile_has_home_on_ctrl_d_ctrl_u_free_and_f8_for_the_guides() {
+        let s = Shortcuts::defaults(Profile::TracerBim);
         assert_eq!(s.binding_owner(parse_binding("Ctrl+D").unwrap()).map(|s| s.to_string()), Some("ui.view.home".to_string()));
         assert!(s.binding_owner(parse_binding("Ctrl+U").unwrap()).is_none());
         let guides = registry().resolve("ui.view.alignment_guides").unwrap();
@@ -4099,7 +4099,7 @@ mod tests {
 
     #[test]
     fn markdown_lists_every_action_and_every_active_binding_in_two_columns() {
-        let mut s = Shortcuts::defaults(Profile::BimCraft);
+        let mut s = Shortcuts::defaults(Profile::TracerBim);
         let id = registry().resolve("cmd.beam").unwrap();
         s.add_binding(&id, parse_binding("Ctrl+Alt+B").unwrap(), true).unwrap();
         let md = markdown(&s, &MarkdownOptions { include_date: false, ..MarkdownOptions::default() });
@@ -4121,17 +4121,17 @@ mod tests {
     #[test]
     fn the_help_file_is_not_an_import_and_markdown_is_a_file_to_read_only() {
         let _ = Session::new();
-        assert_eq!(parse_shortcuts("# BIMCraft — keyboard shortcuts\n").bindings.len(), 0);
+        assert_eq!(parse_shortcuts("# Tracer BIM — keyboard shortcuts\n").bindings.len(), 0);
     }
 
     #[test]
     fn a_preset_snapshots_a_set_and_reads_back() {
-        let mut s = Shortcuts::defaults(Profile::BimCraft);
+        let mut s = Shortcuts::defaults(Profile::TracerBim);
         let id = registry().resolve("cmd.wall").unwrap();
         s.add_binding(&id, parse_binding("Ctrl+Shift+W").unwrap(), true).unwrap();
         let preset = ShortcutPreset::from_shortcuts("  Work  ", &s).unwrap();
         assert_eq!(preset.name, "Work");
-        assert_eq!(preset.base, Profile::BimCraft);
+        assert_eq!(preset.base, Profile::TracerBim);
         assert_eq!(preset.to_shortcuts().to_config().bindings, s.to_config().bindings);
         assert_eq!(ShortcutPreset::from_json(&preset.to_json()), Some(preset));
         assert!(ShortcutPreset::from_shortcuts("   ", &s).is_none());
@@ -4140,11 +4140,11 @@ mod tests {
 
     #[test]
     fn settings_keep_the_presets_and_drop_the_broken_ones() {
-        let base = Config::defaults(Profile::BimCraft);
+        let base = Config::defaults(Profile::TracerBim);
         let mut config = base.clone();
         config.presets.push(ShortcutPreset {
             name: "Work".into(),
-            base: Profile::BimCraft,
+            base: Profile::TracerBim,
             bindings: vec![("cmd.wall".into(), vec!["WA".into()])],
         });
         config.active_preset = Some("Work".into());

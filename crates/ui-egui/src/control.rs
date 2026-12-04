@@ -1,14 +1,14 @@
 //! The control port (issue 41): a window started with `--control PORT`, or whose user opened it in File > Settings > Agents, listens
-//! on its own machine's address, and an agent that `bimcraft-cli mcp --connect` works on the project the window has open, as the
+//! on its own machine's address, and an agent that `tracer-cli mcp --connect` works on the project the window has open, as the
 //! user does, rather than on a headless copy of its own. The protocol, what an agent may ask and may not, and the file that has the
-//! port and the token are `bimcraft_core::bridge`; this is the threads that listen, the frame that answers, what Settings keeps of
+//! port and the token are `tracer_core::bridge`; this is the threads that listen, the frame that answers, what Settings keeps of
 //! it ([`Agents`]: whether the window opens it, on which port, and whether agents may edit or only read), and the state the view
 //! control bar shows (off, listening, how many agents, read-only).
 //!
 //! The requests come from outside, so they are hostile: only this machine's address is bound, a connection that does not say the
 //! token in its first line is dropped, a line is read to a limit, only a few connections are held, and a request that
 //! is no request is an error reply. A request runs on the window's own thread, in the frame, as a command from a button does
-//! (`BimApp::answer_agents`), so what the agent makes is the user's to see, to undo and to save; while the user lets agents only
+//! (`TracerApp::answer_agents`), so what the agent makes is the user's to see, to undo and to save; while the user lets agents only
 //! read, the engine runs it read-only (`bridge::Access::Read`). A port dropped is closed: it stops listening and hangs up on its
 //! agents, so it may be opened again.
 
@@ -20,13 +20,13 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use bimcraft_core::bridge::{self, Access, Entry, Error, MAX_LINE, Request};
-use bimcraft_core::ids::Guid;
-use bimcraft_i18n::msg;
 use egui::{Context, RichText, Ui, vec2};
 use serde_json::{Value, json};
+use tracer_core::bridge::{self, Access, Entry, Error, MAX_LINE, Request};
+use tracer_core::ids::Guid;
+use tracer_i18n::msg;
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{t, tf};
 use crate::style::pal;
 
@@ -300,12 +300,12 @@ fn serve(
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Lets agents work on this window's project, over `control`, and says so.
     pub fn use_control(&mut self, control: Control) {
         let port = control.entry.port.to_string();
         self.status = crate::Status {
-            text: crate::lang::tf("An agent can work on this project: bimcraft-cli mcp --connect {}", &[&port]),
+            text: crate::lang::tf("An agent can work on this project: tracer-cli mcp --connect {}", &[&port]),
             error: false,
         };
         self.control = Some(control);
@@ -342,9 +342,9 @@ impl BimApp {
     pub(crate) fn agents_toggle(&mut self, ui: &mut egui::Ui) {
         let on = self.control.is_some();
         let tip = crate::lang::t(if on {
-            bimcraft_i18n::msg!("Let agents work on this project: on. Click to stop them")
+            tracer_i18n::msg!("Let agents work on this project: on. Click to stop them")
         } else {
-            bimcraft_i18n::msg!("Let agents work on this project: off. Click to let them")
+            tracer_i18n::msg!("Let agents work on this project: off. Click to let them")
         });
         if crate::toggle_button(ui, crate::icons::Icon::Ai, crate::lang::t("AI agents"), on, tip).clicked() {
             self.set_agents(!on);
@@ -400,7 +400,7 @@ impl BimApp {
             None => pal().muted,
         };
         let tip = msg!(
-            "The control port, through which an agent works on this project (bimcraft-cli mcp --connect): whether it is open, how many \
+            "The control port, through which an agent works on this project (tracer-cli mcp --connect): whether it is open, how many \
              agents are connected, and whether they may only read. Click for File > Settings > Agents"
         );
         let button = egui::Button::new(RichText::new(&state).size(12.0).color(ink)).frame(false).min_size(vec2(0.0, 25.0));
@@ -428,15 +428,13 @@ impl BimApp {
             crate::Sheet::Ceiling(id) => ("ceiling", Some(id), m.plan_level(id).is_some()),
             crate::Sheet::View3D => ("3d", self.active_3d(), true),
             crate::Sheet::Section(id) => (
-                if matches!(m.elements.get(id), Some(bimcraft_core::model::Element::Elevation(_))) { "elevation" } else { "section" },
+                if matches!(m.elements.get(id), Some(tracer_core::model::Element::Elevation(_))) { "elevation" } else { "section" },
                 Some(id),
                 m.section(id).is_some(),
             ),
             crate::Sheet::Paper(id) => ("sheet", Some(id), m.sheet(id).is_some()),
-            crate::Sheet::Schedule(category) => ("schedule", bimcraft_core::schedule::standard(m, category).0, true),
-            crate::Sheet::Table(id) => {
-                ("schedule", Some(id), matches!(m.elements.get(id), Some(bimcraft_core::model::Element::Schedule(_))))
-            }
+            crate::Sheet::Schedule(category) => ("schedule", tracer_core::schedule::standard(m, category).0, true),
+            crate::Sheet::Table(id) => ("schedule", Some(id), matches!(m.elements.get(id), Some(tracer_core::model::Element::Schedule(_)))),
             // A family document's view: not the project's, so it has no id here.
             crate::Sheet::Family(..) => ("family", None, true),
         };

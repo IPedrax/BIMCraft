@@ -7,25 +7,25 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use bimcraft_core::engine::Session;
-use bimcraft_core::favorites::{self, Favorites};
-use bimcraft_core::materials::{BUILT_IN, CATEGORY, CUBE_VIEW, cube};
-use bimcraft_core::model::{Material, Model, ParameterKind, Pattern, PatternLayer};
-use bimcraft_core::render::pattern_swatch;
-use bimcraft_core::standard_colors::{self, Collection, Kept};
-use bimcraft_core::texture::{FILL_MAX_BYTES, FILL_MAX_SIDE, Kind as TextureKind, Sampler, Texture};
-use bimcraft_i18n::msg;
 use egui::{
     Align, Button, Color32, ColorImage, ComboBox, Context, Grid, Id as UiId, Layout, Mesh, Painter, Pos2, Rect, Response, RichText,
     ScrollArea, Sense, Shape, Slider, Stroke, StrokeKind, TextEdit, TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 use serde_json::{Value, json};
+use tracer_core::engine::Session;
+use tracer_core::favorites::{self, Favorites};
+use tracer_core::materials::{BUILT_IN, CATEGORY, CUBE_VIEW, cube};
+use tracer_core::model::{Material, Model, ParameterKind, Pattern, PatternLayer};
+use tracer_core::render::pattern_swatch;
+use tracer_core::standard_colors::{self, Collection, Kept};
+use tracer_core::texture::{FILL_MAX_BYTES, FILL_MAX_SIDE, Kind as TextureKind, Sampler, Texture};
+use tracer_i18n::msg;
 
 use crate::lang::{self, t, tf};
 use crate::popup::Modal;
 use crate::properties::{number, parameter_text, parameter_value};
 use crate::style::pal;
-use crate::{BimApp, Status};
+use crate::{Status, TracerApp};
 
 /// The widths of the window and of its outer columns, points.
 const WIDTH: f32 = 1080.0;
@@ -234,7 +234,7 @@ fn paint_choice(ui: &Ui, rect: Rect, model: &Model, (pattern, fill): (Pattern, O
         painter.rect_filled(rect, 0.0, colour);
     }
     for [a, b] in swatch.lines {
-        let at = |q: bimcraft_core::geom::P2| rect.min + vec2(q.0 as f32, q.1 as f32);
+        let at = |q: tracer_core::geom::P2| rect.min + vec2(q.0 as f32, q.1 as f32);
         painter.line_segment([at(a), at(b)], Stroke::new(1.0, colour));
     }
 }
@@ -856,7 +856,7 @@ fn parameters(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material,
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// The file the user's collections of colours are kept in.
     fn colors_path(&self) -> Option<PathBuf> {
         match &self.favorites_path {

@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# Repackage a BIMCraft Linux tarball as a single-file Flatpak bundle:
+# Repackage a Tracer BIM Linux tarball as a single-file Flatpak bundle:
 #
-#   $DIST/bimcraft-<version>-linux-<arch>.flatpak
+#   $DIST/tracer-<version>-linux-<arch>.flatpak
 #
 # Usage: packaging/linux/flatpak-bundle.sh [--no-test] [TARBALL]
 #
-# TARBALL defaults to $DIST/bimcraft-<version>-linux-<arch>.tar.gz from package.sh. The bundle is
+# TARBALL defaults to $DIST/tracer-<version>-linux-<arch>.tar.gz from package.sh. The bundle is
 # built for the host's architecture (x86_64 or aarch64), which must be the tarball's. Needs flatpak,
 # flatpak-builder and the SVG pixbuf loader (librsvg2-common) for the host's `appstreamcli compose`;
 # the freedesktop runtime and SDK the manifest names are installed per user from Flathub. Unless
-# --no-test, the bundle is then installed per user and `bimcraft-cli --version` runs inside its
+# --no-test, the bundle is then installed per user and `tracer-cli --version` runs inside its
 # sandbox as a smoke test.
-# Manifest: packaging/linux/flatpak/io.github.ipedrax.bimcraft.bundle.yml.
+# Manifest: packaging/linux/flatpak/io.github.ipedrax.tracer-old.bundle.yml.
 set -euo pipefail
 # shellcheck source=../env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
 HERE="$ROOT/packaging/linux"
-APP_ID=io.github.ipedrax.bimcraft
+APP_ID=io.github.ipedrax.tracer-old
 FLATHUB=https://dl.flathub.org/repo/flathub.flatpakrepo
 
 TEST=1
@@ -36,20 +36,20 @@ case "$ARCH" in
   aarch64 | arm64) ARCH=aarch64 ;;
   *) echo "unsupported architecture $ARCH" >&2; exit 2 ;;
 esac
-BASENAME="bimcraft-$VERSION-linux-$ARCH"
+BASENAME="tracer-$VERSION-linux-$ARCH"
 TARBALL="${TARBALL:-$DIST/$BASENAME.tar.gz}"
 [ -f "$TARBALL" ] || { echo "error: $TARBALL not found (run packaging/linux/package.sh --formats tar first)" >&2; exit 1; }
 for tool in flatpak flatpak-builder; do
   command -v "$tool" >/dev/null || { echo "error: $tool not found (apt install flatpak flatpak-builder librsvg2-common)" >&2; exit 1; }
 done
 
-echo "==> BIMCraft $VERSION Flatpak bundle for $ARCH from $(basename "$TARBALL")"
+echo "==> Tracer BIM $VERSION Flatpak bundle for $ARCH from $(basename "$TARBALL")"
 
 WORK="$CARGO_TARGET_DIR/flatpak-bundle"
 rm -rf "$WORK"
 mkdir -p "$WORK/stage"
 tar -xzf "$TARBALL" -C "$WORK/stage" --strip-components=1
-[ -x "$WORK/stage/bin/bimcraft" ] || { echo "error: $TARBALL has no bin/bimcraft" >&2; exit 1; }
+[ -x "$WORK/stage/bin/tracer" ] || { echo "error: $TARBALL has no bin/tracer" >&2; exit 1; }
 cp "$HERE/flatpak/$APP_ID.bundle.yml" "$WORK/$APP_ID.yml"
 
 flatpak remote-add --user --if-not-exists flathub "$FLATHUB"
@@ -65,7 +65,7 @@ echo "wrote $OUT"
 if [ "$TEST" = 1 ]; then
   flatpak install --user -y --noninteractive --reinstall "$OUT"
   flatpak info --user "$APP_ID"
-  flatpak run --command=bimcraft-cli "$APP_ID" --version
+  flatpak run --command=tracer-cli "$APP_ID" --version
   flatpak run --command=sh "$APP_ID" -c 'ls /app/share/applications /app/share/metainfo /app/share/mime/packages /app/share/icons/hicolor/256x256/apps'
 fi
 echo "==> done"

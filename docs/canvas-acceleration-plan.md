@@ -98,7 +98,7 @@ picture go through a worker too, drawn moved by `canvas::paint`, which no test y
 ## Selecting many elements (2026-11-02)
 
 Reported by the user on the annotated 10-storey tower, and reproduced: a frame grew by about 0.27 ms for each element selected, even with
-nothing changing. Stacks taken from the running window all stood in `Model::room_outline`, called from `BimApp::canvas` for each selected
+nothing changing. Stacks taken from the running window all stood in `Model::room_outline`, called from `TracerApp::canvas` for each selected
 room, every frame, and each call finding the level's loops again. Three things changed:
 
 - A room's outline is found once for a model (`PlanCache::room_outlines`), those not known yet together, through one `Rooms`.

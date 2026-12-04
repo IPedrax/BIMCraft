@@ -96,17 +96,17 @@ its mirrored faces outward. Quantities and the wall cut remain the clear opening
 operation as `USERDEFINED` with `UserDefinedOperationType` `SECTIONAL` on both the door and its type; a roller is `ROLLINGUP`.
 The import reads both, including type fallback, and recovers the equipment's facing from its body. Native format 18 and old-file defaults
 are unchanged: unknown operation enum variants are refused by older readers, rather than being left out and interpreted as swing.
-What BIMCraft has no element for comes in from IFC as a component of a generic family that remembers the class it came in as
+What Tracer BIM has no element for comes in from IFC as a component of a generic family that remembers the class it came in as
 (`Family::ifc`, an `IfcClass`: `{"class": "IFCPLATE", "predefined": "CURTAIN_PANEL"}`): a covering that is no ceiling, a curtain
 wall's panels and mullions, members that don't frame as a beam ([IFC import](ifc-import.md)), plates, duct fittings, terrain (`IfcGeographicElement`), a lift, anything the file builds
-that has a body BIMCraft can read. The import reads it, after every element of BIMCraft's own, through the same path as
+that has a body Tracer BIM can read. The import reads it, after every element of Tracer BIM's own, through the same path as
 furniture (`import::ifc`'s `component`, families settled by `settle`): its predefined type is its own, else its type object's,
 `NOTDEFINED` left out; its object type is remembered where it says what it is (the predefined type is `USERDEFINED`, or it isn't
 the name the family and type take), so a family is one per name and class, and one of another class takes the name numbered on
 (`Fin (2)`). Never generic: openings and the other features, virtual elements, annotations, spatial elements, grids, ports,
 the structural analysis model (`import::NOT_GENERIC`), a part of an element that came in (a wall's or a roof's), and an
 assembly (`IfcCurtainWall`, `IfcElementAssembly`) whose parts came in, which is left out and listed as such; one whose parts
-have no body comes in itself. What stays out is listed by class, with what has no body BIMCraft can read said so, and the
+have no body comes in itself. What stays out is listed by class, with what has no body Tracer BIM can read said so, and the
 `open` reply's `generic` counts what came in. The export (`Family::ifc` and `ifc/classes.rs`, IFC4's element classes as
 `ci/ifc4_classes.py` reads them from the schema) writes a generic family's components as the class remembered, its attributes
 after `Tag` as IFC4 lays them out (an element assembly's place ahead of its predefined type, a door's sizes), the predefined
@@ -116,7 +116,7 @@ remembered else the `Family:Type` name, and a type object only where IFC4 has a 
 class IFC4 doesn't have (IFC4X3's `IfcKerb`) goes out as a proxy, `USERDEFINED`, its object type the class. The `family`
 command sets it (`ifc`, written in capitals, `null` to forget it) and `Family::check` refuses what IFC can't write: a class that
 isn't `IFC` and capitals, a predefined type of anything but capitals, digits and `_`, an object type of more than a line. A
-family of another category keeps what it remembers but goes out as its category says. An older BIMCraft leaves `ifc` out of
+family of another category keeps what it remembers but goes out as its category says. An older Tracer BIM leaves `ifc` out of
 a project and opens it, its components going out as proxies, so the field took no `FORMAT` step.
 A generic family is full at `family::MAX_FORMS` forms or `MAX_PLANES` less three planes. Then its types go on in a family of
 the same name and class numbered on, `Bolt assembly (2)`, `(3)`, up to `import::MAX_NAMESAKES` (100); past that a product is
@@ -134,7 +134,7 @@ shading or a rendering. Only the nearest see-through surface is blended, so a gl
 accumulate; plans and sections ignore it. Paint (`paint.rs`) is `{face: material}` in an element's `params` under `Paint`, a reserved
 name: a triangle's face is read from its winding, so every solid emits triangles turned out (`Solid::tris`, `prism`), and
 `Image::face` says which face a pixel is on. Favorites (`favorites.rs`) are a file of the user's own (`default_path`:
-`BIMCRAFT_FAVORITES`, else the configuration folder) with materials and their pictures, families and their materials, and title blocks and their logos' pictures; they change
+`TRACER_FAVORITES`, else the configuration folder) with materials and their pictures, families and their materials, and title blocks and their logos' pictures; they change
 a project only through the `favorite` command (`load` never overwrites without `replace`). The desktop's Family Editor
 (`editor.rs`, `editor/document.rs`) opens every family in a document of its own, with a family ribbon,
 docked Properties and Project Browser, and a 3D view: an adaptive family's modelling view and tools
@@ -190,7 +190,7 @@ parameter metadata and symbols remain in the draft even when their dedicated too
 A family document opens as Revit's does (`editor.rs`): File > New > Family… (`new_family_window`: the category picked, as Revit's
 New Family picks a template, then `new_family`) and the start page's Families group, under Models, with New Family (the
 categories dropped down) and Open Family…; File > Open > Family… and Open Family… (`open_family`, `open_family_file`) open a
-family file, BIMCraft's own JSON as Save Family writes it and Load Family reads it (`read_family_file`), as a document that isn't
+family file, Tracer BIM's own JSON as Save Family writes it and Load Family reads it (`read_family_file`), as a document that isn't
 the project's: Load into Project loads it, asking first (Family Already Exists) when the project has a family of its name, and the
 project is left as it is. The family document stands over a project, which the window always has: the blank one it starts with
 when given no file, so a family opened from the start page needs nothing more; closed, it goes back to the start page
@@ -217,7 +217,7 @@ and Detail Levels' Edit…), on the contextual tab "Modify | Symbols" (Delete). 
 typed rather than dragged in a view. Sketch mode (Edit Extrusion, Finish and
 Cancel Edit Mode, Create Extrusion's Depth while sketching) is F5's (below); its Visibility panel's Visibility Settings is F8's (below).
 
-{3D} is drawn by the project's 3D view (`orbit.rs`, `editor/lit3d.rs`, `BimApp::family_3d`): the document owns an `Orbit`, whose
+{3D} is drawn by the project's 3D view (`orbit.rs`, `editor/lit3d.rs`, `TracerApp::family_3d`): the document owns an `Orbit`, whose
 worker makes the scene and the card's mesh of a scratch model in which every solid form and every nested instance is placed as
 a family of its own where the family is (`FamilyEditor::stage_3d`, staged again only when the draft, the type, Preview
 Visibility, the Detail Level, Temporary Hide/Isolate or a void selected changes; a door's or a window's opening stays in its
@@ -383,7 +383,7 @@ family's forms' and symbols' (`Visibility::both`, `nested.rs`); a nested piece's
 Each built form carries its settings as `Piece::vis`. What a view reads, by `Look::forms()` (`FormView`: how it looks, set by
 `Look::of`, and its detail level, by `Look::with`):
 
-- **Plans and ceiling plans** read `plan`, cut or not (Revit applies Plan/RCP only to a family the plan cuts; BIMCraft draws a
+- **Plans and ceiling plans** read `plan`, cut or not (Revit applies Plan/RCP only to a family the plan cuts; Tracer BIM draws a
   family's symbols in its level's plans whatever height its forms reach, so applying it always keeps a hidden leaf from
   doubling its symbolic swing), and the view's detail level; `only_when_cut` draws a form only where the cut plane passes
   through it (`render::plan_draws`; the family's own plan, `family_plan`, the same). A door's or a window's forms with no
@@ -429,7 +429,7 @@ holds it (formulas, forms, labels, dimensions, type values, visibility formulas,
 nested definitions), it is no reporting or shared parameter, no component or door or window of the project holds a value of it,
 and the family checks as it did without it. What that can't show isn't offered; what a purge frees is offered the next time, as
 the project's purge repeats (`family_purge_tests.rs`, `tests/family_manage.rs`). None of them has a key in the family yet; Find
-(Ctrl+K) lists them on a family's tab (`BimApp::family_find_actions`).
+(Ctrl+K) lists them on a family's tab (`TracerApp::family_find_actions`).
 
 ## Shared parameters file
 
@@ -450,8 +450,8 @@ refusal names its line, and a file that doesn't read is never written over.
 `DATATYPE` maps to a family parameter's kind (`kind_of`): `TEXT`, `INTEGER`, `NUMBER`, `LENGTH`, `AREA`, `VOLUME`, `ANGLE`,
 `YESNO`, `URL`, `MATERIAL` and `FAMILYTYPE`, and the newer spec ids for the same (`autodesk.spec.aec:length-2.0.0`, the
 version left out). A family type's `DATACATEGORY` is Revit's built-in category number (`-2000080` furniture), known for the
-categories BIMCraft has an equivalent of (`CATEGORY_IDS`); one it doesn't know reads as a family type with no category, which
-`load` takes `of` for, and a family type of a category with no number (a rack) can't be written. A type BIMCraft has no kind
+categories Tracer BIM has an equivalent of (`CATEGORY_IDS`); one it doesn't know reads as a family type with no category, which
+`load` takes `of` for, and a family type of a category with no number (a rack) can't be written. A type Tracer BIM has no kind
 for (`CURRENCY`, the HVAC ones) is listed with `kind: null` and its `line`, kept as written when the file is written again,
 and refused, naming its line, only when it is loaded into a family: a real file holds many such, and refusing the whole
 file would make it useless.
@@ -465,8 +465,8 @@ creating it, new ones in `group` (by default the family's name): an entry of tha
 description too, and one the file holds as another name or kind, or the name as another GUID, is refused naming its line.
 
 The description, visibility and user-modifiable flag stay in the file: a family's `Parameter` has no field for them, since
-nothing in BIMCraft reads them yet (no tooltip, no hidden parameters, no read-only values), so no `FORMAT` step was needed.
-An export of a parameter the file doesn't have writes it visible, modifiable and with no description. When BIMCraft enforces
+nothing in Tracer BIM reads them yet (no tooltip, no hidden parameters, no read-only values), so no `FORMAT` step was needed.
+An export of a parameter the file doesn't have writes it visible, modifiable and with no description. When Tracer BIM enforces
 user-modifiable values, the flag becomes a `Parameter` field and a FORMAT of its own.
 
 ## Reference planes
@@ -556,7 +556,7 @@ ticked, the plane takes the origin in its direction and the plane that had it le
 takes it back; a datum's box can't be cleared while it has the origin, nor a plane square to none of x, y and z ticked. A small
 crimson mark, a ring with a cross, shows the insertion point over the plans and the elevations; in {3D} it is a point in
 space: three short axes along the family's x, y and z in the triad's colours, and thin dashed lines dropping from it to Ref.
-Level and running there to the datums' crossing (`editor/origin_mark.rs`). Tests: `crates/ui-egui/src/tests/family_origin.rs`, which with `BIMCRAFT_O1_DUMP` set to a folder
+Level and running there to the datums' crossing (`editor/origin_mark.rs`). Tests: `crates/ui-egui/src/tests/family_origin.rs`, which with `TRACER_O1_DUMP` set to a folder
 saves the window there (`o1-*.png`).
 
 ## Dimensions and constraints
@@ -860,7 +860,7 @@ has no box: a drag there turns the view, as before.
 
 FE-20: the selection's commands, over that one set (`editor/selection.rs`; what each finds
 is the core's, `family/select.rs`). None has a key of its own in the family yet; Find (Ctrl+K) lists each on a family's tab
-where it works (`BimApp::family_find_actions`, `family_find_action`), and one with nothing to work on (Filter with nothing
+where it works (`TracerApp::family_find_actions`, `family_find_action`), and one with nothing to work on (Filter with nothing
 selected, Select Previous with no selection before this one, any of them while a form is sketched or in an adaptive family)
 does nothing. None is a step of the document's history, and nothing reaches the project.
 
@@ -1073,15 +1073,15 @@ middle where the click is) or in the same place; one change the sketch's Ctrl+Z 
 is greyed with the reason as its tooltip (`clipboard_blocked`), as the Modify tools are.
 
 It goes through the project's clipboard (`clipboard.rs`, [copy and paste](copy-paste.md)) where that fits. Ctrl+C, Ctrl+X and
-Ctrl+V come as the window's Copy, Cut and Paste events, which `BimApp::clipboard_events` takes on a family tab as on a
+Ctrl+V come as the window's Copy, Cut and Paste events, which `TracerApp::clipboard_events` takes on a family tab as on a
 project's (from `family_keys`), and the ribbon's paste asks the system clipboard for its text as a project's does
 (`ask_paste`, the window's own copy once it has waited; a paste asked on one tab and answered on another is given up); `copy_to_clipboard` and `pasted_text` hand a family tab's to
 `family_copy` and `family_pasted`. Find (Ctrl+K) lists Copy to Clipboard, Cut to Clipboard, Paste from Clipboard and the three
 Aligned options a family can use (`clipboard::FIND`), done on the next frame as the right-click menu's are (`Request`). A copy
 puts its text on the system clipboard, as a project's does: the core's (`family::clipboard::text`), marked as a family's
 (`KIND`, apart from a project's, which a project's paste doesn't take for its own) with its family's name and the copy's GUID
-(`Source`). A paste takes the window's own copy (`BimApp::family_clip`, `Held`) where the system clipboard's text is that copy
-or isn't BIMCraft's at all; a project's copy made since is refused, saying to paste it on the project's tab (the family's
+(`Source`). A paste takes the window's own copy (`TracerApp::family_clip`, `Held`) where the system clipboard's text is that copy
+or isn't Tracer BIM's at all; a project's copy made since is refused, saying to paste it on the project's tab (the family's
 older copy isn't the clipboard's last), and a family's copy made in another window is refused, naming its family, and so is pasting into
 another family's document: the copies name the first family's planes, parameters, formulas and nested families, which another
 may not have, and nothing maps them yet, so a paste reads the text's source alone (`family::clipboard::source`). The clipboard
@@ -1323,7 +1323,7 @@ Finish checks each part (`finish_f6`), putting the part at fault on screen with 
 every type as F5 does (`commit_form`); Edit Blend, Edit Sweep and Edit Swept Blend (and a double click) sketch it again,
 each part keeping its lines' formulas where they don't move.
 
-Left out, each a task: Edit Vertices' connecting chosen vertex pairs by hand (F6b); profile families (BIMCraft has no
+Left out, each a task: Edit Vertices' connecting chosen vertex pairs by hand (F6b); profile families (Tracer BIM has no
 Profile category: loading one, `sweep.family`, its offsets and angle); dimensions between a sweep's profile and what lies off its plane;
 paths across planes and Pick Path of 3D edges (F6e).
 
@@ -1621,7 +1621,7 @@ plan opens); a click on an instance selects it ("Modify | Nested Instance"), its
 Properties: the type (any nested family's), the Work Plane, X, Y, Offset and Angle, Visible, and its family's parameters under
 their groups, each with Revit's "=" (`Field::Nested`, `NestedRows`). The Project Browser's Families lists the nested families
 and their types, with Edit Family and Delete on the right-click. Edit Family (also on the instance's contextual tab) opens the
-nested family's own document over the host's (`BimApp::family_hosts`): its Load into Project and Load into Project and Close load
+nested family's own document over the host's (`TracerApp::family_hosts`): its Load into Project and Load into Project and Close load
 it back into the host, asking Family Already Exists in the family's words; Close Family goes back without loading. The project is
 untouched until the host is loaded. A nested instance is moved by its Properties; dragging it in a view is T6b's. FORMAT 18
 says an older build would leave both fields out of a file.
@@ -1698,12 +1698,12 @@ schedule, IFC.
   built: the frame's pieces (`Model::opening_pieces`) and a picture of the 3D view probed across the opening's edges (the wall
   just outside, the frame just inside, through the light). The IFC is read back for each IfcWindow's size, its
   IfcOpeningElement, the IfcRelVoidsElement to its IfcWall and Width and Height in `Qto_WindowBaseQuantities`.
-  `cargo test -p bimcraft-ui-egui family_exit`; with `BIMCRAFT_F10_DUMP` set to a folder it also saves the screenshots
+  `cargo test -p tracer-ui-egui family_exit`; with `TRACER_F10_DUMP` set to a folder it also saves the screenshots
   (`f10-*.png`: Pick Lines with Lock, Tab onto Sill, the family's plan and Front elevation, Family Types, the project's plan,
   elevation and 3D view at two types, the schedule) and its IFC (`f10-window.ifc`) there.
 - **Commands** (`ci/family-window.txt`): the same family through the `family` command, placed, flexed with `modify` and
   scheduled; `the_exit_tests_window_flexes_as_built_schedules_and_goes_to_ifc` (`crates/core/src/tests.rs`) checks it, and CI's
-  IFC job writes it (`bimcraft-cli run --script ci/family-window.txt --save family-window.ifc`) and validates it with
+  IFC job writes it (`tracer-cli run --script ci/family-window.txt --save family-window.ifc`) and validates it with
   IfcOpenShell (`python ci/validate_ifc.py family-window.ifc`: the EXPRESS rules and a shape for every product).
 
 What it found and fixed: Ref. Level, drawn as a level in an elevation, couldn't be picked as a reference (`Staged::plane_of`); a

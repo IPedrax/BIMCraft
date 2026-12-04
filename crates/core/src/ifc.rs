@@ -9,7 +9,7 @@
 //! of the project's parameters, and of its phase and design option, goes in property sets of its own;
 //! the project's phases and design option sets in one on the project.
 
-use bimcraft_i18n::ui_msg;
+use tracer_i18n::ui_msg;
 
 pub mod classes;
 mod v2x3;
@@ -118,7 +118,7 @@ const FRAMING_MEMBER: u64 = 102;
 const FRAMING_MATERIALS: u64 = 103;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
-pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
+pub const PROPERTY_LINES: &str = "Tracer BIM_PropertyLines";
 
 /// The property set an element's values of the project's parameters go in, less those whose parameter names another set for
 /// its category.
@@ -127,10 +127,10 @@ pub const PARAMETERS: &str = "Project Parameters";
 /// The set an element's `Pset_ElectricalDeviceCommon`'s values go in, of a device's power connector.
 const DEVICE_SET: &str = "Pset_ElectricalDeviceCommon";
 
-/// Whether a project parameter's values may go in IFC in property set `name`: not one BIMCraft reads into fields of its own, nor
+/// Whether a project parameter's values may go in IFC in property set `name`: not one Tracer BIM reads into fields of its own, nor
 /// its project parameters' own set, which is where a parameter naming no set goes.
 pub fn foreign_set(name: &str) -> bool {
-    name != PARAMETERS && name != SEPARATION && !name.starts_with("BIMCraft_")
+    name != PARAMETERS && name != SEPARATION && !name.starts_with("Tracer BIM_")
 }
 
 /// Whether the export writes property `name` of set `set` itself, from what an element is: its `LoadBearing` and `Status` in
@@ -167,50 +167,50 @@ fn key_of(text: &str) -> u64 {
 }
 
 /// The property set a run's justification and category go in (its system is an IfcSystem it is assigned to).
-pub const RUN: &str = "BIMCraft_Run";
-/// BIMCraft's own property set on a stair: the stair as BIMCraft holds it (its path, spiral, sketch, winders, landings),
+pub const RUN: &str = "Tracer BIM_Run";
+/// Tracer BIM's own property set on a stair: the stair as Tracer BIM holds it (its path, spiral, sketch, winders, landings),
 /// and its type, so an import makes it a stair again rather than measuring its solids.
-pub const STAIR: &str = "BIMCraft_Stair";
+pub const STAIR: &str = "Tracer BIM_Stair";
 
 /// The property set a distribution board's data goes in: `Mains` (amperes), `Slots`, `DistributionSystem` (its name) and `SupplyFrom`
 /// (the GlobalId of the board that supplies it). The system is also an IfcDistributionSystem the board is assigned to, which is
 /// what another tool reads it from.
-pub const PANEL: &str = "BIMCraft_Panel";
+pub const PANEL: &str = "Tracer BIM_Panel";
 
 /// The property set a circuit's own data goes in, on its `IfcDistributionCircuit`: `Number`, `Rating` (the breaker, amperes), `Poles`,
 /// `Voltage` (the name, when it names one), `Classification`, `DemandFactor`, `Panel` (the GlobalId of its board, which is the
 /// board's GUID) and `Wires` (JSON). Its devices are what is assigned to it, with its breaker, an `IfcProtectiveDevice`.
-pub const CIRCUIT_SET: &str = "BIMCraft_Circuit";
+pub const CIRCUIT_SET: &str = "Tracer BIM_Circuit";
 
 /// The property set a lofted mass records how its footprint and its top outline pair up in, corner for corner (the body is
 /// a closed face set that doesn't say): `Loft`, JSON `{bottom, top}`.
-pub const LOFT: &str = "BIMCraft_Mass";
+pub const LOFT: &str = "Tracer BIM_Mass";
 
 /// A wall's authored location line (`Location`), and the GlobalIds of the roof or floor its top and base follow
 /// (`AttachTop`, `AttachBase`). Its Axis representation lies on that location line.
-pub const WALL: &str = "BIMCraft_Wall";
+pub const WALL: &str = "Tracer BIM_Wall";
 
 /// The object type a room separation line's virtual element carries, which the import reads it back by.
 pub const SEPARATION: &str = "RoomSeparation";
 
 /// A lone grid axis cannot form an IfcGrid's two nonempty, disjoint axis sets. Its curve annotation carries this object
 /// type so import can restore it as a native grid rather than inventing another axis.
-pub const GRID_AXIS: &str = "BIMCraft_GridAxis";
+pub const GRID_AXIS: &str = "Tracer BIM_GridAxis";
 
 /// The property set what a placed device's connector says that IFC's `Pset_ElectricalDeviceCommon` has no property for goes
 /// in: its load in VA (in all, and `LoadVAPhase1`… for each phase), its system and its classification.
-pub const CONNECTOR_SET: &str = "BIMCraft_Connector";
+pub const CONNECTOR_SET: &str = "Tracer BIM_Connector";
 
 /// The property set on the project its information goes in, each field under the name Revit gives it
 /// (`project_info::FIELDS`): what IFC's own attributes (the project's phase, the building's name and address) don't hold, and
 /// those too, as typed, so they come back as they were.
-pub const PROJECT_INFO: &str = "BIMCraft_ProjectInformation";
+pub const PROJECT_INFO: &str = "Tracer BIM_ProjectInformation";
 
 /// The property set an element's phase and design option go in; on the project, its phases and design option sets.
-pub const PHASING: &str = "BIMCraft_Phasing";
+pub const PHASING: &str = "Tracer BIM_Phasing";
 
 /// The GlobalIds an IFC file gave its project, its site and its building, so a model read from one writes them back as they
-/// were; what a project of BIMCraft's own never has, and the export makes from the model's `uid`.
+/// were; what a project of Tracer BIM's own never has, and the export makes from the model's `uid`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SpatialGuids {
@@ -1131,7 +1131,7 @@ impl Step {
     }
 
     /// A steel section `width` by `depth` as IFC's parameterized profile of its shape, named `name`, centred on the box round
-    /// it, as BIMCraft's are; a turned one's axes turned half round.
+    /// it, as Tracer BIM's are; a turned one's axes turned half round.
     fn section(&mut self, p: &crate::model::Profile, name: &str, (width, depth): (f64, f64)) -> u64 {
         use crate::profiles::Shape;
         let c = self.point(P2(0.0, 0.0));
@@ -1389,7 +1389,7 @@ impl Step {
     }
 }
 
-/// The `Pset_*Common` an element's IFC entity carries; none for what has none BIMCraft writes.
+/// The `Pset_*Common` an element's IFC entity carries; none for what has none Tracer BIM writes.
 fn common_pset(e: &Element) -> Option<&'static str> {
     Some(match e {
         Element::Wall(_) => "Pset_WallCommon",
@@ -1591,7 +1591,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         mapped: Vec::new(),
     };
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    // IFC2x3 requires an owner history of every rooted entity: one for the file, by the project's author with BIMCraft.
+    // IFC2x3 requires an owner history of every rooted entity: one for the file, by the project's author with Tracer BIM.
     if schema == Schema::Ifc2x3 {
         let info = m.project_info().map(|(_, i)| i);
         let author = info.map(|i| i.author.trim()).filter(|a| !a.is_empty()).unwrap_or("Unknown");
@@ -1599,8 +1599,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         let person = w.add(format!("IFCPERSON($,{},$,$,$,$,$,$)", s(author)));
         let organization = w.add(format!("IFCORGANIZATION($,{},$,$,$)", s(organization)));
         let by = w.add(format!("IFCPERSONANDORGANIZATION(#{person},#{organization},$)"));
-        let maker = w.add("IFCORGANIZATION($,'BIMCraft',$,$,$)");
-        let app = w.add(format!("IFCAPPLICATION(#{maker},'{}','BIMCraft','BIMCraft')", env!("CARGO_PKG_VERSION")));
+        let maker = w.add("IFCORGANIZATION($,'Tracer BIM',$,$,$)");
+        let app = w.add(format!("IFCAPPLICATION(#{maker},'{}','Tracer BIM','Tracer BIM')", env!("CARGO_PKG_VERSION")));
         w.owner = w.add(format!("IFCOWNERHISTORY(#{by},#{app},$,.NOCHANGE.,$,$,$,{now})"));
     }
     let origin = w.add("IFCCARTESIANPOINT((0.,0.,0.))");
@@ -2285,7 +2285,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 if let Some(r) = relating {
                     w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{ent}),#{r})", w.guid(COMPONENT_MATERIALS, id)));
                 }
-                // A board's own data: in a property set of BIMCraft's, and its system an IfcDistributionSystem it is assigned to.
+                // A board's own data: in a property set of Tracer BIM's, and its system an IfcDistributionSystem it is assigned to.
                 if let Some(panel) = &cp.panel {
                     let mut props = Vec::new();
                     if let Some(amps) = panel.mains {
@@ -2484,14 +2484,14 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     w.define(f, "Pset_StairFlightCommon", &props, (FLIGHT_PSET, FLIGHT_PSET_DEFINES), key);
                     w.quantities(f, "Qto_StairFlightBaseQuantities", &[("Length", "LENGTH", length)], key);
                 }
-                // Its own: the stair as BIMCraft holds it and its type, for an import to make it again.
+                // Its own: the stair as Tracer BIM holds it and its type, for an import to make it again.
                 let mut own = serde_json::to_value(st).unwrap_or_default();
                 if let Some(o) = own.as_object_mut() {
                     o.remove("level");
                     o.remove("top_level");
                 }
                 let mut props = vec![
-                    w.text_property("Definition", Some("The stair as BIMCraft holds it, as JSON"), &own.to_string()),
+                    w.text_property("Definition", Some("The stair as Tracer BIM holds it, as JSON"), &own.to_string()),
                     w.typed_property("Level Elevation", "IFCLENGTHMEASURE", &real(base)),
                 ];
                 if let Some(top) = st.top_level {
@@ -2500,7 +2500,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 if let Some(t) = kind {
                     props.push(w.text_property(
                         "Type",
-                        Some("Its stair type as BIMCraft holds it, as JSON"),
+                        Some("Its stair type as Tracer BIM holds it, as JSON"),
                         &serde_json::to_string(t).unwrap_or_default(),
                     ));
                 }
@@ -2963,7 +2963,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         w.add(format!("IFCRELSERVICESBUILDINGS({},$,$,$,#{system},(#{building}))", w.guid(DISTRIBUTION_SERVES, key)));
     }
     // A circuit is an IfcDistributionCircuit in the system of its board: its devices assigned to it with its breaker (an
-    // IfcProtectiveDevice, which has no place of its own), and the rest of what it holds in a property set of BIMCraft's.
+    // IfcProtectiveDevice, which has no place of its own), and the rest of what it holds in a property set of Tracer BIM's.
     for (&id, e) in m.elements.iter() {
         let Element::Circuit(c) = e else { continue };
         let Some(board) = m.elements.id(c.panel) else { continue };
@@ -3096,7 +3096,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         w.add(format!("IFCRELASSOCIATESCLASSIFICATION({},$,$,$,({}),#{reference})", w.guid(CLASSIFIED, key), refs(ents)));
     }
     // A placed device's connector (the power one, else the first electrical one; a pipe's waits for IFC's ports): `Pset_ElectricalDeviceCommon`, with the poles, and for a power
-    // connector the power factor and the voltage (IFC4's types: a ratio, and a bounded value with its set point), and `BIMCraft_Connector` with what IFC has no property for.
+    // connector the power factor and the voltage (IFC4's types: a ratio, and a bounded value with its set point), and `Tracer BIM_Connector` with what IFC has no property for.
     for (&id, &ent) in &products {
         let Some(Element::Component(cp)) = m.elements.get(id) else { continue };
         let Some(connectors) = m.families.get(&cp.family).and_then(|f| f.connector_values(&cp.type_name, &cp.params).ok()) else {
@@ -3176,7 +3176,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     // The project's phases, in order, when it uses any of it, with the phase filters, overrides and design option
     // sets that differ from what a project read from IFC starts with, as the JSON a project file holds them in. The
     // phases and filters a project in another language starts with are nothing it uses.
-    // ponytail: JSON inside an IfcText, which only BIMCraft reads; IfcComplexProperty records if another tool needs them.
+    // ponytail: JSON inside an IfcText, which only Tracer BIM reads; IfcComplexProperty records if another tool needs them.
     let changed = [
         (ui_msg!("Phase Filters"), !phasing::is_default_filters(&m.phase_filters), serde_json::to_string(&m.phase_filters)),
         ("Phase Overrides", !phasing::is_default_overrides(&m.phase_overrides), serde_json::to_string(&m.phase_overrides)),
@@ -3209,7 +3209,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         }
     }
 
-    let app = s(&format!("BIMCraft {}", env!("CARGO_PKG_VERSION")));
+    let app = s(&format!("Tracer BIM {}", env!("CARGO_PKG_VERSION")));
     format!(
         "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [{}]'),'2;1');\n\
          FILE_NAME({},'{}',(''),(''),{app},{app},'');\nFILE_SCHEMA(('{}'));\nENDSEC;\nDATA;\n{}ENDSEC;\nEND-ISO-10303-21;\n",
@@ -3464,7 +3464,7 @@ mod tests {
         f.lines().filter(|l| l.contains(&format!("={kind}("))).filter_map(|l| l[1..].split('=').next()?.parse().ok()).collect()
     }
 
-    /// The properties of the `BIMCraft_Phasing` set of entity `#ent`, as written, in the set's order; none when it has no such set.
+    /// The properties of the `Tracer BIM_Phasing` set of entity `#ent`, as written, in the set's order; none when it has no such set.
     fn phasing_of(f: &str, ent: u64) -> Vec<String> {
         set_of(f, ent, PHASING)
     }
@@ -3491,7 +3491,7 @@ mod tests {
         Vec::new()
     }
 
-    /// A text property as BIMCraft writes one: `note` is its description, `$` for none.
+    /// A text property as Tracer BIM writes one: `note` is its description, `$` for none.
     fn text_property(name: &str, note: &str, value: &str) -> String {
         format!("IFCPROPERTYSINGLEVALUE('{name}',{note},IFCTEXT('{value}'),$)")
     }

@@ -21,7 +21,7 @@ fn fails(s: &mut Session, id: &str, p: Value) -> String {
 
 /// A folder of this test's own.
 fn dir(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("bimcraft-cad-{}-{test}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-cad-{}-{test}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -185,7 +185,7 @@ fn a_dwg_comes_in_through_the_reader_a_session_is_given_and_is_held_as_the_dxf_i
     assert_eq!(s.model.cads["site"].dxf().entities.len(), 6);
     // A project file holds the DXF, so one opened where no DWG reader is still has the drawing; the link says why it wasn't
     // read again.
-    let saved = dir("dwg-reader").join("p.bim");
+    let saved = dir("dwg-reader").join("p.tracer");
     run(&mut s, "save", json!({"path": saved}));
     let mut plain = Session::new();
     let r = run(&mut plain, "open", json!({"path": saved}));
@@ -251,9 +251,9 @@ fn a_drawing_is_saved_with_the_project_and_opens_as_it_was_and_insert_brings_it(
     let path = file("save", "plan.dxf", &plan());
     let id = run(&mut s, "import_cad", json!({"path": path, "angle": 30, "at": [100, 200], "colors": "invert"}))["id"].as_u64().unwrap();
     let before = (one(&mut s), s.model.cads.clone());
-    let project = dir("save").join("project.bimcraft");
+    let project = dir("save").join("project.tracer-old");
     run(&mut s, "save", json!({"path": project}));
-    let text = crate::bimc::read_to_string(&project).unwrap();
+    let text = crate::tracer::read_to_string(&project).unwrap();
     let saved: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(saved["format"], json!(crate::model::FORMAT));
     assert!(saved["cads"]["plan"]["dxf"].is_string() && saved["cads"]["plan"]["source"] == "plan.dxf", "{}", saved["cads"]);
@@ -377,7 +377,7 @@ fn a_linked_drawing_is_read_again_by_reload_and_by_opening_the_project() {
     run(&mut s, "undo", json!({}));
     assert_eq!(s.model.cads["plan"].dxf().entities.len(), 6, "undo takes the reload back");
     // Saved, then the file changes again: opening reads it.
-    let project = dir("link").join("project.bimcraft");
+    let project = dir("link").join("project.tracer-old");
     run(&mut s, "save", json!({"path": project}));
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": project}));

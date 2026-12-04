@@ -5,7 +5,7 @@
 //! a section or an elevation, millimetres along its line from its start, and up; on a sheet,
 //! millimetres of paper from its bottom left corner.
 
-use bimcraft_i18n::{msg, ui_msg};
+use tracer_i18n::{msg, ui_msg};
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::f64::consts::{PI, TAU};
@@ -74,7 +74,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// The version of the project file this build writes, and the newest it reads. 19: a schedule may be of sheets, the
 /// sheet list (`of: "sheet"`, as the Room or Level Schedule is); nothing in a file of 18 changes, but a build that reads
 /// up to 18 holds `sheet` as a category schedules aren't of, and would draw its sheet list with no columns, not say
-/// "saved by a newer BIMCraft". 18: a beam's or a structural column's type may
+/// "saved by a newer Tracer BIM". 18: a beam's or a structural column's type may
 /// have a steel section (`profile`), which a build that reads up to 17 would leave out as a field it doesn't know, drawing and
 /// scheduling the member as the solid rectangle or circle round its section; a family's connector may be a `pipe`,
 /// `data` or `earthing` one, with no `system` (a pipe's `domain`, `flow`, `size`), and any may have a place (`at`, `direction`);
@@ -98,9 +98,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// title box, and would silently drop `join: false` and join the element again, and the pins, letting what was pinned move,
 /// and would drop an elevation's reference and mark, drawing the mark back on its line, and would leave a board's `panel`
 /// and the `demand_factors` out as fields it doesn't know, a board's supply tree with them, not say "saved by a newer
-/// BIMCraft". 18 also holds the Family Editor's families and what places them in a project, which a build that reads up to
+/// Tracer BIM". 18 also holds the Family Editor's families and what places them in a project, which a build that reads up to
 /// 17 would leave out as fields it doesn't know, drawing a family without them or failing to build it and losing them on
-/// saving, or refuse on opening ("unknown variant", "isn't a category views draw"), not say "saved by a newer BIMCraft"; a
+/// saving, or refuse on opening ("unknown variant", "isn't a category views draw"), not say "saved by a newer Tracer BIM"; a
 /// file of 17 is brought up to 18 by [`Model::migrate`]:
 ///
 /// - Family parameters: text, whole numbers, areas, volumes, URLs and family types, grouped (`group`), shared (`shared`, a
@@ -136,36 +136,36 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 17: a schedule may list several categories
 /// (`multicategory`, with `categories`) and a project's language may be Italian (`it`); nothing in a file of 16 changes, but a
 /// build that reads up to 16 would refuse either on opening (no schedule of that category, an unknown variant), not say
-/// "saved by a newer BIMCraft". 16: a 3D view may hold dimensions (the
+/// "saved by a newer Tracer BIM". 16: a 3D view may hold dimensions (the
 /// `dimension3d` category), which a build that reads up to 15 doesn't know and would refuse, and Align may leave a lock,
 /// which it would read as a dimension of nothing; nothing in a file of 15 changes. 15: a roof may have a slope for each edge of its
 /// footprint (`slopes`) and a wall a top offset from its top constraint (`top_offset`); nothing in a file of 14 changes, but a
 /// build that reads up to 14 would leave either out as a field it doesn't know, drawing the roof at one slope and the wall short
-/// of its offset, not "saved by a newer BIMCraft". 14: a view's graphics, a view template and the
+/// of its offset, not "saved by a newer Tracer BIM". 14: a view's graphics, a view template and the
 /// object styles may name the categories of family components (`lighting`, `outlet`, `switch`…, `graphics::COMPONENTS`) as well as
 /// `component`, which names them all, and a new project starts with three view templates (Electrical Power, Lighting and Ceiling)
 /// that do; nothing in a file of 13 changes, but a build that reads up to 13 would refuse one of 14 on opening ("isn't a category
-/// views draw"), not say "saved by a newer BIMCraft". 13: a floor or a flat roof may have a shape
+/// views draw"), not say "saved by a newer Tracer BIM". 13: a floor or a flat roof may have a shape
 /// (`shape`: points and split lines on its top, parts), a floor's or roof's type a `variable` layer, and a spot a `slope`;
 /// nothing in a file of 12 changes, but a build that reads up to 12 would answer a spot slope or a variable layer with a
-/// serde error and leave a shape out as a field it doesn't know, drawing the floor flat, not "saved by a newer BIMCraft".
+/// serde error and leave a shape out as a field it doesn't know, drawing the floor flat, not "saved by a newer Tracer BIM".
 /// 12: a project's language may be German (`de`) or
 /// Dutch (`nl`), a wall may bound no rooms (`room_bounding: false`, written only then) and a family holds `connectors` (an
 /// electrical device's load, a switch); nothing in a file of 11 changes, but a build that reads up to 11 would answer one of 12
 /// with a serde error ("unknown variant") or, for such a wall, leave the setting out and bound rooms by it again, and for such a
-/// family drop the connectors and place the device as a load of zero, not "saved by a newer BIMCraft". 11: a project's language may be Swedish,
+/// family drop the connectors and place the device as a load of zero, not "saved by a newer Tracer BIM". 11: a project's language may be Swedish,
 /// Czech or French (`sv`, `cs`, `fr`); nothing in a file of 10 changes, but a build that reads up to 10 would answer one of
-/// 11 with a serde error ("unknown variant"), not "saved by a newer BIMCraft". 8: text types (`text_types`, library
+/// 11 with a serde error ("unknown variant"), not "saved by a newer Tracer BIM". 8: text types (`text_types`, library
 /// entries of kind `text-type`); a note names its type, which holds its size, and may override parts of its formatting
 /// (`override_format`, `runs`): a note of 7 has a `size`, which reading it gives a type of. 7: a project holds CAD drawings (`cads`,
 /// library entries of kind `Cad`) and imports place them; nothing in a file of 6 changes, but a build that reads up to 6 would
-/// answer one of 7 with a serde error, not "saved by a newer BIMCraft". 6: a project holds detailing (library kinds
+/// answer one of 7 with a serde error, not "saved by a newer Tracer BIM". 6: a project holds detailing (library kinds
 /// `line-pattern`, `line-style`, `fill-pattern`, `filled-region-type` and `detail-group`; the elements `line`, `region`,
 /// `detailgroup` and `repeatingdetail`; sketch parts; the model keys `line_styles`, `fill_patterns` and `region_types`);
 /// nothing in a file of 5 changes, but a build that reads up to 5 would answer one of 6 with a serde error ("isn't a kind of
-/// library entry", "unknown variant"), not "saved by a newer BIMCraft". 5: a project holds scans (`clouds`, library
+/// library entry", "unknown variant"), not "saved by a newer Tracer BIM". 5: a project holds scans (`clouds`, library
 /// entries of kind `Cloud`) and point clouds place them; nothing in a file of 4 changes, but a build that reads up to 4 would
-/// answer one of 5 with a serde error, not "saved by a newer BIMCraft". 4: a line weight is a pen (0 to 16), not
+/// answer one of 5 with a serde error, not "saved by a newer Tracer BIM". 4: a line weight is a pen (0 to 16), not
 /// pixels of a sheet's drawing. 3: a type's layers and a family's forms and
 /// symbols hold ids and GUIDs; a family's types and parameters are library entries, and what uses them names them by GUID.
 /// 2: the library has ids and GUIDs too
@@ -175,10 +175,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// theirs stamped 20 opens as one of 0.12's, 21 and up as newer): rooms have types (`types.room`), which may name a floor type and a ceiling type, and a room holds the floor and the
 /// ceiling made for it (`floor`, `ceiling`); a build that reads up to 19 would lose the links and leave the finishes behind. And
 /// project parameters may be of kinds 19 doesn't know (`integer`, `area`, `volume`, `angle`), a type's (`scope`, `type_values`),
-/// from a `.bimparams` dictionary (`dictionaries`), grouped under a heading of the project's own, and the project's information
+/// from a `.tracerparams` dictionary (`dictionaries`), grouped under a heading of the project's own, and the project's information
 /// is an element that title blocks read; a build that reads up to 19 would answer such a kind with a serde error. And a column
 /// holds a `top_offset` and the roof or floor its top and its base are attached to (`attach_top`, `attach_base`), as a wall's are;
-/// a build that reads up to 19 would leave them out of a file and stand the column at its own level, not "saved by a newer BIMCraft".
+/// a build that reads up to 19 would leave them out of a file and stand the column at its own level, not "saved by a newer Tracer BIM".
 /// And a project has a Project Base Point, a Survey Point and named sites beside its georeference (`coordinates`), and a
 /// georeference needs no coordinate reference system (`crs` may be left out); a build that reads up to 19 would refuse such a
 /// georeference and lose where the project stands; and it would read spot coordinates (a spot's `coordinate`, `type`, `origin`,
@@ -194,21 +194,21 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// view's graphics, a view template and the object styles may name a stair's subcategories (`stairrun` to `stairheadroom`)
 /// and say how stairs show in a plan (`stairs`). A build that reads up to 20 would refuse the edge ("unknown variant"), the
 /// subcategories ("isn't a category views draw") and the turned landing, and leave the rest out as fields it doesn't know,
-/// drawing such a stair straight, solid, shifted or a storey high, not say "saved by a newer BIMCraft". A file of 20 needs
+/// drawing such a stair straight, solid, shifted or a storey high, not say "saved by a newer Tracer BIM". A file of 20 needs
 /// no step but the stair types a project starts with, which [`Model::migrate`] gives a file without any. And model groups
 /// (`model_groups`, library entries of kind `model-group`, and the `modelgroup` category) and detail groups whose members are
 /// elements of their own (a group's `members`, each a slot of its type's member and the element that is it); a build that
 /// reads up to 20 would leave the members out as a field it doesn't know and draw each detail group's type over its own
-/// elements, twice over, and leave model groups out, not say "saved by a newer BIMCraft"; a file of 20 gets its detail
+/// elements, twice over, and leave model groups out, not say "saved by a newer Tracer BIM"; a file of 20 gets its detail
 /// groups' members made after it is read (`Model::place_old_groups`).
 /// And a wall's type may be a curtain wall's (`curtain`, its pattern), with curtain panel, mullion and corner mullion types
 /// (`curtain_panel`, `mullion`, `corner_mullion`), and a wall may hold its curtain wall's edits (`curtain`: manual grids,
 /// segments, panels and mullions changed) or stand in place of one's panel (`panel_of`); a build that reads up to 20 would read
-/// a curtain wall as a solid wall and drop its edits, not say "saved by a newer BIMCraft". A file of 20 gets the starter
+/// a curtain wall as a solid wall and drop its edits, not say "saved by a newer Tracer BIM". A file of 20 gets the starter
 /// panels, mullions and corner mullions.
 /// And a project holds classification tables and what their parameters take codes from (`classification`, library entries
 /// of kind `classification`); a build that reads up to 20 would answer one with a serde error ("isn't a kind of library
-/// entry"), not "saved by a newer BIMCraft". A file of 20 needs no step for them: it holds no tables.
+/// entry"), not "saved by a newer Tracer BIM". A file of 20 needs no step for them: it holds no tables.
 /// And a project's `codes` hold the electrical demand's methods too, each utility's or country's an amendment or a code of the
 /// electrical discipline; a build that reads up to 20 would leave `codes` out as a field it doesn't know, and `demand` and
 /// `building_demand` would ask for a method again.
@@ -231,14 +231,14 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// grids and the view's detail lines in its drawing plane; a build that reads up to 20 would resolve its references in plan or
 /// drop it. A file of 20 needs no step: it holds none.
 /// And the site's ground may be a toposolid (`toposolid`, with types in `types.toposolid`, which a file of 20 is given:
-/// `Generic - 300mm`); a build that reads up to 20 would answer one with a serde error, not "saved by a newer BIMCraft".
+/// `Generic - 300mm`); a build that reads up to 20 would answer one with a serde error, not "saved by a newer Tracer BIM".
 /// And a grid has a type (`type`), and a project holds grid types (`grid_types`, library entries of kind `grid-type`); a grid of
 /// 20 has none, and reading it as 21 gives it the type the standards name; a build that reads up to 20 would leave both out as
-/// fields it doesn't know and draw every grid in the one line it had, not say "saved by a newer BIMCraft".
+/// fields it doesn't know and draw every grid in the one line it had, not say "saved by a newer Tracer BIM".
 /// 21 also: a wall may be framed (`framing`, the name of a framing type, held by its GUID) and a project holds framing types
 /// (`types.framing`, library entries of kind `type:framing`); nothing in a file of 20 changes, but a build that reads up to
 /// 20 would leave a wall's `framing` and the project's framing types out of a file, unframing its walls without a word, not
-/// "saved by a newer BIMCraft".
+/// "saved by a newer Tracer BIM".
 /// 21 also: a floor's `framing` and `framing_angle` (its joists worked out as a wall's studs are), and a framing type's `rim`,
 /// `lap`, `bridging`, `trimmers` and `under_partitions`; 21 isn't released, so it holds them with the walls'. And a roof's
 /// `framing` (its rafters worked out as a floor's joists are) and a framing type's `ridge`, held with them.
@@ -1836,7 +1836,7 @@ impl Spot {
 #[serde(deny_unknown_fields)]
 pub struct Link {
     pub name: String,
-    /// The `.bimc` (or earlier `.bimcraft`) or `.ifc` it reads, as it was given: a relative one is relative to this project's file.
+    /// The `.tracer` (or earlier `.tracer-old`) or `.ifc` it reads, as it was given: a relative one is relative to this project's file.
     pub path: String,
     /// Where its origin stands in this project, and how far it is turned about it, degrees. Its levels stand at their own
     /// elevations. By base points or shared coordinates, both are worked out each time it is drawn (`link::placement`).
@@ -4144,7 +4144,7 @@ impl Operation {
     }
 
     /// A door's `IfcDoorTypeOperationEnum`, its leaf to the right with `right`; a door that says
-    /// nothing swings, as BIMCraft's always have.
+    /// nothing swings, as Tracer BIM's always have.
     pub fn ifc_door(op: Option<Operation>, right: bool) -> &'static str {
         let side = |left: &'static str, to_right: &'static str| if right { to_right } else { left };
         match op.unwrap_or(Operation::Swing) {
@@ -4383,7 +4383,7 @@ impl ProjectParameter {
     }
 
     /// Whether what it says of IFC is what a file can hold: a set for each of its categories at most, named as no set
-    /// BIMCraft reads into fields of its own; a classification, a text parameter's in no set, with a system named.
+    /// Tracer BIM reads into fields of its own; a classification, a text parameter's in no set, with a system named.
     fn check_ifc(&self) -> Result<(), String> {
         let named = |what: &str, v: &str| -> Result<(), String> {
             if v.trim().is_empty() || v.trim() != v {
@@ -4400,7 +4400,7 @@ impl ProjectParameter {
             }
             named(&format!("the set for {c}s"), set)?;
             if !crate::ifc::foreign_set(set) {
-                return Err(format!("BIMCraft reads `{set}` into fields of its own; put {c}s' values in another set"));
+                return Err(format!("Tracer BIM reads `{set}` into fields of its own; put {c}s' values in another set"));
             }
         }
         if let Some(cl) = &self.classification {
@@ -4699,12 +4699,12 @@ pub struct Model {
     /// Its wire types, by name: material, insulation, temperature and the ampacity of each section, mm².
     #[serde(default = "crate::electrical::wire_types")]
     pub wire_types: BTreeMap<String, crate::electrical::WireType>,
-    /// Where it lies on a map, where a file or the `georeference` command says: an older BIMCraft leaves it out of a file and
+    /// Where it lies on a map, where a file or the `georeference` command says: an older Tracer BIM leaves it out of a file and
     /// opens the rest, so it took no `FORMAT` step.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub georeference: Option<Georeference>,
     /// The GlobalIds of the IFC project, site and building it was read from, which its IFC export writes back. A project of
-    /// BIMCraft's own has none and its file leaves them out, so it took no `FORMAT` step.
+    /// Tracer BIM's own has none and its file leaves them out, so it took no `FORMAT` step.
     #[serde(default, skip_serializing_if = "crate::ifc::SpatialGuids::is_empty")]
     pub spatial_guids: crate::ifc::SpatialGuids,
     /// The elements pinned where they are, by GUID: commands that place, draw or delete them refuse them until `unpin`. One of
@@ -5454,7 +5454,7 @@ impl Model {
         Model::read(text).map(|(m, _)| m)
     }
 
-    /// Read from a project file, with what this BIMCraft doesn't know of it left out: a field a newer one added, or a
+    /// Read from a project file, with what this Tracer BIM doesn't know of it left out: a field a newer one added, or a
     /// misspelled one. The fields left out come back as JSON pointers into the file (`/elements/100004/finish`). A file
     /// of a newer format is refused whole, since what changed may be more than a field.
     pub fn read(text: &str) -> Result<(Model, Vec<String>), String> {
@@ -5568,7 +5568,7 @@ impl Model {
         let format = v.get("format").map_or(Some(0), Value::as_u64).ok_or("`format` must be a whole number")?;
         if format > u64::from(FORMAT) {
             return Err(format!(
-                "it was saved by a newer BIMCraft (file format {format}; this one reads up to {FORMAT}): update BIMCraft to open it"
+                "it was saved by a newer Tracer BIM (file format {format}; this one reads up to {FORMAT}): update Tracer BIM to open it"
             ));
         }
         if format < 4 {
@@ -5898,7 +5898,7 @@ impl Model {
         }
         // A column's `top_offset`, `attach_top` and `attach_base` (FORMAT 20 too) need nothing of a file of 19, which holds none: its
         // columns keep the top they had, at their top level or their height.
-        // The project parameters' kinds and settings and `.bimparams` dictionaries (FORMAT 20, with the rooms) need nothing of
+        // The project parameters' kinds and settings and `.tracerparams` dictionaries (FORMAT 20, with the rooms) need nothing of
         // a file of 19, which holds none of them. The project's information does: a title value under one of its keys
         // (CLIENT, PROJECT_NUMBER, …) moves onto it, and a title block's field of such a key, which every title block has
         // now, goes, its project default kept on the information where that says nothing.

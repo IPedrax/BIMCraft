@@ -6,13 +6,13 @@
 //! and a 3D view drawn beside the active one too.
 //!
 //! The device is read on a thread of its own, from its HID Multi-axis Controller: without 3DxWare, and with it while its
-//! profile for BIMCraft (`%APPDATA%\3Dconnexion\3DxWare\Cfg\bimcraft.xml`) passes the axes on as `HIDMultiAxis_*`. The axes
+//! profile for Tracer BIM (`%APPDATA%\3Dconnexion\3DxWare\Cfg\tracer.xml`) passes the axes on as `HIDMultiAxis_*`. The axes
 //! are found in the report descriptor (`descriptor.rs`), so their order and range don't matter, and come in the device's own
 //! order and signs: X right, Y toward the user, Z down, and the turns about them. The speeds, the dead zone, the staleness and
 //! the object-mode mapping follow SolidCraft's 3D mouse (tangency-labs/solidcraft, MIT OR Apache-2.0).
 //!
-//! The desktop app attaches the reader (`BimApp::space_mouse`): a window starts without one, so a test never opens a device.
-//! It reads on Windows only for now; elsewhere [`SpaceMouse::start`] gives none. With `BIMCRAFT_SPACEMOUSE_LOG` set to a
+//! The desktop app attaches the reader (`TracerApp::space_mouse`): a window starts without one, so a test never opens a device.
+//! It reads on Windows only for now; elsewhere [`SpaceMouse::start`] gives none. With `TRACER_SPACEMOUSE_LOG` set to a
 //! file, the reader writes there what it found and every report it read.
 
 mod descriptor;
@@ -21,7 +21,7 @@ use std::io::Write as _;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use bimcraft_core::view3d::Camera;
+use tracer_core::view3d::Camera;
 
 use descriptor::Layout;
 
@@ -104,7 +104,7 @@ pub(crate) fn navigate(cam: Camera, motion: Motion, seconds: f64) -> Camera {
     cam.orbit(rz * ORBIT_DEGREES_PER_SECOND * s, rx * ORBIT_DEGREES_PER_SECOND * s)
 }
 
-/// The debug log, when `BIMCRAFT_SPACEMOUSE_LOG` names a file: what the reader found and every report it read.
+/// The debug log, when `TRACER_SPACEMOUSE_LOG` names a file: what the reader found and every report it read.
 struct Log {
     file: std::fs::File,
     start: Instant,
@@ -119,7 +119,7 @@ const MAX_LOG_LINES: u32 = 200_000;
 #[cfg_attr(not(windows), allow(dead_code))]
 fn note(line: impl FnOnce() -> String) {
     let log = LOG.get_or_init(|| {
-        let file = std::fs::OpenOptions::new().create(true).append(true).open(std::env::var_os("BIMCRAFT_SPACEMOUSE_LOG")?).ok()?;
+        let file = std::fs::OpenOptions::new().create(true).append(true).open(std::env::var_os("TRACER_SPACEMOUSE_LOG")?).ok()?;
         Some(Mutex::new(Log { file, start: Instant::now(), lines: 0 }))
     });
     let Some(Ok(mut log)) = log.as_ref().map(Mutex::lock) else { return };
@@ -149,7 +149,7 @@ impl SpaceMouse {
         {
             let reading = Arc::new(Mutex::new(Reading::default()));
             let reader = Arc::clone(&reading);
-            std::thread::Builder::new().name("bimcraft-3d-mouse".into()).spawn(move || hid::look(&reader, &wake)).ok()?;
+            std::thread::Builder::new().name("tracer-3d-mouse".into()).spawn(move || hid::look(&reader, &wake)).ok()?;
             Some(SpaceMouse { reading })
         }
         #[cfg(not(windows))]

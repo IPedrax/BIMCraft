@@ -1,14 +1,14 @@
 use super::*;
-use bimcraft_core::model::Opening;
+use tracer_core::model::Opening;
 
 const WALL: &str = include_str!("window_drag.script");
 
-fn opening(m: &bimcraft_core::model::Model, id: Id) -> Opening {
+fn opening(m: &tracer_core::model::Model, id: Id) -> Opening {
     let Some(Element::Window(w)) = m.elements.get(id) else { panic!("window {id} missing") };
     w.clone()
 }
 
-fn capture(h: &mut Harness<BimApp>, from: Pos2, to: Pos2) {
+fn capture(h: &mut Harness<TracerApp>, from: Pos2, to: Pos2) {
     h.hover_at(from);
     h.run();
     h.event(button(from, true));
@@ -55,7 +55,7 @@ fn hosted_window_drag_moves_the_cut_and_commits_once() {
     assert_eq!(opening(&h.state().session.model, id), original);
     press(&mut h, "Redo");
     assert_eq!(opening(&h.state().session.model, id), moved);
-    let path = std::env::temp_dir().join(format!("window-drag-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("window-drag-{}.tracer-old", std::process::id()));
     assert!(h.state_mut().save_to(&path));
     assert!(h.state_mut().open_path(&path));
     assert_eq!(h.state().session.model.elements.guid(id), guid);
@@ -68,7 +68,7 @@ fn hosted_window_drag_shift_escape_and_invalid_release() {
     let mut h = app(WALL);
     press(&mut h, "Default 3D View");
     let id = ids(&h, "window")[0];
-    let at = |h: &Harness<BimApp>, x, z| h.state().screen3([x, 0.0, z]);
+    let at = |h: &Harness<TracerApp>, x, z| h.state().screen3([x, 0.0, z]);
     let from = at(&h, 2000.0, 1500.0);
     let to = at(&h, 3300.0, 1900.0);
     click_at(&mut h, from);
@@ -186,7 +186,7 @@ fn selected_wall_location_line_moves_the_whole_host_with_its_openings() {
     assert_eq!(h.state().session.model.wall(id), Some(&w));
     let saved = Arc::clone(&h.state().session.model);
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("moved-wall.bimcraft");
+    let path = dir.path().join("moved-wall.tracer-old");
     assert!(h.state_mut().save_to(&path));
     assert!(h.state_mut().open_path(&path));
     for element in [id, win, door] {
@@ -221,7 +221,7 @@ fn window_selection_is_visible_after_the_pointer_leaves_and_clears_on_wall_selec
     press(&mut h, "Default 3D View");
     let window = h.state().screen3([2000.0, 0.0, 1500.0]);
     let wall = h.state().screen3([4800.0, -100.0, 1500.0]);
-    let labeled = |h: &Harness<BimApp>| {
+    let labeled = |h: &Harness<TracerApp>| {
         h.output().shapes.iter().any(|s| {
         matches!(&s.shape, egui::Shape::Text(text) if text.galley.text() == "Window W-01" && h.state().view_rect.contains(text.pos))
     })
@@ -285,10 +285,10 @@ fn releasing_shift_during_a_drag_restores_vertical_movement() {
 /// Optional rendered evidence in both profiles and all three canvas looks.
 #[test]
 fn selected_window_pictures() {
-    let Ok(folder) = std::env::var("BIMCRAFT_DRAG_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_DRAG_DUMP") else { return };
     let folder = std::path::Path::new(&folder);
     std::fs::create_dir_all(folder).unwrap();
-    for (profile_name, profile) in [("rev", crate::style::Profile::Rev), ("bimcraft", crate::style::Profile::BimCraft)] {
+    for (profile_name, profile) in [("rev", crate::style::Profile::Rev), ("tracer", crate::style::Profile::TracerBim)] {
         for (look, theme, light_canvas) in [
             ("light", egui::ThemePreference::Light, false),
             ("dark", egui::ThemePreference::Dark, false),
@@ -315,7 +315,7 @@ fn the_card_picks_and_drags_the_selected_window_and_wall_location_line() {
         eprintln!("no graphics adapter here: the card's placement drag is not driven");
         return;
     };
-    let mut h = bimcraft(WALL);
+    let mut h = tracer(WALL);
     h.state_mut().card = crate::gpu::Card::with(gpu);
     press(&mut h, "Default 3D View");
     assert!(h.state().orbit.on_card, "{:?}", h.state().card.note);

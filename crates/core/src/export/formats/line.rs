@@ -194,7 +194,7 @@ fn dxf(paged: &Paged, options: &Options, ctx: &Ctx) -> Result<String, String> {
         if let super::super::CadShape::Path { dash: Some(dash), .. } = c.shape {
             let key = mm_key(dash);
             if !key.is_empty() && !linetypes.contains_key(&key) {
-                let name = format!("BIMCRAFT_{}", linetypes.len() + 1);
+                let name = format!("TRACER_{}", linetypes.len() + 1);
                 linetypes.insert(key, name);
             }
         }
@@ -210,7 +210,7 @@ fn dxf(paged: &Paged, options: &Options, ctx: &Ctx) -> Result<String, String> {
         if let Prim::Line { dash: Some(dash), .. } = p {
             let key = pattern_key(dash, unit);
             if !key.is_empty() && !linetypes.contains_key(&key) {
-                let name = format!("BIMCRAFT_{}", linetypes.len() + 1);
+                let name = format!("TRACER_{}", linetypes.len() + 1);
                 linetypes.insert(key, name);
             }
         }
@@ -296,7 +296,7 @@ fn tables(w: &mut Writer, layers: &BTreeMap<String, ()>, linetypes: &BTreeMap<Ve
     }
     for (key, name) in linetypes {
         w.record("LTYPE", &t, "AcDbLinetypeTableRecord", name);
-        w.pair(3, "BIMCraft");
+        w.pair(3, "Tracer BIM");
         w.pair(72, 65);
         w.pair(73, key.len());
         w.pair(40, num(key.iter().map(|v| v.abs() as f64 / 100.0).sum()));
@@ -729,7 +729,7 @@ mod tests {
             0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n0\nLAYER\n2\nMOBILI\\U+00C1RIO\n70\n0\n62\n1\n0\nLAYER\n2\nTEXTO\n70\n0\n62\n3\n0\nENDTAB\n0\nENDSEC\n\
             0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nMOBILI\\U+00C1RIO\n10\n0\n20\n0\n11\n1000\n21\n0\n\
             0\nTEXT\n8\nTEXTO\n10\n100\n20\n200\n40\n250\n50\n30\n1\nSala \\U+00E9\n0\nENDSEC\n0\nEOF\n";
-        let dir = std::env::temp_dir().join(format!("bimcraft-test-{}-cad-own-layers", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tracer-test-{}-cad-own-layers", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("planta.dxf");
         std::fs::write(&path, source).unwrap();

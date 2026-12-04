@@ -3,33 +3,33 @@
 //! without what was deleted since; Select by ID selects what a list of ids and GUIDs names and says what names nothing, and
 //! IDs of Selection shows them; Select Elements by Face says whether a face selects what it is of, and Drag Elements on
 //! Selection whether a drag from a face is a box's or the element's. A command with nothing to work on does nothing, and
-//! nothing of it reaches the project. The commands are run as Find runs them (`BimApp::family_find_action`).
+//! nothing of it reaches the project. The commands are run as Find runs them (`TracerApp::family_find_action`).
 use super::family_box_select::{BOXES, DIM, EDGE, LINE, boxed, click_with_mods, g, plan, selected, set};
 use super::family_views::{click_family, editor, view};
 use super::*;
 use crate::editor::select_box::Picked;
-use bimcraft_core::family::views::{Side, Which};
+use tracer_core::family::views::{Side, Which};
 
-/// The family document's command `name`, as Find runs it (`BimApp::family_find_action`): what its button does, where the
+/// The family document's command `name`, as Find runs it (`TracerApp::family_find_action`): what its button does, where the
 /// button is enabled; nothing where the family has it not.
-pub(super) fn command(h: &mut Harness<BimApp>, name: &str) {
+pub(super) fn command(h: &mut Harness<TracerApp>, name: &str) {
     h.state_mut().family_find_action(name);
     h.run();
 }
 
-fn editor_mut<'a>(h: &'a mut Harness<'_, BimApp>) -> &'a mut crate::editor::FamilyEditor {
+fn editor_mut<'a>(h: &'a mut Harness<'_, TracerApp>) -> &'a mut crate::editor::FamilyEditor {
     h.state_mut().active_family_mut().expect("a family open")
 }
 
 /// The project as a file holds it, and what it has selected and open: what the family document's commands must leave be.
-fn project(h: &Harness<BimApp>) -> (String, Vec<Id>, bool) {
+fn project(h: &Harness<TracerApp>) -> (String, Vec<Id>, bool) {
     let app = h.state();
     let dialogs = app.selection_filter.is_some() || app.select_by_id.is_some() || app.ids_of_selection.is_some();
     (app.session.model.to_json().unwrap(), app.selection.clone(), dialogs)
 }
 
 /// Both boxes, Edge, the reference line, the symbolic line and the dimension selected, by boxes as a hand draws them.
-fn all_six(h: &mut Harness<BimApp>) {
+fn all_six(h: &mut Harness<TracerApp>) {
     boxed(h, [400.0, 700.0, 0.0], [1000.0, 100.0, 0.0], Modifiers::NONE);
     boxed(h, [-400.0, 500.0, 0.0], [-1400.0, 300.0, 0.0], Modifiers::COMMAND);
     boxed(h, [-200.0, -600.0, 0.0], [200.0, -800.0, 0.0], Modifiers::COMMAND);
@@ -50,13 +50,13 @@ fn all_six(h: &mut Harness<BimApp>) {
 }
 
 /// The family document's Manage tab shown (the window's own bar has a Manage of its own in this profile).
-fn manage(h: &mut Harness<BimApp>) {
+fn manage(h: &mut Harness<TracerApp>) {
     editor_mut(h).doc_tab = crate::editor::DocTab::Manage;
     h.run();
 }
 
 /// Whether the Filter dialog is open.
-fn filtering(h: &Harness<BimApp>) -> bool {
+fn filtering(h: &Harness<TracerApp>) -> bool {
     h.query_by_label("Check All").is_some()
 }
 
@@ -283,7 +283,7 @@ fn small_file(dir: &std::path::Path) -> std::path::PathBuf {
 }
 
 /// An instance of Small's type `type_name` placed by Component at `at` of the floor plan.
-fn place(h: &mut Harness<BimApp>, type_name: &str, at: [f64; 3]) {
+fn place(h: &mut Harness<TracerApp>, type_name: &str, at: [f64; 3]) {
     editor_mut(h).component_tool();
     h.run();
     assert!(editor(h).placing.is_some(), "Component");
@@ -332,7 +332,7 @@ fn select_elements_by_face_decides_whether_a_face_selects_by_a_click_and_by_a_cr
     boxed(&mut h, [750.0, 450.0, 0.0], [650.0, 350.0, 0.0], Modifiers::COMMAND);
     assert_eq!(selected(&h), vec![Picked::Form(0), Picked::Form(1)], "Ctrl adds");
     // From the face of one selected no box is drawn: its drag is its own, and moves the selection; Undo puts it back.
-    let forms = |h: &Harness<BimApp>| editor(h).draft_family().unwrap().forms;
+    let forms = |h: &Harness<TracerApp>| editor(h).draft_family().unwrap().forms;
     let unmoved = forms(&h);
     boxed(&mut h, [750.0, 450.0, 0.0], [650.0, 350.0, 0.0], Modifiers::NONE);
     assert_eq!(selected(&h), vec![Picked::Form(0), Picked::Form(1)], "a drag from a selected form's face boxes nothing");
@@ -431,7 +431,7 @@ fn drag_elements_on_selection_lets_a_drag_from_a_face_not_selected_select_and_mo
     let dir = tempfile::tempdir().unwrap();
     let mut h = plan();
     let before = project(&h);
-    let forms = |h: &Harness<BimApp>| editor(h).draft_family().unwrap().forms;
+    let forms = |h: &Harness<TracerApp>| editor(h).draft_family().unwrap().forms;
     assert!(!h.state().drag_on_selection, "off to begin with");
     let unmoved = forms(&h);
     // Off: a window from inside B's face, B not selected, holds none of it and moves nothing.
@@ -549,7 +549,7 @@ fn drag_elements_on_selection_is_kept_with_the_settings_and_is_greyed_as_select_
     h.state_mut().reopened();
     h.run();
     assert!(h.state().drag_on_selection, "kept by a new project");
-    h.state_mut().new_family(bimcraft_core::family::Category::Generic);
+    h.state_mut().new_family(tracer_core::family::Category::Generic);
     h.run();
     assert!(editor(&h).selecting.drag_faces, "a fresh family editor has it");
     // An adaptive family selects its own way: no toggle. Nor has a project's tab.
@@ -559,12 +559,12 @@ fn drag_elements_on_selection_is_kept_with_the_settings_and_is_greyed_as_select_
     assert_eq!(h.query_all_by_label("Drag Elements on Selection").count(), 0, "no toggle on a project's tab");
 }
 
-/// Looking at the result: with `BIMCRAFT_FAMILY_SELECTION_DUMP` naming a folder, the family's plan with several selected
+/// Looking at the result: with `TRACER_FAMILY_SELECTION_DUMP` naming a folder, the family's plan with several selected
 /// (the Select panel's Filter, the status bar's count, funnel and Select Elements by Face), Filter, Select by ID and IDs of
 /// Selection, each in the three looks.
 #[test]
 fn the_selections_dialogs_and_status_bar_in_the_three_looks() {
-    let Ok(folder) = std::env::var("BIMCRAFT_FAMILY_SELECTION_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_FAMILY_SELECTION_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
         let mut h = app(BOXES);
@@ -574,7 +574,7 @@ fn the_selections_dialogs_and_status_bar_in_the_three_looks() {
         h.state_mut().edit_family("Boxes");
         h.run();
         view(&mut h, Some(Which::Plan));
-        let shot = |h: &mut Harness<BimApp>, what: &str| {
+        let shot = |h: &mut Harness<TracerApp>, what: &str| {
             h.run();
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("selection-{what}-{name}.png"))).unwrap();
         };
@@ -594,11 +594,11 @@ fn the_selections_dialogs_and_status_bar_in_the_three_looks() {
     }
 }
 
-/// Looking at the status bar: with `BIMCRAFT_FAMILY_SELECTION_DUMP` naming a folder, Drag Elements on Selection and Select
+/// Looking at the status bar: with `TRACER_FAMILY_SELECTION_DUMP` naming a folder, Drag Elements on Selection and Select
 /// Elements by Face in each of their four states, greyed in {3D}, and the new toggle's tooltip, light and dark.
 #[test]
 fn the_status_bars_two_toggles_in_each_state() {
-    let Ok(folder) = std::env::var("BIMCRAFT_FAMILY_SELECTION_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_FAMILY_SELECTION_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     for (name, dark) in [("light", false), ("dark", true)] {
         let mut h = app(BOXES);
@@ -607,7 +607,7 @@ fn the_status_bars_two_toggles_in_each_state() {
         h.state_mut().edit_family("Boxes");
         h.run();
         view(&mut h, Some(Which::Plan));
-        let shot = |h: &mut Harness<BimApp>, what: &str| {
+        let shot = |h: &mut Harness<TracerApp>, what: &str| {
             h.run();
             h.run();
             let full = h.render().unwrap();
@@ -646,7 +646,7 @@ fn a_click_on_a_plane_beside_a_nested_instance_aligned_to_it_selects_the_plane()
     // Its west side on Center (Left/Right), in front of the boxes.
     place(&mut h, "Short", [0.0, -400.0, 0.0]);
     key(&mut h, Key::Escape);
-    let center = bimcraft_core::family::CENTER_LEFT_RIGHT;
+    let center = tracer_core::family::CENTER_LEFT_RIGHT;
     // Three points left of its west side, on the plane's trace.
     let beside = editor(&h).views.screen_of([0.0, -350.0, 0.0]).unwrap() - vec2(3.0, 0.0);
     for by_face in [true, false] {
@@ -673,7 +673,7 @@ fn a_click_on_a_plane_beside_a_nested_instance_aligned_to_it_selects_the_plane()
 #[test]
 fn pr_after_an_undo_brings_back_the_form_that_was_selected_not_the_one_now_in_its_place() {
     let mut h = plan();
-    let undo = |h: &mut Harness<BimApp>| {
+    let undo = |h: &mut Harness<TracerApp>| {
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
         h.run();
     };
@@ -779,7 +779,7 @@ fn a_box_takes_nothing_the_view_leaves_out_by_its_visibility_settings() {
     for x in [200.0, 600.0] {
         place(&mut h, "Short", [x, -400.0, 0.0]);
     }
-    editor_mut(&mut h).nested_instances[0].visibility = Some(bimcraft_core::family::Visibility { plan: false, ..Default::default() });
+    editor_mut(&mut h).nested_instances[0].visibility = Some(tracer_core::family::Visibility { plan: false, ..Default::default() });
     h.run();
     key(&mut h, Key::Escape);
     // Preview Visibility off: A drawn halftone, taken by a crossing inside its face as by a click on it.
@@ -815,7 +815,7 @@ fn a_box_takes_nothing_the_view_leaves_out_by_its_visibility_settings() {
 
 /// A press at `from` on screen, `mods` held, kept down a second (past what egui still calls a click, so it is a drag) and
 /// let go at `to`: a slow click, or a shaky one.
-fn slow_press(h: &mut Harness<BimApp>, from: egui::Pos2, to: egui::Pos2, mods: Modifiers) {
+fn slow_press(h: &mut Harness<TracerApp>, from: egui::Pos2, to: egui::Pos2, mods: Modifiers) {
     h.event(Event::ModifiersChanged(mods));
     h.hover_at(from);
     h.run();
@@ -836,7 +836,7 @@ fn slow_press(h: &mut Harness<BimApp>, from: egui::Pos2, to: egui::Pos2, mods: M
 fn a_slow_or_shaky_click_is_a_click_and_not_a_tiny_box() {
     let mut h = plan();
     let before = project(&h);
-    let at = |h: &Harness<BimApp>, p: [f64; 3]| editor(h).views.screen_of(p).expect("a view shown");
+    let at = |h: &Harness<TracerApp>, p: [f64; 3]| editor(h).views.screen_of(p).expect("a view shown");
     click_family(&mut h, [-700.0, 400.0, 0.0]);
     assert_eq!(selected(&h), vec![Picked::Form(0)]);
     // On B's face, which isn't selected (the box's to begin in), the hand moving 3 px: B, as a click there selects it.
@@ -865,7 +865,7 @@ fn a_slow_or_shaky_click_is_a_click_and_not_a_tiny_box() {
 fn a_form_the_view_leaves_out_is_picked_neither_by_its_face_nor_by_its_edge() {
     let mut h = plan();
     let before = project(&h);
-    let forms = |h: &Harness<BimApp>| editor(h).draft_family().unwrap().forms;
+    let forms = |h: &Harness<TracerApp>| editor(h).draft_family().unwrap().forms;
     let unmoved = forms(&h);
     // A, hidden for now: the selection goes with it.
     click_family(&mut h, [-700.0, 400.0, 0.0]);

@@ -4,16 +4,16 @@ use super::*;
 
 const BEAM: &str = r#"beam {"points": [[1000, 1000], [5000, 1000]], "offset": 2800}"#;
 
-fn bars(h: &Harness<BimApp>) -> Vec<Id> {
+fn bars(h: &Harness<TracerApp>) -> Vec<Id> {
     ids(h, "rebar")
 }
 
-fn select(h: &mut Harness<BimApp>, id: Id) {
+fn select(h: &mut Harness<TracerApp>, id: Id) {
     h.state_mut().selection = vec![id];
     h.run();
 }
 
-fn fill(h: &mut Harness<BimApp>, fields: &[(&str, &str)]) {
+fn fill(h: &mut Harness<TracerApp>, fields: &[(&str, &str)]) {
     for (label, text) in fields {
         type_into(h, label, text);
     }
@@ -329,7 +329,7 @@ fn the_dialog_bends_some_bottom_bars_up_and_steps_a_columns_bars_in() {
         ],
     );
     press(&mut h, "OK");
-    let layers = |h: &Harness<BimApp>| -> Vec<String> {
+    let layers = |h: &Harness<TracerApp>| -> Vec<String> {
         let mut v: Vec<String> = bars(h).iter().map(|id| field(h, *id, "layer").as_str().unwrap_or("").to_string()).collect();
         v.sort();
         v.dedup();

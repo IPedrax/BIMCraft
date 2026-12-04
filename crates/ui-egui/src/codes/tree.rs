@@ -762,7 +762,7 @@ mod tests {
         object_columns(rows).iter().map(|c| c.join(".")).collect()
     }
 
-    /// Every list of objects in every electrical code BIMCraft has, by where it is.
+    /// Every list of objects in every electrical code Tracer BIM has, by where it is.
     fn tables() -> Vec<(String, Vec<Value>)> {
         fn walk(at: &str, v: &Value, out: &mut Vec<(String, Vec<Value>)>) {
             match v {
@@ -831,12 +831,12 @@ mod tests {
     }
 
     // The review's cases (G7), as it wrote them.
-    use bimcraft_core::codes::Discipline;
-    use bimcraft_core::engine::Session;
     use egui::accesskit::Role;
     use egui_kittest::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
     use serde_json::json;
+    use tracer_core::codes::Discipline;
+    use tracer_core::engine::Session;
 
     fn g7_table(rows: Value) -> Harness<'static, (Value, String)> {
         Harness::builder()
@@ -998,10 +998,10 @@ mod tests {
         assert_eq!(from_tsv("name\ta.b\nlast\t25", &nested).unwrap(), json!([{"name":"last","a.b":25}]));
     }
 
-    fn g7_dialog(utility: &str) -> Harness<'static, crate::BimApp> {
+    fn g7_dialog(utility: &str) -> Harness<'static, crate::TracerApp> {
         let mut s = Session::new();
         s.execute("building_code", &json!({"discipline":"electrical","set":"nbr-5410","amendments":[utility]})).unwrap();
-        let mut app = crate::BimApp::new(s);
+        let mut app = crate::TracerApp::new(s);
         let mut d = crate::codes::CodesDialog::new(&app.session.model);
         d.tab = 3;
         d.tab_mut(Discipline::Electrical).section = "entrance".into();
@@ -1010,7 +1010,7 @@ mod tests {
         Harness::builder().with_size([1800.0, 1200.0]).with_step_dt(0.25).build_ui_state(|ui, app| app.codes_window(ui.ctx()), app)
     }
 
-    fn g7_ok(h: &mut Harness<'_, crate::BimApp>) {
+    fn g7_ok(h: &mut Harness<'_, crate::TracerApp>) {
         h.get_by_label("OK").click_accesskit();
         h.run();
     }
@@ -1278,7 +1278,7 @@ mod tests {
 
     // The confirmation's cases (G7), as it wrote them.
     // Insert inside codes::tree::tests, after the existing g7 helpers.
-    fn g7r2_seed_entrance(h: &mut Harness<'_, crate::BimApp>, seed: impl FnOnce(&mut Value)) {
+    fn g7r2_seed_entrance(h: &mut Harness<'_, crate::TracerApp>, seed: impl FnOnce(&mut Value)) {
         let app = h.state_mut();
         let mut tab = app.codes_dialog.as_mut().unwrap().tab_mut(Discipline::Electrical).clone();
         seed(&mut tab.rules.get_mut("entrance").unwrap().get_mut("tables").unwrap()[0]["rows"]);
@@ -1291,7 +1291,7 @@ mod tests {
         h.run();
     }
 
-    fn g7r2_entrance(h: &Harness<'_, crate::BimApp>) -> Value {
+    fn g7r2_entrance(h: &Harness<'_, crate::TracerApp>) -> Value {
         Value::Object(h.state().session.model.resolve_code(Discipline::Electrical, "entrance").value)
     }
 
@@ -1386,7 +1386,7 @@ mod tests {
         g7_ok(&mut h);
         let after = g7r2_entrance(&h);
         let after_range = path(after);
-        let effective: bimcraft_core::entrance::Range = serde_json::from_value(after_range.clone()).unwrap();
+        let effective: tracer_core::entrance::Range = serde_json::from_value(after_range.clone()).unwrap();
         assert_eq!(after_range, path(before), "clearing an explicit bound must not silently commit an implicit {}", effective.over);
     }
 
@@ -1403,7 +1403,7 @@ mod tests {
         assert!(g7r2_entrance(&h) == expected);
 
         let dir = tempfile::tempdir().unwrap();
-        let project = dir.path().join("dotted.bimc");
+        let project = dir.path().join("dotted.tracer");
         let xml = dir.path().join("dotted.xml");
         let session = &mut h.state_mut().session;
         session.execute("save", &json!({"path":project})).unwrap();
@@ -1412,7 +1412,7 @@ mod tests {
         let e = Discipline::Electrical;
         let mut opened = Session::new();
         opened.execute("open", &json!({"path":project})).unwrap();
-        assert!(Value::Object(opened.model.resolve_code(e, "entrance").value) == expected, ".bimc");
+        assert!(Value::Object(opened.model.resolve_code(e, "entrance").value) == expected, ".tracer");
         let mut imported = Session::new();
         imported.execute("building_code_import", &json!({"path":xml,"set":true})).unwrap();
         let actual = Value::Object(imported.model.resolve_code(e, "entrance").value);
@@ -1564,7 +1564,7 @@ mod tests {
         }
     }
 
-    fn review_open_entrance(h: &mut Harness<'_, crate::BimApp>) {
+    fn review_open_entrance(h: &mut Harness<'_, crate::TracerApp>) {
         let app = h.state_mut();
         let mut d = crate::codes::CodesDialog::new(&app.session.model);
         d.tab = 3;
@@ -1574,7 +1574,7 @@ mod tests {
         h.run();
     }
 
-    fn review_expect_entrance(h: &Harness<'_, crate::BimApp>, expected: &Value) {
+    fn review_expect_entrance(h: &Harness<'_, crate::TracerApp>, expected: &Value) {
         let got = g7r2_entrance(h);
         assert!(
             &got == expected && h.state().codes_dialog.is_none(),
@@ -1897,7 +1897,7 @@ mod tests {
         review_expect_entrance(&h, &expected);
 
         let dir = tempfile::tempdir().unwrap();
-        let project = dir.path().join("review.bimc");
+        let project = dir.path().join("review.tracer");
         let xml = dir.path().join("review.xml");
         let session = &mut h.state_mut().session;
         session.execute("save", &json!({"path":project})).unwrap();
@@ -1905,7 +1905,7 @@ mod tests {
 
         let mut opened = Session::new();
         opened.execute("open", &json!({"path":project})).unwrap();
-        assert!(Value::Object(opened.model.resolve_code(Discipline::Electrical, "entrance").value) == expected, ".bimc");
+        assert!(Value::Object(opened.model.resolve_code(Discipline::Electrical, "entrance").value) == expected, ".tracer");
         let mut imported = Session::new();
         imported.execute("building_code_import", &json!({"path":xml,"set":true})).unwrap();
         assert!(Value::Object(imported.model.resolve_code(Discipline::Electrical, "entrance").value) == expected, "XML");
@@ -2524,7 +2524,7 @@ mod tests {
         assert_eq!(review_g7c_temperature_table(&h), expected);
     }
 
-    fn review_g7c_open_temperature_table(h: &mut Harness<'_, crate::BimApp>) {
+    fn review_g7c_open_temperature_table(h: &mut Harness<'_, crate::TracerApp>) {
         let app = h.state_mut();
         let mut dialog = crate::codes::CodesDialog::new(&app.session.model);
         dialog.tab = 3;
@@ -2534,15 +2534,15 @@ mod tests {
         h.run();
     }
 
-    fn review_g7c_temperature_table(h: &Harness<'_, crate::BimApp>) -> Value {
+    fn review_g7c_temperature_table(h: &Harness<'_, crate::TracerApp>) -> Value {
         h.state().session.model.resolve_code(Discipline::Electrical, "circuits").value["temperature_air"].clone()
     }
 
-    fn review_g7c_temperature_input<'a>(h: &'a Harness<'_, crate::BimApp>, text: &'a str) -> egui_kittest::Node<'a> {
+    fn review_g7c_temperature_input<'a>(h: &'a Harness<'_, crate::TracerApp>, text: &'a str) -> egui_kittest::Node<'a> {
         h.get_by(|n| n.role() == Role::TextInput && n.value().as_deref() == Some(text))
     }
 
-    fn review_g7c_type_temperature(h: &mut Harness<'_, crate::BimApp>, before: &str, after: &str) {
+    fn review_g7c_type_temperature(h: &mut Harness<'_, crate::TracerApp>, before: &str, after: &str) {
         review_g7c_temperature_input(h, before).focus();
         h.run();
         h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
@@ -2620,7 +2620,7 @@ mod tests {
         h.run();
 
         let temperature =
-            |app: &crate::BimApp| app.session.model.resolve_code(Discipline::Electrical, "circuits").value["temperature_air"].clone();
+            |app: &crate::TracerApp| app.session.model.resolve_code(Discipline::Electrical, "circuits").value["temperature_air"].clone();
         let mut expected = temperature(h.state());
         assert_eq!(expected[0][1], json!(1.22));
         for (before, after) in [("1.22", "1.27"), ("1.27", "1.28")] {
@@ -2737,7 +2737,7 @@ mod tests {
         assert_eq!(h.state().0[2]["values"], json!([25]));
     }
 
-    fn g7d_review_seed_mixed(h: &mut Harness<'_, crate::BimApp>, last: Option<Value>) {
+    fn g7d_review_seed_mixed(h: &mut Harness<'_, crate::TracerApp>, last: Option<Value>) {
         g7r2_seed_entrance(h, |rows| {
             rows[0]["columns"]["audit_kind"] = json!([11, 12]);
             rows[1]["columns"]["audit_kind"] = json!(15);
@@ -2747,7 +2747,7 @@ mod tests {
         });
     }
 
-    fn g7d_review_added_entrance(h: &mut Harness<'_, crate::BimApp>) -> usize {
+    fn g7d_review_added_entrance(h: &mut Harness<'_, crate::TracerApp>) -> usize {
         let row = g7r2_entrance(h)["tables"][0]["rows"].as_array().unwrap().len();
         h.get_all_by_label("Add Row").next().unwrap().click_accesskit();
         h.run();
@@ -2759,7 +2759,7 @@ mod tests {
         row
     }
 
-    fn g7d_review_saved_added_entrance(h: &mut Harness<'_, crate::BimApp>, before: &Value, row: usize, expected: Value) {
+    fn g7d_review_saved_added_entrance(h: &mut Harness<'_, crate::TracerApp>, before: &Value, row: usize, expected: Value) {
         g7_ok(h);
         assert!(h.state().codes_dialog.is_none(), "{:?}", h.state().codes_dialog.as_ref().map(|d| &d.error));
         let current = g7r2_entrance(h);
@@ -2805,15 +2805,15 @@ mod tests {
         review_expect_entrance(&h, &expected);
     }
 
-    fn g7d_review_dialog(discipline: Discipline, code: &str, section: &str, rule: &str) -> Harness<'static, crate::BimApp> {
+    fn g7d_review_dialog(discipline: Discipline, code: &str, section: &str, rule: &str) -> Harness<'static, crate::TracerApp> {
         let mut session = Session::new();
         session.execute("building_code", &json!({"discipline": discipline.key(), "set": code})).unwrap();
-        let mut app = crate::BimApp::new(session);
+        let mut app = crate::TracerApp::new(session);
         g7d_review_open(&mut app, discipline, section, rule);
         Harness::builder().with_size([1800.0, 1600.0]).with_step_dt(0.25).build_ui_state(|ui, app| app.codes_window(ui.ctx()), app)
     }
 
-    fn g7d_review_open(app: &mut crate::BimApp, discipline: Discipline, section: &str, rule: &str) {
+    fn g7d_review_open(app: &mut crate::TracerApp, discipline: Discipline, section: &str, rule: &str) {
         let mut dialog = crate::codes::CodesDialog::new(&app.session.model);
         dialog.tab = Discipline::ALL.iter().position(|d| *d == discipline).unwrap() + 1;
         dialog.tab_mut(discipline).section = section.into();
@@ -2821,11 +2821,11 @@ mod tests {
         app.codes_dialog = Some(dialog);
     }
 
-    fn g7d_review_saved(h: &Harness<'_, crate::BimApp>, discipline: Discipline, section: &str, rule: &str) -> Value {
+    fn g7d_review_saved(h: &Harness<'_, crate::TracerApp>, discipline: Discipline, section: &str, rule: &str) -> Value {
         h.state().session.model.resolve_code(discipline, section).value[rule].clone()
     }
 
-    fn g7d_review_expect_saved(h: &Harness<'_, crate::BimApp>, discipline: Discipline, section: &str, rule: &str, expected: &Value) {
+    fn g7d_review_expect_saved(h: &Harness<'_, crate::TracerApp>, discipline: Discipline, section: &str, rule: &str, expected: &Value) {
         assert!(h.state().codes_dialog.is_none(), "{:?}", h.state().codes_dialog.as_ref().map(|d| &d.error));
         assert_eq!(&g7d_review_saved(h, discipline, section, rule), expected);
     }
@@ -2833,7 +2833,7 @@ mod tests {
     #[test]
     fn review_g7d_codes_temperature_slow_decimal_after_ok_then_undo_redo_and_reopen() {
         let mut h = g7d_review_dialog(Discipline::Electrical, "nbr-5410", "circuits", "temperature_air");
-        let table = |h: &Harness<'_, crate::BimApp>| g7d_review_saved(h, Discipline::Electrical, "circuits", "temperature_air");
+        let table = |h: &Harness<'_, crate::TracerApp>| g7d_review_saved(h, Discipline::Electrical, "circuits", "temperature_air");
         let original = table(&h);
         g7d_review_input(&h, &original[0][1]).focus();
         g7d_review_replace(&mut h, "1");
@@ -2941,7 +2941,7 @@ mod tests {
         }
 
         let mut tables = Vec::new();
-        for code in bimcraft_core::codes::codes() {
+        for code in tracer_core::codes::codes() {
             for (section, value) in &code.sections {
                 walk(value, format!("{}:{section}", code.code), &mut tables);
             }

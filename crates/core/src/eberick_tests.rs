@@ -184,7 +184,7 @@ fn a_products_name_is_its_mark_unless_it_is_only_its_types() {
     let mut f = F::new();
     f.beam("V1", "$", (0.0, 0.0), (14.0, 40.0), 300.0);
     f.beam("V1", "$", (0.0, 400.0), (14.0, 40.0), 300.0);
-    // BIMCraft names a product by its type, and says so in the object type too.
+    // Tracer BIM names a product by its type, and says so in the object type too.
     f.beam("Concrete 14 x 40", "'Concrete 14 x 40'", (0.0, 800.0), (14.0, 40.0), 300.0);
     f.column("P1", 1000.0, 0.0);
     f.slab("L1", 2000.0, 0.0, ".FLOOR.");
@@ -234,9 +234,9 @@ fn the_property_sets_of_other_programs_come_in_as_parameters() {
 }
 
 #[test]
-fn what_bimcraft_writes_in_its_own_sets_is_not_read_twice() {
+fn what_tracer_writes_in_its_own_sets_is_not_read_twice() {
     // The sample house, and what CI adds to it, in a project of its own (its lines name their hosts by id): between them every
-    // kind of product and every set BIMCraft has.
+    // kind of product and every set Tracer BIM has.
     let mut house = crate::engine::Session::new();
     house.script(crate::sample::SAMPLE).unwrap();
     // A plain column and a stair, which the sample may not hold.

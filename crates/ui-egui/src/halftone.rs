@@ -5,7 +5,7 @@
 use egui::{Align, Button, Context, Id as UiId, Layout, RichText, Slider, vec2};
 use serde_json::json;
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::t;
 use crate::popup::Modal;
 use crate::style::pal;
@@ -16,7 +16,7 @@ pub(crate) struct HalftoneDialog {
     error: Option<String>,
 }
 
-impl BimApp {
+impl TracerApp {
     pub(crate) fn open_halftone(&mut self) {
         self.halftone_dialog = Some(HalftoneDialog { fade: self.session.model.halftone, error: None });
     }

@@ -4,17 +4,17 @@
 //! texture that egui shows as it shows the CPU picture. What changes between pictures is small: the camera, the levels' lines,
 //! and, only when they change, the selection's tints and the textures' mip levels. A section box is a uniform each pixel is cut
 //! to, so a face being dragged builds nothing. Opt-in (Settings > Performance); what the card can't draw (wireframe, a point cloud) is the processor's, and so is everything when the card fails: a validation or out-of-memory error from the device is caught
-//! here, not left to the device's handler, and the window carries on without the card (`BimApp::gpu_failed`).
+//! here, not left to the device's handler, and the window carries on without the card (`TracerApp::gpu_failed`).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bimcraft_core::model::Id;
-use bimcraft_core::render::Rgb;
-use bimcraft_core::view3d::gpu::{Instance, Mesh, Vertex, Visible};
-use bimcraft_core::view3d::{Camera, Caps, MAX_SIDE, PlaneMark};
 use eframe::egui_wgpu::{RenderState, wgpu};
 use egui::TextureId;
+use tracer_core::model::Id;
+use tracer_core::render::Rgb;
+use tracer_core::view3d::gpu::{Instance, Mesh, Vertex, Visible};
+use tracer_core::view3d::{Camera, Caps, MAX_SIDE, PlaneMark};
 
 const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// The plane a pixel shows and its element.
@@ -309,7 +309,7 @@ fn hold(device: &wgpu::Device, queue: &wgpu::Queue, bytes: &[u8], held: u64, ful
     }
     let guard = scopes(device);
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("bimcraft-3d-held"),
+        label: Some("tracer-3d-held"),
         size,
         usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
@@ -669,7 +669,7 @@ fn surfaces(
             }
             up.seen_shapes.push(first..at);
         }
-        room_for(&mut up.seen, gathered, "bimcraft-3d-seen-copies");
+        room_for(&mut up.seen, gathered, "tracer-3d-seen-copies");
         if let Some((buffer, _)) = &up.seen
             && !bytes.is_empty()
         {
@@ -683,7 +683,7 @@ fn surfaces(
         let start = (mesh.cube.start / 3) as u32;
         let mut bytes = Words::with_capacity(boxes * INSTANCE as usize);
         stand_ins.iter().take(boxes).for_each(|c| put_copy(&mut bytes, c, start));
-        room_for(&mut up.stand_ins, boxes as u64, "bimcraft-3d-stand-ins");
+        room_for(&mut up.stand_ins, boxes as u64, "tracer-3d-stand-ins");
         if let Some((buffer, _)) = &up.stand_ins {
             queue.write_buffer(buffer, 0, &bytes);
         }
@@ -811,7 +811,7 @@ impl Gpu {
         }
         let guard = scopes(&device);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("bimcraft-3d"),
+            label: Some("tracer-3d"),
             source: wgpu::ShaderSource::Wgsl(include_str!("gpu.wgsl").into()),
         });
         let buffer = |ty: wgpu::BufferBindingType, binding: u32, visibility| wgpu::BindGroupLayoutEntry {
@@ -823,7 +823,7 @@ impl Gpu {
         let storage = wgpu::BufferBindingType::Storage { read_only: true };
         let (vertex, fragment) = (wgpu::ShaderStages::VERTEX, wgpu::ShaderStages::FRAGMENT);
         let group0 = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("bimcraft-3d-buffers"),
+            label: Some("tracer-3d-buffers"),
             entries: &[
                 buffer(wgpu::BufferBindingType::Uniform, 0, vertex | fragment),
                 buffer(storage, 1, vertex | fragment),
@@ -841,11 +841,11 @@ impl Gpu {
         };
         let (float, uint) = (wgpu::TextureSampleType::Float { filterable: false }, wgpu::TextureSampleType::Uint);
         let group1 = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("bimcraft-3d-targets"),
+            label: Some("tracer-3d-targets"),
             entries: &[texture(0, float), texture(1, uint), texture(2, wgpu::TextureSampleType::Depth)],
         });
         let group2 = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("bimcraft-3d-clear-targets"),
+            label: Some("tracer-3d-clear-targets"),
             entries: &[texture(0, float), texture(1, uint)],
         });
         let layout = |label, groups: &[Option<&wgpu::BindGroupLayout>]| {
@@ -855,9 +855,9 @@ impl Gpu {
                 immediate_size: 0,
             })
         };
-        let surface_layout = layout("bimcraft-3d-scene", &[Some(&group0)]);
-        let targets_layout = layout("bimcraft-3d-over", &[Some(&group0), Some(&group1)]);
-        let picture_layout = layout("bimcraft-3d-picture", &[Some(&group0), Some(&group1), Some(&group2)]);
+        let surface_layout = layout("tracer-3d-scene", &[Some(&group0)]);
+        let targets_layout = layout("tracer-3d-over", &[Some(&group0), Some(&group1)]);
+        let picture_layout = layout("tracer-3d-picture", &[Some(&group0), Some(&group1), Some(&group2)]);
         let attributes =
             wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm16x4, 2 => Snorm16x4, 3 => Uint32, 4 => Uint32, 5 => Uint32, 6 => Uint32];
         let target = |format| Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL });
@@ -899,7 +899,7 @@ impl Gpu {
         let instance_layout =
             wgpu::VertexBufferLayout { array_stride: INSTANCE, step_mode: wgpu::VertexStepMode::Instance, attributes: &copy_attributes };
         let instanced = pipeline(
-            "bimcraft-3d-instanced",
+            "tracer-3d-instanced",
             &surface_layout,
             "vs_instanced",
             "fs_scene",
@@ -908,7 +908,7 @@ impl Gpu {
             true,
         );
         let instanced_cut = pipeline(
-            "bimcraft-3d-instanced-cut",
+            "tracer-3d-instanced-cut",
             &surface_layout,
             "vs_instanced",
             "fs_scene_cut",
@@ -917,7 +917,7 @@ impl Gpu {
             true,
         );
         let scene_cut = pipeline(
-            "bimcraft-3d-scene-cut",
+            "tracer-3d-scene-cut",
             &surface_layout,
             "vs_scene",
             "fs_scene_cut",
@@ -926,7 +926,7 @@ impl Gpu {
             true,
         );
         let instanced_clear = pipeline(
-            "bimcraft-3d-instanced-clear",
+            "tracer-3d-instanced-clear",
             &targets_layout,
             "vs_instanced_clear",
             "fs_clear",
@@ -935,7 +935,7 @@ impl Gpu {
             true,
         );
         let scene = pipeline(
-            "bimcraft-3d-scene",
+            "tracer-3d-scene",
             &surface_layout,
             "vs_scene",
             "fs_scene",
@@ -944,7 +944,7 @@ impl Gpu {
             true,
         );
         let clear = pipeline(
-            "bimcraft-3d-clear",
+            "tracer-3d-clear",
             &targets_layout,
             "vs_scene",
             "fs_clear",
@@ -953,7 +953,7 @@ impl Gpu {
             true,
         );
         let marking = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("bimcraft-3d-marks"),
+            label: Some("tracer-3d-marks"),
             layout: Some(&targets_layout),
             vertex: wgpu::VertexState {
                 module: &module,
@@ -977,29 +977,22 @@ impl Gpu {
             multiview_mask: None,
             cache: None,
         });
-        let post = pipeline("bimcraft-3d-post", &picture_layout, "vs_full", "fs_post", &[], &[target(COLOR)], false);
-        let lines = pipeline("bimcraft-3d-lines", &targets_layout, "vs_line", "fs_line", &[], &[target(COLOR)], false);
+        let post = pipeline("tracer-3d-post", &picture_layout, "vs_full", "fs_post", &[], &[target(COLOR)], false);
+        let lines = pipeline("tracer-3d-lines", &targets_layout, "vs_line", "fs_line", &[], &[target(COLOR)], false);
         let wire_attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Uint32];
         let wire_layout =
             wgpu::VertexBufferLayout { array_stride: WIRE, step_mode: wgpu::VertexStepMode::Instance, attributes: &wire_attributes };
         let wires =
-            pipeline("bimcraft-3d-wires", &surface_layout, "vs_wire", "fs_wire", &[Some(wire_layout.clone())], &[target(COLOR)], false);
-        let wires_tinted = pipeline(
-            "bimcraft-3d-wires-tinted",
-            &surface_layout,
-            "vs_wire_tinted",
-            "fs_wire",
-            &[Some(wire_layout)],
-            &[target(COLOR)],
-            false,
-        );
+            pipeline("tracer-3d-wires", &surface_layout, "vs_wire", "fs_wire", &[Some(wire_layout.clone())], &[target(COLOR)], false);
+        let wires_tinted =
+            pipeline("tracer-3d-wires-tinted", &surface_layout, "vs_wire_tinted", "fs_wire", &[Some(wire_layout)], &[target(COLOR)], false);
         let dot_attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Uint32, 2 => Uint32];
         let dot_layout =
             wgpu::VertexBufferLayout { array_stride: DOT, step_mode: wgpu::VertexStepMode::Instance, attributes: &dot_attributes };
         let dots =
-            pipeline("bimcraft-3d-dots", &surface_layout, "vs_dot", "fs_dot", &[Some(dot_layout)], &[target(COLOR), target(IDS)], true);
+            pipeline("tracer-3d-dots", &surface_layout, "vs_dot", "fs_dot", &[Some(dot_layout)], &[target(COLOR), target(IDS)], true);
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("bimcraft-3d-globals"),
+            label: Some("tracer-3d-globals"),
             size: GLOBALS,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
@@ -1054,7 +1047,7 @@ impl Gpu {
 
     fn storage(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
         device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("bimcraft-3d-storage"),
+            label: Some("tracer-3d-storage"),
             size: size.max(4),
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
@@ -1305,7 +1298,7 @@ impl Gpu {
                 let bytes = cap_bytes(mesh, c);
                 let buffer = (!bytes.is_empty()).then(|| {
                     let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-                        label: Some("bimcraft-3d-caps"),
+                        label: Some("tracer-3d-caps"),
                         size: bytes.len() as u64,
                         usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                         mapped_at_creation: false,
@@ -1411,7 +1404,7 @@ impl Gpu {
         put(&mut globals, &lens);
         // The view's edges, silhouettes and ambient shadows, as the processor draws them.
         let d = mesh.display;
-        let silhouette = d.silhouette.min(bimcraft_core::view3d::MAX_SILHOUETTE) as f32;
+        let silhouette = d.silhouette.min(tracer_core::view3d::MAX_SILHOUETTE) as f32;
         put(&mut globals, &[if d.edges { 1.0 } else { 0.0 }, silhouette, if d.ambient_shadows { 1.0 } else { 0.0 }, 0.0]);
         // The section box from the mesh's origin, as a surface's point is.
         let (lo, hi) = cut.unwrap_or_default();
@@ -1516,7 +1509,7 @@ impl Gpu {
             .bind
             .get_or_insert_with(|| {
                 device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("bimcraft-3d-buffers"),
+                    label: Some("tracer-3d-buffers"),
                     layout: &self.group0,
                     entries: &[
                         entry(0, &self.globals),
@@ -1529,7 +1522,7 @@ impl Gpu {
                 })
             })
             .clone();
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("bimcraft-3d") });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("tracer-3d") });
         // The opaque surfaces, then (when the view sees through any) those seen through, the nearest in front of them: begun
         // afresh in a frame's first part, and carried on in the same targets in the next.
         let load = if first { wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT) } else { wgpu::LoadOp::Load };
@@ -1547,7 +1540,7 @@ impl Gpu {
                 ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
             };
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some(if clear { "bimcraft-3d-seen-through" } else { "bimcraft-3d-surfaces" }),
+                label: Some(if clear { "tracer-3d-seen-through" } else { "tracer-3d-surfaces" }),
                 color_attachments: &[Some(attachment(color)), Some(attachment(ids))],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: z,
@@ -1907,7 +1900,7 @@ impl Gpu {
                 put_unit(&mut bytes, face);
                 put_words(&mut bytes, &[*color, *owner, *plane, *tex]);
             }
-            vertex_buffer("bimcraft-3d-shapes", &bytes)
+            vertex_buffer("tracer-3d-shapes", &bytes)
         });
         // The copies, each knowing where its shape's vertices start, so that a vertex's index finds its triangle's plane.
         let instances_per = (vertex_bytes.min(device.limits().max_buffer_size) / INSTANCE).max(3);
@@ -1922,7 +1915,7 @@ impl Gpu {
             for (c, start) in part.iter().zip(starts) {
                 put_copy(&mut bytes, c, *start);
             }
-            instances.push(vertex_buffer("bimcraft-3d-instances", &bytes));
+            instances.push(vertex_buffer("tracer-3d-instances", &bytes));
             queue.submit([]);
         }
         let planes = Gpu::storage(device, mesh.instance_planes.len() as u64 * 4);
@@ -1990,22 +1983,21 @@ impl Gpu {
         };
         let (render, sampled) = (wgpu::TextureUsages::RENDER_ATTACHMENT, wgpu::TextureUsages::TEXTURE_BINDING);
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
-        let color_texture = texture("bimcraft-3d-color", COLOR, render | sampled | wgpu::TextureUsages::COPY_SRC);
+        let color_texture = texture("tracer-3d-color", COLOR, render | sampled | wgpu::TextureUsages::COPY_SRC);
         let (color, ids, depth) = (
             view(&color_texture),
-            view(&texture("bimcraft-3d-ids", IDS, render | sampled)),
-            view(&texture("bimcraft-3d-depth", DEPTH, render | sampled)),
+            view(&texture("tracer-3d-ids", IDS, render | sampled)),
+            view(&texture("tracer-3d-depth", DEPTH, render | sampled)),
         );
         let (clear_color, clear_ids, clear_depth) = (
-            view(&texture("bimcraft-3d-clear-color", COLOR, render | sampled)),
-            view(&texture("bimcraft-3d-clear-ids", CLEAR_IDS, render | sampled)),
-            view(&texture("bimcraft-3d-clear-depth", DEPTH, render)),
+            view(&texture("tracer-3d-clear-color", COLOR, render | sampled)),
+            view(&texture("tracer-3d-clear-ids", CLEAR_IDS, render | sampled)),
+            view(&texture("tracer-3d-clear-depth", DEPTH, render)),
         );
-        let picture =
-            texture("bimcraft-3d-picture", COLOR, render | sampled | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST);
+        let picture = texture("tracer-3d-picture", COLOR, render | sampled | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST);
         let picture_view = view(&picture);
         let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("bimcraft-3d-targets"),
+            label: Some("tracer-3d-targets"),
             layout: &self.group1,
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&color) },
@@ -2014,7 +2006,7 @@ impl Gpu {
             ],
         });
         let clear_bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("bimcraft-3d-clear-targets"),
+            label: Some("tracer-3d-clear-targets"),
             layout: &self.group2,
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&clear_color) },
@@ -2114,10 +2106,10 @@ pub(crate) fn headless() -> Option<Gpu> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bimcraft_core::engine::Session;
-    use bimcraft_core::graphics::Look;
-    use bimcraft_core::render::PAPER;
-    use bimcraft_core::view3d::{AZIMUTH, ELEVATION, Scene};
+    use tracer_core::engine::Session;
+    use tracer_core::graphics::Look;
+    use tracer_core::render::PAPER;
+    use tracer_core::view3d::{AZIMUTH, ELEVATION, Scene};
 
     #[test]
     fn only_a_software_card_may_differ_by_a_few_pixels_and_a_real_one_must_match_to_the_byte() {
@@ -2227,7 +2219,7 @@ mod tests {
 
     fn sample() -> Session {
         let mut s = Session::new();
-        s.script(bimcraft_core::sample::SAMPLE).unwrap();
+        s.script(tracer_core::sample::SAMPLE).unwrap();
         s
     }
 
@@ -2295,7 +2287,7 @@ mod tests {
         let mut s = sample();
         cut_through(&mut s, [0.6, 0.7, 0.45]);
         let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
-        let caps = Arc::new(bimcraft_core::view3d::CapSource::new(&s.model).caps_in(&s.model, s.model.default_3d(), &look));
+        let caps = Arc::new(tracer_core::view3d::CapSource::new(&s.model).caps_in(&s.model, s.model.default_3d(), &look));
         assert!(!caps.is_empty());
         let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
         let cam = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
@@ -2325,7 +2317,7 @@ mod tests {
         let s = sample();
         let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
         let cam = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
-        let perspective = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..cam }, &look);
+        let perspective = scene.fit_from(Camera { lens: Some(tracer_core::view3d::LENS), ..cam }, &look);
         let first = Arc::new(Mesh::new(&scene, &look).unwrap());
         let latest = Arc::new(Mesh::new(&scene, &look).unwrap());
         gpu.draw(&first, &cam, &[], PAPER).unwrap();
@@ -2386,7 +2378,7 @@ mod tests {
         assert!(mesh.instances.iter().any(|i| i.clear_owner != 0), "the lamps' lenses are copies too");
         let chair = mesh.owners[mesh.instances[0].owner as usize - 1].id;
         let parallel = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
-        let perspective = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..parallel }, &look);
+        let perspective = scene.fit_from(Camera { lens: Some(tracer_core::view3d::LENS), ..parallel }, &look);
         for (name, cam) in [("parallel", parallel), ("perspective", perspective), ("inside", inside(&s, perspective))] {
             for tints in [vec![], vec![(chair, Rgb(255, 160, 0))]] {
                 gpu.draw(&flat, &cam, &tints, PAPER).unwrap();
@@ -2417,7 +2409,7 @@ mod tests {
             let parallel = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
             let near =
                 Camera { scale: parallel.scale * 8.0, target: [parallel.target[0] - 3000.0, parallel.target[1] - 2000.0, 0.0], ..parallel };
-            let perspective = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..parallel }, &look);
+            let perspective = scene.fit_from(Camera { lens: Some(tracer_core::view3d::LENS), ..parallel }, &look);
             for (name, cam) in [("parallel", parallel), ("near", near), ("perspective", perspective), ("inside", inside(&s, perspective))] {
                 let seen = mesh.visible(&cam);
                 let drawn = seen.vertices.iter().map(|r| r.len()).sum::<usize>() + seen.instances.iter().map(|r| r.len()).sum::<usize>();
@@ -2451,7 +2443,7 @@ mod tests {
             let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
             let chair = mesh.owners[mesh.instances[0].owner as usize - 1].id;
             let parallel = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
-            let perspective = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..parallel }, &look);
+            let perspective = scene.fit_from(Camera { lens: Some(tracer_core::view3d::LENS), ..parallel }, &look);
             for (name, cam) in [("parallel", parallel), ("perspective", perspective), ("inside", inside(&s, perspective))] {
                 // A budget of a seventh of what the view sees: many frames to finish, each part's end inside a copy or a run.
                 parts.budget = mesh.cost(&mesh.visible(&cam)) / 7 + 1;
@@ -2498,7 +2490,7 @@ mod tests {
 
     /// The work plane through the box's walls (half way up them, and on Level 1, where a floor's top is) and a patch of it:
     /// the card lays them where the processor does, hidden where a wall stands in front of them and seen on the floor they
-    /// lie on, from afar and from among the walls. `BIMCRAFT_P1_DUMP` (a folder) keeps the card's pictures.
+    /// lie on, from afar and from among the walls. `TRACER_P1_DUMP` (a folder) keeps the card's pictures.
     #[test]
     fn the_card_draws_the_work_plane_where_the_processor_does_hidden_by_what_stands_in_front_of_it() {
         let Some(mut gpu) = headless() else {
@@ -2536,7 +2528,7 @@ floor {}"#,
             gpu.marks.clone_from(&marks);
             gpu.draw(&mesh, &cam, &[], PAPER).unwrap();
             let pixels = read(&gpu);
-            if let Ok(dir) = std::env::var("BIMCRAFT_P1_DUMP") {
+            if let Ok(dir) = std::env::var("TRACER_P1_DUMP") {
                 let img = image::RgbaImage::from_raw(cam.width, cam.height, pixels.clone()).unwrap();
                 img.save(format!("{dir}/p1-card-{k}.png")).unwrap();
                 let cpu_img = image::RgbaImage::from_raw(cam.width, cam.height, cpu.rgba.clone()).unwrap();
@@ -2569,7 +2561,7 @@ floor {}"#,
     }
 
     fn inside(s: &Session, cam: Camera) -> Camera {
-        bimcraft_core::view3d::inside(&s.model, cam)
+        tracer_core::view3d::inside(&s.model, cam)
     }
 
     #[test]
@@ -2581,7 +2573,7 @@ floor {}"#,
         let s = sample();
         let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
         let flat = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
-        let cam = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..flat }, &look);
+        let cam = scene.fit_from(Camera { lens: Some(tracer_core::view3d::LENS), ..flat }, &look);
         let level = s.model.levels().first().unwrap().0;
         draws_through(&mut gpu, &s, &[(level, Rgb(0, 120, 215))], cam);
         // The eye inside the house, 1.6 m up, through a wide lens: what is behind it is cut away alike.
@@ -2611,7 +2603,7 @@ floor {}"#,
         let flat = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
         draws_through(&mut gpu, &s, &[], flat);
         draws_through(&mut gpu, &s, &[(*wall, Rgb(255, 160, 0)), (level, Rgb(0, 120, 215))], flat);
-        let cam = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..flat }, &look);
+        let cam = scene.fit_from(Camera { lens: Some(tracer_core::view3d::LENS), ..flat }, &look);
         draws_through(&mut gpu, &s, &[], cam);
         draws_through(&mut gpu, &s, &[], inside(&s, cam));
         // What is seen through is cut too.
@@ -2654,7 +2646,7 @@ floor {}"#,
         let level = s.model.levels().first().unwrap().0;
         let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
         let flat = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
-        let cam = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..flat }, &look);
+        let cam = scene.fit_from(Camera { lens: Some(tracer_core::view3d::LENS), ..flat }, &look);
         draws_through(&mut gpu, &s, &[], flat);
         draws_through(&mut gpu, &s, &[(wall, Rgb(255, 160, 0)), (level, Rgb(0, 120, 215))], flat);
         draws_through(&mut gpu, &s, &[], cam);
@@ -2726,7 +2718,7 @@ floor {}"#,
         let wall = *s.model.elements.iter().find(|(_, e)| e.category() == "wall").unwrap().0;
         let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
         let flat = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
-        let cam = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..flat }, &look);
+        let cam = scene.fit_from(Camera { lens: Some(tracer_core::view3d::LENS), ..flat }, &look);
         let near = Camera { scale: flat.scale * 6.0, ..flat };
         let check = |what: &str, gpu: &mut Gpu, s: &Session, tints: &[(Id, Rgb)], cam: Camera| {
             let (wrong, ink) = wire_differences(gpu, s, tints, cam);
@@ -2800,7 +2792,7 @@ floor {}"#,
         let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
         let held = Arc::new(Mesh::new(&scene, &look).unwrap());
         let flat = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
-        let perspective = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..flat }, &look);
+        let perspective = scene.fit_from(Camera { lens: Some(tracer_core::view3d::LENS), ..flat }, &look);
         let after = cut_through(&mut s, [0.5, 0.6, 0.4]);
         let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
         let made = Arc::new(Mesh::new(&scene, &look).unwrap());
@@ -2865,7 +2857,7 @@ floor {}"#,
         s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"roofs": {"hidden": true}}})).unwrap();
         let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
         let flat = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
-        let cam = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..flat }, &look);
+        let cam = scene.fit_from(Camera { lens: Some(tracer_core::view3d::LENS), ..flat }, &look);
         dots_as_the_processor(&mut gpu, &s, &[], flat, true);
         // Selected: the points mixed with the tint, no longer red, and a wall's edges unmoved by them.
         draws_through(&mut gpu, &s, &[(scan, Rgb(0, 120, 215)), (wall, Rgb(255, 160, 0))], flat);
@@ -3015,7 +3007,7 @@ floor {}"#,
             draws_as_the_processor(&mut gpu, &s, &[]);
         }
         // In perspective too, where a pixel's worth of depth changes with the depth.
-        let cam_p = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..cam }, &look);
+        let cam_p = scene.fit_from(Camera { lens: Some(tracer_core::view3d::LENS), ..cam }, &look);
         draws_through(&mut gpu, &s, &[], cam_p);
         // Ambient shadows alone: the card's own picture darkens in corners and lightens nowhere.
         s.execute("graphic_display_options", &serde_json::json!({"edges": true, "silhouette": 0})).unwrap();
@@ -3041,7 +3033,7 @@ floor {}"#,
         assert!(ground * 10 >= pixels.len() / 4 * 9 && ground < pixels.len() / 4, "{ground} of {} pixels are the ground", pixels.len() / 4);
     }
 
-    /// `cargo test -p bimcraft-ui-egui --release gpu_speed -- --ignored --nocapture`: the 20-storey tower at 1920 x 1080, orbited.
+    /// `cargo test -p tracer-ui-egui --release gpu_speed -- --ignored --nocapture`: the 20-storey tower at 1920 x 1080, orbited.
     /// The card's frames are timed back to back, apart from the processor's: timed straight after a processor's picture, a frame
     /// waits for the card to wake from idle (24 ms on an RTX 2060 for a 1.5 ms frame), which a window turning the view never does.
     #[test]
@@ -3130,7 +3122,7 @@ floor {}"#,
             let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
             assert!(mesh.vertices.len() as u64 * STRIDE > 8 * CHUNK, "far more than it holds: {} vertices", mesh.vertices.len());
             let parallel = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
-            let cam = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..parallel }, &look);
+            let cam = scene.fit_from(Camera { lens: Some(tracer_core::view3d::LENS), ..parallel }, &look);
             for cam in [parallel, cam, inside(&s, cam)] {
                 whole.draw(&mesh, &cam, &[], PAPER).unwrap();
                 let want = read(&whole);
@@ -3217,7 +3209,7 @@ floor {}"#,
     }
 
     /// The card run out for real: filled with buffers until an allocation fails, which takes all of its memory from whatever else
-    /// is using it, so it is run by hand, on a machine with nothing else to lose: `cargo test -p bimcraft-ui-egui -- --ignored
+    /// is using it, so it is run by hand, on a machine with nothing else to lose: `cargo test -p tracer-ui-egui -- --ignored
     /// a_card_really_out_of_memory --nocapture`.
     #[test]
     #[ignore]
@@ -3272,7 +3264,7 @@ floor {}"#,
         let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
         assert!(mesh.wires.len() as u64 > 6 * 300, "far more than it holds: {} lines", mesh.wires.len());
         let flat = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
-        let cam = scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..flat }, &look);
+        let cam = scene.fit_from(Camera { lens: Some(tracer_core::view3d::LENS), ..flat }, &look);
         let tinted = [(wall, Rgb(255, 160, 0))];
         for (cam, tints, dark) in [(flat, &[][..], false), (flat, &tinted[..], false), (cam, &[][..], false), (flat, &tinted[..], true)] {
             (whole.swapped_ink, small.swapped_ink) = (dark, dark);

@@ -2,7 +2,7 @@
 // Copyright 2026 Griffin Long, at commit b6086d41b9758fd9b92f42f0a47b8345b9c58056: src/part_atom.rs (which elements of the
 // Atom entry hold the title, the OmniClass term and the categories) and src/project_information.rs (the one-entry ZIP a
 // project keeps the same entry in, and that its entry name is never read out).
-// Changed: rewritten for BIMCraft with a small scanner of its own instead of quick-xml, hard limits on size, nesting and
+// Changed: rewritten for Tracer BIM with a small scanner of its own instead of quick-xml, hard limits on size, nesting and
 // tags, and no copy of the raw XML kept.
 //! The Atom entry: a family's `PartAtom` stream, or a project's `ProjectInformation` (a ZIP holding the same entry).
 //!

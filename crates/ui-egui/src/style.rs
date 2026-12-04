@@ -10,12 +10,12 @@
 use std::cell::Cell;
 use std::sync::Arc;
 
-use bimcraft_i18n::msg;
 use egui::epaint::text::VariationCoords;
 use egui::{
     Color32, Context, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Margin, Shadow, Stroke, TextStyle, Theme,
     ThemePreference, Ui, vec2,
 };
+use tracer_i18n::msg;
 
 /// A theme's colours.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -495,22 +495,22 @@ impl GuideStyle {
     }
 }
 
-/// Which interface the window wears: BIMCraft's own (the default), its tools a palette, or Rev, the ribbon tool its users know:
+/// Which interface the window wears: Tracer BIM's own (the default), its tools a palette, or Rev, the ribbon tool its users know:
 /// the ribbon in place of the palette, Revit's palette layout and names. One look: the same cards, colours and Layout.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Profile {
     #[default]
-    BimCraft,
+    TracerBim,
     Rev,
 }
 
 impl Profile {
-    pub const ALL: [Profile; 2] = [Profile::BimCraft, Profile::Rev];
+    pub const ALL: [Profile; 2] = [Profile::TracerBim, Profile::Rev];
 
     /// Its name, which is its label too: a name, so never translated.
     pub fn name(self) -> &'static str {
         match self {
-            Profile::BimCraft => "BIMCraft",
+            Profile::TracerBim => "Tracer BIM",
             Profile::Rev => "Rev",
         }
     }
@@ -518,7 +518,7 @@ impl Profile {
     /// What the settings file keeps.
     pub fn code(self) -> &'static str {
         match self {
-            Profile::BimCraft => "bimcraft",
+            Profile::TracerBim => "tracer",
             Profile::Rev => "rev",
         }
     }
@@ -636,7 +636,7 @@ pub fn families() -> [FontFamily; 3] {
     [FontFamily::Proportional, FontFamily::Monospace, FontFamily::Name(SEMIBOLD.into())]
 }
 // The core's, which text types letter notes in: the window holds one copy.
-use bimcraft_core::text::{PLEX_MONO, PLEX_SANS};
+use tracer_core::text::{PLEX_MONO, PLEX_SANS};
 
 /// IBM Plex Sans (regular, and semibold as a family of its own) and Plex Mono first, egui's own faces behind them for the
 /// symbols Plex hasn't.
@@ -842,7 +842,7 @@ mod tests {
         for canvas in ["light", "dark"] {
             CANVAS_DARK.with(|d| d.set(canvas == "dark"));
             let p = canvas_pal();
-            let paper = crate::canvas::color(bimcraft_core::render::PAPER);
+            let paper = crate::canvas::color(tracer_core::render::PAPER);
             for (what, a, b) in [("fills", p.hover_fill, p.select_fill), ("strokes", p.hover, p.accent)] {
                 if apart(a, b) < 35.0 {
                     fails.push(format!("{canvas} canvas: hover and selection {what} are {:.0} apart", apart(a, b)));

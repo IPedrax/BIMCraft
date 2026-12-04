@@ -2,10 +2,10 @@
 //! family's options), and the same options in Properties' Other group when nothing is selected. Both edit the draft: the
 //! dialog's visit is one step of the document's history, Cancel puts back what it began from, and Properties' rows undo.
 use super::*;
-use bimcraft_core::family::{Category, Expr, Family};
-use bimcraft_core::geom::P2;
-use bimcraft_core::render::{self, Prim};
 use egui_kittest::kittest::NodeT;
+use tracer_core::family::{Category, Expr, Family};
+use tracer_core::geom::P2;
+use tracer_core::render::{self, Prim};
 
 const VERSION: &str = "Overwrite the existing version";
 
@@ -17,7 +17,7 @@ reference_plane {"name": "Ramp", "start": [3000, 0, 0], "end": [8000, 0, 0], "up
 component {"family": "Sign", "at": [4000, 2000], "host": {"plane": "Ramp"}}"#;
 
 /// The project, `family` open as a document.
-fn opened(family: &str) -> Harness<'static, BimApp> {
+fn opened(family: &str) -> Harness<'static, TracerApp> {
     let mut h = app(BOXES);
     h.set_size(vec2(1800.0, 1200.0));
     h.state_mut().edit_family(family);
@@ -26,41 +26,41 @@ fn opened(family: &str) -> Harness<'static, BimApp> {
 }
 
 /// Family Category and Parameters opened.
-fn dialog(h: &mut Harness<BimApp>) {
+fn dialog(h: &mut Harness<TracerApp>) {
     press(h, "Family Category and Parameters");
     assert!(open(h));
 }
 
-fn open(h: &Harness<BimApp>) -> bool {
+fn open(h: &Harness<TracerApp>) -> bool {
     h.state().active_family().is_some_and(|e| e.dialog.is_some())
 }
 
 /// The draft as it stands, built.
-fn draft(h: &Harness<BimApp>) -> Family {
+fn draft(h: &Harness<TracerApp>) -> Family {
     h.state().active_family().unwrap().draft_family().unwrap()
 }
 
 /// The widget named `label` furthest right: the dialog's, over Properties' on the left.
-fn right<'t>(h: &'t Harness<'_, BimApp>, label: &'t str) -> egui_kittest::Node<'t> {
+fn right<'t>(h: &'t Harness<'_, TracerApp>, label: &'t str) -> egui_kittest::Node<'t> {
     h.get_all_by_label(label).max_by(|a, b| a.rect().center().x.total_cmp(&b.rect().center().x)).unwrap()
 }
 
 /// The widget named `label` furthest left: Properties', under the dialog.
-fn left<'t>(h: &'t Harness<'_, BimApp>, label: &'t str) -> egui_kittest::Node<'t> {
+fn left<'t>(h: &'t Harness<'_, TracerApp>, label: &'t str) -> egui_kittest::Node<'t> {
     h.get_all_by_label(label).min_by(|a, b| a.rect().center().x.total_cmp(&b.rect().center().x)).unwrap()
 }
 
-fn tick(h: &mut Harness<BimApp>, label: &str) {
+fn tick(h: &mut Harness<TracerApp>, label: &str) {
     right(h, label).click();
     h.run();
 }
 
-fn ticked(h: &Harness<'_, BimApp>, label: &str) -> bool {
+fn ticked(h: &Harness<'_, TracerApp>, label: &str) -> bool {
     right(h, label).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
 }
 
 /// Types `text` into the field named `label`, the dialog's when Properties has one too, and lets it go.
-fn typed(h: &mut Harness<BimApp>, label: &str, text: &str) {
+fn typed(h: &mut Harness<TracerApp>, label: &str, text: &str) {
     right(h, label).focus();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
@@ -70,13 +70,13 @@ fn typed(h: &mut Harness<BimApp>, label: &str, text: &str) {
     key(h, Key::Tab);
 }
 
-fn value(h: &Harness<'_, BimApp>, label: &str) -> String {
+fn value(h: &Harness<'_, TracerApp>, label: &str) -> String {
     right(h, label).accesskit_node().value().map(|v| v.to_string()).unwrap_or_default()
 }
 
 /// Whether a section across the middle of the box (0..1000 square, 500 tall) fills its cut, poché, in `model`.
-fn box_cut(h: &Harness<BimApp>) -> bool {
-    let mut s = bimcraft_core::engine::Session::new();
+fn box_cut(h: &Harness<TracerApp>) -> bool {
+    let mut s = tracer_core::engine::Session::new();
     s.model = Arc::clone(&h.state().session.model);
     let id = s.model.elements.iter().find(|(_, e)| e.family().is_some_and(|(f, _)| f == "Box")).map(|(id, _)| *id).unwrap();
     let sec = s.execute("section", &json!({"start": [-500, 500], "end": [1500, 500]})).unwrap()["id"].as_u64().unwrap();
@@ -84,7 +84,7 @@ fn box_cut(h: &Harness<BimApp>) -> bool {
     let d = render::section(&s.model, sec, view);
     d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(id)).any(|(p, _)| match p {
         Prim::Fill { rings, .. } => {
-            rings.iter().any(|r| bimcraft_core::geom::contains(&r.iter().map(|q| view.mm(*q)).collect::<Vec<_>>(), P2(1000.0, 250.0)))
+            rings.iter().any(|r| tracer_core::geom::contains(&r.iter().map(|q| view.mm(*q)).collect::<Vec<_>>(), P2(1000.0, 250.0)))
         }
         _ => false,
     })
@@ -235,7 +235,7 @@ fn enable_cutting_in_views_is_by_category_unless_said_and_sections_show_it_once_
 }
 
 /// The category `name` picked in Family Category and Parameters' list, through its filter.
-fn pick_category(h: &mut Harness<BimApp>, name: &str) {
+fn pick_category(h: &mut Harness<TracerApp>, name: &str) {
     dialog(h);
     typed(h, "Filter", name);
     right(h, name).click();
@@ -243,7 +243,7 @@ fn pick_category(h: &mut Harness<BimApp>, name: &str) {
 }
 
 /// How many widgets are named `label`.
-fn count(h: &Harness<'_, BimApp>, label: &str) -> usize {
+fn count(h: &Harness<'_, TracerApp>, label: &str) -> usize {
     h.query_all_by_label(label).count()
 }
 
@@ -295,7 +295,7 @@ fn properties_other_rows_edit_the_same_options_and_undo() {
 }
 
 /// Types `text` into Properties' field `label`, then lets it go, as a click elsewhere does.
-fn in_properties(h: &mut Harness<BimApp>, label: &str, text: &str) {
+fn in_properties(h: &mut Harness<TracerApp>, label: &str, text: &str) {
     left(h, label).scroll_to_me();
     h.run();
     left(h, label).focus();

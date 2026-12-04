@@ -74,7 +74,7 @@ and the plan leaves out a mark whose subcategory the view hides (`Graphics::hide
 object style, and `Look::dress` the view's row for it (`Look::sub_paint`: the row laid over the category's, under the filters and
 the element's own override). Object Styles has a row for each (`styles::model_sub`, `model_subs`; the desktop's dialog lists it as
 Doors > Opening), drawing in its category's pens until given its own (`styles::inherited`). Rooms' subcategories have no Object
-Styles row. Revit's Plan Swing and Elevation Swing aren't rows: BIMCraft has no elevation symbols, and the swing is Opening. A view,
+Styles row. Revit's Plan Swing and Elevation Swing aren't rows: Tracer BIM has no elevation symbols, and the swing is Opening. A view,
 template or Object Styles naming either key is part of what FORMAT 18 says an older build would refuse.
 Walls > Framing (`framing`) is a framed wall's members ([wood framing](structure-and-mep.md#wood-framing)): shown, the 3D view
 and sections draw the members and not the structure layer they stand in, and a plan at medium or fine detail clears that layer's
@@ -128,7 +128,7 @@ A new project starts with three plan templates for the electrical disciplines th
 (`graphics::starter_templates`, named by the project's language through `Language::word`): Electrical Power (luminaires in halftone),
 Electrical Lighting (outlets hidden) and Electrical Ceiling (the devices that stand on the floor or the wall hidden, luminaires and cable
 trays kept). A project from before has none. File format 13 is the one that has these rows: a build that reads up to 12 refuses it on
-opening, with an error about a category, not "saved by a newer BIMCraft".
+opening, with an error about a category, not "saved by a newer Tracer BIM".
 
 Detail lines and their line styles (`lines.rs`): a `LinePattern` is a freely ordered sequence of 1–32 graphic segments, each length mm
 on paper, so it reads the same at any scale (`Solid` is none, a name no pattern takes); a `LineStyle` is a pen, a colour and a
@@ -141,7 +141,7 @@ pattern's dashes in pixels at the view's paper (`LinePattern::dash`); a repeat u
 any list of on and off lengths (`Prim::Line::dash`), which SVG, PDF, the PNG and the canvas all take. The desktop has Annotate >
 Detail Line (DL; a line a click, as walls are, chained until Enter or the first point again; the Options Bar's Line Style and
 Chain; the Draw panel's other shapes, below). While a wall or a detail line chains, Backspace and Ctrl+Z take back its last point
-and the segment built to it (`BimApp::undo_chain_point`), so a point cannot outlive its wall or line; a shape still being clicked (an
+and the segment built to it (`TracerApp::undo_chain_point`), so a point cannot outlive its wall or line; a shape still being clicked (an
 arc, a spline, a polyline or a revision cloud's line) has made nothing yet, so it loses the point alone. Manage > Line Styles
 (`linestyles.rs`: styles and patterns on two tabs of one
 draft, applied as one undo step). Patterns > New Pattern or Edit opens the separate Line Pattern Creator
@@ -236,7 +236,7 @@ rename): Revit's font, size (its capitals' height on paper, mm), bold, italic, u
 there, in two segments (a shoulder level with the note, its lettering's height long, then to the point), or as an arc bowing from
 that shoulder's corner (`LeaderKind`, the note's `leader_kind`; straight unless told). A project starts
 with 2.5mm, 3.5mm and 5mm in Arial; `text_type` makes, renames and deletes them (none in use). A type's font is a name:
-any font the system has, or one we carry (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: `font.rs`'s single-stroke
+any font the system has, or one we carry (IBM Plex Sans, IBM Plex Mono, Tracer BIM Lettering: `font.rs`'s single-stroke
 capitals). `text/system.rs` lists the system's fonts once (`system::index`): it looks through the folders Linux, Windows
 and macOS keep them in and reads each file only as far as its OpenType table directory and its `name`, `OS/2` and `head`
 tables (family, weight, width, italic, whether it varies its weight), from the public specification, every offset checked; a face
@@ -293,7 +293,7 @@ Create Group, and the right-click menu has Create Group, Ungroup, Pin and Unpin:
 
 A project with any of this (line styles and patterns, fill patterns, region types, detail lines, regions, groups, repeating
 details, sketches) needs file format 6, and every file is saved as 6 now, with or without any of it: a build that reads up to 5
-would fail on one with a serde error, so 6 makes it say that the file is from a newer BIMCraft (even for a plain project). Nothing
+would fail on one with a serde error, so 6 makes it say that the file is from a newer Tracer BIM (even for a plain project). Nothing
 in a file of 5 changes, so `Model::migrate` has no step for 5 to 6.
 
 The Options Bar's Offset puts a line, an arc or a polyline beside the points clicked; a rectangle, a polygon or a circle grows
@@ -440,9 +440,9 @@ camera keeps the point a change leaves out, so `lens` alone or one point alone c
 eye, target and lens, its azimuth and elevation the direction from the eye to the target and `scale` the focal length over the
 distance, so `Camera::eye` is exactly the eye given; `view3d::camera_of` does the same for a view and a scale, for a sheet's 3D
 viewport. On the desktop the Camera tool (View tab) clicks an eye then a target in a plan, each at a height over it from the Options
-Bar, and opens the new view: `BimApp::active_3d` is the 3D view the 3D tab shows (a camera view by id, or none for the default),
-`BimApp::open_3d` sets it (and resets the on-screen camera, so the view stands from its own camera), the Project Browser lists every
-3D view under 3D Views. Properties (`camera.rs`, `BimApp::camera_properties`) is one panel bound to a view: the 3D tab passes the
+Bar, and opens the new view: `TracerApp::active_3d` is the 3D view the 3D tab shows (a camera view by id, or none for the default),
+`TracerApp::open_3d` sets it (and resets the on-screen camera, so the view stands from its own camera), the Project Browser lists every
+3D view under 3D Views. Properties (`camera.rs`, `TracerApp::camera_properties`) is one panel bound to a view: the 3D tab passes the
 view it shows, and a camera view picked on a plan passes the picked one, so both show the same Name, Eye, Target and Focal Length
 and edit it the same way (`camera` for the camera, `modify` for the name). Graphics, phasing and the section box stay with the view
 on screen (`graphic_view`), not with a camera view picked on a plan: its mark shows its camera, its project parameters and its
@@ -463,7 +463,7 @@ model anew instead of its old camera being written back over the move; a floatin
 view, writes nothing.
 
 
-The 3D view is drawn on the graphics card where there is one ([where this is going](../3d-acceleration-plan.md): no limit on size) (File > Settings > Performance turns it off: `BimApp::card`, `settings.json`'s
+The 3D view is drawn on the graphics card where there is one ([where this is going](../3d-acceleration-plan.md): no limit on size) (File > Settings > Performance turns it off: `TracerApp::card`, `settings.json`'s
 `gpu_3d`). `view3d::gpu::Mesh` is the triangles a view shows as f32 vertices relative to the middle of what is drawn (millimetres far
 from the origin would overflow f32), each with its colour, normal, face normal, plane, element and texture; the textures' mip levels as
 words (`Skin`; `Mesh::lookups` gives the level a zoom looks up, as `Sampler::level_for` does); and a bounding volume hierarchy built on
@@ -1180,7 +1180,7 @@ turned, mirrored or copied together with anything else, the reference goes throu
 building moved with its elevations keeps them as they were. The desktop draws a mark dragged alone as it will stand, turned
 round past its line. `modify` with `reference` null lets the line go, and the elevation is then an ordinary one;
 the building elevations of `facing` and those of `start` and `end` never have one. `reference` is one of FORMAT 18's: a build
-that reads up to 17 refuses the file, saying it is from a newer BIMCraft, rather than drop the line the elevation looks at.
+that reads up to 17 refuses the file, saying it is from a newer Tracer BIM, rather than drop the line the elevation looks at.
 
 ## A section's and an elevation's extent in plan
 
@@ -1206,7 +1206,7 @@ the mark back at the middle.
 ## Underlays
 
 A plan, a section or an elevation may show another view under it (or over it). It is Archicad's Trace & Reference, not Revit's
-Underlay: Revit's shows a plan the elements of a range of levels, looking down or up, which BIMCraft doesn't offer (a view's range
+Underlay: Revit's shows a plan the elements of a range of levels, looking down or up, which Tracer BIM doesn't offer (a view's range
 and orientation are its own, and a ceiling plan shows no underlay). It is a working aid, not printed, exported or put on sheets.
 Any plan (a level's or a plan view), section or elevation but itself can be shown, drawn as its own view range, graphics
 (Visibility/Graphics, its template, detail level, scale) and crop draw it. It is the view's own, saved with it (`Level::underlay`, `PlanView::underlay`, `Section::underlay`: `underlay.rs`'s

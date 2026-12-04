@@ -158,7 +158,7 @@ fn on_the_card_the_work_plane_shows_and_its_patch_hidden_by_a_wall_is_the_wall_s
 }
 
 /// The mesh the view draws from now.
-fn mesh_now(h: &Harness<BimApp>) -> std::sync::Arc<bimcraft_core::view3d::gpu::Mesh> {
+fn mesh_now(h: &Harness<TracerApp>) -> std::sync::Arc<tracer_core::view3d::gpu::Mesh> {
     match h.state().orbit.mesh.as_ref() {
         Some((_, Ok(mesh))) => std::sync::Arc::clone(mesh),
         other => panic!("no mesh: {}", other.is_some()),
@@ -252,8 +252,8 @@ fn a_section_box_s_grip_changes_colour_under_the_pointer_and_picks_nothing_behin
     h.state_mut().run("section_box", json!({"min": [-1000, -1000, -1000], "max": [9000, 7000, 3500]}));
     h.run();
     // The south face's grip, which lies out in front of the wall.
-    let (lo, hi) = bimcraft_core::graphics::Look::of_3d(&h.state().session.model).section_box().unwrap();
-    let grips = bimcraft_core::view3d::box_grips((lo, hi));
+    let (lo, hi) = tracer_core::graphics::Look::of_3d(&h.state().session.model).section_box().unwrap();
+    let grips = tracer_core::view3d::box_grips((lo, hi));
     let k = 2;
     let on = h.state().screen3(grips[k]);
     h.hover_at(on);

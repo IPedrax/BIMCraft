@@ -2,7 +2,7 @@
 // Copyright 2026 Griffin Long, at commit b6086d41b9758fd9b92f42f0a47b8345b9c58056: src/partition_names.rs (the element-data
 // header and its id), src/partition_beam_axes.rs (`scan_first_records`: an element's data runs to the next header) and
 // src/partition_materials.rs (a material object and its name, RE-58, RE-116).
-// Changed: rewritten for BIMCraft; the header tag and the tags that frame a material's name come from the file's own schema,
+// Changed: rewritten for Tracer BIM; the header tag and the tags that frame a material's name come from the file's own schema,
 // every copy of an element's data is kept with its partition (the caller picks), and a material's name is read by the rules
 // the samples confirm (its own name field, the name that ends at `PhysicalParamSet`, the first string framed by
 // `PatternHelper`, the first `-1001203` entry).

@@ -3,7 +3,7 @@
 use super::*;
 
 /// A detail line's tool in hand, a point clicked and the cursor out at `to` from it: what the cursor says then.
-fn line_under_the_cursor(to: P2) -> Harness<'static, BimApp> {
+fn line_under_the_cursor(to: P2) -> Harness<'static, TracerApp> {
     let mut h = app("");
     press(&mut h, "Annotate");
     press(&mut h, "Detail Line");
@@ -15,7 +15,7 @@ fn line_under_the_cursor(to: P2) -> Harness<'static, BimApp> {
 
 /// What the cursor says as a shape is drawn from `base` toward `to`, as the line, wall and polyline tools show it: the
 /// text `shape_dimensions` puts on screen.
-fn cursor_text(h: &Harness<BimApp>, base: P2, to: P2) -> String {
+fn cursor_text(h: &Harness<TracerApp>, base: P2, to: P2) -> String {
     let app = h.state();
     let texts = app.shape_texts(&app.session.model, &[base], to);
     assert_eq!(texts.len(), 1, "one number at the cursor: {texts:?}");
@@ -44,7 +44,7 @@ fn a_lines_cursor_says_which_of_its_length_and_angle_enter_takes() {
 #[test]
 fn tab_changes_what_a_detail_lines_cursor_shows() {
     let mut h = line_under_the_cursor(P2(3000.0, 0.0));
-    let boxes = |h: &Harness<BimApp>| painted_boxes(h, crate::style::canvas_pal().accent);
+    let boxes = |h: &Harness<TracerApp>| painted_boxes(h, crate::style::canvas_pal().accent);
     let before = boxes(&h);
     key(&mut h, Key::Tab);
     assert_eq!(boxes(&h), before + 1, "Tab must change what the cursor shows: one field in the selection fill");
@@ -54,7 +54,7 @@ fn tab_changes_what_a_detail_lines_cursor_shows() {
 #[test]
 fn a_walls_angle_is_typed_after_its_length_with_tab_in_both_profiles() {
     for rev in [false, true] {
-        let mut h = if rev { app("") } else { bimcraft("") };
+        let mut h = if rev { app("") } else { tracer("") };
         tool(&mut h, "Wall");
         click(&mut h, P2(0.0, 0.0));
         h.event(Event::Text("3000".into()));

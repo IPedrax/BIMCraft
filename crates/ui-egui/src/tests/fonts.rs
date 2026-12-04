@@ -19,7 +19,7 @@ const FONTS: [(&str, &str); 2] = [("ibm-plex-sans", "IBMPlexSans-Variable.ttf"),
 fn the_notice_names_the_fonts_the_executable_holds_and_each_has_its_licence_beside_it() {
     let notice = read("NOTICE");
     for (dir, file) in FONTS {
-        let sum: String = bimcraft_update::sha256_file(&root().join("assets/fonts").join(dir).join(file))
+        let sum: String = tracer_update::sha256_file(&root().join("assets/fonts").join(dir).join(file))
             .unwrap()
             .iter()
             .map(|b| format!("{b:02x}"))
@@ -46,13 +46,13 @@ fn every_package_ships_the_notice_and_the_licence_of_the_fonts() {
         // copy_docs, which every Linux package, the macOS app and the macOS command line zip are given their docs by.
         ("packaging/env.sh", &["NOTICE", "ibm-plex-sans ibm-plex-mono", "assets/fonts/$font/OFL.txt"][..]),
         // The AppImage keeps what it was staged with (it once dropped share/doc), the deb and the rpm take the whole share tree.
-        ("packaging/linux/package.sh", &["copy_docs \"$STAGE/usr/share/doc/bimcraft\""][..]),
+        ("packaging/linux/package.sh", &["copy_docs \"$STAGE/usr/share/doc/tracer\""][..]),
         ("packaging/linux/nfpm.yaml", &["src: ${STAGE}/usr/share/"][..]),
         ("packaging/linux/arch-package.sh", &["licenses/$pkgname/fonts/$font/OFL.txt"][..]),
-        ("packaging/linux/flatpak/io.github.ipedrax.bimcraft.bundle.yml", &["cp -R share/doc/bimcraft"][..]),
+        ("packaging/linux/flatpak/io.github.ipedrax.tracer-old.bundle.yml", &["cp -R share/doc/tracer"][..]),
         ("packaging/macos/package.sh", &["copy_docs \"$APP/Contents/Resources\""][..]),
         (
-            "packaging/windows/bimcraft.wxs",
+            "packaging/windows/tracer.wxs",
             &["Source=\"NOTICE\"", "assets\\fonts\\ibm-plex-sans\\OFL.txt", "assets\\fonts\\ibm-plex-mono\\OFL.txt"][..],
         ),
         ("packaging/windows/portable.ps1", &["$root\\NOTICE", "fonts\\ibm-plex-sans\\OFL.txt", "fonts\\ibm-plex-mono\\OFL.txt"][..]),

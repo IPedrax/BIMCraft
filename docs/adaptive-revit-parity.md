@@ -1,4 +1,4 @@
-# Adaptive families: how Revit does it, and where BIMCraft stands
+# Adaptive families: how Revit does it, and where Tracer BIM stands
 
 A study made on 2026-11-02 before going further with adaptive families, so that what we build follows Revit's behaviour and
 interface as closely as a clean-room tool can. The area's write-up is [adaptive-families.md](areas/adaptive-families.md); this
@@ -6,7 +6,7 @@ page is the reference it is measured against, and the plan of work that follows 
 
 **Clean-room.** Everything here is behaviour, described in our own words: what a tool does, what a property means, which
 options it offers and which one is the default. No help text, icons, templates or families were copied. Tool and property
-names are kept where they are what a Revit user looks for, as BIMCraft already does (Make Adaptive, Create Form).
+names are kept where they are what a Revit user looks for, as Tracer BIM already does (Make Adaptive, Create Form).
 
 **Sources, and how much to trust each.** Every rule below is marked:
 
@@ -264,13 +264,13 @@ surface. The point is then hosted on it. Adaptive points do not use the usual sm
 7. **No numeric editing.** A point's X, Y, Z can't be typed.
 8. **Poor IFC.** Instances come out as proxies.
 
-## 2. Where BIMCraft stands
+## 2. Where Tracer BIM stands
 
 Status: **same** as Revit; **differs** (we have it, but not as Revit has it); **missing**.
 
 ### 2.1 The family editor
 
-| Revit | BIMCraft today | Status |
+| Revit | Tracer BIM today | Status |
 |---|---|---|
 | Ref. Level and the two Center reference planes | the same, drawn in the 3D view | same |
 | Plan, elevation and 3D views of the family | one 3D view | missing |
@@ -283,7 +283,7 @@ Status: **same** as Revit; **differs** (we have it, but not as Revit has it); **
 
 ### 2.2 Points
 
-| Revit | BIMCraft today | Status |
+| Revit | Tracer BIM today | Status |
 |---|---|---|
 | Point type: Reference / Placement / Shape Handle | the same, in Properties | same (a shape handle is not yet dragged in a project) |
 | Make Adaptive as a toggle | the same | same |
@@ -299,7 +299,7 @@ Status: **same** as Revit; **differs** (we have it, but not as Revit has it); **
 
 ### 2.3 Forms
 
-| Revit | BIMCraft today | Status |
+| Revit | Tracer BIM today | Status |
 |---|---|---|
 | Create Form works out the form from the selection | Create Solid/Void Form: one loop extruded by Depth, two or more lofted | differs |
 | Surface from an open line, sweep, swept blend, revolve | no | missing |
@@ -309,7 +309,7 @@ Status: **same** as Revit; **differs** (we have it, but not as Revit has it); **
 
 ### 2.4 The 3D control
 
-| Revit | BIMCraft today | Status |
+| Revit | Tracer BIM today | Status |
 |---|---|---|
 | Axis arrows and plane handles | axis arrows | differs |
 | Colours: blue Z, orange local; Spacebar for global/local | red/green/blue for X/Y/Z, global only | differs |
@@ -318,7 +318,7 @@ Status: **same** as Revit; **differs** (we have it, but not as Revit has it); **
 
 ### 2.5 In the project
 
-| Revit | BIMCraft today | Status |
+| Revit | Tracer BIM today | Status |
 |---|---|---|
 | Click points in order, preview under the cursor | click points, in plan only | differs: no 3D, no preview |
 | Esc after k points places with k | Esc forgets the points | **differs** |

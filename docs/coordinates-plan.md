@@ -167,7 +167,7 @@ a push.
    - `sun`: the sun's azimuth and altitude for a place, date and time, from the public NOAA formulas.
    - **This needs a rule change**, because today only `crates/update` reaches the network. The proposal: a
      `crates/map` under the same rules for hostile input as `crates/update`.
-     - OSM's tile usage policy: a User-Agent naming BIMCraft, visible "© OpenStreetMap contributors" attribution, no
+     - OSM's tile usage policy: a User-Agent naming Tracer BIM, visible "© OpenStreetMap contributors" attribution, no
        bulk prefetching, and a cache that honours the headers.
      - Off with one setting, and never reached by tests.
 

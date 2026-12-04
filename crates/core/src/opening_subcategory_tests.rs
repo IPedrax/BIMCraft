@@ -300,9 +300,9 @@ fn a_project_that_restyles_a_subcategory_is_saved_as_a_newer_format_and_read_bac
     let mut s = Session::new();
     door(&mut s);
     run(&mut s, "graphics", json!({"view": "Level 1", "hide": ["dooropening"]}));
-    let path = std::env::temp_dir().join(format!("bimcraft-opening-sub-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-opening-sub-{}.tracer-old", std::process::id()));
     run(&mut s, "save", json!({"path": path}));
-    let text = crate::bimc::read_to_string(&path).unwrap();
+    let text = crate::tracer::read_to_string(&path).unwrap();
     let _ = std::fs::remove_file(&path);
     let v: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(v["format"], json!(crate::model::FORMAT));

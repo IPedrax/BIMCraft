@@ -25,7 +25,7 @@ fn fails(s: &mut Session, id: &str, p: Value) -> String {
 
 /// A scan file in a folder of this test's own.
 fn scan(test: &str, text: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("bimcraft-box-{}-{test}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-box-{}-{test}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path: PathBuf = dir.join("floors.xyz");
     std::fs::write(&path, text).unwrap();

@@ -1,24 +1,24 @@
 //! Manage > Project Parameters: the one place for everything about parameters. Project and shared parameters in one table,
 //! edited in bulk and applied at once (`parameter_batch`, one undo step), their categories, new parameters for families in bulk,
 //! transfer between families, dictionaries, and import and export with category mapping. The logic is the core's
-//! (`bimcraft_core::parameters`): this holds what's typed until Apply and shows what a dry run says.
+//! (`tracer_core::parameters`): this holds what's typed until Apply and shows what a dry run says.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bimcraft_core::family::Kind as Holds;
-use bimcraft_core::ids::Guid;
-use bimcraft_core::model::{Model, PARAMETER_CATEGORIES, ParameterKind, ProjectParameter, Scope};
-use bimcraft_core::parameters::{self, Definition, Dictionary, Usage, table};
-use bimcraft_i18n::msg;
 use egui::containers::menu::{MenuButton, MenuConfig};
 use egui::{
     Align, Button, ComboBox, Context, Grid, Id as UiId, Label, Layout, PopupCloseBehavior, RichText, ScrollArea, TextEdit, Ui, WidgetInfo,
     WidgetType, vec2,
 };
 use serde_json::{Value, json};
+use tracer_core::family::Kind as Holds;
+use tracer_core::ids::Guid;
+use tracer_core::model::{Model, PARAMETER_CATEGORIES, ParameterKind, ProjectParameter, Scope};
+use tracer_core::parameters::{self, Definition, Dictionary, Usage, table};
+use tracer_i18n::msg;
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{self, t, tf};
 use crate::popup::{self, Modal};
 use crate::style::pal;
@@ -546,7 +546,7 @@ fn field(ui: &mut Ui, text: &mut String, width: f32, label: &str) -> egui::Respo
     r
 }
 
-impl BimApp {
+impl TracerApp {
     /// Runs a command for the window: an error is said in the window rather than behind it.
     fn manage(&mut self, d: &mut ParameterManager, id: &str, p: Value) -> Option<Value> {
         let r = self.run(id, p);

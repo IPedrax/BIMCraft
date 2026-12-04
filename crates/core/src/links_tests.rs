@@ -13,13 +13,13 @@ fn run(s: &mut Session, id: &str, p: Value) -> Value {
 
 /// A folder of this test's own, empty.
 fn dir(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("bimcraft-links-{}-{test}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tracer-links-{}-{test}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
 
-/// A box of walls saved in `dir` as `name` (a .bimc or an .ifc): its path.
+/// A box of walls saved in `dir` as `name` (a .tracer or an .ifc): its path.
 fn architect(dir: &std::path::Path, name: &str) -> String {
     let mut s = Session::new();
     run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));
@@ -43,7 +43,7 @@ fn ids(row: &Value) -> Vec<u64> {
 #[test]
 fn two_links_of_one_file_are_one_row_with_two_instances() {
     let dir = dir("two");
-    let path = architect(&dir, "Architecture.bimc");
+    let path = architect(&dir, "Architecture.tracer");
     let mut s = Session::new();
     let a = run(&mut s, "link", json!({"path": path}))["id"].as_u64().unwrap();
     let b = run(&mut s, "link", json!({"path": path, "name": "Architecture East", "at": [20_000, 0]}))["id"].as_u64().unwrap();
@@ -67,7 +67,7 @@ fn two_links_of_one_file_are_one_row_with_two_instances() {
 #[test]
 fn a_link_whose_file_is_gone_is_not_found() {
     let dir = dir("gone");
-    let path = architect(&dir, "Gone.bimc");
+    let path = architect(&dir, "Gone.tracer");
     let mut s = Session::new();
     run(&mut s, "link", json!({"path": path}));
     std::fs::remove_file(&path).unwrap();
@@ -78,14 +78,14 @@ fn a_link_whose_file_is_gone_is_not_found() {
 #[test]
 fn a_link_saved_beside_the_project_is_relative() {
     let dir = dir("relative");
-    architect(&dir, "Structure.bimc");
+    architect(&dir, "Structure.tracer");
     let mut s = Session::new();
-    run(&mut s, "save", json!({"path": dir.join("Host.bimc").to_string_lossy()}));
-    run(&mut s, "link", json!({"path": "Structure.bimc"}));
+    run(&mut s, "save", json!({"path": dir.join("Host.tracer").to_string_lossy()}));
+    run(&mut s, "link", json!({"path": "Structure.tracer"}));
     let v = run(&mut s, "links", json!({}));
     let row = &v["projects"][0];
-    assert_eq!((row["path"].clone(), row["path_type"].clone()), (json!("Structure.bimc"), json!("relative")), "{v}");
-    assert_eq!(row["resolved"], dir.join("Structure.bimc").to_string_lossy().as_ref());
+    assert_eq!((row["path"].clone(), row["path_type"].clone()), (json!("Structure.tracer"), json!("relative")), "{v}");
+    assert_eq!(row["resolved"], dir.join("Structure.tracer").to_string_lossy().as_ref());
     assert_eq!(row["status"], "loaded");
 }
 
@@ -136,7 +136,7 @@ fn walls_seen(s: &Session) -> usize {
 #[test]
 fn an_unloaded_link_draws_nothing_and_stays_unloaded_when_the_project_opens() {
     let dir = dir("unload");
-    let path = architect(&dir, "Architecture.bimc");
+    let path = architect(&dir, "Architecture.tracer");
     let mut s = Session::new();
     let a = run(&mut s, "link", json!({"path": path}))["id"].as_u64().unwrap();
     run(&mut s, "link", json!({"path": path, "name": "Architecture East", "at": [20_000, 0]}));
@@ -148,7 +148,7 @@ fn an_unloaded_link_draws_nothing_and_stays_unloaded_when_the_project_opens() {
     let row = run(&mut s, "links", json!({"kind": "projects"}))["projects"][0].clone();
     assert_eq!((row["status"].clone(), row["instances"].clone()), (json!("unloaded"), json!(2)), "it stays where it stands: {row}");
     // Saved and opened again, it isn't read.
-    let host = dir.join("Host.bimc").to_string_lossy().into_owned();
+    let host = dir.join("Host.tracer").to_string_lossy().into_owned();
     run(&mut s, "save", json!({"path": host}));
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": host}));
@@ -164,8 +164,8 @@ fn an_unloaded_link_draws_nothing_and_stays_unloaded_when_the_project_opens() {
 #[test]
 fn unload_is_undone_and_reload_of_all_leaves_an_unloaded_link_alone() {
     let dir = dir("unload-undo");
-    let a_path = architect(&dir, "A.bimc");
-    let b_path = architect(&dir, "B.bimc");
+    let a_path = architect(&dir, "A.tracer");
+    let b_path = architect(&dir, "B.tracer");
     let mut s = Session::new();
     let a = run(&mut s, "link", json!({"path": a_path}))["id"].as_u64().unwrap();
     run(&mut s, "link", json!({"path": b_path, "at": [20_000, 0]}));
@@ -190,11 +190,11 @@ fn unload_names_a_link() {
 #[test]
 fn reload_from_reads_another_file_for_every_instance() {
     let dir = dir("reload-from");
-    let old = architect(&dir, "Scheme A.bimc");
+    let old = architect(&dir, "Scheme A.tracer");
     // Scheme B is one wall.
     let mut b = Session::new();
     run(&mut b, "wall", json!({"points": [[0, 0], [5000, 0]]}));
-    let new = dir.join("Scheme B.bimc").to_string_lossy().into_owned();
+    let new = dir.join("Scheme B.tracer").to_string_lossy().into_owned();
     run(&mut b, "save", json!({"path": new}));
     let mut s = Session::new();
     let a = run(&mut s, "link", json!({"path": old}))["id"].as_u64().unwrap();
@@ -206,7 +206,7 @@ fn reload_from_reads_another_file_for_every_instance() {
     assert_eq!((rows[0]["name"].clone(), rows[0]["instances"].clone()), (json!("Scheme B"), json!(2)), "{rows}");
     assert_eq!(s.model.loaded.keys().collect::<Vec<_>>(), vec![&new], "the old file's model is let go");
     // A file that can't be read changes nothing.
-    let e = s.execute("reload_from", &json!({"id": a, "path": dir.join("missing.bimc").to_string_lossy()})).unwrap_err();
+    let e = s.execute("reload_from", &json!({"id": a, "path": dir.join("missing.tracer").to_string_lossy()})).unwrap_err();
     assert!(e.starts_with("reload_from"), "{e}");
     assert_eq!(run(&mut s, "links", json!({"kind": "projects"}))["projects"][0]["path"], new);
     // Undone, it reads the old file again.
@@ -217,8 +217,8 @@ fn reload_from_reads_another_file_for_every_instance() {
 #[test]
 fn reload_from_takes_an_unloaded_link_back() {
     let dir = dir("reload-from-unloaded");
-    let old = architect(&dir, "A.bimc");
-    let new = architect(&dir, "B.bimc");
+    let old = architect(&dir, "A.tracer");
+    let new = architect(&dir, "B.tracer");
     let mut s = Session::new();
     let a = run(&mut s, "link", json!({"path": old}))["id"].as_u64().unwrap();
     run(&mut s, "unload", json!({"id": a}));

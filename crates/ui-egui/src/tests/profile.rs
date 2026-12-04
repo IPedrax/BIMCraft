@@ -1,4 +1,4 @@
-//! The interface's profiles: BIMCraft's own (the default), its tools a palette, and Rev, the same look with the ribbon: the
+//! The interface's profiles: Tracer BIM's own (the default), its tools a palette, and Rev, the same look with the ribbon: the
 //! floating cards, the dark app bar and the view's little tabs of both, Revit's palette layout and names.
 
 use egui::Shape;
@@ -8,7 +8,7 @@ use super::*;
 use crate::style::Profile;
 
 /// The band across the top of the window: the app bar's ground, as the frame painted it (the topmost band as wide as the window).
-fn app_bar_ground(h: &Harness<BimApp>) -> egui::Color32 {
+fn app_bar_ground(h: &Harness<TracerApp>) -> egui::Color32 {
     fn walk(s: &Shape, out: &mut Vec<(f32, egui::Color32)>) {
         match s {
             Shape::Rect(r) if r.rect.width() >= 1000.0 && r.rect.height() < 60.0 => out.push((r.rect.top(), r.fill)),
@@ -32,31 +32,31 @@ fn luminance(c: egui::Color32) -> f32 {
 
 #[test]
 fn the_profile_is_picked_in_settings_and_the_settings_file_keeps_it() {
-    let file = std::env::temp_dir().join(format!("bimcraft-ui-profile-{}", std::process::id())).join("settings.json");
+    let file = std::env::temp_dir().join(format!("tracer-ui-profile-{}", std::process::id())).join("settings.json");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    // A profile this version doesn't know (a newer one's) leaves BIMCraft's, the default.
+    // A profile this version doesn't know (a newer one's) leaves Tracer BIM's, the default.
     std::fs::write(&file, r#"{"profile": "from-a-newer-version"}"#).unwrap();
-    let mut h = bimcraft(BOX);
+    let mut h = tracer(BOX);
     h.state_mut().use_settings(file.clone());
     h.run();
-    assert_eq!(h.state().profile, Profile::BimCraft);
+    assert_eq!(h.state().profile, Profile::TracerBim);
     press(&mut h, "Settings");
     pick(&mut h, Role::RadioButton, "Rev");
     press(&mut h, "Close");
     assert_eq!(h.state().profile, Profile::Rev);
     let kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(kept["profile"], "rev");
-    // A window started on the same file is in the profile this one was left in, and BIMCraft puts its own look back.
-    let mut again = bimcraft(BOX);
+    // A window started on the same file is in the profile this one was left in, and Tracer BIM puts its own look back.
+    let mut again = tracer(BOX);
     again.state_mut().use_settings(file.clone());
     again.run();
     assert_eq!(again.state().profile, Profile::Rev);
     press(&mut again, "Settings");
-    pick(&mut again, Role::RadioButton, "BIMCraft");
+    pick(&mut again, Role::RadioButton, "Tracer BIM");
     press(&mut again, "Close");
-    assert_eq!(again.state().profile, Profile::BimCraft);
+    assert_eq!(again.state().profile, Profile::TracerBim);
     let kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-    assert_eq!(kept["profile"], "bimcraft");
+    assert_eq!(kept["profile"], "tracer");
     let _ = std::fs::remove_dir_all(file.parent().unwrap());
 }
 
@@ -78,7 +78,7 @@ fn revs_file_is_on_the_app_bar_over_the_ribbon_and_its_options_bar_floats_over_t
 }
 
 /// The bands in the bar's colour the window drew as tall as a ribbon panel's name.
-fn name_bands(h: &Harness<BimApp>) -> usize {
+fn name_bands(h: &Harness<TracerApp>) -> usize {
     fn walk(s: &Shape, out: &mut usize) {
         match s {
             Shape::Rect(r) if r.fill == crate::style::pal().bar && (r.rect.height() - 16.0).abs() < 0.5 => *out += 1,
@@ -93,7 +93,7 @@ fn name_bands(h: &Harness<BimApp>) -> usize {
 
 #[test]
 fn rev_wears_the_floating_cards_the_dark_app_bar_and_the_views_little_tabs_and_compact_is_its_to_pick() {
-    let mut h = bimcraft(BOX);
+    let mut h = tracer(BOX);
     let ground = app_bar_ground(&h);
     let mut h2 = app(BOX);
     assert_eq!(app_bar_ground(&h2), ground, "one app bar in both profiles");
@@ -120,7 +120,7 @@ fn rev_wears_the_floating_cards_the_dark_app_bar_and_the_views_little_tabs_and_c
 
 /// The hairlines in the border's colour the window drew by the row whose value's field is at `field`: (under it, running across
 /// the row from its name to the field's end; between the name and the field, running down past it).
-fn rules_by(h: &Harness<BimApp>, field: egui::Rect) -> (usize, usize) {
+fn rules_by(h: &Harness<TracerApp>, field: egui::Rect) -> (usize, usize) {
     fn walk(s: &Shape, out: &mut Vec<[egui::Pos2; 2]>) {
         match s {
             Shape::LineSegment { points, stroke } if stroke.color == crate::style::pal().border => out.push(*points),
@@ -167,7 +167,7 @@ fn revs_properties_are_the_clean_rows_and_apply_comes_after_them() {
 }
 
 /// The docked cards of a side from `from` to `to` across, as the frame painted them: tall, in the panels' colour.
-fn palette_cards(h: &Harness<BimApp>, from: f32, to: f32) -> Vec<egui::Rect> {
+fn palette_cards(h: &Harness<TracerApp>, from: f32, to: f32) -> Vec<egui::Rect> {
     fn walk(s: &Shape, out: &mut Vec<egui::Rect>) {
         match s {
             Shape::Rect(r) if r.fill == crate::style::pal().panel && r.rect.height() > 100.0 => out.push(r.rect),
@@ -184,7 +184,7 @@ fn palette_cards(h: &Harness<BimApp>, from: f32, to: f32) -> Vec<egui::Rect> {
 #[test]
 fn a_long_value_in_a_views_properties_never_pushes_its_card_past_the_one_under_it() {
     // A view's Phasing group holds New Construction, wider than half a palette: Properties over the browser, in both profiles.
-    for (mut h, from, to) in [(app(BOX), 0.0, 300.0), (bimcraft(BOX), 900.0, 1280.0)] {
+    for (mut h, from, to) in [(app(BOX), 0.0, 300.0), (tracer(BOX), 900.0, 1280.0)] {
         for look in ["plan", "3D"] {
             if look == "3D" {
                 shortcut(&mut h, "3D");
@@ -197,9 +197,9 @@ fn a_long_value_in_a_views_properties_never_pushes_its_card_past_the_one_under_i
 }
 
 #[test]
-fn bimcrafts_tools_are_a_palette_in_place_of_the_ribbon_and_dock_where_they_are_put() {
+fn tracers_tools_are_a_palette_in_place_of_the_ribbon_and_dock_where_they_are_put() {
     use crate::dock::{Palette, Side, Target};
-    let mut h = bimcraft(BOX);
+    let mut h = tracer(BOX);
     assert!(h.query_by_label("Minimize the Ribbon").is_none(), "no ribbon");
     let docking = &h.state().docking;
     assert_eq!(docking.docked(Palette::Tools), Some(Side::Left), "the tools down the left");
@@ -228,8 +228,8 @@ fn bimcrafts_tools_are_a_palette_in_place_of_the_ribbon_and_dock_where_they_are_
 }
 
 #[test]
-fn bimcrafts_inspector_and_navigator_are_the_properties_and_the_browser_on_the_right() {
-    let mut h = bimcraft(BOX);
+fn tracers_inspector_and_navigator_are_the_properties_and_the_browser_on_the_right() {
+    let mut h = tracer(BOX);
     let (inspector, view) = (h.get_by_label("Inspector").rect(), h.state().view_rect);
     assert!(inspector.left() >= view.right(), "{inspector:?} right of {view:?}");
     assert!(h.query_by_label_contains("Navigator ·").is_some());
@@ -240,11 +240,11 @@ fn bimcrafts_inspector_and_navigator_are_the_properties_and_the_browser_on_the_r
 
 #[test]
 fn find_runs_a_tool_or_opens_a_view_by_what_is_typed_in_both_profiles() {
-    for profile in [Profile::BimCraft, Profile::Rev] {
-        let mut h = bimcraft(BOX);
+    for profile in [Profile::TracerBim, Profile::Rev] {
+        let mut h = tracer(BOX);
         h.state_mut().profile = profile;
         h.run();
-        let find = |h: &mut Harness<BimApp>, text: &str| {
+        let find = |h: &mut Harness<TracerApp>, text: &str| {
             h.key_press_modifiers(Modifiers::COMMAND, Key::K);
             h.run();
             assert!(h.state().find.is_some(), "Ctrl+K opens Find ({profile:?})");
@@ -261,8 +261,8 @@ fn find_runs_a_tool_or_opens_a_view_by_what_is_typed_in_both_profiles() {
         find(&mut h, "plan level 2");
         assert_eq!(h.state().sheet, Sheet::Plan(level_2), "{profile:?}");
     }
-    // BIMCraft's title bar has a button for it.
-    let mut h = bimcraft(BOX);
+    // Tracer BIM's title bar has a button for it.
+    let mut h = tracer(BOX);
     press(&mut h, "Find");
     assert!(h.state().find.is_some());
     key(&mut h, Key::Escape);
@@ -271,12 +271,12 @@ fn find_runs_a_tool_or_opens_a_view_by_what_is_typed_in_both_profiles() {
 
 #[test]
 fn the_tools_rail_scrolls_when_the_palette_is_too_short_for_its_tabs() {
-    let mut h = bimcraft(BOX);
+    let mut h = tracer(BOX);
     h.set_size(vec2(1280.0, 420.0));
     h.run();
     h.run();
     // The rail's own Manage, down the left: the rows name their tab in paint, not with a button.
-    let manage = |h: &Harness<BimApp>| h.get_all_by_label("Manage").map(|n| n.rect()).find(|r| r.left() < 60.0).unwrap();
+    let manage = |h: &Harness<TracerApp>| h.get_all_by_label("Manage").map(|n| n.rect()).find(|r| r.left() < 60.0).unwrap();
     let before = manage(&h);
     assert!(before.bottom() > 420.0, "the window is too short for every tab: {before:?}");
     h.hover_at(pos2(before.center().x, 200.0));

@@ -1,14 +1,14 @@
 [Desktop Entry]
 Type=Application
-Name=BIMCraft
+Name=Tracer BIM
 GenericName=Building Information Modeling
 Comment=Model buildings: walls, floors, roofs, rooms, sheets and schedules; open and save IFC
-Exec=bimcraft %F
-TryExec=bimcraft
-Icon=io.github.ipedrax.bimcraft
+Exec=tracer %F
+TryExec=tracer
+Icon=io.github.ipedrax.tracer-old
 Terminal=false
 StartupNotify=true
-StartupWMClass=io.github.ipedrax.bimcraft
+StartupWMClass=io.github.ipedrax.tracer-old
 Categories=Graphics;Engineering;3DGraphics;
-MimeType=application/x-bimcraft;application/x-bimcraft-family;application/x-ifc;
+MimeType=application/x-tracer;application/x-tracer-family;application/x-ifc;
 Keywords=bim;ifc;architecture;building;cad;revit;floor plan;

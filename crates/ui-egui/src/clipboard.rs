@@ -1,23 +1,23 @@
 //! Modify > Clipboard: Copy to Clipboard (Ctrl+C), Cut to Clipboard (Ctrl+X) and Paste (Ctrl+V) with Revit's Aligned options
 //! ([copy and paste](../../../docs/areas/copy-paste.md)). What's copied goes on the system clipboard as the core's text, so
-//! another BIMCraft window pastes it; the window keeps its own copy too, for a system clipboard that has lost it.
+//! another Tracer BIM window pastes it; the window keeps its own copy too, for a system clipboard that has lost it.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use bimcraft_core::clipboard::{self as clip, Clip, Frame};
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Guid, Id};
-use bimcraft_core::render::{self, Drawing, View};
 use egui::{Align, Button, Context, Event, Layout, RichText, ScrollArea, Ui, ViewportCommand};
 use serde_json::{Value, json};
+use tracer_core::clipboard::{self as clip, Clip, Frame};
+use tracer_core::geom::P2;
+use tracer_core::model::{Element, Guid, Id};
+use tracer_core::render::{self, Drawing, View};
 
 use crate::lang::{t, tf};
 use crate::popup::Modal;
-use crate::{BimApp, Sheet, Status, Tool};
-use bimcraft_i18n::msg;
+use crate::{Sheet, Status, Tool, TracerApp};
+use tracer_i18n::msg;
 
 /// How long a paste the ribbon asked the system clipboard for waits for its text, seconds, before taking the window's own.
 const PASTE_WAIT: f64 = 0.3;
@@ -209,7 +209,7 @@ pub(crate) struct Choose {
     picked: BTreeSet<Id>,
 }
 
-impl BimApp {
+impl TracerApp {
     /// The view on screen a copy is made in and a paste goes into: a plan, a section or an elevation, a sheet, the 3D view.
     pub(crate) fn clipboard_view(&self) -> Option<Id> {
         match self.sheet {
@@ -254,7 +254,7 @@ impl BimApp {
         // folds (Ctrl+C, Ctrl+X, Ctrl+V and the right-click menu do as it does).
         crate::ribbon::yielding(ui, msg!("Clipboard"), |ui| {
             let some = !self.selection.is_empty();
-            let tip = msg!("Copy to Clipboard (Ctrl+C): the selection, to paste in any view, or in another BIMCraft");
+            let tip = msg!("Copy to Clipboard (Ctrl+C): the selection, to paste in any view, or in another Tracer BIM");
             let asked = panel(ui, self.tool == Tool::Paste, tip, |c| {
                 let fits = match c {
                     Command::Paste(mode) => self.paste_fits(mode),
@@ -382,14 +382,14 @@ impl BimApp {
     }
 
     /// The ribbon's paste: the system clipboard is asked for its text, which comes as a paste on a later frame
-    /// ([`BimApp::clipboard_events`]).
+    /// ([`TracerApp::clipboard_events`]).
     pub(crate) fn ask_paste(&mut self, ctx: &Context, mode: PasteMode) {
         self.paste_asked = Some((mode, ctx.input(|i| i.time), self.active_doc()));
         ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
         ctx.request_repaint();
     }
 
-    /// A paste of `text` (the system clipboard's; none, or not BIMCraft's: the window's own copy), as `mode` places it.
+    /// A paste of `text` (the system clipboard's; none, or not Tracer BIM's: the window's own copy), as `mode` places it.
     pub(crate) fn pasted_text(&mut self, text: Option<String>, mode: PasteMode) {
         // On a family tab, the family's clipboard.
         if self.active_family().is_some() {
@@ -397,7 +397,7 @@ impl BimApp {
             return;
         }
         // A family's copy, made since: the clipboard's last copy isn't the project's, so its older one isn't pasted.
-        if text.as_deref().is_some_and(bimcraft_core::family::clipboard::is_family_clipboard) {
+        if text.as_deref().is_some_and(tracer_core::family::clipboard::is_family_clipboard) {
             self.status = Status { text: t("The clipboard holds a family's copy: paste it in a family tab.").into(), error: true };
             return;
         }

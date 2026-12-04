@@ -1,39 +1,39 @@
 //! The navigation triad in the 3D view's corner: the x, y and z axes turning with the camera, whose ends turn it to look from that
 //! side (top, bottom, front, back, left, right), a second click on an end to the opposite side, and with Alt held set the work plane
 //! square to the axis (or, on empty space, back to the level). Clicks on it never reach the model behind it. Every test runs in both
-//! profiles, Rev's (`app`) and BIMCraft's (`bimcraft`).
+//! profiles, Rev's (`app`) and Tracer BIM's (`tracer`).
 
 use super::*;
 use crate::gpu::{Card, headless};
-use bimcraft_core::triad::{self, ENDS, End, Side};
-use bimcraft_core::view3d::Camera;
+use tracer_core::triad::{self, ENDS, End, Side};
+use tracer_core::view3d::Camera;
 
 /// The 3D view open, in the profile (Rev's if `rev`).
-fn three_d(rev: bool) -> Harness<'static, BimApp> {
-    let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
+fn three_d(rev: bool) -> Harness<'static, TracerApp> {
+    let mut h = if rev { app(BOX) } else { tracer(BOX) };
     h.state_mut().open_sheet(Sheet::View3D);
     h.run();
     h
 }
 
-fn camera(h: &Harness<BimApp>) -> Camera {
+fn camera(h: &Harness<TracerApp>) -> Camera {
     h.state().orbit.camera.expect("the 3D view has shown")
 }
 
 /// Where the camera looks from: its azimuth and elevation.
-fn looking(h: &Harness<BimApp>) -> (f64, f64) {
+fn looking(h: &Harness<TracerApp>) -> (f64, f64) {
     let c = camera(h);
     (c.azimuth, c.elevation)
 }
 
 /// The camera as the 3D view first has it, for the next click to start from.
-fn home(h: &mut Harness<BimApp>) {
+fn home(h: &mut Harness<TracerApp>) {
     h.state_mut().orbit.camera = None;
     h.run();
 }
 
 /// A primary click at `pos` with `modifiers` held.
-fn click_holding(h: &mut Harness<BimApp>, pos: Pos2, modifiers: Modifiers) {
+fn click_holding(h: &mut Harness<TracerApp>, pos: Pos2, modifiers: Modifiers) {
     h.hover_at(pos);
     h.run();
     h.event(Event::ModifiersChanged(modifiers));
@@ -44,27 +44,27 @@ fn click_holding(h: &mut Harness<BimApp>, pos: Pos2, modifiers: Modifiers) {
     h.run();
 }
 
-fn end_pos(h: &Harness<BimApp>, end: End) -> Pos2 {
+fn end_pos(h: &Harness<TracerApp>, end: End) -> Pos2 {
     h.state().triad_at(end).expect("the triad shows in the 3D view")
 }
 
-fn click_end(h: &mut Harness<BimApp>, end: End) {
+fn click_end(h: &mut Harness<TracerApp>, end: End) {
     let at = end_pos(h, end);
     click_at(h, at);
 }
 
 /// What the picture of the model shows at a point of the screen, in the 3D view as it is now.
-fn model_at(h: &Harness<BimApp>, pos: Pos2) -> Option<Id> {
+fn model_at(h: &Harness<TracerApp>, pos: Pos2) -> Option<Id> {
     let o = &h.state().orbit;
     let m = &h.state().session.model;
-    let scene = bimcraft_core::view3d::Scene::new(m);
-    let image = scene.render_in(&camera(h), &[], &bimcraft_core::graphics::Look::of_3d(m));
+    let scene = tracer_core::view3d::Scene::new(m);
+    let image = scene.render_in(&camera(h), &[], &tracer_core::graphics::Look::of_3d(m));
     let at = (pos - o.rect.min) * o.ppp;
     image.pick(f64::from(at.x), f64::from(at.y))
 }
 
 /// The work plane of the default 3D view.
-fn plane(h: &Harness<BimApp>) -> bimcraft_core::workplane::Frame {
+fn plane(h: &Harness<TracerApp>) -> tracer_core::workplane::Frame {
     let m = &h.state().session.model;
     m.work_plane(m.default_3d()).resolve(m).unwrap()
 }
@@ -185,7 +185,7 @@ fn hovering_an_end_names_the_view_a_click_turns_to_and_with_alt_the_work_plane_i
 fn alt_and_a_click_on_an_end_sets_the_work_plane_square_to_that_axis_and_on_empty_space_back_to_the_level() {
     for rev in [true, false] {
         let mut h = three_d(rev);
-        assert_eq!(plane(&h), bimcraft_core::workplane::Frame::flat(0.0), "rev {rev}: the level to begin with");
+        assert_eq!(plane(&h), tracer_core::workplane::Frame::flat(0.0), "rev {rev}: the level to begin with");
         for (end, normal) in
             [(End::PlusX, [1.0, 0.0, 0.0]), (End::MinusY, [0.0, -1.0, 0.0]), (End::PlusZ, [0.0, 0.0, 1.0]), (End::MinusZ, [0.0, 0.0, 1.0])]
         {
@@ -209,7 +209,7 @@ fn alt_and_a_click_on_an_end_sets_the_work_plane_square_to_that_axis_and_on_empt
         // Empty space of the triad, Alt held: back to the level.
         let empty = h.state().triad_empty().expect("a place with no end");
         click_holding(&mut h, empty, Modifiers::ALT);
-        assert_eq!(plane(&h), bimcraft_core::workplane::Frame::flat(0.0), "rev {rev}");
+        assert_eq!(plane(&h), tracer_core::workplane::Frame::flat(0.0), "rev {rev}");
         let m = &h.state().session.model;
         assert!(m.work_plane(m.default_3d()).surface.is_none() && m.work_plane(m.default_3d()).level.is_some(), "rev {rev}");
         assert_eq!(h.state().status.text, "Work plane back to the level", "rev {rev}");
@@ -229,7 +229,7 @@ fn a_plain_click_on_empty_space_in_the_triad_does_nothing_and_alt_and_a_click_on
         let empty = h.state().triad_empty().expect("a place with no end");
         click_at(&mut h, empty);
         assert_eq!(camera(&h), before, "rev {rev}");
-        assert_eq!(plane(&h), bimcraft_core::workplane::Frame::flat(0.0), "rev {rev}");
+        assert_eq!(plane(&h), tracer_core::workplane::Frame::flat(0.0), "rev {rev}");
         assert!(h.state().session.model.default_3d().is_none() || h.state().status.text.is_empty(), "rev {rev}");
     }
 }
@@ -295,7 +295,7 @@ fn the_triad_on_the_graphics_card_turns_the_view_the_same_way() {
             eprintln!("no graphics adapter here: the triad over the card's 3D view is not driven");
             return;
         };
-        let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
+        let mut h = if rev { app(BOX) } else { tracer(BOX) };
         h.state_mut().card = Card::with(gpu);
         h.state_mut().open_sheet(Sheet::View3D);
         h.run();

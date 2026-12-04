@@ -770,7 +770,7 @@ fn a_preset_keeps_a_kind_of_hosts_parameters_and_arms_by_its_name() {
     let e = fails(&mut s, "reinforce", json!({"host": a, "preset": "nope"}));
     assert!(e.contains("nope"), "{e}");
     // The project keeps it, as an entry of its library with an id and a GUID of its own, and gives it again on opening.
-    let path = std::env::temp_dir().join(format!("bimcraft-preset-{}.bimcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tracer-preset-{}.tracer-old", std::process::id()));
     run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path.to_str().unwrap()}));

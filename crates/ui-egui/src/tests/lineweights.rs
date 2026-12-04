@@ -4,7 +4,7 @@
 use super::*;
 
 /// The project's line weights.
-fn weights(h: &Harness<BimApp>) -> bimcraft_core::pen::LineWeights {
+fn weights(h: &Harness<TracerApp>) -> tracer_core::pen::LineWeights {
     h.state().session.model.line_weights().into_owned()
 }
 
@@ -20,7 +20,7 @@ fn line_weights_are_edited_by_scale_and_applied_as_one_step() {
     type_role(&mut h, Role::SpinButton, "Pen 10 at 1 : 100", "1.25");
     pick(&mut h, Role::Button, "Delete 1 : 10");
     choose(&mut h, "Add Scale:", "1 : 1000");
-    assert_eq!(weights(&h), bimcraft_core::pen::LineWeights::default_for(bimcraft_core::units::Units::Millimetres));
+    assert_eq!(weights(&h), tracer_core::pen::LineWeights::default_for(tracer_core::units::Units::Millimetres));
     // The annotation's pens, at any scale.
     press(&mut h, "Annotation Line Weights");
     type_role(&mut h, Role::SpinButton, "Annotation pen 4", "0.3");

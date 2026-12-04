@@ -7,10 +7,10 @@
 use super::family_views::{editor, open, view};
 use super::*;
 use crate::editor::select_box::{How, Picked};
-use bimcraft_core::family::sketch::FormCurve;
-use bimcraft_core::family::views::{Side, Which};
-use bimcraft_core::family::{Expr, Family};
-use bimcraft_core::ids::Guid;
+use tracer_core::family::sketch::FormCurve;
+use tracer_core::family::views::{Side, Which};
+use tracer_core::family::{Expr, Family};
+use tracer_core::ids::Guid;
 
 pub(super) const A: &str = "fe700000-0000-4000-8000-000000000001";
 pub(super) const EDGE: &str = "fe700000-0000-4000-8000-000000000002";
@@ -46,31 +46,31 @@ pub(super) fn family_with(dims: &str) -> String {
     )
 }
 
-pub(super) fn plan_of(script: &str) -> Harness<'static, BimApp> {
+pub(super) fn plan_of(script: &str) -> Harness<'static, TracerApp> {
     let (mut h, _) = open(script, "Movers");
     view(&mut h, Some(Which::Plan));
     h
 }
 
-pub(super) fn plan() -> Harness<'static, BimApp> {
+pub(super) fn plan() -> Harness<'static, TracerApp> {
     plan_of(&family_with(""))
 }
 
-pub(super) fn ed<'a>(h: &'a mut Harness<'_, BimApp>) -> &'a mut crate::editor::FamilyEditor {
+pub(super) fn ed<'a>(h: &'a mut Harness<'_, TracerApp>) -> &'a mut crate::editor::FamilyEditor {
     h.state_mut().active_family_mut().expect("a family open")
 }
 
-pub(super) fn pick(h: &mut Harness<BimApp>, items: &[Picked]) {
+pub(super) fn pick(h: &mut Harness<TracerApp>, items: &[Picked]) {
     ed(h).selection.apply(items, How::Replace);
     h.run();
 }
 
-pub(super) fn family(h: &Harness<BimApp>) -> Family {
+pub(super) fn family(h: &Harness<TracerApp>) -> Family {
     editor(h).draft_family().unwrap()
 }
 
 /// Form `i`'s sketch's points as numbers (a formula infinite).
-pub(super) fn points(h: &Harness<BimApp>, i: usize) -> Vec<[f64; 2]> {
+pub(super) fn points(h: &Harness<TracerApp>, i: usize) -> Vec<[f64; 2]> {
     let v = |e: &Expr| match e {
         Expr::Number(x) => *x,
         _ => f64::INFINITY,
@@ -98,22 +98,22 @@ pub(super) fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 15.0
 }
 
-pub(super) fn status(h: &Harness<BimApp>) -> String {
+pub(super) fn status(h: &Harness<TracerApp>) -> String {
     h.state().status.text.clone()
 }
 
-pub(super) fn untouched(h: &Harness<BimApp>) -> bool {
+pub(super) fn untouched(h: &Harness<TracerApp>) -> bool {
     editor(h).steps() == 0 && !editor(h).unsaved()
 }
 
 /// Screen points of family points `p` and `p + by`.
-pub(super) fn ends(h: &Harness<BimApp>, p: [f64; 3], by: [f64; 3]) -> (egui::Pos2, egui::Pos2) {
+pub(super) fn ends(h: &Harness<TracerApp>, p: [f64; 3], by: [f64; 3]) -> (egui::Pos2, egui::Pos2) {
     let v = &editor(h).views;
     (v.screen_of(p).expect("a view shown"), v.screen_of([p[0] + by[0], p[1] + by[1], p[2] + by[2]]).expect("a view shown"))
 }
 
 /// A press at family point `p`, `mods` held, moved by `by` (mm) in steps, the button still held: where the pointer is.
-pub(super) fn press_and_move(h: &mut Harness<BimApp>, p: [f64; 3], by: [f64; 3], mods: Modifiers) -> egui::Pos2 {
+pub(super) fn press_and_move(h: &mut Harness<TracerApp>, p: [f64; 3], by: [f64; 3], mods: Modifiers) -> egui::Pos2 {
     let (a, b) = ends(h, p, by);
     h.event(Event::ModifiersChanged(mods));
     h.hover_at(a);
@@ -127,7 +127,7 @@ pub(super) fn press_and_move(h: &mut Harness<BimApp>, p: [f64; 3], by: [f64; 3],
     b
 }
 
-pub(super) fn release(h: &mut Harness<BimApp>, at: egui::Pos2) {
+pub(super) fn release(h: &mut Harness<TracerApp>, at: egui::Pos2) {
     h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
     h.run();
     h.event(Event::ModifiersChanged(Modifiers::NONE));
@@ -135,7 +135,7 @@ pub(super) fn release(h: &mut Harness<BimApp>, at: egui::Pos2) {
 }
 
 /// A drag from family point `p` by `by` (mm), `mods` held.
-pub(super) fn drag(h: &mut Harness<BimApp>, p: [f64; 3], by: [f64; 3], mods: Modifiers) {
+pub(super) fn drag(h: &mut Harness<TracerApp>, p: [f64; 3], by: [f64; 3], mods: Modifiers) {
     let at = press_and_move(h, p, by, mods);
     release(h, at);
 }
@@ -193,9 +193,9 @@ fn shift_mid_drag_switches_the_axis_and_comes_and_goes_measured_from_where_the_d
     // Every pointer place worked out as the drag begins: it reads the pointer through the view as it was then.
     let (_, mostly_y) = ends(&h, p, [100.0, 400.0, 0.0]);
     let (_, last) = ends(&h, p, [250.0, 50.0, 0.0]);
-    let moved = |h: &Harness<BimApp>| shift(&before, &points(h, 0));
+    let moved = |h: &Harness<TracerApp>| shift(&before, &points(h, 0));
     let is = |d: [f64; 2], x: f64, y: f64| near(d[0], x) && near(d[1], y);
-    let mods = |h: &mut Harness<BimApp>, m: Modifiers| {
+    let mods = |h: &mut Harness<TracerApp>, m: Modifiers| {
         h.event(Event::ModifiersChanged(m));
         h.run();
     };
@@ -329,8 +329,8 @@ fn a_lock_or_a_label_refuses_the_whole_move_and_what_is_locked_to_a_moved_plane_
     // Edge drawn on A's east side, at 500.
     let script = family_with(&lock).replace("[1000, -1500, 0], \"end\": [1000, 1500, 0]", "[500, -1500, 0], \"end\": [500, 1500, 0]");
     let mut h = plan_of(&script);
-    let east = |h: &Harness<BimApp>| points(h, 0)[2][0];
-    let edge = |h: &Harness<BimApp>| family(h).planes.iter().find(|p| p.guid == g(EDGE)).unwrap().start[0];
+    let east = |h: &Harness<TracerApp>| points(h, 0)[2][0];
+    let edge = |h: &Harness<TracerApp>| family(h).planes.iter().find(|p| p.guid == g(EDGE)).unwrap().start[0];
     let was = (east(&h), edge(&h));
     pick(&mut h, &[Picked::Plane(g(EDGE)), Picked::Symbol(0)]);
     assert_eq!(was, (500.0, 500.0));
@@ -474,7 +474,7 @@ fn handles_and_grips_still_shape_and_a_drag_from_nothing_still_boxes() {
     assert_eq!(after[0][0], before[0][0], "its west side stays: {after:?}");
     assert!(after[2][0] > 520.0, "{after:?}");
     // A reference line's end grip stretches it.
-    let line = |h: &Harness<BimApp>| family(h).lines[0].clone();
+    let line = |h: &Harness<TracerApp>| family(h).lines[0].clone();
     let l0 = line(&h);
     pick(&mut h, &[Picked::Line(g(LINE))]);
     let grip = editor(&h).views.grips_shown.iter().map(|(_, p)| *p).find(|p| {
@@ -508,16 +508,16 @@ fn a_selected_dimensions_line_moves_and_what_it_measures_stays() {
 }
 
 /// A and Edge selected in plan before, during and after a move, and A moved up in Front, saved where
-/// `BIMCRAFT_DRAG_MOVE_DUMP` says (only then).
+/// `TRACER_DRAG_MOVE_DUMP` says (only then).
 #[test]
 fn family_drag_move_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_DRAG_MOVE_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_DRAG_MOVE_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     let mut h = app(&family_with(""));
     h.set_size(vec2(1600.0, 1000.0));
     h.state_mut().edit_family("Movers");
     h.run();
-    let save = |h: &mut Harness<BimApp>, name: &str| {
+    let save = |h: &mut Harness<TracerApp>, name: &str| {
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("fe7-{name}.png"))).unwrap();
     };
@@ -554,11 +554,11 @@ fn with_wall() -> String {
     )
 }
 
-fn wall_y(h: &Harness<BimApp>) -> f64 {
+fn wall_y(h: &Harness<TracerApp>) -> f64 {
     family(h).planes.iter().find(|p| p.guid == g(WALL)).unwrap().start[1]
 }
 
-fn line_on_wall(h: &Harness<BimApp>) -> bimcraft_core::family::RefLine {
+fn line_on_wall(h: &Harness<TracerApp>) -> tracer_core::family::RefLine {
     family(h).lines.iter().find(|l| l.guid == g(ON_WALL)).unwrap().clone()
 }
 
@@ -719,7 +719,7 @@ fn a_connector_with_no_place_stays_and_the_status_bar_says_so() {
 }
 
 /// [`plan`]'s family with box B far west, at x -6000: the room the plan is fitted to reaches out to it.
-fn far_b() -> Harness<'static, BimApp> {
+fn far_b() -> Harness<'static, TracerApp> {
     let near = square(-1000, 100, -600, 500, None);
     let script = family_with("").replace(&near, &square(-6000, 100, -5600, 500, None));
     assert_ne!(script, family_with(""));
@@ -731,7 +731,7 @@ fn far_b() -> Harness<'static, BimApp> {
 #[test]
 fn each_view_keeps_its_frame_while_another_is_shown() {
     let mut h = far_b();
-    let at = |h: &Harness<BimApp>| editor(h).views.screen_of([300.0, 300.0, 0.0]).unwrap();
+    let at = |h: &Harness<TracerApp>| editor(h).views.screen_of([300.0, 300.0, 0.0]).unwrap();
     let before = at(&h);
     pick(&mut h, &[Picked::Form(1)]);
     assert!(h.state_mut().family_find_action("Delete"));
@@ -760,7 +760,7 @@ fn a_family_grown_past_the_frame_is_fitted_again() {
     h.run();
     h.run();
     let pane = editor(&h).views.pane.unwrap();
-    let b = |h: &Harness<BimApp>| editor(h).views.screen_of([-5800.0, 300.0, 0.0]).unwrap();
+    let b = |h: &Harness<TracerApp>| editor(h).views.screen_of([-5800.0, 300.0, 0.0]).unwrap();
     assert!(!pane.contains(b(&h)), "fitted to A alone, far B's place is out of sight: {:?}", b(&h));
     h.state_mut().family_undo();
     h.run();

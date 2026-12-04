@@ -24,7 +24,7 @@ fn err(s: &mut Session, id: &str, p: Value) -> String {
 
 /// A folder of the test's own, emptied first.
 fn dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("bimcraft-shared-params-{}-{name}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("tracer-shared-params-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap_or_else(|e| panic!("{e}"));
     d
@@ -50,7 +50,7 @@ fn families(s: &mut Session) {
     run(s, "family", json!({"name": "Shelf", "parameters": [{"name": "Depth", "value": 300}], "types": {"A": {}}}));
 }
 
-/// A file made by commands: two groups, a parameter of every kind BIMCraft has.
+/// A file made by commands: two groups, a parameter of every kind Tracer BIM has.
 fn made(s: &mut Session, path: &PathBuf) {
     run(s, "shared_parameters", json!({"action": "create", "path": path}));
     run(s, "shared_parameters", json!({"action": "add_group", "path": path, "group": "Identity"}));
@@ -131,7 +131,7 @@ fn a_file_written_by_commands_reads_back_as_it_was_written() {
 }
 
 /// A file in the layout Revit writes, version 2, by hand: comments, every column, Windows line ends, the data types
-/// written as names and as the newer spec ids, a family type of a category by its number, and a type BIMCraft has no kind for.
+/// written as names and as the newer spec ids, a family type of a category by its number, and a type Tracer BIM has no kind for.
 fn sample_v2() -> String {
     [
         "# A shared parameters file, written for this test.",
@@ -195,7 +195,7 @@ fn a_hand_written_file_in_revits_layout_is_read_in_versions_2_and_1() {
     );
     let handle = find(&r, "Handle").unwrap_or_default();
     assert_eq!((handle["kind"].clone(), handle["of"].clone()), (json!("familytype"), json!("furniture")));
-    // A type BIMCraft has no kind for is listed as it is, with its line, and kept when the file is written again.
+    // A type Tracer BIM has no kind for is listed as it is, with its line, and kept when the file is written again.
     let cost = find(&r, "Cost").unwrap_or_default();
     assert_eq!(
         (cost["kind"].clone(), cost["datatype"].clone(), cost["line"].clone()),
@@ -279,7 +279,7 @@ fn every_data_type_name_reads_as_its_kind() {
     for unknown in ["CURRENCY", "HVAC_AIR_FLOW", "autodesk.spec.aec.hvac:airFlow-2.0.0", "", "text"] {
         assert_eq!(shared_parameters::kind_of(unknown, ""), None, "{unknown}");
     }
-    // A family type of a category the file says no number BIMCraft knows: the kind, and no category.
+    // A family type of a category the file says no number Tracer BIM knows: the kind, and no category.
     assert_eq!(shared_parameters::kind_of("FAMILYTYPE", "-1"), Some((Kind::FamilyType, None)));
     assert!(shared_parameters::datatype(Kind::FamilyType, Some(Category::Rack)).is_err());
 }
@@ -394,7 +394,7 @@ fn the_commands_refuse_what_they_cant_do_and_leave_the_file_as_it_was() {
         assert!(e.contains(said), "{p}: {e}");
     }
     assert_eq!(std::fs::read(&path).unwrap_or_default(), before, "the file is as it was");
-    assert_eq!(crate::bimc::read_to_string(&garbage).unwrap_or_default(), "not a shared parameters file", "never written over");
+    assert_eq!(crate::tracer::read_to_string(&garbage).unwrap_or_default(), "not a shared parameters file", "never written over");
     // A family parameter of the name already there, and the parameter itself already there.
     run(&mut s, "family", json!({"name": "Cabinet", "parameter": {"name": "Fire Rating", "kind": "text"}}));
     let e = err(&mut s, "shared_parameters", json!({"path": path, "action": "load", "family": "Cabinet", "name": "Fire Rating"}));
@@ -485,19 +485,19 @@ fn one_shared_parameter_in_two_families_is_one_guid_and_another_name_for_it_is_r
     assert_eq!(r["groups"][0]["parameters"][0]["families"], json!(["Cabinet", "Shelf"]), "{r}");
     // Another file says the same GUID under another name, or of another kind: refused, saying which family holds it as what.
     let renamed = d.join("renamed.txt");
-    let text = crate::bimc::read_to_string(&path).unwrap_or_default().replace("\tFire Rating\tTEXT", "\tFire Resistance\tTEXT");
+    let text = crate::tracer::read_to_string(&path).unwrap_or_default().replace("\tFire Rating\tTEXT", "\tFire Resistance\tTEXT");
     std::fs::write(&renamed, text).unwrap_or_else(|e| panic!("{e}"));
     run(&mut s, "family", json!({"name": "Bench", "parameters": [{"name": "Seats", "kind": "integer", "value": 2}], "types": {"A": {}}}));
     let e = err(&mut s, "shared_parameters", json!({"path": renamed, "action": "load", "family": "Bench", "name": "Fire Resistance"}));
     assert!(e.contains(FIRE) && e.contains("Fire Resistance") && e.contains("`Fire Rating`") && e.contains("Cabinet"), "{e}");
     let retyped = d.join("retyped.txt");
-    let text = crate::bimc::read_to_string(&path).unwrap_or_default().replace("\tFire Rating\tTEXT", "\tFire Rating\tINTEGER");
+    let text = crate::tracer::read_to_string(&path).unwrap_or_default().replace("\tFire Rating\tTEXT", "\tFire Rating\tINTEGER");
     std::fs::write(&retyped, text).unwrap_or_else(|e| panic!("{e}"));
     let e = err(&mut s, "shared_parameters", json!({"path": retyped, "action": "load", "family": "Bench", "name": "Fire Rating"}));
     assert!(e.contains(FIRE) && e.contains("a whole number") && e.contains("text") && e.contains("Cabinet"), "{e}");
     // And one name the project shares as another GUID.
     let regiud = d.join("reguid.txt");
-    let text = crate::bimc::read_to_string(&path).unwrap_or_default().replace(FIRE, COST);
+    let text = crate::tracer::read_to_string(&path).unwrap_or_default().replace(FIRE, COST);
     std::fs::write(&regiud, text).unwrap_or_else(|e| panic!("{e}"));
     let e = err(&mut s, "shared_parameters", json!({"path": regiud, "action": "load", "family": "Bench", "name": "Fire Rating"}));
     assert!(e.contains(FIRE) && e.contains(COST) && e.contains("Cabinet"), "{e}");
@@ -534,7 +534,7 @@ fn a_familys_shared_parameters_go_out_to_a_file() {
     assert_eq!((ps[0]["guid"].clone(), ps[0]["kind"].clone()), (json!(FIRE), json!("text")));
     assert_eq!((ps[2]["datatype"].clone(), ps[2]["of"].clone()), (json!("FAMILYTYPE"), json!("door")));
     // What the file has already is kept as the file says it (its description too); every family's, into a group given.
-    let text = crate::bimc::read_to_string(&path)
+    let text = crate::tracer::read_to_string(&path)
         .unwrap_or_default()
         .replace("\tFire Rating\tTEXT\t\t1\t1\t\t", "\tFire Rating\tTEXT\t\t1\t1\tIn minutes\t");
     std::fs::write(&path, text).unwrap_or_else(|e| panic!("{e}"));
@@ -555,17 +555,17 @@ fn a_familys_shared_parameters_go_out_to_a_file() {
     assert_eq!((p.kind, p.shared.map(|g| g.to_string())), (Kind::Integer, Some(LOAD.to_string())));
     // A file that holds one of the GUIDs as something else is refused, naming its line, and isn't written.
     let clash = d.join("clash.txt");
-    let text = crate::bimc::read_to_string(&path).unwrap_or_default().replace("\tLoad Class\tINTEGER", "\tLoad Class\tTEXT");
+    let text = crate::tracer::read_to_string(&path).unwrap_or_default().replace("\tLoad Class\tINTEGER", "\tLoad Class\tTEXT");
     std::fs::write(&clash, &text).unwrap_or_else(|e| panic!("{e}"));
     let e = err(&mut s, "shared_parameters", json!({"path": clash, "action": "export", "family": "Shelf"}));
     assert!(e.contains("Load Class") && e.contains("line 11"), "{e}");
     let named = d.join("named.txt");
-    let text = crate::bimc::read_to_string(&path).unwrap_or_default().replace(LOAD, COST);
+    let text = crate::tracer::read_to_string(&path).unwrap_or_default().replace(LOAD, COST);
     std::fs::write(&named, &text).unwrap_or_else(|e| panic!("{e}"));
     let e = err(&mut s, "shared_parameters", json!({"path": named, "action": "export", "family": "Shelf"}));
     assert!(e.contains("Load Class") && e.contains(COST), "{e}");
-    assert_eq!(crate::bimc::read_to_string(&named).unwrap_or_default(), text);
-    // A family type parameter of a category whose number BIMCraft doesn't know can't be written.
+    assert_eq!(crate::tracer::read_to_string(&named).unwrap_or_default(), text);
+    // A family type parameter of a category whose number Tracer BIM doesn't know can't be written.
     run(&mut s, "family", json!({"name": "Shelf", "parameter": {"name": "Rack Type", "kind": "familytype", "of": "rack", "shared": COST}}));
     let e = err(&mut s, "shared_parameters", json!({"path": d.join("rack.txt"), "action": "export", "family": "Shelf"}));
     assert!(e.contains("Rack Type") && e.contains("rack"), "{e}");
@@ -575,7 +575,7 @@ fn a_familys_shared_parameters_go_out_to_a_file() {
 /// What the hostile sweep gives `shared_parameters` besides its every-command values: each action with keys it takes, in a
 /// folder of the sweep's own, some files real and some hostile.
 pub(crate) fn sweep_payloads() -> Vec<(&'static str, Value)> {
-    let d = std::env::temp_dir().join(format!("bimcraft-shared-params-sweep-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("tracer-shared-params-sweep-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&d);
     let good = d.join("good.txt");
     let _ = std::fs::write(&good, sample_v2());

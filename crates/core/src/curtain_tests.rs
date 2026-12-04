@@ -451,7 +451,7 @@ fn insert_from_file_brings_a_curtain_wall_with_its_panels_and_mullions() {
     run(&mut from, "type", json!({"category": "mullion", "name": "Deep", "width": 60, "depth": 200}));
     grid(&mut from, "CW", &[1000.0], &[3000.0], json!({"panel": "Tinted", "mullion": "Deep"}));
     let id = wall(&mut from, "CW", 2000.0, 3000.0);
-    let file = std::env::temp_dir().join(format!("bimcraft-curtain-{}-insert.bimcraft", std::process::id()));
+    let file = std::env::temp_dir().join(format!("tracer-curtain-{}-insert.tracer-old", std::process::id()));
     run(&mut from, "save", json!({"path": file}));
     let mut s = session();
     let out = run(&mut s, "insert", json!({"path": file, "ids": [id]}));
@@ -1359,7 +1359,7 @@ fn insert_from_file_brings_a_curtain_wall_with_its_edits_and_panel_walls() {
     let id = tall(&mut from);
     run(&mut from, "curtain_part", json!({"wall": id, "part": "panel", "column": 1, "row": 0, "type": "Spandrel"}));
     let in_place = replaced(&mut from, id, 0, 0);
-    let file = std::env::temp_dir().join(format!("bimcraft-curtain-{}-panelwall.bimcraft", std::process::id()));
+    let file = std::env::temp_dir().join(format!("tracer-curtain-{}-panelwall.tracer-old", std::process::id()));
     std::fs::write(&file, from.model.to_json().unwrap()).unwrap();
     let mut s = session();
     let path = file.to_string_lossy().to_string();

@@ -1,4 +1,4 @@
-//! BIMCraft's desktop front end, in egui: a thin shell over the core's [`Session`]. Panels read
+//! Tracer BIM's desktop front end, in egui: a thin shell over the core's [`Session`]. Panels read
 //! the session's model and change it only through [`Session::execute`], so the desktop, the CLI,
 //! scripts and agents share one set of commands, rules and undo history. The layout is Revit's:
 //! the Quick Access Toolbar over the ribbon's tabs, a contextual Modify tab for the tool or the
@@ -7,7 +7,7 @@
 
 use crate::popup::Modal;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 mod adaptive_editor;
 mod adaptive_place;
@@ -134,14 +134,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 
-use bimcraft_core::dims::Placing as DimMode;
-use bimcraft_core::engine::{self, Session};
-use bimcraft_core::files;
-use bimcraft_core::geom::P2;
-use bimcraft_core::model::{CEILING_HEIGHT, DimKind, Element, Id, Justify, LeaderKind, Location, Model, Reference, RoomArea, STAIR_WIDTH};
-use bimcraft_core::snap::{Kind as Snap, Snaps};
-use bimcraft_core::units::Units;
-use bimcraft_core::{element_json, render, schedule, stairs};
 use egui::containers::menu::{MenuButton, SubMenuButton};
 use egui::{
     Align, Align2, Area, CentralPanel, Color32, ComboBox, Context, CornerRadius, Event, FontId, Frame, Grid, Id as UiId, Key,
@@ -149,8 +141,16 @@ use egui::{
     StrokeKind, TextEdit, Ui, UiBuilder, ViewportCommand, WidgetInfo, WidgetType, pos2, vec2,
 };
 use serde_json::{Value, json};
+use tracer_core::dims::Placing as DimMode;
+use tracer_core::engine::{self, Session};
+use tracer_core::files;
+use tracer_core::geom::P2;
+use tracer_core::model::{CEILING_HEIGHT, DimKind, Element, Id, Justify, LeaderKind, Location, Model, Reference, RoomArea, STAIR_WIDTH};
+use tracer_core::snap::{Kind as Snap, Snaps};
+use tracer_core::units::Units;
+use tracer_core::{element_json, render, schedule, stairs};
 
-use bimcraft_core::language::Language;
+use tracer_core::language::Language;
 mod autosave;
 use icons::Icon;
 use lang::{Lang, t, tf};
@@ -176,7 +176,7 @@ pub enum Sheet {
     /// Another schedule of the project's, by id.
     Table(Id),
     /// A view of an open family document: its {3D} (none), or a plan or an elevation (`editor/tabs.rs`).
-    Family(editor::tabs::DocId, Option<bimcraft_core::family::views::Which>),
+    Family(editor::tabs::DocId, Option<tracer_core::family::views::Which>),
 }
 
 /// What clicks on the plan do.
@@ -202,7 +202,7 @@ pub enum Tool {
     /// Place grid lines on a curtain wall: hover to see where, click to place, Esc to stop.
     CurtainGrid {
         wall: Id,
-        way: bimcraft_core::curtain::GridWay,
+        way: tracer_core::curtain::GridWay,
     },
     /// Take stretches of a curtain wall's grid lines off, or put them back: hover to see which, click, Esc to stop.
     CurtainSegment {
@@ -398,7 +398,7 @@ enum Tab {
     PyAddins,
     Modify,
     Context,
-    /// A tab a plugin declared, by its place in [`BimApp::plugin_tabs`].
+    /// A tab a plugin declared, by its place in [`TracerApp::plugin_tabs`].
     Plugin(usize),
 }
 
@@ -427,13 +427,13 @@ fn tab_key(tab: Tab) -> u64 {
 /// A step that would drop unsaved changes, waiting on the user.
 #[derive(Clone, Debug, PartialEq)]
 enum Pending {
-    Recover(bimcraft_core::autosave::Backup),
+    Recover(tracer_core::autosave::Backup),
     /// An empty project.
     New,
     /// A new project from the template at the path (`project_templates.rs`).
     Template(PathBuf),
     Open,
-    /// The sample house, as a project nobody has saved ([`bimcraft_core::sample::SAMPLE`]).
+    /// The sample house, as a project nobody has saved ([`tracer_core::sample::SAMPLE`]).
     Sample,
     /// A file the system asked to open ([`OsEvent::Open`]).
     OpenPath(PathBuf),
@@ -444,7 +444,7 @@ enum Pending {
 
 /// What the system asks of the app from outside its window. macOS sends a file Finder, the Dock or
 /// Open With opens, and Quit from the Dock, as Apple events rather than as arguments; the front end
-/// hands them over through [`BimApp::os_events`].
+/// hands them over through [`TracerApp::os_events`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum OsEvent {
     Open(PathBuf),
@@ -460,7 +460,7 @@ type Tools<'a> = &'a [(Icon, &'a str, &'a str, Tool)];
 /// The Modify panel's small buttons: icon, label, tooltip, the tool (none for Delete), enabled.
 type Buttons<'a> = &'a [(Icon, &'a str, &'a str, Option<Tool>, bool)];
 
-/// The desktop's own two-letter shortcuts, which [`BimApp::shortcut`] takes before the commands'
+/// The desktop's own two-letter shortcuts, which [`TracerApp::shortcut`] takes before the commands'
 /// aliases, and what Keyboard Shortcuts (KS) calls them.
 const SHORTCUTS: [(&str, &str); 70] = [
     ("3D", "3D View"),
@@ -515,7 +515,7 @@ const SHORTCUTS: [(&str, &str); 70] = [
     ("HL", "Hidden Line"),
     ("SD", "Shaded"),
     ("KS", "Keyboard Shortcuts"),
-    // Revit has none for Manage > Location; BIMCraft's window of it.
+    // Revit has none for Manage > Location; Tracer BIM's window of it.
     ("LO", msg!("Location")),
     ("AI", msg!("Assistant")),
     ("CW", msg!("Co-Work")),
@@ -664,9 +664,9 @@ fn import_note(file: &str, reply: &Value) -> String {
 /// Elements' JSON (`element_json`) by id, and the model it was found in.
 type KeptJson = (Weak<Model>, HashMap<Id, Arc<Value>>);
 
-pub struct BimApp {
+pub struct TracerApp {
     pub session: Session,
-    /// A scenario being run on the window (`bimcraft --bench`): it drives the window and times its frames.
+    /// A scenario being run on the window (`tracer --bench`): it drives the window and times its frames.
     pub bench: Option<bench::Bench>,
     /// The window's own pacing of its frames where the system's vsync doesn't (Windows), on a software adapter, or to the user's
     /// limit (`pacing.rs`). None in the tests, which have no window.
@@ -763,7 +763,7 @@ pub struct BimApp {
     ribbon_bottom: Pos2,
     /// The Compact layout (File > Settings): the bars and palettes flush to the edges, not floating cards.
     compact: bool,
-    /// Which interface the window wears (File > Settings): BIMCraft's own, or Rev.
+    /// Which interface the window wears (File > Settings): Tracer BIM's own, or Rev.
     profile: style::Profile,
     /// A preset's colours when dark, and the user's accent (Settings > User Interface > Theme).
     scheme: style::Scheme,
@@ -773,9 +773,9 @@ pub struct BimApp {
     canvas_colour: Option<[u8; 3]>,
     text_colour: Option<[u8; 3]>,
     /// The category the Properties palette's filter narrows a selection of several to, and the selection it was picked for: a new
-    /// selection drops it (`BimApp::palette_ids`).
+    /// selection drops it (`TracerApp::palette_ids`).
     palette_filter: Option<(&'static str, Vec<Id>)>,
-    /// What `element_json` says of the elements the palette has shown, of the model it was found in (`BimApp::elements_json`):
+    /// What `element_json` says of the elements the palette has shown, of the model it was found in (`TracerApp::elements_json`):
     /// the palette reads it every frame, and a component's room costs its level's room boundaries.
     palette_json: RefCell<Option<KeptJson>>,
     /// File > Settings, while open, at its page; the settings file, when the app was given one, and what it holds; the
@@ -880,7 +880,7 @@ pub struct BimApp {
     /// Which way the Stair tool's spiral winds.
     stair_clockwise: bool,
     /// The Stair tool's location line, the line of the stair the clicks are on, and how far the stair stands from it.
-    stair_line: bimcraft_core::model::StairLine,
+    stair_line: tracer_core::model::StairLine,
     stair_offset: String,
     roof_slope: String,
     /// The scale being typed in the view control bar's Scale menu.
@@ -904,7 +904,7 @@ pub struct BimApp {
     ramp_kinds: Vec<(bool, bool, f64)>,
     ramp_clockwise: bool,
     /// The line the Ramp tool draws along (its left edge, its middle or its right edge), and the unit its slope is typed in.
-    pub(crate) ramp_line: bimcraft_core::model::StairLine,
+    pub(crate) ramp_line: tracer_core::model::StairLine,
     pub(crate) slope_unit: SlopeUnit,
     /// How the Ceiling tool's ceilings are; the Slope Arrow's slope; the Shaft tool's top.
     ceiling_height: String,
@@ -921,7 +921,7 @@ pub struct BimApp {
     /// The selected floor's shape point a drag under Modify Sub Elements holds, where it was.
     shape_grip: Option<P2>,
     /// The selected floor as a grip's drag would leave it, plan or 3D, while it's dragged: its creases drawn over it.
-    pub(crate) shape_preview: Option<bimcraft_core::model::Floor>,
+    pub(crate) shape_preview: Option<tracer_core::model::Floor>,
     /// What Modify Sub Elements has selected of the shaped floor's shape.
     pub(crate) shape_picked: Vec<crate::shape::Sub>,
     /// A shape point's height label clicked into a field: the point, and what's typed.
@@ -983,15 +983,15 @@ pub struct BimApp {
     /// Go To View, while Edit Profile begun in a plan asks for a view that looks at the wall.
     go_to_view: Option<profile::GoToView>,
     /// The one part of the selected curtain wall Tab has gone to: what Properties and Delete then act on.
-    curtain_part: Option<(Id, bimcraft_core::curtain::Address)>,
+    curtain_part: Option<(Id, tracer_core::curtain::Address)>,
     /// With a mullion's whole grid picked, the other places on it.
-    curtain_more: Vec<bimcraft_core::curtain::Address>,
+    curtain_more: Vec<tracer_core::curtain::Address>,
     /// Where the Curtain Grid tool would place a line: the wall, how far, and the way.
-    curtain_hover: Option<(Id, f64, bimcraft_core::curtain::GridWay)>,
+    curtain_hover: Option<(Id, f64, tracer_core::curtain::GridWay)>,
     /// The part of the selected curtain wall a Tab would go to next, under the cursor.
-    curtain_aim: Option<(Id, bimcraft_core::curtain::Address)>,
+    curtain_aim: Option<(Id, tracer_core::curtain::Address)>,
     /// The stretch of a grid line Add/Remove Segments would take off or put back.
-    curtain_segment_hover: Option<(Id, bimcraft_core::curtain::Address)>,
+    curtain_segment_hover: Option<(Id, tracer_core::curtain::Address)>,
     /// The layout of the curtain wall a frame works with, kept while the model is the same.
     curtain_laid: curtain::Laid,
     /// The model the malformed curtain walls were last looked for in, those it had, and those being asked about.
@@ -1010,7 +1010,7 @@ pub struct BimApp {
     model_group_type: String,
     group_flexible: bool,
     /// Create Group's question for a selection that can't make one group: what each kind would take of it.
-    group_split: Option<bimcraft_core::groups::Split>,
+    group_split: Option<tracer_core::groups::Split>,
     /// Edit Group's Add or Remove, picking.
     group_pick: Option<groups::GroupPick>,
     /// A command refused because it would change a group from inside, while the window asks what to do with it.
@@ -1030,7 +1030,7 @@ pub struct BimApp {
     shadow: Option<footer::Shadow>,
     /// Linked 3D View, while it's on: where the 3D view was before it floated beside the plan.
     linked_3d: Option<section_box::Was>,
-    /// The project, and what the views draw of it with its links built in: see [`BimApp::view_model`].
+    /// The project, and what the views draw of it with its links built in: see [`TracerApp::view_model`].
     seen: Option<(Arc<Model>, Arc<Model>)>,
     /// Link Model was asked for: its file dialog opens on the next frame, so a shortcut typed alone never waits on one.
     link_dialog: bool,
@@ -1127,7 +1127,7 @@ pub struct BimApp {
     /// File > New, Open, Close or quitting, its family documents closed: the project's question next.
     after_documents: Option<Pending>,
     /// File > New > Family…'s dialog, while it is open: the category picked.
-    pub(crate) new_family_dialog: Option<bimcraft_core::family::Category>,
+    pub(crate) new_family_dialog: Option<tracer_core::family::Category>,
     /// The family document was opened from the start page with no project behind it: closed, the start page comes back.
     pub(crate) family_from_home: bool,
     /// A family being loaded into the project, waiting on "Family Already Exists" (`editor::exists`).
@@ -1135,10 +1135,10 @@ pub struct BimApp {
     /// What the last family load decided: how the project's family was overwritten, and its shared nested families.
     pub(crate) family_decided: Option<editor::exists::Decided>,
     favorites_path: Option<std::path::PathBuf>,
-    /// The files File > Open Recent lists, and where they are kept (see [`BimApp::keep_recent_in`]; none until the app is told).
+    /// The files File > Open Recent lists, and where they are kept (see [`TracerApp::keep_recent_in`]; none until the app is told).
     recent: recent::Recent,
     recent_path: Option<std::path::PathBuf>,
-    /// The templates New lists, and where they are kept (see [`BimApp::keep_templates_in`]; none until the app is told).
+    /// The templates New lists, and where they are kept (see [`TracerApp::keep_templates_in`]; none until the app is told).
     templates: project_templates::Templates,
     templates_path: Option<std::path::PathBuf>,
     /// The New Project popup is up (`project_templates.rs`).
@@ -1193,8 +1193,8 @@ pub struct BimApp {
     /// The stair whose findings against the building code are shown in a window.
     code_findings: Option<Id>,
     /// The plugins of the user's folder, the tabs they put on the ribbon, and the Plugins window while it is open.
-    pub(crate) plugins: bimcraft_plugin::Plugins,
-    pub(crate) plugin_tabs: Vec<bimcraft_plugin::RibbonTab>,
+    pub(crate) plugins: tracer_plugin::Plugins,
+    pub(crate) plugin_tabs: Vec<tracer_plugin::RibbonTab>,
     pub(crate) plugins_dialog: bool,
     /// A report a plugin's function asked the window to show, while it is open.
     pub(crate) plugin_report: Option<plugins::PluginReport>,
@@ -1210,12 +1210,12 @@ pub struct BimApp {
     /// The command whose form is open in a dialog.
     pub(crate) plugin_form_open: Option<String>,
     /// The folder being read on a thread of its own, so the first frame isn't kept waiting by it.
-    plugins_job: Option<std::sync::mpsc::Receiver<bimcraft_plugin::Plugins>>,
+    plugins_job: Option<std::sync::mpsc::Receiver<tracer_plugin::Plugins>>,
     /// Manage > Coordinates, while it is open.
     coordinates_dialog: Option<coordinates::CoordinatesDialog>,
     /// How the Survey Point goes when it's dragged, moved or typed in Properties: clipped (the point alone, the world staying)
     /// or unclipped (the shared coordinates with it), as Revit's clip says.
-    pub(crate) survey_moves: bimcraft_core::coordinates::Move,
+    pub(crate) survey_moves: tracer_core::coordinates::Move,
     options_dialog: Option<phasing::OptionsDialog>,
     purge_dialog: Option<purge::PurgeDialog>,
     pub(crate) manage_links: Option<manage_links::ManageLinks>,
@@ -1232,7 +1232,7 @@ pub struct BimApp {
     selection_filter: Option<filter::SelectionFilter>,
     /// What was last put on the clipboard.
     pub copied: Option<String>,
-    /// What Copy to Clipboard last kept, for a paste the system clipboard has nothing of BIMCraft's for.
+    /// What Copy to Clipboard last kept, for a paste the system clipboard has nothing of Tracer BIM's for.
     pub(crate) clip_text: Option<Arc<str>>,
     /// The clipboard Paste from Clipboard or Aligned to Picked Level places, while its tool is on.
     pub(crate) pasting: Option<clipboard::Pasting>,
@@ -1266,7 +1266,7 @@ pub struct BimApp {
     pub(crate) adaptive_grip: Option<(Id, u32)>,
     /// The Component tool's Placement Plane for a work plane-based family: a reference plane of the project, by GUID; none,
     /// the view's level.
-    placement_plane: Option<bimcraft_core::ids::Guid>,
+    placement_plane: Option<tracer_core::ids::Guid>,
     /// The Component tool's Place on Face for a work plane-based family: a click places it on the face under it (in plan a
     /// floor's or a roof's top, in a ceiling plan a ceiling's underside, in the 3D view any face that hosts).
     pub(crate) place_on_face: bool,
@@ -1288,12 +1288,12 @@ pub struct BimApp {
     title: String,
     styled: bool,
     /// The updater, which the desktop app attaches: a window starts without one, and so never phones home.
-    pub updates: Option<bimcraft_update::Updater>,
+    pub updates: Option<tracer_update::Updater>,
     /// The Assistant palette's: the user's provider, model and key, and the chat, which the desktop app gives a network (`assistant::State::attach`): a window starts without one.
     pub assistant: assistant::State,
     /// The 3D mouse's reader, which the desktop app attaches: a window starts without one, so a test never opens a device.
     pub space_mouse: Option<spacemouse::SpaceMouse>,
-    /// The reader of Revit files, which the desktop app attaches (`bimcraft-rvt` is Apache-2.0 only, so this crate never depends on
+    /// The reader of Revit files, which the desktop app attaches (`tracer-rvt` is Apache-2.0 only, so this crate never depends on
     /// it): a window starts without one, so it offers no `.rvt` and a test never reads a real one.
     pub revit: Option<revit::Importer>,
     /// The control port, when the window was started with one or Settings opened it: agents work on this project through it.
@@ -1341,7 +1341,7 @@ pub struct BimApp {
     export_job: Option<export::worker::Running>,
     /// The format the last export was to, and each format's settings, for the next export while the window is open.
     export_format: Option<String>,
-    export_last: std::collections::BTreeMap<String, bimcraft_core::export::Options>,
+    export_last: std::collections::BTreeMap<String, tracer_core::export::Options>,
     /// What prints: the system's spooler, or in a test one that only remembers.
     spooler: std::sync::Arc<dyn export::print::Spooler>,
 }
@@ -1397,8 +1397,8 @@ impl SlopeUnit {
         };
         match self {
             SlopeUnit::Percent => trim(percent, 2),
-            SlopeUnit::Degrees => trim(bimcraft_core::ramps::degrees(percent), 2),
-            SlopeUnit::Grade => format!("1:{}", trim(bimcraft_core::ramps::grade(percent), 2)),
+            SlopeUnit::Degrees => trim(tracer_core::ramps::degrees(percent), 2),
+            SlopeUnit::Grade => format!("1:{}", trim(tracer_core::ramps::grade(percent), 2)),
         }
     }
 
@@ -1862,11 +1862,11 @@ fn rail_button(ui: &mut Ui, icon: Icon, label: &str, open: bool) -> Response {
 /// The ribbon's name for the Wall tool drawing a curtain wall type.
 const CURTAIN_TOOL: &str = msg!("Curtain Wall");
 
-impl BimApp {
-    pub fn new(session: Session) -> BimApp {
+impl TracerApp {
+    pub fn new(session: Session) -> TracerApp {
         let first = Sheet::Plan(session.model.levels().first().map_or(0, |(id, _)| *id));
         let units = session.model.units;
-        let app = BimApp {
+        let app = TracerApp {
             saved: Arc::clone(&session.model),
             project: session.model.uid,
             autosave: autosave::State::default(),
@@ -1972,7 +1972,7 @@ impl BimApp {
             stair_kinds: Vec::new(),
             stair_clockwise: false,
             stair_top: None,
-            stair_height: units.length(bimcraft_core::model::DEFAULT_HEIGHT),
+            stair_height: units.length(tracer_core::model::DEFAULT_HEIGHT),
             stair_multistorey: false,
             stair_lock_going: true,
             stair_from_top: false,
@@ -1992,7 +1992,7 @@ impl BimApp {
             railings: true,
             ramp_top: Some(None),
             ramp_height: units.length(600.0),
-            ramp_width: units.length(bimcraft_core::codes::library_rules::<bimcraft_core::codes::checks::RampRules>().width),
+            ramp_width: units.length(tracer_core::codes::library_rules::<tracer_core::codes::checks::RampRules>().width),
             ramp_slope: "8.33".into(),
             ramp_shape: RampShape::Straight,
             ramp_landing: false,
@@ -2165,7 +2165,7 @@ impl BimApp {
             standards_dialog: None,
             codes_dialog: None,
             code_findings: None,
-            plugins: bimcraft_plugin::Plugins::empty(),
+            plugins: tracer_plugin::Plugins::empty(),
             plugin_tabs: Vec::new(),
             plugins_dialog: false,
             plugin_report: None,
@@ -2175,7 +2175,7 @@ impl BimApp {
             plugin_form_open: None,
             plugins_job: None,
             coordinates_dialog: None,
-            survey_moves: bimcraft_core::coordinates::Move::Point,
+            survey_moves: tracer_core::coordinates::Move::Point,
             options_dialog: None,
             purge_dialog: None,
             manage_links: None,
@@ -2291,7 +2291,7 @@ impl BimApp {
                 Some(v)
             }
             // A group conflict is asked about in its own dialog (`group_conflict_window`), not said again in the corner.
-            Err(e) if self.group_conflict.is_some() && bimcraft_core::groups::is_conflict(&e) => None,
+            Err(e) if self.group_conflict.is_some() && tracer_core::groups::is_conflict(&e) => None,
             Err(e) => {
                 self.status = Status { text: e, error: true };
                 None
@@ -2509,7 +2509,7 @@ impl BimApp {
     pub(crate) fn window_title(&self, view: &str) -> String {
         let file = self.project_file_stem().map(|f| format!("{f} · ")).unwrap_or_default();
         let star = if self.dirty() { "*" } else { "" };
-        format!("{file}{}{star} · {view} · {}BIMCraft", self.session.model.name, self.cowork_title())
+        format!("{file}{}{star} · {view} · {}Tracer BIM", self.session.model.name, self.cowork_title())
     }
 
     /// What the window's own title bar says: the file, the project and the view, or the project and the view when the file's name
@@ -2576,7 +2576,7 @@ impl BimApp {
         self.watch_window(&ctx);
         let view = self.view_title(self.sheet);
         let title = match self.family_title() {
-            Some(family) => format!("{family} · BIMCraft"),
+            Some(family) => format!("{family} · Tracer BIM"),
             None => self.window_title(&view),
         };
         if title != self.title {
@@ -2636,7 +2636,7 @@ impl BimApp {
                 titlebar::caption_buttons(ui, bar);
             }
         });
-        // The ribbon is Rev's: BIMCraft's tools are a palette (`Palette::Tools`), which Rev never shows. A family document (an
+        // The ribbon is Rev's: Tracer BIM's tools are a palette (`Palette::Tools`), which Rev never shows. A family document (an
         // adaptive family open) has a ribbon, palettes and a view of its own, as Revit's family editor, in either profile.
         let family = self.family_doc();
         if style::rev() || family {
@@ -2741,7 +2741,7 @@ impl BimApp {
             ui.painter().text(
                 bar.left_center() + vec2(14.0, 0.0),
                 Align2::LEFT_CENTER,
-                "BIMCraft",
+                "Tracer BIM",
                 FontId::proportional(12.5),
                 pal().app_bar_muted,
             );
@@ -2833,17 +2833,17 @@ impl BimApp {
         }
         let m = &self.session.model;
         // What's selected is the model's elements, and Site's points (by their library ids).
-        self.selection.retain(|id| m.elements.contains_key(id) || bimcraft_core::coordinates::Point::of(m, *id).is_some());
+        self.selection.retain(|id| m.elements.contains_key(id) || tracer_core::coordinates::Point::of(m, *id).is_some());
         let selected = self.selection.as_slice();
         self.curtain_part = self.curtain_part.filter(|(id, at)| selected == [*id] && self.curtain_laid.of(m, *id).has(*at));
         if self.curtain_part.is_none() {
             self.curtain_more.clear();
         }
-        if matches!(self.tool, Tool::CurtainGrid { wall, .. } | Tool::CurtainSegment { wall } if !m.wall(wall).is_some_and(|w| bimcraft_core::curtain::pattern(m, w).is_some()))
+        if matches!(self.tool, Tool::CurtainGrid { wall, .. } | Tool::CurtainSegment { wall } if !m.wall(wall).is_some_and(|w| tracer_core::curtain::pattern(m, w).is_some()))
         {
             self.tool = Tool::Modify;
         }
-        self.active_option = self.active_option.take().filter(|o| bimcraft_core::phasing::option_exists(m, o));
+        self.active_option = self.active_option.take().filter(|o| tracer_core::phasing::option_exists(m, o));
         let docs: Vec<editor::tabs::DocId> = self.families.iter().map(|d| d.id).collect();
         let exists = |s: &Sheet| match s {
             Sheet::Family(id, _) => docs.contains(id),
@@ -3411,7 +3411,7 @@ impl BimApp {
     }
 
     /// Revit's two-key shortcuts, kept for the family document and for tests. The window's own
-    /// input path reads physical keys in [`BimApp::keys`].
+    /// input path reads physical keys in [`TracerApp::keys`].
     #[cfg(test)]
     fn shortcut(&mut self) -> bool {
         let Some(action) = self.shortcuts.action_for_text(&self.typed) else { return false };
@@ -3472,9 +3472,7 @@ impl BimApp {
             Some(Element::RefPlane(_)) => Tool::ReferencePlane(None),
             Some(Element::Dimension(d)) => match d.kind {
                 DimKind::Aligned => Tool::Dimension(DimMode::Aligned, Vec::new()),
-                DimKind::Linear if d.orient == Some(bimcraft_core::model::Orient::Vertical) => {
-                    Tool::Dimension(DimMode::Vertical, Vec::new())
-                }
+                DimKind::Linear if d.orient == Some(tracer_core::model::Orient::Vertical) => Tool::Dimension(DimMode::Vertical, Vec::new()),
                 DimKind::Linear => Tool::Dimension(DimMode::Horizontal, Vec::new()),
                 DimKind::Angular => Tool::Angular(Vec::new()),
                 k @ (DimKind::Radial | DimKind::Diameter | DimKind::ArcLength) => Tool::Round(k, Vec::new()),
@@ -3512,7 +3510,7 @@ impl BimApp {
             .selection
             .iter()
             .filter_map(|id| self.session.model.elements.get(*id))
-            .any(|e| bimcraft_core::selection::instance_type(e).is_some())
+            .any(|e| tracer_core::selection::instance_type(e).is_some())
         {
             self.status = Status { text: t("select an element that has a type first").into(), error: true };
             return;
@@ -3585,7 +3583,7 @@ impl BimApp {
             }
             // The whole model, but for what the 3D view open hides.
             Sheet::View3D => {
-                let look = bimcraft_core::graphics::Look::of_3d_view(&m, self.active_3d());
+                let look = tracer_core::graphics::Look::of_3d_view(&m, self.active_3d());
                 m.elements.keys().copied().filter(|id| look.shows(*id)).collect()
             }
             Sheet::Paper(_) | Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => BTreeSet::new(),
@@ -3951,7 +3949,7 @@ impl BimApp {
     /// Code Check (CK) of stair `id`: the rules it breaks in a window, or that it meets them all.
     fn code_check(&mut self, id: Id) {
         let m = &self.session.model;
-        let outside = matches!(m.elements.get(id), Some(Element::Stair(st)) if !bimcraft_core::codes::stair_findings(m, st).is_empty());
+        let outside = matches!(m.elements.get(id), Some(Element::Stair(st)) if !tracer_core::codes::stair_findings(m, st).is_empty());
         if outside {
             self.code_findings = Some(id);
         } else {
@@ -4319,7 +4317,7 @@ impl BimApp {
             Sheet::Paper(_) => self.tool == Tool::Text,
             _ => false,
         };
-        // (A sketch is held in its plan: it takes the window back, with its tool, [`BimApp::track_sketch`].)
+        // (A sketch is held in its plan: it takes the window back, with its tool, [`TracerApp::track_sketch`].)
         if !works && self.tool != Tool::Level && self.sketch_plan().is_none() {
             self.tool = Tool::Modify;
         }
@@ -4424,7 +4422,7 @@ impl BimApp {
 
     // ---------- files ----------
 
-    /// Save the project (`.bimc`, or any other name) or export by extension: `.ifc`, the 3D scene as `.glb`, or the
+    /// Save the project (`.tracer`, or any other name) or export by extension: `.ifc`, the 3D scene as `.glb`, or the
     /// view on screen as `.png` (a plan or the 3D view) or `.svg` (a plan). Whether it worked; the
     /// warning box says why not.
     pub fn save_to(&mut self, path: &Path) -> bool {
@@ -4483,7 +4481,7 @@ impl BimApp {
 
     fn save_as(&mut self, ctx: &Context, then: Option<Pending>) {
         let later = ctx.clone();
-        self.ask_path(ctx, msg!("BIMCraft project"), &files::SAVED, move |app, p| {
+        self.ask_path(ctx, msg!("Tracer BIM project"), &files::SAVED, move |app, p| {
             // A template saved leaves the project unsaved, so what waited on the save waits on.
             if app.save_to(&p)
                 && !app.dirty()
@@ -4496,7 +4494,7 @@ impl BimApp {
 
     /// Asks, in the system's file dialog, where to save, and calls `then` with the path in a later frame: the first of `exts` is
     /// what it offers and what a path with none of them gets.
-    pub(crate) fn ask_path(&mut self, ctx: &Context, what: &str, exts: &[&str], then: impl FnOnce(&mut BimApp, PathBuf) + 'static) {
+    pub(crate) fn ask_path(&mut self, ctx: &Context, what: &str, exts: &[&str], then: impl FnOnce(&mut TracerApp, PathBuf) + 'static) {
         let name = files::file_name(&self.session.model.name, exts.first().copied().unwrap_or_default());
         let exts: Vec<String> = exts.iter().map(|e| e.to_string()).collect();
         let dialog = rfd::AsyncFileDialog::new().add_filter(t(what), &exts).set_file_name(name);
@@ -4571,17 +4569,17 @@ impl BimApp {
             self.status = Status { text: import_note(&name, reply), error: false };
         } else if let Some(left_out) = reply["left_out"].as_array() {
             let count = reply["left_out_count"].as_u64().map_or(left_out.len(), |n| n as usize);
-            // A newer BIMCraft's fields: what this one doesn't know, it can't keep.
+            // A newer Tracer BIM's fields: what this one doesn't know, it can't keep.
             let text =
                 tf("{} opened without {} fields this version doesn't know; saving it leaves them out.", &[&name, &count.to_string()]);
             self.status = Status { text, error: false };
         }
     }
 
-    /// The sample house, the model `bimcraft --sample` builds, as a project with no file: Save asks where to put it. Built
+    /// The sample house, the model `tracer --sample` builds, as a project with no file: Save asks where to put it. Built
     /// all or nothing (a line that fails leaves the project as it was), and its steps are not undo steps, as with `--sample`.
     fn open_sample(&mut self) {
-        match self.session.script_atomic(bimcraft_core::sample::SAMPLE) {
+        match self.session.script_atomic(tracer_core::sample::SAMPLE) {
             Ok(_) => {
                 let model = (*self.session.model).clone();
                 self.session.reset(model, None);
@@ -4596,7 +4594,7 @@ impl BimApp {
     /// Start over on the model the session holds now (after New and Open), keeping how the
     /// window is set up.
     fn reopened(&mut self) {
-        let mut fresh = BimApp::new(std::mem::take(&mut self.session));
+        let mut fresh = TracerApp::new(std::mem::take(&mut self.session));
         fresh.status = std::mem::take(&mut self.status);
         fresh.os_events = self.os_events.take();
         (fresh.own_title_bar, fresh.system_title_bar) = (self.own_title_bar, self.system_title_bar);
@@ -4721,7 +4719,7 @@ impl BimApp {
             }
             Pending::Open => {
                 let revit = self.revit.is_some();
-                let name = t(if revit { msg!("BIMCraft project, IFC or Revit") } else { "BIMCraft project or IFC" });
+                let name = t(if revit { msg!("Tracer BIM project, IFC or Revit") } else { "Tracer BIM project or IFC" });
                 let dialog = rfd::AsyncFileDialog::new().add_filter(name, &revit::open_extensions(revit));
                 self.ask_file(ctx, dialog, false, |app, path| {
                     app.open_path(&path);
@@ -4798,7 +4796,7 @@ impl BimApp {
                 // Close beside the gear, and the Find field narrower for it: the title's room stays as it was.
                 ui.add_space(-6.0);
                 self.agents_toggle(ui);
-                // Find and the project's scale, in both profiles: BIMCraft's Find a field's width, Rev's an icon among the others.
+                // Find and the project's scale, in both profiles: Tracer BIM's Find a field's width, Rev's an icon among the others.
                 ui.separator();
                 let find = if style::rev() { icon_button(ui, Icon::Search, "Find") } else { find::button(ui) };
                 if find.clicked() {
@@ -4927,7 +4925,7 @@ impl BimApp {
                                 }
                                 self.ribbon_tab(&r, tab);
                             }
-                            // The plugins' tabs come after BIMCraft's, each as its manifest declared it.
+                            // The plugins' tabs come after Tracer BIM's, each as its manifest declared it.
                             for (i, label) in plugin_tabs.iter().enumerate() {
                                 let tab = Tab::Plugin(i);
                                 let r = tab_button(ui, label, self.tab == tab, false);
@@ -5068,7 +5066,7 @@ impl BimApp {
         keys
     }
 
-    /// BIMCraft's Tools palette, in place of the ribbon: a rail of the ribbon's tabs down its left, and beside it, as rows under their
+    /// Tracer BIM's Tools palette, in place of the ribbon: a rail of the ribbon's tabs down its left, and beside it, as rows under their
     /// panels' names, the Select panel, the tool in hand's or the selection's (the contextual tab's, named for it) and the open tab's.
     pub(crate) fn tool_column(&mut self, ui: &mut Ui) {
         let open = if self.tab == Tab::Context { self.back } else { self.tab };
@@ -5088,7 +5086,7 @@ impl BimApp {
                         self.tab = tab;
                     }
                 }
-                // The plugins' tabs come after BIMCraft's, scrolling with them.
+                // The plugins' tabs come after Tracer BIM's, scrolling with them.
                 let plugin_tabs: Vec<String> = self.plugin_tabs.iter().map(|p| self.plugin_tab_name(p)).collect();
                 for (i, label) in plugin_tabs.iter().enumerate() {
                     if rail_button(ui, Icon::Code, label, Tab::Plugin(i) == open).clicked() {
@@ -5168,7 +5166,7 @@ impl BimApp {
                 self.new_project();
             }
             if item(ui, msg!("Family…"), None) {
-                self.new_family_dialog = Some(bimcraft_core::family::Category::Generic);
+                self.new_family_dialog = Some(tracer_core::family::Category::Generic);
             }
         });
         SubMenuButton::new(t("Open")).ui(ui, |ui| {
@@ -5833,7 +5831,7 @@ impl BimApp {
     fn insert_tab(&mut self, ui: &mut Ui) {
         panel(ui, msg!("Link"), |ui| {
             let tip = msg!(
-                "Link Model (LK): another project, a BIMCraft file or an IFC, shown in this one as a reference that can't be edited: halftone in the plans, the sections and the 3D view, and snapped to"
+                "Link Model (LK): another project, a Tracer BIM file or an IFC, shown in this one as a reference that can't be edited: halftone in the plans, the sections and the 3D view, and snapped to"
             );
             if big_button(ui, Icon::Link, "Link Model", false, tip).clicked() {
                 self.link_dialog = true;
@@ -5900,8 +5898,9 @@ impl BimApp {
     /// Collaborate: Co-Work, others working on this project live.
     fn collaborate_tab(&mut self, ui: &mut Ui) {
         panel(ui, msg!("Work Together"), |ui| {
-            let tip =
-                msg!("Co-Work (CW): host this project for others on BIMCraft, or join someone's session, and see each other's edits live");
+            let tip = msg!(
+                "Co-Work (CW): host this project for others on Tracer BIM, or join someone's session, and see each other's edits live"
+            );
             if big_button(ui, Icon::Cowork, "Co-Work", self.cowork_dialog.is_some(), tip).clicked() {
                 self.open_cowork();
             }
@@ -5979,7 +5978,7 @@ impl BimApp {
                     self.open_halftone();
                 }
                 let tip = msg!(
-                    "Asset Manager: the project's materials, fill types and patterns, line patterns and styles and pictures, where each is used, and their import and export as a .bima file"
+                    "Asset Manager: the project's materials, fill types and patterns, line patterns and styles and pictures, where each is used, and their import and export as a .tracera file"
                 );
                 if list_row(ui, Icon::Materials, "Asset Manager", false, tip).clicked() {
                     self.open_asset_manager();
@@ -6485,7 +6484,7 @@ impl BimApp {
                 {
                     let m = &self.session.model;
                     let base = m.elevation(st.level);
-                    let above: Vec<(String, bimcraft_core::model::Guid)> = (m.levels().into_iter())
+                    let above: Vec<(String, tracer_core::model::Guid)> = (m.levels().into_iter())
                         .filter(|(_, l)| l.elevation > base + 1e-6)
                         .filter_map(|(lid, l)| Some((l.name.clone(), m.elements.guid(lid)?)))
                         .collect();
@@ -6810,7 +6809,7 @@ impl BimApp {
                     self.elevation_base(ui);
                 }
                 Tool::Stair(_) => {
-                    use bimcraft_core::model::StairLine;
+                    use tracer_core::model::StairLine;
                     if let Some(level) = self.plan_level() {
                         height_options(ui, &self.session.model, level, &mut self.stair_top, &mut self.stair_height, "stair-top");
                         // Up past the level above, it can stand on each level on the way.
@@ -6849,7 +6848,7 @@ impl BimApp {
                     // The riser and the tread: as typed, to match a drawing exactly; empty, as the rules say.
                     let m = &self.session.model;
                     let kind = self.types.get("stair").cloned().or_else(|| m.default_type("stair").map(String::from)).unwrap_or_default();
-                    let rules = bimcraft_core::codes::limits_of(m, &kind).rules;
+                    let rules = tracer_core::codes::limits_of(m, &kind).rules;
                     let l = ui.label(t("Riser:"));
                     ui.add(TextEdit::singleline(&mut self.stair_riser).desired_width(56.0).hint_text(m.length(rules.riser)))
                         .labelled_by(l.id)
@@ -6897,7 +6896,7 @@ impl BimApp {
                     }
                     if self.ramp_shape != RampShape::Circular {
                         let l = ui.label(t("Location Line:"));
-                        use bimcraft_core::model::StairLine;
+                        use tracer_core::model::StairLine;
                         let lines = [(StairLine::Left, "Run: Left"), (StairLine::Centre, "Run: Center"), (StairLine::Right, "Run: Right")];
                         let now = lines.iter().find(|(x, _)| *x == self.ramp_line).map_or("", |(_, n)| n);
                         egui::ComboBox::from_id_salt("ramp-line")
@@ -7020,12 +7019,12 @@ impl BimApp {
     }
 
     /// The reference planes of the project a work plane-based family may be placed on, by name (unnamed ones by id).
-    fn placement_planes(&self) -> Vec<(bimcraft_core::ids::Guid, String)> {
+    fn placement_planes(&self) -> Vec<(tracer_core::ids::Guid, String)> {
         let m = &self.session.model;
         m.rare("refplane")
             .into_iter()
             .filter_map(|id| match m.elements.get(id) {
-                Some(bimcraft_core::model::Element::RefPlane(p)) => {
+                Some(tracer_core::model::Element::RefPlane(p)) => {
                     let name = if p.name.is_empty() { id.to_string() } else { p.name.clone() };
                     Some((m.guid(id), format!("{} : {name}", t("Reference Plane"))))
                 }
@@ -7094,7 +7093,7 @@ impl BimApp {
             && let Some(g) = self.placement_plane.filter(|g| self.placement_planes().iter().any(|(p, _)| p == g))
         {
             // On the plane: a plan point taken straight onto it; an upright plane's, along its normal from the view's height.
-            let upright = matches!(self.session.model.elements.get(g), Some(bimcraft_core::model::Element::RefPlane(p)) if p.upright());
+            let upright = matches!(self.session.model.elements.get(g), Some(tracer_core::model::Element::RefPlane(p)) if p.upright());
             if upright && let Some([x, y]) = params["at"].as_array().map(|a| [a[0].clone(), a[1].clone()]) {
                 params["at"] = json!([x, y, z]);
             }
@@ -7107,7 +7106,7 @@ impl BimApp {
     }
 
     /// Place on Face in the 3D view: the component on face `face` of element `id`, at point `at` there.
-    pub(crate) fn place_component_on_face(&mut self, id: Id, face: bimcraft_core::model::FaceRole, at: [f64; 3]) {
+    pub(crate) fn place_component_on_face(&mut self, id: Id, face: tracer_core::model::FaceRole, at: [f64; 3]) {
         let Some((family, ty)) = self.placing() else { return };
         let params = json!({"family": family, "type": ty, "at": at.map(|v| (v * 1e3).round() / 1e3 + 0.0),
                             "angle": self.component_angle, "host": {"face": {"element": id, "face": face.name()}}});
@@ -7339,7 +7338,7 @@ impl BimApp {
             Tool::Grid(Some(_)) => msg!("Click to enter the grid's end point."),
             Tool::ReferencePlane(None) => msg!("Click to enter the reference plane's start point."),
             Tool::ReferencePlane(Some(_)) => msg!("Click to enter the reference plane's end point."),
-            Tool::CurtainGrid { way: bimcraft_core::curtain::GridWay::Vertical, .. } => {
+            Tool::CurtainGrid { way: tracer_core::curtain::GridWay::Vertical, .. } => {
                 msg!("Click on the curtain wall to place a vertical grid. Esc ends.")
             }
             Tool::CurtainGrid { .. } => {
@@ -7626,7 +7625,7 @@ impl BimApp {
     /// the first there is. A fixture tool's are of its kinds only.
     pub(crate) fn placing(&self) -> Option<(String, String)> {
         let m = &self.session.model;
-        let fits = |f: &bimcraft_core::family::Family| match self.tool {
+        let fits = |f: &tracer_core::family::Family| match self.tool {
             Tool::Fixture(key) => mep::kinds(key).contains(&f.category),
             _ => true,
         };
@@ -7720,7 +7719,7 @@ impl BimApp {
 
     /// The schedule on screen: the project's, by id, and as it is (one every project has may be
     /// none of the project's yet).
-    pub(crate) fn shown_schedule(&self) -> Option<(Option<Id>, bimcraft_core::model::Schedule)> {
+    pub(crate) fn shown_schedule(&self) -> Option<(Option<Id>, tracer_core::model::Schedule)> {
         let m = &self.session.model;
         match self.sheet {
             Sheet::Schedule(cat) => Some(schedule::standard(m, cat)),
@@ -7955,7 +7954,7 @@ impl BimApp {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Cut a window's `events` for one frame after the first button press or release, and hold the
     /// rest, in order, for the frames after (true while any is held). egui takes where a click was,
     /// and what lay under it, from the pointer's last position in the frame, and counts two clicks in
@@ -7972,7 +7971,7 @@ impl BimApp {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// The window draws on `adapter`, a software adapter (`pacing::software`): its frames are paced by their cost, and the status
     /// bar says so once.
     pub fn software_rendering(&mut self, adapter: &str) {
@@ -8021,7 +8020,7 @@ impl BimApp {
     }
 }
 
-impl eframe::App for BimApp {
+impl eframe::App for TracerApp {
     /// Runs before each pass, and while the window is hidden too: agents and a Co-Work session's guests are answered when the
     /// window is minimised.
     fn logic(&mut self, ctx: &Context, frame: &mut eframe::Frame) {

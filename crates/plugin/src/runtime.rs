@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use wasmi::{Caller, Config, Engine, Error, Extern, Linker, Module, Store, StoreLimits, StoreLimitsBuilder};
 
-use bimcraft_core::engine::{self, Session};
+use tracer_core::engine::{self, Session};
 
 use crate::Log;
 use crate::manifest::ABI;
@@ -45,14 +45,14 @@ const MAX_TRACE: usize = 8;
 const MAX_STEP: usize = 160;
 
 /// The exports a plugin module must have.
-const EXPORTS: [&str; 3] = ["memory", "bimcraft_alloc", "bimcraft_run"];
+const EXPORTS: [&str; 3] = ["memory", "tracer_alloc", "tracer_run"];
 /// The host functions the ABIs provide: ABI 2 adds panels in the answer, not an import.
 const HOST: [&str; 3] = ["execute", "log", "info"];
 
-/// The commands that touch the disk are marked on the [`bimcraft_core::engine::Command`] itself, next to their
+/// The commands that touch the disk are marked on the [`tracer_core::engine::Command`] itself, next to their
 /// parameters, and [`engine::touches_files`] reads the mark and, for a command that only sometimes takes a path,
 /// its parameters. The plugin crate keeps no list of its own, so a command added since cannot slip through.
-fn needs_files(cmd: &bimcraft_core::engine::Command, params: &Value) -> Option<bimcraft_core::engine::Files> {
+fn needs_files(cmd: &tracer_core::engine::Command, params: &Value) -> Option<tracer_core::engine::Files> {
     engine::touches_files(cmd, params)
 }
 
@@ -156,16 +156,16 @@ impl Runtime {
             return Err("the module's `memory` export is not a linear memory".to_string());
         }
         for import in module.imports() {
-            if import.module() != "bimcraft" || !HOST.contains(&import.name()) {
+            if import.module() != "tracer" || !HOST.contains(&import.name()) {
                 return Err(format!(
                     "the module imports `{}` `{}`; host ABI {ABI} has only {}",
                     import.module(),
                     import.name(),
-                    HOST.iter().map(|h| format!("`bimcraft.{h}`")).collect::<Vec<_>>().join(", ")
+                    HOST.iter().map(|h| format!("`tracer.{h}`")).collect::<Vec<_>>().join(", ")
                 ));
             }
             if !matches!(import.ty(), wasmi::ExternType::Func(_)) {
-                return Err(format!("`bimcraft.{}` is imported as something other than a function", import.name()));
+                return Err(format!("`tracer.{}` is imported as something other than a function", import.name()));
             }
         }
         Ok(Runtime { engine, module })
@@ -267,8 +267,8 @@ impl Runtime {
         let (name_ptr, name_len) = write_guest(store, instance, function.as_bytes()).map_err(Failed::halted)?;
         let (params_ptr, params_len) = write_guest(store, instance, input.as_bytes()).map_err(Failed::halted)?;
         let run = instance
-            .get_typed_func::<(i32, i32, i32, i32), i64>(&mut *store, "bimcraft_run")
-            .map_err(|e| Failed::halted(format!("`bimcraft_run` has the wrong signature: {e}")))?;
+            .get_typed_func::<(i32, i32, i32, i32), i64>(&mut *store, "tracer_run")
+            .map_err(|e| Failed::halted(format!("`tracer_run` has the wrong signature: {e}")))?;
         let packed =
             run.call(&mut *store, (name_ptr, name_len, params_ptr, params_len)).map_err(|e| Failed::halted(format!("it failed: {e}")))?;
         let (out_ptr, out_len) = unpack(packed).map_err(Failed::halted)?;
@@ -279,7 +279,7 @@ impl Runtime {
         free_guest(store, instance, out_ptr, out_len);
         let value: Value = serde_json::from_slice(&reply).map_err(|e| Failed::halted(format!("its reply isn't JSON: {e}")))?;
         // A handler's error, as the SDK writes it: the call failed, so the transaction takes everything back.
-        if let Some(e) = value.get("bimcraftError").and_then(Value::as_str) {
+        if let Some(e) = value.get("tracerError").and_then(Value::as_str) {
             return Err(Failed::said(e));
         }
         Ok(value)
@@ -314,9 +314,9 @@ impl Drop for SessionGuard<'_> {
 }
 
 fn install(linker: &mut Linker<HostState>) -> Result<(), String> {
-    linker.func_wrap("bimcraft", "execute", host_execute).map_err(|e| format!("bimcraft.execute: {e}"))?;
-    linker.func_wrap("bimcraft", "log", host_log).map_err(|e| format!("bimcraft.log: {e}"))?;
-    linker.func_wrap("bimcraft", "info", host_info).map_err(|e| format!("bimcraft.info: {e}"))?;
+    linker.func_wrap("tracer", "execute", host_execute).map_err(|e| format!("tracer.execute: {e}"))?;
+    linker.func_wrap("tracer", "log", host_log).map_err(|e| format!("tracer.log: {e}"))?;
+    linker.func_wrap("tracer", "info", host_info).map_err(|e| format!("tracer.info: {e}"))?;
     Ok(())
 }
 
@@ -330,7 +330,7 @@ fn host_execute(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result
     allocate_reply(&mut caller, &text)
 }
 
-/// The request a plugin makes of `bimcraft.execute`: `{"command": "...", "params": {...}}`.
+/// The request a plugin makes of `tracer.execute`: `{"command": "...", "params": {...}}`.
 fn request(caller: &mut Caller<'_, HostState>, text: &str) -> Result<Value, String> {
     let request: Value = serde_json::from_str(text).map_err(|e| format!("`execute` takes JSON: {e}"))?;
     let command = request.get("command").and_then(Value::as_str).ok_or("`execute` needs `command`, a string")?.to_string();
@@ -352,7 +352,7 @@ fn request(caller: &mut Caller<'_, HostState>, text: &str) -> Result<Value, Stri
     }
     let Some(cmd) = engine::find(&command) else {
         let why = match state.session.as_ref().and_then(|s| s.external_command(&command)) {
-            Some(_) => format!("a plugin may call BIMCraft's commands, not another plugin's (`{command}`)"),
+            Some(_) => format!("a plugin may call Tracer BIM's commands, not another plugin's (`{command}`)"),
             None => format!("unknown command `{command}`"),
         };
         state.log.note(&state.plugin, crate::Level::Error, why.clone());
@@ -361,8 +361,8 @@ fn request(caller: &mut Caller<'_, HostState>, text: &str) -> Result<Value, Stri
     let touched = needs_files(cmd, &params);
     if touched.is_some() && !state.files {
         let what = match touched {
-            Some(bimcraft_core::engine::Files::Read) => "read files",
-            Some(bimcraft_core::engine::Files::Write) => "write files",
+            Some(tracer_core::engine::Files::Read) => "read files",
+            Some(tracer_core::engine::Files::Write) => "write files",
             _ => "use files",
         };
         let why = format!("`{}` needs to {what}, and the plugin isn't given the files permission", cmd.id);
@@ -397,7 +397,7 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
     let info = {
         let state = caller.data();
         json!({
-            "app": "bimcraft",
+            "app": "tracer",
             "version": env!("CARGO_PKG_VERSION"),
             "abi": ABI,
             "units": "mm",
@@ -433,9 +433,9 @@ fn allocate(caller: &mut Caller<'_, HostState>, len: usize) -> Result<(i32, i32)
         return Ok((0, 0));
     }
     let alloc = caller
-        .get_export("bimcraft_alloc")
+        .get_export("tracer_alloc")
         .and_then(Extern::into_func)
-        .ok_or_else(|| Error::new("the plugin doesn't export `bimcraft_alloc`"))?;
+        .ok_or_else(|| Error::new("the plugin doesn't export `tracer_alloc`"))?;
     let alloc = alloc.typed::<i32, i32>(&*caller)?;
     let ptr = alloc.call(&mut *caller, len)?;
     if ptr <= 0 {
@@ -450,11 +450,11 @@ fn write_guest(store: &mut Store<HostState>, instance: wasmi::Instance, bytes: &
     }
     let len = i32::try_from(bytes.len()).map_err(|_| "the input is too long".to_string())?;
     let alloc = instance
-        .get_export(&*store, "bimcraft_alloc")
+        .get_export(&*store, "tracer_alloc")
         .and_then(Extern::into_func)
-        .ok_or_else(|| "the plugin doesn't export `bimcraft_alloc`".to_string())?
+        .ok_or_else(|| "the plugin doesn't export `tracer_alloc`".to_string())?
         .typed::<i32, i32>(&*store)
-        .map_err(|e| format!("`bimcraft_alloc` has the wrong signature: {e}"))?;
+        .map_err(|e| format!("`tracer_alloc` has the wrong signature: {e}"))?;
     let ptr = alloc.call(&mut *store, len).map_err(|e| format!("it couldn't allocate: {e}"))?;
     if ptr <= 0 {
         return Err("the plugin couldn't allocate a buffer".to_string());
@@ -506,7 +506,7 @@ fn free_guest(store: &mut Store<HostState>, instance: wasmi::Instance, ptr: i32,
     if ptr == 0 || len == 0 {
         return;
     }
-    let Some(free) = instance.get_export(&*store, "bimcraft_free").and_then(Extern::into_func) else { return };
+    let Some(free) = instance.get_export(&*store, "tracer_free").and_then(Extern::into_func) else { return };
     let Ok(free) = free.typed::<(i32, i32), ()>(&*store) else { return };
     let _ = free.call(&mut *store, (ptr, len));
 }
@@ -543,7 +543,7 @@ mod tests {
         assert!(reaches("family", json!({"name": "Desk", "save": "desk.json"})));
         assert!(!reaches("favorite", json!({"action": "list"})));
         assert!(reaches("favorite", json!({"action": "save"})));
-        assert!(reaches("save", json!({"path": "x.bimcraft"})));
+        assert!(reaches("save", json!({"path": "x.tracer-old"})));
         assert!(!reaches("level", json!({"elevation": 0})));
     }
 

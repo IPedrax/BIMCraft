@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// BIMCraft's NBR 5410, as a project that changed nothing reads it.
+/// Tracer BIM's NBR 5410, as a project that changed nothing reads it.
 fn rules() -> &'static Rules {
     &rule_sets()[0]
 }

@@ -18,8 +18,8 @@ if [ -z "${APPLE_CERTIFICATE:-}" ]; then
 fi
 
 TMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
-KEYCHAIN="$TMP/bimcraft-signing.keychain-db"
-CERT="$TMP/bimcraft-signing.p12"
+KEYCHAIN="$TMP/tracer-signing.keychain-db"
+CERT="$TMP/tracer-signing.p12"
 KC_PASS="${KEYCHAIN_PASSWORD:-$(openssl rand -hex 24)}"
 
 trap 'rm -f "$CERT"' EXIT

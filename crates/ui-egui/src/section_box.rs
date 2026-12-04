@@ -3,18 +3,18 @@
 //! shown as it goes (`orbit.rs`). What the box keeps, and where its grips are, is the core's (`view3d::box_grips`). Linked 3D
 //! View floats the 3D view beside a plan and cuts it, for now, to what the plan shows.
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
-use bimcraft_core::model::{Element, Id, MAX_COORD, MIN_SECTION_BOX, Model, SectionBox};
-use bimcraft_core::render::View;
-use bimcraft_core::view3d::{Camera, P3, box_edges, box_grips};
 use egui::{Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2};
 use serde_json::json;
+use tracer_core::model::{Element, Id, MAX_COORD, MIN_SECTION_BOX, Model, SectionBox};
+use tracer_core::render::View;
+use tracer_core::view3d::{Camera, P3, box_edges, box_grips};
 
 use crate::dock::VIEW_SIZE;
 use crate::lang::t;
 use crate::style::pal;
-use crate::{BimApp, Sheet};
+use crate::{Sheet, TracerApp};
 
 /// Each face of the box as `box_grips` orders them, and the name its field has in Properties.
 const FACES: [&str; 6] = ["West", "East", "South", "North", "Bottom", "Top"];
@@ -31,7 +31,7 @@ pub(crate) enum Was {
     Floating,
 }
 
-impl BimApp {
+impl TracerApp {
     /// The section box of the 3D view on screen (a camera view's own, else the default's) as the project holds it, on or off.
     pub(crate) fn section_box(&self) -> Option<SectionBox> {
         let m = &self.session.model;
@@ -111,7 +111,7 @@ impl BimApp {
     }
 
     /// Linked 3D View, on a plan's view control bar: the 3D view floats beside the plan, cut to what the plan shows
-    /// ([`BimApp::follow_plan`]); again, it goes back where it was (closed, its tab, floating) and is drawn as the project has
+    /// ([`TracerApp::follow_plan`]); again, it goes back where it was (closed, its tab, floating) and is drawn as the project has
     /// it, whose own section box the link never changed.
     pub(crate) fn toggle_linked_3d(&mut self) {
         let three_d = Sheet::View3D;

@@ -4,12 +4,12 @@
 
 use std::collections::BTreeMap;
 
-use bimcraft_core::units::Units;
-use bimcraft_plugin::{Align, Column, PanelAnswer, PanelTable, Unit, Widget};
 use egui::{ComboBox, Grid, Label, Layout, RichText, ScrollArea, TextEdit, Ui};
 use serde_json::{Map, Value, json};
+use tracer_core::units::Units;
+use tracer_plugin::{Align, Column, PanelAnswer, PanelTable, Unit, Widget};
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::dock;
 use crate::lang::{t, tf};
 use crate::style::pal;
@@ -67,7 +67,7 @@ struct Action {
     refresh: bool,
 }
 
-impl BimApp {
+impl TracerApp {
     /// The body of the palette [`crate::dock::Palette::Plugin`] `index`: its label, its fields, its buttons, its table
     /// and its text, as its manifest declares them, and the answer's error line at the foot. The first frame it is open
     /// calls the panel's `on_open`.
@@ -145,7 +145,7 @@ impl BimApp {
                 match PanelAnswer::from_json(panel_answer) {
                     Ok(answer) => self.apply_panel_answer(name, &panel.widgets, answer),
                     Err(why) => {
-                        self.plugins.note(panel.plugin, bimcraft_plugin::Level::Warning, why.clone());
+                        self.plugins.note(panel.plugin, tracer_plugin::Level::Warning, why.clone());
                         self.status = crate::Status { text: tf("The plugin's panel couldn't be shown: {}", &[&why]), error: true };
                     }
                 }
@@ -153,7 +153,7 @@ impl BimApp {
             if let Some(report) = value.get("report") {
                 match crate::plugins::report_parts(report) {
                     Ok((text, format)) => self.open_plugin_report(panel.title.to_string(), &text, format),
-                    Err(why) => self.plugins.note(panel.plugin, bimcraft_plugin::Level::Warning, why),
+                    Err(why) => self.plugins.note(panel.plugin, tracer_plugin::Level::Warning, why),
                 }
             }
         }
@@ -173,7 +173,7 @@ impl BimApp {
         let plugin = dock::plugin_palettes().into_iter().find(|panel| panel.name == name).map_or("plugins", |panel| panel.plugin);
         for (id, value) in answer.values {
             if !known.iter().any(|k| k == &id) {
-                self.plugins.note(plugin, bimcraft_plugin::Level::Info, format!("the panel's answer names `{id}`, which the panel hasn't"));
+                self.plugins.note(plugin, tracer_plugin::Level::Info, format!("the panel's answer names `{id}`, which the panel hasn't"));
                 continue;
             }
             let Some(widget) = find_widget(widgets, &id) else { continue };
@@ -205,7 +205,7 @@ struct PanelInfo {
 }
 
 impl PanelInfo {
-    fn of(app: &BimApp) -> PanelInfo {
+    fn of(app: &TracerApp) -> PanelInfo {
         let model = &app.session.model;
         PanelInfo {
             levels: model.levels().iter().map(|(_, level)| level.name.clone()).collect(),

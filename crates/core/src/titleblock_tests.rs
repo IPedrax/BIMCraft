@@ -151,10 +151,10 @@ fn a_title_block_is_named_by_its_sheets_through_renames_undo_and_a_file() {
     assert_eq!(s.model.sheet(id).unwrap().title_block, "ESCRITORIO");
     run(&mut s, "title_values", json!({"values": {"CLIENTE": "ACME"}}));
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("p.bimcraft");
+    let path = dir.path().join("p.tracer-old");
     run(&mut s, "save", json!({"path": path}));
     // The file names the title block by its GUID.
-    let text = crate::bimc::read_to_string(&path).unwrap();
+    let text = crate::tracer::read_to_string(&path).unwrap();
     let file: Value = serde_json::from_str(&text).unwrap();
     let named = file["elements"].as_object().unwrap().values().find(|e| e["category"] == "sheet").unwrap()["title_block"].clone();
     assert_ne!(named, json!("ESCRITORIO"), "{named}");
@@ -425,7 +425,7 @@ fn a_template_reopens_with_its_paper_layout_and_checks_each_sheet_using_it() {
     assert!(s.execute("sheet", &json!({"number":"Small","size":"A3","title_block":"Frame"})).unwrap_err().contains("outside"));
     run(&mut s, "place", json!({"sheet":"C","view":"Level 1","at":[80,85]}));
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("frame.bimcraft");
+    let path = dir.path().join("frame.tracer-old");
     run(&mut s, "save", json!({"path":path}));
     let mut reopened = Session::new();
     run(&mut reopened, "open", json!({"path":path}));

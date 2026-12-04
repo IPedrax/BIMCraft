@@ -9,15 +9,15 @@
 use super::dimensions::{self as dims, Clicked, DimMark};
 use super::sketch::{Part, flat, reader};
 use super::*;
-use bimcraft_core::curves::Curve;
-use bimcraft_core::family::constraints::Unsat;
-use bimcraft_core::family::views::{Staged, Which};
-use bimcraft_core::family::{DimKind, DimRef, FamilyDimension, Val};
-use bimcraft_core::geom::P2;
-use bimcraft_core::ids::Guid;
-use bimcraft_core::model::Lock;
 use egui::Pos2;
 use std::collections::BTreeSet;
+use tracer_core::curves::Curve;
+use tracer_core::family::constraints::Unsat;
+use tracer_core::family::views::{Staged, Which};
+use tracer_core::family::{DimKind, DimRef, FamilyDimension, Val};
+use tracer_core::geom::P2;
+use tracer_core::ids::Guid;
+use tracer_core::model::Lock;
 
 /// The sketch's dimensions as a view shows them: the family as Finish would make it now (`FamilyEditor::sketch_family`), as
 /// the type previewed flexes it and its values, and the marks of the dimensions the sketch shows (and of the one being
@@ -442,7 +442,7 @@ impl FamilyEditor {
         st: &Staged,
         which: Which,
         screen: &dyn Fn(P2) -> Pos2,
-        units: bimcraft_core::units::Units,
+        units: tracer_core::units::Units,
     ) {
         let selected = self.sketch.as_ref().and_then(|s| s.selected_dim);
         for m in &sd.marks {
@@ -457,7 +457,7 @@ impl FamilyEditor {
 
 /// The Options Bar while a dimension is selected in a sketch: its Label (as a finished one's, `dimension_options`), and for one
 /// of one segment with no label its Value, typed and taken on Enter: the sketch's lines move to it. What went wrong.
-pub(crate) fn dimension_bar(ui: &mut Ui, ed: &mut FamilyEditor, g: Guid, units: bimcraft_core::units::Units) -> Option<String> {
+pub(crate) fn dimension_bar(ui: &mut Ui, ed: &mut FamilyEditor, g: Guid, units: tracer_core::units::Units) -> Option<String> {
     ui.label(t("Dimensions"));
     ui.separator();
     let mut problem = ed.dimension_options(ui, g);

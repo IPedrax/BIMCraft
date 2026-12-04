@@ -2,7 +2,7 @@
 //! each, and moving family parameters between families. The one parameter's own edit is the `parameter` command.
 //!
 //! A parameter's identity is its library GUID, whatever it is called here. A *dictionary* is a plain file of definitions
-//! (`.bimparams`) a team keeps wherever it likes; a project holds a copy of the definitions it uses and which dictionary
+//! (`.tracerparams`) a team keeps wherever it likes; a project holds a copy of the definitions it uses and which dictionary
 //! each came from ([`ProjectParameter::dictionary`]), so it never needs the file to open, and a newer file changes nothing
 //! until it is imported. Nothing here fetches anything: a dictionary is a local path.
 //!
@@ -27,7 +27,7 @@ type R = Result<Value, String>;
 
 /// The extension of a dictionary's file.
 pub const DICTIONARY_EXTENSION: &str = "bimparams";
-/// The version of the dictionary file this BIMCraft writes; a file of a newer one is refused.
+/// The version of the dictionary file this Tracer BIM writes; a file of a newer one is refused.
 pub const DICTIONARY_FORMAT: u32 = 1;
 /// The most changes one batch makes.
 const MAX_OPS: usize = 8192;
@@ -915,7 +915,7 @@ pub(crate) fn export(s: &mut Session, p: &Value) -> R {
     };
     let lower = path.to_lowercase();
     let bytes = if lower.ends_with(".txt") {
-        return Err(bad(c, "BIMCraft reads Revit's shared parameter files and doesn't write them; export .xlsx, .csv or .bimparams"));
+        return Err(bad(c, "Tracer BIM reads Revit's shared parameter files and doesn't write them; export .xlsx, .csv or .tracerparams"));
     } else if lower.ends_with(".xlsx") {
         table::to_xlsx(&defs)
     } else if lower.ends_with(".csv") {
@@ -934,7 +934,7 @@ pub(crate) fn export(s: &mut Session, p: &Value) -> R {
         };
         serde_json::to_vec_pretty(&d).map_err(|e| bad(c, e))?
     } else {
-        return Err(bad(c, "a path ending .xlsx, .csv or .bimparams"));
+        return Err(bad(c, "a path ending .xlsx, .csv or .tracerparams"));
     };
     std::fs::write(&path, bytes).map_err(|e| bad(c, format!("{path}: {e}")))?;
     Ok(json!({"path": path, "parameters": defs.len()}))

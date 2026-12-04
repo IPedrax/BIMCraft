@@ -3,15 +3,15 @@
 
 use crate::popup::Modal;
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
-use bimcraft_core::model::Model;
-use bimcraft_core::pen::{LineWeights, MAX_PEN, MAX_SCALES, ScalePens, WIDTH_RANGE};
-use bimcraft_core::units::Units;
 use egui::{Align, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
 use serde_json::json;
+use tracer_core::model::Model;
+use tracer_core::pen::{LineWeights, MAX_PEN, MAX_SCALES, ScalePens, WIDTH_RANGE};
+use tracer_core::units::Units;
 
-use crate::BimApp;
+use crate::TracerApp;
 use crate::lang::{t, tf};
 
 /// The dialog's tabs.
@@ -119,7 +119,7 @@ fn annotation_tab(ui: &mut Ui, d: &mut LineWeightsDialog) {
     });
 }
 
-impl BimApp {
+impl TracerApp {
     /// The Line Weights dialog, while it's open.
     pub(crate) fn line_weights_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.line_weights_dialog.take() else { return };

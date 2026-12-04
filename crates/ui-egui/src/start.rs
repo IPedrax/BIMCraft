@@ -2,26 +2,26 @@
 //! each (its 3D view, drawn on a thread of its own), and along the bottom the source code's page and whether an update is out. The
 //! quick access bar's Home brings it back over a project, which it leaves as it was.
 
-use bimcraft_i18n::msg;
+use tracer_i18n::msg;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, SystemTime};
 
-use bimcraft_core::model::Model;
-use bimcraft_core::view3d::{AZIMUTH, ELEVATION, Scene};
-use bimcraft_update::State;
 use egui::epaint::{Mesh, PathShape, Shadow};
 use egui::{
     Align, Align2, Color32, ColorImage, Context, CornerRadius, FontId, Frame, Layout, OpenUrl, Panel, Pos2, Rect, Response, RichText,
     ScrollArea, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
 };
+use tracer_core::model::Model;
+use tracer_core::view3d::{AZIMUTH, ELEVATION, Scene};
+use tracer_update::State;
 
 use crate::icons::{self, Icon};
 use crate::lang::{t, tf};
 use crate::style::{self, pal};
-use crate::{BimApp, Pending};
+use crate::{Pending, TracerApp};
 
 /// Where the source code is.
 pub const SOURCE: &str = "https://github.com/IPedrax/BIMCraft";
@@ -71,13 +71,13 @@ impl Home {
 
 /// The picture of a project file's 3D view, RGBA; none for a file that isn't a project, can't be read, or holds nothing to see.
 pub fn picture(path: &Path) -> Option<ColorImage> {
-    let is_project = bimcraft_core::files::is_project(path);
+    let is_project = tracer_core::files::is_project(path);
     let meta = std::fs::metadata(path).ok()?;
     if !is_project || !meta.is_file() || meta.len() > MAX_THUMB_FILE {
         return None;
     }
-    // A project is zipped (`bimc.rs`): its JSON is held to the same size, which is what says how long its picture takes.
-    let text = bimcraft_core::bimc::unpack(std::fs::read(path).ok()?, MAX_THUMB_FILE).ok()?;
+    // A project is zipped (`tracer.rs`): its JSON is held to the same size, which is what says how long its picture takes.
+    let text = tracer_core::tracer::unpack(std::fs::read(path).ok()?, MAX_THUMB_FILE).ok()?;
     std::panic::catch_unwind(|| {
         let m = Model::from_json(&text).ok()?;
         let scene = Scene::new(&m);
@@ -131,7 +131,7 @@ enum Click {
     New,
     Open,
     /// The start page's New Family: a family of the category picked, in its document.
-    NewFamily(bimcraft_core::family::Category),
+    NewFamily(tracer_core::family::Category),
     /// The start page's Open Family…: a family file, in its document.
     OpenFamily,
     /// The sample house, as an unsaved project.
@@ -145,7 +145,7 @@ enum Click {
     Restart,
 }
 
-impl BimApp {
+impl TracerApp {
     /// Open on the start page (the desktop does when it's given no project).
     pub fn show_start_page(&mut self) {
         self.home.shown = true;
@@ -301,7 +301,7 @@ impl BimApp {
             ui.add_space(14.0);
             ui.vertical(|ui| {
                 ui.add_space(4.0);
-                ui.label(RichText::new("BIMCraft").font(FontId::proportional(34.0)).strong().color(pal().text));
+                ui.label(RichText::new("Tracer BIM").font(FontId::proportional(34.0)).strong().color(pal().text));
                 ui.label(RichText::new(t("Building information modelling, open and free.")).size(15.0).color(pal().muted));
             });
         });
@@ -316,9 +316,9 @@ impl BimApp {
         }
         ui.add_space(10.0);
         let what = if self.revit.is_some() {
-            msg!("A BIMCraft project, an IFC or a Revit file.")
+            msg!("A Tracer BIM project, an IFC or a Revit file.")
         } else {
-            msg!("A BIMCraft project or an IFC file.")
+            msg!("A Tracer BIM project or an IFC file.")
         };
         if action(ui, Icon::Open, msg!("Open…"), what, &format!("{cmd}O")).clicked() {
             *click = Some(Click::Open);
@@ -425,7 +425,7 @@ impl BimApp {
                 p.rect_filled(pic, pic_round, tint);
                 let icon = Rect::from_center_size(pic.center() - vec2(0.0, 6.0), vec2(40.0, 40.0));
                 let ext = path.extension().map(|e| e.to_string_lossy().to_uppercase()).unwrap_or_default();
-                let glyph = if bimcraft_core::files::is_project(path) { Icon::Plan } else { Icon::Open };
+                let glyph = if tracer_core::files::is_project(path) { Icon::Plan } else { Icon::Open };
                 icons::paint(p, glyph, icon, pal().muted);
                 let note = if missing {
                     t("Not found").to_string()
@@ -492,17 +492,17 @@ impl BimApp {
                 } else if ui.button(t("Download")).clicked() {
                     *click = Some(Click::Page(release.page.clone()));
                 }
-                pill(ui, &tf("BIMCraft {} is available", &[&version]), pal().accent);
+                pill(ui, &tf("Tracer BIM {} is available", &[&version]), pal().accent);
             }
             State::Downloading { release, .. } => {
                 ui.spinner();
-                ui.label(tf("Downloading BIMCraft {}…", &[&release.version.to_string()]));
+                ui.label(tf("Downloading Tracer BIM {}…", &[&release.version.to_string()]));
             }
             State::Ready { release, .. } => {
                 if ui.button(RichText::new(t("Restart and install")).strong()).clicked() {
                     *click = Some(Click::Restart);
                 }
-                pill(ui, &tf("BIMCraft {} is ready to install", &[&release.version.to_string()]), pal().accent);
+                pill(ui, &tf("Tracer BIM {} is ready to install", &[&release.version.to_string()]), pal().accent);
             }
             State::Installing { .. } => {
                 ui.spinner();
@@ -512,7 +512,7 @@ impl BimApp {
                 ui.label(RichText::new(t("Checking for updates…")).color(pal().muted));
             }
             State::Idle if u.up_to_date() => {
-                ui.label(RichText::new(tf("BIMCraft {} is up to date", &[&current])).color(pal().muted));
+                ui.label(RichText::new(tf("Tracer BIM {} is up to date", &[&current])).color(pal().muted));
                 let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
                 icons::paint(ui.painter(), Icon::Check, rect, pal().context);
             }
@@ -615,7 +615,7 @@ fn dashed(ui: &Ui, r: Rect) {
     }
 }
 
-/// BIMCraft's logo (`assets/app-icon/bimcraft.svg`), drawn into `r`.
+/// Tracer BIM's logo (`assets/app-icon/tracer.svg`), drawn into `r`.
 fn logo(ui: &Ui, r: Rect) {
     let k = r.width() / 256.0;
     let at = |x: f32, y: f32| r.min + vec2(x, y) * k;
@@ -666,23 +666,23 @@ mod tests {
 
     #[test]
     fn a_picture_is_drawn_of_a_project_and_of_nothing_else() {
-        let dir = std::env::temp_dir().join(format!("bimcraft-start-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tracer-start-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let mut s = bimcraft_core::engine::Session::new();
+        let mut s = tracer_core::engine::Session::new();
         s.execute("wall", &serde_json::json!({"points": [[0, 0], [5000, 0], [5000, 4000]]})).unwrap();
-        let project = dir.join("walls.bimcraft");
+        let project = dir.join("walls.tracer-old");
         s.execute("save", &serde_json::json!({"path": project})).unwrap();
         let image = picture(&project).unwrap();
         assert_eq!(image.size, [THUMB[0] as usize * 2, THUMB[1] as usize * 2]);
-        let empty = dir.join("empty.bimcraft");
-        bimcraft_core::engine::Session::new().execute("save", &serde_json::json!({"path": empty})).unwrap();
+        let empty = dir.join("empty.tracer-old");
+        tracer_core::engine::Session::new().execute("save", &serde_json::json!({"path": empty})).unwrap();
         assert!(picture(&empty).is_none(), "nothing to see");
-        let junk = dir.join("junk.bimcraft");
+        let junk = dir.join("junk.tracer-old");
         std::fs::write(&junk, "{ not json").unwrap();
         assert!(picture(&junk).is_none());
-        assert!(picture(&dir.join("gone.bimcraft")).is_none());
+        assert!(picture(&dir.join("gone.tracer-old")).is_none());
         // A project of any of its names has one: the new ones, a template, and the old one.
-        for name in ["walls.bimc", "walls.bimt", "walls.BIMC"] {
+        for name in ["walls.tracer", "walls.tracert", "walls.BIMC"] {
             let named = dir.join(name);
             std::fs::copy(&project, &named).unwrap();
             assert!(picture(&named).is_some(), "{name}");

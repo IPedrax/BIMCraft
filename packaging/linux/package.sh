@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Build and package BIMCraft for Linux (<arch> is x86_64 or aarch64, the host's, or riscv64 cross-built):
+# Build and package Tracer BIM for Linux (<arch> is x86_64 or aarch64, the host's, or riscv64 cross-built):
 #
-#   $DIST/bimcraft-<version>-linux-<arch>.AppImage        any distro with glibc >= the build host's
-#   $DIST/bimcraft-<version>-linux-<arch>.AppImage.zsync  its delta updates (needs zsyncmake)
-#   $DIST/bimcraft-<version>-linux-<arch>.deb             Debian, Ubuntu, Mint, Pop!_OS, ...
-#   $DIST/bimcraft-<version>-linux-<arch>.rpm             Fedora, openSUSE, RHEL, ...
-#   $DIST/bimcraft-<version>-linux-<arch>.tar.gz          a plain tree (bin/, share/)
+#   $DIST/tracer-<version>-linux-<arch>.AppImage        any distro with glibc >= the build host's
+#   $DIST/tracer-<version>-linux-<arch>.AppImage.zsync  its delta updates (needs zsyncmake)
+#   $DIST/tracer-<version>-linux-<arch>.deb             Debian, Ubuntu, Mint, Pop!_OS, ...
+#   $DIST/tracer-<version>-linux-<arch>.rpm             Fedora, openSUSE, RHEL, ...
+#   $DIST/tracer-<version>-linux-<arch>.tar.gz          a plain tree (bin/, share/)
 #
 # Usage: packaging/linux/package.sh [--skip-build] [--formats "appimage deb rpm tar"]
 #
@@ -22,7 +22,7 @@ set -euo pipefail
 # shellcheck source=../env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
 HERE="$ROOT/packaging/linux"
-APP_ID=io.github.ipedrax.bimcraft
+APP_ID=io.github.ipedrax.tracer-old
 
 SKIP_BUILD=0
 FORMATS="appimage deb rpm tar"
@@ -45,16 +45,16 @@ esac
 case " $FORMATS " in
   *" appimage "*) [ -z "${CROSS_TARGET:-}" ] || { echo "error: no AppImage for a cross build: --formats \"deb rpm tar\"" >&2; exit 2; } ;;
 esac
-export BIMCRAFT_MAINTAINER="${BIMCRAFT_MAINTAINER:-IPedrax <https://github.com/IPedrax/BIMCraft>}"
-BASENAME="bimcraft-$VERSION-linux-$ARCH"
+export TRACER_MAINTAINER="${TRACER_MAINTAINER:-IPedrax <https://github.com/IPedrax/BIMCraft>}"
+BASENAME="tracer-$VERSION-linux-$ARCH"
 
-echo "==> BIMCraft $VERSION for Linux $ARCH ($FORMATS)"
+echo "==> Tracer BIM $VERSION for Linux $ARCH ($FORMATS)"
 
 if [ "$SKIP_BUILD" = 0 ]; then
   if [ -n "${CROSS_TARGET:-}" ]; then
-    (cd "$ROOT" && cargo build --release --locked -p bimcraft -p bimcraft-cli --target "$CROSS_TARGET")
+    (cd "$ROOT" && cargo build --release --locked -p tracer -p tracer-cli --target "$CROSS_TARGET")
   else
-    (cd "$ROOT" && cargo build --release --locked -p bimcraft -p bimcraft-cli)
+    (cd "$ROOT" && cargo build --release --locked -p tracer -p tracer-cli)
   fi
 fi
 BIN="$CARGO_TARGET_DIR/${CROSS_TARGET:+$CROSS_TARGET/}release"
@@ -63,9 +63,9 @@ STAGE="$WORK/root"
 rm -rf "$WORK"
 
 # ---- a tree every format is made from ----------------------------------------------------------
-install -Dm755 "$BIN/bimcraft" "$STAGE/usr/bin/bimcraft"
-install -Dm755 "$BIN/bimcraft-cli" "$STAGE/usr/bin/bimcraft-cli"
-"${CROSS_COMPILE:-}strip" "$STAGE/usr/bin/bimcraft" "$STAGE/usr/bin/bimcraft-cli"
+install -Dm755 "$BIN/tracer" "$STAGE/usr/bin/tracer"
+install -Dm755 "$BIN/tracer-cli" "$STAGE/usr/bin/tracer-cli"
+"${CROSS_COMPILE:-}strip" "$STAGE/usr/bin/tracer" "$STAGE/usr/bin/tracer-cli"
 install -Dm644 "$HERE/$APP_ID.desktop" "$STAGE/usr/share/applications/$APP_ID.desktop"
 install -Dm644 "$HERE/$APP_ID.mime.xml" "$STAGE/usr/share/mime/packages/$APP_ID.xml"
 mkdir -p "$STAGE/usr/share/metainfo"
@@ -73,8 +73,8 @@ sed -e "s/@VERSION@/$VERSION/g" -e "s/@DATE@/$BUILD_DATE/g" \
   "$HERE/$APP_ID.metainfo.xml.in" >"$STAGE/usr/share/metainfo/$APP_ID.metainfo.xml"
 mkdir -p "$STAGE/usr/share/icons"
 cp -R "$ROOT/assets/app-icon/hicolor" "$STAGE/usr/share/icons/"
-mkdir -p "$STAGE/usr/share/doc/bimcraft"
-copy_docs "$STAGE/usr/share/doc/bimcraft"
+mkdir -p "$STAGE/usr/share/doc/tracer"
+copy_docs "$STAGE/usr/share/doc/tracer"
 
 if command -v desktop-file-validate >/dev/null; then
   desktop-file-validate "$STAGE/usr/share/applications/$APP_ID.desktop"
@@ -108,10 +108,10 @@ fi
 
 # ---- AppImage ----------------------------------------------------------------------------------
 if has appimage; then
-  APPDIR="$WORK/BIMCraft.AppDir"
+  APPDIR="$WORK/Tracer BIM.AppDir"
   # The docs stay: the licences, the notice and the fonts' OFL go with every copy of the executable that holds the fonts.
   cp -R "$STAGE" "$APPDIR"
-  ln -s usr/bin/bimcraft "$APPDIR/AppRun"
+  ln -s usr/bin/tracer "$APPDIR/AppRun"
   cp "$HERE/$APP_ID.desktop" "$APPDIR/$APP_ID.desktop"
   cp "$ROOT/assets/app-icon/hicolor/256x256/apps/$APP_ID.png" "$APPDIR/$APP_ID.png"
   ln -s "$APP_ID.png" "$APPDIR/.DirIcon"
@@ -133,7 +133,7 @@ if has appimage; then
   # each AppImage. `latest` is the newest release that isn't a pre-release; a fork's builds
   # point at its own releases through GITHUB_REPOSITORY.
   REPO="${GITHUB_REPOSITORY:-IPedrax/BIMCraft}"
-  UPDATE_INFO="gh-releases-zsync|${REPO%%/*}|${REPO#*/}|latest|bimcraft-*-linux-$ARCH.AppImage.zsync"
+  UPDATE_INFO="gh-releases-zsync|${REPO%%/*}|${REPO#*/}|latest|tracer-*-linux-$ARCH.AppImage.zsync"
   # Extract-and-run works without FUSE (containers, CI); the AppImage it writes embeds the static
   # runtime, so users don't need libfuse2 either. appimagetool writes the .zsync, when zsyncmake
   # is there, into the directory it runs in, hence the cd.
@@ -147,11 +147,11 @@ if has appimage; then
 fi
 
 if [ -z "${CROSS_TARGET:-}" ]; then
-  "$STAGE/usr/bin/bimcraft-cli" --version
-  "$STAGE/usr/bin/bimcraft" --version
+  "$STAGE/usr/bin/tracer-cli" --version
+  "$STAGE/usr/bin/tracer" --version
 elif [ -n "${EMULATOR:-}" ]; then
-  "$EMULATOR" "$STAGE/usr/bin/bimcraft-cli" --version
-  "$EMULATOR" "$STAGE/usr/bin/bimcraft" --version
+  "$EMULATOR" "$STAGE/usr/bin/tracer-cli" --version
+  "$EMULATOR" "$STAGE/usr/bin/tracer" --version
 fi
 echo "==> done"
 ls -lh "$DIST"

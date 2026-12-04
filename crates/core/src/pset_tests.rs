@@ -241,7 +241,7 @@ fn the_parameter_command_says_where_its_values_go_in_ifc_and_refuses_what_ifc_ca
         json!({"name": "Supplier", "sets": {"wall": ""}}),
         json!({"name": "Supplier", "sets": {"wall": "x".repeat(10_000)}}),
         json!({"name": "Supplier", "sets": {"wall": crate::ifc::PHASING}}),
-        json!({"name": "Supplier", "sets": {"wall": "BIMCraft_Run"}}),
+        json!({"name": "Supplier", "sets": {"wall": "Tracer BIM_Run"}}),
         json!({"name": "Uniclass", "sets": {"wall": "Acme_Product"}}),
         json!({"name": "Uniclass", "kind": "number"}),
         json!({"name": "Uniclass", "classification": {"system": ""}}),

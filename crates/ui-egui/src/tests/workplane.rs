@@ -3,20 +3,20 @@
 //! new one there when it lies level.
 
 use super::*;
-use bimcraft_core::walls::Plane;
 use egui_kittest::kittest::NodeT;
+use tracer_core::walls::Plane;
 
-fn frame(h: &Harness<BimApp>) -> bimcraft_core::workplane::Frame {
+fn frame(h: &Harness<TracerApp>) -> tracer_core::workplane::Frame {
     let m = &h.state().session.model;
     m.work_plane(m.default_3d()).resolve(m).unwrap()
 }
 
-fn plane(h: &Harness<BimApp>) -> Plane {
+fn plane(h: &Harness<TracerApp>) -> Plane {
     frame(h).over_plan().unwrap()
 }
 
 /// The box's walls: half their thickness, and how high their tops are.
-fn walls(h: &Harness<BimApp>) -> (f64, f64) {
+fn walls(h: &Harness<TracerApp>) -> (f64, f64) {
     let m = &h.state().session.model;
     let w = m.wall(ids(h, "wall")[0]).unwrap();
     (m.thickness(w) / 2.0, m.top_z(w))
@@ -24,7 +24,7 @@ fn walls(h: &Harness<BimApp>) -> (f64, f64) {
 
 /// Pick three points and OK, then a click a few points off each of `points` on the model: each snaps to the corner there,
 /// and the third sets the plane.
-fn pick_points(h: &mut Harness<BimApp>, points: [[f64; 3]; 3]) {
+fn pick_points(h: &mut Harness<TracerApp>, points: [[f64; 3]; 3]) {
     pick(h, Role::RadioButton, "Pick three points");
     press(h, "OK");
     assert!(h.state().work_plane.as_ref().is_some_and(|d| d.picking.is_some()), "the dialog makes way for the picks");
@@ -36,7 +36,7 @@ fn pick_points(h: &mut Harness<BimApp>, points: [[f64; 3]; 3]) {
 }
 
 /// Each sketched-flat tool refused on a plane that isn't level, saying it must be horizontal, and nothing sketched.
-fn refused_off_level(h: &mut Harness<BimApp>) {
+fn refused_off_level(h: &mut Harness<TracerApp>) {
     for name in ["Floor", "Ceiling"] {
         tool(h, name);
         assert!(h.state().sketch.is_none(), "{name}");
@@ -46,13 +46,13 @@ fn refused_off_level(h: &mut Harness<BimApp>) {
 }
 
 /// Where a point of the work plane shows in the 3D view.
-fn on_plane(h: &Harness<BimApp>, p: P2) -> Pos2 {
+fn on_plane(h: &Harness<TracerApp>, p: P2) -> Pos2 {
     let z = plane(h).at(p);
     h.state().screen3([p.0, p.1, z])
 }
 
 /// A rectangle drawn with the Draw panel's Rectangle, corner to corner on the work plane, and the sketch finished.
-fn rectangle(h: &mut Harness<BimApp>, a: P2, b: P2) {
+fn rectangle(h: &mut Harness<TracerApp>, a: P2, b: P2) {
     press(h, "Rectangle");
     let at = on_plane(h, a);
     click_at(h, at);
@@ -180,14 +180,14 @@ fn in_a_plan_the_floor_tool_sketches_at_once_and_walls_outline_puts_the_walls_ou
 }
 
 /// BOX with an upright reference plane, Ramp, across the box at x = 3000.
-fn with_ramp() -> Harness<'static, BimApp> {
+fn with_ramp() -> Harness<'static, TracerApp> {
     let mut h = app(&format!("{BOX}\nreference_plane {{\"start\": [3000, -1000], \"end\": [3000, 7000], \"name\": \"Ramp\"}}"));
     press(&mut h, "Default 3D View");
     h
 }
 
 /// Name in the open dialog made `label`.
-fn choose(h: &mut Harness<BimApp>, label: &str) {
+fn choose(h: &mut Harness<TracerApp>, label: &str) {
     if let Some(d) = h.state_mut().work_plane.as_mut() {
         d.name = label.to_string();
     }
@@ -246,10 +246,10 @@ fn pick_a_line_takes_the_level_a_wall_was_drawn_on_and_show_draws_the_grid_with_
     assert!(h.state().show_work_plane && h.state().work_plane.is_none());
 }
 
-/// The project's Work Plane dialog and a plane picked, Show on, rendered for a look (`BIMCRAFT_T12_DUMP`: a folder).
+/// The project's Work Plane dialog and a plane picked, Show on, rendered for a look (`TRACER_T12_DUMP`: a folder).
 #[test]
 fn project_work_plane_dialog_pictures() {
-    let Ok(folder) = std::env::var("BIMCRAFT_T12_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_T12_DUMP") else { return };
     let folder = std::path::Path::new(&folder);
     let mut h = with_ramp();
     h.set_size(vec2(1600.0, 1000.0));

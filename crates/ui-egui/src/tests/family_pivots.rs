@@ -3,9 +3,9 @@
 //! plane's grip; and an unpivoted line's end dragged by its grip (T18).
 use super::family_views::{click_family, editor, open, view};
 use super::*;
-use bimcraft_core::family::views::Which;
-use bimcraft_core::family::{PivotAt, PivotPoint, Val};
-use bimcraft_core::ids::Guid;
+use tracer_core::family::views::Which;
+use tracer_core::family::{PivotAt, PivotPoint, Val};
+use tracer_core::ids::Guid;
 
 const HINGE: &str = "88888888-8888-4888-8888-000000000001";
 const LEAF: &str = "88888888-8888-4888-8888-000000000002";
@@ -24,14 +24,14 @@ fn family(pivot: &str, planes: &str) -> String {
     )
 }
 
-fn in_plan(pivot: &str, planes: &str) -> Harness<'static, BimApp> {
+fn in_plan(pivot: &str, planes: &str) -> Harness<'static, TracerApp> {
     let (mut h, _) = open(&family(pivot, planes), "Swing");
     view(&mut h, Some(Which::Plan));
     h
 }
 
 /// What the type previewed holds of `name`.
-fn value_of(h: &Harness<BimApp>, name: &str) -> f64 {
+fn value_of(h: &Harness<TracerApp>, name: &str) -> f64 {
     match editor(h).values().get(name) {
         Some(Val::Number(v)) => *v,
         other => panic!("{name}: {other:?}"),
@@ -39,12 +39,12 @@ fn value_of(h: &Harness<BimApp>, name: &str) -> f64 {
 }
 
 /// The selected element's grip on screen.
-fn grip(h: &Harness<BimApp>) -> egui::Pos2 {
+fn grip(h: &Harness<TracerApp>) -> egui::Pos2 {
     editor(h).views.grips_shown.first().map(|(_, p)| *p).expect("a grip shown")
 }
 
 /// A point on screen `r` mm from (-450, 0) at `deg` degrees in plan.
-fn round_the_hinge(h: &Harness<BimApp>, r: f64, deg: f64) -> egui::Pos2 {
+fn round_the_hinge(h: &Harness<TracerApp>, r: f64, deg: f64) -> egui::Pos2 {
     let (c, s) = (deg.to_radians().cos(), deg.to_radians().sin());
     editor(h).views.screen_of([-450.0 + r * c, r * s, 0.0]).unwrap()
 }
@@ -137,11 +137,11 @@ fn a_pivoted_planes_grip_writes_its_own_angle_and_a_lines_end_grip_moves_it() {
 }
 
 /// A door's swing in plan at 0°, 45° and 90° with its pivot's marker and swing range, the leaf's line selected; the rotate
-/// grip while it is dragged; a pivoted plane with a slab on it; and the 3D view. Saved where `BIMCRAFT_F7D_DUMP` says (only
+/// grip while it is dragged; a pivoted plane with a slab on it; and the 3D view. Saved where `TRACER_F7D_DUMP` says (only
 /// then).
 #[test]
 fn family_pivots_screenshots() {
-    let Ok(folder) = std::env::var("BIMCRAFT_F7D_DUMP") else { return };
+    let Ok(folder) = std::env::var("TRACER_F7D_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     let pivot = format!(r#", "pivot": {{"to": {{"planes": ["{HINGE}", "{CFB}"]}}, "parameter": "Swing Angle", "min": 0, "max": 90}}"#);
     let panel = format!(
@@ -162,7 +162,7 @@ fn family_pivots_screenshots() {
     h.state_mut().edit_family("Swing");
     h.run();
     view(&mut h, Some(Which::Plan));
-    let save = |h: &mut Harness<BimApp>, name: &str| {
+    let save = |h: &mut Harness<TracerApp>, name: &str| {
         deliver(h, vec![Event::PointerMoved(pos2(1590.0, 600.0))]);
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(name)).unwrap();

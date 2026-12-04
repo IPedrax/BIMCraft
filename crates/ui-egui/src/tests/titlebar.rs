@@ -11,22 +11,22 @@ const WINDOW: egui::Rect = egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1280.0,
 /// The app as it opens on Windows and Linux: drawing its own title bar. Its root `Ui` is the whole window, as eframe's is (not
 /// inset by the margin `app()` keeps, which would hide where the window's edges meet the bar's buttons). Its frames are short,
 /// so two clicks are a double-click.
-pub(super) fn own(script: &str) -> Harness<'static, BimApp> {
+pub(super) fn own(script: &str) -> Harness<'static, TracerApp> {
     let mut session = Session::new();
     session.script(script).unwrap();
-    let show = |ui: &mut egui::Ui, app: &mut BimApp| {
+    let show = |ui: &mut egui::Ui, app: &mut TracerApp| {
         let screen = ui.ctx().content_rect();
         app.show(&mut ui.new_child(egui::UiBuilder::new().max_rect(screen)));
     };
     let mut h =
-        Harness::builder().with_size(WINDOW.size()).with_max_steps(32).with_step_dt(0.05).build_ui_state(show, BimApp::new(session));
+        Harness::builder().with_size(WINDOW.size()).with_max_steps(32).with_step_dt(0.05).build_ui_state(show, TracerApp::new(session));
     h.state_mut().own_title_bar = true;
     h.run();
     h
 }
 
 /// What the window asked of the system over a few frames.
-fn asked(h: &mut Harness<BimApp>) -> Vec<ViewportCommand> {
+fn asked(h: &mut Harness<TracerApp>) -> Vec<ViewportCommand> {
     let mut all = Vec::new();
     for _ in 0..3 {
         h.step();
@@ -36,10 +36,10 @@ fn asked(h: &mut Harness<BimApp>) -> Vec<ViewportCommand> {
 }
 
 /// A press at `path[0]`, moved along `path`, let go: what the window asked meanwhile.
-fn gesture(h: &mut Harness<BimApp>, path: &[Pos2]) -> Vec<ViewportCommand> {
+fn gesture(h: &mut Harness<TracerApp>, path: &[Pos2]) -> Vec<ViewportCommand> {
     let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() };
     let mut all = Vec::new();
-    let mut frame = |h: &mut Harness<BimApp>, e: Event| {
+    let mut frame = |h: &mut Harness<TracerApp>, e: Event| {
         h.input_mut().events.push(e);
         h.step();
         all.extend(h.output().viewport_output.get(&ROOT).map(|v| v.commands.clone()).unwrap_or_default());
@@ -53,12 +53,12 @@ fn gesture(h: &mut Harness<BimApp>, path: &[Pos2]) -> Vec<ViewportCommand> {
     all
 }
 
-fn maximized(h: &mut Harness<BimApp>, on: bool) {
+fn maximized(h: &mut Harness<TracerApp>, on: bool) {
     h.input_mut().viewports.entry(ROOT).or_default().maximized = Some(on);
     h.run();
 }
 
-fn caption(h: &Harness<BimApp>, label: &str) -> egui::Rect {
+fn caption(h: &Harness<TracerApp>, label: &str) -> egui::Rect {
     h.get_by_role_and_label(Role::Button, label).rect()
 }
 
@@ -136,7 +136,7 @@ fn the_windows_edges_and_corners_resize_it_unless_it_is_maximized() {
 }
 
 /// What a press at `at` and its release did: the viewport commands, and whether the window would resize.
-fn press_at(h: &mut Harness<BimApp>, at: Pos2) -> (Vec<ViewportCommand>, bool) {
+fn press_at(h: &mut Harness<TracerApp>, at: Pos2) -> (Vec<ViewportCommand>, bool) {
     let all = gesture(h, &[at]);
     let resized = all.iter().any(|c| matches!(c, ViewportCommand::BeginResize(_)));
     (all, resized)
@@ -258,8 +258,8 @@ fn measuring() -> egui::Context {
 fn the_windows_title_names_the_file_before_the_project() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = own(BOX);
-    h.state_mut().session.path = Some(dir.path().join("Sample House.bimcraft"));
-    let title = "Sample House · Project · Floor Plan: Level 1 · BIMCraft";
+    h.state_mut().session.path = Some(dir.path().join("Sample House.tracer-old"));
+    let title = "Sample House · Project · Floor Plan: Level 1 · Tracer BIM";
     assert_eq!(h.state().window_title("Floor Plan: Level 1"), title);
     assert!(asked(&mut h).contains(&ViewportCommand::Title(title.to_owned())), "the system's bar hears it");
 }
@@ -267,7 +267,7 @@ fn the_windows_title_names_the_file_before_the_project() {
 #[test]
 fn a_project_never_saved_keeps_the_title_it_had() {
     let h = own(BOX);
-    assert_eq!(h.state().window_title("Floor Plan: Level 1"), "Project · Floor Plan: Level 1 · BIMCraft");
+    assert_eq!(h.state().window_title("Floor Plan: Level 1"), "Project · Floor Plan: Level 1 · Tracer BIM");
     assert_eq!(h.state().bar_title("Floor Plan: Level 1", 2000.0, &measuring()), "Project · Floor Plan: Level 1");
 }
 
@@ -275,20 +275,20 @@ fn a_project_never_saved_keeps_the_title_it_had() {
 fn the_windows_own_title_bar_names_the_file_too() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = own(BOX);
-    h.state_mut().session.path = Some(dir.path().join("Sample House.bimcraft"));
+    h.state_mut().session.path = Some(dir.path().join("Sample House.tracer-old"));
     let title = h.state().bar_title("Floor Plan: Level 1", 2000.0, &measuring());
     assert_eq!(title, "Sample House · Project · Floor Plan: Level 1");
     assert_eq!(title.split(" · ").count(), 3, "the file, the project and the view");
-    assert!(!title.contains(".bimcraft"), "the file's extension stays out of the bar");
+    assert!(!title.contains(".tracer-old"), "the file's extension stays out of the bar");
 }
 
 #[test]
 fn the_unsaved_star_stays_on_the_project_name() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = own(BOX);
-    h.state_mut().session.path = Some(dir.path().join("Sample House.bimcraft"));
+    h.state_mut().session.path = Some(dir.path().join("Sample House.tracer-old"));
     let _ = h.state_mut().run("wall", json!({"points": [[0, 0], [1000, 0]]}));
-    assert_eq!(h.state().window_title("Floor Plan: Level 1"), "Sample House · Project* · Floor Plan: Level 1 · BIMCraft");
+    assert_eq!(h.state().window_title("Floor Plan: Level 1"), "Sample House · Project* · Floor Plan: Level 1 · Tracer BIM");
     assert_eq!(h.state().bar_title("Floor Plan: Level 1", 2000.0, &measuring()), "Sample House · Project · Floor Plan: Level 1");
 }
 
@@ -297,7 +297,7 @@ fn a_long_file_name_gives_way_to_the_project_and_the_view() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = own(BOX);
     let stem = "a".repeat(120);
-    h.state_mut().session.path = Some(dir.path().join(format!("{stem}.bimcraft")));
+    h.state_mut().session.path = Some(dir.path().join(format!("{stem}.tracer-old")));
     let ctx = measuring();
     assert_eq!(h.state().bar_title("Floor Plan: Level 1", 200.0, &ctx), "Project · Floor Plan: Level 1");
     assert!(h.state().bar_title("Floor Plan: Level 1", 2000.0, &ctx).starts_with(&format!("{stem} · ")));
@@ -308,10 +308,10 @@ fn a_long_file_name_gives_way_to_the_project_and_the_view() {
 fn save_as_renames_the_file_in_the_title_at_once() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = own(BOX);
-    h.state_mut().session.path = Some(dir.path().join("First.bimcraft"));
+    h.state_mut().session.path = Some(dir.path().join("First.tracer-old"));
     assert!(h.state().window_title("Floor Plan: Level 1").starts_with("First · "));
-    h.state_mut().session.path = Some(dir.path().join("Second.bimcraft"));
-    let title = "Second · Project · Floor Plan: Level 1 · BIMCraft";
+    h.state_mut().session.path = Some(dir.path().join("Second.tracer-old"));
+    let title = "Second · Project · Floor Plan: Level 1 · Tracer BIM";
     assert_eq!(h.state().window_title("Floor Plan: Level 1"), title);
     assert!(asked(&mut h).contains(&ViewportCommand::Title(title.to_owned())));
 }
@@ -320,9 +320,9 @@ fn save_as_renames_the_file_in_the_title_at_once() {
 fn a_family_document_keeps_its_own_title_and_never_the_projects_file() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = own(BOX);
-    h.state_mut().session.path = Some(dir.path().join("Sample House.bimcraft"));
+    h.state_mut().session.path = Some(dir.path().join("Sample House.tracer-old"));
     h.state_mut().edit_family("Table");
     let family = h.state().family_title().expect("the family document has the window");
     assert!(!family.contains("Sample House"), "the project's file is no part of a family's title");
-    assert!(asked(&mut h).contains(&ViewportCommand::Title(format!("{family} · BIMCraft"))));
+    assert!(asked(&mut h).contains(&ViewportCommand::Title(format!("{family} · Tracer BIM"))));
 }

@@ -2,7 +2,7 @@
 //! lines on the element's own plane, picked and dragged by their ends there, and drawn on with the Draw panel's tools.
 
 use super::*;
-use bimcraft_core::sketch::SketchLine;
+use tracer_core::sketch::SketchLine;
 
 #[test]
 fn extrusion_roof_edit_profile_commits_an_open_chain_and_cancel_keeps_the_model() {
@@ -46,7 +46,7 @@ fn extrusion_roof_edit_profile_commits_an_open_chain_and_cancel_keeps_the_model(
 fn extrusion_roof_rotated_profile_grips_and_numeric_heights_work_in_both_profiles() {
     for rev in [true, false] {
         let script = "level {\"name\": \"Roof level\", \"elevation\": 2000}\nroof {\"level\": \"Roof level\", \"extrusion\": {\"line\": [[1000,2000],[4600,6800]], \"profile\": [[0,0],[3000,1500],[6000,0]], \"from\": -500, \"to\": 4000}, \"offset\": 1000}";
-        let mut h = if rev { wide(script) } else { bimcraft(script) };
+        let mut h = if rev { wide(script) } else { tracer(script) };
         let roof = ids(&h, "roof")[0];
         h.state_mut().selection = vec![roof];
         h.run();
@@ -63,14 +63,14 @@ fn extrusion_roof_rotated_profile_grips_and_numeric_heights_work_in_both_profile
         if !rev {
             assert!(h.get_by_label("Split Element").rect().right() < h.state().view_rect.left());
         }
-        let frame = bimcraft_core::workplane::roof_profile(&h.state().session.model, roof).unwrap();
+        let frame = tracer_core::workplane::roof_profile(&h.state().session.model, roof).unwrap();
         assert_eq!(frame.origin, [1000.0, 2000.0, 3000.0]);
         let at = h.state().screen3(frame.point(P2(1500.0, 750.0)));
-        if let Ok(folder) = std::env::var("BIMCRAFT_EXTRUSION_DUMP") {
+        if let Ok(folder) = std::env::var("TRACER_EXTRUSION_DUMP") {
             std::fs::create_dir_all(&folder).unwrap();
             h.render()
                 .unwrap()
-                .save(std::path::Path::new(&folder).join(format!("extrusion-{}-start.png", if rev { "rev" } else { "bimcraft" })))
+                .save(std::path::Path::new(&folder).join(format!("extrusion-{}-start.png", if rev { "rev" } else { "tracer" })))
                 .unwrap();
         }
         click_at(&mut h, at);
@@ -87,7 +87,7 @@ fn extrusion_roof_rotated_profile_grips_and_numeric_heights_work_in_both_profile
         assert_eq!(lines(&h)[0].end(), P2(3000.0, 2400.0));
         assert_eq!(lines(&h)[1].start(), P2(3000.0, 2400.0));
         assert_eq!(h.state().session.history().len(), history);
-        if let Ok(folder) = std::env::var("BIMCRAFT_EXTRUSION_DUMP") {
+        if let Ok(folder) = std::env::var("TRACER_EXTRUSION_DUMP") {
             std::fs::create_dir_all(&folder).unwrap();
             for (look, dark, light) in [("light", false, false), ("dark", true, false), ("dark-light-canvas", true, true)] {
                 h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
@@ -95,7 +95,7 @@ fn extrusion_roof_rotated_profile_grips_and_numeric_heights_work_in_both_profile
                 h.run();
                 h.render()
                     .unwrap()
-                    .save(std::path::Path::new(&folder).join(format!("extrusion-{}-{look}.png", if rev { "rev" } else { "bimcraft" })))
+                    .save(std::path::Path::new(&folder).join(format!("extrusion-{}-{look}.png", if rev { "rev" } else { "tracer" })))
                     .unwrap();
             }
         }
@@ -109,7 +109,7 @@ fn extrusion_roof_rotated_profile_grips_and_numeric_heights_work_in_both_profile
 }
 
 /// The plan, and the box of walls floored 200 mm up, its floor being sketched in the 3D view.
-fn sketching() -> (Harness<'static, BimApp>, Sheet, Id) {
+fn sketching() -> (Harness<'static, TracerApp>, Sheet, Id) {
     let mut h = app(&format!("{BOX}\nfloor {{\"offset\": 200}}"));
     let plan = h.state().sheet;
     let f = ids(&h, "floor")[0];
@@ -121,16 +121,16 @@ fn sketching() -> (Harness<'static, BimApp>, Sheet, Id) {
     (h, plan, f)
 }
 
-fn lines(h: &Harness<BimApp>) -> Vec<SketchLine> {
+fn lines(h: &Harness<TracerApp>) -> Vec<SketchLine> {
     h.state().sketch.as_ref().map(|s| s.lines.clone()).unwrap_or_default()
 }
 
-fn picked(h: &Harness<BimApp>) -> Vec<usize> {
+fn picked(h: &Harness<TracerApp>) -> Vec<usize> {
     h.state().sketch.as_ref().map(|s| s.picked.iter().copied().collect()).unwrap_or_default()
 }
 
 /// Where a point of the floor's plane shows in the 3D view.
-fn on_floor(h: &Harness<BimApp>, p: P2) -> Pos2 {
+fn on_floor(h: &Harness<TracerApp>, p: P2) -> Pos2 {
     h.state().screen3([p.0, p.1, 200.0])
 }
 

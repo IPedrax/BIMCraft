@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::lang::{t, tf};
 use crate::popup::Modal;
-use crate::{BimApp, Status};
+use crate::{Status, TracerApp};
 
 /// The Run Script dialog: the script as typed or pasted, and what the last Try or Run said of it.
 #[derive(Default)]
@@ -47,7 +47,7 @@ impl RunScript {
     }
 }
 
-impl BimApp {
+impl TracerApp {
     /// Manage > Run Script.
     pub(crate) fn open_run_script(&mut self) {
         self.run_script = Some(RunScript { focus: true, ..RunScript::default() });
