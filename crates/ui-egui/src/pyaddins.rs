@@ -127,7 +127,7 @@ pub struct PyAddins {
     pub(crate) python_dialog: Option<PythonDialog>,
     /// New Script: the name being typed.
     pub(crate) new_script: Option<String>,
-    /// Run Script's shortcut (RS) asked to run the open script: a run needs the window's context, which the dialogs have.
+    /// The PyAddins Run action asked to run the open script: a run needs the window's context, which the dialogs have.
     pub(crate) run_open: bool,
 }
 
@@ -361,7 +361,7 @@ impl BimApp {
         self.status = Status { text: tf("{} scripts, {} buttons.", &[&counts[0], &counts[1]]), error: false };
     }
 
-    /// Run Script (RS): the script open in the Player, with its form's values; with none open, the Player, to open one.
+    /// Run PyAddin Script: the script open in the Player, with its form's values; with none open, the Player, to open one.
     pub(crate) fn run_open_pyaddin(&mut self) {
         if self.pyaddins.open.is_some() {
             self.pyaddins.run_open = true;
