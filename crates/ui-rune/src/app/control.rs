@@ -171,9 +171,9 @@ impl App {
     }
 
     /// Whether the window answers no request now: an update is being put in place, and the project is about to be replaced by the new
-    /// version's start. (Reading a file that is to replace the project will join it.)
+    /// version's start, or a Revit file is being read to replace the project.
     fn control_paused(&self) -> bool {
-        matches!(self.updater_banner(), Some(Banner::Installing { .. }))
+        matches!(self.updater_banner(), Some(Banner::Installing { .. })) || self.importing()
     }
 
     /// Once a frame, from `ui::poll`: what agents asked of the project since the last frame is done, as a command from a button is, and
