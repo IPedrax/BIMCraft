@@ -14,6 +14,7 @@ pub mod assistant;
 pub mod camera;
 pub mod clip;
 pub mod context;
+pub mod control;
 pub mod cowork;
 pub mod discipline;
 pub mod family;
