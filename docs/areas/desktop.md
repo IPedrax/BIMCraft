@@ -72,7 +72,7 @@ changed) is made smaller, once, in the first frame that knows the screen (`fitte
 window can be), and centred when it has taken the size.
 
 The control port (`control.rs`, issue 41) is how an agent works on the project the window has open: `bimcraft --control PORT` binds
-only 127.0.0.1, makes a token of 128 random bits and writes both to `bridge.json` beside the favorites (for the user alone; the
+only 127.0.0.1, makes a token (a version 4 GUID: 122 random bits) and writes both to `bridge.json` beside the favorites (for the user alone; the
 window takes it away when it closes), and `bimcraft-cli mcp --connect` runs its tools on the window's session. The protocol, and
 what an agent may not do (`bridge::REFUSED`: `new`, `open`, `recover`, `highrise`, by any name, and a script is read through before it
 runs), are `bimcraft_core::bridge`. A connection thread reads a line (at most 16 MB), checks the token, and hands the request to the

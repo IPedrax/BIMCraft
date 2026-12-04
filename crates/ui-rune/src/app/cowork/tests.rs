@@ -560,9 +560,9 @@ fn source_code() -> Vec<(String, String)> {
 
 #[test]
 fn the_ways_around_the_funnel_are_the_two_the_hosts_pump_relays_and_no_other() {
-    // A script's requests (PyAddins) and the Assistant's tools run on the window's own session through the bridge, as a connected agent's do,
-    // and not through `App::exec`: on a host a guest's pump sends what they changed, as it sends what the window's agents change, and a
-    // guest's own are refused on its read-only copy, as egui's are. A new way of that kind has to be named here and answered for.
+    // A script's requests (PyAddins), the Assistant's tools and a connected agent's requests (`app/control.rs`) run on the window's own session
+    // through the bridge, and not through `App::exec`: on a host a guest's pump sends what they changed, and a guest's own are refused on its
+    // read-only copy, as egui's are. A new way of that kind has to be named here and answered for.
     let mut found = Vec::new();
     for (name, code) in source_code() {
         for call in ["bridge::run(", ".poll(&mutself.session,"] {
@@ -572,7 +572,7 @@ fn the_ways_around_the_funnel_are_the_two_the_hosts_pump_relays_and_no_other() {
     found.sort();
     assert_eq!(
         found,
-        ["app/assistant.rs: .poll(&mutself.session,", "app/discipline.rs: bridge::run("],
+        ["app/assistant.rs: .poll(&mutself.session,", "app/control.rs: bridge::run(", "app/discipline.rs: bridge::run("],
         "a command run on the session by hand is never sent to the host of a session: use App::exec, or add it here with its reason"
     );
 }

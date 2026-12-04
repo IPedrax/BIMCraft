@@ -115,7 +115,7 @@ pub struct Control {
 
 impl Control {
     /// Listens on `port` of this machine's own address (0: any that is free) and writes the bridge `file` with the port and a token
-    /// of 128 random bits, for the user alone.
+    /// (a version 4 GUID: 122 random bits), for the user alone.
     pub fn start(port: u16, file: Option<PathBuf>) -> io::Result<Control> {
         Control::start_within(port, file, FIRST_LINE)
     }

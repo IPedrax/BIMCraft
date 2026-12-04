@@ -127,6 +127,8 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         ));
     // The updater's switch and check now, where the window has an updater.
     let rows = rows.children(super::updater::settings_rows(s, k, &rune::tok::theme(s.dark())));
+    // The agents' door: the control port, and whether agents may edit.
+    let rows = rows.children(super::control::settings_rows(s, k, &rune::tok::theme(s.dark())));
     let mut body = col().w_full().shrink().min_h(0.0).child(rows);
     if let Some(why) = &d.error {
         body = body.child(

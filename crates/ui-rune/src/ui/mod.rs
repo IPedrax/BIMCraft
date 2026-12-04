@@ -16,6 +16,7 @@ mod assistant;
 mod browser;
 mod canvas;
 mod choose;
+pub mod control;
 mod cowork;
 mod dialog;
 mod discipline;
@@ -155,11 +156,16 @@ pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     if s.assistant_busy() {
         tx.wake_after(Duration::from_millis(50));
     }
+    // What agents asked of the project through the control port, each run as a command from a button is, and answered.
+    let (agents, agents_due) = s.control_pump();
+    if let Some(due) = agents_due {
+        tx.wake_after(Duration::from_secs_f64(due));
+    }
     // What a menu item asked of the clipboard (a copy to put on it, a paste to read from it).
     clipboard_io(s, tx);
     // The family documents' own: nothing yet (the plans' and the {3D} view's workers will be polled here).
     let designed = s.poll_families(tx) | revit::poll(s, tx);
-    drawn || made || typed || ran || plugged || updated || flew || kept || talked || chatted || designed
+    drawn || made || typed || ran || plugged || updated || flew || kept || talked || chatted || designed || agents
 }
 
 /// Ctrl+K opens Find (or closes it) and Ctrl+, the settings. Delete deletes the selection; Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y do again
