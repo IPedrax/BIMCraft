@@ -473,6 +473,8 @@ Commits:
 | `e2e40e1` | tests: compare the file lists without cloning (clippy 1.100) |
 | `5d94fe8` | docs: SPEC-048 |
 | `6fccb31` | tests: fix the macro file expectations |
+| `006b637` | docs: SPEC-048 after the rebase |
+| `9099a2a` | i18n: refresh the catalogs for the rebased sources |
 
 ### 13.1. Files
 
