@@ -2205,7 +2205,7 @@ other_files(
          lines and arcs, open or closed, or one circle, and `profile` its profile drawn square to the path, x to the right \
          looking along it and y the host's normal; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
-         on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius}, visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
+         on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius} | region?: {loops: [[[x, y], …], …], pattern?}, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
          form's fields}, symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
          ref_planes?: [{guid?, name?, start: [x, y, z], end: [x, y, z], up: [x, y, z], reference?: not_a_reference|strong|weak|\
          left|center_left_right|right|front|center_front_back|back|bottom|center_elevation|top, defines_origin?, subcategory?}], \
@@ -2350,13 +2350,16 @@ other_files(
          lighting, outlet or switch family without one counts as zero load, which `inspect` warns of; `connectors` replace \
          their own, as `parameters`, `forms` and `symbols` do. The `symbols` of a family of any category are what its plan \
          draws besides its forms, in its own axes, turned and moved (and mirrored) with the component or opening and hidden at \
-         coarse detail: each one `line` (points), `arc` (degrees from +x counter-clockwise, up to a full turn), `text` or `dot`, \
-         one of them, with `visible` a yes/no parameter or formula. A `text` is lettered in BIMCraft's own strokes, capitals \
+         coarse detail: each one `line` (points), `arc` (degrees from +x counter-clockwise, up to a full turn), `text`, `dot` or \
+         `region`, one of them, with `visible` a yes/no parameter or formula and `color` the colour it draws in instead of the \
+         element's (a view's override of the element, its category or subcategory that sets a colour still wins). A `text` is lettered in BIMCraft's own strokes, capitals \
          `height` mm tall, `at` the middle of the line of text vertically (`align` says whether `at` is where it starts, its \
          middle or its end); its anchor moves with the component but its letters always read upright, left to right, never \
          turned or mirrored; `{Parameter Name}` in its \
          `value` is replaced by that parameter's value (a name the family lacks is refused), up to 256 characters. A `dot` is \
-         a solid disc in ink of a radius above zero. Symbols draw in the plan and ceiling plan of the component's level whatever height \
+         a solid disc in ink of a radius above zero. A `region` is filled, under the symbols' lines: its `loops` are closed rings \
+         of points (numbers or formulas; the last joins the first), nested as a filled region's sketch is (a loop inside another \
+         a hole), filled solid, or with the project's fill pattern `pattern` names. Symbols draw in the plan and ceiling plan of the component's level whatever height \
          it has, and on no other level's. IFC leaves symbols out",
         family,
         Files::Conditional,

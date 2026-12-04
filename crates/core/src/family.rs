@@ -645,17 +645,21 @@ pub struct Label {
 }
 
 /// A mark a family's plan draws in its own axes, sized by its parameters: the polyline of a `line` or an `arc`, a solid
-/// disc, or a label: its anchor, which is placed with the component, and its lettering, which never is (it is drawn upright,
-/// by [`lettering`], wherever it ends up).
+/// disc, a label: its anchor, which is placed with the component, and its lettering, which never is (it is drawn upright,
+/// by [`lettering`], wherever it ends up); or a filled region: its loops, nested as a drafting filled region's are, the fill
+/// pattern it names (none, solid) and where the pattern starts and which way its x runs (the family's origin and x axis,
+/// placed with the component, so the pattern turns with it).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
     Line(Vec<P2>),
     Dot { centre: P2, radius: f64 },
     Label { at: P2, height: f64, text: String, align: Align },
+    Region { loops: Vec<Vec<P2>>, pattern: Option<String>, origin: P2, x: P2 },
 }
 
-/// A mark and the subcategory key it is drawn in (`dooropening`); none, its family's category.
-pub type Tagged = (Mark, Option<&'static str>);
+/// A mark, the subcategory key it is drawn in (`dooropening`; none, its family's category) and the colour its symbol gives
+/// it (none, the element's).
+pub type Tagged = (Mark, Option<&'static str>, Option<[u8; 3]>);
 
 impl Mark {
     /// The same mark with every point taken through `f`.
@@ -664,13 +668,66 @@ impl Mark {
             Mark::Line(pts) => Mark::Line(pts.iter().map(|p| f(*p)).collect()),
             Mark::Dot { centre, radius } => Mark::Dot { centre: f(*centre), radius: *radius },
             Mark::Label { at, height, text, align } => Mark::Label { at: f(*at), height: *height, text: text.clone(), align: *align },
+            Mark::Region { loops, pattern, origin, x } => Mark::Region {
+                loops: loops.iter().map(|l| l.iter().map(|p| f(*p)).collect()).collect(),
+                pattern: pattern.clone(),
+                origin: f(*origin),
+                x: f(*x),
+            },
+        }
+    }
+
+    /// The points it is drawn through or from: a line's, a dot's centre, a label's anchor, a region's loops'.
+    pub fn points(&self) -> Vec<P2> {
+        match self {
+            Mark::Line(pts) => pts.clone(),
+            Mark::Dot { centre, .. } => vec![*centre],
+            Mark::Label { at, .. } => vec![*at],
+            Mark::Region { loops, .. } => loops.iter().flatten().copied().collect(),
         }
     }
 }
 
+/// The most loops a `region` symbol has, and points a loop has: a circle sketched round is chords of 5 degrees at most.
+pub const MAX_LOOPS: usize = 16;
+pub const MAX_LOOP_POINTS: usize = 256;
+
+/// What a region symbol's `loops` enclose, solved as a drafting filled region's sketch is (`sketch::solve`): each outline with
+/// its holes, an island in a hole an outline of its own; or what is wrong with them, each edge named by its place among all
+/// the loops' edges (from 0).
+pub fn region_profile(loops: &[Vec<P2>]) -> Result<crate::sketch::Profile, Vec<crate::sketch::Problem>> {
+    let lines: Vec<crate::sketch::SketchLine> =
+        loops.iter().flat_map(|ring| crate::geom::ring_edges(ring).map(|(a, b)| crate::sketch::SketchLine::new(a, b))).collect();
+    crate::sketch::solve(&lines)
+}
+
+/// A filled area a family's plan draws under its lines (a luminaire's lit quadrants): `loops`, each a closed ring of points
+/// (numbers or formulas, as a `line`'s; the last joins the first), nested as a drafting filled region's sketch is (a loop inside
+/// another is a hole in it, a loop inside a hole an island), filled with `pattern`: none, solid; else the project's fill
+/// pattern by that name, drafting or model (solid where the project has none by that name).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Region {
+    pub loops: Vec<Vec<[Expr; 2]>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+}
+
+impl Region {
+    /// Its points' numbers and formulas.
+    pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
+        self.loops.iter().flatten().flatten()
+    }
+
+    pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
+        self.loops.iter_mut().flatten().flatten()
+    }
+}
+
 /// A mark a family's plan draws in its own axes, and no view shows otherwise (a door's swing, a socket's circle): a `line`
-/// through points, an `arc`, a `text` label or a `dot`, a solid disc; `visible` (a yes/no parameter, or a formula) whether it's
-/// there.
+/// through points, an `arc`, a `text` label, a `dot`, a solid disc, or a `region`, filled; `visible` (a yes/no parameter, or a
+/// formula) whether it's there; `color` the colour it is drawn in (none, the element's: its category's, or what the view
+/// gives it), which a view's override of the element, its category or its subcategory that sets a colour overrides in turn.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Symbol {
@@ -688,7 +745,11 @@ pub struct Symbol {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dot: Option<Circle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<Region>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible: Option<Expr>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<[u8; 3]>,
     /// The subcategory of its family's category it is drawn in, by its English name (`Opening`: a door's swing, a window's
     /// opening lines), which a view hides and restyles apart from the rest ([`crate::graphics::SUBCATEGORIES`]); none, the
     /// category itself.
@@ -1918,6 +1979,9 @@ impl Family {
             if let Some(d) = &mut sym.dot {
                 d.centre.iter_mut().chain([&mut d.radius]).for_each(&mut expr);
             }
+            if let Some(r) = &mut sym.region {
+                r.exprs_mut().for_each(&mut expr);
+            }
             sym.visible.iter_mut().for_each(&mut expr);
         }
         self.room_calculation_point.iter_mut().flatten().for_each(&mut expr);
@@ -2345,6 +2409,7 @@ impl Family {
                 .chain(y.arc.iter().flat_map(|c| c.centre.iter().chain([&c.radius, &c.from, &c.to])))
                 .chain(label)
                 .chain(dot)
+                .chain(y.region.iter().flat_map(Region::exprs))
         });
         if symbol_exprs.into_iter().any(|e| matches!(e, Expr::Formula(f) if long(f))) {
             return Err(format!("a formula of a symbol is longer than {MAX_FORMULA} characters"));
@@ -2352,6 +2417,15 @@ impl Family {
         for (i, y) in self.symbols.iter().enumerate() {
             if let Some(v) = y.visibility {
                 v.check_symbol().map_err(|e| format!("symbol {}: {e}", i + 1))?;
+            }
+            if let Some(p) = y.region.as_ref().and_then(|r| r.pattern.as_ref())
+                && (p.trim().is_empty() || p.chars().count() > crate::graphics::MAX_NAME)
+            {
+                return Err(format!(
+                    "symbol {}: its region's `pattern` names a fill pattern in 1 to {} characters; leave it out to fill it solid",
+                    i + 1,
+                    crate::graphics::MAX_NAME
+                ));
             }
         }
         self.check_options()?;
@@ -2594,7 +2668,7 @@ impl Family {
     /// The marks of its visible symbols, sized by `values`, in its own axes: an arc as a polyline of short chords, a label
     /// a label as its anchor (lettered by [`lettering`] where it is placed), a dot as it is.
     pub fn marks(&self, values: &BTreeMap<String, Val>) -> Result<Vec<Mark>, String> {
-        Ok(self.marks_tagged(values)?.into_iter().map(|(m, _)| m).collect())
+        Ok(self.marks_tagged(values)?.into_iter().map(|(m, ..)| m).collect())
     }
 
     /// The subcategory key (`dooropening`) a symbol naming `name` is drawn in: the one of its category's subcategories that
@@ -2640,7 +2714,7 @@ impl Family {
         values: &BTreeMap<String, Val>,
         detail: Option<crate::graphics::Detail>,
     ) -> Result<Option<Mark>, String> {
-        Ok(self.symbol_read(i, values, detail, &mut HashMap::new())?.map(|(mark, _)| mark))
+        Ok(self.symbol_read(i, values, detail, &mut HashMap::new())?.map(|(mark, ..)| mark))
     }
 
     /// [`Family::symbol_mark`] with its subcategory, `read` holding the formulas read already.
@@ -2656,9 +2730,21 @@ impl Family {
         let ways = usize::from(!sym.line.is_empty())
             + usize::from(sym.arc.is_some())
             + usize::from(sym.text.is_some())
-            + usize::from(sym.dot.is_some());
+            + usize::from(sym.dot.is_some())
+            + usize::from(sym.region.is_some());
         if ways != 1 || sym.line.len() > MAX_PROFILE {
-            return Err(said(format!("it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `text` or a `dot`, one of them")));
+            return Err(said(format!(
+                "it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `text`, a `dot` or a `region`, one of them"
+            )));
+        }
+        if let Some(r) = &sym.region
+            && (r.loops.is_empty() || r.loops.len() > MAX_LOOPS || r.loops.iter().any(|l| l.len() < 3 || l.len() > MAX_LOOP_POINTS))
+        {
+            return Err(said(format!(
+                "its region takes 1 to {MAX_LOOPS} loops, each of 3 to {MAX_LOOP_POINTS} points, not {} loops of {} points",
+                r.loops.len(),
+                r.loops.iter().map(|l| l.len().to_string()).collect::<Vec<_>>().join(", ")
+            )));
         }
         if let Some(v) = &sym.visible
             && number(v, values, read).map_err(said)? == 0.0
@@ -2671,13 +2757,31 @@ impl Family {
             return Ok(None);
         }
         let sub = sym.subcategory.as_deref().and_then(|n| self.subcategory_key(n));
+        let color = sym.color;
         let mut n = |e: &'a Expr| number(e, values, read).map_err(said);
         if let Some(c) = &sym.dot {
             let (centre, r) = (P2(n(&c.centre[0])?, n(&c.centre[1])?), n(&c.radius)?);
             if r <= 0.0 {
                 return Err(said(format!("its dot has radius {r}; it needs a radius above zero")));
             }
-            return Ok(Some((Mark::Dot { centre, radius: r }, sub)));
+            return Ok(Some((Mark::Dot { centre, radius: r }, sub, color)));
+        }
+        if let Some(r) = &sym.region {
+            let mut loops = Vec::with_capacity(r.loops.len());
+            for l in &r.loops {
+                let mut ring = Vec::with_capacity(l.len());
+                for [a, b] in l {
+                    ring.push(P2(n(a)?, n(b)?));
+                }
+                loops.push(ring);
+            }
+            // Nested as a drafting filled region's sketch is: a loop that crosses another, or one that encloses nothing, is refused.
+            if let Err(problems) = region_profile(&loops) {
+                let name = |k: usize| format!("its region's edge {}", k + 1);
+                return Err(said(crate::sketch::say(&problems, &name)));
+            }
+            let mark = Mark::Region { loops, pattern: r.pattern.clone(), origin: P2(0.0, 0.0), x: P2(1.0, 0.0) };
+            return Ok(Some((mark, sub, color)));
         }
         if let Some(l) = &sym.text {
             let (at, height) = (P2(n(&l.at[0])?, n(&l.at[1])?), n(&l.height)?);
@@ -2685,7 +2789,7 @@ impl Family {
                 return Err(said(format!("its text has height {height}; it needs a height above zero")));
             }
             let text = said_text(&l.value, values, &self.parameters).map_err(said)?;
-            return Ok(Some((Mark::Label { at, height, text, align: l.align }, sub)));
+            return Ok(Some((Mark::Label { at, height, text, align: l.align }, sub, color)));
         }
         let mut pts = Vec::new();
         for [a, b] in &sym.line {
@@ -2704,7 +2808,7 @@ impl Family {
                 P2(centre.0 + r * c, centre.1 + r * s)
             }));
         }
-        Ok(Some((Mark::Line(pts), sub)))
+        Ok(Some((Mark::Line(pts), sub, color)))
     }
 
     /// Its visible forms' solids, sized by `values`, less what its voids cut; `read`, its formulas as
@@ -3781,7 +3885,7 @@ mod tests {
         assert_eq!(f.symbol_mark(2, &values, Some(Detail::Fine)).unwrap(), None, "left out at Fine");
         assert_eq!(f.symbol_mark(3, &values, None).unwrap(), None, "no fourth");
         let each: Vec<Mark> = (0..3).filter_map(|i| f.symbol_mark(i, &values, Some(Detail::Coarse)).unwrap()).collect();
-        let all: Vec<Mark> = f.marks_in(&values, Detail::Coarse).unwrap().into_iter().map(|(m, _)| m).collect();
+        let all: Vec<Mark> = f.marks_in(&values, Detail::Coarse).unwrap().into_iter().map(|(m, ..)| m).collect();
         assert_eq!(each, all);
     }
 

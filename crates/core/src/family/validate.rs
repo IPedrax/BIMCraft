@@ -155,7 +155,8 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
             .chain(&sym.visible)
             .chain(sym.arc.iter().flat_map(|c| c.centre.iter().chain([&c.radius, &c.from, &c.to])))
             .chain(label)
-            .chain(dot);
+            .chain(dot)
+            .chain(sym.region.iter().flat_map(super::Region::exprs));
         for e in exprs {
             add(&mut out, &|| format!("symbol {}", i + 1), e);
         }
