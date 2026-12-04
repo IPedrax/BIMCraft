@@ -459,17 +459,20 @@ Open questions:
 
 Branch: `tz-048`, fork `dronov-dmitry/BIMCraft`; PR:
 [IPedrax/BIMCraft#721](https://github.com/IPedrax/BIMCraft/pull/721). The base is the head of PR
-[#719](https://github.com/IPedrax/BIMCraft/pull/719) (`af01fcd`, SPEC-046), so until #719 is
+[#719](https://github.com/IPedrax/BIMCraft/pull/719) (`0171a75`, SPEC-046), so until #719 is
 merged its commits also appear in #721's diff.
 
 Commits:
 
 | Commit | What |
 |---|---|
-| `e478052` | core: `save`, `open` and `new` cut the script into parts; the plan, Try/Run, tests |
-| `60ec138` | ui: Run Script through the plan, the hint and the status, the window refreshed after `open`/`new` |
-| `e77323e` | docs: Run Script and Co-Work, i18n |
-| `a47cc58` | core: the plan checks paths only up to the first `open`/`new` |
+| `69bf3e5` | core: `save`, `open` and `new` cut the script into parts; the plan, Try/Run, tests |
+| `dd46027` | ui: Run Script through the plan, the hint and the status, the window refreshed after `open`/`new` |
+| `b6b75a6` | docs: Run Script and Co-Work, i18n |
+| `9ebdb38` | core: the plan checks paths only up to the first `open`/`new` |
+| `e2e40e1` | tests: compare the file lists without cloning (clippy 1.100) |
+| `5d94fe8` | docs: SPEC-048 |
+| `6fccb31` | tests: fix the macro file expectations |
 
 ### 13.1. Files
 
