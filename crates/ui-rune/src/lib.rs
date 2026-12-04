@@ -97,6 +97,11 @@ fn size() -> (f32, f32) {
     settings::default_path().and_then(|path| settings::load(&path).window.size).map_or(SIZE, |[w, h]| (w, h))
 }
 
+/// Whether the window was left maximized: the settings say.
+fn maximized() -> bool {
+    settings::default_path().is_some_and(|path| settings::load(&path).window.maximized)
+}
+
 /// The window gave the threads a way to wake it: Co-Work's call it when something has come in, and its Join list may ask the network who hosts
 /// (a test never does).
 fn setup(s: &mut app::App, wake: rune::Waker) {
@@ -117,5 +122,6 @@ pub fn run() {
         ..AppSpec::new(TITLE, size(), start, ui::view)
     })
     .cpu_first(cpu_first)
+    .maximized(maximized())
     .run();
 }

@@ -100,6 +100,11 @@ pub fn label(id: &str) -> Option<&'static str> {
     every().find(|(tool, _)| *tool == id).map(|(_, label)| *label)
 }
 
+/// The id of the tool with this English label: the desktop shortcuts that name a tool by its words (PX, PF, LF, AT…).
+pub fn id_of_label(label: &str) -> Option<&'static str> {
+    every().find(|(_, english)| *english == label).map(|(tool, _)| *tool)
+}
+
 /// The id a tool is picked by, for an id that is in the table (a tool that is not has no entry, so a stale id picks nothing).
 pub fn id_of(id: &str) -> Option<&'static str> {
     every().find(|(tool, _)| *tool == id).map(|(tool, _)| *tool)

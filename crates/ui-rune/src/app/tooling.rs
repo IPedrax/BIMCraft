@@ -16,9 +16,13 @@ use crate::tooling::{self, Chain, Command, Ctx, Held, Step, Tooling};
 impl App {
     /// A click has just picked a point with a tool in hand: the tool takes it.
     pub(super) fn tool_took_point(&mut self) {
-        // A click spends what was typed.
+        // A click spends what was typed, and a snap override typed for it.
         self.forget_typed();
+        let overridden = self.snapper.once.take().is_some();
         self.drive(true);
+        if overridden {
+            self.reland();
+        }
     }
 
     /// Enter: the tool in hand is finished with the points it has. False when there is nothing to finish, so the key goes on.

@@ -304,6 +304,68 @@ fn symbols_and_connectors_are_made_selected_and_shortcuts_start_the_tools() {
     assert!(matches!(hand(&app), Some(Hand::Modify(Tool::Mirror { draw: false, .. }))));
 }
 
+fn properties_shown(app: &App) -> bool {
+    app.families.active_doc().is_some_and(|d| d.ribbon.properties)
+}
+
+#[test]
+fn md_and_pp_are_the_modify_and_properties_buttons_and_every_hint_is_the_code_of_its_tool() {
+    use crate::family::ribbon::{self, Act, Tab};
+    let mut app = shown();
+    for c in ['R', 'P'] {
+        assert!(app.family_type(c));
+    }
+    assert!(hand(&app).is_some());
+    for c in ['M', 'D'] {
+        assert!(app.family_type(c));
+    }
+    assert!(hand(&app).is_none(), "MD is the Modify button: the tool in hand is put down");
+    assert!(properties_shown(&app));
+    for c in ['P', 'P'] {
+        assert!(app.family_type(c));
+    }
+    assert!(!properties_shown(&app), "PP is the Properties button: it hides the palette");
+    for c in ['P', 'P'] {
+        assert!(app.family_type(c));
+    }
+    assert!(properties_shown(&app));
+    // For each tool with a hint: the button and its code leave the same tool in hand.
+    let buttons: Vec<ribbon::Button> = {
+        let doc = app.families.active_doc().expect("a document");
+        [Tab::Create, Tab::Modify].into_iter().flat_map(|t| ribbon::panels(t, doc)).flat_map(|p| p.buttons).collect()
+    };
+    // Component needs a family to nest and Scale takes no form: their hints are checked, their tools are other tests'.
+    for (id, code) in [("component", "CM"), ("scale", "RE")] {
+        let b = buttons.iter().find(|b| b.act == Act::Tool(id)).unwrap_or_else(|| panic!("a button for {id}"));
+        assert_eq!(ribbon::shortcut(b), Some(code), "{id}");
+    }
+    for (id, code) in [
+        ("ref-plane", "RP"),
+        ("measure", "ME"),
+        ("move", "MV"),
+        ("copy", "CO"),
+        ("rotate", "RO"),
+        ("mirror-pick", "MM"),
+        ("mirror-draw", "DM"),
+        ("offset", "OF"),
+    ] {
+        let b = buttons.iter().find(|b| b.act == Act::Tool(id)).unwrap_or_else(|| panic!("a button for {id}"));
+        assert_eq!(ribbon::shortcut(b), Some(code), "{id}");
+        let put_down = |app: &mut App| while hand(app).is_some() && app.family_tools_escape() {};
+        select(&mut app, &[Picked::Form(0)]);
+        put_down(&mut app);
+        assert!(app.family_act(b.act, b.label), "{id}: {:?}", app.message);
+        let by_button = format!("{:?}", hand(&app));
+        put_down(&mut app);
+        select(&mut app, &[Picked::Form(0)]);
+        for c in code.chars() {
+            app.family_type(c);
+        }
+        assert_eq!(format!("{:?}", hand(&app)), by_button, "{id} typed as {code}");
+        put_down(&mut app);
+    }
+}
+
 #[test]
 fn the_options_bar_switches_turn_over_and_escape_goes_back_a_step_at_a_time() {
     let mut app = shown();

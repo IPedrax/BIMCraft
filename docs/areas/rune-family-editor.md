@@ -627,12 +627,20 @@ button of the ribbon with the same key.
   placement number), new `Editor` kinds or reuse of the form rows' for a node's fields, an edit that is a change of the definition sent
   through `FamilyDoc::set_adaptive` (one command, as every modelling edit), the "=" dialog over a node's fields and a test for each kind of
   row. Left for a slice of their own.
-- **Not in the one-chrome work.** A tooltip or shortcut hint on a ribbon button (egui's Modify MD, Properties PP, Reference Plane RP...);
-  the lists egui drops down from one button (Void Forms, Connector, Symbolic Line, Paste's Aligned options, Project Units) are buttons here,
-  so Create wraps to four lines at 1280 wide, and the panels row is held at 202 points (those four lines) on every tab so that switching tabs
-  does not move the canvas; the contextual tab of a tool in hand (`Modify | Place Reference Plane`); a ribbon that folds panels as egui's
-  does at a narrow width (panels wrap here); Undo, Redo, Save As and Close Family in the ribbon (the document's bar has them); and every
-  figure above, which no window has measured.
+- **Round 7's ribbon work.** A button that has a typed shortcut in this window says its name and the letters as keycaps for a tooltip
+  (`ribbon::shortcut`: MD, PP, RP, CM, ME, AL, DI, MV, CO, RO, MM, DM, RE, OF, HH, HC, HI, IC, HR; MD and PP were wired in `family_tool_label`
+  for it, and the View tab's labels lost their "(HH)"), and a greyed button says "... is not in this window yet". The lists egui drops down
+  from one button are one button here too: Void Forms, Connector, Symbolic Line and Paste's Aligned options (`Button::list`, `ribbon::slots`;
+  the table keeps every member as a button of its own with its key, the window draws a run of members as one button and a kit `Menu` whose
+  rows are keyed as the buttons were, `Ribbon::list` says which is down). The panels row is still held at 202 points on every tab (Create
+  needs fewer lines now, but nothing has measured how many, so the canvas does not move and 346 over it stays true; lowering `MIN_PANELS`
+  waits for a measurement).
+- **Not in the one-chrome work.** Project Units' list (it is one button, its list not known here); the contextual tab of a tool in hand
+  (`Modify | Place Reference Plane`: the tool's options are the Options Bar, so the tab would only rename Modify, and it would move the
+  ribbon under the tests that press two tools from two tabs); a ribbon that folds panels as egui's does at a narrow width (the kit can read
+  an element's width, `Cx::layout_with`, one frame late, but `ui::view` takes `&App` alone, so a fold needs the view to take a `Cx` first;
+  panels wrap here); Undo, Redo, Save As and Close Family in the ribbon (the document's bar has them); and every figure above, which no
+  window has measured.
 - **Height.** Over the canvas the window stacks, in points at 1280 wide: the strip 36, the ribbon (tabs 36 and panels, held at 202: Create
   wraps to four lines of about 43 with 8 between and 6 under the last, which the other tabs, of one to three lines and 151 at most, are
   raised to; 238 together), the document's bar 36 and the views bar 36: 346 in the common case (no tool in hand, no sketch), which leaves a

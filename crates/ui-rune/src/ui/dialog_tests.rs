@@ -454,3 +454,51 @@ fn the_curtain_module_is_drawn_and_a_press_on_a_piece_picks_it_and_a_press_with_
     tap(&mut rt, "discipline-patch-0");
     assert_eq!(picked(&rt), 2, "with Shift it is added");
 }
+
+#[test]
+fn the_world_map_is_pressed_dragged_and_zoomed_through_the_window() {
+    use crate::discipline::Kind;
+    let mut rt = window();
+    rt.update(|s, _| {
+        assert!(s.open_discipline(Kind::MapSystem));
+    });
+    settle(&mut rt);
+    let (x, y) = rt.find("discipline-canvas-1").expect("the world map");
+    let dialog = |rt: &Runtime<App>| {
+        rt.state
+            .dialogs
+            .discipline
+            .as_ref()
+            .map(|o| &*o.dialog)
+            .map(|d| (d.edit(1).map(|e| e.text.clone()), d.edit(2).map(|e| e.text.clone()), d.stamp(1)))
+    };
+    let frames = |rt: &mut Runtime<App>| {
+        for _ in 0..3 {
+            rt.frame(0.0);
+        }
+    };
+    let (lat0, lon0, shape0) = dialog(&rt).expect("the dialog");
+    assert!(lat0.as_deref().is_some_and(str::is_empty) && lon0.as_deref().is_some_and(str::is_empty), "nothing is placed yet");
+    // A press puts the latitude and longitude of the place in the boxes.
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    frames(&mut rt);
+    let (lat, lon, shape1) = dialog(&rt).expect("the dialog");
+    let degrees = |text: &Option<String>| text.as_deref().and_then(|t| t.parse::<f64>().ok());
+    assert!(degrees(&lat).is_some_and(|d| d.abs() <= 90.0), "a latitude: {lat:?}");
+    assert!(degrees(&lon).is_some_and(|d| d.abs() <= 180.0), "a longitude: {lon:?}");
+    assert_ne!(shape1, shape0, "the cross is on the map");
+    // A drag pans it and is no press.
+    rt.pointer_down(x - 100.0, y);
+    rt.pointer_move(x - 50.0, y);
+    rt.pointer_move(x, y);
+    rt.pointer_up(x, y);
+    frames(&mut rt);
+    let (lat2, lon2, shape2) = dialog(&rt).expect("the dialog");
+    assert_ne!(shape2, shape1, "the map moved");
+    assert_eq!((lat2, lon2), (lat, lon), "a drag is no press: the boxes are as the press left them");
+    // The wheel zooms about the pointer.
+    rt.wheel_event(WheelEvent::new(0.0, 200.0).at(x, y));
+    frames(&mut rt);
+    assert_ne!(dialog(&rt).map(|d| d.2), Some(shape2), "a notch in zooms the map");
+}

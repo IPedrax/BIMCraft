@@ -112,7 +112,9 @@ pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = s.settle_in() {
         tx.wake_after(Duration::from_secs_f64(due));
     }
-    // The window's size is kept in the settings once it has held still: nothing the view reads changes, so no frame is asked for.
+    // The window's size is kept in the settings once it has held still: nothing the view reads changes, so no frame is asked for. Whether it
+    // is maximized is kept as it changes, and the size of a maximized window is not kept.
+    s.window_maximized(tx.window_maximized());
     s.save_window_if_still();
     if let Some(due) = s.window_due() {
         tx.wake_after(Duration::from_secs_f64(due));

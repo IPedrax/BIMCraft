@@ -118,6 +118,32 @@ fn the_window_size_is_kept_once_it_has_held_still_and_never_a_size_no_window_can
 }
 
 #[test]
+fn a_maximized_window_is_kept_as_it_was_left_and_its_size_is_not_the_one_a_restored_window_comes_back_to() {
+    let dir = folder("maximized");
+    let path = dir.join(settings::FILE);
+    let mut app = App::sample();
+    app.window_maximized(true);
+    assert!(!settings::load(&path).window.maximized, "with no file there is nothing to keep it in");
+    app.window_maximized(false);
+    app.use_settings(path.clone(), false);
+    app.tick(10.0);
+    app.window_seen(1500.0, 900.0);
+    app.tick(11.0);
+    assert!(app.save_window_if_still());
+    assert_eq!(settings::load(&path).window.size, Some([1500.0, 900.0]));
+    app.window_maximized(true);
+    assert!(settings::load(&path).window.maximized, "kept at once");
+    app.window_seen(1920.0, 1080.0);
+    app.tick(20.0);
+    assert!(app.window_due().is_none() && !app.save_window_if_still(), "the screen's size is not the restored window's");
+    assert_eq!(settings::load(&path).window.size, Some([1500.0, 900.0]));
+    app.window_maximized(false);
+    assert!(!settings::load(&path).window.maximized, "restored, and kept so");
+    assert!(app.window_due().is_some(), "the size the window has now is kept again, once it holds still");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn settings_open_and_close_alone_and_a_choice_closes_its_list() {
     let mut app = App::sample();
     app.toggle_find();

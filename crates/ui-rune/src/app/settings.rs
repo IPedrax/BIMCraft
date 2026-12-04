@@ -39,6 +39,8 @@ pub struct Prefs {
     pub path: Option<PathBuf>,
     /// The window's size now and since when, until it has held still long enough to be kept.
     seen: Option<([f32; 2], f64)>,
+    /// The window is maximized now: its size is the screen's, which is not the size a restored window comes back to.
+    maximized: bool,
 }
 
 impl App {
@@ -153,16 +155,27 @@ impl App {
         self.prefs.seen = Some((size, self.now));
     }
 
+    /// The window is maximized, or not, now (the poll reads it of the window each time): kept in the settings when it changes, so the
+    /// window opens as it was left. While it is maximized its size is not kept.
+    pub fn window_maximized(&mut self, maximized: bool) {
+        self.prefs.maximized = maximized;
+        if self.prefs.kept.window.maximized != maximized && self.prefs.path.is_some() {
+            self.prefs.kept.window.maximized = maximized;
+            self.keep();
+        }
+    }
+
     /// Seconds until the window's size is due to be kept, when it differs from the one kept.
     pub fn window_due(&self) -> Option<f64> {
         let (size, since) = self.prefs.seen?;
-        (self.prefs.path.is_some() && self.prefs.kept.window.size != Some(size)).then(|| (since + STILL - self.now).max(0.0))
+        (!self.prefs.maximized && self.prefs.path.is_some() && self.prefs.kept.window.size != Some(size))
+            .then(|| (since + STILL - self.now).max(0.0))
     }
 
     /// Keeps the window's size once it has held still for a moment; true when it did.
     pub fn save_window_if_still(&mut self) -> bool {
         let Some((size, since)) = self.prefs.seen else { return false };
-        if self.prefs.kept.window.size == Some(size) || self.now - since < STILL {
+        if self.prefs.maximized || self.prefs.kept.window.size == Some(size) || self.now - since < STILL {
             return false;
         }
         self.prefs.kept.window.size = Some(size);

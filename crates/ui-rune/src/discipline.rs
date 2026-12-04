@@ -22,6 +22,7 @@ pub mod mapsystem;
 pub mod patternlines;
 pub mod pluginpanel;
 pub mod plugins;
+pub mod purge;
 pub mod pyaddins;
 pub mod quantities;
 pub mod ramptype;
@@ -34,6 +35,7 @@ pub mod snapset;
 pub mod stairtype;
 pub mod standards;
 pub mod subset;
+pub mod underlayset;
 
 /// A cell of a row.
 #[derive(Clone)]
@@ -180,6 +182,10 @@ pub trait Host {
     fn put_grid_snapping(&mut self, _on: bool) {}
     /// Opens the generic form of `command` in place of the dialog: the dialog asks to be closed in the same breath.
     fn open_form(&mut self, _command: &'static str) {}
+    /// The plan on screen, when it is one that can have an underlay (Underlay Settings is of that plan).
+    fn plan_shown(&self) -> Option<Id> {
+        None
+    }
     /// Makes `ids` the selection (Filter's OK, a finding's Select).
     fn keep_selected(&mut self, _ids: Vec<Id>) {}
     /// The plugins of the folder, as they were last read.
@@ -343,10 +349,14 @@ pub enum Kind {
     PyAddins,
     Plugins,
     RebarDetail,
+    /// Underlay Settings (UD): the plan on screen's underlay.
+    UnderlaySettings,
+    /// Manage > Purge Unused (PU).
+    PurgeUnused,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 19] = [
+    pub const ALL: [Kind; 21] = [
         Kind::Reinforce,
         Kind::Materials,
         Kind::SteelList,
@@ -366,6 +376,8 @@ impl Kind {
         Kind::PyAddins,
         Kind::Plugins,
         Kind::RebarDetail,
+        Kind::UnderlaySettings,
+        Kind::PurgeUnused,
     ];
 
     /// Its name in Find, and Revit's shortcut where egui has one.
@@ -391,6 +403,8 @@ impl Kind {
             Kind::PyAddins => "PyAddins",
             Kind::Plugins => "Plugins",
             Kind::RebarDetail => "Reinforcement Detail",
+            Kind::UnderlaySettings => "Underlay Settings",
+            Kind::PurgeUnused => "Purge Unused",
         }
     }
 
@@ -404,6 +418,8 @@ impl Kind {
             Kind::RebarDetail => "DD",
             Kind::BuildingCodes => "BC, CK",
             Kind::RunScript => "RS",
+            Kind::UnderlaySettings => "UD",
+            Kind::PurgeUnused => "PU",
             Kind::Electrical
             | Kind::StairType
             | Kind::CurtainPattern
@@ -428,6 +444,7 @@ impl Kind {
             Kind::CutPlan => Some("cut_plan"),
             Kind::RebarDetail => Some("rebar_detail"),
             Kind::BuildingCodes => Some("building_code"),
+            Kind::PurgeUnused => Some("purge"),
             _ => None,
         }
     }
@@ -437,9 +454,10 @@ impl Kind {
         Kind::ALL.into_iter().find(|k| k.command() == Some(id))
     }
 
-    /// The dialog a desktop shortcut's label names: the codes no command has the label of (PY, RS and CK).
+    /// The dialog a desktop shortcut's label names: the codes no command has the label of (PY, RS, CK and UD).
     pub fn of_desktop(label: &str) -> Option<Kind> {
         match label {
+            "Underlay Settings" => Some(Kind::UnderlaySettings),
             "Player" => Some(Kind::PyAddins),
             "Run Script" => Some(Kind::RunScript),
             "Code Check" => Some(Kind::BuildingCodes),
@@ -468,6 +486,8 @@ impl Kind {
             Kind::RunScript => Ok(Box::new(script::Script::open())),
             Kind::Plugins => Ok(Box::new(plugins::PluginsDialog::new())),
             Kind::RebarDetail => rebardetail::RebarDetail::open(m, selection).map(|s| Box::new(s) as Box<dyn Discipline>),
+            Kind::UnderlaySettings => Ok(Box::new(underlayset::UnderlaySet::open())),
+            Kind::PurgeUnused => Ok(Box::new(purge::Purge::open())),
             Kind::PyAddins => {
                 // The user's folder, with the samples put in it once; a test leaves it alone.
                 let store = if cfg!(test) { None } else { bimcraft_pyaddins::Store::default_store() };

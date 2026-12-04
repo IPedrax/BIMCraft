@@ -29,8 +29,8 @@ pub use associate::layers;
 const BROWSER: f32 = 220.0;
 
 /// The ribbon: the tabs, and the panels of the one shown.
-pub fn ribbon(s: &App, doc: &FamilyDoc, th: &Theme) -> El {
-    tabs::bar(s, doc, th)
+pub fn ribbon(s: &App, doc: &FamilyDoc, th: &Theme, kit: &Kit, layer: &mut Vec<El>) -> El {
+    tabs::bar(s, doc, th, kit, layer)
 }
 
 /// The column: Properties, the browser and the summary.

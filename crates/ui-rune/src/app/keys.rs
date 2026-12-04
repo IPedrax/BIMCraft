@@ -5,11 +5,15 @@
 
 use bimcraft_core::engine;
 use bimcraft_core::shortcuts::Target;
+use serde_json::json;
 
 use super::App;
 use crate::discipline::Kind;
-use crate::keys::Step;
+use crate::discipline::report::Format;
+use crate::keys::{self, Step};
 use crate::lang::{t, tf};
+use crate::library::{self, Source};
+use crate::snapping::Once;
 use crate::tools;
 use crate::views::ViewKind;
 
@@ -71,6 +75,8 @@ impl App {
                 true
             }
             "ui.view.3d" => self.run_desktop("3D View"),
+            "ui.view.alignment_guides" => self.run_desktop("Alignment Guides"),
+            "ui.settings.shortcuts" => self.run_desktop("Keyboard Shortcuts"),
             "ui.view.plan" => {
                 if let Some(level) = self.level {
                     self.open_view(ViewKind::Plan(level));
@@ -91,6 +97,12 @@ impl App {
             self.open_discipline(kind);
             return true;
         }
+        // A library's command (Phasing, Location, Title Blocks, Materials…) opens its manager, as Find's first row does; the generic form
+        // stays Find's second row.
+        if let Some(info) = library::ALL.iter().find(|i| i.command == id) {
+            self.open_library(info.source);
+            return true;
+        }
         match id {
             "undo" => {
                 self.undo();
@@ -109,6 +121,8 @@ impl App {
                 self.orbit_toggle_box();
                 true
             }
+            // Separate Storeys (SY) takes the stair selected, as Convert to Sketch (TS) does.
+            "stair_storeys" => self.on_selected_stair(id, "Separate Storeys"),
             // The group commands take the selection, as the menu's items do, and not a form of ids.
             "create_group" => {
                 self.create_group();
@@ -148,11 +162,7 @@ impl App {
             }
             _ => {
                 if let Some(tool) = tools::id_of(id) {
-                    // The shortcut picks the tool: typing it again leaves it in hand, as Find does.
-                    if self.tool != Some(tool) {
-                        self.set_tool(tool);
-                    }
-                    return true;
+                    return self.pick_tool(tool);
                 }
                 if self.open_command(id) {
                     return true;
@@ -173,6 +183,7 @@ impl App {
             "Modify" => {
                 // Back to selecting: the tool, the points it had and Zoom In Region are put down.
                 (self.region, self.tool, self.landing) = (false, None, None);
+                self.snapper.once = None;
                 self.picked.clear();
                 self.cut.base = None;
                 true
@@ -204,15 +215,71 @@ impl App {
                 self.toggle_assistant();
                 true
             }
-            // The codes no command has the label of, which are a dialog's: PY, RS and CK.
-            _ => match Kind::of_desktop(label) {
-                Some(kind) => {
-                    self.open_discipline(kind);
-                    true
+            // The managers whose command has another label: the filters, the templates and the classification tables.
+            "Filters" => self.manager(Source::ViewFilters),
+            "View Templates" => self.manager(Source::ViewTemplates),
+            "Classification Manager" => self.manager(Source::Classification),
+            "Keyboard Shortcuts" => {
+                self.open_report(t(label).to_string(), &keys::listing(), Format::Text);
+                true
+            }
+            // Orthogonal Guides is the same switch as Alignment Guides (F8), as egui has it.
+            "Alignment Guides" | "Orthogonal Guides" => {
+                self.snapper.snaps.alignment_guides = !self.snapper.snaps.alignment_guides;
+                self.reland();
+                true
+            }
+            "Turn Snap Override Off" => {
+                self.snapper.once = None;
+                self.reland();
+                true
+            }
+            "Convert to Sketch" => self.on_selected_stair("stair_sketch", label),
+            _ => {
+                // SE, SM, SI, SC, SP, SQ, ST, SN and SO: for the next point.
+                if let Some(once) = Once::of_label(label) {
+                    self.snapper.once = Some(once);
+                    self.reland();
+                    return true;
                 }
-                None => self.unavailable(label),
-            },
+                // A tool of the palette that the table names by its words (PX, PF, LF, AT…).
+                if let Some(tool) = tools::id_of_label(label) {
+                    return self.pick_tool(tool);
+                }
+                // The codes no command has the label of, which are a dialog's: PY, RS, CK and UD.
+                match Kind::of_desktop(label) {
+                    Some(kind) => {
+                        self.open_discipline(kind);
+                        true
+                    }
+                    None => self.unavailable(label),
+                }
+            }
         }
+    }
+
+    /// The shortcut picks the tool: typing it again leaves it in hand, as Find does (a button's press may put it down).
+    fn pick_tool(&mut self, tool: &'static str) -> bool {
+        if self.tool != Some(tool) {
+            self.set_tool(tool);
+        }
+        true
+    }
+
+    /// A library manager, by its shortcut.
+    fn manager(&mut self, source: Source) -> bool {
+        self.open_library(source);
+        true
+    }
+
+    /// Convert to Sketch (TS) and Separate Storeys (SY): a command of the core on the stair selected, which says what is wrong with
+    /// anything else.
+    fn on_selected_stair(&mut self, command: &str, what: &str) -> bool {
+        let Some(&id) = self.selection.first() else {
+            self.message = Some(tf("{}: select a stair", &[t(what)]));
+            return false;
+        };
+        self.run(command, &json!({"id": id}))
     }
 
     /// Create Similar (CS): the tool that makes what is selected, when the palette has one for its category.
@@ -222,12 +289,7 @@ impl App {
             _ => None,
         };
         match category.and_then(tools::id_of) {
-            Some(tool) => {
-                if self.tool != Some(tool) {
-                    self.set_tool(tool);
-                }
-                true
-            }
+            Some(tool) => self.pick_tool(tool),
             None => {
                 self.message = Some(t("Create Similar: select one element that has a tool").to_string());
                 false

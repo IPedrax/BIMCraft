@@ -489,7 +489,7 @@ impl App {
         true
     }
 
-    /// Escape: disarms Zoom In Region, else closes the palette's open list, else gives up the points picked, else puts down the tool in hand, else clears the selection. False
+    /// Escape: disarms Zoom In Region, else gives up a snap override waiting for its point, else closes the palette's open list, else gives up the points picked, else puts down the tool in hand, else clears the selection. False
     /// when there was nothing to do.
     pub fn escape(&mut self) -> bool {
         if std::mem::take(&mut self.region) {
@@ -509,6 +509,11 @@ impl App {
         }
         // What is typed is given up first.
         if self.typed_escape() {
+            return true;
+        }
+        // A snap override waiting for its point goes before the palette's list and the points picked, leaving what is drawn.
+        if self.snapper.once.take().is_some() {
+            self.reland();
             return true;
         }
         // An open list of the palette closes first.
@@ -792,6 +797,8 @@ impl App {
         self.tool = if picked == self.tool { None } else { picked };
         self.picked.clear();
         self.cut.base = None;
+        // An override typed was for a point of the tool that was in hand.
+        self.snapper.once = None;
         self.reland();
     }
 
@@ -852,6 +859,11 @@ impl App {
     /// The status bar's line.
     pub fn status(&self) -> String {
         let line = self.status_line();
+        // A snap override waiting for its point is said before the rest of the line, which a message would otherwise hide.
+        let line = match self.snapper.note() {
+            Some(note) => format!("{note}   |   {line}"),
+            None => line,
+        };
         // The letters of a shortcut waiting for the next come first.
         if self.letters.is_empty() { line } else { format!("{}   |   {line}", self.letters.text()) }
     }

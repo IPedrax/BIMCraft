@@ -435,3 +435,25 @@ fn with_a_tool_in_hand_the_plan_shows_what_the_pointer_lands_on_and_a_click_pick
     rt.frame(0.0);
     assert!(rt.find("plan-snap").is_none(), "put down, the layer goes again");
 }
+
+#[test]
+fn the_polls_reading_of_the_window_keeps_it_maximized_and_restored_in_the_settings() {
+    let dir = std::env::temp_dir().join(format!("rune-ui-maximized-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let path = dir.join(crate::settings::FILE);
+    let mut app = App::sample();
+    app.use_settings(path.clone(), false);
+    let mut rt = Runtime::new(app, view, (1280.0, 800.0), Env::new(true, 1.0));
+    rt.poll = Some(super::poll);
+    for _ in 0..3 {
+        rt.frame(0.0);
+    }
+    assert!(!crate::settings::load(&path).window.maximized);
+    rt.set_maximized(true);
+    rt.frame(0.0);
+    assert!(crate::settings::load(&path).window.maximized, "the window was maximized: the settings say so");
+    rt.set_maximized(false);
+    rt.frame(0.0);
+    assert!(!crate::settings::load(&path).window.maximized, "and restored");
+    std::fs::remove_dir_all(&dir).ok();
+}

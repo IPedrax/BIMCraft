@@ -92,6 +92,48 @@ fn a_tab_shows_its_panels_and_a_button_opens_its_dialog_and_a_greyed_one_does_no
 }
 
 #[test]
+fn a_list_button_drops_its_menu_down_and_a_row_does_the_work_its_button_did() {
+    let mut rt = window();
+    assert!(rt.find("family-create-void-extrusion").is_none(), "a list is up: its rows are not on the ribbon");
+    assert!(rt.find("family-ribbon-list-void-forms").is_some() && rt.find("family-ribbon-list-connectors").is_some());
+    tap(&mut rt, "family-ribbon-list-void-forms");
+    assert_eq!(rt.state.families.active_doc().and_then(|d| d.ribbon.list), Some("void-forms"));
+    for key in ["family-create-void-extrusion", "family-create-void-blend", "family-create-void-swept-blend"] {
+        assert!(rt.find(key).is_some(), "{key} is a row of the list that is down");
+    }
+    assert!(rt.find("family-tool-connector-pipe").is_none(), "only the list that is down shows its rows");
+    // A list that is down goes up when asked (a press outside it, a row chosen), and another tab takes it up too.
+    rt.update(|s, _| s.family_ribbon_list_close());
+    settle(&mut rt);
+    assert!(rt.find("family-create-void-blend").is_none());
+    rt.update(|s, _| s.family_ribbon_list("connectors"));
+    settle(&mut rt);
+    assert!(rt.find("family-tool-connector-pipe").is_some());
+    rt.update(|s, _| s.family_ribbon_tab(crate::family::ribbon::Tab::Annotate));
+    settle(&mut rt);
+    assert!(rt.state.families.active_doc().is_some_and(|d| d.ribbon.list.is_none()));
+    // A row does what the button did, and the list goes up.
+    tap(&mut rt, "family-ribbon-tab-create");
+    tap(&mut rt, "family-ribbon-list-void-forms");
+    tap(&mut rt, "family-create-void-extrusion");
+    assert!(rt.state.families.active_doc().is_some_and(|d| d.sketching() && d.ribbon.list.is_none()), "a void is sketched");
+}
+
+#[test]
+fn a_button_says_its_name_and_shortcut_for_a_tooltip_and_a_greyed_one_says_why() {
+    let rt = window();
+    let help = |key: &str| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.help);
+    assert!(help("family-tool-plane").is_some_and(|h| h.contains("Reference Plane")), "{:?}", help("family-tool-plane"));
+    assert!(help("family-ribbon-modify").is_some_and(|h| h.contains("Modify")));
+    assert!(help("family-create-extrusion").is_none(), "no shortcut: a tooltip that only repeats the name says nothing");
+    assert!(
+        help("family-ribbon-model-text").is_some_and(|h| h.ends_with("is not in this window yet")),
+        "{:?}",
+        help("family-ribbon-model-text")
+    );
+}
+
+#[test]
 fn a_form_picked_in_the_browser_shows_its_rows_and_brings_up_the_contextual_tab() {
     let mut rt = window();
     tap(&mut rt, "family-browse-forms-0");
