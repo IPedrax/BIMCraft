@@ -106,7 +106,8 @@ returns. `curtain_parts` lists the parts, the edits and the walls in the cells.
 
 `curtain_panel_wall {wall, column, row, type?}` makes a real `Wall` with `panel_of` in place of a panel. `curtain::sync`, after every
 command, fits it between the mullions on the grid plane (centre location, unconnected, no room bounding), so what it's told by hand
-doesn't last. It joins nothing (`walls::arms`). `CurtainEdits.walled` repeats its cell, so a layout needn't search the model. Delete it to
+doesn't last. A merged panel (see Grids) takes one too, named by any of its cells: the wall goes in its first cell, which names
+the panel, and is fitted over all of it; while it stands, the merge can't be split or grown. It joins nothing (`walls::arms`). `CurtainEdits.walled` repeats its cell, so a layout needn't search the model. Delete it to
 have the panel back; deleting or copying its host takes it along, and its doors. It goes to IFC as an `IfcWall` beside the host.
 
 A cell that leaves the wall removes an empty wall, with a `warning` in the reply. If the wall holds anything the command is refused, by
@@ -178,7 +179,8 @@ moves it along its wall, a horizontal one in a section or the 3D view only; Dele
 A stretch of a line can go by itself, as Revit's Add/Remove Segments: `curtain_segment {wall, parts: [{part, column, row}…], restore?}`. A segment
 is named as the mullion on it, and `CurtainEdits.removed` holds those taken off. Its mullion goes and the cells either side make one panel
 (`Merged`, worked out in `build`), named and typed by its first cell; a part edited on a covered cell sleeps. A merge must be a rectangle with
-nothing left inside it: the command refuses any other shape, or a cell a wall stands in, and takes off what's left inside one. `restore` puts
+nothing left inside it: the command refuses any other shape, or a cell a wall stands in (but a merged panel's own wall, which
+holds it as it is), and takes off what's left inside one. `restore` puts
 back the whole line through the panel, so what's left is always rectangles. What a later change of pattern or grid leaves otherwise isn't
 merged at all until it's a rectangle again, and a line added through a merged panel divides it. On the desktop, the Curtain Grid panel's
 Add/Remove Segments (`Tool::CurtainSegment`) works in a section, an elevation or the 3D view: hovering lights the nearest inner edge of the

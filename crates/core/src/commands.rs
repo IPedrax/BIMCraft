@@ -783,7 +783,7 @@ other_files(
         ui_msg!("Replace Panel with Wall"),
         &["PW"],
         "{wall, column, row, type?} a real wall of a plain type in place of a panel, which hosts doors and windows. It stays \
-         fitted to its cell, joins nothing and bounds no room; delete it to have the panel back. If its cell goes from the \
+         fitted to its cell (a merged panel's whole, named by any of its cells), joins nothing and bounds no room; delete it to have the panel back. If its cell goes from the \
          wall it goes too, with a `warning`, and the command is refused if it holds anything. Returns its `id`",
         curtain_panel_wall,
     ),
@@ -13701,7 +13701,10 @@ fn curtain_panel_wall(s: &mut Session, p: &Value) -> R {
     let id = curtain_host(c, m, p)?;
     let (column, row) = (whole(c, p, "column")?, whole(c, p, "row")?);
     let host = m.wall(id).ok_or_else(|| bad(c, format!("no wall {id}")))?.clone();
-    if !crate::curtain::layout(m, &host).has(crate::curtain::Address::Cell { column, row }) {
+    let laid = crate::curtain::layout(m, &host);
+    // A merged panel goes by its first cell, which a wall in its place stands in, over all of it.
+    let (column, row) = laid.merged.get(&(column, row)).copied().unwrap_or((column, row));
+    if !laid.has(crate::curtain::Address::Cell { column, row }) {
         return Err(bad(c, format!("no such cell on wall {id} at column {column}, row {row}; `curtain_parts` lists them")));
     }
     let type_name = match string(c, p, "type")? {
@@ -13712,9 +13715,6 @@ fn curtain_panel_wall(s: &mut Session, p: &Value) -> R {
         None => return Err(bad(c, format!("no wall type `{type_name}`"))),
         Some(t) if t.curtain.is_some() => return Err(bad(c, format!("`{type_name}` is a curtain wall: a cell takes a plain wall"))),
         Some(_) => {}
-    }
-    if crate::curtain::layout(m, &host).merged.contains_key(&(column, row)) {
-        return Err(bad(c, format!("column {column}, row {row} is merged with its neighbour: put its segments back first")));
     }
     let guid = m.guid(id);
     let panel_of = Some(crate::curtain::PanelOf { host: guid, column, row });

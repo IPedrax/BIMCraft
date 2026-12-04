@@ -1073,6 +1073,12 @@ impl CellGroup {
     fn holds_a_wall(&self, columns: &[Span], rows: &[Span], walled: &[(i64, i64)]) -> bool {
         self.cells.iter().any(|(c, r)| walled.contains(&(columns[*c].index, rows[*r].index)))
     }
+
+    /// Whether a wall stands in a cell of it but its first, where a wall in place of the merged panel stands.
+    fn holds_a_wall_inside(&self, columns: &[Span], rows: &[Span], walled: &[(i64, i64)]) -> bool {
+        let first = (self.columns.0, self.rows.0);
+        self.cells.iter().filter(|c| **c != first).any(|(c, r)| walled.contains(&(columns[*c].index, rows[*r].index)))
+    }
 }
 
 /// The cells `removed` joins. A segment naming no line between two cells of these spans joins nothing, and sleeps.
@@ -1138,7 +1144,8 @@ fn merges(columns: &[Span], rows: &[Span], removed: &[Address], walled: &[(i64, 
     let given: HashSet<Address> = removed.iter().copied().collect();
     for g in cell_groups(columns, rows, removed) {
         let inside = g.inside(columns, rows);
-        if g.is_rectangle() && !g.holds_a_wall(columns, rows, walled) && inside.iter().all(|a| given.contains(a)) {
+        // A wall in place of the merged panel stands in its first cell.
+        if g.is_rectangle() && !g.holds_a_wall_inside(columns, rows, walled) && inside.iter().all(|a| given.contains(a)) {
             let first = (g.columns.0, g.rows.0);
             out.last.insert(first, (g.columns.1, g.rows.1));
             out.covered.extend(g.cells.iter().copied().filter(|c| *c != first));
@@ -1170,8 +1177,19 @@ pub(crate) fn segments_after(
         }
     }
     let mut list = held.to_vec();
+    // A merged panel a wall stands in keeps its shape while the wall stands.
+    let before: Vec<BTreeSet<(usize, usize)>> = cell_groups(columns, rows, held).into_iter().map(|g| g.cells).collect();
     if restore {
         let groups = cell_groups(columns, rows, held);
+        for a in given {
+            let (Address::Vertical { column, row } | Address::Horizontal { column, row }) = *a else { continue };
+            let (Some(c), Some(r)) = (columns.iter().position(|s| s.index == column), rows.iter().position(|s| s.index == row)) else {
+                continue;
+            };
+            if groups.iter().any(|g| g.cells.contains(&(c, r)) && g.holds_a_wall(columns, rows, walled)) {
+                return Err("a wall stands in place of that merged panel: delete it first".into());
+            }
+        }
         for a in given {
             if !laid.gone.contains(a) {
                 return Err(format!("{a:?} hasn't been removed; `curtain_parts` lists those `removed`"));
@@ -1199,7 +1217,7 @@ pub(crate) fn segments_after(
         if !g.is_rectangle() {
             return Err("that would make a panel that isn't a rectangle: take off the segments that make it one".into());
         }
-        if g.holds_a_wall(columns, rows, walled) {
+        if g.holds_a_wall(columns, rows, walled) && !before.contains(&g.cells) {
             return Err("a wall stands in one of those cells: delete it first".into());
         }
         list.extend(g.inside(columns, rows));
