@@ -494,8 +494,8 @@ impl BimApp {
     pub(crate) fn finish_open_shape(&mut self) {
         match self.tool {
             Tool::DetailLine(_) => {
-                if let Some(level) = self.plan_level() {
-                    self.finish_detail_line(level);
+                if let Some(key) = self.plan_key() {
+                    self.finish_detail_line(key);
                 }
             }
             Tool::SketchLine(_) => {

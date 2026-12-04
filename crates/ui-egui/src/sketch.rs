@@ -1708,7 +1708,7 @@ impl BimApp {
             ] {
                 let on = matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::Region { masking: m, .. }) if m == masking);
                 if big_button(ui, icon, label, on, tip).clicked()
-                    && let Some(view) = self.plan_key()
+                    && let Some(view) = self.annotation_view()
                 {
                     self.start_sketch(Of::Region { view, masking }, Vec::new());
                 }

@@ -310,7 +310,15 @@ impl BimApp {
         // Modify and Demolish pick what is under the cursor, and the section tools take their references from it.
         let picks = matches!(
             self.tool,
-            Tool::Modify | Tool::Demolish | Tool::Dimension(..) | Tool::Move(_) | Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. }
+            Tool::Modify
+                | Tool::Demolish
+                | Tool::Dimension(..)
+                | Tool::Move(_)
+                | Tool::DetailLine(_)
+                | Tool::Trim(_)
+                | Tool::TrimTo { .. }
+                | Tool::Text
+                | Tool::Spot
         );
         // The level line under the cursor, though a wall or a floor lies nearer: what Aligned to Picked Level takes.
         let pick_level =
@@ -528,9 +536,10 @@ impl BimApp {
         let snaps = self.snaps_now();
         let at = |q: (f32, f32)| {
             let p = view.mm(q);
-            // What the view shows there first: a stair's nosing, a detail line's end.
+            // What the view shows there first: a stair's nosing, a detail line's end, a note's anchor, a level, the corner of
+            // the wall or the window under the cursor.
             let reach = bimcraft_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(PICK) / view.scale };
-            let found = bimcraft_core::snap::snap(&model, id, p, reach, &[], false, &snaps);
+            let found = bimcraft_core::drawing_plane::snap(&model, id, hovered, p, reach, &[], false, &snaps);
             if !matches!(found.kind, bimcraft_core::snap::Kind::Free) {
                 return found.at;
             }

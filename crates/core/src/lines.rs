@@ -257,6 +257,8 @@ pub fn default_style(styles: &BTreeMap<String, LineStyle>, language: Language) -
 #[serde(try_from = "RawDetailLine", into = "RawDetailLine")]
 pub struct DetailLine {
     pub view: Guid,
+    /// In its plan's reflected ceiling plan rather than its floor plan.
+    pub ceiling: bool,
     pub curve: Curve,
     pub style: String,
     /// Revit's Insulation: drawn as batt insulation this wide (mm in the view's terms) along its curve, instead of a line.
@@ -273,6 +275,8 @@ crate::curve_struct! {
     /// A detail line as a file holds it.
     RawDetailLine {
         view: Guid,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        ceiling: bool,
         style: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         insulation: Option<f64>,
@@ -291,6 +295,7 @@ impl TryFrom<RawDetailLine> for DetailLine {
         Ok(DetailLine {
             curve: r.fields().curve()?,
             view: r.view,
+            ceiling: r.ceiling,
             style: r.style,
             insulation: r.insulation,
             centre_mark: r.centre_mark,
@@ -304,6 +309,7 @@ impl From<DetailLine> for RawDetailLine {
     fn from(l: DetailLine) -> RawDetailLine {
         let mut r = RawDetailLine {
             view: l.view,
+            ceiling: l.ceiling,
             style: l.style,
             insulation: l.insulation,
             centre_mark: l.centre_mark,

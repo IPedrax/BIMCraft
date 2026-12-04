@@ -31,6 +31,17 @@ impl Surface {
         (u.length() > 0.5).then(|| Surface::Profile(Frame { origin: [w.start.0, w.start.1, m.own_base(w)], normal: [u.1, -u.0, 0.0] }))
     }
 
+    /// Section or elevation `view`'s drawing plane, for a filled region sketched in it: along its line from its start (a
+    /// detail's, its parent's), and up from zero, the terms the view's annotation is in.
+    pub(crate) fn of_view(m: &Model, view: Id) -> Option<Surface> {
+        if m.plan_level(view).is_some() {
+            return None;
+        }
+        let plane = bimcraft_core::drawing_plane::DrawingPlane::of(m, view)?;
+        let u = plane.right;
+        Some(Surface::Profile(Frame { origin: [plane.origin[0], plane.origin[1], 0.0], normal: [u[1], -u[0], 0.0] }))
+    }
+
     /// The sketch's point `q` in the model.
     pub(crate) fn world(&self, q: P2) -> [f64; 3] {
         match self {
@@ -137,6 +148,7 @@ impl BimApp {
         let sk = self.sketch.as_ref().filter(|sk| sk.plan == sheet)?;
         match sk.of {
             Of::Profile(id) => Surface::of_wall(&self.session.model, id),
+            Of::Region { view, .. } if sheet == Sheet::Section(view) => Surface::of_view(&self.session.model, view),
             _ if sheet != Sheet::View3D => None,
             Of::Edit(id) => self.session.model.sketch_plane(id).map(Surface::Plan),
             Of::RoofProfile(id) => workplane::roof_profile(&self.session.model, id).map(Surface::Profile),
@@ -161,6 +173,15 @@ impl BimApp {
         }
         if matches!(sk.of, Of::RoofProfile(_)) {
             return on_lines(&[]);
+        }
+        // A region in a section or an elevation: on what the view draws of its own, its levels and grids, and the sketch's
+        // own lines, in the view's terms.
+        if let Of::Region { view, .. } = sk.of
+            && m.plan_level(view).is_none()
+        {
+            let mut under = bimcraft_core::drawing_plane::snap_lines(m, view, None);
+            under.extend(sk.lines.iter().flat_map(|l| l.curve.points().windows(2).map(|w| (w[0], w[1])).collect::<Vec<_>>()));
+            return snap::snap_with(m, view, raw, reach, from, square, &self.snaps_now(), &under).at;
         }
         let (level, editing) = match sk.of {
             Of::Edit(id) => (m.elements.get(id).and_then(|e| m.level_of(e)).and_then(|g| m.elements.id(g)), Some(id)),

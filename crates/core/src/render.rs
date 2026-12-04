@@ -997,7 +997,7 @@ fn plan_filter<'a>(
             | Element::Tag(_)
             | Element::Spot(_)
             | Element::DetailGroup(_)
-            | Element::RepeatingDetail(_) => m.annotation_in(e, key),
+            | Element::RepeatingDetail(_) => m.annotation_in(e, key, false),
             // A model group draws nothing of its own: its members are drawn as themselves.
             Element::ModelGroup(_) => false,
             _ if e.column().is_some() => stands(m, *id, e, None).is_none_or(|(_, bottom, top)| reaches(bottom, top)),
@@ -1562,9 +1562,9 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             Element::Grid(g) => extent.extend([g.start, g.end]),
             Element::RoomSeparator(rs) if rs.level == level => extent.extend([rs.start, rs.end]),
             Element::PropertyLine(pl) if pl.level == level => extent.extend(&pl.points),
-            Element::Dimension(dm) if m.annotation_in(e, key) => extent.push(dm.at),
+            Element::Dimension(dm) if m.annotation_in(e, key, false) => extent.push(dm.at),
             Element::Section(v) | Element::Elevation(v) => extent.extend([v.start, v.end].into_iter().chain(v.mark)),
-            Element::Tag(t) if m.annotation_in(e, key) => extent.extend(m.anchor(t.host).map(|a| a + t.offset)),
+            Element::Tag(t) if m.annotation_in(e, key, false) => extent.extend(m.anchor(t.host).map(|a| a + t.offset)),
             // A multistorey stair is on the plan of every level it passes.
             Element::Stair(st) if st.multistorey && m.storeys(st).iter().any(|s| s.0 == level) => {
                 if let Some(l) = stairs::layout(m, e) {
@@ -1581,12 +1581,12 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             Element::Railing(rl) if m.level_of(e) == Some(level) => extent.extend(stairs::railing(m, rl).into_iter().map(|(p, _)| p)),
             crate::model::run_arm!(_) if m.level_of(e) == Some(level) => extent.extend(crate::runs::outline_in(m, *id, index)),
             Element::Roof(r) if r.level == level || m.level_above(level) == Some(r.level) => extent.extend(m.roof_outline(r)),
-            Element::Text(n) if m.annotation_in(e, key) => extent.extend([Some(n.at), n.leader].into_iter().flatten()),
-            Element::DetailLine(l) if m.annotation_in(e, key) => extent.extend(l.curve.points()),
-            Element::FilledRegion(r) if m.annotation_in(e, key) => extent.extend(r.sketch.iter().flat_map(|l| l.points())),
-            Element::DetailGroup(g) if m.annotation_in(e, key) => extent.push(g.at),
-            Element::RepeatingDetail(r) if m.annotation_in(e, key) => extent.extend([r.start, r.end]),
-            Element::Spot(sp) if m.annotation_in(e, key) => extent.push(sp.at),
+            Element::Text(n) if m.annotation_in(e, key, false) => extent.extend([Some(n.at), n.leader].into_iter().flatten()),
+            Element::DetailLine(l) if m.annotation_in(e, key, false) => extent.extend(l.curve.points()),
+            Element::FilledRegion(r) if m.annotation_in(e, key, false) => extent.extend(r.sketch.iter().flat_map(|l| l.points())),
+            Element::DetailGroup(g) if m.annotation_in(e, key, false) => extent.push(g.at),
+            Element::RepeatingDetail(r) if m.annotation_in(e, key, false) => extent.extend([r.start, r.end]),
+            Element::Spot(sp) if m.annotation_in(e, key, false) => extent.push(sp.at),
             _ => {}
         }
     }
@@ -4371,9 +4371,9 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
     }
     d.model_under_regions(None);
     // Regions replace model backgrounds; non-masking ones retain the visible model foreground.
-    for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
+    for (&id, e) in all().filter(|(id, _)| shown(**id)) {
         if let Element::FilledRegion(r) = e
-            && m.annotation_in(e, key)
+            && m.annotation_in(e, key, up)
         {
             d.owner = Some(id);
             filled_region(&mut d, m, r);
@@ -4381,22 +4381,14 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
     }
     // Site's three origins, where the view shows them.
     origin_marks(&mut d, m, |c| !graphics.hides(c), |q: [f64; 3]| Some(P2(q[0], q[1])).filter(|p| inside(*p)));
-    // Annotation last, over the model; sections and elevations show on every plan. A floor plan's
-    // annotation is its own.
+    // Annotation last, over the model; sections and elevations show on every plan. A floor plan's annotation is its own,
+    // and its ceiling plan's is the ceiling plan's.
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
         d.owner = Some(id);
         match e {
-            Element::Dimension(_)
-            | Element::Tag(_)
-            | Element::Text(_)
-            | Element::Spot(_)
-            | Element::DetailLine(_)
-            | Element::DetailGroup(_)
-            | Element::RepeatingDetail(_)
-                if up => {}
-            Element::Dimension(dm) if m.annotation_in(e, key) && inside(dm.at) => dimension(&mut d, m, dm),
+            Element::Dimension(dm) if m.annotation_in(e, key, up) && inside(dm.at) => dimension(&mut d, m, dm),
             Element::Tag(t)
-                if m.annotation_in(e, key)
+                if m.annotation_in(e, key, up)
                     && m.elements.id(t.host).is_some_and(shown)
                     && m.anchor(t.host).is_some_and(|a| inside(a + t.offset)) =>
             {
@@ -4404,12 +4396,14 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             }
             // A circuit, on the plan of its board's level, which is none of an annotation's own views.
             Element::Circuit(c) if !up && m.level_of(e) == Some(level) => circuit_mark(&mut d, m, c),
-            Element::Text(n) if m.annotation_in(e, key) && inside(n.at) => note(&mut d, m, n),
-            Element::DetailLine(l) if m.annotation_in(e, key) => detail_line(&mut d, m, l),
-            Element::RepeatingDetail(r) if m.annotation_in(e, key) => detail_members(&mut d, m, &r.members(m)),
-            Element::Spot(sp) if sp.slope && m.annotation_in(e, key) && inside(sp.at) => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
-            Element::Spot(sp) if sp.coordinate && m.annotation_in(e, key) && inside(sp.at) => spots::spot_coordinate(&mut d, m, sp),
-            Element::Spot(sp) if m.annotation_in(e, key) && inside(sp.at) => spot_mark(&mut d, view.px(sp.at), m.spot_reads(sp), m.units),
+            Element::Text(n) if m.annotation_in(e, key, up) && inside(n.at) => note(&mut d, m, n),
+            Element::DetailLine(l) if m.annotation_in(e, key, up) => detail_line(&mut d, m, l),
+            Element::RepeatingDetail(r) if m.annotation_in(e, key, up) => detail_members(&mut d, m, &r.members(m)),
+            Element::Spot(sp) if sp.slope && m.annotation_in(e, key, up) && inside(sp.at) => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
+            Element::Spot(sp) if sp.coordinate && m.annotation_in(e, key, up) && inside(sp.at) => spots::spot_coordinate(&mut d, m, sp),
+            Element::Spot(sp) if m.annotation_in(e, key, up) && inside(sp.at) => {
+                spot_mark(&mut d, view.px(sp.at), m.spot_reads(sp), m.units)
+            }
             // A section's line is cropped as a line is.
             Element::Section(v) => section_mark(&mut d, v),
             Element::Elevation(v) if inside(crate::elevation::mark(v)) => elevation_mark(&mut d, v),
@@ -6412,11 +6406,12 @@ fn lines_at(m: &Model, key: Id, id: Id, at: P2, reach: f64, pattern: bool) -> Ve
     let scale = 10.0 / reach.max(1.0);
     let view = View { angle: 0.0, scale, cx: at.0, cy: at.1, width: 1000, height: 1000 };
     if !pattern {
-        let centerlines: Option<Vec<Vec<P2>>> = match m.elements.get(id).filter(|e| m.annotation_in(e, key)) {
-            Some(Element::DetailLine(l)) => Some(vec![l.curve.points()]),
-            Some(Element::FilledRegion(r)) => Some(r.sketch.iter().map(|l| l.points()).collect()),
-            _ => None,
-        };
+        let centerlines: Option<Vec<Vec<P2>>> =
+            match m.elements.get(id).filter(|e| m.annotation_in(e, key, false) || m.annotation_in(e, key, true)) {
+                Some(Element::DetailLine(l)) => Some(vec![l.curve.points()]),
+                Some(Element::FilledRegion(r)) => Some(r.sketch.iter().map(|l| l.points()).collect()),
+                _ => None,
+            };
         if let Some(lines) = centerlines {
             let mut out: Vec<_> = lines
                 .iter()

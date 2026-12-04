@@ -9,6 +9,23 @@ use bimcraft_core::{
 };
 
 impl BimApp {
+    /// Where a point picked at `q` lands in section or elevation `id`: on what the view draws of its own, the levels and grids
+    /// across it and the lines of `hovered`, the model element under the cursor (`drawing_plane::snap`), as Manage > Snaps
+    /// says; else on the background grid while it snaps; else on the nearest 10 mm.
+    pub(crate) fn section_snap(&self, m: &Model, id: Id, view: View, hovered: Option<Id>, q: P2, from: &[P2]) -> P2 {
+        let reach = bimcraft_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(PICK) / view.scale };
+        let found = drawing_plane::snap(m, id, hovered, q, reach, from, false, &self.snaps_now());
+        if !matches!(found.kind, bimcraft_core::snap::Kind::Free) {
+            return found.at;
+        }
+        if self.grid_snapping
+            && let Some(q) = self.background_grid().nearest(q)
+        {
+            return q;
+        }
+        P2((q.0 / 10.0).round() * 10.0, (q.1 / 10.0).round() * 10.0)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn vertical_tools(
         &mut self,
@@ -45,22 +62,8 @@ impl BimApp {
         };
         let stroke = egui::Stroke::new(1.5, canvas_pal().accent);
         let raw = local.map(|q| view.mm(q));
-        let mut cursor = raw.map(|q| {
-            let mut candidates = hovered.map(|h| drawing_plane::references(m, guid, h)).unwrap_or_default();
-            candidates.sort_by_key(|(r, _)| r.point.is_none());
-            if let Some(q) = candidates.into_iter().find_map(|(r, (a, b))| {
-                let on = if r.point.is_some() { a } else { a + (b - a).unit() * (q - a).dot((b - a).unit()) };
-                (q.dist(on) <= near).then_some(on)
-            }) {
-                return q;
-            }
-            if self.grid_snapping
-                && let Some(q) = self.background_grid().nearest(q)
-            {
-                return q;
-            }
-            P2((q.0 / 10.0).round() * 10.0, (q.1 / 10.0).round() * 10.0)
-        });
+        let from: Vec<P2> = self.base().into_iter().collect();
+        let mut cursor = raw.map(|q| self.section_snap(m, id, view, hovered, q, &from));
         if let (Some(base), Some(q)) = (self.base(), cursor)
             && (ui.input(|i| i.modifiers.shift) || self.constrain && matches!(self.tool, Tool::Move(_)))
         {
@@ -128,7 +131,10 @@ impl BimApp {
                         }
                     } else {
                         self.status = Status {
-                            text: crate::lang::t("Pick levels, perpendicular grids or detail lines in this view.").into(),
+                            text: crate::lang::t(
+                                "Pick levels, perpendicular grids, this view's detail lines, or the faces, tops and bottoms of walls, floors, ceilings, columns, doors and windows.",
+                            )
+                            .into(),
                             error: true,
                         };
                     }
