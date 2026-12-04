@@ -29,13 +29,14 @@ const HELD: f64 = 0.25;
 
 impl App {
     /// The desktop's start (`AppSpec::setup`, which has the waker): the port as this process's arguments and Settings ask for it, and
-    /// the bridge file beside the favorites.
+    /// the bridge file beside the favorites. The arguments are the ones Rune did not take, as `lib.rs`'s `start` reads them for the
+    /// project (and as the entry's parser reads `--control`).
     pub fn control_from_process(&mut self, wake: Waker) {
         // A scripted run (`--snap`, `--script`) is no window an agent could work on, and would write the bridge file of a real one over.
         if rune::is_headless() {
             return;
         }
-        let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+        let args: Vec<OsString> = rune::extra_args().iter().map(OsString::from).collect();
         self.control_setup(wake, &args, bridge::entry_path());
     }
 

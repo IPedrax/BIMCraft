@@ -99,6 +99,15 @@ fn error_of(reply: &Option<Value>) -> String {
     reply.as_ref().and_then(|r| r["error"].as_str()).unwrap_or_default().to_string()
 }
 
+/// Waits, up to ten seconds, for something the port's threads do in their own time.
+fn wait_for(what: &str, done: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !done() {
+        assert!(start.elapsed() < Duration::from_secs(10), "{what}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[test]
 fn hello_and_execute_are_answered_over_a_real_socket_on_the_port_the_bridge_file_names() {
     let file = scratch("hello").join("bridge.json");
@@ -221,23 +230,27 @@ fn a_line_at_the_limit_is_read_and_one_past_it_or_without_an_end_closes_the_conn
     assert!(session.history().is_empty(), "no wall was made by a line that was too long");
 }
 
+/// How much earlier than its limit a closed connection may be seen to close: the limit is the least it can take (the port's clock begins
+/// after the test's), so this is room for a clock that is coarse, not for a machine that is slow.
+const EARLY: Duration = Duration::from_millis(300);
+
 #[test]
-fn a_connection_that_stalls_is_closed_new_or_known_and_an_agent_that_only_waits_is_not() {
-    // Short times, so that the test is short.
-    let limits = Limits { first_line: Duration::from_millis(400), stall: Duration::from_millis(400), ..Limits::default() };
-    let control = Control::start_with(0, None, quiet(), limits).expect("listens");
-    let (port, token) = (control.entry.port, control.entry.token.clone());
-    // A connection that says nothing is closed 400 ms from its start, and so is one that says a byte now and then: the byte does not make
-    // a line. The server's 400 ms begin when it accepts, so the clock here begins before the test connects.
+fn a_connection_that_says_no_request_in_time_is_closed_whether_it_is_silent_or_trickles_or_is_a_web_page() {
+    // A short time, so that the test is short.
+    let first_line = Duration::from_millis(1000);
+    let control = Control::start_with(0, None, quiet(), Limits { first_line, ..Limits::default() }).expect("listens");
+    let port = control.entry.port;
+    // A connection that says nothing is closed `first_line` from its start, and so is one that says a byte now and then: the byte does
+    // not make a line. The port's clock begins when it accepts, so the clock here begins before the test connects.
     let start = Instant::now();
     let mut silent = TcpStream::connect(("127.0.0.1", port)).expect("connects");
     let silent_for = closed_after(&mut silent, start, false);
-    assert!(silent_for >= Duration::from_millis(300) && silent_for < Duration::from_secs(10), "closed after {silent_for:?}");
+    assert!(silent_for >= first_line - EARLY && silent_for < Duration::from_secs(10), "closed after {silent_for:?}");
     let start = Instant::now();
     let mut trickling = TcpStream::connect(("127.0.0.1", port)).expect("connects");
     trickling.write_all(b"{").expect("a byte");
     let trickled_for = closed_after(&mut trickling, start, true);
-    assert!(trickled_for >= Duration::from_millis(300) && trickled_for < Duration::from_secs(10), "closed after {trickled_for:?}");
+    assert!(trickled_for >= first_line - EARLY && trickled_for < Duration::from_secs(10), "closed after {trickled_for:?}");
     // A web page's HTTP is not a request: it is told so and closed, rather than held reading its headers.
     let mut http = TcpStream::connect(("127.0.0.1", port)).expect("connects");
     http.set_read_timeout(Some(Duration::from_secs(5))).expect("a timeout");
@@ -247,15 +260,24 @@ fn a_connection_that_stalls_is_closed_new_or_known_and_an_agent_that_only_waits_
         Ok(_) => assert!(said.lines().count() == 1 && said.contains("not JSON"), "{said}"),
         Err(e) => assert!(!matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut), "held open: {e}"),
     }
-    // A known agent may wait as long as it likes between its lines, but a line it has begun it finishes in time.
+}
+
+#[test]
+fn a_known_agent_may_wait_between_lines_but_a_line_it_has_begun_it_finishes_in_time() {
+    // Short times, so that the test is short. The first line has room, since the agent must make it on a machine that may be busy; the
+    // agent then waits longer than either limit, which a known agent may.
+    let (first_line, stall) = (Duration::from_millis(1200), Duration::from_millis(700));
+    let control = Control::start_with(0, None, quiet(), Limits { first_line, stall, ..Limits::default() }).expect("listens");
+    let (port, token) = (control.entry.port, control.entry.token.clone());
     let mut session = Session::new();
     let agent = std::thread::spawn(move || {
         let mut a = Agent::connect(port);
         let first = a.ask(&token, json!({"op": "hello"}));
-        std::thread::sleep(Duration::from_millis(900));
+        std::thread::sleep(first_line + Duration::from_millis(400));
         let after_waiting = a.ask(&token, json!({"op": "hello"}));
-        a.say(r#"{"token":"#);
+        // A line begun and left, with no newline to end it (`say` ends its line, so it is not that).
         let start = Instant::now();
+        let _ = a.writer.write_all(br#"{"token":"#);
         let ended = closed_after(&mut a.writer, start, false);
         (first, after_waiting, ended)
     });
@@ -264,26 +286,90 @@ fn a_connection_that_stalls_is_closed_new_or_known_and_an_agent_that_only_waits_
         app_name(&first).is_some() && app_name(&after_waiting).is_some(),
         "an agent that only waits is answered: {first:?} {after_waiting:?}"
     );
-    assert!(ended >= Duration::from_millis(300) && ended < Duration::from_secs(10), "a line begun and left was closed after {ended:?}");
+    assert!(ended >= stall - EARLY && ended < Duration::from_secs(10), "a line begun and left was closed after {ended:?}");
+}
+
+#[test]
+fn a_connection_that_has_not_said_the_token_is_held_to_a_shorter_first_line_than_an_agent_that_has() {
+    let limits = Limits { first_max_line: 1024, max_line: 8192, ..Limits::default() };
+    let control = Control::start_with(0, None, quiet(), limits).expect("listens");
+    let (port, token) = (control.entry.port, control.entry.token.clone());
+    let mut session = Session::new();
+    let agent = std::thread::spawn(move || {
+        let hello = json!({"token": token, "op": "hello"}).to_string();
+        // A line of `n` bytes with its newline: the request, and spaces after it.
+        let padded = |n: usize| format!("{hello}{}", " ".repeat(n - 1 - hello.len()));
+        // The newline counts: 1023 bytes and it make the longest first line, which is read.
+        let mut at = Agent::connect(port);
+        at.say(&padded(1024));
+        let at_limit = at.reply();
+        // One byte more is too long for a first line, though what it asks is good: the connection ends, nothing is answered.
+        let mut over = Agent::connect(port);
+        over.say(&padded(1025));
+        let past = over.reply();
+        // An agent that has said a request with the token has the whole limit: a line of 5000 is read, and one past 8192 is not.
+        let mut known = Agent::connect(port);
+        let first = known.ask(&token, json!({"op": "hello"}));
+        known.say(&padded(5000));
+        let long = known.reply();
+        known.say(&padded(8193));
+        let too_long = known.reply();
+        (at_limit, past, first, long, too_long)
+    });
+    let (at_limit, past, first, long, too_long) = serve_until(&control, &mut session, agent);
+    assert_eq!(app_name(&at_limit), Some(json!("bimcraft")), "a first line of the limit is read");
+    assert!(past.is_none(), "a first line past it closes the connection: {past:?}");
+    assert_eq!((app_name(&first), app_name(&long)), (Some(json!("bimcraft")), Some(json!("bimcraft"))), "a known agent's line is longer");
+    assert!(too_long.is_none(), "and has its limit: {too_long:?}");
+    assert_eq!(Limits::default().first_max_line, 1 << 20, "a stranger's first line is held to a megabyte");
 }
 
 #[test]
 fn only_a_few_agents_are_held_at_once_and_a_place_is_free_again_when_one_lets_go() {
     let control = Control::start(0, None, quiet()).expect("listens");
     let (port, token) = (control.entry.port, control.entry.token.clone());
+    let live = || control.shared.live.load(Ordering::SeqCst);
     // Eight connections that say nothing hold the eight places; the ninth is closed at once.
     let held: Vec<TcpStream> = (0..MAX_CONNECTIONS).map(|_| TcpStream::connect(("127.0.0.1", port)).expect("connects")).collect();
-    std::thread::sleep(Duration::from_millis(300));
+    wait_for("the eight were never all taken", || live() == MAX_CONNECTIONS);
     let mut ninth = TcpStream::connect(("127.0.0.1", port)).expect("connects");
     ninth.set_read_timeout(Some(Duration::from_secs(10))).expect("a timeout");
     let mut byte = [0u8; 1];
-    assert_eq!(ninth.read(&mut byte).unwrap_or(0), 0, "closed on the ninth");
-    // Let go of them: places are free, and an agent is answered again.
+    let closed = match ninth.read(&mut byte) {
+        Ok(n) => n == 0,
+        Err(e) => !matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut),
+    };
+    assert!(closed, "closed on the ninth, not held");
+    assert_eq!(live(), MAX_CONNECTIONS, "and the ninth took no place");
+    // Let go of them: the places are free, and an agent is answered again.
     drop(held);
-    std::thread::sleep(Duration::from_millis(300));
+    wait_for("the places were never given back", || live() == 0);
     let mut session = Session::new();
     let agent = std::thread::spawn(move || Agent::connect(port).ask(&token, json!({"op": "hello"})));
     assert_eq!(app_name(&serve_until(&control, &mut session, agent)), Some(json!("bimcraft")));
+}
+
+#[test]
+fn a_connection_thread_that_panics_still_gives_back_its_place_and_its_count() {
+    // The first wake panics, in the thread that serves the agent, once the agent is counted: what the thread held must come back anyway,
+    // and the window is told the agent has gone (the second wake, which does not panic).
+    let calls = Arc::new(AtomicUsize::new(0));
+    let wake: Waker = {
+        let calls = Arc::clone(&calls);
+        Arc::new(move || {
+            if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                panic!("a waker that fails");
+            }
+        })
+    };
+    let control = Control::start(0, None, wake).expect("listens");
+    let (port, token) = (control.entry.port, control.entry.token.clone());
+    let mut a = Agent::connect(port);
+    a.say(&json!({"token": token, "op": "hello"}).to_string());
+    wait_for("the place and the count were never given back", || {
+        calls.load(Ordering::SeqCst) >= 2 && control.shared.live.load(Ordering::SeqCst) == 0 && control.agents() == 0
+    });
+    assert!(a.reply().is_none(), "and the agent was hung up on");
 }
 
 #[test]
@@ -380,6 +466,7 @@ fn the_flag_names_a_port_and_a_wrong_one_is_said() {
     assert_eq!(port_in(&args(&["--control", "0"])), Ok(Some(0)), "0 is any port that is free");
     assert_eq!(port_in(&args(&["house.bimc", "--control", "5000", "--rev"])), Ok(Some(5000)));
     assert_eq!(port_in(&args(&["--control", "65535"])), Ok(Some(65535)));
+    assert_eq!(port_in(&args(&["--control", "1", "--control", "2"])), Ok(Some(2)), "the last flag wins, as the entry's parser has it");
     assert!(port_in(&args(&["--control"])).is_err_and(|e| e.contains("needs a port")));
     for bad in ["65536", "-1", "http", "", "--sample", "80.5"] {
         let said = port_in(&args(&["--control", bad])).expect_err(bad);

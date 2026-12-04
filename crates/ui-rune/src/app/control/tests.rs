@@ -212,7 +212,9 @@ fn a_window_that_lets_agents_only_read_refuses_their_edits_says_why_and_still_an
     assert_eq!(replies[5]["ok"]["counts"]["wall"], json!(before), "what reads answers: {replies:?}");
     assert!(replies[6]["ok"].is_object(), "and so does the context: {replies:?}");
     assert!(Arc::ptr_eq(&model, &app.session.model) && !app.dirty(), "nothing changed in the project");
-    assert_eq!(app.agents_state(), format!("Agents: port {}, read-only", entry(&app).port));
+    // The connection's thread drops the agent from the count when it sees the agent hang up, a little after the agent's reply.
+    let idle = format!("Agents: port {}, read-only", entry(&app).port);
+    assert!(until(&mut app, |a| a.agents_state() == idle), "{}", app.agents_state());
     // The user's own edits are theirs to make: the window's session is not read-only.
     assert!(app.session.read_only.is_none());
     let made = app.session.execute("wall", &json!({"points": [[0, 9000], [5000, 9000]]}));
@@ -318,7 +320,7 @@ fn the_window_says_how_many_agents_are_connected_and_draws_again_when_one_comes_
 #[test]
 fn the_context_is_what_the_user_has_selected_and_is_looking_at() {
     let (mut app, _file) = controlled("context");
-    let id = app.session.execute("wall", &json!({"points": [[0, 7000], [5000, 7000]]})).expect("a wall")["id"].as_u64().expect("an id");
+    let id = app.session.execute("wall", &json!({"points": [[0, 7000], [5000, 7000]]})).expect("a wall")["ids"][0].as_u64().expect("an id");
     app.select(vec![id]);
     let reply = context(&mut app);
     let ok = &reply["ok"];
