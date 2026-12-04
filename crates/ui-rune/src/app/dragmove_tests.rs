@@ -57,8 +57,8 @@ fn a_drag_from_an_unselected_element_takes_it_and_the_release_moves_it_by_the_tr
     assert!(app.moving.is_none() && app.rubber.is_none());
     let after = ends(&app, wall);
     // Joined walls slide their ends along their neighbours, so only the way square to the wall is the drag's.
-    let n = (before.1 - before.0).unit().perp();
-    let square = |a: P2, b: P2| ((a - b).dot(n) - by.dot(n)).abs() < 0.01;
+    let normal = (before.1 - before.0).unit().perp();
+    let square = |a: P2, b: P2| ((a - b).dot(normal) - by.dot(normal)).abs() < 0.01;
     assert!(
         square(after.0, before.0) && square(after.1, before.1),
         "the wall's line went by the ghost's distance {by:?}: {before:?} to {after:?}: {:?}",
