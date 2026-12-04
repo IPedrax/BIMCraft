@@ -34,6 +34,7 @@ pub mod snapset;
 pub mod stairtype;
 pub mod standards;
 pub mod subset;
+pub mod viewrange;
 
 /// A cell of a row.
 #[derive(Clone)]

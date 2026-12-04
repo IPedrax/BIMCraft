@@ -1,5 +1,5 @@
 //! The plan's own Graphics rows, for the palette with nothing selected: its scale (from the units' list, or typed as 1 : n), its detail
-//! level and its north, the view template it follows, and the buttons of what a dialog sets (Visibility/Graphics, Background Grids). A row
+//! level and its north, the view template it follows (a list: the project's templates, or none), and the buttons of what a dialog sets (Visibility/Graphics, Background Grids). A row
 //! the view template controls is shown and not changed here, as in egui (`graphics.rs`, `graphics_properties`). Each is a command of its
 //! own (`scale`, `detail`, `graphics`) given the view, not a `modify` (`panel::Via`).
 
@@ -10,6 +10,9 @@ use serde_json::{Value, json};
 use super::kind::Kind;
 use super::panel::{Editor, Pick, Row, Via};
 use crate::lang::t;
+
+/// The most view templates the list offers.
+const MOST_TEMPLATES: usize = 500;
 
 /// The English name of the group, which what is folded is kept by.
 pub const GROUP: &str = "Graphics";
@@ -74,7 +77,11 @@ pub fn rows(m: &Model, level: Id) -> Vec<Row> {
 
     // Buttons of what a dialog sets: the view template, by its name, and the overrides.
     let template = own.template.clone().unwrap_or_else(|| t("<None>").to_string());
-    out.push(row("template", "View Template", Kind::Shown, template, Editor::Seam("View Template"), None));
+    let names: Vec<&String> = m.view_templates.keys().take(MOST_TEMPLATES).collect();
+    let options: Vec<Pick> = std::iter::once(pick(t("<None>"), Value::Null)).chain(names.iter().map(|n| pick(n, json!(n)))).collect();
+    let current = own.template.as_ref().and_then(|n| names.iter().position(|x| *x == n)).map_or(0, |i| i + 1);
+    let editor = Editor::Choice { current: Some(current), options };
+    out.push(row("template", "View Template", Kind::Choice(&[]), template, editor, via("graphics", "template")));
     out.push(row(
         "overrides",
         "Visibility/Graphics Overrides",

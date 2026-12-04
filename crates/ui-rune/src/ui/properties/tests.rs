@@ -117,3 +117,19 @@ fn a_refused_value_is_said_under_the_title_and_changes_nothing() {
     assert!(said.contains("lots"), "{said}");
     assert!(rt.find("refusal").is_some(), "the palette says it");
 }
+
+#[test]
+fn a_press_on_a_line_of_the_layers_picture_puts_the_walls_location_line_there() {
+    let mut rt = window();
+    let wall = first_of(&rt, "wall").expect("a wall");
+    select(&mut rt, vec![wall]);
+    let patches = |rt: &Runtime<App>| {
+        rt.state.palette.panel.blocks.iter().find(|b| b.kind == "layers").map(|b| b.picture.patches.clone()).unwrap_or_default()
+    };
+    let lines: Vec<usize> = patches(&rt).iter().enumerate().filter(|(_, q)| q.bar > 0.0 && !q.picked).map(|(i, _)| i).collect();
+    let i = *lines.first().expect("a line the wall is not on");
+    let at = rt.find(&format!("block-layers-patch-{i}")).expect("the line's patch in the palette");
+    tap(&mut rt, at);
+    assert!(patches(&rt).get(i).is_some_and(|q| q.picked), "the line pressed is the wall's now");
+    assert_eq!(patches(&rt).iter().filter(|q| q.picked).count(), 1);
+}

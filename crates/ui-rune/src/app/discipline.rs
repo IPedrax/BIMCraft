@@ -188,6 +188,22 @@ impl App {
         true
     }
 
+    /// Opens View Range on the plan the palette is about (the palette's View Range row). False, and why in the status bar, when it is not one plan.
+    pub fn open_view_range(&mut self) -> bool {
+        match crate::discipline::viewrange::ViewRangeDialog::open(&self.session.model, &self.palette.panel.ids) {
+            Ok(dialog) => {
+                self.close_menu();
+                self.dialogs.clear();
+                self.dialogs.discipline = Some(Open { dialog: Box::new(dialog), open: None });
+                true
+            }
+            Err(why) => {
+                self.message = Some(why);
+                false
+            }
+        }
+    }
+
     /// Opens a plugin function's report: its text under the label of the button that ran it, in a dialog of its own.
     pub fn open_report(&mut self, title: String, text: &str, format: report::Format) {
         self.close_menu();

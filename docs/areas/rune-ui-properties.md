@@ -354,3 +354,20 @@ and other runs, and of components.
 Still open from the audit above: Frame's drop-down of framing types; Create Circuit, Panel Schedule and Load AREI Symbols acting on the selection and the library at once (they open the command's form); a fixture's Space turn
 and its hosting on a wall, a roof or a pipe's height; Down Conductor's upright form and Earthing Conductor's depth; lifting a run's ends in a 3D view; Cable Tray in the Data tab; the fixtures' shortcuts, which wait for the
 shared registry.
+
+## Round 7: drawings under the rows, the View Template list and View Range
+
+- **Drawings under the palette's rows** (`props/extras.rs` `blocks`, `props::panel::Block`, `ui/properties/blocks.rs`; `Panel::blocks`, shown above the groups as egui's are under the Type Selector): a type's
+  layers to thickness (a wall's across, with the six lines it can be located by as places to press; the one the walls share is picked, and a press is a `modify` of `location`; a slab's down, with nothing
+  to press; a curtain wall has none), the four ways a door opens as tiles (`Opens`: a `flip` with `hand` and `facing`, for the doors among those selected that can flip at all) and the slope of floors
+  (Flat, 1%, 2%, 5% as tiles, a `modify` of `slope` that keeps a falling floor falling; a floor with no slope arrow says it is flat, and drawing the arrow is the Slope Arrow tool, which this window does not
+  have). A press is `App::palette_block(kind, arg)`. egui draws the door's plan with its arc and the slab at its angle; the tiles here say it in words.
+- **View Template** is a list (the project's templates, or none) and sets the plan's `template` through `graphics`, in place of the seam.
+- **View Range** (`discipline/viewrange.rs`, opened by the palette's View Range row through `App::open_view_range`, with no `Kind` of its own): one plan's Top, Cut Plane, Bottom and View Depth, each a list of what it
+  is measured from (every level by name and Unlimited; the cut plane its own level alone) and an offset, run as a `modify` of the plan's `view_range` on OK or Apply, the core's words when the planes are out
+  of order, and shown without Apply where a view template controls the range. Not here: several plans at once (measured from each one's level), and egui's picture of the planes in a section.
+- **Seams that remain** (`Editor::Seam`, which says "is not in this window yet"): Visibility/Graphics (egui's dialog is large; the `graphics` command has `hide`, `show`, `categories` and `filters` for it) and Background
+  Grids (`graphics` takes `background_grid` with `visible`, `spacing`, `divisions` and `rotation`; egui also draws the grid on the canvas).
+- **Not built this round:** the family document's adaptive-point rows (Constraints, Adaptive Component, Graphics and Associate): a point is a node of the family's `Definition`, so they need a `Panel::of` over
+  `doc.adaptive.modeller.selection`, an edit through `FamilyDoc::set_adaptive` and the "=" dialog over a node's fields, a slice of its own; and the palette's opening picker for windows, the sketch rows, stair and
+  ramp flights, the curtain part panel, a board's Electrical group, a sheet's Title Block, a view's Phasing, Underlay and Camera rows.

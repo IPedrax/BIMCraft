@@ -6,14 +6,16 @@ use std::collections::BTreeSet;
 use std::sync::{Mutex, OnceLock};
 
 use bimcraft_core::family::{Kind as Holds, Under};
-use bimcraft_core::model::{Element, Id, Model, ParameterKind, Scope};
+use bimcraft_core::model::{Element, Id, Location, Model, ParameterKind, Scope};
 use bimcraft_core::phasing;
 use bimcraft_core::units::Units;
 use serde_json::{Value, json};
 
 use super::kind::{self, Kind};
-use super::panel::{Editor, Group, Pick, Row};
+use super::panel::{Block, Editor, Group, Pick, Row};
+use crate::discipline::{Patch, Picture};
 use crate::lang::t;
+use crate::lang::tf;
 
 /// The most rows the extras give a selection, and the most distinct parameter names a session keeps a key for.
 const MOST_ROWS: usize = 200;
@@ -173,6 +175,141 @@ pub fn phasing_group(m: &Model, ids: &[Id]) -> Option<Group> {
         ));
     }
     Some(Group { key: "Phasing", name: t("Phasing").to_string(), rows })
+}
+
+/// How the doors open: as placed, the hand flipped, the facing flipped, both. A tile of the picture is each, by its place.
+pub const FLIPS: [(bool, bool); 4] = [(false, false), (true, false), (false, true), (true, true)];
+/// The slopes of the presets, in per cent.
+pub const PRESETS: [f64; 4] = [0.0, 1.0, 2.0, 5.0];
+
+/// The doors among `ids` that can be flipped at all: one whose leaves slide, fold or stay put has no Opens positions to pick from.
+pub fn flippable(m: &Model, ids: &[Id]) -> Vec<Id> {
+    ids.iter()
+        .copied()
+        .filter(|id| matches!(m.elements.get(*id), Some(Element::Door(_))))
+        .filter(|id| m.elements.get(*id).and_then(|e| m.opening_flips(e)).is_some_and(|f| f.any()))
+        .collect()
+}
+
+/// A preset's slope in degrees, falling when the floors fall (`sign` is -1 for those, so one that falls keeps falling).
+pub fn preset_degrees(percent: f64, sign: f64) -> f64 {
+    sign * f64::atan(percent / 100.0).to_degrees()
+}
+
+fn patch(rect: [f32; 4], fill: [u8; 3], bar: f32, picked: bool, name: &str, arg: usize) -> Patch {
+    Patch { rect, fill, bar, picked, name: name.to_string(), arg }
+}
+
+/// The drawings under the rows of the elements selected: their type's layers to thickness (a wall's with its location lines, which a press picks), how
+/// the doors open and the slope of the floors, as egui's palette has them. A picture is only for what is selected of one type, door or floor.
+pub fn blocks(m: &Model, ids: &[Id], all: &[Value]) -> Vec<Block> {
+    [layers_block(m, ids, all), opens_block(m, ids, all), slope_block(m, ids)].into_iter().flatten().collect()
+}
+
+fn layers_block(m: &Model, ids: &[Id], all: &[Value]) -> Option<Block> {
+    const W: f32 = 260.0;
+    // The category is the one the selection shares; the type is what each element's JSON says, so the types are not read again for every id.
+    let first = crate::typeprops::of_element(m, *ids.first()?)?;
+    if !all.iter().all(|j| j["type"].as_str() == Some(first.name.as_str())) {
+        return None;
+    }
+    if !matches!(first.category.as_str(), "wall" | "floor" | "roof" | "ceiling" | "ramp") {
+        return None;
+    }
+    let (_, _, thickness, layers) = m.layered_types().find(|(c, n, ..)| *c == first.category && *n == first.name)?;
+    // A curtain wall has no layers, only its panels and mullions.
+    let wall = first.category == "wall";
+    if (wall && m.types.wall.get(&first.name).is_some_and(|w| w.curtain.is_some())) || !thickness.is_finite() || thickness <= 0.0 {
+        return None;
+    }
+    let height = if wall { 40.0 } else { 64.0 };
+    let bands: Vec<([u8; 3], f64)> = match layers {
+        [] => vec![([180, 180, 190], thickness)],
+        layers => {
+            layers.iter().map(|l| (m.materials.get(&l.material).map_or([200, 200, 205], |x| x.color), l.thickness.max(0.0))).collect()
+        }
+    };
+    let mut patches = Vec::new();
+    let mut at = 0.0;
+    for (i, (fill, band)) in bands.iter().enumerate() {
+        let (a, b) = ((at / thickness) as f32, ((at + band) / thickness) as f32);
+        // A wall's layers run across, a slab's down; none of these takes a press.
+        let rect = if wall { [a * W, 0.0, (b - a) * W, height] } else { [0.0, a * height, W, (b - a) * height] };
+        patches.push(patch(rect, *fill, 0.0, false, &tf("Layer {}", &[&(i + 1).to_string()]), usize::MAX));
+        at += band;
+    }
+    let mut note = String::new();
+    if wall {
+        // The lines a wall can be located by, each a place to press; the one the walls share is picked.
+        let shared: Vec<Location> = all.iter().map(|j| j["location"].as_str().and_then(Location::from_name).unwrap_or_default()).collect();
+        let held = shared.first().filter(|l| shared.iter().all(|x| x == *l)).copied();
+        // The first of `ALL` ends on top where lines share a place, as the first wins a tie in egui.
+        for (i, loc) in Location::ALL.into_iter().enumerate().rev() {
+            let x = (bimcraft_core::walls::depth(thickness, layers, loc) / thickness) as f32 * W;
+            patches.push(patch([x - 6.0, 0.0, 12.0, height], [30, 30, 30], 2.0, held == Some(loc), t(loc.label()), i));
+        }
+        if let Some(loc) = held {
+            note = tf("Location line: {}", &[t(loc.label())]);
+        }
+    }
+    let title = if wall { t("Wall layers") } else { t("Layers, top down") };
+    let hint = if wall { t("Press where the location line should run").to_string() } else { String::new() };
+    Some(Block { kind: "layers", title: title.to_string(), picture: Picture { width: W, height, patches, labels: Vec::new(), hint }, note })
+}
+
+fn opens_block(m: &Model, ids: &[Id], all: &[Value]) -> Option<Block> {
+    if ids.is_empty() || !ids.iter().all(|i| matches!(m.elements.get(*i), Some(Element::Door(_)))) {
+        return None;
+    }
+    let can = flippable(m, ids);
+    if can.is_empty() {
+        return None;
+    }
+    let flag = |j: &Value, key: &str| j[key].as_bool().unwrap_or(false);
+    let now: Vec<(bool, bool)> =
+        ids.iter().zip(all).filter(|(id, _)| can.contains(id)).map(|(_, j)| (flag(j, "flip_hand"), flag(j, "flip_facing"))).collect();
+    let shared = now.first().copied().filter(|f| now.iter().all(|g| g == f));
+    let words = [t("As placed"), t("Flipped hand"), t("Flipped facing"), t("Flipped both")];
+    let (mut patches, mut labels) = (Vec::new(), Vec::new());
+    for (i, ((hand, facing), word)) in FLIPS.into_iter().zip(words).enumerate() {
+        let (x, y) = ((i % 2) as f32 * 130.0, (i / 2) as f32 * 38.0);
+        let on = shared == Some((hand, facing));
+        patches.push(patch([x, y, 122.0, 30.0], if on { [200, 220, 250] } else { [235, 235, 235] }, 0.0, on, word, i));
+        labels.push((x + 8.0, y + 8.0, word.to_string()));
+    }
+    let picture = Picture { width: 260.0, height: 68.0, patches, labels, hint: String::new() };
+    Some(Block { kind: "opens", title: t("Opens").to_string(), picture, note: String::new() })
+}
+
+fn slope_block(m: &Model, ids: &[Id]) -> Option<Block> {
+    let floors: Vec<(f64, bool)> = ids
+        .iter()
+        .map(|i| match m.elements.get(*i) {
+            Some(Element::Floor(f)) => Some((f.slope, f.arrow.is_some())),
+            _ => None,
+        })
+        .collect::<Option<Vec<(f64, bool)>>>()
+        .filter(|f| !f.is_empty())?;
+    let title = t("Slope").to_string();
+    let empty = Picture { width: 260.0, height: 0.0, ..Picture::default() };
+    // A floor with no slope arrow is flat until one is drawn, which the Slope Arrow tool does.
+    if floors.iter().any(|(_, arrow)| !arrow) {
+        let note = t("Flat: it has no slope arrow. Draw one from where its top stays toward where it rises.").to_string();
+        return Some(Block { kind: "slope", title, picture: empty, note });
+    }
+    let slope = floors.first().map_or(0.0, |f| f.0);
+    let shared = floors.iter().all(|(s, _)| *s == slope);
+    let sign = if slope < 0.0 { -1.0 } else { 1.0 };
+    let words = [t("Flat"), "1%", "2%", "5%"];
+    let (mut patches, mut labels) = (Vec::new(), Vec::new());
+    for (i, (percent, word)) in PRESETS.into_iter().zip(words).enumerate() {
+        let x = i as f32 * 66.0;
+        let on = shared && (slope - preset_degrees(percent, sign)).abs() < 1e-9;
+        patches.push(patch([x, 0.0, 60.0, 30.0], if on { [200, 220, 250] } else { [235, 235, 235] }, 0.0, on, word, i));
+        labels.push((x + 8.0, 8.0, word.to_string()));
+    }
+    let note = if shared { format!("{slope:.2}\u{b0} ({:.1}%)", slope.to_radians().tan() * 100.0) } else { String::new() };
+    Some(Block { kind: "slope", title, picture: Picture { width: 260.0, height: 30.0, patches, labels, hint: String::new() }, note })
 }
 
 #[cfg(test)]

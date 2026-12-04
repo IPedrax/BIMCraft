@@ -102,6 +102,18 @@ pub struct Group {
     pub rows: Vec<Row>,
 }
 
+/// A drawing the palette shows under its rows, whose patches take a press: the layers of a type (a click puts a wall's location line), the ways
+/// a door opens, the slope of a floor.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Block {
+    /// What a press asks of `App::palette_block`: `layers`, `opens` or `slope`.
+    pub kind: &'static str,
+    pub title: String,
+    pub picture: crate::discipline::Picture,
+    /// Said under the picture.
+    pub note: String,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Panel {
     pub subject: Subject,
@@ -112,6 +124,8 @@ pub struct Panel {
     /// With several categories selected, each and how many: what the filter lists.
     pub categories: Vec<(&'static str, usize)>,
     pub groups: Vec<Group>,
+    /// The drawings under the rows (`extras::blocks`).
+    pub blocks: Vec<Block>,
     /// Said under the rows: what is wrong with the element.
     pub notes: Vec<String>,
     /// The Type Selector, for elements of one category.
@@ -127,6 +141,7 @@ impl Panel {
             ids: Vec::new(),
             categories: Vec::new(),
             groups: Vec::new(),
+            blocks: Vec::new(),
             notes: Vec::new(),
             selector: None,
         }
@@ -239,6 +254,7 @@ impl Panel {
         self.groups = groups;
         // What the project's own data adds: a family's parameters and the project's parameters of the category.
         if category.is_some() {
+            self.blocks = extras::blocks(m, &self.ids, &all);
             let added = extras::family_groups(m, &self.ids, &all)
                 .into_iter()
                 .chain(extras::project_group(m, &self.ids))
