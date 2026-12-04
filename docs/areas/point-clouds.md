@@ -1,5 +1,7 @@
 # Point clouds
 
+> **Note (2026-12-04):** the window this write-up names was egui's, and it was removed that day; paths under `crates/ui-egui` and `apps/bimcraft` and names such as `BimApp` are in git history, and the desktop is Rune's now ([the Rune UI](rune-ui.md)). The core's part of this write-up is unchanged; what the Rune window has of this feature and what it lacks is in its area's "Not done" paragraphs ([dialogs](rune-ui-dialogs.md), [properties](rune-ui-properties.md), [views](rune-ui-views.md), [plan tools](rune-ui-tools.md)).
+
 On the roadmap under 0.9 Interoperability. A project holds scans and places them, the 3D view, plans and sections draw them,
 plans snap to them, and the desktop brings them in (Insert > Point Cloud). IFC leaves them out, as Revit's export does: IFC4 has
 no point cloud, and `ifc_leaves_scans_out_as_revit_does` keeps the file what it was without them.

@@ -1,5 +1,7 @@
 # Families, forms, materials and textures
 
+> **Note (2026-12-04):** the window this write-up names was egui's, and it was removed that day; paths under `crates/ui-egui` and `apps/bimcraft` and names such as `BimApp` are in git history, and the desktop is Rune's now ([the Rune UI](rune-ui.md)). The core's part of this write-up is unchanged; what the Rune window has of this feature and what it lacks is in its area's "Not done" paragraphs ([dialogs](rune-ui-dialogs.md), [properties](rune-ui-properties.md), [views](rune-ui-views.md), [plan tools](rune-ui-tools.md)).
+
 Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the map, and this file is read when the area is touched.
 
 A family (`Model::families`, `family.rs`) is parameters, types that set them and forms in its own axes: x along a
@@ -1698,7 +1700,7 @@ schedule, IFC.
   built: the frame's pieces (`Model::opening_pieces`) and a picture of the 3D view probed across the opening's edges (the wall
   just outside, the frame just inside, through the light). The IFC is read back for each IfcWindow's size, its
   IfcOpeningElement, the IfcRelVoidsElement to its IfcWall and Width and Height in `Qto_WindowBaseQuantities`.
-  `cargo test -p bimcraft-ui-egui family_exit`; with `BIMCRAFT_F10_DUMP` set to a folder it also saves the screenshots
+  `cargo test -p bimcraft-ui-egui family_exit` (egui's test, removed on 2026-12-04 with its window; the Rune window's Family Editor tests are in `crates/ui-rune`); with `BIMCRAFT_F10_DUMP` set to a folder it also saves the screenshots
   (`f10-*.png`: Pick Lines with Lock, Tab onto Sill, the family's plan and Front elevation, Family Types, the project's plan,
   elevation and 3D view at two types, the schedule) and its IFC (`f10-window.ifc`) there.
 - **Commands** (`ci/family-window.txt`): the same family through the `family` command, placed, flexed with `modify` and

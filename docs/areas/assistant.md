@@ -1,5 +1,7 @@
 # The assistant
 
+> **Note (2026-12-04):** the window this write-up names was egui's, and it was removed that day; paths under `crates/ui-egui` and `apps/bimcraft` and names such as `BimApp` are in git history, and the desktop is Rune's now ([the Rune UI](rune-ui.md)). The core's part of this write-up is unchanged; what the Rune window has of this feature and what it lacks is in its area's "Not done" paragraphs ([dialogs](rune-ui-dialogs.md), [properties](rune-ui-properties.md), [views](rune-ui-views.md), [plan tools](rune-ui-tools.md)).
+
 A chat in the desktop (`crates/assistant`, drawn by `crates/ui-egui/src/assistant.rs`) with a model of the user's choice, on the user's
 own key, that manages the project open in the window. It looks at the project and changes it only through commands, as the MCP
 server's agents do, and it is the second code that reaches the network (the first is the updater, [updates](updates.md)).
@@ -135,11 +137,11 @@ that says the status and the message, and what to check for a 401, 403 or 429.
 ## Checking it
 
 `cargo test -p bimcraft-assistant` (the clients against recorded replies, the tools on a session, the loop against a fake network, the
-network layer against a server on this machine) and `cargo test -p bimcraft-ui-egui assistant` (the palette in both profiles, the
-shortcut, the agreement, the key, the settings). No test reaches a provider: a window starts with no assistant network, and `main`
+network layer against a server on this machine) and, inside `crates/ui-rune`, `cargo test assistant` (the palette in both profiles, the
+shortcut, the agreement, the key, the settings). No test reaches a provider: a window starts with no assistant network, and `start`
 attaches `net::Ureq`.
 
-A real call is not in the tests. With a key in the environment, run the desktop (`cargo run -p bimcraft -- --sample`), open the palette
+A real call is not in the tests. With a key in the environment, run the desktop (build it in `crates/ui-rune`, then `target/debug/bimcraft --sample`), open the palette
 with AI and ask for a wall; for a quick look at the wire without the window, give `bimcraft_assistant::complete` a `Net::Ureq` and one
 `Msg::User` in a scratch program. What a real provider does that a recorded reply cannot show (a model id that no longer exists, a
 schema one provider refuses) shows only that way, so when a provider changes, check it live.

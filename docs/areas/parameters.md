@@ -1,5 +1,7 @@
 # Parameters
 
+> **Note (2026-12-04):** the window this write-up names was egui's, and it was removed that day; paths under `crates/ui-egui` and `apps/bimcraft` and names such as `BimApp` are in git history, and the desktop is Rune's now ([the Rune UI](rune-ui.md)). The core's part of this write-up is unchanged; what the Rune window has of this feature and what it lacks is in its area's "Not done" paragraphs ([dialogs](rune-ui-dialogs.md), [properties](rune-ui-properties.md), [views](rune-ui-views.md), [plan tools](rune-ui-tools.md)).
+
 Manage > Project Parameters is the one place for everything about parameters: project and shared parameters in one table,
 their categories, new parameters for families in bulk, transfer between families, dictionaries, import and export. The core is `crates/core/src/parameters.rs` and
 `parameters/table.rs`; the window is `crates/ui-egui/src/parameters.rs`. Values on elements, schedules and tags: [schedules](schedules.md).

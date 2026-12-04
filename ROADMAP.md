@@ -19,7 +19,7 @@ The README lists what the engine, the desktop, the CLI and the MCP server do. Wh
 - **Done lately, so not repeated below:** families (revolves and voids, doors and windows as hosted families, the Family
   Editor, adaptive families), textures by material or from a picture, Paint, favorites kept for every project, model and
   detail groups, copy and paste, project templates, Co-Work, the AI assistant, plugins and PyAddins, and packages for Windows,
-  Linux (AppImage, Flatpak, deb, rpm, Arch, tarball, riscv64) and macOS. Auto-update from GitHub releases is done for the Windows installer's copy, an AppImage and the macOS app.
+  Linux (AppImage, Flatpak, deb, rpm, Arch, tarball; riscv64 up to 0.12.0, not since Rune became the only desktop) and macOS. Auto-update from GitHub releases is done for the Windows installer's copy, an AppImage and the macOS app.
 - **The file** is a `.bimc` project (compact JSON, or zipped with Compressed save) with a `format` version (21 now): an
   older file, `.bimcraft` and `.json` ones too, is migrated on open, and a newer one is refused, saying so. A field this
   version doesn't know (a newer one's, in the same format) is left out and named, and the rest opens; commands still refuse
@@ -151,8 +151,8 @@ left is mostly content.
 | Material roughness for the 3D view (textures are done; materials' surface and cut patterns as the project's fill patterns: done) | M |
 
 **Exit criteria**: a user draws a parametric window in the family editor, places it, flexes its types, and it schedules
-and exports to IFC correctly. Met: `crates/ui-egui/src/tests/family_exit.rs` does it through the desktop UI, and
-`ci/family-window.txt` does it in CI's IFC job.
+and exports to IFC correctly. Met: `crates/ui-egui/src/tests/family_exit.rs` did it through the egui desktop UI (removed on 2026-12-04; the Rune window's Family Editor
+is tested in `crates/ui-rune`), and `ci/family-window.txt` does it in CI's IFC job.
 
 ### 0.9: Interoperability
 
@@ -190,7 +190,7 @@ The goal is that someone could run a real small project on it.
 | ~~A navigation gizmo~~ (done: the 3D view's axis triad, `triad.rs`), steering and orbit around the selection; tiled windows (views already float in windows of their own, and palettes dock and float). Not Revit's ViewCube, which is Autodesk's trademark and design: an original one in the manner of Blender's open-source navigation gizmo (axis balls to click to look along an axis, drag to orbit), drawn in code | M |
 | ~~Project templates~~ (done: `.bimt` files, offered by New Project and the start page); shortcuts: export a set to a file, single keys | S |
 | Project Parameters window, UI/UX pass: tabs that keep one layout and size, columns that resize, sort and filter, a footer and actions that follow the tab (Parameters' Apply and counts show on tabs they don't concern), the In This Project table and the dictionary dropdown as one thing, changes not lost on Close without asking, and checks shared clearly across tabs | M |
-| Accessibility: keyboard reach for every dialog and screen-reader labels (egui's AccessKit) | M |
+| Accessibility: keyboard reach for every dialog and screen-reader labels (Rune has AccessKit on all three systems, and `Runtime::accessibility_json` makes the tree testable) | M |
 | A file-format stability promise, with 1.x files opening in every later 1.x | S |
 | Signed installers on all three operating systems (macOS signing is wired up and waits for a Developer ID) | M |
 | A documentation site: user guide, command reference generated from `catalog()`, API guide | M |
@@ -273,5 +273,6 @@ them sooner.
   DXF the export makes, marked experimental until its files are proven in the programs that read them.
 - **The family editor's sketch mode** is as big as a small CAD program. Keep text, JSON and form-defined families working
   throughout, so agents and power users never wait on it.
-- **egui** suits a thin UI, but dense dialogs (schedules, V/G, the family editor) push it. Keep the core UI-free so a
-  second front end (web or WASM, say) stays possible.
+- **The front end** was egui until 2026-12-04 and is Rune now ([the Rune UI](docs/areas/rune-ui.md)): a pre-release framework with no API
+  promise, pinned by hash, whose dense dialogs (schedules, V/G, the family editor) are drawn from data the core builds. Keep the core
+  UI-free so a second front end (web or WASM, say) stays possible, and the old egui window is in git history if Rune ever has to go.

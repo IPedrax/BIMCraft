@@ -133,11 +133,13 @@ affiliated with, endorsed by, or sponsored by Autodesk; the names identify the
 file format read. No Autodesk code or content is used.
 
 ==============================================================================
-IBM Plex, the desktop app's lettering
+IBM Plex, the lettering of notes and text types
 ==============================================================================
 
-The desktop app (bimcraft) letters its windows in two fonts that are built into its executable (crates/ui-egui/src/style.rs
-includes them when it is compiled). They are kept in assets/fonts of the source:
+The core (bimcraft-core) letters the notes and text types of a drawing in two fonts that are built into every program that has the
+core, the desktop app (bimcraft) and the command line among them (crates/core/src/text.rs includes them when it is compiled). The
+desktop's own interface is lettered in Inter, which Rune carries (the next section). The two Plex fonts are kept in assets/fonts of
+the source:
 
   IBM Plex Sans, the variable font, Version 3.201
     assets/fonts/ibm-plex-sans/IBMPlexSans-Variable.ttf, 537244 bytes

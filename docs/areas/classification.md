@@ -1,5 +1,7 @@
 # Classification
 
+> **Note (2026-12-04):** the window this write-up names was egui's, and it was removed that day; paths under `crates/ui-egui` and `apps/bimcraft` and names such as `BimApp` are in git history, and the desktop is Rune's now ([the Rune UI](rune-ui.md)). The core's part of this write-up is unchanged; what the Rune window has of this feature and what it lacks is in its area's "Not done" paragraphs ([dialogs](rune-ui-dialogs.md), [properties](rune-ui-properties.md), [views](rune-ui-views.md), [plan tools](rune-ui-tools.md)).
+
 Manage > Classification Manager (CI) classifies a project's elements by the systems the industry uses, by hand or with the
 AI assistant's model. The core is `crates/core/src/classification.rs`; the window is `crates/ui-egui/src/classification.rs`,
 which asks the model through `crates/assistant` ([the assistant](assistant.md)). The plan and the owner's decisions:
@@ -94,7 +96,7 @@ longer has.
 (`classification_brief {files: true}`) the instructions point at the full tables as `.csv` instead, for an agent that reads
 files.
 
-**In the desktop**, Ask the Agent asks the AI assistant's model: the provider, model and key of File > Settings > Assistant,
+**In the desktop** (egui's Classification Manager, removed on 2026-12-04; Rune's manager has no Ask the Agent yet, and Copy Brief, Paste Answer and the commands do the same by hand), Ask the Agent asked the AI assistant's model: the provider, model and key of File > Settings > Assistant,
 the AI chat's own ([the assistant](assistant.md)).
 
 - Each batch (`BATCH`, 25 rows, with 30 candidates a category) is one user message: a line saying it is a task with no

@@ -2,8 +2,8 @@
 
 The AI chat of the desktop: a conversation with a model (Anthropic, OpenAI or Google, the user's choice and the user's key) that manages
 the project open in the window through the commands, and the second code that reaches the network (the first is
-[`bimcraft-update`](../update/CLAUDE.md)). `apps/bimcraft` attaches `net::Ureq` and `crates/ui-egui` draws the palette
-(`assistant.rs` there); the core, the CLI and the MCP server do not depend on this crate, and a test in `crates/update` reads every
+[`bimcraft-update`](../update/CLAUDE.md)). `crates/ui-rune` attaches `net::Ureq` (in `start`) and draws the palette
+(`assistant.rs`, `app/assistant.rs` and `ui/assistant.rs` there); the core, the CLI and the MCP server do not depend on this crate, and a test in `crates/update` reads every
 manifest for that and for `ureq`. How it works for the user, and what it sends where: [the assistant](../../docs/areas/assistant.md).
 
 What comes from the network is hostile, and what goes out is the user's:
@@ -49,9 +49,10 @@ What comes from the network is hostile, and what goes out is the user's:
   `Pays::Remote` in another window, which counts its own tokens. `wire.rs` is the chat as it goes between windows: the saved forms
   with pictures kept, read as strictly. Another payer or provider than the last starts the model afresh, told the earlier turns
   as text (`fold`). Tested in `shared_tests.rs`.
-- The Classification Manager (`crates/ui-egui/src/classification.rs`) asks through `complete` too, on the window's own key and the
-  chat's `Net`: one user message a batch, its tools sent and never run (a model that calls one is told the task has none), the
-  first message held to `MAX_HISTORY`. A change to `complete`, `SYSTEM` or the tools reaches it: its tests are in the desktop's
+- `complete` is also what Co-Work's shared chat calls for the host (`crates/ui-rune/src/app/cowork/ai.rs`). The Classification Manager's Ask
+  the Agent used it too, in egui's window, on the window's own key and the chat's `Net`: one user message a batch, its tools sent and
+  never run (a model that calls one is told the task has none), the first message held to `MAX_HISTORY`. Rune's Classification manager
+  has no such step yet, so nothing calls `complete` for classification today; whoever builds it keeps those rules
   ([classification](../../docs/areas/classification.md#the-ai-step)).
 - `cargo test -p bimcraft-assistant` runs in about a second.
 
