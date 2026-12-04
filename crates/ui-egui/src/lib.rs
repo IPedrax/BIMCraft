@@ -4528,7 +4528,8 @@ impl BimApp {
     pub(crate) fn open_project_file(&mut self, path: &Path, template: bool) -> bool {
         // A big file is read on a thread of its own, the window drawing meanwhile, with a box and Cancel (`opening.rs`). A Co-Work
         // guest's commands go to the host, so it opens as it always did.
-        let big = std::fs::metadata(path).is_ok_and(|m| m.len() >= opening::IN_BACKGROUND);
+        let ifc = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ifc"));
+        let big = std::fs::metadata(path).is_ok_and(|m| m.len() >= if ifc { opening::IFC_IN_BACKGROUND } else { opening::IN_BACKGROUND });
         if big && !matches!(self.cowork, Some(cowork::Live::Guest(_))) {
             return self.open_in_background(path, template);
         }

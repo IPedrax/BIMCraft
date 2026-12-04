@@ -22,6 +22,9 @@ use crate::{BimApp, Status};
 
 /// Files at least this big open on a thread of their own, with the box.
 pub(crate) const IN_BACKGROUND: u64 = 16 << 20;
+/// IFC files at least this big too: an IFC file takes longer to read for its size than a project (a 5 MB one of a tower's rooms
+/// held the window still for 22 seconds).
+pub(crate) const IFC_IN_BACKGROUND: u64 = 1 << 20;
 
 /// What the thread hands back: the model read, the path it was read from, and `open`'s reply; or why not.
 type Answer = Result<(Arc<Model>, Option<PathBuf>, Value), String>;
