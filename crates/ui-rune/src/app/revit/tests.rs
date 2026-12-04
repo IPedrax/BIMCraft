@@ -164,6 +164,8 @@ fn a_clean_import_opens_no_report_but_keeps_it_while_its_project_is_open() {
     assert_eq!(app.dialogs.discipline.as_ref().map(|o| o.dialog.title()), Some("Revit import report".to_string()));
     // Another project is open: the report is about a project that is gone (a project's uid is the clock's, so let it tick).
     std::thread::sleep(Duration::from_millis(20));
+    // The import is work nobody has saved, so another project would ask first: it is saved here, and the sample replaces it unasked.
+    app.saved_model = Arc::clone(&app.session.model);
     assert!(app.start_sample());
     assert!(!app.revit_report_ready());
     app.open_revit_report();

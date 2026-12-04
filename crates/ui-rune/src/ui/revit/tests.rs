@@ -147,6 +147,8 @@ fn the_top_bar_offers_the_import_report_while_its_project_is_open() {
     rt.update(|s, _| {
         s.dialogs.clear();
         std::thread::sleep(Duration::from_millis(20));
+        // The import is work nobody has saved, so another project would ask first: it is saved here, and the sample replaces it unasked.
+        s.saved_model = std::sync::Arc::clone(&s.session.model);
         s.start_sample();
     });
     rt.frame(0.0);
