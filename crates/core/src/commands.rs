@@ -18638,6 +18638,7 @@ fn family(s: &mut Session, p: &Value) -> R {
         "symbols",
         "operation",
         "connectors",
+        "adaptive",
         "types",
         "rename",
         "form",

@@ -1,0 +1,121 @@
+//! BIMCraft's desktop front end in Rune, a thin shell over the core's `Session` (see `docs/areas/rune-ui.md`: stage 1 of a migration
+//! the egui front end stays the shipped UI through). The core knows no UI toolkit and this crate is no dependency of it.
+//!
+//! The layout: `app` is the hub, the state and what its handlers do, which meets the core and holds no widget; `ui` is the
+//! elements, a function of that state; the rest are what both need and a test reaches without a window: `camera` (pan and zoom),
+//! `paint` (a plan's display list as shapes), `props` (the Properties rows), `select` (what a click or a box does to the
+//! selection), `snapping` (where a picked point lands), `tooling` (what the points a tool picks make), `status` (the status line)
+//! and `lang` (the words).
+
+#![forbid(unsafe_code)]
+
+pub mod app;
+pub mod assistant;
+pub mod camera;
+pub mod clip;
+pub mod context;
+pub mod cowork;
+pub mod discipline;
+pub mod family;
+pub mod finder;
+pub mod forms;
+pub mod grips;
+pub mod keys;
+pub mod lang;
+pub mod library;
+pub mod markdown;
+pub mod options;
+pub mod orbit;
+pub mod paint;
+pub mod paper;
+#[cfg(test)]
+pub(crate) mod plugin_fixture;
+pub mod profile;
+pub mod project;
+pub mod props;
+pub mod reading;
+pub mod recent;
+pub mod renames;
+pub mod sched;
+pub mod section;
+pub mod select;
+pub mod settings;
+pub mod snapping;
+pub mod software;
+pub mod stand;
+pub mod status;
+pub mod tempdim;
+pub mod tempview;
+pub mod tooling;
+pub mod tools;
+pub mod typeprops;
+pub mod ui;
+pub mod views;
+pub mod worker;
+
+use rune::AppSpec;
+
+/// The window's title and size, points.
+pub const TITLE: &str = "BIMCraft (Rune)";
+pub const SIZE: (f32, f32) = (1280.0, 800.0);
+
+/// The state the window opens with: the arguments Rune did not take, read as `project::parse` reads them.
+fn start() -> app::App {
+    let args: Vec<std::ffi::OsString> = rune::extra_args().iter().map(std::ffi::OsString::from).collect();
+    let mut app = app::App::start(&project::parse(&args));
+    // The user's settings: the language, the theme and the profile (unless the arguments asked for one), and the window's size.
+    if let Some(path) = settings::default_path() {
+        let asked = args.iter().any(|a| a == "--rev" || a == "--bimcraft");
+        app.use_settings(path, asked);
+    }
+    // The Assistant: what settings.json kept of it, and the network it talks to the provider on (HTTPS to the three API hosts, only once the user
+    // has a key and sends a message). The window comes back for a reply while the chat is busy (`ui::poll`), so it needs no wake of its own.
+    app.use_assistant_settings();
+    app.attach_assistant(std::sync::Arc::new(bimcraft_assistant::net::Ureq::new()));
+    // The plugin folder is read on a thread of its own: the window comes up at once, and the plugins' commands are put in place a frame or two later.
+    app.load_plugins_soon(bimcraft_plugin::default_folder());
+    // PyAddins' folder: the ribbon's buttons made of its scripts are read from it.
+    app.use_pyaddins(bimcraft_pyaddins::Store::default_store());
+    // The updater looks for a newer release on a thread of its own, once a start, unless the user switched that off or this machine must not
+    // phone home. The window comes back for its answer while it works (`ui::poll`), so it needs no wake of its own.
+    if let Some(favorites) = bimcraft_core::favorites::default_path() {
+        let prefs = bimcraft_update::prefs::beside(&favorites);
+        if let Some(mut updater) = bimcraft_update::Updater::desktop(Some(prefs.clone()), || {}) {
+            updater.check_at_startup();
+            app.attach_updater(updater, Some(prefs));
+        }
+    }
+    // The measurement opens a window on a view other than the plan: BIMCRAFT_RUNE_VIEW=section, sheet, schedule, ceiling or 3d.
+    if let Ok(name) = std::env::var("BIMCRAFT_RUNE_VIEW") {
+        app.open_named(&name);
+    }
+    app
+}
+
+/// The window's size: the one the settings kept, else [`SIZE`].
+fn size() -> (f32, f32) {
+    settings::default_path().and_then(|path| settings::load(&path).window.size).map_or(SIZE, |[w, h]| (w, h))
+}
+
+/// The window gave the threads a way to wake it: Co-Work's call it when something has come in, and its Join list may ask the network who hosts
+/// (a test never does).
+fn setup(s: &mut app::App, wake: rune::Waker) {
+    s.cowork_wake_with(wake);
+    s.cowork_discover(true);
+}
+
+/// Opens the window on the sample house, in the system's language. With `--software` the window stays on Rune's CPU renderer (`RUNE_CPU_FIRST` overrides).
+pub fn run() {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let cpu_first = software::mode(&args, std::env::var("BIMCRAFT_SOFTWARE").ok().as_deref());
+    lang::set(lang::from_system());
+    rune::set_app_id("com.ipedrax.bimcraft");
+    rune::App::new(AppSpec {
+        on_key: Some(ui::on_key),
+        poll: Some(ui::poll),
+        setup: Some(setup),
+        ..AppSpec::new(TITLE, size(), start, ui::view)
+    })
+    .cpu_first(cpu_first)
+    .run();
+}
