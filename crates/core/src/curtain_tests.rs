@@ -188,7 +188,7 @@ fn lines(d: &curtain::Direction, length: f64) -> Vec<f64> {
 
 #[test]
 fn a_pattern_repeats_from_where_its_justified() {
-    let at = |justify| curtain::Direction { segments: vec![900.0, 650.0], fit: Fit::Flexible, justify };
+    let at = |justify| curtain::Direction { segments: vec![900.0, 650.0], fit: Fit::Flexible, justify, offsets: Vec::new() };
     assert_eq!(lines(&at(Justify::Start), 3000.0), [900.0, 1550.0, 2450.0]);
     assert_eq!(lines(&at(Justify::End), 3000.0), [800.0, 1450.0, 2350.0]);
     // Whole modules in the middle, what's over shared by the two ends.
@@ -723,7 +723,7 @@ fn a_mitre_cuts_both_mullions_on_the_corners_diagonal() {
     let left = m.iter().find(|p| matches!(p.address, curtain::Address::Vertical { .. }) && p.centre[0] < 100.0).unwrap();
     let bottom = m.iter().find(|p| matches!(p.address, curtain::Address::Horizontal { .. }) && p.centre[1] < 100.0).unwrap();
     for (part, way) in [(left, "left"), (bottom, "bottom")] {
-        let q = l.shapes[part.shape as usize].face.unwrap();
+        let q = l.shapes[part.shape as usize].face.clone().unwrap();
         let at: Vec<[f64; 2]> = q.iter().map(|c| [c[0] + part.centre[0], c[1] + part.centre[1]]).collect();
         for corner in [[0.0, 0.0], [50.0, 50.0]] {
             assert!(at.iter().any(|c| (c[0] - corner[0]).abs() < 1e-6 && (c[1] - corner[1]).abs() < 1e-6), "{way}: {at:?}");
@@ -814,7 +814,7 @@ fn mitred_parts_share_shapes_too_and_never_make_a_broken_shape() {
     framed(&mut s, "Tight", &[1000.0], &[1000.0], "Fat", "mitre");
     let l = built(&mut s, "Tight", 1000.0, 700.0);
     for shape in &l.shapes {
-        if let Some(q) = shape.face {
+        if let Some(q) = &shape.face {
             let area: f64 = (0..4).map(|i| q[i][0] * q[(i + 1) % 4][1] - q[(i + 1) % 4][0] * q[i][1]).sum();
             assert!(area > 0.0, "{q:?}");
             assert!(q.iter().all(|c| c[0].abs() <= shape.size[0] / 2.0 + 1e-6 && c[1].abs() <= shape.size[1] / 2.0 + 1e-6));
@@ -1591,7 +1591,7 @@ fn a_section_and_an_elevation_hide_panels_and_mullions_apart() {
 
 #[test]
 fn fit_evenly_shares_the_length_among_whole_modules_in_their_proportions() {
-    let d = |segments: Vec<f64>, justify| curtain::Direction { segments, fit: Fit::Evenly, justify };
+    let d = |segments: Vec<f64>, justify| curtain::Direction { segments, fit: Fit::Evenly, justify, offsets: Vec::new() };
     // 4300 is nearest four modules of 1000: each takes 1075, and nothing is cut.
     let spans = curtain::divide(&d(vec![1000.0], Justify::Start), 4300.0);
     assert_eq!(

@@ -1075,6 +1075,16 @@ fn curtain_plan(d: &mut Drawing, m: &Model, look: &Look, wall: &CurtainInPlan, r
         if s.plan.is_some() {
             return p.corners(s).iter().map(|q| f.at(q[0], 0.0, q[1])).map(|c| P2(c[0], c[1])).collect();
         }
+        if s.face.is_some() {
+            // A shaped wall's cut part: where the cut plane passes through its own faces, or seen below it, its middle.
+            let [along, up, across] = p.centre;
+            let (ax, o) = (f.axes(along, p.turn), f.at(along, up, across));
+            let world = |c: [f64; 3]| std::array::from_fn(|k| o[k] + ax[0][k] * c[0] + ax[1][k] * c[1] + ax[2][k] * c[2]);
+            let tris: Vec<[[f64; 3]; 3]> = s.tris().into_iter().map(|t| t.map(world)).collect();
+            let (lo, hi) = tris.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q[2]), hi.max(q[2])));
+            let z = if lo <= range.cut && range.cut < hi { range.cut } else { (lo + hi) / 2.0 };
+            return view3d::level_slice(&tris, z).into_iter().max_by_key(Vec::len).unwrap_or_default();
+        }
         let c = corners(p, s.size);
         if f.leans() {
             // Tilted: where the cut plane passes through it, or seen below the plane, its middle.
@@ -1090,6 +1100,10 @@ fn curtain_plan(d: &mut Drawing, m: &Model, look: &Look, wall: &CurtainInPlan, r
     let style = |kind: PartKind| m.object_style(crate::graphics::part_row(kind));
     // A line in the part's row's pen, colour and dash, where the view's row gives them.
     let ink = |d: &mut Drawing, pts: &[P2], kind: PartKind, cut: bool, closed: bool| {
+        // A cut part the plane misses, though its box reaches it, has nothing to draw.
+        if pts.len() < 2 {
+            return;
+        }
         let row = look.part(kind);
         let (own, pen) = if cut { (&row.cut, style(kind).cut) } else { (&row.projection, style(kind).projection) };
         let color = own.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
@@ -1146,6 +1160,9 @@ fn curtain_plan(d: &mut Drawing, m: &Model, look: &Look, wall: &CurtainInPlan, r
             continue;
         };
         let r = ring(p, s);
+        if r.len() < 3 {
+            continue;
+        }
         let own = look.part(PartKind::Mullion);
         let filled = own.cut.fill.map_or_else(|| look.cut_fill(id, POCHE), |[r, g, b]| Rgb(r, g, b));
         d.fill(std::slice::from_ref(&r), if own.halftone { look.fade().apply(filled) } else { filled });

@@ -2105,8 +2105,9 @@ impl PlaneTable {
     /// else a new one.
     fn assign(&mut self, t: &Tri) -> usize {
         // A curtain wall's pieces are each their own: the joint between two in one plane shows, as a mitre from a butt. A
-        // piece's triangles come together, so a triangle goes with the one before if it lies on it and shares an edge.
-        if t.curtain_part().is_some() {
+        // piece cut to its own face (a shaped wall's, a turned pattern's) is a mesh, whose faces are its own already; the
+        // others' triangles come together, so a triangle goes with the one before if it lies on it and shares an edge.
+        if t.curtain_part().is_some() && t.face.is_none() {
             let same = self.part.filter(|(before, _)| {
                 let n = cross(sub(before[1], before[0]), sub(before[2], before[0]));
                 let shared = t.p.iter().filter(|p| before.contains(p)).count() >= 2;
@@ -6773,6 +6774,27 @@ mod tests {
             .collect();
         edges.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.partial_cmp(&y.1).unwrap()));
         edges
+    }
+
+    #[test]
+    fn a_turned_curtain_patterns_parts_show_no_edge_across_their_faces() {
+        let mut s = Session::new();
+        let curtain = serde_json::json!({"columns": {"segments": [1000]}, "rows": {"segments": [1000]}, "angle": 30});
+        s.execute("type", &serde_json::json!({"category": "wall", "name": "CW", "curtain": curtain})).unwrap();
+        let made = s.execute("wall", &serde_json::json!({"points": [[0, 0], [3000, 0]], "type": "CW", "height": 3000})).unwrap();
+        let id = made["ids"][0].as_u64().unwrap();
+        let l = crate::curtain::layout(&s.model, s.model.wall(id).unwrap());
+        // Each piece's edges: round its front, round its back, and along its sides, one for each corner of its face.
+        let most: usize = l
+            .parts
+            .iter()
+            .filter_map(|p| l.shapes[p.shape as usize].face.as_ref())
+            .map(|f| 3 * geom::corners(&f.iter().map(|c| P2(c[0], c[1])).collect::<Vec<_>>()).len())
+            .sum();
+        assert!(most > 0);
+        let scene = Scene::new(&s.model);
+        let edges = scene.edges().iter().filter(|(i, _)| scene.tris[*i].owner == id).count();
+        assert!(edges <= most, "{edges} edges, where its pieces have {most}: a face's triangles show");
     }
 
     #[test]

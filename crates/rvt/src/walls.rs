@@ -241,7 +241,7 @@ pub(crate) fn curtain_hosts(f: &Facts) -> BTreeSet<u32> {
 /// The pattern of a curtain wall that comes in from Revit: neither panels nor mullions (they come in as elements of their own), one
 /// cell stretched over the whole wall.
 fn empty_curtain() -> CurtainLayout {
-    let way = || Direction { segments: vec![100_000.0], fit: Fit::Evenly, justify: Justify::Start };
+    let way = || Direction { segments: vec![100_000.0], fit: Fit::Evenly, justify: Justify::Start, offsets: Vec::new() };
     CurtainLayout {
         columns: way(),
         rows: way(),
