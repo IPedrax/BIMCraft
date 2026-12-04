@@ -151,6 +151,16 @@ model's own coordinates and drawings don't move with it.
   brings a model at map coordinates near the origin (`Imported::moved`), the map point of the new origin is moved by the same,
   turned and scaled, so the georeference still puts every element where the file did. One that breaks `Georeference::check` is
   left out with a note, and the project opens without one. IFC2x3's `ePSet_MapConversion` is not read.
+- **The site's placement** (`import::site_placement`): IFC places the site in the world (`IfcSite`'s placement is relative to
+  nothing) and the building, its storeys and its products within it. Where the first site's placement moves or turns the model
+  (upright), it is taken out of the geometry (`Reader::within`: every chain of placements starts from its inverse) and goes into
+  the georeference instead, composed with the map conversion or the context's `TrueNorth`, so nothing moves on the map. This is
+  how Revit exports with its coordinate base its shared coordinates (`CoordinateReference [CoordinateBase: Shared Coordinates]`
+  in the header): the internal origin's eastings, northings and height on the site, its x axis turned by the angle from
+  project north to true north, and no `IfcMapConversion` (buildingSMART's georeferencing levels call it LoGeoRef 30; a
+  conversion is LoGeoRef 50). The model then comes in square to project north, at the storeys' own elevations, as it was drawn,
+  where before it came in turned and its levels raised by the site's height. Revit writes the site's `RefLatitude` and
+  `RefLongitude` from its own location, which is Boston unless someone set it; they are not read.
 - **Export** (`ifc::export`): an `IfcProjectedCRS` in metres (`IfcSIUnit` METRE as its map unit) and an `IfcMapConversion` from
   the model context, eastings, northings and height in metres, the x axis as its cosine and sine, the scale times 0.001.
 - **The command** `georeference` says it, sets it (a project with none takes one with `crs`; what isn't given keeps its value) and

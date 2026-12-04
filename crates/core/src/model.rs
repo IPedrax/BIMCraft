@@ -12029,7 +12029,7 @@ fn shape_ok(who: &str, f: &Floor, variable: Option<Variable>) -> Result<(), Stri
 
 /// An outline: 3 to [`MAX_POINTS`] points around some area.
 /// A frozen room's kept boundary: rings of usable points, and some boundary to keep.
-fn kept(who: &str, r: &Room) -> Result<(), String> {
+pub(crate) fn kept(who: &str, r: &Room) -> Result<(), String> {
     let Some(k) = &r.kept else { return Ok(()) };
     if k.centre.is_none() && k.finish.is_none() {
         return Err(format!(
