@@ -376,6 +376,44 @@ Release, Apple M4 Pro, median of five:
 
 The rest of that draw is the plan's own work (126 ms at 1.2 million with nothing changed): per-element fragments are next.
 
+### Drafting on a tower's storey and over big links (2026-12-05)
+
+Drawing in the window on a storey of the annotated 100-storey tower, or in a project with large IFC models linked, ran
+at a few frames a second: the frame did work that the spatial core keeps elsewhere, again and on one core. Measured in the
+window (`bimcraft --bench`, frame times) and with release probes, AMD Ryzen 7 2700X (8 cores), Linux, Level 50 of the
+tower unless said:
+
+| What the user waits for | Before | After |
+|---|---:|---:|
+| A frame of the wall tool hovering, after an edit | 66.7 ms | 16.7 ms |
+| Placing a wall (its frame) | 180 ms | 16 ms |
+| The first edit after opening the project | 1.16 s | 0.02 s |
+| The first snap on a storey | 380 ms | 16 ms |
+| Opening a section or an elevation (its frame) | 568 ms | 16.7 ms |
+| Hover / orbit over four linked IFC models | 117 / 233 ms | 16.7 / 16.7 ms |
+| The plan drawn after an edit, at the fit / zoomed in 16× / 128× | 133 ms | 100 / 40 / 36 ms |
+
+What changed, each held in tests to the full computation it replaced:
+
+- the linked models are read side by side when a project opens, and a view's model with its links is patched by an edit
+  rather than made again (`link::Views`); a linked model's halftone and look are kept (`Derived::look`) and so are family
+  pieces (`Derived::shape`);
+- a drawing is picked from through a grid of its primitives' boxes (`render/pick.rs`), not by asking each of 70,000;
+- what a view's snapping may reach far from the pointer is kept by 4 m box (`snap::Far`), shared by a model's copies and
+  brought up to date by what an edit touched; the walls near the pointer come from the lookup's tiles;
+- the curtain walls' layout check after an edit lays out only what the edit touched and its neighbours
+  (`curtain::malformed_since`); a model opened on another session is taken as checked;
+- the lookup and the walls' index are made once when several threads ask at once; a plan's cut outlines, the walls'
+  joins and an elevation's footprint are made on every core;
+- the window draws a plan near its view only (`render::draw_near`): the elements whose boxes in plan meet what it shows,
+  grown by its own size each way and 3 m, and every one of no box (rooms, annotation), pixel for pixel the whole plan
+  there (`a_plan_drawn_near_its_view_shows_what_the_whole_plan_shows_there`); a moved view shows the last drawing until
+  the worker's next, as before;
+- a room's region is found among its plan's faces by their boxes, kept with the plan (`geom::Faces`).
+
+Left: a plan's rooms and annotation are still drawn whatever the view; after an edit the plan is drawn again whole near
+the view (fragments by element, [the canvas plan](canvas-acceleration-plan.md) piece 6), and its triangles made again.
+
 ## 3D on the graphics card
 
 `view3d::gpu::Mesh` keeps a view's shown triangles for the card (retained geometry, uploaded once for each model on a view worker), and

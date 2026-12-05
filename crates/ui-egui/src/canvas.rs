@@ -118,7 +118,7 @@ struct PlanDone {
 
 fn plan_job(job: PlanJob, cancel: &crate::view_worker::Cancel) -> Option<PlanDone> {
     let PlanJob { model, level, view, ceiling, pipeline, look, selected, hovered } = job;
-    let drawing = Arc::new(if ceiling { render::draw_ceiling(&model, level, view) } else { render::draw(&model, level, view) });
+    let drawing = Arc::new(if ceiling { render::draw_ceiling_near(&model, level, view) } else { render::draw_near(&model, level, view) });
     if cancel.cancelled() {
         return None;
     }
@@ -151,7 +151,7 @@ impl PlanCache {
         {
             return Arc::clone(drawing);
         }
-        let drawing = Arc::new(if ceiling { render::draw_ceiling(model, level, view) } else { render::draw(model, level, view) });
+        let drawing = Arc::new(if ceiling { render::draw_ceiling_near(model, level, view) } else { render::draw_near(model, level, view) });
         self.shown = Some((Arc::downgrade(model), level, view, ceiling, Arc::clone(&drawing)));
         drawing
     }
