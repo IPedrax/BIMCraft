@@ -880,6 +880,8 @@ grid's type is checked like a dimension's (`Model::check`).
 
 | Field | Meaning | Default |
 |---|---|---|
+| `symbol` | What each end draws: `bubble` with the name, `annotation_family`, or `none` | `bubble` |
+| `heading.family`, `heading.type` | The annotation family and type at each end when `symbol` is `annotation_family` | none |
 | `line_pattern` | A line pattern of the project by name (`lines.rs`), its lengths mm on paper; none, a solid line | `Grid - ISO Dash Dot` for the ISO type |
 | `line_pen` | The pen the line and its bubble are drawn in | 4 (0.18 mm on paper) |
 | `color` | The line's and its name's colour | `[60, 100, 150]` |
@@ -1244,3 +1246,48 @@ about `about`, and `reset`.
   view's own underlay isn't drawn in it; a change
   to another level still makes it again (a revision check on what the source shows would spare that).
 
+## Elevation labels, types and signs
+
+A spot elevation reads its height through `Model::elevation_text`, and a level's label through `Model::level_elevation_text`;
+both end in `dims::signed`, so the project's `Model::signs` (Manage > Project Units, the `units` command's `signs`) decides one
+sign everywhere. With none, a spot elevation is `+3.600` at zero `±0.000` and a level label unsigned; with one, `positive`
+writes `+` or nothing before a positive value and `zero` writes `±` or nothing at zero, rounding first. The settings are in the
+project because the printed drawing depends on them.
+
+A label's units and places are its type's: `SpotElevationType` and `LevelType` (`crate::elevation_types`, the
+`spot_elevation_type` and `level_type` commands). `units` is the type's own or the project's, and `decimals` is the type's own or
+the project's precision. A type may therefore read metres to three places while the plans are in millimetres, and a spot
+elevation now keeps the project's precision: with `units m, decimals 3` it prints `+3.600`, not `+3.60`. The sign stays a
+project setting; a type has no field for it.
+
+The type also draws the marker: a spot elevation's filled triangle, none, a rectangle or an annotation family (`symbol`,
+`symbol_size`), and a level's open triangle, circle, none or an annotation family, with `show_name` for its name over the line
+and its height below. With `annotation_family`, the type's `heading.family` draws the symbol; the built-in mark is not drawn. A rectangle
+symbol puts the text itself in a rectangular frame on the shelf, as Ukrainian drawings mark a level. Edits of both are in Type
+Properties (`leveltypes.rs`), opened by Edit Type in Properties or the Project Browser.
+
+## Section and elevation types
+
+A section and an elevation have a type too: `SectionType` and `ElevationType` (`crate::headings`, the `section_type` and
+`elevation_type` commands). The type owns the marks at a section's ends (`flag`, `tick`, `annotation_family`, `none`) or an elevation's mark
+(`circle_flag`, `arrow`, `annotation_family`, `none`), its heading and its numbering. A section may have a different
+annotation family at each end (`start_family`, `end_family`); an elevation's family is in `heading.family`. While an end's
+marker isn't `annotation_family`, its family fields are shown greyed and are not used. The heading's `label` is a template over `{number}`, `{name}`,
+`{type}` and `{scale}`; none keeps the view's old name, so an old drawing is unchanged. `text_offset` moves the built-in text
+on paper. A heading may name an annotation family (`heading.family`) with a family type, an offset and instance-parameter
+values. The family draws the head instead of the built-in mark: its instance text parameters are bound to the view's own
+values (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`), and its labels read them. If the family,
+its type or a parameter is missing, `Model::check` says so and the drawing falls back to the built-in mark. A family's **Text
+Upright** option (Family Category and Parameters) keeps its labels horizontal, left to right and top to bottom, while its
+lines, fills and dots turn with the instance. Its **Text Rotation** list chooses **Upright** (always horizontal), **Rotate with
+Family** (turn with the symbol, but flip a half-turn back so it reads) or **Follow Family** (turn exactly as the symbol does).
+An elevation's family mark turns perpendicular to its line; the text follows the family's choice.
+
+`numbering` chooses `manual` or `auto`, `arabic` or `cyrillic_upper`, a next value, prefix, suffix, separator and the letters
+an elevation skips. A new view of an automatic type takes the next free number; a manual one takes the **Number** in Properties.
+Existing numbers are kept, and a number is unique among sections and among elevations. `section` and `elevation` take `type` and `number`; `elements` and `modify` give
+and take both, with the finished `heading_text`.
+
+Edits are in Section/Elevation Type Properties (`sectiontypes.rs`), opened by Edit Type. The marker, heading label and text
+offset, numbering and lettering are there; the preview shows the head. Level and spot dialogs (`leveltypes.rs`) also carry a
+Heading group with the same label and text-offset fields; their families are reserved for the same family work.

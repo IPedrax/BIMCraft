@@ -839,6 +839,27 @@ filled; its tooltip says what it does. The Type Selector's list is as
 wide as the selector, a long name cut short and whole in its tooltip; wall types show their layers by share and material
 (`layer_bands`), and a curtain wall's type, which writes a `curtain` pattern (`curtain_type`), goes under its own heading.
 
+A spot elevation and a level draw their label in a type, chosen in the Type Selector: Edit Type in Properties (or the Project
+Browser) opens Spot Elevation Type Properties or Level Type Properties (`leveltypes.rs`). The dialogs set the label's units
+and places, its marker (`symbol`, `symbol_size`, a triangle, none, a rectangle or an annotation family) and its lettering, and
+a level's `show_name`; a preview under them reads zero,
+`+3.6` and `-0.45` as the type will, with the project's signs. The signs themselves stay in Manage > Project Units.
+
+A section and an elevation draw their head in a type too, chosen in the Type Selector: Edit Type in Properties (or the
+Project Browser) opens Section Type Properties or Elevation Type Properties (`sectiontypes.rs`). The dialogs set the marks at
+a section's ends (`flag`, `tick`, `annotation_family`, `none`) or an elevation's mark (`circle_flag`, `arrow`,
+`annotation_family`, `none`), the heading's label and text offset, its numbering (`manual`/`auto`, Arabic or Cyrillic upper,
+prefix, suffix, separator and skipped letters) and its lettering; a preview shows the head. **Start Marker** and **End Marker**
+each open **Heading Family (Start Marker)** and **Parameter Links (Start Marker)**, or the **End Marker** pair, when
+`Annotation Family` is picked; otherwise those groups stay visible, greyed and untouchable. Elevation's **Marker** does the same
+for its one **Heading Family**. Every dialog puts **Heading Family** right after **Marker**, then **Parameter Links**; **Family
+Type** and **Family Offset** appear only once a family is chosen. A family puts an annotation in the head: each instance text
+parameter is given an owner value (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`). Whether that family's text stays
+horizontal when the mark turns is its own **Text Rotation** list in Family Category and Parameters: **Upright**, **Rotate with
+Family** (flips a half-turn back) or **Follow Family**. `{number}` is the view's **Number** in Properties, or the next free one
+when the type's numbering is Automatic. `section` and `elevation` take the type and number, and `elements`/`modify` give and take both with the
+finished `heading_text`.
+
 ## Background grids
 
 Each plan, section and elevation keeps its canvas grid in its `Graphics::background_grid`, saved with the project, copied
@@ -894,11 +915,43 @@ of a foot by design, so `field` is `length` there. A field that commits only whe
 keeps `length`.
 
 A project also keeps how many places lengths show (`Model::decimals`, the `units` command's `decimals`; Manage > Project Units
-lists them under the units): metres and feet 2 to 5, centimetres 1 to 4, millimetres 0 to 3, none for inches and feet-inches,
-which show sixteenths. None, and the fewest, are what drawings always showed. A change of units starts again at the fewest.
+lists them under the units): metres and feet 0 to 5, centimetres 0 to 4, millimetres 0 to 3; inches and feet-inches take 0 to 4 as fractions of an inch, from whole inches to sixteenths. None, and the fewest, are what drawings always showed. A change of units starts again at the fewest.
+Rounding (`Model::rounding`, the `units` command's `rounding`) comes first: 1 rounds to the nearest 10, 2 to 100, 3 to 1000 in the
+project's units. The Units page lists both as one choice: `10`, `100`, `1000` before the point, `1` whole, and `0.0`, `0.00`, …
+after it; the unit is left out of those labels when Show units in values is off. A field whose value the rounding would change
+says the value itself in mm, so a dialog that reads every field back keeps it.
 Code that has a `Model` shows a length with `Model::length`, `Model::with_unit` and `Model::field`, which pass the places on;
 `Units::length` is for code that has only the units (so it shows the fewest places), and dimension types and schedules take
 the places as `DimensionType::length` and `schedule::shown_to` do. Typed lengths are read exactly whatever places are shown.
+
+## Units in values and signs
+
+**Manage > Project Units** (UN) opens Revit's dialog: a discipline (Common), a table of the kinds of value a project shows —
+Length, Area, Volume, Angle, Slope, Mass Density, Time, Speed and Currency — each with the format it is shown in, and a format
+dialog of its own for the row picked. Length takes its units, rounding and places; Area and Volume take their own square and
+cubic units; Slope degrees or percent; Mass Density kg/m³ or lb/ft³; Time s, min or h; Speed m/s, km/h, ft/s or mph; Currency
+its symbol. Every change is the `units` command's (`area`, `volume`, `slope`, `mass_density`, `time`, `speed`, `currency`), kept
+with the project, and undone as one step. The dialog also holds the user's **Show units in values** (on by default); Settings
+has no Units page. Signs are the project's, set in each Format dialog: **Show + for positive values**, **Show ± for zero**,
+**Sign after the number** and **Text by the sign**. A dimensional value in Properties, in a component's parameters and in Family Types then reads the number and its unit
+(`12.34 m²`, `3000 mm`, `30°`), and the field's name never carries the unit. A field still takes a value with or without it
+(`3000`, `3000 mm`, `3.00 m`, `12.5 m²`). `Show units` is the user's and lives in `settings.json` (`show_units`), never in the
+project, so saving and opening a project does not depend on it; signs are the project's. Each row's Format dialog has the
+format's own options (`Show units in values`, `Show + for positive values`, `Show ± for zero`, `Sign after the number`,
+`Text by the sign`, `Suppress trailing 0's`, `Suppress 0 feet`, `Use digit grouping`, `Suppress spaces`, `Unit symbol`), kept
+with the project; every quantity's format has its own
+`Rounding` (`10`, `100`, `1000`, `1`, `0.0`, `0.00`, …) and places after the point. The table's
+`Decimal symbol/digit grouping` picks how numbers write their point and grouped thousands (`123,456,789.00`, `123.456.789,00`,
+`123 456 789.00` or `123456789.00`). Fields that only commit on change keep `Units::field`'s exactness; read-only values use `Units::length_to` and the project's `Model::area` and
+`Model::volume_shown`.
+
+**Sign after the number** puts the sign after the value, and **Text by the sign** writes a mark outside the sign, as Dutch
+elevations do: `P+3000` before the number, or `3000+P` above the datum once the sign follows it, `800-P` below it, and a
+plain `0` at it. The project's own `Model::signs` (the `units`
+command's `signs` parameter, because the printed drawing depends on them) win when set; with none, spot elevations and level
+labels take the Length format's signs, else their own convention (`+3.600`, `±0.000` for a spot elevation, unsigned for a level
+label), and fields take their quantity's format. Rounding comes before the sign (`-0.0004` m at three places is `±0.000`).
+Changing them is one command, so Undo is one step.
 
 ## Benchmarking the window
 

@@ -3825,6 +3825,18 @@ impl BimApp {
             Tool::Component | Tool::Fixture(_) => {
                 if self.adaptive_count().is_some() {
                     self.adaptive_click(m, level, v, at);
+                } else if let Some((family, ty)) = self.placing_annotation() {
+                    let at = self.snap_point(m, level, v, at, &[], false);
+                    if let Some(made) = self.run(
+                        "annotation",
+                        json!({"family": family, "type": ty, "view": key, "at": point(at), "angle": self.component_angle}),
+                    ) {
+                        // It is placed: show it selected, as a component placed is, and leave the tool.
+                        if let Some(id) = made["id"].as_u64() {
+                            self.selection = vec![id];
+                        }
+                        self.set_tool(Tool::Modify);
+                    }
                 } else if let Some((family, ty)) = self.placing() {
                     let at = self.snap_point(m, level, v, at, &[], false);
                     let z = m.elevation(level);
@@ -6284,6 +6296,8 @@ impl BimApp {
                 let end = self.found(sc, q, &[start], shift);
                 sketched(&Element::Section(Section {
                     name: m.free_view_name("Section", true),
+                    type_name: None,
+                    number: None,
                     start,
                     end,
                     depth: None,
@@ -6306,6 +6320,8 @@ impl BimApp {
                     p.line_segment([sc.screen(line.0), sc.screen(line.1)], stroke);
                     sketched(&Element::Elevation(Section {
                         name,
+                        type_name: None,
+                        number: None,
                         start,
                         end,
                         depth: None,
@@ -6321,7 +6337,7 @@ impl BimApp {
             Tool::Room => {
                 if let Some(g) = geom::region_at(&m.room_lines(level, m.room_area), v.mm(q), TOL) {
                     p.add(Shape::closed_line(g.outer.iter().map(|pt| sc.screen(*pt)).collect(), stroke));
-                    let (area, unit) = m.units.area(g.area());
+                    let (area, unit) = m.area(g.area());
                     label(cursor, format!("{area:.2} {unit}"));
                 }
                 return;
@@ -6745,7 +6761,7 @@ impl BimApp {
                     for r in std::iter::once(&g.outer).chain(&g.holes) {
                         p.add(Shape::closed_line(r.iter().map(|pt| sc.screen(*pt)).collect(), stroke));
                     }
-                    let (area, unit) = m.units.area(g.area().abs());
+                    let (area, unit) = m.area(g.area().abs());
                     label(cursor, format!("{area:.2} {unit}"));
                 }
                 return;
@@ -6864,7 +6880,7 @@ impl BimApp {
                 base_offset: 0.0,
                 params: Default::default(),
             }));
-            let (area, unit) = m.units.area(geom::area(&ring).abs());
+            let (area, unit) = m.area(geom::area(&ring).abs());
             let middle = ring.iter().fold(P2(0.0, 0.0), |a, q| a + *q * (1.0 / ring.len() as f64));
             label(sc.screen(middle), format!("{area:.2} {unit}"));
         }

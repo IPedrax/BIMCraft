@@ -653,7 +653,7 @@ fn draw_chain(p: &egui::Painter, m: &bimcraft_core::model::Model, points: &[P3],
         text = format!("{text}\nΔX {x}  ΔY {y}  ΔZ {z}");
     }
     if let Some(a) = area {
-        let (area, unit) = m.units.area(a);
+        let (area, unit) = m.area(a);
         text = format!("{text}\n{}", tf("Area {}", &[&format!("{area:.2} {unit}")]));
     } else if closed {
         text = format!("{text}\n{}", t("No area: its points aren't in one plane"));
@@ -1558,7 +1558,12 @@ impl BimApp {
             Tool::Column => self.place_column(plane.level, at, plane.offset),
             Tool::Stand(category) => self.place_stand_lifted(plane.level, at, category, plane.offset),
             Tool::Component | Tool::Fixture(_) => {
-                if let Some((family, ty)) = self.placing() {
+                if self.placing_annotation().is_some() {
+                    self.status = Status {
+                        text: t("Annotation symbols go on a sheet or a flat view: open one from the Project Browser.").into(),
+                        error: true,
+                    };
+                } else if let Some((family, ty)) = self.placing() {
                     let p = json!({"family": family, "type": ty, "at": [at.0, at.1], "level": plane.level, "offset": plane.offset,
                                    "angle": self.component_angle});
                     self.place_component(p, plane.z);

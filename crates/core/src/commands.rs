@@ -23,9 +23,9 @@ use crate::lines::{DetailLine, LineStyle};
 use crate::massing;
 use crate::memory;
 use crate::model::{
-    CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DetailView, DimKind, Dimension,
-    Dimension3D, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer,
-    LeaderKind, Level, Line, Location, MAX_COORD, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, Model, Note, Opening, OpeningType, Orient,
+    Annotation, CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DetailView, DimKind,
+    Dimension, Dimension3D, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, Grid, Guid, HostRef, Hosted, Id, Key, Landing,
+    Layer, LeaderKind, Level, Line, Location, MAX_COORD, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, Model, Note, Opening, OpeningType, Orient,
     PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PointCloud, ProjectParameter, PropertyLine, Railing,
     RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section,
     SectionBox, Shaft, Sheet, Side, Spot, Stair, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall, WallType, heading, paper,
@@ -360,10 +360,11 @@ other_files(
         "level",
         ui_msg!("Level"),
         &["LL"],
-        "{elevation, name?, extent?: [[x,y],[x,y]], elevation_base?: base|survey} a level at an elevation in mm (internal); \
+        "{elevation, name?, type?, extent?: [[x,y],[x,y]], elevation_base?: base|survey} a level at an elevation in mm (internal); \
          `extent`, the rectangle in plan its plane stretches over (south-west corner, then north-east), where sections, \
          elevations and the 3D view show it (without one, the model's, a metre past it); `elevation_base`, what its head shows \
-         its elevation from: the Project Base Point (the default) or the Survey Point, the shared coordinates",
+         its elevation from: the Project Base Point (the default) or the Survey Point, the shared coordinates; `type`, the \
+         level type its label draws in (`level_type`; the default without one). The reply gives `type` and `elevation_text`",
         level,
     )
     .menu("Architecture > Level"),
@@ -1473,6 +1474,21 @@ other_files(
         text_note,
     ),
     edit(
+        "annotation",
+        ui_msg!("Annotation Symbol"),
+        &[],
+        "{family, type?, sheet? | view?, at: [x, y], angle?, mirrored?, params?: {parameter: value}} an annotation \
+         family's type placed in a sheet or a flat view: a level's plan, a plan view, a ceiling plan, a section, an \
+         elevation or a detail view. `family` must be of category `annotation`; `type` is its first unless told. `at` is \
+         in the view's own terms: paper mm on a sheet, plan mm in a plan, along the section's line and up in a section or \
+         an elevation. Its `scale_with_view` option decides whether its millimetres are the paper's and grow with the view \
+         (1 × 1 at 1:100 is 100 × 100 in the model) or the model's and stay as they are; its `text_upright` option keeps \
+         its labels horizontal when the instance turns, and `text_rotates` turns them with it but flips a half-turn back. \
+         `params` sets its instance parameters. Returns {id, family, type, view, sheet, at, size, scale_with_view, \
+         text_upright, text_rotates}",
+        annotation,
+    ),
+    edit(
         "text_type",
         ui_msg!("Text Types"),
         &[],
@@ -1544,8 +1560,9 @@ other_files(
         "grid_type",
         ui_msg!("Grid Types"),
         &[],
-        "{name?, like?, rename?, delete?: true, …values} a grid type of the project's, as Revit's type parameters: Graphics: \
-         `line_pattern` (a line pattern of the project's, mm on paper; null, a solid line), `line_pen` (0 to 16; 4), `color` \
+        "{name?, like?, rename?, delete?: true, …values} a grid type of the project's, as Revit's type parameters: `symbol` \
+         bubble|annotation_family|none and `heading` {family?, type?, offset?, params?, bindings?}; Graphics: `line_pattern` (a \
+         line pattern of the project's, mm on paper; null, a solid line), `line_pen` (0 to 16; 4), `color` \
          (\"#rrggbb\" or [r, g, b]; #3c6496). Text: `font` (as text types take; Arial), `text_size` (2.5 mm), `bold`, \
          `italic`, `underline`, `width_factor` (1). A new one starts as `like` says, else as the default. A project starts with \
          `Grid - ISO 128` (a new grid's type), `Grid - DIN 1356`, `Grid - ASME Y14.2`, `Grid - Architectural`, `Grid - \
@@ -1557,10 +1574,11 @@ other_files(
         "spot",
         ui_msg!("Spot Elevation"),
         &["EL"],
-        "{at: [x, y], view?, host?, origin?: base|survey} a spot elevation: in a level's plan (the lowest by default), the \
+        "{at: [x, y], view?, host?, origin?: base|survey, type?} a spot elevation: in a level's plan (the lowest by default), the \
          height of the top of what stands on the level at `at` (or of `host`), following it; in a section or an elevation, \
          of its point `at`, along and up. It reads from `origin`: the Project Base Point (the default) or the Survey Point, \
-         the shared elevation",
+         the shared elevation, and is lettered in its type `type` (`spot_elevation_type`; the default without one); the reply \
+         gives `text`, its label",
         spot,
     ),
     edit(
@@ -1598,6 +1616,62 @@ other_files(
         spot_coordinate_type,
     ),
     edit(
+        "spot_elevation_type",
+        ui_msg!("Spot Elevation Types"),
+        &[],
+        "{name?, like?, rename?, delete?: true, …values} a spot elevation type of the project's: `units` (mm, cm, m, in, ft, \
+         ft-in; null for the project's), `decimals` (0 to 6; null for the project's precision; not in inches or feet and \
+         inches), `symbol` none|triangle|rectangle|annotation_family (rectangle puts the label in a rectangular frame, as \
+         Ukrainian drawings mark a level; annotation_family uses `heading.family`), `symbol_size` (5), `heading` \
+         {family?, type?, offset?, params?, bindings?, text_offset?, \
+         label?}, and its text's `font` (BIMCraft Lettering), `text_size` (2.0), `bold`, `italic`, `underline`, \
+         `width_factor` (1) and `text_color`. A new one starts as `like` says, else as the default. A \
+         project starts with `Spot Elevation`. `rename` renames it, its spot elevations following; `delete` takes it away \
+         while none is of it. Without `name`, it lists every type and the system's fonts",
+        spot_elevation_type,
+    ),
+    edit(
+        "level_type",
+        ui_msg!("Level Types"),
+        &[],
+        "{name?, like?, rename?, delete?: true, …values} a level type of the project's: `units` (mm, cm, m, in, ft, ft-in; \
+         null for the project's), `decimals` (0 to 6; null for the project's precision; not in inches or feet and inches), \
+         `show_name` (true), `symbol` none|triangle|circle|annotation_family, `symbol_size` (5), `heading` {family?, type?, offset?, \
+         params?, bindings?, text_offset?, label?}, and its text's `font` (BIMCraft Lettering), `text_size` (2.0), \
+         `bold`, `italic`, `underline`, `width_factor` (1) and `text_color`. A new one starts as `like` says, else as \
+         the default. A project starts with `Level Head`. `rename` renames it, its levels following; `delete` takes it away \
+         while no level is of it. Without `name`, it lists every type and the system's fonts",
+        level_type,
+    ),
+    edit(
+        "section_type",
+        ui_msg!("Section Types"),
+        &[],
+        "{name?, like?, rename?, delete?: true, …values} a section type of the project's: `start_marker` \
+         flag|tick|annotation_family|none, `end_marker` flag|tick|annotation_family|none, `start_family` and \
+         `end_family` {family, type?, offset?, params?, bindings?} when that end is annotation_family, `heading` \
+         {family?, type?, offset?, params?, bindings?, text_offset?, label?}, `numbering` {mode manual|auto, style \
+         arabic|cyrillic_upper, next?, prefix?, suffix?, separator?, exclude?}, and \
+         its text's `font` (BIMCraft Lettering), `text_size`, `bold`, `italic`, `underline`, `width_factor` and \
+         `text_color`. A new one starts as `like` says, else as the default. A project starts with `Section Head`. \
+         `rename` renames it, its sections following; `delete` takes it away while none is of it. Without `name`, it \
+         lists every type and the system's fonts",
+        section_type,
+    ),
+    edit(
+        "elevation_type",
+        ui_msg!("Elevation Types"),
+        &[],
+        "{name?, like?, rename?, delete?: true, …values} an elevation type of the project's: `marker` \
+         circle_flag|arrow|annotation_family|none, `heading` {family?, type?, offset?, params?, bindings?, text_offset?, \
+         label?}, `numbering` {mode manual|auto, \
+         style arabic|cyrillic_upper, next?, prefix?, suffix?, separator?, exclude?}, and its text's `font` (BIMCraft \
+         Lettering), `text_size`, `bold`, `italic`, `underline`, `width_factor` and `text_color`. A new one starts as \
+         `like` says, else as the default. A project starts with `Elevation Head`. `rename` renames it, its elevations \
+         following; `delete` takes it away while none is of it. Without `name`, it lists every type and the system's fonts",
+        elevation_type,
+    ),
+    edit(
         "spot_slope",
         ui_msg!("Spot Slope"),
         &[],
@@ -1621,15 +1695,17 @@ other_files(
         "section",
         ui_msg!("Section"),
         &["CR"],
-        "{start: [x,y], end: [x,y], depth?, name?} a section view along the line, looking to its left (drawn west to east, it \
-         looks north): it cuts the model at the line and sees `depth` mm past it, or everything",
+        "{start: [x,y], end: [x,y], depth?, name?, type?, number?} a section view along the line, looking to its left \
+         (drawn west to east, it looks north): it cuts the model at the line and sees `depth` mm past it, or everything. \
+         `type` names a section type; at an automatic type a new section takes the next `number`",
         section,
     ),
     edit(
         "elevation",
         ui_msg!("Elevation"),
         &[],
-        "{on?: id, reference?: [[x,y],[x,y]], facing?: north|south|east|west, at?: [x,y], start?, end?, depth?, name?} an \
+        "{on?: id, reference?: [[x,y],[x,y]], facing?: north|south|east|west, at?: [x,y], start?, end?, depth?, name?, \
+         type?, number?} an \
          elevation view. With `on` (a wall, a line, a floor's, roof's or ceiling's edge, a grid or any element with a straight \
          edge, the project's or a link's by the id its view gives it) and `at`, it looks square at that element's straight edge \
          nearest `at` (a wall's centre line) from `at`'s side of it: its mark stands at `at`, or 1.5 m out from the edge when \
@@ -3020,14 +3096,24 @@ other_files(
         "units",
         ui_msg!("Project Units"),
         &["UN"],
-        "{length?: mm|cm|m|in|ft|ft-in, decimals?: 0..5|null} how drawings, schedules and the desktop show lengths, and read typed ones: \
+        "{length?: mm|cm|m|in|ft|ft-in, decimals?: 0..5|null, rounding?: 1..6|null, signs?: {positive: always|never, zero: signed|plain, suffix?: true|false, text?: string}|null, area?: mm2|cm2|m2|in2|ft2|null, volume?: mm3|cm3|m3|in3|ft3|null, slope?: deg|percent|null, mass_density?: kg-m3|lb-ft3|null, time?: s|min|h|null, speed?: m-s|km-h|ft-s|mph|null, currency?: string|null} how drawings, schedules and the desktop show lengths, and read typed ones: \
          millimetres, centimetres, metres, fractional inches, decimal feet, or feet and fractional inches (to 1/16\"); areas \
          in m², or ft² with inches and feet. The model, and every command, keep millimetres. `decimals` is how many places \
-         after the point lengths show, in what the project's units allow: metres and feet 2 to 5, centimetres 1 to 4, \
+         after the point lengths show, in what the project's units allow: metres and feet 0 to 5, centimetres 0 to 4, \
          millimetres 0 to 3 (so 3 mm in metres can show as 0.003, not 0.00); null, or the fewest, is what drawings have always \
-         shown (metres 2, centimetres 1, millimetres 0, feet 2). Inches and feet-inches show sixteenths and take none. It is kept \
-         with the project, and starts again at its fewest when `length` changes and no `decimals` comes with it. Typed lengths \
-         are read exactly whatever it is. Says `length` and `decimals` (the places shown, null for inches and feet-inches)",
+         shown (metres 2, centimetres 1, millimetres 0, feet 2). Inches and feet-inches show fractions of an inch: 0 is a whole inch, 4 a sixteenth. It is kept \
+         with the project, and starts again at its fewest when `length` changes and no `decimals` comes with it. `rounding` rounds \
+         before that: 1 to the nearest 10, 2 to 100, 3 to 1000 in the project's units (`10`, `100`, `1000`); null, not. Typed \
+         lengths are read exactly whatever it is. `signs` is the sign of positives (`always` puts `+` before it) and of zero \
+         (`signed` writes `±`); `suffix` puts the sign after the number, and `text` stands outside it, as Dutch \
+         elevations write P+3000 before the number and 3000+P after it; absent leaves it, null resets it to what each kind of value has always shown. `area`, `volume`, \
+         `slope`, `mass_density`, `time` and `speed` set each kind's own unit (`area` mm2, cm2, m2, in2 or ft2; `volume` mm3, \
+         cm3, m3, in3 or ft3; `slope` deg or percent; `mass_density` kg-m3 or lb-ft3; `time` s, min or h; `speed` m-s, km-h, \
+         ft-s or mph); `currency` is the symbol money is shown in; absent leaves one, null resets it to what the length units \
+         imply. `format` sets one kind's own format: {quantity: length|area|volume|angle|slope|mass_density|time|speed|currency, \
+         show_units?, positive?: always|never, zero?: signed|plain, suffix?, text?, suppress_trailing_zeros?, suppress_zero_feet?, digit_grouping?, \
+         suppress_spaces?, symbol?}; null leaves a value. Says `length`, `decimals` (the places shown, null for inches and feet-inches), \
+         `rounding`, `signs` (null when each kind keeps its own) and `display` (the other kinds' units and formats)",
         units,
     )
     .menu("Manage > Project Units"),
@@ -4736,6 +4822,28 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 extra.insert("linked".into(), json!(path));
             }
         }
+        // An annotation's view, by the sheet's number or the view's name: how `elements` says where it is.
+        Element::Annotation(a) => {
+            if let Some(sh) = m.sheet(a.view) {
+                extra.insert("sheet".into(), json!(sh.number));
+            } else if let Some(name) = m.view_name(a.view) {
+                extra.insert("view_name".into(), json!(name));
+            }
+            if let Some(f) = m.families.get(&a.family) {
+                extra.insert("scale_with_view".into(), json!(f.scale_with_view));
+                extra.insert("text_upright".into(), json!(f.text_upright));
+                extra.insert("text_rotates".into(), json!(f.text_rotates));
+                if let Ok(values) = f.values(&a.type_name, &a.params)
+                    && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(f, &values)
+                {
+                    let size = P2(hi.0 - lo.0, hi.1 - lo.1);
+                    extra.insert("size".into(), json!([size.0, size.1]));
+                    let sheet = m.sheet(a.view).is_some();
+                    let k = if sheet || !f.scale_with_view { 1.0 } else { graphics::scale_of(m, a.view) };
+                    extra.insert("size_model".into(), json!([size.0 * k, size.1 * k]));
+                }
+            }
+        }
         Element::CadImport(ci) => {
             if let Some(cad) = m.cads.get(&ci.cad) {
                 extra.insert("source".into(), json!(cad.source()));
@@ -4986,11 +5094,28 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("size".into(), json!(sheet::size(m, v.view, v.scale)));
             extra.insert("follow_scale".into(), json!(v.follow_scale));
         }
-        Element::Section(v) | Element::Elevation(v) => {
+        Element::Section(v) => {
             let l = v.looking();
             extra.insert("length".into(), json!(v.start.dist(v.end)));
             // `+ 0.0`: no `-0`.
             extra.insert("looking".into(), json!([l.0 + 0.0, l.1 + 0.0]));
+            extra.insert(
+                "type".into(),
+                json!(v.type_name.clone().or_else(|| crate::headings::default_section_type(&m.section_types).cloned())),
+            );
+            extra.insert("number".into(), json!(v.number));
+            extra.insert("heading_text".into(), json!(m.section_heading_text(v)));
+        }
+        Element::Elevation(v) => {
+            let l = v.looking();
+            extra.insert("length".into(), json!(v.start.dist(v.end)));
+            extra.insert("looking".into(), json!([l.0 + 0.0, l.1 + 0.0]));
+            extra.insert(
+                "type".into(),
+                json!(v.type_name.clone().or_else(|| crate::headings::default_elevation_type(&m.elevation_types).cloned())),
+            );
+            extra.insert("number".into(), json!(v.number));
+            extra.insert("heading_text".into(), json!(m.elevation_heading_text(v)));
         }
         Element::DetailView(v) => {
             extra.insert("kind".into(), json!("detail"));
@@ -5109,6 +5234,12 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         }
         Element::Spot(sp) => {
             extra.insert("elevation".into(), json!(m.spot_reads(sp).map(hundredth)));
+            extra.insert("text".into(), json!(m.elevation_text(sp)));
+            extra.insert("heading_text".into(), json!(m.spot_heading_text(sp)));
+            extra.insert(
+                "type".into(),
+                json!(sp.type_name.clone().or_else(|| crate::elevation_types::default_spot_type(&m.spot_elevation_types).cloned())),
+            );
             extra.insert("level".into(), json!(m.level_of(e)));
         }
         Element::Link(l) => {
@@ -5119,6 +5250,12 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Level(l) => {
             extra.insert("computation_height".into(), json!(l.computation_height));
             extra.insert("elevation_shown".into(), json!(hundredth(m.level_shown(l))));
+            extra.insert("elevation_text".into(), json!(m.level_elevation_text(l)));
+            extra.insert("heading_text".into(), json!(m.level_heading_text(l)));
+            extra.insert(
+                "type".into(),
+                json!(l.type_name.clone().or_else(|| crate::elevation_types::default_level_type(&m.level_types).cloned())),
+            );
         }
         Element::Dimension3D(d) => {
             extra.insert("length".into(), json!(hundredth(crate::dims3d::length(d))));
@@ -6156,9 +6293,13 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         let types: Vec<&str> = family.types.keys().map(String::as_str).collect();
         return Err(bad(c, format!("family `{name}` has no type `{ty}` (there are: {})", types.join(", "))));
     }
-    let mode = string(c, p, "mode")?.unwrap_or_else(|| "3d".into());
+    let mut mode = string(c, p, "mode")?.unwrap_or_else(|| "3d".into());
     if !matches!(mode.as_str(), "3d" | "plan" | "elevation") {
         return Err(bad(c, format!("`mode` is 3d, plan or elevation, not `{mode}`")));
+    }
+    // An annotation family is a drawing: its preview is the plan, at its own millimetres.
+    if family.is_annotation() {
+        mode = "plan".into();
     }
     let wall = num(c, p, "wall_thickness")?.unwrap_or(crate::family::DEFAULT_WALL);
     if !(0.0..MAX_COORD).contains(&wall) {
@@ -6178,7 +6319,12 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         let m = scratch.model_mut();
         m.materials = s.model.materials.clone();
         m.images = s.model.images.clone();
-        m.families.insert(name.clone(), family.clone());
+        // The preview stands the family at its own size: an annotation's paper scaling is a view's, not a preview's.
+        let mut shown = family.clone();
+        if shown.is_annotation() {
+            shown.scale_with_view = false;
+        }
+        m.families.insert(name.clone(), shown);
     }
     let made = |r: R, what: &str| r.map_err(|e| bad(c, format!("{what}: {e}")));
     if family.category.hosted() {
@@ -6200,6 +6346,18 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         )?;
         let kind = if family.category == crate::family::Category::Door { "door" } else { "window" };
         made(scratch.execute(kind, &json!({"at": [0.0, 0.0], "family": name, "type": ty})), "the opening")?;
+    } else if family.is_annotation() {
+        // Its symbols on a sheet of paper, where a millimetre of the family is a millimetre of the sheet.
+        made(
+            scratch
+                .execute("sheet", &json!({"number": "PREVIEW", "name": "Annotation Preview", "size": "100 x 100", "title_block": "none"})),
+            "a sheet",
+        )?;
+        let [lo, _hi] = crate::family::annotation::bounds(&family, &values).ok().flatten().unwrap_or([P2(0.0, 0.0), P2(100.0, 50.0)]);
+        made(
+            scratch.execute("annotation", &json!({"family": name, "type": ty, "sheet": "PREVIEW", "at": [30.0 - lo.0, 40.0 - lo.1]})),
+            "the annotation",
+        )?;
     } else {
         // A floor over its own footprint, so it stands on something and the picture has a ground.
         let mut box_ = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
@@ -6231,6 +6389,9 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
             "plan" => {
                 for key in ["view", "azimuth", "elevation"] {
                     o.remove(key);
+                }
+                if family.is_annotation() {
+                    o.insert("view".into(), json!("PREVIEW"));
                 }
             }
             // Front-on: as seen from the north (+y), level with the model.
@@ -10270,8 +10431,17 @@ fn level(s: &mut Session, p: &Value) -> R {
         },
     };
     let elevation_base = origin_param(c, p)?;
-    let id = s.model_mut().insert(Element::Level(Level { extent, elevation_base, ..Level::new(name.clone(), elevation) }));
-    Ok(json!({"id": id, "name": name}))
+    let type_name = match name_param(c, p, "type")? {
+        Some(t) if m.level_types.contains_key(&t) => Some(t),
+        Some(t) => return Err(bad(c, format!("there's no level type `{t}`; `level_type` lists them"))),
+        None => None,
+    };
+    let level = Level { extent, elevation_base, type_name, ..Level::new(name.clone(), elevation) };
+    let text = m.level_elevation_text(&level);
+    let heading_text = m.level_heading_text(&level);
+    let type_name = level.type_name.clone().or_else(|| crate::elevation_types::default_level_type(&m.level_types).cloned());
+    let id = s.model_mut().insert(Element::Level(level));
+    Ok(json!({"id": id, "name": name, "type": type_name, "elevation_text": text, "heading_text": heading_text}))
 }
 
 /// A scan brought in from a file, or one the project holds, placed: its middle on `at` and its foot on the level, or where the
@@ -14415,6 +14585,84 @@ fn text_note(s: &mut Session, p: &Value) -> R {
     Ok(json!({"id": id}))
 }
 
+fn annotation(s: &mut Session, p: &Value) -> R {
+    let c = "annotation";
+    only(c, p, &["family", "type", "sheet", "view", "at", "angle", "mirrored", "params"])?;
+    let m = &s.model;
+    let family = string(c, p, "family")?.ok_or_else(|| bad(c, "`family` is required; `inspect` lists the families"))?;
+    let f = m.families.get(&family).ok_or_else(|| {
+        let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
+        bad(c, format!("family `{family}` doesn't exist (there are: {})", names.join(", ")))
+    })?;
+    if !f.is_annotation() {
+        return Err(bad(
+            c,
+            format!(
+                "family `{family}` is a component's, not an annotation family: place it with `component`, or make its category `annotation`"
+            ),
+        ));
+    }
+    let type_name = match string(c, p, "type")? {
+        Some(t) => t,
+        None => f.types.keys().next().cloned().ok_or_else(|| bad(c, format!("family `{family}` has no type")))?,
+    };
+    let sheet = match p.get("sheet").filter(|v| !v.is_null()) {
+        None => None,
+        Some(Value::String(n)) => Some(m.sheet_numbered(n).ok_or_else(|| bad(c, format!("no sheet numbered `{n}`")))?),
+        Some(v) => Some(v.as_u64().filter(|id| m.sheet(*id).is_some()).ok_or_else(|| bad(c, format!("`sheet`: {v} is not a sheet")))?),
+    };
+    let view = match p.get("view").filter(|v| !v.is_null()) {
+        None => None,
+        Some(_) if sheet.is_some() => return Err(bad(c, "`sheet` or `view`, not both: where the symbol goes")),
+        Some(_) => Some(view_param(c, m, p, false)?),
+    };
+    let (view, sheet_number) = match (sheet, view) {
+        (Some(sh), None) => (sh, Some(m.sheet(sh).map_or_else(String::new, |s| s.number.clone()))),
+        (None, Some(v)) => {
+            if !matches!(m.elements.get(v), Some(Element::Level(_) | Element::PlanView(_) | Element::Section(_) | Element::Elevation(_))) {
+                return Err(bad(c, "`view` is a sheet, a plan, a ceiling plan, a section, an elevation or a detail view"));
+            }
+            (v, None)
+        }
+        (None, None) => return Err(bad(c, "`sheet` or `view` is required: where the symbol goes")),
+        (Some(_), Some(_)) => return Err(bad(c, "`sheet` or `view`, not both: where the symbol goes")),
+    };
+    let view_guid = m.guid(view);
+    let at = point_req(c, p, "at")?;
+    let params: BTreeMap<String, Value> = match p.get("params") {
+        None | Some(Value::Null) => BTreeMap::new(),
+        Some(Value::Object(o)) => o.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        Some(v) => return Err(bad(c, format!("`params` is {{parameter: value}}, not {v}"))),
+    };
+    if let Some(k) = params.keys().find(|k| !f.parameters.iter().any(|p| p.name == **k)) {
+        let names: Vec<&str> = f.parameters.iter().map(|p| p.name.as_str()).collect();
+        return Err(bad(c, format!("`params`: `{k}` isn't a parameter of `{family}` (there are: {})", names.join(", "))));
+    }
+    let values = f.values(&type_name, &params).map_err(|e| bad(c, e))?;
+    crate::family::annotation::marks(f, &values).map_err(|e| bad(c, e))?;
+    let size = crate::family::annotation::bounds(f, &values)
+        .map_err(|e| bad(c, e))?
+        .map_or(json!([0.0, 0.0]), |[lo, hi]| json!([hi.0 - lo.0, hi.1 - lo.1]));
+    let scale = f.scale_with_view;
+    let upright = f.text_upright;
+    let rotates = f.text_rotates;
+    let id = s.model_mut().insert(Element::Annotation(Annotation {
+        view: view_guid,
+        family: family.clone(),
+        type_name: type_name.clone(),
+        at,
+        angle: num(c, p, "angle")?.unwrap_or(0.0),
+        mirrored: flag(c, p, "mirrored")?,
+        params,
+    }));
+    let mut out = json!({"id": id, "family": family, "type": type_name, "view": view_guid, "at": at, "size": size,
+        "scale_with_view": scale, "text_upright": upright, "text_rotates": rotates});
+    if let Some(n) = sheet_number {
+        out["sheet"] = json!(n);
+    }
+    Ok(out)
+}
+
 /// A note's `text`: up to [`crate::text::MAX_NOTE`] characters.
 fn note_text(c: &str, p: &Value) -> Result<Option<String>, String> {
     match p.get("text") {
@@ -14759,6 +15007,171 @@ fn grid_type(s: &mut Session, p: &Value) -> R {
     Ok(json!({"name": name, "type": t}))
 }
 
+/// The annotation families a heading may name, with their types and parameters.
+fn heading_families(m: &Model) -> Value {
+    json!(
+        m.families
+            .iter()
+            .filter(|(_, f)| f.is_annotation())
+            .map(|(name, f)| json!({
+                "name": name,
+                "types": f.types.keys().collect::<Vec<_>>(),
+                "parameters": f.parameters.iter().map(|p| json!({
+                    "name": p.name,
+                    "text": p.kind.text(),
+                    "instance": p.instance,
+                })).collect::<Vec<_>>(),
+            }))
+            .collect::<Vec<_>>()
+    )
+}
+
+fn section_type(s: &mut Session, p: &Value) -> R {
+    use crate::headings::SectionType;
+    let c = "section_type";
+    let Some(name) = name_param(c, p, "name")? else {
+        return Ok(json!({
+            "types": s.model.section_types, "fonts": crate::text::families(),
+            "families": heading_families(&s.model)
+        }));
+    };
+    let m = s.model_mut();
+    if flag(c, p, "delete")? {
+        if let Some((id, _)) =
+            m.elements.iter().find(|(_, e)| matches!(e, Element::Section(v) if v.type_name.as_deref() == Some(name.as_str())))
+        {
+            return Err(bad(c, format!("section {id} is of `{name}`; give it another type first")));
+        }
+        if !m.section_types.contains_key(&name) {
+            return Err(bad(c, format!("there's no section type `{name}`")));
+        }
+        if m.section_types.len() <= 1 {
+            return Err(bad(c, "it's the last section type: a section needs one; make another first"));
+        }
+        m.section_types.remove(&name);
+        return Ok(json!({"deleted": name}));
+    }
+    let t = match (m.section_types.get(&name), name_param(c, p, "like")?) {
+        (Some(t), _) => t.clone(),
+        (None, Some(like)) => {
+            m.section_types.get(&like).cloned().ok_or_else(|| bad(c, format!("there's no section type `{like}` to start from")))?
+        }
+        (None, None) => SectionType::default(),
+    };
+    let mut v = serde_json::to_value(&t).map_err(|e| bad(c, e.to_string()))?;
+    let mut font = None;
+    if let Some(o) = v.as_object_mut() {
+        for (key, value) in p.as_object().into_iter().flatten() {
+            match key.as_str() {
+                "name" | "like" | "rename" | "delete" => {}
+                "font" => font = name_param(c, p, "font")?,
+                "text_color" if !value.is_null() => {
+                    let rgb =
+                        colour(value).ok_or_else(|| bad(c, format!("`{key}` is \"#rrggbb\" or [r, g, b], each 0 to 255, not {value}")))?;
+                    o.insert(key.clone(), json!(rgb));
+                }
+                _ => {
+                    o.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+    let mut t: SectionType = serde_json::from_value(v).map_err(|e| bad(c, e.to_string()))?;
+    if let Some(f) = font.filter(|f| !f.trim().eq_ignore_ascii_case(t.font.trim())) {
+        t.font = crate::text::known(&f)
+            .ok_or_else(|| bad(c, format!("this system has no font `{f}`; `section_type` without `name` lists them")))?;
+    }
+    let name = match name_param(c, p, "rename")? {
+        Some(to) if to != name => {
+            if m.section_types.contains_key(&to) {
+                return Err(bad(c, format!("there's already a section type `{to}`")));
+            }
+            m.section_types.remove(&name);
+            rename_entry(m, &LibKind::SectionType, &name, &to);
+            to
+        }
+        _ => name,
+    };
+    t.check(&name).map_err(|e| bad(c, e))?;
+    if m.section_types.get(&name) != Some(&t) {
+        m.section_types.insert(name.clone(), t.clone());
+    }
+    Ok(json!({"name": name, "type": t}))
+}
+
+fn elevation_type(s: &mut Session, p: &Value) -> R {
+    use crate::headings::ElevationType;
+    let c = "elevation_type";
+    let Some(name) = name_param(c, p, "name")? else {
+        return Ok(json!({
+            "types": s.model.elevation_types, "fonts": crate::text::families(),
+            "families": heading_families(&s.model)
+        }));
+    };
+    let m = s.model_mut();
+    if flag(c, p, "delete")? {
+        if let Some((id, _)) =
+            m.elements.iter().find(|(_, e)| matches!(e, Element::Elevation(v) if v.type_name.as_deref() == Some(name.as_str())))
+        {
+            return Err(bad(c, format!("elevation {id} is of `{name}`; give it another type first")));
+        }
+        if !m.elevation_types.contains_key(&name) {
+            return Err(bad(c, format!("there's no elevation type `{name}`")));
+        }
+        if m.elevation_types.len() <= 1 {
+            return Err(bad(c, "it's the last elevation type: an elevation needs one; make another first"));
+        }
+        m.elevation_types.remove(&name);
+        return Ok(json!({"deleted": name}));
+    }
+    let t = match (m.elevation_types.get(&name), name_param(c, p, "like")?) {
+        (Some(t), _) => t.clone(),
+        (None, Some(like)) => {
+            m.elevation_types.get(&like).cloned().ok_or_else(|| bad(c, format!("there's no elevation type `{like}` to start from")))?
+        }
+        (None, None) => ElevationType::default(),
+    };
+    let mut v = serde_json::to_value(&t).map_err(|e| bad(c, e.to_string()))?;
+    let mut font = None;
+    if let Some(o) = v.as_object_mut() {
+        for (key, value) in p.as_object().into_iter().flatten() {
+            match key.as_str() {
+                "name" | "like" | "rename" | "delete" => {}
+                "font" => font = name_param(c, p, "font")?,
+                "text_color" if !value.is_null() => {
+                    let rgb =
+                        colour(value).ok_or_else(|| bad(c, format!("`{key}` is \"#rrggbb\" or [r, g, b], each 0 to 255, not {value}")))?;
+                    o.insert(key.clone(), json!(rgb));
+                }
+                _ => {
+                    o.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+    let mut t: ElevationType = serde_json::from_value(v).map_err(|e| bad(c, e.to_string()))?;
+    if let Some(f) = font.filter(|f| !f.trim().eq_ignore_ascii_case(t.font.trim())) {
+        t.font = crate::text::known(&f)
+            .ok_or_else(|| bad(c, format!("this system has no font `{f}`; `elevation_type` without `name` lists them")))?;
+    }
+    let name = match name_param(c, p, "rename")? {
+        Some(to) if to != name => {
+            if m.elevation_types.contains_key(&to) {
+                return Err(bad(c, format!("there's already an elevation type `{to}`")));
+            }
+            m.elevation_types.remove(&name);
+            rename_entry(m, &LibKind::ElevationType, &name, &to);
+            to
+        }
+        _ => name,
+    };
+    t.check(&name).map_err(|e| bad(c, e))?;
+    if m.elevation_types.get(&name) != Some(&t) {
+        m.elevation_types.insert(name.clone(), t.clone());
+    }
+    Ok(json!({"name": name, "type": t}))
+}
+
 fn spot(s: &mut Session, p: &Value) -> R {
     let c = "spot";
     let m = &s.model;
@@ -14772,11 +15185,21 @@ fn spot(s: &mut Session, p: &Value) -> R {
         })?)),
         (None, None) => None,
     };
-    let sp = Spot { host, origin: origin_param(c, p)?, ..Spot::new(m.guid(view), at) };
+    let type_name = match name_param(c, p, "type")? {
+        Some(t) if m.spot_elevation_types.contains_key(&t) => Some(t),
+        Some(t) => {
+            return Err(bad(c, format!("there's no spot elevation type `{t}`; `spot_elevation_type` lists them")));
+        }
+        None => None,
+    };
+    let sp = Spot { host, origin: origin_param(c, p)?, type_name, ..Spot::new(m.guid(view), at) };
     let elevation = m.spot_reads(&sp).map(hundredth);
+    let text = m.elevation_text(&sp);
+    let heading_text = m.spot_heading_text(&sp);
+    let type_name = sp.type_name.clone().or_else(|| crate::elevation_types::default_spot_type(&m.spot_elevation_types).cloned());
     let host = host.and_then(|h| m.elements.id(h));
     let id = s.model_mut().insert(Element::Spot(sp));
-    Ok(json!({"id": id, "elevation": elevation, "host": host}))
+    Ok(json!({"id": id, "elevation": elevation, "text": text, "heading_text": heading_text, "type": type_name, "host": host}))
 }
 
 /// Where point `at`, at height `z`, stands in the active location's shared coordinates, as `shared_east`, `shared_north` and
@@ -14969,6 +15392,148 @@ fn spot_coordinate_type(s: &mut Session, p: &Value) -> R {
     t.check(&name).map_err(|e| bad(c, e))?;
     if m.spot_coordinate_types.get(&name) != Some(&t) {
         m.spot_coordinate_types.insert(name.clone(), t.clone());
+    }
+    Ok(json!({"name": name, "type": t}))
+}
+
+fn spot_elevation_type(s: &mut Session, p: &Value) -> R {
+    use crate::elevation_types::SpotElevationType;
+    let c = "spot_elevation_type";
+    let Some(name) = name_param(c, p, "name")? else {
+        return Ok(json!({
+            "types": s.model.spot_elevation_types, "fonts": crate::text::families(),
+            "families": heading_families(&s.model)
+        }));
+    };
+    let m = s.model_mut();
+    if flag(c, p, "delete")? {
+        if let Some((id, _)) = m
+            .elements
+            .iter()
+            .find(|(_, e)| matches!(e, Element::Spot(sp) if !sp.coordinate && sp.type_name.as_deref() == Some(name.as_str())))
+        {
+            return Err(bad(c, format!("spot elevation {id} is of `{name}`; give it another type first")));
+        }
+        if m.spot_elevation_types.remove(&name).is_none() {
+            return Err(bad(c, format!("there's no spot elevation type `{name}`")));
+        }
+        return Ok(json!({"deleted": name}));
+    }
+    let t = match (m.spot_elevation_types.get(&name), name_param(c, p, "like")?) {
+        (Some(t), _) => t.clone(),
+        (None, Some(like)) => m
+            .spot_elevation_types
+            .get(&like)
+            .cloned()
+            .ok_or_else(|| bad(c, format!("there's no spot elevation type `{like}` to start from")))?,
+        (None, None) => SpotElevationType::default(),
+    };
+    let mut v = serde_json::to_value(&t).map_err(|e| bad(c, e.to_string()))?;
+    let mut font = None;
+    if let Some(o) = v.as_object_mut() {
+        for (key, value) in p.as_object().into_iter().flatten() {
+            match key.as_str() {
+                "name" | "like" | "rename" | "delete" => {}
+                "font" => font = name_param(c, p, "font")?,
+                "text_color" if !value.is_null() => {
+                    let rgb =
+                        colour(value).ok_or_else(|| bad(c, format!("`{key}` is \"#rrggbb\" or [r, g, b], each 0 to 255, not {value}")))?;
+                    o.insert(key.clone(), json!(rgb));
+                }
+                _ => {
+                    o.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+    let mut t: SpotElevationType = serde_json::from_value(v).map_err(|e| bad(c, e.to_string()))?;
+    if let Some(f) = font.filter(|f| !f.trim().eq_ignore_ascii_case(t.font.trim())) {
+        t.font = crate::text::known(&f)
+            .ok_or_else(|| bad(c, format!("this system has no font `{f}`; `spot_elevation_type` without `name` lists them")))?;
+    }
+    let name = match name_param(c, p, "rename")? {
+        Some(to) if to != name => {
+            if m.spot_elevation_types.contains_key(&to) {
+                return Err(bad(c, format!("there's already a spot elevation type `{to}`")));
+            }
+            m.spot_elevation_types.remove(&name);
+            rename_entry(m, &LibKind::SpotElevationType, &name, &to);
+            to
+        }
+        _ => name,
+    };
+    t.check(&name).map_err(|e| bad(c, e))?;
+    if m.spot_elevation_types.get(&name) != Some(&t) {
+        m.spot_elevation_types.insert(name.clone(), t.clone());
+    }
+    Ok(json!({"name": name, "type": t}))
+}
+
+fn level_type(s: &mut Session, p: &Value) -> R {
+    use crate::elevation_types::LevelType;
+    let c = "level_type";
+    let Some(name) = name_param(c, p, "name")? else {
+        return Ok(json!({
+            "types": s.model.level_types, "fonts": crate::text::families(),
+            "families": heading_families(&s.model)
+        }));
+    };
+    let m = s.model_mut();
+    if flag(c, p, "delete")? {
+        if let Some((id, _)) =
+            m.elements.iter().find(|(_, e)| matches!(e, Element::Level(l) if l.type_name.as_deref() == Some(name.as_str())))
+        {
+            return Err(bad(c, format!("level {id} is of `{name}`; give it another type first")));
+        }
+        if m.level_types.remove(&name).is_none() {
+            return Err(bad(c, format!("there's no level type `{name}`")));
+        }
+        return Ok(json!({"deleted": name}));
+    }
+    let t = match (m.level_types.get(&name), name_param(c, p, "like")?) {
+        (Some(t), _) => t.clone(),
+        (None, Some(like)) => {
+            m.level_types.get(&like).cloned().ok_or_else(|| bad(c, format!("there's no level type `{like}` to start from")))?
+        }
+        (None, None) => LevelType::default(),
+    };
+    let mut v = serde_json::to_value(&t).map_err(|e| bad(c, e.to_string()))?;
+    let mut font = None;
+    if let Some(o) = v.as_object_mut() {
+        for (key, value) in p.as_object().into_iter().flatten() {
+            match key.as_str() {
+                "name" | "like" | "rename" | "delete" => {}
+                "font" => font = name_param(c, p, "font")?,
+                "text_color" if !value.is_null() => {
+                    let rgb =
+                        colour(value).ok_or_else(|| bad(c, format!("`{key}` is \"#rrggbb\" or [r, g, b], each 0 to 255, not {value}")))?;
+                    o.insert(key.clone(), json!(rgb));
+                }
+                _ => {
+                    o.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+    let mut t: LevelType = serde_json::from_value(v).map_err(|e| bad(c, e.to_string()))?;
+    if let Some(f) = font.filter(|f| !f.trim().eq_ignore_ascii_case(t.font.trim())) {
+        t.font = crate::text::known(&f)
+            .ok_or_else(|| bad(c, format!("this system has no font `{f}`; `level_type` without `name` lists them")))?;
+    }
+    let name = match name_param(c, p, "rename")? {
+        Some(to) if to != name => {
+            if m.level_types.contains_key(&to) {
+                return Err(bad(c, format!("there's already a level type `{to}`")));
+            }
+            m.level_types.remove(&name);
+            rename_entry(m, &LibKind::LevelType, &name, &to);
+            to
+        }
+        _ => name,
+    };
+    t.check(&name).map_err(|e| bad(c, e))?;
+    if m.level_types.get(&name) != Some(&t) {
+        m.level_types.insert(name.clone(), t.clone());
     }
     Ok(json!({"name": name, "type": t}))
 }
@@ -16259,8 +16824,29 @@ fn section(s: &mut Session, p: &Value) -> R {
         Some(n) => n,
         None => s.model.free_view_name(s.model.language.word("Section"), true),
     };
-    let id = s.model_mut().insert(Element::Section(Section {
+    let m = &s.model;
+    let type_name = match name_param(c, p, "type")? {
+        Some(t) if m.section_types.contains_key(&t) => Some(t),
+        Some(t) => return Err(bad(c, format!("there's no section type `{t}`; `section_type` lists them"))),
+        None => None,
+    };
+    let t = type_name
+        .as_ref()
+        .and_then(|n| m.section_types.get(n))
+        .or_else(|| crate::headings::default_section_type(&m.section_types).and_then(|n| m.section_types.get(n)))
+        .cloned()
+        .unwrap_or_default();
+    let number = match string(c, p, "number")? {
+        Some(n) => Some(n),
+        None if t.numbering.mode == crate::headings::NumberingMode::Auto => {
+            Some(t.numbering.next.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| m.next_section_number()))
+        }
+        None => None,
+    };
+    let v = Section {
         name: name.clone(),
+        type_name: type_name.clone(),
+        number: number.clone(),
         start,
         end,
         depth,
@@ -16269,8 +16855,11 @@ fn section(s: &mut Session, p: &Value) -> R {
         mark: None,
         graphics: Graphics::default(),
         underlay: None,
-    }));
-    Ok(json!({"id": id, "name": name}))
+    };
+    let heading_text = m.section_heading_text(&v);
+    let shown_type = type_name.or_else(|| crate::headings::default_section_type(&m.section_types).cloned());
+    let id = s.model_mut().insert(Element::Section(v));
+    Ok(json!({"id": id, "name": name, "number": number, "type": shown_type, "heading_text": heading_text}))
 }
 
 fn elevation(s: &mut Session, p: &Value) -> R {
@@ -16281,6 +16870,19 @@ fn elevation(s: &mut Session, p: &Value) -> R {
         Some(f) => Some(Facing::parse(&f).ok_or_else(|| bad(c, format!("`facing` is north, south, east or west, not `{f}`")))?),
         None => None,
     };
+    let type_name = match name_param(c, p, "type")? {
+        Some(t) if m.elevation_types.contains_key(&t) => Some(t),
+        Some(t) => return Err(bad(c, format!("there's no elevation type `{t}`; `elevation_type` lists them"))),
+        None => None,
+    };
+    let t = type_name
+        .as_ref()
+        .and_then(|n| m.elevation_types.get(n))
+        .or_else(|| crate::headings::default_elevation_type(&m.elevation_types).and_then(|n| m.elevation_types.get(n)))
+        .cloned()
+        .unwrap_or_default();
+    let number = string(c, p, "number")?;
+    let shown_type = type_name.clone().or_else(|| crate::headings::default_elevation_type(&m.elevation_types).cloned());
     let nothing = || bad(c, "there are no walls or floors to look at; draw some, or give `start` and `end`");
     // The line it looks at: an element's edge, or one given.
     let reference = match (p.get("on").filter(|v| !v.is_null()), p.get("reference").filter(|v| !v.is_null())) {
@@ -16324,8 +16926,13 @@ fn elevation(s: &mut Session, p: &Value) -> R {
         let (start, end) =
             crate::elevation::new_line(line, mid).ok_or_else(|| bad(c, "`at` is on the reference; give a point beside it"))?;
         let name = name.unwrap_or_else(|| m.free_view_name(m.language.word("Elevation"), true));
+        let number = number
+            .clone()
+            .or_else(|| if t.numbering.mode == crate::headings::NumberingMode::Auto { Some(m.next_elevation_number(&t)) } else { None });
         let v = Section {
             name: name.clone(),
+            type_name: type_name.clone(),
+            number: number.clone(),
             start: micron(start),
             end: micron(end),
             depth,
@@ -16335,8 +16942,12 @@ fn elevation(s: &mut Session, p: &Value) -> R {
             graphics: Graphics::default(),
             underlay: None,
         };
+        let heading_text = m.elevation_heading_text(&v);
         let id = s.model_mut().insert(Element::Elevation(v));
-        return Ok(json!({"id": id, "name": name, "at": mid, "reference": [line.0, line.1]}));
+        return Ok(json!({
+            "id": id, "name": name, "number": number, "type": shown_type,
+            "heading_text": heading_text, "at": mid, "reference": [line.0, line.1]
+        }));
     }
     let lines: Vec<(String, P2, P2)> = match (point_opt(c, p, "start")?, point_opt(c, p, "end")?) {
         (Some(a), Some(b)) => vec![(name.unwrap_or_else(|| m.free_view_name(m.language.word("Elevation"), true)), a, b)],
@@ -16364,28 +16975,39 @@ fn elevation(s: &mut Session, p: &Value) -> R {
         _ => return Err(bad(c, "give both `start` and `end`, or neither")),
     };
     let m = s.model_mut();
-    let made: Vec<(Id, String)> = lines
+    let made: Vec<(Id, String, Option<String>, String)> = lines
         .into_iter()
         .map(|(name, start, end)| {
-            (
-                m.insert(Element::Elevation(Section {
-                    name: name.clone(),
-                    start,
-                    end,
-                    depth,
-                    crop: None,
-                    reference: None,
-                    mark: None,
-                    graphics: Graphics::default(),
-                    underlay: None,
-                })),
-                name,
-            )
+            let number = number.clone().or_else(|| {
+                if t.numbering.mode == crate::headings::NumberingMode::Auto { Some(m.next_elevation_number(&t)) } else { None }
+            });
+            let v = Section {
+                name: name.clone(),
+                type_name: type_name.clone(),
+                number: number.clone(),
+                start,
+                end,
+                depth,
+                crop: None,
+                reference: None,
+                mark: None,
+                graphics: Graphics::default(),
+                underlay: None,
+            };
+            let heading_text = m.elevation_heading_text(&v);
+            (m.insert(Element::Elevation(v)), name, number, heading_text)
         })
         .collect();
     match made.as_slice() {
-        [(id, name)] => Ok(json!({"id": id, "name": name})),
-        _ => Ok(json!({"ids": made.iter().map(|(id, _)| *id).collect::<Vec<_>>()})),
+        [(id, name, number, heading_text)] => Ok(json!({
+            "id": id, "name": name, "number": number, "type": shown_type, "heading_text": heading_text
+        })),
+        _ => Ok(json!({
+            "ids": made.iter().map(|(id, _, _, _)| *id).collect::<Vec<_>>(),
+            "numbers": made.iter().map(|(_, _, n, _)| n).collect::<Vec<_>>(),
+            "type": shown_type,
+            "heading_texts": made.iter().map(|(_, _, _, h)| h).collect::<Vec<_>>()
+        })),
     }
 }
 
@@ -18604,7 +19226,9 @@ fn family(s: &mut Session, p: &Value) -> R {
             .families
             .iter()
             .map(|(n, f)| {
-                json!({"name": n, "category": f.category, "types": f.types.len(), "forms": f.forms.len(), "symbols": f.symbols.len()})
+                json!({"name": n, "category": f.category, "space": f.space(), "scale_with_view": f.scale_with_view,
+                    "text_upright": f.text_upright, "text_rotates": f.text_rotates, "types": f.types.len(), "forms": f.forms.len(),
+                    "symbols": f.symbols.len()})
             })
             .collect();
         return Ok(json!({"families": families}));
@@ -19082,7 +19706,8 @@ fn family_reply(name: &str, f: &crate::family::Family, warnings: &[String]) -> V
         .filter_map(|t| f.values_in(t, &BTreeMap::new(), crate::family::DEFAULT_WALL).ok().map(|v| (t.clone(), v)))
         .map(|(t, v)| (t, Value::Object(v.iter().map(|(k, v)| (k.clone(), val(v))).collect())))
         .collect::<Map<String, Value>>();
-    json!({"name": name, "family": f, "options": f.options_json(), "values": Value::Object(values), "warnings": warnings})
+    json!({"name": name, "family": f, "space": f.space(), "options": f.options_json(), "values": Value::Object(values),
+        "warnings": warnings})
 }
 
 /// A parameter's value worked out, as JSON: a number, or a material's name.
@@ -20813,6 +21438,12 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             // A mirrored note still reads the right way round.
             (n.at, n.angle) = (at, if mo.mirror { n.angle } else { angle });
             n.leader = n.leader.map(f);
+        }
+        Element::Annotation(a) => {
+            let (at, angle) = turned(f, a.at, a.angle);
+            // A mirrored annotation keeps its lettering readable, as a note does.
+            (a.at, a.angle) = (at, if mo.mirror { a.angle } else { angle });
+            a.mirrored ^= mo.mirror;
         }
         Element::Spot(sp) => {
             sp.at = f(sp.at);
@@ -23270,6 +23901,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::Dimension3D(d)) => gone.contains(&d.view),
                 Some(Element::Viewport(v)) => gone.contains(&v.sheet) || gone.contains(&v.view),
                 Some(Element::Text(n)) => gone.contains(&n.view),
+                Some(Element::Annotation(a)) => gone.contains(&a.view),
                 Some(Element::DetailLine(l)) => gone.contains(&l.view),
                 Some(Element::FilledRegion(r)) => gone.contains(&r.view),
                 Some(Element::DetailGroup(g)) => gone.contains(&g.view),
@@ -23449,6 +24081,7 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         Element::Viewport(v) => gone.contains(&v.sheet) || gone.contains(&v.view),
                         // Notes and spot elevations go with their view, spots with what they read.
                         Element::Text(n) => gone.contains(&n.view),
+                        Element::Annotation(a) => gone.contains(&a.view),
                         Element::DetailLine(l) => gone.contains(&l.view),
                         Element::FilledRegion(r) => gone.contains(&r.view),
                         Element::DetailGroup(g) => gone.contains(&g.view),
@@ -23809,7 +24442,25 @@ fn stair_check(s: &mut Session, p: &Value) -> R {
 
 fn units(s: &mut Session, p: &Value) -> R {
     let c = "units";
-    only(c, p, &["length", "decimals"])?;
+    only(
+        c,
+        p,
+        &[
+            "length",
+            "decimals",
+            "rounding",
+            "signs",
+            "area",
+            "volume",
+            "slope",
+            "mass_density",
+            "time",
+            "speed",
+            "currency",
+            "decimal_style",
+            "format",
+        ],
+    )?;
     let units = match string(c, p, "length")? {
         Some(name) => Units::from_name(&name).ok_or_else(|| bad(c, format!("`length` is mm, cm, m, in, ft or ft-in, not `{name}`")))?,
         None => s.model.units,
@@ -23835,19 +24486,282 @@ fn units(s: &mut Session, p: &Value) -> R {
                         range.start(),
                         range.end(),
                         units.name(),
-                        range.start()
+                        units.fewest().unwrap_or(*range.start())
                     ),
                 )
             })?;
             // The fewest are what none shows.
-            Some(d).filter(|d| d != range.start())
+            Some(d).filter(|d| Some(*d) != units.fewest())
         }
     };
-    if units != s.model.units || decimals != s.model.decimals {
-        let m = s.model_mut();
-        (m.units, m.decimals) = (units, decimals);
+    // How many places before the point lengths round to: absent leaves it (and a change of units takes it away), null
+    // resets it, 1, 2 or 3 round to the nearest 10, 100 or 1000.
+    let rounding = match p.get("rounding") {
+        None => s.model.rounding.filter(|_| units == s.model.units),
+        Some(Value::Null) => None,
+        Some(v) => {
+            let n = v
+                .as_u64()
+                .and_then(|n| u8::try_from(n).ok())
+                .filter(|n| (1..=6).contains(n))
+                .ok_or_else(|| bad(c, format!("`rounding` is 1, 2 or 3 (to the nearest 10, 100 or 1000) up to 6, or null, not {v}")))?;
+            Some(n)
+        }
+    };
+    // Absent leaves the signs as they are; null resets them to each kind of value's own.
+    let signs = match p.get("signs") {
+        None => s.model.signs.clone(),
+        Some(Value::Null) => None,
+        Some(v) => {
+            let positive = v
+                .get("positive")
+                .and_then(Value::as_str)
+                .ok_or_else(|| bad(c, "`signs` is {positive: always|never, zero: signed|plain}, or null"))?;
+            let zero = v
+                .get("zero")
+                .and_then(Value::as_str)
+                .ok_or_else(|| bad(c, "`signs` is {positive: always|never, zero: signed|plain}, or null"))?;
+            let mut signs = crate::dims::Signs::from_names(positive, zero).ok_or_else(|| {
+                bad(c, format!("`signs` is `positive` always or never and `zero` signed or plain, not `{positive}`, `{zero}`"))
+            })?;
+            match v.get("suffix") {
+                None => {}
+                Some(value) => {
+                    signs.suffix = value.as_bool().ok_or_else(|| bad(c, format!("`signs.suffix` is true or false, not {value}")))?;
+                }
+            }
+            match v.get("text") {
+                None | Some(Value::Null) => {}
+                Some(value) => {
+                    let text = value.as_str().ok_or_else(|| bad(c, format!("`signs.text` is text, not {value}")))?;
+                    let text = text.trim();
+                    if text.chars().count() > 12 || text.chars().any(char::is_control) {
+                        return Err(bad(c, "`signs.text` is one line of up to 12 characters"));
+                    }
+                    signs.text = (!text.is_empty()).then(|| text.to_string());
+                }
+            }
+            if v.as_object().is_some_and(|o| o.keys().any(|k| !matches!(k.as_str(), "positive" | "zero" | "suffix" | "text"))) {
+                return Err(bad(c, "`signs` holds `positive`, `zero`, `suffix` and `text` alone"));
+            }
+            Some(signs)
+        }
+    };
+    // The other kinds of value's units; absent leaves them, null resets them to what the length units imply.
+    let mut display = s.model.display.clone();
+    for key in ["area", "volume", "slope", "mass_density", "time", "speed"] {
+        match p.get(key) {
+            None => {}
+            Some(Value::Null) => match key {
+                "area" => display.area = None,
+                "volume" => display.volume = None,
+                "slope" => display.slope = None,
+                "mass_density" => display.mass_density = None,
+                "time" => display.time = None,
+                "speed" => display.speed = None,
+                _ => {}
+            },
+            Some(v) => {
+                let named = v.as_str().ok_or_else(|| bad(c, format!("`{key}` is a unit's name, or null, not {v}")))?;
+                match key {
+                    "area" => {
+                        display.area = Some(
+                            crate::units::AreaUnit::from_name(named)
+                                .ok_or_else(|| bad(c, format!("`area` is mm2, cm2, m2, in2 or ft2, not `{named}`")))?,
+                        )
+                    }
+                    "volume" => {
+                        display.volume = Some(
+                            crate::units::VolumeUnit::from_name(named)
+                                .ok_or_else(|| bad(c, format!("`volume` is mm3, cm3, m3, in3 or ft3, not `{named}`")))?,
+                        )
+                    }
+                    "slope" => {
+                        display.slope = Some(
+                            crate::units::SlopeUnit::from_name(named)
+                                .ok_or_else(|| bad(c, format!("`slope` is deg or percent, not `{named}`")))?,
+                        )
+                    }
+                    "mass_density" => {
+                        display.mass_density = Some(
+                            crate::units::MassDensityUnit::from_name(named)
+                                .ok_or_else(|| bad(c, format!("`mass_density` is kg-m3 or lb-ft3, not `{named}`")))?,
+                        )
+                    }
+                    "time" => {
+                        display.time = Some(
+                            crate::units::TimeUnit::from_name(named)
+                                .ok_or_else(|| bad(c, format!("`time` is s, min or h, not `{named}`")))?,
+                        )
+                    }
+                    "speed" => {
+                        display.speed = Some(
+                            crate::units::SpeedUnit::from_name(named)
+                                .ok_or_else(|| bad(c, format!("`speed` is m-s, km-h, ft-s or mph, not `{named}`")))?,
+                        )
+                    }
+                    _ => return Err(bad(c, format!("`{key}` is not a unit"))),
+                }
+            }
+        }
     }
-    Ok(json!({"length": s.model.units.name(), "decimals": s.model.decimals_shown()}))
+    match p.get("currency") {
+        None => {}
+        Some(Value::Null) => display.currency = None,
+        Some(v) => {
+            let symbol = v.as_str().ok_or_else(|| bad(c, format!("`currency` is a symbol such as `$`, or null, not {v}")))?;
+            if symbol.chars().count() > 8 {
+                return Err(bad(c, "`currency` is a symbol of up to 8 characters"));
+            }
+            display.currency = Some(symbol.to_string());
+        }
+    }
+    match p.get("decimal_style") {
+        None => {}
+        Some(Value::Null) => display.decimal_style = crate::units::DecimalStyle::default(),
+        Some(v) => {
+            let name = v.as_str().ok_or_else(|| bad(c, format!("`decimal_style` is a name such as `dot-comma`, not {v}")))?;
+            display.decimal_style = crate::units::DecimalStyle::from_name(name)
+                .ok_or_else(|| bad(c, format!("`decimal_style` is dot-comma, comma-dot, space-dot or none-dot, not `{name}`")))?;
+        }
+    }
+    if let Some(v) = p.get("format") {
+        let object = v
+            .as_object()
+            .ok_or_else(|| bad(c, "`format` is {quantity: length|area|volume|angle|slope|mass_density|time|speed|currency, …}"))?;
+        let quantity = object.get("quantity").and_then(Value::as_str).and_then(crate::units::Quantity::from_name).ok_or_else(|| {
+            bad(c, "`format` names `quantity`: length, area, volume, angle, slope, mass_density, time, speed or currency")
+        })?;
+        let o = display.options_mut(quantity);
+        for key in [
+            "show_units",
+            "positive",
+            "zero",
+            "suppress_trailing_zeros",
+            "suppress_zero_feet",
+            "digit_grouping",
+            "suppress_spaces",
+            "rounding",
+            "decimals",
+            "symbol",
+            "suffix",
+            "text",
+        ] {
+            let Some(value) = object.get(key) else { continue };
+            match key {
+                "show_units" => {
+                    o.show_units = match value {
+                        Value::Null => None,
+                        v => Some(v.as_bool().ok_or_else(|| bad(c, format!("`format.show_units` is true or false, not {v}")))?),
+                    }
+                }
+                "positive" => {
+                    o.positive = match value {
+                        Value::Null => None,
+                        v => Some(
+                            crate::dims::PositiveSign::from_name(
+                                v.as_str().ok_or_else(|| bad(c, format!("`format.positive` is always or never, not {v}")))?,
+                            )
+                            .ok_or_else(|| bad(c, format!("`format.positive` is always or never, not {v}")))?,
+                        ),
+                    }
+                }
+                "zero" => {
+                    o.zero = match value {
+                        Value::Null => None,
+                        v => Some(
+                            crate::dims::ZeroSign::from_name(
+                                v.as_str().ok_or_else(|| bad(c, format!("`format.zero` is signed or plain, not {v}")))?,
+                            )
+                            .ok_or_else(|| bad(c, format!("`format.zero` is signed or plain, not {v}")))?,
+                        ),
+                    }
+                }
+                "rounding" => {
+                    o.rounding = match value {
+                        Value::Null => None,
+                        v => Some(
+                            v.as_u64()
+                                .and_then(|n| u8::try_from(n).ok())
+                                .filter(|n| (1..=6).contains(n))
+                                .ok_or_else(|| bad(c, format!("`format.rounding` is 1 to 6 (before the point), or null, not {v}")))?,
+                        ),
+                    }
+                }
+                "decimals" => {
+                    o.decimals = match value {
+                        Value::Null => None,
+                        v => Some(
+                            v.as_u64()
+                                .and_then(|n| u8::try_from(n).ok())
+                                .filter(|n| *n <= 6)
+                                .ok_or_else(|| bad(c, format!("`format.decimals` is 0 to 6, or null, not {v}")))?,
+                        ),
+                    }
+                }
+                "symbol" => {
+                    o.symbol = match value {
+                        Value::Null => None,
+                        v => {
+                            let t = v.as_str().ok_or_else(|| bad(c, format!("`format.symbol` is text, not {v}")))?;
+                            if t.chars().count() > 12 || t.contains(['\n', '\r']) {
+                                return Err(bad(c, "`format.symbol` is one line of up to 12 characters"));
+                            }
+                            Some(t.to_string())
+                        }
+                    }
+                }
+                "suffix" => {
+                    o.suffix = match value {
+                        Value::Null => false,
+                        v => v.as_bool().ok_or_else(|| bad(c, format!("`format.suffix` is true or false, not {v}")))?,
+                    }
+                }
+                "text" => {
+                    o.text = match value {
+                        Value::Null => None,
+                        v => {
+                            let t = v.as_str().ok_or_else(|| bad(c, format!("`format.text` is text, not {v}")))?;
+                            let t = t.trim();
+                            if t.chars().count() > 12 || t.chars().any(char::is_control) {
+                                return Err(bad(c, "`format.text` is one line of up to 12 characters"));
+                            }
+                            (!t.is_empty()).then(|| t.to_string())
+                        }
+                    }
+                }
+                _ => {
+                    let on = value.as_bool().ok_or_else(|| bad(c, format!("`format.{key}` is true or false, not {value}")))?;
+                    match key {
+                        "suppress_trailing_zeros" => o.suppress_trailing_zeros = on,
+                        "suppress_zero_feet" => o.suppress_zero_feet = on,
+                        "digit_grouping" => o.digit_grouping = on,
+                        "suppress_spaces" => o.suppress_spaces = on,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        if o == &crate::units::FormatOptions::default() {
+            display.formats.remove(quantity.name());
+        }
+    }
+    if units != s.model.units
+        || decimals != s.model.decimals
+        || rounding != s.model.rounding
+        || signs != s.model.signs
+        || display != s.model.display
+    {
+        let m = s.model_mut();
+        (m.units, m.decimals, m.rounding, m.signs, m.display) = (units, decimals, rounding, signs, display);
+    }
+    Ok(json!({
+        "length": s.model.units.name(),
+        "decimals": s.model.decimals_shown(),
+        "rounding": s.model.rounding,
+        "signs": s.model.signs.clone(),
+        "display": s.model.display,
+    }))
 }
 
 fn halftone(s: &mut Session, p: &Value) -> R {

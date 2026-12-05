@@ -258,6 +258,9 @@ pub const LEVEL_PAST: f64 = 1000.0;
 pub struct Level {
     pub name: String,
     pub elevation: f64,
+    /// Its label's type (`elevation_types`); none, the type by default.
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub type_name: Option<String>,
     #[serde(default)]
     pub view_range: ViewRange,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -296,6 +299,7 @@ impl Level {
         Level {
             name: name.into(),
             elevation,
+            type_name: None,
             view_range: ViewRange::default(),
             crop: None,
             extent: None,
@@ -1633,6 +1637,25 @@ pub struct Note {
     pub runs: Vec<crate::text::Run>,
 }
 
+/// An annotation family placed in a view: its type's symbols, in the family's millimetres, with the instance's values.
+/// `view` is a sheet or a flat view (a plan, a ceiling plan, a section, an elevation or a detail view); `at` is in that
+/// view's own terms: paper mm on a sheet, plan mm in a plan, along and up in a section or an elevation.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Annotation {
+    pub view: Guid,
+    pub family: String,
+    #[serde(rename = "type")]
+    pub type_name: String,
+    pub at: P2,
+    #[serde(default)]
+    pub angle: f64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mirrored: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, serde_json::Value>,
+}
+
 /// How a note's leader reaches the point it names: straight from the note's side, in two segments (a shoulder level
 /// with the note, its lettering's height long, then to the point), or as an arc bowing from that shoulder's corner.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1799,7 +1822,7 @@ pub struct Spot {
     /// type one from before types takes.
     #[serde(default, skip_serializing_if = "crate::coordinates::Origin::is_default")]
     pub origin: crate::coordinates::Origin,
-    /// A spot coordinate's type (`spots`).
+    /// Its type: a spot coordinate's (`spots`) when `coordinate`, else a spot elevation's (`elevation_types`).
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
     pub type_name: Option<String>,
     /// A spot coordinate's leader, from its point to `end`, and the shoulder its text stands on.
@@ -2692,6 +2715,12 @@ pub fn heading(angle: f64) -> P2 {
 #[serde(deny_unknown_fields)]
 pub struct Section {
     pub name: String,
+    /// The section or elevation type; none, the project's default.
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub type_name: Option<String>,
+    /// Its number (`1`, `А`); none, not numbered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<String>,
     pub start: P2,
     pub end: P2,
     #[serde(default)]
@@ -2969,6 +2998,7 @@ macro_rules! visit_refs {
                 if let Some(g) = & $($m)? r.join { f(g) }
             }
             Element::Text(n) => f(& $($m)? n.view),
+            Element::Annotation(a) => f(& $($m)? a.view),
             Element::DetailLine(l) => f(& $($m)? l.view),
             Element::FilledRegion(r) => f(& $($m)? r.view),
             Element::DetailGroup(g) => {
@@ -3070,6 +3100,8 @@ pub enum Element {
     Railing(Railing),
     Roof(Roof),
     Text(Note),
+    /// An annotation family placed in a sheet or a flat view; of Revit's Annotation Symbols.
+    Annotation(Annotation),
     /// A detail line: drawn in one view, in a line style; of the Lines category, as Revit's.
     #[serde(rename = "line")]
     DetailLine(DetailLine),
@@ -3129,6 +3161,7 @@ impl Element {
             | Element::Footing(Column { params, .. })
             | run_arm!(Run { params, .. })
             | Element::Component(Component { params, .. })
+            | Element::Annotation(Annotation { params, .. })
             | Element::Stair(Stair { params, .. })
             | Element::Ramp(Ramp { params, .. })
             | Element::Railing(Railing { params, .. })
@@ -3154,6 +3187,7 @@ impl Element {
             | Element::Footing(Column { params, .. })
             | run_arm!(Run { params, .. })
             | Element::Component(Component { params, .. })
+            | Element::Annotation(Annotation { params, .. })
             | Element::Stair(Stair { params, .. })
             | Element::Ramp(Ramp { params, .. })
             | Element::Railing(Railing { params, .. })
@@ -3209,6 +3243,7 @@ impl Element {
     pub fn family(&self) -> Option<(&str, &str)> {
         match self {
             Element::Component(c) => Some((&c.family, &c.type_name)),
+            Element::Annotation(a) => Some((&a.family, &a.type_name)),
             Element::Door(o) | Element::Window(o) => o.family.as_deref().map(|f| (f, o.type_name.as_str())),
             _ => None,
         }
@@ -3276,6 +3311,7 @@ impl Element {
     pub fn family_mut(&mut self) -> Option<&mut String> {
         match self {
             Element::Component(c) => Some(&mut c.family),
+            Element::Annotation(a) => Some(&mut a.family),
             Element::Door(o) | Element::Window(o) => o.family.as_mut(),
             _ => None,
         }
@@ -3284,6 +3320,7 @@ impl Element {
     pub fn category(&self) -> &'static str {
         match self {
             Element::Text(_) => "text",
+            Element::Annotation(_) => "annotation",
             Element::DetailLine(_) => "line",
             Element::FilledRegion(_) => "region",
             Element::DetailGroup(_) => "detailgroup",
@@ -4559,6 +4596,17 @@ pub struct Model {
     /// fewest, which drawings have always shown. Inches and feet-inches show sixteenths and leave it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decimals: Option<u8>,
+    /// The signs its drawings and fields write throughout the project; none, each kind of value keeps its own (spot
+    /// elevations `+3.600` and `±0.000`, level labels and fields unsigned).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signs: Option<crate::dims::Signs>,
+    /// How many places before the point lengths round to, in the project's units: 1 to the nearest 10, 2 to 100, 3 to 1000;
+    /// none, not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rounding: Option<u8>,
+    /// The units each other kind of value is shown in; none, what its length units imply.
+    #[serde(default, skip_serializing_if = "crate::units::DisplayUnits::is_default")]
+    pub display: crate::units::DisplayUnits,
     /// What its drawings say, and the names commands give.
     #[serde(default)]
     pub language: Language,
@@ -4665,6 +4713,18 @@ pub struct Model {
     /// Its spot coordinate types, by name: how the spot coordinates of each draw their leader and read their point.
     #[serde(default = "crate::spots::types")]
     pub spot_coordinate_types: BTreeMap<String, crate::spots::SpotCoordinateType>,
+    /// Its spot elevation types, by name: the units, precision and marker of each spot elevation's label.
+    #[serde(default = "crate::elevation_types::spot_types")]
+    pub spot_elevation_types: BTreeMap<String, crate::elevation_types::SpotElevationType>,
+    /// Its level types, by name: how each level's label reads its height and draws its marker.
+    #[serde(default = "crate::elevation_types::level_types")]
+    pub level_types: BTreeMap<String, crate::elevation_types::LevelType>,
+    /// Its section types, by name: the marks, heading and numbering of each.
+    #[serde(default = "crate::headings::section_types")]
+    pub section_types: BTreeMap<String, crate::headings::SectionType>,
+    /// Its elevation types, by name: the mark, heading and numbering of each.
+    #[serde(default = "crate::headings::elevation_types")]
+    pub elevation_types: BTreeMap<String, crate::headings::ElevationType>,
     /// Its grid types, by name: how the grids of each draw and letter their names in their bubbles.
     #[serde(default = "crate::grids::default_types")]
     pub grid_types: BTreeMap<String, crate::grids::GridType>,
@@ -4742,26 +4802,78 @@ impl Model {
         self.standard.unwrap_or(crate::standards::TechnicalStandard::Iso)
     }
 
-    /// A length as the project shows it: in its units, to its decimals (`Units::length_to`).
+    /// A length rounded to the project's rounding, before the point: 1 to the nearest 10, 2 to 100, 3 to 1000 in its units.
+    pub fn rounded_mm(&self, mm: f64) -> f64 {
+        self.rounding.map_or(mm, |digits| self.units.round_before(mm, digits))
+    }
+
+    /// A length as the project shows it: in its units, to its decimals (`Units::length_to`), rounded as the project asks.
     pub fn length(&self, mm: f64) -> String {
-        self.units.length_to(mm, self.decimals)
+        self.units.length_to(self.rounded_mm(mm), self.decimals)
+    }
+
+    /// An area in mm² as the project shows it, with its unit.
+    pub fn area(&self, mm2: f64) -> (f64, &'static str) {
+        self.display.area(self.units, mm2)
+    }
+
+    /// A volume in mm³ as the project shows it, with its unit.
+    pub fn volume_shown(&self, mm3: f64) -> (f64, &'static str) {
+        self.display.volume(self.units, mm3)
+    }
+
+    /// An angle in degrees as the project shows it, with its unit.
+    pub fn angle(&self, degrees: f64) -> (f64, &'static str) {
+        self.display.angle(degrees)
+    }
+
+    /// A slope in degrees as the project shows it (degrees or percent), with its unit.
+    pub fn slope(&self, degrees: f64) -> (f64, &'static str) {
+        self.display.slope(degrees)
+    }
+
+    /// A mass density in kg/m³ as the project shows it, with its unit.
+    pub fn mass_density(&self, kg_m3: f64) -> (f64, &'static str) {
+        self.display.mass_density(kg_m3)
+    }
+
+    /// A time in seconds as the project shows it, with its unit.
+    pub fn time(&self, seconds: f64) -> (f64, &'static str) {
+        self.display.time(seconds)
+    }
+
+    /// A speed in m/s as the project shows it, with its unit.
+    pub fn speed(&self, m_s: f64) -> (f64, &'static str) {
+        self.display.speed(m_s)
     }
 
     /// [`Model::length`] with its unit, as the desktop labels one (`Units::with_unit_to`).
     pub fn with_unit(&self, mm: f64) -> String {
-        self.units.with_unit_to(mm, self.decimals)
+        self.units.with_unit_to(self.rounded_mm(mm), self.decimals)
     }
 
-    /// A length as a field to edit is filled, in the project's units and decimals (`Units::field_to`).
+    /// A length as a field to edit is filled, in the project's units and decimals (`Units::field_to`). When the project
+    /// rounds it to another length, the field says the value itself in mm, so a field left alone keeps it.
     pub fn field(&self, mm: f64) -> String {
-        self.units.field_to(mm, self.decimals)
+        let rounded = self.rounded_mm(mm);
+        if rounded != mm { format!("{} mm", (mm * 1e3).round() / 1e3 + 0.0) } else { self.units.field_to(mm, self.decimals) }
     }
 
     /// The places after the point its lengths show: what `decimals` asks, else the fewest its units allow; none for inches and
     /// feet-inches, which show sixteenths.
     pub fn decimals_shown(&self) -> Option<u8> {
         let range = self.units.decimals()?;
-        Some(self.decimals.map_or(*range.start(), |d| d.clamp(*range.start(), *range.end())))
+        let fewest = self.units.fewest()?;
+        Some(self.decimals.map_or(fewest, |d| d.clamp(*range.start(), *range.end())))
+    }
+
+    /// The signs a drawing label prints: the project's own, else the Length format's, `fallback` standing in for the
+    /// signs that format leaves out, so a label keeps its own convention until the project sets one.
+    pub fn drawing_signs(&self, fallback: crate::dims::Signs) -> crate::dims::Signs {
+        match &self.signs {
+            Some(signs) => signs.clone(),
+            None => self.display.options(crate::units::Quantity::Length).signs(fallback),
+        }
     }
 
     /// Adapt the project to `std`: sets the technical standard and optionally updates line weights,
@@ -4778,6 +4890,7 @@ impl Model {
             // The places of one unit are not another's.
             if self.units != was {
                 self.decimals = None;
+                self.rounding = None;
             }
         }
         if line_weights {
@@ -4815,6 +4928,9 @@ impl Model {
             uid: fresh_uid(),
             units: Units::default(),
             decimals: None,
+            signs: None,
+            rounding: None,
+            display: crate::units::DisplayUnits::default(),
             language,
             room_area: RoomArea::default(),
             halftone: crate::graphics::HALFTONE,
@@ -4850,6 +4966,10 @@ impl Model {
             text_types: crate::text::types(language),
             dimension_types: crate::dims::types(),
             spot_coordinate_types: crate::spots::types(),
+            spot_elevation_types: crate::elevation_types::spot_types(),
+            level_types: crate::elevation_types::level_types(),
+            section_types: crate::headings::section_types(),
+            elevation_types: crate::headings::elevation_types(),
             grid_types: crate::grids::types(language),
             detail_groups: BTreeMap::new(),
             model_groups: BTreeMap::new(),
@@ -6580,12 +6700,14 @@ impl Model {
         }
     }
 
-    /// The plan an annotation is in: a level's own, or a plan view; none for what isn't annotation of a plan.
+    /// The view an annotation is in: a level's own plan, a plan view, a sheet, a section, an elevation or a detail view;
+    /// none for what isn't annotation.
     pub fn annotation_plan(&self, e: &Element) -> Option<Guid> {
         match e {
             Element::Dimension(d) => Some(d.view.unwrap_or(d.level)),
             Element::Tag(t) => t.view.or_else(|| self.level_of(e)),
             Element::Text(Note { view, .. })
+            | Element::Annotation(Annotation { view, .. })
             | Element::Spot(Spot { view, .. })
             | Element::DetailLine(DetailLine { view, .. })
             | Element::FilledRegion(FilledRegion { view, .. })
@@ -6613,6 +6735,10 @@ impl Model {
             "text" => names(&self.text_types),
             "dimension" => names(&self.dimension_types),
             "spotcoordinate" => names(&self.spot_coordinate_types),
+            "spot" => names(&self.spot_elevation_types),
+            "level" => names(&self.level_types),
+            "section" => names(&self.section_types),
+            "elevation" => names(&self.elevation_types),
             "grid" => names(&self.grid_types),
             "wall" => names(&self.types.wall),
             "floor" => names(&self.types.floor),
@@ -6647,6 +6773,10 @@ impl Model {
             "spotcoordinate" => {
                 return crate::spots::default_type(&self.spot_coordinate_types, crate::coordinates::Origin::Survey).map(String::as_str);
             }
+            "spot" => return crate::elevation_types::default_spot_type(&self.spot_elevation_types).map(String::as_str),
+            "level" => return crate::elevation_types::default_level_type(&self.level_types).map(String::as_str),
+            "section" => return crate::headings::default_section_type(&self.section_types).map(String::as_str),
+            "elevation" => return crate::headings::default_elevation_type(&self.elevation_types).map(String::as_str),
             "grid" => return crate::grids::default_type(&self.grid_types, self.language).map(String::as_str),
             "wall" | "floor" => "Generic - 200mm",
             "toposolid" => "Generic - 300mm",
@@ -7008,8 +7138,9 @@ impl Model {
             Element::Tag(t) => self.elements.get(t.host).filter(|h| !matches!(h, Element::Tag(_))).and_then(|h| self.level_of(h)),
             // On the board's level: its plan is where it is drawn.
             Element::Circuit(c) => self.elements.get(c.panel).filter(|h| matches!(h, Element::Component(_))).and_then(|h| self.level_of(h)),
-            // Notes and spot elevations in a level's plan.
+            // Notes, annotation symbols and spot elevations in a level's plan.
             Element::Text(Note { view, .. })
+            | Element::Annotation(Annotation { view, .. })
             | Element::Spot(Spot { view, .. })
             | Element::DetailLine(DetailLine { view, .. })
             | Element::FilledRegion(FilledRegion { view, .. })
@@ -8974,6 +9105,261 @@ impl Model {
         self.frames().elevation(l.elevation, l.elevation_base)
     }
 
+    /// The spot elevation type `sp` is drawn in: its own, else the project's default, else one as a project starts with.
+    pub fn spot_elevation_type(&self, sp: &Spot) -> crate::elevation_types::SpotElevationType {
+        sp.type_name
+            .as_ref()
+            .and_then(|n| self.spot_elevation_types.get(n))
+            .or_else(|| {
+                crate::elevation_types::default_spot_type(&self.spot_elevation_types).and_then(|n| self.spot_elevation_types.get(n))
+            })
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// The type level `l`'s label is drawn in: its own, else the project's default, else one as a project starts with.
+    pub fn level_type(&self, l: &Level) -> crate::elevation_types::LevelType {
+        l.type_name
+            .as_ref()
+            .and_then(|n| self.level_types.get(n))
+            .or_else(|| crate::elevation_types::default_level_type(&self.level_types).and_then(|n| self.level_types.get(n)))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// The type a section `v` is drawn in: its own, else the project's default.
+    pub fn section_type(&self, v: &Section) -> crate::headings::SectionType {
+        v.type_name
+            .as_ref()
+            .and_then(|n| self.section_types.get(n))
+            .or_else(|| crate::headings::default_section_type(&self.section_types).and_then(|n| self.section_types.get(n)))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// The type an elevation `v` is drawn in: its own, else the project's default.
+    pub fn elevation_type(&self, v: &Section) -> crate::headings::ElevationType {
+        v.type_name
+            .as_ref()
+            .and_then(|n| self.elevation_types.get(n))
+            .or_else(|| crate::headings::default_elevation_type(&self.elevation_types).and_then(|n| self.elevation_types.get(n)))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// A section's heading text: its type's label over `{number}`, `{name}` and `{type}`.
+    pub fn section_heading_text(&self, v: &Section) -> String {
+        let t = self.section_type(v);
+        let mut values = BTreeMap::new();
+        let number = v.number.as_deref().map(|n| t.numbering.format(n)).unwrap_or_default();
+        values.insert("number", number);
+        values.insert("name", v.name.clone());
+        values.insert("type", v.type_name.clone().unwrap_or_else(|| crate::headings::DEFAULT_SECTION.to_string()));
+        values.insert("scale", String::new());
+        crate::headings::heading_text(t.heading.label.as_deref(), &values, v.name.clone())
+    }
+
+    /// An elevation's heading text: its type's label over `{number}`, `{name}` and `{type}`.
+    pub fn elevation_heading_text(&self, v: &Section) -> String {
+        let t = self.elevation_type(v);
+        let mut values = BTreeMap::new();
+        let number = v.number.as_deref().map(|n| t.numbering.format(n)).unwrap_or_default();
+        values.insert("number", number);
+        values.insert("name", v.name.clone());
+        values.insert("type", v.type_name.clone().unwrap_or_else(|| crate::headings::DEFAULT_ELEVATION.to_string()));
+        values.insert("scale", String::new());
+        crate::headings::heading_text(t.heading.label.as_deref(), &values, v.name.clone())
+    }
+
+    /// A level's heading text: its type's label over `{name}`, `{level}`, `{value}`, `{elevation}`
+    /// and `{type}`; none, its name and height.
+    pub fn level_heading_text(&self, l: &Level) -> String {
+        let t = self.level_type(l);
+        let value = self.level_elevation_text(l);
+        let mut values = BTreeMap::new();
+        values.insert("name", l.name.clone());
+        values.insert("level", l.name.clone());
+        values.insert("value", value.clone());
+        values.insert("elevation", format!("{}", self.level_shown(l)));
+        values.insert("type", l.type_name.clone().unwrap_or_else(|| crate::elevation_types::DEFAULT_LEVEL.to_string()));
+        values.insert("scale", String::new());
+        let default = if t.show_name { format!("{} {}", l.name, value) } else { value };
+        crate::headings::heading_text(t.heading.label.as_deref(), &values, default)
+    }
+
+    /// A spot elevation's heading text: its type's label over `{value}`, `{elevation}` and `{type}`.
+    pub fn spot_heading_text(&self, sp: &Spot) -> String {
+        let t = self.spot_elevation_type(sp);
+        let value = self.elevation_text(sp);
+        let mut values = BTreeMap::new();
+        values.insert("value", value.clone());
+        values.insert("elevation", self.spot_reads(sp).map(|z| format!("{z}")).unwrap_or_default());
+        values.insert("type", sp.type_name.clone().unwrap_or_else(|| crate::elevation_types::DEFAULT_SPOT.to_string()));
+        values.insert("scale", String::new());
+        crate::headings::heading_text(t.heading.label.as_deref(), &values, value)
+    }
+
+    /// The annotation family a heading names, when it has one.
+    pub fn heading_family<'a>(&'a self, h: &'a crate::headings::Heading) -> Option<&'a crate::family::Family> {
+        let family = h.family.as_ref()?;
+        self.families.get(&family.family).filter(|f| f.is_annotation())
+    }
+
+    /// A heading family's values: its instance parameters from `params`, the owner values its
+    /// `bindings` read, and the heading's own text. What `family::annotation::marks` draws.
+    pub fn heading_values(
+        &self,
+        h: &crate::headings::Heading,
+        owner: &BTreeMap<&str, String>,
+        default: &str,
+    ) -> Result<BTreeMap<String, crate::family::Val>, String> {
+        let Some(hf) = &h.family else { return Ok(BTreeMap::new()) };
+        let family = self.families.get(&hf.family).ok_or_else(|| {
+            let names: Vec<&str> = self.families.keys().map(String::as_str).collect();
+            format!("there's no family `{}` (there are: {})", hf.family, names.join(", "))
+        })?;
+        if !family.is_annotation() {
+            return Err(format!("family `{}` is a component's, not an annotation family", hf.family));
+        }
+        let type_name = hf.type_name(family);
+        if !family.types.contains_key(type_name) {
+            let names: Vec<&str> = family.types.keys().map(String::as_str).collect();
+            return Err(format!("family `{}` has no type `{type_name}` (there are: {})", hf.family, names.join(", ")));
+        }
+        let value = |name: &str, text: &str| -> serde_json::Value {
+            let kind = family.parameters.iter().find(|p| p.name == name).map(|p| p.kind);
+            match kind {
+                Some(k) if k.text() => serde_json::Value::String(text.to_string()),
+                Some(crate::family::Kind::YesNo) => {
+                    serde_json::Value::Bool(matches!(text.trim().to_ascii_lowercase().as_str(), "yes" | "true" | "1"))
+                }
+                Some(_) => text
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .map(serde_json::Value::from)
+                    .unwrap_or_else(|| serde_json::Value::String(text.to_string())),
+                None => serde_json::Value::String(text.to_string()),
+            }
+        };
+        let mut instance = BTreeMap::new();
+        for (name, text) in &hf.params {
+            instance.insert(name.clone(), value(name, text));
+        }
+        for (name, template) in &hf.bindings {
+            let text = crate::headings::heading_text(Some(template), owner, String::new());
+            instance.insert(name.clone(), value(name, &text));
+        }
+        let mut values = family.values(type_name, &instance)?;
+        for (name, value) in owner {
+            values.insert((*name).to_string(), crate::family::Val::Text(value.clone()));
+        }
+        values.insert(
+            "heading_text".into(),
+            crate::family::Val::Text(crate::headings::heading_text(h.label.as_deref(), owner, default.to_string())),
+        );
+        Ok(values)
+    }
+
+    /// Why a heading's family isn't usable, if it isn't: the family is annotation, its type exists,
+    /// and each bound parameter is an instance text parameter.
+    pub(crate) fn check_heading_family(&self, h: &crate::headings::Heading, who: &str) -> Result<(), String> {
+        let Some(hf) = &h.family else { return Ok(()) };
+        let family = self.families.get(&hf.family).ok_or_else(|| format!("{who}: there's no family `{}`", hf.family))?;
+        if !family.is_annotation() {
+            return Err(format!("{who}: family `{}` is a component's, not an annotation family", hf.family));
+        }
+        let type_name = hf.type_name(family);
+        if !family.types.contains_key(type_name) {
+            return Err(format!("{who}: family `{}` has no type `{type_name}`", hf.family));
+        }
+        for name in hf.params.keys() {
+            if !family.parameters.iter().any(|p| p.name == *name) {
+                return Err(format!("{who}: family `{}` has no parameter `{name}`", hf.family));
+            }
+        }
+        for name in hf.bindings.keys() {
+            let p = family
+                .parameters
+                .iter()
+                .find(|p| p.name == *name)
+                .ok_or_else(|| format!("{who}: family `{}` has no parameter `{name}`", hf.family))?;
+            if !p.instance {
+                return Err(format!("{who}: `{name}` is a type parameter; a binding needs an instance parameter"));
+            }
+            if !p.kind.text() {
+                return Err(format!("{who}: `{name}` is {}, not text", p.kind.said()));
+            }
+        }
+        Ok(())
+    }
+
+    /// The next free Arabic number for a new section.
+    pub fn next_section_number(&self) -> String {
+        let mut max = 0u32;
+        for (_, e) in self.elements.iter() {
+            if let Element::Section(v) = e
+                && let Some(n) = v.number.as_deref().and_then(|n| n.trim().parse::<u32>().ok())
+            {
+                max = max.max(n);
+            }
+        }
+        (max + 1).to_string()
+    }
+
+    /// The next free Cyrillic letter for a new elevation, skipping the type's exclusions.
+    pub fn next_elevation_number(&self, t: &crate::headings::ElevationType) -> String {
+        if let Some(n) = &t.numbering.next
+            && !n.trim().is_empty()
+        {
+            return n.clone();
+        }
+        let used: BTreeSet<String> = self
+            .elements
+            .iter()
+            .filter_map(|(_, e)| match e {
+                Element::Elevation(v) => v.number.clone(),
+                _ => None,
+            })
+            .collect();
+        for c in crate::headings::CYRILLIC.chars() {
+            if t.numbering.exclude.contains(&c) {
+                continue;
+            }
+            let n = c.to_string();
+            if !used.contains(&n) {
+                return n;
+            }
+        }
+        let first = crate::headings::CYRILLIC.chars().next().unwrap_or('А').to_string();
+        let mut i = 2;
+        loop {
+            let n = format!("{first}{i}");
+            if !used.contains(&n) {
+                return n;
+            }
+            i += 1;
+        }
+    }
+
+    /// A spot elevation's label: its height as its type reads it (`?` while it reads none).
+    pub fn elevation_text(&self, sp: &Spot) -> String {
+        let t = self.spot_elevation_type(sp);
+        let Some(z) = self.spot_reads(sp) else { return "?".into() };
+        let units = t.units.unwrap_or(self.units);
+        let z = self.rounding.map_or(z, |digits| units.round_before(z, digits));
+        t.format().text(z, self.units, self.decimals, &crate::elevation_types::spot_signs(self))
+    }
+
+    /// A level's label: its height as its type reads it.
+    pub fn level_elevation_text(&self, l: &Level) -> String {
+        let t = self.level_type(l);
+        let units = t.units.unwrap_or(self.units);
+        let z = self.level_shown(l);
+        let z = self.rounding.map_or(z, |digits| units.round_before(z, digits));
+        t.format().text(z, self.units, self.decimals, &crate::elevation_types::level_signs(self))
+    }
+
     /// What a spot slope reads: in a plan, how steeply its host's top falls at its point, %, and which way, a unit vector
     /// downhill in plan (none on the level). None while its host isn't a floor or a roof there, or out of a plan.
     pub fn spot_slope(&self, sp: &Spot) -> Option<(f64, Option<P2>)> {
@@ -9218,6 +9604,27 @@ impl Model {
                     point(&format!("{who} leader"), l)?;
                 }
             }
+            Element::Annotation(a) => {
+                point(who, a.at)?;
+                coord(&format!("{who} angle"), a.angle)?;
+                let f = self.families.get(&a.family).ok_or_else(|| {
+                    let names: Vec<&str> = self.families.keys().map(String::as_str).collect();
+                    format!("{who}: family `{}` doesn't exist (there are: {})", a.family, names.join(", "))
+                })?;
+                if !f.is_annotation() {
+                    return Err(format!(
+                        "{who}: family `{}` is a component's, not an annotation family (its category is not `annotation`)",
+                        a.family
+                    ));
+                }
+                if let Some(k) = a.params.keys().find(|k| !f.parameters.iter().any(|p| p.name == **k)) {
+                    let names: Vec<&str> = f.parameters.iter().map(|p| p.name.as_str()).collect();
+                    return Err(format!("{who}: `{k}` isn't a parameter of `{}` (there are: {})", a.family, names.join(", ")));
+                }
+                self.family_values_ok(who, &a.family, f, &a.params)?;
+                let values = f.values(&a.type_name, &a.params).map_err(|e| format!("{who}: {e}"))?;
+                crate::family::annotation::marks(f, &values).map_err(|e| format!("{who}: {e}"))?;
+            }
             Element::DetailLine(l) => {
                 l.check(who)?;
                 if !self.line_styles.contains_key(&l.style) {
@@ -9452,6 +9859,37 @@ impl Model {
                 }
             }
         }
+        if let Some(signs) = &self.signs
+            && signs.text.as_deref().is_some_and(|t| t.chars().count() > 12 || t.chars().any(char::is_control))
+        {
+            return Err("`signs.text` is one line of up to 12 characters".into());
+        }
+        if let Some(r) = self.rounding
+            && !(1..=6).contains(&r)
+        {
+            return Err(format!("`rounding` is 1, 2 or 3 (to the nearest 10, 100 or 1000 in its units) up to 6, not {r}"));
+        }
+        if let Some(c) = &self.display.currency
+            && (c.chars().count() > 8 || c.contains(['\n', '\r']))
+        {
+            return Err("`currency` is one line of up to 8 characters, such as `$` or `€`".into());
+        }
+        for (name, o) in &self.display.formats {
+            if crate::units::Quantity::from_name(name).is_none() {
+                return Err(format!("`display.formats` names `{name}`, which is not a quantity"));
+            }
+            if let Some(s) = &o.symbol
+                && (s.chars().count() > 12 || s.contains(['\n', '\r']))
+            {
+                return Err(format!("`display.formats.{name}.symbol` is one line of up to 12 characters"));
+            }
+            if o.rounding.is_some_and(|r| !(1..=6).contains(&r)) {
+                return Err(format!("`display.formats.{name}.rounding` is 1 to 6, before the point"));
+            }
+            if o.decimals.is_some_and(|d| d > 6) {
+                return Err(format!("`display.formats.{name}.decimals` is 0 to 6"));
+            }
+        }
         self.classification.check()?;
         if let Some(lw) = &self.line_weights {
             lw.check()?;
@@ -9510,6 +9948,7 @@ impl Model {
         }
         for (n, t) in &self.grid_types {
             t.check(n, &self.line_patterns)?;
+            self.check_heading_family(&t.heading, &format!("grid type `{n}`"))?;
         }
         for (n, t) in &self.title_blocks {
             t.check(n)?;
@@ -9528,6 +9967,72 @@ impl Model {
         for (n, t) in &self.spot_coordinate_types {
             t.check(n)?;
         }
+        for (what, n, max) in [
+            ("spot elevation types", self.spot_elevation_types.len(), crate::elevation_types::MAX_TYPES),
+            ("level types", self.level_types.len(), crate::elevation_types::MAX_TYPES),
+        ] {
+            if n > max {
+                return Err(format!("the project has {n} {what}; it holds up to {max}"));
+            }
+        }
+        for (n, t) in &self.spot_elevation_types {
+            t.check(n)?;
+            self.check_heading_family(&t.heading, &format!("spot elevation type `{n}`"))?;
+            if t.units.is_none() {
+                crate::elevation_types::ElevationFormat { units: Some(self.units), decimals: t.decimals }
+                    .check(&format!("spot elevation type `{n}` in this project"))?;
+            }
+        }
+        for (n, t) in &self.level_types {
+            t.check(n)?;
+            self.check_heading_family(&t.heading, &format!("level type `{n}`"))?;
+            if t.units.is_none() {
+                crate::elevation_types::ElevationFormat { units: Some(self.units), decimals: t.decimals }
+                    .check(&format!("level type `{n}` in this project"))?;
+            }
+        }
+        for (what, n, max) in [
+            ("section types", self.section_types.len(), crate::headings::MAX_TYPES),
+            ("elevation types", self.elevation_types.len(), crate::headings::MAX_TYPES),
+        ] {
+            if n > max {
+                return Err(format!("the project has {n} {what}; it holds up to {max}"));
+            }
+        }
+        for (n, t) in &self.section_types {
+            t.check(n)?;
+            self.check_heading_family(&t.heading, &format!("section type `{n}`"))?;
+            for (what, family) in [("start", &t.start_family), ("end", &t.end_family)] {
+                if let Some(family) = family {
+                    let h = crate::headings::Heading { family: Some(family.clone()), ..Default::default() };
+                    self.check_heading_family(&h, &format!("section type `{n}` {what}"))?;
+                }
+            }
+        }
+        for (n, t) in &self.elevation_types {
+            t.check(n)?;
+            self.check_heading_family(&t.heading, &format!("elevation type `{n}`"))?;
+        }
+        for (id, e) in self.elements.iter() {
+            match e {
+                Element::Section(v) => {
+                    if let Some(t) = &v.type_name
+                        && !self.section_types.contains_key(t)
+                    {
+                        return Err(format!("section {id}: there's no section type `{t}`"));
+                    }
+                }
+                Element::Elevation(v) => {
+                    if let Some(t) = &v.type_name
+                        && !self.elevation_types.contains_key(t)
+                    {
+                        return Err(format!("elevation {id}: there's no elevation type `{t}`"));
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.check_section_numbers()?;
         crate::electrical::check(self)?;
         if let Some(g) = &self.georeference {
             g.check().map_err(|e| format!("the project's georeference: {e}"))?;
@@ -9907,6 +10412,39 @@ impl Model {
         Ok(())
     }
 
+    /// The number a section's or an elevation's head prints is unique among its kind, as [`Model::check`] asks. Kept apart
+    /// from the element walk so a changed section or elevation can be held to it without checking the whole model.
+    fn check_section_numbers(&self) -> Result<(), String> {
+        let mut section_numbers = BTreeSet::new();
+        let mut elevation_numbers = BTreeSet::new();
+        for (id, e) in self.elements.iter() {
+            match e {
+                Element::Section(v) => {
+                    if let Some(n) = &v.number {
+                        if n.trim().is_empty() {
+                            return Err(format!("section {id}: its number is empty"));
+                        }
+                        if !section_numbers.insert(n.clone()) {
+                            return Err(format!("section {id}: its number `{n}` is another section's"));
+                        }
+                    }
+                }
+                Element::Elevation(v) => {
+                    if let Some(n) = &v.number {
+                        if n.trim().is_empty() {
+                            return Err(format!("elevation {id}: its number is empty"));
+                        }
+                        if !elevation_numbers.insert(n.clone()) {
+                            return Err(format!("elevation {id}: its number `{n}` is another elevation's"));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     /// [`Model::check`] of this model, which a command made of `before`, a model that passed it: the elements the command
     /// added, changed or removed are checked again, with the walls they might join, what points at any of those (and what
     /// points at that, on), and the other openings in the walls their openings are in. The rest are as they were. The same
@@ -9919,6 +10457,14 @@ impl Model {
         // the elements.
         crate::electrical::check_circuits(self)?;
         crate::electrical::check_demand_factors(self)?;
+        // A section's or an elevation's number is unique among its kind, so a change to either is held to all of them; the
+        // pass reads numbers only, not the whole model.
+        if changed.iter().any(|id| {
+            matches!(self.elements.get(id), Some(Element::Section(_) | Element::Elevation(_)))
+                || matches!(before.elements.get(id), Some(Element::Section(_) | Element::Elevation(_)))
+        }) {
+            self.check_section_numbers()?;
+        }
         let shared = |e: &Element| {
             matches!(
                 e,
@@ -10157,6 +10703,12 @@ impl Model {
                 coord(&format!("{who} computation height"), l.computation_height)?;
                 if !level_names.insert(l.name.as_str()) {
                     return Err(format!("{who}: another level is already named `{}`", l.name));
+                }
+                if let Some(t) = &l.type_name
+                    && !self.level_types.contains_key(t)
+                {
+                    let there: Vec<&str> = self.level_types.keys().map(String::as_str).collect();
+                    return Err(format!("{who}: there's no level type `{t}` (there are: {})", there.join(", ")));
                 }
                 range_ok(&who, &l.view_range)?;
                 self.check_range(&who, id)?;
@@ -10677,6 +11229,7 @@ impl Model {
                 }
             }
             Element::Text(Note { view, .. })
+            | Element::Annotation(Annotation { view, .. })
             | Element::DetailLine(DetailLine { view, .. })
             | Element::FilledRegion(FilledRegion { view, .. }) => {
                 view_ok(*view, true)?;
@@ -10808,14 +11361,17 @@ impl Model {
                 if let Some(e) = sp.end {
                     point(&who, e)?;
                 }
-                if let Some(t) = &sp.type_name
-                    && !self.spot_coordinate_types.contains_key(t)
-                {
-                    let there: Vec<&str> = self.spot_coordinate_types.keys().map(String::as_str).collect();
-                    return Err(format!("{who}: there's no spot coordinate type `{t}` (there are: {})", there.join(", ")));
-                }
-                if sp.type_name.is_some() && !sp.coordinate {
-                    return Err(format!("{who}: only a spot coordinate has a type"));
+                if let Some(t) = &sp.type_name {
+                    let (what, there) = if sp.coordinate {
+                        ("spot coordinate", self.spot_coordinate_types.keys().map(String::as_str).collect::<Vec<_>>())
+                    } else {
+                        ("spot elevation", self.spot_elevation_types.keys().map(String::as_str).collect::<Vec<_>>())
+                    };
+                    let contains =
+                        if sp.coordinate { self.spot_coordinate_types.contains_key(t) } else { self.spot_elevation_types.contains_key(t) };
+                    if !contains {
+                        return Err(format!("{who}: there's no {what} type `{t}` (there are: {})", there.join(", ")));
+                    }
                 }
                 match (self.plan_level(sp.view), sp.host) {
                     (None, _) if sp.coordinate => return Err(format!("{who}: a spot coordinate reads north and east: place it in a plan")),
@@ -11554,6 +12110,9 @@ impl Model {
             uid,
             units,
             decimals,
+            signs,
+            rounding,
+            display,
             language,
             room_area,
             halftone,
@@ -11588,6 +12147,10 @@ impl Model {
             text_types,
             dimension_types,
             spot_coordinate_types,
+            spot_elevation_types,
+            level_types,
+            section_types,
+            elevation_types,
             grid_types,
             detail_groups,
             model_groups,
@@ -11616,6 +12179,9 @@ impl Model {
             && *uid == o.uid
             && *units == o.units
             && *decimals == o.decimals
+            && *signs == o.signs
+            && *rounding == o.rounding
+            && *display == o.display
             && *language == o.language
             && *room_area == o.room_area
             && *halftone == o.halftone
@@ -11646,6 +12212,10 @@ impl Model {
             && *text_types == o.text_types
             && *dimension_types == o.dimension_types
             && *spot_coordinate_types == o.spot_coordinate_types
+            && *spot_elevation_types == o.spot_elevation_types
+            && *level_types == o.level_types
+            && *section_types == o.section_types
+            && *elevation_types == o.elevation_types
             && *grid_types == o.grid_types
             && *detail_groups == o.detail_groups
             && *model_groups == o.model_groups
@@ -12496,7 +13066,8 @@ mod tests {
         m.types.wall.remove("Generic - 200mm");
         assert_eq!(m.default_type("wall"), Some("Exterior - 300mm"), "else the first by name");
         assert_eq!(m.default_type("room"), Some("Standard"), "the one room type, with no floor or ceiling");
-        assert_eq!(m.default_type("level"), None, "levels have no types");
+        assert_eq!(m.default_type("level"), Some(crate::elevation_types::DEFAULT_LEVEL), "a level starts in its default type");
+        assert_eq!(m.default_type("spot"), Some(crate::elevation_types::DEFAULT_SPOT), "a spot elevation starts in its default type");
     }
 
     #[test]

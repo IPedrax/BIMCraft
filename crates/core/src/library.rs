@@ -59,6 +59,14 @@ pub enum Kind {
     DimensionType,
     /// A spot coordinate type: how a spot coordinate draws and reads.
     SpotCoordinateType,
+    /// A spot elevation type: how a spot elevation's label reads and draws.
+    SpotElevationType,
+    /// A level type: how a level's label reads and draws.
+    LevelType,
+    /// A section type: the marks, heading and numbering of sections.
+    SectionType,
+    /// An elevation type: the mark, heading and numbering of elevations.
+    ElevationType,
     /// A grid type, which says how a grid draws and letters its name.
     GridType,
     /// A voltage the electrical settings define, with the band a device may read within.
@@ -112,6 +120,10 @@ impl Kind {
             Kind::ReinforcementPreset => "reinforcement preset".into(),
             Kind::DimensionType => "dimension type".into(),
             Kind::SpotCoordinateType => "spot coordinate type".into(),
+            Kind::SpotElevationType => "spot elevation type".into(),
+            Kind::LevelType => "level type".into(),
+            Kind::SectionType => "section type".into(),
+            Kind::ElevationType => "elevation type".into(),
             Kind::GridType => "grid type".into(),
             Kind::Voltage => "voltage".into(),
             Kind::DistributionSystem => "distribution system".into(),
@@ -154,6 +166,10 @@ impl Kind {
             "reinforcement-preset" => Kind::ReinforcementPreset,
             "dimension-type" => Kind::DimensionType,
             "spot-coordinate-type" => Kind::SpotCoordinateType,
+            "spot-elevation-type" => Kind::SpotElevationType,
+            "level-type" => Kind::LevelType,
+            "section-type" => Kind::SectionType,
+            "elevation-type" => Kind::ElevationType,
             "grid-type" => Kind::GridType,
             "voltage" => Kind::Voltage,
             "distribution-system" => Kind::DistributionSystem,
@@ -196,6 +212,10 @@ impl fmt::Display for Kind {
             Kind::ReinforcementPreset => f.write_str("reinforcement-preset"),
             Kind::DimensionType => f.write_str("dimension-type"),
             Kind::SpotCoordinateType => f.write_str("spot-coordinate-type"),
+            Kind::SpotElevationType => f.write_str("spot-elevation-type"),
+            Kind::LevelType => f.write_str("level-type"),
+            Kind::SectionType => f.write_str("section-type"),
+            Kind::ElevationType => f.write_str("elevation-type"),
             Kind::GridType => f.write_str("grid-type"),
             Kind::Voltage => f.write_str("voltage"),
             Kind::DistributionSystem => f.write_str("distribution-system"),
@@ -895,6 +915,10 @@ impl Model {
         add(Kind::ReinforcementPreset, &mut self.reinforcement.keys());
         add(Kind::DimensionType, &mut self.dimension_types.keys());
         add(Kind::SpotCoordinateType, &mut self.spot_coordinate_types.keys());
+        add(Kind::SpotElevationType, &mut self.spot_elevation_types.keys());
+        add(Kind::LevelType, &mut self.level_types.keys());
+        add(Kind::SectionType, &mut self.section_types.keys());
+        add(Kind::ElevationType, &mut self.elevation_types.keys());
         add(Kind::GridType, &mut self.grid_types.keys());
         add(Kind::Voltage, &mut self.voltages.keys());
         add(Kind::DistributionSystem, &mut self.distribution_systems.keys());
@@ -1602,6 +1626,7 @@ impl crate::model::Element {
                     f(&Kind::DistributionSystem, d);
                 }
             }
+            Element::Annotation(a) => family_and_type(&mut a.family, &mut a.type_name, f),
             Element::PointCloud(pc) => f(&Kind::Cloud, &mut pc.cloud),
             Element::Tag(t) => {
                 if let Some(label) = &mut t.label {
@@ -1627,11 +1652,26 @@ impl crate::model::Element {
             Element::Dimension(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Dimension3D(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Grid(g) => f(&Kind::GridType, &mut g.type_name),
+            Element::Section(v) => {
+                if let Some(t) = &mut v.type_name {
+                    f(&Kind::SectionType, t);
+                }
+            }
+            Element::Elevation(v) => {
+                if let Some(t) = &mut v.type_name {
+                    f(&Kind::ElevationType, t);
+                }
+            }
             // Neither the built-in one nor none is an entry of the library.
             Element::Sheet(sh) if !sh.title_block.is_empty() && !sh.has_no_title_block() => f(&Kind::TitleBlock, &mut sh.title_block),
             Element::Spot(sp) => {
                 if let Some(t) = &mut sp.type_name {
-                    f(&Kind::SpotCoordinateType, t);
+                    f(if sp.coordinate { &Kind::SpotCoordinateType } else { &Kind::SpotElevationType }, t);
+                }
+            }
+            Element::Level(l) => {
+                if let Some(t) = &mut l.type_name {
+                    f(&Kind::LevelType, t);
                 }
             }
             Element::Schedule(sc) => {
@@ -1712,6 +1752,34 @@ impl Model {
         for material in t.curtain_panel.values_mut().map(|x| &mut x.material).chain(mullions) {
             if !material.is_empty() {
                 f(&Kind::Material, material);
+            }
+        }
+        for t in self.section_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+            for family in [&mut t.start_family, &mut t.end_family].into_iter().flatten() {
+                f(&Kind::Family, &mut family.family);
+            }
+        }
+        for t in self.elevation_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+        }
+        for t in self.level_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+        }
+        for t in self.spot_elevation_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+        }
+        for t in self.grid_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
             }
         }
         for m in self.materials.values_mut() {
