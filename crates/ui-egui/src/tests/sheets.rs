@@ -35,11 +35,12 @@ fn paper_centre(h: &Harness<BimApp>, id: Id) -> P2 {
     P2(size.0 / 2.0, size.1 / 2.0)
 }
 
-/// A schedule dragged from its row in the Project Browser and let go at paper point `at`.
+/// A schedule dragged from its row in the Project Browser and let go at paper point `at`: the row
+/// is its Button; a selected viewport's name in Properties is a Label of the same text.
 fn drag_schedule(h: &mut Harness<BimApp>, label: &str, at: P2) {
-    h.get_by_label(label).scroll_to_me();
+    h.get_by_role_and_label(Role::Button, label).scroll_to_me();
     h.run();
-    let from = h.get_by_label(label).rect().center();
+    let from = h.get_by_role_and_label(Role::Button, label).rect().center();
     let to = h.state().screen(at);
     drag_screen(h, from, to, PointerButton::Primary);
 }
