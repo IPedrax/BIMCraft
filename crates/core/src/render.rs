@@ -828,10 +828,12 @@ fn drawn_near(p: P2, (at, width, height): ((f32, f32), u32, u32), rgba: &[u8], t
 
 /// The outlines of the walls and columns a plan cutting at height `z` cuts, but for those `look` hides.
 fn cut_outlines(m: &Model, elements: &[(Id, &Element)], z: f64, look: &Look, index: Option<&walls::Index>) -> Vec<(Id, Vec<P2>)> {
+    use rayon::prelude::*;
+    // Each joined on its own, on every core, in the order of the elements: a tower's storey joins thousands of walls.
     elements
-        .iter()
+        .par_iter()
         .filter(|(id, _)| look.shows(*id))
-        .flat_map(|&(id, e)| match e {
+        .flat_map_iter(|&(id, e)| match e {
             // A curtain wall is drawn part by part: nothing fills it as a whole.
             Element::Wall(w) if crate::curtain::pattern(m, w).is_some() => Vec::new(),
             // Its outline at the cut plane: its ends as what it joins there has them, a slanted one where it has leant to, an
@@ -862,8 +864,10 @@ fn stands(m: &Model, id: Id, e: &Element, index: Option<&walls::Index>) -> Optio
 /// The walls and columns a plan sees below its cut plane, down to its view depth: their outlines,
 /// and their tops; but for those `look` hides.
 fn seen_below(m: &Model, elements: &[(Id, &Element)], r: &PlanRange, look: &Look, index: Option<&walls::Index>) -> Vec<(Id, Vec<P2>, f64)> {
+    use rayon::prelude::*;
+    // Each joined on its own, on every core, in the order of the elements.
     elements
-        .iter()
+        .par_iter()
         .filter(|(id, _)| look.shows(*id))
         .filter_map(|&(id, e)| {
             // A footing or a run hangs under the level it is drawn on, its top flush with the view's bottom: that is seen.
