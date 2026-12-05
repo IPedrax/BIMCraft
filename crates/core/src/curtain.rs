@@ -745,14 +745,53 @@ pub fn snap_length(d: &Direction, length: f64) -> f64 {
 
 /// The walls whose segment at an end can't hold a panel, by id.
 pub fn malformed_walls(m: &Model) -> Vec<u64> {
+    malformed_among(m, m.lookup().walls().collect::<Vec<_>>())
+}
+
+/// [`malformed_walls`] among `ids` alone: what a command that made or changed them says of them.
+pub fn malformed_among(m: &Model, ids: impl IntoIterator<Item = u64>) -> Vec<u64> {
     if !m.types.wall.values().any(|t| t.curtain.is_some()) {
         return Vec::new();
     }
-    let walls = m.elements.iter().filter_map(|(id, e)| match e {
-        Element::Wall(w) if pattern(m, w).is_some() => Some((*id, w)),
+    let walls = ids.into_iter().filter_map(|id| match m.elements.get(id) {
+        Some(Element::Wall(w)) if pattern(m, w).is_some() => Some((id, w)),
         _ => None,
     });
-    walls.filter(|(_, w)| !layout(m, w).malformed.is_empty()).map(|(id, _)| id).collect()
+    let mut out: Vec<u64> = walls.filter(|(_, w)| !layout(m, w).malformed.is_empty()).map(|(id, _)| id).collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// [`malformed_walls`] of `m`, from `known`, those of `before`, by what changed since: a curtain wall's layout reads the wall
+/// and the walls meeting its ends ([`meeting`]), so the walls an edit touched and those meeting their ends, where they were and
+/// where they are, are laid out again, and no other. Every wall where an edit changed what the walls' heights are of (a level,
+/// a roof or floor they attach to) or anything but the elements. A tower's edit laid out every curtain wall of it again.
+pub fn malformed_since(m: &Model, before: &Model, known: &std::collections::BTreeSet<u64>) -> Vec<u64> {
+    let since = match m.changed_since(before) {
+        crate::model::Changed::Ids(ids) => Some(ids),
+        crate::model::Changed::All => None,
+    };
+    let heights = |e: Option<&Element>| matches!(e, Some(Element::Level(_) | Element::Roof(_) | Element::Floor(_) | Element::Ceiling(_)));
+    let found = match since.filter(|ids| !ids.iter().any(|id| heights(m.elements.get(*id)) || heights(before.elements.get(*id)))) {
+        None => malformed_walls(m),
+        Some(ids) => {
+            let thickest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);
+            let ends = |w: &Wall| [w.start, w.end].map(|p| ([p.0, p.1, p.0, p.1], f64::MIN, f64::MAX));
+            let nodes: Vec<([f64; 4], f64, f64)> =
+                ids.iter().flat_map(|id| [before.wall(*id), m.wall(*id)]).flatten().flat_map(ends).collect();
+            let near = m.lookup().walls_near_at(&nodes, thickest + 1.0);
+            let again: std::collections::BTreeSet<u64> = ids.iter().copied().chain(near).collect();
+            let mut out: std::collections::BTreeSet<u64> =
+                known.iter().copied().filter(|id| !again.contains(id) && m.wall(*id).is_some()).collect();
+            out.extend(malformed_among(m, again));
+            out.into_iter().collect()
+        }
+    };
+    // Its twin, which tests hold it to: every wall laid out.
+    #[cfg(test)]
+    assert_eq!(found, malformed_walls(m), "the walls laid out again by what changed aren't every malformed wall");
+    found
 }
 
 /// How many stretches a pattern makes of `length`, at most.

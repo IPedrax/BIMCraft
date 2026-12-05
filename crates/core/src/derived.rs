@@ -662,6 +662,41 @@ pub struct Derived {
     /// Each level's tags of no view ([`crate::render::tags_of_level`]), with the token and version of the elements they are
     /// of: a plan and a snap ask them at each draw and each move of the pointer.
     level_tags: Mutex<Option<KeptLevelTags>>,
+    /// Each view's snap candidates outside the tiles by their boxes ([`crate::snap::Far`]), with what they are of: a snap asked
+    /// a tower's storey's ten thousand of them at every move of the pointer. Shared by the model's copies, which find theirs
+    /// there (a copy of the same elements) or bring up to date their parent's (one an edit made).
+    snap_far: Arc<Mutex<Vec<KeptFar>>>,
+    /// Views' looks ([`crate::graphics::Look::with`]), each with the token and version of the elements and what else it is of:
+    /// a plan, a snap and the 3D view ask at each draw, and with a link's elements each look was every one of them.
+    looks: Mutex<Vec<KeptLook>>,
+    /// Those of the model this was copied from, brought up to date by what changed when one is first asked for.
+    parent_looks: Vec<KeptLook>,
+    /// Each component shape's pieces in its own axes, with the families they were made of: shared by the model's copies, so a
+    /// plan drawn again (a pan, an edit) makes no family's geometry again.
+    shapes: Arc<Mutex<KeptShapes>>,
+}
+
+/// Component shapes' pieces kept ([`Derived::shape`]), of one state of the families, within [`SHAPES_BYTES`].
+#[derive(Default)]
+struct KeptShapes {
+    families: Option<crate::shared::Identity<BTreeMap<String, crate::family::Family>>>,
+    pieces: HashMap<crate::component_geometry::Key, Arc<Vec<crate::family::Piece>>>,
+    bytes: usize,
+}
+
+/// The most bytes of shapes' pieces kept with a model's copies; past that the oldest are let go, all at once.
+const SHAPES_BYTES: usize = 512 << 20;
+
+/// A look kept: the elements' token and version, what else it is of, whether it looked at each element, and the look.
+type KeptLook = (u64, u64, Arc<crate::graphics::LookOf>, bool, crate::graphics::Look);
+
+/// The most looks kept with a model: a window's views, and the 3D view's.
+const LOOKS: usize = 16;
+
+#[cfg(test)]
+thread_local! {
+    /// How many looks were made of every element rather than kept or brought up to date: what tests count.
+    pub(crate) static LOOKS_MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// A model's box, with the token and version of its elements and the types, families and materials it was made of.
@@ -688,6 +723,19 @@ type KeptAnchors = (
     HashMap<Id, Anchors>,
 );
 type KeptLevelTags = (u64, u64, HashMap<Guid, Arc<BTreeSet<Id>>>);
+
+/// The views' [`crate::snap::Far`], by view and whether a stair lends only its line's corners, with the token and version of
+/// the elements and the types and families they were made with.
+/// The most states of the elements [`Derived`]'s snap candidates are kept for, among a model's copies.
+const FARS: usize = 4;
+
+type KeptFar = (
+    u64,
+    u64,
+    crate::shared::Identity<crate::model::Types>,
+    crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
+    HashMap<(Id, bool), Arc<crate::snap::Far>>,
+);
 
 /// A shaft as a slab asks of it: its span, its plan box [x0, y0, x1, y1] and its outline.
 #[derive(Debug)]
@@ -731,8 +779,9 @@ impl Derived {
         update: impl FnOnce(&crate::walls::Index, &BTreeSet<Id>) -> crate::walls::Index,
     ) -> Arc<crate::walls::Index> {
         let (token, version) = elements.state();
-        if let Ok(now) = self.index.lock()
-            && let Some((t, v, of, index)) = now.as_ref()
+        // Made under the lock: threads drawing a plan side by side ask at once, and each made one of every element.
+        let Ok(mut now) = self.index.lock() else { return Arc::new(make()) };
+        if let Some((t, v, of, index)) = now.as_ref()
             && (*t, *v) == (token, version)
             && of.is_of(types)
         {
@@ -743,9 +792,7 @@ impl Derived {
             (Some((t, v, of, parent)), Some(ids)) if (t, v) == elements.base() && of.is_of(types) => Arc::new(update(&parent, &ids)),
             _ => Arc::new(make()),
         };
-        if let Ok(mut now) = self.index.lock() {
-            *now = Some((token, version, types.identity(), Arc::clone(&made)));
-        }
+        *now = Some((token, version, types.identity(), Arc::clone(&made)));
         made
     }
 
@@ -874,6 +921,47 @@ impl Derived {
         made
     }
 
+    /// What `make` finds of the snap candidates of view `key.0` outside the tiles, kept until the elements, the types or the
+    /// families change.
+    pub(crate) fn snap_far(
+        &self,
+        elements: &Elements,
+        types: &crate::shared::Shared<crate::model::Types>,
+        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        key: (Id, bool),
+        make: impl FnOnce() -> crate::snap::Far,
+        update: impl FnOnce(&crate::snap::Far, &BTreeSet<Id>) -> Option<crate::snap::Far>,
+    ) -> Arc<crate::snap::Far> {
+        let (token, version) = elements.state();
+        let of = |k: &KeptFar, state: (u64, u64)| (k.0, k.1) == state && k.2.is_of(types) && k.3.is_of(families);
+        let (kept, parent) = match self.snap_far.lock() {
+            Ok(all) => (
+                all.iter().find(|k| of(k, (token, version))).and_then(|k| k.4.get(&key)).cloned(),
+                all.iter().find(|k| of(k, elements.base())).and_then(|k| k.4.get(&key)).cloned(),
+            ),
+            Err(_) => (None, None),
+        };
+        if let Some(far) = kept {
+            return far;
+        }
+        let updated = parent.zip(elements.touched()).and_then(|(parent, ids)| update(&parent, &ids));
+        let made = Arc::new(updated.unwrap_or_else(make));
+        if let Ok(mut all) = self.snap_far.lock() {
+            match all.iter_mut().find(|k| of(k, (token, version))) {
+                Some(k) => {
+                    k.4.insert(key, Arc::clone(&made));
+                }
+                None => {
+                    if all.len() >= FARS {
+                        all.remove(0);
+                    }
+                    all.push((token, version, types.identity(), families.identity(), HashMap::from([(key, Arc::clone(&made))])));
+                }
+            }
+        }
+        made
+    }
+
     /// Let go of the kept plans, tables, anchors and tags: what a model on its way into the undo history need not carry.
     pub(crate) fn forget(&self) {
         if let Ok(mut plans) = self.plans.lock() {
@@ -888,6 +976,72 @@ impl Derived {
         if let Ok(mut tags) = self.level_tags.lock() {
             *tags = None;
         }
+        if let Ok(mut looks) = self.looks.lock() {
+            looks.clear();
+        }
+    }
+
+    /// The pieces of component shape `key` in its own axes, of families `families`: kept, or made by `make` and kept.
+    pub(crate) fn shape(
+        &self,
+        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        key: &crate::component_geometry::Key,
+        make: impl FnOnce() -> Vec<crate::family::Piece>,
+    ) -> Arc<Vec<crate::family::Piece>> {
+        if let Ok(kept) = self.shapes.lock()
+            && kept.families.as_ref().is_some_and(|f| f.is_of(families))
+            && let Some(pieces) = kept.pieces.get(key)
+        {
+            return Arc::clone(pieces);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.shapes.lock() {
+            if !kept.families.as_ref().is_some_and(|f| f.is_of(families)) {
+                *kept = KeptShapes { families: Some(families.identity()), ..KeptShapes::default() };
+            }
+            let bytes = made
+                .iter()
+                .map(|p| 72 * p.tris.len() + 16 * (p.outline.len() + p.holes.iter().map(Vec::len).sum::<usize>()) + 160)
+                .sum::<usize>();
+            if kept.bytes + bytes > SHAPES_BYTES {
+                kept.pieces.clear();
+                kept.bytes = 0;
+            }
+            if bytes <= SHAPES_BYTES {
+                kept.bytes += bytes;
+                kept.pieces.insert(key.clone(), Arc::clone(&made));
+            }
+        }
+        made
+    }
+
+    /// The look of model `m` (whose derived results these are) through graphics `own`: kept, brought up to date from the
+    /// parent's by what changed, or made ([`crate::graphics::Look::made`]).
+    pub(crate) fn look(&self, m: &crate::model::Model, own: &crate::graphics::Graphics) -> crate::graphics::Look {
+        use crate::graphics::{Look, LookOf};
+        let (token, version) = m.elements.state();
+        if let Ok(kept) = self.looks.lock()
+            && let Some((.., look)) = kept.iter().find(|(t, v, of, ..)| (*t, *v) == (token, version) && of.is(m, own))
+        {
+            return look.clone();
+        }
+        let from_parent = self
+            .parent_looks
+            .iter()
+            .find(|(t, v, of, ..)| (*t, *v) == m.elements.base() && of.is(m, own))
+            .and_then(|(.., looked, look)| look.updated(m, own, &m.elements.touched()?, *looked));
+        let made = from_parent.unwrap_or_else(|| {
+            #[cfg(test)]
+            LOOKS_MADE.with(|n| n.set(n.get() + 1));
+            Look::made(m, own)
+        });
+        if let Ok(mut kept) = self.looks.lock() {
+            if kept.len() >= LOOKS {
+                kept.remove(0);
+            }
+            kept.push((token, version, Arc::new(LookOf::of(m, own)), Look::looks_at_each(m, own), made.clone()));
+        }
+        made
     }
 
     /// The lookup of `elements` if it is made already: what asks only where it costs nothing.
@@ -899,19 +1053,19 @@ impl Derived {
     /// The lookup of `elements`: kept, brought up to date from the parent's, or made.
     pub fn lookup(&self, elements: &Elements) -> Arc<Lookup> {
         let (token, version) = elements.state();
-        if let Some((t, v, l)) = self.current()
-            && (t, v) == (token, version)
-        {
-            return l;
-        }
-        let made = match (&self.parent, elements.touched()) {
+        let make = || match (&self.parent, elements.touched()) {
             (Some((t, v, parent)), Some(ids)) if (*t, *v) == elements.base() => parent.updated(elements, &ids),
             _ => Lookup::of(elements),
         };
-        let made = Arc::new(made);
-        if let Ok(mut now) = self.now.lock() {
-            *now = Some((token, version, Arc::clone(&made)));
+        // Made under the lock, once, however many threads ask at once.
+        let Ok(mut now) = self.now.lock() else { return Arc::new(make()) };
+        if let Some((t, v, l)) = now.as_ref()
+            && (*t, *v) == (token, version)
+        {
+            return Arc::clone(l);
         }
+        let made = Arc::new(make());
+        *now = Some((token, version, Arc::clone(&made)));
         made
     }
 }
@@ -931,6 +1085,10 @@ impl Clone for Derived {
             tables: Mutex::new(None),
             anchors: Mutex::new(None),
             level_tags: Mutex::new(None),
+            snap_far: Arc::clone(&self.snap_far),
+            looks: Mutex::new(Vec::new()),
+            parent_looks: self.looks.lock().map(|l| l.clone()).unwrap_or_default(),
+            shapes: Arc::clone(&self.shapes),
         }
     }
 }

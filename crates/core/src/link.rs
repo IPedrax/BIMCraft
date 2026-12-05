@@ -112,45 +112,150 @@ pub fn placement(to: &Model, l: &crate::model::Link, from: &Model) -> (P2, f64, 
 /// The model the views draw: `m`, with what each of its loaded links builds. The model itself where it links nothing.
 /// A link that can't be brought in is left out.
 pub fn seen(m: &Arc<Model>) -> Arc<Model> {
+    made(m).0
+}
+
+/// Where each element the views' model brought in comes from: by its id there, the link (this project's element) and its GUID
+/// in the linked file.
+pub type Origins = BTreeMap<Id, (Id, Guid)>;
+
+/// [`seen`] of `m`, and where what it brought in comes from.
+fn made(m: &Arc<Model>) -> (Arc<Model>, Arc<Origins>) {
     if m.loaded.is_empty() {
-        return Arc::clone(m);
+        return (Arc::clone(m), Arc::default());
     }
     // The links from the lookup, in order of id, rather than from every element: a plan and a dimension ask this.
     let lookup = m.lookup();
-    let links: Vec<(&crate::model::Link, &Arc<Model>)> = lookup
+    let links: Vec<(Id, &crate::model::Link, &Arc<Model>)> = lookup
         .rare("link")
         .filter_map(|id| match m.elements.get(id) {
-            Some(Element::Link(l)) => m.loaded.get(&l.path).map(|other| (l, other)),
+            Some(Element::Link(l)) => m.loaded.get(&l.path).map(|other| (id, l, other)),
             _ => None,
         })
         .collect();
     if links.is_empty() {
-        return Arc::clone(m);
+        return (Arc::clone(m), Arc::default());
     }
     let mut out = (**m).clone();
-    for (l, other) in links {
+    let mut origins = Origins::new();
+    for (id, l, other) in links {
         // ponytail: a link that fails (a file whose parts clash with this project's) is drawn as not there; the status of
         // `reload` says which links are loaded.
-        let _ = bring(&mut out, l, other);
+        if let Ok(ids) = bring(&mut out, l, other) {
+            origins.extend(ids.into_iter().filter_map(|(from, here)| Some((here, (id, other.elements.guid(from)?)))));
+        }
     }
-    Arc::new(out)
+    (Arc::new(out), Arc::new(origins))
+}
+
+/// What the views draw of a project, kept from one of its models to the next: a model with links brings in every element
+/// they build (a tower's IFC links, 170,000 of them, took seconds), so after an edit the one before is brought up to date by
+/// what the edit changed, as long as nothing a link stands on changed (a link, a level, the project's information or
+/// settings, the loaded files). Then what is derived from the views' model (its lookup, its walls' index, a plan, the 3D scene)
+/// follows the edit too, rather than starting again. Shared by the threads that ask.
+#[derive(Default)]
+pub struct Views {
+    /// The project's model, what the views draw of it, and where what that brought in comes from.
+    last: std::sync::Mutex<Option<Kept>>,
+}
+
+type Kept = (Arc<Model>, Arc<Model>, Arc<Origins>);
+
+impl Clone for Views {
+    fn clone(&self) -> Views {
+        Views { last: std::sync::Mutex::new(self.last.lock().ok().and_then(|l| l.clone())) }
+    }
+}
+
+impl Views {
+    /// [`seen`] of `m`: the one kept, when it is of `m`; else the one kept brought up to date, where it can be; else made.
+    pub fn of(&self, m: &Arc<Model>) -> Arc<Model> {
+        self.kept(m).1
+    }
+
+    /// Element `id` of the views' model of `m` as its link holds it: the link (this project's element) and the element's GUID
+    /// in the linked file ([`origin_of`]).
+    pub fn origin_of(&self, m: &Arc<Model>, id: Id) -> Option<(Id, Guid)> {
+        if !is_linked(id) {
+            return None;
+        }
+        self.kept(m).2.get(&id).copied()
+    }
+
+    fn kept(&self, m: &Arc<Model>) -> Kept {
+        let kept = self.last.lock().ok().and_then(|l| l.clone());
+        if let Some(k) = &kept
+            && Arc::ptr_eq(&k.0, m)
+        {
+            return k.clone();
+        }
+        let next = match kept.and_then(|(host, was, origins)| Some((patched(&host, &was, m)?, origins))) {
+            Some(next) => {
+                // Its twin, which tests hold it to: the views' model made from nothing.
+                #[cfg(test)]
+                {
+                    let whole = made(m);
+                    let (differ, settings) = whole.0.diff(&next.0);
+                    assert_eq!(whole.1, next.1, "where the views' elements come from, brought up to date, differs from made anew");
+                    assert!(
+                        differ.is_empty() && !settings,
+                        "the views' model brought up to date differs from the one made anew at {differ:?}"
+                    );
+                }
+                next
+            }
+            None => {
+                #[cfg(test)]
+                MADE.with(|n| n.set(n.get() + 1));
+                made(m)
+            }
+        };
+        let kept = (Arc::clone(m), next.0, next.1);
+        if let Ok(mut last) = self.last.lock() {
+            *last = Some(kept.clone());
+        }
+        kept
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times this thread's [`Views`] made the views' model from nothing.
+    static MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The views' model of `m`, from `was`, the one of `before`, by what changed from `before` to `m`: none where only making it
+/// again can say (the links, a level, the project's information or any setting changed, a GUID of a link's element taken).
+fn patched(before: &Arc<Model>, was: &Arc<Model>, m: &Arc<Model>) -> Option<Arc<Model>> {
+    // Nothing was brought in: making it again is as quick.
+    if Arc::ptr_eq(before, was) || m.loaded.is_empty() {
+        return None;
+    }
+    let crate::ids::Changed::Ids(ids) = m.changed_since(before) else { return None };
+    let bears = |e: &Element| matches!(e, Element::Link(_) | Element::Level(_) | Element::ProjectInfo(_));
+    if ids.iter().any(|id| is_linked(*id) || before.elements.get(*id).is_some_and(bears) || m.elements.get(*id).is_some_and(bears)) {
+        return None;
+    }
+    let mut out = (**was).clone();
+    for id in ids {
+        match (m.elements.get(id), m.elements.guid(id)) {
+            (Some(e), Some(g)) => out.elements.insert_as(id, g, e.clone()).ok()?,
+            _ => {
+                out.elements.remove(id);
+            }
+        }
+    }
+    // What `same_settings` leaves to the elements' side: the rules, which the views don't draw, but kept as the project has them.
+    out.building_code.clone_from(&m.building_code);
+    out.stair_rules.clone_from(&m.stair_rules);
+    out.building_codes.clone_from(&m.building_codes);
+    out.next_id = out.next_id.max(m.next_id);
+    Some(Arc::new(out))
 }
 
 /// The link (this project's element) element `id` of the views' [`seen`] model comes from; none for one of the project's own.
 pub fn link_of(m: &Arc<Model>, id: Id) -> Option<Id> {
-    if !is_linked(id) {
-        return None;
-    }
-    let mut out = (**m).clone();
-    for (lid, e) in &m.elements {
-        let Element::Link(l) = e else { continue };
-        let Some(other) = m.loaded.get(&l.path) else { continue };
-        let before: BTreeSet<Id> = out.elements.keys().copied().collect();
-        if bring(&mut out, l, other).is_ok() && !before.contains(&id) && out.elements.contains_key(id) {
-            return Some(*lid);
-        }
-    }
-    None
+    origin_of(m, id).map(|(link, _)| link)
 }
 
 /// What link `l` builds, in `to`: turned and moved as the link says, on `to`'s levels where they stand at the same height.
@@ -195,21 +300,12 @@ fn bring(to: &mut Model, l: &crate::model::Link, from: &Model) -> Result<BTreeMa
 /// Element `id` of the views' [`seen`] model as its link holds it: the link (this project's element) and the element's GUID
 /// in the linked file, which never changes and which a dimension measuring to it keeps (`Reference::link`). None for one of
 /// the project's own. A file linked twice brings its elements in twice, the second time as copies with GUIDs of their own,
-/// so the views' GUID alone can't say which.
+/// so the views' GUID alone can't say which. Makes the views' model: [`Views::origin_of`] keeps it.
 pub fn origin_of(m: &Arc<Model>, id: Id) -> Option<(Id, Guid)> {
     if !is_linked(id) {
         return None;
     }
-    let mut out = (**m).clone();
-    for (lid, e) in &m.elements {
-        let Element::Link(l) = e else { continue };
-        let Some(other) = m.loaded.get(&l.path) else { continue };
-        let Ok(ids) = bring(&mut out, l, other) else { continue };
-        if let Some((from, _)) = ids.iter().find(|(_, here)| **here == id) {
-            return Some((*lid, other.elements.guid(*from)?));
-        }
-    }
-    None
+    made(m).1.get(&id).copied()
 }
 
 #[cfg(test)]
@@ -243,6 +339,79 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    /// What the views draw is kept from one model to the next: an edit, an undo and a redo bring it up to date (each held to the
+    /// one made from nothing, by [`Views::of`]'s twin), and only what a link stands on (a level, a link) makes it again.
+    #[test]
+    fn the_views_model_follows_an_edit_rather_than_bringing_every_link_in_again() {
+        let path = architect("views");
+        let mut s = Session::new();
+        run(&mut s, "link", json!({"path": path, "at": [20000, 0]}));
+        let made = || MADE.with(std::cell::Cell::get);
+        let before = made();
+        let first = s.seen();
+        assert_eq!(made(), before + 1, "the first is made");
+        let linked: Vec<Id> = first.elements.keys().copied().filter(|id| is_linked(*id)).collect();
+        assert!(!linked.is_empty());
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]]}))["ids"][0].as_u64().unwrap() as Id;
+        let after = s.seen();
+        assert!(after.elements.contains_key(wall), "the new wall is drawn");
+        run(&mut s, "move", json!({"ids": [wall], "by": [0, 1000]}));
+        run(&mut s, "door", json!({"at": [2500, 1000]}));
+        let _ = s.seen();
+        run(&mut s, "undo", json!({}));
+        let _ = s.seen();
+        run(&mut s, "redo", json!({}));
+        let _ = s.seen();
+        run(&mut s, "delete", json!({"ids": [wall]}));
+        let now = s.seen();
+        assert!(!now.elements.contains_key(wall), "the wall deleted is gone from the views");
+        assert_eq!(made(), before + 1, "no edit of the project's own made the views' model again");
+        let origin = s.views.origin_of(&s.model, linked[0]);
+        assert_eq!(origin, origin_of(&s.model, linked[0]), "where a linked element comes from, kept or found again");
+        assert!(origin.is_some());
+        // A level is what a link's levels stand on: the views' model is made again.
+        run(&mut s, "level", json!({"name": "Level 9", "elevation": 9000}));
+        let _ = s.seen();
+        assert_eq!(made(), before + 2);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A link's elements are drawn in halftone: with a link of a hundred thousand elements, the look of every view held an
+    /// override for each, made again at each draw and for each snap of the pointer. The look is kept with the model and an
+    /// edit brings it up to date.
+    #[test]
+    fn a_views_look_is_kept_and_follows_an_edit_with_a_link() {
+        let path = architect("look");
+        let mut s = Session::new();
+        run(&mut s, "link", json!({"path": path, "at": [20000, 0]}));
+        let level = s.model.levels()[0].0;
+        let key = s.model.guid(level);
+        let own = crate::graphics::graphics_of(&s.model, key).cloned().unwrap_or_default();
+        let made = || crate::derived::LOOKS_MADE.with(std::cell::Cell::get);
+        let seen = s.seen();
+        let before = made();
+        let look = crate::graphics::Look::with(&seen, &own);
+        assert_eq!(made(), before + 1, "the first is made");
+        let linked = seen
+            .elements
+            .keys()
+            .copied()
+            .find(|id| is_linked(*id) && seen.elements.get(*id).is_some_and(|e| matches!(e, Element::Wall(_))))
+            .unwrap();
+        assert!(look.halftone(linked), "a link's wall is a reference, in halftone");
+        let _ = crate::graphics::Look::with(&seen, &own);
+        assert_eq!(made(), before + 1, "asked again, it is kept");
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]]}))["ids"][0].as_u64().unwrap() as Id;
+        let seen = s.seen();
+        let look = crate::graphics::Look::with(&seen, &own);
+        assert!(!look.halftone(wall), "the project's own wall is drawn as it is");
+        assert!(look.halftone(linked));
+        run(&mut s, "move", json!({"ids": [wall], "by": [0, 1000]}));
+        let _ = crate::graphics::Look::with(&s.seen(), &own);
+        assert_eq!(made(), before + 1, "an edit brought it up to date");
+        let _ = std::fs::remove_file(&path);
     }
 
     /// The window reads a big file on a thread of its own, with its box, and hands it over: `link` and `insert` take it, once, rather
@@ -437,6 +606,39 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         assert!(made["elements"].as_u64().unwrap() > 0, "{made}");
         assert!(!walls(&seen(&s.model)).is_empty());
+    }
+
+    /// A project's links are read side by side when it opens, each file once however many instances read it; one that can't be
+    /// read is listed by each instance's name and the others load.
+    #[test]
+    fn a_projects_links_are_read_side_by_side_when_it_opens() {
+        let d = dir("side");
+        let (a, b, project) = (d.join("a.bimcraft"), d.join("b.bimcraft"), d.join("project.bimcraft"));
+        let mut other = Session::new();
+        run(&mut other, "wall", json!({"points": [[0, 0], [8000, 0]]}));
+        run(&mut other, "save", json!({"path": a}));
+        run(&mut other, "wall", json!({"points": [[0, 2000], [8000, 2000]]}));
+        run(&mut other, "save", json!({"path": b}));
+        let mut s = Session::new();
+        run(&mut s, "save", json!({"path": project}));
+        run(&mut s, "link", json!({"path": "a.bimcraft", "name": "A"}));
+        run(&mut s, "link", json!({"path": "a.bimcraft", "name": "A again", "at": [0, 10000]}));
+        run(&mut s, "link", json!({"path": "b.bimcraft", "name": "B"}));
+        run(&mut s, "save", json!({"path": project}));
+        let mut again = Session::new();
+        let reply = run(&mut again, "open", json!({"path": project}));
+        assert!(reply.get("links_not_loaded").is_none(), "{reply}");
+        assert_eq!(walls(&seen(&again.model)).len(), 1 + 1 + 2, "each instance of a, and b");
+        std::fs::remove_file(&a).unwrap();
+        let mut lost = Session::new();
+        let reply = run(&mut lost, "open", json!({"path": project}));
+        assert_eq!(
+            reply["links_not_loaded"],
+            json!([{"name": "A", "error": reply["links_not_loaded"][0]["error"]}, {"name": "A again", "error": reply["links_not_loaded"][1]["error"]}]),
+            "{reply}"
+        );
+        assert_eq!(walls(&seen(&lost.model)).len(), 2, "b loads");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

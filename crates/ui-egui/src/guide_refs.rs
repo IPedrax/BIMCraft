@@ -290,8 +290,32 @@ fn wall_line(m: &Model, id: Id, face: Face, cursor_at: P2, near: f64) -> Option<
 /// own angles, which world X and Y cannot. The wall `skip` meets there too and is left out (an edge already lends
 /// itself).
 pub(crate) fn connected(m: &Model, level: Id, view: Guid, point: P2, skip: Option<Id>) -> Vec<GuideSource> {
+    // From the lookup, rather than every element: the walls whose tiles are near (a face lies a wall's thickness off its
+    // line, and a point is on it up to four thicknesses past its ends), the view's own lines and the grids. A dwell asked
+    // this of a million elements.
+    let lookup = m.lookup();
+    let thickest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);
+    let mut near = lookup.walls_near([point.0, point.1, point.0, point.1], 5.0 * thickest + 20.0);
+    near.extend(lookup.referrers(&view));
+    near.extend(lookup.grids());
+    let found = connected_among(m, level, view, point, skip, near.iter().filter_map(|id| Some((id, m.elements.get(*id)?))));
+    // Its twin, which tests hold it to: every element asked.
+    #[cfg(test)]
+    assert_eq!(found, connected_among(m, level, view, point, skip, m.elements.iter()), "the lines meeting at {point:?} differ");
+    found
+}
+
+/// [`connected`] among `elements`, in order of id.
+fn connected_among<'e>(
+    m: &Model,
+    level: Id,
+    view: Guid,
+    point: P2,
+    skip: Option<Id>,
+    elements: impl Iterator<Item = (&'e Id, &'e Element)>,
+) -> Vec<GuideSource> {
     let mut out: Vec<GuideSource> = Vec::new();
-    for (id, e) in m.elements.iter() {
+    for (id, e) in elements {
         if Some(*id) == skip {
             continue;
         }
@@ -339,8 +363,25 @@ fn on_segment_line(p: P2, a: P2, b: P2, slack: f64) -> bool {
 
 /// The wall face or centre line nearest `p`, within `reach` mm: the edge a chain started on. A straight wall only.
 pub(crate) fn wall_edge_at(m: &Model, level: Id, p: P2, reach: f64) -> Option<GuideSource> {
+    // The walls whose tiles are near, rather than every element: a face lies a wall's thickness off its line.
+    let thickest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);
+    let near = m.lookup().walls_near([p.0, p.1, p.0, p.1], reach.max(0.0) + thickest + 1.0);
+    let found = wall_edge_among(m, level, p, reach, near.iter().filter_map(|id| Some((id, m.elements.get(*id)?))));
+    #[cfg(test)]
+    assert_eq!(found, wall_edge_among(m, level, p, reach, m.elements.iter()), "the wall edge at {p:?} differs");
+    found
+}
+
+/// [`wall_edge_at`] among `elements`, in order of id.
+fn wall_edge_among<'e>(
+    m: &Model,
+    level: Id,
+    p: P2,
+    reach: f64,
+    elements: impl Iterator<Item = (&'e Id, &'e Element)>,
+) -> Option<GuideSource> {
     let mut best: Option<(f64, GuideSource)> = None;
-    for (id, e) in m.elements.iter() {
+    for (id, e) in elements {
         let Element::Wall(w) = e else { continue };
         if !m.straight_at(w, level) {
             continue;

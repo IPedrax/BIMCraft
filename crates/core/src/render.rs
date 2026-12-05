@@ -38,6 +38,7 @@ use crate::{font, massing, sheet, stairs};
 
 mod crop;
 mod dimensions;
+mod pick;
 use dimensions::dimension;
 mod regions;
 mod spots;
@@ -326,6 +327,8 @@ pub struct Drawing {
     pub(crate) on_top: Vec<Id>,
     /// The pixels its image fills cover so far, held to [`MAX_IMAGE_FILL`].
     pictured: usize,
+    /// Where its primitives are, for picking: made when it is first picked from, once it is finished.
+    grid: std::sync::OnceLock<pick::Grid>,
 }
 
 impl Drawing {
@@ -367,6 +370,7 @@ impl Drawing {
             pattern_styles: std::collections::BTreeMap::new(),
             on_top: Vec::new(),
             pictured: 0,
+            grid: std::sync::OnceLock::new(),
         }
     }
     /// Finish the model layer before view-specific regions and annotation are drawn.
@@ -683,6 +687,40 @@ impl Drawing {
     }
 
     fn pick_all_of(&self, at: (f32, f32), tol: f32, linked: bool) -> Vec<Id> {
+        self.pick_among(0..self.prims.len(), at, tol, linked)
+    }
+
+    /// [`Drawing::pick_all`] of a drawing that no longer changes (a window's, behind an `Arc`): through a grid of where its
+    /// primitives are, made at the first pick, so a pick looks at those near `at` alone. A storey of the 100-storey tower draws
+    /// 70,000 primitives, and the window picks under the pointer at every frame.
+    pub fn pick_all_kept(&self, at: (f32, f32), tol: f32) -> Vec<Id> {
+        self.pick_kept(at, tol, false)
+    }
+
+    /// [`Drawing::pick_all_measured`] as [`Drawing::pick_all_kept`] picks.
+    pub fn pick_all_measured_kept(&self, at: (f32, f32), tol: f32) -> Vec<Id> {
+        self.pick_kept(at, tol, true)
+    }
+
+    fn pick_kept(&self, at: (f32, f32), tol: f32, linked: bool) -> Vec<Id> {
+        let grid = self.grid.get_or_init(|| pick::Grid::of(self));
+        let picked = if grid.of_len(self.prims.len()) {
+            self.pick_among(grid.near(at, tol), at, tol, linked)
+        } else {
+            self.pick_among(0..self.prims.len(), at, tol, linked)
+        };
+        // Its twin, which tests hold it to: every primitive looked at.
+        #[cfg(test)]
+        assert_eq!(
+            picked,
+            self.pick_among(0..self.prims.len(), at, tol, linked),
+            "a pick among the primitives near isn't a pick among all"
+        );
+        picked
+    }
+
+    /// [`Drawing::pick_all_of`] among primitives `among`, in the order they are drawn.
+    fn pick_among(&self, among: impl IntoIterator<Item = usize>, at: (f32, f32), tol: f32, linked: bool) -> Vec<Id> {
         let p = P2(f64::from(at.0), f64::from(at.1));
         let ring = |pts: &[(f32, f32)]| -> Vec<P2> { pts.iter().map(|&(x, y)| P2(f64::from(x), f64::from(y))).collect() };
         let edges = |pts: &[P2], closed: bool| {
@@ -698,7 +736,9 @@ impl Drawing {
         };
         // Each element's nearest primitive: its distance, and how late it's drawn.
         let mut near: std::collections::BTreeMap<Id, (f64, usize)> = std::collections::BTreeMap::new();
-        for (order, prim) in self.paint_prims() {
+        let prims =
+            among.into_iter().filter_map(|i| Some((i, self.prims.get(i)?))).flat_map(|(i, p)| p.paint().iter().map(move |p| (i, p)));
+        for (order, prim) in prims {
             let owner = self.owners.get(order).copied().flatten();
             // What a link builds is drawn and snapped to, never picked, but by a dimension; the fills that union it are no
             // element's.
@@ -788,10 +828,12 @@ fn drawn_near(p: P2, (at, width, height): ((f32, f32), u32, u32), rgba: &[u8], t
 
 /// The outlines of the walls and columns a plan cutting at height `z` cuts, but for those `look` hides.
 fn cut_outlines(m: &Model, elements: &[(Id, &Element)], z: f64, look: &Look, index: Option<&walls::Index>) -> Vec<(Id, Vec<P2>)> {
+    use rayon::prelude::*;
+    // Each joined on its own, on every core, in the order of the elements: a tower's storey joins thousands of walls.
     elements
-        .iter()
+        .par_iter()
         .filter(|(id, _)| look.shows(*id))
-        .flat_map(|&(id, e)| match e {
+        .flat_map_iter(|&(id, e)| match e {
             // A curtain wall is drawn part by part: nothing fills it as a whole.
             Element::Wall(w) if crate::curtain::pattern(m, w).is_some() => Vec::new(),
             // Its outline at the cut plane: its ends as what it joins there has them, a slanted one where it has leant to, an
@@ -822,8 +864,10 @@ fn stands(m: &Model, id: Id, e: &Element, index: Option<&walls::Index>) -> Optio
 /// The walls and columns a plan sees below its cut plane, down to its view depth: their outlines,
 /// and their tops; but for those `look` hides.
 fn seen_below(m: &Model, elements: &[(Id, &Element)], r: &PlanRange, look: &Look, index: Option<&walls::Index>) -> Vec<(Id, Vec<P2>, f64)> {
+    use rayon::prelude::*;
+    // Each joined on its own, on every core, in the order of the elements.
     elements
-        .iter()
+        .par_iter()
         .filter(|(id, _)| look.shows(*id))
         .filter_map(|&(id, e)| {
             // A footing or a run hangs under the level it is drawn on, its top flush with the view's bottom: that is seen.
@@ -1036,12 +1080,17 @@ fn cut_unions(look: &Look, outlines: impl Iterator<Item = (Id, Vec<P2>)>) -> Vec
 /// A curtain wall a plan draws, with its layout.
 type CurtainInPlan<'a> = (Id, &'a crate::model::Wall, crate::curtain::Layout);
 
-/// The curtain walls among `shown` the view's range reaches.
-fn curtains_in_plan<'a>(m: &'a Model, range: &PlanRange, shown: impl Fn(Id) -> bool) -> Vec<CurtainInPlan<'a>> {
+/// The curtain walls among `elements` (those that may show in the plan) and `shown` the view's range reaches.
+fn curtains_in_plan<'a>(
+    m: &'a Model,
+    elements: &[(Id, &'a Element)],
+    range: &PlanRange,
+    shown: impl Fn(Id) -> bool,
+) -> Vec<CurtainInPlan<'a>> {
     let reached = |w: &crate::model::Wall| range.depth < m.own_top(w) && m.own_base(w) <= range.cut;
-    m.elements
+    elements
         .iter()
-        .filter_map(|(&id, e)| match e {
+        .filter_map(|&(id, e)| match e {
             Element::Wall(w) if shown(id) && crate::curtain::pattern(m, w).is_some() && reached(w) => {
                 Some((id, w, crate::curtain::layout(m, w)))
             }
@@ -2537,6 +2586,7 @@ impl SectionOverlay {
             pattern_styles: b.pattern_styles.clone(),
             on_top: b.on_top.clone(),
             pictured: b.pictured,
+            grid: std::sync::OnceLock::new(),
         };
         if let Some(image) = picture {
             d.picture(m, self.id, image);
@@ -4026,7 +4076,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             }
         }
     }
-    let curtains = curtains_in_plan(m, &range, shown);
+    let curtains = curtains_in_plan(m, &elements, &range, shown);
     for wall in curtains.iter().filter(|_| !up) {
         if range.under(m.own_top(wall.1)) {
             underlay.insert(wall.0);
@@ -7151,9 +7201,11 @@ fn camera_mark(d: &mut Drawing, v: &View3D) {
 pub fn camera_at(m: &Model, level: Id, v: &View, at: (f32, f32)) -> Option<(Id, P2)> {
     let (x, y) = at;
     let plan = m.plan_level(level).unwrap_or(level);
-    m.elements
-        .iter()
-        .filter_map(|(&id, e)| {
+    // The 3D views from the lookup, rather than every element: the snap asks this at every frame of a tool drawing.
+    m.lookup()
+        .rare("view3d")
+        .filter_map(|id| Some((id, m.elements.get(id)?)))
+        .filter_map(|(id, e)| {
             let Element::View3D(view) = e else { return None };
             let c = view.camera?;
             if m.camera_level(c.eye[2]) != Some(plan) {

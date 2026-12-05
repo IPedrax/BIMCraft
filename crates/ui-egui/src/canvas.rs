@@ -236,11 +236,14 @@ impl PlanCache {
             self.outlines = Some((Arc::downgrade(model), HashMap::new()));
         }
         let known = &mut self.outlines.get_or_insert_with(Default::default).1;
-        let rooms = bimcraft_core::rooms::Rooms::new(model);
+        // The level's lines are found only for a room whose outline isn't kept: with a wall selected or hovered, a tower's
+        // storey found them at every frame, 46 ms.
+        let mut rooms = None;
         for id in ids {
             if !known.contains_key(id)
                 && let Some(Element::Room(r)) = model.elements.get(*id)
             {
+                let rooms = rooms.get_or_insert_with(|| bimcraft_core::rooms::Rooms::new(model));
                 known.insert(*id, rooms.outline(r));
             }
         }
@@ -298,16 +301,16 @@ impl Shown {
     }
 
     fn pick(&self, at: (f32, f32), tol: f32) -> Option<Id> {
-        self.drawing.pick(self.own(at), tol / self.place.k)
+        self.drawing.pick_all_kept(self.own(at), tol / self.place.k).first().copied()
     }
 
     pub(crate) fn pick_all(&self, at: (f32, f32), tol: f32) -> Vec<Id> {
-        self.drawing.pick_all(self.own(at), tol / self.place.k)
+        self.drawing.pick_all_kept(self.own(at), tol / self.place.k)
     }
 
     /// [`Shown::pick_all`] with what links build too: what a dimension may measure to.
     pub(crate) fn pick_all_measured(&self, at: (f32, f32), tol: f32) -> Vec<Id> {
-        self.drawing.pick_all_measured(self.own(at), tol / self.place.k)
+        self.drawing.pick_all_measured_kept(self.own(at), tol / self.place.k)
     }
 
     fn in_box(&self, a: (f32, f32), b: (f32, f32), crossing: bool) -> Vec<Id> {
