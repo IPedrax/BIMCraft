@@ -850,10 +850,11 @@ Project Browser) opens Section Type Properties or Elevation Type Properties (`se
 a section's ends (`flag`, `tick`, `annotation_family`, `none`) or an elevation's mark (`circle_flag`, `arrow`,
 `annotation_family`, `none`), the heading's label and text offset, its numbering (`manual`/`auto`, Arabic or Cyrillic upper,
 prefix, suffix, separator and skipped letters) and its lettering; a preview shows the head. **Start Marker** and **End Marker**
-each open **Heading Family (Start Marker)** or **Heading Family (End Marker)** when `Annotation Family` is picked; otherwise
-those groups stay visible, greyed and untouchable. Elevation's **Marker** does the same for its one **Heading Family**.
-**Family Type** and **Parameter Links** put an annotation family in the head: each instance text parameter is given an owner
-value (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`). Whether that family's text stays
+each open **Heading Family (Start Marker)** and **Parameter Links (Start Marker)**, or the **End Marker** pair, when
+`Annotation Family` is picked; otherwise those groups stay visible, greyed and untouchable. Elevation's **Marker** does the same
+for its one **Heading Family**. Every dialog puts **Heading Family** right after **Marker**, then **Parameter Links**; **Family
+Type** and **Family Offset** appear only once a family is chosen. A family puts an annotation in the head: each instance text
+parameter is given an owner value (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`). Whether that family's text stays
 horizontal when the mark turns is its own **Text Rotation** list in Family Category and Parameters: **Upright**, **Rotate with
 Family** (flips a half-turn back) or **Follow Family**. `{number}` is the view's **Number** in Properties, or the next free one
 when the type's numbering is Automatic. `section` and `elevation` take the type and number, and `elements`/`modify` give and take both with the

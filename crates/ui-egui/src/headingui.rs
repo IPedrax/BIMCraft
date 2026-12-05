@@ -4,6 +4,7 @@
 use bimcraft_core::family::Family;
 use bimcraft_core::headings::{Heading, HeadingFamily};
 use bimcraft_core::model::Model;
+use bimcraft_i18n::msg;
 use egui::{DragValue, TextEdit};
 
 use crate::lang::t;
@@ -62,9 +63,19 @@ fn defaults(family: &Family, kind: HeadingKind) -> std::collections::BTreeMap<St
         .collect()
 }
 
-/// The family picker, its type, its offset and its parameter links. `enabled` false draws the rows
-/// greyed and untouchable, as a section end does while its marker isn't `Annotation Family`.
-pub(crate) fn family_rows(tb: &mut Table, m: &Model, group: &str, family: &mut Option<HeadingFamily>, kind: HeadingKind, enabled: bool) {
+/// The family picker, its type, its offset and its parameter links. `group` names the family block,
+/// `links_group` the parameter links in it, so a section's two ends can say which is which.
+/// `enabled` false draws the rows greyed and untouchable, as a section end does while its marker
+/// isn't `Annotation Family`.
+pub(crate) fn family_rows(
+    tb: &mut Table,
+    m: &Model,
+    group: &str,
+    links_group: &str,
+    family: &mut Option<HeadingFamily>,
+    kind: HeadingKind,
+    enabled: bool,
+) {
     tb.group(group);
     tb.enabled(enabled);
     let families: Vec<String> = std::iter::once(t("None").to_string())
@@ -105,7 +116,7 @@ pub(crate) fn family_rows(tb: &mut Table, m: &Model, group: &str, family: &mut O
         let text_parameters: Vec<String> =
             found.parameters.iter().filter(|p| p.instance && p.kind.text()).map(|p| p.name.clone()).collect();
         if !text_parameters.is_empty() {
-            tb.group("Parameter Links");
+            tb.group(links_group);
             for name in &text_parameters {
                 let mut value = family.as_ref().and_then(|f| f.bindings.get(name)).cloned().unwrap_or_default();
                 tb.row(name, |ui, l| {
@@ -145,6 +156,6 @@ pub(crate) fn text_rows(tb: &mut Table, h: &mut Heading, kind: HeadingKind) {
 
 /// A level's, spot's or elevation's one heading: its family (enabled or greyed) and its text.
 pub(crate) fn heading_rows(tb: &mut Table, m: &Model, h: &mut Heading, kind: HeadingKind, family_enabled: bool) {
-    family_rows(tb, m, "Heading Family", &mut h.family, kind, family_enabled);
+    family_rows(tb, m, msg!("Heading Family"), msg!("Parameter Links"), &mut h.family, kind, family_enabled);
     text_rows(tb, h, kind);
 }

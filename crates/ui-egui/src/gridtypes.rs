@@ -92,7 +92,8 @@ impl BimApp {
                     crate::headingui::family_rows(
                         tb,
                         &model,
-                        "Heading Family",
+                        bimcraft_i18n::msg!("Heading Family"),
+                        bimcraft_i18n::msg!("Parameter Links"),
                         &mut d.t.heading.family,
                         crate::headingui::HeadingKind::Grid,
                         family_symbol,

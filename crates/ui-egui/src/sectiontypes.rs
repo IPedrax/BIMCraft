@@ -206,7 +206,8 @@ impl BimApp {
                     crate::headingui::family_rows(
                         tb,
                         &model,
-                        "Heading Family (Start Marker)",
+                        bimcraft_i18n::msg!("Heading Family (Start Marker)"),
+                        bimcraft_i18n::msg!("Parameter Links (Start Marker)"),
                         &mut d.t.start_family,
                         crate::headingui::HeadingKind::Section,
                         start_is_family,
@@ -214,7 +215,8 @@ impl BimApp {
                     crate::headingui::family_rows(
                         tb,
                         &model,
-                        "Heading Family (End Marker)",
+                        bimcraft_i18n::msg!("Heading Family (End Marker)"),
+                        bimcraft_i18n::msg!("Parameter Links (End Marker)"),
                         &mut d.t.end_family,
                         crate::headingui::HeadingKind::Section,
                         end_is_family,

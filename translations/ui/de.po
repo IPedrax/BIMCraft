@@ -1485,8 +1485,8 @@ msgstr "Beschriftungskategorien"
 #: crates/ui-egui/src/sectiontypes.rs:198
 #: crates/ui-egui/src/sectiontypes.rs:200
 #: crates/ui-egui/src/sectiontypes.rs:204
-#: crates/ui-egui/src/sectiontypes.rs:309
 #: crates/ui-egui/src/sectiontypes.rs:311
+#: crates/ui-egui/src/sectiontypes.rs:313
 msgid "Annotation Family"
 msgstr ""
 
@@ -1689,7 +1689,7 @@ msgstr "Armbreite"
 #: crates/ui-egui/src/dimtypes.rs:119
 #: crates/ui-egui/src/sectiontypes.rs:165
 #: crates/ui-egui/src/sectiontypes.rs:174
-#: crates/ui-egui/src/sectiontypes.rs:309
+#: crates/ui-egui/src/sectiontypes.rs:311
 msgid "Arrow"
 msgstr "Pfeil"
 
@@ -2229,7 +2229,7 @@ msgid "Boards"
 msgstr "Bretter"
 
 #: crates/ui-egui/src/dimtypes.rs:161
-#: crates/ui-egui/src/gridtypes.rs:130
+#: crates/ui-egui/src/gridtypes.rs:131
 #: crates/ui-egui/src/leveltypes.rs:79
 #: crates/ui-egui/src/notes.rs:566
 #: crates/ui-egui/src/sectiontypes.rs:46
@@ -3118,7 +3118,7 @@ msgstr ""
 
 #: crates/ui-egui/src/sectiontypes.rs:164
 #: crates/ui-egui/src/sectiontypes.rs:172
-#: crates/ui-egui/src/sectiontypes.rs:309
+#: crates/ui-egui/src/sectiontypes.rs:311
 msgid "Circle Flag"
 msgstr ""
 
@@ -4202,7 +4202,7 @@ msgid "Collection Name"
 msgstr ""
 
 #: crates/ui-egui/src/dimtypes.rs:140
-#: crates/ui-egui/src/gridtypes.rs:105
+#: crates/ui-egui/src/gridtypes.rs:106
 #: crates/ui-egui/src/leveltypes.rs:83
 #: crates/ui-egui/src/materials.rs:475
 #: crates/ui-egui/src/materials.rs:476
@@ -6841,7 +6841,7 @@ msgstr "Ansicht: {}"
 
 #: crates/ui-egui/src/editor/document.rs:1329
 #: crates/ui-egui/src/properties.rs:2320
-#: crates/ui-egui/src/sectiontypes.rs:296
+#: crates/ui-egui/src/sectiontypes.rs:298
 msgid "Elevations"
 msgstr "Ansichten"
 
@@ -7304,11 +7304,11 @@ msgstr "Sichtbarkeitseinstellungen für Familienelemente: die Ansichten und Deta
 msgid "Family Name"
 msgstr ""
 
-#: crates/ui-egui/src/headingui.rs:102
+#: crates/ui-egui/src/headingui.rs:113
 msgid "Family Offset X"
 msgstr ""
 
-#: crates/ui-egui/src/headingui.rs:103
+#: crates/ui-egui/src/headingui.rs:114
 msgid "Family Offset Y"
 msgstr ""
 
@@ -7321,7 +7321,7 @@ msgid "Family Parameters"
 msgstr "Familienparameter"
 
 #: crates/ui-egui/src/editor.rs:291
-#: crates/ui-egui/src/headingui.rs:99
+#: crates/ui-egui/src/headingui.rs:110
 msgid "Family Type"
 msgstr ""
 
@@ -8599,8 +8599,18 @@ msgstr ""
 msgid "Heading"
 msgstr "Überschrift"
 
-#: crates/ui-egui/src/headingui.rs:74
+#: crates/ui-egui/src/gridtypes.rs:95
+#: crates/ui-egui/src/headingui.rs:85
+#: crates/ui-egui/src/headingui.rs:159
 msgid "Heading Family"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:218
+msgid "Heading Family (End Marker)"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:209
+msgid "Heading Family (Start Marker)"
 msgstr ""
 
 #: crates/core/src/graphics.rs:177
@@ -9498,7 +9508,7 @@ msgid "It says this again, as plain text, and the field goes when no other text 
 msgstr ""
 
 #: crates/ui-egui/src/dimtypes.rs:162
-#: crates/ui-egui/src/gridtypes.rs:131
+#: crates/ui-egui/src/gridtypes.rs:132
 #: crates/ui-egui/src/leveltypes.rs:80
 #: crates/ui-egui/src/notes.rs:567
 #: crates/ui-egui/src/sectiontypes.rs:47
@@ -9745,7 +9755,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/dimensions.rs:1135
 #: crates/ui-egui/src/editor/document.rs:665
 #: crates/ui-egui/src/electrical.rs:447
-#: crates/ui-egui/src/headingui.rs:134
+#: crates/ui-egui/src/headingui.rs:145
 #: crates/ui-egui/src/parameters.rs:1527
 #: crates/ui-egui/src/parameters.rs:1630
 #: crates/ui-egui/src/titleblocks.rs:155
@@ -10098,7 +10108,7 @@ msgstr ""
 msgid "Line Graphics"
 msgstr "Liniengrafik"
 
-#: crates/ui-egui/src/gridtypes.rs:102
+#: crates/ui-egui/src/gridtypes.rs:103
 msgid "Line Pattern"
 msgstr ""
 
@@ -10144,7 +10154,7 @@ msgid "Line Through"
 msgstr "Linie durch"
 
 #: crates/ui-egui/src/dimtypes.rs:126
-#: crates/ui-egui/src/gridtypes.rs:104
+#: crates/ui-egui/src/gridtypes.rs:105
 #: crates/ui-egui/src/linestyles.rs:186
 msgid "Line Weight"
 msgstr "Linienstärke"
@@ -10805,7 +10815,7 @@ msgstr ""
 
 #: crates/ui-egui/src/leveltypes.rs:183
 #: crates/ui-egui/src/leveltypes.rs:294
-#: crates/ui-egui/src/sectiontypes.rs:307
+#: crates/ui-egui/src/sectiontypes.rs:309
 msgid "Marker"
 msgstr ""
 
@@ -12134,9 +12144,9 @@ msgstr ""
 #: crates/ui-egui/src/export/mod.rs:173
 #: crates/ui-egui/src/gridtypes.rs:80
 #: crates/ui-egui/src/gridtypes.rs:82
-#: crates/ui-egui/src/headingui.rs:70
-#: crates/ui-egui/src/headingui.rs:73
-#: crates/ui-egui/src/headingui.rs:75
+#: crates/ui-egui/src/headingui.rs:81
+#: crates/ui-egui/src/headingui.rs:84
+#: crates/ui-egui/src/headingui.rs:86
 #: crates/ui-egui/src/leveltypes.rs:186
 #: crates/ui-egui/src/leveltypes.rs:192
 #: crates/ui-egui/src/leveltypes.rs:195
@@ -12155,7 +12165,7 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:146
 #: crates/ui-egui/src/sectiontypes.rs:167
 #: crates/ui-egui/src/sectiontypes.rs:198
-#: crates/ui-egui/src/sectiontypes.rs:309
+#: crates/ui-egui/src/sectiontypes.rs:311
 #: crates/ui-egui/src/spots.rs:96
 #: crates/ui-egui/src/spots.rs:294
 #: crates/ui-egui/src/spots.rs:341
@@ -12279,7 +12289,7 @@ msgstr ""
 msgid "Not listed by New:"
 msgstr "Von Neu nicht gelistet:"
 
-#: crates/ui-egui/src/gridtypes.rs:127
+#: crates/ui-egui/src/gridtypes.rs:128
 #: crates/ui-egui/src/leveltypes.rs:76
 #: crates/ui-egui/src/notes.rs:563
 #: crates/ui-egui/src/sectiontypes.rs:43
@@ -13185,6 +13195,19 @@ msgstr ""
 #: crates/ui-egui/src/editor/types_dialog.rs:377
 msgid "Parameter Formula"
 msgstr "Parameterformel"
+
+#: crates/ui-egui/src/gridtypes.rs:96
+#: crates/ui-egui/src/headingui.rs:159
+msgid "Parameter Links"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:219
+msgid "Parameter Links (End Marker)"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:210
+msgid "Parameter Links (Start Marker)"
+msgstr ""
 
 #: crates/core/src/commands.rs:2083
 msgid "Parameter List"
@@ -16539,7 +16562,7 @@ msgid "Search by code or name"
 msgstr ""
 
 #: crates/ui-egui/src/dimtypes.rs:150
-#: crates/ui-egui/src/gridtypes.rs:115
+#: crates/ui-egui/src/gridtypes.rs:116
 #: crates/ui-egui/src/leveltypes.rs:65
 #: crates/ui-egui/src/notes.rs:551
 #: crates/ui-egui/src/sectiontypes.rs:32
@@ -18526,7 +18549,7 @@ msgstr "System"
 #: crates/ui-egui/src/notes.rs:530
 #: crates/ui-egui/src/properties.rs:4114
 #: crates/ui-egui/src/sectiontypes.rs:193
-#: crates/ui-egui/src/sectiontypes.rs:296
+#: crates/ui-egui/src/sectiontypes.rs:298
 #: crates/ui-egui/src/spots.rs:137
 msgid "System Family: {}"
 msgstr "Systemfamilie: {}"
@@ -18773,7 +18796,7 @@ msgid "Text Color"
 msgstr ""
 
 #: crates/ui-egui/src/dimtypes.rs:144
-#: crates/ui-egui/src/gridtypes.rs:109
+#: crates/ui-egui/src/gridtypes.rs:110
 #: crates/ui-egui/src/leveltypes.rs:59
 #: crates/ui-egui/src/notes.rs:545
 #: crates/ui-egui/src/sectiontypes.rs:26
@@ -18789,11 +18812,11 @@ msgstr ""
 msgid "Text Offset"
 msgstr "Textversatz"
 
-#: crates/ui-egui/src/headingui.rs:132
+#: crates/ui-egui/src/headingui.rs:143
 msgid "Text Offset X"
 msgstr ""
 
-#: crates/ui-egui/src/headingui.rs:133
+#: crates/ui-egui/src/headingui.rs:144
 msgid "Text Offset Y"
 msgstr ""
 
@@ -18810,7 +18833,7 @@ msgid "Text Rotation"
 msgstr ""
 
 #: crates/ui-egui/src/dimtypes.rs:159
-#: crates/ui-egui/src/gridtypes.rs:129
+#: crates/ui-egui/src/gridtypes.rs:130
 #: crates/ui-egui/src/leveltypes.rs:78
 #: crates/ui-egui/src/notes.rs:565
 #: crates/ui-egui/src/sectiontypes.rs:45
@@ -20430,7 +20453,7 @@ msgstr "Typparameter"
 #: crates/ui-egui/src/properties.rs:4112
 #: crates/ui-egui/src/properties.rs:4492
 #: crates/ui-egui/src/sectiontypes.rs:190
-#: crates/ui-egui/src/sectiontypes.rs:291
+#: crates/ui-egui/src/sectiontypes.rs:293
 #: crates/ui-egui/src/spots.rs:132
 msgid "Type Properties"
 msgstr "Typeneigenschaften"
@@ -20574,7 +20597,7 @@ msgid "Underlay View"
 msgstr ""
 
 #: crates/ui-egui/src/dimtypes.rs:163
-#: crates/ui-egui/src/gridtypes.rs:132
+#: crates/ui-egui/src/gridtypes.rs:133
 #: crates/ui-egui/src/leveltypes.rs:81
 #: crates/ui-egui/src/notes.rs:568
 #: crates/ui-egui/src/sectiontypes.rs:48
@@ -21578,7 +21601,7 @@ msgid "Width (mm)"
 msgstr "Breite (mm)"
 
 #: crates/ui-egui/src/dimtypes.rs:164
-#: crates/ui-egui/src/gridtypes.rs:133
+#: crates/ui-egui/src/gridtypes.rs:134
 #: crates/ui-egui/src/leveltypes.rs:82
 #: crates/ui-egui/src/notes.rs:569
 #: crates/ui-egui/src/sectiontypes.rs:49
@@ -22907,7 +22930,7 @@ msgstr "Leitungstyp"
 msgid "wire types"
 msgstr "Leitungstypen"
 
-#: crates/ui-egui/src/headingui.rs:142
+#: crates/ui-egui/src/headingui.rs:153
 msgid "{number} is the view's Number in Properties, or Numbering: Automatic."
 msgstr ""
 
