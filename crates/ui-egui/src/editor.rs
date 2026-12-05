@@ -610,6 +610,9 @@ pub(crate) struct FamilyEditor {
     symbols: Vec<SymbolText>,
     /// The subcategories it defines (#472), edited in its Object Styles (Manage): its symbols may be drawn in them.
     pub(crate) subcategories: Vec<bimcraft_core::subcategory::FamilySubcategory>,
+    /// Its own line patterns (#472), as its template started it with: what its subcategories' Object Styles pick among. The
+    /// editor has no tab for them, and keeps them as they are.
+    pub(crate) line_patterns: BTreeMap<String, bimcraft_core::lines::LinePattern>,
     /// Its connectors (#269), placed from Create > Connectors, listed in the Project Browser and typed in Properties.
     connectors: Vec<connectors::ConnectorText>,
     /// Its reference planes and lines, as the family has them: the editor has no tab for them yet, and keeps them as they are.
@@ -803,6 +806,7 @@ impl FamilyEditor {
             associating: None,
             symbols: f.symbols.iter().map(SymbolText::of).collect(),
             subcategories: f.subcategories.clone(),
+            line_patterns: f.line_patterns.clone(),
             connectors: f.connectors.iter().map(connectors::ConnectorText::of).collect(),
             planes: f.planes.clone(),
             lines: f.lines.clone(),
@@ -1044,6 +1048,9 @@ impl FamilyEditor {
         if category == Category::Window {
             sill_plane(&mut family);
         }
+        // Its template's line patterns, as a project starts with them in English: [`BimApp::new_family`] names them in the
+        // project's language.
+        family.line_patterns = bimcraft_core::lines::family_patterns(bimcraft_core::language::Language::English);
         let mut editor = FamilyEditor::of(t("New Family"), &family);
         editor.original = None;
         if category.is_annotation() {
@@ -1102,6 +1109,7 @@ impl FamilyEditor {
             forms,
             symbols,
             subcategories: self.subcategories.clone(),
+            line_patterns: self.line_patterns.clone(),
             operation,
             connectors: self.connectors.iter().map(connectors::ConnectorText::connector).collect(),
             adaptive: self.adaptive.clone(),
@@ -1179,6 +1187,8 @@ impl FamilyEditor {
             m.families.insert(name.to_string(), scratch);
             // A material the project hasn't, a plain stand-in, so the family is still drawn and can be mended (#608).
             m.adopt_materials();
+            // Its line patterns as it has them, so its subcategories draw in its own definitions.
+            m.line_patterns.extend(family.line_patterns.clone());
         }
         let place = |s: &mut Session, id: &str, p: Value| s.execute(id, &p);
         // Its forms stand where its planes are drawn: its insertion point at its origin (O1).
@@ -1750,6 +1760,7 @@ impl BimApp {
     /// Open the Family Editor on a new family of `category`: "Family1", "Family2" and so on.
     pub(crate) fn new_family(&mut self, category: Category) {
         let mut editor = FamilyEditor::blank(category);
+        editor.line_patterns = bimcraft_core::lines::family_patterns(self.session.model.language);
         editor.name = self.next_family_name();
         self.open_family_document(editor, None);
     }
@@ -1901,6 +1912,7 @@ impl BimApp {
                     ed.category.graphics_category(),
                     doc,
                     &ed.subcategories,
+                    &ed.line_patterns,
                 ));
             }
             Manage::Materials => {

@@ -2535,9 +2535,11 @@ pub static ALL: &[Command] = &[
          looking along it and y the host's normal; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
          on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], subcategory?, visible?, visibility?: {coarse?, medium?, fine?}}], \
-         subcategories?: [{name, projection?: pen, cut?: pen, color?: [r, g, b], pattern?: solid|dashed|dotted}] (its own \
+         subcategories?: [{name, projection?: pen, cut?: pen, color?: [r, g, b], pattern?: name}] (its own \
          subcategories, which its symbols' `subcategory` may name and which merge into the project's by name when it is loaded: \
-         one the project has keeps the project's style), form?: {id | guid, …a \
+         one the project has keeps the project's style; `pattern` one of its `line_patterns`, none solid), line_patterns?: \
+         {name: [{dash: mm} | {space: mm} | \"dot\", …], …} (its own line patterns, as its template starts it with; set in the \
+         project, each the project hasn't got by name is added to the project's, one it has keeps the project's), form?: {id | guid, …a \
          form's fields}, symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
          ref_planes?: [{guid?, name?, start: [x, y, z], end: [x, y, z], up: [x, y, z], reference?: not_a_reference|strong|weak|\
          left|center_left_right|right|front|center_front_back|back|bottom|center_elevation|top, defines_origin?, subcategory?}], \
@@ -3402,7 +3404,7 @@ pub static ALL: &[Command] = &[
         "object_styles",
         ui_msg!("Object Styles"),
         &[],
-        "{categories?: {category: {projection?: pen, cut?: pen, color?: colour, pattern?: solid|dashed|dotted}, …}, reset?: true} the project's object styles, as set in \
+        "{categories?: {category: {projection?: pen, cut?: pen, color?: colour, pattern?: name}, …}, reset?: true} the project's object styles, as set in \
          Manage > Object Styles: the pen (0, a hairline, to 16) each model category draws its lines in where it is seen \
          (`projection`) and where a view cuts it (`cut`), in every plan and section; a view's Visibility/Graphics overrides \
          them. A category given keeps the pen it isn't given. The rest of an element's lines keep their own: a compound \
@@ -3411,9 +3413,10 @@ pub static ALL: &[Command] = &[
          category's, `own` whether the project has set it apart. A door's and a window's subcategory `dooropening` and \
          `windowopening` (the swing, the opening lines) are rows too, drawing in their category's pens until given their own, \
          and so is each subcategory a family brought (`lighting:lens`, its category's key and its name in lower case, \
-         listed with its `name`). `color` ([r, g, b] or \"#rrggbb\", null for ink) and `pattern` (solid, dashed or dotted) \
-         draw a category's lines so; a line with a colour of its own keeps it. Under a built-in technical standard the \
-         categories it names are read-only: `custom_standard` makes a copy",
+         listed with its `name`). `color` ([r, g, b] or \"#rrggbb\", null for ink) and `pattern` (one of the project's line \
+         patterns by name, as `line_pattern` lists them; Solid or null for none) draw a category's lines so; a line with a \
+         colour of its own keeps it. Under a built-in technical standard the categories it names are read-only: \
+         `custom_standard` makes a copy",
         object_styles,
     )
     .menu("Manage > Object Styles"),
@@ -23089,6 +23092,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             "forms",
             "symbols",
             "subcategories",
+            "line_patterns",
             "operation",
             "connectors",
             "adaptive",
@@ -23216,6 +23220,7 @@ fn family(s: &mut Session, p: &Value) -> R {
         "forms",
         "symbols",
         "subcategories",
+        "line_patterns",
         "operation",
         "connectors",
         "adaptive",
@@ -23403,6 +23408,9 @@ fn family(s: &mut Session, p: &Value) -> R {
     }
     if let Some(v) = p.get("subcategories").filter(|v| !v.is_null()) {
         f.subcategories = serde_json::from_value(v.clone()).map_err(|e| field("subcategories", e))?;
+    }
+    if let Some(v) = p.get("line_patterns").filter(|v| !v.is_null()) {
+        f.line_patterns = serde_json::from_value(v.clone()).map_err(|e| field("line_patterns", e))?;
     }
     // One form or one symbol of the family, patched by its `id` or its `guid`: its fields merged over
     // what that one holds, a `null` taking one away, its place and its id and GUID kept. Whole lists,
@@ -23626,6 +23634,9 @@ fn family(s: &mut Session, p: &Value) -> R {
                 family.try_replace_shared(shared, definition)?;
             }
         }
+        // Its line patterns (its nested families' too) the project hasn't got by name come with it; one it has keeps the
+        // project's definition, as its subcategories keep the project's style.
+        m.merge_line_patterns(&f);
         Ok(())
     };
     if dry {
@@ -30392,6 +30403,9 @@ fn line_pattern(s: &mut Session, p: &Value) -> R {
         if let Some((user, _)) = m.grid_types.iter().find(|(_, t)| t.line_pattern.as_deref() == Some(&*name)) {
             return Err(bad(c, format!("`{name}` is grid type `{user}`'s pattern; give it another first")));
         }
+        if let Some((user, _)) = m.object_styles.iter().find(|(_, st)| st.pattern.as_deref() == Some(&*name)) {
+            return Err(bad(c, format!("`{name}` is object style `{user}`'s pattern; give it another first")));
+        }
         return Ok(json!({"deleted": name}));
     }
     let pattern = match (p.get("segments"), m.line_patterns.get(&name)) {
@@ -31013,7 +31027,7 @@ fn object_styles(s: &mut Session, p: &Value) -> R {
     };
     let given: Option<BTreeMap<String, Given>> = match p.get("categories").filter(|v| !v.is_null()) {
         Some(v) => Some(serde_json::from_value(v.clone()).map_err(|e| {
-            bad(c, format!("`categories` is {{category: {{projection?: pen, cut?: pen, color?: colour, pattern?: dash}}, …}}: {e}"))
+            bad(c, format!("`categories` is {{category: {{projection?: pen, cut?: pen, color?: colour, pattern?: name}}, …}}: {e}"))
         })?),
         None => None,
     };
@@ -31047,20 +31061,28 @@ fn object_styles(s: &mut Session, p: &Value) -> R {
         let touched: Vec<String> = given.iter().map(|(cat, _)| cat.clone()).collect();
         for (cat, g) in given {
             crate::styles::known_in(&s.model, &cat).map_err(|e| bad(c, e))?;
-            let was = styles.get(&cat).copied().unwrap_or_else(|| crate::styles::inherited(&styles, &cat));
+            let was = styles.get(&cat).cloned().unwrap_or_else(|| crate::styles::inherited(&styles, &cat));
             let color = match &g.color {
                 None => was.color,
                 Some(Value::Null) => None,
                 Some(v) => Some(colour(v).ok_or_else(|| bad(c, format!("`{cat}` color: {v} isn't a colour: [r, g, b] or \"#rrggbb\"")))?),
             };
             let pattern = match &g.pattern {
-                None => was.pattern,
+                None => was.pattern.clone(),
                 Some(Value::Null) => None,
-                Some(v) => match serde_json::from_value::<graphics::Dash>(v.clone()) {
-                    Ok(graphics::Dash::Solid) => None,
-                    Ok(d) => Some(d),
-                    Err(_) => return Err(bad(c, format!("`{cat}` pattern: {v} isn't solid, dashed or dotted"))),
-                },
+                Some(Value::String(n)) if n.trim().eq_ignore_ascii_case(crate::lines::SOLID) => None,
+                Some(Value::String(n)) if s.model.line_patterns.contains_key(n.trim()) => Some(n.trim().to_string()),
+                Some(v) => {
+                    let there: Vec<&str> = s.model.line_patterns.keys().map(String::as_str).collect();
+                    return Err(bad(
+                        c,
+                        format!(
+                            "`{cat}` pattern: {v} isn't one of the project's line patterns: {}, {}",
+                            crate::lines::SOLID,
+                            there.join(", ")
+                        ),
+                    ));
+                }
             };
             let style = crate::styles::ObjectStyle {
                 projection: g.projection.unwrap_or(was.projection),
@@ -31068,7 +31090,7 @@ fn object_styles(s: &mut Session, p: &Value) -> R {
                 color,
                 pattern,
             };
-            style.check(&cat).map_err(|e| bad(c, e))?;
+            style.check(&cat, &s.model.line_patterns).map_err(|e| bad(c, e))?;
             // A category given what it starts with has nothing of its own to keep, unless `component` says another.
             if style == crate::styles::inherited(&styles, &cat) {
                 styles.remove(&cat);
@@ -31080,7 +31102,7 @@ fn object_styles(s: &mut Session, p: &Value) -> R {
             s.model_mut().object_styles = styles;
             let model = s.model_mut();
             for category in touched {
-                let style = model.object_styles.get(&category).copied();
+                let style = model.object_styles.get(&category).cloned();
                 model.standard_object_style_changed(&category, style);
             }
         }
@@ -31092,11 +31114,12 @@ fn object_styles(s: &mut Session, p: &Value) -> R {
         .copied()
         .chain(crate::styles::model_subs())
         .chain(crate::graphics::CURTAIN_PARTS)
-        .map(|cat| (cat, None))
-        .chain(m.subcategories.iter().map(|sub| (crate::subcategory::intern(&sub.key()), Some(sub.name.as_str()))))
+        .map(|cat| (cat.to_string(), None))
+        .chain(m.subcategories.iter().map(|sub| (sub.key(), Some(sub.name.as_str()))))
         .map(|(cat, name)| {
-            let st = m.object_style(cat);
-            let mut row = json!({"category": cat, "projection": st.projection, "cut": st.cut, "own": m.object_styles.contains_key(cat)});
+            let st = m.object_style(&cat);
+            let own = m.object_styles.contains_key(&cat);
+            let mut row = json!({"category": cat, "projection": st.projection, "cut": st.cut, "own": own});
             if let Some(name) = name {
                 row["name"] = json!(name);
             }

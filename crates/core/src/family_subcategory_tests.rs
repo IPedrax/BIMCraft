@@ -1,12 +1,14 @@
 //! Subcategories a family defines (#472, part 2): each with its own pens, colour and pattern, which its symbols name, merged
 //! into the project's when the family is loaded or reloaded, the project's style kept, and hidden and restyled by
-//! Visibility/Graphics, filters and view templates as a category's built-in ones are.
+//! Visibility/Graphics, filters and view templates as a category's built-in ones are. Their line patterns are named: a
+//! family's among its own, merged into the project's by name, the project's definition kept.
 
 use serde_json::{Value, json};
 
 use crate::engine::Session;
 use crate::family::Family;
-use crate::graphics::{Dash, graphics_of};
+use crate::graphics::graphics_of;
+use crate::lines::{LinePattern, Segment};
 use crate::model::{Id, Model};
 use crate::pen::Pen;
 use crate::render::{self, Drawing, Prim, Rgb, View};
@@ -19,15 +21,19 @@ const GREEN: [u8; 3] = [0, 160, 0];
 const YELLOW: [u8; 3] = [255, 210, 0];
 const INK: Rgb = Rgb(25, 25, 25);
 const LENS: &str = "lighting:lens";
+/// The family's own pattern that the project hasn't got, and its own reading of one the project has.
+const LENS_DASH: &str = "Lens Dash";
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
     s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
 }
 
 /// A luminaire whose circle is in its own subcategory Lens (as `lens` defines it) and whose X is in its category; a short
-/// yellow dash of its own colour in Lens too, named in capitals.
+/// yellow dash of its own colour in Lens too, named in capitals. Its line patterns: Lens Dash, its own, and Dash, which it
+/// reads otherwise than a project does.
 fn luminaire(name: &str, lens: Value) -> Value {
     json!({"name": name, "category": "lighting", "types": {"Standard": {}},
+    "line_patterns": {LENS_DASH: [{"dash": 6}, {"space": 2}], "Dash": [{"dash": 9}, {"space": 9}]},
     "subcategories": [lens],
     "symbols": [
         {"arc": {"centre": [0, 0], "radius": 200, "from": 0, "to": 360}, "subcategory": "Lens"},
@@ -37,9 +43,9 @@ fn luminaire(name: &str, lens: Value) -> Value {
     ]})
 }
 
-/// Lens: pen 5 seen, red, dashed.
+/// Lens: pen 5 seen, red, in Lens Dash.
 fn lens() -> Value {
-    json!({"name": "Lens", "projection": 5, "color": RED, "pattern": "dashed"})
+    json!({"name": "Lens", "projection": 5, "color": RED, "pattern": LENS_DASH})
 }
 
 fn place(s: &mut Session, family: &str) -> Id {
@@ -80,14 +86,17 @@ fn a_family_defines_subcategories_that_its_symbols_name_saved_and_read_back() {
             projection: Some(Pen(5)),
             cut: Some(Pen(7)),
             color: Some(RED),
-            pattern: Some(Dash::Dashed)
+            pattern: Some(LENS_DASH.into())
         }]
     );
+    assert_eq!(f.line_patterns[LENS_DASH], LinePattern(vec![Segment::Dash(6.0), Segment::Space(2.0)]));
     // Written only where it has some, and read back as it was.
     let v = serde_json::to_value(&f).unwrap();
-    assert_eq!(v["subcategories"], json!([{"name": "Lens", "projection": 5, "cut": 7, "color": RED, "pattern": "dashed"}]));
+    assert_eq!(v["subcategories"], json!([{"name": "Lens", "projection": 5, "cut": 7, "color": RED, "pattern": LENS_DASH}]));
+    assert_eq!(v["line_patterns"][LENS_DASH], json!([{"dash": 6.0}, {"space": 2.0}]));
     assert_eq!(serde_json::from_value::<Family>(v).unwrap(), f);
-    assert!(serde_json::to_value(Family::default()).unwrap().get("subcategories").is_none());
+    let none = serde_json::to_value(Family::default()).unwrap();
+    assert!(none.get("subcategories").is_none() && none.get("line_patterns").is_none());
     // A symbol naming one, in any case, is drawn in it; a built-in name still finds the built-in one.
     assert_eq!(f.subcategory_key("lens"), Some(LENS));
     assert_eq!(f.subcategory_key(" LENS "), Some(LENS));
@@ -114,7 +123,7 @@ fn what_isnt_a_subcategory_is_refused_saying_why() {
         (lum(json!([{"name": "x".repeat(101)}]), "Lens"), "1 to 100 characters"),
         (lum(json!([{"name": "Lens"}, {"name": "LENS"}]), "Lens"), "defined twice"),
         (lum(json!([{"name": "Lens", "projection": 17}]), "Lens"), "0 (a hairline) to 16"),
-        (lum(json!([{"name": "Lens", "pattern": "wavy"}]), "Lens"), "subcategories"),
+        (lum(json!([{"name": "Lens", "pattern": "dashed"}]), "Lens"), "the family has no line pattern `dashed`; it has Solid"),
         (lum(json!([{"name": "Lens"}]), "Glass"), "isn't one of its category's (Lens)"),
         (
             json!({"name": "Bad Door", "category": "door", "types": {"A": {}}, "subcategories": [{"name": "opening"}],
@@ -129,6 +138,17 @@ fn what_isnt_a_subcategory_is_refused_saying_why() {
     let many: Vec<Value> = (0..65).map(|i| json!({"name": format!("S{i}")})).collect();
     let e = s.execute("family", &lum(json!(many), "S1")).unwrap_err();
     assert!(e.contains("up to 64"), "{e}");
+    // Its line patterns are named as a project's are, and are patterns.
+    for (patterns, says) in [
+        (json!({"Solid": [{"dash": 1}, {"space": 1}]}), "Solid is a line with no pattern"),
+        (json!({" Dash": [{"dash": 1}, {"space": 1}]}), "no spaces round it"),
+        (json!({"Dash": []}), "1 to 32 segments"),
+    ] {
+        let mut p = lum(json!([{"name": "Lens"}]), "Lens");
+        p["line_patterns"] = patterns.clone();
+        let e = s.execute("family", &p).unwrap_err();
+        assert!(e.contains(says), "{patterns}: {e}");
+    }
     assert_eq!(*s.model, *before);
     // A project's own record is checked too: a row of Object Styles needs the subcategory it styles.
     let mut m: Model = (*s.model).clone();
@@ -152,14 +172,14 @@ fn loading_a_family_merges_its_subcategories_into_the_projects_and_undo_takes_th
     let lighting = s.model.object_style("lighting");
     assert_eq!(
         s.model.object_style(LENS),
-        ObjectStyle { projection: Pen(5), cut: lighting.cut, color: Some(RED), pattern: Some(Dash::Dashed) }
+        ObjectStyle { projection: Pen(5), cut: lighting.cut, color: Some(RED), pattern: Some(LENS_DASH.into()) }
     );
     // A row of Object Styles, named, after the built-in ones.
     let rows = run(&mut s, "object_styles", json!({}));
     let rows = rows["categories"].as_array().unwrap();
     assert_eq!(
         rows.last().unwrap(),
-        &json!({"category": LENS, "name": "Lens", "projection": 5, "cut": lighting.cut, "own": true, "color": RED, "pattern": "dashed"})
+        &json!({"category": LENS, "name": "Lens", "projection": 5, "cut": lighting.cut, "own": true, "color": RED, "pattern": LENS_DASH})
     );
     // One defined with nothing of its own draws in its category's style and keeps no row of its own.
     run(
@@ -260,8 +280,8 @@ fn the_object_styles_colour_and_pattern_draw_the_subcategorys_lines_and_a_symbol
     let text = std::fs::read_to_string(&svg).unwrap().to_lowercase();
     assert!(text.contains("#dc0000"), "the red lens in the SVG");
     let _ = std::fs::remove_dir_all(dir);
-    // A category's own colour and pattern draw its lines too, where they are ink and solid.
-    run(&mut s, "object_styles", json!({"categories": {"lighting": {"color": GREEN, "pattern": "dotted"}}}));
+    // A category's own colour and pattern draw its lines too, where they are ink and solid: a pattern of the project's.
+    run(&mut s, "object_styles", json!({"categories": {"lighting": {"color": GREEN, "pattern": "Dot"}}}));
     let x = lines(&plan(&s), id, None);
     assert!(x.iter().all(|(c, _, dashed)| *c == rgb(GREEN) && *dashed), "{x:?}");
     // Given back, nothing is kept.
@@ -269,7 +289,7 @@ fn the_object_styles_colour_and_pattern_draw_the_subcategorys_lines_and_a_symbol
     assert!(!s.model.object_styles.contains_key("lighting"));
     for (p, says) in [
         (json!({"categories": {"lighting": {"color": "red"}}}), "isn't a colour"),
-        (json!({"categories": {"lighting": {"pattern": "wavy"}}}), "solid, dashed or dotted"),
+        (json!({"categories": {"lighting": {"pattern": "dotted"}}}), "isn't one of the project's line patterns: Solid, "),
         (json!({"categories": {"lighting:glass": {"cut": 3}}}), "isn't a model category"),
     ] {
         let e = s.execute("object_styles", &p).unwrap_err();
@@ -346,4 +366,133 @@ fn a_subcategory_the_project_lacks_draws_in_its_category() {
     m.object_styles.clear();
     let lens = lines(&plan(&s), id, Some(LENS));
     assert!(!lens.is_empty() && lens.iter().all(|(c, _, dashed)| (*c == INK || *c == rgb(YELLOW)) && !dashed), "{lens:?}");
+}
+
+/// Lens Dash as the luminaire reads it, and Dash as a project starts with it.
+fn lens_dash() -> LinePattern {
+    LinePattern(vec![Segment::Dash(6.0), Segment::Space(2.0)])
+}
+
+#[test]
+fn a_familys_line_patterns_merge_into_the_projects_by_name_the_projects_kept_and_what_it_lacks_added() {
+    let mut s = Session::new();
+    let dash = s.model.line_patterns["Dash"].clone();
+    assert!(!s.model.line_patterns.contains_key(LENS_DASH));
+    run(&mut s, "family", luminaire("Luminaire", lens()));
+    // Lens Dash, which the project hadn't, comes as the family has it; Dash, which it had, keeps the project's reading.
+    assert_eq!(s.model.line_patterns[LENS_DASH], lens_dash());
+    assert_eq!(s.model.line_patterns["Dash"], dash);
+    assert_eq!(s.model.check(), Ok(()));
+    // Undone, the load takes it back with the subcategory.
+    run(&mut s, "undo", json!({}));
+    assert!(!s.model.line_patterns.contains_key(LENS_DASH));
+    assert!(s.model.subcategory(LENS).is_none());
+    run(&mut s, "redo", json!({}));
+    // Reloaded with another reading of Lens Dash: the project's stays, as its style of Lens does.
+    let mut again = luminaire("Luminaire", lens());
+    again["line_patterns"][LENS_DASH] = json!([{"dash": 1}, {"space": 1}]);
+    let name = again.as_object_mut().unwrap().remove("name").unwrap();
+    run(&mut s, "family", json!({"name": name, "definition": again, "overwrite": "version_and_values"}));
+    assert_eq!(s.model.line_patterns[LENS_DASH], lens_dash());
+    assert_eq!(s.model.families["Luminaire"].line_patterns[LENS_DASH], LinePattern(vec![Segment::Dash(1.0), Segment::Space(1.0)]));
+    // A family file carries them, and a load from it brings them, with no word of a key left out.
+    let dir = std::env::temp_dir().join(format!("bimcraft-subcat-patterns-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("Luminaire.json");
+    run(&mut s, "family", json!({"name": "Luminaire", "save": path.to_string_lossy()}));
+    let mut fresh = Session::new();
+    let r = run(&mut fresh, "family", json!({"path": path.to_string_lossy()}));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(!r["warnings"].to_string().contains("line_patterns"), "{r}");
+    assert!(fresh.model.line_patterns.contains_key(LENS_DASH));
+    assert_eq!(fresh.model.object_style(LENS).pattern.as_deref(), Some(LENS_DASH));
+}
+
+#[test]
+fn a_subcategory_merged_from_a_family_the_project_got_otherwise_brings_the_pattern_its_style_names() {
+    // A family put in the project by hand, as a library insert or a family document's scratch project does: its subcategory
+    // merged after the next command brings the pattern its style names, as the family has it.
+    let mut s = Session::new();
+    let mut v = luminaire("Luminaire", lens());
+    v.as_object_mut().unwrap().remove("name");
+    let f: Family = serde_json::from_value(v).unwrap();
+    s.model_mut().families.insert("Luminaire".into(), f);
+    place(&mut s, "Luminaire");
+    assert_eq!(s.model.object_style(LENS).pattern.as_deref(), Some(LENS_DASH));
+    assert_eq!(s.model.line_patterns[LENS_DASH], lens_dash());
+    assert!(!s.model.line_patterns["Dash"].0.contains(&Segment::Dash(9.0)), "only what a style names comes so");
+    assert_eq!(s.model.check(), Ok(()));
+}
+
+#[test]
+fn an_object_styles_pattern_is_kept_while_used_follows_a_rename_and_a_file_without_it_draws_solid() {
+    let mut s = Session::new();
+    run(&mut s, "object_styles", json!({"categories": {"wall": {"pattern": "Long Dash"}}}));
+    assert_eq!(s.model.object_style("wall").pattern.as_deref(), Some("Long Dash"));
+    // In use, a pattern isn't deleted; the Asset Manager says who uses it.
+    let e = s.execute("line_pattern", &json!({"name": "Long Dash", "delete": true})).unwrap_err();
+    assert!(e.contains("object style `wall`"), "{e}");
+    let v = run(&mut s, "assets", json!({"kind": "line_patterns"}));
+    let row = v["line_patterns"].as_array().unwrap().iter().find(|r| r["name"] == "Long Dash").unwrap().clone();
+    assert!(row["used_by"].as_array().unwrap().contains(&json!({"kind": "object_style", "category": "wall"})), "{row}");
+    // Renamed, the style follows.
+    run(&mut s, "line_pattern", json!({"name": "Long Dash", "rename": "Longer Dash"}));
+    assert_eq!(s.model.object_style("wall").pattern.as_deref(), Some("Longer Dash"));
+    // Solid, in any case, is none; a name the project hasn't got is refused.
+    run(&mut s, "object_styles", json!({"categories": {"wall": {"pattern": "SOLID"}}}));
+    assert_eq!(s.model.object_style("wall").pattern, None);
+    let e = s.execute("object_styles", &json!({"categories": {"wall": {"pattern": "Long Dash"}}})).unwrap_err();
+    assert!(e.contains("isn't one of the project's line patterns"), "{e}");
+    // A file naming one it doesn't hold opens, the style drawing solid, saying so; a command's model never holds one.
+    let mut m: Model = (*s.model).clone();
+    m.object_styles.insert("wall".into(), ObjectStyle { pattern: Some("Gone".into()), ..ObjectStyle::pens(Pen(4), Pen(10)) });
+    assert!(m.check().unwrap_err().contains("no line pattern `Gone`"));
+    let said = m.repair_line_patterns();
+    assert_eq!(said, ["object style `wall`: line pattern `Gone` was replaced with Solid"]);
+    assert_eq!(m.check(), Ok(()));
+}
+
+#[test]
+fn a_pattern_of_more_than_dashes_draws_a_subcategorys_lines_piece_by_piece() {
+    let mut s = Session::new();
+    run(&mut s, "family", luminaire("Luminaire", lens()));
+    let id = place(&mut s, "Luminaire");
+    let points = |d: &Drawing| -> usize {
+        (0..d.prims.len())
+            .filter(|i| d.owners[*i] == Some(id) && d.subs.get(*i).copied().flatten() == Some(LENS))
+            .map(|i| match &d.prims[i] {
+                Prim::Line { pts, .. } => pts.len(),
+                _ => 0,
+            })
+            .sum()
+    };
+    run(&mut s, "object_styles", json!({"categories": {LENS: {"pattern": null}}}));
+    let solid = points(&plan(&s));
+    // A wave: drawn as the line pattern draws a detail line, its pieces in Lens, in its pen, solid.
+    run(&mut s, "line_pattern", json!({"name": "Wave", "segments": [{"wave": {"length": 4, "frequency": 2, "amplitude": 0.6}}]}));
+    run(&mut s, "object_styles", json!({"categories": {LENS: {"pattern": "Wave"}}}));
+    let d = plan(&s);
+    assert!(points(&d) > 2 * solid, "{} against {solid}", points(&d));
+    let lens = lines(&d, id, Some(LENS));
+    assert!(lens.iter().all(|(_, p, dashed)| *p == Some(Pen(5)) && !dashed), "{lens:?}");
+    assert!(lens.iter().any(|(c, ..)| *c == rgb(RED)), "{lens:?}");
+}
+
+#[test]
+fn a_symbol_given_exactly_the_ink_as_its_colour_keeps_it_under_a_coloured_style() {
+    // The mark is on the line, not in its colour: a symbol coloured (25, 25, 25), the ink, keeps it where Lens is red.
+    let mut s = Session::new();
+    let mut v = luminaire("Luminaire", lens());
+    v["symbols"] = json!([
+        {"arc": {"centre": [0, 0], "radius": 200, "from": 0, "to": 360}, "subcategory": "Lens"},
+        {"line": [[-50, 0], [50, 0]], "subcategory": "Lens", "color": [25, 25, 25]}
+    ]);
+    run(&mut s, "family", v);
+    let id = place(&mut s, "Luminaire");
+    let lens = lines(&plan(&s), id, Some(LENS));
+    assert!(lens.iter().any(|(c, ..)| *c == rgb(RED)), "the circle takes Lens's colour: {lens:?}");
+    assert!(lens.iter().any(|(c, ..)| *c == INK), "the dash coloured the ink keeps it: {lens:?}");
+    // Both take Lens's pen and its pattern.
+    assert!(lens.iter().all(|(_, p, dashed)| *p == Some(Pen(5)) && *dashed), "{lens:?}");
 }

@@ -816,7 +816,9 @@ impl StandardDefinition {
         self.line_weights.check().map_err(|e| format!("{who}: {e}"))?;
         for (category, style) in &self.object_styles {
             crate::styles::known_standard(category).map_err(|e| format!("{who}: {e}"))?;
-            style.check(category).map_err(|e| format!("{who}: {e}"))?;
+            // Its pens: a line pattern is the project's, by name, which a standard doesn't hold.
+            let pens = crate::styles::ObjectStyle { pattern: None, ..style.clone() };
+            pens.check(category, &BTreeMap::new()).map_err(|e| format!("{who}: {e}"))?;
         }
         for (what, n, most) in [
             ("level heads", self.level_heads.len(), crate::elevation_types::MAX_TYPES),

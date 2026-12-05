@@ -79,6 +79,8 @@ pub(crate) fn use_label(u: &Value) -> String {
         "fill_type" => tf("fill type {}", &[&s("name")]),
         "line_style" => tf("line style {}", &[&s("name")]),
         "grid_type" => tf("grid type {}", &[&s("name")]),
+        // A row of Object Styles, in its words: no new phrase to translate.
+        "object_style" => format!("{}: {}", t("Object Styles"), crate::lang::category(&s("category"), true)),
         "view_template" => tf("view template {}", &[&s("name")]),
         "group" => tf("group {}", &[&s("name")]),
         "phase_override" => tf("phase override {}", &[&s("name")]),

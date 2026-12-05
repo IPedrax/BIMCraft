@@ -1888,8 +1888,13 @@ impl<'a> Each<'a> {
         };
         let category = g.categories.get(cat).map_or(all.clone(), |c| c.over(&all));
         // A subcategory's row, over its category's: what its lines are drawn with where it says something.
-        for key in subcategories(cat).map(|s| s.key).chain(m.subcategories_of(cat).map(|(k, _)| k)) {
-            if let Some(row) = g.categories.get(key) {
+        // A family's is held by a key that lives as long as a built-in one's, as a drawing tags its lines with it: made
+        // only for one this view has a row of.
+        let built_in = subcategories(cat).map(|s| (s.key, g.categories.get(s.key)));
+        let theirs =
+            m.subcategories_of(cat).filter_map(|(k, _)| g.categories.get(&k).map(|row| (crate::subcategory::intern(&k), Some(row))));
+        for (key, row) in built_in.chain(theirs) {
+            if let Some(row) = row {
                 let o = layered(row.over(&category));
                 if !o.is_empty() {
                     look.sub_paint.insert((id, key), o);

@@ -5,12 +5,15 @@
 //! Opened from a family document, its family's own subcategories are rows too, which change the family, not the project: a
 //! name, the pens, colour and pattern each starts with in a project that hasn't got it; New adds one and Delete takes one away
 //! (a symbol drawn in it goes back to its category), as drafting tools' family Object Styles do.
+//!
+//! A row's line pattern is picked by name, as a line style's: a project's row among the project's line patterns, a family's
+//! own among the family's (its template's), Solid first.
 
 use crate::popup::Modal;
 
 use std::collections::BTreeMap;
 
-use bimcraft_core::graphics::{CURTAIN_PARTS, Dash, MODEL};
+use bimcraft_core::graphics::{CURTAIN_PARTS, MODEL};
 use bimcraft_core::model::Model;
 use bimcraft_core::pen::{MAX_PEN, Pen};
 use bimcraft_core::styles::ObjectStyle;
@@ -36,9 +39,12 @@ pub(crate) struct OwnRow {
 
 /// The Object Styles dialog: every model category's pens as edited and not yet applied.
 pub(crate) struct ObjectStylesDialog {
-    draft: BTreeMap<&'static str, ObjectStyle>,
+    draft: BTreeMap<String, ObjectStyle>,
     /// What each row of a subcategory a family brought is called (Lighting Fixtures > Lens), by its key.
-    names: BTreeMap<&'static str, String>,
+    names: BTreeMap<String, String>,
+    /// The line patterns a project's row picks among, and a family's own row (the family's), by name.
+    patterns: Vec<String>,
+    own_patterns: Vec<String>,
     /// Opened from a family document (FE-19): its category, whose rows come first, and the note that the project changes.
     family: Option<&'static str>,
     /// The project follows a built-in standard, whose object styles are read-only here.
@@ -55,15 +61,24 @@ impl ObjectStylesDialog {
         // Every model category, the subcategories that have rows of their own (Doors > Opening), a curtain wall's parts, and
         // the subcategories the project's families brought.
         let mut names = BTreeMap::new();
-        let mut keys: Vec<&'static str> = MODEL.iter().copied().chain(bimcraft_core::styles::model_subs()).chain(CURTAIN_PARTS).collect();
+        let mut keys: Vec<String> =
+            MODEL.iter().copied().chain(bimcraft_core::styles::model_subs()).chain(CURTAIN_PARTS).map(str::to_string).collect();
         for s in &m.subcategories {
-            let key = bimcraft_core::subcategory::intern(&s.key());
-            names.insert(key, format!("{} > {}", category(&s.category, true), s.name));
+            let key = s.key();
+            names.insert(key.clone(), format!("{} > {}", category(&s.category, true), s.name));
             keys.push(key);
         }
         ObjectStylesDialog {
-            draft: keys.into_iter().map(|c| (c, m.object_style(c))).collect(),
+            draft: keys
+                .into_iter()
+                .map(|c| {
+                    let style = m.object_style(&c);
+                    (c, style)
+                })
+                .collect(),
             names,
+            patterns: m.line_patterns.keys().cloned().collect(),
+            own_patterns: Vec::new(),
             family: None,
             locked: m.standard_locked(),
             doc: None,
@@ -73,10 +88,17 @@ impl ObjectStylesDialog {
     }
 
     /// Open from family document `doc` of category `category` (its graphics category's key): its rows first, its own
-    /// subcategories `own` among them.
-    pub(crate) fn for_family(m: &Model, category: &'static str, doc: Option<DocId>, own: &[FamilySubcategory]) -> ObjectStylesDialog {
+    /// subcategories `own` among them, picking among its line patterns `patterns`.
+    pub(crate) fn for_family(
+        m: &Model,
+        category: &'static str,
+        doc: Option<DocId>,
+        own: &[FamilySubcategory],
+        patterns: &BTreeMap<String, bimcraft_core::lines::LinePattern>,
+    ) -> ObjectStylesDialog {
         let own = own.iter().map(|s| OwnRow { was: Some(s.name.clone()), sub: s.clone() }).collect();
-        ObjectStylesDialog { family: Some(category), doc, own, ..ObjectStylesDialog::new(m) }
+        let own_patterns = patterns.keys().cloned().collect();
+        ObjectStylesDialog { family: Some(category), doc, own, own_patterns, ..ObjectStylesDialog::new(m) }
     }
 
     /// Whether `name` would be a new subcategory of the family's: not blank, and no other's in any case, own or built in.
@@ -122,13 +144,15 @@ fn colour_field(ui: &mut Ui, colour: &mut Option<[u8; 3]>, name: String) {
     }
 }
 
-/// A drop-down of the line patterns a style takes (none: solid), named `name`.
-fn pattern_field(ui: &mut Ui, pattern: &mut Option<Dash>, name: String) {
-    let shown = t(crate::graphics::dash_name(pattern.unwrap_or(Dash::Solid)));
-    let c = ComboBox::from_id_salt(&name).selected_text(shown).width(100.0).show_ui(ui, |ui| {
-        for each in [Dash::Solid, Dash::Dashed, Dash::Dotted] {
-            let picked = if each == Dash::Solid { None } else { Some(each) };
-            ui.selectable_value(pattern, picked, t(crate::graphics::dash_name(each)));
+/// A drop-down of the line patterns a style takes by name, `patterns`, with Solid (none) first, named `name`. One it names
+/// that isn't among them (gone from the project meanwhile) is shown as it is, and kept until another is picked.
+fn pattern_field(ui: &mut Ui, pattern: &mut Option<String>, patterns: &[String], name: String) {
+    let solid = t(bimcraft_core::lines::SOLID);
+    let shown = pattern.clone().unwrap_or_else(|| solid.to_string());
+    let c = ComboBox::from_id_salt(&name).selected_text(shown).width(140.0).show_ui(ui, |ui| {
+        ui.selectable_value(pattern, None, solid);
+        for each in patterns {
+            ui.selectable_value(pattern, Some(each.clone()), each);
         }
     });
     c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, name.clone()));
@@ -229,7 +253,7 @@ impl BimApp {
             let m = &self.session.model;
             let changed: serde_json::Map<String, Value> = (d.draft.iter())
                 .filter(|(c, s)| m.object_style(c) != **s)
-                .map(|(c, s)| (c.to_string(), json!({"projection": s.projection, "cut": s.cut, "color": s.color, "pattern": s.pattern})))
+                .map(|(c, s)| (c.clone(), json!({"projection": s.projection, "cut": s.cut, "color": s.color, "pattern": s.pattern})))
                 .collect();
             if !changed.is_empty() {
                 failed = self.run("object_styles", json!({"categories": changed})).is_none();
@@ -262,7 +286,8 @@ fn rows(ui: &mut Ui, d: &mut ObjectStylesDialog, delete: &mut Option<usize>) {
     let own_keys: Vec<String> =
         family.map(|f| d.own.iter().map(|o| bimcraft_core::subcategory::key(f, &o.sub.name)).collect()).unwrap_or_default();
     let names: Vec<String> = d.draft.keys().map(|c| row_name(d, c)).collect();
-    let base = family.map(|f| d.draft.get(f).copied().unwrap_or_else(|| bimcraft_core::styles::inherited(&BTreeMap::new(), f)));
+    let base = family.map(|f| d.draft.get(f).cloned().unwrap_or_else(|| bimcraft_core::styles::inherited(&BTreeMap::new(), f)));
+    let (patterns, own_patterns) = (d.patterns.clone(), d.own_patterns.clone());
     let mut all: Vec<(bool, String, Row)> = d
         .draft
         .iter_mut()
@@ -272,7 +297,7 @@ fn rows(ui: &mut Ui, d: &mut ObjectStylesDialog, delete: &mut Option<usize>) {
         .collect();
     if let (Some(f), Some(base)) = (family, base) {
         for (i, o) in d.own.iter().enumerate() {
-            all.push((false, format!("{} > {}", category(f, true), o.sub.name), Row::Own(i, o.sub.style(base))));
+            all.push((false, format!("{} > {}", category(f, true), o.sub.name), Row::Own(i, o.sub.style(base.clone()))));
         }
     }
     all.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
@@ -283,7 +308,7 @@ fn rows(ui: &mut Ui, d: &mut ObjectStylesDialog, delete: &mut Option<usize>) {
                 ui.add_enabled_ui(!locked, |ui| pen_field(ui, &mut style.projection, format!("{name}: {}", t("Projection"))));
                 ui.add_enabled_ui(!locked, |ui| pen_field(ui, &mut style.cut, format!("{name}: {}", t("Cut"))));
                 ui.add_enabled_ui(!locked, |ui| colour_field(ui, &mut style.color, format!("{name}: {}", t("Colour"))));
-                ui.add_enabled_ui(!locked, |ui| pattern_field(ui, &mut style.pattern, format!("{name}: {}", t("Line Pattern"))));
+                ui.add_enabled_ui(!locked, |ui| pattern_field(ui, &mut style.pattern, &patterns, format!("{name}: {}", t("Line Pattern"))));
                 ui.label("");
             }
             Row::Own(i, mut style) => {
@@ -294,11 +319,11 @@ fn rows(ui: &mut Ui, d: &mut ObjectStylesDialog, delete: &mut Option<usize>) {
                     let r = ui.add(TextEdit::singleline(&mut o.sub.name).desired_width(140.0).font(egui::TextStyle::Body));
                     r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, format!("{name}: {}", t("Name"))));
                 });
-                let was = style;
+                let was = style.clone();
                 pen_field(ui, &mut style.projection, format!("{name}: {}", t("Projection")));
                 pen_field(ui, &mut style.cut, format!("{name}: {}", t("Cut")));
                 colour_field(ui, &mut style.color, format!("{name}: {}", t("Colour")));
-                pattern_field(ui, &mut style.pattern, format!("{name}: {}", t("Line Pattern")));
+                pattern_field(ui, &mut style.pattern, &own_patterns, format!("{name}: {}", t("Line Pattern")));
                 if style.projection != was.projection {
                     o.sub.projection = Some(style.projection);
                 }

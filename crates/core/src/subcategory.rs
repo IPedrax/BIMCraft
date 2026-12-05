@@ -8,13 +8,19 @@
 //! ([`Model::merge_subcategories`]): one the project has of that category, by name in any case, keeps the project's style;
 //! one it hasn't is added with the family's. So two families naming the same subcategory share it, and Object Styles,
 //! Visibility/Graphics, filters and view templates treat it as a built-in one.
+//!
+//! A subcategory's line pattern is named, as a line style's is: a family's names one of the family's own line patterns
+//! (`Family::line_patterns`, which its template starts it with), a project's style one of the project's. A family loaded
+//! brings the patterns the project hasn't got by name ([`Model::merge_line_patterns`]); one of a name the project has keeps
+//! the project's definition, as a subcategory keeps the project's style.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
-use crate::graphics::{COMPONENTS, Dash};
+use crate::graphics::COMPONENTS;
+use crate::lines::LinePattern;
 use crate::model::Model;
 use crate::pen::{MAX_PEN, Pen};
 use crate::styles::ObjectStyle;
@@ -37,8 +43,9 @@ pub struct FamilySubcategory {
     pub cut: Option<Pen>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<[u8; 3]>,
+    /// One of its family's line patterns, by name (none: solid).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pattern: Option<Dash>,
+    pub pattern: Option<String>,
 }
 
 impl FamilySubcategory {
@@ -48,7 +55,7 @@ impl FamilySubcategory {
             projection: self.projection.unwrap_or(base.projection),
             cut: self.cut.unwrap_or(base.cut),
             color: self.color,
-            pattern: self.pattern,
+            pattern: self.pattern.clone(),
         }
     }
 }
@@ -104,8 +111,9 @@ pub fn name_ok(who: &str, name: &str) -> Result<(), String> {
 }
 
 /// An error saying what to fix, unless `subs`, a family's of category `category`, are sound: named, each name once in any
-/// case and none of the category's built-in ones, pens that are pens, and no more than [`MAX_FAMILY`].
-pub fn check_family(category: &str, subs: &[FamilySubcategory]) -> Result<(), String> {
+/// case and none of the category's built-in ones, pens that are pens, a line pattern that is one of `patterns`, the
+/// family's, and no more than [`MAX_FAMILY`].
+pub fn check_family(category: &str, subs: &[FamilySubcategory], patterns: &BTreeMap<String, LinePattern>) -> Result<(), String> {
     if subs.len() > MAX_FAMILY {
         return Err(format!("it defines {} subcategories; a family defines up to {MAX_FAMILY}", subs.len()));
     }
@@ -126,18 +134,68 @@ pub fn check_family(category: &str, subs: &[FamilySubcategory]) -> Result<(), St
                 return Err(format!("{who} {what}: a line weight is a pen, 0 (a hairline) to {MAX_PEN}, not {}", p.0));
             }
         }
+        if let Some(p) = &s.pattern
+            && !patterns.contains_key(p)
+        {
+            let shown: String = p.chars().take(40).collect();
+            let there: Vec<&str> = patterns.keys().map(String::as_str).take(12).collect();
+            return Err(format!(
+                "{who} pattern: the family has no line pattern `{shown}`; it has {}{}{}",
+                crate::lines::SOLID,
+                if there.is_empty() { "" } else { " and " },
+                there.join(", ")
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The most line patterns a family carries.
+pub const MAX_FAMILY_PATTERNS: usize = 256;
+
+/// An error saying what to fix, unless `patterns`, a family's own line patterns, are sound: each named as a project's is
+/// (not Solid, which is a line with none), each a pattern, and no more than [`MAX_FAMILY_PATTERNS`].
+pub fn check_family_patterns(patterns: &BTreeMap<String, LinePattern>) -> Result<(), String> {
+    if patterns.len() > MAX_FAMILY_PATTERNS {
+        return Err(format!("it carries {} line patterns; a family carries up to {MAX_FAMILY_PATTERNS}", patterns.len()));
+    }
+    for (name, p) in patterns {
+        if name.trim().is_empty() || name.trim() != name || name.chars().count() > MAX_NAME || name.chars().any(char::is_control) {
+            let shown: String = name.chars().take(40).collect();
+            return Err(format!("line pattern `{shown}`: a name is one line of 1 to {MAX_NAME} characters, with no spaces round it"));
+        }
+        if name.eq_ignore_ascii_case(crate::lines::SOLID) {
+            return Err(format!("line pattern `{name}`: {} is a line with no pattern; name it another way", crate::lines::SOLID));
+        }
+        p.check(name)?;
     }
     Ok(())
 }
 
 /// Each subcategory family `f` defines, with its nested families' (theirs under their own categories), as (category, the
-/// subcategory).
-fn defined(f: &crate::family::Family, out: &mut Vec<(&'static str, FamilySubcategory)>) {
+/// subcategory, the line pattern it names as the family that defines it has it).
+fn defined<'a>(f: &'a crate::family::Family, out: &mut Vec<(&'static str, &'a FamilySubcategory, Option<&'a LinePattern>)>) {
     let category = f.category.graphics_category();
-    out.extend(f.subcategories.iter().map(|s| (category, s.clone())));
+    out.extend(f.subcategories.iter().map(|s| (category, s, s.pattern.as_ref().and_then(|p| f.line_patterns.get(p)))));
     for n in &f.nested {
         defined(&n.family, out);
     }
+}
+
+/// Each line pattern family `f` carries, with its nested families', by name: the first one of a name found, the family's own
+/// before its nested ones'.
+pub fn family_patterns(f: &crate::family::Family) -> BTreeMap<&str, &LinePattern> {
+    let mut out: BTreeMap<&str, &LinePattern> = BTreeMap::new();
+    fn walk<'a>(f: &'a crate::family::Family, out: &mut BTreeMap<&'a str, &'a LinePattern>) {
+        for (n, p) in &f.line_patterns {
+            out.entry(n.as_str()).or_insert(p);
+        }
+        for n in &f.nested {
+            walk(&n.family, out);
+        }
+    }
+    walk(f, &mut out);
+    out
 }
 
 impl Model {
@@ -148,25 +206,26 @@ impl Model {
     }
 
     /// The project's subcategories of category `category`, each with its key, in the order it has them.
-    pub fn subcategories_of<'a>(&'a self, category: &'a str) -> impl Iterator<Item = (&'static str, &'a Subcategory)> + 'a {
-        self.subcategories.iter().filter(move |s| s.category == category).map(|s| (intern(&s.key()), s))
+    pub fn subcategories_of<'a>(&'a self, category: &'a str) -> impl Iterator<Item = (String, &'a Subcategory)> + 'a {
+        self.subcategories.iter().filter(move |s| s.category == category).map(|s| (s.key(), s))
     }
 
-    /// The subcategories its families define that it hasn't got yet, each once, with the style each starts with: the first
-    /// family's, by family name, that defines it.
-    fn unmerged(&self) -> Vec<(Subcategory, ObjectStyle)> {
-        let mut out: Vec<(Subcategory, ObjectStyle)> = Vec::new();
+    /// The subcategories its families define that it hasn't got yet, each once, with the style each starts with (the first
+    /// family's, by family name, that defines it) and the definition of the line pattern that style names, as that family
+    /// has it.
+    fn unmerged(&self) -> Vec<(Subcategory, ObjectStyle, Option<LinePattern>)> {
+        let mut out: Vec<(Subcategory, ObjectStyle, Option<LinePattern>)> = Vec::new();
         let mut all = Vec::new();
         for f in self.families.values() {
             defined(f, &mut all);
         }
-        for (category, s) in all {
+        for (category, s, pattern) in all {
             let k = key(category, &s.name);
-            if self.subcategory(&k).is_some() || out.iter().any(|(o, _)| o.key() == k) {
+            if self.subcategory(&k).is_some() || out.iter().any(|(o, ..)| o.key() == k) {
                 continue;
             }
             let style = s.style(self.object_style(category));
-            out.push((Subcategory { category: category.to_string(), name: s.name.trim().to_string() }, style));
+            out.push((Subcategory { category: category.to_string(), name: s.name.trim().to_string() }, style, pattern.cloned()));
         }
         out
     }
@@ -176,19 +235,39 @@ impl Model {
         self.families.values().any(|f| {
             let mut all = Vec::new();
             defined(f, &mut all);
-            all.iter().any(|(c, s)| self.subcategory(&key(c, &s.name)).is_none())
+            all.iter().any(|(c, s, _)| self.subcategory(&key(c, &s.name)).is_none())
         })
+    }
+
+    /// Family `f`'s line patterns, its nested families' too, merged into the project's by name: each it hasn't got is added
+    /// as the family has it; one it has keeps the project's definition. Whether any was added.
+    pub fn merge_line_patterns(&mut self, f: &crate::family::Family) -> bool {
+        let mut added = false;
+        for (name, p) in family_patterns(f) {
+            if !self.line_patterns.contains_key(name) {
+                self.line_patterns.insert(name.to_string(), p.clone());
+                added = true;
+            }
+        }
+        added
     }
 
     /// Its families' subcategories merged into its own: each it hasn't got of that category, by name in any case, added
     /// with the style the family gives it (kept in Object Styles where it isn't its category's); one it has keeps its own,
-    /// as the project set it. Up to [`MAX_PROJECT`]: the rest draw in their category until some are purged.
+    /// as the project set it. Up to [`MAX_PROJECT`]: the rest draw in their category until some are purged. A line pattern
+    /// a style added names that the project hasn't got comes with it, as the family has it, so nothing it draws with is
+    /// lost; one the project has keeps the project's definition.
     pub fn merge_subcategories(&mut self) {
-        for (sub, style) in self.unmerged() {
+        for (sub, style, pattern) in self.unmerged() {
             if self.subcategories.len() >= MAX_PROJECT {
                 break;
             }
             let k = sub.key();
+            if let (Some(name), Some(p)) = (&style.pattern, pattern)
+                && !self.line_patterns.contains_key(name)
+            {
+                self.line_patterns.insert(name.clone(), p);
+            }
             self.subcategories.push(sub);
             if style == self.object_style(&k) {
                 self.object_styles.remove(&k);

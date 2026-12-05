@@ -272,7 +272,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `color` of its own; a build that reads up to 20 would leave `color` out as a field it doesn't know, drawing the symbol in
 /// the element's colour, and refuse a component's fill. A file of 20 needs no step: it holds neither.
 /// 21 also: a family may define subcategories of its own (`subcategories`), merged into the project's (`subcategories`), and
-/// an object style may hold a `color` and a `pattern`; a build that reads up to 20 would refuse them (unknown fields, read
+/// carry line patterns of its own (`line_patterns`), which its subcategories name; an object style may hold a `color` and a
+/// `pattern`, one of the project's line patterns by name. A build that reads up to 20 would refuse them (unknown fields, read
 /// strictly), not drop them without a word. A file of 20 needs no step: it holds none.
 pub const FORMAT: u32 = 21;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -6282,7 +6283,10 @@ impl Model {
         }
         if object_styles {
             for (category, style) in &definition.object_styles {
-                self.object_styles.insert(category.clone(), *style);
+                // A line pattern the project hasn't got by name is drawn solid.
+                let mut style = style.clone();
+                style.pattern = style.pattern.filter(|p| self.line_patterns.contains_key(p));
+                self.object_styles.insert(category.clone(), style);
             }
         }
         // Under a built-in standard a family of the project's with a different definition is kept, and the heading that
@@ -11821,6 +11825,14 @@ impl Model {
                 t.line_pattern = None;
             }
         }
+        for (n, st) in &mut self.object_styles {
+            if let Some(p) = &st.pattern
+                && !self.line_patterns.contains_key(p)
+            {
+                warnings.push(format!("object style `{n}`: line pattern `{p}` was replaced with {}", lines::SOLID));
+                st.pattern = None;
+            }
+        }
         warnings
     }
 
@@ -11955,7 +11967,7 @@ impl Model {
             if self.subcategory(c).is_none() {
                 crate::styles::known_standard(c)?;
             }
-            style.check(c)?;
+            style.check(c, &self.line_patterns)?;
         }
         for (n, p) in &self.line_patterns {
             if n.eq_ignore_ascii_case(lines::SOLID) {

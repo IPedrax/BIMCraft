@@ -1226,6 +1226,12 @@ pub struct Family {
     /// ([`crate::subcategory`]): its symbols may be drawn in them as in its category's built-in ones.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub subcategories: Vec<crate::subcategory::FamilySubcategory>,
+    /// Its own line patterns, by name, as its template starts it with: what its subcategories' `pattern` names. Loaded into a
+    /// project, each the project hasn't got by name is added; one it has keeps the project's ([`Model::merge_line_patterns`]).
+    ///
+    /// [`Model::merge_line_patterns`]: crate::model::Model::merge_line_patterns
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub line_patterns: BTreeMap<String, crate::lines::LinePattern>,
     /// How a door's or a window's leaves open, which IFC and schedules say; none, a door swings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<crate::model::Operation>,
@@ -1292,6 +1298,7 @@ impl Default for Family {
             dimensions: Vec::new(),
             symbols: Vec::new(),
             subcategories: Vec::new(),
+            line_patterns: BTreeMap::new(),
             operation: None,
             connectors: Vec::new(),
             work_plane_based: false,
@@ -2499,7 +2506,8 @@ impl Family {
                 }
             }
         }
-        crate::subcategory::check_family(self.category.graphics_category(), &self.subcategories)?;
+        crate::subcategory::check_family_patterns(&self.line_patterns)?;
+        crate::subcategory::check_family(self.category.graphics_category(), &self.subcategories, &self.line_patterns)?;
         for (i, y) in self.symbols.iter().enumerate() {
             let Some(name) = &y.subcategory else { continue };
             if self.subcategory_key(name).is_none() {

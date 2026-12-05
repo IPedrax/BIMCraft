@@ -1666,10 +1666,21 @@ doors' swings and the windows' opening lines are in Opening. A selected symbol's
 subcategories and the family's own.
 
 A family defines subcategories of its own (`subcategories`, `crate::subcategory`), as drafting tools do: each `{name,
-projection?, cut?, color?, pattern?}`, its pens (none: its category's), its colour (none: ink) and its line pattern (`solid`,
-`dashed` or `dotted`) the style it starts with in a project that hasn't got it. `Family::check` refuses a blank name or one of
-more than 100 characters or lines, a name twice in any case, a name of one of its category's built-in subcategories (a door's
-Opening), a pen that isn't one, and more than 64. Its key is its category's and its name in lower case (`lighting:lens`,
+projection?, cut?, color?, pattern?}`, its pens (none: its category's), its colour (none: ink) and its line pattern (one of the
+family's own line patterns by name; none: solid) the style it starts with in a project that hasn't got it. `Family::check`
+refuses a blank name or one of more than 100 characters or lines, a name twice in any case, a name of one of its category's
+built-in subcategories (a door's Opening), a pen that isn't one, a pattern the family hasn't got, and more than 64.
+
+A family carries its own line patterns (`line_patterns`, `{name: segments}` as a project's `line_pattern` makes them), which its
+template starts it with: File > New > Family gives a new family a project's starter patterns in the project's language, less the
+grid types' (`lines::family_patterns`). They are named as a project's are (not Solid, no spaces round a name, at most 256,
+`subcategory::check_family_patterns`). The family document's Object Styles picks a family row's pattern among them; its scratch
+project draws with the family's own readings. Whenever the `family` command puts a family in the project (a load from a file
+or a definition, Load into Project, a family made or changed by command), its patterns and its nested families' that the project
+hasn't got by name are added as the family has them; one of a name the project has keeps the project's reading, as a
+subcategory keeps the project's style (`Model::merge_line_patterns`). A subcategory merged from a family the project got any
+other way (a library insert, a scratch project) brings the pattern its style names the same way (`Model::merge_subcategories`),
+so nothing a style draws with is lost. Its key is its category's and its name in lower case (`lighting:lens`,
 `subcategory::key`); `Family::subcategory_key` finds a built-in one first. A nested family's are its own, under its category.
 When a family is loaded or reloaded (any command after which a family defines one the project hasn't got: the engine's
 `Model::merge_subcategories`), its subcategories merge into the project's (`Model::subcategories`, `{category, name}`): one the
@@ -1678,13 +1689,15 @@ added with the family's style, kept among the Object Styles where it isn't its c
 one Lighting Fixtures > Lens, and reloading a family whose Lens changed leaves the project's Lens as the project set it. Undo
 takes a load's subcategories back with it. A family deleted leaves its subcategories in the project; nothing purges them yet.
 The family document's Object Styles (Manage) edits them: its own rows are under its category's, a name to type and Delete on each, the name typed, the
-pens, colour and pattern picked; New adds one by the name typed, Delete takes one away and a symbol drawn in it goes back to
+pens, colour and pattern picked (Solid or one of the family's patterns; the category rows, which change the project, pick among
+the project's); New adds one by the name typed, Delete takes one away and a symbol drawn in it goes back to
 its category, and a rename follows into the symbols drawn in it. They are a step of the family's history, not the project's,
 and reach the project on Load into Project (`family_subcategory_tests.rs`, `tests/family_subcategories.rs`).
 
 `Model::component_marks` places a component's marks (mirrored, then turned and moved) and `Model::opening_marks` an opening's,
-and `render::marks` draws them: lines in the category's pen (`BY_CATEGORY`, so Object Styles and Visibility/Graphics apply), dots
-as filled discs. Coarse detail leaves them out, unless their Visibility Settings tick Coarse (F8, *Visibility Settings*). A label's anchor is placed with the component (turned, mirrored, moved) but its
+and `render::marks` draws them: lines in the category's pen (`BY_CATEGORY`, so Object Styles and Visibility/Graphics apply; a
+symbol given a `color` is marked `BY_CATEGORY_OWN_COLOUR`, which takes the style's pen and pattern and keeps its colour, whatever
+it is, the ink's too), dots as filled discs. Coarse detail leaves them out, unless their Visibility Settings tick Coarse (F8, *Visibility Settings*). A label's anchor is placed with the component (turned, mirrored, moved) but its
 letters never are: they are always drawn at 0 degrees in the view, left to right with a horizontal baseline, however the component
 stands (the simplest rule; no flipping by quadrant). Symbols are annotation of the component's level: they draw in that level's
 plan and its ceiling plan whatever height the component's forms reach (a ceiling light shows its symbols in the floor plan) and
@@ -1692,9 +1705,11 @@ on no other level's; the forms are outlined by the old rule (whole while any of 
 and not in ceiling plans). A component with no forms draws its symbols the same way. IFC export ignores symbols (they are plan notation, not geometry); the Family Editor's Annotate > Detail makes
 all five parts. Library parts: a symbol of any kind has its own id and GUID (`HasPart`, `keep_parts`). A file written with
 `text` or `dot` symbols, or symbols on a category other than a door or a window, is read by an older version only with them left
-out or refused, so the file format is unchanged. A component's `fill`, `color` and a family's `subcategories` came with format 21 (see `FORMAT`): a project of 21 is
-refused by a build that reads up to 20, and a family file, which has no format, is refused by an older build's strict reading
-(an unknown field), so neither is lost without a word.
+out or refused, so the file format is unchanged. A component's `fill`, `color` and a family's `subcategories` and `line_patterns` came with format 21 (see `FORMAT`): a project of 21 is
+refused by a build that reads up to 20, and a family as a project or a command's `definition` holds it is refused by an older
+build's strict reading (an unknown field). A family file loaded by `path`, which has no format, keeps opening in an older build
+with the field left out and a warning naming it (`\`line_patterns\` in Lamp.json is not a family's and was left out`), as every
+family file field has always been treated, so it is never lost without a word.
 
 
 ## Symbol sets
