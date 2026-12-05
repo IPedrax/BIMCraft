@@ -239,6 +239,13 @@ rules that got it there:
   the tower's walls don't fit nearly three minutes.
 - **Marks and room numbers count on** (`commands::Numbering`), each taken mark read once, rather than `next_number` going
   through every mark taken so far for each door.
+- **Bodies are read ahead on every core** (`Reader::ahead`): a loop names the products it is about to read, and the first one
+  not read yet has the next 2,048 read at once (their body items, frames and axes), each thread a reader of its own, what each
+  couldn't read noted as reading them in order would have. The loop itself runs as it was written, so the model is the one
+  reading them one by one makes (`bodies_read_ahead_on_every_core_make_the_model_reading_them_one_by_one_makes`). It halves
+  the walls and the railings; each product's work is walking its chain of placements through millions of entities, which
+  memory, not the cores, holds back.
+- **The parsed file is let go on a thread of its own** (`from_step`): six million entities took a second to free.
 
 The window opens an IFC file of 1 MB or more on a thread of its own (`opening::IFC_IN_BACKGROUND`), and the box says what is
 being read (`Reading the IFC file`, `Reading walls`, `Joining walls`, … `Checking the model`) with a bar where it is counted.
