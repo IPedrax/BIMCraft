@@ -12885,7 +12885,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
     if !adjusted.is_empty() {
         out["adjusted"] = json!(adjusted);
     }
-    let malformed: Vec<Id> = crate::curtain::malformed_walls(&s.model).into_iter().filter(|id| ids.contains(id)).collect();
+    let malformed: Vec<Id> = crate::curtain::malformed_among(&s.model, ids.iter().copied());
     if !malformed.is_empty() {
         out["warning"] = json!(format!(
             "{} (wall {malformed:?}); `modify {{id, curtain: {{absorb_columns: true}}}}` removes the last interior grid",

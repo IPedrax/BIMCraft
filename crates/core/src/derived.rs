@@ -662,6 +662,10 @@ pub struct Derived {
     /// Each level's tags of no view ([`crate::render::tags_of_level`]), with the token and version of the elements they are
     /// of: a plan and a snap ask them at each draw and each move of the pointer.
     level_tags: Mutex<Option<KeptLevelTags>>,
+    /// Each view's snap candidates outside the tiles by their boxes ([`crate::snap::Far`]), with what they are of: a snap asked
+    /// a tower's storey's ten thousand of them at every move of the pointer. Shared by the model's copies, which find theirs
+    /// there (a copy of the same elements) or bring up to date their parent's (one an edit made).
+    snap_far: Arc<Mutex<Vec<KeptFar>>>,
     /// Views' looks ([`crate::graphics::Look::with`]), each with the token and version of the elements and what else it is of:
     /// a plan, a snap and the 3D view ask at each draw, and with a link's elements each look was every one of them.
     looks: Mutex<Vec<KeptLook>>,
@@ -719,6 +723,19 @@ type KeptAnchors = (
     HashMap<Id, Anchors>,
 );
 type KeptLevelTags = (u64, u64, HashMap<Guid, Arc<BTreeSet<Id>>>);
+
+/// The views' [`crate::snap::Far`], by view and whether a stair lends only its line's corners, with the token and version of
+/// the elements and the types and families they were made with.
+/// The most states of the elements [`Derived`]'s snap candidates are kept for, among a model's copies.
+const FARS: usize = 4;
+
+type KeptFar = (
+    u64,
+    u64,
+    crate::shared::Identity<crate::model::Types>,
+    crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
+    HashMap<(Id, bool), Arc<crate::snap::Far>>,
+);
 
 /// A shaft as a slab asks of it: its span, its plan box [x0, y0, x1, y1] and its outline.
 #[derive(Debug)]
@@ -905,6 +922,47 @@ impl Derived {
         made
     }
 
+    /// What `make` finds of the snap candidates of view `key.0` outside the tiles, kept until the elements, the types or the
+    /// families change.
+    pub(crate) fn snap_far(
+        &self,
+        elements: &Elements,
+        types: &crate::shared::Shared<crate::model::Types>,
+        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        key: (Id, bool),
+        make: impl FnOnce() -> crate::snap::Far,
+        update: impl FnOnce(&crate::snap::Far, &BTreeSet<Id>) -> Option<crate::snap::Far>,
+    ) -> Arc<crate::snap::Far> {
+        let (token, version) = elements.state();
+        let of = |k: &KeptFar, state: (u64, u64)| (k.0, k.1) == state && k.2.is_of(types) && k.3.is_of(families);
+        let (kept, parent) = match self.snap_far.lock() {
+            Ok(all) => (
+                all.iter().find(|k| of(k, (token, version))).and_then(|k| k.4.get(&key)).cloned(),
+                all.iter().find(|k| of(k, elements.base())).and_then(|k| k.4.get(&key)).cloned(),
+            ),
+            Err(_) => (None, None),
+        };
+        if let Some(far) = kept {
+            return far;
+        }
+        let updated = parent.zip(elements.touched()).and_then(|(parent, ids)| update(&parent, &ids));
+        let made = Arc::new(updated.unwrap_or_else(make));
+        if let Ok(mut all) = self.snap_far.lock() {
+            match all.iter_mut().find(|k| of(k, (token, version))) {
+                Some(k) => {
+                    k.4.insert(key, Arc::clone(&made));
+                }
+                None => {
+                    if all.len() >= FARS {
+                        all.remove(0);
+                    }
+                    all.push((token, version, types.identity(), families.identity(), HashMap::from([(key, Arc::clone(&made))])));
+                }
+            }
+        }
+        made
+    }
+
     /// Let go of the kept plans, tables, anchors and tags: what a model on its way into the undo history need not carry.
     pub(crate) fn forget(&self) {
         if let Ok(mut plans) = self.plans.lock() {
@@ -1028,6 +1086,7 @@ impl Clone for Derived {
             tables: Mutex::new(None),
             anchors: Mutex::new(None),
             level_tags: Mutex::new(None),
+            snap_far: Arc::clone(&self.snap_far),
             looks: Mutex::new(Vec::new()),
             parent_looks: self.looks.lock().map(|l| l.clone()).unwrap_or_default(),
             shapes: Arc::clone(&self.shapes),
