@@ -7,41 +7,41 @@
 # saves would no longer fit and all of them would compile again (163 crates did, on Windows). The Scripts job checks that every
 # crate of the workspace is named here.
 
-[profile.dev.package.tracer-old]
+[profile.dev.package.tracer]
 debug = 0
 
-[profile.dev.package.tracer-old-assistant]
+[profile.dev.package.tracer-assistant]
 debug = 0
 
-[profile.dev.package.tracer-old-cli]
+[profile.dev.package.tracer-cli]
 debug = 0
 
-[profile.dev.package.tracer-old-core]
+[profile.dev.package.tracer-core]
 debug = 0
 
-[profile.dev.package.tracer-old-cowork]
+[profile.dev.package.tracer-cowork]
 debug = 0
 
-[profile.dev.package.tracer-old-dwg]
+[profile.dev.package.tracer-dwg]
 debug = 0
 
-[profile.dev.package.tracer-old-i18n]
+[profile.dev.package.tracer-i18n]
 debug = 0
 
-[profile.dev.package.tracer-old-plugin]
+[profile.dev.package.tracer-plugin]
 debug = 0
 
-[profile.dev.package.tracer-old-plugin-sdk]
+[profile.dev.package.tracer-plugin-sdk]
 debug = 0
 
-[profile.dev.package.tracer-old-pyaddins]
+[profile.dev.package.tracer-pyaddins]
 debug = 0
 
-[profile.dev.package.tracer-old-rvt]
+[profile.dev.package.tracer-rvt]
 debug = 0
 
-[profile.dev.package.tracer-old-ui-egui]
+[profile.dev.package.tracer-ui-egui]
 debug = 0
 
-[profile.dev.package.tracer-old-update]
+[profile.dev.package.tracer-update]
 debug = 0
