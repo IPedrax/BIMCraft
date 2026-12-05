@@ -298,16 +298,16 @@ impl Shown {
     }
 
     fn pick(&self, at: (f32, f32), tol: f32) -> Option<Id> {
-        self.drawing.pick(self.own(at), tol / self.place.k)
+        self.drawing.pick_all_kept(self.own(at), tol / self.place.k).first().copied()
     }
 
     pub(crate) fn pick_all(&self, at: (f32, f32), tol: f32) -> Vec<Id> {
-        self.drawing.pick_all(self.own(at), tol / self.place.k)
+        self.drawing.pick_all_kept(self.own(at), tol / self.place.k)
     }
 
     /// [`Shown::pick_all`] with what links build too: what a dimension may measure to.
     pub(crate) fn pick_all_measured(&self, at: (f32, f32), tol: f32) -> Vec<Id> {
-        self.drawing.pick_all_measured(self.own(at), tol / self.place.k)
+        self.drawing.pick_all_measured_kept(self.own(at), tol / self.place.k)
     }
 
     fn in_box(&self, a: (f32, f32), b: (f32, f32), crossing: bool) -> Vec<Id> {

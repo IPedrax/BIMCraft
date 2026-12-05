@@ -261,6 +261,9 @@ impl Bench {
             if !self.finished {
                 self.finished = true;
                 self.report();
+                // A scenario's edits are dropped, as Don't Save drops them: a window left asking whether to save them never quit.
+                app.retire_autosave();
+                app.closing = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             return;
