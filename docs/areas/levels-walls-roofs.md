@@ -85,6 +85,15 @@ A floor's sketch on the 3D view's work plane snaps to its level's plan the same 
 wall's own rectangle sets none), one undo step. A plan can't show the shape: there Go To View lists the sections and elevations along
 the wall and the 3D view, and Open View opens the one picked in sketch mode (`crates/ui-egui/src/profile.rs`).
 
+A straight, upright, unattached wall can also carry sweeps and reveals (Revit's Wall Sweep and Wall Reveal; a niche is a deep
+reveal): `bands` holds them as `{kind: sweep|reveal, face: exterior|interior, from, to, bottom, top, depth}` — a stretch of its
+location line from `from` to `to` mm, from `bottom` to `top` mm above its base, standing `depth` mm out of its face (a sweep) or
+cut into it (a reveal). `wall_band` adds one, `wall_band_remove {wall, band}` takes one off, and `Model::check` keeps them within
+the wall's length and height, a reveal shallower than the wall, and no two overlapping. In the wall's solid (`walls::prisms_holed`)
+each stretch inside a band gets its own ring: a reveal's is the outline clipped to the face cut in by its depth, a sweep adds a
+prism standing out of the face, so 3D, sections and IFC take them as they take any wall. Left: arbitrary swept profiles along
+the wall (Revit's profile-based sweeps), bands on slanted, curved, attached and curtain walls, and their plan symbols.
+
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,
 unattached, with the same base and top; each type three layers, finish, structure and finish, each with a material and a

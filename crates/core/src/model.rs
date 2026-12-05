@@ -399,6 +399,40 @@ fn default_grade() -> String {
     crate::rebar::GRADE.into()
 }
 
+/// A band along a wall on one of its faces: a sweep projecting out of the face, or a reveal cut into it
+/// (Revit's Wall Sweep and Wall Reveal; ARCHLine's niche is a deep reveal).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Band {
+    /// `sweep` or `reveal`.
+    pub kind: BandKind,
+    /// The `exterior` or `interior` face.
+    pub face: BandFace,
+    /// From this far along its location line from its start, mm.
+    pub from: f64,
+    /// To this far along it, mm.
+    pub to: f64,
+    /// From this high above its base, mm.
+    pub bottom: f64,
+    /// To this high above its base, mm.
+    pub top: f64,
+    /// How far out of the face a sweep stands, or into it a reveal is cut, mm.
+    pub depth: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BandKind {
+    Sweep,
+    Reveal,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BandFace {
+    Exterior,
+    Interior,
+}
+
 /// A wall: its location line from `start` to `end`, straight or, turning `arc` degrees, an arc;
 /// which line of the wall that is (its `location`); its exterior side to the left of start to end,
 /// as Revit's, so walls drawn clockwise face out.
@@ -452,6 +486,11 @@ pub struct Wall {
     /// others are holes in it. Empty, the rectangle.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub profile: Vec<Vec<P2>>,
+    /// Its sweeps and reveals (Revit's Wall Sweep and Wall Reveal; a niche is a deep reveal): bands along it on one
+    /// face, projecting out of the face or cut into it. A straight, upright, unattached wall only, as an edited
+    /// profile is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bands: Vec<Band>,
     /// A curtain wall's edits, apart from its type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub curtain: Option<crate::curtain::CurtainEdits>,
@@ -10332,6 +10371,68 @@ impl Model {
                         ));
                     }
                 }
+                if !w.bands.is_empty() {
+                    let why = if w.arc != 0.0 {
+                        Some("a curved wall's")
+                    } else if w.slant != 0.0 {
+                        Some("a slanted wall's")
+                    } else if w.attach_top.is_some() || w.attach_base.is_some() {
+                        Some("an attached wall's")
+                    } else if w.panel_of.is_some() || crate::curtain::pattern(self, w).is_some() {
+                        Some("a curtain wall's, or a wall in one's,")
+                    } else {
+                        None
+                    };
+                    if let Some(why) = why {
+                        return Err(format!(
+                            "{who}: {why} wall can't have sweeps or reveals; clear its bands (`modify {{id, bands: []}}`) or make it straight, upright and unattached first"
+                        ));
+                    }
+                    if w.bands.len() > walls::MAX_BANDS {
+                        return Err(format!("{who}: it has {} sweeps and reveals; it holds up to {}", w.bands.len(), walls::MAX_BANDS));
+                    }
+                    let length = w.start.dist(w.end);
+                    let (base, top) = (self.base_z(w), self.top_z(w));
+                    let height = top - base;
+                    let (ext, int) = walls::faces(self, w);
+                    let thick = (ext - int).abs();
+                    for (i, b) in w.bands.iter().enumerate() {
+                        let what = format!("{who} band {i}");
+                        for (k, v) in [("from", b.from), ("to", b.to), ("bottom", b.bottom), ("top", b.top), ("depth", b.depth)] {
+                            if !v.is_finite() || v.abs() > MAX_COORD {
+                                return Err(format!("{what}: `{k}` is a length in mm within the model's limits, not {v}"));
+                            }
+                        }
+                        if !(b.from >= -TOL && b.to <= length + TOL && b.to > b.from + TOL) {
+                            return Err(format!(
+                                "{what}: it runs from {from:.0} to {to:.0} mm along the wall, but must run forward between its ends (0 and {length:.0} mm)",
+                                from = b.from,
+                                to = b.to
+                            ));
+                        }
+                        if !(b.bottom >= -TOL && b.top <= height + TOL && b.top > b.bottom + TOL) {
+                            return Err(format!(
+                                "{what}: it stands from {bottom:.0} to {top:.0} mm above the wall's base, but must stand forward within its height ({height:.0} mm)",
+                                bottom = b.bottom,
+                                top = b.top
+                            ));
+                        }
+                        if b.depth <= TOL {
+                            return Err(format!("{what}: its `depth` is above 0 mm, not {depth:.0}", depth = b.depth));
+                        }
+                        if b.kind == BandKind::Reveal && b.depth >= thick - TOL {
+                            return Err(format!(
+                                "{who}: band {i} is a reveal {depth:.0} mm deep, but the wall is only {thick:.0} mm thick; make it a sweep or shallower",
+                                depth = b.depth
+                            ));
+                        }
+                        for (j, o) in w.bands.iter().enumerate().take(i) {
+                            if b.from < o.to - TOL && o.from < b.to - TOL && b.bottom < o.top - TOL && o.bottom < b.top - TOL {
+                                return Err(format!("{who}: band {i} overlaps band {j} along the wall and up it"));
+                            }
+                        }
+                    }
+                }
                 let (base, top) = (self.base_z(w), self.top_z(w));
                 if top <= base + TOL {
                     let (tall, short) = ((top - base).round() + 0.0, (base - top).round() + 0.0);
@@ -12256,6 +12357,7 @@ mod tests {
             panel_of: None,
             slant: 0.0,
             profile: Vec::new(),
+            bands: Vec::new(),
             framing: None,
         })
     }
