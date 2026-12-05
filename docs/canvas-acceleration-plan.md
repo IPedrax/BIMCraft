@@ -135,7 +135,7 @@ pans, and the view once still, draw egui's own triangles as before, so what this
 - [x] 2. Hover and selection in place
 - [x] 3. Pan as a transform
 - [x] 4. Plans on the view workers (for moving; opening a plan and edits stay in the frame)
-- [ ] 5. Geometry apart from the view (zooming draws the kept lines sharp meanwhile: above)
+- [ ] 5. Geometry apart from the view (zooming draws the kept lines sharp meanwhile: above; a plan is drawn near its view only, with picking through a grid of its primitives: [performance](performance.md#drafting-on-a-towers-storey-and-over-big-links-2026-12-05))
 - [ ] 6. Fragments by element
 - [ ] 7. Section overlays and sheets
 - [x] 8. Selecting many elements

@@ -196,7 +196,7 @@ fn tile(v: f64) -> i64 {
 }
 
 /// Bands of height, mm, and the band of walls whose heights aren't known, which every height reaches.
-const BAND: f64 = 1000.0;
+pub(crate) const BAND: f64 = 1000.0;
 const ANY: i64 = i64::MIN;
 
 /// The bands from `lo` to `hi`, either way up: `[ANY, ANY]` where they aren't finite numbers, or when tiles × bands would
