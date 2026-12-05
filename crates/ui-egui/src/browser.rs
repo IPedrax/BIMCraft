@@ -508,19 +508,25 @@ impl BimApp {
             } else {
                 ui.selectable_label(on, text)
             };
-            // A drag's release can still report a click on the row; remember that the row moved and
-            // ignore the click, so the sheet stays active for the drop.
+            // A drag's release can still report a click on the row: compare the pointer's press and
+            // release positions and ignore the click when the hand moved, as egui's click threshold does.
             let clicked = if node.drag.is_some() {
-                let moved_key = egui::Id::new("schedule-dragged");
-                let mut moved = ui.data(|d| d.get_temp::<bool>(moved_key).unwrap_or(false));
-                if r.drag_started() || r.dragged() {
-                    moved = true;
+                let key = egui::Id::new("schedule-press-origin");
+                let released = ui.input(|i| i.pointer.any_released());
+                let moved = released
+                    && ui
+                        .data(|d| d.get_temp::<egui::Pos2>(key))
+                        .zip(ui.input(|i| i.pointer.latest_pos()))
+                        .is_some_and(|(from, to)| from.distance(to) > 6.0);
+                if ui.input(|i| i.pointer.any_pressed())
+                    && let Some(p) = ui.input(|i| i.pointer.press_origin())
+                {
+                    ui.data_mut(|d| d.insert_temp(key, p));
                 }
                 let clicked = r.clicked() && !moved;
-                if ui.input(|i| i.pointer.any_released()) {
-                    moved = false;
+                if released {
+                    ui.data_mut(|d| d.remove::<egui::Pos2>(key));
                 }
-                ui.data_mut(|d| d.insert_temp(moved_key, moved));
                 clicked
             } else {
                 r.clicked()

@@ -109,7 +109,7 @@ msgstr ""
 msgid "3D Models"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:604
+#: crates/ui-egui/src/browser.rs:610
 #: crates/ui-egui/src/lib.rs:5694
 #: crates/ui-egui/src/properties.rs:2439
 msgid "3D View"
@@ -123,7 +123,7 @@ msgstr ""
 msgid "3D View: {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:666
+#: crates/ui-egui/src/browser.rs:672
 #: crates/ui-egui/src/editor/document.rs:1280
 #: crates/ui-egui/src/properties.rs:2024
 msgid "3D Views"
@@ -2503,7 +2503,7 @@ msgstr ""
 msgid "Callout: click two opposite corners of a fragment on a plan, a section or an elevation; a larger view of it is made at the Options Bar's scale, and its callout and boundary stay on this view"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:725
+#: crates/ui-egui/src/browser.rs:731
 #: crates/ui-egui/src/properties.rs:2009
 #: crates/ui-egui/src/properties.rs:2019
 msgid "Callouts"
@@ -2760,7 +2760,7 @@ msgstr ""
 msgid "Ceiling Plan: {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:665
+#: crates/ui-egui/src/browser.rs:671
 #: crates/ui-egui/src/editor/document.rs:1279
 #: crates/ui-egui/src/properties.rs:2016
 msgid "Ceiling Plans"
@@ -4650,7 +4650,7 @@ msgstr ""
 msgid "Corner"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:822
+#: crates/ui-egui/src/browser.rs:828
 #: crates/ui-egui/src/curtain.rs:382
 #: crates/ui-egui/src/curtain.rs:569
 msgid "Corner Mullion"
@@ -6186,7 +6186,7 @@ msgstr ""
 msgid "Dummy Script"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:649
+#: crates/ui-egui/src/browser.rs:655
 #: crates/ui-egui/src/materials.rs:372
 #: crates/ui-egui/src/publisher.rs:617
 #: crates/ui-egui/src/titleblocks.rs:667
@@ -6211,11 +6211,11 @@ msgstr ""
 msgid "Duplicate View: open a plan first"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:651
+#: crates/ui-egui/src/browser.rs:657
 msgid "Duplicate as Dependent"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:650
+#: crates/ui-egui/src/browser.rs:656
 msgid "Duplicate with Detailing"
 msgstr ""
 
@@ -6693,7 +6693,7 @@ msgstr ""
 msgid "Elevations"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:685
+#: crates/ui-egui/src/browser.rs:691
 msgid "Elevations (Building Elevation)"
 msgstr ""
 
@@ -7092,7 +7092,7 @@ msgstr ""
 msgid "Falls"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:856
+#: crates/ui-egui/src/browser.rs:862
 #: crates/ui-egui/src/editor/nested.rs:386
 #: crates/ui-egui/src/parameters.rs:698
 #: crates/ui-egui/src/start.rs:338
@@ -7714,7 +7714,7 @@ msgstr ""
 msgid "Floor Plan: {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:664
+#: crates/ui-egui/src/browser.rs:670
 #: crates/ui-egui/src/editor/document.rs:1278
 #: crates/ui-egui/src/properties.rs:2011
 #: crates/ui-egui/src/properties.rs:2012
@@ -8058,7 +8058,7 @@ msgstr ""
 msgid "Generic"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:822
+#: crates/ui-egui/src/browser.rs:828
 msgid "Generic Panel"
 msgstr ""
 
@@ -10024,7 +10024,7 @@ msgstr ""
 msgid "Linked File"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:786
+#: crates/ui-egui/src/browser.rs:792
 msgid "Linked Models"
 msgstr ""
 
@@ -12795,7 +12795,7 @@ msgstr ""
 msgid "Panel Schedule: {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:756
+#: crates/ui-egui/src/browser.rs:762
 msgid "Panel Schedules"
 msgstr ""
 
@@ -14151,7 +14151,7 @@ msgstr ""
 msgid "Print"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:564
+#: crates/ui-egui/src/browser.rs:570
 msgid "Print Set {}"
 msgstr ""
 
@@ -14702,7 +14702,7 @@ msgstr ""
 msgid "Rectangle: four lines between two opposite corners"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:822
+#: crates/ui-egui/src/browser.rs:828
 msgid "Rectangular Mullion"
 msgstr ""
 
@@ -14879,7 +14879,7 @@ msgstr ""
 msgid "Reinforcement Detail"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:765
+#: crates/ui-egui/src/browser.rs:771
 msgid "Reinforcement Details"
 msgstr ""
 
@@ -14899,7 +14899,7 @@ msgstr ""
 msgid "Relative"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:779
+#: crates/ui-egui/src/browser.rs:785
 #: crates/ui-egui/src/manage_links.rs:174
 msgid "Reload"
 msgstr ""
@@ -14908,7 +14908,7 @@ msgstr ""
 msgid "Reload 3D Model"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:786
+#: crates/ui-egui/src/browser.rs:792
 msgid "Reload All"
 msgstr ""
 
@@ -16146,7 +16146,7 @@ msgstr ""
 msgid "Schedules"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:767
+#: crates/ui-egui/src/browser.rs:773
 msgid "Schedules/Quantities (all)"
 msgstr ""
 
@@ -16266,7 +16266,7 @@ msgstr ""
 msgid "Sections"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:685
+#: crates/ui-egui/src/browser.rs:691
 msgid "Sections (Building Section)"
 msgstr ""
 
@@ -16345,7 +16345,7 @@ msgid "Select All"
 msgstr ""
 
 #: crates/core/src/commands.rs:3921
-#: crates/ui-egui/src/browser.rs:806
+#: crates/ui-egui/src/browser.rs:812
 #: crates/ui-egui/src/context.rs:26
 #: crates/ui-egui/src/context.rs:107
 msgid "Select All Instances"
@@ -16705,7 +16705,7 @@ msgstr ""
 msgid "Sheets"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:580
+#: crates/ui-egui/src/browser.rs:586
 msgid "Sheets (all)"
 msgstr ""
 
@@ -16819,8 +16819,8 @@ msgstr ""
 msgid "Show another view under this one"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:657
-#: crates/ui-egui/src/browser.rs:692
+#: crates/ui-egui/src/browser.rs:663
+#: crates/ui-egui/src/browser.rs:698
 msgid "Show as Underlay"
 msgstr ""
 
@@ -20482,7 +20482,7 @@ msgstr ""
 msgid "Views"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:730
+#: crates/ui-egui/src/browser.rs:736
 #: crates/ui-egui/src/editor/document.rs:1273
 msgid "Views (all)"
 msgstr ""
@@ -22343,7 +22343,7 @@ msgstr ""
 msgid "{} (not found)"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:778
+#: crates/ui-egui/src/browser.rs:784
 msgid "{} (not loaded)"
 msgstr ""
 
