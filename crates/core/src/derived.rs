@@ -779,8 +779,9 @@ impl Derived {
         update: impl FnOnce(&crate::walls::Index, &BTreeSet<Id>) -> crate::walls::Index,
     ) -> Arc<crate::walls::Index> {
         let (token, version) = elements.state();
-        if let Ok(now) = self.index.lock()
-            && let Some((t, v, of, index)) = now.as_ref()
+        // Made under the lock: threads drawing a plan side by side ask at once, and each made one of every element.
+        let Ok(mut now) = self.index.lock() else { return Arc::new(make()) };
+        if let Some((t, v, of, index)) = now.as_ref()
             && (*t, *v) == (token, version)
             && of.is_of(types)
         {
@@ -791,9 +792,7 @@ impl Derived {
             (Some((t, v, of, parent)), Some(ids)) if (t, v) == elements.base() && of.is_of(types) => Arc::new(update(&parent, &ids)),
             _ => Arc::new(make()),
         };
-        if let Ok(mut now) = self.index.lock() {
-            *now = Some((token, version, types.identity(), Arc::clone(&made)));
-        }
+        *now = Some((token, version, types.identity(), Arc::clone(&made)));
         made
     }
 
@@ -1054,19 +1053,19 @@ impl Derived {
     /// The lookup of `elements`: kept, brought up to date from the parent's, or made.
     pub fn lookup(&self, elements: &Elements) -> Arc<Lookup> {
         let (token, version) = elements.state();
-        if let Some((t, v, l)) = self.current()
-            && (t, v) == (token, version)
-        {
-            return l;
-        }
-        let made = match (&self.parent, elements.touched()) {
+        let make = || match (&self.parent, elements.touched()) {
             (Some((t, v, parent)), Some(ids)) if (*t, *v) == elements.base() => parent.updated(elements, &ids),
             _ => Lookup::of(elements),
         };
-        let made = Arc::new(made);
-        if let Ok(mut now) = self.now.lock() {
-            *now = Some((token, version, Arc::clone(&made)));
+        // Made under the lock, once, however many threads ask at once.
+        let Ok(mut now) = self.now.lock() else { return Arc::new(make()) };
+        if let Some((t, v, l)) = now.as_ref()
+            && (*t, *v) == (token, version)
+        {
+            return Arc::clone(l);
         }
+        let made = Arc::new(make());
+        *now = Some((token, version, Arc::clone(&made)));
         made
     }
 }
