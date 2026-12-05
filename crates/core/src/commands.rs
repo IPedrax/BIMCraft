@@ -5632,19 +5632,52 @@ fn relink(s: &mut Session) -> Vec<Value> {
             _ => None,
         })
         .collect();
+    // Each file once, and side by side: a project with four IFC links read them one after another, a third of a minute.
+    let mut paths: Vec<String> = links.iter().filter(|l| !l.3).map(|l| l.2.clone()).collect();
+    paths.sort();
+    paths.dedup();
+    let wanted: Vec<(String, PathBuf)> = paths.into_iter().map(|p| (p.clone(), beside(s, &p))).collect();
+    let mut read: BTreeMap<String, Result<Arc<Model>, String>> = BTreeMap::new();
+    // The one the front end read already, with its box.
+    for (path, full) in &wanted {
+        if s.ready.as_ref().is_some_and(|(at, _)| at == full)
+            && let Some((_, m)) = s.ready.take()
+        {
+            read.insert(path.clone(), Ok(m));
+        }
+    }
+    let rest: Vec<&(String, PathBuf)> = wanted.iter().filter(|(p, _)| !read.contains_key(p)).collect();
+    let side_by_side = rest.len() > 1;
+    let together: Vec<(String, Result<Arc<Model>, String>)> = if side_by_side {
+        use rayon::prelude::*;
+        rest.par_iter().map(|(p, full)| (p.clone(), read_project(full, None))).collect()
+    } else {
+        rest.iter().map(|(p, full)| (p.clone(), read_project(full, None))).collect()
+    };
+    for (path, r) in together {
+        // What the memory couldn't hold beside the others is read again alone.
+        let r = match r {
+            Err(_) if side_by_side => wanted.iter().find(|(p, _)| *p == path).map_or(r, |(_, full)| read_project(full, None)),
+            r => r,
+        };
+        read.insert(path, r);
+    }
     let mut failed = Vec::new();
     for (_, name, path, unloaded) in links {
         if unloaded {
             Arc::make_mut(&mut s.model).loaded.remove(&path);
             continue;
         }
-        match read_link(s, &path) {
-            Ok(m) => {
-                Arc::make_mut(&mut s.model).loaded.insert(path, m);
+        match read.get(&path) {
+            Some(Ok(m)) => {
+                Arc::make_mut(&mut s.model).loaded.insert(path, Arc::clone(m));
             }
-            Err(error) => {
+            Some(Err(error)) => {
                 Arc::make_mut(&mut s.model).loaded.remove(&path);
                 failed.push(json!({"name": name, "error": error}));
+            }
+            None => {
+                Arc::make_mut(&mut s.model).loaded.remove(&path);
             }
         }
     }
