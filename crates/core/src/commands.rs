@@ -1483,8 +1483,9 @@ other_files(
          in the view's own terms: paper mm on a sheet, plan mm in a plan, along the section's line and up in a section or \
          an elevation. Its `scale_with_view` option decides whether its millimetres are the paper's and grow with the view \
          (1 × 1 at 1:100 is 100 × 100 in the model) or the model's and stay as they are; its `text_upright` option keeps \
-         its labels horizontal when the instance turns. `params` sets its instance parameters. Returns {id, family, type, \
-         view, sheet, at, size, scale_with_view, text_upright}",
+         its labels horizontal when the instance turns, and `text_rotates` turns them with it but flips a half-turn back. \
+         `params` sets its instance parameters. Returns {id, family, type, view, sheet, at, size, scale_with_view, \
+         text_upright, text_rotates}",
         annotation,
     ),
     edit(
@@ -4829,6 +4830,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             if let Some(f) = m.families.get(&a.family) {
                 extra.insert("scale_with_view".into(), json!(f.scale_with_view));
                 extra.insert("text_upright".into(), json!(f.text_upright));
+                extra.insert("text_rotates".into(), json!(f.text_rotates));
                 if let Ok(values) = f.values(&a.type_name, &a.params)
                     && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(f, &values)
                 {
@@ -14641,6 +14643,7 @@ fn annotation(s: &mut Session, p: &Value) -> R {
         .map_or(json!([0.0, 0.0]), |[lo, hi]| json!([hi.0 - lo.0, hi.1 - lo.1]));
     let scale = f.scale_with_view;
     let upright = f.text_upright;
+    let rotates = f.text_rotates;
     let id = s.model_mut().insert(Element::Annotation(Annotation {
         view: view_guid,
         family: family.clone(),
@@ -14651,7 +14654,7 @@ fn annotation(s: &mut Session, p: &Value) -> R {
         params,
     }));
     let mut out = json!({"id": id, "family": family, "type": type_name, "view": view_guid, "at": at, "size": size,
-        "scale_with_view": scale, "text_upright": upright});
+        "scale_with_view": scale, "text_upright": upright, "text_rotates": rotates});
     if let Some(n) = sheet_number {
         out["sheet"] = json!(n);
     }
@@ -19222,7 +19225,8 @@ fn family(s: &mut Session, p: &Value) -> R {
             .iter()
             .map(|(n, f)| {
                 json!({"name": n, "category": f.category, "space": f.space(), "scale_with_view": f.scale_with_view,
-                    "text_upright": f.text_upright, "types": f.types.len(), "forms": f.forms.len(), "symbols": f.symbols.len()})
+                    "text_upright": f.text_upright, "text_rotates": f.text_rotates, "types": f.types.len(), "forms": f.forms.len(),
+                    "symbols": f.symbols.len()})
             })
             .collect();
         return Ok(json!({"families": families}));

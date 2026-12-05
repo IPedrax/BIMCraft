@@ -1276,7 +1276,8 @@ values. The family draws the head instead of the built-in mark: its instance tex
 values (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`), and its labels read them. If the family,
 its type or a parameter is missing, `Model::check` says so and the drawing falls back to the built-in mark. A family's **Text
 Upright** option (Family Category and Parameters) keeps its labels horizontal, left to right and top to bottom, while its
-lines, fills and dots turn with the instance. Off, the labels turn with them. An elevation's family mark always turns with
+lines, fills and dots turn with the instance. **Text Rotates with Family** instead turns the labels with the symbol, but flips a
+half-turn back so they read; with neither ticked, they turn as the symbol does. An elevation's family mark always turns with
 the side it looks from; the text follows the family's choice.
 
 `numbering` chooses `manual` or `auto`, `arabic` or `cyrillic_upper`, a next value, prefix, suffix, separator and the letters

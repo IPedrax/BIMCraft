@@ -853,8 +853,9 @@ each open **Heading Family (Start Marker)** or **Heading Family (End Marker)** w
 those groups stay visible, greyed and untouchable. Elevation's **Marker** does the same for its one **Heading Family**.
 **Family Type** and **Parameter Links** put an annotation family in the head: each instance text parameter is given an owner
 value (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`). Whether that family's text stays
-horizontal when the mark turns is its own **Text Upright** option in Family Category and Parameters. `{number}` is the view's
-**Number** in Properties, or the next free one when the type's numbering is Automatic. `section` and `elevation` take the type and number, and `elements`/`modify` give and take both with the
+horizontal when the mark turns is its own **Text Upright** option in Family Category and Parameters; **Text Rotates with
+Family** turns them with it but flips a half-turn back. `{number}` is the view's **Number** in Properties, or the next free one
+when the type's numbering is Automatic. `section` and `elevation` take the type and number, and `elements`/`modify` give and take both with the
 finished `heading_text`.
 
 ## Background grids

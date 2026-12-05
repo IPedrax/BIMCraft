@@ -6854,7 +6854,13 @@ pub(crate) fn annotation_marks(
     mirrored: bool,
     k: f64,
 ) {
-    let text_angle = if family.text_upright { 0.0 } else { angle };
+    let text_angle = if family.text_upright {
+        0.0
+    } else if family.text_rotates {
+        upright(angle)
+    } else {
+        angle
+    };
     let marks = match crate::family::annotation::marks(family, values) {
         Ok(v) => v,
         Err(e) => {
@@ -6962,6 +6968,22 @@ pub(crate) fn annotation_marks(
             }
         }
     }
+}
+
+/// An annotation family's angle kept readable: its top points up, or left at exactly 90°, never
+/// down or right, whatever side an elevation looks from.
+fn upright(mut angle: f64) -> f64 {
+    angle %= 360.0;
+    if angle > 180.0 {
+        angle -= 360.0;
+    }
+    if angle > 90.0 {
+        angle -= 180.0;
+    }
+    if angle <= -90.0 {
+        angle += 180.0;
+    }
+    angle
 }
 
 /// Draw a heading's annotation family at `at`, turned by `angle`: its instance parameters, the

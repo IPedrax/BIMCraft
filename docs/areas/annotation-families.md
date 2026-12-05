@@ -109,8 +109,9 @@ A heading type (`SectionType`, `ElevationType`, `LevelType`, `SpotElevationType`
 instance values from the view it belongs to: `Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`,
 `Value ← {value}`, plus `{type}`, `{scale}` and the whole built-in `heading_text`. The family draws at the section's ends,
 the elevation's mark, the level's line end or the spot's point, and the built-in mark is not drawn. The family's **Text Upright**
-option keeps its labels horizontal (left to right, top to bottom) while the mark turns; off, the labels turn with it. A missing
-family, type or parameter is an error in `Model::check`; the drawing falls back to the built-in head.
+option keeps its labels horizontal (left to right, top to bottom) while the mark turns; **Text Rotates with Family** turns them
+with the symbol but flips a half-turn back so they read; with neither, they turn fully with the symbol. A missing family, type
+or parameter is an error in `Model::check`; the drawing falls back to the built-in head.
 
 ## Limitations
 

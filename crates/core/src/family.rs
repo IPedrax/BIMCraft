@@ -1131,6 +1131,9 @@ pub struct Family {
     /// An annotation family's Text Upright: its labels stay horizontal when its instance is turned. Off, they turn with it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub text_upright: bool,
+    /// An annotation family's Text Rotates: its labels turn with the instance, but a half-turn is flipped back to read.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub text_rotates: bool,
     /// Which fixture or fitting of its category it is (`wc`, `bend`…), one of [`Category::kinds`]: IFC writes its
     /// components' predefined type from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1213,6 +1216,7 @@ impl Default for Family {
             category: Category::default(),
             scale_with_view: true,
             text_upright: false,
+            text_rotates: false,
             kind: None,
             ifc: None,
             parameters: Vec::new(),
