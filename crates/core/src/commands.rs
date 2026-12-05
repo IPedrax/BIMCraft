@@ -5057,7 +5057,10 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("length".into(), json!(v.start.dist(v.end)));
             // `+ 0.0`: no `-0`.
             extra.insert("looking".into(), json!([l.0 + 0.0, l.1 + 0.0]));
-            extra.insert("type".into(), json!(v.type_name));
+            extra.insert(
+                "type".into(),
+                json!(v.type_name.clone().or_else(|| crate::headings::default_section_type(&m.section_types).cloned())),
+            );
             extra.insert("number".into(), json!(v.number));
             extra.insert("heading_text".into(), json!(m.section_heading_text(v)));
         }
@@ -5065,7 +5068,10 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             let l = v.looking();
             extra.insert("length".into(), json!(v.start.dist(v.end)));
             extra.insert("looking".into(), json!([l.0 + 0.0, l.1 + 0.0]));
-            extra.insert("type".into(), json!(v.type_name));
+            extra.insert(
+                "type".into(),
+                json!(v.type_name.clone().or_else(|| crate::headings::default_elevation_type(&m.elevation_types).cloned())),
+            );
             extra.insert("number".into(), json!(v.number));
             extra.insert("heading_text".into(), json!(m.elevation_heading_text(v)));
         }
