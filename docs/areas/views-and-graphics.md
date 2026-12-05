@@ -1270,7 +1270,9 @@ A section and an elevation have a type too: `SectionType` and `ElevationType` (`
 (`circle_flag`, `arrow`, `none`), its heading and its numbering. The heading's `label` is a template over `{number}`, `{name}`,
 `{type}` and `{scale}`; none keeps the view's old name, so an old drawing is unchanged. `text_offset` moves the built-in text
 on paper. A heading may name an annotation family (`heading.family`) with a family type, an offset and instance-parameter
-values; annotation families arrive with the family work, and while none is present the built-in mark draws.
+values. The family draws the head instead of the built-in mark: its instance text parameters are bound to the view's own
+values (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`), and its labels read them. If the family,
+its type or a parameter is missing, `Model::check` says so and the drawing falls back to the built-in mark.
 
 `numbering` chooses `manual` or `auto`, `arabic` or `cyrillic_upper`, a next value, prefix, suffix, separator and the letters
 an elevation skips. A new view of an automatic type takes the next free number; existing numbers are kept, and a number is

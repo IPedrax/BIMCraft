@@ -141,6 +141,17 @@ pub struct HeadingFamily {
     pub bindings: BTreeMap<String, String>,
 }
 
+impl HeadingFamily {
+    /// The family type it names, or the family's first when it names none; a named type the family
+    /// hasn't stays named, so `check` can refuse it.
+    pub fn type_name<'a>(&'a self, family: &'a crate::family::Family) -> &'a str {
+        self.type_name
+            .as_deref()
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(|| family.types.keys().next().map(String::as_str).unwrap_or(""))
+    }
+}
+
 /// A heading: an optional family, the offset of the built-in text, and its label.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -173,6 +184,16 @@ impl Heading {
             for key in family.params.keys().chain(family.bindings.keys()) {
                 if key.trim().is_empty() || key.chars().count() > MAX_TEXT {
                     return Err(format!("{who}: a family parameter is named by up to {MAX_TEXT} characters"));
+                }
+            }
+            for template in family.bindings.values() {
+                for name in fields(template) {
+                    if name != "heading_text" && !allowed.contains(&name.as_str()) {
+                        return Err(format!(
+                            "{who}: `{{{name}}}` isn't a heading value; use {}",
+                            allowed.iter().map(|n| format!("{{{n}}}")).collect::<Vec<_>>().join(", ")
+                        ));
+                    }
                 }
             }
         }

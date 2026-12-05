@@ -50,19 +50,6 @@ fn text_rows(tb: &mut Table, f: &mut TextForm<'_>, find: &mut String, fonts: &[S
     tb.color(t("Color"), f.color);
 }
 
-fn heading_rows(tb: &mut Table, h: &mut bimcraft_core::headings::Heading) {
-    tb.group("Heading");
-    tb.drag(t("Text Offset X"), DragValue::new(&mut h.text_offset[0]).range(-1000.0..=1000.0).speed(0.1).suffix(" mm"));
-    tb.drag(t("Text Offset Y"), DragValue::new(&mut h.text_offset[1]).range(-1000.0..=1000.0).speed(0.1).suffix(" mm"));
-    tb.row(t("Label"), |ui, l| {
-        let mut label = h.label.clone().unwrap_or_default();
-        let response = ui.add(TextEdit::singleline(&mut label).hint_text("{number}").desired_width(ui.available_width()));
-        h.label = (!label.trim().is_empty()).then_some(label);
-        response.labelled_by(l)
-    });
-    tb.shown("", t("Values: {number}, {name}, {type}, {scale}"));
-}
-
 fn numbering_rows(tb: &mut Table, n: &mut bimcraft_core::headings::Numbering) {
     tb.group("Numbering");
     let mut mode = if n.mode == NumberingMode::Auto { t("Automatic").to_string() } else { t("Manual").to_string() };
@@ -207,7 +194,7 @@ impl BimApp {
                     let mut end = section_marker(d.t.end_marker);
                     tb.pick(t("End Marker"), &mut end, &[t("Flag").to_string(), t("Tick").to_string(), t("None").to_string()]);
                     d.t.end_marker = section_marker_from(&end);
-                    heading_rows(tb, &mut d.t.heading);
+                    crate::headingui::heading_rows(tb, &model, &mut d.t.heading, crate::headingui::HeadingKind::Section);
                     numbering_rows(tb, &mut d.t.numbering);
                     let mut form = TextForm {
                         font: &mut d.t.font,
@@ -293,7 +280,7 @@ impl BimApp {
                     let mut marker = elevation_marker(d.t.marker);
                     tb.pick(t("Marker"), &mut marker, &[t("Circle Flag").to_string(), t("Arrow").to_string(), t("None").to_string()]);
                     d.t.marker = elevation_marker_from(&marker);
-                    heading_rows(tb, &mut d.t.heading);
+                    crate::headingui::heading_rows(tb, &model, &mut d.t.heading, crate::headingui::HeadingKind::Elevation);
                     numbering_rows(tb, &mut d.t.numbering);
                     let mut form = TextForm {
                         font: &mut d.t.font,

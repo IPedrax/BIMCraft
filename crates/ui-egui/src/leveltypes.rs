@@ -83,19 +83,6 @@ fn text_rows(tb: &mut Table, f: &mut TextForm<'_>, find: &mut String, fonts: &[S
     tb.color(t("Color"), f.color);
 }
 
-fn heading_rows(tb: &mut Table, h: &mut bimcraft_core::headings::Heading) {
-    tb.group("Heading");
-    tb.drag(t("Text Offset X"), DragValue::new(&mut h.text_offset[0]).range(-1000.0..=1000.0).speed(0.1).suffix(" mm"));
-    tb.drag(t("Text Offset Y"), DragValue::new(&mut h.text_offset[1]).range(-1000.0..=1000.0).speed(0.1).suffix(" mm"));
-    tb.row(t("Label"), |ui, l| {
-        let mut label = h.label.clone().unwrap_or_default();
-        let response = ui.add(TextEdit::singleline(&mut label).hint_text("{name} {value}").desired_width(ui.available_width()));
-        h.label = (!label.trim().is_empty()).then_some(label);
-        response.labelled_by(l)
-    });
-    tb.shown("", t("Values: {name}, {level}, {value}, {elevation}, {type}, {scale}"));
-}
-
 fn preview(tb: &mut Table, m: &Model, format: ElevationFormat, level: bool) {
     tb.group("Preview");
     let signs = if level { bimcraft_core::elevation_types::level_signs(m) } else { bimcraft_core::elevation_types::spot_signs(m) };
@@ -220,7 +207,7 @@ impl BimApp {
                         color: &mut d.t.text_color,
                     };
                     text_rows(tb, &mut form, &mut d.find, &fonts);
-                    heading_rows(tb, &mut d.t.heading);
+                    crate::headingui::heading_rows(tb, &model, &mut d.t.heading, crate::headingui::HeadingKind::Spot);
                     preview(tb, &model, d.t.format(), false);
                 });
                 typeprops::error(ui, d.error.as_deref());
@@ -326,7 +313,7 @@ impl BimApp {
                         color: &mut d.t.text_color,
                     };
                     text_rows(tb, &mut form, &mut d.find, &fonts);
-                    heading_rows(tb, &mut d.t.heading);
+                    crate::headingui::heading_rows(tb, &model, &mut d.t.heading, crate::headingui::HeadingKind::Level);
                     preview(tb, &model, d.t.format(), true);
                 });
                 typeprops::error(ui, d.error.as_deref());

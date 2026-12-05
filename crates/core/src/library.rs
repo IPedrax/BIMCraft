@@ -1626,6 +1626,7 @@ impl crate::model::Element {
                     f(&Kind::DistributionSystem, d);
                 }
             }
+            Element::Annotation(a) => family_and_type(&mut a.family, &mut a.type_name, f),
             Element::PointCloud(pc) => f(&Kind::Cloud, &mut pc.cloud),
             Element::Tag(t) => {
                 if let Some(label) = &mut t.label {
@@ -1751,6 +1752,26 @@ impl Model {
         for material in t.curtain_panel.values_mut().map(|x| &mut x.material).chain(mullions) {
             if !material.is_empty() {
                 f(&Kind::Material, material);
+            }
+        }
+        for t in self.section_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+        }
+        for t in self.elevation_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+        }
+        for t in self.level_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+        }
+        for t in self.spot_elevation_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
             }
         }
         for m in self.materials.values_mut() {

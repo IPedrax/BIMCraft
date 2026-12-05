@@ -848,8 +848,10 @@ A section and an elevation draw their head in a type too, chosen in the Type Sel
 Project Browser) opens Section Type Properties or Elevation Type Properties (`sectiontypes.rs`). The dialogs set the marks at
 a section's ends (`flag`, `tick`, `none`) or an elevation's mark (`circle_flag`, `arrow`, `none`), the heading's label and
 text offset, its numbering (`manual`/`auto`, Arabic or Cyrillic upper, prefix, suffix, separator and skipped letters) and its
-lettering; a preview shows the head. `section` and `elevation` take the type and number, and `elements`/`modify` give and take
-both with the finished `heading_text`.
+lettering; a preview shows the head. **Heading Family**, **Family Type** and **Parameter Links** put an annotation family in
+the head: each instance text parameter is given an owner value (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`,
+`Elevation ← {value}`). `section` and `elevation` take the type and number, and `elements`/`modify` give and take both with the
+finished `heading_text`.
 
 ## Background grids
 
