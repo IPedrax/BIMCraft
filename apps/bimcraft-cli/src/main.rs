@@ -115,7 +115,11 @@ fn cli(args: &[String], out: &mut impl Write) -> Result<(), String> {
             print_pretty(out, &s.execute("inspect", &json!({}))?)
         }
         [cmd, from, to] if cmd == "convert" => {
-            if revit::is_revit(from) {
+            let from_ext = std::path::Path::new(from).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+            let to_ext = std::path::Path::new(to).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+            if matches!(from_ext.as_str(), "rfa" | "rft") && matches!(to_ext.as_str(), "bimf" | "json") {
+                print(out, &revit::convert_family(from, to)?)?
+            } else if revit::is_revit(from) {
                 revit::open(&mut s, from)?;
             } else {
                 s.execute("open", &json!({ "path": from }))?;

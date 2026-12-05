@@ -28,6 +28,49 @@ pub fn open(_: &mut Session, path: &str) -> Result<Value, String> {
     Err(format!("{path}: {WITHOUT}"))
 }
 
+#[cfg(not(feature = "rvt"))]
+pub fn convert_family(_from: &str, _to: &str) -> Result<Value, String> {
+    Err(WITHOUT.to_string())
+}
+
+/// Converts a Revit family file (`.rfa`, `.rft`) to BIMCraft families (`.bimf`): each family type in the file
+/// whose graphics hold a solid becomes a Generic Model family of its triangles, saved as its own `.bimf` —
+/// as `to` when there is one type, beside `to` numbered when several. Reads the user's file only (see
+/// docs/rvt-provenance.md); nothing of it is bundled.
+#[cfg(feature = "rvt")]
+pub fn convert_family(from: &str, to: &str) -> Result<Value, String> {
+    use serde_json::json;
+    let forms = bimcraft_rvt::family_forms_path(std::path::Path::new(from)).map_err(|e| format!("{from}: {e}"))?;
+    if forms.is_empty() {
+        return Err(format!("{from}: no family type with a solid to read"));
+    }
+    let mut s = Session::new();
+    let out = std::path::Path::new(to);
+    let mut written = Vec::new();
+    for (i, f) in forms.iter().enumerate() {
+        let parts: Vec<Value> = f.parts.iter().map(|p| json!({ "material": p.material, "triangles": p.triangles })).collect();
+        let made = s.execute("add_family_mesh", &json!({ "name": f.name, "parts": parts })).map_err(|e| format!("{from}: {e}"))?;
+        let family = made["family"].as_str().ok_or_else(|| format!("{from}: no family was made"))?;
+        let path = if forms.len() == 1 {
+            out.to_path_buf()
+        } else {
+            out.with_file_name(format!(
+                "{}-{}.bimf",
+                out.file_stem().map_or_else(|| "family".to_string(), |s| s.to_string_lossy().into_owned()),
+                i + 1
+            ))
+        };
+        let Some(fam) = s.model.families.get(family) else { continue };
+        let text = serde_json::to_string_pretty(fam).map_err(|e| e.to_string())?;
+        std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        written.push(json!({ "family": family, "path": path, "triangles": f.parts.iter().map(|p| p.triangles.len()).sum::<usize>() }));
+    }
+    if written.is_empty() {
+        return Err(format!("{from}: no family could be made"));
+    }
+    Ok(json!({ "from": from, "files": written }))
+}
+
 /// Imports a Revit project as the session's project, the way `open` imports an IFC file: a new project (saving it asks where).
 /// The reply says what came in and, in `skipped`, what was left out and why.
 #[cfg(feature = "rvt")]

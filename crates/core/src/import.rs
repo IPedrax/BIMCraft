@@ -2489,6 +2489,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             panel_of: None,
             slant: 0.0,
             profile: Vec::new(),
+            bands: Vec::new(),
             framing: None,
         };
         let id = m.insert(Element::Wall(wall));

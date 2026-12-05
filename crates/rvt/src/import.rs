@@ -161,7 +161,7 @@ pub(crate) struct Facts {
 }
 
 impl Facts {
-    fn of(s: Survey) -> (Facts, Inventory) {
+    pub(crate) fn of(s: Survey) -> (Facts, Inventory) {
         let mut current: BTreeMap<u32, Record> = BTreeMap::new();
         let mut symbols: BTreeMap<i64, BTreeSet<u32>> = BTreeMap::new();
         let mut symbol_boxes: BTreeMap<u32, ((u32, usize), [f64; 6])> = BTreeMap::new();

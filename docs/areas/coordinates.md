@@ -324,6 +324,7 @@ North TN (Revit's RN is its Reinforcement Numbers, kept for that), Spot Coordina
 - `specify_coordinates`: the active site solved for a point.
 - `convert_coordinates`: points between `internal`, `base`, `shared` and `wgs84`, of the active site or the one named.
 - `georeference {search, limit}`: map systems by code, name or place.
+- `sun`: the sun's azimuth from true north and altitude for the georeferenced place at a date and time (NOAA's formulas, `sun.rs`), now by default.
 - `coordinates {acquire}` and `coordinates {reset}`: Acquire Coordinates from a link or a placed drawing, Reset Coordinates.
 - `link`: `by: manual|base|shared` and `location`; `import_cad` (`position: shared`, `acquire`) and `point_cloud`
   (`origin: shared`, `acquire`).

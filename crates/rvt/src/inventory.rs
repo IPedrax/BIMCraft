@@ -500,6 +500,8 @@ pub(crate) struct Wants {
     pub placements: BTreeSet<u32>,
     /// The family instances whose own graphics are read for what they draw, and the shapes of what they draw.
     pub drawings: BTreeSet<u32>,
+    /// Family symbols whose own graphics are read as their shape (a family file's, `families::family_forms`).
+    pub symbols: BTreeSet<u32>,
 }
 
 impl crate::Revit {
@@ -601,8 +603,11 @@ impl crate::Revit {
         // each one's start is kept (its newest partition's), for the symbols drawn, which are read after this pass.
         let schema = if wants.drawings.is_empty() && wants.materials.is_empty() { None } else { self.schema().ok() };
         let layouts = schema.as_ref().and_then(crate::graphics::Layouts::of);
-        let every: BTreeSet<u32> =
-            if layouts.is_some() && !wants.drawings.is_empty() { ids.iter().copied().collect() } else { BTreeSet::new() };
+        let every: BTreeSet<u32> = if layouts.is_some() && (!wants.drawings.is_empty() || !wants.symbols.is_empty()) {
+            ids.iter().copied().collect()
+        } else {
+            BTreeSet::new()
+        };
         let mut looks: BTreeMap<u32, Option<crate::data::Look>> = BTreeMap::new();
         let mut trees: BTreeMap<u32, (u32, usize, usize)> = BTreeMap::new();
         for (k, name) in names.iter().enumerate() {
@@ -642,6 +647,7 @@ impl crate::Revit {
         if let Some(layouts) = &layouts {
             let mut symbols: BTreeSet<u32> =
                 drawn.values().filter_map(|d| d.as_ref().ok()).flat_map(|d| d.placed.iter().map(|(s, _)| *s)).collect();
+            symbols.extend(wants.symbols.iter().copied());
             for _ in 0..=crate::shapes::MAX_NESTING {
                 let mut by_partition: BTreeMap<usize, Vec<(u32, usize)>> = BTreeMap::new();
                 for symbol in &symbols {

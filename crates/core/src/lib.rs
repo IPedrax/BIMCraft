@@ -306,6 +306,7 @@ pub mod storm;
 #[cfg(test)]
 mod stream_tests;
 pub mod styles;
+pub mod sun;
 pub mod symbol_set;
 pub mod text;
 pub mod texture;

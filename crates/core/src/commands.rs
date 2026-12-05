@@ -430,6 +430,16 @@ other_files(
         import_mesh,
         Files::Read,
     ),
+    edit(
+        "add_family_mesh",
+        msg!("Add Family from Mesh"),
+        &[],
+        "{name?, parts: [{material?, triangles: [[[x,y,z],[x,y,z],[x,y,z]], …]}, …]} makes a Generic Model family of `name` \
+         (a numbered one if taken) whose forms are the parts' triangles, mm, one form per part, each of its `material` \
+         (none for the project's default), and puts it in the project's library, where Save Family writes it as a `.bimf`. \
+         Up to the family's form limit of parts. Returns {family}",
+        add_family_mesh,
+    ),
     edit_files(
         "reload_mesh",
         ui_msg!("Reload 3D Model"),
@@ -2505,6 +2515,24 @@ other_files(
         wall_length,
     ),
     edit(
+        "wall_band",
+        msg!("Wall Sweep/Reveal"),
+        &[],
+        "{wall: id, kind: \"sweep\"|\"reveal\", face: \"exterior\"|\"interior\", from, to, bottom, top, depth} adds a band along a \
+         straight upright wall: a `sweep` stands `depth` mm out of its `face` from `from` to `to` mm along the wall and from \
+         `bottom` to `top` mm above its base, a `reveal` is cut `depth` mm into the face over the same stretch (Revit's Wall Sweep \
+         and Wall Reveal; a niche is a deep reveal). Bands may not overlap each other, and a reveal may not go through the wall. \
+         Returns {wall, band}",
+        wall_band,
+    ),
+    edit(
+        "wall_band_remove",
+        msg!("Remove Sweep/Reveal"),
+        &[],
+        "{wall: id, band: index} removes the wall's `band`th sweep or reveal (as `elements` shows them, 0 first). Returns {wall, removed}",
+        wall_band_remove,
+    ),
+    edit(
         "copy",
         msg!("Copy"),
         &["CO"],
@@ -3042,6 +3070,15 @@ other_files(
         room_area,
     )
     .menu("Manage > Room Area Computation"),
+    other(
+        "sun",
+        msg!("Sun"),
+        "{date?, time?, zone?} where the sun stands for the project's georeferenced place: its azimuth clockwise from true north \
+         and its altitude above the horizon, degrees, at `date` (YYYY-MM-DD) and `time` (HH:MM, UTC unless `zone`, hours east of \
+         UTC, says otherwise); both now, by default. The place is the project's origin as its georeference's CRS gives it in \
+         WGS84. Returns {latitude, longitude, date, time, zone, azimuth, altitude, project_azimuth}",
+        sun,
+    ),
     edit(
         "georeference",
         ui_msg!("Project Location"),
@@ -10608,6 +10645,72 @@ fn mesh_colours(m: &mut Model, known: &std::collections::HashSet<String>, colour
     }
 }
 
+/// A family made of given triangles (one form per part, each of its material): how a Revit family file's solid
+/// comes in through `bimcraft-rvt`, which the core never depends on.
+fn add_family_mesh(s: &mut Session, p: &Value) -> R {
+    use crate::family::{Category, Family, MAX_FORMS};
+    let c = "add_family_mesh";
+    only(c, p, &["name", "parts"])?;
+    let parts = p.get("parts").ok_or_else(|| bad(c, "`parts` is required: [{material?, triangles}]"))?;
+    let parts = parts.as_array().ok_or_else(|| bad(c, "`parts` is a list of {material?, triangles}, not {parts}"))?;
+    if parts.is_empty() {
+        return Err(bad(c, "`parts` is empty: a family of no triangles is no family"));
+    }
+    if parts.len() > MAX_FORMS {
+        return Err(bad(c, format!("a family holds up to {MAX_FORMS} forms (one per part), not {}", parts.len())));
+    }
+    let mut forms = Vec::new();
+    for (i, part) in parts.iter().enumerate() {
+        let part = part.as_object().ok_or_else(|| bad(c, format!("part {i} is {{material?, triangles}}, not {part}")))?;
+        let material = match part.get("material") {
+            None | Some(Value::Null) => String::new(),
+            Some(Value::String(m)) => m.clone(),
+            Some(v) => return Err(bad(c, format!("part {i}: `material` is a name, not {v}"))),
+        };
+        let tris = part.get("triangles").ok_or_else(|| bad(c, format!("part {i}: `triangles` is required")))?;
+        let tris = tris.as_array().ok_or_else(|| bad(c, format!("part {i}: `triangles` is [[[x,y,z]×3], …], not {tris}")))?;
+        if tris.is_empty() {
+            return Err(bad(c, format!("part {i} has no triangles")));
+        }
+        let mut mesh = Vec::new();
+        for t in tris {
+            let t = t.as_array().ok_or_else(|| bad(c, format!("part {i}: a triangle is [[x,y,z],[x,y,z],[x,y,z]], not {t}")))?;
+            if t.len() != 3 {
+                return Err(bad(c, format!("part {i}: a triangle has 3 points, not {}", t.len())));
+            }
+            let mut pts = [[0.0; 3]; 3];
+            for (k, q) in t.iter().enumerate() {
+                let q = q.as_array().ok_or_else(|| bad(c, format!("part {i}: a point is [x,y,z], not {q}")))?;
+                if q.len() != 3 {
+                    return Err(bad(c, format!("part {i}: a point is [x,y,z], not {q:?}")));
+                }
+                for (j, v) in q.iter().enumerate() {
+                    let v = v
+                        .as_f64()
+                        .filter(|v| v.is_finite() && v.abs() <= MAX_COORD)
+                        .ok_or_else(|| bad(c, format!("part {i}: a coordinate is mm within the model's limits, not {v}")))?;
+                    pts[k][j] = v;
+                }
+            }
+            mesh.push(pts);
+        }
+        forms.push(crate::family::Form { mesh: Arc::new(mesh), material, ..crate::family::Form::default() });
+    }
+    let stem = string(c, p, "name")?.unwrap_or_else(|| "Imported".into());
+    let m = s.model_mut();
+    let name = (1..=1000)
+        .map(|n| if n == 1 { stem.clone() } else { format!("{} ({n})", stem.chars().take(MAX_TEXT - 8).collect::<String>()) })
+        .find(|n| !m.families.contains_key(n))
+        .ok_or_else(|| bad(c, format!("the project has too many families named `{stem}`")))?;
+    let mut family = Family { category: Category::Generic, forms, ..Family::default() };
+    family.types.insert("Imported".into(), BTreeMap::new());
+    if let Err(why) = family.check(&|_| true) {
+        return Err(bad(c, format!("the family can't be made: {why}")));
+    }
+    m.families.insert(name.clone(), family);
+    Ok(json!({"family": name}))
+}
+
 fn import_mesh(s: &mut Session, p: &Value) -> R {
     use crate::family::{Category, Family, MAX_FORMS};
     let c = "import_mesh";
@@ -12788,6 +12891,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
                 panel_of: None,
                 slant,
                 profile: Vec::new(),
+                bands: Vec::new(),
                 framing: None,
             }))),
             _ => None,
@@ -15656,6 +15760,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
             panel_of: None,
             slant: 0.0,
             profile: Vec::new(),
+            bands: Vec::new(),
             framing: None,
         })
     };
@@ -22196,6 +22301,60 @@ fn resize_wall(s: &mut Session, c: &str, id: Id, growth: &WallGrowth) -> Result<
 
 /// A wall given its length, as a temporary dimension beside it types one: both ends free or both joined move apart
 /// evenly, one joined moves its free end alone; a curved wall keeps its turn, its end moving along its chord.
+/// Wall Sweep/Reveal: add a band along a wall's face, projecting out of it or cut into it.
+fn wall_band(s: &mut Session, p: &Value) -> R {
+    let c = "wall_band";
+    only(c, p, &["wall", "kind", "face", "from", "to", "bottom", "top", "depth"])?;
+    let id = element_id(c, &s.model, p.get("wall").unwrap_or(&Value::Null))?;
+    if !matches!(s.model.elements.get(id), Some(Element::Wall(_))) {
+        return Err(bad(c, format!("{} {id} isn't a wall", s.model.elements.get(id).map_or("nothing", Element::category))));
+    }
+    let kind = match string(c, p, "kind")?.as_deref() {
+        Some("sweep") => crate::model::BandKind::Sweep,
+        Some("reveal") => crate::model::BandKind::Reveal,
+        other => return Err(bad(c, format!("`kind` is \"sweep\" or \"reveal\", not {other:?}"))),
+    };
+    let face = match string(c, p, "face")?.as_deref() {
+        Some("exterior") => crate::model::BandFace::Exterior,
+        Some("interior") => crate::model::BandFace::Interior,
+        other => return Err(bad(c, format!("`face` is \"exterior\" or \"interior\", not {other:?}"))),
+    };
+    let band = crate::model::Band {
+        kind,
+        face,
+        from: num(c, p, "from")?.ok_or_else(|| bad(c, "`from`, mm along the wall from its start, is required"))?,
+        to: num(c, p, "to")?.ok_or_else(|| bad(c, "`to`, mm along the wall, is required"))?,
+        bottom: num(c, p, "bottom")?.ok_or_else(|| bad(c, "`bottom`, mm above the wall's base, is required"))?,
+        top: num(c, p, "top")?.ok_or_else(|| bad(c, "`top`, mm above the wall's base, is required"))?,
+        depth: num(c, p, "depth")?.ok_or_else(|| bad(c, "`depth`, mm out of or into the face, is required"))?,
+    };
+    let n = {
+        let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(id) else { return Err(bad(c, format!("wall {id} is gone"))) };
+        w.bands.push(band);
+        w.bands.len() - 1
+    };
+    Ok(json!({"wall": id, "band": n}))
+}
+
+/// Remove Sweep/Reveal: take one of a wall's bands off.
+fn wall_band_remove(s: &mut Session, p: &Value) -> R {
+    let c = "wall_band_remove";
+    only(c, p, &["wall", "band"])?;
+    let id = element_id(c, &s.model, p.get("wall").unwrap_or(&Value::Null))?;
+    let n = num(c, p, "band")?.ok_or_else(|| bad(c, "`band`, its index as `elements` shows, is required"))?;
+    let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(id) else {
+        return Err(bad(c, format!("{} {id} isn't a wall", s.model.elements.get(id).map_or("nothing", Element::category))));
+    };
+    if !(n.is_finite() && n >= 0.0 && (n as usize) < w.bands.len() && n.fract() == 0.0) {
+        return Err(bad(
+            c,
+            format!("wall {id} has {} bands (0 to {}); there is no band {n}", w.bands.len(), w.bands.len().saturating_sub(1)),
+        ));
+    }
+    w.bands.remove(n as usize);
+    Ok(json!({"wall": id, "removed": n as usize}))
+}
+
 fn wall_length(s: &mut Session, p: &Value) -> R {
     let c = "wall_length";
     only(c, p, &["id", "value"])?;
@@ -23883,6 +24042,70 @@ fn room_area(s: &mut Session, p: &Value) -> R {
         }
     }
     Ok(json!({"at": s.model.room_area.name()}))
+}
+
+/// The sun's place for the project's georeferenced origin: azimuth from true north and altitude, degrees, at a
+/// date and time (NOAA's formulas, `sun.rs`), the place from the georeference's CRS in WGS84.
+fn sun(s: &mut Session, p: &Value) -> R {
+    let c = "sun";
+    only(c, p, &["date", "time", "zone"])?;
+    let mins_of = |t: &str| -> Result<f64, String> {
+        let mut parts = t.split(':');
+        match (parts.next(), parts.next(), parts.next(), parts.next()) {
+            (Some(h), Some(m), rest, None) => {
+                let (h, m) = (h.parse::<u32>().ok(), m.parse::<u32>().ok());
+                let s = rest.and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+                match (h, m) {
+                    (Some(h), Some(m)) if h < 24 && m < 60 && s < 60 => Ok(h as f64 * 60.0 + m as f64 + s as f64 / 60.0),
+                    _ => Err(bad(c, format!("`time` is HH:MM[:SS], not `{t}`"))),
+                }
+            }
+            _ => Err(bad(c, format!("`time` is HH:MM[:SS], not `{t}`"))),
+        }
+    };
+    let (doy, mins) = match (string(c, p, "date")?, string(c, p, "time")?) {
+        (Some(d), t) => {
+            let mut parts = d.split('-');
+            let (y, m, dd) = match (parts.next(), parts.next(), parts.next(), parts.next()) {
+                (Some(y), Some(m), Some(d), None) => (
+                    y.parse::<i64>().ok().filter(|y| *y >= 1 && *y <= 9999),
+                    m.parse::<u32>().ok().filter(|m| (1..=12).contains(m)),
+                    d.parse::<u32>().ok().filter(|d| (1..=31).contains(d)),
+                ),
+                _ => (None, None, None),
+            };
+            let (Some(y), Some(m), Some(dd)) = (y, m, dd) else {
+                return Err(bad(c, format!("`date` is YYYY-MM-DD, not `{d}`")));
+            };
+            (crate::sun::day_of_year(y, m, dd), t.map(|t| mins_of(&t)).transpose()?.unwrap_or(720.0))
+        }
+        (None, t) => {
+            let (doy, now) = crate::sun::now_utc();
+            (doy, t.map(|t| mins_of(&t)).transpose()?.unwrap_or(now))
+        }
+    };
+    let zone = num(c, p, "zone")?.unwrap_or(0.0);
+    if !(zone.is_finite() && zone.abs() <= 14.0) {
+        return Err(bad(c, format!("`zone`, hours east of UTC, is -14 to 14, not {zone}")));
+    }
+    let mins = mins + 60.0 * zone;
+    let g = s.model.georeference.clone().filter(|g| !g.crs.is_empty());
+    let Some(g) = g else {
+        return Err(bad(c, "the project has no georeference with a CRS: set one with `georeference` (a `crs` like `EPSG:32631`) first"));
+    };
+    let Some(code) = crate::crs::code(&g.crs) else {
+        return Err(bad(
+            c,
+            format!("the CRS `{}` names no EPSG code this version knows: `georeference {{search: …}}` finds one by place", g.crs),
+        ));
+    };
+    let (lon, lat) = crate::crs::to_wgs84(code, g.eastings, g.northings).map_err(|e| bad(c, format!("the georeference's origin: {e}")))?;
+    let (azimuth, altitude) = crate::sun::position(lat, lon, doy, mins);
+    let project_azimuth = (azimuth - g.rotation).rem_euclid(360.0);
+    Ok(json!({
+        "latitude": lat, "longitude": lon, "doy": doy, "time_utc_min": mins - 60.0 * zone,
+        "zone": zone, "azimuth": azimuth, "altitude": altitude, "project_azimuth": project_azimuth,
+    }))
 }
 
 fn georeference(s: &mut Session, p: &Value) -> R {
