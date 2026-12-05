@@ -109,7 +109,7 @@ msgstr "3D"
 msgid "3D Models"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:610
+#: crates/ui-egui/src/browser.rs:617
 #: crates/ui-egui/src/lib.rs:5694
 #: crates/ui-egui/src/properties.rs:2439
 msgid "3D View"
@@ -123,7 +123,7 @@ msgstr "3D視圖：{3D}"
 msgid "3D View: {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:672
+#: crates/ui-egui/src/browser.rs:679
 #: crates/ui-egui/src/editor/document.rs:1280
 #: crates/ui-egui/src/properties.rs:2024
 msgid "3D Views"
@@ -2503,7 +2503,7 @@ msgstr ""
 msgid "Callout: click two opposite corners of a fragment on a plan, a section or an elevation; a larger view of it is made at the Options Bar's scale, and its callout and boundary stay on this view"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:731
+#: crates/ui-egui/src/browser.rs:738
 #: crates/ui-egui/src/properties.rs:2009
 #: crates/ui-egui/src/properties.rs:2019
 msgid "Callouts"
@@ -2760,7 +2760,7 @@ msgstr "天花板平面"
 msgid "Ceiling Plan: {}"
 msgstr "天花板平面：{}"
 
-#: crates/ui-egui/src/browser.rs:671
+#: crates/ui-egui/src/browser.rs:678
 #: crates/ui-egui/src/editor/document.rs:1279
 #: crates/ui-egui/src/properties.rs:2016
 msgid "Ceiling Plans"
@@ -4650,7 +4650,7 @@ msgstr "核心面：內部"
 msgid "Corner"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:828
+#: crates/ui-egui/src/browser.rs:835
 #: crates/ui-egui/src/curtain.rs:382
 #: crates/ui-egui/src/curtain.rs:569
 msgid "Corner Mullion"
@@ -6186,7 +6186,7 @@ msgstr ""
 msgid "Dummy Script"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:655
+#: crates/ui-egui/src/browser.rs:662
 #: crates/ui-egui/src/materials.rs:372
 #: crates/ui-egui/src/publisher.rs:617
 #: crates/ui-egui/src/titleblocks.rs:667
@@ -6211,11 +6211,11 @@ msgstr "複製視圖 (DP)：創建此標高的新平面視圖，帶有自己的�
 msgid "Duplicate View: open a plan first"
 msgstr "複製視圖：請先開啟一個平面視圖"
 
-#: crates/ui-egui/src/browser.rs:657
+#: crates/ui-egui/src/browser.rs:664
 msgid "Duplicate as Dependent"
 msgstr "作為相關視圖複製"
 
-#: crates/ui-egui/src/browser.rs:656
+#: crates/ui-egui/src/browser.rs:663
 msgid "Duplicate with Detailing"
 msgstr "帶詳圖複製"
 
@@ -6693,7 +6693,7 @@ msgstr "立面：{}"
 msgid "Elevations"
 msgstr "立面"
 
-#: crates/ui-egui/src/browser.rs:691
+#: crates/ui-egui/src/browser.rs:698
 msgid "Elevations (Building Elevation)"
 msgstr "立面（建築立面）"
 
@@ -7092,7 +7092,7 @@ msgstr ""
 msgid "Falls"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:862
+#: crates/ui-egui/src/browser.rs:869
 #: crates/ui-egui/src/editor/nested.rs:386
 #: crates/ui-egui/src/parameters.rs:698
 #: crates/ui-egui/src/start.rs:338
@@ -7714,7 +7714,7 @@ msgstr ""
 msgid "Floor Plan: {}"
 msgstr "樓層平面：{}"
 
-#: crates/ui-egui/src/browser.rs:670
+#: crates/ui-egui/src/browser.rs:677
 #: crates/ui-egui/src/editor/document.rs:1278
 #: crates/ui-egui/src/properties.rs:2011
 #: crates/ui-egui/src/properties.rs:2012
@@ -8058,7 +8058,7 @@ msgstr "閘閥"
 msgid "Generic"
 msgstr "常規"
 
-#: crates/ui-egui/src/browser.rs:828
+#: crates/ui-egui/src/browser.rs:835
 msgid "Generic Panel"
 msgstr ""
 
@@ -10024,7 +10024,7 @@ msgstr "鏈接3D視圖：顯示在此平面旁的3D視圖，隨平移或切換�
 msgid "Linked File"
 msgstr "鏈接的檔案"
 
-#: crates/ui-egui/src/browser.rs:792
+#: crates/ui-egui/src/browser.rs:799
 msgid "Linked Models"
 msgstr "鏈接模型"
 
@@ -12795,7 +12795,7 @@ msgstr ""
 msgid "Panel Schedule: {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:762
+#: crates/ui-egui/src/browser.rs:769
 msgid "Panel Schedules"
 msgstr ""
 
@@ -14151,7 +14151,7 @@ msgstr "主選項（{}）"
 msgid "Print"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:570
+#: crates/ui-egui/src/browser.rs:577
 msgid "Print Set {}"
 msgstr ""
 
@@ -14702,7 +14702,7 @@ msgstr "矩形"
 msgid "Rectangle: four lines between two opposite corners"
 msgstr "矩形：在兩個對角之間繪製四條線"
 
-#: crates/ui-egui/src/browser.rs:828
+#: crates/ui-egui/src/browser.rs:835
 msgid "Rectangular Mullion"
 msgstr ""
 
@@ -14879,7 +14879,7 @@ msgstr "鋼筋"
 msgid "Reinforcement Detail"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:771
+#: crates/ui-egui/src/browser.rs:778
 msgid "Reinforcement Details"
 msgstr ""
 
@@ -14899,7 +14899,7 @@ msgstr ""
 msgid "Relative"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:785
+#: crates/ui-egui/src/browser.rs:792
 #: crates/ui-egui/src/manage_links.rs:174
 msgid "Reload"
 msgstr "重新載入"
@@ -14908,7 +14908,7 @@ msgstr "重新載入"
 msgid "Reload 3D Model"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:792
+#: crates/ui-egui/src/browser.rs:799
 msgid "Reload All"
 msgstr "全部重新載入"
 
@@ -16146,7 +16146,7 @@ msgstr "明細表字段（按順序）："
 msgid "Schedules"
 msgstr "明細表"
 
-#: crates/ui-egui/src/browser.rs:773
+#: crates/ui-egui/src/browser.rs:780
 msgid "Schedules/Quantities (all)"
 msgstr "明細表/數量（全部）"
 
@@ -16266,7 +16266,7 @@ msgstr ""
 msgid "Sections"
 msgstr "剖面"
 
-#: crates/ui-egui/src/browser.rs:691
+#: crates/ui-egui/src/browser.rs:698
 msgid "Sections (Building Section)"
 msgstr "剖面（建築剖面）"
 
@@ -16345,7 +16345,7 @@ msgid "Select All"
 msgstr ""
 
 #: crates/core/src/commands.rs:3921
-#: crates/ui-egui/src/browser.rs:812
+#: crates/ui-egui/src/browser.rs:819
 #: crates/ui-egui/src/context.rs:26
 #: crates/ui-egui/src/context.rs:107
 msgid "Select All Instances"
@@ -16705,7 +16705,7 @@ msgstr ""
 msgid "Sheets"
 msgstr "圖紙"
 
-#: crates/ui-egui/src/browser.rs:586
+#: crates/ui-egui/src/browser.rs:593
 msgid "Sheets (all)"
 msgstr "圖紙（全部）"
 
@@ -16819,8 +16819,8 @@ msgstr ""
 msgid "Show another view under this one"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:663
-#: crates/ui-egui/src/browser.rs:698
+#: crates/ui-egui/src/browser.rs:670
+#: crates/ui-egui/src/browser.rs:705
 msgid "Show as Underlay"
 msgstr ""
 
@@ -20482,7 +20482,7 @@ msgstr ""
 msgid "Views"
 msgstr "視圖"
 
-#: crates/ui-egui/src/browser.rs:736
+#: crates/ui-egui/src/browser.rs:743
 #: crates/ui-egui/src/editor/document.rs:1273
 msgid "Views (all)"
 msgstr "視圖（全部）"
@@ -22343,7 +22343,7 @@ msgstr ""
 msgid "{} (not found)"
 msgstr "{}（未找到）"
 
-#: crates/ui-egui/src/browser.rs:784
+#: crates/ui-egui/src/browser.rs:791
 msgid "{} (not loaded)"
 msgstr "{}（未載入）"
 
