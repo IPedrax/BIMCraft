@@ -123,6 +123,15 @@ enum Act {
     Underlay(Id),
 }
 
+/// A schedule dragged out of the Project Browser onto a sheet.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum DragSchedule {
+    /// One of the seven every project has, by its category.
+    Builtin(&'static str),
+    /// A schedule of the project's, by id.
+    Schedule(Id),
+}
+
 /// An entry of the tree, or a group of them.
 #[derive(Clone, Debug)]
 struct Node {
@@ -135,19 +144,26 @@ struct Node {
     kids: Vec<Node>,
     /// Its right-click menu: each item's label and what it does.
     menu: Vec<(&'static str, Act)>,
+    /// What dragging it to a sheet would place: schedules alone.
+    drag: Option<DragSchedule>,
 }
 
 impl Node {
     fn group(label: &str, open: bool, kids: Vec<Node>) -> Node {
-        Node { label: label.to_string(), act: Act::Group, on: false, open, kids, menu: Vec::new() }
+        Node { label: label.to_string(), act: Act::Group, on: false, open, kids, menu: Vec::new(), drag: None }
     }
 
     fn leaf(label: &str, act: Act, on: bool) -> Node {
-        Node { label: label.to_string(), act, on, open: false, kids: Vec::new(), menu: Vec::new() }
+        Node { label: label.to_string(), act, on, open: false, kids: Vec::new(), menu: Vec::new(), drag: None }
     }
 
     fn with_menu(mut self, menu: Vec<(&'static str, Act)>) -> Node {
         self.menu = menu;
+        self
+    }
+
+    fn with_drag(mut self, drag: Option<DragSchedule>) -> Node {
+        self.drag = drag;
         self
     }
 
@@ -472,8 +488,57 @@ impl BimApp {
                 Some(p) if self.browser_picked.len() > 1 => self.browser_picked.contains(&p),
                 _ => node.on,
             };
-            let r = ui.selectable_label(on, text);
-            if r.clicked() {
+            let r = if let Some(drag) = node.drag.clone() {
+                // The row senses the drag from the start: one widget with one id and one
+                // accessibility node, so a press and release still opens the schedule.
+                let r = ui.add(egui::Button::selectable(on, text).sense(Sense::click_and_drag())).on_hover_cursor(egui::CursorIcon::Grab);
+                r.dnd_set_drag_payload(drag);
+                if ui.ctx().is_being_dragged(r.id)
+                    && let Some(pointer) = ui.ctx().pointer_interact_pos()
+                {
+                    let galley = ui.painter().layout_no_wrap(node.label.clone(), TextStyle::Body.resolve(ui.style()), pal().text);
+                    let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, r.id.with("ghost")));
+                    let pad = vec2(6.0, 3.0);
+                    let frame = Rect::from_min_size(pointer + vec2(12.0, 12.0), galley.size() + pad * 2.0);
+                    p.rect_filled(frame, 3.0, pal().surface);
+                    p.rect_stroke(frame, 3.0, Stroke::new(1.0, pal().accent), StrokeKind::Middle);
+                    p.galley(frame.min + pad, galley, pal().text);
+                }
+                r
+            } else {
+                ui.selectable_label(on, text)
+            };
+            // A drag's release can still report a click on the row. Remember that a drag is in
+            // progress and ignore the click; the flag is cleared on the next frame after release.
+            let clicked = if node.drag.is_some() {
+                let dragging_key = egui::Id::new("schedule-dragging");
+                let release_key = egui::Id::new("schedule-drag-release");
+                let pressed = ui.input(|i| i.pointer.any_pressed());
+                let released = ui.input(|i| i.pointer.any_released());
+                if pressed {
+                    ui.data_mut(|d| {
+                        d.insert_temp(dragging_key, false);
+                        d.insert_temp(release_key, false);
+                    });
+                }
+                if r.drag_started() || r.dragged() {
+                    ui.data_mut(|d| d.insert_temp(dragging_key, true));
+                }
+                let dragging = ui.data(|d| d.get_temp::<bool>(dragging_key).unwrap_or(false));
+                let clicked = r.clicked() && !dragging;
+                if released {
+                    ui.data_mut(|d| d.insert_temp(release_key, true));
+                } else if ui.data(|d| d.get_temp::<bool>(release_key).unwrap_or(false)) {
+                    ui.data_mut(|d| {
+                        d.insert_temp(dragging_key, false);
+                        d.insert_temp(release_key, false);
+                    });
+                }
+                clicked
+            } else {
+                r.clicked()
+            };
+            if clicked {
                 let mods = ui.input(|i| i.modifiers);
                 *act = Some(match pick {
                     Some(p) if mods.command || mods.shift => Act::Choose(p, mods.shift, mods.command),
@@ -563,7 +628,15 @@ impl BimApp {
     }
 
     fn view_leaf(&self, name: &str, sheet: Sheet) -> Node {
-        Node::leaf(name, Act::Open(sheet), self.sheet == sheet)
+        // A schedule may be dragged to a sheet; a panel schedule or a reinforcement detail is not one.
+        let drag = match sheet {
+            Sheet::Schedule(cat) => Some(DragSchedule::Builtin(cat)),
+            Sheet::Table(id) if matches!(self.session.model.elements.get(id), Some(Element::Schedule(_))) => {
+                Some(DragSchedule::Schedule(id))
+            }
+            _ => None,
+        };
+        Node::leaf(name, Act::Open(sheet), self.sheet == sheet).with_drag(drag)
     }
 
     /// Views (all): plans, ceiling plans, the 3D view, elevations and sections.
@@ -876,5 +949,23 @@ mod tests {
         assert!(tree.shows(&words("ceil*")));
         assert!(!tree.shows(&words("floor 2")));
         assert!(tree.kids[1].shows(&words("2")) && !tree.kids[0].shows(&words("2")));
+    }
+
+    #[test]
+    fn only_schedules_of_the_model_are_drag_sources() {
+        use bimcraft_core::engine::Session;
+        let mut s = Session::new();
+        s.script("schedule {\"name\": \"My Schedule\", \"category\": \"multicategory\"}").unwrap();
+        let app = BimApp::new(s);
+        let nodes = app.schedules_node().kids;
+        let room = nodes.iter().find(|n| n.label == "Room Schedule").expect("a built-in schedule");
+        assert_eq!(room.drag, Some(DragSchedule::Builtin("room")));
+        let own = nodes.iter().find(|n| n.label == "My Schedule").expect("the project's schedule");
+        let id = schedule::named(&app.session.model, "My Schedule").expect("its id");
+        assert_eq!(own.drag, Some(DragSchedule::Schedule(id)));
+        // A table entry that is another kind of view, a level here, is not dragged onto a sheet.
+        let level = app.session.model.levels().first().map_or(100000, |(id, _)| *id);
+        assert_eq!(app.view_leaf("Level 1", Sheet::Plan(level)).drag, None);
+        assert_eq!(app.view_leaf("Level 1", Sheet::Table(level)).drag, None);
     }
 }
