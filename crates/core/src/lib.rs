@@ -165,6 +165,7 @@ pub mod graphics;
 pub mod grids;
 pub mod groups;
 pub mod handles;
+pub mod headings;
 #[cfg(test)]
 mod host_void_tests;
 pub mod hosting;

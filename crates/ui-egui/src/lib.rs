@@ -104,6 +104,7 @@ mod script;
 mod section;
 mod section_box;
 mod section_worker;
+mod sectiontypes;
 pub mod settings;
 mod shape;
 pub mod shortcuts;
@@ -982,6 +983,10 @@ pub struct BimApp {
     spot_elevation_type_dialog: Option<leveltypes::SpotElevationTypeDialog>,
     /// Level Type Properties, while it's open.
     level_type_dialog: Option<leveltypes::LevelTypeDialog>,
+    /// Section Type Properties, while it's open.
+    section_type_dialog: Option<sectiontypes::SectionTypeDialog>,
+    /// Elevation Type Properties, while it's open.
+    elevation_type_dialog: Option<sectiontypes::ElevationTypeDialog>,
     /// The spot coordinate whose leader's end is being dragged.
     spot_grip: Option<Id>,
     /// The selected image's corner being dragged: the image, and which corner.
@@ -2051,6 +2056,8 @@ impl BimApp {
             spot_type_dialog: None,
             spot_elevation_type_dialog: None,
             level_type_dialog: None,
+            section_type_dialog: None,
+            elevation_type_dialog: None,
             spot_grip: None,
             image_grip: None,
             pdf_page_box: None,
@@ -2902,6 +2909,8 @@ impl BimApp {
             || self.spot_type_dialog.is_some()
             || self.spot_elevation_type_dialog.is_some()
             || self.level_type_dialog.is_some()
+            || self.section_type_dialog.is_some()
+            || self.elevation_type_dialog.is_some()
             || self.curtain_editor.is_some()
             || self.go_to_view.is_some()
             || !self.curtain_asking.is_empty()
@@ -7876,6 +7885,8 @@ impl BimApp {
         self.spot_type_window(ctx);
         self.spot_elevation_type_window(ctx);
         self.level_type_window(ctx);
+        self.section_type_window(ctx);
+        self.elevation_type_window(ctx);
         self.curtain_editor_window(ctx);
         self.go_to_view_window(ctx);
         self.curtain_message(ctx);

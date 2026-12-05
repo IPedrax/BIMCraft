@@ -2107,6 +2107,14 @@ impl BimApp {
                 self.level_type_dialog = Some(crate::leveltypes::LevelTypeDialog::new(&self.session.model, name, elements));
                 return;
             }
+            if category == "section" {
+                self.section_type_dialog = Some(crate::sectiontypes::SectionTypeDialog::new(&self.session.model, name, elements));
+                return;
+            }
+            if category == "elevation" {
+                self.elevation_type_dialog = Some(crate::sectiontypes::ElevationTypeDialog::new(&self.session.model, name, elements));
+                return;
+            }
             if category == "grid" {
                 self.grid_type_dialog = Some(crate::gridtypes::GridTypeDialog::new(&self.session.model, name, elements));
                 return;

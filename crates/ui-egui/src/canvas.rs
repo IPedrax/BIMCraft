@@ -6284,6 +6284,8 @@ impl BimApp {
                 let end = self.found(sc, q, &[start], shift);
                 sketched(&Element::Section(Section {
                     name: m.free_view_name("Section", true),
+                    type_name: None,
+                    number: None,
                     start,
                     end,
                     depth: None,
@@ -6306,6 +6308,8 @@ impl BimApp {
                     p.line_segment([sc.screen(line.0), sc.screen(line.1)], stroke);
                     sketched(&Element::Elevation(Section {
                         name,
+                        type_name: None,
+                        number: None,
                         start,
                         end,
                         depth: None,

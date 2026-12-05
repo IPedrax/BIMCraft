@@ -2696,6 +2696,12 @@ pub fn heading(angle: f64) -> P2 {
 #[serde(deny_unknown_fields)]
 pub struct Section {
     pub name: String,
+    /// The section or elevation type; none, the project's default.
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub type_name: Option<String>,
+    /// Its number (`1`, `А`); none, not numbered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<String>,
     pub start: P2,
     pub end: P2,
     #[serde(default)]
@@ -4686,6 +4692,12 @@ pub struct Model {
     /// Its level types, by name: how each level's label reads its height and draws its marker.
     #[serde(default = "crate::elevation_types::level_types")]
     pub level_types: BTreeMap<String, crate::elevation_types::LevelType>,
+    /// Its section types, by name: the marks, heading and numbering of each.
+    #[serde(default = "crate::headings::section_types")]
+    pub section_types: BTreeMap<String, crate::headings::SectionType>,
+    /// Its elevation types, by name: the mark, heading and numbering of each.
+    #[serde(default = "crate::headings::elevation_types")]
+    pub elevation_types: BTreeMap<String, crate::headings::ElevationType>,
     /// Its grid types, by name: how the grids of each draw and letter their names in their bubbles.
     #[serde(default = "crate::grids::default_types")]
     pub grid_types: BTreeMap<String, crate::grids::GridType>,
@@ -4929,6 +4941,8 @@ impl Model {
             spot_coordinate_types: crate::spots::types(),
             spot_elevation_types: crate::elevation_types::spot_types(),
             level_types: crate::elevation_types::level_types(),
+            section_types: crate::headings::section_types(),
+            elevation_types: crate::headings::elevation_types(),
             grid_types: crate::grids::types(language),
             detail_groups: BTreeMap::new(),
             model_groups: BTreeMap::new(),
@@ -6694,6 +6708,8 @@ impl Model {
             "spotcoordinate" => names(&self.spot_coordinate_types),
             "spot" => names(&self.spot_elevation_types),
             "level" => names(&self.level_types),
+            "section" => names(&self.section_types),
+            "elevation" => names(&self.elevation_types),
             "grid" => names(&self.grid_types),
             "wall" => names(&self.types.wall),
             "floor" => names(&self.types.floor),
@@ -6730,6 +6746,8 @@ impl Model {
             }
             "spot" => return crate::elevation_types::default_spot_type(&self.spot_elevation_types).map(String::as_str),
             "level" => return crate::elevation_types::default_level_type(&self.level_types).map(String::as_str),
+            "section" => return crate::headings::default_section_type(&self.section_types).map(String::as_str),
+            "elevation" => return crate::headings::default_elevation_type(&self.elevation_types).map(String::as_str),
             "grid" => return crate::grids::default_type(&self.grid_types, self.language).map(String::as_str),
             "wall" | "floor" => "Generic - 200mm",
             "toposolid" => "Generic - 300mm",
@@ -9079,6 +9097,126 @@ impl Model {
             .unwrap_or_default()
     }
 
+    /// The type a section `v` is drawn in: its own, else the project's default.
+    pub fn section_type(&self, v: &Section) -> crate::headings::SectionType {
+        v.type_name
+            .as_ref()
+            .and_then(|n| self.section_types.get(n))
+            .or_else(|| crate::headings::default_section_type(&self.section_types).and_then(|n| self.section_types.get(n)))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// The type an elevation `v` is drawn in: its own, else the project's default.
+    pub fn elevation_type(&self, v: &Section) -> crate::headings::ElevationType {
+        v.type_name
+            .as_ref()
+            .and_then(|n| self.elevation_types.get(n))
+            .or_else(|| crate::headings::default_elevation_type(&self.elevation_types).and_then(|n| self.elevation_types.get(n)))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// A section's heading text: its type's label over `{number}`, `{name}` and `{type}`.
+    pub fn section_heading_text(&self, v: &Section) -> String {
+        let t = self.section_type(v);
+        let mut values = BTreeMap::new();
+        let number = v.number.as_deref().map(|n| t.numbering.format(n)).unwrap_or_default();
+        values.insert("number", number);
+        values.insert("name", v.name.clone());
+        values.insert("type", v.type_name.clone().unwrap_or_else(|| crate::headings::DEFAULT_SECTION.to_string()));
+        values.insert("scale", String::new());
+        crate::headings::heading_text(t.heading.label.as_deref(), &values, v.name.clone())
+    }
+
+    /// An elevation's heading text: its type's label over `{number}`, `{name}` and `{type}`.
+    pub fn elevation_heading_text(&self, v: &Section) -> String {
+        let t = self.elevation_type(v);
+        let mut values = BTreeMap::new();
+        let number = v.number.as_deref().map(|n| t.numbering.format(n)).unwrap_or_default();
+        values.insert("number", number);
+        values.insert("name", v.name.clone());
+        values.insert("type", v.type_name.clone().unwrap_or_else(|| crate::headings::DEFAULT_ELEVATION.to_string()));
+        values.insert("scale", String::new());
+        crate::headings::heading_text(t.heading.label.as_deref(), &values, v.name.clone())
+    }
+
+    /// A level's heading text: its type's label over `{name}`, `{level}`, `{value}`, `{elevation}`
+    /// and `{type}`; none, its name and height.
+    pub fn level_heading_text(&self, l: &Level) -> String {
+        let t = self.level_type(l);
+        let value = self.level_elevation_text(l);
+        let mut values = BTreeMap::new();
+        values.insert("name", l.name.clone());
+        values.insert("level", l.name.clone());
+        values.insert("value", value.clone());
+        values.insert("elevation", format!("{}", self.level_shown(l)));
+        values.insert("type", l.type_name.clone().unwrap_or_else(|| crate::elevation_types::DEFAULT_LEVEL.to_string()));
+        values.insert("scale", String::new());
+        let default = if t.show_name { format!("{} {}", l.name, value) } else { value };
+        crate::headings::heading_text(t.heading.label.as_deref(), &values, default)
+    }
+
+    /// A spot elevation's heading text: its type's label over `{value}`, `{elevation}` and `{type}`.
+    pub fn spot_heading_text(&self, sp: &Spot) -> String {
+        let t = self.spot_elevation_type(sp);
+        let value = self.elevation_text(sp);
+        let mut values = BTreeMap::new();
+        values.insert("value", value.clone());
+        values.insert("elevation", self.spot_reads(sp).map(|z| format!("{z}")).unwrap_or_default());
+        values.insert("type", sp.type_name.clone().unwrap_or_else(|| crate::elevation_types::DEFAULT_SPOT.to_string()));
+        values.insert("scale", String::new());
+        crate::headings::heading_text(t.heading.label.as_deref(), &values, value)
+    }
+
+    /// The next free Arabic number for a new section.
+    pub fn next_section_number(&self) -> String {
+        let mut max = 0u32;
+        for (_, e) in self.elements.iter() {
+            if let Element::Section(v) = e
+                && let Some(n) = v.number.as_deref().and_then(|n| n.trim().parse::<u32>().ok())
+            {
+                max = max.max(n);
+            }
+        }
+        (max + 1).to_string()
+    }
+
+    /// The next free Cyrillic letter for a new elevation, skipping the type's exclusions.
+    pub fn next_elevation_number(&self, t: &crate::headings::ElevationType) -> String {
+        if let Some(n) = &t.numbering.next
+            && !n.trim().is_empty()
+        {
+            return n.clone();
+        }
+        let used: BTreeSet<String> = self
+            .elements
+            .iter()
+            .filter_map(|(_, e)| match e {
+                Element::Elevation(v) => v.number.clone(),
+                _ => None,
+            })
+            .collect();
+        for c in crate::headings::CYRILLIC.chars() {
+            if t.numbering.exclude.contains(&c) {
+                continue;
+            }
+            let n = c.to_string();
+            if !used.contains(&n) {
+                return n;
+            }
+        }
+        let first = crate::headings::CYRILLIC.chars().next().unwrap_or('А').to_string();
+        let mut i = 2;
+        loop {
+            let n = format!("{first}{i}");
+            if !used.contains(&n) {
+                return n;
+            }
+            i += 1;
+        }
+    }
+
     /// A spot elevation's label: its height as its type reads it (`?` while it reads none).
     pub fn elevation_text(&self, sp: &Spot) -> String {
         let t = self.spot_elevation_type(sp);
@@ -9702,6 +9840,57 @@ impl Model {
             if t.units.is_none() {
                 crate::elevation_types::ElevationFormat { units: Some(self.units), decimals: t.decimals }
                     .check(&format!("level type `{n}` in this project"))?;
+            }
+        }
+        for (what, n, max) in [
+            ("section types", self.section_types.len(), crate::headings::MAX_TYPES),
+            ("elevation types", self.elevation_types.len(), crate::headings::MAX_TYPES),
+        ] {
+            if n > max {
+                return Err(format!("the project has {n} {what}; it holds up to {max}"));
+            }
+        }
+        for (n, t) in &self.section_types {
+            t.check(n)?;
+        }
+        for (n, t) in &self.elevation_types {
+            t.check(n)?;
+        }
+        let mut section_numbers = BTreeSet::new();
+        let mut elevation_numbers = BTreeSet::new();
+        for (id, e) in self.elements.iter() {
+            match e {
+                Element::Section(v) => {
+                    if let Some(t) = &v.type_name
+                        && !self.section_types.contains_key(t)
+                    {
+                        return Err(format!("section {id}: there's no section type `{t}`"));
+                    }
+                    if let Some(n) = &v.number {
+                        if n.trim().is_empty() {
+                            return Err(format!("section {id}: its number is empty"));
+                        }
+                        if !section_numbers.insert(n.clone()) {
+                            return Err(format!("section {id}: its number `{n}` is another section's"));
+                        }
+                    }
+                }
+                Element::Elevation(v) => {
+                    if let Some(t) = &v.type_name
+                        && !self.elevation_types.contains_key(t)
+                    {
+                        return Err(format!("elevation {id}: there's no elevation type `{t}`"));
+                    }
+                    if let Some(n) = &v.number {
+                        if n.trim().is_empty() {
+                            return Err(format!("elevation {id}: its number is empty"));
+                        }
+                        if !elevation_numbers.insert(n.clone()) {
+                            return Err(format!("elevation {id}: its number `{n}` is another elevation's"));
+                        }
+                    }
+                }
+                _ => {}
             }
         }
         crate::electrical::check(self)?;
@@ -11778,6 +11967,8 @@ impl Model {
             spot_coordinate_types,
             spot_elevation_types,
             level_types,
+            section_types,
+            elevation_types,
             grid_types,
             detail_groups,
             model_groups,
@@ -11841,6 +12032,8 @@ impl Model {
             && *spot_coordinate_types == o.spot_coordinate_types
             && *spot_elevation_types == o.spot_elevation_types
             && *level_types == o.level_types
+            && *section_types == o.section_types
+            && *elevation_types == o.elevation_types
             && *grid_types == o.grid_types
             && *detail_groups == o.detail_groups
             && *model_groups == o.model_groups

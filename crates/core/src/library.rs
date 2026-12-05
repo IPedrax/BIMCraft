@@ -63,6 +63,10 @@ pub enum Kind {
     SpotElevationType,
     /// A level type: how a level's label reads and draws.
     LevelType,
+    /// A section type: the marks, heading and numbering of sections.
+    SectionType,
+    /// An elevation type: the mark, heading and numbering of elevations.
+    ElevationType,
     /// A grid type, which says how a grid draws and letters its name.
     GridType,
     /// A voltage the electrical settings define, with the band a device may read within.
@@ -118,6 +122,8 @@ impl Kind {
             Kind::SpotCoordinateType => "spot coordinate type".into(),
             Kind::SpotElevationType => "spot elevation type".into(),
             Kind::LevelType => "level type".into(),
+            Kind::SectionType => "section type".into(),
+            Kind::ElevationType => "elevation type".into(),
             Kind::GridType => "grid type".into(),
             Kind::Voltage => "voltage".into(),
             Kind::DistributionSystem => "distribution system".into(),
@@ -162,6 +168,8 @@ impl Kind {
             "spot-coordinate-type" => Kind::SpotCoordinateType,
             "spot-elevation-type" => Kind::SpotElevationType,
             "level-type" => Kind::LevelType,
+            "section-type" => Kind::SectionType,
+            "elevation-type" => Kind::ElevationType,
             "grid-type" => Kind::GridType,
             "voltage" => Kind::Voltage,
             "distribution-system" => Kind::DistributionSystem,
@@ -206,6 +214,8 @@ impl fmt::Display for Kind {
             Kind::SpotCoordinateType => f.write_str("spot-coordinate-type"),
             Kind::SpotElevationType => f.write_str("spot-elevation-type"),
             Kind::LevelType => f.write_str("level-type"),
+            Kind::SectionType => f.write_str("section-type"),
+            Kind::ElevationType => f.write_str("elevation-type"),
             Kind::GridType => f.write_str("grid-type"),
             Kind::Voltage => f.write_str("voltage"),
             Kind::DistributionSystem => f.write_str("distribution-system"),
@@ -907,6 +917,8 @@ impl Model {
         add(Kind::SpotCoordinateType, &mut self.spot_coordinate_types.keys());
         add(Kind::SpotElevationType, &mut self.spot_elevation_types.keys());
         add(Kind::LevelType, &mut self.level_types.keys());
+        add(Kind::SectionType, &mut self.section_types.keys());
+        add(Kind::ElevationType, &mut self.elevation_types.keys());
         add(Kind::GridType, &mut self.grid_types.keys());
         add(Kind::Voltage, &mut self.voltages.keys());
         add(Kind::DistributionSystem, &mut self.distribution_systems.keys());
@@ -1639,6 +1651,16 @@ impl crate::model::Element {
             Element::Dimension(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Dimension3D(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Grid(g) => f(&Kind::GridType, &mut g.type_name),
+            Element::Section(v) => {
+                if let Some(t) = &mut v.type_name {
+                    f(&Kind::SectionType, t);
+                }
+            }
+            Element::Elevation(v) => {
+                if let Some(t) = &mut v.type_name {
+                    f(&Kind::ElevationType, t);
+                }
+            }
             // Neither the built-in one nor none is an entry of the library.
             Element::Sheet(sh) if !sh.title_block.is_empty() && !sh.has_no_title_block() => f(&Kind::TitleBlock, &mut sh.title_block),
             Element::Spot(sp) => {

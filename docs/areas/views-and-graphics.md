@@ -1262,3 +1262,21 @@ The type also draws the marker: a spot elevation's filled triangle, none or a re
 level's open triangle, circle or none, with `show_name` for its name over the line and its height below. A rectangle
 symbol puts the text itself in a rectangular frame on the shelf, as Ukrainian drawings mark a level. Edits of both are in Type
 Properties (`leveltypes.rs`), opened by Edit Type in Properties or the Project Browser.
+
+## Section and elevation types
+
+A section and an elevation have a type too: `SectionType` and `ElevationType` (`crate::headings`, the `section_type` and
+`elevation_type` commands). The type owns the marks at a section's ends (`flag`, `tick`, `none`) or an elevation's mark
+(`circle_flag`, `arrow`, `none`), its heading and its numbering. The heading's `label` is a template over `{number}`, `{name}`,
+`{type}` and `{scale}`; none keeps the view's old name, so an old drawing is unchanged. `text_offset` moves the built-in text
+on paper. A heading may name an annotation family (`heading.family`) with a family type, an offset and instance-parameter
+values; annotation families arrive with the family work, and while none is present the built-in mark draws.
+
+`numbering` chooses `manual` or `auto`, `arabic` or `cyrillic_upper`, a next value, prefix, suffix, separator and the letters
+an elevation skips. A new view of an automatic type takes the next free number; existing numbers are kept, and a number is
+unique among sections and among elevations. `section` and `elevation` take `type` and `number`; `elements` and `modify` give
+and take both, with the finished `heading_text`.
+
+Edits are in Section/Elevation Type Properties (`sectiontypes.rs`), opened by Edit Type. The marker, heading label and text
+offset, numbering and lettering are there; the preview shows the head. Level and spot dialogs (`leveltypes.rs`) also carry a
+Heading group with the same label and text-offset fields; their families are reserved for the same family work.

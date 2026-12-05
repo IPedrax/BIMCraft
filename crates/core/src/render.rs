@@ -1613,8 +1613,8 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Spot(sp) if sp.slope => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
         Element::Spot(sp) if sp.coordinate => spots::spot_coordinate(&mut d, m, sp),
         Element::Spot(sp) => spot_mark(&mut d, m, sp, view.px(sp.at)),
-        Element::Section(v) => section_mark(&mut d, v),
-        Element::Elevation(v) => elevation_mark(&mut d, v),
+        Element::Section(v) => section_mark(&mut d, m, v),
+        Element::Elevation(v) => elevation_mark(&mut d, m, v),
         Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
             for ring in std::iter::once(m.column_outline(e)).chain(m.column_holes(e)) {
                 d.line(&ring, Pen::HEAVY, INK, true);
@@ -2330,9 +2330,14 @@ fn level_names(m: &Model) -> f32 {
                 let layout = crate::text::layout(&tt, text, &crate::text::styles(&tt, text, false, &[]));
                 label_width(&layout, text, sheet::DENSITY as f32)
             };
-            let name = if t.show_name { width(&l.name) } else { 0.0 };
             let marker = if t.symbol == crate::elevation_types::LevelSymbol::None { 0.0 } else { t.symbol_size as f32 };
-            name.max(width(&m.level_elevation_text(l))) + marker
+            let text = if t.heading.label.is_some() {
+                width(&m.level_heading_text(l))
+            } else {
+                let name = if t.show_name { width(&l.name) } else { 0.0 };
+                name.max(width(&m.level_elevation_text(l)))
+            };
+            text + marker + t.heading.text_offset[0].abs() as f32
         })
         .fold(0.0, f32::max)
         + 12.0
@@ -3020,20 +3025,25 @@ fn section_base_cancellable(
         let k = d.px(sheet::DENSITY as f32);
         let gap = d.px(0.6 * sheet::DENSITY as f32);
         let tt = crate::elevation_types::ElevationLettering::lettering(&t);
+        let (ox, oy) = (d.px(t.heading.text_offset[0] as f32), d.px(t.heading.text_offset[1] as f32));
         let mut label = |text: &str, above: bool| {
             let layout = crate::text::layout(&tt, text, &crate::text::styles(&tt, text, false, &[]));
             let w = label_width(&layout, text, k);
             let h = layout.size as f32 * k;
             // The lines stand clear of the level line by their own height, so a bigger type never reaches the other line.
             let y = if above { b.1 - gap - h / 2.0 } else { b.1 + gap + h / 2.0 };
-            let at = (b.0 + d.px(past) + w / 2.0, y);
+            let at = (b.0 + d.px(past) + w / 2.0 + ox, y + oy);
             draw_label(&mut d, &layout, text, at, tt.color, k);
         };
-        if t.show_name {
-            label(&l.name, true);
+        if t.heading.label.is_some() {
+            label(&m.level_heading_text(l), false);
+        } else {
+            if t.show_name {
+                label(&l.name, true);
+            }
+            let elevation = m.level_elevation_text(l);
+            label(&elevation, false);
         }
-        let elevation = m.level_elevation_text(l);
-        label(&elevation, false);
         drop(label);
     }
     // Grids running into what it sees: across its line, reaching past it (within its depth).
@@ -4440,8 +4450,8 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             Element::Spot(sp) if sp.coordinate && m.annotation_in(e, key) && inside(sp.at) => spots::spot_coordinate(&mut d, m, sp),
             Element::Spot(sp) if m.annotation_in(e, key) && inside(sp.at) => spot_mark(&mut d, m, sp, view.px(sp.at)),
             // A section's line is cropped as a line is.
-            Element::Section(v) => section_mark(&mut d, v),
-            Element::Elevation(v) if inside(crate::elevation::mark(v)) => elevation_mark(&mut d, v),
+            Element::Section(v) => section_mark(&mut d, m, v),
+            Element::Elevation(v) if inside(crate::elevation::mark(v)) => elevation_mark(&mut d, m, v),
             // A callout's boundary and mark, in the plan they are fragments of.
             Element::DetailView(v) if m.same(v.parent, key) => {
                 detail_boundary(&mut d, v);
@@ -6809,11 +6819,12 @@ fn spot_mark(d: &mut Drawing, m: &Model, sp: &crate::model::Spot, (x, y): (f32, 
     if triangle {
         d.push(Prim::Fill { rings: vec![vec![(x, y), (x + half, y - rise), (x - half, y - rise)]], color: INK });
     }
-    let text = m.elevation_text(sp);
+    let text = m.spot_heading_text(sp);
     let tt = crate::elevation_types::ElevationLettering::lettering(&t);
     let layout = crate::text::layout(&tt, &text, &crate::text::styles(&tt, &text, false, &[]));
     let (w, h) = (label_width(&layout, &text, sheet::DENSITY as f32), layout.size as f32 * sheet::DENSITY as f32);
-    let (cx, cy) = (x + 7.0 + w / 2.0, y - rise - h / 2.0);
+    let (tx, ty) = (t.heading.text_offset[0] as f32, t.heading.text_offset[1] as f32);
+    let (cx, cy) = (x + 7.0 + w / 2.0 + tx, y - rise - h / 2.0 + ty);
     if triangle {
         // The shelf belongs to the triangle; a rectangle frame or no marker has none.
         d.stroke(vec![(x - half, y - rise), (x + 9.0 + w, y - rise)], Pen::PROJECTION, INK, None, false);
@@ -6992,21 +7003,42 @@ fn looking_px(view: &View, v: &Section) -> (f32, f32) {
 }
 
 /// A section's line in plan, dashed, with its head at its start (a flag pointing the way it
-/// looks, its name behind it) and a tick at its end.
-fn section_mark(d: &mut Drawing, v: &Section) {
+/// looks, its label behind it) and a tick at its end. Its type says which marks and what text.
+fn section_mark(d: &mut Drawing, m: &Model, v: &Section) {
     let (a, b) = (d.view.px(v.start), d.view.px(v.end));
+    let t = m.section_type(v);
     let dash = d.note_dash(&[18.0, 5.0]);
     d.stroke(vec![a, b], Pen::MEDIUM, INK, dash, false);
     let (lx, ly) = looking_px(&d.view, v);
     let len = (b.0 - a.0).hypot(b.1 - a.1).max(1e-3);
     let (ux, uy) = ((b.0 - a.0) / len, (b.1 - a.1) / len);
     let from = d.prims.len();
-    d.push(Prim::Fill { rings: vec![vec![a, (a.0 + ux * 12.0, a.1 + uy * 12.0), (a.0 + lx * 12.0, a.1 + ly * 12.0)]], color: INK });
-    let back = font::width(&v.name, 10.0) / 2.0 + 8.0;
-    d.text(&v.name, (a.0 - ux * back, a.1 - uy * back), 10.0, INK);
+    match t.start_marker {
+        crate::headings::SectionMarker::Flag => {
+            d.push(Prim::Fill { rings: vec![vec![a, (a.0 + ux * 12.0, a.1 + uy * 12.0), (a.0 + lx * 12.0, a.1 + ly * 12.0)]], color: INK });
+        }
+        crate::headings::SectionMarker::Tick => {
+            d.stroke(vec![a, (a.0 + lx * 9.0, a.1 + ly * 9.0)], Pen::MEDIUM, INK, None, false);
+        }
+        crate::headings::SectionMarker::None => {}
+    }
+    let text = m.section_heading_text(v);
+    let ink = Rgb(t.text_color[0], t.text_color[1], t.text_color[2]);
+    let size = t.text_size as f32;
+    let back = font::width(&text, size) / 2.0 + 8.0;
+    let at = (a.0 - ux * back + t.heading.text_offset[0] as f32, a.1 - uy * back + t.heading.text_offset[1] as f32);
+    d.text(&text, at, size, ink);
     d.grow(from, a);
     let from = d.prims.len();
-    d.stroke(vec![b, (b.0 + lx * 9.0, b.1 + ly * 9.0)], Pen::MEDIUM, INK, None, false);
+    match t.end_marker {
+        crate::headings::SectionMarker::Flag => {
+            d.push(Prim::Fill { rings: vec![vec![b, (b.0 + ux * 12.0, b.1 + uy * 12.0), (b.0 + lx * 12.0, b.1 + ly * 12.0)]], color: INK });
+        }
+        crate::headings::SectionMarker::Tick => {
+            d.stroke(vec![b, (b.0 + lx * 9.0, b.1 + ly * 9.0)], Pen::MEDIUM, INK, None, false);
+        }
+        crate::headings::SectionMarker::None => {}
+    }
     d.grow(from, b);
 }
 
@@ -7082,25 +7114,40 @@ pub fn detail_boundary_point([lo, hi]: [P2; 2], from: P2) -> P2 {
 }
 
 /// An elevation's marker in plan, where its mark stands (its line's middle unless it was moved apart): a circle with a flag pointing the way it
-/// looks, and its name behind it.
-fn elevation_mark(d: &mut Drawing, v: &Section) {
+/// looks, and its label behind it. Its type says which mark and what text.
+fn elevation_mark(d: &mut Drawing, m: &Model, v: &Section) {
     const R: f32 = 9.0;
+    let t = m.elevation_type(v);
     let c = d.view.px(crate::elevation::mark(v));
     let from = d.prims.len();
-    let ring: Vec<(f32, f32)> = (0..32)
-        .map(|i| {
-            let t = f64::from(i) * PI / 16.0;
-            (c.0 + R * t.cos() as f32, c.1 + R * t.sin() as f32)
-        })
-        .collect();
-    d.push(Prim::Fill { rings: vec![ring.clone()], color: PAPER });
-    d.stroke(ring, Pen::BUBBLE, INK, None, true);
     let (lx, ly) = looking_px(&d.view, v);
-    let side = (-ly * R * 0.8, lx * R * 0.8);
-    let flag = vec![(c.0 + side.0, c.1 + side.1), (c.0 + lx * (R + 7.0), c.1 + ly * (R + 7.0)), (c.0 - side.0, c.1 - side.1)];
-    d.push(Prim::Fill { rings: vec![flag], color: INK });
-    let back = R + 6.0 + font::width(&v.name, 10.0) / 2.0 * lx.abs() + 6.0 * ly.abs();
-    d.text(&v.name, (c.0 - lx * back, c.1 - ly * back), 10.0, INK);
+    match t.marker {
+        crate::headings::ElevationMarker::CircleFlag => {
+            let ring: Vec<(f32, f32)> = (0..32)
+                .map(|i| {
+                    let t = f64::from(i) * PI / 16.0;
+                    (c.0 + R * t.cos() as f32, c.1 + R * t.sin() as f32)
+                })
+                .collect();
+            d.push(Prim::Fill { rings: vec![ring.clone()], color: PAPER });
+            d.stroke(ring, Pen::BUBBLE, INK, None, true);
+            let side = (-ly * R * 0.8, lx * R * 0.8);
+            let flag = vec![(c.0 + side.0, c.1 + side.1), (c.0 + lx * (R + 7.0), c.1 + ly * (R + 7.0)), (c.0 - side.0, c.1 - side.1)];
+            d.push(Prim::Fill { rings: vec![flag], color: INK });
+        }
+        crate::headings::ElevationMarker::Arrow => {
+            let side = (-ly * R * 0.6, lx * R * 0.6);
+            let arrow = vec![(c.0 + lx * (R + 7.0), c.1 + ly * (R + 7.0)), (c.0 + side.0, c.1 + side.1), (c.0 - side.0, c.1 - side.1)];
+            d.push(Prim::Fill { rings: vec![arrow], color: INK });
+        }
+        crate::headings::ElevationMarker::None => {}
+    }
+    let text = m.elevation_heading_text(v);
+    let ink = Rgb(t.text_color[0], t.text_color[1], t.text_color[2]);
+    let size = t.text_size as f32;
+    let back = R + 6.0 + font::width(&text, size) / 2.0 * lx.abs() + 6.0 * ly.abs();
+    let at = (c.0 - lx * back + t.heading.text_offset[0] as f32, c.1 - ly * back + t.heading.text_offset[1] as f32);
+    d.text(&text, at, size, ink);
     d.grow(from, c);
 }
 

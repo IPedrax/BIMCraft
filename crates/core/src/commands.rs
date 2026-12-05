@@ -1606,8 +1606,9 @@ other_files(
         "{name?, like?, rename?, delete?: true, …values} a spot elevation type of the project's: `units` (mm, cm, m, in, ft, \
          ft-in; null for the project's), `decimals` (0 to 6; null for the project's precision; not in inches or feet and \
          inches), `symbol` none|triangle|rectangle (rectangle puts the label in a rectangular frame, as Ukrainian \
-         drawings mark a level), `symbol_size` (5), and its text's `font` (BIMCraft Lettering), `text_size` (2.0), `bold`, \
-         `italic`, `underline`, `width_factor` (1) and `text_color`. A new one starts as `like` says, else as the default. A \
+         drawings mark a level), `symbol_size` (5), `heading` {family?, type?, offset?, params?, bindings?, text_offset?, \
+         label?}, and its text's `font` (BIMCraft Lettering), `text_size` (2.0), `bold`, `italic`, `underline`, \
+         `width_factor` (1) and `text_color`. A new one starts as `like` says, else as the default. A \
          project starts with `Spot Elevation`. `rename` renames it, its spot elevations following; `delete` takes it away \
          while none is of it. Without `name`, it lists every type and the system's fonts",
         spot_elevation_type,
@@ -1618,11 +1619,37 @@ other_files(
         &[],
         "{name?, like?, rename?, delete?: true, …values} a level type of the project's: `units` (mm, cm, m, in, ft, ft-in; \
          null for the project's), `decimals` (0 to 6; null for the project's precision; not in inches or feet and inches), \
-         `show_name` (true), `symbol` none|triangle|circle, `symbol_size` (5), and its text's `font` (BIMCraft Lettering), \
-         `text_size` (2.0), `bold`, `italic`, `underline`, `width_factor` (1) and `text_color`. A new one starts as `like` says, else as \
+         `show_name` (true), `symbol` none|triangle|circle, `symbol_size` (5), `heading` {family?, type?, offset?, \
+         params?, bindings?, text_offset?, label?}, and its text's `font` (BIMCraft Lettering), `text_size` (2.0), \
+         `bold`, `italic`, `underline`, `width_factor` (1) and `text_color`. A new one starts as `like` says, else as \
          the default. A project starts with `Level Head`. `rename` renames it, its levels following; `delete` takes it away \
          while no level is of it. Without `name`, it lists every type and the system's fonts",
         level_type,
+    ),
+    edit(
+        "section_type",
+        ui_msg!("Section Types"),
+        &[],
+        "{name?, like?, rename?, delete?: true, …values} a section type of the project's: `start_marker` flag|tick|none, \
+         `end_marker` flag|tick|none, `heading` {family?, type?, offset?, params?, bindings?, text_offset?, label?}, \
+         `numbering` {mode manual|auto, style arabic|cyrillic_upper, next?, prefix?, suffix?, separator?, exclude?}, and \
+         its text's `font` (BIMCraft Lettering), `text_size`, `bold`, `italic`, `underline`, `width_factor` and \
+         `text_color`. A new one starts as `like` says, else as the default. A project starts with `Section Head`. \
+         `rename` renames it, its sections following; `delete` takes it away while none is of it. Without `name`, it \
+         lists every type and the system's fonts",
+        section_type,
+    ),
+    edit(
+        "elevation_type",
+        ui_msg!("Elevation Types"),
+        &[],
+        "{name?, like?, rename?, delete?: true, …values} an elevation type of the project's: `marker` circle_flag|arrow|none, \
+         `heading` {family?, type?, offset?, params?, bindings?, text_offset?, label?}, `numbering` {mode manual|auto, \
+         style arabic|cyrillic_upper, next?, prefix?, suffix?, separator?, exclude?}, and its text's `font` (BIMCraft \
+         Lettering), `text_size`, `bold`, `italic`, `underline`, `width_factor` and `text_color`. A new one starts as \
+         `like` says, else as the default. A project starts with `Elevation Head`. `rename` renames it, its elevations \
+         following; `delete` takes it away while none is of it. Without `name`, it lists every type and the system's fonts",
+        elevation_type,
     ),
     edit(
         "spot_slope",
@@ -1648,15 +1675,17 @@ other_files(
         "section",
         ui_msg!("Section"),
         &["CR"],
-        "{start: [x,y], end: [x,y], depth?, name?} a section view along the line, looking to its left (drawn west to east, it \
-         looks north): it cuts the model at the line and sees `depth` mm past it, or everything",
+        "{start: [x,y], end: [x,y], depth?, name?, type?, number?} a section view along the line, looking to its left \
+         (drawn west to east, it looks north): it cuts the model at the line and sees `depth` mm past it, or everything. \
+         `type` names a section type; at an automatic type a new section takes the next `number`",
         section,
     ),
     edit(
         "elevation",
         ui_msg!("Elevation"),
         &[],
-        "{on?: id, reference?: [[x,y],[x,y]], facing?: north|south|east|west, at?: [x,y], start?, end?, depth?, name?} an \
+        "{on?: id, reference?: [[x,y],[x,y]], facing?: north|south|east|west, at?: [x,y], start?, end?, depth?, name?, \
+         type?, number?} an \
          elevation view. With `on` (a wall, a line, a floor's, roof's or ceiling's edge, a grid or any element with a straight \
          edge, the project's or a link's by the id its view gives it) and `at`, it looks square at that element's straight edge \
          nearest `at` (a wall's centre line) from `at`'s side of it: its mark stands at `at`, or 1.5 m out from the edge when \
@@ -5023,11 +5052,22 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("size".into(), json!(sheet::size(m, v.view, v.scale)));
             extra.insert("follow_scale".into(), json!(v.follow_scale));
         }
-        Element::Section(v) | Element::Elevation(v) => {
+        Element::Section(v) => {
             let l = v.looking();
             extra.insert("length".into(), json!(v.start.dist(v.end)));
             // `+ 0.0`: no `-0`.
             extra.insert("looking".into(), json!([l.0 + 0.0, l.1 + 0.0]));
+            extra.insert("type".into(), json!(v.type_name));
+            extra.insert("number".into(), json!(v.number));
+            extra.insert("heading_text".into(), json!(m.section_heading_text(v)));
+        }
+        Element::Elevation(v) => {
+            let l = v.looking();
+            extra.insert("length".into(), json!(v.start.dist(v.end)));
+            extra.insert("looking".into(), json!([l.0 + 0.0, l.1 + 0.0]));
+            extra.insert("type".into(), json!(v.type_name));
+            extra.insert("number".into(), json!(v.number));
+            extra.insert("heading_text".into(), json!(m.elevation_heading_text(v)));
         }
         Element::DetailView(v) => {
             extra.insert("kind".into(), json!("detail"));
@@ -5147,6 +5187,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Spot(sp) => {
             extra.insert("elevation".into(), json!(m.spot_reads(sp).map(hundredth)));
             extra.insert("text".into(), json!(m.elevation_text(sp)));
+            extra.insert("heading_text".into(), json!(m.spot_heading_text(sp)));
             extra.insert(
                 "type".into(),
                 json!(sp.type_name.clone().or_else(|| crate::elevation_types::default_spot_type(&m.spot_elevation_types).cloned())),
@@ -5162,6 +5203,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("computation_height".into(), json!(l.computation_height));
             extra.insert("elevation_shown".into(), json!(hundredth(m.level_shown(l))));
             extra.insert("elevation_text".into(), json!(m.level_elevation_text(l)));
+            extra.insert("heading_text".into(), json!(m.level_heading_text(l)));
             extra.insert(
                 "type".into(),
                 json!(l.type_name.clone().or_else(|| crate::elevation_types::default_level_type(&m.level_types).cloned())),
@@ -10324,9 +10366,10 @@ fn level(s: &mut Session, p: &Value) -> R {
     };
     let level = Level { extent, elevation_base, type_name, ..Level::new(name.clone(), elevation) };
     let text = m.level_elevation_text(&level);
+    let heading_text = m.level_heading_text(&level);
     let type_name = level.type_name.clone().or_else(|| crate::elevation_types::default_level_type(&m.level_types).cloned());
     let id = s.model_mut().insert(Element::Level(level));
-    Ok(json!({"id": id, "name": name, "type": type_name, "elevation_text": text}))
+    Ok(json!({"id": id, "name": name, "type": type_name, "elevation_text": text, "heading_text": heading_text}))
 }
 
 /// A scan brought in from a file, or one the project holds, placed: its middle on `at` and its foot on the level, or where the
@@ -14814,6 +14857,146 @@ fn grid_type(s: &mut Session, p: &Value) -> R {
     Ok(json!({"name": name, "type": t}))
 }
 
+fn section_type(s: &mut Session, p: &Value) -> R {
+    use crate::headings::SectionType;
+    let c = "section_type";
+    let Some(name) = name_param(c, p, "name")? else {
+        return Ok(json!({"types": s.model.section_types, "fonts": crate::text::families()}));
+    };
+    let m = s.model_mut();
+    if flag(c, p, "delete")? {
+        if let Some((id, _)) =
+            m.elements.iter().find(|(_, e)| matches!(e, Element::Section(v) if v.type_name.as_deref() == Some(name.as_str())))
+        {
+            return Err(bad(c, format!("section {id} is of `{name}`; give it another type first")));
+        }
+        if !m.section_types.contains_key(&name) {
+            return Err(bad(c, format!("there's no section type `{name}`")));
+        }
+        if m.section_types.len() <= 1 {
+            return Err(bad(c, "it's the last section type: a section needs one; make another first"));
+        }
+        m.section_types.remove(&name);
+        return Ok(json!({"deleted": name}));
+    }
+    let t = match (m.section_types.get(&name), name_param(c, p, "like")?) {
+        (Some(t), _) => t.clone(),
+        (None, Some(like)) => {
+            m.section_types.get(&like).cloned().ok_or_else(|| bad(c, format!("there's no section type `{like}` to start from")))?
+        }
+        (None, None) => SectionType::default(),
+    };
+    let mut v = serde_json::to_value(&t).map_err(|e| bad(c, e.to_string()))?;
+    let mut font = None;
+    if let Some(o) = v.as_object_mut() {
+        for (key, value) in p.as_object().into_iter().flatten() {
+            match key.as_str() {
+                "name" | "like" | "rename" | "delete" => {}
+                "font" => font = name_param(c, p, "font")?,
+                "text_color" if !value.is_null() => {
+                    let rgb =
+                        colour(value).ok_or_else(|| bad(c, format!("`{key}` is \"#rrggbb\" or [r, g, b], each 0 to 255, not {value}")))?;
+                    o.insert(key.clone(), json!(rgb));
+                }
+                _ => {
+                    o.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+    let mut t: SectionType = serde_json::from_value(v).map_err(|e| bad(c, e.to_string()))?;
+    if let Some(f) = font.filter(|f| !f.trim().eq_ignore_ascii_case(t.font.trim())) {
+        t.font = crate::text::known(&f)
+            .ok_or_else(|| bad(c, format!("this system has no font `{f}`; `section_type` without `name` lists them")))?;
+    }
+    let name = match name_param(c, p, "rename")? {
+        Some(to) if to != name => {
+            if m.section_types.contains_key(&to) {
+                return Err(bad(c, format!("there's already a section type `{to}`")));
+            }
+            m.section_types.remove(&name);
+            rename_entry(m, &LibKind::SectionType, &name, &to);
+            to
+        }
+        _ => name,
+    };
+    t.check(&name).map_err(|e| bad(c, e))?;
+    if m.section_types.get(&name) != Some(&t) {
+        m.section_types.insert(name.clone(), t.clone());
+    }
+    Ok(json!({"name": name, "type": t}))
+}
+
+fn elevation_type(s: &mut Session, p: &Value) -> R {
+    use crate::headings::ElevationType;
+    let c = "elevation_type";
+    let Some(name) = name_param(c, p, "name")? else {
+        return Ok(json!({"types": s.model.elevation_types, "fonts": crate::text::families()}));
+    };
+    let m = s.model_mut();
+    if flag(c, p, "delete")? {
+        if let Some((id, _)) =
+            m.elements.iter().find(|(_, e)| matches!(e, Element::Elevation(v) if v.type_name.as_deref() == Some(name.as_str())))
+        {
+            return Err(bad(c, format!("elevation {id} is of `{name}`; give it another type first")));
+        }
+        if !m.elevation_types.contains_key(&name) {
+            return Err(bad(c, format!("there's no elevation type `{name}`")));
+        }
+        if m.elevation_types.len() <= 1 {
+            return Err(bad(c, "it's the last elevation type: an elevation needs one; make another first"));
+        }
+        m.elevation_types.remove(&name);
+        return Ok(json!({"deleted": name}));
+    }
+    let t = match (m.elevation_types.get(&name), name_param(c, p, "like")?) {
+        (Some(t), _) => t.clone(),
+        (None, Some(like)) => {
+            m.elevation_types.get(&like).cloned().ok_or_else(|| bad(c, format!("there's no elevation type `{like}` to start from")))?
+        }
+        (None, None) => ElevationType::default(),
+    };
+    let mut v = serde_json::to_value(&t).map_err(|e| bad(c, e.to_string()))?;
+    let mut font = None;
+    if let Some(o) = v.as_object_mut() {
+        for (key, value) in p.as_object().into_iter().flatten() {
+            match key.as_str() {
+                "name" | "like" | "rename" | "delete" => {}
+                "font" => font = name_param(c, p, "font")?,
+                "text_color" if !value.is_null() => {
+                    let rgb =
+                        colour(value).ok_or_else(|| bad(c, format!("`{key}` is \"#rrggbb\" or [r, g, b], each 0 to 255, not {value}")))?;
+                    o.insert(key.clone(), json!(rgb));
+                }
+                _ => {
+                    o.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+    let mut t: ElevationType = serde_json::from_value(v).map_err(|e| bad(c, e.to_string()))?;
+    if let Some(f) = font.filter(|f| !f.trim().eq_ignore_ascii_case(t.font.trim())) {
+        t.font = crate::text::known(&f)
+            .ok_or_else(|| bad(c, format!("this system has no font `{f}`; `elevation_type` without `name` lists them")))?;
+    }
+    let name = match name_param(c, p, "rename")? {
+        Some(to) if to != name => {
+            if m.elevation_types.contains_key(&to) {
+                return Err(bad(c, format!("there's already an elevation type `{to}`")));
+            }
+            m.elevation_types.remove(&name);
+            rename_entry(m, &LibKind::ElevationType, &name, &to);
+            to
+        }
+        _ => name,
+    };
+    t.check(&name).map_err(|e| bad(c, e))?;
+    if m.elevation_types.get(&name) != Some(&t) {
+        m.elevation_types.insert(name.clone(), t.clone());
+    }
+    Ok(json!({"name": name, "type": t}))
+}
+
 fn spot(s: &mut Session, p: &Value) -> R {
     let c = "spot";
     let m = &s.model;
@@ -14837,10 +15020,11 @@ fn spot(s: &mut Session, p: &Value) -> R {
     let sp = Spot { host, origin: origin_param(c, p)?, type_name, ..Spot::new(m.guid(view), at) };
     let elevation = m.spot_reads(&sp).map(hundredth);
     let text = m.elevation_text(&sp);
+    let heading_text = m.spot_heading_text(&sp);
     let type_name = sp.type_name.clone().or_else(|| crate::elevation_types::default_spot_type(&m.spot_elevation_types).cloned());
     let host = host.and_then(|h| m.elements.id(h));
     let id = s.model_mut().insert(Element::Spot(sp));
-    Ok(json!({"id": id, "elevation": elevation, "text": text, "type": type_name, "host": host}))
+    Ok(json!({"id": id, "elevation": elevation, "text": text, "heading_text": heading_text, "type": type_name, "host": host}))
 }
 
 /// Where point `at`, at height `z`, stands in the active location's shared coordinates, as `shared_east`, `shared_north` and
@@ -16459,8 +16643,29 @@ fn section(s: &mut Session, p: &Value) -> R {
         Some(n) => n,
         None => s.model.free_view_name(s.model.language.word("Section"), true),
     };
-    let id = s.model_mut().insert(Element::Section(Section {
+    let m = &s.model;
+    let type_name = match name_param(c, p, "type")? {
+        Some(t) if m.section_types.contains_key(&t) => Some(t),
+        Some(t) => return Err(bad(c, format!("there's no section type `{t}`; `section_type` lists them"))),
+        None => None,
+    };
+    let t = type_name
+        .as_ref()
+        .and_then(|n| m.section_types.get(n))
+        .or_else(|| crate::headings::default_section_type(&m.section_types).and_then(|n| m.section_types.get(n)))
+        .cloned()
+        .unwrap_or_default();
+    let number = match string(c, p, "number")? {
+        Some(n) => Some(n),
+        None if t.numbering.mode == crate::headings::NumberingMode::Auto => {
+            Some(t.numbering.next.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| m.next_section_number()))
+        }
+        None => None,
+    };
+    let v = Section {
         name: name.clone(),
+        type_name: type_name.clone(),
+        number: number.clone(),
         start,
         end,
         depth,
@@ -16469,8 +16674,11 @@ fn section(s: &mut Session, p: &Value) -> R {
         mark: None,
         graphics: Graphics::default(),
         underlay: None,
-    }));
-    Ok(json!({"id": id, "name": name}))
+    };
+    let heading_text = m.section_heading_text(&v);
+    let shown_type = type_name.or_else(|| crate::headings::default_section_type(&m.section_types).cloned());
+    let id = s.model_mut().insert(Element::Section(v));
+    Ok(json!({"id": id, "name": name, "number": number, "type": shown_type, "heading_text": heading_text}))
 }
 
 fn elevation(s: &mut Session, p: &Value) -> R {
@@ -16481,6 +16689,19 @@ fn elevation(s: &mut Session, p: &Value) -> R {
         Some(f) => Some(Facing::parse(&f).ok_or_else(|| bad(c, format!("`facing` is north, south, east or west, not `{f}`")))?),
         None => None,
     };
+    let type_name = match name_param(c, p, "type")? {
+        Some(t) if m.elevation_types.contains_key(&t) => Some(t),
+        Some(t) => return Err(bad(c, format!("there's no elevation type `{t}`; `elevation_type` lists them"))),
+        None => None,
+    };
+    let t = type_name
+        .as_ref()
+        .and_then(|n| m.elevation_types.get(n))
+        .or_else(|| crate::headings::default_elevation_type(&m.elevation_types).and_then(|n| m.elevation_types.get(n)))
+        .cloned()
+        .unwrap_or_default();
+    let number = string(c, p, "number")?;
+    let shown_type = type_name.clone().or_else(|| crate::headings::default_elevation_type(&m.elevation_types).cloned());
     let nothing = || bad(c, "there are no walls or floors to look at; draw some, or give `start` and `end`");
     // The line it looks at: an element's edge, or one given.
     let reference = match (p.get("on").filter(|v| !v.is_null()), p.get("reference").filter(|v| !v.is_null())) {
@@ -16524,8 +16745,13 @@ fn elevation(s: &mut Session, p: &Value) -> R {
         let (start, end) =
             crate::elevation::new_line(line, mid).ok_or_else(|| bad(c, "`at` is on the reference; give a point beside it"))?;
         let name = name.unwrap_or_else(|| m.free_view_name(m.language.word("Elevation"), true));
+        let number = number
+            .clone()
+            .or_else(|| if t.numbering.mode == crate::headings::NumberingMode::Auto { Some(m.next_elevation_number(&t)) } else { None });
         let v = Section {
             name: name.clone(),
+            type_name: type_name.clone(),
+            number: number.clone(),
             start: micron(start),
             end: micron(end),
             depth,
@@ -16535,8 +16761,12 @@ fn elevation(s: &mut Session, p: &Value) -> R {
             graphics: Graphics::default(),
             underlay: None,
         };
+        let heading_text = m.elevation_heading_text(&v);
         let id = s.model_mut().insert(Element::Elevation(v));
-        return Ok(json!({"id": id, "name": name, "at": mid, "reference": [line.0, line.1]}));
+        return Ok(json!({
+            "id": id, "name": name, "number": number, "type": shown_type,
+            "heading_text": heading_text, "at": mid, "reference": [line.0, line.1]
+        }));
     }
     let lines: Vec<(String, P2, P2)> = match (point_opt(c, p, "start")?, point_opt(c, p, "end")?) {
         (Some(a), Some(b)) => vec![(name.unwrap_or_else(|| m.free_view_name(m.language.word("Elevation"), true)), a, b)],
@@ -16564,28 +16794,39 @@ fn elevation(s: &mut Session, p: &Value) -> R {
         _ => return Err(bad(c, "give both `start` and `end`, or neither")),
     };
     let m = s.model_mut();
-    let made: Vec<(Id, String)> = lines
+    let made: Vec<(Id, String, Option<String>, String)> = lines
         .into_iter()
         .map(|(name, start, end)| {
-            (
-                m.insert(Element::Elevation(Section {
-                    name: name.clone(),
-                    start,
-                    end,
-                    depth,
-                    crop: None,
-                    reference: None,
-                    mark: None,
-                    graphics: Graphics::default(),
-                    underlay: None,
-                })),
-                name,
-            )
+            let number = number.clone().or_else(|| {
+                if t.numbering.mode == crate::headings::NumberingMode::Auto { Some(m.next_elevation_number(&t)) } else { None }
+            });
+            let v = Section {
+                name: name.clone(),
+                type_name: type_name.clone(),
+                number: number.clone(),
+                start,
+                end,
+                depth,
+                crop: None,
+                reference: None,
+                mark: None,
+                graphics: Graphics::default(),
+                underlay: None,
+            };
+            let heading_text = m.elevation_heading_text(&v);
+            (m.insert(Element::Elevation(v)), name, number, heading_text)
         })
         .collect();
     match made.as_slice() {
-        [(id, name)] => Ok(json!({"id": id, "name": name})),
-        _ => Ok(json!({"ids": made.iter().map(|(id, _)| *id).collect::<Vec<_>>()})),
+        [(id, name, number, heading_text)] => Ok(json!({
+            "id": id, "name": name, "number": number, "type": shown_type, "heading_text": heading_text
+        })),
+        _ => Ok(json!({
+            "ids": made.iter().map(|(id, _, _, _)| *id).collect::<Vec<_>>(),
+            "numbers": made.iter().map(|(_, _, n, _)| n).collect::<Vec<_>>(),
+            "type": shown_type,
+            "heading_texts": made.iter().map(|(_, _, _, h)| h).collect::<Vec<_>>()
+        })),
     }
 }
 
