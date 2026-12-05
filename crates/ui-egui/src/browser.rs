@@ -488,11 +488,10 @@ impl BimApp {
                 Some(p) if self.browser_picked.len() > 1 => self.browser_picked.contains(&p),
                 _ => node.on,
             };
-            let row = ui.selectable_label(on, text);
             let r = if let Some(drag) = node.drag.clone() {
-                // The row itself senses the drag: its id, its accessibility node and its click stay
-                // the row's, so a press and release still opens the schedule.
-                let r = row.interact(Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::Grab);
+                // The row senses the drag from the start: one widget with one id and one
+                // accessibility node, so a press and release still opens the schedule.
+                let r = ui.add(egui::Button::selectable(on, text).sense(Sense::click_and_drag())).on_hover_cursor(egui::CursorIcon::Grab);
                 r.dnd_set_drag_payload(drag);
                 if ui.ctx().is_being_dragged(r.id)
                     && let Some(pointer) = ui.ctx().pointer_interact_pos()
@@ -507,10 +506,9 @@ impl BimApp {
                 }
                 r
             } else {
-                row
+                ui.selectable_label(on, text)
             };
-            // A drag's release still reports a click on the same widget: it must not open the view.
-            if r.clicked() && !r.drag_stopped() {
+            if r.clicked() {
                 let mods = ui.input(|i| i.modifiers);
                 *act = Some(match pick {
                     Some(p) if mods.command || mods.shift => Act::Choose(p, mods.shift, mods.command),
