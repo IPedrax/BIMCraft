@@ -172,7 +172,7 @@ pub(crate) fn table(ui: &mut Ui, salt: &str, below: f32, add: impl FnOnce(&mut T
             |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let top = ui.cursor().top();
-                let mut table = Table { ui, salt: UiId::new((salt, "table")), split, open: true, rows: Vec::new() };
+                let mut table = Table { ui, salt: UiId::new((salt, "table")), split, open: true, enabled: true, rows: Vec::new() };
                 add(&mut table);
                 let Table { ui, rows, .. } = table;
                 // The column's rule runs down through the empty rows under the last.
@@ -197,11 +197,18 @@ pub(crate) struct Table<'u> {
     split: f32,
     /// Whether the group the rows are in is open.
     open: bool,
+    /// Whether the rows after this take the pointer.
+    enabled: bool,
     /// Where each run of two-column rows starts and ends, which the column's rule is drawn down.
     rows: Vec<(f32, f32)>,
 }
 
 impl Table<'_> {
+    /// Whether the rows after this take the pointer: false draws them greyed and untouchable.
+    pub(crate) fn enabled(&mut self, on: bool) {
+        self.enabled = on;
+    }
+
     /// A group's bar, which folds it; the rows after are in it.
     pub(crate) fn group(&mut self, name: &str) {
         let id = self.salt.with(("folded", name));
@@ -229,10 +236,16 @@ impl Table<'_> {
         let mut cell =
             self.ui.new_child(UiBuilder::new().id_salt(("name", label)).max_rect(name).layout(Layout::left_to_right(Align::Center)));
         let l = cell.add(Label::new(label).truncate());
-        let cell = Rect::from_x_y_ranges(x + 4.0..=r.right() - 4.0, r.y_range().shrink(2.0));
+        if !self.enabled {
+            cell.disable();
+        }
+        let value_rect = Rect::from_x_y_ranges(x + 4.0..=r.right() - 4.0, r.y_range().shrink(2.0));
         let mut child =
-            self.ui.new_child(UiBuilder::new().id_salt(("row", label)).max_rect(cell).layout(Layout::left_to_right(Align::Center)));
+            self.ui.new_child(UiBuilder::new().id_salt(("row", label)).max_rect(value_rect).layout(Layout::left_to_right(Align::Center)));
         child.spacing_mut().item_spacing = vec2(4.0, 0.0);
+        if !self.enabled {
+            child.disable();
+        }
         Some(value(&mut child, l.id))
     }
 

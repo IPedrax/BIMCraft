@@ -10001,6 +10001,12 @@ impl Model {
         for (n, t) in &self.section_types {
             t.check(n)?;
             self.check_heading_family(&t.heading, &format!("section type `{n}`"))?;
+            for (what, family) in [("start", &t.start_family), ("end", &t.end_family)] {
+                if let Some(family) = family {
+                    let h = crate::headings::Heading { family: Some(family.clone()), ..Default::default() };
+                    self.check_heading_family(&h, &format!("section type `{n}` {what}"))?;
+                }
+            }
         }
         for (n, t) in &self.elevation_types {
             t.check(n)?;

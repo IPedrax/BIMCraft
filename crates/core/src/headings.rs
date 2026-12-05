@@ -27,6 +27,8 @@ pub enum SectionMarker {
     Flag,
     /// A short tick square to the line; its end by default.
     Tick,
+    /// The end's annotation family, in `start_family`/`end_family`.
+    AnnotationFamily,
     /// Nothing at this end.
     None,
 }
@@ -40,6 +42,8 @@ pub enum ElevationMarker {
     CircleFlag,
     /// An arrow pointing the way it looks.
     Arrow,
+    /// The elevation's annotation family, in `heading.family`.
+    AnnotationFamily,
     /// Nothing; the name alone.
     None,
 }
@@ -268,6 +272,12 @@ pub struct SectionType {
     pub end_marker: SectionMarker,
     #[serde(default)]
     pub heading: Heading,
+    /// The family at the start, when `start_marker` is `annotation_family`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_family: Option<HeadingFamily>,
+    /// The family at the end, when `end_marker` is `annotation_family`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_family: Option<HeadingFamily>,
     #[serde(default)]
     pub numbering: Numbering,
     #[serde(default = "font")]
@@ -292,6 +302,8 @@ impl Default for SectionType {
             start_marker: SectionMarker::Flag,
             end_marker: SectionMarker::Tick,
             heading: Heading::default(),
+            start_family: None,
+            end_family: None,
             numbering: Numbering::default(),
             font: font(),
             text_size: section_text_size(),
@@ -309,6 +321,12 @@ impl SectionType {
         let who = format!("section type `{name}`");
         self.check_text(&who)?;
         self.heading.check(&who, &["number", "name", "type", "scale"])?;
+        for (what, family) in [("start", &self.start_family), ("end", &self.end_family)] {
+            if let Some(family) = family {
+                let h = Heading { family: Some(family.clone()), ..Heading::default() };
+                h.check(&format!("{who}: its {what} heading"), &["number", "name", "type", "scale"])?;
+            }
+        }
         Ok(())
     }
 }

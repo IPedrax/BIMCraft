@@ -56,52 +56,55 @@ fn defaults(family: &Family, kind: HeadingKind) -> std::collections::BTreeMap<St
         .collect()
 }
 
-pub(crate) fn heading_rows(tb: &mut Table, m: &Model, h: &mut Heading, kind: HeadingKind) {
-    tb.group("Heading");
+/// The family picker, its type, its offset and its parameter links. `enabled` false draws the rows
+/// greyed and untouchable, as a section end does while its marker isn't `Annotation Family`.
+pub(crate) fn family_rows(tb: &mut Table, m: &Model, group: &str, family: &mut Option<HeadingFamily>, kind: HeadingKind, enabled: bool) {
+    tb.group(group);
+    tb.enabled(enabled);
     let families: Vec<String> = std::iter::once(t("None").to_string())
         .chain(m.families.iter().filter(|(_, f)| f.is_annotation()).map(|(n, _)| n.clone()))
         .collect();
-    let mut picked = h.family.as_ref().map_or_else(|| t("None").to_string(), |f| f.family.clone());
+    let mut picked = family.as_ref().map_or_else(|| t("None").to_string(), |f| f.family.clone());
     tb.pick(t("Heading Family"), &mut picked, &families);
     if picked == t("None") {
-        h.family = None;
-    } else if h.family.as_ref().is_none_or(|f| f.family != picked) {
-        if let Some(family) = m.families.get(&picked).filter(|f| f.is_annotation()) {
-            h.family = Some(HeadingFamily {
+        *family = None;
+    } else if family.as_ref().is_none_or(|f| f.family != picked) {
+        if let Some(found) = m.families.get(&picked).filter(|f| f.is_annotation()) {
+            *family = Some(HeadingFamily {
                 family: picked.clone(),
-                type_name: family.types.keys().next().cloned(),
+                type_name: found.types.keys().next().cloned(),
                 offset: [0.0, 0.0],
                 params: Default::default(),
-                bindings: defaults(family, kind),
+                bindings: defaults(found, kind),
             });
         } else {
-            h.family = None;
+            *family = None;
         }
     }
-    if let Some(family_name) = h.family.as_ref().map(|f| f.family.clone())
-        && let Some(family) = m.families.get(&family_name).filter(|f| f.is_annotation())
+    if let Some(family_name) = family.as_ref().map(|f| f.family.clone())
+        && let Some(found) = m.families.get(&family_name).filter(|f| f.is_annotation())
     {
         let mut ty =
-            h.family.as_ref().and_then(|f| f.type_name.clone()).unwrap_or_else(|| family.types.keys().next().cloned().unwrap_or_default());
-        if !family.types.contains_key(&ty) {
-            ty = family.types.keys().next().cloned().unwrap_or_default();
+            family.as_ref().and_then(|f| f.type_name.clone()).unwrap_or_else(|| found.types.keys().next().cloned().unwrap_or_default());
+        if !found.types.contains_key(&ty) {
+            ty = found.types.keys().next().cloned().unwrap_or_default();
         }
-        let types: Vec<String> = family.types.keys().cloned().collect();
+        let types: Vec<String> = found.types.keys().cloned().collect();
         tb.pick(t("Family Type"), &mut ty, &types);
-        if let Some(f) = &mut h.family {
+        if let Some(f) = family {
             f.type_name = Some(ty);
             tb.drag(t("Family Offset X"), DragValue::new(&mut f.offset[0]).range(-1000.0..=1000.0).speed(0.1).suffix(" mm"));
             tb.drag(t("Family Offset Y"), DragValue::new(&mut f.offset[1]).range(-1000.0..=1000.0).speed(0.1).suffix(" mm"));
         }
-        let text_parameters: Vec<(String, bool)> =
-            family.parameters.iter().filter(|p| p.instance).map(|p| (p.name.clone(), p.kind.text())).collect();
-        if text_parameters.iter().any(|(_, text)| *text) {
+        let text_parameters: Vec<String> =
+            found.parameters.iter().filter(|p| p.instance && p.kind.text()).map(|p| p.name.clone()).collect();
+        if !text_parameters.is_empty() {
             tb.group("Parameter Links");
-            for (name, _) in text_parameters.iter().filter(|(_, text)| *text) {
-                let mut value = h.family.as_ref().and_then(|f| f.bindings.get(name)).cloned().unwrap_or_default();
+            for name in &text_parameters {
+                let mut value = family.as_ref().and_then(|f| f.bindings.get(name)).cloned().unwrap_or_default();
                 tb.row(name, |ui, l| {
-                    let response = ui.add(TextEdit::singleline(&mut value).hint_text("{name}").desired_width(ui.available_width()));
-                    if let Some(f) = &mut h.family {
+                    let response = ui.add(TextEdit::singleline(&mut value).hint_text(kind.sources()).desired_width(ui.available_width()));
+                    if let Some(f) = family {
                         if value.trim().is_empty() {
                             f.bindings.remove(name);
                         } else {
@@ -114,6 +117,12 @@ pub(crate) fn heading_rows(tb: &mut Table, m: &Model, h: &mut Heading, kind: Hea
             tb.shown("", kind.sources());
         }
     }
+    tb.enabled(true);
+}
+
+/// The built-in label and text offset, which draw when no family does.
+pub(crate) fn text_rows(tb: &mut Table, h: &mut Heading, kind: HeadingKind) {
+    tb.group("Heading Text");
     tb.drag(t("Text Offset X"), DragValue::new(&mut h.text_offset[0]).range(-1000.0..=1000.0).speed(0.1).suffix(" mm"));
     tb.drag(t("Text Offset Y"), DragValue::new(&mut h.text_offset[1]).range(-1000.0..=1000.0).speed(0.1).suffix(" mm"));
     tb.row(t("Label"), |ui, l| {
@@ -123,4 +132,10 @@ pub(crate) fn heading_rows(tb: &mut Table, m: &Model, h: &mut Heading, kind: Hea
         response.labelled_by(l)
     });
     tb.shown("", kind.sources());
+}
+
+/// A level's, spot's or elevation's one heading: its family (enabled or greyed) and its text.
+pub(crate) fn heading_rows(tb: &mut Table, m: &Model, h: &mut Heading, kind: HeadingKind, family_enabled: bool) {
+    family_rows(tb, m, "Heading Family", &mut h.family, kind, family_enabled);
+    text_rows(tb, h, kind);
 }

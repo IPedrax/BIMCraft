@@ -207,7 +207,7 @@ impl BimApp {
                         color: &mut d.t.text_color,
                     };
                     text_rows(tb, &mut form, &mut d.find, &fonts);
-                    crate::headingui::heading_rows(tb, &model, &mut d.t.heading, crate::headingui::HeadingKind::Spot);
+                    crate::headingui::heading_rows(tb, &model, &mut d.t.heading, crate::headingui::HeadingKind::Spot, true);
                     preview(tb, &model, d.t.format(), false);
                 });
                 typeprops::error(ui, d.error.as_deref());
@@ -313,7 +313,7 @@ impl BimApp {
                         color: &mut d.t.text_color,
                     };
                     text_rows(tb, &mut form, &mut d.find, &fonts);
-                    crate::headingui::heading_rows(tb, &model, &mut d.t.heading, crate::headingui::HeadingKind::Level);
+                    crate::headingui::heading_rows(tb, &model, &mut d.t.heading, crate::headingui::HeadingKind::Level, true);
                     preview(tb, &model, d.t.format(), true);
                 });
                 typeprops::error(ui, d.error.as_deref());

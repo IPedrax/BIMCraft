@@ -15,8 +15,9 @@ use crate::model::MAX_TEXT;
 pub const MAX_OMNICLASS: usize = 64;
 
 /// The keys of a family's options, as a file and the `family` command's `options` name them.
-pub const OPTION_KEYS: [&str; 9] = [
+pub const OPTION_KEYS: [&str; 10] = [
     "scale_with_view",
+    "text_upright",
     "work_plane_based",
     "always_vertical",
     "default_elevation",
@@ -97,6 +98,7 @@ impl Family {
         // An annotation family's alone: a component's millimetres are the model's, and `merge_options` refuses it there.
         if self.is_annotation() {
             options["scale_with_view"] = json!(self.scale_with_view);
+            options["text_upright"] = json!(self.text_upright);
         }
         options
     }
@@ -119,6 +121,12 @@ impl Family {
                         return Err("`scale_with_view` is an annotation family's option; a component's millimetres are the model's".into());
                     }
                     self.scale_with_view = flag(k, v, true)?;
+                }
+                "text_upright" => {
+                    if !self.category.is_annotation() && v != &Value::Null {
+                        return Err("`text_upright` is an annotation family's option; a component's text turns with it".into());
+                    }
+                    self.text_upright = flag(k, v, false)?;
                 }
                 "work_plane_based" => self.work_plane_based = flag(k, v, false)?,
                 "always_vertical" => self.always_vertical = flag(k, v, true)?,
@@ -189,6 +197,9 @@ impl Family {
         }
         if !self.category.is_annotation() && !self.scale_with_view {
             return Err("`scale_with_view` is an annotation family's option; a component's millimetres are the model's".into());
+        }
+        if !self.category.is_annotation() && self.text_upright {
+            return Err("`text_upright` is an annotation family's option; a component's text turns with it".into());
         }
         if let Some(o) = &self.omniclass {
             o.check()?;

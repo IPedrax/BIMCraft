@@ -1128,6 +1128,9 @@ pub struct Family {
     /// the model's and stay as they are. Components never read it.
     #[serde(default = "options::yes", skip_serializing_if = "options::is_yes")]
     pub scale_with_view: bool,
+    /// An annotation family's Text Upright: its labels stay horizontal when its instance is turned. Off, they turn with it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub text_upright: bool,
     /// Which fixture or fitting of its category it is (`wc`, `bend`…), one of [`Category::kinds`]: IFC writes its
     /// components' predefined type from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1209,6 +1212,7 @@ impl Default for Family {
             adaptive: None,
             category: Category::default(),
             scale_with_view: true,
+            text_upright: false,
             kind: None,
             ifc: None,
             parameters: Vec::new(),

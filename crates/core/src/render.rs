@@ -6818,14 +6818,6 @@ impl AnnotationPlace {
     fn text(self, q: P2) -> P2 {
         self.point(q)
     }
-
-    /// A label's lettering point: turned with the instance but never mirrored, so it reads.
-    fn upright(self, q: P2, at: P2) -> P2 {
-        let (sin, cos) = self.angle.to_radians().sin_cos();
-        let d = q - at;
-        let anchor = self.point(at);
-        P2(anchor.0 + (d.0 * cos - d.1 * sin) * self.k, anchor.1 + (d.0 * sin + d.1 * cos) * self.k)
-    }
 }
 
 /// An annotation family's instance: its fills, lines, arcs, dots and labels, laid out in the family's millimetres. On a
@@ -6862,6 +6854,7 @@ pub(crate) fn annotation_marks(
     mirrored: bool,
     k: f64,
 ) {
+    let text_angle = if family.text_upright { 0.0 } else { angle };
     let marks = match crate::family::annotation::marks(family, values) {
         Ok(v) => v,
         Err(e) => {
@@ -6946,15 +6939,22 @@ pub(crate) fn annotation_marks(
                             crate::family::VAlign::Middle => P2(anchor.0, anchor.1 - layout.height / 2.0),
                             crate::family::VAlign::Bottom => P2(anchor.0, anchor.1 - layout.height),
                         };
-                        let frame = NoteFrame { at: d.view.px(top), k: px_per_unit as f32, angle: -(angle.to_radians() as f32) };
+                        let frame = NoteFrame { at: d.view.px(top), k: px_per_unit as f32, angle: -(text_angle.to_radians() as f32) };
                         lettering(d, &layout, frame, color);
                     }
                     None => {
                         if let Some(n) = text_type {
                             note_once(d, format!("annotation `{name}`: there's no text type `{n}`; its lettering is used"));
                         }
+                        let (sin, cos) = text_angle.to_radians().sin_cos();
                         for line in crate::family::lettering(text, *label_at, *height, *align) {
-                            let pts: Vec<P2> = line.iter().map(|p| place.upright(*p, *label_at)).collect();
+                            let pts: Vec<P2> = line
+                                .iter()
+                                .map(|p| {
+                                    let d = *p - *label_at;
+                                    P2(anchor.0 + (d.0 * cos - d.1 * sin) * k, anchor.1 + (d.0 * sin + d.1 * cos) * k)
+                                })
+                                .collect();
                             d.line(&pts, Pen::FINE, color, false);
                         }
                     }
@@ -7337,42 +7337,57 @@ fn section_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
     let len = (b.0 - a.0).hypot(b.1 - a.1).max(1e-3);
     let (ux, uy) = ((b.0 - a.0) / len, (b.1 - a.1) / len);
     let text = m.section_heading_text(v);
-    if t.heading.family.is_some() {
-        let owner = section_values(m, v, view);
-        let angle = (v.end - v.start).1.atan2((v.end - v.start).0).to_degrees();
-        let start = heading_family(d, m, &t.heading, &owner, &text, v.start, angle, view, false);
-        let end = heading_family(d, m, &t.heading, &owner, &text, v.end, angle, view, false);
-        if start && end {
-            return;
+    let start_heading = if t.start_marker == crate::headings::SectionMarker::AnnotationFamily {
+        t.start_family.clone().map(|family| crate::headings::Heading { family: Some(family), ..Default::default() })
+    } else {
+        None
+    };
+    let end_heading = if t.end_marker == crate::headings::SectionMarker::AnnotationFamily {
+        t.end_family.clone().map(|family| crate::headings::Heading { family: Some(family), ..Default::default() })
+    } else {
+        None
+    };
+    let owner = section_values(m, v, view);
+    let angle = (v.end - v.start).1.atan2((v.end - v.start).0).to_degrees();
+    let start_drawn = start_heading.is_some_and(|h| heading_family(d, m, &h, &owner, &text, v.start, angle, view, false));
+    let end_drawn = end_heading.is_some_and(|h| heading_family(d, m, &h, &owner, &text, v.end, angle, view, false));
+    if !start_drawn {
+        let from = d.prims.len();
+        match t.start_marker {
+            crate::headings::SectionMarker::Flag | crate::headings::SectionMarker::AnnotationFamily => {
+                d.push(Prim::Fill {
+                    rings: vec![vec![a, (a.0 + ux * 12.0, a.1 + uy * 12.0), (a.0 + lx * 12.0, a.1 + ly * 12.0)]],
+                    color: INK,
+                });
+            }
+            crate::headings::SectionMarker::Tick => {
+                d.stroke(vec![a, (a.0 + lx * 9.0, a.1 + ly * 9.0)], Pen::MEDIUM, INK, None, false);
+            }
+            crate::headings::SectionMarker::None => {}
         }
+        let ink = Rgb(t.text_color[0], t.text_color[1], t.text_color[2]);
+        let size = t.text_size as f32;
+        let back = font::width(&text, size) / 2.0 + 8.0;
+        let at = (a.0 - ux * back + t.heading.text_offset[0] as f32, a.1 - uy * back + t.heading.text_offset[1] as f32);
+        d.text(&text, at, size, ink);
+        d.grow(from, a);
     }
-    let from = d.prims.len();
-    match t.start_marker {
-        crate::headings::SectionMarker::Flag => {
-            d.push(Prim::Fill { rings: vec![vec![a, (a.0 + ux * 12.0, a.1 + uy * 12.0), (a.0 + lx * 12.0, a.1 + ly * 12.0)]], color: INK });
+    if !end_drawn {
+        let from = d.prims.len();
+        match t.end_marker {
+            crate::headings::SectionMarker::Tick | crate::headings::SectionMarker::AnnotationFamily => {
+                d.stroke(vec![b, (b.0 + lx * 9.0, b.1 + ly * 9.0)], Pen::MEDIUM, INK, None, false);
+            }
+            crate::headings::SectionMarker::Flag => {
+                d.push(Prim::Fill {
+                    rings: vec![vec![b, (b.0 + ux * 12.0, b.1 + uy * 12.0), (b.0 + lx * 12.0, b.1 + ly * 12.0)]],
+                    color: INK,
+                });
+            }
+            crate::headings::SectionMarker::None => {}
         }
-        crate::headings::SectionMarker::Tick => {
-            d.stroke(vec![a, (a.0 + lx * 9.0, a.1 + ly * 9.0)], Pen::MEDIUM, INK, None, false);
-        }
-        crate::headings::SectionMarker::None => {}
+        d.grow(from, b);
     }
-    let ink = Rgb(t.text_color[0], t.text_color[1], t.text_color[2]);
-    let size = t.text_size as f32;
-    let back = font::width(&text, size) / 2.0 + 8.0;
-    let at = (a.0 - ux * back + t.heading.text_offset[0] as f32, a.1 - uy * back + t.heading.text_offset[1] as f32);
-    d.text(&text, at, size, ink);
-    d.grow(from, a);
-    let from = d.prims.len();
-    match t.end_marker {
-        crate::headings::SectionMarker::Flag => {
-            d.push(Prim::Fill { rings: vec![vec![b, (b.0 + ux * 12.0, b.1 + uy * 12.0), (b.0 + lx * 12.0, b.1 + ly * 12.0)]], color: INK });
-        }
-        crate::headings::SectionMarker::Tick => {
-            d.stroke(vec![b, (b.0 + lx * 9.0, b.1 + ly * 9.0)], Pen::MEDIUM, INK, None, false);
-        }
-        crate::headings::SectionMarker::None => {}
-    }
-    d.grow(from, b);
 }
 
 /// The rectangle of the fragment a callout shows, on the view it is a fragment of: what it takes, and what moves with its
@@ -7453,7 +7468,7 @@ fn elevation_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
     let t = m.elevation_type(v);
     let c = d.view.px(crate::elevation::mark(v));
     let text = m.elevation_heading_text(v);
-    if t.heading.family.is_some() {
+    if t.marker == crate::headings::ElevationMarker::AnnotationFamily && t.heading.family.is_some() {
         let owner = elevation_values(m, v, view);
         let look = v.looking();
         let angle = look.1.atan2(look.0).to_degrees();
@@ -7464,7 +7479,7 @@ fn elevation_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
     let from = d.prims.len();
     let (lx, ly) = looking_px(&d.view, v);
     match t.marker {
-        crate::headings::ElevationMarker::CircleFlag => {
+        crate::headings::ElevationMarker::CircleFlag | crate::headings::ElevationMarker::AnnotationFamily => {
             let ring: Vec<(f32, f32)> = (0..32)
                 .map(|i| {
                     let t = f64::from(i) * PI / 16.0;

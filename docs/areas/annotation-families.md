@@ -108,8 +108,9 @@ A heading type (`SectionType`, `ElevationType`, `LevelType`, `SpotElevationType`
 `heading.family`, with a family type, an offset in paper millimetres and a map of parameter links. The type builds the family's
 instance values from the view it belongs to: `Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`,
 `Value ← {value}`, plus `{type}`, `{scale}` and the whole built-in `heading_text`. The family draws at the section's ends,
-the elevation's mark, the level's line end or the spot's point, and the built-in mark is not drawn. A missing family, type or
-parameter is an error in `Model::check`; the drawing falls back to the built-in head.
+the elevation's mark, the level's line end or the spot's point, and the built-in mark is not drawn. The family's **Text Upright**
+option keeps its labels horizontal (left to right, top to bottom) while the mark turns; off, the labels turn with it. A missing
+family, type or parameter is an error in `Model::check`; the drawing falls back to the built-in head.
 
 ## Limitations
 

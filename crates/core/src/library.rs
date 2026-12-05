@@ -1758,6 +1758,9 @@ impl Model {
             if let Some(h) = &mut t.heading.family {
                 f(&Kind::Family, &mut h.family);
             }
+            for family in [&mut t.start_family, &mut t.end_family].into_iter().flatten() {
+                f(&Kind::Family, &mut family.family);
+            }
         }
         for t in self.elevation_types.values_mut() {
             if let Some(h) = &mut t.heading.family {
