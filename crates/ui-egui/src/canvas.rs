@@ -236,11 +236,14 @@ impl PlanCache {
             self.outlines = Some((Arc::downgrade(model), HashMap::new()));
         }
         let known = &mut self.outlines.get_or_insert_with(Default::default).1;
-        let rooms = bimcraft_core::rooms::Rooms::new(model);
+        // The level's lines are found only for a room whose outline isn't kept: with a wall selected or hovered, a tower's
+        // storey found them at every frame, 46 ms.
+        let mut rooms = None;
         for id in ids {
             if !known.contains_key(id)
                 && let Some(Element::Room(r)) = model.elements.get(*id)
             {
+                let rooms = rooms.get_or_insert_with(|| bimcraft_core::rooms::Rooms::new(model));
                 known.insert(*id, rooms.outline(r));
             }
         }

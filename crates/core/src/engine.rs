@@ -369,13 +369,22 @@ impl Session {
         self.model = model;
     }
 
+    /// Whether the model is one a check passed, so a command checks only what it changes.
+    #[cfg(test)]
+    pub(crate) fn checked(&self) -> bool {
+        self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &self.model))
+    }
+
     /// How many undo steps there are.
     pub(crate) fn undo_len(&self) -> usize {
         self.undo.len()
     }
 
     /// [`Session::reset`] to a model already shared: one read on another session (a window's open on a thread of its own).
+    /// That session's `open` checked it, so it is taken as checked: the first edit after it checks what it changes, where it
+    /// checked every element of a tower again (1.2 s).
     pub fn reset_shared(&mut self, model: Arc<Model>, path: Option<PathBuf>) {
+        self.verified = Some(Arc::clone(&model));
         self.model = model;
         self.path = path;
         (self.phase, self.option, self.demolish) = (None, None, None);

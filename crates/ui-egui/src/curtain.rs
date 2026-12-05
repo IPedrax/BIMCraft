@@ -981,7 +981,13 @@ impl BimApp {
         let same = self.curtain_seen.as_ref().is_some_and(|m| Arc::ptr_eq(m, &self.session.model));
         if !same {
             let model = Arc::clone(&self.session.model);
-            let now: BTreeSet<Id> = curtain::malformed_walls(&model).into_iter().collect();
+            // Laid out again where an edit changed something, rather than every curtain wall of the project at each edit.
+            let now: BTreeSet<Id> = match &self.curtain_seen {
+                Some(seen) if seen.uid == model.uid => curtain::malformed_since(&model, seen, &self.curtain_known),
+                _ => curtain::malformed_walls(&model),
+            }
+            .into_iter()
+            .collect();
             let opened = self.curtain_seen.as_ref().is_none_or(|m| m.uid != model.uid);
             let new: Vec<Id> = now.difference(&self.curtain_known).copied().collect();
             if !opened && !new.is_empty() {

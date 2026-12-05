@@ -7197,9 +7197,11 @@ fn camera_mark(d: &mut Drawing, v: &View3D) {
 pub fn camera_at(m: &Model, level: Id, v: &View, at: (f32, f32)) -> Option<(Id, P2)> {
     let (x, y) = at;
     let plan = m.plan_level(level).unwrap_or(level);
-    m.elements
-        .iter()
-        .filter_map(|(&id, e)| {
+    // The 3D views from the lookup, rather than every element: the snap asks this at every frame of a tool drawing.
+    m.lookup()
+        .rare("view3d")
+        .filter_map(|id| Some((id, m.elements.get(id)?)))
+        .filter_map(|(id, e)| {
             let Element::View3D(view) = e else { return None };
             let c = view.camera?;
             if m.camera_level(c.eye[2]) != Some(plan) {
