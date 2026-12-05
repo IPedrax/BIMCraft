@@ -3001,7 +3001,7 @@ msgid "Checking for updates…"
 msgstr "正在檢查更新…"
 
 #: crates/core/src/commands.rs:5414
-#: crates/core/src/import.rs:5186
+#: crates/core/src/import.rs:5434
 msgid "Checking the model"
 msgstr ""
 
@@ -7458,7 +7458,7 @@ msgstr "找到 {}；以下沒有對應的圖元：{}"
 msgid "Fine"
 msgstr "精細"
 
-#: crates/core/src/import.rs:1972
+#: crates/core/src/import.rs:2153
 #: crates/ui-egui/src/notes.rs:466
 #: crates/ui-egui/src/properties.rs:988
 #: crates/ui-egui/src/sketch.rs:537
@@ -9139,7 +9139,7 @@ msgstr ""
 msgid "Instances of {} are placed in the family: delete them first."
 msgstr "族中已放置 {} 的實例：請先刪除它們。"
 
-#: crates/core/src/import.rs:1971
+#: crates/core/src/import.rs:2152
 #: crates/ui-egui/src/draw.rs:703
 msgid "Insulation"
 msgstr "保溫層"
@@ -9360,7 +9360,7 @@ msgstr "合併為多段線"
 msgid "Join into Polyline (PJ): the lines selected, meeting end to end, become one polyline"
 msgstr "合併為多段線 (PJ)：首尾相接的選定線合併為一條多段線"
 
-#: crates/core/src/import.rs:2667
+#: crates/core/src/import.rs:2864
 msgid "Joining walls"
 msgstr ""
 
@@ -10732,7 +10732,7 @@ msgstr "中粗線"
 msgid "Members: {}"
 msgstr ""
 
-#: crates/core/src/import.rs:1974
+#: crates/core/src/import.rs:2155
 #: crates/ui-egui/src/properties.rs:987
 msgid "Membrane"
 msgstr "薄膜層"
@@ -13859,7 +13859,7 @@ msgstr ""
 msgid "Places"
 msgstr ""
 
-#: crates/core/src/import.rs:2672
+#: crates/core/src/import.rs:2869
 msgid "Placing walls"
 msgstr ""
 
@@ -14613,23 +14613,23 @@ msgstr "讀取規則"
 msgid "Read a title block drawn at full size (in mm on paper) in the model space of a DXF or DWG: its lines, solid hatches and texts; each {KEY} its texts name becomes a field"
 msgstr ""
 
-#: crates/core/src/import.rs:3366
+#: crates/core/src/import.rs:3567
 msgid "Reading beams, pipes and ducts"
 msgstr ""
 
-#: crates/core/src/import.rs:2900
+#: crates/core/src/import.rs:3098
 msgid "Reading ceilings"
 msgstr ""
 
-#: crates/core/src/import.rs:3251
+#: crates/core/src/import.rs:3451
 msgid "Reading columns"
 msgstr ""
 
-#: crates/core/src/import.rs:3860
+#: crates/core/src/import.rs:4062
 msgid "Reading components"
 msgstr ""
 
-#: crates/core/src/import.rs:4415
+#: crates/core/src/import.rs:4618
 msgid "Reading doors and windows"
 msgstr ""
 
@@ -14637,35 +14637,35 @@ msgstr ""
 msgid "Reading elements"
 msgstr ""
 
-#: crates/core/src/import.rs:2765
+#: crates/core/src/import.rs:2962
 msgid "Reading floors"
 msgstr ""
 
-#: crates/core/src/import.rs:3190
+#: crates/core/src/import.rs:3389
 msgid "Reading masses"
 msgstr ""
 
-#: crates/core/src/import.rs:2707
+#: crates/core/src/import.rs:2904
 msgid "Reading openings"
 msgstr ""
 
-#: crates/core/src/import.rs:4886
+#: crates/core/src/import.rs:5134
 msgid "Reading properties"
 msgstr ""
 
-#: crates/core/src/import.rs:4258
+#: crates/core/src/import.rs:4460
 msgid "Reading railings"
 msgstr ""
 
-#: crates/core/src/import.rs:2945
+#: crates/core/src/import.rs:3144
 msgid "Reading roofs"
 msgstr ""
 
-#: crates/core/src/import.rs:4512
+#: crates/core/src/import.rs:4716
 msgid "Reading rooms"
 msgstr ""
 
-#: crates/core/src/import.rs:4066
+#: crates/core/src/import.rs:4268
 msgid "Reading stairs"
 msgstr ""
 
@@ -14682,7 +14682,7 @@ msgstr ""
 msgid "Reading the project"
 msgstr ""
 
-#: crates/core/src/import.rs:2547
+#: crates/core/src/import.rs:2743
 msgid "Reading walls"
 msgstr ""
 
@@ -17859,7 +17859,7 @@ msgstr "子網格筆"
 msgid "Subject"
 msgstr ""
 
-#: crates/core/src/import.rs:1973
+#: crates/core/src/import.rs:2154
 #: crates/ui-egui/src/properties.rs:985
 msgid "Substrate"
 msgstr "基層"

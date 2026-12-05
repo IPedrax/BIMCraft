@@ -465,7 +465,7 @@ msgstr "Tipo do hospedeiro"
 msgid "Inspection Box"
 msgstr "Caixa de inspeção"
 
-#: crates/core/src/import.rs:1971
+#: crates/core/src/import.rs:2152
 msgid "Insulation"
 msgstr "Isolamento"
 
@@ -554,7 +554,7 @@ msgstr "Resumo de materiais"
 msgid "Medium Lines"
 msgstr "Linhas médias"
 
-#: crates/core/src/import.rs:1974
+#: crates/core/src/import.rs:2155
 msgid "Membrane"
 msgstr "Manta impermeável"
 

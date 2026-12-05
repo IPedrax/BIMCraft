@@ -465,7 +465,7 @@ msgstr ""
 msgid "Inspection Box"
 msgstr "Controleputje"
 
-#: crates/core/src/import.rs:1971
+#: crates/core/src/import.rs:2152
 msgid "Insulation"
 msgstr "Isolatie"
 
@@ -554,7 +554,7 @@ msgstr ""
 msgid "Medium Lines"
 msgstr "Middeldikke lijnen"
 
-#: crates/core/src/import.rs:1974
+#: crates/core/src/import.rs:2155
 msgid "Membrane"
 msgstr "Membraan"
 

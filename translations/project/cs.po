@@ -465,7 +465,7 @@ msgstr ""
 msgid "Inspection Box"
 msgstr "Revizní šachta"
 
-#: crates/core/src/import.rs:1971
+#: crates/core/src/import.rs:2152
 msgid "Insulation"
 msgstr "Tepelná izolace"
 
@@ -554,7 +554,7 @@ msgstr ""
 msgid "Medium Lines"
 msgstr "Střední čáry"
 
-#: crates/core/src/import.rs:1974
+#: crates/core/src/import.rs:2155
 msgid "Membrane"
 msgstr "Hydroizolační fólie"
 
