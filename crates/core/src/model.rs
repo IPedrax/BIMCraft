@@ -8206,7 +8206,11 @@ impl Model {
     /// The first of `base`, `base 2`, `base 3`… (or with `numbered`, `base 1`, `base 2`…) that no
     /// view has.
     pub fn free_view_name(&self, base: &str, numbered: bool) -> String {
-        let taken: BTreeSet<&str> = self.elements.keys().filter_map(|id| self.view_name(*id)).collect();
+        // The views from the lookup, rather than every element asked whether it is one.
+        let taken: BTreeSet<&str> = self.views().into_iter().filter_map(|id| self.view_name(id)).collect();
+        // Its twin, which tests hold it to: every element asked.
+        #[cfg(test)]
+        assert_eq!(taken, self.elements.keys().filter_map(|id| self.view_name(*id)).collect::<BTreeSet<&str>>());
         (1..)
             .map(|n| if n == 1 && !numbered { base.to_string() } else { format!("{base} {n}") })
             .find(|n| !taken.contains(n.as_str()))
@@ -8215,13 +8219,28 @@ impl Model {
 
     /// The box around the walls (faces included) and floors in plan.
     pub fn footprint(&self) -> Option<(P2, P2)> {
-        let mut pts = self.elements.iter().flat_map(|(&id, e)| match e {
-            Element::Wall(_) => walls::outline(self, id),
-            Element::Floor(f) => f.boundary.clone(),
-            _ => Vec::new(),
-        });
-        let first = pts.next()?;
-        Some(pts.fold((first, first), |(lo, hi), p| (P2(lo.0.min(p.0), lo.1.min(p.1)), P2(hi.0.max(p.0), hi.1.max(p.1)))))
+        use rayon::prelude::*;
+        // Each wall joined on its own, on every core: a tower's elevation joined a hundred thousand walls one by one.
+        let all: Vec<(Id, &Element)> = self.elements.iter().map(|(id, e)| (*id, e)).collect();
+        let grow = |b: Option<(P2, P2)>, p: P2| {
+            Some(b.map_or((p, p), |(lo, hi)| (P2(lo.0.min(p.0), lo.1.min(p.1)), P2(hi.0.max(p.0), hi.1.max(p.1)))))
+        };
+        let join = |a: Option<(P2, P2)>, b: Option<(P2, P2)>| match (a, b) {
+            (Some((lo, hi)), Some(o)) => grow(grow(Some(o), lo), hi),
+            (a, b) => a.or(b),
+        };
+        all.par_chunks(1024)
+            .map(|chunk| {
+                chunk
+                    .iter()
+                    .flat_map(|&(id, e)| match e {
+                        Element::Wall(_) => walls::outline(self, id),
+                        Element::Floor(f) => f.boundary.clone(),
+                        _ => Vec::new(),
+                    })
+                    .fold(None, grow)
+            })
+            .reduce(|| None, join)
     }
 
     /// The side of the building `at` is on: the way it lies farther from the building's middle.
