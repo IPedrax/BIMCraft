@@ -10454,6 +10454,9 @@ impl Model {
                     | Element::PointCloud(_)
                     | Element::CadImport(_)
                     | Element::Image(_)
+                    // A section's or an elevation's number is unique among its kind, so a change to one reaches them all.
+                    | Element::Section(_)
+                    | Element::Elevation(_)
                     // One a project: a second is seen only beside the first.
                     | Element::ProjectInfo(_)
             )
