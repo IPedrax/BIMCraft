@@ -608,6 +608,39 @@ mod tests {
         assert!(!walls(&seen(&s.model)).is_empty());
     }
 
+    /// A project's links are read side by side when it opens, each file once however many instances read it; one that can't be
+    /// read is listed by each instance's name and the others load.
+    #[test]
+    fn a_projects_links_are_read_side_by_side_when_it_opens() {
+        let d = dir("side");
+        let (a, b, project) = (d.join("a.bimcraft"), d.join("b.bimcraft"), d.join("project.bimcraft"));
+        let mut other = Session::new();
+        run(&mut other, "wall", json!({"points": [[0, 0], [8000, 0]]}));
+        run(&mut other, "save", json!({"path": a}));
+        run(&mut other, "wall", json!({"points": [[0, 2000], [8000, 2000]]}));
+        run(&mut other, "save", json!({"path": b}));
+        let mut s = Session::new();
+        run(&mut s, "save", json!({"path": project}));
+        run(&mut s, "link", json!({"path": "a.bimcraft", "name": "A"}));
+        run(&mut s, "link", json!({"path": "a.bimcraft", "name": "A again", "at": [0, 10000]}));
+        run(&mut s, "link", json!({"path": "b.bimcraft", "name": "B"}));
+        run(&mut s, "save", json!({"path": project}));
+        let mut again = Session::new();
+        let reply = run(&mut again, "open", json!({"path": project}));
+        assert!(reply.get("links_not_loaded").is_none(), "{reply}");
+        assert_eq!(walls(&seen(&again.model)).len(), 1 + 1 + 2, "each instance of a, and b");
+        std::fs::remove_file(&a).unwrap();
+        let mut lost = Session::new();
+        let reply = run(&mut lost, "open", json!({"path": project}));
+        assert_eq!(
+            reply["links_not_loaded"],
+            json!([{"name": "A", "error": reply["links_not_loaded"][0]["error"]}, {"name": "A again", "error": reply["links_not_loaded"][1]["error"]}]),
+            "{reply}"
+        );
+        assert_eq!(walls(&seen(&lost.model)).len(), 2, "b loads");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn a_link_is_kept_by_its_path_and_read_again_when_the_project_opens() {
         let d = dir("file");

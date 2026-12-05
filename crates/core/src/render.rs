@@ -1036,12 +1036,17 @@ fn cut_unions(look: &Look, outlines: impl Iterator<Item = (Id, Vec<P2>)>) -> Vec
 /// A curtain wall a plan draws, with its layout.
 type CurtainInPlan<'a> = (Id, &'a crate::model::Wall, crate::curtain::Layout);
 
-/// The curtain walls among `shown` the view's range reaches.
-fn curtains_in_plan<'a>(m: &'a Model, range: &PlanRange, shown: impl Fn(Id) -> bool) -> Vec<CurtainInPlan<'a>> {
+/// The curtain walls among `elements` (those that may show in the plan) and `shown` the view's range reaches.
+fn curtains_in_plan<'a>(
+    m: &'a Model,
+    elements: &[(Id, &'a Element)],
+    range: &PlanRange,
+    shown: impl Fn(Id) -> bool,
+) -> Vec<CurtainInPlan<'a>> {
     let reached = |w: &crate::model::Wall| range.depth < m.own_top(w) && m.own_base(w) <= range.cut;
-    m.elements
+    elements
         .iter()
-        .filter_map(|(&id, e)| match e {
+        .filter_map(|&(id, e)| match e {
             Element::Wall(w) if shown(id) && crate::curtain::pattern(m, w).is_some() && reached(w) => {
                 Some((id, w, crate::curtain::layout(m, w)))
             }
@@ -4026,7 +4031,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             }
         }
     }
-    let curtains = curtains_in_plan(m, &range, shown);
+    let curtains = curtains_in_plan(m, &elements, &range, shown);
     for wall in curtains.iter().filter(|_| !up) {
         if range.under(m.own_top(wall.1)) {
             underlay.insert(wall.0);
