@@ -1201,9 +1201,16 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, patterns: &[S
     document::group(ui, msg!("Constraints"), |ui| {
         if matches!(y.part, Part::Line | Part::Region) {
             // A region's loops one after another, a blank line between them.
-            ui.label(t("Points"));
+            // The label at the box's top, and the box no taller than its rows: a long region scrolls inside it, so Pattern
+            // and Colour stay in sight below.
+            ui.with_layout(Layout::top_down(Align::Min), |ui| ui.label(t("Points")));
             let rows = if y.part == Part::Region { 6 } else { 3 };
-            let r = ui.add(TextEdit::multiline(&mut y.line).desired_rows(rows).desired_width(w).id_salt(("fe-symbol-line", i)));
+            let tall = rows as f32 * ui.text_style_height(&egui::TextStyle::Body) + 2.0 * ui.spacing().button_padding.y;
+            let r = ScrollArea::vertical()
+                .id_salt(("fe-symbol-line-scroll", i))
+                .max_height(tall)
+                .show(ui, |ui| ui.add(TextEdit::multiline(&mut y.line).desired_rows(rows).desired_width(w).id_salt(("fe-symbol-line", i))))
+                .inner;
             r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, format!("{} {n}", t("Symbol Points"))));
             ui.end_row();
             if y.part == Part::Region {
