@@ -2505,6 +2505,24 @@ other_files(
         wall_length,
     ),
     edit(
+        "wall_band",
+        msg!("Wall Sweep/Reveal"),
+        &[],
+        "{wall: id, kind: \"sweep\"|\"reveal\", face: \"exterior\"|\"interior\", from, to, bottom, top, depth} adds a band along a \
+         straight upright wall: a `sweep` stands `depth` mm out of its `face` from `from` to `to` mm along the wall and from \
+         `bottom` to `top` mm above its base, a `reveal` is cut `depth` mm into the face over the same stretch (Revit's Wall Sweep \
+         and Wall Reveal; a niche is a deep reveal). Bands may not overlap each other, and a reveal may not go through the wall. \
+         Returns {wall, band}",
+        wall_band,
+    ),
+    edit(
+        "wall_band_remove",
+        msg!("Remove Sweep/Reveal"),
+        &[],
+        "{wall: id, band: index} removes the wall's `band`th sweep or reveal (as `elements` shows them, 0 first). Returns {wall, removed}",
+        wall_band_remove,
+    ),
+    edit(
         "copy",
         msg!("Copy"),
         &["CO"],
@@ -12788,6 +12806,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
                 panel_of: None,
                 slant,
                 profile: Vec::new(),
+                bands: Vec::new(),
                 framing: None,
             }))),
             _ => None,
@@ -15656,6 +15675,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
             panel_of: None,
             slant: 0.0,
             profile: Vec::new(),
+            bands: Vec::new(),
             framing: None,
         })
     };
@@ -22196,6 +22216,60 @@ fn resize_wall(s: &mut Session, c: &str, id: Id, growth: &WallGrowth) -> Result<
 
 /// A wall given its length, as a temporary dimension beside it types one: both ends free or both joined move apart
 /// evenly, one joined moves its free end alone; a curved wall keeps its turn, its end moving along its chord.
+/// Wall Sweep/Reveal: add a band along a wall's face, projecting out of it or cut into it.
+fn wall_band(s: &mut Session, p: &Value) -> R {
+    let c = "wall_band";
+    only(c, p, &["wall", "kind", "face", "from", "to", "bottom", "top", "depth"])?;
+    let id = element_id(c, &s.model, p.get("wall").unwrap_or(&Value::Null))?;
+    if !matches!(s.model.elements.get(id), Some(Element::Wall(_))) {
+        return Err(bad(c, format!("{} {id} isn't a wall", s.model.elements.get(id).map_or("nothing", Element::category))));
+    }
+    let kind = match string(c, p, "kind")?.as_deref() {
+        Some("sweep") => crate::model::BandKind::Sweep,
+        Some("reveal") => crate::model::BandKind::Reveal,
+        other => return Err(bad(c, format!("`kind` is \"sweep\" or \"reveal\", not {other:?}"))),
+    };
+    let face = match string(c, p, "face")?.as_deref() {
+        Some("exterior") => crate::model::BandFace::Exterior,
+        Some("interior") => crate::model::BandFace::Interior,
+        other => return Err(bad(c, format!("`face` is \"exterior\" or \"interior\", not {other:?}"))),
+    };
+    let band = crate::model::Band {
+        kind,
+        face,
+        from: num(c, p, "from")?.ok_or_else(|| bad(c, "`from`, mm along the wall from its start, is required"))?,
+        to: num(c, p, "to")?.ok_or_else(|| bad(c, "`to`, mm along the wall, is required"))?,
+        bottom: num(c, p, "bottom")?.ok_or_else(|| bad(c, "`bottom`, mm above the wall's base, is required"))?,
+        top: num(c, p, "top")?.ok_or_else(|| bad(c, "`top`, mm above the wall's base, is required"))?,
+        depth: num(c, p, "depth")?.ok_or_else(|| bad(c, "`depth`, mm out of or into the face, is required"))?,
+    };
+    let n = {
+        let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(id) else { return Err(bad(c, format!("wall {id} is gone"))) };
+        w.bands.push(band);
+        w.bands.len() - 1
+    };
+    Ok(json!({"wall": id, "band": n}))
+}
+
+/// Remove Sweep/Reveal: take one of a wall's bands off.
+fn wall_band_remove(s: &mut Session, p: &Value) -> R {
+    let c = "wall_band_remove";
+    only(c, p, &["wall", "band"])?;
+    let id = element_id(c, &s.model, p.get("wall").unwrap_or(&Value::Null))?;
+    let n = num(c, p, "band")?.ok_or_else(|| bad(c, "`band`, its index as `elements` shows, is required"))?;
+    let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(id) else {
+        return Err(bad(c, format!("{} {id} isn't a wall", s.model.elements.get(id).map_or("nothing", Element::category))));
+    };
+    if !(n.is_finite() && n >= 0.0 && (n as usize) < w.bands.len() && n.fract() == 0.0) {
+        return Err(bad(
+            c,
+            format!("wall {id} has {} bands (0 to {}); there is no band {n}", w.bands.len(), w.bands.len().saturating_sub(1)),
+        ));
+    }
+    w.bands.remove(n as usize);
+    Ok(json!({"wall": id, "removed": n as usize}))
+}
+
 fn wall_length(s: &mut Session, p: &Value) -> R {
     let c = "wall_length";
     only(c, p, &["id", "value"])?;

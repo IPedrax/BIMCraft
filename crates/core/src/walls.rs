@@ -212,6 +212,9 @@ const FAR: f64 = 1.0e12;
 /// The most a wall's faces may lean from upright, either way, degrees.
 pub const MAX_SLANT: f64 = 60.0;
 
+/// The most sweeps and reveals one wall holds.
+pub const MAX_BANDS: usize = 64;
+
 /// How far wall `w`'s faces have moved to its left at height `z`, leaning `slant` degrees about its location line at its base.
 pub fn lean(m: &Model, w: &Wall, z: f64) -> f64 {
     if w.slant == 0.0 || !w.slant.is_finite() {
@@ -1370,6 +1373,8 @@ fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&
     cuts.extend(holes.iter().flat_map(|h| [h.s0, h.s1]).filter(|s| *s > 0.0 && *s < len));
     // An edited profile turns at its corners: each stretch between two has its own bottom and top.
     cuts.extend(profile::stations(w).into_iter().filter(|s| *s > 0.0 && *s < len));
+    // A sweep's or reveal's ends are cuts too, so each stretch inside one gets its own ring.
+    cuts.extend(w.bands.iter().flat_map(|b| [b.from, b.to]).filter(|s| *s > 0.0 && *s < len));
     cuts.sort_by(f64::total_cmp);
     cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
     let (start, end) = (cap_in(m, id, false, index), cap_in(m, id, true, index));
@@ -1399,6 +1404,16 @@ fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&
             let open = |z: f64| gaps.iter().any(|(g0, g1)| *g0 <= z && z <= *g1);
             let edges: Vec<f64> = bands.iter().copied().filter(|z| !open(*z)).collect();
             gaps.extend(edges.into_iter().map(|z| (z, z)));
+        }
+        gaps.sort_by(|x, y| x.0.total_cmp(&y.0));
+        // The bands over this stretch: each cuts a band of height out of one face (a reveal) or stands out of it
+        // (a sweep). A reveal's limits are gaps too, and the stretch between them takes the face cut in.
+        let here: Vec<&crate::model::Band> = w.bands.iter().filter(|b| b.from <= mid && mid <= b.to).collect();
+        let reveals: Vec<&crate::model::Band> = here.iter().copied().filter(|b| b.kind == crate::model::BandKind::Reveal).collect();
+        let sweeps: Vec<&crate::model::Band> = here.iter().copied().filter(|b| b.kind == crate::model::BandKind::Sweep).collect();
+        for b in &reveals {
+            gaps.push((m.own_base(w) + b.bottom, m.own_base(w) + b.bottom));
+            gaps.push((m.own_base(w) + b.top, m.own_base(w) + b.top));
         }
         gaps.sort_by(|x, y| x.0.total_cmp(&y.0));
         if !w.profile.is_empty() {
@@ -1448,7 +1463,19 @@ fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&
         let middle = axis.at(mid, (ext + int) / 2.0);
         let last = ceilings.len().saturating_sub(1);
         for (k, (under, over)) in floors.iter().zip(&ceilings).enumerate() {
-            let ring = if ends && !bands.is_empty() { ring_at(Some((under.at(middle) + over.at(middle)) / 2.0)) } else { ring.clone() };
+            let mut ring = if ends && !bands.is_empty() { ring_at(Some((under.at(middle) + over.at(middle)) / 2.0)) } else { ring.clone() };
+            // Within a reveal's band of height, the face it cuts is moved in by its depth.
+            let (z0, z1) = (under.at(middle), over.at(middle));
+            for b in &reveals {
+                let (rb0, rb1) = (m.own_base(w) + b.bottom, m.own_base(w) + b.top);
+                if z0 >= rb0 - 1e-6 && z1 <= rb1 + 1e-6 && z1 > z0 + 1e-6 {
+                    let off = |q: P2| axis.project(q).1;
+                    ring = match b.face {
+                        crate::model::BandFace::Exterior => geom::clip(&ring, |q| (ext - b.depth) - off(q)),
+                        crate::model::BandFace::Interior => geom::clip(&ring, |q| off(q) - (int + b.depth)),
+                    };
+                }
+            }
             for (part, bottom) in under.parts(ring) {
                 for (part, up) in over.parts(part) {
                     let mut pieces = vec![(part, bottom, up)];
@@ -1473,6 +1500,16 @@ fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&
                     }
                 }
             }
+        }
+        // Each sweep over this stretch stands out of one face: its own prism, square at the stretch's ends.
+        for sw in &sweeps {
+            let (o0, o1) = match sw.face {
+                crate::model::BandFace::Exterior => (ext, ext + sw.depth),
+                crate::model::BandFace::Interior => (int - sw.depth, int),
+            };
+            let ring = vec![axis.at(a, o0), axis.at(b, o0), axis.at(b, o1), axis.at(a, o1)];
+            let z = m.own_base(w);
+            out.push(Prism { ring, bottom: Plane::flat(z + sw.bottom), top: Plane::flat(z + sw.top), curve });
         }
     }
     out
