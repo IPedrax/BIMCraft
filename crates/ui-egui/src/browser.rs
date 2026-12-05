@@ -508,7 +508,24 @@ impl BimApp {
             } else {
                 ui.selectable_label(on, text)
             };
-            if r.clicked() {
+            // A drag's release can still report a click on the row; remember that the row moved and
+            // ignore the click, so the sheet stays active for the drop.
+            let clicked = if node.drag.is_some() {
+                let moved_key = egui::Id::new("schedule-dragged");
+                let mut moved = ui.data(|d| d.get_temp::<bool>(moved_key).unwrap_or(false));
+                if r.drag_started() || r.dragged() {
+                    moved = true;
+                }
+                let clicked = r.clicked() && !moved;
+                if ui.input(|i| i.pointer.any_released()) {
+                    moved = false;
+                }
+                ui.data_mut(|d| d.insert_temp(moved_key, moved));
+                clicked
+            } else {
+                r.clicked()
+            };
+            if clicked {
                 let mods = ui.input(|i| i.modifiers);
                 *act = Some(match pick {
                     Some(p) if mods.command || mods.shift => Act::Choose(p, mods.shift, mods.command),
