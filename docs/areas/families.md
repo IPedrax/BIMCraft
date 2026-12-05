@@ -497,7 +497,7 @@ FE-19. A family has no object styles, materials or units of its own: it names th
 tab opens the project's own Object Styles, Materials and Project Units, each saying in itself that it changes the project's now,
 not on Load into Project (`editor::PROJECT_NOTE_*`): their changes are the project's commands and steps, which the family's Undo
 leaves and the project's Undo takes back. Object Styles lists the family's category and its subcategories first
-(`ObjectStylesDialog::for_family`), with the subcategories the family defines in bold, which change the family, not the
+(`ObjectStylesDialog::for_family`), with the subcategories the family defines, a Delete on each, which change the family, not the
 project ([plan symbols](#plan-symbols)). Purge Unused works on the draft, one step of the family's history: `Family::unused` (`family/purge.rs`) offers,
 unticked, a parameter or a nested family only where it is shown unused. Its name appears nowhere else in the family as a file
 holds it (formulas, forms, labels, dimensions, type values, visibility formulas, connectors, nested instances' parameters, the
@@ -1677,7 +1677,7 @@ project has of that category, by name in any case, keeps the project's style and
 added with the family's style, kept among the Object Styles where it isn't its category's. So two families naming Lens share
 one Lighting Fixtures > Lens, and reloading a family whose Lens changed leaves the project's Lens as the project set it. Undo
 takes a load's subcategories back with it. A family deleted leaves its subcategories in the project; nothing purges them yet.
-The family document's Object Styles (Manage) edits them: its own rows are in bold under its category's, the name typed, the
+The family document's Object Styles (Manage) edits them: its own rows are under its category's, a name to type and Delete on each, the name typed, the
 pens, colour and pattern picked; New adds one by the name typed, Delete takes one away and a symbol drawn in it goes back to
 its category, and a rename follows into the symbols drawn in it. They are a step of the family's history, not the project's,
 and reach the project on Load into Project (`family_subcategory_tests.rs`, `tests/family_subcategories.rs`).

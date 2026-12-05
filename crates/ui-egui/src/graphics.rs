@@ -457,8 +457,11 @@ impl BimApp {
         cell_window(ctx, &mut d, &model);
         if styles {
             // From a family document's view, the family's own: the family's category first, and the note that it changes the project.
-            self.object_styles_dialog = Some(match d.family.as_ref().and_then(|f| f.model.first()) {
-                Some(cat) => crate::objectstyles::ObjectStylesDialog::for_family(&model, cat),
+            self.object_styles_dialog = Some(match d.family.as_ref().and_then(|f| Some((f.doc, *f.model.first()?))) {
+                Some((doc, cat)) => {
+                    let own = self.family_of(doc).map(|ed| ed.subcategories.clone()).unwrap_or_default();
+                    crate::objectstyles::ObjectStylesDialog::for_family(&model, cat, Some(doc), &own)
+                }
                 None => crate::objectstyles::ObjectStylesDialog::new(&model),
             });
         }
@@ -1218,7 +1221,11 @@ fn categories(ui: &mut Ui, d: &mut VgDialog, model: &Model, shown: &Graphics, na
     tops.sort_by_cached_key(|(_, name)| lang::sort_key(name));
     let mut rows: Vec<Row> = Vec::new();
     for (cat, name) in tops {
-        let subs: Vec<(&str, String)> = bimcraft_core::graphics::subcategories(cat).map(|s| (s.key, t(s.name).to_string())).collect();
+        // Its built-in subcategories, then those the project's families brought (Lighting Fixtures > Lens).
+        let subs: Vec<(&str, String)> = bimcraft_core::graphics::subcategories(cat)
+            .map(|s| (s.key, t(s.name).to_string()))
+            .chain(model.subcategories_of(cat).map(|(k, s)| (k, s.name.clone())))
+            .collect();
         let found: Vec<&(&str, String)> = subs.iter().filter(|(_, n)| n.to_lowercase().contains(&needle)).collect();
         let matched = name.to_lowercase().contains(&needle);
         if !matched && (needle.is_empty() || found.is_empty()) {
@@ -1648,7 +1655,7 @@ fn pattern_preview(ui: &Ui, rect: Rect, s: &Style, model: &Model) {
     ui.painter().rect_stroke(rect, 0.0, Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color), StrokeKind::Inside);
 }
 
-fn dash_name(d: Dash) -> &'static str {
+pub(crate) fn dash_name(d: Dash) -> &'static str {
     match d {
         Dash::Solid => msg!("Solid"),
         Dash::Dashed => msg!("Dashed"),
