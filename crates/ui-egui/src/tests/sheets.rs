@@ -169,7 +169,10 @@ fn a_dragged_schedule_snaps_its_corner_to_another_schedule_on_the_sheet() {
     let sheet = ids(&h, "sheet")[0];
     h.state_mut().open_sheet(Sheet::Paper(sheet));
     h.run();
-    h.state_mut().run("place", json!({"sheet": sheet, "view": "Room Schedule", "at": [300.0, 300.0]})).unwrap();
+    // A3: the first schedule goes a quarter of the paper in, leaving room for the second at its top right.
+    let paper = bimcraft_core::model::paper(&h.state().session.model.sheet(sheet).unwrap().size).unwrap();
+    let start = P2(paper.0 * 0.25, paper.1 * 0.25);
+    h.state_mut().run("place", json!({"sheet": sheet, "view": "Room Schedule", "at": [start.0, start.1]})).unwrap();
     h.run();
     let first = ids(&h, "viewport")[0];
     let at = field(&h, first, "at");
