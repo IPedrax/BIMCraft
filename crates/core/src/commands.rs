@@ -5909,13 +5909,13 @@ fn save(s: &mut Session, p: &Value) -> R {
         return Ok(json!({"path": path, "format": "IFC4"}));
     }
     if format == "glb" {
-        let out = crate::gltf::export(&crate::link::seen(&s.model)).map_err(|e| bad(c, e))?;
+        let out = crate::gltf::export(&s.seen()).map_err(|e| bad(c, e))?;
         std::fs::write(&path, &out.bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         return Ok(json!({"path": path, "format": "glTF 2.0", "elements": out.nodes, "triangles": out.triangles}));
     }
     if format == "pdf" {
         // Every sheet that can be drawn, a page each on its own paper, in the order of their numbers.
-        let seen = crate::link::seen(&s.model);
+        let seen = s.seen();
         let mut sheets: Vec<(&str, Id)> = seen
             .elements
             .iter()
@@ -5934,7 +5934,7 @@ fn save(s: &mut Session, p: &Value) -> R {
     }
     if matches!(format.as_str(), "svg" | "png") {
         let level = level_param(c, &s.model, &json!({}), "view")?;
-        write_plan(&render::plan(&crate::link::seen(&s.model), level, 1600, 1000), &path)?;
+        write_plan(&render::plan(&s.seen(), level, 1600, 1000), &path)?;
         return Ok(json!({"path": path, "format": format}));
     }
     let compressed = write_project(s, c, p, &path)?;
@@ -5985,7 +5985,7 @@ fn save_through(
     path: &Path,
 ) -> Result<usize, String> {
     let f = s.exports.find(format).map_err(|e| bad(c, e))?.clone();
-    let seen = crate::link::seen(&s.model);
+    let seen = s.seen();
     let prepared = ids
         .iter()
         .map(|id| crate::export::prepare_for(&s.model, &seen, *id, f.as_ref()))
@@ -6316,7 +6316,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         return family_preview(s, p);
     }
     // What its links build is in the picture.
-    let seen = crate::link::seen(&s.model);
+    let seen = s.seen();
     let m = &*seen;
     let side = |key: &str, default: usize| count_opt(c, p, key, default).map(|n| n.clamp(16, 8192) as u32);
     let (w, h) = (side("width", 1600)?, side("height", 1000)?);
@@ -14159,7 +14159,7 @@ fn dimension(s: &mut Session, p: &Value) -> R {
         Some(o) => Some(serde_json::from_value(json!(o)).map_err(|_| bad(c, format!("`orient` is horizontal or vertical, not `{o}`")))?),
     };
     let given = p.get("refs").and_then(Value::as_array).ok_or_else(|| bad(c, "`refs` [ref, …] is required"))?;
-    let refs = dimension_refs(c, m, level, view, kind, given)?;
+    let refs = dimension_refs(c, m, &s.views, level, view, kind, given)?;
     if kind == DimKind::Linear && orient.is_none() {
         // East or west of everything it measures, vertical; else horizontal.
         let xs: Vec<f64> =
@@ -14200,6 +14200,7 @@ fn dimension(s: &mut Session, p: &Value) -> R {
 fn dimension_refs(
     c: &str,
     m: &Arc<Model>,
+    views: &crate::link::Views,
     level: Guid,
     view: Option<Guid>,
     kind: DimKind,
@@ -14222,7 +14223,7 @@ fn dimension_refs(
             .collect();
     }
     // What the plan draws, the links' elements with the project's: a point finds a linked wall as it finds one of its own.
-    let seen = crate::link::seen(m);
+    let seen = views.of(m);
     for v in given {
         let near = |q: P2, what: &str| bad(c, format!("no {what} at [{}, {}] on {}", q.0, q.1, level_name(m, level)));
         let endpoint = v.get("endpoint").filter(|_| v.as_object().is_some_and(|o| o.len() == 1));
@@ -14251,13 +14252,13 @@ fn dimension_refs(
         };
         refs.push(r);
     }
-    Ok(refs.into_iter().map(|r| resolved_reference(m, kept_reference(m, &seen, r))).collect())
+    Ok(refs.into_iter().map(|r| resolved_reference(m, kept_reference(m, views, &seen, r))).collect())
 }
 
 /// Reference `r` as this project keeps it: to an element the views bring in from a link (by its id there, from
 /// [`crate::ids::LINKED`] up, or by its GUID there), it names the link and the element's GUID in the linked file, which never
 /// change ([`crate::link::origin_of`]); to the project's own, as it is.
-fn kept_reference(m: &Arc<Model>, seen: &Model, mut r: Reference) -> Reference {
+fn kept_reference(m: &Arc<Model>, views: &crate::link::Views, seen: &Model, mut r: Reference) -> Reference {
     if r.link.is_some() {
         return r;
     }
@@ -14267,7 +14268,7 @@ fn kept_reference(m: &Arc<Model>, seen: &Model, mut r: Reference) -> Reference {
         None => None,
     };
     if let Some(id) = shown.filter(|id| crate::link::is_linked(*id))
-        && let Some((link, g)) = crate::link::origin_of(m, id)
+        && let Some((link, g)) = views.origin_of(m, id)
     {
         r.id = g;
         r.link = Some(m.guid(link));
@@ -14329,7 +14330,7 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
     let mut remap = false;
     if let Some(given) = p.get("refs").filter(|v| !v.is_null()) {
         let given = given.as_array().ok_or_else(|| bad(c, format!("`refs` is [ref, …], not {given}")))?;
-        let refs = dimension_refs(c, m, old.level, old.view, d.kind, given)?;
+        let refs = dimension_refs(c, m, &s.views, old.level, old.view, d.kind, given)?;
         if refs.len() < 2 {
             return Err(bad(c, "`refs` is at least two references"));
         }
@@ -16350,7 +16351,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
                     let g = serde_json::from_value::<Guid>(on.clone())
                         .map_err(|_| bad(c, format!("`on` is an element's id or GUID, not {on}")))?;
                     // The project's element, or a link's, in the model the views draw.
-                    let seen = if s.model.elements.id(g).is_some() { Arc::clone(&s.model) } else { crate::link::seen(&s.model) };
+                    let seen = if s.model.elements.id(g).is_some() { Arc::clone(&s.model) } else { s.seen() };
                     let id = seen.elements.id(g).ok_or_else(|| bad(c, format!("there is no element {on}")))?;
                     let e = seen.elements.get(id).ok_or_else(|| bad(c, format!("there is no element {on}")))?;
                     crate::elevation::reference(&seen, id, at).ok_or_else(|| {

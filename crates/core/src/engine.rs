@@ -239,6 +239,8 @@ pub struct Session {
     pub(crate) group_fix: Option<crate::groups::commands::Fix>,
     /// The group in Edit Group, if one is: its members change freely until Finish or Cancel.
     pub(crate) group_edit: Option<Box<crate::groups::commands::GroupEdit>>,
+    /// What the views draw of the model, with what its links build ([`Session::seen`]), kept from one model to the next.
+    pub views: crate::link::Views,
 }
 
 impl Default for Session {
@@ -317,7 +319,14 @@ impl Session {
             verified: None,
             group_fix: None,
             group_edit: None,
+            views: crate::link::Views::default(),
         }
+    }
+
+    /// The model the views draw: this one with what its links build ([`crate::link::seen`]), brought up to date from the one
+    /// before by what changed since, where it can be.
+    pub fn seen(&self) -> Arc<Model> {
+        self.views.of(&self.model)
     }
 
     /// The model to change, copied first when an undo step still shares it.
