@@ -51,14 +51,14 @@ fn slice(r: f64, from: f64) -> Vec<[f64; 2]> {
     pts
 }
 
-/// The luminaire of issue #472, as German electrical plans draw it: a circle with an X, two opposite quadrants filled solid
-/// yellow, the outline and the X black.
+/// The luminaire of issue #472, as German electrical plans draw it: a circle with an X, the two opposite quarters between
+/// its arms above and below filled solid yellow, the outline and the X black.
 fn luminaire() -> Value {
     let d = 200.0 * std::f64::consts::FRAC_1_SQRT_2;
     json!({"name": "Luminaire", "category": "lighting", "types": {"Standard": {}},
     "symbols": [
-        {"region": {"loops": [slice(200.0, 0.0)]}, "color": YELLOW},
-        {"region": {"loops": [slice(200.0, 180.0)]}, "color": YELLOW},
+        {"region": {"loops": [slice(200.0, 45.0)]}, "color": YELLOW},
+        {"region": {"loops": [slice(200.0, 225.0)]}, "color": YELLOW},
         {"arc": {"centre": [0, 0], "radius": 200, "from": 0, "to": 360}},
         {"line": [[-d, -d], [d, d]]},
         {"line": [[-d, d], [d, -d]]}
@@ -89,12 +89,12 @@ fn the_luminaire_fills_two_quadrants_yellow_under_black_lines() {
             _ => {}
         }
     }
-    // On paper: the first and third quadrants yellow, the second and fourth white, the X black across the yellow.
+    // On paper: the quarters above and below yellow, those left and right white, the X black along the yellow's edges.
     let at = |x: f64, y: f64| pixel(&d, P2(1000.0 + x, 1000.0 + y));
-    assert!(is_yellow(at(110.0, 50.0)), "{:?}", at(110.0, 50.0));
-    assert!(is_yellow(at(-110.0, -50.0)), "{:?}", at(-110.0, -50.0));
-    assert_eq!(at(-110.0, 50.0), PAPER);
-    assert_eq!(at(110.0, -50.0), PAPER);
+    assert!(is_yellow(at(0.0, 110.0)), "{:?}", at(0.0, 110.0));
+    assert!(is_yellow(at(0.0, -110.0)), "{:?}", at(0.0, -110.0));
+    assert_eq!(at(110.0, 0.0), PAPER);
+    assert_eq!(at(-110.0, 0.0), PAPER);
     let on_x = at(100.0, 100.0);
     assert!(on_x.0 < 100 && on_x.1 < 100 && on_x.2 < 100, "the X is drawn over the fill: {on_x:?}");
     let on_circle = at(0.0, -200.0);
