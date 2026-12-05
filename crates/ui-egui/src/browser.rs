@@ -508,22 +508,33 @@ impl BimApp {
             } else {
                 ui.selectable_label(on, text)
             };
-            // A drag's release can still report a click on the row: compare the pointer's press and
-            // release positions and ignore the click when the hand moved, as egui's click threshold does.
+            // A drag's release can still report a click on the row. Remember that a drag is in
+            // progress and ignore the click; the flag is cleared on the next frame after release.
             let clicked = if node.drag.is_some() {
-                let key = egui::Id::new("schedule-press-origin");
+                let dragging_key = egui::Id::new("schedule-dragging");
+                let release_key = egui::Id::new("schedule-drag-release");
+                let pressed = ui.input(|i| i.pointer.any_pressed());
                 let released = ui.input(|i| i.pointer.any_released());
-                let moved = released
-                    && ui
-                        .data(|d| d.get_temp::<egui::Pos2>(key))
-                        .zip(ui.input(|i| i.pointer.latest_pos()))
-                        .is_some_and(|(from, to)| from.distance(to) > 6.0);
-                if ui.input(|i| i.pointer.any_pressed())
-                    && let Some(p) = ui.input(|i| i.pointer.press_origin())
-                {
-                    ui.data_mut(|d| d.insert_temp(key, p));
+                if pressed {
+                    ui.data_mut(|d| {
+                        d.insert_temp(dragging_key, false);
+                        d.insert_temp(release_key, false);
+                    });
                 }
-                r.clicked() && !moved
+                if r.drag_started() || r.dragged() {
+                    ui.data_mut(|d| d.insert_temp(dragging_key, true));
+                }
+                let dragging = ui.data(|d| d.get_temp::<bool>(dragging_key).unwrap_or(false));
+                let clicked = r.clicked() && !dragging;
+                if released {
+                    ui.data_mut(|d| d.insert_temp(release_key, true));
+                } else if ui.data(|d| d.get_temp::<bool>(release_key).unwrap_or(false)) {
+                    ui.data_mut(|d| {
+                        d.insert_temp(dragging_key, false);
+                        d.insert_temp(release_key, false);
+                    });
+                }
+                clicked
             } else {
                 r.clicked()
             };
