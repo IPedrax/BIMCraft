@@ -10013,8 +10013,6 @@ impl Model {
             t.check(n)?;
             self.check_heading_family(&t.heading, &format!("elevation type `{n}`"))?;
         }
-        let mut section_numbers = BTreeSet::new();
-        let mut elevation_numbers = BTreeSet::new();
         for (id, e) in self.elements.iter() {
             match e {
                 Element::Section(v) => {
@@ -10023,14 +10021,6 @@ impl Model {
                     {
                         return Err(format!("section {id}: there's no section type `{t}`"));
                     }
-                    if let Some(n) = &v.number {
-                        if n.trim().is_empty() {
-                            return Err(format!("section {id}: its number is empty"));
-                        }
-                        if !section_numbers.insert(n.clone()) {
-                            return Err(format!("section {id}: its number `{n}` is another section's"));
-                        }
-                    }
                 }
                 Element::Elevation(v) => {
                     if let Some(t) = &v.type_name
@@ -10038,18 +10028,11 @@ impl Model {
                     {
                         return Err(format!("elevation {id}: there's no elevation type `{t}`"));
                     }
-                    if let Some(n) = &v.number {
-                        if n.trim().is_empty() {
-                            return Err(format!("elevation {id}: its number is empty"));
-                        }
-                        if !elevation_numbers.insert(n.clone()) {
-                            return Err(format!("elevation {id}: its number `{n}` is another elevation's"));
-                        }
-                    }
                 }
                 _ => {}
             }
         }
+        self.check_section_numbers()?;
         crate::electrical::check(self)?;
         if let Some(g) = &self.georeference {
             g.check().map_err(|e| format!("the project's georeference: {e}"))?;
@@ -10429,6 +10412,39 @@ impl Model {
         Ok(())
     }
 
+    /// The number a section's or an elevation's head prints is unique among its kind, as [`Model::check`] asks. Kept apart
+    /// from the element walk so a changed section or elevation can be held to it without checking the whole model.
+    fn check_section_numbers(&self) -> Result<(), String> {
+        let mut section_numbers = BTreeSet::new();
+        let mut elevation_numbers = BTreeSet::new();
+        for (id, e) in self.elements.iter() {
+            match e {
+                Element::Section(v) => {
+                    if let Some(n) = &v.number {
+                        if n.trim().is_empty() {
+                            return Err(format!("section {id}: its number is empty"));
+                        }
+                        if !section_numbers.insert(n.clone()) {
+                            return Err(format!("section {id}: its number `{n}` is another section's"));
+                        }
+                    }
+                }
+                Element::Elevation(v) => {
+                    if let Some(n) = &v.number {
+                        if n.trim().is_empty() {
+                            return Err(format!("elevation {id}: its number is empty"));
+                        }
+                        if !elevation_numbers.insert(n.clone()) {
+                            return Err(format!("elevation {id}: its number `{n}` is another elevation's"));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     /// [`Model::check`] of this model, which a command made of `before`, a model that passed it: the elements the command
     /// added, changed or removed are checked again, with the walls they might join, what points at any of those (and what
     /// points at that, on), and the other openings in the walls their openings are in. The rest are as they were. The same
@@ -10441,6 +10457,14 @@ impl Model {
         // the elements.
         crate::electrical::check_circuits(self)?;
         crate::electrical::check_demand_factors(self)?;
+        // A section's or an elevation's number is unique among its kind, so a change to either is held to all of them; the
+        // pass reads numbers only, not the whole model.
+        if changed.iter().any(|id| {
+            matches!(self.elements.get(id), Some(Element::Section(_) | Element::Elevation(_)))
+                || matches!(before.elements.get(id), Some(Element::Section(_) | Element::Elevation(_)))
+        }) {
+            self.check_section_numbers()?;
+        }
         let shared = |e: &Element| {
             matches!(
                 e,
@@ -10454,9 +10478,6 @@ impl Model {
                     | Element::PointCloud(_)
                     | Element::CadImport(_)
                     | Element::Image(_)
-                    // A section's or an elevation's number is unique among its kind, so a change to one reaches them all.
-                    | Element::Section(_)
-                    | Element::Elevation(_)
                     // One a project: a second is seen only beside the first.
                     | Element::ProjectInfo(_)
             )
