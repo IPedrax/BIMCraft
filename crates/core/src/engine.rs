@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 use crate::model::{Element, Id, Model};
 
+pub use crate::commands::read_project;
+
 pub type Run = fn(&mut Session, &Value) -> Result<Value, String>;
 
 /// How a command from outside the binary runs: a plugin's function, which needs the instance it lives in.
@@ -214,6 +216,10 @@ pub struct Session {
     pub author: Option<String>,
     /// How far a long command (`open`) has got, and its Cancel: a front end that runs it on a thread of its own reads it.
     pub progress: Option<Arc<crate::progress::Progress>>,
+    /// A project already read on another thread, by the path it was read from: the next `link`, `reload`, `reload_from` or
+    /// `insert` that reads that file takes it rather than reading it again. The window reads a big file so, with its box and
+    /// Cancel ([`read_project`]), then runs the command; it clears what no command took.
+    pub ready: Option<(PathBuf, Arc<Model>)>,
     /// Whether a Co-Work guest's command is running ([`crate::cowork::run_for_guest`]): then no command may read or write a file, so a
     /// guest never reaches the host's disk.
     pub(crate) no_files: bool,
@@ -303,6 +309,7 @@ impl Session {
             read_only: None,
             author: None,
             progress: None,
+            ready: None,
             no_files: false,
             clipboard: None,
             steps_made: 0,

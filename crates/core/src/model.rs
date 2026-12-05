@@ -9885,6 +9885,20 @@ impl Model {
         Some(whole)
     }
 
+    /// What [`Model::check`] says is wrong with each element on its own, in the order of the ids, on every core: what an
+    /// element breaks of its own rules, the others' held as they are. What elements may hold once between them (a name, a
+    /// view placed) and what the project holds isn't asked: [`Model::check`] still says that. An import leaves out at once
+    /// what this finds, rather than checking the whole model again for each (`import::from_step`).
+    pub(crate) fn element_errors(&self) -> Vec<(Id, String)> {
+        use rayon::prelude::*;
+        let all: Vec<(Id, &Element)> = self.elements.iter().map(|(id, e)| (*id, e)).collect();
+        all.par_chunks(1024)
+            .flat_map_iter(|chunk| {
+                chunk.iter().filter_map(|(id, e)| self.check_element(*id, e, &mut Tally::default()).err().map(|why| (*id, why)))
+            })
+            .collect()
+    }
+
     /// What [`Model::check`] asks of what the elements it went through hold in common.
     fn check_shared(&self, t: &Tally) -> Result<(), String> {
         if let Some(n) = t.view_names.intersection(&t.level_names).next() {
@@ -12015,7 +12029,7 @@ fn shape_ok(who: &str, f: &Floor, variable: Option<Variable>) -> Result<(), Stri
 
 /// An outline: 3 to [`MAX_POINTS`] points around some area.
 /// A frozen room's kept boundary: rings of usable points, and some boundary to keep.
-fn kept(who: &str, r: &Room) -> Result<(), String> {
+pub(crate) fn kept(who: &str, r: &Room) -> Result<(), String> {
     let Some(k) = &r.kept else { return Ok(()) };
     if k.centre.is_none() && k.finish.is_none() {
         return Err(format!(

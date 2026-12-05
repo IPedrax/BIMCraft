@@ -4528,8 +4528,7 @@ impl BimApp {
     pub(crate) fn open_project_file(&mut self, path: &Path, template: bool) -> bool {
         // A big file is read on a thread of its own, the window drawing meanwhile, with a box and Cancel (`opening.rs`). A Co-Work
         // guest's commands go to the host, so it opens as it always did.
-        let big = std::fs::metadata(path).is_ok_and(|m| m.len() >= opening::IN_BACKGROUND);
-        if big && !matches!(self.cowork, Some(cowork::Live::Guest(_))) {
+        if opening::big(path) && !matches!(self.cowork, Some(cowork::Live::Guest(_))) {
             return self.open_in_background(path, template);
         }
         let mut p = json!({"path": path.to_string_lossy()});
@@ -5874,6 +5873,12 @@ impl BimApp {
             );
             if big_button(ui, Icon::Component, "Import 3D Model", false, tip).clicked() {
                 self.import_mesh_dialog(ui.ctx());
+            }
+            let tip = msg!(
+                "Import IFC: an IFC file's elements brought into this project as its own, to be edited, on its levels where they have the same name; Link Model shows one without bringing it in"
+            );
+            if big_button(ui, Icon::ImportCad, "Import IFC", self.opening_busy(), tip).clicked() {
+                self.import_ifc_dialog(ui.ctx());
             }
             let tip = msg!(
                 "Image: a PNG or JPEG picture placed under the model in the plans of this plan's level, moved and sized as an element"

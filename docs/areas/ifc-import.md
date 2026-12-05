@@ -1,6 +1,8 @@
 # IFC import: bodies, colours, classes
 
-What `import::ifc` reads of an element's body and look, beside what [families](families.md) says of the generic components
+An IFC file becomes a project by File > Open, is shown in one by Insert > Link Model, or has its elements brought into the
+project open by Insert > Import IFC (`insert`, as Insert from File: on the project's levels where they have the same name, the
+file's project information left behind where the project has its own). What `import::ifc` reads of an element's body and look, beside what [families](families.md) says of the generic components
 it makes and [looking at the result](looking-at-results.md) of checking an import. Each element is measured from its body, so
 how a file builds a body is what decides whether it comes in.
 
@@ -151,6 +153,16 @@ model's own coordinates and drawings don't move with it.
   brings a model at map coordinates near the origin (`Imported::moved`), the map point of the new origin is moved by the same,
   turned and scaled, so the georeference still puts every element where the file did. One that breaks `Georeference::check` is
   left out with a note, and the project opens without one. IFC2x3's `ePSet_MapConversion` is not read.
+- **The site's placement** (`import::site_placement`): IFC places the site in the world (`IfcSite`'s placement is relative to
+  nothing) and the building, its storeys and its products within it. Where the first site's placement moves or turns the model
+  (upright), it is taken out of the geometry (`Reader::within`: every chain of placements starts from its inverse) and goes into
+  the georeference instead, composed with the map conversion or the context's `TrueNorth`, so nothing moves on the map. This is
+  how Revit exports with its coordinate base its shared coordinates (`CoordinateReference [CoordinateBase: Shared Coordinates]`
+  in the header): the internal origin's eastings, northings and height on the site, its x axis turned by the angle from
+  project north to true north, and no `IfcMapConversion` (buildingSMART's georeferencing levels call it LoGeoRef 30; a
+  conversion is LoGeoRef 50). The model then comes in square to project north, at the storeys' own elevations, as it was drawn,
+  where before it came in turned and its levels raised by the site's height. Revit writes the site's `RefLatitude` and
+  `RefLongitude` from its own location, which is Boston unless someone set it; they are not read.
 - **Export** (`ifc::export`): an `IfcProjectedCRS` in metres (`IfcSIUnit` METRE as its map unit) and an `IfcMapConversion` from
   the model context, eastings, northings and height in metres, the x axis as its cosine and sine, the scale times 0.001.
 - **The command** `georeference` says it, sets it (a project with none takes one with `crs`; what isn't given keeps its value) and
@@ -205,3 +217,38 @@ command and pastes the reply back, and what a structural program's files hold st
   its name and the types it is written with, with counts.
 - `relations`: each `IFCREL*` class with a count; and `left_out`, the rows a cap held back (500 rows a list, 200 members a set,
   and the whole reply under 256 KiB).
+
+## Speed
+
+A large file opens in seconds, not minutes, because nothing in the import goes over the whole file or the whole model once per
+element. On a 150-storey tower's 306 MB interiors file (81,695 walls, 10,269 doors, about six million entities, 97,000
+elements made) the import went from 316 s to 11 s from a local disk, with the same model and the same `skipped` list. The
+rules that got it there:
+
+- **The file is read on every core** (`step::on_every_core`). The DATA section is cut where a line ends in `;` and the next
+  starts with `#`, each piece is read on its own, and the pieces are put together in order, so a number written twice keeps
+  the later entity. A piece that doesn't end exactly where the next begins (a cut inside a string, a broken file) sends the
+  whole file through the one-by-one reader, which says what's wrong as it always has. The hash that seeds the file's GUIDs
+  runs beside it.
+- **Classes from an index.** `from_step` lists the file's entities by class once (`by_class`); `named` reads from it, and the
+  helpers that looked through the whole file for a few classes (`Links::read`, `looks`, `item_colours`, `material_colours`,
+  `georeference`) are given only those classes' entities. The leftover products are found once, on every core.
+- **Walls meet by a grid** (`Near`): each end looks only at the walls in the cells of plan and height round it, and at the
+  ends within reach at any height, in the order of the walls, so it finds what looking at every wall finds (`meet_every`, the
+  tests' twin). A tower's storeys stand over each other in plan, which is why the cells have a height.
+- **What breaks a rule is left out in one pass** (`Model::element_errors`, on every core), then what is wrong between elements
+  one thing at a time as `Model::check` says it. Checking the whole model again for each element left out took the 324 doors
+  the tower's walls don't fit nearly three minutes.
+- **Marks and room numbers count on** (`commands::Numbering`), each taken mark read once, rather than `next_number` going
+  through every mark taken so far for each door.
+- **Bodies are read ahead on every core** (`Reader::ahead`): a loop names the products it is about to read, and the first one
+  not read yet has the next 2,048 read at once (their body items, frames and axes), each thread a reader of its own, what each
+  couldn't read noted as reading them in order would have. The loop itself runs as it was written, so the model is the one
+  reading them one by one makes (`bodies_read_ahead_on_every_core_make_the_model_reading_them_one_by_one_makes`). It halves
+  the walls and the railings; each product's work is walking its chain of placements through millions of entities, which
+  memory, not the cores, holds back.
+- **The parsed file is let go on a thread of its own** (`from_step`): six million entities took a second to free.
+
+The window opens, links (Link Model) or imports (Insert > Import IFC) an IFC file of 1 MB or more on a thread of its own
+(`opening::IFC_IN_BACKGROUND`, `opening::Then`), and the box says what is
+being read (`Reading the IFC file`, `Reading walls`, `Joining walls`, … `Checking the model`) with a bar where it is counted.

@@ -782,12 +782,15 @@ with ([families](families.md#the-familys-views)).
 A `Link` element (`link.rs`; commands `link` and `reload`) is another project shown in this one as a reference. The file holds its name, its
 path, where its origin stands (`at`) and a turn (`angle`); what it read is `Model::loaded`, by path, outside the file (`serde(skip)`), filled by
 `link`, `reload` and `open` (`relink`, which doesn't follow the links of a linked file). The views draw `link::seen(model)`: the project with
-each loaded link's built elements (`built`: not its views, sheets, annotation, detail lines, filled regions, detail groups, rooms, grids or links) moved and turned by `commands::transformed`
+each loaded link's built elements (`built`: not its views, callouts, sheets, schedules, panel schedules, rebar details, annotation, detail lines, filled regions, detail groups, rooms, grids, links or its project's information, none of which has a place in plan: one of them brought in failed the whole link, which `seen` then draws as not there, and every IFC has its IfcProject's) moved and turned by `commands::transformed`
 and brought in with `insert::insert_as(.., linked: true)` under ids from `LINKED` up (`ids.rs`), so `link::is_linked(id)` tells them; a level of the
 link at the height of one of the project's (1 mm) is that level, another comes in named `link: level`. Everything that takes a `&Model` draws and snaps to
 them without knowing: `Look::with` makes a linked id halftone, and picking never answers one (`Drawing::pick_all`, `in_box`, `Image::pick`,
 `in_box`, `shows` and `Mesh::pick` leave them out). The commands that make an image (`render`, `save` to svg, png or pdf) draw `seen`; the desktop's
 `view_model` does, cached by the project's `Arc`. The schedules, `Model::check`, IFC and every command that edits work on the project itself.
+In the desktop, Link Model reads a big file (an IFC of 1 MB, a project of 16 MB) on a thread of its own with the box Open has, its stage,
+bar and Cancel (`opening::Then::Link`), and hands the model read to `link` in `Session::ready`, which `link`, `reload`, `reload_from`
+and `insert` take rather than read the file again (`engine::read_project` is the read they share).
 To do: a link's graphics overrides and visibility per view, hosting on a linked wall.
 
 ### Manage Links
