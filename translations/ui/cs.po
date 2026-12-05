@@ -108,7 +108,7 @@ msgstr "3D"
 msgid "3D Models"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:588
+#: crates/ui-egui/src/browser.rs:589
 #: crates/ui-egui/src/lib.rs:5694
 #: crates/ui-egui/src/properties.rs:2439
 msgid "3D View"
@@ -122,7 +122,7 @@ msgstr "3D pohled: {3D}"
 msgid "3D View: {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:650
+#: crates/ui-egui/src/browser.rs:651
 #: crates/ui-egui/src/editor/document.rs:1280
 #: crates/ui-egui/src/properties.rs:2024
 msgid "3D Views"
@@ -2502,7 +2502,7 @@ msgstr ""
 msgid "Callout: click two opposite corners of a fragment on a plan, a section or an elevation; a larger view of it is made at the Options Bar's scale, and its callout and boundary stay on this view"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:709
+#: crates/ui-egui/src/browser.rs:710
 #: crates/ui-egui/src/properties.rs:2009
 #: crates/ui-egui/src/properties.rs:2019
 msgid "Callouts"
@@ -2759,7 +2759,7 @@ msgstr "Půdorys podhledu"
 msgid "Ceiling Plan: {}"
 msgstr "Půdorys podhledu: {}"
 
-#: crates/ui-egui/src/browser.rs:649
+#: crates/ui-egui/src/browser.rs:650
 #: crates/ui-egui/src/editor/document.rs:1279
 #: crates/ui-egui/src/properties.rs:2016
 msgid "Ceiling Plans"
@@ -4649,7 +4649,7 @@ msgstr "Nosná vrstva: vnitřní"
 msgid "Corner"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:806
+#: crates/ui-egui/src/browser.rs:807
 #: crates/ui-egui/src/curtain.rs:382
 #: crates/ui-egui/src/curtain.rs:569
 msgid "Corner Mullion"
@@ -6185,7 +6185,7 @@ msgstr ""
 msgid "Dummy Script"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:633
+#: crates/ui-egui/src/browser.rs:634
 #: crates/ui-egui/src/materials.rs:372
 #: crates/ui-egui/src/publisher.rs:617
 #: crates/ui-egui/src/titleblocks.rs:667
@@ -6210,11 +6210,11 @@ msgstr "Duplikovat pohled (DP): nový půdorys tohoto podlaží s vlastními pop
 msgid "Duplicate View: open a plan first"
 msgstr "Duplikovat pohled: nejprve otevřete půdorys"
 
-#: crates/ui-egui/src/browser.rs:635
+#: crates/ui-egui/src/browser.rs:636
 msgid "Duplicate as Dependent"
 msgstr "Duplikovat jako závislý"
 
-#: crates/ui-egui/src/browser.rs:634
+#: crates/ui-egui/src/browser.rs:635
 msgid "Duplicate with Detailing"
 msgstr "Duplikovat s detaily"
 
@@ -6692,7 +6692,7 @@ msgstr "Nárys: {}"
 msgid "Elevations"
 msgstr "Pohledy"
 
-#: crates/ui-egui/src/browser.rs:669
+#: crates/ui-egui/src/browser.rs:670
 msgid "Elevations (Building Elevation)"
 msgstr "Pohledy (Nárys budovy)"
 
@@ -7091,7 +7091,7 @@ msgstr ""
 msgid "Falls"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:840
+#: crates/ui-egui/src/browser.rs:841
 #: crates/ui-egui/src/editor/nested.rs:386
 #: crates/ui-egui/src/parameters.rs:698
 #: crates/ui-egui/src/start.rs:338
@@ -7713,7 +7713,7 @@ msgstr ""
 msgid "Floor Plan: {}"
 msgstr "Půdorys: {}"
 
-#: crates/ui-egui/src/browser.rs:648
+#: crates/ui-egui/src/browser.rs:649
 #: crates/ui-egui/src/editor/document.rs:1278
 #: crates/ui-egui/src/properties.rs:2011
 #: crates/ui-egui/src/properties.rs:2012
@@ -8057,7 +8057,7 @@ msgstr "Šoupátko"
 msgid "Generic"
 msgstr "Obecný"
 
-#: crates/ui-egui/src/browser.rs:806
+#: crates/ui-egui/src/browser.rs:807
 msgid "Generic Panel"
 msgstr ""
 
@@ -10023,7 +10023,7 @@ msgstr "Propojený 3D pohled: 3D pohled vedle tohoto půdorysu, oříznutý na j
 msgid "Linked File"
 msgstr "Připojený soubor"
 
-#: crates/ui-egui/src/browser.rs:770
+#: crates/ui-egui/src/browser.rs:771
 msgid "Linked Models"
 msgstr "Připojené modely"
 
@@ -12794,7 +12794,7 @@ msgstr ""
 msgid "Panel Schedule: {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:740
+#: crates/ui-egui/src/browser.rs:741
 msgid "Panel Schedules"
 msgstr ""
 
@@ -14150,7 +14150,7 @@ msgstr "Primární ({})"
 msgid "Print"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:548
+#: crates/ui-egui/src/browser.rs:549
 msgid "Print Set {}"
 msgstr ""
 
@@ -14701,7 +14701,7 @@ msgstr "Obdélník"
 msgid "Rectangle: four lines between two opposite corners"
 msgstr "Obdélník: čtyři čáry mezi dvěma protilehlými rohy"
 
-#: crates/ui-egui/src/browser.rs:806
+#: crates/ui-egui/src/browser.rs:807
 msgid "Rectangular Mullion"
 msgstr ""
 
@@ -14878,7 +14878,7 @@ msgstr "Výztuž"
 msgid "Reinforcement Detail"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:749
+#: crates/ui-egui/src/browser.rs:750
 msgid "Reinforcement Details"
 msgstr ""
 
@@ -14898,7 +14898,7 @@ msgstr ""
 msgid "Relative"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:763
+#: crates/ui-egui/src/browser.rs:764
 #: crates/ui-egui/src/manage_links.rs:174
 msgid "Reload"
 msgstr "Znovu načíst"
@@ -14907,7 +14907,7 @@ msgstr "Znovu načíst"
 msgid "Reload 3D Model"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:770
+#: crates/ui-egui/src/browser.rs:771
 msgid "Reload All"
 msgstr "Znovu načíst vše"
 
@@ -16145,7 +16145,7 @@ msgstr "Pole výkazu (v pořadí):"
 msgid "Schedules"
 msgstr "Výkazy"
 
-#: crates/ui-egui/src/browser.rs:751
+#: crates/ui-egui/src/browser.rs:752
 msgid "Schedules/Quantities (all)"
 msgstr "Výkazy/množství (vše)"
 
@@ -16265,7 +16265,7 @@ msgstr ""
 msgid "Sections"
 msgstr "Řezy"
 
-#: crates/ui-egui/src/browser.rs:669
+#: crates/ui-egui/src/browser.rs:670
 msgid "Sections (Building Section)"
 msgstr "Řezy (Řez budovou)"
 
@@ -16344,7 +16344,7 @@ msgid "Select All"
 msgstr ""
 
 #: crates/core/src/commands.rs:3921
-#: crates/ui-egui/src/browser.rs:790
+#: crates/ui-egui/src/browser.rs:791
 #: crates/ui-egui/src/context.rs:26
 #: crates/ui-egui/src/context.rs:107
 msgid "Select All Instances"
@@ -16704,7 +16704,7 @@ msgstr ""
 msgid "Sheets"
 msgstr "Výkresy"
 
-#: crates/ui-egui/src/browser.rs:564
+#: crates/ui-egui/src/browser.rs:565
 msgid "Sheets (all)"
 msgstr "Výkresy (vše)"
 
@@ -16818,8 +16818,8 @@ msgstr ""
 msgid "Show another view under this one"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:641
-#: crates/ui-egui/src/browser.rs:676
+#: crates/ui-egui/src/browser.rs:642
+#: crates/ui-egui/src/browser.rs:677
 msgid "Show as Underlay"
 msgstr ""
 
@@ -20481,7 +20481,7 @@ msgstr ""
 msgid "Views"
 msgstr "Pohledy"
 
-#: crates/ui-egui/src/browser.rs:714
+#: crates/ui-egui/src/browser.rs:715
 #: crates/ui-egui/src/editor/document.rs:1273
 msgid "Views (all)"
 msgstr "Pohledy (vše)"
@@ -22342,7 +22342,7 @@ msgstr ""
 msgid "{} (not found)"
 msgstr "{} (nenalezeno)"
 
-#: crates/ui-egui/src/browser.rs:762
+#: crates/ui-egui/src/browser.rs:763
 msgid "{} (not loaded)"
 msgstr "{} (nenačteno)"
 

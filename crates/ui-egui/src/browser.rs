@@ -509,7 +509,8 @@ impl BimApp {
             } else {
                 row
             };
-            if r.clicked() {
+            // A drag's release still reports a click on the same widget: it must not open the view.
+            if r.clicked() && !r.drag_stopped() {
                 let mods = ui.input(|i| i.modifiers);
                 *act = Some(match pick {
                     Some(p) if mods.command || mods.shift => Act::Choose(p, mods.shift, mods.command),

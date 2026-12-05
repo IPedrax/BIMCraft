@@ -109,7 +109,7 @@ msgstr "3D"
 msgid "3D Models"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:588
+#: crates/ui-egui/src/browser.rs:589
 #: crates/ui-egui/src/lib.rs:5694
 #: crates/ui-egui/src/properties.rs:2439
 msgid "3D View"
@@ -123,7 +123,7 @@ msgstr "Khung nhìn 3D: {3D}"
 msgid "3D View: {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:650
+#: crates/ui-egui/src/browser.rs:651
 #: crates/ui-egui/src/editor/document.rs:1280
 #: crates/ui-egui/src/properties.rs:2024
 msgid "3D Views"
@@ -2503,7 +2503,7 @@ msgstr ""
 msgid "Callout: click two opposite corners of a fragment on a plan, a section or an elevation; a larger view of it is made at the Options Bar's scale, and its callout and boundary stay on this view"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:709
+#: crates/ui-egui/src/browser.rs:710
 #: crates/ui-egui/src/properties.rs:2009
 #: crates/ui-egui/src/properties.rs:2019
 msgid "Callouts"
@@ -2760,7 +2760,7 @@ msgstr "Mặt bằng trần"
 msgid "Ceiling Plan: {}"
 msgstr "Mặt bằng trần: {}"
 
-#: crates/ui-egui/src/browser.rs:649
+#: crates/ui-egui/src/browser.rs:650
 #: crates/ui-egui/src/editor/document.rs:1279
 #: crates/ui-egui/src/properties.rs:2016
 msgid "Ceiling Plans"
@@ -4650,7 +4650,7 @@ msgstr "Mặt lõi: phía trong"
 msgid "Corner"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:806
+#: crates/ui-egui/src/browser.rs:807
 #: crates/ui-egui/src/curtain.rs:382
 #: crates/ui-egui/src/curtain.rs:569
 msgid "Corner Mullion"
@@ -6186,7 +6186,7 @@ msgstr ""
 msgid "Dummy Script"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:633
+#: crates/ui-egui/src/browser.rs:634
 #: crates/ui-egui/src/materials.rs:372
 #: crates/ui-egui/src/publisher.rs:617
 #: crates/ui-egui/src/titleblocks.rs:667
@@ -6211,11 +6211,11 @@ msgstr "Nhân bản khung nhìn (DP): một mặt bằng mới của tầng này
 msgid "Duplicate View: open a plan first"
 msgstr "Nhân bản khung nhìn: hãy mở một mặt bằng trước"
 
-#: crates/ui-egui/src/browser.rs:635
+#: crates/ui-egui/src/browser.rs:636
 msgid "Duplicate as Dependent"
 msgstr "Nhân bản dạng phụ thuộc"
 
-#: crates/ui-egui/src/browser.rs:634
+#: crates/ui-egui/src/browser.rs:635
 msgid "Duplicate with Detailing"
 msgstr "Nhân bản kèm chi tiết"
 
@@ -6693,7 +6693,7 @@ msgstr "Mặt đứng: {}"
 msgid "Elevations"
 msgstr "Mặt đứng"
 
-#: crates/ui-egui/src/browser.rs:669
+#: crates/ui-egui/src/browser.rs:670
 msgid "Elevations (Building Elevation)"
 msgstr "Mặt đứng (mặt đứng công trình)"
 
@@ -7092,7 +7092,7 @@ msgstr ""
 msgid "Falls"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:840
+#: crates/ui-egui/src/browser.rs:841
 #: crates/ui-egui/src/editor/nested.rs:386
 #: crates/ui-egui/src/parameters.rs:698
 #: crates/ui-egui/src/start.rs:338
@@ -7714,7 +7714,7 @@ msgstr ""
 msgid "Floor Plan: {}"
 msgstr "Mặt bằng tầng: {}"
 
-#: crates/ui-egui/src/browser.rs:648
+#: crates/ui-egui/src/browser.rs:649
 #: crates/ui-egui/src/editor/document.rs:1278
 #: crates/ui-egui/src/properties.rs:2011
 #: crates/ui-egui/src/properties.rs:2012
@@ -8058,7 +8058,7 @@ msgstr "Van cổng"
 msgid "Generic"
 msgstr "Chung"
 
-#: crates/ui-egui/src/browser.rs:806
+#: crates/ui-egui/src/browser.rs:807
 msgid "Generic Panel"
 msgstr ""
 
@@ -10024,7 +10024,7 @@ msgstr "Khung nhìn 3D liên kết: khung nhìn 3D bên cạnh mặt bằng này
 msgid "Linked File"
 msgstr "Tệp liên kết"
 
-#: crates/ui-egui/src/browser.rs:770
+#: crates/ui-egui/src/browser.rs:771
 msgid "Linked Models"
 msgstr "Mô hình liên kết"
 
@@ -12795,7 +12795,7 @@ msgstr ""
 msgid "Panel Schedule: {}"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:740
+#: crates/ui-egui/src/browser.rs:741
 msgid "Panel Schedules"
 msgstr ""
 
@@ -14151,7 +14151,7 @@ msgstr "Chính ({})"
 msgid "Print"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:548
+#: crates/ui-egui/src/browser.rs:549
 msgid "Print Set {}"
 msgstr ""
 
@@ -14702,7 +14702,7 @@ msgstr "Hình chữ nhật"
 msgid "Rectangle: four lines between two opposite corners"
 msgstr "Hình chữ nhật: bốn đường giữa hai góc đối diện"
 
-#: crates/ui-egui/src/browser.rs:806
+#: crates/ui-egui/src/browser.rs:807
 msgid "Rectangular Mullion"
 msgstr ""
 
@@ -14879,7 +14879,7 @@ msgstr "Cốt thép"
 msgid "Reinforcement Detail"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:749
+#: crates/ui-egui/src/browser.rs:750
 msgid "Reinforcement Details"
 msgstr ""
 
@@ -14899,7 +14899,7 @@ msgstr ""
 msgid "Relative"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:763
+#: crates/ui-egui/src/browser.rs:764
 #: crates/ui-egui/src/manage_links.rs:174
 msgid "Reload"
 msgstr "Nạp lại"
@@ -14908,7 +14908,7 @@ msgstr "Nạp lại"
 msgid "Reload 3D Model"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:770
+#: crates/ui-egui/src/browser.rs:771
 msgid "Reload All"
 msgstr "Nạp lại tất cả"
 
@@ -16146,7 +16146,7 @@ msgstr "Các trường trong bảng (theo thứ tự):"
 msgid "Schedules"
 msgstr "Bảng thống kê"
 
-#: crates/ui-egui/src/browser.rs:751
+#: crates/ui-egui/src/browser.rs:752
 msgid "Schedules/Quantities (all)"
 msgstr "Bảng thống kê/Khối lượng (tất cả)"
 
@@ -16266,7 +16266,7 @@ msgstr ""
 msgid "Sections"
 msgstr "Mặt cắt"
 
-#: crates/ui-egui/src/browser.rs:669
+#: crates/ui-egui/src/browser.rs:670
 msgid "Sections (Building Section)"
 msgstr "Mặt cắt (mặt cắt công trình)"
 
@@ -16345,7 +16345,7 @@ msgid "Select All"
 msgstr ""
 
 #: crates/core/src/commands.rs:3921
-#: crates/ui-egui/src/browser.rs:790
+#: crates/ui-egui/src/browser.rs:791
 #: crates/ui-egui/src/context.rs:26
 #: crates/ui-egui/src/context.rs:107
 msgid "Select All Instances"
@@ -16705,7 +16705,7 @@ msgstr ""
 msgid "Sheets"
 msgstr "Bản vẽ"
 
-#: crates/ui-egui/src/browser.rs:564
+#: crates/ui-egui/src/browser.rs:565
 msgid "Sheets (all)"
 msgstr "Bản vẽ (tất cả)"
 
@@ -16819,8 +16819,8 @@ msgstr ""
 msgid "Show another view under this one"
 msgstr ""
 
-#: crates/ui-egui/src/browser.rs:641
-#: crates/ui-egui/src/browser.rs:676
+#: crates/ui-egui/src/browser.rs:642
+#: crates/ui-egui/src/browser.rs:677
 msgid "Show as Underlay"
 msgstr ""
 
@@ -20482,7 +20482,7 @@ msgstr ""
 msgid "Views"
 msgstr "Khung nhìn"
 
-#: crates/ui-egui/src/browser.rs:714
+#: crates/ui-egui/src/browser.rs:715
 #: crates/ui-egui/src/editor/document.rs:1273
 msgid "Views (all)"
 msgstr "Khung nhìn (tất cả)"
@@ -22343,7 +22343,7 @@ msgstr ""
 msgid "{} (not found)"
 msgstr "{} (không tìm thấy)"
 
-#: crates/ui-egui/src/browser.rs:762
+#: crates/ui-egui/src/browser.rs:763
 msgid "{} (not loaded)"
 msgstr "{} (chưa nạp)"
 
