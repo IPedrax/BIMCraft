@@ -246,6 +246,25 @@ struct Scene<'a> {
     cloud: Option<(&'a Model, Id, &'a Look)>,
 }
 
+/// Where a view cuts what a snap finds in it: the view, whether it is a plan, the level it is of and the one above (a
+/// roof's), and its cut plane. Found once for a snap, and once for all the elements of a [`Far`].
+#[derive(Clone, Copy)]
+struct Cut {
+    view: Id,
+    plan: bool,
+    level: crate::ids::Guid,
+    above: Option<crate::ids::Guid>,
+    cut: f64,
+}
+
+impl Cut {
+    fn of(m: &Model, view: Id) -> Cut {
+        // A plan is cut where its view range says, which a plan view of its own may say otherwise than its level does.
+        let level = m.guid(m.plan_level(view).unwrap_or(view));
+        Cut { view, plan: m.plan_level(view).is_some(), level, above: m.level_above(level), cut: m.shown_range(view).cut }
+    }
+}
+
 impl<'a> Scene<'a> {
     fn segment(&mut self, a: P2, b: P2, of: Option<Id>) {
         self.points.extend([(a, Kind::Endpoint, of), (b, Kind::Endpoint, of), ((a + b) * 0.5, Kind::Midpoint, of)]);
@@ -290,14 +309,15 @@ impl<'a> Scene<'a> {
     /// each element's extent first, so a plan of thousands of walls costs a few microseconds a wall.
     fn of(m: &'a Model, level: Id, p: P2, window: f64, look: &'a Look, skip: Option<Id>, stair_corners: bool) -> Scene<'a> {
         let near = candidates(m, level, p, window, stair_corners);
+        let at = Cut::of(m, level);
         let s =
-            Scene::of_among(m, level, p, window, look, skip, stair_corners, near.iter().filter_map(|id| Some((id, m.elements.get(*id)?))));
+            Scene::of_among(m, &at, p, window, look, skip, stair_corners, near.iter().filter_map(|id| Some((id, m.elements.get(*id)?))));
         // Its twin, which tests hold it to: every element of the model, each asked the same. What lies farther than `window`
         // from `p` is never snapped to (every pick below is within its reach, and the reach within the window), and the lookup
         // leaves out an element all of whose points and lines do: within the window, the two are the same.
         #[cfg(test)]
         {
-            let every = Scene::of_among(m, level, p, window, look, skip, stair_corners, m.elements.iter());
+            let every = Scene::of_among(m, &at, p, window, look, skip, stair_corners, m.elements.iter());
             assert!(
                 s.within(p, window) == every.within(p, window),
                 "what a snap at {p:?} finds among the lookup's candidates isn't what it finds among every element"
@@ -347,7 +367,7 @@ impl<'a> Scene<'a> {
     #[allow(clippy::too_many_arguments)]
     fn of_among<'e>(
         m: &'a Model,
-        level: Id,
+        at: &Cut,
         p: P2,
         window: f64,
         look: &'a Look,
@@ -361,14 +381,9 @@ impl<'a> Scene<'a> {
             walls: Vec::new(),
             curves: Vec::new(),
             chords: Vec::new(),
-            cloud: Some((m, level, look)),
+            cloud: Some((m, at.view, look)),
         };
-        let view = level;
-        // A plan is cut where its view range says, which a plan view of its own may say otherwise than its level does.
-        let plan = m.plan_level(view).is_some();
-        let level = m.guid(m.plan_level(view).unwrap_or(view));
-        let above = m.level_above(level);
-        let cut = m.shown_range(view).cut;
+        let Cut { view, plan, level, above, cut } = *at;
         // Whether the box round `pts` lies within `window` of `p`.
         let near = |pts: &[P2]| {
             let (lo, hi) = pts.iter().fold((P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY)), |(lo, hi), q| {
@@ -675,27 +690,29 @@ thread_local! {
 
 impl Far {
     fn of(m: &Model, view: Id, stair_corners: bool) -> Far {
+        use rayon::prelude::*;
         let mut far = Far { settings: settings(m), ..Far::default() };
-        for id in untiled(m, view) {
-            far.put(m, view, stair_corners, id);
+        let at = Cut::of(m, view);
+        // Each element's box on its own, on every core.
+        let ids: Vec<Id> = untiled(m, view).into_iter().collect();
+        let lent: Vec<(Id, Option<Lent>)> = ids.par_iter().map(|id| (*id, lent(m, &at, stair_corners, *id))).collect();
+        for (id, lent) in lent {
+            if let Some(lent) = lent {
+                far.place(id, lent);
+            }
         }
         far
     }
 
     /// What element `id` lends, found and put in.
-    fn put(&mut self, m: &Model, view: Id, stair_corners: bool, id: Id) {
-        let Some(e) = m.elements.get(id) else { return };
-        let lent = if matches!(e, Element::CadImport(_) | Element::Image(_)) {
-            Lent::Everywhere
-        } else {
-            let every = Look::default();
-            let lends = Scene::of_among(m, view, P2(0.0, 0.0), f64::INFINITY, &every, None, stair_corners, std::iter::once((&id, e)));
-            match lends.extent() {
-                None => Lent::Nothing,
-                Some(b) if cells_of(b).is_none() => Lent::Everywhere,
-                Some(b) => Lent::Within(b),
-            }
-        };
+    fn put(&mut self, m: &Model, at: &Cut, stair_corners: bool, id: Id) {
+        if let Some(lent) = lent(m, at, stair_corners, id) {
+            self.place(id, lent);
+        }
+    }
+
+    /// Element `id`, which lends `lent`, put in.
+    fn place(&mut self, id: Id, lent: Lent) {
         match lent {
             Lent::Within(b) => {
                 if let Some([x0, y0, x1, y1]) = cells_of(b) {
@@ -759,10 +776,11 @@ impl Far {
             }
         }
         let mut out = self.clone();
+        let at = Cut::of(m, view);
         // Where they were and where they are.
         let mut fresh = Far::default();
         for id in ids {
-            fresh.put(m, view, stair_corners, *id);
+            fresh.put(m, &at, stair_corners, *id);
         }
         let boxes = ids.iter().flat_map(|id| [self.lent.get(id), fresh.lent.get(id)]).flatten();
         for lent in boxes.copied().collect::<Vec<_>>() {
@@ -782,7 +800,7 @@ impl Far {
         for id in again {
             out.remove(id);
             if untiled.contains(&id) {
-                out.put(m, view, stair_corners, id);
+                out.put(m, &at, stair_corners, id);
             }
         }
         out.settings = now;
@@ -822,6 +840,21 @@ impl Far {
 fn settings(m: &Model) -> BTreeSet<Id> {
     let lookup = m.lookup();
     lookup.levels().chain(lookup.rare("planview")).collect()
+}
+
+/// What element `id` lends a snap in the view `at` cuts, wherever the pointer is; none for an element that isn't there.
+fn lent(m: &Model, at: &Cut, stair_corners: bool, id: Id) -> Option<Lent> {
+    let e = m.elements.get(id)?;
+    if matches!(e, Element::CadImport(_) | Element::Image(_)) {
+        return Some(Lent::Everywhere);
+    }
+    let every = Look::default();
+    let lends = Scene::of_among(m, at, P2(0.0, 0.0), f64::INFINITY, &every, None, stair_corners, std::iter::once((&id, e)));
+    Some(match lends.extent() {
+        None => Lent::Nothing,
+        Some(b) if cells_of(b).is_none() => Lent::Everywhere,
+        Some(b) => Lent::Within(b),
+    })
 }
 
 /// The cells of [`Far`] box `b` meets; none where it isn't finite or meets too many.

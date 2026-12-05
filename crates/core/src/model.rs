@@ -6372,7 +6372,34 @@ impl Model {
     /// The next level up from `level`.
     pub fn level_above(&self, level: impl Key) -> Option<Guid> {
         let z = self.elevation(level);
-        self.levels().into_iter().find(|(_, l)| l.elevation > z + TOL).map(|(id, _)| self.guid(id))
+        // The lowest above, the first by id of those as high: what the first above in `levels` is, without sorting them all (a
+        // snap asks this at every move of the pointer, and a tower has a hundred levels).
+        let above = |(id, l): (Id, &Level)| (l.elevation > z + TOL).then_some((l.elevation, id));
+        let lowest = |a: &(f64, Id), b: &(f64, Id)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1));
+        let found = match self.derived.made(&self.elements) {
+            Some(look) => look
+                .levels()
+                .filter_map(|id| match self.elements.get(id) {
+                    Some(Element::Level(l)) => Some((id, l)),
+                    _ => None,
+                })
+                .filter_map(above)
+                .min_by(lowest),
+            None => self
+                .elements
+                .iter()
+                .filter_map(|(&id, e)| match e {
+                    Element::Level(l) => Some((id, l)),
+                    _ => None,
+                })
+                .filter_map(above)
+                .min_by(lowest),
+        };
+        let found = found.map(|(_, id)| self.guid(id));
+        // Its twin, which tests hold it to: the first above of the levels sorted.
+        #[cfg(test)]
+        assert_eq!(found, self.levels().into_iter().find(|(_, l)| l.elevation > z + TOL).map(|(id, _)| self.guid(id)));
+        found
     }
 
     pub fn thickness(&self, w: &Wall) -> f64 {
