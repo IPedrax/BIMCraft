@@ -523,11 +523,7 @@ impl BimApp {
                 {
                     ui.data_mut(|d| d.insert_temp(key, p));
                 }
-                let clicked = r.clicked() && !moved;
-                if released {
-                    ui.data_mut(|d| d.remove::<egui::Pos2>(key));
-                }
-                clicked
+                r.clicked() && !moved
             } else {
                 r.clicked()
             };
