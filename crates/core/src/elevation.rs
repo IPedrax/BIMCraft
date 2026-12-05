@@ -373,7 +373,7 @@ mod tests {
         let mut s = Session::new();
         run(&mut s, "link", json!({"path": path, "at": [1000, 2000]}));
         let _ = std::fs::remove_file(&path);
-        let seen = crate::link::seen(&s.model);
+        let seen = s.seen();
         let wall = seen.elements.iter().find_map(|(id, e)| matches!(e, Element::Wall(_)).then_some(*id)).unwrap();
         assert!(crate::link::is_linked(wall));
         let e = id(&run(&mut s, "elevation", json!({"on": wall, "at": [5000, 2050]})));

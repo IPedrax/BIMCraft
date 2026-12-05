@@ -10,6 +10,7 @@
 use bimcraft_i18n::{msg, ui_msg};
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -1137,16 +1138,21 @@ pub fn graphics_of(m: &Model, view: impl Key) -> Option<&Graphics> {
     graphics_of_element(m.elements.get(m.plan_source(view))?)
 }
 
-/// What a view's graphics come to for each element of the model.
-#[derive(Default, PartialEq)]
+/// What a view's graphics come to for each element of the model. Its maps are shared by its copies: a look is kept with the
+/// model ([`crate::derived::Derived::look`]) and brought up to date by what an edit changed.
+#[derive(Clone, Default, PartialEq)]
 pub struct Look {
-    hidden: BTreeSet<Id>,
+    hidden: Arc<BTreeSet<Id>>,
     /// The layers of each CAD drawing it hides, by the drawing's name.
     layers: BTreeMap<String, BTreeSet<String>>,
-    paint: BTreeMap<Id, Override>,
+    paint: Arc<BTreeMap<Id, Override>>,
     /// How element `id`'s lines in subcategory `key` are drawn where the view says so of that subcategory: its row's override
     /// over its category's, under the filters and the element's own.
-    sub_paint: BTreeMap<(Id, &'static str), Override>,
+    sub_paint: Arc<BTreeMap<(Id, &'static str), Override>>,
+    /// Whether what a link builds is drawn in halftone where nothing else is said of it ([`LINKED`]): each of a link's
+    /// elements but those in `plain`, which the view's graphics leave as they are (what it doesn't draw).
+    linked: bool,
+    plain: Arc<BTreeSet<Id>>,
     style: VisualStyle,
     /// The section box a 3D view is cut to, its min and max corners, while it's on.
     section: Option<([f64; 3], [f64; 3])>,
@@ -1219,10 +1225,68 @@ impl Fade {
     }
 }
 
+/// What the view says of an element a link builds where it says nothing else: halftone, a reference.
+static LINKED: std::sync::LazyLock<Override> = std::sync::LazyLock::new(|| Override { halftone: true, ..Override::default() });
+
+/// What [`Look::with`] reads of the model besides its elements, and what it was given: a look kept with the model is of these.
+#[derive(Clone)]
+pub(crate) struct LookOf {
+    own: Graphics,
+    phases: Vec<String>,
+    phase_filters: BTreeMap<String, crate::phasing::PhaseFilter>,
+    phase_overrides: BTreeMap<crate::phasing::Status, Override>,
+    option_sets: BTreeMap<String, crate::phasing::OptionSet>,
+    view_filters: BTreeMap<String, ViewFilter>,
+    view_templates: BTreeMap<String, ViewTemplate>,
+    halftone: u8,
+    families: crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
+    types: crate::shared::Identity<crate::model::Types>,
+}
+
+impl LookOf {
+    pub(crate) fn of(m: &Model, own: &Graphics) -> LookOf {
+        LookOf {
+            own: own.clone(),
+            phases: m.phases.clone(),
+            phase_filters: m.phase_filters.clone(),
+            phase_overrides: m.phase_overrides.clone(),
+            option_sets: m.option_sets.clone(),
+            view_filters: m.view_filters.clone(),
+            view_templates: m.view_templates.clone(),
+            halftone: m.halftone,
+            families: m.families.identity(),
+            types: m.types.identity(),
+        }
+    }
+
+    /// Whether a look made of these is `m`'s, through `own`.
+    pub(crate) fn is(&self, m: &Model, own: &Graphics) -> bool {
+        self.families.is_of(&m.families)
+            && self.types.is_of(&m.types)
+            && self.own == *own
+            && self.halftone == m.halftone
+            && self.phases == m.phases
+            && self.phase_filters == m.phase_filters
+            && self.phase_overrides == m.phase_overrides
+            && self.option_sets == m.option_sets
+            && self.view_filters == m.view_filters
+            && self.view_templates == m.view_templates
+    }
+}
+
 impl Look {
+    /// What the view says of element `id`: its own override, or for what a link builds, halftone.
+    fn over(&self, id: Id) -> Option<&Override> {
+        match self.paint.get(&id) {
+            Some(o) => Some(o),
+            None if self.linked && crate::link::is_linked(id) && !self.plain.contains(&id) && !self.hidden.contains(&id) => Some(&LINKED),
+            None => None,
+        }
+    }
+
     /// The resolved fill layers for the renderer, after category, filter and element precedence.
     pub(crate) fn pattern_style(&self, id: Id, cut: bool) -> Option<&Style> {
-        let o = self.paint.get(&id)?;
+        let o = self.over(id)?;
         let s = if cut { &o.cut } else { &o.projection };
         (s.foreground.is_some() || s.background.is_some()).then_some(s)
     }
@@ -1322,13 +1386,28 @@ impl Look {
     /// ponytail: worked out on every draw; cache it per model and view if a filter on a slow field
     /// (a room's area) makes redraws slow.
     pub fn with(m: &Model, own: &Graphics) -> Look {
-        let g = own.resolved(m);
+        let look = m.derived.look(m, own);
+        // Its twin, which tests hold it to: the look made of every element.
+        #[cfg(test)]
+        assert!(look == Look::made(m, own), "the look kept with the model isn't the one made of every element");
+        look
+    }
+
+    /// Whether [`Look::with`] of `m` through `own` looks at each element: not when the view has no graphics of its own and
+    /// nothing in the project is phased, in an option, a mass or a link's.
+    pub(crate) fn looks_at_each(m: &Model, own: &Graphics) -> bool {
+        let linked = m.elements.keys().next_back().is_some_and(|id| crate::link::is_linked(*id));
+        !(own.draws_as_is() && !linked && !crate::phasing::any(m) && m.rare("mass").is_empty())
+    }
+
+    /// What [`Look::with`] starts from: the view's own, before any element.
+    fn bare(m: &Model, own: &Graphics, g: &Graphics) -> Look {
         let forms = crate::family::visibility::FormView { detail: g.detail, ..Default::default() };
         let mut look = Look {
             style: g.style,
             layers: own.layers.clone(),
             forms,
-            parts_hidden: Some(parts_mask(Some(&g))),
+            parts_hidden: Some(parts_mask(Some(g))),
             fade: Fade::of(m),
             unframed: g.hides("framing"),
             unframed_floors: g.hides("floorframing"),
@@ -1336,89 +1415,66 @@ impl Look {
             ..Look::default()
         };
         look.parts = CURTAIN_PARTS.map(|c| g.categories.get(c).cloned().unwrap_or_default());
+        look
+    }
+
+    /// [`Look::with`] made of every element.
+    pub(crate) fn made(m: &Model, own: &Graphics) -> Look {
+        let g = own.resolved(m);
+        let mut look = Look::bare(m, own, &g);
         // Nothing to look for: no graphics of its own, and nothing in the project phased or in an option.
-        let linked = m.elements.keys().next_back().is_some_and(|id| crate::link::is_linked(*id));
-        if own.draws_as_is() && !linked && !crate::phasing::any(m) && m.rare("mass").is_empty() {
+        if !Look::looks_at_each(m, own) {
             return look;
         }
-        // The phase it shows, as where it stands in the project's order, and how its phase filter shows each status.
-        let at = g.phase.as_deref().and_then(|n| crate::phasing::index(m, n)).unwrap_or(m.phases.len().saturating_sub(1));
-        let filter = g.phase_filter.as_deref().and_then(|n| m.phase_filters.get(n));
-        // Each applied filter, and the elements it picks out.
-        let applied: Vec<(&Applied, BTreeSet<Id>)> =
-            g.filters.iter().filter_map(|a| Some((a, m.view_filters.get(&a.filter)?.matching(m)))).collect();
+        let each = Each::of(m, &g);
+        let (mut hidden, mut paint, mut sub_paint, mut plain) = (BTreeSet::new(), BTreeMap::new(), BTreeMap::new(), BTreeSet::new());
+        let mut into = Into { hidden: &mut hidden, paint: &mut paint, sub_paint: &mut sub_paint, plain: &mut plain };
         for (&id, e) in &m.elements {
-            let cat = category_of(m, e);
-            if !drawn(cat) {
-                continue;
-            }
-            // What isn't in its phase isn't there; what its phase filter doesn't display is hidden; what it
-            // overrides is drawn as the project's override says, under whatever else the view says.
-            let mut base = Override::default();
-            if let Some(status) = crate::phasing::status(m, e, at) {
-                match filter.map_or(crate::phasing::Presentation::ByCategory, |f| f.of(status)) {
-                    crate::phasing::Presentation::NotDisplayed => {
-                        look.hidden.insert(id);
-                        continue;
-                    }
-                    crate::phasing::Presentation::Overridden => base = m.phase_overrides.get(&status).cloned().unwrap_or_default(),
-                    crate::phasing::Presentation::ByCategory => {}
-                }
-            } else if e.params().is_some() {
-                look.hidden.insert(id);
-                continue;
-            }
-            // What a link builds is a reference: halftone, under whatever the view says.
-            if crate::link::is_linked(id) {
-                base.halftone = true;
-            }
-            // A mass is seen through in 3D unless the view says otherwise.
-            if matches!(e, Element::Mass(_)) && base.transparency == 0 {
-                base.transparency = MASS_TRANSPARENCY;
-            }
-            // In a design option the view doesn't show, it isn't shown either.
-            if !crate::phasing::option_shown(m, &g, e) {
-                look.hidden.insert(id);
-                continue;
-            }
-            // The category's, then each filter's from the last to the first, then the element's own.
-            // A component takes what `component` says of all of them, under what its own category does.
-            let all = if COMPONENTS.contains(&cat) {
-                g.categories.get(COMPONENT).map_or_else(|| base.clone(), |c| c.over(&base))
-            } else {
-                base.clone()
-            };
-            let own = m.elements.guid(id).and_then(|k| g.elements.get(&k));
-            // Each filter's from the last to the first, then the element's own, over `under`.
-            let layered = |under: Override| {
-                let mut over = under;
-                for (a, _) in applied.iter().rev().filter(|(_, picked)| picked.contains(&id)) {
-                    over = a.over.over(&over);
-                }
-                if let Some(own) = own {
-                    over = own.over(&over);
-                }
-                over
-            };
-            let category = g.categories.get(cat).map_or(all.clone(), |c| c.over(&all));
-            // A subcategory's row, over its category's: what its lines are drawn with where it says something.
-            for s in subcategories(cat) {
-                if let Some(row) = g.categories.get(s.key) {
-                    let o = layered(row.over(&category));
-                    if !o.is_empty() {
-                        look.sub_paint.insert((id, s.key), o);
-                    }
-                }
-            }
-            let over = layered(category);
-            // A subcategory's elements go with their category, hidden.
-            if over.hidden || sub(cat).is_some_and(|s| g.hides(s.parent)) {
-                look.hidden.insert(id);
-            } else if !over.is_empty() {
-                look.paint.insert(id, over);
+            each.put(m, &g, id, e, &mut into);
+        }
+        look.linked = m.elements.keys().next_back().is_some_and(|id| crate::link::is_linked(*id));
+        (look.hidden, look.paint, look.sub_paint, look.plain) = (hidden.into(), paint.into(), sub_paint.into(), plain.into());
+        look
+    }
+
+    /// `self`, a look through `own` of the elements `m`'s were copied from, brought up to `m`'s where `ids` changed; `looked`,
+    /// whether it looked at each element. None where it can't be: it looks at each element in one and not the other, or the
+    /// view applies filters, which may pick an element by what another says.
+    pub(crate) fn updated(&self, m: &Model, own: &Graphics, ids: &BTreeSet<Id>, looked: bool) -> Option<Look> {
+        if looked != Look::looks_at_each(m, own) {
+            return None;
+        }
+        if !looked {
+            return Some(self.clone());
+        }
+        let g = own.resolved(m);
+        if !g.filters.is_empty() {
+            return None;
+        }
+        let each = Each::of(m, &g);
+        let mut look = self.clone();
+        let (hidden, paint, sub_paint, plain) = (
+            Arc::make_mut(&mut look.hidden),
+            Arc::make_mut(&mut look.paint),
+            Arc::make_mut(&mut look.sub_paint),
+            Arc::make_mut(&mut look.plain),
+        );
+        for &id in ids {
+            hidden.remove(&id);
+            paint.remove(&id);
+            plain.remove(&id);
+        }
+        if !sub_paint.is_empty() {
+            sub_paint.retain(|(owner, _), _| !ids.contains(owner));
+        }
+        let mut into = Into { hidden, paint, sub_paint, plain };
+        for &id in ids {
+            if let Some(e) = m.elements.get(id) {
+                each.put(m, &g, id, e, &mut into);
             }
         }
-        look
+        look.linked = m.elements.keys().next_back().is_some_and(|id| crate::link::is_linked(*id));
+        Some(look)
     }
 
     /// How the view draws surfaces in 3D.
@@ -1432,6 +1488,11 @@ impl Look {
     }
 
     /// Whether the view draws element `id`.
+    /// Whether element `id` is drawn in halftone.
+    pub fn halftone(&self, id: Id) -> bool {
+        self.over(id).is_some_and(|o| o.halftone)
+    }
+
     pub fn shows(&self, id: Id) -> bool {
         !self.hidden.contains(&id)
     }
@@ -1444,7 +1505,7 @@ impl Look {
     /// The colour of element `id`'s fill where the view cuts it, which is `default` unless it says
     /// otherwise: what the drawing code fills the union of cut walls with.
     pub fn cut_fill(&self, id: Id, default: Rgb) -> Rgb {
-        let Some(o) = self.paint.get(&id) else { return default };
+        let Some(o) = self.over(id) else { return default };
         let base = if self.pattern_style(id, true).is_some() { crate::render::PAPER } else { default };
         let c = o.cut.fill.map_or(base, |[r, g, b]| Rgb(r, g, b));
         if o.halftone { self.fade.apply(c) } else { c }
@@ -1452,27 +1513,27 @@ impl Look {
 
     /// The colour a 3D view shades element `id` in, `base` unless it says otherwise.
     pub fn surface(&self, id: Id, base: Rgb) -> Rgb {
-        let Some(o) = self.paint.get(&id) else { return base };
+        let Some(o) = self.over(id) else { return base };
         let c = o.projection.fill.map_or(base, |[r, g, b]| Rgb(r, g, b));
         if o.halftone { self.fade.apply(c) } else { c }
     }
 
     /// Whether the view fills element `id`'s surfaces with a colour of its own (its projection's fill), whatever theirs are.
     pub fn filled(&self, id: Id) -> bool {
-        self.paint.get(&id).is_some_and(|o| o.projection.fill.is_some())
+        self.over(id).is_some_and(|o| o.projection.fill.is_some())
     }
 
     /// The colour of the edges of element `id`'s surfaces in a 3D view, and of what a section sees
     /// beyond its line: `base` unless a projection's line colour says otherwise, lighter in halftone.
     pub fn edge(&self, id: Id, base: Rgb) -> Rgb {
-        let Some(o) = self.paint.get(&id) else { return base };
+        let Some(o) = self.over(id) else { return base };
         let c = o.projection.color.map_or(base, |[r, g, b]| Rgb(r, g, b));
         if o.halftone { self.fade.apply(c) } else { c }
     }
 
     /// How much of element `id`'s surface a 3D view sees through, percent.
     pub fn transparency(&self, id: Id) -> u8 {
-        self.paint.get(&id).map_or(0, |o| o.transparency)
+        self.over(id).map_or(0, |o| o.transparency)
     }
 
     /// How far its halftone lies toward the paper.
@@ -1484,6 +1545,7 @@ impl Look {
     pub fn is_plain(&self) -> bool {
         self.hidden.is_empty()
             && self.paint.is_empty()
+            && !self.linked
             && self.parts_hidden.unwrap_or_else(|| parts_mask(None)) == 0
             && self.parts.iter().all(Override::is_empty)
     }
@@ -1501,7 +1563,7 @@ impl Look {
     /// `base`, or the colour `pick` finds in what the view says of a part (`kind`) or else of its element, lighter if either is
     /// in halftone. A part's row goes over its wall's.
     fn coloured(&self, kind: Option<crate::curtain::PartKind>, id: Id, base: Rgb, pick: impl Fn(&Override) -> Option<[u8; 3]>) -> Rgb {
-        let (part, own) = (kind.map(|k| self.part(k)), self.paint.get(&id));
+        let (part, own) = (kind.map(|k| self.part(k)), self.over(id));
         let c = part.and_then(&pick).or_else(|| own.and_then(&pick)).map_or(base, |[r, g, b]| Rgb(r, g, b));
         if part.is_some_and(|o| o.halftone) || own.is_some_and(|o| o.halftone) { self.fade.apply(c) } else { c }
     }
@@ -1524,7 +1586,7 @@ impl Look {
     /// `d` with its primitives drawn as the view says: the colours, weights and dashes of each
     /// element's lines in projection and cut, its fills, lighter in halftone.
     pub fn dress(&self, d: &mut Drawing) {
-        if self.paint.is_empty() && self.sub_paint.is_empty() {
+        if self.paint.is_empty() && self.sub_paint.is_empty() && !self.linked {
             return;
         }
         let paper = d.paper();
@@ -1532,7 +1594,7 @@ impl Look {
         for (i, (((prim, owner), part), pen)) in d.prims.iter_mut().zip(&d.owners).zip(&d.parts).zip(d.pens.iter_mut()).enumerate() {
             let sub = subs.get(i).copied().flatten();
             let of_sub = owner.zip(sub).and_then(|k| self.sub_paint.get(&k));
-            let Some(over) = of_sub.or_else(|| owner.and_then(|id| self.paint.get(&id))) else { continue };
+            let Some(over) = of_sub.or_else(|| owner.and_then(|id| self.over(id))) else { continue };
             let style = if *part == Part::Cut { &over.cut } else { &over.projection };
             for prim in prim.paint_mut() {
                 match prim {
@@ -1576,6 +1638,115 @@ impl Look {
                     Prim::Image { .. } | Prim::Text { .. } => {}
                 }
             }
+        }
+    }
+}
+
+/// What a look writes of each element into.
+struct Into<'a> {
+    hidden: &'a mut BTreeSet<Id>,
+    paint: &'a mut BTreeMap<Id, Override>,
+    sub_paint: &'a mut BTreeMap<(Id, &'static str), Override>,
+    plain: &'a mut BTreeSet<Id>,
+}
+
+/// What a look of a model through resolved graphics `g` asks of every element alike: the phase it shows, its phase filter,
+/// and each applied filter with the elements it picks out.
+struct Each<'a> {
+    at: usize,
+    filter: Option<&'a crate::phasing::PhaseFilter>,
+    applied: Vec<(&'a Applied, BTreeSet<Id>)>,
+}
+
+impl<'a> Each<'a> {
+    fn of(m: &'a Model, g: &'a Graphics) -> Each<'a> {
+        // The phase it shows, as where it stands in the project's order, and how its phase filter shows each status.
+        let at = g.phase.as_deref().and_then(|n| crate::phasing::index(m, n)).unwrap_or(m.phases.len().saturating_sub(1));
+        let filter = g.phase_filter.as_deref().and_then(|n| m.phase_filters.get(n));
+        // Each applied filter, and the elements it picks out.
+        let applied: Vec<(&Applied, BTreeSet<Id>)> =
+            g.filters.iter().filter_map(|a| Some((a, m.view_filters.get(&a.filter)?.matching(m)))).collect();
+        Each { at, filter, applied }
+    }
+
+    /// What graphics `g` say of element `id`, `e`, written into `look`.
+    fn put(&self, m: &Model, g: &Graphics, id: Id, e: &Element, look: &mut Into) {
+        let linked = crate::link::is_linked(id);
+        let cat = category_of(m, e);
+        if !drawn(cat) {
+            if linked {
+                look.plain.insert(id);
+            }
+            return;
+        }
+        // What isn't in its phase isn't there; what its phase filter doesn't display is hidden; what it
+        // overrides is drawn as the project's override says, under whatever else the view says.
+        let mut base = Override::default();
+        if let Some(status) = crate::phasing::status(m, e, self.at) {
+            match self.filter.map_or(crate::phasing::Presentation::ByCategory, |f| f.of(status)) {
+                crate::phasing::Presentation::NotDisplayed => {
+                    look.hidden.insert(id);
+                    return;
+                }
+                crate::phasing::Presentation::Overridden => base = m.phase_overrides.get(&status).cloned().unwrap_or_default(),
+                crate::phasing::Presentation::ByCategory => {}
+            }
+        } else if e.params().is_some() {
+            look.hidden.insert(id);
+            return;
+        }
+        // What a link builds is a reference: halftone, under whatever the view says.
+        if linked {
+            base.halftone = true;
+        }
+        // A mass is seen through in 3D unless the view says otherwise.
+        if matches!(e, Element::Mass(_)) && base.transparency == 0 {
+            base.transparency = MASS_TRANSPARENCY;
+        }
+        // In a design option the view doesn't show, it isn't shown either.
+        if !crate::phasing::option_shown(m, g, e) {
+            look.hidden.insert(id);
+            return;
+        }
+        // The category's, then each filter's from the last to the first, then the element's own.
+        // A component takes what `component` says of all of them, under what its own category does.
+        let all = if COMPONENTS.contains(&cat) {
+            g.categories.get(COMPONENT).map_or_else(|| base.clone(), |c| c.over(&base))
+        } else {
+            base.clone()
+        };
+        let own = m.elements.guid(id).and_then(|k| g.elements.get(&k));
+        // Each filter's from the last to the first, then the element's own, over `under`.
+        let layered = |under: Override| {
+            let mut over = under;
+            for (a, _) in self.applied.iter().rev().filter(|(_, picked)| picked.contains(&id)) {
+                over = a.over.over(&over);
+            }
+            if let Some(own) = own {
+                over = own.over(&over);
+            }
+            over
+        };
+        let category = g.categories.get(cat).map_or(all.clone(), |c| c.over(&all));
+        // A subcategory's row, over its category's: what its lines are drawn with where it says something.
+        for s in subcategories(cat) {
+            if let Some(row) = g.categories.get(s.key) {
+                let o = layered(row.over(&category));
+                if !o.is_empty() {
+                    look.sub_paint.insert((id, s.key), o);
+                }
+            }
+        }
+        let over = layered(category);
+        // A subcategory's elements go with their category, hidden.
+        if over.hidden || sub(cat).is_some_and(|s| g.hides(s.parent)) {
+            look.hidden.insert(id);
+        } else if linked && over == *LINKED {
+            // What the look says of a link's element where nothing else says otherwise: kept as a rule, not for each.
+        } else if !over.is_empty() {
+            look.paint.insert(id, over);
+        } else if linked {
+            look.plain.insert(id);
         }
     }
 }

@@ -1030,8 +1030,6 @@ pub struct BimApp {
     shadow: Option<footer::Shadow>,
     /// Linked 3D View, while it's on: where the 3D view was before it floated beside the plan.
     linked_3d: Option<section_box::Was>,
-    /// The project, and what the views draw of it with its links built in: see [`BimApp::view_model`].
-    seen: Option<(Arc<Model>, Arc<Model>)>,
     /// Link Model was asked for: its file dialog opens on the next frame, so a shortcut typed alone never waits on one.
     link_dialog: bool,
     /// Insert > Point Cloud was pressed: its file dialog opens this frame.
@@ -2080,7 +2078,6 @@ impl BimApp {
             temporary: HashMap::new(),
             shadow: None,
             linked_3d: None,
-            seen: None,
             link_dialog: false,
             cloud_dialog: false,
             cloud_box: None,
@@ -4240,8 +4237,8 @@ impl BimApp {
             && self.orbit.waiting.is_none()
             && !self.orbit.busy()
             && !self.opening_busy()
-            // The 3D view's picture is of the model as it is now: its scene made, on the card and drawn.
-            && (self.sheet != Sheet::View3D || self.orbit.shows(&self.session.model))
+            // The 3D view's picture is of the model as it is now, with what its links build: its scene made, on the card and drawn.
+            && (self.sheet != Sheet::View3D || self.orbit.shows(&self.session.model) || self.orbit.shows(&self.session.seen()))
     }
 
     /// The first plan in a tab, as the Project Browser opens it.
@@ -4249,6 +4246,18 @@ impl BimApp {
         if let Some((id, _)) = self.session.model.levels().first() {
             self.open_sheet(Sheet::Plan(*id));
         }
+    }
+
+    /// The plan of the level named `name` in a tab: whether there is one.
+    pub(crate) fn open_level_plan(&mut self, name: &str) -> bool {
+        let found = self.session.model.levels().into_iter().find(|(_, l)| l.name == name).map(|(id, _)| id);
+        found.inspect(|id| self.open_sheet(Sheet::Plan(*id))).is_some()
+    }
+
+    /// The first section (or elevation) in id order in a tab: whether there is one.
+    pub(crate) fn open_first_section(&mut self, elevation: bool) -> bool {
+        let found = self.session.model.rare(if elevation { "elevation" } else { "section" }).first().copied();
+        found.inspect(|id| self.open_sheet(Sheet::Section(*id))).is_some()
     }
 
     /// Open a 3D view in the 3D tab: the default `{3D}` (none), or a camera view by id. Its camera stands the view where

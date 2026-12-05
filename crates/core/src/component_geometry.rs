@@ -149,7 +149,7 @@ fn local_envelope(m: &Model, c: &Component) -> Option<[[f64; 3]; 2]> {
 
 pub(crate) struct Components<'a> {
     model: &'a Model,
-    local: BTreeMap<Key, Vec<Piece>>,
+    local: BTreeMap<Key, std::sync::Arc<Vec<Piece>>>,
     /// The heights of the model's components with no values of their own, over their base, by family, type and mirroring:
     /// most of a project's, found without a key made for each.
     plain: std::collections::HashMap<(&'a str, &'a str, bool), (f64, f64)>,
@@ -207,8 +207,12 @@ impl<'a> Components<'a> {
         self.model.shape_key(c)
     }
 
+    /// Its pieces in its own axes: kept with the model's copies ([`crate::derived::Derived::shape`]), made once.
     fn local(&mut self, c: &Component) -> &[Piece] {
-        self.local.entry(self.key(c)).or_insert_with(|| self.model.component_local_pieces(c))
+        let model = self.model;
+        self.local
+            .entry(self.key(c))
+            .or_insert_with_key(|key| model.derived.shape(&model.families, key, || model.component_local_pieces(c)))
     }
 
     /// The points of its pieces' triangles, where it is placed, that may be the farthest any way: across (along any line
