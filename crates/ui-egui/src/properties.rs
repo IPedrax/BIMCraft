@@ -506,6 +506,7 @@ fn rows(category: &str) -> &'static [Row] {
         ],
         "section" | "elevation" => &[
             ("Identity Data", "name", "View Name", Text),
+            ("Identity Data", "number", "Number", Text),
             (msg!("Extents"), "crop", "Crop View", Crop),
             ("Extents", "depth", msg!("Far Clip Offset"), Limit(msg!("No Clip"))),
             ("Other", "start", "Start", Point),

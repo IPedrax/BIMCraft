@@ -132,6 +132,9 @@ pub(crate) fn text_rows(tb: &mut Table, h: &mut Heading, kind: HeadingKind) {
         response.labelled_by(l)
     });
     tb.shown("", kind.sources());
+    if matches!(kind, HeadingKind::Section | HeadingKind::Elevation) {
+        tb.shown("", t("{number} is the view's Number in Properties, or Numbering: Automatic."));
+    }
 }
 
 /// A level's, spot's or elevation's one heading: its family (enabled or greyed) and its text.

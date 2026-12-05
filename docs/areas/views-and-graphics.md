@@ -1280,8 +1280,8 @@ lines, fills and dots turn with the instance. Off, the labels turn with them. An
 the side it looks from; the text follows the family's choice.
 
 `numbering` chooses `manual` or `auto`, `arabic` or `cyrillic_upper`, a next value, prefix, suffix, separator and the letters
-an elevation skips. A new view of an automatic type takes the next free number; existing numbers are kept, and a number is
-unique among sections and among elevations. `section` and `elevation` take `type` and `number`; `elements` and `modify` give
+an elevation skips. A new view of an automatic type takes the next free number; a manual one takes the **Number** in Properties.
+Existing numbers are kept, and a number is unique among sections and among elevations. `section` and `elevation` take `type` and `number`; `elements` and `modify` give
 and take both, with the finished `heading_text`.
 
 Edits are in Section/Elevation Type Properties (`sectiontypes.rs`), opened by Edit Type. The marker, heading label and text
