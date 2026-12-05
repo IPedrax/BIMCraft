@@ -391,7 +391,7 @@ tower unless said:
 | The first snap on a storey | 380 ms | 16 ms |
 | Opening a section or an elevation (its frame) | 568 ms | 16.7 ms |
 | Hover / orbit over four linked IFC models | 117 / 233 ms | 16.7 / 16.7 ms |
-| The plan drawn after an edit, at the fit / zoomed in 16× / 128× | 133 ms | 100 / 40 / 36 ms |
+| The plan drawn after an edit, at the fit / zoomed in 16× / 128× | 133 ms | 96 / 40 / 36 ms |
 
 What changed, each held in tests to the full computation it replaced:
 
