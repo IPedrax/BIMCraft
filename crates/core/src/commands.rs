@@ -5578,12 +5578,11 @@ fn ids_of(s: &mut Session, p: &Value) -> R {
 fn insert_from(s: &mut Session, p: &Value) -> R {
     let c = "insert";
     let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required"))?;
-    // Read as `open` reads it, in a session of its own.
-    let mut other = Session::new();
-    open_file(&mut other, &json!({"path": path})).map_err(|e| bad(c, e.trim_start_matches("open: ")))?;
+    // Read as `open` reads it, in a session of its own, or already read on another thread.
+    let other = read_for(s, PathBuf::from(&path)).map_err(|e| bad(c, e))?;
     let ids: Vec<Id> = match p.get("ids") {
         v if absent(v) => Vec::new(),
-        Some(_) => ids_param(c, &other.model, p)?,
+        Some(_) => ids_param(c, &other, p)?,
         None => Vec::new(),
     };
     let same: BTreeSet<String> = match p.get("same_parameters") {
@@ -5591,16 +5590,34 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
         Some(v) => serde_json::from_value(v.clone()).map_err(|_| bad(c, "`same_parameters` is a list of parameters' names"))?,
         None => BTreeSet::new(),
     };
-    let made = crate::insert::insert_with(s.model_mut(), &other.model, &ids, &same).map_err(|e| bad(c, e))?;
+    let made = crate::insert::insert_with(s.model_mut(), &other, &ids, &same).map_err(|e| bad(c, e))?;
     let there: BTreeMap<String, Id> = made.ids.iter().map(|(a, b)| (a.to_string(), *b)).collect();
     Ok(json!({"ids": there, "copies": made.copies, "library": made.library, "left_out": made.left_out, "parameters": made.parameters}))
 }
 
 /// The project a link's `path` names, read as `open` reads it: its own links are not followed.
-fn read_link(s: &Session, path: &str) -> Result<Arc<Model>, String> {
+fn read_link(s: &mut Session, path: &str) -> Result<Arc<Model>, String> {
     let full = beside(s, path);
+    read_for(s, full)
+}
+
+/// The project at `full`: the session's [`ready`](Session::ready) one, if it was read from there, else read now.
+fn read_for(s: &mut Session, full: PathBuf) -> Result<Arc<Model>, String> {
+    if s.ready.as_ref().is_some_and(|(at, _)| *at == full)
+        && let Some((_, m)) = s.ready.take()
+    {
+        return Ok(m);
+    }
+    read_project(&full, None)
+}
+
+/// The project at `path` as a link or `insert` reads it: as `open` does, its own links not followed. `progress` says how far
+/// the read has got and stops it on Cancel. A front end reads a big file so on a thread of its own and hands it to the command
+/// in [`Session::ready`].
+pub fn read_project(path: &Path, progress: Option<Arc<crate::progress::Progress>>) -> Result<Arc<Model>, String> {
     let mut other = Session::new();
-    open_file(&mut other, &json!({"path": full})).map_err(|e| e.trim_start_matches("open: ").to_string())?;
+    other.progress = progress;
+    open_file(&mut other, &json!({"path": path})).map_err(|e| e.trim_start_matches("open: ").to_string())?;
     Ok(other.model)
 }
 

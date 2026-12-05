@@ -1,6 +1,8 @@
 # IFC import: bodies, colours, classes
 
-What `import::ifc` reads of an element's body and look, beside what [families](families.md) says of the generic components
+An IFC file becomes a project by File > Open, is shown in one by Insert > Link Model, or has its elements brought into the
+project open by Insert > Import IFC (`insert`, as Insert from File: on the project's levels where they have the same name, the
+file's project information left behind where the project has its own). What `import::ifc` reads of an element's body and look, beside what [families](families.md) says of the generic components
 it makes and [looking at the result](looking-at-results.md) of checking an import. Each element is measured from its body, so
 how a file builds a body is what decides whether it comes in.
 
@@ -247,5 +249,6 @@ rules that got it there:
   memory, not the cores, holds back.
 - **The parsed file is let go on a thread of its own** (`from_step`): six million entities took a second to free.
 
-The window opens an IFC file of 1 MB or more on a thread of its own (`opening::IFC_IN_BACKGROUND`), and the box says what is
+The window opens, links (Link Model) or imports (Insert > Import IFC) an IFC file of 1 MB or more on a thread of its own
+(`opening::IFC_IN_BACKGROUND`, `opening::Then`), and the box says what is
 being read (`Reading the IFC file`, `Reading walls`, `Joining walls`, … `Checking the model`) with a bar where it is counted.

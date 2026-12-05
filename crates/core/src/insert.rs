@@ -52,6 +52,10 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
     if let Some(missing) = asked.iter().find(|id| !from.elements.contains_key(**id)) {
         return Err(format!("the other project has no element {missing}"));
     }
+    // A project has one project's information: the other's stays behind where this one has its own.
+    let has_info = to.project_info().is_some();
+    let asked: Vec<Id> =
+        asked.into_iter().filter(|id| !(has_info && matches!(from.elements.get(*id), Some(Element::ProjectInfo(_))))).collect();
     // A level this project has by name stands in for the other's, when the other's isn't asked for.
     let levels_here: HashMap<&str, Guid> = to.levels().into_iter().map(|(id, l)| (l.name.as_str(), to.guid(id))).collect();
     let mut instead: HashMap<Guid, Guid> = HashMap::new();
@@ -665,6 +669,34 @@ mod tests {
 
     fn guids(s: &Session) -> Vec<Guid> {
         s.model.elements.with_guids().map(|(_, g, _)| g).collect()
+    }
+
+    /// Insert > Import IFC: an IFC's elements come into the project as its own, as from a project of ours. The file's project
+    /// information (its IfcProject) stays behind: the project has its own, and only one.
+    #[test]
+    fn an_ifc_comes_in_with_its_elements_and_the_projects_information_stays_its_own() {
+        let mut a = Session::new();
+        run(&mut a, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));
+        run(&mut a, "project_info", json!({"name": "Tower", "client": "Owner"}));
+        let path = std::env::temp_dir().join(format!("bimcraft-insert-ifc-{}.ifc", std::process::id()));
+        std::fs::write(&path, crate::ifc::export(&a.model)).unwrap();
+        let mut s = Session::new();
+        run(&mut s, "project_info", json!({"client": "Here"}));
+        let r = run(&mut s, "insert", json!({"path": path.to_string_lossy()}));
+        let _ = std::fs::remove_file(&path);
+        let walls = s.model.elements.values().filter(|e| matches!(e, Element::Wall(_))).count();
+        assert_eq!(walls, 4, "{r}");
+        assert_eq!(s.model.project_info().map(|(_, i)| i.client.as_str()), Some("Here"));
+        assert_eq!(s.model.elements.values().filter(|e| matches!(e, Element::ProjectInfo(_))).count(), 1);
+        assert_eq!(s.model.check(), Ok(()));
+        // Into a project with none, the file's comes too: it had nothing else to say.
+        let path = std::env::temp_dir().join(format!("bimcraft-insert-ifc2-{}.ifc", std::process::id()));
+        std::fs::write(&path, crate::ifc::export(&a.model)).unwrap();
+        let mut s = Session::new();
+        run(&mut s, "insert", json!({"path": path.to_string_lossy()}));
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(s.model.project_info().map(|(_, i)| i.client.as_str()), Some("Owner"));
+        assert_eq!(s.model.check(), Ok(()));
     }
 
     #[test]
