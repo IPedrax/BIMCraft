@@ -844,6 +844,13 @@ Browser) opens Spot Elevation Type Properties or Level Type Properties (`levelty
 and places, its marker (`symbol`, `symbol_size`, a triangle, none or a rectangle) and its lettering, and a level's `show_name`; a preview under them reads zero,
 `+3.6` and `-0.45` as the type will, with the project's signs. The signs themselves stay in Manage > Project Units.
 
+A section and an elevation draw their head in a type too, chosen in the Type Selector: Edit Type in Properties (or the
+Project Browser) opens Section Type Properties or Elevation Type Properties (`sectiontypes.rs`). The dialogs set the marks at
+a section's ends (`flag`, `tick`, `none`) or an elevation's mark (`circle_flag`, `arrow`, `none`), the heading's label and
+text offset, its numbering (`manual`/`auto`, Arabic or Cyrillic upper, prefix, suffix, separator and skipped letters) and its
+lettering; a preview shows the head. `section` and `elevation` take the type and number, and `elements`/`modify` give and take
+both with the finished `heading_text`.
+
 ## Background grids
 
 Each plan, section and elevation keeps its canvas grid in its `Graphics::background_grid`, saved with the project, copied
