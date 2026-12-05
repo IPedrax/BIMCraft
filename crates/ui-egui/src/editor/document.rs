@@ -661,6 +661,14 @@ impl BimApp {
                         if big_button(ui, Icon::PointElement, msg!("Dot"), false, tip).clicked() {
                             ed.add_symbol(Part::Dot);
                         }
+                        // Sketched as closed loops on Ref. Level in a plan; its pattern and colour are its Properties'.
+                        let tip = msg!("Filled Region: an area the family's plans fill, under their lines, sketched as closed loops");
+                        let on = ed.sketch.as_ref().is_some_and(|s| s.region.is_some());
+                        if big_button(ui, Icon::FilledRegion, msg!("Filled Region"), on, tip).clicked()
+                            && let Err(e) = ed.region_sketch(None)
+                        {
+                            self.status = Status { text: e, error: true };
+                        }
                     });
                 }
             }
@@ -900,6 +908,17 @@ impl BimApp {
                     if let Some(i) = ed.selected_nested() {
                         visibility_panel(ui, ed, super::visibility::Target::Nested(i));
                     }
+                    // A region symbol's loops sketched again.
+                    if let Some(i) = ed.selected_symbol().filter(|i| ed.symbols.get(*i).is_some_and(|y| y.part == super::Part::Region)) {
+                        let mut edit = false;
+                        ribbon::panel(ui, msg!("Mode"), |ui| {
+                            let tip = "Edit Boundary: sketch its outline and holes again";
+                            edit = big_button(ui, Icon::Line, "Edit Boundary", false, tip).clicked();
+                        });
+                        if edit && let Err(e) = ed.region_sketch(Some(i)) {
+                            self.status = Status { text: e, error: true };
+                        }
+                    }
                     if !lines.is_empty() {
                         self.form_panel(ui, ed, &lines);
                     }
@@ -1133,7 +1152,9 @@ impl BimApp {
         if let Some(i) = ed.selected_symbol() {
             selector(ui, Icon::Line, &ed.symbol_name(i));
             ui.add_space(6.0);
-            super::symbol_properties(&mut ed, ui, i);
+            let patterns: Vec<String> =
+                self.session.model.fill_patterns.iter().filter(|(_, p)| !p.is_solid()).map(|(name, _)| name.clone()).collect();
+            super::symbol_properties(&mut ed, ui, i, &patterns);
             self.put_family(ed);
             return;
         }

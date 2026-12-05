@@ -530,6 +530,9 @@ impl FamilyEditor {
                     if let Some(c) = y.dot.as_mut() {
                         ok &= by(&mut c.centre);
                     }
+                    if let Some(r) = y.region.as_mut() {
+                        ok &= r.loops.iter_mut().flatten().all(by);
+                    }
                     if !ok {
                         let was = Origin::back(&names.origin.symbols, i);
                         return Err(refused(tf("symbol {}", &[&(was + 1).to_string()])));
