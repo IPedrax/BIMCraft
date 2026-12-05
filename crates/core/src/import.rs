@@ -10,6 +10,7 @@
 //! Phases and design options come back from the property sets BIMCraft writes them in, `ifc::PHASING`.
 
 use bimcraft_i18n::{msg, ui_msg};
+use rayon::prelude::*;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -647,11 +648,101 @@ struct Reader<'a> {
     /// that did so, once read.
     why: Cell<Option<&'static str>>,
     unread: RefCell<HashMap<u64, &'static str>>,
+    /// The products a loop is about to read the bodies of, in its order, and each one's place in it ([`Reader::ahead`]); and
+    /// the bodies read of the next [`AHEAD`] of them at once, on every core, by product (its entity's address in the file).
+    ahead: RefCell<(Vec<u64>, HashMap<usize, usize>)>,
+    bodies: RefCell<HashMap<usize, Ahead>>,
+}
+
+/// What is read of a product ahead of the loop that wants it: its body items, its frame and its axis, as the reader reads them.
+struct Ahead {
+    items: Vec<(u64, Vec<Vec<P3>>)>,
+    frame: Frame,
+    axis: Option<Vec<P3>>,
+}
+
+/// What one thread reads of a batch: each product's [`Ahead`] by its address, and what it couldn't read of each item.
+type Batch = (Vec<(usize, Ahead)>, HashMap<u64, &'static str>);
+
+/// How many products' bodies are read at once on every core: enough to keep the cores busy, few enough that their faces don't
+/// hold much memory at a time.
+const AHEAD: usize = 2048;
+
+#[cfg(test)]
+thread_local! {
+    /// The tests' switch: every body read one by one, as before anything was read ahead.
+    static ONE_BY_ONE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// A product by its entity's address: the file is never changed while it is read, so each entity stays where it is.
+fn address(e: &Entity) -> usize {
+    std::ptr::from_ref(e) as usize
 }
 
 impl<'a> Reader<'a> {
     fn new(f: &'a File, mm: f64, rad: f64, shift: P2) -> Reader<'a> {
-        Reader { f, mm, rad, shift, site: WORLD, base: WORLD, why: Cell::new(None), unread: RefCell::new(HashMap::new()) }
+        Reader {
+            f,
+            mm,
+            rad,
+            shift,
+            site: WORLD,
+            base: WORLD,
+            why: Cell::new(None),
+            unread: RefCell::new(HashMap::new()),
+            ahead: RefCell::default(),
+            bodies: RefCell::default(),
+        }
+    }
+
+    /// Says the bodies of `products` are read next, in that order: the first that isn't read yet has it and the products
+    /// after it read on every core ([`AHEAD`] at a time), each on a reader of its own, what each found it couldn't read noted
+    /// here as reading them here would have. Whatever is read, and in whatever order, it is what reading them one by one
+    /// gives, so a loop goes on as it was written.
+    fn ahead(&self, products: &[u64]) {
+        #[cfg(test)]
+        if ONE_BY_ONE.with(Cell::get) {
+            return;
+        }
+        let at = products.iter().enumerate().filter_map(|(i, id)| self.get(*id).map(|x| (address(x), i))).collect();
+        *self.ahead.borrow_mut() = (products.to_vec(), at);
+        self.bodies.borrow_mut().clear();
+    }
+
+    /// What `take` takes of a product read ahead, reading the next batch where it is one of them not read yet; none for a
+    /// product no loop said was next.
+    fn read_ahead<T>(&self, product: &Entity, take: impl Fn(&Ahead) -> T) -> Option<T> {
+        let key = address(product);
+        if let Some(read) = self.bodies.borrow().get(&key) {
+            return Some(take(read));
+        }
+        let batch: Vec<u64> = {
+            let ahead = self.ahead.borrow();
+            let from = *ahead.1.get(&key)?;
+            ahead.0.iter().skip(from).take(AHEAD).copied().collect()
+        };
+        // Each thread a reader of the same file, placed the same, with nothing read yet.
+        let (f, mm, rad, shift, site) = (self.f, self.mm, self.rad, self.shift, self.site);
+        let read: Vec<Batch> = batch
+            .par_chunks(64)
+            .map(|chunk| {
+                let r = Reader::new(f, mm, rad, shift).within(site);
+                let items = chunk
+                    .iter()
+                    .filter_map(|id| r.get(*id))
+                    .map(|x| (address(x), Ahead { items: r.body_items(x), frame: r.frame(x), axis: r.axis(x) }))
+                    .collect();
+                (items, r.unread.into_inner())
+            })
+            .collect();
+        let mut bodies = self.bodies.borrow_mut();
+        bodies.clear();
+        let mut unread = self.unread.borrow_mut();
+        for (items, notes) in read {
+            bodies.extend(items);
+            unread.extend(notes);
+        }
+        bodies.get(&key).map(take)
     }
 
     /// This reader placing everything within `site`, the site's placement in the world.
@@ -1308,6 +1399,9 @@ impl<'a> Reader<'a> {
     }
 
     fn frame(&self, product: &Entity) -> Frame {
+        if let Some(f) = self.read_ahead(product, |a| a.frame) {
+            return f;
+        }
         self.placement(reference(product.args.get(5)), 0)
     }
 
@@ -1334,6 +1428,9 @@ impl<'a> Reader<'a> {
     /// A product's body item by item, each its faces in the product's own coordinates: its Body
     /// representation's, else any but a line or a footprint's.
     fn body_items(&self, product: &Entity) -> Vec<(u64, Vec<Vec<P3>>)> {
+        if let Some(items) = self.read_ahead(product, |a| a.items.clone()) {
+            return items;
+        }
         self.chosen(product)
             .into_iter()
             .map(|item| {
@@ -1546,6 +1643,9 @@ impl<'a> Reader<'a> {
 
     /// A product's Axis representation, in model coordinates.
     fn axis(&self, product: &Entity) -> Option<Vec<P3>> {
+        if let Some(axis) = self.read_ahead(product, |a| a.axis.clone()) {
+            return axis;
+        }
         let (_, items) = self.reps(product).into_iter().find(|(i, _)| i.eq_ignore_ascii_case("Axis"))?;
         let f = self.frame(product);
         Some(self.curve(items.first().copied(), 0)?.into_iter().map(|p| f.at(p)).collect())
@@ -2397,11 +2497,22 @@ pub fn ifc(bytes: &[u8], name: &str) -> Result<Imported, String> {
 /// It stops with an error when the process has allocated past `budget` (`memory.rs`), checked at each element of the kinds a
 /// file holds many of.
 pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> Result<Imported, String> {
+    let read = from_file(&file, name, seed, budget);
+    // A big file is millions of entities, and letting them go takes a second: on a thread of its own, the model meanwhile
+    // on its way to the window. Here where no thread can be had.
+    if let Err(e) = std::thread::Builder::new().name("ifc-let-go".into()).spawn(move || drop(file)) {
+        drop(e);
+    }
+    read
+}
+
+/// [`from_step`], the file borrowed.
+fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Imported, String> {
     if !file.schema.starts_with("IFC") {
         let schema = if file.schema.is_empty() { "no schema" } else { &file.schema };
         return Err(format!("this STEP file is in {schema}, not IFC"));
     }
-    let (mm, rad) = units(&file)?;
+    let (mm, rad) = units(file)?;
     let mut ids: Vec<u64> = file.entities.keys().copied().collect();
     ids.sort_unstable();
     // The file's entities by class, each class's in the order of their ids: a class is found in its list, not by going through
@@ -2419,7 +2530,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         found
     };
     let l = Links::read(
-        &file,
+        file,
         &named(&[
             "IFCRELCONTAINEDINSPATIALSTRUCTURE",
             "IFCRELAGGREGATES",
@@ -2432,8 +2543,8 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     );
     // Far from the origin (a site at its map coordinates), the model comes nearer: by where its products stand, those contained in
     // the spatial structure and those aggregated into it or into each other, spaces among them (a room model has nothing else).
-    let site = site_placement(&Reader::new(&file, mm, rad, P2(0.0, 0.0)), &named(&["IFCSITE"]));
-    let probe = Reader::new(&file, mm, rad, P2(0.0, 0.0)).within(site);
+    let site = site_placement(&Reader::new(file, mm, rad, P2(0.0, 0.0)), &named(&["IFCSITE"]));
+    let probe = Reader::new(file, mm, rad, P2(0.0, 0.0)).within(site);
     let product = |x: &&Entity| x.name == "IFCSPACE" || !SPATIAL.contains(&x.name.as_str());
     let origins: Vec<P3> =
         l.within.keys().chain(l.whole.keys()).filter_map(|id| probe.get(*id)).filter(product).map(|x| probe.frame(x).o).collect();
@@ -2443,7 +2554,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         }
         _ => P2(0.0, 0.0),
     };
-    let r = Reader::new(&file, mm, rad, shift).within(site);
+    let r = Reader::new(file, mm, rad, shift).within(site);
     // What an element is made of: its layers, when they add up to how thick it is, and so how thick. None when that comes to
     // no thickness at all (a body measured flat, or layers of nothing): no type can be made of it, so the element comes in as
     // a generic component of its class with the body it has (left unseen for them), never the file left unread.
@@ -2630,6 +2741,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     let mut raw: Vec<RawWall> = Vec::new();
     let products = named(WALLS);
     stage(ui_msg!("Reading walls"), products.len());
+    r.ahead(&products);
     for id in products {
         budget.check()?;
         step();
@@ -2848,6 +2960,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     let mut roofs: Vec<u64> = named(&["IFCROOF"]).into_iter().filter(|id| !l.whole.contains_key(id)).collect();
     let products = named(SLABS);
     stage(ui_msg!("Reading floors"), products.len());
+    r.ahead(&products);
     for id in products {
         budget.check()?;
         step();
@@ -2983,6 +3096,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     // their thickness.
     let products = named(&["IFCCOVERING"]);
     stage(ui_msg!("Reading ceilings"), products.len());
+    r.ahead(&products);
     for id in products {
         budget.check()?;
         step();
@@ -3273,6 +3387,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         .collect();
     let products = named(&["IFCBUILDINGELEMENTPROXY"]);
     stage(ui_msg!("Reading masses"), products.len());
+    r.ahead(&products);
     for id in products {
         budget.check()?;
         step();
@@ -3334,6 +3449,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     let pads: Vec<u64> = named(&["IFCFOOTING"]).into_iter().filter(|id| !strip(*id)).collect();
     let products: Vec<u64> = named(COLUMNS).into_iter().chain(pads).collect();
     stage(ui_msg!("Reading columns"), products.len());
+    r.ahead(&products);
     for id in products {
         budget.check()?;
         step();
@@ -3449,6 +3565,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     let products: Vec<u64> =
         named(&classes).into_iter().filter(|id| e(*id).is_some_and(|x| x.name != "IFCFOOTING") || strip(*id)).collect();
     stage(ui_msg!("Reading beams, pipes and ducts"), products.len());
+    r.ahead(&products);
     for id in products {
         budget.check()?;
         step();
@@ -4341,6 +4458,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     // of its body. One among a stair's or a ramp's parts runs along the side its axis starts nearer.
     let products = named(&["IFCRAILING"]);
     stage(ui_msg!("Reading railings"), products.len());
+    r.ahead(&products);
     for id in products {
         step();
         let Some(x) = e(id) else { continue };
@@ -4594,7 +4712,9 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     let mut numbers = Numbering::new(numbers.iter().map(String::as_str));
     let colours = item_colours(&r, &named(&["IFCSTYLEDITEM"]));
     let products = named(&["IFCSPACE"]);
+    let mut frozen_rooms: Vec<Id> = Vec::new();
     stage(ui_msg!("Reading rooms"), products.len());
+    r.ahead(&products);
     for id in products {
         budget.check()?;
         step();
@@ -4638,11 +4758,42 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         if let Some(colour) = r.reps(s).into_iter().flat_map(|(_, items)| items).find_map(|item| colours.get(&item).copied()) {
             room.type_name = m.coloured_room_type(&room.type_name, colour);
         }
+        let frozen = room.frozen;
         let rid = m.insert(Element::Room(room));
+        if frozen {
+            frozen_rooms.push(rid);
+        }
         from.insert(rid, who(id));
         origin.entry(id).or_insert(rid);
         elements_from.entry(id).or_default().push(rid);
         seen.insert(id);
+    }
+
+    // A space the walls round it agree with (they make its outline, measured one way or the other) keeps what the walls make,
+    // both ways: the file gives one measure (BIMCraft writes the project's), the walls give both. One they don't agree with,
+    // or with none round it (a room model), keeps its own.
+    let agreed: Vec<(Id, crate::model::Kept)> = {
+        let rooms = crate::rooms::Rooms::new(&m);
+        let net = |g: &geom::Region| geom::area(&g.outer) + g.holes.iter().map(|h| geom::area(h)).sum::<f64>();
+        frozen_rooms
+            .iter()
+            .filter_map(|&rid| {
+                let Some(Element::Room(room)) = m.elements.get(rid) else { return None };
+                let own = net(room.kept.as_ref()?.centre.as_ref()?);
+                let walls = |at: crate::model::RoomArea| {
+                    let g = rooms.loop_at(room.level, at, room.point)?;
+                    (rooms.holding(room, at).is_none() && rooms.before(room, &g).is_none()).then_some(g)
+                };
+                let (centre, finish) = (walls(crate::model::RoomArea::Centre)?, walls(crate::model::RoomArea::Finish)?);
+                let near = |g: &geom::Region| (net(g) - own).abs() <= (own.abs() * 0.005).max(1e4);
+                (near(&centre) || near(&finish)).then_some((rid, crate::model::Kept { centre: Some(centre), finish: Some(finish) }))
+            })
+            .collect()
+    };
+    for (rid, kept) in agreed {
+        if let Some(Element::Room(r)) = m.elements.get_mut(rid) {
+            r.kept = Some(kept);
+        }
     }
 
     // Site footprint curves: only explicitly closed, horizontal curves are property boundaries.
@@ -6528,6 +6679,23 @@ ENDSEC;END-ISO-10303-21;"
         assert!((small - 4e6).abs() < 100.0 && (big - 24e6).abs() < 100.0, "{areas:?}");
         assert!((big_left - 21.5e6).abs() < 100.0, "6 x 4 less 1.5 and 1: {areas:?}");
         assert!((small_left - 4e6).abs() < 100.0, "the roof over the opening is whole: {areas:?}");
+    }
+
+    #[test]
+    fn bodies_read_ahead_on_every_core_make_the_model_reading_them_one_by_one_makes() {
+        // Twenty storeys, several batches of walls and of rooms; and three, less than a batch of anything.
+        for m in [crate::sample::highrise(20).unwrap(), crate::sample::highrise(3).unwrap()] {
+            let text = crate::ifc::export(&m);
+            let ahead = ifc(text.as_bytes(), "t").unwrap();
+            ONE_BY_ONE.with(|c| c.set(true));
+            let mut one = ifc(text.as_bytes(), "t").unwrap();
+            ONE_BY_ONE.with(|c| c.set(false));
+            // A project's own number is drawn at random as it is made.
+            one.model.uid = ahead.model.uid;
+            assert!(ahead.model.elements.len() > AHEAD || m.elements.len() < AHEAD, "{}", ahead.model.elements.len());
+            assert_eq!(ahead.skipped, one.skipped);
+            assert!(ahead.model == one.model, "the same model either way");
+        }
     }
 
     #[test]
