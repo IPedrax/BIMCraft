@@ -538,9 +538,19 @@ impl Drawing {
     /// a view's overrides set theirs.
     pub(crate) fn by_category(&mut self, style: impl Fn(Option<Id>, Option<&'static str>) -> ObjectStyle) {
         let subs = &self.subs;
+        // An element's primitives come one after another: its style is asked once for them.
+        let mut last: Option<((Option<Id>, Option<&'static str>), ObjectStyle)> = None;
         for (i, ((pen, owner), part)) in self.pens.iter_mut().zip(&self.owners).zip(&self.parts).enumerate() {
             if *pen == Some(BY_CATEGORY) {
-                let st = style(*owner, subs.get(i).copied().flatten());
+                let key = (*owner, subs.get(i).copied().flatten());
+                let st = match last {
+                    Some((k, st)) if k == key => st,
+                    _ => {
+                        let st = style(key.0, key.1);
+                        last = Some((key, st));
+                        st
+                    }
+                };
                 *pen = Some(if *part == Part::Cut { st.cut } else { st.projection });
             }
         }
