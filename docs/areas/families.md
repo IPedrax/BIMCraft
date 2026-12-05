@@ -1676,9 +1676,11 @@ template starts it with: File > New > Family gives a new family a project's star
 grid types' (`lines::family_patterns`). They are named as a project's are (not Solid, no spaces round a name, at most 256,
 `subcategory::check_family_patterns`). The family document's Object Styles picks a family row's pattern among them; its scratch
 project draws with the family's own readings. Whenever the `family` command puts a family in the project (a load from a file
-or a definition, Load into Project, a family made or changed by command), its patterns and its nested families' that the project
-hasn't got by name are added as the family has them; one of a name the project has keeps the project's reading, as a
-subcategory keeps the project's style (`Model::merge_line_patterns`). A subcategory merged from a family the project got any
+or a definition, Load into Project, a family made or changed by command), the patterns it uses, its nested families' too, that
+the project hasn't got by name are added as the family has them (`subcategory::used_patterns`: those its subcategories name,
+the only thing in a family that names a line pattern); one of a name the project has keeps the project's reading, as a
+subcategory keeps the project's style (`Model::merge_line_patterns`). One the family only carries never comes, so a starter
+pattern the project deleted stays deleted, and a template's English names don't appear beside a project's translated ones. A subcategory merged from a family the project got any
 other way (a library insert, a scratch project) brings the pattern its style names the same way (`Model::merge_subcategories`),
 so nothing a style draws with is lost. Its key is its category's and its name in lower case (`lighting:lens`,
 `subcategory::key`); `Family::subcategory_key` finds a built-in one first. A nested family's are its own, under its category.

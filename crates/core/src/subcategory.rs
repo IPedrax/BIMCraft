@@ -11,8 +11,8 @@
 //!
 //! A subcategory's line pattern is named, as a line style's is: a family's names one of the family's own line patterns
 //! (`Family::line_patterns`, which its template starts it with), a project's style one of the project's. A family loaded
-//! brings the patterns the project hasn't got by name ([`Model::merge_line_patterns`]); one of a name the project has keeps
-//! the project's definition, as a subcategory keeps the project's style.
+//! brings the patterns it uses that the project hasn't got by name ([`Model::merge_line_patterns`]); one of a name the
+//! project has keeps the project's definition, as a subcategory keeps the project's style, and one it doesn't use stays out.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock};
@@ -182,13 +182,16 @@ fn defined<'a>(f: &'a crate::family::Family, out: &mut Vec<(&'static str, &'a Fa
     }
 }
 
-/// Each line pattern family `f` carries, with its nested families', by name: the first one of a name found, the family's own
-/// before its nested ones'.
-pub fn family_patterns(f: &crate::family::Family) -> BTreeMap<&str, &LinePattern> {
+/// The line patterns family `f` uses, with its nested families', by name, each as the family that uses it has it: those its
+/// subcategories name, the only thing in a family that names a line pattern. One it carries and nothing names isn't among
+/// them. Of a name two use, the first found, the family's own before its nested ones'.
+pub fn used_patterns(f: &crate::family::Family) -> BTreeMap<&str, &LinePattern> {
     let mut out: BTreeMap<&str, &LinePattern> = BTreeMap::new();
     fn walk<'a>(f: &'a crate::family::Family, out: &mut BTreeMap<&'a str, &'a LinePattern>) {
-        for (n, p) in &f.line_patterns {
-            out.entry(n.as_str()).or_insert(p);
+        for name in f.subcategories.iter().filter_map(|s| s.pattern.as_deref()) {
+            if let Some(p) = f.line_patterns.get(name) {
+                out.entry(name).or_insert(p);
+            }
         }
         for n in &f.nested {
             walk(&n.family, out);
@@ -239,11 +242,13 @@ impl Model {
         })
     }
 
-    /// Family `f`'s line patterns, its nested families' too, merged into the project's by name: each it hasn't got is added
-    /// as the family has it; one it has keeps the project's definition. Whether any was added.
+    /// The line patterns family `f` uses ([`used_patterns`]), its nested families' too, merged into the project's by name:
+    /// each it hasn't got is added as the family has it; one it has keeps the project's definition. One the family carries
+    /// and doesn't use never comes, so a pattern the project deleted stays deleted, and a template's names don't sit beside
+    /// the project's own. Whether any was added.
     pub fn merge_line_patterns(&mut self, f: &crate::family::Family) -> bool {
         let mut added = false;
-        for (name, p) in family_patterns(f) {
+        for (name, p) in used_patterns(f) {
             if !self.line_patterns.contains_key(name) {
                 self.line_patterns.insert(name.to_string(), p.clone());
                 added = true;

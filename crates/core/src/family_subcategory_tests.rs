@@ -378,10 +378,15 @@ fn a_familys_line_patterns_merge_into_the_projects_by_name_the_projects_kept_and
     let mut s = Session::new();
     let dash = s.model.line_patterns["Dash"].clone();
     assert!(!s.model.line_patterns.contains_key(LENS_DASH));
-    run(&mut s, "family", luminaire("Luminaire", lens()));
-    // Lens Dash, which the project hadn't, comes as the family has it; Dash, which it had, keeps the project's reading.
+    // The luminaire carries a pattern nothing of it uses, which the project hasn't got either.
+    let mut lum = luminaire("Luminaire", lens());
+    lum["line_patterns"]["Unused Wave"] = json!([{"wave": {"length": 4, "frequency": 2, "amplitude": 0.6}}]);
+    run(&mut s, "family", lum);
+    // Lens Dash, which Lens uses and the project hadn't, comes as the family has it; Dash, which it had, keeps the
+    // project's reading; the one nothing uses stays out.
     assert_eq!(s.model.line_patterns[LENS_DASH], lens_dash());
     assert_eq!(s.model.line_patterns["Dash"], dash);
+    assert!(!s.model.line_patterns.contains_key("Unused Wave"), "a pattern the family only carries stays out");
     assert_eq!(s.model.check(), Ok(()));
     // Undone, the load takes it back with the subcategory.
     run(&mut s, "undo", json!({}));
@@ -495,4 +500,42 @@ fn a_symbol_given_exactly_the_ink_as_its_colour_keeps_it_under_a_coloured_style(
     assert!(lens.iter().any(|(c, ..)| *c == INK), "the dash coloured the ink keeps it: {lens:?}");
     // Both take Lens's pen and its pattern.
     assert!(lens.iter().all(|(_, p, dashed)| *p == Some(Pen(5)) && *dashed), "{lens:?}");
+}
+
+#[test]
+fn a_starter_pattern_the_project_deleted_stays_deleted_when_a_family_that_only_carries_it_is_reloaded() {
+    let mut s = Session::new();
+    run(&mut s, "line_pattern", json!({"name": "Long Dash", "delete": true}));
+    // A family whose template set has Long Dash, which none of its subcategories names; a nested family carrying it unused.
+    let mut lum = luminaire("Luminaire", lens());
+    lum["line_patterns"]["Long Dash"] = json!([{"dash": 8}, {"space": 2}]);
+    let mut nested = luminaire("Lamp", json!({"name": "Glow"}));
+    nested.as_object_mut().unwrap().remove("name");
+    nested["symbols"] = json!([{"line": [[0, 0], [100, 0]], "subcategory": "Glow"}]);
+    lum["nested"] = json!([{"name": "Lamp", "family": nested}]);
+    run(&mut s, "family", lum.clone());
+    assert!(!s.model.line_patterns.contains_key("Long Dash"), "not brought by the load");
+    assert!(s.model.line_patterns.contains_key(LENS_DASH), "the used one is");
+    // Reloaded, from a definition and from a file: still deleted.
+    let name = lum.as_object_mut().unwrap().remove("name").unwrap();
+    run(&mut s, "family", json!({"name": name, "definition": lum, "overwrite": "version_and_values"}));
+    assert!(!s.model.line_patterns.contains_key("Long Dash"));
+    let dir = std::env::temp_dir().join(format!("bimcraft-subcat-deleted-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("Luminaire.json");
+    run(&mut s, "family", json!({"name": "Luminaire", "save": path.to_string_lossy()}));
+    run(&mut s, "family", json!({"path": path.to_string_lossy(), "overwrite": "version_and_values"}));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(!s.model.line_patterns.contains_key("Long Dash"));
+    // A nested family's pattern its own subcategory uses comes, as the family's own does.
+    let mut bar = json!({"name": "Bar", "category": "generic", "types": {"A": {}}, "symbols": [{"line": [[0, 0], [100, 0]]}]});
+    let mut lamp = luminaire("Lamp", json!({"name": "Lens", "pattern": "Lamp Dash"}));
+    lamp.as_object_mut().unwrap().remove("name");
+    lamp["line_patterns"] = json!({"Lamp Dash": [{"dash": 4}, {"space": 4}], "Long Dash": [{"dash": 8}, {"space": 2}]});
+    bar["nested"] = json!([{"name": "Lamp", "family": lamp}]);
+    run(&mut s, "family", bar);
+    assert!(s.model.line_patterns.contains_key("Lamp Dash"));
+    assert!(!s.model.line_patterns.contains_key("Long Dash"));
+    assert_eq!(s.model.check(), Ok(()));
 }

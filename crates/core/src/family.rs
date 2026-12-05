@@ -1227,7 +1227,8 @@ pub struct Family {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub subcategories: Vec<crate::subcategory::FamilySubcategory>,
     /// Its own line patterns, by name, as its template starts it with: what its subcategories' `pattern` names. Loaded into a
-    /// project, each the project hasn't got by name is added; one it has keeps the project's ([`Model::merge_line_patterns`]).
+    /// project, each of them a subcategory uses that the project hasn't got by name is added; one it has keeps the project's,
+    /// one nothing uses stays out ([`Model::merge_line_patterns`]).
     ///
     /// [`Model::merge_line_patterns`]: crate::model::Model::merge_line_patterns
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
