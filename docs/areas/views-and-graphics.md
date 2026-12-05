@@ -131,6 +131,20 @@ the element's own override). Object Styles has a row for each (`styles::model_su
 Doors > Opening), drawing in its category's pens until given its own (`styles::inherited`). Rooms' subcategories have no Object
 Styles row. Revit's Plan Swing and Elevation Swing aren't rows: BIMCraft has no elevation symbols, and the swing is Opening. A view,
 template or Object Styles naming either key is part of what FORMAT 18 says an older build would refuse.
+A family's own subcategories ([families](families.md#plan-symbols), `crate::subcategory`) are a project's from when the family
+is loaded (`Model::subcategories`), each by its key, `category:name` in lower case (`lighting:lens`): a row under its category in
+Visibility/Graphics and in Object Styles (Lighting Fixtures > Lens), drawing in its category's style until given its own
+(`styles::inherited` reads the category off the key, `subcategory::parent`). `Graphics::hides` and `hidden_by` read its category
+the same way (`graphics::parent_of`), `Graphics::check` and the `graphics` command take a key the project has (any case), and
+`Look` lays its row over its category's as a built-in one's, under the filters and the element's own override; a view template
+that controls categories carries it. A component's marks carry their subcategory as an opening's do (`Model::component_marks`,
+`render::tagged_marks`), so a plan leaves out one the view hides. Its key is kept for the drawing as a built-in one is, once per
+key for the program's life (`subcategory::intern`). An object style holds a `color` and a `pattern` (`solid`, `dashed`,
+`dotted`) as well as its pens, for any row: `Drawing::by_category` draws a line marked `BY_CATEGORY` in the colour where it is
+ink (a symbol's own colour stays) and in the pattern where it is solid and isn't lettering; plans, SVG, PDF and DXF take them
+from the drawing. The `object_styles` command lists a family's rows after the rest, with their `name`, and gives `color` and
+`pattern` (null for ink and solid); the desktop's dialog has Colour and Line Pattern columns. `reset` gives a family's
+subcategory its category's style too. All of it is in format 21, unreleased: a build that reads up to 20 refuses the project.
 Walls > Framing (`framing`) is a framed wall's members ([wood framing](structure-and-mep.md#wood-framing)): shown, the 3D view
 and sections draw the members and not the structure layer they stand in, and a plan at medium or fine detail clears that layer's
 band and fills and outlines the members its cut plane crosses (coarse draws the wall as before); hidden, the layer comes back.

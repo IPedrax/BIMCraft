@@ -2534,7 +2534,10 @@ pub static ALL: &[Command] = &[
          lines and arcs, open or closed, or one circle, and `profile` its profile drawn square to the path, x to the right \
          looking along it and y the host's normal; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
-         on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
+         on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], subcategory?, visible?, visibility?: {coarse?, medium?, fine?}}], \
+         subcategories?: [{name, projection?: pen, cut?: pen, color?: [r, g, b], pattern?: solid|dashed|dotted}] (its own \
+         subcategories, which its symbols' `subcategory` may name and which merge into the project's by name when it is loaded: \
+         one the project has keeps the project's style), form?: {id | guid, …a \
          form's fields}, symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
          ref_planes?: [{guid?, name?, start: [x, y, z], end: [x, y, z], up: [x, y, z], reference?: not_a_reference|strong|weak|\
          left|center_left_right|right|front|center_front_back|back|bottom|center_elevation|top, defines_origin?, subcategory?}], \
@@ -3399,15 +3402,18 @@ pub static ALL: &[Command] = &[
         "object_styles",
         ui_msg!("Object Styles"),
         &[],
-        "{categories?: {category: {projection?: pen, cut?: pen}, …}, reset?: true} the project's object styles, as Revit's \
+        "{categories?: {category: {projection?: pen, cut?: pen, color?: colour, pattern?: solid|dashed|dotted}, …}, reset?: true} the project's object styles, as set in \
          Manage > Object Styles: the pen (0, a hairline, to 16) each model category draws its lines in where it is seen \
          (`projection`) and where a view cuts it (`cut`), in every plan and section; a view's Visibility/Graphics overrides \
          them. A category given keeps the pen it isn't given. The rest of an element's lines keep their own: a compound \
          wall's layers, a door's jambs, a stair's walk line. `reset` goes back to what a project starts with (cut pen 10 and \
          seen pen 4; a door's and a window's cut 6, a railing seen 6, a mass 4 both). Without either, it says each model \
          category's, `own` whether the project has set it apart. A door's and a window's subcategory `dooropening` and \
-         `windowopening` (the swing, the opening lines) are rows too, drawing in their category's pens until given their own. Under \
-         a built-in technical standard the categories it names are read-only: `custom_standard` makes a copy",
+         `windowopening` (the swing, the opening lines) are rows too, drawing in their category's pens until given their own, \
+         and so is each subcategory a family brought (`lighting:lens`, its category's key and its name in lower case, \
+         listed with its `name`). `color` ([r, g, b] or \"#rrggbb\", null for ink) and `pattern` (solid, dashed or dotted) \
+         draw a category's lines so; a line with a colour of its own keeps it. Under a built-in technical standard the \
+         categories it names are read-only: `custom_standard` makes a copy",
         object_styles,
     )
     .menu("Manage > Object Styles"),
@@ -7699,7 +7705,7 @@ fn refresh_takeoff(s: &mut Session, p: &Value) -> R {
 }
 
 /// A list of category names, as `key` gives them: each as views draw it.
-fn drawn_categories(c: &str, p: &Value, key: &str) -> Result<Vec<String>, String> {
+fn drawn_categories(c: &str, m: &Model, p: &Value, key: &str) -> Result<Vec<String>, String> {
     let list = match p.get(key) {
         v if absent(v) => return Ok(Vec::new()),
         Some(Value::Array(a)) if a.len() <= graphics::MAX_ENTRIES => a,
@@ -7707,12 +7713,16 @@ fn drawn_categories(c: &str, p: &Value, key: &str) -> Result<Vec<String>, String
         None => return Ok(Vec::new()),
     };
     list.iter()
-        .map(|v| v.as_str().ok_or_else(|| bad(c, format!("`{key}`: {v} is not a category"))).and_then(|n| drawn_category(c, n)))
+        .map(|v| v.as_str().ok_or_else(|| bad(c, format!("`{key}`: {v} is not a category"))).and_then(|n| drawn_category(c, m, n)))
         .collect()
 }
 
-/// The category `given` names, if views draw it.
-fn drawn_category(c: &str, given: &str) -> Result<String, String> {
+/// The category `given` names, if views draw it: a subcategory a family brought by its key (`lighting:lens`), in any case.
+fn drawn_category(c: &str, m: &Model, given: &str) -> Result<String, String> {
+    let own = given.trim().to_lowercase();
+    if m.subcategory(&own).is_some() {
+        return Ok(own);
+    }
     let name = category(given);
     if graphics::drawn(&name) {
         Ok(name)
@@ -7830,12 +7840,12 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
             return Err(bad(c, "`background_grid` is an object, or null to restore defaults"));
         }
     }
-    for name in drawn_categories(c, p, "hide")? {
+    for name in drawn_categories(c, m, p, "hide")? {
         let o = g.categories.entry(name).or_default();
         (o.hidden, o.shown) = (true, false);
     }
     // A subcategory off unless shown is shown by saying so.
-    for name in drawn_categories(c, p, "show")? {
+    for name in drawn_categories(c, m, p, "show")? {
         let o = g.categories.entry(name.clone()).or_default();
         // Rooms are off in a 3D view unless shown there; shown, a plan draws them as it would.
         (o.hidden, o.shown) = (false, graphics::off_unless_shown(&name) || graphics::OFF_IN_3D.contains(&name.as_str()));
@@ -7854,7 +7864,7 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         v if absent(v) => {}
         Some(Value::Object(o)) if o.len() <= graphics::MAX_ENTRIES => {
             for (name, patch) in o {
-                let name = drawn_category(c, name)?;
+                let name = drawn_category(c, m, name)?;
                 let over = if patch.is_null() {
                     Override::default()
                 } else {
@@ -23078,6 +23088,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             "types",
             "forms",
             "symbols",
+            "subcategories",
             "operation",
             "connectors",
             "adaptive",
@@ -23204,6 +23215,7 @@ fn family(s: &mut Session, p: &Value) -> R {
         "parameters",
         "forms",
         "symbols",
+        "subcategories",
         "operation",
         "connectors",
         "adaptive",
@@ -23388,6 +23400,9 @@ fn family(s: &mut Session, p: &Value) -> R {
         crate::library::keep_parts(&mut f.symbols, &mut symbols);
         patches.symbols_replaced = symbols.len();
         f.symbols = symbols;
+    }
+    if let Some(v) = p.get("subcategories").filter(|v| !v.is_null()) {
+        f.subcategories = serde_json::from_value(v.clone()).map_err(|e| field("subcategories", e))?;
     }
     // One form or one symbol of the family, patched by its `id` or its `guid`: its fields merged over
     // what that one holds, a `null` taking one away, its place and its id and GUID kept. Whole lists,
@@ -30968,13 +30983,27 @@ fn line_weights(s: &mut Session, p: &Value) -> R {
     Ok(json!({"model": model, "annotation": lw.annotation, "own": m.line_weights.is_some()}))
 }
 
+/// The key of the Object Styles row `given` names: a subcategory a family brought by its key in any case, else as given.
+fn styles_key(m: &Model, given: &str) -> String {
+    let own = given.trim().to_lowercase();
+    if m.subcategory(&own).is_some() { own } else { given.to_string() }
+}
+
 fn object_styles(s: &mut Session, p: &Value) -> R {
-    /// What a category is given: a pen or both.
+    /// What a category is given: a pen or both, a colour (null: ink) and a line pattern (null or `solid`: solid).
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Given {
         projection: Option<crate::pen::Pen>,
         cut: Option<crate::pen::Pen>,
+        #[serde(default, deserialize_with = "given_value")]
+        color: Option<Value>,
+        #[serde(default, deserialize_with = "given_value")]
+        pattern: Option<Value>,
+    }
+    /// A value given, null too (which takes it away), apart from one not given.
+    fn given_value<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
+        <Value as serde::Deserialize>::deserialize(d).map(Some)
     }
     let c = "object_styles";
     let reset = match p.get("reset") {
@@ -30983,10 +31012,9 @@ fn object_styles(s: &mut Session, p: &Value) -> R {
         Some(v) => return Err(bad(c, format!("`reset` is true or false, not {v}"))),
     };
     let given: Option<BTreeMap<String, Given>> = match p.get("categories").filter(|v| !v.is_null()) {
-        Some(v) => Some(
-            serde_json::from_value(v.clone())
-                .map_err(|e| bad(c, format!("`categories` is {{category: {{projection?: pen, cut?: pen}}, …}}: {e}")))?,
-        ),
+        Some(v) => Some(serde_json::from_value(v.clone()).map_err(|e| {
+            bad(c, format!("`categories` is {{category: {{projection?: pen, cut?: pen, color?: colour, pattern?: dash}}, …}}: {e}"))
+        })?),
         None => None,
     };
     if s.model.standard_locked() {
@@ -31012,15 +31040,34 @@ fn object_styles(s: &mut Session, p: &Value) -> R {
         }
         s.model_mut().standard_object_styles_reset();
     } else if let Some(given) = given {
-        let touched: Vec<String> = given.keys().cloned().collect();
         let mut styles = s.model.object_styles.clone();
         // `component` first: the family categories given with it are given on top of it, in whatever order they came.
-        let mut given: Vec<(String, Given)> = given.into_iter().collect();
+        let mut given: Vec<(String, Given)> = given.into_iter().map(|(cat, g)| (styles_key(&s.model, &cat), g)).collect();
         given.sort_by_key(|(cat, _)| cat != graphics::COMPONENT);
+        let touched: Vec<String> = given.iter().map(|(cat, _)| cat.clone()).collect();
         for (cat, g) in given {
-            crate::styles::known(&cat).map_err(|e| bad(c, e))?;
+            crate::styles::known_in(&s.model, &cat).map_err(|e| bad(c, e))?;
             let was = styles.get(&cat).copied().unwrap_or_else(|| crate::styles::inherited(&styles, &cat));
-            let style = crate::styles::ObjectStyle { projection: g.projection.unwrap_or(was.projection), cut: g.cut.unwrap_or(was.cut) };
+            let color = match &g.color {
+                None => was.color,
+                Some(Value::Null) => None,
+                Some(v) => Some(colour(v).ok_or_else(|| bad(c, format!("`{cat}` color: {v} isn't a colour: [r, g, b] or \"#rrggbb\"")))?),
+            };
+            let pattern = match &g.pattern {
+                None => was.pattern,
+                Some(Value::Null) => None,
+                Some(v) => match serde_json::from_value::<graphics::Dash>(v.clone()) {
+                    Ok(graphics::Dash::Solid) => None,
+                    Ok(d) => Some(d),
+                    Err(_) => return Err(bad(c, format!("`{cat}` pattern: {v} isn't solid, dashed or dotted"))),
+                },
+            };
+            let style = crate::styles::ObjectStyle {
+                projection: g.projection.unwrap_or(was.projection),
+                cut: g.cut.unwrap_or(was.cut),
+                color,
+                pattern,
+            };
             style.check(&cat).map_err(|e| bad(c, e))?;
             // A category given what it starts with has nothing of its own to keep, unless `component` says another.
             if style == crate::styles::inherited(&styles, &cat) {
@@ -31039,14 +31086,27 @@ fn object_styles(s: &mut Session, p: &Value) -> R {
         }
     }
     let m = &s.model;
+    // A family's subcategories after their category's built-in ones, each under its category.
     let all: Vec<Value> = crate::graphics::MODEL
         .iter()
         .copied()
         .chain(crate::styles::model_subs())
         .chain(crate::graphics::CURTAIN_PARTS)
-        .map(|cat| {
+        .map(|cat| (cat, None))
+        .chain(m.subcategories.iter().map(|sub| (crate::subcategory::intern(&sub.key()), Some(sub.name.as_str()))))
+        .map(|(cat, name)| {
             let st = m.object_style(cat);
-            json!({"category": cat, "projection": st.projection, "cut": st.cut, "own": m.object_styles.contains_key(cat)})
+            let mut row = json!({"category": cat, "projection": st.projection, "cut": st.cut, "own": m.object_styles.contains_key(cat)});
+            if let Some(name) = name {
+                row["name"] = json!(name);
+            }
+            if let Some(color) = st.color {
+                row["color"] = json!(color);
+            }
+            if let Some(pattern) = st.pattern {
+                row["pattern"] = json!(pattern);
+            }
+            row
         })
         .collect();
     Ok(json!({"categories": all}))

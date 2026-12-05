@@ -475,7 +475,7 @@ impl<'a> Scene<'a> {
                 for ring in components.plan_rings(c) {
                     s.ring(&ring, Some(id));
                 }
-                for (mark, _) in m.component_marks(c) {
+                for (mark, ..) in m.component_marks(c) {
                     match mark {
                         crate::family::Mark::Line(pts) => {
                             for w in pts.windows(2) {

@@ -19,7 +19,7 @@ fn object_styles_set_each_categorys_pens_in_one_step() {
     press(&mut h, "OK");
     assert!(h.state().object_styles_dialog.is_none(), "OK closes it");
     let m = &h.state().session.model;
-    assert_eq!(m.object_style("wall"), ObjectStyle { projection: Pen(4), cut: Pen(13) });
+    assert_eq!(m.object_style("wall"), ObjectStyle::pens(Pen(4), Pen(13)));
     assert_eq!(m.object_style("door").projection, Pen(0));
     assert_eq!(m.object_styles.len(), 2, "only what differs from a project's start");
     assert_eq!(h.state().session.history().len(), steps + 1, "one undo step");

@@ -456,48 +456,48 @@ impl TechnicalStandard {
                 // - Linha média (0.35 mm - Pen 7): esquadrias cortadas (portas, janelas), guarda-corpos.
                 // - Linha fina / projeção (0.18 mm / 0.20 mm - Pen 3 ou 4): esquadrias vistas, projeções.
                 // - Linha média-fina (0.25 mm - Pen 5): contornos de piso em vista, degraus em vista.
-                map.insert("wall", ObjectStyle { projection: Pen(4), cut: Pen(10) }); // 0.20mm / 0.50mm
-                map.insert("column", ObjectStyle { projection: Pen(5), cut: Pen(12) }); // 0.25mm / 0.70mm
-                map.insert("floor", ObjectStyle { projection: Pen(4), cut: Pen(10) }); // 0.20mm / 0.50mm
-                map.insert("roof", ObjectStyle { projection: Pen(5), cut: Pen(10) }); // 0.25mm / 0.50mm
-                map.insert("door", ObjectStyle { projection: Pen(3), cut: Pen(7) }); // 0.18mm / 0.35mm
-                map.insert("window", ObjectStyle { projection: Pen(3), cut: Pen(7) }); // 0.18mm / 0.35mm
-                map.insert("railing", ObjectStyle { projection: Pen(5), cut: Pen(7) }); // 0.25mm / 0.35mm
-                map.insert("stair", ObjectStyle { projection: Pen(5), cut: Pen(10) }); // 0.25mm / 0.50mm
-                map.insert("beam", ObjectStyle { projection: Pen(5), cut: Pen(12) }); // 0.25mm / 0.70mm
-                map.insert("footing", ObjectStyle { projection: Pen(5), cut: Pen(10) }); // 0.25mm / 0.50mm
-                map.insert("ceiling", ObjectStyle { projection: Pen(3), cut: Pen(7) }); // 0.18mm / 0.35mm
-                map.insert("mass", ObjectStyle { projection: Pen(5), cut: Pen(5) }); // 0.25mm / 0.25mm
+                map.insert("wall", ObjectStyle::pens(Pen(4), Pen(10))); // 0.20mm / 0.50mm
+                map.insert("column", ObjectStyle::pens(Pen(5), Pen(12))); // 0.25mm / 0.70mm
+                map.insert("floor", ObjectStyle::pens(Pen(4), Pen(10))); // 0.20mm / 0.50mm
+                map.insert("roof", ObjectStyle::pens(Pen(5), Pen(10))); // 0.25mm / 0.50mm
+                map.insert("door", ObjectStyle::pens(Pen(3), Pen(7))); // 0.18mm / 0.35mm
+                map.insert("window", ObjectStyle::pens(Pen(3), Pen(7))); // 0.18mm / 0.35mm
+                map.insert("railing", ObjectStyle::pens(Pen(5), Pen(7))); // 0.25mm / 0.35mm
+                map.insert("stair", ObjectStyle::pens(Pen(5), Pen(10))); // 0.25mm / 0.50mm
+                map.insert("beam", ObjectStyle::pens(Pen(5), Pen(12))); // 0.25mm / 0.70mm
+                map.insert("footing", ObjectStyle::pens(Pen(5), Pen(10))); // 0.25mm / 0.50mm
+                map.insert("ceiling", ObjectStyle::pens(Pen(3), Pen(7))); // 0.18mm / 0.35mm
+                map.insert("mass", ObjectStyle::pens(Pen(5), Pen(5))); // 0.25mm / 0.25mm
             }
             TechnicalStandard::Ansi => {
                 // AIA CAD Layering & National CAD Standard
-                map.insert("wall", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("column", ObjectStyle { projection: Pen(5), cut: Pen(11) });
-                map.insert("floor", ObjectStyle { projection: Pen(4), cut: Pen(8) });
-                map.insert("roof", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("door", ObjectStyle { projection: Pen(2), cut: Pen(6) });
-                map.insert("window", ObjectStyle { projection: Pen(2), cut: Pen(6) });
-                map.insert("railing", ObjectStyle { projection: Pen(4), cut: Pen(7) });
-                map.insert("stair", ObjectStyle { projection: Pen(4), cut: Pen(9) });
-                map.insert("beam", ObjectStyle { projection: Pen(4), cut: Pen(11) });
-                map.insert("footing", ObjectStyle { projection: Pen(4), cut: Pen(9) });
-                map.insert("ceiling", ObjectStyle { projection: Pen(2), cut: Pen(6) });
-                map.insert("mass", ObjectStyle { projection: Pen(4), cut: Pen(4) });
+                map.insert("wall", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("column", ObjectStyle::pens(Pen(5), Pen(11)));
+                map.insert("floor", ObjectStyle::pens(Pen(4), Pen(8)));
+                map.insert("roof", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("door", ObjectStyle::pens(Pen(2), Pen(6)));
+                map.insert("window", ObjectStyle::pens(Pen(2), Pen(6)));
+                map.insert("railing", ObjectStyle::pens(Pen(4), Pen(7)));
+                map.insert("stair", ObjectStyle::pens(Pen(4), Pen(9)));
+                map.insert("beam", ObjectStyle::pens(Pen(4), Pen(11)));
+                map.insert("footing", ObjectStyle::pens(Pen(4), Pen(9)));
+                map.insert("ceiling", ObjectStyle::pens(Pen(2), Pen(6)));
+                map.insert("mass", ObjectStyle::pens(Pen(4), Pen(4)));
             }
             TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Jis => {
                 // ISO 128 standard defaults
-                map.insert("wall", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("column", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("floor", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("roof", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("door", ObjectStyle { projection: Pen(4), cut: Pen(6) });
-                map.insert("window", ObjectStyle { projection: Pen(4), cut: Pen(6) });
-                map.insert("railing", ObjectStyle { projection: Pen(6), cut: Pen(10) });
-                map.insert("stair", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("beam", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("footing", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("ceiling", ObjectStyle { projection: Pen(4), cut: Pen(6) });
-                map.insert("mass", ObjectStyle { projection: Pen(4), cut: Pen(4) });
+                map.insert("wall", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("column", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("floor", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("roof", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("door", ObjectStyle::pens(Pen(4), Pen(6)));
+                map.insert("window", ObjectStyle::pens(Pen(4), Pen(6)));
+                map.insert("railing", ObjectStyle::pens(Pen(6), Pen(10)));
+                map.insert("stair", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("beam", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("footing", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("ceiling", ObjectStyle::pens(Pen(4), Pen(6)));
+                map.insert("mass", ObjectStyle::pens(Pen(4), Pen(4)));
             }
         }
         map

@@ -1222,6 +1222,10 @@ pub struct Family {
     /// What its plan draws besides its forms: lines, arcs, labels and dots of its own, in any category.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub symbols: Vec<Symbol>,
+    /// The subcategories of its category it defines, each with the pens, colour and pattern it starts with in a project
+    /// ([`crate::subcategory`]): its symbols may be drawn in them as in its category's built-in ones.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subcategories: Vec<crate::subcategory::FamilySubcategory>,
     /// How a door's or a window's leaves open, which IFC and schedules say; none, a door swings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<crate::model::Operation>,
@@ -1287,6 +1291,7 @@ impl Default for Family {
             forms: Vec::new(),
             dimensions: Vec::new(),
             symbols: Vec::new(),
+            subcategories: Vec::new(),
             operation: None,
             connectors: Vec::new(),
             work_plane_based: false,
@@ -2494,11 +2499,15 @@ impl Family {
                 }
             }
         }
+        crate::subcategory::check_family(self.category.graphics_category(), &self.subcategories)?;
         for (i, y) in self.symbols.iter().enumerate() {
             let Some(name) = &y.subcategory else { continue };
             if self.subcategory_key(name).is_none() {
                 let parent = self.category.graphics_category();
-                let has: Vec<&str> = crate::graphics::subcategories(parent).map(|s| s.name).collect();
+                let has: Vec<&str> = crate::graphics::subcategories(parent)
+                    .map(|s| s.name)
+                    .chain(self.subcategories.iter().map(|s| s.name.as_str()))
+                    .collect();
                 let shown: String = name.chars().take(40).collect();
                 return Err(format!(
                     "symbol {}: its subcategory `{shown}` isn't one of its category's ({}); leave it out to draw it in the category",
@@ -2782,11 +2791,19 @@ impl Family {
         Ok(self.marks_tagged(values)?.into_iter().map(|(m, ..)| m).collect())
     }
 
-    /// The subcategory key (`dooropening`) a symbol naming `name` is drawn in: the one of its category's subcategories that
-    /// is called so, in any case; none for a name its category has none of.
+    /// The subcategory key (`dooropening`, `lighting:lens`) a symbol naming `name` is drawn in: the one of its category's
+    /// subcategories that is called so, in any case, else the one of its own ([`Family::subcategories`]); none for a name
+    /// neither has.
     pub fn subcategory_key(&self, name: &str) -> Option<&'static str> {
         let parent = self.category.graphics_category();
-        crate::graphics::subcategories(parent).find(|s| s.name.eq_ignore_ascii_case(name.trim())).map(|s| s.key)
+        if let Some(s) = crate::graphics::subcategories(parent).find(|s| s.name.eq_ignore_ascii_case(name.trim())) {
+            return Some(s.key);
+        }
+        let wanted = name.trim().to_lowercase();
+        self.subcategories
+            .iter()
+            .any(|s| s.name.trim().to_lowercase() == wanted)
+            .then(|| crate::subcategory::intern(&crate::subcategory::key(parent, name)))
     }
 
     /// [`Family::marks`], each with the subcategory key it is drawn in (none, its category).

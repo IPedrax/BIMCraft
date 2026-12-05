@@ -497,8 +497,8 @@ FE-19. A family has no object styles, materials or units of its own: it names th
 tab opens the project's own Object Styles, Materials and Project Units, each saying in itself that it changes the project's now,
 not on Load into Project (`editor::PROJECT_NOTE_*`): their changes are the project's commands and steps, which the family's Undo
 leaves and the project's Undo takes back. Object Styles lists the family's category and its subcategories first
-(`ObjectStylesDialog::for_family`); a family's subcategories are among the project's rows, since a family may name only those
-(`Family::check`). Purge Unused works on the draft, one step of the family's history: `Family::unused` (`family/purge.rs`) offers,
+(`ObjectStylesDialog::for_family`), with the subcategories the family defines in bold, which change the family, not the
+project ([plan symbols](#plan-symbols)). Purge Unused works on the draft, one step of the family's history: `Family::unused` (`family/purge.rs`) offers,
 unticked, a parameter or a nested family only where it is shown unused. Its name appears nowhere else in the family as a file
 holds it (formulas, forms, labels, dimensions, type values, visibility formulas, connectors, nested instances' parameters, the
 nested definitions), it is no reporting or shared parameter, no component or door or window of the project holds a value of it,
@@ -1660,9 +1660,27 @@ all; a patterned fill's lines, as a filled region's patterns, take only halftone
 under a black outline, and a filter that colours sockets red still does.
 
 A symbol may name the subcategory of its family's category it is drawn in (`subcategory`, by its English name, any case:
-`Opening` for a door or a window; `Family::check` refuses a name its category has none of, saying which it has); a view hides and
-restyles it apart from the rest (Doors > Opening, [views and graphics](views-and-graphics.md)). The starter doors' swings and the
-windows' opening lines are in Opening. A selected symbol's Properties pick it from the category's subcategories.
+`Opening` for a door or a window, or one the family defines; `Family::check` refuses a name neither has, saying which there are);
+a view hides and restyles it apart from the rest (Doors > Opening, [views and graphics](views-and-graphics.md)). The starter
+doors' swings and the windows' opening lines are in Opening. A selected symbol's Properties pick it from the category's
+subcategories and the family's own.
+
+A family defines subcategories of its own (`subcategories`, `crate::subcategory`), as drafting tools do: each `{name,
+projection?, cut?, color?, pattern?}`, its pens (none: its category's), its colour (none: ink) and its line pattern (`solid`,
+`dashed` or `dotted`) the style it starts with in a project that hasn't got it. `Family::check` refuses a blank name or one of
+more than 100 characters or lines, a name twice in any case, a name of one of its category's built-in subcategories (a door's
+Opening), a pen that isn't one, and more than 64. Its key is its category's and its name in lower case (`lighting:lens`,
+`subcategory::key`); `Family::subcategory_key` finds a built-in one first. A nested family's are its own, under its category.
+When a family is loaded or reloaded (any command after which a family defines one the project hasn't got: the engine's
+`Model::merge_subcategories`), its subcategories merge into the project's (`Model::subcategories`, `{category, name}`): one the
+project has of that category, by name in any case, keeps the project's style and its name as first brought; one it hasn't is
+added with the family's style, kept among the Object Styles where it isn't its category's. So two families naming Lens share
+one Lighting Fixtures > Lens, and reloading a family whose Lens changed leaves the project's Lens as the project set it. Undo
+takes a load's subcategories back with it. A family deleted leaves its subcategories in the project; nothing purges them yet.
+The family document's Object Styles (Manage) edits them: its own rows are in bold under its category's, the name typed, the
+pens, colour and pattern picked; New adds one by the name typed, Delete takes one away and a symbol drawn in it goes back to
+its category, and a rename follows into the symbols drawn in it. They are a step of the family's history, not the project's,
+and reach the project on Load into Project (`family_subcategory_tests.rs`, `tests/family_subcategories.rs`).
 
 `Model::component_marks` places a component's marks (mirrored, then turned and moved) and `Model::opening_marks` an opening's,
 and `render::marks` draws them: lines in the category's pen (`BY_CATEGORY`, so Object Styles and Visibility/Graphics apply), dots
@@ -1674,7 +1692,7 @@ on no other level's; the forms are outlined by the old rule (whole while any of 
 and not in ceiling plans). A component with no forms draws its symbols the same way. IFC export ignores symbols (they are plan notation, not geometry); the Family Editor's Annotate > Detail makes
 all five parts. Library parts: a symbol of any kind has its own id and GUID (`HasPart`, `keep_parts`). A file written with
 `text` or `dot` symbols, or symbols on a category other than a door or a window, is read by an older version only with them left
-out or refused, so the file format is unchanged. A component's `fill` and `color` came with format 21 (see `FORMAT`): a project of 21 is
+out or refused, so the file format is unchanged. A component's `fill`, `color` and a family's `subcategories` came with format 21 (see `FORMAT`): a project of 21 is
 refused by a build that reads up to 20, and a family file, which has no format, is refused by an older build's strict reading
 (an unknown field), so neither is lost without a word.
 

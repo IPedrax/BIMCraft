@@ -149,7 +149,7 @@ fn object_styles_has_a_row_for_each_family_category_and_component_sets_them_all(
     assert_eq!(rows, all);
     assert_eq!(subs, ["dooropening", "windowopening", "railingrail", "railingpost", "railingbaluster", "railingpanel"]);
     assert!(COMPONENTS.iter().all(|c| rows.contains(c)) && !rows.contains(&COMPONENT));
-    let start = ObjectStyle { projection: Pen::PROJECTION, cut: Pen::CUT };
+    let start = ObjectStyle::pens(Pen::PROJECTION, Pen::CUT);
     assert_eq!(s.model.object_style("lighting"), start);
     // A weight set once, for a category.
     s.execute("object_styles", &json!({"categories": {"lighting": {"projection": 2}}})).unwrap();
@@ -157,13 +157,13 @@ fn object_styles_has_a_row_for_each_family_category_and_component_sets_them_all(
     assert_eq!(s.model.object_style("outlet"), start);
     // `component` names every one of them that has none of its own, as it did when it was the only row.
     s.execute("object_styles", &json!({"categories": {"component": {"projection": 6, "cut": 7}}})).unwrap();
-    assert_eq!(s.model.object_style("outlet"), ObjectStyle { projection: Pen(6), cut: Pen(7) });
-    assert_eq!(s.model.object_style("lighting"), ObjectStyle { projection: Pen(2), cut: Pen::CUT }, "its own row prevails");
-    assert_eq!(s.model.object_style("wall"), ObjectStyle { projection: Pen::PROJECTION, cut: Pen::CUT });
+    assert_eq!(s.model.object_style("outlet"), ObjectStyle::pens(Pen(6), Pen(7)));
+    assert_eq!(s.model.object_style("lighting"), ObjectStyle::pens(Pen(2), Pen::CUT), "its own row prevails");
+    assert_eq!(s.model.object_style("wall"), ObjectStyle::pens(Pen::PROJECTION, Pen::CUT));
     // A category given what it starts with, while `component` says another, keeps saying it.
     s.execute("object_styles", &json!({"categories": {"switch": {"projection": 4, "cut": 10}}})).unwrap();
     assert_eq!(s.model.object_style("switch"), start);
-    assert_eq!(s.model.object_style("outlet"), ObjectStyle { projection: Pen(6), cut: Pen(7) });
+    assert_eq!(s.model.object_style("outlet"), ObjectStyle::pens(Pen(6), Pen(7)));
     let (m, _) = Model::read(&s.model.to_json().unwrap()).unwrap();
     assert_eq!(m.object_styles, s.model.object_styles);
     s.execute("object_styles", &json!({"reset": true})).unwrap();
@@ -237,7 +237,7 @@ fn a_project_saved_before_the_split_opens_and_draws_unchanged() {
     let look = Look::of(&s.model, 100000);
     for id in ids {
         assert_eq!(look.edge(id, black), Rgb(200, 0, 0), "{id}");
-        assert_eq!(s.model.object_style_of(s.model.elements.get(id).unwrap()), ObjectStyle { projection: Pen(2), cut: Pen(3) });
+        assert_eq!(s.model.object_style_of(s.model.elements.get(id).unwrap()), ObjectStyle::pens(Pen(2), Pen(3)));
     }
     // The template that hides `component` hides every one in the view that follows it.
     assert!(ids.iter().all(|id| !shown(&s, 100001, *id)));

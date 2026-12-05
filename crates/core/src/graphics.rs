@@ -252,6 +252,11 @@ pub fn sub(key: &str) -> Option<&'static Sub> {
     SUBCATEGORIES.iter().find(|s| s.key == key)
 }
 
+/// The category subcategory `key` is of: a built-in one's, or a family's ([`crate::subcategory::parent`]).
+pub fn parent_of(key: &str) -> Option<&str> {
+    sub(key).map(|s| s.parent).or_else(|| crate::subcategory::parent(key))
+}
+
 /// The subcategories of category `parent`, in order.
 pub fn subcategories(parent: &str) -> impl Iterator<Item = &'static Sub> + '_ {
     SUBCATEGORIES.iter().filter(move |s| s.parent == parent)
@@ -842,7 +847,7 @@ impl Graphics {
             Some(o) => o.hidden || (off_unless_shown(c) && !o.shown),
             None => off_unless_shown(c),
         };
-        own || sub(c).is_some_and(|s| self.hides(s.parent)) || (COMPONENTS.contains(&c) && self.hides(COMPONENT))
+        own || parent_of(c).is_some_and(|p| self.hides(p)) || (COMPONENTS.contains(&c) && self.hides(COMPONENT))
     }
 
     /// These with `component` split into the family categories it names: each takes its own override laid over it, and
@@ -865,7 +870,7 @@ impl Graphics {
         if own {
             return Some(c);
         }
-        let parent = sub(c).map(|s| s.parent).or_else(|| COMPONENTS.contains(&c).then_some(COMPONENT))?;
+        let parent = parent_of(c).or_else(|| COMPONENTS.contains(&c).then_some(COMPONENT))?;
         self.hidden_by(parent)
     }
 
@@ -880,7 +885,7 @@ impl Graphics {
             return Err(format!("it applies {} filters; a view applies up to {MAX_APPLIED}", self.filters.len()));
         }
         for (c, o) in &self.categories {
-            if !drawn(c) {
+            if !drawn(c) && m.subcategory(c).is_none() {
                 return Err(format!(
                     "`{c}` isn't a category views draw; there are: {}",
                     MODEL
@@ -1883,11 +1888,11 @@ impl<'a> Each<'a> {
         };
         let category = g.categories.get(cat).map_or(all.clone(), |c| c.over(&all));
         // A subcategory's row, over its category's: what its lines are drawn with where it says something.
-        for s in subcategories(cat) {
-            if let Some(row) = g.categories.get(s.key) {
+        for key in subcategories(cat).map(|s| s.key).chain(m.subcategories_of(cat).map(|(k, _)| k)) {
+            if let Some(row) = g.categories.get(key) {
                 let o = layered(row.over(&category));
                 if !o.is_empty() {
-                    look.sub_paint.insert((id, s.key), o);
+                    look.sub_paint.insert((id, key), o);
                 }
             }
         }
