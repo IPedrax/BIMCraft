@@ -1560,8 +1560,9 @@ other_files(
         "grid_type",
         ui_msg!("Grid Types"),
         &[],
-        "{name?, like?, rename?, delete?: true, …values} a grid type of the project's, as Revit's type parameters: Graphics: \
-         `line_pattern` (a line pattern of the project's, mm on paper; null, a solid line), `line_pen` (0 to 16; 4), `color` \
+        "{name?, like?, rename?, delete?: true, …values} a grid type of the project's, as Revit's type parameters: `symbol` \
+         bubble|annotation_family|none and `heading` {family?, type?, offset?, params?, bindings?}; Graphics: `line_pattern` (a \
+         line pattern of the project's, mm on paper; null, a solid line), `line_pen` (0 to 16; 4), `color` \
          (\"#rrggbb\" or [r, g, b]; #3c6496). Text: `font` (as text types take; Arial), `text_size` (2.5 mm), `bold`, \
          `italic`, `underline`, `width_factor` (1). A new one starts as `like` says, else as the default. A project starts with \
          `Grid - ISO 128` (a new grid's type), `Grid - DIN 1356`, `Grid - ASME Y14.2`, `Grid - Architectural`, `Grid - \
@@ -1620,8 +1621,9 @@ other_files(
         &[],
         "{name?, like?, rename?, delete?: true, …values} a spot elevation type of the project's: `units` (mm, cm, m, in, ft, \
          ft-in; null for the project's), `decimals` (0 to 6; null for the project's precision; not in inches or feet and \
-         inches), `symbol` none|triangle|rectangle (rectangle puts the label in a rectangular frame, as Ukrainian \
-         drawings mark a level), `symbol_size` (5), `heading` {family?, type?, offset?, params?, bindings?, text_offset?, \
+         inches), `symbol` none|triangle|rectangle|annotation_family (rectangle puts the label in a rectangular frame, as \
+         Ukrainian drawings mark a level; annotation_family uses `heading.family`), `symbol_size` (5), `heading` \
+         {family?, type?, offset?, params?, bindings?, text_offset?, \
          label?}, and its text's `font` (BIMCraft Lettering), `text_size` (2.0), `bold`, `italic`, `underline`, \
          `width_factor` (1) and `text_color`. A new one starts as `like` says, else as the default. A \
          project starts with `Spot Elevation`. `rename` renames it, its spot elevations following; `delete` takes it away \
@@ -1634,7 +1636,7 @@ other_files(
         &[],
         "{name?, like?, rename?, delete?: true, …values} a level type of the project's: `units` (mm, cm, m, in, ft, ft-in; \
          null for the project's), `decimals` (0 to 6; null for the project's precision; not in inches or feet and inches), \
-         `show_name` (true), `symbol` none|triangle|circle, `symbol_size` (5), `heading` {family?, type?, offset?, \
+         `show_name` (true), `symbol` none|triangle|circle|annotation_family, `symbol_size` (5), `heading` {family?, type?, offset?, \
          params?, bindings?, text_offset?, label?}, and its text's `font` (BIMCraft Lettering), `text_size` (2.0), \
          `bold`, `italic`, `underline`, `width_factor` (1) and `text_color`. A new one starts as `like` says, else as \
          the default. A project starts with `Level Head`. `rename` renames it, its levels following; `delete` takes it away \

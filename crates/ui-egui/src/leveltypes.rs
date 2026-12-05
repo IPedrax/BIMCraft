@@ -186,15 +186,20 @@ impl BimApp {
                         SpotElevationSymbol::None => t("None").to_string(),
                         SpotElevationSymbol::Triangle => t("Triangle").to_string(),
                         SpotElevationSymbol::Rectangle => t("Rectangle").to_string(),
+                        SpotElevationSymbol::AnnotationFamily => t("Annotation Family").to_string(),
                     };
-                    let symbols = [t("None").to_string(), t("Triangle").to_string(), t("Rectangle").to_string()];
+                    let symbols =
+                        [t("None").to_string(), t("Triangle").to_string(), t("Rectangle").to_string(), t("Annotation Family").to_string()];
                     tb.pick(t("Symbol"), &mut symbol, &symbols);
+                    let family_symbol = symbol == t("Annotation Family");
                     d.t.symbol = if symbol == t("None") {
                         SpotElevationSymbol::None
                     } else if symbol == t("Triangle") {
                         SpotElevationSymbol::Triangle
-                    } else {
+                    } else if symbol == t("Rectangle") {
                         SpotElevationSymbol::Rectangle
+                    } else {
+                        SpotElevationSymbol::AnnotationFamily
                     };
                     tb.drag(t("Symbol Size"), DragValue::new(&mut d.t.symbol_size).range(0.0..=50.0).speed(0.1).max_decimals(2));
                     let mut form = TextForm {
@@ -207,7 +212,7 @@ impl BimApp {
                         color: &mut d.t.text_color,
                     };
                     text_rows(tb, &mut form, &mut d.find, &fonts);
-                    crate::headingui::heading_rows(tb, &model, &mut d.t.heading, crate::headingui::HeadingKind::Spot, true);
+                    crate::headingui::heading_rows(tb, &model, &mut d.t.heading, crate::headingui::HeadingKind::Spot, family_symbol);
                     preview(tb, &model, d.t.format(), false);
                 });
                 typeprops::error(ui, d.error.as_deref());
@@ -292,15 +297,20 @@ impl BimApp {
                         LevelSymbol::None => t("None").to_string(),
                         LevelSymbol::Triangle => t("Triangle").to_string(),
                         LevelSymbol::Circle => t("Circle").to_string(),
+                        LevelSymbol::AnnotationFamily => t("Annotation Family").to_string(),
                     };
-                    let symbols = [t("None").to_string(), t("Triangle").to_string(), t("Circle").to_string()];
+                    let symbols =
+                        [t("None").to_string(), t("Triangle").to_string(), t("Circle").to_string(), t("Annotation Family").to_string()];
                     tb.pick(t("Symbol"), &mut symbol, &symbols);
+                    let family_symbol = symbol == t("Annotation Family");
                     d.t.symbol = if symbol == t("None") {
                         LevelSymbol::None
                     } else if symbol == t("Triangle") {
                         LevelSymbol::Triangle
-                    } else {
+                    } else if symbol == t("Circle") {
                         LevelSymbol::Circle
+                    } else {
+                        LevelSymbol::AnnotationFamily
                     };
                     tb.drag(t("Symbol Size"), DragValue::new(&mut d.t.symbol_size).range(0.0..=50.0).speed(0.1).max_decimals(2));
                     let mut form = TextForm {
@@ -313,7 +323,7 @@ impl BimApp {
                         color: &mut d.t.text_color,
                     };
                     text_rows(tb, &mut form, &mut d.find, &fonts);
-                    crate::headingui::heading_rows(tb, &model, &mut d.t.heading, crate::headingui::HeadingKind::Level, true);
+                    crate::headingui::heading_rows(tb, &model, &mut d.t.heading, crate::headingui::HeadingKind::Level, family_symbol);
                     preview(tb, &model, d.t.format(), true);
                 });
                 typeprops::error(ui, d.error.as_deref());

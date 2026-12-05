@@ -14,8 +14,6 @@ pub(crate) const ROOM_POINT_START: [f64; 3] = [0.0, 0.0, 300.0];
 
 /// The labels of the options' rows, in Revit's order.
 pub(crate) const SCALE_WITH_VIEW: &str = msg!("Scale with View");
-pub(crate) const TEXT_UPRIGHT: &str = msg!("Text Upright");
-pub(crate) const TEXT_ROTATES: &str = msg!("Text Rotates with Family");
 pub(crate) const WORK_PLANE_BASED: &str = msg!("Work Plane-Based");
 pub(crate) const ALWAYS_VERTICAL: &str = msg!("Always Vertical");
 pub(crate) const CUT_WITH_VOIDS: &str = msg!("Cut with Voids When Loaded");
@@ -102,24 +100,35 @@ pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: 
     if category.is_annotation() {
         tick(ui, SCALE_WITH_VIEW, &mut o.scale_with_view, true)
             .on_hover_text(t("On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."));
-        let upright = tick(ui, TEXT_UPRIGHT, &mut o.text_upright, true)
-            .on_hover_text(t("On: its labels stay horizontal when the symbol is turned. Off: they follow Text Rotates with Family."));
-        if upright.changed() && o.text_upright {
-            o.text_rotates = false;
-        }
-        let rotates = tick(ui, TEXT_ROTATES, &mut o.text_rotates, true)
-            .on_hover_text(t("On: its labels turn with the symbol, but a half-turn is flipped back so they read."));
-        if rotates.changed() && o.text_rotates {
-            o.text_upright = false;
-        }
+        ui.label(t("Text Rotation"));
+        let upright = t("Upright").to_string();
+        let rotates = t("Rotate with Family").to_string();
+        let follow = t("Follow Family").to_string();
+        let mut picked = if o.text_upright {
+            upright.clone()
+        } else if o.text_rotates {
+            rotates.clone()
+        } else {
+            follow.clone()
+        };
+        egui::ComboBox::from_id_salt((salt, "text-rotation")).selected_text(&picked).width(w).show_ui(ui, |ui| {
+            for name in [&follow, &rotates, &upright] {
+                ui.selectable_value(&mut picked, (*name).clone(), name.as_str());
+            }
+        });
+        o.text_upright = picked == upright;
+        o.text_rotates = picked == rotates;
+        ui.end_row();
     }
     let hosted = category.hosted();
     // A door's or a window's family can't be one, though one a file made so can still be turned off.
     let allowed = !hosted || o.work_plane_based;
     tick(ui, WORK_PLANE_BASED, &mut o.work_plane_based, allowed)
         .on_disabled_hover_text(t("A door or a window stands in its wall: it can't be work plane-based."));
-    // Allowed off without Work Plane-Based too, as agreed: a wall-hosted family has it.
-    tick(ui, ALWAYS_VERTICAL, &mut o.always_vertical, true);
+    // Allowed off without Work Plane-Based too, as agreed: a wall-hosted family has it. An annotation family has no
+    // sloped host to stay upright on, so it is shown greyed.
+    tick(ui, ALWAYS_VERTICAL, &mut o.always_vertical, !category.is_annotation())
+        .on_disabled_hover_text(t("An annotation family is 2D: it has no sloped host to stay upright on."));
     tick(ui, CUT_WITH_VOIDS, &mut o.cut_with_voids_when_loaded, true);
     tick(ui, SHARED, &mut o.shared, true);
     let mut on = o.room_calculation_point.is_some();

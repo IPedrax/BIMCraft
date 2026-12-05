@@ -2338,7 +2338,8 @@ fn level_names(m: &Model, id: impl Key) -> f32 {
         .iter()
         .map(|(_, l)| {
             let t = m.level_type(l);
-            if t.heading.family.is_some()
+            if t.symbol == crate::elevation_types::LevelSymbol::AnnotationFamily
+                && t.heading.family.is_some()
                 && let Some(family) = m.heading_family(&t.heading)
                 && let Ok(values) = m.heading_values(&t.heading, &level_values(m, l, scale), &m.level_heading_text(l))
                 && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(family, &values)
@@ -2353,7 +2354,12 @@ fn level_names(m: &Model, id: impl Key) -> f32 {
                 let layout = crate::text::layout(&tt, text, &crate::text::styles(&tt, text, false, &[]));
                 label_width(&layout, text, sheet::DENSITY as f32)
             };
-            let marker = if t.symbol == crate::elevation_types::LevelSymbol::None { 0.0 } else { t.symbol_size as f32 };
+            let marker =
+                if matches!(t.symbol, crate::elevation_types::LevelSymbol::None | crate::elevation_types::LevelSymbol::AnnotationFamily) {
+                    0.0
+                } else {
+                    t.symbol_size as f32
+                };
             let text = if t.heading.label.is_some() {
                 width(&m.level_heading_text(l))
             } else {
@@ -3043,7 +3049,7 @@ fn section_base_cancellable(
         let dash = d.note_dash(&[12.0, 4.0]);
         d.stroke(vec![a, b], Pen::PROJECTION, INK, dash, false);
         let t = m.level_type(l);
-        if t.heading.family.is_some() {
+        if t.symbol == crate::elevation_types::LevelSymbol::AnnotationFamily && t.heading.family.is_some() {
             let view = Some(m.guid(id));
             let owner = level_values(m, l, scale_of(m, id));
             if heading_family(&mut d, m, &t.heading, &owner, &m.level_heading_text(l), P2(to, l.elevation), 0.0, view, false) {
@@ -3090,7 +3096,7 @@ fn section_base_cancellable(
         {
             let along = (x - v.start).dot(u);
             d.owner = Some(grid_id);
-            grid(&mut d, m, g, P2(along, lo - GRID_PAST), P2(along, hi + GRID_PAST));
+            grid(&mut d, m, g, P2(along, lo - GRID_PAST), P2(along, hi + GRID_PAST), Some(m.guid(id)));
         }
     }
     // Reference planes square to it (Revit's rule: their normal across the way it looks), their trace dashed green over
@@ -4254,7 +4260,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             // Cropped, a grid stops at the crop's edge, with its bubbles there.
             Element::Grid(g) => {
                 if let Some((a, b)) = crop.map_or(Some((g.start, g.end)), |[lo, hi]| clip(g.start, g.end, lo, hi)) {
-                    grid(&mut d, m, g, a, b);
+                    grid(&mut d, m, g, a, b, Some(key));
                 }
             }
             Element::Room(r) if r.level == level && inside(r.point) && !up => {
@@ -7150,7 +7156,7 @@ pub(crate) fn frame_at(d: &Drawing, top_left: P2, angle: f64) -> NoteFrame {
 fn spot_mark(d: &mut Drawing, m: &Model, sp: &crate::model::Spot, (x, y): (f32, f32), anchor: P2) {
     let t = m.spot_elevation_type(sp);
     let text = m.spot_heading_text(sp);
-    if t.heading.family.is_some() {
+    if t.symbol == crate::elevation_types::SpotElevationSymbol::AnnotationFamily && t.heading.family.is_some() {
         let paper = m.sheet(sp.view).is_some();
         let scale = if paper { 1.0 } else { scale_of(m, sp.view) };
         let owner = spot_values(m, sp, scale);
@@ -7276,6 +7282,7 @@ fn level_marker(d: &mut Drawing, (x, y): (f32, f32), t: &crate::elevation_types:
         crate::elevation_types::LevelSymbol::Triangle => {
             d.stroke(vec![(x, y), (x - size / 2.0, y - size), (x + size / 2.0, y - size)], Pen::PROJECTION, INK, None, true);
         }
+        crate::elevation_types::LevelSymbol::AnnotationFamily => {}
         crate::elevation_types::LevelSymbol::Circle => {
             let r = size / 2.0;
             let ring: Vec<(f32, f32)> = (0..32)
@@ -7492,8 +7499,8 @@ fn elevation_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
     let text = m.elevation_heading_text(v);
     if t.marker == crate::headings::ElevationMarker::AnnotationFamily && t.heading.family.is_some() {
         let owner = elevation_values(m, v, view);
-        let look = v.looking();
-        let angle = look.1.atan2(look.0).to_degrees();
+        let line = v.end - v.start;
+        let angle = line.1.atan2(line.0).to_degrees();
         if heading_family(d, m, &t.heading, &owner, &text, crate::elevation::mark(v), angle, view, false) {
             return;
         }
@@ -7530,7 +7537,7 @@ fn elevation_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
 }
 
 /// A grid line drawn in its type's pattern, pen and colour, with a bubble holding its name beyond each end.
-fn grid(d: &mut Drawing, m: &Model, g: &Grid, start: P2, end: P2) {
+fn grid(d: &mut Drawing, m: &Model, g: &Grid, start: P2, end: P2, view: Option<Guid>) {
     // A file that names a type it no longer has (a broken file, which `check` wouldn't pass) draws in the project's default.
     let t = m
         .grid_types
@@ -7550,7 +7557,21 @@ fn grid(d: &mut Drawing, m: &Model, g: &Grid, start: P2, end: P2) {
     // Big enough for the name, and never smaller than a quarter of a millimetre of paper across: a ring round nothing reads
     // as a dot on the end of the line.
     let r = (0.6 * t.text_size + layout.width.max(layout.height) / 2.0).max(2.2) as f32 * px_per_mm;
-    for ((x, y), k) in [(a, -1.0f32), (b, 1.0f32)] {
+    let mut family = [false, false];
+    if t.symbol == crate::grids::GridSymbol::AnnotationFamily {
+        let scale = view.map_or_else(|| "1:100".to_string(), |id| format!("1:{}", scale_of(m, id)));
+        let owner = BTreeMap::from([("name", g.name.clone()), ("type", g.type_name.clone()), ("scale", scale)]);
+        let angle = (end - start).1.atan2((end - start).0).to_degrees();
+        family[0] = heading_family(d, m, &t.heading, &owner, &g.name, start, angle, view, false);
+        family[1] = heading_family(d, m, &t.heading, &owner, &g.name, end, angle, view, false);
+    }
+    if t.symbol == crate::grids::GridSymbol::None {
+        return;
+    }
+    for (i, ((x, y), k)) in [(a, -1.0f32), (b, 1.0f32)].into_iter().enumerate() {
+        if family[i] {
+            continue;
+        }
         let c = (x + dir.0 * r * k, y + dir.1 * r * k);
         let ring = (0..32).map(|i| {
             let th = i as f32 * (PI as f32) / 16.0;

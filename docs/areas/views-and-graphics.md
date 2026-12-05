@@ -880,6 +880,8 @@ grid's type is checked like a dimension's (`Model::check`).
 
 | Field | Meaning | Default |
 |---|---|---|
+| `symbol` | What each end draws: `bubble` with the name, `annotation_family`, or `none` | `bubble` |
+| `heading.family`, `heading.type` | The annotation family and type at each end when `symbol` is `annotation_family` | none |
 | `line_pattern` | A line pattern of the project by name (`lines.rs`), its lengths mm on paper; none, a solid line | `Grid - ISO Dash Dot` for the ISO type |
 | `line_pen` | The pen the line and its bubble are drawn in | 4 (0.18 mm on paper) |
 | `color` | The line's and its name's colour | `[60, 100, 150]` |
@@ -1258,8 +1260,9 @@ the project's precision. A type may therefore read metres to three places while 
 elevation now keeps the project's precision: with `units m, decimals 3` it prints `+3.600`, not `+3.60`. The sign stays a
 project setting; a type has no field for it.
 
-The type also draws the marker: a spot elevation's filled triangle, none or a rectangle (`symbol`, `symbol_size`), and a
-level's open triangle, circle or none, with `show_name` for its name over the line and its height below. A rectangle
+The type also draws the marker: a spot elevation's filled triangle, none, a rectangle or an annotation family (`symbol`,
+`symbol_size`), and a level's open triangle, circle, none or an annotation family, with `show_name` for its name over the line
+and its height below. With `annotation_family`, the type's `heading.family` draws the symbol; the built-in mark is not drawn. A rectangle
 symbol puts the text itself in a rectangular frame on the shelf, as Ukrainian drawings mark a level. Edits of both are in Type
 Properties (`leveltypes.rs`), opened by Edit Type in Properties or the Project Browser.
 
@@ -1276,9 +1279,9 @@ values. The family draws the head instead of the built-in mark: its instance tex
 values (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`), and its labels read them. If the family,
 its type or a parameter is missing, `Model::check` says so and the drawing falls back to the built-in mark. A family's **Text
 Upright** option (Family Category and Parameters) keeps its labels horizontal, left to right and top to bottom, while its
-lines, fills and dots turn with the instance. **Text Rotates with Family** instead turns the labels with the symbol, but flips a
-half-turn back so they read; with neither ticked, they turn as the symbol does. An elevation's family mark always turns with
-the side it looks from; the text follows the family's choice.
+lines, fills and dots turn with the instance. Its **Text Rotation** list chooses **Upright** (always horizontal), **Rotate with
+Family** (turn with the symbol, but flip a half-turn back so it reads) or **Follow Family** (turn exactly as the symbol does).
+An elevation's family mark turns perpendicular to its line; the text follows the family's choice.
 
 `numbering` chooses `manual` or `auto`, `arabic` or `cyrillic_upper`, a next value, prefix, suffix, separator and the letters
 an elevation skips. A new view of an automatic type takes the next free number; a manual one takes the **Number** in Properties.

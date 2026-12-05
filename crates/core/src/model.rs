@@ -9948,6 +9948,7 @@ impl Model {
         }
         for (n, t) in &self.grid_types {
             t.check(n, &self.line_patterns)?;
+            self.check_heading_family(&t.heading, &format!("grid type `{n}`"))?;
         }
         for (n, t) in &self.title_blocks {
             t.check(n)?;

@@ -1777,6 +1777,11 @@ impl Model {
                 f(&Kind::Family, &mut h.family);
             }
         }
+        for t in self.grid_types.values_mut() {
+            if let Some(h) = &mut t.heading.family {
+                f(&Kind::Family, &mut h.family);
+            }
+        }
         for m in self.materials.values_mut() {
             for tx in m.pictures_mut().filter(|tx| !tx.image.is_empty()) {
                 f(&Kind::Picture, &mut tx.image);

@@ -841,7 +841,8 @@ wide as the selector, a long name cut short and whole in its tooltip; wall types
 
 A spot elevation and a level draw their label in a type, chosen in the Type Selector: Edit Type in Properties (or the Project
 Browser) opens Spot Elevation Type Properties or Level Type Properties (`leveltypes.rs`). The dialogs set the label's units
-and places, its marker (`symbol`, `symbol_size`, a triangle, none or a rectangle) and its lettering, and a level's `show_name`; a preview under them reads zero,
+and places, its marker (`symbol`, `symbol_size`, a triangle, none, a rectangle or an annotation family) and its lettering, and
+a level's `show_name`; a preview under them reads zero,
 `+3.6` and `-0.45` as the type will, with the project's signs. The signs themselves stay in Manage > Project Units.
 
 A section and an elevation draw their head in a type too, chosen in the Type Selector: Edit Type in Properties (or the
@@ -853,8 +854,8 @@ each open **Heading Family (Start Marker)** or **Heading Family (End Marker)** w
 those groups stay visible, greyed and untouchable. Elevation's **Marker** does the same for its one **Heading Family**.
 **Family Type** and **Parameter Links** put an annotation family in the head: each instance text parameter is given an owner
 value (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`). Whether that family's text stays
-horizontal when the mark turns is its own **Text Upright** option in Family Category and Parameters; **Text Rotates with
-Family** turns them with it but flips a half-turn back. `{number}` is the view's **Number** in Properties, or the next free one
+horizontal when the mark turns is its own **Text Rotation** list in Family Category and Parameters: **Upright**, **Rotate with
+Family** (flips a half-turn back) or **Follow Family**. `{number}` is the view's **Number** in Properties, or the next free one
 when the type's numbering is Automatic. `section` and `elevation` take the type and number, and `elements`/`modify` give and take both with the
 finished `heading_text`.
 

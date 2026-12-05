@@ -3,7 +3,7 @@
 
 use crate::popup::Modal;
 
-use bimcraft_core::grids::GridType;
+use bimcraft_core::grids::{GridSymbol, GridType};
 use bimcraft_core::lines::SOLID;
 use bimcraft_core::model::{Element, Id, Model};
 use egui::{ComboBox, Context, DragValue, Id as UiId, TextEdit};
@@ -73,6 +73,30 @@ impl BimApp {
                 asked = typeprops::head(ui, "grid-type", &tf("System Family: {}", &[t("Grid")]), &names, &d.name, &mut d.naming, true);
                 let below = typeprops::foot_height(ui, d.error.is_some());
                 typeprops::table(ui, "grid-type", below, |tb| {
+                    tb.group("Marker");
+                    let mut symbol = match d.t.symbol {
+                        GridSymbol::Bubble => t("Bubble").to_string(),
+                        GridSymbol::AnnotationFamily => t("Annotation Family").to_string(),
+                        GridSymbol::None => t("None").to_string(),
+                    };
+                    let symbols = [t("Bubble").to_string(), t("Annotation Family").to_string(), t("None").to_string()];
+                    tb.pick(t("Symbol"), &mut symbol, &symbols);
+                    let family_symbol = symbol == t("Annotation Family");
+                    d.t.symbol = if symbol == t("Bubble") {
+                        GridSymbol::Bubble
+                    } else if symbol == t("Annotation Family") {
+                        GridSymbol::AnnotationFamily
+                    } else {
+                        GridSymbol::None
+                    };
+                    crate::headingui::family_rows(
+                        tb,
+                        &model,
+                        "Heading Family",
+                        &mut d.t.heading.family,
+                        crate::headingui::HeadingKind::Grid,
+                        family_symbol,
+                    );
                     tb.group("Graphics");
                     let mut pattern = d.t.line_pattern.clone().unwrap_or_else(|| t(SOLID).to_string());
                     tb.pick(t("Line Pattern"), &mut pattern, &patterns);

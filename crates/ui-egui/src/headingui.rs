@@ -15,6 +15,7 @@ pub(crate) enum HeadingKind {
     Elevation,
     Level,
     Spot,
+    Grid,
 }
 
 impl HeadingKind {
@@ -23,6 +24,7 @@ impl HeadingKind {
             HeadingKind::Section | HeadingKind::Elevation => "{number}, {name}, {type}, {scale}",
             HeadingKind::Level => "{name}, {level}, {value}, {elevation}, {type}, {scale}",
             HeadingKind::Spot => "{value}, {elevation}, {type}, {scale}",
+            HeadingKind::Grid => "{name}, {type}, {scale}",
         }
     }
 
@@ -41,6 +43,10 @@ impl HeadingKind {
             },
             HeadingKind::Spot => match name.as_str() {
                 "elevation" | "value" | "height" => Some("{value}"),
+                _ => None,
+            },
+            HeadingKind::Grid => match name.as_str() {
+                "title" | "name" | "grid" => Some("{name}"),
                 _ => None,
             },
         }

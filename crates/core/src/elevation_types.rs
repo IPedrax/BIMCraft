@@ -83,6 +83,8 @@ pub enum SpotElevationSymbol {
     Triangle,
     /// Its value in a rectangular frame on the shelf, as Ukrainian drawings mark a level.
     Rectangle,
+    /// The spot's annotation family, in `heading.family`.
+    AnnotationFamily,
 }
 
 /// What a level's label draws on its line: nothing, an open triangle pointing down, or a circle.
@@ -95,6 +97,8 @@ pub enum LevelSymbol {
     Triangle,
     /// A circle on the line's end.
     Circle,
+    /// The level's annotation family, in `heading.family`.
+    AnnotationFamily,
 }
 
 fn symbol_size() -> f64 {
