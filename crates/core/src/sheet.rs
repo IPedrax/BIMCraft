@@ -132,7 +132,7 @@ pub fn follow_scale(m: &mut Model, view: impl Key, scale: f64) {
 /// offered project scale from the default up at which [`spot`] finds it and its title a place in the
 /// sheet's room, clear of the views there and the title block (or in the title block's drawing
 /// area). If none fits, use the coarsest offered scale. Assigned view and template scales are kept.
-pub fn default_scale(m: &Model, sheet: impl Key, view: impl Key) -> f64 {
+pub fn default_scale(m: &Model, sheet: impl Key, view: impl Key, angle: f64) -> f64 {
     let own = graphics::scale_of(m, view);
     let assigned = graphics::graphics_of(m, view).is_some_and(|g| g.resolved(m).scale.is_some());
     if assigned || !matches!(m.elements.get(view), Some(Element::View3D(_))) {
@@ -141,13 +141,25 @@ pub fn default_scale(m: &Model, sheet: impl Key, view: impl Key) -> f64 {
     let sheet = m.guid(sheet);
     let mut scales: Vec<f64> = m.units.scales().iter().copied().filter(|n| *n >= own).collect();
     scales.sort_by(f64::total_cmp);
-    scales.iter().copied().find(|n| free_spot(m, sheet, view, *n).is_some()).or_else(|| scales.last().copied()).unwrap_or(own)
+    scales.iter().copied().find(|n| free_spot(m, sheet, view, *n, angle).is_some()).or_else(|| scales.last().copied()).unwrap_or(own)
 }
 
 /// Viewport `id`'s view frame, and where that frame's top left corner sits in its sheet's drawing,
 /// px: a point `p` of the view is at `frame.px(p)` plus that corner.
 pub fn frame(m: &Model, id: impl Key) -> Option<(View, (f32, f32))> {
     frame_in(m, &Work::new(), id)
+}
+
+/// Viewport `id`'s four corners on its paper, mm, turned about its `at` as it is: top left, top right,
+/// bottom right, bottom left of the plain frame. None when it isn't a viewport or its view can't be framed.
+pub fn corners(m: &Model, id: impl Key) -> Option<[P2; 4]> {
+    let Some(Element::Viewport(vp)) = m.elements.get(id) else { return None };
+    let P2(w, h) = size(m, vp.view, vp.scale)?;
+    let (sin, cos) = crate::render::sin_cos_degrees(vp.angle);
+    let (sin, cos) = (f64::from(sin), f64::from(cos));
+    let at = |(x, y): (f64, f64)| P2(vp.at.0 + x * cos - y * sin, vp.at.1 + x * sin + y * cos);
+    let (w, h) = (w / 2.0, h / 2.0);
+    Some([at((-w, h)), at((w, h)), at((w, -h)), at((-w, -h))])
 }
 
 /// [`frame`], a section's of `work`.
@@ -163,18 +175,23 @@ const GAP: f64 = 10.0;
 /// Room under a view for its name, rule and scale, mm. Schedules have their title inside the table.
 const UNDER: f64 = 15.0;
 
-/// The complete view and title on paper: left, bottom, right and top relative to the view's centre.
-fn footprint(m: &Model, view: impl Key, scale: f64) -> Option<[f64; 4]> {
+/// The complete view and title on paper: left, bottom, right and top relative to the view's centre. `angle` is the
+/// viewport's turn, counter-clockwise about its centre.
+fn footprint(m: &Model, view: impl Key, scale: f64, angle: f64) -> Option<[f64; 4]> {
     let P2(w, h) = size(m, view, scale)?;
+    let (s, c) = crate::render::sin_cos_degrees(angle);
+    let (s, c) = (f64::from(s).abs(), f64::from(c).abs());
+    let (w2, h2) = (w / 2.0, h / 2.0);
+    let (across, up) = (w2 * c + h2 * s, w2 * s + h2 * c);
     if matches!(m.elements.get(view), Some(Element::Schedule(_))) {
-        return Some([-w / 2.0, -h / 2.0, w / 2.0, h / 2.0]);
+        return Some([-across, -up, across, up]);
     }
     let name = m.view_name(view).unwrap_or_default();
     // Lettering uppercases the name while drawing it (a character may expand to more than one).
     let name_width = f64::from(font::width(&name.to_uppercase(), (3.0 * DENSITY) as f32)) / DENSITY;
     let rule = f64::from(font::width(name, (3.0 * DENSITY) as f32)) / DENSITY + 10.0;
     let scale_width = f64::from(font::width(&m.units.scale(scale), (2.0 * DENSITY) as f32)) / DENSITY;
-    Some([-w / 2.0, -h / 2.0 - UNDER, (w / 2.0).max(-w / 2.0 + ROOM + name_width.max(rule).max(scale_width)), h / 2.0])
+    Some([-across, -up - UNDER, across.max(-across + ROOM + name_width.max(rule).max(scale_width)), up])
 }
 
 /// Where views go by default on a sheet: the box they keep inside (its title block's drawing area, else the border 5 mm
@@ -228,13 +245,13 @@ fn moved(b: [f64; 4], p: P2) -> [f64; 4] {
 /// free, otherwise beside or below another view or in a corner, clear of their titles and the
 /// title block, or inside the title block's drawing area when it gives one. When no candidate
 /// fits, continue right of all the views, off the paper without stacking.
-pub fn spot(m: &Model, sheet: impl Key, view: impl Key, scale: f64) -> P2 {
+pub fn spot(m: &Model, sheet: impl Key, view: impl Key, scale: f64, angle: f64) -> P2 {
     let sheet = m.guid(sheet);
-    free_spot(m, sheet, view, scale).unwrap_or_else(|| {
+    free_spot(m, sheet, view, scale, angle).unwrap_or_else(|| {
         // Keep overflow backgrounds wholly beyond the paper so they cannot erase its border or title block.
         let Room { middle, paper, inside, .. } = room(m, sheet);
         let right = placed(m, sheet).iter().map(|b| b[2]).reduce(f64::max).unwrap_or(inside[2]);
-        P2(right.max(paper.0) + GAP - footprint(m, view, scale).unwrap_or([0.0; 4])[0], middle.1)
+        P2(right.max(paper.0) + GAP - footprint(m, view, scale, angle).unwrap_or([0.0; 4])[0], middle.1)
     })
 }
 
@@ -243,16 +260,16 @@ fn placed(m: &Model, sheet: Guid) -> Vec<[f64; 4]> {
     m.on_sheet(sheet)
         .into_iter()
         .filter_map(|id| match m.elements.get(id) {
-            Some(Element::Viewport(v)) if v.sheet == sheet => Some(moved(footprint(m, v.view, v.scale)?, v.at)),
+            Some(Element::Viewport(v)) if v.sheet == sheet => Some(moved(footprint(m, v.view, v.scale, v.angle)?, v.at)),
             _ => None,
         })
         .collect()
 }
 
 /// [`spot`] when it finds view `view` at 1 : `scale` a place in the sheet's room; none when the view must go off the paper.
-fn free_spot(m: &Model, sheet: Guid, view: impl Key, scale: f64) -> Option<P2> {
+fn free_spot(m: &Model, sheet: Guid, view: impl Key, scale: f64, angle: f64) -> Option<P2> {
     let Room { inside: [west, south, east, north], title, middle, .. } = room(m, sheet);
-    let taken = footprint(m, view, scale).unwrap_or([0.0; 4]);
+    let taken = footprint(m, view, scale, angle).unwrap_or([0.0; 4]);
     let placed = placed(m, sheet);
     let reserved: Vec<[f64; 4]> = placed.iter().copied().chain(title).collect();
     // Candidate coordinates subtract and add half sizes; tolerate only their floating-point roundoff.
@@ -288,11 +305,11 @@ fn free_spot(m: &Model, sheet: Guid, view: impl Key, scale: f64) -> Option<P2> {
 }
 
 /// [`spot`], refused when the view and its title are larger than the drawing area its sheet's title block gives.
-pub fn automatic_center(m: &Model, sheet: impl Key, view: impl Key, scale: f64) -> Result<P2, String> {
+pub fn automatic_center(m: &Model, sheet: impl Key, view: impl Key, scale: f64, angle: f64) -> Result<P2, String> {
     let sheet = m.guid(sheet);
     let area = m.sheet(sheet).and_then(|s| m.title_block_of(s)).and_then(|(_, t)| t.drawing_area);
     if let Some([lo, hi]) = area {
-        let b = footprint(m, view, scale).ok_or_else(|| "the viewport frame cannot be measured at this scale".to_string())?;
+        let b = footprint(m, view, scale, angle).ok_or_else(|| "the viewport frame cannot be measured at this scale".to_string())?;
         let (taken, available) = (P2(b[2] - b[0], b[3] - b[1]), hi - lo);
         if taken.0 > available.0 || taken.1 > available.1 {
             return Err(format!(
@@ -302,14 +319,14 @@ pub fn automatic_center(m: &Model, sheet: impl Key, view: impl Key, scale: f64) 
             ));
         }
     }
-    Ok(spot(m, sheet, view, scale))
+    Ok(spot(m, sheet, view, scale, angle))
 }
 
 /// What to say of view `view` at 1 : `scale` standing at `at` on sheet `sheet` when it, or its title, reaches past
 /// the paper's edge: nothing when the paper holds it.
-pub fn off_paper(m: &Model, sheet: impl Key, view: impl Key, scale: f64, at: P2) -> Option<String> {
+pub fn off_paper(m: &Model, sheet: impl Key, view: impl Key, scale: f64, at: P2, angle: f64) -> Option<String> {
     let Room { paper, .. } = room(m, sheet);
-    let b = moved(footprint(m, view, scale)?, at);
+    let b = moved(footprint(m, view, scale, angle)?, at);
     let eps = 1e-6;
     (b[0] < -eps || b[1] < -eps || b[2] > paper.0 + eps || b[3] > paper.1 + eps).then(|| {
         format!(
@@ -567,7 +584,7 @@ fn view_into(
                 None => render::section_at(m, id, view, 1.0),
             };
             if let Some(img) = img {
-                d.push(Prim::Image { at: (ox, oy), width: img.width, height: img.height, rgba: img.rgba, ink: false });
+                d.push(Prim::Image { at: (ox, oy), width: img.width, height: img.height, rgba: img.rgba, ink: false, angle: 0.0 });
             }
             drawing
         }
@@ -582,7 +599,7 @@ fn view_into(
                 None => render::section_at(m, id, view, 1.0),
             };
             if let Some(img) = img {
-                d.push(Prim::Image { at: (ox, oy), width: img.width, height: img.height, rgba: img.rgba, ink: false });
+                d.push(Prim::Image { at: (ox, oy), width: img.width, height: img.height, rgba: img.rgba, ink: false, angle: 0.0 });
             }
             drawing
         }
@@ -608,7 +625,7 @@ fn view_into(
             if look.section_box().is_some() {
                 img.capped(&cam, &view3d::CapSource::new(m).caps_in(m, m.elements.id(id), &look), &[], &look);
             }
-            d.push(Prim::Image { at: (ox, oy), width: img.width, height: img.height, rgba: img.rgba, ink: false });
+            d.push(Prim::Image { at: (ox, oy), width: img.width, height: img.height, rgba: img.rgba, ink: false, angle: 0.0 });
             // Its dimensions, over the picture: lines of the sheet's, at paper size.
             let mut inner = Drawing::new(view);
             for mk in crate::dims3d::marks(m, id, &cam, &look, DENSITY) {
@@ -704,20 +721,33 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
         d.own(Some(vid));
         // Paper under it, its own: a click anywhere over a view picks it.
         let (w, h) = (view.width as f32, view.height as f32);
+        let middle = (ox + w / 2.0, oy + h / 2.0);
+        let start = d.prims.len();
         d.push(Prim::Fill { rings: vec![vec![(ox, oy), (ox + w, oy), (ox + w, oy + h), (ox, oy + h)]], color: PAPER });
         // A schedule's title is its first row; it has no view title under it.
-        if view_into(&mut d, m, &work, &mut scene, vp.view, view, (ox, oy), &mut drawn) != Some(true) {
+        let titled = view_into(&mut d, m, &work, &mut scene, vp.view, view, (ox, oy), &mut drawn);
+        // The view and its paper turn about its middle; its title, drawn after, stays horizontal.
+        d.rotate_from(start, middle, vp.angle);
+        if titled != Some(true) {
             continue;
         }
         d.part(Part::Projection);
-        // The title, under it: the view's name over a line, its scale under that.
+        // The title, under the turned frame's bounds: the view's name over a line, its scale under that.
         let name = m.view_name(vp.view).unwrap_or_default();
-        let corner = d.view.mm((ox, oy + view.height as f32));
-        let x = corner.0 + ROOM;
-        left(&mut d, name, P2(x, corner.1 - 5.0), 3.0);
+        let (x, y) = if vp.angle == 0.0 {
+            let corner = d.view.mm((ox, oy + view.height as f32));
+            (corner.0 + ROOM, corner.1)
+        } else {
+            let (w_mm, h_mm) = (f64::from(view.width) / DENSITY, f64::from(view.height) / DENSITY);
+            let (sin, cos) = crate::render::sin_cos_degrees(vp.angle);
+            let (sin, cos) = (f64::from(sin).abs(), f64::from(cos).abs());
+            let (across, up) = (w_mm / 2.0 * cos + h_mm / 2.0 * sin, w_mm / 2.0 * sin + h_mm / 2.0 * cos);
+            (vp.at.0 - across + ROOM, vp.at.1 - up)
+        };
+        left(&mut d, name, P2(x, y - 5.0), 3.0);
         let line = f64::from(font::width(name, (3.0 * DENSITY) as f32)) / DENSITY + 10.0;
-        d.line(&[P2(x, corner.1 - 8.0), P2(x + line, corner.1 - 8.0)], Pen::MEDIUM, INK, false);
-        left(&mut d, &m.units.scale(vp.scale), P2(x, corner.1 - 11.0), 2.0);
+        d.line(&[P2(x, y - 8.0), P2(x + line, y - 8.0)], Pen::MEDIUM, INK, false);
+        left(&mut d, &m.units.scale(vp.scale), P2(x, y - 11.0), 2.0);
     }
     for &(nid, e) in &on {
         if let Element::FilledRegion(r) = e
@@ -794,6 +824,67 @@ mod tests {
         // What a viewport draws is the viewport's to pick; the title block is the sheet's.
         assert_eq!(d.pick(at(P2(4000.0, 0.0)), 2.0), Some(100007));
         assert_eq!(d.pick(d.view.px(P2(20.0, 150.0)), 2.0), Some(100006));
+    }
+
+    #[test]
+    fn a_viewport_turns_about_its_middle() {
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+               sheet {"name": "Plans"}
+               place {"sheet": "A101", "view": 100000}"#,
+        )
+        .unwrap();
+        let viewport = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Viewport(_)).then_some(*id)).expect("a viewport");
+        let (view, (ox, oy)) = frame(&s.model, viewport).unwrap();
+        let (x, y) = view.px(P2(4000.0, 0.0));
+        let d = draw(&s.model, 100006).unwrap();
+        let paper = d.view.mm((x + ox, y + oy));
+        let centre = s.model.elements.get(viewport).and_then(|e| match e {
+            Element::Viewport(v) => Some(v.at),
+            _ => None,
+        });
+        let centre = centre.unwrap();
+        // A quarter turn counter-clockwise on the paper: (dx, dy) -> (-dy, dx).
+        let (dx, dy) = (paper.0 - centre.0, paper.1 - centre.1);
+        let turned = P2(centre.0 - dy, centre.1 + dx);
+        s.execute("rotate", &serde_json::json!({"ids": [viewport], "angle": 90})).unwrap();
+        let (_, angle) = s
+            .model
+            .elements
+            .get(viewport)
+            .and_then(|e| match e {
+                Element::Viewport(v) => Some((v.at, v.angle)),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(angle, 90.0);
+        let d = draw(&s.model, 100006).unwrap();
+        let png = png(&d).unwrap();
+        assert_eq!(pixel(&png, d.view.px(turned)), (POCHE.0, POCHE.1, POCHE.2), "the turned wall is there");
+        assert_ne!(pixel(&png, d.view.px(paper)), (POCHE.0, POCHE.1, POCHE.2), "and no longer where it was");
+    }
+
+    #[test]
+    fn a_viewport_angle_is_normalized() {
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+               sheet {"name": "Plans"}
+               place {"sheet": "A101", "view": 100000}"#,
+        )
+        .unwrap();
+        let viewport = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Viewport(_)).then_some(*id)).expect("a viewport");
+        s.execute("modify", &serde_json::json!({"ids": [viewport], "angle": -90})).unwrap();
+        let angle = |s: &Session| match s.model.elements.get(viewport) {
+            Some(Element::Viewport(v)) => v.angle,
+            _ => f64::NAN,
+        };
+        assert_eq!(angle(&s), 270.0);
+        s.execute("modify", &serde_json::json!({"ids": [viewport], "angle": 450})).unwrap();
+        assert_eq!(angle(&s), 90.0);
+        s.execute("rotate", &serde_json::json!({"ids": [viewport], "angle": 45})).unwrap();
+        assert_eq!(angle(&s), 135.0);
     }
 
     #[test]

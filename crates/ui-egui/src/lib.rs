@@ -3171,12 +3171,33 @@ impl BimApp {
         {
             pressed(Modifiers::NONE, Key::Space);
         }
-        // Space while rotating: the next click places the centre, as Revit's Space does.
-        if let Tool::Rotate { place, start, .. } | Tool::RotateNorth { place, start, .. } = &mut self.tool
+        // Space while rotating: on a sheet a quarter turn of the viewport, and the tool stays; elsewhere the next click
+        // places the centre, as Revit's Space does.
+        let on_sheet = matches!(self.sheet, Sheet::Paper(_));
+        let mut turn = None;
+        if let Tool::Rotate { place, start, centre } = &mut self.tool {
+            if on_sheet {
+                if pressed(Modifiers::NONE, Key::Space) {
+                    turn = Some((*centre, 90.0));
+                } else if pressed(Modifiers::SHIFT, Key::Space) {
+                    turn = Some((*centre, -90.0));
+                }
+            } else if pressed(Modifiers::NONE, Key::Space) {
+                *place = true;
+                *start = None;
+            }
+        } else if let Tool::RotateNorth { place, start, .. } = &mut self.tool
             && pressed(Modifiers::NONE, Key::Space)
         {
             *place = true;
             *start = None;
+        }
+        if let Some((centre, angle)) = turn {
+            self.turn_keep(centre, angle);
+            // The quarter turn moves the frame: the next click starts its ray afresh.
+            if let Tool::Rotate { start, .. } = &mut self.tool {
+                *start = None;
+            }
         }
         // Space while Walls' Outline follows a centre line: its offset goes from the loop's inside to its outside.
         if self.outline_pending && self.outline_side == crate::sketch::OutlineSide::Axis && pressed(Modifiers::NONE, Key::Space) {
@@ -3645,6 +3666,23 @@ impl BimApp {
             self.status = Status { text: t("select what to move, copy, rotate or mirror first").into(), error: true };
             return;
         }
+        // On a sheet, Rotate turns its viewports and notes, not the model behind it.
+        if matches!(tool, Tool::Rotate { .. })
+            && let Sheet::Paper(sheet) = self.sheet
+        {
+            // A viewport is never copied: a Copy left on from a plan has nothing to do here.
+            self.rotate_copy = false;
+            let m = &self.session.model;
+            let ok = self.selection.iter().all(|id| match m.elements.get(*id) {
+                Some(Element::Viewport(v)) => m.same(v.sheet, sheet),
+                Some(Element::Text(n)) => m.same(n.view, sheet),
+                _ => false,
+            });
+            if !ok {
+                self.status = Status { text: t("select what to move, copy, rotate or mirror first").into(), error: true };
+                return;
+            }
+        }
         if tool == Tool::Attach && self.selected_attachable().is_empty() {
             self.status = Status { text: t("select the walls or columns to attach first").into(), error: true };
             return;
@@ -3982,6 +4020,9 @@ impl BimApp {
                 Some(Element::Roof(r)) => pts.extend(&r.boundary),
                 // A camera stands on the plan at its eye: turning it turns it about that point unless Place Centre says otherwise.
                 Some(Element::View3D(v)) => pts.extend(v.camera.map(|c| P2(c.eye[0], c.eye[1]))),
+                // On a sheet, a viewport and a note turn about their own places, in paper mm.
+                Some(Element::Viewport(v)) if matches!(self.sheet, Sheet::Paper(s) if m.same(v.sheet, s)) => pts.push(v.at),
+                Some(Element::Text(n)) if matches!(self.sheet, Sheet::Paper(s) if m.same(n.view, s)) => pts.push(n.at),
                 _ => {}
             }
         }
@@ -7171,7 +7212,11 @@ impl BimApp {
         {
             *place = true;
         }
-        ui.checkbox(&mut self.rotate_copy, t("Copy"));
+        // A viewport is never copied: on a sheet the box has nothing to do.
+        let on_sheet = matches!(self.sheet, Sheet::Paper(_));
+        ui.add_enabled_ui(!on_sheet, |ui| {
+            ui.checkbox(&mut self.rotate_copy, t("Copy"));
+        });
     }
 
     /// Rotate Project North's Options Bar: an angle to type (Enter turns by it), Align with True North (by the active

@@ -119,12 +119,14 @@ pub enum Prim {
     },
     /// A picture, its top left corner `at`, a pixel to a pixel: a section's on a sheet. `ink` when all of it is one colour
     /// the view gives (a scan the view fills), not colours of its own: a dark canvas shows it as it is rather than dimmed.
+    /// `angle` turns it about its own middle, radians on the drawing (y down; a positive angle looks clockwise).
     Image {
         at: (f32, f32),
         width: u32,
         height: u32,
         rgba: Vec<u8>,
         ink: bool,
+        angle: f32,
     },
 }
 
@@ -158,7 +160,7 @@ impl Prim {
             Prim::Text { fallback, .. } => fallback.iter().flat_map(Prim::points).collect(),
             Prim::Fill { rings, .. } => rings.iter().flatten().copied().collect(),
             Prim::Line { pts, .. } => pts.clone(),
-            Prim::Image { at, width, height, .. } => Prim::corners(*at, *width, *height),
+            Prim::Image { at, width, height, angle, .. } => Prim::image_corners(*at, *width, *height, *angle),
         }
     }
 
@@ -172,8 +174,55 @@ impl Prim {
             }
             Prim::Fill { rings, color } => Prim::Fill { rings: rings.into_iter().map(mv).collect(), color },
             Prim::Line { pts, width, color, dash, closed } => Prim::Line { pts: mv(pts), width, color, dash, closed },
-            Prim::Image { at, width, height, rgba, ink } => Prim::Image { at: (at.0 + dx, at.1 + dy), width, height, rgba, ink },
+            Prim::Image { at, width, height, rgba, ink, angle } => {
+                Prim::Image { at: (at.0 + dx, at.1 + dy), width, height, rgba, ink, angle }
+            }
         }
+    }
+
+    /// The same, turned `angle` radians about `about`, in the drawing's pixels (y down; a positive angle looks
+    /// clockwise). Lettering carries its frame's angle and turns its fallback paint; a picture carries its own angle,
+    /// so a painter turns it exactly, without resampling its pixels.
+    pub(crate) fn rotated(self, about: (f32, f32), angle: f32) -> Prim {
+        let (sin, cos) = angle.sin_cos();
+        let at = |(x, y): (f32, f32)| {
+            let (dx, dy) = (x - about.0, y - about.1);
+            (about.0 + dx * cos - dy * sin, about.1 + dx * sin + dy * cos)
+        };
+        let pts = |pts: Vec<(f32, f32)>| pts.into_iter().map(&at).collect();
+        match self {
+            Prim::Text { mut frame, layout, fallback } => {
+                frame.at = at(frame.at);
+                frame.angle += angle;
+                Prim::Text { frame, layout, fallback: fallback.into_iter().map(|p| p.rotated(about, angle)).collect() }
+            }
+            Prim::Fill { rings, color } => {
+                Prim::Fill { rings: rings.into_iter().map(|r| r.into_iter().map(&at).collect()).collect(), color }
+            }
+            Prim::Line { pts: line, width, color, dash, closed } => Prim::Line { pts: pts(line), width, color, dash, closed },
+            Prim::Image { at: corner, width, height, rgba, ink, angle: turn } => {
+                let (w, h) = (width as f32 / 2.0, height as f32 / 2.0);
+                let middle = at((corner.0 + w, corner.1 + h));
+                Prim::Image { at: (middle.0 - w, middle.1 - h), width, height, rgba, ink, angle: turn + angle }
+            }
+        }
+    }
+
+    /// An image's corners, clockwise from its top left, turned about its middle by `angle`.
+    fn image_corners(at: (f32, f32), width: u32, height: u32, angle: f32) -> Vec<(f32, f32)> {
+        let plain = Prim::corners(at, width, height);
+        if !(angle.is_finite() && angle != 0.0) {
+            return plain;
+        }
+        let middle = (at.0 + width as f32 / 2.0, at.1 + height as f32 / 2.0);
+        let (sin, cos) = angle.sin_cos();
+        plain
+            .into_iter()
+            .map(|(x, y)| {
+                let (dx, dy) = (x - middle.0, y - middle.1);
+                (middle.0 + dx * cos - dy * sin, middle.1 + dx * sin + dy * cos)
+            })
+            .collect()
     }
 
     /// An image's corners, clockwise from its top left.
@@ -213,7 +262,7 @@ impl Prim {
                 }
                 runs.into_iter().map(|pts| Prim::Line { pts, width, color, dash: dash.clone(), closed: false }).collect()
             }
-            Prim::Image { at, width, height, rgba, ink } => {
+            Prim::Image { at, width, height, rgba, ink, angle } => {
                 let side = |lo: f32, hi: f32, from: f32, n: u32| {
                     let first = (lo - from).ceil().clamp(0.0, n as f32) as u32;
                     (first, ((hi - from).floor().clamp(0.0, n as f32) as u32).max(first))
@@ -228,7 +277,7 @@ impl Prim {
                     let from = (y as usize * width as usize + x0 as usize) * 4;
                     kept.extend_from_slice(rgba.get(from..from + row).unwrap_or_default());
                 }
-                vec![Prim::Image { at: (at.0 + x0 as f32, at.1 + y0 as f32), width: x1 - x0, height: y1 - y0, rgba: kept, ink }]
+                vec![Prim::Image { at: (at.0 + x0 as f32, at.1 + y0 as f32), width: x1 - x0, height: y1 - y0, rgba: kept, ink, angle }]
             }
         }
     }
@@ -344,6 +393,23 @@ impl Drawing {
         d.pens = self.pens.clone();
         d.notes = self.notes.clone();
         d
+    }
+
+    /// Turns every primitive from `start` on about `about` (drawing px) by `paper_angle` degrees counter-clockwise on
+    /// the paper. The drawing's y is down, so the screen angle is its negative. Owners, parts, pens and subcategories
+    /// stay aligned with the primitives; 0° touches nothing.
+    pub(crate) fn rotate_from(&mut self, start: usize, about: (f32, f32), paper_angle: f64) {
+        if !paper_angle.is_finite() || paper_angle == 0.0 || start >= self.prims.len() {
+            return;
+        }
+        let (sin, cos) = sin_cos_degrees(-paper_angle);
+        let angle = sin.atan2(cos);
+        // Replaced one by one, never cloned: a picture's pixels are large.
+        let dummy = Prim::Line { pts: Vec::new(), width: 0.0, color: Rgb(0, 0, 0), dash: None, closed: false };
+        for p in &mut self.prims[start..] {
+            let taken = std::mem::replace(p, dummy.clone());
+            *p = taken.rotated(about, angle);
+        }
     }
 
     /// Nothing yet, through `view`.
@@ -713,7 +779,17 @@ impl Drawing {
                     }
                 }
                 Prim::Line { pts, width, closed, .. } => (edges(&ring(pts), *closed) - f64::from(*width) / 2.0).max(0.0),
-                Prim::Image { at, width, height, rgba, .. } => drawn_near(p, (*at, *width, *height), rgba, tol),
+                Prim::Image { at, width, height, rgba, angle, .. } => {
+                    let q = if angle.is_finite() && *angle != 0.0 {
+                        let (sin, cos) = angle.sin_cos();
+                        let (mx, my) = (f64::from(at.0) + f64::from(*width) / 2.0, f64::from(at.1) + f64::from(*height) / 2.0);
+                        let (dx, dy) = (p.0 - mx, p.1 - my);
+                        P2(mx + dx * f64::from(cos) + dy * f64::from(sin), my - dx * f64::from(sin) + dy * f64::from(cos))
+                    } else {
+                        p
+                    };
+                    drawn_near(q, (*at, *width, *height), rgba, tol)
+                }
                 Prim::Text { .. } => continue,
             };
             if d <= f64::from(tol) && near.get(&id).is_none_or(|&(b, _)| d <= b) {
@@ -739,8 +815,8 @@ impl Drawing {
             let corners;
             let (rings, closed): (Vec<&[(f32, f32)]>, bool) = match prim {
                 Prim::Fill { rings, .. } => (rings.iter().map(Vec::as_slice).collect(), true),
-                Prim::Image { at, width, height, .. } => {
-                    corners = Prim::corners(*at, *width, *height);
+                Prim::Image { at, width, height, angle, .. } => {
+                    corners = Prim::image_corners(*at, *width, *height, *angle);
                     (vec![corners.as_slice()], true)
                 }
                 Prim::Line { pts, closed, .. } => (vec![pts.as_slice()], *closed),
@@ -1424,6 +1500,21 @@ pub fn view_angle(m: &Model, key: impl Key) -> f64 {
 fn turn(p: P2, angle: f64) -> P2 {
     let (sin, cos) = angle.to_radians().sin_cos();
     P2(p.0 * cos - p.1 * sin, p.0 * sin + p.1 * cos)
+}
+
+/// `degrees`' sine and cosine, exact at the quarter turns: a 90° turn leaves no 6.1e-17 in a coordinate.
+pub(crate) fn sin_cos_degrees(degrees: f64) -> (f32, f32) {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let snap = |v: f64| {
+        if v.abs() < 1e-12 {
+            0.0
+        } else if (v.abs() - 1.0).abs() < 1e-12 {
+            v.signum()
+        } else {
+            v
+        }
+    };
+    (snap(sin) as f32, snap(cos) as f32)
 }
 
 /// [`fit`] for a view turned `angle`: the points fitted as they lie on screen, the middle taken back to the model's.
@@ -3510,7 +3601,7 @@ fn scans(d: &mut Drawing, m: &Model, range: &PlanRange, look: &Look) {
             }
         }
         d.own(Some(id));
-        d.push(Prim::Image { at: (lo.0 as f32, lo.1 as f32), width: pw as u32, height: ph as u32, rgba, ink: look.filled(id) });
+        d.push(Prim::Image { at: (lo.0 as f32, lo.1 as f32), width: pw as u32, height: ph as u32, rgba, ink: look.filled(id), angle: 0.0 });
     }
     d.own(None);
 }
@@ -3583,7 +3674,7 @@ fn picture_image(d: &mut Drawing, m: &Model, im: &crate::model::PlacedImage, h: 
             rgba.extend([rgb[i], rgb[i + 1], rgb[i + 2], 255]);
         }
     }
-    d.push(Prim::Image { at: (a as f32, b as f32), width: cols as u32, height: rows as u32, rgba, ink: false });
+    d.push(Prim::Image { at: (a as f32, b as f32), width: cols as u32, height: rows as u32, rgba, ink: false, angle: 0.0 });
 }
 
 /// A PDF's page placed: its fills, its lines (as wide as they print, scaled with the page, a pixel at least) and the pictures
@@ -3672,7 +3763,7 @@ fn pdf_picture(d: &mut Drawing, at: &dyn Fn(&[f32; 2]) -> (f32, f32), w: u32, h:
             out[(r * cols + c) * 4..(r * cols + c) * 4 + 4].copy_from_slice(p);
         }
     }
-    d.push(Prim::Image { at: (x0 as f32, y0 as f32), width: cols as u32, height: rows as u32, rgba: out, ink: false });
+    d.push(Prim::Image { at: (x0 as f32, y0 as f32), width: cols as u32, height: rows as u32, rgba: out, ink: false, angle: 0.0 });
 }
 
 /// The CAD drawings a plan shows, under all the rest but its scans, as Revit draws an import in the background: those placed on
@@ -4880,7 +4971,7 @@ fn image_fill(d: &mut Drawing, s: &Sampler, ring: &[P2], placed: (P2, f64)) {
             }
         }
     }
-    d.push(Prim::Image { at: (x0 as f32, y0 as f32), width: w as u32, height: h as u32, rgba, ink: false });
+    d.push(Prim::Image { at: (x0 as f32, y0 as f32), width: w as u32, height: h as u32, rgba, ink: false, angle: 0.0 });
     d.part = part;
 }
 
@@ -7240,16 +7331,30 @@ pub fn svg(d: &Drawing) -> String {
                     if d.mitred(i) { "miter" } else { "round" }
                 )
             }
-            Prim::Image { at, width, height, rgba, .. } => match picture(*width, *height, rgba).and_then(|pm| pm.encode_png().ok()) {
-                Some(png) => write!(
-                    s,
-                    r#"<image x="{}" y="{}" width="{width}" height="{height}" href="data:image/png;base64,{}"/>"#,
-                    at.0,
-                    at.1,
-                    crate::commands::base64(&png)
-                ),
-                None => Ok(()),
-            },
+            Prim::Image { at, width, height, rgba, angle, .. } => {
+                match picture(*width, *height, rgba).and_then(|pm| pm.encode_png().ok()) {
+                    Some(png) => {
+                        let turn = if angle.is_finite() && *angle != 0.0 {
+                            format!(
+                                r#" transform="rotate({} {} {})""#,
+                                angle.to_degrees(),
+                                at.0 + *width as f32 / 2.0,
+                                at.1 + *height as f32 / 2.0
+                            )
+                        } else {
+                            String::new()
+                        };
+                        write!(
+                            s,
+                            r#"<image x="{}" y="{}" width="{width}" height="{height}"{turn} href="data:image/png;base64,{}"/>"#,
+                            at.0,
+                            at.1,
+                            crate::commands::base64(&png)
+                        )
+                    }
+                    None => Ok(()),
+                }
+            }
         };
     }
     s.push_str("</svg>\n");
@@ -7401,15 +7506,19 @@ fn paint(pm: &mut Pixmap, d: &Drawing, t: Transform, clip: Option<&tiny_skia::Ma
                     pm.stroke_path(&path, &paint, &stroke, t, clip);
                 }
             }
-            Prim::Image { at, width, height, rgba, .. } => {
+            Prim::Image { at, width, height, rgba, angle, .. } => {
                 if let Some(img) = picture(*width, *height, rgba) {
-                    // At its own size it lands on whole pixels, as it always has; scaled, it is smoothed.
-                    let (x, y, quality) = if t.is_identity() {
+                    let turned = angle.is_finite() && *angle != 0.0;
+                    // At its own size it lands on whole pixels, as it always has; scaled or turned, it is smoothed.
+                    let (x, y, quality) = if t.is_identity() && !turned {
                         (at.0.round() as i32, at.1.round() as i32, tiny_skia::FilterQuality::Nearest)
                     } else {
                         (0, 0, tiny_skia::FilterQuality::Bilinear)
                     };
-                    let t = if t.is_identity() { t } else { t.pre_translate(at.0, at.1) };
+                    let mut t = if t.is_identity() && !turned { t } else { t.pre_translate(at.0, at.1) };
+                    if turned {
+                        t = t.pre_rotate_at(angle.to_degrees(), *width as f32 / 2.0, *height as f32 / 2.0);
+                    }
                     pm.draw_pixmap(x, y, img.as_ref(), &PixmapPaint { quality, ..PixmapPaint::default() }, t, clip);
                 }
             }
@@ -7436,6 +7545,16 @@ mod tests {
             }
         }
         assert!(seen > 0);
+    }
+
+    #[test]
+    fn a_turned_picture_keeps_its_middle() {
+        let p =
+            Prim::Image { at: (10.0, 20.0), width: 4, height: 2, rgba: vec![0; 4 * 2 * 4], ink: false, angle: std::f32::consts::FRAC_PI_2 };
+        let mut pts = p.points();
+        pts.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        // The plain corners (10,20), (14,20), (14,22), (10,22) turned a quarter about (12,21).
+        assert_eq!(pts, vec![(11.0, 19.0), (11.0, 23.0), (13.0, 19.0), (13.0, 23.0)]);
     }
 
     #[test]

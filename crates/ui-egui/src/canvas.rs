@@ -893,14 +893,29 @@ pub(crate) fn paint_prim(
                 }
             }
         }
-        Prim::Image { at: corner, width, height, ink, .. } => {
+        Prim::Image { at: corner, width, height, ink, angle, .. } => {
             if let Some(texture) = pictures.next() {
-                let rect = Rect::from_min_size(at.pos(*corner), vec2(*width as f32, *height as f32) * at.k);
                 // On a dark canvas a plan's picture (a scan's) is dimmed, so the ink lightened over it still reads; a sheet's
                 // paper stays white, and so does a scan the view fills with a colour of its own, which is ink itself.
                 let plain = if !at.paper && !*ink && crate::style::canvas_dark() { Color32::from_gray(120) } else { Color32::WHITE };
                 let tint = accent.map_or(plain, |a| a.1);
-                out(Shape::image(*texture, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), tint));
+                let (w, h) = (*width as f32, *height as f32);
+                let (sin, cos) = if angle.is_finite() { angle.sin_cos() } else { (0.0, 1.0) };
+                let middle = (corner.0 + w / 2.0, corner.1 + h / 2.0);
+                let turn = |(x, y): (f32, f32)| {
+                    let (dx, dy) = (x - middle.0, y - middle.1);
+                    (middle.0 + dx * cos - dy * sin, middle.1 + dx * sin + dy * cos)
+                };
+                let local = [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)];
+                let uv = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)];
+                let mut mesh = Mesh { texture_id: *texture, ..Default::default() };
+                for ((x, y), (u, v)) in local.iter().zip(uv) {
+                    let (x, y) = turn((corner.0 + x, corner.1 + y));
+                    mesh.vertices.push(egui::epaint::Vertex { pos: at.pos((x, y)), uv: pos2(u, v), color: tint });
+                }
+                mesh.add_triangle(0, 1, 2);
+                mesh.add_triangle(2, 1, 3);
+                out(Shape::mesh(mesh));
             }
         }
         Prim::Line { pts, width, color: c, dash, closed } => {
@@ -4679,6 +4694,12 @@ impl BimApp {
         let p = json!({"ids": self.selection, "about": point(centre), "angle": angle, "copy": self.rotate_copy});
         let made = self.run("rotate", p);
         self.edited(made, self.rotate_copy);
+    }
+
+    /// Turn the selection about `centre` and stay in Rotate, as Space stepping a viewport on its sheet does.
+    pub(crate) fn turn_keep(&mut self, centre: P2, angle: f64) {
+        let p = json!({"ids": self.selection, "about": point(centre), "angle": angle});
+        let _ = self.run("rotate", p);
     }
 
     /// Mirror the selection across the line through `a` and `b`; with Copy (Revit's default), a

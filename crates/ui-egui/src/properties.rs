@@ -359,6 +359,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "title", "View Name", Shown),
             ("Graphics", "scale", msg!("View Scale (1 : n)"), Number),
             ("Graphics", "follow_scale", msg!("Follow View Scale"), Flag),
+            ("Graphics", "angle", msg!("Rotation"), Angle),
             ("Other", "at", "Location", PaperPoint),
         ],
         // As Revit's: a work plane-based family's level is its Schedule Level, its height over it its Elevation from Level
@@ -1959,6 +1960,7 @@ impl BimApp {
             self.project_parameters(ui, &model, &ids, held.is_some());
             ui.add_enabled_ui(held.is_none(), |ui| {
                 self.sheet_title_block(ui, &model, &ids);
+                self.viewport_rotation(ui, &model, &ids);
                 self.element_phasing(ui, &model, &ids);
             });
         }
@@ -3644,6 +3646,31 @@ impl BimApp {
                 None => {}
             }
         }
+    }
+
+    /// The quick turns of a viewport on its sheet: 0°, 90°, 180° and 270°, each one `modify` and one Undo.
+    fn viewport_rotation(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
+        if ids.is_empty() || !ids.iter().all(|id| matches!(model.elements.get(*id), Some(Element::Viewport(_)))) {
+            return;
+        }
+        let angles: Vec<f64> = ids
+            .iter()
+            .filter_map(|id| match model.elements.get(*id) {
+                Some(Element::Viewport(v)) => Some(v.angle),
+                _ => None,
+            })
+            .collect();
+        let same = angles.windows(2).all(|w| (w[0] - w[1]).abs() < 1e-9);
+        let current = same.then(|| angles[0]);
+        ui.horizontal(|ui| {
+            for angle in [0.0, 90.0, 180.0, 270.0] {
+                let on = current.is_some_and(|now| (now - angle).abs() < 1e-9);
+                let r = ui.selectable_label(on, format!("{angle:.0}°")).on_hover_text(t("Rotation"));
+                if r.clicked() && !on {
+                    self.run("modify", json!({"ids": ids, "angle": angle}));
+                }
+            }
+        });
     }
 
     /// A sheet's title block, as Revit's palette has a sheet's: which one it's drawn with (the built-in one, none at all, or
