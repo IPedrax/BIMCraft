@@ -14,7 +14,10 @@ use std::sync::Arc;
 use bimcraft_core::element_json_with;
 use bimcraft_core::family::{Kind as Holds, Under, Val};
 use bimcraft_core::library::Kind as LibKind;
-use bimcraft_core::model::{Element, Function, Guid, Id, Layer, Location, Model, ParameterKind, ProjectParameter, Scope};
+use bimcraft_core::model::{
+    Element, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter, Scope,
+    named_paper, paper as paper_mm,
+};
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
 use bimcraft_core::snap::Kind as Snap;
@@ -100,6 +103,10 @@ enum Kind {
     Framing,
     /// A number, or nothing, which its hint names when blank (a floor's joists' direction, automatic): typed, or cleared.
     NumberOr(&'static str),
+    /// A sheet's paper: a drop-down of named sizes, and Width and Height for a custom one.
+    PaperSize,
+    /// A sheet's orientation: landscape or portrait.
+    PaperOrientation,
 }
 
 use Kind::*;
@@ -353,7 +360,8 @@ fn rows(category: &str) -> &'static [Row] {
         "sheet" => &[
             ("Identity Data", "number", msg!("Sheet Number"), Text),
             ("Identity Data", "name", msg!("Sheet Name"), Text),
-            ("Other", "size", msg!("Size"), Text),
+            ("Other", "size", msg!("Size"), PaperSize),
+            ("Other", "orientation", msg!("Orientation"), PaperOrientation),
         ],
         "viewport" => &[
             ("Identity Data", "title", "View Name", Shown),
@@ -2798,6 +2806,95 @@ impl BimApp {
                             {
                                 select = Some(other);
                             }
+                        }
+                        PaperSize => {
+                            let current = text(val);
+                            let mixed = val.is_null();
+                            let named = named_paper(&current);
+                            let custom = self.sheet_custom == Some(id) || (!mixed && named.is_none());
+                            let (mut width, mut height) = paper_mm(&current).map_or((MIN_PAPER, MIN_PAPER), |p| (p.0, p.1));
+                            let custom_label = t("Custom…").to_string();
+                            let shown = if mixed {
+                                String::new()
+                            } else if custom {
+                                tf("Custom ({} × {} mm)", &[&text(&json!(width)), &text(&json!(height))])
+                            } else {
+                                named.unwrap_or("").to_string()
+                            };
+                            let options: Vec<String> =
+                                PAPER_SIZES.iter().map(|s| s.to_string()).chain(std::iter::once(custom_label.clone())).collect();
+                            let mut picked = None;
+                            let mut typed = None;
+                            ui.vertical(|ui| {
+                                picked = combo(ui, (id, key), name.id, &shown, &options);
+                                if custom {
+                                    let mut changed = false;
+                                    ui.horizontal(|ui| {
+                                        let label = ui.label(t("Width"));
+                                        if let Some(text) = self.field(ui, id, "sheet-width", text(&json!(width)), label.id, "") {
+                                            match number(&text.replace(',', ".")) {
+                                                Some(n) if (MIN_PAPER..=MAX_PAPER).contains(&n) => {
+                                                    width = n;
+                                                    changed = true;
+                                                }
+                                                _ => {
+                                                    self.status = Status {
+                                                        text: tf("Size is {} to {} mm", &[&MIN_PAPER.to_string(), &MAX_PAPER.to_string()]),
+                                                        error: true,
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    });
+                                    ui.horizontal(|ui| {
+                                        let label = ui.label(t("Height"));
+                                        if let Some(text) = self.field(ui, id, "sheet-height", text(&json!(height)), label.id, "") {
+                                            match number(&text.replace(',', ".")) {
+                                                Some(n) if (MIN_PAPER..=MAX_PAPER).contains(&n) => {
+                                                    height = n;
+                                                    changed = true;
+                                                }
+                                                _ => {
+                                                    self.status = Status {
+                                                        text: tf("Size is {} to {} mm", &[&MIN_PAPER.to_string(), &MAX_PAPER.to_string()]),
+                                                        error: true,
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    });
+                                    if changed {
+                                        typed = Some(format!("{width} x {height}"));
+                                    }
+                                }
+                            });
+                            if let Some(picked) = picked {
+                                if picked == custom_label {
+                                    self.sheet_custom = Some(id);
+                                } else {
+                                    self.sheet_custom = None;
+                                    change = Some((key, Ok(json!(picked))));
+                                }
+                            }
+                            if let Some(size) = typed {
+                                change = Some((key, Ok(json!(size))));
+                            }
+                        }
+                        PaperOrientation => {
+                            let names = [("landscape", "Landscape"), ("portrait", "Portrait")];
+                            let now = names.iter().find(|(k, _)| val.as_str() == Some(*k)).map_or(t("Landscape"), |(_, n)| t(n));
+                            let options: Vec<String> = names.iter().map(|(_, n)| t(n).to_string()).collect();
+                            ui.vertical(|ui| {
+                                if let Some(picked) = combo(ui, (id, key), name.id, now, &options)
+                                    && let Some((k, _)) = names.iter().find(|(_, n)| t(n) == picked)
+                                {
+                                    change = Some((key, Ok(json!(k))));
+                                }
+                                if let Some(paper) = model.sheet(id).and_then(|s| s.paper()) {
+                                    let size = format!("{} × {} mm", text(&json!(paper.0)), text(&json!(paper.1)));
+                                    ui.label(RichText::new(size).color(pal().muted));
+                                }
+                            });
                         }
                         Text | Number | Angle | Length | LengthIf | Point | PaperPoint | Outline | Height | Limit(_) | NumberOr(_) => {
                             // Blank across a selection may be values that differ, not nothing.

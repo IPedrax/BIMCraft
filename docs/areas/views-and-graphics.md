@@ -92,7 +92,14 @@ The `sheet` command takes a named `size` (A3 by default), landscape: ISO A0–A4
 are case-insensitive and ignore surrounding spaces; ISO aliases have the same margins and folding marks as their bare names. The
 size string is kept in the project file.
 
-A custom `size`, such as `"500x300"` or `"500 × 300"`, is width × height in millimetres, in that order; it is not rotated. `x`, `X`
+A sheet also has an `orientation`: `landscape` (the default) or `portrait` (`Sheet.orientation`, `Sheet::paper`). Portrait swaps the
+paper's width and height; it does not rotate what is drawn on it. The border, title block and folding marks are laid out for the
+paper's new shape, while viewports and notes keep their paper coordinates in mm from the bottom left, so a view that no longer fits
+stays where it is and the page cuts it. `sheet` and `modify` take `orientation`, and a file leaves `landscape` out, so sheets from
+before it read as landscape. The palette's Size and Orientation drop-downs are in [the desktop](desktop.md).
+
+A custom `size`, such as `"500x300"` or `"500 × 300"`, is width × height in millimetres, in that order; `landscape` keeps that order
+and `portrait` swaps it. `x`, `X`
 or `×` separates two finite numbers, each from 100 to 1219.2 mm inclusive (`MIN_PAPER`, `MAX_PAPER`). The paper must also hold the
 title block, which is drawn its standard's size in the bottom right corner, inside the border: `Model::check` asks for the left
 margin, the block and the right margin across (`SheetMargins::least_paper`: 210 mm under ISO, EU, JIS and NBR, 211.75 under ANSI)

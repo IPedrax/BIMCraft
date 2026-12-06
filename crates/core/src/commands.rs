@@ -28,7 +28,7 @@ use crate::model::{
     LeaderKind, Level, Line, Location, MAX_COORD, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, Model, Note, Opening, OpeningType, Orient,
     PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PointCloud, ProjectParameter, PropertyLine, Railing,
     RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section,
-    SectionBox, Shaft, Sheet, Side, Spot, Stair, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall, WallType, heading, paper,
+    SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot, Stair, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall, WallType, heading,
 };
 use crate::paint;
 use crate::phasing;
@@ -1644,14 +1644,15 @@ other_files(
         "sheet",
         ui_msg!("Sheet"),
         &[],
-        "{number?, name?, size?: ISO A0–A4|ISO B1–B4|ARCH A–E|ARCH E1–E3|ANSI A–E|SUPER B|width x height in mm, title_block?, \
-         fields?: {KEY: text}} a sheet of paper (A3 by default), with a title block: the built-in one, or the project's \
-         `title_block` of that name (see `title_block`), its sheet fields filled in from `fields`, or with `title_block` \
-         \"none\" (or false) none at all: no border, title box or folding marks, for one drawn on the sheet itself; named \
-         sizes landscape, custom ones as given, 100 to 1219.2 mm a side and, with a title block, wide enough for the \
-         standard's title block and margins (210 mm, 211.75 under ANSI); numbers run A101, A102…. `modify` changes them \
-         later: `title_block` (\"\" or true for the built-in, \"none\" or false for none), `fields` (a key's value null \
-         to clear it)",
+        "{number?, name?, size?: ISO A0–A4|ISO B1–B4|ARCH A–E|ARCH E1–E3|ANSI A–E|SUPER B|width x height in mm, \
+         orientation?: landscape|portrait, title_block?, fields?: {KEY: text}} a sheet of paper (A3 landscape by default), \
+         with a title block: the built-in one, or the project's `title_block` of that name (see `title_block`), its sheet \
+         fields filled in from `fields`, or with `title_block` \"none\" (or false) none at all: no border, title box or \
+         folding marks, for one drawn on the sheet itself; named sizes landscape, custom ones as given, 100 to 1219.2 mm a \
+         side and, with a title block, wide enough for the standard's title block and margins (210 mm, 211.75 under ANSI); \
+         `portrait` swaps the paper's width and height and keeps the views where they are; numbers run A101, A102…. \
+         `modify` changes them later: `orientation` (landscape or portrait), `title_block` (\"\" or true for the built-in, \
+         \"none\" or false for none), `fields` (a key's value null to clear it)",
         new_sheet,
     ),
     edit_files(
@@ -2421,8 +2422,10 @@ other_files(
          them (Revit's Disallow Join). \
          A filled region's, a floor's or a toposolid's model pattern is set by `pattern_origin` [x, y], plan mm, where its lines start, and \
          `pattern_angle`, degrees counter-clockwise (both shown by `elements`); to put a pattern line of one on a reference \
-         line, Model::align_pattern gives the `pattern_origin` that does. A floor's, a ceiling's, a roof's or a shaft's \
-         outline it sets is held to what `floor` says of it. A plan's (a level's or a plan view's) `view_range` merges \
+         line, Model::align_pattern gives the `pattern_origin` that does. A sheet's `orientation` is landscape or portrait: \
+         portrait swaps its paper's width and height, and the views on it keep their paper coordinates. A floor's, a \
+         ceiling's, a roof's or a shaft's outline it sets is held to what `floor` says of it. A plan's (a level's or a \
+         plan view's) `view_range` merges \
          {top?, cut?, bottom?, depth?: mm, top_from?, bottom_from?, depth_from?: associated|above|below|unlimited|{level: \
          id|GUID}}: each plane an offset over the level it is measured from (the plan's own, the next up or down, one \
          named, or no limit); the cut plane is the plan's own level's, and a top of null from its own level is the level above. \
@@ -4965,7 +4968,8 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Sheet(sh) => {
             // Which title block it's drawn with, the built-in one ("") too, which the file leaves out.
             extra.insert("title_block".into(), json!(sh.title_block));
-            extra.insert("paper".into(), json!(paper(&sh.size)));
+            extra.insert("orientation".into(), json!(sh.orientation));
+            extra.insert("paper".into(), json!(sh.paper()));
             // What its title block's fields say, filled in; and which of them are its own to give.
             extra.insert("title_values".into(), json!(sheet::title_values(m, id)));
             if let Some((name, tb)) = m.title_block_of(sh) {
@@ -5865,7 +5869,7 @@ fn save(s: &mut Session, p: &Value) -> R {
             .elements
             .iter()
             .filter_map(|(id, e)| match e {
-                Element::Sheet(sh) if paper(&sh.size).is_some() && sheet::draw(&seen, *id).is_some() => Some((sh.number.as_str(), *id)),
+                Element::Sheet(sh) if sh.paper().is_some() && sheet::draw(&seen, *id).is_some() => Some((sh.number.as_str(), *id)),
                 _ => None,
             })
             .collect();
@@ -6387,7 +6391,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         view.and_then(Value::as_str).is_some_and(|n| n == sh.number || n == sh.name) || view.and_then(Value::as_u64) == Some(*id)
     };
     let paper_of = m.elements.iter().find_map(|(id, e)| match e {
-        Element::Sheet(sh) if !level && named(id, sh) => Some((*id, sh.number.clone(), paper(&sh.size)?)),
+        Element::Sheet(sh) if !level && named(id, sh) => Some((*id, sh.number.clone(), sh.paper()?)),
         _ => None,
     });
     if let Some((id, number, size)) = paper_of {
@@ -17018,6 +17022,10 @@ fn new_sheet(s: &mut Session, p: &Value) -> R {
     };
     let name = string(c, p, "name")?.unwrap_or_else(|| m.language.word(msg!("Unnamed")).into());
     let size = string(c, p, "size")?.map_or_else(|| "A3".into(), |z| z.trim().to_ascii_uppercase());
+    let orientation = match p.get("orientation") {
+        Some(v) if !matches!(v, Value::Null) => sheet_orientation(c, v)?,
+        _ => SheetOrientation::Landscape,
+    };
     let title_block = match p.get("title_block") {
         v if absent(v) => String::new(),
         Some(v) => sheet_title_block(c, v)?,
@@ -17028,8 +17036,21 @@ fn new_sheet(s: &mut Session, p: &Value) -> R {
         Some(v) => field_values(c, "fields", v, &BTreeMap::new())?,
         None => BTreeMap::new(),
     };
-    let id = s.model_mut().insert(Element::Sheet(Sheet { number: number.clone(), name, size, title_block, fields }));
+    let id = s.model_mut().insert(Element::Sheet(Sheet { number: number.clone(), name, size, orientation, title_block, fields }));
     Ok(json!({"id": id, "number": number}))
+}
+
+/// A sheet's `orientation` as `sheet` and `modify` take it: `landscape` (the default) or `portrait`.
+fn sheet_orientation(c: &str, v: &Value) -> Result<SheetOrientation, String> {
+    match v {
+        Value::Null => Ok(SheetOrientation::Landscape),
+        Value::String(s) => match s.trim().to_ascii_lowercase().as_str() {
+            "landscape" => Ok(SheetOrientation::Landscape),
+            "portrait" => Ok(SheetOrientation::Portrait),
+            _ => Err(bad(c, format!("`orientation` is landscape or portrait, not {v}"))),
+        },
+        _ => Err(bad(c, format!("`orientation` is landscape or portrait, not {v}"))),
+    }
 }
 
 /// A sheet's `title_block` as `sheet` and `modify` take it: `""` or true the built-in one, `none` in any case or false none
@@ -20545,6 +20566,8 @@ fn modify(s: &mut Session, p: &Value) -> R {
                 "level" | "top_level" if val.is_string() => json!(level_param(c, m, p, k)?),
                 // A sheet's title block as `sheet` takes it: none as `none` or false, the built-in one as "" or true.
                 "title_block" if matches!(e, Element::Sheet(_)) => json!(sheet_title_block(c, val)?),
+                // A sheet's orientation as `sheet` takes it: landscape (the default) or portrait.
+                "orientation" if matches!(e, Element::Sheet(_)) => json!(sheet_orientation(c, val)?),
                 // A sheet's fields by their keys in capitals, as its title block names them, whatever case they're given in.
                 "fields" if matches!(e, Element::Sheet(_)) && val.is_object() => {
                     Value::Object(val.as_object().into_iter().flatten().map(|(k, v)| (k.to_ascii_uppercase(), v.clone())).collect())

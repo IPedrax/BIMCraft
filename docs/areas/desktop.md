@@ -501,6 +501,11 @@ Properties' filter. With a selection of several categories, the line under the T
 and edits, the selection staying as it is: `BimApp::palette_ids` is the selection narrowed to it, and the palette's subject, the Type
 Selector, Edit Type (from the palette, the ribbon or the right-click menu) and every edit the palette sends read it, never the selection.
 `palette_filter` keeps the selection it was picked for, so a new selection starts it over.
+A sheet's **Size** and **Orientation** are drop-downs in Properties, not typed strings: every named paper and `Custom…`; and
+`Landscape` or `Portrait`, with the paper it gives shown beneath (`297 × 210 mm`). `Custom…` shows Width and Height, numbers in mm
+from 100 to 1219.2, and writes a `width x height` size when one is typed; `BimApp::sheet_custom` keeps the chosen sheet custom while
+its size is still a named one. Landscape is the default and is left out of the file; Portrait swaps the paper's sides and leaves the
+views at their paper coordinates. Each change is one `modify`, so one Undo.
 What the palette reads of its elements, `element_json`, it reads several times a frame (the Type Selector, the rows, a family's
 parameters), and a component's says the room it stands in, which costs its level's room boundaries: `BimApp::elements_json` keeps
 each element's for the model it was found in (`palette_json`, by a `Weak<Model>` as the canvas keeps room outlines) and finds what it
