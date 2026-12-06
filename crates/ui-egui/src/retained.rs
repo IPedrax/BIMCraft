@@ -1012,6 +1012,40 @@ mod tests {
         (pixels((&card.0, &card.1), format, &ctx, outputs), kept)
     }
 
+    /// The whole app's window on a section of the house, with a wall selected: `pipeline` given or not; and whether the drawing over
+    /// the picture was drawn from kept triangles.
+    fn section_window(card: &(wgpu::Device, wgpu::Queue), format: wgpu::TextureFormat, pipeline: Option<Arc<Pipeline>>) -> (Vec<u8>, bool) {
+        let mut s = Session::new();
+        s.script(bimcraft_core::sample::SAMPLE).unwrap();
+        let section =
+            s.execute("section", &serde_json::json!({"start": [-2000, 3000], "end": [14000, 3000]})).unwrap()["id"].as_u64().unwrap();
+        let wall = s.model.elements.iter().find_map(|(&id, e)| matches!(e, bimcraft_core::model::Element::Wall(_)).then_some(id)).unwrap();
+        let mut app = crate::BimApp::new(s);
+        app.open_sheet(crate::Sheet::Section(section));
+        app.selection = vec![wall];
+        app.card.canvas = pipeline;
+        app.theme_wanted = Some(egui::ThemePreference::Light);
+        let ctx = Context::default();
+        let outputs: Vec<_> = (0..8).map(|i| step(&mut app, &ctx, i)).collect();
+        let kept = app.cut.retained.built > 0;
+        (pixels((&card.0, &card.1), format, &ctx, outputs), kept)
+    }
+
+    /// A section's drawing over its picture on kept triangles is the window egui draws, a pixel at most where the card's
+    /// renderer rounds otherwise.
+    #[test]
+    fn a_section_on_kept_triangles_is_the_window_egui_draws() {
+        let Some(card) = card() else { return };
+        let format = wgpu::TextureFormat::Bgra8Unorm;
+        let pipeline = Arc::new(Pipeline::new(&card.0, &card.1, format));
+        let (today, off) = section_window(&card, format, None);
+        let (kept, on) = section_window(&card, format, Some(pipeline));
+        assert!(!off && on, "the two paths are the two paths");
+        assert!(today.iter().any(|b| *b != today[0]), "the window holds something");
+        let differs = today.chunks(4).zip(kept.chunks(4)).filter(|(a, b)| a != b).count();
+        assert!(differs <= crate::gpu::pixels_that_may_differ(), "{differs} pixels of the section's window differ");
+    }
+
     #[test]
     #[ignore = "exports family document pixels for visual inspection"]
     fn export_family_document_looks() {
