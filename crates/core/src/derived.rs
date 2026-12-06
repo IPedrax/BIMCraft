@@ -90,6 +90,7 @@ fn found_otherwise(e: &Element) -> bool {
             | Element::FilledRegion(_)
             | Element::Dimension(_)
             | Element::Spot(_)
+            | Element::NorthArrow(_)
             | Element::DetailGroup(_)
             | Element::ModelGroup(_)
             | Element::RepeatingDetail(_)

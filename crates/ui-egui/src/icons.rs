@@ -112,6 +112,7 @@ icon_names! {
     ProjectNorth,
     SpotSlope,
     SpotCoordinate,
+    NorthArrow,
     ConvertLines,
     Angular,
     Radial,
@@ -1176,6 +1177,11 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(5.0, 19.0), (11.0, 11.0), (22.0, 11.0)]);
             g.line(&[(12.0, 4.0), (21.0, 4.0)]);
             g.line(&[(12.0, 8.0), (19.0, 8.0)]);
+        }
+        Icon::NorthArrow => {
+            g.line(&[(12.0, 21.0), (12.0, 11.0)]);
+            g.line(&[(8.0, 15.0), (12.0, 11.0), (16.0, 15.0)]);
+            g.line(&[(9.5, 8.0), (9.5, 3.0), (14.5, 8.0), (14.5, 3.0)]);
         }
         Icon::SpotSlope => {
             // A falling top, an arrow down it, and its fall written over.

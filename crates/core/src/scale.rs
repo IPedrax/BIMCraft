@@ -43,6 +43,7 @@ pub fn scaled(e: &Element, about: P2, k: f64) -> Result<Element, &'static str> {
         Element::Text(_) => return Err("text keeps its size: its text type says how big it's lettered"),
         Element::Tag(_) => return Err("a tag keeps its size: its type draws it, where what it tags is"),
         Element::Spot(_) => return Err("a spot dimension keeps its size: its type draws its symbol"),
+        Element::NorthArrow(_) => return Err("a north arrow keeps its size on paper"),
         Element::Dimension3D(_) => return Err("a 3D view's dimension isn't scaled: Scale works in plans, sections and elevations"),
         Element::DetailGroup(_) | Element::ModelGroup(_) => {
             return Err("a group keeps its type's size: scale what's in it in Edit Group");

@@ -3880,6 +3880,10 @@ msgstr "Klicken, wo die Positionslinie verlaufen soll"
 msgid "Click where the middle of a side goes. Esc cancels."
 msgstr "Klicken, wohin die Mitte einer Seite soll. Esc bricht ab."
 
+#: crates/ui-egui/src/lib.rs:7382
+msgid "Click where the north arrow goes. Esc cancels."
+msgstr ""
+
 #: crates/ui-egui/src/canvas.rs:4653
 msgid "Click where the note goes: its top left corner."
 msgstr ""
@@ -11907,6 +11911,16 @@ msgstr ""
 msgid "North / South Indicator"
 msgstr ""
 
+#: crates/core/src/commands.rs:1582
+#: crates/ui-egui/src/lib.rs:2407
+#: crates/ui-egui/src/lib.rs:5572
+msgid "North Arrow"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5573
+msgid "North Arrow: click in a plan to place an arrow pointing to true north"
+msgstr ""
+
 #: crates/ui-egui/src/stairtype.rs:314
 msgid "Nosing"
 msgstr ""
@@ -12409,6 +12423,10 @@ msgstr "Ansicht öffnen"
 #: crates/ui-egui/src/fillpatterns.rs:782
 msgid "Open a plan to pick the pattern's lines in: detail lines are drawn in plans."
 msgstr "Einen Grundriss öffnen, um darin die Linien des Musters zu wählen: Detaillinien werden in Grundrissen gezeichnet."
+
+#: crates/ui-egui/src/lib.rs:3606
+msgid "Open a plan to place a north arrow"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:29
 msgid "Open a schedule"
@@ -23521,6 +23539,11 @@ msgctxt "category"
 msgid "Multi-Category"
 msgstr ""
 
+#: crates/ui-egui/src/lang.rs:320
+msgctxt "category"
+msgid "North Arrow"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:273
 msgctxt "category"
 msgid "Outlet"
@@ -23914,6 +23937,11 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:325
 msgctxt "category-plural"
 msgid "Multi-Category"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:320
+msgctxt "category-plural"
+msgid "North Arrows"
 msgstr ""
 
 #: crates/ui-egui/src/lang.rs:273
