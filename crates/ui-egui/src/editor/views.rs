@@ -1995,10 +1995,15 @@ impl FamilyEditor {
     pub(super) fn snap_in_view(&self, st: &Staged, which: Which, view: &View, q: P2, from: &[P2], square: bool, avoid: &[Picked]) -> P2 {
         let Ok(f) = self.family() else { return q };
         let values = self.values();
+        // Shift keeps the drag square from where it began; a snap off the axis would break that, so it is not asked for.
+        if square && let Some(base) = from.last().copied() {
+            return bimcraft_core::snap::orthogonal_step(base, q).0;
+        }
         let (traces, segments) = snap_targets(&f, &values, st, which, avoid);
         let reach =
             bimcraft_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(crate::canvas::PICK) / view.scale };
-        let found = bimcraft_core::snap::among(&traces, &segments, &[], q, reach, from, square, &self.snaps);
+        // No passive angle step from the press: a drag follows the hand, and 15° steps made a vector of its own.
+        let found = bimcraft_core::snap::among(&traces, &segments, &[], q, reach, &[], false, &self.snaps);
         // A family's free point is the pointer's: the project's 10 mm step is too coarse to draw a family with.
         if found.kind == bimcraft_core::snap::Kind::Free { q } else { found.at }
     }
