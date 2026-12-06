@@ -184,7 +184,7 @@ impl Prim {
     /// clockwise). Lettering carries its frame's angle and turns its fallback paint; a picture carries its own angle,
     /// so a painter turns it exactly, without resampling its pixels.
     pub(crate) fn rotated(self, about: (f32, f32), angle: f32) -> Prim {
-        let (sin, cos) = angle.sin_cos();
+        let (sin, cos) = snap_sin_cos(angle.sin_cos());
         let at = |(x, y): (f32, f32)| {
             let (dx, dy) = (x - about.0, y - about.1);
             (about.0 + dx * cos - dy * sin, about.1 + dx * sin + dy * cos)
@@ -215,7 +215,7 @@ impl Prim {
             return plain;
         }
         let middle = (at.0 + width as f32 / 2.0, at.1 + height as f32 / 2.0);
-        let (sin, cos) = angle.sin_cos();
+        let (sin, cos) = snap_sin_cos(angle.sin_cos());
         plain
             .into_iter()
             .map(|(x, y)| {
@@ -781,7 +781,7 @@ impl Drawing {
                 Prim::Line { pts, width, closed, .. } => (edges(&ring(pts), *closed) - f64::from(*width) / 2.0).max(0.0),
                 Prim::Image { at, width, height, rgba, angle, .. } => {
                     let q = if angle.is_finite() && *angle != 0.0 {
-                        let (sin, cos) = angle.sin_cos();
+                        let (sin, cos) = snap_sin_cos(angle.sin_cos());
                         let (mx, my) = (f64::from(at.0) + f64::from(*width) / 2.0, f64::from(at.1) + f64::from(*height) / 2.0);
                         let (dx, dy) = (p.0 - mx, p.1 - my);
                         P2(mx + dx * f64::from(cos) + dy * f64::from(sin), my - dx * f64::from(sin) + dy * f64::from(cos))
@@ -1515,6 +1515,21 @@ pub(crate) fn sin_cos_degrees(degrees: f64) -> (f32, f32) {
         }
     };
     (snap(sin) as f32, snap(cos) as f32)
+}
+
+/// A sine/cosine pair with values within `1e-6` of `0`, `1` or `-1` snapped exactly: a quarter turn
+/// must not leave `6e-8` in a coordinate.
+fn snap_sin_cos((sin, cos): (f32, f32)) -> (f32, f32) {
+    let snap = |v: f32| {
+        if v.abs() < 1e-6 {
+            0.0
+        } else if (v.abs() - 1.0).abs() < 1e-6 {
+            v.signum()
+        } else {
+            v
+        }
+    };
+    (snap(sin), snap(cos))
 }
 
 /// [`fit`] for a view turned `angle`: the points fitted as they lie on screen, the middle taken back to the model's.
