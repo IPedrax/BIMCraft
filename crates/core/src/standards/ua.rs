@@ -360,7 +360,7 @@ pub(super) fn definition() -> StandardDefinition {
         text_types.insert(format!("{NAME} – {size:.1}"), lettering(size));
     }
     StandardDefinition {
-        name: "ДСТУ Б А.2.4-4:2009 — СПДБ. Основні вимоги до проектної та робочої документації".to_string(),
+        name: super::TechnicalStandard::Ua.name().to_string(),
         base: None,
         region: "Ukraine".to_string(),
         governing_body: "Мінрегіон України / ДП «УкрНДІпроект»".to_string(),

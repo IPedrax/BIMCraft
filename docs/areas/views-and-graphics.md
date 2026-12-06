@@ -65,7 +65,7 @@ would: a compound element's layer lines, an opening's jambs and glass, a stair's
 holds only the categories set apart from `styles::default_of` (which draws as before: cut pen 10, seen pen 4). What's next on this
 foundation: annotation categories' object styles and subcategories, viewports as windows onto their views, and printing.
 
-**Technical standards.** A project follows a built-in standard (NBR, ISO, ANSI, EU, JIS and UA — ДСТУ Б А.2.4-4:2009:
+**Technical standards.** A project follows a built-in standard (NBR, ISO, ANSI, EU, JIS and UA — DSTU B A.2.4-4:2009:
 `standards.rs`, `TechnicalStandard`), one of its own (`Model.standards`, a `StandardDefinition`), or none, which means ISO. A
 built-in standard is a preset of the code and is read-only in a project: its line weights, object styles, sheet margins and title
 block, and the level heads, spot elevations, section and elevation types and text types it owns (`level_types`,

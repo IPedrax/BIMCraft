@@ -192,7 +192,7 @@ impl TechnicalStandard {
             TechnicalStandard::Ansi => "ANSI / AIA (United States)",
             TechnicalStandard::Eu => "EN / Eurocodes (European Union)",
             TechnicalStandard::Jis => "JIS (Japan)",
-            TechnicalStandard::Ua => "UA — ДСТУ Б А.2.4-4:2009 (Ukraine)",
+            TechnicalStandard::Ua => "UA — DSTU B A.2.4-4:2009 (Ukraine)",
         }
     }
 
@@ -216,7 +216,7 @@ impl TechnicalStandard {
             TechnicalStandard::Ansi => "American National Standards (ANSI / ASME / AIA)",
             TechnicalStandard::Eu => "European Standards (CEN / EN / Eurocodes)",
             TechnicalStandard::Jis => "Japanese Industrial Standards (JIS)",
-            TechnicalStandard::Ua => "ДСТУ Б А.2.4-4:2009 — СПДБ. Основні вимоги до проектної та робочої документації",
+            TechnicalStandard::Ua => "DSTU B A.2.4-4:2009 — SPDB. Basic requirements for design and working documentation",
         }
     }
 
