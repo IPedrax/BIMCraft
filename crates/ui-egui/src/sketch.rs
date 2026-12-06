@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bimcraft_core::geom::{self, P2};
 use bimcraft_core::model::{Element, Id, Line, Model, TOL, Wall};
 use bimcraft_core::render::View;
-use bimcraft_core::sketch::{self as solver, Problem, SketchLine};
+use bimcraft_core::sketch::{self as solver, Problem, RoofEdge, SketchLine};
 use bimcraft_core::units::Units;
 use bimcraft_core::walls::{self, Axis, Face};
 use egui::{Align2, Color32, Modifiers, Painter, PointerButton, Pos2, Rect, Response, Shape, Stroke, StrokeKind, TextEdit, Ui, vec2};
@@ -133,6 +133,9 @@ pub struct Sketch {
     pub styled: bool,
     /// A ramp's sketch drawing its run lines (its start, its end, a landing's ends), not its sides.
     pub run: bool,
+    /// A roof's footprint or boundary: its lines have edge states ([`RoofEdge`]), drawn as slope triangles, and the
+    /// ribbon offers Gable Edge and Defines Slope.
+    pub roof: bool,
     /// The plan it began in: the sketch belongs to it, and Finish Edit Mode makes its element there.
     pub plan: Sheet,
     /// The work plane a new one begun in the 3D view lies on (`workplane.rs`): what it makes stands on the level below it.
@@ -199,6 +202,7 @@ impl Sketch {
             region: (String::new(), None),
             styled: false,
             run: false,
+            roof: false,
             plan: Sheet::View3D,
             surface: None,
             history: Vec::new(),
@@ -293,6 +297,74 @@ impl Sketch {
     pub(crate) fn changed(&mut self) {
         self.picked.clear();
         self.wrong.clear();
+    }
+
+    /// The places of the lines that raise no slope of their own, as Finish sends them: a roof keeps them as `no_slope`.
+    pub fn no_slope_lines(&self) -> Vec<usize> {
+        self.lines.iter().enumerate().filter(|(_, l)| l.edge == Some(RoofEdge::NoSlope)).map(|(i, _)| i).collect()
+    }
+
+    /// The places of the lines that stand upright, as Finish sends them: a roof keeps them as `gables`.
+    pub fn gable_lines(&self) -> Vec<usize> {
+        self.lines.iter().enumerate().filter(|(_, l)| l.edge == Some(RoofEdge::Gable)).map(|(i, _)| i).collect()
+    }
+
+    /// The line `i` made a gable, a line that raises a slope, or level (raising none), each taking the other state off it.
+    pub(crate) fn set_roof_edge(&mut self, i: usize, edge: Option<RoofEdge>) {
+        let Some(line) = self.lines.get_mut(i) else { return };
+        line.edge = edge;
+        if edge == Some(RoofEdge::NoSlope) {
+            line.slope = None;
+        }
+        self.wrong.clear();
+    }
+
+    /// The lines as a roof sketch draws them: each edge that raises a slope has a small triangle at its middle, its base along
+    /// the line and its apex into the roof. None for an edge without a slope, a gable, or a line of another sketch.
+    pub fn slope_triangles(&self) -> Vec<(P2, P2, P2)> {
+        if !self.roof {
+            return Vec::new();
+        }
+        // Which side of each line is inside the roof: a point a little either way, in the loops the sketch makes.
+        let inside = solver::solve(&self.lines).ok().map(|p| {
+            let loops: Vec<(Vec<P2>, Vec<Vec<P2>>)> = p.regions.into_iter().map(|r| (r.outer, r.holes)).collect();
+            let over =
+                move |q: P2| loops.iter().any(|(outer, holes)| geom::contains(outer, q) && !holes.iter().any(|h| geom::contains(h, q)));
+            let reach = self.lines.iter().map(|l| l.curve.length()).fold(1.0, f64::max) / 1000.0;
+            move |l: &SketchLine, n: P2| {
+                let m = l.curve.middle();
+                if over(m + n * reach) && !over(m - n * reach) {
+                    1.0
+                } else if over(m - n * reach) && !over(m + n * reach) {
+                    -1.0
+                } else {
+                    0.0
+                }
+            }
+        });
+        self.lines
+            .iter()
+            .filter(|l| l.edge.is_none())
+            .map(|l| {
+                let pts = l.curve.points();
+                let mid = l.curve.middle();
+                // The line's direction at its middle, from the piece it lies on.
+                let (a, b) = pts
+                    .windows(2)
+                    .find(|w| geom::dist_to_segment(mid, w[0], w[1]) <= 1e-3)
+                    .map(|w| (w[0], w[1]))
+                    .unwrap_or((mid, mid + P2(1.0, 0.0)));
+                let t = (b - a).unit();
+                let n = t.perp();
+                let side = inside.as_ref().map_or(1.0, |f| match f(l, n) {
+                    0.0 => 1.0,
+                    s => s,
+                });
+                let base = 180.0;
+                let apex = 420.0;
+                (mid - t * (base / 2.0), mid + t * (base / 2.0), mid + n * (side * apex))
+            })
+            .collect()
     }
 
     /// The line `i` was picked from a wall, if it still is.
@@ -502,6 +574,20 @@ impl Sketch {
                 p.rect_stroke(r, 0.0, Stroke::new(1.5, pal().accent), StrokeKind::Middle);
             }
         }
+        // A roof edge that raises a slope: a small triangle at its middle, its base along the line and its apex into the
+        // roof. A screen-size mark of the sketch, never of the model: an edge without a slope and a gable have none.
+        for (a, b, apex) in self.slope_triangles() {
+            let (pa, pb, papex) = (at(a), at(b), at(apex));
+            let (mid, tip) = (pa + (pb - pa) / 2.0, papex);
+            let along = (pb - pa).normalized();
+            let inward = (tip - mid).normalized();
+            if !along.is_finite() || !inward.is_finite() {
+                continue;
+            }
+            let u = along * 6.0;
+            let tip = mid + inward * 13.0;
+            p.add(Shape::closed_line(vec![mid - u, mid + u, tip], Stroke::new(1.2, canvas_pal().accent)));
+        }
         if let Some(l) = hovered.and_then(|i| self.lines.get(i).map(|l| (i, l))).map(|(i, l)| (name(l, i), l)) {
             tag(p, at(l.1.middle()) + vec2(10.0, -10.0), Align2::LEFT_BOTTOM, l.0);
         }
@@ -626,6 +712,18 @@ impl BimApp {
             Of::Edit(id) => matches!(m.elements.get(id), Some(Element::FilledRegion(_))),
             _ => false,
         };
+        let roof = match of {
+            Of::Roof(_) => true,
+            Of::Edit(id) => matches!(m.elements.get(id), Some(Element::Roof(r)) if r.extrusion.is_none()),
+            _ => false,
+        };
+        let mut lines = lines;
+        if roof
+            && let Of::Edit(id) = of
+            && let Some(Element::Roof(r)) = m.elements.get(id)
+        {
+            mark_roof_edges(m, r, &mut lines);
+        }
         let seen = lines.clone();
         let plan = self.sheet;
         // Pick Walls starts on the core for a floor, as Revit's does, and on the finish for a roof; an edit of a floor
@@ -656,6 +754,7 @@ impl BimApp {
             region,
             styled,
             run: false,
+            roof,
             plan,
             surface: None,
             history: Vec::new(),
@@ -670,14 +769,41 @@ impl BimApp {
         self.raise_context();
     }
 
+    /// A click with Gable Edge or Defines Slope while sketching a roof: the line under it made a gable, level, or ordinary
+    /// again. The triangle of an edge that raises a slope follows at once, and Ctrl+Z takes the change back with the line.
+    pub(crate) fn sketch_roof_edge_click(&mut self, raw: P2, reach: f64, gable: bool) {
+        let Some(sk) = &mut self.sketch else { return };
+        if !sk.roof {
+            return;
+        }
+        let Some(i) = sk.line_at(raw, reach) else { return };
+        let Some(line) = sk.lines.get(i) else { return };
+        let edge = if gable {
+            if line.edge == Some(RoofEdge::Gable) { None } else { Some(RoofEdge::Gable) }
+        } else if matches!(line.edge, Some(RoofEdge::NoSlope | RoofEdge::Gable)) {
+            // Turning the slope back on takes a gable off too: an edge is a gable or one that raises a slope.
+            None
+        } else {
+            Some(RoofEdge::NoSlope)
+        };
+        sk.set_roof_edge(i, edge);
+        self.status = Status::default();
+    }
+
     /// Revit's Edit Boundary on the floor, ceiling, roof or shaft selected: its outline and holes as lines to edit, those it
     /// kept from its last sketch with their ids.
     pub(crate) fn edit_boundary(&mut self) {
         let &[id] = self.selection.as_slice() else { return };
+        // A roof opens in Modify, its edges ready to be picked and dragged: lines are drawn once Boundary Line is taken.
+        let roof = matches!(self.session.model.elements.get(id), Some(Element::Roof(r)) if r.extrusion.is_none());
         if let Some(r) = self.run("edit_boundary", json!({"id": id}))
             && let Ok(lines) = serde_json::from_value::<Vec<SketchLine>>(r["sketch"].clone())
         {
             self.start_sketch(Of::Edit(id), lines);
+            if roof {
+                self.tool = Tool::Modify;
+                self.drawing.sketch = draw::Shape::Line;
+            }
         }
     }
 
@@ -833,7 +959,11 @@ impl BimApp {
                 Of::Ceiling(_) => ("ceiling", self.typed("ceiling", json!({"level": level, "offset": offset, "sketch": lines}))),
                 Of::Roof(_) => {
                     let slope = number(&self.roof_slope).unwrap_or(30.0);
-                    ("roof", self.typed("roof", json!({"level": level, "offset": offset, "slope": slope, "sketch": lines})))
+                    let (no_slope, gables) = (json!(sk.no_slope_lines()), json!(sk.gable_lines()));
+                    let mut p = self.typed("roof", json!({"level": level, "offset": offset, "slope": slope, "sketch": lines}));
+                    p["no_slope_lines"] = no_slope;
+                    p["gable_lines"] = gables;
+                    ("roof", p)
                 }
                 Of::Shaft(_) => ("shaft", json!({"level": level, "base_offset": offset, "sketch": lines})),
                 _ => return,
@@ -860,13 +990,24 @@ impl BimApp {
             Of::Roof(level) => {
                 let on = m.level_above(level).unwrap_or(m.guid(level));
                 let slope = number(&self.roof_slope).unwrap_or(30.0);
-                ("roof", self.typed("roof", json!({"level": on, "slope": slope, "sketch": lines})))
+                let (no_slope, gables) = (json!(sk.no_slope_lines()), json!(sk.gable_lines()));
+                let mut p = self.typed("roof", json!({"level": on, "slope": slope, "sketch": lines}));
+                p["no_slope_lines"] = no_slope;
+                p["gable_lines"] = gables;
+                ("roof", p)
             }
             Of::Shaft(level) => ("shaft", json!({"level": level, "sketch": lines})),
             Of::Region { view, .. } => {
                 ("filled_region", json!({"view": view, "sketch": lines, "type": sk.region.0, "line_style": sk.region.1}))
             }
-            Of::Edit(id) => ("edit_boundary", json!({"id": id, "sketch": lines})),
+            Of::Edit(id) => {
+                let mut p = json!({"id": id, "sketch": lines});
+                if sk.roof {
+                    p["no_slope_lines"] = json!(sk.no_slope_lines());
+                    p["gable_lines"] = json!(sk.gable_lines());
+                }
+                ("edit_boundary", p)
+            }
             // Its outline and holes as the wall's profile; the wall's own rectangle, none.
             Of::Profile(id) => {
                 let Ok(region) = solver::solve_one(&sk.lines) else { return };
@@ -1349,6 +1490,19 @@ impl BimApp {
                 }
             });
         });
+        if self.sketch.as_ref().is_some_and(|sk| sk.roof) {
+            panel(ui, msg!("Roof Edges"), |ui| {
+                let tip =
+                    msg!("Gable Edge: click a line of the roof's footprint: it stands upright, a gable end; click it again to slope it");
+                if big_button(ui, Icon::GableEdge, "Gable Edge", self.tool == Tool::GableEdge, tip).clicked() {
+                    self.set_tool(Tool::GableEdge);
+                }
+                let tip = msg!("Defines Slope: click a line of the roof's footprint: turn off to leave the edge level, with no slope");
+                if big_button(ui, Icon::SlopeArrow, msg!("Defines Slope"), self.tool == Tool::DefinesSlope, tip).clicked() {
+                    self.set_tool(Tool::DefinesSlope);
+                }
+            });
+        }
     }
 
     /// The Mode panel at the ribbon's right end, as Revit's: Finish and Cancel while sketching, Edit Boundary when one floor,
@@ -1739,6 +1893,10 @@ impl BimApp {
             Tool::Modify if self.editing_roof_profile() => msg!(
                 "Pick a profile line; drag its end grips or edit Along and Height in Properties. Finish applies the open profile; Cancel discards it."
             ),
+            Tool::GableEdge => msg!("Click a line of the roof's footprint: it stands upright, a gable end; click it again to slope it."),
+            Tool::DefinesSlope => {
+                msg!("Click a line of the roof's footprint: turn its slope off, leaving it level; click it again to slope it.")
+            }
             Tool::Modify if self.sketch_surface().is_some() => {
                 msg!(
                     "Pick sketch lines (a box picks several); drag a picked line's end over its plane to move it; Shift and the middle button orbit; Delete removes them. Finish Edit Mode when every loop is closed."
@@ -1755,6 +1913,26 @@ impl BimApp {
 
 fn sk_of(sk: &Option<Sketch>) -> Option<Of> {
     sk.as_ref().map(|s| s.of)
+}
+
+/// The roof's edge states matched to the lines of a sketch entered for it, as `slopes_of_edges` matches slopes: a line lying
+/// along an edge in `no_slope` raises none, one along a gable edge stands upright.
+fn mark_roof_edges(m: &Model, r: &bimcraft_core::model::Roof, lines: &mut [SketchLine]) {
+    let no = m.roof_no_slope(r).unwrap_or_default();
+    let up = m.roof_uprights(r).unwrap_or_default();
+    let edges: Vec<(P2, P2)> = r.edges().collect();
+    for l in lines.iter_mut() {
+        let drawn = l.points();
+        let along =
+            |list: &[bool]| list.iter().enumerate().any(|(i, on)| *on && edges.get(i).is_some_and(|e| solver::along(&drawn, e.0, e.1)));
+        l.edge = if along(&no) {
+            Some(RoofEdge::NoSlope)
+        } else if along(&up) {
+            Some(RoofEdge::Gable)
+        } else {
+            None
+        };
+    }
 }
 
 /// A line as Finish sends it: its curve's fields, and its id when it kept one, so it keeps it.

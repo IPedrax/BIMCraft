@@ -1940,6 +1940,7 @@ impl BimApp {
             self.layer_picture(ui, &model);
             self.opening_picker(ui, &model);
             self.floor_slope(ui, &model);
+            self.roof_edge_properties(ui, &model);
             self.sketch_slope(ui);
             self.sketch_pick(ui);
             if !ids.is_empty() {
@@ -2273,24 +2274,48 @@ impl BimApp {
         }
     }
 
-    /// A footprint sketch's selected line sets the slope sent to `edit_boundary` on Finish.
+    /// A footprint sketch's selected line sets the slope sent to `edit_boundary` on Finish, and whether its edge raises a
+    /// slope at all or stands upright as a gable.
     fn sketch_slope(&mut self, ui: &mut Ui) {
         let Some(sk) = &self.sketch else { return };
-        let roof = match sk.of {
-            crate::sketch::Of::Roof(_) => true,
-            crate::sketch::Of::Edit(id) => matches!(self.session.model.elements.get(id), Some(Element::Roof(_))),
-            _ => false,
-        };
+        let roof = sk.roof;
         let picked: Vec<usize> = sk.picked.iter().copied().collect();
         let (true, &[i]) = (roof, picked.as_slice()) else { return };
         let Some(line) = sk.lines.get(i) else { return };
+        let mut defines = line.edge != Some(bimcraft_core::sketch::RoofEdge::NoSlope);
+        let mut gable = line.edge == Some(bimcraft_core::sketch::RoofEdge::Gable);
         let current = line.slope.filter(|s| *s > 0.0).map_or_else(String::new, |s| text(&json!(s)));
         let mut typed = None;
+        let mut changed = false;
         grid(ui, ("sketch-slope", i), |ui| {
-            let name = ui.label(t("Slope"));
-            typed = self.field(ui, 1 + i as Id, "sketch-slope", current, name.id, t("Roof's slope"));
+            ui.label(t("Roof Edge"));
             ui.end_row();
+            let name = ui.label(t("Defines Slope"));
+            changed |= ui.checkbox(&mut defines, "").on_hover_text(t("Turn off to leave the edge level, with no slope")).changed();
+            let _ = name;
+            ui.end_row();
+            ui.label(t("Gable Edge"));
+            changed |= ui.checkbox(&mut gable, "").on_hover_text(t("It stands upright, a gable end")).changed();
+            ui.end_row();
+            if defines && !gable {
+                let name = ui.label(t("Slope"));
+                typed = self.field(ui, 1 + i as Id, "sketch-slope", current, name.id, t("Roof's slope"));
+                ui.end_row();
+            }
         });
+        if changed {
+            let edge = if gable {
+                Some(bimcraft_core::sketch::RoofEdge::Gable)
+            } else if defines {
+                None
+            } else {
+                Some(bimcraft_core::sketch::RoofEdge::NoSlope)
+            };
+            if let Some(sk) = &mut self.sketch {
+                sk.set_roof_edge(i, edge);
+            }
+            return;
+        }
         let Some(typed) = typed else { return };
         let max = bimcraft_core::model::MAX_SLOPE;
         match Some(typed.trim()).filter(|s| !s.is_empty()).map_or(Some(0.0), |s| number(s).filter(|x| (0.0..=max).contains(x))) {
@@ -2306,6 +2331,39 @@ impl BimApp {
                 };
             }
         }
+    }
+
+    /// The roof selected with one of its edges: whether that edge raises a slope, and whether it stands upright as a gable,
+    /// each one change and one step of undo. An edge is one or the other, never both.
+    fn roof_edge_properties(&mut self, ui: &mut Ui, model: &Model) {
+        let Some((id, i)) = self.roof_edge else { return };
+        if self.selection.as_slice() != [id] {
+            return;
+        }
+        let Some(Element::Roof(r)) = model.elements.get(id) else { return };
+        if i >= r.edges().count() || r.extrusion.is_some() {
+            return;
+        }
+        let mut defines = !r.no_slope.contains(&i);
+        let mut gable = model.roof_uprights(r).is_ok_and(|up| up.get(i) == Some(&true));
+        ui.label(t("Roof Edge"));
+        let mut change = false;
+        if ui.checkbox(&mut defines, t("Defines Slope")).on_hover_text(t("Turn off to leave the edge level, with no slope")).changed() {
+            change = true;
+        }
+        if ui.checkbox(&mut gable, t("Gable Edge")).on_hover_text(t("It stands upright, a gable end")).changed() {
+            change = true;
+        }
+        if !change {
+            return;
+        }
+        let Some((gables, no_slope, slopes)) = self.roof_edge_state(model, r, i, !defines) else { return };
+        let mut p = json!({"id": id, "gables": gables, "gable": false, "no_slope": no_slope});
+        if !slopes.is_empty() {
+            p["slopes"] = json!(slopes);
+        }
+        self.run("modify", p);
+        self.roof_edge = Some((id, i));
     }
 
     /// A boundary line that Pick Walls placed, picked alone in Modify: the wall it came from, whether it follows the
