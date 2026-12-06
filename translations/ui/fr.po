@@ -81,7 +81,7 @@ msgstr ""
 msgid "1 element"
 msgstr "1 élément"
 
-#: crates/ui-egui/src/plugins.rs:831
+#: crates/ui-egui/src/plugins.rs:825
 msgid "1 function"
 msgstr ""
 
@@ -427,7 +427,7 @@ msgstr "Une nouvelle feuille, avec un cartouche"
 msgid "A new type, a copy of the type shown"
 msgstr "Un nouveau type, copie du type affiché"
 
-#: crates/ui-egui/src/plugins.rs:957
+#: crates/ui-egui/src/plugins.rs:951
 msgid "A new version is ready: press Check for update to enable Update now."
 msgstr ""
 
@@ -456,11 +456,11 @@ msgstr "Un filtre de phase dessine un état de cette façon là où il indique R
 msgid "A picture (PNG or JPEG) placed in the title block, under its lines and lettering: its bottom left corner and its width, in mm from the title block's bottom left corner. The project keeps each picture once."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:975
+#: crates/ui-egui/src/plugins.rs:969
 msgid "A plugin allowed to update can replace its own code without further questions. Allow it only for a publisher you trust."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:649
+#: crates/ui-egui/src/plugins.rs:643
 msgid "A plugin is a folder with plugin.json and its module; BIMCraft runs its functions in a sandbox, through commands."
 msgstr ""
 
@@ -511,7 +511,7 @@ msgstr ""
 msgid "A sheet that names no title block is drawn with the first one, by name, that lists its paper."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:673
+#: crates/ui-egui/src/plugins.rs:667
 msgid "A signed feed and the archive's SHA-256 are checked even when these are on."
 msgstr ""
 
@@ -1244,19 +1244,19 @@ msgstr ""
 msgid "Allow agents to edit this project"
 msgstr "Autoriser les agents à modifier ce projet"
 
-#: crates/ui-egui/src/plugins.rs:893
+#: crates/ui-egui/src/plugins.rs:887
 msgid "Allow file access"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:662
+#: crates/ui-egui/src/plugins.rs:656
 msgid "Allow local update channels (development only; after restart)"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:659
+#: crates/ui-egui/src/plugins.rs:653
 msgid "Allow unsigned plugin updates"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:903
+#: crates/ui-egui/src/plugins.rs:897
 msgid "Allowed"
 msgstr ""
 
@@ -1691,7 +1691,7 @@ msgstr "Comme l'indiquent les unités"
 msgid "Ascending"
 msgstr "Croissant"
 
-#: crates/ui-egui/src/plugins.rs:656
+#: crates/ui-egui/src/plugins.rs:650
 msgid "Ask before every plugin update"
 msgstr ""
 
@@ -1861,11 +1861,11 @@ msgstr ""
 msgid "Automatic follows the monitor on a graphics card, and without one leaves half the processor to other applications. A lower limit leaves them more"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:928
+#: crates/ui-egui/src/plugins.rs:922
 msgid "Automatic updates: off"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:928
+#: crates/ui-egui/src/plugins.rs:922
 msgid "Automatic updates: on"
 msgstr ""
 
@@ -2039,7 +2039,7 @@ msgstr ""
 msgid "Backups kept"
 msgstr "Sauvegardes conservées"
 
-#: crates/ui-egui/src/plugins.rs:667
+#: crates/ui-egui/src/plugins.rs:661
 msgid "Backups kept for a plugin"
 msgstr ""
 
@@ -2606,7 +2606,7 @@ msgstr "Caméra: cliquer à l'endroit de son œil, puis sur ce qu'elle regarde: 
 #: crates/ui-egui/src/objectstyles.rs:107
 #: crates/ui-egui/src/opening.rs:128
 #: crates/ui-egui/src/plugin_form.rs:278
-#: crates/ui-egui/src/plugins.rs:420
+#: crates/ui-egui/src/plugins.rs:414
 #: crates/ui-egui/src/presets.rs:420
 #: crates/ui-egui/src/printsets.rs:156
 #: crates/ui-egui/src/printsets.rs:244
@@ -2914,11 +2914,11 @@ msgstr "Modifier un type affecte toutes les régions remplies de ce type."
 msgid "Changes to groups are made in Edit Group. This change would make a group unlike the others of its type."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:934
+#: crates/ui-egui/src/plugins.rs:928
 msgid "Channel: {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:404
+#: crates/ui-egui/src/plugins.rs:398
 msgid "Channel: {} · key {}"
 msgstr ""
 
@@ -2990,12 +2990,12 @@ msgstr ""
 msgid "Check for Updates Now"
 msgstr "Rechercher des mises à jour maintenant"
 
-#: crates/ui-egui/src/plugins.rs:338
-#: crates/ui-egui/src/plugins.rs:361
+#: crates/ui-egui/src/plugins.rs:332
+#: crates/ui-egui/src/plugins.rs:355
 msgid "Check for an update first."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:942
+#: crates/ui-egui/src/plugins.rs:936
 msgid "Check for update"
 msgstr ""
 
@@ -4026,8 +4026,8 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:746
 #: crates/ui-egui/src/phasing.rs:278
 #: crates/ui-egui/src/phasing.rs:400
-#: crates/ui-egui/src/plugins.rs:588
-#: crates/ui-egui/src/plugins.rs:709
+#: crates/ui-egui/src/plugins.rs:582
+#: crates/ui-egui/src/plugins.rs:703
 #: crates/ui-egui/src/popup.rs:105
 #: crates/ui-egui/src/properties.rs:4346
 #: crates/ui-egui/src/properties.rs:4847
@@ -4539,7 +4539,7 @@ msgstr ""
 msgid "Coordination"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:589
+#: crates/ui-egui/src/plugins.rs:583
 #: crates/ui-egui/src/revit.rs:262
 msgid "Copied"
 msgstr "Copié"
@@ -4592,7 +4592,7 @@ msgstr "Cuivre"
 #: crates/ui-egui/src/lib.rs:7141
 #: crates/ui-egui/src/lib.rs:7178
 #: crates/ui-egui/src/parameters.rs:1269
-#: crates/ui-egui/src/plugins.rs:589
+#: crates/ui-egui/src/plugins.rs:583
 msgid "Copy"
 msgstr "Copier"
 
@@ -4728,7 +4728,7 @@ msgstr ""
 msgid "Could not write the file: {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:689
+#: crates/ui-egui/src/plugins.rs:683
 msgid "Couldn't be read: {}"
 msgstr ""
 
@@ -5861,15 +5861,15 @@ msgstr "Les cotes de la famille que vous chargez ne peuvent pas être conservée
 msgid "Direction"
 msgstr "Direction"
 
-#: crates/ui-egui/src/plugins.rs:855
+#: crates/ui-egui/src/plugins.rs:849
 msgid "Disable"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:920
+#: crates/ui-egui/src/plugins.rs:914
 msgid "Disable automatic updates"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:864
+#: crates/ui-egui/src/plugins.rs:858
 msgid "Disabled"
 msgstr ""
 
@@ -6767,8 +6767,8 @@ msgstr "Ellipse: cliquer sur son centre, l'extrémité d'un axe, puis la portée
 msgid "Empty Project"
 msgstr "Projet vide"
 
+#: crates/ui-egui/src/plugins.rs:855
 #: crates/ui-egui/src/plugins.rs:861
-#: crates/ui-egui/src/plugins.rs:867
 msgid "Enable"
 msgstr ""
 
@@ -6776,7 +6776,7 @@ msgstr ""
 msgid "Enable Cutting in Views"
 msgstr "Activer la coupe dans les vues"
 
-#: crates/ui-egui/src/plugins.rs:920
+#: crates/ui-egui/src/plugins.rs:914
 msgid "Enable automatic updates"
 msgstr ""
 
@@ -6891,7 +6891,7 @@ msgid "Equipment Working Space"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7589
-#: crates/ui-egui/src/plugins.rs:870
+#: crates/ui-egui/src/plugins.rs:864
 msgid "Error"
 msgstr "Erreur"
 
@@ -7326,7 +7326,7 @@ msgstr ""
 msgid "File Names…"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:886
+#: crates/ui-egui/src/plugins.rs:880
 msgid "File access"
 msgstr ""
 
@@ -7858,7 +7858,7 @@ msgstr "Longueur focale"
 msgid "Fold"
 msgstr "Replier"
 
-#: crates/ui-egui/src/plugins.rs:644
+#: crates/ui-egui/src/plugins.rs:638
 #: crates/ui-egui/src/publisher.rs:693
 msgid "Folder"
 msgstr ""
@@ -9157,7 +9157,7 @@ msgstr "Boîtes d'inspection"
 msgid "Inspector"
 msgstr "Inspecteur"
 
-#: crates/ui-egui/src/plugins.rs:419
+#: crates/ui-egui/src/plugins.rs:413
 msgid "Install"
 msgstr ""
 
@@ -9165,7 +9165,7 @@ msgstr ""
 msgid "Install Skill"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:399
+#: crates/ui-egui/src/plugins.rs:393
 msgid "Install the update?"
 msgstr ""
 
@@ -9644,7 +9644,7 @@ msgstr ""
 msgid "Last specified at the internal point {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:847
+#: crates/ui-egui/src/plugins.rs:841
 msgid "Last update: {} → {} · {}"
 msgstr ""
 
@@ -10230,7 +10230,7 @@ msgstr ""
 
 #: crates/ui-egui/src/classification.rs:368
 #: crates/ui-egui/src/manage_links.rs:61
-#: crates/ui-egui/src/plugins.rs:858
+#: crates/ui-egui/src/plugins.rs:852
 #: crates/ui-egui/src/properties.rs:552
 msgid "Loaded"
 msgstr "Chargé"
@@ -10362,7 +10362,7 @@ msgstr "Verrouiller: les cotes que ce paramètre étiquette gardent sa valeur qu
 msgid "Locked segment {}"
 msgstr "Segment {} verrouillé"
 
-#: crates/ui-egui/src/plugins.rs:694
+#: crates/ui-egui/src/plugins.rs:688
 msgid "Log"
 msgstr ""
 
@@ -11737,7 +11737,7 @@ msgstr ""
 msgid "No category has that name."
 msgstr "Aucune catégorie n'a ce nom."
 
-#: crates/ui-egui/src/plugins.rs:933
+#: crates/ui-egui/src/plugins.rs:927
 msgid "No channel declared"
 msgstr ""
 
@@ -11813,7 +11813,7 @@ msgstr ""
 msgid "No place, and no projected system of EPSG's, matches."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:681
+#: crates/ui-egui/src/plugins.rs:675
 msgid "No plugins in the folder."
 msgstr ""
 
@@ -11921,7 +11921,7 @@ msgstr ""
 #: crates/ui-egui/src/export/mod.rs:173
 #: crates/ui-egui/src/materials.rs:535
 #: crates/ui-egui/src/materials.rs:537
-#: crates/ui-egui/src/plugins.rs:613
+#: crates/ui-egui/src/plugins.rs:607
 #: crates/ui-egui/src/properties.rs:1204
 #: crates/ui-egui/src/properties.rs:2762
 #: crates/ui-egui/src/properties.rs:3538
@@ -12022,7 +12022,7 @@ msgstr ""
 msgid "Not a shortcuts file"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:903
+#: crates/ui-egui/src/plugins.rs:897
 msgid "Not allowed"
 msgstr ""
 
@@ -12178,7 +12178,7 @@ msgstr ""
 msgid "Nothing was left out."
 msgstr "Rien n'a été omis."
 
-#: crates/ui-egui/src/plugins.rs:699
+#: crates/ui-egui/src/plugins.rs:693
 msgid "Nothing yet."
 msgstr ""
 
@@ -12889,7 +12889,7 @@ msgstr "Couleur des panneaux"
 msgid "Panels"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:879
+#: crates/ui-egui/src/plugins.rs:873
 msgid "Panels: {}"
 msgstr ""
 
@@ -13979,7 +13979,7 @@ msgstr ""
 msgid "Plugin panel: {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:915
+#: crates/ui-egui/src/plugins.rs:909
 msgid "Plugin updates"
 msgstr ""
 
@@ -13988,8 +13988,8 @@ msgid "Plugin: {}: {}"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:5927
-#: crates/ui-egui/src/plugins.rs:445
-#: crates/ui-egui/src/plugins.rs:641
+#: crates/ui-egui/src/plugins.rs:439
+#: crates/ui-egui/src/plugins.rs:635
 msgid "Plugins"
 msgstr ""
 
@@ -14498,7 +14498,7 @@ msgstr ""
 msgid "Publisher"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:936
+#: crates/ui-egui/src/plugins.rs:930
 msgid "Publisher key: {}"
 msgstr ""
 
@@ -14898,7 +14898,7 @@ msgid "Refined draws solid plum guides and a pill badge; Classic the dashed mage
 msgstr ""
 
 #: crates/ui-egui/src/plugin_panels.rs:97
-#: crates/ui-egui/src/plugins.rs:710
+#: crates/ui-egui/src/plugins.rs:704
 msgid "Refresh"
 msgstr ""
 
@@ -15536,7 +15536,7 @@ msgstr "Rapport d'importation Revit"
 msgid "Revit shared parameters"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:893
+#: crates/ui-egui/src/plugins.rs:887
 msgid "Revoke file access"
 msgstr ""
 
@@ -15630,7 +15630,7 @@ msgstr ""
 msgid "Role"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:949
+#: crates/ui-egui/src/plugins.rs:943
 msgid "Roll back"
 msgstr ""
 
@@ -15934,7 +15934,7 @@ msgid "Runs"
 msgstr ""
 
 #: crates/ui-egui/src/plugin_panels.rs:484
-#: crates/ui-egui/src/plugins.rs:457
+#: crates/ui-egui/src/plugins.rs:451
 msgid "Runs the plugin's command"
 msgstr ""
 
@@ -17077,7 +17077,7 @@ msgstr "Étiquette de la taille {}"
 msgid "Size {} section"
 msgstr "Section de la taille {}"
 
-#: crates/ui-egui/src/plugins.rs:405
+#: crates/ui-egui/src/plugins.rs:399
 msgid "Size: {} KB · released {}"
 msgstr ""
 
@@ -18831,7 +18831,7 @@ msgstr "Le nom `{}` est déjà utilisé."
 msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
 msgstr "Le nom du plan d'étage ou du plan de plafond dans son coin inférieur gauche. Il n'est dessiné qu'à l'écran, et l'onglet de la vue le porte aussi"
 
-#: crates/ui-egui/src/plugins.rs:413
+#: crates/ui-egui/src/plugins.rs:407
 msgid "The new version takes effect at the next start. The old folder is kept as a backup."
 msgstr ""
 
@@ -18851,23 +18851,23 @@ msgstr "Le chemin ne peut pas être suivi: {}"
 msgid "The pen each category draws its lines in, seen and cut, in every plan and section. A view's Visibility/Graphics overrides them."
 msgstr "La plume avec laquelle chaque catégorie trace ses lignes, vues et coupées, dans chaque plan et chaque coupe. Visibilité/Graphismes d'une vue les remplace."
 
-#: crates/ui-egui/src/plugins.rs:290
+#: crates/ui-egui/src/plugins.rs:284
 msgid "The plugin folder was read again."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:309
+#: crates/ui-egui/src/plugins.rs:303
 msgid "The plugin may no longer update itself."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:311
+#: crates/ui-egui/src/plugins.rs:305
 msgid "The plugin may no longer use files."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:308
+#: crates/ui-egui/src/plugins.rs:302
 msgid "The plugin may now update itself."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:310
+#: crates/ui-egui/src/plugins.rs:304
 msgid "The plugin may now use files."
 msgstr ""
 
@@ -19403,7 +19403,7 @@ msgstr ""
 msgid "This outline is already in the sketch: the same outline is not drawn twice."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:887
+#: crates/ui-egui/src/plugins.rs:881
 msgid "This plugin asks to read and write files on your computer. Its commands reach the disk only while you allow it."
 msgstr ""
 
@@ -20325,16 +20325,16 @@ msgstr ""
 msgid "Update from Current Layout"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:834
+#: crates/ui-egui/src/plugins.rs:828
 msgid "Update installed; restart BIMCraft to run it."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:946
+#: crates/ui-egui/src/plugins.rs:940
 #: crates/ui-egui/src/start.rs:489
 msgid "Update now"
 msgstr "Mettre à jour maintenant"
 
-#: crates/ui-egui/src/plugins.rs:654
+#: crates/ui-egui/src/plugins.rs:648
 msgid "Update settings"
 msgstr ""
 
@@ -20471,7 +20471,7 @@ msgstr "Version {}"
 msgid "Version {} is not supported"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:403
+#: crates/ui-egui/src/plugins.rs:397
 msgid "Version {} → {}"
 msgstr ""
 
@@ -21001,7 +21001,7 @@ msgstr "Ce que les travaux construisent, par-dessus ce qui existait avant"
 msgid "What was made since the family was opened has no ID yet: it is given one when the family is loaded into a project."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:408
+#: crates/ui-egui/src/plugins.rs:402
 #: crates/ui-egui/src/updates.rs:109
 msgid "What's new"
 msgstr "Nouveautés"
@@ -22652,7 +22652,7 @@ msgstr ""
 msgid "{} ft/s"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:831
+#: crates/ui-egui/src/plugins.rs:825
 msgid "{} functions"
 msgstr ""
 
@@ -22713,7 +22713,7 @@ msgstr ""
 msgid "{} is a sweep: its profile would face the wrong way, so it isn't mirrored or turned over."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:840
+#: crates/ui-egui/src/plugins.rs:834
 msgid "{} is available from {}"
 msgstr ""
 
@@ -22933,7 +22933,6 @@ msgid "{} picks from the view, which {3D} can't do yet: use it in a plan or an e
 msgstr ""
 
 #: crates/ui-egui/src/plugins.rs:225
-#: crates/ui-egui/src/plugins.rs:280
 msgid "{} plugin update(s) installed; restart BIMCraft to run them."
 msgstr ""
 
