@@ -124,14 +124,14 @@ roof {"level": 100001, "boundary": [[10000, 0], [18000, 0], [18000, 6000], [1000
     );
     let roofs = ids(&h, "roof");
     topmost(&mut h, "Level 2");
-    // The pitched one: Gable Edge, but no shape.
+    // The pitched one: Defines Slope, but no shape.
     click(&mut h, P2(18000.0, 3000.0));
     assert_eq!(h.state().selection, [roofs[1]]);
-    assert!(h.query_by_label("Gable Edge").is_some() && h.query_by_label("Add Point").is_none());
+    assert!(h.query_by_label("Defines Slope").is_some() && h.query_by_label("Add Point").is_none());
     // The flat one: Add Point on its top, 40 mm down.
     click(&mut h, P2(8000.0, 3000.0));
     assert_eq!(h.state().selection, [roofs[0]]);
-    assert!(h.query_by_label("Gable Edge").is_some());
+    assert!(h.query_by_label("Defines Slope").is_some());
     press(&mut h, "Add Point");
     type_into(&mut h, "Offset from Surface:", "-40");
     click(&mut h, P2(4000.0, 3000.0));

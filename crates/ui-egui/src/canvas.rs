@@ -2587,7 +2587,7 @@ impl BimApp {
                     d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::Roof(_) | Element::Floor(_))))
                 }
                 Tool::Dormer => model.roof_at(level, view.mm(q)),
-                Tool::GableEdge => model.roof_edge(level, view.mm(q), f64::from(PICK) / view.scale).map(|(id, _)| id),
+                Tool::DefinesSlope => model.roof_edge(level, view.mm(q), f64::from(PICK) / view.scale).map(|(id, _)| id),
                 Tool::Railing(path) if path.is_empty() => {
                     d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::Stair(_) | Element::Ramp(_))))
                 }
@@ -2952,8 +2952,7 @@ impl BimApp {
         if let Some(sk) = &self.sketch {
             let over = local
                 .filter(|_| {
-                    matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::GableEdge | Tool::DefinesSlope)
-                        && sk.drag.is_none()
+                    matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::DefinesSlope) && sk.drag.is_none()
                 })
                 .and_then(|q| sk.line_at(view.mm(q), f64::from(PICK) / view.scale));
             let from: &[P2] = match &self.tool {
@@ -3504,9 +3503,8 @@ impl BimApp {
                 let p = self.snap(m, level, v, at, &[], false).at;
                 self.sketch_modify(p, v.mm(at), f64::from(PICK) / v.scale);
             }
-            Tool::GableEdge | Tool::DefinesSlope if self.sketch.is_some() => {
-                let gable = matches!(self.tool, Tool::GableEdge);
-                self.sketch_roof_edge_click(v.mm(at), f64::from(PICK) / v.scale, gable);
+            Tool::DefinesSlope if self.sketch.is_some() => {
+                self.sketch_roof_edge_click(v.mm(at), f64::from(PICK) / v.scale);
             }
             Tool::Modify | Tool::SketchLine(_) | Tool::SketchPick if self.sketch.is_some() => {
                 let from = match &self.tool {
@@ -4121,19 +4119,13 @@ impl BimApp {
                     }
                 }
             }
-            // The roof edge picked stands upright, or slopes again; or raises no slope of its own, or slopes again.
-            Tool::GableEdge | Tool::DefinesSlope => {
+            // The roof edge picked raises no slope of its own, or slopes again.
+            Tool::DefinesSlope => {
                 if let Some((id, i)) = m.roof_edge(level, v.mm(at), f64::from(PICK) / v.scale)
                     && let Some(Element::Roof(r)) = m.elements.get(id)
                 {
-                    let up = m.roof_uprights(r).ok();
-                    let gable_now = up.as_ref().is_some_and(|u| u.get(i) == Some(&true));
-                    // The clicked edge takes the state it hasn't: a click stands it up, another slopes it again.
-                    let (defines, gable) = if matches!(self.tool, Tool::DefinesSlope) {
-                        (Some(!r.no_slope.contains(&i)), None)
-                    } else {
-                        (None, Some(!gable_now))
-                    };
+                    // The clicked edge takes the state it hasn't: a click leaves it level, another slopes it again.
+                    let (defines, gable) = (Some(!r.no_slope.contains(&i)), None);
                     match self.roof_edges_state(m, r, &[i], defines, gable) {
                         Some((gables, no_slope, slopes)) => {
                             self.roof_edges = vec![(id, i)];
@@ -6433,8 +6425,8 @@ impl BimApp {
                 }
                 return;
             }
-            // The edge a click would stand up, slope, or leave level.
-            Tool::GableEdge | Tool::DefinesSlope => {
+            // The edge a click would leave level, or slope again.
+            Tool::DefinesSlope => {
                 if let Some((id, i)) = m.roof_edge(level, v.mm(q), f64::from(PICK) / v.scale)
                     && let Some(Element::Roof(r)) = m.elements.get(id)
                     && let Some((a, b)) = r.edges().nth(i)

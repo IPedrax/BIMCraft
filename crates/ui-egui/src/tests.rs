@@ -4497,28 +4497,28 @@ fn dormers_go_where_a_roof_slope_is_clicked() {
 }
 
 #[test]
-fn gable_edge_stands_a_roof_edge_upright_and_slopes_it_again() {
+fn defines_slope_leaves_a_roof_edge_level_and_slopes_it_again() {
     let mut h = app(&format!("{BOX}\nroof {{}}"));
-    // The roof, by its edge overhead in Level 1's plan, then Shape Editing's Gable Edge.
+    // The roof, by its edge overhead in Level 1's plan, then Shape Editing's Defines Slope.
     click(&mut h, P2(-600.0, 3000.0));
     let roof = ids(&h, "roof")[0];
     assert_eq!(h.state().selection, vec![roof]);
-    press(&mut h, "Gable Edge");
-    // Its east end and its west end, upright; the east one again, sloping.
+    press(&mut h, "Defines Slope");
+    // Its east end and its west end, level; the east one again, sloping.
     click(&mut h, P2(8600.0, 3000.0));
     click(&mut h, P2(-600.0, 3000.0));
-    assert_eq!(field(&h, roof, "gables"), json!([1, 3]));
+    assert_eq!(field(&h, roof, "no_slope"), json!([1, 3]));
     click(&mut h, P2(8600.0, 3000.0));
-    assert_eq!(field(&h, roof, "gables"), json!([3]));
-    assert_eq!((h.state().selection.as_slice(), &h.state().tool), (&[roof][..], &Tool::GableEdge), "the roof stays selected");
+    assert_eq!(field(&h, roof, "no_slope"), json!([3]));
+    assert_eq!((h.state().selection.as_slice(), &h.state().tool), (&[roof][..], &Tool::DefinesSlope), "the roof stays selected");
     // A courtyard's edges are the roof's too, numbered on after the outline's.
     let court = r#"roof {"boundary": [[20000, 0], [30000, 0], [30000, 8000], [20000, 8000]], "courtyards": [[[23000, 3000], [27000, 3000], [27000, 5000], [23000, 5000]]]}"#;
     let mut h = app(&format!("{BOX}\n{court}"));
     click(&mut h, P2(20000.0, 4000.0));
     let roof = ids(&h, "roof")[0];
-    press(&mut h, "Gable Edge");
+    press(&mut h, "Defines Slope");
     click(&mut h, P2(25000.0, 3000.0));
-    assert_eq!(field(&h, roof, "gables"), json!([4]));
+    assert_eq!(field(&h, roof, "no_slope"), json!([4]));
 }
 
 #[test]

@@ -134,7 +134,7 @@ pub struct Sketch {
     /// A ramp's sketch drawing its run lines (its start, its end, a landing's ends), not its sides.
     pub run: bool,
     /// A roof's footprint or boundary: its lines have edge states ([`RoofEdge`]), drawn as slope triangles, and the
-    /// ribbon offers Gable Edge and Defines Slope.
+    /// ribbon offers Defines Slope.
     pub roof: bool,
     /// The plan it began in: the sketch belongs to it, and Finish Edit Mode makes its element there.
     pub plan: Sheet,
@@ -769,23 +769,17 @@ impl BimApp {
         self.raise_context();
     }
 
-    /// A click with Gable Edge or Defines Slope while sketching a roof: the line under it made a gable, level, or ordinary
-    /// again. The triangle of an edge that raises a slope follows at once, and Ctrl+Z takes the change back with the line.
-    pub(crate) fn sketch_roof_edge_click(&mut self, raw: P2, reach: f64, gable: bool) {
+    /// A click with Defines Slope while sketching a roof: the line under it left level, or raising a slope again. The
+    /// triangle of an edge that raises a slope follows at once, and Ctrl+Z takes the change back with the line.
+    pub(crate) fn sketch_roof_edge_click(&mut self, raw: P2, reach: f64) {
         let Some(sk) = &mut self.sketch else { return };
         if !sk.roof {
             return;
         }
         let Some(i) = sk.line_at(raw, reach) else { return };
         let Some(line) = sk.lines.get(i) else { return };
-        let edge = if gable {
-            if line.edge == Some(RoofEdge::Gable) { None } else { Some(RoofEdge::Gable) }
-        } else if matches!(line.edge, Some(RoofEdge::NoSlope | RoofEdge::Gable)) {
-            // Turning the slope back on takes a gable off too: an edge is a gable or one that raises a slope.
-            None
-        } else {
-            Some(RoofEdge::NoSlope)
-        };
+        // Either state it has not is a level edge; a gable an old file keeps is one without a slope too.
+        let edge = if line.edge.is_some() { None } else { Some(RoofEdge::NoSlope) };
         sk.set_roof_edge(i, edge);
         self.status = Status::default();
     }
@@ -1492,11 +1486,6 @@ impl BimApp {
         });
         if self.sketch.as_ref().is_some_and(|sk| sk.roof) {
             panel(ui, msg!("Roof Edges"), |ui| {
-                let tip =
-                    msg!("Gable Edge: click a line of the roof's footprint: it stands upright, a gable end; click it again to slope it");
-                if big_button(ui, Icon::GableEdge, "Gable Edge", self.tool == Tool::GableEdge, tip).clicked() {
-                    self.set_tool(Tool::GableEdge);
-                }
                 let tip = msg!("Defines Slope: click a line of the roof's footprint: turn off to leave the edge level, with no slope");
                 if big_button(ui, Icon::SlopeArrow, msg!("Defines Slope"), self.tool == Tool::DefinesSlope, tip).clicked() {
                     self.set_tool(Tool::DefinesSlope);
@@ -1893,7 +1882,6 @@ impl BimApp {
             Tool::Modify if self.editing_roof_profile() => msg!(
                 "Pick a profile line; drag its end grips or edit Along and Height in Properties. Finish applies the open profile; Cancel discards it."
             ),
-            Tool::GableEdge => msg!("Click a line of the roof's footprint: it stands upright, a gable end; click it again to slope it."),
             Tool::DefinesSlope => {
                 msg!("Click a line of the roof's footprint: turn its slope off, leaving it level; click it again to slope it.")
             }

@@ -332,8 +332,6 @@ pub enum Tool {
     ExtrusionRoof(Vec<P2>),
     /// A dormer where a roof's slope is clicked.
     Dormer,
-    /// The roof footprint edge clicked stands upright, a gable end, or slopes again.
-    GableEdge,
     /// The roof edge clicked raises no slope of its own, or slopes again; in a roof's sketch, the line clicked.
     DefinesSlope,
     /// Attach the selected walls' tops (or, as the Options Bar says, their bases) to the roof or
@@ -2374,7 +2372,6 @@ impl BimApp {
             | Tool::Demolish
             | Tool::Linework
             | Tool::Attach
-            | Tool::GableEdge
             | Tool::DefinesSlope
             | Tool::SlopeArrow(_)
             | Tool::ModifySubElements
@@ -3685,14 +3682,7 @@ impl BimApp {
         }
         let shaping = matches!(tool, Tool::SlopeArrow(_) | Tool::ModifySubElements | Tool::AddPoint | Tool::AddSplitLine(_));
         let placing_grid = matches!(tool, Tool::CurtainGrid { .. } | Tool::CurtainSegment { .. });
-        if tool != Tool::Modify
-            && tool != Tool::Attach
-            && tool != Tool::GableEdge
-            && tool != Tool::DefinesSlope
-            && !shaping
-            && !edits
-            && !placing_grid
-        {
+        if tool != Tool::Modify && tool != Tool::Attach && tool != Tool::DefinesSlope && !shaping && !edits && !placing_grid {
             self.selection.clear();
         }
         if tool != Tool::Modify && !picks {
@@ -4357,7 +4347,6 @@ impl BimApp {
             | Tool::ModifySubElements
             | Tool::AddPoint
             | Tool::AddSplitLine(_)
-            | Tool::GableEdge
             | Tool::DefinesSlope => self.tool = Tool::Modify,
             _ => {}
         }
@@ -6602,13 +6591,9 @@ impl BimApp {
         // A roof selected: which of its edges stand upright; a flat one's shape too.
         let shaping = matches!(self.tool, Tool::ModifySubElements | Tool::AddPoint | Tool::AddSplitLine(_));
         if let Some(roof) = self.selected_roof()
-            && (matches!(self.tool, Tool::Modify | Tool::GableEdge | Tool::DefinesSlope) || shaping)
+            && (matches!(self.tool, Tool::Modify | Tool::DefinesSlope) || shaping)
         {
             panel(ui, msg!("Shape Editing"), |ui| {
-                let tip = msg!("Gable Edge: click an edge of a roof's footprint to stand it upright, a gable end; click again to slope it");
-                if big_button(ui, Icon::GableEdge, "Gable Edge", self.tool == Tool::GableEdge, tip).clicked() {
-                    self.set_tool(Tool::GableEdge);
-                }
                 let tip = msg!(
                     "Defines Slope: click an edge of a roof's footprint to leave it level, raising no slope of its own; click again to slope it"
                 );
@@ -7505,10 +7490,6 @@ impl BimApp {
             }
             Tool::ExtrusionRoof(_) => msg!("Click how far across the roof is swept, to either side of the line. Esc cancels."),
             Tool::Dormer => msg!("Click a roof's slope where the dormer's front wall goes, across the slope."),
-            Tool::GableEdge if self.sketch.is_some() => {
-                msg!("Click a line of the roof's footprint: it stands upright, a gable end; click it again to slope it.")
-            }
-            Tool::GableEdge => msg!("Click an edge of a roof's footprint: it stands upright, a gable end; click it again to slope it."),
             Tool::DefinesSlope if self.sketch.is_some() => {
                 msg!("Click a line of the roof's footprint: turn its slope off, leaving it level; click it again to slope it.")
             }

@@ -2302,10 +2302,9 @@ impl BimApp {
         }
         let i = picked[0];
         let states: Vec<Option<RoofEdge>> = picked.iter().map(|i| sk.lines[*i].edge).collect();
-        let all = |edge: RoofEdge| states.iter().all(|s| *s == Some(edge));
-        let kind = if all(RoofEdge::Gable) {
-            2
-        } else if all(RoofEdge::NoSlope) {
+        // A gable an old roof keeps is read as an edge without a slope.
+        let level = |e: Option<RoofEdge>| matches!(e, Some(RoofEdge::NoSlope | RoofEdge::Gable));
+        let kind = if states.iter().all(|s| level(*s)) {
             1
         } else if states.iter().all(Option::is_none) {
             0
@@ -2315,7 +2314,6 @@ impl BimApp {
         let kind_label = |k: u8| match k {
             0 => t("Defines Slope"),
             1 => t("No Slope"),
-            2 => t("Gable Edge"),
             _ => t("Mixed"),
         };
         let own = |i: usize| sk.lines[i].slope.filter(|s| *s > 0.0).map_or_else(String::new, |s| text(&json!(s)));
@@ -2329,7 +2327,6 @@ impl BimApp {
             ComboBox::from_id_salt(("sketch-edge-kind", i)).selected_text(kind_label(choice)).show_ui(ui, |ui| {
                 ui.selectable_value(&mut choice, 0, t("Defines Slope"));
                 ui.selectable_value(&mut choice, 1, t("No Slope"));
-                ui.selectable_value(&mut choice, 2, t("Gable Edge"));
             });
             ui.end_row();
             if choice == 0 {
@@ -2343,7 +2340,6 @@ impl BimApp {
             let edge = match choice {
                 0 => None,
                 1 => Some(RoofEdge::NoSlope),
-                2 => Some(RoofEdge::Gable),
                 _ => return,
             };
             if let Some(sk) = &mut self.sketch {
@@ -2397,24 +2393,20 @@ impl BimApp {
             return;
         }
         let up = model.roof_uprights(r).unwrap_or_default();
-        let defines_vals: Vec<bool> = edges.iter().map(|i| !r.no_slope.contains(i)).collect();
-        let gable_vals: Vec<bool> = edges.iter().map(|i| up.get(*i) == Some(&true)).collect();
+        // A gable an old roof keeps is read as an edge without a slope.
+        let defines_vals: Vec<bool> = edges.iter().map(|i| !r.no_slope.contains(i) && up.get(*i) != Some(&true)).collect();
         let same = |v: &[bool]| v.windows(2).all(|w| w[0] == w[1]);
         let defines = same(&defines_vals).then(|| defines_vals[0]);
-        let gable = same(&gable_vals).then(|| gable_vals[0]);
-        let kind = if gable == Some(true) {
-            2
+        let kind = if defines == Some(true) {
+            0
         } else if defines == Some(false) {
             1
-        } else if gable == Some(false) {
-            0
         } else {
             3
         };
         let kind_label = |k: u8| match k {
             0 => t("Defines Slope"),
             1 => t("No Slope"),
-            2 => t("Gable Edge"),
             _ => t("Mixed"),
         };
         let own = |i: usize| r.slopes.get(i).copied().filter(|s| *s > 0.0).map_or_else(String::new, |s| text(&json!(s)));
@@ -2430,7 +2422,6 @@ impl BimApp {
             ComboBox::from_id_salt(("roof-edge-kind", id)).selected_text(kind_label(choice)).show_ui(ui, |ui| {
                 ui.selectable_value(&mut choice, 0, t("Defines Slope"));
                 ui.selectable_value(&mut choice, 1, t("No Slope"));
-                ui.selectable_value(&mut choice, 2, t("Gable Edge"));
             });
             ui.end_row();
             if choice == 0 {
@@ -2445,7 +2436,6 @@ impl BimApp {
             let (defines_to, gable_to) = match choice {
                 0 => (Some(true), Some(false)),
                 1 => (Some(false), Some(false)),
-                2 => (None, Some(true)),
                 _ => return,
             };
             let Some((gables, no_slope, slopes)) = self.roof_edges_state(model, r, &edges, defines_to, gable_to) else { return };
