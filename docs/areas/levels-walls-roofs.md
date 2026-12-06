@@ -241,7 +241,9 @@ none, every edge raising its slope.
 In the desktop, a roof's edge has three states: ordinary (it raises a slope), a gable end (it stands upright), and without a
 slope (it stays level and the roof's surface ends at it). With one roof selected, Shape Editing's **Gable Edge** and
 **Defines Slope** tools turn the edge clicked; a click near an edge with Modify picks it, and Properties shows **Gable Edge**
-and **Defines Slope** for it, each one change and one undo step. Inside a roof's footprint or Edit Boundary sketch the same two
+and **Defines Slope** for it, each one change and one undo step. A click near an edge with Modify picks it, Ctrl or Cmd adds
+or takes off edges and Shift adds the range to the last; with several picked, Properties shows their states together, Mixed
+where they differ, and one change applies to all of them. Inside a roof's footprint or Edit Boundary sketch the same two
 buttons are on the ribbon: a click on a line turns its state, and each line that raises a slope draws a small triangle at its
 middle, its base along the line and its apex into the roof; an edge without a slope and a gable draw none. The triangles are
 the sketch's, not the model's: no plan, sheet, PNG, PDF or IFC file has them. Entering Edit Boundary on an existing roof starts
