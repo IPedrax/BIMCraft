@@ -24419,6 +24419,7 @@ fn standard(s: &mut Session, p: &Value) -> R {
             "adapt_units",
             "adapt_annotation_types",
             "adopt_dimension_types",
+            "overwrite",
         ],
     )?;
     if let Some(name) = string(c, p, "set")? {
@@ -24432,7 +24433,6 @@ fn standard(s: &mut Session, p: &Value) -> R {
                 ));
             }
         };
-        // A type of the project's with the same name is never silently written over: the person changes or renames it first.
         let definition = match &reference {
             StandardRef::Builtin(std) => std.definition().clone(),
             StandardRef::Custom(name) => match s.model.standards.get(name) {
@@ -24440,15 +24440,6 @@ fn standard(s: &mut Session, p: &Value) -> R {
                 None => return Err(bad(c, format!("there's no technical standard `{name}` of the project's"))),
             },
         };
-        if let Some(conflict) = standard_conflicts(&s.model, &definition) {
-            return Err(bad(
-                c,
-                format!(
-                    "the project already has a type `{conflict}` that differs from the standard's; rename it or change it first, \
-                     then apply the standard"
-                ),
-            ));
-        }
         let flag = |key: &str, default: bool| -> Result<bool, String> {
             match p.get(key) {
                 None | Some(Value::Null) => Ok(default),
@@ -24463,6 +24454,19 @@ fn standard(s: &mut Session, p: &Value) -> R {
         // Adopting the standard's dimension type is a project setting that outlives the command; it keeps its state unless
         // the command says otherwise, so an older `standard {set}` still changes no dimension.
         let dimensions = flag("adopt_dimension_types", s.model.adopt_dimension_types)?;
+        // A type of the project's with the same name is never silently written over: the person changes or renames it first,
+        // or says `overwrite: true`.
+        if !flag("overwrite", false)?
+            && let Some(conflict) = standard_conflicts(&s.model, &definition)
+        {
+            return Err(bad(
+                c,
+                format!(
+                    "the project already has a type `{conflict}` that differs from the standard's; rename it or change it first, \
+                     then apply the standard (or give `overwrite: true`)"
+                ),
+            ));
+        }
         s.model_mut().apply_standard(reference, lw, os, un, annotation, dimensions);
     }
     let m = &s.model;
