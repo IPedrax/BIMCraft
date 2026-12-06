@@ -4518,7 +4518,7 @@ fn defines_slope_leaves_a_roof_edge_level_and_slopes_it_again() {
     let mut h = app(&format!("{BOX}\n{court}"));
     click(&mut h, P2(20000.0, 4000.0));
     let roof = ids(&h, "roof")[0];
-    press(&mut h, "Defines Slope");
+    press(&mut h, "No Slope");
     click(&mut h, P2(25000.0, 3000.0));
     assert_eq!(field(&h, roof, "no_slope"), json!([4]));
 }

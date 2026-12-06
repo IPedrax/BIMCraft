@@ -543,21 +543,21 @@ fn a_picked_line_of_a_roofs_sketch_shows_its_slope_in_properties_and_sets_it_in_
         h.state_mut().edit_boundary();
         h.run();
         key(&mut h, Key::Escape);
-        assert!(h.query_by_role_and_label(Role::TextInput, "Slope").is_none(), "rev {rev}: no line picked, no slope");
-        let slope = |h: &Harness<BimApp>| h.get_by_role_and_label(Role::TextInput, "Slope").value().unwrap_or_default();
+        assert!(h.query_by_role_and_label(Role::TextInput, "Degrees").is_none(), "rev {rev}: no line picked, no slope");
+        let slope = |h: &Harness<BimApp>| h.get_by_role_and_label(Role::TextInput, "Degrees").value().unwrap_or_default();
         // The east line, which the roof's edge there rises along at 45°; the south one has the roof's, blank.
         click(&mut h, P2(8000.0, 3000.0));
         assert_eq!(slope(&h), "45", "rev {rev}");
         click(&mut h, P2(4000.0, 0.0));
         assert_eq!(slope(&h), "", "rev {rev}");
         // The south line given 20°, which Finish sends with the lines: the roof's south edge, number 0, rises at 20°.
-        type_into(&mut h, "Slope", "20");
+        type_into(&mut h, "Degrees", "20");
         key(&mut h, Key::Enter);
         assert_eq!(slope(&h), "20", "rev {rev}");
         assert_eq!(field(&h, roof, "slopes").as_array().map(Vec::len), Some(4), "nothing is the roof's until Finish");
         assert_eq!(field(&h, roof, "slopes"), json!([0.0, 45.0, 0.0, 45.0]), "rev {rev}");
         // Blank is the roof's again, and a number out of range is refused, saying so, the line keeping the slope it had.
-        type_into(&mut h, "Slope", "90");
+        type_into(&mut h, "Degrees", "90");
         key(&mut h, Key::Enter);
         assert!(h.state().status.error && h.state().status.text.contains("from 0 to 75"), "rev {rev}: {}", h.state().status.text);
         assert_eq!(slope(&h), "20", "rev {rev}");
@@ -571,7 +571,7 @@ fn a_picked_line_of_a_roofs_sketch_shows_its_slope_in_properties_and_sets_it_in_
         key(&mut h, Key::Escape);
         click(&mut h, P2(8000.0, 3000.0));
         assert_eq!(slope(&h), "45", "rev {rev}");
-        type_into(&mut h, "Slope", "");
+        type_into(&mut h, "Degrees", "");
         key(&mut h, Key::Backspace);
         key(&mut h, Key::Enter);
         assert_eq!(slope(&h), "", "rev {rev}");
@@ -587,6 +587,6 @@ fn a_picked_line_of_a_roofs_sketch_shows_its_slope_in_properties_and_sets_it_in_
         f.run();
         key(&mut f, Key::Escape);
         click(&mut f, P2(4000.0, 6000.0));
-        assert!(f.query_by_role_and_label(Role::TextInput, "Slope").is_none(), "rev {rev}");
+        assert!(f.query_by_role_and_label(Role::TextInput, "Degrees").is_none(), "rev {rev}");
     }
 }
