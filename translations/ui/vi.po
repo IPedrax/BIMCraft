@@ -253,7 +253,7 @@ msgstr ""
 msgid "A conductor's material, insulation and working temperature, and the ampacity of each section, in mm²."
 msgstr "Vật liệu, lớp cách điện và nhiệt độ làm việc của dây dẫn, cùng khả năng chịu dòng của từng tiết diện, tính bằng mm²."
 
-#: crates/ui-egui/src/editor/views.rs:1775
+#: crates/ui-egui/src/editor/views.rs:1781
 msgid "A connector with no place of its own stays where it is: give it one in Properties to move it."
 msgstr ""
 
@@ -261,7 +261,7 @@ msgstr ""
 msgid "A copy is drawn on a reference plane or a reference line the family no longer has: it can't be pasted."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:1198
+#: crates/ui-egui/src/editor/views.rs:1204
 msgid "A datum stays where it is: offset a reference plane of the family's own."
 msgstr ""
 
@@ -325,7 +325,7 @@ msgstr ""
 msgid "A foreground and a background pattern"
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:1631
+#: crates/ui-egui/src/editor/views.rs:1637
 msgid "A form made of a mesh has no faces Align can take: pick a reference plane, an extrusion's end or a line of a form."
 msgstr ""
 
@@ -1104,7 +1104,7 @@ msgstr ""
 msgid "Align lines up with what a plan shows: in the 3D view, drag a line's end or draw it again."
 msgstr "Căn các đường theo những gì mặt bằng thể hiện: trong khung nhìn 3D, kéo đầu mút của đường hoặc vẽ lại nó."
 
-#: crates/ui-egui/src/editor/views.rs:1633
+#: crates/ui-egui/src/editor/views.rs:1639
 msgid "Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."
 msgstr ""
 
@@ -1178,7 +1178,7 @@ msgstr ""
 msgid "Aligned."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:1876
+#: crates/ui-egui/src/editor/views.rs:1882
 msgid "Aligned: let go, then click the padlock to lock it there."
 msgstr ""
 
@@ -12287,7 +12287,7 @@ msgstr "Độ lệch so với đối tượng chủ"
 msgid "Offset from Surface:"
 msgstr "Độ lệch so với bề mặt:"
 
-#: crates/ui-egui/src/editor/views.rs:1203
+#: crates/ui-egui/src/editor/views.rs:1209
 msgid "Offset takes reference planes and reference lines: edit a form's sketch to offset its lines."
 msgstr ""
 
@@ -13338,7 +13338,7 @@ msgstr "Chọn một mặt phẳng tham chiếu, một đường tham chiếu ho
 msgid "Pick a reference plane, a reference line or a line, then a line of the sketch."
 msgstr "Chọn một mặt phẳng tham chiếu, một đường tham chiếu hoặc một đường, rồi chọn một đường của phác thảo."
 
-#: crates/ui-egui/src/editor/views.rs:1634
+#: crates/ui-egui/src/editor/views.rs:1640
 msgid "Pick a reference plane, an extrusion's end or a line of a form."
 msgstr "Chọn một mặt phẳng tham chiếu, một đầu của khối đùn hoặc một đường của khối."
 
@@ -13519,7 +13519,7 @@ msgid "Pick three points: after OK, click three points on the model, each snappi
 msgstr "Chọn ba điểm: sau khi nhấn OK, nhấp ba điểm trên mô hình, mỗi điểm bắt vào một góc gần con trỏ"
 
 #: crates/ui-egui/src/editor/dimensions.rs:1355
-#: crates/ui-egui/src/editor/views.rs:1613
+#: crates/ui-egui/src/editor/views.rs:1619
 msgid "Pick two references or more, then click where the dimension goes."
 msgstr "Chọn hai tham chiếu trở lên, rồi nhấp vào vị trí đặt kích thước."
 
@@ -18393,7 +18393,7 @@ msgstr "Đã đạt số thiết lập sẵn tối đa được giữ: hãy xóa
 msgid "That is no IP address: 0.0.0.0 listens on all of this machine's"
 msgstr "Đó không phải địa chỉ IP: 0.0.0.0 lắng nghe trên mọi địa chỉ của máy này"
 
-#: crates/ui-egui/src/editor/views.rs:1624
+#: crates/ui-egui/src/editor/views.rs:1630
 msgid "That is the reference: pick what moves onto it."
 msgstr ""
 
@@ -19066,7 +19066,7 @@ msgstr ""
 msgid "The view sees it end-on: offset it in a view that sees its trace."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:1580
+#: crates/ui-egui/src/editor/views.rs:1586
 msgid "The view sees its work plane edge on: set a work plane it sees flat (Work Plane > Set)."
 msgstr ""
 
