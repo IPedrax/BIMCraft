@@ -1051,7 +1051,9 @@ entry of kind `title-block`, held by GUID in a file like any other name; FORMAT 
 and `Model::title_block_of` draws it when the sheet names none and the project has no title block for that paper. A project's own
 title block wins over the standard's. A title block (`titleblock.rs`) is a box, `width`
 by `height` mm, that stands in the sheet's bottom right corner inside the border, where the built-in one stands, with lines (in pens),
-solid fills (a logo) and lettering, all in mm on paper from its own bottom left corner; the border and NBR 17067's folding marks are
+solid fills (a logo) and lettering, all in mm on paper from its own bottom left corner; a text may carry a `wrap` box
+([width, height]) whose words are wrapped and whose size shrinks until the block fits, splitting a word too long for
+its line, so a long sheet or object name never leaves its cell; the border and NBR 17067's folding marks are
 drawn as before, and a view placed by default goes above its height (`sheet::spot`). Lettering may name fields as `{KEY}`: a field the
 title block defines (`fields`: a key, a label for the desktop, a default) is the project's (`scope: project`, one value in
 `Model::title_values`, the same on every sheet) or each sheet's (`scope: sheet`, `Sheet::fields`); the automatic ones (`titleblock::AUTO`:

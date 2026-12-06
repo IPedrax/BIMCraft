@@ -123,23 +123,28 @@ pub(super) fn title_block() -> TitleBlock {
         align,
         color: None,
         width_factor: 1.0,
+        wrap: None,
+    };
+    let wrapped = |x: f64, y: f64, value: &str, size: f64, align: TbAlign, width: f64, height: f64| Text {
+        wrap: Some([width, height]),
+        ..text(x, y, value, size, align)
     };
     let mut texts = vec![
-        text(125.0, 49.0, "{PROJECT_NUMBER}", 5.0, TbAlign::Center),
-        text(125.0, 36.0, "{PROJECT}", 5.0, TbAlign::Center),
-        text(100.0, 24.0, "{BUILDING}", 4.0, TbAlign::Center),
+        wrapped(125.0, 50.0, "{PROJECT_NUMBER}", 5.0, TbAlign::Center, 110.0, 8.0),
+        wrapped(125.0, 37.5, "{PROJECT}", 5.0, TbAlign::Center, 110.0, 13.0),
+        wrapped(100.0, 25.0, "{BUILDING}", 4.0, TbAlign::Center, 66.0, 8.0),
         text(142.5, 27.0, "Стадія", 1.8, TbAlign::Center),
         text(157.5, 27.0, "Аркуш", 1.8, TbAlign::Center),
         text(175.0, 27.0, "Аркушів", 1.8, TbAlign::Center),
         text(142.5, 22.0, "{STAGE}", 2.5, TbAlign::Center),
         text(157.5, 22.0, "{SHEET_INDEX}", 2.5, TbAlign::Center),
         text(175.0, 22.0, "{SHEET_COUNT}", 2.5, TbAlign::Center),
-        text(100.0, 11.0, "{SHEET_NAME}", 4.0, TbAlign::Center),
-        text(160.0, 11.0, "{ORGANIZATION}", 4.0, TbAlign::Center),
-        text(1.0, 1.2, "Копировал", 2.0, TbAlign::Left),
-        text(20.0, 1.2, "{COPIED_BY}", 2.0, TbAlign::Left),
-        text(66.0, 1.2, "Формат", 2.0, TbAlign::Left),
-        text(85.0, 1.2, "{PAPER}", 2.0, TbAlign::Left),
+        wrapped(100.0, 12.5, "{SHEET_NAME}", 4.0, TbAlign::Center, 66.0, 13.0),
+        wrapped(160.0, 12.5, "{ORGANIZATION}", 4.0, TbAlign::Center, 46.0, 13.0),
+        text(2.0, 2.5, "Копировал", 2.0, TbAlign::Left),
+        wrapped(21.0, 2.5, "{COPIED_BY}", 2.0, TbAlign::Left, 42.0, 4.0),
+        text(66.0, 2.5, "Формат", 2.0, TbAlign::Left),
+        wrapped(85.0, 2.5, "{PAPER}", 2.0, TbAlign::Left, 90.0, 4.0),
     ];
     // The change table's headings.
     for (x, label) in [(5.0, "Зм."), (15.0, "Кільк."), (25.0, "Арк."), (35.0, "№док."), (47.5, "Підп."), (60.0, "Дата")]
@@ -153,10 +158,10 @@ pub(super) fn title_block() -> TitleBlock {
         (32.0, "Н. контр.", "NORMCHECK_BY", "NORMCHECK_SIGNATURE", "NORMCHECK_DATE"),
         (27.0, "Затв.", "APPROVED_BY", "APPROVED_SIGNATURE", "APPROVED_DATE"),
     ] {
-        texts.push(text(1.0, y, role, 2.5, TbAlign::Left));
-        texts.push(text(21.0, y, &format!("{{{by}}}"), 2.5, TbAlign::Left));
-        texts.push(text(41.0, y, &format!("{{{signature}}}"), 2.5, TbAlign::Left));
-        texts.push(text(56.0, y, &format!("{{{date}}}"), 2.5, TbAlign::Left));
+        texts.push(wrapped(2.0, y, role, 2.5, TbAlign::Left, 17.0, 4.0));
+        texts.push(wrapped(21.5, y, &format!("{{{by}}}"), 2.5, TbAlign::Left, 17.0, 4.0));
+        texts.push(wrapped(41.5, y, &format!("{{{signature}}}"), 2.5, TbAlign::Left, 12.5, 4.0));
+        texts.push(wrapped(56.5, y, &format!("{{{date}}}"), 2.5, TbAlign::Left, 7.5, 4.0));
     }
     let field = |key: &str, label: &str, default: &str| Field {
         key: key.to_string(),
