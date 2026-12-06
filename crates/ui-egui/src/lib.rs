@@ -2976,6 +2976,16 @@ impl BimApp {
             return;
         }
         let pressed = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        // Delete reaches the Project Browser before the shortcut cycle: Del is also a shortcut (`cmd.delete`), and a focused
+        // widget (a browser row is one) would otherwise keep it from the picked rows. A text field keeps the key first.
+        if self.browser_focus
+            && !ctx.text_edit_focused()
+            && (pressed(Modifiers::NONE, Key::Delete) || pressed(Modifiers::NONE, Key::Backspace))
+        {
+            self.typed.clear();
+            self.browser_delete();
+            return;
+        }
         // Space in Walls' Outline's Offset field turns a centre-line offset from the inside to the outside, instead of
         // typing a space.
         if self.outline_pending

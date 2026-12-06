@@ -585,6 +585,8 @@ impl BimApp {
             let r = ui.selectable_label(on, text);
             if r.clicked() {
                 *clicked = true;
+                // The row's own click is the focus, whatever the palette's rect measured last frame.
+                self.browser_focus = true;
                 let mods = ui.input(|i| i.modifiers);
                 *act = Some(match sel.clone() {
                     Some(s) if mods.command || mods.shift => Act::Choose(s, mods.shift, mods.command),
@@ -601,11 +603,13 @@ impl BimApp {
             // A right click outside the picked rows picks the one clicked, as a list does; one on them keeps them all.
             if r.secondary_clicked()
                 && let Some(s) = sel.as_ref()
-                && !self.browser_sel.contains(s)
             {
-                self.browser_sel = vec![s.clone()];
-                self.browser_anchor = Some(s.clone());
-                self.sync_browser_picked();
+                self.browser_focus = true;
+                if !self.browser_sel.contains(s) {
+                    self.browser_sel = vec![s.clone()];
+                    self.browser_anchor = Some(s.clone());
+                    self.sync_browser_picked();
+                }
             }
             // Of the picked when it is one of them, else of itself.
             let pick = sel.as_ref().and_then(|s| match s {
@@ -633,7 +637,10 @@ impl BimApp {
                 self.browser_node(ui, kid, &left, &path, act, clicked);
             }
         });
-        *clicked |= shown.header_response.clicked();
+        if shown.header_response.clicked() {
+            *clicked = true;
+            self.browser_focus = true;
+        }
         let mut picks = Vec::new();
         node.picks(words, &mut picks);
         shown.header_response.context_menu(|ui| menu(ui, act, picks, None));
