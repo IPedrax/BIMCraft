@@ -1226,7 +1226,11 @@ impl Mesh {
         let mut hit = seen.map(|(_, hit, tri)| (hit, tri));
         for marks in self.marks_cut(cam, tints, cut) {
             let at = P2(centre.0, centre.1);
-            let on_line = marks.lines.iter().find_map(|([a, b], wide)| covers((cam.project(*a), cam.project(*b)), *wide, centre));
+            let on_line = marks
+                .lines
+                .iter()
+                .filter(|l| !l.selected_only || marks.selected)
+                .find_map(|l| covers((cam.project(l.ends[0]), cam.project(l.ends[1])), l.wide, centre));
             let head: Vec<_> = marks.head.iter().map(|p| cam.project(*p)).collect();
             let ring: Vec<P2> = head.iter().map(|(x, y, _)| P2(*x, *y)).collect();
             let whole = ring.iter().all(|q| q.0.is_finite() && q.1.is_finite());

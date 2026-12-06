@@ -1370,10 +1370,14 @@ impl Gpu {
         let mut count = 0u32;
         for marks in mesh.marks_cut(cam, tints, cut) {
             let c = rgb(marks.color);
-            for ([a, b], wide) in &marks.lines {
+            for line in &marks.lines {
+                if line.selected_only && !marks.selected {
+                    continue;
+                }
+                let [a, b] = &line.ends;
                 let rel = |p: &[f64; 3]| std::array::from_fn::<f32, 3, _>(|i| (p[i] - mesh.origin[i]) as f32);
                 let (a, b) = (rel(a), rel(b));
-                put(&mut lines, &[a[0], a[1], a[2], f32::from(*wide), b[0], b[1], b[2], 0.0, c[0], c[1], c[2], 0.0]);
+                put(&mut lines, &[a[0], a[1], a[2], f32::from(line.wide), b[0], b[1], b[2], 0.0, c[0], c[1], c[2], 0.0]);
                 count += 1;
             }
         }

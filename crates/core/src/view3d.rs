@@ -38,6 +38,11 @@ pub const AZIMUTH: f64 = -45.0;
 pub const ELEVATION: f64 = 30.0;
 /// The largest picture, in px a side.
 pub const MAX_SIDE: u32 = 4096;
+/// The most pixels a picture keeps a `TintPaint` for: past it a change of tint rasterizes the picture again.
+/// Sized for 5K windows (5120 × 2880); a 1280 × 800 picture uses only ≈8 MB of the budget.
+pub const TINT_PAINT_MAX_PIXELS: u64 = 16_000_000;
+/// The most memory a `TintPaint` may take, bytes: its base and the sparse parts. Past it, a full render.
+pub const TINT_PAINT_BUDGET: u64 = 128 << 20;
 /// Where faces meet.
 pub const EDGE: Rgb = Rgb(48, 48, 48);
 /// What a level's plane is outlined in.
@@ -3498,7 +3503,7 @@ impl Scene {
         let shown = |id: Id| look.shows(id).then_some((Rgb(0, 0, 0), false));
         for marks in level_marks(&self.levels, cam, &shown) {
             let head = marks.head.iter().copied();
-            let ends = marks.lines.iter().filter(|(_, w)| *w == 2).flat_map(|([a, b], _)| [*a, *b]);
+            let ends = marks.lines.iter().filter(|l| l.wide == 2 && !l.selected_only).flat_map(|l| l.ends);
             let on: Vec<P2> = head
                 .chain(ends)
                 .map(|p| {
@@ -3936,6 +3941,7 @@ impl Scene {
             owners: Arc::new(self.tris.iter().map(|t| t.owner).collect()),
             faces: Arc::clone(&self.faces),
             section_paint: None,
+            tint_paint: None,
         }
     }
 
@@ -4126,20 +4132,27 @@ impl Scene {
         let pixel = |k: usize, tints: &BTreeMap<Id, Rgb>| {
             // A surface's edge is where it meets another surface or nothing; a point is not one.
             let outline = outlined.as_ref().is_some_and(|o| o.get(k) == Some(&true));
-            let edge = dot(k).is_none() && (outline || (edges && edge_at(k, (w, h), &plane, &|n| dot(n).is_some())));
+            let point = dot(k);
+            let edge = point.is_none() && (outline || (edges && edge_at(k, (w, h), &plane, &|n| dot(n).is_some())));
             let owner_at = |k: usize| tri(k).and_then(|t| self.tris.get(t)).map(|t| t.owner);
-            let tint = owner_at(k).and_then(|o| tints.get(&o));
             // An edge is drawn in the colour the view gives the edges of what it bounds.
             let edge_of =
                 || [k, k + 1, k + w].into_iter().find_map(|k| tri(k).and_then(|t| self.tris.get(t))).map_or(EDGE, |t| t.edge(look, EDGE));
-            let c = match (edge, dot(k), tri(k).and_then(|t| shaded(t, k, &curve_lit, &depth))) {
-                (_, Some((owner, c)), _) => tints.get(&owner).map_or(c, |t| mix(c, *t)),
-                (true, ..) => tint.copied().unwrap_or_else(edge_of),
+            // The colour before any tint, how a tint draws it (whole on an edge or an outline, halfway on a face or a point),
+            // and whose tint it takes. This is also what [`TintPaint`] keeps, so that a picture can be repainted.
+            let (base, whole, tint) = match (edge, point, tri(k).and_then(|t| shaded(t, k, &curve_lit, &depth))) {
+                (_, Some((owner, c)), _) => (c, false, tints.get(&owner).copied()),
+                (true, ..) => (edge_of(), true, owner_at(k).and_then(|o| tints.get(&o).copied())),
                 (false, _, Some(s)) => {
                     let s = shadows.as_ref().and_then(|v| v.get(k)).map_or(s, |l| paint(s, f64::from(*l)));
-                    tint.map_or(s, |c| mix(s, *c))
+                    (s, false, owner_at(k).and_then(|o| tints.get(&o).copied()))
                 }
-                (false, _, None) => PAPER,
+                (false, _, None) => (PAPER, false, None),
+            };
+            let c = match tint {
+                Some(t) if whole => t,
+                Some(t) => mix(base, t),
+                None => base,
             };
             // Over it, the nearest surface seen through, as much of it as the view lets show (and a
             // tinted one always a little, or selecting it would show nothing).
@@ -4153,23 +4166,51 @@ impl Scene {
                 }
                 None => c,
             };
-            [c.0, c.1, c.2, 255]
+            let owner = hit.get(k).copied().unwrap_or(u32::MAX);
+            (c, Base { owner, rgb: base, whole })
         };
+        // A picture whose change of tint can be replayed from an untinted base: the same size of pass, kept where it fits.
+        let pixels = (w * h) as u64;
+        let paint_tints = clip.is_none()
+            && cut.is_none()
+            && pixels <= TINT_PAINT_MAX_PIXELS
+            && pixels * std::mem::size_of::<Base>() as u64 <= TINT_PAINT_BUDGET;
         let mut rgba = vec![0; w * h * 4];
-        let fill = |offset: usize, bytes: &mut [u8]| {
+        let mut base: Vec<Base> = if paint_tints { vec![Base { owner: u32::MAX, rgb: PAPER, whole: false }; w * h] } else { Vec::new() };
+        let fill = |offset: usize, bytes: &mut [u8], base: &mut [Base]| {
+            if cancelled() {
+                return;
+            }
+            for (i, (out, b)) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(base.iter_mut()).enumerate() {
+                let (c, at) = pixel(offset + i, &tints);
+                *out = [c.0, c.1, c.2, 255];
+                *b = at;
+            }
+        };
+        let fill_plain = |offset: usize, bytes: &mut [u8]| {
             if cancelled() {
                 return;
             }
             for (i, out) in bytes.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                out.copy_from_slice(&pixel(offset + i, &tints));
+                let (c, _) = pixel(offset + i, &tints);
+                *out = [c.0, c.1, c.2, 255];
             }
         };
+        const PIXELS: usize = 8192;
         if let Some(pool) = (w * h >= 256 * 256).then(render_pool).flatten() {
             use rayon::prelude::*;
-            const PIXELS: usize = 8192;
-            pool.install(|| rgba.par_chunks_mut(4 * PIXELS).enumerate().for_each(|(i, out)| fill(i * PIXELS, out)));
+            if paint_tints {
+                let pairs = rgba.par_chunks_mut(4 * PIXELS).zip(base.par_chunks_mut(PIXELS));
+                pool.install(|| pairs.enumerate().for_each(|(i, (out, b))| fill(i * PIXELS, out, b)));
+            } else {
+                pool.install(|| rgba.par_chunks_mut(4 * PIXELS).enumerate().for_each(|(i, out)| fill_plain(i * PIXELS, out)));
+            }
+        } else if paint_tints {
+            for (i, (out, b)) in rgba.chunks_mut(4 * PIXELS).zip(base.chunks_mut(PIXELS)).enumerate() {
+                fill(i * PIXELS, out, b);
+            }
         } else {
-            fill(0, &mut rgba);
+            fill_plain(0, &mut rgba);
         }
 
         // Sections are opaque hidden-line pictures, including glass. Retain only their
@@ -4179,7 +4220,12 @@ impl Scene {
                 rgba.clone()
             } else {
                 let empty = BTreeMap::new();
-                (0..w * h).flat_map(|k| pixel(k, &empty)).collect()
+                (0..w * h)
+                    .flat_map(|k| {
+                        let (c, _) = pixel(k, &empty);
+                        [c.0, c.1, c.2, 255]
+                    })
+                    .collect()
             };
             let edges = (0..w * h).map(|k| dot(k).is_none() && edge_at(k, (w, h), &plane, &|n| dot(n).is_some())).collect();
             SectionPaint { base, edges }
@@ -4194,6 +4240,7 @@ impl Scene {
         // which draws its own), picked as the level.
         // Unselected, the two edges nearer the camera are left out, as in Revit; selected, all four.
         // Its head goes past the far edges' right end: its name lettered, all of it picking the level.
+        let mut level_paints = Vec::new();
         if clip.is_none() {
             let color = |id: Id| (plain || look.shows(id)).then(|| tints.get(&id).map_or((look.edge(id, DATUM), false), |c| (*c, true)));
             // A section box leaves out a level whose plane is above or below it, and cuts the rest to its sides.
@@ -4201,14 +4248,21 @@ impl Scene {
             for marks in level_marks(&levels, cam, &color) {
                 let (c, slot) = (marks.color, owners.len() as u32);
                 owners.push(marks.id);
+                if paint_tints {
+                    level_paints.push(LevelPaint { owner: slot, edge: look.edge(marks.id, DATUM), lines: marks.lines.clone() });
+                }
                 let mut paint = |k: usize| {
                     if let (Some(px), Some(t)) = (rgba.get_mut(4 * k..4 * k + 3), hit.get_mut(k)) {
                         px.copy_from_slice(&[c.0, c.1, c.2]);
                         *t = slot;
                     }
                 };
-                for ([a, b], wide) in &marks.lines {
-                    outline((cam.project(*a), cam.project(*b)), (w, h), *wide, &|z| cam.slack(1.5, z), &depth, &mut paint);
+                for line in &marks.lines {
+                    if line.selected_only && !marks.selected {
+                        continue;
+                    }
+                    let [a, b] = line.ends;
+                    outline((cam.project(a), cam.project(b)), (w, h), line.wide, &|z| cam.slack(1.5, z), &depth, &mut paint);
                 }
                 // The rest of the head picks the level too, unpainted: where all of it is in front of the eye.
                 let ring: Vec<P2> = marks.head.iter().map(|p| cam.project(*p)).map(|(x, y, _)| P2(x, y)).collect();
@@ -4235,6 +4289,22 @@ impl Scene {
                 }
             }
         }
+        // What a change of tint replays: the untinted colour each pixel had before the marks, the element it belongs to, and
+        // the surfaces seen through. Built in the pass just made, and none where the picture can't be repainted exactly.
+        let tint_paint = paint_tints.then(|| {
+            let through = if through_any {
+                (0..w * h)
+                    .filter_map(|k| {
+                        let t = *seen.get(k)? as usize;
+                        let tri = self.tris.get(t)?;
+                        Some(Through { k: k as u32, shade: shaded(t, k, &seen_lit, &near)?, alpha: tri.alpha(look), owner: tri.owner })
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            Arc::new(TintPaint { base, cam: *cam, marks: level_paints, through })
+        });
         Image {
             width: w as u32,
             height: h as u32,
@@ -4244,6 +4314,7 @@ impl Scene {
             owners: Arc::new(owners),
             faces: Arc::clone(&self.faces),
             section_paint: section_paint.map(Arc::new),
+            tint_paint,
         }
     }
 }
@@ -4268,12 +4339,23 @@ fn heads(levels: &[(Id, String, [P3; 4])], cam: &Camera) -> Vec<LevelHead> {
         .collect()
 }
 
+/// One line a level's mark draws: its ends in the model, how many pixels wide (1 or 2), and whether only a tinted (selected)
+/// level draws it.
+#[derive(Clone, Copy)]
+pub struct MarkLine {
+    pub ends: [P3; 2],
+    pub wide: u8,
+    pub selected_only: bool,
+}
+
 /// What a 3D picture draws over the surfaces for one level: its plane's edges and its head's lettering, as segments in `color`
 /// and how many pixels wide (1 or 2), and its head's corners, all of which picks the level.
 pub struct LevelMarks {
     pub id: Id,
     pub color: Rgb,
-    pub lines: Vec<([P3; 2], u8)>,
+    /// Whether the level is tinted: all four of its plane's edges are drawn, not just the two nearer the camera.
+    pub selected: bool,
+    pub lines: Vec<MarkLine>,
     pub head: [P3; 4],
 }
 
@@ -4287,10 +4369,8 @@ fn level_marks(levels: &[(Id, String, [P3; 4])], cam: &Camera, color: &dyn Fn(Id
         let near = nearest(cam, corners);
         let mut lines = Vec::new();
         for (i, (a, b)) in corners.iter().zip(corners.iter().cycle().skip(1)).enumerate() {
-            if (selected || (i != near && (i + 1) % 4 != near))
-                && let Some(seen) = cam.in_front(*a, *b)
-            {
-                lines.push((seen, 2));
+            if let Some(seen) = cam.in_front(*a, *b) {
+                lines.push(MarkLine { ends: seen, wide: 2, selected_only: i == near || (i + 1) % 4 == near });
             }
         }
         let [foot, along, ..] = head.corners;
@@ -4302,11 +4382,11 @@ fn level_marks(levels: &[(Id, String, [P3; 4])], cam: &Camera, color: &dyn Fn(Id
                 if let [a, b] = seg
                     && let Some(seen) = cam.in_front(to3(*a), to3(*b))
                 {
-                    lines.push((seen, 1));
+                    lines.push(MarkLine { ends: seen, wide: 1, selected_only: false });
                 }
             }
         }
-        marks.push(LevelMarks { id: *id, color, lines, head: head.corners });
+        marks.push(LevelMarks { id: *id, color, selected, lines, head: head.corners });
     }
     marks
 }
@@ -5124,11 +5204,61 @@ pub struct Image {
     owners: Arc<Vec<Id>>,
     faces: Arc<Vec<&'static str>>,
     section_paint: Option<Arc<SectionPaint>>,
+    /// What a change of tint needs to repaint this picture without rasterizing it again. None where the picture can't be
+    /// repainted exactly (a section, a wireframe, a section box, or a picture past the memory budget).
+    tint_paint: Option<Arc<TintPaint>>,
 }
 
 struct SectionPaint {
     base: Vec<u8>,
     edges: Vec<bool>,
+}
+
+/// What a tint change needs to repaint a picture without rasterizing it again.
+struct TintPaint {
+    /// Each pixel's untinted part, after shading, shadows and textures: the `c` `pixel` returns before a surface
+    /// seen through is blended over it.
+    base: Vec<Base>,
+    /// The surfaces seen through, sparse: only where one shows.
+    through: Vec<Through>,
+    /// The levels' marks, in the order they were drawn over the picture.
+    marks: Vec<LevelPaint>,
+    /// The camera the picture was taken through: a line's marks are found again with its slack.
+    cam: Camera,
+}
+
+/// One pixel of a picture before tints.
+#[derive(Clone, Copy)]
+struct Base {
+    /// Its element's slot in the picture's owners (`u32::MAX` where there is none). Kept apart from picking's `hit`, which
+    /// a level's head overwrites.
+    owner: u32,
+    /// Its colour before any tint.
+    rgb: Rgb,
+    /// Whether a tint draws it whole (an edge or an outline), not halfway.
+    whole: bool,
+}
+
+/// A surface seen through at a pixel, as a tint change blends it again.
+struct Through {
+    /// The pixel, `y * width + x`.
+    k: u32,
+    /// Its untinted shade, as `shaded` returns it.
+    shade: Rgb,
+    /// Its transparency, percent (0 opaque, 100 clear).
+    alpha: u8,
+    /// Its element, for the tint lookup.
+    owner: Id,
+}
+
+/// A level's marks as a tint change draws them again.
+struct LevelPaint {
+    /// The level's slot in the picture's owners.
+    owner: u32,
+    /// Its edge colour before a tint.
+    edge: Rgb,
+    /// Its lines, in the order the picture drew them.
+    lines: Vec<MarkLine>,
 }
 
 impl Image {
@@ -5142,6 +5272,7 @@ impl Image {
             owners: Arc::new(Vec::new()),
             faces: Arc::new(Vec::new()),
             section_paint: None,
+            tint_paint: None,
         }
     }
 
@@ -5160,6 +5291,80 @@ impl Image {
             }
         }
         true
+    }
+
+    /// The picture repainted with `tints`, replaying the colour each pixel was made with, without rasterizing the scene.
+    /// None where this picture has no `TintPaint` (a section, a wireframe, a section box, or a frame past the budget).
+    /// Picking, faces and the surface a pixel shows stay those of this picture: a tint never changes them.
+    pub fn retint(&self, tints: &[(Id, Rgb)]) -> Option<Vec<u8>> {
+        let paint = self.tint_paint.as_ref()?;
+        let (w, h) = (self.width as usize, self.height as usize);
+        let n = w.checked_mul(h)?;
+        if n as u64 > TINT_PAINT_MAX_PIXELS {
+            return None;
+        }
+        if n != paint.base.len() {
+            return None;
+        }
+        let map: BTreeMap<Id, Rgb> = tints.iter().copied().collect();
+        // The tint each owner slot takes, found once where the tints are many; a hover's one or two are cheaper to look up
+        // per pixel than to map every triangle.
+        let by_slot = (tints.len() > 8).then(|| {
+            let mut slots: Vec<Option<Rgb>> = vec![None; self.owners.len()];
+            for (slot, id) in self.owners.iter().enumerate() {
+                if let Some(t) = map.get(id)
+                    && let Some(slot) = slots.get_mut(slot)
+                {
+                    *slot = Some(*t);
+                }
+            }
+            slots
+        });
+        let mut rgba = vec![0u8; n * 4];
+        for (px, b) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(&paint.base) {
+            let tint = match &by_slot {
+                Some(slots) => slots.get(b.owner as usize).copied().flatten(),
+                None => self.owners.get(b.owner as usize).and_then(|id| tints.iter().find(|(t, _)| t == id).map(|(_, c)| *c)),
+            };
+            let c = match tint {
+                Some(t) if b.whole => t,
+                Some(t) => mix(b.rgb, t),
+                None => b.rgb,
+            };
+            px.copy_from_slice(&[c.0, c.1, c.2, 255]);
+        }
+        // A surface seen through, over its pixel: its own tint and transparency, as the picture blended it.
+        for seen in &paint.through {
+            let k = seen.k as usize;
+            let Some(px) = rgba.get_mut(4 * k..4 * k + 3) else { continue };
+            let under = Rgb(px[0], px[1], px[2]);
+            let clear = 1.0 - f64::from(seen.alpha) / 100.0;
+            let c = match map.get(&seen.owner) {
+                None => blend(under, seen.shade, clear),
+                Some(t) => blend(under, mix(seen.shade, *t), clear.max(0.35)),
+            };
+            px.copy_from_slice(&[c.0, c.1, c.2]);
+        }
+        // The levels' marks last, as the picture drew them: a tinted level draws all four of its plane's edges, and its head
+        // picks it without being painted.
+        for mark in &paint.marks {
+            let tint = self.owners.get(mark.owner as usize).and_then(|id| map.get(id)).copied();
+            let colour = tint.unwrap_or(mark.edge);
+            for line in &mark.lines {
+                if line.selected_only && tint.is_none() {
+                    continue;
+                }
+                let [a, b] = line.ends;
+                let mut draw = |k: usize| {
+                    if let Some(px) = rgba.get_mut(4 * k..4 * k + 3) {
+                        px.copy_from_slice(&[colour.0, colour.1, colour.2]);
+                    }
+                };
+                let slack = |z: f64| paint.cam.slack(1.5, z);
+                outline((paint.cam.project(a), paint.cam.project(b)), (w, h), line.wide, &slack, self.depth.as_slice(), &mut draw);
+            }
+        }
+        Some(rgba)
     }
 
     fn index(&self, x: f64, y: f64) -> Option<usize> {
@@ -5210,6 +5415,8 @@ impl Image {
 
     /// `marks` drawn into the picture taken through `cam`, one over another, each where no opaque surface stands nearer.
     pub fn draw_marks(&mut self, cam: &Camera, marks: &[PlaneMark]) {
+        // The marks are part of this picture now, so a tint change draws the picture again rather than replay it.
+        self.tint_paint = None;
         let mut rgba = std::mem::take(&mut self.rgba);
         self.mark(&mut rgba, cam, marks);
         self.rgba = rgba;
@@ -5237,6 +5444,8 @@ impl Image {
     /// green, blue and alpha, laid over what is there), where no opaque surface stands nearer than it by more than
     /// [`MARK_SLACK`] pixels' worth: a line a form stands in front of is hidden there, as a mark is.
     pub fn draw_line(&mut self, cam: &Camera, [a, b]: [P3; 2], width: f64, color: [u8; 4]) {
+        // The line is part of this picture now, so a tint change draws the picture again rather than replay it.
+        self.tint_paint = None;
         let (w, h) = (self.width as usize, self.height as usize);
         let Some([a, b]) = cam.in_front(a, b) else { return };
         let (pa, pb) = (cam.project(a), cam.project(b));
@@ -5673,6 +5882,7 @@ mod tests {
             owners: Arc::new(vec![Id::MAX]),
             faces: Arc::new(vec![""]),
             section_paint: None,
+            tint_paint: None,
         };
         assert!(image.covered(0.0, 0.0));
         assert_eq!(image.face(0.0, 0.0), None);
@@ -7099,5 +7309,199 @@ mod tests {
         assert_eq!(Look::of_3d(&s.model).display(), DisplayOptions { edges: true, silhouette: 3, ambient_shadows: true });
         s.execute("undo", &json!({})).unwrap();
         assert_eq!(Look::of_3d(&s.model).display(), DisplayOptions::default());
+    }
+
+    /// The tint sets a hover, a selection and a level's marks make: every one a picture must replay exactly.
+    fn tint_sets(s: &Session) -> Vec<(&'static str, Vec<(Id, Rgb)>)> {
+        let level = s.model.levels().first().map_or(100000, |(id, _)| *id);
+        vec![
+            ("nothing", Vec::new()),
+            ("a wall", vec![(100002, Rgb(255, 0, 0))]),
+            ("selection and hover", vec![(100002, Rgb(255, 0, 0)), (100008, Rgb(0, 120, 215))]),
+            ("the floor", vec![(100008, Rgb(0, 200, 0))]),
+            ("a level", vec![(level, Rgb(0, 120, 215))]),
+            ("the glass", vec![(100007, Rgb(255, 160, 0))]),
+        ]
+    }
+
+    /// The pixel of `rgba` at `k`.
+    fn tinted(rgba: &[u8], k: usize) -> Rgb {
+        Rgb(rgba[4 * k], rgba[4 * k + 1], rgba[4 * k + 2])
+    }
+
+    #[test]
+    fn retint_matches_a_full_render() {
+        let s = house();
+        let scene = Scene::new(&s.model);
+        let look = Look::of_3d(&s.model);
+        let cams = [
+            ("parallel", scene.fit(AZIMUTH, ELEVATION, 400, 300)),
+            ("perspective", Camera::at([-9000.0, -15000.0, 9500.0], [4000.0, 3000.0, 1500.0], 35.0, 400, 300)),
+        ];
+        for (shape, cam) in cams {
+            let plain = scene.render_in(&cam, &[], &look);
+            for (label, tints) in tint_sets(&s) {
+                let full = scene.render_in(&cam, &tints, &look);
+                let got = plain.retint(&tints).unwrap_or_else(|| panic!("{shape}, {label}: no tint paint"));
+                assert_eq!(got, full.rgba, "{shape}, {label}");
+            }
+            // Tinted and back to nothing is the picture as it was.
+            let plain_again = plain.retint(&[]).expect("a plain picture is its own base");
+            assert_eq!(plain_again, plain.rgba, "{shape}");
+        }
+    }
+
+    #[test]
+    fn retint_matches_a_full_render_in_hidden_line() {
+        let mut s = house();
+        s.execute("visual_style", &serde_json::json!({"style": "hidden_line"})).unwrap();
+        let scene = Scene::new(&s.model);
+        let look = Look::of_3d(&s.model);
+        let cam = scene.fit(AZIMUTH, ELEVATION, 400, 300);
+        let plain = scene.render_in(&cam, &[], &look);
+        for (label, tints) in tint_sets(&s) {
+            let full = scene.render_in(&cam, &tints, &look);
+            let got = plain.retint(&tints).unwrap_or_else(|| panic!("{label}: no tint paint"));
+            assert_eq!(got, full.rgba, "{label}");
+        }
+    }
+
+    #[test]
+    fn retint_keeps_picking() {
+        let s = house();
+        let scene = Scene::new(&s.model);
+        let look = Look::of_3d(&s.model);
+        let cam = scene.fit(AZIMUTH, ELEVATION, 400, 300);
+        let tints = [(100002, Rgb(255, 0, 0)), (100007, Rgb(0, 120, 215))];
+        let plain = scene.render_in(&cam, &[], &look);
+        let full = scene.render_in(&cam, &tints, &look);
+        assert!(plain.retint(&tints).is_some());
+        for y in (0..300).step_by(9) {
+            for x in (0..400).step_by(9) {
+                let (fx, fy) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
+                assert_eq!(plain.pick(fx, fy), full.pick(fx, fy), "pick ({x}, {y})");
+                assert_eq!(plain.face(fx, fy), full.face(fx, fy), "face ({x}, {y})");
+                assert_eq!(plain.point(&cam, fx, fy), full.point(&cam, fx, fy), "point ({x}, {y})");
+            }
+        }
+    }
+
+    #[test]
+    fn retint_does_not_paint_a_level_head_ring() {
+        let s = house();
+        let scene = Scene::new(&s.model);
+        let look = Look::of_3d(&s.model);
+        let cam = scene.fit(AZIMUTH, ELEVATION, 400, 300);
+        let (level, _) = *s.model.levels().first().expect("the house has levels");
+        let tint = Rgb(255, 0, 0);
+        let plain = scene.render_in(&cam, &[], &look);
+        let got = plain.retint(&[(level, tint)]).expect("a level can be painted afresh");
+        // The middle of the head: it picks the level, but neither the picture nor its repaint paints it.
+        let head = scene.level_heads(&cam).into_iter().find(|h| h.level == level).expect("its head is drawn");
+        let middle: P3 = std::array::from_fn(|i| head.corners.iter().map(|p| p[i]).sum::<f64>() / 4.0);
+        let (x, y) = at(&cam, middle);
+        assert!((0.0..400.0).contains(&x) && (0.0..300.0).contains(&y), "the head is in the picture");
+        let k = y as usize * 400 + x as usize;
+        assert_eq!(tinted(&got, k), plain.color(x, y), "the head's ring only picks");
+        assert_ne!(tinted(&got, k), tint, "the head is not painted");
+        // Its plane's lines are.
+        let painted = got.as_chunks::<4>().0.iter().filter(|p| p[..3] == [tint.0, tint.1, tint.2]).count();
+        assert!(painted > 0, "a level's lines take its tint");
+    }
+
+    #[test]
+    fn retint_uses_the_same_mix_and_blend() {
+        let s = house();
+        let scene = Scene::new(&s.model);
+        let look = Look::of_3d(&s.model);
+        let cam = scene.fit(AZIMUTH, ELEVATION, 400, 300);
+        let plain = scene.render_in(&cam, &[], &look);
+        let paint = plain.tint_paint.as_ref().expect("the plain picture keeps a base");
+        let (red, blue) = (Rgb(255, 0, 0), Rgb(0, 120, 215));
+        let tints = [(100002, red), (100007, blue)];
+        let got = plain.retint(&tints).expect("repainted");
+        // The full render is the oracle: where it mixes or draws whole, the repaint does the same.
+        let full = scene.render_in(&cam, &tints, &look);
+        let fill = (0..paint.base.len())
+            .find(|&k| {
+                let b = paint.base[k];
+                !b.whole
+                    && b.owner != u32::MAX
+                    && plain.owners.get(b.owner as usize) == Some(&100002)
+                    && tinted(&full.rgba, k) == mix(b.rgb, red)
+            })
+            .expect("a wall's face");
+        assert_eq!(tinted(&got, fill), mix(paint.base[fill].rgb, red));
+        // Its edge is drawn whole in the tint.
+        let edge = (0..paint.base.len())
+            .find(|&k| {
+                let b = paint.base[k];
+                b.whole && b.owner != u32::MAX && plain.owners.get(b.owner as usize) == Some(&100002) && tinted(&full.rgba, k) == red
+            })
+            .expect("a wall's edge");
+        assert_eq!(tinted(&got, edge), red);
+        // What the glass shows through is blended over the wall, as the picture blends it.
+        let seen = paint
+            .through
+            .iter()
+            .find(|t| {
+                t.owner == 100007 && {
+                    let k = t.k as usize;
+                    let under = match plain.owners.get(paint.base[k].owner as usize) {
+                        Some(&100002) => mix(paint.base[k].rgb, red),
+                        _ => paint.base[k].rgb,
+                    };
+                    let clear = (1.0 - f64::from(t.alpha) / 100.0).max(0.35);
+                    tinted(&full.rgba, k) == blend(under, mix(t.shade, blue), clear)
+                }
+            })
+            .expect("the window's glass");
+        let k = seen.k as usize;
+        let under = match plain.owners.get(paint.base[k].owner as usize) {
+            Some(&100002) => mix(paint.base[k].rgb, red),
+            _ => paint.base[k].rgb,
+        };
+        let clear = (1.0 - f64::from(seen.alpha) / 100.0).max(0.35);
+        assert_eq!(tinted(&got, k), blend(under, mix(seen.shade, blue), clear));
+    }
+
+    #[test]
+    fn retint_is_none_past_the_budget() {
+        let cam = Camera::at([1.0, 0.0, 0.0], [0.0; 3], 35.0, 1, 1);
+        let base = TintPaint { base: Vec::new(), through: Vec::new(), marks: Vec::new(), cam };
+        let image = Image {
+            width: 3000,
+            height: 2000,
+            rgba: Vec::new(),
+            hit: Arc::new(Vec::new()),
+            depth: Arc::new(Vec::new()),
+            owners: Arc::new(Vec::new()),
+            faces: Arc::new(Vec::new()),
+            section_paint: None,
+            tint_paint: Some(Arc::new(base)),
+        };
+        assert!(image.retint(&[]).is_none(), "past the pixel budget, the picture is drawn again");
+        // A picture that keeps no base says so.
+        let s = house();
+        let scene = Scene::new(&s.model);
+        let cam = scene.fit(AZIMUTH, ELEVATION, 80, 60);
+        let picture = scene.render_in(&cam, &[], &Look::of_3d(&s.model));
+        let mut without = picture.clone();
+        without.tint_paint = None;
+        assert!(without.retint(&[]).is_none());
+    }
+
+    #[test]
+    fn picture_still_matches_its_old_self() {
+        let s = house();
+        let scene = Scene::new(&s.model);
+        let look = Look::of_3d(&s.model);
+        let cam = scene.fit(AZIMUTH, ELEVATION, 240, 180);
+        let plain = scene.render_in(&cam, &[], &look);
+        // Keeping the base changes no pixel, pick, face or coverage the picture had before.
+        let mut without = plain.clone();
+        without.tint_paint = None;
+        without.same_as(&plain).unwrap();
+        assert_eq!(plain.retint(&[]).expect("a base"), plain.rgba);
     }
 }

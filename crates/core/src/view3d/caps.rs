@@ -284,6 +284,8 @@ impl Image {
         if caps.is_empty() || self.depth.len() != w * h || look.style() == VisualStyle::Wireframe {
             return;
         }
+        // A cap changes the surfaces a tint would replay, so the picture is made again rather than repainted.
+        self.tint_paint = None;
         let flat = look.style() != VisualStyle::Shaded;
         let (back, right, up) = cam.axes();
         let eye = cam.eye();
