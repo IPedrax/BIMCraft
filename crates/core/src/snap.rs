@@ -264,6 +264,18 @@ impl<'a> Scene<'a> {
         }
     }
 
+    /// A closed ring as the plan draws it: its corners, edge midpoints and edges, and each edge as a curve too, so
+    /// `Nearest` finds it in a plan as it finds a sketch's or a detail line's own line.
+    fn ring(&mut self, points: &[P2], of: Option<Id>) {
+        self.polyline(points, true, of);
+        for w in points.windows(2) {
+            self.curves.push((Curve::line(w[0], w[1]), of));
+        }
+        if let (Some(a), Some(b)) = (points.last(), points.first()) {
+            self.curves.push((Curve::line(*a, *b), of));
+        }
+    }
+
     /// One real curve supplies its own points and chords, retaining the curve identity for crossings and tangents.
     fn curve(&mut self, curve: &Curve, p: P2, window: f64, of: Option<Id>) {
         let pts = curve.points();
@@ -365,7 +377,7 @@ impl<'a> Scene<'a> {
             for (_, id) in near_components {
                 let Some(Element::Component(c)) = m.elements.get(id) else { continue };
                 for ring in components.plan_rings(c) {
-                    s.polyline(&ring, true, Some(id));
+                    s.ring(&ring, Some(id));
                 }
                 for mark in m.component_marks(c) {
                     match mark {
