@@ -77,6 +77,8 @@ pub enum Kind {
     WireType,
     /// A title block a sheet may be drawn with.
     TitleBlock,
+    /// A technical standard of the project's own.
+    Standard,
     /// A dictionary project parameters came from.
     Dictionary,
     /// A location: one position of the building in the shared coordinates.
@@ -129,6 +131,7 @@ impl Kind {
             Kind::DistributionSystem => "distribution system".into(),
             Kind::WireType => "wire type".into(),
             Kind::TitleBlock => "title block".into(),
+            Kind::Standard => "technical standard".into(),
             Kind::Dictionary => "parameter dictionary".into(),
             Kind::Location => ui_msg!("location").into(),
             Kind::CoordinatePoint => "coordinate point".into(),
@@ -175,6 +178,7 @@ impl Kind {
             "distribution-system" => Kind::DistributionSystem,
             "wire-type" => Kind::WireType,
             "title-block" => Kind::TitleBlock,
+            "standard" => Kind::Standard,
             "location" => Kind::Location,
             "coordinate-point" => Kind::CoordinatePoint,
             "print-set" => Kind::PrintSet,
@@ -221,6 +225,7 @@ impl fmt::Display for Kind {
             Kind::DistributionSystem => f.write_str("distribution-system"),
             Kind::WireType => f.write_str("wire-type"),
             Kind::TitleBlock => f.write_str("title-block"),
+            Kind::Standard => f.write_str("standard"),
             Kind::Dictionary => f.write_str("dictionary"),
             Kind::Location => f.write_str("location"),
             Kind::CoordinatePoint => f.write_str("coordinate-point"),
@@ -924,6 +929,7 @@ impl Model {
         add(Kind::DistributionSystem, &mut self.distribution_systems.keys());
         add(Kind::WireType, &mut self.wire_types.keys());
         add(Kind::TitleBlock, &mut self.title_blocks.keys());
+        add(Kind::Standard, &mut self.standards.keys());
         add(Kind::Location, &mut std::iter::once(&self.coordinates.active).chain(self.coordinates.sites.keys()));
         let points = crate::coordinates::Point::ALL.map(|p| p.name().to_string());
         add(Kind::CoordinatePoint, &mut points.iter());
@@ -1705,6 +1711,24 @@ impl crate::model::Element {
     }
 }
 
+/// Each key of `map` is a name of a library entry of `kind`: each is given to `f`, which may put another in its place.
+fn rekey_names<T>(map: &mut BTreeMap<String, T>, kind: &Kind, f: &mut dyn FnMut(&Kind, &mut String)) {
+    let keys: Vec<String> = map.keys().cloned().collect();
+    let mut moved = Vec::new();
+    for key in keys {
+        let mut name = key.clone();
+        f(kind, &mut name);
+        if name != key
+            && let Some(value) = map.remove(&key)
+        {
+            moved.push((name, value));
+        }
+    }
+    for (name, value) in moved {
+        map.insert(name, value);
+    }
+}
+
 impl Model {
     /// Each name the model holds of a library entry, given to `f` with what it names, which may put another in its place:
     /// its elements' ([`Element::lib_refs_mut`](crate::model::Element::lib_refs_mut)), its types' layers' and runs'
@@ -1834,6 +1858,16 @@ impl Model {
             for v in d.voltages_mut() {
                 f(&Kind::Voltage, v);
             }
+        }
+        if let Some(crate::standards::StandardRef::Custom(name)) = &mut self.standard {
+            f(&Kind::Standard, name);
+        }
+        for definition in self.standards.values_mut() {
+            if let Some(custom) = definition.base.as_mut().and_then(|base| base.custom.as_mut()) {
+                f(&Kind::Standard, custom);
+            }
+            rekey_names(&mut definition.level_heads, &Kind::LevelType, f);
+            rekey_names(&mut definition.spot_elevations, &Kind::SpotElevationType, f);
         }
     }
 
