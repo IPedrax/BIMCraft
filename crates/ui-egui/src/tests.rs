@@ -4503,11 +4503,13 @@ fn defines_slope_leaves_a_roof_edge_level_and_slopes_it_again() {
     click(&mut h, P2(-600.0, 3000.0));
     let roof = ids(&h, "roof")[0];
     assert_eq!(h.state().selection, vec![roof]);
-    press(&mut h, "Defines Slope");
-    // Its east end and its west end, level; the east one again, sloping.
+    press(&mut h, "No Slope");
+    // Its east end and its west end, level.
     click(&mut h, P2(8600.0, 3000.0));
     click(&mut h, P2(-600.0, 3000.0));
     assert_eq!(field(&h, roof, "no_slope"), json!([1, 3]));
+    // Defines Slope gives the east one its slope again.
+    press(&mut h, "Defines Slope");
     click(&mut h, P2(8600.0, 3000.0));
     assert_eq!(field(&h, roof, "no_slope"), json!([3]));
     assert_eq!((h.state().selection.as_slice(), &h.state().tool), (&[roof][..], &Tool::DefinesSlope), "the roof stays selected");

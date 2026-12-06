@@ -332,8 +332,10 @@ pub enum Tool {
     ExtrusionRoof(Vec<P2>),
     /// A dormer where a roof's slope is clicked.
     Dormer,
-    /// The roof edge clicked raises no slope of its own, or slopes again; in a roof's sketch, the line clicked.
+    /// The roof edge clicked raises a slope again; in a roof's sketch, the line clicked.
     DefinesSlope,
+    /// The roof edge clicked raises no slope of its own, leaving it level; in a roof's sketch, the line clicked.
+    NoSlope,
     /// Attach the selected walls' tops (or, as the Options Bar says, their bases) to the roof or
     /// floor picked.
     Attach,
@@ -2373,6 +2375,7 @@ impl BimApp {
             | Tool::Linework
             | Tool::Attach
             | Tool::DefinesSlope
+            | Tool::NoSlope
             | Tool::SlopeArrow(_)
             | Tool::ModifySubElements
             | Tool::AddPoint
@@ -3682,7 +3685,14 @@ impl BimApp {
         }
         let shaping = matches!(tool, Tool::SlopeArrow(_) | Tool::ModifySubElements | Tool::AddPoint | Tool::AddSplitLine(_));
         let placing_grid = matches!(tool, Tool::CurtainGrid { .. } | Tool::CurtainSegment { .. });
-        if tool != Tool::Modify && tool != Tool::Attach && tool != Tool::DefinesSlope && !shaping && !edits && !placing_grid {
+        if tool != Tool::Modify
+            && tool != Tool::Attach
+            && tool != Tool::DefinesSlope
+            && tool != Tool::NoSlope
+            && !shaping
+            && !edits
+            && !placing_grid
+        {
             self.selection.clear();
         }
         if tool != Tool::Modify && !picks {
@@ -4347,7 +4357,8 @@ impl BimApp {
             | Tool::ModifySubElements
             | Tool::AddPoint
             | Tool::AddSplitLine(_)
-            | Tool::DefinesSlope => self.tool = Tool::Modify,
+            | Tool::DefinesSlope
+            | Tool::NoSlope => self.tool = Tool::Modify,
             _ => {}
         }
     }
@@ -6591,12 +6602,14 @@ impl BimApp {
         // A roof selected: which of its edges stand upright; a flat one's shape too.
         let shaping = matches!(self.tool, Tool::ModifySubElements | Tool::AddPoint | Tool::AddSplitLine(_));
         if let Some(roof) = self.selected_roof()
-            && (matches!(self.tool, Tool::Modify | Tool::DefinesSlope) || shaping)
+            && (matches!(self.tool, Tool::Modify | Tool::DefinesSlope | Tool::NoSlope) || shaping)
         {
             panel(ui, msg!("Shape Editing"), |ui| {
-                let tip = msg!(
-                    "Defines Slope: click an edge of a roof's footprint to leave it level, raising no slope of its own; click again to slope it"
-                );
+                let tip = msg!("No Slope: click an edge of a roof's footprint to leave it level, raising no slope of its own");
+                if big_button(ui, Icon::Line, msg!("No Slope"), self.tool == Tool::NoSlope, tip).clicked() {
+                    self.set_tool(Tool::NoSlope);
+                }
+                let tip = msg!("Defines Slope: click an edge of a roof's footprint to have it raise a slope again");
                 if big_button(ui, Icon::SlopeArrow, msg!("Defines Slope"), self.tool == Tool::DefinesSlope, tip).clicked() {
                     self.set_tool(Tool::DefinesSlope);
                 }
@@ -7491,9 +7504,13 @@ impl BimApp {
             Tool::ExtrusionRoof(_) => msg!("Click how far across the roof is swept, to either side of the line. Esc cancels."),
             Tool::Dormer => msg!("Click a roof's slope where the dormer's front wall goes, across the slope."),
             Tool::DefinesSlope if self.sketch.is_some() => {
-                msg!("Click a line of the roof's footprint: turn its slope off, leaving it level; click it again to slope it.")
+                msg!("Click a line of the roof's footprint: it raises a slope again.")
             }
-            Tool::DefinesSlope => msg!("Click an edge of a roof's footprint: turn off to leave the edge level, with no slope."),
+            Tool::DefinesSlope => msg!("Click an edge of a roof's footprint: it raises a slope again."),
+            Tool::NoSlope if self.sketch.is_some() => {
+                msg!("Click a line of the roof's footprint: turn its slope off, leaving it level.")
+            }
+            Tool::NoSlope => msg!("Click an edge of a roof's footprint: leave it level, with no slope."),
             Tool::Floor => msg!("Click inside the walls to floor them: the slab runs under their outline, its top at the level."),
             Tool::Ceiling => msg!("Click inside a room: a ceiling out to its walls' faces, as high as the Options Bar says."),
             Tool::DetailView(None) => msg!("Click one corner of the fragment to call out."),

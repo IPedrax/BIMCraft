@@ -2587,7 +2587,7 @@ impl BimApp {
                     d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::Roof(_) | Element::Floor(_))))
                 }
                 Tool::Dormer => model.roof_at(level, view.mm(q)),
-                Tool::DefinesSlope => model.roof_edge(level, view.mm(q), f64::from(PICK) / view.scale).map(|(id, _)| id),
+                Tool::DefinesSlope | Tool::NoSlope => model.roof_edge(level, view.mm(q), f64::from(PICK) / view.scale).map(|(id, _)| id),
                 Tool::Railing(path) if path.is_empty() => {
                     d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::Stair(_) | Element::Ramp(_))))
                 }
@@ -2952,7 +2952,8 @@ impl BimApp {
         if let Some(sk) = &self.sketch {
             let over = local
                 .filter(|_| {
-                    matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::DefinesSlope) && sk.drag.is_none()
+                    matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::DefinesSlope | Tool::NoSlope)
+                        && sk.drag.is_none()
                 })
                 .and_then(|q| sk.line_at(view.mm(q), f64::from(PICK) / view.scale));
             let from: &[P2] = match &self.tool {
@@ -3503,8 +3504,9 @@ impl BimApp {
                 let p = self.snap(m, level, v, at, &[], false).at;
                 self.sketch_modify(p, v.mm(at), f64::from(PICK) / v.scale);
             }
-            Tool::DefinesSlope if self.sketch.is_some() => {
-                self.sketch_roof_edge_click(v.mm(at), f64::from(PICK) / v.scale);
+            Tool::DefinesSlope | Tool::NoSlope if self.sketch.is_some() => {
+                let no_slope = matches!(self.tool, Tool::NoSlope);
+                self.sketch_roof_edge_click(v.mm(at), f64::from(PICK) / v.scale, no_slope);
             }
             Tool::Modify | Tool::SketchLine(_) | Tool::SketchPick if self.sketch.is_some() => {
                 let from = match &self.tool {
@@ -4119,13 +4121,13 @@ impl BimApp {
                     }
                 }
             }
-            // The roof edge picked raises no slope of its own, or slopes again.
-            Tool::DefinesSlope => {
+            // The roof edge picked raises a slope again, or is left level.
+            Tool::DefinesSlope | Tool::NoSlope => {
                 if let Some((id, i)) = m.roof_edge(level, v.mm(at), f64::from(PICK) / v.scale)
                     && let Some(Element::Roof(r)) = m.elements.get(id)
                 {
-                    // The clicked edge takes the state it hasn't: a click leaves it level, another slopes it again.
-                    let (defines, gable) = (Some(!r.no_slope.contains(&i)), None);
+                    // The tool says the state: Defines Slope raises one, No Slope leaves the edge level.
+                    let (defines, gable) = (Some(matches!(self.tool, Tool::DefinesSlope)), Some(false));
                     match self.roof_edges_state(m, r, &[i], defines, gable) {
                         Some((gables, no_slope, slopes)) => {
                             self.roof_edges = vec![(id, i)];
@@ -6425,8 +6427,8 @@ impl BimApp {
                 }
                 return;
             }
-            // The edge a click would leave level, or slope again.
-            Tool::DefinesSlope => {
+            // The edge a click would leave level, or have raise a slope.
+            Tool::DefinesSlope | Tool::NoSlope => {
                 if let Some((id, i)) = m.roof_edge(level, v.mm(q), f64::from(PICK) / v.scale)
                     && let Some(Element::Roof(r)) = m.elements.get(id)
                     && let Some((a, b)) = r.edges().nth(i)
