@@ -682,7 +682,17 @@ impl Drawing {
         self.pick_all_of(at, tol, true)
     }
 
+    /// [`Drawing::pick_all`] with how near the cursor each element was drawn, in drawing pixels: what a caller orders
+    /// candidates by when it must not depend on the order primitives happen to be drawn in.
+    pub fn pick_all_ranked(&self, at: (f32, f32), tol: f32) -> Vec<(Id, f64)> {
+        self.pick_all_ranked_of(at, tol, false)
+    }
+
     fn pick_all_of(&self, at: (f32, f32), tol: f32, linked: bool) -> Vec<Id> {
+        self.pick_all_ranked_of(at, tol, linked).into_iter().map(|(id, _)| id).collect()
+    }
+
+    fn pick_all_ranked_of(&self, at: (f32, f32), tol: f32, linked: bool) -> Vec<(Id, f64)> {
         let p = P2(f64::from(at.0), f64::from(at.1));
         let ring = |pts: &[(f32, f32)]| -> Vec<P2> { pts.iter().map(|&(x, y)| P2(f64::from(x), f64::from(y))).collect() };
         let edges = |pts: &[P2], closed: bool| {
@@ -723,7 +733,7 @@ impl Drawing {
         let mut found: Vec<(Id, (f64, usize))> = near.into_iter().collect();
         let top = |id: &Id| !self.on_top.contains(id);
         found.sort_by(|a, b| top(&a.0).cmp(&top(&b.0)).then(a.1.0.total_cmp(&b.1.0)).then(b.1.1.cmp(&a.1.1)));
-        found.into_iter().map(|(id, _)| id).collect()
+        found.into_iter().map(|(id, (d, _))| (id, d)).collect()
     }
 
     /// The elements drawn wholly inside the box between pixels `a` and `b`: Revit's window

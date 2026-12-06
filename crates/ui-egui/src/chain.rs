@@ -5,7 +5,7 @@
 //! categories and elements are not in `drawn`). The family editor builds its own candidates from its reference lines and
 //! planes, which are not model elements.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bimcraft_core::chain::{
     CHAIN_ANGLE_TOL, CHAIN_JOIN_TOL, CHAIN_MAX, Chain, ChainEnds, ChainLine, ChainPoint, tangent_chain, tangent_chain3d,
@@ -62,6 +62,17 @@ impl<K: Copy> Candidate<K> {
     }
 }
 
+/// What the status bar says of one highlighted element: its category and id.
+pub(crate) fn element_status(m: &Model, id: Id) -> String {
+    match m.elements.get(id) {
+        Some(e) => {
+            let category = crate::lang::category(e.category(), false);
+            tf("{} {}", &[&category, &id.to_string()])
+        }
+        None => tf("Element {}", &[&id.to_string()]),
+    }
+}
+
 /// What the status bar says of a chain of `n` lines, with the key that takes it; a chain cut at the cap says so.
 pub(crate) fn status(n: usize, truncated: bool) -> String {
     let chain = if truncated { tf("Chain truncated at {} lines", &[&n.to_string()]) } else { tf("Chain: {} lines", &[&n.to_string()]) };
@@ -111,21 +122,121 @@ pub(crate) fn lines(m: &Model, view: Id, want: Kind, drawn: &BTreeSet<Id>) -> Ve
         .collect()
 }
 
-/// Tab's candidates for the lines under the pointer, in order: each line's chain first (when it has two or more lines and
-/// no earlier chain has the same members), then the line alone. A chain is built within `seed`'s own category.
+/// The candidates under the pointer after the first in ТЗ-017's order: nearest first, then by category (walls, grids,
+/// planes, detail lines, runs, the rest), then an element whose end is at the cursor before one whose middle is, then by
+/// id. The first element stays where it is: it is what a plain click takes, and reordering it would make a click on a
+/// door take the wall behind it. `ranked` holds the drawn distance of each element (pixels); an element it does not name
+/// (a group) takes the nearest of its members.
+pub(crate) fn order_under(m: &Model, view: Id, at: P2, under: Vec<Id>, ranked: &BTreeMap<Id, f64>) -> Vec<Id> {
+    let distance = |id: Id| {
+        ranked.get(&id).copied().or_else(|| {
+            bimcraft_core::groups::members(m, id)
+                .into_iter()
+                .filter_map(|member| ranked.get(&member).copied())
+                .min_by(|a, b| a.total_cmp(b))
+        })
+    };
+    let mut out = under;
+    if out.len() < 2 {
+        return out;
+    }
+    out[1..].sort_by(|a, b| {
+        let key = |id: Id| {
+            let d = distance(id).unwrap_or(f64::INFINITY);
+            let at_end = kind(m, id)
+                .and_then(|_| ends(m, view, id))
+                .is_some_and(|e| at.dist(e.a) <= CHAIN_JOIN_TOL || at.dist(e.b) <= CHAIN_JOIN_TOL);
+            (d, rank(m, id), at_end, id)
+        };
+        let (da, ra, ea, ia) = key(*a);
+        let (db, rb, eb, ib) = key(*b);
+        da.total_cmp(&db).then(ra.cmp(&rb)).then(ea.cmp(&eb)).then(ia.cmp(&ib))
+    });
+    out
+}
+
+/// A category's place in ТЗ-017's candidate order: walls, grids, planes, detail lines, runs, then anything else.
+fn rank(m: &Model, id: Id) -> u8 {
+    match kind(m, id) {
+        Some(Kind::Wall) => 0,
+        Some(Kind::Grid) => 1,
+        Some(Kind::RefPlane) => 2,
+        Some(Kind::Detail) => 3,
+        Some(Kind::Beam | Kind::Pipe | Kind::Duct | Kind::Conduit | Kind::CableTray | Kind::RoomSeparator) => 4,
+        None => 5,
+    }
+}
+
+/// Tab's candidates for everything under the pointer: each line's chain (when it has two or more lines and no earlier
+/// chain has the same members) and the line alone, and every other element under it as a single candidate (a door, a
+/// window, a group, a dimension). When the nearest element is a line its chain comes first, as ТЗ-052 asks; the
+/// elements below it are still reachable. When the nearest is not a line it comes first, as ТЗ-017 asks, and the
+/// lines' chains follow their single candidates.
 pub(crate) fn plan_candidates(m: &Model, view: Id, under: &[Id], drawn: &BTreeSet<Id>, cap: usize) -> Vec<Candidate<Id>> {
+    let mut out: Vec<Candidate<Id>> = Vec::new();
+    let mut chains: Vec<Vec<Id>> = Vec::new();
+    let mut singles: Vec<Id> = Vec::new();
     let mut kinds: Vec<(Kind, Vec<ChainLine<Id>>)> = Vec::new();
-    candidates(under, cap, |seed| {
-        let Some(kind) = kind(m, seed) else { return Vec::new() };
-        match kinds.iter().position(|(k, _)| *k == kind) {
-            Some(i) => kinds[i].1.clone(),
-            None => {
-                let list = lines(m, view, kind, drawn);
-                kinds.push((kind, list.clone()));
-                list
+    let first_is_line = under.first().is_some_and(|id| kind(m, *id).is_some());
+    // A line under the pointer leads with its chain (ТЗ-052); anything else leads with the element after it, as ТЗ-017
+    // has always stepped from what is hovered, and the hovered one itself comes round last.
+    let mut ordered: Vec<(Id, bool)> = Vec::new();
+    if first_is_line {
+        ordered.extend(under.iter().copied().take(64).map(|id| (id, true)));
+    } else {
+        ordered.extend(under.iter().copied().skip(1).take(63).map(|id| (id, false)));
+        if let Some(first) = under.first() {
+            ordered.push((*first, false));
+        }
+    }
+    for (seed, chain_first) in ordered {
+        let chain = kind(m, seed).and_then(|kind| {
+            let entry = match kinds.iter().position(|(k, _)| *k == kind) {
+                Some(i) => i,
+                None => {
+                    kinds.push((kind, lines(m, view, kind, drawn)));
+                    kinds.len() - 1
+                }
+            };
+            let list = &kinds[entry].1;
+            let at = list.iter().position(|l| l.key == seed)?;
+            let chain = tangent_chain(list, at, CHAIN_JOIN_TOL, CHAIN_ANGLE_TOL, CHAIN_MAX);
+            if chain.members.len() < 2 {
+                return None;
+            }
+            let mut key = chain.members.clone();
+            key.sort_unstable();
+            key.dedup();
+            if chains.contains(&key) {
+                return None;
+            }
+            chains.push(key);
+            Some(Candidate::Chain { seed, members: chain.members, truncated: chain.truncated })
+        });
+        let new_single = !singles.contains(&seed);
+        let mut push_single = |out: &mut Vec<Candidate<Id>>| {
+            if new_single {
+                singles.push(seed);
+                out.push(Candidate::Single { line: seed });
+            }
+        };
+        if chain_first {
+            if let Some(chain) = chain {
+                out.push(chain);
+            }
+            push_single(&mut out);
+        } else {
+            push_single(&mut out);
+            if let Some(chain) = chain {
+                out.push(chain);
             }
         }
-    })
+        if out.len() >= cap {
+            out.truncate(cap);
+            break;
+        }
+    }
+    out
 }
 
 /// [`plan_candidates`] for any set of lines: a sketch's.

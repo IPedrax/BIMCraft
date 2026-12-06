@@ -3089,6 +3089,12 @@ impl BimApp {
                 self.pick_up(chain, Modifiers::NONE);
                 self.canvas.chain_clear();
                 enter = false;
+            } else if matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_))
+                && let Some(id) = self.canvas.hover_candidate()
+            {
+                // The highlighted candidate, not the first thing pick_all names: Enter takes what Tab lit.
+                self.pick_up(vec![id], Modifiers::NONE);
+                enter = false;
             }
         }
         if enter

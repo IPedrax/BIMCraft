@@ -241,8 +241,9 @@ pointer: every line joined to it at a shared end, corners included, the whole re
 straightest continuation and does not branch; a T junction or a crossing in the middle joins nothing. A chain keeps to its
 own category, so a detail line never joins a wall or a grid, a reference line never joins a plane, and only what the view
 draws is in it. The first `Tab` lights the chain, the next the line alone and the next line's chain, `Shift+Tab` steps back,
-and the status bar says `Chain: 4 lines`, with the keys that step and take it. Over a door, a window or a group — anything
-that is not itself a line — `Tab` keeps stepping through what lies underneath, as it always has. A chain cut at the cap (`CHAIN_MAX`, 512
+and the status bar says `Chain: 4 lines`, with the keys that step and take it. A door, a window or a group under a line is
+a candidate too: when one is nearest, `Tab` steps to the next element beneath it as before and the hovered one closes the
+cycle, so `Tab` reaches both the chain and what lies beneath it, and the old order of the elements underneath is kept. A chain cut at the cap (`CHAIN_MAX`, 512
 lines) says so rather than looking whole. A click or Enter takes the whole chain (Ctrl adds, Shift removes); `Esc`, a click
 or the pointer leaving it lets the light go, the selection untouched. Without `Tab` a click still takes one line. A marked wall is that same line: `Q` and a rest mark exactly what the tag names, and one
 wall lends one edge pin — marking another of its faces moves the pin (`Marked::Moved`) rather than spending a second of

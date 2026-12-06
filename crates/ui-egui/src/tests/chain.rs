@@ -68,6 +68,32 @@ fn moving_the_pointer_away_resets_the_chain() {
 }
 
 #[test]
+fn tab_cycles_a_chain_and_the_elements_under_it() {
+    let mut h = app(BOX);
+    h.state_mut().run("detail_line", json!({"view": "Level 1", "start": [1000, 0], "end": [7000, 0]})).expect("a line");
+    h.run();
+    let lines = ids(&h, "line");
+    let walls = ids(&h, "wall");
+    hover(&mut h, P2(3000.0, 0.0));
+    key(&mut h, Key::Tab);
+    let members: Vec<Id> = h.state().canvas.chain_candidates.iter().flat_map(|c| c.members()).collect();
+    assert!(members.iter().any(|id| lines.contains(id)), "the detail line is a candidate");
+    assert!(members.iter().any(|id| walls.contains(id)), "the wall beneath it is a candidate too");
+}
+
+#[test]
+fn enter_selects_the_highlighted_candidate() {
+    let mut h = app(BOX);
+    h.state_mut().run("detail_line", json!({"view": "Level 1", "start": [1000, 1000], "end": [3000, 1000]})).expect("a line");
+    h.run();
+    let line = ids(&h, "line")[0];
+    hover(&mut h, P2(2000.0, 1000.0));
+    key(&mut h, Key::Tab);
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().selection, vec![line], "Enter takes what Tab lit");
+}
+
+#[test]
 fn tab_on_a_single_line_still_works() {
     let mut h = app(BOX);
     h.state_mut().run("detail_line", json!({"view": "Level 1", "start": [1000, 1000], "end": [3000, 1000]})).expect("a line");

@@ -305,6 +305,11 @@ impl Shown {
         self.drawing.pick_all(self.own(at), tol / self.place.k)
     }
 
+    /// [`Shown::pick_all`] with each element's distance from the pointer, in the drawing's pixels.
+    fn pick_all_ranked(&self, at: (f32, f32), tol: f32) -> Vec<(Id, f64)> {
+        self.drawing.pick_all_ranked(self.own(at), tol / self.place.k)
+    }
+
     /// [`Shown::pick_all`] with what links build too: what a dimension may measure to.
     pub(crate) fn pick_all_measured(&self, at: (f32, f32), tol: f32) -> Vec<Id> {
         self.drawing.pick_all_measured(self.own(at), tol / self.place.k)
@@ -493,6 +498,11 @@ impl Canvas {
             return Vec::new();
         }
         self.chain_candidates.get(self.chain_index).map(|c| c.members()).unwrap_or_default()
+    }
+
+    /// The one element under the pointer when Tab has no chain: what an ordinary click or Enter takes.
+    pub(crate) fn hover_candidate(&self) -> Option<Id> {
+        self.under.get(self.cycle % self.under.len().max(1)).copied()
     }
 
     /// The line Tab's candidate hangs from: what the plan lights as hovered, the chain's other lines being lit too.
@@ -2308,7 +2318,11 @@ impl BimApp {
         let pick_mode = self.group_pick.filter(|_| scope.is_some());
         let picks = |ids: &[Id], boxed: bool| crate::groups::picks(&model, ids, scope.as_ref(), pick_mode, boxed);
         let under = match (&self.tool, local) {
-            (Tool::Modify, Some(q)) if !sketching => picks(&d.pick_all(q, PICK), false),
+            (Tool::Modify, Some(q)) if !sketching => {
+                let picked = picks(&d.pick_all(q, PICK), false);
+                let ranked: BTreeMap<Id, f64> = d.pick_all_ranked(q, PICK).into_iter().collect();
+                crate::chain::order_under(&model, key, view.mm(q), picked, &ranked)
+            }
             _ => Vec::new(),
         };
         // A dimension under the cursor: Tab steps through its segments before its element.
@@ -2481,11 +2495,9 @@ impl BimApp {
             }
         } else if tabbed && !reference_tabbed && !segment_tabbed && !c.under.is_empty() {
             // In Modify, Tab lights a line's tangent chain first, then the line, then the next line's, and so on: the
-            // category of each line keeps its chain to itself (a detail line never joins a wall). The chain is offered
-            // only when the nearest thing under the pointer is a line itself: over a door, a window or a group, Tab keeps
-            // stepping through what is underneath, as it always has (ТЗ-017).
-            let on_a_line = under.first().is_some_and(|id| crate::chain::kind(&model, *id).is_some());
-            if self.tool == Tool::Modify && on_a_line && !self.outline_pending && !sketching {
+            // category of each line keeps its chain to itself (a detail line never joins a wall). Elements under a line
+            // (a door, a window, a group) stay candidates too, so Tab reaches both the chain and what lies beneath it.
+            if self.tool == Tool::Modify && !self.outline_pending && !sketching {
                 let drawn: std::collections::BTreeSet<Id> = d.owners.iter().flatten().copied().collect();
                 if !c.chain_active {
                     let list = crate::chain::plan_candidates(&model, key, &under, &drawn, 64);
@@ -2497,8 +2509,8 @@ impl BimApp {
                     if candidate.is_chain() {
                         let n = candidate.members().len();
                         self.status = Status { text: crate::chain::status(n, candidate.truncated()), error: false };
-                    } else if !self.status.error {
-                        self.status = Status::default();
+                    } else {
+                        self.status = Status { text: crate::chain::element_status(&model, candidate.seed()), error: false };
                     }
                 }
             } else {
