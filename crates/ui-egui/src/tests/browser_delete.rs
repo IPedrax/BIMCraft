@@ -8,6 +8,8 @@ use egui_kittest::kittest::NodeT;
 const FIND: &str = "Search the Project Browser";
 const SHEETS: &str = "sheet {\"name\": \"Plans\"}\nsheet {\"name\": \"Sections\"}";
 const SPARE: &str = r#"type {"category": "wall", "name": "Spare 100", "thickness": 100}"#;
+const USED: &str = r#"type {"category": "wall", "name": "Used 100", "thickness": 100}
+wall {"points": [[0, 1000], [4000, 1000]], "type": "Used 100"}"#;
 
 /// The first entry named `label` in the Project Browser: a button left of the views' tabs.
 fn in_browser<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
@@ -87,13 +89,13 @@ fn del_deletes_a_spare_type_and_the_right_click_names_it_delete_type() {
 
 #[test]
 fn a_used_type_is_refused_and_the_model_stays() {
-    let mut h = app(BOX);
+    let mut h = app(&format!("{BOX}\n{USED}"));
     press(&mut h, "List Families");
-    type_into(&mut h, FIND, "Generic - 200");
-    click_in(&mut h, "Generic - 200mm", Modifiers::NONE);
+    type_into(&mut h, FIND, "Used 100");
+    click_in(&mut h, "Used 100", Modifiers::NONE);
     key(&mut h, Key::Delete);
     assert!(h.state().status.error && h.state().status.text.contains("is used"), "{}", h.state().status.text);
-    assert!(h.state().session.model.types.wall.contains_key("Generic - 200mm"));
+    assert!(h.state().session.model.types.wall.contains_key("Used 100"));
 }
 
 #[test]
@@ -223,15 +225,15 @@ fn a_sheet_and_an_unused_type_go_together_as_one_step() {
 
 #[test]
 fn a_mixed_picking_with_a_used_type_rolls_the_whole_batch_back() {
-    let mut h = app(&format!("{BOX}\n{SHEETS}"));
+    let mut h = app(&format!("{BOX}\n{SHEETS}\n{USED}"));
     click_in(&mut h, "A101 - Plans", Modifiers::NONE);
     press(&mut h, "List Families");
-    type_into(&mut h, FIND, "Generic - 200");
-    click_in(&mut h, "Generic - 200mm", Modifiers::COMMAND);
+    type_into(&mut h, FIND, "Used 100");
+    click_in(&mut h, "Used 100", Modifiers::COMMAND);
     let steps = h.state().session.history().len();
     key(&mut h, Key::Delete);
     assert!(h.state().status.error && h.state().status.text.contains("is used"), "{}", h.state().status.text);
     assert_eq!(sheets(&h), 2, "the sheet stayed: the batch went back");
-    assert!(h.state().session.model.types.wall.contains_key("Generic - 200mm"));
+    assert!(h.state().session.model.types.wall.contains_key("Used 100"));
     assert_eq!(h.state().session.history().len(), steps, "there was no step to undo");
 }

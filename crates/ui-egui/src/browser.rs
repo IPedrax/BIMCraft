@@ -426,12 +426,15 @@ impl BimApp {
         let tree = self.browser_tree();
         let words = words(&self.browser_find);
         let shown: Vec<&Node> = tree.iter().filter(|n| n.shows(&words)).collect();
-        // The palette's empty space, under the rows: a click there lets the picking go.
-        let empty = ui.interact(ui.max_rect(), ui.id().with("browser-empty"), Sense::click());
+        // The palette's empty space, under the rows: a click there lets the picking go. A hit test, not a widget: an
+        // invisible clickable area would be a nameless focus stop for screen readers and the title bar's keyboard order.
+        let tree_rect = ui.max_rect();
+        let clicked_empty =
+            |ui: &Ui| ui.input(|i| i.pointer.primary_clicked() && i.pointer.interact_pos().is_some_and(|p| tree_rect.contains(p)));
         if shown.is_empty() {
             let note = if words.is_empty() { t("Nothing here yet.") } else { t("Nothing matches the search.") };
             ui.label(egui::RichText::new(note).color(pal().muted));
-            if empty.clicked() {
+            if clicked_empty(ui) {
                 self.browser_sel.clear();
                 self.browser_picked.clear();
                 self.browser_anchor = None;
@@ -521,7 +524,7 @@ impl BimApp {
             _ => {}
         }
         // A plain click on the palette's empty space lets the rows go; a click on a group only folds it.
-        if !acted && !clicked_row && empty.clicked() {
+        if !acted && !clicked_row && clicked_empty(ui) {
             self.browser_sel.clear();
             self.browser_picked.clear();
             self.browser_anchor = None;
