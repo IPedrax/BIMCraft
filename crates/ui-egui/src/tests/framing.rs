@@ -177,7 +177,7 @@ fn the_project_browser_lists_framing_types_opens_one_and_deletes_one_unused() {
     press(&mut h, "Cancel");
     let at = h.get_by_label("Partition").rect().center();
     right_click_at(&mut h, at);
-    press(&mut h, "Delete");
+    press(&mut h, "Delete Type");
     assert!(!h.state().session.model.types.framing.contains_key("Partition"));
 }
 

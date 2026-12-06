@@ -6989,6 +6989,7 @@ mod asset_manager;
 mod assistant;
 mod autosave;
 mod browser;
+mod browser_delete;
 mod cad;
 mod camera_views;
 mod chinese;

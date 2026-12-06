@@ -86,14 +86,14 @@ fn the_browsers_families_list_the_systems_types_and_a_right_click_deletes_an_unu
     h.run();
     wall_type(&h, "Generic - 200mm").click_secondary();
     h.run();
-    assert!(h.query_by_label("Delete").is_some(), "no menu; the entry is at {:?}", wall_type(&h, "Generic - 200mm").rect());
-    press(&mut h, "Delete");
+    assert!(h.query_by_label("Delete Type").is_some(), "no menu; the entry is at {:?}", wall_type(&h, "Generic - 200mm").rect());
+    press(&mut h, "Delete Type");
     assert!(h.state().status.error && h.state().status.text.contains("is used"), "{}", h.state().status.text);
     assert!(h.state().session.model.types.wall.contains_key("Generic - 200mm"));
     type_into(&mut h, FIND, "spare");
     in_browser(&h, "Spare 100").click_secondary();
     h.run();
-    press(&mut h, "Delete");
+    press(&mut h, "Delete Type");
     assert!(!h.state().session.model.types.wall.contains_key("Spare 100"));
 }
 
@@ -109,14 +109,14 @@ fn the_browsers_families_list_grids_and_a_right_click_deletes_an_unused_axis_typ
     type_into(&mut h, FIND, "grid - iso 128");
     in_browser(&h, "Grid - ISO 128").click_secondary();
     h.run();
-    press(&mut h, "Delete");
+    press(&mut h, "Delete Type");
     assert!(h.state().status.error && h.state().status.text.contains("is used"), "{}", h.state().status.text);
     assert!(h.state().session.model.grid_types.contains_key("Grid - ISO 128"));
     // A type no grid is of goes, with its library entry.
     type_into(&mut h, FIND, "spare axis");
     in_browser(&h, "Spare Axis").click_secondary();
     h.run();
-    press(&mut h, "Delete");
+    press(&mut h, "Delete Type");
     assert!(!h.state().session.model.grid_types.contains_key("Spare Axis"));
     assert!(h.state().session.model.library.id(&bimcraft_core::library::Kind::GridType, "Spare Axis").is_none());
 }

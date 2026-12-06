@@ -1334,7 +1334,13 @@ pub struct BimApp {
     name_set: Option<printsets::NameSet>,
     /// The views and sheets picked in the Project Browser (Ctrl and Shift pick more than one), and the one a Shift-click runs from.
     browser_picked: Vec<browser::Pick>,
-    browser_anchor: Option<browser::Pick>,
+    /// Every row picked in the Project Browser, in the order picked: views, links, types and families too.
+    browser_sel: Vec<browser::BrowserSel>,
+    browser_anchor: Option<browser::BrowserSel>,
+    /// Whether the last click was in the Project Browser, which takes Delete for the rows it picks.
+    browser_focus: bool,
+    /// Where the Project Browser's palette was drawn, last frame, to tell its clicks from the window's.
+    browser_rect: Rect,
     /// Expand All or Collapse All, for the next frame's groups.
     browser_fold: Option<bool>,
     /// The export being written, on a thread of its own.
@@ -2236,7 +2242,10 @@ impl BimApp {
             publisher: None,
             name_set: None,
             browser_picked: Vec::new(),
+            browser_sel: Vec::new(),
             browser_anchor: None,
+            browser_focus: false,
+            browser_rect: Rect::ZERO,
             browser_fold: None,
             export_job: None,
             export_format: None,
@@ -2951,6 +2960,17 @@ impl BimApp {
                 return;
             }
         }
+        // The Project Browser takes Delete while it is the one last clicked, and its rows are picked; a dialog or a field
+        // takes the key first. A palette hidden or behind another tab keeps no focus.
+        let browser_visible = !self.family_doc()
+            && self.docking.stack_of(crate::dock::Palette::Browser).and_then(|s| s.shown()) == Some(crate::dock::Palette::Browser);
+        if !browser_visible || ctx.memory(|m| m.top_modal_layer()).is_some() {
+            self.browser_focus = false;
+        }
+        if ctx.input(|i| i.pointer.any_click()) {
+            let inside = ctx.input(|i| i.pointer.interact_pos()).is_some_and(|p| self.browser_rect.contains(p));
+            self.browser_focus = inside && browser_visible;
+        }
         // A dialog takes the keys while it's open, and a family document's tab has its own (`family_keys`).
         if self.keys_taken(ctx) || self.active_family().is_some() {
             return;
@@ -3151,6 +3171,10 @@ impl BimApp {
             if self.drawing.selected {
                 self.typed_length.clear();
                 self.drawing.selected = false;
+            } else if self.browser_focus {
+                // With the browser focused, Del takes its picked rows and never the view's selection behind them: on an
+                // empty picking it does nothing.
+                self.browser_delete();
             } else {
                 self.delete();
             }

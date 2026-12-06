@@ -61,7 +61,7 @@ fn the_project_browser_lists_linked_models_and_a_click_selects_one_for_propertie
 }
 
 #[test]
-fn a_right_click_on_a_linked_model_removes_it() {
+fn a_right_click_on_a_linked_model_deletes_it() {
     let path = shell("remove");
     let mut h = app("");
     h.state_mut().link_path(&path);
@@ -71,7 +71,7 @@ fn a_right_click_on_a_linked_model_removes_it() {
     type_into(&mut h, FIND, &name);
     in_browser(&h, &name).click_secondary();
     h.run();
-    press(&mut h, "Remove");
+    press(&mut h, "Delete");
     assert!(links(&h).is_empty());
     assert_eq!(h.state_mut().view_model().elements.values().filter(|e| e.category() == "wall").count(), 0);
 }
