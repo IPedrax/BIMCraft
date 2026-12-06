@@ -376,6 +376,20 @@ fn the_tools_read_the_model_and_list_commands_by_filter() {
     let kind = wall["elements"][0]["type"].as_str().unwrap().to_string();
     let found = run(&mut s, "query_elements", json!({"category": "wall", "field": "Type", "value": kind})).unwrap();
     assert_eq!(found["count"], 1);
+    // The elements hosted in one: a door in the wall.
+    let wall = wall["elements"][0]["id"].clone();
+    run(&mut s, "execute", json!({"command": "door", "params": {"at": [2000, 0]}})).unwrap();
+    assert_eq!(run(&mut s, "query_elements", json!({"host": wall})).unwrap()["count"], 1);
+    // The components standing in a room.
+    run(
+        &mut s,
+        "execute",
+        json!({"command": "wall", "params": {"points": [[10000, 0], [14000, 0], [14000, 4000], [10000, 4000]], "closed": true}}),
+    )
+    .unwrap();
+    let room = run(&mut s, "execute", json!({"command": "room", "params": {"point": [12000, 2000]}})).unwrap()["id"].clone();
+    run(&mut s, "execute", json!({"command": "component", "params": {"family": "Outlet", "at": [11000, 1000]}})).unwrap();
+    assert_eq!(run(&mut s, "query_elements", json!({"room": room})).unwrap()["count"], 1);
 }
 
 #[test]
@@ -999,11 +1013,17 @@ fn a_picked_file_is_copied_to_a_folder_of_the_chats_and_what_is_not_sendable_is_
 #[cfg(unix)]
 #[test]
 fn a_file_name_that_could_end_the_block_early_is_cleaned() {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("a\"><b.txt"), "x").unwrap();
-    let mut chat = chat_on(&Arc::new(Fake::default()));
-    chat.attach(&dir.path().join("a\"><b.txt"));
-    assert_eq!(chat.attached[0].name, "a___b.txt");
+    assert_eq!(crate::attach::clean("a\"><b.txt"), "a___b.txt");
+    assert_eq!(crate::attach::clean("a\\b.txt"), "a_b.txt");
+    // A quote or angle bracket cannot be a file name on Windows, so only Unix stages such a file.
+    #[cfg(not(windows))]
+    {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a\"><b.txt"), "x").unwrap();
+        let mut chat = chat_on(&Arc::new(Fake::default()));
+        chat.attach(&dir.path().join("a\"><b.txt"));
+        assert_eq!(chat.attached[0].name, "a___b.txt");
+    }
 }
 
 #[test]

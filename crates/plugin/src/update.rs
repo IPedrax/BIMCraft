@@ -22,7 +22,7 @@ use serde::Deserialize;
 
 use bimcraft_update::{Net, Version, sha256_of};
 
-use crate::manifest::{ABI, MAX_MODULE, Manifest, check_https_url, check_public_key, decode_prefixed};
+use crate::manifest::{MAX_MODULE, Manifest, SUPPORTED, check_https_url, check_public_key, decode_prefixed, spoken};
 use crate::{Level, Log, MAX_HISTORY, StateFile, UpdateRecord, lock, write_state};
 
 /// The most a feed may be, bytes.
@@ -382,8 +382,11 @@ impl Updater {
         if manifest.id != target.id {
             return Err(format!("the archive holds `{}`, not `{}`", manifest.id, target.id));
         }
-        if manifest.abi != ABI {
-            return Err(format!("the archive's manifest speaks ABI {}; this BIMCraft speaks ABI {ABI}", manifest.abi));
+        if !SUPPORTED.contains(&manifest.abi) {
+            return Err(format!("the archive's manifest speaks ABI {}; this BIMCraft speaks ABI {}", manifest.abi, spoken()));
+        }
+        if manifest.abi != feed.plugin.abi {
+            return Err(format!("the archive's manifest speaks ABI {}, the feed says {}", manifest.abi, feed.plugin.abi));
         }
         if manifest.version != feed.version {
             return Err(format!("the archive's manifest is {}, the feed says {}", manifest.version, feed.version));
@@ -616,8 +619,11 @@ impl Updater {
         if feed.plugin.id != target.id {
             return Err(format!("the feed announces `{}`, not `{}`", feed.plugin.id, target.id));
         }
-        if feed.plugin.abi != ABI || feed.plugin.abi != target.abi {
-            return Err(format!("the feed is for ABI {}; this BIMCraft speaks ABI {ABI}", feed.plugin.abi));
+        if !SUPPORTED.contains(&feed.plugin.abi) {
+            return Err(format!("the feed is for ABI {}; this BIMCraft speaks ABI {}", feed.plugin.abi, spoken()));
+        }
+        if feed.plugin.abi != target.abi {
+            return Err(format!("the feed is for ABI {}, the installed plugin is ABI {}", feed.plugin.abi, target.abi));
         }
         check_https_url("the archive address", &feed.module.url)?;
         if !(1..=MAX_ARCHIVE).contains(&feed.module.size) {

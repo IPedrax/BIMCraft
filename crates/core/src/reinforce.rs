@@ -7,13 +7,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::geom::P2;
-use crate::model::{Element, MAX_COORD, MAX_TEXT, Model, TOL, heading};
+use crate::model::{Column, Element, MAX_COORD, MAX_TEXT, Model, TOL, heading};
 use crate::rebar::{DIAMETERS, GRADE, MAX_BARS};
 use crate::view3d::{P3, add, mul, sub, unit};
 use crate::walls::Plane;
 
 mod en1992;
-mod norm;
+pub mod norm;
 use en1992::{En1992, Exposure};
 use norm::Norm;
 
@@ -27,16 +27,121 @@ pub struct Bar {
 
 /// A host's own axes: `a` along it, `b` across and `c` up in its section, from the point `o`. Lengths of a bar are measured
 /// along them.
-struct Frame {
-    o: P3,
-    a: P3,
-    b: P3,
-    c: P3,
+pub(crate) struct Frame {
+    pub(crate) o: P3,
+    pub(crate) a: P3,
+    pub(crate) b: P3,
+    pub(crate) c: P3,
 }
 
 impl Frame {
     fn at(&self, a: f64, b: f64, c: f64) -> P3 {
         add(add(add(self.o, mul(self.a, a)), mul(self.b, b)), mul(self.c, c))
+    }
+}
+
+/// What a member is, which decides the pictures of its detail.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Beam,
+    Column,
+    Footing,
+    Floor,
+}
+
+/// A member's own axes and size, which its bars and its detail drawing are measured in: `length` along `frame.a`, `width` along
+/// `frame.b` and `depth` along `frame.c`, the concrete's lowest corner at `lo` in those axes.
+pub(crate) struct Located {
+    pub(crate) kind: Kind,
+    pub(crate) frame: Frame,
+    pub(crate) length: f64,
+    pub(crate) width: f64,
+    pub(crate) depth: f64,
+    pub(crate) round: bool,
+    pub(crate) lo: P3,
+    /// A floor's outline and then its openings, in the plan; none for the rest.
+    pub(crate) rings: Vec<Vec<P2>>,
+}
+
+/// A column's axes: up from its foot, its width across and its depth the other way, turned by its angle.
+fn column_frame(m: &Model, col: &Column, bottom: f64) -> Frame {
+    let u = heading(col.angle);
+    Frame { o: [col.at.0, col.at.1, bottom - m.elevation(col.level)], a: [0.0, 0.0, 1.0], b: [u.0, u.1, 0.0], c: [-u.1, u.0, 0.0] }
+}
+
+/// A footing's axes: its width along its angle, its depth across, up from its underside.
+fn footing_frame(m: &Model, col: &Column, bottom: f64) -> Frame {
+    let u = heading(col.angle);
+    Frame { o: [col.at.0, col.at.1, bottom - m.elevation(col.level)], a: [u.0, u.1, 0.0], b: [-u.1, u.0, 0.0], c: [0.0, 0.0, 1.0] }
+}
+
+/// The frame of beam `host` (its centre line's start, along it, across it and up), over its level; none for what has no type.
+pub(crate) fn beam_frame(m: &Model, host: &Element) -> Option<Located> {
+    let g = m.run_geom(host)?;
+    let along = unit(sub(g.b, g.a));
+    let across = unit([-along[1], along[0], 0.0]);
+    let up = crate::view3d::cross(along, across);
+    let level = m.level_of(host).map_or(0.0, |l| m.elevation(l));
+    let frame = Frame { o: [g.a[0], g.a[1], g.a[2] - level], a: along, b: across, c: up };
+    let (length, width, depth) = (g.length(), g.width, g.depth);
+    Some(Located {
+        kind: Kind::Beam,
+        frame,
+        length,
+        width,
+        depth,
+        round: g.round,
+        lo: [0.0, -width / 2.0, -depth / 2.0],
+        rings: Vec::new(),
+    })
+}
+
+/// The frame of any member a detail can be of: a beam, a column, a footing or a floor. A column's `length` is its height, a footing's
+/// its width and its `depth` its thickness; a floor's frame is the plan's own, its `length` and `width` the outline's extent in x and
+/// y, with the outline and the openings in `rings`. None for what has no type or no outline.
+pub(crate) fn member_frame(m: &Model, host: &Element) -> Option<Located> {
+    match host {
+        Element::Beam(_) => beam_frame(m, host),
+        Element::Column(col) | Element::StructuralColumn(col) => {
+            let t = m.column_type(host)?;
+            let (bottom, top) = m.column_span(host);
+            let (width, depth) = if t.round { (t.width, t.width) } else { (t.width, t.depth) };
+            Some(Located {
+                kind: Kind::Column,
+                frame: column_frame(m, col, bottom),
+                length: top - bottom,
+                width,
+                depth,
+                round: t.round,
+                lo: [0.0, -width / 2.0, -depth / 2.0],
+                rings: Vec::new(),
+            })
+        }
+        Element::Footing(col) => {
+            let t = m.column_type(host)?;
+            let (bottom, top) = m.column_span(host);
+            let (length, width) = if t.round { (t.width, t.width) } else { (t.width, t.depth) };
+            Some(Located {
+                kind: Kind::Footing,
+                frame: footing_frame(m, col, bottom),
+                length,
+                width,
+                depth: top - bottom,
+                round: t.round,
+                lo: [-length / 2.0, -width / 2.0, 0.0],
+                rings: Vec::new(),
+            })
+        }
+        Element::Floor(fl) => {
+            let (Some((x0, x1)), Some((y0, y1))) = (span(fl.boundary.iter().map(|p| p.0)), span(fl.boundary.iter().map(|p| p.1))) else {
+                return None;
+            };
+            let frame = Frame { o: [0.0; 3], a: [1.0, 0.0, 0.0], b: [0.0, 1.0, 0.0], c: [0.0, 0.0, 1.0] };
+            let mut rings = vec![fl.boundary.clone()];
+            rings.extend(fl.openings.iter().cloned());
+            Some(Located { kind: Kind::Floor, frame, length: x1 - x0, width: y1 - y0, depth: 0.0, round: false, lo: [x0, y0, 0.0], rings })
+        }
+        _ => None,
     }
 }
 
@@ -387,7 +492,8 @@ pub struct Made {
     pub notes: Vec<String>,
 }
 
-/// The standard a `check` names, with what it is told: NBR 6118 or EN 1992-1-1.
+/// The standard a `check` names, with what it is told: the project's structural code's Concrete section, which names it
+/// (`NBR 6118` in BIMCraft's library), or EN 1992-1-1.
 enum Check {
     Nbr(Norm),
     En(En1992),
@@ -423,7 +529,8 @@ impl Check {
     }
 }
 
-fn norm(a: &mut Args) -> Result<Option<Check>, String> {
+fn norm(a: &mut Args, m: &Model) -> Result<Option<Check>, String> {
+    let rules = m.rules::<norm::ConcreteRules>();
     let check = a.take::<String>("check")?;
     let class = a.take::<u8>("aggressiveness")?;
     let fck = a.take::<f64>("fck")?;
@@ -433,26 +540,36 @@ fn norm(a: &mut Args) -> Result<Option<Check>, String> {
         return if class.is_none() && fck.is_none() && exposure.is_none() && fyk.is_none() {
             Ok(None)
         } else {
-            Err("reinforce: `aggressiveness`, `exposure`, `fck` and `fyk` go with `check`: give `check` \"NBR 6118\" or \"EN 1992-1-1\""
-                .into())
+            Err(format!(
+                "reinforce: `aggressiveness`, `exposure`, `fck` and `fyk` go with `check`: give `check` {:?} or \"EN 1992-1-1\"",
+                rules.standard
+            ))
         };
     };
     let key: String = name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase();
+    let standard: String = rules.standard.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase();
     if fck.is_some_and(|c| !(10.0..=100.0).contains(&c)) {
         return Err("reinforce: `fck` is the concrete's strength in MPa, 10 to 100".into());
     }
-    if key.starts_with("nbr6118") {
+    if !standard.is_empty() && key.starts_with(&standard) {
         if exposure.is_some() || fyk.is_some() {
-            return Err("reinforce: `exposure` and `fyk` go with `check` \"EN 1992-1-1\"; NBR 6118 takes `aggressiveness` and `fck`".into());
+            return Err(format!(
+                "reinforce: `exposure` and `fyk` go with `check` \"EN 1992-1-1\"; {} takes `aggressiveness` and `fck`",
+                rules.standard
+            ));
         }
-        if class.is_some_and(|c| !(1..=4).contains(&c)) {
-            return Err("reinforce: `aggressiveness` is the class 1 to 4 (I to IV)".into());
+        let classes = rules.classes.len();
+        if class.is_some_and(|c| c == 0 || usize::from(c) > classes) {
+            return Err(format!("reinforce: `aggressiveness` is the class 1 to {classes} ({})", rules.classes.join(", ")));
         }
-        return Ok(Some(Check::Nbr(Norm { class, fck })));
+        return Ok(Some(Check::Nbr(Norm { class, fck, rules })));
     }
     if key.starts_with("en1992") {
         if class.is_some() {
-            return Err("reinforce: `aggressiveness` goes with `check` \"NBR 6118\"; EN 1992-1-1 takes `exposure`, `fck` and `fyk`".into());
+            return Err(format!(
+                "reinforce: `aggressiveness` goes with `check` {:?}; EN 1992-1-1 takes `exposure`, `fck` and `fyk`",
+                rules.standard
+            ));
         }
         let exposure = match exposure {
             Some(e) => Some(Exposure::read(&e).ok_or_else(|| format!("reinforce: `exposure` is {}", Exposure::NAMES))?),
@@ -463,7 +580,7 @@ fn norm(a: &mut Args) -> Result<Option<Check>, String> {
         }
         return Ok(Some(Check::En(En1992 { exposure, fck, fyk })));
     }
-    Err(format!("reinforce: `check` {name:?} isn't one this knows: it is \"NBR 6118\" or \"EN 1992-1-1\""))
+    Err(format!("reinforce: `check` {name:?} isn't one this knows: it is {:?} or \"EN 1992-1-1\"", rules.standard))
 }
 
 pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
@@ -478,34 +595,23 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
         Some(x) => Some(length("clearance", x)?),
         None => None,
     };
-    let check = norm(&mut a)?;
+    let check = norm(&mut a, m)?;
     let cv = cover(a.take("cover")?, own)?;
     let x = Common { cover: cv, grade, grade_stirrup, clearance };
     let (bars, notes) = match host {
         Element::Beam(_) => {
-            let g = m.run_geom(host).ok_or("reinforce: the beam has no type")?;
-            if g.round {
+            let b = beam_frame(m, host).ok_or("reinforce: the beam has no type")?;
+            if b.round {
                 return Err("reinforce: a round beam isn't reinforced yet; a rectangular one is".into());
             }
-            let along = unit(sub(g.b, g.a));
-            let across = unit([-along[1], along[0], 0.0]);
-            let up = crate::view3d::cross(along, across);
-            let level = m.level_of(host).map_or(0.0, |l| m.elevation(l));
-            let f = Frame { o: [g.a[0], g.a[1], g.a[2] - level], a: along, b: across, c: up };
-            let bars = beam(&f, g.length(), (g.width, g.depth), &x, a)?;
-            let notes = check.map(|n| n.beam((g.width, g.depth), &x.cover, &f, &bars)).unwrap_or_default();
+            let bars = beam(&b.frame, b.length, (b.width, b.depth), &x, a)?;
+            let notes = check.map(|n| n.beam((b.width, b.depth), &x.cover, &b.frame, &bars)).unwrap_or_default();
             (bars, notes)
         }
         Element::Column(col) | Element::StructuralColumn(col) => {
             let t = m.column_type(host).ok_or("reinforce: the column has no type")?;
             let (bottom, top) = m.column_span(host);
-            let u = heading(col.angle);
-            let f = Frame {
-                o: [col.at.0, col.at.1, bottom - m.elevation(col.level)],
-                a: [0.0, 0.0, 1.0],
-                b: [u.0, u.1, 0.0],
-                c: [-u.1, u.0, 0.0],
-            };
+            let f = column_frame(m, col, bottom);
             let bars = column(&f, top - bottom, (t.width, t.depth), t.round, &x, a)?;
             let notes = check.map(|n| n.column((t.width, t.depth), t.round, &x.cover, &f, &bars)).unwrap_or_default();
             (bars, notes)
@@ -513,13 +619,7 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
         Element::Footing(col) => {
             let t = m.column_type(host).ok_or("reinforce: the footing has no type")?;
             let (bottom, top) = m.column_span(host);
-            let u = heading(col.angle);
-            let f = Frame {
-                o: [col.at.0, col.at.1, bottom - m.elevation(col.level)],
-                a: [u.0, u.1, 0.0],
-                b: [-u.1, u.0, 0.0],
-                c: [0.0, 0.0, 1.0],
-            };
+            let f = footing_frame(m, col, bottom);
             let bars = footing(&f, top - bottom, (t.width, t.depth), t.round, &x, a)?;
             (bars, check.map(|n| n.footing(&x.cover)).unwrap_or_default())
         }
@@ -689,7 +789,7 @@ fn beam(f: &Frame, len: f64, (w, h): (f64, f64), x: &Common, mut a: Args) -> Res
 }
 
 /// How far `p` is from the frame's origin along `axis`.
-fn along(f: &Frame, axis: P3, p: P3) -> f64 {
+pub(crate) fn along(f: &Frame, axis: P3, p: P3) -> f64 {
     let v = sub(p, f.o);
     v[0] * axis[0] + v[1] * axis[1] + v[2] * axis[2]
 }

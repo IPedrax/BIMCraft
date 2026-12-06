@@ -59,6 +59,8 @@ pub enum Kind {
     DimensionType,
     /// A spot coordinate type: how a spot coordinate draws and reads.
     SpotCoordinateType,
+    /// A grid type, which says how a grid draws and letters its name.
+    GridType,
     /// A voltage the electrical settings define, with the band a device may read within.
     Voltage,
     /// A distribution system, which names the voltages it supplies.
@@ -110,6 +112,7 @@ impl Kind {
             Kind::ReinforcementPreset => "reinforcement preset".into(),
             Kind::DimensionType => "dimension type".into(),
             Kind::SpotCoordinateType => "spot coordinate type".into(),
+            Kind::GridType => "grid type".into(),
             Kind::Voltage => "voltage".into(),
             Kind::DistributionSystem => "distribution system".into(),
             Kind::WireType => "wire type".into(),
@@ -151,6 +154,7 @@ impl Kind {
             "reinforcement-preset" => Kind::ReinforcementPreset,
             "dimension-type" => Kind::DimensionType,
             "spot-coordinate-type" => Kind::SpotCoordinateType,
+            "grid-type" => Kind::GridType,
             "voltage" => Kind::Voltage,
             "distribution-system" => Kind::DistributionSystem,
             "wire-type" => Kind::WireType,
@@ -192,6 +196,7 @@ impl fmt::Display for Kind {
             Kind::ReinforcementPreset => f.write_str("reinforcement-preset"),
             Kind::DimensionType => f.write_str("dimension-type"),
             Kind::SpotCoordinateType => f.write_str("spot-coordinate-type"),
+            Kind::GridType => f.write_str("grid-type"),
             Kind::Voltage => f.write_str("voltage"),
             Kind::DistributionSystem => f.write_str("distribution-system"),
             Kind::WireType => f.write_str("wire-type"),
@@ -695,11 +700,14 @@ impl Model {
                 "railing" => self.types.railing.remove(name).is_some(),
                 "room" => self.types.room.remove(name).is_some(),
                 "stair" => self.types.stair.remove(name).is_some(),
+                "ramp" => self.types.ramp.remove(name).is_some(),
                 "curtainpanel" => self.types.curtain_panel.remove(name).is_some(),
                 "mullion" => self.types.mullion.remove(name).is_some(),
                 "cornermullion" => self.types.corner_mullion.remove(name).is_some(),
+                "framing" => self.types.framing.remove(name).is_some(),
                 "structuralcolumn" => self.types.structural_column.remove(name).is_some(),
                 "footing" => self.types.footing.remove(name).is_some(),
+                "toposolid" => self.types.toposolid.remove(name).is_some(),
                 run if RUN_CATEGORIES.contains(&run) => self.types.runs.get_mut(run).is_some_and(|t| t.remove(name).is_some()),
                 _ => false,
             },
@@ -708,10 +716,14 @@ impl Model {
                 name.split_once(": ").is_some_and(|(f, t)| self.families.get_mut(f).is_some_and(|fam| fam.types.remove(t).is_some()))
             }
             Kind::Material => self.materials.remove(name).is_some(),
-            Kind::Picture => self.images.remove(name).is_some(),
+            Kind::Picture => {
+                self.pdfs.remove(name);
+                self.images.remove(name).is_some()
+            }
             Kind::ViewFilter => self.view_filters.remove(name).is_some(),
             Kind::ViewTemplate => self.view_templates.remove(name).is_some(),
             Kind::TitleBlock => self.title_blocks.remove(name).is_some(),
+            Kind::GridType => self.grid_types.remove(name).is_some(),
             _ => false,
         }
     }
@@ -741,11 +753,14 @@ impl Model {
                 "railing" => mv(&mut self.types.railing, from, to),
                 "room" => mv(&mut self.types.room, from, to),
                 "stair" => mv(&mut self.types.stair, from, to),
+                "ramp" => mv(&mut self.types.ramp, from, to),
                 "curtainpanel" => mv(&mut self.types.curtain_panel, from, to),
                 "mullion" => mv(&mut self.types.mullion, from, to),
                 "cornermullion" => mv(&mut self.types.corner_mullion, from, to),
+                "framing" => mv(&mut self.types.framing, from, to),
                 "structuralcolumn" => mv(&mut self.types.structural_column, from, to),
                 "footing" => mv(&mut self.types.footing, from, to),
+                "toposolid" => mv(&mut self.types.toposolid, from, to),
                 run if RUN_CATEGORIES.contains(&run) => self.types.runs.get_mut(run).is_some_and(|t| mv(t, from, to)),
                 _ => false,
             },
@@ -753,6 +768,7 @@ impl Model {
                 (Some((f, old)), Some((g, new))) if f == g => self.families.get_mut(f).is_some_and(|fam| mv(&mut fam.types, old, new)),
                 _ => false,
             },
+            Kind::GridType => mv(&mut self.grid_types, from, to),
             _ => false,
         }
     }
@@ -838,9 +854,11 @@ impl Model {
         add(Kind::Type("railing".into()), &mut t.railing.keys());
         add(Kind::Type("room".into()), &mut t.room.keys());
         add(Kind::Type("stair".into()), &mut t.stair.keys());
+        add(Kind::Type("ramp".into()), &mut t.ramp.keys());
         add(Kind::Type("curtainpanel".into()), &mut t.curtain_panel.keys());
         add(Kind::Type("mullion".into()), &mut t.mullion.keys());
         add(Kind::Type("cornermullion".into()), &mut t.corner_mullion.keys());
+        add(Kind::Type("framing".into()), &mut t.framing.keys());
         add(Kind::Type("structuralcolumn".into()), &mut t.structural_column.keys());
         add(Kind::Type("footing".into()), &mut t.footing.keys());
         for (cat, types) in &t.runs {
@@ -877,6 +895,7 @@ impl Model {
         add(Kind::ReinforcementPreset, &mut self.reinforcement.keys());
         add(Kind::DimensionType, &mut self.dimension_types.keys());
         add(Kind::SpotCoordinateType, &mut self.spot_coordinate_types.keys());
+        add(Kind::GridType, &mut self.grid_types.keys());
         add(Kind::Voltage, &mut self.voltages.keys());
         add(Kind::DistributionSystem, &mut self.distribution_systems.keys());
         add(Kind::WireType, &mut self.wire_types.keys());
@@ -986,6 +1005,9 @@ impl Model {
         }
         for (n, x) in &t.floor {
             add("layer", "floor type", n, x.layers.iter().map(|l| (l.id, l.guid)).collect());
+        }
+        for (n, x) in &t.toposolid {
+            add("layer", "toposolid type", n, x.layers.iter().map(|l| (l.id, l.guid)).collect());
         }
         for (n, x) in &t.roof {
             add("layer", "roof type", n, x.layers.iter().map(|l| (l.id, l.guid)).collect());
@@ -1126,6 +1148,9 @@ impl Model {
             x.layers.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
         }
         for x in t.floor.values_mut() {
+            x.layers.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
+        }
+        for x in t.toposolid.values_mut() {
             x.layers.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
         }
         for x in t.roof.values_mut() {
@@ -1364,7 +1389,8 @@ impl Model {
             .flat_map(|x| x.layers.iter_mut())
             .chain(t.floor.values_mut().flat_map(|x| x.layers.iter_mut()))
             .chain(t.roof.values_mut().flat_map(|x| x.layers.iter_mut()))
-            .chain(t.ceiling.values_mut().flat_map(|x| x.layers.iter_mut()));
+            .chain(t.ceiling.values_mut().flat_map(|x| x.layers.iter_mut()))
+            .chain(t.toposolid.values_mut().flat_map(|x| x.layers.iter_mut()));
         for l in layers {
             (l.id, l.guid) = (0, Guid::default());
         }
@@ -1429,7 +1455,7 @@ impl Model {
 
 /// Each name `g` holds of a library entry, given to `f` with what it names, which may put another in its place: a view's
 /// template, filters, phase, phase filter, design options, its linework's line styles and the CAD drawings whose layers it hides.
-fn graphics_refs(g: &mut crate::graphics::Graphics, f: &mut dyn FnMut(&Kind, &mut String)) {
+pub(crate) fn graphics_refs(g: &mut crate::graphics::Graphics, f: &mut dyn FnMut(&Kind, &mut String)) {
     for o in g.categories.values_mut().chain(g.elements.values_mut()).chain(g.filters.iter_mut().map(|a| &mut a.over)) {
         for name in o.patterns_mut() {
             f(&Kind::FillPattern, name);
@@ -1531,14 +1557,29 @@ impl crate::model::Element {
                 if let Some(c) = &mut w.curtain {
                     c.names_mut(f);
                 }
+                if let Some(framing) = &mut w.framing {
+                    f(&Kind::Type("framing".into()), framing);
+                }
             }
-            Element::Floor(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Floor(x) => {
+                f(&Kind::Type(category), &mut x.type_name);
+                if let Some(framing) = &mut x.framing {
+                    f(&Kind::Type("framing".into()), framing);
+                }
+            }
             Element::Ceiling(x) => f(&Kind::Type(category), &mut x.type_name),
-            Element::Roof(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Roof(x) => {
+                f(&Kind::Type(category), &mut x.type_name);
+                if let Some(framing) = &mut x.framing {
+                    f(&Kind::Type("framing".into()), framing);
+                }
+            }
+            Element::Toposolid(x) => f(&Kind::Type(category), &mut x.type_name),
             Element::Railing(x) => f(&Kind::Type(category), &mut x.type_name),
             Element::Room(x) => f(&Kind::Type(category), &mut x.type_name),
             // A stair of no type names none.
             Element::Stair(x) if !x.type_name.is_empty() => f(&Kind::Type(category), &mut x.type_name),
+            Element::Ramp(x) if !x.type_name.is_empty() => f(&Kind::Type(category), &mut x.type_name),
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => f(&Kind::Type(category), &mut c.type_name),
             run_arm!(r) => f(&Kind::Type(category), &mut r.type_name),
             Element::Door(o) | Element::Window(o) => match &mut o.family {
@@ -1581,9 +1622,11 @@ impl crate::model::Element {
                 }
             }
             Element::CadImport(ci) => f(&Kind::Cad, &mut ci.cad),
+            Element::Image(im) => f(&Kind::Picture, &mut im.picture),
             Element::Text(n) => f(&Kind::TextType, &mut n.type_name),
             Element::Dimension(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Dimension3D(d) => f(&Kind::DimensionType, &mut d.type_name),
+            Element::Grid(g) => f(&Kind::GridType, &mut g.type_name),
             // Neither the built-in one nor none is an entry of the library.
             Element::Sheet(sh) if !sh.title_block.is_empty() && !sh.has_no_title_block() => f(&Kind::TitleBlock, &mut sh.title_block),
             Element::Spot(sp) => {
@@ -1642,12 +1685,16 @@ impl Model {
             .flat_map(|x| x.layers.iter_mut())
             .chain(t.floor.values_mut().flat_map(|x| x.layers.iter_mut()))
             .chain(t.roof.values_mut().flat_map(|x| x.layers.iter_mut()))
-            .chain(t.ceiling.values_mut().flat_map(|x| x.layers.iter_mut()));
+            .chain(t.ceiling.values_mut().flat_map(|x| x.layers.iter_mut()))
+            .chain(t.toposolid.values_mut().flat_map(|x| x.layers.iter_mut()));
         for l in layers.filter(|l| !l.material.is_empty()) {
             f(&Kind::Material, &mut l.material);
         }
         for r in t.runs.values_mut().flat_map(|x| x.values_mut()).filter(|r| !r.material.is_empty()) {
             f(&Kind::Material, &mut r.material);
+        }
+        for m in t.framing.values_mut().filter_map(|x| x.material.as_mut()) {
+            f(&Kind::Material, m);
         }
         // A room type's floor and ceiling are types of the project's.
         for r in t.room.values_mut() {
@@ -1668,9 +1715,12 @@ impl Model {
             }
         }
         for m in self.materials.values_mut() {
-            if let Some(tx) = m.texture.as_mut().filter(|tx| !tx.image.is_empty()) {
+            for tx in m.pictures_mut().filter(|tx| !tx.image.is_empty()) {
                 f(&Kind::Picture, &mut tx.image);
             }
+        }
+        for l in self.title_blocks.values_mut().flat_map(|t| t.logos.iter_mut()) {
+            f(&Kind::Picture, &mut l.image);
         }
         for vf in self.view_filters.values_mut() {
             rules_refs(&mut [], &mut vf.rules, f);
@@ -1697,11 +1747,14 @@ impl Model {
         for p in self.line_styles.values_mut().filter_map(|s| s.pattern.as_mut()) {
             f(&Kind::LinePattern, p);
         }
+        for p in self.grid_types.values_mut().filter_map(|t| t.line_pattern.as_mut()) {
+            f(&Kind::LinePattern, p);
+        }
         for m in self.detail_groups.values_mut().chain(self.model_groups.values_mut()).flat_map(|g| g.members.iter_mut()) {
             m.element.lib_refs_mut(f);
         }
         for x in self.materials.values_mut() {
-            for p in [&mut x.cut_pattern, &mut x.surface_pattern].into_iter().flatten() {
+            for p in x.fills_mut() {
                 f(&Kind::FillPattern, p);
             }
         }

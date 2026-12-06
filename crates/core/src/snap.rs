@@ -35,6 +35,7 @@ pub enum Kind {
     Endpoint,
     Midpoint,
     Intersection,
+    /// A centre: an arc's, a column's or a component's, and the middle of a door or a window.
     Centre,
     Perpendicular,
     /// A circle's or an ellipse's (or an arc's) point due east, north, west or south of its centre, along its axes.
@@ -376,12 +377,7 @@ impl<'a> Scene<'a> {
                 }
                 Element::Wall(w) => {
                     let a = Axis::of(w);
-                    // An arc may bulge past its ends: take the box round its circle.
-                    let reach = match (a.centre(), a.radius()) {
-                        (Some(c), Some(r)) => [c + P2(-r, -r), c + P2(r, r)],
-                        _ => [a.start, a.end],
-                    };
-                    if !near(&reach) || !m.cut_by(w, view) {
+                    if !near(&a.extent()) || !m.cut_by(w, view) {
                         continue;
                     }
                     s.points.extend([
@@ -398,6 +394,35 @@ impl<'a> Scene<'a> {
                 Element::Grid(g) if near(&[g.start, g.end]) => {
                     s.points.extend([(g.start, Kind::Endpoint, of), (g.end, Kind::Endpoint, of)]);
                     s.lines.push((g.start, g.end, of));
+                }
+                // A door or a window lends the plan the two jamb lines a dimension measures to it by, each across the
+                // wall, so their ends are points on the wall's two faces, and the middle of the opening is a point of its
+                // own. Only where the plan draws the opening: its wall spans the cut plane, and so does its hole.
+                Element::Door(o) | Element::Window(o) => {
+                    let Some(w) = m.wall(o.host) else { continue };
+                    let axis = Axis::of(w);
+                    // Its wall's own extent first: the hole's type and the wall's heights are dearer than a far door is.
+                    if !near(&axis.extent()) {
+                        continue;
+                    }
+                    // The one answer for "the cut plane passes through this opening", which a plan's ink asks too.
+                    let Some(h) = m.opening_hole(e, cut) else { continue };
+                    // The hole's own place, which costs nothing, before the wall's heights against the view's range.
+                    if !near(&[axis.at(h.s0, 0.0), axis.at(h.s1, 0.0)]) || !m.cut_by(w, view) {
+                        continue;
+                    }
+                    for (r, (a, b)) in m.reference_lines(id) {
+                        match r.face {
+                            Face::Start | Face::End => {
+                                s.points.extend([(a, Kind::Endpoint, of), (b, Kind::Endpoint, of)]);
+                                s.lines.push((a, b, of));
+                            }
+                            // The middle of the opening, which a tag's anchor may share: a centre ranks below an anchor
+                            // where the two lie as near, so a tag hovering its host keeps its own point.
+                            Face::Centre => s.points.push(((a + b) * 0.5, Kind::Centre, of)),
+                            _ => {}
+                        }
+                    }
                 }
                 Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) if c.level == level => {
                     // Only the columns near the cursor are worked out: the box its type can fill, turned any way. One whose type is
@@ -475,6 +500,9 @@ impl<'a> Scene<'a> {
                 Element::Railing(r) if r.level == level => s.points.extend(ring(&r.path)),
                 Element::PropertyLine(pl) if pl.level == level => s.polyline(&pl.points, true, of),
                 Element::CadImport(ci) if ci.level == level => cad_scene(&mut s, m, ci, p, window, look, id),
+                Element::Image(im) if im.snaps && im.level == level && im.view.is_none_or(|v| v == m.guid(view)) => {
+                    pdf_scene(&mut s, m, im, p, window, id)
+                }
                 _ => {}
             }
         }
@@ -565,6 +593,83 @@ fn cad_scene(s: &mut Scene, m: &Model, ci: &crate::model::CadImport, p: P2, wind
                 }
                 s.segment(place(a), place(b), of);
             }
+        }
+    }
+}
+
+/// A PDF's edge shorter than this, points, is taken for a step of a curve followed: its line is snapped to, not its ends.
+const CURVE_STEP: f32 = 2.0;
+/// The most edges one placed PDF gives one snap.
+const MAX_PDF_EDGES: usize = 4_000;
+
+/// What of a placed PDF that snaps (`PlacedImage::snaps`) lies within `window` mm of `p`: its lines' and its shapes' straight
+/// edges, their ends and middles, as a CAD import's, so a wall can be traced over a drawing; a step of a curve its line alone,
+/// and a letter nothing. They are the image's, `id`.
+fn pdf_scene(s: &mut Scene, m: &Model, im: &crate::model::PlacedImage, p: P2, window: f64, id: Id) {
+    use crate::pdf_in::Item;
+    let of = Some(id);
+    let (Some(doc), Some(h)) = (m.pdfs.get(&im.picture), im.height(m)) else { return };
+    let page = doc.drawing();
+    let [pw, ph] = page.size;
+    if !(pw > 0.0 && ph > 0.0 && im.width > 0.0 && h > 0.0) {
+        return;
+    }
+    let (left, top, w) = (im.at.0 - im.width / 2.0, im.at.1 + h / 2.0, im.width);
+    let place = |q: [f32; 2]| {
+        let (mut u, mut v) = (f64::from(q[0]) / pw, f64::from(q[1]) / ph);
+        if im.flip_x {
+            u = 1.0 - u;
+        }
+        if im.flip_y {
+            v = 1.0 - v;
+        }
+        P2(left + u * w, top - v * h)
+    };
+    // The window on the page, points: its corners taken back through the image, flipped or not.
+    let unplace = |q: P2| {
+        let (mut u, mut v) = ((q.0 - left) / w, (top - q.1) / h);
+        if im.flip_x {
+            u = 1.0 - u;
+        }
+        if im.flip_y {
+            v = 1.0 - v;
+        }
+        [(u * pw) as f32, (v * ph) as f32]
+    };
+    let (a, b) = (unplace(P2(p.0 - window, p.1 - window)), unplace(P2(p.0 + window, p.1 + window)));
+    let (lo, hi) = ([a[0].min(b[0]), a[1].min(b[1])], [a[0].max(b[0]), a[1].max(b[1])]);
+    let near = |b: [f32; 4]| b[0] <= hi[0] && b[2] >= lo[0] && b[1] <= hi[1] && b[3] >= lo[1];
+    let mut edges = 0;
+    let mut take = |s: &mut Scene, pts: &[[f32; 2]], closed: bool| {
+        let close = closed.then(|| pts.last().copied().zip(pts.first().copied())).flatten();
+        for (a, b) in pts.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))).chain(close) {
+            if edges >= MAX_PDF_EDGES {
+                return;
+            }
+            if !near([a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])]) {
+                continue;
+            }
+            edges += 1;
+            if (a[0] - b[0]).hypot(a[1] - b[1]) >= CURVE_STEP {
+                s.segment(place(a), place(b), of);
+            } else {
+                s.lines.push((place(a), place(b), of));
+            }
+        }
+    };
+    for item in page.items.iter().filter(|i| near(i.bounds())) {
+        match item {
+            Item::Stroke { lines, .. } => {
+                for (pts, closed) in lines {
+                    take(s, pts, *closed);
+                }
+            }
+            Item::Fill { rings, letter: false, .. } => {
+                for r in rings {
+                    take(s, r, true);
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -730,6 +835,9 @@ fn rank(k: Kind) -> u8 {
         Kind::Intersection => 1,
         Kind::Midpoint => 2,
         Kind::Anchor => 3,
+        // A centre — a column's, an arc's, the middle of a door or a window — lets an annotation's own anchor keep the
+        // place they share: a tag on a door snaps to the tag's anchor, not to the opening's middle.
+        Kind::Centre => 4,
         _ => 4,
     }
 }
@@ -739,13 +847,28 @@ fn rank(k: Kind) -> u8 {
 /// point at an angle, a wall's centre line, else the nearest 10 mm. `square` keeps the step from
 /// the last of `from` horizontal or vertical.
 pub fn snap(m: &Model, level: Id, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps) -> Found {
+    snap_with(m, level, p, reach, from, square, o, &[])
+}
+
+/// [`snap`], with `under` too: the lines of the view's underlay ([`crate::underlay`]), whose ends, middles and crossings (with
+/// each other and with what the plan has) a point snaps to as to the plan's own, owned by nothing.
+#[allow(clippy::too_many_arguments)]
+pub fn snap_with(m: &Model, level: Id, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps, under: &[(P2, P2)]) -> Found {
     let look = Look::of(m, level);
     let window = reach.point.max(reach.line) + MAX_HALF_THICKNESS;
     let mut scene = Scene::of(m, level, p, window, &look, None, o.stair_corners);
     // The faces of the walls near: a stair or a wall drawn along a room's side starts at its face, not at the wall's middle.
     outlines(m, level, p, window, &look, None, false, &mut scene);
+    let near = reach.point.max(reach.line);
+    for (a, b) in under.iter().filter(|(a, b)| geom::dist_to_segment(p, *a, *b) <= near).take(MAX_UNDER) {
+        scene.segment(*a, *b, None);
+    }
     solve(scene, p, reach, from, square, o, false)
 }
+
+/// The most of an underlay's lines near the cursor that are snapped to: the first, which a dense hatch would otherwise
+/// make thousands of.
+const MAX_UNDER: usize = 256;
 
 /// Where a point picked at `p` lands among what is given, not a model's plan: `traces`, lines with no ends of their own (a
 /// reference plane's trace across a sketch's plane), crossed with each other and with the rest and taken nearest; `segments`,
@@ -859,17 +982,23 @@ fn outlines(m: &Model, view: Id, p: P2, window: f64, look: &Look, editing: Optio
     }
 }
 
+/// A step kept horizontal or vertical from `from`, along the larger cursor displacement.
+/// Returns the constrained point and whether the step runs along x. Shared by plan
+/// snapping and family work-plane drawing and movement.
+pub fn orthogonal_step(from: P2, to: P2) -> (P2, bool) {
+    let along_x = (to.0 - from.0).abs() > (to.1 - from.1).abs();
+    (if along_x { P2(to.0, from.1) } else { P2(from.0, to.1) }, along_x)
+}
+
 fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps, nearest_lines: bool) -> Found {
     let last = from.last().copied();
     let mut p = p;
     // The coordinate a square step pinned to the last point's: y if it runs along x.
     let mut pinned = None;
     if square && let Some(f) = last {
-        if (p.0 - f.0).abs() > (p.1 - f.1).abs() {
-            (p.1, pinned) = (f.1, Some((true, f.1)));
-        } else {
-            (p.0, pinned) = (f.0, Some((false, f.0)));
-        }
+        let (at, along_x) = orthogonal_step(f, p);
+        p = at;
+        pinned = Some((along_x, if along_x { f.1 } else { f.0 }));
     }
     // A wall face `Tab` chose holds the pick while the pointer stays on that wall, even at its ends where an end would
     // otherwise win: a Tab that moved nothing you can see would be a Tab you cannot follow.
@@ -1369,6 +1498,84 @@ mod tests {
         // Not there once it's off.
         let f = at(&m, P2(2130.0, 680.0), &[P2(1000.0, 4000.0)], &Snaps { perpendicular: false, ..Snaps::default() });
         assert_ne!(f.kind, Kind::Perpendicular);
+    }
+
+    /// A door or a window lends the plan the two jambs the model measures to it by, across its wall, and the middle of
+    /// the opening: their ends are points of the plan, and the opening itself is never `Free`.
+    #[test]
+    fn a_door_lends_its_jambs_and_its_centre_to_a_plan() {
+        let m = model(
+            r#"wall {"points": [[0, 1000], [6000, 1000]]}
+               door {"wall": 100002, "offset": 2000}"#,
+        );
+        let (door, o) = m
+            .elements
+            .iter()
+            .find_map(|(&id, e)| match e {
+                Element::Door(o) => Some((id, o.clone())),
+                _ => None,
+            })
+            .expect("the door");
+        let w = m.wall(o.host).expect("its wall");
+        let (axis, (ext, int)) = (Axis::of(w), crate::walls::faces(&m, w));
+        let half = m.opening_type(&Element::Door(o.clone())).expect("its type").width / 2.0;
+        let sn = Snaps::default();
+        // The left jamb, at both of the wall's faces: an end of the opening, not the wall's own line.
+        for (across, face) in [(int, "interior"), (ext, "exterior")] {
+            let jamb = axis.at(o.offset - half, across);
+            let f = at(&m, jamb + P2(20.0, 10.0), &[], &sn);
+            // Where the jamb meets the wall's face the wall's outline (a snap line) also crosses it, at the same point: the
+            // door's end or the intersection of the two lines, whichever the ranking takes, is that point.
+            assert!(matches!(f.kind, Kind::Endpoint | Kind::Intersection), "the left jamb's {face} end: {f:?}");
+            if f.kind == Kind::Endpoint {
+                assert_eq!(f.source, Some(door), "the left jamb's {face} end: {f:?}");
+            }
+            assert!(f.at.dist(jamb) < 0.01, "{:?}", f.at);
+        }
+        // The middle of the opening, half way across the wall: a centre of its own, where a tag's anchor may stand too, so
+        // it ranks below an anchor and a tag hovering its host keeps its own point.
+        let middle = axis.at(o.offset, (ext + int) / 2.0);
+        let f = at(&m, middle + P2(10.0, 10.0), &[], &sn);
+        assert_eq!((f.kind, f.source), (Kind::Centre, Some(door)), "{f:?}");
+        assert!(f.at.dist(middle) < 0.01, "{:?}", f.at);
+        // Manage > Snaps turns them off: the jambs' ends go with Snap to Endpoints, the middle with Snap to Centres, and
+        // each alone keeps its own. (The jamb lines themselves stay for crossings, the perpendicular and the angle guides.)
+        let jamb = axis.at(o.offset - half, int);
+        let off = Snaps { endpoint: false, ..sn };
+        let f = at(&m, jamb + P2(20.0, 10.0), &[], &off);
+        assert!(!(f.kind == Kind::Endpoint && f.source == Some(door)), "Endpoints off, no jamb end: {f:?}");
+        let f = at(&m, middle + P2(10.0, 10.0), &[], &Snaps { centre: false, ..sn });
+        assert!(!(f.kind == Kind::Centre && f.source == Some(door)), "Centres off, no middle: {f:?}");
+        assert_eq!(at(&m, jamb + P2(20.0, 10.0), &[], &Snaps::only(Kind::Endpoint)).kind, Kind::Endpoint);
+        assert_eq!(at(&m, middle + P2(10.0, 10.0), &[], &Snaps::only(Kind::Centre)).kind, Kind::Centre);
+        // A door in a wall this plan doesn't cut is not in it at all.
+        let m = model(
+            r#"wall {"points": [[0, 1000], [6000, 1000]]}
+               wall {"points": [[0, 9000], [6000, 9000]], "level": "Level 2"}
+               door {"wall": 100003, "offset": 2000}"#,
+        );
+        assert!(m.levels().len() > 1, "the script made a second level");
+        let f = at(&m, P2(2000.0, 9000.0), &[], &sn);
+        assert_eq!((f.kind, f.source), (Kind::Free, None), "a Level 2 door lends nothing on Level 1: {f:?}");
+        // A window whose sill stands over the cut plane is drawn in projection, if at all: no jambs to snap to either.
+        let m = model(
+            r#"wall {"points": [[0, 1000], [6000, 1000]]}
+               window {"wall": 100002, "offset": 3000, "sill": 2000}"#,
+        );
+        let (window, o) = m
+            .elements
+            .iter()
+            .find_map(|(&id, e)| match e {
+                Element::Window(o) => Some((id, o.clone())),
+                _ => None,
+            })
+            .expect("the window");
+        let w = m.wall(o.host).expect("its wall");
+        let (axis, (ext, _)) = (Axis::of(w), crate::walls::faces(&m, w));
+        let half = m.opening_type(&Element::Window(o.clone())).expect("its type").width / 2.0;
+        let jamb = axis.at(o.offset - half, ext);
+        let f = at(&m, jamb + P2(20.0, 10.0), &[], &sn);
+        assert_ne!(f.source, Some(window), "a window over the cut plane lends no jamb: {f:?}");
     }
 
     #[test]

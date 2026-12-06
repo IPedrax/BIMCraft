@@ -44,7 +44,7 @@ enum Thumb {
 #[derive(Default)]
 pub struct Home {
     pub shown: bool,
-    /// Whether it was brought up over a project, which Back (and Ctrl+D, as in Revit) goes back to.
+    /// Whether it was brought up over a project, which Back (and Ctrl+D) goes back to.
     pub over: bool,
     thumbs: HashMap<PathBuf, Thumb>,
     drawn: Option<Receiver<(PathBuf, Option<ColorImage>)>>,
@@ -263,7 +263,7 @@ impl BimApp {
         });
         let Some(click) = click else { return };
         match click {
-            Click::New => self.guard(Pending::New, &ctx),
+            Click::New => self.new_project(),
             Click::Open => self.guard(Pending::Open, &ctx),
             Click::NewFamily(c) => {
                 self.new_family(c);

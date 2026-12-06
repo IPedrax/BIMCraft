@@ -43,6 +43,34 @@ takes at most `MAX_ROUND` points round it and `MAX_INSIDE` inside. Why an item b
 `Reader::give_up`'s, kept by item (`Reader::unread`): a product left out as having no body says it after `it has no body
 BIMCraft can read: `, and one that came in without part of its body has its own note, `part of its body was left out, …`.
 
+A roof's body is read by `Reader::body_out`: each item whose faces close a body (their vector areas sum to nothing) and
+whose signed volume is negative is wound inside out, so its faces are turned the other way before its top and underside are
+told apart. A mesh that does not close is read as the file winds it.
+
+An `IfcOpeningElement` through a slab, a covering or a roof comes in as a shaft over its body's height, which cuts every floor,
+ceiling and roof it passes through. When its host is a roof (an `IfcRoof`, a roof slab, or a part of an `IfcRoof`), the shaft
+reaches no higher or lower than that roof and its parts, because an exporter's opening often runs on past the roof it voids,
+and the shaft would take a hole out of the roof above it (a dormer's).
+
+## Shared shapes
+
+A body an `IfcMappedItem` maps (as Tekla writes every bolt and Revit a type's geometry) is read once in its
+`IfcRepresentationMap`'s frame (`map_frame`), so copies of one shape, moved, turned or lying down, are one type of one family.
+Copies are told apart to a tenth of a millimetre and a thousandth of a degree (`identity`), as Tekla writes copies a few
+hundredths apart; the type keeps the first copy's values exactly. A copy that doesn't stand upright keeps its 3D orientation as
+the component's `tilt` ([families](families.md)); an upright one gets its turn as `angle`.
+
+Inside a mapped body, a straight extrusion of a circle or a profile of lines and arcs comes in as the form it is
+(`exact_form`): its profile on a plane, from and to, meshed only where it is drawn, as a family drawn by hand is. An arc
+(`IfcTrimmedCurve`) stays an arc, a line with a turn; an arc too small for the family's chords comes in as chords of its own,
+and a side under a millimetre joins its neighbours. Forms square to one direction share one reference plane through the
+family's origin, how far along it each stands kept in its from and to, so a family doesn't gather a plane for each copy. Any
+other item (a B-rep, a face set) stays a mesh. A family that is full goes on in `Name (2)` ([families](families.md)).
+
+On a steel model of 39,739 bolts (#264) this brings every bolt in, against 1,366 before. The 3D view has about 28 times
+the triangles to draw (45 M), building its scene in about 25 s and rotating at about 12 frames a second, as #423 measured
+it; holding each copy as a placement in the scene is left for later. Export still writes each component as a mesh of its own, no `IfcMappedItem`.
+
 ## Colours
 
 A material takes the colour a file shades it in: a surface style of its name, else its `IfcMaterialDefinitionRepresentation`'s
@@ -75,6 +103,11 @@ class where it hasn't ([families](families.md)); a class is never forced into an
   roof's or a stair's parts. A mullion, a plate, a post, a stud, a stringer, a user's own type (its object type says what it
   is), one that stands or slopes past a beam's limit: generic, as before. A member that comes in as a beam goes back out as an
   `IfcBeam`.
+- **A beam that is a slab's or a wall's part stays out.** An `IfcBeam` aggregated to an `IfcSlab` or an `IfcWall` is that
+  element's framing (a framed floor's joists, rims, trimmers and headers, as BIMCraft writes them, `IfcBeam` `JOIST`): the
+  floor comes back unframed and its beams are left out, as a framed wall's `IfcMember`s are. A framed roof's rafters, ridge
+  and eave boards, headers and blocking (`IfcMember`s aggregated to its `IfcRoof`, as BIMCraft writes them) are its framing
+  too: the roof comes back unframed, its shape from its own body, the members neither added to it nor brought in.
 - **`IfcAirTerminal` stays generic.** BIMCraft's `Category::AirTerminal` is a lightning air terminal (a captor), written as a
   proxy of object type `LightningTerminal`; IFC's is a supply or extract grille or diffuser. Reading one as the other would put
   diffusers in the SPDA tab's category, so it stays a generic component of its class, as Revit's Air Terminals do
@@ -95,10 +128,12 @@ wall follows. Reopening keeps those choices and the drawn endpoints, without ext
 location with no attachment property means unattached, so geometric roof inference does not add a link.
 
 Walls without a recognized location still come in from the body's centre line and retain the existing join and roof
-inference. A missing axis, or a layer usage that reverses it, also keeps the generic centre-line reconstruction. Attachment
-targets must have come in as roofs or floors; missing or other-kind targets are ignored. The axis is read through the file's
-placements and length units, so the metadata does not introduce a second coordinate system. Other native wall constraints
-(such as height and top offsets) continue to be inferred from geometry; this set does not preserve all native parameters.
+inference. A wall with no axis runs along its own x or its own y, whichever its body is longer along (x where they
+tie), and is as thick as the body is across that. A missing axis, or a layer usage that reverses it, also keeps the
+generic centre-line reconstruction. Attachment targets must have come in as roofs or floors; missing or other-kind targets
+are ignored. The axis is read through the file's placements and length units, so the metadata does not introduce a second
+coordinate system. Other native wall constraints (such as height and top offsets) continue to be inferred from geometry;
+this set does not preserve all native parameters.
 The native project schema and file format are unchanged.
 
 ## Georeference

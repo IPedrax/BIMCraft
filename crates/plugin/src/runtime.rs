@@ -1,4 +1,4 @@
-//! The sandbox: the wasmi interpreter, the host functions of ABI 1, and the limits a plugin call runs under.
+//! The sandbox: the wasmi interpreter, the host functions of ABIs 1 and 2, and the limits a plugin call runs under.
 //!
 //! A plugin call gets a fresh instance, its own memory, fuel for about a second of work, a command budget and
 //! a reply cap. It sees no files, no clock, no randomness and no network: those are not imported, so they are
@@ -48,7 +48,8 @@ const MAX_STEP: usize = 160;
 
 /// The exports a plugin module must have.
 const EXPORTS: [&str; 3] = ["memory", "bimcraft_alloc", "bimcraft_run"];
-/// The host functions ABI 1 provides.
+/// The host functions the ABIs provide: `execute`, `log` and `info`, and the `update_check`/`update_apply` pair a
+/// plugin that declares the `update` permission may call. ABI 2 adds panels in the answer, not an import.
 const HOST: [&str; 5] = ["execute", "log", "info", "update_check", "update_apply"];
 
 /// The commands that touch the disk are marked on the [`bimcraft_core::engine::Command`] itself, next to their
@@ -472,6 +473,8 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
             "abi": ABI,
             "units": "mm",
             "project": state.session.as_ref().map(|s| s.model.name.clone()).unwrap_or_default(),
+            // What this host can do with a report: a plugin may answer `{"text": …, "format": "markdown"}`.
+            "markdown_reports": true,
         })
     };
     let text = serde_json::to_string(&info).map_err(|e| Error::new(format!("the host info isn't JSON: {e}")))?;

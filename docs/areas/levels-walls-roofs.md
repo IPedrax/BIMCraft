@@ -26,9 +26,64 @@ paper, where the layer is `PATTERN_ROOM` px wide), its surface pattern a model p
 their faces meet in mitred caps at any angle, and a wall ending on another stops at its face (`walls::cap`); plans, 3D,
 sections and IFC all draw that outline (`walls::outline`, `walls::prisms`). A wall's `join` (on unless turned off, written in
 a file only when it is off) says it joins at its ends, Revit's Allow Join: a wall refusing to join neither mitres against a
-neighbour nor stretches with one whose end is dragged (`walls::arms` leaves it out of both; `relocate` passes it by), and a
+neighbour nor stretches with one whose end is dragged (`walls::arms` leaves it out of both; `relocate` passes it by), though
+the centre lines that close rooms, separators and floor outlines still meet a plain neighbour's, and a
 footing under such a wall stops at its face as if it were a wall too. The desktop's right-click menu offers Disallow Join and
 Allow Join for the walls and runs selected (`context::Action`, a `modify {join}` command).
+
+Where a wall joins one that stops lower (or starts higher), its end changes there (`walls::cap_heights`): up to the lower wall's
+top the two mitre, and above it the taller wall's end is square, as far out as the corner reached (`walls::cap_at`), so it closes
+the corner over the lower wall instead of showing its mitre's 45° face. `walls::prisms` parts a wall's end prisms at those
+heights, a plan cuts its outline at its cut plane's height (`walls::outline_at`, `layer_geometry_at`), and IFC writes such a wall as
+shells of its prisms.
+
+A wall's `slant` (Revit's Cross-Section Slanted, Angle From Vertical; Properties' Angle From Vertical (°)) leans its faces that many
+degrees from upright about its location line at its base, toward its exterior positive, up to `walls::MAX_SLANT` (60°) either way.
+At each height its faces are moved across as it leans and widened by the slope (`walls::faces_at`), and everything that finds a
+wall's ends takes the height (`arms`, `end_geometry`, `cap_with`), so slanted walls mitre with each other and with upright ones at
+every height. Its solid is `walls/slant.rs`: pieces lofted between its outlines at their bottoms and tops, cut along it as an
+upright wall's prisms are (an arc's chords, its openings' jambs) and up it at its openings and its joins' heights; each corner's
+bottom and top follow what its base and top are attached to at the point it has leant to, so a curved slanted wall attached top
+and bottom is a cone between a floor and a roof. The 3D view and sections draw those meshes (a section in poché, its layers not drawn yet); in 3D a curved one's faces are one
+smooth surface across its pieces (`view3d::shared_faces`), shaded across them with no edge where one piece meets the next, as an
+upright curved wall's are. A plan cuts the wall where it
+has leant to at its cut plane and sees its foot below in projection (and the top of one that stops under the plane), but where the
+cut covers it, and IFC writes them as face sets. A join a slanted wall takes part in is worked out one way at every height, so it
+keeps its shape as it rises: its corner is where the walls' centre lines cross there, the same point for every wall at the node, a
+face's crossing allowed twice the thickest wall's thickness from it; a corner that moves off the node farther than three times as far as the walls lean at their
+tops and their thickness (walls nearly in line, leaning unlike, would meet in a spike metres long) is no corner, and each ends square
+at its own end there, at every height alike. A wall ending on a slanted one is found ending on it at
+their feet, and stops at its face, as far as that wall reaches, at every height. An upright wall joined at an end to a slanted one is
+lofted too (`slant::lofted`), so its end follows the slanted wall's face up the wall as Revit's does, an edited profile's included
+(each stretch between its edges' planes), and every lofted piece is held between its wall's own bottom and top corner by corner.
+`wall_shape_tests` sweeps corners from 30° to 165° and T-junctions at many leans.
+
+Doors and windows in a slanted wall cut it with upright jambs and a level sill and head, through its lean, whichever way they stand:
+an opening whose family cuts with voids of its own leaves its rectangle to them, as in an upright wall, and the voids always lean
+with the wall (`Model::host_lean`), so they cut the same hole either way (`slant::pieces`, `pieces_rect` where cutting fails); a plan
+cuts the gap where the wall has leant to; IFC deepens the opening's void by the lean and leans a family's voids with the wall. How the
+door or window itself stands is Revit's Orientation, an instance check box (`slanted`, Slanted with Wall in Properties): by default
+Vertical, upright where the wall has leant to halfway up it, so its leaf or glass and a family's forms stand plumb across the leaning
+wall; slanted, it stands where the wall has leant to at its sill and leans on with it (`Model::opening_frame`, `opening_lean`), staying
+in the wall all the way up. In an upright wall the two are the same.
+
+A straight, upright, unattached wall can have its shape in elevation edited (Revit's Edit Profile): `profile` holds loops of
+`[along, up]` mm from its start and its base, the first its outline and the others holes, which `modify {id, profile}` sets and
+`profile: []` resets. `Model::check` keeps the outline running from its start to its end and standing on its base, so it still joins
+at its ends and its doors' sills are measured as before, and not crossing itself. `walls/profile.rs` cuts the wall at each corner of
+the profile; between two cuts each stretch it covers is a prism from one edge's plane to another's, less its openings
+(`profile::stack`), so 3D, sections and IFC take it as they take any wall, and a plan cuts it only where the profile reaches the cut
+plane (`walls::plan_cut`). Its top for its openings and its height are the profile's (`walls::top_at`, `heights`). On the desktop it is Revit's
+Edit Profile: Modify | Walls has a Mode panel (Edit Profile, and Reset Profile once the wall has one) for one such wall selected; beside it
+the Modify Wall panel yields (`ribbon::yielding`), so a narrow ribbon lists Attach and Detach before it takes the Modify panel's tools. In a view that looks at the wall (a section or an elevation
+whose line runs along it, or the 3D view) Edit Profile is sketch mode on the wall's face (`sketch::Of::Profile`): its outline and holes
+are sketch lines in the wall's `[along, up]` frame on an upright `sketch3d::Surface::Profile`, which a section's camera shows as the 3D view's
+does, so they can be deleted and the outline sketched again with the Draw panel, Modify's grips and Delete, as a floor's boundary is;
+points snap as a plan's do, with Manage > Snaps' switches (`snap::among`): to the lines' ends, middles and crossings, the nearest
+point of a line, the wall's base, its ends and the levels across it (`profile::traces`), else to 10 mm; Shift keeps a step square.
+A floor's sketch on the 3D view's work plane snaps to its level's plan the same way. Finish Edit Mode solves the lines into one outline with holes and sets the profile (the
+wall's own rectangle sets none), one undo step. A plan can't show the shape: there Go To View lists the sections and elevations along
+the wall and the 3D view, and Open View opens the one picked in sketch mode (`crates/ui-egui/src/profile.rs`).
 
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,
@@ -138,6 +193,30 @@ With no requested level, or with the host's own level requested, placement keeps
 raised wall base offsets. A supplied level is validated even with an explicit `wall`. Existing host-fit checks and rollback
 still refuse a sill below the host base or at/above its top. This is a placement conversion, with no native format change;
 moving a level later does not rehost an existing opening.
+
+Select one native roof by extrusion and use **Edit Profile**. The desktop opens 3D facing the roof's upright reference
+plane: local X is distance along `extrusion.line`, local Y is height above its reference level plus offset. The profile
+describes the roof's underside; thickness and layers still come from its type. Extrusion Start and End remain independent
+instance properties, sweeping perpendicular to that plane. The footprint's Slope field is hidden on extrusion instances:
+their pitch comes from the profile's segment rise/run.
+
+The draft reuses sketch lines, selection, joined endpoint grips, Delete and local Undo. Line/Polyline draw straight
+segments; Split, Trim/Extend, Offset and Vertex use the existing sketch operations. A selected line also exposes its start
+and end Along/Height coordinates in project length units. The shared `snap::among` resolves draft geometry and angle
+constraints in those local coordinates, without treating world-plan geometry as profile geometry. Model-edge picking,
+curved profiles and general sketch Move/Copy/Mirror are not added. Existing 3D Align reports its limitation.
+
+`sketch::extrusion_profile` orders straight segments drawn in either direction into one open chain. It refuses gaps,
+branches, overlaps, closed/curved shapes and vertical segments. Finish sends only `extrusion.profile` to existing `modify`;
+`Model::check` remains the authority on bounds and extrusion validity, and a refusal leaves both model and history intact.
+Successful Finish is one model Undo step and reselects the roof; Cancel drops the draft and reselects it. No new file
+format, roof geometry engine, CLI command or MCP mutation path is introduced. Save/reopen, hosts, layers and exports
+continue to read the same roof data.
+
+Tests: `sketch::tests::extrusion_profile_*` covers ordering, invalid topology, shared modify, identity, attached-wall
+heights and reopen/history; `tests/sketch3d.rs` covers contextual activation, Finish/Cancel and real grip/numeric editing
+of a rotated/offset roof in both desktop profiles. `BIMCRAFT_EXTRUSION_DUMP` requests optional graphics captures.
+
 A roof by footprint is the straight skeleton of its outline and its `courtyards` (`skeleton::faces`: the outline
 counter-clockwise, the courtyards clockwise, the roof to the left of every edge): each edge moves in at speed 1, a gable's at
 0, and its slope rises from it, reaching the roof's base `overhang` in from its eaves; a courtyard's edges number on after
@@ -159,9 +238,41 @@ line cuts in two (an edge lying along an old one), the lines' own `slope` (0 set
 Over the walls (`floor_outline`, which `roof_footprint` grows by the overhang), a loop of them standing free inside the outer
 ones, joined to none of them and with no room in it, is a courtyard, open through the floor and the roof; one joined to them,
 or with a room in it, is rooms, and both run over it.
+`floor_outline_faces` (the `floor` command's `outline` and `outline_offset`, and Walls' Outline in the desktop's floor
+sketch) runs the outline along a face of each wall instead: `interior-...` is the side the floor is on and `exterior-...` the
+other, and `-finish` is the finish face while `-core` is the structural core's (`walls::core_faces`), which a wall type with
+no structural layer has not, and asks for a finish face instead. `-core` is what the desktop picks first, as Revit's Pick
+Walls does with Extend into wall (to core); `centre` (with an offset too) is the wall's centre line, and no offset along it
+is still `floor_outline`'s joined outline, so a project from before this change keeps its floor. A centre-line Outline Offset
+goes toward the floor inside the loop by default, on every wall whatever way it was drawn; Space turns it to the outside, and
+again inside. Walls' Outline on the desktop
+opens the Options Bar instead of putting lines in at once: it chooses the line the outline follows (Wall Centre Line,
+Interior Face or Exterior Face), the wall component that face is (Finish or Core), an Outline Offset from it and DRAW, which
+puts the outline in the sketch as another one: DRAW adds a contour, it does not replace the ones already there, and one whose
+lines are exactly those of a contour already in the sketch is refused with a message instead of drawn twice. If a core face is
+asked for and a wall has no structural layer, the outline follows that wall's finish face and the status says so; the
+`floor {outline: "*core"}` command still refuses such a wall by name. A corner of
+the contour follows the lines of its two walls on to where they cross (a square corner, never a 45° cut) whatever the
+offset. Individual Pick Walls lines of the same Offset are joined the same way at the corners they share, including the
+closing corner of a loop. Walls' Outline takes the Modify arrow: a wall
+clicked is picked or unpicked, and a box drawn round walls picks them as a box does in Modify (left to right what it
+encloses, right to left what it crosses). DRAW follows just the picked walls; with none picked it follows every wall of the
+level. The panel stays open after DRAW, so the line or the walls can be changed and drawn again; Esc clears the walls
+picked, the Modify arrow keeps the mode on, and another tool, Finish or Cancel leaves it (choosing a Draw tool puts that
+tool on instead). `sketch {"wall": ..., "face": ..., "offset": ...}` gives one wall's face line for MCP and scripts, using
+the same line, face names and finish fallback as the UI. Pick Walls and Walls' Outline take an Offset as well, and an
+`outline_offset`: a positive one moves the line away from the wall, through its thickness, and a negative one toward its
+inside. The line Pick Walls places in a
+sketch remembers its wall, face and offset only while that sketch is open: while Pick Walls is on, the line the click would
+place is previewed on the face under the pointer, and Space flips it to the other face of its wall. Selecting the line in
+Modify shows the wall, Extend
+into wall (to core) and Offset, and Flip (or a double click) puts it on the other side of the wall. A line changed by hand
+(a grip, a trim, a fillet, an offset or a split) stops following its wall. After Finish the floor is its outline's
+coordinates like any other: a wall moved later does not move the floor under it, unlike Revit's line kept tied to its wall.
 `Model::roof_faces` are its slopes, each the loops round it in plan (a slope can close round a courtyard whose far side is a
 gable) with the plane of its underside, trimmed where it `join`s another; `Model::roof_pieces` are those less their holes
-and its `openings`, convex where cut. A floor's top is at its level plus `offset`,
+and its `openings`, convex where cut. A floor sketch of nested loops makes a floor for each region `sketch::solve` finds: the
+outer one with its holes, and a region inside a hole (an island) as another floor. A floor's top is at its level plus `offset`,
 or with a slope arrow, there at the arrow's tail and rising `slope` degrees toward its head (`Model::floor_top`); it's its
 type's thickness across the slope, so plumb it's thicker. Its `openings` are holes inside it, apart, and `Model::floor_slabs`
 what's left, convex where cut. A floor's `shape` (IDEAS MOD-16, [design](../shape-editing.md)) folds its top into planes:
@@ -215,7 +326,24 @@ are, and `Model::ceiling_slabs` what's left. A shaft cuts each floor,
 ceiling and roof its span reaches into over its outline, all the way through (`Model::less_shafts`). A stair or a ramp
 is runs and landings laid out from its start (`stairs::stair`, `stairs::ramp`): a landing after `at` risers (a ramp's, `at`
 mm up), as deep as the runs are wide, the next run turning by its `turn`; a railing on one follows its walk line moved out to
-its side (`stairs::railing`), so it goes wherever its host goes. A stair's `start` is on its location line
+its side (`stairs::railing`), so it goes wherever its host goes. A ramp may instead be drawn along a line (`path`, `RampSeg`:
+each stretch a flight at its own `slope` or a flat `landing`, straight or an `arc`), climbing as high as its flights rise;
+two flights meeting at a corner are mitred, and where a flight meets a landing the flight ends square at the inside corner
+and the landing takes the corner (`ramps::along`). Or it is sketched (`sketch`): its two sides, and run lines (style
+`ramp run`, `model::RAMP_RUN`) across them: its start and its end (those across the sides' ends, the first drawn its start)
+and two round each landing, its flights sharing its height as they are long (`ramps::sketched`). `flipped` makes any ramp
+climb the other way. `ramps::pieces` is every ramp's flights and landings with their sides and heights, which the plan, the 3D
+view (a strip of planes between the sides) and a railing on a drawn or sketched ramp (`ramps::side`) follow; `ramps::with_slope`
+is a drawn flight given a new slope, as long as it must be to climb what it did, what comes after moving with its end. In
+the window the Ramp tool draws Straight, Arc or Circular (round a centre until it reaches its top), Flight or Landing, each
+flight at the Options Bar's slope when it was clicked; Sketch is the ramp's sketch mode (Boundary and Run lines); a selected
+ramp's flights are picked by Tab or a click, and Properties lists them with their slopes. A drawn ramp's `line` is the line
+its path runs along (its left edge, its middle or its right edge). A ramp's type (`types.ramp`, `RampType`; none for one solid
+to its level, as ramps were) is `solid` to its level, or a slab of its `layers` (`thickness` in all) under its slope, each layer
+as thick square to it, in its material's colour; in plan it shows as a stair type says (`plan` below, same and above, line
+styles, fill, the walk line's head and foot, the break mark across a flight the cut plane passes, `Piece::split`). The window
+types and shows a slope in percent, degrees or as a grade (1:x), the Options Bar's choice, and a selected ramp's Properties
+have all three, linked (`ramps::with_all_slopes`). A stair's `start` is on its location line
 (`line`: its left edge, its middle or its right edge, and `offset` from it; `Stair::foot` is the middle of its first riser), so
 the line stays when the width changes. A turn is straight on, back beside the run, or any angle from 5 to 135 degrees (the runs then share the turn's inside
 corner). A landing has a `length` of its own (0: as deep as the stair is wide), and a turn may
@@ -293,7 +421,9 @@ first and says what's wrong for whoever drew it (`sketch::friendly`: what to fix
 units, and the lines by id) with those lines in the error colour; solved, it runs the command. Draw has every shape of
 the Draw panel (`draw.rs`; lines, rectangles, polygons, circles, the arcs, Fillet Arc on two sketch lines, splines, ellipses,
 polylines, Pick Lines: see [views and graphics](views-and-graphics.md)) and Pick Walls (a line along each wall's location
-line, an arc along an arc wall); a sketch line is any curve, so a circle or an ellipse is a loop of its own. Modify picks
+line, an arc along an arc wall, or on the face the pointer is on and its core or finish, out by the Options Bar's
+Offset); a sketch line is any curve, so a circle or an ellipse is a loop of its own. Walls' Outline asks on the Options
+Bar where its outline runs and which walls it follows, and puts it in the sketch on DRAW. Modify picks
 sketch lines (a click, a window box from the left, a crossing box from the right), a picked line's handles (its corners, a
 spline's points, a circle's centre) are grips that take every one joined there with them, and Delete removes them; Ctrl+Z takes back a line; the plan's snaps take the
 sketch's own ends, middles, crossings and curves as well as visible view-specific detail (`snap::in_sketch`). Floor, Ceiling, Roof and Shaft each start a new one (Boundary

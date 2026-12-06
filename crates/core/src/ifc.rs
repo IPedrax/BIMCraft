@@ -23,6 +23,7 @@ use serde_json::Value;
 
 use crate::model::{Element, Function, Guid, Id, Layer, Model, Operation, ParameterKind, Railing, RoomArea, heading, mix};
 use crate::phasing;
+use crate::quantities;
 use crate::stairs;
 use crate::view3d::P3;
 use crate::walls::{self, Axis};
@@ -112,6 +113,9 @@ const CURTAIN_PART: u64 = 99;
 const CURTAIN_MATERIALS: u64 = 100;
 /// The project's classification tables' codes (`classify`).
 const CODES_CLASSIFIED: u64 = 101;
+/// A framed wall's, floor's or roof's members, and their material.
+const FRAMING_MEMBER: u64 = 102;
+const FRAMING_MATERIALS: u64 = 103;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
@@ -204,6 +208,25 @@ pub const PROJECT_INFO: &str = "BIMCraft_ProjectInformation";
 
 /// The property set an element's phase and design option go in; on the project, its phases and design option sets.
 pub const PHASING: &str = "BIMCraft_Phasing";
+
+/// The GlobalIds an IFC file gave its project, its site and its building, so a model read from one writes them back as they
+/// were; what a project of BIMCraft's own never has, and the export makes from the model's `uid`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpatialGuids {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<Guid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<Guid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub building: Option<Guid>,
+}
+
+impl SpatialGuids {
+    pub fn is_empty(&self) -> bool {
+        *self == SpatialGuids::default()
+    }
+}
 
 /// What a `Phase Created` says of itself when the element holds none: it was made in the first phase.
 pub const IMPLIED: &str = "Implied: no phase is set for it, so it was made in the first phase";
@@ -413,8 +436,17 @@ fn curtain_wall(w: &mut Step, m: &Model, id: Id, wl: &crate::model::Wall, storey
             }
         };
         let [along, up, across] = p.centre;
-        let turned = (p.turn != 0.0).then(|| P2(p.turn.cos(), p.turn.sin()));
-        let place = w.place(Some(at), (along, plane + across, up), turned);
+        let f = &l.surface;
+        let place = if f.leans() || f.faceted() {
+            // On a curved wall's chord, or tilted up a slanted wall's face: its axes in the wall's own frame.
+            let (o, ax) = (f.at(along, up, across), f.axes(along, p.turn));
+            let local = |v: [f64; 3]| [v[0] * u.0 + v[1] * u.1, -v[0] * u.1 + v[1] * u.0, v[2]];
+            let d = local([o[0] - wl.start.0, o[1] - wl.start.1, o[2] - m.own_base(wl)]);
+            w.place_tilted(at, (d[0], d[1], d[2]), local(ax[2]), local(ax[0]))
+        } else {
+            let turned = (p.turn != 0.0).then(|| P2(p.turn.cos(), p.turn.sin()));
+            w.place(Some(at), (along, plane + across, up), turned)
+        };
         let global = s(&part_global(w.uid, guid_of_wall, p.address));
         let name = s(&shape.type_name);
         let part = match shape.kind {
@@ -555,7 +587,7 @@ struct Step {
 /// The IFC schema a file is written in: IFC4 (ISO 16739-1:2018); IFC4.3 (ISO 16739-1:2024, `IFC4X3_ADD2`), which IFC4's
 /// entities are written in as they are, but for the attributes 4.3 added (a point list's tags, a virtual element's type); or
 /// IFC2x3 (ISO/PAS 16739:2005, TC1), for the programs that read nothing newer, which each entity is turned into as it is
-/// written (`v2x3`).
+/// written (`v2x3`). IFC4.3 also names a board's class anew (`Step::add`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Schema {
     #[default]
@@ -574,6 +606,15 @@ impl Schema {
             Schema::Ifc4 => "IFC4",
             Schema::Ifc4x3 => "IFC4X3_ADD2",
             Schema::Ifc2x3 => "IFC2X3",
+        }
+    }
+
+    /// What `Pset_ElectricalDeviceCommon` names a device's current and voltage: `RatedCurrent` and `RatedVoltage`, which IFC2x3
+    /// names `NominalCurrent` and `NominalVoltage`.
+    fn device_ratings(self) -> [&'static str; 2] {
+        match self {
+            Schema::Ifc2x3 => ["NominalCurrent", "NominalVoltage"],
+            Schema::Ifc4 | Schema::Ifc4x3 => ["RatedCurrent", "RatedVoltage"],
         }
     }
 
@@ -661,6 +702,10 @@ impl Step {
     /// a styled item's styles in the assignment they go in there.
     fn add(&mut self, entity: impl AsRef<str>) -> u64 {
         let entity = entity.as_ref();
+        // IFC4.3 deprecates IFC4's `IfcElectricDistributionBoard` and its type for `IfcDistributionBoard`, of the same attributes.
+        if let Some(rest) = entity.strip_prefix("IFCELECTRICDISTRIBUTIONBOARD").filter(|_| self.schema == Schema::Ifc4x3) {
+            return self.write(&format!("IFCDISTRIBUTIONBOARD{rest}"));
+        }
         if self.schema != Schema::Ifc2x3 {
             return self.write(entity);
         }
@@ -750,6 +795,11 @@ impl Step {
             Some(g) => s(&guid(self.uid, role, fold(*g))),
             None => s(&guid(self.uid, role, id)),
         }
+    }
+
+    /// The GlobalId of the project, the site or the building (`role`): the one the file it was read from gave it, else its own.
+    fn spatial(&self, role: u64, kept: Option<Guid>) -> String {
+        kept.map_or_else(|| self.guid(role, 0), |g| s(&compress(g.as_u128())))
     }
 
     /// Part `i` of element `id`, for its GlobalId.
@@ -1184,6 +1234,69 @@ impl Step {
         self.shell(&b, &t)
     }
 
+    /// Framing `f`'s members, wall, floor or roof `id`'s, each placed in the placement `at` of the framing's frame (its origin,
+    /// its `s` axis, at `base`), or a member's own frame in that: a box swept up, or a bevelled or sloped one's closed shell. A
+    /// wall's are each an `IfcMember`, a stud, a king, a jack or a cripple a STUD, a plate or a sill a PLATE, a header or
+    /// blocking a MEMBER; a floor's joists, rims, trimmers and headers each an `IfcBeam`, a JOIST, and its blocking an
+    /// `IfcMember`, a MEMBER; a roof's rafters and trimmers each an `IfcMember`, a RAFTER, and its ridge boards, rims, headers
+    /// and blocking `IfcMember`s, MEMBERs (IFC4 has no kind of member for them). Each
+    /// has its role for its name and object type and its key for its tag; its GlobalId comes from the host's GUID and its key,
+    /// so it stays while the member does. All in the framing's material.
+    fn members(&mut self, m: &Model, id: Id, f: &crate::framing::Framing, at: u64, base: f64) -> Vec<u64> {
+        use crate::framing::Role;
+        let host = self.own.get(&id).map_or(id, |g| fold(*g));
+        let floor = matches!(m.elements.get(id), Some(Element::Floor(_)));
+        let roof = matches!(m.elements.get(id), Some(Element::Roof(_)));
+        let mut out = Vec::new();
+        for member in &f.members {
+            let ([s0, s1], [a0, a1], [b0, b1], [t0, t1]) = (member.s, member.across, member.bottom, member.top);
+            let shape = if b0 == b1 && t0 == t1 {
+                let profile = self.rectangle(P2((s0 + s1) / 2.0, (a0 + a1) / 2.0), P2(s1 - s0, a1 - a0));
+                self.body(profile, b0 - base, t0 - b0, &[])
+            } else {
+                let plane = |z0: f64, z1: f64| {
+                    let k = (z1 - z0) / (s1 - s0).max(1e-9);
+                    walls::Plane { z: z0 - k * s0, g: P2(k, 0.0) }
+                };
+                let ring = [P2(s0, a0), P2(s1, a0), P2(s1, a1), P2(s0, a1)];
+                let brep = self.prism(&ring, &plane(b0, b1), &plane(t0, t1), base);
+                self.solid(&[brep], &[])
+            };
+            let (class, kind) = match member.role {
+                Role::Joist | Role::Rim | Role::Trimmer | Role::Header if floor => ("IFCBEAM", "JOIST"),
+                Role::Rafter | Role::Trimmer if roof => ("IFCMEMBER", "RAFTER"),
+                Role::Rafter => ("IFCMEMBER", "RAFTER"),
+                Role::Stud | Role::King | Role::Jack | Role::Cripple => ("IFCMEMBER", "STUD"),
+                Role::BottomPlate | Role::TopPlate | Role::Sill => ("IFCMEMBER", "PLATE"),
+                Role::Header | Role::Blocking | Role::Joist | Role::Rim | Role::Trimmer | Role::Ridge => ("IFCMEMBER", "MEMBER"),
+            };
+            // A wall's in its wall's placement, which is the framing's frame. A floor's or a roof's in its own placement,
+            // which is in plan: the member's own frame, or the framing's, placed there directly, since IFC2x3 lets a
+            // placement place one product and no more, so no placement of the framing's frame alone.
+            let place = match (member.frame, floor || roof) {
+                (Some([o, x]), true) => self.place(Some(at), (o.0, o.1, 0.0), Some(x)),
+                (None, true) => self.place(Some(at), (f.origin.0, f.origin.1, 0.0), Some(f.x_axis)),
+                (Some([o, x]), false) => {
+                    let (d, y) = (o - f.origin, f.x_axis.perp());
+                    self.place(Some(at), (d.dot(f.x_axis), d.dot(y), 0.0), Some(P2(x.dot(f.x_axis), x.dot(y))))
+                }
+                (None, false) => self.place(Some(at), (0.0, 0.0, 0.0), None),
+            };
+            let key = member.key.bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3));
+            let role = s(member.role.name());
+            out.push(self.add(format!(
+                "{class}({},$,{role},$,{role},#{place},#{shape},{},.{kind}.)",
+                self.guid(FRAMING_MEMBER, mix(host ^ key)),
+                s(&member.key)
+            )));
+        }
+        if !out.is_empty() && !f.material.is_empty() {
+            let material = self.material(m, &f.material);
+            self.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,({}),#{material})", self.guid(FRAMING_MATERIALS, id), refs(&out)));
+        }
+        out
+    }
+
     /// Landings: each a slab from `base` up to its top, placed in `at`; and the treads that are no run's (a curved
     /// flight's, winders, a spiral's, one level with a floor), each a flight of one tread, of the kind `treads` says.
     fn landings(&mut self, l: &stairs::Layout, at: u64, base: f64, id: Id, treads: &str) -> Vec<u64> {
@@ -1280,7 +1393,7 @@ impl Step {
 fn common_pset(e: &Element) -> Option<&'static str> {
     Some(match e {
         Element::Wall(_) => "Pset_WallCommon",
-        Element::Floor(_) => "Pset_SlabCommon",
+        Element::Floor(_) | Element::Toposolid(_) => "Pset_SlabCommon",
         Element::Roof(_) => "Pset_RoofCommon",
         Element::Ceiling(_) => "Pset_CoveringCommon",
         Element::Door(_) => "Pset_DoorCommon",
@@ -1317,13 +1430,15 @@ fn perimeter(ring: &[P2]) -> f64 {
 /// height), the area of its section (m²), its outer surface (m²) and its volume (m³). The outer surface is the sides only,
 /// perimeter by length, without the two ends, as IFC 4.3 defines it for these sets. IFC gives the gross surface (with the
 /// ends) only when the outer surface and the section can't be given apart, so it isn't written: a reader adds two sections.
-/// Nothing is subtracted from it, so it has no net values: nothing is taken off where a beam meets a column or a slab yet.
+/// The gross volume is the section by the length. `net` is what `quantities::take` makes of it, which has the member counted between the
+/// faces of its columns and the floor over its sides taken off a beam; it is written where there is one (a steel section has none).
 fn member_quantities(
     width: f64,
     depth: f64,
     round: bool,
     length: f64,
     profile: Option<&crate::model::Profile>,
+    net: Option<f64>,
 ) -> Vec<(&'static str, &'static str, f64)> {
     let (area, perimeter) = if let Some(p) = profile {
         (p.area(width, depth), p.perimeter(width, depth))
@@ -1332,42 +1447,33 @@ fn member_quantities(
     } else {
         (width * depth, 2.0 * (width + depth))
     };
-    vec![
+    let mut values = vec![
         ("Length", "LENGTH", length),
         ("CrossSectionArea", "AREA", area / 1e6),
         ("OuterSurfaceArea", "AREA", perimeter * length / 1e6),
         ("GrossVolume", "VOLUME", area * length / 1e9),
-    ]
+    ];
+    values.extend(net.map(|v| ("NetVolume", "VOLUME", v)));
+    values
 }
 
 /// What a wall measures, for its `Qto_WallBaseQuantities`: its length along its axis, its thickness and height, its side
-/// (length by height, m²) and that less the doors and windows in it (`holes`, as (width, height, sill), each cut to the
-/// wall's height), and both through its thickness (m³), its joins aside. An attached wall has no single height; its
-/// volumes follow its clipped prisms, its side areas those volumes over its thickness.
-fn wall_quantities(m: &Model, id: Id, wl: &crate::model::Wall, holes: &[(f64, f64, f64)]) -> Vec<(&'static str, &'static str, f64)> {
+/// (length by height, m²) and that less its doors, windows and the voids their families cut (`Model::quantities`), and
+/// both through its thickness (m³), its joins aside. An attached wall has no single height; its volumes follow its
+/// clipped prisms, its side areas those volumes over its thickness.
+fn wall_quantities(m: &Model, id: Id, wl: &crate::model::Wall) -> Vec<(&'static str, &'static str, f64)> {
     let (length, width) = (Axis::of(wl).length(), m.thickness(wl));
     let mut values = vec![("Length", "LENGTH", length), ("Width", "LENGTH", width)];
     if wl.attach_top.is_none() && wl.attach_base.is_none() {
-        let height = m.top_z(wl) - m.base_z(wl);
-        let gross = length * height;
-        let cut: f64 = holes.iter().map(|&(wd, h, sill)| wd.min(length) * h.min(height - sill).max(0.0)).sum();
-        let net = (gross - cut).max(0.0);
-        values.extend([
-            ("Height", "LENGTH", height),
-            ("GrossSideArea", "AREA", gross / 1e6),
-            ("NetSideArea", "AREA", net / 1e6),
-            ("GrossVolume", "VOLUME", gross * width / 1e9),
-            ("NetVolume", "VOLUME", net * width / 1e9),
-        ]);
-    } else {
-        let volume = |openings| walls::prisms(m, id, openings).iter().map(|p| prism_volume(&p.ring, &p.bottom, &p.top)).sum::<f64>();
-        let (gross, net) = (volume(false), volume(true));
-        // Of a type the project doesn't have, it is 0 thick: no side is known from its volume.
-        if width > 0.0 {
-            values.extend([("GrossSideArea", "AREA", gross / width / 1e6), ("NetSideArea", "AREA", net / width / 1e6)]);
-        }
-        values.extend([("GrossVolume", "VOLUME", gross / 1e9), ("NetVolume", "VOLUME", net / 1e9)]);
+        values.push(("Height", "LENGTH", m.top_z(wl) - m.base_z(wl)));
     }
+    let volume = |openings| walls::prisms(m, id, openings).iter().map(walls::prism_volume).sum::<f64>();
+    let (gross, net) = (volume(false), volume(true));
+    // Of a type the project doesn't have, it is 0 thick: no side is known from its volume.
+    if width > 0.0 {
+        values.extend([("GrossSideArea", "AREA", gross / width / 1e6), ("NetSideArea", "AREA", net / width / 1e6)]);
+    }
+    values.extend([("GrossVolume", "VOLUME", gross / 1e9), ("NetVolume", "VOLUME", net / 1e9)]);
     values
 }
 
@@ -1406,13 +1512,6 @@ fn grids(w: &mut Step, m: &Model, building: u64, building_at: u64, context: u64)
         w.add(format!("IFCGRID({},$,'Grid',$,$,#{at},#{shape},({}),({}),$,.IRREGULAR.)", w.guid(GRID, 0), refs(&u), refs(&v)))
     };
     w.add(format!("IFCRELCONTAINEDINSPATIALSTRUCTURE({},$,$,$,(#{ent}),#{building})", w.guid(GRID_CONTAINS, 0)));
-}
-
-/// A prism's volume, mm³: signed triangles of its plan ring times their mean height between the planes.
-fn prism_volume(ring: &[P2], bottom: &walls::Plane, top: &walls::Plane) -> f64 {
-    let Some(&o) = ring.first() else { return 0.0 };
-    let rise = |p| top.at(p) - bottom.at(p);
-    ring.windows(2).skip(1).map(|w| (w[0] - o).cross(w[1] - o) / 2.0 * (rise(o) + rise(w[0]) + rise(w[1])) / 3.0).sum::<f64>().abs()
 }
 
 /// Where an IFC file's coordinates have their origin: the internal origin (geometry as the model holds it), the Project Base
@@ -1575,7 +1674,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     let info = m.project_info();
     let said = |t: &str| if t.is_empty() { "$".to_string() } else { s(t) };
     let phase = said(info.map_or("", |(_, i)| i.status.as_str()));
-    let project = w.add(format!("IFCPROJECT({},$,{},$,$,$,{phase},(#{ctx}),#{units})", w.guid(PROJECT, 0), s(&m.name)));
+    let project =
+        w.add(format!("IFCPROJECT({},$,{},$,$,$,{phase},(#{ctx}),#{units})", w.spatial(PROJECT, m.spatial_guids.project), s(&m.name)));
     w.map_sets(project);
     let site_at = match from {
         Some(o) => w.place(None, (-o[0], -o[1], -o[2]), None),
@@ -1618,7 +1718,10 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         (Some(w), None) => (compound(w[1]), compound(w[0]), real(0.0)),
         (None, _) => ("$".into(), "$".into(), "$".into()),
     };
-    let site = w.add(format!("IFCSITE({},$,'Site',$,$,#{site_at},{footprint},$,.ELEMENT.,{lat},{lon},{elevation},$,$)", w.guid(SITE, 0)));
+    let site = w.add(format!(
+        "IFCSITE({},$,'Site',$,$,#{site_at},{footprint},$,.ELEMENT.,{lat},{lon},{elevation},$,$)",
+        w.spatial(SITE, m.spatial_guids.site)
+    ));
     if !plots.is_empty() {
         let total = plots.iter().map(|(_, pl)| geom::area(&pl.points).abs()).sum::<f64>() / 1e6;
         let area = w.add(format!("IFCPROPERTYSINGLEVALUE('TotalArea',$,IFCAREAMEASURE({}),$)", real(total)));
@@ -1650,8 +1753,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         }
         None => "$".to_string(),
     };
-    let building =
-        w.add(format!("IFCBUILDING({},$,{},$,$,#{building_at},$,$,.ELEMENT.,$,$,{address})", w.guid(BUILDING, 0), s(building_name)));
+    let building = w.add(format!(
+        "IFCBUILDING({},$,{},$,$,#{building_at},$,$,.ELEMENT.,$,$,{address})",
+        w.spatial(BUILDING, m.spatial_guids.building),
+        s(building_name)
+    ));
     if let Some((_, i)) = info {
         let props: Vec<u64> = crate::project_info::FIELDS
             .iter()
@@ -1696,19 +1802,14 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     let mut wholes: BTreeMap<Id, (u64, u64, f64, Vec<u64>)> = BTreeMap::new();
     // Reinforcing bars as (level, host, entity): aggregated to their host, else in their level.
     let mut bars: Vec<(Guid, Option<Id>, u64)> = Vec::new();
+    // Framed walls' and floors' members, by their host: its parts.
+    let mut framed: Vec<(Id, Vec<u64>)> = Vec::new();
     // The runs in each system, by its name, for the IfcSystem they are assigned to.
     let mut systems: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
     // The boards on each distribution system, by its name, for the IfcDistributionSystem they are assigned to.
     let mut distribution: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
-    // The doors and windows in each wall as (width, height, sill), for what its sides measure less them.
-    let mut holes: BTreeMap<Id, Vec<(f64, f64, f64)>> = BTreeMap::new();
-    for e in m.elements.values() {
-        if let Element::Door(o) | Element::Window(o) = e
-            && let (Some(t), Some(host)) = (m.opening_type(e), m.elements.id(o.host))
-        {
-            holes.entry(host).or_default().push((t.width, t.height, o.sill));
-        }
-    }
+    // A member's net volume by the rules of `quantities`, which the schedule's Volume follows too.
+    let net_of = |id, e: &Element| quantities::take(m, rooms.quantities(), rooms.takeoff(), id, e).map(|t| t.volume_m3);
     for (&id, e) in &m.elements {
         match e {
             Element::Wall(wl) if crate::curtain::pattern(m, wl).is_some() => {
@@ -1727,9 +1828,32 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let pts: Vec<u64> = path.points(0.0, path.length(), 0.0).into_iter().map(|p| w.point(local(p))).collect();
                 let line = w.add(format!("IFCPOLYLINE(({}))", refs(&pts)));
                 let axis_rep = w.add(format!("IFCSHAPEREPRESENTATION(#{axis},'Axis','Curve2D',(#{line}))"));
-                // Its outline swept up, mitred where it joins others as the plan's is; attached to a
-                // roof or a floor, a closed shell for each piece under (or over) a plane of it.
-                let shape = if wl.attach_top.is_none() && wl.attach_base.is_none() {
+                // Its outline swept up, mitred where it joins others as the plan's is; attached to a roof or a floor, with an
+                // edited profile, or taller than what it joins, a closed shell for each of its prisms.
+                let shape = if walls::slant::lofted(m, id, None) {
+                    // Slanted, or joined to a slanted wall: the pieces it is lofted from, each a closed face set in its frame.
+                    let sets: Vec<u64> = walls::slant::pieces(m, id, false, None)
+                        .iter()
+                        .map(|piece| {
+                            let tris: Vec<[P3; 3]> = piece
+                                .iter()
+                                .map(|t| {
+                                    t.map(|p| {
+                                        let l = local(P2(p[0], p[1]));
+                                        [l.0, l.1, p[2] - base]
+                                    })
+                                })
+                                .collect();
+                            w.faceset(&tris)
+                        })
+                        .collect();
+                    let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body',{},({}))", w.body, w.meshed(), refs(&sets)));
+                    w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep},#{axis_rep}))"))
+                } else if wl.attach_top.is_none()
+                    && wl.attach_base.is_none()
+                    && wl.profile.is_empty()
+                    && walls::cap_heights(m, id, None).is_empty()
+                {
                     let outline: Vec<P2> = walls::outline(m, id).into_iter().map(local).collect();
                     let profile = w.profile(&outline, &[]);
                     w.body(profile, 0.0, m.own_top(wl) - base, &[axis_rep])
@@ -1770,8 +1894,14 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 products.insert(id, ent);
                 placed.insert(id, (ent, at));
                 w.typed("IFCWALLTYPE", ".STANDARD.", &wl.type_name, ent);
-                let values = wall_quantities(m, id, wl, holes.get(&id).map_or(&[][..], |h| h.as_slice()));
+                let values = wall_quantities(m, id, wl);
                 w.quantities(ent, "Qto_WallBaseQuantities", &values, id);
+                // Framed, its members are its parts; it keeps its own body, the whole wall, as an assembly's does.
+                if wl.framing.is_some()
+                    && let Ok(Some(f)) = crate::framing::wall(m, id)
+                {
+                    framed.push((id, w.members(m, id, &f, at, base)));
+                }
             }
             Element::Floor(f) => {
                 let Some(&(_, storey)) = storeys.get(&f.level) else { continue };
@@ -1804,30 +1934,75 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 if f.structural {
                     w.load_bearing(ent, "Pset_SlabCommon", id);
                 }
-                // A level slab measures as its outline less its openings, through its depth; a sloped or shaped one has no
-                // one plan area to give, so its depth, and its volumes: its plan through its depth plumb, as its underside
-                // follows its top.
+                // A level slab measures as its outline less its openings and the shafts through it, through its depth; a
+                // sloped or shaped one has no one plan area to give, so its depth, and its volumes: its plan through its
+                // depth plumb, as its underside follows its top.
                 let gross = geom::area(&f.boundary).abs();
-                let net = gross - f.openings.iter().map(|o| geom::area(o).abs()).sum::<f64>();
+                let net = m.plan_area(id).unwrap_or(gross);
+                let net_volume = m.volume(id).unwrap_or(net * depth);
                 let values = if level {
                     vec![
                         ("Width", "LENGTH", depth),
                         ("Perimeter", "LENGTH", perimeter(&f.boundary)),
-                        ("GrossArea", "AREA", geom::area(&f.boundary).abs() / 1e6),
+                        ("GrossArea", "AREA", gross / 1e6),
                         ("NetArea", "AREA", net / 1e6),
-                        ("GrossVolume", "VOLUME", geom::area(&f.boundary).abs() * depth / 1e9),
-                        ("NetVolume", "VOLUME", net * depth / 1e9),
+                        ("GrossVolume", "VOLUME", gross * depth / 1e9),
+                        ("NetVolume", "VOLUME", net_volume / 1e9),
                     ]
                 } else {
                     // A shaped one's, its solid's: under a variable layer its underside is level, so its depth isn't one.
-                    let (gross, net) = match &solid {
-                        Some(solid) => {
-                            (m.shape_solid_over(f, &[]).map_or(gross * depth, |s| crate::model::volume(&s)), crate::model::volume(solid))
-                        }
-                        None => (gross * depth, net * depth),
+                    let gross_volume = match &solid {
+                        Some(_) => m.shape_solid_over(f, &[]).map_or(gross * depth, |s| crate::model::volume(&s)),
+                        None => gross * depth,
                     };
-                    vec![("Width", "LENGTH", depth), ("GrossVolume", "VOLUME", gross / 1e9), ("NetVolume", "VOLUME", net / 1e9)]
+                    vec![
+                        ("Width", "LENGTH", depth),
+                        ("GrossVolume", "VOLUME", gross_volume / 1e9),
+                        ("NetVolume", "VOLUME", net_volume / 1e9),
+                    ]
                 };
+                w.quantities(ent, "Qto_SlabBaseQuantities", &values, id);
+                // Framed, its members are its parts, placed in its own placement; it keeps its own body, the whole slab.
+                if f.framing.is_some()
+                    && let Ok(Some(framing)) = crate::framing::floor::floor(m, id)
+                {
+                    framed.push((id, w.members(m, id, &framing, at, m.elevation(f.level))));
+                }
+            }
+            Element::Toposolid(t) => {
+                let Some(&(_, storey)) = storeys.get(&t.level) else { continue };
+                let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
+                let thickness = m.toposolid_thickness(t);
+                // Its top's planes and the solid under them: a closed Brep, as Revit writes a terrain slab.
+                let shape = match m.toposolid_solid(t) {
+                    Some(solid) => {
+                        let brep = w.polyhedron(&solid, m.elevation(t.level));
+                        w.solid(&[brep], &[])
+                    }
+                    None => {
+                        let faces: Vec<Vec<P3>> = m.toposolid_slabs(t).into_iter().map(|(face, _)| face).collect();
+                        w.breps(&faces, m.elevation(t.level), thickness)
+                    }
+                };
+                let ent = w.add(format!(
+                    "IFCSLAB({},$,{},$,{},#{at},#{shape},'{id}',.BASESLAB.)",
+                    w.guid(ELEMENT, id),
+                    s(&t.name),
+                    s("Toposolid")
+                ));
+                contained.entry(t.level).or_default().push(ent);
+                products.insert(id, ent);
+                hosts.insert(id, (ent, at, m.elevation(t.level)));
+                let gross = geom::area(&t.boundary).abs();
+                let volume = m.toposolid_volume(t);
+                let values = [
+                    ("Width", "LENGTH", thickness),
+                    ("Perimeter", "LENGTH", perimeter(&t.boundary)),
+                    ("GrossArea", "AREA", gross / 1e6),
+                    ("NetArea", "AREA", gross / 1e6),
+                    ("GrossVolume", "VOLUME", volume / 1e9),
+                    ("NetVolume", "VOLUME", volume / 1e9),
+                ];
                 w.quantities(ent, "Qto_SlabBaseQuantities", &values, id);
             }
             Element::Ceiling(c) => {
@@ -1953,12 +2128,12 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         ("Width", "LENGTH", if t.round { t.width } else { t.depth }),
                         ("Height", "LENGTH", top - bottom),
                         ("GrossVolume", "VOLUME", volume),
-                        ("NetVolume", "VOLUME", volume),
+                        ("NetVolume", "VOLUME", net_of(id, e).unwrap_or(volume)),
                     ];
                     w.quantities(ent, "Qto_FootingBaseQuantities", &values, id);
                 } else {
                     w.typed_member("IFCCOLUMNTYPE", ".COLUMN.", &col.type_name, (section, String::new()), 5, ent);
-                    let values = member_quantities(t.width, t.depth, t.round, top - bottom, t.profile.as_ref());
+                    let values = member_quantities(t.width, t.depth, t.round, top - bottom, t.profile.as_ref(), net_of(id, e));
                     w.quantities(ent, "Qto_ColumnBaseQuantities", &values, id);
                 }
             }
@@ -2002,7 +2177,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         // Placed by the line its heights are on, the top, the middle or the bottom of its section.
                         let cardinal = cardinal_point(r.justify, g.vertical());
                         w.typed_member("IFCBEAMTYPE", ".BEAM.", &r.type_name, (section, t.material.clone()), cardinal, ent);
-                        let values = member_quantities(g.width, g.depth, g.round, g.length(), t.profile.as_ref());
+                        let values = member_quantities(g.width, g.depth, g.round, g.length(), t.profile.as_ref(), net_of(id, e));
                         w.quantities(ent, "Qto_BeamBaseQuantities", &values, id);
                     }
                     Element::StripFooting(_) => {
@@ -2015,7 +2190,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                             ("Height", "LENGTH", g.depth),
                             ("CrossSectionArea", "AREA", area / 1e6),
                             ("GrossVolume", "VOLUME", volume),
-                            ("NetVolume", "VOLUME", volume),
+                            ("NetVolume", "VOLUME", net_of(id, e).unwrap_or(volume)),
                         ];
                         w.quantities(ent, "Qto_FootingBaseQuantities", &values, id);
                     }
@@ -2042,12 +2217,15 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 if pieces.is_empty() {
                     continue;
                 }
-                // Upright, turned about z; tilted with its work plane, its own axes.
+                // Upright, turned about z; tilted with its work plane, its own axes. Its pieces are in its family's axes, so it
+                // is placed where their zero is ([`Model::component_placement`]): its insertion point less its family's origin.
                 let placed = m.component_placement(cp);
+                let zero: [f64; 3] = std::array::from_fn(|i| placed.origin[i] - placed.insertion[i]);
+                let xyz = (cp.at.0 + zero[0], cp.at.1 + zero[1], cp.offset + zero[2]);
                 let at = if placed.upright {
-                    w.place(Some(storey), (cp.at.0, cp.at.1, cp.offset), Some(heading(cp.angle)))
+                    w.place(Some(storey), xyz, Some(heading(cp.angle)))
                 } else {
-                    w.place_tilted(storey, (cp.at.0, cp.at.1, cp.offset), placed.axes[2], placed.axes[0])
+                    w.place_tilted(storey, xyz, placed.axes[2], placed.axes[0])
                 };
                 let mut items = Vec::new();
                 let mut made_of: Vec<u64> = Vec::new();
@@ -2442,32 +2620,42 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let flat = r.extrusion.is_none() && r.slope == 0.0;
                 w.typed("IFCROOFTYPE", if flat { ".FLAT_ROOF." } else { ".NOTDEFINED." }, &r.type_name, ent);
                 hosts.insert(id, (ent, at, m.elevation(r.level)));
+                // Framed, its members are its parts, each placed in its slope's frame in the roof's own placement (at the plan's
+                // origin and axes), none in a placement of its own that would place no product (IFC2x3 holds each to one); it
+                // keeps its own body, the whole roof. IFC2x3's IfcRoof may be decomposed only when it has no body of its own,
+                // so there they stand in its storey instead.
+                if r.framing.is_some()
+                    && let Ok(Some(framing)) = crate::framing::roof::roof(m, id)
+                {
+                    let members = w.members(m, id, &framing, at, m.elevation(r.level));
+                    if w.schema == Schema::Ifc2x3 {
+                        contained.entry(r.level).or_default().extend(members);
+                    } else {
+                        framed.push((id, members));
+                    }
+                }
                 // Gross follows the actual planes with authored openings filled; courtyards and joins remain.
                 // Net follows the same roof geometry used for export, less its openings and intersecting shafts.
                 // A roof whose faces can't be found (a gable edge its footprint doesn't have) has no area to say: none is written.
-                let mut gross_roof = r.clone();
-                gross_roof.openings.clear();
-                if let Ok(faces) = m.roof_faces(&gross_roof) {
-                    let mut gross = 0.0;
-                    let mut projected = 0.0;
-                    for (loops, plane) in faces {
-                        if let Some((outer, holes)) = loops.split_first() {
-                            let area = geom::area(outer).abs() - holes.iter().map(|h| geom::area(h).abs()).sum::<f64>();
-                            projected += area;
-                            gross += area * (1.0 + plane.g.dot(plane.g)).sqrt();
-                        }
-                    }
-                    let net: f64 = m
-                        .roof_prisms(r)
-                        .iter()
-                        .map(|(ring, bottom, top)| {
-                            let rise = ring.iter().map(|p| top.at(*p) - bottom.at(*p)).fold(0.0, f64::max);
-                            let area: f64 = m.less_shafts(&bottom.lift(ring), rise).0.iter().map(|p| geom::area(p).abs()).sum();
-                            area * (1.0 + top.g.dot(top.g)).sqrt()
-                        })
-                        .sum();
-                    let values =
-                        [("GrossArea", "AREA", gross / 1e6), ("NetArea", "AREA", net / 1e6), ("ProjectedArea", "AREA", projected / 1e6)];
+                if let Some(q) = m.quantities(id) {
+                    // ProjectedArea stays the gross plan of the schema: its openings are filled, as GrossArea fills them.
+                    let mut gross_roof = r.clone();
+                    gross_roof.openings.clear();
+                    let projected: f64 = m.roof_faces(&gross_roof).map_or(0.0, |faces| {
+                        faces
+                            .iter()
+                            .map(|(loops, _)| {
+                                let Some((outer, holes)) = loops.split_first() else { return 0.0 };
+                                geom::area(outer).abs() - holes.iter().map(|h| geom::area(h).abs()).sum::<f64>()
+                            })
+                            .sum()
+                    });
+                    let gross = q.areas.net + q.areas.openings;
+                    let values = [
+                        ("GrossArea", "AREA", gross / 1e6),
+                        ("NetArea", "AREA", q.areas.net / 1e6),
+                        ("ProjectedArea", "AREA", projected / 1e6),
+                    ];
                     w.quantities(ent, "Qto_RoofBaseQuantities", &values, id);
                 }
             }
@@ -2489,8 +2677,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     for (id, (ent, _, _, parts)) in &wholes {
         w.add(format!("IFCRELAGGREGATES({},$,$,$,#{ent},({}))", w.guid(PARTS, *id), refs(parts)));
     }
-    // A bar is a part of the element it reinforces; one with none, or whose host isn't written, is in its level.
-    let mut reinforced: BTreeMap<Id, Vec<u64>> = BTreeMap::new();
+    // A bar is a part of the element it reinforces; one with none, or whose host isn't written, is in its level. A framed
+    // wall's, floor's or roof's members are its parts with them.
+    let mut reinforced: BTreeMap<Id, Vec<u64>> = framed.into_iter().collect();
     for (level, host, ent) in bars {
         match host.filter(|h| products.contains_key(h)) {
             Some(h) => reinforced.entry(h).or_default().push(ent),
@@ -2562,10 +2751,13 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             continue;
         };
         // From its jamb toward the wall's start, square to the wall at its middle, in the wall's frame.
+        // Its opening's middle and bottom are its family's datums' (`Model::opening_middle`), its forms drawn about them; across
+        // the wall they stand off its middle as its family's origin says.
         let axis = Axis::of(wl);
-        let (u, way) = (axis.tangent(0.0), axis.tangent(o.offset));
-        let jamb = axis.at(o.offset, walls::centre(m, wl)) - way * (t.width / 2.0) - wl.start;
-        let at = w.place(Some(wall_at), (jamb.dot(u), jamb.dot(u.perp()), o.sill), Some(P2(way.dot(u), way.dot(u.perp()))));
+        let ((middle, sill), across) = (m.opening_middle(o), -m.opening_origin(o)[1] + 0.0);
+        let (u, way) = (axis.tangent(0.0), axis.tangent(middle));
+        let jamb = axis.at(middle, walls::centre(m, wl)) - way * (t.width / 2.0) - wl.start;
+        let at = w.place(Some(wall_at), (jamb.dot(u), jamb.dot(u.perp()), sill), Some(P2(way.dot(u), way.dot(u.perp()))));
         // The hole reaches 10 mm past both faces so it cuts cleanly; through a curved wall, past its bow too.
         let bow = axis.radius().map_or(0.0, |r| {
             let inner = r - m.thickness(wl) / 2.0 - walls::centre(m, wl).abs();
@@ -2573,25 +2765,41 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         });
         // Of a family whose voids cut the wall, those voids, closed face sets standing at the middle of the opening as its
         // forms do; else the rectangle of its width and height.
-        let voids = m.opening_voids_local(e);
+        // In a slanted wall they lean with it from its base, where `at` stands, so they cut it whichever way the opening stands.
+        let rate = m.host_lean(o);
+        let voids: Vec<Vec<[P3; 3]>> = m
+            .opening_voids_local(e)
+            .into_iter()
+            .map(|v| v.iter().map(|t| t.map(|p| [p[0], p[1] + rate * (sill + p[2]), p[2]])).collect())
+            .collect();
+        // Through a slanted wall, as deep again as it leans over the opening's height, either way, so it cuts all of it.
+        let lean = rate.abs() * (2.0 * (o.sill.abs() + t.height));
+        let (thick, _) = walls::faces_at(m, wl, Some(m.own_base(wl)));
+        let thick = (thick - walls::faces_at(m, wl, Some(m.own_base(wl))).1).max(m.thickness(wl));
         let (opening_at, shape) = if voids.is_empty() {
-            let profile = w.rectangle(P2(t.width / 2.0, 0.0), P2(t.width, m.thickness(wl) + 20.0 + 2.0 * bow));
+            let profile = w.rectangle(P2(t.width / 2.0, 0.0), P2(t.width, thick + 20.0 + 2.0 * bow + 2.0 * lean));
             (at, w.body(profile, 0.0, t.height, &[]))
         } else {
             let items: Vec<u64> = voids.iter().map(|v| w.faceset(v)).collect();
             let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','Tessellation',({}))", w.body, refs(&items)));
-            (w.place(Some(at), (t.width / 2.0, 0.0, 0.0), None), w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
+            (w.place(Some(at), (t.width / 2.0, across, 0.0), None), w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
         };
         let opening = w.add(format!("IFCOPENINGELEMENT({},$,'Opening',$,$,#{opening_at},#{shape},$,.OPENING.)", w.guid(OPENING, id)));
         w.add(format!("IFCRELVOIDSELEMENT({},$,$,$,#{wall},#{opening})", w.guid(VOIDS, id)));
         // The door or window itself: a 50 mm panel centred in the wall; of a family, its forms as a component's are,
         // closed face sets in their materials' colours, standing at the middle of the opening.
+        // In a slanted wall, across it where the wall has leant to: a slanted one at each height, a vertical one halfway up.
+        let leaning = |p: P3| {
+            let up = if o.slanted { p[2] } else { t.height / 2.0 };
+            [p[0], p[1] + rate * (sill + up), p[2]]
+        };
+        let leant = |tris: &[[P3; 3]]| -> Vec<[P3; 3]> { tris.iter().map(|t| t.map(leaning)).collect() };
         let mut made_of: Vec<u64> = Vec::new();
         let (fill_at, shape) = match m.opening_local(e) {
             Some((pieces, _)) => {
                 let mut items = Vec::new();
                 for piece in &pieces {
-                    let set = w.faceset(&piece.tris);
+                    let set = w.faceset(&leant(&piece.tris));
                     if !piece.material.trim().is_empty() {
                         let (material, style) = w.material_style(m, piece.material.trim());
                         if let Some(style) = style {
@@ -2604,7 +2812,14 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     items.push(set);
                 }
                 let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body',{},({}))", w.body, w.meshed(), refs(&items)));
-                (w.place(Some(at), (t.width / 2.0, 0.0, 0.0), None), w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
+                (w.place(Some(at), (t.width / 2.0, across, 0.0), None), w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
+            }
+            None if rate != 0.0 => {
+                let ring =
+                    |z: f64| [[0.0, -25.0], [t.width, -25.0], [t.width, 25.0], [0.0, 25.0]].map(|[x, y]| leaning([x, y, z])).to_vec();
+                let set = w.faceset(&walls::slant::closed(ring(0.0), ring(t.height)));
+                let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','Tessellation',(#{set}))", w.body));
+                (w.place(Some(at), (0.0, 0.0, 0.0), None), w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
             }
             None => {
                 let profile = w.rectangle(P2(t.width / 2.0, 0.0), P2(t.width, 50.0));
@@ -2761,7 +2976,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         ));
         let device = [
             w.add(format!("IFCPROPERTYSINGLEVALUE('NumberOfPoles',$,IFCINTEGER({}),$)", c.poles)),
-            w.add(format!("IFCPROPERTYSINGLEVALUE('RatedCurrent',$,IFCELECTRICCURRENTMEASURE({}),$)", real(c.rating_a))),
+            w.add(format!(
+                "IFCPROPERTYSINGLEVALUE('{}',$,IFCELECTRICCURRENTMEASURE({}),$)",
+                w.schema.device_ratings()[0],
+                real(c.rating_a)
+            )),
         ];
         w.define(breaker, "Pset_ElectricalDeviceCommon", &device, (BREAKER_PROPERTIES, BREAKER_DEFINES), id);
         let mut members: Vec<u64> = c.devices.iter().filter_map(|g| products.get(&m.elements.id(*g)?).copied()).collect();
@@ -2890,7 +3109,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         let mut device = vec![w.add(format!("IFCPROPERTYSINGLEVALUE('NumberOfPoles',$,IFCINTEGER({}),$)", c.poles))];
         if power {
             device.push(w.add(format!("IFCPROPERTYSINGLEVALUE('PowerFactor',$,IFCNORMALISEDRATIOMEASURE({}),$)", real(c.power_factor))));
-            device.push(w.add(format!("IFCPROPERTYBOUNDEDVALUE('RatedVoltage',$,$,$,$,IFCELECTRICVOLTAGEMEASURE({}))", real(c.voltage))));
+            let voltage = w.schema.device_ratings()[1];
+            device.push(w.add(format!("IFCPROPERTYBOUNDEDVALUE('{voltage}',$,$,$,$,IFCELECTRICVOLTAGEMEASURE({}))", real(c.voltage))));
         }
         w.define(ent, DEVICE_SET, &device, (DEVICE, DEVICE_DEFINES), id);
         let system = serde_json::to_value(c.system).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
@@ -3353,6 +3573,49 @@ mod tests {
         dangling(&f);
     }
 
+    /// The net volume a member's quantity set holds is the Volume its schedule row shows: the IFC and the schedule follow one rule.
+    #[test]
+    fn the_ifc_quantities_equal_the_schedule() {
+        use crate::graphics::testing::run;
+        let mut s = Session::new();
+        run(&mut s, "type", json!({"category": "beam", "name": "B 300x600", "width": 300, "depth": 600, "material": "Concrete"}));
+        for x in [0, 5000] {
+            run(&mut s, "structural_column", json!({"at": [x, 0]}));
+        }
+        run(&mut s, "beam", json!({"points": [[0, 0], [5000, 0]], "type": "B 300x600", "offset": 3000}));
+        run(&mut s, "level", json!({"name": "L2", "elevation": 3000}));
+        let boundary = json!([[-1000, -2000], [6000, -2000], [6000, 2000], [-1000, 2000]]);
+        run(&mut s, "floor", json!({"boundary": boundary, "level": "L2", "structural": true}));
+        run(&mut s, "footing", json!({"at": [9000, 0], "thickness": 500}));
+        run(&mut s, "strip_footing", json!({"points": [[0, 8000], [5000, 8000]]}));
+        let f = export(&s.model);
+        let in_ifc = |class: &str, set: &str| -> Vec<f64> {
+            let mut v: Vec<f64> = of_kind(&f, class).iter().map(|e| quantities_of(&f, *e, set)["NetVolume"]).collect();
+            v.sort_by(f64::total_cmp);
+            v
+        };
+        let mut in_schedule = |categories: &[&str]| -> Vec<f64> {
+            let mut v = Vec::new();
+            for category in categories {
+                let r =
+                    run(&mut s, "schedule", json!({"name": format!("Volumes of {category}"), "category": category, "fields": ["Volume"]}));
+                v.extend(r["rows"].as_array().unwrap().iter().filter_map(|row| row[0].as_f64()));
+            }
+            v.sort_by(f64::total_cmp);
+            v
+        };
+        for (class, set, categories) in [
+            ("IFCBEAM", "Qto_BeamBaseQuantities", &["beam"][..]),
+            ("IFCCOLUMN", "Qto_ColumnBaseQuantities", &["column", "structuralcolumn"][..]),
+            ("IFCFOOTING", "Qto_FootingBaseQuantities", &["footing", "stripfooting"][..]),
+            ("IFCSLAB", "Qto_SlabBaseQuantities", &["floor"][..]),
+        ] {
+            let (a, b) = (in_ifc(class, set), in_schedule(categories));
+            assert!(!a.is_empty() && a.len() == b.len(), "{class}: {a:?} {b:?}");
+            assert!(a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 2e-3), "{class}: the file has {a:?} and the schedule {b:?}");
+        }
+    }
+
     /// The occurrences an `IfcRelDefinesByType` of the type object `#kind` lists.
     fn occurrences_of(f: &str, kind: u64) -> Vec<u64> {
         let rel =
@@ -3381,7 +3644,9 @@ mod tests {
         assert!(f.contains("IFCBEAMTYPE(") && f.contains("'B 150x600',$,$,$,$,$,$,.BEAM.)"));
         assert_eq!(occurrences_of(&f, kinds[0]), beams);
         let q = quantities_of(&f, beams[0], "Qto_BeamBaseQuantities");
-        assert!(near(q["Length"], 5000.0) && near(q["CrossSectionArea"], 0.09) && !q.contains_key("NetVolume"), "{q:?}");
+        assert!(near(q["Length"], 5000.0) && near(q["CrossSectionArea"], 0.09), "{q:?}");
+        // The net volume has the beam counted to its column's face where one stands at its end, so it is the gross or less.
+        assert!(q["NetVolume"] > 0.0 && q["NetVolume"] <= q["GrossVolume"] + 1e-9, "{q:?}");
         assert!(near(q["GrossVolume"], 0.45) && near(q["OuterSurfaceArea"], 2.0 * (0.15 + 0.6) * 5.0), "the sides only: {q:?}");
         assert!(!q.contains_key("GrossSurfaceArea"), "outer surface and section are given apart: {q:?}");
         let columns = of_kind(&f, "IFCCOLUMN");
@@ -4044,7 +4309,7 @@ mod tests {
         wl.type_name = "No Such Type".into();
         let wl = wl.clone();
         assert_eq!(m.thickness(&wl), 0.0);
-        let q = wall_quantities(&m, walls[0], &wl, &[]);
+        let q = wall_quantities(&m, walls[0], &wl);
         assert!(q.iter().all(|(_, _, v)| v.is_finite()), "{q:?}");
         let names: Vec<&str> = q.iter().map(|(n, _, _)| *n).collect();
         assert!(!names.contains(&"GrossSideArea") && !names.contains(&"NetSideArea"), "{names:?}");
@@ -4156,5 +4421,80 @@ mod tests {
         assert!((q["NetVolume"] - want).abs() < 1e-6 && (q["GrossVolume"] - want).abs() < 1e-6, "{q:?}");
         // Every corner of its underside is at -270 mm.
         assert!(text.contains("IFCCARTESIANPOINT((0.,0.,-270.))") && !text.contains("IFCCARTESIANPOINT((4000.,3000.,-300.))"));
+    }
+
+    /// A board with a circuit of two luminaires, as `schema` writes it.
+    fn board_in(schema: Schema) -> String {
+        use crate::circuit_tests::{board, lamps, make};
+        let mut s = Session::new();
+        let (b, d) = (board(&mut s), lamps(&mut s, 2));
+        make(&mut s, json!({"devices": d, "panel": b, "name": "Lighting", "rating": 10}));
+        export_as(&s.model, Origin::Internal, schema)
+    }
+
+    /// The entities of class `class` in `file`: their numbers and their attributes as written.
+    fn attributes_of(file: &str, class: &str) -> Vec<(u64, Vec<String>)> {
+        let found = file.lines().filter_map(|line| {
+            let (number, rest) = line.strip_prefix('#')?.split_once('=')?;
+            let (name, args) = v2x3::split(rest.trim_end_matches(';'))?;
+            (name == class).then(|| (number.parse().unwrap(), args.into_iter().map(str::to_string).collect()))
+        });
+        found.collect()
+    }
+
+    #[test]
+    fn a_board_is_ifc4x3_s_distribution_board_and_ifc4_s_electric_one() {
+        // IFC4.3 deprecates IfcElectricDistributionBoard for IfcDistributionBoard, of the same attributes.
+        let file = board_in(Schema::Ifc4x3);
+        let boards = attributes_of(&file, "IFCDISTRIBUTIONBOARD");
+        assert_eq!(boards.len(), 1, "one board");
+        assert_eq!((boards[0].1.len(), boards[0].1[8].as_str()), (9, ".DISTRIBUTIONBOARD."));
+        let types = attributes_of(&file, "IFCDISTRIBUTIONBOARDTYPE");
+        assert_eq!(types.len(), 1, "its type object");
+        assert_eq!(types[0].1.len(), 10, "{:?}", types[0].1);
+        assert!(!file.contains("IFCELECTRICDISTRIBUTIONBOARD"), "the class IFC4.3 has deprecated is not written");
+        // IFC4 has no other class for a board; but for the class, the two versions write a board and its type alike.
+        let file = board_in(Schema::Ifc4);
+        let (older, older_types) =
+            (attributes_of(&file, "IFCELECTRICDISTRIBUTIONBOARD"), attributes_of(&file, "IFCELECTRICDISTRIBUTIONBOARDTYPE"));
+        assert_eq!((older.len(), older_types.len()), (1, 1));
+        assert_eq!((&older[0].1[2..], &older_types[0].1[2..]), (&boards[0].1[2..], &types[0].1[2..]));
+        assert!(!file.contains("IFCDISTRIBUTIONBOARD("));
+    }
+
+    #[test]
+    fn a_board_is_ifc2x3_s_distribution_point_with_a_type_object() {
+        let file = board_in(Schema::Ifc2x3);
+        let boards = attributes_of(&file, "IFCELECTRICDISTRIBUTIONPOINT");
+        assert_eq!(boards.len(), 1, "one board");
+        let (number, board) = &boards[0];
+        assert_eq!(board.len(), 10, "{board:?}");
+        assert!(board[1].starts_with('#'), "its owner history: {board:?}");
+        assert_eq!((board[8].as_str(), board[9].as_str()), (".DISTRIBUTIONBOARD.", "$"), "its function");
+        // IFC2x3 has no board type: its type object is a distribution element type, and the board is typed by it.
+        let types = attributes_of(&file, "IFCDISTRIBUTIONELEMENTTYPE");
+        assert_eq!(types.len(), 1, "one type object");
+        assert_eq!(types[0].1.len(), 9, "{:?}", types[0].1);
+        assert!(types[0].1[1].starts_with('#') && types[0].1[2].contains("Distribution Board"), "{:?}", types[0].1);
+        let typed = attributes_of(&file, "IFCRELDEFINESBYTYPE");
+        let defines = typed.iter().find(|(_, args)| args[5] == format!("#{}", types[0].0)).expect("a type relation");
+        assert_eq!(defines.1[4], format!("(#{number})"));
+        assert!(!file.contains("IFCELECTRICDISTRIBUTIONBOARD"), "no IFC4 class in an IFC2x3 file");
+        // The breaker is still a flow controller there; the board is not.
+        let controllers = attributes_of(&file, "IFCFLOWCONTROLLER");
+        assert!(controllers.iter().all(|(_, args)| !args[2].contains("Distribution Board")), "{controllers:?}");
+    }
+
+    #[test]
+    fn the_device_set_s_current_and_voltage_have_ifc2x3_s_names_there() {
+        let old = board_in(Schema::Ifc2x3);
+        assert!(old.contains("IFCPROPERTYSINGLEVALUE('NominalCurrent',$,IFCELECTRICCURRENTMEASURE(10.),$)"), "the breaker's");
+        assert!(old.contains("IFCPROPERTYSINGLEVALUE('NominalVoltage',$,IFCELECTRICVOLTAGEMEASURE("), "a luminaire's");
+        assert!(!old.contains("'RatedCurrent'") && !old.contains("'RatedVoltage'"));
+        for schema in [Schema::Ifc4, Schema::Ifc4x3] {
+            let new = board_in(schema);
+            assert!(new.contains("'RatedCurrent'") && new.contains("'RatedVoltage'"), "{schema:?}");
+            assert!(!new.contains("'NominalCurrent'") && !new.contains("'NominalVoltage'"), "{schema:?}");
+        }
     }
 }
