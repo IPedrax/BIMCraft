@@ -119,7 +119,7 @@ msgstr "3D-weergave"
 msgid "3D View: {3D}"
 msgstr "3D-weergave: {3D}"
 
-#: crates/ui-egui/src/editor/views.rs:237
+#: crates/ui-egui/src/editor/views.rs:239
 msgid "3D View: {}"
 msgstr ""
 
@@ -253,7 +253,7 @@ msgstr ""
 msgid "A conductor's material, insulation and working temperature, and the ampacity of each section, in mm²."
 msgstr "Het materiaal, de isolatie en de werktemperatuur van een geleider, en het stroomdraagvermogen van elke doorsnede, in mm²."
 
-#: crates/ui-egui/src/editor/views.rs:1666
+#: crates/ui-egui/src/editor/views.rs:1668
 msgid "A connector with no place of its own stays where it is: give it one in Properties to move it."
 msgstr ""
 
@@ -261,7 +261,7 @@ msgstr ""
 msgid "A copy is drawn on a reference plane or a reference line the family no longer has: it can't be pasted."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:1090
+#: crates/ui-egui/src/editor/views.rs:1092
 msgid "A datum stays where it is: offset a reference plane of the family's own."
 msgstr ""
 
@@ -325,7 +325,7 @@ msgstr ""
 msgid "A foreground and a background pattern"
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:1521
+#: crates/ui-egui/src/editor/views.rs:1523
 msgid "A form made of a mesh has no faces Align can take: pick a reference plane, an extrusion's end or a line of a form."
 msgstr ""
 
@@ -1104,7 +1104,7 @@ msgstr ""
 msgid "Align lines up with what a plan shows: in the 3D view, drag a line's end or draw it again."
 msgstr "Uitlijnen werkt met wat een plattegrond toont: sleep in de 3D-weergave het einde van een lijn of teken ze opnieuw."
 
-#: crates/ui-egui/src/editor/views.rs:1523
+#: crates/ui-egui/src/editor/views.rs:1525
 msgid "Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."
 msgstr ""
 
@@ -1178,7 +1178,7 @@ msgstr ""
 msgid "Aligned."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:1773
+#: crates/ui-egui/src/editor/views.rs:1781
 msgid "Aligned: let go, then click the padlock to lock it there."
 msgstr ""
 
@@ -2756,7 +2756,7 @@ msgstr "Plafondarmatuur"
 msgid "Ceiling Plan"
 msgstr "Plafondplan"
 
-#: crates/ui-egui/src/editor/views.rs:239
+#: crates/ui-egui/src/editor/views.rs:241
 msgid "Ceiling Plan: {}"
 msgstr "Plafondplan: {}"
 
@@ -6683,7 +6683,7 @@ msgstr "Hoogte:"
 msgid "Elevation: click a wall, a line or a slab's edge to look at, the project's or a link's"
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:240
+#: crates/ui-egui/src/editor/views.rs:242
 #: crates/ui-egui/src/lib.rs:4369
 msgid "Elevation: {}"
 msgstr "Gevel: {}"
@@ -7708,7 +7708,7 @@ msgstr "Plattegrond"
 msgid "Floor Plan Display"
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:238
+#: crates/ui-egui/src/editor/views.rs:240
 #: crates/ui-egui/src/lib.rs:4364
 #: crates/ui-egui/src/lib.rs:4365
 msgid "Floor Plan: {}"
@@ -12279,7 +12279,7 @@ msgstr "Verschuiving vanaf dragend element"
 msgid "Offset from Surface:"
 msgstr "Verschuiving vanaf oppervlak:"
 
-#: crates/ui-egui/src/editor/views.rs:1095
+#: crates/ui-egui/src/editor/views.rs:1097
 msgid "Offset takes reference planes and reference lines: edit a form's sketch to offset its lines."
 msgstr ""
 
@@ -13330,7 +13330,7 @@ msgstr "Kies een referentievlak, een referentielijn of een rand van een vorm in 
 msgid "Pick a reference plane, a reference line or a line, then a line of the sketch."
 msgstr "Kies een referentievlak, een referentielijn of een lijn, en daarna een lijn van de schets."
 
-#: crates/ui-egui/src/editor/views.rs:1524
+#: crates/ui-egui/src/editor/views.rs:1526
 msgid "Pick a reference plane, an extrusion's end or a line of a form."
 msgstr "Kies een referentievlak, een uiteinde van een extrusie of een lijn van een vorm."
 
@@ -13511,7 +13511,7 @@ msgid "Pick three points: after OK, click three points on the model, each snappi
 msgstr "Drie punten kiezen: klik na OK op drie punten van het model, elk springt naar een hoek bij de aanwijzer"
 
 #: crates/ui-egui/src/editor/dimensions.rs:1355
-#: crates/ui-egui/src/editor/views.rs:1503
+#: crates/ui-egui/src/editor/views.rs:1505
 msgid "Pick two references or more, then click where the dimension goes."
 msgstr "Kies twee of meer referenties en klik daarna waar de maatlijn komt."
 
@@ -14733,8 +14733,8 @@ msgid "Ref Plane"
 msgstr "Ref.vlak"
 
 #: crates/ui-egui/src/adaptive_editor.rs:274
-#: crates/ui-egui/src/editor/views.rs:238
-#: crates/ui-egui/src/editor/views.rs:239
+#: crates/ui-egui/src/editor/views.rs:240
+#: crates/ui-egui/src/editor/views.rs:241
 msgid "Ref. Level"
 msgstr ""
 
@@ -18381,7 +18381,7 @@ msgstr "Dit is het maximum aantal bewaarde voorinstellingen: verwijder er eerst 
 msgid "That is no IP address: 0.0.0.0 listens on all of this machine's"
 msgstr "Dat is geen IP-adres: 0.0.0.0 luistert op alle adressen van deze machine"
 
-#: crates/ui-egui/src/editor/views.rs:1514
+#: crates/ui-egui/src/editor/views.rs:1516
 msgid "That is the reference: pick what moves onto it."
 msgstr ""
 
@@ -19054,7 +19054,7 @@ msgstr "De weergave loopt langs de maatlijn: draai ze om de lijn ervan te plaats
 msgid "The view sees it end-on: offset it in a view that sees its trace."
 msgstr ""
 
-#: crates/ui-egui/src/editor/views.rs:1470
+#: crates/ui-egui/src/editor/views.rs:1472
 msgid "The view sees its work plane edge on: set a work plane it sees flat (Work Plane > Set)."
 msgstr ""
 
@@ -21425,7 +21425,7 @@ msgstr ""
 msgid "`{}` isn't an angle"
 msgstr "`{}` is geen hoek"
 
-#: crates/ui-egui/src/editor/views.rs:412
+#: crates/ui-egui/src/editor/views.rs:414
 msgid "a datum stays: it can't be deleted"
 msgstr "een referentie blijft: ze kan niet verwijderd worden"
 
@@ -22163,7 +22163,7 @@ msgstr "de volgende vrije naam"
 msgid "the opening has to stay on its wall"
 msgstr "de opening moet op haar muur blijven"
 
-#: crates/ui-egui/src/editor/views.rs:416
+#: crates/ui-egui/src/editor/views.rs:418
 msgid "the plane can't go while {} is drawn on it"
 msgstr "het vlak kan niet weg zolang {} erop getekend is"
 
