@@ -5045,7 +5045,7 @@ pub(crate) fn plan_raw(
         only.is_some() && !up && all().any(|(id, e)| matches!(e, Element::FilledRegion(_)) && shown(*id) && m.annotation_in(e, key));
     if region_again {
         match base {
-            Some(base) => whole |= again::splice(base, &mut d, stage::REGION).is_none(),
+            Some(base) => whole |= again::splice(base, &mut d, stage::REGION, true).is_none(),
             None => whole = true,
         }
     }
