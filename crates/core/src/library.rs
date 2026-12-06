@@ -1884,6 +1884,11 @@ impl Model {
                     f(&Kind::Family, &mut family.family);
                 }
             }
+            if let Some(block) = &mut definition.title_block {
+                for logo in &mut block.logos {
+                    f(&Kind::Picture, &mut logo.image);
+                }
+            }
         }
     }
 

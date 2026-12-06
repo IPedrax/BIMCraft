@@ -644,6 +644,12 @@ pub struct StandardDefinition {
     /// level and spot types may draw.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub annotation_families: BTreeMap<String, crate::family::Family>,
+    /// The name of the title block it owns: the basic inscription a sheet draws when it names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_block_name: Option<String>,
+    /// The title block it owns: its box, lines, lettering and fields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_block: Option<crate::titleblock::TitleBlock>,
 }
 
 /// What's wrong with a text a standard holds, if anything.
@@ -715,6 +721,13 @@ impl StandardDefinition {
     /// The annotation family `name` it owns, if it does.
     pub fn annotation_family(&self, name: &str) -> Option<&crate::family::Family> {
         self.annotation_families.get(name)
+    }
+
+    /// The title block it owns, its name and it: `<name> – Title Block` when it names no name.
+    pub fn adopted_title_block(&self) -> Option<(&str, &crate::titleblock::TitleBlock)> {
+        let block = self.title_block.as_ref()?;
+        let name = self.title_block_name.as_deref().filter(|n| !n.trim().is_empty()).unwrap_or("Title Block");
+        Some((name, block))
     }
 
     /// What's wrong with it, if anything: its texts, its sheets inside their paper, its pens and its types.
@@ -865,6 +878,18 @@ impl StandardDefinition {
         for (n, t) in &self.spot_elevations {
             heading(&t.heading, &format!("spot elevation type `{n}`"))?;
         }
+        if let Some(name) = &self.title_block_name {
+            check_text(&format!("{who}: its title block's name"), name, crate::model::MAX_TEXT)?;
+            if name.trim().is_empty() {
+                return Err(format!("{who}: its title block's name is empty"));
+            }
+        }
+        match (&self.title_block_name, &self.title_block) {
+            (Some(name), Some(block)) => block.check(name).map_err(|e| format!("{who}: {e}"))?,
+            (Some(name), None) => return Err(format!("{who}: it names a title block `{name}` but holds none")),
+            (None, Some(_)) => return Err(format!("{who}: it holds a title block but names none")),
+            (None, None) => {}
+        }
         Ok(())
     }
 
@@ -890,6 +915,9 @@ impl StandardDefinition {
             }
         }
         self.dimension_type_name = Some(format!("{name} – Standard"));
+        if self.title_block.is_some() {
+            self.title_block_name = Some(format!("{name} – Title Block"));
+        }
         if let Some((old, _)) = self.adopted_level_head().map(|(n, t)| (n.clone(), t.clone())) {
             let new = format!("{name} – Level Head");
             if renamed(&mut self.level_heads, &old, &new) {
@@ -1094,6 +1122,8 @@ impl TechnicalStandard {
             text_types: BTreeMap::new(),
             text_type_name: None,
             annotation_families: BTreeMap::new(),
+            title_block_name: None,
+            title_block: None,
         }
     }
 }

@@ -7512,6 +7512,11 @@ fn the_ukrainian_standard_applies_its_types_and_locks_them() {
     let a4 = s.model.standard_margins("A4");
     assert_eq!((a4.left, a4.top, a4.right, a4.bottom), (20.0, 5.0, 5.0, 5.0));
     assert_eq!((a4.title_width, a4.title_height), (185.0, 55.0));
+    // A sheet that names none draws the standard's ДСТУ form 3 basic inscription.
+    let sheet = run(&mut s, "sheet", json!({"name": "Plan", "size": "A4"}))["id"].as_u64().unwrap();
+    let (block_name, block) = s.model.title_block_of(s.model.sheet(sheet).unwrap()).unwrap();
+    assert_eq!(block_name, "UA – Title Block");
+    assert_eq!((block.width, block.height), (185.0, 55.0));
     // The built-in standard locks the types it owns, and lists what it owns.
     let e = s.execute("section_type", &json!({"name": "UA – Section", "text_size": 3.0})).unwrap_err();
     assert!(e.contains("read-only"), "{e}");

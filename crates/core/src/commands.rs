@@ -3178,9 +3178,10 @@ other_files(
          {left, top, right, bottom, title_width, title_height, folding_marks}), `line_weights`, `object_styles`, `dimension_style`, \
          `dimension_type_name`, `dimension_type` (every setting of a project dimension type), `level_heads`, \
          `level_type_name`, `spot_elevations`, `spot_type_name`, `section_types`, `section_type_name`, `elevation_types`, \
-         `elevation_type_name`, `text_types`, `text_type_name`, `annotation_families`. A new one names its dimension, level head, \
-         spot elevation, section, elevation, text types and annotation families after itself (… – Standard, … – Level Head, \
-         … – Spot Elevation, … – Section, … – Elevation, … – Text 2.5, … – Section Head). `from_project: true` starts it with the project's current pens, \
+         `elevation_type_name`, `text_types`, `text_type_name`, `annotation_families`, `title_block_name` and `title_block` \
+         (a title block's width, height, font, lines, texts and fields). A new one names its dimension, level head, spot \
+         elevation, section, elevation, text types, annotation families and title block after itself (… – Standard, \
+         … – Level Head, … – Spot Elevation, … – Section, … – Elevation, … – Text 2.5, … – Section Head, … – Title Block). `from_project: true` starts it with the project's current pens, \
          object styles and types, \
          so switching to it changes no drawing. `set: true` makes it the project's standard and applies it. `rename` renames it, \
          everything that names it following; `delete` takes it away while the project doesn't follow it and no standard is based on it. \
@@ -3214,8 +3215,8 @@ other_files(
          adapt_object_styles?: bool, adapt_units?: bool, adapt_annotation_types?: bool, adopt_dimension_types?: bool} configures the project's technical standard \
          (NBR, ISO, ANSI, EU, JIS, UA — ДСТУ Б А.2.4-4:2009, or one of its own: `custom_standard` makes and edits those) and adapts line weights (pens), sheet \
          layouts, object styles, annotation types and units. A built-in standard is read-only in a project: its pens, object styles, \
-         sheet margins and annotation types (level heads, spot elevations, section and elevation types, and text types) change \
-         only in a copy of the project's. `adopt_dimension_types` keeps the standard's dimension type in the project, gives it to \
+         sheet margins and annotation types (level heads, spot elevations, section and elevation types, and text types) and the title block it owns \
+         change only in a copy of the project's. `adopt_dimension_types` keeps the standard's dimension type in the project, gives it to \
          every dimension, level, spot elevation, section and elevation already drawn, and refuses another type while it is on; it keeps \
          its state unless given, so `standard {set}` alone changes no dimension. NBR includes NBR 16861, NBR 16752, NBR 17006, \
          NBR 17067, NBR 17068, and NBR 6492. The numbers each standard sets came with the contribution that added them and have not \
@@ -24487,6 +24488,9 @@ fn standard(s: &mut Session, p: &Value) -> R {
         "elevation_type": definition.adopted_elevation_type().map(|(name, _)| name.clone()),
         "text_type": definition.adopted_text_type().map(|(name, _)| name.clone()),
         "families": definition.annotation_families.keys().cloned().collect::<Vec<_>>(),
+        "title_block": definition.adopted_title_block().map(|(name, block)| json!({
+            "name": name, "width": block.width, "height": block.height
+        })),
         "owned": {
             "level": definition.level_heads.keys().cloned().collect::<Vec<_>>(),
             "spot": definition.spot_elevations.keys().cloned().collect::<Vec<_>>(),
@@ -24560,6 +24564,8 @@ fn custom_standard(s: &mut Session, p: &Value) -> R {
         "text_types",
         "text_type_name",
         "annotation_families",
+        "title_block_name",
+        "title_block",
     ];
     let control = ["name", "like", "from_project", "set", "rename", "delete"];
     only(c, p, &[&control[..], &fields[..]].concat())?;

@@ -53,6 +53,7 @@ pub const AUTO: &[(&str, &str)] = &[
     ("SHEET_NAME", "the sheet's name"),
     ("SHEET_NUMBER", "the sheet's number"),
     ("SCALE", "the scale of the views on it (1 : 100), or AS INDICATED when they differ"),
+    ("PAPER", "the sheet's paper size (A3, ANSI D)"),
     ("DATE", "today's date, as the project's language writes dates"),
     ("SHEET_INDEX", "the sheet's place among the project's sheets, by number, from 1 (two digits)"),
     ("SHEET_COUNT", "how many sheets the project has (two digits)"),
@@ -355,7 +356,21 @@ impl Model {
             return self.title_blocks.get_key_value(&sh.title_block).map(|(n, t)| (n.as_str(), t));
         }
         let paper = crate::model::paper_name(&sh.size);
-        self.title_blocks.iter().find(|(_, t)| t.sizes.iter().any(|s| crate::model::paper_name(s) == paper)).map(|(n, t)| (n.as_str(), t))
+        if let Some(found) = self.title_blocks.iter().find(|(_, t)| t.sizes.iter().any(|s| crate::model::paper_name(s) == paper)) {
+            return Some((found.0.as_str(), found.1));
+        }
+        // A standard that owns a title block draws it when the project names no other for the paper.
+        self.standard_title_block().filter(|(_, t)| t.sizes.is_empty() || t.sizes.iter().any(|s| crate::model::paper_name(s) == paper))
+    }
+
+    /// The title block of the technical standard the project follows, when it owns one: the Ukrainian standard's
+    /// ДСТУ form 3 among them.
+    pub fn standard_title_block(&self) -> Option<(&str, &TitleBlock)> {
+        match &self.standard {
+            Some(crate::standards::StandardRef::Builtin(std)) => std.definition().adopted_title_block(),
+            Some(crate::standards::StandardRef::Custom(name)) => self.standards.get(name).and_then(|d| d.adopted_title_block()),
+            None => None,
+        }
     }
 }
 
@@ -697,6 +712,7 @@ pub fn values(m: &Model, id: impl Key, scale: &str) -> BTreeMap<String, String> 
         ("SHEET_NAME", sheet.name.clone()),
         ("SHEET_NUMBER", sheet.number.clone()),
         ("SCALE", scale.to_string()),
+        ("PAPER", crate::model::paper_name(&sheet.size)),
         ("DATE", today(m.language)),
         ("SHEET_INDEX", format!("{index:02}")),
         ("SHEET_COUNT", format!("{:02}", numbers.len())),
