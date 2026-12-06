@@ -7517,6 +7517,22 @@ fn the_ukrainian_standard_applies_its_types_and_locks_them() {
     let (block_name, block) = s.model.title_block_of(s.model.sheet(sheet).unwrap()).unwrap();
     assert_eq!(block_name, "UA – Title Block");
     assert_eq!((block.width, block.height), (185.0, 55.0));
+    // Every field of the stamp is the sheet's to fill, including the automatic values it overrides.
+    run(
+        &mut s,
+        "modify",
+        json!({"id": sheet, "fields": {
+            "STAGE": "П", "DEVELOPED_BY": "Іваненко І.І.", "CHECKED_BY": "Петренко П.П.",
+            "PROJECT_NUMBER": "1234-АР-2026", "BUILDING": "Житловий будинок",
+            "ORGANIZATION": "Проектний інститут"
+        }}),
+    );
+    let values = crate::sheet::title_values(&s.model, sheet);
+    assert_eq!(values["STAGE"], "П");
+    assert_eq!(values["DEVELOPED_BY"], "Іваненко І.І.");
+    assert_eq!(values["PROJECT_NUMBER"], "1234-АР-2026");
+    assert_eq!(values["BUILDING"], "Житловий будинок");
+    assert_eq!(values["ORGANIZATION"], "Проектний інститут");
     // The built-in standard locks the types it owns, and lists what it owns.
     let e = s.execute("section_type", &json!({"name": "UA – Section", "text_size": 3.0})).unwrap_err();
     assert!(e.contains("read-only"), "{e}");

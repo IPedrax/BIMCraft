@@ -1377,6 +1377,31 @@ fn type_value_changes(values: &[TypeValue], units: Units) -> Result<serde_json::
     Ok(out)
 }
 
+/// The interface's name for an automatic title block field.
+fn auto_field_label(key: &str) -> String {
+    t(match key {
+        "PROJECT" => "Project",
+        "PROJECT_NUMBER" => "Project number",
+        "BUILDING" => "Building",
+        "ORGANIZATION" => "Organization",
+        "SHEET_NAME" => "Sheet name",
+        "SHEET_INDEX" => "Sheet index",
+        "SHEET_COUNT" => "Sheet count",
+        "PAPER" => "Paper",
+        "SCALE" => "Scale",
+        "DATE" => "Date",
+        "REVISION" => "Revision",
+        "CLIENT" => "Client",
+        "PROJECT_ADDRESS" => "Address",
+        "PROJECT_STATUS" => "Status",
+        "ISSUE_DATE" => "Issue date",
+        "AUTHOR" => "Author",
+        "ORGANIZATION_DESCRIPTION" => "Organization description",
+        _ => key,
+    })
+    .to_string()
+}
+
 impl BimApp {
     /// Commands a Type Properties dialog runs together: one undo step. Whether they were done; why not in `error`.
     fn run_type_commands(&mut self, commands: Vec<(&'static str, Value)>, error: &mut Option<String>) -> bool {
@@ -3985,6 +4010,17 @@ impl BimApp {
             _ => built_in.to_string(),
         };
         let values = bimcraft_core::sheet::title_values(model, id);
+        // Every parameter the stamp prints: its own fields, then the automatic ones its texts name. A sheet gives any
+        // of them its value; an empty one shows what the project or the sheet already says.
+        let defined: BTreeSet<String> = tb.iter().flat_map(|t| t.fields.iter()).map(|f| f.key.to_ascii_uppercase()).collect();
+        let mut auto_keys = Vec::new();
+        if let Some(t) = tb {
+            for key in t.texts.iter().flat_map(|text| bimcraft_core::titleblock::keys_in(&text.text)) {
+                if bimcraft_core::titleblock::is_auto(&key) && !defined.contains(&key) && !auto_keys.contains(&key) {
+                    auto_keys.push(key);
+                }
+            }
+        }
         grid(ui, ("sheet-title-block", id), |ui| {
             let label = ui.label(t("Title Block"));
             let shown = match chosen.as_str() {
@@ -4008,6 +4044,16 @@ impl BimApp {
                 let label = ui.label(f.shown());
                 let current = sheet.fields.get(&key).cloned().unwrap_or_default();
                 let hint = values.get(&key).filter(|_| current.is_empty()).cloned().unwrap_or_default();
+                if let Some(typed) = self.field(ui, id, &format!("title.{key}"), current, label.id, &hint) {
+                    let v = if typed.trim().is_empty() { Value::Null } else { json!(typed) };
+                    change = Some(json!({"id": id, "fields": {key: v}}));
+                }
+                ui.end_row();
+            }
+            for key in &auto_keys {
+                let label = ui.label(auto_field_label(key));
+                let current = sheet.fields.get(key).cloned().unwrap_or_default();
+                let hint = values.get(key).filter(|_| current.is_empty()).cloned().unwrap_or_default();
                 if let Some(typed) = self.field(ui, id, &format!("title.{key}"), current, label.id, &hint) {
                     let v = if typed.trim().is_empty() { Value::Null } else { json!(typed) };
                     change = Some(json!({"id": id, "fields": {key: v}}));

@@ -141,7 +141,7 @@ pub(super) fn title_block() -> TitleBlock {
         text(175.0, 22.0, "{SHEET_COUNT}", 2.5, TbAlign::Center),
         wrapped(100.0, 12.5, "{SHEET_NAME}", 4.0, TbAlign::Center, 66.0, 13.0),
         wrapped(160.0, 12.5, "{ORGANIZATION}", 4.0, TbAlign::Center, 46.0, 13.0),
-        text(2.0, 2.5, "Копировал", 2.0, TbAlign::Left),
+        text(2.0, 2.5, "Копіював", 2.0, TbAlign::Left),
         wrapped(21.0, 2.5, "{COPIED_BY}", 2.0, TbAlign::Left, 42.0, 4.0),
         text(66.0, 2.5, "Формат", 2.0, TbAlign::Left),
         wrapped(85.0, 2.5, "{PAPER}", 2.0, TbAlign::Left, 90.0, 4.0),
@@ -166,7 +166,7 @@ pub(super) fn title_block() -> TitleBlock {
     let field = |key: &str, label: &str, default: &str| Field {
         key: key.to_string(),
         label: label.to_string(),
-        scope: Scope::Project,
+        scope: Scope::Sheet,
         default: default.to_string(),
     };
     TitleBlock {
@@ -181,20 +181,20 @@ pub(super) fn title_block() -> TitleBlock {
         logos: Vec::new(),
         texts,
         fields: vec![
-            field("STAGE", "Stage", "Р"),
-            field("DEVELOPED_BY", "Developed by", ""),
-            field("DEVELOPED_SIGNATURE", "Developed signature", ""),
-            field("DEVELOPED_DATE", "Developed date", ""),
-            field("CHECKED_BY", "Checked by", ""),
-            field("CHECKED_SIGNATURE", "Checked signature", ""),
-            field("CHECKED_DATE", "Checked date", ""),
-            field("NORMCHECK_BY", "Norm control by", ""),
-            field("NORMCHECK_SIGNATURE", "Norm control signature", ""),
-            field("NORMCHECK_DATE", "Norm control date", ""),
-            field("APPROVED_BY", "Approved by", ""),
-            field("APPROVED_SIGNATURE", "Approved signature", ""),
-            field("APPROVED_DATE", "Approved date", ""),
-            field("COPIED_BY", "Copied by", ""),
+            field("STAGE", "Стадія", "Р"),
+            field("DEVELOPED_BY", "Розробив — ПІБ", ""),
+            field("DEVELOPED_SIGNATURE", "Розробив — підпис", ""),
+            field("DEVELOPED_DATE", "Розробив — дата", ""),
+            field("CHECKED_BY", "Перевірив — ПІБ", ""),
+            field("CHECKED_SIGNATURE", "Перевірив — підпис", ""),
+            field("CHECKED_DATE", "Перевірив — дата", ""),
+            field("NORMCHECK_BY", "Н. контр. — ПІБ", ""),
+            field("NORMCHECK_SIGNATURE", "Н. контр. — підпис", ""),
+            field("NORMCHECK_DATE", "Н. контр. — дата", ""),
+            field("APPROVED_BY", "Затв. — ПІБ", ""),
+            field("APPROVED_SIGNATURE", "Затв. — підпис", ""),
+            field("APPROVED_DATE", "Затв. — дата", ""),
+            field("COPIED_BY", "Копіював", ""),
         ],
     }
 }
@@ -419,6 +419,8 @@ mod tests {
         assert!(block.texts.iter().any(|t| t.text == "{PROJECT}"));
         assert!(block.texts.iter().any(|t| t.text == "{SHEET_INDEX}"));
         assert!(block.texts.iter().any(|t| t.text == "Стадія"));
+        assert!(block.texts.iter().any(|t| t.text == "Копіював"));
+        assert!(!block.texts.iter().any(|t| t.text.contains("Копировал")));
         assert!(block.fields.iter().any(|f| f.key == "STAGE" && f.default == "Р"));
     }
 
