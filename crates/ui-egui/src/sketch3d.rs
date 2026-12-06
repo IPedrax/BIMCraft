@@ -242,7 +242,7 @@ impl BimApp {
                 }
             }
         }
-        sk.paint(p, |q| plane.screen(q), over, cursor, &self.sketch_lit());
+        sk.paint(p, |q| plane.screen(q), over, cursor, &self.sketch_lit(), &sk.chain_members());
         // Pick Lines: the picked line beside the one under the pointer, by the Options Bar's Offset.
         if matches!(self.tool, Tool::SketchLine(_))
             && self.shape() == draw::Shape::PickLines

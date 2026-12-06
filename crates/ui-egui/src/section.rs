@@ -321,6 +321,24 @@ impl BimApp {
             Tool::PickLevel => pick_level(&d, q),
             _ => None,
         });
+        // The detail lines under the cursor: Tab lights their tangent chain, as it does in a plan.
+        let detail_under: Vec<Id> = local
+            .map(|q| {
+                let (x, y) = unproject(q);
+                d.pick_all((x, y), PICK / k)
+                    .into_iter()
+                    .filter(|i| matches!(model.elements.get(*i), Some(Element::DetailLine(l)) if model.same(l.view, id)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if self.tool != Tool::Modify {
+            self.canvas.chain_clear();
+        } else if self.canvas.chain_active {
+            let members = self.canvas.chain_members();
+            if !detail_under.iter().any(|i| members.contains(i)) {
+                self.canvas.chain_clear();
+            }
+        }
         // On the selected curtain wall under the cursor, Tab goes through its parts there, on the plane the view looks at.
         let tab = ui.input(|i| i.key_pressed(egui::Key::Tab)) && local.is_some();
         if tab {
@@ -330,7 +348,27 @@ impl BimApp {
                 }
             });
         }
-        if (std::mem::take(&mut self.tab_cycle) | std::mem::take(&mut self.face_cycle) || tab)
+        // Tab in Modify lights the chain of the detail lines under the pointer first, then each of them alone.
+        let mut chain_tabbed = false;
+        if tab && self.tool == Tool::Modify && !detail_under.is_empty() {
+            let shift = ui.input(|i| i.modifiers.shift);
+            if self.canvas.chain_active {
+                self.canvas.chain_advance(shift);
+            } else {
+                let drawn: std::collections::BTreeSet<Id> = d.owners.iter().flatten().copied().collect();
+                let list = crate::chain::plan_candidates(&model, id, &detail_under, &drawn, 64);
+                self.canvas.chain_start(list, id, shift);
+            }
+            let n = self.canvas.chain_members().len();
+            if n > 1 {
+                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false };
+            } else if !self.status.error {
+                self.status = Status::default();
+            }
+            chain_tabbed = self.canvas.chain_active;
+        }
+        let hovered = self.canvas.chain_seed().or(hovered);
+        if (std::mem::take(&mut self.tab_cycle) | std::mem::take(&mut self.face_cycle) || (tab && !chain_tabbed))
             && let (Some(q), Some(wall)) = (local, hovered)
             && crate::curtain::tab_wall(&model, &self.selection, &[wall], Some(wall), self.tool == Tool::Modify) == Some(wall)
             && let Some((cam, _)) = render::section_camera(&model, id, view)
@@ -349,10 +387,15 @@ impl BimApp {
         // seen on it; a group under the pointer lights its members, as a click would take it; in Edit Group the rest is greyed.
         let lit = crate::curtain::tinted_selection(&model, &self.lit_selection());
         let scope = self.session.group_scope();
-        let hover_lit = match self.tool {
+        let mut hover_lit = match self.tool {
             Tool::Modify => crate::groups::hover_lit(&model, hovered, scope.as_ref(), self.group_pick()),
             _ => hovered.into_iter().collect(),
         };
+        for id in self.canvas.chain_members() {
+            if !hover_lit.contains(&id) {
+                hover_lit.push(id);
+            }
+        }
         let lit_hover = crate::curtain::tinted_hover(&model, &self.selection, hovered);
         let mut tints: Vec<(Id, Rgb)> = lit
             .iter()
@@ -597,10 +640,16 @@ impl BimApp {
                 self.curtain_face_click(on);
             }
             (Some(q), Tool::Modify) => {
-                // A member of a group is picked as its group, as in a plan.
-                let found: Vec<Id> = pick(&self.cut, &d, q).into_iter().collect();
-                let found = self.group_picks(&self.session.model, &found, true);
+                // A member of a group is picked as its group, as in a plan; a chain Tab lit is taken whole.
+                let chain = self.canvas.chain_members();
+                let found: Vec<Id> = if chain.is_empty() {
+                    let found: Vec<Id> = pick(&self.cut, &d, q).into_iter().collect();
+                    self.group_picks(&self.session.model, &found, true)
+                } else {
+                    self.group_picks(&self.session.model, &chain, true)
+                };
                 self.pick_up(found, click_modifiers(ui));
+                self.canvas.chain_clear();
             }
             (Some(q), Tool::Demolish) => {
                 if let Some(id) = pick(&self.cut, &d, q) {

@@ -7,6 +7,7 @@ use bimcraft_i18n::msg;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use bimcraft_core::chain::{ChainEnds, ChainLine};
 use bimcraft_core::geom::{self, P2};
 use bimcraft_core::model::{Element, Id, Line, Model, TOL, Wall};
 use bimcraft_core::render::View;
@@ -146,6 +147,10 @@ pub struct Sketch {
     seen_picks: BTreeMap<usize, Pick>,
     /// Walls' Outline's lines as the last frame saw them, with `seen`.
     seen_outlines: Vec<Vec<SketchLine>>,
+    /// Tab's candidates for the sketch lines under the pointer, and the one it has come to (a tangent chain or one line).
+    pub(crate) chain_candidates: Vec<crate::chain::Candidate<usize>>,
+    pub(crate) chain_index: usize,
+    pub(crate) chain_active: bool,
 }
 
 /// How many changes of a sketch Ctrl+Z can take back.
@@ -204,6 +209,9 @@ impl Sketch {
             history: Vec::new(),
             seen_picks: BTreeMap::new(),
             seen_outlines: Vec::new(),
+            chain_candidates: Vec::new(),
+            chain_index: 0,
+            chain_active: false,
         }
     }
 
@@ -216,6 +224,107 @@ impl Sketch {
             .filter(|(_, d)| *d <= reach)
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(i, _)| i)
+    }
+
+    /// Every line within `reach` mm of `p`, nearest first, by their place in the sketch: what Tab may take.
+    pub fn lines_at(&self, p: P2, reach: f64) -> Vec<usize> {
+        let mut near: Vec<(usize, f64)> = self.lines.iter().enumerate().map(|(i, l)| (i, l.dist(p))).filter(|(_, d)| *d <= reach).collect();
+        near.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+        near.into_iter().map(|(i, _)| i).collect()
+    }
+
+    /// The sketch as the chain builder sees it: each line by its place, its ends and tangents.
+    fn chain_lines(&self) -> Vec<ChainLine<usize>> {
+        self.lines.iter().enumerate().filter_map(|(i, l)| Some(ChainLine { key: i, ends: ChainEnds::of_curve(&l.curve)? })).collect()
+    }
+
+    /// The lines Tab is lighting, or none.
+    pub(crate) fn chain_members(&self) -> Vec<usize> {
+        if !self.chain_active {
+            return Vec::new();
+        }
+        self.chain_candidates.get(self.chain_index).map(|c| c.members()).unwrap_or_default()
+    }
+
+    pub(crate) fn chain_length(&self) -> usize {
+        self.chain_members().len()
+    }
+
+    pub(crate) fn chain_truncated(&self) -> bool {
+        self.chain_active && self.chain_candidates.get(self.chain_index).is_some_and(|c| c.truncated())
+    }
+
+    pub(crate) fn chain_clear(&mut self) -> bool {
+        let was = self.chain_active || !self.chain_candidates.is_empty();
+        self.chain_candidates.clear();
+        self.chain_index = 0;
+        self.chain_active = false;
+        was
+    }
+
+    /// A pointer that left the chain lets it go; one that moved along the same chain keeps it.
+    pub(crate) fn chain_track(&mut self, p: Option<P2>, reach: f64) {
+        if !self.chain_active {
+            return;
+        }
+        let under = p.map(|q| self.lines_at(q, reach)).unwrap_or_default();
+        let members = self.chain_members();
+        if !under.iter().any(|i| members.contains(i)) {
+            self.chain_clear();
+        }
+    }
+
+    /// Tab: the first press lights the first candidate of the lines under the pointer, each after it steps on, Shift back.
+    pub(crate) fn chain_tab(&mut self, p: Option<P2>, reach: f64, shift: bool) {
+        let under = p.map(|q| self.lines_at(q, reach)).unwrap_or_default();
+        if !self.chain_active {
+            let lines = self.chain_lines();
+            let list = crate::chain::candidates(&under, 64, |_| lines.clone());
+            self.chain_index = if shift { list.len().saturating_sub(1) } else { 0 };
+            self.chain_candidates = list;
+            self.chain_active = !self.chain_candidates.is_empty();
+        } else {
+            let n = self.chain_candidates.len();
+            if n == 0 {
+                self.chain_clear();
+            } else {
+                self.chain_index = if shift { (self.chain_index + n - 1) % n } else { (self.chain_index + 1) % n };
+            }
+        }
+    }
+
+    /// A click on a line Tab lit takes the whole chain: Ctrl adds it, Shift takes it away, else it is the selection.
+    pub(crate) fn chain_click(&mut self, hit: Option<usize>, mods: Modifiers) -> bool {
+        if !self.chain_active {
+            return false;
+        }
+        let Some(hit) = hit else { return false };
+        let members = self.chain_members();
+        if !members.contains(&hit) {
+            return false;
+        }
+        if mods.shift {
+            for i in members {
+                self.picked.remove(&i);
+            }
+        } else if mods.ctrl || mods.command {
+            self.picked.extend(members);
+        } else {
+            self.picked = members.into_iter().collect();
+        }
+        self.chain_clear();
+        true
+    }
+
+    /// Enter while Tab has a chain: the whole chain becomes the selection.
+    pub(crate) fn chain_enter(&mut self) -> bool {
+        if !self.chain_active {
+            return false;
+        }
+        let members = self.chain_members();
+        self.picked = members.into_iter().collect();
+        self.chain_clear();
+        true
     }
 
     /// The nearest actual straight segment, including one of a polyline: Align's candidate.
@@ -476,7 +585,7 @@ impl Sketch {
     /// The lines, each in its colour: picked (or `lit`, a tool's picks) or under the cursor as a selection is, wrong in the error colour; a picked
     /// line's grips at its ends; the line under the cursor named by its id. While a grip is dragged to `cursor`, the lines
     /// joined there follow it.
-    pub fn paint(&self, p: &Painter, at: impl Fn(P2) -> Pos2, hovered: Option<usize>, cursor: Option<P2>, lit: &[usize]) {
+    pub fn paint(&self, p: &Painter, at: impl Fn(P2) -> Pos2, hovered: Option<usize>, cursor: Option<P2>, lit: &[usize], chain: &[usize]) {
         let moved = |q: P2| match (self.drag, cursor) {
             (Some(Drag::Grip(from)), Some(to)) if q.dist(from) <= TOL => to,
             _ => q,
@@ -484,7 +593,7 @@ impl Sketch {
         for (i, l) in self.lines.iter().enumerate() {
             let (width, colour) = match () {
                 () if self.picked.contains(&i) || lit.contains(&i) => (3.0, canvas_pal().accent),
-                () if hovered == Some(i) => (3.0, canvas_pal().hover),
+                () if chain.contains(&i) || hovered == Some(i) => (3.0, canvas_pal().hover),
                 () if self.wrong.contains(&i) => (3.0, canvas_pal().error),
                 () if l.style.as_deref() == Some(bimcraft_core::model::RAMP_RUN) => (2.0, RUN_LINE),
                 () => (2.0, SKETCH),
@@ -662,6 +771,9 @@ impl BimApp {
             seen,
             seen_picks: BTreeMap::new(),
             seen_outlines: Vec::new(),
+            chain_candidates: Vec::new(),
+            chain_index: 0,
+            chain_active: false,
         });
         self.forget_picks();
         self.selection.clear();
@@ -1083,6 +1195,10 @@ impl BimApp {
         match &mut self.tool {
             Tool::Modify => {
                 let hit = sk.line_at(raw, reach);
+                if sk.chain_click(hit, mods) {
+                    return;
+                }
+                sk.chain_clear();
                 if !(mods.shift || mods.command || mods.ctrl) {
                     sk.picked.clear();
                 }

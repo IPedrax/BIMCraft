@@ -415,13 +415,20 @@ impl Staged {
     /// The family's reference line drawn nearest point `q` of view `which` (mm), within `reach` mm of it: its place in the
     /// family's `lines`. A line seen end on is a point there, and is picked as one.
     pub fn line_at(&self, which: Which, q: P2, reach: f64) -> Option<usize> {
-        self.lines
+        self.lines_at(which, q, reach).first().copied()
+    }
+
+    /// Every reference line drawn within `reach` mm of `q` in `which`, nearest first, by its place in the family.
+    pub fn lines_at(&self, which: Which, q: P2, reach: f64) -> Vec<usize> {
+        let mut near: Vec<(usize, f64)> = self
+            .lines
             .iter()
             .enumerate()
             .map(|(i, (a, b))| (i, geom::dist_to_segment(q, self.to_view(which, *a), self.to_view(which, *b))))
             .filter(|(_, d)| d.is_finite() && *d <= reach)
-            .min_by(|x, y| x.1.total_cmp(&y.1))
-            .map(|(i, _)| i)
+            .collect();
+        near.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+        near.into_iter().map(|(i, _)| i).collect()
     }
 
     /// The family's plane a reference plane of the scratch model drawn by `owner` stands for: Ref. Level for the level an

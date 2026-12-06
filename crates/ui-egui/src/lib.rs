@@ -19,6 +19,7 @@ mod browser;
 mod cad;
 mod camera;
 mod canvas;
+mod chain;
 mod classification;
 mod clipboard;
 mod clouds;
@@ -3081,6 +3082,31 @@ impl BimApp {
         if matches!(self.tool, Tool::Scale(_)) {
             enter = false;
         }
+        // Enter takes the chain Tab lit, as a click on it would, before a tool's own chain.
+        if enter && matches!(self.tool, Tool::Modify) {
+            let chain = self.canvas.chain_members();
+            if !chain.is_empty() {
+                self.pick_up(chain, Modifiers::NONE);
+                self.canvas.chain_clear();
+                enter = false;
+            }
+        }
+        if enter
+            && matches!(self.tool, Tool::Modify)
+            && let Some(sk) = self.sketch.as_mut()
+            && sk.chain_enter()
+        {
+            enter = false;
+        }
+        // Enter in a family document takes the chain Tab lit there.
+        if enter && let Some(ed) = self.active_family_mut() {
+            let chain = ed.views.chain_members();
+            if !chain.is_empty() {
+                ed.selection.apply(&chain, crate::editor::select_box::How::Replace);
+                ed.views.chain_clear();
+                enter = false;
+            }
+        }
         if enter && let Sheet::Section(view) = self.sheet {
             self.vertical_enter(view);
             enter = false;
@@ -4049,6 +4075,11 @@ impl BimApp {
             self.clear_typed();
             return;
         }
+        // Esc lets Tab's chain go without touching the selection.
+        if self.sketch.as_mut().is_some_and(|sk| sk.chain_clear()) || self.canvas.chain_clear() {
+            self.status = Status::default();
+            return;
+        }
         // Esc drops the drawing's marked references with the points they were marked for.
         self.canvas.guides_reset();
         // Walls' Outline's Options Bar clears its walls first: the mode itself stays on.
@@ -4061,6 +4092,10 @@ impl BimApp {
         // A note's leader point clicked goes first, the Text tool staying on.
         if self.note_arrow.take().is_some() {
             self.status = Status::default();
+            return;
+        }
+        // Tab's chain in a family document goes first, without touching what is selected.
+        if self.active_family_mut().is_some_and(|ed| ed.views.chain_clear()) {
             return;
         }
         // A form selected in a family document goes first.

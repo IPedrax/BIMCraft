@@ -6991,6 +6991,7 @@ mod autosave;
 mod browser;
 mod cad;
 mod camera_views;
+mod chain;
 mod chinese;
 mod classification;
 mod clipboard;
