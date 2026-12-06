@@ -21573,7 +21573,7 @@ msgid "circle"
 msgstr "cirkel"
 
 #: crates/ui-egui/src/clipboard.rs:572
-#: crates/ui-egui/src/section.rs:663
+#: crates/ui-egui/src/section.rs:687
 msgid "click a level line"
 msgstr ""
 
@@ -22226,7 +22226,7 @@ msgstr "deze machine"
 
 #: crates/ui-egui/src/orbit.rs:2697
 #: crates/ui-egui/src/paper.rs:180
-#: crates/ui-egui/src/section.rs:670
+#: crates/ui-egui/src/section.rs:694
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "dit gereedschap werkt in plattegronden: open er een via de Projectbrowser"
 
