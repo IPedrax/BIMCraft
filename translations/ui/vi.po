@@ -1134,7 +1134,7 @@ msgstr "Kích thước căn thẳng (DI): chọn các mặt tường song song, 
 msgid "Aligned Dimension in 3D"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1590
+#: crates/ui-egui/src/orbit.rs:1656
 msgid "Aligned dimension: {}"
 msgstr ""
 
@@ -1617,7 +1617,7 @@ msgstr "Diện tích"
 msgid "Area and Volume Computations"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:657
+#: crates/ui-egui/src/orbit.rs:669
 msgid "Area {}"
 msgstr ""
 
@@ -1861,7 +1861,7 @@ msgstr "Đường trục: đường mà biên dạng quay quanh, vẽ bằng hai
 msgid "Axonometric"
 msgstr "Trục đo"
 
-#: crates/ui-egui/src/orbit.rs:740
+#: crates/ui-egui/src/orbit.rs:752
 msgid "BACK"
 msgstr ""
 
@@ -1935,7 +1935,7 @@ msgstr ""
 msgid "BIMCraft's own: the tools in a palette, the Inspector and the Navigator on the right"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:738
+#: crates/ui-egui/src/orbit.rs:750
 msgid "BOTTOM"
 msgstr ""
 
@@ -2307,7 +2307,7 @@ msgid "Build"
 msgstr "Xây dựng"
 
 #: crates/ui-egui/src/editor/document.rs:2451
-#: crates/ui-egui/src/orbit.rs:1779
+#: crates/ui-egui/src/orbit.rs:1845
 msgid "Building 3D view…"
 msgstr ""
 
@@ -4661,7 +4661,7 @@ msgid "Cost"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:2455
-#: crates/ui-egui/src/orbit.rs:1783
+#: crates/ui-egui/src/orbit.rs:1849
 msgid "Could not fit the 3D view: {}"
 msgstr ""
 
@@ -5622,7 +5622,7 @@ msgstr "Đường chi tiết (DL): mỗi lần nhấp tạo một đường nố
 msgid "Detail elements only ({})"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1788
+#: crates/ui-egui/src/orbit.rs:1854
 msgid "Detail shown from {} to {}; {} elements farther away are left out to fit the memory there is."
 msgstr ""
 
@@ -7072,7 +7072,7 @@ msgstr "Cao độ mắt nhìn"
 msgid "Eye Height:"
 msgstr "Chiều cao mắt nhìn:"
 
-#: crates/ui-egui/src/orbit.rs:739
+#: crates/ui-egui/src/orbit.rs:751
 msgid "FRONT"
 msgstr ""
 
@@ -8512,7 +8512,7 @@ msgstr "Tô sáng đối tượng dưới con trỏ"
 msgid "Home"
 msgstr "Trang chủ"
 
-#: crates/ui-egui/src/orbit.rs:2821
+#: crates/ui-egui/src/orbit.rs:2887
 msgid "Home View"
 msgstr "Khung nhìn mặc định"
 
@@ -9507,7 +9507,7 @@ msgstr "Chậu rửa bếp"
 msgid "Know the survey coordinates of one spot, such as a site corner or a benchmark? Type them here, press Pick Point and Specify, and click that spot in the view. The window hides while you pick and comes back so you can check before OK. A wall's corner gives its bottom; a floor, roof or ceiling gives its top."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:742
+#: crates/ui-egui/src/orbit.rs:754
 msgid "LEFT"
 msgstr ""
 
@@ -10166,7 +10166,7 @@ msgid "Loaded; nothing taken from it yet"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:2566
-#: crates/ui-egui/src/orbit.rs:2064
+#: crates/ui-egui/src/orbit.rs:2130
 msgid "Loading 3D view onto the card…"
 msgstr ""
 
@@ -11655,7 +11655,7 @@ msgstr ""
 msgid "No Clip"
 msgstr "Không cắt"
 
-#: crates/ui-egui/src/orbit.rs:659
+#: crates/ui-egui/src/orbit.rs:671
 msgid "No area: its points aren't in one plane"
 msgstr ""
 
@@ -13214,11 +13214,11 @@ msgstr ""
 msgid "Pick a circle or an arc, then click where the dimension goes."
 msgstr "Chọn một đường tròn hoặc một cung, rồi nhấp vào vị trí đặt kích thước."
 
-#: crates/ui-egui/src/orbit.rs:1594
+#: crates/ui-egui/src/orbit.rs:1660
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2669
+#: crates/ui-egui/src/orbit.rs:2735
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr ""
 
@@ -13226,7 +13226,7 @@ msgstr ""
 msgid "Pick a curved wall or an arc."
 msgstr "Chọn một tường cong hoặc một cung."
 
-#: crates/ui-egui/src/orbit.rs:2619
+#: crates/ui-egui/src/orbit.rs:2685
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Chọn một mặt của tường, sàn, trần hoặc mái để đặt nó lên."
 
@@ -13633,12 +13633,12 @@ msgid "Place Centre"
 msgstr "Đặt tâm"
 
 #: crates/ui-egui/src/lib.rs:2412
-#: crates/ui-egui/src/orbit.rs:1609
+#: crates/ui-egui/src/orbit.rs:1675
 msgid "Place Column"
 msgstr "Đặt cột"
 
 #: crates/ui-egui/src/lib.rs:2414
-#: crates/ui-egui/src/orbit.rs:1611
+#: crates/ui-egui/src/orbit.rs:1677
 msgid "Place Component"
 msgstr "Đặt thành phần"
 
@@ -13798,7 +13798,7 @@ msgid "Place Voice Outlet"
 msgstr "Đặt ổ cắm thoại"
 
 #: crates/ui-egui/src/lib.rs:2385
-#: crates/ui-egui/src/orbit.rs:1608
+#: crates/ui-egui/src/orbit.rs:1674
 msgid "Place Wall"
 msgstr "Đặt tường"
 
@@ -14499,7 +14499,7 @@ msgstr ""
 msgid "REDUNDANT"
 msgstr "THỪA"
 
-#: crates/ui-egui/src/orbit.rs:741
+#: crates/ui-egui/src/orbit.rs:753
 msgid "RIGHT"
 msgstr ""
 
@@ -18081,7 +18081,7 @@ msgstr "Số dây của hệ thống {}"
 msgid "Systems"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:737
+#: crates/ui-egui/src/orbit.rs:749
 msgid "TOP"
 msgstr ""
 
@@ -19046,7 +19046,7 @@ msgstr ""
 msgid "The view is edge-on to the sketch's plane: turn it to pick on it."
 msgstr "Khung nhìn đang nhìn ngang mép mặt phẳng phác thảo: hãy xoay khung nhìn để chọn trên đó."
 
-#: crates/ui-egui/src/orbit.rs:1580
+#: crates/ui-egui/src/orbit.rs:1646
 msgid "The view runs along the dimension: turn it to place its line."
 msgstr ""
 
@@ -19631,7 +19631,7 @@ msgstr ""
 msgid "Total selected items: {}"
 msgstr "Tổng số mục đã chọn: {}"
 
-#: crates/ui-egui/src/orbit.rs:650
+#: crates/ui-egui/src/orbit.rs:662
 msgid "Total {}"
 msgstr ""
 
@@ -21329,7 +21329,7 @@ msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:3073
 #: crates/ui-egui/src/editor/document.rs:1451
-#: crates/ui-egui/src/orbit.rs:2824
+#: crates/ui-egui/src/orbit.rs:2890
 msgid "Zoom to Fit"
 msgstr "Thu phóng vừa khít"
 
@@ -21577,11 +21577,11 @@ msgstr ""
 msgid "click on the curtain wall"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2749
+#: crates/ui-egui/src/orbit.rs:2815
 msgid "click on the floor's top"
 msgstr "nhấp trên mặt trên của sàn"
 
-#: crates/ui-egui/src/orbit.rs:2646
+#: crates/ui-egui/src/orbit.rs:2712
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr ""
 
@@ -22192,7 +22192,7 @@ msgstr "đã có tham số `{}`"
 msgid "there's no detail group yet: select detail lines and Create Group"
 msgstr "chưa có nhóm chi tiết nào: hãy chọn các đường chi tiết rồi Tạo nhóm"
 
-#: crates/ui-egui/src/orbit.rs:1528
+#: crates/ui-egui/src/orbit.rs:1594
 msgid "there's no face to paint there"
 msgstr "không có mặt nào để sơn ở đó"
 
@@ -22208,7 +22208,7 @@ msgstr ""
 msgid "this machine"
 msgstr "máy này"
 
-#: crates/ui-egui/src/orbit.rs:2636
+#: crates/ui-egui/src/orbit.rs:2702
 #: crates/ui-egui/src/paper.rs:180
 #: crates/ui-egui/src/section.rs:621
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -22747,7 +22747,7 @@ msgid "{} of {} up, at {}"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:7198
-#: crates/ui-egui/src/orbit.rs:2429
+#: crates/ui-egui/src/orbit.rs:2495
 msgid "{} of {} {}"
 msgstr "{} của {} {}"
 
@@ -23137,11 +23137,11 @@ msgstr ""
 msgid "{}: how far over the level it is measured from"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1622
+#: crates/ui-egui/src/orbit.rs:1688
 msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1618
+#: crates/ui-egui/src/orbit.rs:1684
 msgid "{}: in the 3D view its points go on a level face (the top of a floor, a column, a flat roof or a level): point at one"
 msgstr ""
 
