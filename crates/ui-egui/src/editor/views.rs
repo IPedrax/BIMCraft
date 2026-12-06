@@ -1997,7 +1997,7 @@ impl FamilyEditor {
         let values = self.values();
         // Shift keeps the drag square from where it began; a snap off the axis would break that, so it is not asked for.
         if square && let Some(base) = from.last().copied() {
-            return bimcraft_core::snap::orthogonal_step(base, q).0;
+            return bimcraft_core::geom::micron(bimcraft_core::snap::orthogonal_step(base, q).0);
         }
         let (traces, segments) = snap_targets(&f, &values, st, which, avoid);
         let reach =
