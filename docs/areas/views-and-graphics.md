@@ -788,8 +788,9 @@ detail lines; in a sketch, its lines; in a family's plan or elevation, its refer
 wall, a grid or a reference plane, and hidden elements, links and geometry another view holds are out of it. The family
 editor chains its reference lines by their real 3D ends, so two lines its plan shows meeting but at different depths do not
 join. Lighting is pre-selection only: it changes neither the selection nor Undo, `Shift+Tab` steps back, `Esc` lets it go,
-and a click or Enter takes every line of it. How the plan's Tab and picking work is in [the desktop](desktop.md); the 3D
-view's own chains are not offered yet, and a line there is picked as it always was.
+and a click or Enter takes every line of it. In the 3D view the chain follows the projected axes of walls, grid lines, runs
+and separators; a family's 3D view chains its reference lines, and a 3D sketch its lines. How Tab and picking work is in
+[the desktop](desktop.md).
 
 ## Linked models
 

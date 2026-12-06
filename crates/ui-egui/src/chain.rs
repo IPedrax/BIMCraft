@@ -67,7 +67,11 @@ pub(crate) fn element_status(m: &Model, id: Id) -> String {
     match m.elements.get(id) {
         Some(e) => {
             let category = crate::lang::category(e.category(), false);
-            tf("{} {}", &[&category, &id.to_string()])
+            let type_name = serde_json::to_value(e).ok().and_then(|v| v.get("type").and_then(|t| t.as_str()).map(str::to_string));
+            match type_name {
+                Some(t) => tf("{}: {} ({})", &[&category, &t, &id.to_string()]),
+                None => tf("{} ({})", &[&category, &id.to_string()]),
+            }
         }
         None => tf("Element {}", &[&id.to_string()]),
     }
@@ -120,6 +124,44 @@ pub(crate) fn lines(m: &Model, view: Id, want: Kind, drawn: &BTreeSet<Id>) -> Ve
         .filter(|(id, _)| kind(m, **id) == Some(want))
         .filter_map(|(id, _)| Some(ChainLine { key: *id, ends: ends(m, view, *id)? }))
         .collect()
+}
+
+/// A line's axis in 3D: a wall at its base, a run at its level and offset, a grid or room separator on its level. None for
+/// anything that is not a chainable line.
+pub(crate) fn axis3d(m: &Model, id: Id) -> Option<ChainEnds<[f64; 3]>> {
+    let at = |a: P2, b: P2, z: f64| ChainEnds::of_segment([a.0, a.1, z], [b.0, b.1, z]);
+    match m.elements.get(id)? {
+        Element::Wall(w) => at(w.start, w.end, m.own_base(w)),
+        Element::Grid(g) => at(g.start, g.end, 0.0),
+        Element::Beam(r) | Element::Pipe(r) | Element::Duct(r) | Element::Conduit(r) | Element::CableTray(r) => {
+            at(r.start, r.end, m.elevation(r.level) + r.offset)
+        }
+        Element::RoomSeparator(r) => at(r.start, r.end, m.elevation(r.level)),
+        _ => None,
+    }
+}
+
+/// The 3D lines a view may chain: the walls and runs the scene draws, and the grids and separators (drawn as overlays,
+/// not as triangles).
+pub(crate) fn lines3d(m: &Model, drawn: &BTreeSet<Id>) -> Vec<ChainLine<Id, [f64; 3]>> {
+    m.elements
+        .iter()
+        .filter(|(id, e)| {
+            matches!(e, Element::Grid(_) | Element::RoomSeparator(_))
+                || matches!(
+                    e,
+                    Element::Wall(_) | Element::Beam(_) | Element::Pipe(_) | Element::Duct(_) | Element::Conduit(_) | Element::CableTray(_)
+                ) && drawn.contains(*id)
+        })
+        .filter_map(|(id, _)| Some(ChainLine { key: *id, ends: axis3d(m, *id)? }))
+        .collect()
+}
+
+/// The 3D candidates nearest first, then by category and id.
+pub(crate) fn order_3d(m: &Model, near: Vec<(Id, f64)>) -> Vec<Id> {
+    let mut near = near;
+    near.sort_by(|a, b| a.1.total_cmp(&b.1).then(rank(m, a.0).cmp(&rank(m, b.0))).then(a.0.cmp(&b.0)));
+    near.into_iter().map(|(id, _)| id).collect()
 }
 
 /// The candidates under the pointer after the first in ТЗ-017's order: nearest first, then by category (walls, grids,

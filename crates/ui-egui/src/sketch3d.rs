@@ -226,6 +226,20 @@ impl BimApp {
         if let Some(at) = click {
             self.sketch3d_click(&m, &plane, at, under, click_modifiers(ui));
         }
+        // Tab's chain of sketch lines in {3D}, as in a plan.
+        let tab = ui.input(|i| i.key_pressed(egui::Key::Tab));
+        if let Some(sk) = self.sketch.as_mut() {
+            let reach = plane.mm(f64::from(PICK));
+            if matches!(self.tool, Tool::Modify) {
+                if tab {
+                    sk.chain_tab(hover.and_then(|at| plane.at(at)), reach, shift);
+                } else {
+                    sk.chain_track(hover.and_then(|at| plane.at(at)), reach);
+                }
+            } else {
+                sk.chain_clear();
+            }
+        }
         let Some(sk) = &self.sketch else { return };
         let picking = matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. }) && sk.drag.is_none();
         let over = hover.filter(|_| picking).and_then(|at| plane.line_at(sk, at));
@@ -392,6 +406,10 @@ impl BimApp {
             Tool::Modify => {
                 let Some(sk) = &mut self.sketch else { return };
                 let hit = plane.line_at(sk, at);
+                if sk.chain_click(hit, mods) {
+                    return;
+                }
+                sk.chain_clear();
                 if !(mods.shift || mods.command || mods.ctrl) {
                     sk.picked.clear();
                 }

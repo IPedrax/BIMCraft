@@ -3164,6 +3164,14 @@ impl BimApp {
         self.temporary_dimension(ui, &model, &view, rect);
         self.dimension_overlays(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
+        // A right click on Tab's chain takes it before the menu opens, as a click does.
+        if response.secondary_clicked() {
+            let chain = self.canvas.chain_members();
+            if !chain.is_empty() {
+                self.pick_up(chain, Modifiers::NONE);
+                self.canvas.chain_clear();
+            }
+        }
         self.context_menu(&response);
         self.nav_bar(ui, rect, key);
         // A ring that is filling needs the next frame, even when the pointer is still.

@@ -671,6 +671,14 @@ impl BimApp {
             }
             (None, _) => {}
         }
+        // A right click on Tab's chain takes it before the menu opens, as a click does.
+        if response.secondary_clicked() {
+            let chain = self.canvas.chain_members();
+            if !chain.is_empty() {
+                self.pick_up(chain, click_modifiers(ui));
+                self.canvas.chain_clear();
+            }
+        }
         self.context_menu(&response);
         self.nav_bar(ui, rect, id);
     }

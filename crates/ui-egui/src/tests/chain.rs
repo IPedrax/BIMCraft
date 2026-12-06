@@ -115,6 +115,22 @@ fn chain_of_walls_at_corners_selects_the_wall_run() {
 }
 
 #[test]
+fn tab_in_3d_chains_the_walls() {
+    let mut h = app(BOX);
+    shortcut(&mut h, "3D");
+    assert_eq!(h.state().sheet, Sheet::View3D);
+    h.run();
+    let at = h.state().screen3([4000.0, 0.0, 1500.0]);
+    h.hover_at(at);
+    h.run();
+    key(&mut h, Key::Tab);
+    let members = h.state().canvas.chain_members();
+    let walls = ids(&h, "wall");
+    assert!(members.len() >= 2, "the wall's chain in 3D: {members:?}");
+    assert!(members.iter().all(|id| walls.contains(id)), "walls only: {members:?}");
+}
+
+#[test]
 fn tab_does_not_join_a_grid_to_a_detail_line_on_it() {
     let mut h = app(&format!("{BOX}\ngrid {{\"start\": [0, 2000], \"end\": [8000, 2000]}}"));
     h.state_mut().run("detail_line", json!({"view": "Level 1", "start": [2000, 2000], "end": [6000, 2000]})).expect("a line");

@@ -218,6 +218,18 @@ fn ref_line_chains(lines: &[RefLine]) -> Vec<bimcraft_core::chain::ChainLine<Pic
     lines.iter().filter_map(|l| Some(ChainLine { key: Picked::Line(l.guid), ends: ChainEnds::of_segment(l.start, l.end)? })).collect()
 }
 
+/// The family's reference planes as traces in `which`: a plane the view looks at edge-on has none and joins nothing.
+fn ref_plane_chains(planes: &[RefPlane], st: &Staged, which: Which) -> Vec<bimcraft_core::chain::ChainLine<Picked>> {
+    use bimcraft_core::chain::{ChainEnds, ChainLine};
+    planes
+        .iter()
+        .filter_map(|p| {
+            let (a, b) = plane_trace(st, which, &p.frame())?;
+            Some(ChainLine { key: Picked::Plane(p.guid), ends: ChainEnds::of_line(a, b)? })
+        })
+        .collect()
+}
+
 /// A view drawn: what it was drawn of, its scratch model, its frame and drawing (to pick in) and its picture.
 pub(super) struct Cached {
     key: u64,
@@ -302,6 +314,23 @@ impl Views {
         self.chain_active = false;
         self.chain_view = None;
         was
+    }
+
+    pub(crate) fn chain_start3d(&mut self, list: Vec<crate::chain::Candidate<Picked>>, shift: bool) {
+        self.chain_index = if shift { list.len().saturating_sub(1) } else { 0 };
+        self.chain_candidates = list;
+        self.chain_active = !self.chain_candidates.is_empty();
+        self.chain_view = None;
+    }
+
+    pub(crate) fn chain_advance(&mut self, shift: bool) {
+        let n = self.chain_candidates.len();
+        if n == 0 {
+            self.chain_clear();
+            return;
+        }
+        self.chain_index = if shift { (self.chain_index + n - 1) % n } else { (self.chain_index + 1) % n };
+        self.chain_active = true;
     }
 
     /// The work plane of the view shown.
@@ -721,7 +750,11 @@ impl FamilyEditor {
                 }
             } else {
                 let line_lines = ref_line_chains(&self.lines);
-                let list = crate::chain::candidates3d(&line_under, 64, |_| line_lines.clone());
+                let mut list = crate::chain::candidates3d(&line_under, 64, |_| line_lines.clone());
+                // Planes under the same pointer come after the lines: their chains and their singles.
+                let plane_lines = ref_plane_chains(&self.planes, &c.staged, which);
+                list.extend(crate::chain::candidates(&plane_under, 64, |_| plane_lines.clone()));
+                list.truncate(64);
                 if list.is_empty() {
                     if self.views.under.len() > 1 {
                         self.views.cycle = (self.views.cycle + 1) % self.views.under.len();

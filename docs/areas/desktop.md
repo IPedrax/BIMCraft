@@ -235,8 +235,8 @@ fields (length, then angle) and `Shift+Tab` steps the three, a number typed or n
 draws no chain (Dimension, a curtain wall's parts, a section, the 3D view) `Shift+Tab` is `Tab`. The line held is drawn
 in the canvas's hover ink before a click, so a face and a centre line are told apart before they are taken. A stair outside the rules takes `Tab` before both: the nearest stair that fits gives its
 riser, tread and width.
-With Modify (and in a sketch and a family document's plan or elevation) `Tab` lights the tangent chain of the line under the
-pointer: every line joined to it at a shared end, corners included, the whole rectangle or closed contour at once
+With Modify (and in a sketch, a family document's plan or elevation, and the 3D view) `Tab` lights the tangent chain of the
+line under the pointer: every line joined to it at a shared end, corners included, the whole rectangle or closed contour at once
 (`bimcraft_core::chain::tangent_chain`, `Canvas::chain_candidates`). Where three or more lines meet, the chain takes the
 straightest continuation and does not branch; a T junction or a crossing in the middle joins nothing. A chain keeps to its
 own category, so a detail line never joins a wall or a grid, a reference line never joins a plane, and only what the view
