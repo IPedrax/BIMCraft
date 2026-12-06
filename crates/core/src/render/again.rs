@@ -339,10 +339,8 @@ fn again(m: &Arc<Model>, kept: PlanKept) -> Option<(Raw, BTreeMap<Id, [f64; 4]>)
         // An outline next to one drawn again whose inked edges changed too, as a corner carried on along another's changed.
         more.extend(changed_edges(&old.edges, &new.edges, &only));
         if !more.is_subset(&only) {
-            // What the regions drawn again took of the draw before is gone from it: drawn whole.
-            if base.taken.iter().any(|t| *t) {
-                return None;
-            }
+            // What the regions drawn again took of the draw before is still in it, copied: free to take again.
+            base.taken.iter_mut().for_each(|t| *t = false);
             only.extend(more);
             continue;
         }
@@ -445,8 +443,9 @@ impl Old {
 
 /// The primitives of `old` and `new` of passes before `upto`, each in its place: `old`'s but those of the elements drawn again and
 /// of the passes drawn whole again, and all `new`'s; `new` holds them after, and its primitives of later passes. None where a
-/// primitive isn't of the pass and element it should be.
-pub(crate) fn splice(old: &mut Old, new: &mut Drawing, upto: u16) -> Option<()> {
+/// primitive isn't of the pass and element it should be. `copy`: `old`'s copied, so a draw that finds it must reach farther can
+/// begin again from the whole draw before; else moved.
+pub(crate) fn splice(old: &mut Old, new: &mut Drawing, upto: u16, copy: bool) -> Option<()> {
     new.mark();
     let mut kept = Vec::with_capacity(old.d.prims.len());
     let mut again = Among::new(Some(&old.only));
@@ -494,7 +493,6 @@ pub(crate) fn splice(old: &mut Old, new: &mut Drawing, upto: u16) -> Option<()> 
     let (owners_new, parts_new, pens_new) =
         (std::mem::take(&mut new.owners), std::mem::take(&mut new.parts), std::mem::take(&mut new.pens));
     let (stages_new, drawers_new) = (std::mem::take(&mut new.stages), std::mem::take(&mut new.drawers));
-    let empty = || Prim::Line { pts: Vec::new(), width: 0.0, color: Rgb(0, 0, 0), dash: None, closed: false };
     new.prims.reserve(n);
     new.owners.reserve(n);
     new.parts.reserve(n);
@@ -505,7 +503,12 @@ pub(crate) fn splice(old: &mut Old, new: &mut Drawing, upto: u16) -> Option<()> 
     for (from_old, k) in picks {
         if from_old {
             old.taken[k] = true;
-            new.prims.push(std::mem::replace(old.d.prims.get_mut(k)?, empty()));
+            let prim = old.d.prims.get_mut(k)?;
+            new.prims.push(if copy {
+                prim.clone()
+            } else {
+                std::mem::replace(prim, Prim::Line { pts: Vec::new(), width: 0.0, color: Rgb(0, 0, 0), dash: None, closed: false })
+            });
             new.owners.push(old.d.owners[k]);
             new.parts.push(old.d.parts[k]);
             new.pens.push(old.d.pens[k]);
@@ -537,7 +540,7 @@ fn merge(mut old: Old, old_raw: Raw, new: Raw) -> Option<Raw> {
     let underlay = underlay.into_iter().filter(|id| !only.contains(id)).chain(new_underlay).collect();
     let rooms = rooms.into_iter().filter(|(id, _)| !only.contains(id)).chain(new_rooms).collect();
     let coloured = coloured.into_iter().filter(|id| !only.contains(id)).chain(new_coloured).collect();
-    splice(&mut old, &mut b, u16::MAX)?;
+    splice(&mut old, &mut b, u16::MAX, false)?;
     if !old.under {
         b.pictured = old.d.pictured;
     }

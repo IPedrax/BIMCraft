@@ -136,6 +136,7 @@ pans, and the view once still, draw egui's own triangles as before, so what this
 - [x] 3. Pan as a transform
 - [x] 4. Plans on the view workers (for moving; opening a plan and edits stay in the frame)
 - [ ] 5. Geometry apart from the view (zooming draws the kept lines sharp meanwhile: above; a plan is drawn near its view only, with picking through a grid of its primitives: [performance](performance.md#drafting-on-a-towers-storey-and-over-big-links-2026-12-05))
-- [ ] 6. Fragments by element
-- [ ] 7. Section overlays and sheets
+- [x] 6. Fragments by element (a plan after an edit drawn again where the edit reached, from the draw before, and the kept triangles
+  that are the same to the bit kept on the card: [performance](performance.md#edits-on-a-big-model-plans-sections-and-elevations-from-the-draw-before-2026-12-06))
+- [x] 7. Section overlays (a section's drawing over its picture kept on the card as a plan's; sheets stay on egui's shapes, [the section plan](section-views-plan.md) piece 8)
 - [x] 8. Selecting many elements
