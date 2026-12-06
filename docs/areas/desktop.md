@@ -771,16 +771,19 @@ fill pattern's families are open they share the room with the list, half each. L
 note at the least window and asks that every button lie inside it. The room is worked out from the heights of the rows, not measured after layout, so a label that wraps
 in a language with long words can take a row or two more than it reserved: the dialog then scrolls a little instead of fitting exactly.
 
-Manage > Technical Standards (`standards.rs`) shows a built-in standard (NBR, ISO, ANSI, EU, JIS) as a preset that is read-only: its
+Manage > Technical Standards (`standards.rs`) shows a built-in standard (NBR, ISO, ANSI, EU, JIS, UA — ДСТУ Б А.2.4-4:2009) as a preset that is read-only: its
 tabs say what it sets, the badge says `Built-in — read-only`, and Duplicate… makes a copy of the project's, either from the preset or
 from what the project draws now (Start from the project's current settings), and switches to it. A standard of the project's is
 edited in the same tabs: Overview (region, governing body, references, description, projection, default units), Line Weights, Sheets &
-Margins, Object Styles, and Dimensions & Annotations, with Save, Rename and Delete. A banner says when the project's values differ from
+Margins, Object Styles, and Dimensions & Annotations, with Save, Rename and Delete. The Ukrainian preset's Dimensions &
+Annotations tab shows its dimension type, `UA – Level Head` (`±0.000`), `UA – Spot Elevation` (`+3.600` in a frame),
+`UA – Section` (`1—1`), `UA – Elevation` (`А—А`), its `UA – 2.5` to `UA – 10.0` text types and its four annotation families;
+the same tab edits the adopted type names in a copy. A banner says when the project's values differ from
 the standard and offers Save as my standard (a copy of the drawing) or Adopt the standard. Line Weights, Object Styles, and the Spot
 Elevation and Level Type Properties dialogs follow the same rule: under a built-in standard their fields are read-only and a
 Duplicate Standard… button makes the copy; under one of the project's they edit it. Project units are never locked. The dialog applies a
 standard with Adapt Line Weights, Adapt Object Styles and Adapt Project Units (on by default), as one
-undo step; changing the standard's fields saves into the project too. Adopt Dimension & Annotations is kept with the project: on, the
+undo step; changing the standard's fields saves into the project too. Adopt Dimensions & Annotations is kept with the project: on, the
 standard's dimension type is written into the project, every dimension already drawn takes it, a new one takes it by default, its
 adopted level head and spot elevation come in and every level and spot elevation takes them, and Properties refuses another
 dimension, level or spot type with a message saying to change the standard or turn it off; off, they are the project's again.

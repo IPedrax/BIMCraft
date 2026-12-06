@@ -65,23 +65,30 @@ would: a compound element's layer lines, an opening's jambs and glass, a stair's
 holds only the categories set apart from `styles::default_of` (which draws as before: cut pen 10, seen pen 4). What's next on this
 foundation: annotation categories' object styles and subcategories, viewports as windows onto their views, and printing.
 
-**Technical standards.** A project follows a built-in standard (NBR, ISO, ANSI, EU, JIS: `standards.rs`,
-`TechnicalStandard`), one of its own (`Model.standards`, a `StandardDefinition`), or none, which means ISO. A built-in standard is
-a preset of the code and is read-only in a project: its line weights, object styles, sheet margins and title block, and the level
-heads and spot elevations it owns (`level_types`, `spot_elevation_types`, the types of `elevation_types.rs`) can only be changed in
-a copy of the project's. `custom_standard` makes that copy (`like` a built-in or another copy of the project's), and Duplicate starts
+**Technical standards.** A project follows a built-in standard (NBR, ISO, ANSI, EU, JIS and UA — ДСТУ Б А.2.4-4:2009:
+`standards.rs`, `TechnicalStandard`), one of its own (`Model.standards`, a `StandardDefinition`), or none, which means ISO. A
+built-in standard is a preset of the code and is read-only in a project: its line weights, object styles, sheet margins and title
+block, and the level heads, spot elevations, section and elevation types and text types it owns (`level_types`,
+`spot_elevation_types`, `headings.rs`, `text_types`) can only be changed in a copy of the project's. The Ukrainian preset
+(`standards/ua.rs`) sets A0–A4 with a 20 mm binding margin, 5 mm elsewhere and a 185 × 55 mm title block, the 0.18–1.40 mm line
+series, its object styles and BIMCraft Lettering text types, `UA – Standard`, `UA – Section` (Arabic `1—1`), `UA – Elevation`
+(Cyrillic `А—А`, skipping З Й О Ч Ь Ы Ъ), `UA – Level Head` (metres, three places, `±0.000`) and `UA – Spot Elevation` (a
+rectangle frame), with the four `UA – … Head` annotation families and their `Title ← {name}`, `Mark ← {number}`,
+`Name ← {name}`, `Elevation ← {value}` and `Value ← {value}` bindings. Its numbers are a starting point checked against the
+standard where cited, not a certification. `custom_standard` makes that copy (`like` a built-in or another copy of the project's), and Duplicate starts
 it from what the project draws now (`from_project`), so switching to it changes no drawing. Its own copy is edited whole: name, region,
 references, description, projection, default units, sheet margins, pens, object styles, dimension style, and its own level heads and
 spot elevations; the generic commands (`line_weights`, `object_styles`, `level_type`, `spot_elevation_type`) write to both the project
 and the active copy. Applying a standard (`standard {set}`) copies its values into the project by `adapt_line_weights`,
 `adapt_object_styles`, `adapt_units` and `adapt_annotation_types` (the last on by default, and in `adapt_all`). In the desktop,
-`adapt_annotation_types` and `adopt_dimension_types` are one switch, Adopt Dimension & Annotations. `adopt_dimension_types`
+`adapt_annotation_types` and `adopt_dimension_types` are one switch, Adopt Dimensions & Annotations. `adopt_dimension_types`
 is a setting kept with the project: on, the standard's dimension type (`NBR – Standard`, `ISO – Standard`, …; every setting a
 project dimension type has, and its own name) is put in the project, every dimension already drawn takes it, a new dimension takes
-it by default, the adopted level head and spot elevation (`NBR – Level Head`, `NBR – Spot Elevation`, …) go in and every level and
-spot elevation takes them, and any other dimension, level or spot type is refused with a message saying to change the standard or
+it by default, the adopted level head, spot elevation, section and elevation types (`NBR – Level Head`, `NBR – Spot Elevation`, …;
+`UA – Section`, `UA – Elevation`) go in and every level, spot elevation, section and elevation takes them, and any other dimension,
+level, spot, section or elevation type is refused with a message saying to change the standard or
 turn adoption off; off, the types are the project's again. A standard of the project's is named after itself as it is made, so its
-three types never write over another standard's. Sheet margins are read from the active definition at drawing time
+types never write over another standard's, and its text types are `<name> – Text 2.5` and so on. Sheet margins are read from the active definition at drawing time
 (`Model::standard_margins`), so a copy's own margins are its
 sheets'. A project's values that differ from its standard are shown (`Model::standard_differs`) and are never repaired on opening.
 Projection, and the parts of dimension style a project type has no field for (text in a line break), remain descriptive in this
