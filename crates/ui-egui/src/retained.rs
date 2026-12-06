@@ -323,8 +323,10 @@ enum Kept {
 struct Tinted {
     /// Each primitive that drew anything, of its element: its first vertex, its vertices and its indices.
     pieces: Vec<(Id, Piece)>,
-    /// `pieces` by element, once a tint has asked: a drawing panned past is never tinted.
+    /// `pieces` by element, once a few tints have asked: a drawing panned past is never tinted.
     owned: Option<HashMap<Id, Vec<Piece>>>,
+    /// How many tints have asked.
+    asked: u32,
     selected: Vec<Id>,
     hovered: Option<Id>,
 }
@@ -575,16 +577,28 @@ fn build(
         for (r, run) in mesh.runs.iter().enumerate() {
             by.entry((run.hash, run.len)).or_default().push(r);
         }
-        for (k, range) in ranges.iter().enumerate() {
-            let hash = run_hash(&hashes[range.clone()]);
-            let Some(candidates) = by.get_mut(&(hash, range.len() as u32)) else { continue };
-            let Some(at) = candidates.iter().position(|&r| {
-                let from = mesh.starts[r] as usize;
-                same_run(&old.drawing, from..from + range.len(), d, range.clone())
-            }) else {
-                continue;
-            };
-            found[k] = Some(Arc::clone(&mesh.runs[candidates.swap_remove(at)]));
+        // Each run's kept twin, compared to the bit on every core; then each kept run given to one run only.
+        let twins: Vec<Vec<usize>> = ranges
+            .par_iter()
+            .map(|range| {
+                let hash = run_hash(&hashes[range.clone()]);
+                by.get(&(hash, range.len() as u32)).map_or_else(Vec::new, |candidates| {
+                    candidates
+                        .iter()
+                        .copied()
+                        .filter(|&r| {
+                            let from = mesh.starts[r] as usize;
+                            same_run(&old.drawing, from..from + range.len(), d, range.clone())
+                        })
+                        .collect()
+                })
+            })
+            .collect();
+        let mut given = HashSet::new();
+        for (k, twins) in twins.into_iter().enumerate() {
+            if let Some(r) = twins.into_iter().find(|r| given.insert(*r)) {
+                found[k] = Some(Arc::clone(&mesh.runs[r]));
+            }
         }
     }
     let made: Vec<Option<Arc<Run>>> = ranges
@@ -651,7 +665,7 @@ fn build(
         })
         .collect();
     let mesh = Mesh::new(pipeline, runs, starts);
-    Some(Kept::Mesh(Arc::new(mesh), Tinted { pieces, owned: None, selected: selected.to_vec(), hovered }))
+    Some(Kept::Mesh(Arc::new(mesh), Tinted { pieces, owned: None, asked: 0, selected: selected.to_vec(), hovered }))
 }
 
 /// `tinted` brought to `selected` and `hovered`, each element whose tint changes tessellated again and written where it is.
@@ -676,13 +690,29 @@ fn retint(pipeline: &Pipeline, key: &Key, mesh: &Mesh, tinted: &mut Tinted, sele
     let touched = was.iter().chain(&now).copied().chain(tinted.hovered).chain(hovered).collect::<HashSet<Id>>();
     let changed: Vec<Id> = touched.into_iter().filter(|id| tint(*id, &was, tinted.hovered) != tint(*id, &now, hovered)).collect();
     let d = &key.drawing;
-    let owned = tinted.owned.get_or_insert_with(|| {
+    // Each element's pieces, kept once a few tints have asked: the first tints after a drawing (an edit's) find theirs alone.
+    tinted.asked += 1;
+    if tinted.owned.is_none() && tinted.asked > 2 {
         let mut owned: HashMap<Id, Vec<Piece>> = HashMap::new();
         for (id, piece) in &tinted.pieces {
             owned.entry(*id).or_default().push(*piece);
         }
-        owned
-    });
+        tinted.owned = Some(owned);
+    }
+    let found: HashMap<Id, Vec<Piece>>;
+    let owned = match &tinted.owned {
+        Some(owned) => owned,
+        None => {
+            let mut some: HashMap<Id, Vec<Piece>> = changed.iter().map(|id| (*id, Vec::new())).collect();
+            for (id, piece) in &tinted.pieces {
+                if let Some(pieces) = some.get_mut(id) {
+                    pieces.push(*piece);
+                }
+            }
+            found = some;
+            &found
+        }
+    };
     let pieces: usize = changed.iter().filter_map(|id| owned.get(id)).map(Vec::len).sum();
     if pieces > d.prims.len() / 4 + 16 {
         return false;

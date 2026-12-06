@@ -191,12 +191,39 @@ fn union(a: Option<[f64; 4]>, b: Option<[f64; 4]>) -> Option<[f64; 4]> {
     }
 }
 
+/// Whether an element is among a set, asked of each primitive in order: a pass's primitives come element by element, so the set
+/// is asked once a run of them.
+struct Among<'a> {
+    set: Option<&'a HashSet<Id>>,
+    last: Option<(Id, bool)>,
+}
+
+impl<'a> Among<'a> {
+    /// Among `set`; none, every element.
+    fn new(set: Option<&'a HashSet<Id>>) -> Among<'a> {
+        Among { set, last: None }
+    }
+
+    fn holds(&mut self, id: Id) -> bool {
+        let Some(set) = self.set else { return true };
+        match self.last {
+            Some((last, holds)) if last == id => holds,
+            _ => {
+                let holds = set.contains(&id);
+                self.last = Some((id, holds));
+                holds
+            }
+        }
+    }
+}
+
 /// What each element drew in `d`, by the passes that drew for it: the box of its primitives, mm.
 fn drawn_boxes(d: &Drawing, only: Option<&HashSet<Id>>) -> BTreeMap<Id, [f64; 4]> {
     let mut px: BTreeMap<Id, [f32; 4]> = BTreeMap::new();
+    let mut among = Among::new(only);
     for (prim, drawer) in d.prims.iter().zip(&d.drawers) {
         let Some(id) = drawer else { continue };
-        if only.is_some_and(|o| !o.contains(id)) {
+        if !among.holds(*id) {
             continue;
         }
         let b = pick::bounds(prim);
@@ -403,14 +430,15 @@ impl Old {
         Old { d, subs, taken, only, under }
     }
 
-    /// Whether its primitive `i` is kept; none where it is of no pass, or of a pass of one element each and of none.
-    fn keeps(&self, i: usize) -> Option<bool> {
+    /// Whether its primitive `i` is kept, `again` saying whether an element is drawn again; none where it is of no pass, or of
+    /// a pass of one element each and of none.
+    fn keeps(&self, i: usize, again: &mut Among) -> Option<bool> {
         let (stage, drawer) = (*self.d.stages.get(i)?, *self.d.drawers.get(i)?);
         Some(match stage {
             s if whole_pass(s) => false,
             stage::BEHIND | stage::FRONT => !self.under,
             0 => return None,
-            _ => !self.only.contains(&drawer?),
+            _ => !again.holds(drawer?),
         })
     }
 }
@@ -420,9 +448,10 @@ impl Old {
 /// primitive isn't of the pass and element it should be.
 pub(crate) fn splice(old: &mut Old, new: &mut Drawing, upto: u16) -> Option<()> {
     new.mark();
-    let mut kept = Vec::new();
+    let mut kept = Vec::with_capacity(old.d.prims.len());
+    let mut again = Among::new(Some(&old.only));
     for i in 0..old.d.prims.len() {
-        if !old.taken[i] && *old.d.stages.get(i)? < upto && old.keeps(i)? {
+        if !old.taken[i] && *old.d.stages.get(i)? < upto && old.keeps(i, &mut again)? {
             kept.push(i);
         }
     }
@@ -460,11 +489,19 @@ pub(crate) fn splice(old: &mut Old, new: &mut Drawing, upto: u16) -> Option<()> 
     }
     picks.extend(later.into_iter().map(|j| (false, j)));
     let subs_new = new.take_subs();
+    let n = picks.len();
     let mut prims_new: Vec<Option<Prim>> = std::mem::take(&mut new.prims).into_iter().map(Some).collect();
     let (owners_new, parts_new, pens_new) =
         (std::mem::take(&mut new.owners), std::mem::take(&mut new.parts), std::mem::take(&mut new.pens));
     let (stages_new, drawers_new) = (std::mem::take(&mut new.stages), std::mem::take(&mut new.drawers));
     let empty = || Prim::Line { pts: Vec::new(), width: 0.0, color: Rgb(0, 0, 0), dash: None, closed: false };
+    new.prims.reserve(n);
+    new.owners.reserve(n);
+    new.parts.reserve(n);
+    new.pens.reserve(n);
+    new.subs.reserve(n);
+    new.stages.reserve(n);
+    new.drawers.reserve(n);
     for (from_old, k) in picks {
         if from_old {
             old.taken[k] = true;
