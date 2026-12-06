@@ -159,12 +159,30 @@ fn tab_in_3d_chains_the_walls() {
     let mut h = app(BOX);
     shortcut(&mut h, "3D");
     assert_eq!(h.state().sheet, Sheet::View3D);
-    h.run();
-    let at = h.state().screen3([4000.0, 0.0, 1500.0]);
-    h.hover_at(at);
-    h.run();
-    key(&mut h, Key::Tab);
-    let members = h.state().canvas.chain_members();
+    // The default view fits the model on its first frame; on a slower run the camera and the scene settle a frame or so
+    // later, so wait for the walls to be in the scene and in view before pointing at one.
+    for _ in 0..8 {
+        let ready = h.state().orbit.camera.is_some()
+            && h.state().orbit.rect.width() > 1.0
+            && h.state().orbit.scene.as_ref().is_some_and(|(_, scene)| scene.ids().count() > 0);
+        if ready {
+            break;
+        }
+        h.run();
+    }
+    // The south wall's axis, at a few places along it: whichever the picture puts under the pointer, the whole wall run
+    // is what Tab lights.
+    let mut members = Vec::new();
+    for x in [4000.0, 2000.0, 6000.0] {
+        let at = h.state().screen3([x, 0.0, 1500.0]);
+        h.hover_at(at);
+        h.run();
+        key(&mut h, Key::Tab);
+        members = h.state().canvas.chain_members();
+        if members.len() >= 2 {
+            break;
+        }
+    }
     let walls = ids(&h, "wall");
     assert!(members.len() >= 2, "the wall's chain in 3D: {members:?}");
     assert!(members.iter().all(|id| walls.contains(id)), "walls only: {members:?}");

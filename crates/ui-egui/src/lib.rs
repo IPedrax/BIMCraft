@@ -3082,8 +3082,10 @@ impl BimApp {
         if matches!(self.tool, Tool::Scale(_)) {
             enter = false;
         }
-        // Enter takes the chain Tab lit, as a click on it would, before a tool's own chain.
-        if enter && matches!(self.tool, Tool::Modify) {
+        // Enter takes the chain Tab lit, as a click on it would, before a tool's own chain. Modes that own Enter for
+        // themselves come first: a pattern's lines are finished and a dimension's references confirmed, not selected.
+        let enter_owned = self.dimension_refs_edit.is_some() || self.picking_pattern_lines();
+        if enter && !enter_owned && matches!(self.tool, Tool::Modify) {
             let chain = self.canvas.chain_members();
             if !chain.is_empty() {
                 self.pick_up(chain, Modifiers::NONE);
