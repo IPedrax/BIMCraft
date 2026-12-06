@@ -240,10 +240,11 @@ none, every edge raising its slope.
 
 In the desktop, a roof's edge has three states: ordinary (it raises a slope), a gable end (it stands upright), and without a
 slope (it stays level and the roof's surface ends at it). With one roof selected, Shape Editing's **Gable Edge** and
-**Defines Slope** tools turn the edge clicked; a click near an edge with Modify picks it, and Properties shows **Gable Edge**
-and **Defines Slope** for it, each one change and one undo step. A click near an edge with Modify picks it, Ctrl or Cmd adds
+**Defines Slope** tools turn the edge clicked. A click near an edge with Modify picks it, Ctrl or Cmd adds
 or takes off edges and Shift adds the range to the last; with several picked, Properties shows their states together, Mixed
-where they differ, and one change applies to all of them. Inside a roof's footprint or Edit Boundary sketch the same two
+where they differ, and one change applies to all of them. Properties gives an edge a **Slope** drop-down — Defines Slope, No
+Slope or Gable Edge — and, for one that defines a slope, its own **Degrees**, kept as that edge's `slopes` entry rather than
+the roof's; several picked at once take the same degrees. Inside a roof's footprint or Edit Boundary sketch the same two
 buttons are on the ribbon: a click on a line turns its state, and each line that raises a slope draws a small triangle at its
 middle, its base along the line and its apex into the roof; an edge without a slope and a gable draw none. The triangles are
 the sketch's, not the model's: no plan, sheet, PNG, PDF or IFC file has them. Entering Edit Boundary on an existing roof starts
@@ -252,8 +253,8 @@ to the nearest parallel edge either side. A number typed moves the far end along
 the joined lines following so the loop stays closed, and the change is one step of the sketch's undo; Finish writes the
 states as the roof's `no_slope` and `gables` in one step of the model's undo. A new footprint still starts with Boundary Line.
 
-A sketch line may carry a `slope` (`SketchLine::slope`; the Slope row of Properties, with one line of a
-roof's sketch picked, sets it): the roof keeps it as the `slopes` of the edges along that line (`sketch::along`), never in its
+A sketch line may carry a `slope` (`SketchLine::slope`; the **Slope** drop-down and its **Degrees** row in Properties, with a
+line of a roof's sketch picked, set it): the roof keeps it as the `slopes` of the edges along that line (`sketch::along`), never in its
 `sketch`, which `sketch::check` refuses to hold one. `edit_boundary` keeps the slope of an edge that stays or that a new
 line cuts in two (an edge lying along an old one), the lines' own `slope` (0 sets the roof's) winning over it, and without
 `slope` on the lines it keeps what the edges had; `edit_boundary` without a sketch gives the lines with the slope their edges share.
