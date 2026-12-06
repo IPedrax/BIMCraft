@@ -2481,8 +2481,11 @@ impl BimApp {
             }
         } else if tabbed && !reference_tabbed && !segment_tabbed && !c.under.is_empty() {
             // In Modify, Tab lights a line's tangent chain first, then the line, then the next line's, and so on: the
-            // category of each line keeps its chain to itself (a detail line never joins a wall).
-            if self.tool == Tool::Modify && !self.outline_pending && !sketching {
+            // category of each line keeps its chain to itself (a detail line never joins a wall). The chain is offered
+            // only when the nearest thing under the pointer is a line itself: over a door, a window or a group, Tab keeps
+            // stepping through what is underneath, as it always has (ТЗ-017).
+            let on_a_line = under.first().is_some_and(|id| crate::chain::kind(&model, *id).is_some());
+            if self.tool == Tool::Modify && on_a_line && !self.outline_pending && !sketching {
                 let drawn: std::collections::BTreeSet<Id> = d.owners.iter().flatten().copied().collect();
                 if !c.chain_active {
                     let list = crate::chain::plan_candidates(&model, key, &under, &drawn, 64);

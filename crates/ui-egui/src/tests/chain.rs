@@ -122,11 +122,7 @@ fn tab_in_a_sketch_picks_the_whole_contour() {
     assert!(sk.chain_members().is_empty());
 }
 
-const TRIANGLE: &str = r#"family {"name": "Triangle", "category": "generic", "types": {"T": {}}, "ref_lines": [
-    {"guid": "f2000000-0000-4000-8000-000000000001", "start": [-1000, -1000, 0], "end": [1000, -1000, 0]},
-    {"guid": "f2000000-0000-4000-8000-000000000002", "start": [1000, -1000, 0], "end": [0, 1000, 0]},
-    {"guid": "f2000000-0000-4000-8000-000000000003", "start": [0, 1000, 0], "end": [-1000, -1000, 0]}
-]}"#;
+const TRIANGLE: &str = r#"family {"name": "Triangle", "category": "generic", "types": {"T": {}}, "ref_lines": [{"guid": "f2000000-0000-4000-8000-000000000001", "start": [-1000, -1000, 0], "end": [1000, -1000, 0]}, {"guid": "f2000000-0000-4000-8000-000000000002", "start": [1000, -1000, 0], "end": [0, 1000, 0]}, {"guid": "f2000000-0000-4000-8000-000000000003", "start": [0, 1000, 0], "end": [-1000, -1000, 0]}]}"#;
 
 #[test]
 fn tab_in_a_family_selects_reference_lines_as_one_set() {
