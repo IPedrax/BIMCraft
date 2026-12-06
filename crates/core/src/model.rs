@@ -12063,6 +12063,43 @@ impl Model {
                     }
                 }
                 v.graphics.check(self).map_err(|e| format!("{who}: {e}"))?;
+                if let Some(t) = &v.type_name {
+                    let (what, there) = match e {
+                        Element::Section(_) => ("section", self.section_types.keys().map(String::as_str).collect::<Vec<_>>()),
+                        _ => ("elevation", self.elevation_types.keys().map(String::as_str).collect::<Vec<_>>()),
+                    };
+                    let contains = if matches!(e, Element::Section(_)) {
+                        self.section_types.contains_key(t)
+                    } else {
+                        self.elevation_types.contains_key(t)
+                    };
+                    if !contains {
+                        return Err(format!("{who}: there's no {what} type `{t}` (there are: {})", there.join(", ")));
+                    }
+                }
+                if self.adopt_dimension_types {
+                    let (wanted, what) = if matches!(e, Element::Section(_)) {
+                        (self.adopted_section_type_name(), "section type")
+                    } else {
+                        (self.adopted_elevation_type_name(), "elevation type")
+                    };
+                    if let Some(wanted) = wanted {
+                        let actual = v.type_name.as_deref().unwrap_or("none");
+                        let holds = match &v.type_name {
+                            Some(t) => t == &wanted,
+                            None => {
+                                if matches!(e, Element::Section(_)) {
+                                    crate::headings::default_section_type(&self.section_types) == Some(&wanted)
+                                } else {
+                                    crate::headings::default_elevation_type(&self.elevation_types) == Some(&wanted)
+                                }
+                            }
+                        };
+                        if !holds {
+                            return Err(self.adopted_annotation_error(&who, what, actual, &wanted));
+                        }
+                    }
+                }
                 if !view_names.insert(v.name.as_str()) {
                     return Err(format!("{who}: another view is already named `{}`", v.name));
                 }
