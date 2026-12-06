@@ -2287,9 +2287,9 @@ impl BimApp {
         }
     }
 
-    /// A footprint sketch's selected lines set the slope sent to `edit_boundary` on Finish, and whether their edges raise a
-    /// slope at all or stand upright as gable ends: several picked at once share one change, and a state they don't share
-    /// shows as Mixed, a click making them all the state asked for.
+    /// A footprint sketch's selected lines set the slope sent to `edit_boundary` on Finish: whether their edges raise a
+    /// slope at all (a dropdown: Defines Slope, No Slope, or a gable), and their own degrees. Several picked at once share
+    /// one change, and a state they don't share shows as Mixed; a number typed sets the slope of each of them.
     fn sketch_slope(&mut self, ui: &mut Ui) {
         use bimcraft_core::sketch::RoofEdge;
         let Some(sk) = &self.sketch else { return };
@@ -2300,67 +2300,72 @@ impl BimApp {
         if picked.is_empty() {
             return;
         }
-        let one = picked.len() == 1;
         let i = picked[0];
-        let defines_of = |i: usize| sk.lines.get(i).is_some_and(|l| l.edge != Some(RoofEdge::NoSlope));
-        let gable_of = |i: usize| sk.lines.get(i).is_some_and(|l| l.edge == Some(RoofEdge::Gable));
-        let same = |v: &[bool]| v.windows(2).all(|w| w[0] == w[1]);
-        let defines_vals: Vec<bool> = picked.iter().map(|i| defines_of(*i)).collect();
-        let gable_vals: Vec<bool> = picked.iter().map(|i| gable_of(*i)).collect();
-        let defines = same(&defines_vals).then(|| defines_vals[0]);
-        let gable = same(&gable_vals).then(|| gable_vals[0]);
-        let current = sk.lines.get(i).and_then(|l| l.slope).filter(|s| *s > 0.0).map_or_else(String::new, |s| text(&json!(s)));
-        // A checkbox checked for some and clear for others says Mixed: a click beside it makes them all one or the other.
-        let check = |ui: &mut Ui, label: &str, value: Option<bool>, tip: &str| {
-            let mut checked = value == Some(true);
-            let text = match value {
-                None => format!("{label} ({})", t("Mixed")),
-                Some(_) => label.to_string(),
-            };
-            ui.checkbox(&mut checked, text).on_hover_text(tip).changed()
+        let states: Vec<Option<RoofEdge>> = picked.iter().map(|i| sk.lines[*i].edge).collect();
+        let all = |edge: RoofEdge| states.iter().all(|s| *s == Some(edge));
+        let kind = if all(RoofEdge::Gable) {
+            2
+        } else if all(RoofEdge::NoSlope) {
+            1
+        } else if states.iter().all(Option::is_none) {
+            0
+        } else {
+            3
         };
+        let kind_label = |k: u8| match k {
+            0 => t("Defines Slope"),
+            1 => t("No Slope"),
+            2 => t("Gable Edge"),
+            _ => t("Mixed"),
+        };
+        let own = |i: usize| sk.lines[i].slope.filter(|s| *s > 0.0).map_or_else(String::new, |s| text(&json!(s)));
+        let slopes: Vec<String> = picked.iter().map(|i| own(*i)).collect();
+        let same_slope = slopes.windows(2).all(|w| w[0] == w[1]);
+        let current = if same_slope { slopes[0].clone() } else { String::new() };
+        let mut choice = kind;
         let mut typed = None;
-        let (mut changed_defines, mut changed_gable) = (false, false);
-        grid(ui, ("sketch-slope", i), |ui| {
-            changed_defines = check(ui, t("Defines Slope"), defines, t("Turn off to leave the edge level, with no slope"));
+        grid(ui, ("sketch-edge", i), |ui| {
+            ui.label(t("Slope"));
+            ComboBox::from_id_salt(("sketch-edge-kind", i)).selected_text(kind_label(choice)).show_ui(ui, |ui| {
+                ui.selectable_value(&mut choice, 0, t("Defines Slope"));
+                ui.selectable_value(&mut choice, 1, t("No Slope"));
+                ui.selectable_value(&mut choice, 2, t("Gable Edge"));
+            });
             ui.end_row();
-            changed_gable = check(ui, t("Gable Edge"), gable, t("It stands upright, a gable end"));
-            ui.end_row();
-            if one && defines == Some(true) && gable != Some(true) {
-                let name = ui.label(t("Slope"));
+            if choice == 0 {
+                let label = if same_slope { t("Degrees").to_string() } else { format!("{} ({})", t("Degrees"), t("Mixed")) };
+                let name = ui.label(label);
                 typed = self.field(ui, 1 + i as Id, "sketch-slope", current, name.id, t("Roof's slope"));
                 ui.end_row();
             }
         });
-        if changed_defines || changed_gable {
-            // Checked makes every picked edge slope again (or stand upright); clear leaves it level (or raises its slope).
-            let defines_to = changed_defines.then(|| defines != Some(true));
-            let gable_to = changed_gable.then(|| gable != Some(true));
+        if choice != kind {
+            let edge = match choice {
+                0 => None,
+                1 => Some(RoofEdge::NoSlope),
+                2 => Some(RoofEdge::Gable),
+                _ => return,
+            };
             if let Some(sk) = &mut self.sketch {
                 for &i in &picked {
-                    let Some(current) = sk.lines.get(i).map(|l| l.edge) else { continue };
-                    let edge = if gable_to == Some(true) {
-                        Some(RoofEdge::Gable)
-                    } else if defines_to == Some(false) {
-                        Some(RoofEdge::NoSlope)
-                    } else if defines_to == Some(true) {
-                        None
-                    } else if gable_to == Some(false) {
-                        if current == Some(RoofEdge::Gable) { None } else { current }
-                    } else {
-                        current
-                    };
                     sk.set_roof_edge(i, edge);
                 }
             }
+            return;
+        }
+        if choice != 0 {
             return;
         }
         let Some(typed) = typed else { return };
         let max = bimcraft_core::model::MAX_SLOPE;
         match Some(typed.trim()).filter(|s| !s.is_empty()).map_or(Some(0.0), |s| number(s).filter(|x| (0.0..=max).contains(x))) {
             Some(slope) => {
-                if let Some(l) = self.sketch.as_mut().and_then(|sk| sk.lines.get_mut(i)) {
-                    l.slope = Some(slope);
+                if let Some(sk) = &mut self.sketch {
+                    for &i in &picked {
+                        if let Some(l) = sk.lines.get_mut(i) {
+                            l.slope = Some(slope);
+                        }
+                    }
                 }
             }
             None => {
@@ -2397,29 +2402,80 @@ impl BimApp {
         let same = |v: &[bool]| v.windows(2).all(|w| w[0] == w[1]);
         let defines = same(&defines_vals).then(|| defines_vals[0]);
         let gable = same(&gable_vals).then(|| gable_vals[0]);
+        let kind = if gable == Some(true) {
+            2
+        } else if defines == Some(false) {
+            1
+        } else if gable == Some(false) {
+            0
+        } else {
+            3
+        };
+        let kind_label = |k: u8| match k {
+            0 => t("Defines Slope"),
+            1 => t("No Slope"),
+            2 => t("Gable Edge"),
+            _ => t("Mixed"),
+        };
+        let own = |i: usize| r.slopes.get(i).copied().filter(|s| *s > 0.0).map_or_else(String::new, |s| text(&json!(s)));
+        let slopes: Vec<String> = edges.iter().map(|i| own(*i)).collect();
+        let same_slope = slopes.windows(2).all(|w| w[0] == w[1]);
+        let current = if same_slope { slopes[0].clone() } else { String::new() };
         let one = edges.len() == 1;
         ui.label(if one { t("Roof Edge").to_string() } else { tf("{} Roof Edges", &[&edges.len().to_string()]) });
-        let check = |ui: &mut Ui, label: &str, value: Option<bool>, tip: &str| {
-            let mut checked = value == Some(true);
-            let text = match value {
-                None => format!("{label} ({})", t("Mixed")),
-                Some(_) => label.to_string(),
+        let mut choice = kind;
+        let mut typed = None;
+        grid(ui, ("roof-edge", id), |ui| {
+            ui.label(t("Slope"));
+            ComboBox::from_id_salt(("roof-edge-kind", id)).selected_text(kind_label(choice)).show_ui(ui, |ui| {
+                ui.selectable_value(&mut choice, 0, t("Defines Slope"));
+                ui.selectable_value(&mut choice, 1, t("No Slope"));
+                ui.selectable_value(&mut choice, 2, t("Gable Edge"));
+            });
+            ui.end_row();
+            if choice == 0 {
+                let label = if same_slope { t("Degrees").to_string() } else { format!("{} ({})", t("Degrees"), t("Mixed")) };
+                let name = ui.label(label);
+                let field_id = id.wrapping_mul(1000).wrapping_add(edges[0] as Id);
+                typed = self.field(ui, field_id, "roof-edge-slope", current, name.id, t("Roof's slope"));
+                ui.end_row();
+            }
+        });
+        if choice != kind {
+            let (defines_to, gable_to) = match choice {
+                0 => (Some(true), Some(false)),
+                1 => (Some(false), Some(false)),
+                2 => (None, Some(true)),
+                _ => return,
             };
-            ui.checkbox(&mut checked, text).on_hover_text(tip).changed()
-        };
-        let changed_defines = check(ui, t("Defines Slope"), defines, t("Turn off to leave the edge level, with no slope"));
-        let changed_gable = check(ui, t("Gable Edge"), gable, t("It stands upright, a gable end"));
-        if !changed_defines && !changed_gable {
+            let Some((gables, no_slope, slopes)) = self.roof_edges_state(model, r, &edges, defines_to, gable_to) else { return };
+            let mut p = json!({"id": id, "gables": gables, "gable": false, "no_slope": no_slope});
+            if !slopes.is_empty() {
+                p["slopes"] = json!(slopes);
+            }
+            self.run("modify", p);
             return;
         }
-        // Checked makes every picked edge slope again (or stand upright); clear leaves it level (or raises its slope).
-        let defines_to = changed_defines.then(|| defines != Some(true));
-        let gable_to = changed_gable.then(|| gable != Some(true));
-        let Some((gables, no_slope, slopes)) = self.roof_edges_state(model, r, &edges, defines_to, gable_to) else { return };
-        let mut p = json!({"id": id, "gables": gables, "gable": false, "no_slope": no_slope});
-        if !slopes.is_empty() {
-            p["slopes"] = json!(slopes);
+        if choice != 0 {
+            return;
         }
+        let Some(typed) = typed else { return };
+        let max = bimcraft_core::model::MAX_SLOPE;
+        let Some(slope) = Some(typed.trim()).filter(|s| !s.is_empty()).map_or(Some(0.0), |s| number(s).filter(|x| (0.0..=max).contains(x)))
+        else {
+            self.status =
+                Status { text: tf("Slope: a number of degrees from 0 to {}, or blank for the roof's", &[&max.to_string()]), error: true };
+            return;
+        };
+        let mut slopes = r.slopes.clone();
+        if slopes.len() < n {
+            slopes.resize(n, 0.0);
+        }
+        for &i in &edges {
+            slopes[i] = slope;
+        }
+        let mut p = json!({"id": id});
+        p["slopes"] = if slopes.iter().all(|s| *s <= 0.0) { json!([]) } else { json!(slopes) };
         self.run("modify", p);
     }
 
