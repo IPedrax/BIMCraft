@@ -84,6 +84,8 @@ pub(crate) struct Views {
     /// Whether the hand is still within a click's few points (`select_box::still`) of where the button went down: a move of
     /// the selection and a plane's drag wait until it leaves them, so a shaky click moves nothing.
     still: bool,
+    /// Where a plane's drag began, snapped: Shift keeps its axis from here, while `drag` follows the last frame.
+    drag_origin: Option<P2>,
     /// A selected extrusion's Start or End (true) being dragged by its handle (F5): where the pointer was, in the view's
     /// millimetres, the normal it moves along, and the view as it was when the drag began, which the pointer is read through
     /// while it goes on (a drag that changes what the view frames would otherwise change its scale under the hand).
@@ -1711,8 +1713,12 @@ impl FamilyEditor {
                     Some(_) => {
                         let base = self.snap_in_view(&c.staged, which, &view, at_view(p), &[], false, &[]);
                         self.views.drag = Some((base, view));
+                        self.views.drag_origin = Some(base);
                     }
-                    None => self.views.drag = None,
+                    None => {
+                        self.views.drag = None;
+                        self.views.drag_origin = None;
+                    }
                 }
             }
             if let (Some((base, then)), Some(g)) = (self.views.drag, self.selected_plane())
@@ -1721,13 +1727,15 @@ impl FamilyEditor {
             {
                 let shift = ui.input(|i| i.modifiers.shift);
                 let avoid = [Picked::Plane(g)];
-                let to = self.snap_in_view(&c.staged, which, &then, raw, &[base], shift, &avoid);
+                let origin = self.views.drag_origin.unwrap_or(base);
+                let to = self.snap_in_view(&c.staged, which, &then, raw, &[origin], shift, &avoid);
                 moved = Some((g, c.staged.vector(which, P2(to.0 - base.0, to.1 - base.1))));
                 self.views.drag = Some((to, then));
             }
         }
         if response.drag_stopped() {
             self.views.drag = None;
+            self.views.drag_origin = None;
             self.views.end_drag = None;
             self.views.grip = None;
         }
