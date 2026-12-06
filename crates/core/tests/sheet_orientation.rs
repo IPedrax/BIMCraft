@@ -1,5 +1,7 @@
 //! A sheet's orientation: landscape by default, portrait with the paper's width and height swapped, in the model, in
 //! what it draws and in its PDF.
+#![allow(clippy::unwrap_used)] // Test fixture creation must succeed.
+
 use bimcraft_core::engine::Session;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Model, SheetOrientation};
