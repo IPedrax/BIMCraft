@@ -1174,7 +1174,7 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
         .filter(|(q, _, _)| q.dist(p) <= reach.point)
         .min_by(|a, b| by_distance(&a.0, &b.0).then(rank(a.1).cmp(&rank(b.1))));
     if let Some((at, kind, source)) = hit {
-        return Found { at, kind, guide: None, source, face: None };
+        return Found { at: micron(at), kind, guide: None, source, face: None };
     }
     // Else a scan's point where the cut plane cuts it.
     if o.cloud
