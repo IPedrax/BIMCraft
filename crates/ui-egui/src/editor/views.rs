@@ -2005,7 +2005,8 @@ impl FamilyEditor {
         // No passive angle step from the press: a drag follows the hand, and 15° steps made a vector of its own.
         let found = bimcraft_core::snap::among(&traces, &segments, &[], q, reach, &[], false, &self.snaps);
         // A family's free point is the pointer's: the project's 10 mm step is too coarse to draw a family with.
-        if found.kind == bimcraft_core::snap::Kind::Free { q } else { found.at }
+        // A formed outline's point can carry floating noise (100.000066), so a family's snap lands on a micron.
+        if found.kind == bimcraft_core::snap::Kind::Free { q } else { bimcraft_core::geom::micron(found.at) }
     }
 
     /// How close view `which` is, by the wheel over it, and where, moved by the middle button (its `scale`, pixels a mm).
