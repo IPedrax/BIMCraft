@@ -5160,8 +5160,8 @@ msgstr "剪切"
 msgid "Cylinder"
 msgstr "圓柱體"
 
-#: crates/core/src/render.rs:6473
-#: crates/core/src/render.rs:6919
+#: crates/core/src/render.rs:6538
+#: crates/core/src/render.rs:6984
 msgid "DN"
 msgstr "下"
 
@@ -11417,7 +11417,7 @@ msgstr "NBR 17068：延伸 2 至 3 mm"
 msgid "NBR 6492: Target in plan (±0.00), equilateral triangle in section"
 msgstr "NBR 6492：平面採用圓環靶心 (±0.00)，剖面採用等邊三角形"
 
-#: crates/core/src/render.rs:4860
+#: crates/core/src/render.rs:4925
 msgid "NOT ENCLOSED"
 msgstr "未封閉"
 
@@ -14528,7 +14528,7 @@ msgstr ""
 msgid "Query"
 msgstr ""
 
-#: crates/core/src/render.rs:4860
+#: crates/core/src/render.rs:4925
 msgid "REDUNDANT"
 msgstr "冗餘"
 
@@ -20070,8 +20070,8 @@ msgstr ""
 msgid "Type:"
 msgstr "類型："
 
-#: crates/core/src/render.rs:6473
-#: crates/core/src/render.rs:6919
+#: crates/core/src/render.rs:6538
+#: crates/core/src/render.rs:6984
 msgid "UP"
 msgstr "上"
 
@@ -21663,7 +21663,7 @@ msgid "circle"
 msgstr "圓"
 
 #: crates/ui-egui/src/clipboard.rs:572
-#: crates/ui-egui/src/section.rs:629
+#: crates/ui-egui/src/section.rs:631
 msgid "click a level line"
 msgstr ""
 
@@ -22316,7 +22316,7 @@ msgstr "本機"
 
 #: crates/ui-egui/src/orbit.rs:2681
 #: crates/ui-egui/src/paper.rs:180
-#: crates/ui-egui/src/section.rs:636
+#: crates/ui-egui/src/section.rs:638
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "此工具適用於平面視圖：請從項目瀏覽器中開啟一個"
 

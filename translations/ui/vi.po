@@ -5160,8 +5160,8 @@ msgstr "Cắt"
 msgid "Cylinder"
 msgstr "Hình trụ"
 
-#: crates/core/src/render.rs:6473
-#: crates/core/src/render.rs:6919
+#: crates/core/src/render.rs:6538
+#: crates/core/src/render.rs:6984
 msgid "DN"
 msgstr "XUỐNG"
 
@@ -11417,7 +11417,7 @@ msgstr "NBR 17068: kéo dài 2 đến 3 mm"
 msgid "NBR 6492: Target in plan (±0.00), equilateral triangle in section"
 msgstr "NBR 6492: dấu tâm trên mặt bằng (±0.00), tam giác đều trên mặt cắt"
 
-#: crates/core/src/render.rs:4860
+#: crates/core/src/render.rs:4925
 msgid "NOT ENCLOSED"
 msgstr "KHÔNG KHÉP KÍN"
 
@@ -14528,7 +14528,7 @@ msgstr ""
 msgid "Query"
 msgstr ""
 
-#: crates/core/src/render.rs:4860
+#: crates/core/src/render.rs:4925
 msgid "REDUNDANT"
 msgstr "THỪA"
 
@@ -20070,8 +20070,8 @@ msgstr ""
 msgid "Type:"
 msgstr "Kiểu:"
 
-#: crates/core/src/render.rs:6473
-#: crates/core/src/render.rs:6919
+#: crates/core/src/render.rs:6538
+#: crates/core/src/render.rs:6984
 msgid "UP"
 msgstr "LÊN"
 
@@ -21663,7 +21663,7 @@ msgid "circle"
 msgstr "đường tròn"
 
 #: crates/ui-egui/src/clipboard.rs:572
-#: crates/ui-egui/src/section.rs:629
+#: crates/ui-egui/src/section.rs:631
 msgid "click a level line"
 msgstr ""
 
@@ -22316,7 +22316,7 @@ msgstr "máy này"
 
 #: crates/ui-egui/src/orbit.rs:2681
 #: crates/ui-egui/src/paper.rs:180
-#: crates/ui-egui/src/section.rs:636
+#: crates/ui-egui/src/section.rs:638
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "công cụ này hoạt động trong khung nhìn mặt bằng: hãy mở một mặt bằng từ trình duyệt dự án"
 

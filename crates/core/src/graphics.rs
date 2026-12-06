@@ -1482,6 +1482,11 @@ impl Look {
         self.style
     }
 
+    /// The same look in hidden line, as a section's or an elevation's picture always is, whatever its view says.
+    pub fn in_hidden_line(&self) -> Look {
+        Look { style: VisualStyle::HiddenLine, ..self.clone() }
+    }
+
     /// The layers of the CAD drawing `cad` the view hides.
     pub fn hidden_layers(&self, cad: &str) -> Option<&BTreeSet<String>> {
         self.layers.get(cad)
