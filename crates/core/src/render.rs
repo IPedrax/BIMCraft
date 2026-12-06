@@ -42,6 +42,7 @@ mod dimensions;
 mod pick;
 use dimensions::dimension;
 mod regions;
+mod section_again;
 mod spots;
 
 pub use again::PlanKept;
@@ -480,7 +481,6 @@ impl Drawing {
 
     /// What is pushed next is of plan pass `stage`, of no one element until [`Drawing::drawing`] says.
     pub(crate) fn stage(&mut self, stage: u16) {
-        if self.drawers.capacity() < 100000 {}
         self.mark();
         self.stage = stage;
         self.drawer = None;
@@ -2150,6 +2150,18 @@ pub struct SectionWork {
     deferred_components: usize,
     deferred_runs: usize,
     resolved: std::sync::atomic::AtomicUsize,
+    /// Where its elements are, to find what an edit reaches: made for the first edit it is brought up to date by, and kept.
+    near: Option<section_again::Near>,
+    /// Which state of the work this is: one of its own, given anew by each edit it is brought up to date by.
+    generation: u64,
+    /// The last edit it was brought up to date by: from which state, and what it made again.
+    edit: Option<section_again::Edit>,
+}
+
+/// A work's next state's number ([`SectionWork::generation`]).
+fn next_generation() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 impl SectionWork {
@@ -2172,6 +2184,9 @@ impl SectionWork {
             deferred_components: 0,
             deferred_runs: 0,
             resolved: Default::default(),
+            near: None,
+            generation: next_generation(),
+            edit: None,
         }
     }
 
@@ -2250,6 +2265,9 @@ impl SectionWork {
             deferred_components: 0,
             deferred_runs: 0,
             resolved: Default::default(),
+            near: None,
+            generation: next_generation(),
+            edit: None,
         })
     }
 
@@ -2319,6 +2337,7 @@ impl SectionWork {
     }
 
     /// The solids `look` shows, but the components'.
+    #[cfg(test)]
     fn shown<'a>(&'a self, look: &'a Look) -> impl Iterator<Item = &'a view3d::Solid> + 'a {
         self.solids.iter().filter(|s| s.seen_in(look))
     }
@@ -2331,28 +2350,44 @@ impl SectionWork {
     /// The least and the most of `along` (a measure linear in plan, as far along a line) over the points of every element
     /// `look` shows: of the elements whose boxes reach past what another surely reaches, their points. Of a box, `along` is
     /// the most at one of its corners, which no point inside it passes, its sums rounded as they are.
-    fn along_range(&self, m: &Model, look: &Look, along: impl Fn(P2) -> f64, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<(f64, f64)> {
+    fn along_range(
+        &self,
+        m: &Model,
+        look: &Look,
+        along: impl Fn(P2) -> f64 + Sync,
+        cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Option<(f64, f64)> {
+        use rayon::prelude::*;
+        // Each element the look shows, with how far along its box reaches; on every core, the same list.
         #[allow(clippy::type_complexity)]
-        let mut shown: Vec<(usize, Id, &Vec<[f64; 3]>, (f64, f64))> = Vec::new();
-        for (i, ((id, p), b)) in self.placed.iter().zip(&self.boxes).enumerate() {
-            if i % 256 == 0 && cancelled() {
-                return None;
-            }
-            if !look.shows(*id) {
-                continue;
-            }
-            let reach = b.map_or((f64::NEG_INFINITY, f64::INFINITY), |[lo, hi]| {
-                let xs = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])].map(&along);
-                let (a, z) = xs.iter().fold((f64::MAX, f64::MIN), |(a, z), x| (a.min(*x), z.max(*x)));
-                // Not finite numbers: asked of its points.
-                if a.is_finite() && z.is_finite() { (a, z) } else { (f64::NEG_INFINITY, f64::INFINITY) }
-            });
-            shown.push((i, *id, p, reach));
+        let shown: Vec<(usize, Id, &Vec<[f64; 3]>, (f64, f64))> = self
+            .placed
+            .par_iter()
+            .zip(self.boxes.par_iter())
+            .enumerate()
+            .with_min_len(4096)
+            .filter(|(_, ((id, _), _))| look.shows(*id))
+            .map(|(i, ((id, p), b))| {
+                let reach = b.map_or((f64::NEG_INFINITY, f64::INFINITY), |[lo, hi]| {
+                    let xs = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])].map(&along);
+                    let (a, z) = xs.iter().fold((f64::MAX, f64::MIN), |(a, z), x| (a.min(*x), z.max(*x)));
+                    // Not finite numbers: asked of its points.
+                    if a.is_finite() && z.is_finite() { (a, z) } else { (f64::NEG_INFINITY, f64::INFINITY) }
+                });
+                (i, *id, p, reach)
+            })
+            .collect();
+        if cancelled() {
+            return None;
         }
         // What some point surely reaches: each element's first point.
         let first = |at, p| self.known_points(at, p).and_then(|p| p.first()).map(|q| along(P2(q[0], q[1]))).filter(|x| !x.is_nan());
-        let (least, most) =
-            shown.iter().filter_map(|(at, _, p, _)| first(*at, p)).fold((f64::MAX, f64::MIN), |(a, z), x| (a.min(x), z.max(x)));
+        let (least, most) = shown
+            .par_iter()
+            .with_min_len(4096)
+            .filter_map(|(at, _, p, _)| first(*at, p))
+            .fold(|| (f64::MAX, f64::MIN), |(a, z), x| (a.min(x), z.max(x)))
+            .reduce(|| (f64::MAX, f64::MIN), |(a, z), (b, y)| (a.min(b), z.max(y)));
         let mut out = (f64::MAX, f64::MIN);
         let mut components = crate::component_geometry::Components::new(m);
         for (at, id, p, (a, z)) in &shown {
@@ -2647,6 +2682,88 @@ pub fn section_picture_with(m: &Model, work: &SectionWork, id: Id, view: View, t
     if work.is_of(m) { section_picture_in(m, work, id, view, tints) } else { section_picture(m, id, view, tints) }
 }
 
+/// What a section's picture was made of, kept to make the same picture again after an edit from it: the triangles of its scene,
+/// and of which view, framing and state of the work.
+pub struct SectionKept {
+    tris: Vec<view3d::Tri>,
+    id: Id,
+    view: View,
+    generation: u64,
+    again: bool,
+}
+
+impl SectionKept {
+    /// Whether its picture was made from the one before.
+    pub fn again(&self) -> bool {
+        self.again
+    }
+
+    /// How many triangles it holds.
+    pub fn len(&self) -> usize {
+        self.tris.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.tris.is_empty()
+    }
+}
+
+/// [`section_picture_cancellable`], from `kept`, what the picture before was made of, where it is of the same view and framing
+/// and `work` was brought up to date from that picture's state by one edit: of what may show where on the screen the edit is,
+/// the scene made again, and the rest kept ([`view3d::SectionAgain`]). With what this picture is made of, to keep.
+pub fn section_picture_kept_cancellable(
+    m: &Model,
+    work: &SectionWork,
+    (id, view): (Id, View),
+    tints: &[(Id, Rgb)],
+    kept: Option<SectionKept>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<(Image, SectionKept)> {
+    if cancelled() {
+        return None;
+    }
+    if !work.is_of(m) {
+        return Some((
+            section_picture_cancellable(m, work, id, view, tints, cancelled)?,
+            SectionKept { tris: Vec::new(), id, view, generation: 0, again: false },
+        ));
+    }
+    let (cam, clip) = section_camera(m, id, view)?;
+    let look = Look::of(m, id);
+    let solids = (&work.solids, &work.ranges, &work.placed[..], &work.boxes[..]);
+    let kept = kept.filter(|k| k.id == id && k.view == view);
+    let (tris, again) = match (kept, &work.edit) {
+        // The same state: the same scene.
+        (Some(k), _) if k.generation == work.generation => (k.tris, true),
+        (Some(k), Some(edit)) if edit.from == k.generation && !edit.made.contains(&id) && cam.eye().is_none() => {
+            // What may show where the edit is: what lies before or behind it, looking along the camera, a pixel's room to spare.
+            let (back, ..) = cam.axes();
+            let room = 2.0 / view.scale.max(1e-9) + 1.0;
+            match work.along(&edit.regions, back, room) {
+                Some(candidates) => {
+                    let again = view3d::SectionAgain { old: k.tris, regions: &edit.regions, made: &edit.made, candidates: &candidates };
+                    (Scene::section_tris(m, solids, (&cam, &clip, &look), Some(again), cancelled)?, true)
+                }
+                None => (Scene::section_tris(m, solids, (&cam, &clip, &look), None, cancelled)?, false),
+            }
+        }
+        _ => (Scene::section_tris(m, solids, (&cam, &clip, &look), None, cancelled)?, false),
+    };
+    let scene = Scene::section_of(m, tris, cancelled)?;
+    let image = scene.picture_cancellable(&cam, Some(&clip), tints, &look, cancelled);
+    if cancelled() {
+        return None;
+    }
+    // Its twin, which tests hold it to: the picture of the scene made whole.
+    #[cfg(test)]
+    if let Err(e) =
+        image.same_as(&Scene::section(m, solids, &cam, &clip, &look).picture_cancellable(&cam, Some(&clip), tints, &look, &|| false))
+    {
+        panic!("a section's picture from the one before an edit isn't the picture made whole: {e}");
+    }
+    Some((image, SectionKept { tris: scene.into_tris(), id, view, generation: work.generation, again }))
+}
+
 /// Render on a worker, checking cancellation between geometry/raster chunks.
 /// `work` must belong to this exact immutable model snapshot.
 pub fn section_picture_cancellable(
@@ -2831,6 +2948,7 @@ fn section_base_cancellable(
     let mut cuts: std::collections::BTreeMap<Id, Vec<Vec<P2>>> = std::collections::BTreeMap::new();
     // A framed floor's or roof's members where the line cuts them: filled with the rest, patterned in their own material.
     let mut joists: std::collections::BTreeMap<Id, Vec<Vec<P2>>> = std::collections::BTreeMap::new();
+    #[cfg(test)]
     let solids: Vec<&view3d::Solid> = work.shown(&look).collect();
     d.part(Part::Cut);
     // A bar lies inside the concrete it reinforces, so its cuts are dots over that poché, not pieces of it.
@@ -2838,6 +2956,7 @@ fn section_base_cancellable(
     // A mass is outlined where the line cuts it, below, not filled.
     // What lies all on one side of the line's upright plane is cut by none of it, whatever it is made of.
     let side = |q: P2| (q - v.start).dot(u.perp());
+    #[cfg(test)]
     let one_side = |id: Id| {
         work.box_of(id).is_some_and(|[lo, hi]| {
             let s = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])].map(side);
@@ -2852,11 +2971,22 @@ fn section_base_cancellable(
         }
         assert!(s.cuts(v.start + u * first, u, last - first).is_empty(), "{} is cut by a line it lies all on one side of", s.owner());
     }
+    // The solids of what the line's plane may cross, element by element, as they are in the work: the box asked first, then
+    // what it is.
+    let all_one_side = |lo: &[f64; 3], hi: &[f64; 3]| {
+        let s = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])].map(side);
+        s.iter().all(|x| *x > 1e-3) || s.iter().all(|x| *x < -1e-3)
+    };
+    let crossed = |at: usize| work.boxes.get(at).copied().flatten().is_none_or(|[lo, hi]| !all_one_side(&lo, &hi));
+    let mut near: Vec<&view3d::Solid> = Vec::new();
+    for (at, (id, _)) in work.placed.iter().enumerate() {
+        if !crossed(at) {
+            continue;
+        }
+        near.extend(work.ranges.get(id).into_iter().flat_map(|r| work.solids.in_range(r.clone())).filter(|s| s.seen_in(&look)));
+    }
     // A family's form whose Visibility Settings keep it out of this view's cut isn't cut (F8).
-    for s in solids
-        .iter()
-        .filter(|s| !matches!(m.elements.get(s.owner()), Some(Element::Mass(_))) && !one_side(s.owner()) && look.forms_show(s.vis(), true))
-    {
+    for s in near.iter().filter(|s| !matches!(m.elements.get(s.owner()), Some(Element::Mass(_))) && look.forms_show(s.vis(), true)) {
         if cancelled() {
             return None;
         }
@@ -2880,15 +3010,15 @@ fn section_base_cancellable(
         _ => false,
     };
     for (at, (id, _)) in work.placed.iter().enumerate() {
+        if cfg!(not(test)) && !crossed(at) {
+            continue;
+        }
         if !look.shows(*id) {
             continue;
         }
         let Some(e) = m.elements.get(*id).filter(|e| (e.run().is_some() && work.cell(at).is_some()) || cut_component(e)) else {
             continue;
         };
-        if cfg!(not(test)) && one_side(*id) {
-            continue;
-        }
         if cancelled() {
             return None;
         }

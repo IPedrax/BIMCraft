@@ -45,6 +45,8 @@ pub(super) struct Renderer {
     model: Option<Arc<Model>>,
     work: Option<render::SectionWork>,
     base: Option<Base>,
+    /// What the last picture was made of, for the same picture after an edit to be made from it.
+    kept: Option<render::SectionKept>,
 }
 
 impl Renderer {
@@ -60,11 +62,18 @@ impl Renderer {
         }
         let m = &request.model;
         if !self.model.as_ref().is_some_and(|old| Arc::ptr_eq(old, m)) {
-            // Release old geometry before constructing a new snapshot's work.
             self.base = None;
-            self.work = None;
-            self.model = None;
-            self.work = Some(render::SectionWork::new_deferred_cancellable(m, cancelled)?);
+            // The snapshot before's work brought up to date, where what changed tells what it reaches.
+            let again = match (&self.model, &mut self.work) {
+                (Some(before), Some(work)) => work.update_in_place(before, m, cancelled)?,
+                _ => false,
+            };
+            if !again {
+                // Old geometry let go before the new snapshot's whole work is made.
+                self.work = None;
+                self.model = None;
+                self.work = Some(render::SectionWork::new_deferred_cancellable(m, cancelled)?);
+            }
             self.model = Some(Arc::clone(m));
         }
         let work = self.work.as_ref()?;
@@ -83,8 +92,18 @@ impl Renderer {
         let rebuilt = !self.base.as_ref().is_some_and(|(id, old, p, ..)| *id == request.id && *old == view && *p == pixels);
         if rebuilt {
             self.base = None;
-            let overlay = render::SectionOverlay::new_cancellable(m, work, request.id, view, cancelled)?;
-            let picture = render::section_picture_cancellable(m, work, request.id, pixels, &[], cancelled).map(Arc::new);
+            // The drawing over the picture beside the picture, which uses the render threads.
+            let kept = self.kept.take();
+            let (overlay, picture) = std::thread::scope(|scope| {
+                let overlay = scope.spawn(|| render::SectionOverlay::new_cancellable(m, work, request.id, view, cancelled));
+                let picture = render::section_picture_kept_cancellable(m, work, (request.id, pixels), &[], kept, cancelled);
+                (overlay.join().ok().flatten(), picture)
+            });
+            let overlay = overlay?;
+            let picture = picture.map(|(image, kept)| {
+                self.kept = Some(kept);
+                Arc::new(image)
+            });
             if cancelled() {
                 return None;
             }
