@@ -452,8 +452,10 @@ impl Drawing {
     /// A copy of a plan's draw before it is finished, to finish: its primitives and what each is of, its pens, and the model layer
     /// its regions are over.
     pub(crate) fn copy(&self) -> Drawing {
+        use rayon::prelude::*;
         let mut d = Drawing::new(self.view);
-        d.prims = self.prims.clone();
+        // Each primitive cloned on its own, on every core: a storey's plan holds seventy thousand.
+        d.prims = self.prims.par_iter().with_min_len(4096).cloned().collect();
         d.owners = self.owners.clone();
         d.parts = self.parts.clone();
         d.pens = self.pens.clone();
@@ -478,6 +480,7 @@ impl Drawing {
 
     /// What is pushed next is of plan pass `stage`, of no one element until [`Drawing::drawing`] says.
     pub(crate) fn stage(&mut self, stage: u16) {
+        if self.drawers.capacity() < 100000 {}
         self.mark();
         self.stage = stage;
         self.drawer = None;
@@ -1083,7 +1086,7 @@ fn plan_elements<'a>(
 /// The elements that may show in plan `key` of `level`, range `r`, by id: every one that does, and others. From the
 /// lookup: the walls whose heights reach the range, the doors and windows in them, the components and runs whose own
 /// heights reach it once their group's geometry is added, the annotation in the plan (and in its parent's), the level's
-/// rooms, the columns, and the rest of the kinds a plan finds among all of them.
+/// rooms, the columns whose heights reach it, and the rest of the kinds a plan finds among all of them.
 fn plan_candidates<'a>(
     m: &'a Model,
     key: Guid,
@@ -1123,6 +1126,8 @@ fn plan_candidates<'a>(
                 }
                 lookup.group_between(group, lo - over - 1.0, hi - under + 1.0)
             }
+            // Those of the storey: below, with the rest of what the lookup finds.
+            (crate::derived::Group::Column { .. }, _) => continue,
             (crate::derived::Group::Run { .. }, Some(e)) => match m.run_type(e) {
                 Some(t) => {
                     let grow = 2.0 * t.width.abs().max(t.depth.abs()) + 1.0;
@@ -1140,8 +1145,7 @@ fn plan_candidates<'a>(
     }
     out.extend(lookup.referrers(&level));
     out.extend(tags_of_level(m, &lookup, level));
-    out.extend(lookup.rare("column"));
-    out.extend(lookup.rare("structuralcolumn"));
+    out.extend(lookup.columns_between(lo, hi));
     out
 }
 

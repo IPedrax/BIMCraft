@@ -86,11 +86,13 @@ impl<'a> Rooms<'a> {
             Some(_) => None,
             None => Some(self.index.get_or_init(|| Index::new(m))),
         };
+        // Each wall's outline found on its own, on every core.
         let walls: Vec<(Id, Vec<P2>)> = match at {
-            RoomArea::Finish => m
-                .bounding_walls(&level, true)
-                .map(|id| (id, walls::outline_filtered(m, id, index, &|w| m.room_bounding(w, level))))
-                .collect(),
+            RoomArea::Finish => {
+                use rayon::prelude::*;
+                let ids: Vec<Id> = m.bounding_walls(&level, true).collect();
+                ids.into_par_iter().map(|id| (id, walls::outline_filtered(m, id, index, &|w| m.room_bounding(w, level)))).collect()
+            }
             RoomArea::Centre => Vec::new(),
         };
         let lines = match at {
