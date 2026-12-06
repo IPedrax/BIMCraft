@@ -9104,7 +9104,7 @@ impl Model {
     fn wall_segments(&self, level: &impl Key, index: Option<&walls::Index>, rooms: bool) -> Vec<WallSegment> {
         use rayon::prelude::*;
         let level = self.guid(*level);
-        let keep = |w: &Wall| self.bounding(w, &level) && (!rooms || w.room_bounding);
+        let keep = |w: &Wall| self.bounding(w, level) && (!rooms || w.room_bounding);
         let walls: Vec<(Id, f64, bool)> = self
             .bounding_walls(&level, rooms)
             .filter_map(|id| {

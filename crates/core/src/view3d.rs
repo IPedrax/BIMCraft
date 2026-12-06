@@ -220,7 +220,7 @@ impl Tri {
 }
 
 /// A wall's plan frame: its start, along it, and square to it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) struct Frame {
     o: P2,
     u: P2,
@@ -259,7 +259,7 @@ impl Frame {
 /// one's sides, past `caps`, are one curved surface; any other's facets that turn little where they meet are ([`facets`]). A
 /// `shared` round one's sides are one surface with the sides of its owner's other shared meshes: a lofted curved wall's faces,
 /// each strip of it a piece of its own, shade and edge as one, as an upright curved wall's do.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) enum Solid {
     Box { owner: Id, color: Rgb, tex: u32, frame: Frame, a: (f64, f64), c: (f64, f64), z: (f64, f64) },
     Slab { owner: Id, color: Rgb, tex: u32, face: Vec<P3>, rise: f64 },
@@ -292,6 +292,15 @@ impl std::ops::Deref for Prepared {
 }
 
 impl Prepared {
+    /// Whether it is `solid`, painted as it is.
+    pub(crate) fn is(&self, solid: &Solid) -> bool {
+        match self {
+            Self::Owned(own) => own == solid,
+            Self::Shared { geometry, paint: None } => **geometry == *solid,
+            Self::Shared { .. } => self.painted() == *solid,
+        }
+    }
+
     fn painted(&self) -> Solid {
         let mut solid = (**self).clone();
         if let Self::Shared { paint: Some((color, tex)), .. } = self {
@@ -321,7 +330,7 @@ impl PreparedSolids {
         }
     }
 
-    fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         match self {
             Self::Owned(solids) => solids.len(),
             Self::Cached(solids) => solids.len(),
@@ -332,12 +341,64 @@ impl PreparedSolids {
         self.in_range(0..self.len())
     }
 
+    /// Where element `id`'s are, they being in the order of the elements that own them.
+    pub(crate) fn of_owner(&self, id: Id) -> std::ops::Range<usize> {
+        fn of<T>(v: &[T], owner: impl Fn(&T) -> Id, id: Id) -> std::ops::Range<usize> {
+            v.partition_point(|s| owner(s) < id)..v.partition_point(|s| owner(s) <= id)
+        }
+        match self {
+            Self::Owned(v) => of(v, Solid::owner, id),
+            Self::Cached(v) => of(v, |p| p.owner(), id),
+        }
+    }
+
+    /// Each of `edits` made: the solids in its range, the ranges in order and apart, replaced by its own.
+    pub(crate) fn splice(&mut self, edits: Vec<(std::ops::Range<usize>, Vec<Solid>)>) {
+        fn splice<T>(v: &mut Vec<T>, edits: Vec<(std::ops::Range<usize>, Vec<Solid>)>, make: impl Fn(Solid) -> T) {
+            // As many as there were, each in place.
+            if edits.iter().all(|(r, new)| r.len() == new.len()) {
+                for (r, new) in edits {
+                    for (slot, s) in v.get_mut(r).unwrap_or_default().iter_mut().zip(new) {
+                        *slot = make(s);
+                    }
+                }
+                return;
+            }
+            // Else all moved once into a list of the new length.
+            let grown: usize = edits.iter().map(|(_, new)| new.len()).sum();
+            let old = std::mem::take(v);
+            let mut out = Vec::with_capacity(old.len() + grown);
+            let (mut it, mut at) = (old.into_iter(), 0);
+            for (r, new) in edits {
+                out.extend(it.by_ref().take(r.start.saturating_sub(at)));
+                it.by_ref().take(r.len()).for_each(drop);
+                out.extend(new.into_iter().map(&make));
+                at = r.end.max(at);
+            }
+            out.extend(it);
+            *v = out;
+        }
+        match self {
+            Self::Owned(v) => splice(v, edits, |s| s),
+            Self::Cached(v) => splice(v, edits, Prepared::Owned),
+        }
+    }
+
+    /// Whether those in `range` are `solids`.
+    pub(crate) fn are(&self, range: std::ops::Range<usize>, solids: &[Solid]) -> bool {
+        let (owned, cached) = self.slices(range);
+        if !owned.is_empty() {
+            return owned == solids;
+        }
+        cached.len() == solids.len() && cached.iter().zip(solids).all(|(p, s)| p.is(s))
+    }
+
     pub(crate) fn in_range(&self, range: std::ops::Range<usize>) -> impl Iterator<Item = &Solid> {
         let (owned, cached) = self.slices(range);
         owned.iter().chain(cached.iter().map(|s| &**s))
     }
 
-    fn painted(&self, range: std::ops::Range<usize>) -> impl Iterator<Item = Solid> {
+    pub(crate) fn painted(&self, range: std::ops::Range<usize>) -> impl Iterator<Item = Solid> {
         let (owned, cached) = self.slices(range);
         owned.iter().cloned().chain(cached.iter().map(Prepared::painted))
     }
@@ -349,6 +410,8 @@ mod tris;
 mod update;
 pub use caps::{CapSource, CapTri, Caps};
 pub use fragments::{FragmentStats, SectionCache};
+pub(crate) use update::{Kept, Made as MadeAgain, Reach, draws, made_again};
+
 pub(crate) type PreparedMade = (Vec<Prepared>, Vec<(Id, Vec<P3>)>, Vec<Option<[P3; 2]>>);
 
 /// A level slab: `ring` from `z.0` up to `z.1`.
@@ -1062,6 +1125,33 @@ pub(crate) fn solids_and_extremes_cancellable(m: &Model, cancelled: &(dyn Fn() -
         boxes.extend(b);
     }
     Some((solids, placed, boxes))
+}
+
+/// The solids of `elements`, each element's with its points that may be its farthest, as [`solids_and_extremes`] makes them: a
+/// component's points and no solids, another's points only where it has solids.
+pub(crate) fn element_solids(m: &Model, elements: &[(Id, &Element)], index: &walls::Index) -> HashMap<Id, (Vec<Solid>, Option<Vec<P3>>)> {
+    let part = |chunk: &[(Id, &Element)]| {
+        let mut components = crate::component_geometry::Components::new(m);
+        let mut out = Vec::with_capacity(chunk.len());
+        for &(id, e) in chunk {
+            match e {
+                Element::Component(c) => out.push((id, (Vec::new(), Some(components.extremes(c))))),
+                _ => {
+                    let own = solids_in_with(m, &[(id, e)], Some(index), &mut components);
+                    let points = (!own.is_empty()).then(|| extremes(own.iter().flat_map(Solid::corners)));
+                    out.push((id, (own, points)));
+                }
+            }
+        }
+        out
+    };
+    match (elements.len() >= 256).then(render_pool).flatten() {
+        Some(pool) => {
+            use rayon::prelude::*;
+            pool.install(|| elements.par_chunks(32).map(part).collect::<Vec<_>>()).into_iter().flatten().collect()
+        }
+        None => part(elements).into_iter().collect(),
+    }
 }
 
 /// As the full preparation oracle, but supported components supply conservative
@@ -3199,34 +3289,75 @@ impl Scene {
 
     pub(crate) fn section_cancellable(
         m: &Model,
-        (solids, ranges, placed, boxes): Work<'_>,
+        work: Work<'_>,
         cam: &Camera,
         clip: &Clip,
         look: &Look,
         cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Option<Scene> {
+        let tris = Self::section_tris(m, work, (cam, clip, look), None, cancelled)?;
+        Self::section_of(m, tris, cancelled)
+    }
+
+    /// The triangles of [`Scene::section`]'s scene, in the order of their elements; with `again`, made from those of the scene
+    /// of the same picture before an edit and where on the screen the edit is (each box of what it made again, before and
+    /// after; [`SectionAgain`]): what may show there made again, and every other element's triangles kept. What showed
+    /// nowhere there shows as it did, and the rest, whatever it is, is drawn into the depths as the whole scene draws it: each
+    /// pixel is the whole scene's.
+    pub(crate) fn section_tris(
+        m: &Model,
+        (solids, ranges, placed, boxes): Work<'_>,
+        (cam, clip, look): (&Camera, &Clip, &Look),
+        again: Option<SectionAgain<'_>>,
+        cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Option<Vec<Tri>> {
         if cancelled() {
             return None;
         }
-        // Each element's box, round the points that may be its farthest, and where its solids are; a component's are made
-        // only if it shows.
-        let listed: Vec<_> = placed.iter().zip(boxes).collect();
-        let boxes: Vec<Boxed3> = in_order(&listed, |((id, _), b)| {
-            let e = m.elements.get(*id);
-            (look.shows(*id) && !matches!(e, Some(Element::Mass(_)))).then(|| {
+        // An element's box, round the points that may be its farthest, and where its solids are; a component's are made only
+        // if it shows. None for what the look doesn't show, or a mass.
+        let boxed = |id: Id, b: &Option<[P3; 2]>| -> Option<Boxed3> {
+            let e = m.elements.get(id);
+            (look.shows(id) && !matches!(e, Some(Element::Mass(_)))).then(|| {
                 let at = match e {
                     Some(Element::Component(_)) => 0..0,
-                    _ => ranges.get(id).cloned().unwrap_or(0..0),
+                    _ => ranges.get(&id).cloned().unwrap_or(0..0),
                 };
-                (*id, **b, at)
+                (id, *b, at)
             })
-        })
-        .into_iter()
-        .flatten()
-        .collect();
+        };
         let own = |id: Id, at: &std::ops::Range<usize>| solids.painted(at.clone()).filter(move |s| s.owner() == id && s.seen_in(look));
-        // The occluders drawn, as the picture draws them.
         let (w, h) = (cam.width.clamp(1, MAX_SIDE) as usize, cam.height.clamp(1, MAX_SIDE) as usize);
+        let project = cam.projector();
+        // An element's triangles as the scene makes them.
+        let make = |(id, _, at): &Boxed3, components: &mut crate::component_geometry::Components, tris: &mut Vec<Tri>| {
+            let made: Vec<Solid> = match m.elements.get(*id) {
+                Some(e @ Element::Component(_)) => lazy_solids(m, *id, e, components),
+                // No solids in the list: a round run left until now, or one that has none, which makes none here.
+                Some(e) if at.is_empty() && e.run().is_some() => lazy_solids(m, *id, e, components),
+                _ => own(*id, at).collect(),
+            };
+            for solid in made.into_iter().flat_map(|s| layered(m, s)) {
+                solid.tris(tris);
+            }
+        };
+        if let Some(again) = again {
+            // Only those that may lie where the edit is on the screen.
+            let near: Vec<Boxed3> = again
+                .candidates
+                .iter()
+                .filter_map(|id| {
+                    let at = placed.binary_search_by_key(id, |(id, _)| *id).ok()?;
+                    boxed(*id, boxes.get(at)?)
+                })
+                .collect();
+            let screens: Vec<Option<[f64; 6]>> = near.iter().map(|(_, b, _)| b.as_ref().and_then(|b| Tiles::screen(&project, b))).collect();
+            return again.tris(m, (&near, &screens), (w, h), (clip, &project), &make, cancelled);
+        }
+        // Each element's box, and where its solids are.
+        let listed: Vec<_> = placed.iter().zip(boxes).collect();
+        let boxes: Vec<Boxed3> = in_order(&listed, |((id, _), b)| boxed(*id, b)).into_iter().flatten().collect();
+        // The occluders drawn, as the picture draws them.
         let hides = |id: Id| {
             matches!(
                 m.elements.get(id),
@@ -3243,7 +3374,6 @@ impl Scene {
             )
         };
         // Each box on the screen, once.
-        let project = cam.projector();
         let screens: Vec<Option<[f64; 6]>> = in_order(&boxes, |(_, b, _)| b.as_ref().and_then(|b| Tiles::screen(&project, b)));
         // The occluders nearest first, drawn in batches each twice the last; before each, those already behind what is
         // drawn are left out: behind part of the depths, they are behind all of them, and the nearest at every pixel is
@@ -3300,25 +3430,25 @@ impl Scene {
         let made = in_order(&groups, |group| {
             let mut components = crate::component_geometry::Components::new(m);
             let mut tris = Vec::new();
-            for (id, _, at) in group.iter().copied() {
+            for b in group.iter().copied() {
                 if cancelled() {
                     return None;
                 }
-                let made: Vec<Solid> = match m.elements.get(*id) {
-                    Some(e @ Element::Component(_)) => lazy_solids(m, *id, e, &mut components),
-                    // No solids in the list: a round run left until now, or one that has none, which makes none here.
-                    Some(e) if at.is_empty() && e.run().is_some() => lazy_solids(m, *id, e, &mut components),
-                    _ => own(*id, at).collect(),
-                };
-                for solid in made.into_iter().flat_map(|s| layered(m, s)) {
-                    solid.tris(&mut tris);
-                }
+                make(b, &mut components, &mut tris);
             }
             Some(tris)
         });
         let mut tris = Vec::with_capacity(made.iter().flatten().map(Vec::len).sum());
         for part in made {
             tris.extend(part?);
+        }
+        Some(tris)
+    }
+
+    /// A section's scene of `tris` ([`Scene::section_tris`]): their faces and planes.
+    pub(crate) fn section_of(m: &Model, tris: Vec<Tri>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Scene> {
+        if cancelled() {
+            return None;
         }
         let rules: HashMap<Id, Rule> = rules_of(m, tris.iter().map(|t| t.owner));
         let faces: Vec<&'static str> = in_order(&tris, |t| rules.get(&t.owner).map_or("", |r| r.face(&t.p)));
@@ -3332,10 +3462,15 @@ impl Scene {
         Some(Scene {
             planes,
             faces: Arc::new(faces.into_iter().collect()),
+            // Hidden line: no textures, so no frames for them.
             scans: scans_of(m),
-            frames: pattern_frames(m),
             ..Scene::bare(tris)
         })
+    }
+
+    /// Its triangles, as a list.
+    pub(crate) fn into_tris(self) -> Vec<Tri> {
+        self.tris.into_list()
     }
 
     /// A scene of `tris` alone: no planes, faces, textures, smooth normals, levels or scans.
@@ -3423,8 +3558,88 @@ pub(crate) type Work<'a> = (&'a PreparedSolids, &'a HashMap<Id, std::ops::Range<
 /// only when it shows).
 type Boxed3 = (Id, Option<[P3; 2]>, std::ops::Range<usize>);
 
+/// How [`Scene::section_tris`] makes an element's triangles.
+type MakeTris<'a> = dyn Fn(&Boxed3, &mut crate::component_geometry::Components, &mut Vec<Tri>) + Sync + 'a;
+
+/// What a section's picture before an edit was made of, and where the edit is: what [`Scene::section_tris`] makes the same
+/// picture's scene from after it.
+pub(crate) struct SectionAgain<'a> {
+    /// The triangles of its scene, in the order of their elements.
+    pub(crate) old: Vec<Tri>,
+    /// The boxes of what the edit made again, before and after.
+    pub(crate) regions: &'a [[P3; 2]],
+    /// What the edit made again.
+    pub(crate) made: &'a BTreeSet<Id>,
+    /// Every element that may show where on the screen the edit is, and maybe more (what the edit made again among them).
+    pub(crate) candidates: &'a BTreeSet<Id>,
+}
+
+impl SectionAgain<'_> {
+    /// The scene's triangles: of each element that may show where on the screen the edit is (of `boxes`, its candidates), as
+    /// the scene makes them; of every other, what the scene before held of it.
+    fn tris(
+        self,
+        m: &Model,
+        (boxes, screens): (&[Boxed3], &[Option<[f64; 6]>]),
+        (w, h): (usize, usize),
+        (clip, project): (&Clip, &Projector),
+        make: &MakeTris<'_>,
+        cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Option<Vec<Tri>> {
+        // Where on the screen the edit is: where it can't be told, everywhere.
+        let everywhere = [f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY];
+        let rects: Vec<[f64; 6]> = self.regions.iter().map(|r| Tiles::screen(project, r).unwrap_or(everywhere)).collect();
+        let meets = |s: &[f64; 6], r: &[f64; 6]| s[0] <= r[1] + 1.0 && r[0] - 1.0 <= s[1] && s[2] <= r[3] + 1.0 && r[2] - 1.0 <= s[3];
+        // Nothing drawn yet: where the picture, its crop, the line and the far clip let it show.
+        let open = Tiles::of(vec![f32::NEG_INFINITY; w * h], w, h);
+        let listed: Vec<(&Boxed3, &Option<[f64; 6]>)> = boxes.iter().zip(screens).collect();
+        let fresh: Vec<bool> = in_order(&listed, |((id, ..), s)| {
+            let there = self.made.contains(id) || s.as_ref().is_none_or(|s| rects.iter().any(|r| meets(s, r)));
+            there && open.may_show_on(clip, s.as_ref())
+        });
+        if cancelled() {
+            return None;
+        }
+        let made: Vec<&Boxed3> = boxes.iter().zip(&fresh).filter(|(_, f)| **f).map(|(b, _)| b).collect();
+        let groups: Vec<&[&Boxed3]> = made.chunks(TRIS_AT_ONCE).collect();
+        let made = in_order(&groups, |group| {
+            let mut components = crate::component_geometry::Components::new(m);
+            let mut each = Vec::with_capacity(group.len());
+            for b in group.iter().copied() {
+                if cancelled() {
+                    return None;
+                }
+                let mut tris = Vec::new();
+                make(b, &mut components, &mut tris);
+                each.push(tris);
+            }
+            Some(each)
+        });
+        let made = made.into_iter().collect::<Option<Vec<Vec<Vec<Tri>>>>>()?.into_iter().flatten();
+        let ids: Vec<Id> = boxes.iter().zip(&fresh).filter(|(_, f)| **f).map(|((id, ..), _)| *id).collect();
+        // What is left out of the triangles before: what the edit made again, and what is made again here; in order.
+        let mut gone: Vec<Id> = self.made.iter().chain(&ids).copied().collect();
+        gone.sort_unstable();
+        let mut fresh = ids.into_iter().zip(made).peekable();
+        let mut gone = gone.into_iter().peekable();
+        let mut out = Vec::with_capacity(self.old.len());
+        for t in self.old {
+            // What is made again before it, in the order of the elements.
+            while let Some((_, tris)) = fresh.next_if(|(id, _)| *id <= t.owner) {
+                out.extend(tris);
+            }
+            while gone.next_if(|g| *g < t.owner).is_some() {}
+            if gone.peek() != Some(&t.owner) {
+                out.push(t);
+            }
+        }
+        out.extend(fresh.flat_map(|(_, tris)| tris));
+        (!cancelled()).then_some(out)
+    }
+}
+
 /// The box round `points`, lowest corner and highest; none for no points.
-fn bounds(points: impl Iterator<Item = P3>) -> Option<[P3; 2]> {
+pub(crate) fn bounds(points: impl Iterator<Item = P3>) -> Option<[P3; 2]> {
     points.fold(None, |b, p| {
         Some(match b {
             None => [p, p],

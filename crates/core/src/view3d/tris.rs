@@ -310,6 +310,11 @@ impl Tris {
 
     /// Triangles of `from` none of which is a copy's.
     /// Its lists held at their lengths: a list grown a triangle at a time keeps up to as much again spare.
+    /// Its triangles as a list, its own taken as they are.
+    pub(crate) fn into_list(self) -> Vec<Tri> {
+        if self.copies.is_empty() { self.own } else { self.iter().collect() }
+    }
+
     pub(crate) fn shrink_to_fit(&mut self) {
         self.own.shrink_to_fit();
         self.copies.shrink_to_fit();
