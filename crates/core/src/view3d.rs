@@ -7396,13 +7396,31 @@ mod tests {
         let tint = Rgb(255, 0, 0);
         let plain = scene.render_in(&cam, &[], &look);
         let got = plain.retint(&[(level, tint)]).expect("a level can be painted afresh");
-        // The middle of the head: it picks the level, but neither the picture nor its repaint paints it.
         let head = scene.level_heads(&cam).into_iter().find(|h| h.level == level).expect("its head is drawn");
-        let middle: P3 = std::array::from_fn(|i| head.corners.iter().map(|p| p[i]).sum::<f64>() / 4.0);
-        let (x, y) = at(&cam, middle);
-        assert!((0.0..400.0).contains(&x) && (0.0..300.0).contains(&y), "the head is in the picture");
-        let k = y as usize * 400 + x as usize;
-        assert_eq!(tinted(&got, k), plain.color(x, y), "the head's ring only picks");
+        // A pixel inside the head's ring that only picks the level: not one of the plane's or the lettering's painted lines
+        // (those are drawn in the level's edge colour).
+        let edge = look.edge(level, DATUM);
+        let ring: Vec<P2> = head
+            .corners
+            .iter()
+            .map(|p| {
+                let (x, y, _) = cam.project(*p);
+                P2(x, y)
+            })
+            .collect();
+        assert!(ring.iter().all(|q| q.0.is_finite() && q.1.is_finite()), "the head is in the picture");
+        let (lo, hi) = ring.iter().fold((P2(f64::MAX, f64::MAX), P2(f64::MIN, f64::MIN)), |(lo, hi), q| {
+            (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1)))
+        });
+        let (x0, x1) = (lo.0.max(0.0).floor() as usize, hi.0.min(399.0).floor() as usize);
+        let (y0, y1) = (lo.1.max(0.0).floor() as usize, hi.1.min(299.0).floor() as usize);
+        let found = (y0..=y1).flat_map(|y| (x0..=x1).map(move |x| (x, y))).find(|(x, y)| {
+            let (fx, fy) = (*x as f64 + 0.5, *y as f64 + 0.5);
+            geom::contains(&ring, P2(fx, fy)) && plain.pick(fx, fy) == Some(level) && plain.color(fx, fy) != edge
+        });
+        let (x, y) = found.expect("a ring pixel that is not a line");
+        let k = y * 400 + x;
+        assert_eq!(tinted(&got, k), plain.color(x as f64 + 0.5, y as f64 + 0.5), "the head's ring only picks");
         assert_ne!(tinted(&got, k), tint, "the head is not painted");
         // Its plane's lines are.
         let painted = got.as_chunks::<4>().0.iter().filter(|p| p[..3] == [tint.0, tint.1, tint.2]).count();
