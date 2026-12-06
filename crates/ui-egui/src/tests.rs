@@ -1533,8 +1533,8 @@ fn dragging_across_empty_floor_selects_by_window_or_crossing() {
 #[test]
 fn dragging_a_wall_corner_snaps_to_another_wall_corner() {
     let mut h = app("wall {\"points\": [[0,0],[8000,0]]}\nwall {\"points\": [[0,6000],[8000,6000]]}");
-    let from = h.state().screen(P2(8017.0, -13.0));
-    let to = h.state().screen(P2(7985.0, 5990.0));
+    let from = h.state().screen(P2(7980.0, 10.0));
+    let to = h.state().screen(P2(7990.0, 5990.0));
     drag_screen(&mut h, from, to, PointerButton::Primary);
     assert!(walls(&h).contains(&(P2(0.0, 6000.0), P2(8000.0, 6000.0))), "{:?}", walls(&h));
     assert_eq!(h.state().session.history().last(), Some(&"Move"));
