@@ -463,8 +463,56 @@ kept triangles take 4 ms (70 ms when they were made again), and a section's draw
 9 to 13 ms a frame less on the interface's thread.
 
 Left, for later milestones: a plan after an edit in under 16 ms at a million elements (19 to 28 ms; the rest of the
-whole-plan passes, the cut union and the merge, cost most of it); a section's raster after an edit; the sheets and PDF
-from fragments; occluders by BVH.
+whole-plan passes, the cut union and the merge, cost most of it); a section's raster after an edit (its pan and zoom are the
+card's now, below); the sheets and PDF from fragments; occluders by BVH.
+
+### The Measure tool on a big 3D view, and a section's pan and zoom on the card (2026-12-06)
+
+A hover with the Measure tool (and any snap of a picked point in a 3D view: a 3D dimension's, a work plane's face) looked
+for the corner and the edge near the pointer among every triangle within reach of it, through the whole depth of the model,
+and checked each of the 16 nearest against every triangle for what hides it. On the 100-storey tower (99.5 million
+triangles) a hover took seconds, and most hovers found nothing, the 16 nearest corners all behind the façade. Now
+(`view3d/screen.rs`):
+
+- the scene keeps a hierarchy of boxes over its triangles, in runs of one element, made once for every camera on its own
+  thread when the 3D view's scene is made;
+- a pick walks it nearest first along the line of sight and stops at what is in front (`Bvh::walk_nearest`);
+- the candidates are the corners and sides of the triangles in front at a pixel near the pointer: that window is drawn
+  nearest first, and a box behind what every pixel of its own picture shows is never looked in;
+- a corner or an edge's point is seen where nothing covering its pixel is nearer: only the boxes that may come nearer are
+  looked in, and the first that hides it ends the search;
+- an edge's other triangles across a side are found by the side's own box, so the edges are those of the scene's whole
+  list without making it (most of a minute on the tower).
+
+A twin test holds the corner, the edge and the face found so to those found among every triangle
+(`what_is_near_a_pixel_through_the_hierarchy_is_what_the_whole_scene_has_there`). Release, AMD Ryzen 7 2700X, the tower
+fitted at 1600 × 1000, 40 hovers over it:
+
+| | Before | After |
+|---|---:|---:|
+| A hover (corner and edge) | about 4 s | 16 ms median, 21 ms worst |
+| The first hover after an orbit | 4.8 s | 8 ms |
+| Hovers that snap | 29 of 80 | 73 of 80 |
+| The hierarchy, once, beside the view | | 2.7 s |
+
+A section's or an elevation's picture can be drawn on the card (#737): its scene, made once for a state of the model
+through the section's fitted view, is turned about that view's target to look along the model's x axis, so its clip is a
+box the card cuts each pixel to as it cuts a 3D view's section box, and the plane numbers are worked out before the turn,
+so it adds no edge. The picture and each pixel's plane and element are read back (`Gpu::read_back`, `Image::from_card`),
+and pick, select and tint as the processor's do. The card draws the processor's picture at every framing: at most 1 pixel
+in 200 differs (2 of 153,600 at worst on the sample's views), and as many pick otherwise. The worker draws a state's first
+picture on the processor, which after an edit is quicker there (the picture before brings it up to date), makes the card's
+scene beside the view, and draws a pan, a zoom or a resize on the card. 100-storey tower, 1600 × 1000, RTX 2060:
+
+| | Processor | Card |
+|---|---:|---:|
+| Section: a pan and a zoom | 1,564 ms | 111 ms |
+| Elevation: a pan and a zoom | 909 ms | 85 ms |
+| Section: after an edit | 679 ms | (the processor draws it) |
+| The card's scene of a state, beside the view | | 1.9 s (section), 1.2 s (elevation) |
+
+Left: a section's picture after an edit on the card (its mesh made again whole, 1.4 s, against the processor's 0.7 s, until
+a mesh is brought up to date where an edit reached); the drawing over the picture is the card's already (commit 32).
 
 ## 3D on the graphics card
 
