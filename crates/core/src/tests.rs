@@ -7574,7 +7574,18 @@ fn the_ukrainian_standard_adopts_sections_elevations_and_text() {
     assert!(e.contains("Adopt Dimensions & Annotations"), "{e}");
     let e = s.execute("section_type", &json!({"name": "UA – Section", "text_size": 3.0})).unwrap_err();
     assert!(e.contains("Adopt Dimensions & Annotations"), "{e}");
-    // Turned off, the types stay and the lock lifts.
+    // Turned off, adoption stops and the types stay the project's.
+    run(&mut s, "standard", json!({"set": "ua", "adopt_dimension_types": false}));
+    assert!(!s.model.adopt_dimension_types);
+    assert_eq!(element(&mut s, section)["type"], "UA – Section");
+}
+
+#[test]
+fn turning_adoption_off_lifts_the_lock_on_a_section() {
+    let mut s = Session::new();
+    house(&mut s);
+    let section = run(&mut s, "section", json!({"start": [0, 0], "end": [5000, 0]}))["id"].as_u64().unwrap();
+    run(&mut s, "standard", json!({"set": "ua", "adapt_all": false, "adopt_dimension_types": true}));
     run(&mut s, "standard", json!({"set": "ua", "adopt_dimension_types": false}));
     run(&mut s, "modify", json!({"ids": [section], "type": "Section Head"}));
     assert_eq!(element(&mut s, section)["type"], "Section Head");
