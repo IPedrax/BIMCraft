@@ -1261,6 +1261,29 @@ fn typed_3d_opens_the_3d_view() {
 }
 
 #[test]
+fn a_change_of_hover_repaints_the_3d_picture_from_its_base() {
+    let mut h = app(BOX);
+    h.state_mut().sheet = Sheet::View3D;
+    h.state_mut().tool = Tool::Modify;
+    h.run();
+    assert!(h.state().orbit.camera.is_some(), "the 3D view is shown");
+    // The south and east walls' outer faces, both in the fitted picture.
+    let (a, b) = (h.state().screen3([5000.0, -100.0, 1500.0]), h.state().screen3([8100.0, 3000.0, 1500.0]));
+    h.hover_at(a);
+    h.step();
+    let (drawn, retints) = (h.state().orbit.drawn, h.state().orbit.retints);
+    // Moving within the same wall changes nothing at all.
+    h.hover_at(a + vec2(2.0, 0.0));
+    h.step();
+    assert_eq!((h.state().orbit.drawn, h.state().orbit.retints), (drawn, retints), "the same wall makes nothing");
+    // Onto the other wall: the tint changed, so the picture is repainted — not drawn again.
+    h.hover_at(b);
+    h.step();
+    assert!(h.state().orbit.retints > retints, "the other wall repaints the picture");
+    assert_eq!(h.state().orbit.drawn, drawn, "and draws nothing again");
+}
+
+#[test]
 fn ma_gives_the_walls_selected_after_the_first_its_type_in_one_undo_step() {
     let mut h = app(BOX);
     let walls = ids(&h, "wall");

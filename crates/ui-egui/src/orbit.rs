@@ -199,7 +199,7 @@ fn fit_scene(job: FitJob, cancel: &crate::view_worker::Cancel) -> Option<FitDone
 /// What picks in the picture on screen: the processor's own picture, or the mesh the card drew it from (with its tints and the
 /// section box it was cut to).
 enum Picker {
-    Image(Image),
+    Image(Arc<Image>),
     Mesh(Arc<Mesh>, Vec<(Id, Rgb)>, Option<(P3, P3)>),
 }
 
@@ -367,6 +367,8 @@ pub struct Orbit {
     /// a change of marks alone lays them again, without drawing the picture anew.
     unmarked: Option<Vec<u8>>,
     marked: Option<Vec<PlaneMark>>,
+    /// The processor's picture itself, kept so that a change of tint alone repaints it without drawing it again.
+    picture: Option<Arc<Image>>,
     /// The processor's picture as a texture; and whether the card's is the one on screen.
     texture: Option<TextureHandle>,
     pub(crate) on_card: bool,
@@ -435,6 +437,11 @@ pub struct Orbit {
     /// Whether a drag with the primary button orbits (a hand without a middle button), where it has nothing else to do: the family
     /// views', which have no selection box to give it. The project's 3D view's primary button boxes, and never moves the camera.
     pub(crate) hand_orbits: bool,
+    /// How many pictures were repainted from their base, and how many drawn whole: tests only, so a release frame pays nothing.
+    #[cfg(test)]
+    pub(crate) retints: u64,
+    #[cfg(test)]
+    pub(crate) drawn: u64,
     /// The handle of the selected wall or column being dragged: the element, which, its place and where the drag began.
     pub(crate) handle: Option<(Id, Handle, P3, Pos2)>,
     /// The handle under the pointer.
@@ -475,6 +482,7 @@ impl Default for Orbit {
             shown: None,
             unmarked: None,
             marked: None,
+            picture: None,
             texture: None,
             on_card: false,
             mesh: None,
@@ -510,6 +518,10 @@ impl Default for Orbit {
             slot: NEXT_SLOT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             name: "view3d",
             hand_orbits: false,
+            #[cfg(test)]
+            retints: 0,
+            #[cfg(test)]
+            drawn: 0,
             handle: None,
             hot_handle: None,
             chain: Vec::new(),
@@ -986,6 +998,7 @@ impl Orbit {
         self.mesh = None;
         self.picker = None;
         self.shown = None;
+        self.picture = None;
         self.caps = None;
         self.caps_requested = None;
         self.cap_worker = None;
@@ -1132,6 +1145,7 @@ impl Orbit {
                     self.mesh = None;
                     self.picker = None;
                     self.shown = None;
+                    self.picture = None;
                     self.fit_worker = None;
                     self.fit_target = None;
                     self.fit_requested = None;
@@ -1181,6 +1195,7 @@ impl Orbit {
         if self.streamed != done.streamed {
             self.shown = None;
             self.picker = None;
+            self.picture = None;
         }
         self.streamed = done.streamed;
         self.extent = done.scene.bounds();
@@ -1356,6 +1371,7 @@ impl Orbit {
             && gpu.hold_for(self.slot)
         {
             self.shown = None;
+            self.picture = None;
         }
         let mut mesh = match ready.then(|| self.mesh.as_ref().map(|(_, m)| m)).flatten() {
             Some(Ok(mesh)) => Some(Arc::clone(mesh)),
@@ -1386,8 +1402,9 @@ impl Orbit {
     }
 
     /// The picture of `shot` on `p`, over the view's ground: drawn on the card from `mesh` where there is one, else on the
-    /// processor, and with it what picks in it ([`Picker`]). It is drawn again only where what it shows has changed; the work
-    /// plane's marks alone are laid again over it as it was. A card that fails is given up and the processor draws: what to say.
+    /// processor, and with it what picks in it ([`Picker`]). It is drawn again only where what it shows has changed; a change
+    /// of tints alone is replayed from the picture's untinted base, and the work plane's marks alone are laid again over it as
+    /// it was. A card that fails is given up and the processor draws: what to say.
     pub(crate) fn paint(
         &mut self,
         ctx: &egui::Context,
@@ -1405,8 +1422,66 @@ impl Orbit {
             (None, None) => true,
             _ => false,
         };
-        if !matches!(&self.shown, Some((m, c, t, k, g, b, h)) if Arc::ptr_eq(m, model) && *c == cam && t.as_slice() == tints && *k == dark && *g == mesh.is_some() && *b == reboxed && same_caps(h))
+        // The model, camera, ground, painter, box and caps a picture stands for. A change of tints alone leaves them all.
+        let same_base = matches!(&self.shown, Some((m, c, _t, k, g, b, h)) if Arc::ptr_eq(m, model) && *c == cam && *k == dark && *g == mesh.is_some() && *b == reboxed && same_caps(h));
+        let same_tints = matches!(&self.shown, Some((_, _, t, ..)) if t.as_slice() == tints);
+        // The processor's pixels as the screen shows them: hidden line and wireframe are drawn as a section is, dark in the
+        // dark theme, so paper and ink swap; the model is otherwise its own colour on the theme's ground.
+        let screen = |rgba: &[u8], lines: bool| -> Vec<u8> {
+            let ground = color(render::PAPER);
+            rgba.as_chunks::<4>()
+                .0
+                .iter()
+                .flat_map(|&[r, g, b, _]| {
+                    match [r, g, b] {
+                        _ if lines => color(Rgb(r, g, b)),
+                        [255, 255, 255] => ground,
+                        _ => Color32::from_rgb(r, g, b),
+                    }
+                    .to_array()
+                })
+                .collect()
+        };
+        let mut repainted = false;
+        // Only the tints changed, and the picture on screen is the processor's: repaint it from its base rather than draw it.
+        if same_base
+            && !same_tints
+            && !self.on_card
+            && let Some(picture) = self.picture.as_ref().map(Arc::clone)
         {
+            let look = self.look(model);
+            let look = if reboxed.is_some() { look.with_section_box(reboxed) } else { look };
+            if let Some(rgba) = picture.retint(tints) {
+                let bytes = screen(&rgba, look.style() != VisualStyle::Shaded);
+                // The work plane's marks over it, as the thread's picture would carry them.
+                let mut marked = None;
+                if !plane_marks.is_empty() {
+                    let mut over = bytes.clone();
+                    picture.mark(&mut over, &cam, plane_marks);
+                    marked = Some(over);
+                }
+                let shown = marked.as_deref().unwrap_or(&bytes);
+                let pixels = shown.as_chunks::<4>().0.iter().map(|&[r, g, b, _]| Color32::from_rgb(r, g, b)).collect();
+                let pixels =
+                    ColorImage { size: [picture.width as usize, picture.height as usize], pixels, source_size: Default::default() };
+                match &mut self.texture {
+                    Some(t) => t.set(pixels, TextureOptions::NEAREST),
+                    None => self.texture = Some(ctx.load_texture(self.name, pixels, TextureOptions::NEAREST)),
+                }
+                // Picking, faces and surfaces are the picture's own, which a tint never changes.
+                self.picker = Some(Picker::Image(Arc::clone(&picture)));
+                self.unmarked = Some(bytes);
+                self.marked = Some(plane_marks.to_vec());
+                self.on_card = false;
+                self.shown = Some((Arc::clone(model), cam, tints.to_vec(), dark, false, reboxed, caps.clone()));
+                repainted = true;
+                #[cfg(test)]
+                {
+                    self.retints += 1;
+                }
+            }
+        }
+        if (!same_base || !same_tints) && !repainted {
             // The card's picture, if it makes one; the processor's if not, and if the card fails it for good.
             let (mut drawn, mut exact) = (false, true);
             if let (Some(mesh), Some(gpu)) = (mesh, card.gpu.as_mut()) {
@@ -1435,25 +1510,16 @@ impl Orbit {
                 if let Some(caps) = &caps {
                     image.capped(&cam, caps, tints, &look);
                 }
-                // The model shaded as ever, on the theme's ground: only the background is paper white.
-                let ground = color(render::PAPER);
-                let (rgba, _) = image.rgba.as_chunks::<4>();
-                // Hidden line and wireframe are drawn as a section is, dark in the dark theme: paper and ink swap.
-                let lines = look.style() != VisualStyle::Shaded;
-                let shown: Vec<u8> = rgba
-                    .iter()
-                    .flat_map(|&[r, g, b, _]| {
-                        match [r, g, b] {
-                            _ if lines => color(Rgb(r, g, b)),
-                            [255, 255, 255] => ground,
-                            _ => Color32::from_rgb(r, g, b),
-                        }
-                        .to_array()
-                    })
-                    .collect();
+                let shown = screen(&image.rgba, look.style() != VisualStyle::Shaded);
+                let image = Arc::new(image);
                 // The work plane is laid over it below.
                 (self.unmarked, self.marked) = (Some(shown), None);
-                self.picker = Some(Picker::Image(image));
+                self.picker = Some(Picker::Image(Arc::clone(&image)));
+                self.picture = Some(image);
+                #[cfg(test)]
+                {
+                    self.drawn += 1;
+                }
             }
             // A picture that stands in, or whose exact surfaces are on their way, is drawn again next frame until it is exact.
             self.shown = exact.then(|| (Arc::clone(model), cam, tints.to_vec(), dark, drawn, reboxed, caps.clone()));
