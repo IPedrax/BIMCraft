@@ -186,12 +186,31 @@ impl BimApp {
         let model = std::sync::Arc::clone(&self.session.model);
         let names: Vec<String> = model.section_types.keys().cloned().collect();
         let fonts = bimcraft_core::text::families();
+        let locked = model.standard_locked() || model.adopt_dimension_types;
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
+        let mut duplicate = false;
         let r = Modal::new(UiId::new("section-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
+                if model.adopt_dimension_types {
+                    ui.label(egui::RichText::new(t("Adopt Dimensions & Annotations")).strong());
+                    ui.label(t("The project adopts its technical standard's type: change the standard or turn Adopt Dimensions & Annotations off in Manage > Technical Standards."));
+                } else if model.standard_locked() {
+                    ui.label(egui::RichText::new(t("Built-in — read-only")).strong());
+                    ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
+                }
                 asked =
-                    typeprops::head(ui, "section-type", &tf("System Family: {}", &[t("Sections")]), &names, &d.name, &mut d.naming, true);
+                    typeprops::head(
+                        ui,
+                        "section-type",
+                        &tf("System Family: {}", &[t("Sections")]),
+                        &names,
+                        &d.name,
+                        &mut d.naming,
+                        !locked,
+                        false,
+                    );
                 let below = typeprops::foot_height(ui, d.error.is_some());
+                ui.add_enabled_ui(!locked, |ui| {
                 typeprops::table(ui, "section-type", below, |tb| {
                     tb.group("Marker");
                     let mut start = section_marker(d.t.start_marker);
@@ -235,14 +254,26 @@ impl BimApp {
                     text_rows(tb, &mut form, &mut d.find, &fonts);
                     preview(tb, "1 — 1    1 — 1");
                 });
+                });
                 typeprops::error(ui, d.error.as_deref());
             });
             crate::popup::footer(ui, |ui| {
+                if locked {
+                    duplicate = ui.button(t("Duplicate Standard…")).clicked();
+                }
                 (ok, cancel, apply) = typeprops::foot(ui);
             });
         });
         if cancel || r.should_close() {
             return;
+        }
+        if duplicate {
+            let p = crate::standards::duplicate_params(&self.session.model);
+            if self.exec("custom_standard", &p).is_ok() {
+                d = SectionTypeDialog { elements: d.elements, ..SectionTypeDialog::new(&self.session.model, d.name.clone(), Vec::new()) };
+            } else {
+                d.error = Some(self.status.text.clone());
+            }
         }
         match asked {
             Some(Head::Switch(name)) => d = SectionTypeDialog { elements: d.elements, ..SectionTypeDialog::new(&model, name, Vec::new()) },
@@ -289,9 +320,18 @@ impl BimApp {
         let model = std::sync::Arc::clone(&self.session.model);
         let names: Vec<String> = model.elevation_types.keys().cloned().collect();
         let fonts = bimcraft_core::text::families();
+        let locked = model.standard_locked() || model.adopt_dimension_types;
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
+        let mut duplicate = false;
         let r = Modal::new(UiId::new("elevation-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
+                if model.adopt_dimension_types {
+                    ui.label(egui::RichText::new(t("Adopt Dimensions & Annotations")).strong());
+                    ui.label(t("The project adopts its technical standard's type: change the standard or turn Adopt Dimensions & Annotations off in Manage > Technical Standards."));
+                } else if model.standard_locked() {
+                    ui.label(egui::RichText::new(t("Built-in — read-only")).strong());
+                    ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
+                }
                 asked = typeprops::head(
                     ui,
                     "elevation-type",
@@ -299,9 +339,11 @@ impl BimApp {
                     &names,
                     &d.name,
                     &mut d.naming,
-                    true,
+                    !locked,
+                    false,
                 );
                 let below = typeprops::foot_height(ui, d.error.is_some());
+                ui.add_enabled_ui(!locked, |ui| {
                 typeprops::table(ui, "elevation-type", below, |tb| {
                     tb.group("Marker");
                     let mut marker = elevation_marker(d.t.marker);
@@ -332,14 +374,29 @@ impl BimApp {
                     text_rows(tb, &mut form, &mut d.find, &fonts);
                     preview(tb, "А — А    А — А");
                 });
+                });
                 typeprops::error(ui, d.error.as_deref());
             });
             crate::popup::footer(ui, |ui| {
+                if locked {
+                    duplicate = ui.button(t("Duplicate Standard…")).clicked();
+                }
                 (ok, cancel, apply) = typeprops::foot(ui);
             });
         });
         if cancel || r.should_close() {
             return;
+        }
+        if duplicate {
+            let p = crate::standards::duplicate_params(&self.session.model);
+            if self.exec("custom_standard", &p).is_ok() {
+                d = ElevationTypeDialog {
+                    elements: d.elements,
+                    ..ElevationTypeDialog::new(&self.session.model, d.name.clone(), Vec::new())
+                };
+            } else {
+                d.error = Some(self.status.text.clone());
+            }
         }
         match asked {
             Some(Head::Switch(name)) => {

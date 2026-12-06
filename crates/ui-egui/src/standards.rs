@@ -340,8 +340,9 @@ fn level_type_fields(ui: &mut Ui, name: &str, t: &mut LevelType, fonts: &[String
             LevelSymbol::None => 0,
             LevelSymbol::Triangle => 1,
             LevelSymbol::Circle => 2,
+            LevelSymbol::AnnotationFamily => 3,
         };
-        let names = [t0("None"), t0("Triangle"), t0("Circle")];
+        let names = [t0("None"), t0("Triangle"), t0("Circle"), t0("Annotation Family")];
         ComboBox::from_id_salt((name, "level-symbol")).selected_text(&names[symbol]).show_ui(ui, |ui| {
             for (i, label) in names.iter().enumerate() {
                 ui.selectable_value(&mut symbol, i, label);
@@ -350,6 +351,7 @@ fn level_type_fields(ui: &mut Ui, name: &str, t: &mut LevelType, fonts: &[String
         t.symbol = match symbol {
             1 => LevelSymbol::Triangle,
             2 => LevelSymbol::Circle,
+            3 => LevelSymbol::AnnotationFamily,
             _ => LevelSymbol::None,
         };
         ui.end_row();
@@ -382,8 +384,9 @@ fn spot_type_fields(ui: &mut Ui, name: &str, t: &mut SpotElevationType, fonts: &
             SpotElevationSymbol::None => 0,
             SpotElevationSymbol::Triangle => 1,
             SpotElevationSymbol::Rectangle => 2,
+            SpotElevationSymbol::AnnotationFamily => 3,
         };
-        let names = [t0("None"), t0("Triangle"), t0("Rectangle")];
+        let names = [t0("None"), t0("Triangle"), t0("Rectangle"), t0("Annotation Family")];
         ComboBox::from_id_salt((name, "spot-symbol")).selected_text(&names[symbol]).show_ui(ui, |ui| {
             for (i, label) in names.iter().enumerate() {
                 ui.selectable_value(&mut symbol, i, label);
@@ -392,6 +395,7 @@ fn spot_type_fields(ui: &mut Ui, name: &str, t: &mut SpotElevationType, fonts: &
         t.symbol = match symbol {
             1 => SpotElevationSymbol::Triangle,
             2 => SpotElevationSymbol::Rectangle,
+            3 => SpotElevationSymbol::AnnotationFamily,
             _ => SpotElevationSymbol::None,
         };
         ui.end_row();
@@ -663,6 +667,76 @@ fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: 
         None => String::new(),
     };
     ui.label(tf("Preview: spot elevations {}", &[&spots]));
+    ui.add_space(8.0);
+    ui.label(RichText::new(t("Section Head")).strong());
+    let mut adopted_section = def.adopted_section_type().map(|(name, _)| name.clone());
+    let mut section_name = adopted_section.clone().unwrap_or_default();
+    ui.horizontal(|ui| {
+        ui.label(t("Section type name"));
+        let r = ui.add_enabled(editable, TextEdit::singleline(&mut section_name).desired_width(280.0));
+        if r.changed()
+            && let Some(old) = &adopted_section
+        {
+            let new = section_name.trim();
+            if !new.is_empty()
+                && new != old
+                && !def.section_types.contains_key(new)
+                && let Some(value) = def.section_types.remove(old)
+            {
+                def.section_types.insert(new.to_string(), value);
+                def.section_type_name = Some(new.to_string());
+                adopted_section = Some(new.to_string());
+            }
+        }
+    });
+    if let Some((_, section)) = def.adopted_section_type() {
+        let number = section.heading.label.as_deref().unwrap_or("1");
+        ui.label(format!("{}: {number}—1", t("Preview")));
+        ui.label(format!("{}: {:?} / {:?}", t("Numbering"), section.numbering.mode, section.numbering.style));
+    }
+    ui.add_space(6.0);
+    ui.label(RichText::new(t("Elevation Head")).strong());
+    let mut adopted_elevation = def.adopted_elevation_type().map(|(name, _)| name.clone());
+    let mut elevation_name = adopted_elevation.clone().unwrap_or_default();
+    ui.horizontal(|ui| {
+        ui.label(t("Elevation type name"));
+        let r = ui.add_enabled(editable, TextEdit::singleline(&mut elevation_name).desired_width(280.0));
+        if r.changed()
+            && let Some(old) = &adopted_elevation
+        {
+            let new = elevation_name.trim();
+            if !new.is_empty()
+                && new != old
+                && !def.elevation_types.contains_key(new)
+                && let Some(value) = def.elevation_types.remove(old)
+            {
+                def.elevation_types.insert(new.to_string(), value);
+                def.elevation_type_name = Some(new.to_string());
+                adopted_elevation = Some(new.to_string());
+            }
+        }
+    });
+    if let Some((_, elevation)) = def.adopted_elevation_type() {
+        let number = elevation.heading.label.as_deref().unwrap_or("А");
+        ui.label(format!("{}: {number}—А", t("Preview")));
+        ui.label(format!("{}: {:?} / {:?}", t("Numbering"), elevation.numbering.mode, elevation.numbering.style));
+    }
+    ui.add_space(6.0);
+    ui.label(RichText::new(t("Text Types")).strong());
+    if def.text_types.is_empty() {
+        ui.label(t("None"));
+    }
+    for (name, text) in &def.text_types {
+        ui.label(format!("{name}  —  {:.1} mm", text.size));
+    }
+    ui.add_space(6.0);
+    ui.label(RichText::new(t("Annotation Families")).strong());
+    if def.annotation_families.is_empty() {
+        ui.label(t("Built-in heads"));
+    }
+    for name in def.annotation_families.keys() {
+        ui.label(name);
+    }
 }
 
 impl BimApp {
@@ -827,7 +901,7 @@ impl BimApp {
                     ui.checkbox(&mut d.adapt_units, t("Adapt Project Units"));
                     ui.checkbox(&mut d.adapt_line_weights, t("Adapt Line Weights"));
                     ui.checkbox(&mut d.adapt_object_styles, t("Adapt Object Styles"));
-                    ui.checkbox(&mut d.adopt_dimensions, t("Adopt Dimension & Annotations"))
+                    ui.checkbox(&mut d.adopt_dimensions, t("Adopt Dimensions & Annotations"))
                         .on_hover_text(t("Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."));
                 });
                 if editable {

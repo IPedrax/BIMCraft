@@ -169,8 +169,8 @@ impl BimApp {
         let r = Modal::new(UiId::new("spot-elevation-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if model.adopt_dimension_types {
-                    ui.label(RichText::new(t("Adopt Dimension & Annotations")).strong());
-                    ui.label(t("The project adopts its technical standard's type: change the standard or turn Adopt Dimension & Annotations off in Manage > Technical Standards."));
+                    ui.label(RichText::new(t("Adopt Dimensions & Annotations")).strong());
+                    ui.label(t("The project adopts its technical standard's type: change the standard or turn Adopt Dimensions & Annotations off in Manage > Technical Standards."));
                 } else if model.standard_locked() {
                     ui.label(RichText::new(t("Built-in — read-only")).strong());
                     ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
@@ -230,7 +230,6 @@ impl BimApp {
                         text_rows(tb, &mut form, &mut d.find, &fonts);
                         preview(tb, &model, d.t.format(), false);
                     });
-                });
                 });
                 typeprops::error(ui, d.error.as_deref());
             });
@@ -316,8 +315,8 @@ impl BimApp {
         let r = Modal::new(UiId::new("level-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if model.adopt_dimension_types {
-                    ui.label(RichText::new(t("Adopt Dimension & Annotations")).strong());
-                    ui.label(t("The project adopts its technical standard's type: change the standard or turn Adopt Dimension & Annotations off in Manage > Technical Standards."));
+                    ui.label(RichText::new(t("Adopt Dimensions & Annotations")).strong());
+                    ui.label(t("The project adopts its technical standard's type: change the standard or turn Adopt Dimensions & Annotations off in Manage > Technical Standards."));
                 } else if model.standard_locked() {
                     ui.label(RichText::new(t("Built-in — read-only")).strong());
                     ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
@@ -378,7 +377,6 @@ impl BimApp {
                         text_rows(tb, &mut form, &mut d.find, &fonts);
                         preview(tb, &model, d.t.format(), true);
                     });
-                });
                 });
                 typeprops::error(ui, d.error.as_deref());
             });
