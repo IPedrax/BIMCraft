@@ -4128,10 +4128,11 @@ impl BimApp {
                 {
                     let up = m.roof_uprights(r).ok();
                     let gable_now = up.as_ref().is_some_and(|u| u.get(i) == Some(&true));
+                    // The clicked edge takes the state it hasn't: a click stands it up, another slopes it again.
                     let (defines, gable) = if matches!(self.tool, Tool::DefinesSlope) {
-                        (Some(r.no_slope.contains(&i)), None)
+                        (Some(!r.no_slope.contains(&i)), None)
                     } else {
-                        (None, Some(gable_now))
+                        (None, Some(!gable_now))
                     };
                     match self.roof_edges_state(m, r, &[i], defines, gable) {
                         Some((gables, no_slope, slopes)) => {
