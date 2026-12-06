@@ -2867,8 +2867,8 @@ pub struct Scene {
     frames: BTreeMap<Id, [f64; 3]>,
     /// The edges a wireframe draws, found when one is first asked for.
     edges: OnceLock<Vec<(usize, [P3; 2])>>,
-    /// The scene as the last camera to ask saw it, in a grid of the screen ([`screen::Screen`]).
-    screen: std::sync::Mutex<Option<Arc<screen::Screen>>>,
+    /// Its triangles in a hierarchy of boxes, in runs, made when a pick first asks ([`screen`]): what is near a pixel.
+    near: OnceLock<screen::Near>,
     /// The masses, which a section's picture leaves out: it outlines where its line cuts them.
     masses: BTreeSet<Id>,
     /// Each level's plane: its name, and the corners of its extent at its elevation.
@@ -3163,7 +3163,7 @@ impl Scene {
             levels: Vec::new(),
             scans: Vec::new(),
             edges: OnceLock::new(),
-            screen: std::sync::Mutex::default(),
+            near: OnceLock::new(),
             placements: Vec::new(),
             shapes: Vec::new(),
             shape_keys: HashMap::new(),
@@ -3269,7 +3269,7 @@ impl Scene {
             levels,
             scans,
             edges: OnceLock::new(),
-            screen: std::sync::Mutex::default(),
+            near: OnceLock::new(),
             placements: made.placements,
             shapes: made.shapes,
             shape_keys: made.keys,
@@ -3517,7 +3517,7 @@ impl Scene {
         self.shape_keys.clear();
         self.spans.clear();
         self.edges = OnceLock::new();
-        self.screen = std::sync::Mutex::default();
+        self.near = OnceLock::new();
         self
     }
 
@@ -3535,7 +3535,7 @@ impl Scene {
             levels: Vec::new(),
             scans: Vec::new(),
             edges: OnceLock::new(),
-            screen: std::sync::Mutex::default(),
+            near: OnceLock::new(),
             placements: Vec::new(),
             shapes: Vec::new(),
             shape_keys: HashMap::new(),
@@ -3969,13 +3969,13 @@ impl Scene {
     /// The triangle of what `look` shows nearest the camera at pixel `at`, and how near (as `project` says): none where
     /// nothing is, or only what the section box cuts away.
     fn hit(&self, cam: &Camera, at: (f64, f64), look: &Look) -> Option<(f64, usize)> {
-        match self.screen(cam).and_then(|s| s.tris_near(at, 1.0)) {
-            Some(near) => self.hit_among(cam, at, look, near.into_iter()),
+        match self.hit_near(cam, at, look) {
+            Some(hit) => hit,
             None => self.hit_among(cam, at, look, 0..self.tris.len()),
         }
     }
 
-    /// [`hit`](Self::hit) among every triangle: the twin tests hold the grid's to.
+    /// [`hit`](Self::hit) among every triangle: the twin tests hold the hierarchy's to.
     #[cfg(test)]
     fn hit_every(&self, cam: &Camera, at: (f64, f64), look: &Look) -> Option<(f64, usize)> {
         self.hit_among(cam, at, look, 0..self.tris.len())
@@ -3984,27 +3984,45 @@ impl Scene {
     /// The nearest triangle at pixel `at` of `among`, in order, that `look` shows.
     fn hit_among(&self, cam: &Camera, at: (f64, f64), look: &Look, among: impl Iterator<Item = usize>) -> Option<(f64, usize)> {
         let mut best: Option<(f64, usize)> = None;
-        for (i, t) in
-            among.filter_map(|i| Some((i, self.tris.get(i)?))).filter(|(_, t)| t.seen_in(look) && !crate::link::is_linked(t.owner))
-        {
-            let [a, b, c] = t.p.map(|p| cam.project(p));
-            let area = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
-            if area.is_nan() || area.abs() <= 1e-12 {
-                continue;
-            }
-            // Its share of each corner at the pixel: all three at least none, it's inside.
-            let wa = ((b.0 - at.0) * (c.1 - at.1) - (b.1 - at.1) * (c.0 - at.0)) / area;
-            let wb = ((c.0 - at.0) * (a.1 - at.1) - (c.1 - at.1) * (a.0 - at.0)) / area;
-            let wc = 1.0 - wa - wb;
-            if wa < -1e-9 || wb < -1e-9 || wc < -1e-9 {
-                continue;
-            }
-            let z = wa * a.2 + wb * b.2 + wc * c.2;
-            if z.is_finite() && best.is_none_or(|(d, _)| z > d) && kept(look, cam.at_depth(at, z)) {
+        let k = cam.projector();
+        for i in among {
+            if let Some(z) = self.covers((cam, &k), at, look, i)
+                && best.is_none_or(|(d, _)| z > d)
+            {
                 best = Some((z, i));
             }
         }
         best
+    }
+
+    /// How near the camera triangle `i` is at pixel `at`, where it covers it and `look` shows it there (none else): the test
+    /// a pick makes of each triangle.
+    fn covers(&self, (cam, k): (&Camera, &Projector), at: (f64, f64), look: &Look, i: usize) -> Option<f64> {
+        self.depth_at(cam, &self.projected(k, look, i)?, at, look)
+    }
+
+    /// Triangle `i`'s corners as `k` projects them, where `look` shows it and it is no linked model's.
+    fn projected(&self, k: &Projector, look: &Look, i: usize) -> Option<[(f64, f64, f64); 3]> {
+        let t = self.tris.get(i).filter(|t| t.seen_in(look) && !crate::link::is_linked(t.owner))?;
+        Some(t.p.map(|p| k.at(p)))
+    }
+
+    /// How near the camera the triangle whose corners project to `q` is at pixel `at`, where it covers it and `look` keeps
+    /// what is there.
+    fn depth_at(&self, cam: &Camera, &[a, b, c]: &[(f64, f64, f64); 3], at: (f64, f64), look: &Look) -> Option<f64> {
+        let area = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
+        if area.is_nan() || area.abs() <= 1e-12 {
+            return None;
+        }
+        // Its share of each corner at the pixel: all three at least none, it's inside.
+        let wa = ((b.0 - at.0) * (c.1 - at.1) - (b.1 - at.1) * (c.0 - at.0)) / area;
+        let wb = ((c.0 - at.0) * (a.1 - at.1) - (c.1 - at.1) * (a.0 - at.0)) / area;
+        let wc = 1.0 - wa - wb;
+        if wa < -1e-9 || wb < -1e-9 || wc < -1e-9 {
+            return None;
+        }
+        let z = wa * a.2 + wb * b.2 + wc * c.2;
+        (z.is_finite() && kept(look, cam.at_depth(at, z))).then_some(z)
     }
 
     /// The face of the model at pixel `at` through `cam`, of what `look` shows: where on it, which way it faces (toward the
@@ -4022,18 +4040,18 @@ impl Scene {
     }
 
     /// The corner of what `look` shows nearest pixel `at`, within `reach` pixels, that the camera sees (nothing nearer hides
-    /// it): what a picked point snaps to, as a dimension's ends snap to corners in plan.
+    /// it): what a picked point snaps to, as a dimension's ends snap to corners in plan. A corner of a triangle in front at a
+    /// pixel near it ([`seen_near`](Self::seen_near)), so what is behind the face in front is never weighed.
     pub fn corner_near(&self, cam: &Camera, at: (f64, f64), reach: f64, look: &Look) -> Option<P3> {
-        match self.screen(cam).and_then(|s| s.tris_near(at, reach)) {
-            Some(near) => self.corner_among(cam, at, reach, look, near.into_iter(), false),
-            None => self.corner_among(cam, at, reach, look, 0..self.tris.len(), false),
-        }
+        let seen = self.seen_near(cam, at, reach, look, false);
+        self.corner_among(cam, at, reach, look, seen.into_iter(), false)
     }
 
-    /// [`corner_near`](Self::corner_near) among every triangle: the twin tests hold the grid's to.
+    /// [`corner_near`](Self::corner_near) among every triangle: the twin tests hold the hierarchy's to.
     #[cfg(test)]
     fn corner_near_every(&self, cam: &Camera, at: (f64, f64), reach: f64, look: &Look) -> Option<P3> {
-        self.corner_among(cam, at, reach, look, 0..self.tris.len(), true)
+        let seen = self.seen_near(cam, at, reach, look, true);
+        self.corner_among(cam, at, reach, look, seen.into_iter(), true)
     }
 
     /// [`corner_near`](Self::corner_near) among the corners of `among`, in order; `every`, seen through every triangle.
@@ -4046,12 +4064,13 @@ impl Scene {
         among: impl Iterator<Item = usize>,
         every: bool,
     ) -> Option<P3> {
+        let k = cam.projector();
         let mut near: Vec<(f64, P3)> = among
             .filter_map(|i| self.tris.get(i))
             .filter(|t| t.seen_in(look) && !crate::link::is_linked(t.owner))
             .flat_map(|t| t.p)
             .filter_map(|p| {
-                let (x, y, _) = cam.project(p);
+                let (x, y, _) = k.at(p);
                 let d = ((x - at.0).powi(2) + (y - at.1).powi(2)).sqrt();
                 (d <= reach).then_some((d, p))
             })
@@ -4061,28 +4080,34 @@ impl Scene {
         // Seen where what's in front at its pixel is it, or no nearer than it: to a millimetre, and a little more for
         // the pixel's slant across a face seen edge on.
         near.into_iter().take(16).map(|(_, p)| p).find(|p| {
-            let (x, y, z) = cam.project(*p);
-            kept(look, *p) && self.hit_maybe_every(cam, (x, y), look, every).is_none_or(|(d, _)| d <= z + 1.0 + 2.0 / cam.scale.max(1e-9))
+            let (x, y, z) = k.at(*p);
+            kept(look, *p) && self.unhidden((cam, &k), (x, y), look, z + 1.0 + 2.0 / cam.scale.max(1e-9), every)
         })
     }
 
-    fn hit_maybe_every(&self, cam: &Camera, at: (f64, f64), look: &Look, every: bool) -> Option<(f64, usize)> {
-        if every { self.hit_among(cam, at, look, 0..self.tris.len()) } else { self.hit(cam, at, look) }
+    /// Whether nothing `look` shows at pixel `at` is nearer the camera than `limit`: what sees a corner or an edge's point.
+    /// `every`, looked for among every triangle.
+    fn unhidden(&self, (cam, k): (&Camera, &Projector), at: (f64, f64), look: &Look, limit: f64, every: bool) -> bool {
+        if !every && let Some(hidden) = self.hidden_near((cam, k), at, look, limit) {
+            return !hidden;
+        }
+        let hit = if every { self.hit_among(cam, at, look, 0..self.tris.len()) } else { self.hit(cam, at, look) };
+        hit.is_none_or(|(d, _)| d <= limit)
     }
 
     /// The edge of what `look` shows that passes nearest pixel `at`, within `reach` pixels, where the camera sees it: its
     /// ends, and its point nearest the pixel. What a dimension in a 3D view picks to measure square to.
+    /// A side of a triangle in front at a pixel near it, as for [`corner_near`](Self::corner_near).
     pub fn edge_near(&self, cam: &Camera, at: (f64, f64), reach: f64, look: &Look) -> Option<([P3; 2], P3)> {
-        match self.screen(cam).and_then(|s| s.edges_near(at, reach)) {
-            Some(near) => self.edge_among(cam, at, reach, look, near.into_iter(), false),
-            None => self.edge_among(cam, at, reach, look, 0..self.edges().len(), false),
-        }
+        let seen = self.seen_near(cam, at, reach, look, false);
+        self.edge_among(cam, at, reach, look, &self.edges_seen(cam, at, reach, &seen, false), false)
     }
 
-    /// [`edge_near`](Self::edge_near) among every edge: the twin tests hold the grid's to.
+    /// [`edge_near`](Self::edge_near) among every edge: the twin tests hold the hierarchy's to.
     #[cfg(test)]
     fn edge_near_every(&self, cam: &Camera, at: (f64, f64), reach: f64, look: &Look) -> Option<([P3; 2], P3)> {
-        self.edge_among(cam, at, reach, look, 0..self.edges().len(), true)
+        let seen = self.seen_near(cam, at, reach, look, true);
+        self.edge_among(cam, at, reach, look, &self.edges_seen(cam, at, reach, &seen, true), true)
     }
 
     /// [`edge_near`](Self::edge_near) among the edges `among`, in order; `every`, seen through every triangle.
@@ -4092,16 +4117,16 @@ impl Scene {
         at: (f64, f64),
         reach: f64,
         look: &Look,
-        among: impl Iterator<Item = usize>,
+        edges: &[(usize, [P3; 2])],
         every: bool,
     ) -> Option<([P3; 2], P3)> {
-        let edges = self.edges();
-        let mut near: Vec<(f64, [P3; 2], P3)> = among
-            .filter_map(|k| edges.get(k))
+        let k = cam.projector();
+        let mut near: Vec<(f64, [P3; 2], P3)> = edges
+            .iter()
             .filter(|(i, _)| self.tris.get(*i).is_some_and(|t| t.seen_in(look) && !crate::link::is_linked(t.owner)))
             .filter_map(|&(_, [a, b])| {
-                let [a, b] = cam.in_front(a, b)?;
-                let ((ax, ay, _), (bx, by, _)) = (cam.project(a), cam.project(b));
+                let [a, b] = k.line_in_front(a, b)?;
+                let ((ax, ay, _), (bx, by, _)) = (k.at(a), k.at(b));
                 let (dx, dy) = (bx - ax, by - ay);
                 let l = dx * dx + dy * dy;
                 let t = if l > 0.0 { (((at.0 - ax) * dx + (at.1 - ay) * dy) / l).clamp(0.0, 1.0) } else { 0.0 };
@@ -4112,8 +4137,8 @@ impl Scene {
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         // Seen where its point is: nothing nearer the camera there, as a corner is seen.
         near.into_iter().take(16).map(|(_, e, p)| (e, p)).find(|(_, p)| {
-            let (x, y, z) = cam.project(*p);
-            kept(look, *p) && self.hit_maybe_every(cam, (x, y), look, every).is_none_or(|(d, _)| d <= z + 1.0 + 2.0 / cam.scale.max(1e-9))
+            let (x, y, z) = k.at(*p);
+            kept(look, *p) && self.unhidden((cam, &k), (x, y), look, z + 1.0 + 2.0 / cam.scale.max(1e-9), every)
         })
     }
 
@@ -5275,6 +5300,19 @@ impl Projector {
         }
     }
 
+    /// [`Camera::in_front`], through this projector.
+    fn line_in_front(&self, a: P3, b: P3) -> Option<[P3; 2]> {
+        let (da, db) = (self.ahead(a) - NEAR, self.ahead(b) - NEAR);
+        match (da >= 0.0, db >= 0.0) {
+            (true, true) => Some([a, b]),
+            (false, false) => None,
+            _ => {
+                let cut = add(a, mul(sub(b, a), da / (da - db)));
+                Some(if da >= 0.0 { [a, cut] } else { [cut, b] })
+            }
+        }
+    }
+
     /// How far in front of the eye `p` is, mm; infinitely, in a parallel view.
     fn ahead(&self, p: P3) -> f64 {
         self.eye.map_or(f64::INFINITY, |(_, e)| e - dot(sub(p, self.target), self.back))
@@ -5422,16 +5460,7 @@ impl Camera {
 
     /// What of the line from `a` to `b` is at least [`NEAR`] in front of the eye: all of it in a parallel view.
     pub fn in_front(&self, a: P3, b: P3) -> Option<[P3; 2]> {
-        let k = self.projector();
-        let (da, db) = (k.ahead(a) - NEAR, k.ahead(b) - NEAR);
-        match (da >= 0.0, db >= 0.0) {
-            (true, true) => Some([a, b]),
-            (false, false) => None,
-            _ => {
-                let cut = add(a, mul(sub(b, a), da / (da - db)));
-                Some(if da >= 0.0 { [a, cut] } else { [cut, b] })
-            }
-        }
+        self.projector().line_in_front(a, b)
     }
 
     /// How much nearer, in nearness as [`project`](Self::project) gives it, a surface may be than a line at nearness `z` and
