@@ -53,7 +53,7 @@ msgstr "Gạch"
 msgid "Brick 225 x 75"
 msgstr "Gạch 225 x 75"
 
-#: crates/core/src/commands.rs:7183
+#: crates/core/src/commands.rs:7216
 msgid "Camera"
 msgstr "Camera"
 
@@ -69,7 +69,7 @@ msgstr "Danh mục"
 msgid "Ceiling Luminaire"
 msgstr "Đèn trần"
 
-#: crates/core/src/render.rs:4469
+#: crates/core/src/render.rs:4670
 msgid "Ceiling Plan"
 msgstr "Mặt bằng trần"
 
@@ -152,8 +152,8 @@ msgstr "Gạch chéo lưới"
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:5756
-#: crates/core/src/render.rs:6202
+#: crates/core/src/render.rs:5957
+#: crates/core/src/render.rs:6403
 msgid "DN"
 msgstr "XUỐNG"
 
@@ -180,7 +180,7 @@ msgstr ""
 msgid "Demand Factor"
 msgstr ""
 
-#: crates/core/src/commands.rs:16728
+#: crates/core/src/commands.rs:16762
 msgid "Dependent"
 msgstr "Phụ thuộc"
 
@@ -198,7 +198,7 @@ msgid "Desk"
 msgstr "Bàn làm việc"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:16518
+#: crates/core/src/commands.rs:16552
 msgid "Detail"
 msgstr ""
 
@@ -263,21 +263,21 @@ msgstr "Đông"
 msgid "Elbow 90"
 msgstr "Cút 90"
 
-#: crates/core/src/graphics.rs:1034
+#: crates/core/src/graphics.rs:1035
 msgid "Electrical Ceiling"
 msgstr "Điện trần"
 
-#: crates/core/src/graphics.rs:1033
+#: crates/core/src/graphics.rs:1034
 msgid "Electrical Lighting"
 msgstr "Điện chiếu sáng"
 
-#: crates/core/src/graphics.rs:1032
+#: crates/core/src/graphics.rs:1033
 msgid "Electrical Power"
 msgstr "Điện động lực"
 
-#: crates/core/src/commands.rs:16383
-#: crates/core/src/commands.rs:16399
-#: crates/core/src/commands.rs:21779
+#: crates/core/src/commands.rs:16417
+#: crates/core/src/commands.rs:16433
+#: crates/core/src/commands.rs:21813
 msgid "Elevation"
 msgstr "Mặt đứng"
 
@@ -497,7 +497,7 @@ msgstr "Chiều rộng chân"
 msgid "Length"
 msgstr "Chiều dài"
 
-#: crates/core/src/commands.rs:10316
+#: crates/core/src/commands.rs:10349
 #: crates/core/src/model.rs:5069
 msgid "Level"
 msgstr "Tầng"
@@ -538,7 +538,7 @@ msgstr "Ký hiệu"
 msgid "Masking"
 msgstr "Che"
 
-#: crates/core/src/commands.rs:13321
+#: crates/core/src/commands.rs:13354
 msgid "Mass"
 msgstr "Khối"
 
@@ -559,10 +559,10 @@ msgid "Membrane"
 msgstr "Màng"
 
 #: crates/core/src/commands.rs:4924
-#: crates/core/src/commands.rs:20267
+#: crates/core/src/commands.rs:20301
 #: crates/core/src/curtain.rs:133
 #: crates/core/src/family.rs:3515
-#: crates/core/src/model.rs:6893
+#: crates/core/src/model.rs:6920
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Kim loại"
@@ -571,7 +571,7 @@ msgstr "Kim loại"
 msgid "Mounting Height"
 msgstr "Chiều cao lắp đặt"
 
-#: crates/core/src/render.rs:4202
+#: crates/core/src/render.rs:4403
 msgid "NOT ENCLOSED"
 msgstr "KHÔNG KHÉP KÍN"
 
@@ -695,11 +695,11 @@ msgstr "Dự án"
 msgid "Project no."
 msgstr ""
 
-#: crates/core/src/commands.rs:11293
+#: crates/core/src/commands.rs:11326
 msgid "Property Line"
 msgstr ""
 
-#: crates/core/src/render.rs:4202
+#: crates/core/src/render.rs:4403
 msgid "REDUNDANT"
 msgstr "THỪA"
 
@@ -745,7 +745,7 @@ msgstr ""
 msgid "Roof tiles"
 msgstr "Ngói"
 
-#: crates/core/src/commands.rs:13851
+#: crates/core/src/commands.rs:13884
 msgid "Room"
 msgstr "Phòng"
 
@@ -787,8 +787,8 @@ msgstr "Lớp vữa láng"
 msgid "Seat Height"
 msgstr "Chiều cao mặt ghế"
 
-#: crates/core/src/commands.rs:16317
-#: crates/core/src/commands.rs:21778
+#: crates/core/src/commands.rs:16351
+#: crates/core/src/commands.rs:21812
 #: crates/core/src/schedule.rs:704
 msgid "Section"
 msgstr "Mặt cắt"
@@ -964,7 +964,7 @@ msgstr "Gỗ"
 msgid "Title"
 msgstr ""
 
-#: crates/core/src/commands.rs:11335
+#: crates/core/src/commands.rs:11368
 msgid "Toposolid"
 msgstr ""
 
@@ -989,8 +989,8 @@ msgstr ""
 msgid "Type"
 msgstr "Kiểu"
 
-#: crates/core/src/render.rs:5756
-#: crates/core/src/render.rs:6202
+#: crates/core/src/render.rs:5957
+#: crates/core/src/render.rs:6403
 msgid "UP"
 msgstr "LÊN"
 
@@ -1002,7 +1002,7 @@ msgstr "Chiều cao không giới hạn"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:17076
+#: crates/core/src/commands.rs:17110
 msgid "Unnamed"
 msgstr "Chưa đặt tên"
 
