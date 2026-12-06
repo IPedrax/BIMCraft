@@ -126,7 +126,7 @@ fn orientation_survives_saving_and_reopening_and_an_old_file_is_landscape() {
 fn views_keep_their_paper_coordinates_when_the_orientation_changes() {
     let mut session = Session::new();
     let id = sheet_id(&mut session, json!({"size": "A4"}));
-    let view = session.model.default_3d().unwrap();
+    let view = session.model.levels()[0].0;
     let placed = session.execute("place", &json!({"sheet": id, "view": view, "at": [50.0, 40.0]})).unwrap();
     let vp = placed["id"].as_u64().unwrap();
     let Some(Element::Viewport(before)) = session.model.elements.get(vp) else { panic!("no viewport") };
@@ -142,9 +142,9 @@ fn an_unknown_orientation_and_a_rotation_are_refused() {
     let id = sheet_id(&mut session, json!({}));
     let before = session.model.to_json().unwrap();
     let error = session.execute("sheet", &json!({"orientation": "sideways"})).unwrap_err();
-    assert!(error.contains("orientation is landscape or portrait"), "{error}");
+    assert!(error.contains("`orientation` is landscape or portrait"), "{error}");
     let error = session.execute("modify", &json!({"id": id, "orientation": "sideways"})).unwrap_err();
-    assert!(error.contains("orientation is landscape or portrait"), "{error}");
+    assert!(error.contains("`orientation` is landscape or portrait"), "{error}");
     assert_eq!(session.model.to_json().unwrap(), before);
     let error = session.execute("modify", &json!({"id": id, "rotation": 90})).unwrap_err();
     assert!(error.contains("rotation"), "{error}");
