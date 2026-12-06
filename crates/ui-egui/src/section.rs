@@ -321,21 +321,42 @@ impl BimApp {
             Tool::PickLevel => pick_level(&d, q),
             _ => None,
         });
-        // The detail lines under the cursor: Tab lights their tangent chain, as it does in a plan.
-        let detail_under: Vec<Id> = local
+        // The detail lines and the walls/runs under the cursor: Tab lights their tangent chain, as it does in a plan.
+        let (detail_under, other_under): (Vec<Id>, Vec<Id>) = local
             .map(|q| {
                 let (x, y) = unproject(q);
-                d.pick_all((x, y), PICK / k)
-                    .into_iter()
-                    .filter(|i| matches!(model.elements.get(*i), Some(Element::DetailLine(l)) if model.same(l.view, id)))
-                    .collect()
+                let under = d.pick_all((x, y), PICK / k);
+                (
+                    under
+                        .iter()
+                        .copied()
+                        .filter(|i| matches!(model.elements.get(*i), Some(Element::DetailLine(l)) if model.same(l.view, id)))
+                        .collect(),
+                    under
+                        .into_iter()
+                        .filter(|i| {
+                            matches!(
+                                model.elements.get(*i),
+                                Some(
+                                    Element::Wall(_)
+                                        | Element::Beam(_)
+                                        | Element::Pipe(_)
+                                        | Element::Duct(_)
+                                        | Element::Conduit(_)
+                                        | Element::CableTray(_)
+                                        | Element::RoomSeparator(_)
+                                )
+                            )
+                        })
+                        .collect(),
+                )
             })
             .unwrap_or_default();
         if self.tool != Tool::Modify {
             self.canvas.chain_clear();
         } else if self.canvas.chain_active {
             let members = self.canvas.chain_members();
-            if !detail_under.iter().any(|i| members.contains(i)) {
+            if !detail_under.iter().chain(&other_under).any(|i| members.contains(i)) {
                 self.canvas.chain_clear();
             }
         }
@@ -348,15 +369,18 @@ impl BimApp {
                 }
             });
         }
-        // Tab in Modify lights the chain of the detail lines under the pointer first, then each of them alone.
+        // Tab in Modify lights the walls/runs and detail lines under the pointer, chains first.
         let mut chain_tabbed = false;
-        if tab && self.tool == Tool::Modify && !detail_under.is_empty() {
+        if tab && self.tool == Tool::Modify && (!detail_under.is_empty() || !other_under.is_empty()) {
             let shift = ui.input(|i| i.modifiers.shift);
             if self.canvas.chain_active {
                 self.canvas.chain_advance(shift);
             } else {
                 let drawn: std::collections::BTreeSet<Id> = d.owners.iter().flatten().copied().collect();
-                let list = crate::chain::plan_candidates(&model, id, &detail_under, &drawn, 64);
+                let lines = crate::chain::lines3d(&model, &drawn);
+                let mut list = crate::chain::candidates3d(&other_under, 64, |_| lines.clone());
+                list.extend(crate::chain::plan_candidates(&model, id, &detail_under, &drawn, 64));
+                list.truncate(64);
                 self.canvas.chain_start(list, id, shift);
             }
             let n = self.canvas.chain_members().len();

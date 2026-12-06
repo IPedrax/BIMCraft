@@ -115,6 +115,46 @@ fn chain_of_walls_at_corners_selects_the_wall_run() {
 }
 
 #[test]
+fn ctrl_click_adds_and_shift_click_removes_the_chain() {
+    let mut h = detailed();
+    h.state_mut().run("detail_line", json!({"view": "Level 1", "start": [1000, 5000], "end": [3000, 5000]})).expect("a line");
+    h.run();
+    let extra = *ids(&h, "line").last().expect("the extra line");
+    click(&mut h, P2(2000.0, 5000.0));
+    assert_eq!(h.state().selection, vec![extra]);
+    hover(&mut h, P2(3000.0, 1000.0));
+    key(&mut h, Key::Tab);
+    click_with(&mut h, P2(3000.0, 1000.0), Modifiers::COMMAND);
+    assert_eq!(h.state().selection.len(), 5, "the chain joins the extra line");
+    hover(&mut h, P2(3000.0, 1000.0));
+    key(&mut h, Key::Tab);
+    click_with(&mut h, P2(3000.0, 1000.0), Modifiers::SHIFT);
+    assert_eq!(h.state().selection, vec![extra], "the chain is taken away");
+}
+
+#[test]
+fn a_hidden_line_is_not_in_the_chain() {
+    let mut h = detailed();
+    let lines = ids(&h, "line");
+    h.state_mut().run("graphics", json!({"view": "Level 1", "hide_elements": [lines[1]]})).expect("hidden");
+    h.run();
+    hover(&mut h, P2(3000.0, 1000.0));
+    key(&mut h, Key::Tab);
+    let members = h.state().canvas.chain_members();
+    assert!(!members.contains(&lines[1]), "the hidden line is out: {members:?}");
+}
+
+#[test]
+fn a_right_click_takes_the_highlighted_chain() {
+    let mut h = detailed();
+    hover(&mut h, P2(3000.0, 1000.0));
+    key(&mut h, Key::Tab);
+    let at = h.state().screen(P2(3000.0, 1000.0));
+    right_click_at(&mut h, at);
+    assert_eq!(h.state().selection.len(), 4, "the chain is selected before the menu");
+}
+
+#[test]
 fn tab_in_3d_chains_the_walls() {
     let mut h = app(BOX);
     shortcut(&mut h, "3D");
