@@ -18,8 +18,6 @@ const DITHERING: bool = true;
 const STRIDE: u64 = 20;
 /// The shader's `Locals`.
 const LOCALS: u64 = 32;
-/// How many primitives a thread tessellates at a time.
-const PRIMS_AT_ONCE: usize = 2048;
 
 /// How the card draws what is kept: one for the window.
 pub(crate) struct Pipeline {
@@ -127,82 +125,83 @@ impl Pipeline {
     }
 }
 
-/// Triangles on the card.
+/// Triangles on the card: a drawing's, as runs of its primitives' ([`Run`]), so a drawing that differs in a few keeps the rest.
 pub(crate) struct Mesh {
-    vertices: wgpu::Buffer,
-    indices: wgpu::Buffer,
-    count: u32,
+    runs: Vec<Arc<Run>>,
+    /// Each run's first primitive in the drawing.
+    starts: Vec<u32>,
     locals: wgpu::Buffer,
     group: wgpu::BindGroup,
-    /// The same drawing as the motion shader draws it while its view zooms: its vertices, indices and their count. None where it
-    /// wouldn't fit, and the triangles are drawn scaled, as before.
+    /// Whether every run that draws has the motion shader's mesh: what is drawn while its view zooms; else the triangles, scaled.
+    motion: bool,
+}
+
+/// The triangles of a run of a drawing's primitives, cut where a primitive's hash says, so that an edit's primitives change only
+/// the runs they are in and the next drawing keeps the rest ([`cuts`]).
+struct Run {
+    /// Its primitives', owners' and parts' hash, and how many.
+    hash: u64,
+    len: u32,
+    /// Its vertices, indices and their count; none, it draws nothing.
+    triangles: Option<(wgpu::Buffer, wgpu::Buffer, u32)>,
+    /// The same as the motion shader draws them while the view zooms.
     motion: Option<(wgpu::Buffer, wgpu::Buffer, u32)>,
+    /// Each primitive that drew anything, of its element: its index from the run's first, its first vertex, its vertices and
+    /// its indices.
+    pieces: Vec<(Id, Piece)>,
+}
+
+/// Primitives a run holds at the least, on average and at the most: runs are cut after a primitive whose hash is a multiple of
+/// `CUT`, so where they are cut moves with what is drawn, not with where it is in the drawing.
+const LEAST: usize = 256;
+const CUT: u64 = 1024;
+const MOST: usize = 4096;
+
+/// The buffers of `vertices` and `indices` on the card: none where there are none, or they are more than a buffer holds.
+fn buffers<V: bytemuck::Pod>(
+    pipeline: &Pipeline,
+    label: &str,
+    vertices: &[V],
+    stride: u64,
+    indices: &[u32],
+) -> Option<(wgpu::Buffer, wgpu::Buffer, u32)> {
+    let device = &pipeline.device;
+    let limit = device.limits().max_buffer_size;
+    let count = u32::try_from(indices.len()).ok()?;
+    if indices.is_empty() || (vertices.len() as u64 * stride).max(indices.len() as u64 * 4) > limit {
+        return None;
+    }
+    let buffer = |what: &str, size, usage| {
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(&format!("{label} {what}")),
+            size,
+            usage: usage | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
+    };
+    let v = buffer("vertices", vertices.len() as u64 * stride, wgpu::BufferUsages::VERTEX);
+    let i = buffer("indices", indices.len() as u64 * 4, wgpu::BufferUsages::INDEX);
+    pipeline.queue.write_buffer(&v, 0, bytemuck::cast_slice(vertices));
+    pipeline.queue.write_buffer(&i, 0, bytemuck::cast_slice(indices));
+    Some((v, i, count))
 }
 
 impl Mesh {
-    /// `parts`, one after another, on the card; none if it is more than one buffer of this card can hold.
-    fn upload(pipeline: &Pipeline, parts: &[&epaint::Mesh]) -> Option<Mesh> {
-        let device = &pipeline.device;
-        let limit = device.limits().max_buffer_size;
-        let (vertices, indices) = parts.iter().fold((0u64, 0u64), |(v, i), m| (v + m.vertices.len() as u64, i + m.indices.len() as u64));
-        let count = u32::try_from(indices).ok()?;
-        if (vertices * STRIDE).max(indices * 4) > limit {
-            return None;
-        }
-        let buffer = |label, size, usage| {
-            device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(label),
-                size,
-                usage: usage | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            })
-        };
-        let vertex_buffer = buffer("canvas vertices", vertices * STRIDE, wgpu::BufferUsages::VERTEX);
-        let index_buffer = buffer("canvas indices", indices * 4, wgpu::BufferUsages::INDEX);
-        let (mut v, mut i) = (0, 0);
-        for part in parts {
-            pipeline.queue.write_buffer(&vertex_buffer, v, bytemuck::cast_slice(&part.vertices));
-            pipeline.queue.write_buffer(&index_buffer, i, bytemuck::cast_slice(&part.indices));
-            v += part.vertices.len() as u64 * STRIDE;
-            i += part.indices.len() as u64 * 4;
-        }
-        let locals = buffer("canvas locals", LOCALS, wgpu::BufferUsages::UNIFORM);
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+    /// `runs`, one after another, from primitive `starts` of the drawing, drawn with the window's locals.
+    fn new(pipeline: &Pipeline, runs: Vec<Arc<Run>>, starts: Vec<u32>) -> Mesh {
+        let locals = pipeline.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("canvas locals"),
+            size: LOCALS,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let group = pipeline.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("canvas locals"),
             layout: &pipeline.layout,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: locals.as_entire_binding() }],
         });
-        Some(Mesh { vertices: vertex_buffer, indices: index_buffer, count, locals, group, motion: None })
-    }
-
-    /// `parts` of the motion shader's on the card beside the triangles; none where they don't fit a buffer.
-    fn with_motion(mut self, pipeline: &Pipeline, parts: &[&crate::motion::Mesh]) -> Mesh {
-        let device = &pipeline.device;
-        let limit = device.limits().max_buffer_size;
-        let (vertices, indices) = parts.iter().fold((0u64, 0u64), |(v, i), m| (v + m.vertices.len() as u64, i + m.indices.len() as u64));
-        let Ok(count) = u32::try_from(indices) else { return self };
-        if (vertices * crate::motion::STRIDE).max(indices * 4) > limit || indices == 0 {
-            return self;
-        }
-        let buffer = |label, size, usage| {
-            device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(label),
-                size,
-                usage: usage | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            })
-        };
-        let vertex_buffer = buffer("canvas motion vertices", vertices * crate::motion::STRIDE, wgpu::BufferUsages::VERTEX);
-        let index_buffer = buffer("canvas motion indices", indices * 4, wgpu::BufferUsages::INDEX);
-        let (mut v, mut i) = (0, 0);
-        for part in parts {
-            pipeline.queue.write_buffer(&vertex_buffer, v, bytemuck::cast_slice(&part.vertices));
-            pipeline.queue.write_buffer(&index_buffer, i, bytemuck::cast_slice(&part.indices));
-            v += part.vertices.len() as u64 * crate::motion::STRIDE;
-            i += part.indices.len() as u64 * 4;
-        }
-        self.motion = Some((vertex_buffer, index_buffer, count));
-        self
+        let motion = runs.iter().all(|r| r.triangles.is_none() || r.motion.is_some());
+        Mesh { runs, starts, locals, group, motion }
     }
 }
 
@@ -241,20 +240,15 @@ impl egui_wgpu::CallbackTrait for Draw {
         // egui narrows the viewport to the callback's rect; the vertices are of the whole screen, and its scissor is the clip.
         pass.set_viewport(0.0, 0.0, info.screen_size_px[0] as f32, info.screen_size_px[1] as f32, 0.0, 1.0);
         pass.set_bind_group(0, &self.mesh.group, &[]);
-        // Zoomed, the lines that stay sharp; else (still, or panned by whole points) egui's own triangles, exact.
-        match &self.mesh.motion {
-            Some((vertices, indices, count)) if self.k != 1.0 => {
-                pass.set_pipeline(&self.pipeline.motion);
-                pass.set_vertex_buffer(0, vertices.slice(..));
-                pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..*count, 0, 0..1);
-            }
-            _ => {
-                pass.set_pipeline(&self.pipeline.pipeline);
-                pass.set_vertex_buffer(0, self.mesh.vertices.slice(..));
-                pass.set_index_buffer(self.mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..self.mesh.count, 0, 0..1);
-            }
+        // Zoomed, the lines that stay sharp; else (still, or panned by whole points) egui's own triangles, exact. Run after run, in
+        // the drawing's order: what a draw call draws is blended in order, and so are the draw calls.
+        let zoomed = self.mesh.motion && self.k != 1.0;
+        pass.set_pipeline(if zoomed { &self.pipeline.motion } else { &self.pipeline.pipeline });
+        for run in &self.mesh.runs {
+            let Some((vertices, indices, count)) = (if zoomed { &run.motion } else { &run.triangles }) else { continue };
+            pass.set_vertex_buffer(0, vertices.slice(..));
+            pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..*count, 0, 0..1);
         }
     }
 }
@@ -337,7 +331,10 @@ struct Tinted {
 
 #[derive(Clone, Copy)]
 struct Piece {
+    /// Its primitive in the drawing (in a [`Run`], from the run's first).
     prim: u32,
+    /// The run it is in, and its first vertex there.
+    run: u32,
     first: u32,
     vertices: u32,
     indices: u32,
@@ -351,6 +348,9 @@ pub(crate) struct Retained {
     pub(crate) built: u64,
     #[cfg(test)]
     pub(crate) retinted: u64,
+    /// How many runs the last drawing made kept of the one before.
+    #[cfg(test)]
+    pub(crate) runs_kept: usize,
 }
 
 /// A copy of a canvas makes its own: tints are written into the buffers, which two canvases can't share.
@@ -398,10 +398,34 @@ impl Retained {
             }
         }
         if !self.kept.as_ref().is_some_and(|(old, kept)| holds(old) && tints_hold(kept, selected, hovered)) {
-            // Release the old triangles before making the new.
-            self.kept = None;
             let key = Key { drawing: Arc::clone(d), look };
-            let kept = build(pipeline, &key, selected, hovered, &|| false).unwrap_or(Kept::Nothing);
+            // Another drawing where the last was, as after an edit: the runs of primitives it shares with the last are kept, made
+            // in the tints they have and then brought to these.
+            let again = match self.kept.take() {
+                Some((old, Kept::Mesh(mesh, tinted))) if old.look.same_ink(&look) && old.look.same_place(&look) => {
+                    let (was_selected, was_hovered) = (tinted.selected.clone(), tinted.hovered);
+                    drop(tinted);
+                    let built = build(pipeline, &key, &was_selected, was_hovered, &|| false, Some((&old, &mesh)));
+                    #[cfg(test)]
+                    if let Some(Kept::Mesh(new, _)) = &built {
+                        self.runs_kept = new.runs.iter().filter(|r| mesh.runs.iter().any(|o| Arc::ptr_eq(r, o))).count();
+                    }
+                    built.and_then(|kept| match kept {
+                        Kept::Mesh(mesh, mut tinted) => {
+                            let fits = tinted.selected == selected && tinted.hovered == hovered
+                                || retint(pipeline, &key, &mesh, &mut tinted, selected, hovered);
+                            fits.then_some(Kept::Mesh(mesh, tinted))
+                        }
+                        other => Some(other),
+                    })
+                }
+                // Release the old triangles before making the new.
+                _ => None,
+            };
+            let kept = match again {
+                Some(kept) => kept,
+                None => build(pipeline, &key, selected, hovered, &|| false, None).unwrap_or(Kept::Nothing),
+            };
             self.kept = Some((key, kept));
             #[cfg(test)]
             {
@@ -461,7 +485,7 @@ pub(crate) fn make(
         return None;
     }
     let key = Key { drawing, look };
-    let kept = build(pipeline, &key, selected, hovered, cancelled)?;
+    let kept = build(pipeline, &key, selected, hovered, cancelled, None)?;
     Some(Made { key, kept })
 }
 
@@ -473,23 +497,105 @@ fn tints_hold(kept: &Kept, selected: &[Id], hovered: Option<Id>) -> bool {
     }
 }
 
-/// A part of a drawing's primitives as a thread made them: egui's triangles, each element's pieces of them, and the motion mesh.
-type Part = (epaint::Mesh, Vec<(Id, Piece)>, crate::motion::Mesh);
+/// Each primitive's hash, of what it paints, whose it is and what part: what [`cuts`] cuts runs by, and what finds a run kept.
+fn hashes(d: &Drawing) -> Vec<u64> {
+    use rayon::prelude::*;
+    use std::hash::{Hash, Hasher};
+    (0..d.prims.len())
+        .into_par_iter()
+        .with_min_len(1024)
+        .map(|i| {
+            let mut h = std::hash::DefaultHasher::new();
+            if let Some(prim) = d.prims.get(i) {
+                prim.hash_paint(&mut h);
+            }
+            d.owners.get(i).hash(&mut h);
+            d.parts.get(i).map(|p| *p as u8).hash(&mut h);
+            h.finish()
+        })
+        .collect()
+}
 
-/// The triangles of `key`; none once `cancelled`.
-fn build(pipeline: &Pipeline, key: &Key, selected: &[Id], hovered: Option<Id>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Kept> {
+/// Where a drawing's primitives are cut into runs: after one whose hash is a multiple of [`CUT`], once a run holds [`LEAST`], and
+/// at [`MOST`]. Cut by what is drawn, an edit's primitives change the runs they are in and leave where the others are cut.
+fn cuts(hashes: &[u64]) -> Vec<std::ops::Range<usize>> {
+    let mut runs = Vec::new();
+    let mut start = 0;
+    for (i, h) in hashes.iter().enumerate() {
+        let len = i + 1 - start;
+        if (len >= LEAST && h % CUT == 0) || len >= MOST {
+            runs.push(start..i + 1);
+            start = i + 1;
+        }
+    }
+    if start < hashes.len() {
+        runs.push(start..hashes.len());
+    }
+    runs
+}
+
+/// A run's hash: of its primitives' hashes.
+fn run_hash(hashes: &[u64]) -> u64 {
+    use std::hash::Hasher;
+    let mut h = std::hash::DefaultHasher::new();
+    hashes.iter().for_each(|x| h.write_u64(*x));
+    h.finish()
+}
+
+/// Whether primitives `a` of drawing `d` are `b` of `e` to the bit, whose they are and what part.
+fn same_run(d: &Drawing, a: std::ops::Range<usize>, e: &Drawing, b: std::ops::Range<usize>) -> bool {
+    a.len() == b.len()
+        && a.zip(b).all(|(i, j)| {
+            d.owners.get(i) == e.owners.get(j)
+                && d.parts.get(i) == e.parts.get(j)
+                && matches!((d.prims.get(i), e.prims.get(j)), (Some(x), Some(y)) if x.same_as(y))
+        })
+}
+
+/// The triangles of `key`; none once `cancelled`. With `again`, what was kept of another drawing in the same look, whose runs that
+/// are the same to the bit in this one are kept rather than made again: they are in its tints, which must be `selected` and `hovered`.
+fn build(
+    pipeline: &Pipeline,
+    key: &Key,
+    selected: &[Id],
+    hovered: Option<Id>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+    again: Option<(&Key, &Mesh)>,
+) -> Option<Kept> {
     use rayon::prelude::*;
     let d = &key.drawing;
     let (at, reach, look) = (key.look.place(), key.look.reach(), &key.look);
     let set: HashSet<Id> = selected.iter().copied().collect();
-    let prims: Vec<usize> = (0..d.prims.len()).collect();
-    // A part of the drawing's primitives at a time, each thread's triangles in their place in the order, so the whole is what one
-    // thread would have made.
-    let parts: Vec<Part> = prims
-        .par_chunks(PRIMS_AT_ONCE)
-        .map(|chunk| {
+    let hashes = hashes(d);
+    let ranges = cuts(&hashes);
+    // The runs kept: each of another drawing's found by its hash and length, and checked to the bit.
+    let mut found: Vec<Option<Arc<Run>>> = vec![None; ranges.len()];
+    if let Some((old, mesh)) = again {
+        let mut by: HashMap<(u64, u32), Vec<usize>> = HashMap::new();
+        for (r, run) in mesh.runs.iter().enumerate() {
+            by.entry((run.hash, run.len)).or_default().push(r);
+        }
+        for (k, range) in ranges.iter().enumerate() {
+            let hash = run_hash(&hashes[range.clone()]);
+            let Some(candidates) = by.get_mut(&(hash, range.len() as u32)) else { continue };
+            let Some(at) = candidates.iter().position(|&r| {
+                let from = mesh.starts[r] as usize;
+                same_run(&old.drawing, from..from + range.len(), d, range.clone())
+            }) else {
+                continue;
+            };
+            found[k] = Some(Arc::clone(&mesh.runs[candidates.swap_remove(at)]));
+        }
+    }
+    let made: Vec<Option<Arc<Run>>> = ranges
+        .par_iter()
+        .zip(found)
+        .map(|(range, found)| {
+            if let Some(run) = found {
+                return Some(run);
+            }
             if cancelled() {
-                return Default::default();
+                return None;
             }
             // The canvas's look is kept per thread, and this may be another.
             crate::style::set_canvas(look.dark, look.ground);
@@ -497,7 +603,7 @@ fn build(pipeline: &Pipeline, key: &Key, selected: &[Id], hovered: Option<Id>, c
             let mut tessellator = Tessellator::new(look.pixels_per_point, look.options, [1, 1], Vec::new());
             tessellator.set_clip_rect(reach);
             let (mut mesh, mut pieces, mut motion) = (epaint::Mesh::default(), Vec::new(), crate::motion::Mesh::default());
-            for &i in chunk {
+            for i in range.clone() {
                 let (Some(prim), Some(owner), Some(part)) = (d.prims.get(i), d.owners.get(i), d.parts.get(i)) else { continue };
                 let (first, indices) = (mesh.vertices.len(), mesh.indices.len());
                 // The same shapes, as the motion shader draws them while the view zooms.
@@ -510,7 +616,8 @@ fn build(pipeline: &Pipeline, key: &Key, selected: &[Id], hovered: Option<Id>, c
                     && mesh.vertices.len() > first
                 {
                     let piece = Piece {
-                        prim: i as u32,
+                        prim: (i - range.start) as u32,
+                        run: 0,
                         first: first as u32,
                         vertices: (mesh.vertices.len() - first) as u32,
                         indices: (mesh.indices.len() - indices) as u32,
@@ -518,39 +625,32 @@ fn build(pipeline: &Pipeline, key: &Key, selected: &[Id], hovered: Option<Id>, c
                     pieces.push((*id, piece));
                 }
             }
-            (mesh, pieces, motion)
+            let triangles = buffers(pipeline, "canvas", &mesh.vertices, STRIDE, &mesh.indices);
+            // More than a buffer holds: not drawn here at all.
+            if triangles.is_none() && !mesh.indices.is_empty() {
+                return None;
+            }
+            let motion = buffers(pipeline, "canvas motion", &motion.vertices, crate::motion::STRIDE, &motion.indices);
+            Some(Arc::new(Run { hash: run_hash(&hashes[range.clone()]), len: range.len() as u32, triangles, motion, pieces }))
         })
         .collect();
     if cancelled() {
         return None;
     }
-    // Each part's place in the whole, and its indices and pieces put there. Written straight to the card: no whole on this side.
-    let mut parts = parts;
-    let mut base = 0;
-    let (mut moving_base, mut moving_bases) = (0u32, Vec::with_capacity(parts.len()));
-    let bases: Vec<u32> = parts
-        .iter()
-        .map(|(mesh, _, motion)| {
-            let at = base;
-            base += mesh.vertices.len() as u32;
-            moving_bases.push(moving_base);
-            moving_base += motion.vertices.len() as u32;
-            at
-        })
-        .collect();
-    parts.par_iter_mut().zip(&bases).zip(&moving_bases).for_each(|(((mesh, pieces, motion), base), moving)| {
-        mesh.indices.iter_mut().for_each(|i| *i += base);
-        pieces.iter_mut().for_each(|(_, piece)| piece.first += base);
-        motion.offset(*moving);
-    });
-    if parts.iter().all(|(mesh, _, _)| mesh.indices.is_empty()) {
+    let Some(runs) = made.into_iter().collect::<Option<Vec<Arc<Run>>>>() else { return Some(Kept::TooBig) };
+    if runs.iter().all(|run| run.triangles.is_none()) {
         return Some(Kept::Nothing);
     }
-    let meshes: Vec<&epaint::Mesh> = parts.iter().map(|(mesh, _, _)| mesh).collect();
-    let Some(mesh) = Mesh::upload(pipeline, &meshes) else { return Some(Kept::TooBig) };
-    let moving: Vec<&crate::motion::Mesh> = parts.iter().map(|(_, _, motion)| motion).collect();
-    let mesh = mesh.with_motion(pipeline, &moving);
-    let pieces = parts.into_iter().flat_map(|(_, pieces, _)| pieces).collect();
+    let starts: Vec<u32> = ranges.iter().map(|r| r.start as u32).collect();
+    let pieces = runs
+        .iter()
+        .zip(&starts)
+        .enumerate()
+        .flat_map(|(r, (run, start))| {
+            run.pieces.iter().map(move |(id, piece)| (*id, Piece { prim: piece.prim + start, run: r as u32, ..*piece }))
+        })
+        .collect();
+    let mesh = Mesh::new(pipeline, runs, starts);
     Some(Kept::Mesh(Arc::new(mesh), Tinted { pieces, owned: None, selected: selected.to_vec(), hovered }))
 }
 
@@ -602,11 +702,12 @@ fn retint(pipeline: &Pipeline, key: &Key, mesh: &Mesh, tinted: &mut Tinted, sele
             if again.vertices.len() != piece.vertices as usize || again.indices.len() != piece.indices as usize {
                 return false;
             }
-            writes.push((piece.first, again.vertices));
+            writes.push((piece.run, piece.first, again.vertices));
         }
     }
-    for (first, vertices) in writes {
-        pipeline.queue.write_buffer(&mesh.vertices, u64::from(first) * STRIDE, bytemuck::cast_slice(&vertices));
+    for (run, first, vertices) in writes {
+        let Some((buffer, _, _)) = mesh.runs.get(run as usize).and_then(|r| r.triangles.as_ref()) else { continue };
+        pipeline.queue.write_buffer(buffer, u64::from(first) * STRIDE, bytemuck::cast_slice(&vertices));
     }
     tinted.selected = selected.to_vec();
     tinted.hovered = hovered;
@@ -990,6 +1091,58 @@ mod tests {
             });
             assert_eq!(home, back);
             assert_eq!(kept.built, 1);
+        }
+    }
+
+    /// After an edit, the runs of triangles the edit left are kept, and the frame is the pixels egui draws of the drawing after it,
+    /// in each tint: no line, seam or triangle more or less.
+    #[test]
+    fn an_edit_keeps_the_runs_it_leaves_and_draws_the_pixels_egui_draws() {
+        let Some(card) = card() else { return };
+        for format in [wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureFormat::Rgba8UnormSrgb] {
+            let mut s = Session::new();
+            s.script(bimcraft_core::sample::SAMPLE).unwrap();
+            let row: String = (0..400)
+                .map(|i| format!("wall {{\"points\": [[{x}, -6000], [{x}, -5000]], \"type\": \"Interior - 100mm\"}}\n", x = i * 60))
+                .collect();
+            s.script(&row).unwrap();
+            let level = s.model.levels()[0].0;
+            let walls: Vec<Id> =
+                s.model.elements.iter().filter_map(|(&id, e)| matches!(e, bimcraft_core::model::Element::Wall(_)).then_some(id)).collect();
+            let view = render::plan(&s.model, level, SIDE[0], SIDE[1]).view;
+            let pipeline = Arc::new(Pipeline::new(&card.0, &card.1, format));
+            let clip = Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 640.0));
+            let at = Place::at(clip.min);
+            let mut retained = Retained::default();
+            let (d, mut plan) = render::draw_near_kept(&s.model, level, view, false, None);
+            let selected = vec![walls[0]];
+            let d = Arc::new(d);
+            frame(&card, format, 1.0, clip, |p, ctx| {
+                retained.paint(ctx, &pipeline, p, at, at.origin, &d, &selected, None, false);
+            });
+            let edits = [
+                ("move", serde_json::json!({"ids": [walls[0]], "by": [0, 120]})),
+                ("move", serde_json::json!({"ids": [walls[walls.len() - 5]], "by": [30, 0]})),
+                ("delete", serde_json::json!({"ids": [walls[walls.len() / 2]]})),
+                ("undo", serde_json::json!({})),
+            ];
+            let mut kept_any = false;
+            for (i, (command, params)) in edits.iter().enumerate() {
+                s.execute(command, params).unwrap();
+                let (d, next) = render::draw_near_kept(&s.model, level, view, false, Some(plan));
+                plan = next;
+                let d = Arc::new(d);
+                // A tint that changes too, now and then.
+                let hovered = (i % 2 == 1).then_some(walls[2]);
+                let today = frame(&card, format, 1.0, clip, |p, _| canvas::paint(p, at, &d, &selected, hovered, false, &[]));
+                let through = frame(&card, format, 1.0, clip, |p, ctx| {
+                    assert!(retained.paint(ctx, &pipeline, p, at, at.origin, &d, &selected, hovered, false));
+                });
+                kept_any |= retained.runs_kept > 0;
+                let differs = today.chunks(4).zip(through.chunks(4)).filter(|(a, b)| a != b).count();
+                assert_eq!(differs, 0, "{format:?}, after {command} {params}: {differs} pixels differ from egui's");
+            }
+            assert!(kept_any, "{format:?}: an edit keeps runs it left");
         }
     }
 
