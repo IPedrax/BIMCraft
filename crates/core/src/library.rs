@@ -1868,6 +1868,22 @@ impl Model {
             }
             rekey_names(&mut definition.level_heads, &Kind::LevelType, f);
             rekey_names(&mut definition.spot_elevations, &Kind::SpotElevationType, f);
+            rekey_names(&mut definition.section_types, &Kind::SectionType, f);
+            rekey_names(&mut definition.elevation_types, &Kind::ElevationType, f);
+            rekey_names(&mut definition.text_types, &Kind::TextType, f);
+            rekey_names(&mut definition.annotation_families, &Kind::Family, f);
+            for heading in definition
+                .section_types
+                .values_mut()
+                .map(|t| &mut t.heading)
+                .chain(definition.elevation_types.values_mut().map(|t| &mut t.heading))
+                .chain(definition.level_heads.values_mut().map(|t| &mut t.heading))
+                .chain(definition.spot_elevations.values_mut().map(|t| &mut t.heading))
+            {
+                if let Some(family) = &mut heading.family {
+                    f(&Kind::Family, &mut family.family);
+                }
+            }
         }
     }
 

@@ -1502,7 +1502,8 @@ other_files(
          its notes, `border_offset` mm on paper out from their text (where a leader starts too; 1), in pen `border_pen` (0 to \
          16; 1). A new one starts as `like` says, or as 2.5mm Arial. A project starts with 2.5mm, 3.5mm and 5mm. `rename` \
          renames it, its notes following; `delete` takes it away while no note is of it. Without `name`, it lists every type, \
-         the fonts this system has, and the font that letters each type here (`drawn_with`)",
+         the fonts this system has, and the font that letters each type here (`drawn_with`). Under a built-in technical standard its \
+         text types are read-only: `custom_standard` makes a copy",
         text_type,
     ),
     edit(
@@ -1657,7 +1658,8 @@ other_files(
          its text's `font` (BIMCraft Lettering), `text_size`, `bold`, `italic`, `underline`, `width_factor` and \
          `text_color`. A new one starts as `like` says, else as the default. A project starts with `Section Head`. \
          `rename` renames it, its sections following; `delete` takes it away while none is of it. Without `name`, it \
-         lists every type and the system's fonts",
+         lists every type and the system's fonts. Under a built-in technical standard its section types are read-only: \
+         `custom_standard` makes a copy",
         section_type,
     ),
     edit(
@@ -1670,7 +1672,8 @@ other_files(
          style arabic|cyrillic_upper, next?, prefix?, suffix?, separator?, exclude?}, and its text's `font` (BIMCraft \
          Lettering), `text_size`, `bold`, `italic`, `underline`, `width_factor` and `text_color`. A new one starts as \
          `like` says, else as the default. A project starts with `Elevation Head`. `rename` renames it, its elevations \
-         following; `delete` takes it away while none is of it. Without `name`, it lists every type and the system's fonts",
+         following; `delete` takes it away while none is of it. Without `name`, it lists every type and the system's fonts. Under a built-in technical standard its elevation types are read-only: \
+         `custom_standard` makes a copy",
         elevation_type,
     ),
     edit(
@@ -3169,13 +3172,15 @@ other_files(
         ui_msg!("Custom Technical Standard"),
         &[],
         "{name?, like?, from_project?, set?, rename?, delete?: true, …fields} a technical standard of the project's own, which is \
-         editable where a built-in one (NBR, ISO, ANSI, EU, JIS) is read-only. Without `name`, it lists the project's standards and the \
+         editable where a built-in one (NBR, ISO, ANSI, EU, JIS, UA) is read-only. Without `name`, it lists the project's standards and the \
          built-ins. A new one starts from `like` (a built-in code or one of the project's, ISO when none) and takes the fields given: \
          `region`, `governing_body`, `references`, `description`, `projection` (FirstAngle|ThirdAngle, or first|third), `default_units`, `sheets` (paper size: \
          {left, top, right, bottom, title_width, title_height, folding_marks}), `line_weights`, `object_styles`, `dimension_style`, \
          `dimension_type_name`, `dimension_type` (every setting of a project dimension type), `level_heads`, \
-         `level_type_name`, `spot_elevations`, `spot_type_name`. A new one names its dimension, level head and spot elevation after \
-         itself (… – Standard, … – Level Head, … – Spot Elevation). `from_project: true` starts it with the project's current pens, \
+         `level_type_name`, `spot_elevations`, `spot_type_name`, `section_types`, `section_type_name`, `elevation_types`, \
+         `elevation_type_name`, `text_types`, `text_type_name`, `annotation_families`. A new one names its dimension, level head, \
+         spot elevation, section, elevation, text types and annotation families after itself (… – Standard, … – Level Head, \
+         … – Spot Elevation, … – Section, … – Elevation, … – Text 2.5, … – Section Head). `from_project: true` starts it with the project's current pens, \
          object styles and types, \
          so switching to it changes no drawing. `set: true` makes it the project's standard and applies it. `rename` renames it, \
          everything that names it following; `delete` takes it away while the project doesn't follow it and no standard is based on it. \
@@ -3207,10 +3212,11 @@ other_files(
         &[],
         "{set?: nbr|iso|ansi|eu|jis|<one of the project's>, adapt_all?: bool, adapt_line_weights?: bool, \
          adapt_object_styles?: bool, adapt_units?: bool, adapt_annotation_types?: bool, adopt_dimension_types?: bool} configures the project's technical standard \
-         (NBR, ISO, ANSI, EU, JIS, or one of its own: `custom_standard` makes and edits those) and adapts line weights (pens), sheet \
+         (NBR, ISO, ANSI, EU, JIS, UA — ДСТУ Б А.2.4-4:2009, or one of its own: `custom_standard` makes and edits those) and adapts line weights (pens), sheet \
          layouts, object styles, annotation types and units. A built-in standard is read-only in a project: its pens, object styles, \
-         sheet margins and annotation types change only in a copy of the project's. `adopt_dimension_types` keeps the standard's \
-         dimension type in the project, gives it to every dimension already drawn and refuses another type while it is on; it keeps \
+         sheet margins and annotation types (level heads, spot elevations, section and elevation types, and text types) change \
+         only in a copy of the project's. `adopt_dimension_types` keeps the standard's dimension type in the project, gives it to \
+         every dimension, level, spot elevation, section and elevation already drawn, and refuses another type while it is on; it keeps \
          its state unless given, so `standard {set}` alone changes no dimension. NBR includes NBR 16861, NBR 16752, NBR 17006, \
          NBR 17067, NBR 17068, and NBR 6492. The numbers each standard sets came with the contribution that added them and have not \
          been checked against the standards named. Without `set`, reports the current standard, whether it is read-only and where the \
@@ -14728,13 +14734,23 @@ fn text_type(s: &mut Session, p: &Value) -> R {
         // What letters each type here: its font, or what stands in for it.
         let drawn: serde_json::Map<String, Value> =
             s.model.text_types.iter().map(|(n, t)| (n.clone(), json!(crate::text::resolve(&t.font, false, false).family()))).collect();
-        return Ok(json!({"types": s.model.text_types, "fonts": crate::text::families(), "drawn_with": drawn}));
+        let definition = s.model.standard_definition();
+        let owned: Vec<&String> = definition.text_types.keys().filter(|n| s.model.text_types.contains_key(*n)).collect();
+        return Ok(json!({
+            "types": s.model.text_types, "fonts": crate::text::families(), "drawn_with": drawn, "owned": owned
+        }));
     };
+    let exists = s.model.text_types.contains_key(&name);
+    let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
+    if writes && s.model.standard_locked() {
+        return Err(bad(c, standard_types_lock(&s.model)));
+    }
     let m = s.model_mut();
     if flag(c, p, "delete")? {
         if m.text_types.remove(&name).is_none() {
             return Err(bad(c, format!("there's no text type `{name}`")));
         }
+        m.standard_text_type_changed(&name, None);
         if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::Text(n) if n.type_name == name)) {
             return Err(bad(c, format!("note {id} is of `{name}`; give it another type first")));
         }
@@ -14797,7 +14813,9 @@ fn text_type(s: &mut Session, p: &Value) -> R {
     if m.text_types.get(&name) != Some(&t) {
         m.text_types.insert(name.clone(), t.clone());
     }
-    Ok(json!({"name": name, "type": t}))
+    m.standard_text_type_changed(&name, Some(&t));
+    let owned = m.standard_definition().text_types.contains_key(&name);
+    Ok(json!({"name": name, "type": t, "owned": owned}))
 }
 
 fn dimension_constraint(s: &mut Session, p: &Value) -> R {
@@ -14922,21 +14940,22 @@ fn dimension_type(s: &mut Session, p: &Value) -> R {
     let Some(name) = name_param(c, p, "name")? else {
         return Ok(json!({"types": s.model.dimension_types, "fonts": crate::text::families()}));
     };
-    if s.model.adopt_dimension_types {
-        let exists = s.model.dimension_types.contains_key(&name);
-        let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
-        if writes {
-            let standard = s.model.standard_dimension_type_name();
-            return Err(bad(
-                c,
-                format!(
-                    "the project adopts the dimension type of the technical standard `{}` (`{standard}`): a dimension type can't be \
-                     changed while Adopt Dimension & Annotations is on. Change the standard (`custom_standard` for one of the \
-                     project's), or turn it off: `standard {{\"adopt_dimension_types\": false}}`",
-                    s.model.standard().short_name()
-                ),
-            ));
-        }
+    let exists = s.model.dimension_types.contains_key(&name);
+    let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
+    if writes && s.model.standard_locked() && !s.model.adopt_dimension_types {
+        return Err(bad(c, standard_types_lock(&s.model)));
+    }
+    if writes && s.model.adopt_dimension_types {
+        let standard = s.model.standard_dimension_type_name();
+        return Err(bad(
+            c,
+            format!(
+                "the project adopts the dimension type of the technical standard `{}` (`{standard}`): a dimension type can't be \
+                 changed while Adopt Dimensions & Annotations is on. Change the standard (`custom_standard` for one of the \
+                 project's), or turn it off: `standard {{\"adopt_dimension_types\": false}}`",
+                s.model.standard().short_name()
+            ),
+        ));
     }
     let m = s.model_mut();
     if flag(c, p, "delete")? {
@@ -15093,11 +15112,22 @@ fn section_type(s: &mut Session, p: &Value) -> R {
     use crate::headings::SectionType;
     let c = "section_type";
     let Some(name) = name_param(c, p, "name")? else {
+        let definition = s.model.standard_definition();
+        let owned: Vec<&String> = definition.section_types.keys().filter(|n| s.model.section_types.contains_key(*n)).collect();
         return Ok(json!({
             "types": s.model.section_types, "fonts": crate::text::families(),
-            "families": heading_families(&s.model)
+            "families": heading_families(&s.model), "owned": owned
         }));
     };
+    let exists = s.model.section_types.contains_key(&name);
+    let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
+    if writes && s.model.adopt_dimension_types {
+        let wanted = s.model.adopted_section_type_name().unwrap_or_default();
+        return Err(bad(c, adopted_type_lock(&s.model, "section type", &wanted)));
+    }
+    if writes && s.model.standard_locked() {
+        return Err(bad(c, standard_types_lock(&s.model)));
+    }
     let m = s.model_mut();
     if flag(c, p, "delete")? {
         if let Some((id, _)) =
@@ -15112,6 +15142,7 @@ fn section_type(s: &mut Session, p: &Value) -> R {
             return Err(bad(c, "it's the last section type: a section needs one; make another first"));
         }
         m.section_types.remove(&name);
+        m.standard_section_type_changed(&name, None);
         return Ok(json!({"deleted": name}));
     }
     let t = match (m.section_types.get(&name), name_param(c, p, "like")?) {
@@ -15159,18 +15190,31 @@ fn section_type(s: &mut Session, p: &Value) -> R {
     if m.section_types.get(&name) != Some(&t) {
         m.section_types.insert(name.clone(), t.clone());
     }
-    Ok(json!({"name": name, "type": t}))
+    m.standard_section_type_changed(&name, Some(&t));
+    let owned = m.standard_definition().section_types.contains_key(&name);
+    Ok(json!({"name": name, "type": t, "owned": owned}))
 }
 
 fn elevation_type(s: &mut Session, p: &Value) -> R {
     use crate::headings::ElevationType;
     let c = "elevation_type";
     let Some(name) = name_param(c, p, "name")? else {
+        let definition = s.model.standard_definition();
+        let owned: Vec<&String> = definition.elevation_types.keys().filter(|n| s.model.elevation_types.contains_key(*n)).collect();
         return Ok(json!({
             "types": s.model.elevation_types, "fonts": crate::text::families(),
-            "families": heading_families(&s.model)
+            "families": heading_families(&s.model), "owned": owned
         }));
     };
+    let exists = s.model.elevation_types.contains_key(&name);
+    let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
+    if writes && s.model.adopt_dimension_types {
+        let wanted = s.model.adopted_elevation_type_name().unwrap_or_default();
+        return Err(bad(c, adopted_type_lock(&s.model, "elevation type", &wanted)));
+    }
+    if writes && s.model.standard_locked() {
+        return Err(bad(c, standard_types_lock(&s.model)));
+    }
     let m = s.model_mut();
     if flag(c, p, "delete")? {
         if let Some((id, _)) =
@@ -15185,6 +15229,7 @@ fn elevation_type(s: &mut Session, p: &Value) -> R {
             return Err(bad(c, "it's the last elevation type: an elevation needs one; make another first"));
         }
         m.elevation_types.remove(&name);
+        m.standard_elevation_type_changed(&name, None);
         return Ok(json!({"deleted": name}));
     }
     let t = match (m.elevation_types.get(&name), name_param(c, p, "like")?) {
@@ -15232,7 +15277,9 @@ fn elevation_type(s: &mut Session, p: &Value) -> R {
     if m.elevation_types.get(&name) != Some(&t) {
         m.elevation_types.insert(name.clone(), t.clone());
     }
-    Ok(json!({"name": name, "type": t}))
+    m.standard_elevation_type_changed(&name, Some(&t));
+    let owned = m.standard_definition().elevation_types.contains_key(&name);
+    Ok(json!({"name": name, "type": t, "owned": owned}))
 }
 
 fn spot(s: &mut Session, p: &Value) -> R {
@@ -16924,6 +16971,8 @@ fn section(s: &mut Session, p: &Value) -> R {
         Some(t) => return Err(bad(c, format!("there's no section type `{t}`; `section_type` lists them"))),
         None => None,
     };
+    // A project that adopts the standard's annotation types gives a new section its adopted type.
+    let type_name = type_name.or_else(|| m.adopt_dimension_types.then(|| m.adopted_section_type_name()).flatten());
     let t = type_name
         .as_ref()
         .and_then(|n| m.section_types.get(n))
@@ -16969,6 +17018,8 @@ fn elevation(s: &mut Session, p: &Value) -> R {
         Some(t) => return Err(bad(c, format!("there's no elevation type `{t}`; `elevation_type` lists them"))),
         None => None,
     };
+    // A project that adopts the standard's annotation types gives a new elevation its adopted type.
+    let type_name = type_name.or_else(|| m.adopt_dimension_types.then(|| m.adopted_elevation_type_name()).flatten());
     let t = type_name
         .as_ref()
         .and_then(|n| m.elevation_types.get(n))
@@ -24309,12 +24360,39 @@ fn standard_lock(m: &Model, what: &str) -> String {
     )
 }
 
-/// Why a built-in standard refuses a change to the level heads or spot elevations.
+/// Why a built-in standard refuses a change to the annotation types it owns.
 fn standard_types_lock(m: &Model) -> String {
     format!(
-        "the built-in standard `{}` owns the level heads and spot elevations: change them in your own copy of the standard",
+        "the built-in standard `{}` owns its level heads, spot elevations, section and elevation types and text types: change \
+         them in your own copy of the standard",
         m.standard().short_name()
     )
+}
+
+/// A type of the project's that would be replaced by one of `definition`'s of the same name, if any.
+fn standard_conflicts(m: &Model, definition: &crate::standards::StandardDefinition) -> Option<String> {
+    if let Some(name) = definition.level_heads.keys().find(|n| m.level_types.get(*n).is_some_and(|t| *t != definition.level_heads[*n])) {
+        return Some(name.clone());
+    }
+    if let Some(name) =
+        definition.spot_elevations.keys().find(|n| m.spot_elevation_types.get(*n).is_some_and(|t| *t != definition.spot_elevations[*n]))
+    {
+        return Some(name.clone());
+    }
+    if let Some(name) =
+        definition.section_types.keys().find(|n| m.section_types.get(*n).is_some_and(|t| *t != definition.section_types[*n]))
+    {
+        return Some(name.clone());
+    }
+    if let Some(name) =
+        definition.elevation_types.keys().find(|n| m.elevation_types.get(*n).is_some_and(|t| *t != definition.elevation_types[*n]))
+    {
+        return Some(name.clone());
+    }
+    if let Some(name) = definition.text_types.keys().find(|n| m.text_types.get(*n).is_some_and(|t| *t != definition.text_types[*n])) {
+        return Some(name.clone());
+    }
+    None
 }
 
 /// Why adopting the standard's annotation types refuses a change to a type.
@@ -24348,9 +24426,29 @@ fn standard(s: &mut Session, p: &Value) -> R {
             Some(std) => StandardRef::Builtin(std),
             None if s.model.standards.contains_key(&name) => StandardRef::Custom(name.clone()),
             None => {
-                return Err(bad(c, format!("`set` is nbr, iso, ansi, eu, jis or the name of a standard of the project's, not `{name}`")));
+                return Err(bad(
+                    c,
+                    format!("`set` is nbr, iso, ansi, eu, jis, ua or the name of a standard of the project's, not `{name}`"),
+                ));
             }
         };
+        // A type of the project's with the same name is never silently written over: the person changes or renames it first.
+        let definition = match &reference {
+            StandardRef::Builtin(std) => std.definition().clone(),
+            StandardRef::Custom(name) => match s.model.standards.get(name) {
+                Some(definition) => definition.clone(),
+                None => return Err(bad(c, format!("there's no technical standard `{name}` of the project's"))),
+            },
+        };
+        if let Some(conflict) = standard_conflicts(&s.model, &definition) {
+            return Err(bad(
+                c,
+                format!(
+                    "the project already has a type `{conflict}` that differs from the standard's; rename it or change it first, \
+                     then apply the standard"
+                ),
+            ));
+        }
         let flag = |key: &str, default: bool| -> Result<bool, String> {
             match p.get(key) {
                 None | Some(Value::Null) => Ok(default),
@@ -24381,10 +24479,25 @@ fn standard(s: &mut Session, p: &Value) -> R {
         "dimension_type": definition.standard_dimension().0,
         "level_type": definition.adopted_level_head().map(|(name, _)| name.clone()),
         "spot_type": definition.adopted_spot_elevation().map(|(name, _)| name.clone()),
+        "section_type": definition.adopted_section_type().map(|(name, _)| name.clone()),
+        "elevation_type": definition.adopted_elevation_type().map(|(name, _)| name.clone()),
+        "text_type": definition.adopted_text_type().map(|(name, _)| name.clone()),
+        "families": definition.annotation_families.keys().cloned().collect::<Vec<_>>(),
+        "owned": {
+            "level": definition.level_heads.keys().cloned().collect::<Vec<_>>(),
+            "spot": definition.spot_elevations.keys().cloned().collect::<Vec<_>>(),
+            "section": definition.section_types.keys().cloned().collect::<Vec<_>>(),
+            "elevation": definition.elevation_types.keys().cloned().collect::<Vec<_>>(),
+            "text": definition.text_types.keys().cloned().collect::<Vec<_>>(),
+        },
         "differs": {
             "line_weights": differs.line_weights,
             "object_styles": differs.object_styles,
             "annotation_types": differs.annotation_types,
+            "section_types": differs.section_types,
+            "elevation_types": differs.elevation_types,
+            "text_types": differs.text_types,
+            "annotation_families": differs.annotation_families,
         },
         "short_name": m.standard().short_name(),
         "region": definition.region,
@@ -24436,6 +24549,13 @@ fn custom_standard(s: &mut Session, p: &Value) -> R {
         "spot_type_name",
         "level_heads",
         "spot_elevations",
+        "section_types",
+        "elevation_types",
+        "section_type_name",
+        "elevation_type_name",
+        "text_types",
+        "text_type_name",
+        "annotation_families",
     ];
     let control = ["name", "like", "from_project", "set", "rename", "delete"];
     only(c, p, &[&control[..], &fields[..]].concat())?;
@@ -24489,8 +24609,55 @@ fn custom_standard(s: &mut Session, p: &Value) -> R {
         let Some(mut definition) = m.standards.remove(&name) else {
             return Err(bad(c, format!("there's no technical standard `{name}` of the project's")));
         };
+        let before = definition.clone();
         definition.name = to.clone();
+        definition.name_owned_types(&to);
         m.standards.insert(to.clone(), definition.clone());
+        // Every type and family the standard owns moves with it, in the project and in everything that names one.
+        let moved = |old: Option<&String>, new: Option<&String>| old.cloned().zip(new.cloned()).filter(|(o, n)| o != n);
+        if let Some((old, new)) = moved(before.level_type_name.as_ref(), definition.level_type_name.as_ref()) {
+            if let Some(value) = m.level_types.remove(&old) {
+                m.level_types.insert(new.clone(), value);
+            }
+            rename_entry(m, &LibKind::LevelType, &old, &new);
+        }
+        if let Some((old, new)) = moved(before.spot_type_name.as_ref(), definition.spot_type_name.as_ref()) {
+            if let Some(value) = m.spot_elevation_types.remove(&old) {
+                m.spot_elevation_types.insert(new.clone(), value);
+            }
+            rename_entry(m, &LibKind::SpotElevationType, &old, &new);
+        }
+        if let Some((old, new)) = moved(before.section_type_name.as_ref(), definition.section_type_name.as_ref()) {
+            if let Some(value) = m.section_types.remove(&old) {
+                m.section_types.insert(new.clone(), value);
+            }
+            rename_entry(m, &LibKind::SectionType, &old, &new);
+        }
+        if let Some((old, new)) = moved(before.elevation_type_name.as_ref(), definition.elevation_type_name.as_ref()) {
+            if let Some(value) = m.elevation_types.remove(&old) {
+                m.elevation_types.insert(new.clone(), value);
+            }
+            rename_entry(m, &LibKind::ElevationType, &old, &new);
+        }
+        for (size, old) in before.text_types.iter().map(|(n, t)| (t.size, n.clone())) {
+            let new = format!("{to} – Text {size:.1}");
+            if old != new {
+                if let Some(value) = m.text_types.remove(&old) {
+                    m.text_types.insert(new.clone(), value);
+                }
+                rename_entry(m, &LibKind::TextType, &old, &new);
+            }
+        }
+        for old in before.annotation_families.keys() {
+            let suffix = old.split_once(" – ").map_or(old.as_str(), |(_, suffix)| suffix);
+            let new = format!("{to} – {suffix}");
+            if old != &new {
+                if let Some(value) = m.families.remove(old) {
+                    m.families.insert(new.clone(), value);
+                }
+                rename_entry(m, &LibKind::Family, old, &new);
+            }
+        }
         rename_entry(m, &LibKind::Standard, &name, &to);
         return Ok(json!({"name": to, "standard": definition, "renamed": name}));
     }
@@ -24557,7 +24724,8 @@ fn custom_standard(s: &mut Session, p: &Value) -> R {
                 styles.insert(category.clone(), m.object_style(category));
             }
             definition.object_styles = styles;
-            // A standard owns one level head and one spot elevation, the ones the project reads now.
+            // A standard owns one level head, one spot elevation, one section, one elevation and one text type: the ones
+            // the project reads now.
             let level = m
                 .adopt_dimension_types
                 .then(|| m.adopted_level_type_name())
@@ -24571,38 +24739,62 @@ fn custom_standard(s: &mut Session, p: &Value) -> R {
                 .or_else(|| crate::elevation_types::default_spot_type(&m.spot_elevation_types).cloned());
             definition.spot_elevations =
                 spot.and_then(|name| m.spot_elevation_types.get(&name).cloned().map(|t| (name, t))).into_iter().collect();
+            let section = m
+                .adopt_dimension_types
+                .then(|| m.adopted_section_type_name())
+                .flatten()
+                .or_else(|| crate::headings::default_section_type(&m.section_types).cloned());
+            definition.section_types =
+                section.and_then(|name| m.section_types.get(&name).cloned().map(|t| (name, t))).into_iter().collect();
+            let elevation = m
+                .adopt_dimension_types
+                .then(|| m.adopted_elevation_type_name())
+                .flatten()
+                .or_else(|| crate::headings::default_elevation_type(&m.elevation_types).cloned());
+            definition.elevation_types =
+                elevation.and_then(|name| m.elevation_types.get(&name).cloned().map(|t| (name, t))).into_iter().collect();
+            let text = m.adopted_text_type_name().or_else(|| crate::text::default_types().keys().next().cloned());
+            definition.text_types = text.and_then(|name| m.text_types.get(&name).cloned().map(|t| (name, t))).into_iter().collect();
+            // The annotation families those types draw with are the copy's too.
+            let mut headings: Vec<&crate::headings::Heading> = Vec::new();
+            if let Some((_, t)) = definition.adopted_level_head() {
+                headings.push(&t.heading);
+            }
+            if let Some((_, t)) = definition.adopted_spot_elevation() {
+                headings.push(&t.heading);
+            }
+            if let Some((_, t)) = definition.adopted_section_type() {
+                headings.push(&t.heading);
+            }
+            if let Some((_, t)) = definition.adopted_elevation_type() {
+                headings.push(&t.heading);
+            }
+            let families: Vec<String> = headings.iter().filter_map(|h| h.family.as_ref().map(|f| f.family.clone())).collect();
+            definition.annotation_families.clear();
+            for family in families {
+                if let Some(owned) = m.families.get(&family) {
+                    definition.annotation_families.insert(family, owned.clone());
+                }
+            }
         }
         // Each preset owns types of its own, named after it, as its dimension type is: a copy never writes over another
-        // standard's level head or spot elevation.
-        definition.dimension_type_name = Some(format!("{name} – Standard"));
-        if let Some((old, value)) = definition.adopted_level_head().map(|(n, t)| (n.clone(), t.clone())) {
-            let new = format!("{name} – Level Head");
-            let adopted = if old != new && !definition.level_heads.contains_key(&new) {
-                definition.level_heads.remove(&old);
-                definition.level_heads.insert(new.clone(), value);
-                new
-            } else {
-                old
-            };
-            definition.level_type_name = Some(adopted);
-        }
-        if let Some((old, value)) = definition.adopted_spot_elevation().map(|(n, t)| (n.clone(), t.clone())) {
-            let new = format!("{name} – Spot Elevation");
-            let adopted = if old != new && !definition.spot_elevations.contains_key(&new) {
-                definition.spot_elevations.remove(&old);
-                definition.spot_elevations.insert(new.clone(), value);
-                new
-            } else {
-                old
-            };
-            definition.spot_type_name = Some(adopted);
-        }
-        // One level head and one spot elevation belong to the standard; other types of the project stay the project's.
+        // standard's level head, spot elevation, section, elevation, text type or family.
+        definition.name_owned_types(&name);
+        // One of each belongs to the standard; other types of the project stay the project's.
         if let Some((name, t)) = definition.adopted_level_head().map(|(name, t)| (name.clone(), t.clone())) {
             definition.level_heads = BTreeMap::from([(name, t)]);
         }
         if let Some((name, t)) = definition.adopted_spot_elevation().map(|(name, t)| (name.clone(), t.clone())) {
             definition.spot_elevations = BTreeMap::from([(name, t)]);
+        }
+        if let Some((name, t)) = definition.adopted_section_type().map(|(name, t)| (name.clone(), t.clone())) {
+            definition.section_types = BTreeMap::from([(name, t)]);
+        }
+        if let Some((name, t)) = definition.adopted_elevation_type().map(|(name, t)| (name.clone(), t.clone())) {
+            definition.elevation_types = BTreeMap::from([(name, t)]);
+        }
+        if let Some((name, t)) = definition.adopted_text_type().map(|(name, t)| (name.clone(), t.clone())) {
+            definition.text_types = BTreeMap::from([(name, t)]);
         }
         definition
     } else {

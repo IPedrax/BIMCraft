@@ -4895,11 +4895,26 @@ impl Model {
         self.standard_definition().adopted_spot_elevation().map(|(name, _)| name.clone())
     }
 
+    /// The name of the section type the standard adopts: its `Section`, else the first it owns.
+    pub fn adopted_section_type_name(&self) -> Option<String> {
+        self.standard_definition().adopted_section_type().map(|(name, _)| name.clone())
+    }
+
+    /// The name of the elevation type the standard adopts: its `Elevation`, else the first it owns.
+    pub fn adopted_elevation_type_name(&self) -> Option<String> {
+        self.standard_definition().adopted_elevation_type().map(|(name, _)| name.clone())
+    }
+
+    /// The name of the text type the standard adopts, for annotations and dimensions.
+    pub fn adopted_text_type_name(&self) -> Option<String> {
+        self.standard_definition().adopted_text_type().map(|(name, _)| name.clone())
+    }
+
     /// Why a label of type `actual` can't stand here, when the project adopts its standard's annotation types.
     pub fn adopted_annotation_error(&self, who: &str, what: &str, actual: &str, wanted: &str) -> String {
         format!(
             "{who} is of {what} `{actual}`; the project adopts the type of the technical standard `{}` (`{wanted}`): give it \
-             `{wanted}`, change the standard, or turn Adopt Dimension & Annotations off with \
+             `{wanted}`, change the standard, or turn Adopt Dimensions & Annotations off with \
              `standard {{\"adopt_dimension_types\": false}}`",
             self.standard().short_name()
         )
@@ -4925,7 +4940,7 @@ impl Model {
         let wanted = self.standard_dimension_type_name();
         format!(
             "{who} is of dimension type `{actual}`; the project adopts the dimension type of the technical standard `{}` (`{wanted}`): \
-             give it `{wanted}`, change the standard, or turn Adopt Dimension & Annotations off with \
+             give it `{wanted}`, change the standard, or turn Adopt Dimensions & Annotations off with \
              `standard {{\"adopt_dimension_types\": false}}`",
             self.standard().short_name()
         )
@@ -4934,12 +4949,50 @@ impl Model {
     /// Where the project's values differ from those of the standard it follows. Categories and types the standard doesn't name
     /// are not compared.
     pub fn standard_differs(&self) -> crate::standards::StandardDiffers {
+        // A family's parts take ids and GUIDs when the library syncs them; they are not a difference of its drawing.
+        fn same_family(a: &crate::family::Family, b: &crate::family::Family) -> bool {
+            fn strip(value: &mut serde_json::Value) {
+                match value {
+                    serde_json::Value::Object(map) => {
+                        map.remove("id");
+                        map.remove("guid");
+                        for value in map.values_mut() {
+                            strip(value);
+                        }
+                    }
+                    serde_json::Value::Array(items) => {
+                        for item in items {
+                            strip(item);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let mut a = serde_json::to_value(a).unwrap_or_default();
+            let mut b = serde_json::to_value(b).unwrap_or_default();
+            strip(&mut a);
+            strip(&mut b);
+            a == b
+        }
         let definition = self.standard_definition();
         let line_weights = self.line_weights().as_ref() != &definition.line_weights;
         let object_styles = definition.object_styles.iter().any(|(category, style)| self.object_style(category) != *style);
         let annotation_types = definition.level_heads.iter().any(|(name, t)| self.level_types.get(name) != Some(t))
             || definition.spot_elevations.iter().any(|(name, t)| self.spot_elevation_types.get(name) != Some(t));
-        crate::standards::StandardDiffers { line_weights, object_styles, annotation_types }
+        let section_types = definition.section_types.iter().any(|(name, t)| self.section_types.get(name) != Some(t));
+        let elevation_types = definition.elevation_types.iter().any(|(name, t)| self.elevation_types.get(name) != Some(t));
+        let text_types = definition.text_types.iter().any(|(name, t)| self.text_types.get(name) != Some(t));
+        let annotation_families =
+            definition.annotation_families.iter().any(|(name, f)| self.families.get(name).is_none_or(|mine| !same_family(mine, f)));
+        crate::standards::StandardDiffers {
+            line_weights,
+            object_styles,
+            annotation_types,
+            section_types,
+            elevation_types,
+            text_types,
+            annotation_families,
+        }
     }
 
     /// Its line weights changed: a standard of the project's keeps them too, so switching away and back restores them.
@@ -4987,6 +5040,33 @@ impl Model {
         match value {
             Some(value) => definition.spot_elevations.insert(name.to_string(), value.clone()),
             None => definition.spot_elevations.remove(name),
+        };
+    }
+
+    /// Its section type `name` changed, or went, as a standard of the project's keeps it.
+    pub fn standard_section_type_changed(&mut self, name: &str, value: Option<&crate::headings::SectionType>) {
+        let Some(definition) = self.custom_standard_mut() else { return };
+        match value {
+            Some(value) => definition.section_types.insert(name.to_string(), value.clone()),
+            None => definition.section_types.remove(name),
+        };
+    }
+
+    /// Its elevation type `name` changed, or went, as a standard of the project's keeps it.
+    pub fn standard_elevation_type_changed(&mut self, name: &str, value: Option<&crate::headings::ElevationType>) {
+        let Some(definition) = self.custom_standard_mut() else { return };
+        match value {
+            Some(value) => definition.elevation_types.insert(name.to_string(), value.clone()),
+            None => definition.elevation_types.remove(name),
+        };
+    }
+
+    /// Its text type `name` changed, or went, as a standard of the project's keeps it.
+    pub fn standard_text_type_changed(&mut self, name: &str, value: Option<&crate::text::TextType>) {
+        let Some(definition) = self.custom_standard_mut() else { return };
+        match value {
+            Some(value) => definition.text_types.insert(name.to_string(), value.clone()),
+            None => definition.text_types.remove(name),
         };
     }
 
@@ -5077,6 +5157,7 @@ impl Model {
     ) {
         self.standard = Some(reference);
         let definition = self.standard_definition().into_owned();
+        let locked = self.standard_locked();
         self.adopt_dimension_types = dimension_types;
         if units {
             let was = self.units;
@@ -5099,20 +5180,82 @@ impl Model {
                 self.object_styles.insert(category.clone(), *style);
             }
         }
+        // Under a built-in standard a family of the project's with a different definition is kept, and the heading that
+        // would draw it falls back to the built-in mark.
+        let blocked: std::collections::BTreeSet<String> = if locked {
+            definition
+                .annotation_families
+                .iter()
+                .filter(|(name, family)| self.families.get(*name).is_some_and(|mine| mine != *family))
+                .map(|(name, _)| name.clone())
+                .collect()
+        } else {
+            std::collections::BTreeSet::new()
+        };
+        let heading = |h: &mut crate::headings::Heading| {
+            if let Some(family) = &h.family
+                && blocked.contains(&family.family)
+            {
+                h.family = None;
+            }
+        };
         if annotation_types {
             for (name, t) in &definition.level_heads {
-                self.level_types.insert(name.clone(), t.clone());
+                let mut t = t.clone();
+                heading(&mut t.heading);
+                self.level_types.insert(name.clone(), t);
             }
             for (name, t) in &definition.spot_elevations {
-                self.spot_elevation_types.insert(name.clone(), t.clone());
+                let mut t = t.clone();
+                heading(&mut t.heading);
+                self.spot_elevation_types.insert(name.clone(), t);
+            }
+            for (name, t) in &definition.section_types {
+                let mut t = t.clone();
+                heading(&mut t.heading);
+                self.section_types.insert(name.clone(), t);
+            }
+            for (name, t) in &definition.elevation_types {
+                let mut t = t.clone();
+                heading(&mut t.heading);
+                self.elevation_types.insert(name.clone(), t);
+            }
+            for (name, t) in &definition.text_types {
+                self.text_types.insert(name.clone(), t.clone());
             }
         } else {
             // The project keeps its own, but a type the standard owns must exist for it to own.
             for (name, t) in &definition.level_heads {
-                self.level_types.entry(name.clone()).or_insert_with(|| t.clone());
+                let mut t = t.clone();
+                heading(&mut t.heading);
+                self.level_types.entry(name.clone()).or_insert(t);
             }
             for (name, t) in &definition.spot_elevations {
-                self.spot_elevation_types.entry(name.clone()).or_insert_with(|| t.clone());
+                let mut t = t.clone();
+                heading(&mut t.heading);
+                self.spot_elevation_types.entry(name.clone()).or_insert(t);
+            }
+            for (name, t) in &definition.section_types {
+                let mut t = t.clone();
+                heading(&mut t.heading);
+                self.section_types.entry(name.clone()).or_insert(t);
+            }
+            for (name, t) in &definition.elevation_types {
+                let mut t = t.clone();
+                heading(&mut t.heading);
+                self.elevation_types.entry(name.clone()).or_insert(t);
+            }
+            for (name, t) in &definition.text_types {
+                self.text_types.entry(name.clone()).or_insert_with(|| t.clone());
+            }
+        }
+        // The annotation families the standard owns: under a built-in standard a family of the project's own with the same
+        // name is never replaced; a standard of the project's owns its families and updates them.
+        for (name, family) in &definition.annotation_families {
+            if locked {
+                self.families.entry(name.clone()).or_insert_with(|| family.clone());
+            } else {
+                self.families.insert(name.clone(), family.clone());
             }
         }
         if dimension_types {
@@ -5122,11 +5265,19 @@ impl Model {
             self.dimension_types.insert(name.clone(), dimension_type);
             let adopted_level = definition.adopted_level_head().map(|(name, t)| (name.clone(), t.clone()));
             let adopted_spot = definition.adopted_spot_elevation().map(|(name, t)| (name.clone(), t.clone()));
+            let adopted_section = definition.adopted_section_type().map(|(name, t)| (name.clone(), t.clone()));
+            let adopted_elevation = definition.adopted_elevation_type().map(|(name, t)| (name.clone(), t.clone()));
             if let Some((name, t)) = &adopted_level {
                 self.level_types.insert(name.clone(), t.clone());
             }
             if let Some((name, t)) = &adopted_spot {
                 self.spot_elevation_types.insert(name.clone(), t.clone());
+            }
+            if let Some((name, t)) = &adopted_section {
+                self.section_types.insert(name.clone(), t.clone());
+            }
+            if let Some((name, t)) = &adopted_elevation {
+                self.elevation_types.insert(name.clone(), t.clone());
             }
             for element in self.elements.values_mut() {
                 match element {
@@ -5140,6 +5291,16 @@ impl Model {
                     Element::Spot(spot) if !spot.coordinate => {
                         if let Some((name, _)) = &adopted_spot {
                             spot.type_name = Some(name.clone());
+                        }
+                    }
+                    Element::Section(section) => {
+                        if let Some((name, _)) = &adopted_section {
+                            section.type_name = Some(name.clone());
+                        }
+                    }
+                    Element::Elevation(section) => {
+                        if let Some((name, _)) = &adopted_elevation {
+                            section.type_name = Some(name.clone());
                         }
                     }
                     _ => {}
@@ -10175,6 +10336,34 @@ impl Model {
                     ));
                 }
             }
+            for n in definition.section_types.keys() {
+                if !self.section_types.contains_key(n) {
+                    return Err(format!(
+                        "technical standard `{name}` owns section type `{n}`, which the project doesn't hold: apply the standard"
+                    ));
+                }
+            }
+            for n in definition.elevation_types.keys() {
+                if !self.elevation_types.contains_key(n) {
+                    return Err(format!(
+                        "technical standard `{name}` owns elevation type `{n}`, which the project doesn't hold: apply the standard"
+                    ));
+                }
+            }
+            for n in definition.text_types.keys() {
+                if !self.text_types.contains_key(n) {
+                    return Err(format!(
+                        "technical standard `{name}` owns text type `{n}`, which the project doesn't hold: apply the standard"
+                    ));
+                }
+            }
+            for n in definition.annotation_families.keys() {
+                if !self.families.contains_key(n) {
+                    return Err(format!(
+                        "technical standard `{name}` owns annotation family `{n}`, which the project doesn't hold: apply the standard"
+                    ));
+                }
+            }
         }
         self.codes.check()?;
         for (c, style) in &self.object_styles {
@@ -10303,12 +10492,36 @@ impl Model {
                     {
                         return Err(format!("section {id}: there's no section type `{t}`"));
                     }
+                    if self.adopt_dimension_types
+                        && let Some(wanted) = self.adopted_section_type_name()
+                    {
+                        let actual = v.type_name.as_deref().unwrap_or("none");
+                        let holds = match &v.type_name {
+                            Some(t) => t == &wanted,
+                            None => crate::headings::default_section_type(&self.section_types) == Some(&wanted),
+                        };
+                        if !holds {
+                            return Err(self.adopted_annotation_error(&format!("section {id}"), "section type", actual, &wanted));
+                        }
+                    }
                 }
                 Element::Elevation(v) => {
                     if let Some(t) = &v.type_name
                         && !self.elevation_types.contains_key(t)
                     {
                         return Err(format!("elevation {id}: there's no elevation type `{t}`"));
+                    }
+                    if self.adopt_dimension_types
+                        && let Some(wanted) = self.adopted_elevation_type_name()
+                    {
+                        let actual = v.type_name.as_deref().unwrap_or("none");
+                        let holds = match &v.type_name {
+                            Some(t) => t == &wanted,
+                            None => crate::headings::default_elevation_type(&self.elevation_types) == Some(&wanted),
+                        };
+                        if !holds {
+                            return Err(self.adopted_annotation_error(&format!("elevation {id}"), "elevation type", actual, &wanted));
+                        }
                     }
                 }
                 _ => {}

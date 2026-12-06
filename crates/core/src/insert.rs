@@ -570,6 +570,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
             Some(definition) => {
                 let mut definition = definition.clone();
                 definition.name = name.1.to_string();
+                definition.name_owned_types(name.1);
                 to.standards.insert(name.1.to_string(), definition);
                 true
             }

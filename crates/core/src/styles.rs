@@ -55,7 +55,12 @@ impl ObjectStyle {
 /// An error saying what to fix, unless `category` is one Object Styles has: a model category views draw, or `component`, which
 /// stands for every family category that has none of its own.
 pub fn known(category: &str) -> Result<(), String> {
-    if MODEL.contains(&category) || CURTAIN_PARTS.contains(&category) || category == COMPONENT || model_sub(category).is_some() {
+    if MODEL.contains(&category)
+        || CURTAIN_PARTS.contains(&category)
+        || crate::graphics::ANNOTATION.contains(&category)
+        || category == COMPONENT
+        || model_sub(category).is_some()
+    {
         Ok(())
     } else {
         Err(format!(
