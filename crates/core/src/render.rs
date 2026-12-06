@@ -539,7 +539,7 @@ impl Drawing {
     pub(crate) fn by_category(&mut self, style: impl Fn(Option<Id>, Option<&'static str>) -> ObjectStyle) {
         let subs = &self.subs;
         // An element's primitives come one after another: its style is asked once for them.
-        let mut last: Option<((Option<Id>, Option<&'static str>), ObjectStyle)> = None;
+        let mut last: Option<(StyleKey, ObjectStyle)> = None;
         for (i, ((pen, owner), part)) in self.pens.iter_mut().zip(&self.owners).zip(&self.parts).enumerate() {
             if *pen == Some(BY_CATEGORY) {
                 let key = (*owner, subs.get(i).copied().flatten());
@@ -1234,6 +1234,9 @@ fn curtain_plan(d: &mut Drawing, m: &Model, look: &Look, wall: &CurtainInPlan, r
         ink(d, &r, PartKind::Mullion, true, true);
     }
 }
+
+/// What an object style is asked by: a primitive's owner and its subcategory.
+type StyleKey = (Option<Id>, Option<&'static str>);
 
 /// The object style of `owner`'s category; with no owner, what a project's categories start with.
 fn style_of(m: &Model, owner: Option<Id>, sub: Option<&'static str>) -> ObjectStyle {
