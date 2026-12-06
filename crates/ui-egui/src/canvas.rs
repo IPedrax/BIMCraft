@@ -2978,13 +2978,16 @@ impl BimApp {
                 self.sketch_preview(&p, &view, rect.min, q, c, hovered);
             }
         }
-        // The roof edge picked, whose state Properties shows: drawn thick along its line.
-        if let Some((id, i)) = self.roof_edge
-            && self.selection.as_slice() == [id]
-            && let Some(Element::Roof(r)) = model.elements.get(id)
-            && let Some((a, b)) = r.edges().nth(i)
-        {
-            p.line_segment([pos(rect.min, view.px(a)), pos(rect.min, view.px(b))], Stroke::new(4.0, pal().accent));
+        // The roof edges picked, whose state Properties shows: drawn thick along their lines.
+        for (id, i) in &self.roof_edges {
+            if self.selection.as_slice() != [*id] {
+                continue;
+            }
+            if let Some(Element::Roof(r)) = model.elements.get(*id)
+                && let Some((a, b)) = r.edges().nth(*i)
+            {
+                p.line_segment([pos(rect.min, view.px(a)), pos(rect.min, view.px(b))], Stroke::new(4.0, pal().accent));
+            }
         }
         p.extend(crop);
         p.extend(callout);
@@ -3543,19 +3546,38 @@ impl BimApp {
             Tool::Modify => {
                 self.canvas.stair_part = None;
                 self.canvas.ramp_part = None;
-                // A roof alone in the selection: a click on one of its edges picks that edge, whose state Properties shows.
-                if !mods.shift
-                    && !mods.command
-                    && !mods.ctrl
-                    && let &[id] = self.selection.as_slice()
+                // A roof alone in the selection: a click on one of its edges picks that edge (Ctrl or Cmd adds or takes it
+                // off, Shift the edges between it and the last), whose state Properties shows.
+                if let &[id] = self.selection.as_slice()
                     && matches!(m.elements.get(id), Some(Element::Roof(r)) if r.extrusion.is_none())
                     && let Some((picked, i)) = m.roof_edge(level, v.mm(at), f64::from(PICK) / v.scale)
                     && picked == id
                 {
-                    self.roof_edge = Some((id, i));
+                    if mods.shift {
+                        match self.roof_edges.iter().rev().find(|(r, _)| *r == id).map(|(_, i)| *i) {
+                            Some(last) => {
+                                for e in last.min(i)..=last.max(i) {
+                                    if !self.roof_edges.contains(&(id, e)) {
+                                        self.roof_edges.push((id, e));
+                                    }
+                                }
+                            }
+                            None => self.roof_edges = vec![(id, i)],
+                        }
+                    } else if (mods.command || mods.ctrl) && self.roof_edges.contains(&(id, i)) {
+                        self.roof_edges.retain(|e| *e != (id, i));
+                    } else if mods.command || mods.ctrl {
+                        if !self.roof_edges.contains(&(id, i)) {
+                            self.roof_edges.push((id, i));
+                        }
+                    } else {
+                        self.roof_edges = vec![(id, i)];
+                    }
                     return;
                 }
-                self.roof_edge = None;
+                if !mods.shift && !mods.command && !mods.ctrl {
+                    self.roof_edges.clear();
+                }
                 self.pick_up(hovered.into_iter().collect(), mods);
             }
             Tool::Door | Tool::Window => {
@@ -4104,10 +4126,16 @@ impl BimApp {
                 if let Some((id, i)) = m.roof_edge(level, v.mm(at), f64::from(PICK) / v.scale)
                     && let Some(Element::Roof(r)) = m.elements.get(id)
                 {
-                    let no_slope = matches!(self.tool, Tool::DefinesSlope);
-                    match self.roof_edge_state(m, r, i, no_slope) {
+                    let up = m.roof_uprights(r).ok();
+                    let gable_now = up.as_ref().is_some_and(|u| u.get(i) == Some(&true));
+                    let (defines, gable) = if matches!(self.tool, Tool::DefinesSlope) {
+                        (Some(r.no_slope.contains(&i)), None)
+                    } else {
+                        (None, Some(gable_now))
+                    };
+                    match self.roof_edges_state(m, r, &[i], defines, gable) {
                         Some((gables, no_slope, slopes)) => {
-                            self.roof_edge = Some((id, i));
+                            self.roof_edges = vec![(id, i)];
                             let mut p = json!({"id": id, "gables": gables, "gable": false, "no_slope": no_slope});
                             if !slopes.is_empty() {
                                 p["slopes"] = json!(slopes);
@@ -5945,11 +5973,19 @@ impl BimApp {
         }
     }
 
-    /// Roof `r` with edge `i` turned a gable or without a slope (`no_slope`), or back to raising its slope: its `gables`
-    /// and `no_slope` lists and, for an edge left level, its `slopes` with that edge's own taken to 0. None for an edge that
-    /// isn't one of its footprint's.
-    pub(crate) fn roof_edge_state(&self, m: &Model, r: &Roof, i: usize, no_slope: bool) -> Option<(Vec<usize>, Vec<usize>, Vec<f64>)> {
-        if i >= r.edges().count() {
+    /// Roof `r` with each edge in `edges` set to raise a slope (`defines` true), raise none (false), or left as it is
+    /// (`None`), and likewise a gable: its `gables` and `no_slope` lists and its `slopes` with a level edge's own taken to 0.
+    /// None for an edge that isn't one of its footprint's.
+    pub(crate) fn roof_edges_state(
+        &self,
+        m: &Model,
+        r: &Roof,
+        edges: &[usize],
+        defines: Option<bool>,
+        gable: Option<bool>,
+    ) -> Option<(Vec<usize>, Vec<usize>, Vec<f64>)> {
+        let n = r.edges().count();
+        if edges.iter().any(|i| *i >= n) {
             return None;
         }
         let up = m.roof_uprights(r).ok()?;
@@ -5958,28 +5994,37 @@ impl BimApp {
             if r.gable { up.iter().enumerate().filter(|(_, u)| **u).map(|(i, _)| i).collect() } else { r.gables.clone() };
         let mut no = r.no_slope.clone();
         let mut slopes = r.slopes.clone();
-        if no_slope {
-            if no.contains(&i) {
-                no.retain(|x| *x != i);
-            } else {
-                no.push(i);
-                no.sort_unstable();
-                gables.retain(|x| *x != i);
-                if let Some(s) = slopes.get_mut(i) {
-                    *s = 0.0;
-                }
-                if slopes.iter().all(|s| *s <= 0.0) {
-                    slopes.clear();
+        for &i in edges {
+            if let Some(on) = gable {
+                if on {
+                    if !gables.contains(&i) {
+                        gables.push(i);
+                        gables.sort_unstable();
+                    }
+                    no.retain(|x| *x != i);
+                } else {
+                    gables.retain(|x| *x != i);
                 }
             }
-        } else if up.get(i) == Some(&true) {
-            gables.retain(|x| *x != i);
-        } else if gables.contains(&i) {
-            gables.retain(|x| *x != i);
-        } else {
-            gables.push(i);
-            gables.sort_unstable();
-            no.retain(|x| *x != i);
+            if let Some(on) = defines {
+                if on {
+                    // An edge that raises a slope is no gable: it is one or the other.
+                    no.retain(|x| *x != i);
+                    gables.retain(|x| *x != i);
+                } else {
+                    if !no.contains(&i) {
+                        no.push(i);
+                        no.sort_unstable();
+                    }
+                    gables.retain(|x| *x != i);
+                    if let Some(s) = slopes.get_mut(i) {
+                        *s = 0.0;
+                    }
+                }
+            }
+        }
+        if slopes.iter().all(|s| *s <= 0.0) {
+            slopes.clear();
         }
         Some((gables, no, slopes))
     }

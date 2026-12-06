@@ -690,9 +690,10 @@ pub struct BimApp {
     pub tool: Tool,
     /// The selected elements, in the order they were picked.
     pub selection: Vec<Id>,
-    /// The edge of the roof selected, while its state is shown in Properties: the roof, and the edge's number as its
-    /// footprint numbers its edges. Picked by a click near it with Modify while that roof is alone in the selection.
-    pub roof_edge: Option<(Id, usize)>,
+    /// The edges of the roof selected, while their state is shown in Properties: the roof, and each edge's number as its
+    /// footprint numbers its edges. A click near one with Modify picks it, Ctrl or Cmd adds or takes it off, Shift the
+    /// edges between it and the last.
+    pub roof_edges: Vec<(Id, usize)>,
     pub status: Status,
     /// The interface's language: English unless told otherwise (the app asks the environment).
     pub lang: Lang,
@@ -1883,7 +1884,7 @@ impl BimApp {
             sheet: first,
             tool: Tool::Modify,
             selection: Vec::new(),
-            roof_edge: None,
+            roof_edges: Vec::new(),
             status: Status::default(),
             views: vec![first],
             front: first,
