@@ -2790,43 +2790,51 @@ fn section_scene_kept(
     Some(SceneKept { scene, cam, clip, look, again })
 }
 
-/// A section or an elevation as a card draws it: its scene turned to look along the model's x axis ([`view3d::card_view`]),
-/// as the card's mesh; the camera and the box the card draws it through; and the scene, which picks and selects in it.
+/// A section or an elevation as a card draws it, at every framing: its scene through the section's fitted view, turned about
+/// that view's target to look along the model's x axis ([`view3d::card_view`]), as the card's mesh; the scene, and each
+/// element's faces, which a picture read back from the card picks and selects by. Made once for a state of the model; a pan
+/// or a zoom draws it again through [`SectionCard::through`].
 pub struct SectionCard {
     pub mesh: std::sync::Arc<view3d::gpu::Mesh>,
     pub scene: std::sync::Arc<Scene>,
-    pub cam: Camera,
-    pub cut: (view3d::P3, view3d::P3),
+    pub faces: std::sync::Arc<view3d::CardFaces>,
     pub look: Look,
+    pivot: view3d::P3,
 }
 
-/// [`section_picture_kept_cancellable`] for a card: what it draws the picture from, made from `kept` as the picture is, and what
-/// it is made of, to keep. The card draws the same pixels as the processor's picture, but where the two round a pixel at an
-/// edge otherwise.
-pub fn section_card_kept_cancellable(
-    m: &Model,
-    work: &SectionWork,
-    (id, view): (Id, View),
-    kept: Option<SectionKept>,
-    cancelled: &(dyn Fn() -> bool + Sync),
-) -> Option<(SectionCard, SectionKept)> {
+impl SectionCard {
+    /// The camera and the box the card draws section `id` through at `view`: the same picture as the processor's there.
+    pub fn through(&self, m: &Model, id: Id, view: View) -> Option<(Camera, (view3d::P3, view3d::P3))> {
+        let (cam, clip) = section_camera(m, id, view)?;
+        Some(view3d::card_view(&cam, &clip, self.pivot))
+    }
+}
+
+/// The side, px, of the view a section's card is made through: its fitted view, which shows all it does.
+const CARD_FIT: u32 = 1024;
+
+/// What a card draws section `id`'s pictures from, at every framing ([`SectionCard`]); none when cancelled.
+pub fn section_card_cancellable(m: &Model, work: &SectionWork, id: Id, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<SectionCard> {
     if cancelled() {
         return None;
     }
     if !work.is_of(m) {
         let fresh = SectionWork::new_cancellable(m, cancelled)?;
-        return section_card_kept_cancellable(m, &fresh, (id, view), None, cancelled);
+        return section_card_cancellable(m, &fresh, id, cancelled);
     }
-    let SceneKept { scene, cam, clip, look, again } = section_scene_kept(m, work, (id, view), kept, cancelled)?;
-    let tris = scene.tris_list();
-    let (turned_cam, cut) = view3d::card_view(&cam, &clip);
-    let scene = scene.turned(cam.target, -cam.azimuth);
+    let fit = section_fit_cancellable(m, work, id, CARD_FIT, CARD_FIT, cancelled)?;
+    let SceneKept { scene, cam, look, .. } = section_scene_kept(m, work, (id, fit), None, cancelled)?;
+    let pivot = cam.target;
+    let scene = scene.turned(pivot, -cam.azimuth);
+    if cancelled() {
+        return None;
+    }
     let look = look.in_hidden_line();
     let mut mesh = view3d::gpu::Mesh::new_cancellable(&scene, &look, cancelled).ok()??;
     // A section's picture draws its edges and nothing else of what a 3D view's display adds.
     mesh.display = view3d::DisplayOptions::default();
-    let card = SectionCard { mesh: std::sync::Arc::new(mesh), scene: std::sync::Arc::new(scene), cam: turned_cam, cut, look };
-    Some((card, SectionKept { tris, id, view, generation: work.generation, again }))
+    let faces = view3d::CardFaces::of(&scene);
+    Some(SectionCard { mesh: std::sync::Arc::new(mesh), scene: std::sync::Arc::new(scene), faces: std::sync::Arc::new(faces), look, pivot })
 }
 
 /// Render on a worker, checking cancellation between geometry/raster chunks.
