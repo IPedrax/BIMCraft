@@ -24365,14 +24365,20 @@ fn standard_lock(m: &Model, what: &str) -> String {
 /// Why a built-in standard refuses a change to the annotation types it owns.
 fn standard_types_lock(m: &Model) -> String {
     format!(
-        "the built-in standard `{}` owns its level heads, spot elevations, section and elevation types and text types: change \
-         them in your own copy of the standard",
+        "the built-in standard `{}` is read-only: it owns its level heads, spot elevations, section and elevation types and text \
+         types; change them in your own copy of the standard",
         m.standard().short_name()
     )
 }
 
-/// A type of the project's that would be replaced by one of `definition`'s of the same name, if any.
-fn standard_conflicts(m: &Model, definition: &crate::standards::StandardDefinition) -> Option<String> {
+/// A type of the project's that would be replaced by one of `definition`'s of the same name, if any: only the kinds the
+/// command writes (`annotation` for every type, `dimension` for the adopted level/spot/section/elevation types).
+fn standard_conflicts(m: &Model, definition: &crate::standards::StandardDefinition, annotation: bool, dimension: bool) -> Option<String> {
+    let levels = annotation || dimension;
+    let text = annotation;
+    if !levels && !text {
+        return None;
+    }
     if let Some(name) = definition.level_heads.keys().find(|n| m.level_types.get(*n).is_some_and(|t| *t != definition.level_heads[*n])) {
         return Some(name.clone());
     }
@@ -24400,7 +24406,7 @@ fn standard_conflicts(m: &Model, definition: &crate::standards::StandardDefiniti
 /// Why adopting the standard's annotation types refuses a change to a type.
 fn adopted_type_lock(m: &Model, what: &str, wanted: &str) -> String {
     format!(
-        "the project adopts the {what} of the technical standard `{}` (`{wanted}`): a {what} can't be changed while Adopt Dimension & \
+        "the project adopts the {what} of the technical standard `{}` (`{wanted}`): a {what} can't be changed while Adopt Dimensions & \
          Annotations is on. Change the standard (`custom_standard` for one of the project's), or turn it off: \
          `standard {{\"adopt_dimension_types\": false}}`",
         m.standard().short_name()
@@ -24458,8 +24464,10 @@ fn standard(s: &mut Session, p: &Value) -> R {
         let dimensions = flag("adopt_dimension_types", s.model.adopt_dimension_types)?;
         // A type of the project's with the same name is never silently written over: the person changes or renames it first,
         // or says `overwrite: true`.
-        if !flag("overwrite", false)?
-            && let Some(conflict) = standard_conflicts(&s.model, &definition)
+        // Only a built-in standard's own types are protected: a project's own standard is the project's to re-apply.
+        if matches!(reference, StandardRef::Builtin(_))
+            && !flag("overwrite", false)?
+            && let Some(conflict) = standard_conflicts(&s.model, &definition, annotation, dimensions)
         {
             return Err(bad(
                 c,

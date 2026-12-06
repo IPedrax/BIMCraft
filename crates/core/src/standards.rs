@@ -815,7 +815,7 @@ impl StandardDefinition {
         }
         self.line_weights.check().map_err(|e| format!("{who}: {e}"))?;
         for (category, style) in &self.object_styles {
-            crate::styles::known(category).map_err(|e| format!("{who}: {e}"))?;
+            crate::styles::known_standard(category).map_err(|e| format!("{who}: {e}"))?;
             style.check(category).map_err(|e| format!("{who}: {e}"))?;
         }
         for (what, n, most) in [

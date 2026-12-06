@@ -55,12 +55,7 @@ impl ObjectStyle {
 /// An error saying what to fix, unless `category` is one Object Styles has: a model category views draw, or `component`, which
 /// stands for every family category that has none of its own.
 pub fn known(category: &str) -> Result<(), String> {
-    if MODEL.contains(&category)
-        || CURTAIN_PARTS.contains(&category)
-        || crate::graphics::ANNOTATION.contains(&category)
-        || category == COMPONENT
-        || model_sub(category).is_some()
-    {
+    if MODEL.contains(&category) || CURTAIN_PARTS.contains(&category) || category == COMPONENT || model_sub(category).is_some() {
         Ok(())
     } else {
         Err(format!(
@@ -70,6 +65,12 @@ pub fn known(category: &str) -> Result<(), String> {
             model_subs().collect::<Vec<_>>().join(", ")
         ))
     }
+}
+
+/// Whether `category` is one a technical standard may own: a model category Object Styles has, or an annotation category a
+/// standard's title block and heads draw. The Object Styles command still takes model categories only.
+pub fn known_standard(category: &str) -> Result<(), String> {
+    if crate::graphics::ANNOTATION.contains(&category) { Ok(()) } else { known(category) }
 }
 
 /// What `category` draws in when `styles` hold nothing of its own: for a family category, what `component` says of them all

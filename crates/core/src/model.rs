@@ -10367,7 +10367,7 @@ impl Model {
         }
         self.codes.check()?;
         for (c, style) in &self.object_styles {
-            crate::styles::known(c)?;
+            crate::styles::known_standard(c)?;
             style.check(c)?;
         }
         for (n, p) in &self.line_patterns {
