@@ -87,6 +87,11 @@ impl Layers {
         self.end
     }
 
+    /// Whether the model layer was finished before the regions.
+    pub(super) fn on(&self) -> bool {
+        self.on
+    }
+
     pub(super) fn new(end: usize, section: Option<Id>) -> Self {
         Self { on: true, end, section, ..Self::default() }
     }

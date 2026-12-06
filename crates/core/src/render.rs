@@ -36,12 +36,15 @@ pub use crate::view3d::{FragmentStats, SectionCache};
 use crate::walls::{self, Axis};
 use crate::{font, massing, sheet, stairs};
 
+mod again;
 mod crop;
 mod dimensions;
 mod pick;
 use dimensions::dimension;
 mod regions;
 mod spots;
+
+pub use again::PlanKept;
 pub use spots::leader_end;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -150,6 +153,67 @@ impl Prim {
                 Prim::Text { frame: *frame, layout: layout.clone(), fallback: fallback.iter().map(f).collect() }
             }
             _ => f(self),
+        }
+    }
+
+    /// Whether it is `o` to the bit: what it paints, where, in what. Lettering by its paint.
+    pub fn same_as(&self, o: &Prim) -> bool {
+        let pts = |x: &[(f32, f32)], y: &[(f32, f32)]| {
+            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| p.0.to_bits() == q.0.to_bits() && p.1.to_bits() == q.1.to_bits())
+        };
+        let bits = |x: &Option<Vec<f32>>, y: &Option<Vec<f32>>| match (x, y) {
+            (Some(x), Some(y)) => x.len() == y.len() && x.iter().zip(y).all(|(a, b)| a.to_bits() == b.to_bits()),
+            (None, None) => true,
+            _ => false,
+        };
+        match (self, o) {
+            (Prim::Text { frame: f, layout: l, fallback: x }, Prim::Text { frame: g, layout: m, fallback: y }) => {
+                f == g && (std::sync::Arc::ptr_eq(l, m) || l == m) && x.len() == y.len() && x.iter().zip(y).all(|(p, q)| p.same_as(q))
+            }
+            (Prim::Fill { rings: r, color: c }, Prim::Fill { rings: s, color: e }) => {
+                c == e && r.len() == s.len() && r.iter().zip(s).all(|(x, y)| pts(x, y))
+            }
+            (
+                Prim::Line { pts: p, width: w, color: c, dash: x, closed: k },
+                Prim::Line { pts: q, width: v, color: e, dash: y, closed: l },
+            ) => pts(p, q) && w.to_bits() == v.to_bits() && c == e && k == l && bits(x, y),
+            (Prim::Image { at: p, width: w, height: h, rgba: r, ink: i }, Prim::Image { at: q, width: v, height: g, rgba: s, ink: j }) => {
+                pts(&[*p], &[*q]) && w == v && h == g && i == j && r == s
+            }
+            _ => false,
+        }
+    }
+
+    /// What it paints, hashed into `h`: the same for primitives [`Prim::same_as`] each other, by their paint (lettering's
+    /// fallback, a picture's size and place).
+    pub fn hash_paint(&self, h: &mut impl std::hash::Hasher) {
+        for p in self.paint() {
+            match p {
+                Prim::Fill { rings, color } => {
+                    h.write_u8(1);
+                    h.write_u32(u32::from(color.0) << 16 | u32::from(color.1) << 8 | u32::from(color.2));
+                    for r in rings {
+                        h.write_usize(r.len());
+                        r.iter().for_each(|q| h.write_u64(u64::from(q.0.to_bits()) << 32 | u64::from(q.1.to_bits())));
+                    }
+                }
+                Prim::Line { pts, width, color, dash, closed } => {
+                    h.write_u8(2);
+                    h.write_u32(width.to_bits());
+                    h.write_u32(u32::from(color.0) << 16 | u32::from(color.1) << 8 | u32::from(color.2));
+                    h.write_u8(u8::from(*closed));
+                    dash.iter().flatten().for_each(|v| h.write_u32(v.to_bits()));
+                    h.write_usize(pts.len());
+                    pts.iter().for_each(|q| h.write_u64(u64::from(q.0.to_bits()) << 32 | u64::from(q.1.to_bits())));
+                }
+                Prim::Image { at, width, height, .. } => {
+                    h.write_u8(3);
+                    h.write_u64(u64::from(at.0.to_bits()) << 32 | u64::from(at.1.to_bits()));
+                    h.write_u32(*width);
+                    h.write_u32(*height);
+                }
+                Prim::Text { .. } => h.write_u8(4),
+            }
         }
     }
 
@@ -329,6 +393,13 @@ pub struct Drawing {
     pictured: usize,
     /// Where its primitives are, for picking: made when it is first picked from, once it is finished.
     grid: std::sync::OnceLock<pick::Grid>,
+    /// The pass of a plan's draw each primitive was drawn in, and the element that pass was drawing then, for a plan drawn again
+    /// after an edit to put what it draws again in their places (`again.rs`). As long as `prims` once [`Drawing::mark`]ed; a pass
+    /// over no one element has none.
+    pub(crate) stages: Vec<u16>,
+    pub(crate) drawers: Vec<Option<Id>>,
+    stage: u16,
+    drawer: Option<Id>,
 }
 
 impl Drawing {
@@ -371,6 +442,52 @@ impl Drawing {
             on_top: Vec::new(),
             pictured: 0,
             grid: std::sync::OnceLock::new(),
+            stages: Vec::new(),
+            drawers: Vec::new(),
+            stage: 0,
+            drawer: None,
+        }
+    }
+
+    /// A copy of a plan's draw before it is finished, to finish: its primitives and what each is of, its pens, and the model layer
+    /// its regions are over.
+    pub(crate) fn copy(&self) -> Drawing {
+        let mut d = Drawing::new(self.view);
+        d.prims = self.prims.clone();
+        d.owners = self.owners.clone();
+        d.parts = self.parts.clone();
+        d.pens = self.pens.clone();
+        d.subs = self.subs.clone();
+        d.notes = self.notes.clone();
+        (d.weights, d.part, d.k, d.paper, d.detail) = (self.weights, self.part, self.k, self.paper, self.detail);
+        d.pattern_styles = self.pattern_styles.clone();
+        d.on_top = self.on_top.clone();
+        d.pictured = self.pictured;
+        if self.regions.on() {
+            d.regions = regions::Layers::new(self.regions.end(), None);
+        }
+        d
+    }
+
+    /// The primitives pushed since the last mark given the pass and element being drawn now.
+    pub(crate) fn mark(&mut self) {
+        let n = self.prims.len();
+        self.stages.resize(n, self.stage);
+        self.drawers.resize(n, self.drawer);
+    }
+
+    /// What is pushed next is of plan pass `stage`, of no one element until [`Drawing::drawing`] says.
+    pub(crate) fn stage(&mut self, stage: u16) {
+        self.mark();
+        self.stage = stage;
+        self.drawer = None;
+    }
+
+    /// What is pushed next is drawn for element `id`, whatever owns it.
+    pub(crate) fn drawing(&mut self, id: Option<Id>) {
+        if self.drawer != id {
+            self.mark();
+            self.drawer = id;
         }
     }
     /// Finish the model layer before view-specific regions and annotation are drawn.
@@ -475,23 +592,27 @@ impl Drawing {
             return;
         }
         let subs = self.take_subs();
+        self.mark();
         let prims = std::mem::take(&mut self.prims);
-        type Kept = (Prim, Option<Id>, Part, Option<Pen>, Option<&'static str>);
+        type Kept = (Prim, Option<Id>, Part, Option<Pen>, Option<&'static str>, u16, Option<Id>);
         let mut all: Vec<Kept> = prims
             .into_iter()
             .zip(std::mem::take(&mut self.owners))
             .zip(std::mem::take(&mut self.parts))
             .zip(std::mem::take(&mut self.pens))
             .zip(subs)
-            .map(|((((p, o), part), pen), sub)| (p, o, part, pen, sub))
+            .zip(std::mem::take(&mut self.stages).into_iter().zip(std::mem::take(&mut self.drawers)))
+            .map(|(((((p, o), part), pen), sub), (stage, drawer))| (p, o, part, pen, sub, stage, drawer))
             .collect();
         all.sort_by_key(|(_, o, ..)| !under(o));
-        for (p, o, part, pen, sub) in all {
+        for (p, o, part, pen, sub, stage, drawer) in all {
             self.prims.push(p);
             self.owners.push(o);
             self.parts.push(part);
             self.pens.push(pen);
             self.subs.push(sub);
+            self.stages.push(stage);
+            self.drawers.push(drawer);
         }
     }
     /// Every line and fill of the elements in `ids` lightened toward the paper as `fade` says: a plan's underlay.
@@ -514,7 +635,7 @@ impl Drawing {
 
     /// The solid fills of a surface pushed since `from` (a floor's pattern or its background, filled), first, in the order they
     /// were drawn in: under all else pushed since, so a room's colour lies over them and under their lines.
-    fn solid_fills_under(&mut self, from: usize) {
+    fn solid_fills_under(&mut self, from: usize, stage: u16) {
         fn put<T>(v: &mut Vec<T>, from: usize, order: &[usize]) {
             let mut tail: Vec<Option<T>> = v.drain(from.min(v.len())..).map(Some).collect();
             v.extend(order.iter().filter_map(|&i| tail.get_mut(i.checked_sub(from)?).and_then(Option::take)));
@@ -529,10 +650,24 @@ impl Drawing {
             return;
         }
         order.sort_by_key(|i| !solid(i));
+        let solids: Vec<usize> = order.iter().copied().filter(solid).collect();
+        // Those put first are of a pass of their own, before the rest: so a plan drawn again puts them there.
+        self.mark();
+        for i in solids {
+            if let Some(s) = self.stages.get_mut(i) {
+                *s = stage;
+            }
+        }
         put(&mut self.prims, from, &order);
         put(&mut self.owners, from, &order);
         put(&mut self.parts, from, &order);
         put(&mut self.pens, from, &order);
+        put(&mut self.stages, from, &order);
+        put(&mut self.drawers, from, &order);
+        // Their subcategories with them, or a floor's framing lines would take another primitive's.
+        let mut subs = self.take_subs();
+        put(&mut subs, from, &order);
+        self.subs = subs;
     }
     /// Each line marked [`BY_CATEGORY`] in the pen its owner's object style gives, cut or in projection as its part is: before
     /// a view's overrides set theirs.
@@ -1265,9 +1400,6 @@ fn annotates(m: &Model, owner: Option<Id>) -> bool {
     )
 }
 
-/// What of each cut outline is the edge of what the view cuts, as runs of points: its edges, but for the stretches
-/// another outline lies against on their outer side, where two walls meet at a join or one runs into another; where two
-/// runs meet, each carried on `reach` mm round the corner ([`turn_corners`]).
 /// Boxes `(lo, hi)` by cells of a grid, to find those within `past` of one another without asking each of every other.
 struct BoxGrid<'a> {
     boxes: &'a [(P2, P2)],
@@ -1347,7 +1479,11 @@ impl<'a> BoxGrid<'a> {
     }
 }
 
-fn cut_edges(outlines: &[(Id, Vec<P2>)], reach: f64) -> Vec<(Id, Vec<Vec<P2>>)> {
+/// What of each cut outline is the edge of what the view cuts, as runs of points: its edges, but for the stretches
+/// another outline lies against on their outer side, where two walls meet at a join or one runs into another; where two
+/// runs meet, each carried on `reach` mm round the corner ([`turn_corners`]). Of the outlines `of` takes and those next to them:
+/// a run carried on round a corner reads the runs of what meets it there, and so what lies next to that.
+fn cut_edges(outlines: &[(Id, Vec<P2>)], reach: f64, of: &dyn Fn(Id) -> bool) -> Vec<(Id, Vec<Vec<P2>>)> {
     // How far past an edge, outward, a point is looked for in another outline: mm.
     const PAST: f64 = 1.0;
     let boxes: Vec<(P2, P2)> = outlines
@@ -1363,8 +1499,32 @@ fn cut_edges(outlines: &[(Id, Vec<P2>)], reach: f64) -> Vec<(Id, Vec<Vec<P2>>)> 
         i != j && a.0 <= d.0 + PAST && c.0 <= b.0 + PAST && a.1 <= d.1 + PAST && c.1 <= b.1 + PAST
     };
     let grid = BoxGrid::new(&boxes, PAST);
+    // Those asked for, those next to them, whose runs are given too, and those next to those, whose runs' ends theirs may carry
+    // on along: all, where all are asked for.
+    let asked: Vec<bool> = outlines.iter().map(|(id, _)| of(*id)).collect();
+    let (given, made) = if asked.iter().all(|a| *a) {
+        (asked.clone(), asked)
+    } else {
+        let grow = |set: &[bool]| {
+            let mut out = set.to_vec();
+            for (i, _) in set.iter().enumerate().filter(|(_, s)| **s) {
+                for j in grid.near(i).into_iter().filter(|&j| near(i, j)) {
+                    out[j] = true;
+                }
+            }
+            out
+        };
+        let given = grow(&asked);
+        let made = grow(&given);
+        (given, made)
+    };
     let mut out = Vec::with_capacity(outlines.len());
+    let mut kept = Vec::with_capacity(outlines.len());
     for (i, (id, o)) in outlines.iter().enumerate() {
+        if !made[i] {
+            continue;
+        }
+        kept.push(given[i]);
         let found = grid.near(i);
         // Its twin, which tests hold it to: every outline asked.
         #[cfg(test)]
@@ -1421,7 +1581,7 @@ fn cut_edges(outlines: &[(Id, Vec<P2>)], reach: f64) -> Vec<(Id, Vec<Vec<P2>>)> 
         out.push((*id, runs));
     }
     turn_corners(&mut out, reach);
-    out
+    out.into_iter().zip(kept).filter_map(|(run, kept)| kept.then_some(run)).collect()
 }
 
 /// A run of [`cut_edges`] in its category's pen: one that comes back to where it starts (an outline nothing lies against)
@@ -2617,6 +2777,10 @@ impl SectionOverlay {
             on_top: b.on_top.clone(),
             pictured: b.pictured,
             grid: std::sync::OnceLock::new(),
+            stages: Vec::new(),
+            drawers: Vec::new(),
+            stage: 0,
+            drawer: None,
         };
         if let Some(image) = picture {
             d.picture(m, self.id, image);
@@ -2767,7 +2931,7 @@ fn section_base_cancellable(
         }
     }
     let pieces: Vec<(Id, Vec<P2>)> = cuts.iter().flat_map(|(owner, rings)| rings.iter().map(|r| (*owner, r.clone()))).collect();
-    for (owner, runs) in cut_edges(&pieces, 1.0 / d.view.scale) {
+    for (owner, runs) in cut_edges(&pieces, 1.0 / d.view.scale, &|_| true) {
         if cancelled() {
             return None;
         }
@@ -3451,6 +3615,29 @@ pub fn draw_near(m: &Model, level: impl Key, view: View) -> Drawing {
     draw_plan_near(m, level, view, false, annotation(m, level, view), scale_of(m, level), false, near_box(&view))
 }
 
+/// [`draw_near`], or [`draw_ceiling_near`] where `ceiling`, drawn again from `kept`, the draw of the same view before, where it can:
+/// what an edit changed drawn again, and what is near it or points at it, the rest kept. The same drawing either makes, primitive
+/// for primitive; and what to draw the next from. A tower's storey edited where all of it shows drew its seventy thousand
+/// primitives again at each edit.
+pub fn draw_near_kept(
+    m: &std::sync::Arc<Model>,
+    level: impl Key,
+    view: View,
+    ceiling: bool,
+    kept: Option<PlanKept>,
+) -> (Drawing, PlanKept) {
+    let how = again::How {
+        key: m.guid(level),
+        view,
+        up: ceiling,
+        k: annotation(m, level, view),
+        n: scale_of(m, level),
+        titled: false,
+        near: near_box(&view),
+    };
+    again::draw_kept(m, how, kept)
+}
+
 /// [`draw_ceiling`] of what may show near `view`, as [`draw_near`].
 pub fn draw_ceiling_near(m: &Model, level: impl Key, view: View) -> Drawing {
     draw_plan_near(m, level, view, true, annotation(m, level, view), scale_of(m, level), false, near_box(&view))
@@ -3983,6 +4170,92 @@ fn draw_plan_among(
     among: bool,
     near: Option<[f64; 4]>,
 ) -> Drawing {
+    let raw = plan_raw(m, key, view, up, k, n, among, near, None);
+    plan_finish(m, key, up, titled, raw.d, &raw.underlay)
+}
+
+/// The passes of a plan's draw, in the order they draw: a primitive's pass is where a plan drawn again puts it ([`Drawing::stage`]).
+pub(crate) mod stage {
+    /// Its scans, pictures and CAD drawings, under all the rest: none of them an element a pass draws for.
+    pub(crate) const BEHIND: u16 = 1;
+    /// A floor's solid fills, under the rooms' colours ([`super::Drawing::solid_fills_under`]).
+    pub(crate) const FLOOR_SOLID: u16 = 2;
+    pub(crate) const ROOM_FILL: u16 = 3;
+    pub(crate) const FLOOR: u16 = 4;
+    pub(crate) const COMPONENT: u16 = 5;
+    pub(crate) const SEEN: u16 = 6;
+    pub(crate) const SLANT: u16 = 7;
+    pub(crate) const RUN_LINE: u16 = 8;
+    pub(crate) const OVERHEAD: u16 = 9;
+    pub(crate) const CURTAIN_SEEN: u16 = 10;
+    /// The walls' and columns' poché as one: of them all.
+    pub(crate) const UNION: u16 = 11;
+    pub(crate) const CUT_FILL: u16 = 12;
+    pub(crate) const CUT_EDGE: u16 = 13;
+    pub(crate) const HOLE: u16 = 14;
+    pub(crate) const CURTAIN_CUT: u16 = 15;
+    pub(crate) const LAYER: u16 = 16;
+    pub(crate) const OPENING: u16 = 17;
+    pub(crate) const PROJECTION: u16 = 18;
+    pub(crate) const PROPERTY: u16 = 19;
+    /// Pictures in front of the model.
+    pub(crate) const FRONT: u16 = 20;
+    /// The first pass over the model's layer ([`super::Drawing::model_under_regions`]).
+    pub(crate) const REGION: u16 = 21;
+    /// Site's origins: of no element a pass draws for.
+    pub(crate) const ORIGIN: u16 = 22;
+    pub(crate) const ANNOTATION: u16 = 23;
+}
+
+/// What a plan's draw makes before it is finished ([`plan_finish`]): its primitives, each of its pass and the element that pass
+/// drew, and what drawing it again after an edit needs of it (`again.rs`).
+pub(crate) struct Raw {
+    pub(crate) d: Drawing,
+    /// What it draws in its underlay, to be lightened.
+    pub(crate) underlay: std::collections::BTreeSet<Id>,
+    /// The elements its passes looked at, in order.
+    pub(crate) elements: Vec<Id>,
+    /// Its walls' and columns' cut outlines, in the order of `elements`.
+    pub(crate) outlines: Vec<(Id, Vec<P2>)>,
+    /// Their inked edges ([`cut_edges`]): of all, or of those drawn again and those next to them.
+    pub(crate) edges: Vec<(Id, Vec<Vec<P2>>)>,
+    /// Each room it drew, and the box of its region (none, unbounded or redundant).
+    pub(crate) rooms: std::collections::BTreeMap<Id, Option<[f64; 4]>>,
+    /// The rooms it filled with their colour.
+    pub(crate) coloured: std::collections::BTreeSet<Id>,
+    /// Whether it drew what only a whole draw draws as it should: a property line (clear of every room's label), or a note of
+    /// lettering it couldn't draw; or a region drawn again whose model layer it couldn't put together.
+    pub(crate) whole: bool,
+}
+
+/// What a plan drawn again draws again: its elements, those of them it draws again, and what it keeps of the draw before.
+pub(crate) struct Redraw<'a, 'b> {
+    pub(crate) elements: Vec<(Id, &'a Element)>,
+    pub(crate) only: std::collections::HashSet<Id>,
+    /// The cut outlines of the draw before but for those of `only`.
+    pub(crate) outlines: Vec<(Id, Vec<P2>)>,
+    /// Whether rooms it doesn't draw again have their colour.
+    pub(crate) coloured: bool,
+    /// Whether its scans, pictures and CAD drawings are drawn again.
+    pub(crate) under: bool,
+    /// The draw before, whose model layer is put together with what is drawn again before a filled region drawn again keeps its ink.
+    pub(crate) base: Option<&'b mut again::Old>,
+}
+
+/// [`draw_plan_among`] before it is finished; with `redraw`, of only the elements it says, and the passes of no one element whose
+/// elements may have changed.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn plan_raw(
+    m: &Model,
+    key: Guid,
+    view: View,
+    up: bool,
+    k: f32,
+    n: f64,
+    among: bool,
+    near: Option<[f64; 4]>,
+    redraw: Option<Redraw<'_, '_>>,
+) -> Raw {
     // The plan's own guid says what it is: its graphics, range, crop and annotation; its level is what it shows of the model.
     let level = m.plan_level(key).map_or(key, |l| m.guid(l));
     let index = match m.derived.made(&m.elements) {
@@ -3995,24 +4268,28 @@ fn draw_plan_among(
     let look = Look::of(m, key);
     let shown = |id: Id| look.shows(id);
     d.pattern_styles = look.pattern_styles();
-    // A ceiling plan looks up from its own cut, whatever box its floor plan follows.
-    let mut range = if up { m.plan_range(key) } else { m.shown_range(key) };
-    if up {
-        range.cut = m.elevation(level) + CEILING_CUT;
-        range.top = range.top.max(range.cut);
-    }
+    let range = plan_range_of(m, key, level, up);
     let mut components = crate::component_geometry::Components::new(m);
-    // Near the view only, where it asks: what lies farther draws nothing it shows.
-    let elements: Vec<(Id, &Element)> = if among {
-        plan_elements(m, key, level, &range, up, &mut components, near)
-    } else {
-        near_only(m, m.elements.iter().map(|(id, e)| (*id, e)).collect(), near)
+    let (elements, only, kept, coloured_others, under_again, base) = match redraw {
+        Some(r) => (r.elements, Some(r.only), Some(r.outlines), r.coloured, r.under, r.base),
+        // Near the view only, where it asks: what lies farther draws nothing it shows.
+        None if among => (plan_elements(m, key, level, &range, up, &mut components, near), None, None, false, true, None),
+        None => (near_only(m, m.elements.iter().map(|(id, e)| (*id, e)).collect(), near), None, None, false, true, None),
     };
-    let all = || elements.iter().map(|(id, e)| (id, *e));
+    let drawn = |id: Id| only.as_ref().is_none_or(|o| o.contains(&id));
+    // What its passes draw for: all its elements, or those drawn again.
+    let mine: Vec<(Id, &Element)> = match &only {
+        Some(o) => elements.iter().filter(|(id, _)| o.contains(id)).copied().collect(),
+        None => Vec::new(),
+    };
+    let mine: &[(Id, &Element)] = if only.is_some() { &mine } else { &elements };
+    let all = || mine.iter().map(|(id, e)| (id, *e));
     // What it sees between its bottom and its view depth: drawn as the rest is, then lightened (its underlay).
     let mut underlay: std::collections::BTreeSet<Id> = std::collections::BTreeSet::new();
+    let mut whole = false;
     // The scans it sees, under all the rest; then its CAD drawings.
-    if !up {
+    d.stage(stage::BEHIND);
+    if !up && under_again {
         scans(&mut d, m, &range, &look);
         images(&mut d, m, key, level, &look, false);
         cad_imports(&mut d, m, key, level, &look);
@@ -4026,9 +4303,12 @@ fn draw_plan_among(
     // Each room it shows: its region, or that it is redundant. Its colour is a fill of that region behind the model, as
     // Revit's colour fill is: under whatever stands in the room and under a floor's lines, and over a floor's solid fill.
     let mut bounded: std::collections::BTreeMap<Id, (Option<geom::Region>, bool)> = std::collections::BTreeMap::new();
+    let mut coloured_rooms = std::collections::BTreeSet::new();
+    d.stage(stage::ROOM_FILL);
     let under = d.prims.len();
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
         let Element::Room(r) = e else { continue };
+        d.drawing(Some(id));
         if r.level != level || !inside(r.point) {
             continue;
         }
@@ -4045,17 +4325,22 @@ fn draw_plan_among(
             let rings: Vec<Vec<P2>> = std::iter::once(g.outer.clone()).chain(g.holes.iter().cloned()).collect();
             d.owner = Some(id);
             d.fill(&rings, Rgb(red, green, blue));
+            coloured_rooms.insert(id);
         }
         bounded.insert(id, (region, redundant));
     }
-    let coloured = d.prims.len() > under;
+    let coloured = coloured_others || !coloured_rooms.is_empty();
+    let room_boxes: std::collections::BTreeMap<Id, Option<[f64; 4]>> =
+        bounded.iter().map(|(id, (g, _))| (*id, g.as_ref().map(|g| geom::ring_box(&g.outer, 0.0)))).collect();
     // Floors whose tops it sees, from the cut plane down to the view depth: their outlines and their
     // openings', the holes shafts cut in them, and a sloped one's slope arrow; a framed one's members under its top, in hidden
     // line, where the plan shows Floors > Framing Lines (a framed roof's, below, where it shows Roofs > Framing Lines).
     let resolved = crate::graphics::graphics_of(m, key).map_or_else(Default::default, |g| g.resolved(m).into_owned());
     let (joist_lines, rafter_lines) = (!resolved.hides("floorframingline"), !resolved.hides("roofframingline"));
+    d.stage(stage::FLOOR);
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
         let Element::Floor(f) = e else { continue };
+        d.drawing(Some(id));
         let top = m.floor_top(f);
         let (lo, hi) = f.boundary.iter().map(|q| top.at(*q)).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
         if hi < range.depth - TOL || lo > range.cut {
@@ -4107,13 +4392,15 @@ fn draw_plan_among(
         }
     }
     if coloured {
-        d.solid_fills_under(under);
+        d.solid_fills_under(under, stage::FLOOR_SOLID);
     }
     // Components it sees, in projection, as Revit draws furniture: whole while any of one is under
     // the cut plane and over the view depth, or over the cut and under the top where a plan shows its category there
     // (casework, generic models); and the symbols of those on its level.
+    d.stage(stage::COMPONENT);
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
         let Element::Component(c) = e else { continue };
+        d.drawing(Some(id));
         let mut pieces = components.pieces(c);
         d.owner = Some(id);
         if !up && !pieces.is_empty() {
@@ -4135,7 +4422,9 @@ fn draw_plan_among(
         }
     }
     // Walls and columns below the cut plane, as seen from it; past the bottom, faint.
-    for (id, o, top) in seen_below(m, &elements, &range, &look, index).into_iter().filter(|_| !up) {
+    d.stage(stage::SEEN);
+    for (id, o, top) in seen_below(m, mine, &range, &look, index).into_iter().filter(|_| !up) {
+        d.drawing(Some(id));
         d.owner = Some(id);
         override_patterns(&mut d, m, std::slice::from_ref(&o), false, (P2(0.0, 0.0), 0.0));
         // Past the bottom, in the underlay: lightened with the rest of it.
@@ -4153,8 +4442,10 @@ fn draw_plan_among(
     }
     // A slanted wall leans across the plan: below the cut plane the plan sees its foot, and the top of one that stops under the
     // plane, in projection, but where what is cut covers them.
+    d.stage(stage::SLANT);
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
         let Element::Wall(w) = e else { continue };
+        d.drawing(Some(id));
         if w.slant == 0.0 || crate::curtain::pattern(m, w).is_some() {
             continue;
         }
@@ -4183,8 +4474,10 @@ fn draw_plan_among(
         }
     }
     // A run's centre line, faint and dashed, where it is seen but not cut: Revit's mark of a beam, and where to pick it.
+    d.stage(stage::RUN_LINE);
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
         let Some(g) = m.run_geom(e).filter(|g| !g.vertical()) else { continue };
+        d.drawing(Some(id));
         let (lo, hi) = g.z_span();
         let seen = range.depth - TOL < hi && hi <= range.cut;
         let over = range.cut < lo && lo <= range.top;
@@ -4200,8 +4493,12 @@ fn draw_plan_among(
     }
     // Looking up from its cut, a reflected ceiling plan sees the beams and columns over it, up to the ceilings: their outlines,
     // in projection. One over a ceiling it lies above is hidden by that ceiling.
+    d.stage(stage::OVERHEAD);
     if up {
-        let ceilings: Vec<(f64, &Ceiling)> = all()
+        // Of every element: one not drawn again may hide one that is.
+        let ceilings: Vec<(f64, &Ceiling)> = elements
+            .iter()
+            .map(|(id, e)| (id, *e))
             .filter(|(id, _)| shown(**id))
             .filter_map(|(_, e)| match e {
                 Element::Ceiling(c) => Some((m.elevation(c.level) + c.offset, c)),
@@ -4213,6 +4510,7 @@ fn draw_plan_among(
             if !matches!(e, Element::Beam(_)) && e.column().is_none() {
                 continue;
             }
+            d.drawing(Some(id));
             let Some((outline, bottom, _)) = stands(m, id, e, index) else { continue };
             if !(range.cut < bottom && bottom <= range.top) || outline.is_empty() {
                 continue;
@@ -4227,15 +4525,26 @@ fn draw_plan_among(
             }
         }
     }
-    let curtains = curtains_in_plan(m, &elements, &range, shown);
+    let curtains = curtains_in_plan(m, mine, &range, shown);
+    d.stage(stage::CURTAIN_SEEN);
     for wall in curtains.iter().filter(|_| !up) {
+        d.drawing(Some(wall.0));
         if range.under(m.own_top(wall.1)) {
             underlay.insert(wall.0);
         }
         curtain_plan(&mut d, m, &look, wall, &range, true);
     }
     d.part(Part::Cut);
-    let outlines = cut_outlines(m, &elements, range.cut, &look, index);
+    let outlines = match kept {
+        // Those not drawn again are as they were: what an outline joins is near it, and drawn again with it.
+        Some(mut kept) => {
+            kept.extend(cut_outlines(m, mine, range.cut, &look, index));
+            kept.sort_by_key(|(id, _)| *id);
+            kept
+        }
+        None => cut_outlines(m, &elements, range.cut, &look, index),
+    };
+    d.stage(stage::UNION);
     // Poché first, then the outlines over it, but for where walls meet at their joins: only the edge
     // of their union is inked (`cut_edges`). The union is filled first, as one for each colour the
     // view fills them in, so no seam shows where two fills meet.
@@ -4254,7 +4563,9 @@ fn draw_plan_among(
         }
     }
     // One fill per wall or column: in one even-odd fill, overlapping walls would cancel out.
-    for (id, o) in &outlines {
+    d.stage(stage::CUT_FILL);
+    for (id, o) in outlines.iter().filter(|(id, _)| drawn(*id)) {
+        d.drawing(Some(*id));
         d.owner = Some(*id);
         let rings: Vec<_> = std::iter::once(o.clone()).chain(m.elements.get(*id).map(|e| m.column_holes(e)).unwrap_or_default()).collect();
         // `fill` unions same-winding pieces. Subtract holes before filling so the
@@ -4267,15 +4578,19 @@ fn draw_plan_among(
             d.fill(&pieces, POCHE);
         }
     }
-    let edges = cut_edges(&outlines, 1.0 / d.view.scale);
-    for (id, runs) in &edges {
+    let edges = cut_edges(&outlines, 1.0 / d.view.scale, &drawn);
+    d.stage(stage::CUT_EDGE);
+    for (id, runs) in edges.iter().filter(|(id, _)| drawn(*id)) {
+        d.drawing(Some(*id));
         d.owner = Some(*id);
         for run in runs {
             ink_cut(&mut d, run);
         }
     }
-    for (id, _) in &outlines {
+    d.stage(stage::HOLE);
+    for (id, _) in outlines.iter().filter(|(id, _)| drawn(*id)) {
         let holes = m.elements.get(*id).map(|e| m.column_holes(e)).unwrap_or_default();
+        d.drawing(Some(*id));
         if !holes.is_empty() {
             d.owner = Some(*id);
             for hole in &holes {
@@ -4283,7 +4598,9 @@ fn draw_plan_among(
             }
         }
     }
+    d.stage(stage::CURTAIN_CUT);
     for wall in &curtains {
+        d.drawing(Some(wall.0));
         curtain_plan(&mut d, m, &look, wall, &range, false);
     }
     // A compound wall's layers: each its material's cut pattern where it's wide enough to hold it,
@@ -4291,8 +4608,10 @@ fn draw_plan_among(
     // way: its poche is solid, so the layers stop at its outline.
     let columns: Vec<&[P2]> =
         outlines.iter().filter(|(id, _)| m.elements.get(*id).is_some_and(|e| e.column().is_some())).map(|(_, o)| o.as_slice()).collect();
+    d.stage(stage::LAYER);
     for (&id, e) in all() {
         let Element::Wall(w) = e else { continue };
+        d.drawing(Some(id));
         let layers = m.type_layers("wall", &w.type_name);
         if layers.is_empty() || !m.spans(w, range.cut) || !shown(id) || d.detail == Detail::Coarse {
             continue;
@@ -4332,7 +4651,9 @@ fn draw_plan_among(
     }
     // What the view's Visibility/Graphics says, as its template has it: the subcategories it hides.
     let graphics = crate::graphics::graphics_of(m, key).map_or_else(Default::default, |g| g.resolved(m).into_owned());
+    d.stage(stage::OPENING);
     for (&id, e) in all() {
+        d.drawing(Some(id));
         // The opening is the wall's: with neither the wall nor the opening shown, there is nothing to leave a gap in.
         if let Element::Door(o) | Element::Window(o) = e
             && let Some(w) = m.wall(o.host)
@@ -4378,7 +4699,9 @@ fn draw_plan_among(
         }
     }
     let mut room_labels = Vec::new();
+    d.stage(stage::PROJECTION);
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
+        d.drawing(Some(id));
         d.owner = Some(id);
         match e {
             // An upright reference plane, in every plan, a dashed line along it (cropped as a grid is); one that isn't upright
@@ -4567,33 +4890,51 @@ fn draw_plan_among(
     // Property text waits for room bounds, independent of element creation order. Hidden,
     // other-level and cropped-out room tags never take space here.
     room_labels.sort_by(|a, b| b[3].total_cmp(&a[3]));
+    d.stage(stage::PROPERTY);
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
         if let Element::PropertyLine(pl) = e
             && pl.level == level
         {
+            whole = true;
+            d.drawing(Some(id));
             d.owner = Some(id);
             property_label(&mut d, m, pl, &room_labels);
         }
     }
     // The images drawn in front of the model.
-    if !up {
+    d.stage(stage::FRONT);
+    if !up && under_again {
         images(&mut d, m, key, level, &look, true);
+    }
+    // Drawn again, a filled region keeps the ink of the model's whole layer under it: the layer put together first.
+    let region_again =
+        only.is_some() && !up && all().any(|(id, e)| matches!(e, Element::FilledRegion(_)) && shown(*id) && m.annotation_in(e, key));
+    if region_again {
+        match base {
+            Some(base) => whole |= again::splice(base, &mut d, stage::REGION).is_none(),
+            None => whole = true,
+        }
     }
     d.model_under_regions(None);
     // Regions replace model backgrounds; non-masking ones retain the visible model foreground.
+    d.stage(stage::REGION);
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
         if let Element::FilledRegion(r) = e
             && m.annotation_in(e, key)
         {
+            d.drawing(Some(id));
             d.owner = Some(id);
             filled_region(&mut d, m, r);
         }
     }
     // Site's three origins, where the view shows them.
+    d.stage(stage::ORIGIN);
     origin_marks(&mut d, m, |c| !graphics.hides(c), |q: [f64; 3]| Some(P2(q[0], q[1])).filter(|p| inside(*p)));
     // Annotation last, over the model; sections and elevations show on every plan. A floor plan's
     // annotation is its own.
+    d.stage(stage::ANNOTATION);
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
+        d.drawing(Some(id));
         d.owner = Some(id);
         match e {
             Element::Dimension(_)
@@ -4637,6 +4978,44 @@ fn draw_plan_among(
             _ => {}
         }
     }
+    d.stage(0);
+    d.owner = None;
+    whole |= !d.notes.is_empty();
+    Raw {
+        d,
+        underlay,
+        elements: elements.iter().map(|(id, _)| *id).collect(),
+        outlines,
+        edges,
+        rooms: room_boxes,
+        coloured: coloured_rooms,
+        whole,
+    }
+}
+
+/// The range plan `key` of `level` shows, or `up`, its ceiling plan: which looks up from its own cut, whatever box its floor plan
+/// follows.
+fn plan_range_of(m: &Model, key: Guid, level: Guid, up: bool) -> PlanRange {
+    let mut range = if up { m.plan_range(key) } else { m.shown_range(key) };
+    if up {
+        range.cut = m.elevation(level) + CEILING_CUT;
+        range.top = range.top.max(range.cut);
+    }
+    range
+}
+
+/// A plan's draw finished: cropped, its pens and overrides set, its underlay lightened, and titled where it says.
+pub(crate) fn plan_finish(
+    m: &Model,
+    key: Guid,
+    up: bool,
+    titled: bool,
+    mut d: Drawing,
+    underlay: &std::collections::BTreeSet<Id>,
+) -> Drawing {
+    let view = d.view;
+    let look = Look::of(m, key);
+    let crop = m.shown_crop(key).filter(|_| !up);
     // Grids stop at the crop's edge on their own, and annotation is whole or not there: the rest is cut.
     if let Some([lo, hi]) = crop {
         let (a, b) = (d.view.px(lo), d.view.px(hi));
@@ -4662,7 +5041,7 @@ fn draw_plan_among(
     if let Some(g) = crate::graphics::graphics_of(m, key) {
         linework(&mut d, m, &g.linework);
     }
-    d.fade_owned(&underlay, look.fade());
+    d.fade_owned(underlay, look.fade());
     d.weigh(|o| annotates(m, o));
     if titled {
         let mut title = m.view_name(key).map_or_else(String::new, str::to_string);
@@ -4672,6 +5051,9 @@ fn draw_plan_among(
         let at = (24.0 + font::width(&title, 16.0) / 2.0, view.height as f32 - 26.0);
         d.text_turned(&title, at, 16.0, 0.0, INK);
     }
+    // What a plan drawn again needs is kept with the draw before it is finished.
+    d.stages = Vec::new();
+    d.drawers = Vec::new();
     d
 }
 
