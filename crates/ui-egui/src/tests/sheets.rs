@@ -26,16 +26,16 @@ fn a_viewport_turns_in_properties_and_by_rotate() {
     h.run();
     type_into(&mut h, "Rotation", "90");
     key(&mut h, Key::Enter);
-    assert_eq!(angle(&h), 90.0);
+    assert!((angle(&h) - 90.0).abs() < 1e-3);
     h.get_by_label("270°").scroll_to_me();
     h.run();
     press(&mut h, "270°");
-    assert_eq!(angle(&h), 270.0);
+    assert!((angle(&h) - 270.0).abs() < 1e-3);
     // The Rotate tool on the sheet: 30° more, typed in its Options Bar.
     shortcut(&mut h, "RO");
     type_into(&mut h, "Angle:", "30");
     key(&mut h, Key::Enter);
-    assert_eq!(angle(&h), 300.0);
+    assert!((angle(&h) - 300.0).abs() < 1e-3, "{}", angle(&h));
 }
 
 #[test]

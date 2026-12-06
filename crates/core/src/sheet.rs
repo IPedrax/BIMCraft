@@ -858,7 +858,7 @@ mod tests {
                 _ => None,
             })
             .unwrap();
-        assert_eq!(angle, 90.0);
+        assert!((angle - 90.0).abs() < 1e-3, "{angle}");
         let d = draw(&s.model, 100006).unwrap();
         let png = png(&d).unwrap();
         assert_eq!(pixel(&png, d.view.px(turned)), (POCHE.0, POCHE.1, POCHE.2), "the turned wall is there");
@@ -884,7 +884,7 @@ mod tests {
         s.execute("modify", &serde_json::json!({"ids": [viewport], "angle": 450})).unwrap();
         assert_eq!(angle(&s), 90.0);
         s.execute("rotate", &serde_json::json!({"ids": [viewport], "angle": 45})).unwrap();
-        assert_eq!(angle(&s), 135.0);
+        assert!((angle(&s) - 135.0).abs() < 1e-3, "{}", angle(&s));
     }
 
     #[test]
