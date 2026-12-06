@@ -3479,6 +3479,7 @@ impl Scene {
     }
 
     /// Its triangles, as a list, the scene kept.
+    #[cfg(test)]
     pub(crate) fn tris_list(&self) -> Vec<Tri> {
         self.tris.clone().into_list()
     }
@@ -4921,21 +4922,25 @@ pub struct Clip {
 }
 
 /// How a card draws a section's or an elevation's picture, taken through `cam` (which looks level) and cut by `clip`: the camera
-/// that sees its scene turned by [`Scene::turned`] (`cam.target` to the origin, `-cam.azimuth` degrees) the same, looking along
+/// that sees its scene turned by [`Scene::turned`] (`pivot` to the origin, `-cam.azimuth` degrees) the same, looking along
 /// the model's x axis, and `clip` as a box in the turned model, which a card cuts each pixel to as it cuts a section box. The
 /// box keeps what the clip keeps: depth along the view between the line and the far clip, and the crop's columns and rows at
 /// the scale of the view.
-pub fn card_view(cam: &Camera, clip: &Clip) -> (Camera, (P3, P3)) {
+pub fn card_view(cam: &Camera, clip: &Clip, pivot: P3) -> (Camera, (P3, P3)) {
     // Past this a box is as good as none, and stays a number a card's floats hold.
     const ALL: f64 = 1e12;
-    let turned = Camera { azimuth: 0.0, target: [0.0; 3], ..*cam };
+    // The target turned as the scene is, about `pivot`, by the camera's azimuth back.
+    let (sin, cos) = (-cam.azimuth).to_radians().sin_cos();
+    let d = sub(cam.target, pivot);
+    let t = [d[0] * cos - d[1] * sin, d[0] * sin + d[1] * cos, d[2]];
+    let turned = Camera { azimuth: 0.0, target: t, ..*cam };
     let k = 1.0 / cam.scale.max(1e-12);
     let (w, h) = (f64::from(cam.width) / 2.0, f64::from(cam.height) / 2.0);
     let bound = |v: f64| v.clamp(-ALL, ALL);
-    // Looking along x from +x: back is +x, right +y, up +z.
-    let depth = (bound(clip.far.map_or(f64::NEG_INFINITY, |f| clip.near - f)), bound(clip.near));
-    let across = (bound((clip.x.0 - w) * k), bound((clip.x.1 - w) * k));
-    let high = (bound((h - clip.y.1) * k), bound((h - clip.y.0) * k));
+    // Looking along x from +x: back is +x, right +y, up +z; each from the target.
+    let depth = (bound(t[0] + clip.far.map_or(f64::NEG_INFINITY, |f| clip.near - f)), bound(t[0] + clip.near));
+    let across = (bound(t[1] + (clip.x.0 - w) * k), bound(t[1] + (clip.x.1 - w) * k));
+    let high = (bound(t[2] + (h - clip.y.1) * k), bound(t[2] + (h - clip.y.0) * k));
     (turned, ([depth.0, across.0, high.0], [depth.1, across.1, high.1]))
 }
 
@@ -5700,6 +5705,22 @@ fn paint_mark(acc: &mut [[f32; 4]], depth: &[f32], (w, h): (usize, usize), cam: 
     }
 }
 
+/// Each element's face on each of its planes (numbered one more, as a card's ids give them), as the processor names the face of
+/// each triangle: what [`Image::from_card`] reads a pixel's face from, made once for a scene.
+pub struct CardFaces(HashMap<(Id, u32), &'static str>);
+
+impl CardFaces {
+    pub fn of(scene: &Scene) -> CardFaces {
+        let mut face_of: HashMap<(Id, u32), &'static str> = HashMap::new();
+        for (i, t) in scene.tris.iter().enumerate() {
+            if let Some(plane) = scene.planes.get(i) {
+                face_of.entry((t.owner, plane.saturating_add(1))).or_insert_with(|| scene.faces.get(i).unwrap_or(""));
+            }
+        }
+        CardFaces(face_of)
+    }
+}
+
 /// A picture of the 3D view: its pixels, and which element each one shows.
 #[derive(Clone)]
 pub struct Image {
@@ -5740,15 +5761,9 @@ impl Image {
     /// its number in the scene's planes and the mesh's owners; 0 for none). It picks, selects, tints and is covered as the
     /// processor's picture is: each pixel's element and the face of it there, by its plane, and its ink as the edges a tint
     /// takes whole. It has no depths.
-    pub fn from_card(width: u32, height: u32, rgba: Vec<u8>, ids: &[[u32; 2]], mesh: &gpu::Mesh, scene: &Scene) -> Image {
+    pub fn from_card(width: u32, height: u32, rgba: Vec<u8>, ids: &[[u32; 2]], mesh: &gpu::Mesh, faces: &CardFaces) -> Image {
         let n = (width as usize).saturating_mul(height as usize);
-        // Each element's face on each of its planes, as the processor names the face of each triangle.
-        let mut face_of: HashMap<(Id, u32), &'static str> = HashMap::new();
-        for (i, t) in scene.tris.iter().enumerate() {
-            if let Some(plane) = scene.planes.get(i) {
-                face_of.entry((t.owner, plane.saturating_add(1))).or_insert_with(|| scene.faces.get(i).unwrap_or(""));
-            }
-        }
+        let face_of = &faces.0;
         // One slot for each element and plane a pixel shows, which the picture's `hit` points at.
         let mut slots: HashMap<[u32; 2], u32> = HashMap::new();
         let (mut owners, mut faces): (Vec<Id>, Vec<&'static str>) = (Vec::new(), Vec::new());

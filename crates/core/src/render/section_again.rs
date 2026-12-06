@@ -446,7 +446,7 @@ mod card_tests {
             for view in [fit, View { scale: fit.scale * 2.5, cx: fit.cx + 900.0, ..fit }] {
                 let SceneKept { scene, cam, clip, look, .. } = section_scene_kept(m, &work, (id, view), None, &|| false).unwrap();
                 let picture = scene.picture_cancellable(&cam, Some(&clip), &[], &look, &|| false);
-                let (turned_cam, (lo, hi)) = view3d::card_view(&cam, &clip);
+                let (turned_cam, (lo, hi)) = view3d::card_view(&cam, &clip, cam.target);
                 let points: Vec<view3d::P3> = scene.tris_list().iter().flat_map(|t| t.p).collect();
                 let turned = scene.turned(cam.target, -cam.azimuth);
                 let again = turned.picture_cancellable(&turned_cam, Some(&clip), &[], &look, &|| false);
