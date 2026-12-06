@@ -66,6 +66,11 @@ that completed generation during navigation. Never fall back to full geometry wo
 Keep selected-level grip endpoints in the worker result too; `render::level_ends` builds whole-model work.
 The worker prepares with `SectionWork::new_deferred_cancellable` and fits with `section_fit_cancellable`; a job stopped part
 way publishes nothing, and what the renderer keeps of it is whole.
+With a graphics card (`Request::card`, the window's device, on which the worker makes a `Gpu` of its own), a state's first
+picture is the processor's and the worker makes the state's `render::SectionCard` on a thread of its own beside it; a pan,
+a zoom or a resize is drawn on the card from it (`SectionCard::through`) and read back (`Gpu::read_back`,
+`Image::from_card`), so it picks and tints as the processor's picture. An edit stops that thread before the work is brought
+up to date; where the card fails, the processor draws.
 
 Ordinary UI harnesses use inline section execution for deterministic tool tests. `section::worker_tests`,
 `section_worker::tests` and `view_worker::tests` exercise actual threaded publication, cancellation and navigation picking.
