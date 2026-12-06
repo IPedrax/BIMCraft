@@ -40,9 +40,10 @@ jobs:
           # main. Their crates are built without debug info and the timings are kept (below), so a slow run shows what is left to cut.
           # They also leave out the three tests that run longest, which only Linux runs: the hostile sweep and the two random-edit
           # oracles of the 3D scene. They check the model's logic, not the platform, and were two thirds of the core's test time on
-          # Windows (the three alone: 1,470 of 2,220 seconds).
-          - { name: Windows, runner: windows-latest, timeout: 100, test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits' }
-          - { name: macOS, runner: macos-15, timeout: 120, test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits' }
+          # Windows (the three alone: 1,470 of 2,220 seconds). So are the random-edit oracles of a plan and of a section drawn again
+          # from the draw before (21 and 16 minutes on Windows, which took the job past its limit).
+          - { name: Windows, runner: windows-latest, timeout: 100, test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
+          - { name: macOS, runner: macos-15, timeout: 120, test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
     steps:
       - uses: actions/checkout@v4
 
