@@ -121,7 +121,7 @@ impl Scene {
             skins,
             frames: pattern_frames(after),
             edges: std::sync::OnceLock::new(),
-            screen: std::sync::Mutex::default(),
+            near: std::sync::OnceLock::new(),
             masses,
             levels,
             scans,

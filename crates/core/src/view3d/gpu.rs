@@ -315,9 +315,9 @@ pub struct Owner {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-struct Node {
-    lo: P3,
-    hi: P3,
+pub(super) struct Node {
+    pub(super) lo: P3,
+    pub(super) hi: P3,
     /// A leaf's triangles, by place in `order`; or the two nodes it splits into.
     first: usize,
     count: usize,
@@ -330,7 +330,7 @@ type Found = Option<(f32, Hit, Option<[P3; 3]>)>;
 /// What the search for [`Found`] holds while it runs: with its place in the scene, so the first of as near ones wins.
 type Candidate = Option<(f32, usize, Hit, Option<[P3; 3]>)>;
 
-struct Bvh {
+pub(super) struct Bvh {
     nodes: Vec<Node>,
     order: Vec<usize>,
 }
@@ -1532,7 +1532,7 @@ impl Mesh {
 
 /// Whether the pixel at `(x, y)` is further than `margin` outside a box's picture, which is inside the rectangle its corners
 /// make where all of it is in front of the eye.
-fn outside(project: &super::Projector, (lo, hi): (P3, P3), (x, y): (f64, f64), margin: f64) -> bool {
+pub(super) fn outside(project: &super::Projector, (lo, hi): (P3, P3), (x, y): (f64, f64), margin: f64) -> bool {
     let corners = (0..8).map(|k| [0, 1, 2].map(|a| if k >> a & 1 == 0 { lo[a] } else { hi[a] }));
     if !corners.clone().all(|p| project.ahead(p) >= NEAR) {
         return false;
@@ -1571,14 +1571,14 @@ fn covers((a, b): ((f64, f64, f64), (f64, f64, f64)), wide: u8, (x, y): (f64, f6
 }
 
 impl Bvh {
-    fn empty() -> Bvh {
+    pub(super) fn empty() -> Bvh {
         Bvh { nodes: Vec::new(), order: Vec::new() }
     }
 
     /// The hierarchy over `boxes`; none when `cancelled`. Made on the render threads where it is big, node for node the one
     /// made on one thread: each node's place is known from how many it holds ([`Bvh::nodes_for`]), so the two halves of a node
     /// are made apart, each into its own places.
-    fn over(boxes: &[(P3, P3)], cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Bvh> {
+    pub(super) fn over(boxes: &[(P3, P3)], cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Bvh> {
         let mut order: Vec<usize> = (0..boxes.len()).collect();
         let empty = Node { lo: [0.0; 3], hi: [0.0; 3], first: 0, count: 0, children: None };
         let mut nodes: Vec<Node> = (0..if boxes.is_empty() { 0 } else { Self::nodes_for(boxes.len()) }).map(|_| empty.clone()).collect();
@@ -1658,7 +1658,60 @@ impl Bvh {
     }
 
     /// Each item in a leaf whose box, as `bounds` gives it, the pixel isn't outside of (`misses`).
-    fn walk(&self, bounds: &dyn Fn(&Node) -> (P3, P3), misses: &dyn Fn((P3, P3)) -> bool, leaf: &mut dyn FnMut(usize)) {
+    /// The items in leaves `reach` says a line of sight reaches, nearest first: `reach` gives how near a box may come (none where
+    /// the line misses it), and `leaf` takes an item and gives how near the nearest found yet is, or none to stop. A box no
+    /// nearer than that is left, so a line of sight through a big model meets only what is in front.
+    pub(super) fn walk_nearest(
+        &self,
+        bounds: &dyn Fn(&Node) -> (P3, P3),
+        reach: &dyn Fn((P3, P3)) -> Option<f64>,
+        leaf: &mut dyn FnMut(usize) -> Option<f64>,
+    ) {
+        struct Near(f64, usize);
+        impl PartialEq for Near {
+            fn eq(&self, other: &Self) -> bool {
+                self.cmp(other) == std::cmp::Ordering::Equal
+            }
+        }
+        impl Eq for Near {}
+        impl PartialOrd for Near {
+            fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+                Some(self.cmp(other))
+            }
+        }
+        impl Ord for Near {
+            fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+                self.0.total_cmp(&other.0).then(other.1.cmp(&self.1))
+            }
+        }
+        let mut best = f64::NEG_INFINITY;
+        let mut queue = std::collections::BinaryHeap::new();
+        if let Some(z) = self.nodes.first().and_then(|n| reach(bounds(n))) {
+            queue.push(Near(z, 0));
+        }
+        // A little slack, as a triangle's nearness at a pixel is weighed from its corners'.
+        let beaten = |z: f64, best: f64| z < best - 1e-9 * (1.0 + best.abs());
+        while let Some(Near(z, n)) = queue.pop() {
+            if beaten(z, best) {
+                break;
+            }
+            let Some(node) = self.nodes.get(n) else { continue };
+            if let Some(children) = node.children {
+                for c in children {
+                    if let Some(z) = self.nodes.get(c).and_then(|n| reach(bounds(n))).filter(|z| !beaten(*z, best)) {
+                        queue.push(Near(z, c));
+                    }
+                }
+                continue;
+            }
+            for &i in self.order.get(node.first..node.first + node.count).unwrap_or_default() {
+                let Some(z) = leaf(i) else { return };
+                best = best.max(z);
+            }
+        }
+    }
+
+    pub(super) fn walk(&self, bounds: &dyn Fn(&Node) -> (P3, P3), misses: &dyn Fn((P3, P3)) -> bool, leaf: &mut dyn FnMut(usize)) {
         let mut stack = if self.nodes.is_empty() { Vec::new() } else { vec![0usize] };
         while let Some(n) = stack.pop() {
             let Some(node) = self.nodes.get(n) else { continue };

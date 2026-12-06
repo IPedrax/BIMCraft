@@ -1,196 +1,316 @@
-//! A scene as one camera sees it: its triangles and edges in a grid of cells on the screen, so what is near a pixel (the
-//! corner a picked point snaps to, the edge a dimension measures, the face in front) is found among what lies there, not by
-//! projecting every triangle of the model again at every move of the pointer. Made when a camera first asks, and kept while
-//! the camera is the same; [`Scene::corner_near`], [`Scene::edge_near`] and the pick behind them ask it.
+//! What is near a pixel of a scene: the corner a picked point snaps to, the edge a dimension measures, the face in front.
+//! Found among the triangles near the line of sight through it, in a hierarchy of boxes over the scene's triangles (in runs
+//! of at most [`RUN`] of one element, in their order), made once for every camera when a pick first asks; not by projecting every triangle of the
+//! model again at every move of the pointer. [`Scene::corner_near`], [`Scene::edge_near`] and the pick behind them ask it.
 
-use std::sync::Arc;
+use super::{Camera, P3, Projector, Scene, gpu, render_pool};
 
-use super::{Camera, NEAR, Scene, render_pool};
+/// How near the camera box `b` may come where the line of sight through pixel `at` meets it: its nearest corner, and
+/// anything where it reaches behind the eye; none where the line misses it.
+fn nearest(k: &Projector, b: (P3, P3), at: (f64, f64)) -> Option<f64> {
+    nearest_within(k, b, at, 2.0)
+}
 
-/// A cell's side, px.
-const CELL: f64 = 32.0;
-/// How far past the picture the grid reaches, px: a pick at its edge reaches out that far.
-const MARGIN: f64 = 128.0;
-/// The most cells one triangle or edge goes in; a bigger one is near every pixel.
-const MOST: i64 = 64;
-/// Scenes of fewer triangles are looked through whole, which costs less than a grid; in tests every scene has one.
+/// [`nearest`] for lines of sight through pixels up to `margin` px from `at`.
+fn nearest_within(k: &Projector, b: (P3, P3), at: (f64, f64), margin: f64) -> Option<f64> {
+    nearest_where(k, b, at, margin).map(|(z, _)| z)
+}
+
+/// [`nearest_within`], and the rectangle of the screen the box's picture lies in (none where it reaches behind the eye).
+fn nearest_where(k: &Projector, b: (P3, P3), at: (f64, f64), margin: f64) -> Option<(f64, Option<[f64; 4]>)> {
+    if gpu::outside(k, b, at, margin) {
+        return None;
+    }
+    let (mut z, mut rect) = (f64::NEG_INFINITY, [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY]);
+    for c in 0..8 {
+        let p = [0, 1, 2].map(|a| if c >> a & 1 == 0 { b.0[a] } else { b.1[a] });
+        if k.ahead(p) < super::NEAR {
+            return Some((f64::INFINITY, None));
+        }
+        let (x, y, d) = k.at(p);
+        z = z.max(d);
+        rect = [rect[0].min(x), rect[1].min(y), rect[2].max(x), rect[3].max(y)];
+    }
+    Some((z, Some(rect)))
+}
+
+/// A side of a triangle by its corners to a micron, the lesser first, as [`Scene::edges`] names it.
+type Side = ([i64; 3], [i64; 3]);
+
+/// The most triangles in a row the hierarchy holds as one: those of one element, which lie together.
+const RUN: usize = 16;
+
+/// The hierarchy over a scene's runs of triangles, and where each run starts (and the last ends).
+pub(crate) struct Near {
+    bvh: gpu::Bvh,
+    starts: Vec<u32>,
+}
+
+impl Near {
+    fn run(&self, r: usize) -> std::ops::Range<usize> {
+        let at = |k: usize| self.starts.get(k).map_or(0, |s| *s as usize);
+        at(r)..at(r + 1).max(at(r))
+    }
+}
+/// Scenes of fewer triangles are looked through whole, which costs less; in tests every scene has a hierarchy.
 const FEWEST: usize = if cfg!(test) { 1 } else { 4096 };
 
-/// What a camera sees of a scene where: each cell's triangles and edges, by index, and those near every pixel.
-pub(crate) struct Screen {
-    cam: Camera,
-    across: i64,
-    down: i64,
-    tris: Vec<Vec<u32>>,
-    wide_tris: Vec<u32>,
-    edges: Vec<Vec<u32>>,
-    wide_edges: Vec<u32>,
-}
+impl Scene {
+    /// The hierarchy over the scene's triangles' runs, made the first time; none for a scene small enough to look through whole.
+    /// Makes what a pick near a pixel looks through ([`Scene::corner_near`], [`Scene::edge_near`], the face in front), as a
+    /// scene's first pick would: for a view to make on the thread that makes its scene, rather than at the first move of the
+    /// pointer.
+    pub fn ready_for_picks(&self) {
+        let _ = self.near();
+    }
 
-/// Where a box of the screen lies in the grid: its cells, all of them in it; none where it lies off it.
-type Cells = [i64; 4];
-
-/// Where one triangle or edge goes: nowhere (it can't show near any pixel of the grid), near every pixel, or in its cells.
-enum Place {
-    Off,
-    Wide,
-    In(Cells),
-}
-
-impl Screen {
-    fn cells(&self, lo: (f64, f64), hi: (f64, f64)) -> Option<Cells> {
-        let c = [lo.0, lo.1, hi.0, hi.1].map(|v| ((v + MARGIN) / CELL).floor());
-        if !c.iter().all(|v| v.is_finite()) {
+    fn near(&self) -> Option<&Near> {
+        if self.tris.len() < FEWEST || u32::try_from(self.tris.len()).is_err() {
             return None;
         }
-        let c = c.map(|v| v.clamp(-1.0, 1e9) as i64);
-        if c[2] < 0 || c[3] < 0 || c[0] >= self.across || c[1] >= self.down {
-            return None;
-        }
-        Some([c[0].max(0), c[1].max(0), c[2].min(self.across - 1), c[3].min(self.down - 1)])
+        Some(self.near.get_or_init(|| {
+            let count = self.tris.len();
+            // A run ends after RUN triangles, and where the next is another element's.
+            let mut starts: Vec<u32> = Vec::with_capacity(count / 4 + 2);
+            let mut owner = None;
+            for (i, t) in self.tris.iter().enumerate() {
+                let last = starts.last().map_or(0, |s| *s as usize);
+                if starts.is_empty() || i - last >= RUN || owner != Some(t.owner) {
+                    starts.push(i as u32);
+                }
+                owner = Some(t.owner);
+            }
+            starts.push(count as u32);
+            let mut near = Near { bvh: gpu::Bvh::empty(), starts };
+            let run = |r: usize| -> (P3, P3) {
+                let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+                for i in near.run(r) {
+                    let Some(t) = self.tris.get(i) else { continue };
+                    for p in t.p {
+                        for a in 0..3 {
+                            lo[a] = lo[a].min(p[a]);
+                            hi[a] = hi[a].max(p[a]);
+                        }
+                    }
+                }
+                (lo, hi)
+            };
+            let runs = near.starts.len().saturating_sub(1);
+            let boxes: Vec<(P3, P3)> = match render_pool() {
+                Some(pool) => {
+                    use rayon::prelude::*;
+                    pool.install(|| (0..runs).into_par_iter().map(run).collect())
+                }
+                None => (0..runs).map(run).collect(),
+            };
+            near.bvh = gpu::Bvh::over(&boxes, &|| false).unwrap_or_else(gpu::Bvh::empty);
+            near
+        }))
     }
 
-    /// The box `lo`..`hi` of the screen wholly in the grid: its cells.
-    fn inside(&self, lo: (f64, f64), hi: (f64, f64)) -> Option<Cells> {
-        let grid = |v: f64, n: i64| v.is_finite() && v + MARGIN >= 0.0 && v + MARGIN < n as f64 * CELL;
-        (grid(lo.0, self.across) && grid(hi.0, self.across) && grid(lo.1, self.down) && grid(hi.1, self.down))
-            .then(|| self.cells(lo, hi))
-            .flatten()
-    }
-
-    /// Where something whose corners project to `pts` goes, grown a pixel each way; `behind`, it may lie behind the eye,
-    /// where its projection says nothing.
-    fn place(&self, pts: &[(f64, f64)], behind: bool) -> Place {
-        if behind || pts.iter().any(|p| !p.0.is_finite() || !p.1.is_finite()) {
-            return Place::Wide;
-        }
-        let (mut lo, mut hi) = ((f64::INFINITY, f64::INFINITY), (f64::NEG_INFINITY, f64::NEG_INFINITY));
-        for p in pts {
-            lo = (lo.0.min(p.0), lo.1.min(p.1));
-            hi = (hi.0.max(p.0), hi.1.max(p.1));
-        }
-        match self.cells((lo.0 - 1.0, lo.1 - 1.0), (hi.0 + 1.0, hi.1 + 1.0)) {
-            None => Place::Off,
-            Some(c) if (c[2] - c[0] + 1).saturating_mul(c[3] - c[1] + 1) > MOST => Place::Wide,
-            Some(c) => Place::In(c),
-        }
-    }
-
-    fn new(scene: &Scene, cam: Camera) -> Screen {
-        let across = ((f64::from(cam.width) + 2.0 * MARGIN) / CELL).ceil() as i64;
-        let down = ((f64::from(cam.height) + 2.0 * MARGIN) / CELL).ceil() as i64;
-        let cells = usize::try_from(across.saturating_mul(down)).unwrap_or(0);
-        let mut screen = Screen {
-            cam,
-            across,
-            down,
-            tris: vec![Vec::new(); cells],
-            wide_tris: Vec::new(),
-            edges: vec![Vec::new(); cells],
-            wide_edges: Vec::new(),
-        };
+    /// The triangle nearest the camera at pixel `at`, and how near, as [`Scene::hit`] finds it among them all: the hierarchy
+    /// walked nearest first along the line of sight, so what is behind the nearest is never looked at. The first of those as
+    /// near wins, as there. None for a scene looked through whole.
+    pub(crate) fn hit_near(&self, cam: &Camera, at: (f64, f64), look: &super::Look) -> Option<Option<(f64, usize)>> {
+        let near = self.near()?;
         let k = cam.projector();
-        let tri = |i: usize| -> Place {
-            let Some(t) = scene.tris.get(i) else { return Place::Off };
-            let behind = t.p.iter().any(|q| k.ahead(*q) < NEAR);
-            screen.place(
-                &t.p.map(|q| {
-                    let (x, y, _) = k.at(q);
-                    (x, y)
-                }),
-                behind,
-            )
-        };
-        let edges = scene.edges();
-        let edge = |i: usize| -> Place {
-            let Some((_, [a, b])) = edges.get(i) else { return Place::Off };
-            match cam.in_front(*a, *b) {
-                None => Place::Off,
-                Some(seen) if seen != [*a, *b] => Place::Wide,
-                Some(_) => {
-                    let ((ax, ay, _), (bx, by, _)) = (k.at(*a), k.at(*b));
-                    screen.place(&[(ax, ay), (bx, by)], false)
+        let mut best: Option<(f64, usize)> = None;
+        near.bvh.walk_nearest(&|n| (n.lo, n.hi), &|b| nearest(&k, b, at), &mut |r| {
+            for i in near.run(r) {
+                if let Some(z) = self.covers((cam, &k), at, look, i)
+                    && best.is_none_or(|(d, j)| z > d || z == d && i < j)
+                {
+                    best = Some((z, i));
                 }
             }
-        };
-        let (tri_places, edge_places): (Vec<Place>, Vec<Place>) = match render_pool() {
-            Some(pool) => {
-                use rayon::prelude::*;
-                pool.install(|| {
-                    rayon::join(
-                        || (0..scene.tris.len()).into_par_iter().map(tri).collect(),
-                        || (0..edges.len()).into_par_iter().map(edge).collect(),
-                    )
-                })
+            Some(best.map_or(f64::NEG_INFINITY, |(d, _)| d))
+        });
+        Some(best)
+    }
+
+    /// Whether anything `look` shows at pixel `at` is nearer the camera than `limit`, as [`Scene::hit`] finding something
+    /// nearer says: only the boxes that may come nearer are looked in, and the first such triangle ends it. None for a scene
+    /// looked through whole.
+    pub(crate) fn hidden_near(&self, (cam, k): (&Camera, &Projector), at: (f64, f64), look: &super::Look, limit: f64) -> Option<bool> {
+        let near = self.near()?;
+        // A little slack, as a triangle's nearness at a pixel is weighed from its corners'.
+        let may = |z: f64| z.is_nan() || z + 1e-9 * (1.0 + z.abs()) > limit;
+        let mut hidden = false;
+        near.bvh.walk_nearest(&|n| (n.lo, n.hi), &|b| nearest(k, b, at).filter(|z| may(*z)), &mut |r| {
+            for i in near.run(r) {
+                if self.covers((cam, k), at, look, i).is_some_and(|z| z > limit) {
+                    hidden = true;
+                    return None;
+                }
             }
-            None => ((0..scene.tris.len()).map(tri).collect(), (0..edges.len()).map(edge).collect()),
-        };
-        let across = screen.across;
-        let fill = |places: Vec<Place>, cells: &mut Vec<Vec<u32>>, wide: &mut Vec<u32>| {
-            for (i, place) in places.into_iter().enumerate() {
-                let Ok(i) = u32::try_from(i) else { break };
-                match place {
-                    Place::Off => {}
-                    Place::Wide => wide.push(i),
-                    Place::In([x0, y0, x1, y1]) => {
-                        for y in y0..=y1 {
-                            for x in x0..=x1 {
-                                if let Some(cell) = usize::try_from(y * across + x).ok().and_then(|c| cells.get_mut(c)) {
-                                    cell.push(i);
-                                }
-                            }
-                        }
+            Some(f64::NEG_INFINITY)
+        });
+        Some(hidden)
+    }
+
+    /// In order, the triangles `look` shows in front at the centre of a pixel within `reach` px (and one more) of pixel `at`,
+    /// each as near as a pick finds it there: what a corner or an edge near the pointer may be of, as the eye sees them. The
+    /// window is drawn from the hierarchy nearest first, and a box behind what every pixel of it shows is never looked in;
+    /// `every`, or for a scene looked through whole, from every triangle.
+    pub(crate) fn seen_near(&self, cam: &Camera, at: (f64, f64), reach: f64, look: &super::Look, every: bool) -> Vec<usize> {
+        let k = cam.projector();
+        let side = (reach.clamp(0.0, 64.0) + 1.0).floor() as i64;
+        let (cx, cy) = (at.0.floor() as i64, at.1.floor() as i64);
+        let wide = (2 * side + 1) as usize;
+        // Each pixel's nearness and triangle, the nearest and the first of as near winning, as a pick's.
+        let mut window: Vec<Option<(f64, usize)>> = vec![None; wide * wide];
+        let draw = |i: usize, window: &mut Vec<Option<(f64, usize)>>| {
+            let Some(q) = self.projected(&k, look, i) else { return };
+            let (x0, x1) = (q.iter().map(|v| v.0).fold(f64::INFINITY, f64::min), q.iter().map(|v| v.0).fold(f64::NEG_INFINITY, f64::max));
+            let (y0, y1) = (q.iter().map(|v| v.1).fold(f64::INFINITY, f64::min), q.iter().map(|v| v.1).fold(f64::NEG_INFINITY, f64::max));
+            if !(x0.is_finite() && x1.is_finite() && y0.is_finite() && y1.is_finite()) {
+                return;
+            }
+            let span = |lo: f64, hi: f64, c: i64| ((lo - 0.5).ceil() as i64).max(c - side)..=((hi - 0.5).floor() as i64).min(c + side);
+            for py in span(y0, y1, cy) {
+                for px in span(x0, x1, cx) {
+                    let centre = (px as f64 + 0.5, py as f64 + 0.5);
+                    let Some(z) = self.depth_at(cam, &q, centre, look) else { continue };
+                    let slot = ((py - cy + side) as usize) * wide + (px - cx + side) as usize;
+                    if let Some(w) = window.get_mut(slot)
+                        && w.is_none_or(|(d, j)| z > d || z == d && i < j)
+                    {
+                        *w = Some((z, i));
                     }
                 }
             }
         };
-        fill(tri_places, &mut screen.tris, &mut screen.wide_tris);
-        fill(edge_places, &mut screen.edges, &mut screen.wide_edges);
-        screen
+        match self.near().filter(|_| !every) {
+            Some(near) => {
+                // The window's furthest nearness, once every pixel shows something: no box behind it can show in it.
+                let furthest = |window: &Vec<Option<(f64, usize)>>| {
+                    window.iter().try_fold(f64::INFINITY, |m, w| w.map(|(z, _)| m.min(z))).unwrap_or(f64::NEG_INFINITY)
+                };
+                let margin = side as f64 + 1.5;
+                let mid = (cx as f64 + 0.5, cy as f64 + 0.5);
+                let window = std::cell::RefCell::new(window);
+                // A box is looked in where a pixel of the window its picture covers shows nothing as near as it may come.
+                let reach = |b: (P3, P3)| -> Option<f64> {
+                    let (z, rect) = nearest_where(&k, b, mid, margin)?;
+                    let Some([x0, y0, x1, y1]) = rect else { return Some(z) };
+                    let w = window.borrow();
+                    let span =
+                        |lo: f64, hi: f64, c: i64| ((lo - 0.5).floor() as i64).max(c - side)..=((hi - 0.5).ceil() as i64).min(c + side);
+                    let behind = |d: f64| z + 1e-9 * (1.0 + z.abs()) < d;
+                    let hidden = span(y0, y1, cy).all(|py| {
+                        span(x0, x1, cx).all(|px| {
+                            let slot = ((py - cy + side) as usize) * wide + (px - cx + side) as usize;
+                            w.get(slot).copied().flatten().is_some_and(|(d, _)| behind(d))
+                        })
+                    });
+                    (!hidden).then_some(z)
+                };
+                near.bvh.walk_nearest(&|n| (n.lo, n.hi), &reach, &mut |r| {
+                    let mut w = window.borrow_mut();
+                    for i in near.run(r) {
+                        draw(i, &mut w);
+                    }
+                    Some(furthest(&w))
+                });
+                let mut seen: Vec<usize> = window.into_inner().into_iter().flatten().map(|(_, i)| i).collect();
+                seen.sort_unstable();
+                seen.dedup();
+                seen
+            }
+            None => {
+                for i in 0..self.tris.len() {
+                    draw(i, &mut window);
+                }
+                let mut seen: Vec<usize> = window.into_iter().flatten().map(|(_, i)| i).collect();
+                seen.sort_unstable();
+                seen.dedup();
+                seen
+            }
+        }
     }
 
-    fn near(&self, cells: &[Vec<u32>], wide: &[u32], [x0, y0, x1, y1]: Cells) -> Vec<usize> {
-        let mut out: Vec<u32> = wide.to_vec();
-        for y in y0..=y1 {
-            for x in x0..=x1 {
-                if let Some(cell) = usize::try_from(y * self.across + x).ok().and_then(|c| cells.get(c)) {
-                    out.extend_from_slice(cell);
+    /// In order, as [`Scene::edges`] lists them, the edges that are sides of triangles of `seen` and pass within `reach` px
+    /// (and one more) of pixel `at`. Each side's other triangles are found in the hierarchy by the side's own box, so the edges
+    /// are those of the whole scene's list; `every`, or for a scene looked through whole, read from that list.
+    pub(crate) fn edges_seen(&self, cam: &Camera, at: (f64, f64), reach: f64, seen: &[usize], every: bool) -> Vec<(usize, [P3; 2])> {
+        let k = cam.projector();
+        let q = |p: P3| p.map(|x| (x * 1e3).round() as i64);
+        let within = |a: P3, b: P3| {
+            let Some([a, b]) = k.line_in_front(a, b) else { return false };
+            let ((ax, ay, _), (bx, by, _)) = (k.at(a), k.at(b));
+            let (dx, dy) = (bx - ax, by - ay);
+            let l = dx * dx + dy * dy;
+            let t = if l > 0.0 { (((at.0 - ax) * dx + (at.1 - ay) * dy) / l).clamp(0.0, 1.0) } else { 0.0 };
+            let d = (ax + dx * t - at.0).hypot(ay + dy * t - at.1);
+            !d.is_finite() || d <= reach + 1.0
+        };
+        let corner = |i: usize, c: usize| self.tris.get(i).and_then(|t| t.p.get(c % 3).copied()).unwrap_or_default();
+        // The sides of what is seen that pass near, by their corners to a micron, as `edges` names them.
+        let mut sides: Vec<Side> = Vec::new();
+        for &i in seen {
+            for c in 0..3 {
+                let (a, b) = (corner(i, c), corner(i, c + 1));
+                let (qa, qb) = (q(a), q(b));
+                if qa != qb && within(a, b) {
+                    sides.push((qa.min(qb), qa.max(qb)));
                 }
             }
         }
-        out.sort_unstable();
-        out.dedup();
-        out.into_iter().map(|i| i as usize).collect()
-    }
-
-    /// In order, every triangle that may reach within `reach` px of pixel `at`; none where that reaches past the grid.
-    pub(crate) fn tris_near(&self, at: (f64, f64), reach: f64) -> Option<Vec<usize>> {
-        let cells = self.inside((at.0 - reach - 1.0, at.1 - reach - 1.0), (at.0 + reach + 1.0, at.1 + reach + 1.0))?;
-        Some(self.near(&self.tris, &self.wide_tris, cells))
-    }
-
-    /// In order, every edge (of [`Scene::edges`]) that may pass within `reach` px of pixel `at`; none where that reaches past
-    /// the grid.
-    pub(crate) fn edges_near(&self, at: (f64, f64), reach: f64) -> Option<Vec<usize>> {
-        let cells = self.inside((at.0 - reach - 1.0, at.1 - reach - 1.0), (at.0 + reach + 1.0, at.1 + reach + 1.0))?;
-        Some(self.near(&self.edges, &self.wide_edges, cells))
-    }
-}
-
-impl Scene {
-    /// The scene as `cam` sees it, in a grid of the screen: made the first time this camera asks, and kept until another
-    /// does. None for a scene small enough to look through whole.
-    pub(crate) fn screen(&self, cam: &Camera) -> Option<Arc<Screen>> {
-        if self.tris.len() < FEWEST {
-            return None;
+        sides.sort_unstable();
+        sides.dedup();
+        let order =
+            |x: &(usize, [P3; 2]), y: &(usize, [P3; 2])| x.0.cmp(&y.0).then(x.1.partial_cmp(&y.1).unwrap_or(std::cmp::Ordering::Equal));
+        let Some(near) = self.near().filter(|_| !every) else {
+            return self
+                .edges()
+                .iter()
+                .filter(|(i, [a, b])| sides.binary_search(&(q(*a).min(q(*b)), q(*a).max(q(*b)))).is_ok() && self.tris.get(*i).is_some())
+                .copied()
+                .collect();
+        };
+        let plane = |side: usize| self.planes.get(side / 3).copied();
+        if sides.is_empty() {
+            return Vec::new();
         }
-        let mut kept = self.screen.lock().ok()?;
-        if let Some(s) = kept.as_ref().filter(|s| s.cam == *cam) {
-            return Some(Arc::clone(s));
-        }
-        let s = Arc::new(Screen::new(self, *cam));
-        *kept = Some(Arc::clone(&s));
-        Some(s)
+        // Every triangle with one of these sides, its box holding the side: found in one walk, the boxes the sides' together
+        // miss left first.
+        let boxes: Vec<(P3, P3)> = sides
+            .iter()
+            .map(|(qa, qb)| {
+                ([0, 1, 2].map(|a| qa[a].min(qb[a]) as f64 / 1e3 - 2e-3), [0, 1, 2].map(|a| qa[a].max(qb[a]) as f64 / 1e3 + 2e-3))
+            })
+            .collect();
+        let all = boxes.iter().fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi), (l, h)| {
+            ([0, 1, 2].map(|a| lo[a].min(l[a])), [0, 1, 2].map(|a| hi[a].max(h[a])))
+        });
+        let apart = |b: &(P3, P3), c: &(P3, P3)| (0..3).any(|a| b.1[a] < c.0[a] || b.0[a] > c.1[a]);
+        let misses = |b: (P3, P3)| apart(&b, &all) || boxes.iter().all(|c| apart(&b, c));
+        let mut on: Vec<(Side, usize)> = Vec::new();
+        near.bvh.walk(&|n| (n.lo, n.hi), &misses, &mut |r| {
+            for i in near.run(r) {
+                let Some(t) = self.tris.get(i) else { continue };
+                for c in 0..3 {
+                    let (a, b) = (q(t.p[c]), q(t.p[(c + 1) % 3]));
+                    let key = (a.min(b), a.max(b));
+                    if a != b && sides.binary_search(&key).is_ok() {
+                        on.push((key, i * 3 + c));
+                    }
+                }
+            }
+        });
+        on.sort_unstable();
+        on.dedup();
+        let mut edges: Vec<(usize, [P3; 2])> = on
+            .chunk_by(|a, b| a.0 == b.0)
+            .filter(|on| !matches!(on, [x, y] if plane(x.1) == plane(y.1)))
+            .filter_map(|on| {
+                let (i, c) = (on.first()?.1 / 3, on.first()?.1 % 3);
+                Some((i, [corner(i, c), corner(i, c + 1)]))
+            })
+            .collect();
+        edges.sort_by(order);
+        edges.dedup();
+        edges
     }
 }
 
@@ -199,10 +319,10 @@ mod tests {
     use super::super::{Camera, Look, Scene};
     use crate::engine::Session;
 
-    /// Every pixel's corner, edge and face found through the grid is the one found among all of the scene, from far and from
+    /// Every pixel's corner, edge and face found through the hierarchy is the one found among all of the scene, from far and from
     /// within, in parallel and in perspective, on the house and on a tower.
     #[test]
-    fn what_is_near_a_pixel_through_the_grid_is_what_the_whole_scene_has_there() {
+    fn what_is_near_a_pixel_through_the_hierarchy_is_what_the_whole_scene_has_there() {
         let mut house = Session::new();
         house
             .script(
@@ -227,7 +347,7 @@ mod tests {
                 Camera { azimuth: 200.0, elevation: -10.0, ..fit },
             ];
             for cam in cams {
-                let _ = scene.screen(&cam).expect("a scene in tests has a grid");
+                assert!(scene.near().is_some(), "a scene in tests has a hierarchy");
                 for y in (0..200).step_by(step) {
                     for x in (0..320).step_by(step) {
                         let at = (f64::from(x) + 0.3, f64::from(y) + 0.6);
