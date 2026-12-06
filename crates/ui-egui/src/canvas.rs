@@ -351,6 +351,8 @@ pub struct Canvas {
     level: Option<Id>,
     /// The model point under the cursor.
     pub cursor: Option<P2>,
+    /// Whether the pointer was over a view that takes Tab itself (the plan, a section or the 3D view) last frame.
+    pub(crate) over_view: bool,
     /// The pointer this frame, in points on the screen, and the typed angle last seen with the base it was typed from
     /// and the pointer it was typed at: a typed angle is the direction until the pointer moves off that spot, and mirrors
     /// into its other quadrants after.
@@ -441,6 +443,7 @@ impl Default for Canvas {
             room: 0.0,
             level: None,
             cursor: None,
+            over_view: false,
             pointer: Cell::new(None),
             typed_angle: RefCell::new(None),
             grab: None,
@@ -592,7 +595,7 @@ impl Canvas {
 
     /// Whether the cursor was over the plan last frame.
     pub fn hovering(&self) -> bool {
-        self.cursor.is_some()
+        self.cursor.is_some() || self.over_view
     }
 
     /// The model point the selection was taken by, while it is being dragged to move it.
@@ -632,6 +635,7 @@ impl Canvas {
     /// Note this frame's primary press or release over a view's `response`: where it went down and
     /// when, and on a release, whether it came up within [`QUICK`].
     pub(crate) fn track(&mut self, ui: &Ui, response: &Response) {
+        self.over_view = response.hovered();
         let (pressed, released, now) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released(), i.time));
         if pressed && response.is_pointer_button_down_on() {
             self.press = ui.input(|i| i.pointer.press_origin()).map(|at| (at, now));
