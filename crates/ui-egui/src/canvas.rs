@@ -56,8 +56,8 @@ struct Camera {
 /// A drag with the primary button.
 #[derive(Clone, Copy, Debug)]
 enum Drag {
-    /// Moving the selection, from the model point first pressed.
-    Move(P2),
+    /// Moving the selection, from where the press snapped.
+    Move { base: P2 },
     /// A selection box, from the pixel first pressed.
     Box((f32, f32)),
 }
@@ -517,7 +517,7 @@ impl Canvas {
     /// The model point the selection was taken by, while it is being dragged to move it.
     pub(crate) fn moving_from(&self) -> Option<P2> {
         match self.drag {
-            Some(Drag::Move(from)) => Some(from),
+            Some(Drag::Move { base, .. }) => Some(base),
             _ => None,
         }
     }
@@ -1872,6 +1872,50 @@ impl BimApp {
         found
     }
 
+    /// [`snap`](Self::snap), but what `avoid` names lends nothing: the end of a drag snaps to the rest of the plan, never to
+    /// the element it is moving, which still stands where it began.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn snap_without(&self, m: &Model, level: Id, v: &View, at: (f32, f32), from: &[P2], square: bool, avoid: &[Id]) -> Found {
+        let reach = Reach { point: SNAP / v.scale, line: f64::from(PICK) / v.scale };
+        let snaps = Snaps { stair_corners: matches!(self.tool, Tool::Stair(_)), preferred_face: self.canvas.wall_face, ..self.snaps_now() };
+        if snaps.endpoint
+            && let Some((id, eye)) = render::camera_at(m, level, v, at)
+            && !avoid.contains(&id)
+        {
+            return Found { at: eye, kind: Kind::Endpoint, guide: None, source: Some(id), face: None };
+        }
+        let view = self.plan_key().unwrap_or(level);
+        let avoid: std::collections::BTreeSet<Id> = avoid.iter().copied().collect();
+        let found = match &self.sketch {
+            Some(sk) => {
+                let editing = match sk.of {
+                    crate::sketch::Of::Edit(id) => Some(id),
+                    _ => None,
+                };
+                snap::in_sketch(m, snap::Sketch { view, lines: &sk.lines, editing }, v.mm(at), reach, from, square, &snaps)
+            }
+            None => snap::snap_without(m, view, v.mm(at), reach, from, square, &snaps, self.underlay.segments(view), &avoid),
+        };
+        if matches!(found.kind, Kind::Free | Kind::Angle)
+            && !square
+            && self.snap_once.is_none()
+            && self.grid_snapping
+            && self.drawing_fixed_curtain().is_none()
+            && let Some(at) = self.background_grid().nearest(v.mm(at))
+        {
+            return Found { at, kind: Kind::Free, guide: None, source: None, face: None };
+        }
+        found
+    }
+
+    /// Where a point picked at pixel `at` lands with temporary alignment guides, but what `avoid` names lending nothing.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn snap_point_without(&self, m: &Model, level: Id, v: &View, at: (f32, f32), from: &[P2], square: bool, avoid: &[Id]) -> P2 {
+        let f = self.snap_without(m, level, v, at, from, square, avoid);
+        let alignments = self.alignments_for(m, level, v, &f, from, GuideAt { at: v.mm(at), square });
+        Self::on_guide(f, &alignments)
+    }
+
     /// Finds alignment guides (smart snapping) for the point at `cursor`: in the drawing's own context (the chain, the
     /// wall it started on, the grids near the cursor and the marked references) unless `Guides from the whole model`
     /// is on. `from` are the points placed so far: its last is the point being drawn from, its pairs the segments.
@@ -2584,7 +2628,8 @@ impl BimApp {
                 match d.pick(o, PICK) {
                     Some(id) => {
                         self.grab(id);
-                        Drag::Move(view.mm(o))
+                        let base = self.snap_point(&model, level, &view, o, &[], false);
+                        Drag::Move { base }
                     }
                     None => Drag::Box(o),
                 }
@@ -2617,8 +2662,8 @@ impl BimApp {
                 }
             } else if self.finish_drag() {
                 match drag {
-                    Drag::Move(from) => {
-                        let by = self.dragged(&model, &view, from, view.mm(q));
+                    Drag::Move { base, .. } => {
+                        let by = self.dragged(&model, level, &view, base, q, &self.selection, mods.shift || self.constrain);
                         if by.length() > 0.0 && !self.move_point(by) {
                             // An elevation taken alone is taken by its mark, which goes apart from its line.
                             match self.selection.as_slice() {
@@ -2937,9 +2982,10 @@ impl BimApp {
         // A group hovered or selected: a dashed frame round its members and a cross at its origin, as Revit draws one.
         group_frames(&p, &model, &d, &lit, hover_lit);
         match (self.canvas.drag, local) {
-            (Some(Drag::Move(from)), Some(q)) => {
-                let by = self.dragged(&model, &view, from, view.mm(q));
-                let (a, b) = (view.px(from), view.px(from + by));
+            (Some(Drag::Move { base, .. }), Some(q)) => {
+                let square = ui.input(|i| i.modifiers.shift) || self.constrain;
+                let by = self.dragged(&model, level, &view, base, q, &self.selection, square);
+                let (a, b) = (view.px(base), view.px(base + by));
                 // An elevation dragged alone: its mark as it will stand, turned round past the line it looks at.
                 let turned = match self.selection.as_slice() {
                     &[id] => match model.elements.get(id) {
@@ -3386,10 +3432,13 @@ impl BimApp {
         params
     }
 
-    /// How far dragging the selection from `from` to `to` moves it: a lone door or window slides to the middle of its
-    /// stretch of wall when it comes within `SNAP` px of it.
-    fn dragged(&self, m: &Model, v: &View, from: P2, to: P2) -> P2 {
-        let by = round(to - from);
+    /// How far dragging the selection from `base` to the pointer at `at` moves it: the pointer snaps as the Move tool's
+    /// second point does, against the rest of the plan but never what moves (`avoid`); a lone door or window then slides to
+    /// the middle of its stretch of wall when it comes within `SNAP` px of it.
+    #[allow(clippy::too_many_arguments)]
+    fn dragged(&self, m: &Model, level: Id, v: &View, base: P2, at: (f32, f32), avoid: &[Id], square: bool) -> P2 {
+        let to = self.snap_point_without(m, level, v, at, &[base], square, avoid);
+        let by = to - base;
         let &[id] = self.selection.as_slice() else { return by };
         // A dimension's line moves only square to itself, as far as the drag goes that way: along it, it stays put.
         if let Some(Element::Dimension(d)) = m.elements.get(id) {

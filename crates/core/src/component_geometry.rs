@@ -312,6 +312,47 @@ impl<'a> Components<'a> {
         outlines
     }
 
+    /// Its pieces' plan rings where it is placed: each outline and each hole, without triangles. A tilted component gives
+    /// each piece's hull in plan; its holes, which no single projection can be trusted for, are left out. What a plan's
+    /// snap is built from, so a family's corners and edges are where the plan draws them.
+    pub(crate) fn plan_rings(&mut self, c: &Component) -> Vec<Vec<P2>> {
+        let placed = self.model.component_placement(c);
+        if !placed.upright {
+            return self
+                .corners(c)
+                .iter()
+                .filter_map(|points| {
+                    let hull = crate::geom::hull(
+                        points
+                            .iter()
+                            .map(|p| placed.place(*p))
+                            .filter(|p| p.iter().all(|v| v.is_finite()))
+                            .map(|p| P2(p[0], p[1]))
+                            .collect(),
+                    );
+                    (!hull.is_empty()).then_some(hull)
+                })
+                .collect();
+        }
+        let mut rings = Vec::new();
+        for piece in self.local(c) {
+            for ring in std::iter::once(&piece.outline).chain(&piece.holes) {
+                let placed_ring: Vec<P2> = ring
+                    .iter()
+                    .map(|q| {
+                        let p = placed.place([q.0, q.1, 0.0]);
+                        P2(p[0], p[1])
+                    })
+                    .filter(|q| q.0.is_finite() && q.1.is_finite())
+                    .collect();
+                if placed_ring.len() >= 2 {
+                    rings.push(placed_ring);
+                }
+            }
+        }
+        rings
+    }
+
     /// Its pieces where it is placed, as the 3D view draws them ([`crate::hosting::Placement::solid`]): no outline in plan.
     pub(crate) fn solids(&mut self, c: &Component) -> Vec<Piece> {
         let placed = self.model.component_placement(c);
