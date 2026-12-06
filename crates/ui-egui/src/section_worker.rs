@@ -14,6 +14,15 @@ pub(super) struct Request {
     pub fit_height: u32,
     pub ppp: f64,
     pub tints: Vec<(Id, Rgb)>,
+    /// The window's graphics card, where the picture is drawn on it: none, on the processor.
+    pub card: Option<Device>,
+}
+
+/// A graphics card to draw on, which a worker thread may hold.
+#[derive(Clone)]
+pub(super) struct Device {
+    pub device: eframe::egui_wgpu::wgpu::Device,
+    pub queue: eframe::egui_wgpu::wgpu::Queue,
 }
 
 impl Request {
@@ -25,6 +34,7 @@ impl Request {
             && self.fit_height == other.fit_height
             && self.ppp == other.ppp
             && self.tints == other.tints
+            && self.card.is_some() == other.card.is_some()
     }
 }
 
@@ -47,6 +57,51 @@ pub(super) struct Renderer {
     base: Option<Base>,
     /// What the last picture was made of, for the same picture after an edit to be made from it.
     kept: Option<render::SectionKept>,
+    /// The card the pictures are drawn on, of its own (the 3D view's is the window's), made the first time; and whether it
+    /// failed, after which the processor draws them.
+    gpu: Option<crate::gpu::Gpu>,
+    card_failed: bool,
+}
+
+/// The picture of section `id` through `pixels` drawn on `device`'s card (`gpu`, made on it the first time), from `kept` as the
+/// processor's is, and read back: the same picture, which picks, selects and is tinted as the processor's does. Some(None)
+/// where the card can't, which the processor then draws; none when cancelled.
+fn on_card(
+    (gpu, device): (&mut Option<crate::gpu::Gpu>, &Device),
+    m: &Model,
+    work: &render::SectionWork,
+    (id, pixels): (Id, View),
+    kept: Option<render::SectionKept>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<Option<(Image, render::SectionKept)>> {
+    if gpu.is_none() {
+        match crate::gpu::Gpu::from_device(device.device.clone(), device.queue.clone()) {
+            Ok(made) => *gpu = Some(made),
+            Err(_) => return Some(None),
+        }
+    }
+    let Some(card) = gpu.as_mut() else { return Some(None) };
+    let (made, kept) = render::section_card_kept_cancellable(m, work, (id, pixels), kept, cancelled)?;
+    // A big mesh is drawn in parts, each call more of it, until the picture is the exact one.
+    let mut done = false;
+    for _ in 0..100_000 {
+        if cancelled() {
+            return None;
+        }
+        match card.draw_capped(&made.mesh, &made.cam, &[], render::PAPER, Some(made.cut), None) {
+            Ok(true) => {
+                done = true;
+                break;
+            }
+            Ok(false) => {}
+            Err(_) => return Some(None),
+        }
+    }
+    if !done {
+        return Some(None);
+    }
+    let Ok(back) = card.read_back() else { return Some(None) };
+    Some(Some((Image::from_card(back.width, back.height, back.rgba, &back.ids, &made.mesh, &made.scene), kept)))
 }
 
 impl Renderer {
@@ -93,10 +148,26 @@ impl Renderer {
         if rebuilt {
             self.base = None;
             // The drawing over the picture beside the picture, which uses the render threads.
-            let kept = self.kept.take();
+            let mut kept = self.kept.take();
+            let (gpu, card_failed) = (&mut self.gpu, &mut self.card_failed);
             let (overlay, picture) = std::thread::scope(|scope| {
                 let overlay = scope.spawn(|| render::SectionOverlay::new_cancellable(m, work, request.id, view, cancelled));
-                let picture = render::section_picture_kept_cancellable(m, work, (request.id, pixels), &[], kept, cancelled);
+                // On the card where the window has one, else (or where it fails) on the processor.
+                let drawn = match request.card.as_ref().filter(|_| !*card_failed) {
+                    Some(device) => match on_card((gpu, device), m, work, (request.id, pixels), kept.take(), cancelled) {
+                        Some(Some(picture)) => Some(Some(picture)),
+                        Some(None) => {
+                            (*card_failed, *gpu) = (true, None);
+                            None
+                        }
+                        None => Some(None),
+                    },
+                    None => None,
+                };
+                let picture = match drawn {
+                    Some(picture) => picture,
+                    None => render::section_picture_kept_cancellable(m, work, (request.id, pixels), &[], kept, cancelled),
+                };
                 (overlay.join().ok().flatten(), picture)
             });
             let overlay = overlay?;
@@ -128,7 +199,7 @@ mod tests {
         let mut s = Session::new();
         s.script(r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}"#).unwrap();
         let id = s.execute("section", &json!({"start": [-1000,3000], "end": [9000,3000]})).unwrap()["id"].as_u64().unwrap();
-        Request { model: s.model, id, view: None, size: [400, 300], fit_height: 280, ppp: 1.0, tints: Vec::new() }
+        Request { model: s.model, id, view: None, size: [400, 300], fit_height: 280, ppp: 1.0, tints: Vec::new(), card: None }
     }
 
     /// A desk inside the walls and one past them: only the far one's exact points decide the frame.
@@ -141,7 +212,7 @@ component {"family":"Desk","type":"1400 x 700","at":[30000,3000],"angle":37,"off
         )
         .unwrap();
         let id = s.execute("section", &json!({"start": [-1000,-1000], "end": [9000,-1000]})).unwrap()["id"].as_u64().unwrap();
-        Request { model: s.model, id, view: None, size: [400, 300], fit_height: 280, ppp: 1.0, tints: Vec::new() }
+        Request { model: s.model, id, view: None, size: [400, 300], fit_height: 280, ppp: 1.0, tints: Vec::new(), card: None }
     }
 
     fn assert_fresh(frame: &Frame) {

@@ -89,6 +89,13 @@ impl Card {
         self.canvas.clone()
     }
 
+    /// The card a section's or an elevation's worker draws its pictures on, where the user wants the card and it hasn't failed:
+    /// the window's device, which the worker makes a card of its own on.
+    pub(crate) fn section_device(&self) -> Option<crate::section_worker::Device> {
+        let state = self.state.as_ref().filter(|s| self.wanted && !self.failed && s.adapter.get_info().backend != wgpu::Backend::Gl)?;
+        Some(crate::section_worker::Device { device: state.device.clone(), queue: state.queue.clone() })
+    }
+
     /// Whether there is a card the user can ask for.
     pub fn available(&self) -> bool {
         self.gpu.is_some() || (self.state.is_some() && !self.failed)
@@ -116,6 +123,15 @@ impl Card {
     }
 }
 
+/// A picture read back from the card ([`Gpu::read_back`]): its pixels, and at each the plane and the element it shows (each one
+/// more than its number; 0 for none), which [`Image::from_card`](bimcraft_core::view3d::Image::from_card) makes a picture of.
+pub(crate) struct ReadBack {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+    pub ids: Vec<[u32; 2]>,
+}
+
 /// The opaque surfaces' three targets, those seen through's three, and the picture they are put together in.
 struct Targets {
     size: (u32, u32),
@@ -123,12 +139,13 @@ struct Targets {
     /// The colour target itself, which a wireframe drawn in parts is copied from.
     color_texture: wgpu::Texture,
     ids: wgpu::TextureView,
+    /// The ids target itself, which a section's picture is read back from.
+    ids_texture: wgpu::Texture,
     depth: wgpu::TextureView,
     clear_color: wgpu::TextureView,
     clear_ids: wgpu::TextureView,
     clear_depth: wgpu::TextureView,
-    // Kept for a test to read back.
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// The picture itself, which a section's is read back from.
     picture: wgpu::Texture,
     picture_view: wgpu::TextureView,
     /// The opaque targets, as the later passes read them; and those seen through, as the picture's pass does.
@@ -1261,6 +1278,49 @@ impl Gpu {
         })
     }
 
+    /// The picture last drawn, read back from the card: what a section's picture is made of on its worker.
+    pub(crate) fn read_back(&self) -> Result<ReadBack, String> {
+        let targets = self.targets.as_ref().ok_or("nothing has been drawn")?;
+        let (w, h) = targets.size;
+        let guard = scopes(&self.device);
+        // Each target into a buffer, its rows as wide as a copy must be.
+        let buffer = |texture: &wgpu::Texture, bytes: usize, encoder: &mut wgpu::CommandEncoder| {
+            let row = (w as usize * bytes).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize);
+            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("bimcraft-section-read-back"),
+                size: (row * h as usize) as u64,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            encoder.copy_texture_to_buffer(
+                texture.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row as u32), rows_per_image: None },
+                },
+                texture.size(),
+            );
+            (buffer, row)
+        };
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("bimcraft-section-read-back") });
+        let (colors, color_row) = buffer(&targets.picture, 4, &mut encoder);
+        let (ids, ids_row) = buffer(&targets.ids_texture, 8, &mut encoder);
+        self.queue.submit([encoder.finish()]);
+        for b in [&colors, &ids] {
+            b.slice(..).map_async(wgpu::MapMode::Read, |_| ());
+        }
+        self.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| e.to_string())?;
+        caught(guard)?;
+        let rows = |b: &wgpu::Buffer, row: usize, bytes: usize| -> Result<Vec<u8>, String> {
+            let mapped = b.slice(..).get_mapped_range().map_err(|e| e.to_string())?;
+            Ok(mapped.chunks_exact(row).flat_map(|r| r.get(..w as usize * bytes).unwrap_or_default().to_vec()).collect())
+        };
+        let rgba = rows(&colors, color_row, 4)?;
+        let words: Vec<u32> = rows(&ids, ids_row, 8)?.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect();
+        let ids = words.as_chunks::<2>().0.to_vec();
+        Ok(ReadBack { width: w, height: h, rgba, ids })
+    }
+
     /// Where egui finds the last picture drawn.
     pub fn texture(&self) -> Option<TextureId> {
         self.texture
@@ -2199,11 +2259,8 @@ impl Gpu {
         let (render, sampled) = (wgpu::TextureUsages::RENDER_ATTACHMENT, wgpu::TextureUsages::TEXTURE_BINDING);
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
         let color_texture = texture("bimcraft-3d-color", COLOR, render | sampled | wgpu::TextureUsages::COPY_SRC);
-        let (color, ids, depth) = (
-            view(&color_texture),
-            view(&texture("bimcraft-3d-ids", IDS, render | sampled)),
-            view(&texture("bimcraft-3d-depth", DEPTH, render | sampled)),
-        );
+        let ids_texture = texture("bimcraft-3d-ids", IDS, render | sampled | wgpu::TextureUsages::COPY_SRC);
+        let (color, ids, depth) = (view(&color_texture), view(&ids_texture), view(&texture("bimcraft-3d-depth", DEPTH, render | sampled)));
         let (clear_color, clear_ids, clear_depth) = (
             view(&texture("bimcraft-3d-clear-color", COLOR, render | sampled)),
             view(&texture("bimcraft-3d-clear-ids", CLEAR_IDS, render | sampled)),
@@ -2241,6 +2298,7 @@ impl Gpu {
             color,
             color_texture,
             ids,
+            ids_texture,
             depth,
             clear_color,
             clear_ids,
@@ -2533,6 +2591,56 @@ mod tests {
         let mut s = Session::new();
         s.script(bimcraft_core::sample::SAMPLE).unwrap();
         s
+    }
+
+    /// A section's and an elevation's pictures drawn on the card, from their scenes turned to look along the model's x axis and
+    /// cut to a box, are the processor's: no more than one pixel in 200 further than six levels of a channel from it, the same
+    /// elements picked from all but one pixel in 100, and tinted alike.
+    #[test]
+    fn the_card_draws_a_section_and_an_elevation_as_the_processor_does() {
+        use bimcraft_core::render;
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's picture is not compared");
+            return;
+        };
+        let mut s = sample();
+        // One of its own, across the house with a far clip; and the sample's section and elevations.
+        s.execute("section", &serde_json::json!({"start": [4000, -1500], "end": [6000, 8500], "depth": 3000})).unwrap();
+        let m = Arc::clone(&s.model);
+        let views: Vec<Id> = m.elements.iter().map(|(id, _)| *id).filter(|id| m.section_geometry(*id).is_some()).collect();
+        assert!(views.len() >= 6, "the sample's four elevations and its section, and the one made here");
+        let work = render::SectionWork::new(&m);
+        let wall = *m.elements.iter().find(|(_, e)| e.category() == "wall").unwrap().0;
+        let mut compared = 0;
+        for id in views {
+            let fit = render::section_fit(&m, id, 480, 320);
+            for view in [fit, render::View { scale: fit.scale * 2.0, cx: fit.cx + 1500.0, ..fit }] {
+                let cpu = render::section_picture(&m, id, view, &[]).unwrap();
+                let (card, _) = render::section_card_kept_cancellable(&m, &work, (id, view), None, &|| false).unwrap();
+                while !gpu.draw_capped(&card.mesh, &card.cam, &[], PAPER, Some(card.cut), None).unwrap() {}
+                let crate::gpu::ReadBack { width: w, height: h, rgba, ids } = gpu.read_back().unwrap();
+                assert_eq!((w, h), (cpu.width, cpu.height));
+                let far = |a: &[u8], b: &[u8]| a[..3].iter().zip(&b[..3]).any(|(x, y)| x.abs_diff(*y) > 6);
+                let n = (w * h) as usize;
+                let wrong = (0..n).filter(|&k| far(&rgba[4 * k..4 * k + 4], &cpu.rgba[4 * k..4 * k + 4])).count();
+                assert!(wrong * 200 <= n, "{id}: {wrong} pixels of {n} differ from the processor's");
+                let mut image = bimcraft_core::view3d::Image::from_card(w, h, rgba, &ids, &card.mesh, &card.scene);
+                let picked = |i: &bimcraft_core::view3d::Image, k: usize| {
+                    let (x, y) = ((k % w as usize) as f64 + 0.5, (k / w as usize) as f64 + 0.5);
+                    (i.pick(x, y), i.face(x, y))
+                };
+                let other = (0..n).filter(|&k| picked(&image, k) != picked(&cpu, k)).count();
+                assert!(other * 100 <= n, "{id}: {other} pixels of {n} pick otherwise");
+                // Tinted as the processor's picture is.
+                let mut tinted = cpu.clone();
+                let tints = [(wall, Rgb(255, 160, 0))];
+                assert!(image.retint_section(&tints) && tinted.retint_section(&tints));
+                let wrong = (0..n).filter(|&k| far(&image.rgba[4 * k..4 * k + 4], &tinted.rgba[4 * k..4 * k + 4])).count();
+                assert!(wrong * 100 <= n, "{id}: {wrong} pixels of {n} tinted otherwise");
+                compared += 1;
+            }
+        }
+        assert!(compared >= 12);
     }
 
     #[test]

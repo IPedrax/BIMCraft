@@ -2728,6 +2728,43 @@ pub fn section_picture_kept_cancellable(
             SectionKept { tris: Vec::new(), id, view, generation: 0, again: false },
         ));
     }
+    let SceneKept { scene, cam, clip, look, again } = section_scene_kept(m, work, (id, view), kept, cancelled)?;
+    let image = scene.picture_cancellable(&cam, Some(&clip), tints, &look, cancelled);
+    if cancelled() {
+        return None;
+    }
+    // Its twin, which tests hold it to: the picture of the scene made whole.
+    #[cfg(test)]
+    {
+        let solids = (&work.solids, &work.ranges, &work.placed[..], &work.boxes[..]);
+        if let Err(e) =
+            image.same_as(&Scene::section(m, solids, &cam, &clip, &look).picture_cancellable(&cam, Some(&clip), tints, &look, &|| false))
+        {
+            panic!("a section's picture from the one before an edit isn't the picture made whole: {e}");
+        }
+    }
+    Some((image, SectionKept { tris: scene.into_tris(), id, view, generation: work.generation, again }))
+}
+
+/// What a section's or an elevation's picture is drawn from: its scene, the camera and clip it is seen through, its look, and
+/// whether the scene was made from the one before.
+struct SceneKept {
+    scene: Scene,
+    cam: Camera,
+    clip: view3d::Clip,
+    look: Look,
+    again: bool,
+}
+
+/// The scene of section `id` through `view`, from `kept` where that is of the same view and `work` was brought up to date from
+/// its state by one edit ([`section_picture_kept_cancellable`]). `work` is of `m`.
+fn section_scene_kept(
+    m: &Model,
+    work: &SectionWork,
+    (id, view): (Id, View),
+    kept: Option<SectionKept>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<SceneKept> {
     let (cam, clip) = section_camera(m, id, view)?;
     let look = Look::of(m, id);
     let solids = (&work.solids, &work.ranges, &work.placed[..], &work.boxes[..]);
@@ -2750,18 +2787,46 @@ pub fn section_picture_kept_cancellable(
         _ => (Scene::section_tris(m, solids, (&cam, &clip, &look), None, cancelled)?, false),
     };
     let scene = Scene::section_of(m, tris, cancelled)?;
-    let image = scene.picture_cancellable(&cam, Some(&clip), tints, &look, cancelled);
+    Some(SceneKept { scene, cam, clip, look, again })
+}
+
+/// A section or an elevation as a card draws it: its scene turned to look along the model's x axis ([`view3d::card_view`]),
+/// as the card's mesh; the camera and the box the card draws it through; and the scene, which picks and selects in it.
+pub struct SectionCard {
+    pub mesh: std::sync::Arc<view3d::gpu::Mesh>,
+    pub scene: std::sync::Arc<Scene>,
+    pub cam: Camera,
+    pub cut: (view3d::P3, view3d::P3),
+    pub look: Look,
+}
+
+/// [`section_picture_kept_cancellable`] for a card: what it draws the picture from, made from `kept` as the picture is, and what
+/// it is made of, to keep. The card draws the same pixels as the processor's picture, but where the two round a pixel at an
+/// edge otherwise.
+pub fn section_card_kept_cancellable(
+    m: &Model,
+    work: &SectionWork,
+    (id, view): (Id, View),
+    kept: Option<SectionKept>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<(SectionCard, SectionKept)> {
     if cancelled() {
         return None;
     }
-    // Its twin, which tests hold it to: the picture of the scene made whole.
-    #[cfg(test)]
-    if let Err(e) =
-        image.same_as(&Scene::section(m, solids, &cam, &clip, &look).picture_cancellable(&cam, Some(&clip), tints, &look, &|| false))
-    {
-        panic!("a section's picture from the one before an edit isn't the picture made whole: {e}");
+    if !work.is_of(m) {
+        let fresh = SectionWork::new_cancellable(m, cancelled)?;
+        return section_card_kept_cancellable(m, &fresh, (id, view), None, cancelled);
     }
-    Some((image, SectionKept { tris: scene.into_tris(), id, view, generation: work.generation, again }))
+    let SceneKept { scene, cam, clip, look, again } = section_scene_kept(m, work, (id, view), kept, cancelled)?;
+    let tris = scene.tris_list();
+    let (turned_cam, cut) = view3d::card_view(&cam, &clip);
+    let scene = scene.turned(cam.target, -cam.azimuth);
+    let look = look.in_hidden_line();
+    let mut mesh = view3d::gpu::Mesh::new_cancellable(&scene, &look, cancelled).ok()??;
+    // A section's picture draws its edges and nothing else of what a 3D view's display adds.
+    mesh.display = view3d::DisplayOptions::default();
+    let card = SectionCard { mesh: std::sync::Arc::new(mesh), scene: std::sync::Arc::new(scene), cam: turned_cam, cut, look };
+    Some((card, SectionKept { tris, id, view, generation: work.generation, again }))
 }
 
 /// Render on a worker, checking cancellation between geometry/raster chunks.
