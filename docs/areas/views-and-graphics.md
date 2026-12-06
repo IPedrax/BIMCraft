@@ -74,8 +74,12 @@ block, and the level heads, spot elevations, section and elevation types and tex
 series, its object styles and BIMCraft Lettering text types, `UA – Standard`, `UA – Section` (Arabic `1—1`), `UA – Elevation`
 (Cyrillic `А—А`, skipping З Й О Ч Ь Ы Ъ), `UA – Level Head` (metres, three places, `±0.000`) and `UA – Spot Elevation` (a
 rectangle frame), with the four `UA – … Head` annotation families and their `Title ← {name}`, `Mark ← {number}`,
-`Name ← {name}`, `Elevation ← {value}` and `Value ← {value}` bindings. Its numbers are a starting point checked against the
-standard where cited, not a certification. `custom_standard` makes that copy (`like` a built-in or another copy of the project's), and Duplicate starts
+`Name ← {name}`, `Elevation ← {value}` and `Value ← {value}` bindings. Its title block is ДСТУ form 3 (додаток Д): 185 × 55
+mm, the left 65 mm for graphs 14–19 (change table headings) and 10–13 (developed, checked, norm control, approved; name,
+signature, date), the right 120 mm for the designation, object, building, sheet images, stage, sheet number and count, and
+organization, with rows 10/15/10/15/5 mm and a 5 mm “Копировал / Формат” row. `Model::title_block_of` draws it for a sheet
+that names no title block and has no project title block for its paper; the project’s own title block wins. Its numbers are a
+starting point checked against the standard where cited, not a certification. `custom_standard` makes that copy (`like` a built-in or another copy of the project's), and Duplicate starts
 it from what the project draws now (`from_project`), so switching to it changes no drawing. Its own copy is edited whole: name, region,
 references, description, projection, default units, sheet margins, pens, object styles, dimension style, and its own level heads and
 spot elevations; the generic commands (`line_weights`, `object_styles`, `level_type`, `spot_elevation_type`) write to both the project
@@ -1042,13 +1046,16 @@ the picture shows under them (`dims3d::pick`).
 ## Title blocks
 
 A sheet is drawn with the built-in title box unless it names a title block of the project's own (`Sheet::title_block`, a library
-entry of kind `title-block`, held by GUID in a file like any other name; FORMAT 18). A title block (`titleblock.rs`) is a box, `width`
+entry of kind `title-block`, held by GUID in a file like any other name; FORMAT 18). A technical standard may own a title block
+(`StandardDefinition.title_block_name`/`title_block`): the Ukrainian standard owns ДСТУ form 3 (`UA – Title Block`, 185 × 55),
+and `Model::title_block_of` draws it when the sheet names none and the project has no title block for that paper. A project's own
+title block wins over the standard's. A title block (`titleblock.rs`) is a box, `width`
 by `height` mm, that stands in the sheet's bottom right corner inside the border, where the built-in one stands, with lines (in pens),
 solid fills (a logo) and lettering, all in mm on paper from its own bottom left corner; the border and NBR 17067's folding marks are
 drawn as before, and a view placed by default goes above its height (`sheet::spot`). Lettering may name fields as `{KEY}`: a field the
 title block defines (`fields`: a key, a label for the desktop, a default) is the project's (`scope: project`, one value in
 `Model::title_values`, the same on every sheet) or each sheet's (`scope: sheet`, `Sheet::fields`); the automatic ones (`titleblock::AUTO`:
-PROJECT, SHEET_NAME, SHEET_NUMBER, SCALE (`1 : 100`, or AS INDICATED when the views' differ), DATE in the project's language, SHEET_INDEX and SHEET_COUNT by
+PROJECT, SHEET_NAME, SHEET_NUMBER, SCALE (`1 : 100`, or AS INDICATED when the views' differ), PAPER (A3, ANSI D), DATE in the project's language, SHEET_INDEX and SHEET_COUNT by
 sheet number in reading order, REVISION, the latest of the revision clouds on the sheet and on the views placed on it, and the project's
 information (`project_info`, Manage > Project Information): CLIENT, PROJECT_NUMBER, PROJECT_ADDRESS, PROJECT_STATUS, ISSUE_DATE, AUTHOR,
 ORGANIZATION, ORGANIZATION_DESCRIPTION and BUILDING, which `title_values` sets there too) need no

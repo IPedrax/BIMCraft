@@ -777,8 +777,8 @@ from what the project draws now (Start from the project's current settings), and
 edited in the same tabs: Overview (region, governing body, references, description, projection, default units), Line Weights, Sheets &
 Margins, Object Styles, and Dimensions & Annotations, with Save, Rename and Delete. The Ukrainian preset's Dimensions &
 Annotations tab shows its dimension type, `UA – Level Head` (`±0.000`), `UA – Spot Elevation` (`+3.600` in a frame),
-`UA – Section` (`1—1`), `UA – Elevation` (`А—А`), its `UA – 2.5` to `UA – 10.0` text types and its four annotation families;
-the same tab edits the adopted type names in a copy. A banner says when the project's values differ from
+`UA – Section` (`1—1`), `UA – Elevation` (`А—А`), its `UA – 2.5` to `UA – 10.0` text types, its four annotation families and
+`UA – Title Block` (ДСТУ form 3, 185 × 55 mm); the same tab edits the adopted type names and the title block in a copy. A banner says when the project's values differ from
 the standard and offers Save as my standard (a copy of the drawing) or Adopt the standard. Line Weights, Object Styles, and the Spot
 Elevation and Level Type Properties dialogs follow the same rule: under a built-in standard their fields are read-only and a
 Duplicate Standard… button makes the copy; under one of the project's they edit it. Project units are never locked. The dialog applies a

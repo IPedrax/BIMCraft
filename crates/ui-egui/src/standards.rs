@@ -668,6 +668,12 @@ fn dimensions_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, m: 
     };
     ui.label(tf("Preview: spot elevations {}", &[&spots]));
     ui.add_space(8.0);
+    ui.label(RichText::new(t("Title Block")).strong());
+    match def.adopted_title_block() {
+        Some((name, block)) => ui.label(format!("{name} — {:.0} × {:.0} mm", block.width, block.height)),
+        None => ui.label(t("The built-in title box")),
+    };
+    ui.add_space(8.0);
     ui.label(RichText::new(t("Section Head")).strong());
     let mut adopted_section = def.adopted_section_type().map(|(name, _)| name.clone());
     let mut section_name = adopted_section.clone().unwrap_or_default();
