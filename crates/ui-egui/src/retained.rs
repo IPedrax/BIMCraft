@@ -555,7 +555,7 @@ fn build(pipeline: &Pipeline, key: &Key, selected: &[Id], hovered: Option<Id>, c
 }
 
 /// `tinted` brought to `selected` and `hovered`, each element whose tint changes tessellated again and written where it is.
-/// False when that can't be done (most of the drawing changes, or its triangles came out otherwise): make it again.
+/// False when that can't be done (a piece's triangles came out otherwise): make it again.
 fn retint(pipeline: &Pipeline, key: &Key, mesh: &Mesh, tinted: &mut Tinted, selected: &[Id], hovered: Option<Id>) -> bool {
     #[derive(PartialEq)]
     enum Tint {
@@ -584,9 +584,9 @@ fn retint(pipeline: &Pipeline, key: &Key, mesh: &Mesh, tinted: &mut Tinted, sele
         owned
     });
     let pieces: usize = changed.iter().filter_map(|id| owned.get(id)).map(Vec::len).sum();
-    if pieces > d.prims.len() / 4 + 16 {
-        return false;
-    }
+    // A tint writes its elements where they are, however many they are: retessellating them is never more than making the
+    // whole drawing again, and it keeps hover and selection off the interface's thread. The old cut here (`prims / 4 + 16`)
+    // made hovering one large floor or roof stall on a full rebuild.
     let (at, reach, look) = (key.look.place(), key.look.reach(), &key.look);
     let mut tessellator = Tessellator::new(look.pixels_per_point, look.options, [1, 1], Vec::new());
     tessellator.set_clip_rect(reach);
