@@ -17,6 +17,12 @@
     ]
   },
   "method": "Release builds; three alternating before/after runs after all compilation and correctness tests finished; nine changing-camera frames and nine edits per run; medians across runs.",
+  "hover_retint": {
+    "status": "pending",
+    "change": "ТЗ-053: a change of tints alone is replayed from the picture's untinted base (Image::retint) instead of rasterizing the scene.",
+    "metric": "3d_hover_change_{median,p95,max} from crates/ui-egui/examples/redraw.rs",
+    "target_ms": {"median": 4.0, "p95": 16.7, "max": 33.0}
+  },
   "before": {
     "ms": {
       "check": 87.468272,

@@ -14,7 +14,12 @@ fn run() -> Result<(), String> {
         .with_max_steps(32)
         .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s));
     h.run();
-    let mut report = json!({"fixture":"synthetic-highrise", "resolution":[1280,800], "ms":{}});
+    let mut report = json!({
+        "fixture": "synthetic-highrise",
+        "resolution": [1280, 800],
+        "threads": std::thread::available_parallelism().map_or(1, |n| n.get()),
+        "ms": {}
+    });
     for (name, sheet) in [("plan", h.state().sheet), ("3d", Sheet::View3D)] {
         h.state_mut().sheet = sheet;
         h.run();
@@ -37,6 +42,23 @@ fn run() -> Result<(), String> {
                 json!(frames[(frames.len() * 95).div_ceil(100) - 1]);
             report["ms"][format!("{name}_{}_max", if hover { "hover" } else { "idle" })] = json!(frames[frames.len() - 1]);
         }
+        // Crossing into another element, back and forth: the frames a change of tint makes, kept apart from those that move
+        // within one element. Two points on the fixture's solids stand on different elements.
+        let (a, b) = (egui::pos2(480.0, 320.0), egui::pos2(760.0, 500.0));
+        let mut frames = Vec::new();
+        for i in 0..=50 {
+            h.hover_at(if i % 2 == 0 { a } else { b });
+            h.ctx.request_repaint();
+            let start = Instant::now();
+            h.step();
+            if i > 0 {
+                frames.push(start.elapsed().as_secs_f64() * 1000.0);
+            }
+        }
+        frames.sort_by(f64::total_cmp);
+        report["ms"][format!("{name}_hover_change_median")] = json!(frames[frames.len() / 2]);
+        report["ms"][format!("{name}_hover_change_p95")] = json!(frames[(frames.len() * 95).div_ceil(100) - 1]);
+        report["ms"][format!("{name}_hover_change_max")] = json!(frames[frames.len() - 1]);
     }
     println!("{}", serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?);
     Ok(())

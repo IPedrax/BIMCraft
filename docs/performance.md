@@ -114,8 +114,24 @@ Validation is unchanged; the small edit-time difference is not claimed as an opt
 
 The post-test UI probe at 1280 × 800 measured 2.0 ms idle plan frames (2.3 ms while moving the
 pointer), and 1.4 ms idle 3D frames. However, 3D hover's p95 is 129 ms (maximum 139 ms) because
-crossing into another element invalidates the tinted image. On the processor that stall remains; on the card a changed
-tint is a 1.3 ms draw (see below), which is the retained GPU highlighting it needed.
+crossing into another element invalidates the tinted image. On the card a changed tint is a 1.3 ms
+draw, which is the retained GPU highlighting it needed.
+
+**Hover retint (ТЗ-053, implemented 2026-12-06).** The processor picture now keeps an untinted base
+(`Image`'s `TintPaint`: each pixel's colour before tints, whether a tint draws it whole, its owner,
+the surfaces seen through, and the levels' marks). A change of tints alone — hover, selection — is
+replayed from that base by `Image::retint`, pixel for pixel, with no rasterization and no new scene.
+`Orbit` keeps the picture beside its shot, so a `base_key` (model, camera, ground, card, box, caps)
+that is unchanged takes the retint path; any change of camera, model, visibility, style, section box
+or the picture's size still draws the whole picture. The picture on the card keeps its own cheap
+owner write (`Frame::Picture`), unchanged. Sections keep `retint_section`; wireframes, section boxes
+and frames past the memory budget (128 MiB, `TINT_PAINT_BUDGET`, or past 16 Mpixels) fall back to the full render.
+
+`examples/redraw.rs` now also measures `3d_hover_change_*` and `plan_hover_change_*`, which cross
+between two elements and so isolate the frame a tint change makes from frames that move within one.
+The recorded numbers above predate the change and still show the old stall; the retint baseline is
+to be recorded by the next release run on the target machine (`cargo run --release -p
+bimcraft-ui-egui --example redraw`).
 
 An additional 80-storey probe (38,081 elements) measured approximately 27 ms plan regeneration,
 376 ms edits, 380 ms changing-camera frames and 1.23 s scene construction. It ran during the

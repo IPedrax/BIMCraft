@@ -102,7 +102,9 @@ settled picture, byte for byte, with the card's picture before the piece, on a m
 - **The settled picture.** Pixel for pixel what the card draws today. Pieces 3, 4 and 5 are never allowed to change it; piece 6 only
   before the view stops. Where the card already differs from the processor (level lines, about 0.12% of a house's pixels) it stays as is.
 - **Picking.** What's under a pixel is what that pixel shows, including through a stand-in being replaced and through what's seen through.
-- **Hover and selection.** A tint is still a write to an owner, never a redraw of geometry.
+- **Hover and selection.** A tint is still a write to an owner, never a redraw of geometry. On the processor this is now
+  done too (ТЗ-053): `Image::retint` replays the picture from its untinted base, and `Orbit` takes that path whenever only the
+  tints changed.
 - **Exports.** PNG, PDF, sheets and the CLI are untouched by this plan.
 - **Never crash.** Everything the card can refuse is caught and answered, as `caught` does today.
 
