@@ -7562,7 +7562,7 @@ fn the_ukrainian_standard_adopts_sections_elevations_and_text() {
     house(&mut s);
     let section = run(&mut s, "section", json!({"start": [0, 0], "end": [5000, 0]}))["id"].as_u64().unwrap();
     let elevation = run(&mut s, "elevation", json!({"start": [0, 0], "end": [0, 5000]}))["id"].as_u64().unwrap();
-    assert_eq!(element(&mut s, section)["type"], Value::Null);
+    assert_eq!(element(&mut s, section)["type"], "Section Head");
     run(&mut s, "standard", json!({"set": "ua", "adapt_all": false, "adopt_dimension_types": true}));
     assert_eq!(element(&mut s, section)["type"], "UA – Section");
     assert_eq!(element(&mut s, elevation)["type"], "UA – Elevation");
