@@ -349,7 +349,9 @@ fn precision_project_decimals_keep_their_display_and_untouched_values() {
         h.state_mut().selection = ids(&h, "component");
         h.run();
         press(&mut h, "Edit Type");
-        let expected = h.state().session.model.field(55.0);
+        // Show Units is on: the unit follows, unless the field says its own.
+        let field = h.state().session.model.field(55.0);
+        let expected = if field.ends_with('m') { field } else { format!("{field} m") };
         let expected_precision = h.state().session.model.decimals;
         assert_eq!(h.get_by_role_and_label(Role::TextInput, "Width").accesskit_node().value(), Some(expected));
         type_into(&mut h, "Gap", "4 mm");

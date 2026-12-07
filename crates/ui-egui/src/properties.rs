@@ -987,7 +987,8 @@ pub(crate) fn family_shown(kind: Holds, raw: &str, units: Units, show_units: boo
     match kind {
         Holds::Length => {
             let text = o.without_trailing_zeros(units.field(x));
-            if show && !units.imperial() { o.with_unit(text, units.name()) } else { text }
+            // A length the units would round says its own (`55 mm` in metres): no second one.
+            if show && !units.imperial() && !has_length_unit(&text) { o.with_unit(text, units.name()) } else { text }
         }
         Holds::Area => {
             let (area, unit) = display.area(units, x);
@@ -5376,8 +5377,17 @@ impl FamilyDialog {
             .get(&family)
             .map(|f| {
                 let values = f.values(&name, &Default::default()).unwrap_or_default();
+                // A length is shown in the project's decimals, which keeping its precision needs, with its unit where Show Units
+                // asks and it does not say its own.
+                let length = |x: f64| {
+                    let o = m.display.options(bimcraft_core::units::Quantity::Length);
+                    let text = o.without_trailing_zeros(m.field(x));
+                    let show = o.show_units.unwrap_or(show_units) && !m.units.imperial() && !has_length_unit(&text);
+                    if show { o.with_unit(text, m.units.name()) } else { text }
+                };
                 let typed = |p: &bimcraft_core::family::Parameter| match values.get(&p.name) {
-                    Some(Val::Number(x)) if matches!(p.kind, Holds::Length | Holds::Area | Holds::Volume | Holds::Angle) => {
+                    Some(Val::Number(x)) if p.kind == Holds::Length => length(*x),
+                    Some(Val::Number(x)) if matches!(p.kind, Holds::Area | Holds::Volume | Holds::Angle) => {
                         family_shown(p.kind, &plain(*x), m.units, show_units, &m.display)
                     }
                     Some(Val::Number(x)) if p.kind == Holds::YesNo => (if *x != 0.0 { "1" } else { "0" }).to_string(),
@@ -5390,7 +5400,9 @@ impl FamilyDialog {
                     .filter(|p| !p.instance)
                     .map(|p| {
                         let original = match values.get(&p.name) {
-                            Some(Val::Number(x)) if p.kind == Holds::Length => Some(OriginalLength::new(m, *x)),
+                            Some(Val::Number(x)) if p.kind == Holds::Length => {
+                                Some(OriginalLength { text: length(*x), value: *x, edited: false })
+                            }
                             _ => None,
                         };
                         (p.name.clone(), p.kind, typed(p), p.formula.is_some() || p.reporting, p.group(), original)
