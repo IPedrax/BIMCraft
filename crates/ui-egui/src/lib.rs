@@ -316,6 +316,7 @@ pub enum Tool {
     SpotSlope,
     /// A spot coordinate: the point it reads, once clicked; the next click ends its leader.
     SpotCoordinate(Option<P2>),
+    NorthArrow,
     /// A ruler laid between two points: the first, once clicked.
     Measure(Option<P2>),
     /// Tag the door or window clicked.
@@ -1933,7 +1934,7 @@ const PANELS: [(Tab, &[&str]); 14] = [
     (Tab::Lightning, &["Select", "Capture & Descent", "Earthing"]),
     (Tab::Data, &["Select", "Outlets & Equipment", "Cabling"]),
     (Tab::Insert, &["Link", "Import"]),
-    (Tab::Annotate, &["Select", "Dimension", "Detail", "Region", "Text", "Measure", "Tag"]),
+    (Tab::Annotate, &["Select", "Dimension", "Detail", "Region", "Symbols", "Text", "Measure", "Tag"]),
     (Tab::Massing, &["Conceptual Mass", "Model by Face"]),
     (Tab::Collaborate, &["Work Together"]),
     (Tab::View, &["Graphics", "Create", "Sheet Composition", "Windows"]),
@@ -2577,6 +2578,7 @@ impl BimApp {
             Tool::Spot => Some("Spot Elevation"),
             Tool::SpotSlope => Some(msg!("Spot Slope")),
             Tool::SpotCoordinate(_) => Some("Spot Coordinate"),
+            Tool::NorthArrow => Some(msg!("North Arrow")),
             Tool::Measure(_) => Some("Measure"),
             Tool::Tag => Some("Tag"),
             Tool::Section(_) => Some("Section"),
@@ -3766,6 +3768,7 @@ impl BimApp {
             Some(Element::Spot(sp)) if sp.slope => Tool::SpotSlope,
             Some(Element::Spot(sp)) if sp.coordinate => Tool::SpotCoordinate(None),
             Some(Element::Spot(_)) => Tool::Spot,
+            Some(Element::NorthArrow(_)) => Tool::NorthArrow,
             Some(Element::Tag(_)) => Tool::Tag,
             Some(Element::Section(_)) => Tool::Section(None),
             Some(Element::Elevation(_)) => Tool::Elevation,
@@ -3878,6 +3881,10 @@ impl BimApp {
     }
 
     pub(crate) fn set_tool(&mut self, mut tool: Tool) {
+        if tool == Tool::NorthArrow && self.plan_key().is_none() {
+            self.status = Status { text: t("Open a plan to place a north arrow").into(), error: true };
+            return;
+        }
         if tool != Tool::Modify {
             self.cancel_roof_edge_edit();
         }
@@ -5962,6 +5969,18 @@ impl BimApp {
         self.dimension_panel(ui);
         self.detail_panel(ui);
         self.region_panel(ui);
+        ui.add_enabled_ui(self.plan_key().is_some(), |ui| {
+            self.tools(
+                ui,
+                "Symbols",
+                &[(
+                    Icon::NorthArrow,
+                    msg!("North Arrow"),
+                    msg!("North Arrow: click in a plan to place an arrow pointing to true north"),
+                    Tool::NorthArrow,
+                )],
+            );
+        });
         self.tools(
             ui,
             "Text",
@@ -7837,6 +7856,7 @@ impl BimApp {
             Tool::Acquire => msg!("Click a linked model or a CAD drawing: this project takes its shared coordinates. Esc cancels."),
             Tool::SpotCoordinate(None) => msg!("Click the point the spot coordinate reads; it snaps."),
             Tool::SpotCoordinate(Some(_)) => msg!("Click where its leader ends. Esc cancels."),
+            Tool::NorthArrow => msg!("Click where the north arrow goes. Esc cancels."),
             Tool::ExportRegion(None) => msg!("Click a corner of the region to export. Esc goes back to Export."),
             Tool::ExportRegion(Some(_)) => msg!("Click the region's opposite corner. Esc goes back to Export."),
             Tool::SpecifyPoint => {

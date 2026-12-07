@@ -233,7 +233,10 @@ go through it, and the minimap draws the plan turned too. Properties' Graphics g
 North) under Detail Level for a plan and a ceiling plan. Tests: `coordinates_tests.rs` (the angle, the fit, the sheet),
 `tests/coordinates.rs` (the dropdown, a click through the turned canvas).
 
-The north arrow annotation, and the map and the sun (the plan's stage 8), are on the [roadmap](../../ROADMAP.md) (0.9).
+Choose **Annotate > North Arrow**, then click in the plan to place the symbol. The `north_arrow` command takes `at` and
+optionally `view`. The same arrow points toward the active location's true north in either orientation. It points up in a
+True North plan and turns by the site's angle in a Project North plan. The symbol keeps its paper size and exports through
+the plan's viewport on a sheet. The map and the sun are on the [roadmap](../../ROADMAP.md) (0.9).
 
 ## The desktop: Manage > Project Location
 

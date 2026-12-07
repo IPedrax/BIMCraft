@@ -1687,6 +1687,14 @@ pub static ALL: &[Command] = &[
         spot_coordinate,
     ),
     edit(
+        "north_arrow",
+        ui_msg!("North Arrow"),
+        &[],
+        "{at: [x, y], view?} place an arrow pointing to true north in a plan (the lowest by default). Its direction \
+         follows the active project location and its size stays fixed on paper",
+        north_arrow,
+    ),
+    edit(
         "spot_coordinate_type",
         ui_msg!("Spot Coordinate Types"),
         &[],
@@ -5597,6 +5605,9 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("size".into(), json!([w, h]));
             extra.insert("columns".into(), json!(sh.headings));
             extra.insert("rows".into(), json!(sh.rows));
+        }
+        Element::NorthArrow(_) => {
+            extra.insert("level".into(), json!(m.level_of(e)));
         }
         Element::DetailGroup(_) | Element::ModelGroup(_) => {
             extra.insert("member_ids".into(), json!(crate::groups::members(m, id)));
@@ -16418,6 +16429,16 @@ fn spot_coordinate(s: &mut Session, p: &Value) -> R {
         "text": text, "host": host}))
 }
 
+fn north_arrow(s: &mut Session, p: &Value) -> R {
+    let c = "north_arrow";
+    only(c, p, &["at", "view"])?;
+    let at = point_req(c, p, "at")?;
+    let view = view_param(c, &s.model, p, false)?;
+    let arrow = crate::model::NorthArrow { view: s.model.guid(view), at };
+    let id = s.model_mut().insert(Element::NorthArrow(arrow));
+    Ok(json!({"id": id}))
+}
+
 fn spot_coordinate_type(s: &mut Session, p: &Value) -> R {
     use crate::spots::SpotCoordinateType;
     let c = "spot_coordinate_type";
@@ -19586,6 +19607,7 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
             Element::Dimension(d) => d.view = Some(guid),
             Element::Tag(t) => t.view = Some(guid),
             Element::Text(n) => n.view = guid,
+            Element::NorthArrow(n) => n.view = guid,
             Element::Spot(sp) => sp.view = guid,
             Element::DetailLine(l) => l.view = guid,
             Element::FilledRegion(r) => r.view = guid,
@@ -24024,6 +24046,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             sp.at = f(sp.at);
             sp.end = sp.end.map(f);
         }
+        Element::NorthArrow(n) => n.at = f(n.at),
         Element::DetailLine(l) => l.curve = l.curve.map(|p| micron(f(p))),
         // Its sketch went with it, above; its pattern goes too.
         Element::FilledRegion(r) => (r.pattern_origin, r.pattern_angle) = turned(f, r.pattern_origin, r.pattern_angle),
@@ -26815,6 +26838,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::Viewport(v)) => gone.contains(&v.sheet) || gone.contains(&v.view),
                 Some(Element::Text(n)) => gone.contains(&n.view),
                 Some(Element::Annotation(a)) => gone.contains(&a.view),
+                Some(Element::NorthArrow(n)) => gone.contains(&n.view),
                 Some(Element::DetailLine(l)) => gone.contains(&l.view),
                 Some(Element::FilledRegion(r)) => gone.contains(&r.view),
                 Some(Element::DetailGroup(g)) => gone.contains(&g.view),
@@ -27016,6 +27040,7 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         // Notes and spot elevations go with their view, spots with what they read.
                         Element::Text(n) => gone.contains(&n.view),
                         Element::Annotation(a) => gone.contains(&a.view),
+                        Element::NorthArrow(n) => gone.contains(&n.view),
                         Element::DetailLine(l) => gone.contains(&l.view),
                         Element::FilledRegion(r) => gone.contains(&r.view),
                         Element::DetailGroup(g) => gone.contains(&g.view),

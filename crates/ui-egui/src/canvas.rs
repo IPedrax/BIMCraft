@@ -4092,6 +4092,9 @@ impl BimApp {
             Tool::Spot => {
                 self.run("spot", json!({"at": point(round(v.mm(at))), "view": key}));
             }
+            Tool::NorthArrow => {
+                self.run("north_arrow", json!({"at": point(round(v.mm(at))), "view": key}));
+            }
             Tool::SpotSlope => {
                 self.run("spot_slope", json!({"at": point(round(v.mm(at))), "view": key}));
             }
@@ -6920,6 +6923,10 @@ impl BimApp {
                     slope: true,
                     ..Spot::new(m.guid(key), at)
                 }));
+                return;
+            }
+            Tool::NorthArrow => {
+                sketched(&Element::NorthArrow(bimcraft_core::model::NorthArrow { view: m.guid(key), at: round(v.mm(q)) }));
                 return;
             }
             // The spot coordinate as it would be: on the cursor, then from its point to the cursor.

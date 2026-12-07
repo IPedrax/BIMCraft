@@ -263,6 +263,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// section's or an elevation's dimension may measure to what the view sees edge on of a wall, a floor, a ceiling, a column, a
 /// door or a window, its top and bottom new faces (`Face::Top`, `Face::Bottom`); a build that reads up to 20 would drop it. A file
 /// of 23 needs no step: it holds none of them.
+/// 21 also holds true-north arrows in plans. Older project files have none.
 pub const FORMAT: u32 = 21;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -1908,6 +1909,14 @@ impl Spot {
     }
 }
 
+/// A north arrow anchored in a plan. Its direction comes from the active project location.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NorthArrow {
+    pub view: Guid,
+    pub at: P2,
+}
+
 /// Another project shown in this one, a reference that can't be edited: Revit's linked model. The file stays where it is;
 /// what it holds is read when the link is made, and again by `reload`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -3235,6 +3244,7 @@ macro_rules! visit_refs {
             Element::Text(n) => f(& $($m)? n.view),
             Element::Annotation(a) => f(& $($m)? a.view),
             Element::Table(t) => f(& $($m)? t.view),
+            Element::NorthArrow(n) => f(& $($m)? n.view),
             Element::DetailLine(l) => f(& $($m)? l.view),
             Element::FilledRegion(r) => f(& $($m)? r.view),
             Element::DetailGroup(g) => {
@@ -3682,6 +3692,8 @@ pub enum Element {
     #[serde(rename = "repeatingdetail")]
     RepeatingDetail(RepeatingDetail),
     Spot(Spot),
+    #[serde(rename = "northarrow")]
+    NorthArrow(NorthArrow),
     Schedule(Schedule),
     View3D(View3D),
     PlanView(PlanView),
@@ -3901,6 +3913,7 @@ impl Element {
             Element::RepeatingDetail(_) => "repeatingdetail",
             Element::Spot(sp) if sp.coordinate => "spotcoordinate",
             Element::Spot(_) => "spot",
+            Element::NorthArrow(_) => "northarrow",
             Element::Link(_) => "link",
             Element::PointCloud(_) => "pointcloud",
             Element::CadImport(_) => "cadimport",
@@ -7452,6 +7465,7 @@ impl Model {
         // 20 to 21 (a framing system's `holes`) has no step: a file of 20 holds none, which is empty.
         // 20 to 21 (a shaft's `openings`) has no step: a file of 20 holds none, which is empty.
         // `near` (a section's or an elevation's near clip), also 24's, has no step: without it a view starts at its line, as it did.
+        // 20 to 21 (north arrows) has no step: a file of 20 holds none.
         self.format = FORMAT;
     }
 
@@ -8163,6 +8177,7 @@ impl Model {
             Element::Text(Note { view, .. })
             | Element::Annotation(Annotation { view, .. })
             | Element::Table(crate::table::Table { view, .. })
+            | Element::NorthArrow(NorthArrow { view, .. })
             | Element::Spot(Spot { view, .. })
             | Element::DetailLine(DetailLine { view, .. })
             | Element::FilledRegion(FilledRegion { view, .. })
@@ -8724,6 +8739,7 @@ impl Model {
             Element::Text(Note { view, .. })
             | Element::Annotation(Annotation { view, .. })
             | Element::Table(crate::table::Table { view, .. })
+            | Element::NorthArrow(NorthArrow { view, .. })
             | Element::Spot(Spot { view, .. })
             | Element::DetailLine(DetailLine { view, .. })
             | Element::FilledRegion(FilledRegion { view, .. })
@@ -10039,6 +10055,7 @@ impl Model {
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.at),
             Element::Component(c) => Some(c.at),
             Element::Room(r) => Some(r.point),
+            Element::NorthArrow(n) => Some(n.at),
             Element::PropertyLine(pl) => Some(geom::centroid(&pl.points)),
             run_arm!(r) => middle(r.start, r.end),
             Element::Stair(s) => Some(s.start),
@@ -13184,6 +13201,12 @@ impl Model {
                             .map_err(|e| format!("{e}; place it nearer the origin (`position`: center), or at another `scale`"))?;
                     }
                 }
+            }
+            Element::NorthArrow(n) => {
+                if self.plan_level(n.view).is_none() {
+                    return Err(format!("{who}: place a north arrow in a plan"));
+                }
+                point(&who, n.at)?;
             }
             Element::Spot(sp) => {
                 view_ok(sp.view, false)?;

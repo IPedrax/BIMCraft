@@ -437,6 +437,7 @@ const TOOL_COMMANDS: &[&str] = &[
     "elevation",
     "text",
     "spot",
+    "north_arrow",
     "dimension",
     "paint",
     "linework",
@@ -874,6 +875,7 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         | "text_type"
         | "spot"
         | "spot_slope"
+        | "north_arrow"
         | "tag" => Category::Annotate,
         _ => Category::Other,
     }
@@ -2873,6 +2875,7 @@ impl BimApp {
             "Spot Elevation" => self.set_tool(Tool::Spot),
             "Spot Slope" => self.set_tool(Tool::SpotSlope),
             "Spot Coordinate" => self.set_tool(Tool::SpotCoordinate(None)),
+            "North Arrow" => self.set_tool(Tool::NorthArrow),
             "Tag by Category" => self.set_tool(Tool::Tag),
             "Section" => self.set_tool(Tool::Section(None)),
             "Callout" => self.set_tool(Tool::DetailView(None)),

@@ -787,6 +787,7 @@ fn icon(category: &str) -> Icon {
         "region" => Icon::FilledRegion,
         "spot" => Icon::Spot,
         "spotcoordinate" => Icon::SpotCoordinate,
+        "northarrow" => Icon::NorthArrow,
         "view3d" => Icon::View3D,
         "pointcloud" => Icon::PointCloud,
         "cadimport" => Icon::ImportCad,

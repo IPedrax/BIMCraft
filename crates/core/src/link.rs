@@ -48,6 +48,7 @@ fn built(e: &Element) -> bool {
             | Element::DetailGroup(_)
             | Element::RepeatingDetail(_)
             | Element::Spot(_)
+            | Element::NorthArrow(_)
             | Element::Schedule(_)
             | Element::View3D(_)
             | Element::PlanView(_)

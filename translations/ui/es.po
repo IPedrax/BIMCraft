@@ -26161,6 +26161,33 @@ msgstr ""
 msgid "{} can't be read. Use Load Dictionary to find the file."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:7382
+msgid "Click where the north arrow goes. Esc cancels."
+msgstr ""
+
+#: crates/core/src/commands.rs:1582 crates/ui-egui/src/lib.rs:2407
+#: crates/ui-egui/src/lib.rs:5572
+msgid "North Arrow"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5573
+msgid "North Arrow: click in a plan to place an arrow pointing to true north"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3606
+msgid "Open a plan to place a north arrow"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:320
+msgctxt "category"
+msgid "North Arrow"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:320
+msgctxt "category-plural"
+msgid "North Arrows"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
 #~ msgid "Add Shortcut"
 #~ msgstr "Añadir atajo"

@@ -158,6 +158,7 @@ fn sort(e: &Element) -> Result<Sort, &'static str> {
         | Element::Annotation(_)
         | Element::Table(_)
         | Element::Spot(_)
+        | Element::NorthArrow(_)
         | Element::DetailLine(_)
         | Element::FilledRegion(_)
         | Element::DetailGroup(_)
@@ -184,7 +185,7 @@ fn view_of(m: &Model, e: &Element) -> Option<Guid> {
 fn fits(e: &Element, to: &Frame) -> bool {
     match e {
         // A plan's: measured, named or drawn over a plan.
-        Element::Dimension(_) | Element::Tag(_) | Element::CadImport(_) => matches!(to, Frame::Plan { .. }),
+        Element::Dimension(_) | Element::Tag(_) | Element::CadImport(_) | Element::NorthArrow(_) => matches!(to, Frame::Plan { .. }),
         Element::Dimension3D(_) => matches!(to, Frame::ThreeD),
         Element::Spot(_) => matches!(to, Frame::Plan { .. } | Frame::Section { .. }),
         _ => !matches!(to, Frame::ThreeD),
@@ -215,6 +216,7 @@ fn into_view(e: &mut Element, view: Guid, frame: &Frame) {
         Element::Text(Note { view: v, .. })
         | Element::Annotation(crate::model::Annotation { view: v, .. })
         | Element::Table(crate::table::Table { view: v, .. })
+        | Element::NorthArrow(crate::model::NorthArrow { view: v, .. })
         | Element::Spot(Spot { view: v, .. })
         | Element::DetailLine(DetailLine { view: v, .. })
         | Element::FilledRegion(crate::fills::FilledRegion { view: v, .. })
