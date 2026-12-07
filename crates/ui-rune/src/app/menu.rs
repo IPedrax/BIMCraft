@@ -103,6 +103,17 @@ impl App {
             Action::EditFamily => {
                 self.edit_selected_family();
             }
+            Action::EditFramingSystem => {
+                self.open_discipline(crate::discipline::Kind::FramingSystem);
+            }
+            Action::FramingPlaceMembers => {
+                self.open_discipline(crate::discipline::Kind::FramingMembers);
+            }
+            Action::EditFramingBoundary => {
+                if let Some(id) = crate::framing::selected_system(&self.session.model, &self.selection) {
+                    self.begin_outline(id, false);
+                }
+            }
             // The browser's items were done above.
             _ => {}
         }

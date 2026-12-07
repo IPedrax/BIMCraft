@@ -23,6 +23,7 @@ pub mod dwg;
 pub mod family;
 pub mod finder;
 pub mod forms;
+pub mod framing;
 pub mod grips;
 pub mod identity;
 pub mod keys;

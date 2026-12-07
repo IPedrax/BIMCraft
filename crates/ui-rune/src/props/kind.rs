@@ -80,6 +80,10 @@ pub enum Kind {
     Choice(&'static [(&'static str, &'static str)]),
     /// A wall's, a floor's or a roof's framing type: None or one of the project's, a drop-down, and beside it its Type Properties.
     Framing,
+    /// A button that opens Place Members for the selection.
+    PlaceMembers,
+    /// A button that opens the Framing System dialog for the selection.
+    EditFramingSystem,
     /// A number, or nothing, which its hint names when blank (a floor's joists' direction, automatic): typed, or cleared.
     NumberOr(&'static str),
     /// A view's scale, the n of 1 : n, typed as `100`, `1 : 100` or two lengths (`Units::parse_scale`).
