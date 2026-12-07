@@ -264,7 +264,7 @@ to 75°, saying which edge.
 surface ends at them and the slopes that meet them give their height, level where those slopes are level, as a shed's high
 edge. An edge is a gable or without a slope, never both; `Model::check` refuses an edge out of range, named twice, in both
 lists, or with a slope of its own (a `no_slope` edge's `slopes` entry is 0, the roof's, or left out). A file of 21 holds
-none, every edge raising its slope. A sketch line may carry a `slope` (`SketchLine::slope`; the Slope row of Properties, with lines of a
+none, every edge raising its slope. IFC writes a pitched roof with one face as `SHED_ROOF`, as it did before. A sketch line may carry a `slope` (`SketchLine::slope`; the Slope row of Properties, with lines of a
 roof's sketch picked, sets it): the roof keeps it as the `slopes` of the edges along that line (`sketch::along`), never in its
 `sketch`, which `sketch::check` refuses to hold one. `edit_boundary` keeps the slope of an edge that stays or that a new
 line cuts in two (an edge lying along an old one), the lines' own `slope` (0 sets the roof's) winning over it, and without
