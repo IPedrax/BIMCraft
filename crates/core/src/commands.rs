@@ -1863,10 +1863,10 @@ pub static ALL: &[Command] = &[
         "duplicate_view",
         ui_msg!("Duplicate View"),
         &["DP"],
-        "{view, mode?: duplicate|detailing|dependent, name?} duplicates a plan (a level's own plan, or a plan view) or a section. \
-         A section accepts only `duplicate`: a new independent section with the same cut line, depth, crop, graphics, scale \
-         and underlay, without annotation. Elevations, schedules, sheets and the 3D view aren't duplicated yet. For plans, \
-         `duplicate` (the default) has \
+        "{view, mode?: duplicate|detailing|dependent, name?} duplicates a plan (a level's own plan, or a plan view), a section \
+         or an elevation. A section or an elevation accepts only `duplicate`: a new independent one with the same cut line or \
+         direction, reference, mark, depth, crop, graphics, assigned template, scale and underlay, without annotation. \
+         Schedules, sheets and the 3D view aren't duplicated yet. For plans, `duplicate` (the default) has \
          the same view range, crop and graphics and no annotation of its own; `detailing` copies the dimensions, tags, notes \
          and spot elevations in it too, as its own; `dependent` follows its parent's view range, graphics, scale and detail \
          (change those in the parent), has a crop of its own and shows its parent's annotation as well as its own. Named \
@@ -19085,7 +19085,7 @@ fn own_to_set(c: &str, m: &Model, view: impl Key, group: Group, what: &str) -> R
     }
 }
 
-/// Revit's Duplicate View: a new plan view of the same level, or an independent section (see the catalog entry).
+/// Revit's Duplicate View: a new plan view of the same level, or an independent section or elevation (see the catalog entry).
 fn duplicate_view(s: &mut Session, p: &Value) -> R {
     let c = "duplicate_view";
     let m = &s.model;
@@ -19097,6 +19097,9 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
     }
     if matches!(m.elements.get(view), Some(Element::Section(_))) && mode != "duplicate" {
         return Err(bad(c, "sections support only `mode: duplicate`; annotation copying and dependent sections aren't supported"));
+    }
+    if matches!(m.elements.get(view), Some(Element::Elevation(_))) && mode != "duplicate" {
+        return Err(bad(c, "elevations support only `mode: duplicate`; annotation copying and dependent elevations aren't supported"));
     }
     let from = m.plan_view(view);
     if mode == "dependent" && from.is_some_and(|v| v.parent.is_some()) {
@@ -19115,11 +19118,17 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         let id = s.model_mut().insert(Element::Section(new));
         return Ok(json!({"id": id, "name": name, "annotations": 0}));
     }
+    if let Some(Element::Elevation(elevation)) = m.elements.get(view) {
+        let mut new = elevation.clone();
+        new.name = name.clone();
+        let id = s.model_mut().insert(Element::Elevation(new));
+        return Ok(json!({"id": id, "name": name, "annotations": 0}));
+    }
     let Some(level) = m.plan_level(view).map(|l| m.guid(l)) else {
         return Err(bad(
             c,
             format!(
-                "{} isn't a plan or a section: elevations, schedules, sheets and the 3D view aren't duplicated yet",
+                "{} isn't a plan, a section or an elevation: schedules, sheets and the 3D view aren't duplicated yet",
                 view_title(m, view)
             ),
         ));

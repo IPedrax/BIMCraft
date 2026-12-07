@@ -661,8 +661,18 @@ The copy opens as an independent `Element::Section` with a new id and GUID and a
 the supplied `name`. Its cut line, far clip depth, crop, graphics (including scale, detail and any assigned template) and
 underlay start as the source's. Rename and view edits affect the copy alone; template-controlled settings still follow the
 assigned template. The Browser opens the copy as `Sheet::Section`, even from a plan or ceiling plan. Plain duplication leaves
-annotations behind in the source view; `detailing` and `dependent` modes are refused for sections. Duplication of elevations,
+annotations behind in the source view; `detailing` and `dependent` modes are refused for sections. Duplication of
 3D views, schedules and sheets remains unsupported. The View tab's Duplicate View menu and DP shortcut remain plan-only.
+
+Elevations support plain **Duplicate** from their Project Browser right-click menu, or `duplicate_view` with the elevation's
+name or id and `mode: "duplicate"` (the default). The copy opens as an elevation under Elevations, named `<view> Copy 1`
+(or the next unused number); the command also accepts `name`. It has a new id and GUID and retains the source's direction,
+line, reference, mark, far clip depth, crop, scale, detail level, graphics, assigned view template and underlay. Its name and
+view settings can be edited independently; template-controlled settings still follow the assigned template. Both views
+show the same building model, and the copy and its settings survive saving and reopening the project. Plain duplication
+leaves view-specific annotations, including text and detail lines, in the source. Elevation **Duplicate with Detailing**
+and **Duplicate as Dependent** are unsupported and are not offered. View > Duplicate View and DP remain plan-only.
+`Element::Elevation` holds its own `Section` settings and opens through `Sheet::Section`; the existing file format stores it.
 
 Fill patterns, filled region types and filled regions (`fills.rs`) follow line patterns and styles. A `FillPattern` is
 families of parallel lines as a PAT file has them (`HatchLine`: an angle, an origin, a spacing across, a shift along, and
