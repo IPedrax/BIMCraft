@@ -11,13 +11,12 @@ git history, in the last commit before the one that deleted `crates/ui-egui`.
 ## A workspace of its own
 
 `crates/ui-rune` is `exclude`d from the root workspace and has its own `Cargo.lock`. Rune needs `[patch.crates-io]` forks of winit,
-wgpu-hal, naga, parley_engine, sctk-adwaita and the accesskit crates, and a patch applies to every crate of a workspace. The reason
-it was kept apart was eframe's winit and wgpu, which the patches would have replaced; with egui gone the join with the root is
-possible (one lock, the patch table in the root manifest, one toolchain pin) and is not done: the root builds on `stable`, this crate
-on 1.99.1. So here, inside `crates/ui-rune`:
+wgpu-hal, naga, parley_engine, sctk-adwaita and the accesskit crates, and a patch applies to every crate of a workspace. It is
+kept apart because the patches would replace eframe's winit and wgpu under egui. The root builds on `stable`, this crate on 1.99.1.
+So here, inside `crates/ui-rune`:
 
 - `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` (the root's `--workspace` does not reach it); CI is
-  `.github/workflows/rune-ui.yml`, and every release job runs `cargo test --locked` here too. The toolchain is pinned in
+  `.github/workflows/rune-ui.yml`. The toolchain is pinned in
   `rust-toolchain.toml` (Rune's own, 1.99.1), not `stable`.
 - **The version** in this crate's `Cargo.toml` is a literal that follows the root's `[workspace.package]` version: bump both, and the
   `Cargo.lock` here (`tests/entry.rs` fails when they differ, and `--locked` builds when the lock does not). The installed copies of
