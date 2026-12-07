@@ -23857,3 +23857,7 @@ msgstr ""
 #: crates/ui-egui/src/phasing.rs:278
 msgid "What the work builds"
 msgstr ""
+
+#: crates/ui-egui/src/editor.rs:974
+msgid "Material(s) not in the project's library, drawn in a plain stand-in: {}. Add them in Manage > Materials."
+msgstr ""

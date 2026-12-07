@@ -6924,14 +6924,14 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
     let mut scratch = Session::new();
     {
         let m = scratch.model_mut();
-        m.materials = s.model.materials.clone();
-        m.images = s.model.images.clone();
+        m.preview_library(&s.model);
         // The preview stands the family at its own size: an annotation's paper scaling is a view's, not a preview's.
         let mut shown = family.clone();
         if shown.is_annotation() {
             shown.scale_with_view = false;
         }
         m.families.insert(name.clone(), shown);
+        m.adopt_materials();
     }
     let made = |r: R, what: &str| r.map_err(|e| bad(c, format!("{what}: {e}")));
     if family.category.hosted() {

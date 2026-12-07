@@ -746,7 +746,7 @@ impl FamilyEditor {
                     #[cfg(test)]
                     picture: shown.picture,
                 });
-                self.problem = None;
+                self.problem = self.family().ok().and_then(|f| super::missing_materials(base, &f));
             }
             Err(e) => {
                 // Keep the last picture on screen: a mistyped label says what is wrong under the tab instead of leaving a blank
