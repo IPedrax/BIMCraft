@@ -26087,3 +26087,11 @@ msgstr ""
 #: crates/ui-egui/src/background.rs:204
 msgid "{}…"
 msgstr ""
+
+#: crates/ui-egui/src/settings.rs:811
+msgid "Held with the primary button it turns the 3D view, round the point under the cursor: the way to orbit with a trackpad or a Mac's mouse, which have no middle button. Off leaves the primary button to the view's tools."
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:802
+msgid "Orbit with the primary button and"
+msgstr ""

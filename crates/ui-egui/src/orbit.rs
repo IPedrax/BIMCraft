@@ -1,6 +1,7 @@
 //! The 3D view: the core's picture of the model (`view3d::Scene`), orbited, panned and zoomed as
 //! in Revit. Shift and the middle button orbit, round the point under the pointer where the drag began; the middle button
-//! pans; the wheel zooms toward the point under the cursor. A selected window slides on its straight host,
+//! pans; the wheel zooms toward the point under the cursor. A hand with no middle button (a Mac's trackpad or mouse) turns the
+//! view with the user's orbit key and the primary button ([`OrbitModifier`], Settings > Graphics). A selected window slides on its straight host,
 //! with Shift holding its sill; a selected straight wall moves from its location line. Another primary drag in Modify
 //! is a selection box, as in a plan, and
 //! never turns the view (`Scene::in_box`: from the left what lies wholly inside, from the right what it touches; the sketch's
@@ -303,6 +304,68 @@ const WAIT_QUIET: std::time::Duration = std::time::Duration::from_millis(200);
 /// How much of the paper lies over the last picture in a longer wait.
 const WAIT_FADE: u8 = 150;
 
+/// The key that, held with the primary button, orbits a 3D view: a hand with no middle button (a Mac's trackpad or mouse) has no
+/// other way, and the middle button's own gesture (Shift and the middle button) is not one a trackpad can make. The user's choice
+/// (Settings > Graphics); `Off` leaves the primary button to the view's tools. `Command` is the Mac's ⌘ (`mac_cmd`, which is false
+/// elsewhere), so the default stands inert off a Mac until the user picks another key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OrbitModifier {
+    Off,
+    Option,
+    Control,
+    Command,
+    Shift,
+}
+
+impl Default for OrbitModifier {
+    /// Command (the key a trackpad's user reaches for); inert off a Mac, where it is not a key.
+    fn default() -> Self {
+        OrbitModifier::Command
+    }
+}
+
+impl OrbitModifier {
+    pub const ALL: [OrbitModifier; 5] =
+        [OrbitModifier::Off, OrbitModifier::Option, OrbitModifier::Control, OrbitModifier::Command, OrbitModifier::Shift];
+
+    /// What the interface calls it.
+    pub fn name(self) -> &'static str {
+        match self {
+            OrbitModifier::Off => "Off",
+            OrbitModifier::Option => "Option ⌥",
+            OrbitModifier::Control => "Control ⌃",
+            OrbitModifier::Command => "Command ⌘",
+            OrbitModifier::Shift => "Shift ⇧",
+        }
+    }
+
+    /// What the settings file keeps it as.
+    pub fn key(self) -> &'static str {
+        match self {
+            OrbitModifier::Off => "off",
+            OrbitModifier::Option => "option",
+            OrbitModifier::Control => "control",
+            OrbitModifier::Command => "command",
+            OrbitModifier::Shift => "shift",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<OrbitModifier> {
+        OrbitModifier::ALL.into_iter().find(|m| m.key() == key)
+    }
+
+    /// Whether the key is held this frame. `Option` is the Mac's ⌥, `Command` the Mac's ⌘.
+    pub fn held(self, modifiers: &egui::Modifiers) -> bool {
+        match self {
+            OrbitModifier::Off => false,
+            OrbitModifier::Option => modifiers.alt,
+            OrbitModifier::Control => modifiers.ctrl,
+            OrbitModifier::Command => modifiers.mac_cmd,
+            OrbitModifier::Shift => modifiers.shift,
+        }
+    }
+}
+
 /// What the hand, the wheel and the navigation triad did over a 3D view in a frame, read as the frame begins.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Input {
@@ -317,6 +380,8 @@ pub(crate) struct Input {
     pub(crate) pinch: f32,
     pub(crate) shift: bool,
     pub(crate) alt: bool,
+    /// Whether the user's orbit key (Settings > Graphics; ⌘ on a Mac by default) is held this frame.
+    pub(crate) orbit: bool,
     pub(crate) latest: Option<Pos2>,
     /// What a click on the triad asked for.
     pub(crate) asked: Option<Ask>,
@@ -328,13 +393,13 @@ pub(crate) struct Input {
 
 impl Input {
     /// The frame's input over a view in `rect` that draws in points, a pixel a point (the adaptive modelling view's), its widget's
-    /// `response`; with no triad.
-    pub(crate) fn in_points(ui: &Ui, rect: Rect, response: &egui::Response) -> Input {
-        Input::read(ui, rect, response, 1.0, None, None)
+    /// `response`; with no triad, and `modifier` the user's orbit key.
+    pub(crate) fn in_points(ui: &Ui, rect: Rect, response: &egui::Response, modifier: OrbitModifier) -> Input {
+        Input::read(ui, rect, response, 1.0, None, None, modifier)
     }
 
-    /// The frame's input over a view in `rect`, `ppp` pixels a point, its widget's `response`; `asked`, what the triad was; and
-    /// `device`, the 3D mouse's cap, which counts only while the window has focus.
+    /// The frame's input over a view in `rect`, `ppp` pixels a point, its widget's `response`; `asked`, what the triad was;
+    /// `device`, the 3D mouse's cap, which counts only while the window has focus; and `modifier`, the user's orbit key.
     fn read(
         ui: &Ui,
         rect: Rect,
@@ -342,17 +407,19 @@ impl Input {
         ppp: f32,
         asked: Option<Ask>,
         device: Option<crate::spacemouse::Motion>,
+        modifier: OrbitModifier,
     ) -> Input {
         let side = |v: f32| ((v * ppp).round().max(1.0) as u32).min(MAX_SIDE);
-        let (hover, wheel, pinch, (shift, alt), latest, focused, frame) = ui.input(|i| {
+        let (hover, wheel, pinch, (shift, alt), orbit, latest, focused, frame) = ui.input(|i| {
             let hover = i.pointer.hover_pos().filter(|_| response.hovered());
             let held = (i.modifiers.shift, i.modifiers.alt);
-            (hover, i.smooth_scroll_delta.y, i.zoom_delta(), held, i.pointer.latest_pos(), i.focused, f64::from(i.stable_dt))
+            let orbit = modifier.held(&i.modifiers);
+            (hover, i.smooth_scroll_delta.y, i.zoom_delta(), held, orbit, i.pointer.latest_pos(), i.focused, f64::from(i.stable_dt))
         });
         let motion = device.filter(|_| focused);
         let wheel = if motion.is_some() { 0.0 } else { wheel };
         let size = (side(rect.width()), side(rect.height()));
-        Input { rect, ppp, size, hover, wheel, pinch, shift, alt, latest, asked, motion, frame }
+        Input { rect, ppp, size, hover, wheel, pinch, shift, alt, orbit, latest, asked, motion, frame }
     }
 
     /// Screen point `p` as a pixel of the picture.
@@ -497,6 +564,9 @@ pub struct Orbit {
     /// Whether a drag with the primary button orbits (a hand without a middle button), where it has nothing else to do: the family
     /// views', which have no selection box to give it. The project's 3D view's primary button boxes, and never moves the camera.
     pub(crate) hand_orbits: bool,
+    /// The user's orbit key (Settings > Graphics): held with the primary button it orbits this view, for a hand with no middle
+    /// button. Set from the settings by whoever drives the view; the default is the platform's.
+    pub(crate) modifier: OrbitModifier,
     /// The handle of the selected wall or column being dragged: the element, which, its place and where the drag began.
     pub(crate) handle: Option<(Id, Handle, P3, Pos2)>,
     /// The handle under the pointer.
@@ -574,6 +644,7 @@ impl Default for Orbit {
             slot: NEXT_SLOT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             name: "view3d",
             hand_orbits: false,
+            modifier: OrbitModifier::default(),
             handle: None,
             hot_handle: None,
             chain: Vec::new(),
@@ -947,9 +1018,9 @@ impl Orbit {
         cam: Camera,
         scene: Option<&Scene>,
     ) -> Camera {
-        let input = Input::read(ui, rect, response, ppp, None, None);
+        let input = Input::read(ui, rect, response, ppp, None, None, self.modifier);
         let cam = self.zoom(ui.ctx(), &input, cam, scene);
-        let held = response.dragged_by(PointerButton::Primary) && !input.alt;
+        let held = response.dragged_by(PointerButton::Primary) && !input.alt && !input.orbit;
         self.navigate(ui, response, &input, cam, held, false, false, scene).cam
     }
 
@@ -1339,7 +1410,7 @@ impl Orbit {
         device: Option<crate::spacemouse::Motion>,
     ) -> Input {
         let asked = self.triad_input(ui, rect, nav);
-        let input = Input::read(ui, rect, response, ui.ctx().pixels_per_point(), asked, device);
+        let input = Input::read(ui, rect, response, ui.ctx().pixels_per_point(), asked, device, self.modifier);
         (self.rect, self.ppp) = (rect, input.ppp);
         input
     }
@@ -1370,8 +1441,9 @@ impl Orbit {
     /// The hand's drag, from `cam` (zoomed already): Shift and the middle button orbit, 0.4° a point, round the point under the
     /// pointer where the drag began (found in `scene` as [`zoom`](Self::zoom) finds it; the target, where nothing is); the
     /// middle button alone pans. The primary button drags a selection box with `boxes`, and orbits only where
-    /// [`hand_orbits`](Self::hand_orbits): the project's 3D view never moves the camera with it. Alt (Option on a Mac) and the
-    /// primary button are the middle button, for a trackpad or a mouse that has none.
+    /// [`hand_orbits`](Self::hand_orbits): the project's 3D view never moves the camera with it. The user's orbit key
+    /// (Settings > Graphics; ⌘ on a Mac by default) and the primary button orbit, one key, for a hand with no middle button; Alt
+    /// (Option on a Mac) and the primary button are the middle button, as before (#459).
     /// A drag that a view's tool `held` this frame (a grip's) is the tool's. A drag that turns out a `quick` click puts the camera
     /// back. Then a click on the triad's end turns the camera to look from that side. The camera is the view's from here on.
     #[allow(clippy::too_many_arguments)]
@@ -1391,12 +1463,14 @@ impl Orbit {
             && let Some(origin) = ui.input(|i| i.pointer.press_origin())
         {
             let (primary, middle) = (response.dragged_by(PointerButton::Primary), response.dragged_by(PointerButton::Middle));
-            // A Mac's trackpad and mouse have no middle button (#459): Alt and the primary one stand in for it.
-            let (primary, middle) = (primary && !input.alt, middle || (primary && input.alt));
+            // The user's orbit key and the primary button turn the view (a hand with no middle button); a Mac's Option and the
+            // primary button stand in for the middle button (#459).
+            let turns = primary && input.orbit;
+            let (primary, middle) = (primary && !input.alt && !turns, middle || (primary && input.alt) || turns);
             if primary && boxes {
                 self.select = Some(origin);
             } else if (primary && self.hand_orbits) || middle {
-                let orbit = (primary && self.hand_orbits) || input.shift;
+                let orbit = (primary && self.hand_orbits) || input.shift || turns;
                 let pivot = orbit.then(|| self.picker.as_ref()?.surface(scene, &cam, input.px(origin))).flatten().map(|s| s.at);
                 self.drag = Some((orbit, origin, pivot));
                 self.before = Some(cam);
