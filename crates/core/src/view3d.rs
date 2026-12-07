@@ -1384,7 +1384,7 @@ fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
 /// it ([`crate::family::visibility::framing`]). A wall that isn't framed, or can't be, is its body.
 fn framed(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
     use crate::family::visibility::{FRAMED, MEMBER};
-    let Some(w) = m.wall(id).filter(|w| w.framing.is_some()) else { return body };
+    let Some(w) = m.wall(id).filter(|w| m.wall_framing(w).is_some()) else { return body };
     let (Ok(Some(f)), Some((_, [lo, hi]))) = (crate::framing::wall(m, id), crate::framing::structure(m, w)) else { return body };
     let axis = Axis::of(w);
     let off = |q: P2| axis.project(q).1;
@@ -2345,9 +2345,10 @@ impl PlaneTable {
     /// The number of `t`'s surface: a curtain wall part's own, else its face's, else its curve's, else that of a plane found before within the tolerance,
     /// else a new one.
     fn assign(&mut self, t: &Tri) -> usize {
-        // A curtain wall's pieces are each their own: the joint between two in one plane shows, as a mitre from a butt. A
-        // piece's triangles come together, so a triangle goes with the one before if it lies on it and shares an edge.
-        if t.curtain_part().is_some() {
+        // A curtain wall's pieces are each their own: the joint between two in one plane shows, as a mitre from a butt. So is
+        // each framing member: a king and its jack, a stud on its plate, never run together. A piece's triangles come
+        // together, so a triangle goes with the one before if it lies on it and shares an edge.
+        if t.curtain_part().is_some() || crate::family::visibility::framing(t.vis) == Some(true) {
             let same = self.part.filter(|(before, _)| {
                 let n = cross(sub(before[1], before[0]), sub(before[2], before[0]));
                 let shared = t.p.iter().filter(|p| before.contains(p)).count() >= 2;
@@ -2735,10 +2736,12 @@ pub const BYTES_PER_TRIANGLE: u64 = 500;
 pub const BYTES_PER_COPIED_TRIANGLE: u64 = 120;
 
 /// About how many triangles an element of each kind makes: a component (a family's copy) 114 and a run 96 on the tower, a
-/// wall 161, the rest a dozen.
-fn triangles_of(e: &Element) -> u64 {
+/// wall 161 (a framed one its members' too), the rest a dozen.
+fn triangles_of(m: &Model, e: &Element) -> u64 {
     match e {
         Element::Component(_) => 120,
+        // A framed wall's members are boxes of 12 triangles each, about 30 of them on a 4 m wall with a window.
+        Element::Wall(w) if m.wall_framing(w).is_some() => 160 + 30 * 12,
         Element::Wall(_) => 160,
         e if e.run().is_some() => 100,
         Element::Rebar(_) => 100,
@@ -2767,7 +2770,7 @@ pub fn estimate(m: &Model) -> u64 {
         .values()
         .map(|e| {
             let copied = kind(e).and_then(|k| kinds.get(&k)).is_some_and(|n| *n > 1);
-            triangles_of(e).saturating_mul(if copied { BYTES_PER_COPIED_TRIANGLE } else { BYTES_PER_TRIANGLE })
+            triangles_of(m, e).saturating_mul(if copied { BYTES_PER_COPIED_TRIANGLE } else { BYTES_PER_TRIANGLE })
         })
         .fold(0u64, u64::saturating_add)
 }

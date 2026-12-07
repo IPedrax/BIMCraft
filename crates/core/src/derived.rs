@@ -709,6 +709,9 @@ pub struct Derived {
     /// Each component shape's pieces in its own axes, with the families they were made of: shared by the model's copies, so a
     /// plan drawn again (a pan, an edit) makes no family's geometry again.
     shapes: Arc<Mutex<KeptShapes>>,
+    /// Each framed wall's members ([`crate::framing::wall`]), with the token and version of the elements and the types they were
+    /// worked out from: a plan redrawn as it pans asks every framed wall on its level again.
+    framing: Mutex<Option<KeptFraming>>,
 }
 
 /// Component shapes' pieces kept ([`Derived::shape`]), of one state of the families, within [`SHAPES_BYTES`].
@@ -771,6 +774,9 @@ type KeptFar = (
     crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
     HashMap<(Id, bool), Arc<crate::snap::Far>>,
 );
+/// A wall's framing as [`crate::framing::wall`] answers it.
+type Framed = Result<Option<Arc<crate::framing::Framing>>, String>;
+type KeptFraming = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<crate::model::Id, Framed>);
 
 /// A shaft as a slab asks of it: its span, its plan box [x0, y0, x1, y1] and its outline.
 #[derive(Debug)]
@@ -997,7 +1003,35 @@ impl Derived {
         made
     }
 
-    /// Let go of the kept plans, tables, anchors and tags: what a model on its way into the undo history need not carry.
+    /// Wall `id`'s framing in `m`, worked out by `make` and kept until the elements or the types change.
+    pub(crate) fn framing(
+        &self,
+        m: &crate::model::Model,
+        id: crate::model::Id,
+        make: impl FnOnce() -> Result<Option<crate::framing::Framing>, String>,
+    ) -> Framed {
+        let (token, version) = m.elements.state();
+        if let Ok(now) = self.framing.lock()
+            && let Some((t, v, types, kept)) = now.as_ref()
+            && (*t, *v) == (token, version)
+            && types.is_of(&m.types)
+            && let Some(f) = kept.get(&id)
+        {
+            return f.clone();
+        }
+        let made: Framed = make().map(|f| f.map(Arc::new));
+        if let Ok(mut now) = self.framing.lock() {
+            if now.as_ref().is_none_or(|(t, v, types, _)| (*t, *v) != (token, version) || !types.is_of(&m.types)) {
+                *now = Some((token, version, m.types.identity(), HashMap::new()));
+            }
+            if let Some((_, _, _, kept)) = now.as_mut() {
+                kept.insert(id, made.clone());
+            }
+        }
+        made
+    }
+
+    /// Let go of the kept plans, tables, anchors, tags and framing: what a model on its way into the undo history need not carry.
     pub(crate) fn forget(&self) {
         if let Ok(mut plans) = self.plans.lock() {
             *plans = None;
@@ -1013,6 +1047,9 @@ impl Derived {
         }
         if let Ok(mut looks) = self.looks.lock() {
             looks.clear();
+        }
+        if let Ok(mut framing) = self.framing.lock() {
+            *framing = None;
         }
     }
 
@@ -1124,6 +1161,7 @@ impl Clone for Derived {
             looks: Mutex::new(Vec::new()),
             parent_looks: self.looks.lock().map(|l| l.clone()).unwrap_or_default(),
             shapes: Arc::clone(&self.shapes),
+            framing: Mutex::new(None),
         }
     }
 }
