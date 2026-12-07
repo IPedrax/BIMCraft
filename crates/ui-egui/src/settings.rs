@@ -144,6 +144,8 @@ pub struct Settings {
     /// back as it was written), and the view's name in their corner, a working aid on the screen.
     pub origin_marker: bool,
     pub view_name: bool,
+    /// The key held with the primary button to orbit a 3D view (Settings > Graphics), for a hand with no middle button.
+    pub orbit_modifier: crate::orbit::OrbitModifier,
     /// The shortcuts: chords and sequences, many per action, saved as a full effective set.
     pub shortcuts: crate::shortcuts::Config,
     /// The system's title bar rather than the window's own, where the window can draw its own.
@@ -210,6 +212,7 @@ impl Settings {
             "drag_on_selection": self.drag_on_selection,
             "origin_marker": self.origin_marker,
             "view_name": self.view_name,
+            "orbit_modifier": self.orbit_modifier.key(),
             "shortcuts": self.shortcuts.to_json(),
             "system_title_bar": self.system_title_bar,
             "agents": {"listen": self.agents_listen, "port": self.agents_port, "edit": self.agents_edit},
@@ -269,6 +272,7 @@ impl Settings {
             drag_on_selection: v["drag_on_selection"].as_bool().unwrap_or(base.drag_on_selection),
             origin_marker: v["origin_marker"].as_bool().unwrap_or(base.origin_marker),
             view_name: v["view_name"].as_bool().unwrap_or(base.view_name),
+            orbit_modifier: v["orbit_modifier"].as_str().and_then(crate::orbit::OrbitModifier::from_key).unwrap_or(base.orbit_modifier),
             shortcuts: shortcuts_from(&v["shortcuts"], base.shortcuts),
             system_title_bar: v["system_title_bar"].as_bool().unwrap_or(base.system_title_bar),
             agents_listen: v["agents"]["listen"].as_bool().unwrap_or(base.agents_listen),
@@ -421,6 +425,7 @@ impl BimApp {
         self.compressed_save = kept.compressed_save;
         (self.select_by_face, self.drag_on_selection) = (kept.select_by_face, kept.drag_on_selection);
         (self.show_origin, self.show_view_name) = (kept.origin_marker, kept.view_name);
+        self.orbit_modifier = kept.orbit_modifier;
         self.shortcuts = crate::shortcuts::Shortcuts::from_config(&kept.shortcuts);
         self.shortcut_presets = kept.shortcuts.presets.clone();
         self.active_shortcut_preset = kept.shortcuts.active_preset.clone();
@@ -492,6 +497,7 @@ impl BimApp {
             drag_on_selection: self.drag_on_selection,
             origin_marker: self.show_origin,
             view_name: self.show_view_name,
+            orbit_modifier: self.orbit_modifier,
             shortcuts: self.shortcuts_config(),
             system_title_bar: self.system_title_bar,
             agents_listen: self.agents.listen,
@@ -825,6 +831,24 @@ impl BimApp {
 
 impl BimApp {
     fn graphics_page(&mut self, ui: &mut Ui) {
+        heading(ui, msg!("3D view"));
+        let names: Vec<String> = crate::orbit::OrbitModifier::ALL.iter().map(|m| m.name().to_string()).collect();
+        ui.horizontal(|ui| {
+            let label = ui.label(t("Orbit with the primary button and"));
+            if let Some(name) = crate::properties::combo(ui, (0, "settings-orbit-modifier"), label.id, self.orbit_modifier.name(), &names)
+                && let Some(m) = crate::orbit::OrbitModifier::ALL.into_iter().find(|m| m.name() == name)
+            {
+                self.orbit_modifier = m;
+            }
+        });
+        ui.label(
+            RichText::new(t(
+                "Held with the primary button it turns the 3D view, round the point under the cursor: the way to orbit with a \
+                 trackpad or a Mac's mouse, which have no middle button. Off leaves the primary button to the view's tools.",
+            ))
+            .small()
+            .color(pal().muted),
+        );
         heading(ui, "Point clouds");
         ui.horizontal(|ui| {
             let l = ui.label(t("High contrast colour"));
