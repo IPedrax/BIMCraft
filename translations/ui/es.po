@@ -24970,3 +24970,29 @@ msgstr ""
 #: crates/ui-egui/src/framing_members.rs:186
 msgid "{} framing members edited"
 msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:1057
+msgid "A curtain wall's location line is its exterior or interior face. Move the location line to:"
+msgstr "La línea de ubicación de un muro cortina es su cara exterior o interior. Mover la línea de ubicación a:"
+
+#: crates/ui-egui/src/properties.rs:2230
+msgid "Click to define location line"
+msgstr "Haga clic para definir la línea de ubicación"
+
+#: crates/ui-egui/src/curtain.rs:1054
+msgid "Curtain Wall Location Line"
+msgstr "Línea de ubicación del muro cortina"
+
+#: crates/ui-egui/src/framing_diagram.rs:209
+msgid "Jack"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:208
+msgid "King"
+msgstr ""
+
+#: crates/core/src/model.rs:4944
+#: crates/core/src/model.rs:4996
+#: crates/core/src/model.rs:5006
+msgid "Siding"
+msgstr ""
