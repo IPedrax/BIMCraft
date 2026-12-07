@@ -3,6 +3,21 @@
 //! Framing and Framing Lines in Visibility/Graphics.
 
 use super::*;
+use egui_kittest::kittest::NodeT;
+
+/// `choose`, for a label two combos share (the Properties one behind and the modal's): the last, the modal's.
+fn choose_last(h: &mut Harness<BimApp>, label: &str, option: &str) {
+    let id = h.get_all_by_role_and_label(Role::ComboBox, label).last().expect("the combo").accesskit_node().id();
+    h.get_by(|n| n.id() == id).click_accesskit();
+    h.run();
+    h.get_by_label(option).click_accesskit();
+    h.run();
+    if egui::Popup::is_any_open(&h.ctx) {
+        let id = h.get_all_by_role_and_label(Role::ComboBox, label).last().expect("the combo").accesskit_node().id();
+        h.get_by(|n| n.id() == id).click_accesskit();
+        h.run();
+    }
+}
 
 /// A 2x4 wall type and a wall of it; a 2x10 roof type (11 mm of sheathing over a 235 mm structure layer) and a gable roof of
 /// it, 6000 by 4000, sloping 30° to eaves along y 0 and y 4000 from a ridge along y 2000, on two beams near its eaves whose
@@ -71,10 +86,11 @@ fn frame_counts_walls_floors_and_roofs_together() {
     select(&mut h, &[floor, roof]);
     structural(&mut h, "Frame");
     assert!(h.state().status.text.contains("1 floors and 1 roofs framed as"), "{}", h.state().status.text);
-    // A wall among them opens its type instead: a wall's framing is its type's.
+    // A wall among them is framed with its type in the same step, and no type dialog opens.
     select(&mut h, &[wall, floor, roof]);
     structural(&mut h, "Frame");
-    assert!(h.state().type_dialog.is_some());
+    assert!(h.state().type_dialog.is_none(), "Frame frames at once, walls too");
+    assert!(h.state().status.text.contains("walls, 1 floors and 1 roofs"), "{}", h.state().status.text);
 }
 
 #[test]
@@ -87,7 +103,7 @@ fn frame_says_in_the_status_bar_what_a_roof_couldnt_be_framed_as_the_type_says_a
     structural(&mut h, "Frame");
     assert_eq!(field(&h, roof, "framing"), json!("2x4 @ 406"), "framed all the same");
     let said = &h.state().status;
-    assert!(said.error && said.text.contains("Warnings ("), "{}", said.text);
+    assert!(!said.error && said.text.contains("Warnings ("), "{}", said.text);
     assert!(said.text.contains("nothing bears its rafters"), "{}", said.text);
     // A roof the project can't frame, by extrusion: it says why, and nothing changes.
     let mut h = app(&format!(
@@ -248,4 +264,25 @@ fn roof_framing_screenshots() {
         h.get_all_by_label("Roofs").last().unwrap().scroll_to_me();
         save(&mut h, "typeprops");
     }
+}
+
+#[test]
+fn a_roof_type_frames_every_roof_of_it_from_its_type_properties() {
+    let mut h = app(&with_type());
+    let roof = ids(&h, "roof")[0];
+    select(&mut h, &[roof]);
+    press(&mut h, "Edit Type");
+    let framed = h.get_all_by_role_and_label(Role::CheckBox, "Framed").last().expect("a Framed box").accesskit_node().id();
+    h.get_by(|n| n.id() == framed).click();
+    h.run();
+    choose_last(&mut h, "Framing", "2x4 @ 406");
+    press(&mut h, "OK");
+    assert_eq!(field(&h, roof, "framing"), json!("2x4 @ 406"), "{}", h.state().status.text);
+    let t = &h.state().session.model.types.roof["2x10 Roof"];
+    assert_eq!(t.framing.as_deref(), Some("2x4 @ 406"), "the type holds the framing type");
+    press(&mut h, "Edit Type");
+    choose_last(&mut h, "Framing", "None");
+    press(&mut h, "OK");
+    assert_eq!(field(&h, roof, "framing"), Value::Null, "{}", h.state().status.text);
+    assert!(h.state().session.model.types.roof["2x10 Roof"].framing.is_none());
 }

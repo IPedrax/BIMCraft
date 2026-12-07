@@ -248,7 +248,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// held with them too: a build that reads up to 20 knows no framing to edit.
 /// And a ramp may be drawn along a line (`path`), sketched (`sketch`, its run lines styled `ramp run`) or `flipped`; a build that
 /// reads up to 20 would leave those out and lay it as one straight run. A file of 20 needs no step: it holds none.
-pub const FORMAT: u32 = 21;
+pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -3036,8 +3036,331 @@ macro_rules! visit_refs {
                 f(& $($m)? rb.level);
                 if let Some(g) = & $($m)? rb.host { f(g) }
             }
+            Element::FramingMember(mb) => {
+                if let Some(g) = & $($m)? mb.host { f(g) }
+                if let Some(g) = & $($m)? mb.system { f(g) }
+            }
+            Element::FramingSystem(sys) => {
+                if let Some(g) = & $($m)? sys.host { f(g) }
+                for g in & $($m)? sys.members {
+                    f(g)
+                }
+            }
         }
     }};
+}
+
+/// A framing system's type: its kind, the rule it starts from, and the section of each role's members, so switching an
+/// existing system to another type changes what it is configured to build without moving its contour.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct FramingSystemType {
+    pub kind: SystemKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub framing_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spacing: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thickness: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub depth: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub header_height: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub material: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub density: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub direction: Option<String>,
+    /// The section of each role's members (`stud`, `joist`, `rafter`…), by the role's name.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub sections: BTreeMap<String, MemberSection>,
+}
+
+impl Default for FramingSystemType {
+    fn default() -> Self {
+        FramingSystemType {
+            kind: SystemKind::Manual,
+            framing_type: None,
+            spacing: None,
+            thickness: None,
+            depth: None,
+            header_height: None,
+            material: None,
+            density: None,
+            direction: None,
+            sections: BTreeMap::new(),
+        }
+    }
+}
+
+impl FramingSystemType {
+    /// The rule a system of this type starts from: the Framing Type it names, with this type's direction, and its old fields
+    /// where a file still has them (one made before the Framing Type was required).
+    pub fn rule(&self, m: &Model) -> FramingRule {
+        let ft = self.framing_type.as_deref().and_then(|n| m.types.framing.get(n));
+        FramingRule {
+            framing_type: self.framing_type.clone().filter(|n| !n.is_empty()),
+            spacing: ft.map(|t| t.spacing).or(self.spacing),
+            thickness: ft.map(|t| t.thickness).or(self.thickness),
+            depth: ft.map(|t| t.depth).or(self.depth),
+            header_height: self.header_height,
+            openings: None,
+            direction: ft.and_then(|t| t.direction.clone()).or_else(|| self.direction.clone()),
+            offset: None,
+            length: None,
+            material: ft.and_then(|t| t.material.clone()).or_else(|| self.material.clone()),
+            density: self.density,
+        }
+    }
+}
+
+/// The section of one role's framing members, as its Framing System type sets it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct MemberSection {
+    pub width: f64,
+    pub depth: f64,
+    pub plies: u32,
+    pub plies_axis: PliesAxis,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub material: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub density: Option<f64>,
+}
+
+impl Default for MemberSection {
+    fn default() -> Self {
+        MemberSection { width: 38.0, depth: 89.0, plies: 1, plies_axis: PliesAxis::Width, material: String::new(), density: None }
+    }
+}
+
+/// A framing member: one piece of a wall's, a floor's or a roof's framing, placed in the model rather than worked out
+/// from what it frames. Its axis runs from `start` to `end`; `width_axis` and `depth_axis` are unit directions square to
+/// that axis and to each other, its section laid out along them. `plies` pieces stand side by side along `width_axis`, or
+/// stacked along `depth_axis` when `plies_axis` is `depth`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FramingMember {
+    /// Its key in its system: `stud/0`, `header/<guid>`… A key is one member's within its system, and stays with the
+    /// member when a command changes it by key.
+    pub key: String,
+    pub role: crate::framing::Role,
+    /// The wall, floor or roof it belongs to, where it belongs to one.
+    #[serde(default)]
+    pub host: Option<Guid>,
+    /// The framing system it is in, where it is in one.
+    #[serde(default)]
+    pub system: Option<Guid>,
+    /// The axis it runs along, mm.
+    pub start: [f64; 3],
+    pub end: [f64; 3],
+    /// One ply's section, mm.
+    pub width: f64,
+    pub depth: f64,
+    #[serde(default = "one_ply")]
+    pub plies: u32,
+    #[serde(default)]
+    pub plies_axis: PliesAxis,
+    /// The unit direction its width runs in, square to its axis.
+    pub width_axis: [f64; 3],
+    /// The unit direction its depth runs in, square to its axis and to `width_axis`.
+    pub depth_axis: [f64; 3],
+    /// A material of the project's library, usually `Timber`.
+    #[serde(default)]
+    pub material: String,
+    /// Its density, kg/m³; none, so it has no mass.
+    #[serde(default)]
+    pub density: Option<f64>,
+    /// Its values of the project's parameters.
+    #[serde(default)]
+    pub params: BTreeMap<String, serde_json::Value>,
+}
+
+fn one_ply() -> u32 {
+    1
+}
+
+impl FramingMember {
+    /// Its axis from `start` to `end`, as a vector.
+    pub fn axis(&self) -> [f64; 3] {
+        std::array::from_fn(|i| self.end[i] - self.start[i])
+    }
+
+    /// Its length along its axis, mm.
+    pub fn length(&self) -> f64 {
+        let a = self.axis();
+        (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
+    }
+
+    /// Its full width across its plies, mm.
+    pub fn full_width(&self) -> f64 {
+        match self.plies_axis {
+            PliesAxis::Width => self.width * f64::from(self.plies),
+            PliesAxis::Depth => self.width,
+        }
+    }
+
+    /// Its full depth across its plies, mm.
+    pub fn full_depth(&self) -> f64 {
+        match self.plies_axis {
+            PliesAxis::Width => self.depth,
+            PliesAxis::Depth => self.depth * f64::from(self.plies),
+        }
+    }
+
+    /// Its volume, mm³.
+    pub fn volume(&self) -> f64 {
+        self.width * self.depth * f64::from(self.plies) * self.length()
+    }
+
+    /// Its mass, kg: its volume in m³ times its density; none without one.
+    pub fn mass(&self) -> Option<f64> {
+        self.density.map(|d| self.volume() / 1e9 * d)
+    }
+
+    /// Its section as a schedule shows it: `38 x 89`, or `2 x 38 x 184` for two plies.
+    pub fn section(&self) -> String {
+        let number = |x: f64| {
+            let r = (x * 1000.0).round() / 1000.0 + 0.0;
+            if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r}") }
+        };
+        match self.plies {
+            1 => format!("{} x {}", number(self.width), number(self.depth)),
+            n => format!("{n} x {} x {}", number(self.width), number(self.depth)),
+        }
+    }
+
+    /// Its eight corners, the four at `start` then the four at `end`.
+    pub fn corners(&self) -> [[f64; 3]; 8] {
+        let (w, d) = (self.full_width() / 2.0, self.full_depth() / 2.0);
+        let mut out = [[0.0; 3]; 8];
+        for (i, at) in [self.start, self.end].into_iter().enumerate() {
+            for (k, (sw, sd)) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].into_iter().enumerate() {
+                for j in 0..3 {
+                    out[i * 4 + k][j] = at[j] + w * sw * self.width_axis[j] + d * sd * self.depth_axis[j];
+                }
+            }
+        }
+        out
+    }
+
+    /// A plane at height `z` cut through its box, in plan: a few points, counter-clockwise, or none where the plane misses
+    /// it.
+    pub fn cut_at(&self, z: f64) -> Vec<crate::geom::P2> {
+        let c = self.corners();
+        let edges = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)];
+        let mut pts = Vec::new();
+        for (a, b) in edges {
+            let (p, q) = (c[a], c[b]);
+            if (p[2] - z).abs() < TOL {
+                pts.push(crate::geom::P2(p[0], p[1]));
+            }
+            if (p[2] < z) != (q[2] < z) {
+                let t = (z - p[2]) / (q[2] - p[2]);
+                pts.push(crate::geom::P2(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t));
+            }
+        }
+        crate::geom::hull(pts)
+    }
+}
+
+/// Which way the plies of a framing member are laid: side by side along its width, or stacked along its depth.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PliesAxis {
+    #[default]
+    Width,
+    Depth,
+}
+
+/// What a framing system is of: a wall, a floor's joists, a roof's rafters, or members placed by hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SystemKind {
+    Wall,
+    Joists,
+    Rafters,
+    Manual,
+}
+
+impl SystemKind {
+    pub const ALL: [SystemKind; 4] = [SystemKind::Wall, SystemKind::Joists, SystemKind::Rafters, SystemKind::Manual];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            SystemKind::Wall => "wall",
+            SystemKind::Joists => "joists",
+            SystemKind::Rafters => "rafters",
+            SystemKind::Manual => "manual",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<SystemKind> {
+        SystemKind::ALL.into_iter().find(|k| k.name().eq_ignore_ascii_case(name.trim()))
+    }
+}
+
+/// The rule a framing system was generated by: what a plugin asked for. The core keeps it as it is and never works it out
+/// again.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct FramingRule {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub framing_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spacing: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thickness: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub depth: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub header_height: Option<f64>,
+    /// The openings the framing was laid out round, as the plugin wrote them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub openings: Option<Vec<serde_json::Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub direction: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offset: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub length: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub material: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub density: Option<f64>,
+}
+
+/// A framing system: the owner of a set of framing members, on a wall, a floor or a roof, or along a path.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FramingSystem {
+    pub name: String,
+    /// Its type, one of the project's Framing System types; none, its settings stand as it has them.
+    #[serde(rename = "type", default, skip_serializing_if = "String::is_empty")]
+    pub type_name: String,
+    /// The wall, floor or roof it frames, if any.
+    #[serde(default)]
+    pub host: Option<Guid>,
+    /// The axis of a system of beams, if any: its two ends in plan. A system has a host or a path, never both.
+    #[serde(default)]
+    pub path: Option<[crate::geom::P2; 2]>,
+    /// Where a manual system stands in plan, for its dashed contour when it has no members; none, the project origin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<[f64; 2]>,
+    /// Its editable box, once its grips are dragged; none, the box its host, path, members or `at` gives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub envelope: Option<[[f64; 3]; 2]>,
+    /// Its own contour in plan, drawn by `edit_boundary` like a floor's; none, the contour its host, path, members or `at`
+    /// gives. Any simple polygon, not only a rectangle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outline: Option<Vec<crate::geom::P2>>,
+    pub kind: SystemKind,
+    #[serde(default)]
+    pub rule: FramingRule,
+    /// Its members, by GUID, as the members' own `system` fields say.
+    #[serde(default)]
+    pub members: Vec<Guid>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -3132,6 +3455,12 @@ pub enum Element {
     /// The project's information (Revit's Project Information): one in a project at most.
     #[serde(rename = "project")]
     ProjectInfo(crate::project_info::ProjectInfo),
+    /// A framing member: one stud, plate, joist or rafter placed in the model.
+    #[serde(rename = "structuralframing")]
+    FramingMember(FramingMember),
+    /// A framing system: the owner of a set of framing members.
+    #[serde(rename = "framingsystem")]
+    FramingSystem(FramingSystem),
 }
 
 impl Element {
@@ -3155,6 +3484,7 @@ impl Element {
             | Element::Stair(Stair { params, .. })
             | Element::Ramp(Ramp { params, .. })
             | Element::Railing(Railing { params, .. })
+            | Element::FramingMember(FramingMember { params, .. })
             | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. }) => Some(params),
             _ => None,
         }
@@ -3180,6 +3510,7 @@ impl Element {
             | Element::Stair(Stair { params, .. })
             | Element::Ramp(Ramp { params, .. })
             | Element::Railing(Railing { params, .. })
+            | Element::FramingMember(FramingMember { params, .. })
             | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. }) => Some(params),
             _ => None,
         }
@@ -3366,6 +3697,8 @@ impl Element {
             Element::Ramp(_) => "ramp",
             Element::Railing(_) => "railing",
             Element::Roof(_) => "roof",
+            Element::FramingMember(_) => "structuralframing",
+            Element::FramingSystem(_) => "framingsystem",
         }
     }
 }
@@ -3395,6 +3728,10 @@ pub struct FloorType {
     pub thickness: f64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layers: Vec<Layer>,
+    /// Its framing type (`types.framing`): every floor of it is framed, its joists, rims and trimmers worked out from the
+    /// floor in the layer marked `framed`, else the thickest structure layer. None, not framed; a floor's own `framing` overrides it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub framing: Option<String>,
 }
 
 /// A room type: the floor and the ceiling its rooms have of their own, each a type of the project's and its distance from
@@ -4064,6 +4401,10 @@ pub struct RoofType {
     pub thickness: f64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layers: Vec<Layer>,
+    /// Its framing type (`types.framing`): every roof of it is framed, its rafters, ridge boards and trimmers worked out from
+    /// the roof in the layer marked `framed`, else the thickest structure layer. None, not framed; a roof's own `framing` overrides it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub framing: Option<String>,
 }
 
 /// A door or window type. `sill` is a window's default sill height; `operation`, how it opens, where it's said.
@@ -4270,6 +4611,9 @@ pub struct Types {
     /// Framing types: how a framed wall's studs, plates and headers go. A new project has none; `frame` makes one.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub framing: BTreeMap<String, crate::framing::FramingType>,
+    /// Framing System types: the kind, the rule and the section of each role's members.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub framing_system: BTreeMap<String, FramingSystemType>,
 }
 
 /// What a project parameter holds: text, a number, a length (mm), or yes or no.
@@ -5028,8 +5372,8 @@ impl Model {
         m.types.framing.insert(crate::framing::DEFAULT_TYPE.into(), crate::framing::FramingType::american(Some(pine.clone())));
         m.types.framing.insert(crate::framing::EXTERIOR_TYPE.into(), crate::framing::FramingType::exterior(Some(pine.clone())));
         m.types.framing.insert(crate::framing::EUROPEAN_TYPE.into(), crate::framing::FramingType::european(Some(pine)));
-        m.types.floor.insert("Generic - 200mm".into(), FloorType { thickness: 200.0, layers: Vec::new() });
-        m.types.toposolid.insert("Generic - 300mm".into(), FloorType { thickness: 300.0, layers: Vec::new() });
+        m.types.floor.insert("Generic - 200mm".into(), FloorType { thickness: 200.0, layers: Vec::new(), framing: None });
+        m.types.toposolid.insert("Generic - 300mm".into(), FloorType { thickness: 300.0, layers: Vec::new(), framing: None });
         for (n, w) in [("Single 900 x 2100", 900.0), ("Single 800 x 2100", 800.0)] {
             m.types.door.insert(n.into(), OpeningType { width: w, height: 2100.0, sill: 0.0, operation: None });
         }
@@ -5137,7 +5481,7 @@ impl Model {
             ("Wire 6", run(6.5, 6.5, true, "Copper")),
         ];
         m.types.runs.insert("wire".into(), wires.into_iter().map(|(n, t)| (n.to_string(), t)).collect());
-        m.types.roof.insert("Generic - 300mm".into(), RoofType { thickness: 300.0, layers: Vec::new() });
+        m.types.roof.insert("Generic - 300mm".into(), RoofType { thickness: 300.0, layers: Vec::new(), framing: None });
         m.types.ceiling.insert("Generic - 20mm".into(), CeilingType { thickness: 20.0, grid: 0.0, layers: Vec::new() });
         m.types.ceiling.insert("Tile 600 x 600".into(), CeilingType { thickness: 20.0, grid: 600.0, layers: Vec::new() });
         m.types.railing.insert("Railing - 1000mm".into(), RailingType { height: 1000.0, spacing: 120.0 });
@@ -5953,7 +6297,11 @@ impl Model {
         }
         // 20 to 21: a file of 20 or before has no toposolid type, the one a new toposolid is made of, which `default_type` names.
         if self.format < 21 {
-            self.types.toposolid.entry("Generic - 300mm".into()).or_insert(FloorType { thickness: 300.0, layers: Vec::new() });
+            self.types.toposolid.entry("Generic - 300mm".into()).or_insert(FloorType {
+                thickness: 300.0,
+                layers: Vec::new(),
+                framing: None,
+            });
         }
         self.settle_hosts(None);
         // 19 to 20: rooms have types. A file of 19 has none, so its rooms are of the starter one, with no floor or ceiling.
@@ -6029,6 +6377,7 @@ impl Model {
         // 20 to 21: the building codes. `codes_from_386` above takes a file's `building_code`, `stair_rules` and `building_codes` into
         // `codes`; a file of 20 holds none of them, so nothing to do.
         // 20 to 21 (framed walls and framing types) has no step: a file of 20 holds none.
+        // 21 to 22 (framing members and their systems) has no step: a file of 21 holds none.
         self.format = FORMAT;
     }
 
@@ -6246,6 +6595,30 @@ impl Model {
         self.types.wall.get(&w.type_name)?.framing.as_ref()
     }
 
+    /// The framing type a floor is framed with: its own, else its type's. A sloped or shaped floor can't be framed, so its
+    /// type's framing doesn't reach it.
+    pub fn floor_framing<'a>(&'a self, f: &'a Floor) -> Option<&'a String> {
+        if let Some(name) = &f.framing {
+            return Some(name);
+        }
+        if f.slope != 0.0 || !f.shape.is_empty() {
+            return None;
+        }
+        self.types.floor.get(&f.type_name)?.framing.as_ref()
+    }
+
+    /// The framing type a roof is framed with: its own, else its type's. A roof by extrusion can't be framed, so its type's
+    /// framing doesn't reach it.
+    pub fn roof_framing<'a>(&'a self, r: &'a Roof) -> Option<&'a String> {
+        if let Some(name) = &r.framing {
+            return Some(name);
+        }
+        if r.extrusion.is_some() {
+            return None;
+        }
+        self.types.roof.get(&r.type_name)?.framing.as_ref()
+    }
+
     /// The run `k` finds: a beam, a strip footing, a pipe... whatever its category.
     pub fn run_of(&self, k: impl Key) -> Option<&Run> {
         self.elements.get(k)?.run()
@@ -6260,6 +6633,8 @@ impl Model {
             Element::Component(c) => c.host.map(|h| h.host.guid())?,
             Element::Rebar(rb) => rb.host?,
             Element::Railing(r) => r.host?,
+            Element::FramingMember(mb) => mb.host?,
+            Element::FramingSystem(sys) => sys.host?,
             _ => return None,
         };
         self.elements.id(host)
@@ -6757,6 +7132,7 @@ impl Model {
             "mullion" => names(&self.types.mullion),
             "cornermullion" => names(&self.types.corner_mullion),
             "framing" => names(&self.types.framing),
+            "framingsystem" => names(&self.types.framing_system),
             run if RUN_CATEGORIES.contains(&run) => self.types.runs.get(run).map(names).unwrap_or_default(),
             _ => Vec::new(),
         }
@@ -7103,6 +7479,114 @@ impl Model {
 
     /// The level an element stands on: a door's or window's is its wall's, a tag's its door's or
     /// window's. Levels and grids stand on none.
+    /// The box a framing system occupies: its own `envelope` when it has one, else its host's, its path's, its members'
+    /// corners, or the box at its `at` point. None where it has nothing to place it by.
+    pub fn framing_system_box(&self, sys: &FramingSystem) -> Option<([f64; 3], [f64; 3])> {
+        if let Some([lo, hi]) = sys.envelope {
+            return Some((lo, hi));
+        }
+        let mut pts: Vec<[f64; 3]> = Vec::new();
+        let mut z: Option<(f64, f64)> = None;
+        if let Some(host) = sys.host.and_then(|g| self.elements.id(g)) {
+            match self.elements.get(host) {
+                Some(Element::Wall(w)) => {
+                    let ring = crate::walls::outline(self, host);
+                    z = Some((self.base_z(w), self.top_z(w)));
+                    pts.extend(ring.iter().map(|q| [q.0, q.1, 0.0]));
+                }
+                Some(Element::Floor(f)) => {
+                    z = Some((
+                        self.elevation(f.level),
+                        self.elevation(f.level) + self.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness),
+                    ));
+                    pts.extend(f.boundary.iter().map(|q| [q.0, q.1, 0.0]));
+                }
+                Some(Element::Roof(r)) => {
+                    z = Some((
+                        self.elevation(r.level),
+                        self.elevation(r.level) + self.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness),
+                    ));
+                    pts.extend(self.roof_outline(r).iter().map(|q| [q.0, q.1, 0.0]));
+                }
+                Some(Element::Ceiling(c)) => {
+                    z = Some((self.elevation(c.level) + c.offset, self.elevation(c.level) + c.offset));
+                    pts.extend(c.boundary.iter().map(|q| [q.0, q.1, 0.0]));
+                }
+                _ => {}
+            }
+        }
+        if let Some(outline) = &sys.outline
+            && outline.len() >= 3
+        {
+            pts.clear();
+            pts.extend(outline.iter().map(|q| [q.0, q.1, 0.0]));
+            z = z.or(Some((0.0, 300.0)));
+        }
+        if pts.is_empty()
+            && let Some([a, b]) = sys.path
+        {
+            z = Some((0.0, 300.0));
+            pts = vec![[a.0, a.1, 0.0], [b.0, b.1, 0.0]];
+        }
+        if pts.is_empty() {
+            for g in &sys.members {
+                if let Some(Element::FramingMember(mb)) = self.elements.get(*g) {
+                    pts.extend(mb.corners());
+                }
+            }
+        }
+        // No contour, host, path or members: no box to show, as a system just made to draw its contour.
+        let first = *pts.first()?;
+        let (mut lo, mut hi) = (first, first);
+        for p in &pts {
+            for i in 0..3 {
+                lo[i] = lo[i].min(p[i]);
+                hi[i] = hi[i].max(p[i]);
+            }
+        }
+        if let Some((bottom, top)) = z {
+            lo[2] = lo[2].min(bottom);
+            hi[2] = hi[2].max(top);
+        }
+        // A point or a line still needs a box a person can see: at least a hand's width each way.
+        for i in 0..3 {
+            if hi[i] - lo[i] < 100.0 {
+                let mid = (lo[i] + hi[i]) / 2.0;
+                lo[i] = mid - 50.0;
+                hi[i] = mid + 50.0;
+            }
+        }
+        Some((lo, hi))
+    }
+
+    /// The level a framing member belongs to: its host's, else the highest one at or below its lowest end; none without a
+    /// level there.
+    pub fn framing_member_level(&self, mb: &FramingMember) -> Option<Guid> {
+        if let Some(h) = mb.host.and_then(|h| self.elements.get(h)) {
+            return self.level_of(h);
+        }
+        let low = mb.start[2].min(mb.end[2]);
+        self.levels()
+            .into_iter()
+            .filter(|(_, l)| l.elevation <= low + TOL)
+            .max_by(|(_, a), (_, b)| a.elevation.total_cmp(&b.elevation))
+            .map(|(id, _)| self.guid(id))
+    }
+
+    /// The mass of a framing system's members, kg: those whose `system` is `system`, summed; none without any density.
+    pub fn framing_system_mass(&self, system: Guid) -> Option<f64> {
+        let mut any = false;
+        let sum = self
+            .elements
+            .values()
+            .filter_map(|e| match e {
+                Element::FramingMember(mb) if mb.system == Some(system) => mb.mass().inspect(|_| any = true),
+                _ => None,
+            })
+            .sum::<f64>();
+        any.then_some(sum)
+    }
+
     pub fn level_of(&self, e: &Element) -> Option<Guid> {
         let wall_level = |o: &Opening| self.wall(o.host).map(|w| w.level);
         match e {
@@ -7124,6 +7608,9 @@ impl Model {
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.level),
             run_arm!(r) => Some(r.level),
             Element::Component(c) => Some(c.level),
+            // A framing member's or system's: its host's level, else the highest level at or below its lowest end.
+            Element::FramingMember(mb) => self.framing_member_level(mb),
+            Element::FramingSystem(sys) => sys.host.and_then(|h| self.elements.get(h)).and_then(|e| self.level_of(e)),
             Element::Stair(st) => Some(st.level),
             Element::Ramp(r) => Some(r.level),
             // On a stair or a ramp, its host's.
@@ -11659,6 +12146,183 @@ impl Model {
                 if let Some(other) = placed.insert(v.view, v.sheet) {
                     let number = self.sheet(other).map_or("", |s| s.number.as_str());
                     return Err(format!("{who}: {name} is on sheet {number} already; a view goes on one sheet"));
+                }
+            }
+            Element::FramingMember(mb) => {
+                text(&who, "key", &mb.key)?;
+                if mb.key.trim().is_empty() {
+                    return Err(format!("{who}: a framing member needs a key"));
+                }
+                if mb.key.chars().count() > 128 {
+                    return Err(format!("{who}: its key is longer than 128 characters"));
+                }
+                for (what, p) in [("start", mb.start), ("end", mb.end)] {
+                    for (axis, v) in ["x", "y", "z"].into_iter().zip(p) {
+                        coord(&format!("{who} {what} {axis}"), v)?;
+                    }
+                }
+                if mb.length() <= TOL {
+                    return Err(format!("{who}: its start and end are in one place: it has no length"));
+                }
+                size(&format!("{who} width"), mb.width)?;
+                size(&format!("{who} depth"), mb.depth)?;
+                if !(1..=8).contains(&mb.plies) {
+                    return Err(format!("{who}: `plies` is 1 to 8, not {}", mb.plies));
+                }
+                let unit = |what: &str, v: [f64; 3]| -> Result<[f64; 3], String> {
+                    for (axis, c) in ["x", "y", "z"].into_iter().zip(v) {
+                        coord(&format!("{who} {what} {axis}"), c)?;
+                    }
+                    let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+                    if (len - 1.0).abs() > 1e-6 {
+                        return Err(format!("{who}: `{what}` must be a unit vector, not {v:?} (its length is {len})"));
+                    }
+                    Ok(v)
+                };
+                let w = unit("width_axis", mb.width_axis)?;
+                let d = unit("depth_axis", mb.depth_axis)?;
+                let a = mb.axis();
+                let len = mb.length();
+                let a = [a[0] / len, a[1] / len, a[2] / len];
+                let dot = |x: [f64; 3], y: [f64; 3]| x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+                if dot(a, w).abs() > 1e-6 || dot(a, d).abs() > 1e-6 || dot(w, d).abs() > 1e-6 {
+                    return Err(format!(
+                        "{who}: its width and depth axes must be square to its axis and to each other (axis {a:?}, width {w:?}, depth {d:?})"
+                    ));
+                }
+                if let Some(rho) = mb.density
+                    && !(rho.is_finite() && rho >= 0.0)
+                {
+                    return Err(format!("{who}: density {rho} isn't a finite number of kg/m³ at or above zero"));
+                }
+                if !mb.material.trim().is_empty() && !self.materials.contains_key(&mb.material) {
+                    let there: Vec<&str> = self.materials.keys().map(String::as_str).collect();
+                    return Err(format!("{who}: there's no material `{}` (there are: {})", mb.material, there.join(", ")));
+                }
+                if let Some(h) = mb.host
+                    && !matches!(self.elements.get(h), Some(Element::Wall(_) | Element::Floor(_) | Element::Roof(_)))
+                {
+                    return Err(format!("{who}: its host {} isn't a wall, a floor or a roof", self.shown(h)));
+                }
+                if let Some(sys) = mb.system {
+                    match self.elements.get(sys) {
+                        Some(Element::FramingSystem(_)) => {}
+                        Some(other) => return Err(format!("{who}: its system {} is a {}", self.shown(sys), other.category())),
+                        None => return Err(format!("{who}: its system {sys} doesn't exist")),
+                    }
+                }
+            }
+            Element::FramingSystem(sys) => {
+                text(&who, "name", &sys.name)?;
+                if !sys.type_name.is_empty() && !self.types.framing_system.contains_key(&sys.type_name) {
+                    let there: Vec<&str> = self.types.framing_system.keys().map(String::as_str).collect();
+                    return Err(format!("{who}: there's no Framing System type `{}` (there are: {})", sys.type_name, there.join(", ")));
+                }
+                if sys.host.is_some() && sys.path.is_some() {
+                    return Err(format!("{who}: it has a host and a path; a system has one or the other"));
+                }
+                match (sys.kind, sys.host) {
+                    (SystemKind::Wall, None) => {
+                        return Err(format!("{who}: a wall system needs a wall as its `host`"));
+                    }
+                    (SystemKind::Wall, Some(h)) if !matches!(self.elements.get(h), Some(Element::Wall(_))) => {
+                        return Err(format!("{who}: a wall system's host {} isn't a wall", self.shown(h)));
+                    }
+                    (SystemKind::Joists, Some(h)) if !matches!(self.elements.get(h), Some(Element::Floor(_))) => {
+                        return Err(format!("{who}: a joist system's host {} isn't a floor", self.shown(h)));
+                    }
+                    (SystemKind::Rafters, Some(h)) if !matches!(self.elements.get(h), Some(Element::Roof(_))) => {
+                        return Err(format!("{who}: a rafter system's host {} isn't a roof", self.shown(h)));
+                    }
+                    (SystemKind::Joists | SystemKind::Rafters, None) if sys.path.is_none() => {
+                        return Err(format!("{who}: a {} system needs a host or a path", sys.kind.name()));
+                    }
+                    (SystemKind::Manual, Some(_)) => return Err(format!("{who}: a manual system has no host")),
+                    (SystemKind::Manual, None) if sys.path.is_some() => return Err(format!("{who}: a manual system has no path")),
+                    (_, Some(h)) if !self.elements.contains_key(h) => {
+                        return Err(format!("{who}: its host {h} doesn't exist"));
+                    }
+                    _ => {}
+                }
+                if let Some([a, b]) = sys.path {
+                    point(&format!("{who} path"), a)?;
+                    point(&format!("{who} path"), b)?;
+                    if a.dist(b) <= TOL {
+                        return Err(format!("{who}: its path's ends are in one place"));
+                    }
+                }
+                if let Some(at) = sys.at {
+                    point(&format!("{who} at"), P2(at[0], at[1]))?;
+                }
+                if let Some([lo, hi]) = sys.envelope {
+                    for (what, p) in [("envelope low", lo), ("envelope high", hi)] {
+                        for (axis, v) in ["x", "y", "z"].into_iter().zip(p) {
+                            coord(&format!("{who} {what} {axis}"), v)?;
+                        }
+                    }
+                    if !(lo[0] < hi[0] && lo[1] < hi[1] && lo[2] < hi[2]) {
+                        return Err(format!("{who}: its envelope runs from a low corner to a high one on every axis"));
+                    }
+                }
+                if let Some(outline) = &sys.outline {
+                    boundary(&format!("{who} outline"), outline)?;
+                }
+                for (what, v) in [
+                    ("spacing", sys.rule.spacing),
+                    ("thickness", sys.rule.thickness),
+                    ("depth", sys.rule.depth),
+                    ("header_height", sys.rule.header_height),
+                    ("length", sys.rule.length),
+                    ("density", sys.rule.density),
+                ] {
+                    if let Some(v) = v
+                        && !(v.is_finite() && v >= 0.0)
+                    {
+                        return Err(format!("{who}: the rule's `{what}` must be finite and at or above zero, not {v}"));
+                    }
+                }
+                if let Some(v) = sys.rule.offset {
+                    coord(&format!("{who} rule offset"), v)?;
+                }
+                if sys.rule.openings.as_ref().is_some_and(|o| o.len() > MAX_POINTS) {
+                    return Err(format!("{who}: the rule's `openings` holds more than {MAX_POINTS} of them"));
+                }
+                let system_guid = self.guid(id);
+                let mut listed = BTreeSet::new();
+                let mut to_check = Vec::new();
+                for (id, e) in self.elements.iter() {
+                    if let Element::FramingMember(mb) = e
+                        && mb.system == Some(system_guid)
+                    {
+                        to_check.push((id, mb));
+                    }
+                }
+                for g in &sys.members {
+                    if !listed.insert(*g) {
+                        return Err(format!("{who}: its `members` names {} twice", self.shown(*g)));
+                    }
+                    let Some(id) = self.elements.id(*g) else {
+                        return Err(format!("{who}: its member {} doesn't exist", self.shown(*g)));
+                    };
+                    match self.elements.get(id) {
+                        Some(Element::FramingMember(mb)) if mb.system == Some(system_guid) => {}
+                        Some(Element::FramingMember(_)) => {
+                            return Err(format!("{who}: {} is listed as its member but belongs to another system", self.shown(*g)));
+                        }
+                        Some(other) => {
+                            return Err(format!("{who}: its member {} is a {}", self.shown(*g), other.category()));
+                        }
+                        None => return Err(format!("{who}: its member {} is gone", self.shown(*g))),
+                    }
+                }
+                let mut keys = BTreeSet::new();
+                for (id, mb) in to_check {
+                    if !listed.contains(&self.guid(id)) {
+                        return Err(format!("{who}: member {} of it isn't in its `members`", self.shown(id)));
+                    }
+                    if !keys.insert(mb.key.as_str()) {
+                        return Err(format!("{who}: two of its members have the key `{}`", mb.key));
+                    }
                 }
             }
             Element::Tag(t) => {

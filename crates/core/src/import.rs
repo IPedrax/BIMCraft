@@ -2995,7 +2995,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 &mut m.types.floor,
                 &base,
                 |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-                FloorType { thickness: t, layers: layers.clone() },
+                FloorType { thickness: t, layers: layers.clone(), framing: None },
             );
             let level = level_near(high).unwrap_or_else(|| level_for(id, high));
             let shape = crate::model::Shape {
@@ -3064,7 +3064,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             &mut m.types.floor,
             &base,
             |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-            FloorType { thickness: t, layers: layers.clone() },
+            FloorType { thickness: t, layers: layers.clone(), framing: None },
         );
         let z = top.at(tail);
         let level = level_near(z).unwrap_or_else(|| level_for(id, z));
@@ -3199,7 +3199,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     &mut m.types.roof,
                     &base,
                     |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-                    RoofType { thickness: t, layers: layers.clone() },
+                    RoofType { thickness: t, layers: layers.clone(), framing: None },
                 );
                 let level = level_near(high - t).unwrap_or_else(|| level_for(id, high - t));
                 let tidy_ring = |h: Vec<P2>| tidy(&h.into_iter().map(flat).collect::<Vec<P2>>());
@@ -3259,7 +3259,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     &mut m.types.roof,
                     &base,
                     |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-                    RoofType { thickness: t, layers: layers.clone() },
+                    RoofType { thickness: t, layers: layers.clone(), framing: None },
                 );
                 let pitched = rd.slope > 0.0;
                 let level = if pitched { level_for(id, rd.z) } else { level_near(rd.z).unwrap_or_else(|| level_for(id, rd.z)) };
