@@ -9,7 +9,7 @@ fn the_annotate_tool_places_a_north_arrow_at_the_clicked_point_in_a_turned_plan(
          location {\"name\": \"Internal\", \"angle\": 30}\n\
          graphics {\"view\": \"Level 1\", \"orientation\": \"true_north\"}");
     press(&mut h, "Annotate");
-    press(&mut h, "North Arrow");
+    press_in_panel(&mut h, "Symbols", "North Arrow");
     assert_eq!(h.state().tool, Tool::NorthArrow);
     let at = P2(4000.0, 3000.0);
     click(&mut h, at);

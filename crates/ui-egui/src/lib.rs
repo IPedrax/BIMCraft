@@ -1939,7 +1939,7 @@ const PANELS: [(Tab, &[&str]); 14] = [
     (Tab::Lightning, &["Select", "Capture & Descent", "Earthing"]),
     (Tab::Data, &["Select", "Outlets & Equipment", "Cabling"]),
     (Tab::Insert, &["Link", "Import"]),
-    (Tab::Annotate, &["Select", "Dimension", "Detail", "Region", "Symbols", "Text", "Measure", "Tag"]),
+    (Tab::Annotate, &["Select", "Dimension", "Detail", "Region", "Text", "Measure", "Tag", "Symbols"]),
     (Tab::Massing, &["Conceptual Mass", "Model by Face"]),
     (Tab::Collaborate, &["Work Together"]),
     (Tab::View, &["Graphics", "Create", "Sheet Composition", "Windows"]),
@@ -5999,18 +5999,6 @@ impl BimApp {
         self.dimension_panel(ui);
         self.detail_panel(ui);
         self.region_panel(ui);
-        ui.add_enabled_ui(self.plan_key().is_some(), |ui| {
-            self.tools(
-                ui,
-                "Symbols",
-                &[(
-                    Icon::NorthArrow,
-                    msg!("North Arrow"),
-                    msg!("North Arrow: click in a plan to place an arrow pointing to true north"),
-                    Tool::NorthArrow,
-                )],
-            );
-        });
         self.tools(
             ui,
             "Text",
@@ -6040,6 +6028,19 @@ impl BimApp {
             if big_button(ui, Icon::TagAll, "Tag All", false, "Tag every door and window in this view that has no tag").clicked() {
                 self.tag_all();
             }
+        });
+        // Revit's Symbol panel is the tab's last, so it gives way before Tag when the ribbon is narrow.
+        ui.add_enabled_ui(self.plan_key().is_some(), |ui| {
+            self.tools(
+                ui,
+                "Symbols",
+                &[(
+                    Icon::NorthArrow,
+                    msg!("North Arrow"),
+                    msg!("North Arrow: click in a plan to place an arrow pointing to true north"),
+                    Tool::NorthArrow,
+                )],
+            );
         });
     }
 

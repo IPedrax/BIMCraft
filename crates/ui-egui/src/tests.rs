@@ -76,6 +76,14 @@ fn wall_tool(h: &mut Harness<BimApp>, label: &str) {
     press(h, label);
 }
 
+fn press_in_panel(h: &mut Harness<BimApp>, panel: &str, label: &str) {
+    // A narrow ribbon folds a panel under its name.
+    if h.query_by_label(label).is_none() {
+        press(h, &format!("{panel} ▾"));
+    }
+    press(h, label);
+}
+
 fn press(h: &mut Harness<BimApp>, label: &str) {
     h.get_by_label(label).click();
     h.run();
@@ -2374,7 +2382,7 @@ fn tag_by_category_tags_the_door_clicked_and_tag_all_the_rest() {
     type_into(&mut h, "Label:", "");
     // Tag All, back on the Annotate tab: the window too.
     press(&mut h, "Annotate");
-    press(&mut h, "Tag All");
+    press_in_panel(&mut h, "Tag", "Tag All");
     assert_eq!(ids(&h, "tag").len(), 4);
     // A tag drags like anything else; it sat outside, the door swinging in.
     key(&mut h, Key::Escape);
@@ -4936,7 +4944,7 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 #[test]
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
-    assert_eq!(categories.len(), 35);
+    assert_eq!(categories.len(), 36);
     assert_eq!(categories.first().copied(), Some("propertyline"));
     assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
     assert!(categories.iter().all(|key| key.chars().all(|c| !c.is_uppercase())));
@@ -4967,6 +4975,8 @@ fn delete_on_a_text_tables_browser_row_takes_the_table_not_its_view() {
     h.state_mut().run("table", table);
     h.run();
     assert_eq!(ids(&h, "table").len(), 1);
+    h.get_by_label("TextTable: Doors").scroll_to_me();
+    h.run();
     let at = h.get_by_label("TextTable: Doors").rect().center();
     right_click_at(&mut h, at);
     press(&mut h, "Delete");

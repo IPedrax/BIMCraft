@@ -146,7 +146,7 @@ fn tag_all_in_a_duplicate_tags_that_view_and_not_the_levels_plan() {
     shortcut(&mut h, "DP");
     let copy = views(&h)[0].0;
     press(&mut h, "Annotate");
-    press(&mut h, "Tag All");
+    press_in_panel(&mut h, "Tag", "Tag All");
     let guid = h.state().session.model.guid(copy);
     let tags: Vec<Option<_>> = h
         .state()

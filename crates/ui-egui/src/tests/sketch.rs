@@ -535,9 +535,14 @@ const SLOPED: &str = r#"roof {"boundary": [[0,0],[8000,0],[8000,6000],[0,6000]],
 
 /// Finish Edit Mode, scrolled to first: BIMCraft's palette lists every tool of a sketch, so its Mode panel is far down it.
 fn finish_edit_mode(h: &mut Harness<BimApp>) {
-    h.get_by_label("Finish Edit Mode").scroll_to_me();
+    press_scrolled(h, "Finish Edit Mode");
+}
+
+/// A button of the Tools palette, which BIMCraft's lists one under another: scrolled to, then pressed.
+fn press_scrolled(h: &mut Harness<BimApp>, label: &str) {
+    h.get_by_label(label).scroll_to_me();
     h.run();
-    press(h, "Finish Edit Mode");
+    press(h, label);
 }
 
 #[test]
@@ -594,7 +599,7 @@ fn several_roof_lines_show_mixed_slopes_and_edit_together_in_one_finish() {
                 }
             }
             assert_eq!(*h.state().session.model, *original);
-            press(&mut h, if cancel { "Cancel Edit Mode" } else { "Finish Edit Mode" });
+            press_scrolled(&mut h, if cancel { "Cancel Edit Mode" } else { "Finish Edit Mode" });
             assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
             if cancel {
                 assert_eq!(*h.state().session.model, *original);
@@ -1046,7 +1051,7 @@ fn roof_sketch_defines_slope_can_be_cancelled_then_finished_as_a_shed() {
                 }
             }
             assert_eq!(*h.state().session.model, *original, "draft changes only until Finish");
-            press(&mut h, if cancel { "Cancel Edit Mode" } else { "Finish Edit Mode" });
+            press_scrolled(&mut h, if cancel { "Cancel Edit Mode" } else { "Finish Edit Mode" });
             if cancel {
                 assert_eq!(*h.state().session.model, *original);
                 assert_eq!(h.state().session.history().len(), steps);
