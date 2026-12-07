@@ -192,7 +192,7 @@ fn room(m: &Model, sheet: impl Key) -> Room {
     let sh = m.sheet(sheet);
     let size_name = sh.map(|s| s.size.as_str()).unwrap_or("A3");
     let paper = sh.and_then(|s| paper(&s.size)).unwrap_or(P2(420.0, 297.0));
-    let margins = m.standard().sheet_margins(size_name);
+    let margins = m.standard_margins(size_name);
     let own = sh.and_then(|s| m.title_block_of(s)).map(|(_, t)| t);
     if let Some([lo, hi]) = own.and_then(|t| t.drawing_area) {
         return Room { inside: [lo.0, lo.1, hi.0, hi.1], title: None, middle: (lo + hi) * 0.5, paper };
@@ -379,8 +379,8 @@ fn draw_folding_marks(d: &mut Drawing, paper: P2, size: &str, margins: crate::st
 /// ([`crate::titleblock::NONE`]) has nothing of it, border and folding marks included, for one drawn on the sheet itself.
 fn title_block(d: &mut Drawing, m: &Model, id: impl Key, paper: P2, views: &[&Viewport]) {
     let Some(sheet) = m.sheet(id).filter(|sh| !sh.has_no_title_block()) else { return };
-    let (project, std) = (&m.name, m.standard());
-    let margins = std.sheet_margins(&sheet.size);
+    let project = &m.name;
+    let margins = m.standard_margins(&sheet.size);
     let rect = |a: P2, b: P2| vec![a, P2(b.0, a.1), b, P2(a.0, b.1)];
     let template = m.title_block_of(sheet).map(|(_, t)| t);
     if !template.is_some_and(|t| t.template_border) {

@@ -26570,3 +26570,197 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:299
 msgid "Triangle"
 msgstr ""
+
+#: crates/ui-egui/src/standards.rs:703
+msgid "A built-in standard is read-only: to change its pens, styles, sheets or annotation types, make your own copy. A standard of the project's is edited whole."
+msgstr ""
+
+#: crates/ui-egui/src/dimtypes.rs:97
+#: crates/ui-egui/src/leveltypes.rs:172
+#: crates/ui-egui/src/leveltypes.rs:308
+#: crates/ui-egui/src/standards.rs:830
+msgid "Adopt Dimension & Annotations"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:784
+msgid "Adopt {}"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:198
+msgid "Annotation Pens (mm on paper)"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:1013
+#: crates/ui-egui/src/standards.rs:1020
+msgid "BIMCraft standard"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:117
+#: crates/ui-egui/src/standards.rs:795
+msgid "Based on {}"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:175
+#: crates/ui-egui/src/leveltypes.rs:311
+#: crates/ui-egui/src/lineweights.rs:134
+#: crates/ui-egui/src/objectstyles.rs:73
+#: crates/ui-egui/src/standards.rs:774
+msgid "Built-in — read-only"
+msgstr ""
+
+#: crates/core/src/commands.rs:3120
+msgid "Custom Technical Standard"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:125
+msgid "Default Units"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:228
+#: crates/ui-egui/src/leveltypes.rs:365
+msgid "Duplicate Standard…"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:790
+msgid "Duplicate standard"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:211
+msgid "Each paper size's filing margin, borders and title block, mm. A standard defines A0 to A4; a copy may add sizes."
+msgstr ""
+
+#: crates/core/src/commands.rs:3139
+msgid "Export Standard"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:1094
+msgid "Exported standard to {}."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:831
+msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
+msgstr ""
+
+#: crates/core/src/commands.rs:3147
+msgid "Import Standard"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:1079
+msgid "Imported standard {}."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:597
+msgid "Level head type name"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:592
+msgid "Level heads owned by this standard"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:621
+msgid "Other level types stay with the project and are not edited here."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:658
+msgid "Other spot elevation types stay with the project and are not edited here."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:628
+msgid "Preview: levels {}"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:665
+msgid "Preview: spot elevations {}"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:571
+msgid "Preview: {}"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:142
+msgid "Projection Method"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:165
+msgid "References"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:783
+msgid "Save as my standard"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:634
+msgid "Spot elevation type name"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:630
+msgid "Spot elevations owned by this standard"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:792
+#: crates/ui-egui/src/standards.rs:835
+msgid "Standard name"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:796
+msgid "Start from the project's current settings"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:176
+#: crates/ui-egui/src/leveltypes.rs:312
+msgid "The built-in standard owns this type: make your own copy of the standard to change it."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:575
+msgid "The dimension type this standard owns: every setting a project dimension type has."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:232
+msgid "The pen each category draws its lines in, seen and cut. Categories a standard doesn't name stay the project's."
+msgstr ""
+
+#: crates/ui-egui/src/dimtypes.rs:98
+msgid "The project adopts its technical standard's dimension type: change the standard or turn Adopt Dimension & Annotations off in Manage > Technical Standards."
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:173
+#: crates/ui-egui/src/leveltypes.rs:309
+msgid "The project adopts its technical standard's type: change the standard or turn Adopt Dimension & Annotations off in Manage > Technical Standards."
+msgstr ""
+
+#: crates/ui-egui/src/lineweights.rs:135
+msgid "The project follows a built-in standard: make your own copy to change its line weights."
+msgstr ""
+
+#: crates/ui-egui/src/objectstyles.rs:74
+msgid "The project follows a built-in standard: make your own copy to change its object styles."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:593
+msgid "Their units, precision, marker and lettering are edited here; Save writes them into the standard and the project."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:782
+msgid "This project differs from {}"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:944
+msgid "Type a new name next to Rename first."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:837
+msgid "Type a new name, then Rename: everything that names the standard follows."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:579
+msgid "Type name"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:174
+msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:618
+#: crates/ui-egui/src/standards.rs:655
+msgid "adopted"
+msgstr ""
