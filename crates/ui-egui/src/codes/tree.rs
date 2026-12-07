@@ -41,11 +41,12 @@ impl Hints {
         self.kinds.and_then(|f| f(&at))
     }
 
-    /// The kind of column `col` (its keys joined with dots) of the table shown here, as the section says it.
-    fn kind_of(&self, col: &str) -> Option<bimcraft_core::codes::ColumnKind> {
+    /// The kind of column `col` (its keys from the row down: a key with a dot in it is one key) of the table shown here, as
+    /// the section says it.
+    fn kind_of<K: AsRef<str>>(&self, col: &[K]) -> Option<bimcraft_core::codes::ColumnKind> {
         let mut at = self.at.clone();
         at.push("[]".to_string());
-        at.extend(col.split('.').map(str::to_owned));
+        at.extend(col.iter().map(|k| k.as_ref().to_owned()));
         self.kinds.and_then(|f| f(&at))
     }
 }
@@ -477,7 +478,7 @@ fn table_tools(ui: &mut Ui, rows: &mut Vec<Value>, pasted: &mut String, hints: O
                 for (row, line) in new.iter_mut().zip(lines.iter().skip(1)) {
                     for (c, cell) in head.iter().zip(line.split('\t')) {
                         // As the parser reads the row, cell by cell, the last of a header named twice winning.
-                        if hints.kind_of(c) == Some(bimcraft_core::codes::ColumnKind::Text)
+                        if hints.kind_of(&[c]) == Some(bimcraft_core::codes::ColumnKind::Text)
                             && let Value::Object(o) = row
                         {
                             let v = if cell.is_empty() { cell_value(cell) } else { Value::String(cell.to_string()) };
