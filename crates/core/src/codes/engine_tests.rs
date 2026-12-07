@@ -1652,3 +1652,25 @@ fn deleting_a_held_code_keeps_chosen_the_amendments_that_stood_or_stand_on_neith
     assert!(!now.contains(&"F1".to_string()), "F1 would stand over generic");
     assert!(now.contains(&"G1".to_string()), "G1 stands on neither, and stays chosen");
 }
+
+#[test]
+fn a_setting_taken_away_stays_away_over_an_amendment_chosen_before_it_that_was_made_over_it() {
+    // `Child` was made over `Target` and chosen before it: it stands under `Target`. Both give `Mine`, each its own; taken
+    // away in `Target`, `Child`'s must not come back.
+    let e = Discipline::Electrical;
+    for key in ["voltages", "distribution_systems", "wire_types"] {
+        let mut s = Session::new();
+        run(&mut s, "building_code", json!({"discipline": "electrical", "create": "Target", "amendments": ["Target"]}));
+        run(
+            &mut s,
+            "building_code",
+            json!({"discipline": "electrical", "create": "Child", "over": "Target", "amendments": ["Child", "Target"]}),
+        );
+        let some = s.model.resolve_code(e, key).value.values().find(|v| !v.is_null()).cloned().unwrap();
+        for code in ["Child", "Target"] {
+            run(&mut s, "building_code", json!({"discipline": "electrical", "amend": code, "rules": {key: {"Mine": some.clone()}}}));
+        }
+        run(&mut s, "building_code", json!({"discipline": "electrical", "amend": "Target", "rules": {key: {"Mine": null}}}));
+        assert!(s.model.resolve_code(e, key).value.get("Mine").is_none_or(Value::is_null), "{key}: Child's came back");
+    }
+}
