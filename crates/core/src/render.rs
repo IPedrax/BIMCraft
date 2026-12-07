@@ -1953,7 +1953,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Spot(sp) if sp.slope => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
         Element::Spot(sp) if sp.coordinate => spots::spot_coordinate(&mut d, m, sp),
         Element::Spot(sp) => spot_mark(&mut d, m, sp, view.px(sp.at), sp.at),
-        Element::Section(v) => section_mark(&mut d, m, v, on),
+        Element::Section(v) => section_mark(&mut d, m, id, v, on),
         Element::Elevation(v) => elevation_mark(&mut d, m, v, on),
         Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
             for ring in std::iter::once(m.column_outline(e)).chain(m.column_holes(e)) {
@@ -5483,7 +5483,7 @@ pub(crate) fn plan_raw(
             Element::Spot(sp) if sp.coordinate && m.annotation_in(e, key) && inside(sp.at) => spots::spot_coordinate(&mut d, m, sp),
             Element::Spot(sp) if m.annotation_in(e, key) && inside(sp.at) => spot_mark(&mut d, m, sp, view.px(sp.at), sp.at),
             // A section's line is cropped as a line is.
-            Element::Section(v) => section_mark(&mut d, m, v, Some(key)),
+            Element::Section(v) => section_mark(&mut d, m, id, v, Some(key)),
             Element::Elevation(v) if inside(crate::elevation::mark(v)) => elevation_mark(&mut d, m, v, Some(key)),
             // A callout's boundary and mark, in the plan they are fragments of.
             Element::DetailView(v) if m.same(v.parent, key) => {
@@ -8634,9 +8634,18 @@ fn looking_px(view: &View, v: &Section) -> (f32, f32) {
     ((x / n) as f32, (y / n) as f32)
 }
 
+/// The section's reference from its one viewport, using the sheet's current number.
+fn section_reference(m: &Model, id: Id) -> Option<String> {
+    let view = m.elements.guid(id)?;
+    m.lookup().referrers(&view).find_map(|id| match m.elements.get(id) {
+        Some(Element::Viewport(v)) if v.view == view => Some(format!("{}/{}", v.detail_number?, m.sheet(v.sheet)?.number)),
+        _ => None,
+    })
+}
+
 /// A section's line in plan, dashed, with its head at its start (a flag pointing the way it
-/// looks, its label behind it) and a tick at its end. Its type says which marks and what text.
-fn section_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
+/// looks, its label and sheet reference behind it) and a tick at its end. Its type says which marks and what text.
+fn section_mark(d: &mut Drawing, m: &Model, id: Id, v: &Section, view: Option<Guid>) {
     let (a, b) = (d.view.px(v.start), d.view.px(v.end));
     let t = m.section_type(v);
     let dash = d.note_dash(&[18.0, 5.0]);
@@ -8678,6 +8687,12 @@ fn section_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
         let back = font::width(&text, size) / 2.0 + 8.0;
         let at = (a.0 - ux * back + t.heading.text_offset[0] as f32, a.1 - uy * back + t.heading.text_offset[1] as f32);
         d.text(&text, at, size, ink);
+        // Keep the reference close to the head even when a long section name reaches the view edge.
+        if let Some(reference) = section_reference(m, id) {
+            let back = font::width(&reference, size) / 2.0 + 8.0;
+            let line = if uy > 0.0 { -1.4 * size } else { 1.4 * size };
+            d.text(&reference, (a.0 - ux * back + t.heading.text_offset[0] as f32, at.1 + line), size, ink);
+        }
         d.grow(from, a);
     }
     if !end_drawn {

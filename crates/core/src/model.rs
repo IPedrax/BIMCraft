@@ -3021,6 +3021,9 @@ pub struct Viewport {
     /// FORMAT 18's.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub follow_scale: bool,
+    /// A section's number on this sheet, if given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail_number: Option<u64>,
 }
 
 /// A pattern for the element of any run category, its run bound as `$r`: a tab adds its categories here, and every place
@@ -12286,6 +12289,7 @@ impl Model {
             twins,
             sheet_numbers,
             placed,
+            detail_numbers,
             spans,
             members_placed,
             shapes,
@@ -13807,9 +13811,9 @@ impl Model {
                 crate::titleblock::check_values(&who, &sh.fields)?;
             }
             Element::Viewport(v) => {
-                if self.sheet(v.sheet).is_none() {
+                let Some(sheet) = self.sheet(v.sheet) else {
                     return Err(format!("{who}: {} {} isn't a sheet", self.cat(v.sheet), self.shown(v.sheet)));
-                }
+                };
                 let name = self.view_name(v.view).ok_or(format!(
                     "{who}: {} {} isn't a plan, a section, an elevation, a schedule or a 3D view",
                     self.cat(v.view),
@@ -13818,6 +13822,14 @@ impl Model {
                 point(&who, v.at)?;
                 if !(v.scale.is_finite() && (1.0..=100_000.0).contains(&v.scale)) {
                     return Err(format!("{who}: scale 1 : {} isn't between 1 : 1 and 1 : 100000", v.scale));
+                }
+                if let Some(n) = v.detail_number {
+                    if n == 0 || !matches!(self.elements.get(v.view), Some(Element::Section(_))) {
+                        return Err(format!("{who}: `detail_number` is a positive integer for a section viewport only"));
+                    }
+                    if !detail_numbers.insert((v.sheet, n)) {
+                        return Err(format!("{who}: `detail_number` {n} is already used on sheet {}", sheet.number));
+                    }
                 }
                 if let Some(other) = placed.insert(v.view, v.sheet) {
                     let number = self.sheet(other).map_or("", |s| s.number.as_str());
@@ -14254,6 +14266,7 @@ struct Tally<'a> {
     sheet_numbers: BTreeSet<&'a str>,
     /// Each view on a sheet: the sheet.
     placed: BTreeMap<Guid, Guid>,
+    detail_numbers: BTreeSet<(Guid, u64)>,
     /// Openings by host wall, in the order they start along it.
     spans: BTreeMap<Guid, Vec<OpeningSpan>>,
     /// The members each view's detail groups and repeating details place.
@@ -14296,6 +14309,9 @@ impl<'a> Tally<'a> {
         once(&mut self.sheet_numbers, other.sheet_numbers)?;
         for (view, sheet) in other.placed {
             self.placed.insert(view, sheet).is_none().then_some(())?;
+        }
+        for number in other.detail_numbers {
+            self.detail_numbers.insert(number).then_some(())?;
         }
         for (view, n) in other.members_placed {
             let total = self.members_placed.entry(view).or_default();

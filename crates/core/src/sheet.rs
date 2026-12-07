@@ -5,6 +5,8 @@
 //! beyond, and the 3D view's, go in as images. A schedule is a ruled table under its title, the
 //! size its lettering makes it. Text notes go on the paper itself.
 
+use std::borrow::Cow;
+
 use bimcraft_i18n::msg;
 
 use crate::geom::P2;
@@ -141,7 +143,7 @@ pub fn default_scale(m: &Model, sheet: impl Key, view: impl Key) -> f64 {
     let sheet = m.guid(sheet);
     let mut scales: Vec<f64> = m.units.scales().iter().copied().filter(|n| *n >= own).collect();
     scales.sort_by(f64::total_cmp);
-    scales.iter().copied().find(|n| free_spot(m, sheet, view, *n).is_some()).or_else(|| scales.last().copied()).unwrap_or(own)
+    scales.iter().copied().find(|n| free_spot(m, sheet, view, *n, None).is_some()).or_else(|| scales.last().copied()).unwrap_or(own)
 }
 
 /// Viewport `id`'s view frame, and where that frame's top left corner sits in its sheet's drawing,
@@ -163,16 +165,21 @@ const GAP: f64 = 10.0;
 /// Room under a view for its name, rule and scale, mm. Schedules have their title inside the table.
 const UNDER: f64 = 15.0;
 
+fn viewport_title(m: &Model, view: impl Key, detail_number: Option<u64>) -> Cow<'_, str> {
+    let name = m.view_name(view).unwrap_or_default();
+    detail_number.map_or(Cow::Borrowed(name), |n| Cow::Owned(format!("{n} {name}")))
+}
+
 /// The complete view and title on paper: left, bottom, right and top relative to the view's centre.
-fn footprint(m: &Model, view: impl Key, scale: f64) -> Option<[f64; 4]> {
+fn footprint(m: &Model, view: impl Key, scale: f64, detail_number: Option<u64>) -> Option<[f64; 4]> {
     let P2(w, h) = size(m, view, scale)?;
     if matches!(m.elements.get(view), Some(Element::Schedule(_))) {
         return Some([-w / 2.0, -h / 2.0, w / 2.0, h / 2.0]);
     }
-    let name = m.view_name(view).unwrap_or_default();
+    let name = viewport_title(m, view, detail_number);
     // Lettering uppercases the name while drawing it (a character may expand to more than one).
     let name_width = f64::from(font::width(&name.to_uppercase(), (3.0 * DENSITY) as f32)) / DENSITY;
-    let rule = f64::from(font::width(name, (3.0 * DENSITY) as f32)) / DENSITY + 10.0;
+    let rule = f64::from(font::width(&name, (3.0 * DENSITY) as f32)) / DENSITY + 10.0;
     let scale_width = f64::from(font::width(&m.units.scale(scale), (2.0 * DENSITY) as f32)) / DENSITY;
     Some([-w / 2.0, -h / 2.0 - UNDER, (w / 2.0).max(-w / 2.0 + ROOM + name_width.max(rule).max(scale_width)), h / 2.0])
 }
@@ -229,12 +236,15 @@ fn moved(b: [f64; 4], p: P2) -> [f64; 4] {
 /// title block, or inside the title block's drawing area when it gives one. When no candidate
 /// fits, continue right of all the views, off the paper without stacking.
 pub fn spot(m: &Model, sheet: impl Key, view: impl Key, scale: f64) -> P2 {
-    let sheet = m.guid(sheet);
-    free_spot(m, sheet, view, scale).unwrap_or_else(|| {
+    spot_with_title(m, m.guid(sheet), view, scale, None)
+}
+
+fn spot_with_title(m: &Model, sheet: Guid, view: impl Key, scale: f64, detail_number: Option<u64>) -> P2 {
+    free_spot(m, sheet, view, scale, detail_number).unwrap_or_else(|| {
         // Keep overflow backgrounds wholly beyond the paper so they cannot erase its border or title block.
         let Room { middle, paper, inside, .. } = room(m, sheet);
         let right = placed(m, sheet).iter().map(|b| b[2]).reduce(f64::max).unwrap_or(inside[2]);
-        P2(right.max(paper.0) + GAP - footprint(m, view, scale).unwrap_or([0.0; 4])[0], middle.1)
+        P2(right.max(paper.0) + GAP - footprint(m, view, scale, detail_number).unwrap_or([0.0; 4])[0], middle.1)
     })
 }
 
@@ -243,16 +253,16 @@ fn placed(m: &Model, sheet: Guid) -> Vec<[f64; 4]> {
     m.on_sheet(sheet)
         .into_iter()
         .filter_map(|id| match m.elements.get(id) {
-            Some(Element::Viewport(v)) if v.sheet == sheet => Some(moved(footprint(m, v.view, v.scale)?, v.at)),
+            Some(Element::Viewport(v)) if v.sheet == sheet => Some(moved(footprint(m, v.view, v.scale, v.detail_number)?, v.at)),
             _ => None,
         })
         .collect()
 }
 
 /// [`spot`] when it finds view `view` at 1 : `scale` a place in the sheet's room; none when the view must go off the paper.
-fn free_spot(m: &Model, sheet: Guid, view: impl Key, scale: f64) -> Option<P2> {
+fn free_spot(m: &Model, sheet: Guid, view: impl Key, scale: f64, detail_number: Option<u64>) -> Option<P2> {
     let Room { inside: [west, south, east, north], title, middle, .. } = room(m, sheet);
-    let taken = footprint(m, view, scale).unwrap_or([0.0; 4]);
+    let taken = footprint(m, view, scale, detail_number).unwrap_or([0.0; 4]);
     let placed = placed(m, sheet);
     let reserved: Vec<[f64; 4]> = placed.iter().copied().chain(title).collect();
     // Candidate coordinates subtract and add half sizes; tolerate only their floating-point roundoff.
@@ -288,11 +298,12 @@ fn free_spot(m: &Model, sheet: Guid, view: impl Key, scale: f64) -> Option<P2> {
 }
 
 /// [`spot`], refused when the view and its title are larger than the drawing area its sheet's title block gives.
-pub fn automatic_center(m: &Model, sheet: impl Key, view: impl Key, scale: f64) -> Result<P2, String> {
+pub fn automatic_center(m: &Model, sheet: impl Key, view: impl Key, scale: f64, detail_number: Option<u64>) -> Result<P2, String> {
     let sheet = m.guid(sheet);
     let area = m.sheet(sheet).and_then(|s| m.title_block_of(s)).and_then(|(_, t)| t.drawing_area);
     if let Some([lo, hi]) = area {
-        let b = footprint(m, view, scale).ok_or_else(|| "the viewport frame cannot be measured at this scale".to_string())?;
+        let b =
+            footprint(m, view, scale, detail_number).ok_or_else(|| "the viewport frame cannot be measured at this scale".to_string())?;
         let (taken, available) = (P2(b[2] - b[0], b[3] - b[1]), hi - lo);
         if taken.0 > available.0 || taken.1 > available.1 {
             return Err(format!(
@@ -302,14 +313,14 @@ pub fn automatic_center(m: &Model, sheet: impl Key, view: impl Key, scale: f64) 
             ));
         }
     }
-    Ok(spot(m, sheet, view, scale))
+    Ok(spot_with_title(m, sheet, view, scale, detail_number))
 }
 
 /// What to say of view `view` at 1 : `scale` standing at `at` on sheet `sheet` when it, or its title, reaches past
 /// the paper's edge: nothing when the paper holds it.
-pub fn off_paper(m: &Model, sheet: impl Key, view: impl Key, scale: f64, at: P2) -> Option<String> {
+pub fn off_paper(m: &Model, sheet: impl Key, view: impl Key, scale: f64, at: P2, detail_number: Option<u64>) -> Option<String> {
     let Room { paper, .. } = room(m, sheet);
-    let b = moved(footprint(m, view, scale)?, at);
+    let b = moved(footprint(m, view, scale, detail_number)?, at);
     let eps = 1e-6;
     (b[0] < -eps || b[1] < -eps || b[2] > paper.0 + eps || b[3] > paper.1 + eps).then(|| {
         format!(
@@ -729,11 +740,11 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
         }
         d.part(Part::Projection);
         // The title, under it: the view's name over a line, its scale under that.
-        let name = m.view_name(vp.view).unwrap_or_default();
+        let name = viewport_title(m, vp.view, vp.detail_number);
         let corner = d.view.mm((ox, oy + view.height as f32));
         let x = corner.0 + ROOM;
-        left(&mut d, name, P2(x, corner.1 - 5.0), 3.0);
-        let line = f64::from(font::width(name, (3.0 * DENSITY) as f32)) / DENSITY + 10.0;
+        left(&mut d, &name, P2(x, corner.1 - 5.0), 3.0);
+        let line = f64::from(font::width(&name, (3.0 * DENSITY) as f32)) / DENSITY + 10.0;
         d.line(&[P2(x, corner.1 - 8.0), P2(x + line, corner.1 - 8.0)], Pen::MEDIUM, INK, false);
         left(&mut d, &m.units.scale(vp.scale), P2(x, corner.1 - 11.0), 2.0);
     }
