@@ -280,9 +280,13 @@ impl Host {
 
     /// Sends `msg` to every guest but `except`, packed once for all of them.
     pub fn broadcast(&self, msg: &Value, except: Option<u32>) {
-        let bytes = wire::packed(msg);
+        self.broadcast_packed(&wire::packed(msg), except);
+    }
+
+    /// Sends a message already packed ([`wire::packed`]) to every guest but `except`.
+    pub(crate) fn broadcast_packed(&self, bytes: &Arc<[u8]>, except: Option<u32>) {
         for p in lock(&self.shared.peers).iter().filter(|p| Some(p.person.id) != except) {
-            Shared::queue(p, Out::Frame(Arc::clone(&bytes)));
+            Shared::queue(p, Out::Frame(Arc::clone(bytes)));
         }
     }
 
@@ -459,7 +463,8 @@ fn serve(mut s: TcpStream, shared: &Shared, joined: &mut Option<u32>) -> io::Res
     let (w, ping, frame) = (s.try_clone()?, timing.ping, timing.frame);
     let latest = Arc::new(Latest::default());
     let held = Arc::clone(&latest);
-    let writer = std::thread::Builder::new().name("cowork-writer".into()).spawn(move || wire::writer(w, t.send, rx, &held, ping, frame))?;
+    let writer =
+        std::thread::Builder::new().name("cowork-writer".into()).spawn(move || wire::writer(w, t.send, rx, &held, ping, frame, true))?;
     peers.push(Peer { person: person.clone(), ip, tx: tx.clone(), latest, stream: s.try_clone()?, writer: Some(writer) });
     drop(peers);
     let id = person.id;

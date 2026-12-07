@@ -24400,3 +24400,27 @@ msgstr ""
 #: crates/ui-egui/src/script.rs:74
 msgid "saved {}"
 msgstr ""
+
+#: crates/ui-egui/src/cowork.rs:169
+msgid "Back in {}'s session"
+msgstr ""
+
+#: crates/ui-egui/src/cowork.rs:172
+msgid "Receiving from the host: {} of {} MB"
+msgstr ""
+
+#: crates/ui-egui/src/cowork.rs:174
+msgid "The line to the host broke ({}): coming back…"
+msgstr ""
+
+#: crates/ui-egui/src/cowork.rs:167
+msgid "{} came back to the session"
+msgstr ""
+
+#: crates/ui-egui/src/cowork.rs:302
+msgid "{} has the project for a moment, changing {}: your edits wait until they are done"
+msgstr ""
+
+#: crates/ui-egui/src/cowork.rs:410
+msgid "{} is editing this: it is theirs for the moment"
+msgstr ""

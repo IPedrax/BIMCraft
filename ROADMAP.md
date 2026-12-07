@@ -238,18 +238,14 @@ stages, each useful on its own.
    step 3 ([Co-Work](docs/areas/cowork.md)).
    **Co-Work that scales** (started after Co-Work; the slices are in [COWORK-PLAN.md](COWORK-PLAN.md), "Next"): small edits
    stay live, heavy content moves in the background, and project-wide changes take a short sync. Done: a copy that can't keep
-   step ends its session and says why, presence sends only each person's latest, and a settings change sends only what
-   changed. Still to do, each useful alone:
-   - **Heavy content in the background** (M): point clouds, PDFs, images, CAD drawings, families and links named by the hash
-     of their content, sent once in chunks between live messages, asked for when a view needs them, with progress; a guest's
-     import read on the guest's machine.
-   - **Leases** (M): what someone is editing is theirs for the moment; another's edit of it is refused with who has it.
-   - **Guests don't wait** (L): a guest's edit shows at once on its copy and is put right by the host's answer; every edit
-     carries its number, so one sent again after a timeout isn't made twice.
-   - **The project for a moment** (M): a change of the whole project takes it, says so, and its result goes in the
-     background.
-   - **Reconnect** (M): a guest that lost the line for a moment comes back from the last delta it had, not from the whole
-     model.
+   step ends its session and says why, presence sends only each person's latest, a settings change sends only what changed,
+   heavy settings (pictures, PDFs, scans, drawings, families) go by the entry that changed and big messages in the background
+   between the live ones, what someone is editing is theirs for the moment (leases), a guest's edit shows at once and is put
+   right by the host's answer, a dialog that changes the whole project takes it for a moment while the others' edits wait,
+   and a guest that lost the line comes back from the last delta it had. Still to do:
+   - **Content by hash, with placeholders** (M): a heavy entry named by the hash of its content, so a window that hasn't it yet
+     shows a placeholder with how much has come and later deltas never wait behind it; a guest's import read on its own machine.
+   - **Borrowing** (M): a level or a workset someone works on alone, even offline, published as one batch.
    - **A relay**, after these: a session needs no forwarded port and the host's upload is one stream; it changes the transport, not
      the lanes.
 2. **History and diff** (M): a project keeps its command log with authors and times; compare two versions by element

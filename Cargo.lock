@@ -479,6 +479,7 @@ version = "0.12.0"
 dependencies = [
  "bimcraft-assistant",
  "bimcraft-core",
+ "bimcraft-cowork",
  "bimcraft-dwg",
  "bimcraft-i18n",
  "bimcraft-plugin",
@@ -493,6 +494,7 @@ dependencies = [
  "rfd",
  "serde_json",
  "sysinfo",
+ "tempfile",
 ]
 
 [[package]]
@@ -558,6 +560,8 @@ dependencies = [
  "flate2",
  "ring",
  "serde_json",
+ "tempfile",
+ "tiny-skia",
 ]
 
 [[package]]

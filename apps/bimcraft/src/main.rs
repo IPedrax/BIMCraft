@@ -16,10 +16,12 @@ use bimcraft_ui_egui::revit::{Importer, is_revit};
 use bimcraft_ui_egui::{BimApp, Status, lang, software};
 use serde_json::json;
 
+mod headless;
 mod startup;
 mod wgpu_log;
 
 const USAGE: &str = "USAGE: bimcraft [FILE] [--sample | --highrise | --tower] [--control PORT] [--bench SCENARIO [--bench-out FILE]]
+       bimcraft [FILE] [--sample | --highrise | --tower] --cowork-host NAME [--save FILE]
   FILE       a .bimc project (or a .bimt or earlier .bimcraft) to open, a .bimf family, or an .ifc or .rvt (Revit) file to import
   --sample   start on the sample house
   --highrise start on the original 20-storey performance sample
@@ -29,6 +31,8 @@ const USAGE: &str = "USAGE: bimcraft [FILE] [--sample | --highrise | --tower] [-
              Agents opens it too, and may let agents only read the project
   --bench    run a scenario on the window and time its frames: steps a user takes, one a line (open, wait, zoom,
              pan, view, orbit, idle, screenshot, quit; `bimcraft_ui_egui::bench`), the report as JSON to --bench-out
+  --cowork-host  host the project in Co-Work with no window, as NAME, on every address (port 41730, seen on the LAN, guests
+             may edit): it prints the code and what happens, and saves the shared project to --save as it changes
   --version  the release
 
 It looks for a newer version when it starts (File > Check for updates at startup switches that off).
@@ -99,12 +103,18 @@ fn main() -> ExitCode {
     let taken = control_port(std::env::args().skip(1).collect()).and_then(|(args, control)| {
         let (args, bench) = option(args, "--bench")?;
         let (args, bench_out) = option(args, "--bench-out")?;
+        let (args, cowork_host) = option(args, "--cowork-host")?;
+        let (args, save) = option(args, "--save")?;
+        if save.is_some() && cowork_host.is_none() {
+            return Err("--save goes with --cowork-host".to_string());
+        }
         let bench = bench
             .map(|path| bimcraft_ui_egui::bench::Bench::read(std::path::Path::new(&path), bench_out.map(PathBuf::from)))
             .transpose()?;
-        Ok((args, control, bench))
+        let headless = cowork_host.map(|name| headless::Options::new(name, save.map(PathBuf::from)));
+        Ok((args, control, bench, headless))
     });
-    let (args, control, bench) = match taken {
+    let (args, control, bench, headless) = match taken {
         Ok(taken) => taken,
         Err(e) => {
             eprintln!("bimcraft: {e}\n\n{USAGE}");
@@ -159,6 +169,21 @@ fn main() -> ExitCode {
             failed_project = Some(std::path::PathBuf::from(&arg));
         }
         problem = done.err().or(problem);
+    }
+    // No window: the project the arguments built is hosted in Co-Work until the program is stopped.
+    if let Some(o) = headless {
+        if let Some(e) = problem {
+            eprintln!("bimcraft: {e}");
+            return ExitCode::FAILURE;
+        }
+        let mut out = std::io::stdout();
+        return match headless::serve(&mut session, &o, &mut out, &|| true, &mut |_, _| {}) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("bimcraft: {e}");
+                ExitCode::FAILURE
+            }
+        };
     }
     // From here the window is the point: what stops it is written down and said (`startup`), and a start that dies unseen
     // makes the next one try other graphics.

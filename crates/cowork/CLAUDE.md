@@ -17,6 +17,11 @@ It talks only to peers the user chose, by a code or an address, never to a serve
   A message is packed (deflated) once when it's queued, and every writer only splits and seals what it shares. A welcome is the
   same for everyone who joins on one model (each is told `you` first), made once a pass and held to the host's budget, as a
   resync's whole model is, so a host never runs out sending its project. A frame that fails to open, isn't JSON or has no `op` ends the connection.
+- **A host's big message goes in the background** (`wire::writer`, slice 10): longer than a frame or 1 MB, its start
+  (`BG_START`, its number and length) goes in order and its parts (`BG_PART`) between the live messages; a guest gathers them
+  (`wire::read_host`, at most `MAX_GATHERING` at once, each held to its budget) and its reader says when one begins, how far
+  it has got and that it is in (`parts coming`, `parts progress`, `parts done`). A guest's writer never does (a host reads
+  whole frames only). Keep `BG_START` in order with what is live: a guest knows from it that what comes next may be after it.
 - **A guest is dropped** when it floods (`MAX_RATE` messages a second), falls silent for `Timing::silence`, or stops taking what
   it is sent (`QUEUE`). An address that gets the code wrong `LOCKOUT_AFTER` times waits `Timing::lockout`. At most
   `MAX_GUESTS` are in, and `MAX_PENDING` in their handshake.

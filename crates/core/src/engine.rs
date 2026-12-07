@@ -218,6 +218,12 @@ pub struct Session {
     /// says who made it ([`Step::by`]), and `undo` and `redo` take back only the author's own ([`Session::undo_own`]). None outside a
     /// session.
     pub author: Option<String>,
+    /// What others are editing in a Co-Work session, by GUID, and who has each for the moment (a lease, `cowork::Leases`): a command
+    /// of anyone else's that would change one is refused, naming who has it. Empty outside a session.
+    pub held: std::collections::BTreeMap<crate::ids::Guid, String>,
+    /// Who has the whole project for a moment in a Co-Work session, and what they are changing (`cowork::take_project`): an edit of
+    /// anyone else's is refused meanwhile. None outside one.
+    pub project_held: Option<(String, String)>,
     /// How far a long command (`open`) has got, and its Cancel: a front end that runs it on a thread of its own reads it.
     pub progress: Option<Arc<crate::progress::Progress>>,
     /// A project already read on another thread, by the path it was read from: the next `link`, `reload`, `reload_from` or
@@ -413,6 +419,8 @@ impl Session {
             external: Vec::new(),
             read_only: None,
             author: None,
+            held: Default::default(),
+            project_held: None,
             progress: None,
             ready: None,
             no_files: false,
@@ -522,6 +530,14 @@ impl Session {
     /// (`cowork::apply`, which checked it). What the session may do (`read_only`) and its file stay.
     pub fn adopt(&mut self, model: Model) {
         self.model = Arc::new(model);
+        self.verified = Some(Arc::clone(&self.model));
+        self.undo.clear();
+        self.redo.clear();
+    }
+
+    /// [`Session::adopt`] of a model already shared: a Co-Work guest's copy showing the host's model as it last had it.
+    pub fn adopt_shared(&mut self, model: Arc<Model>) {
+        self.model = model;
         self.verified = Some(Arc::clone(&self.model));
         self.undo.clear();
         self.redo.clear();
@@ -820,6 +836,7 @@ impl Session {
                         }
                         checked
                     })
+                    .and_then(|()| crate::cowork::leased(self, &before))
                     .map(|()| crate::curtain::warn_of_lost(v, &lost))
             });
         match result {
@@ -879,7 +896,7 @@ impl Session {
                     self.model_mut().prune_publish_sets();
                 }
                 self.model_mut().sync_library();
-                self.model.check().map(|()| v)
+                self.model.check().and_then(|()| crate::cowork::leased(self, &before)).map(|()| v)
             });
         match result {
             Err(e) => {
