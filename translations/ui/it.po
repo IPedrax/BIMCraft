@@ -829,9 +829,9 @@ msgstr "Aggiungi set di stampa"
 msgid "Add Rectangle"
 msgstr "Aggiungi rettangolo"
 
-#: crates/ui-egui/src/codes/tree.rs:420
-#: crates/ui-egui/src/codes/tree.rs:437
-#: crates/ui-egui/src/codes/tree.rs:816
+#: crates/ui-egui/src/codes/tree.rs:421
+#: crates/ui-egui/src/codes/tree.rs:438
+#: crates/ui-egui/src/codes/tree.rs:817
 #: crates/ui-egui/src/codes.rs:827
 #: crates/ui-egui/src/curtain.rs:339
 msgid "Add Row"
@@ -4558,7 +4558,7 @@ msgid "Copper"
 msgstr "Rame"
 
 #: crates/core/src/commands.rs:2514
-#: crates/ui-egui/src/codes/tree.rs:459
+#: crates/ui-egui/src/codes/tree.rs:460
 #: crates/ui-egui/src/coordinates.rs:1219
 #: crates/ui-egui/src/cowork.rs:600
 #: crates/ui-egui/src/editor/document.rs:819
@@ -4621,7 +4621,7 @@ msgstr "Copia rapporto"
 msgid "Copy its ID, GUID and IFC GlobalId"
 msgstr "Copia ID, GUID e IFC GlobalId"
 
-#: crates/ui-egui/src/codes/tree.rs:459
+#: crates/ui-egui/src/codes/tree.rs:460
 msgid "Copy the table to paste it into a spreadsheet"
 msgstr "Copia la tabella per incollarla in un foglio di calcolo"
 
@@ -5471,10 +5471,10 @@ msgstr "Elimina le chat salvate"
 msgid "Delete this code from the project. If the project uses it, its rules are kept."
 msgstr "Elimina questa normativa dal progetto. Se il progetto la usa, le sue regole vengono conservate."
 
-#: crates/ui-egui/src/codes/tree.rs:414
-#: crates/ui-egui/src/codes/tree.rs:552
-#: crates/ui-egui/src/codes/tree.rs:674
-#: crates/ui-egui/src/codes/tree.rs:803
+#: crates/ui-egui/src/codes/tree.rs:415
+#: crates/ui-egui/src/codes/tree.rs:553
+#: crates/ui-egui/src/codes/tree.rs:675
+#: crates/ui-egui/src/codes/tree.rs:804
 #: crates/ui-egui/src/codes.rs:818
 msgid "Delete this row"
 msgstr "Elimina questa riga"
@@ -13039,7 +13039,7 @@ msgstr "Incolla in queste viste:"
 msgid "Paste onto these levels:"
 msgstr "Incolla su questi piani:"
 
-#: crates/ui-egui/src/codes/tree.rs:467
+#: crates/ui-egui/src/codes/tree.rs:468
 msgid "Paste rows here"
 msgstr "Incolla qui le righe"
 
@@ -17382,7 +17382,7 @@ msgstr "Fonte"
 msgid "Source code on GitHub"
 msgstr "Codice sorgente su GitHub"
 
-#: crates/ui-egui/src/codes/tree.rs:401
+#: crates/ui-egui/src/codes/tree.rs:402
 msgid "Source:"
 msgstr "Fonte:"
 
@@ -19405,11 +19405,11 @@ msgstr "Questo progetto non ha piani. Aggiungine uno con lo strumento Piano."
 msgid "This project has {}, the file {}"
 msgstr "Questo progetto ha {}, il file {}"
 
-#: crates/ui-egui/src/codes/tree.rs:622
+#: crates/ui-egui/src/codes/tree.rs:623
 msgid "This row gives one value for these columns"
 msgstr ""
 
-#: crates/ui-egui/src/codes/tree.rs:620
+#: crates/ui-egui/src/codes/tree.rs:621
 msgid "This row gives this value in the columns after it"
 msgstr ""
 
@@ -20337,7 +20337,7 @@ msgstr "Limite superiore"
 msgid "Use"
 msgstr "Usa"
 
-#: crates/ui-egui/src/codes/tree.rs:468
+#: crates/ui-egui/src/codes/tree.rs:469
 msgid "Use Pasted Rows"
 msgstr "Usa le righe incollate"
 
@@ -22941,7 +22941,7 @@ msgstr "{} ridefinito da linee"
 msgid "{} roofs framed as {}: {} members."
 msgstr ""
 
-#: crates/ui-egui/src/codes/tree.rs:392
+#: crates/ui-egui/src/codes/tree.rs:393
 #: crates/ui-egui/src/codes.rs:192
 msgid "{} rows"
 msgstr "{} righe"
