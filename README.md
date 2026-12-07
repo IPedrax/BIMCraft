@@ -27,7 +27,7 @@
 
 <p align="center">
   <img src="docs/images/desktop.png" alt="The BIMCraft desktop app on the sample house: the ribbon's Architecture tab (Wall, Door, Window, Column, Component, Roof, Roof by Extrusion, Floor, Ceiling, Stair, Ramp, Railing, Room, Shaft, Dormer, Level, Grid), Properties with the plan's view range and the Project Browser, with its floor and ceiling plans, on the left, and the Level 1 plan with its furniture (a sofa, a dining table and chairs, a base cabinet, a bed, a wardrobe, a desk), dimensions, tags, a spot elevation, a note, the section, four elevation markers and the roof's edge dashed overhead" width="100%">
-  <br><sub><b>The sample house</b> (<code>bimcraft --sample</code>): Revit's layout in BIMCraft's own icons and colours, with dimensions, door and window tags, a spot elevation, a note, a section and the four elevation marks, all built from BIMCraft commands.</sub>
+  <br><sub><b>The sample house</b> (<code>cargo run --release -p bimcraft -- --sample</code>): Revit's layout in BIMCraft's own icons and colours, with dimensions, door and window tags, a spot elevation, a note, a section and the four elevation marks, all built from BIMCraft commands.</sub>
 </p>
 
 https://github.com/user-attachments/assets/46488109-fdc4-4ce5-a6bd-92b3b95af16c
@@ -51,8 +51,6 @@ https://github.com/user-attachments/assets/46488109-fdc4-4ce5-a6bd-92b3b95af16c
 </p>
 
 ## Screenshots
-
-The window pictures were taken in the egui window, which Rune replaced on 2026-12-04; the drawings, schedules and sheets in them are the core's and are drawn the same, the chrome around them is not. Pictures of the Rune window wait for a build to make them (`bimcraft --snap out.png`).
 
 <table>
   <tr>
@@ -193,7 +191,10 @@ file with `bimcraft-cli run --highrise --save highrise.bimc`. The script is
 for reproducible core/UI measurements and the remaining optimization work. Private local IFC
 fixtures and their results belong in the ignored `test_model/` folder.
 
-The 3D view is drawn by the core's software renderer on a thread of its own. egui's graphics-card path (File > Settings > Performance, 1.3 ms a changed frame on that tower against 108 ms on the processor) went with egui: Rune's card pass for the 3D view is not built yet ([the Rune UI](docs/areas/rune-ui.md)). Rune itself draws the window on the card when there is one and on its CPU painter when there is not.
+The 3D view uses the graphics card where one is available; File > Settings > Performance can turn it off. On that tower at 1920 × 1080 a changed frame took 1.3 ms on an NVIDIA GeForce RTX 3060, against 108 ms on the processor,
+and what is under the cursor is found in a bounding volume hierarchy instead of read from the picture. The card draws what the processor
+draws, with the same lighting, textures, edges, level lines and surfaces seen through (a mass, or what Visibility/Graphics makes
+transparent), in hidden line and in wireframe too, and point clouds. Sections and sheets are still drawn on the processor, and so is everything when the card fails, when the window runs on OpenGL (the card is for Vulkan, Metal and DirectX 12) or when the computer has none; the Performance page says which.
 
 ## Why BIMCraft
 
@@ -209,11 +210,11 @@ The 3D view is drawn by the core's software renderer on a thread of its own. egu
   specification; `bimcraft-cli` reads a `.rvt` file with a reader fenced in [docs/rvt-provenance.md](docs/rvt-provenance.md):
   `info` shows its release, levels and element counts by category, and `run` and `convert` (and the MCP server's `open`) import
   its levels, walls, floors and ceilings, doors and windows, columns, rooms and roofs (flat ones by footprint, and gables and sheds
-  by extrusion) into a project, listing what was left out and why. The desktop app's Open takes a `.rvt` too: it is read
+  by extrusion) into a project, listing what was left out and why. The desktop app's File > Open takes a `.rvt` too: it is read
   while the window says so, comes in as a new unsaved project, and a "Revit import report" lists what came in and what was left out.
 - **Built for agents.** Every tool, button and field is a command. Agents call any of them with JSON, inspect the model to
   check their work, and render any view to look at it, over MCP or the CLI.
-- **Fast and native.** Pure Rust and [Rune](https://github.com/anomalyco/rune): no Electron, no web view. Packaged for Windows, Linux and macOS; developed on
+- **Fast and native.** Pure Rust and egui: no Electron, no web view. Packaged for Windows, Linux and macOS; developed on
   Linux, and the macOS app isn't tried by hand yet.
 - **Free.** MIT OR Apache-2.0, with no account and no subscription.
 
@@ -229,7 +230,7 @@ BIMCraft is in early, fast development. Honest status:
 | Floors | A boundary you give, open through any openings inside it, or the outline of the walls on the level, open over each loop of them standing free inside, a courtyard (a loop joined to the outer walls, or with a room in it, is rooms, and floored over); the top at the level or a height offset from it, or sloped along a slope arrow (from its tail, where it's at the offset, rising so many degrees toward its head, as Revit's slope arrow does), as thick as its type across the slope; walls attached to one follow it; in plan, its openings, the slope arrow and its slope |
 | Ceilings | In the room around a point, out to its walls' faces (Revit's automatic ceiling) and open round any walls standing free inside it (a courtyard's loop, a core), or along a boundary, open through any openings inside it; their underside 2600 mm up by default, their type's thickness over it; types with square tiles, which the reflected ceiling plan draws, stopping at the openings |
 | Property boundaries | `property_line` authors named plot outlines with survey bearings, area and perimeter, dash-dot plan drawings, schedules and IFC site footprints; native and IFC exchange preserve plot identity. Independent of terrain and geographic coordinates ([details](docs/areas/property-boundaries.md)) |
-| Site | A toposolid: a solid terrain element (`toposolid`) from a boundary and survey points, on a level, with a type of compound layers that sets its thickness and a top shaped by elevation points and split lines through the floor shape editor (Add Point, Modify Sub Elements, Edit Shape, Reset Shape); contours at an interval drawn in plan and given by `contours`, a solid in 3D, a schedule, an `IfcSlab` `.BASESLAB.`, its own category, and file format 21 ([details](docs/areas/site.md)). Left: Create from Import (CSV points, 3D DXF contours), contour display by type, sub-divide, graded region, excavation, and the Massing tab's tool |
+| Site | A toposolid: a solid terrain element (`toposolid`) from a boundary and survey points, on a level, with a type of compound layers that sets its thickness and a top shaped by elevation points and split lines through the floor shape editor (Add Point, Modify Sub Elements, Edit Shape, Reset Shape); contours at an interval drawn in plan and given by `contours`, a solid in 3D, a schedule, an `IfcSlab` `.BASESLAB.`, its own category, and file format 22 ([details](docs/areas/site.md)). Left: Create from Import (CSV points, 3D DXF contours), contour display by type, sub-divide, graded region, excavation, and the Massing tab's tool |
 | Massing | A mass is an outline extruded from a level (and an offset) up to the next level, a level or a height, as Revit's conceptual mass is, in its own category (`mass`) that Visibility/Graphics hides (Show Mass, MH, does it for a view in one step): dashed in plan where the cut plane passes through it and in a section where the line cuts it (outlined, not filled), a see-through solid in 3D. Give it a `top` outline with as many points as its footprint (twin for twin, the same way round) and it is lofted straight between the two, or a `lean` (the footprint moved sideways for its top: a sloped mass); the plan then draws the outline at the height it cuts, the section the line where it cuts the skin, 3D a closed skin of triangles, and area, perimeter and volume, per level too, come from the cross sections between the outlines, exactly. `mass_floors` makes a floor at each level it crosses, outlined as the mass is there; the floors hold their mass and level, so running it again updates them instead of doubling them (`prune` deletes the ones on levels the mass no longer crosses; without it they are listed as `stale`). `wall_by_face` (on faces that stand plumb), `floor_by_face` and `roof_by_face` (on the top outline) make a wall on each edge, and a floor and a roof on its top face, and remember their mass and face: `update_by_face` (UF) rebuilds them from the mass as it is now, as Revit's Update to Face does, and refuses the lot, naming each, when a face is gone. The `massfloor` schedule has a row for each level each mass crosses (floor area, perimeter, and the volume up to the next level or the mass's top, to sum into gross floor area and volume); the `mass` schedule one row for each mass. IFC writes a mass as a building element proxy of object type `Mass` (a lofted one as a closed face set, with a `BIMCraft_Mass` property set that says how its corners pair up), and reads one back; a mass with a courtyard in it, or whose outline changes from base to top with no such set, is left out and listed. Masses take the project parameters, phases and design options as other elements do, and move, copy, mirror and rotate with them. What a mass made is ordinary in a copy, after a split, in IFC and once its mass is deleted |
 | Shaft openings | A hole along an outline from a level (and an offset) up to the next level, a level or a height, cut through every floor, ceiling and roof it reaches into: in 3D, sections, areas and IFC; in plan, its outline and a cross where the plan cuts it, and the hole in a floor seen below |
 | Columns, stairs, roofs | Columns of rectangular or round types, turned to any angle, from their level up to the next (or a height, or a level); cut in plan, in poché. Stairs from a start point toward an end point, in as many risers as keep each at most 180 mm, treads 280 mm deep, up to the next level: one straight run, or runs with a landing between each two (as deep as the stair is wide) after so many risers, the next run going on straight, turning left or right, or coming back beside the last, a turn made of winder treads where asked; drawn by a location line (its left edge, middle or right edge, and an offset) that stays when the width changes; held to the project's building code (none, NBR, IBC, DIN, Japan's or Italy's with Friuli Venezia Giulia's over it, its numbers unchecked, any rule changed for the project), which fills in a new stair's riser, tread and landings and reports what a stair is outside of without ever refusing it; in plan, their risers up to the cut line and the rest dashed, landings over the cut plane dashed, and the walk line marked UP (DN from the level above). Roofs on a level and an offset from it, by footprint: flat, or over any outline every edge sloping up at one slope, or at a slope of its own, until the slopes meet, in hips, valleys and ridges (its straight skeleton), but the edges left upright as gable ends; round courtyards too, holes in the footprint whose edges are eaves like the outline's (or gables); by default over the walls of the level below, 500 mm past their faces, at 30°, and open over each loop of them standing free inside, a courtyard (a loop joined to the outer walls, or with a room in it, is rooms, and roofed over). Or by extrusion: a profile drawn along a line, swept across. Openings through them, and a roof that runs into another (a dormer's) ends where it meets that one's top. Dormers: walls standing on a roof's slope under a gable roof of their own, with a window in front, the roof open under them. In plan, their ridges, hips and valleys, and from the level below their edge dashed overhead |
@@ -272,7 +273,7 @@ BIMCraft is in early, fast development. Honest status:
 | Plugins | WebAssembly extensions of your own, in a folder the app reads at start: a plugin is a folder with `plugin.json` (its id, version, author, the host ABI, its functions with their JSON parameters and the ribbon tab and panel each sits on) and a module built for `wasm32-unknown-unknown` with `bimcraft-plugin-sdk`. Its functions run in a sandbox with no files, clock, randomness or network (64 MB of memory, about a second of fuel, 1000 commands a call, 16 MB a reply), reach the model only through `Session::execute` (so validation and rollback come with them), and one call is one undo step named after it; a failing call leaves neither a step nor a change. Commands that read or write files need the `files` permission, which the user grants in Manage > Plugins; the host checks it before the call, and the catalog marks each such command. Their commands are in the catalog marked with their plugin, so the CLI, scripts and MCP agents run them without a new tool (`plugin:<id>:<function>`), and Manage > Plugins lists what loaded, what failed and why, the log and each plugin's on/off switch. A plugin declares its own ribbon tab (or its functions go in the common Plugins section) and the app draws the panels; a tab whose plugin is switched off goes at once. A function whose `params` name properties opens a form the app draws from them, and a plugin of ABI 2 may declare dockable palettes of labels, fields, buttons, a table and text, which the app draws and docks like its own palettes and whose answers fill them; ABI 1 plugins keep working unchanged. See [plugins](docs/areas/plugins.md) |
 | Assistant | Assistant (AI, or View > User Interface) is a chat with Claude, OpenAI's models or Gemini, on your own key, that looks at the open project and changes it through the same commands agents use: File > Settings > Assistant holds the provider, the model and the key, which comes from `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`, else you type it (Remember keeps it in `settings.json` scrambled, not as typed, which stops it being read at a glance and not anyone who has BIMCraft, and says so; Also protect it with a passphrase makes it encrypted under a passphrase you type once a session, as strong as the passphrase is hard to guess). Before your first message it says that your messages, and what the assistant reads of the project, go to the provider you chose; nothing is sent before that, and the update check, the assistant and Co-Work (only while you host or join a session) are the only things in BIMCraft that reach the network. Everything it changes for one message is one undo step named `Assistant: <your message>`; it never reads or writes a file, replaces the project or makes a picture, and what it reads and how long it goes on are capped. See [the assistant](docs/areas/assistant.md) |
 | Co-Work | Collaborate > Co-Work (CW): host the open project for others on BIMCraft, or join someone's session. The host gets a 16-letter code; others on the same network find the session in their Join list and type the code, and from another network they type the host's address and port too (the window listens on 0.0.0.0 and port 41730 by default; forwarding a port or a VPN is for you to set up, File > Settings > Co-Work). Everything between the windows is encrypted under the code. A guest's edits go to the host and everyone's edits reach everyone; a guest's window keeps the host's project read-only, and keeps it so when the session ends, to save as a file of its own. Each person's Undo takes back their own edits, and says who changed the same thing after when it can't. Everyone sees the others' cursors, cameras and selections in their colours (on plans, sections, sheets and in 3D), a guest's Run Script and imports go to the host, someone without the code can ask to join (the two compare six digits first), a host can hand the session to a guest, and everyone shares the host's AI chat: whoever has an AI key uses their own, and one who has none is lent the host's, or a guest's who agrees; a key never leaves its owner's machine. See [Co-Work](docs/areas/cowork.md) |
-| Updates | The desktop app asks GitHub for the latest release when it starts, on a thread of its own, so it never delays the start, and says so in a banner when one is newer: Update now, Later or Skip this version. Update now downloads the new version and checks its SHA-256 against the digest GitHub lists for it; Restart and install then asks to save, closes, replaces the program in place and starts again with the same project. That works for the copy the Windows installer made, an AppImage and the macOS app, where you can write to their folder. Any other copy (a package from your distribution, a tarball, a build from source) gets a Download button for the release's page, and a Flatpak, which has no network, never checks. Settings > Check for updates at startup switches the check off, and `BIMCRAFT_NO_UPDATE_CHECK` keeps the app from making any request. `bimcraft-cli` and the MCP server never phone home; see [Updates](#updates) for what the check does and doesn't protect against, and for what has run on which system |
+| Updates | The desktop app asks GitHub for the latest release when it starts, on a thread of its own, so it never delays the start, and says so in a banner when one is newer: Update now, Later or Skip this version. Update now downloads the new version and checks its SHA-256 against the digest GitHub lists for it; Restart and install then asks to save, closes, replaces the program in place and starts again with the same project. That works for the copy the Windows installer made, an AppImage and the macOS app, where you can write to their folder. Any other copy (a package from your distribution, a tarball, a build from source) gets a Download button for the release's page, and a Flatpak, which has no network, never checks. File > Check for updates at startup switches the check off, and `BIMCRAFT_NO_UPDATE_CHECK` keeps the app from making any request. `bimcraft-cli` and the MCP server never phone home; see [Updates](#updates) for what the check does and doesn't protect against, and for what has run on which system |
 
 The export writes one type object for each type its walls, slabs, beams, columns, footings, doors, windows, roofs, ceilings, components and runs use (`IfcWallType`, `IfcSlabType`, `IfcBeamType`, `IfcColumnType`, `IfcFootingType`, `IfcDoorType`, `IfcWindowType`, `IfcRoofType`, `IfcCoveringType`, the class each component is written as where IFC4 has a type for it, and `IfcPipeSegmentType`, `IfcDuctSegmentType`, `IfcCableCarrierSegmentType` and `IfcCableSegmentType`), related to its occurrences by `IfcRelDefinesByType`; strip footings have none yet. Beams and columns carry `Qto_BeamBaseQuantities` and `Qto_ColumnBaseQuantities`.
 
@@ -305,16 +306,12 @@ positive percentages (`50%`); values display in degrees. [Workflow, limits and b
 
 ## Quick start
 
-The core, the command line and the MCP server need Rust 1.95 or later (sysinfo 0.40; krilla, which writes PDF, 1.92). The desktop,
-`crates/ui-rune`, is a workspace of its own and pins Rust 1.99.1 in its `rust-toolchain.toml`: install it once with `rustup toolchain
-install 1.99.1`, and cargo picks it inside that folder.
+BIMCraft needs Rust 1.95 or later (egui 0.36 and sysinfo 0.40; krilla, which writes PDF, 1.92).
 
 ```sh
 git clone https://github.com/IPedrax/bimcraft
-cd bimcraft/crates/ui-rune
-cargo build --release
-target/release/bimcraft --sample                  # opens the sample house in the desktop
-cd ../..
+cd bimcraft
+cargo run --release -p bimcraft -- --sample       # opens the sample house
 ```
 
 Without a window:
@@ -382,10 +379,6 @@ bimcraft-cli commands                                 # every command and its pa
 
 ## The desktop app
 
-The table below was written for the egui window, which Rune replaced on 2026-12-04. Rune's window is the same app in layout and in commands
-(everything it does is one), but it ports the window's features area by area: where a row names a menu (File > Settings, View > Dark Mode),
-a docked palette, a floating view or the start page's tiles, check [the Rune UI](docs/areas/rune-ui.md), which lists what is not built.
-
 **Editing an extrusion roof:** select the roof and choose **Edit Profile** in the contextual tools. The 3D view faces its
 upright reference plane. Pick a line and drag its end grips, or enter **Start/End Along** and **Start/End Height** in
 Properties, using the project's length units. Joined ends move together. **Finish Edit Mode** applies the open profile as
@@ -397,14 +390,14 @@ curves, vertical segments and closed profiles are not supported. See [roof detai
 is Revit's, so it should feel familiar: the Quick Access Toolbar; the ribbon's File, Architecture, Annotate, View and Modify
 tabs, with a green contextual tab (Modify | Place Wall, Modify | Walls) for the tool or the selection; the Options Bar;
 Properties over the Project Browser; views in tabs with a navigation bar; and the tool's prompt in the status bar. The
-icons and colours are BIMCraft's own. Settings offers Dark, Light or the System's (which draws dark until Rune can ask the system), and
-the choice is saved between sessions.
+icons and colours are BIMCraft's own: BIMCraft starts in your system's theme. View > Dark Mode opens a menu for Light, Dark,
+Dark UI, Light Canvas, or As the System; File > Settings offers the same choices. The choice is saved between sessions.
 
-Autosave runs in the background every two minutes while the model has unsaved changes (`autosave_minutes` in `settings.json` changes
-the interval, 0 turns it off; Rune has no Settings row for it yet). A saved project's recovery copy is `<project filename>.bimb` beside the project (one an earlier version left, `.autosave.bimcraft`, is still found);
+Autosave runs in the background every two minutes while the model has unsaved changes (File > Settings > Files changes
+the interval or disables it). A saved project's recovery copy is `<project filename>.bimb` beside the project (one an earlier version left, `.autosave.bimcraft`, is still found);
 an untitled project's copy is under the system temporary folder's `bimcraft-autosave` directory. Opening a project with a
 copy offers **Recover**, **Discard**, or **Postpone**. Recover opens unsaved work, Discard removes the copy, and Postpone
-keeps it, and the next start offers it again. Orphaned untitled copies are offered at startup. Successful Save
+protects it for later through File > Recover Autosave. Orphaned untitled copies are offered at startup. Successful Save
 or an explicit Don't Save removes the current recovery copy, except a postponed copy. See [autosave design](docs/autosave.md).
 
 | To | Do |
@@ -463,19 +456,19 @@ or an explicit Don't Save removes the current recovery copy, except a postponed 
 | Cut a section, add an elevation | View > Section (CR): click its start and end; it looks to the left of the line, so drawn west to east it looks north. View > Elevation: click beside the building, and it looks at that side. Open them from the browser, or double-click their marks in a plan; in them, click to select what they cut or see |
 | Look in 3D | The cube on the Quick Access Toolbar (or View > 3D View, or {3D} in the browser) opens the 3D view. Shift and the middle button orbit, as in Revit; the middle button pans, the wheel zooms; Home in the navigation bar goes back to the south-east view. FY (or the wing on the view's bar) flies it: W A S D move, Q and E rise and fall, the mouse looks round, the wheel sets the speed, Esc lands it. Click to select, or drag a box, as in plan |
 | Move around | The wheel zooms at the cursor, the middle button pans, the navigation bar or ZF (ZE, ZA) zooms to fit; TL toggles Thin Lines |
-| Shortcuts | Type a tool's two letters over a view, plainly and without Ctrl: W, A for Wall, as Revit's two letters (WA, DR, CR...). A key held with Ctrl runs only a chord of the table; Ctrl+C, Ctrl+X and Ctrl+V stay the clipboard's everywhere, so CW, MV and TX are typed plainly. CS (Create Similar) starts the tool of the one element selected, with its type picked; SA selects every element of the selected ones' types that the view shows; PP shows or hides Properties; UN opens Project Units; VV (VG) opens Visibility/Graphics, FT Filters and VT View Templates; EH, VH and EU hide an element, a category, or list what's hidden (with Reveal Hidden Elements on, picking a hidden element brings an Unhide Element button, EU too, and VU or Unhide Category its category back); HH, HC, HI, IC, HR and RH hide, isolate, reset and reveal for now; WF, HL and SD set the 3D view's visual style, and GD opens its Graphic Display Options; PH opens Phasing, DO Design Options, TB View > Title Blocks, BC Manage > Building Codes, CI the Classification Manager, UD the Underlay Settings of the plan, section or elevation on screen, and DW picks the Demolish tool; with a stair selected, CK shows its Code Check, TS converts it to a sketch and SY separates its storeys. KS (or Ctrl+Shift+K) lists the shortcuts of the table. Rune's list is read-only: rebinding, your own chords, presets and imports were egui's Keyboard Shortcuts dialog and are not built ([what the egui editor did](docs/areas/shortcuts.md)). |
-| Change theme | Settings: dark, light or the system's; sheets stay white paper |
-| Arrange the palettes | Not built in Rune: docking, tabbing and floating palettes were egui's. Properties and the Project Browser stay in their columns |
-| Float a view | Not built in Rune: the window shows one view at a time, picked in the Project Browser, and a view cannot float into a window of its own yet |
+| Shortcuts | Type a tool's two letters over a view, plainly and without Ctrl: W, A for Wall, as Revit's two letters (WA, DR, CR...). A key held with Ctrl runs only the combination Keyboard Shortcuts assigned it; Ctrl+C, Ctrl+X and Ctrl+V stay the clipboard's everywhere, so CW, MV and TX are typed plainly. CS (Create Similar) starts the tool of the one element selected, with its type picked; SA selects every element of the selected ones' types that the view shows; PP shows or hides Properties; UN opens Project Units; VV (VG) opens Visibility/Graphics, FT Filters and VT View Templates; EH, VH and EU hide an element, a category, or list what's hidden (with Reveal Hidden Elements on, picking a hidden element brings an Unhide Element button, EU too, and VU or Unhide Category its category back); HH, HC, HI, IC, HR and RH hide, isolate, reset and reveal for now; WF, HL and SD set the 3D view's visual style, and GD opens its Graphic Display Options; PH opens Phasing, DO Design Options, TB View > Title Blocks, BC Manage > Building Codes, CI the Classification Manager, UD the Underlay Settings of the plan, section or elevation on screen, and DW picks the Demolish tool; with a stair selected, CK shows its Code Check, TS converts it to a sketch and SY separates its storeys. KS (or Ctrl+Shift+K), Manage > Shortcuts, opens the Keyboard Shortcuts dialog: every action, several combinations per action, your own chords (Ctrl+U is free; Archicad's profile puts Move on Ctrl+D), search and filters, reset per action or starting set, saved presets of your own (Built-in and My presets, kept in `settings.json`), import (`.bks`, `.txt`, `.json`, Revit XML) with a preview, export to text, and Help (Markdown) for a readable cheat sheet of every action. Both kinds are read from physical keys, so Ctrl+D works on any layout (Ctrl+В on Russian) and WA works there too; yours are kept in `settings.json` ([format](docs/areas/shortcuts.md)) |
+| Change theme | View > Dark Mode: choose light, dark, system, or a dark UI with a light canvas; sheets stay white paper |
+| Arrange the palettes | Drag Properties or the Project Browser by its title: strips along the edges of the view show where it lands, docked down the left or right side or along the bottom (one over another there, or side by side along the bottom), onto another palette's title as a tab of it, or anywhere else to float in a window of its own, which its title moves. Its Dock menu (beside its close button) does the same by name; closed, View > User Interface or PP brings it back where it was |
+| Float a view | Drag a view's tab off the tab bar, or right-click it and Float: it opens in a window of its own, the active view, and the tools work in it. The views behind stay drawn; a click on one makes it the active view. Drag the window's title back onto the tab bar, or press its Dock button, to make it a tab again. The last tab can't float |
 | More room | Double-click a ribbon tab (or press the arrow at the right of the tabs) and the ribbon folds to its tabs; a click on a tab then shows its tools over the view until one is picked. Double-click again to open it |
 | Settings | File > Settings (Ctrl+, or the cog on the Quick Access Toolbar): the theme, language, ribbon and palettes under User Interface, with Plans' two working aids, the origin marker (a small mark at the project's 0, 0 with the directions of x and y) and the view's name in a plan's bottom left corner, both on at first and drawn on the screen only, never in a PNG, a sheet or a printout; background autosave and its interval under Files; whether to look for updates; the assistant's provider, model and key under Assistant. Performance holds Draw the 3D view on the graphics card (on by default where a card is available); the rest of Performance, and Graphics, show settings still to come, greyed out. They're kept in `settings.json` beside the favorites, with where the palettes are |
 | Units | Manage > Project Units (UN): millimetres, centimetres, metres, inches, feet, or feet and inches. Dimensions, spot elevations, room areas, schedules, Properties and the Options Bar follow; fields read what's typed in those units, or in the unit typed with it, and so do lengths typed while drawing. Type dimension fields, layers, room offsets and family type lengths keep their stored value when left untouched, even when their display rounds |
 | Language | View > User Interface > Language: English, Português (Brasil), Español, Čeština, Français, Deutsch, Nederlands, Italiano, Polski or Tiếng Việt (and 简体中文 or 繁體中文); the window starts in the system's language (on Windows and macOS, its display language). Manage > Project Language: English, Português (Brasil), Español, Svenska, Čeština, Français, Deutsch, Nederlands, Italiano or Tiếng Việt for what the project's drawings print, and how new levels, views, sheets and rooms are named. A new project takes the window's language when it is also a project language |
 | Select by ID, IDs of Selection | Manage > Inquiry, as Revit's, and more. Select by ID takes as many IDs, GUIDs or IFC GlobalIds as you paste (from a schedule, a clash report, an IFC viewer), says as you type what it finds and what nothing has, adds to the selection or replaces it, and opens the plan they are in, zoomed to them. IDs of Selection lists each selected element's category, name, ID, GUID and IFC GlobalId, each selectable, and copies one row, a column (IDs, GUIDs, GlobalIds) or all of it, tab-separated for a spreadsheet |
 | Undo, redo | Ctrl+Z, Ctrl+Y, or the Quick Access Toolbar. The arrow beside Undo (and Redo) lists the steps, the latest first, named for what each made or took away (Create Walls, Delete Door) or else its command (Move); hovering one marks it and those above it, and a click undoes (or redoes) them all, up to the last 200 |
-| Start page | The Start dialog: New, Open, the sample house, the recent files and templates. egui's start page with a picture of each project's 3D view is not built |
+| Start page | Started with no file, the window opens on a start page: Models (New Project, Open and the sample) and Families (New Family and Open Family…), the last ten files as tiles with a picture of each project's 3D view (drawn on a thread of its own; right-click to take one off the list), and along the bottom the source code's page, the version and whether an update is out (with Update now or Download). The quick access bar's Home or Ctrl+D brings it back over the open project, and Back (top left), Back to the project, Home or Ctrl+D again go back to it as it was |
 | Files | Ctrl+N, Ctrl+O, Ctrl+S; Open takes IFC files too, and a note says what came in and what was left out; the File tab saves, and exports IFC, the sheets as PDF, and the view on screen as PNG (or a plan as SVG) |
-| Updates | Settings > Check for Updates Now looks by hand, and Check for updates at startup (on) says whether BIMCraft looks when it starts. A banner offers a newer version: Update now (for the Windows installer's copy, an AppImage or the macOS app: it downloads and checks the update, then Restart and install asks to save, closes BIMCraft, replaces it and opens the same project again), or Download (every other copy: it opens the release's page), Later (it asks again next time), and Skip this version (not until a newer one) |
+| Updates | File > Check for Updates Now looks by hand, and File > Check for updates at startup (on) says whether BIMCraft looks when it starts. A banner under the Options Bar offers a newer version: Update now (for the Windows installer's copy, an AppImage or the macOS app: it downloads and checks the update, then Restart and install asks to save, closes BIMCraft, replaces it and opens the same project again), or Download (every other copy: it opens the release's page), Later (it asks again next time), and Skip this version (not until a newer one) |
 
 Each of these runs a command, so what you do in the window is checked, undone and saved exactly as from the CLI or an agent.
 
@@ -795,23 +788,35 @@ crates/update          bimcraft-update: the updater, which only the desktop app 
   macos.rs             the macOS app replaced from the disk image: mounted, copied, verified, run, swapped in
   exec.rs              the programs an update runs, under a time limit, and the check of a new build's version
   updater.rs           the state the banner draws (idle, offered, downloading, ready, installing), worked on threads of their own
-crates/ui-rune         bimcraft-ui-rune: the desktop, the `bimcraft` binary, drawn by Rune: a thin shell over the session, a workspace of its own
-  main.rs, cli.rs      the front door: the update hand-over, `--version` and `--help` before any window, the arguments, the memory meter
-  app.rs, app/         the state and what its handlers do: the one place that meets the core (`render::draw`, `Session::execute`)
-  ui/                  the elements, a function of that state: top bar, ribbon or palette, Properties, browser, canvases, dialogs, status bar
-  paint/, camera.rs, select.rs, snapping.rs, tooling.rs  the plan: the display list as shapes, pan and zoom, picking, snapping, the tools
-  props/, discipline/, forms.rs  Properties and the dialogs as data, and the form every command gets from its params doc
-  family/              the Family Editor, in a window of its own over the project
-  app/guard.rs, app/autosave.rs, control.rs, revit.rs, dwg.rs  closing and recovery copies, the agents' port, Revit and DWG files
-  lang.rs              interface language selection and lookup in translations/ui/*.po
-apps/bimcraft-cli      run, info, convert, commands, and the MCP server (the desktop is crates/ui-rune)
+crates/ui-egui         bimcraft-ui-egui: the desktop front end, a thin shell over the session
+  lib.rs               the window: Quick Access Toolbar, ribbon tabs, Options Bar, browser, view tabs, status bar, files
+  canvas.rs            the plan: pan, zoom, the navigation bar, picking, the tools and their previews
+  orbit.rs             the 3D view: orbit, pan, zoom, picking
+  section.rs           sections and elevations: their picture and drawing, pan, zoom, picking
+  paper.rs             sheets: their drawing at paper density, scaled as they zoom; views picked, dragged, opened
+  properties.rs        Properties: the Type Selector, parameters through `modify`, Type Properties through `type`, the Materials window
+  editor.rs            the Family Editor: a family's parameters, types, forms and symbols as text, a preview, `family` commands
+  favorites.rs         the Favorites window and the swatches of textures
+  structure.rs         the Structure tab: Column, Beam, Floor: Structural, Isolated and Wall Footing, their Options Bars and previews
+  mep.rs               the Plumbing, Electrical, Lightning Protection and Data tabs and the one tool that places any tab's fixtures and devices
+  footer.rs            the view control bar: Scale, Detail Level and Visual Style; Temporary Hide/Isolate and Reveal Hidden Elements
+  graphics.rs          Visibility/Graphics, Filters, Hide in View
+  templates.rs         View Templates and Assign View Template
+  phasing.rs           Phasing, Design Options, the active option and the Phasing groups of Properties
+  lang.rs              interface language selection and lookup in translations/ui/*.po; Chinese font support in lang/font.rs
+  style.rs             a light and a dark palette and spacing
+  icons.rs             the icons, drawn in code on a 24 px grid, with fewer details at small sizes
+  updates.rs           the update banner under the Options Bar, and the File menu's update items
+  assistant.rs         the Assistant palette (AI): provider, model, key and the chat, over crates/assistant
+apps/bimcraft          the desktop app
+apps/bimcraft-cli      run, info, convert, commands, and the MCP server
 ```
 
 The rules come from CADCraft. Everything is a command, and the desktop, the CLI, scripts and MCP all reach the same ones.
 Production code never panics: `unwrap`, `expect` and `panic!` are lint errors, `unsafe` is forbidden (the guest SDK's
 single linear-memory ABI block is the one exception), every parameter is
-treated as hostile, and a command that fails or panics leaves the model as it was. The core knows nothing of a UI; the desktop
-front end only reads the model and runs commands, so another front end can replace it, as Rune replaced egui. The canvas draws the same display list
+treated as hostile, and a command that fails or panics leaves the model as it was. The core knows nothing of a UI; the egui
+front end only reads the model and runs commands, so another front end can replace it. The canvas draws the same display list
 the PNG and SVG exports do, and picks elements from it. Agent instructions are in [CLAUDE.md](CLAUDE.md).
 
 ## Roadmap
@@ -828,7 +833,7 @@ Next, in order: locked and equal dimensions, arrays and groups; fill patterns of
 IFC, and gbXML; the rest of structure (beams, columns, footings and structural floors are in), then MEP (its four tabs are designed in [docs/disciplines.md](docs/disciplines.md)); site and massing; several people editing one model; and signed installers (macOS
 signing and notarization are wired up, waiting on a Developer ID). Revit's own `.rvt` format has no public specification, so BIMCraft reads it only through a reader of its own under the fence in
 [docs/rvt-provenance.md](docs/rvt-provenance.md): it lists what a file holds (`bimcraft-cli info`) and imports its levels, walls, floors, doors
-and windows, columns, rooms and roofs into a project, from the command line and from the desktop's Open, listing what was left out and why.
+and windows, columns, rooms and roofs into a project, from the command line and from the desktop's File > Open, listing what was left out and why.
 
 ## Downloads
 
@@ -848,15 +853,15 @@ INSTALLFOLDER="D:\Apps\BIMCraft"`. It isn't code-signed yet, so Windows SmartScr
 
 The portable zip is for a PC where you can't install software: unzip it anywhere (a USB stick will do) and run `bimcraft.exe`.
 It holds `bimcraft.exe`, `bimcraft-cli.exe`, the licences and this readme, needs no rights and no Visual C++ runtime, and leaves
-nothing behind but its settings (the favorites and the recent files) in `%APPDATA%\BIMCraft`. It isn't code-signed
+nothing behind but its settings (the favorites, the recent files and `bimcraft.log`) in `%APPDATA%\BIMCraft`. It isn't code-signed
 either. BIMCraft only replaces the installer's copy in Program Files by itself, so a portable copy is told of a newer version
 with a Download button: unzip the new zip over it.
 
-If BIMCraft never shows a window, or draws slowly: Rune draws on DirectX 12 on Windows (on WARP, the software adapter, when there is no card),
-on Vulkan on Linux and on its own Metal backend on macOS, and it falls back to its CPU painter when no card can be made or the only adapter is
-a software one. `bimcraft --software` (or `BIMCRAFT_SOFTWARE=1`) keeps the window on the CPU painter. There is no start-up log: egui's
-`bimcraft.log` and its graphics fallback went with it. On Linux a window needs `libxkbcommon-x11-0`, and a card needs its Vulkan driver (the
-deb and rpm recommend the Vulkan loader and Mesa's drivers).
+If BIMCraft closes on its own at start, or never shows a window: it writes `bimcraft.log` beside your favorites
+(`%APPDATA%\BIMCraft` on Windows) with the version, the graphics it started on and whatever stopped it, and on Windows says
+so in a message box. A start that dies without a word, as a graphics driver can make it do, is noticed at the next start, which
+tries DirectX 12, then Vulkan, then OpenGL, and keeps the first that stays up for 15 seconds. To choose yourself, set the
+environment variable `WGPU_BACKEND` to `vulkan`, `dx12` or `opengl`; BIMCraft then leaves the choice alone.
 
 ### Linux
 
@@ -869,9 +874,8 @@ deb and rpm recommend the Vulkan loader and Mesa's drivers).
 | Arch | `bimcraft-<ver>-linux-x86_64.pkg.tar.zst` | `bimcraft-<ver>-linux-aarch64.pkg.tar.zst` | `sudo pacman -U <file>` |
 | Tarball | `bimcraft-<ver>-linux-x86_64.tar.gz` | `bimcraft-<ver>-linux-aarch64.tar.gz` | Unpack anywhere |
 
-RISC-V (riscv64): no package from the first release in which Rune is the desktop. Rune asserts lock-free 128-bit atomics when it
-starts, which a riscv64 board very probably cannot give, so the job was dropped. The riscv64 packages of 0.12.0 and earlier stay on
-their releases (they carry the egui window), and the command line still builds from source there.
+RISC-V (riscv64): `bimcraft-<ver>-linux-riscv64.deb`, `.rpm` and `.tar.gz`, cross-compiled; they need glibc 2.39 or later
+(Ubuntu 24.04, Debian 13).
 
 The others run on any distro with glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36 and after). The AppImage runs
 as it is, with nothing installed and no FUSE needed (`chmod +x`, then run it). BIMCraft looks for a newer one itself and
@@ -1005,11 +1009,9 @@ feature, `rvt`, which is on by default, so **a build that includes it is distrib
 [docs/rvt-provenance.md](docs/rvt-provenance.md).
 
 BIMCraft's logo, its icons, its stroke lettering and its sample house are original work, drawn or built in code. The desktop's
-interface is drawn by [Rune](https://github.com/anomalyco/rune) (MIT) and lettered in [Inter](https://github.com/rsms/inter)
-(Copyright 2016 The Inter Project Authors), and the notes and text types of a drawing are lettered in
-[IBM Plex](https://github.com/IBM/plex) Sans (its file says Copyright 2019 IBM Corp.) and Mono (Copyright
-2017 IBM Corp.), all under the SIL Open Font License 1.1 (Plex with Reserved Font Name "Plex"): the licences are in
-[assets/fonts](assets/fonts) and [NOTICE](NOTICE), and every package carries them. A PDF placed in a view is drawn by
+interface is lettered in [IBM Plex](https://github.com/IBM/plex) Sans (its file says Copyright 2019 IBM Corp.) and Mono (Copyright
+2017 IBM Corp.), under the SIL Open Font License 1.1, with Reserved Font Name "Plex": the licence is in [assets/fonts](assets/fonts)
+and [NOTICE](NOTICE), and every package carries both. A PDF placed in a view is drawn by
 [hayro](https://github.com/LaurenzV/hayro) (Apache-2.0 OR MIT), whose text in the standard fonts a PDF doesn't embed is drawn in
 PDFium's Foxit fonts (BSD-3-Clause, Copyright 2014 PDFium Authors), built into the executables; their notice is in
 [NOTICE](NOTICE). Its

@@ -1,7 +1,5 @@
 # Importing and linking CAD drawings
 
-> **Note (2026-12-04):** the window this write-up names was egui's, and it was removed that day; paths under `crates/ui-egui` and `apps/bimcraft` and names such as `BimApp` are in git history, and the desktop is Rune's now ([the Rune UI](rune-ui.md)). The core's part of this write-up is unchanged; what the Rune window has of this feature and what it lacks is in its area's "Not done" paragraphs ([dialogs](rune-ui-dialogs.md), [properties](rune-ui-properties.md), [views](rune-ui-views.md), [plan tools](rune-ui-tools.md)).
-
 On the roadmap under 0.9 Interoperability, as Revit's Import CAD and Link CAD: a consultant's or a surveyor's DXF drawing
 brought into a project and drawn under the model in the plans of a level, to trace walls over and to check against. A project
 holds each drawing once, an import element places it, plans draw and snap to it, and the desktop brings one in (Insert > Import

@@ -19,7 +19,7 @@ The README lists what the engine, the desktop, the CLI and the MCP server do. Wh
 - **Done lately, so not repeated below:** families (revolves and voids, doors and windows as hosted families, the Family
   Editor, adaptive families), textures by material or from a picture, Paint, favorites kept for every project, model and
   detail groups, copy and paste, project templates, Co-Work, the AI assistant, plugins and PyAddins, and packages for Windows,
-  Linux (AppImage, Flatpak, deb, rpm, Arch, tarball; riscv64 up to 0.12.0, not since Rune became the only desktop) and macOS. Auto-update from GitHub releases is done for the Windows installer's copy, an AppImage and the macOS app.
+  Linux (AppImage, Flatpak, deb, rpm, Arch, tarball, riscv64) and macOS. Auto-update from GitHub releases is done for the Windows installer's copy, an AppImage and the macOS app.
 - **The file** is a `.bimc` project (compact JSON, or zipped with Compressed save) with a `format` version (21 now): an
   older file, `.bimcraft` and `.json` ones too, is migrated on open, and a newer one is refused, saying so. A field this
   version doesn't know (a newer one's, in the same format) is left out and named, and the rest opens; commands still refuse
@@ -71,12 +71,14 @@ The goal is to make the file, the ids and the build trustworthy enough to build 
 | ~~Globally unique ids (GUIDs) beside the display id~~ | M | Done: every element, library entry and part, with Insert from File, Select by ID and IDs of Selection (PRs #17, #19 and #21). Prerequisite for linking, merging and worksharing |
 | ~~CI on every pull request: fmt, clippy and tests on Windows, Linux and macOS~~ | S | Done: the three checks on all three, an IfcOpenShell job (the sample and `ci/ifc-coverage.txt`, EXPRESS rules and every shape) and shellcheck and actionlint |
 | ~~Autosave, crash recovery, recent files and a start page~~ | S to M | Done: background snapshots, adjacent project backups, temporary copies for untitled work, and Recover / Discard / Postpone on open ([design](docs/autosave.md)); File > Open Recent; a start page with New, Open, the recent files as tiles with pictures, and the update status |
-| Benchmark project and performance baseline | M | Baseline in place: an original 20-storey, 9,521-element tower, release-mode core/UI probes and local private IFC measurements ([details](docs/performance.md)). Left: broader command coverage and stable-runner timing regression gates |
-| Incremental validation and caching | L | Mostly done ([spatial core](docs/spatial-core-plan.md)): each model's change journal, `check` of only the touched elements plus what read them, wall joins by plan tile and rooms a level at a time, persistent element storage shared by copies, plan drawing and repeated-family geometry reuse, view-range filtering, parallel scene construction and rasterization. Left: the derived-result cache, views drawn from cached fragments (begun), columns and parallel queries, chunked files and lazy loading |
+| ~~Benchmark project and performance baseline~~ | M | Done: an original 20-storey, 9,521-element tower and the million-element reference tower, release-mode core/UI probes and local private IFC measurements ([details](docs/performance.md)); the probe times a range of commands, each with its plan drawn again, its undo and the plan after it, and a section and an elevation after an edit ([performance](docs/performance.md#edits-on-a-big-model-plans-sections-and-elevations-from-the-draw-before-2026-12-06)); the window bench times drafting on a storey of the 100-storey tower and over linked IFC models, frame by frame. Timings are recorded and reported, not a CI gate that blocks: shared runners are too noisy, and a timing target set while foundational features are still arriving would move with each of them. What CI holds instead is that cached and incremental results equal the full computation (the oracles), and that no kind of element escapes them |
+| ~~Incremental validation and caching~~ | L | Done ([spatial core](docs/spatial-core-plan.md)): each model's change journal, `check` of only the touched elements plus what read them, wall joins by plan tile and rooms a level at a time, persistent element storage shared by copies, the derived-result cache (the lookup; links' views, looks, family pieces and snap candidates kept by state and brought up to date by an edit), views from fragments (a plan drawn near its view, and after an edit drawn again where the edit reached with the triangles that stayed kept on the card; a section's and an elevation's work and picture from the ones before: 2.9 s -> 0.65 s at 100 storeys), columns by height and parallel queries. [Measured](docs/performance.md#edits-on-a-big-model-plans-sections-and-elevations-from-the-draw-before-2026-12-06). Chunked files and lazy loading move to 1.0, and a plan after an edit under 16 ms at a million elements (19 to 28 ms now) to the GPU renderer's work in 1.0 (below) |
 | ~~Transactions: `script {atomic: true}` and grouped undo steps~~ | S | Done: `Session::transaction` runs commands all or nothing as one undo step (model, path, phase, option and history put back on failure); MCP's `script` takes `atomic` |
 
 **Exit criteria**: green CI on three operating systems; a 0.4 file opens in 0.5 and is migrated; the benchmark model
 edits at under 100 ms a command on a mid-range laptop.
+(The edit criterion is met: on the annotated reference tower, 1.2 million elements, an ordinary edit takes 1 to 7 ms,
+[performance](docs/performance.md#edits-that-looked-at-every-element-again-2026-11-27).)
 
 ### 0.6: Modeling productivity
 
@@ -152,8 +154,8 @@ left is mostly content.
 | Material roughness for the 3D view (textures are done; materials' surface and cut patterns as the project's fill patterns: done) | M |
 
 **Exit criteria**: a user draws a parametric window in the family editor, places it, flexes its types, and it schedules
-and exports to IFC correctly. Met: `crates/ui-egui/src/tests/family_exit.rs` did it through the egui desktop UI (removed on 2026-12-04; the Rune window's Family Editor
-is tested in `crates/ui-rune`), and `ci/family-window.txt` does it in CI's IFC job.
+and exports to IFC correctly. Met: `crates/ui-egui/src/tests/family_exit.rs` does it through the desktop UI, and
+`ci/family-window.txt` does it in CI's IFC job.
 
 ### 0.9: Interoperability
 
@@ -187,11 +189,12 @@ The goal is that someone could run a real small project on it.
 
 | Item | Size |
 |---|---|
-| GPU renderer (wgpu) for 3D: the 3D view draws on the card by default, the processor its fallback, with surfaces seen through, ~~hidden line and wireframe~~, ~~silhouettes~~, ambient shadows, point clouds and ~~walkthroughs~~ (Fly mode); still to come: sections and sheets on the card, and shadows and sun | L |
+| GPU renderer (wgpu) for 3D: the 3D view draws on the card by default, the processor its fallback, with surfaces seen through, ~~hidden line and wireframe~~, ~~silhouettes~~, ambient shadows, point clouds and ~~walkthroughs~~ (Fly mode); ~~a section's and an elevation's picture, pan and zoom~~ ([measured](docs/performance.md#the-measure-tool-on-a-big-3d-view-and-a-sections-pan-and-zoom-on-the-card-2026-12-06)); still to come: sheets on the card, and shadows and sun; and from 0.5's caching: a plan after an edit under 16 ms at a million elements, a section's picture after an edit on the card (its mesh brought up to date), sheets and PDF from fragments, occluders by BVH | L |
 | ~~A navigation gizmo~~ (done: the 3D view's axis triad, `triad.rs`), steering and orbit around the selection; tiled windows (views already float in windows of their own, and palettes dock and float). Not Revit's ViewCube, which is Autodesk's trademark and design: an original one in the manner of Blender's open-source navigation gizmo (axis balls to click to look along an axis, drag to orbit), drawn in code | M |
 | ~~Project templates~~ (done: `.bimt` files, offered by New Project and the start page); shortcuts: export a set to a file, single keys | S |
 | Project Parameters window, UI/UX pass: tabs that keep one layout and size, columns that resize, sort and filter, a footer and actions that follow the tab (Parameters' Apply and counts show on tabs they don't concern), the In This Project table and the dictionary dropdown as one thing, changes not lost on Close without asking, and checks shared clearly across tabs | M |
-| Accessibility: keyboard reach for every dialog and screen-reader labels (Rune has AccessKit on all three systems, and `Runtime::accessibility_json` makes the tree testable) | M |
+| Accessibility: keyboard reach for every dialog and screen-reader labels (egui's AccessKit) | M |
+| Chunked files and lazy loading: a large project opened a level at a time, links as partitions ([spatial core](docs/spatial-core-plan.md), piece 9; moved from 0.5, as opening a million elements already takes seconds, not minutes) | L |
 | A file-format stability promise, with 1.x files opening in every later 1.x | S |
 | Signed installers on all three operating systems (macOS signing is wired up and waits for a Developer ID) | M |
 | A documentation site: user guide, command reference generated from `catalog()`, API guide | M |
@@ -274,6 +277,5 @@ them sooner.
   DXF the export makes, marked experimental until its files are proven in the programs that read them.
 - **The family editor's sketch mode** is as big as a small CAD program. Keep text, JSON and form-defined families working
   throughout, so agents and power users never wait on it.
-- **The front end** was egui until 2026-12-04 and is Rune now ([the Rune UI](docs/areas/rune-ui.md)): a pre-release framework with no API
-  promise, pinned by hash, whose dense dialogs (schedules, V/G, the family editor) are drawn from data the core builds. Keep the core
-  UI-free so a second front end (web or WASM, say) stays possible, and the old egui window is in git history if Rune ever has to go.
+- **egui** suits a thin UI, but dense dialogs (schedules, V/G, the family editor) push it. Keep the core UI-free so a
+  second front end (web or WASM, say) stays possible.

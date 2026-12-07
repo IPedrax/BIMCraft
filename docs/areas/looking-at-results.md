@@ -2,28 +2,26 @@
 
 Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the map, and this file is read when the area is touched.
 
-- Desktop (`crates/ui-rune`, the only one since egui was removed on 2026-12-04; a workspace of its own, [the Rune UI](rune-ui.md)):
-  `cargo build` in `crates/ui-rune` and then `target/debug/bimcraft --sample` need a display and Rust 1.99.1 (the folder's `rust-toolchain.toml`). After a UI
-  change, look at a screenshot of the window in both themes, Dark and Light (Settings, or `"theme"` in `settings.json`), and in both
-  profiles (`--rev`, `--bimcraft`). With no display, `bimcraft --snap out.png --size 1280x800` renders the window on whatever
-  Vulkan the machine has (Mesa's lavapipe with no card: `mesa-vulkan-drivers`, and `libxkbcommon-x11-0` to open a window at all);
-  `--tree out.json` dumps its elements and their accessibility tree, `--script s.json --frames N` drives it and prints the frame
-  cost, and `LC_ALL=zh_CN.UTF-8` (or `vi_VN`, `pl_PL`) shows another language. Nothing compiles on the maintainer's machine, so
-  `.github/workflows/rune-ui.yml` builds it and uploads those pictures as the `measurements` artifact (`gh run download RUN -n
-  measurements`).
-- The 3D view: Rune draws the core's software picture of the scene on a thread of its own and has no graphics-card path (that went
-  with egui, so `gpu_speed` and `the_card_draws_what_the_processor_does` are gone; the core's `view3d/gpu.rs` mesh is no front
-  end's now). Look at the 3D view with `--snap` after `BIMCRAFT_RUNE_VIEW=3d`, or with the `render` command below.
-- Updates: the banner and Settings rows are drawn by tests that give an `App` an `Updater` on a `testing::Fake` network, made
-  `.inline()` (its work on the calling thread) and `.target(Some(Target::Windows))` (a copy that can update itself), with
-  `.handing_over(..)` standing in for the install (`crates/ui-rune/src/app/updater/tests.rs`). A live check of the real network code
-  is a throwaway program in a scratch folder that calls `net::Ureq` and `check` against api.github.com; run it after touching
-  `net.rs`, since a fake can't show what ureq or GitHub do (ureq's body limit once failed a real 8.9 MB download at its last
-  byte, which only a real or a loopback server shows). The packaged build's own gate is `bimcraft --version`: it must print
-  exactly `bimcraft <version>` ([updates](updates.md), [packaging](packaging.md)).
-- Guides and snapping: after touching `alignment.rs` or `snap.rs`, run the core's tests (`cargo test -p bimcraft-core alignment
-  snap`) and look at the plan with a tool in hand through `--snap` or `--script` (`crates/ui-rune/src/snapping.rs`, `paint/snap.rs`).
-  The galleries of egui's `guide_refs.rs` (`BIMCRAFT_GUIDES_DUMP`) were removed with it.
+- Desktop: `cargo run -p bimcraft -- --sample` (it needs a display; egui 0.36 needs Rust 1.95). After a UI change, look at a
+  screenshot of the window in each look: Light, Dark, and Dark UI, Light Canvas (View > Dark Mode). Without a display, egui_kittest's `wgpu` feature renders a `Harness` to an image; with no GPU,
+  `WGPU_BACKEND=gl` falls back to Mesa's software renderer.
+- The 3D view on the graphics card: `cargo test -p bimcraft-ui-egui --release gpu_speed -- --ignored --nocapture` times the tower's
+  frame on the card and on the processor and the first pick, and `the_card_draws_what_the_processor_does` compares the two pictures (set
+  `DUMP` to a folder for both as raw RGBA and the pixels that differ). To look at the window with the card's picture in it, render a
+  Harness as above, with `Gpu::new(&state)` given the same fresh `RenderState` the Harness's `WgpuTestRenderer` was made from, and
+  `app.card` set to `wanted`; look in the three looks, and at File > Settings > Performance.
+- Updates: the banner, the File menu's items and the status notes are drawn by tests that give a `BimApp` an `Updater` on a
+  `testing::Fake` network, made `.inline()` (its work on the calling thread) and `.target(Some(Target::Windows))` (a copy that can
+  update itself), with `.handing_over(..)` standing in for the install; `tests::updates` in `crates/ui-egui`. The Installing box
+  has a spinner, which asks for frame after frame, so a test that sees it uses real threads, a hand-over that waits at a gate, and
+  `step`, never `run`. Look at the banner and the box in the three looks by rendering a Harness (above): the offer, the Download
+  variant, the progress (it needs a real thread and a network that blocks), the ready state, the Installing box, and the File menu. A live check of the
+  real network code is a throwaway program in a scratch folder that calls `net::Ureq` and `check` against api.github.com; run it
+  after touching `net.rs`, since a fake can't show what ureq or GitHub do (ureq's body limit once failed a real 8.9 MB download at
+  its last byte, which only a real or a loopback server shows).
+- Guides and snapping: after touching `alignment.rs`, `snap.rs`, `guide_refs.rs` or the guide ink, run the galleries:
+  `BIMCRAFT_GUIDES_DUMP=<folder> cargo test -p bimcraft-ui-egui --lib guides -- --test-threads=1` writes the
+  Classic/Refined A/B pair, the twelve audit scenes and the 45° shaft; with the variable unset they write nothing.
 - Plans: `bimcraft-cli run --sample --save /tmp/plan.png`, then read the PNG. After any drawing change, look at it. A level's
   reflected ceiling plan: `render {"view": "Level 1", "ceiling": true, "path": "/tmp/rcp.png"}`.
 - 3D: `bimcraft-cli run --sample --cmd 'render {"view": "{3D}", "path": "/tmp/3d.png"}'` (`azimuth` and `elevation`
@@ -36,7 +34,7 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
   "path": "/tmp/plan.png"}'` (annotation follows the scale at that picture's zoom, so the one that fits is not the one a sheet prints; a fit leaves room for it, `fit_by`,
   which finds the largest scale whose view and annotation both fit: render at 1 : 20 and 1 : 500 and look for what's cut at the edge),
   `detail {"view": "Level 1", "detail": "coarse"}`, and `visual_style {"style": "wireframe"}` then `render {"view": "{3D}", ...}`. After
-  touching `Drawing::grow`, a layer or opening symbol's detail, or `Scene::wireframe`, look at them. In the desktop, the bar's menus in both themes.
+  touching `Drawing::grow`, a layer or opening symbol's detail, or `Scene::wireframe`, look at them. In the desktop, the bar's menus in the three looks.
 - Schedules: `bimcraft-cli run --sample --cmd 'schedule {"category": "rooms"}'` returns its columns, rows and totals (and
   `available`, the fields there are); one placed on a sheet prints as a table: render the sheet and look at it.
 - Callout: `detail_view {"parent": "Level 1", "region": [[0,0],[2000,1500]], "scale": 5}` makes a plan fragment,
@@ -56,14 +54,14 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
   with a hand calculation (a round section is a polygon in IfcOpenShell's tessellation: a fraction of a percent short). Read the material profile
   sets back (`ifcopenshell.util.element.get_type` and `get_material`: each beam, column and footing has an `IfcMaterialProfileSetUsage` of its type's
   set, with the cardinal point, and the set's profile is the type's width and depth, or half its width as a radius). Look at the plan, a
-  section across a beam, and the 3D view in both themes.
+  section across a beam, and the 3D view in the three looks.
 - Discipline tabs (Plumbing, Electrical, SPDA, Data): after touching `fixtures.rs`, `runs::IFC`, `Category::ifc` or the run arm of `ifc.rs`, script
   one of every run category (sloped, upright, each justification, in a system) and one of every starter family, `--save` the IFC, validate it with
   IfcOpenShell (`express_rules=True`: 0 statements), build every product's shape and compare the runs' volumes and boxes with a hand calculation,
   check the `IfcSystem`s with the runs assigned to each and the proxies' object types, then read it back (`run x.ifc --cmd 'elements {"category": "pipe"}'`)
   as written, with its bodies turned into triangle meshes by IfcOpenShell, and with BIMCraft's `BIMCraft_Run` property sets taken out. Look at each
   tab, a run tool's preview, a fixture tool with its Type Selector open, Edit Type, a section across a pipe and a tray, and the 3D view with the
-  walls hidden (`graphics {"view": "{3D}", "hide": ["wall"]}`), in both themes.
+  walls hidden (`graphics {"view": "{3D}", "hide": ["wall"]}`), in the three looks.
 - IFC import: after touching `import.rs` or `step.rs`, open the sample's IFC (`run house.ifc --cmd 'elements {}'`) and
   compare it with the sample, then the same file with its bodies turned into triangle meshes by IfcOpenShell, and a
   building written with IfcOpenShell's API. Render what came in and look at it. For what has no element (generic components),

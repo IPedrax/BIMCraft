@@ -1,0 +1,47 @@
+[package]
+name = "bimcraft-ui-egui"
+description = "BIMCraft's desktop front end in egui: a thin shell over the core's Session"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bimcraft-i18n = { workspace = true }
+bimcraft-core = { workspace = true }
+bimcraft-plugin = { workspace = true }
+bimcraft-update = { workspace = true }
+bimcraft-assistant = { workspace = true }
+bimcraft-cowork = { workspace = true }
+# The user's Python scripts (PyAddins): their folder, their forms and their runs.
+bimcraft-pyaddins = { workspace = true }
+serde_json = { workspace = true }
+serde = { workspace = true }
+quick-xml = { version = "0.41", features = ["serialize"] }
+egui = { workspace = true }
+eframe = { workspace = true }
+egui-winit = { workspace = true }
+softbuffer = { workspace = true }
+pollster = "1"
+rayon = { workspace = true }
+bytemuck = { version = "1", features = ["derive"] }
+rfd = { workspace = true }
+sys-locale = { workspace = true }
+
+# The 3D mouse (`spacemouse.rs`), read from its HID reports through hidapi's own Windows backend: pure Rust, MIT.
+[target.'cfg(windows)'.dependencies]
+hidapi = { version = "2.6.7", default-features = false, features = ["windows-native"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+# `wgpu` lets a test render the window to a picture (looking at the result); `image` names the picture's type.
+egui_kittest = { workspace = true, features = ["wgpu"] }
+image = { version = "0.25", default-features = false }
+bimcraft-update = { workspace = true, features = ["testing"] }
+bimcraft-assistant = { workspace = true, features = ["testing"] }
+
+[build-dependencies]
+bimcraft-i18n = { workspace = true, features = ["catalog"] }

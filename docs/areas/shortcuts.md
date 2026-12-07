@@ -1,7 +1,5 @@
 # BIMCraft keyboard shortcuts
 
-> **Note (2026-12-04):** this describes the Keyboard Shortcuts editor of the egui window, removed that day: bindings kept in `settings.json`, presets, imports and the Help sheet. Rune reads the core's table (`crates/core/src/shortcuts.rs`) and lists it read-only (`keys::listing`); it has no rebinding yet and leaves the `shortcuts` key of `settings.json` as it is, unread. What a code or a chord does there: [the views](rune-ui-views.md).
-
 Keyboard shortcuts are application settings, not project settings: they live in `settings.json`, survive New/Open, and are never written into a `.bimcraft` file.
 
 ## What can be assigned

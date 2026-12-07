@@ -71,7 +71,7 @@ cat >index.html <<HTML
 <meta charset="utf-8">
 <title>BIMCraft APT repository</title>
 <h1>BIMCraft APT repository</h1>
-<p>For Debian, Ubuntu and derivatives (amd64, arm64):</p>
+<p>For Debian, Ubuntu and derivatives (amd64, arm64, riscv64):</p>
 <pre>sudo install -d -m 0755 /etc/apt/keyrings
 sudo curl -fsSLo /etc/apt/keyrings/$KEYRING.gpg $BASE_URL/$KEYRING.gpg
 sudo curl -fsSLo /etc/apt/sources.list.d/bimcraft.sources $BASE_URL/bimcraft.sources

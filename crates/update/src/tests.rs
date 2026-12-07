@@ -332,10 +332,10 @@ fn a_file_is_hashed_as_it_is_checked_before_it_runs() {
 
 /// The manifests (path from the root, text) that break the network rule: `ureq` and the other HTTP clients belong to the two crates
 /// that reach the network by HTTPS, the updater and the assistant, and those two and Co-Work's transport are dependencies of the
-/// desktop and of nothing else: `crates/ui-rune`, which is the app.
+/// desktop and of nothing else: `apps/bimcraft` and `crates/ui-egui`, which ship, and `crates/ui-rune`, built beside them.
 fn network_offenders(manifests: &[(String, String)]) -> Vec<String> {
     let owners = ["crates/update/", "crates/assistant/"];
-    let desktop = ["crates/ui-rune/"];
+    let desktop = ["apps/bimcraft/", "crates/ui-egui/", "crates/ui-rune/"];
     let depends = |text: &str, dep: &str| text.lines().any(|l| l.trim_start().starts_with(dep));
     let mut bad = Vec::new();
     for (path, text) in manifests {

@@ -68,11 +68,12 @@ fn takes_the_reader_by_a_default_feature(manifest: &str, text: &str) {
 
 #[test]
 fn only_the_command_line_and_the_desktop_take_the_reader_and_only_through_a_default_feature() {
-    for manifest in ["crates/core/Cargo.toml", "crates/update/Cargo.toml"] {
+    for manifest in ["crates/core/Cargo.toml", "crates/update/Cargo.toml", "crates/ui-egui/Cargo.toml"] {
         assert!(!read(manifest).contains("bimcraft-rvt"), "{manifest} depends on bimcraft-rvt: the core and the updater never do");
     }
     takes_the_reader_by_a_default_feature("apps/bimcraft-cli/Cargo.toml", &read("apps/bimcraft-cli/Cargo.toml"));
     // The desktop app is Rune's crate, which hands the reader to its window's `Session` and takes it the same way.
+    takes_the_reader_by_a_default_feature("apps/bimcraft/Cargo.toml", &read("apps/bimcraft/Cargo.toml"));
     takes_the_reader_by_a_default_feature("crates/ui-rune/Cargo.toml", &read("crates/ui-rune/Cargo.toml"));
 }
 

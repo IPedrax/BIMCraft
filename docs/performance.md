@@ -8,7 +8,7 @@ identifiers, names, locations or other project data. It is a load test, not cons
 Generate another size with `highrise {"storeys": 40}` (1–80).
 
 ```sh
-crates/ui-rune/target/release/bimcraft --highrise   # after cargo build --release in crates/ui-rune
+cargo run --release -p bimcraft -- --highrise
 cargo run --release -p bimcraft-cli -- run --highrise --save dist/highrise.bimc
 # Equivalently, use the small version-controlled script:
 cargo run --release -p bimcraft-cli -- run --script samples/highrise.txt --save dist/highrise.bimc
@@ -24,7 +24,8 @@ build, resolution, thread count and fixture size. CPU rasterization scales with 
 cargo build --release -p bimcraft-core --example performance
 # Generates native/IFC files and plan/3D PNGs under ignored dist/.
 target/release/examples/performance --repeat 9 --output dist/performance --report dist/performance.json
-# The window's frames: `rune-ui.yml` and `ci/measure-*.sh` measure Rune (the egui `redraw` example went with egui on 2026-12-04).
+# Measures complete egui CPU frames after first paint; excludes GPU presentation.
+cargo run --release -p bimcraft-ui-egui --example redraw
 ```
 
 The core report separates fixture construction/import, complete model validation, a read command,
@@ -541,7 +542,7 @@ edges, ground and the blend, then the levels' lines. It was opt-in then
 | Mesh built from the scene | | 60 ms |
 
 A changed frame is 83 times faster, and a tint changed by hover or selection is another 1.3 ms draw, not a second rasterization.
-egui's `gpu_speed` test repeated it (removed with egui on 2026-12-04). On the sample house at 640 × 480 the card's
+`cargo test -p bimcraft-ui-egui --release gpu_speed -- --ignored --nocapture` repeats it. On the sample house at 640 × 480 the card's
 picture differs from the processor's by more than six levels of a channel in 358 of 307,200 pixels (0.12%), all on the level lines,
 which the card draws as quads and the processor as stamped pixels. Picking through the mesh agrees with the processor's picture at every
 sampled pixel.
