@@ -252,7 +252,7 @@ impl Kept for Scene {
     }
     fn differs(&self, id: Id, made: Option<&Vec<Tri>>) -> bool {
         let was = self.span(id).and_then(|s| self.tris.get(s.at.clone())).unwrap_or_default();
-        made.map(Vec::as_slice).unwrap_or_default() != was
+        was != made.map(Vec::as_slice).unwrap_or_default()
     }
     fn bounds_of(made: &Vec<Tri>) -> Option<[P3; 2]> {
         bounds(made.iter().flat_map(|t| t.p))
