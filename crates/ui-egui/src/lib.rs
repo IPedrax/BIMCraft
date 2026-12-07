@@ -71,6 +71,7 @@ pub mod icons;
 mod image_grips;
 mod inquiry;
 pub mod lang;
+mod leveltypes;
 mod linestyles;
 mod lineweights;
 mod links;
@@ -997,6 +998,10 @@ pub struct BimApp {
     dimension_type_dialog: Option<dimtypes::DimensionTypeDialog>,
     /// Spot Coordinate Type Properties, while it's open.
     spot_type_dialog: Option<spots::SpotTypeDialog>,
+    /// Spot Elevation Type Properties, while it's open.
+    spot_elevation_type_dialog: Option<leveltypes::SpotElevationTypeDialog>,
+    /// Level Type Properties, while it's open.
+    level_type_dialog: Option<leveltypes::LevelTypeDialog>,
     /// The spot coordinate whose leader's end is being dragged.
     spot_grip: Option<Id>,
     /// The selected image's corner being dragged: the image, and which corner.
@@ -2079,6 +2084,8 @@ impl BimApp {
             text_type_dialog: None,
             dimension_type_dialog: None,
             spot_type_dialog: None,
+            spot_elevation_type_dialog: None,
+            level_type_dialog: None,
             spot_grip: None,
             image_grip: None,
             pdf_page_box: None,
@@ -2967,6 +2974,8 @@ impl BimApp {
             || self.text_type_dialog.is_some()
             || self.dimension_type_dialog.is_some()
             || self.spot_type_dialog.is_some()
+            || self.spot_elevation_type_dialog.is_some()
+            || self.level_type_dialog.is_some()
             || self.curtain_editor.is_some()
             || self.railing_editor.is_some()
             || self.go_to_view.is_some()
@@ -8080,6 +8089,8 @@ impl BimApp {
         self.text_type_window(ctx);
         self.dimension_type_window(ctx);
         self.spot_type_window(ctx);
+        self.spot_elevation_type_window(ctx);
+        self.level_type_window(ctx);
         self.curtain_editor_window(ctx);
         self.railing_editor_window(ctx);
         self.go_to_view_window(ctx);
