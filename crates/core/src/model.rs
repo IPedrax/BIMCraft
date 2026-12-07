@@ -6483,10 +6483,24 @@ impl Model {
     pub fn bounding_columns(&self, level: impl Key) -> Vec<Vec<P2>> {
         let level = self.guid(level);
         let z = self.elevation(level) + self.level(level).map_or(CUT_HEIGHT, |l| l.computation_height);
-        // In order of id, the columns and the structural ones: from the lookup when it is made.
-        let mut ids = self.rare("column");
-        ids.extend(self.rare("structuralcolumn"));
+        // In order of id, the columns and the structural ones: from the lookup when it is made, those whose heights reach z.
+        let mut ids: Vec<Id> = match self.derived.made(&self.elements) {
+            Some(look) => look.columns_between(z - 1.0, z + 1.0).into_iter().collect(),
+            None => {
+                let mut ids = self.rare("column");
+                ids.extend(self.rare("structuralcolumn"));
+                ids
+            }
+        };
         ids.sort_unstable();
+        // Its twin, which tests hold it to: every column asked.
+        #[cfg(test)]
+        if self.derived.made(&self.elements).is_some() {
+            let found: BTreeSet<Id> = ids.iter().copied().collect();
+            for (id, _) in self.elements.iter().filter(|(_, e)| e.column().is_some() && self.column_spans(e, z)) {
+                assert!(found.contains(id), "a column that reaches a level's rooms isn't found by height");
+            }
+        }
         ids.into_iter()
             .filter_map(|id| self.elements.get(id))
             .filter(|e| matches!(e, Element::Column(c) | Element::StructuralColumn(c) if c.room_bounding && self.column_spans(e, z)))
@@ -9097,14 +9111,21 @@ impl Model {
 
     /// The segments of [`Model::wall_lines`], each with half its wall's thickness and its eligible straight-wall end caps.
     /// With `rooms`, of the walls whose Room Bounding is on.
+    /// Each wall's line found on its own, on every core.
     fn wall_segments(&self, level: &impl Key, index: Option<&walls::Index>, rooms: bool) -> Vec<WallSegment> {
+        use rayon::prelude::*;
+        let level = self.guid(*level);
         let keep = |w: &Wall| self.bounding(w, level) && (!rooms || w.room_bounding);
-        self.bounding_walls(level, rooms)
+        let walls: Vec<(Id, f64, bool)> = self
+            .bounding_walls(&level, rooms)
             .filter_map(|id| {
                 let wall = self.wall(id)?;
                 Some((id, self.thickness(wall) / 2.0, wall.arc == 0.0))
             })
-            .flat_map(|(id, half, straight)| {
+            .collect();
+        let each: Vec<Vec<WallSegment>> = walls
+            .into_par_iter()
+            .map(|(id, half, straight)| {
                 let line = walls::centre_line_filtered(self, id, index, &keep);
                 line.windows(2)
                     .enumerate()
@@ -9119,7 +9140,8 @@ impl Model {
                     })
                     .collect::<Vec<_>>()
             })
-            .collect()
+            .collect();
+        each.into_iter().flatten().collect()
     }
 
     /// The faces of the walls that bound the rooms of `level`: the edges of their outlines. Room separation lines

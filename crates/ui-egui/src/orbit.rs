@@ -180,6 +180,10 @@ fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<Sce
     if cancel.cancelled() {
         return None;
     }
+    // What snapping near the pointer looks through (the Measure tool's, a 3D dimension's), made beside the view as it shows,
+    // not at the first move of the pointer over a big model.
+    let picks = Arc::clone(&scene);
+    let _ = std::thread::Builder::new().name("bimcraft-3d-picks".into()).spawn(move || picks.ready_for_picks());
     Some(SceneDone { heavy, model: job.model, view: job.view, scene: Ok(scene), fitted, mesh })
 }
 
