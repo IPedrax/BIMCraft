@@ -26695,3 +26695,7 @@ msgstr ""
 #: crates/ui-egui/src/headingui.rs:153
 msgid "{number} is the view's Number in Properties, or Numbering: Automatic."
 msgstr ""
+
+#: crates/ui-egui/src/properties.rs:501
+msgid "Near Clip Offset"
+msgstr ""

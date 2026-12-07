@@ -264,6 +264,7 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
             number: None,
             start,
             end,
+            near: None,
             depth: None,
             crop: None,
             reference: None,
