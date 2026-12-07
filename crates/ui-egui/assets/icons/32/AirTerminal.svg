@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>AirTerminal</title>
+<g transform="translate(0.93 0.61) scale(1.2560)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 13.7 18 16.7 12 19.7 6 16.7Z" fill="#f4f4f2"/>
+<path d="M6 16.7 12 19.7 12 22.1 6 19.1Z" fill="#b3b3b1"/>
+<path d="M12 19.7 18 16.7 18 19.1 12 22.1Z" fill="#dededc"/>
+<path d="M11.5 17 12 2.4l.7 14.6Z" fill="#dededc"/>
+</g>
+</g>
+</svg>

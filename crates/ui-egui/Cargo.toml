@@ -22,6 +22,7 @@ serde_json = { workspace = true }
 serde = { workspace = true }
 quick-xml = { version = "0.41", features = ["serialize"] }
 egui = { workspace = true }
+resvg = { version = "0.45.1", default-features = false }
 eframe = { workspace = true }
 egui-winit = { workspace = true }
 softbuffer = { workspace = true }

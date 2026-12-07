@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>ObjectStyles</title>
+<g transform="translate(-0.42 0.61) scale(1.3684)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 8.2 15 3l6 2.6-12 5.2Z" fill="#f4f4f2"/>
+<path d="M3 8.2l6 2.6v8.7l-6-2.6Z" fill="#b3b3b1"/>
+<path d="M9 10.8l12-5.2v8.7l-12 5.2Z" fill="#dededc"/>
+<path d="M12 9.7v8 M15.7 8v8" fill="none" stroke-width="1.1"/>
+</g>
+</g>
+</svg>

@@ -49,6 +49,8 @@ Third-party dependencies
   flate2   MIT OR Apache-2.0  inflates Revit's gzip streams
   memchr   Unlicense OR MIT   byte search
 
+The egui desktop renders its embedded SVG icons with resvg and usvg (MIT OR Apache-2.0).
+
 See each dependency's own licence for its terms.
 
 Plugins run in wasmi, a WebAssembly interpreter in Rust (MIT OR Apache-2.0);
