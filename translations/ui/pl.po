@@ -346,7 +346,7 @@ msgstr ""
 msgid "A datum stays where it is: offset a reference plane of the family's own."
 msgstr ""
 
-#: crates/ui-rune/src/family/sketch/form.rs:332
+#: crates/ui-rune/src/family/sketch/form.rs:336
 msgid "A depth is a length in mm."
 msgstr ""
 
@@ -1423,7 +1423,7 @@ msgstr ""
 msgid "Aligned to Current View and to Selected Views paste dimensions copied alone; forms, planes and lines go Aligned to Same Place."
 msgstr ""
 
-#: crates/ui-rune/src/app/clip.rs:99
+#: crates/ui-rune/src/app/clip.rs:103
 msgid "Aligned to Current View needs a view to paste into."
 msgstr ""
 
@@ -2355,7 +2355,7 @@ msgid "Available fields:"
 msgstr "Dostępne pola:"
 
 #: crates/ui-egui/src/editor/sketch.rs:1763
-#: crates/ui-rune/src/ui/family/sketch.rs:155
+#: crates/ui-rune/src/ui/family/sketch.rs:157
 msgid "Axis Line"
 msgstr ""
 
@@ -2883,7 +2883,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:1757
 #: crates/ui-egui/src/sketch.rs:1589
-#: crates/ui-rune/src/ui/family/sketch.rs:150
+#: crates/ui-rune/src/ui/family/sketch.rs:152
 msgid "Boundary Line"
 msgstr "Linia graniczna"
 
@@ -3340,7 +3340,8 @@ msgid "Cancel Edit Group"
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:1663
-#: crates/ui-rune/src/ui/family/sketch.rs:103
+#: crates/ui-rune/src/ui/boundary.rs:113
+#: crates/ui-rune/src/ui/family/sketch.rs:105
 msgid "Cancel Edit Mode"
 msgstr "Anuluj tryb edycji"
 
@@ -3616,7 +3617,8 @@ msgstr "Płytka ceramiczna"
 #: crates/ui-egui/src/lib.rs:7643
 #: crates/ui-egui/src/linestyles.rs:447
 #: crates/ui-egui/src/structure.rs:289
-#: crates/ui-rune/src/ui/family/sketch.rs:207
+#: crates/ui-rune/src/ui/boundary.rs:75
+#: crates/ui-rune/src/ui/family/sketch.rs:209
 msgid "Chain"
 msgstr "Łańcuch"
 
@@ -4204,6 +4206,10 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7816
 msgid "Click a wall, a line or a grid to mirror about."
+msgstr ""
+
+#: crates/ui-rune/src/ui/family/sketch.rs:72
+msgid "Click a wall: a boundary line on its face on the pointer's side."
 msgstr ""
 
 #: crates/ui-egui/src/roof_edges.rs:179
@@ -4850,7 +4856,7 @@ msgstr ""
 
 #: crates/ui-egui/src/clipboard.rs:427
 #: crates/ui-egui/src/lib.rs:7882
-#: crates/ui-rune/src/app/clip.rs:89
+#: crates/ui-rune/src/app/clip.rs:93
 msgid "Click where the pasted elements go. Esc cancels."
 msgstr ""
 
@@ -5913,6 +5919,7 @@ msgid "Create Amendment"
 msgstr ""
 
 #: crates/ui-egui/src/contour.rs:45
+#: crates/ui-rune/src/boundary.rs:58
 msgid "Create Ceiling Boundary"
 msgstr ""
 
@@ -5938,6 +5945,7 @@ msgid "Create Floor"
 msgstr ""
 
 #: crates/ui-egui/src/contour.rs:44
+#: crates/ui-rune/src/boundary.rs:61
 msgid "Create Floor Boundary"
 msgstr ""
 
@@ -6024,6 +6032,7 @@ msgid "Create Ramp Sketch"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:2623
+#: crates/ui-rune/src/boundary.rs:59
 msgid "Create Roof Footprint"
 msgstr ""
 
@@ -6038,6 +6047,7 @@ msgid "Create Shaft Opening"
 msgstr ""
 
 #: crates/ui-egui/src/contour.rs:46
+#: crates/ui-rune/src/boundary.rs:60
 msgid "Create Shaft Opening Sketch"
 msgstr ""
 
@@ -6050,7 +6060,7 @@ msgstr ""
 msgid "Create Similar makes a reference plane, a reference line or a dimension in a plan or an elevation."
 msgstr ""
 
-#: crates/ui-rune/src/app/keys.rs:294
+#: crates/ui-rune/src/app/keys.rs:298
 msgid "Create Similar: select one element that has a tool"
 msgstr ""
 
@@ -6172,7 +6182,7 @@ msgstr ""
 msgid "Curtain Wall: a wall divided by its type's pattern into panels and mullions"
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:461
+#: crates/ui-rune/src/tooling.rs:453
 msgid "Curtain Wall: the project has no curtain wall type."
 msgstr ""
 
@@ -6589,8 +6599,9 @@ msgstr ""
 #: crates/ui-rune/src/discipline/electrical.rs:433
 #: crates/ui-rune/src/discipline/electrical.rs:474
 #: crates/ui-rune/src/discipline/patternlines.rs:154
+#: crates/ui-rune/src/ui/boundary.rs:115
 #: crates/ui-rune/src/ui/family/panel/browser.rs:74
-#: crates/ui-rune/src/ui/family/sketch.rs:181
+#: crates/ui-rune/src/ui/family/sketch.rs:183
 #: crates/ui-rune/src/ui/library.rs:110
 #: crates/ui-rune/src/ui/properties.rs:23
 msgid "Delete"
@@ -7143,7 +7154,7 @@ msgstr ""
 msgid "Dimensions of the family you are loading can't be kept: {}"
 msgstr ""
 
-#: crates/ui-rune/src/ui/family/sketch.rs:196
+#: crates/ui-rune/src/ui/family/sketch.rs:198
 msgid "Dimensions: {}"
 msgstr ""
 
@@ -7823,6 +7834,8 @@ msgstr ""
 
 #: crates/core/src/commands.rs:645
 #: crates/ui-egui/src/sketch.rs:1380
+#: crates/ui-rune/src/boundary.rs:62
+#: crates/ui-rune/src/ui/boundary.rs:102
 msgid "Edit Boundary"
 msgstr ""
 
@@ -8678,6 +8691,7 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3112
 #: crates/ui-egui/src/sketch.rs:1693
+#: crates/ui-rune/src/ui/boundary.rs:88
 msgid "Extend into wall (to core)"
 msgstr ""
 
@@ -9229,7 +9243,8 @@ msgid "Finish Edit Group"
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:1662
-#: crates/ui-rune/src/ui/family/sketch.rs:100
+#: crates/ui-rune/src/ui/boundary.rs:110
+#: crates/ui-rune/src/ui/family/sketch.rs:102
 msgid "Finish Edit Mode"
 msgstr ""
 
@@ -9273,12 +9288,14 @@ msgid "Finish Side Overhang"
 msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:946
+#: crates/ui-rune/src/app/open.rs:17
 msgid "Finish or cancel the sketch before leaving its plan."
 msgstr ""
 
 #: crates/ui-rune/src/app/family/adaptive.rs:38
 #: crates/ui-rune/src/app/family/sketch.rs:104
 #: crates/ui-rune/src/app/family/sketch.rs:130
+#: crates/ui-rune/src/app.rs:866
 #: crates/ui-rune/src/family/tools/hand.rs:43
 #: crates/ui-rune/src/family/tools/make.rs:143
 msgid "Finish or cancel the sketch first."
@@ -10471,7 +10488,7 @@ msgstr ""
 #: crates/ui-egui/src/railingtype.rs:997
 #: crates/ui-egui/src/titleblocks.rs:367
 #: crates/ui-egui/src/titleblocks.rs:405
-#: crates/ui-rune/src/options.rs:384
+#: crates/ui-rune/src/options.rs:385
 msgid "Height"
 msgstr "Wysokość"
 
@@ -11560,6 +11577,7 @@ msgid "Its origin on the project's origin, where its file's coordinates put it"
 msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:1379
+#: crates/ui-rune/src/app/boundary.rs:56
 msgid "Its outline is its room's: disconnect it in Properties to sketch it"
 msgstr ""
 
@@ -13630,7 +13648,8 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:2650
 #: crates/ui-egui/src/lib.rs:2651
 #: crates/ui-egui/src/lib.rs:5678
-#: crates/ui-rune/src/ui/family/sketch.rs:176
+#: crates/ui-rune/src/ui/boundary.rs:114
+#: crates/ui-rune/src/ui/family/sketch.rs:178
 msgid "Modify"
 msgstr ""
 
@@ -16159,12 +16178,12 @@ msgid "Paste: click where the copies go; Esc cancels."
 msgstr ""
 
 #: crates/ui-egui/src/clipboard.rs:494
-#: crates/ui-rune/src/app/clip.rs:168
+#: crates/ui-rune/src/app/clip.rs:172
 msgid "Pasted {} elements."
 msgstr ""
 
 #: crates/ui-egui/src/clipboard.rs:496
-#: crates/ui-rune/src/app/clip.rs:169
+#: crates/ui-rune/src/app/clip.rs:173
 msgid "Pasted {} elements; {} left out: {}"
 msgstr ""
 
@@ -16387,6 +16406,10 @@ msgstr ""
 msgid "Pick Lines: click a line, a wall or a grid to draw along it (beside it, with Offset)"
 msgstr ""
 
+#: crates/ui-rune/src/app/boundary.rs:248
+msgid "Pick Lines: click a wall, a grid or a line."
+msgstr ""
+
 #: crates/core/src/commands.rs:84
 #: crates/ui-egui/src/context.rs:111
 #: crates/ui-egui/src/lib.rs:2587
@@ -16408,7 +16431,7 @@ msgid "Pick New Host: select one unpinned, ungrouped door or window in an ordina
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:1689
-#: crates/ui-rune/src/ui/family/sketch.rs:120
+#: crates/ui-rune/src/ui/family/sketch.rs:122
 msgid "Pick Path"
 msgstr ""
 
@@ -16421,6 +16444,7 @@ msgid "Pick Point and Specify"
 msgstr ""
 
 #: crates/ui-egui/src/draw.rs:362
+#: crates/ui-rune/src/ui/boundary.rs:53
 msgid "Pick Walls"
 msgstr ""
 
@@ -16434,6 +16458,10 @@ msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:1775
 msgid "Pick Walls: a boundary line on the wall's finish face under the pointer."
+msgstr ""
+
+#: crates/ui-rune/src/app/boundary.rs:244
+msgid "Pick Walls: click a wall."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7784
@@ -18040,7 +18068,8 @@ msgstr ""
 #: crates/ui-egui/src/draw.rs:386
 #: crates/ui-egui/src/editor/sketch.rs:1627
 #: crates/ui-egui/src/editor.rs:1406
-#: crates/ui-rune/src/ui/family/sketch.rs:222
+#: crates/ui-rune/src/ui/boundary.rs:83
+#: crates/ui-rune/src/ui/family/sketch.rs:224
 msgid "Radius"
 msgstr "Promień"
 
@@ -20372,7 +20401,7 @@ msgstr ""
 msgid "Select All Instances"
 msgstr ""
 
-#: crates/ui-rune/src/app/keys.rs:304
+#: crates/ui-rune/src/app/keys.rs:308
 msgid "Select All Instances: select one element"
 msgstr ""
 
@@ -21205,6 +21234,7 @@ msgid "Sketch"
 msgstr "Szkic"
 
 #: crates/ui-egui/src/sketch.rs:1594
+#: crates/ui-rune/src/ui/options_bar.rs:120
 msgid "Sketch Ceiling"
 msgstr ""
 
@@ -21219,6 +21249,10 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:1684
 msgid "Sketch Path: draw the path on the work plane, lines and arcs end to end"
+msgstr ""
+
+#: crates/ui-rune/src/app/boundary.rs:28
+msgid "Sketch in a floor plan or a ceiling plan: open one."
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:798
@@ -22646,7 +22680,7 @@ msgstr ""
 msgid "Tangent End Arc starts at the end of a line: click one."
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:329
+#: crates/ui-rune/src/tooling.rs:330
 msgid "Tangent End Arc starts at the end of a wall: click one."
 msgstr ""
 
@@ -22974,7 +23008,7 @@ msgstr ""
 msgid "That runs square to the work plane: it has no line on it to pick."
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:297
+#: crates/ui-rune/src/tooling.rs:298
 msgid "That shape makes no wall."
 msgstr ""
 
@@ -24117,7 +24151,7 @@ msgid "These have no matching category here, so they go on all components: {}"
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:425
-#: crates/ui-rune/src/family/sketch/form.rs:459
+#: crates/ui-rune/src/family/sketch/form.rs:463
 msgid "These lines can't be rounded: pick two straight lines that meet."
 msgstr ""
 
@@ -24250,7 +24284,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/sketch.rs:1522
 #: crates/ui-egui/src/editor/sketch.rs:1540
 #: crates/ui-rune/src/family/handles.rs:360
-#: crates/ui-rune/src/family/sketch/form.rs:331
+#: crates/ui-rune/src/family/sketch/form.rs:335
 msgid "This end is tied to a parameter or worked out by a formula: change it in Family Types."
 msgstr ""
 
@@ -24279,6 +24313,7 @@ msgid "This model's 3D view needs about {}, more than the {} of memory this mach
 msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:1576
+#: crates/ui-rune/src/app/boundary.rs:274
 msgid "This outline is already in the sketch: the same outline is not drawn twice."
 msgstr ""
 
@@ -24381,7 +24416,7 @@ msgstr "To okno nie prowadzi żadnej sesji"
 msgid "This window is drawn on the processor: {}"
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:342
+#: crates/ui-rune/src/tooling.rs:343
 msgid "Those points make no shape."
 msgstr ""
 
@@ -24429,7 +24464,7 @@ msgstr ""
 msgid "Tick Mark Size"
 msgstr ""
 
-#: crates/ui-rune/src/app/clip.rs:138
+#: crates/ui-rune/src/app/clip.rs:142
 msgid "Tick at least one."
 msgstr ""
 
@@ -24933,7 +24968,7 @@ msgid "Turn {}"
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:1728
-#: crates/ui-rune/src/ui/family/sketch.rs:140
+#: crates/ui-rune/src/ui/family/sketch.rs:142
 msgid "Twist Left"
 msgstr ""
 
@@ -24942,7 +24977,7 @@ msgid "Twist Left: pair the top's vertices with the base's one place on, counter
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:1732
-#: crates/ui-rune/src/ui/family/sketch.rs:143
+#: crates/ui-rune/src/ui/family/sketch.rs:145
 msgid "Twist Right"
 msgstr ""
 
@@ -24951,7 +24986,7 @@ msgid "Twist Right: pair the top's vertices with the base's one place back, cloc
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:1735
-#: crates/ui-rune/src/ui/family/sketch.rs:146
+#: crates/ui-rune/src/ui/family/sketch.rs:148
 msgid "Twist: {}"
 msgstr ""
 
@@ -25185,7 +25220,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:1463
 #: crates/ui-egui/src/lib.rs:1471
 #: crates/ui-egui/src/properties.rs:3493
-#: crates/ui-rune/src/options.rs:381
+#: crates/ui-rune/src/options.rs:382
 #: crates/ui-rune/src/props/panel.rs:422
 msgid "Unconnected"
 msgstr ""
@@ -26121,6 +26156,7 @@ msgid "Walls"
 msgstr "Ściany"
 
 #: crates/ui-egui/src/sketch.rs:1442
+#: crates/ui-rune/src/ui/boundary.rs:59
 msgid "Walls' Outline"
 msgstr ""
 
@@ -27000,7 +27036,7 @@ msgstr ""
 msgid "`{}` is not a slope from 1 to 50%"
 msgstr ""
 
-#: crates/ui-rune/src/options.rs:318
+#: crates/ui-rune/src/options.rs:319
 msgid "`{}` is not a slope in degrees"
 msgstr ""
 
@@ -27015,7 +27051,7 @@ msgid "`{}` is not a volume"
 msgstr ""
 
 #: crates/ui-rune/src/app/family/adaptive.rs:327
-#: crates/ui-rune/src/options.rs:200
+#: crates/ui-rune/src/options.rs:201
 msgid "`{}` is not a {}"
 msgstr ""
 
@@ -27875,7 +27911,7 @@ msgid "symbol {}"
 msgstr ""
 
 #: crates/ui-egui/src/clipboard.rs:409
-#: crates/ui-rune/src/app/clip.rs:75
+#: crates/ui-rune/src/app/clip.rs:79
 msgid "the clipboard holds nothing to paste: copy elements first (Ctrl+C)"
 msgstr ""
 
@@ -29081,40 +29117,40 @@ msgstr ""
 msgid "{}: `{}` isn't a number"
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:317
+#: crates/ui-rune/src/tooling.rs:318
 msgid "{}: click a face of a mass."
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:402
+#: crates/ui-rune/src/tooling.rs:403
 msgid "{}: click a second straight wall."
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:540
-#: crates/ui-rune/src/tooling.rs:580
+#: crates/ui-rune/src/tooling.rs:532
+#: crates/ui-rune/src/tooling.rs:572
 msgid "{}: click a straight wall or a detail line."
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:394
+#: crates/ui-rune/src/tooling.rs:395
 msgid "{}: click a straight wall."
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:514
+#: crates/ui-rune/src/tooling.rs:506
 msgid "{}: click a wall or a detail line."
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:522
+#: crates/ui-rune/src/tooling.rs:514
 msgid "{}: click a wall or a line on the part that stays."
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:309
+#: crates/ui-rune/src/tooling.rs:310
 msgid "{}: click a wall or a line."
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:534
+#: crates/ui-rune/src/tooling.rs:526
 msgid "{}: click a wall, a line or an edge."
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:269
+#: crates/ui-rune/src/tooling.rs:270
 msgid "{}: click at least {} points."
 msgstr ""
 
@@ -29134,15 +29170,15 @@ msgstr ""
 msgid "{}: in the 3D view its points go on a level face (the top of a floor, a column, a flat roof or a level): point at one"
 msgstr ""
 
-#: crates/ui-rune/src/app/keys.rs:319
+#: crates/ui-rune/src/app/keys.rs:323
 msgid "{}: not in this window yet"
 msgstr ""
 
-#: crates/ui-rune/src/app/keys.rs:279
+#: crates/ui-rune/src/app/keys.rs:283
 msgid "{}: select a stair"
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:490
+#: crates/ui-rune/src/tooling.rs:482
 msgid "{}: select the elements first, then pick the tool."
 msgstr ""
 
@@ -29155,7 +29191,7 @@ msgstr ""
 msgid "{}: the offset is a length"
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:487
+#: crates/ui-rune/src/tooling.rs:479
 msgid "{}: the project has no family to place; load one first."
 msgstr ""
 
@@ -29168,7 +29204,7 @@ msgstr ""
 msgid "{}: this build of BIMCraft was made without Revit support (`--no-default-features`); build with the default `rvt` feature to read Revit files"
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:406
+#: crates/ui-rune/src/tooling.rs:407
 msgid "{}: those walls are parallel, so they make no corner."
 msgstr ""
 
@@ -29202,7 +29238,7 @@ msgstr ""
 msgid "{}: {} is not a number: `{}`"
 msgstr ""
 
-#: crates/ui-rune/src/tooling.rs:325
+#: crates/ui-rune/src/tooling.rs:326
 msgid "{}: {} is not drawn with clicks here."
 msgstr ""
 
