@@ -472,25 +472,25 @@ contour's edges, with the rest at spacing. Generated members are keyed `auto/…
 missing ones and removes the stale ones, while hand-placed `manual/…` members stay. `Model::check` holds a system's member list
 and its members' system to each other, and `delete` on a system or its host takes the members with it.
 
-A system's contour is a simple polygon edited with the floor's own **Edit Boundary** and the shared sketch, or by its eight plan
-grips. Both write it to the system (`outline`, or `envelope` for a grip) and lay its `auto/` members again inside the new
-contour; the Project Browser lists systems under `All > Framing Systems`, where an empty one can be selected. A Framing System
-Type holds only a required Framing Rule; its Type Properties show that rule with Edit, New and Delete, and the rule's window
-opens over it and returns to it on OK or Cancel. The rule itself carries the spacing, thickness, plates, headers, material,
-direction and a section per role; sections for systems are read from it first, the system's own rule fields filling what it
-leaves out. The Structure > Framing panel has **Frame**, **Framing System**, **Place Members** and **Members**. **Framing System**
-with nothing selected begins the shared contour sketch: no temporary element is made, Finish makes exactly one manual system of
-the project's Framing System Type (one made on its default Framing Rule if it has none) with the drawn outline and lays its
-members at once, and Cancel leaves the project as it was. Nested loops make one system for each region, so an island inside a
-hole is another system; a system's contour keeps its holes (as a floor keeps openings) and no member is laid in them. With a
-system selected it
-opens the system's dialog for its kind, host and rule. A rule picked there brings its own spacing, thickness, depth, material and
+A system's contour is a simple polygon edited by the plan's contour tool (a click adds a point, Backspace takes the last one away,
+Enter or Finish closes it, Esc cancels) or by its eight plan grips. Both write it to the system (`outline`, or `envelope` for a grip)
+and lay its `auto/` members again inside the new contour; the Project Browser lists systems under `All > Framing Systems`, where an
+empty one can be selected. A Framing System Type holds only a required Framing Rule; its Type Properties show that rule with Edit,
+New and Delete, and the rule's window opens over it and returns to it on OK or Cancel. The rule itself carries the spacing,
+thickness, plates, headers, material, direction and a section per role; sections for systems are read from it first, the system's own
+rule fields filling what it leaves out. The Structure > Framing panel has **Frame**, **Framing System**, **Place Members** and
+**Members**. **Framing System** with nothing selected makes a manual system at once (of the project's Framing System Type, one made on
+its default Framing Rule if it has none), selects it and draws its contour with no dialog; Finish lays its members, and Cancel takes
+the system away. With a system selected it
+opens the system's dialog for its kind, host and rule; with a wall, a floor or a roof selected it opens the dialog for a new system on
+that host. A rule picked there brings its own spacing, thickness, depth, material and
 direction, and saving the system's type or the rule itself copies the rule to every system that follows it and lays its members
 again, so a different rule changes what stands in them. Place Members
 opens the `framing_members` package as a table, prefilled from the selection; **Place by 2 Clicks** closes it and turns on the
-Place Framing Member tool, whose two plan clicks make one member with the table's first row's role and section, edited on the
-Options Bar, and whose chain continues until Esc. Members lists a host's computed members and cut list, a system's stored
-members, or one member's data, with Copy.
+Place Framing Member tool, whose two plan clicks make one member with the role and section on the Options Bar (Role, Width, Depth,
+Plies and Elevation), and whose chain continues until Esc. Members lists a host's computed members and cut list, a system's stored
+members, or one member's data, with Copy. The Rune window draws the contour dashed, its members solid and a faint cross at a system's
+origin (the core's own `render::draw`); a system selected alone shows eight grips, whose drag writes its `envelope`.
 
 A materialized member is drawn as a section where a plan cuts it and as a solid outline where it does not; dashed lines in a
 plan are a system's contour, never its members. It is a schedule row of `structuralframing` and an `IfcMember`/`IfcBeam` by
