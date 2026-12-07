@@ -1551,8 +1551,21 @@ impl BimApp {
             });
             self.passive = false;
             (self.sheet, self.canvas, self.view_rect) = (active, canvas, view_rect);
-            if ui.interact(rect, ui.id().with("activate"), Sense::click()).clicked() {
+            let activate = ui.interact(rect, ui.id().with("activate"), Sense::click());
+            if activate.clicked() {
+                // A schedule row under the first click both makes the view active and picks what the row lists; a click
+                // anywhere else only activates it, as before. The rows are this frame's, in screen coordinates.
+                let pick = activate.interact_pointer_pos().and_then(|at| {
+                    self.schedule_rows
+                        .iter()
+                        .rev()
+                        .find(|(s, r, ids)| *s == sheet && rect.contains(at) && !ids.is_empty() && r.contains(at))
+                        .map(|(_, _, ids)| ids.clone())
+                });
                 self.open_sheet(sheet);
+                if let Some(ids) = pick {
+                    self.pending_pick = Some((ids, crate::canvas::click_modifiers(ui)));
+                }
             }
         });
     }

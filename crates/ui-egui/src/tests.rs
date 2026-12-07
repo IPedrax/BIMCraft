@@ -911,16 +911,128 @@ fn the_selection_stays_as_views_change_and_a_schedule_shows_and_picks_it() {
     let selected = |h: &Harness<BimApp>, name: &str| h.get_by_label(name).accesskit_node().toggled();
     use egui::accesskit::Toggled;
     assert_eq!((selected(&h, "Hall"), selected(&h, "Den")), (Some(Toggled::True), Some(Toggled::False)), "its row is highlighted");
-    // A click on a row picks what it lists; Ctrl adds.
+    // A click on a row picks what it lists; Ctrl adds, Shift takes away.
     h.get_by_label("Den").click();
     h.run();
     assert_eq!(h.state().selection, [den]);
     h.get_by_label("Hall").click_modifiers(Modifiers::COMMAND);
     h.run();
     assert_eq!(h.state().selection, [den, hall]);
+    h.get_by_label("Hall").click_modifiers(Modifiers::SHIFT);
+    h.run();
+    assert_eq!(h.state().selection, [den], "Shift takes the row away");
+    h.get_by_label("Hall").click();
+    h.run();
+    assert_eq!(h.state().selection, [hall], "a plain click replaces");
     topmost(&mut h, "Level 1");
     assert_eq!(h.state().sheet, Sheet::Plan(100000));
-    assert_eq!(h.state().selection, [den, hall], "and back in the plan");
+    assert_eq!(h.state().selection, [hall], "and back in the plan");
+}
+
+#[test]
+fn a_click_anywhere_on_a_schedule_row_picks_what_the_row_lists() {
+    let mut h = app(&format!(
+        "{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]]}}\nroom {{\"point\": [2000, 3000], \"name\": \"Hall\"}}\nroom {{\"point\": [6000, 3000], \"name\": \"Den\"}}"
+    ));
+    let den = find(&h, |e| matches!(e, Element::Room(r) if r.name == "Den"));
+    browse(&mut h, "Room Schedule");
+    let row = h.get_by_label("Den").rect();
+    // The gap between two columns, the empty area to the right, and a blank cell all pick.
+    for at in [pos2(row.right() + 12.0, row.center().y), pos2(row.left() + 1.0, row.center().y)] {
+        click_at(&mut h, at);
+        assert_eq!(h.state().selection, [den], "{at:?}");
+    }
+    // The heading is not a row: a click on it changes nothing. Properties has a field named Number too,
+    // so the one in the view is the heading.
+    let view = h.state().view_rect;
+    let heading =
+        h.get_all_by_label("Number").map(|n| n.rect()).find(|r| view.contains(r.center())).expect("the heading in the schedule").center();
+    click_at(&mut h, heading);
+    assert_eq!(h.state().selection, [den], "the heading changes nothing");
+}
+
+#[test]
+fn a_grouped_schedule_row_picks_every_element_it_lists() {
+    let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}\ndoor {{\"at\": [6000, 0]}}"));
+    h.state_mut()
+        .session
+        .execute(
+            "schedule",
+            &json!({
+                "name": "Doors by type", "category": "door", "grouped": true,
+                "fields": ["Type", "Count"], "sort": ["Type"]
+            }),
+        )
+        .unwrap();
+    h.run();
+    browse(&mut h, "Doors by type");
+    let doors: Vec<Id> = ids(&h, "door");
+    let at = h.state().schedule_rows.iter().find(|(_, _, row)| row.len() > 1).map(|(_, rect, _)| rect.center()).expect("the grouped row");
+    click_at(&mut h, at);
+    let (mut got, mut want) = (h.state().selection.clone(), doors);
+    got.sort_unstable();
+    want.sort_unstable();
+    assert_eq!(got, want, "both doors of the group are picked");
+}
+
+#[test]
+fn a_right_click_on_a_schedule_row_opens_its_menu_without_changing_the_pick() {
+    let mut h = app(&format!(
+        "{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]]}}\nroom {{\"point\": [2000, 3000], \"name\": \"Hall\"}}\nroom {{\"point\": [6000, 3000], \"name\": \"Den\"}}"
+    ));
+    let den = find(&h, |e| matches!(e, Element::Room(r) if r.name == "Den"));
+    browse(&mut h, "Room Schedule");
+    let row = h.get_by_label("Den").rect();
+    click_at(&mut h, pos2(row.center().x, row.center().y));
+    assert_eq!(h.state().selection, [den]);
+    assert!(h.query_by_label("Cancel").is_none(), "no menu yet");
+    // The gap after the row's text is the row's too: its menu opens there, and the pick is kept. The
+    // contextual ribbon may have moved the view, so the row is measured again.
+    let row = h.get_by_label("Den").rect();
+    let at = pos2(row.right() + 12.0, row.center().y);
+    assert_eq!(offered(&mut h, at, &["Cancel"]), ["Cancel"], "the row's menu is open");
+    assert_eq!(h.state().selection, [den], "the right click changes nothing");
+}
+
+#[test]
+fn a_click_on_the_schedules_empty_ground_drops_the_pick() {
+    let mut h = app(&format!(
+        "{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]]}}\nroom {{\"point\": [2000, 3000], \"name\": \"Hall\"}}\nroom {{\"point\": [6000, 3000], \"name\": \"Den\"}}"
+    ));
+    let den = find(&h, |e| matches!(e, Element::Room(r) if r.name == "Den"));
+    browse(&mut h, "Room Schedule");
+    let row = h.get_by_label("Den").rect();
+    click_at(&mut h, row.center());
+    assert_eq!(h.state().selection, [den]);
+    assert!(matches!(h.state().subject(), crate::properties::Subject::Element(id) if id == den));
+    // Below the table is the schedule's own ground: a click there drops the pick, as Escape does, and the
+    // palette shows the schedule again.
+    let bottom = h.state().schedule_rows.iter().map(|(_, rect, _)| rect.bottom()).fold(f32::MIN, f32::max);
+    let at = pos2(h.state().view_rect.center().x, bottom + 20.0);
+    click_at(&mut h, at);
+    assert!(h.state().selection.is_empty(), "the pick is dropped");
+    assert!(matches!(h.state().subject(), crate::properties::Subject::Schedule), "Properties shows the schedule");
+}
+
+#[test]
+fn a_schedule_pick_is_shown_in_the_plan_the_section_and_the_3d_view() {
+    let mut h = app(&format!("{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]]}}\nroom {{\"point\": [2000, 3000], \"name\": \"Hall\"}}"));
+    let hall = find(&h, |e| matches!(e, Element::Room(r) if r.name == "Hall"));
+    browse(&mut h, "Room Schedule");
+    let at = h.get_by_label("Hall").rect().center();
+    click_at(&mut h, at);
+    assert_eq!(h.state().selection, [hall]);
+    // Every open view keeps it and lights it; a section is checked when the project has one.
+    let mut sheets = vec![Sheet::View3D];
+    sheets.extend(h.state().views.iter().copied().filter(|s| matches!(s, Sheet::Section(_))));
+    for sheet in sheets {
+        h.state_mut().open_sheet(sheet);
+        h.run();
+        assert_eq!(h.state().selection, [hall], "{sheet:?} keeps it");
+        assert!(h.state().lit_selection().contains(&hall), "{sheet:?} lights it");
+    }
+    topmost(&mut h, "Level 1");
+    assert_eq!(h.state().selection, [hall], "and back in the plan");
 }
 
 #[test]

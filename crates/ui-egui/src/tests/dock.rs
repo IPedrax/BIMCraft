@@ -549,6 +549,22 @@ fn tile_views_puts_four_views_in_the_four_corners() {
 }
 
 #[test]
+fn one_click_on_a_schedule_row_in_a_tiled_window_picks_and_activates() {
+    let mut h = app(SAMPLE);
+    browse(&mut h, "Room Schedule");
+    topmost(&mut h, "Level 1"); // the plan is the active view
+    press(&mut h, "View");
+    from_list(&mut h, "Windows", "Tile Views");
+    assert_eq!(h.state().arrange, Arrange::Tile);
+    let room = find(&h, |e| matches!(e, Element::Room(r) if r.name == "Kitchen"));
+    let at = h.get_by_label("Kitchen").rect().center();
+    click_at(&mut h, at);
+    assert_eq!(h.state().sheet, Sheet::Schedule("room"), "the window is active");
+    assert_eq!(h.state().selection, [room], "and the row is picked in the same click");
+    assert!(h.state().lit_selection().contains(&room), "the plan and the schedule light it in one frame");
+}
+
+#[test]
 fn tile_views_of_three_views_leaves_no_empty_cell() {
     let (mut h, _one, two) = two_plans();
     let level = h.state().session.model.levels()[0].0;
