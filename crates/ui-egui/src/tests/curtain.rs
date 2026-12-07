@@ -310,6 +310,23 @@ fn properties_replaces_the_picked_panel_with_a_wall_that_takes_a_door() {
 }
 
 #[test]
+fn a_merged_panel_picked_is_replaced_with_one_wall_over_all_of_it() {
+    let mut h = app(TALL);
+    let id = tall_wall(&h);
+    let gone = serde_json::json!({"part": "vertical", "column": 1, "row": 0});
+    h.state_mut().run("curtain_segment", serde_json::json!({"wall": id, "parts": [gone]}));
+    // Over the second cell, Tab picks the merged panel, named by its first.
+    tab_to(&mut h, 3000.0, 1);
+    assert_eq!(h.state().curtain_part, Some((id, bimcraft_core::curtain::Address::Cell { column: 0, row: 0 })));
+    press(&mut h, "Replace with Wall");
+    let w = walls(&h);
+    let (made, wall) = w.iter().find(|x| x.1.panel_of.is_some()).expect("a wall in the merged panel");
+    assert_eq!(h.state().selection, [*made]);
+    let long = wall.start.dist(wall.end);
+    assert!(long > 3800.0, "over both cells: {long} mm");
+}
+
+#[test]
 fn delete_takes_only_the_picked_part_and_reset_brings_it_back() {
     use bimcraft_core::curtain::{self, Address::Cell};
     let mut h = app(TALL);

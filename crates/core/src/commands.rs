@@ -751,10 +751,12 @@ pub static ALL: &[Command] = &[
         "curtain_part",
         ui_msg!("Curtain Part"),
         &[],
-        "{wall, part: panel|vertical|horizontal|corner, column, row | parts: [{part, column, row}, …], type: name|null | reset: true} \
+        "{wall, part: panel|vertical|horizontal|corner|edge, column, row | parts: [{part, column, row}, …], type: name|null | reset: true} \
          gives one part of a curtain wall, or several in one step, another type, or with null none at all, or with `reset` what its \
          pattern says. A `corner` is the corner mullion at the wall's start (column 0) or end (1), row 0, on the wall that holds it; \
-         with none, the walls take their borders there. `curtain_parts` lists where they are. Returns the edit's `id`",
+         with none, the walls take their borders there. An `edge` is the border mullion along an edge of a wall with a profile or an \
+         attached top or base: column its ring (0 the outline, then each hole), row the edge from the ring's first point. \
+         `curtain_parts` lists where they are. Returns the edit's `id`",
         curtain_part,
     ),
     edit(
@@ -790,7 +792,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Replace Panel with Wall"),
         &["PW"],
         "{wall, column, row, type?} a real wall of a plain type in place of a panel, which hosts doors and windows. It stays \
-         fitted to its cell, joins nothing and bounds no room; delete it to have the panel back. If its cell goes from the \
+         fitted to its cell (a merged panel's whole, named by any of its cells), joins nothing and bounds no room; delete it to have the panel back. If its cell goes from the \
          wall it goes too, with a `warning`, and the command is refused if it holds anything. Returns its `id`",
         curtain_panel_wall,
     ),
@@ -14012,7 +14014,10 @@ fn curtain_panel_wall(s: &mut Session, p: &Value) -> R {
     let id = curtain_host(c, m, p)?;
     let (column, row) = (whole(c, p, "column")?, whole(c, p, "row")?);
     let host = m.wall(id).ok_or_else(|| bad(c, format!("no wall {id}")))?.clone();
-    if !crate::curtain::layout(m, &host).has(crate::curtain::Address::Cell { column, row }) {
+    let laid = crate::curtain::layout(m, &host);
+    // A merged panel goes by its first cell, which a wall in its place stands in, over all of it.
+    let (column, row) = laid.merged.get(&(column, row)).copied().unwrap_or((column, row));
+    if !laid.has(crate::curtain::Address::Cell { column, row }) {
         return Err(bad(c, format!("no such cell on wall {id} at column {column}, row {row}; `curtain_parts` lists them")));
     }
     let type_name = match string(c, p, "type")? {
@@ -14024,12 +14029,20 @@ fn curtain_panel_wall(s: &mut Session, p: &Value) -> R {
         Some(t) if t.curtain.is_some() => return Err(bad(c, format!("`{type_name}` is a curtain wall: a cell takes a plain wall"))),
         Some(_) => {}
     }
-    if crate::curtain::layout(m, &host).merged.contains_key(&(column, row)) {
-        return Err(bad(c, format!("column {column}, row {row} is merged with its neighbour: put its segments back first")));
-    }
     let guid = m.guid(id);
     let panel_of = Some(crate::curtain::PanelOf { host: guid, column, row });
-    let new = Wall { type_name, panel_of, curtain: None, room_bounding: false, location: Location::Centre, ..host };
+    let new = Wall {
+        type_name,
+        panel_of,
+        curtain: None,
+        room_bounding: false,
+        location: Location::Centre,
+        profile: Vec::new(),
+        attach_top: None,
+        attach_base: None,
+        slant: 0.0,
+        ..host
+    };
     let made = s.model_mut().insert(Element::Wall(new));
     Ok(json!({"id": made}))
 }

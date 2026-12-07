@@ -7036,6 +7036,7 @@ mod coordinates;
 mod coordination;
 mod cowork;
 mod curtain;
+mod curtain_shapes;
 mod dialog;
 mod dimensions;
 mod dims3d;
