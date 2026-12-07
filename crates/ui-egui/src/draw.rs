@@ -1029,7 +1029,8 @@ impl BimApp {
                         line.curve = a;
                     }
                     if let Some(b) = b {
-                        sk.lines.push(SketchLine::from(b));
+                        // The new piece keeps its line's edge state, as a split of a gable stays a gable.
+                        sk.lines.push(SketchLine { edge: l.edge, ..SketchLine::from(b) });
                     }
                     sk.changed();
                 }
@@ -1075,7 +1076,7 @@ impl BimApp {
             Tool::Offset => match offset.and_then(|d| draw::pick(&l.curve, raw, d)) {
                 Some(c) => {
                     if copy {
-                        sk.lines.push(SketchLine::from(c));
+                        sk.lines.push(SketchLine { edge: l.edge, ..SketchLine::from(c) });
                     } else if let Some(line) = sk.lines.get_mut(i) {
                         line.curve = c;
                     }

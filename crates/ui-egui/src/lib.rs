@@ -108,7 +108,6 @@ mod renames;
 mod retained;
 pub mod revit;
 mod ribbon;
-mod roof_edges;
 mod scale;
 mod script;
 mod section;
@@ -357,8 +356,10 @@ pub enum Tool {
     ExtrusionRoof(Vec<P2>),
     /// A dormer where a roof's slope is clicked.
     Dormer,
-    /// The roof footprint edge clicked stands upright, a gable end, or slopes again.
-    GableEdge,
+    /// The roof edge clicked raises a slope again; in a roof's sketch, the line clicked.
+    DefinesSlope,
+    /// The roof edge clicked raises no slope of its own, leaving it level; in a roof's sketch, the line clicked.
+    NoSlope,
     /// Attach the selected walls' tops (or, as the Options Bar says, their bases) to the roof or
     /// floor picked.
     Attach,
@@ -731,6 +732,10 @@ pub struct BimApp {
     pub tool: Tool,
     /// The selected elements, in the order they were picked.
     pub selection: Vec<Id>,
+    /// The edges of the roof selected, while their state is shown in Properties: the roof, and each edge's number as its
+    /// footprint numbers its edges. A click near one with Modify picks it, Ctrl or Cmd adds or takes it off, Shift the
+    /// edges between it and the last.
+    pub roof_edges: Vec<(Id, usize)>,
     pub status: Status,
     /// The interface's language: English unless told otherwise (the app asks the environment).
     pub lang: Lang,
@@ -1176,7 +1181,6 @@ pub struct BimApp {
     typed_at: f64,
     pending: Option<Pending>,
     roof_slope_dialog: Option<properties::RoofSlopeDialog>,
-    roof_edge_edit: Option<roof_edges::RoofEdgeEdit>,
     /// What Delete was asked to take while it asks whether rooms' floors and ceilings go with them.
     deleting_rooms: Option<Vec<Id>>,
     type_dialog: Option<properties::TypeDialog>,
@@ -1955,6 +1959,7 @@ impl BimApp {
             sheet: first,
             tool: Tool::Modify,
             selection: Vec::new(),
+            roof_edges: Vec::new(),
             status: Status::default(),
             views: vec![first],
             front: first,
@@ -2208,7 +2213,6 @@ impl BimApp {
             typed_at: 0.0,
             pending: None,
             roof_slope_dialog: None,
-            roof_edge_edit: None,
             deleting_rooms: None,
             type_dialog: None,
             materials_dialog: None,
@@ -2386,11 +2390,6 @@ impl BimApp {
 
     /// Run a command; when it fails, say why.
     fn run(&mut self, id: &str, params: Value) -> Option<Value> {
-        if self.roof_edge_edit.is_some() && matches!(id, "undo" | "redo") {
-            self.status =
-                Status { text: t("Apply or cancel the pending roof pitch edits before using Undo or Redo.").into(), error: false };
-            return None;
-        }
         match self.exec(id, &params) {
             Ok(v) => {
                 self.status = Status::default();
@@ -2489,7 +2488,8 @@ impl BimApp {
             | Tool::Demolish
             | Tool::Linework
             | Tool::Attach
-            | Tool::GableEdge
+            | Tool::DefinesSlope
+            | Tool::NoSlope
             | Tool::SlopeArrow(_)
             | Tool::ModifySubElements
             | Tool::AddPoint
@@ -3786,9 +3786,6 @@ impl BimApp {
     }
 
     pub(crate) fn set_tool(&mut self, mut tool: Tool) {
-        if tool != Tool::Modify {
-            self.cancel_roof_edge_edit();
-        }
         self.rehost = None;
         self.adaptive_clicks.clear();
         if !matches!(tool, Tool::Paste | Tool::PickLevel) {
@@ -3886,7 +3883,14 @@ impl BimApp {
         }
         let shaping = matches!(tool, Tool::SlopeArrow(_) | Tool::ModifySubElements | Tool::AddPoint | Tool::AddSplitLine(_));
         let placing_grid = matches!(tool, Tool::CurtainGrid { .. } | Tool::CurtainSegment { .. });
-        if tool != Tool::Modify && tool != Tool::Attach && tool != Tool::GableEdge && !shaping && !edits && !placing_grid {
+        if tool != Tool::Modify
+            && tool != Tool::Attach
+            && tool != Tool::DefinesSlope
+            && tool != Tool::NoSlope
+            && !shaping
+            && !edits
+            && !placing_grid
+        {
             self.selection.clear();
         }
         if tool != Tool::Modify && !picks {
@@ -4270,9 +4274,6 @@ impl BimApp {
     /// Escape: dismiss the error, drop the chain being drawn, else leave the tool, else clear the
     /// selection.
     fn escape(&mut self) {
-        if self.cancel_roof_edge_edit() {
-            return;
-        }
         if self.tool == Tool::PickNewHost {
             self.set_tool(Tool::Modify);
             self.status = Status::default();
@@ -4623,7 +4624,8 @@ impl BimApp {
             | Tool::ModifySubElements
             | Tool::AddPoint
             | Tool::AddSplitLine(_)
-            | Tool::GableEdge => self.tool = Tool::Modify,
+            | Tool::DefinesSlope
+            | Tool::NoSlope => self.tool = Tool::Modify,
             _ => {}
         }
     }
@@ -6896,12 +6898,16 @@ impl BimApp {
         // A roof selected: which of its edges stand upright; a flat one's shape too.
         let shaping = matches!(self.tool, Tool::ModifySubElements | Tool::AddPoint | Tool::AddSplitLine(_));
         if let Some(roof) = self.selected_roof()
-            && (matches!(self.tool, Tool::Modify | Tool::GableEdge) || shaping)
+            && (matches!(self.tool, Tool::Modify | Tool::DefinesSlope | Tool::NoSlope) || shaping)
         {
             panel(ui, msg!("Shape Editing"), |ui| {
-                let tip = msg!("Gable Edge: click an edge of a roof's footprint to stand it upright, a gable end; click again to slope it");
-                if big_button(ui, Icon::GableEdge, "Gable Edge", self.tool == Tool::GableEdge, tip).clicked() {
-                    self.set_tool(Tool::GableEdge);
+                let tip = msg!("No Slope: click an edge of a roof's footprint to leave it level, raising no slope of its own");
+                if big_button(ui, Icon::Line, msg!("No Slope"), self.tool == Tool::NoSlope, tip).clicked() {
+                    self.set_tool(Tool::NoSlope);
+                }
+                let tip = msg!("Defines Slope: click an edge of a roof's footprint to have it raise a slope again");
+                if big_button(ui, Icon::SlopeArrow, msg!("Defines Slope"), self.tool == Tool::DefinesSlope, tip).clicked() {
+                    self.set_tool(Tool::DefinesSlope);
                 }
                 if self.selected_shapeable().is_some() {
                     self.shape_tools(ui, roof);
@@ -7539,9 +7545,6 @@ impl BimApp {
 
     /// What the tool wants next, in the status bar as Revit puts it.
     fn prompt(&self) -> &'static str {
-        if self.roof_edge_edit.is_some() {
-            return msg!("Edit roof pitches: click an eave; Ctrl/Command-click toggles edges. Apply pitches commits; Escape cancels.");
-        }
         if let Some(hint) = self.family_prompt() {
             return hint;
         }
@@ -7835,7 +7838,14 @@ impl BimApp {
             }
             Tool::ExtrusionRoof(_) => msg!("Click how far across the roof is swept, to either side of the line. Esc cancels."),
             Tool::Dormer => msg!("Click a roof's slope where the dormer's front wall goes, across the slope."),
-            Tool::GableEdge => msg!("Click an edge of a roof's footprint: it stands upright, a gable end; click it again to slope it."),
+            Tool::DefinesSlope if self.sketch.is_some() => {
+                msg!("Click a line of the roof's footprint: it raises a slope again.")
+            }
+            Tool::DefinesSlope => msg!("Click an edge of a roof's footprint: it raises a slope again."),
+            Tool::NoSlope if self.sketch.is_some() => {
+                msg!("Click a line of the roof's footprint: turn its slope off, leaving it level.")
+            }
+            Tool::NoSlope => msg!("Click an edge of a roof's footprint: leave it level, with no slope."),
             Tool::Floor => msg!("Click inside the walls to floor them: the slab runs under their outline, its top at the level."),
             Tool::Ceiling => msg!("Click inside a room: a ceiling out to its walls' faces, as high as the Options Bar says."),
             Tool::DetailView(None) => msg!("Click one corner of the fragment to call out."),
@@ -8193,7 +8203,6 @@ impl BimApp {
 
     fn dialogs(&mut self, ctx: &Context) {
         self.roof_slope_window(ctx);
-        self.check_roof_edge_edit();
         self.type_properties(ctx);
         self.curtain_location_window(ctx);
         self.delete_rooms_window(ctx);

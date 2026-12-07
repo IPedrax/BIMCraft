@@ -7452,6 +7452,7 @@ impl Model {
         // 20 to 21 (a framing system's `holes`) has no step: a file of 20 holds none, which is empty.
         // 20 to 21 (a shaft's `openings`) has no step: a file of 20 holds none, which is empty.
         // `near` (a section's or an elevation's near clip), also 24's, has no step: without it a view starts at its line, as it did.
+        // 21 to 22: a roof's `no_slope` edges. A file of 21 holds none, which is every edge raising its slope: nothing to do.
         self.format = FORMAT;
     }
 

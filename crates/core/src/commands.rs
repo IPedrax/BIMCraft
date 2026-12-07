@@ -647,9 +647,9 @@ pub static ALL: &[Command] = &[
         "{id, sketch?: [[[x,y],[x,y]],…]} redraws a floor's, a ceiling's, a roof's footprint's or a shaft's outline and its \
          holes (a floor's or a ceiling's openings, a roof's courtyards; a shaft has none) as a sketch, all at once (see \
          `sketch`); a roof's gable edges stay gables where the new footprint has the same edge, and its edges without a \
-         slope stay without one there. Roof lines may carry \
-         `slope` (degrees, 0 inherits) and `defines_slope` (false upright, true sloping); explicit choices override the \
-         old gable choice. Without `sketch`, gives these choices with the \
+         slope stay without one there; `gable_lines` and `no_slope_lines` name sketch lines (0 up) that make the edges along \
+         them upright or without a slope. Roof lines may carry `slope` (degrees, 0 inherits) and `defines_slope` (false \
+         upright, true sloping); explicit choices override the old gable choice. Without `sketch`, gives these choices with the \
          outline and holes it has now, as the lines to edit. The line a Pick Walls placed in the window's sketch remembers its \
          wall and face while that sketch is open, never in the project: a command gives every line by its coordinates, and \
          `floor`'s `outline` takes their place. The outline must be simple, as `floor` says; a line that \
@@ -1434,7 +1434,8 @@ pub static ALL: &[Command] = &[
          boundary's) left upright, gable ends; `gable` leaves a rectangle's short ends upright; `no_slope` names the edges \
          that raise no slope of their own (edge i runs from point i to the next, the courtyards' numbered on after the \
          boundary's): the surface ends at them and the slopes that meet them give their height, level where those are, as a \
-         shed's high edge; an edge is a gable or without a slope, not both. `slopes`: a slope in \
+         shed's high edge; an edge is a gable or without a slope, not both. `sketch` may give `gable_lines` and \
+         `no_slope_lines` instead, the lines' places (0 up) whose edges stand upright or raise no slope. `slopes`: a slope in \
          degrees (up to 75) for each edge, numbered as `gables` are, 0 for an edge that takes `slope`; none, every edge \
          does; the eaves stay level and an edge in `gables` stays upright whatever its slope. A `sketch` line may carry \
          a `slope` for the edges along it and `defines_slope` (false makes them upright, true slopes them), overriding \
@@ -18237,6 +18238,17 @@ fn roof(s: &mut Session, p: &Value) -> R {
         r.slopes = slopes_of_edges(&r, &lines, &[]);
     }
     define_roof_slopes(m, &mut r, &lines).map_err(|e| bad(c, e))?;
+    // A window's sketch may name the lines that stand upright or raise no slope, by their place in `sketch`: the roof keeps
+    // them as the edges those lines lie along, numbered before the eaves move out (their numbers stay their own).
+    if let Some(ix) = shaped::<Vec<usize>>(c, p, "no_slope_lines", "a list of sketch line numbers")? {
+        r.no_slope = edges_along(&r, &lines, &ix);
+        clear_slopes(&mut r, &ix, &lines);
+    }
+    if let Some(ix) = shaped::<Vec<usize>>(c, p, "gable_lines", "a list of sketch line numbers")? {
+        r.gables = edges_along(&r, &lines, &ix);
+        r.gable = false;
+        r.no_slope.retain(|i| !r.gables.contains(i));
+    }
     // Match sketch slopes before moving the edges: offsets keep their numbers, not their locations.
     // An edited boundary is already the eave outline, so this applies only at creation.
     if given && r.extrusion.is_none() {
@@ -18259,9 +18271,32 @@ fn roof(s: &mut Session, p: &Value) -> R {
     Ok(json!({"id": id}))
 }
 
+/// The `no_slope` or `gables` edges of roof `r` that the sketch `lines` numbered in `ix` lie along, their numbers as
+/// [`Roof::edges`] numbers them: a line cut in two names both edges, and an edge no line names keeps no state.
+fn edges_along(r: &Roof, lines: &[SketchLine], ix: &[usize]) -> Vec<usize> {
+    let drawn: Vec<Vec<P2>> = ix.iter().filter_map(|i| lines.get(*i)).map(SketchLine::points).collect();
+    r.edges().enumerate().filter(|(_, (a, b))| drawn.iter().any(|d| sketch::along(d, *a, *b))).map(|(i, _)| i).collect()
+}
+
+/// The slopes of the edges along the lines `ix` set to 0, since an edge without a slope raises none of its own.
+fn clear_slopes(r: &mut Roof, ix: &[usize], lines: &[SketchLine]) {
+    if r.slopes.is_empty() {
+        return;
+    }
+    let edges = edges_along(r, lines, ix);
+    for i in edges {
+        if let Some(s) = r.slopes.get_mut(i) {
+            *s = 0.0;
+        }
+    }
+    if r.slopes.iter().all(|s| *s <= 0.0) {
+        r.slopes.clear();
+    }
+}
+
 /// `lines` as a roof keeps them: none holds a `slope`, which the roof keeps as its `slopes`.
 fn unslope(lines: &[SketchLine]) -> Vec<SketchLine> {
-    lines.iter().map(|l| SketchLine { slope: None, defines_slope: None, ..l.clone() }).collect()
+    lines.iter().map(|l| SketchLine { slope: None, defines_slope: None, edge: None, ..l.clone() }).collect()
 }
 
 /// Per-line slope definition overrides the existing gable choice, without discarding its pitch.
@@ -18676,6 +18711,17 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
                 .map(|(i, _)| i)
                 .collect();
             define_roof_slopes(m, &mut new, &lines).map_err(|e| bad(c, e))?;
+            // The window's sketch may name the lines that stand upright or raise no slope: they decide, over the guess above.
+            if let Some(ix) = shaped::<Vec<usize>>(c, p, "no_slope_lines", "a list of sketch line numbers")? {
+                new.no_slope = edges_along(&new, &lines, &ix);
+                clear_slopes(&mut new, &ix, &lines);
+            }
+            if let Some(ix) = shaped::<Vec<usize>>(c, p, "gable_lines", "a list of sketch line numbers")? {
+                new.gables = edges_along(&new, &lines, &ix);
+                // Named one by one, they are the whole list: `gable`'s own ends need not be added again.
+                new.gable = false;
+                new.no_slope.retain(|i| !new.gables.contains(i));
+            }
             Element::Roof(new)
         }
         _ => return Err(bad(c, format!("{id} isn't a floor, a ceiling, a roof's footprint or a shaft"))),

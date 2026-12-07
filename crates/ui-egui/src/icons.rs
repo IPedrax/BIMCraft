@@ -144,7 +144,6 @@ icon_names! {
     Railing,
     ExtrusionRoof,
     Dormer,
-    GableEdge,
     Materials,
     Component,
     LoadFamily,
@@ -1412,15 +1411,6 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(18.0, 9.0), (14.0, 18.0)]);
             if !compact {
                 g.line(&[(10.0, 11.0), (10.0, 18.0)]);
-            }
-        }
-        Icon::GableEdge => {
-            // Roof plan with a hipped end, ridge and a marked gable edge.
-            g.closed(&[(3.0, 5.0), (21.0, 5.0), (21.0, 19.0), (3.0, 19.0)]);
-            g.line(&[(3.0, 5.0), (10.0, 12.0), (3.0, 19.0)]);
-            g.line(&[(10.0, 12.0), (18.0, 12.0)]);
-            if !compact {
-                g.line(&[(18.0, 8.0), (18.0, 16.0)]);
             }
         }
         Icon::Materials => {

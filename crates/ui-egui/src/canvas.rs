@@ -1457,6 +1457,65 @@ pub(crate) fn opening_dimensions(p: &Painter, m: &Model, v: &View, o: &bimcraft_
         .collect()
 }
 
+/// A sketch line's temporary dimensions to the nearest parallel line of the sketch on its left and on its right, drawn on
+/// `p` square to it a little along it from its middle: which side, where its number goes, its text, the way to the line and
+/// how far it is. None for an arc, a side with no parallel line, or a span too short to draw.
+fn sketch_parallel_dimensions(
+    p: &Painter,
+    m: &Model,
+    sk: &crate::sketch::Sketch,
+    i: usize,
+    v: &View,
+    rect: Rect,
+) -> Vec<(usize, Pos2, String, P2, f64)> {
+    let Some(line) = sk.lines.get(i) else { return Vec::new() };
+    if line.curve.kind() != "line" {
+        return Vec::new();
+    }
+    let origin = rect.min;
+    let screen = |q: P2| pos(origin, v.px(q));
+    let (from, to) = (line.curve.start(), line.curve.end());
+    let along = screen(to) - screen(from);
+    if along.length() < 24.0 {
+        return Vec::new();
+    }
+    let u = (to - from).unit();
+    let n = u.perp();
+    let mid = line.curve.middle();
+    let side = egui::vec2(-(along / along.length()).y, (along / along.length()).x);
+    // The nearest parallel line on each side of it, and how far away it is: a line at the same distance either way counts
+    // on the side the middle of the picked line is nearer to its start's or its end's, so each side has one.
+    let mut best: [Option<(f64, P2)>; 2] = [None, None];
+    for (j, other) in sk.lines.iter().enumerate() {
+        if j == i || other.curve.kind() != "line" {
+            continue;
+        }
+        let (a, b) = (other.curve.start(), other.curve.end());
+        if (b - a).unit().cross(u).abs() > 1e-3 {
+            continue;
+        }
+        // Both its ends lie on one line square to the picked one: either tells the side and the distance.
+        let signed = (a - mid).dot(n);
+        if signed.abs() <= TOL {
+            continue;
+        }
+        let k = usize::from(signed < 0.0);
+        if best[k].is_none_or(|(was, _)| signed.abs() < was) {
+            best[k] = Some((signed.abs(), n * signed.signum()));
+        }
+    }
+    best.into_iter()
+        .enumerate()
+        .filter_map(|(k, c)| {
+            let (distance, toward) = c?;
+            if screen(mid).distance(screen(mid + toward * distance)) < 24.0 {
+                return None;
+            }
+            Some((k, dimension_line(p, screen(mid), screen(mid + toward * distance), side, 36.0), m.length(distance), toward, distance))
+        })
+        .collect()
+}
+
 /// A straight wall's temporary dimensions to the nearest parallel wall or grid on its left and its right
 /// (`Model::wall_clearances`), drawn on `p` square to it a little along it from its middle: which side, where its number
 /// goes, its text and the clearance. None for a curved wall, a side with no such line, or a span too short to draw.
@@ -2685,7 +2744,7 @@ impl BimApp {
                     d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::Roof(_) | Element::Floor(_))))
                 }
                 Tool::Dormer => model.roof_at(level, view.mm(q)),
-                Tool::GableEdge => model.roof_edge(level, view.mm(q), f64::from(PICK) / view.scale).map(|(id, _)| id),
+                Tool::DefinesSlope | Tool::NoSlope => model.roof_edge(level, view.mm(q), f64::from(PICK) / view.scale).map(|(id, _)| id),
                 Tool::Railing(path) if path.is_empty() => {
                     d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::Stair(_) | Element::Ramp(_))))
                 }
@@ -2696,8 +2755,7 @@ impl BimApp {
             (Tool::Modify, Some(_)) if !self.outline_pending => c.under.get(c.cycle).copied(),
             (_, Some(q)) => under_at(q),
             _ => None,
-        }
-        .filter(|_| self.roof_edge_edit.is_none());
+        };
 
         // While a note is written here, the pointer is its editor's.
         let writing = self.writing_in(key);
@@ -2721,7 +2779,6 @@ impl BimApp {
         if response.drag_started_by(PointerButton::Primary)
             && self.tool == Tool::Modify
             && self.canvas.framing_grip.is_none()
-            && self.roof_edge_edit.is_none()
             && (!sketching || outline_walls)
             && !writing
             && !picking
@@ -2857,10 +2914,7 @@ impl BimApp {
             // What lay under the press, which the hand may have left by the time the button came up. Walls' Outline's
             // Ctrl click always looks again: its hover was taken without Ctrl, when a wall was not what it sought.
             let found = if Some(q) == local && !outline_walls { hovered } else { under_at(q) };
-            if self.roof_edge_edit.is_some() {
-                let hit = self.roof_edge_edit.as_ref().and_then(|edit| edit.hit(at, |q| pos(rect.min, view.px(P2(q[0], q[1])))));
-                self.roof_edge_pick(hit, click_modifiers(ui));
-            } else if self.outline_pending && (mods.ctrl || mods.command) {
+            if self.outline_pending && (mods.ctrl || mods.command) {
                 if !outline_boxed {
                     match found.filter(|id| model.wall(*id).is_some()) {
                         Some(id) => {
@@ -3076,12 +3130,12 @@ impl BimApp {
         if writing {
             self.note_canvas(ui, &response, &p, d.place, &d);
         }
-        if let Some(edit) = &self.roof_edge_edit {
-            edit.paint(&p, |q| pos(rect.min, view.px(P2(q[0], q[1]))), local.map(|q| pos(rect.min, q)));
-        }
         if let Some(sk) = &self.sketch {
             let over = local
-                .filter(|_| matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. }) && sk.drag.is_none())
+                .filter(|_| {
+                    matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::DefinesSlope | Tool::NoSlope)
+                        && sk.drag.is_none()
+                })
                 .and_then(|q| sk.line_at(view.mm(q), f64::from(PICK) / view.scale));
             // A grip dragged is measured from the far end of its line, as a line drawn is from its last point.
             let anchor = match sk.drag {
@@ -3108,6 +3162,17 @@ impl BimApp {
             sk.paint(&p, |q| pos(rect.min, view.px(q)), over, cursor, &self.sketch_lit());
             if let (Some(q), Some(c)) = (local, cursor) {
                 self.sketch_preview(&p, &view, rect.min, q, c, hovered);
+            }
+        }
+        // The roof edges picked, whose state Properties shows: drawn thick along their lines.
+        for (id, i) in &self.roof_edges {
+            if self.selection.as_slice() != [*id] {
+                continue;
+            }
+            if let Some(Element::Roof(r)) = model.elements.get(*id)
+                && let Some((a, b)) = r.edges().nth(*i)
+            {
+                p.line_segment([pos(rect.min, view.px(a)), pos(rect.min, view.px(b))], Stroke::new(4.0, pal().accent));
             }
         }
         p.extend(crop);
@@ -3214,6 +3279,7 @@ impl BimApp {
         self.image_grip_overlay(ui, &ui.painter_at(rect), rect, &view);
         self.shape_overlay(ui, &model, &view, rect, level);
         self.temporary_dimension(ui, &model, &view, rect);
+        self.sketch_edge_dimension(ui, &model, &view, rect);
         self.dimension_overlays(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
         self.context_menu(&response);
@@ -3704,6 +3770,10 @@ impl BimApp {
                 let p = self.snap(m, level, v, at, &[], false).at;
                 self.sketch_modify(p, v.mm(at), f64::from(PICK) / v.scale);
             }
+            Tool::DefinesSlope | Tool::NoSlope if self.sketch.is_some() => {
+                let no_slope = matches!(self.tool, Tool::NoSlope);
+                self.sketch_roof_edge_click(v.mm(at), f64::from(PICK) / v.scale, no_slope);
+            }
             Tool::Modify | Tool::SketchLine(_) | Tool::SketchPick if self.sketch.is_some() => {
                 let from = match &self.tool {
                     Tool::SketchLine(chain) if self.shape() == draw::Shape::Line => chain.clone(),
@@ -3742,6 +3812,38 @@ impl BimApp {
             Tool::Modify => {
                 self.canvas.stair_part = None;
                 self.canvas.ramp_part = None;
+                // A roof alone in the selection: a click on one of its edges picks that edge (Ctrl or Cmd adds or takes it
+                // off, Shift the edges between it and the last), whose state Properties shows.
+                if let &[id] = self.selection.as_slice()
+                    && matches!(m.elements.get(id), Some(Element::Roof(r)) if r.extrusion.is_none())
+                    && let Some((picked, i)) = m.roof_edge(level, v.mm(at), f64::from(PICK) / v.scale)
+                    && picked == id
+                {
+                    if mods.shift {
+                        match self.roof_edges.iter().rev().find(|(r, _)| *r == id).map(|(_, i)| *i) {
+                            Some(last) => {
+                                for e in last.min(i)..=last.max(i) {
+                                    if !self.roof_edges.contains(&(id, e)) {
+                                        self.roof_edges.push((id, e));
+                                    }
+                                }
+                            }
+                            None => self.roof_edges = vec![(id, i)],
+                        }
+                    } else if (mods.command || mods.ctrl) && self.roof_edges.contains(&(id, i)) {
+                        self.roof_edges.retain(|e| *e != (id, i));
+                    } else if mods.command || mods.ctrl {
+                        if !self.roof_edges.contains(&(id, i)) {
+                            self.roof_edges.push((id, i));
+                        }
+                    } else {
+                        self.roof_edges = vec![(id, i)];
+                    }
+                    return;
+                }
+                if !mods.shift && !mods.command && !mods.ctrl {
+                    self.roof_edges.clear();
+                }
                 self.pick_up(hovered.into_iter().collect(), mods);
             }
             Tool::PickNewHost => self.rehost_click(hovered, v.mm(at), SNAP / v.scale),
@@ -4288,20 +4390,25 @@ impl BimApp {
                     }
                 }
             }
-            // The roof edge picked stands upright, or slopes again.
-            Tool::GableEdge => {
+            // The roof edge picked raises a slope again, or is left level.
+            Tool::DefinesSlope | Tool::NoSlope => {
                 if let Some((id, i)) = m.roof_edge(level, v.mm(at), f64::from(PICK) / v.scale)
                     && let Some(Element::Roof(r)) = m.elements.get(id)
                 {
-                    match m.roof_uprights(r) {
-                        Ok(mut up) => {
-                            if let Some(u) = up.get_mut(i) {
-                                *u = !*u;
+                    // The tool says the state: Defines Slope raises one, No Slope leaves the edge level.
+                    let (defines, gable) = (Some(matches!(self.tool, Tool::DefinesSlope)), Some(false));
+                    match self.roof_edges_state(m, r, &[i], defines, gable) {
+                        Some((gables, no_slope, slopes)) => {
+                            self.roof_edges = vec![(id, i)];
+                            let mut p = json!({"id": id, "gables": gables, "gable": false, "no_slope": no_slope});
+                            if !slopes.is_empty() {
+                                p["slopes"] = json!(slopes);
                             }
-                            let gables: Vec<usize> = up.iter().enumerate().filter(|(_, u)| **u).map(|(i, _)| i).collect();
-                            self.run("modify", json!({"id": id, "gables": gables, "gable": false}));
+                            self.run("modify", p);
                         }
-                        Err(e) => self.status = Status { text: e, error: true },
+                        None => {
+                            self.status = Status { text: t("Only a pitched roof by footprint has edges to change").into(), error: true }
+                        }
                     }
                 }
             }
@@ -6114,13 +6221,169 @@ impl BimApp {
         }
     }
 
+    /// Roof `r` with each edge in `edges` set to raise a slope (`defines` true), raise none (false), or left as it is
+    /// (`None`), and likewise a gable: its `gables` and `no_slope` lists and its `slopes` with a level edge's own taken to 0.
+    /// None for an edge that isn't one of its footprint's.
+    pub(crate) fn roof_edges_state(
+        &self,
+        m: &Model,
+        r: &Roof,
+        edges: &[usize],
+        defines: Option<bool>,
+        gable: Option<bool>,
+    ) -> Option<(Vec<usize>, Vec<usize>, Vec<f64>)> {
+        let n = r.edges().count();
+        if edges.iter().any(|i| *i >= n) {
+            return None;
+        }
+        let up = m.roof_uprights(r).ok()?;
+        // `gable`'s own ends become named gables as soon as one is changed, so they stay upright as they were.
+        let mut gables: Vec<usize> =
+            if r.gable { up.iter().enumerate().filter(|(_, u)| **u).map(|(i, _)| i).collect() } else { r.gables.clone() };
+        let mut no = r.no_slope.clone();
+        let mut slopes = r.slopes.clone();
+        for &i in edges {
+            if let Some(on) = gable {
+                if on {
+                    if !gables.contains(&i) {
+                        gables.push(i);
+                        gables.sort_unstable();
+                    }
+                    no.retain(|x| *x != i);
+                } else {
+                    gables.retain(|x| *x != i);
+                }
+            }
+            if let Some(on) = defines {
+                if on {
+                    // An edge that raises a slope is no gable: it is one or the other.
+                    no.retain(|x| *x != i);
+                    gables.retain(|x| *x != i);
+                } else {
+                    if !no.contains(&i) {
+                        no.push(i);
+                        no.sort_unstable();
+                    }
+                    gables.retain(|x| *x != i);
+                    if let Some(s) = slopes.get_mut(i) {
+                        *s = 0.0;
+                    }
+                }
+            }
+        }
+        if slopes.iter().all(|s| *s <= 0.0) {
+            slopes.clear();
+        }
+        Some((gables, no, slopes))
+    }
+
+    /// The length of the one roof edge picked while its footprint is sketched, and its distances to the nearest parallel
+    /// edges either side, as temporary dimensions; a number typed changes the line, its neighbours following so the loop
+    /// stays closed, and each change is one step of the sketch's undo.
+    fn sketch_edge_dimension(&mut self, ui: &mut Ui, m: &Model, v: &View, rect: Rect) {
+        if self.tool != Tool::Modify {
+            return;
+        }
+        let Some(sk) = &self.sketch else { return };
+        if !sk.roof {
+            return;
+        }
+        let picked: Vec<usize> = sk.picked.iter().copied().collect();
+        let [i] = picked[..] else { return };
+        let Some(line) = sk.lines.get(i) else { return };
+        let id = match sk.of {
+            crate::sketch::Of::Edit(id) => id,
+            _ => 0,
+        };
+        let (from, to, kind, length) = (line.curve.start(), line.curve.end(), line.curve.kind(), line.curve.length());
+        let origin = rect.min;
+        let screen = |q: P2| pos(origin, v.px(q));
+        let (a, b) = (screen(from), screen(to));
+        if a.distance(b) < 24.0 {
+            return;
+        }
+        let along = b - a;
+        let u = along / along.length();
+        // Away from the middle of the view, as a wall's length is: the sketch's own side, or the one with room.
+        let n = vec2(u.y, -u.x);
+        let mid = a + along / 2.0;
+        let n = if (mid + n - rect.center()).length() < (mid - n - rect.center()).length() { -n } else { n };
+        let p = ui.painter_at(rect);
+        let text = m.length(length);
+        let number = dimension_line(&p, a, b, n, 24.0);
+        let size = p.layout_no_wrap(text.clone(), FontId::proportional(12.0), pal().accent).size() + vec2(10.0, 4.0);
+        if let Some(typed) = self.dimension_number(ui, Rect::from_center_size(number, size), (id, 0), &text) {
+            match typed.map(|t| (m.units.parse(&t), t)) {
+                Some((Some(len), _)) if len > 0.0 && kind == "line" => {
+                    let dir = (to - from).unit();
+                    self.change_sketch_edge(Some(i), |sk| sk.move_end(to, from + dir * len));
+                }
+                Some((Some(_), _)) => {
+                    self.status =
+                        Status { text: t("A curved edge's length is changed by its grips, not by a number").into(), error: false };
+                }
+                Some((_, typed)) => {
+                    self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true };
+                }
+                None => {}
+            }
+        }
+        let dims = match &self.sketch {
+            Some(sk) => sketch_parallel_dimensions(&p, m, sk, i, v, rect),
+            None => Vec::new(),
+        };
+        for (k, middle, text, toward, distance) in dims {
+            let size = p.layout_no_wrap(text.clone(), FontId::proportional(12.0), pal().accent).size() + vec2(10.0, 4.0);
+            let Some(typed) = self.dimension_number(ui, Rect::from_center_size(middle, size), (id, k + 1), &text) else { continue };
+            match typed.map(|t| (m.units.parse(&t), t)) {
+                Some((Some(len), _)) if len > 0.0 => {
+                    let by = toward * (distance - len);
+                    if by.length() > 1e-6 {
+                        self.change_sketch_edge(Some(i), |sk| {
+                            let (from, to) = (sk.lines[i].curve.start(), sk.lines[i].curve.end());
+                            sk.move_end(from, from + by);
+                            sk.move_end(to, to + by);
+                        });
+                    }
+                }
+                Some((_, typed)) => self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true },
+                None => {}
+            }
+        }
+    }
+
+    /// `change` made to the sketch's line `i` (or the sketch without one), unless it leaves the loops open or crossing:
+    /// the lines go back as they were and the sketch says what is wrong, as Finish would, and the next edit still may come.
+    fn change_sketch_edge(&mut self, i: Option<usize>, change: impl FnOnce(&mut crate::sketch::Sketch)) {
+        let Some(sk) = &mut self.sketch else { return };
+        let before = sk.lines.clone();
+        change(sk);
+        if let Err(problems) = bimcraft_core::sketch::solve(&sk.lines).map(|_| ()) {
+            sk.lines = before;
+            sk.wrong = problems.iter().flat_map(|p| p.lines()).collect();
+            self.status = Status { text: crate::sketch::friendly(&problems, &sk.lines, self.session.model.units), error: true };
+        } else {
+            sk.wrong.clear();
+            self.status = Status::default();
+        }
+        if let Some(i) = i {
+            sk.picked.clear();
+            if sk.lines.get(i).is_some() {
+                sk.picked.insert(i);
+            }
+        }
+    }
+
     /// The selected wall's length as a temporary dimension beside it, as Revit shows one; a door's or a window's two,
     /// to the ends of its wall. A click on a number types a new length: a wall's end moves (the walls joined there
     /// follow), an opening slides along its wall.
     fn temporary_dimension(&mut self, ui: &mut Ui, m: &Model, v: &View, rect: Rect) {
         self.over_dimension_control = false;
         let &[id] = self.selection.as_slice() else {
-            self.dim_edit = None;
+            // A sketch's edge dimensions keep the number being typed, though no element is selected then.
+            if self.sketch.is_none() {
+                self.dim_edit = None;
+            }
             return;
         };
         if self.tool != Tool::Modify || self.canvas.drag.is_some() || self.canvas.grip.is_some() || self.drawing.grip.is_some() {
@@ -6435,8 +6698,8 @@ impl BimApp {
                 }
                 return;
             }
-            // The edge a click would stand up, or slope.
-            Tool::GableEdge => {
+            // The edge a click would leave level, or have raise a slope.
+            Tool::DefinesSlope | Tool::NoSlope => {
                 if let Some((id, i)) = m.roof_edge(level, v.mm(q), f64::from(PICK) / v.scale)
                     && let Some(Element::Roof(r)) = m.elements.get(id)
                     && let Some((a, b)) = r.edges().nth(i)
