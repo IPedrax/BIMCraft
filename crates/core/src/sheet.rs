@@ -12,7 +12,7 @@ use bimcraft_i18n::msg;
 use crate::geom::P2;
 use crate::graphics::{self, Look};
 use crate::language::Language;
-use crate::model::{Element, Guid, Id, Key, Model, Schedule, Sheet, Viewport, paper};
+use crate::model::{Element, Guid, Id, Key, Model, Schedule, Sheet, Viewport};
 use crate::pen::Pen;
 use crate::render::{self, Drawing, PAPER, Part, Prim, Rgb, View};
 use crate::{font, schedule, table, view3d};
@@ -129,7 +129,7 @@ fn border_frame_of(m: &Model, sh: &Sheet) -> Option<[P2; 2]> {
     if sh.has_no_title_block() {
         return None;
     }
-    let paper = paper(&sh.size)?;
+    let paper = sh.paper()?;
     let margins = m.standard().sheet_margins(&sh.size);
     Some([P2(margins.left, margins.bottom), P2(paper.0 - margins.right, paper.1 - margins.top)])
 }
@@ -139,7 +139,7 @@ fn title_frame_of(m: &Model, sh: &Sheet) -> Option<[P2; 2]> {
     if sh.has_no_title_block() {
         return None;
     }
-    let paper = paper(&sh.size)?;
+    let paper = sh.paper()?;
     let margins = m.standard().sheet_margins(&sh.size);
     let right = paper.0 - margins.right;
     Some(match m.title_block_of(sh) {
@@ -202,7 +202,7 @@ pub fn frame(m: &Model, id: impl Key) -> Option<(View, (f32, f32))> {
 fn frame_in(m: &Model, work: &Work, id: impl Key) -> Option<(View, (f32, f32))> {
     let Some(Element::Viewport(vp)) = m.elements.get(id) else { return None };
     let view = framing_in(m, work, vp.view, vp.scale)?;
-    let (x, y) = page(paper(&m.sheet(vp.sheet)?.size)?).px(vp.at);
+    let (x, y) = page(m.sheet(vp.sheet)?.paper()?).px(vp.at);
     Some((view, (x - view.width as f32 / 2.0, y - view.height as f32 / 2.0)))
 }
 
@@ -244,7 +244,7 @@ struct Room {
 fn room(m: &Model, sheet: impl Key) -> Room {
     let sh = m.sheet(sheet);
     let size_name = sh.map(|s| s.size.as_str()).unwrap_or("A3");
-    let paper = sh.and_then(|s| paper(&s.size)).unwrap_or(P2(420.0, 297.0));
+    let paper = sh.and_then(Sheet::paper).unwrap_or(P2(420.0, 297.0));
     let margins = m.standard_margins(size_name);
     let own = sh.and_then(|s| m.title_block_of(s)).map(|(_, t)| t);
     if let Some([lo, hi]) = own.and_then(|t| t.drawing_area) {
@@ -752,7 +752,7 @@ pub fn draw(m: &Model, id: impl Key) -> Option<Drawing> {
 pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usize, Id)>)> {
     let sheet = m.sheet(id)?;
     let guid = m.guid(id);
-    let paper = paper(&sheet.size)?;
+    let paper = sheet.paper()?;
     // What is on it, in the order of its ids: its viewports, and the 2D drawn on it.
     let on: Vec<(Id, &Element)> = m.on_sheet(id).into_iter().filter_map(|id| Some((id, m.elements.get(id)?))).collect();
     let views: Vec<(Id, &Viewport)> = on
