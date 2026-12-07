@@ -26820,3 +26820,16 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:2792
 msgid "open a sheet to drop a schedule on it"
 msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2820
+msgid "Custom ({} × {} mm)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2816
+msgid "Custom…"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2842
+#: crates/ui-egui/src/properties.rs:2859
+msgid "Size is {} to {} mm"
+msgstr ""

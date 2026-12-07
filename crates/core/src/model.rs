@@ -2959,6 +2959,21 @@ impl Facing {
     }
 }
 
+/// How a sheet lies on its paper: landscape (as `paper` gives a named size) or portrait (its sides swapped).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SheetOrientation {
+    /// Wider than tall: a named size as `paper` gives it, or a custom size as typed.
+    #[default]
+    Landscape,
+    /// Taller than wide: the size's width and height swapped.
+    Portrait,
+}
+
+fn is_landscape(o: &SheetOrientation) -> bool {
+    *o == SheetOrientation::Landscape
+}
+
 /// A sheet: named landscape paper or custom width by height in mm, with an optional title block and views on it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2966,6 +2981,9 @@ pub struct Sheet {
     pub number: String,
     pub name: String,
     pub size: String,
+    /// Whether it lies landscape (the default) or portrait on that paper.
+    #[serde(default, skip_serializing_if = "is_landscape")]
+    pub orientation: SheetOrientation,
     /// The project's title block it's drawn with (`Model::title_blocks`), by name; empty, the built-in title box; `none`
     /// ([`crate::titleblock::NONE`]), no title block at all: no border, title box or folding marks.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -2980,6 +2998,15 @@ impl Sheet {
     pub fn has_no_title_block(&self) -> bool {
         self.title_block == crate::titleblock::NONE
     }
+
+    /// The paper it's on, width and height in mm: its size as `paper` gives it, its sides swapped when it's portrait.
+    pub fn paper(&self) -> Option<P2> {
+        let P2(width, height) = paper(&self.size)?;
+        Some(match self.orientation {
+            SheetOrientation::Landscape => P2(width, height),
+            SheetOrientation::Portrait => P2(height, width),
+        })
+    }
 }
 
 /// Minimum custom paper side in mm. `Model::check` also asks a sheet's paper to hold its standard's title block inside its
@@ -2993,6 +3020,20 @@ pub(crate) fn paper_name(size: &str) -> String {
     let upper = size.trim().to_ascii_uppercase();
     let iso = upper.strip_prefix("ISO").map(str::trim_start).unwrap_or(&upper);
     if matches!(iso, "A0" | "A1" | "A2" | "A3" | "A4" | "B1" | "B2" | "B3" | "B4") { iso.into() } else { upper }
+}
+
+/// The named paper sizes, in the order the interface lists them: the ISO A and B series, the US architectural and
+/// engineering sizes, and SUPER B.
+pub const PAPER_SIZES: &[&str] = &[
+    "A0", "A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4", "ANSI A", "ANSI B", "ANSI C", "ANSI D", "ANSI E", "ARCH A", "ARCH B", "ARCH C",
+    "ARCH D", "ARCH E", "ARCH E1", "ARCH E2", "ARCH E3", "SUPER B",
+];
+
+/// The named paper `size` names, if it names one: `A3` and `ISO a3` do, an alias such as `ARCHE1` or a custom
+/// `width x height` does not.
+pub fn named_paper(size: &str) -> Option<&'static str> {
+    let name = paper_name(size);
+    PAPER_SIZES.iter().copied().find(|paper| *paper == name.as_str())
 }
 
 /// Paper width and height in mm: named sizes are landscape; custom `widthxheight` keeps its order.
@@ -13810,7 +13851,7 @@ impl Model {
                 if !sheet_numbers.insert(sh.number.as_str()) {
                     return Err(format!("{who}: another sheet is already numbered `{}`", sh.number));
                 }
-                let Some(P2(width, height)) = paper(&sh.size) else {
+                let Some(P2(width, height)) = sh.paper() else {
                     return Err(format!(
                         "{who}: size `{}` isn't a paper size: ISO A0–A4 or B1–B4, ARCH A–E or E1–E3, ANSI A–E, SUPER B, or width x height in mm, {MIN_PAPER} to {MAX_PAPER} a side",
                         sh.size
