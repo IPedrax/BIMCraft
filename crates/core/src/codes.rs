@@ -144,6 +144,181 @@ pub struct SectionDef {
     pub about: &'static str,
     pub read_by: &'static [&'static str],
     pub read: fn(&Value) -> Result<Value, String>,
+    /// The kind of value a column of one of its tables holds, by the column's keys from the section down (`[]` for the
+    /// rows of a list): what the window takes a cell typed in as. None: the window goes by what the column holds.
+    pub columns: fn(&[String]) -> Option<ColumnKind>,
+}
+
+/// The kind of value a table's column holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColumnKind {
+    /// A number.
+    Number,
+    /// A list of numbers.
+    Numbers,
+    /// A text, whatever it reads as ("7" stays a text).
+    Text,
+    /// What a standard prints in that place, as printed (a number, a text, a list): the window reads it as the column's
+    /// other rows hold it.
+    Printed,
+}
+
+/// A section that says nothing of its columns.
+fn no_columns(_: &[String]) -> Option<ColumnKind> {
+    None
+}
+
+/// The columns of the plumbing sections' tables: drainage vent stacks (`drainage::DrainageRules`), fixtures
+/// (`plumbing::Fixtures`), hydrant systems and Hazen-Williams coefficients (`hydrant::HydrantRules`), storm roughness and
+/// downpipe curves (`storm::StormRules`).
+fn plumbing_columns(at: &[String]) -> Option<ColumnKind> {
+    use ColumnKind::*;
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["vent_stacks", "[]", "served" | "units"] => Some(Number),
+        ["fixtures", "[]", "kind" | "name" | "unit" | "water_source" | "drain_source"] => Some(Text),
+        ["fixtures", "[]", "cold_flow" | "hot_flow" | "weight" | "uhc" | "drain_dn"] => Some(Number),
+        // A hydrant system's key is a text, "1" as much as "A".
+        ["types", "[]", "key"] | ["hazen_c", "[]", "material"] | ["roughness", "[]", "material"] => Some(Text),
+        ["types", "[]", "type" | "nozzle_dn" | "hose_dn" | "hose_length" | "jet_flow" | "nozzle_head"] => Some(Number),
+        ["hazen_c", "[]", "c"] | ["roughness", "[]", "n"] => Some(Number),
+        ["downpipe_curves", "edge" | "funnel", "lengths", "[]", "length"] => Some(Number),
+        ["downpipe_curves", "edge" | "funnel", "lengths", "[]", "c"] => Some(Numbers),
+        _ => None,
+    }
+}
+
+/// The columns of the residual-current device rules' table (`dr::RuleSet`).
+fn rcd_columns(at: &[String]) -> Option<ColumnKind> {
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["rules", "[]", "reason" | "says" | "building" | "source"] => Some(ColumnKind::Text),
+        ["rules", "[]", "lights_from_mm"] => Some(ColumnKind::Number),
+        _ => None,
+    }
+}
+
+/// The columns of the bathroom volumes' tables (`bath::RuleSet`).
+fn bath_volumes_columns(at: &[String]) -> Option<ColumnKind> {
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["volumes", "[]", "name" | "source"] | ["volumes", "[]", "allows", "[]", "source"] => Some(ColumnKind::Text),
+        ["volumes", "[]", "reach_mm" | "shower_reach_mm" | "top_mm" | "ip" | "ip_public" | "selv_max_v"] => Some(ColumnKind::Number),
+        _ => None,
+    }
+}
+
+/// The columns of the load points' rooms table (`loads::RuleSet`).
+fn load_points_columns(at: &[String]) -> Option<ColumnKind> {
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["rooms", "[]", "kind" | "source"] => Some(ColumnKind::Text),
+        ["rooms", "[]", "least" | "per_perimeter_m" | "above_m2" | "counter" | "first" | "first_va" | "va"] => Some(ColumnKind::Number),
+        _ => None,
+    }
+}
+
+/// The columns of the circuits' systems and methods tables (`nbr5410::Rules`).
+fn circuits_columns(at: &[String]) -> Option<ColumnKind> {
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["systems", "[]", "name"] | ["methods", "[]", "method" | "reference" | "grouping"] => Some(ColumnKind::Text),
+        ["systems", "[]", "phase_v" | "line_v"] => Some(ColumnKind::Number),
+        _ => None,
+    }
+}
+
+/// The fields of the conduits' families (`conduit::Rules`); their sizes are rows by place.
+fn conduit_fill_columns(at: &[String]) -> Option<ColumnKind> {
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["families", "[]", "key" | "label" | "material" | "maker" | "document" | "page" | "url"] => Some(ColumnKind::Text),
+        _ => None,
+    }
+}
+
+/// The columns of the surge protection's withstand table (`dps::Rules`).
+fn surge_columns(at: &[String]) -> Option<ColumnKind> {
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["withstand", "[]", "kv"] => Some(ColumnKind::Numbers),
+        _ => None,
+    }
+}
+
+/// The fields and sizes of a wire type (`electrical::WireType`), by its name.
+fn wire_types_columns(at: &[String]) -> Option<ColumnKind> {
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        [_, "material" | "insulation" | "note"] | [_, "sizes", "[]", "label"] => Some(ColumnKind::Text),
+        [_, "temperature"] | [_, "sizes", "[]", "section" | "ampacity"] => Some(ColumnKind::Number),
+        _ => None,
+    }
+}
+
+/// The columns of a unit's demand method's tables (`demand::Standard` and its `Method`).
+fn unit_demand_columns(at: &[String]) -> Option<ColumnKind> {
+    use ColumnKind::*;
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        // By terms: the categories of supply, the special loads, the uses.
+        ["method", "terms", "categories", "[]", "system"] => Some(Text),
+        ["method", "terms", "categories", "[]", "rows", "[]", "name"] => Some(Text),
+        ["method", "terms", "categories", "[]", "rows", "[]", _] => Some(Number),
+        ["method", "terms", "special", "[]", "kind"] | ["method", "terms", "uses", "[]", "use"] => Some(Text),
+        ["method", "terms", "special", "[]", "factors", "beyond"] => Some(Number),
+        // By annexes: each network's rows, and the rows by current.
+        ["method", "annexes", "networks", "[]", "network" | "annex"] => Some(Text),
+        ["method", "annexes", "networks", "[]", "primary_above"] => Some(Number),
+        ["method", "annexes", "networks", "[]", "rows", "[]", "name" | "measurement" | "junction_box"] => Some(Text),
+        ["method", "annexes", "networks", "[]", "rows", "[]", _, ..] => Some(Number),
+        ["method", "annexes", "by_current", "rows", "[]", "measurement"] => Some(Text),
+        ["method", "annexes", "by_current", "rows", "[]", "phases"] => Some(Numbers),
+        ["method", "annexes", "by_current", "rows", "[]", "breaker" | "entry" | "earthing"] => Some(Number),
+        ["method", "annexes", "by_current", "rows", "[]", "connection", _] => Some(Number),
+        // By a table: each network's rows.
+        ["method", "table", "networks", "[]", "network" | "beyond"] => Some(Text),
+        ["method", "table", "networks", "[]", "rows", "[]", "name"] => Some(Text),
+        ["method", "table", "networks", "[]", "rows", "[]", _, ..] => Some(Number),
+        _ => None,
+    }
+}
+
+/// The columns of a building's demand method's tables (`building_demand::Method`).
+fn building_demand_columns(at: &[String]) -> Option<ColumnKind> {
+    use ColumnKind::*;
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["diversity", "errata", "[]", "at" | "printed" | "value"] => Some(Number),
+        ["diversity", "errata", "[]", "why"] => Some(Text),
+        ["dwelling", "grades", "[]", "name" | "source"] => Some(Text),
+        ["dwelling", "grades", "[]", "demand"] => Some(Number),
+        ["common", "[]", "class" | "source"] => Some(Text),
+        ["common", "[]", "power_factor"] => Some(Number),
+        ["common", "[]", "bands", "[]", "up_to" | "factor"] => Some(Number),
+        ["premises", "[]", "use" | "source"] => Some(Text),
+        ["premises", "[]", "w_per_m2" | "least_w"] => Some(Number),
+        ["entrance", "rows", "[]", "over" | "up_to" | "breaker_a"] => Some(Number),
+        // The printed columns are texts here (`EntranceRow::columns`), a dash where the table prints none.
+        ["entrance", "rows", "[]", "columns", _] => Some(Text),
+        _ => None,
+    }
+}
+
+/// The columns of a service entrance's tables (`entrance::Row`).
+fn entrance_columns(at: &[String]) -> Option<ColumnKind> {
+    let at: Vec<&str> = at.iter().map(String::as_str).collect();
+    match at.as_slice() {
+        ["tables", "[]", "rows", "[]", rest @ ..] => match rest {
+            ["name"] | ["measurement"] => Some(ColumnKind::Text),
+            ["phases"] => Some(ColumnKind::Number),
+            ["breaker_a"] => Some(ColumnKind::Numbers),
+            ["demand_kva" | "installed_kw", "over" | "up_to"] => Some(ColumnKind::Number),
+            ["columns", _, ..] => Some(ColumnKind::Printed),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 impl SectionDef {
@@ -236,8 +411,16 @@ pub fn sections() -> &'static [SectionDef] {
     use Discipline::*;
     static ALL: OnceLock<Vec<SectionDef>> = OnceLock::new();
     ALL.get_or_init(|| {
-        let s = |discipline, key, label, about, read_by, read| SectionDef { discipline, key, label, about, read_by, read };
-        vec![
+        let s = |discipline, key, label, about, read_by, read| SectionDef {
+            discipline,
+            key,
+            label,
+            about,
+            read_by,
+            read,
+            columns: no_columns,
+        };
+        let mut all = vec![
             s(
                 Architectural,
                 "stairs",
@@ -512,7 +695,25 @@ pub fn sections() -> &'static [SectionDef] {
                 &[],
                 reference,
             ),
-        ]
+        ];
+        // The sections that say what their tables' columns hold.
+        for def in all.iter_mut() {
+            match (def.discipline, def.key) {
+                (Electrical, "entrance") => def.columns = entrance_columns,
+                (Electrical, "building_demand") => def.columns = building_demand_columns,
+                (Electrical, "unit_demand") => def.columns = unit_demand_columns,
+                (Electrical, "rcd") => def.columns = rcd_columns,
+                (Electrical, "bath_volumes") => def.columns = bath_volumes_columns,
+                (Electrical, "load_points") => def.columns = load_points_columns,
+                (Electrical, "circuits") => def.columns = circuits_columns,
+                (Electrical, "conduit_fill") => def.columns = conduit_fill_columns,
+                (Electrical, "surge") => def.columns = surge_columns,
+                (Electrical, "wire_types") => def.columns = wire_types_columns,
+                (Plumbing, "drainage" | "fixtures" | "hydrants" | "storm") => def.columns = plumbing_columns,
+                _ => {}
+            }
+        }
+        all
     })
 }
 
@@ -1741,23 +1942,157 @@ impl Model {
         })
     }
 
-    /// Whether an identity field of a method's text (`unreadable_over`) is `asked`, as a command compares it: `exact`, or
-    /// whatever the case. A list (`utilities` of names, `members` by their ids) holds it.
-    pub fn names_field(view: &Map<String, Value>, field: &str, asked: &str, exact: bool) -> bool {
-        let is = |n: &str| if exact { n == asked } else { n.eq_ignore_ascii_case(asked) };
-        match view.get(field) {
-            Some(Value::String(n)) => is(n),
-            // `utilities` lists names; `members` lists members by their ids (a name alone, in a text that lost its shape).
-            Some(Value::Array(a)) => {
-                a.iter().any(|v| v.as_str().or_else(|| v.get("id").and_then(Value::as_str).filter(|_| field == "members")).is_some_and(is))
-            }
-            _ => false,
+    /// The method `key` a command answers by for `who` (any of them; none: whichever is on top): of the project's layers
+    /// that hold one that reads (`held_wholes_at`), the one on top that is for `who`, with the source of its rule `about`,
+    /// whether it is the project's and its place from the top.
+    pub fn held_for<T: MethodFor>(
+        &self,
+        d: Discipline,
+        key: &str,
+        about: &str,
+        who: &[Identity],
+    ) -> Option<(T, Option<String>, bool, usize)> {
+        self.held_wholes_at::<T>(d, key, about).into_iter().find(|(m, ..)| who.is_empty() || who.iter().any(|w| m.is_for(w)))
+    }
+
+    /// The highest layer above the place `answering` (none: anywhere) whose method `key` for `who` (as `held_for` takes
+    /// it) can't be read (`unreadable_over`): its code and place.
+    pub fn unreadable_for<T: MethodFor>(
+        &self,
+        d: Discipline,
+        key: &str,
+        who: &[Identity],
+        answering: Option<usize>,
+    ) -> Option<(String, usize)> {
+        let names = |v: &Map<String, Value>| {
+            who.is_empty() || who.iter().any(|w| T::fields(w).iter().any(|f| view_names(v, f).into_iter().any(|n| w.is(n))))
+        };
+        self.unreadable_over::<T>(d, key, answering, &names)
+    }
+
+    /// `held_for`, refused with the code and place of a layer over it whose method for `who` can't be read
+    /// (`unreadable_for`; anywhere, when none answers), so no version under it answers.
+    #[allow(clippy::type_complexity)]
+    pub fn method_for<T: MethodFor>(
+        &self,
+        d: Discipline,
+        key: &str,
+        about: &str,
+        who: &[Identity],
+    ) -> Result<Option<(T, Option<String>, bool, usize)>, (String, usize)> {
+        let found = self.held_for::<T>(d, key, about, who);
+        match self.unreadable_for::<T>(d, key, who, found.as_ref().map(|f| f.3)) {
+            Some(broken) => Err(broken),
+            None => Ok(found),
         }
     }
 
     /// The rules the project's stairs and railings are held to.
     pub fn stair_rules(&self) -> Arc<StairRules> {
         self.rules::<StairRules>()
+    }
+}
+
+/// The names field `field` of a method's text holds (`unreadable_over`): `utilities` lists names, `members` lists members by
+/// their ids (a name alone, in a text that lost its shape).
+fn view_names<'v>(view: &'v Map<String, Value>, field: &str) -> Vec<&'v str> {
+    match view.get(field) {
+        Some(Value::String(n)) => vec![n.as_str()],
+        Some(Value::Array(a)) => {
+            a.iter().filter_map(|v| v.as_str().or_else(|| v.get("id").and_then(Value::as_str).filter(|_| field == "members"))).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Who a command asks a method for (`Model::method_for`). How each form compares is written here only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Identity<'a> {
+    /// A standard, by its name as written.
+    Standard(&'a str),
+    /// A utility, by its name whatever the case.
+    Utility(&'a str),
+}
+
+impl<'a> Identity<'a> {
+    /// The name asked.
+    pub fn name(&self) -> &'a str {
+        match *self {
+            Identity::Standard(n) | Identity::Utility(n) => n,
+        }
+    }
+
+    /// Whether `n` names it.
+    pub fn is(&self, n: &str) -> bool {
+        match *self {
+            Identity::Standard(asked) => n == asked,
+            Identity::Utility(asked) => n.eq_ignore_ascii_case(asked),
+        }
+    }
+}
+
+/// A method a command answers by (`Model::method_for`), which says who it is for.
+pub trait MethodFor: DeserializeOwned {
+    /// The fields of its text that name `who`, as `unreadable_over` reads them.
+    fn fields(who: &Identity) -> &'static [&'static str];
+
+    /// The names its field `field` holds.
+    fn names(&self, field: &str) -> Vec<&str>;
+
+    /// Whether it is for `who`.
+    fn is_for(&self, who: &Identity) -> bool {
+        Self::fields(who).iter().any(|f| self.names(f).into_iter().any(|n| who.is(n)))
+    }
+}
+
+impl MethodFor for crate::demand::Standard {
+    fn fields(who: &Identity) -> &'static [&'static str] {
+        match who {
+            Identity::Standard(_) => &[],
+            Identity::Utility(_) => &["utility"],
+        }
+    }
+
+    fn names(&self, field: &str) -> Vec<&str> {
+        match field {
+            "utility" => vec![self.utility.as_str()],
+            _ => Vec::new(),
+        }
+    }
+}
+
+impl MethodFor for crate::entrance::Utility {
+    /// A utility is named by its own id or a member's.
+    fn fields(who: &Identity) -> &'static [&'static str] {
+        match who {
+            Identity::Standard(_) => &[],
+            Identity::Utility(_) => &["id", "members"],
+        }
+    }
+
+    fn names(&self, field: &str) -> Vec<&str> {
+        match field {
+            "id" => vec![self.id.as_str()],
+            "members" => self.members.iter().map(|m| m.id.as_str()).collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+impl MethodFor for crate::building_demand::Method {
+    fn fields(who: &Identity) -> &'static [&'static str] {
+        match who {
+            Identity::Standard(_) => &["standard"],
+            Identity::Utility(_) => &["utilities"],
+        }
+    }
+
+    fn names(&self, field: &str) -> Vec<&str> {
+        match field {
+            "standard" => vec![self.standard.as_str()],
+            "utilities" => self.utilities.iter().map(String::as_str).collect(),
+            _ => Vec::new(),
+        }
     }
 }
 

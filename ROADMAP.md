@@ -172,9 +172,9 @@ The goal is that BIMCraft fits into a mixed-software office.
 | ~~glTF 2.0 and OBJ export (for visualisation and the web)~~ | M | Done, with STL, through the export engine ([export](docs/areas/export.md)) |
 | U3D export, and 3D PDF (a PDF page holding the model as U3D) | L | The last format the export engine lists as planned. No Rust library writes U3D, so an encoder of our own from the public standard (ECMA-363); 3D PDF then embeds it through the PDF writer |
 | gbXML export (rooms and spaces, surfaces, openings) for energy tools | M | |
-| BCF 3.0 import and export: issues with viewpoints, opened in views | M | Begun: BCF 2.1 export (a 3D view's camera, a snapshot, the selected and the hidden elements). Left: import, BCF 3.0, and issues opened in views |
+| BCF 2.1 and 3.0 issues with viewpoints | M | Read issues and open their cameras, select components and apply host visibility. Export 3D views with snapshots or clashes with a viewpoint per pair. Left: issue editing and advanced viewpoint display |
 | CSV import of parameters' values (their definitions import and export today: `parameter_import`, [parameters](docs/areas/parameters.md)) | S | |
-| Clash detection between categories (solid intersection), reported as BCF | M | High value once the geometry is there |
+| Clash detection between categories (solid intersection), reported as BCF | M | Check tessellated closed solids in the host or a one-level federation. Left: live checks and view-pair filters |
 | ~~Point clouds: PTS, XYZ, PLY, LAS and E57 import, shown in 3D, plans and sections, with snaps to their points~~ | L | Done ([point clouds](docs/areas/point-clouds.md)). Public specifications only (ASPRS LAS 1.2 to 1.4, ASTM E2807). A cloud is project data placed by an element, capped and thinned on import, its origin moved so survey coordinates fit. LAZ needs a LASzip port and ReCap's RCP/RCS are closed, so neither comes in. IFC4 has no point cloud in common use, so export leaves them out and says so |
 
 **Exit criteria**: a project round-trips through IFC with another tool with no loss of supported elements; a consultant's
@@ -213,7 +213,7 @@ This runs alongside the releases, roughly one item per release, because agent us
 | ~~**MCP attached to the running desktop**~~: done through the window's control port and `mcp --connect`; `desktop_context` gives agents the selection and the active view (the camera not yet) | L | 0.6 |
 | MCP resources (the model summary, element JSON, rendered views by URI) and prompts (for example "model a house from this brief") | M | 0.6 |
 | MCP streamable HTTP transport and multiple sessions | M | 0.7 |
-| Richer queries: ~~by parameter value~~, by bounding box or ~~room~~, and relations (~~hosted in~~, bounded by, joined to); `query_elements` takes a schedule field and its value, a host and a room today | M | 0.7 |
+| Richer queries: by parameter value, room, host and 3D bounding box (done through `query_elements`). Relations bounded by and joined to remain | M | 0.7 |
 | Change notifications: which elements a command touched (also needed for incremental validation and worksharing): ~~the engine's~~ done (each model's change journal, and `script`'s `dry_run` lists what it would make, change and remove); left: notifications sent over MCP | M | 0.5 (engine) and 0.7 (MCP) |
 | Python bindings (PyO3) of `Session`, for scripting and notebooks | M | 0.8 |
 | A stable API version, a deprecation policy and semver on the command set | S | 1.0 |

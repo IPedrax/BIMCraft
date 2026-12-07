@@ -1191,7 +1191,8 @@ mod at_the_limit {
                 let project = dir().join(format!("{name}.bimc"));
                 let expected = state(&s);
                 run(&mut s, "save", json!({"path":project}));
-                run(&mut fresh, "open", json!({"path":project}));
+                // `fresh` holds an unsaved import and has no file: replacing it is the point of this check.
+                run(&mut fresh, "open", json!({"path":project, "discard_current": true}));
                 assert_eq!(state(&fresh), expected);
             }
         }

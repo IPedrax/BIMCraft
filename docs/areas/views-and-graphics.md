@@ -321,6 +321,16 @@ symbols, medium its patterns (`cut_layer`, a floor's `surface`), fine draws as b
 `Scene::picture` draws: shaded as ever, hidden line as a section's picture is (paper faces, edges), wireframe by `Scene::edges` (where
 surfaces meet at an angle or end, found once) drawn through the faces; a pixel within two of a line picks its element.
 
+The processor's picture is made at a **scale** (`view3d::PictureScale`): `Full` at rest, and `Half` while the camera moves — a drag,
+the wheel, a pinch, the 3D mouse, a selection box or a section box's grip (`Orbit::paint`, from whether `Orbit::navigate` settled).
+A half picture has half the view's pixels on each axis, is stretched over the view with `TextureOptions::LINEAR`, and is kept as a
+stand-in: once the camera rests, one full picture is drawn and the stored scale no longer matches, so the view settles on it without
+drawing full frames in between. The card always draws the view's own size. `Image` carries the view's logical `view_width` and
+`view_height` beside its own pixels, so picking, `covered`, `point` and `in_box` take view coordinates and map them to the half
+picture; the work plane's marks and the section box's caps are laid on the full picture only. Hidden line, wireframe, the scans'
+dots, ambient shadows, silhouettes, section paint and level marks all run in 32-row bands on `render_pool`, each band owning its
+rows, so a parallel frame is the serial one bit for bit and a cancellation returns no picture rather than part of one.
+
 A mesh form's faces are its own, not its planes: `facets` welds the triangles that share an edge, at a micron, and groups those that
 turn less than `SMOOTH` degrees there, so the side of a 24-sided post is one surface while two squares in one plane are two faces.
 `Scene::face_at` returns the triangles of the face clicked — the one a work plane is set on too — where before it took every

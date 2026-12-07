@@ -36,8 +36,11 @@ jobs:
           # The oldest Ubuntu runner, as the release workflow's Linux job.
           # 120: with the wood framing tests (r12) and the stacked batches over it the core's unit tests alone took 45 minutes on a slow
           # runner and the job reached 90 minutes in its last test crate, twice.
-          # 150: on 2026-12-06 a green run took 95 minutes and the next, on a runner 1.3 times slower in every step (the core's
-          # unit tests 46 minutes, then 60), was cut off at 120 in the desktop's tests with none failing.
+          # 150: a run now takes 85 to 106 minutes, and a slow runner slows every step at once: building the tests 23 to 30 minutes,
+          # the core's unit tests (the hostile sweep their last) 38 to 47, the desktop's 16. On a slow runner the job reached 120
+          # with the desktop's tests still passing, on five pull requests (#642, #653, #655, #656, #678); none had a test fail.
+          # On 2026-12-06 a green run took 95 minutes and the next, on a runner 1.3 times slower in every step (the core's unit
+          # tests 46 minutes, then 60), was cut off at 120 in the desktop's tests with none failing.
           - { name: Linux, runner: ubuntu-22.04, timeout: 150 }
           # Windows and macOS compile slowly (Windows 32 minutes, macOS 35, Linux 13) and took 74 to 92 and 64 to 86 minutes in all on
           # main. Their crates are built without debug info and the timings are kept (below), so a slow run shows what is left to cut.

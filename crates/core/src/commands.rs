@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cad::{Cad, Colors};
 use crate::cloud::{self, Cloud};
-use crate::engine::{Command, Files, Run, Session};
+use crate::engine::{Command, Files, Run, Session, same_file};
 use crate::favorites::{self, FamilyEntry, Favorites, MaterialEntry, TitleBlockEntry};
 use crate::fills::{FillPattern, FilledRegion, FilledRegionType, Target};
 use crate::geom::{self, P2};
@@ -104,22 +104,27 @@ pub static ALL: &[Command] = &[
         "{id} evaluate an adaptive component, returning exact local placement, ordered dependencies, valid geometry and diagnostics for replay",
         adaptive_evaluate,
     ),
-    other(
+    other_files(
         "new",
         ui_msg!("New"),
-        "{name?, language?: en|pt|es|sv|cs|fr|de|nl|it|pl|vi} an empty project with Level 1 (0) and Level 2 (3000), named in its \
-         language (Nível 1, Nível 2 in Portuguese; Nivel 1, Nivel 2 in Spanish; Nivå 1, Nivå 2 in Swedish; Niveau 1, Niveau 2 in \
-         Dutch; Tầng 1, Tầng 2 in Vietnamese)",
+        "{name?, language?: en|pt|es|sv|cs|fr|de|nl|it|pl|vi, file?, path?, overwrite?, discard_current?} an empty project with Level 1 \
+         (0) and Level 2 (3000), named in its language (Nível 1, Nível 2 in Portuguese; Nivel 1, Nivel 2 in Spanish; Nivå 1, Nivå 2 in \
+         Swedish; Niveau 1, Niveau 2 in Dutch; Tầng 1, Tầng 2 in Vietnamese). With `file` the project is written there at once and \
+         becomes the session's own: an existing file is refused unless `overwrite: true`, and the current project is saved to its \
+         own file first when it has unsaved changes (one that has never been saved is refused unless `discard_current: true`)",
         new,
+        Files::Conditional,
     ),
-other_files(
+    other_files(
         "open",
         ui_msg!("Open"),
-        "{path, as_template?} a .bimc project (and the .bimcraft of earlier versions), or an .ifc read into a new one, as large as the memory the \
-         machine has free allows (8 times a project's size, 14 times an IFC's; without the apps' meter, under 256 and 512 MiB) (its `elements` by \
-         category, `generic` the components of IFC classes BIMCraft has no element for, `skipped` what was left out and why). A .bimt \
-         template, or any project with `as_template: true`, is read and let go: its content is a new project with no file, so `save` \
-         needs a `path` and never writes over the template; the reply says `template: true`",
+        "{path, as_template?, discard_current?} a .bimc project (and the .bimcraft of earlier versions), or an .ifc read into a new one, as \
+         large as the memory the machine has free allows (8 times a project's size, 14 times an IFC's; without the apps' meter, under 256 \
+         and 512 MiB) (its `elements` by category, `generic` the components of IFC classes BIMCraft has no element for, `skipped` what was \
+         left out and why). The current project is saved to its own file first when it has unsaved changes (one that has never been \
+         saved is refused unless `discard_current: true`), and the reply says where in `saved_current`. A .bimt template, or any \
+         project with `as_template: true`, is read and let go: its content is a new project with no file, so `save` needs a `path` and \
+         never writes over the template; the reply says `template: true`",
         open,
         Files::Read,
     ),
@@ -3938,7 +3943,7 @@ other_files(
     other(
         "elements",
         ui_msg!("Elements"),
-        "{category?, level?, field?, value?, host?, room?, limit?, offset?} elements with their `id` (six digits, what commands take) and `guid` (made once, \
+        "{category?, level?, field?, value?, host?, room?, bounds?: [[min x,y,z],[max x,y,z]], limit?, offset?} elements with their `id` (six digits, what commands take) and `guid` (made once, \
          never changed), fields and derived values (length, height, area_m2…; a component's `room`, the GUID of the room \
          its family's room calculation point, else its insertion point, is in); what an element points at (its level, host, \
          view…) it holds by GUID. Wherever a command takes an element, its id or its GUID will do. `field` is one its category's \
@@ -3947,7 +3952,7 @@ other_files(
          `host` is an element (id or GUID) whose hosted elements to list: the doors and windows in a wall, a component on a \
          wall's, floor's, ceiling's or roof's face or on a reference plane, the reinforcing bars in a beam, column, footing or \
          floor, a railing along a stair or a ramp; `room` is a room (id or GUID) whose components to list: those its volume \
-         holds, as an element's `room` field shows",
+         holds, as an element's `room` field shows. `bounds` keeps elements whose 3D bounds intersect the box in internal mm and reports those without bounds before paging",
         elements,
     ),
     other(
@@ -3984,6 +3989,34 @@ other_files(
         "{templates:[ODT/ODM,…], path:new directory, fields:{name:string,…}} copy up to 32 linked ODT/ODM documents. Rewrites section links to copied members and validates referenced sections. Fills named variables wherever present. Publishes the complete set into a new directory. Up to 256 MiB total input and output",
         writer::odt_set,
         Files::Write,
+    ),
+    other_files(
+        "bcf_read",
+        ui_msg!("Read BCF Issues"),
+        "{path} list topics, viewpoints, cameras and named components in a BCF 2.1 or 3.0 archive",
+        crate::bcf::read,
+        Files::Read,
+    ),
+    edit_files(
+        "bcf_view",
+        ui_msg!("Open BCF Viewpoint"),
+        &[],
+        "{path, topic:GUID, viewpoint?:GUID} create a project 3D view from this BCF viewpoint (the topic's first camera if omitted); return view id, selected elements and unresolved component references",
+        crate::bcf::open,
+        Files::Read,
+    ),
+    other_files(
+        "clash_export",
+        ui_msg!("Export Clash Report"),
+        "{a:[categories], b:[categories], links?:false, exclude?:[link names, paths or GUIDs], path, version?:2.1|3.0} run clash and write a BCF topic and viewpoint per clash; returns the topic count and check report",
+        crate::clash::export,
+        Files::Write,
+    ),
+    other(
+        "clash",
+        ui_msg!("Clash Detection"),
+        "{a:[categories], b:[categories], links?:false, exclude?:[link names, paths or GUIDs]} check pairs of tessellated closed solids. Reports overlapping volume in mm3, source GUIDs, link participation and skipped geometry. Linked checks include host against links and separate link instances against each other, one level deep",
+        crate::clash::command,
     ),
 ];
 
@@ -5240,12 +5273,108 @@ fn ext(p: &Path) -> String {
 fn new(s: &mut Session, p: &Value) -> R {
     let c = "new";
     let language = match string(c, p, "language")? {
-        Some(code) => language_param(c, &code)?,
-        None => Language::English,
+        Some(code) => Some(language_param(c, &code)?),
+        None => None,
     };
+    // With a file, `new` starts a project on disk (`new_at`); without one it stays a project with no file until it is saved.
+    let file = match (string(c, p, "file")?, string(c, p, "path")?) {
+        (Some(file), Some(path)) if file != path => {
+            return Err(bad(c, "give `file` or `path`, not both; they name the same file"));
+        }
+        (Some(file), _) | (None, Some(file)) => Some(file),
+        (None, None) => None,
+    };
+    if let Some(file) = file {
+        let name = string(c, p, "name")?;
+        return new_at(s, Path::new(&file), name.as_deref(), flag(c, p, "overwrite")?, flag(c, p, "discard_current")?, language);
+    }
+    let language = language.unwrap_or(Language::English);
     let name = string(c, p, "name")?.unwrap_or_else(|| language.word("Project").into());
     s.reset(Model::new_in(&name, language), None);
     Ok(json!({"name": name, "language": language.code()}))
+}
+
+/// `new` as a project file: an empty project written to `file` atomically, and taken as the session's own only once it is there.
+/// Before replacing the current project, one with unsaved changes is saved to its own file; one that has never been saved is
+/// refused unless `discard_current`.
+pub(crate) fn new_at(
+    s: &mut Session,
+    file: &Path,
+    name: Option<&str>,
+    overwrite: bool,
+    discard_current: bool,
+    language: Option<Language>,
+) -> R {
+    let c = "new";
+    if !matches!(ext(file).as_str(), "bimc" | "bimcraft" | "json") {
+        return Err(bad(c, format!("{}: a project is .bimc, .bimcraft or .json; a template is made with `save`", file.display())));
+    }
+    if file.exists() && !overwrite {
+        return Err(bad(c, format!("{} exists; pass overwrite: true", file.display())));
+    }
+    // A folder that isn't there cannot be written to: say so before the current project is auto-saved for nothing.
+    if let Some(parent) = file.parent().filter(|p| !p.as_os_str().is_empty())
+        && !parent.is_dir()
+    {
+        return Err(bad(c, format!("{}: No such file or directory", file.display())));
+    }
+    let saved_current = if discard_current { None } else { auto_save_current(s, c)? };
+    let language = language.unwrap_or(s.model.language);
+    let name = name
+        .map(str::to_string)
+        .or_else(|| file.file_stem().map(|stem| stem.to_string_lossy().into_owned()))
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| language.word("Project").into());
+    let model = Model::new_in(&name, language);
+    let text = model.to_json().map_err(|e| bad(c, e))?;
+    crate::autosave::atomic_write(file, &text).map_err(|e| bad(c, e))?;
+    s.reset(model, Some(file.to_path_buf()));
+    s.mark_saved();
+    Ok(json!({"path": file, "name": name, "saved_current": saved_current}))
+}
+
+/// `open` with the current project saved first when it changed: the narrow path an agent takes to replace the project, and
+/// what the `open` command now does. A file that cannot be read leaves the current project as it was (and, if it was auto-saved,
+/// saved with its changes).
+pub(crate) fn open_at(s: &mut Session, file: &Path, discard_current: bool, p: &Value) -> R {
+    let c = "open";
+    let saved_current = if discard_current { None } else { auto_save_current(s, c)? };
+    let mut params = p.clone();
+    if let Some(o) = params.as_object_mut() {
+        o.insert("path".into(), json!(file.to_string_lossy()));
+    }
+    let reply = open_file(s, &params)?;
+    let mut reply = with_links(s, reply);
+    // The links are re-read after the file is opened and may touch the model: the baseline must follow them.
+    s.mark_saved();
+    reply["saved_current"] = saved_current.map_or(Value::Null, |path| json!(path));
+    Ok(reply)
+}
+
+/// Save `s` to its own file when it changed, before a project-replacing action. A project that has never been saved cannot be
+/// auto-saved: the caller decides whether to refuse. The path is the session's own, never the file about to be opened.
+fn auto_save_current(s: &mut Session, action: &str) -> Result<Option<PathBuf>, String> {
+    if !s.dirty() {
+        return Ok(None);
+    }
+    let Some(path) = s.path.clone() else {
+        return Err(format!("{action}: the current project has never been saved; save it first or pass discard_current: true"));
+    };
+    save_at(s, Some(&path), &json!({})).map_err(|e| {
+        let why = e.strip_prefix("save: ").unwrap_or(&e);
+        let then = if action == "open" { "the project was not opened" } else { "the new project was not created" };
+        format!("{action}: could not save {why}; {then}")
+    })?;
+    s.mark_saved();
+    Ok(Some(path))
+}
+
+impl Session {
+    /// Save the project to its own file when it changed, before a project-replacing action (`open`, a window's Revit import).
+    /// `action` names the action in an error; a project that has never been saved is refused.
+    pub fn auto_save_current(&mut self, action: &str) -> Result<Option<PathBuf>, String> {
+        auto_save_current(self, action)
+    }
 }
 
 fn language_param(c: &str, code: &str) -> Result<Language, String> {
@@ -5268,8 +5397,9 @@ fn language(s: &mut Session, p: &Value) -> R {
 const MAX_LEFT_OUT: usize = 100;
 
 fn open(s: &mut Session, p: &Value) -> R {
-    let reply = open_file(s, p)?;
-    Ok(with_links(s, reply))
+    let c = "open";
+    let file = PathBuf::from(string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required"))?);
+    open_at(s, &file, flag(c, p, "discard_current")?, p)
 }
 
 /// `reply` of an open, with the links that couldn't be read once the project is read.
@@ -5930,11 +6060,29 @@ fn links(s: &mut Session, p: &Value) -> R {
 }
 
 fn save(s: &mut Session, p: &Value) -> R {
+    let file = string("save", p, "path")?.map(PathBuf::from);
+    save_at(s, file.as_deref(), p)
+}
+
+/// `save` to `file`, or to the session's own file where `file` is none (`path?` in the command), with `p`'s options
+/// (`compress`, `ifc_origin`). A project file makes the session clean and sets its file; a template and an export are copies and
+/// do not.
+pub(crate) fn save_at(s: &mut Session, file: Option<&Path>, p: &Value) -> R {
     let c = "save";
-    let path = match string(c, p, "path")? {
-        Some(p) => PathBuf::from(p),
+    let path = match file {
+        Some(file) => file.to_path_buf(),
         None => s.path.clone().ok_or_else(|| bad(c, "`path` is required: this project hasn't been saved yet"))?,
     };
+    // A copy written as another file leaves the session with its own file; read-only agents may write that copy, never this one.
+    if let Some(how) = s.read_only {
+        let own = match s.path.as_deref() {
+            Some(own) => same_file(own, &path),
+            None => false,
+        };
+        if own {
+            return Err(format!("`save` would write over the project's own file, {}: {how}", crate::engine::READ_ONLY));
+        }
+    }
     let format = ext(&path);
     let options = crate::export::Options { ifc_origin: ifc_origin(c, p)?, ..Default::default() };
     if format == "ifc" {
@@ -5975,8 +6123,12 @@ fn save(s: &mut Session, p: &Value) -> R {
     if format == crate::files::TEMPLATE {
         return Ok(json!({"path": path, "format": "bimcraft", "compressed": compressed, "template": true}));
     }
-    s.path = Some(path.clone());
-    Ok(json!({"path": path, "format": "bimcraft", "compressed": compressed}))
+    // A read-only session writes a copy: the file it writes is not the project's own, and its own stays unsaved.
+    if s.read_only.is_none() {
+        s.path = Some(path.clone());
+        s.mark_saved();
+    }
+    Ok(json!({"path": path, "format": "bimcraft", "compressed": compressed, "saved": true}))
 }
 
 /// The project written to `path` as `save` and `autosave` write it: its JSON compact, zipped where `p` says `compress: true` and
@@ -6383,10 +6535,10 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         let name = held.as_ref().map_or_else(|| "{3D}".to_string(), |v| v.name.clone());
         let camera = held.as_ref().and_then(|v| v.camera);
         // A camera view is seen from its eye at its target through its lens; the default is fitted over the model.
-        let fitted = match (camera, lens) {
-            (Some(cam), Some(lens)) => view3d::Camera::at(cam.eye, cam.target, lens, w3, h3),
-            _ => scene.fit_from(view3d::Camera { lens, ..scene.fit_in(azimuth, elevation, w3, h3, &look) }, &look),
-        };
+        let fitted = held
+            .as_ref()
+            .and_then(|v| view3d::placed_camera(v, w3, h3))
+            .unwrap_or_else(|| scene.fit_from(view3d::Camera { lens, ..scene.fit_in(azimuth, elevation, w3, h3, &look) }, &look));
         let cam = match (num(c, p, "eye_elevation")?, lens) {
             (Some(z), Some(_)) if z.is_finite() && z.abs() <= MAX_COORD => fitted.with_eye_elevation(z),
             (Some(z), Some(_)) => return Err(bad(c, format!("`eye_elevation`: {z} mm is not a usable height"))),
@@ -8727,71 +8879,40 @@ fn building_demand(s: &mut Session, p: &Value) -> R {
     // the project's own; else BIMCraft's by the standard's or the utility's name.
     let project = s.model.section_as::<bd::Method>(crate::codes::Discipline::Electrical, "building_demand").filter(|(_, own)| *own);
     let project = project.map(|(m, _)| m);
-    // Each of the project's amendments' own method, wherever it stands: named, a utility under another answers by its own.
-    // The one on top answers, the project's or BIMCraft's: a copy under BIMCraft's own is passed over.
-    let held_at = s.model.held_wholes_at::<bd::Method>(crate::codes::Discipline::Electrical, "building_demand", "standard");
-    let places: Vec<(usize, String, Vec<String>)> =
-        held_at.iter().map(|(m, .., at)| (*at, m.standard.clone(), m.utilities.clone())).collect();
-    let held: Vec<(bd::Method, bool)> = held_at.into_iter().map(|(m, _, own, _)| (m, own)).collect();
-    fn on_top(mut held: Vec<(bd::Method, bool)>, named: &dyn Fn(&bd::Method) -> bool) -> Option<(bd::Method, bool)> {
-        let i = held.iter().position(|(m, _)| named(m))?;
-        Some(held.swap_remove(i))
-    }
     let (standard_asked, utility_asked) = (string(c, p, "standard")?, string(c, p, "utility")?);
     if standard_asked.is_some() && utility_asked.is_some() {
         return Err(bad(c, "give `standard` or `utility`, not both"));
     }
-    // A layer whose method for the standard or utility asked can't be read, over the one that would answer: refused. Each
-    // is named as the method is chosen below: a standard by its name as written, a utility in the list whatever the case.
-    let asked = standard_asked.as_deref().map(|n| ("standard", n, true)).or(utility_asked.as_deref().map(|n| ("utilities", n, false)));
-    if let Some((field, asked, exact)) = asked {
-        let answering = places
-            .iter()
-            .find(|(_, standard, utilities)| match exact {
-                true => standard == asked,
-                false => utilities.iter().any(|u| u.eq_ignore_ascii_case(asked)),
-            })
-            .map(|(at, ..)| *at);
-        let names = |v: &serde_json::Map<String, Value>| crate::model::Model::names_field(v, field, asked, exact);
-        if let Some((code, _)) =
-            s.model.unreadable_over::<bd::Method>(crate::codes::Discipline::Electrical, "building_demand", answering, &names)
-        {
-            return Err(bad(c, format!("{code}'s method for `{asked}` can't be read: reset it in Manage > Building Codes, or fix it")));
-        }
-    }
-    // Naming neither, the method on top answers: one over it that can't be read is said, not passed over.
-    if standard_asked.is_none() && utility_asked.is_none() {
-        let any = |_: &serde_json::Map<String, Value>| true;
-        let top = places.first().map(|(at, ..)| *at);
-        if let Some((code, _)) = s.model.unreadable_over::<bd::Method>(crate::codes::Discipline::Electrical, "building_demand", top, &any) {
-            return Err(bad(c, format!("{code}'s method can't be read: reset it in Manage > Building Codes, or fix it")));
-        }
-    }
-    let m: Held<bd::Method> = match (standard_asked, utility_asked) {
-        (Some(_), Some(_)) => return Err(bad(c, "give `standard` or `utility`, not both")),
-        (Some(s), None) => match project.filter(|m| m.standard == s).map(|m| (m, true)).or_else(|| on_top(held, &|m| m.standard == s)) {
+    use crate::codes::{Identity, MethodFor};
+    let who = standard_asked.as_deref().map(Identity::Standard).or(utility_asked.as_deref().map(Identity::Utility));
+    // Of the project's amendments' own methods, wherever they stand, the one on top for the standard or utility asked (a
+    // utility under another answers by its own), the project's or BIMCraft's: a copy under BIMCraft's own is passed over.
+    // A layer over it whose method for it can't be read is refused, not passed over; naming neither, the one on top.
+    let on_top = s
+        .model
+        .method_for::<bd::Method>(crate::codes::Discipline::Electrical, "building_demand", "standard", who.as_slice())
+        .map_err(|(code, _)| match who {
+            Some(w) => bad(c, format!("{code}'s method for `{}` can't be read: reset it in Manage > Building Codes, or fix it", w.name())),
+            None => bad(c, format!("{code}'s method can't be read: reset it in Manage > Building Codes, or fix it")),
+        })?
+        .map(|(m, _, own, _)| (m, own));
+    let m: Held<bd::Method> = match who {
+        Some(w) => match project.filter(|m| m.is_for(&w)).map(|m| (m, true)).or(on_top) {
             Some((m, true)) => Held::Project(Box::new(m)),
-            _ => Held::Library(
-                bd::methods()
-                    .iter()
-                    .find(|m| m.standard == s)
-                    .ok_or_else(|| bad(c, format!("no method `{s}` in the building codes: {}", names())))?,
-            ),
-        },
-        (None, Some(u)) => {
-            let named = |m: &bd::Method| m.utilities.iter().any(|x| x.eq_ignore_ascii_case(&u));
-            match project.filter(|m| named(m)).map(|m| (m, true)).or_else(|| on_top(held, &named)) {
-                Some((m, true)) => Held::Project(Box::new(m)),
-                // BIMCraft's on top: its method of that standard.
-                Some((m, false)) if bd::methods().iter().any(|x| x.standard == m.standard) => Held::Library(
+            // BIMCraft's on top, for a utility: its method of that standard.
+            Some((m, false)) if matches!(w, Identity::Utility(_)) && bd::methods().iter().any(|x| x.standard == m.standard) => {
+                Held::Library(
                     bd::methods().iter().find(|x| x.standard == m.standard).ok_or_else(|| bad(c, format!("no method `{}`", m.standard)))?,
-                ),
-                _ => Held::Library(bd::methods().iter().find(|m| m.utilities.iter().any(|x| x.eq_ignore_ascii_case(&u))).ok_or_else(
-                    || bad(c, format!("no method for the utility `{u}` yet: {}; or a `standard`: {}", utilities(), names())),
-                )?),
+                )
             }
-        }
-        (None, None) => match project {
+            _ => Held::Library(bd::methods().iter().find(|m| m.is_for(&w)).ok_or_else(|| match w {
+                Identity::Standard(s) => bad(c, format!("no method `{s}` in the building codes: {}", names())),
+                Identity::Utility(u) => {
+                    bad(c, format!("no method for the utility `{u}` yet: {}; or a `standard`: {}", utilities(), names()))
+                }
+            })?),
+        },
+        None => match project {
             Some(m) => Held::Project(Box::new(m)),
             None => {
                 return Err(bad(
@@ -9022,24 +9143,27 @@ fn demand(s: &mut Session, p: &Value) -> R {
             "entrance",
         ],
     )?;
-    // The utilities' methods the project's layers hold, each with its layer's place from the top.
+    use crate::codes::{Identity, MethodFor};
     let electrical = crate::codes::Discipline::Electrical;
-    let entrances = s.model.held_wholes_at::<crate::entrance::Utility>(electrical, "entrance", "rule");
-    let units = s.model.held_wholes_at::<d::Standard>(electrical, "unit_demand", "method");
-    // Not given: the utility of the method on top (its entrance's or its unit demand's; the entrance in one layer).
-    let on_top = entrances
-        .iter()
-        .map(|(u, .., at)| (*at, u.id.clone()))
-        .chain(units.iter().map(|(u, .., at)| (*at, u.utility.clone())))
-        .min_by_key(|(at, _)| *at)
-        .map(|(_, id)| id);
     let given = string(c, p, "utility")?;
+    // Not given: the utility of the method on top (its entrance's or its unit demand's; the entrance in one layer).
+    let on_top = if given.is_some() {
+        None
+    } else {
+        [
+            s.model.held_for::<crate::entrance::Utility>(electrical, "entrance", "rule", &[]).map(|(u, .., at)| (at, u.id)),
+            s.model.held_for::<d::Standard>(electrical, "unit_demand", "method", &[]).map(|(u, .., at)| (at, u.utility)),
+        ]
+        .into_iter()
+        .flatten()
+        .min_by_key(|(at, _)| *at)
+        .map(|(_, id)| id)
+    };
     // Not given, and no method that reads holds one: a method that can't be read is said, not taken for none.
     if given.is_none() && on_top.is_none() {
-        let any = |_: &serde_json::Map<String, Value>| true;
         let broken = [
-            s.model.unreadable_over::<crate::entrance::Utility>(electrical, "entrance", None, &any),
-            s.model.unreadable_over::<d::Standard>(electrical, "unit_demand", None, &any),
+            s.model.unreadable_for::<crate::entrance::Utility>(electrical, "entrance", &[], None),
+            s.model.unreadable_for::<d::Standard>(electrical, "unit_demand", &[], None),
         ]
         .into_iter()
         .flatten()
@@ -9058,33 +9182,27 @@ fn demand(s: &mut Session, p: &Value) -> R {
             ),
         )
     })?;
-    // The utility's method, of the layers that hold one for it (its service entrance or its unit demand, the project's or
-    // BIMCraft's), the one on top: never another utility's layered with it, never a version under another of its own.
-    // A member of a group of utilities answers by its group's methods too (its unit demand is the group's).
-    let groups: Vec<String> = entrances
-        .iter()
-        .filter(|(u, ..)| u.members.iter().any(|m| m.id.eq_ignore_ascii_case(&utility)))
-        .map(|(u, ..)| u.id.clone())
+    // The utility's method, of the layers that hold one for it (its service entrance, by its id or a member's, or its unit
+    // demand, the project's or BIMCraft's), the one on top: never another utility's layered with it, never a version under
+    // another of its own. A member of a group of utilities answers by its group's methods too (its unit demand is the group's).
+    let asked = Identity::Utility(&utility);
+    let groups: Vec<String> = s
+        .model
+        .held_wholes_at::<crate::entrance::Utility>(electrical, "entrance", "rule")
+        .into_iter()
+        .filter(|(u, ..)| u.names("members").into_iter().any(|m| asked.is(m)))
+        .map(|(u, ..)| u.id)
         .chain(crate::entrance::find(&utility).filter(|(_, m)| m.is_some()).map(|(u, _)| u.id.clone()))
         .collect();
-    let entrance = entrances
-        .into_iter()
-        .find(|(u, ..)| u.id.eq_ignore_ascii_case(&utility) || u.members.iter().any(|m| m.id.eq_ignore_ascii_case(&utility)));
-    let unit = units
-        .into_iter()
-        .find(|(u, ..)| u.utility.eq_ignore_ascii_case(&utility) || groups.iter().any(|g| u.utility.eq_ignore_ascii_case(g)));
-    // A layer whose method for this utility can't be read, over the one that would answer: refused, never passed over.
+    let by_unit: Vec<Identity> = std::iter::once(asked).chain(groups.iter().map(|g| Identity::Utility(g))).collect();
+    let entrance = s.model.held_for::<crate::entrance::Utility>(electrical, "entrance", "rule", &[asked]);
+    let unit = s.model.held_for::<d::Standard>(electrical, "unit_demand", "method", &by_unit);
+    // A layer whose method for this utility can't be read, over the one that would answer: refused, never passed over. Of
+    // the two, the one higher up is named.
     let answering = entrance.as_ref().map(|e| e.3).into_iter().chain(unit.as_ref().map(|u| u.3)).min();
-    // Each named as the method is chosen above: an entrance by its id or a member's, a unit demand by its utility or
-    // its group's; of the two, the one higher up is named.
-    use crate::model::Model as M;
-    let by_entrance =
-        |v: &serde_json::Map<String, Value>| M::names_field(v, "id", &utility, false) || M::names_field(v, "members", &utility, false);
-    let by_unit =
-        |v: &serde_json::Map<String, Value>| std::iter::once(&utility).chain(&groups).any(|n| M::names_field(v, "utility", n, false));
     let unreadable = [
-        s.model.unreadable_over::<crate::entrance::Utility>(electrical, "entrance", answering, &by_entrance),
-        s.model.unreadable_over::<d::Standard>(electrical, "unit_demand", answering, &by_unit),
+        s.model.unreadable_for::<crate::entrance::Utility>(electrical, "entrance", &[asked], answering),
+        s.model.unreadable_for::<d::Standard>(electrical, "unit_demand", &by_unit, answering),
     ]
     .into_iter()
     .flatten()
@@ -24858,8 +24976,19 @@ fn elements(s: &mut Session, p: &Value) -> R {
         kind_names.dedup();
         return Err(bad(c, format!("`{name}` holds {}, and `value` must be one: {v}", kind_names.join(" or "))));
     }
+    let search_bounds = match p.get("bounds") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            let convert = || {
+                let [low, high] = v.as_array()?.as_slice() else { return None };
+                let (low, high) = (point3(low)?, point3(high)?);
+                (0..3).all(|k| low[k] <= high[k]).then_some([low, high])
+            };
+            Some(convert().ok_or_else(|| bad(c, "bounds must be [[min x, y, z], [max x, y, z]] in internal millimetres with min <= max"))?)
+        }
+    };
     let rooms = crate::rooms::Rooms::new(m);
-    let hits: Vec<Id> = m
+    let mut hits: Vec<Id> = m
         .elements
         .iter()
         .filter(|(_, e)| cat.as_deref().is_none_or(|k| e.category() == k))
@@ -24882,8 +25011,23 @@ fn elements(s: &mut Session, p: &Value) -> R {
         })
         .map(|(id, _)| *id)
         .collect();
+    let mut without_3d_bounds = 0;
+    if let Some([min, max]) = search_bounds {
+        let boxes = view3d::bounds_among(m, &hits.iter().copied().collect());
+        hits.retain(|id| {
+            let Some([lo, hi]) = boxes.get(id) else {
+                without_3d_bounds += 1;
+                return false;
+            };
+            (0..3).all(|k| lo[k] <= max[k] && min[k] <= hi[k])
+        });
+    }
     let page: Vec<Value> = hits.iter().skip(offset).take(limit).map(|id| element_json_with(m, *id, &rooms)).collect();
-    Ok(json!({"count": hits.len(), "returned": page.len(), "elements": page}))
+    let mut result = json!({"count": hits.len(), "returned": page.len(), "elements": page});
+    if search_bounds.is_some() {
+        result["without_3d_bounds"] = json!(without_3d_bounds);
+    }
+    Ok(result)
 }
 
 fn adaptive_evaluate(s: &mut Session, p: &Value) -> R {

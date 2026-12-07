@@ -6,7 +6,7 @@
 
 use std::io::{BufRead, Write};
 
-use bimcraft_core::bridge::{self, Request};
+use bimcraft_core::bridge::{self, Lifecycle, Request};
 use bimcraft_core::engine::Session;
 use bimcraft_plugin::Plugins;
 use bimcraft_pyaddins::{Store, run};
@@ -35,7 +35,8 @@ window); or send several at once with script, one `command {json}` per line. lis
 parameters, and the menu it sits in. Check your work with inspect_model and query_elements, look at it with render (a PNG of a level's plan, with \
 ceiling: true its reflected ceiling plan, of a section or elevation by name, or of the 3D view with view \"{3D}\"; or a family \
 alone with family, type and mode \"3d\", \"plan\" or \"elevation\" — which draws in no project of yours), and save \
-to .bimc or .ifc.";
+to .bimc or .ifc. new and open work on files: they save the current project to its own file first when it has unsaved changes, \
+and a project that has never been saved is refused unless discard_current is true.";
 
 /// What a refusal of a read-only server says lets the agent edit.
 const READ_ONLY_HOW: &str = "this MCP server was started with --read-only: start it without to edit";
@@ -85,6 +86,61 @@ impl Backend {
         results.map(|results| json!({ "results": results }))
     }
 
+    /// `save`, `new` or `open` on a file: the narrow door through which an agent may replace a project, with the current one
+    /// auto-saved first. A headless server resolves a relative path from its working directory; a window requires an absolute one.
+    fn lifecycle(
+        &mut self,
+        action: Lifecycle,
+        file: Option<&str>,
+        name: Option<&str>,
+        overwrite: bool,
+        discard_current: bool,
+        compress: bool,
+    ) -> Result<Value, String> {
+        match self {
+            Backend::Own(s) => {
+                let file = file.map(|file| std::path::absolute(file).unwrap_or_else(|_| std::path::PathBuf::from(file)));
+                // The CLI opens a Revit file with its own reader; core `open` reads projects and IFC.
+                if action == Lifecycle::Open && file.as_ref().is_some_and(|p| crate::revit::is_revit(&p.to_string_lossy())) {
+                    if let Some(how) = s.read_only {
+                        return Err(format!("`open` would replace the project, {}: {how}", bimcraft_core::engine::READ_ONLY));
+                    }
+                    let saved = if discard_current { None } else { s.auto_save_current("open")? };
+                    let path = file.as_deref().map_or_else(String::new, |p| p.to_string_lossy().into_owned());
+                    let mut reply = crate::revit::open(s, &path)?;
+                    reply["saved_current"] = saved.map_or(Value::Null, |path| json!(path));
+                    return Ok(reply);
+                }
+                let request = Request::Lifecycle {
+                    action,
+                    file,
+                    name: name.map(str::to_string),
+                    overwrite,
+                    discard_current,
+                    compress,
+                    read_only: false,
+                };
+                bridge::run(s, &request, bridge::Access::Edit)
+            }
+            Backend::Window(w) => {
+                let action = match action {
+                    Lifecycle::Save => "save",
+                    Lifecycle::New => "new",
+                    Lifecycle::Open => "open",
+                };
+                w.ask(json!({
+                    "op": "lifecycle",
+                    "action": action,
+                    "file": file,
+                    "name": name,
+                    "overwrite": overwrite,
+                    "discard_current": discard_current,
+                    "compress": compress,
+                }))
+            }
+        }
+    }
+
     /// The server's own session, for what replaces a project: a window's is the user's, and is started and opened in the window.
     fn own(&mut self) -> Result<&mut Session, String> {
         match self {
@@ -123,6 +179,22 @@ impl crate::pyaddins::Target for Backend {
                 Request::Script { text, atomic, dry_run, .. } => {
                     w.ask(json!({"op": "script", "text": text, "atomic": atomic, "dry_run": dry_run}))
                 }
+                Request::Lifecycle { action, file, name, overwrite, discard_current, compress, .. } => {
+                    let action = match action {
+                        Lifecycle::Save => "save",
+                        Lifecycle::New => "new",
+                        Lifecycle::Open => "open",
+                    };
+                    w.ask(json!({
+                        "op": "lifecycle",
+                        "action": action,
+                        "file": file,
+                        "name": name,
+                        "overwrite": overwrite,
+                        "discard_current": discard_current,
+                        "compress": compress,
+                    }))
+                }
             }),
         }
     }
@@ -155,6 +227,59 @@ fn tool_error(e: &str) -> Value {
     json!({"content": [{"type": "text", "text": e}], "isError": true})
 }
 
+/// `file`, or its deprecated alias `path`; both together must name the same file.
+fn file_arg(name: &str, args: &Value) -> Result<Option<String>, (i64, String)> {
+    let read = |key: &str| match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if !s.is_empty() => Ok(Some(s.clone())),
+        Some(_) => Err((INVALID_PARAMS, format!("`{name}`: `{key}` is a path, not empty"))),
+    };
+    match (read("file")?, read("path")?) {
+        (Some(file), Some(path)) if file != path => {
+            Err((INVALID_PARAMS, format!("`{name}`: give `file` or `path`, not both; they name the same file")))
+        }
+        (Some(file), _) | (None, Some(file)) => Ok(Some(file)),
+        (None, None) => Ok(None),
+    }
+}
+
+/// A tool's optional text argument.
+fn text_arg(name: &str, args: &Value, key: &str) -> Result<Option<String>, (i64, String)> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if s.chars().count() <= 1024 => Ok(Some(s.clone())),
+        Some(_) => Err((INVALID_PARAMS, format!("`{name}`: `{key}` is text of at most 1024 characters"))),
+    }
+}
+
+/// A tool's boolean argument, false where it isn't given.
+fn flag_arg(name: &str, args: &Value, key: &str) -> Result<bool, (i64, String)> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(v) => Err((INVALID_PARAMS, format!("`{name}`: `{key}` is true or false, not {v}"))),
+    }
+}
+
+/// A window's project is the user's own file: its tools take an absolute path, so a relative one is never resolved against the
+/// window's working directory. A headless server resolves one from its own.
+fn absolute_in_window(name: &str, file: &str, backend: &Backend) -> Result<(), (i64, String)> {
+    if matches!(backend, Backend::Window(_)) && !std::path::Path::new(file).is_absolute() {
+        return Err((INVALID_PARAMS, format!("`{name}`: `file` must be an absolute path in a window, not `{file}`")));
+    }
+    Ok(())
+}
+
+/// Refuses a tool's keys that it doesn't take, so a misspelled `discard_currrent` doesn't silently replace the project.
+fn only_keys(name: &str, args: &Value, keys: &[&str]) -> Result<(), (i64, String)> {
+    if let Some(o) = args.as_object()
+        && let Some(key) = o.keys().find(|key| !keys.contains(&key.as_str()))
+    {
+        return Err((INVALID_PARAMS, format!("`{name}` has no `{key}`; it takes {}", keys.join(", "))));
+    }
+    Ok(())
+}
+
 fn tools() -> Value {
     let mut all = core_tools();
     if let Some(a) = all.as_array_mut() {
@@ -183,18 +308,20 @@ fn core_tools() -> Value {
          "inputSchema": {"type": "object", "properties": {"filter": {"type": "string"}}}},
         {"name": "inspect_model", "description": "The model at a glance: levels, element counts, types, warnings (such as rooms no longer enclosed) and undo history.",
          "inputSchema": {"type": "object", "properties": {}}},
-        {"name": "query_elements", "description": "Elements with their six-digit `id` and their `guid` (never changes), fields and derived values (wall length and height, room area_m2 and enclosed, door position `at`); what an element points at (level, host, view) is a GUID, and commands take an element by id or GUID. Filter by category and level, and by a field of the category's schedule (`Type`, `Mark`, a project parameter) with the value it holds: text in any case, a number (millimetres, m² for an area), true or false, or \"\" for none; `field` without `value` finds those holding any. `host` is an element (id or GUID) whose hosted elements to list: the doors and windows in a wall, a component on a face or a reference plane, the bars in a beam, column, footing or floor, a railing along a stair or a ramp. `room` is a room (id or GUID) whose components to list, those its volume holds. Page with limit and offset.",
-         "inputSchema": {"type": "object", "properties": {"category": {"type": "string"}, "level": {"type": ["string", "integer"]}, "field": {"type": "string"}, "value": {"type": ["string", "number", "boolean"]}, "host": {"type": ["string", "integer"]}, "room": {"type": ["string", "integer"]}, "limit": {"type": "integer"}, "offset": {"type": "integer"}}}},
+        {"name": "query_elements", "description": "Elements with their six-digit `id` and their `guid` (never changes), fields and derived values (wall length and height, room area_m2 and enclosed, door position `at`); what an element points at (level, host, view) is a GUID, and commands take an element by id or GUID. Filter by category and level, and by a field of the category's schedule (`Type`, `Mark`, a project parameter) with the value it holds: text in any case, a number (millimetres, m² for an area), true or false, or \"\" for none; `field` without `value` finds those holding any. `host` is an element (id or GUID) whose hosted elements to list: the doors and windows in a wall, a component on a face or a reference plane, the bars in a beam, column, footing or floor, a railing along a stair or a ramp. `room` is a room (id or GUID) whose components to list, those its volume holds. Use bounds [[min x,y,z],[max x,y,z]] in internal mm to keep elements with intersecting 3D bounds. Page with limit and offset.",
+         "inputSchema": {"type": "object", "properties": {"category": {"type": "string"}, "level": {"type": ["string", "integer"]}, "field": {"type": "string"}, "value": {"type": ["string", "number", "boolean"]}, "host": {"type": ["string", "integer"]}, "room": {"type": ["string", "integer"]}, "bounds": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}}}, "limit": {"type": "integer"}, "offset": {"type": "integer"}}}},
         {"name": "schedule", "description": "A schedule's columns, rows and totals, and the fields it could show (`available`). `category` alone reads that category's own: rooms (number, name, level, area, perimeter), doors, windows, walls, floors, levels; ceilings, roofs, columns, components, stairs, ramps and railings too. `name` and `category` make a new one; category `multicategory` lists the elements of several categories at once, as Revit's Multi-Category Schedule (`categories`: [\"walls\", \"doors\"…], none for every built one), with the fields they share: Category, Family, Type, Level, Count, Width, Height, Length, Thickness, Area, Material. `fields` (names, or {name, formula, kind, heading, total}: a calculated one such as Area * 120, lengths in mm and areas in m²), `filters` ([{field, op: equals, greater, contains, has-value…, value}]), `sort` ([field or {field, descending}]) and `grouped` change it, each list replacing the last.",
          "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "category": {"type": "string"}, "categories": {"type": "array", "items": {"type": "string"}}, "fields": {"type": "array"}, "filters": {"type": "array"}, "sort": {"type": "array"}, "grouped": {"type": "boolean"}}}},
         {"name": "render", "description": "Look at the model as a PNG: a level's floor plan (walls and columns with poché, doors with swings, windows, stairs, ramps and railings, roofs, room tags with areas, grids, dimensions, door and window tags), or with ceiling true its reflected ceiling plan, a section or elevation by name (the cut in poché, what's beyond, levels and grids), a sheet by number (its title block, unless it has none, and the views on it), or with view \"{3D}\" the 3D view, seen from azimuth degrees round from east (counter-clockwise) and elevation degrees up; by default from the south-east, 30° up. With `family`, that family alone instead of the model: its `type` (the first by default) in a model of its own — in a wall `wall_thickness` mm thick (200) if it's a door's or a window's, on a floor of its own footprint if it isn't — mode \"3d\" (default), \"plan\" (what its symbols draw) or \"elevation\" (front-on); the project is touched by none of it and keeps no elements and no undo steps from it. `path` writes a .png there instead of sending it back.",
          "inputSchema": {"type": "object", "properties": {"view": {"type": ["string", "integer"]}, "family": {"type": "string"}, "type": {"type": "string"}, "mode": {"type": "string", "enum": ["3d", "plan", "elevation"]}, "wall_thickness": {"type": "number"}, "ceiling": {"type": "boolean"}, "width": {"type": "integer"}, "height": {"type": "integer"}, "azimuth": {"type": "number"}, "elevation": {"type": "number"}, "path": {"type": "string"}}}},
-        {"name": "new_model", "description": "Start an empty project with Level 1 and Level 2.",
+        {"name": "new_model", "description": "Start an empty project with Level 1 and Level 2, with no file (saving it asks where). For a project on disk, use `new`.",
          "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}}},
-        {"name": "open", "description": "Open a .bimc project (or an earlier .bimcraft one; a .bimt template opens as a new project with no file, so save needs a path), import a Revit .rvt file (read directly, no Revit needed: its levels, walls, floors, ceilings, doors and windows, columns, rooms and flat roofs come in, and the reply lists what was left out and why), or import an .ifc file (IFC2x3 or IFC4, from Revit or any BIM tool): its storeys, straight and curved walls with their doors and windows, floors (level or sloped) and ceilings, with their holes, rooms, columns, grids, stairs and ramps of straight runs with landings, railings, shafts and roofs (flat, sloping all round over any footprint with gable ends, courtyards and openings, or one profile swept across) come in measured from their geometry; the reply lists what was left out and why.",
-         "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
-        {"name": "save", "description": "Save to .bimc (the project; .bimt a template, the project keeping its own file), or export by extension: .ifc (IFC4 for other BIM tools), .glb (the default 3D view's scene as glTF 2.0, for Blender and viewers: metres, y up, a node for each element named by its id), .svg or .png (the lowest level's plan), .pdf (every sheet, a page each).",
-         "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}}}
+        {"name": "new", "description": "Start an empty project (Level 1 at 0, Level 2 at 3000) and save it to `file`. Before replacing, the current project is saved to its own file when it has unsaved changes; a project that has never been saved is refused unless discard_current is true. Refuses to overwrite an existing file unless overwrite is true. In a window the path must be absolute.",
+         "inputSchema": {"type": "object", "properties": {"file": {"type": "string"}, "name": {"type": "string"}, "overwrite": {"type": "boolean"}, "discard_current": {"type": "boolean"}}, "required": ["file"], "additionalProperties": false}},
+        {"name": "open", "description": "Open a .bimc project (or an earlier .bimcraft one; a .bimt template opens as a new project with no file, so save needs a path), import a Revit .rvt file (read directly, no Revit needed: its levels, walls, floors, ceilings, doors and windows, columns, rooms and flat roofs come in, and the reply lists what was left out and why), or import an .ifc file (IFC2x3 or IFC4, from Revit or any BIM tool): its storeys, straight and curved walls with their doors and windows, floors (level or sloped) and ceilings, with their holes, rooms, columns, grids, stairs and ramps of straight runs with landings, railings, shafts and roofs (flat, sloping all round over any footprint with gable ends, courtyards and openings, or one profile swept across) come in measured from their geometry; the reply lists what was left out and why. When the current project has unsaved changes it is saved to its own file first; if it has never been saved, the call is refused unless discard_current is true. If saving fails, the target is not opened. In a window the path must be absolute.",
+         "inputSchema": {"type": "object", "properties": {"file": {"type": "string"}, "path": {"type": "string", "description": "Deprecated alias of file"}, "discard_current": {"type": "boolean"}}, "additionalProperties": false}},
+        {"name": "save", "description": "Save the current project to `file` (or to its own file when `file` is omitted). A project file (.bimc, .bimcraft, .json) makes the session clean and sets its file; .bimt and exports (.ifc, .glb, .pdf, .png, .svg) are copies and do not. In a window the path must be absolute.",
+         "inputSchema": {"type": "object", "properties": {"file": {"type": "string"}, "path": {"type": "string", "description": "Deprecated alias of file"}, "compress": {"type": "boolean"}}, "additionalProperties": false}}
     ])
 }
 
@@ -297,7 +424,7 @@ impl Server {
                 let mut instructions = match self.backend {
                     Backend::Own(_) => INSTRUCTIONS.to_string(),
                     Backend::Window(_) => format!(
-                        "{INSTRUCTIONS} You are attached to the window the user has open: what you make is in their project, to see and to undo. new_model and open are not available; the user starts and opens projects in the window. Use desktop_context to read their current selection and active view; request it again after they select or navigate."
+                        "{INSTRUCTIONS} You are attached to the window the user has open: what you make is in their project, to see and to undo. save, new and open are available. They work on files: open and new first save the current project to its own file when it has unsaved changes; a project that has never been saved is refused unless discard_current is true. Generic execute/script cannot replace the project. Use desktop_context to read their current selection and active view; request it again after they select or navigate."
                     ),
                 };
                 if self.reads_only() {
@@ -389,11 +516,31 @@ impl Server {
             "query_elements" => b.execute("elements", &args),
             "schedule" => b.execute("schedule", &args),
             "new_model" => b.own().and_then(|s| s.execute("new", &args)),
-            "open" if args["path"].as_str().is_some_and(crate::revit::is_revit) => {
-                b.own().and_then(|s| crate::revit::open(s, args["path"].as_str().unwrap_or_default()))
+            "new" => {
+                only_keys(name, &args, &["file", "name", "overwrite", "discard_current"])?;
+                let file = file_arg(name, &args)?.ok_or((INVALID_PARAMS, "`new` needs `file`".to_string()))?;
+                absolute_in_window(name, &file, b)?;
+                let project_name = text_arg(name, &args, "name")?;
+                let overwrite = flag_arg(name, &args, "overwrite")?;
+                let discard_current = flag_arg(name, &args, "discard_current")?;
+                b.lifecycle(Lifecycle::New, Some(&file), project_name.as_deref(), overwrite, discard_current, false)
             }
-            "open" => b.own().and_then(|s| s.execute("open", &args)),
-            "save" => b.execute("save", &args),
+            "open" => {
+                only_keys(name, &args, &["file", "path", "discard_current"])?;
+                let file = file_arg(name, &args)?.ok_or((INVALID_PARAMS, "`open` needs `file`".to_string()))?;
+                absolute_in_window(name, &file, b)?;
+                let discard_current = flag_arg(name, &args, "discard_current")?;
+                b.lifecycle(Lifecycle::Open, Some(&file), None, false, discard_current, false)
+            }
+            "save" => {
+                only_keys(name, &args, &["file", "path", "compress"])?;
+                let file = file_arg(name, &args)?;
+                if let Some(file) = &file {
+                    absolute_in_window(name, file, b)?;
+                }
+                let compress = flag_arg(name, &args, "compress")?;
+                b.lifecycle(Lifecycle::Save, file.as_deref(), None, false, false, compress)
+            }
             "render" => {
                 let keys =
                     ["family", "type", "mode", "wall_thickness", "view", "ceiling", "width", "height", "azimuth", "elevation", "path"];
@@ -523,6 +670,19 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         // Deleting the script takes its button.
         tool(&mut s, "pyaddin_delete", json!({"name": "Row"}));
         assert_eq!(tool(&mut s, "pyaddin_list", json!({}))["buttons"], json!([]));
+    }
+
+    #[test]
+    fn spatial_query_is_available_over_mcp() {
+        let mut s = Server::new();
+        let list = call(&mut s, 1, "tools/list", json!({}));
+        let query = list["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "query_elements").unwrap();
+        assert_eq!(query["inputSchema"]["properties"]["bounds"]["items"]["minItems"], 3);
+        tool(&mut s, "execute", json!({"command":"wall","params":{"points":[[0,0],[3000,0]]}}));
+        let found = tool(&mut s, "query_elements", json!({"category":"wall","bounds":[[1000,-30,50],[2000,30,2000]]}));
+        assert_eq!(found["count"], 1);
+        let empty = tool(&mut s, "query_elements", json!({"category":"wall","bounds":[[0,-30,4000],[3000,30,5000]]}));
+        assert_eq!(empty["count"], 0);
     }
 
     #[test]
@@ -754,6 +914,59 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
     }
 
     #[test]
+    fn save_new_and_open_are_separate_tools_with_file_and_autosave() {
+        let dir = std::env::temp_dir().join(format!("bimcraft-mcp-lifecycle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.bimc");
+        let b = dir.join("b.bimc");
+        let mut s = Server::new();
+        let tools = call(&mut s, 1, "tools/list", json!({}));
+        let names: Vec<&str> = tools["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
+        for name in ["save", "new", "open", "new_model"] {
+            assert!(names.contains(&name), "`{name}` is a tool: {names:?}");
+        }
+        let new = tools["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "new").unwrap();
+        assert_eq!(new["inputSchema"]["required"], json!(["file"]));
+        // A project saved to its own file, then a new one on disk (saving the first), then opened back.
+        tool(&mut s, "execute", json!({"command": "wall", "params": {"points": [[0, 0], [4000, 0]]}}));
+        let reply = tool(&mut s, "save", json!({"file": a}));
+        assert_eq!((reply["path"].as_str(), reply["saved"].as_bool()), (a.to_str(), Some(true)), "{reply}");
+        assert!(!s_dirty(&mut s));
+        tool(&mut s, "execute", json!({"command": "wall", "params": {"points": [[0, 3000], [4000, 3000]]}}));
+        let reply = tool(&mut s, "new", json!({"file": b}));
+        assert_eq!((reply["path"].as_str(), reply["saved_current"].as_str()), (b.to_str(), a.to_str()), "{reply}");
+        tool(&mut s, "execute", json!({"command": "wall", "params": {"points": [[0, 6000], [4000, 6000]]}}));
+        let reply = tool(&mut s, "save", json!({"compress": true}));
+        assert_eq!((reply["path"].as_str(), reply["compressed"].as_bool()), (b.to_str(), Some(true)), "{reply}");
+        tool(&mut s, "execute", json!({"command": "wall", "params": {"points": [[0, 9000], [4000, 9000]]}}));
+        let reply = tool(&mut s, "open", json!({"path": a}));
+        assert_eq!((reply["path"].as_str(), reply["saved_current"].as_str()), (a.to_str(), b.to_str()), "{reply}");
+        // Two names for one file that differ, a missing file, a misspelled key and a bad flag are protocol errors.
+        for (i, args) in [
+            json!({"name": "open", "arguments": {"file": a, "path": b}}),
+            json!({"name": "open", "arguments": {}}),
+            json!({"name": "new", "arguments": {"file": a, "discard_currrent": true}}),
+            json!({"name": "save", "arguments": {"file": a, "compress": "yes"}}),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let r = call(&mut s, 20 + i as u64, "tools/call", args);
+            assert_eq!(r["error"]["code"], -32602, "{r}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Whether the server's own project has unsaved changes.
+    fn s_dirty(s: &mut Server) -> bool {
+        match &s.backend {
+            Backend::Own(session) => session.dirty(),
+            Backend::Window(_) => false,
+        }
+    }
+
+    #[test]
     fn a_server_attached_to_a_window_works_on_its_project_and_leaves_starting_and_opening_to_it() {
         let entry = crate::window::tests::stand_in(usize::MAX);
         let mut s = Server::attached(Window::connect_to(&entry).unwrap());
@@ -778,17 +991,22 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         assert_eq!((img["type"].as_str(), img["mimeType"].as_str()), (Some("image"), Some("image/png")));
         // list_commands is the engine's catalog, with or without a window.
         assert!(tool(&mut s, "list_commands", json!({"filter": "wall"})).as_array().is_some_and(|a| !a.is_empty()));
-        // The window's project is the user's: new_model and open are the window's to do, and the project stays.
-        for (name, args) in
-            [("new_model", json!({})), ("open", json!({"path": "/x/house.bimcraft"})), ("open", json!({"path": "/x/house.rvt"}))]
-        {
-            let r = call(&mut s, 5, "tools/call", json!({"name": name, "arguments": args}));
-            assert!(
-                r["result"]["isError"] == true && r["result"]["content"][0]["text"].as_str().unwrap().contains("the user's"),
-                "{name}: {r}"
-            );
-        }
-        assert_eq!(tool(&mut s, "inspect_model", json!({}))["counts"]["wall"], 4);
+        // `new_model` makes a project with no file, which a window has its own of: that stays the window's to do.
+        let r = call(&mut s, 5, "tools/call", json!({"name": "new_model", "arguments": {}}));
+        assert!(r["result"]["isError"] == true && r["result"]["content"][0]["text"].as_str().unwrap().contains("the user's"), "{r}");
+        // save, new and open work on files in the window too, and take absolute paths.
+        let dir = std::env::temp_dir().join(format!("bimcraft-mcp-window-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let house = dir.join("house.bimc");
+        let r = tool(&mut s, "new", json!({"file": house, "discard_current": true}));
+        assert_eq!(r["path"], json!(house), "{r}");
+        assert!(tool(&mut s, "inspect_model", json!({}))["counts"].get("wall").is_none(), "the new project is empty");
+        let r = tool(&mut s, "open", json!({"path": house}));
+        assert_eq!(r["path"], json!(house), "{r}");
+        let r = call(&mut s, 6, "tools/call", json!({"name": "open", "arguments": {"file": "relative/house.bimc"}}));
+        assert_eq!(r["error"]["code"], -32602, "a window needs an absolute path: {r}");
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(tool(&mut s, "inspect_model", json!({}))["counts"].get("wall").is_none(), "the project the window opened is the one there");
         // What the window refuses by its own rules comes back as the tool's error, as the window says it.
         let r = call(&mut s, 6, "tools/call", json!({"name": "execute", "arguments": {"command": "new"}}));
         assert!(

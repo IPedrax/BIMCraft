@@ -253,6 +253,81 @@ fn patched(before: &Arc<Model>, was: &Arc<Model>, m: &Arc<Model>) -> Option<Arc<
     Some(Arc::new(out))
 }
 
+/// A first-level link and the elements it actually contributed to a coordination run.
+pub(crate) struct Participation {
+    pub id: Id,
+    pub guid: Guid,
+    pub name: String,
+    pub path: String,
+    pub status: &'static str,
+    pub reason: Option<String>,
+    pub nested: usize,
+}
+
+pub(crate) struct Federation {
+    pub model: Arc<Model>,
+    /// Runtime id -> (index in links, GUID in the source file).
+    pub origins: BTreeMap<Id, (usize, Guid)>,
+    pub links: Vec<Participation>,
+}
+
+/// The view's placement and insertion path, recording outcomes and preserving source GUIDs even
+/// when the view had to allocate different ones. Exclusions match a link name or its stored path.
+pub(crate) fn for_coordination(m: &Arc<Model>, exclude: &[String]) -> Federation {
+    let mut out = None;
+    let mut origins = BTreeMap::new();
+    let mut links = Vec::new();
+    for (id, guid, e) in m.elements.with_guids() {
+        let Element::Link(link) = e else { continue };
+        let mut part =
+            Participation { id, guid, name: link.name.clone(), path: link.path.clone(), status: "missing", reason: None, nested: 0 };
+        if exclude.iter().any(|name| name == &link.name || name == &link.path || name == &guid.to_string()) {
+            part.status = "excluded";
+        } else if link.unloaded {
+            part.status = "unloaded";
+        } else if let Some(source) = m.loaded.get(&link.path) {
+            part.nested = source.elements.values().filter(|e| matches!(e, Element::Link(_))).count();
+            let combined = out.get_or_insert_with(|| (**m).clone());
+            match bring(combined, link, source) {
+                Ok(ids) => {
+                    part.status = "included";
+                    for (source_id, runtime_id) in ids {
+                        if let Some(guid) = source.elements.guid(source_id) {
+                            origins.insert(runtime_id, (links.len(), guid));
+                        }
+                    }
+                }
+                Err(reason) => {
+                    part.status = "failed";
+                    part.reason = Some(reason);
+                }
+            }
+        }
+        links.push(part);
+    }
+    Federation { model: out.map_or_else(|| Arc::clone(m), Arc::new), origins, links }
+}
+
+/// Resolve host or linked source identities to the IDs of the model drawn in 3D.
+pub fn coordination_elements(m: &Arc<Model>, sources: &[(Option<Guid>, Guid)]) -> Vec<Id> {
+    if sources.iter().all(|(link, _)| link.is_none()) {
+        return sources.iter().filter_map(|(_, source)| m.elements.id(*source)).collect();
+    }
+    let federation = for_coordination(m, &[]);
+    sources
+        .iter()
+        .filter_map(|&(link, source)| {
+            if let Some(link) = link {
+                federation.origins.iter().find_map(|(&id, &(idx, guid))| {
+                    (guid == source && federation.links.get(idx).is_some_and(|l| l.guid == link)).then_some(id)
+                })
+            } else {
+                m.elements.id(source)
+            }
+        })
+        .collect()
+}
+
 /// The link (this project's element) element `id` of the views' [`seen`] model comes from; none for one of the project's own.
 pub fn link_of(m: &Arc<Model>, id: Id) -> Option<Id> {
     origin_of(m, id).map(|(link, _)| link)
@@ -294,7 +369,12 @@ fn bring(to: &mut Model, l: &crate::model::Link, from: &Model) -> Result<BTreeMa
     if ask.is_empty() {
         return Ok(BTreeMap::new());
     }
-    crate::insert::insert_as(to, &other, &ask, true, &BTreeSet::new()).map(|inserted| inserted.ids)
+    // Library and parameter imports can fail after staging some entries. Keep a failed link out of
+    // both the drawn federation and the checked one, including any partially imported resources.
+    let mut staged = to.clone();
+    let inserted = crate::insert::insert_as(&mut staged, &other, &ask, true, &BTreeSet::new())?;
+    *to = staged;
+    Ok(inserted.ids)
 }
 
 /// Element `id` of the views' [`seen`] model as its link holds it: the link (this project's element) and the element's GUID
