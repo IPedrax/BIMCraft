@@ -26528,3 +26528,46 @@ msgstr "{} hasta {}"
 #: crates/ui-egui/src/properties.rs:1710
 msgid "{}, flat"
 msgstr "{}, en plano"
+
+#: crates/ui-egui/src/leveltypes.rs:39
+#: crates/ui-egui/src/leveltypes.rs:42
+msgid "Decimals"
+msgstr ""
+
+#: crates/core/src/commands.rs:1617
+msgid "Level Types"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:281
+msgid "Levels"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:183
+#: crates/ui-egui/src/leveltypes.rs:288
+msgid "Marker"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:39
+msgid "Not in {}"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:287
+msgid "Show level name"
+msgstr ""
+
+#: crates/core/src/commands.rs:1604
+msgid "Spot Elevation Types"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:172
+msgid "Spot Elevations"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:187
+#: crates/ui-egui/src/leveltypes.rs:190
+#: crates/ui-egui/src/leveltypes.rs:194
+#: crates/ui-egui/src/leveltypes.rs:292
+#: crates/ui-egui/src/leveltypes.rs:295
+#: crates/ui-egui/src/leveltypes.rs:299
+msgid "Triangle"
+msgstr ""

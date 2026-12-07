@@ -1283,10 +1283,21 @@ about `about`, and `reset`.
   view's own underlay isn't drawn in it; a change
   to another level still makes it again (a revision check on what the source shows would spare that).
 
-## Elevation labels and signs
+## Elevation labels, types and signs
 
-A spot elevation reads its height through `render::height`, and a level's label through `render::level_text`; both end in
-`dims::signed`, so the project's `Model::signs` (Settings > Units, the `units` command's `signs`) decides one sign everywhere.
-With none, a spot elevation is `+3.600` at zero `±0.000` and a level label unsigned; with one, `positive` writes `+` or nothing
-before a positive value and `zero` writes `±` or nothing at zero, rounding first. The settings are in the project because the
-printed drawing depends on them; how a label's type sets its units and precision is SPEC-039, which reads the same formatter.
+A spot elevation reads its height through `Model::elevation_text`, and a level's label through `Model::level_elevation_text`;
+both end in `dims::signed`, so the project's `Model::signs` (Manage > Project Units, the `units` command's `signs`) decides one
+sign everywhere. With none, a spot elevation is `+3.600` at zero `±0.000` and a level label unsigned; with one, `positive`
+writes `+` or nothing before a positive value and `zero` writes `±` or nothing at zero, rounding first. The settings are in the
+project because the printed drawing depends on them.
+
+A label's units and places are its type's: `SpotElevationType` and `LevelType` (`crate::elevation_types`, the
+`spot_elevation_type` and `level_type` commands). `units` is the type's own or the project's, and `decimals` is the type's own or
+the project's precision. A type may therefore read metres to three places while the plans are in millimetres, and a spot
+elevation now keeps the project's precision: with `units m, decimals 3` it prints `+3.600`, not `+3.60`. The sign stays a
+project setting; a type has no field for it.
+
+The type also draws the marker: a spot elevation's filled triangle, none or a rectangle (`symbol`, `symbol_size`), and a
+level's open triangle, circle or none, with `show_name` for its name over the line and its height below. A rectangle
+symbol puts the text itself in a rectangular frame on the shelf, as Ukrainian drawings mark a level. Edits of both are in Type
+Properties (`leveltypes.rs`), opened by Edit Type in Properties or the Project Browser.
