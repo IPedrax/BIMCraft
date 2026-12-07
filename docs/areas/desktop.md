@@ -73,9 +73,11 @@ window can be), and centred when it has taken the size.
 
 The control port (`control.rs`, issue 41) is how an agent works on the project the window has open: `bimcraft --control PORT` binds
 only 127.0.0.1, makes a token of 128 random bits and writes both to `bridge.json` beside the favorites (for the user alone; the
-window takes it away when it closes), and `bimcraft-cli mcp --connect` runs its tools on the window's session. The protocol, and
-what an agent may not do (`bridge::REFUSED`: `new`, `open`, `recover`, `highrise`, by any name, and a script is read through before it
-runs), are `bimcraft_core::bridge`. A connection thread reads a line (at most 16 MB), checks the token, and hands the request to the
+window takes it away when it closes), and `bimcraft-cli mcp --connect` runs its tools on the window's session. The protocol is
+`bimcraft_core::bridge`. Generic `execute` and `script` cannot replace the project (`bridge::REFUSED`: `new`, `open`, `recover`,
+`highrise`, by any name, and a script is read through before it runs), but the narrow `lifecycle` request behind the MCP tools
+`save`, `new` and `open` can: it works on a file, and `new` and `open` first save the current project to its own file when it has
+unsaved changes (one that has never been saved needs `discard_current: true`). A connection thread reads a line (at most 16 MB), checks the token, and hands the request to the
 window through a channel; `BimApp::answer_agents` runs it in the frame as `BimApp::run` runs a button's command (`made_in`, then
 `Session::execute`) and sends the reply back, up to sixteen a frame, and not while a file is being read or an update installed. A
 request wakes the window (`Context::request_repaint`, from the context the first frame left in a `OnceLock`). Eight connections at
@@ -102,8 +104,9 @@ both kept in `settings.json` (`agents`), so the window opens it again at its nex
 (`listen_as_kept`), with the same bridge file and the same rules. Unticked, the port is closed: a `Control` dropped stops listening
 (its accept thread is woken by a connection of its own and lets the port go) and hangs up on its agents, so it can be opened again.
 Allow agents to edit this project (on by default, kept too) is `bridge::Access`: off, `answer_agents` runs each request read-only
-(`Session::reading`), so an edit, an undo or a redo, a script holding one, or a save over the project's own file comes back as an
-error that names the box, and what reads (inspect, schedules, render, exports to new files, the sheets to PDF) still answers; the
+(`Session::reading`), so an edit, an undo or a redo, a script holding one, `new`, `open`, or a save over the project's own file
+comes back as an error that names the box, while a save to a new file and what reads (inspect, schedules, render, exports to new
+files, the sheets to PDF) still answers; the
 user's own commands are never read-only. An agent may ask to only read as well (`"read_only": true` in a request, which
 `mcp --connect --read-only` sends). The view control bar ends with the port's state, in both profiles (`agents_indicator`): Agents:
 off, Agents: port N, or Agents: N connected (a connection counts once it has said a request with the token), with read-only when edits

@@ -2,7 +2,8 @@
 
 Every file the project is written out as, other than its own `.bimcraft`, goes through one engine: `crates/core/src/export/`.
 The `export` command, `save` to an `.ifc` or a `.pdf`, and the desktop's File > Export… all call it, so a format added there
-reaches every front end.
+reaches every front end. An export, and a `.bimt` template, is a copy: it leaves the session with its own file and its unsaved
+changes (`Session::dirty`). Only saving a project file (`.bimc`, `.bimcraft`, `.json`) sets the session's file and makes it clean.
 
 ## The engine (`bimcraft-core`)
 

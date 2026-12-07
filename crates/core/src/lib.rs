@@ -192,6 +192,8 @@ pub mod insert;
 pub mod language;
 pub mod lenient;
 pub mod library;
+#[cfg(test)]
+mod lifecycle_tests;
 pub mod lines;
 pub mod link;
 #[cfg(test)]
