@@ -24483,3 +24483,51 @@ msgstr "上"
 #: crates/ui-egui/src/dock.rs:930
 #~ msgid "Plugin panel"
 #~ msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5834
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, and the Asset Manager"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:321
+msgid "Azimuth (°)"
+msgstr "方位角 (°)"
+
+#: crates/ui-egui/src/lib.rs:7232
+msgid "Click where its run ends: past its top, one run, as high as the Options Bar says; short of it, a landing. Esc cancels."
+msgstr "单击坡段的终点：越过顶端则为单跑，高度由选项栏指定；未到则为平台。按 Esc 取消。"
+
+#: crates/ui-egui/src/lib.rs:7236
+msgid "Click which way the next run goes from the landing: on, left, right, or back beside it."
+msgstr "单击平台之后下一梯段的走向：直行、左转、右转，或折返到旁边。"
+
+#: crates/ui-egui/src/templates.rs:775
+msgid "Each is a length, and Top may be left empty for the level above."
+msgstr "每项都是长度，顶部可留空，此时取上方标高。"
+
+#: crates/ui-egui/src/properties.rs:322
+msgid "Elevation (°)"
+msgstr "仰角 (°)"
+
+#: crates/ui-egui/src/properties.rs:441
+msgid "Max Slope (%)"
+msgstr "最大坡度 (%)"
+
+#: crates/ui-egui/src/templates.rs:750
+msgid "Offsets from the plan's level."
+msgstr "相对平面所在标高的偏移。"
+
+#: crates/ui-egui/src/properties.rs:207
+msgid "Pattern Angle (°)"
+msgstr "图案角度 (°)"
+
+#: crates/ui-egui/src/properties.rs:264
+msgid "Rotation (°)"
+msgstr "旋转 (°)"
+
+#: crates/ui-egui/src/canvas.rs:4114
+msgid "ramp: `{}` is not a slope"
+msgstr "坡道：`{}` 不是有效的坡度"
+
+#: crates/ui-egui/src/canvas.rs:6016
+msgid "{} up"
+msgstr "上行 {}"

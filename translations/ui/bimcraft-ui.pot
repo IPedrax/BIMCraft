@@ -24122,3 +24122,50 @@ msgctxt "side"
 msgid "Top"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:5834
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, and the Asset Manager"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:321
+msgid "Azimuth (°)"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7232
+msgid "Click where its run ends: past its top, one run, as high as the Options Bar says; short of it, a landing. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7236
+msgid "Click which way the next run goes from the landing: on, left, right, or back beside it."
+msgstr ""
+
+#: crates/ui-egui/src/templates.rs:775
+msgid "Each is a length, and Top may be left empty for the level above."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:322
+msgid "Elevation (°)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:441
+msgid "Max Slope (%)"
+msgstr ""
+
+#: crates/ui-egui/src/templates.rs:750
+msgid "Offsets from the plan's level."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:207
+msgid "Pattern Angle (°)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:264
+msgid "Rotation (°)"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4114
+msgid "ramp: `{}` is not a slope"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:6016
+msgid "{} up"
+msgstr ""

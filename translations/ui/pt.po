@@ -24483,3 +24483,51 @@ msgstr "Superior"
 #: crates/ui-egui/src/dock.rs:930
 #~ msgid "Plugin panel"
 #~ msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5834
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, and the Asset Manager"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:321
+msgid "Azimuth (°)"
+msgstr "Azimute (°)"
+
+#: crates/ui-egui/src/lib.rs:7232
+msgid "Click where its run ends: past its top, one run, as high as the Options Bar says; short of it, a landing. Esc cancels."
+msgstr "Clique onde o lance termina: além do topo, um lance, na altura que a barra de opções indica; antes dele, um patamar. Esc cancela."
+
+#: crates/ui-egui/src/lib.rs:7236
+msgid "Click which way the next run goes from the landing: on, left, right, or back beside it."
+msgstr "Clique para onde o próximo lance segue a partir do patamar: em frente, à esquerda, à direita ou de volta ao lado."
+
+#: crates/ui-egui/src/templates.rs:775
+msgid "Each is a length, and Top may be left empty for the level above."
+msgstr "Cada campo é um comprimento, e Superior pode ficar vazio para o nível acima."
+
+#: crates/ui-egui/src/properties.rs:322
+msgid "Elevation (°)"
+msgstr "Elevação (°)"
+
+#: crates/ui-egui/src/properties.rs:441
+msgid "Max Slope (%)"
+msgstr "Inclinação máxima (%)"
+
+#: crates/ui-egui/src/templates.rs:750
+msgid "Offsets from the plan's level."
+msgstr "Deslocamentos a partir do nível da planta."
+
+#: crates/ui-egui/src/properties.rs:207
+msgid "Pattern Angle (°)"
+msgstr "Ângulo do padrão (°)"
+
+#: crates/ui-egui/src/properties.rs:264
+msgid "Rotation (°)"
+msgstr "Rotação (°)"
+
+#: crates/ui-egui/src/canvas.rs:4114
+msgid "ramp: `{}` is not a slope"
+msgstr "rampa: `{}` não é uma inclinação"
+
+#: crates/ui-egui/src/canvas.rs:6016
+msgid "{} up"
+msgstr "{} de subida"

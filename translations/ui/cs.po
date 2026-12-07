@@ -24482,3 +24482,51 @@ msgstr "Horní"
 #: crates/ui-egui/src/dock.rs:930
 #~ msgid "Plugin panel"
 #~ msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5834
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, and the Asset Manager"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:321
+msgid "Azimuth (°)"
+msgstr "Azimut (°)"
+
+#: crates/ui-egui/src/lib.rs:7232
+msgid "Click where its run ends: past its top, one run, as high as the Options Bar says; short of it, a landing. Esc cancels."
+msgstr "Klikněte na místo ukončení ramene: za horní hranou vznikne jedno rameno do výšky z panelu Možnosti; před ní vznikne podesta. Klávesa Esc operaci zruší."
+
+#: crates/ui-egui/src/lib.rs:7236
+msgid "Click which way the next run goes from the landing: on, left, right, or back beside it."
+msgstr "Klikněte pro určení směru dalšího ramene z podesty: rovně, vlevo, vpravo nebo zpět vedle něj."
+
+#: crates/ui-egui/src/templates.rs:775
+msgid "Each is a length, and Top may be left empty for the level above."
+msgstr "Každá hodnota je délka a Horní lze nechat prázdné pro podlaží výše."
+
+#: crates/ui-egui/src/properties.rs:322
+msgid "Elevation (°)"
+msgstr "Výškový úhel (°)"
+
+#: crates/ui-egui/src/properties.rs:441
+msgid "Max Slope (%)"
+msgstr "Maximální sklon (%)"
+
+#: crates/ui-egui/src/templates.rs:750
+msgid "Offsets from the plan's level."
+msgstr "Odsazení od podlaží půdorysu."
+
+#: crates/ui-egui/src/properties.rs:207
+msgid "Pattern Angle (°)"
+msgstr "Úhel vzoru (°)"
+
+#: crates/ui-egui/src/properties.rs:264
+msgid "Rotation (°)"
+msgstr "Otočení (°)"
+
+#: crates/ui-egui/src/canvas.rs:4114
+msgid "ramp: `{}` is not a slope"
+msgstr "rampa: `{}` není platný sklon"
+
+#: crates/ui-egui/src/canvas.rs:6016
+msgid "{} up"
+msgstr "{} nahoru"

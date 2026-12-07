@@ -24483,3 +24483,51 @@ msgstr ""
 #: crates/ui-egui/src/dock.rs:930
 #~ msgid "Plugin panel"
 #~ msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5834
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, and the Asset Manager"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:321
+msgid "Azimuth (°)"
+msgstr "Góc phương vị (°)"
+
+#: crates/ui-egui/src/lib.rs:7232
+msgid "Click where its run ends: past its top, one run, as high as the Options Bar says; short of it, a landing. Esc cancels."
+msgstr "Nhấp chỗ vế thang kết thúc: vượt qua đỉnh là một vế, với chiều cao theo thanh tùy chọn; chưa tới là một chiếu nghỉ. Esc để hủy."
+
+#: crates/ui-egui/src/lib.rs:7236
+msgid "Click which way the next run goes from the landing: on, left, right, or back beside it."
+msgstr "Nhấp hướng của vế tiếp theo từ chiếu nghỉ: thẳng, trái, phải hoặc quay ngược bên cạnh."
+
+#: crates/ui-egui/src/templates.rs:775
+msgid "Each is a length, and Top may be left empty for the level above."
+msgstr "Mỗi giá trị là một chiều dài, và Đỉnh có thể để trống để lấy tầng phía trên."
+
+#: crates/ui-egui/src/properties.rs:322
+msgid "Elevation (°)"
+msgstr "Góc nâng (°)"
+
+#: crates/ui-egui/src/properties.rs:441
+msgid "Max Slope (%)"
+msgstr "Độ dốc tối đa (%)"
+
+#: crates/ui-egui/src/templates.rs:750
+msgid "Offsets from the plan's level."
+msgstr "Độ lệch so với tầng của mặt bằng."
+
+#: crates/ui-egui/src/properties.rs:207
+msgid "Pattern Angle (°)"
+msgstr "Góc mẫu (°)"
+
+#: crates/ui-egui/src/properties.rs:264
+msgid "Rotation (°)"
+msgstr "Góc xoay (°)"
+
+#: crates/ui-egui/src/canvas.rs:4114
+msgid "ramp: `{}` is not a slope"
+msgstr "đường dốc: `{}` không phải là độ dốc"
+
+#: crates/ui-egui/src/canvas.rs:6016
+msgid "{} up"
+msgstr "lên {}"
