@@ -25730,3 +25730,168 @@ msgstr ""
 #: crates/ui-egui/src/railingtype.rs:358
 msgid "Width (across)"
 msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2295
+msgid "Apply or cancel the pending roof pitch edits before using Undo or Redo."
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:219
+msgid "Apply pitches"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3001
+msgid "Apply slope"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2965
+msgid "Apply to all defining edges"
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:223
+msgid "Apply updates all pending edges. Cancel discards them."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2997
+msgid "Base level and offset stay unchanged. Attached walls follow the resulting roof."
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:220
+msgid "Cancel pitch edit"
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:179
+msgid "Click an eave to select its outlined plane. Ctrl/Command-click toggles edges; Shift-click removes."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2342
+msgid "Defines Slope"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2374
+msgid "Degrees from 0 to {}, or positive pitch (6:12, 6/12 or 50%). Blank inherits."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:891
+#: crates/ui-egui/src/properties.rs:2357
+#: crates/ui-egui/src/properties.rs:2889
+msgid "Degrees or pitch (6:12, 6/12 or 50%)"
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:189
+msgid "Degrees, 6:12 or 50%"
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:206
+msgid "Degrees, 6:12 or 50%. Press Enter, then Apply. Blank/0 uses the default."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2991
+msgid "Eave height is unchanged."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2993
+msgid "Eaves move down {}."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2993
+msgid "Eaves move up {}."
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:97
+msgid "Edge {}"
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:117
+msgid "Edit roof pitches"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7245
+msgid "Edit roof pitches: click an eave; Ctrl/Command-click toggles edges. Apply pitches commits; Escape cancels."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2988
+msgid "Effective pitches: {} → {}"
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:203
+msgid "Enter degrees from 0 to 75, or a positive pitch such as 6:12 or 50%."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2969
+msgid "Every slope-defining edge uses the new pitch. Upright edges keep their settings."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2964
+msgid "Keep individual edge pitches"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2963
+msgid "New pitch: {}°"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2971
+msgid "Only inherited pitches change. Individual pitches keep their angles but may move vertically."
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:211
+msgid "Pending pitch edits: edges {}"
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:162
+msgid "Pitch edits cancelled because the selection changed."
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:166
+msgid "Pitch edits cancelled. Edit roof pitches in a plan or 3D view."
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:178
+msgid "Roof edges: {} selected"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2961
+msgid "Roof slope change"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2989
+msgid "Roof {}: eave elevation {} → {}"
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:34
+msgid "Select a footprint roof."
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:188
+msgid "Selected pitch"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2955
+msgid "The project changed; enter the roof slope again to review its effect."
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:171
+msgid "The project changed; select the roof edges again before editing their pitches."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2967
+msgid "The roof becomes flat. Stored edge pitches are retained for when it is pitched again."
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:224
+msgid "The shared eave underside stays at its height; ridges and attached walls follow the edited planes."
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:51
+msgid "This roof has no slope-defining footprint edges."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2331
+#: crates/ui-egui/src/properties.rs:2885
+#: crates/ui-egui/src/properties.rs:2986
+#: crates/ui-egui/src/roof_edges.rs:185
+msgid "Varies"
+msgstr ""
+
+#: crates/ui-egui/src/roof_edges.rs:116
+msgid "Whole roof selected"
+msgstr ""
