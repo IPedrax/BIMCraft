@@ -27259,3 +27259,15 @@ msgstr ""
 #: crates/ui-egui/src/section/tools.rs:135
 msgid "Pick levels, perpendicular grids, this view's detail lines, or the faces, tops and bottoms of walls, floors, ceilings, columns, doors and windows."
 msgstr ""
+
+#: crates/ui-egui/src/paper.rs:244
+msgid "Placed {} on {}"
+msgstr ""
+
+#: crates/ui-egui/src/paper.rs:243
+msgid "Placed {} on {}: {}"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2792
+msgid "open a sheet to drop a schedule on it"
+msgstr ""

@@ -3,7 +3,7 @@
 msgid ""
 msgstr "Project-Id-Version: BIMCraft\nLanguage: es\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n"
 
-#: crates/core/src/sheet.rs:525
+#: crates/core/src/sheet.rs:573
 msgid "AS INDICATED"
 msgstr ""
 
@@ -792,11 +792,11 @@ msgstr "Número de habitación"
 msgid "Room Schedule"
 msgstr "Tabla de habitaciones"
 
-#: crates/core/src/sheet.rs:514
+#: crates/core/src/sheet.rs:562
 msgid "SCALE"
 msgstr "ESCALA"
 
-#: crates/core/src/sheet.rs:516
+#: crates/core/src/sheet.rs:564
 msgid "SCALE AS INDICATED"
 msgstr "ESCALA SEGÚN SE INDICA"
 
@@ -1006,7 +1006,7 @@ msgstr ""
 msgid "Toposolid"
 msgstr ""
 
-#: crates/core/src/sheet.rs:453
+#: crates/core/src/sheet.rs:501
 msgid "Total"
 msgstr "Total"
 
