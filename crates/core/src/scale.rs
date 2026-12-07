@@ -1,6 +1,9 @@
 //! Scale (RE): annotation, CAD drawings, images and PDFs made `k` times their size about a point that stays, as Revit's
-//! Scale makes them. What's drawn by a type or a family keeps its size: text, tags, spot dimensions, groups and every
-//! model element. The `scale_elements` command (`commands.rs`) takes what this scales and lists what it leaves out, and why.
+//! Scale makes them; and a plan's model elements laid out `k` times as far apart, so a floor plan grows or shrinks whole.
+//! What's drawn by lines or a sketch in plan (walls, grids, runs, floors, ceilings, roofs, …) is scaled in plan; what's
+//! placed by a point (families, columns, doors and windows along their walls) goes where its point goes and keeps its
+//! size; a stair or a ramp is moved whole. Heights never change. Text, tags, spot dimensions and groups keep their size.
+//! The `scale_elements` command (`commands.rs`) takes what this scales and lists what it leaves out, and why.
 
 use crate::commands::micron;
 use crate::geom::P2;
@@ -50,15 +53,59 @@ pub fn scaled(e: &Element, about: P2, k: f64) -> Result<Element, &'static str> {
         Element::Component(_) => return Err("a family keeps its size: its type says how big it is"),
         Element::Link(_) => return Err("a linked model is the size its file says"),
         Element::PointCloud(_) => return Err("a point cloud is the size it was measured"),
-        Element::Section(_) | Element::Elevation(_) | Element::Viewport(_) => {
-            return Err("a view's mark keeps its size: it's drawn as big on every sheet");
+        Element::Section(_) | Element::Elevation(_) => {
+            return Err("a section's or an elevation's mark is scaled in plan: Scale it in a plan");
         }
-        _ => return Err("a model element keeps its size: Scale takes annotation, CAD drawings, images and PDFs"),
+        Element::Viewport(_) => return Err("a viewport keeps its size: its view's scale says how big it is"),
+        Element::Level(_) => return Err("a level has no place in plan: its elevation stays"),
+        Element::Rebar(_) => return Err("rebar is laid by its host's cover: lay it again in the scaled host"),
+        _ => return Err("it has no size in plan to scale"),
     }
     Ok(e)
 }
 
-/// Whether Scale takes `e`, and so whether a selection holding it is one to scale.
+/// How Scale takes a model element in plan, about a point in plan; heights stay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Plan {
+    /// Each of its points goes `k` times as far from the point that stays: what's drawn by lines or a sketch is `k` times
+    /// as big; what's placed by a point (a family, a column, a door along its wall) goes there and keeps its size.
+    Scaled,
+    /// Moved whole, as far as its start goes: a stair or a ramp keeps its risers, its treads and its run.
+    Moved,
+}
+
+/// How Scale takes model element `e` in plan; None for annotation and for what keeps its place ([`scaled`] says).
+pub fn in_plan(e: &Element) -> Option<Plan> {
+    match e {
+        Element::Wall(_)
+        | Element::Grid(_)
+        | Element::RefPlane(_)
+        | Element::RoomSeparator(_)
+        | Element::PropertyLine(_)
+        | Element::Floor(_)
+        | Element::Ceiling(_)
+        | Element::Roof(_)
+        | Element::Shaft(_)
+        | Element::Toposolid(_)
+        | Element::Mass(_)
+        | Element::Room(_)
+        | Element::Section(_)
+        | Element::Elevation(_)
+        | Element::Railing(_)
+        | Element::Column(_)
+        | Element::StructuralColumn(_)
+        | Element::Footing(_)
+        | Element::Component(_)
+        | Element::Door(_)
+        | Element::Window(_)
+        | crate::model::run_arm!(_) => Some(Plan::Scaled),
+        Element::Stair(_) | Element::Ramp(_) => Some(Plan::Moved),
+        _ => None,
+    }
+}
+
+/// Whether Scale takes `e` in the terms it's drawn in (a plan's, a section's or a sheet's): its annotation, CAD drawings,
+/// images and PDFs. In a plan it takes [`in_plan`]'s model elements too.
 pub fn scalable(e: &Element) -> bool {
     matches!(
         e,

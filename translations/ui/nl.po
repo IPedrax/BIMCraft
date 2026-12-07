@@ -25929,3 +25929,15 @@ msgstr ""
 #: crates/ui-egui/src/rehost.rs:88
 msgid "Start Pick New Host again."
 msgstr ""
+
+#: crates/ui-egui/src/scale.rs:81
+msgid "In a section or an elevation Scale takes detail lines, filled regions, dimensions, CAD drawings, images and PDFs: model elements are scaled in plans"
+msgstr ""
+
+#: crates/ui-egui/src/scale.rs:84
+msgid "Scale takes model elements, detail lines, filled regions, dimensions, CAD drawings, images and PDFs: text, tags and groups keep their size"
+msgstr ""
+
+#: crates/ui-egui/src/scale.rs:76
+msgid "select what to scale first"
+msgstr ""

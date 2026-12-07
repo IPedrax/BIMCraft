@@ -2623,9 +2623,15 @@ pub static ALL: &[Command] = &[
          about `about`, which stays, in the terms they're drawn in (a plan's x and y; a section's or an elevation's along \
          and up). Detail lines and filled regions (their arcs' and circles' radii too), a repeating detail's path, a \
          dimension's line, a CAD import's units and an image's or a PDF's width; patterns and what a type or a family draws \
-         keep their size. Text, tags, spot dimensions, groups, families, links and model elements are left out, each with \
-         why; with nothing left to scale it is refused. `factor` is from 0.001 to 1000. Returns {scaled, left_out: \
-         [{id, why}]}",
+         keep their size. Model elements are scaled in plan, about `about` in plan, so a floor plan grows or shrinks \
+         whole; their heights and levels stay. Walls (joined ones stay joined), grids, reference planes, room \
+         separators, property lines, beams, pipes and the other runs, and floors, ceilings, roofs, shafts, toposolids and \
+         masses by their outlines and sketches, `factor` times as big; rooms where their points go. Families, columns \
+         and footings go where their points go and keep their size; doors and windows go along their walls, selected \
+         with them, as far along as the walls grow, and families on a wall's side too; stairs and ramps move whole, \
+         their railings with them; sections' and elevations' lines are scaled as grids are. Text, tags, spot \
+         dimensions, groups, levels, rebar, links and viewports are left out, each with why; with nothing left to scale it is refused. `factor` is from 0.001 to 1000. Returns {scaled, \
+         left_out: [{id, why}]}",
         scale_elements,
     ),
     edit(
@@ -24405,6 +24411,7 @@ fn mirror(s: &mut Session, p: &Value) -> R {
 }
 
 fn scale_elements(s: &mut Session, p: &Value) -> R {
+    use crate::scale::Plan;
     let c = "scale_elements";
     only(c, p, &["ids", "about", "factor"])?;
     let ids = ids_param(c, &s.model, p)?;
@@ -24414,25 +24421,86 @@ fn scale_elements(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("`factor` is from 0.001 to 1000 times the size, not {k}")));
     }
     let m = &s.model;
-    let (mut scaled, mut left_out) = (Vec::new(), Vec::new());
+    let chosen: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
+    let (mut drawn, mut plan, mut moved, mut left_out) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for &id in &ids {
         let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
-        match crate::scale::scaled(e, about, k) {
-            Ok(e) => scaled.push((id, e)),
-            Err(why) => left_out.push(json!({"id": id, "why": why})),
+        match (crate::scale::in_plan(e), e) {
+            // A door or a window goes along its wall, as far along as the wall grows.
+            (_, Element::Door(o) | Element::Window(o)) if !chosen.contains(&o.host) => {
+                left_out.push(json!({"id": id, "why": "a door or a window goes along its wall: select the wall too"}));
+            }
+            // A stair's or a ramp's railing goes with it.
+            (_, Element::Railing(Railing { host: Some(h), .. })) if chosen.contains(h) => {}
+            (_, Element::Railing(Railing { host: Some(_), .. })) => {
+                left_out.push(json!({"id": id, "why": "a stair's or a ramp's railing goes with it: select the stair or the ramp"}));
+            }
+            (Some(Plan::Scaled), _) => plan.push(id),
+            (Some(Plan::Moved), _) => moved.push(id),
+            (None, e) => match crate::scale::scaled(e, about, k) {
+                Ok(e) => drawn.push((id, e)),
+                Err(why) => left_out.push(json!({"id": id, "why": why})),
+            },
         }
     }
-    if scaled.is_empty() {
+    let taken: Vec<Id> = drawn.iter().map(|(id, _)| *id).chain(plan.iter().copied()).chain(moved.iter().copied()).collect();
+    if taken.is_empty() {
         let why = left_out.first().and_then(|l| l["why"].as_str()).unwrap_or("nothing to scale");
         return Err(bad(c, format!("nothing selected is scaled: {why}")));
     }
-    let ids: Vec<Id> = scaled.iter().map(|(id, _)| *id).collect();
-    refuse_pinned(c, m, &ids, "scale")?;
-    let m = s.model_mut();
-    for (id, e) in scaled {
-        m.elements.insert(id, e);
+    refuse_pinned(c, m, &taken, "scale")?;
+    // What a scaled move by points keeps as long as it was, as it was: sketches' circles and ellipses, a wall's profile and an
+    // extrusion roof's along its line; and the families on a scaled wall's side, as far along it.
+    let was: Vec<(Id, Element)> = plan.iter().filter_map(|id| Some((*id, m.elements.get(*id)?.clone()))).collect();
+    let (_, on_sides) = face_hosted(m, &plan);
+    let sides: Vec<(Id, f64)> = on_sides
+        .iter()
+        .filter_map(|id| match m.elements.get(*id) {
+            Some(Element::Component(Component { host: Some(h), .. })) => Some((*id, h.uv[0])),
+            _ => None,
+        })
+        .collect();
+    let mo = s.model_mut();
+    for (id, e) in drawn {
+        mo.elements.insert(id, e);
     }
-    Ok(json!({"scaled": ids, "left_out": left_out}))
+    if !plan.is_empty() {
+        let f = |q: P2| micron(about + (q - about) * k);
+        relocate(c, s, &plan, &Motion { map: &f, slide: None, mirror: false }, None)?;
+    }
+    for id in moved {
+        let start = match s.model.elements.get(id) {
+            Some(Element::Stair(st)) => st.start,
+            Some(Element::Ramp(r)) => r.start,
+            _ => continue,
+        };
+        let by = micron(about + (start - about) * k) - start;
+        relocate(c, s, &[id], &Motion { map: &|q| q + by, slide: Some(by), mirror: false }, None)?;
+    }
+    let along = |q: P2| micron(P2(q.0 * k, q.1));
+    let mo = s.model_mut();
+    for (id, mut before) in was {
+        let Some(now) = mo.elements.get_mut(id) else { continue };
+        if let (Some(old), Some(new)) = (before.sketch_mut(), now.sketch_mut()) {
+            *new = old.iter().map(|l| SketchLine { curve: l.curve.scaled(about, k).map(micron), ..l.clone() }).collect();
+        }
+        match (&before, now) {
+            (Element::Wall(old), Element::Wall(w)) => {
+                w.profile = old.profile.iter().map(|l| l.iter().map(|q| along(*q)).collect()).collect()
+            }
+            (Element::Roof(Roof { extrusion: Some(old), .. }), Element::Roof(Roof { extrusion: Some(x), .. })) => {
+                x.profile = old.profile.iter().map(|q| along(*q)).collect();
+                (x.from, x.to) = (old.from * k, old.to * k);
+            }
+            _ => {}
+        }
+    }
+    for (id, u) in sides {
+        if let Some(Element::Component(Component { host: Some(h), .. })) = mo.elements.get_mut(id) {
+            h.uv[0] = u * k;
+        }
+    }
+    Ok(json!({"scaled": taken, "left_out": left_out}))
 }
 
 fn corner(s: &mut Session, p: &Value) -> R {
