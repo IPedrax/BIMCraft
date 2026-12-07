@@ -18734,6 +18734,889 @@ msgstr ""
 msgid "{}…"
 msgstr ""
 
+#: crates/ui-egui/src/table_edit.rs:316
+msgid "0: as wide as the cells need"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:783
+msgid "A built-in standard is read-only: to change its pens, styles, sheets or annotation types, make your own copy. A standard of the project's is edited whole."
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:848
+msgid "A scan's points, which a family has none of"
+msgstr ""
+
+#: crates/ui-egui/src/dimtypes.rs:97 crates/ui-egui/src/leveltypes.rs:172
+#: crates/ui-egui/src/leveltypes.rs:318 crates/ui-egui/src/sectiontypes.rs:195
+#: crates/ui-egui/src/sectiontypes.rs:329 crates/ui-egui/src/standards.rs:910
+msgid "Adopt Dimensions & Annotations"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:864
+msgid "Adopt {}"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:131
+msgid "An annotation family is 2D: it has no sloped host to stay upright on."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:552
+msgid "An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region."
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:844
+msgid "An arc's points along its axes: east, north, west and south"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:191
+msgid "Angle From Vertical"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:739
+msgid "Annotation Families"
+msgstr ""
+
+#: crates/ui-egui/src/gridtypes.rs:80 crates/ui-egui/src/gridtypes.rs:83
+#: crates/ui-egui/src/gridtypes.rs:85 crates/ui-egui/src/gridtypes.rs:88
+#: crates/ui-egui/src/leveltypes.rs:200 crates/ui-egui/src/leveltypes.rs:206
+#: crates/ui-egui/src/leveltypes.rs:209 crates/ui-egui/src/leveltypes.rs:347
+#: crates/ui-egui/src/leveltypes.rs:353 crates/ui-egui/src/leveltypes.rs:356
+#: crates/ui-egui/src/sectiontypes.rs:145
+#: crates/ui-egui/src/sectiontypes.rs:155
+#: crates/ui-egui/src/sectiontypes.rs:166
+#: crates/ui-egui/src/sectiontypes.rs:176
+#: crates/ui-egui/src/sectiontypes.rs:217
+#: crates/ui-egui/src/sectiontypes.rs:219
+#: crates/ui-egui/src/sectiontypes.rs:223
+#: crates/ui-egui/src/sectiontypes.rs:353
+#: crates/ui-egui/src/sectiontypes.rs:355
+msgid "Annotation Family"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:198
+msgid "Annotation Pens (mm on paper)"
+msgstr ""
+
+#: crates/core/src/commands.rs:1530
+msgid "Annotation Symbol"
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:1760
+msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:58 crates/ui-egui/src/sectiontypes.rs:59
+msgid "Arabic"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:656
+msgid "Arc: click its start and its end, then a point the arc passes through"
+msgstr ""
+
+#: crates/ui-egui/src/editor/views.rs:919
+msgid "Arc: click the third point off the line through the first two"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:1093 crates/ui-egui/src/standards.rs:1100
+msgid "BIMCraft standard"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:117 crates/ui-egui/src/standards.rs:875
+msgid "Based on {}"
+msgstr ""
+
+#: crates/ui-egui/src/gridtypes.rs:79 crates/ui-egui/src/gridtypes.rs:83
+#: crates/ui-egui/src/gridtypes.rs:86
+msgid "Bubble"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:741
+msgid "Built-in heads"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:175 crates/ui-egui/src/leveltypes.rs:321
+#: crates/ui-egui/src/lineweights.rs:134 crates/ui-egui/src/notes.rs:535
+#: crates/ui-egui/src/objectstyles.rs:73 crates/ui-egui/src/sectiontypes.rs:198
+#: crates/ui-egui/src/sectiontypes.rs:332 crates/ui-egui/src/standards.rs:854
+msgid "Built-in — read-only"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:164
+#: crates/ui-egui/src/sectiontypes.rs:172
+#: crates/ui-egui/src/sectiontypes.rs:353
+msgid "Circle Flag"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7664
+msgid "Click a sheet to place a TextTable, then edit its Markdown table."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7665
+msgid "Click a sheet to place a legend of a category's types."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7666
+msgid "Click a sheet to place a numbered note block."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7598
+msgid "Click where the annotation symbol goes."
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:350
+msgid "Column headings, separated by |:"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:285
+#: crates/ui-egui/src/project_units.rs:286
+msgid "Common"
+msgstr ""
+
+#: crates/core/src/units.rs:421
+msgid "Cubic centimetres"
+msgstr ""
+
+#: crates/core/src/units.rs:424
+msgid "Cubic feet"
+msgstr ""
+
+#: crates/core/src/units.rs:423
+msgid "Cubic inches"
+msgstr ""
+
+#: crates/core/src/units.rs:422
+msgid "Cubic metres"
+msgstr ""
+
+#: crates/core/src/units.rs:420
+msgid "Cubic millimetres"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3625
+msgid "Custom ({} × {} mm)"
+msgstr ""
+
+#: crates/core/src/commands.rs:3310
+msgid "Custom Technical Standard"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3621
+msgid "Custom…"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:58 crates/ui-egui/src/sectiontypes.rs:59
+#: crates/ui-egui/src/sectiontypes.rs:60
+msgid "Cyrillic Upper"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:303
+msgid "Decimal symbol/digit grouping:"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:39 crates/ui-egui/src/leveltypes.rs:42
+msgid "Decimals"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:125
+msgid "Default Units"
+msgstr ""
+
+#: crates/core/src/units.rs:487
+msgid "Degrees"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:284
+msgid "Discipline"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:668
+msgid "Dot: click where a filled circle goes"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:238 crates/ui-egui/src/leveltypes.rs:385
+#: crates/ui-egui/src/notes.rs:594 crates/ui-egui/src/sectiontypes.rs:262
+#: crates/ui-egui/src/sectiontypes.rs:382
+msgid "Duplicate Standard…"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:870
+msgid "Duplicate standard"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:211
+msgid "Each paper size's filing margin, borders and title block, mm. A standard defines A0 to A4; a copy may add sizes."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:704
+msgid "Elevation Head"
+msgstr ""
+
+#: crates/core/src/commands.rs:1756
+msgid "Elevation Types"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:708
+msgid "Elevation type name"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:222
+msgid "End Marker"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:71
+msgid "Exclude Letters"
+msgstr ""
+
+#: crates/core/src/commands.rs:3332
+msgid "Export Standard"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:1174
+msgid "Exported standard to {}."
+msgstr ""
+
+#: crates/ui-egui/src/headingui.rs:113
+msgid "Family Offset X"
+msgstr ""
+
+#: crates/ui-egui/src/headingui.rs:114
+msgid "Family Offset Y"
+msgstr ""
+
+#: crates/core/src/units.rs:613
+msgid "Feet per second"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1365
+msgid "Fill Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1363
+msgid "Filled Region Rings"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:677
+msgid "Filled Region: click its ring's corners, then its first corner again or Enter"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:143
+#: crates/ui-egui/src/sectiontypes.rs:151
+#: crates/ui-egui/src/sectiontypes.rs:217
+msgid "Flag"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:106
+msgid "Follow Family"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:1054 crates/ui-egui/src/editor/document.rs:459
+#: crates/ui-egui/src/editor/document.rs:1323
+#: crates/ui-egui/src/editor/tabs.rs:339 crates/ui-egui/src/editor.rs:1236
+msgid "Generic Annotation"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:911
+msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:322
+msgid "Header:"
+msgstr ""
+
+#: crates/ui-egui/src/gridtypes.rs:96 crates/ui-egui/src/headingui.rs:85
+#: crates/ui-egui/src/headingui.rs:159
+msgid "Heading Family"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:237
+msgid "Heading Family (End Marker)"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:228
+msgid "Heading Family (Start Marker)"
+msgstr ""
+
+#: crates/core/src/units.rs:568
+msgid "Hours"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:833
+msgid "How far apart the coordinate grid's points are, in the family's millimetres (1 mm by default)"
+msgstr ""
+
+#: crates/core/src/commands.rs:3340
+msgid "Import Standard"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:1159
+msgid "Imported standard {}."
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:336
+msgid "Items, one in a line:"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:251
+msgid "Joist Direction"
+msgstr ""
+
+#: crates/core/src/units.rs:526
+msgid "Kilograms per cubic metre"
+msgstr ""
+
+#: crates/core/src/units.rs:612
+msgid "Kilometres per hour"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:664
+msgid "Label: click where a label reading a parameter goes"
+msgstr ""
+
+#: crates/core/src/commands.rs:1556 crates/ui-egui/src/browser.rs:722
+#: crates/ui-egui/src/table_edit.rs:303
+msgid "Legend"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5851
+msgid "Legend: click a sheet to list a category's types with a sample beside each"
+msgstr ""
+
+#: crates/core/src/commands.rs:1726
+msgid "Level Types"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:601
+msgid "Level head type name"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:596
+msgid "Level heads owned by this standard"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:327
+msgid "Levels"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:652
+msgid "Line: click its points in the plan; Enter or a double-click closes it"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:340
+msgid "Markdown table: the first line is each column's width in mm (0: auto), then the headings, then a line for each row."
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:194 crates/ui-egui/src/leveltypes.rs:341
+#: crates/ui-egui/src/sectiontypes.rs:351
+msgid "Marker"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:686
+msgid "Masking Region: a filled region that hides the model under it"
+msgstr ""
+
+#: crates/core/src/units.rs:611
+msgid "Metres per second"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1458
+msgid "Middle"
+msgstr ""
+
+#: crates/core/src/units.rs:614
+msgid "Miles per hour"
+msgstr ""
+
+#: crates/core/src/units.rs:567
+msgid "Minutes"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:528
+msgid "Near Clip Offset"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:62
+msgid "Next Number"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1434
+msgid "No parameter `{}`. Create it in Family Types, or use one of: {}"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:39 crates/ui-egui/src/standards.rs:272
+msgid "Not in {}"
+msgstr ""
+
+#: crates/core/src/commands.rs:1565 crates/ui-egui/src/browser.rs:723
+#: crates/ui-egui/src/table_edit.rs:304
+msgid "Note Block"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5852
+msgid "Note Block: click a sheet to write a numbered list of notes"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:701 crates/ui-egui/src/standards.rs:728
+msgid "Numbering"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:817
+msgid "Off: a point with nothing to snap to follows the cursor exactly. On: it rounds to the step below."
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:102
+msgid "On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:625
+msgid "Other level types stay with the project and are not edited here."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:662
+msgid "Other spot elevation types stay with the project and are not edited here."
+msgstr ""
+
+#: crates/ui-egui/src/gridtypes.rs:97 crates/ui-egui/src/headingui.rs:159
+msgid "Parameter Links"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:238
+msgid "Parameter Links (End Marker)"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:229
+msgid "Parameter Links (Start Marker)"
+msgstr ""
+
+#: crates/core/src/units.rs:488
+msgid "Percent"
+msgstr ""
+
+#: crates/ui-egui/src/section/tools.rs:137
+msgid "Pick levels, perpendicular grids, this view's detail lines, or the faces, tops and bottoms of walls, floors, ceilings, columns, doors and windows."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2521
+msgid "Place Legend"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2522
+msgid "Place Note Block"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2520
+msgid "Place TextTable"
+msgstr ""
+
+#: crates/ui-egui/src/paper.rs:294
+msgid "Placed {} on {}"
+msgstr ""
+
+#: crates/ui-egui/src/paper.rs:293
+msgid "Placed {} on {}: {}"
+msgstr ""
+
+#: crates/core/src/units.rs:527
+msgid "Pounds per cubic foot"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:632
+msgid "Preview: levels {}"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:669
+msgid "Preview: spot elevations {}"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:575
+msgid "Preview: {}"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6325
+msgid "Project Units (UN): the units, rounding and places each kind of value is shown in: lengths, areas, volumes, angles, slopes, mass density, time and speed"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:759
+msgid "Project Units: the units, rounding and places each kind of value is shown in, the project's"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:142
+msgid "Projection Method"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:165
+msgid "References"
+msgstr ""
+
+#: crates/core/src/commands.rs:1573
+msgid "Refresh Table"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1361
+msgid "Rings (JSON)"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:105
+msgid "Rotate with Family"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:214
+#: crates/ui-egui/src/project_units.rs:373
+msgid "Rounding"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:319
+msgid "Row heights (0: automatic):"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:324
+msgid "Rows:"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:863
+msgid "Save as my standard"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:16
+msgid "Scale with View"
+msgstr ""
+
+#: crates/core/src/units.rs:566
+msgid "Seconds"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:677
+msgid "Section Head"
+msgstr ""
+
+#: crates/core/src/commands.rs:1740
+msgid "Section Types"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:681
+msgid "Section type name"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:427
+msgid "Show + for positive values"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:340
+msgid "Show level name"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:423
+msgid "Show units in values"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:431
+msgid "Show ± for zero"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:434
+msgid "Sign after the number"
+msgstr "Vorzeichen nach der Zahl"
+
+#: crates/ui-egui/src/properties.rs:3647 crates/ui-egui/src/properties.rs:3664
+msgid "Size is {} to {} mm"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:816
+msgid "Snap to coordinates"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:763
+msgid "Snaps: what this family's plans stick to while its symbols are drawn"
+msgstr ""
+
+#: crates/core/src/commands.rs:1710
+msgid "Spot Elevation Types"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:181
+msgid "Spot Elevations"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:638
+msgid "Spot elevation type name"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:634
+msgid "Spot elevations owned by this standard"
+msgstr ""
+
+#: crates/core/src/units.rs:334
+msgid "Square centimetres"
+msgstr ""
+
+#: crates/core/src/units.rs:337
+msgid "Square feet"
+msgstr ""
+
+#: crates/core/src/units.rs:336
+msgid "Square inches"
+msgstr ""
+
+#: crates/core/src/units.rs:335
+msgid "Square metres"
+msgstr ""
+
+#: crates/core/src/units.rs:333
+msgid "Square millimetres"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:872 crates/ui-egui/src/standards.rs:915
+msgid "Standard name"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:218
+msgid "Start Marker"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:876
+msgid "Start from the project's current settings"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:821
+msgid "Step"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:444
+msgid "Suppress 0 feet"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:446
+msgid "Suppress spaces"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:443
+msgid "Suppress trailing 0's"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1366
+msgid "Symbol Fill Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1376 crates/ui-egui/src/editor.rs:1382
+msgid "Symbol Line Style"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1452
+msgid "Symbol Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1466
+msgid "Symbol Wrap Width"
+msgstr ""
+
+#: crates/ui-egui/src/headingui.rs:143
+msgid "Text Offset X"
+msgstr ""
+
+#: crates/ui-egui/src/headingui.rs:144
+msgid "Text Offset Y"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:103
+msgid "Text Rotation"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1451
+msgid "Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:436
+msgid "Text by the sign"
+msgstr "Text am Vorzeichen"
+
+#: crates/ui-egui/src/editor/document.rs:660
+msgid "Text: click where plain text goes, then type it in Properties"
+msgstr ""
+
+#: crates/core/src/commands.rs:1545 crates/ui-egui/src/browser.rs:721
+#: crates/ui-egui/src/table_edit.rs:302
+msgid "TextTable"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5850
+msgid "TextTable: click a sheet, then edit its Markdown table"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:176 crates/ui-egui/src/leveltypes.rs:322
+#: crates/ui-egui/src/notes.rs:536 crates/ui-egui/src/sectiontypes.rs:199
+#: crates/ui-egui/src/sectiontypes.rs:333
+msgid "The built-in standard owns this type: make your own copy of the standard to change it."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:674
+msgid "The built-in title box"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:842
+msgid "The centre of an arc or a dot"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:579
+msgid "The dimension type this standard owns: every setting a project dimension type has."
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:839
+msgid "The ends of symbols and reference lines, and the points picked so far"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:843
+msgid "The foot of the perpendicular from the last point"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:840
+msgid "The middle of a symbolic line"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:846
+msgid "The nearest point of a symbolic line"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:232
+msgid "The pen each category draws its lines in, seen and cut. Categories a standard doesn't name stay the project's."
+msgstr ""
+
+#: crates/ui-egui/src/dimtypes.rs:98
+msgid "The project adopts its technical standard's dimension type: change the standard or turn Adopt Dimensions & Annotations off in Manage > Technical Standards."
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:173 crates/ui-egui/src/leveltypes.rs:319
+#: crates/ui-egui/src/sectiontypes.rs:196
+#: crates/ui-egui/src/sectiontypes.rs:330
+msgid "The project adopts its technical standard's type: change the standard or turn Adopt Dimensions & Annotations off in Manage > Technical Standards."
+msgstr ""
+
+#: crates/ui-egui/src/lineweights.rs:135
+msgid "The project follows a built-in standard: make your own copy to change its line weights."
+msgstr ""
+
+#: crates/ui-egui/src/objectstyles.rs:74
+msgid "The project follows a built-in standard: make your own copy to change its object styles."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:597
+msgid "Their units, precision, marker and lettering are edited here; Save writes them into the standard and the project."
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:815
+msgid "These apply to the lines, arcs, labels and regions drawn in this family's plan."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:862
+msgid "This project differs from {}"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:144
+#: crates/ui-egui/src/sectiontypes.rs:153
+#: crates/ui-egui/src/sectiontypes.rs:217
+msgid "Tick"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:310 crates/ui-egui/src/table_edit.rs:320
+msgid "Title:"
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:198 crates/ui-egui/src/leveltypes.rs:204
+#: crates/ui-egui/src/leveltypes.rs:212 crates/ui-egui/src/leveltypes.rs:345
+#: crates/ui-egui/src/leveltypes.rs:351 crates/ui-egui/src/leveltypes.rs:359
+msgid "Triangle"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:1024
+msgid "Type a new name next to Rename first."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:917
+msgid "Type a new name, then Rename: everything that names the standard follows."
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:583
+msgid "Type name"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:331
+msgid "Types, separated by commas (blank: all):"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:448
+msgid "Unit symbol"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:104
+msgid "Upright"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:445
+msgid "Use digit grouping"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1454
+msgid "Vertical Align"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:174
+msgid "What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:847
+msgid "Where a label is placed"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:845
+msgid "Where a line from the last point touches an arc"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:841
+msgid "Where two symbolic lines cross"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1465
+msgid "Wrap Width"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1069
+msgid "`{}` is not a slope"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:949 crates/ui-egui/src/properties.rs:954
+#: crates/ui-egui/src/properties.rs:1021
+msgid "`{}` is not a volume"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:929 crates/ui-egui/src/properties.rs:934
+#: crates/ui-egui/src/properties.rs:1020
+msgid "`{}` is not an area"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:622 crates/ui-egui/src/standards.rs:659
+msgid "adopted"
+msgstr ""
+
+#: crates/ui-egui/src/editor/views.rs:775
+msgid "annotation symbols are drawn in the plan"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2934
+msgid "open a sheet to drop a schedule on it"
+msgstr ""
+
+#: crates/ui-egui/src/headingui.rs:153
+msgid "{number} is the view's Number in Properties, or Numbering: Automatic."
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:317
+msgctxt "category"
+msgid "TextTable"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:317
+msgctxt "category-plural"
+msgid "TextTables"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
 #~ msgid "Add Shortcut"
 #~ msgstr "Tastenkürzel hinzufügen"

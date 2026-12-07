@@ -221,3 +221,11 @@ ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.i
 - DWG and DXF export setups as Revit's: layers, colours, linetypes, lineweights, real hatch patterns rather than exploded
   lines and solid fills, text, coordinates, paper space (the ROADMAP's row).
 - Project-information tokens in file names, from the project parameters.
+
+## Tables and legends on printed sheets
+
+A sheet's PDF and SVG include its tables, legends and note blocks as the sheet
+drawing does: their rules, lettering, merged cells and a legend's samples. They
+are annotation of the sheet, so they take the same line weights and print at
+paper size; a table drawn in a plan scales with that view's annotation. A table
+is one element in the export, so its lines can be put on its own layer.

@@ -19,6 +19,14 @@ description of code that exists. Where each topic lives now:
 
 The Project Browser (`browser.rs`) builds its tree as `Node`s and draws it through its tab (`browser::Tab`) and its search
 (`browser::spans`, wildcards and all, a pure function with its tests): a new kind of entry is a `Node` in `browser_tree`.
+A model schedule is also a drag source (`browser::DragSchedule`): dragged from Schedules/Quantities onto the open sheet it is
+dropped at the pointer (`paper.rs`, `BimApp::drop_schedule`), which previews its own table's frame and runs `place` there, so the
+built-in schedule becomes the project's, a project schedule is placed as it is, the new viewport is selected and one undo step
+undoes it. While it moves over the paper its corners snap, within `SNAP` screen pixels, to the sheet border's, the title
+block's and the schedules already on the sheet's corners (`sheet::border_frame`, `sheet::title_frame`,
+`paper::schedule_target`, `paper::placed_schedule_frames`), and the frame is previewed and placed at the snapped middle; a
+small square marks the corner it took. A release off the paper changes nothing; with no sheet open the status says to open
+one. Panel schedules and reinforcement details are not drag sources.
 Palettes dock and float (`dock.rs`): `Docking` is where they are (stacks of tabs down the left or right side or along the
 bottom, or floating windows), apart from its drawing, so tests and the settings file read it; a new palette is a row of
 `Palette` and its body in `palette_body`. A view's tab floats it in a window (`BimApp::floating`; `views` are the tabs and
@@ -303,6 +311,12 @@ button turn the view, one key, for the same reason a trackpad can't make the mid
 selection box, as in a plan, adding to the selection with Shift held (the family editor's views have no box, so there it still orbits, `Orbit::hand_orbits`); it takes levels by what of
 them is drawn, the far edges of each plane and its head (`Orbit::select`, drawn by `canvas::box_shapes`), which picks what `Scene::in_box` finds: from the left what lies wholly
 inside, from the right what it touches, by where the model is rather than what's in front, so what's behind is boxed too.
+
+On a sheet, Rotate (RO) turns the selected viewports and sheet notes about the middle of the selection (a viewport's
+`at`): the Options Bar's Angle and Enter, or two clicks, give the angle; Place Centre moves the centre; Space and
+Shift+Space turn ±90° and keep the tool. Properties shows a viewport's Rotation as a number and as 0°, 90°, 180° and
+270°.
+
 In Modify the arrow keys nudge the selection, as Revit's do (`BimApp::nudge_keys`, issue 529): right, left, up or down on screen in a
 plan or a ceiling plan however it is turned, along its line or up in a section or an elevation (`move` with its `view`). A step is
 `NUDGE_PX` pixels at the view's zoom rounded down to 1, 2 or 5 times a power of ten, at least a millimetre (`nudge_step`); Shift
@@ -545,6 +559,11 @@ Properties' filter. With a selection of several categories, the line under the T
 and edits, the selection staying as it is: `BimApp::palette_ids` is the selection narrowed to it, and the palette's subject, the Type
 Selector, Edit Type (from the palette, the ribbon or the right-click menu) and every edit the palette sends read it, never the selection.
 `palette_filter` keeps the selection it was picked for, so a new selection starts it over.
+A sheet's **Size** and **Orientation** are drop-downs in Properties, not typed strings: every named paper and `Custom…`; and
+`Landscape` or `Portrait`, with the paper it gives shown beneath (`297 × 210 mm`). `Custom…` shows Width and Height, numbers in mm
+from 100 to 1219.2, and writes a `width x height` size when one is typed; `BimApp::sheet_custom` keeps the chosen sheet custom while
+its size is still a named one. Landscape is the default and is left out of the file; Portrait swaps the paper's sides and leaves the
+views at their paper coordinates. Each change is one `modify`, so one Undo.
 What the palette reads of its elements, `element_json`, it reads several times a frame (the Type Selector, the rows, a family's
 parameters), and a component's says the room it stands in, which costs its level's room boundaries: `BimApp::elements_json` keeps
 each element's for the model it was found in (`palette_json`, by a `Weak<Model>` as the canvas keeps room outlines) and finds what it
@@ -815,6 +834,30 @@ fill pattern's families are open they share the room with the list, half each. L
 note at the least window and asks that every button lie inside it. The room is worked out from the heights of the rows, not measured after layout, so a label that wraps
 in a language with long words can take a row or two more than it reserved: the dialog then scrolls a little instead of fitting exactly.
 
+Manage > Technical Standards (`standards.rs`) shows a built-in standard (NBR, ISO, ANSI, EU, JIS, UA — DSTU B A.2.4-4:2009) as a preset that is read-only: its
+tabs say what it sets, the badge says `Built-in — read-only`, and Duplicate… makes a copy of the project's, either from the preset or
+from what the project draws now (Start from the project's current settings), and switches to it. A standard of the project's is
+edited in the same tabs: Overview (region, governing body, references, description, projection, default units), Line Weights, Sheets &
+Margins, Object Styles, and Dimensions & Annotations, with Save, Rename and Delete. The Ukrainian preset's Dimensions &
+Annotations tab shows its dimension type, `UA – Level Head` (`±0.000`), `UA – Spot Elevation` (`+3.600` in a frame),
+`UA – Section` (`1—1`), `UA – Elevation` (`А—А`), its `UA – 2.5` to `UA – 10.0` text types, its four annotation families and
+`UA – Title Block` (ДСТУ form 3, 185 × 55 mm); the same tab edits the adopted type names and the title block in a copy. A banner says when the project's values differ from
+the standard and offers Save as my standard (a copy of the drawing) or Adopt the standard. Line Weights, Object Styles, and the Spot
+Elevation and Level Type Properties dialogs follow the same rule: under a built-in standard their fields are read-only and a
+Duplicate Standard… button makes the copy; under one of the project's they edit it. Project units are never locked. The dialog applies a
+standard with Adapt Line Weights, Adapt Object Styles and Adapt Project Units (on by default), as one
+undo step; changing the standard's fields saves into the project too. Adopt Dimensions & Annotations is kept with the project: on, the
+standard's dimension type is written into the project, every dimension already drawn takes it, a new one takes it by default, its
+adopted level head and spot elevation come in and every level and spot elevation takes them, and Properties refuses another
+dimension, level or spot type with a message saying to change the standard or turn it off; off, they are the project's again.
+The Dimensions & Annotations tab edits the standard's dimension type with every setting a project dimension type has (and its
+name), its adopted level head and spot elevation (and their names), each in a collapsible list, with a preview of the numbers each
+draws. A standard owns one level head and one spot elevation: only that type is shown and edited here; other types of the project
+stay the project's. The previews show a negative, a zero and a positive value. With the preset selector focused, Up and Down walk the presets
+without changing the open tab; Escape closes the dialog and drops its unsaved edits, as Cancel does. Delete on the active standard
+first switches to the one it is based on, then deletes it; a standard another is based on is still refused. Import… reads a
+`.bimstd` file into the project as a standard of the project's and makes it active; Export… writes the selected one out.
+
 The window is on one project, the `uid` of the model it was built on (`BimApp::project`): a model of another `uid` in the session's place (a script's or an embedder's
 New or Open; the control port turns an agent's away, `bridge::REFUSED`) starts the window over (`reopened`), so a sketch or a dialog's draft of the old project cannot be
 finished into the new one, and gives the new project a recovery copy of its own (`autosave_document`). The replaced project's own recovery copy is not asked about: it stays until the new project's first snapshot is written and is deleted then (`select_destination` retires it, `cleanup_retired_autosaves` removes it), where the old code wrote the new project over it; File > New asks about unsaved changes first and then retires the copy at once, and a copy found on disk and not yet answered (a candidate in the Recover dialog) is never deleted this way. Hover and selection are drawn in the canvas's palette, not the interface's (`canvas_pal`): on a light canvas inside a dark interface the dark palette's
@@ -903,6 +946,27 @@ They show full-precision degree text, preserving an unchanged angle through a fo
 sloped surface; Plan Area is its net projection, and Openings Area is measured on the surface, as in `quantities.md`.
 Tests and capture switches: `tests/sketch.rs`, `BIMCRAFT_ROOF_MULTI_DUMP` and `BIMCRAFT_ROOF_CHOICE_DUMP`.
 
+A spot elevation and a level draw their label in a type, chosen in the Type Selector: Edit Type in Properties (or the Project
+Browser) opens Spot Elevation Type Properties or Level Type Properties (`leveltypes.rs`). The dialogs set the label's units
+and places, its marker (`symbol`, `symbol_size`, a triangle, none, a rectangle or an annotation family) and its lettering, and
+a level's `show_name`; a preview under them reads zero,
+`+3.6` and `-0.45` as the type will, with the project's signs. The signs themselves stay in Manage > Project Units.
+
+A section and an elevation draw their head in a type too, chosen in the Type Selector: Edit Type in Properties (or the
+Project Browser) opens Section Type Properties or Elevation Type Properties (`sectiontypes.rs`). The dialogs set the marks at
+a section's ends (`flag`, `tick`, `annotation_family`, `none`) or an elevation's mark (`circle_flag`, `arrow`,
+`annotation_family`, `none`), the heading's label and text offset, its numbering (`manual`/`auto`, Arabic or Cyrillic upper,
+prefix, suffix, separator and skipped letters) and its lettering; a preview shows the head. **Start Marker** and **End Marker**
+each open **Heading Family (Start Marker)** and **Parameter Links (Start Marker)**, or the **End Marker** pair, when
+`Annotation Family` is picked; otherwise those groups stay visible, greyed and untouchable. Elevation's **Marker** does the same
+for its one **Heading Family**. Every dialog puts **Heading Family** right after **Marker**, then **Parameter Links**; **Family
+Type** and **Family Offset** appear only once a family is chosen. A family puts an annotation in the head: each instance text
+parameter is given an owner value (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`). Whether that family's text stays
+horizontal when the mark turns is its own **Text Rotation** list in Family Category and Parameters: **Upright**, **Rotate with
+Family** (flips a half-turn back) or **Follow Family**. `{number}` is the view's **Number** in Properties, or the next free one
+when the type's numbering is Automatic. `section` and `elevation` take the type and number, and `elements`/`modify` give and take both with the
+finished `heading_text`.
+
 ## Background grids
 
 Each plan, section and elevation keeps its canvas grid in its `Graphics::background_grid`, saved with the project, copied
@@ -964,10 +1028,20 @@ not offered it.
 
 ## Drawing tools in sections and elevations
 
-Aligned/Linear Dimension picks levels, grids perpendicular to the view line, and that view's detail-line references or endpoints. Pick references, then click away to place; Space cycles placement modes. Dimension types and instance text use the existing Properties controls. These dimensions follow their references but do not drive geometry, lock it or impose equality yet. Wall/mesh silhouettes, oblique grids and datum display endpoints are not dimension references in this first slice.
+Aligned/Linear Dimension picks levels, grids perpendicular to the view line, that view's detail-line references or endpoints, and the lines of the wall, floor, ceiling, column, door or window under the cursor that the view sees edge on: their tops and bottoms (a sill, a head, a slab's faces), and their faces, ends and jambs standing square to the view line (`drawing_plane::references`; issue 682). Pick references, then click away to place; Space cycles placement modes. Dimension types and instance text use the existing Properties controls. These dimensions follow their references but do not drive geometry, lock it or impose equality yet. Mesh silhouettes, oblique grids and datum display endpoints are not dimension references.
 
-Detail Line draws in along/up coordinates with the existing Draw shapes (Pick Lines and Fillet are not yet available). Move uses a base and destination, Shift/Constrain and typed lengths. It moves annotations only within their owning view, straight-wall openings along the host and in height, and unhosted non-adaptive components in world coordinates. Unsupported categories or motion off an opening's host refuse the whole command. Trim/Extend Corner and Single/Multiple work on the view's detail lines through the same core operations as plan tools. Failed Trim retains its first pick. Escape and view switching cancel partial input. A point snaps to a reference near the cursor, else to the background grid when
-grid snapping is on, else to the nearest 10 mm, grid snapping off or not.
+Detail Line draws in along/up coordinates with the existing Draw shapes (Pick Lines and Fillet are not yet available). Move uses a base and destination, Shift/Constrain and typed lengths. It moves annotations only within their owning view, straight-wall openings along the host and in height, and unhosted non-adaptive components in world coordinates. Unsupported categories or motion off an opening's host refuse the whole command. Trim/Extend Corner and Single/Multiple work on the view's detail lines through the same core operations as plan tools. Failed Trim retains its first pick. Escape and view switching cancel partial input. Every tool there (Detail Line, Dimension, Move, Scale, Text, Spot Elevation and a
+Filled Region's sketch) places its points through one snap, `BimApp::section_snap` over `drawing_plane::snap`: the view's own
+detail lines, regions, notes, spots and dimensions, the levels and grids across it and the lines of the element under the cursor,
+their ends, middles and crossings (a floor's top on a wall's face) and the nearest point on them, as Manage > Snaps says; else the
+background grid when grid snapping is on; else the nearest 10 mm.
+
+Filled Region and Masking Region (FR) sketch in a section or an elevation too: the sketch lies on the view's drawing plane
+(`sketch3d::Surface::of_view`), as Edit Profile's lies on a wall's face, and Finish makes the region in the view.
+
+Each annotation tool makes what it makes in the view it is used in: a plan view's own (not its level's plan), a ceiling plan's own
+(`ceiling`), a callout's own, a section's or an elevation's. `tests/annotation_views.rs` uses every tool in each kind of view and
+checks where it landed.
 
 Commands: `dimension {view, refs, at:[along,height], ...}` and `move {view, ids, by:[along,up]}`; all other mutations retain existing commands. A vertical dimension's `level` anchor is its view GUID, also stored in `view`. Format 21 prevents older readers from resolving it as a plan dimension or dropping it. Format 20 needs no data conversion.
 
@@ -989,8 +1063,11 @@ of a foot by design, so `field` is `length` there. The Properties palette commit
 lengths with `with_unit`; angles show a degree sign and accept input with or without it.
 
 A project also keeps how many places lengths show (`Model::decimals`, the `units` command's `decimals`; Manage > Project Units
-lists them under the units): metres and feet 2 to 5, centimetres 1 to 4, millimetres 0 to 3, none for inches and feet-inches,
-which show sixteenths. None, and the fewest, are what drawings always showed. A change of units starts again at the fewest.
+lists them under the units): metres and feet 0 to 5, centimetres 0 to 4, millimetres 0 to 3; inches and feet-inches take 0 to 4 as fractions of an inch, from whole inches to sixteenths. None, and the fewest, are what drawings always showed. A change of units starts again at the fewest.
+Rounding (`Model::rounding`, the `units` command's `rounding`) comes first: 1 rounds to the nearest 10, 2 to 100, 3 to 1000 in the
+project's units. The Units page lists both as one choice: `10`, `100`, `1000` before the point, `1` whole, and `0.0`, `0.00`, …
+after it; the unit is left out of those labels when Show units in values is off. A field whose value the rounding would change
+says the value itself in mm, so a dialog that reads every field back keeps it.
 Code that has a `Model` shows a length with `Model::length`, `Model::with_unit` and `Model::field`, which pass the places on;
 `Units::length` is for code that has only the units (so it shows the fewest places), and dimension types and schedules take
 the places as `DimensionType::length` and `schedule::shown_to` do. Typed lengths are read exactly whatever places are shown.
@@ -1002,6 +1079,35 @@ parser, including deliberately retyping the same rounded text. The snapshot trav
 An unchanged Apply/OK skips the type command, so one Undo reaches the real edit. Validation and history still belong to the
 existing `type`, `family` and `type_parameter` commands. Instance/project-parameter change-only controls retain their existing
 paths. Family Editor, the separate stair-rule table and other dialogs are outside this bounded staging repair.
+
+## Units in values and signs
+
+**Manage > Project Units** (UN) opens Revit's dialog: a discipline (Common), a table of the kinds of value a project shows —
+Length, Area, Volume, Angle, Slope, Mass Density, Time, Speed and Currency — each with the format it is shown in, and a format
+dialog of its own for the row picked. Length takes its units, rounding and places; Area and Volume take their own square and
+cubic units; Slope degrees or percent; Mass Density kg/m³ or lb/ft³; Time s, min or h; Speed m/s, km/h, ft/s or mph; Currency
+its symbol. Every change is the `units` command's (`area`, `volume`, `slope`, `mass_density`, `time`, `speed`, `currency`), kept
+with the project, and undone as one step. The dialog also holds the user's **Show units in values** (on by default); Settings
+has no Units page. Signs are the project's, set in each Format dialog: **Show + for positive values**, **Show ± for zero**,
+**Sign after the number** and **Text by the sign**. A dimensional value in Properties, in a component's parameters and in Family Types then reads the number and its unit
+(`12.34 m²`, `3000 mm`, `30°`), and the field's name never carries the unit. A field still takes a value with or without it
+(`3000`, `3000 mm`, `3.00 m`, `12.5 m²`). `Show units` is the user's and lives in `settings.json` (`show_units`), never in the
+project, so saving and opening a project does not depend on it; signs are the project's. Each row's Format dialog has the
+format's own options (`Show units in values`, `Show + for positive values`, `Show ± for zero`, `Sign after the number`,
+`Text by the sign`, `Suppress trailing 0's`, `Suppress 0 feet`, `Use digit grouping`, `Suppress spaces`, `Unit symbol`), kept
+with the project; every quantity's format has its own
+`Rounding` (`10`, `100`, `1000`, `1`, `0.0`, `0.00`, …) and places after the point. The table's
+`Decimal symbol/digit grouping` picks how numbers write their point and grouped thousands (`123,456,789.00`, `123.456.789,00`,
+`123 456 789.00` or `123456789.00`). Fields that only commit on change keep `Units::field`'s exactness; read-only values use `Units::length_to` and the project's `Model::area` and
+`Model::volume_shown`.
+
+**Sign after the number** puts the sign after the value, and **Text by the sign** writes a mark outside the sign, as Dutch
+elevations do: `P+3000` before the number, or `3000+P` above the datum once the sign follows it, `800-P` below it, and a
+plain `0` at it. The project's own `Model::signs` (the `units`
+command's `signs` parameter, because the printed drawing depends on them) win when set; with none, spot elevations and level
+labels take the Length format's signs, else their own convention (`+3.600`, `±0.000` for a spot elevation, unsigned for a level
+label), and fields take their quantity's format. Rounding comes before the sign (`-0.0004` m at three places is `±0.000`).
+Changing them is one command, so Undo is one step.
 
 ## Benchmarking the window
 

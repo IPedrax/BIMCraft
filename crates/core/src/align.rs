@@ -117,11 +117,14 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         | Element::Schedule(_)
         | Element::PanelSchedule(_)
         | Element::RebarDetail(_)
+        | Element::Table(_)
         | Element::ProjectInfo(_)
         | Element::View3D(_)
         | Element::PlanView(_)
         | Element::DetailView(_) => Vec::new(),
-        Element::Room(_) | Element::Spot(_) | Element::Tag(_) | Element::Rebar(_) | Element::Circuit(_) => Vec::new(),
+        Element::Room(_) | Element::Spot(_) | Element::Tag(_) | Element::Rebar(_) | Element::Circuit(_) | Element::Annotation(_) => {
+            Vec::new()
+        }
     }
 }
 

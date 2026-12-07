@@ -30,6 +30,8 @@ mod cad_tests;
 mod camera_view_tests;
 mod carrier_fill;
 #[cfg(test)]
+mod ceiling_plan_tests;
+#[cfg(test)]
 mod circuit_tests;
 mod clash;
 #[cfg(test)]
@@ -88,6 +90,7 @@ pub mod electrical;
 #[cfg(test)]
 mod electrical_tests;
 pub mod elevation;
+pub mod elevation_types;
 pub mod engine;
 pub mod entrance;
 pub mod export;
@@ -174,6 +177,7 @@ pub mod graphics;
 pub mod grids;
 pub mod groups;
 pub mod handles;
+pub mod headings;
 #[cfg(test)]
 mod host_void_tests;
 pub mod hosting;
@@ -305,6 +309,8 @@ mod scene_memory_tests;
 pub mod schedule;
 #[cfg(test)]
 mod section_box_tests;
+#[cfg(test)]
+mod section_dimension_tests;
 pub mod selection;
 #[cfg(test)]
 mod shape_tests;
@@ -327,6 +333,9 @@ pub mod step;
 pub mod storm;
 pub mod styles;
 pub mod symbol_set;
+pub mod table;
+#[cfg(test)]
+mod table_tests;
 pub mod text;
 pub mod texture;
 mod timber;

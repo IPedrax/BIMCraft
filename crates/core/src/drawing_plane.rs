@@ -1,7 +1,7 @@
 //! Coordinates shared by drawing tools and their commands. A vertical drawing's x is distance
 //! along its section line from its start; y is world height, never model northing.
 use crate::geom::{self, P2};
-use crate::ids::{Guid, Key};
+use crate::ids::{Guid, Id, Key};
 use crate::model::{Element, End, Face, Line, Model, Reference, Section};
 
 /// The section line a vertical drawing is measured along: a detail's is its parent's, so its annotation keeps the parent's
@@ -67,7 +67,126 @@ pub fn reference(m: &Model, view: Option<Guid>, r: &Reference) -> Result<Line, S
             let x = (p - s.start).dot(u);
             Ok((P2(x, 0.0), P2(x, 1.0)))
         }
-        _ => Err("section/elevation dimensions support levels, perpendicular grids and detail lines of their own view".into()),
+        Some(e) if r.point.is_none() && r.link.is_none() && seen_edge_on(e) => model_reference(m, &s, r, e),
+        _ => Err(MEASURES.into()),
+    }
+}
+
+/// What a section's or an elevation's dimension measures to, for an error.
+const MEASURES: &str = "section/elevation dimensions support levels, perpendicular grids, detail lines of their own view, and the \
+     faces, tops and bottoms of walls, floors, ceilings, columns, doors and windows";
+
+/// Whether a section or an elevation measures to element `e`'s own lines.
+fn seen_edge_on(e: &Element) -> bool {
+    matches!(
+        e,
+        Element::Wall(_)
+            | Element::Floor(_)
+            | Element::Ceiling(_)
+            | Element::Door(_)
+            | Element::Window(_)
+            | Element::Column(_)
+            | Element::StructuralColumn(_)
+    )
+}
+
+/// Element `e`'s line `r` as section line `s` sees it, in the view's terms (along the line, and up): its top or bottom,
+/// level across as far along the view as the element reaches; or one of its upright lines in plan (a wall's or a column's
+/// face or end, a door's or a window's jamb or middle), which the view sees edge on only when it stands square to the view
+/// line, as tall as the element.
+fn model_reference(m: &Model, s: &Section, r: &Reference, e: &Element) -> Result<Line, String> {
+    let u = (s.end - s.start).unit();
+    let along = |q: P2| (q - s.start).dot(u);
+    let what = format!("{} {}", e.category(), m.shown(r.id));
+    let (outline, (bottom, top)) = extent(m, r.id, e).ok_or_else(|| format!("{what} has no shape to measure in this view"))?;
+    let xs: Vec<f64> = outline.iter().map(|q| along(*q)).collect();
+    let (x0, x1) = (xs.iter().copied().fold(f64::INFINITY, f64::min), xs.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+    if !(x0.is_finite() && x1.is_finite() && bottom.is_finite() && top.is_finite()) {
+        return Err(format!("{what} has no shape to measure in this view"));
+    }
+    match r.face {
+        Face::Top => Ok((P2(x0, top), P2(x1, top))),
+        Face::Bottom => Ok((P2(x0, bottom), P2(x1, bottom))),
+        _ => {
+            let (a, b) = m.reference_line(r)?;
+            if a.dist(b) <= 1e-9 || u.dot((b - a).unit()).abs() > 1e-6 {
+                return Err(format!(
+                    "{what}'s {} isn't square to the view line, so the view doesn't see it edge on; measure to its top or bottom",
+                    face_name(r.face)
+                ));
+            }
+            let x = along(a);
+            Ok((P2(x, bottom), P2(x, top)))
+        }
+    }
+}
+
+fn face_name(f: Face) -> &'static str {
+    match f {
+        Face::Centre => "centre line",
+        Face::Across => "across line",
+        Face::Left => "left face",
+        Face::Right => "right face",
+        Face::Start => "start",
+        Face::End => "end",
+        Face::Edge(_) => "edge",
+        Face::Plane(_) => "reference plane",
+        Face::Top => "top",
+        Face::Bottom => "bottom",
+    }
+}
+
+/// Element `e`'s outline in plan and its bottom and top, as a section or an elevation measures it: none where its height
+/// isn't one level line (a sloped or shaped floor, a wall or a column attached to what is over or under it, a profiled
+/// wall's), so a dimension never measures a height the view doesn't show.
+fn extent(m: &Model, id: Guid, e: &Element) -> Option<(Vec<P2>, (f64, f64))> {
+    match e {
+        Element::Wall(w) => {
+            if w.arc != 0.0 || !w.profile.is_empty() || w.attach_top.is_some() || w.attach_base.is_some() {
+                return None;
+            }
+            Some((crate::walls::outline(m, m.elements.id(id)?), (m.base_z(w), m.top_z(w))))
+        }
+        Element::Floor(f) => {
+            if f.slope != 0.0 || !f.shape.is_empty() {
+                return None;
+            }
+            let top = m.floor_top(f).z;
+            Some((f.boundary.clone(), (top - m.floor_depth(f), top)))
+        }
+        Element::Ceiling(c) => {
+            let under = m.elevation(c.level) + c.offset;
+            let t = m.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness);
+            Some((c.boundary.clone(), (under, under + t)))
+        }
+        Element::Door(o) | Element::Window(o) => {
+            let w = m.wall(o.host).filter(|w| w.arc == 0.0)?;
+            let h = crate::walls::hole(m, w, e, o)?;
+            let (axis, (ext, int)) = (crate::walls::Axis::of(w), crate::walls::faces(m, w));
+            let outline = vec![axis.at(h.s0, ext), axis.at(h.s1, ext), axis.at(h.s1, int), axis.at(h.s0, int)];
+            Some((outline, (h.bottom, h.top)))
+        }
+        Element::Column(_) | Element::StructuralColumn(_) => {
+            let col = e.column()?;
+            if col.attach_top.is_some() || col.attach_base.is_some() {
+                return None;
+            }
+            Some((m.column_outline(e), m.column_span(e)))
+        }
+        _ => None,
+    }
+}
+
+/// The lines of element `id` a section's or an elevation's dimension may take in `view`.
+pub fn faces_of(e: &Element) -> &'static [Face] {
+    match e {
+        Element::Wall(_) => &[Face::Centre, Face::Left, Face::Right, Face::Start, Face::End, Face::Top, Face::Bottom],
+        Element::Column(_) | Element::StructuralColumn(_) => {
+            &[Face::Centre, Face::Across, Face::Left, Face::Right, Face::Start, Face::End, Face::Top, Face::Bottom]
+        }
+        Element::Door(_) | Element::Window(_) => &[Face::Centre, Face::Start, Face::End, Face::Top, Face::Bottom],
+        Element::Floor(_) | Element::Ceiling(_) => &[Face::Top, Face::Bottom],
+        _ => &[Face::Centre],
     }
 }
 
@@ -75,7 +194,8 @@ pub fn reference(m: &Model, view: Option<Guid>, r: &Reference) -> Result<Line, S
 /// not stable model points, so only detail curves offer endpoint references.
 pub fn references(m: &Model, view: Guid, id: impl Key) -> Vec<(Reference, Line)> {
     let id = m.guid(id);
-    let mut refs = vec![Reference::line(id, Face::Centre)];
+    let faces = m.elements.get(id).map_or(&[Face::Centre][..], faces_of);
+    let mut refs: Vec<Reference> = faces.iter().map(|f| Reference::line(id, *f)).collect();
     if matches!(m.elements.get(id), Some(Element::DetailLine(_))) {
         refs.extend([End::Start, End::End].map(|point| Reference { id, face: Face::Centre, point: Some(point), link: None }));
     }
@@ -86,10 +206,56 @@ pub fn pick(m: &Model, view: Guid, id: impl Key, p: P2, near: f64, refs: &[Refer
     let first = refs.iter().find(|r| r.point.is_none()).and_then(|r| reference(m, Some(view), r).ok());
     let mut candidates = references(m, view, id);
     candidates.sort_by_key(|(r, _)| r.point.is_none());
-    candidates.into_iter().filter(|(r, (a, b))| r.point.is_some() || first.is_none_or(|(c, d)| geom::parallel(*a, *b, c, d))).find_map(
-        |(r, (a, b))| {
-            let dist = if r.point.is_some() { p.dist(a) } else { (p - a).cross((b - a).unit()).abs() };
-            (dist <= near).then_some(r)
-        },
-    )
+    candidates
+        .into_iter()
+        .filter(|(r, (a, b))| r.point.is_some() || first.is_none_or(|(c, d)| geom::parallel(*a, *b, c, d)))
+        .map(|(r, (a, b))| {
+            let dist = if r.point.is_some() { p.dist(a) } else { geom::dist_to_segment(p, a, b).min((p - a).cross((b - a).unit()).abs()) };
+            (r, dist)
+        })
+        .filter(|(_, dist)| *dist <= near)
+        .min_by(|x, y| x.1.total_cmp(&y.1))
+        .map(|(r, _)| r)
+}
+
+/// The lines a point snaps to in section or elevation `view`, in its terms: the levels across it, the grids square to it,
+/// and the faces, tops and bottoms of `hovered`, the model element under the cursor, as far as each reaches. A point lands
+/// on their ends, middles and crossings (a floor's top on a wall's face) as on a plan's.
+pub fn snap_lines(m: &Model, view: impl Key, hovered: Option<Id>) -> Vec<Line> {
+    let view = m.guid(view);
+    if section_plane(m, view).is_none() {
+        return Vec::new();
+    }
+    let lookup = m.lookup();
+    let datums = m.levels().into_iter().map(|(id, _)| id).chain(lookup.grids());
+    let mut lines: Vec<Line> = datums.filter_map(|id| reference(m, Some(view), &Reference::line(m.guid(id), Face::Centre)).ok()).collect();
+    // A grid's line, which is one point high, stands from the lowest level to the highest.
+    let heights: Vec<f64> = m.levels().iter().map(|(_, l)| l.elevation).collect();
+    let (lo, hi) = (heights.iter().copied().fold(0.0, f64::min), heights.iter().copied().fold(0.0, f64::max));
+    for l in &mut lines {
+        if (l.1.1 - l.0.1 - 1.0).abs() < 1e-9 && l.0.0 == l.1.0 {
+            *l = (P2(l.0.0, lo - 1000.0), P2(l.0.0, hi + 1000.0));
+        }
+    }
+    if let Some(h) = hovered {
+        lines.extend(references(m, view, h).into_iter().filter(|(r, _)| r.point.is_none()).map(|(_, l)| l));
+    }
+    lines
+}
+
+/// Where a point picked at `p` lands in section or elevation `view`: on what the view draws of its own (its detail lines,
+/// regions, notes, spots and dimensions: [`crate::snap::snap`]), and on [`snap_lines`], with the same switches, guides and
+/// order as a plan's.
+#[allow(clippy::too_many_arguments)]
+pub fn snap(
+    m: &Model,
+    view: Id,
+    hovered: Option<Id>,
+    p: P2,
+    reach: crate::snap::Reach,
+    from: &[P2],
+    square: bool,
+    o: &crate::snap::Snaps,
+) -> crate::snap::Found {
+    crate::snap::snap_with(m, view, p, reach, from, square, o, &snap_lines(m, view, hovered))
 }

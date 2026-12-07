@@ -111,7 +111,7 @@ pub fn kind_of(e: &Element) -> Result<Kind, String> {
                 .into())
         }
         E::Component(_) => Ok(Kind::Model),
-        E::Text(_) | E::DetailLine(_) | E::FilledRegion(_) | E::Dimension(_) => Ok(Kind::Detail),
+        E::Text(_) | E::Table(_) | E::DetailLine(_) | E::FilledRegion(_) | E::Dimension(_) => Ok(Kind::Detail),
         E::ModelGroup(_) | E::DetailGroup(_) => Err("a group can't hold another group yet; ungroup it first".into()),
         E::Level(_) | E::Grid(_) | E::RefPlane(_) => Err("a datum is no group's: groups stand on levels and among grids".into()),
         E::Tag(_) | E::Spot(_) => Err("a tag or a spot reads a model element, which no detail group may hold".into()),
@@ -133,6 +133,7 @@ pub fn kind_of(e: &Element) -> Result<Kind, String> {
         E::Toposolid(_) => Err("a toposolid is the site's ground, placed on its own, not in a group".into()),
         E::Circuit(_) => Err("a circuit has no place: group its devices".into()),
         E::FramingSystem(_) => Err("a framing system has no place: group its members".into()),
+        E::Annotation(_) => Err("an annotation symbol is placed on a sheet or a view; group its lines as a detail group if needed".into()),
         E::ProjectInfo(_) => Err("the project's information is no group's".into()),
     }
 }
@@ -1292,6 +1293,9 @@ pub fn set_view(e: &mut Element, view: Guid) {
     }
 }
 
+/// Why a detail group or a repeating detail isn't placed in a ceiling plan: its members are drawn in their view's floor plan.
+pub const NOT_IN_CEILING: &str = "a detail group or a repeating detail goes in a floor plan, a section, an elevation or a sheet; a ceiling plan takes detail lines, regions and notes of its own";
+
 /// The most times a repeating detail repeats.
 pub const MAX_REPEATS: usize = 2000;
 
@@ -1377,6 +1381,9 @@ pub(crate) fn check_instance(m: &Model, id: Id, who: &str, e: &Element, grouped:
         let Some(el) = m.elements.get(s.element) else { continue };
         if !kind_of(el).is_ok_and(|k| k == inst.kind) {
             return Err(format!("{who}: {} {} can't be in a {} group", el.category(), m.shown(s.element), inst.kind.name()));
+        }
+        if Model::annotation_ceiling(el) {
+            return Err(format!("{who}: {} {} is in a ceiling plan; {NOT_IN_CEILING}", el.category(), m.shown(s.element)));
         }
         if let Some(other) = grouped.insert(s.element, id).filter(|o| *o != id) {
             return Err(format!(

@@ -15,6 +15,8 @@ is in the root `CLAUDE.md`; the write-ups by area are in `docs/areas/`, which th
   would have made, changed and removed).
 - **A new kind of element** is a variant of `Element` and its arms in the places that match on it (`category`, `params`,
   `level_of`, `element_json`, copy and delete, IFC, import, the schedules' `OWN` table): the compiler lists them.
+- **A section's or an elevation's type** is in `headings.rs` (marks, heading, numbering and lettering); `render.rs` draws it,
+  `commands.rs` edits it through `section_type`/`elevation_type`, and `model.rs` stores its map and checks it.
 - **Scripts can reference results**: `@name = command {params}` names a line; later whole-string values `@name`, `$last`,
   `$-2` use an earlier result's `id`, or a path such as `@walls.ids.0` reads a field. `engine::script_line` reads the same
   syntax for execution and control-port preflight. Expand parameters before calling `execute`, keeping validation,

@@ -106,8 +106,21 @@ pub const COMPONENTS: [&str; 18] = [
     "patchpanel",
     "rack",
 ];
-pub const ANNOTATION: [&str; 12] =
-    ["dimension", "tag", "text", "line", "region", "spot", "spotcoordinate", "grid", "level", "section", "elevation", "circuit"];
+pub const ANNOTATION: [&str; 13] = [
+    "dimension",
+    "tag",
+    "text",
+    "line",
+    "region",
+    "spot",
+    "spotcoordinate",
+    "grid",
+    "level",
+    "section",
+    "elevation",
+    "circuit",
+    "annotation",
+];
 /// The point clouds, which views hide and override as Revit's Visibility/Graphics does on a tab of their own: not a model
 /// category, so Object Styles has no row for them.
 pub const SCANS: [&str; 1] = ["pointcloud"];
@@ -274,6 +287,7 @@ pub fn component_category(category: crate::family::Category) -> Option<&'static 
         C::VoiceOutlet => "voiceoutlet",
         C::PatchPanel => "patchpanel",
         C::Rack => "rack",
+        C::Annotation => "annotation",
         C::Door | C::Window => return None,
     })
 }
@@ -445,6 +459,9 @@ pub struct Style {
     pub foreground: Option<PatternFill>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<PatternFill>,
+    /// In plans, suppress this style's interior paint; false explicitly restores it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_fill: Option<bool>,
 }
 
 impl Style {
@@ -461,6 +478,7 @@ impl Style {
             fill: self.fill.or(base.fill),
             foreground: self.foreground.clone().or_else(|| base.foreground.clone()),
             background: self.background.clone().or_else(|| base.background.clone()),
+            no_fill: self.no_fill.or(base.no_fill),
         }
     }
 
@@ -1313,6 +1331,11 @@ impl Look {
             None if self.linked && crate::link::is_linked(id) && !self.plain.contains(&id) && !self.hidden.contains(&id) => Some(&LINKED),
             None => None,
         }
+    }
+
+    /// Whether a plan draws only the outline of this cut or projected surface.
+    pub(crate) fn no_fill(&self, id: Id, cut: bool) -> bool {
+        self.paint.get(&id).and_then(|o| if cut { o.cut.no_fill } else { o.projection.no_fill }) == Some(true)
     }
 
     /// The resolved fill layers for the renderer, after category, filter and element precedence.

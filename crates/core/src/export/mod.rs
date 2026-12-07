@@ -476,7 +476,7 @@ pub fn prepare(project: &Arc<Model>, m: &Arc<Model>, id: Option<Id>, takes: Take
             _ => return Err(format!("{title} has no table to write")),
         },
         (Takes::Drawing, Some(id)) if kind == Kind::Sheet => {
-            let own = m.sheet(id).and_then(|s| crate::model::paper(&s.size));
+            let own = m.sheet(id).and_then(|s| s.paper());
             let (drawing, traced) = crate::sheet::draw_traced(m, id).ok_or_else(|| format!("sheet {title} can't be drawn"))?;
             let mut drawn = drawing.owners.clone();
             for (i, element) in traced {
