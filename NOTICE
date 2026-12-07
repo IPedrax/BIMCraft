@@ -51,6 +51,13 @@ Third-party dependencies
 
 See each dependency's own licence for its terms.
 
+Deleting a PyAddin script moves the file to the system's Trash through the trash
+crate (MIT). With it come jiff, jiff-core and jiff-static (Unlicense OR MIT) and
+urlencoding (MIT) on Linux; windows and windows-core (MIT OR Apache-2.0) and
+scopeguard (MIT OR Apache-2.0) on Windows; objc2 and objc2-foundation (MIT) and
+percent-encoding (MIT OR Apache-2.0) on macOS. log, once_cell and libc (MIT OR
+Apache-2.0) are shared with the rest of the build.
+
 Plugins run in wasmi, a WebAssembly interpreter in Rust (MIT OR Apache-2.0);
 its own dependencies are wasmi_core, wasmi_ir and wasmi_collections (MIT OR
 Apache-2.0), wasmparser (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT),
