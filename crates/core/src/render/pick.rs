@@ -83,7 +83,7 @@ impl Grid {
 
 /// The box of what `prim` paints, px: `[x0, y0, x1, y1]`, a line's grown by half its width; an empty one (`x0 > x1`) for
 /// lettering, which nothing picks.
-fn bounds(prim: &Prim) -> [f32; 4] {
+pub(super) fn bounds(prim: &Prim) -> [f32; 4] {
     let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
     let mut add = |(x, y): (f32, f32), grow: f32| {
         b = [b[0].min(x - grow), b[1].min(y - grow), b[2].max(x + grow), b[3].max(y + grow)];

@@ -69,8 +69,20 @@ pub struct Lookup {
 /// mirroring and values (its geometry), a run's category and type (its depth).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Group {
-    Component { family: String, type_name: String, mirrored: bool, params: String },
-    Run { category: &'static str, type_name: String },
+    Component {
+        family: String,
+        type_name: String,
+        mirrored: bool,
+        params: String,
+    },
+    Run {
+        category: &'static str,
+        type_name: String,
+    },
+    /// The columns or the structural columns: their heights are their own (what they're attached to, band [`ANY`]).
+    Column {
+        category: &'static str,
+    },
 }
 
 /// How much steeper than its plan length a run may be and be banded: its section adds at most twice its depth over and
@@ -116,6 +128,17 @@ fn elevation_in(elements: &Elements, level: Guid) -> f64 {
 
 /// The group and own heights of an element banded by height; none for another, or a run too steep.
 fn banding(elements: &Elements, e: &Element) -> Option<(Group, f64, f64)> {
+    if let Some(col) = e.column() {
+        let group = Group::Column { category: e.category() };
+        // Attached to what's over or under it, its heights are that's: in band `ANY`.
+        if col.attach_base.is_some() || col.attach_top.is_some() {
+            return Some((group, f64::NAN, f64::NAN));
+        }
+        // As `Model::column_own_base` and `Model::column_own_top` find them.
+        let base = elevation_in(elements, col.level) + col.base_offset;
+        let top = col.top_level.map_or(base + col.height, |t| elevation_in(elements, t) + col.top_offset);
+        return Some((group, base, top));
+    }
     if let Element::Component(c) = e {
         // On a plane, it may tilt, and its family says whether it does: not banded, looked at wherever heights are asked.
         if c.host.is_some() {
@@ -566,6 +589,18 @@ impl Lookup {
         }
         for set in std::iter::once(bands.get(&ANY)).chain(bands.range(b0 - 1..=b1 + 1).map(|(_, s)| Some(s))).flatten() {
             out.extend(set.iter().copied());
+        }
+        out
+    }
+
+    /// The columns and structural columns whose heights may reach from `lo` to `hi` (mm, either way up), by id: every one
+    /// that does, and others near.
+    pub fn columns_between(&self, lo: f64, hi: f64) -> BTreeSet<Id> {
+        let mut out = BTreeSet::new();
+        for (group, _) in self.groups() {
+            if let Group::Column { .. } = group {
+                out.extend(self.group_between(group, lo, hi));
+            }
         }
         out
     }

@@ -46,86 +46,12 @@ impl Scene {
     }
 
     /// The elements of `after` whose triangles an edit from `before` changed, each made again.
-    fn made_again(&self, before: &Model, after: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Made {
-        let Changed::Ids(changed) = after.changed_since(before) else { return Made::Whole };
+    fn made_again(&self, before: &Model, after: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Made<Vec<Tri>> {
         // Numbers past a card's planes and copies would need the whole scene numbered again.
         if self.table.next > u32::MAX as usize / 4 {
             return Made::Whole;
         }
-        let (old, new) = (before.lookup(), after.lookup());
-        // The walls' and runs' index kept with the model, brought up to date from the one before by what changed.
-        let index = after.wall_index();
-        let thickest =
-            [before, after].iter().flat_map(|m| m.types.wall.values().map(|t| t.thickness)).filter(|t| t.is_finite()).fold(0.0, f64::max);
-        // What the scene draws that has no triangles yet: what touches it may give it some.
-        let empty: Vec<Id> = after.elements.iter().filter(|(id, e)| draws(e) && self.span(**id).is_none()).map(|(id, _)| *id).collect();
-        let mut made: HashMap<Id, Vec<Tri>> = HashMap::new();
-        // What is to be made next: what the edit touched, then what touches what came out otherwise.
-        let mut pending: BTreeSet<Id> = changed.clone();
-        // What came out otherwise in the round before, whose pointers either way are made in this one.
-        let mut moved: Vec<Id> = Vec::new();
-        for _ in 0..ROUNDS {
-            if pending.is_empty() && moved.is_empty() {
-                return Made::Some(made);
-            }
-            if cancelled() {
-                return Made::Cancelled;
-            }
-            // With what points at it, either way.
-            let mut wanted: BTreeSet<Id> = BTreeSet::new();
-            wanted.extend(pending.iter().copied());
-            for &id in pending.iter().chain(&moved) {
-                for (m, lookup) in [(before, &old), (after, &new)] {
-                    let Some(e) = m.elements.get(id) else { continue };
-                    if let Some(g) = m.elements.guid(id) {
-                        wanted.extend(lookup.referrers(&g));
-                    }
-                    wanted.extend(e.refs().iter().filter_map(|g| after.elements.id(*g)));
-                }
-            }
-            let fresh: Vec<(Id, &Element)> =
-                wanted.iter().filter(|id| !made.contains_key(id)).filter_map(|id| Some((*id, after.elements.get(*id)?))).collect();
-            if (made.len() + fresh.len()) * MOST > after.elements.len().max(1) {
-                return Made::Whole;
-            }
-            let tris = element_tris(after, &fresh, &index);
-            // Where what came out otherwise was and is: what the edit touched (gone, too) and what was made unlike before.
-            let mut regions: Vec<[P3; 2]> = Vec::new();
-            moved = Vec::new();
-            for id in wanted.iter().filter(|id| !made.contains_key(id)) {
-                let own = tris.get(id).map(Vec::as_slice).unwrap_or_default();
-                let was = self.span(*id).and_then(|s| self.tris.get(s.at.clone())).unwrap_or_default();
-                if changed.contains(id) || own != was {
-                    regions.extend(self.span(*id).map(|s| s.bounds));
-                    regions.extend(bounds(own.iter().flat_map(|t| t.p)));
-                    regions.extend(shaft_reach(before, *id));
-                    regions.extend(shaft_reach(after, *id));
-                    moved.push(*id);
-                }
-            }
-            for (id, _) in &fresh {
-                made.insert(*id, tris.get(id).cloned().unwrap_or_default());
-            }
-            // Gone, it was made as nothing.
-            for id in &wanted {
-                made.entry(*id).or_default();
-            }
-            let grown: Vec<[P3; 2]> = regions.iter().map(|[lo, hi]| [lo.map(|v| v - REACH), hi.map(|v| v + REACH)]).collect();
-            let reach = Reach::of(&grown);
-            pending = self.spans.iter().filter(|s| reach.touches(&s.bounds)).map(|s| s.id).collect();
-            // A wall joins another whose location line comes within the thickest wall's thickness of its end, which its own
-            // box, cut back at a join, may be farther from.
-            let near: Vec<([f64; 4], f64, f64)> = regions.iter().map(|[lo, hi]| ([lo[0], lo[1], hi[0], hi[1]], lo[2], hi[2])).collect();
-            if !near.is_empty() {
-                pending.extend(old.walls_near_at(&near, thickest + REACH));
-                pending.extend(new.walls_near_at(&near, thickest + REACH));
-            }
-            if !grown.is_empty() {
-                pending.extend(empty.iter().copied());
-            }
-            pending.retain(|id| !made.contains_key(id));
-        }
-        Made::Whole
+        made_again(self, before, after, cancelled)
     }
 
     /// This scene with `made`'s elements' triangles in place of theirs, and every element of `after` that isn't any more taken
@@ -195,6 +121,7 @@ impl Scene {
             skins,
             frames: pattern_frames(after),
             edges: std::sync::OnceLock::new(),
+            near: std::sync::OnceLock::new(),
             masses,
             levels,
             scans,
@@ -213,8 +140,127 @@ impl Scene {
     }
 }
 
+/// What a view keeps of each element, made of the model and brought up to date by [`made_again`]: a scene's triangles, a
+/// section's solids.
+pub(crate) trait Kept {
+    /// What it holds of one element.
+    type Of: Default;
+    /// Where what it holds of `id` is, if anything.
+    fn bounds(&self, id: Id) -> Option<[P3; 2]>;
+    /// The elements it holds something of that touch one of `boxes`.
+    fn touching(&self, boxes: &[[P3; 2]]) -> BTreeSet<Id>;
+    /// The elements of `after` that it holds nothing of though they could have something: what touches one may give it some.
+    fn empty(&self, after: &Model) -> Vec<Id> {
+        after.elements.iter().filter(|(id, e)| draws(e) && self.bounds(**id).is_none()).map(|(id, _)| *id).collect()
+    }
+    /// What it would hold of `elements`, of `m`, each as the whole computation makes it.
+    fn make(&self, m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index) -> HashMap<Id, Self::Of>;
+    /// Whether `made` (none: nothing) isn't what it holds of `id`.
+    fn differs(&self, id: Id, made: Option<&Self::Of>) -> bool;
+    /// Where `made` is.
+    fn bounds_of(made: &Self::Of) -> Option<[P3; 2]>;
+}
+
+/// The elements of `after` an edit from `before` reaches in what `kept` holds, each made again: what the edit touched, with what
+/// points at it and what it points at, and what touches (grown by [`REACH`]) one that came out otherwise, until none does.
+pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Made<K::Of> {
+    let Changed::Ids(changed) = after.changed_since(before) else { return Made::Whole };
+    let (old, new) = (before.lookup(), after.lookup());
+    // The walls' and runs' index kept with the model, brought up to date from the one before by what changed.
+    let index = after.wall_index();
+    let thickest =
+        [before, after].iter().flat_map(|m| m.types.wall.values().map(|t| t.thickness)).filter(|t| t.is_finite()).fold(0.0, f64::max);
+    // What it holds nothing of yet that could have something: what touches it may give it some.
+    let empty = kept.empty(after);
+    let mut made: HashMap<Id, K::Of> = HashMap::new();
+    // What is to be made next: what the edit touched, then what touches what came out otherwise.
+    let mut pending: BTreeSet<Id> = changed.clone();
+    // What came out otherwise in the round before, whose pointers either way are made in this one.
+    let mut moved: Vec<Id> = Vec::new();
+    for _ in 0..ROUNDS {
+        if pending.is_empty() && moved.is_empty() {
+            return Made::Some(made);
+        }
+        if cancelled() {
+            return Made::Cancelled;
+        }
+        // With what points at it, either way.
+        let mut wanted: BTreeSet<Id> = BTreeSet::new();
+        wanted.extend(pending.iter().copied());
+        for &id in pending.iter().chain(&moved) {
+            for (m, lookup) in [(before, &old), (after, &new)] {
+                let Some(e) = m.elements.get(id) else { continue };
+                if let Some(g) = m.elements.guid(id) {
+                    wanted.extend(lookup.referrers(&g));
+                }
+                wanted.extend(e.refs().iter().filter_map(|g| after.elements.id(*g)));
+            }
+        }
+        let fresh: Vec<(Id, &Element)> =
+            wanted.iter().filter(|id| !made.contains_key(id)).filter_map(|id| Some((*id, after.elements.get(*id)?))).collect();
+        if (made.len() + fresh.len()) * MOST > after.elements.len().max(1) {
+            return Made::Whole;
+        }
+        let mut own = kept.make(after, &fresh, &index);
+        // Where what came out otherwise was and is: what the edit touched (gone, too) and what was made unlike before.
+        let mut regions: Vec<[P3; 2]> = Vec::new();
+        moved = Vec::new();
+        for id in wanted.iter().filter(|id| !made.contains_key(id)) {
+            let now = own.get(id);
+            if changed.contains(id) || kept.differs(*id, now) {
+                regions.extend(kept.bounds(*id));
+                regions.extend(now.and_then(K::bounds_of));
+                regions.extend(shaft_reach(before, *id));
+                regions.extend(shaft_reach(after, *id));
+                moved.push(*id);
+            }
+        }
+        // Gone, it was made as nothing.
+        for id in &wanted {
+            if !made.contains_key(id) {
+                made.insert(*id, own.remove(id).unwrap_or_default());
+            }
+        }
+        let grown: Vec<[P3; 2]> = regions.iter().map(|[lo, hi]| [lo.map(|v| v - REACH), hi.map(|v| v + REACH)]).collect();
+        pending = kept.touching(&grown);
+        // A wall joins another whose location line comes within the thickest wall's thickness of its end, which its own
+        // box, cut back at a join, may be farther from.
+        let near: Vec<([f64; 4], f64, f64)> = regions.iter().map(|[lo, hi]| ([lo[0], lo[1], hi[0], hi[1]], lo[2], hi[2])).collect();
+        if !near.is_empty() {
+            pending.extend(old.walls_near_at(&near, thickest + REACH));
+            pending.extend(new.walls_near_at(&near, thickest + REACH));
+        }
+        if !grown.is_empty() {
+            pending.extend(empty.iter().copied());
+        }
+        pending.retain(|id| !made.contains_key(id));
+    }
+    Made::Whole
+}
+
+impl Kept for Scene {
+    type Of = Vec<Tri>;
+    fn bounds(&self, id: Id) -> Option<[P3; 2]> {
+        self.span(id).map(|s| s.bounds)
+    }
+    fn touching(&self, boxes: &[[P3; 2]]) -> BTreeSet<Id> {
+        let reach = Reach::of(boxes);
+        self.spans.iter().filter(|s| reach.touches(&s.bounds)).map(|s| s.id).collect()
+    }
+    fn make(&self, m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index) -> HashMap<Id, Vec<Tri>> {
+        element_tris(m, elements, index)
+    }
+    fn differs(&self, id: Id, made: Option<&Vec<Tri>>) -> bool {
+        let was = self.span(id).and_then(|s| self.tris.get(s.at.clone())).unwrap_or_default();
+        made.map(Vec::as_slice).unwrap_or_default() != was
+    }
+    fn bounds_of(made: &Vec<Tri>) -> Option<[P3; 2]> {
+        bounds(made.iter().flat_map(|t| t.p))
+    }
+}
+
 /// Boxes, in a coarse grid of cells, so whether a box touches one of them asks only those in the cells it is in.
-struct Reach<'a> {
+pub(crate) struct Reach<'a> {
     boxes: &'a [[P3; 2]],
     cells: HashMap<[i64; 3], Vec<usize>>,
     /// Those over too many cells to list in each: asked of every box.
@@ -228,7 +274,7 @@ impl<'a> Reach<'a> {
     const MOST: i64 = 4096;
 
     /// The cells a box is in, or none where they are too many (or it isn't finite).
-    fn cells([lo, hi]: &[P3; 2]) -> Option<[std::ops::RangeInclusive<i64>; 3]> {
+    pub(crate) fn cells([lo, hi]: &[P3; 2]) -> Option<[std::ops::RangeInclusive<i64>; 3]> {
         let at = |v: f64| (v / Self::CELL).floor();
         let (a, b) = (lo.map(at), hi.map(at));
         if !a.iter().chain(&b).all(|v| v.is_finite() && v.abs() < 1e12) {
@@ -274,8 +320,8 @@ impl<'a> Reach<'a> {
 }
 
 /// What making again found.
-enum Made {
-    Some(HashMap<Id, Vec<Tri>>),
+pub(crate) enum Made<T> {
+    Some(HashMap<Id, T>),
     Whole,
     Cancelled,
 }
@@ -292,7 +338,7 @@ struct Parts {
 }
 
 /// Whether the scene makes triangles of an element of this kind.
-fn draws(e: &Element) -> bool {
+pub(crate) fn draws(e: &Element) -> bool {
     e.run().is_some()
         || matches!(
             e,

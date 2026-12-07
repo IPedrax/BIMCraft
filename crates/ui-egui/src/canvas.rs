@@ -90,6 +90,18 @@ pub(crate) struct PlanCache {
     work: PlanWork,
     /// What each room lit so far covers, of the model it was found in.
     outlines: Option<(Weak<Model>, HashMap<Id, RoomOutline>)>,
+    /// What the drawing shown was drawn of, for the next of the same view after an edit to draw again only what it changed.
+    kept: Kept,
+}
+
+/// What a drawing was drawn of. A copy of a canvas draws its own whole first.
+#[derive(Default)]
+struct Kept(Option<render::PlanKept>);
+
+impl Clone for Kept {
+    fn clone(&self) -> Self {
+        Kept(None)
+    }
 }
 
 /// What a room covers in plan, and whether it is bounded.
@@ -113,12 +125,15 @@ struct PlanDone {
     view: View,
     ceiling: bool,
     drawing: Arc<Drawing>,
+    kept: render::PlanKept,
     made: Option<crate::retained::Made>,
 }
 
 fn plan_job(job: PlanJob, cancel: &crate::view_worker::Cancel) -> Option<PlanDone> {
     let PlanJob { model, level, view, ceiling, pipeline, look, selected, hovered } = job;
-    let drawing = Arc::new(if ceiling { render::draw_ceiling_near(&model, level, view) } else { render::draw_near(&model, level, view) });
+    // A view moved is drawn whole; what it is drawn of is kept for an edit to draw again from.
+    let (drawing, kept) = render::draw_near_kept(&model, level, view, ceiling, None);
+    let drawing = Arc::new(drawing);
     if cancel.cancelled() {
         return None;
     }
@@ -126,7 +141,7 @@ fn plan_job(job: PlanJob, cancel: &crate::view_worker::Cancel) -> Option<PlanDon
     if cancel.cancelled() {
         return None;
     }
-    Some(PlanDone { model: Arc::downgrade(&model), level, view, ceiling, drawing, made })
+    Some(PlanDone { model: Arc::downgrade(&model), level, view, ceiling, drawing, kept, made })
 }
 
 /// A copy of a canvas asks for its own.
@@ -151,7 +166,10 @@ impl PlanCache {
         {
             return Arc::clone(drawing);
         }
-        let drawing = Arc::new(if ceiling { render::draw_ceiling_near(model, level, view) } else { render::draw_near(model, level, view) });
+        // Drawn again from the drawing shown where it is of the same view: what an edit changed, and what is near it.
+        let (drawing, kept) = render::draw_near_kept(model, level, view, ceiling, self.kept.0.take());
+        let drawing = Arc::new(drawing);
+        self.kept = Kept(Some(kept));
         self.shown = Some((Arc::downgrade(model), level, view, ceiling, Arc::clone(&drawing)));
         drawing
     }
@@ -176,6 +194,7 @@ impl PlanCache {
             && (done.level, done.ceiling) == (level, ceiling)
         {
             self.shown = Some((done.model, level, done.view, ceiling, done.drawing));
+            self.kept = Kept(Some(done.kept));
             match done.made {
                 Some(made) => self.retained.adopt(made),
                 None => self.retained = Default::default(),
@@ -253,6 +272,7 @@ impl PlanCache {
     /// Leaving the plans: nothing more is made, and what was is let go.
     pub(crate) fn suspend(&mut self) {
         self.work = PlanWork::default();
+        self.kept = Kept(None);
     }
 
     /// The pictures drawing `d` holds, in order, loaded once for as long as it is the one shown.
