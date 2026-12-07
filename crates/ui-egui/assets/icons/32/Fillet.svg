@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Fillet</title>
+<g transform="translate(1.6 1.6) scale(1.2745)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 20v-8a8 8 0 0 1 8-8h10" fill="none"/>
+<path d="M3 7V4h3" fill="none" stroke-width="0.65"/>
+<circle cx="3" cy="12" r="1.35" fill="#f4f4f2"/>
+<circle cx="11" cy="4" r="1.35" fill="#f4f4f2"/>
+</g>
+</g>
+</svg>

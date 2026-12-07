@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Elevation</title>
+<g transform="translate(-0.51 0.11) scale(1.3757)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="12" cy="14.4" r="6.1" fill="#f4f4f2"/>
+<path d="M6.1 7.2 12 2.6l5.9 4.6Z" fill="#b3b3b1"/>
+<path d="M7 14.4h10" fill="none"/>
+</g>
+</g>
+</svg>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Paste</title>
+<g transform="translate(-0.6 -0.6) scale(1.3830)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<rect x="4.5" y="5.6" width="15" height="15.3" rx="1.3" fill="#dededc"/>
+<rect x="8.1" y="3.1" width="7.8" height="4.7" rx="1.3" fill="#f4f4f2"/>
+<path d="M8.6 12.6h7 M8.6 16h5" fill="none"/>
+</g>
+</g>
+</svg>

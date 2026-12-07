@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>CreateGroup</title>
+<g transform="translate(-0.42 -0.45) scale(0.6872)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(.3 .4) scale(.74)">
+<path d="M4 8V4h4 M4 16v4h4 M15 4h5v4" fill="none"/>
+<path d="M7.5 15.3l4.5-6 M14.2 14h3.1" fill="none"/>
+</g>
+<path d="M15 18h6 M18 15v6" fill="none"/>
+</g>
+</g>
+</svg>
