@@ -175,8 +175,10 @@ a row a formula drives is greyed with what it comes to; words and reporting para
 with T9's words, while a parameter's formula doesn't read (`formula_refusal`). Lock (T21) locks every dimension the parameter
 labels (their first segment's padlock), so a drag in a view can't change its value; it is greyed for a parameter that labels
 no dimension or that a formula works out. Apply and OK are refused, as "Constraints are not satisfied" (*Dimensions and
-constraints*), for a value a type's dimensions can't hold. Under the table: New and Edit Parameter (Parameter Properties: family or shared, picked from a shared parameters
-file by path; name, Type or Instance, reporting, kind, a family type's category, the group), Edit's rename walking the draft as
+constraints*), for a value a type's dimensions can't hold. Under the table: New and Edit Parameter (Parameter Properties: family or shared, picked from one of the project's
+loaded dictionaries (*Dictionaries* in [parameters](parameters.md)) or from a file by path, a `.bimparams`, `.xlsx` or `.csv`
+dictionary or a shared parameters `.txt`; a dictionary's parameter brings its name, kind and scope, and editing a shared
+parameter opens on the loaded dictionary that holds its GUID; name, Type or Instance, reporting, kind, a family type's category, the group), Edit's rename walking the draft as
 `Family::rename_parameter` does; Delete Parameter, the `family` command's `delete_parameter` on a private session holding the
 draft, so it is refused with the command's reason while a formula or a form uses it; Move Up and Move Down within a group and
 Ascending and Descending sorting each group, since `Family::parameters`' order is saved and is the order every list shows.

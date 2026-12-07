@@ -10,6 +10,8 @@ use super::*;
 use crate::properties::group_header;
 use bimcraft_core::family::{Group, Under, Val};
 use bimcraft_core::ids::Guid;
+use bimcraft_core::model::Scope;
+use bimcraft_core::parameters::{family_kind, table};
 use bimcraft_core::shared_parameters::SharedFile;
 use std::collections::BTreeSet;
 
@@ -46,8 +48,9 @@ struct Naming {
     error: Option<String>,
 }
 
-/// A shared parameters file's parameter: its GUID, name, kind and, for a family type, its category.
-type Listed = (Guid, String, Holds, Option<Category>);
+/// A dictionary's (or a shared parameters file's) parameter: its GUID, name, kind, for a family type its category, and
+/// whether the dictionary makes it an instance's (none: it doesn't say).
+type Listed = (Guid, String, Holds, Option<Category>, Option<bool>);
 
 /// Parameter Properties, for New Parameter (`was` none) or Edit Parameter.
 struct Editing {
@@ -60,12 +63,15 @@ struct Editing {
     own: String,
     reporting: bool,
     of: Option<Category>,
-    /// A shared parameter's GUID: one picked from the shared parameters file, or the one it had.
+    /// A shared parameter's GUID: one picked from a dictionary, or the one it had.
     shared: Option<Guid>,
     /// Family parameter or shared parameter.
     is_shared: bool,
-    /// The shared parameters file's path, and what was read from it: each parameter's GUID, name and kind, or why not.
+    /// The dictionary's file (a `.bimparams`, or a table or shared parameters file), and what was read from it: each
+    /// parameter's GUID, name and kind, or why not. A dictionary the project has loaded fills it in.
     file: String,
+    /// Whether the project's loaded dictionaries have been searched for the shared parameter being edited.
+    looked: bool,
     read: Option<(String, Result<Vec<Listed>, String>)>,
     error: Option<String>,
 }
@@ -436,6 +442,7 @@ fn buttons(ed: &mut FamilyEditor, ui: &mut Ui, base: &Arc<Model>) {
                 shared: None,
                 is_shared: false,
                 file: String::new(),
+                looked: false,
                 read: None,
                 error: None,
             };
@@ -456,6 +463,7 @@ fn buttons(ed: &mut FamilyEditor, ui: &mut Ui, base: &Arc<Model>) {
                 shared: p.original.shared,
                 is_shared: p.original.shared.is_some(),
                 file: String::new(),
+                looked: false,
                 read: None,
                 error: None,
             };
@@ -489,9 +497,9 @@ fn buttons(ed: &mut FamilyEditor, ui: &mut Ui, base: &Arc<Model>) {
 }
 
 /// The dialogs Family Types opens over itself: Name (New Type, Rename Type) and Parameter Properties (New and Edit Parameter).
-pub(super) fn over(ctx: &Context, ed: &mut FamilyEditor) {
+pub(super) fn over(ctx: &Context, ed: &mut FamilyEditor, base: &Model) {
     naming(ctx, ed);
-    editing(ctx, ed);
+    editing(ctx, ed, base);
 }
 
 /// Name: a new type's name (a copy of the type shown) or the type's new name. OK refuses a blank or a name taken.
@@ -543,16 +551,27 @@ fn naming(ctx: &Context, ed: &mut FamilyEditor) {
     ed.types_dialog.naming = Some(n);
 }
 
-/// Parameter Properties, as T2 describes a parameter: family or shared (picked from a shared parameters file, its name and
+/// Parameter Properties, as T2 describes a parameter: family or shared (picked from a loaded dictionary or a file, its name and
 /// kind the file's), its name, Type or Instance, reporting, what it holds, and the group it is listed under.
-fn editing(ctx: &Context, ed: &mut FamilyEditor) {
+fn editing(ctx: &Context, ed: &mut FamilyEditor, base: &Model) {
     let Some(mut e) = ed.types_dialog.editing.take() else { return };
     let (mut ok, mut cancel) = (false, false);
-    // The shared parameters file read again when its path changes.
+    // A shared parameter being edited opens on the loaded dictionary that holds it, looked for once.
+    if e.is_shared && !e.looked && e.file.trim().is_empty() {
+        e.looked = true;
+        if let Some(g) = e.shared
+            && let Some((path, list)) = base
+                .dictionaries
+                .values()
+                .map(|r| (r.path.clone(), read_parameters(&r.path)))
+                .find(|(_, read)| read.as_ref().is_ok_and(|l| l.iter().any(|q| q.0 == g)))
+        {
+            (e.file, e.read) = (path.clone(), Some((path, list)));
+        }
+    }
+    // The dictionary read again when its file changes.
     if e.is_shared && e.read.as_ref().is_none_or(|(path, _)| *path != e.file) && !e.file.trim().is_empty() {
-        let read = SharedFile::read(std::path::Path::new(e.file.trim()))
-            .map(|f| f.parameters.iter().filter_map(|d| d.kind().ok().map(|(k, of)| (d.guid, d.name.clone(), k, of))).collect());
-        e.read = Some((e.file.clone(), read));
+        e.read = Some((e.file.clone(), read_parameters(e.file.trim())));
     }
     let title = t("Parameter Properties");
     let r = Modal::new(UiId::new("family-parameter-properties"), title).width(520.0).show(ctx, |ui| {
@@ -562,20 +581,39 @@ fn editing(ctx: &Context, ed: &mut FamilyEditor) {
                 ui.radio_value(&mut e.is_shared, true, t("Shared parameter"));
             });
             if e.is_shared {
+                // The project's loaded dictionaries by name, or any other file by its path.
+                let loaded: Vec<(&String, &String)> = base.dictionaries.iter().map(|(n, r)| (n, &r.path)).collect();
+                if !loaded.is_empty() {
+                    ui.horizontal(|ui| {
+                        let l = ui.label(t("Dictionary:"));
+                        let now = loaded.iter().find(|(_, p)| **p == e.file).map_or_else(|| t("(none)").to_string(), |(n, _)| (*n).clone());
+                        let c = ComboBox::from_id_salt("family-parameter-dictionary").selected_text(now).width(300.0).show_ui(ui, |ui| {
+                            for (name, path) in &loaded {
+                                if ui.selectable_label(e.file == **path, name.as_str()).clicked() {
+                                    e.file = (*path).clone();
+                                }
+                            }
+                        });
+                        c.response.labelled_by(l.id);
+                    });
+                }
                 ui.horizontal(|ui| {
-                    let l = ui.label(t("Shared parameters file:"));
+                    let l = ui.label(t("Path"));
                     ui.add_sized([300.0, ui.spacing().interact_size.y], TextEdit::singleline(&mut e.file)).labelled_by(l.id);
                 });
                 match &e.read {
                     Some((_, Ok(list))) => {
-                        let names: Vec<String> = list.iter().map(|(_, n, _, _)| n.clone()).collect();
+                        let names: Vec<String> = list.iter().map(|(_, n, ..)| n.clone()).collect();
                         let now = list.iter().find(|(g, ..)| Some(*g) == e.shared).map(|(_, n, ..)| n.clone()).unwrap_or_default();
                         ui.horizontal(|ui| {
                             ui.label(t("Parameter:"));
                             if let Some(n) = pick(ui, t("Shared parameter").to_string(), &now, &names)
-                                && let Some((g, name, kind, of)) = list.iter().find(|(_, x, ..)| *x == n)
+                                && let Some((g, name, kind, of, instance)) = list.iter().find(|(_, x, ..)| *x == n)
                             {
                                 (e.shared, e.name, e.kind, e.of) = (Some(*g), name.clone(), *kind, *of);
+                                if let Some(instance) = instance {
+                                    e.instance = *instance;
+                                }
                             }
                         });
                     }
@@ -674,6 +712,22 @@ fn editing(ctx: &Context, ed: &mut FamilyEditor) {
         }
     }
     ed.types_dialog.editing = Some(e);
+}
+
+/// The parameters a shared parameter can be picked from in the file at `path`: a shared parameters file
+/// (`.txt`), whose family type parameters keep their category, or a dictionary (`.bimparams`) or table (`.xlsx`, `.csv`),
+/// whose definitions bring their kind and scope. A definition without a GUID can't be shared, and is left out.
+fn read_parameters(path: &str) -> Result<Vec<Listed>, String> {
+    if path.to_lowercase().ends_with(".txt") {
+        let file = SharedFile::read(std::path::Path::new(path))?;
+        return Ok(file.parameters.iter().filter_map(|d| d.kind().ok().map(|(k, of)| (d.guid, d.name.clone(), k, of, None))).collect());
+    }
+    let read = table::read_file(path)?;
+    Ok(read
+        .definitions
+        .iter()
+        .filter_map(|q| Some((q.guid?, q.name.clone(), family_kind(q.kind), None, q.scope.map(|s| s == Scope::Instance))))
+        .collect())
 }
 
 /// Parameter Properties' OK: the parameter added to the draft, or the one edited changed (renamed wherever it is named).
