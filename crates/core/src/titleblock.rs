@@ -53,6 +53,7 @@ pub const AUTO: &[(&str, &str)] = &[
     ("SHEET_NAME", "the sheet's name"),
     ("SHEET_NUMBER", "the sheet's number"),
     ("SCALE", "the scale of the views on it (1 : 100), or AS INDICATED when they differ"),
+    ("PAPER", "the sheet's paper size (A3, ANSI D)"),
     ("DATE", "today's date, as the project's language writes dates"),
     ("SHEET_INDEX", "the sheet's place among the project's sheets, by number, from 1 (two digits)"),
     ("SHEET_COUNT", "how many sheets the project has (two digits)"),
@@ -167,6 +168,9 @@ pub struct Text {
     /// How much wider than its font draws it.
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub width_factor: f64,
+    /// A box, width by height in mm, its words wrap inside and its size shrinks until they fit; none, one line as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wrap: Option<[f64; 2]>,
 }
 
 fn one() -> f64 {
@@ -250,6 +254,7 @@ impl Default for TitleBlock {
                     align: Align::Left,
                     color: None,
                     width_factor: 1.0,
+                    wrap: None,
                 },
                 Text {
                     at: P2(4.0, 15.25),
@@ -259,6 +264,7 @@ impl Default for TitleBlock {
                     align: Align::Left,
                     color: None,
                     width_factor: 1.0,
+                    wrap: None,
                 },
                 Text {
                     at: P2(4.0, 6.0),
@@ -268,6 +274,7 @@ impl Default for TitleBlock {
                     align: Align::Left,
                     color: None,
                     width_factor: 1.0,
+                    wrap: None,
                 },
                 Text {
                     at: P2(w - 25.0, 9.5),
@@ -277,6 +284,7 @@ impl Default for TitleBlock {
                     align: Align::Center,
                     color: None,
                     width_factor: 1.0,
+                    wrap: None,
                 },
             ],
             fields: Vec::new(),
@@ -355,7 +363,21 @@ impl Model {
             return self.title_blocks.get_key_value(&sh.title_block).map(|(n, t)| (n.as_str(), t));
         }
         let paper = crate::model::paper_name(&sh.size);
-        self.title_blocks.iter().find(|(_, t)| t.sizes.iter().any(|s| crate::model::paper_name(s) == paper)).map(|(n, t)| (n.as_str(), t))
+        if let Some(found) = self.title_blocks.iter().find(|(_, t)| t.sizes.iter().any(|s| crate::model::paper_name(s) == paper)) {
+            return Some((found.0.as_str(), found.1));
+        }
+        // A standard that owns a title block draws it when the project names no other for the paper.
+        self.standard_title_block().filter(|(_, t)| t.sizes.is_empty() || t.sizes.iter().any(|s| crate::model::paper_name(s) == paper))
+    }
+
+    /// The title block of the technical standard the project follows, when it owns one: the Ukrainian standard's
+    /// ДСТУ form 3 among them.
+    pub fn standard_title_block(&self) -> Option<(&str, &TitleBlock)> {
+        match &self.standard {
+            Some(crate::standards::StandardRef::Builtin(std)) => std.definition().adopted_title_block(),
+            Some(crate::standards::StandardRef::Custom(name)) => self.standards.get(name).and_then(|d| d.adopted_title_block()),
+            None => None,
+        }
     }
 }
 
@@ -460,6 +482,11 @@ impl TitleBlock {
             if !(0.1..=10.0).contains(&t.width_factor) {
                 return Err(format!("{who}: text {i}'s width factor, {}, isn't from 0.1 to 10", t.width_factor));
             }
+            if let Some([w, h]) = t.wrap
+                && !(w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 && w <= 2.0 * MAX_SIZE && h <= 2.0 * MAX_SIZE)
+            {
+                return Err(format!("{who}: text {i}'s wrap box is {w} by {h} mm; each is more than 0 and up to {}", 2.0 * MAX_SIZE));
+            }
             if t.text.chars().count() > MAX_TEXT || t.text.contains(['\n', '\r']) {
                 return Err(format!("{who}: text {i} is one line of up to {MAX_TEXT} characters"));
             }
@@ -497,21 +524,69 @@ impl TitleBlock {
 }
 
 impl Text {
-    /// It laid out in `font` as it letters `shown` (its text with its fields filled in): one line, mm, y down from its top left.
+    /// `shown` laid out at `size`, one line, mm, y down from its top left.
+    fn typeset(&self, font: &str, shown: &str, size: f64) -> crate::text::Layout {
+        let t = crate::text::TextType { font: font.to_string(), size, width_factor: self.width_factor, ..crate::text::TextType::default() };
+        crate::text::layout(&t, shown, &[])
+    }
+
+    /// `shown` with its words broken into lines no wider than `width` at `size`; a word too long to fit is split between
+    /// characters, so no line leaves the box.
+    fn wrap(&self, font: &str, shown: &str, size: f64, width: f64) -> String {
+        let fits = |text: &str| self.typeset(font, text, size).width <= width + 1e-6;
+        let mut lines: Vec<String> = Vec::new();
+        let mut line = String::new();
+        for word in shown.split_whitespace() {
+            let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+            if fits(&candidate) {
+                line = candidate;
+                continue;
+            }
+            if !line.is_empty() {
+                lines.push(std::mem::take(&mut line));
+            }
+            if fits(word) {
+                line = word.to_string();
+                continue;
+            }
+            // A word wider than the box: split it between characters.
+            let mut chunk = String::new();
+            for ch in word.chars() {
+                let candidate = format!("{chunk}{ch}");
+                if !chunk.is_empty() && !fits(&candidate) {
+                    lines.push(std::mem::take(&mut chunk));
+                }
+                chunk.push(ch);
+            }
+            line = chunk;
+        }
+        if !line.is_empty() {
+            lines.push(line);
+        }
+        if lines.is_empty() { shown.to_string() } else { lines.join("\n") }
+    }
+
+    /// It laid out in `font` as it letters `shown` (its text with its fields filled in): one line, or, with a `wrap` box,
+    /// its words wrapped inside it and its size reduced until they fit, mm, y down from its top left.
     pub fn layout(&self, font: &str, shown: &str) -> crate::text::Layout {
-        let t = crate::text::TextType {
-            font: font.to_string(),
-            size: self.size,
-            width_factor: self.width_factor,
-            ..crate::text::TextType::default()
-        };
-        crate::text::layout(&t, shown, &crate::text::styles(&t, shown, false, &[]))
+        let Some([width, height]) = self.wrap else { return self.typeset(font, shown, self.size) };
+        let width = width.max(0.1);
+        let mut size = self.size.max(MIN_LETTERING);
+        loop {
+            let text = self.wrap(font, shown, size, width);
+            let layout = self.typeset(font, &text, size);
+            if (layout.width <= width + 1e-6 && layout.height <= height.max(0.1) + 1e-6) || size <= MIN_LETTERING {
+                return layout;
+            }
+            size = (size * 0.9).max(MIN_LETTERING);
+        }
     }
 
     /// The box round it as it letters `shown` in `font`, mm from the title block's corner: its four corners, from the start of
-    /// its baseline (a little under it) round counter-clockwise, turned with it.
+    /// its baseline (a little under it) round counter-clockwise, turned with it. A wrapped text's box is its whole block.
     pub fn outline(&self, font: &str, shown: &str) -> [P2; 4] {
-        let w = self.layout(font, shown).width.max(self.size);
+        let layout = self.layout(font, shown);
+        let w = layout.width.max(layout.size);
         let start = match self.align {
             Align::Left => 0.0,
             Align::Center => -w / 2.0,
@@ -520,8 +595,8 @@ impl Text {
         let (s, c) = self.angle.to_radians().sin_cos();
         let along = |d: f64| P2(d * c, d * s);
         let up = |d: f64| P2(-d * s, d * c);
-        let a = self.at + along(start) + up(-0.25 * self.size);
-        let tall = 1.5 * self.size;
+        let (down, tall) = if self.wrap.is_some() { (layout.height / 2.0, layout.height) } else { (-0.25 * self.size, 1.5 * self.size) };
+        let a = self.at + along(start) + up(down);
         [a, a + along(w), a + along(w) + up(tall), a + up(tall)]
     }
 }
@@ -697,6 +772,7 @@ pub fn values(m: &Model, id: impl Key, scale: &str) -> BTreeMap<String, String> 
         ("SHEET_NAME", sheet.name.clone()),
         ("SHEET_NUMBER", sheet.number.clone()),
         ("SCALE", scale.to_string()),
+        ("PAPER", crate::model::paper_name(&sheet.size)),
         ("DATE", today(m.language)),
         ("SHEET_INDEX", format!("{index:02}")),
         ("SHEET_COUNT", format!("{:02}", numbers.len())),
@@ -793,7 +869,9 @@ pub fn draw(
             Align::Right => -layout.width,
         };
         let (s, c) = t.angle.to_radians().sin_cos();
-        let top_left = t.at + at + P2(start * c, start * s) + P2(-t.size * s, t.size * c);
+        // A wrapped block is centred on its point; a single line stands on it as it always has.
+        let up = if t.wrap.is_some() { layout.height / 2.0 } else { layout.size };
+        let top_left = t.at + at + P2(start * c, start * s) + P2(-up * s, up * c);
         let frame = crate::render::frame_at(d, top_left, t.angle);
         crate::render::lettering(d, &layout, frame, ink(t.color));
     }
@@ -887,9 +965,18 @@ pub fn from_dxf(dxf: &Dxf, mm: f64) -> (TitleBlock, BTreeMap<String, usize>) {
                 match tag.as_deref().map(str::to_ascii_uppercase).filter(|t| valid_key(t) && !is_auto(t)) {
                     Some(key) => {
                         attributes.entry(key.clone()).or_insert(text);
-                        tb.texts.push(Text { at, text: format!("{{{key}}}"), size, angle: *angle, align, color, width_factor: 1.0 });
+                        tb.texts.push(Text {
+                            at,
+                            text: format!("{{{key}}}"),
+                            size,
+                            angle: *angle,
+                            align,
+                            color,
+                            width_factor: 1.0,
+                            wrap: None,
+                        });
                     }
-                    None => tb.texts.push(Text { at, text, size, angle: *angle, align, color, width_factor: 1.0 }),
+                    None => tb.texts.push(Text { at, text, size, angle: *angle, align, color, width_factor: 1.0, wrap: None }),
                 }
             }
             Shape::Fill { rings, solid: true } => {
@@ -977,6 +1064,7 @@ mod tests {
             align: Align::Left,
             color: None,
             width_factor: 1.0,
+            wrap: None,
         });
         let key = key_for("Endereço da obra:");
         assert_eq!(key, "ENDERECO_DA_OBRA");
@@ -1005,6 +1093,7 @@ mod tests {
                 align: Align::Left,
                 color: None,
                 width_factor: 1.0,
+                wrap: None,
             });
         }
         assert_eq!(whole_key(" {planta} "), Some("PLANTA".into()));
@@ -1028,8 +1117,39 @@ mod tests {
     }
 
     #[test]
+    fn a_wrapped_text_fits_its_box_and_splits_a_word_too_long_for_it() {
+        let mut t = Text {
+            at: P2(50.0, 10.0),
+            text: "A very long sheet name that must not leave its cell".into(),
+            size: 5.0,
+            angle: 0.0,
+            align: Align::Center,
+            color: None,
+            width_factor: 1.0,
+            wrap: Some([40.0, 12.0]),
+        };
+        let layout = t.layout("Arial", &t.text);
+        assert!(layout.width <= 40.0 + 1e-6, "{} mm wide", layout.width);
+        assert!(layout.height <= 12.0 + 1e-6, "{} mm tall", layout.height);
+        assert!(layout.lines.len() > 1);
+        t.text = "Supercalifragilisticexpialidocious".into();
+        let layout = t.layout("Arial", &t.text);
+        assert!(layout.width <= 40.0 + 1e-6, "a long word is split: {} mm wide", layout.width);
+        assert!(layout.lines.len() > 1);
+    }
+
+    #[test]
     fn a_texts_outline_is_where_it_letters_turned_with_it() {
-        let t = Text { at: P2(10.0, 5.0), text: "ABC".into(), size: 2.0, angle: 0.0, align: Align::Right, color: None, width_factor: 1.0 };
+        let t = Text {
+            at: P2(10.0, 5.0),
+            text: "ABC".into(),
+            size: 2.0,
+            angle: 0.0,
+            align: Align::Right,
+            color: None,
+            width_factor: 1.0,
+            wrap: None,
+        };
         let [a, b, _, d] = t.outline("Arial", "ABC");
         assert!((b.0 - 10.0).abs() < 1e-9 && a.0 < 10.0 && a.1 < 5.0 && d.1 > 5.0 + 2.0, "{a:?} {b:?} {d:?}");
         let t = Text { angle: 90.0, align: Align::Left, ..t };

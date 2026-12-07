@@ -67,6 +67,7 @@ mod graphics;
 mod gridtypes;
 mod groups;
 mod guide_refs;
+mod headingui;
 pub mod icons;
 mod image_grips;
 mod inquiry;
@@ -113,6 +114,7 @@ mod script;
 mod section;
 mod section_box;
 mod section_worker;
+mod sectiontypes;
 pub mod settings;
 mod shape;
 pub mod shortcuts;
@@ -1002,6 +1004,10 @@ pub struct BimApp {
     spot_elevation_type_dialog: Option<leveltypes::SpotElevationTypeDialog>,
     /// Level Type Properties, while it's open.
     level_type_dialog: Option<leveltypes::LevelTypeDialog>,
+    /// Section Type Properties, while it's open.
+    section_type_dialog: Option<sectiontypes::SectionTypeDialog>,
+    /// Elevation Type Properties, while it's open.
+    elevation_type_dialog: Option<sectiontypes::ElevationTypeDialog>,
     /// The spot coordinate whose leader's end is being dragged.
     spot_grip: Option<Id>,
     /// The selected image's corner being dragged: the image, and which corner.
@@ -1327,6 +1333,9 @@ pub struct BimApp {
     /// What the Project Browser keeps to, and its search.
     browser_tab: browser::Tab,
     browser_find: String,
+    /// The family just loaded, highlighted in the browser, and whether it still has to be scrolled to.
+    browser_reveal: Option<String>,
+    browser_scroll: bool,
     /// Unsaved changes were dealt with: the window may close.
     closing: bool,
     title: String,
@@ -2086,6 +2095,8 @@ impl BimApp {
             spot_type_dialog: None,
             spot_elevation_type_dialog: None,
             level_type_dialog: None,
+            section_type_dialog: None,
+            elevation_type_dialog: None,
             spot_grip: None,
             image_grip: None,
             pdf_page_box: None,
@@ -2298,6 +2309,8 @@ impl BimApp {
             browser_picked: Vec::new(),
             browser_anchor: None,
             browser_fold: None,
+            browser_reveal: None,
+            browser_scroll: false,
             export_job: None,
             export_format: None,
             export_last: Default::default(),
@@ -2980,6 +2993,8 @@ impl BimApp {
             || self.spot_type_dialog.is_some()
             || self.spot_elevation_type_dialog.is_some()
             || self.level_type_dialog.is_some()
+            || self.section_type_dialog.is_some()
+            || self.elevation_type_dialog.is_some()
             || self.curtain_editor.is_some()
             || self.railing_editor.is_some()
             || self.go_to_view.is_some()
@@ -7460,6 +7475,9 @@ impl BimApp {
             (Sheet::Section(_) | Sheet::Paper(_), Tool::Text) => {
                 return msg!("Type the note in the Options Bar, then click where it goes.");
             }
+            (Sheet::Section(_) | Sheet::Paper(_), Tool::Component) if self.placing_annotation().is_some() => {
+                return msg!("Click where the annotation symbol goes.");
+            }
             (Sheet::Section(_), Tool::Spot) => return msg!("Click a point to mark its height."),
             (Sheet::Section(_), Tool::Dimension(..)) => {
                 return msg!("Pick levels, perpendicular grids or detail lines in this view, then click to place the dimension.");
@@ -7848,6 +7866,11 @@ impl BimApp {
             .or_else(|| m.families.iter().filter(|(_, f)| fits(f)).find_map(|(n, f)| f.types.keys().next().map(|t| (n.clone(), t.clone()))))
     }
 
+    /// The annotation family and type the Symbol tool places, when what it picked is one.
+    pub(crate) fn placing_annotation(&self) -> Option<(String, String)> {
+        self.placing().filter(|(f, _)| self.session.model.families.get(f).is_some_and(bimcraft_core::family::Family::is_annotation))
+    }
+
     // ---------- the middle: view tabs, schedules ----------
 
     /// The docked views' tabs: a click opens one, a drag moves it along the bar or, let go off it, floats it.
@@ -8095,6 +8118,8 @@ impl BimApp {
         self.spot_type_window(ctx);
         self.spot_elevation_type_window(ctx);
         self.level_type_window(ctx);
+        self.section_type_window(ctx);
+        self.elevation_type_window(ctx);
         self.curtain_editor_window(ctx);
         self.railing_editor_window(ctx);
         self.go_to_view_window(ctx);

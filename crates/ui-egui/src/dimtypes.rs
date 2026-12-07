@@ -94,8 +94,8 @@ impl BimApp {
         let r = Modal::new(UiId::new("dimension-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if locked {
-                    ui.label(RichText::new(t("Adopt Dimension & Annotations")).strong());
-                    ui.label(t("The project adopts its technical standard's dimension type: change the standard or turn Adopt Dimension & Annotations off in Manage > Technical Standards."));
+                    ui.label(RichText::new(t("Adopt Dimensions & Annotations")).strong());
+                    ui.label(t("The project adopts its technical standard's dimension type: change the standard or turn Adopt Dimensions & Annotations off in Manage > Technical Standards."));
                 }
                 asked = typeprops::head(
                     ui,

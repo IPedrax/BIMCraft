@@ -800,16 +800,19 @@ fill pattern's families are open they share the room with the list, half each. L
 note at the least window and asks that every button lie inside it. The room is worked out from the heights of the rows, not measured after layout, so a label that wraps
 in a language with long words can take a row or two more than it reserved: the dialog then scrolls a little instead of fitting exactly.
 
-Manage > Technical Standards (`standards.rs`) shows a built-in standard (NBR, ISO, ANSI, EU, JIS) as a preset that is read-only: its
+Manage > Technical Standards (`standards.rs`) shows a built-in standard (NBR, ISO, ANSI, EU, JIS, UA — DSTU B A.2.4-4:2009) as a preset that is read-only: its
 tabs say what it sets, the badge says `Built-in — read-only`, and Duplicate… makes a copy of the project's, either from the preset or
 from what the project draws now (Start from the project's current settings), and switches to it. A standard of the project's is
 edited in the same tabs: Overview (region, governing body, references, description, projection, default units), Line Weights, Sheets &
-Margins, Object Styles, and Dimensions & Annotations, with Save, Rename and Delete. A banner says when the project's values differ from
+Margins, Object Styles, and Dimensions & Annotations, with Save, Rename and Delete. The Ukrainian preset's Dimensions &
+Annotations tab shows its dimension type, `UA – Level Head` (`±0.000`), `UA – Spot Elevation` (`+3.600` in a frame),
+`UA – Section` (`1—1`), `UA – Elevation` (`А—А`), its `UA – 2.5` to `UA – 10.0` text types, its four annotation families and
+`UA – Title Block` (ДСТУ form 3, 185 × 55 mm); the same tab edits the adopted type names and the title block in a copy. A banner says when the project's values differ from
 the standard and offers Save as my standard (a copy of the drawing) or Adopt the standard. Line Weights, Object Styles, and the Spot
 Elevation and Level Type Properties dialogs follow the same rule: under a built-in standard their fields are read-only and a
 Duplicate Standard… button makes the copy; under one of the project's they edit it. Project units are never locked. The dialog applies a
 standard with Adapt Line Weights, Adapt Object Styles and Adapt Project Units (on by default), as one
-undo step; changing the standard's fields saves into the project too. Adopt Dimension & Annotations is kept with the project: on, the
+undo step; changing the standard's fields saves into the project too. Adopt Dimensions & Annotations is kept with the project: on, the
 standard's dimension type is written into the project, every dimension already drawn takes it, a new one takes it by default, its
 adopted level head and spot elevation come in and every level and spot elevation takes them, and Properties refuses another
 dimension, level or spot type with a message saying to change the standard or turn it off; off, they are the project's again.
@@ -911,8 +914,24 @@ Tests and capture switches: `tests/sketch.rs`, `BIMCRAFT_ROOF_MULTI_DUMP` and `B
 
 A spot elevation and a level draw their label in a type, chosen in the Type Selector: Edit Type in Properties (or the Project
 Browser) opens Spot Elevation Type Properties or Level Type Properties (`leveltypes.rs`). The dialogs set the label's units
-and places, its marker (`symbol`, `symbol_size`, a triangle, none or a rectangle) and its lettering, and a level's `show_name`; a preview under them reads zero,
+and places, its marker (`symbol`, `symbol_size`, a triangle, none, a rectangle or an annotation family) and its lettering, and
+a level's `show_name`; a preview under them reads zero,
 `+3.6` and `-0.45` as the type will, with the project's signs. The signs themselves stay in Manage > Project Units.
+
+A section and an elevation draw their head in a type too, chosen in the Type Selector: Edit Type in Properties (or the
+Project Browser) opens Section Type Properties or Elevation Type Properties (`sectiontypes.rs`). The dialogs set the marks at
+a section's ends (`flag`, `tick`, `annotation_family`, `none`) or an elevation's mark (`circle_flag`, `arrow`,
+`annotation_family`, `none`), the heading's label and text offset, its numbering (`manual`/`auto`, Arabic or Cyrillic upper,
+prefix, suffix, separator and skipped letters) and its lettering; a preview shows the head. **Start Marker** and **End Marker**
+each open **Heading Family (Start Marker)** and **Parameter Links (Start Marker)**, or the **End Marker** pair, when
+`Annotation Family` is picked; otherwise those groups stay visible, greyed and untouchable. Elevation's **Marker** does the same
+for its one **Heading Family**. Every dialog puts **Heading Family** right after **Marker**, then **Parameter Links**; **Family
+Type** and **Family Offset** appear only once a family is chosen. A family puts an annotation in the head: each instance text
+parameter is given an owner value (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`). Whether that family's text stays
+horizontal when the mark turns is its own **Text Rotation** list in Family Category and Parameters: **Upright**, **Rotate with
+Family** (flips a half-turn back) or **Follow Family**. `{number}` is the view's **Number** in Properties, or the next free one
+when the type's numbering is Automatic. `section` and `elevation` take the type and number, and `elements`/`modify` give and take both with the
+finished `heading_text`.
 
 ## Background grids
 
