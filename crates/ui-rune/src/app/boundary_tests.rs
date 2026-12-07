@@ -99,9 +99,9 @@ fn ceiling_roof_and_shaft_are_sketched_with_what_their_options_bar_says() {
     rectangle(&mut app, P2(1000.0, 1000.0), P2(7000.0, 5000.0));
     assert!(app.finish_boundary(), "{:?}", app.message);
     let roof = ids(&app, "roof")[0];
-    let m = &app.session.model;
-    let above = m.level_above(app.level.expect("a level")).and_then(|g| m.elements.id(g));
-    assert_eq!(field(&app, roof, "level").as_u64(), above, "a roof stands on the level above the plan");
+    let above = app.session.model.level_above(app.level.expect("a level"));
+    let Some(Element::Roof(r)) = app.session.model.elements.get(roof) else { panic!("a roof") };
+    assert_eq!(Some(r.level), above, "a roof stands on the level above the plan");
     assert_eq!(field(&app, roof, "slope"), serde_json::json!(30.0));
 
     app.set_tool("shaft");
@@ -109,7 +109,8 @@ fn ceiling_roof_and_shaft_are_sketched_with_what_their_options_bar_says() {
     assert!(app.finish_boundary(), "{:?}", app.message);
     let shaft = ids(&app, "shaft")[0];
     assert_eq!(field(&app, shaft, "area_m2"), serde_json::json!(2.0));
-    assert_eq!(field(&app, shaft, "top_level").as_u64(), above, "up to the next level");
+    let Some(Element::Shaft(sh)) = app.session.model.elements.get(shaft) else { panic!("a shaft") };
+    assert_eq!(sh.top_level, above, "up to the next level");
 }
 
 #[test]
@@ -190,7 +191,10 @@ shaft {{"boundary": [[3000,2000],[4000,2000],[4000,4000],[3000,4000]]}}"#
 
 #[test]
 fn cancelling_an_edit_leaves_the_element_as_it_was_and_selects_it_again() {
-    let mut app = with(&format!(r#"{BOX}{}floor {{"boundary": [[1000,1000],[7000,1000],[7000,5000],[1000,5000]]}}"#, "\n"));
+    let mut app = with(&format!(
+        r#"{BOX}
+floor {{"boundary": [[1000,1000],[7000,1000],[7000,5000],[1000,5000]]}}"#
+    ));
     let floor = ids(&app, "floor")[0];
     app.select(vec![floor]);
     assert!(app.edit_boundary(), "{:?}", app.message);
