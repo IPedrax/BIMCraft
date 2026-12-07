@@ -24628,3 +24628,11 @@ msgstr ""
 #: crates/ui-egui/src/canvas.rs:6016
 #~ msgid "{} up"
 #~ msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:104
+msgid "This model's 3D view needs about {}, more than the {} free: every element is shown, and the machine may be slow while it makes room."
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:99
+msgid "This model's 3D view needs about {}, more than the {} of memory this machine has beside the open project, so it isn't drawn. Nothing is left out of a 3D view to make it fit."
+msgstr ""
