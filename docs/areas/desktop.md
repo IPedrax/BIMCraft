@@ -296,6 +296,12 @@ button turn the view, one key, for the same reason a trackpad can't make the mid
 selection box, as in a plan, adding to the selection with Shift held (the family editor's views have no box, so there it still orbits, `Orbit::hand_orbits`); it takes levels by what of
 them is drawn, the far edges of each plane and its head (`Orbit::select`, drawn by `canvas::box_shapes`), which picks what `Scene::in_box` finds: from the left what lies wholly
 inside, from the right what it touches, by where the model is rather than what's in front, so what's behind is boxed too.
+
+On a sheet, Rotate (RO) turns the selected viewports and sheet notes about the middle of the selection (a viewport's
+`at`): the Options Bar's Angle and Enter, or two clicks, give the angle; Place Centre moves the centre; Space and
+Shift+Space turn ±90° and keep the tool. Properties shows a viewport's Rotation as a number and as 0°, 90°, 180° and
+270°.
+
 In Modify the arrow keys nudge the selection, as Revit's do (`BimApp::nudge_keys`, issue 529): right, left, up or down on screen in a
 plan or a ceiling plan however it is turned, along its line or up in a section or an elevation (`move` with its `view`). A step is
 `NUDGE_PX` pixels at the view's zoom rounded down to 1, 2 or 5 times a power of ten, at least a millimetre (`nudge_step`); Shift

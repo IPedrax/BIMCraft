@@ -1875,15 +1875,18 @@ pub static ALL: &[Command] = &[
         ui_msg!("Place View"),
         &[],
         "{sheet: number or id, view: a level's, section's, elevation's, schedule's or 3D view's name or id, at?: [x, y], \
-         scale?, azimuth?, elevation?, detail_number?: positive integer} puts the view on the sheet at 1 : `scale` (by default the view's own, see `scale`; an \
+         scale?, angle?, azimuth?, elevation?, detail_number?: positive integer} puts the view on the sheet at 1 : `scale` (by \
+         default the view's own, see `scale`; an \
          unscaled 3D view uses the finest offered project scale from the default up that fits the sheet's room, or the coarsest \
          if none fits; a schedule keeps its size), its middle `at` mm from the paper's bottom left corner (by default in a free \
          spot clear of the other views, their titles and the title block, or in the title block's drawing area; right of all \
-         views when full); a view goes on one sheet. `detail_number` is only for a section and is unique on the sheet; \
-         `modify` can renumber it or clear it with null. Returns {id, at, scale}, and a `warning` when the view or its title reaches \
-         past the paper. Told a scale of its own, the viewport keeps it whatever the view's later changes, until \
-         `modify {follow_scale: true}`, which gives it the view's scale again, whatever `scale` comes with it. A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from `azimuth` \
-         and `elevation` degrees) comes to be as it's first placed",
+         views when full); `angle` turns it counter-clockwise about its middle, degrees, 0 by default, and the free spot and \
+         the paper test use its turned bounds; a view goes on one sheet. `detail_number` is only for a section and is unique \
+         on the sheet; `modify` can renumber it or clear it with null. Returns {id, at, scale, angle}, and a `warning` when \
+         the view or its title reaches past the paper. Told a scale of its own, the viewport keeps it whatever the view's later \
+         changes, until `modify {follow_scale: true}`, which gives it the view's scale again, whatever `scale` comes with it. A \
+         schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from `azimuth` and `elevation` degrees) comes to be \
+         as it's first placed",
         place,
     ),
     edit(
@@ -2613,7 +2616,9 @@ pub static ALL: &[Command] = &[
          {top?, cut?, bottom?, depth?: mm, top_from?, bottom_from?, depth_from?: associated|above|below|unlimited|{level: \
          id|GUID}}: each plane an offset over the level it is measured from (the plan's own, the next up or down, one \
          named, or no limit); the cut plane is the plan's own level's, and a top of null from its own level is the level above. \
-         The planes must run top ≥ cut plane ≥ bottom ≥ view depth where they are",
+         The planes must run top ≥ cut plane ≥ bottom ≥ view depth where they are. A viewport's `angle` is its turn on the \
+         sheet, absolute degrees counter-clockwise about its middle (0 to 360); with `ids`, a warning says when the turned \
+         view or its title reaches past the paper",
         modify,
     ),
     edit(
@@ -2743,8 +2748,10 @@ pub static ALL: &[Command] = &[
         "rotate",
         ui_msg!("Rotate"),
         &["RO"],
-        "{ids: [id,…], about: [x, y], angle, copy?} turns elements about a point by `angle` degrees, counter-clockwise; walls \
-         joined to them stay joined, and doors and windows turn with their walls",
+        "{ids: [id,…], about?: [x, y], angle, copy?} turns elements about a point by `angle` degrees, counter-clockwise; walls \
+         joined to them stay joined, and doors and windows turn with their walls. A viewport turns on its sheet about its own \
+         middle (or `about`), its title staying horizontal; it is never copied or mirrored, and it turns apart from model \
+         elements, though with the sheet's own notes it may",
         rotate,
     ),
     edit(
@@ -2764,7 +2771,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Mirror"),
         &["MM", "DM"],
         "{ids: [id,…], axis: [[x, y], [x, y]], copy?} mirrors elements across the line through two points; mirrored doors \
-         and windows face the other way",
+         and windows face the other way; a viewport is turned, not mirrored",
         mirror,
     ),
     edit(
@@ -4434,6 +4441,19 @@ pub(crate) fn num(c: &str, p: &Value, key: &str) -> Result<Option<f64>, String> 
             .filter(|x| x.is_finite() && x.abs() <= MAX_COORD)
             .map(Some)
             .ok_or_else(|| bad(c, format!("`{key}` must be a number in mm, got {v}"))),
+        None => Ok(None),
+    }
+}
+
+/// `key` as an angle in degrees, finite and within [`MAX_COORD`]; none when absent.
+fn angle_param(c: &str, p: &Value, key: &str) -> Result<Option<f64>, String> {
+    match p.get(key) {
+        v if absent(v) => Ok(None),
+        Some(v) => v
+            .as_f64()
+            .filter(|x| x.is_finite() && x.abs() <= MAX_COORD)
+            .map(Some)
+            .ok_or_else(|| bad(c, format!("`{key}` must be an angle in degrees, got {v}"))),
         None => Ok(None),
     }
 }
@@ -20176,6 +20196,7 @@ fn place(s: &mut Session, p: &Value) -> R {
         None => return Err(bad(c, "`sheet`, a sheet's number or id, is required")),
     };
     let scale = num(c, p, "scale")?;
+    let angle = angle_param(c, p, "angle")?.map_or(0.0, crate::model::normalize_angle);
     let at = point_opt(c, p, "at")?;
     let view = match p.get("view") {
         Some(Value::String(n)) => match m.view_named(n) {
@@ -20209,10 +20230,10 @@ fn place(s: &mut Session, p: &Value) -> R {
     };
     // The view's own scale, unless told another; an unscaled 3D view's, one that fits the paper.
     let own = scale.is_none();
-    let scale = scale.unwrap_or_else(|| sheet::default_scale(&s.model, sheet, view));
+    let scale = scale.unwrap_or_else(|| sheet::default_scale(&s.model, sheet, view, angle));
     let at = match at {
         Some(at) => at,
-        None => sheet::automatic_center(&s.model, sheet, view, scale, detail_number).map_err(|why| bad(c, why))?,
+        None => sheet::automatic_center(&s.model, sheet, view, scale, angle, detail_number).map_err(|why| bad(c, why))?,
     };
     // Off the paper, by hand or for want of room on it, it goes there all the same, and the reply says so. A detail placed
     // at another scale than its own is drawn so, but its callout says the detail's scale: say that too.
@@ -20222,11 +20243,11 @@ fn place(s: &mut Session, p: &Value) -> R {
         }
         _ => None,
     };
-    let warning = own_detail.or_else(|| sheet::off_paper(&s.model, sheet, view, scale, at, detail_number));
+    let warning = own_detail.or_else(|| sheet::off_paper(&s.model, sheet, view, scale, at, angle, detail_number));
     let (sheet, view) = (s.model.guid(sheet), s.model.guid(view));
     // Told another, it keeps that one: only a viewport at its view's scale follows the view.
-    let id = s.model_mut().insert(Element::Viewport(Viewport { sheet, view, at, scale, follow_scale: own, detail_number }));
-    let mut out = json!({"id": id, "at": at, "scale": scale});
+    let id = s.model_mut().insert(Element::Viewport(Viewport { sheet, view, at, scale, angle, follow_scale: own, detail_number }));
+    let mut out = json!({"id": id, "at": at, "scale": scale, "angle": angle});
     if let Some(w) = warning {
         out["warning"] = json!(w);
     }
@@ -23674,6 +23695,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
             n.runs = crate::text::remap(&old.text, &n.text, &old.runs);
         }
         if let (Element::Viewport(old), Element::Viewport(new)) = (e, &mut e2) {
+            new.angle = crate::model::normalize_angle(new.angle);
             if new.follow_scale && (!old.follow_scale || fields.get("follow_scale") == Some(&Value::Bool(true))) {
                 // Told to follow (again), it takes its view's scale now, not at the view's next change, whatever `scale` is
                 // given with it.
@@ -23740,6 +23762,11 @@ fn modify(s: &mut Session, p: &Value) -> R {
             edited.push((fid, e));
         }
     }
+    // A turned viewport may reach past the paper, as `place` says; report the first that does.
+    let warning = edited.iter().find_map(|(_, e)| match e {
+        Element::Viewport(v) => sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number),
+        _ => None,
+    });
     let m = s.model_mut();
     for (id, e) in edited {
         m.elements.insert(id, e);
@@ -23763,7 +23790,13 @@ fn modify(s: &mut Session, p: &Value) -> R {
     }
     match (p.get("ids"), ids.as_slice()) {
         (None, [one]) => Ok(element_json(&s.model, *one)),
-        _ => Ok(json!({"modified": ids})),
+        _ => {
+            let mut out = json!({"modified": ids});
+            if let Some(w) = warning {
+                out["warning"] = json!(w);
+            }
+            Ok(out)
+        }
     }
 }
 
@@ -23978,7 +24011,13 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             ));
         }
         Element::Link(l) => (l.at, l.angle) = turned(f, l.at, l.angle),
-        Element::Viewport(v) => v.at = f(v.at),
+        Element::Viewport(v) if mo.mirror => {
+            return Err(bad(c, "a viewport is turned, not mirrored: use rotate"));
+        }
+        Element::Viewport(v) => {
+            let (at, angle) = turned(f, v.at, v.angle);
+            (v.at, v.angle) = (at, crate::model::normalize_angle(angle));
+        }
         Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => (col.at, col.angle) = turned(f, col.at, col.angle),
         // A run keeps its heights at its ends; its section is the same either way round.
         crate::model::run_arm!(r) => (r.start, r.end) = (f(r.start), f(r.end)),
@@ -24855,6 +24894,9 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
 /// Copied dimensions and tags go onto the copies of what they measure and name, where there are.
 fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
     let m = &s.model;
+    if ids.iter().any(|id| matches!(m.elements.get(*id), Some(Element::Viewport(_)))) {
+        return Err(bad(c, "a viewport isn't copied: place the view again or rotate it"));
+    }
     // A circuit is of its devices and its board, which a copy of them is not on: copy those, and make a circuit of the copies.
     let kept: Vec<Id> =
         ids.iter().copied().filter(|id| !matches!(m.elements.get(id), Some(Element::Circuit(_) | Element::PanelSchedule(_)))).collect();
@@ -25884,8 +25926,36 @@ fn paste(s: &mut Session, p: &Value) -> R {
 fn rotate(s: &mut Session, p: &Value) -> R {
     let c = "rotate";
     let ids = ids_param(c, &s.model, p)?;
-    let about = point_req(c, p, "about")?;
-    let angle = num(c, p, "angle")?.ok_or_else(|| bad(c, "`angle` in degrees, counter-clockwise, is required"))?;
+    let m = &s.model;
+    // A viewport is in paper mm, apart from the model: it may turn with the sheet's own notes, never with model elements,
+    // and all its viewports sit on one sheet.
+    let sheet = ids.iter().find_map(|id| match m.elements.get(*id) {
+        Some(Element::Viewport(v)) => Some(v.sheet),
+        _ => None,
+    });
+    if let Some(sheet) = sheet {
+        for id in &ids {
+            match m.elements.get(*id) {
+                Some(Element::Viewport(v)) if v.sheet == sheet => {}
+                Some(e) if m.annotation_plan(e) == Some(sheet) => {}
+                _ => {
+                    return Err(bad(c, "a viewport turns on its sheet, apart from model elements; rotate them separately"));
+                }
+            }
+        }
+    }
+    let about = match point_opt(c, p, "about")? {
+        Some(about) => about,
+        // One viewport turns about its own middle unless told otherwise.
+        None => match ids.as_slice() {
+            [one] => match m.elements.get(*one) {
+                Some(Element::Viewport(v)) => v.at,
+                _ => return Err(bad(c, "`about` [x, y] is required")),
+            },
+            _ => return Err(bad(c, "`about` [x, y] is required")),
+        },
+    };
+    let angle = angle_param(c, p, "angle")?.ok_or_else(|| bad(c, "`angle` in degrees, counter-clockwise, is required"))?;
     let (sin, cos) = angle.to_radians().sin_cos();
     let turn = |q: P2| {
         let d = q - about;
@@ -25893,15 +25963,29 @@ fn rotate(s: &mut Session, p: &Value) -> R {
     };
     let mo = Motion { map: &turn, slide: None, mirror: false };
     if flag(c, p, "copy")? {
+        if ids.iter().any(|id| matches!(m.elements.get(*id), Some(Element::Viewport(_)))) {
+            return Err(bad(c, "a viewport isn't copied: place the view again or rotate it"));
+        }
         return duplicate(c, s, &ids, &mo);
     }
     relocate(c, s, &crate::groups::with_members(&s.model, &ids), &mo, None)?;
-    Ok(json!({"rotated": ids}))
+    let warning = ids.iter().find_map(|id| match s.model.elements.get(*id) {
+        Some(Element::Viewport(v)) => sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number),
+        _ => None,
+    });
+    let mut out = json!({"rotated": ids});
+    if let Some(w) = warning {
+        out["warning"] = json!(w);
+    }
+    Ok(out)
 }
 
 fn mirror(s: &mut Session, p: &Value) -> R {
     let c = "mirror";
     let ids = ids_param(c, &s.model, p)?;
+    if ids.iter().any(|id| matches!(s.model.elements.get(*id), Some(Element::Viewport(_)))) {
+        return Err(bad(c, "a viewport is turned, not mirrored: use rotate"));
+    }
     let axis = points(c, p, "axis")?;
     let (a, b) = match axis.as_slice() {
         [a, b] if a.dist(*b) > TOL => (*a, *b),

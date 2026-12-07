@@ -302,12 +302,18 @@ fn draw(surface: &mut Surface, d: &Drawing, place: Option<Place>, opaque: bool) 
                 }));
                 surface.draw_path(&path);
             }
-            Prim::Image { at, width, height, rgba, .. } => {
+            Prim::Image { at, width, height, rgba, angle, .. } => {
                 let (Some(img), Some(size)) = (image(*width, *height, rgba, opaque), Size::from_wh(*width as f32, *height as f32)) else {
                     continue;
                 };
                 surface.push_transform(&Transform::from_translate(at.0, at.1));
+                if angle.is_finite() && *angle != 0.0 {
+                    surface.push_transform(&Transform::from_rotate_at(angle.to_degrees(), *width as f32 / 2.0, *height as f32 / 2.0));
+                }
                 surface.draw_image(img, size);
+                if angle.is_finite() && *angle != 0.0 {
+                    surface.pop();
+                }
                 surface.pop();
             }
         }
@@ -575,7 +581,7 @@ mod tests {
     #[test]
     fn a_picture_with_clear_parts_keeps_its_mask_but_not_in_pdf_a_1() {
         let mut d = Drawing::new(crate::render::View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width: 10, height: 10 });
-        d.push(Prim::Image { at: (0.0, 0.0), width: 2, height: 1, rgba: vec![255, 0, 0, 255, 0, 0, 0, 0], ink: false });
+        d.push(Prim::Image { at: (0.0, 0.0), width: 2, height: 1, rgba: vec![255, 0, 0, 255, 0, 0, 0, 0], ink: false, angle: 0.0 });
         let mask = |archive| {
             let bytes = document(&[Page::new(&d, P2(10.0, 10.0))], &Settings { archive, ..Settings::default() }).unwrap();
             bytes.windows(6).any(|w| w == b"/SMask")
