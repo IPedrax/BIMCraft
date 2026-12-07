@@ -25531,3 +25531,149 @@ msgstr ""
 #: crates/ui-egui/src/scale.rs:76
 msgid "select what to scale first"
 msgstr ""
+
+#: crates/ui-egui/src/background.rs:283
+msgid "<none>"
+msgstr ""
+
+#: crates/ui-egui/src/background.rs:267
+msgid "Add Color"
+msgstr ""
+
+#: crates/ui-egui/src/background.rs:306
+msgid "At elevation 0 and below the view shows one colour, its edge following the camera as it turns"
+msgstr ""
+
+#: crates/ui-egui/src/background.rs:250
+msgid "Bottom (ground)"
+msgstr ""
+
+#: crates/core/src/commands.rs:2565
+#: crates/ui-egui/src/context.rs:134
+msgid "Change Base Level"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/openings.rs:123
+msgid "Click a wall to place it."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7329
+msgid "Click a wall, a line or a grid to mirror about."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7331
+msgid "Click its second point: the selection shows how it would mirror."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7320
+msgid "Click the base point on the model. Turned to a side with the triad, points go up and down as well as along."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7328
+msgid "Click the end of the angle: the selection shows how it would turn."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7330
+msgid "Click the mirror axis's first point on the model."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7326
+msgid "Click the start of the angle on the model, about the centre shown."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7323
+msgid "Click where the base point goes: the selection shows where it would stand."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7283
+msgid "Click where the new level goes, or type its elevation in the Options Bar, then Create."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7334
+msgid "Click where the new level goes: at the height of what is under the cursor, or, turned to a side with the triad, anywhere."
+msgstr ""
+
+#: crates/ui-egui/src/background.rs:30
+msgid "Fill the view"
+msgstr ""
+
+#: crates/ui-egui/src/background.rs:31
+msgid "Fit inside the view"
+msgstr ""
+
+#: crates/ui-egui/src/background.rs:23
+msgid "Gradient"
+msgstr ""
+
+#: crates/ui-egui/src/background.rs:308
+msgid "Ground"
+msgstr ""
+
+#: crates/ui-egui/src/background.rs:305
+msgid "Horizon"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/tools3d.rs:338
+#: crates/ui-egui/src/section/tools.rs:148
+msgid "Level at {}"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/tools3d.rs:231
+msgid "Pick a line, a wall or a grid to mirror about."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7317
+msgid "Point at a wall: the opening shows where a click puts it. Space flips it; Esc stops."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/tools3d.rs:212
+msgid "Point at the model, or at a level's plane, to take a point."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/tools3d.rs:238
+msgid "Select what to change first."
+msgstr ""
+
+#: crates/ui-egui/src/background.rs:21
+msgid "Solid Color"
+msgstr ""
+
+#: crates/ui-egui/src/background.rs:32
+msgid "Stretch over the view"
+msgstr ""
+
+#: crates/ui-egui/src/background.rs:299
+msgid "The canvas's own colour, as in every other view."
+msgstr ""
+
+#: crates/ui-egui/src/background.rs:249
+msgid "Top (sky)"
+msgstr ""
+
+#: crates/ui-egui/src/background.rs:22
+msgid "Two Colors"
+msgstr ""
+
+#: crates/ui-egui/src/background.rs:206
+msgid "What the 3D view shows where the model doesn't: a colour, two colours, a gradient or a picture"
+msgstr ""
+
+#: crates/ui-egui/src/background.rs:220
+msgid "a background is a 3D view's: open one from the Project Browser"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/tools3d.rs:368
+msgid "{} across, {} up"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/tools3d.rs:221
+msgid "{} made at {}"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/tools3d.rs:378
+msgid "{}: the work plane faces you; points go up and down as well as along"
+msgstr ""
+
+#: crates/ui-egui/src/background.rs:204
+msgid "{}…"
+msgstr ""
