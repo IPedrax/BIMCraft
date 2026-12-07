@@ -120,7 +120,7 @@ mod tests {
         assert_eq!(file["format"], bimcraft_core::model::FORMAT);
         assert!(file["elements"][vp.to_string()].get("detail_number").is_none());
         std::fs::write(&path, file.to_string()).unwrap();
-        let opened = s.execute("open", &json!({"path":path})).unwrap();
+        let opened = s.execute("open", &json!({"path":path,"discard_current":true})).unwrap();
         assert!(opened.get("left_out").is_none(), "{opened}");
         assert_eq!(render::svg(&plan(&s)), original);
         assert_eq!(render::svg(&sheet::draw(&s.model, sh).unwrap()), before);
