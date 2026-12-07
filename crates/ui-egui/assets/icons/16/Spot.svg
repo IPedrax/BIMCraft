@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
 <title>Spot</title>
-<g transform="translate(-0.07 -0.11) scale(0.6872)">
-<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
-<path d="M3 18l4.5-5.5 4.5 5.5z M8 11.6l6.2-6h6.3" fill="none"/>
+<g transform="translate(0.56 0.56) scale(0.6200)">
+<g fill="none" stroke="#353535" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3.00 16.00 L21.00 16.00 M5.00 8.00 L13.00 8.00 L9.00 16.00 Z M15.00 7.00 L21.00 7.00 M15.00 11.00 L19.00 11.00" fill="none"/>
 </g>
 </g>
 </svg>

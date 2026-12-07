@@ -6177,7 +6177,7 @@ impl BimApp {
             let tip = msg!(
                 "Image: a PNG or JPEG picture placed under the model in the plans of this plan's level, moved and sized as an element"
             );
-            let r = big_button(ui, Icon::Component, "Image", false, tip);
+            let r = big_button(ui, Icon::Image, "Image", false, tip);
             ribbon::choices(ui, &r, false, |ui| {
                 if ui.button(t("Import Image…")).clicked() {
                     self.image_dialog(ui.ctx(), false, false);

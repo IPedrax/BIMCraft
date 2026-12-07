@@ -159,6 +159,7 @@ icon_names! {
     Link,
     PointCloud,
     ImportCad,
+    Image,
     LinkCad,
     Parameters,
     ProjectInfo,
@@ -1469,6 +1470,12 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(15.0, 3.0), (15.0, 8.0), (20.0, 8.0)]);
             g.closed(&[(7.0, 11.0), (17.0, 11.0), (17.0, 18.0), (7.0, 18.0)]);
             g.line(&[(12.0, 11.0), (12.0, 14.5)]);
+        }
+        Icon::Image => {
+            // A postcard: a landscape, a rolling hill under the sky.
+            g.closed(&[(3.0, 5.0), (21.0, 5.0), (21.0, 19.0), (3.0, 19.0)]);
+            g.cubic([(3.0, 15.0), (6.5, 11.0), (10.5, 10.8), (14.2, 13.4)]);
+            g.cubic([(14.2, 13.4), (16.6, 15.0), (18.8, 14.6), (21.0, 12.6)]);
         }
         Icon::LinkCad => {
             // The drawing's sheet, and a chain's link through its foot.
