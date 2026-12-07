@@ -1,0 +1,142 @@
+//! Numbered section viewports through the command, native file and drawing paths.
+#[cfg(test)]
+mod tests {
+    use bimcraft_core::engine::Session;
+    use bimcraft_core::model::{Element, Id};
+    use bimcraft_core::render::{self, Drawing, Part, View};
+    use bimcraft_core::sheet;
+    use serde_json::{Value, json};
+
+    fn project() -> Session {
+        let mut s = Session::new();
+        for (cmd, args) in [
+            ("wall", json!({"points":[[0,0],[1000,0]]})),
+            ("section", json!({"name":"Cut","start":[0,0],"end":[1000,0]})),
+            ("section", json!({"name":"Other","start":[0,250],"end":[1000,250]})),
+            ("sheet", json!({"number":"A301","name":"Sections","size":"A3","title_block":"none"})),
+            ("sheet", json!({"number":"A302","name":"More sections","size":"A3","title_block":"none"})),
+        ] {
+            s.execute(cmd, &args).unwrap();
+        }
+        s
+    }
+
+    fn plan(s: &Session) -> Drawing {
+        render::draw(
+            &s.model,
+            s.model.view_named("Level 1").unwrap(),
+            View { scale: 0.05, cx: 500.0, cy: 0.0, width: 640, height: 480, angle: 0.0 },
+        )
+    }
+
+    #[test]
+    fn section_placement_numbers_round_trip_and_collisions_roll_back() {
+        let mut s = project();
+        let vp = s.execute("place", &json!({"sheet":"A301","view":"Cut","detail_number":3})).unwrap()["id"].as_u64().unwrap();
+        let snapshot = s.model.to_json().unwrap();
+        for (cmd, args) in [
+            ("place", json!({"sheet":"A301","view":"Other","detail_number":3})),
+            ("copy", json!({"id":vp,"by":[10,0]})),
+            ("place", json!({"sheet":"A302","view":"Other","detail_number":0})),
+            ("place", json!({"sheet":"A302","view":"Other","detail_number":1.5})),
+            ("place", json!({"sheet":"A302","view":"Level 1","detail_number":2})),
+        ] {
+            let error = s.execute(cmd, &args).unwrap_err();
+            assert!(error.contains("detail_number"), "{cmd}: {error}");
+            assert_eq!(s.model.to_json().unwrap(), snapshot, "{cmd} must roll back");
+        }
+        let repeated = s.execute("place", &json!({"sheet":"A302","view":"Cut","detail_number":4})).unwrap_err();
+        assert!(repeated.contains("a view goes on one sheet"), "{repeated}");
+        assert_eq!(s.model.to_json().unwrap(), snapshot);
+        s.execute("place", &json!({"sheet":"A302","view":"Other","detail_number":3})).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("numbered.bimcraft");
+        s.execute("save", &json!({"path":path})).unwrap();
+        let mut reopened = Session::new();
+        let opened = reopened.execute("open", &json!({"path":path})).unwrap();
+        assert!(opened.get("left_out").is_none(), "{opened}");
+        let file: Value = serde_json::from_str(&reopened.model.to_json().unwrap()).unwrap();
+        assert_eq!(file["elements"][vp.to_string()]["detail_number"], 3);
+    }
+
+    #[test]
+    fn modify_rejects_a_duplicate_detail_number_without_changing_the_model() {
+        let mut s = project();
+        s.execute("place", &json!({"sheet":"A301","view":"Cut","detail_number":3})).unwrap();
+        let other = s.execute("place", &json!({"sheet":"A301","view":"Other","detail_number":4})).unwrap();
+        let snapshot = s.model.to_json().unwrap();
+        let error = s.execute("modify", &json!({"id":other["id"],"detail_number":3})).unwrap_err();
+        assert!(error.contains("`detail_number` 3 is already used on sheet A301"), "{error}");
+        assert_eq!(s.model.to_json().unwrap(), snapshot, "modify must roll back");
+    }
+
+    // Lettering is drawn as polylines, not text nodes.
+    fn head_ink(d: &Drawing, cut: Id) -> Vec<Vec<(f32, f32)>> {
+        d.paint_prims().filter(|(i, _)| d.owners[*i] == Some(cut) && d.parts[*i] == Part::Text).map(|(_, p)| p.points()).collect()
+    }
+
+    #[test]
+    fn section_reference_tracks_number_changes_and_viewport_deletion() {
+        let mut s = project();
+        let cut = s.model.view_named("Cut").unwrap();
+        let original = plan(&s);
+        let name = head_ink(&original, cut);
+        assert!(!name.is_empty());
+        let placed = s.execute("place", &json!({"sheet":"A301","view":"Cut","detail_number":3})).unwrap();
+        let vp = placed["id"].as_u64().unwrap();
+        let sh = s.model.sheet_numbered("A301").unwrap();
+        let check_reference = |s: &Session, reference: &str| {
+            let mut plain = project();
+            // An unnumbered section with the reference as its name, moved 14 px below the original name.
+            plain.execute("modify", &json!({"id":cut,"name":reference,"start":[0,-280],"end":[1000,-280]})).unwrap();
+            let expected = [name.clone(), head_ink(&plan(&plain), cut)].concat();
+            assert_eq!(head_ink(&plan(s), cut), expected);
+        };
+        check_reference(&s, "3/A301");
+        let mut plain = project();
+        plain.execute("modify", &json!({"id":cut,"name":"3 Cut"})).unwrap();
+        plain.execute("place", &json!({"sheet":"A301","view":cut,"at":placed["at"]})).unwrap();
+        assert_eq!(render::svg(&sheet::draw(&s.model, sh).unwrap()), render::svg(&sheet::draw(&plain.model, sh).unwrap()));
+        s.execute("modify", &json!({"id":vp,"detail_number":null})).unwrap();
+        assert!(matches!(s.model.elements.get(vp), Some(Element::Viewport(v)) if v.detail_number.is_none()));
+        assert_eq!(render::svg(&plan(&s)), render::svg(&original));
+        s.execute("modify", &json!({"id":vp,"detail_number":7})).unwrap();
+        s.execute("modify", &json!({"id":sh,"number":"A303"})).unwrap();
+        check_reference(&s, "7/A303");
+        s.execute("delete", &json!({"ids":[vp]})).unwrap();
+        assert_eq!(render::svg(&plan(&s)), render::svg(&original));
+    }
+
+    #[test]
+    fn unnumbered_format_21_file_keeps_its_plan_and_sheet_ink() {
+        let mut s = project();
+        let original = render::svg(&plan(&s));
+        let vp = s.execute("place", &json!({"sheet":"A301","view":"Cut"})).unwrap()["id"].as_u64().unwrap();
+        let sh = s.model.sheet_numbered("A301").unwrap();
+        let before = render::svg(&sheet::draw(&s.model, sh).unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("unnumbered.bimcraft");
+        let file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        assert_eq!(file["format"], bimcraft_core::model::FORMAT);
+        assert!(file["elements"][vp.to_string()].get("detail_number").is_none());
+        std::fs::write(&path, file.to_string()).unwrap();
+        let opened = s.execute("open", &json!({"path":path})).unwrap();
+        assert!(opened.get("left_out").is_none(), "{opened}");
+        assert_eq!(render::svg(&plan(&s)), original);
+        assert_eq!(render::svg(&sheet::draw(&s.model, sh).unwrap()), before);
+    }
+
+    #[test]
+    fn place_warns_when_only_the_numbered_title_reaches_off_paper() {
+        let mut s = project();
+        let cut = s.model.view_named("Cut").unwrap();
+        let width = sheet::size(&s.model, cut, 1000.0).unwrap().0;
+        let mut args = json!({"sheet":"A301","view":"Cut","scale":1000,"at":[415.0 - width / 2.0,150]});
+        let unnumbered = s.execute("place", &args).unwrap();
+        assert!(unnumbered.get("warning").is_none(), "{unnumbered}");
+        s.execute("delete", &json!({"id":unnumbered["id"]})).unwrap();
+        args["detail_number"] = json!(1234567890);
+        let numbered = s.execute("place", &args).unwrap();
+        assert!(numbered["warning"].as_str().is_some_and(|w| w.contains("reach past")), "{numbered}");
+    }
+}
