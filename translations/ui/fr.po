@@ -25661,6 +25661,14 @@ msgstr ""
 msgid "{}, flat"
 msgstr ""
 
+#: crates/ui-egui/src/ribbon.rs:220
+msgid "Other Tabs"
+msgstr ""
+
+#: crates/ui-egui/src/ribbon.rs:241
+msgid "The project scale leaves this panel out"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
 #~ msgid "Add Shortcut"
 #~ msgstr "Ajouter un raccourci"
