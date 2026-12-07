@@ -277,6 +277,38 @@ fn a_guest_that_loses_step_asks_for_the_whole_model_and_has_it() {
 }
 
 #[test]
+fn a_whole_model_a_guest_cant_take_in_ends_its_session_and_says_why() {
+    // It stayed waiting for the whole model, dropping every delta after, on a stale copy, and said nothing.
+    let host = Host::start();
+    let (mut bo, mut copy) = join(&host, "Bo");
+    let joined = json_of(&copy.model);
+    // A step missing: he asks for the whole model; what comes doesn't read.
+    bo.take(&mut copy, &json!({"op": "delta", "seq": 99, "delta": {"kind": "elements", "next_id": 1, "put": [], "gone": []}}));
+    bo.take(&mut copy, &json!({"op": "delta", "seq": 0, "delta": {"kind": "whole", "model": "not a model", "links": {}}}));
+    let said = bo.pump(&mut copy);
+    let why = said.iter().find_map(|h| if let Happened::Over(why) = h { Some(why.clone()) } else { None });
+    let why = why.unwrap_or_else(|| panic!("the session must be over for him: {said:?}"));
+    assert!(why.contains("couldn't take in the host's project"), "{why}");
+    assert_eq!(json_of(&copy.model), joined, "his copy is as it was");
+    assert!(bo.exec(&mut copy, "wall", &wall(40000)).is_err(), "and he edits no more");
+    host.end("done");
+}
+
+#[test]
+fn a_whole_model_that_fails_once_is_asked_for_again() {
+    // A whole model in the ordinary run of deltas (a type changed) that doesn't read may be a fault of the moment: he asks
+    // for it again, and the session goes on.
+    let host = Host::start();
+    let (mut bo, mut copy) = join(&host, "Bo");
+    bo.take(&mut copy, &json!({"op": "delta", "seq": 1, "delta": {"kind": "whole", "model": "not a model", "links": {}}}));
+    host.on(|s, _| s.execute("wall", &wall(40000)).map(|_| ()).unwrap());
+    let want = json_of(&host.model());
+    until(&mut bo, &mut copy, |s| json_of(&s.model) == want);
+    assert!(!bo.pump(&mut copy).iter().any(|h| matches!(h, Happened::Over(_))));
+    host.end("done");
+}
+
+#[test]
 fn guests_only_look_when_the_host_says_so() {
     let host = Host::start();
     host.on(|_, h| h.as_mut().unwrap().edit = false);
