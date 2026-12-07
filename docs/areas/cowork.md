@@ -19,8 +19,11 @@ cursors, cameras and selections, and shares one AI chat. The whole design, the d
 - **A guest's command on the host.** `cowork::run_for_guest(session, guest, command, params, made_in, edit)` runs it as the
   guest (`Session::author`), in the guest's phase and option, and gives the session back as it was. It refuses what would
   replace the project, and while it runs `Session::execute` refuses any command that reads or writes a file (what
-  `touches_files` marks, or any `path` or `save` given), a plugin's nested commands too, so a guest never reaches the host's
-  disk; a guest editing a link's `path` is refused by the same rule. With `edit` false (the host lets guests only look) an
+  `touches_files` marks, or any `path`, `save` or `file` given), a plugin's nested commands too, so a guest never reaches the host's
+  disk; a guest editing a link's `path` is refused by the same rule. A guest's Run Script runs on the host only after its dry
+  run there, which refuses `save`, `open` and `new` as file commands (`Session::script_plan` with `allow_files` false), and
+  `Session::script_run_plan` refuses them again through `Session::no_files`; the host's own Run Script is what writes, opens
+  and creates files. With `edit` false (the host lets guests only look) an
   edit is refused with `cowork::LOOK` and what reads still answers.
 - **Each person undoes their own edits.** While `Session::author` is set (a session's host sets its own name, and
   `run_for_guest` the guest's), every step records who made it (`Step::by`), and `undo` and `redo` take back the author's own

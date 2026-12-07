@@ -1188,6 +1188,8 @@ pub struct BimApp {
     pending: Option<Pending>,
     roof_slope_dialog: Option<properties::RoofSlopeDialog>,
     roof_edge_edit: Option<roof_edges::RoofEdgeEdit>,
+    /// Whether the user chose not to save the project's changes: the next project open discards them instead of auto-saving.
+    discard_open: bool,
     /// What Delete was asked to take while it asks whether rooms' floors and ceilings go with them.
     deleting_rooms: Option<Vec<Id>>,
     type_dialog: Option<properties::TypeDialog>,
@@ -2253,6 +2255,7 @@ impl BimApp {
             pending: None,
             roof_slope_dialog: None,
             roof_edge_edit: None,
+            discard_open: false,
             deleting_rooms: None,
             type_dialog: None,
             materials_dialog: None,
@@ -4915,6 +4918,8 @@ impl BimApp {
         if template {
             p["as_template"] = json!(true);
         }
+        // The window asked about the unsaved changes itself: Don't Save tells `open` to replace them, not auto-save them.
+        p["discard_current"] = json!(std::mem::take(&mut self.discard_open));
         let Some(reply) = self.run("open", p) else {
             self.open_failed(path);
             return false;
@@ -8527,7 +8532,10 @@ impl BimApp {
         }
         match choice {
             Some(Choice::Save) => self.save(ctx, Some(pending)),
-            Some(Choice::Discard) => self.proceed(pending, ctx),
+            Some(Choice::Discard) => {
+                self.discard_open = matches!(&pending, Pending::OpenPath(_) | Pending::Open);
+                self.proceed(pending, ctx);
+            }
             _ => {}
         }
     }

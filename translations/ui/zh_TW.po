@@ -26318,6 +26318,50 @@ msgstr ""
 msgid "Use Default Folder"
 msgstr ""
 
+#: crates/ui-egui/src/script.rs:66
+msgid "Lines after it run on the opened project and are not tried here."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:80
+msgid "Ran {} lines in {} parts: {}."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:58
+msgid "The current project would be saved to {}."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:152
+msgid "Try checks paths and the parts up to open/new and changes nothing. Run does it in parts: one undo step for each part before a file command. open and new save the current project to its own file first, when it changed."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:53
+msgid "Would create {}."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:52
+msgid "Would open {}."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:54
+msgid "Would replace the project with an empty one."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:51
+msgid "Would save to {}."
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:76
+msgid "created {}"
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:75
+msgid "opened {}"
+msgstr ""
+
+#: crates/ui-egui/src/script.rs:74
+msgid "saved {}"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
 #~ msgid "Add Shortcut"
 #~ msgstr "添加快速鍵"
