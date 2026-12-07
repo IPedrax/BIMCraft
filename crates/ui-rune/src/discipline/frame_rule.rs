@@ -71,11 +71,12 @@ impl Discipline for FrameRule {
             "ok" => {
                 let Some(rule) = self.rules.get(self.pick).cloned() else { return Outcome::Keep };
                 let ids: Vec<bimcraft_core::ids::Id> = host.selection().to_vec();
+                let count = ids.len().to_string();
                 match host.execute("frame", &serde_json::json!({"ids": ids, "type": rule})) {
                     Ok(done) => {
                         host.framing_chose_rule(&rule);
                         let members = done["members"].as_u64().unwrap_or(0).to_string();
-                        host.say(tf("Framed as {}: {} members.", &[&rule, &members]));
+                        host.say(tf("{} framed as {}: {} members.", &[&count, &rule, &members]));
                         return Outcome::Close;
                     }
                     Err(why) => self.error = Some(why),

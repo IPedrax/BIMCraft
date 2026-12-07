@@ -404,10 +404,14 @@ mod tests {
     use crate::app::App;
 
     #[test]
-    fn a_new_manual_system_reads_its_defaults_and_makes_the_command() {
-        let app = App::sample();
-        let d = SystemDialog::open(&app.session.model, &[]).expect("a manual dialog");
-        assert!(d.id.is_none());
+    fn a_manual_system_reads_its_defaults_and_makes_the_command() {
+        let mut app = App::sample();
+        let ty = app.ensure_system_type().expect("a Framing System type");
+        let made =
+            app.session.execute("framing_system", &serde_json::json!({"kind": "manual", "name": "S", "type": ty})).expect("a system");
+        let id = made["id"].as_u64().expect("its id");
+        let d = SystemDialog::open(&app.session.model, &[id]).expect("a manual dialog");
+        assert_eq!(d.id, Some(id));
         assert_eq!(d.kind, "manual");
         let p = d.params().expect("its params");
         assert_eq!(p["kind"], "manual");
@@ -418,8 +422,12 @@ mod tests {
 
     #[test]
     fn a_rule_chosen_fills_the_numbers_from_the_projects_type() {
-        let app = App::sample();
-        let mut d = SystemDialog::open(&app.session.model, &[]).expect("a manual dialog");
+        let mut app = App::sample();
+        let ty = app.ensure_system_type().expect("a Framing System type");
+        let made =
+            app.session.execute("framing_system", &serde_json::json!({"kind": "manual", "name": "S", "type": ty})).expect("a system");
+        let id = made["id"].as_u64().expect("its id");
+        let mut d = SystemDialog::open(&app.session.model, &[id]).expect("a manual dialog");
         let rule = app.session.model.types.framing.keys().next().cloned().expect("a framing type");
         d.rule = rule.clone();
         d.refill(&app.session.model);
