@@ -81,7 +81,7 @@ const fn other_files(id: &'static str, label: &'static str, params: &'static str
 pub static ALL: &[Command] = &[
     edit(
         "pick_new_host",
-        "Pick New Host",
+        ui_msg!("Pick New Host"),
         &[],
         "{id, wall, offset} move one existing door/window to another ordinary straight wall, by id or GUID; offset is its insertion point in mm from the target wall's start (the opening centre for a default family origin). Keeps identity, mark, family/type, instance parameters, sill and hand/facing relative to the target wall's interior/exterior faces. Walls must share a level and base elevation. Pinned openings, curved/slanted/profiled/curtain hosts and group contexts are refused. One undo step; invalid fit changes nothing",
         pick_new_host,
