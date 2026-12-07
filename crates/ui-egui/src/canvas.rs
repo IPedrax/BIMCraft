@@ -406,6 +406,8 @@ pub struct Canvas {
     /// A selected level's end being dragged in a section or an elevation: the level, and whether
     /// it's its far end.
     level_grip: Option<(Id, bool)>,
+    /// A selected framing system's box grip being dragged: the system, and which grip (4 corners, then 4 sides).
+    framing_grip: Option<(Id, usize)>,
     /// Where the primary button last went down on a view, and when.
     press: Option<(Pos2, f64)>,
     /// The primary button's release this frame: where it went down, and whether it came up within
@@ -473,6 +475,7 @@ impl Default for Canvas {
             stair_part: None,
             ramp_part: None,
             level_grip: None,
+            framing_grip: None,
             press: None,
             lifted: None,
             prior: None,
@@ -1709,12 +1712,52 @@ fn start_of(tool: &Tool) -> &[P2] {
         | Tool::DetailView(start)
         | Tool::Measure(start)
         | Tool::Run(_, start) => start.as_slice(),
+        Tool::Member(pl) => pl.start.as_slice(),
         _ => &[],
     }
 }
 
 /// Every point a drawing tool has picked, for the snaps its next one takes from them: a chain's own points, or the one
 /// point a tool began at. `Q` reads the same list the click's own snap does, whatever tool is drawing.
+/// How near a framing system's grip a press must be, px.
+const FRAMING_GRIP: f32 = 8.0;
+
+/// A framing system box's grips in plan: its four corners, then its left, right, bottom and top side midpoints.
+fn framing_grip_points(lo: [f64; 3], hi: [f64; 3]) -> [P2; 8] {
+    let (x0, y0, x1, y1) = (lo[0], lo[1], hi[0], hi[1]);
+    let (mx, my) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+    [P2(x0, y0), P2(x1, y0), P2(x1, y1), P2(x0, y1), P2(x0, my), P2(x1, my), P2(mx, y0), P2(mx, y1)]
+}
+
+/// The box a drag from grip `k` to `p` leaves: a corner moves both its sides, a side midpoint one; its z stays.
+fn framing_dragged_box(lo: [f64; 3], hi: [f64; 3], k: usize, p: P2) -> ([f64; 3], [f64; 3]) {
+    let (mut x0, mut y0, mut x1, mut y1) = (lo[0], lo[1], hi[0], hi[1]);
+    let (x, y) = (p.0, p.1);
+    match k {
+        0 => {
+            x0 = x.min(x1 - 100.0);
+            y0 = y.min(y1 - 100.0);
+        }
+        1 => {
+            x1 = x.max(x0 + 100.0);
+            y0 = y.min(y1 - 100.0);
+        }
+        2 => {
+            x1 = x.max(x0 + 100.0);
+            y1 = y.max(y0 + 100.0);
+        }
+        3 => {
+            x0 = x.min(x1 - 100.0);
+            y1 = y.max(y0 + 100.0);
+        }
+        4 => x0 = x.min(x1 - 100.0),
+        5 => x1 = x.max(x0 + 100.0),
+        6 => y0 = y.min(y1 - 100.0),
+        _ => y1 = y.max(y0 + 100.0),
+    }
+    ([x0, y0, lo[2]], [x1, y1, hi[2]])
+}
+
 fn picked(tool: &Tool) -> Vec<P2> {
     match tool {
         Tool::Wall(p) | Tool::Railing(p) | Tool::Mass(p) | Tool::DetailLine(p) | Tool::SketchLine(p) | Tool::Stair(p) | Tool::Ramp(p) => {
@@ -1731,6 +1774,7 @@ fn picked(tool: &Tool) -> Vec<P2> {
         | Tool::AddSplitLine(p)
         | Tool::Measure(p)
         | Tool::Run(_, p) => p.iter().copied().collect(),
+        Tool::Member(pl) => pl.start.iter().copied().collect(),
         Tool::Mirror { start, .. }
         | Tool::PatternCorner(start)
         | Tool::Shaft(start)
@@ -2598,6 +2642,7 @@ impl BimApp {
         self.view_grip_drag(ui, &response, rect, &view);
         self.spot_grip_drag(ui, &response, rect, &view, level);
         self.image_grip_drag(ui, &response, rect, &view);
+        let dragged = self.framing_grip_drag(ui, &response, rect, &view) || dragged;
         let dragged = self.shape_grip_drag(ui, &response, rect, &view, level) || dragged;
         // A drag from an element moves the selection; from empty floor, it draws a selection box. Walls' Outline's open
         // panel takes every drag as a box over the walls it picks.
@@ -2605,6 +2650,7 @@ impl BimApp {
         let picking = self.underlay_edit.is_some();
         if response.drag_started_by(PointerButton::Primary)
             && self.tool == Tool::Modify
+            && self.canvas.framing_grip.is_none()
             && (!sketching || outline_walls)
             && !writing
             && !picking
@@ -2995,6 +3041,7 @@ impl BimApp {
         }
         // A group hovered or selected: a dashed frame round its members and a cross at its origin, as Revit draws one.
         group_frames(&p, &model, &d, &lit, hover_lit);
+        p.extend(self.framing_grip_shapes(&model, &view, rect));
         match (self.canvas.drag, local) {
             (Some(Drag::Move(from)), Some(q)) => {
                 let by = self.dragged(&model, &view, from, view.mm(q));
@@ -3354,6 +3401,76 @@ impl BimApp {
         shapes
     }
 
+    /// The framing system selected alone, with Modify: eight grips on its box in plan, four corners (nodes) and four side
+    /// midpoints (edges). Dragging one writes the box to `envelope` through `framing_system`; the model's contour, its 3D
+    /// wire box and the grips follow it.
+    pub(crate) fn framing_grip_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, view: &View) -> bool {
+        let m = Arc::clone(&self.session.model);
+        let system = match self.selection.as_slice() {
+            &[id] if self.tool == Tool::Modify => match m.elements.get(id) {
+                Some(Element::FramingSystem(sys)) => Some((id, sys)),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some((id, sys)) = system else {
+            self.canvas.framing_grip = None;
+            return false;
+        };
+        let Some((lo, hi)) = m.framing_system_box(sys) else {
+            self.canvas.framing_grip = None;
+            return false;
+        };
+        let grips = framing_grip_points(lo, hi);
+        let screen = |q: P2| pos(rect.min, view.px(q));
+        if response.drag_started_by(PointerButton::Primary)
+            && let Some(o) = ui.input(|i| i.pointer.press_origin())
+            && let Some(k) = grips.iter().position(|q| screen(*q).distance(o) <= FRAMING_GRIP)
+        {
+            self.canvas.framing_grip = Some((id, k));
+        }
+        let held = self.canvas.framing_grip.filter(|(held, _)| *held == id).map(|(_, k)| k);
+        if response.drag_stopped()
+            && let (Some(k), Some(q)) = (held, ui.input(|i| i.pointer.latest_pos()))
+        {
+            let p = view.mm((q.x - rect.min.x, q.y - rect.min.y));
+            let (lo, hi) = framing_dragged_box(lo, hi, k, p);
+            self.canvas.framing_grip = None;
+            self.run("framing_system", json!({"id": id, "envelope": [lo, hi]}));
+            return true;
+        }
+        held.is_some()
+    }
+
+    /// The grips [`BimApp::framing_grip_drag`] holds, and the box a drag would leave: what to paint over the plan.
+    pub(crate) fn framing_grip_shapes(&self, m: &Model, view: &View, rect: Rect) -> Vec<Shape> {
+        let [id] = self.selection.as_slice() else { return Vec::new() };
+        if self.tool != Tool::Modify {
+            return Vec::new();
+        }
+        let id = *id;
+        let Some(Element::FramingSystem(sys)) = m.elements.get(id) else { return Vec::new() };
+        let Some((lo, hi)) = m.framing_system_box(sys) else { return Vec::new() };
+        let held = self.canvas.framing_grip.filter(|(held, _)| *held == id);
+        let (lo, hi) = match (held, self.canvas.cursor) {
+            (Some((_, k)), Some(p)) => framing_dragged_box(lo, hi, k, p),
+            _ => (lo, hi),
+        };
+        let at = |q: P2| pos(rect.min, view.px(q));
+        let mut shapes = Vec::new();
+        let corners = framing_grip_points(lo, hi);
+        if held.is_some() {
+            let ring: Vec<Pos2> = [corners[0], corners[1], corners[2], corners[3]].into_iter().map(at).collect();
+            shapes.push(Shape::closed_line(ring, Stroke::new(1.5, pal().accent)));
+        }
+        for q in corners {
+            let r = Rect::from_center_size(at(q), vec2(9.0, 9.0));
+            shapes.push(Shape::rect_filled(r, 1.0, pal().surface));
+            shapes.push(Shape::rect_stroke(r, 1.0, Stroke::new(1.5, pal().accent), StrokeKind::Middle));
+        }
+        shapes
+    }
+
     /// Add `found` to the selection with Ctrl, take it away with Shift, else select just it.
     /// The walls whose outlines a box from `a` to `b` takes, in screen points: wholly inside it from the left, touching it
     /// too from the right, as Modify's box does.
@@ -3584,7 +3701,8 @@ impl BimApp {
             | Tool::Copy(_)
             | Tool::Section(_)
             | Tool::Camera(_)
-            | Tool::Run(..) => {
+            | Tool::Run(..)
+            | Tool::Member(_) => {
                 let chain: Vec<P2> = match &self.tool {
                     Tool::Wall(chain) => chain.clone(),
                     Tool::Grid(start)
@@ -3595,6 +3713,7 @@ impl BimApp {
                     | Tool::Section(start)
                     | Tool::Camera(start)
                     | Tool::Run(_, start) => start.iter().copied().collect(),
+                    Tool::Member(pl) => pl.start.iter().copied().collect(),
                     _ => Vec::new(),
                 };
                 // A shape's points past its second follow no guide from the points before.
@@ -4820,6 +4939,9 @@ impl BimApp {
         }
         if matches!(self.tool, Tool::Run(..)) {
             return self.place_run(level, p);
+        }
+        if matches!(self.tool, Tool::Member(_)) {
+            return self.place_member(p);
         }
         if matches!(self.tool, Tool::DetailLine(_)) {
             return self.place_detail_line(level, p);
@@ -6310,6 +6432,8 @@ impl BimApp {
             | Tool::PatternCorner(None)
             | Tool::SlopeArrow(None)
             | Tool::Measure(_) => start_of(&self.tool),
+            // A member with no start shows none; with one, the member itself, below.
+            Tool::Member(pl) if pl.start.is_none() => start_of(&self.tool),
             // The point a click would add, and its elevation.
             // The point a click would add, and how high above the level it would be.
             Tool::AddPoint => {
@@ -6743,6 +6867,15 @@ impl BimApp {
                     sketched(&e);
                 }
                 label(cursor, m.length(start.dist(end)));
+                return;
+            }
+            // The framing member a second click would make, from its start to the cursor.
+            Tool::Member(pl) => {
+                if let Some(start) = pl.start {
+                    let end = self.found(sc, q, &[start], shift);
+                    dashed(sc.screen(start), sc.screen(end));
+                    label(cursor, m.length(start.dist(end)));
+                }
                 return;
             }
             // The structural column or footing a click would put down, and how far it stands from the walls.

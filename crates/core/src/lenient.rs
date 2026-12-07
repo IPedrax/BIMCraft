@@ -47,6 +47,8 @@ pub fn element(category: &str, v: &Value) -> Vec<String> {
         "panelschedule" => crate::panel_schedule::PanelSchedule,
         "rebardetail" => crate::rebar_detail::RebarDetail,
         "project" => crate::project_info::ProjectInfo,
+        "structuralframing" => FramingMember,
+        "framingsystem" => FramingSystem,
     }
 }
 

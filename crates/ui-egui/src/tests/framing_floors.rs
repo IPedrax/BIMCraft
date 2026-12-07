@@ -3,6 +3,21 @@
 //! in Visibility/Graphics.
 
 use super::*;
+use egui_kittest::kittest::NodeT;
+
+/// `choose`, for a label two combos share (the Properties one behind and the modal's): the last, the modal's.
+fn choose_last(h: &mut Harness<BimApp>, label: &str, option: &str) {
+    let id = h.get_all_by_role_and_label(Role::ComboBox, label).last().expect("the combo").accesskit_node().id();
+    h.get_by(|n| n.id() == id).click_accesskit();
+    h.run();
+    h.get_by_label(option).click_accesskit();
+    h.run();
+    if egui::Popup::is_any_open(&h.ctx) {
+        let id = h.get_all_by_role_and_label(Role::ComboBox, label).last().expect("the combo").accesskit_node().id();
+        h.get_by(|n| n.id() == id).click_accesskit();
+        h.run();
+    }
+}
 
 /// A 2x4 wall type and a wall of it; a 2x8 floor type (18 mm of subfloor over a 184 mm structure layer) and a floor of it,
 /// 4000 by 3000, on two beams under its rims whose tops are at its joists' underside.
@@ -54,12 +69,12 @@ fn frame_frames_the_selected_floors_in_a_step_and_with_a_wall_among_them_opens_i
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run();
     assert_eq!(field(&h, floor, "framing"), Value::Null);
-    // A wall among them: a wall's framing is its type's, so Frame opens that type.
+    // A wall among them is framed with its type in the same step, and no type dialog opens.
     select(&mut h, &[wall, floor]);
     structural(&mut h, "Frame");
-    assert!(h.state().type_dialog.is_some(), "the wall's Type Properties");
-    assert_eq!(field(&h, floor, "framing"), Value::Null, "nothing framed yet");
-    press(&mut h, "Cancel");
+    assert!(h.state().type_dialog.is_none(), "Frame frames at once, walls too");
+    assert_eq!(field(&h, floor, "framing"), json!("2x4 @ 406"), "{}", h.state().status.text);
+    assert!(h.state().status.text.contains("walls and"), "{}", h.state().status.text);
     // With nothing to frame selected, it says what to select.
     let beams = ids(&h, "beam");
     select(&mut h, &beams);
@@ -78,7 +93,7 @@ fn frame_says_in_the_status_bar_what_a_floor_couldnt_be_framed_as_the_type_says(
     structural(&mut h, "Frame");
     assert_eq!(field(&h, floor, "framing"), json!("2x4 @ 406"), "framed all the same");
     let said = &h.state().status;
-    assert!(said.error && said.text.contains("Warnings (1):"), "{}", said.text);
+    assert!(!said.error && said.text.contains("Warnings (1):"), "{}", said.text);
     assert!(said.text.contains(&format!("floor {floor}: nothing bears its joists")), "{}", said.text);
     // A floor the project can't frame: it says why, and nothing changes.
     let mut h = app(&format!("{script}\nfloor {{\"boundary\": [[5000,0],[7000,0],[7000,2000],[5000,2000]]}}"));
@@ -274,4 +289,26 @@ fn floor_framing_screenshots() {
         h.get_all_by_label("Floors").last().unwrap().scroll_to_me();
         save(&mut h, "typeprops");
     }
+}
+
+#[test]
+fn a_floor_type_frames_every_floor_of_it_from_its_type_properties() {
+    let mut h = app(&with_type());
+    let floor = ids(&h, "floor")[0];
+    select(&mut h, &[floor]);
+    press(&mut h, "Edit Type");
+    let framed = h.get_all_by_role_and_label(Role::CheckBox, "Framed").last().expect("a Framed box").accesskit_node().id();
+    h.get_by(|n| n.id() == framed).click();
+    h.run();
+    choose_last(&mut h, "Framing", "2x4 @ 406");
+    press(&mut h, "OK");
+    assert_eq!(field(&h, floor, "framing"), json!("2x4 @ 406"), "{}", h.state().status.text);
+    let t = &h.state().session.model.types.floor["2x8 Floor"];
+    assert_eq!(t.framing.as_deref(), Some("2x4 @ 406"), "the type holds the framing type");
+    // None on the type takes it off every floor of it.
+    press(&mut h, "Edit Type");
+    choose_last(&mut h, "Framing", "None");
+    press(&mut h, "OK");
+    assert_eq!(field(&h, floor, "framing"), Value::Null, "{}", h.state().status.text);
+    assert!(h.state().session.model.types.floor["2x8 Floor"].framing.is_none());
 }

@@ -101,6 +101,7 @@ pub fn kind_of(e: &Element) -> Result<Kind, String> {
         | E::Ramp(_)
         | E::Railing(_)
         | E::Roof(_) => Ok(Kind::Model),
+        E::FramingMember(_) => Ok(Kind::Model),
         E::Component(c) if c.adaptive.is_some() => {
             Err("an adaptive component is placed by its points, which a group doesn't move yet; group what it stands among without it"
                 .into())
@@ -131,6 +132,7 @@ pub fn kind_of(e: &Element) -> Result<Kind, String> {
         }
         E::Toposolid(_) => Err("a toposolid is the site's ground, placed on its own, not in a group".into()),
         E::Circuit(_) => Err("a circuit has no place: group its devices".into()),
+        E::FramingSystem(_) => Err("a framing system has no place: group its members".into()),
         E::ProjectInfo(_) => Err("the project's information is no group's".into()),
     }
 }

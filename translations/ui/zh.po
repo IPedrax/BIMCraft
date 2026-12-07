@@ -24996,3 +24996,272 @@ msgstr ""
 #: crates/core/src/model.rs:5006
 msgid "Siding"
 msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:841
+msgid "A manual system is a container, not a shape: it has no geometry on screen until members are placed in it with Place Members."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4401
+msgid "A type needs a name"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1598
+msgid "Choose a Framing Rule, or make one with New"
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:52
+msgid "Click the framing member's end; another click starts the next, Esc ends it."
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:404
+msgid "Click the framing member's start, then its end. The Options Bar sets its role and section."
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:50
+msgid "Click the framing member's start; its role and section are the Options Bar's."
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1070
+msgid "Close the table and draw a member from its start to its end in the plan"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:540
+msgid "Cut List"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:836
+#: crates/ui-egui/src/framing_ui.rs:1024
+#: crates/ui-egui/src/properties.rs:1610
+#: crates/ui-egui/src/properties.rs:1683
+msgid "Density"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:424
+msgid "Depth:"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:178
+msgid "Draw the Framing System's contour, then Finish Edit Mode."
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1017
+msgid "End X"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1018
+msgid "End Y"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1019
+msgid "End Z"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:909
+msgid "Framing Member {}"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:813
+#: crates/ui-egui/src/framing_ui.rs:868
+#: crates/ui-egui/src/properties.rs:1574
+#: crates/ui-egui/src/properties.rs:4144
+msgid "Framing Rule"
+msgstr ""
+
+#: crates/core/src/commands.rs:3260
+#: crates/ui-egui/src/browser.rs:777
+#: crates/ui-egui/src/framing_ui.rs:576
+#: crates/ui-egui/src/structure.rs:164
+msgid "Framing System"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4143
+msgid "Framing System Type"
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:162
+msgid "Framing System: draw a new system's contour in sketch mode (Finish then opens its dialog), or change the selected one"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:803
+msgid "Framing Systems"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:474
+msgid "Framing member {} placed."
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1190
+msgid "Framing members: {} made, {} updated, {} removed."
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:558
+#: crates/ui-egui/src/framing_ui.rs:892
+msgid "Framing of {}"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1141
+msgid "Framing system saved with {} members."
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1143
+msgid "Framing system saved, but no members: {}"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1145
+msgid "Framing system saved. It has no contour or host to lay members in."
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:801
+msgid "Free Framing Members"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:832
+msgid "Header Height"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1065
+msgid "Insert Member"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1646
+msgid "Insert Section"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:509
+msgid "Layer"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:860
+#: crates/ui-egui/src/structure.rs:184
+msgid "Members"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:520
+#: crates/ui-egui/src/framing_ui.rs:914
+#: crates/ui-egui/src/framing_ui.rs:926
+msgid "Members ({})"
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:182
+msgid "Members: the selected framed wall's, floor's or roof's members and cut list, a Framing System's members, or a Framing Member's data; Copy takes the tables"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:163
+msgid "No Framing Rule is in the project to make a Framing System Type from."
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:888
+msgid "No members yet: its Framing Rule lays them once its contour is drawn and generate runs."
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1008
+msgid "One row per member; a blank key is left out."
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:37
+msgid "Place Framing Member"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:760
+#: crates/ui-egui/src/structure.rs:178
+msgid "Place Members"
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:176
+msgid "Place Members: make or change framing members by key, as `framing_members` does; the selected member's values are filled in"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1069
+msgid "Place by 2 Clicks"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1610
+msgid "Plies Axis"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:425
+msgid "Plies:"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1007
+msgid "Remove the system's members whose keys are not here"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:413
+msgid "Role:"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:484
+#: crates/ui-egui/src/framing_ui.rs:501
+msgid "Select a wall, floor, roof, framing system or framing member first."
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1014
+msgid "Start X"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1015
+msgid "Start Y"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1016
+msgid "Start Z"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:521
+#: crates/ui-egui/src/framing_ui.rs:541
+msgid "Stock"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:466
+msgid "The member was refused."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1607
+msgid "The section each role's members take, by role."
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:62
+#: crates/ui-egui/src/framing_ui.rs:676
+msgid "Warnings"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:754
+msgid "`{}` is `x, y`"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:448
+msgid "`{}` is required"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1170
+msgid "`{}`: `{}` is not a framing role"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1160
+msgid "`{}`: `{}` is required"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:804
+msgid "for a manual system's dashed outline"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:1002
+msgid "none: manual members"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:797
+msgid "none: select a wall, floor or roof, or make a manual system"
+msgstr ""
+
+#: crates/ui-egui/src/framing_ui.rs:794
+msgid "{} {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1671
+msgid "{}: `{}` is not a whole number from 1 to 8"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1683
+msgid "{}: `{}` is not kg/m³ at or above zero"
+msgstr ""

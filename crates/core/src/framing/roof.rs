@@ -25,8 +25,9 @@
 //!   times the slope below the board's. The rafters of both slopes stop at its faces. Without `ridge`, they run to the line.
 //!   An eave board or a ridge board longer than the longest `stock` length is spliced over the rafters that end on it, as a
 //!   floor's rim is over its joists ([`super::floor::spliced_rim`]).
-//! - No hip or valley rafter is made: the jack rafters end at the line, square where their nearer corner meets it, and each
-//!   hip, valley or other line where slopes meet but a ridge (where a joined roof meets the one it joins) gives one warning.
+//! - A hip or a valley rafter is made along each line where two slopes meet over the roof's outside or in a fold, as deep as
+//!   their structure layers there allow; the jack rafters end at its line. A seam of slopes in one plane makes no member. A
+//!   hip or valley whose two layers leave no depth gets a warning, as a ridge does.
 //! - A wall under the roof bears the rafters where its top, at either face of it, is within [`BEARING`] of their underside,
 //!   or at its centre line within that and half its width along the rafters times the slope (a level beam's top under a
 //!   sloping rafter); a beam the same. A line of rafters the longest `stock` length holds is one piece, eave to top,
@@ -40,7 +41,8 @@
 //!   tail rafters between; rows of blocking (`bridging`) between neighbouring rafters, square to them.
 //!
 //! Keys are each slope's: `face/<i>/rafter/<station>/<piece>`, `face/<i>/edge/<edge>/<piece>`, `face/<i>/rim/<edge>`,
-//! `face/<i>/opening/<index or shaft GUID>/…`, `face/<i>/blocking/…`, a ridge board `face/<i>/ridge/<edge>` (of the lower
+//! `face/<i>/opening/<index or shaft GUID>/…`, `face/<i>/blocking/…`, a hip or valley rafter `face/<i>/hip/<edge>` or
+//! `face/<i>/valley/<edge>`, a ridge board `face/<i>/ridge/<edge>` (of the lower
 //! numbered of its two slopes, its edge counted round that slope's loops); a spliced rim's or ridge board's pieces add `/<n>`. An edge is counted round its slope's outline as
 //! `roof_faces` gives it, so an edit to the footprint that changes how the slopes meet (a point added, a gable) may number
 //! the slopes and their edges anew; stations are counted from the slope's least `across` and stay while it does.
@@ -110,14 +112,14 @@ pub(crate) fn shares(m: &Model, r: &Roof) -> Vec<f64> {
 /// Roof `r`'s structure layer, where it is framed and can be: its members stand in it, and its own solid there is drawn only
 /// where a view hides Roofs > Framing.
 pub(crate) fn framed(m: &Model, r: &Roof) -> Option<(usize, [f64; 2])> {
-    r.framing.as_ref()?;
+    m.roof_framing(r)?;
     check(m, r).ok()?;
     structure(m, r)
 }
 
 /// The material framed roof `r`'s framing type names for its members, if it names one: else they're its structure layer's.
 pub(crate) fn material<'a>(m: &'a Model, r: &Roof) -> Option<&'a str> {
-    m.types.framing.get(r.framing.as_ref()?)?.material.as_deref()
+    m.types.framing.get(m.roof_framing(r)?)?.material.as_deref()
 }
 
 /// The piece of framed roof `r`'s slab over plan point `p` whose underside slopes as `g`: that underside, and how far the
@@ -253,7 +255,7 @@ fn seams(faces: &mut Vec<(usize, Vec<Vec<P2>>, Plane)>) {
 /// blocking no more than [`MAX_BLOCKS`] blocks. Nothing an opening, a support or a hip does is refused: what can't be framed
 /// is warned of.
 pub(crate) fn check(m: &Model, r: &Roof) -> Result<(), String> {
-    let Some(name) = &r.framing else { return Ok(()) };
+    let Some(name) = m.roof_framing(r) else { return Ok(()) };
     let t = m.types.framing.get(name).ok_or_else(|| {
         let names: Vec<&str> = m.types.framing.keys().map(String::as_str).collect();
         format!("framing type `{name}` doesn't exist (there are: {}); make it with `type` {{category: framing, name}}", names.join(", "))
@@ -310,7 +312,7 @@ struct Meeting {
 /// Roof `id`'s framing: none when it isn't a framed roof; an error when it can't be framed, as `Model::check` says.
 pub fn roof(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     let Some(Element::Roof(r)) = m.elements.get(id) else { return Ok(None) };
-    let Some(name) = &r.framing else { return Ok(None) };
+    let Some(name) = m.roof_framing(r) else { return Ok(None) };
     check(m, r)?;
     let (Some(t), Some((k, [f0, f1]))) = (m.types.framing.get(name), structure(m, r)) else { return Ok(None) };
     let layer = m.type_layers("roof", &r.type_name).get(k);
@@ -408,8 +410,8 @@ pub fn roof(m: &Model, id: Id) -> Result<Option<Framing>, String> {
         }))
         .collect();
 
-    // The ridges, where two slopes rise to a level line; a ridge board along each, where the type has them. The others warned
-    // of: no hip or valley rafter is made.
+    // The ridges, where two slopes rise to a level line; a ridge board along each, where the type has them. A hip or a valley
+    // gets a rafter along it; a seam of slopes in one plane gets neither.
     let mut ridges: Vec<Vec<P2>> = Vec::new();
     let point = |p: P2| format!("({:.0}, {:.0})", p.0, p.1);
     for mt in &meetings {
@@ -506,14 +508,40 @@ pub fn roof(m: &Model, id: Id) -> Result<Option<Framing>, String> {
         } else {
             "valley"
         };
-        out.warnings.push(format!(
-            "the {what} from {} to {} between slopes {} and {} isn't framed: no {what} rafter is made, so the rafters of both end at \
-             it with nothing there to bear them; put a beam along it (as a {what} rafter) or frame it by hand",
-            point(p),
-            point(q),
-            a.index,
-            b.index
-        ));
+        if what == "seam" {
+            continue;
+        }
+        let (Some(&(ba, da)), Some(&(bb, db))) = (bands.get(fa), bands.get(fb)) else { continue };
+        // Its top follows the lower of the two structure layers and its bottom the higher, so it lies in both; its ends are
+        // where the line starts and ends.
+        let bottom = |q: P2| ba.at(q).max(bb.at(q));
+        let top = |q: P2| (ba.at(q) + da).min(bb.at(q) + db);
+        let (b0, b1, t0, t1) = (bottom(p), bottom(q), top(p), top(q));
+        if t0 - b0 <= EPS || t1 - b1 <= EPS {
+            out.warnings.push(format!(
+                "the {what} from {} to {} between slopes {} and {} isn't framed: the two structure layers leave no depth there; \
+                 make the layers deeper or frame it by hand",
+                point(p),
+                point(q),
+                a.index,
+                b.index
+            ));
+            continue;
+        }
+        let len = p.dist(q);
+        if len <= EPS {
+            continue;
+        }
+        let mut rafter = Member::lying(
+            format!("face/{}/{}/{ja}", a.index, what),
+            (Role::Rafter, Grain::Along),
+            [th, da.max(db)],
+            1,
+            [[0.0, len], [-th / 2.0, th / 2.0]],
+            [[b0, b1], [t0, t1]],
+        );
+        rafter.frame = Some([p, (q - p).unit()]);
+        out.members.push(rafter);
     }
     for (fi, _, p, q) in &lone {
         let Some(f) = faces.get(*fi) else { continue };
