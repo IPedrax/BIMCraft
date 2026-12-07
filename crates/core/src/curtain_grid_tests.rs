@@ -1056,11 +1056,61 @@ fn a_wall_in_a_cell_and_a_merge_keep_apart() {
     run(&mut s, "curtain_panel_wall", json!({"wall": id, "column": 0, "row": 0}));
     let why = fails(&mut s, "curtain_segment", json!({"wall": id, "parts": [v(1, 0)]}));
     assert!(why.contains("wall"), "{why}");
+    // A merge apart from it is fine.
     run(&mut s, "curtain_segment", json!({"wall": id, "parts": [v(2, 1)]}));
-    for column in [1, 2] {
-        let why = fails(&mut s, "curtain_panel_wall", json!({"wall": id, "column": column, "row": 1}));
-        assert!(why.contains("merged"), "{why}");
-    }
+}
+
+/// The walls standing in wall `host`'s cells, by their cells.
+fn panel_walls(s: &Session, host: u64) -> Vec<(u64, curtain::PanelOf)> {
+    let guid = s.model.guid(host);
+    s.model
+        .elements
+        .iter()
+        .filter_map(|(id, e)| match e {
+            Element::Wall(w) => w.panel_of.filter(|p| p.host == guid).map(|p| (*id, p)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_merged_panel_can_be_replaced_with_a_wall_over_all_of_it() {
+    let (mut s, id) = three_by_three();
+    // Four cells in one: columns 1 and 2, rows 1 and 2.
+    run(&mut s, "curtain_segment", json!({"wall": id, "parts": [v(2, 1), v(2, 2), h(1, 2), h(2, 2)]}));
+    assert_eq!(panels(&s, id).len(), 6);
+    // Named by any of its cells, the wall goes in the merged panel's own: its first.
+    let made = run(&mut s, "curtain_panel_wall", json!({"wall": id, "column": 2, "row": 2}));
+    let wall = made["id"].as_u64().unwrap();
+    let standing = panel_walls(&s, id);
+    assert_eq!(standing.len(), 1);
+    assert_eq!((standing[0].0, standing[0].1.column, standing[0].1.row), (wall, 1, 1));
+    assert_eq!(panels(&s, id).len(), 5, "the merged panel is gone, the rest stand");
+    // Fitted between the mullions round all four cells.
+    let l = layout_of(&s, id);
+    let hole = l.walls.iter().find(|h| (h.column, h.row) == (1, 1)).expect("a hole for it");
+    assert!(hole.clear[1] - hole.clear[0] > 1900.0 && hole.clear[3] - hole.clear[2] > 1900.0, "{:?}", hole.clear);
+    let w = wall_of(&s, wall);
+    let along = Axis::of(w).length();
+    assert!((along - (hole.clear[1] - hole.clear[0])).abs() < 1.0, "{along} along {:?}", hole.clear);
+    assert!((w.height - (hole.clear[3] - hole.clear[2])).abs() < 1.0, "{} high {:?}", w.height, hole.clear);
+    // It hosts a door, as any wall.
+    run(&mut s, "door", json!({"wall": wall, "offset": 1000}));
+    // Its merged panel can't be split or grown while it stands, and a second wall can't go in it.
+    let why = fails(&mut s, "curtain_segment", json!({"wall": id, "parts": [v(2, 1)], "restore": true}));
+    assert!(why.contains("wall"), "{why}");
+    let why = fails(&mut s, "curtain_segment", json!({"wall": id, "parts": [v(1, 1), v(1, 2)]}));
+    assert!(why.contains("wall"), "{why}");
+    let why = fails(&mut s, "curtain_panel_wall", json!({"wall": id, "column": 1, "row": 2}));
+    assert!(why.contains("already"), "{why}");
+    // Deleted, the merged panel comes back.
+    s.execute("delete", &json!({"ids": [wall]})).unwrap();
+    assert_eq!(panels(&s, id).len(), 6);
+    // Through a file.
+    run(&mut s, "curtain_panel_wall", json!({"wall": id, "column": 1, "row": 1}));
+    let (back, _) = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap();
+    let again = curtain::layout(&back, back.wall(back.guid(id)).unwrap());
+    assert!(again.walls.iter().any(|h| (h.column, h.row) == (1, 1) && h.clear[1] - h.clear[0] > 1900.0));
 }
 
 #[test]

@@ -33,6 +33,7 @@ fn with_group(members: usize) -> Session {
         guid: Guid::default(),
         element: Element::DetailLine(DetailLine {
             view: Guid::default(),
+            ceiling: false,
             curve: Curve::line(P2(i as f64, 0.0), P2(i as f64, 5.0)),
             style: "Thin Lines".into(),
             insulation: None,

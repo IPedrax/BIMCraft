@@ -85,6 +85,37 @@ fn an_agent_works_on_the_project_the_window_has_open_and_the_user_sees_it_and_ca
 }
 
 #[test]
+fn the_lifecycle_request_saves_creates_and_opens_files_and_saves_the_window_project_first() {
+    let (mut h, file) = controlled("lifecycle");
+    let dir = file.parent().unwrap().to_path_buf();
+    let a = dir.join("a.bimc");
+    let b = dir.join("b.bimc");
+    let lines = vec![
+        request(&h, json!({"op": "lifecycle", "action": "save", "file": a})),
+        request(&h, json!({"op": "lifecycle", "action": "new", "file": b, "discard_current": true})),
+        request(&h, json!({"op": "execute", "command": "wall", "params": {"points": [[0, 7000], [5000, 7000]]}})),
+        request(&h, json!({"op": "lifecycle", "action": "open", "file": a})),
+        // The generic door still cannot replace the project.
+        request(&h, json!({"op": "execute", "command": "open", "params": {"path": a}})),
+    ];
+    let replies = ask(&mut h, lines);
+    assert_eq!(replies[0]["ok"]["saved"], json!(true), "{replies:?}");
+    assert_eq!(replies[1]["ok"]["path"], json!(b), "{replies:?}");
+    assert_eq!(replies[3]["ok"]["saved_current"], json!(b), "the changed project was saved before a was opened: {replies:?}");
+    assert!(replies[4]["error"].as_str().unwrap().contains("would replace the project"), "{replies:?}");
+    assert_eq!(h.state().session.path.as_deref(), Some(a.as_path()));
+    assert!(!h.state().dirty());
+    // A window that lets agents only read replaces nothing.
+    h.state_mut().agents.edit = false;
+    let lines = vec![request(&h, json!({"op": "lifecycle", "action": "new", "file": dir.join("c.bimc"), "discard_current": true}))];
+    let replies = ask(&mut h, lines);
+    assert!(replies[0]["error"].as_str().unwrap().contains("File > Settings > Agents"), "{replies:?}");
+    assert_eq!(h.state().session.path.as_deref(), Some(a.as_path()));
+    h.state_mut().control = None;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn what_would_replace_the_project_an_error_and_a_wrong_token_are_each_turned_away() {
     let (mut h, file) = controlled("refused");
     let model = std::sync::Arc::clone(&h.state().session.model);
@@ -540,4 +571,28 @@ fn desktop_context_identifies_ceiling_3d_sections_sheets_and_dependent_plan_view
         assert_eq!(context["id"], json!(id));
         assert_eq!(context["guid"], json!(id.map(|id| h.state().session.model.guid(id))));
     }
+}
+
+#[test]
+fn pick_new_host_uses_the_connected_command_and_cancels_a_stale_user_pick() {
+    let (mut h, file) = controlled("rehost");
+    let walls = ids(&h, "wall");
+    let id = h.state_mut().exec("window", &json!({"wall": walls[0], "offset": 2000})).unwrap()["id"].as_u64().unwrap();
+    h.state_mut().selection = vec![id];
+    h.state_mut().act(Action::PickNewHost);
+    h.run();
+    let source = field(&h, id, "host");
+    let guid = h.state().session.model.guid(id);
+    let target = h.state().session.model.guid(walls[2]);
+    let params = json!({"id": guid, "wall": target, "offset": 3000});
+    let request = request(&h, json!({"op": "execute", "command": "pick_new_host", "params": params}));
+    let replies = ask(&mut h, vec![request]);
+    assert!(replies[0]["ok"].is_object(), "{replies:?}");
+    h.run();
+    assert_eq!(h.state().tool, Tool::Modify);
+    assert_eq!(field(&h, id, "host"), json!(walls[2]));
+    h.state_mut().exec("undo", &json!({})).unwrap();
+    assert_eq!(field(&h, id, "host"), source);
+    h.state_mut().control = None;
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
 }

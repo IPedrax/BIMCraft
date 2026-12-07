@@ -1,8 +1,23 @@
-//! Floor framing in the window: Structure > Frame and Remove Framing on the selected floors with the walls, a floor's Framing
+//! Floor framing in the window: Structure > Frame on the selected floors (a wall among them opens its type), a floor's Framing
 //! and Joist Direction in Properties, a framing type's floor fields in Type Properties, and Floors > Framing and Framing Lines
 //! in Visibility/Graphics.
 
 use super::*;
+use egui_kittest::kittest::NodeT;
+
+/// `choose`, for a label two combos share (the Properties one behind and the modal's): the last, the modal's.
+fn choose_last(h: &mut Harness<BimApp>, label: &str, option: &str) {
+    let id = h.get_all_by_role_and_label(Role::ComboBox, label).last().expect("the combo").accesskit_node().id();
+    h.get_by(|n| n.id() == id).click_accesskit();
+    h.run();
+    h.get_by_label(option).click_accesskit();
+    h.run();
+    if egui::Popup::is_any_open(&h.ctx) {
+        let id = h.get_all_by_role_and_label(Role::ComboBox, label).last().expect("the combo").accesskit_node().id();
+        h.get_by(|n| n.id() == id).click_accesskit();
+        h.run();
+    }
+}
 
 /// A 2x4 wall type and a wall of it; a 2x8 floor type (18 mm of subfloor over a 184 mm structure layer) and a floor of it,
 /// 4000 by 3000, on two beams under its rims whose tops are at its joists' underside.
@@ -22,6 +37,10 @@ fn with_type() -> String {
 fn structural(h: &mut Harness<BimApp>, label: &str) {
     press(h, "Structure");
     press(h, label);
+    // A new project has two framing types, so Frame drops them down: the default one, as Frame alone would take.
+    if label == "Frame" && egui::Popup::is_any_open(&h.ctx) {
+        press(h, bimcraft_core::framing::DEFAULT_TYPE);
+    }
 }
 
 fn select(h: &mut Harness<BimApp>, ids: &[Id]) {
@@ -34,40 +53,34 @@ fn framing_type(h: &Harness<BimApp>, name: &str) -> Value {
 }
 
 /// The Joist Direction row of a floor's Properties.
-const DIRECTION: &str = "Joist Direction (°)";
+const DIRECTION: &str = "Joist Direction";
 
 #[test]
-fn frame_and_remove_framing_act_on_the_selected_walls_and_floors_each_as_one_step() {
+fn frame_frames_the_selected_floors_in_a_step_and_with_a_wall_among_them_opens_its_type() {
     let mut h = app(FLOOR);
     let (wall, floor) = (ids(&h, "wall")[0], ids(&h, "floor")[0]);
-    select(&mut h, &[wall, floor]);
+    select(&mut h, &[floor]);
     let steps = h.state().session.history().len();
     structural(&mut h, "Frame");
-    assert_eq!((field(&h, wall, "framing"), field(&h, floor, "framing")), (json!("2x4 @ 406"), json!("2x4 @ 406")));
+    assert_eq!(field(&h, floor, "framing"), json!("2x4 @ 406"));
     assert_eq!(h.state().session.history().len(), steps + 1, "one undo step");
     let said = &h.state().status;
-    assert!(!said.error && said.text.contains("1 walls and 1 floors"), "{}", said.text);
-    // A floor alone says so.
+    assert!(!said.error && said.text.contains("1 floors framed as 2x4 @ 406"), "{}", said.text);
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run();
     assert_eq!(field(&h, floor, "framing"), Value::Null);
-    select(&mut h, &[floor]);
-    structural(&mut h, "Frame");
-    let said = &h.state().status;
-    assert!(!said.error && said.text.contains("1 floors framed as 2x4 @ 406"), "{}", said.text);
-    // Remove Framing takes it off the walls and floors selected, in a step.
+    // A wall among them is framed with its type in the same step, and no type dialog opens.
     select(&mut h, &[wall, floor]);
     structural(&mut h, "Frame");
-    let steps = h.state().session.history().len();
-    structural(&mut h, "Remove Framing");
-    assert_eq!((field(&h, wall, "framing"), field(&h, floor, "framing")), (Value::Null, Value::Null));
-    assert_eq!(h.state().session.history().len(), steps + 1);
+    assert!(h.state().type_dialog.is_none(), "Frame frames at once, walls too");
+    assert_eq!(field(&h, floor, "framing"), json!("2x4 @ 406"), "{}", h.state().status.text);
+    assert!(h.state().status.text.contains("walls and"), "{}", h.state().status.text);
     // With nothing to frame selected, it says what to select.
     let beams = ids(&h, "beam");
     select(&mut h, &beams);
     structural(&mut h, "Frame");
     let said = &h.state().status;
-    assert!(said.error && said.text.contains("walls, floors or roofs"), "{}", said.text);
+    assert!(said.error && said.text.contains("floors or roofs"), "{}", said.text);
 }
 
 #[test]
@@ -80,7 +93,7 @@ fn frame_says_in_the_status_bar_what_a_floor_couldnt_be_framed_as_the_type_says(
     structural(&mut h, "Frame");
     assert_eq!(field(&h, floor, "framing"), json!("2x4 @ 406"), "framed all the same");
     let said = &h.state().status;
-    assert!(said.error && said.text.contains("Warnings (1):"), "{}", said.text);
+    assert!(!said.error && said.text.contains("Warnings (1):"), "{}", said.text);
     assert!(said.text.contains(&format!("floor {floor}: nothing bears its joists")), "{}", said.text);
     // A floor the project can't frame: it says why, and nothing changes.
     let mut h = app(&format!("{script}\nfloor {{\"boundary\": [[5000,0],[7000,0],[7000,2000],[5000,2000]]}}"));
@@ -212,7 +225,7 @@ fn floor_framing_speaks_portuguese_and_spanish_and_leaves_no_english() {
             .collect()
     };
     for (l, framing, direction) in
-        [(Lang::Spanish, "Entramado", "Dirección de viguetas (°)"), (Lang::Portuguese, "Estrutura de madeira", "Direção das vigotas (°)")]
+        [(Lang::Spanish, "Entramado", "Dirección de viguetas"), (Lang::Portuguese, "Estrutura de madeira", "Direção das vigotas")]
     {
         let mut h = app(&with_type());
         h.state_mut().lang = l;
@@ -264,6 +277,9 @@ fn floor_framing_screenshots() {
         select(&mut h, &[floor]);
         press(&mut h, "Structure");
         press(&mut h, "Frame");
+        if egui::Popup::is_any_open(&h.ctx) {
+            press(&mut h, bimcraft_core::framing::DEFAULT_TYPE);
+        }
         type_into(&mut h, DIRECTION, "90");
         key(&mut h, Key::Enter);
         save(&mut h, "structure");
@@ -273,4 +289,26 @@ fn floor_framing_screenshots() {
         h.get_all_by_label("Floors").last().unwrap().scroll_to_me();
         save(&mut h, "typeprops");
     }
+}
+
+#[test]
+fn a_floor_type_frames_every_floor_of_it_from_its_type_properties() {
+    let mut h = app(&with_type());
+    let floor = ids(&h, "floor")[0];
+    select(&mut h, &[floor]);
+    press(&mut h, "Edit Type");
+    let framed = h.get_all_by_role_and_label(Role::CheckBox, "Framed").last().expect("a Framed box").accesskit_node().id();
+    h.get_by(|n| n.id() == framed).click();
+    h.run();
+    choose_last(&mut h, "Framing", "2x4 @ 406");
+    press(&mut h, "OK");
+    assert_eq!(field(&h, floor, "framing"), json!("2x4 @ 406"), "{}", h.state().status.text);
+    let t = &h.state().session.model.types.floor["2x8 Floor"];
+    assert_eq!(t.framing.as_deref(), Some("2x4 @ 406"), "the type holds the framing type");
+    // None on the type takes it off every floor of it.
+    press(&mut h, "Edit Type");
+    choose_last(&mut h, "Framing", "None");
+    press(&mut h, "OK");
+    assert_eq!(field(&h, floor, "framing"), Value::Null, "{}", h.state().status.text);
+    assert!(h.state().session.model.types.floor["2x8 Floor"].framing.is_none());
 }

@@ -100,11 +100,12 @@ fn a_command_that_takes_a_path_is_marked_as_touching_files() {
             Err(_) => (signature_keys(command.params), false),
         };
         let kinds = ["path", "save", "texture.path"];
-        // A stair's `path` is the line it is drawn along, not a file; a building code's `save` is the name its rules are kept under.
+        // A stair's `path` is the line it is drawn along, not a file; a building code's `save` is the name its rules are kept under,
+        // and a framing system's `path` is the line its members run along.
         let takes = kinds
             .iter()
             .find(|kind| paths.iter().any(|p| p == *kind))
-            .filter(|kind| command.id != "stair" && !(command.id == "building_code" && **kind == "save"));
+            .filter(|kind| command.id != "stair" && command.id != "framing_system" && !(command.id == "building_code" && **kind == "save"));
         let Some(kind) = takes else {
             // A command with no file parameter that is marked as a file one is a lie too: it would need the
             // permission for nothing. (One in prose may reach its file by another key: `reload`'s link, `publish`'s folder.)
@@ -2545,6 +2546,10 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"id": 100002, "lock": ["risers", 5, "x"], "apply": 1e300}),
         json!({"id": [], "lock": "width", "apply": -1}),
         json!({"set": "nbr", "keep_rules": 5, "stairs": {"riser": 1e300, "going": -1, "flight_risers_max": 1e30, "walk_line": [], "winders": null}}),
+        json!({"name": "", "like": {}, "from_project": "x", "sheets": 5, "set": "yes"}),
+        json!({"name": "Office", "like": "nbr", "line_weights": {"model": 1e300}, "level_heads": 5, "object_styles": []}),
+        json!({"name": "Office", "rename": [], "delete": 5, "set": null, "sheets": {"A0": {"left": -1, "title_width": 1e300}}}),
+        json!({"name": "Office", "base": {"builtin": "nbr", "custom": "Office"}, "projection": "sideways", "default_units": 5}),
         json!({"set": [], "reset": true, "stairs": {"riser_min": 1e-300, "riser_max": 5e-324, "walk_line_offset": f64::MAX}}),
         json!({"ids": [100002, 1e300, -1, "x"]}),
         json!({"status": "demolished", "ids": [100002, 100000, 999999], "phase": "Existing"}),
@@ -3066,6 +3071,11 @@ fn hostile_params_never_panic_or_break_the_model() {
         ("select_instances", json!({"category":"wall", "type":"Generic - 200mm", "within":[100000]})),
         ("select_instances", json!({"ids":[100000], "within":"invalid"})),
         ("select_instances", json!({"family":[], "type":true})),
+        // Elevation label types, with their real keys, and the labels that name them.
+        ("spot_elevation_type", json!({"name":"Metres 3", "units":"m", "decimals":3, "symbol":"triangle", "font":"Arial"})),
+        ("level_type", json!({"name":"GB/T 50001", "units":"m", "decimals":3, "show_name":true, "symbol":"triangle"})),
+        ("spot", json!({"at":[2000, 2000], "type":"Metres 3"})),
+        ("level", json!({"elevation":6000, "name":"Roof", "type":"GB/T 50001"})),
     ]);
     // A section and an elevation of it, after those, so that no id the payloads name moves: their views are drawn too.
     let section = base.execute("section", &json!({"start": [-1000, 3000], "end": [9000, 3000]})).map_or(Value::Null, |r| r["id"].clone());
@@ -3114,6 +3124,7 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A sloped reference plane and a work plane-based component on it, after the roof, so that no id moves; and the payloads
     // that name them.
     targeted.extend(crate::work_plane_tests::sweep_payloads(&mut base));
+    targeted.extend(crate::rehost_tests::sweep_payloads(&mut base));
     // A floor and a wall with a component on a face of each, and the payloads that place, move and host them.
     targeted.extend(crate::face_host_tests::sweep_payloads(&mut base));
     // A model group of walls and a door, and the payloads that place, break, edit and mend groups.
@@ -4350,6 +4361,9 @@ fn ifc_files_from_other_tools_come_in_measured_from_their_geometry() {
     let room = room.unwrap();
     assert_eq!((room.name.as_str(), room.number.as_str(), m.level(room.level).map(|l| l.name.as_str())), ("Office", "101", Some("First")));
     assert!((1000.0..5000.0).contains(&room.point.0) && (2000.0..3900.0).contains(&room.point.1), "{:?}", room.point);
+    // Frozen to the space's own outline, which the walls round it needn't agree with.
+    assert!(room.frozen);
+    assert_eq!(kept_extent(&room), (7.6, [1000.0, 2000.0, 5000.0, 3900.0]));
     // A tag that is only the element's id, as Revit writes it, is no mark: the window is numbered.
     let marks: Vec<&str> =
         m.elements.values().filter_map(|e| if let crate::model::Element::Window(o) = e { Some(o.mark.as_str()) } else { None }).collect();
@@ -4357,6 +4371,230 @@ fn ifc_files_from_other_tools_come_in_measured_from_their_geometry() {
     // What BIMCraft has no element for is left out, and said so.
     let skipped = r["skipped"].to_string();
     assert!(skipped.contains("IFCFURNISHINGELEMENT"), "{skipped}");
+}
+
+/// Spaces alone, as an architect's room model is written: aggregated into their storey, nothing contained, the site 2,790 km
+/// out at its map coordinates; an L-shaped room and an oblong one beside it, a shaft through it and a void drawn flat; and a
+/// hall with two shafts that touch at a corner.
+const SPACES_FAR_OUT: &str = r"ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');
+FILE_NAME('rooms.ifc','2026-12-04T10:00:00',(''),(''),'hand','hand','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#2=IFCUNITASSIGNMENT((#1));
+#3=IFCCARTESIANPOINT((0.,0.,0.));
+#4=IFCAXIS2PLACEMENT3D(#3,$,$);
+#5=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#4,$);
+#6=IFCPROJECT('0000000000000000000001',$,'Rooms',$,$,$,$,(#5),#2);
+#7=IFCCARTESIANPOINT((2790000.,1500000.,0.));
+#8=IFCAXIS2PLACEMENT3D(#7,$,$);
+#10=IFCLOCALPLACEMENT($,#8);
+#11=IFCSITE('0000000000000000000002',$,'Site',$,$,#10,$,$,.ELEMENT.,$,$,$,$,$);
+#12=IFCLOCALPLACEMENT(#10,#4);
+#13=IFCBUILDING('0000000000000000000003',$,'Building',$,$,#12,$,$,.ELEMENT.,$,$,$);
+#20=IFCLOCALPLACEMENT(#12,#4);
+#21=IFCBUILDINGSTOREY('0000000000000000000004',$,'Ground',$,$,#20,$,$,.ELEMENT.,0.);
+#30=IFCDIRECTION((0.,0.,1.));
+#31=IFCCARTESIANPOINT((0.,0.));
+#32=IFCCARTESIANPOINT((6.,0.));
+#33=IFCCARTESIANPOINT((6.,3.));
+#34=IFCCARTESIANPOINT((3.,3.));
+#35=IFCCARTESIANPOINT((3.,5.));
+#36=IFCCARTESIANPOINT((0.,5.));
+#37=IFCPOLYLINE((#31,#32,#33,#34,#35,#36,#31));
+#38=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#37);
+#39=IFCEXTRUDEDAREASOLID(#38,#4,#30,2.8);
+#40=IFCSHAPEREPRESENTATION(#5,'Body','SweptSolid',(#39));
+#41=IFCPRODUCTDEFINITIONSHAPE($,$,(#40));
+#42=IFCLOCALPLACEMENT(#20,#4);
+#43=IFCSPACE('0000000000000000000005',$,'027-6001',$,$,#42,#41,'Lobby',.ELEMENT.,.SPACE.,$);
+#44=IFCCARTESIANPOINT((6.,-2.));
+#45=IFCCARTESIANPOINT((8.,-2.));
+#46=IFCCARTESIANPOINT((8.,2.));
+#47=IFCCARTESIANPOINT((6.,2.));
+#48=IFCPOLYLINE((#44,#45,#46,#47,#44));
+#49=IFCCARTESIANPOINT((7.,-1.));
+#50=IFCCARTESIANPOINT((7.5,-1.));
+#51=IFCCARTESIANPOINT((7.5,-0.5));
+#64=IFCCARTESIANPOINT((7.,-0.5));
+#65=IFCPOLYLINE((#49,#50,#51,#64,#49));
+#66=IFCCARTESIANPOINT((6.5,1.));
+#67=IFCCARTESIANPOINT((7.5,1.));
+#68=IFCCARTESIANPOINT((7.,1.));
+#69=IFCPOLYLINE((#66,#67,#68,#66));
+#52=IFCARBITRARYPROFILEDEFWITHVOIDS(.AREA.,$,#48,(#65,#69));
+#53=IFCCARTESIANPOINT((0.,0.,0.));
+#54=IFCAXIS2PLACEMENT3D(#53,$,$);
+#55=IFCEXTRUDEDAREASOLID(#52,#54,#30,2.8);
+#56=IFCSHAPEREPRESENTATION(#5,'Body','SweptSolid',(#55));
+#57=IFCPRODUCTDEFINITIONSHAPE($,$,(#56));
+#58=IFCLOCALPLACEMENT(#20,#4);
+#59=IFCSPACE('0000000000000000000006',$,'027-6002',$,$,#58,#57,'Store',.ELEMENT.,.SPACE.,$);
+#70=IFCCARTESIANPOINT((20.,0.));
+#71=IFCCARTESIANPOINT((30.,0.));
+#72=IFCCARTESIANPOINT((30.,10.));
+#73=IFCCARTESIANPOINT((20.,10.));
+#74=IFCPOLYLINE((#70,#71,#72,#73,#70));
+#75=IFCCARTESIANPOINT((22.,2.));
+#76=IFCCARTESIANPOINT((24.,2.));
+#77=IFCCARTESIANPOINT((24.,4.));
+#78=IFCCARTESIANPOINT((22.,4.));
+#79=IFCPOLYLINE((#75,#76,#77,#78,#75));
+#80=IFCCARTESIANPOINT((26.,4.));
+#81=IFCCARTESIANPOINT((26.,6.));
+#82=IFCCARTESIANPOINT((24.,6.));
+#83=IFCPOLYLINE((#77,#80,#81,#82,#77));
+#84=IFCARBITRARYPROFILEDEFWITHVOIDS(.AREA.,$,#74,(#79,#83));
+#85=IFCEXTRUDEDAREASOLID(#84,#4,#30,2.8);
+#86=IFCSHAPEREPRESENTATION(#5,'Body','SweptSolid',(#85));
+#87=IFCPRODUCTDEFINITIONSHAPE($,$,(#86));
+#88=IFCLOCALPLACEMENT(#20,#4);
+#89=IFCSPACE('000000000000000000000B',$,'027-6003',$,$,#88,#87,'Hall',.ELEMENT.,.SPACE.,$);
+#60=IFCRELAGGREGATES('0000000000000000000007',$,$,$,#21,(#43,#59,#89));
+#61=IFCRELAGGREGATES('0000000000000000000008',$,$,$,#13,(#21));
+#62=IFCRELAGGREGATES('0000000000000000000009',$,$,$,#11,(#13));
+#63=IFCRELAGGREGATES('000000000000000000000A',$,$,$,#6,(#11));
+ENDSEC;
+END-ISO-10303-21;
+";
+
+/// A room's kept centre boundary: its area in m², and the corners of what holds it.
+fn kept_extent(r: &crate::model::Room) -> (f64, [f64; 4]) {
+    let g = r.kept.as_ref().and_then(|k| k.centre.as_ref()).expect("the room keeps its boundary");
+    let xs = g.outer.iter().map(|p| p.0);
+    let ys = g.outer.iter().map(|p| p.1);
+    let ext = [
+        xs.clone().fold(f64::MAX, f64::min),
+        ys.clone().fold(f64::MAX, f64::min),
+        xs.fold(f64::MIN, f64::max),
+        ys.fold(f64::MIN, f64::max),
+    ];
+    ((crate::geom::area(&g.outer) / 1e6 * 100.0).round() / 100.0, ext)
+}
+
+#[test]
+fn spaces_far_from_the_origin_come_in_as_rooms_frozen_to_their_outline() {
+    let back = crate::import::ifc(SPACES_FAR_OUT.as_bytes(), "rooms").unwrap();
+    let m = &back.model;
+    let mut rooms: Vec<crate::model::Room> =
+        m.elements.values().filter_map(|e| if let crate::model::Element::Room(r) = e { Some(r.clone()) } else { None }).collect();
+    rooms.sort_by(|a, b| a.number.cmp(&b.number));
+    assert_eq!(rooms.len(), 3, "{:?}", back.skipped);
+    // Brought near the origin as a model of anything contained would be; each keeps the outline it was drawn with, frozen,
+    // there being no walls to find one from.
+    assert_eq!((rooms[0].name.as_str(), rooms[0].number.as_str(), rooms[0].frozen), ("Lobby", "027-6001", true));
+    assert_eq!(kept_extent(&rooms[0]), (24.0, [0.0, 0.0, 6000.0, 5000.0]));
+    assert_eq!((rooms[1].name.as_str(), rooms[1].frozen), ("Store", true));
+    // The shaft is kept as an island; the void of no area is nothing to keep, and is no reason to leave the room out.
+    assert_eq!(kept_extent(&rooms[1]), (8.0, [6000.0, -2000.0, 8000.0, 2000.0]));
+    let islands = |r: &crate::model::Room| r.kept.as_ref().and_then(|k| k.centre.as_ref()).map(|g| g.holes.len());
+    assert_eq!(islands(&rooms[1]), Some(1));
+    // Read from the profile it is drawn with, so shafts that touch keep each its own outline.
+    assert_eq!((rooms[2].name.as_str(), islands(&rooms[2])), ("Hall", Some(2)));
+    let hall = rooms[2].kept.as_ref().and_then(|k| k.centre.as_ref()).unwrap();
+    let net = crate::geom::area(&hall.outer) + hall.holes.iter().map(|h| crate::geom::area(h)).sum::<f64>();
+    assert_eq!((kept_extent(&rooms[2]), (net / 1e4).round() / 100.0), ((100.0, [20000.0, 0.0, 30000.0, 10000.0]), 92.0));
+    for r in &rooms {
+        assert_eq!(
+            m.room_region_at(r, crate::model::RoomArea::Centre).map(|g| crate::geom::area(&g.outer).round()),
+            Some(kept_extent(r).0 * 1e6)
+        );
+    }
+}
+
+/// A file as Revit writes one with its coordinate base its shared coordinates: the site placed in the world at the survey
+/// system's eastings, northings and height, turned 58° by project north, and all else placed within it; a storey 3 m up with a
+/// 5 m wall along project x, a room, and a guardrail with no axis whose ends make it 300 mm across, give or take rounding.
+const REVIT_SHARED: &str = r"ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]','CoordinateReference [CoordinateBase: Shared Coordinates, ProjectSite: Internal]'),'2;1');
+FILE_NAME('tower.ifc','2026-12-04T10:00:00',(''),(''),'hand','Autodesk Revit','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#2=IFCUNITASSIGNMENT((#1));
+#3=IFCCARTESIANPOINT((0.,0.,0.));
+#4=IFCAXIS2PLACEMENT3D(#3,$,$);
+#5=IFCDIRECTION((6.12303176911189E-17,1.));
+#6=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#4,#5);
+#7=IFCPROJECT('0000000000000000000001',$,'Tower',$,$,$,$,(#6),#2);
+#8=IFCCARTESIANPOINT((494907.392,2790837.265,3.316));
+#9=IFCDIRECTION((0.,0.,1.));
+#10=IFCDIRECTION((5.29281839427245E-1,8.48446070444381E-1,0.));
+#11=IFCAXIS2PLACEMENT3D(#8,#9,#10);
+#12=IFCLOCALPLACEMENT($,#11);
+#13=IFCSITE('0000000000000000000002',$,'Default',$,$,#12,$,$,.ELEMENT.,(42,24,53,508911),(-71,-15,-29,-58837),0.,$,$);
+#14=IFCLOCALPLACEMENT(#12,#4);
+#15=IFCBUILDING('0000000000000000000003',$,'Tower',$,$,#14,$,$,.ELEMENT.,$,$,$);
+#16=IFCCARTESIANPOINT((0.,0.,3.));
+#17=IFCAXIS2PLACEMENT3D(#16,$,$);
+#18=IFCLOCALPLACEMENT(#14,#17);
+#19=IFCBUILDINGSTOREY('0000000000000000000004',$,'L01',$,$,#18,$,$,.ELEMENT.,3.);
+#20=IFCLOCALPLACEMENT(#18,#4);
+#21=IFCCARTESIANPOINT((2.5,0.));
+#22=IFCAXIS2PLACEMENT2D(#21,$);
+#23=IFCRECTANGLEPROFILEDEF(.AREA.,$,#22,5.,0.2);
+#24=IFCEXTRUDEDAREASOLID(#23,#4,#9,2.7);
+#25=IFCSHAPEREPRESENTATION(#6,'Body','SweptSolid',(#24));
+#26=IFCPRODUCTDEFINITIONSHAPE($,$,(#25));
+#27=IFCWALL('0000000000000000000005',$,'Basic Wall',$,$,#20,#26,$,.STANDARD.);
+#30=IFCCARTESIANPOINT((0.,0.1));
+#31=IFCCARTESIANPOINT((5.,0.1));
+#32=IFCCARTESIANPOINT((5.,4.));
+#33=IFCCARTESIANPOINT((0.,4.));
+#34=IFCPOLYLINE((#30,#31,#32,#33,#30));
+#35=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#34);
+#36=IFCEXTRUDEDAREASOLID(#35,#4,#9,2.7);
+#37=IFCSHAPEREPRESENTATION(#6,'Body','SweptSolid',(#36));
+#38=IFCPRODUCTDEFINITIONSHAPE($,$,(#37));
+#39=IFCLOCALPLACEMENT(#18,#4);
+#40=IFCSPACE('0000000000000000000006',$,'L01-001',$,$,#39,#38,'Office',.ELEMENT.,.SPACE.,$);
+#41=IFCCARTESIANPOINT((2.,6.));
+#42=IFCAXIS2PLACEMENT2D(#41,$);
+#43=IFCRECTANGLEPROFILEDEF(.AREA.,$,#42,4.,0.3005);
+#44=IFCEXTRUDEDAREASOLID(#43,#4,#9,1.1);
+#45=IFCSHAPEREPRESENTATION(#6,'Body','SweptSolid',(#44));
+#46=IFCPRODUCTDEFINITIONSHAPE($,$,(#45));
+#47=IFCRAILING('000000000000000000000C',$,'Railing:1200mm GUARDRAIL',$,$,#20,#46,$,.GUARDRAIL.);
+#50=IFCRELCONTAINEDINSPATIALSTRUCTURE('0000000000000000000007',$,$,$,(#27,#47),#19);
+#51=IFCRELAGGREGATES('0000000000000000000008',$,$,$,#19,(#40));
+#52=IFCRELAGGREGATES('0000000000000000000009',$,$,$,#15,(#19));
+#53=IFCRELAGGREGATES('000000000000000000000A',$,$,$,#13,(#15));
+#54=IFCRELAGGREGATES('000000000000000000000B',$,$,$,#7,(#13));
+ENDSEC;
+END-ISO-10303-21;
+";
+
+#[test]
+fn a_site_placed_at_shared_coordinates_is_the_projects_site_and_the_model_comes_in_square_to_project_north() {
+    let back = crate::import::ifc(REVIT_SHARED.as_bytes(), "tower").unwrap();
+    let m = &back.model;
+    // The site's placement is where the project stands in the world, not part of its geometry: the wall runs along project x
+    // from the internal origin, on a level at the storey's own 3 m.
+    assert_eq!(
+        building(m, "wall"),
+        ["start=[0,0] end=[5000,0] thickness=200 base_offset=0 height=2700 level=L01 top_level=-"],
+        "{:?}",
+        back.skipped
+    );
+    assert_eq!(m.levels().into_iter().map(|(_, l)| (l.name.clone(), l.elevation)).collect::<Vec<_>>(), [("L01".to_string(), 3000.0)]);
+    let room = m.elements.values().find_map(|e| if let crate::model::Element::Room(r) = e { Some(r.clone()) } else { None }).unwrap();
+    assert_eq!(kept_extent(&room), (19.5, [0.0, 100.0, 5000.0, 4000.0]));
+    // As thin as a railing is, to within the tolerance: a hair over 300 mm is how the turn of a site rounds 300.
+    assert_eq!(building(m, "railing").len(), 1, "{:?}", back.skipped);
+    // And it keeps it: the internal origin at the site's map point, project x turned 58° from east, so what the file put on the map
+    // stays there.
+    let g = m.georeference.clone().expect("the site's placement is the project's site");
+    let turn = 0.848446070444381f64.atan2(0.529281839427245).to_degrees();
+    assert!((g.eastings - 494_907_392.0).abs() < 1e-3 && (g.northings - 2_790_837_265.0).abs() < 1e-3, "{g:?}");
+    assert!((g.height - 3316.0).abs() < 1e-6 && (g.rotation - turn).abs() < 1e-9 && g.scale == 1.0, "{g:?}");
+    let end = g.to_shared([5000.0, 0.0, 3000.0]);
+    let want = [494_907_392.0 + 5000.0 * 0.529281839427245, 2_790_837_265.0 + 5000.0 * 0.848446070444381, 6316.0];
+    assert!((0..3).all(|i| (end[i] - want[i]).abs() < 1e-3), "{end:?}, not {want:?}");
 }
 
 #[test]
@@ -4376,6 +4614,26 @@ fn marks_number_on_in_the_series_they_are_in() {
     assert_eq!(next(&["P1", "P2", "P3", "J1", "J2"]), "P4");
     assert_eq!(next(&["P01", "P02", "P3"]), "P04");
     assert_eq!(next(&["Entry", "Back"]), "1");
+}
+
+#[test]
+fn numbering_on_gives_what_next_number_gives_of_every_mark_so_far() {
+    use crate::commands::{Numbering, next_number};
+    for start in [&[][..], &["1", "2", "7"], &["P1", "P2", "P5", "1"], &["J-01", "J-02", " J-09 ", "J-02"], &["D2", "Entry", "3"]] {
+        let mut taken: Vec<String> = start.iter().map(|t| t.to_string()).collect();
+        let mut numbering = Numbering::new(start.iter().copied());
+        for i in 0..300 {
+            // Now and then a mark of the file's own comes in between.
+            if i % 7 == 3 {
+                let own = format!("P{}", i * 3);
+                numbering.take(&own);
+                taken.push(own);
+            }
+            let want = next_number(taken.iter().map(String::as_str));
+            assert_eq!(numbering.next(), want, "after {taken:?}");
+            taken.push(want);
+        }
+    }
 }
 
 #[test]
@@ -4637,8 +4895,8 @@ fn walls_stand_on_their_location_line_with_their_exterior_to_the_left() {
         .unwrap();
     let y = |s: &Session, face: Face| s.model.reference_line(&Reference::line(s.model.guid(w), face)).unwrap().0.1;
     assert_eq!([y(&s, Face::Left), y(&s, Face::Centre), y(&s, Face::Right)], [0.0, -150.0, -300.0]);
-    // Put on its core's interior face, it stays where it is.
-    run(&mut s, "modify", json!({"id": w, "location": "interior-core"}));
+    // Put on its core's interior face, kept where it is (`keep: body`): its line moves across it.
+    run(&mut s, "modify", json!({"id": w, "location": "interior-core", "keep": "body"}));
     let e = element(&mut s, w);
     assert_eq!((&e["start"], &e["end"]), (&json!([0.0, -290.0]), &json!([5000.0, -290.0])));
     assert_eq!([y(&s, Face::Left), y(&s, Face::Right)], [0.0, -300.0]);
@@ -4937,7 +5195,8 @@ fn railings_run_along_stairs_and_ramps_or_along_a_path() {
     assert_eq!(left["path"], json!([[550.0, 1000.0], [550.0, 5480.0]]), "{left}");
     // Its rail rises with the stair, a metre over its walk line.
     let rail = |s: &Session, id: u64, p: P2| crate::view3d::tops_at(&s.model, p).get(&id).copied();
-    let at = |y: f64| 3000.0 * (y - 1000.0) / 4480.0 + 1000.0;
+    // Over the treads' nosings: the first one riser up at the stair's foot, the last at its top.
+    let at = |y: f64| 3000.0 / 17.0 * (1.0 + (y - 1000.0) / 280.0) + 1000.0;
     assert!((rail(&s, ids[0], P2(550.0, 3000.0)).unwrap() - at(3000.0)).abs() < 1.0, "{:?}", rail(&s, ids[0], P2(550.0, 3000.0)));
     // It goes where its stair goes, and with it.
     run(&mut s, "move", json!({"ids": [st], "by": [500, 0]}));
@@ -5292,14 +5551,14 @@ fn layers_pick_their_materials_from_the_projects_library() {
     assert_eq!(t["layers"][0]["material"], "European oak");
     let e = s.execute("material", &json!({"name": "European oak", "delete": true})).unwrap_err();
     assert!(e.contains("Oak floor"), "{e}");
-    run(&mut s, "material", json!({"name": "Gypsum board", "delete": true}));
-    assert_eq!(run(&mut s, "inspect", json!({}))["materials"]["Gypsum board"], Value::Null);
+    run(&mut s, "material", json!({"name": "Marble", "delete": true}));
+    assert_eq!(run(&mut s, "inspect", json!({}))["materials"]["Marble"], Value::Null);
     // The families use timber: it can't go, and renamed, they follow it.
     let e = s.execute("material", &json!({"name": "Timber", "delete": true})).unwrap_err();
     assert!(e.contains("family"), "{e}");
-    run(&mut s, "material", json!({"name": "Timber", "rename": "Pine"}));
+    run(&mut s, "material", json!({"name": "Timber", "rename": "Spruce"}));
     let table = &s.model.families["Table"];
-    assert_eq!(table.parameters.iter().find(|p| p.name == "Material").map(|p| p.value.clone()), Some(json!("Pine")));
+    assert_eq!(table.parameters.iter().find(|p| p.name == "Material").map(|p| p.value.clone()), Some(json!("Spruce")));
     for (bad, says) in [
         (json!({"name": "X", "color": "#12"}), "color"),
         (json!({"name": "X", "color": [300, 0, 0]}), "color"),
@@ -6236,7 +6495,7 @@ fn a_schedule_of_mass_floors_gives_each_masses_floor_area_and_volume_on_each_lev
     // Another, 7.5 m tall from Level 1: its last floor is only half a storey of volume.
     run(&mut s, "mass", json!({"boundary": [[20000, 0], [25000, 0], [25000, 4000], [20000, 4000]], "height": 7500, "name": "Annex"}));
     let r = run(&mut s, "schedule", json!({"category": "massfloors", "sort": ["Mass", "Level"]}));
-    assert_eq!(r["columns"], json!(["Mass", "Level", "Area (m²)", "Perimeter", "Volume"]));
+    assert_eq!(r["columns"], json!(["Mass", "Level", "Area (m²)", "Perimeter", "Volume (m³)"]));
     assert_eq!(
         r["rows"],
         json!([
@@ -7330,6 +7589,279 @@ fn rooms_measured_at_the_faces_stop_at_room_separators_too() {
 }
 
 #[test]
+fn a_custom_standard_round_trips_through_a_bimstd_file() {
+    let mut s = Session::new();
+    house(&mut s);
+    run(&mut s, "custom_standard", json!({"name": "Office", "like": "nbr", "from_project": true, "set": true}));
+    let path = std::env::temp_dir().join(format!("bimcraft-standard-{}.bimstd", std::process::id()));
+    let path_text = path.to_string_lossy().to_string();
+    let exported = run(&mut s, "custom_standard_export", json!({"name": "Office", "path": path_text}));
+    assert_eq!(exported["name"], "Office");
+    run(&mut s, "standard", json!({"set": "iso", "adopt_dimension_types": false}));
+    run(&mut s, "custom_standard", json!({"name": "Office", "delete": true}));
+    let imported = run(&mut s, "custom_standard_import", json!({"path": path_text, "set": true}));
+    assert_eq!(imported["name"], "Office");
+    assert_eq!(imported["set"], true);
+    assert_eq!(s.model.standard_code(), Some("Office"));
+    let definition = s.model.standard_definition();
+    assert_eq!(definition.dimension_type_name.as_deref(), Some("Office – Standard"));
+    assert_eq!(definition.level_type_name.as_deref(), Some("Office – Level Head"));
+    assert_eq!(definition.spot_type_name.as_deref(), Some("Office – Spot Elevation"));
+    assert!(definition.level_heads.contains_key("Office – Level Head"));
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn a_standard_can_own_the_dimension_type_and_moves_every_dimension_to_it() {
+    let mut s = Session::new();
+    house(&mut s);
+    let dim = run(&mut s, "dimension", json!({"refs": [[100, 3000], [7900, 3000]], "at": [0, 3000]}))["id"].as_u64().unwrap();
+    assert_eq!(element(&mut s, dim)["type"], crate::dims::DIAGONAL);
+    run(&mut s, "level_type", json!({"name": "Office Level", "like": "Level Head", "text_size": 3.0}));
+    let office_level =
+        run(&mut s, "level", json!({"name": "Office Floor", "elevation": 4000, "type": "Office Level"}))["id"].as_u64().unwrap();
+    assert_eq!(element(&mut s, office_level)["type"], "Office Level");
+    // The flag is kept with the project: every dimension already drawn takes the standard's type, and so do levels and spots.
+    let report = run(&mut s, "standard", json!({"set": "nbr", "adapt_all": false, "adopt_dimension_types": true}));
+    let adopted = report["dimension_type"].as_str().unwrap().to_string();
+    assert_eq!(adopted, "NBR – Standard");
+    assert_eq!(report["adopt_dimension_types"], true);
+    assert_eq!(report["level_type"], "NBR – Level Head");
+    assert_eq!(report["spot_type"], "NBR – Spot Elevation");
+    assert_eq!(element(&mut s, dim)["type"], adopted);
+    assert_eq!(element(&mut s, office_level)["type"], "NBR – Level Head");
+    // A new dimension that names no type takes the standard's, and a dimension type can no longer be changed.
+    let other = run(&mut s, "dimension", json!({"refs": [[100, 2500], [7900, 2500]], "at": [0, 2500]}));
+    assert_eq!(element(&mut s, other["id"].as_u64().unwrap())["type"], adopted);
+    let e = s.execute("modify", &json!({"ids": [dim], "type": crate::dims::DIAGONAL})).unwrap_err();
+    assert!(e.contains("Adopt Dimensions & Annotations"), "{e}");
+    let e = s.execute("dimension_type", &json!({"name": "NBR – Standard", "text_size": 3.0})).unwrap_err();
+    assert!(e.contains("Adopt Dimensions & Annotations"), "{e}");
+    let e = s.execute("level_type", &json!({"name": "Office Level", "text_size": 3.5})).unwrap_err();
+    assert!(e.contains("Adopt Dimensions & Annotations"), "{e}");
+    let e = s.execute("spot_elevation_type", &json!({"name": "Spot Elevation", "text_size": 3.0})).unwrap_err();
+    assert!(e.contains("Adopt Dimensions & Annotations"), "{e}");
+    // Turned off, the project is free again.
+    run(&mut s, "standard", json!({"set": "nbr", "adopt_dimension_types": false}));
+    run(&mut s, "modify", json!({"ids": [dim], "type": crate::dims::DIAGONAL}));
+    assert_eq!(element(&mut s, dim)["type"], crate::dims::DIAGONAL);
+    run(&mut s, "modify", json!({"ids": [office_level], "type": "Office Level"}));
+    assert_eq!(element(&mut s, office_level)["type"], "Office Level");
+}
+
+#[test]
+fn a_built_in_standard_is_read_only_and_a_copy_carries_the_changes() {
+    let mut s = Session::new();
+    house(&mut s);
+    run(&mut s, "standard", json!({"set": "nbr", "adapt_all": true}));
+    assert!(s.model.standard_locked());
+    let e = s.execute("line_weights", &json!({"reset": true})).unwrap_err();
+    assert!(e.contains("read-only") && e.contains("custom_standard"), "{e}");
+    let e = s.execute("object_styles", &json!({"categories": {"wall": {"cut": 5}}})).unwrap_err();
+    assert!(e.contains("owns the object style"), "{e}");
+    // A category the standard doesn't name stays the project's.
+    run(&mut s, "object_styles", json!({"categories": {"pipe": {"cut": 5}}}));
+    let e = s.execute("level_type", &json!({"name": "Level Head", "text_size": 3.0})).unwrap_err();
+    assert!(e.contains("level heads"), "{e}");
+    let e = s.execute("spot_elevation_type", &json!({"name": "Spot Elevation", "delete": true})).unwrap_err();
+    assert!(e.contains("spot elevations"), "{e}");
+    let list = run(&mut s, "level_type", json!({}));
+    assert!(list["owned"].as_array().is_some_and(|owned| owned.iter().any(|n| n == "NBR – Level Head")));
+    // Units are the project's, under a built-in standard too.
+    run(&mut s, "units", json!({"length": "m"}));
+    let before = serde_json::to_value(s.model.line_weights().as_ref()).unwrap();
+    let made = run(&mut s, "custom_standard", json!({"name": "Office", "like": "nbr", "from_project": true, "set": true}));
+    assert_eq!(made["created"], true);
+    assert!(!s.model.standard_locked());
+    assert_eq!(serde_json::to_value(s.model.line_weights().as_ref()).unwrap(), before, "Duplicate changes no drawing");
+    // The copy is edited in both places: the project and the standard.
+    let mut annotation = [0.5; 16];
+    annotation[0] = 0.25;
+    run(&mut s, "line_weights", json!({"annotation": annotation}));
+    assert_eq!(s.model.standard_definition().line_weights.annotation[0], 0.25);
+    run(&mut s, "object_styles", json!({"categories": {"wall": {"cut": 11}}}));
+    assert_eq!(s.model.object_style("wall").cut, crate::pen::Pen(11));
+    assert_eq!(s.model.standard_definition().object_styles["wall"].cut, crate::pen::Pen(11));
+    run(&mut s, "level_type", json!({"name": "Office Head", "like": "Level Head", "text_size": 3.5}));
+    assert!(s.model.standard_definition().level_heads.contains_key("Office Head"));
+    // Away and back brings the copy's values back.
+    run(&mut s, "standard", json!({"set": "iso"}));
+    assert!(s.model.standard_locked());
+    let e = s.execute("level_type", &json!({"name": "Office Head", "text_size": 4.0})).unwrap_err();
+    assert!(e.contains("own copy"), "{e}");
+    run(&mut s, "standard", json!({"set": "Office"}));
+    assert_eq!(s.model.level_types["Office Head"].text_size, 3.5);
+    assert_eq!(s.model.standard_definition().line_weights.annotation[0], 0.25);
+    // A rename follows the standard the project follows and the library.
+    run(&mut s, "custom_standard", json!({"name": "Office", "rename": "Firm"}));
+    assert_eq!(s.model.standard_code(), Some("Firm"));
+    assert!(s.model.library.guid(&crate::library::Kind::Standard, "Firm").is_some());
+    assert!(s.execute("custom_standard", &json!({"name": "Firm", "delete": true})).is_err(), "the active standard can't go");
+    // The file keeps it, and an older `"standard": "nbr"` still reads.
+    let text = s.model.to_json().unwrap();
+    assert!(text.contains("Firm"));
+    let (read, left_out) = Model::read(&text).unwrap();
+    assert_eq!(read.standard_code(), Some("Firm"));
+    assert!(left_out.is_empty(), "{left_out:?}");
+    run(&mut s, "standard", json!({"set": "nbr"}));
+    let text = s.model.to_json().unwrap();
+    let (read, left_out) = Model::read(&text).unwrap();
+    assert_eq!(read.standard(), crate::standards::TechnicalStandard::Nbr);
+    assert!(left_out.is_empty(), "{left_out:?}");
+    run(&mut s, "standard", json!({"set": "iso"}));
+    run(&mut s, "custom_standard", json!({"name": "Firm", "delete": true}));
+    assert!(s.model.standards.is_empty());
+}
+
+#[test]
+fn a_copy_of_the_project_standard_puts_its_annotation_types_into_the_project_when_applied() {
+    let mut s = Session::new();
+    house(&mut s);
+    run(&mut s, "custom_standard", json!({"name": "Office", "like": "iso", "from_project": true, "set": true}));
+    run(&mut s, "level_type", json!({"name": "Office Head", "like": "Level Head", "text_size": 3.5}));
+    run(&mut s, "spot_elevation_type", json!({"name": "Office Spot", "like": "Spot Elevation", "text_size": 3.0}));
+    // Applying without annotation types leaves the project's own; with them, the standard's come in.
+    run(&mut s, "standard", json!({"set": "iso"}));
+    if let Some(t) = Arc::make_mut(&mut s.model).level_types.get_mut("Office Head") {
+        t.text_size = 9.0;
+    }
+    run(&mut s, "standard", json!({"set": "Office", "adapt_annotation_types": false}));
+    assert_eq!(s.model.level_types["Office Head"].text_size, 9.0);
+    run(&mut s, "standard", json!({"set": "Office", "adapt_annotation_types": true}));
+    assert_eq!(s.model.level_types["Office Head"].text_size, 3.5);
+    run(&mut s, "standard", json!({"set": "iso"}));
+    if let Some(t) = Arc::make_mut(&mut s.model).level_types.get_mut("Office Head") {
+        t.text_size = 9.0;
+    }
+    run(&mut s, "standard", json!({"set": "Office", "adapt_all": true}));
+    assert_eq!(s.model.level_types["Office Head"].text_size, 3.5);
+}
+
+#[test]
+fn the_ukrainian_standard_applies_its_types_and_locks_them() {
+    let mut s = Session::new();
+    house(&mut s);
+    let report = run(&mut s, "standard", json!({"set": "ua", "adapt_all": true}));
+    assert_eq!(report["standard"], "ua");
+    assert_eq!(report["region"], "Ukraine");
+    assert_eq!(report["section_type"], "UA – Section");
+    assert_eq!(report["elevation_type"], "UA – Elevation");
+    assert_eq!(report["text_type"], "UA – 2.5");
+    for name in ["UA – Section", "UA – Elevation", "UA – Level Head", "UA – Spot Elevation", "UA – 2.5", "UA – 3.5"] {
+        assert!(
+            s.model.section_types.contains_key(name)
+                || s.model.elevation_types.contains_key(name)
+                || s.model.level_types.contains_key(name)
+                || s.model.spot_elevation_types.contains_key(name)
+                || s.model.text_types.contains_key(name),
+            "{name} isn't in the project"
+        );
+    }
+    assert!(s.model.families.contains_key("UA – Section Head"));
+    s.model.check().unwrap();
+    let a4 = s.model.standard_margins("A4");
+    assert_eq!((a4.left, a4.top, a4.right, a4.bottom), (20.0, 5.0, 5.0, 5.0));
+    assert_eq!((a4.title_width, a4.title_height), (185.0, 55.0));
+    // A sheet that names none draws the standard's ДСТУ form 3 basic inscription.
+    let sheet = run(&mut s, "sheet", json!({"name": "Plan", "size": "A4"}))["id"].as_u64().unwrap();
+    let (block_name, block) = s.model.title_block_of(s.model.sheet(sheet).unwrap()).unwrap();
+    assert_eq!(block_name, "UA – Title Block");
+    assert_eq!((block.width, block.height), (185.0, 55.0));
+    // Every field of the stamp is the sheet's to fill, including the automatic values it overrides.
+    run(
+        &mut s,
+        "modify",
+        json!({"id": sheet, "fields": {
+            "STAGE": "П", "DEVELOPED_BY": "Іваненко І.І.", "CHECKED_BY": "Петренко П.П.",
+            "PROJECT_NUMBER": "1234-АР-2026", "BUILDING": "Житловий будинок",
+            "ORGANIZATION": "Проектний інститут"
+        }}),
+    );
+    let values = crate::sheet::title_values(&s.model, sheet);
+    assert_eq!(values["STAGE"], "П");
+    assert_eq!(values["DEVELOPED_BY"], "Іваненко І.І.");
+    assert_eq!(values["PROJECT_NUMBER"], "1234-АР-2026");
+    assert_eq!(values["BUILDING"], "Житловий будинок");
+    assert_eq!(values["ORGANIZATION"], "Проектний інститут");
+    // The built-in standard locks the types it owns, and lists what it owns.
+    let e = s.execute("section_type", &json!({"name": "UA – Section", "text_size": 3.0})).unwrap_err();
+    assert!(e.contains("read-only"), "{e}");
+    let e = s.execute("elevation_type", &json!({"name": "UA – Elevation", "text_size": 3.0})).unwrap_err();
+    assert!(e.contains("read-only"), "{e}");
+    let e = s.execute("text_type", &json!({"name": "UA – 2.5", "size": 3.0})).unwrap_err();
+    assert!(e.contains("read-only"), "{e}");
+    let list = run(&mut s, "section_type", json!({}));
+    assert!(list["owned"].as_array().is_some_and(|owned| owned.iter().any(|n| n == "UA – Section")));
+    let list = run(&mut s, "text_type", json!({}));
+    assert!(list["owned"].as_array().is_some_and(|owned| owned.iter().any(|n| n == "UA – 2.5")));
+    // A copy names every type it owns after itself.
+    let made = run(&mut s, "custom_standard", json!({"name": "UA Office", "like": "ua", "set": true}));
+    assert_eq!(made["created"], true);
+    assert!(!s.model.standard_locked());
+    let definition = s.model.standard_definition();
+    assert_eq!(definition.section_type_name.as_deref(), Some("UA Office – Section"));
+    assert_eq!(definition.elevation_type_name.as_deref(), Some("UA Office – Elevation"));
+    assert_eq!(definition.text_type_name.as_deref(), Some("UA Office – Text 2.5"));
+    assert!(definition.annotation_families.contains_key("UA Office – Section Head"));
+    s.model.check().unwrap();
+}
+
+#[test]
+fn the_ukrainian_standard_adopts_sections_elevations_and_text() {
+    let mut s = Session::new();
+    house(&mut s);
+    let section = run(&mut s, "section", json!({"start": [0, 0], "end": [5000, 0]}))["id"].as_u64().unwrap();
+    let elevation = run(&mut s, "elevation", json!({"start": [0, 0], "end": [0, 5000]}))["id"].as_u64().unwrap();
+    // A section without a type reports the project's default, "Section Head".
+    assert_eq!(element(&mut s, section)["type"], "Section Head");
+    run(&mut s, "standard", json!({"set": "ua", "adapt_all": false, "adopt_dimension_types": true}));
+    assert_eq!(element(&mut s, section)["type"], "UA – Section");
+    assert_eq!(element(&mut s, elevation)["type"], "UA – Elevation");
+    // New views take the adopted types; another type is refused while it is on.
+    let made = run(&mut s, "section", json!({"start": [0, 1000], "end": [5000, 1000]}));
+    assert_eq!(made["type"], "UA – Section");
+    let e = s.execute("modify", &json!({"ids": [section], "type": "Section Head"})).unwrap_err();
+    assert!(e.contains("Adopt Dimensions & Annotations"), "{e}");
+    let e = s.execute("section_type", &json!({"name": "UA – Section", "text_size": 3.0})).unwrap_err();
+    assert!(e.contains("Adopt Dimensions & Annotations"), "{e}");
+    // Turned off, adoption stops and the types stay the project's.
+    run(&mut s, "standard", json!({"set": "ua", "adopt_dimension_types": false}));
+    assert!(!s.model.adopt_dimension_types);
+    assert_eq!(element(&mut s, section)["type"], "UA – Section");
+}
+
+#[test]
+fn turning_adoption_off_lifts_the_lock_on_a_section() {
+    let mut s = Session::new();
+    house(&mut s);
+    let section = run(&mut s, "section", json!({"start": [0, 0], "end": [5000, 0]}))["id"].as_u64().unwrap();
+    run(&mut s, "standard", json!({"set": "ua", "adapt_all": false, "adopt_dimension_types": true}));
+    run(&mut s, "standard", json!({"set": "ua", "adopt_dimension_types": false}));
+    run(&mut s, "modify", json!({"ids": [section], "type": "Section Head"}));
+    assert_eq!(element(&mut s, section)["type"], "Section Head");
+}
+
+#[test]
+fn the_ukrainian_standard_round_trips_through_a_bimstd_file() {
+    let mut s = Session::new();
+    house(&mut s);
+    run(&mut s, "custom_standard", json!({"name": "UA Office", "like": "ua", "set": true}));
+    let path = std::env::temp_dir().join(format!("bimcraft-ua-standard-{}.bimstd", std::process::id()));
+    let text = path.to_string_lossy().to_string();
+    run(&mut s, "custom_standard_export", json!({"name": "UA Office", "path": text}));
+    run(&mut s, "standard", json!({"set": "iso"}));
+    run(&mut s, "custom_standard", json!({"name": "UA Office", "delete": true}));
+    let imported = run(&mut s, "custom_standard_import", json!({"path": text, "set": true}));
+    assert_eq!(imported["name"], "UA Office");
+    let definition = s.model.standard_definition();
+    assert_eq!(definition.section_type_name.as_deref(), Some("UA Office – Section"));
+    assert!(definition.text_types.contains_key("UA Office – Text 2.5"));
+    assert!(definition.annotation_families.contains_key("UA Office – Level Head"));
+    s.model.check().unwrap();
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
 fn technical_standards_configure_line_weights_sheets_and_styles() {
     let mut s = Session::new();
     house(&mut s);
@@ -7686,7 +8218,7 @@ fn an_error_that_repeats_a_huge_value_stays_short() {
 
 /// F10, the Family Editor's exit test through commands (`ci/family-window.txt`, which CI writes to IFC for IfcOpenShell): the
 /// window drawn with reference planes, labelled dimensions, a frame locked to them and a void, flexed through its types as built,
-/// scheduled, and written to IFC with its opening. The desktop's twin is `crates/ui-egui/src/tests/family_exit.rs`.
+/// scheduled, and written to IFC with its opening.
 #[test]
 fn the_exit_tests_window_flexes_as_built_schedules_and_goes_to_ifc() {
     let mut s = Session::new();
@@ -7963,4 +8495,20 @@ fn a_wall_of_an_unknown_type_says_its_area_is_unknown() {
     let warnings = m.warnings();
     assert!(warnings.iter().any(|w| w.contains(&format!("wall {id}")) && w.contains("No Such Type")), "{warnings:?}");
     assert!(m.quantities(id).is_none(), "no area is known");
+}
+
+/// The window reads a project on a session of its own and takes the model it opened: the read checked it, so the first edit
+/// after it checks what it changes, not the whole model. The 100-storey tower's first edit checked its million elements, 1.2 s.
+#[test]
+fn a_model_opened_on_another_session_is_taken_as_checked() {
+    let project = temp("opened-elsewhere.bimc");
+    let mut s = Session::new();
+    s.script(crate::sample::SAMPLE).unwrap();
+    run(&mut s, "save", json!({"path": project}));
+    let mut read = Session::new();
+    run(&mut read, "open", json!({"path": project}));
+    let _ = std::fs::remove_file(&project);
+    let mut window = Session::new();
+    window.reset_shared(Arc::clone(&read.model), None);
+    assert!(window.checked(), "the model read isn't taken as checked");
 }

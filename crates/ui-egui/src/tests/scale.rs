@@ -1,6 +1,7 @@
 //! Modify > Scale (RE), driven as a user drives it: a popup asks how, by a percentage or by a length between two points;
 //! then the point that stays, or two points with a line between them and a field for their new length. What keeps its size
-//! (text, families, model elements) is left as it is and said; a view with nothing Scale takes says so.
+//! (text, tags, groups) is left as it is and said; in a plan model elements are laid out bigger, at their heights; a view
+//! with nothing Scale takes says so.
 
 use super::*;
 use crate::scale::Step;
@@ -68,17 +69,18 @@ fn what_scale_cant_take_is_said_and_a_bad_size_is_asked_again() {
     let note = find(&h, |e| matches!(e, Element::Text(_)));
     // Nothing selected.
     shortcut(&mut h, "RE");
-    assert!(h.state().status.error && h.state().status.text.contains("select the annotation"), "{:?}", h.state().status);
+    assert!(h.state().status.error && h.state().status.text.contains("select what to scale"), "{:?}", h.state().status);
     assert_eq!(h.state().tool, Tool::Modify);
-    // A wall alone: model elements keep their size.
-    click(&mut h, P2(4000.0, 0.0));
-    press_near(&mut h, "Scale", "Rotate");
-    assert!(h.state().status.error && h.state().status.text.contains("model elements keep their size"), "{:?}", h.state().status);
+    // The note alone: text keeps its size.
+    h.state_mut().selection = vec![note];
+    h.run();
+    shortcut(&mut h, "RE");
+    assert!(h.state().status.error && h.state().status.text.contains("text, tags and groups keep their size"), "{:?}", h.state().status);
     assert_eq!(h.state().tool, Tool::Modify);
     // The line and the note: a percentage that isn't one, then none at all, is asked again.
     h.state_mut().selection = vec![id, note];
     h.run();
-    press_near(&mut h, "Scale", "Rotate");
+    shortcut(&mut h, "RE");
     type_into(&mut h, "Percentage:", "big");
     press(&mut h, "OK");
     assert_eq!(h.state().tool, Tool::Scale(Step::Choose));
@@ -97,7 +99,7 @@ fn what_scale_cant_take_is_said_and_a_bad_size_is_asked_again() {
     // By length: a length that isn't one, or none, is asked again; Esc leaves it all as it was.
     h.state_mut().selection = vec![id];
     h.run();
-    press_near(&mut h, "Scale", "Rotate");
+    shortcut(&mut h, "RE");
     assert_eq!(h.state().tool, Tool::Scale(Step::Choose), "{:?}", h.state().status);
     press(&mut h, "By length between two points");
     press(&mut h, "OK");
@@ -136,6 +138,41 @@ fn a_sections_detail_line_is_scaled_about_a_point_clicked_in_the_section() {
     press(&mut h, "OK");
     click(&mut h, P2(2000.0, 1000.0));
     assert_eq!(ends(&h, id), [P2(2000.0, 1000.0), P2(5000.0, 1000.0)]);
+}
+
+#[test]
+fn in_a_plan_the_walls_grow_about_the_point_clicked_at_their_heights() {
+    let mut h = wide(BOX);
+    let walls: Vec<Id> =
+        h.state().session.model.elements.iter().filter(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| *id).collect();
+    let before: Vec<_> = walls.iter().map(|id| h.state().session.model.wall(*id).cloned().unwrap()).collect();
+    h.state_mut().selection = walls.clone();
+    h.run();
+    shortcut(&mut h, "RE");
+    assert_eq!(h.state().tool, Tool::Scale(Step::Choose), "{:?}", h.state().status);
+    type_into(&mut h, "Percentage:", "200");
+    press(&mut h, "OK");
+    let about = before[0].start;
+    click(&mut h, about);
+    let m = &h.state().session.model;
+    for (id, was) in walls.iter().zip(&before) {
+        let w = m.wall(*id).unwrap();
+        let grown = |q: P2| P2(about.0 + (q.0 - about.0) * 2.0, about.1 + (q.1 - about.1) * 2.0);
+        assert_eq!((w.start, w.end), (grown(was.start), grown(was.end)), "wall {id}");
+        assert_eq!((w.height, w.base_offset, w.top_offset), (was.height, was.base_offset, was.top_offset), "as tall");
+    }
+    assert!(!h.state().status.error, "{:?}", h.state().status);
+}
+
+#[test]
+fn in_a_section_a_wall_is_left_to_the_plans() {
+    let mut h = wide(&format!("{BOX}\nsection {{\"start\": [-1000, 3000], \"end\": [9000, 3000]}}"));
+    let wall = find(&h, |e| matches!(e, Element::Wall(_)));
+    browse(&mut h, "Section 1");
+    h.state_mut().selection = vec![wall];
+    h.run();
+    shortcut(&mut h, "RE");
+    assert!(h.state().status.error && h.state().status.text.contains("model elements are scaled in plans"), "{:?}", h.state().status);
 }
 
 /// What Scale looks like, for a person to look at: `BIMCRAFT_SCALE_DUMP=<folder>` writes its popup, the selection grown about

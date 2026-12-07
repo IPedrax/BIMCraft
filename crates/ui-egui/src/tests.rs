@@ -16,8 +16,12 @@ use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
+mod parameter_precision;
+
 use crate::context::Action;
 use crate::{BimApp, Sheet, Tab, Tool};
+
+mod rehost;
 
 const BOX: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}"#;
 
@@ -49,6 +53,8 @@ fn bimcraft(script: &str) -> Harness<'static, BimApp> {
 fn harness(script: &str, step: f32, profile: crate::style::Profile) -> Harness<'static, BimApp> {
     let mut s = Session::new();
     s.script(script).unwrap();
+    // The model a test starts on is what the window has open, not an unsaved change of the empty project before it.
+    s.mark_saved();
     let mut app = BimApp::new(s);
     if profile == crate::style::Profile::Rev {
         (app.profile, app.docking) = (profile, crate::dock::Docking::revit());
@@ -1181,10 +1187,10 @@ fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
     assert!(matches!(h.state().tool, Tool::Modify), "the dialog takes the keys while it's open");
     press(&mut h, "Close");
     assert!(h.query_by_label("Create Similar").is_none());
-    // UN, as Revit's opens Project Units: Manage's Project Units menu.
+    // UN, as Revit's opens Project Units: the dialog with every kind of value.
     shortcut(&mut h, "UN");
-    press(&mut h, "Feet and inches");
-    assert_eq!(h.state().session.model.units.name(), "ft-in");
+    assert!(h.state().project_units.is_some(), "Project Units opens");
+    press(&mut h, "OK");
     // Any two letters do something exactly when the dialog lists them, and it names each in every language.
     let listed: Vec<&str> = crate::shortcuts().iter().map(|(letters, _)| *letters).collect();
     // One key, one thing: a fixture's (the Plumbing Fixture's PX, once Explode's too) or an alias that a desktop key
@@ -1528,6 +1534,16 @@ fn dragging_across_empty_floor_selects_by_window_or_crossing() {
     drag(&mut h, P2(11400.0, 6000.0), P2(9400.0, 4200.0));
     let sel = &h.state().selection;
     assert!(sel.contains(&window) && sel.contains(&wall), "{sel:?}");
+}
+
+#[test]
+fn dragging_a_wall_corner_snaps_to_another_wall_corner() {
+    let mut h = app("wall {\"points\": [[0,0],[8000,0]]}\ngrid {\"start\": [9000,6000], \"end\": [9000,7000]}");
+    let from = h.state().screen(P2(7980.0, 10.0));
+    let to = h.state().screen(P2(8990.0, 5990.0));
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    assert!(walls(&h).contains(&(P2(1000.0, 6000.0), P2(9000.0, 6000.0))), "{:?}", walls(&h));
+    assert_eq!(h.state().session.history().last(), Some(&"Move"));
 }
 
 #[test]
@@ -2041,11 +2057,11 @@ fn properties_show_0_where_the_json_leaves_a_number_out_and_blank_where_it_is_no
     // A floor on its level, flat: its JSON leaves its offset and its slope out.
     h.state_mut().selection = floors[..1].to_vec();
     h.run();
-    assert_eq!((value(&h, "Height Offset From Level"), value(&h, "Slope")), ("0 mm".into(), "0°".into()));
+    assert_eq!((value(&h, "Height Offset From Level"), value(&h, "Slope")), ("0 mm".into(), "0.00°".into()));
     // Both floors: the slopes they share show, their offsets differ.
     h.state_mut().selection = floors;
     h.run();
-    assert_eq!((value(&h, "Height Offset From Level"), value(&h, "Slope")), (String::new(), "0°".into()));
+    assert_eq!((value(&h, "Height Offset From Level"), value(&h, "Slope")), (String::new(), "0.00°".into()));
     // None is not 0: a section with no far clip sees all there is, a plan's top is the level above (its View Range says so).
     h.state_mut().selection = ids(&h, "section");
     h.run();
@@ -2086,6 +2102,27 @@ fn clearing_a_sections_far_clip_offset_lets_it_see_all_there_is() {
     h.state_mut().selection = sections;
     h.run();
     assert_eq!(clip(&h), (String::new(), None));
+}
+
+#[test]
+fn a_sections_near_clip_offset_is_in_properties_and_sets_its_band() {
+    let mut h = app(&format!("{BOX}\nsection {{\"start\": [-1000, 3000], \"end\": [9000, 3000]}}"));
+    let sections = ids(&h, "section");
+    h.state_mut().selection = sections.clone();
+    h.run();
+    let value = |h: &Harness<BimApp>, label: &str| h.get_by_role_and_label(Role::TextInput, label).value().unwrap_or_default();
+    // At 0 the band starts at the view's line, which Properties says in mm.
+    assert_eq!(value(&h, "Near Clip Offset"), "0 mm");
+    type_into(&mut h, "Near Clip Offset", "500");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, sections[0], "near"), json!(500.0));
+    // Cleared, it goes back to the line, as a near clip of 0 is no clip at all.
+    h.get_by_label("Near Clip Offset").focus();
+    h.run();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    key(&mut h, Key::Backspace);
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, sections[0], "near"), json!(0.0), "0 is its line, which a file leaves out");
 }
 
 #[test]
@@ -2820,20 +2857,22 @@ fn the_railing_tool_follows_a_stair_picked_or_a_path_clicked() {
 }
 
 #[test]
-fn the_roof_tool_roofs_the_walls_of_the_plan_on_the_level_above() {
+fn the_roof_tool_draws_its_contour_on_the_level_above() {
     let mut h = app(BOX);
     tool(&mut h, "Roof");
     assert!(h.query_by_label("Modify | Create Roof Footprint").is_some());
     type_into(&mut h, "Slope:", "40");
     press(&mut h, "Gable");
-    click(&mut h, P2(4000.0, 3000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(7000.0, 5000.0));
+    press(&mut h, "Finish Edit Mode");
     let roof = ids(&h, "roof");
-    assert_eq!(roof.len(), 1);
+    assert_eq!(roof.len(), 1, "{}", h.state().status.text);
     assert_eq!(
         (field(&h, roof[0], "level"), field(&h, roof[0], "slope"), field(&h, roof[0], "gable")),
         (json!(100001), json!(40.0), json!(true))
     );
-    assert_eq!(field(&h, roof[0], "boundary")[0], json!([-600.0, -600.0]), "500 mm past the walls' faces");
     assert_eq!(h.state().selection, roof, "finished, the roof is selected");
     assert!(h.query_by_label("Modify | Roofs").is_some() && h.query_by_label("Slope").is_some());
 }
@@ -2843,11 +2882,16 @@ fn the_roof_tool_leaves_a_courtyard_open_inside_a_loop_of_walls_standing_free() 
     let mut h = app(r#"wall {"points": [[0, 0], [16000, 0], [16000, 16000], [0, 16000]], "closed": true}
 wall {"points": [[6000, 6000], [10000, 6000], [10000, 10000], [6000, 10000]], "closed": true}"#);
     tool(&mut h, "Roof");
-    click(&mut h, P2(3000.0, 8000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(0.0, 0.0));
+    click(&mut h, P2(16000.0, 16000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(6000.0, 6000.0));
+    click(&mut h, P2(10000.0, 10000.0));
+    press(&mut h, "Finish Edit Mode");
     let roof = ids(&h, "roof");
-    assert_eq!(roof.len(), 1);
-    let courtyard = json!([[[6600.0, 6600.0], [6600.0, 9400.0], [9400.0, 9400.0], [9400.0, 6600.0]]]);
-    assert_eq!(field(&h, roof[0], "courtyards"), courtyard, "500 mm past the courtyard walls' faces");
+    assert_eq!(roof.len(), 1, "{}", h.state().status.text);
+    assert_eq!(field(&h, roof[0], "courtyards").as_array().map(Vec::len), Some(1));
 }
 
 #[test]
@@ -3396,7 +3440,9 @@ fn project_units_show_and_read_lengths_in_feet_and_inches() {
     let mut h = app(BOX);
     press(&mut h, "Manage");
     press(&mut h, "Project Units");
-    press(&mut h, "Feet and inches");
+    assert!(h.state().project_units.is_some(), "the Project Units dialog is open");
+    press(&mut h, "OK");
+    h.state_mut().run("units", json!({"length": "ft-in"})).unwrap();
     assert_eq!(h.state().session.model.units.name(), "ft-in");
     // The bottom wall, 8000 mm long, in Properties; a base offset typed in feet and inches.
     click(&mut h, P2(4000.0, 0.0));
@@ -3409,24 +3455,67 @@ fn project_units_show_and_read_lengths_in_feet_and_inches() {
 
 #[test]
 fn project_units_offer_the_decimals_their_units_allow_and_the_project_keeps_the_one_picked() {
+    use egui::accesskit::Role;
     let mut h = app(&format!("{BOX}\nunits {}", json!({"length": "m"})));
     press(&mut h, "Manage");
     press(&mut h, "Project Units");
-    // Metres show two to five places, each as it writes a metre.
-    for sample in ["1.00 m", "1.000 m", "1.0000 m", "1.00000 m"] {
-        assert!(h.query_by_label(sample).is_some(), "no `{sample}`");
-    }
-    assert!(h.query_by_label("1.0 m").is_none() && h.query_by_label("1.000000 m").is_none());
-    press(&mut h, "1.000 m");
+    // The Length row's Format opens its own dialog: units and rounding.
+    press(&mut h, "1.24 m");
+    h.get_all_by_role(Role::ComboBox).find(|n| n.value().as_deref() == Some("0.00 m")).expect("the rounding list").click_accesskit();
+    h.run();
+    assert!(h.query_by_label("0.000 m").is_some(), "the places metres allow");
+    press(&mut h, "0.000 m");
+    press(&mut h, "OK");
+    press(&mut h, "OK");
     assert_eq!(h.state().session.model.decimals, Some(3), "{}", h.state().status.text);
     assert_eq!(h.state().session.model.length(3.0), "0.003");
-    // Inches and feet-inches show sixteenths: no places to pick.
+    // Inches and feet-inches show fractions of an inch, so their rounding list is 1" to 1/16".
     press(&mut h, "Manage");
     press(&mut h, "Project Units");
+    press(&mut h, "1.235 m");
+    h.get_all_by_role(Role::ComboBox).find(|n| n.value().as_deref() == Some("Metres")).expect("the units list").click_accesskit();
+    h.run();
     press(&mut h, "Feet and inches");
-    assert_eq!(h.state().session.model.decimals, None, "the places of one unit are not another's");
+    press(&mut h, "OK");
+    press(&mut h, "OK");
+    assert_eq!(h.state().session.model.units.name(), "ft-in");
+    press(&mut h, "Manage");
     press(&mut h, "Project Units");
-    assert!(h.query_by_label("Decimal places").is_none());
+    press(&mut h, "4'-1\"");
+    h.get_all_by_role(Role::ComboBox).find(|n| n.value().as_deref() == Some("1\"")).expect("the rounding list").click_accesskit();
+    h.run();
+    press(&mut h, "1/16\"");
+    assert!(h.get_all_by_role(Role::ComboBox).any(|n| n.value().as_deref() == Some("1/16\"")), "sixteenths picked");
+    press(&mut h, "Cancel");
+}
+
+#[test]
+fn a_format_writes_the_sign_after_the_number_with_its_text() {
+    use bimcraft_core::dims::{PositiveSign, Signs, ZeroSign};
+    use bimcraft_core::units::Quantity;
+    use egui_kittest::kittest::NodeT;
+    let mut h = app(&format!("{BOX}\nunits {}", json!({"length": "m", "decimals": 3})));
+    press(&mut h, "Manage");
+    press(&mut h, "Project Units");
+    press(&mut h, "1.235 m");
+    press(&mut h, "Show + for positive values");
+    // The zero box keeps its own state: a plus on positives does not turn it on.
+    assert_eq!(
+        h.get_by_label("Show ± for zero").accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::False),
+        "the zero box stays off"
+    );
+    press(&mut h, "Sign after the number");
+    type_into(&mut h, "Text by the sign", "P");
+    press(&mut h, "OK");
+    press(&mut h, "OK");
+    let o = h.state().session.model.display.options(Quantity::Length);
+    assert!(o.suffix, "{o:?}");
+    assert_eq!(o.text.as_deref(), Some("P"));
+    assert_eq!(o.positive, Some(PositiveSign::Always));
+    // A drawing label takes the Length format when the project sets no signs of its own: 3.600+P.
+    let signs = h.state().session.model.drawing_signs(Signs { positive: PositiveSign::Always, zero: ZeroSign::Signed, ..Signs::default() });
+    assert_eq!(bimcraft_core::dims::signed(bimcraft_core::units::Units::Metres, Some(3), &signs, 3600.0), "3.600+P");
 }
 
 #[test]
@@ -3735,6 +3824,10 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
             press(&mut h, tr("Annotate"));
             press(&mut h, tr(tool));
             missed.extend(english(&h, l));
+            // Revision Cloud opens a contour sketch now: cancel it before the next tool.
+            if h.state().sketch.is_some() {
+                press(&mut h, tr("Cancel Edit Mode"));
+            }
         }
         key(&mut h, Key::Escape);
         topmost(&mut h, tr("Modify"));
@@ -3812,11 +3905,12 @@ fn a_selected_wall_attaches_flips_and_takes_another_location_line() {
     let mut h = app(&format!("{BOX}\nroof {{}}"));
     click(&mut h, P2(4000.0, 0.0));
     let wall = h.state().selection[0];
-    // Put on its interior face (going east, its exterior is to its left, north), it stays where it is.
+    // Put on its interior face (going east, its exterior is to its left, north), its line stays where it is and the wall moves
+    // north across it.
     h.get_by_role_and_label(Role::ComboBox, "Location Line").click();
     h.run();
     press(&mut h, "Finish Face: Interior");
-    assert_eq!((field(&h, wall, "location"), field(&h, wall, "start")), (json!("interior-finish"), json!([0.0, -100.0])));
+    assert_eq!((field(&h, wall, "location"), field(&h, wall, "start")), (json!("interior-finish"), json!([0.0, 0.0])));
     // Attach Top/Base, then the roof, by its edge seen overhead: the wall's top follows it. Beside the wall's Mode panel a 1280
     // ribbon lists it in the Modify Wall panel.
     wall_tool(&mut h, "Attach Top/Base");
@@ -3828,7 +3922,7 @@ fn a_selected_wall_attaches_flips_and_takes_another_location_line() {
     assert_eq!(attached, Some(egui::accesskit::Toggled::True));
     // Flipped from the same tab, it runs the other way; detached, its top is its own again.
     press(&mut h, "Flip");
-    assert_eq!(walls(&h)[0], (P2(8000.0, -100.0), P2(0.0, -100.0)));
+    assert_eq!(walls(&h)[0], (P2(8000.0, 0.0), P2(0.0, 0.0)));
     wall_tool(&mut h, "Detach Top/Base");
     assert_eq!(field(&h, wall, "attach_top"), Value::Null);
 }
@@ -4378,29 +4472,28 @@ wall {"points": [[6000, 6000], [10000, 6000], [10000, 10000], [6000, 10000]], "c
 }
 
 #[test]
-fn ceilings_go_in_the_room_clicked_and_show_in_its_ceiling_plan() {
+fn ceilings_are_sketched_and_show_in_their_ceiling_plan() {
     use egui_kittest::kittest::NodeT;
     let mut h = app(BOX);
     tool(&mut h, "Ceiling");
-    assert!(h.query_by_label("Modify | Place Ceiling").is_some());
-    press(&mut h, "Type Selector");
-    press(&mut h, "Tile 600 x 600");
+    assert!(h.query_by_label("Modify | Create Ceiling Boundary").is_some());
     type_into(&mut h, "Height Offset:", "2400");
-    click(&mut h, P2(4000.0, 3000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(7000.0, 5000.0));
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
     let c = ids(&h, "ceiling");
-    // Out to the walls' faces, 100 mm in from their centre lines.
-    assert_eq!((c.len(), field(&h, c[0], "offset"), field(&h, c[0], "area_m2")), (1, json!(2400.0), json!(45.24)));
-    assert_eq!(field(&h, c[0], "type"), json!("Tile 600 x 600"));
-    assert_eq!(h.state().tool, Tool::Ceiling, "ready for the next room");
+    assert_eq!((c.len(), field(&h, c[0], "offset"), field(&h, c[0], "area_m2")), (1, json!(2400.0), json!(24.0)));
+    assert_eq!(h.state().tool, Tool::Modify);
     // The browser's Ceiling Plans open the level's reflected ceiling plan: its tiles pick the ceiling.
-    key(&mut h, Key::Escape);
     let lowest = h.get_all_by_label("Level 1").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).map(|n| n.accesskit_node().id());
     h.get_by(|n| Some(n.id()) == lowest).click_accesskit();
     h.run();
     assert_eq!(h.state().sheet, Sheet::Ceiling(100000));
-    assert_eq!(h.get_all_by_label("Ceiling Plan: Level 1").count(), 2, "its tab and the palette name the view");
-    click(&mut h, P2(4000.0, 1000.0));
-    assert_eq!(h.state().selection, c, "a tile line through the ceiling's middle");
+    assert!(h.query_by_label("Ceiling Plan: Level 1").is_some(), "its tab names the view");
+    click(&mut h, P2(1000.0, 3000.0));
+    assert_eq!(h.state().selection, c, "a click on the ceiling's edge picks it");
     assert!(h.query_by_label("Modify | Ceilings").is_some());
 }
 
@@ -4419,38 +4512,59 @@ fn painted(h: &Harness<BimApp>) -> Vec<String> {
 }
 
 #[test]
-fn the_ceiling_tool_stops_at_the_faces_of_a_loop_of_walls_in_the_room() {
-    let mut h = app(r#"wall {"points": [[0, 0], [16000, 0], [16000, 16000], [0, 16000]], "closed": true}
-wall {"points": [[6000, 6000], [10000, 6000], [10000, 10000], [6000, 10000]], "closed": true}"#);
+fn a_ceiling_contour_with_an_inner_loop_makes_an_opening() {
+    let mut h = app(BOX);
     tool(&mut h, "Ceiling");
-    // Before the click, the ring the ceiling would fill and its area, 15.8² less 4.2².
-    h.hover_at(h.state().screen(P2(3000.0, 3000.0)));
-    h.run();
-    assert!(painted(&h).iter().any(|t| t == "232.00 m²"), "{:?}", painted(&h));
-    click(&mut h, P2(3000.0, 3000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(7000.0, 5000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(2000.0, 2000.0));
+    click(&mut h, P2(6000.0, 4000.0));
+    press(&mut h, "Finish Edit Mode");
     let c = ids(&h, "ceiling");
-    assert_eq!(c.len(), 1);
-    let island = json!([[[5900.0, 5900.0], [5900.0, 10100.0], [10100.0, 10100.0], [10100.0, 5900.0]]]);
-    assert_eq!((field(&h, c[0], "openings"), field(&h, c[0], "area_m2")), (island, json!(232.0)), "out to the loop's faces");
+    assert_eq!(c.len(), 1, "{}", h.state().status.text);
+    assert_eq!(field(&h, c[0], "openings").as_array().map(Vec::len), Some(1));
+    assert_eq!(field(&h, c[0], "area_m2"), json!(16.0), "24 m² less the 8 m² opening");
 }
 
 #[test]
-fn shaft_openings_take_two_corners_and_cut_the_floors_they_pass_through() {
+fn shaft_openings_are_sketched_and_cut_the_floors_they_pass_through() {
     let mut h = app(&format!("{BOX}\nfloor {{\"level\": 100001, \"boundary\": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]]}}"));
     tool(&mut h, "Shaft");
-    assert!(h.query_by_label("Modify | Create Shaft Opening").is_some());
+    assert!(h.query_by_label("Modify | Create Shaft Opening Sketch").is_some());
+    press(&mut h, "Rectangle");
     click(&mut h, P2(3000.0, 2000.0));
-    assert!(ids(&h, "shaft").is_empty(), "the first click is a corner");
     click(&mut h, P2(4000.0, 4000.0));
+    press(&mut h, "Finish Edit Mode");
     let shaft = ids(&h, "shaft");
     assert_eq!((shaft.len(), field(&h, shaft[0], "area_m2"), field(&h, shaft[0], "top_level")), (1, json!(2.0), json!(100001)));
     assert_eq!(field(&h, ids(&h, "floor")[0], "area_m2"), json!(46.0), "the floor above, less the hole");
-    assert_eq!(h.state().tool, Tool::Shaft(None), "ready for the next one");
+    assert_eq!(h.state().tool, Tool::Modify);
     // Selected by its cross, its palette.
-    key(&mut h, Key::Escape);
     click(&mut h, P2(3500.0, 3000.0));
     assert_eq!(h.state().selection, shaft);
     assert!(h.query_by_label("Modify | Shaft Openings").is_some() && h.query_by_label("Top Constraint").is_some());
+}
+
+#[test]
+fn a_shaft_contour_with_a_hole_and_an_island_makes_two_shafts() {
+    let mut h = app(&format!("{BOX}\nfloor {{\"level\": 100001, \"boundary\": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]]}}"));
+    tool(&mut h, "Shaft");
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(7000.0, 5000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(2000.0, 2000.0));
+    click(&mut h, P2(6000.0, 4000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(3000.0, 2500.0));
+    click(&mut h, P2(5000.0, 3500.0));
+    press(&mut h, "Finish Edit Mode");
+    let shafts = ids(&h, "shaft");
+    assert_eq!(shafts.len(), 2, "the outer shaft and the island: {}", h.state().status.text);
+    assert_eq!(field(&h, shafts[0], "openings").as_array().map(Vec::len), Some(1), "the outer shaft keeps its hole");
+    assert_eq!(field(&h, ids(&h, "floor")[0], "area_m2"), json!(30.0), "48 m² less 16 m² round the hole and the 2 m² island");
 }
 
 #[test]
@@ -6172,7 +6286,6 @@ fn a_ribbon_tab_wider_than_the_window_folds_its_last_panels_to_buttons_that_list
 fn a_tool_with_choices_of_its_own_opens_them_from_a_panels_list() {
     let mut shut = Vec::new();
     for (tab, panel, tool, choice) in [
-        (Tab::Manage, "Settings", "Project Units", "Feet and inches"),
         (Tab::Manage, "Settings", "Project Language", "Español"),
         (Tab::Manage, "Settings", "Project Language", "Nederlands"),
         (Tab::View, "Create", "Schedules", "Schedule/Quantities…"),
@@ -6199,9 +6312,8 @@ fn a_tool_with_choices_of_its_own_opens_them_from_a_panels_list() {
     h.state_mut().tab = Tab::Manage;
     h.run();
     from_list(&mut h, "Settings", "Project Units");
-    press(&mut h, "Feet and inches");
-    assert_eq!(h.state().session.model.units, bimcraft_core::units::Units::FeetInches);
-    assert!(!egui::Popup::is_any_open(&h.ctx), "the list and its choices close with it");
+    assert!(h.state().project_units.is_some(), "Project Units opens its dialog");
+    press(&mut h, "OK");
 }
 
 /// Manage > Project Language lists every language a project can be in, Vietnamese among them as it is in Settings > Language
@@ -6235,11 +6347,8 @@ fn the_units_shortcut_gets_to_the_choices_in_the_smallest_window_too() {
             break;
         }
     }
-    assert!(egui::Popup::is_any_open(&h.ctx), "the panel's list is open");
-    let row = h.get_by_label("Project Units").rect().center();
-    click_at(&mut h, row);
-    press(&mut h, "Feet and inches");
-    assert_eq!(h.state().session.model.units, bimcraft_core::units::Units::FeetInches);
+    assert!(h.state().project_units.is_some(), "Project Units opens its dialog");
+    press(&mut h, "OK");
 }
 
 #[test]
@@ -6985,6 +7094,7 @@ fn the_massing_tab_makes_floors_walls_a_floor_and_a_roof_from_the_selected_mass(
 
 mod adaptive_modelling;
 mod align;
+mod annotation_views;
 mod asset_manager;
 mod assistant;
 mod autosave;
@@ -6996,10 +7106,13 @@ mod classification;
 mod clipboard;
 mod clouds;
 mod codes;
+mod contour;
 mod control;
 mod coordinates;
+mod coordination;
 mod cowork;
 mod curtain;
+mod curtain_shapes;
 mod dialog;
 mod dimensions;
 mod dims3d;
@@ -7016,6 +7129,7 @@ mod filter;
 mod fonts;
 mod framing;
 mod framing_floors;
+mod framing_members;
 mod framing_roofs;
 mod gpu;
 mod graphics;
@@ -7035,6 +7149,7 @@ mod mep;
 mod minimap;
 mod notes;
 mod objectstyles;
+mod orbit_key;
 mod origin;
 mod parameters;
 mod patterns;
@@ -7051,6 +7166,7 @@ mod publisher;
 mod purge;
 mod pyaddins;
 mod qol;
+mod railing;
 mod rebar_detail;
 mod reinforce;
 mod revit;
@@ -7064,6 +7180,7 @@ mod shortcuts_kept;
 mod sketch;
 mod sketch3d;
 mod smallest;
+mod software;
 mod spacemouse;
 mod spots;
 mod standards;
@@ -8185,4 +8302,39 @@ mod preview_visibility;
 mod select_instances;
 mod sheet_fit;
 
+mod view3d_tools;
 mod window_drag;
+
+#[test]
+fn a_3d_view_of_a_model_bigger_than_the_memory_free_says_so_plainly_and_shows_every_element() {
+    let mut h = app_at(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}"), 0.05);
+    press(&mut h, "Default 3D View");
+    let door = find(&h, |e| matches!(e, Element::Door(_)));
+    h.state_mut().orbit.heavy = Some(crate::orbit::Heavy { needs: 9_000_000_000, free: 2_000_000_000, room: 20_000_000_000 });
+    h.run();
+    assert!(
+        h.query_by_label_contains("needs about 9.0 GB, more than the 2.0 GB free: every element is shown").is_some(),
+        "the warning stands over the view"
+    );
+    // Nothing is left out of what the view shows or picks.
+    let at = h.state().screen3([2000.0, -25.0, 1000.0]);
+    click_at(&mut h, at);
+    assert_eq!(h.state().selection, [door]);
+}
+
+/// The 3D view's memory note in the three looks, to look at: run with `BIMCRAFT_HEAVY_UI_DUMP` a folder.
+#[test]
+fn the_3d_memory_note_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_HEAVY_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}"));
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.set_size(vec2(1600., 1000.));
+        press(&mut h, "Default 3D View");
+        h.state_mut().orbit.heavy = Some(crate::orbit::Heavy { needs: 9_000_000_000, free: 2_000_000_000, room: 20_000_000_000 });
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("heavy-{name}.png"))).unwrap();
+    }
+}

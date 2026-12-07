@@ -182,3 +182,59 @@ fn the_aligned_dimension_measures_from_a_linked_wall_to_the_projects_own() {
     assert_eq!(d.refs[1].link, None);
     assert_eq!(field(&h, dims[0], "values"), json!([3000.0]));
 }
+
+/// A box of walls with its project's information, as an IFC file of its own: the path. Revit's IfcProject always has some.
+fn shell_ifc(name: &str) -> PathBuf {
+    let mut s = Session::new();
+    s.script(BOX).unwrap();
+    s.execute("project_info", &json!({"client": "Owner"})).unwrap();
+    let path = std::env::temp_dir().join(format!("bimcraft-ui-link-{name}-{}.ifc", std::process::id()));
+    std::fs::write(&path, bimcraft_core::ifc::export(&s.model)).unwrap();
+    path
+}
+
+/// Steps the window until the file being read has come, or a minute has gone.
+fn read_through(h: &mut Harness<BimApp>) {
+    let since = std::time::Instant::now();
+    while h.state().opening_busy() && since.elapsed() < std::time::Duration::from_secs(60) {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        h.step();
+    }
+    assert!(!h.state().opening_busy(), "read in a minute");
+    h.run();
+}
+
+#[test]
+fn a_big_ifc_is_linked_and_imported_from_a_thread_of_its_own_and_drawn() {
+    let path = shell_ifc("thread");
+    let mut h = app("");
+    let then = crate::opening::Then::Link { by: "manual", location: String::new() };
+    assert!(h.state_mut().read_in_background(&path, then));
+    assert!(h.state().opening_busy());
+    read_through(&mut h);
+    assert_eq!(links(&h).len(), 1, "{}", h.state().status.text);
+    assert!(h.state().session.ready.is_none(), "the read was taken");
+    let drawn = h.state_mut().view_model();
+    assert_eq!(drawn.elements.values().filter(|e| e.category() == "wall").count(), 4, "the IFC link is drawn");
+    // Insert > Import IFC: its elements become the project's own, one undo step.
+    assert!(h.state_mut().read_in_background(&path, crate::opening::Then::Import));
+    read_through(&mut h);
+    let _ = std::fs::remove_file(&path);
+    let own = h.state().session.model.elements.values().filter(|e| e.category() == "wall").count();
+    assert_eq!(own, 4, "{}", h.state().status.text);
+    assert!(h.state().status.text.contains("elements imported"), "{}", h.state().status.text);
+    press(&mut h, "Undo");
+    assert!(h.state().session.model.elements.values().all(|e| e.category() != "wall"));
+}
+
+#[test]
+fn the_insert_tab_has_import_ifc_and_a_small_file_comes_in_at_once() {
+    let path = shell_ifc("button");
+    let mut h = app("");
+    press(&mut h, "Insert");
+    assert!(h.query_by_label("Import IFC").is_some(), "on the Insert tab");
+    assert!(h.state_mut().import_ifc_path(&path));
+    h.run();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(h.state().session.model.elements.values().filter(|e| e.category() == "wall").count(), 4);
+}

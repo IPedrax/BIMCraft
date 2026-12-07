@@ -498,7 +498,6 @@ const IMMEDIATE_COMMANDS: &[&str] = &[
     "floor_by_face",
     "roof_by_face",
     "update_by_face",
-    "unframe",
     "join_polyline",
     "explode",
     "stair_storeys",
@@ -900,7 +899,6 @@ pub const ACTIONS: &[&str] = &[
     "Isolated Footing",
     "Wall Footing",
     "Frame",
-    "Remove Framing",
     "Grid",
     "Level",
     "Aligned Dimension",
@@ -2770,7 +2768,11 @@ impl BimApp {
                 true
             }
             "undo" => {
-                self.run("undo", json!({}));
+                if self.sketch.is_some() {
+                    self.unsketch();
+                } else {
+                    self.run("undo", json!({}));
+                }
                 true
             }
             "redo" => {
@@ -2924,7 +2926,7 @@ impl BimApp {
                 self.set_shape(crate::draw::Target::Detail, crate::draw::Shape::Fillet);
             }
             "Filled Region" => {
-                if let Some(view) = self.plan_key() {
+                if let Some(view) = self.annotation_view() {
                     self.start_sketch(crate::sketch::Of::Region { view, masking: false }, Vec::new());
                 }
             }
@@ -2980,7 +2982,7 @@ impl BimApp {
             },
             "Project Units" => {
                 self.tab = Tab::Manage;
-                self.open_units = true;
+                self.open_project_units();
             }
             "Delete" => self.delete(),
             "Snap to Endpoints" => self.snap_once = Some(Once::Only(Snap::Endpoint)),
@@ -3022,7 +3024,6 @@ impl BimApp {
             "Isolated Footing" => self.set_tool(Tool::Stand("footing")),
             "Wall Footing" => self.set_tool(Tool::Run("stripfooting", None)),
             "Frame" => self.frame_selection(None),
-            "Remove Framing" => self.unframe_selection(),
             _ => return false,
         }
         true

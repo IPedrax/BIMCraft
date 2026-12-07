@@ -59,14 +59,28 @@ impl Tab {
     }
 
     fn ready(self) -> bool {
-        self != Tab::Legends
+        true
     }
 }
 
 /// The categories of the system's families the browser lists, besides the runs': what Edit Type edits and the Type Selector picks;
 /// and framing types, which a click opens in Type Properties (Frame is no tool to pick a type for).
-const SYSTEM_FAMILIES: [&str; 13] =
-    ["wall", "floor", "roof", "ceiling", "door", "window", "column", "railing", "stair", "structuralcolumn", "footing", "grid", "framing"];
+const SYSTEM_FAMILIES: [&str; 14] = [
+    "wall",
+    "floor",
+    "roof",
+    "ceiling",
+    "door",
+    "window",
+    "column",
+    "railing",
+    "stair",
+    "structuralcolumn",
+    "footing",
+    "grid",
+    "framing",
+    "framingsystem",
+];
 
 /// A view or sheet picked in the browser: Ctrl adds or takes one, Shift a run of them, as in any list of the system's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,7 +110,7 @@ enum Act {
     Open3D(Option<Id>),
     /// A family's type: the Component tool places it.
     Place(String, String),
-    /// A plan's right-click menu: a duplicate of it, in a mode of the command's.
+    /// A view's right-click menu: a duplicate of it, in a mode of the command's.
     Duplicate(Id, &'static str),
     /// A right-click menu's Delete: the elements it names go, as Delete takes them.
     Delete(Vec<Id>),
@@ -106,6 +120,10 @@ enum Act {
     Pick(&'static str, String),
     /// A link: it is the selection, for Properties.
     Select(Id),
+    /// A framing system: select it and open its Framing System dialog.
+    EditFraming(Id),
+    /// A framing system or member: select it and open Place Members, prefilled.
+    PlaceFraming(Id),
     /// A Ctrl-click (toggles it) or a Shift-click (picks the run to it from the last picked; with Ctrl, adds the run).
     Choose(Pick, bool, bool),
     /// Create Print Set…, of these.
@@ -116,11 +134,22 @@ enum Act {
     Fold(bool),
     /// A type's Type Properties: a curtain panel's, a mullion's or a framing type's.
     EditType(&'static str, String),
+    /// A system family's New Type…: Type Properties over a fresh name, made on OK.
+    NewType(&'static str),
     /// A type's Select All Instances submenu, followed by its chosen scope.
     Instances(serde_json::Value),
     SelectInstances(serde_json::Value, crate::context::InstanceScope),
     /// Show as Underlay: the view under the one on screen.
     Underlay(Id),
+}
+
+/// A schedule dragged out of the Project Browser onto a sheet.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum DragSchedule {
+    /// One of the seven every project has, by its category.
+    Builtin(&'static str),
+    /// A schedule of the project's, by id.
+    Schedule(Id),
 }
 
 /// An entry of the tree, or a group of them.
@@ -135,19 +164,31 @@ struct Node {
     kids: Vec<Node>,
     /// Its right-click menu: each item's label and what it does.
     menu: Vec<(&'static str, Act)>,
+    /// What dragging it to a sheet would place: schedules alone.
+    drag: Option<DragSchedule>,
+}
+
+/// Whether `node` or any of its descendants is labelled `label`: the path a family reveal opens.
+fn holds(node: &Node, label: &str) -> bool {
+    node.label == label || node.kids.iter().any(|k| holds(k, label))
 }
 
 impl Node {
     fn group(label: &str, open: bool, kids: Vec<Node>) -> Node {
-        Node { label: label.to_string(), act: Act::Group, on: false, open, kids, menu: Vec::new() }
+        Node { label: label.to_string(), act: Act::Group, on: false, open, kids, menu: Vec::new(), drag: None }
     }
 
     fn leaf(label: &str, act: Act, on: bool) -> Node {
-        Node { label: label.to_string(), act, on, open: false, kids: Vec::new(), menu: Vec::new() }
+        Node { label: label.to_string(), act, on, open: false, kids: Vec::new(), menu: Vec::new(), drag: None }
     }
 
     fn with_menu(mut self, menu: Vec<(&'static str, Act)>) -> Node {
         self.menu = menu;
+        self
+    }
+
+    fn with_drag(mut self, drag: Option<DragSchedule>) -> Node {
+        self.drag = drag;
         self
     }
 
@@ -239,6 +280,15 @@ pub fn words(find: &str) -> Vec<String> {
 
 impl BimApp {
     /// The Project Browser's palette: the minimap of the view, its tabs and its search over the tree, which scrolls under them.
+    /// A family just loaded: the Project Browser shows Families, opened down to it, scrolled to it and highlighted.
+    pub(crate) fn reveal_family(&mut self, name: &str) {
+        self.browser_tab = Tab::Families;
+        self.browser_reveal = Some(name.to_string());
+        self.browser_scroll = true;
+        // The path to it opens; its types stay as they were.
+        self.browser_fold = None;
+    }
+
     pub(crate) fn browser_palette(&mut self, ui: &mut Ui) {
         egui::Frame::new().inner_margin(egui::Margin { left: 8, right: 8, top: 6, bottom: 4 }).show(ui, |ui| {
             self.minimap(ui);
@@ -331,10 +381,6 @@ impl BimApp {
 
     /// The tree: what the tab keeps to, as far as it matches the search.
     fn browser(&mut self, ui: &mut Ui) {
-        if self.browser_tab == Tab::Legends {
-            ui.label(egui::RichText::new(t("Legends are coming in a later version.")).color(pal().muted));
-            return;
-        }
         let tree = self.browser_tree();
         let words = words(&self.browser_find);
         let shown: Vec<&Node> = tree.iter().filter(|n| n.shows(&words)).collect();
@@ -346,6 +392,11 @@ impl BimApp {
         let mut act = None;
         for node in &shown {
             self.browser_node(ui, node, &words, "", &mut act);
+        }
+        // Scrolled once; a click anywhere hands the browser back to the user and the highlight goes.
+        self.browser_scroll = false;
+        if act.is_some() {
+            self.browser_reveal = None;
         }
         self.browser_fold = None;
         // A plain click on a view picks it alone, and opens it.
@@ -422,9 +473,19 @@ impl BimApp {
                 self.types.insert(category, name);
             }
             Some(Act::Select(id)) => self.selection = vec![id],
-            Some(Act::EditType(category, name)) => {
-                self.type_dialog = Some(crate::properties::TypeDialog::new(&self.session.model, category, name, Vec::new()));
+            Some(Act::EditFraming(id)) => {
+                self.selection = vec![id];
+                self.open_framing_system();
             }
+            Some(Act::PlaceFraming(id)) => {
+                self.selection = vec![id];
+                self.open_framing_members();
+            }
+            Some(Act::EditType(category, name)) => {
+                self.type_dialog =
+                    Some(crate::properties::TypeDialog::new(&self.session.model, category, name, Vec::new(), self.show_units));
+            }
+            Some(Act::NewType(category)) => self.new_type(category),
             Some(Act::SelectInstances(params, scope)) => self.select_instances(params, scope),
             _ => {}
         }
@@ -472,8 +533,57 @@ impl BimApp {
                 Some(p) if self.browser_picked.len() > 1 => self.browser_picked.contains(&p),
                 _ => node.on,
             };
-            let r = ui.selectable_label(on, text);
-            if r.clicked() {
+            let r = if let Some(drag) = node.drag.clone() {
+                // The row senses the drag from the start: one widget with one id and one
+                // accessibility node, so a press and release still opens the schedule.
+                let r = ui.add(egui::Button::selectable(on, text).sense(Sense::click_and_drag())).on_hover_cursor(egui::CursorIcon::Grab);
+                r.dnd_set_drag_payload(drag);
+                if ui.ctx().is_being_dragged(r.id)
+                    && let Some(pointer) = ui.ctx().pointer_interact_pos()
+                {
+                    let galley = ui.painter().layout_no_wrap(node.label.clone(), TextStyle::Body.resolve(ui.style()), pal().text);
+                    let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, r.id.with("ghost")));
+                    let pad = vec2(6.0, 3.0);
+                    let frame = Rect::from_min_size(pointer + vec2(12.0, 12.0), galley.size() + pad * 2.0);
+                    p.rect_filled(frame, 3.0, pal().surface);
+                    p.rect_stroke(frame, 3.0, Stroke::new(1.0, pal().accent), StrokeKind::Middle);
+                    p.galley(frame.min + pad, galley, pal().text);
+                }
+                r
+            } else {
+                ui.selectable_label(on, text)
+            };
+            // A drag's release can still report a click on the row. Remember that a drag is in
+            // progress and ignore the click; the flag is cleared on the next frame after release.
+            let clicked = if node.drag.is_some() {
+                let dragging_key = egui::Id::new("schedule-dragging");
+                let release_key = egui::Id::new("schedule-drag-release");
+                let pressed = ui.input(|i| i.pointer.any_pressed());
+                let released = ui.input(|i| i.pointer.any_released());
+                if pressed {
+                    ui.data_mut(|d| {
+                        d.insert_temp(dragging_key, false);
+                        d.insert_temp(release_key, false);
+                    });
+                }
+                if r.drag_started() || r.dragged() {
+                    ui.data_mut(|d| d.insert_temp(dragging_key, true));
+                }
+                let dragging = ui.data(|d| d.get_temp::<bool>(dragging_key).unwrap_or(false));
+                let clicked = r.clicked() && !dragging;
+                if released {
+                    ui.data_mut(|d| d.insert_temp(release_key, true));
+                } else if ui.data(|d| d.get_temp::<bool>(release_key).unwrap_or(false)) {
+                    ui.data_mut(|d| {
+                        d.insert_temp(dragging_key, false);
+                        d.insert_temp(release_key, false);
+                    });
+                }
+                clicked
+            } else {
+                r.clicked()
+            };
+            if clicked {
                 let mods = ui.input(|i| i.modifiers);
                 *act = Some(match pick {
                     Some(p) if mods.command || mods.shift => Act::Choose(p, mods.shift, mods.command),
@@ -490,8 +600,11 @@ impl BimApp {
             return;
         }
         let path = format!("{path}/{}", node.label);
+        let reveal = self.browser_reveal.as_deref() == Some(node.label.as_str());
+        // A family reveal opens the groups above it, not the family's own types.
+        let on_path = self.browser_reveal.as_deref().is_some_and(|label| node.label != label && holds(node, label));
         let mut header = CollapsingHeader::new(text).id_salt(("browser", &path)).default_open(node.open);
-        if !words.is_empty() {
+        if on_path || !words.is_empty() {
             header = header.open(Some(true));
         } else if let Some(open) = self.browser_fold {
             header = header.open(Some(open));
@@ -501,6 +614,13 @@ impl BimApp {
                 self.browser_node(ui, kid, &left, &path, act);
             }
         });
+        if reveal {
+            if self.browser_scroll {
+                shown.header_response.scroll_to_me(Some(egui::Align::Center));
+            }
+            ui.painter().rect_filled(shown.header_response.rect, 4.0, pal().accent.gamma_multiply(0.12));
+            ui.painter().rect_stroke(shown.header_response.rect, 4.0, Stroke::new(1.5, pal().accent), egui::StrokeKind::Inside);
+        }
         let mut picks = Vec::new();
         node.picks(words, &mut picks);
         shown.header_response.context_menu(|ui| menu(ui, act, picks));
@@ -530,10 +650,18 @@ impl BimApp {
         if wants(Tab::Families) {
             out.push(self.families_node(tab == Tab::Families));
         }
+        if wants(Tab::Legends) {
+            out.push(self.legends_node());
+        }
         if tab == Tab::All
             && let Some(links) = self.links_node()
         {
             out.push(links);
+        }
+        if tab == Tab::All
+            && let Some(framing) = self.framing_node()
+        {
+            out.push(framing);
         }
         // Keeping to one kind, its group is all there is: what's in it, without it.
         if tab != Tab::All && out.len() == 1 {
@@ -563,7 +691,47 @@ impl BimApp {
     }
 
     fn view_leaf(&self, name: &str, sheet: Sheet) -> Node {
-        Node::leaf(name, Act::Open(sheet), self.sheet == sheet)
+        // A schedule may be dragged to a sheet; a panel schedule or a reinforcement detail is not one.
+        let drag = match sheet {
+            Sheet::Schedule(cat) => Some(DragSchedule::Builtin(cat)),
+            Sheet::Table(id) if matches!(self.session.model.elements.get(id), Some(Element::Schedule(_))) => {
+                Some(DragSchedule::Schedule(id))
+            }
+            _ => None,
+        };
+        Node::leaf(name, Act::Open(sheet), self.sheet == sheet).with_drag(drag)
+    }
+
+    /// Legends: the tables, legends and note blocks on sheets and views, each opening the view that holds it.
+    fn legends_node(&self) -> Node {
+        let m = &self.session.model;
+        let mut items: Vec<(Id, String, Sheet)> = m
+            .elements
+            .iter()
+            .filter_map(|(id, e)| {
+                let Element::Table(tb) = e else { return None };
+                let host = m.elements.id(tb.view)?;
+                let sheet = match m.elements.get(host) {
+                    Some(Element::Sheet(_)) => Sheet::Paper(host),
+                    Some(Element::Level(_) | Element::PlanView(_)) if m.plan_level(host).is_some() => Sheet::Plan(host),
+                    Some(Element::Section(_) | Element::Elevation(_)) => Sheet::Section(host),
+                    _ => return None,
+                };
+                let kind = match tb.kind {
+                    bimcraft_core::table::TableKind::Table => t("TextTable"),
+                    bimcraft_core::table::TableKind::Legend => t("Legend"),
+                    bimcraft_core::table::TableKind::Notes => t("Note Block"),
+                };
+                let title = if tb.title.trim().is_empty() { kind.to_string() } else { format!("{kind}: {}", tb.title) };
+                Some((*id, title, sheet))
+            })
+            .collect();
+        items.sort_by(|a, b| a.1.cmp(&b.1));
+        let leaves = items
+            .into_iter()
+            .map(|(id, name, sheet)| Node::leaf(&name, Act::Open(sheet), false).with_menu(vec![("Delete", Act::Delete(vec![id]))]))
+            .collect();
+        Node::group(t("Legends"), true, leaves)
     }
 
     /// Views (all): plans, ceiling plans, the 3D view, elevations and sections.
@@ -628,11 +796,14 @@ impl BimApp {
             if !views.is_empty() {
                 let leaf = |id: Id, name: &str| {
                     let node = self.view_leaf(name, Sheet::Section(id));
-                    if self.underlay_target().is_some_and(|on| on != id) {
-                        node.with_menu(vec![(msg!("Show as Underlay"), Act::Underlay(id))])
-                    } else {
-                        node
+                    let mut menu = Vec::new();
+                    if category == "section" || category == "elevation" {
+                        menu.push((msg!("Duplicate"), Act::Duplicate(id, "duplicate")));
                     }
+                    if self.underlay_target().is_some_and(|on| on != id) {
+                        menu.push((msg!("Show as Underlay"), Act::Underlay(id)));
+                    }
+                    node.with_menu(menu)
                 };
                 kids.push(Node::group(t(group), true, views.iter().map(|(id, name)| leaf(*id, name)).collect()));
             }
@@ -707,6 +878,68 @@ impl BimApp {
         Node::group(t("Schedules/Quantities (all)"), true, kids)
     }
 
+    /// The framing systems a plugin made (`framing_system`), each with its members, then the members in no system. A click
+    /// selects one for Properties; a system has no geometry of its own to click in a view.
+    fn framing_node(&self) -> Option<Node> {
+        let m = &self.session.model;
+        let member = |id: Id| match m.elements.get(id) {
+            Some(Element::FramingMember(mb)) => Some(format!("{} ({})", mb.key, mb.role.name())),
+            _ => None,
+        };
+        let member_menu = |id: Id| vec![(msg!("Edit"), Act::PlaceFraming(id)), ("Delete", Act::Delete(vec![id]))];
+        let system_menu = |id: Id| {
+            let mut items = vec![(msg!("Edit"), Act::EditFraming(id))];
+            if let Some(Element::FramingSystem(sys)) = m.elements.get(id)
+                && !sys.type_name.is_empty()
+            {
+                items.push((msg!("Edit Type"), Act::EditType("framingsystem", sys.type_name.clone())));
+            }
+            items.push((msg!("Place Members"), Act::PlaceFraming(id)));
+            items.push(("Delete", Act::Delete(vec![id])));
+            items
+        };
+        let mut systems: Vec<(&str, Id, Node)> = m
+            .rare("framingsystem")
+            .into_iter()
+            .filter_map(|id| match m.elements.get(id) {
+                Some(Element::FramingSystem(sys)) => {
+                    let kids: Vec<Node> = sys
+                        .members
+                        .iter()
+                        .filter_map(|g| m.elements.id(*g))
+                        .filter_map(|mid| {
+                            Some(Node::leaf(&member(mid)?, Act::Select(mid), self.selection == [mid]).with_menu(member_menu(mid)))
+                        })
+                        .collect();
+                    let label = if sys.name.trim().is_empty() { t("Framing System").to_string() } else { sys.name.clone() };
+                    let mut node = Node::leaf(&label, Act::Select(id), self.selection == [id]).with_menu(system_menu(id));
+                    node.open = true;
+                    node.kids = kids;
+                    Some((sys.name.as_str(), id, node))
+                }
+                _ => None,
+            })
+            .collect();
+        systems.sort_by(|a, b| a.0.cmp(b.0).then(a.1.cmp(&b.1)));
+        let mut kids: Vec<Node> = systems.into_iter().map(|(_, _, node)| node).collect();
+        // A member in no system: one made by hand, or left out of a system's list.
+        let free: Vec<Node> = m
+            .elements
+            .iter()
+            .filter_map(|(id, e)| match e {
+                Element::FramingMember(mb) if mb.system.is_none() => Some(
+                    Node::leaf(&format!("{} ({})", mb.key, mb.role.name()), Act::Select(*id), self.selection == [*id])
+                        .with_menu(member_menu(*id)),
+                ),
+                _ => None,
+            })
+            .collect();
+        if !free.is_empty() {
+            kids.push(Node::group(t("Free Framing Members"), true, free));
+        }
+        (!kids.is_empty()).then(|| Node::group(t("Framing Systems"), true, kids))
+    }
+
     /// The linked models, each with a menu to read it again or take it out; none where the project links nothing.
     fn links_node(&self) -> Option<Node> {
         let m = &self.session.model;
@@ -738,6 +971,18 @@ impl BimApp {
 
     /// Families, each its types: one picked, the Component tool places it. Folded but on its own tab.
     /// Families: each category of the system's (walls, floors, doors, grids…) with its types, then the project's component families.
+    /// Project Browser's New Type…: Type Properties over a name the project doesn't use yet, made on OK.
+    fn new_type(&mut self, category: &'static str) {
+        let m = &self.session.model;
+        let base = crate::lang::category(category, false);
+        let taken: Vec<&str> = m.type_names(category);
+        let name = (1..=9999)
+            .map(|n| format!("{base} {n}"))
+            .find(|candidate| !taken.contains(&candidate.as_str()))
+            .unwrap_or_else(|| format!("{base} 1"));
+        self.type_dialog = Some(crate::properties::TypeDialog::new(m, category, name, Vec::new(), self.show_units));
+    }
+
     /// A right click on a type or a family has Delete, which the project refuses while something uses it.
     fn families_node(&self, open: bool) -> Node {
         let m = &self.session.model;
@@ -747,16 +992,25 @@ impl BimApp {
         };
         let system = SYSTEM_FAMILIES.iter().chain(&bimcraft_core::model::RUN_CATEGORIES).filter_map(|category| {
             let names = m.type_names(category);
-            let leaves = names
+            let mut leaves: Vec<Node> = names
                 .iter()
                 .map(|ty| {
                     let on = self.types.get(category).is_some_and(|t| t == ty);
-                    let act =
-                        if *category == "framing" { Act::EditType(category, ty.to_string()) } else { Act::Pick(category, ty.to_string()) };
+                    let act = if *category == "framing" || *category == "framingsystem" {
+                        Act::EditType(category, ty.to_string())
+                    } else {
+                        Act::Pick(category, ty.to_string())
+                    };
                     Node::leaf(ty, act, on).with_menu(type_menu(serde_json::json!({"category": category, "type": ty})))
                 })
                 .collect();
-            (!names.is_empty()).then(|| Node::group(&crate::lang::category(category, true), false, leaves))
+            // A Framing Rule is made from its Framing System type's New, so this family only lists the rules there are; a
+            // Framing System type is still made here, and its family shows even with none yet.
+            let new_here = *category == "framingsystem";
+            if new_here {
+                leaves.push(Node::leaf(t("New Type"), Act::NewType(category), false));
+            }
+            (!names.is_empty() || new_here).then(|| Node::group(&crate::lang::category(category, true), false, leaves))
         });
         // Panels and mullions are system families with a family's level of their own: `Generic Panel` holds `Glazed`.
         let curtain = [("curtainpanel", t("Generic Panel")), ("mullion", t("Rectangular Mullion")), ("cornermullion", t("Corner Mullion"))]
@@ -776,24 +1030,29 @@ impl BimApp {
                 (!names.is_empty())
                     .then(|| Node::group(&crate::lang::category(category, true), false, vec![Node::group(family, false, leaves)]))
             });
-        let components = m.families.iter().map(|(name, f)| {
+        let family_node = |name: &str, f: &bimcraft_core::family::Family| {
             let types = f
                 .types
                 .keys()
                 .map(|ty| {
-                    let on = self.tool == Tool::Component && self.component.as_ref() == Some(&(name.clone(), ty.clone()));
-                    Node::leaf(ty, Act::Place(name.clone(), ty.clone()), on)
+                    let on = self.tool == Tool::Component && self.component.as_ref() == Some(&(name.to_string(), ty.clone()));
+                    Node::leaf(ty, Act::Place(name.to_string(), ty.clone()), on)
                         .with_menu(type_menu(serde_json::json!({"family": name, "type": ty})))
                 })
                 .collect();
             Node::group(name, false, types).with_menu(delete(serde_json::json!({"family": name})))
-        });
+        };
+        let mut annotations: Vec<Node> =
+            m.families.iter().filter(|(_, f)| f.is_annotation()).map(|(name, f)| family_node(name, f)).collect();
+        let mut components: Vec<Node> =
+            m.families.iter().filter(|(_, f)| !f.is_annotation()).map(|(name, f)| family_node(name, f)).collect();
         // Alphabetical by the name shown, case aside (the families' map order would put capitals first).
         let mut categories: Vec<Node> = system.chain(curtain).collect();
         categories.sort_by_key(|n| n.label.to_lowercase());
-        let mut components: Vec<Node> = components.collect();
+        annotations.sort_by_key(|n| n.label.to_lowercase());
         components.sort_by_key(|n| n.label.to_lowercase());
-        Node::group(t("Families"), open, categories.into_iter().chain(components).collect())
+        let annotations = (!annotations.is_empty()).then(|| Node::group(t("Generic Annotation"), true, annotations));
+        Node::group(t("Families"), open, categories.into_iter().chain(annotations).chain(components).collect())
     }
 }
 
@@ -876,5 +1135,23 @@ mod tests {
         assert!(tree.shows(&words("ceil*")));
         assert!(!tree.shows(&words("floor 2")));
         assert!(tree.kids[1].shows(&words("2")) && !tree.kids[0].shows(&words("2")));
+    }
+
+    #[test]
+    fn only_schedules_of_the_model_are_drag_sources() {
+        use bimcraft_core::engine::Session;
+        let mut s = Session::new();
+        s.script("schedule {\"name\": \"My Schedule\", \"category\": \"multicategory\"}").unwrap();
+        let app = BimApp::new(s);
+        let nodes = app.schedules_node().kids;
+        let room = nodes.iter().find(|n| n.label == "Room Schedule").expect("a built-in schedule");
+        assert_eq!(room.drag, Some(DragSchedule::Builtin("room")));
+        let own = nodes.iter().find(|n| n.label == "My Schedule").expect("the project's schedule");
+        let id = schedule::named(&app.session.model, "My Schedule").expect("its id");
+        assert_eq!(own.drag, Some(DragSchedule::Schedule(id)));
+        // A table entry that is another kind of view, a level here, is not dragged onto a sheet.
+        let level = app.session.model.levels().first().map_or(100000, |(id, _)| *id);
+        assert_eq!(app.view_leaf("Level 1", Sheet::Plan(level)).drag, None);
+        assert_eq!(app.view_leaf("Level 1", Sheet::Table(level)).drag, None);
     }
 }

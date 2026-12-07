@@ -47,26 +47,40 @@ pub(super) fn sweep(
 /// The commit of rvt-rs the code was ported from; the headers and NOTICE name it.
 const RVT_RS_COMMIT: &str = "b6086d41b9758fd9b92f42f0a47b8345b9c58056";
 
+/// The part of a manifest before its dev-dependencies, and the dev-dependencies' own section.
+fn sections(text: &str) -> (&str, &str) {
+    let (normal, dev) = text.split_once("[dev-dependencies]").unwrap_or((text, ""));
+    (normal, dev.split("\n[").next().unwrap_or(""))
+}
+
+/// What the command line and the desktop do to take the reader: an optional dependency that a `rvt` feature, on by default, turns on
+/// and nothing else turns on.
+fn takes_the_reader_by_a_default_feature(manifest: &str, text: &str) {
+    let (normal, dev) = sections(text);
+    // The tests of the command line and the desktop build synthetic files with the crate's `testing` feature: a dev-dependency.
+    let dev_reader = dev.lines().find(|l| l.starts_with("bimcraft-rvt"));
+    assert!(dev_reader.is_none_or(|l| l.contains("features = [\"testing\"]")), "{manifest}: {dev}");
+    let dep = normal.lines().find(|l| l.starts_with("bimcraft-rvt")).unwrap_or_else(|| panic!("{manifest} has no bimcraft-rvt"));
+    assert!(dep.contains("optional = true"), "{manifest}: the reader is an optional dependency, `{dep}`");
+    assert!(text.lines().any(|l| l.starts_with("default = [") && l.contains("\"rvt\"")), "{manifest}: the `rvt` feature is on by default");
+    assert!(text.contains("rvt = [\"dep:bimcraft-rvt\"]"), "{manifest}: the `rvt` feature turns the reader on and nothing else");
+}
+
 #[test]
 fn only_the_command_line_and_the_desktop_take_the_reader_and_only_through_a_default_feature() {
     for manifest in ["crates/core/Cargo.toml", "crates/update/Cargo.toml", "crates/ui-egui/Cargo.toml"] {
-        let text = read(manifest);
-        assert!(!text.contains("bimcraft-rvt"), "{manifest} depends on bimcraft-rvt: the core, the updater and the UI never do");
+        assert!(!read(manifest).contains("bimcraft-rvt"), "{manifest} depends on bimcraft-rvt: the core and the updater never do");
     }
-    for manifest in ["apps/bimcraft-cli/Cargo.toml", "apps/bimcraft/Cargo.toml"] {
-        let text = read(manifest);
-        // The tests of the command line and the desktop build synthetic files with the crate's `testing` feature: a dev-dependency.
-        let (normal, dev) = text.split_once("[dev-dependencies]").unwrap_or((text.as_str(), ""));
-        let dev = dev.split("\n[").next().unwrap_or("");
-        assert!(dev.is_empty() || dev.contains("features = [\"testing\"]"), "{manifest}: {dev}");
-        let dep = normal.lines().find(|l| l.starts_with("bimcraft-rvt")).unwrap_or_else(|| panic!("{manifest} has no bimcraft-rvt"));
-        assert!(dep.contains("optional = true"), "{manifest}: the reader is an optional dependency, `{dep}`");
-        assert!(
-            text.lines().any(|l| l.starts_with("default = [") && l.contains("\"rvt\"")),
-            "{manifest}: the `rvt` feature is on by default"
-        );
-        assert!(text.contains("rvt = [\"dep:bimcraft-rvt\"]"), "{manifest}: the `rvt` feature turns the reader on and nothing else");
-    }
+    takes_the_reader_by_a_default_feature("apps/bimcraft-cli/Cargo.toml", &read("apps/bimcraft-cli/Cargo.toml"));
+    // The desktop app is Rune's crate, which hands the reader to its window's `Session` and takes it the same way.
+    takes_the_reader_by_a_default_feature("apps/bimcraft/Cargo.toml", &read("apps/bimcraft/Cargo.toml"));
+    takes_the_reader_by_a_default_feature("crates/ui-rune/Cargo.toml", &read("crates/ui-rune/Cargo.toml"));
+}
+
+#[test]
+#[should_panic(expected = "an optional dependency")]
+fn a_desktop_manifest_that_takes_the_reader_for_good_is_refused() {
+    takes_the_reader_by_a_default_feature("m", "[dependencies]\nbimcraft-rvt = { path = \"x\" }\n");
 }
 
 #[test]

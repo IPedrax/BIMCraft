@@ -1,6 +1,6 @@
 //! The assistant: a chat that manages the project open in the desktop window through the commands the MCP server's agents use,
 //! on the user's own key at Anthropic, OpenAI or Google. It is the second code that reaches the network (the first is the
-//! updater, `bimcraft-update`), and it does so only when the user has a key and sends a message: `apps/bimcraft` attaches
+//! updater, `bimcraft-update`), and it does so only when the user has a key and sends a message: the desktop app (`apps/bimcraft`) attaches
 //! [`net::Ureq`] and the core, the CLI and the MCP server do not depend on this crate (a test reads their manifests).
 //!
 //! What comes from the network is hostile. A reply is read up to [`MAX_REPLY`] and parsed leniently (a reply that is not what

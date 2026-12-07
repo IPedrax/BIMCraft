@@ -314,6 +314,7 @@ pub fn category(category: &str, several: bool) -> String {
         "downconductor" => (msg!("category", "Down Conductor"), msg!("category-plural", "Down Conductors")),
         "groundconductor" => (msg!("category", "Earthing Conductor"), msg!("category-plural", "Earthing Conductors")),
         "text" => (msg!("category", "Text Note"), msg!("category-plural", "Text Notes")),
+        "table" => (msg!("category", "TextTable"), msg!("category-plural", "TextTables")),
         "line" => (msg!("category", "Detail Line"), msg!("category-plural", "Lines")),
         "spot" => (msg!("category", "Spot Elevation"), msg!("category-plural", "Spot Elevations")),
         "spotcoordinate" => (msg!("category", "Spot Coordinate"), msg!("category-plural", "Spot Coordinates")),

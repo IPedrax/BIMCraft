@@ -263,13 +263,19 @@ fn a_point_along_a_straight_eave_leaves_no_seam_one_ridge_board_and_an_even_grid
                 }
                 None => assert!(ridges.is_empty(), "{ctx}"),
             }
-            let hips = r.warnings.iter().filter(|w| w.contains("hip from")).count();
+            let hips = r.role("rafter").iter().filter(|m| m.key.contains("/hip/")).count();
             assert_eq!(hips, if what == "hip" { 4 } else { 0 }, "{ctx}");
-            // The south slope's rafters and edge rafters one grid across the point: none farther apart than the spacing.
+            // The south slope's rafters and edge rafters one grid across the point: none farther apart than the spacing. A hip
+            // rafter runs diagonally through it and is no grid rafter.
             let south = |m: &&crate::framing_roof_hunt_tests::M| {
                 let c = m.middle();
                 let local = turn([c.0, c.1], -angle);
-                m.grain == "along" && local[1] < 1000.0 && local[0] > 2600.0 && local[0] < 5400.0
+                m.grain == "along"
+                    && !m.key.contains("/hip/")
+                    && !m.key.contains("/valley/")
+                    && local[1] < 1000.0
+                    && local[0] > 2600.0
+                    && local[0] < 5400.0
             };
             let mut xs: Vec<f64> = r.members.iter().filter(south).map(|m| turn([m.middle().0, m.middle().1], -angle)[0]).collect();
             xs.sort_by(f64::total_cmp);

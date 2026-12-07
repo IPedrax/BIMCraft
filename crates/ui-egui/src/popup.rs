@@ -124,6 +124,11 @@ impl<R> Response<R> {
         let escape = || r.response.ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         self.closable && (self.close || r.response.should_close() || (r.is_top_modal && !r.any_popup_open && escape()))
     }
+
+    /// Escape on the dialog on top, even with a list or a field open: the panel closes and its draft is dropped, as Cancel does.
+    pub(crate) fn escape_anywhere(&self) -> bool {
+        self.closable && self.response.is_top_modal && self.response.response.ctx.input(|i| i.key_pressed(egui::Key::Escape))
+    }
 }
 
 /// The form scrolls independently of the footer. It is as tall as what it holds, up to what the window leaves it; a

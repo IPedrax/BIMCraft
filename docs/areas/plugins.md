@@ -184,6 +184,29 @@ ABI 1 и 2 — один и тот же набор импортов и лимит
   путь сессии; новых шагов не остаётся.
 - Журнал виден в окне Manage > Plugins и печатается в stderr CLI и MCP-сервера.
 
+## Каркас панелей: `framing_system` и `framing_members`
+
+Плагин «Каркас панелей» (ТЗ-033.2) строит каркас сам, а ядру отдаёт готовые элементы. `framing_system` создаёт или
+меняет `FramingSystem` (стена, перекрытие, крыша или путь) и хранит `rule` — запись того, что просили, — но ничего не
+пересчитывает. `framing_members` принимает до 5000 спецификаций за вызов, находит member по `key` в системе (или в
+ручной группе того же хозяина), обновляет его, сохраняя id и GUID, или создаёт новый; `prune: true` (только с
+`system`) удаляет members системы, чьих ключей нет в списке. Весь вызов — одна транзакция и один шаг Undo; ошибка
+любой спецификации откатывает пакет.
+
+```json
+{"id": 1, "key": "stud/0", "role": "stud",
+ "start": [100, 200, 0], "end": [100, 200, 2390],
+ "width": 38, "depth": 89, "plies": 1,
+ "width_axis": [0, 1, 0], "depth_axis": [1, 0, 0],
+ "material": "Timber", "density": 500}
+```
+
+Например: `framing_system` {kind: "wall", host: <wall>, name: "Panel P-01", rule: {spacing: 406.4}}
+затем `framing_members` {system: <id>, members: [ … ]}; после материализации плагин может снять вычисляемый каркас
+стены командой `unframe`, чтобы он не рисовался дважды. `elements {category: "structuralframing", system: …}` и
+`schedule {category: "structuralframing"}` читают то, что получилось; `delete` системы или её хозяина удаляет и
+members и сообщает `removed_members`/`removed_systems`.
+
 ## CLI, MCP и агенты
 
 Плагины читаются при старте `bimcraft-cli run`, `bimcraft-cli mcp` (собственная сессия сервера) и
@@ -474,6 +497,39 @@ ABI гостя; в хосте, ядре и интерфейсе `unsafe` нет.
 (она читает площади помещений, пишет заметку одной командой и возвращает ошибку на проекте без
 помещений); её модуль не хранится в репозитории, тест `crates/plugin/tests/sample.rs` запускает
 собранный. Без сборки тесты пропускаются с командой сборки; в CI пропуск считается падением.
+
+### Пример: развёртка стены с полосой глубины
+
+Плагин «Развёртки по стенам» (ТЗ-029.2) ставит развёртку в 2 м от стены и хочет видеть только эту стену и небольшой запас
+за ней. Ядро не даёт обрезать модель по глубине иначе как `near`/`depth` у вида, а `elements` отдаёт у каждой стены
+`curtain_wall`, чтобы плагин мог пропустить витраж (`include_curtain: false`):
+
+```rust
+use bimcraft_plugin_sdk::{Value, execute};
+use serde_json::json;
+
+fn wall_elevations(_: &Value) -> Result<Value, String> {
+    let walls = execute("elements", &json!({"category": "wall", "limit": 40}))?;
+    let mut made = Vec::new();
+    for wall in walls["elements"].as_array().into_iter().flatten() {
+        if wall["curtain_wall"] == json!(true) {
+            continue;
+        }
+        let view = execute("elevation", &json!({
+            "on": wall["id"],
+            "at": [0, 0],          // a point beside the wall, on its side
+            "near": 0,             // from the view's line: the default
+            "depth": 2150,         // and 150 mm behind the wall
+            "name": format!("{} - elevation", wall["type"].as_str().unwrap_or("Wall"))
+        }))?;
+        made.push(view["id"].clone());
+    }
+    Ok(json!({"views": made}))
+}
+```
+
+`near` необязателен: его отсутствие и `null` — это 0, линия вида. `depth` — дальняя граница полосы, `null` или отсутствие —
+без неё. `crop` режет вид вдоль линии и по высоте и полосу не меняет.
 
 ## Замеры
 

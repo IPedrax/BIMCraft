@@ -279,6 +279,7 @@ fn texts_tab(ui: &mut Ui, d: &mut TitleBlocksDialog) {
             align: TextAlign::Left,
             color: None,
             width_factor: 1.0,
+            wrap: None,
         });
     }
 }
