@@ -24354,3 +24354,19 @@ msgstr ""
 #: crates/ui-egui/src/links.rs:156
 msgid "{}: {} elements imported; {} values left out."
 msgstr ""
+
+#: crates/ui-egui/src/dock.rs:930
+msgid "Plugin panel"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:783
+msgid "Processor"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:802
+msgid "This window is drawn on the processor: {}"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:797
+msgid "What draws the window. Automatic draws on the processor where the machine has no graphics card, which is much faster there than drawing through a software graphics driver. Takes effect when BIMCraft starts again"
+msgstr ""
