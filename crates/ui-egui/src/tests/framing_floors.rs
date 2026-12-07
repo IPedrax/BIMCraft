@@ -53,7 +53,7 @@ fn framing_type(h: &Harness<BimApp>, name: &str) -> Value {
 }
 
 /// The Joist Direction row of a floor's Properties.
-const DIRECTION: &str = "Joist Direction (°)";
+const DIRECTION: &str = "Joist Direction";
 
 #[test]
 fn frame_frames_the_selected_floors_in_a_step_and_with_a_wall_among_them_opens_its_type() {
@@ -225,7 +225,7 @@ fn floor_framing_speaks_portuguese_and_spanish_and_leaves_no_english() {
             .collect()
     };
     for (l, framing, direction) in
-        [(Lang::Spanish, "Entramado", "Dirección de viguetas (°)"), (Lang::Portuguese, "Estrutura de madeira", "Direção das vigotas (°)")]
+        [(Lang::Spanish, "Entramado", "Dirección de viguetas"), (Lang::Portuguese, "Estrutura de madeira", "Direção das vigotas")]
     {
         let mut h = app(&with_type());
         h.state_mut().lang = l;

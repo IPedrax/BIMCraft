@@ -451,7 +451,8 @@ impl BimApp {
                 self.open_framing_members();
             }
             Some(Act::EditType(category, name)) => {
-                self.type_dialog = Some(crate::properties::TypeDialog::new(&self.session.model, category, name, Vec::new()));
+                self.type_dialog =
+                    Some(crate::properties::TypeDialog::new(&self.session.model, category, name, Vec::new(), self.show_units));
             }
             Some(Act::NewType(category)) => self.new_type(category),
             Some(Act::SelectInstances(params, scope)) => self.select_instances(params, scope),
@@ -843,7 +844,7 @@ impl BimApp {
             .map(|n| format!("{base} {n}"))
             .find(|candidate| !taken.contains(&candidate.as_str()))
             .unwrap_or_else(|| format!("{base} 1"));
-        self.type_dialog = Some(crate::properties::TypeDialog::new(m, category, name, Vec::new()));
+        self.type_dialog = Some(crate::properties::TypeDialog::new(m, category, name, Vec::new(), self.show_units));
     }
 
     /// A right click on a type or a family has Delete, which the project refuses while something uses it.

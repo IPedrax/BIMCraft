@@ -26317,3 +26317,213 @@ msgstr "Horní"
 #: crates/ui-egui/src/properties.rs:1440
 #~ msgid "{}, flat"
 #~ msgstr ""
+
+#: crates/ui-egui/src/properties.rs:176
+msgid "Angle From Vertical"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:285
+#: crates/ui-egui/src/project_units.rs:286
+msgid "Common"
+msgstr ""
+
+#: crates/core/src/units.rs:421
+msgid "Cubic centimetres"
+msgstr ""
+
+#: crates/core/src/units.rs:424
+msgid "Cubic feet"
+msgstr ""
+
+#: crates/core/src/units.rs:423
+msgid "Cubic inches"
+msgstr ""
+
+#: crates/core/src/units.rs:422
+msgid "Cubic metres"
+msgstr ""
+
+#: crates/core/src/units.rs:420
+msgid "Cubic millimetres"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:303
+msgid "Decimal symbol/digit grouping:"
+msgstr ""
+
+#: crates/core/src/units.rs:487
+msgid "Degrees"
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:1788
+msgid "Detail shown from {} to {}; {} elements farther away are left out to fit the memory there is."
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:284
+msgid "Discipline"
+msgstr ""
+
+#: crates/core/src/units.rs:613
+msgid "Feet per second"
+msgstr ""
+
+#: crates/core/src/units.rs:568
+msgid "Hours"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:237
+msgid "Joist Direction"
+msgstr ""
+
+#: crates/core/src/units.rs:526
+msgid "Kilograms per cubic metre"
+msgstr ""
+
+#: crates/core/src/units.rs:612
+msgid "Kilometres per hour"
+msgstr ""
+
+#: crates/core/src/units.rs:611
+msgid "Metres per second"
+msgstr ""
+
+#: crates/core/src/units.rs:614
+msgid "Miles per hour"
+msgstr ""
+
+#: crates/core/src/units.rs:567
+msgid "Minutes"
+msgstr ""
+
+#: crates/ui-egui/src/opening.rs:93
+msgid "Opening {} was cancelled; the project stays as it was."
+msgstr ""
+
+#: crates/core/src/units.rs:488
+msgid "Percent"
+msgstr ""
+
+#: crates/core/src/units.rs:527
+msgid "Pounds per cubic foot"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6028
+msgid "Project Units (UN): the units, rounding and places each kind of value is shown in: lengths, areas, volumes, angles, slopes, mass density, time and speed"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:709
+msgid "Project Units: the units, rounding and places each kind of value is shown in, the project's"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2574
+msgid "Roof's slope"
+msgstr "Sklon střechy"
+
+#: crates/ui-egui/src/project_units.rs:214
+#: crates/ui-egui/src/project_units.rs:373
+msgid "Rounding"
+msgstr ""
+
+#: crates/ui-egui/src/scale.rs:78
+msgid "Scale takes detail lines, filled regions, dimensions, CAD drawings, images and PDFs: text, families and model elements keep their size"
+msgstr ""
+
+#: crates/core/src/units.rs:566
+msgid "Seconds"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:427
+msgid "Show + for positive values"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:423
+msgid "Show units in values"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:431
+msgid "Show ± for zero"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:434
+msgid "Sign after the number"
+msgstr "Znaménko za číslem"
+
+#: crates/ui-egui/src/properties.rs:2587
+msgid "Slope: a number of degrees from 0 to {}, or blank for the roof's"
+msgstr "Sklon: číslo ve stupních od 0 do {}, nebo prázdné pole pro sklon střechy"
+
+#: crates/core/src/units.rs:334
+msgid "Square centimetres"
+msgstr ""
+
+#: crates/core/src/units.rs:337
+msgid "Square feet"
+msgstr ""
+
+#: crates/core/src/units.rs:336
+msgid "Square inches"
+msgstr ""
+
+#: crates/core/src/units.rs:335
+msgid "Square metres"
+msgstr ""
+
+#: crates/core/src/units.rs:333
+msgid "Square millimetres"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:444
+msgid "Suppress 0 feet"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:446
+msgid "Suppress spaces"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:443
+msgid "Suppress trailing 0's"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:436
+msgid "Text by the sign"
+msgstr "Text u znaménka"
+
+#: crates/ui-egui/src/project_units.rs:448
+msgid "Unit symbol"
+msgstr ""
+
+#: crates/ui-egui/src/project_units.rs:445
+msgid "Use digit grouping"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1029
+msgid "`{}` is not a slope"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:909
+#: crates/ui-egui/src/properties.rs:914
+#: crates/ui-egui/src/properties.rs:981
+msgid "`{}` is not a volume"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:889
+#: crates/ui-egui/src/properties.rs:894
+#: crates/ui-egui/src/properties.rs:980
+msgid "`{}` is not an area"
+msgstr ""
+
+#: crates/ui-egui/src/scale.rs:74
+msgid "select the annotation, CAD drawing, image or PDF to scale first"
+msgstr ""
+
+#: crates/ui-egui/src/opening.rs:44
+msgid "{} is still being opened."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1713
+msgid "{} up to {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1710
+msgid "{}, flat"
+msgstr ""
