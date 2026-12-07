@@ -23723,3 +23723,13 @@ msgstr ""
 #: crates/ui-egui/src/dock.rs:1471
 msgid "Restore {}"
 msgstr ""
+
+#: crates/ui-egui/src/lang.rs:355
+msgctxt "category"
+msgid "Rebar"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:355
+msgctxt "category-plural"
+msgid "Rebar"
+msgstr ""

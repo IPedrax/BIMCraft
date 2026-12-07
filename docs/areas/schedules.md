@@ -14,6 +14,7 @@ m²), a field with no value leaving it with none (an unset yes or no is no). Fil
 them, so two that show the same are equal. The seven schedules every project has (`schedule::VIEWS`) aren't elements
 until changed or placed (`schedule::standard`), and a schedule named as one of them, in any language or case, is that one; renaming a parameter renames it in schedules and in the formulas naming it. The last of them is the sheet list (`of: "sheet"`), the project's sheets by their numbers, a category
 no view draws.
+New Schedule lists Multi-Category first, then the categories alphabetically by the name the interface shows; category labels are Title Case (`Cable Trays`, `Property Lines`), while the model's own order (`schedule::categories`) and lower-case keys are unchanged.
 A component's Room Number and Room Name (as Revit's Room: Number and Room: Name) are the room it is in, found where it is
 read and never stored (`Rooms::component`, the one rule `elements`, schedules, `load_points` and IFC share): the room on its
 level whose boundary at the walls' centre lines holds its family's room calculation point (else its insertion point) in plan,

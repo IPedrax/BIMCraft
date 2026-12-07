@@ -25695,6 +25695,16 @@ msgstr ""
 msgid "Restore {}"
 msgstr ""
 
+#: crates/ui-egui/src/lang.rs:355
+msgctxt "category"
+msgid "Rebar"
+msgstr "Cốt thép"
+
+#: crates/ui-egui/src/lang.rs:355
+msgctxt "category-plural"
+msgid "Rebar"
+msgstr "Cốt thép"
+
 #: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
 #~ msgid "Add Shortcut"
 #~ msgstr "Thêm phím tắt"
