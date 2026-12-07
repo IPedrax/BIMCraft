@@ -8512,3 +8512,77 @@ fn a_model_opened_on_another_session_is_taken_as_checked() {
     window.reset_shared(Arc::clone(&read.model), None);
     assert!(window.checked(), "the model read isn't taken as checked");
 }
+
+/// #609: a family renders in a project of another language. The preview stands in a scratch project of its own, whose starter
+/// families name the English materials (`Base Cabinet` is of `Timber`); a Portuguese project's library has `Madeira` instead,
+/// and copied over the scratch's whole, it left those starters naming a material that wasn't there.
+#[test]
+fn a_family_renders_in_a_project_of_another_language() {
+    let mut s = Session::new();
+    run(&mut s, "new", json!({"language": "pt"}));
+    assert!(!s.model.materials.contains_key("Timber"), "the project's library is Portuguese");
+    let family = s.model.families.keys().next().cloned().unwrap();
+    let r = run(&mut s, "render", json!({"family": family, "width": 200, "height": 200}));
+    assert!(r["pngBase64"].as_str().is_some_and(|b| !b.is_empty()), "{r}");
+}
+
+#[test]
+fn make_line_pattern_makes_a_pattern_of_the_detail_lines_drawn_along_a_repeat_on_paper_at_the_plans_scale() {
+    let mut s = Session::new();
+    house(&mut s);
+    let view = |s: &Session| {
+        s.model.elements.values().find_map(|e| if let crate::model::Element::DetailLine(l) = e { Some(l.view) } else { None })
+    };
+    // A long dash and a short one drawn in the plan, along a repeat of 1.5 m.
+    let long = run(&mut s, "detail_line", json!({"start": [0, 0], "end": [800, 0]}))["id"].clone();
+    let short = run(&mut s, "detail_line", json!({"start": [1000, 0], "end": [1200, 0]}))["id"].clone();
+    let scale = crate::graphics::scale_of(&s.model, view(&s).unwrap());
+    let made = run(&mut s, "make_line_pattern", json!({"ids": [long, short], "from": [0, 0], "to": [1500, 0], "name": "Long Short"}));
+    assert_eq!(made["name"], "Long Short");
+    let p = &s.model.line_patterns["Long Short"];
+    let want = [800.0, 200.0, 200.0, 300.0].map(|l| l / scale);
+    let got: Vec<f64> = p.0.iter().map(crate::lines::Segment::length).collect();
+    assert_eq!(got.len(), 4, "{p:?}");
+    assert!(got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-9), "{got:?} {want:?}");
+    assert!(matches!(p.0[0], crate::lines::Segment::Dash(_)) && matches!(p.0[1], crate::lines::Segment::Space(_)));
+    // A line style draws with it.
+    run(&mut s, "line_style", json!({"name": "Made", "pen": 1, "pattern": "Long Short"}));
+    // A name in use, Solid, a wall, nothing along the repeat: refused, and the project as it was.
+    for (p, why) in [
+        (json!({"ids": [long], "from": [0, 0], "to": [1500, 0], "name": "Long Short"}), "already"),
+        (json!({"ids": [long], "from": [0, 0], "to": [1500, 0], "name": "Solid"}), "no pattern"),
+        (json!({"ids": [long], "from": [0, 0], "to": [1500, 0], "name": "solid"}), "no pattern"),
+        (json!({"ids": [long], "from": [0, 5000], "to": [1500, 5000], "name": "Off"}), "off the line"),
+    ] {
+        let e = s.execute("make_line_pattern", &p).unwrap_err();
+        assert!(e.contains(why), "{e}");
+    }
+    let wall = s.model.elements.iter().find(|(_, e)| matches!(e, crate::model::Element::Wall(_))).map(|(id, _)| *id).unwrap();
+    let e = s.execute("make_line_pattern", &json!({"ids": [wall], "from": [0, 0], "to": [1500, 0], "name": "W"})).unwrap_err();
+    assert!(e.contains("not a detail line"), "{e}");
+}
+
+#[test]
+fn a_property_line_is_made_from_a_sketch_as_the_desktops_tool_draws_it() {
+    let mut s = Session::new();
+    // Sketched, the boundary is its lines solved into one ring, as a toposolid's is.
+    let lot = json!([{"points": [[0, 0], [20000, 0], [20000, 30000], [0, 30000]], "closed": true}]);
+    let r = run(&mut s, "property_line", json!({"sketch": lot, "name": "Lot 7"}));
+    assert_eq!((r["name"].clone(), r["area_m2"].clone()), (json!("Lot 7"), json!(600.0)));
+    let pl = s
+        .model
+        .elements
+        .values()
+        .find_map(|e| if let crate::model::Element::PropertyLine(pl) = e { Some(pl.clone()) } else { None })
+        .unwrap();
+    assert_eq!(pl.points.len(), 4);
+    // A property is one ring: a loop inside it is refused, and so are points and a sketch at once.
+    let mut holed = lot.clone();
+    if let Some(a) = holed.as_array_mut() {
+        a.push(json!({"points": [[1000, 1000], [2000, 1000], [2000, 2000]], "closed": true}));
+    }
+    let e = s.execute("property_line", &json!({"sketch": holed})).unwrap_err();
+    assert!(e.contains("one ring"), "{e}");
+    let e = s.execute("property_line", &json!({"sketch": lot, "points": [[0, 0], [1000, 0], [0, 1000]]})).unwrap_err();
+    assert!(e.contains("not both"), "{e}");
+}

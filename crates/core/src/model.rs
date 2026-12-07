@@ -263,6 +263,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// section's or an elevation's dimension may measure to what the view sees edge on of a wall, a floor, a ceiling, a column, a
 /// door or a window, its top and bottom new faces (`Face::Top`, `Face::Bottom`); a build that reads up to 20 would drop it. A file
 /// of 23 needs no step: it holds none of them.
+/// 21 also holds true-north arrows in plans. Older project files have none.
+/// 21 also: a material's `density` (kg/m³) and `mass_per_m2` (kg/m², for a sheet), which a material takeoff weighs it by, and a
+/// schedule's `takeoff` spec (a schedule of `takeoff`, counting layers rather than elements). A file of 20 holds neither, and
+/// its materials are weighed by the densities their names say; a build that reads up to 20 would leave a takeoff out as a field
+/// it doesn't know, not "saved by a newer BIMCraft".
 pub const FORMAT: u32 = 21;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -487,7 +492,39 @@ pub struct Wall {
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+    /// The shape another program drew it in (a Revit wall's own geometry: its corners, its lean, the outline it was edited to, the
+    /// holes its doors and windows cut), drawn in 3D in place of its layers while it is the wall it was drawn for
+    /// ([`crate::imported`]); once it is edited, or a door in it is, it is drawn from its layers again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported: Option<ImportedShape>,
 }
+
+/// An element's shape as another program drew it: its triangles in the model's axes, mm, by the material each is in, and the key
+/// ([`crate::imported::key`]) of the element it was drawn for. A wall, a floor, a roof, a ceiling and a column may carry one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImportedShape {
+    pub key: u64,
+    pub parts: Vec<ImportedPart>,
+}
+
+/// The triangles of an imported shape in one material (none: the element's own colour).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImportedPart {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub material: String,
+    pub tris: Arc<Vec<[[f64; 3]; 3]>>,
+}
+
+/// The materials an element's imported shape ([`Element::imported`]) is drawn in.
+fn shape_materials(e: &Element) -> impl Iterator<Item = &str> {
+    e.imported().into_iter().flat_map(|s| s.parts.iter()).map(|p| p.material.as_str()).filter(|m| !m.is_empty())
+}
+
+/// The most parts an imported shape has, and the most triangles in all.
+pub const MAX_IMPORTED_PARTS: usize = 64;
+pub const MAX_IMPORTED_TRIANGLES: usize = 200_000;
 
 /// A room's Limit Offset unless it says: its top 2500 mm over its own level.
 pub const ROOM_LIMIT_OFFSET: f64 = 2500.0;
@@ -740,6 +777,13 @@ pub struct Material {
     /// How much of what lies behind its surfaces shows through them in the 3D view, percent: 0 (opaque) to 100.
     #[serde(default, skip_serializing_if = "is_clear")]
     pub transparency: u8,
+    /// Its density, kg/m³, which a material takeoff weighs it by; 0, not known (and no mass).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub density: f64,
+    /// For a sheet (a membrane, a housewrap), its mass per square metre, kg/m², which a takeoff weighs it by;
+    /// 0, not a sheet given so, and its `density` weighs it by its volume.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub mass_per_m2: f64,
     /// Its values of the parameters every material has and of the project parameters for materials, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub parameters: BTreeMap<String, serde_json::Value>,
@@ -778,6 +822,8 @@ impl Default for Material {
             surface_image: None,
             texture: None,
             transparency: 0,
+            density: 0.0,
+            mass_per_m2: 0.0,
             parameters: BTreeMap::new(),
         }
     }
@@ -860,6 +906,10 @@ pub struct Floor {
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+    /// The shape another program drew it in ([`ImportedShape`]: a Revit element's own geometry), drawn in 3D in place of its own
+    /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported: Option<ImportedShape>,
 }
 
 /// A floor's top folded into planes: points raised or lowered on it, and split lines it folds along. Between them it's
@@ -1026,6 +1076,10 @@ pub struct Ceiling {
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+    /// The shape another program drew it in ([`ImportedShape`]: a Revit element's own geometry), drawn in 3D in place of its own
+    /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported: Option<ImportedShape>,
 }
 
 /// A shaft opening: a hole along `boundary` through the floors, ceilings and roofs it passes
@@ -1908,6 +1962,14 @@ impl Spot {
     }
 }
 
+/// A north arrow anchored in a plan. Its direction comes from the active project location.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NorthArrow {
+    pub view: Guid,
+    pub at: P2,
+}
+
 /// Another project shown in this one, a reference that can't be edited: Revit's linked model. The file stays where it is;
 /// what it holds is read when the link is made, and again by `reload`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1968,6 +2030,10 @@ pub struct Schedule {
     pub sort: Vec<crate::schedule::Sort>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub grouped: bool,
+    /// A material takeoff's view: what it counts and how it groups it, where `of` is `takeoff`. Its rows are
+    /// worked out from the model each time it is drawn (`crate::takeoff`), so an edit changes them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub takeoff: Option<crate::takeoff::Takeoff>,
 }
 
 impl Schedule {
@@ -2222,6 +2288,10 @@ pub struct Column {
     /// run through it.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub room_bounding: bool,
+    /// The shape another program drew it in ([`ImportedShape`]: a Revit element's own geometry), drawn in 3D in place of its own
+    /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported: Option<ImportedShape>,
 }
 
 /// Which line of a run's section its heights are: the top of it, its middle, or its bottom.
@@ -2285,6 +2355,11 @@ pub struct Run {
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+    /// The shape another program drew it in ([`ImportedShape`]: a Revit run's own geometry, its section and the ends its joins
+    /// cut), drawn in 3D in place of its own while it is the run it was drawn for; once it is edited, it is drawn from its own
+    /// geometry again. Only a beam, a pipe, a duct or a cable tray carries one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported: Option<ImportedShape>,
 }
 
 /// A family's type placed: at `at` on `level`, `offset` mm up from it, turned `angle` degrees
@@ -2769,6 +2844,10 @@ pub struct Roof {
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+    /// The shape another program drew it in ([`ImportedShape`]: a Revit element's own geometry), drawn in 3D in place of its own
+    /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported: Option<ImportedShape>,
 }
 
 impl Element {
@@ -3155,7 +3234,14 @@ macro_rules! visit_refs {
             }
             Element::PanelSchedule(ps) => f(& $($m)? ps.panel),
             Element::RebarDetail(rd) => f(& $($m)? rd.host),
-            Element::Grid(_) | Element::RefPlane(_) | Element::Sheet(_) | Element::Schedule(_) | Element::Link(_) | Element::ProjectInfo(_) => {}
+            Element::Schedule(sc) => {
+                if let Some(t) = & $($m)? sc.takeoff
+                    && let Some(g) = & $($m)? t.level
+                {
+                    f(g)
+                }
+            }
+            Element::Grid(_) | Element::RefPlane(_) | Element::Sheet(_) | Element::Link(_) | Element::ProjectInfo(_) => {}
             Element::PlanView(v) => {
                 f(& $($m)? v.level);
                 if let Some(g) = & $($m)? v.parent { f(g) }
@@ -3235,6 +3321,7 @@ macro_rules! visit_refs {
             Element::Text(n) => f(& $($m)? n.view),
             Element::Annotation(a) => f(& $($m)? a.view),
             Element::Table(t) => f(& $($m)? t.view),
+            Element::NorthArrow(n) => f(& $($m)? n.view),
             Element::DetailLine(l) => f(& $($m)? l.view),
             Element::FilledRegion(r) => f(& $($m)? r.view),
             Element::DetailGroup(g) => {
@@ -3682,6 +3769,8 @@ pub enum Element {
     #[serde(rename = "repeatingdetail")]
     RepeatingDetail(RepeatingDetail),
     Spot(Spot),
+    #[serde(rename = "northarrow")]
+    NorthArrow(NorthArrow),
     Schedule(Schedule),
     View3D(View3D),
     PlanView(PlanView),
@@ -3785,6 +3874,33 @@ impl Element {
                     (k, v)
                 })
                 .collect();
+        }
+    }
+
+    /// The shape another program drew it in, where it is of a kind that may carry one and does ([`ImportedShape`]).
+    pub fn imported(&self) -> Option<&ImportedShape> {
+        match self {
+            Element::Wall(w) => w.imported.as_ref(),
+            Element::Floor(f) => f.imported.as_ref(),
+            Element::Roof(r) => r.imported.as_ref(),
+            Element::Ceiling(c) => c.imported.as_ref(),
+            Element::Column(c) | Element::StructuralColumn(c) => c.imported.as_ref(),
+            Element::Beam(r) | Element::Pipe(r) | Element::Duct(r) | Element::CableTray(r) => r.imported.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Where its imported shape is held, for a kind that may carry one: a wall, a floor, a roof, a ceiling, a column, a
+    /// structural column, a beam, a pipe, a duct or a cable tray. None for any other kind.
+    pub fn imported_mut(&mut self) -> Option<&mut Option<ImportedShape>> {
+        match self {
+            Element::Wall(w) => Some(&mut w.imported),
+            Element::Floor(f) => Some(&mut f.imported),
+            Element::Roof(r) => Some(&mut r.imported),
+            Element::Ceiling(c) => Some(&mut c.imported),
+            Element::Column(c) | Element::StructuralColumn(c) => Some(&mut c.imported),
+            Element::Beam(r) | Element::Pipe(r) | Element::Duct(r) | Element::CableTray(r) => Some(&mut r.imported),
+            _ => None,
         }
     }
 
@@ -3901,6 +4017,7 @@ impl Element {
             Element::RepeatingDetail(_) => "repeatingdetail",
             Element::Spot(sp) if sp.coordinate => "spotcoordinate",
             Element::Spot(_) => "spot",
+            Element::NorthArrow(_) => "northarrow",
             Element::Link(_) => "link",
             Element::PointCloud(_) => "pointcloud",
             Element::CadImport(_) => "cadimport",
@@ -6320,7 +6437,20 @@ impl Model {
             let texture = texture.map(Texture::new);
             // Glass is the one that lets the building behind it show.
             let transparency = if name == "Glass" { GLASS_TRANSPARENCY } else { 0 };
-            m.materials.insert(language.word(name).into(), Material { color, cut, surface, texture, transparency, ..Material::default() });
+            let mass = crate::takeoff::density_of(name);
+            m.materials.insert(
+                language.word(name).into(),
+                Material {
+                    color,
+                    cut,
+                    surface,
+                    texture,
+                    transparency,
+                    density: mass.density,
+                    mass_per_m2: mass.per_area,
+                    ..Material::default()
+                },
+            );
         }
         // Ground and finishes shown by a picture: an image fill on their surfaces in plan, the same picture their texture in 3D,
         // each a tile `size` mm across and up (the pictures' sources are in `assets/materials/README.md` and NOTICE).
@@ -6373,8 +6503,17 @@ impl Model {
             let fill = Texture { image: id, ..fill };
             // Water lets what lies under it show, half and half.
             let transparency = if name == "Water" { WATER_TRANSPARENCY } else { 0 };
-            let material =
-                Material { color, cut, surface_image: Some(fill.clone()), texture: Some(fill), transparency, ..Material::default() };
+            let mass = crate::takeoff::density_of(name);
+            let material = Material {
+                color,
+                cut,
+                surface_image: Some(fill.clone()),
+                texture: Some(fill),
+                transparency,
+                density: mass.density,
+                mass_per_m2: mass.per_area,
+                ..Material::default()
+            };
             m.materials.insert(language.word(name).into(), material);
         }
         m.families = crate::family::library(language).into();
@@ -6580,6 +6719,14 @@ impl Model {
             .chain(ramp.values_mut().flat_map(|t| t.layers.iter_mut()))
     }
 
+    /// `base`'s materials and images put in this model's library, over its own of the same name: what a scratch project a
+    /// family is previewed in holds, so the family looks as it would in `base`. Its own stay, since its starter families name
+    /// them: a project in another language has other names for them (#609).
+    pub fn preview_library(&mut self, base: &Model) {
+        self.materials.extend(base.materials.iter().map(|(k, v)| (k.clone(), v.clone())));
+        self.images.extend(base.images.iter().map(|(k, v)| (k.clone(), v.clone())));
+    }
+
     /// Every material the types' layers and railing parts name that the library hasn't, put in it: what a project
     /// from before the library, or a file from elsewhere, comes in with.
     pub fn adopt_materials(&mut self) {
@@ -6592,6 +6739,7 @@ impl Model {
             named.extend(t.panel.iter().map(|p| p.material.clone()));
         }
         named.extend(self.elements.values().flat_map(|e| self.component_materials(e)).map(String::from));
+        named.extend(self.elements.values().flat_map(shape_materials).map(String::from));
         for n in named.into_iter().filter(|n| !n.is_empty()) {
             self.materials.entry(n).or_default();
         }
@@ -6614,6 +6762,9 @@ impl Model {
         };
         if let Some((id, e)) = self.elements.iter().find(|(_, e)| painted(e)) {
             return Some(format!("the paint of {} {id}", e.category()));
+        }
+        if let Some((id, e)) = self.elements.iter().find(|(_, e)| shape_materials(e).any(|m| m == name)) {
+            return Some(format!("the imported shape of {} {id}", e.category()));
         }
         self.elements.iter().find(|(_, e)| self.component_materials(e).contains(&name)).map(|(id, _)| format!("component {id}"))
     }
@@ -6690,6 +6841,10 @@ impl Model {
                 for v in paint.values_mut().filter(|v| v.as_str() == Some(from)) {
                     *v = serde_json::Value::String(to.into());
                 }
+            }
+            // The parts of its imported shape drawn in it.
+            for p in e.imported_mut().into_iter().flatten().flat_map(|s| s.parts.iter_mut()).filter(|p| p.material == from) {
+                p.material = to.to_string();
             }
             if let Some(f) = e.family().and_then(|(f, _)| families.get(f))
                 && let Some(params) = e.params_mut()
@@ -7228,6 +7383,14 @@ impl Model {
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none. A file
         // may hold a value of a parameter it doesn't have, which is left out.
         crate::materials::tidy(self);
+        // A material's `density` and `mass_per_m2` (FORMAT 21) need no step either: a file without them is weighed by the
+        // density its name says it has, as the starter library weighs one.
+        for (name, material) in self.materials.iter_mut() {
+            if material.density == 0.0 && material.mass_per_m2 == 0.0 {
+                let mass = crate::takeoff::density_of(name);
+                (material.density, material.mass_per_m2) = (mass.density, mass.per_area);
+            }
+        }
         // A file from before #502 keeps a utility's or a country's changed method among the project's changes: into its layer.
         if crate::codes::WHOLE.iter().any(|(d, k)| self.codes.choice(*d).changes.contains_key(*k)) {
             self.codes.methods_into_layers();
@@ -7444,6 +7607,7 @@ impl Model {
         // 20 to 21 (a framing system's `holes`) has no step: a file of 20 holds none, which is empty.
         // 20 to 21 (a shaft's `openings`) has no step: a file of 20 holds none, which is empty.
         // `near` (a section's or an elevation's near clip), also 24's, has no step: without it a view starts at its line, as it did.
+        // 20 to 21 (north arrows) has no step: a file of 20 holds none.
         self.format = FORMAT;
     }
 
@@ -8155,6 +8319,7 @@ impl Model {
             Element::Text(Note { view, .. })
             | Element::Annotation(Annotation { view, .. })
             | Element::Table(crate::table::Table { view, .. })
+            | Element::NorthArrow(NorthArrow { view, .. })
             | Element::Spot(Spot { view, .. })
             | Element::DetailLine(DetailLine { view, .. })
             | Element::FilledRegion(FilledRegion { view, .. })
@@ -8716,6 +8881,7 @@ impl Model {
             Element::Text(Note { view, .. })
             | Element::Annotation(Annotation { view, .. })
             | Element::Table(crate::table::Table { view, .. })
+            | Element::NorthArrow(NorthArrow { view, .. })
             | Element::Spot(Spot { view, .. })
             | Element::DetailLine(DetailLine { view, .. })
             | Element::FilledRegion(FilledRegion { view, .. })
@@ -8876,6 +9042,7 @@ impl Model {
     /// a floor's; `roof_faces` lays its underside the thickness below.
     pub fn roof_as_floor(&self, r: &Roof) -> Floor {
         Floor {
+            imported: None,
             type_name: String::new(),
             level: r.level,
             boundary: ccw(&r.boundary),
@@ -8899,6 +9066,7 @@ impl Model {
     /// thickness under.
     pub fn toposolid_as_floor(&self, t: &Toposolid) -> Floor {
         Floor {
+            imported: None,
             type_name: String::new(),
             level: t.level,
             boundary: ccw(&t.boundary),
@@ -10031,6 +10199,7 @@ impl Model {
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.at),
             Element::Component(c) => Some(c.at),
             Element::Room(r) => Some(r.point),
+            Element::NorthArrow(n) => Some(n.at),
             Element::PropertyLine(pl) => Some(geom::centroid(&pl.points)),
             run_arm!(r) => middle(r.start, r.end),
             Element::Stair(s) => Some(s.start),
@@ -12379,6 +12548,26 @@ impl Model {
     }
 
     /// What [`Model::check`] asks of element `id`, `e`, keeping in `t` what it must hold in common with the others.
+    /// An imported shape ([`ImportedShape`]) within its caps, its corners numbers within [`MAX_COORD`] of the origin, its materials
+    /// the library's.
+    fn check_imported(&self, who: &str, s: &ImportedShape) -> Result<(), String> {
+        let triangles: usize = s.parts.iter().map(|p| p.tris.len()).sum();
+        if s.parts.len() > MAX_IMPORTED_PARTS || triangles > MAX_IMPORTED_TRIANGLES {
+            return Err(format!(
+                "{who}: its imported shape has {} parts of {triangles} triangles; one has at most {MAX_IMPORTED_PARTS} of \
+                 {MAX_IMPORTED_TRIANGLES}",
+                s.parts.len()
+            ));
+        }
+        if s.parts.iter().flat_map(|p| p.tris.iter()).flatten().flatten().any(|v| !v.is_finite() || v.abs() > MAX_COORD) {
+            return Err(format!("{who}: a corner of its imported shape is not a number within 1000 km of the origin"));
+        }
+        if let Some(p) = s.parts.iter().find(|p| !p.material.is_empty() && !self.materials.contains_key(&p.material)) {
+            return Err(format!("{who}: its imported shape's material `{}` isn't in the library; add it with `material`", p.material));
+        }
+        Ok(())
+    }
+
     fn check_element<'a>(&'a self, id: Id, e: &'a Element, t: &mut Tally<'a>) -> Result<(), String> {
         let Tally {
             level_names,
@@ -12397,6 +12586,11 @@ impl Model {
             panel_cells,
         } = t;
         let who = format!("{} {id}", e.category());
+        if let Some(s) = e.imported() {
+            self.check_imported(&who, s)?;
+        } else if e.run().is_some_and(|r| r.imported.is_some()) {
+            return Err(format!("{who} carries an imported shape, which only a beam, a pipe, a duct or a cable tray among the runs may"));
+        }
         crate::curtain::check_element(self, id, e, panel_cells)?;
         if let Some(u) = crate::underlay::of_element(e) {
             crate::underlay::check(self, id, u)?;
@@ -13176,6 +13370,12 @@ impl Model {
                             .map_err(|e| format!("{e}; place it nearer the origin (`position`: center), or at another `scale`"))?;
                     }
                 }
+            }
+            Element::NorthArrow(n) => {
+                if self.plan_level(n.view).is_none() {
+                    return Err(format!("{who}: place a north arrow in a plan"));
+                }
+                point(&who, n.at)?;
             }
             Element::Spot(sp) => {
                 view_ok(sp.view, false)?;
@@ -14943,6 +15143,7 @@ mod tests {
             slant: 0.0,
             profile: Vec::new(),
             framing_edits: Vec::new(),
+            imported: None,
         })
     }
 

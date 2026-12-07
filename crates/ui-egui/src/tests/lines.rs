@@ -394,3 +394,23 @@ fn pattern_text_counters_remain_open_on_the_canvas_and_on_paper_when_selected_or
         }
     }
 }
+
+#[test]
+fn the_patterns_tab_makes_a_pattern_of_the_detail_lines_selected() {
+    let mut h = app(BOX);
+    for (start, end) in [([0, 0], [800, 0]), ([1000, 0], [1200, 0])] {
+        h.state_mut().session.execute("detail_line", &json!({"start": start, "end": end})).unwrap();
+    }
+    h.state_mut().selection = ids(&h, "line");
+    press(&mut h, "Manage");
+    annotation(&mut h, "Line Styles");
+    press(&mut h, "Patterns");
+    press(&mut h, "From Drawn Lines");
+    type_into(&mut h, "Pattern Name", "Drawn");
+    press(&mut h, "Save Pattern");
+    press(&mut h, "OK");
+    let m = &h.state().session.model;
+    let p = &m.line_patterns["Drawn"];
+    assert_eq!(p.0.len(), 4, "{p:?}");
+    assert!(matches!(p.0[0], Segment::Dash(_)) && matches!(p.0[3], Segment::Space(_)), "{p:?}");
+}

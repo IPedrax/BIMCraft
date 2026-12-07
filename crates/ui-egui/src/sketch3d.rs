@@ -187,7 +187,7 @@ impl BimApp {
         let (level, editing) = match sk.of {
             Of::Edit(id) | Of::RailingPath(id) => (m.elements.get(id).and_then(|e| m.level_of(e)).and_then(|g| m.elements.id(g)), Some(id)),
             Of::Contour(draft) => (draft.target.level(), None),
-            Of::Ramp(level) => (Some(level), None),
+            Of::Ramp(level) | Of::PropertyLine(level) => (Some(level), None),
             Of::RampEdit(id) => (m.elements.get(id).and_then(|e| m.level_of(e)).and_then(|g| m.elements.id(g)), Some(id)),
             Of::Region { .. } | Of::Form { .. } | Of::Profile(_) | Of::RoofProfile(_) => (None, None),
         };

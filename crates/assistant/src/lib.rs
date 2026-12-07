@@ -1,5 +1,5 @@
 //! The assistant: a chat that manages the project open in the desktop window through the commands the MCP server's agents use,
-//! on the user's own key at Anthropic, OpenAI or Google. It is the second code that reaches the network (the first is the
+//! on the user's own key at Anthropic, OpenAI, Google or OpenRouter. It is the second code that reaches the network (the first is the
 //! updater, `bimcraft-update`), and it does so only when the user has a key and sends a message: the desktop app (`apps/bimcraft`) attaches
 //! [`net::Ureq`] and the core, the CLI and the MCP server do not depend on this crate (a test reads their manifests).
 //!
@@ -18,6 +18,7 @@ pub mod chat;
 pub mod gemini;
 pub mod net;
 pub mod openai;
+pub mod openrouter;
 pub mod saved;
 pub mod seal;
 #[cfg(test)]
@@ -80,10 +81,11 @@ pub enum Provider {
     Anthropic,
     OpenAi,
     Gemini,
+    OpenRouter,
 }
 
 impl Provider {
-    pub const ALL: [Provider; 3] = [Provider::Anthropic, Provider::OpenAi, Provider::Gemini];
+    pub const ALL: [Provider; 4] = [Provider::Anthropic, Provider::OpenAi, Provider::Gemini, Provider::OpenRouter];
 
     /// What the palette calls it.
     pub fn name(self) -> &'static str {
@@ -91,6 +93,7 @@ impl Provider {
             Provider::Anthropic => "Anthropic Claude",
             Provider::OpenAi => "OpenAI",
             Provider::Gemini => "Google Gemini",
+            Provider::OpenRouter => "OpenRouter",
         }
     }
 
@@ -100,6 +103,7 @@ impl Provider {
             Provider::Anthropic => "anthropic",
             Provider::OpenAi => "openai",
             Provider::Gemini => "gemini",
+            Provider::OpenRouter => "openrouter",
         }
     }
 
@@ -113,15 +117,19 @@ impl Provider {
             Provider::Anthropic => "ANTHROPIC_API_KEY",
             Provider::OpenAi => "OPENAI_API_KEY",
             Provider::Gemini => "GEMINI_API_KEY",
+            Provider::OpenRouter => "OPENROUTER_API_KEY",
         }
     }
 
-    /// Models worth offering, the first the default; the palette lets the user type any other id.
+    /// Models worth offering, the first the default; the palette lets the user type any other id. OpenRouter's list is a handful of
+    /// ids to fall back on: the palette replaces it with the router's own catalogue ([`openrouter::catalog`]), which is the whole of
+    /// what is being served.
     pub fn models(self) -> &'static [&'static str] {
         match self {
             Provider::Anthropic => &["claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-1", "claude-haiku-5-5"],
             Provider::OpenAi => &["gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-5.5"],
             Provider::Gemini => &["gemini-3.8-flash", "gemini-3.5-flash"],
+            Provider::OpenRouter => &["openai/gpt-6.2-astra", "anthropic/claude-sonnet-5.5", "google/gemini-4-neon", "x-ai/grok-4.7"],
         }
     }
 
@@ -240,9 +248,12 @@ pub fn key_ok(key: &str) -> bool {
     (8..=KEY_MAX).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_graphic())
 }
 
-/// Whether `model` could be a model id: letters, digits, dots, dashes and underscores. It goes into an address for Gemini.
+/// Whether `model` could be a model id: letters, digits, dots, dashes, underscores and the one slash of a router's `vendor/model`.
+/// It goes into an address for Gemini and into a slash-bearing id for OpenRouter, so a `..` that could climb a path is refused.
 pub fn model_ok(model: &str) -> bool {
-    (1..=100).contains(&model.len()) && model.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+    (1..=100).contains(&model.len())
+        && model.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'/'))
+        && !model.contains("..")
 }
 
 /// `text` cut to `max` characters, with an ellipsis where it was cut.
@@ -277,7 +288,7 @@ pub(crate) fn json_body(who: &str, body: &str) -> Result<Value, String> {
 /// One round trip: the conversation to `provider`'s model, and its reply. Runs on a thread of the caller's.
 pub fn complete(provider: Provider, net: &dyn net::Net, model: &str, key: &str, history: &[Msg]) -> Result<Reply, String> {
     if !model_ok(model) {
-        return Err("the model id has characters a model id never has: letters, digits, . - _ only".into());
+        return Err("the model id has characters a model id never has: letters, digits, . - _ and one / only".into());
     }
     if !key_ok(key) {
         return Err("the key has characters or a length an API key never has: paste it again".into());
@@ -286,11 +297,13 @@ pub fn complete(provider: Provider, net: &dyn net::Net, model: &str, key: &str, 
         Provider::Anthropic => anthropic::request(model, key, history),
         Provider::OpenAi => openai::request(model, key, history),
         Provider::Gemini => gemini::request(model, key, history),
+        Provider::OpenRouter => openrouter::request(model, key, history),
     };
     let (status, body) = net.post(&request)?;
     match provider {
         Provider::Anthropic => anthropic::parse(status, &body),
         Provider::OpenAi => openai::parse(status, &body),
         Provider::Gemini => gemini::parse(status, &body),
+        Provider::OpenRouter => openrouter::parse(status, &body),
     }
 }

@@ -650,6 +650,32 @@ impl Library {
         }
     }
 
+    /// Move the entries together so two shared parameters may exchange names on reload.
+    pub(crate) fn rename_family_parameters(&mut self, family: &str, names: &crate::family::reload::ReloadNames) {
+        let kind = Kind::FamilyParameter;
+        let mut moved = Vec::new();
+        for old in &names.replaced {
+            if let Some(id) = self.id(&kind, &format!("{family}: {old}")) {
+                self.remove(id);
+            }
+        }
+        for (from, to) in &names.renamed {
+            if let Some(id) = self.by_name.remove(&(kind.clone(), format!("{family}: {from}"))) {
+                moved.push((id, format!("{family}: {to}")));
+            }
+        }
+        for (id, name) in moved {
+            // A parameter removed in this reload may have held the destination name.
+            if let Some(displaced) = self.id(&kind, &name) {
+                self.remove(displaced);
+            }
+            if let Some(e) = self.by_id.get_mut(&id) {
+                e.name.clone_from(&name);
+                self.by_name.insert((kind.clone(), name), id);
+            }
+        }
+    }
+
     /// The design options of set `old` are of set `new` now.
     pub fn set_renamed(&mut self, old: &str, new: &str) {
         self.owner_renamed(&Kind::DesignOption, old, new);
@@ -1583,11 +1609,16 @@ fn rules_refs(fields: &mut [&mut String], rules: &mut [crate::schedule::Filter],
 impl crate::model::Element {
     /// Each name it holds of a library entry, given to `f` with what it names, which may put another in its place: its
     /// type, its family, the phases, the design option and the materials painted its `params` hold, a view's template,
-    /// filters, phases and options, a schedule's parameter fields and the phases its filters compare. (A family's types
+    /// filters, phases and options, a schedule's parameter fields and the phases its filters compare, and the materials its imported
+    /// shape is drawn in. (A family's types
     /// are its own: a component's or a family door's type is the family's.)
     pub fn lib_refs_mut(&mut self, f: &mut dyn FnMut(&Kind, &mut String)) {
         use crate::model::{Element, run_arm};
         let category = self.category().to_string();
+        // The materials its imported shape is drawn in.
+        for p in self.imported_mut().into_iter().flatten().flat_map(|s| s.parts.iter_mut()).filter(|p| !p.material.is_empty()) {
+            f(&Kind::Material, &mut p.material);
+        }
         match self {
             Element::Wall(w) => {
                 f(&Kind::Type(category), &mut w.type_name);

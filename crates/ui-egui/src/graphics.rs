@@ -1167,7 +1167,7 @@ fn categories(ui: &mut Ui, d: &mut VgDialog, model: &Model, shown: &Graphics, na
     // The categories, each with its subcategories under it while unfolded (or while the search finds one of them).
     let mut tops: Vec<(&str, String)> =
         names.iter().filter(|c| bimcraft_core::graphics::sub(c).is_none()).map(|c| (*c, lang::category(c, true))).collect();
-    tops.sort_by_cached_key(|(_, name)| name.to_lowercase());
+    tops.sort_by_cached_key(|(_, name)| lang::sort_key(name));
     let mut rows: Vec<Row> = Vec::new();
     for (cat, name) in tops {
         let subs: Vec<(&str, String)> = bimcraft_core::graphics::subcategories(cat).map(|s| (s.key, t(s.name).to_string())).collect();
