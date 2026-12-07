@@ -819,6 +819,7 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         | "line_style"
         | "fill_pattern"
         | "make_fill_pattern"
+        | "make_line_pattern"
         | "import_fill_patterns"
         | "filled_region_type"
         | "group_type"

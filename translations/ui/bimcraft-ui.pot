@@ -23865,3 +23865,15 @@ msgstr ""
 #: crates/core/src/commands.rs:3990
 msgid "Sun Position"
 msgstr ""
+
+#: crates/ui-egui/src/linestyles.rs:269
+msgid "A pattern made of the detail lines selected, to adjust before it is saved."
+msgstr ""
+
+#: crates/ui-egui/src/linestyles.rs:267
+msgid "From Drawn Lines"
+msgstr ""
+
+#: crates/core/src/commands.rs:2725
+msgid "Make Line Pattern"
+msgstr ""
