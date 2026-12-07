@@ -974,8 +974,11 @@ of a foot by design, so `field` is `length` there. The Properties palette commit
 lengths with `with_unit`; angles show a degree sign and accept input with or without it.
 
 A project also keeps how many places lengths show (`Model::decimals`, the `units` command's `decimals`; Manage > Project Units
-lists them under the units): metres and feet 2 to 5, centimetres 1 to 4, millimetres 0 to 3, none for inches and feet-inches,
-which show sixteenths. None, and the fewest, are what drawings always showed. A change of units starts again at the fewest.
+lists them under the units): metres and feet 0 to 5, centimetres 0 to 4, millimetres 0 to 3; inches and feet-inches take 0 to 4 as fractions of an inch, from whole inches to sixteenths. None, and the fewest, are what drawings always showed. A change of units starts again at the fewest.
+Rounding (`Model::rounding`, the `units` command's `rounding`) comes first: 1 rounds to the nearest 10, 2 to 100, 3 to 1000 in the
+project's units. The Units page lists both as one choice: `10`, `100`, `1000` before the point, `1` whole, and `0.0`, `0.00`, …
+after it; the unit is left out of those labels when Show units in values is off. A field whose value the rounding would change
+says the value itself in mm, so a dialog that reads every field back keeps it.
 Code that has a `Model` shows a length with `Model::length`, `Model::with_unit` and `Model::field`, which pass the places on;
 `Units::length` is for code that has only the units (so it shows the fewest places), and dimension types and schedules take
 the places as `DimensionType::length` and `schedule::shown_to` do. Typed lengths are read exactly whatever places are shown.
@@ -987,6 +990,35 @@ parser, including deliberately retyping the same rounded text. The snapshot trav
 An unchanged Apply/OK skips the type command, so one Undo reaches the real edit. Validation and history still belong to the
 existing `type`, `family` and `type_parameter` commands. Instance/project-parameter change-only controls retain their existing
 paths. Family Editor, the separate stair-rule table and other dialogs are outside this bounded staging repair.
+
+## Units in values and signs
+
+**Manage > Project Units** (UN) opens Revit's dialog: a discipline (Common), a table of the kinds of value a project shows —
+Length, Area, Volume, Angle, Slope, Mass Density, Time, Speed and Currency — each with the format it is shown in, and a format
+dialog of its own for the row picked. Length takes its units, rounding and places; Area and Volume take their own square and
+cubic units; Slope degrees or percent; Mass Density kg/m³ or lb/ft³; Time s, min or h; Speed m/s, km/h, ft/s or mph; Currency
+its symbol. Every change is the `units` command's (`area`, `volume`, `slope`, `mass_density`, `time`, `speed`, `currency`), kept
+with the project, and undone as one step. The dialog also holds the user's **Show units in values** (on by default); Settings
+has no Units page. Signs are the project's, set in each Format dialog: **Show + for positive values**, **Show ± for zero**,
+**Sign after the number** and **Text by the sign**. A dimensional value in Properties, in a component's parameters and in Family Types then reads the number and its unit
+(`12.34 m²`, `3000 mm`, `30°`), and the field's name never carries the unit. A field still takes a value with or without it
+(`3000`, `3000 mm`, `3.00 m`, `12.5 m²`). `Show units` is the user's and lives in `settings.json` (`show_units`), never in the
+project, so saving and opening a project does not depend on it; signs are the project's. Each row's Format dialog has the
+format's own options (`Show units in values`, `Show + for positive values`, `Show ± for zero`, `Sign after the number`,
+`Text by the sign`, `Suppress trailing 0's`, `Suppress 0 feet`, `Use digit grouping`, `Suppress spaces`, `Unit symbol`), kept
+with the project; every quantity's format has its own
+`Rounding` (`10`, `100`, `1000`, `1`, `0.0`, `0.00`, …) and places after the point. The table's
+`Decimal symbol/digit grouping` picks how numbers write their point and grouped thousands (`123,456,789.00`, `123.456.789,00`,
+`123 456 789.00` or `123456789.00`). Fields that only commit on change keep `Units::field`'s exactness; read-only values use `Units::length_to` and the project's `Model::area` and
+`Model::volume_shown`.
+
+**Sign after the number** puts the sign after the value, and **Text by the sign** writes a mark outside the sign, as Dutch
+elevations do: `P+3000` before the number, or `3000+P` above the datum once the sign follows it, `800-P` below it, and a
+plain `0` at it. The project's own `Model::signs` (the `units`
+command's `signs` parameter, because the printed drawing depends on them) win when set; with none, spot elevations and level
+labels take the Length format's signs, else their own convention (`+3.600`, `±0.000` for a spot elevation, unsigned for a level
+label), and fields take their quantity's format. Rounding comes before the sign (`-0.0004` m at three places is `±0.000`).
+Changing them is one command, so Undo is one step.
 
 ## Benchmarking the window
 
