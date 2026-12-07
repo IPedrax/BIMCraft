@@ -24236,3 +24236,23 @@ msgstr ""
 msgctxt "category-plural"
 msgid "North Arrows"
 msgstr ""
+
+#: crates/ui-egui/src/assistant.rs:147 crates/ui-egui/src/assistant.rs:744
+msgid "Give a model id: letters, digits, dots, dashes and a slash only."
+msgstr ""
+
+#: crates/ui-egui/src/assistant.rs:579
+msgid "Reading OpenRouter's model list…"
+msgstr ""
+
+#: crates/ui-egui/src/assistant.rs:367
+msgid "The model list could not be read."
+msgstr ""
+
+#: crates/ui-egui/src/assistant.rs:592
+msgid "Type to narrow the model list"
+msgstr ""
+
+#: crates/ui-egui/src/assistant.rs:577
+msgid "{} models from OpenRouter"
+msgstr ""
