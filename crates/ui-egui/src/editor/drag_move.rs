@@ -78,7 +78,8 @@ impl Kept {
 pub(crate) struct MoveDrag {
     pub(super) which: Which,
     pub(super) seen: u64,
-    pub(super) from: P2,
+    /// Where the press snapped: the point the move is measured from.
+    pub(super) base: P2,
     pub(super) view: bimcraft_core::render::View,
     items: Vec<Picked>,
     before: Kept,
@@ -211,13 +212,13 @@ impl FamilyEditor {
         })
     }
 
-    /// A move of the selection begun at `from` (the view's millimetres, `view` as it was then) in view `which`, drawn in pass
-    /// `seen`.
+    /// A move of the selection begun at `base` (where the press snapped, the view's millimetres, `view` as it was then) in
+    /// view `which`, drawn in pass `seen`.
     /// `shown`: what of the selection the view shows, which alone moves.
     /// `copy`: Ctrl held as it begins, a copy.
     pub(super) fn move_drag(
         &self,
-        (from, view, which, seen): (P2, bimcraft_core::render::View, Which, u64),
+        (base, view, which, seen): (P2, bimcraft_core::render::View, Which, u64),
         shown: &[Picked],
         copy: bool,
         lone: Option<Guid>,
@@ -229,7 +230,7 @@ impl FamilyEditor {
         MoveDrag {
             which,
             seen,
-            from,
+            base,
             view,
             items,
             before: Kept::of(self),
