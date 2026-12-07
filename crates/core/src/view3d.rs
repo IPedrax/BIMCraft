@@ -1482,7 +1482,18 @@ fn imported_solids(m: &Model, id: Id, color: Rgb) -> Option<Vec<Solid>> {
             .iter()
             .map(|p| {
                 let color = m.materials.get(&p.material).map_or(color, |x| Rgb(x.color[0], x.color[1], x.color[2]));
-                Solid::Mesh { owner: id, color, tex: 0, tris: p.tris.to_vec(), caps: 0, round: false, shared: false, cut: true, vis: 0 }
+                Solid::Mesh {
+                    owner: id,
+                    color,
+                    tex: 0,
+                    tris: p.tris.to_vec(),
+                    caps: 0,
+                    round: false,
+                    shared: false,
+                    cut: true,
+                    vis: 0,
+                    part: 0,
+                }
             })
             .collect(),
     )

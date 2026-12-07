@@ -124,7 +124,8 @@ settings!(
         phase_overrides, option_sets, line_weights, standard, codes, object_styles, line_patterns, line_styles, fill_patterns,
         region_types, text_types, dimension_types, spot_coordinate_types, grid_types, detail_groups, model_groups, title_blocks,
         title_values, reinforcement, print_sets, publish_sets, voltages, distribution_systems, wire_types, georeference,
-        spatial_guids, pinned, demand_factors, coordinates, library,
+        spatial_guids, pinned, demand_factors, coordinates, library, signs, rounding, display, standards, adopt_dimension_types,
+        spot_elevation_types, level_types, section_types, elevation_types,
     ],
     heavy [images, pdfs, clouds, cads, families],
     not [next_id, building_code, stair_rules, building_codes, elements, loaded, derived, code_cache]
