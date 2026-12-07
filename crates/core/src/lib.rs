@@ -403,3 +403,4 @@ mod odt;
 #[cfg(test)]
 mod odt_tests;
 pub mod standard_colors;
+mod sun;

@@ -317,6 +317,16 @@ Duplicate and Rename; the leader's end is a grip (`BimApp::spot_grip_drag`), whi
 Shortcuts: Location LO, Specify Coordinates at a Point CP (the window steps aside at once for the point), Rotate Project
 North TN (Revit's RN is its Reinforcement Numbers, kept for that), Spot Coordinate PC; Keyboard Shortcuts (KS) lists them.
 
+## Solar position
+
+The `sun` command calculates geometric solar azimuth clockwise from true north and altitude above the horizon, both in
+degrees. It uses [NOAA's approximation](https://gml.noaa.gov/grad/solcalc/solareqns.PDF) offline and does not correct for
+atmospheric refraction. Azimuth is null when the sun is directly above or below the observer.
+
+`sun {"date":"2026-06-21","time":"13:00","utc_offset_minutes":480}` uses the active project's internal origin converted to
+WGS84. Without an offset, the time is UTC. For a site without a projected CRS, give both `latitude` and `longitude` in
+degrees, with east and north positive. Enter the UTC offset for that date, including any applicable daylight saving time.
+
 ## Commands
 
 - `georeference`: the active site as IFC has it, at the internal origin; any field makes one, `clear` takes it away.
