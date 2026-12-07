@@ -106,7 +106,7 @@ pub const COMPONENTS: [&str; 18] = [
     "patchpanel",
     "rack",
 ];
-pub const ANNOTATION: [&str; 13] = [
+pub const ANNOTATION: [&str; 14] = [
     "dimension",
     "tag",
     "text",
@@ -120,6 +120,7 @@ pub const ANNOTATION: [&str; 13] = [
     "elevation",
     "circuit",
     "annotation",
+    "northarrow",
 ];
 /// The point clouds, which views hide and override as Revit's Visibility/Graphics does on a tab of their own: not a model
 /// category, so Object Styles has no row for them.

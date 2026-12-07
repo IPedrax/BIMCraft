@@ -1,6 +1,6 @@
 # bimcraft-assistant
 
-The AI chat of the desktop: a conversation with a model (Anthropic, OpenAI or Google, the user's choice and the user's key) that manages
+The AI chat of the desktop: a conversation with a model (Anthropic, OpenAI, Google or OpenRouter, the user's choice and the user's key) that manages
 the project open in the window through the commands, and the second code that reaches the network (the first is
 [`bimcraft-update`](../update/CLAUDE.md)). `apps/bimcraft` attaches `net::Ureq` and `crates/ui-egui` draws the palette
 (`assistant.rs` there); the core, the CLI and the MCP server do not depend on this crate, and a test in `crates/update` reads every
@@ -10,7 +10,8 @@ What comes from the network is hostile, and what goes out is the user's:
 
 - A reply is read up to `MAX_REPLY` and parsed leniently; one that is not what the provider documents is an `Err` for the chat to show,
   never a panic. A tool call's arguments are checked before anything runs (`tools::run`).
-- Requests go only to the three hosts (`net::allowed`), over HTTPS, with no redirect followed; the key travels in a header and is in
+- Requests go only to the four hosts (`net::allowed`: `api.anthropic.com`, `api.openai.com`, `generativelanguage.googleapis.com` and
+  `openrouter.ai`), over HTTPS, with no redirect followed; the key travels in a header and is in
   no address, no message and no `Debug` (`Request`'s prints no headers). A key or model id with odd characters never reaches a header
   or an address (`key_ok`, `model_ok`).
 - What goes out is capped: a tool result (`MAX_RESULT`), the conversation (`MAX_HISTORY`), the replies one message may take

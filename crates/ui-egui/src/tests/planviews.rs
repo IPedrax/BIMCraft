@@ -146,7 +146,7 @@ fn tag_all_in_a_duplicate_tags_that_view_and_not_the_levels_plan() {
     shortcut(&mut h, "DP");
     let copy = views(&h)[0].0;
     press(&mut h, "Annotate");
-    press(&mut h, "Tag All");
+    press_in_panel(&mut h, "Tag", "Tag All");
     let guid = h.state().session.model.guid(copy);
     let tags: Vec<Option<_>> = h
         .state()
@@ -182,12 +182,15 @@ fn the_project_browser_lists_plan_views_and_deletes_one_from_its_right_click_men
 }
 
 #[test]
-fn a_levels_own_plan_has_no_delete_in_the_browser() {
+fn a_levels_own_plan_offers_delete_which_delete_refuses_while_elements_use_it() {
     let mut h = app(HOUSE);
     in_browser(&h, "Level 1").click_secondary();
     h.run();
     assert!(h.query_by_label("Duplicate").is_some());
-    assert!(h.query_by_label("Delete").is_none(), "a level's plan goes with its level");
+    assert!(h.query_by_label("Delete").is_some(), "a level's plan deletes its level");
+    press(&mut h, "Delete");
+    assert!(h.state().status.error, "the walls still stand on it");
+    assert!(h.state().session.model.levels().iter().any(|(_, l)| l.name == "Level 1"));
 }
 
 #[test]

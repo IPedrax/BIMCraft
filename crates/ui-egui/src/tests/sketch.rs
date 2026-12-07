@@ -533,6 +533,18 @@ fn a_grip_moved_on_a_picked_boundary_line_makes_it_an_ordinary_line() {
 /// A roof over the box's footprint, its east and west edges at 45° and the others at the roof's 30°.
 const SLOPED: &str = r#"roof {"boundary": [[0,0],[8000,0],[8000,6000],[0,6000]], "slope": 30, "slopes": [0, 45, 0, 45]}"#;
 
+/// Finish Edit Mode, scrolled to first: BIMCraft's palette lists every tool of a sketch, so its Mode panel is far down it.
+fn finish_edit_mode(h: &mut Harness<BimApp>) {
+    press_scrolled(h, "Finish Edit Mode");
+}
+
+/// A button of the Tools palette, which BIMCraft's lists one under another: scrolled to, then pressed.
+fn press_scrolled(h: &mut Harness<BimApp>, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    h.run();
+    press(h, label);
+}
+
 #[test]
 fn several_roof_lines_show_mixed_slopes_and_edit_together_in_one_finish() {
     for rev in [false, true] {
@@ -587,7 +599,7 @@ fn several_roof_lines_show_mixed_slopes_and_edit_together_in_one_finish() {
                 }
             }
             assert_eq!(*h.state().session.model, *original);
-            press(&mut h, if cancel { "Cancel Edit Mode" } else { "Finish Edit Mode" });
+            press_scrolled(&mut h, if cancel { "Cancel Edit Mode" } else { "Finish Edit Mode" });
             assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
             if cancel {
                 assert_eq!(*h.state().session.model, *original);
@@ -659,7 +671,7 @@ fn a_picked_line_of_a_roofs_sketch_shows_its_slope_in_properties_and_sets_it_in_
         key(&mut h, Key::Enter);
         assert!(h.state().status.error && h.state().status.text.contains("from 0 to 75"), "rev {rev}: {}", h.state().status.text);
         assert_eq!(slope(&h), "20°", "rev {rev}");
-        press(&mut h, "Finish Edit Mode");
+        finish_edit_mode(&mut h);
         assert!(h.state().sketch.is_none(), "rev {rev}: {}", h.state().status.text);
         assert_eq!(field(&h, roof, "slopes"), json!([20.0, 45.0, 0.0, 45.0]), "rev {rev}");
         assert_eq!(h.state().session.history().last(), Some(&"Edit Boundary"), "rev {rev}");
@@ -673,7 +685,7 @@ fn a_picked_line_of_a_roofs_sketch_shows_its_slope_in_properties_and_sets_it_in_
         key(&mut h, Key::Backspace);
         key(&mut h, Key::Enter);
         assert_eq!(slope(&h), "", "rev {rev}");
-        press(&mut h, "Finish Edit Mode");
+        finish_edit_mode(&mut h);
         assert_eq!(field(&h, roof, "slopes"), json!([20.0, 0.0, 0.0, 45.0]), "rev {rev}");
         // A floor's sketch has no slope to give.
         let floor = format!("{BOX}\nfloor {{}}");
@@ -1039,7 +1051,7 @@ fn roof_sketch_defines_slope_can_be_cancelled_then_finished_as_a_shed() {
                 }
             }
             assert_eq!(*h.state().session.model, *original, "draft changes only until Finish");
-            press(&mut h, if cancel { "Cancel Edit Mode" } else { "Finish Edit Mode" });
+            press_scrolled(&mut h, if cancel { "Cancel Edit Mode" } else { "Finish Edit Mode" });
             if cancel {
                 assert_eq!(*h.state().session.model, *original);
                 assert_eq!(h.state().session.history().len(), steps);
@@ -1057,4 +1069,47 @@ fn roof_sketch_defines_slope_can_be_cancelled_then_finished_as_a_shed() {
         h.state_mut().session.execute("redo", &json!({})).unwrap();
         assert_eq!(field(&h, roof, "gables"), json!([1, 2, 3]));
     }
+}
+
+#[test]
+fn bimcrafts_tools_palette_lists_every_draw_and_modify_tool_of_a_sketch_one_under_another() {
+    // Issue #552: Rev's ribbon showed every shape, BIMCraft's palette only the first of each row (the rest were laid out to its
+    // right, out of the column).
+    use egui_kittest::kittest::NodeT;
+    let mut h = bimcraft(BOX);
+    let floor = crate::contour::ContourTarget::Floor { level: 100000 };
+    h.state_mut().start_sketch(crate::sketch::Of::Contour(crate::contour::ContourDraft::new(floor)), Vec::new());
+    h.run();
+    let row = |h: &Harness<BimApp>, label: &str| {
+        let nodes: Vec<_> = h.get_all_by_label(label).filter(|n| n.accesskit_node().role() == Role::Button).collect();
+        assert!(!nodes.is_empty(), "{label} is in the palette");
+        nodes.iter().map(|n| n.rect()).min_by(|a, b| a.left().total_cmp(&b.left())).unwrap()
+    };
+    let line = row(&h, "Line");
+    for label in ["Rectangle", "Circle", "Fillet Arc", "Spline", "Pick Lines", "Pick Walls", "Align", "Offset", "Split Element"] {
+        let r = row(&h, label);
+        assert!((r.left() - line.left()).abs() < 1.0, "{label} is a row of the column, at {r:?}; Line is at {line:?}");
+    }
+}
+
+#[test]
+fn massings_property_line_sketches_the_sites_boundary_and_finish_makes_it() {
+    let mut h = app(BOX);
+    press(&mut h, "Massing");
+    press(&mut h, "Property Line");
+    assert!(h.query_by_label("Modify | Create Property Line Sketch").is_some());
+    for p in [P2(1000.0, 1000.0), P2(5000.0, 1000.0), P2(5000.0, 4000.0), P2(1000.0, 4000.0), P2(1000.0, 1000.0)] {
+        click(&mut h, p);
+    }
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
+    let lines: Vec<_> = h
+        .state()
+        .session
+        .model
+        .elements
+        .values()
+        .filter_map(|e| if let Element::PropertyLine(pl) = e { Some(pl.points.len()) } else { None })
+        .collect();
+    assert_eq!(lines, [4], "one property line of four corners");
 }

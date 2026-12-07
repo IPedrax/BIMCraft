@@ -865,7 +865,8 @@ pub static ALL: &[Command] = &[
         "property_line",
         ui_msg!("Property Line"),
         &[],
-        "{points: [[x,y],…], name?, level?} a named closed property boundary (mm), on the lowest level unless given. \
+        "{points: [[x,y],…] | sketch: lines as a floor's, name?, level?} a named closed property boundary (mm), on the lowest \
+         level unless given; a sketch is solved into one ring, as Massing > Property Line draws it. \
          A repeated closing point is accepted. The outline must be simple, without crossings, spikes or repeated corners. \
          Plans draw a dash-dot boundary with its name and area. `elements` gives area_m2, perimeter_m and segments \
          (length in mm, bearing in survey quadrants, azimuth clockwise from north: the map's, turned by the georeference's \
@@ -999,6 +1000,36 @@ pub static ALL: &[Command] = &[
         menu: None,
         files: Files::Conditional,
     },
+    edit_files(
+        "takeoff",
+        ui_msg!("Material Takeoff"),
+        &[],
+        "{id?, name?, category?, categories?: [wall, floor, roof, ceiling], by?: material|layer|type, waste?: percent, level?, path?} \
+         a material takeoff: the layers of the walls, floors, roofs and ceilings of `categories` (none: all four) in rows, each \
+         material's net area (`area_m2`), volume (`volume_m3`) and mass (`mass_kg`, by its density or, for a sheet, its mass per m²) \
+         and the measure it is bought in with `waste` percent added (`total`, `unit`). `by` groups them: `material` sums the whole \
+         project by material, `layer` by material, thickness and function, `type` by each construction type's layers. `level` counts \
+         one level. The area is the element's net surface area from the model (openings and shafts taken out, a slope measured along \
+         it), never its plan area; nothing is deducted twice. A layer with no material, a material with no density and an area that \
+         can't be worked out are warnings, and their rows hold no quantity rather than a zero. A framed wall, floor or roof adds its \
+         studs, joists or rafters as the framing type lays them out: each member's section by its cut length by its plies is timber's \
+         volume and mass, and its row has no area. Without `id` or an existing `name` it \
+         makes the view, which goes on a sheet with `place` and prints as a schedule; the rows are worked out from the model each time \
+         it is drawn, so an edit changes them. `path` writes the rows as a .csv, or an .xlsx workbook for a path ending .xlsx. Returns \
+         id, name, categories, by, waste, columns, rows (level, category, type, material, thickness, function, area_m2, volume_m3, \
+         mass_kg, waste, total, unit, note, ids), totals and warnings",
+        takeoff,
+        Files::Conditional,
+    ),
+    other_files(
+        "refresh_takeoff",
+        ui_msg!("Refresh Takeoff"),
+        "{id?, name?, path?} a material takeoff's rows worked out again from the model, as they stand now: the numbers a takeoff \
+         gives, without changing the project (it is always worked out from the model as it is). `path` writes them as a .csv or an \
+         .xlsx workbook. Returns the same as `takeoff`",
+        refresh_takeoff,
+        Files::Conditional,
+    ),
     edit(
         "reinforcement_preset",
         ui_msg!("Reinforcement Presets"),
@@ -1684,6 +1715,14 @@ pub static ALL: &[Command] = &[
          shoulder out. `modify` changes `type`, `end`, `leader` and `shoulder`. `ceiling: true` puts it in the plan's reflected \
          ceiling plan. The reply gives `north`, `east` (mm) and `text`, its lines",
         spot_coordinate,
+    ),
+    edit(
+        "north_arrow",
+        ui_msg!("North Arrow"),
+        &[],
+        "{at: [x, y], view?} place an arrow pointing to true north in a plan (the lowest by default). Its direction \
+         follows the active project location and its size stays fixed on paper",
+        north_arrow,
     ),
     edit(
         "spot_coordinate_type",
@@ -2469,7 +2508,7 @@ pub static ALL: &[Command] = &[
          worth knowing and doesn't stop the change (a void cutting no solid, a form outside the opening or thicker than its \
          wall, a door's or window's plan with no symbols, a key a file at `path` holds that isn't a family's, which is left out). `definition` is a family as such a file holds it, given in place of `path` and loaded as the file would be (read strictly). On `path` or `definition`, `overwrite` chooses `no` (keep the project family), \
          `version` (replace the definition, retaining compatible values) or `version_and_values` (also use incoming values). \
-         Omitted: legacy merge. Project-only types and instance overrides stay; incoming formulas replace the old ones. \
+         Shared parameters match by GUID across renames, other parameters by name. Omitted: legacy merge. Project-only types and instance overrides stay; incoming formulas replace the old ones. \
          Nested families (T6a): `nest` loads a family (a file or a definition) into this one, carried whole inside it; one it \
          nests already defined otherwise is refused unless `overwrite` says version or version_and_values. A nested instance places \
          one of its types on a plane of this family (`host`, by GUID or by name as the Work Plane dialog names it; Ref. Level when \
@@ -2938,6 +2977,13 @@ pub static ALL: &[Command] = &[
         make_fill_pattern,
     ),
     edit(
+        "make_line_pattern",
+        ui_msg!("Make Line Pattern"),
+        &[],
+        "{ids, from: [x, y], to: [x, y], name} a line pattern made of the detail lines `ids` (all of one view), as          `make_fill_pattern` makes a fill pattern: the line from `from` to `to` (in the view's terms) is one repeat, the lines          drawn along it are its dashes and the gaps between them its spaces. Lines that overlap are one dash, one shorter than          0.25 mm on paper is a dot, what runs past the repeat is cut off, and a line more than 2% of the repeat off it is          refused. The pattern starts with its first dash or dot, its lengths on paper at the view's scale, at most 32 pieces.          It returns the pattern's `name` and the `pattern`, which a line style then names",
+        make_line_pattern,
+    ),
+    edit(
         "linework",
         ui_msg!("Linework"),
         &["LW"],
@@ -3188,9 +3234,10 @@ pub static ALL: &[Command] = &[
         "purge",
         ui_msg!("Purge Unused"),
         &["PU"],
-        "{kinds?: [type|family|material|picture|filter|template|titleblock, …], dry_run?} takes out what nothing uses, again for what that \
-         leaves unused: types and families unless `kinds` says; a category keeps a type and a family a type; with `dry_run` it \
-         lists what would go and changes nothing",
+        "{kinds?: [type|family|material|picture|filter|template|titleblock, …], keep?: [{kind, name}, …], dry_run?} takes out what \
+         nothing uses, again for what that leaves unused: types and families unless `kinds` says; a category keeps a type and a \
+         family a type; `keep` names entries to leave, as `removed` lists them (`{\"kind\": \"wall type\", \"name\": …}`), and \
+         what they use stays with them (a family kept keeps its types); with `dry_run` it lists what would go and changes nothing",
         purge,
     )
     .menu("Manage > Purge Unused"),
@@ -4368,6 +4415,12 @@ pub static ALL: &[Command] = &[
         ui_msg!("Clash Detection"),
         "{a:[categories], b:[categories], links?:false, exclude?:[link names, paths or GUIDs]} check pairs of tessellated closed solids. Reports overlapping volume in mm3, source GUIDs, link participation and skipped geometry. Linked checks include host against links and separate link instances against each other, one level deep",
         crate::clash::command,
+    ),
+    other(
+        "sun",
+        ui_msg!("Sun Position"),
+        "{date: YYYY-MM-DD, time: HH:MM[:SS], utc_offset_minutes?: 0, latitude?, longitude?} geometric solar altitude and azimuth clockwise from true north, in degrees, using NOAA's approximation. The observer is the active project's WGS84 position unless latitude and longitude (east positive) are both given. A sun directly above or below has no azimuth",
+        crate::sun::command,
     ),
 ];
 
@@ -5582,6 +5635,9 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("size".into(), json!([w, h]));
             extra.insert("columns".into(), json!(sh.headings));
             extra.insert("rows".into(), json!(sh.rows));
+        }
+        Element::NorthArrow(_) => {
+            extra.insert("level".into(), json!(m.level_of(e)));
         }
         Element::DetailGroup(_) | Element::ModelGroup(_) => {
             extra.insert("member_ids".into(), json!(crate::groups::members(m, id)));
@@ -6923,14 +6979,14 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
     let mut scratch = Session::new();
     {
         let m = scratch.model_mut();
-        m.materials = s.model.materials.clone();
-        m.images = s.model.images.clone();
+        m.preview_library(&s.model);
         // The preview stands the family at its own size: an annotation's paper scaling is a view's, not a preview's.
         let mut shown = family.clone();
         if shown.is_annotation() {
             shown.scale_with_view = false;
         }
         m.families.insert(name.clone(), shown);
+        m.adopt_materials();
     }
     let made = |r: R, what: &str| r.map_err(|e| bad(c, format!("{what}: {e}")));
     if family.category.hosted() {
@@ -7323,6 +7379,149 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     if let Some(totals) = t.totals {
         out["totals"] = json!(totals);
     }
+    Ok(out)
+}
+
+/// A takeoff's reply: what a `takeoff` or `refresh_takeoff` call returns.
+fn takeoff_reply(m: &Model, id: Option<Id>, sc: &Schedule, ev: &crate::takeoff::Eval) -> Value {
+    let spec = sc.takeoff.clone().unwrap_or_default();
+    let categories: Vec<String> = if spec.categories.is_empty() {
+        crate::takeoff::CATEGORIES.iter().map(|c| (*c).to_string()).collect()
+    } else {
+        spec.categories.clone()
+    };
+    let table = ev.table();
+    let columns: Vec<String> = table.columns.iter().map(|col| schedule::heading(m.units, col)).collect();
+    json!({
+        "id": id,
+        "name": sc.name,
+        "category": sc.category(),
+        "categories": categories,
+        "by": spec.by.name(),
+        "waste": spec.waste,
+        "columns": columns,
+        "rows": ev.rows.iter().map(crate::takeoff::Row::json).collect::<Vec<Value>>(),
+        "totals": ev.total(),
+        "warnings": ev.warnings,
+    })
+}
+
+/// The takeoff `id`, or the one named `name`, and its spec.
+fn found_takeoff(c: &str, m: &Model, p: &Value) -> Result<Option<(Id, Schedule)>, String> {
+    let found = match p.get("id").filter(|v| !absent(Some(v))) {
+        Some(v) => Some(element_id(c, m, v)?),
+        None => string(c, p, "name")?.as_deref().and_then(|n| schedule::named(m, n)),
+    };
+    let Some(id) = found else { return Ok(None) };
+    match m.elements.get(id) {
+        Some(Element::Schedule(sc)) if sc.takeoff.is_some() => Ok(Some((id, sc.clone()))),
+        Some(Element::Schedule(_)) => Err(bad(c, format!("element {id} is a schedule, not a material takeoff"))),
+        Some(e) => Err(bad(c, format!("element {id} is a {}, not a material takeoff", e.category()))),
+        None => Err(bad(c, format!("there's no element {id}"))),
+    }
+}
+
+fn takeoff(s: &mut Session, p: &Value) -> R {
+    let c = "takeoff";
+    only(c, p, &["id", "name", "category", "categories", "by", "waste", "level", "path"])?;
+    let m = &s.model;
+    let found = found_takeoff(c, m, p)?;
+    let mut spec = found.as_ref().map(|(_, sc)| sc.takeoff.clone().unwrap_or_default()).unwrap_or_default();
+    // What it counts: `category` names one, `categories` a list; none, all four, and on an existing takeoff what it has.
+    let mut named: Option<Vec<String>> = None;
+    if let Some(v) = p.get("categories").filter(|v| !absent(Some(v))) {
+        let list = v
+            .as_array()
+            .filter(|a| a.len() <= crate::takeoff::CATEGORIES.len())
+            .ok_or_else(|| bad(c, format!("`categories` is a list of up to {} names", crate::takeoff::CATEGORIES.len())))?;
+        let mut out = Vec::new();
+        for v in list {
+            let k = v.as_str().map(category).filter(|k| crate::takeoff::CATEGORIES.contains(&k.as_str()));
+            out.push(k.ok_or_else(|| bad(c, format!("`categories` takes {}, got {v}", crate::takeoff::CATEGORIES.join(", "))))?);
+        }
+        named = Some(out);
+    }
+    if let Some(k) = string(c, p, "category")? {
+        let k = category(&k);
+        if !crate::takeoff::CATEGORIES.contains(&k.as_str()) {
+            return Err(bad(c, format!("`category` takes {}, got `{k}`", crate::takeoff::CATEGORIES.join(", "))));
+        }
+        if let Some(list) = &named
+            && list.len() != 1
+        {
+            return Err(bad(c, "give `category` or `categories`, not both"));
+        }
+        named = Some(vec![k]);
+    }
+    if let Some(list) = named {
+        spec.categories = list;
+    }
+    if let Some(by) = string(c, p, "by")? {
+        spec.by = crate::takeoff::By::from_name(&by).ok_or_else(|| bad(c, format!("`by` is material, layer or type, not `{by}`")))?;
+    }
+    if let Some(waste) = num(c, p, "waste")? {
+        if !(0.0..=crate::takeoff::MAX_WASTE).contains(&waste) {
+            return Err(bad(c, format!("`waste` is a percent from 0 to {}, not {waste}", crate::takeoff::MAX_WASTE)));
+        }
+        spec.waste = waste;
+    }
+    if !absent(p.get("level")) {
+        spec.level = Some(level_param(c, m, p, "level")?);
+    }
+    let name = string(c, p, "name")?.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+    let mut sc = match &found {
+        Some((_, sc)) => sc.clone(),
+        None => {
+            Schedule { name: name.clone().unwrap_or_else(|| crate::takeoff::free_name(m)), of: "takeoff".into(), ..Schedule::default() }
+        }
+    };
+    if let Some(name) = name {
+        sc.name = name;
+    }
+    if sc.name.trim().is_empty() {
+        return Err(bad(c, "a takeoff needs a `name`"));
+    }
+    sc.takeoff = Some(spec.clone());
+    let id = match found {
+        Some((id, _)) => {
+            s.model_mut().elements.insert(id, Element::Schedule(sc.clone()));
+            id
+        }
+        None => s.model_mut().insert(Element::Schedule(sc.clone())),
+    };
+    let m = &s.model;
+    schedule::check(m, &sc).map_err(|e| bad(c, e))?;
+    let ev = crate::takeoff::eval(m, &spec).map_err(|e| bad(c, e))?;
+    let path = string(c, p, "path")?;
+    if let Some(path) = &path {
+        bars::write_table(c, path, &ev.table(), &sc.name)?;
+    }
+    let mut out = takeoff_reply(m, Some(id), &sc, &ev);
+    out["path"] = path.map_or(Value::Null, Value::String);
+    Ok(out)
+}
+
+fn refresh_takeoff(s: &mut Session, p: &Value) -> R {
+    let c = "refresh_takeoff";
+    only(c, p, &["id", "name", "path"])?;
+    let name = string(c, p, "name")?;
+    if p.get("id").is_none() && name.is_none() {
+        return Err(bad(c, "`id` or `name` is required"));
+    }
+    let m = &s.model;
+    let Some((id, sc)) = found_takeoff(c, m, p)? else {
+        return Err(bad(c, "there's no such material takeoff; `takeoff` makes one"));
+    };
+    let Some(spec) = &sc.takeoff else {
+        return Err(bad(c, format!("element {id} isn't a material takeoff")));
+    };
+    let ev = crate::takeoff::eval(m, spec).map_err(|e| bad(c, e))?;
+    let path = string(c, p, "path")?;
+    if let Some(path) = &path {
+        bars::write_table(c, path, &ev.table(), &sc.name)?;
+    }
+    let mut out = takeoff_reply(m, Some(id), &sc, &ev);
+    out["path"] = path.map_or(Value::Null, Value::String);
     Ok(out)
 }
 
@@ -8559,13 +8758,10 @@ fn renovation(s: &mut Session, p: &Value) -> R {
             }
         }
         (None, Some(status)) => {
-            let made_in = match status {
+            (s.phase, s.demolish) = match status {
                 None => (None, None),
-                Some(phasing::Status::New) => (new_name.clone(), None),
-                Some(phasing::Status::Demolished) => (existing_name.clone(), new_name.clone()),
-                Some(_) => (existing_name.clone(), None),
+                Some(status) => phasing::drawn_in(&s.model, status, new.as_deref()).map_err(|e| bad(c, e))?,
             };
-            (s.phase, s.demolish) = made_in;
         }
         (_, None) => {}
     }
@@ -12121,10 +12317,16 @@ fn grid(s: &mut Session, p: &Value) -> R {
 
 fn property_line(s: &mut Session, p: &Value) -> R {
     let c = "property_line";
-    only(c, p, &["points", "name", "level"])?;
+    only(c, p, &["points", "sketch", "name", "level"])?;
     let m = &s.model;
     let level = level_param(c, m, p, "level")?;
-    let mut pts = points(c, p, "points")?;
+    // Sketched (the desktop's Property Line tool), the boundary is its lines solved; a property is one ring.
+    let mut pts = match sketched(c, p, "", &[])? {
+        Some(_) if !absent(p.get("points")) => return Err(bad(c, "give the boundary as `sketch` or `points`, not both")),
+        Some((r, _)) if r.holes.is_empty() => r.outer,
+        Some(_) => return Err(bad(c, "the sketch has a loop inside its outline; a property line is one ring: draw it without")),
+        None => points(c, p, "points")?,
+    };
     if pts.len() > 3 && pts.first() == pts.last() {
         pts.pop();
     }
@@ -13685,6 +13887,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
                 slant,
                 profile: Vec::new(),
                 framing_edits: Vec::new(),
+                imported: None,
             }))),
             _ => None,
         })
@@ -14050,6 +14253,7 @@ fn floor(s: &mut Session, p: &Value) -> R {
     // Its openings lie inside it and apart, or the model refuses it.
     let area = m2(geom::area(&boundary) - openings.iter().map(|o| geom::area(o).abs()).sum::<f64>());
     let id = s.model_mut().insert(Element::Floor(Floor {
+        imported: None,
         params: Default::default(),
         type_name,
         level,
@@ -14102,6 +14306,7 @@ fn ceiling(s: &mut Session, p: &Value) -> R {
     // Its openings lie inside it and apart, or the model refuses it.
     let area = m2(geom::area(&boundary) - openings.iter().map(|o| geom::area(o).abs()).sum::<f64>());
     let id = s.model_mut().insert(Element::Ceiling(Ceiling {
+        imported: None,
         params: Default::default(),
         type_name,
         level,
@@ -16400,6 +16605,16 @@ fn spot_coordinate(s: &mut Session, p: &Value) -> R {
         "text": text, "host": host}))
 }
 
+fn north_arrow(s: &mut Session, p: &Value) -> R {
+    let c = "north_arrow";
+    only(c, p, &["at", "view"])?;
+    let at = point_req(c, p, "at")?;
+    let view = view_param(c, &s.model, p, false)?;
+    let arrow = crate::model::NorthArrow { view: s.model.guid(view), at };
+    let id = s.model_mut().insert(Element::NorthArrow(arrow));
+    Ok(json!({"id": id}))
+}
+
 fn spot_coordinate_type(s: &mut Session, p: &Value) -> R {
     use crate::spots::SpotCoordinateType;
     let c = "spot_coordinate_type";
@@ -16719,6 +16934,7 @@ pub fn stood_of(m: &Model, p: &Value, category: &str) -> Result<Element, String>
         }
         let top = num(c, p, "offset")?.unwrap_or(0.0);
         let col = Column {
+            imported: None,
             params: Default::default(),
             type_name,
             level,
@@ -16736,6 +16952,7 @@ pub fn stood_of(m: &Model, p: &Value, category: &str) -> Result<Element, String>
     }
     let (top_level, height) = top_param(c, m, p, level)?;
     let col = Column {
+        imported: None,
         room_bounding: true,
         params: Default::default(),
         type_name,
@@ -17759,6 +17976,7 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
             [a, b] => Element::of_run(
                 category,
                 crate::model::Run {
+                    imported: None,
                     type_name: type_name.clone(),
                     level,
                     start: *a,
@@ -18209,6 +18427,7 @@ fn roof(s: &mut Session, p: &Value) -> R {
         (None, false, None) => roof_footprint(m, level, overhang).map_err(|e| bad(c, e))?,
     };
     let mut r = Roof {
+        imported: None,
         params: Default::default(),
         type_name,
         level,
@@ -18351,6 +18570,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
     let boundary = [at - u * f + n * h, at - u * f - n * h, at + u * back - n * h, at + u * back + n * h].map(micron).to_vec();
     let model = s.model_mut();
     let roof = model.insert(Element::Roof(Roof {
+        imported: None,
         params: Default::default(),
         type_name: hr.type_name.clone(),
         level,
@@ -18392,6 +18612,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
             slant: 0.0,
             profile: Vec::new(),
             framing_edits: Vec::new(),
+            imported: None,
         })
     };
     let (l, r) = (micron(at + n * (w / 2.0)), micron(at - n * (w / 2.0)));
@@ -19568,6 +19789,7 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
             Element::Dimension(d) => d.view = Some(guid),
             Element::Tag(t) => t.view = Some(guid),
             Element::Text(n) => n.view = guid,
+            Element::NorthArrow(n) => n.view = guid,
             Element::Spot(sp) => sp.view = guid,
             Element::DetailLine(l) => l.view = guid,
             Element::FilledRegion(r) => r.view = guid,
@@ -20283,6 +20505,8 @@ fn material(s: &mut Session, p: &Value) -> R {
             "name",
             "color",
             "transparency",
+            "density",
+            "mass_per_m2",
             "cut",
             "cut_color",
             "cut_background",
@@ -20362,6 +20586,17 @@ fn material(s: &mut Session, p: &Value) -> R {
             .filter(|t| *t <= 100)
             .and_then(|t| u8::try_from(t).ok())
             .ok_or_else(|| bad(c, format!("`transparency` is a whole percent, 0 to 100, not {v}")))?;
+    }
+    // What a material takeoff weighs it by, kg/m³ and, for a sheet, kg/m²: null or 0, not known.
+    for (key, slot, max) in
+        [("density", &mut mat.density, crate::takeoff::MAX_DENSITY), ("mass_per_m2", &mut mat.mass_per_m2, crate::takeoff::MAX_MASS_PER_M2)]
+    {
+        if let Some(v) = p.get(key).filter(|v| !v.is_null()) {
+            *slot = v
+                .as_f64()
+                .filter(|x| x.is_finite() && (0.0..=max).contains(x))
+                .ok_or_else(|| bad(c, format!("`{key}` is a number from 0 to {max}, not {v}")))?;
+        }
     }
     // A pattern drawn in code by its name, or one of the project's fill patterns.
     for (key, slot, fill) in [("cut", &mut mat.cut, &mut mat.cut_pattern), ("surface", &mut mat.surface, &mut mat.surface_pattern)] {
@@ -21201,7 +21436,9 @@ fn nested_edits(c: &str, name: &str, f: &mut crate::family::Family, p: &Value, p
             Some(o) => return Err(bad(c, format!("`nest`'s `overwrite` is no, version or version_and_values, not `{o}`"))),
         };
         let answers = shared_answers(c, v.get("shared_nested"))?;
-        let done = crate::family::nested::nest_into(&mut f.nested, &nested_name, incoming, overwrite, &answers).map_err(|e| bad(c, e))?;
+        let done =
+            crate::family::nested::nest_with_instances(&mut f.nested, &mut f.nested_instances, &nested_name, incoming, overwrite, &answers)
+                .map_err(|e| bad(c, e))?;
         patches.shared_asked.extend(done.shared_asked);
         patches.nested_loaded.extend(done.shared_added);
         if !done.unchanged {
@@ -21273,19 +21510,6 @@ fn nested_edits(c: &str, name: &str, f: &mut crate::family::Family, p: &Value, p
 pub(crate) fn family_reload(mut incoming: crate::family::Family, old: &crate::family::Family, keep_values: bool) -> crate::family::Family {
     // What stands of the family was placed against its origin as it was: kept, so it stays put where the origin moves (O1).
     incoming.placed_origin = old.placed_origin;
-    let compatible = |p: &crate::family::Parameter| {
-        old.parameters.iter().find(|q| {
-            q.name == p.name
-                && q.kind == p.kind
-                && q.instance == p.instance
-                && q.shared == p.shared
-                && !q.reporting
-                && !p.reporting
-                && q.of == p.of
-                && q.formula.is_none()
-                && p.formula.is_none()
-        })
-    };
     // Keep incoming defaults on new types before replacing the family's defaults.
     if keep_values {
         for (name, values) in &mut incoming.types {
@@ -21301,15 +21525,15 @@ pub(crate) fn family_reload(mut incoming: crate::family::Family, old: &crate::fa
         let target = incoming.types.entry(name.clone()).or_default();
         if keep_values || only_in_project {
             for p in incoming.parameters.iter().filter(|p| !p.instance) {
-                if let Some(q) = compatible(p) {
-                    target.insert(p.name.clone(), values.get(&p.name).unwrap_or(&q.value).clone());
+                if let Some(q) = old.reload_source(p) {
+                    target.insert(p.name.clone(), values.get(&q.name).unwrap_or(&q.value).clone());
                 }
             }
         }
     }
     if keep_values {
         for p in &mut incoming.parameters {
-            if let Some(q) = compatible(p) {
+            if let Some(q) = old.reload_source(p) {
                 p.value.clone_from(&q.value);
             }
         }
@@ -21325,6 +21549,30 @@ pub(crate) fn family_reload(mut incoming: crate::family::Family, old: &crate::fa
     crate::library::keep_parts(&mut old.nested, &mut incoming.nested);
     crate::library::keep_parts(&mut old.nested_instances, &mut incoming.nested_instances);
     incoming
+}
+
+/// A reload keeps the project identity of a renamed shared parameter and any value a placed element holds for it.
+fn reload_parameter_names(m: &mut Model, name: &str, incoming: &crate::family::Family) -> Result<(), String> {
+    let Some(old) = m.families.get(name) else { return Ok(()) };
+    let names = crate::family::reload::ReloadNames::between(old, incoming);
+    m.library.rename_family_parameters(name, &names);
+    if !names.checks_values() {
+        return Ok(());
+    }
+    let held = |e: &Element| e.family().is_some_and(|(f, _)| f == name) && e.params().is_some_and(|p| !p.is_empty());
+    // Look up the users before mutating, so elements of other families keep their revision stamps.
+    let ids: Vec<_> = m.elements.iter().filter(|(_, e)| held(e)).map(|(id, _)| *id).collect();
+    for id in ids {
+        if let Some(values) = m.elements.get_mut(id).and_then(Element::params_mut) {
+            names.move_values(values).map_err(|e| format!("element {id}: {e}"))?;
+        }
+    }
+    for e in crate::groups::member_elements_mut(m).filter(|e| held(e)) {
+        if let Some(values) = e.params_mut() {
+            names.move_values(values).map_err(|e| format!("group member of family `{name}`: {e}"))?;
+        }
+    }
+    Ok(())
 }
 
 /// A project's families: read one (`family {name}` alone costs no undo step), change one, make one
@@ -21911,17 +22159,35 @@ fn family(s: &mut Session, p: &Value) -> R {
     if loading || bringing {
         let project = &s.model.families;
         let has = |n: &str| if n == to { None } else { project.get(n).cloned() };
-        let (takes, asked) = crate::family::nested::reconcile_shared(&mut f, &to, &has, &answers);
+        let (takes, asked) = crate::family::nested::try_reconcile_shared(&mut f, &to, &has, &answers).map_err(|e| bad(c, e))?;
         shared_takes = takes;
         patches.shared_asked.extend(asked);
     }
     if f.shared {
         shared_takes.push((to.clone(), f.clone()));
     }
-    if dry {
+    let install = |m: &mut Model| -> Result<(), String> {
         if overwrite.is_some() {
+            reload_parameter_names(m, &to, &f)?;
+        }
+        m.families.insert(to.clone(), f.clone());
+        for (shared, definition) in &shared_takes {
+            if *shared != to {
+                reload_parameter_names(m, shared, definition)?;
+                m.families.insert(shared.clone(), definition.clone());
+            }
+            for family in m.families.values_mut() {
+                family.try_replace_shared(shared, definition)?;
+            }
+        }
+        Ok(())
+    };
+    if dry {
+        let shared_replacement =
+            (loading || bringing) && shared_takes.iter().any(|(n, def)| s.model.families.get(n).is_some_and(|was| was != def));
+        if overwrite.is_some() || shared_replacement {
             let mut preview = (*s.model).clone();
-            preview.families.insert(to.clone(), f.clone());
+            install(&mut preview).map_err(|e| bad(c, e))?;
             preview.sync_library();
             preview.check().map_err(|e| bad(c, e))?;
         }
@@ -21950,15 +22216,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             }
         }
     }
-    m.families.insert(to.clone(), f.clone());
-    for (shared, definition) in &shared_takes {
-        if *shared != to {
-            m.families.insert(shared.clone(), definition.clone());
-        }
-        for family in m.families.values_mut() {
-            family.replace_shared(shared, definition);
-        }
-    }
+    install(m).map_err(|e| bad(c, e))?;
     Ok(json!({"name": to, "family": f, "options": f.options_json(), "warnings": warnings, "deleted_dimensions": patches.dimensions_dropped,
         "shared_conflicts": patches.shared_asked, "shared_loaded": shared_takes.iter().map(|(n, _)| n).collect::<Vec<_>>()}))
 }
@@ -23983,6 +24241,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             sp.at = f(sp.at);
             sp.end = sp.end.map(f);
         }
+        Element::NorthArrow(n) => n.at = f(n.at),
         Element::DetailLine(l) => l.curve = l.curve.map(|p| micron(f(p))),
         // Its sketch went with it, above; its pattern goes too.
         Element::FilledRegion(r) => (r.pattern_origin, r.pattern_angle) = turned(f, r.pattern_origin, r.pattern_angle),
@@ -26624,12 +26883,20 @@ fn purge(s: &mut Session, p: &Value) -> R {
         None => vec!["type".into(), "family".into()],
     };
     let dry_run = flag(c, p, "dry_run")?;
+    let keep = purge_keep(c, p)?;
+    let kept = |kind: &LibKind, name: &str| {
+        let label = kind.label();
+        keep.iter().any(|(k, n)| {
+            (*k == label && n == name)
+                || (*kind == LibKind::FamilyType && k == "family" && name.strip_prefix(n.as_str()).is_some_and(|t| t.starts_with(": ")))
+        })
+    };
     let kinds: Vec<&str> = kinds.iter().map(String::as_str).collect();
     // On a copy, pass by pass: the list of a dry run is what the run would take out.
     let mut model = (*s.model).clone();
     let mut removed: Vec<(LibKind, String)> = Vec::new();
     for _ in 0..PURGE_PASSES {
-        let pass = model.unused_entries(&kinds);
+        let pass: Vec<(LibKind, String)> = model.unused_entries(&kinds).into_iter().filter(|(k, n)| !kept(k, n)).collect();
         if pass.is_empty() {
             break;
         }
@@ -26644,6 +26911,23 @@ fn purge(s: &mut Session, p: &Value) -> R {
     }
     let listed: Vec<Value> = removed.iter().map(|(k, n)| json!({"kind": k.label(), "name": n})).collect();
     Ok(json!({"removed": listed, "count": listed.len(), "dry_run": dry_run}))
+}
+
+/// `purge`'s `keep`: the entries to leave, each a kind and a name as `removed` lists them.
+fn purge_keep(c: &str, p: &Value) -> Result<Vec<(String, String)>, String> {
+    let wrong = |v: &Value| bad(c, format!("`keep` is a list of {{kind, name}}, as `removed` lists them, not {v}"));
+    match p.get("keep") {
+        v if absent(v) => Ok(Vec::new()),
+        Some(Value::Array(a)) if a.len() <= MAX_POINTS => a
+            .iter()
+            .map(|e| match (e.get("kind").and_then(Value::as_str), e.get("name").and_then(Value::as_str)) {
+                (Some(k), Some(n)) => Ok((k.to_string(), n.to_string())),
+                _ => Err(wrong(e)),
+            })
+            .collect(),
+        Some(v) => Err(wrong(v)),
+        None => Ok(Vec::new()),
+    }
 }
 
 fn delete(s: &mut Session, p: &Value) -> R {
@@ -26749,6 +27033,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::Viewport(v)) => gone.contains(&v.sheet) || gone.contains(&v.view),
                 Some(Element::Text(n)) => gone.contains(&n.view),
                 Some(Element::Annotation(a)) => gone.contains(&a.view),
+                Some(Element::NorthArrow(n)) => gone.contains(&n.view),
                 Some(Element::DetailLine(l)) => gone.contains(&l.view),
                 Some(Element::FilledRegion(r)) => gone.contains(&r.view),
                 Some(Element::DetailGroup(g)) => gone.contains(&g.view),
@@ -26950,6 +27235,7 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         // Notes and spot elevations go with their view, spots with what they read.
                         Element::Text(n) => gone.contains(&n.view),
                         Element::Annotation(a) => gone.contains(&a.view),
+                        Element::NorthArrow(n) => gone.contains(&n.view),
                         Element::DetailLine(l) => gone.contains(&l.view),
                         Element::FilledRegion(r) => gone.contains(&r.view),
                         Element::DetailGroup(g) => gone.contains(&g.view),
@@ -28745,6 +29031,24 @@ fn make_fill_pattern(s: &mut Session, p: &Value) -> R {
     let pattern = made.as_target(target);
     pattern.check(&name).map_err(|e| bad(c, e))?;
     s.model_mut().fill_patterns.insert(name.clone(), pattern.clone());
+    Ok(json!({"name": name, "pattern": pattern}))
+}
+
+fn make_line_pattern(s: &mut Session, p: &Value) -> R {
+    let c = "make_line_pattern";
+    only(c, p, &["ids", "from", "to", "name"])?;
+    let m = &s.model;
+    let ids = ids_param(c, m, p)?;
+    let (from, to) = (point_req(c, p, "from")?, point_req(c, p, "to")?);
+    let Some(name) = name_param(c, p, "name")? else { return Err(bad(c, "`name` the new pattern's is required")) };
+    if name.eq_ignore_ascii_case(crate::lines::SOLID) {
+        return Err(bad(c, format!("{} is a line with no pattern; name it another way", crate::lines::SOLID)));
+    }
+    if m.line_patterns.contains_key(&name) {
+        return Err(bad(c, format!("there's already a line pattern `{name}`")));
+    }
+    let pattern = crate::lines::make::from_lines(m, &ids, from, to).map_err(|e| bad(c, e))?;
+    s.model_mut().line_patterns.insert(name.clone(), pattern.clone());
     Ok(json!({"name": name, "pattern": pattern}))
 }
 

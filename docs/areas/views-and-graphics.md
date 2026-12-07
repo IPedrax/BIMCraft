@@ -470,7 +470,8 @@ A plan may follow the box (`section_box` on a `Level` or a `PlanView`, set by `m
 from the box's bottom up to its top, where it cuts (`Model::shown_range`), and its crop the box's sides, within its own crop if it has
 one (`Model::shown_crop`). What a plan draws and snaps to reads those; `plan_range` and `crop_of` stay the plan's own, which commands
 (dimensions, joins, Duplicate View) and Properties use. A ceiling plan keeps its own range.
-Visibility/Graphics lists each tab's categories alphabetically by their translated display names. Projection and cut pattern
+Visibility/Graphics lists each tab's categories alphabetically by the name the interface shows, with Latin accents folded
+(`lang::sort_key`), the same key a schedule's New Schedule list uses. Projection and cut pattern
 cells edit independent foreground and background overrides, using the project's fill patterns (including imported PAT patterns),
 colours and a combined preview. Unchecked layers inherit; `<None>` explicitly hides a layer. OK/Apply submits the draft as one
 `graphics` command; Clear Overrides clears only that cell. Annotation categories expose projection patterns for filled regions.
@@ -738,6 +739,14 @@ swatch; one of whole lines (Simple Lines, `FillPattern::whole_lines`) edited lin
 and a spacing each: a shift only staggers dashes, and dashed patterns are drawn and made with Custom), one made of lines
 redefined from lines (Redefine, as wide as Edit Lines), any other (dashed, imported or a starter's) kept as it came, and Import and Export of PAT files at the right, Replace imported by same name saying what an import does
 with a name the list has; region types are edited from a region with Edit Type, on the same draft).
+
+A line pattern is made of lines drawn too (`lines::make`, the `make_line_pattern` command): the detail lines picked, all of one
+view, read along the line between two points, which is one repeat. What each covers of it is a dash (pieces that overlap are one,
+what runs past the repeat is cut off), one shorter than `DOT_BELOW` (0.25 mm) on paper is a dot at its middle, and the gaps are
+the spaces; the pattern starts with its first dash or dot, the space before it at its end, and its lengths are the drawing's on
+paper at the view's scale. A line more than 2% of the repeat off it is refused, as is a repeat the lines cover whole. On the desktop, Line Styles > Patterns > From Drawn Lines takes the detail lines selected before the dialog opened
+(`lines::make::from_drawn`: the repeat runs from one end of them to the other, closing with the mean of the gaps drawn) and
+opens the pattern creator on the result, to adjust before saving.
 
 A custom pattern is made of lines drawn, as pyRevit's Make Pattern makes one (`fills::make`, the `make_fill_pattern` command):
 the detail lines picked, all of one view, cut to the rectangle between two corners (the tile), each a family that runs on into the
@@ -1040,7 +1049,8 @@ the standards are fixed in line-weight groups, and bubble sizes may be an office
 | `Grid - Compact` | 6 / 1.5 / dot / 1.5 | 4 (0.18) | 2.0 mm | templates for dense plans, not a standard |
 
 The set is open: any type may be changed, duplicated or made on any pattern of the project, and put on any grid. The
-Project Browser's Families lists the project's grid types under Grids, where a right click deletes one nothing uses. A type a
+Project Browser's Families lists the project's grid types under Grids, where a right click's Delete Type, or Del on the picked
+row, deletes one nothing uses. A type a
 grid uses can't be deleted; `purge` leaves grid types alone, as it leaves text and dimension types. `insert` brings a grid
 type, and the line pattern it names, from another project, and format 21 holds them: a file of 20 or before opens with each
 grid in `Grid - ISO 128` (or the first type there is) and the starter set put back (`Model::typed_grids`).

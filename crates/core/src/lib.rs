@@ -197,6 +197,9 @@ mod ifc_member_tests;
 #[cfg(test)]
 mod image_tests;
 pub mod import;
+pub mod imported;
+#[cfg(test)]
+mod imported_shape_tests;
 pub mod inquiry;
 pub mod insert;
 pub mod language;
@@ -211,6 +214,8 @@ mod link_dims_tests;
 #[cfg(test)]
 mod links_tests;
 pub mod loads;
+#[cfg(test)]
+mod macro_files_tests;
 pub mod massing;
 #[cfg(test)]
 mod material_tests;
@@ -336,6 +341,7 @@ pub mod symbol_set;
 pub mod table;
 #[cfg(test)]
 mod table_tests;
+pub mod takeoff;
 pub mod text;
 pub mod texture;
 mod timber;
@@ -363,8 +369,6 @@ pub mod view_range;
 mod view_range_tests;
 #[cfg(test)]
 mod wall_mitre_tests;
-#[cfg(test)]
-mod wall_shape_tests;
 #[cfg(test)]
 mod wall_top_offset_tests;
 pub mod walls;
@@ -415,6 +419,8 @@ pub mod survey;
 #[cfg(test)]
 mod survey_tests;
 #[cfg(test)]
+mod takeoff_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod text_tests;
@@ -429,3 +435,4 @@ mod odt;
 #[cfg(test)]
 mod odt_tests;
 pub mod standard_colors;
+mod sun;

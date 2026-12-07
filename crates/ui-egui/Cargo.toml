@@ -20,6 +20,7 @@ bimcraft-cowork = { workspace = true }
 bimcraft-pyaddins = { workspace = true }
 serde_json = { workspace = true }
 serde = { workspace = true }
+log = { workspace = true }
 quick-xml = { version = "0.41", features = ["serialize"] }
 egui = { workspace = true }
 resvg = { version = "0.45.1", default-features = false }

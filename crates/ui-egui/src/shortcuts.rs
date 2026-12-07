@@ -215,6 +215,7 @@ impl ShortcutPreset {
     pub fn to_shortcuts(&self) -> Shortcuts {
         let mut s = Shortcuts::empty(self.base);
         for (action, keys) in &self.bindings {
+            let action = canonical_action(action);
             if registry().get(action).is_none() {
                 continue;
             }
@@ -256,6 +257,7 @@ impl ShortcutPreset {
                 break;
             }
             let Some(action) = entry.get("action").and_then(Value::as_str).filter(|a| !a.is_empty()) else { continue };
+            let action = canonical_action(action);
             let keys: Vec<String> = entry
                 .get("keys")
                 .and_then(Value::as_array)
@@ -435,6 +437,7 @@ const TOOL_COMMANDS: &[&str] = &[
     "elevation",
     "text",
     "spot",
+    "north_arrow",
     "dimension",
     "paint",
     "linework",
@@ -549,6 +552,8 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.view.templates", "View Templates", Category::View, ActionKind::Dialog, "View Templates"),
     ("ui.manage.phasing", "Phasing", Category::Manage, ActionKind::Dialog, "Phasing"),
     ("ui.manage.design_options", "Design Options", Category::Manage, ActionKind::Dialog, "Design Options"),
+    ("ui.manage.run_script", msg!("Run Script"), Category::Manage, ActionKind::Dialog, "Run Script"),
+    ("ui.pyaddins.run_script", msg!("Run PyAddin Script"), Category::Other, ActionKind::Immediate, "Run PyAddin Script"),
     // The Location window has no command of its own: the core's `location` needs its values, so the window is a row.
     ("ui.view.location", "Location", Category::Manage, ActionKind::Immediate, "Location"),
     ("ui.palette.properties", "Properties", Category::Palettes, ActionKind::Immediate, "Properties"),
@@ -572,7 +577,7 @@ const DEFAULT_CHORDS: &[(&str, &[&str])] = &[
     ("ui.file.save_as", &["Ctrl+Shift+S"]),
     ("cmd.open", &["Ctrl+O"]),
     ("cmd.new", &["Ctrl+N"]),
-    ("ui.find", &["Ctrl+K"]),
+    ("ui.find", &["Ctrl+K", "Ctrl+F"]),
     ("ui.settings", &["Ctrl+,"]),
     ("ui.settings.shortcuts", &["Ctrl+Shift+K"]),
     ("ui.palette.properties", &["Ctrl+1"]),
@@ -815,6 +820,7 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         | "line_style"
         | "fill_pattern"
         | "make_fill_pattern"
+        | "make_line_pattern"
         | "import_fill_patterns"
         | "filled_region_type"
         | "group_type"
@@ -869,6 +875,7 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         | "text_type"
         | "spot"
         | "spot_slope"
+        | "north_arrow"
         | "tag" => Category::Annotate,
         _ => Category::Other,
     }
@@ -987,9 +994,18 @@ pub const ACTIONS: &[&str] = &[
     "Turn Snap Override Off",
 ];
 
+/// The action an old id names: the two Run Script actions were once one, under PyAddins.
+pub(crate) fn canonical_action(action: &str) -> &str {
+    match action {
+        "legacy.run_script" => "ui.manage.run_script",
+        "legacy.run_pyaddin_script" => "ui.pyaddins.run_script",
+        _ => action,
+    }
+}
+
 /// The action a description names: its id, English label, localized label, or old name.
 pub fn resolve_action(desc: &str) -> Option<ActionId> {
-    registry().resolve(desc)
+    registry().resolve(canonical_action(desc))
 }
 
 /// The Cyrillic letters the Russian layout puts on the US punctuation keys and letters, keyed by
@@ -1574,7 +1590,7 @@ impl Config {
                         .and_then(Value::as_array)
                         .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).take(MAX_PER_ACTION).collect())
                         .unwrap_or_default();
-                    bindings.push((action.to_string(), keys));
+                    bindings.push((canonical_action(action).to_string(), keys));
                 }
             }
             let presets = read_presets(obj.get("presets"));
@@ -1893,6 +1909,7 @@ impl Shortcuts {
         }
         let mut s = Shortcuts::empty(config.profile);
         for (action, keys) in &config.bindings {
+            let action = canonical_action(action);
             if registry().get(action).is_none() {
                 continue;
             }
@@ -2745,6 +2762,14 @@ impl BimApp {
                 self.open_title_blocks(None);
                 true
             }
+            "ui.manage.run_script" => {
+                self.open_run_script();
+                true
+            }
+            "ui.pyaddins.run_script" => {
+                self.run_open_pyaddin();
+                true
+            }
             _ if id.starts_with("cmd.") => self.execute_command(ctx, &id[4..]),
             _ => {
                 let Some(legacy) = def.legacy else { return false };
@@ -2850,6 +2875,7 @@ impl BimApp {
             "Spot Elevation" => self.set_tool(Tool::Spot),
             "Spot Slope" => self.set_tool(Tool::SpotSlope),
             "Spot Coordinate" => self.set_tool(Tool::SpotCoordinate(None)),
+            "North Arrow" => self.set_tool(Tool::NorthArrow),
             "Tag by Category" => self.set_tool(Tool::Tag),
             "Section" => self.set_tool(Tool::Section(None)),
             "Callout" => self.set_tool(Tool::DetailView(None)),
@@ -2955,7 +2981,8 @@ impl BimApp {
                 self.run("stair_storeys", json!({"id": self.selection.first()}));
             }
             "Player" => self.toggle_player(),
-            "Run Script" => self.run_open_pyaddin(),
+            "Run Script" => self.open_run_script(),
+            "Run PyAddin Script" => self.run_open_pyaddin(),
             "Reload" => self.reload_pyaddins(),
             "New Script" => self.pyaddins.new_script = Some(self.pyaddins.free_name()),
             "Stop" => self.stop_pyaddin(),

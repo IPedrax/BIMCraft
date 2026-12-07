@@ -29,6 +29,8 @@ pub enum Of {
     /// A new floor, ceiling, roof, shaft, Framing System or revision cloud, drawn through the one contour path
     /// (`contour.rs`).
     Contour(ContourDraft),
+    /// A new property line on the level: the site's boundary, one ring.
+    PropertyLine(Id),
     /// A new filled region in the view (a plan's key), or a masking region: any number of outlines.
     Region { view: Id, masking: bool },
     /// The element's outline and holes, redrawn.
@@ -162,6 +164,7 @@ impl Sketch {
     pub fn title(&self) -> &'static str {
         match self.of {
             Of::Contour(draft) => draft.target.title(),
+            Of::PropertyLine(_) => msg!("Create Property Line Sketch"),
             Of::Ramp(_) => msg!("Create Ramp Sketch"),
             Of::RampEdit(_) => msg!("Edit Ramp Sketch"),
             Of::Region { masking: false, .. } => msg!("Create Filled Region Boundary"),
@@ -861,6 +864,7 @@ impl BimApp {
         let lines = json!(sk.lines.iter().map(sent).collect::<Vec<_>>());
         let m = &self.session.model;
         let (id, p) = match sk.of {
+            Of::PropertyLine(level) => ("property_line", json!({"level": level, "sketch": lines})),
             Of::Region { view, .. } => {
                 ("filled_region", json!({"view": view, "sketch": lines, "type": sk.region.0, "line_style": sk.region.1}))
             }
@@ -1317,7 +1321,7 @@ impl BimApp {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 for row in tools.chunks(columns) {
-                    ui.horizontal(|ui| {
+                    crate::clipboard::row(ui, |ui| {
                         for (icon, label, tip, tool) in row {
                             let active = match (&self.tool, tool) {
                                 (Tool::TrimTo { many: a, .. }, Tool::TrimTo { many: b, .. }) => a == b,
