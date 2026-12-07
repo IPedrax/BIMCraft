@@ -875,6 +875,40 @@ pub static ALL: &[Command] = &[
         property_line,
     ),
     edit(
+        "scope_box",
+        ui_msg!("Scope Box"),
+        &[],
+        "{outline?: [[x,y],…] | sketch?: lines as a floor's | min?: [x,y], max?: [x,y], rotation?, name?, bottom?, top?} a \
+         named scope box, as Revit's (View > Scope Box): an outline in plan, any simple ring (a rectangle, an L, any shape; \
+         a sketch is solved into one ring; corners `min` and `max` make a rectangle, turned `rotation` degrees \
+         counter-clockwise about its middle), standing from elevation `bottom` to `top` (mm; 1000 under the lowest level and \
+         4000 over the highest unless given). Its name is unique among scope boxes (`Scope Box 1`, … unless given). \
+         Put grids and levels on it with `modify {ids, scope_box: id}`: a grid then runs where its line crosses the outline \
+         (first in to last out) and a level over the box's plan bounds; each has `start_offset` and `end_offset` (mm, \
+         0 by default: exactly at the boundary; positive past it, negative inside; a level's start is its south-west corner, \
+         its end the north-east), and `scope_box: null` lets it go. A level must stand between the box's heights, and a grid \
+         must cross it. Crop views to it: a plan with `modify {id: plan view, scope_box}` (a level's own plan: \
+         `view_scope_box`), a section or an elevation with `scope_box` (its line as far as the box spans, its crop the box's \
+         heights), a 3D view with `scope_box` (its section box). Every datum and view on a box follows it after every \
+         command: `move`, `rotate`, `mirror`, `copy`, `modify {outline, bottom, top}`, `scope_box_edge` and \
+         `edit_boundary {id, sketch}` all take them along. Plans draw it while their level is between its heights, unless \
+         `hidden_in` lists the view; `shown_in` lists views that draw it anyway (`modify`); Visibility/Graphics' Scope Boxes \
+         category hides every one. `elements` gives bounds, area_m2, edges (numbered for `scope_box_edge`) and \
+         followed_by. Deleting it lets what followed it go, keeping its extents. Returns id, name, bounds",
+        crate::scope_box::command,
+    )
+    .menu("View > Scope Box"),
+    edit(
+        "scope_box_edge",
+        ui_msg!("Scope Box Edge"),
+        &[],
+        "{id, edge, offset? | to?: [x,y]} moves edge `edge` of scope box `id` (edge k runs from outline corner k to the \
+         next; `elements` lists them) square to itself, `offset` mm out of the box (negative: in), or out to the line \
+         through point `to`. The edges either side keep their lines, so a rectangle stays one, turned or not. What is on \
+         the box follows. Returns id, edge, offset, bounds",
+        crate::scope_box::edge_command,
+    ),
+    edit(
         "toposolid",
         ui_msg!("Toposolid"),
         // No `TS` until the Massing tab's Toposolid tool lands: a shortcut the keyboard lists has to do something.
@@ -4463,7 +4497,7 @@ fn point_req(c: &str, p: &Value, key: &str) -> Result<P2, String> {
     point_opt(c, p, key)?.ok_or_else(|| bad(c, format!("`{key}` [x, y] is required")))
 }
 
-fn points(c: &str, p: &Value, key: &str) -> Result<Vec<P2>, String> {
+pub(crate) fn points(c: &str, p: &Value, key: &str) -> Result<Vec<P2>, String> {
     let a = p.get(key).and_then(Value::as_array).ok_or_else(|| bad(c, format!("`{key}` [[x, y], …] is required")))?;
     if a.len() > MAX_POINTS {
         return Err(bad(c, format!("`{key}` has more than {MAX_POINTS} points")));
@@ -4578,7 +4612,7 @@ fn ids_param_with_limit(c: &str, m: &Model, p: &Value, limit: usize) -> Result<V
 }
 
 /// `key`, an element by its id or its GUID, if given: as its GUID, or as the id given until the model resolves it.
-fn id_opt(c: &str, p: &Value, key: &str) -> Result<Option<Guid>, String> {
+pub(crate) fn id_opt(c: &str, p: &Value, key: &str) -> Result<Option<Guid>, String> {
     match p.get(key) {
         v if absent(v) => Ok(None),
         Some(v) => {
@@ -4694,6 +4728,7 @@ pub(crate) fn category(s: &str) -> String {
         "mass" | "masses" => "mass".into(),
         "switch" | "switches" => "switch".into(),
         "pipeaccessory" | "pipeaccessories" => "pipeaccessory".into(),
+        "scopebox" | "scopeboxes" => "scopebox".into(),
         _ => s.trim_end_matches('s').to_string(),
     }
 }
@@ -5638,6 +5673,24 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         }
         Element::NorthArrow(_) => {
             extra.insert("level".into(), json!(m.level_of(e)));
+        }
+        // Its size and its edges (numbered as `scope_box_edge` takes them), and what follows it.
+        Element::ScopeBox(b) => {
+            let [lo, hi] = b.bounds();
+            extra.insert("bounds".into(), json!([lo, hi]));
+            extra.insert("area_m2".into(), json!(m2(geom::area(&b.outline).abs())));
+            let edges: Vec<Value> = geom::ring_edges(&b.outline)
+                .enumerate()
+                .map(|(k, (a, b))| json!({"edge": k, "from": a, "to": b, "length": hundredth(a.dist(b))}))
+                .collect();
+            extra.insert("edges".into(), json!(edges));
+            let guid = m.guid(id);
+            let on: Vec<Id> = m
+                .lookup()
+                .referrers(&guid)
+                .filter(|r| m.elements.get(*r).is_some_and(|e| crate::scope_box::followed(e).any(|g| g == guid)))
+                .collect();
+            extra.insert("followed_by".into(), json!(on));
         }
         Element::DetailGroup(_) | Element::ModelGroup(_) => {
             extra.insert("member_ids".into(), json!(crate::groups::members(m, id)));
@@ -12311,7 +12364,15 @@ fn grid(s: &mut Session, p: &Value) -> R {
         }
         None => s.model.default_type("grid").map(String::from).unwrap_or_default(),
     };
-    let id = s.model_mut().insert(Element::Grid(Grid { name: name.clone(), type_name, start, end }));
+    let id = s.model_mut().insert(Element::Grid(Grid {
+        name: name.clone(),
+        type_name,
+        start,
+        end,
+        scope_box: None,
+        start_offset: 0.0,
+        end_offset: 0.0,
+    }));
     Ok(json!({"id": id, "name": name}))
 }
 
@@ -18685,7 +18746,7 @@ fn sketch_param(c: &str, p: &Value, key: &str, old: &[SketchLine]) -> Result<Opt
 /// `sketch`: lines drawn in any order, solved into one outline (counter-clockwise) and its holes (clockwise), as
 /// `sketch.rs` solves them, and the lines, to keep; None when it isn't given. Given with `boundary` or `holes` (the key the
 /// element's holes go by), it's refused. A line given an `id` keeps that of the line of `old` it names.
-fn sketched(c: &str, p: &Value, holes: &str, old: &[SketchLine]) -> Result<Option<(geom::Region, Vec<SketchLine>)>, String> {
+pub(crate) fn sketched(c: &str, p: &Value, holes: &str, old: &[SketchLine]) -> Result<Option<(geom::Region, Vec<SketchLine>)>, String> {
     let Some(lines) = sketch_param(c, p, "sketch", old)? else { return Ok(None) };
     if ["boundary", holes].iter().any(|k| !k.is_empty() && !absent(p.get(*k))) {
         return Err(bad(c, format!("give the outline as `sketch` or `boundary` (with `{holes}`), not both")));
@@ -18700,7 +18761,7 @@ fn sketched(c: &str, p: &Value, holes: &str, old: &[SketchLine]) -> Result<Optio
 /// out, and the points a millimetre from the one before, so a click twice on a corner is one. Whether it is simple, no edge
 /// across another or along it, [`Model::check_edits`] says after the command (`modify` is held to it too); fewer than
 /// three points, or no area, [`Model::check`] refuses.
-fn ring(given: Vec<P2>) -> Vec<P2> {
+pub(crate) fn ring(given: Vec<P2>) -> Vec<P2> {
     let mut r: Vec<P2> = Vec::with_capacity(given.len());
     for q in given {
         if r.last().is_none_or(|l| l.dist(q) > TOL) {
@@ -18807,6 +18868,19 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         let id = m.elements.id(id).ok_or_else(|| bad(c, "no such element"))?;
         s.model_mut().elements.insert(id, Element::FilledRegion(FilledRegion { sketch: lines, ..r }));
         return Ok(json!({"id": id, "area_m2": m2(profile.area())}));
+    }
+    // A scope box's outline, one ring: with no sketch, its edges as one to start from.
+    if let Element::ScopeBox(b) = &e {
+        let now = sketch::lines_of(&b.outline, &[]);
+        let Some((r, _)) = sketched(c, p, "", &now)? else { return Ok(json!({"id": id, "sketch": now})) };
+        if !r.holes.is_empty() {
+            return Err(bad(c, "the sketch has a loop inside its outline; a scope box is one ring: draw it without"));
+        }
+        let mut new = b.clone();
+        new.outline = r.outer.iter().copied().map(micron).collect();
+        let id = m.elements.id(id).ok_or_else(|| bad(c, "no such element"))?;
+        s.model_mut().elements.insert(id, Element::ScopeBox(new));
+        return Ok(json!({"id": id, "area_m2": m2(r.area())}));
     }
     // A framing system's contour, drawn with the same sketch as a floor's; its simple polygon is its own outline, with holes.
     if let Element::FramingSystem(sys) = &e {
@@ -19295,6 +19369,7 @@ fn section(s: &mut Session, p: &Value) -> R {
         mark: None,
         graphics: Graphics::default(),
         underlay: None,
+        scope_box: None,
     };
     let heading_text = m.section_heading_text(&v);
     let shown_type = type_name.or_else(|| crate::headings::default_section_type(&m.section_types).cloned());
@@ -19386,6 +19461,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
             mark: None,
             graphics: Graphics::default(),
             underlay: None,
+            scope_box: None,
         };
         let heading_text = m.elevation_heading_text(&v);
         let id = s.model_mut().insert(Element::Elevation(v));
@@ -19439,6 +19515,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
                 mark: None,
                 graphics: Graphics::default(),
                 underlay: None,
+                scope_box: None,
             };
             let heading_text = m.elevation_heading_text(&v);
             (m.insert(Element::Elevation(v)), name, number, heading_text)
@@ -19776,6 +19853,12 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         section_box: section_box && !dependent,
         // Its underlay as the view's own: a duplicate shows what the source does under it.
         underlay: crate::underlay::of(m, view).cloned(),
+        // Cropped to the source's scope box, as Revit's duplicates and dependents are.
+        scope_box: match held {
+            Some(Element::Level(l)) => l.view_scope_box,
+            Some(Element::PlanView(v)) => v.scope_box,
+            _ => None,
+        },
     };
     // With detailing, what is annotated in the source itself (not in its parent) is copied into the new view.
     let notes: Vec<Element> =
@@ -24368,6 +24451,13 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         }
         Element::RoomSeparator(rs) => (rs.start, rs.end) = (f(rs.start), f(rs.end)),
         Element::PropertyLine(pl) => pl.points.iter_mut().for_each(|q| *q = f(*q)),
+        // Its outline goes; what is on it keeps its own place and follows its new boundary (`scope_box::keep`).
+        Element::ScopeBox(b) => {
+            b.outline.iter_mut().for_each(|q| *q = micron(f(*q)));
+            if mo.mirror {
+                b.outline.reverse();
+            }
+        }
         Element::Rebar(rb) => {
             for q in &mut rb.path {
                 let moved = f(P2(q[0], q[1]));
@@ -25227,6 +25317,7 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
         let door = matches!(e, Element::Door(_));
         match &mut e {
             Element::Grid(g) => g.name = next_grid_name(m),
+            Element::ScopeBox(b) => b.name = crate::scope_box::free_name(m, &b.name),
             Element::Section(v) => v.name = m.free_view_name(m.language.word("Section"), true),
             Element::Elevation(v) => v.name = m.free_view_name(m.language.word("Elevation"), true),
             Element::Room(r) => {
@@ -27113,6 +27204,12 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             _ => false,
         })
         .collect();
+    let released: BTreeSet<Id> = gone
+        .iter()
+        .flat_map(|g| lookup.referrers(g))
+        .filter(|id| !gone.contains(&m.guid(*id)))
+        .filter(|id| m.elements.get(*id).is_some_and(|e| crate::scope_box::release(&mut e.clone(), &gone)))
+        .collect();
     // Linework is not currently part of Element::refs; inspect the small view index as
     // well as graphics overrides, without mutably visiting every model element.
     let views: BTreeSet<Id> = lookup
@@ -27153,6 +27250,12 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
     }
     for (id, d) in kept {
         m.elements.insert(id, Element::Dimension(d));
+    }
+    // What followed a scope box that goes keeps where it is; a box shown or hidden in a view that goes lists it no more.
+    for id in released {
+        if let Some(e) = m.elements.get_mut(id) {
+            crate::scope_box::release(e, &gone);
+        }
     }
     for id in ties {
         match m.elements.get_mut(id) {
@@ -27333,6 +27436,13 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
     for slot in m.elements.values_mut().filter_map(crate::underlay::slot) {
         if slot.as_ref().is_some_and(|u| gone.contains(&u.view)) {
             *slot = None;
+        }
+    }
+    let released: Vec<Id> =
+        m.elements.iter().filter(|(_, e)| crate::scope_box::release(&mut (*e).clone(), &gone)).map(|(id, _)| *id).collect();
+    for id in released {
+        if let Some(e) = m.elements.get_mut(id) {
+            crate::scope_box::release(e, &gone);
         }
     }
     for (id, r) in rebased {

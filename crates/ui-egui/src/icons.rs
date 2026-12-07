@@ -73,6 +73,7 @@ icon_names! {
     View3D,
     Section,
     DetailView,
+    ScopeBox,
     Elevation,
     Camera,
     Sheet,
@@ -810,6 +811,22 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(3.0, 4.0), (15.0, 4.0), (15.0, 13.0), (3.0, 13.0)]);
             g.circle((18.0, 17.5), 3.5);
             g.line(&[(15.0, 13.0), (16.2, 15.3)]);
+        }
+        Icon::ScopeBox => {
+            // A scope box: an outline of dashes, and a grip at one corner.
+            for (a, b) in [
+                ((3.0, 5.0), (8.0, 5.0)),
+                ((11.0, 5.0), (16.0, 5.0)),
+                ((19.0, 5.0), (19.0, 10.0)),
+                ((19.0, 13.0), (19.0, 19.0)),
+                ((16.0, 19.0), (11.0, 19.0)),
+                ((8.0, 19.0), (3.0, 19.0)),
+                ((3.0, 16.0), (3.0, 11.0)),
+                ((3.0, 8.0), (3.0, 5.0)),
+            ] {
+                g.line(&[a, b]);
+            }
+            g.closed(&[(17.0, 3.0), (21.0, 3.0), (21.0, 7.0), (17.0, 7.0)]);
         }
         Icon::Elevation => {
             // An elevation direction marker, with the triangle above the circular head.

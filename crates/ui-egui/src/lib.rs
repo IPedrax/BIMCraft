@@ -111,6 +111,7 @@ pub mod revit;
 mod ribbon;
 mod roof_edges;
 mod scale;
+mod scope_box;
 mod script;
 mod section;
 mod section_box;
@@ -214,6 +215,8 @@ pub enum Tool {
     Level,
     /// The grid's start, once clicked.
     Grid(Option<P2>),
+    /// A scope box's first corner, once clicked: two opposite corners draw it in a plan.
+    ScopeBox(Option<P2>),
     /// A reference plane's start, once clicked: two clicks draw an upright plane through them.
     ReferencePlane(Option<P2>),
     /// Move the selection: its base point, once clicked.
@@ -1046,6 +1049,8 @@ pub struct BimApp {
     spot_grip: Option<Id>,
     /// The selected image's corner being dragged: the image, and which corner.
     pub(crate) image_grip: Option<(Id, usize)>,
+    /// The selected scope box's grip being dragged (`scope_box.rs`).
+    pub(crate) scope_box_grip: Option<(Id, crate::scope_box::Grip)>,
     /// Insert > PDF's page picker, while a PDF of several pages waits for its page.
     pub(crate) pdf_page_box: Option<mesh::PdfPageBox>,
     curtain_editor: Option<curtain::CurtainEditor>,
@@ -2171,6 +2176,7 @@ impl BimApp {
             elevation_type_dialog: None,
             spot_grip: None,
             image_grip: None,
+            scope_box_grip: None,
             pdf_page_box: None,
             curtain_editor: None,
             railing_editor: None,
@@ -2611,6 +2617,7 @@ impl BimApp {
             Tool::Tag => Some("Tag"),
             Tool::Section(_) => Some("Section"),
             Tool::DetailView(_) => Some(msg!("Callout")),
+            Tool::ScopeBox(_) => Some(msg!("Scope Box")),
             Tool::Elevation => Some("Elevation"),
             Tool::Camera(_) => Some("Camera"),
             Tool::Column => Some(msg!("Place Column")),
@@ -4489,6 +4496,7 @@ impl BimApp {
             Tool::Round(k, picked) if !picked.is_empty() => Tool::Round(k, Vec::new()),
             Tool::Section(Some(_)) => Tool::Section(None),
             Tool::DetailView(Some(_)) => Tool::DetailView(None),
+            Tool::ScopeBox(Some(_)) => Tool::ScopeBox(None),
             Tool::Measure(Some(_)) => Tool::Measure(None),
             // The ruler begun or laid goes first, then the tool, in a plan and in the 3D view alike.
             Tool::Measure(None) if !std::mem::take(&mut self.orbit.chain).is_empty() => {
@@ -6195,6 +6203,17 @@ impl BimApp {
             let tip = msg!("Camera: click where its eye stands, then what it looks at: a 3D view in perspective from there");
             if big_button(ui, Icon::Camera, "Camera", matches!(self.tool, Tool::Camera(_)), tip).clicked() {
                 self.set_tool(Tool::Camera(None));
+            }
+            let tip = msg!(
+                "Scope Box: click two opposite corners in a plan; put grids, levels and views on it in Properties, and they follow it"
+            );
+            let in_plan = self.plan_key().is_some();
+            if ui
+                .add_enabled_ui(in_plan, |ui| big_button(ui, Icon::ScopeBox, "Scope Box", matches!(self.tool, Tool::ScopeBox(_)), tip))
+                .inner
+                .clicked()
+            {
+                self.set_tool(Tool::ScopeBox(None));
             }
             let r = big_button(ui, Icon::Schedule, "Schedules", false, "Make a schedule, or open one");
             ribbon::choices(ui, &r, false, |ui| {
@@ -8017,6 +8036,8 @@ impl BimApp {
             Tool::GableEdge => msg!("Click an edge of a roof's footprint: it stands upright, a gable end; click it again to slope it."),
             Tool::Floor => msg!("Click inside the walls to floor them: the slab runs under their outline, its top at the level."),
             Tool::Ceiling => msg!("Click inside a room: a ceiling out to its walls' faces, as high as the Options Bar says."),
+            Tool::ScopeBox(None) => msg!("Click one corner of the scope box."),
+            Tool::ScopeBox(Some(_)) => msg!("Click its opposite corner. Edit Boundary redraws it in any shape."),
             Tool::DetailView(None) => msg!("Click one corner of the fragment to call out."),
             Tool::DetailView(Some(_)) => msg!("Click the fragment's opposite corner; the callout is made at the Options Bar's scale."),
             Tool::Shaft(None) => msg!("Click a corner of the shaft opening."),

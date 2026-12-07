@@ -1744,6 +1744,7 @@ fn start_of(tool: &Tool) -> &[P2] {
         | Tool::Copy(start)
         | Tool::Section(start)
         | Tool::DetailView(start)
+        | Tool::ScopeBox(start)
         | Tool::Measure(start)
         | Tool::Run(_, start) => start.as_slice(),
         Tool::Member(pl) => pl.start.as_slice(),
@@ -1813,6 +1814,7 @@ fn picked(tool: &Tool) -> Vec<P2> {
         | Tool::PatternCorner(start)
         | Tool::Shaft(start)
         | Tool::DetailView(start)
+        | Tool::ScopeBox(start)
         | Tool::RepeatingDetail(start) => start.iter().copied().collect(),
         _ => Vec::new(),
     }
@@ -2731,6 +2733,7 @@ impl BimApp {
         self.view_grip_drag(ui, &response, rect, &view);
         self.spot_grip_drag(ui, &response, rect, &view, level);
         self.image_grip_drag(ui, &response, rect, &view);
+        self.scope_box_grip_drag(ui, &response, rect, &view, level);
         let dragged = self.framing_grip_drag(ui, &response, rect, &view) || dragged;
         let dragged = self.shape_grip_drag(ui, &response, rect, &view, level) || dragged;
         // A drag from an element moves the selection; from empty floor, it draws a selection box. Walls' Outline's open
@@ -2754,6 +2757,7 @@ impl BimApp {
             && self.adaptive_grip.is_none()
             && self.spot_grip.is_none()
             && self.image_grip.is_none()
+            && self.scope_box_grip.is_none()
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
         {
             let o = (o.x - rect.min.x, o.y - rect.min.y);
@@ -3231,6 +3235,7 @@ impl BimApp {
         self.spot_grip_overlay(&ui.painter_at(rect), rect, &view, spot_cursor);
         self.image_frames(&ui.painter_at(rect), rect, &view, hovered);
         self.image_grip_overlay(ui, &ui.painter_at(rect), rect, &view);
+        self.scope_box_grip_overlay(ui, &ui.painter_at(rect), rect, &view, level);
         self.shape_overlay(ui, &model, &view, rect, level);
         self.temporary_dimension(ui, &model, &view, rect);
         self.dimension_overlays(ui, &model, &view, rect, key);
@@ -4337,6 +4342,20 @@ impl BimApp {
                 match first {
                     None => self.tool = Tool::PatternCorner(Some(p)),
                     Some(a) => self.pattern_corners(a, p),
+                }
+            }
+            // A scope box: two opposite corners; then it is selected, to put what follows it on it in Properties.
+            &Tool::ScopeBox(first) => {
+                let p = self.snap_point(m, level, v, at, first.as_slice(), false);
+                match first {
+                    None => self.tool = Tool::ScopeBox(Some(p)),
+                    Some(a) if (a.0 - p.0).abs() > TOL && (a.1 - p.1).abs() > TOL => {
+                        if let Some(made) = self.run("scope_box", json!({"min": point(a), "max": point(p)})) {
+                            self.tool = Tool::Modify;
+                            self.selection = made["id"].as_u64().into_iter().collect();
+                        }
+                    }
+                    Some(_) => {}
                 }
             }
             // A callout's fragment: two opposite corners, on a plan, a section or an elevation.
@@ -6548,6 +6567,7 @@ impl BimApp {
             | Tool::Copy(_)
             | Tool::Section(None)
             | Tool::DetailView(None)
+            | Tool::ScopeBox(None)
             | Tool::Shaft(None)
             | Tool::PatternCorner(None)
             | Tool::SlopeArrow(None)
@@ -6598,6 +6618,7 @@ impl BimApp {
                     mark: None,
                     graphics: Default::default(),
                     underlay: None,
+                    scope_box: None,
                 }));
                 return;
             }
@@ -6623,6 +6644,7 @@ impl BimApp {
                         mark: None,
                         graphics: Default::default(),
                         underlay: None,
+                        scope_box: None,
                     }));
                 }
                 return;
@@ -7069,8 +7091,8 @@ impl BimApp {
                 p.add(Shape::closed_line(c.to_vec(), stroke));
                 return;
             }
-            // The fragment a callout would take: the rectangle to the cursor.
-            &Tool::DetailView(Some(a)) => {
+            // The fragment a callout would take, or a scope box: the rectangle to the cursor.
+            &Tool::DetailView(Some(a)) | &Tool::ScopeBox(Some(a)) => {
                 let b = self.found(sc, q, &[a], false);
                 let c = [a, P2(b.0, a.1), b, P2(a.0, b.1)].map(|pt| sc.screen(pt));
                 p.add(Shape::closed_line(c.to_vec(), stroke));
