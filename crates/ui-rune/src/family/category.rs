@@ -49,6 +49,8 @@ pub fn label(c: Category) -> &'static str {
         Category::Generic => "Generic",
         Category::Door => "Door",
         Category::Window => "Window",
+        // Not offered in New Family: Rune has no editor for paper symbols yet (#600 drew it in egui).
+        Category::Annotation => "Generic Annotation",
     }
 }
 

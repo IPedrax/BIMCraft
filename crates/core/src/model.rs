@@ -7256,7 +7256,7 @@ impl Model {
             }
         }
         self.next_id = self.next_id.max(FIRST_ID);
-        // 21 to 22 (tables, legends and note blocks on sheets and views, a category 21 doesn't know and would refuse) has no
+        // 20 to 21 (tables, legends and note blocks on sheets and views, a category 20 doesn't know and would refuse) has no
         // step: a file of 21 holds none.
         // 20 to 21: a file from before stair types has none: it gets the ones a project starts with. Its stairs stay solid. The
         // rest of 21 (stairs along a path, spirals, sketches, multistorey, offsets, landing edges and turns, dimensions to a
