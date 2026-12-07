@@ -67,6 +67,12 @@ pub fn known(category: &str) -> Result<(), String> {
     }
 }
 
+/// Whether `category` is one a technical standard may own: a model category Object Styles has, or an annotation category a
+/// standard's title block and heads draw. The Object Styles command still takes model categories only.
+pub fn known_standard(category: &str) -> Result<(), String> {
+    if crate::graphics::ANNOTATION.contains(&category) { Ok(()) } else { known(category) }
+}
+
 /// What `category` draws in when `styles` hold nothing of its own: for a family category, what `component` says of them all
 /// (a project from before the rows were split holds only that), else what a category starts with.
 pub fn inherited(styles: &BTreeMap<String, ObjectStyle>, category: &str) -> ObjectStyle {

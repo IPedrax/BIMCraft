@@ -2545,6 +2545,10 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"id": 100002, "lock": ["risers", 5, "x"], "apply": 1e300}),
         json!({"id": [], "lock": "width", "apply": -1}),
         json!({"set": "nbr", "keep_rules": 5, "stairs": {"riser": 1e300, "going": -1, "flight_risers_max": 1e30, "walk_line": [], "winders": null}}),
+        json!({"name": "", "like": {}, "from_project": "x", "sheets": 5, "set": "yes"}),
+        json!({"name": "Office", "like": "nbr", "line_weights": {"model": 1e300}, "level_heads": 5, "object_styles": []}),
+        json!({"name": "Office", "rename": [], "delete": 5, "set": null, "sheets": {"A0": {"left": -1, "title_width": 1e300}}}),
+        json!({"name": "Office", "base": {"builtin": "nbr", "custom": "Office"}, "projection": "sideways", "default_units": 5}),
         json!({"set": [], "reset": true, "stairs": {"riser_min": 1e-300, "riser_max": 5e-324, "walk_line_offset": f64::MAX}}),
         json!({"ids": [100002, 1e300, -1, "x"]}),
         json!({"status": "demolished", "ids": [100002, 100000, 999999], "phase": "Existing"}),
@@ -3066,6 +3070,11 @@ fn hostile_params_never_panic_or_break_the_model() {
         ("select_instances", json!({"category":"wall", "type":"Generic - 200mm", "within":[100000]})),
         ("select_instances", json!({"ids":[100000], "within":"invalid"})),
         ("select_instances", json!({"family":[], "type":true})),
+        // Elevation label types, with their real keys, and the labels that name them.
+        ("spot_elevation_type", json!({"name":"Metres 3", "units":"m", "decimals":3, "symbol":"triangle", "font":"Arial"})),
+        ("level_type", json!({"name":"GB/T 50001", "units":"m", "decimals":3, "show_name":true, "symbol":"triangle"})),
+        ("spot", json!({"at":[2000, 2000], "type":"Metres 3"})),
+        ("level", json!({"elevation":6000, "name":"Roof", "type":"GB/T 50001"})),
     ]);
     // A section and an elevation of it, after those, so that no id the payloads name moves: their views are drawn too.
     let section = base.execute("section", &json!({"start": [-1000, 3000], "end": [9000, 3000]})).map_or(Value::Null, |r| r["id"].clone());
@@ -6483,7 +6492,7 @@ fn a_schedule_of_mass_floors_gives_each_masses_floor_area_and_volume_on_each_lev
     // Another, 7.5 m tall from Level 1: its last floor is only half a storey of volume.
     run(&mut s, "mass", json!({"boundary": [[20000, 0], [25000, 0], [25000, 4000], [20000, 4000]], "height": 7500, "name": "Annex"}));
     let r = run(&mut s, "schedule", json!({"category": "massfloors", "sort": ["Mass", "Level"]}));
-    assert_eq!(r["columns"], json!(["Mass", "Level", "Area (m²)", "Perimeter", "Volume"]));
+    assert_eq!(r["columns"], json!(["Mass", "Level", "Area (m²)", "Perimeter", "Volume (m³)"]));
     assert_eq!(
         r["rows"],
         json!([
@@ -7574,6 +7583,279 @@ fn rooms_measured_at_the_faces_stop_at_room_separators_too() {
     // The line has no thickness: the two share the floor inside the walls between them.
     let (left, right) = ((5000.0 - t / 2.0) * (6000.0 - t) / 1e6, (3000.0 - t / 2.0) * (6000.0 - t) / 1e6);
     assert!((living - left).abs() < 1e-6 && (kitchen - right).abs() < 1e-6, "{living} {kitchen} vs {left} {right}");
+}
+
+#[test]
+fn a_custom_standard_round_trips_through_a_bimstd_file() {
+    let mut s = Session::new();
+    house(&mut s);
+    run(&mut s, "custom_standard", json!({"name": "Office", "like": "nbr", "from_project": true, "set": true}));
+    let path = std::env::temp_dir().join(format!("bimcraft-standard-{}.bimstd", std::process::id()));
+    let path_text = path.to_string_lossy().to_string();
+    let exported = run(&mut s, "custom_standard_export", json!({"name": "Office", "path": path_text}));
+    assert_eq!(exported["name"], "Office");
+    run(&mut s, "standard", json!({"set": "iso", "adopt_dimension_types": false}));
+    run(&mut s, "custom_standard", json!({"name": "Office", "delete": true}));
+    let imported = run(&mut s, "custom_standard_import", json!({"path": path_text, "set": true}));
+    assert_eq!(imported["name"], "Office");
+    assert_eq!(imported["set"], true);
+    assert_eq!(s.model.standard_code(), Some("Office"));
+    let definition = s.model.standard_definition();
+    assert_eq!(definition.dimension_type_name.as_deref(), Some("Office – Standard"));
+    assert_eq!(definition.level_type_name.as_deref(), Some("Office – Level Head"));
+    assert_eq!(definition.spot_type_name.as_deref(), Some("Office – Spot Elevation"));
+    assert!(definition.level_heads.contains_key("Office – Level Head"));
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn a_standard_can_own_the_dimension_type_and_moves_every_dimension_to_it() {
+    let mut s = Session::new();
+    house(&mut s);
+    let dim = run(&mut s, "dimension", json!({"refs": [[100, 3000], [7900, 3000]], "at": [0, 3000]}))["id"].as_u64().unwrap();
+    assert_eq!(element(&mut s, dim)["type"], crate::dims::DIAGONAL);
+    run(&mut s, "level_type", json!({"name": "Office Level", "like": "Level Head", "text_size": 3.0}));
+    let office_level =
+        run(&mut s, "level", json!({"name": "Office Floor", "elevation": 4000, "type": "Office Level"}))["id"].as_u64().unwrap();
+    assert_eq!(element(&mut s, office_level)["type"], "Office Level");
+    // The flag is kept with the project: every dimension already drawn takes the standard's type, and so do levels and spots.
+    let report = run(&mut s, "standard", json!({"set": "nbr", "adapt_all": false, "adopt_dimension_types": true}));
+    let adopted = report["dimension_type"].as_str().unwrap().to_string();
+    assert_eq!(adopted, "NBR – Standard");
+    assert_eq!(report["adopt_dimension_types"], true);
+    assert_eq!(report["level_type"], "NBR – Level Head");
+    assert_eq!(report["spot_type"], "NBR – Spot Elevation");
+    assert_eq!(element(&mut s, dim)["type"], adopted);
+    assert_eq!(element(&mut s, office_level)["type"], "NBR – Level Head");
+    // A new dimension that names no type takes the standard's, and a dimension type can no longer be changed.
+    let other = run(&mut s, "dimension", json!({"refs": [[100, 2500], [7900, 2500]], "at": [0, 2500]}));
+    assert_eq!(element(&mut s, other["id"].as_u64().unwrap())["type"], adopted);
+    let e = s.execute("modify", &json!({"ids": [dim], "type": crate::dims::DIAGONAL})).unwrap_err();
+    assert!(e.contains("Adopt Dimensions & Annotations"), "{e}");
+    let e = s.execute("dimension_type", &json!({"name": "NBR – Standard", "text_size": 3.0})).unwrap_err();
+    assert!(e.contains("Adopt Dimensions & Annotations"), "{e}");
+    let e = s.execute("level_type", &json!({"name": "Office Level", "text_size": 3.5})).unwrap_err();
+    assert!(e.contains("Adopt Dimensions & Annotations"), "{e}");
+    let e = s.execute("spot_elevation_type", &json!({"name": "Spot Elevation", "text_size": 3.0})).unwrap_err();
+    assert!(e.contains("Adopt Dimensions & Annotations"), "{e}");
+    // Turned off, the project is free again.
+    run(&mut s, "standard", json!({"set": "nbr", "adopt_dimension_types": false}));
+    run(&mut s, "modify", json!({"ids": [dim], "type": crate::dims::DIAGONAL}));
+    assert_eq!(element(&mut s, dim)["type"], crate::dims::DIAGONAL);
+    run(&mut s, "modify", json!({"ids": [office_level], "type": "Office Level"}));
+    assert_eq!(element(&mut s, office_level)["type"], "Office Level");
+}
+
+#[test]
+fn a_built_in_standard_is_read_only_and_a_copy_carries_the_changes() {
+    let mut s = Session::new();
+    house(&mut s);
+    run(&mut s, "standard", json!({"set": "nbr", "adapt_all": true}));
+    assert!(s.model.standard_locked());
+    let e = s.execute("line_weights", &json!({"reset": true})).unwrap_err();
+    assert!(e.contains("read-only") && e.contains("custom_standard"), "{e}");
+    let e = s.execute("object_styles", &json!({"categories": {"wall": {"cut": 5}}})).unwrap_err();
+    assert!(e.contains("owns the object style"), "{e}");
+    // A category the standard doesn't name stays the project's.
+    run(&mut s, "object_styles", json!({"categories": {"pipe": {"cut": 5}}}));
+    let e = s.execute("level_type", &json!({"name": "Level Head", "text_size": 3.0})).unwrap_err();
+    assert!(e.contains("level heads"), "{e}");
+    let e = s.execute("spot_elevation_type", &json!({"name": "Spot Elevation", "delete": true})).unwrap_err();
+    assert!(e.contains("spot elevations"), "{e}");
+    let list = run(&mut s, "level_type", json!({}));
+    assert!(list["owned"].as_array().is_some_and(|owned| owned.iter().any(|n| n == "NBR – Level Head")));
+    // Units are the project's, under a built-in standard too.
+    run(&mut s, "units", json!({"length": "m"}));
+    let before = serde_json::to_value(s.model.line_weights().as_ref()).unwrap();
+    let made = run(&mut s, "custom_standard", json!({"name": "Office", "like": "nbr", "from_project": true, "set": true}));
+    assert_eq!(made["created"], true);
+    assert!(!s.model.standard_locked());
+    assert_eq!(serde_json::to_value(s.model.line_weights().as_ref()).unwrap(), before, "Duplicate changes no drawing");
+    // The copy is edited in both places: the project and the standard.
+    let mut annotation = [0.5; 16];
+    annotation[0] = 0.25;
+    run(&mut s, "line_weights", json!({"annotation": annotation}));
+    assert_eq!(s.model.standard_definition().line_weights.annotation[0], 0.25);
+    run(&mut s, "object_styles", json!({"categories": {"wall": {"cut": 11}}}));
+    assert_eq!(s.model.object_style("wall").cut, crate::pen::Pen(11));
+    assert_eq!(s.model.standard_definition().object_styles["wall"].cut, crate::pen::Pen(11));
+    run(&mut s, "level_type", json!({"name": "Office Head", "like": "Level Head", "text_size": 3.5}));
+    assert!(s.model.standard_definition().level_heads.contains_key("Office Head"));
+    // Away and back brings the copy's values back.
+    run(&mut s, "standard", json!({"set": "iso"}));
+    assert!(s.model.standard_locked());
+    let e = s.execute("level_type", &json!({"name": "Office Head", "text_size": 4.0})).unwrap_err();
+    assert!(e.contains("own copy"), "{e}");
+    run(&mut s, "standard", json!({"set": "Office"}));
+    assert_eq!(s.model.level_types["Office Head"].text_size, 3.5);
+    assert_eq!(s.model.standard_definition().line_weights.annotation[0], 0.25);
+    // A rename follows the standard the project follows and the library.
+    run(&mut s, "custom_standard", json!({"name": "Office", "rename": "Firm"}));
+    assert_eq!(s.model.standard_code(), Some("Firm"));
+    assert!(s.model.library.guid(&crate::library::Kind::Standard, "Firm").is_some());
+    assert!(s.execute("custom_standard", &json!({"name": "Firm", "delete": true})).is_err(), "the active standard can't go");
+    // The file keeps it, and an older `"standard": "nbr"` still reads.
+    let text = s.model.to_json().unwrap();
+    assert!(text.contains("Firm"));
+    let (read, left_out) = Model::read(&text).unwrap();
+    assert_eq!(read.standard_code(), Some("Firm"));
+    assert!(left_out.is_empty(), "{left_out:?}");
+    run(&mut s, "standard", json!({"set": "nbr"}));
+    let text = s.model.to_json().unwrap();
+    let (read, left_out) = Model::read(&text).unwrap();
+    assert_eq!(read.standard(), crate::standards::TechnicalStandard::Nbr);
+    assert!(left_out.is_empty(), "{left_out:?}");
+    run(&mut s, "standard", json!({"set": "iso"}));
+    run(&mut s, "custom_standard", json!({"name": "Firm", "delete": true}));
+    assert!(s.model.standards.is_empty());
+}
+
+#[test]
+fn a_copy_of_the_project_standard_puts_its_annotation_types_into_the_project_when_applied() {
+    let mut s = Session::new();
+    house(&mut s);
+    run(&mut s, "custom_standard", json!({"name": "Office", "like": "iso", "from_project": true, "set": true}));
+    run(&mut s, "level_type", json!({"name": "Office Head", "like": "Level Head", "text_size": 3.5}));
+    run(&mut s, "spot_elevation_type", json!({"name": "Office Spot", "like": "Spot Elevation", "text_size": 3.0}));
+    // Applying without annotation types leaves the project's own; with them, the standard's come in.
+    run(&mut s, "standard", json!({"set": "iso"}));
+    if let Some(t) = Arc::make_mut(&mut s.model).level_types.get_mut("Office Head") {
+        t.text_size = 9.0;
+    }
+    run(&mut s, "standard", json!({"set": "Office", "adapt_annotation_types": false}));
+    assert_eq!(s.model.level_types["Office Head"].text_size, 9.0);
+    run(&mut s, "standard", json!({"set": "Office", "adapt_annotation_types": true}));
+    assert_eq!(s.model.level_types["Office Head"].text_size, 3.5);
+    run(&mut s, "standard", json!({"set": "iso"}));
+    if let Some(t) = Arc::make_mut(&mut s.model).level_types.get_mut("Office Head") {
+        t.text_size = 9.0;
+    }
+    run(&mut s, "standard", json!({"set": "Office", "adapt_all": true}));
+    assert_eq!(s.model.level_types["Office Head"].text_size, 3.5);
+}
+
+#[test]
+fn the_ukrainian_standard_applies_its_types_and_locks_them() {
+    let mut s = Session::new();
+    house(&mut s);
+    let report = run(&mut s, "standard", json!({"set": "ua", "adapt_all": true}));
+    assert_eq!(report["standard"], "ua");
+    assert_eq!(report["region"], "Ukraine");
+    assert_eq!(report["section_type"], "UA – Section");
+    assert_eq!(report["elevation_type"], "UA – Elevation");
+    assert_eq!(report["text_type"], "UA – 2.5");
+    for name in ["UA – Section", "UA – Elevation", "UA – Level Head", "UA – Spot Elevation", "UA – 2.5", "UA – 3.5"] {
+        assert!(
+            s.model.section_types.contains_key(name)
+                || s.model.elevation_types.contains_key(name)
+                || s.model.level_types.contains_key(name)
+                || s.model.spot_elevation_types.contains_key(name)
+                || s.model.text_types.contains_key(name),
+            "{name} isn't in the project"
+        );
+    }
+    assert!(s.model.families.contains_key("UA – Section Head"));
+    s.model.check().unwrap();
+    let a4 = s.model.standard_margins("A4");
+    assert_eq!((a4.left, a4.top, a4.right, a4.bottom), (20.0, 5.0, 5.0, 5.0));
+    assert_eq!((a4.title_width, a4.title_height), (185.0, 55.0));
+    // A sheet that names none draws the standard's ДСТУ form 3 basic inscription.
+    let sheet = run(&mut s, "sheet", json!({"name": "Plan", "size": "A4"}))["id"].as_u64().unwrap();
+    let (block_name, block) = s.model.title_block_of(s.model.sheet(sheet).unwrap()).unwrap();
+    assert_eq!(block_name, "UA – Title Block");
+    assert_eq!((block.width, block.height), (185.0, 55.0));
+    // Every field of the stamp is the sheet's to fill, including the automatic values it overrides.
+    run(
+        &mut s,
+        "modify",
+        json!({"id": sheet, "fields": {
+            "STAGE": "П", "DEVELOPED_BY": "Іваненко І.І.", "CHECKED_BY": "Петренко П.П.",
+            "PROJECT_NUMBER": "1234-АР-2026", "BUILDING": "Житловий будинок",
+            "ORGANIZATION": "Проектний інститут"
+        }}),
+    );
+    let values = crate::sheet::title_values(&s.model, sheet);
+    assert_eq!(values["STAGE"], "П");
+    assert_eq!(values["DEVELOPED_BY"], "Іваненко І.І.");
+    assert_eq!(values["PROJECT_NUMBER"], "1234-АР-2026");
+    assert_eq!(values["BUILDING"], "Житловий будинок");
+    assert_eq!(values["ORGANIZATION"], "Проектний інститут");
+    // The built-in standard locks the types it owns, and lists what it owns.
+    let e = s.execute("section_type", &json!({"name": "UA – Section", "text_size": 3.0})).unwrap_err();
+    assert!(e.contains("read-only"), "{e}");
+    let e = s.execute("elevation_type", &json!({"name": "UA – Elevation", "text_size": 3.0})).unwrap_err();
+    assert!(e.contains("read-only"), "{e}");
+    let e = s.execute("text_type", &json!({"name": "UA – 2.5", "size": 3.0})).unwrap_err();
+    assert!(e.contains("read-only"), "{e}");
+    let list = run(&mut s, "section_type", json!({}));
+    assert!(list["owned"].as_array().is_some_and(|owned| owned.iter().any(|n| n == "UA – Section")));
+    let list = run(&mut s, "text_type", json!({}));
+    assert!(list["owned"].as_array().is_some_and(|owned| owned.iter().any(|n| n == "UA – 2.5")));
+    // A copy names every type it owns after itself.
+    let made = run(&mut s, "custom_standard", json!({"name": "UA Office", "like": "ua", "set": true}));
+    assert_eq!(made["created"], true);
+    assert!(!s.model.standard_locked());
+    let definition = s.model.standard_definition();
+    assert_eq!(definition.section_type_name.as_deref(), Some("UA Office – Section"));
+    assert_eq!(definition.elevation_type_name.as_deref(), Some("UA Office – Elevation"));
+    assert_eq!(definition.text_type_name.as_deref(), Some("UA Office – Text 2.5"));
+    assert!(definition.annotation_families.contains_key("UA Office – Section Head"));
+    s.model.check().unwrap();
+}
+
+#[test]
+fn the_ukrainian_standard_adopts_sections_elevations_and_text() {
+    let mut s = Session::new();
+    house(&mut s);
+    let section = run(&mut s, "section", json!({"start": [0, 0], "end": [5000, 0]}))["id"].as_u64().unwrap();
+    let elevation = run(&mut s, "elevation", json!({"start": [0, 0], "end": [0, 5000]}))["id"].as_u64().unwrap();
+    // A section without a type reports the project's default, "Section Head".
+    assert_eq!(element(&mut s, section)["type"], "Section Head");
+    run(&mut s, "standard", json!({"set": "ua", "adapt_all": false, "adopt_dimension_types": true}));
+    assert_eq!(element(&mut s, section)["type"], "UA – Section");
+    assert_eq!(element(&mut s, elevation)["type"], "UA – Elevation");
+    // New views take the adopted types; another type is refused while it is on.
+    let made = run(&mut s, "section", json!({"start": [0, 1000], "end": [5000, 1000]}));
+    assert_eq!(made["type"], "UA – Section");
+    let e = s.execute("modify", &json!({"ids": [section], "type": "Section Head"})).unwrap_err();
+    assert!(e.contains("Adopt Dimensions & Annotations"), "{e}");
+    let e = s.execute("section_type", &json!({"name": "UA – Section", "text_size": 3.0})).unwrap_err();
+    assert!(e.contains("Adopt Dimensions & Annotations"), "{e}");
+    // Turned off, adoption stops and the types stay the project's.
+    run(&mut s, "standard", json!({"set": "ua", "adopt_dimension_types": false}));
+    assert!(!s.model.adopt_dimension_types);
+    assert_eq!(element(&mut s, section)["type"], "UA – Section");
+}
+
+#[test]
+fn turning_adoption_off_lifts_the_lock_on_a_section() {
+    let mut s = Session::new();
+    house(&mut s);
+    let section = run(&mut s, "section", json!({"start": [0, 0], "end": [5000, 0]}))["id"].as_u64().unwrap();
+    run(&mut s, "standard", json!({"set": "ua", "adapt_all": false, "adopt_dimension_types": true}));
+    run(&mut s, "standard", json!({"set": "ua", "adopt_dimension_types": false}));
+    run(&mut s, "modify", json!({"ids": [section], "type": "Section Head"}));
+    assert_eq!(element(&mut s, section)["type"], "Section Head");
+}
+
+#[test]
+fn the_ukrainian_standard_round_trips_through_a_bimstd_file() {
+    let mut s = Session::new();
+    house(&mut s);
+    run(&mut s, "custom_standard", json!({"name": "UA Office", "like": "ua", "set": true}));
+    let path = std::env::temp_dir().join(format!("bimcraft-ua-standard-{}.bimstd", std::process::id()));
+    let text = path.to_string_lossy().to_string();
+    run(&mut s, "custom_standard_export", json!({"name": "UA Office", "path": text}));
+    run(&mut s, "standard", json!({"set": "iso"}));
+    run(&mut s, "custom_standard", json!({"name": "UA Office", "delete": true}));
+    let imported = run(&mut s, "custom_standard_import", json!({"path": text, "set": true}));
+    assert_eq!(imported["name"], "UA Office");
+    let definition = s.model.standard_definition();
+    assert_eq!(definition.section_type_name.as_deref(), Some("UA Office – Section"));
+    assert!(definition.text_types.contains_key("UA Office – Text 2.5"));
+    assert!(definition.annotation_families.contains_key("UA Office – Level Head"));
+    s.model.check().unwrap();
+    let _ = std::fs::remove_file(path);
 }
 
 #[test]

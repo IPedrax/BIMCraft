@@ -14,6 +14,7 @@
 
 use bimcraft_i18n::msg;
 
+use std::collections::BTreeMap;
 use std::f64::consts::PI;
 use std::fmt::Write;
 
@@ -23,13 +24,12 @@ use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look, scale_of};
 use crate::model::Guid;
 use crate::model::{
-    CEILING_CUT, Ceiling, DetailLine, DimKind, Dimension, Element, FilledRegion, Floor, Function, Grid, Id, Key, Layer, LeaderKind,
-    Material, Model, Note, Opening, Pattern, PlanRange, Railing, Ramp, Roof, Section, Shaft, Stair, TOL, Tag, View3D, Wall,
+    Annotation, CEILING_CUT, Ceiling, DetailLine, DimKind, Dimension, Element, FilledRegion, Floor, Function, Grid, Id, Key, Layer,
+    LeaderKind, Material, Model, Note, Opening, Pattern, PlanRange, Railing, Ramp, Roof, Section, Shaft, Stair, TOL, Tag, View3D, Wall,
 };
 use crate::pen::{Pen, Weights};
 use crate::styles::{BY_CATEGORY, ObjectStyle};
 use crate::texture::Sampler;
-use crate::units::Units;
 use crate::view_range::Zone;
 use crate::view3d::{self, Camera, Clip, Image, Scene};
 pub use crate::view3d::{FragmentStats, SectionCache};
@@ -1207,6 +1207,7 @@ fn plan_filter<'a>(
             // A 3D view's own dimension shows in no plan.
             Element::Dimension3D(_) => false,
             Element::Text(_)
+            | Element::Annotation(_)
             | Element::DetailLine(_)
             | Element::FilledRegion(_)
             | Element::Dimension(_)
@@ -1388,6 +1389,11 @@ fn style_of(m: &Model, owner: Option<Id>, sub: Option<&'static str>) -> ObjectSt
 /// Whether what `owner` is draws in the annotation's pens: a dimension, a tag, text, a spot elevation, a grid, a level, a
 /// room's tag, the mark of a section or an elevation. The rest is the model's.
 fn annotates(m: &Model, owner: Option<Id>) -> bool {
+    // An annotation family that doesn't grow with the view is drawn in the model's line weights, as its size is the
+    // model's too; on a sheet every symbol is annotation, which the sheet's own draw says.
+    if let Some(Element::Annotation(a)) = owner.and_then(|id| m.elements.get(id)) {
+        return m.families.get(&a.family).is_none_or(|f| f.scale_with_view);
+    }
     matches!(
         owner.and_then(|id| m.elements.get(id)),
         Some(
@@ -1834,6 +1840,10 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             crate::model::run_arm!(_) if m.level_of(e) == Some(level) => extent.extend(crate::runs::outline_in(m, *id, index)),
             Element::Roof(r) if r.level == level || m.level_above(level) == Some(r.level) => extent.extend(m.roof_outline(r)),
             Element::Text(n) if m.annotation_in(e, key) => extent.extend([Some(n.at), n.leader].into_iter().flatten()),
+            Element::Annotation(a) if m.annotation_in(e, key) => {
+                extent.push(a.at);
+                extent.extend(annotation_corners(m, a));
+            }
             Element::DetailLine(l) if m.annotation_in(e, key) => extent.extend(l.curve.points()),
             Element::FilledRegion(r) if m.annotation_in(e, key) => extent.extend(r.sketch.iter().flat_map(|l| l.points())),
             Element::DetailGroup(g) if m.annotation_in(e, key) => extent.push(g.at),
@@ -1860,14 +1870,15 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Dimension(dm) => dimension(&mut d, m, dm),
         Element::Tag(t) => tag(&mut d, m, t, &crate::rooms::Rooms::new(m)),
         Element::Text(n) => note(&mut d, m, n),
+        Element::Annotation(a) => annotation_symbol(&mut d, m, a, false),
         Element::DetailLine(l) => detail_line(&mut d, m, l),
         Element::FilledRegion(r) => filled_region(&mut d, m, r),
         Element::RepeatingDetail(r) => detail_members(&mut d, m, &r.members(m)),
         Element::Spot(sp) if sp.slope => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
         Element::Spot(sp) if sp.coordinate => spots::spot_coordinate(&mut d, m, sp),
-        Element::Spot(sp) => spot_mark(&mut d, view.px(sp.at), m.spot_reads(sp), m.units),
-        Element::Section(v) => section_mark(&mut d, v),
-        Element::Elevation(v) => elevation_mark(&mut d, v),
+        Element::Spot(sp) => spot_mark(&mut d, m, sp, view.px(sp.at), sp.at),
+        Element::Section(v) => section_mark(&mut d, m, v, on),
+        Element::Elevation(v) => elevation_mark(&mut d, m, v, on),
         Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
             for ring in std::iter::once(m.column_outline(e)).chain(m.column_holes(e)) {
                 d.line(&ring, Pen::HEAVY, INK, true);
@@ -1972,7 +1983,7 @@ fn property_label(d: &mut Drawing, m: &Model, pl: &crate::model::PropertyLine, r
     let (x, y) = d.view.px(geom::centroid(&pl.points));
     let height = d.px(10.0);
     d.text(&pl.name, (x, y - height), height, INK);
-    let (area, unit) = m.units.area(geom::area(&pl.points).abs());
+    let (area, unit) = m.area(geom::area(&pl.points).abs());
     d.text(&format!("{area:.2} {unit}"), (x, y + height), height, INK);
     let Some(mut b) = text_bounds(&d.prims[from..]) else { return };
     let gap = d.px(4.0).max(2.0);
@@ -2586,7 +2597,7 @@ pub fn section_fit_cancellable(
         return Some(fit(&[], width, height, m.units.default_scale()));
     }
     let [lo, hi] = section_bare(m, work, id, cancelled)?;
-    let (n, names) = (scale_of(m, id), level_names(m));
+    let (n, names) = (scale_of(m, id), level_names(m, id));
     Some(fit_by(|scale| [lo, P2(hi.0 + f64::from(annotation_of(n, scale) * names) / scale, hi.1)], width, height, n))
 }
 
@@ -2595,7 +2606,7 @@ pub fn section_fit_cancellable(
 /// level name.
 pub(crate) fn section_extent(m: &Model, w: &SectionWork, id: impl Key, scale: f64, k: f32) -> Option<[P2; 2]> {
     let [lo, hi] = section_bare(m, w, id, &|| false)?;
-    Some([lo, P2(hi.0 + f64::from(k * level_names(m)) / scale, hi.1)])
+    Some([lo, P2(hi.0 + f64::from(k * level_names(m, id)) / scale, hi.1)])
 }
 
 /// Section or elevation `id` along its line, past its lowest and highest heights: all it shows but the names of its levels.
@@ -2608,8 +2619,43 @@ fn section_bare(m: &Model, w: &SectionWork, id: impl Key, cancelled: &(dyn Fn() 
 }
 
 /// The room, px, the widest level name or height takes past the end of a section's line, drawn at the size it is laid out at.
-fn level_names(m: &Model) -> f32 {
-    m.levels().iter().map(|(_, l)| font::width(&l.name, 10.0).max(font::width(&m.length(m.level_shown(l)), 10.0))).fold(0.0, f32::max)
+fn level_names(m: &Model, id: impl Key) -> f32 {
+    let scale = scale_of(m, id);
+    m.levels()
+        .iter()
+        .map(|(_, l)| {
+            let t = m.level_type(l);
+            if t.symbol == crate::elevation_types::LevelSymbol::AnnotationFamily
+                && t.heading.family.is_some()
+                && let Some(family) = m.heading_family(&t.heading)
+                && let Ok(values) = m.heading_values(&t.heading, &level_values(m, l, scale), &m.level_heading_text(l))
+                && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(family, &values)
+            {
+                let width = (hi.0 - lo.0) as f32;
+                let width = if family.scale_with_view { width } else { width / scale as f32 };
+                let offset = t.heading.family.as_ref().map_or(0.0, |f| f.offset[0].abs()) as f32;
+                return width * sheet::DENSITY as f32 + offset;
+            }
+            let tt = crate::elevation_types::ElevationLettering::lettering(&t);
+            let width = |text: &str| {
+                let layout = crate::text::layout(&tt, text, &crate::text::styles(&tt, text, false, &[]));
+                label_width(&layout, text, sheet::DENSITY as f32)
+            };
+            let marker =
+                if matches!(t.symbol, crate::elevation_types::LevelSymbol::None | crate::elevation_types::LevelSymbol::AnnotationFamily) {
+                    0.0
+                } else {
+                    t.symbol_size as f32
+                };
+            let text = if t.heading.label.is_some() {
+                width(&m.level_heading_text(l))
+            } else {
+                let name = if t.show_name { width(&l.name) } else { 0.0 };
+                name.max(width(&m.level_elevation_text(l)))
+            };
+            text + marker + t.heading.text_offset[0].abs() as f32
+        })
+        .fold(0.0, f32::max)
         + 12.0
 }
 
@@ -3462,10 +3508,39 @@ fn section_base_cancellable(
         let (a, b) = (d.view.px(P2(from, l.elevation)), d.view.px(P2(to, l.elevation)));
         let dash = d.note_dash(&[12.0, 4.0]);
         d.stroke(vec![a, b], Pen::PROJECTION, INK, dash, false);
-        for (text, dy) in [(l.name.clone(), -8.0), (m.length(m.level_shown(l)), 8.0)] {
-            let h = d.px(10.0);
-            d.text(&text, (b.0 + d.px(8.0) + font::width(&text, h) / 2.0, b.1 + d.px(dy)), h, INK);
+        let t = m.level_type(l);
+        if t.symbol == crate::elevation_types::LevelSymbol::AnnotationFamily && t.heading.family.is_some() {
+            let view = Some(m.guid(id));
+            let owner = level_values(m, l, scale_of(m, id));
+            if heading_family(&mut d, m, &t.heading, &owner, &m.level_heading_text(l), P2(to, l.elevation), 0.0, view, false) {
+                continue;
+            }
         }
+        level_marker(&mut d, b, &t);
+        let past = 8.0 + if t.symbol == crate::elevation_types::LevelSymbol::None { 0.0 } else { t.symbol_size as f32 };
+        let k = d.px(sheet::DENSITY as f32);
+        let gap = d.px(0.6 * sheet::DENSITY as f32);
+        let tt = crate::elevation_types::ElevationLettering::lettering(&t);
+        let (ox, oy) = (d.px(t.heading.text_offset[0] as f32), d.px(t.heading.text_offset[1] as f32));
+        let mut label = |text: &str, above: bool| {
+            let layout = crate::text::layout(&tt, text, &crate::text::styles(&tt, text, false, &[]));
+            let w = label_width(&layout, text, k);
+            let h = layout.size as f32 * k;
+            // The lines stand clear of the level line by their own height, so a bigger type never reaches the other line.
+            let y = if above { b.1 - gap - h / 2.0 } else { b.1 + gap + h / 2.0 };
+            let at = (b.0 + d.px(past) + w / 2.0 + ox, y + oy);
+            draw_label(&mut d, &layout, text, at, tt.color, k);
+        };
+        if t.heading.label.is_some() {
+            label(&m.level_heading_text(l), false);
+        } else {
+            if t.show_name {
+                label(&l.name, true);
+            }
+            let elevation = m.level_elevation_text(l);
+            label(&elevation, false);
+        }
+        drop(label);
     }
     // Grids running into what it sees: across its line, reaching past it (within its depth).
     let past = |q: P2| (q - v.start).dot(v.looking());
@@ -3481,7 +3556,7 @@ fn section_base_cancellable(
         {
             let along = (x - v.start).dot(u);
             d.owner = Some(grid_id);
-            grid(&mut d, m, g, P2(along, lo - GRID_PAST), P2(along, hi + GRID_PAST));
+            grid(&mut d, m, g, P2(along, lo - GRID_PAST), P2(along, hi + GRID_PAST), Some(m.guid(id)));
         }
     }
     // Reference planes square to it (Revit's rule: their normal across the way it looks), their trace dashed green over
@@ -3761,6 +3836,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
         d.owner = Some(nid);
         match e {
             Element::Text(n) if m.same(n.view, id) => note(&mut d, m, n),
+            Element::Annotation(a) if m.same(a.view, id) => annotation_symbol(&mut d, m, a, false),
             Element::Dimension(dm) if dm.view.is_some_and(|v| m.same(v, id)) => dimension(&mut d, m, dm),
             Element::DetailLine(l) if m.same(l.view, id) => detail_line(&mut d, m, l),
             Element::RepeatingDetail(r) if m.same(r.view, id) => detail_members(&mut d, m, &r.members(m)),
@@ -3772,8 +3848,9 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
             // A spot slope reads a plan's floor or roof; a section has none to show.
             Element::Spot(sp) if m.same(sp.view, id) && !sp.slope => {
                 let z = m.spot_value(sp).unwrap_or(sp.at.1);
-                let at = d.view.px(P2(sp.at.0, z));
-                spot_mark(&mut d, at, Some(z), m.units);
+                let anchor = P2(sp.at.0, z);
+                let at = d.view.px(anchor);
+                spot_mark(&mut d, m, sp, at, anchor);
             }
             _ => {}
         }
@@ -4923,7 +5000,7 @@ pub(crate) fn plan_raw(
             // Cropped, a grid stops at the crop's edge, with its bubbles there.
             Element::Grid(g) => {
                 if let Some((a, b)) = crop.map_or(Some((g.start, g.end)), |[lo, hi]| clip(g.start, g.end, lo, hi)) {
-                    grid(&mut d, m, g, a, b);
+                    grid(&mut d, m, g, a, b, Some(key));
                 }
             }
             Element::Room(r) if r.level == level && inside(r.point) && !up => {
@@ -4932,7 +5009,7 @@ pub(crate) fn plan_raw(
                 let area = region.as_ref().map_or_else(
                     || m.language.word(if redundant { msg!("REDUNDANT") } else { msg!("NOT ENCLOSED") }).to_string(),
                     |g| {
-                        let (area, unit) = m.units.area(g.area());
+                        let (area, unit) = m.area(g.area());
                         format!("{area:.2} {unit}")
                     },
                 );
@@ -5163,14 +5240,15 @@ pub(crate) fn plan_raw(
             // A circuit, on the plan of its board's level, which is none of an annotation's own views.
             Element::Circuit(c) if !up && m.level_of(e) == Some(level) => circuit_mark(&mut d, m, c),
             Element::Text(n) if m.annotation_in(e, key) && inside(n.at) => note(&mut d, m, n),
+            Element::Annotation(a) if m.annotation_in(e, key) && inside(a.at) => annotation_symbol(&mut d, m, a, false),
             Element::DetailLine(l) if m.annotation_in(e, key) => detail_line(&mut d, m, l),
             Element::RepeatingDetail(r) if m.annotation_in(e, key) => detail_members(&mut d, m, &r.members(m)),
             Element::Spot(sp) if sp.slope && m.annotation_in(e, key) && inside(sp.at) => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
             Element::Spot(sp) if sp.coordinate && m.annotation_in(e, key) && inside(sp.at) => spots::spot_coordinate(&mut d, m, sp),
-            Element::Spot(sp) if m.annotation_in(e, key) && inside(sp.at) => spot_mark(&mut d, view.px(sp.at), m.spot_reads(sp), m.units),
+            Element::Spot(sp) if m.annotation_in(e, key) && inside(sp.at) => spot_mark(&mut d, m, sp, view.px(sp.at), sp.at),
             // A section's line is cropped as a line is.
-            Element::Section(v) => section_mark(&mut d, v),
-            Element::Elevation(v) if inside(crate::elevation::mark(v)) => elevation_mark(&mut d, v),
+            Element::Section(v) => section_mark(&mut d, m, v, Some(key)),
+            Element::Elevation(v) if inside(crate::elevation::mark(v)) => elevation_mark(&mut d, m, v, Some(key)),
             // A callout's boundary and mark, in the plan they are fragments of.
             Element::DetailView(v) if m.same(v.parent, key) => {
                 detail_boundary(&mut d, v);
@@ -5236,6 +5314,7 @@ pub(crate) fn plan_finish(
                         | Element::Tag(_)
                         | Element::Circuit(_)
                         | Element::Text(_)
+                        | Element::Annotation(_)
                         | Element::Spot(_)
                         | Element::Elevation(_)
                 )
@@ -7523,6 +7602,310 @@ pub(crate) fn note(d: &mut Drawing, m: &Model, n: &Note) {
     }
 }
 
+/// Where an annotation instance's own millimetres land: its `at`, turned and, mirrored, reflected, and how many model (or
+/// paper) millimetres one of its own is. Its labels stay readable: `text` places them without the mirror.
+#[derive(Clone, Copy)]
+struct AnnotationPlace {
+    at: P2,
+    angle: f64,
+    mirrored: bool,
+    k: f64,
+}
+
+impl AnnotationPlace {
+    fn point(self, q: P2) -> P2 {
+        let (sin, cos) = self.angle.to_radians().sin_cos();
+        let q = P2(q.0, if self.mirrored { -q.1 } else { q.1 });
+        P2(self.at.0 + (q.0 * cos - q.1 * sin) * self.k, self.at.1 + (q.0 * sin + q.1 * cos) * self.k)
+    }
+
+    /// A label's anchor, mirrored with the rest of the symbol; its lettering is drawn upright at it.
+    fn text(self, q: P2) -> P2 {
+        self.point(q)
+    }
+}
+
+/// An annotation family's instance: its fills, lines, arcs, dots and labels, laid out in the family's millimetres. On a
+/// sheet one of them is a paper millimetre; in a view it is `scale_with_view`: a paper millimetre, grown by the view's
+/// scale, or a model millimetre as it is.
+pub(crate) fn annotation_symbol(d: &mut Drawing, m: &Model, a: &Annotation, sheet: bool) {
+    let Some(f) = m.families.get(&a.family) else { return };
+    if !f.is_annotation() {
+        return;
+    }
+    let values = match f.values(&a.type_name, &a.params) {
+        Ok(v) => v,
+        Err(e) => {
+            note_once(d, format!("annotation {}: {e}", a.family));
+            return;
+        }
+    };
+    let k = if sheet || !f.scale_with_view { 1.0 } else { scale_of(m, a.view) };
+    annotation_marks(d, m, &a.family, f, &values, a.at, a.angle, a.mirrored, k);
+}
+
+/// The paper marks of `family` at `at`, turned by `angle` degrees, in `k` model millimetres a family
+/// millimetre: what a placed annotation and a heading's family both draw. `name` is the family's
+/// name in the project, for messages.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn annotation_marks(
+    d: &mut Drawing,
+    m: &Model,
+    name: &str,
+    family: &crate::family::Family,
+    values: &BTreeMap<String, crate::family::Val>,
+    at: P2,
+    angle: f64,
+    mirrored: bool,
+    k: f64,
+) {
+    let text_angle = if family.text_upright {
+        0.0
+    } else if family.text_rotates {
+        upright(angle)
+    } else {
+        angle
+    };
+    let marks = match crate::family::annotation::marks(family, values) {
+        Ok(v) => v,
+        Err(e) => {
+            note_once(d, format!("annotation {name}: {e}"));
+            return;
+        }
+    };
+    let place = AnnotationPlace { at, angle, mirrored, k };
+    let px_per_unit = k * d.view.scale;
+    // Fills first, so a mask hides the model under the rest of the symbol.
+    for mark in &marks {
+        let crate::family::annotation::PaperMark::Fill { rings, type_name } = mark else { continue };
+        let rings: Vec<Vec<P2>> = rings.iter().map(|r| r.iter().map(|p| place.point(*p)).collect()).collect();
+        let Some(first) = rings.first() else { continue };
+        let mut pieces = vec![first.clone()];
+        for hole in rings.iter().skip(1) {
+            pieces = walls::minus(&pieces, hole);
+        }
+        let part = std::mem::replace(&mut d.part, Part::Pattern);
+        let t = m.region_types.get(type_name.as_deref().unwrap_or(crate::fills::SOLID_BLACK));
+        let masking =
+            t.is_some_and(|t| t.masking) || type_name.as_deref().is_some_and(|n| n.trim().eq_ignore_ascii_case(crate::fills::MASKING));
+        if masking {
+            d.fill(&pieces, PAPER);
+            regions::mask(d, &pieces);
+        }
+        let mut layers: Vec<(&crate::fills::FillPattern, Rgb)> = Vec::new();
+        if let Some(t) = t {
+            for (name, color) in [(&t.background, t.background_color), (&t.foreground, t.foreground_color)] {
+                if let Some(p) = name.as_ref().and_then(|n| m.fill_patterns.get(n)) {
+                    layers.push((p, Rgb(color[0], color[1], color[2])));
+                }
+            }
+        }
+        if layers.is_empty() && !masking {
+            d.fill(&pieces, Rgb(0, 0, 0));
+        }
+        for (p, color) in layers {
+            fill_pattern(d, p, &rings, &pieces, color, (P2(0.0, 0.0), 0.0));
+        }
+        d.part = part;
+    }
+    for mark in &marks {
+        match mark {
+            crate::family::annotation::PaperMark::Fill { .. } | crate::family::annotation::PaperMark::Dot { .. } => {
+                if let crate::family::annotation::PaperMark::Dot { centre, radius } = mark {
+                    let (x, y) = (place.point(*centre), *radius * k);
+                    // A disc, not a square: a plan's dot is round at any zoom.
+                    let ring: Vec<P2> = (0..24)
+                        .map(|j| {
+                            let (s, c) = (std::f64::consts::TAU * f64::from(j) / 24.0).sin_cos();
+                            P2(x.0 + y * c, x.1 + y * s)
+                        })
+                        .collect();
+                    d.fill(&[ring], INK);
+                }
+            }
+            crate::family::annotation::PaperMark::Line { pts, style } => {
+                let pts: Vec<P2> = pts.iter().map(|p| place.point(*p)).collect();
+                match style.as_deref().and_then(|n| m.line_styles.get(n)) {
+                    Some(st) => d.styled(m, st, pts.iter().map(|p| d.view.px(*p)).collect(), false),
+                    None => d.line(&pts, Pen::FINE, INK, false),
+                }
+                if let Some(n) = style
+                    && !m.line_styles.contains_key(n)
+                {
+                    note_once(d, format!("annotation `{name}`: there's no line style `{n}`; Thin Lines is used"));
+                }
+            }
+            crate::family::annotation::PaperMark::Label { at: label_at, height, text, align, text_type, valign, wrap } => {
+                let anchor = place.text(*label_at);
+                let color = text_type.as_deref().and_then(|n| m.text_types.get(n)).map_or(INK, |t| Rgb(t.color[0], t.color[1], t.color[2]));
+                match text_type.as_deref().and_then(|n| m.text_types.get(n)) {
+                    Some(t) => {
+                        let typed = match wrap {
+                            Some(w) => wrap_text(t, text, *w),
+                            None => text.clone(),
+                        };
+                        let layout = crate::text::layout(t, &typed, &[]);
+                        let top = match valign {
+                            crate::family::VAlign::Top => anchor,
+                            crate::family::VAlign::Middle => P2(anchor.0, anchor.1 - layout.height / 2.0),
+                            crate::family::VAlign::Bottom => P2(anchor.0, anchor.1 - layout.height),
+                        };
+                        let frame = NoteFrame { at: d.view.px(top), k: px_per_unit as f32, angle: -(text_angle.to_radians() as f32) };
+                        lettering(d, &layout, frame, color);
+                    }
+                    None => {
+                        if let Some(n) = text_type {
+                            note_once(d, format!("annotation `{name}`: there's no text type `{n}`; its lettering is used"));
+                        }
+                        let (sin, cos) = text_angle.to_radians().sin_cos();
+                        for line in crate::family::lettering(text, *label_at, *height, *align) {
+                            let pts: Vec<P2> = line
+                                .iter()
+                                .map(|p| {
+                                    let d = *p - *label_at;
+                                    P2(anchor.0 + (d.0 * cos - d.1 * sin) * k, anchor.1 + (d.0 * sin + d.1 * cos) * k)
+                                })
+                                .collect();
+                            d.line(&pts, Pen::FINE, color, false);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// An annotation family's angle kept readable: its top points up, or left at exactly 90°, never
+/// down or right, whatever side an elevation looks from.
+fn upright(mut angle: f64) -> f64 {
+    angle %= 360.0;
+    if angle > 180.0 {
+        angle -= 360.0;
+    }
+    if angle > 90.0 {
+        angle -= 180.0;
+    }
+    if angle <= -90.0 {
+        angle += 180.0;
+    }
+    angle
+}
+
+/// Draw a heading's annotation family at `at`, turned by `angle`: its instance parameters, the
+/// owner values its bindings read, and its built-in text as `heading_text`. False when the heading
+/// has no family, or it can't be drawn, so the caller draws its built-in mark instead.
+#[allow(clippy::too_many_arguments)]
+fn heading_family(
+    d: &mut Drawing,
+    m: &Model,
+    h: &crate::headings::Heading,
+    owner: &BTreeMap<&str, String>,
+    default: &str,
+    at: P2,
+    angle: f64,
+    view: Option<Guid>,
+    paper: bool,
+) -> bool {
+    let Some(family) = m.heading_family(h) else { return false };
+    let values = match m.heading_values(h, owner, default) {
+        Ok(v) => v,
+        Err(e) => {
+            note_once(d, e);
+            return false;
+        }
+    };
+    let k = if paper || !family.scale_with_view { 1.0 } else { view.map_or(1.0, |v| scale_of(m, v)) };
+    let offset = h.family.as_ref().map_or([0.0, 0.0], |h| h.offset);
+    let at = P2(at.0 + offset[0] * k, at.1 + offset[1] * k);
+    let name = h.family.as_ref().map_or("annotation", |f| f.family.as_str());
+    annotation_marks(d, m, name, family, &values, at, angle, false, k);
+    true
+}
+
+/// The owner values a section or elevation heading binds: `{number}`, `{name}`, `{type}`, `{scale}`.
+fn section_values(m: &Model, v: &Section, view: Option<Guid>) -> BTreeMap<&'static str, String> {
+    let t = m.section_type(v);
+    let scale = view.map_or_else(|| "1:100".to_string(), |id| format!("1:{}", scale_of(m, id)));
+    BTreeMap::from([
+        ("number", v.number.as_deref().map(|n| t.numbering.format(n)).unwrap_or_default()),
+        ("name", v.name.clone()),
+        ("type", v.type_name.clone().unwrap_or_else(|| crate::headings::DEFAULT_SECTION.to_string())),
+        ("scale", scale),
+    ])
+}
+
+/// The owner values an elevation heading binds: `{number}`, `{name}`, `{type}`, `{scale}`.
+fn elevation_values(m: &Model, v: &Section, view: Option<Guid>) -> BTreeMap<&'static str, String> {
+    let t = m.elevation_type(v);
+    let scale = view.map_or_else(|| "1:100".to_string(), |id| format!("1:{}", scale_of(m, id)));
+    BTreeMap::from([
+        ("number", v.number.as_deref().map(|n| t.numbering.format(n)).unwrap_or_default()),
+        ("name", v.name.clone()),
+        ("type", v.type_name.clone().unwrap_or_else(|| crate::headings::DEFAULT_ELEVATION.to_string())),
+        ("scale", scale),
+    ])
+}
+
+/// The owner values a level heading binds: `{name}`, `{level}`, `{value}`, `{elevation}`, `{type}`, `{scale}`.
+pub(crate) fn level_values(m: &Model, l: &crate::model::Level, scale: f64) -> BTreeMap<&'static str, String> {
+    BTreeMap::from([
+        ("name", l.name.clone()),
+        ("level", l.name.clone()),
+        ("value", m.level_elevation_text(l)),
+        ("elevation", format!("{}", m.level_shown(l))),
+        ("type", l.type_name.clone().unwrap_or_else(|| crate::elevation_types::DEFAULT_LEVEL.to_string())),
+        ("scale", format!("1:{scale}")),
+    ])
+}
+
+/// The owner values a spot elevation binds: `{value}`, `{elevation}`, `{type}`, `{scale}`.
+fn spot_values(m: &Model, sp: &crate::model::Spot, scale: f64) -> BTreeMap<&'static str, String> {
+    BTreeMap::from([
+        ("value", m.elevation_text(sp)),
+        ("elevation", m.spot_reads(sp).map(|z| format!("{z}")).unwrap_or_default()),
+        ("type", sp.type_name.clone().unwrap_or_else(|| crate::elevation_types::DEFAULT_SPOT.to_string())),
+        ("scale", format!("1:{scale}")),
+    ])
+}
+
+/// The corners of an annotation instance's box, in the view's own terms: what its plan's extent and its picking need.
+fn annotation_corners(m: &Model, a: &Annotation) -> Vec<P2> {
+    let Some(f) = m.families.get(&a.family).filter(|f| f.is_annotation()) else { return Vec::new() };
+    let Ok(values) = f.values(&a.type_name, &a.params) else { return Vec::new() };
+    let Ok(Some([lo, hi])) = crate::family::annotation::bounds(f, &values) else { return Vec::new() };
+    let k = if f.scale_with_view { scale_of(m, a.view) } else { 1.0 };
+    let place = AnnotationPlace { at: a.at, angle: a.angle, mirrored: a.mirrored, k };
+    [P2(lo.0, lo.1), P2(hi.0, lo.1), P2(hi.0, hi.1), P2(lo.0, hi.1)].into_iter().map(|p| place.point(p)).collect()
+}
+
+/// `text` broken into lines no wider than `width` in the family's millimetres, keeping the lines it has.
+fn wrap_text(t: &crate::text::TextType, text: &str, width: f64) -> String {
+    let mut out = String::new();
+    for paragraph in text.split('\n') {
+        let mut line = String::new();
+        for word in paragraph.split_whitespace() {
+            let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+            if !line.is_empty() && crate::text::layout(t, &candidate, &[]).width > width {
+                out.push_str(&line);
+                out.push('\n');
+                line = word.to_string();
+            } else {
+                line = candidate;
+            }
+        }
+        out.push_str(&line);
+        out.push('\n');
+    }
+    out.pop();
+    out
+}
+
+fn note_once(d: &mut Drawing, note: String) {
+    if d.notes.len() < 32 && !d.notes.contains(&note) {
+        d.notes.push(note);
+    }
+}
+
 /// `layout` lettered where `frame` puts it, in `color`: a note's text, or a title block's.
 pub(crate) fn lettering(d: &mut Drawing, layout: &crate::text::Layout, frame: NoteFrame, color: Rgb) {
     let from = d.prims.len();
@@ -7567,16 +7950,97 @@ pub(crate) fn frame_at(d: &Drawing, top_left: P2, angle: f64) -> NoteFrame {
     NoteFrame { at: d.view.px(top_left), k: d.px(sheet::DENSITY as f32), angle: -(angle.to_radians() as f32) }
 }
 
-/// A spot elevation's mark at pixel `at`: a triangle standing on the point, and the height it
-/// reads over a line beside it, in `units`.
-fn spot_mark(d: &mut Drawing, (x, y): (f32, f32), z: Option<f64>, units: Units) {
+/// A spot elevation's mark at pixel `at`: the marker its type draws standing on the point, and the height it reads over a
+/// line beside it.
+fn spot_mark(d: &mut Drawing, m: &Model, sp: &crate::model::Spot, (x, y): (f32, f32), anchor: P2) {
+    let t = m.spot_elevation_type(sp);
+    let text = m.spot_heading_text(sp);
+    if t.symbol == crate::elevation_types::SpotElevationSymbol::AnnotationFamily && t.heading.family.is_some() {
+        let paper = m.sheet(sp.view).is_some();
+        let scale = if paper { 1.0 } else { scale_of(m, sp.view) };
+        let owner = spot_values(m, sp, scale);
+        if heading_family(d, m, &t.heading, &owner, &text, anchor, 0.0, Some(sp.view), paper) {
+            return;
+        }
+    }
     let from = d.prims.len();
-    d.push(Prim::Fill { rings: vec![vec![(x, y), (x + 5.0, y - 8.0), (x - 5.0, y - 8.0)]], color: INK });
-    let text = z.map_or_else(|| "?".into(), |z| height(units, z));
-    let w = font::width(&text, 10.0);
-    d.stroke(vec![(x - 5.0, y - 8.0), (x + 9.0 + w, y - 8.0)], Pen::PROJECTION, INK, None, false);
-    d.text(&text, (x + 7.0 + w / 2.0, y - 16.0), 10.0, INK);
+    let triangle = t.symbol == crate::elevation_types::SpotElevationSymbol::Triangle;
+    // Laid out at k = 1 and grown once with the view below (`d.grow`): `d.px` here would scale it twice.
+    let half = if triangle { t.symbol_size as f32 } else { 0.0 };
+    let rise = t.symbol_size as f32 * 1.6;
+    if triangle {
+        d.push(Prim::Fill { rings: vec![vec![(x, y), (x + half, y - rise), (x - half, y - rise)]], color: INK });
+    }
+    let tt = crate::elevation_types::ElevationLettering::lettering(&t);
+    let layout = crate::text::layout(&tt, &text, &crate::text::styles(&tt, &text, false, &[]));
+    let (w, h) = (label_width(&layout, &text, sheet::DENSITY as f32), layout.size as f32 * sheet::DENSITY as f32);
+    let (tx, ty) = (t.heading.text_offset[0] as f32, t.heading.text_offset[1] as f32);
+    let (cx, cy) = (x + 7.0 + w / 2.0 + tx, y - rise - h / 2.0 + ty);
+    if triangle {
+        // The shelf belongs to the triangle; a rectangle frame or no marker has none.
+        d.stroke(vec![(x - half, y - rise), (x + 9.0 + w, y - rise)], Pen::PROJECTION, INK, None, false);
+    }
+    if t.symbol == crate::elevation_types::SpotElevationSymbol::Rectangle {
+        // A rectangle round the label, as Ukrainian drawings mark a level.
+        let pad = 2.0;
+        let rect = vec![
+            (cx - w / 2.0 - pad, cy - h / 2.0 - pad),
+            (cx + w / 2.0 + pad, cy - h / 2.0 - pad),
+            (cx + w / 2.0 + pad, cy + h / 2.0 + pad),
+            (cx - w / 2.0 - pad, cy + h / 2.0 + pad),
+        ];
+        let paper: Vec<P2> = rect.iter().map(|&p| d.view.mm(p)).collect();
+        d.fill(&[paper], PAPER);
+        d.stroke(rect, Pen::PROJECTION, INK, None, true);
+    }
+    draw_label(d, &layout, &text, (cx, cy), tt.color, sheet::DENSITY as f32);
     d.grow(from, (x, y));
+}
+
+/// The width, px, `text` takes in `layout` at `k` pixels a paper millimetre: our lettering's own strokes, else its advance.
+fn label_width(layout: &crate::text::Layout, text: &str, k: f32) -> f32 {
+    if layout.font.eq_ignore_ascii_case(crate::text::LETTERING) {
+        font::width(text, layout.size as f32 * k)
+    } else {
+        layout.width as f32 * k
+    }
+}
+
+/// `layout` centred on pixel `center`, in its own lettering and colour, laid out at k = 1: the mark that calls it grows it
+/// once with the view.
+fn draw_label(d: &mut Drawing, layout: &crate::text::Layout, text: &str, center: (f32, f32), color: [u8; 3], k: f32) {
+    let ink = Rgb(color[0], color[1], color[2]);
+    if layout.font.eq_ignore_ascii_case(crate::text::LETTERING) {
+        // Our single-stroke lettering is `Drawing::text`'s own: exact, and what every drawing drew before types.
+        d.text(text, center, layout.size as f32 * k, ink);
+        return;
+    }
+    // Its capitals' height, as `Drawing::text` centres a label: not the line's descender and leading.
+    let (w, h) = (layout.width as f32, layout.size as f32);
+    let origin = (center.0 - w * k / 2.0, center.1 - h * k / 2.0);
+    let at = |(x, y): (f32, f32)| (origin.0 + x * k, origin.1 + y * k);
+    // `Part::Text` is what tells the canvas to fill these rings by the non-zero rule, holes and all; an ordinary fill
+    // triangulates each ring on its own and would blacken a `0`.
+    let part = std::mem::replace(&mut d.part, Part::Text);
+    let drawn = layout.drawn();
+    for glyph in &drawn.fill {
+        let rings = glyph.iter().map(|ring| ring.iter().copied().map(at).collect()).collect();
+        d.push(Prim::Fill { rings, color: ink });
+    }
+    for (pts, width) in &drawn.strokes {
+        let pts: Vec<(f32, f32)> = pts.iter().copied().map(at).collect();
+        d.push(Prim::Line { pts, width: (width * k).max(1.0), color: ink, dash: None, closed: false });
+    }
+    for (a, b) in &drawn.underlines {
+        d.push(Prim::Line {
+            pts: vec![at((a.0 as f32, a.1 as f32)), at((b.0 as f32, b.1 as f32))],
+            width: (drawn.underline_width * k).max(1.0),
+            color: ink,
+            dash: None,
+            closed: false,
+        });
+    }
+    d.part = part;
 }
 
 /// A spot slope: from its point an arrow 24 px long pointing downhill, and the fall over it, as `1.5%`; on the level, `0%`
@@ -7609,14 +8073,27 @@ fn slope_mark(d: &mut Drawing, at: P2, read: Option<(f64, Option<P2>)>) {
     d.grow(from, (x, y));
 }
 
-/// A height as a spot elevation reads it, signed: ±0, +3000, -600, +9'-10 1/8".
-fn height(units: Units, z: f64) -> String {
-    let shown = units.length(z);
-    match shown.strip_prefix('-') {
-        Some(_) => shown,
-        // What rounds to nothing reads as nothing, either side.
-        None if units.length(0.0) == shown => format!("±{shown}"),
-        None => format!("+{shown}"),
+/// A level's label marker at the end `at` of its line: an open triangle pointing down, or a circle, as its type says.
+fn level_marker(d: &mut Drawing, (x, y): (f32, f32), t: &crate::elevation_types::LevelType) {
+    let size = d.px(t.symbol_size as f32);
+    match t.symbol {
+        crate::elevation_types::LevelSymbol::None => {}
+        crate::elevation_types::LevelSymbol::Triangle => {
+            d.stroke(vec![(x, y), (x - size / 2.0, y - size), (x + size / 2.0, y - size)], Pen::PROJECTION, INK, None, true);
+        }
+        crate::elevation_types::LevelSymbol::AnnotationFamily => {}
+        crate::elevation_types::LevelSymbol::Circle => {
+            let r = size / 2.0;
+            let ring: Vec<(f32, f32)> = (0..32)
+                .map(|i| {
+                    (
+                        x + r * (f64::from(i) * std::f64::consts::PI / 16.0).cos() as f32,
+                        y + r * (f64::from(i) * std::f64::consts::PI / 16.0).sin() as f32,
+                    )
+                })
+                .collect();
+            d.stroke(ring, Pen::PROJECTION, INK, None, true);
+        }
     }
 }
 
@@ -7678,22 +8155,67 @@ fn looking_px(view: &View, v: &Section) -> (f32, f32) {
 }
 
 /// A section's line in plan, dashed, with its head at its start (a flag pointing the way it
-/// looks, its name behind it) and a tick at its end.
-fn section_mark(d: &mut Drawing, v: &Section) {
+/// looks, its label behind it) and a tick at its end. Its type says which marks and what text.
+fn section_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
     let (a, b) = (d.view.px(v.start), d.view.px(v.end));
+    let t = m.section_type(v);
     let dash = d.note_dash(&[18.0, 5.0]);
     d.stroke(vec![a, b], Pen::MEDIUM, INK, dash, false);
     let (lx, ly) = looking_px(&d.view, v);
     let len = (b.0 - a.0).hypot(b.1 - a.1).max(1e-3);
     let (ux, uy) = ((b.0 - a.0) / len, (b.1 - a.1) / len);
-    let from = d.prims.len();
-    d.push(Prim::Fill { rings: vec![vec![a, (a.0 + ux * 12.0, a.1 + uy * 12.0), (a.0 + lx * 12.0, a.1 + ly * 12.0)]], color: INK });
-    let back = font::width(&v.name, 10.0) / 2.0 + 8.0;
-    d.text(&v.name, (a.0 - ux * back, a.1 - uy * back), 10.0, INK);
-    d.grow(from, a);
-    let from = d.prims.len();
-    d.stroke(vec![b, (b.0 + lx * 9.0, b.1 + ly * 9.0)], Pen::MEDIUM, INK, None, false);
-    d.grow(from, b);
+    let text = m.section_heading_text(v);
+    let start_heading = if t.start_marker == crate::headings::SectionMarker::AnnotationFamily {
+        t.start_family.clone().map(|family| crate::headings::Heading { family: Some(family), ..Default::default() })
+    } else {
+        None
+    };
+    let end_heading = if t.end_marker == crate::headings::SectionMarker::AnnotationFamily {
+        t.end_family.clone().map(|family| crate::headings::Heading { family: Some(family), ..Default::default() })
+    } else {
+        None
+    };
+    let owner = section_values(m, v, view);
+    let angle = (v.end - v.start).1.atan2((v.end - v.start).0).to_degrees();
+    let start_drawn = start_heading.is_some_and(|h| heading_family(d, m, &h, &owner, &text, v.start, angle, view, false));
+    let end_drawn = end_heading.is_some_and(|h| heading_family(d, m, &h, &owner, &text, v.end, angle, view, false));
+    if !start_drawn {
+        let from = d.prims.len();
+        match t.start_marker {
+            crate::headings::SectionMarker::Flag | crate::headings::SectionMarker::AnnotationFamily => {
+                d.push(Prim::Fill {
+                    rings: vec![vec![a, (a.0 + ux * 12.0, a.1 + uy * 12.0), (a.0 + lx * 12.0, a.1 + ly * 12.0)]],
+                    color: INK,
+                });
+            }
+            crate::headings::SectionMarker::Tick => {
+                d.stroke(vec![a, (a.0 + lx * 9.0, a.1 + ly * 9.0)], Pen::MEDIUM, INK, None, false);
+            }
+            crate::headings::SectionMarker::None => {}
+        }
+        let ink = Rgb(t.text_color[0], t.text_color[1], t.text_color[2]);
+        let size = t.text_size as f32;
+        let back = font::width(&text, size) / 2.0 + 8.0;
+        let at = (a.0 - ux * back + t.heading.text_offset[0] as f32, a.1 - uy * back + t.heading.text_offset[1] as f32);
+        d.text(&text, at, size, ink);
+        d.grow(from, a);
+    }
+    if !end_drawn {
+        let from = d.prims.len();
+        match t.end_marker {
+            crate::headings::SectionMarker::Tick | crate::headings::SectionMarker::AnnotationFamily => {
+                d.stroke(vec![b, (b.0 + lx * 9.0, b.1 + ly * 9.0)], Pen::MEDIUM, INK, None, false);
+            }
+            crate::headings::SectionMarker::Flag => {
+                d.push(Prim::Fill {
+                    rings: vec![vec![b, (b.0 + ux * 12.0, b.1 + uy * 12.0), (b.0 + lx * 12.0, b.1 + ly * 12.0)]],
+                    color: INK,
+                });
+            }
+            crate::headings::SectionMarker::None => {}
+        }
+        d.grow(from, b);
+    }
 }
 
 /// The rectangle of the fragment a callout shows, on the view it is a fragment of: what it takes, and what moves with its
@@ -7768,30 +8290,53 @@ pub fn detail_boundary_point([lo, hi]: [P2; 2], from: P2) -> P2 {
 }
 
 /// An elevation's marker in plan, where its mark stands (its line's middle unless it was moved apart): a circle with a flag pointing the way it
-/// looks, and its name behind it.
-fn elevation_mark(d: &mut Drawing, v: &Section) {
+/// looks, and its label behind it. Its type says which mark and what text.
+fn elevation_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
     const R: f32 = 9.0;
+    let t = m.elevation_type(v);
     let c = d.view.px(crate::elevation::mark(v));
+    let text = m.elevation_heading_text(v);
+    if t.marker == crate::headings::ElevationMarker::AnnotationFamily && t.heading.family.is_some() {
+        let owner = elevation_values(m, v, view);
+        let line = v.end - v.start;
+        let angle = line.1.atan2(line.0).to_degrees();
+        if heading_family(d, m, &t.heading, &owner, &text, crate::elevation::mark(v), angle, view, false) {
+            return;
+        }
+    }
     let from = d.prims.len();
-    let ring: Vec<(f32, f32)> = (0..32)
-        .map(|i| {
-            let t = f64::from(i) * PI / 16.0;
-            (c.0 + R * t.cos() as f32, c.1 + R * t.sin() as f32)
-        })
-        .collect();
-    d.push(Prim::Fill { rings: vec![ring.clone()], color: PAPER });
-    d.stroke(ring, Pen::BUBBLE, INK, None, true);
     let (lx, ly) = looking_px(&d.view, v);
-    let side = (-ly * R * 0.8, lx * R * 0.8);
-    let flag = vec![(c.0 + side.0, c.1 + side.1), (c.0 + lx * (R + 7.0), c.1 + ly * (R + 7.0)), (c.0 - side.0, c.1 - side.1)];
-    d.push(Prim::Fill { rings: vec![flag], color: INK });
-    let back = R + 6.0 + font::width(&v.name, 10.0) / 2.0 * lx.abs() + 6.0 * ly.abs();
-    d.text(&v.name, (c.0 - lx * back, c.1 - ly * back), 10.0, INK);
+    match t.marker {
+        crate::headings::ElevationMarker::CircleFlag | crate::headings::ElevationMarker::AnnotationFamily => {
+            let ring: Vec<(f32, f32)> = (0..32)
+                .map(|i| {
+                    let t = f64::from(i) * PI / 16.0;
+                    (c.0 + R * t.cos() as f32, c.1 + R * t.sin() as f32)
+                })
+                .collect();
+            d.push(Prim::Fill { rings: vec![ring.clone()], color: PAPER });
+            d.stroke(ring, Pen::BUBBLE, INK, None, true);
+            let side = (-ly * R * 0.8, lx * R * 0.8);
+            let flag = vec![(c.0 + side.0, c.1 + side.1), (c.0 + lx * (R + 7.0), c.1 + ly * (R + 7.0)), (c.0 - side.0, c.1 - side.1)];
+            d.push(Prim::Fill { rings: vec![flag], color: INK });
+        }
+        crate::headings::ElevationMarker::Arrow => {
+            let side = (-ly * R * 0.6, lx * R * 0.6);
+            let arrow = vec![(c.0 + lx * (R + 7.0), c.1 + ly * (R + 7.0)), (c.0 + side.0, c.1 + side.1), (c.0 - side.0, c.1 - side.1)];
+            d.push(Prim::Fill { rings: vec![arrow], color: INK });
+        }
+        crate::headings::ElevationMarker::None => {}
+    }
+    let ink = Rgb(t.text_color[0], t.text_color[1], t.text_color[2]);
+    let size = t.text_size as f32;
+    let back = R + 6.0 + font::width(&text, size) / 2.0 * lx.abs() + 6.0 * ly.abs();
+    let at = (c.0 - lx * back + t.heading.text_offset[0] as f32, c.1 - ly * back + t.heading.text_offset[1] as f32);
+    d.text(&text, at, size, ink);
     d.grow(from, c);
 }
 
 /// A grid line drawn in its type's pattern, pen and colour, with a bubble holding its name beyond each end.
-fn grid(d: &mut Drawing, m: &Model, g: &Grid, start: P2, end: P2) {
+fn grid(d: &mut Drawing, m: &Model, g: &Grid, start: P2, end: P2, view: Option<Guid>) {
     // A file that names a type it no longer has (a broken file, which `check` wouldn't pass) draws in the project's default.
     let t = m
         .grid_types
@@ -7811,7 +8356,21 @@ fn grid(d: &mut Drawing, m: &Model, g: &Grid, start: P2, end: P2) {
     // Big enough for the name, and never smaller than a quarter of a millimetre of paper across: a ring round nothing reads
     // as a dot on the end of the line.
     let r = (0.6 * t.text_size + layout.width.max(layout.height) / 2.0).max(2.2) as f32 * px_per_mm;
-    for ((x, y), k) in [(a, -1.0f32), (b, 1.0f32)] {
+    let mut family = [false, false];
+    if t.symbol == crate::grids::GridSymbol::AnnotationFamily {
+        let scale = view.map_or_else(|| "1:100".to_string(), |id| format!("1:{}", scale_of(m, id)));
+        let owner = BTreeMap::from([("name", g.name.clone()), ("type", g.type_name.clone()), ("scale", scale)]);
+        let angle = (end - start).1.atan2((end - start).0).to_degrees();
+        family[0] = heading_family(d, m, &t.heading, &owner, &g.name, start, angle, view, false);
+        family[1] = heading_family(d, m, &t.heading, &owner, &g.name, end, angle, view, false);
+    }
+    if t.symbol == crate::grids::GridSymbol::None {
+        return;
+    }
+    for (i, ((x, y), k)) in [(a, -1.0f32), (b, 1.0f32)].into_iter().enumerate() {
+        if family[i] {
+            continue;
+        }
         let c = (x + dir.0 * r * k, y + dir.1 * r * k);
         let ring = (0..32).map(|i| {
             let th = i as f32 * (PI as f32) / 16.0;
@@ -8222,6 +8781,7 @@ fn paint(pm: &mut Pixmap, d: &Drawing, t: Transform, clip: Option<&tiny_skia::Ma
 mod tests {
     use super::*;
     use crate::engine::Session;
+    use crate::units::Units;
 
     /// A plan drawn near its view shows what the whole plan shows there, pixel for pixel, and leaves out what lies far off:
     /// the sample house, and a row of rooms with doors, a floor and a tag 60 m east of it, seen from each, zoomed in and out.
@@ -9032,11 +9592,19 @@ mod tests {
 
     #[test]
     fn spot_elevations_read_signed_heights_in_the_project_units() {
+        let text = |units, z| {
+            crate::elevation_types::ElevationFormat { units: Some(units), decimals: None }.text(
+                z,
+                units,
+                None,
+                &crate::dims::Signs::default(),
+            )
+        };
         assert_eq!(
-            [height(Units::Millimetres, 0.3), height(Units::Millimetres, 3000.0), height(Units::Millimetres, -600.0)],
+            [text(Units::Millimetres, 0.3), text(Units::Millimetres, 3000.0), text(Units::Millimetres, -600.0)],
             ["±0", "+3000", "-600"]
         );
-        assert_eq!([height(Units::Metres, 0.0), height(Units::FeetInches, 3000.0)], ["±0.00", "+9'-10 1/8\""]);
+        assert_eq!([text(Units::Metres, 0.0), text(Units::FeetInches, 3000.0)], ["±0.00", "+9'-10 1/8\""]);
     }
 
     #[test]

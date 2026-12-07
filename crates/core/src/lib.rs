@@ -80,6 +80,7 @@ pub mod electrical;
 #[cfg(test)]
 mod electrical_tests;
 pub mod elevation;
+pub mod elevation_types;
 pub mod engine;
 pub mod entrance;
 pub mod export;
@@ -164,6 +165,7 @@ pub mod graphics;
 pub mod grids;
 pub mod groups;
 pub mod handles;
+pub mod headings;
 #[cfg(test)]
 mod host_void_tests;
 pub mod hosting;
