@@ -278,7 +278,14 @@ fn a_floor_is_sketched_in_the_3d_view_on_a_level_face_picked_for_the_work_plane(
     click_at(&mut h, at);
     assert!(h.state().work_plane.is_none(), "set by the click: {}", h.state().status.text);
     tool(&mut h, "Floor");
-    assert!(matches!(h.state().sketch.as_ref().map(|s| s.of), Some(crate::sketch::Of::Floor(_))), "{}", h.state().status.text);
+    assert!(
+        matches!(
+            h.state().sketch.as_ref().map(|s| s.of),
+            Some(crate::sketch::Of::Contour(crate::contour::ContourDraft { target: crate::contour::ContourTarget::Floor { .. }, .. }))
+        ),
+        "{}",
+        h.state().status.text
+    );
     press(&mut h, "Rectangle");
     for p in [[2000.0, 2000.0, 500.0], [4000.0, 3000.0, 500.0]] {
         let at = h.state().screen3(p);

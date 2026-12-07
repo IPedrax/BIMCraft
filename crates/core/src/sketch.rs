@@ -1489,8 +1489,9 @@ mod command_tests {
         let Some(Element::Roof(rf)) = s.model.elements.get(r["id"].as_u64().unwrap()) else { panic!() };
         assert_eq!(rf.courtyards.len(), 1, "a roof's holes are its courtyards");
         run(&mut s, "shaft", json!({"sketch": square(0.0, 0.0, 1000.0)}));
-        let e = s.execute("shaft", &json!({"sketch": with_hole()})).unwrap_err();
-        assert!(e.contains("no holes"), "{e}");
+        let sh = run(&mut s, "shaft", json!({"sketch": with_hole()}));
+        let Some(Element::Shaft(shaft)) = s.model.elements.get(sh["id"].as_u64().unwrap()).cloned() else { panic!() };
+        assert_eq!((shaft.boundary.len(), shaft.openings.len()), (4, 1), "a shaft keeps the holes in its sketch");
         // One outline: two apart, or a sketch with a boundary too, is refused.
         let mut two = square(0.0, 0.0, 1000.0);
         two.extend(square(5000.0, 0.0, 1000.0));

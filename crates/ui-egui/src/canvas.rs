@@ -17,7 +17,7 @@ use bimcraft_core::render::{self, Drawing, Prim, Rgb, View};
 use bimcraft_core::snap::{self, Found, Kind, Reach, Snaps};
 use bimcraft_core::view3d::shape_snap_plan;
 use bimcraft_core::walls::{self, Axis};
-use bimcraft_core::{floor_outline_faces, opening_of, roof_footprint};
+use bimcraft_core::{floor_outline_faces, opening_of};
 use egui::{
     Align, Align2, Color32, ColorImage, Event, FontId, Key, Layout, Mesh, Modifiers, Painter, PointerButton, Pos2, Rect, Response, Sense,
     Shape, Stroke, StrokeKind, TextEdit, TextureHandle, TextureId, TextureOptions, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
@@ -4124,21 +4124,8 @@ impl BimApp {
                     }
                 }
             }
-            // On the level above, over this plan's walls; once made, selected, as a finished sketch is.
-            Tool::Roof => match (number(&self.roof_slope), m.units.parse(&self.roof_overhang)) {
-                (Some(slope), Some(overhang)) => {
-                    let on = m.level_above(level).unwrap_or(m.guid(level));
-                    let p = self.typed("roof", json!({"level": on, "slope": slope, "overhang": overhang, "gable": self.roof_gable}));
-                    if let Some(made) = self.run("roof", p) {
-                        self.selection = made["id"].as_u64().into_iter().collect();
-                        self.tool = Tool::Modify;
-                    }
-                }
-                _ => {
-                    let text = tf("roof: the slope `{}` and the overhang `{}` must be numbers", &[&self.roof_slope, &self.roof_overhang]);
-                    self.status = Status { text, error: true };
-                }
-            },
+            // The Roof tool opens a contour from nothing, as the Floor's does: nothing is made until Finish Edit Mode.
+            Tool::Roof => self.begin_contour(crate::contour::ContourTarget::Roof { level }),
             // Its line's start and end, then how far across it's swept; once made, selected.
             Tool::ExtrusionRoof(pts) => {
                 let mut pts = pts.clone();
@@ -4206,21 +4193,10 @@ impl BimApp {
                     }
                 }
             }
-            // Under the walls of this plan's level; once made, selected, as a finished sketch is.
-            Tool::Floor => {
-                let p = self.typed("floor", json!({"level": level, "structural": self.floor_structural}));
-                if let Some(made) = self.run("floor", p) {
-                    self.selection = made["id"].as_u64().into_iter().collect();
-                    self.tool = Tool::Modify;
-                }
-            }
-            Tool::Ceiling => match m.units.parse(&self.ceiling_height) {
-                Some(offset) => {
-                    let p = self.typed("ceiling", json!({"point": point(round(v.mm(at))), "level": level, "offset": offset}));
-                    self.run("ceiling", p);
-                }
-                None => self.status = Status { text: tf("ceiling: `{}` is not a height", &[&self.ceiling_height]), error: true },
-            },
+            // The floor, ceiling and shaft tools open a contour from nothing; nothing is made until Finish Edit Mode.
+            Tool::Floor => self.begin_contour(crate::contour::ContourTarget::Floor { level }),
+            Tool::Ceiling => self.begin_contour(crate::contour::ContourTarget::Ceiling { level }),
+            Tool::Shaft(_) => self.begin_contour(crate::contour::ContourTarget::Shaft { level }),
             // A custom fill pattern's tile: two opposite corners, the pattern made of the lines picked on the second.
             &Tool::PatternCorner(first) => {
                 let p = self.snap_point(m, level, v, at, first.as_slice(), false);
@@ -4237,26 +4213,6 @@ impl BimApp {
                     Some(a) if a.dist(p) > TOL => {
                         if self.make_callout(key, a, p) {
                             self.tool = Tool::DetailView(None);
-                        }
-                    }
-                    Some(_) => {}
-                }
-            }
-            // Two opposite corners of a rectangle.
-            &Tool::Shaft(start) => {
-                let p = self.snap_point(m, level, v, at, start.as_slice(), false);
-                match start {
-                    None => self.tool = Tool::Shaft(Some(p)),
-                    Some(a) if (a.0 - p.0).abs() > TOL && (a.1 - p.1).abs() > TOL => {
-                        match top_params(m, level, self.shaft_top, &self.shaft_height) {
-                            Ok(mut q) => {
-                                q["boundary"] = json!([point(a), point(P2(p.0, a.1)), point(p), point(P2(a.0, p.1))]);
-                                q["level"] = json!(level);
-                                if self.run("shaft", q).is_some() {
-                                    self.tool = Tool::Shaft(None);
-                                }
-                            }
-                            Err(e) => self.status = Status { text: tf("shaft: {}", &[&e]), error: true },
                         }
                     }
                     Some(_) => {}
@@ -6930,18 +6886,6 @@ impl BimApp {
                 }
                 return;
             }
-            // The ceiling a click would make: the room's outline, out to its walls' faces, round the
-            // walls standing inside it.
-            Tool::Ceiling => {
-                if let Some(g) = geom::region_at(&m.face_lines(level), v.mm(q), TOL) {
-                    for r in std::iter::once(&g.outer).chain(&g.holes) {
-                        p.add(Shape::closed_line(r.iter().map(|pt| sc.screen(*pt)).collect(), stroke));
-                    }
-                    let (area, unit) = m.units.area(g.area().abs());
-                    label(cursor, format!("{area:.2} {unit}"));
-                }
-                return;
-            }
             // The tile a click would close: the rectangle to the cursor.
             &Tool::PatternCorner(Some(a)) => {
                 let b = self.found(sc, q, &[a], false);
@@ -6956,15 +6900,6 @@ impl BimApp {
                 p.add(Shape::closed_line(c.to_vec(), stroke));
                 return;
             }
-            // The shaft a click would make: the rectangle to the cursor, crossed.
-            &Tool::Shaft(Some(a)) => {
-                let b = self.found(sc, q, &[a], false);
-                let c = [a, P2(b.0, a.1), b, P2(a.0, b.1)].map(|pt| sc.screen(pt));
-                p.add(Shape::closed_line(c.to_vec(), stroke));
-                p.line_segment([c[0], c[2]], thin);
-                p.line_segment([c[1], c[3]], thin);
-                return;
-            }
             // The slope arrow a click would make, and its slope.
             &Tool::SlopeArrow(Some(tail)) => {
                 let (a, b) = (sc.screen(tail), sc.screen(self.found(sc, q, &[tail], shift)));
@@ -6974,27 +6909,6 @@ impl BimApp {
                     p.add(Shape::convex_polygon(vec![b, b - u + n, b - u - n], pal().accent, Stroke::NONE));
                 }
                 label(cursor, format!("{}°", self.floor_slope.trim()));
-                return;
-            }
-            // The roof a click would make, with its ridge and hips.
-            Tool::Roof => {
-                let on = m.level_above(level).unwrap_or(m.guid(level));
-                if let (Some(slope), Some(overhang)) = (number(&self.roof_slope), m.units.parse(&self.roof_overhang))
-                    && let Ok((boundary, courtyards)) = roof_footprint(m, on, overhang)
-                {
-                    let type_name =
-                        self.types.get("roof").cloned().or_else(|| m.default_type("roof").map(String::from)).unwrap_or_default();
-                    sketched(&Element::Roof(Roof {
-                        type_name,
-                        level: on,
-                        boundary,
-                        courtyards,
-                        slope,
-                        overhang,
-                        gable: self.roof_gable,
-                        ..Roof::default()
-                    }));
-                }
                 return;
             }
             _ => return,

@@ -3,7 +3,10 @@ use bimcraft_core::{curves::Curve, sketch::SketchLine};
 
 fn sketching(lines: Vec<SketchLine>) -> Harness<'static, BimApp> {
     let mut h = app(BOX);
-    h.state_mut().start_sketch(crate::sketch::Of::Floor(100000), lines);
+    h.state_mut().start_sketch(
+        crate::sketch::Of::Contour(crate::contour::ContourDraft::new(crate::contour::ContourTarget::Floor { level: 100000 })),
+        lines,
+    );
     h.run();
     h
 }

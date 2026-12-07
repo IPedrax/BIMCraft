@@ -5106,7 +5106,7 @@ pub(crate) fn plan_raw(
             Element::Shaft(sh) => {
                 let (bottom, top) = m.span(sh.level, sh.base_offset, sh.top_level, sh.height);
                 if bottom <= range.cut && range.cut < top {
-                    shaft(&mut d, &sh.boundary);
+                    shaft(&mut d, &sh.boundary, &sh.openings);
                 }
             }
             // Over the cut plane, under the view range's top: its outline, and its tiles.
@@ -5168,6 +5168,11 @@ pub(crate) fn plan_raw(
                 let (ring, closed) = system_outline(m, sys, index);
                 if ring.len() >= 2 {
                     d.dashed(&ring, Pen::MEDIUM, INK, closed);
+                }
+                for hole in &sys.holes {
+                    if hole.len() >= 2 {
+                        d.dashed(hole, Pen::MEDIUM, INK, true);
+                    }
                 }
                 // Its own origin, a small faint cross: annotation-sized, not a line of its contour, and picked with it.
                 if let Some(origin) = system_origin(sys) {
@@ -5566,6 +5571,9 @@ fn holes(d: &mut Drawing, m: &Model, slabs: &[(Vec<[f64; 3]>, f64)]) {
     for id in cut {
         if let Some(Element::Shaft(sh)) = m.elements.get(id) {
             d.line(&sh.boundary, Pen::PROJECTION, FAINT, true);
+            for hole in &sh.openings {
+                d.line(hole, Pen::PROJECTION, FAINT, true);
+            }
         }
     }
 }
@@ -5582,11 +5590,18 @@ fn slope_arrow(d: &mut Drawing, tail: P2, head: P2, slope: f64) {
 }
 
 /// A shaft cut in plan: its outline, and the diagonals of its box across it.
-fn shaft(d: &mut Drawing, ring: &[P2]) {
+fn shaft(d: &mut Drawing, ring: &[P2], openings: &[Vec<P2>]) {
     d.line(ring, BY_CATEGORY, INK, true);
+    for hole in openings {
+        d.line(hole, BY_CATEGORY, INK, true);
+    }
     let Some((lo, hi)) = bounds(ring) else { return };
     for (from, to) in [(lo, hi), (P2(lo.0, hi.1), P2(hi.0, lo.1))] {
         let u = (to - from).unit();
+        // Off the box's corners by a hair: a diagonal through them touches two edges at a point the crossings' pairing
+        // loses, leaving one of the two diagonals out.
+        let nudge = u.perp() * 0.01;
+        let from = from + nudge;
         for (s0, s1) in view3d::crossings(ring, from - u, u) {
             d.line(&[from - u + u * s0, from - u + u * s1], Pen::PROJECTION, INK, false);
         }

@@ -2,6 +2,7 @@
 //! out and Reset Members brings it back; the wall type's layers mark the one framed; the Framing drop-down.
 
 use super::*;
+use bimcraft_core::sketch::SketchLine;
 use egui_kittest::kittest::{By, NodeT};
 
 /// A framed 2x4 wall, 4 m east from the origin, 2700 tall, selected.
@@ -212,9 +213,18 @@ fn a_framing_types_picture_names_rows_the_list_has_and_its_headers_are_edited_th
 }
 
 #[test]
-fn a_new_manual_system_takes_a_system_type_with_a_rule_at_once() {
-    let mut h = app("");
+fn a_new_manual_system_takes_its_type_and_contour_at_finish() {
+    let mut h = app(BOX);
     h.state_mut().new_framing_system();
+    h.run();
+    assert!(
+        !h.state().session.model.elements.iter().any(|(_, e)| matches!(e, bimcraft_core::model::Element::FramingSystem(_))),
+        "nothing is made before Finish"
+    );
+    let corners = [P2(0.0, 0.0), P2(4000.0, 0.0), P2(4000.0, 4000.0), P2(0.0, 4000.0)];
+    h.state_mut().sketch.as_mut().expect("its contour is being drawn").lines =
+        (0..4).map(|i| SketchLine::new(corners[i], corners[(i + 1) % 4])).collect();
+    press(&mut h, "Finish Edit Mode");
     let m = &h.state().session.model;
     let (_, sys) = m
         .elements
@@ -224,7 +234,7 @@ fn a_new_manual_system_takes_a_system_type_with_a_rule_at_once() {
             _ => None,
         })
         .expect("a new system");
-    assert!(!sys.type_name.trim().is_empty(), "a Framing System Type is given at once");
+    assert!(!sys.type_name.trim().is_empty(), "a Framing System Type is given at Finish");
     assert!(
         m.types
             .framing_system
@@ -232,6 +242,7 @@ fn a_new_manual_system_takes_a_system_type_with_a_rule_at_once() {
             .is_some_and(|t| { t.framing_type.as_deref().is_some_and(|r| !r.trim().is_empty() && m.types.framing.contains_key(r)) }),
         "the type has a Framing Rule"
     );
+    assert_eq!(sys.outline.as_ref().map(Vec::len), Some(4), "the contour is its outline");
     assert!(h.state().framing_dialog.is_none(), "creation opens no dialog: its type is edited in Properties");
 }
 
