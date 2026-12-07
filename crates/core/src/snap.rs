@@ -246,6 +246,25 @@ struct Scene<'a> {
     cloud: Option<(&'a Model, Id, &'a Look)>,
 }
 
+/// Where a view cuts what a snap finds in it: the view, whether it is a plan, the level it is of and the one above (a
+/// roof's), and its cut plane. Found once for a snap, and once for all the elements of a [`Far`].
+#[derive(Clone, Copy)]
+struct Cut {
+    view: Id,
+    plan: bool,
+    level: crate::ids::Guid,
+    above: Option<crate::ids::Guid>,
+    cut: f64,
+}
+
+impl Cut {
+    fn of(m: &Model, view: Id) -> Cut {
+        // A plan is cut where its view range says, which a plan view of its own may say otherwise than its level does.
+        let level = m.guid(m.plan_level(view).unwrap_or(view));
+        Cut { view, plan: m.plan_level(view).is_some(), level, above: m.level_above(level), cut: m.shown_range(view).cut }
+    }
+}
+
 impl<'a> Scene<'a> {
     fn segment(&mut self, a: P2, b: P2, of: Option<Id>) {
         self.points.extend([(a, Kind::Endpoint, of), (b, Kind::Endpoint, of), ((a + b) * 0.5, Kind::Midpoint, of)]);
@@ -289,30 +308,66 @@ impl<'a> Scene<'a> {
     /// What `level`'s plan has within `window` mm of `p`, but for what `look` hides: a cheap look at
     /// each element's extent first, so a plan of thousands of walls costs a few microseconds a wall.
     fn of(m: &'a Model, level: Id, p: P2, window: f64, look: &'a Look, skip: Option<Id>, stair_corners: bool) -> Scene<'a> {
-        let near = candidates(m, level, p, window);
+        let near = candidates(m, level, p, window, stair_corners);
+        let at = Cut::of(m, level);
         let s =
-            Scene::of_among(m, level, p, window, look, skip, stair_corners, near.iter().filter_map(|id| Some((id, m.elements.get(*id)?))));
-        // Its twin, which tests hold it to: every element of the model, each asked the same.
+            Scene::of_among(m, &at, p, window, look, skip, stair_corners, near.iter().filter_map(|id| Some((id, m.elements.get(*id)?))));
+        // Its twin, which tests hold it to: every element of the model, each asked the same. What lies farther than `window`
+        // from `p` is never snapped to (every pick below is within its reach, and the reach within the window), and the lookup
+        // leaves out an element all of whose points and lines do: within the window, the two are the same.
         #[cfg(test)]
         {
-            let every = Scene::of_among(m, level, p, window, look, skip, stair_corners, m.elements.iter());
+            let every = Scene::of_among(m, &at, p, window, look, skip, stair_corners, m.elements.iter());
             assert!(
-                s.points == every.points
-                    && s.lines == every.lines
-                    && s.walls == every.walls
-                    && s.curves == every.curves
-                    && s.chords == every.chords,
+                s.within(p, window) == every.within(p, window),
                 "what a snap at {p:?} finds among the lookup's candidates isn't what it finds among every element"
             );
         }
         s
     }
 
+    /// What it holds within `window` of `p`, for its twin: the points and lines there, and every wall and curve (which the
+    /// scene takes only near), the chords by their curve's element.
+    #[cfg(test)]
+    #[allow(clippy::type_complexity)]
+    fn within(
+        &self,
+        p: P2,
+        window: f64,
+    ) -> (
+        Vec<(P2, Kind, Option<Id>)>,
+        Vec<(P2, P2, Option<Id>)>,
+        Vec<(Axis, f64, f64, Id)>,
+        Vec<(Curve, Option<Id>)>,
+        Vec<(P2, P2, Option<Id>)>,
+    ) {
+        let of = |k: usize| self.curves.get(k).and_then(|(_, of)| *of);
+        (
+            self.points.iter().copied().filter(|(q, _, _)| q.dist(p) <= window).collect(),
+            self.lines.iter().copied().filter(|(a, b, _)| geom::dist_to_segment(p, *a, *b) <= window).collect(),
+            self.walls.clone(),
+            self.curves.clone(),
+            self.chords.iter().map(|(a, b, k)| (*a, *b, of(*k))).collect(),
+        )
+    }
+
+    /// The box round everything it holds, `[x0, y0, x1, y1]`; none when it holds nothing.
+    fn extent(&self) -> Option<[f64; 4]> {
+        let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+        let mut add = |q: P2| b = [b[0].min(q.0), b[1].min(q.1), b[2].max(q.0), b[3].max(q.1)];
+        self.points.iter().for_each(|(q, _, _)| add(*q));
+        self.lines.iter().for_each(|(a, c, _)| [*a, *c].into_iter().for_each(&mut add));
+        self.walls.iter().for_each(|(a, _, _, _)| a.extent().into_iter().chain([a.start, a.end]).for_each(&mut add));
+        self.curves.iter().for_each(|(c, _)| c.points().into_iter().for_each(&mut add));
+        self.chords.iter().for_each(|(a, c, _)| [*a, *c].into_iter().for_each(&mut add));
+        (b[0] <= b[2] && b[1] <= b[3]).then_some(b)
+    }
+
     /// [`Scene::of`] among `elements`, in order of id.
     #[allow(clippy::too_many_arguments)]
     fn of_among<'e>(
         m: &'a Model,
-        level: Id,
+        at: &Cut,
         p: P2,
         window: f64,
         look: &'a Look,
@@ -326,14 +381,9 @@ impl<'a> Scene<'a> {
             walls: Vec::new(),
             curves: Vec::new(),
             chords: Vec::new(),
-            cloud: Some((m, level, look)),
+            cloud: Some((m, at.view, look)),
         };
-        let view = level;
-        // A plan is cut where its view range says, which a plan view of its own may say otherwise than its level does.
-        let plan = m.plan_level(view).is_some();
-        let level = m.guid(m.plan_level(view).unwrap_or(view));
-        let above = m.level_above(level);
-        let cut = m.shown_range(view).cut;
+        let Cut { view, plan, level, above, cut } = *at;
         // Whether the box round `pts` lies within `window` of `p`.
         let near = |pts: &[P2]| {
             let (lo, hi) = pts.iter().fold((P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY)), |(lo, hi), q| {
@@ -556,12 +606,21 @@ impl<'a> Scene<'a> {
 /// level), as do a level's own kinds; walls come from the tiles near, with their doors and windows; components from the
 /// level's tiles near; columns, ceilings and the kinds a plan finds among all of them (grids, floors, roofs, stairs, views,
 /// imports…) whole.
-fn candidates(m: &Model, view: Id, p: P2, window: f64) -> BTreeSet<Id> {
+fn candidates(m: &Model, view: Id, p: P2, window: f64, stair_corners: bool) -> BTreeSet<Id> {
     let lookup = m.lookup();
-    let key = m.guid(view);
     let level = m.guid(m.plan_level(view).unwrap_or(view));
-    let mut out: BTreeSet<Id> = lookup.other().collect();
     let b = [p.0 - window, p.1 - window, p.0 + window, p.1 + window];
+    // The rest of the view's candidates by their boxes, kept with the model: a storey of a tower is ten thousand of them,
+    // gathered and asked at every move of the pointer.
+    let far = m.derived.snap_far(
+        &m.elements,
+        &m.types,
+        &m.families,
+        (view, stair_corners),
+        || Far::of(m, view, stair_corners),
+        |was, ids| was.updated(m, view, stair_corners, ids),
+    );
+    let mut out: BTreeSet<Id> = far.near(b);
     // A wall shows where it spans the plan's cut ([`Model::cut_by`]): those at its height, a millimetre either side.
     let cut = m.plan_range(view).cut;
     for wall in lookup.walls_near_at(&[(b, cut - 1.0, cut + 1.0)], 1.0) {
@@ -571,6 +630,16 @@ fn candidates(m: &Model, view: Id, p: P2, window: f64) -> BTreeSet<Id> {
     }
     // A component's point within `window` of `p` each way is within `window` times the root of two.
     out.extend(lookup.components_near(level, p, window * std::f64::consts::SQRT_2 + 1.0));
+    out
+}
+
+/// What a view's snap looks for that isn't in the lookup's tiles of walls and components: what the view or its level
+/// draws of its own, the level's tags, the kinds a plan finds among all of them, by id.
+fn untiled(m: &Model, view: Id) -> BTreeSet<Id> {
+    let lookup = m.lookup();
+    let key = m.guid(view);
+    let level = m.guid(m.plan_level(view).unwrap_or(view));
+    let mut out: BTreeSet<Id> = lookup.other().collect();
     out.extend(lookup.referrers(&key));
     if let Some(Element::PlanView(crate::model::PlanView { parent: Some(parent), .. })) = m.elements.get(view) {
         out.extend(lookup.referrers(parent));
@@ -581,6 +650,220 @@ fn candidates(m: &Model, view: Id, p: P2, window: f64) -> BTreeSet<Id> {
         out.extend(lookup.rare(kind));
     }
     out
+}
+
+/// Plan cells of [`Far`], mm on a side.
+const FAR_CELL: f64 = 4000.0;
+/// The most cells an element's box goes in: one bigger is asked at every snap.
+const FAR_CELLS: i64 = 256;
+
+/// A view's [`untiled`] candidates by the box round all they can lend a snap ([`Scene::extent`], each asked with a window
+/// that reaches everywhere): an element whose box is farther than the window from the pointer lends nothing near it. An
+/// element that lends the view nothing at all is left out; an import (whose lines are found near the pointer, of many) and
+/// one whose box is too big or not finite is near everywhere.
+#[derive(Clone, Default)]
+pub(crate) struct Far {
+    /// What each of the view's untiled candidates lends.
+    lent: std::collections::HashMap<Id, Lent>,
+    cells: std::collections::HashMap<(i64, i64), BTreeSet<Id>>,
+    wide: BTreeSet<Id>,
+    /// The levels and plan views when it was made: one changed changes what every plan cuts.
+    settings: BTreeSet<Id>,
+}
+
+/// What an element lends a view's snap, for [`Far`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Lent {
+    Nothing,
+    Everywhere,
+    Within([f64; 4]),
+}
+
+/// The most elements an edit may ask [`Far`] to find again before it is made anew.
+const FAR_AGAIN: usize = 20_000;
+
+#[cfg(test)]
+thread_local! {
+    /// How many times a [`Far`] was brought up to date rather than made anew, on this thread.
+    static FAR_UPDATED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+impl Far {
+    fn of(m: &Model, view: Id, stair_corners: bool) -> Far {
+        use rayon::prelude::*;
+        let mut far = Far { settings: settings(m), ..Far::default() };
+        let at = Cut::of(m, view);
+        // Each element's box on its own, on every core.
+        let ids: Vec<Id> = untiled(m, view).into_iter().collect();
+        let lent: Vec<(Id, Option<Lent>)> = ids.par_iter().map(|id| (*id, lent(m, &at, stair_corners, *id))).collect();
+        for (id, lent) in lent {
+            if let Some(lent) = lent {
+                far.place(id, lent);
+            }
+        }
+        far
+    }
+
+    /// What element `id` lends, found and put in.
+    fn put(&mut self, m: &Model, at: &Cut, stair_corners: bool, id: Id) {
+        if let Some(lent) = lent(m, at, stair_corners, id) {
+            self.place(id, lent);
+        }
+    }
+
+    /// Element `id`, which lends `lent`, put in.
+    fn place(&mut self, id: Id, lent: Lent) {
+        match lent {
+            Lent::Within(b) => {
+                if let Some([x0, y0, x1, y1]) = cells_of(b) {
+                    for x in x0..=x1 {
+                        for y in y0..=y1 {
+                            self.cells.entry((x, y)).or_default().insert(id);
+                        }
+                    }
+                }
+            }
+            Lent::Everywhere => {
+                self.wide.insert(id);
+            }
+            Lent::Nothing => {}
+        }
+        self.lent.insert(id, lent);
+    }
+
+    /// Element `id` taken out.
+    fn remove(&mut self, id: Id) {
+        match self.lent.remove(&id) {
+            Some(Lent::Within(b)) => {
+                if let Some([x0, y0, x1, y1]) = cells_of(b) {
+                    for x in x0..=x1 {
+                        for y in y0..=y1 {
+                            if let Some(c) = self.cells.get_mut(&(x, y)) {
+                                c.remove(&id);
+                            }
+                        }
+                    }
+                }
+            }
+            Some(Lent::Everywhere) => {
+                self.wide.remove(&id);
+            }
+            _ => {}
+        }
+    }
+
+    /// This, of the model before an edit, brought up to date for `m` by `ids`, the elements the edit touched: they, what refers
+    /// to them (a door to its wall, a dimension to what it measures, a tag to its host, and so on), and what lies near where
+    /// they were and are (a run mitred to one moved) are found again, and what came into or left the view's candidates. None
+    /// where the edit changed a level or a plan view (what every plan cuts), or touched too much: it is made anew.
+    fn updated(&self, m: &Model, view: Id, stair_corners: bool, ids: &BTreeSet<Id>) -> Option<Far> {
+        let now = settings(m);
+        if ids.iter().any(|id| self.settings.contains(id) || now.contains(id)) || ids.contains(&view) || ids.len() > FAR_AGAIN {
+            return None;
+        }
+        let lookup = m.lookup();
+        // What refers to what was touched, and what refers to that, in turn.
+        let mut again: BTreeSet<Id> = ids.clone();
+        let mut edge: Vec<Id> = ids.iter().copied().collect();
+        while let Some(id) = edge.pop() {
+            for r in lookup.referrers(&m.elements.guid(id).unwrap_or_default()) {
+                if again.insert(r) {
+                    edge.push(r);
+                }
+            }
+            if again.len() > FAR_AGAIN {
+                return None;
+            }
+        }
+        let mut out = self.clone();
+        let at = Cut::of(m, view);
+        // Where they were and where they are.
+        let mut fresh = Far::default();
+        for id in ids {
+            fresh.put(m, &at, stair_corners, *id);
+        }
+        let boxes = ids.iter().flat_map(|id| [self.lent.get(id), fresh.lent.get(id)]).flatten();
+        for lent in boxes.copied().collect::<Vec<_>>() {
+            match lent {
+                Lent::Within(b) => again.extend(self.near(b)),
+                Lent::Everywhere => again.extend(self.lent.keys().copied()),
+                Lent::Nothing => {}
+            }
+        }
+        // What came into the view's candidates, and what left them.
+        let untiled = untiled(m, view);
+        again.extend(untiled.iter().copied().filter(|id| !self.lent.contains_key(id)));
+        again.extend(self.lent.keys().copied().filter(|id| !untiled.contains(id)));
+        if again.len() > FAR_AGAIN {
+            return None;
+        }
+        for id in again {
+            out.remove(id);
+            if untiled.contains(&id) {
+                out.put(m, &at, stair_corners, id);
+            }
+        }
+        out.settings = now;
+        // Its twin, which tests hold it to: made anew.
+        #[cfg(test)]
+        {
+            let whole = Far::of(m, view, stair_corners);
+            assert_eq!(out.lent, whole.lent, "the snap's kept candidates brought up to date differ from those made anew");
+            assert_eq!(out.wide, whole.wide);
+            let cells = |f: &Far| {
+                f.cells.iter().filter(|(_, c)| !c.is_empty()).map(|(k, c)| (*k, c.clone())).collect::<std::collections::BTreeMap<_, _>>()
+            };
+            assert_eq!(cells(&out), cells(&whole));
+            FAR_UPDATED.with(|n| n.set(n.get() + 1));
+        }
+        Some(out)
+    }
+
+    /// Those whose boxes may meet `b`, `[x0, y0, x1, y1]`: every one that does, and others in the same cells.
+    fn near(&self, b: [f64; 4]) -> BTreeSet<Id> {
+        let mut out: BTreeSet<Id> = self.wide.clone();
+        match cells_of(b) {
+            Some([x0, y0, x1, y1]) => {
+                for x in x0..=x1 {
+                    for y in y0..=y1 {
+                        out.extend(self.cells.get(&(x, y)).into_iter().flatten().copied());
+                    }
+                }
+            }
+            None => out.extend(self.cells.values().flatten().copied()),
+        }
+        out
+    }
+}
+
+/// The levels and plan views of `m`, by id.
+fn settings(m: &Model) -> BTreeSet<Id> {
+    let lookup = m.lookup();
+    lookup.levels().chain(lookup.rare("planview")).collect()
+}
+
+/// What element `id` lends a snap in the view `at` cuts, wherever the pointer is; none for an element that isn't there.
+fn lent(m: &Model, at: &Cut, stair_corners: bool, id: Id) -> Option<Lent> {
+    let e = m.elements.get(id)?;
+    if matches!(e, Element::CadImport(_) | Element::Image(_)) {
+        return Some(Lent::Everywhere);
+    }
+    let every = Look::default();
+    let lends = Scene::of_among(m, at, P2(0.0, 0.0), f64::INFINITY, &every, None, stair_corners, std::iter::once((&id, e)));
+    Some(match lends.extent() {
+        None => Lent::Nothing,
+        Some(b) if cells_of(b).is_none() => Lent::Everywhere,
+        Some(b) => Lent::Within(b),
+    })
+}
+
+/// The cells of [`Far`] box `b` meets; none where it isn't finite or meets too many.
+fn cells_of(b: [f64; 4]) -> Option<[i64; 4]> {
+    if !b.iter().all(|v| v.is_finite() && v.abs() < 1e12) {
+        return None;
+    }
+    let c = [b[0] / FAR_CELL, b[1] / FAR_CELL, b[2] / FAR_CELL, b[3] / FAR_CELL].map(|v| v.floor() as i64);
+    ((c[2] - c[0] + 1).saturating_mul(c[3] - c[1] + 1) <= FAR_CELLS).then_some(c)
 }
 
 /// The corners of stair `st`'s parts as section or elevation `v` sees them, along its line from its start and up, within
@@ -1364,6 +1647,49 @@ mod tests {
 
     fn at(m: &Model, p: P2, from: &[P2], o: &Snaps) -> Found {
         snap(m, 100000, p, REACH, from, false, o)
+    }
+
+    /// A snap finds what isn't in the lookup's tiles (a level's columns, floors, notes) by a box kept with the model round all
+    /// each could lend. It follows an edit, a column's type made bigger on the model itself, and an element far from the
+    /// others; a pointer far from an element doesn't ask it.
+    #[test]
+    fn the_kept_snap_candidates_follow_an_edit_and_a_type_changed() {
+        let mut s = Session::new();
+        s.script(
+            r#"type {"category": "column", "name": "Square 300", "width": 300, "depth": 300}
+               column {"at": [0,0], "type": "Square 300"}
+               column {"at": [40000,0], "type": "Square 300"}"#,
+        )
+        .unwrap();
+        let corner = |m: &Model, c: P2, half: f64| at(m, c + P2(half + 20.0, half + 20.0), &[], &Snaps::only(Kind::Endpoint));
+        assert_eq!(corner(&s.model, P2(0.0, 0.0), 150.0).at, P2(150.0, 150.0));
+        let far =
+            s.model.derived.snap_far(&s.model.elements, &s.model.types, &s.model.families, (100000, false), || panic!("kept"), |_, _| None);
+        assert!(
+            !far.near([-1000.0, -1000.0, 1000.0, 1000.0]).iter().any(|id| s
+                .model
+                .elements
+                .get(*id)
+                .and_then(|e| e.column())
+                .is_some_and(|c| c.at.0 > 1.0)),
+            "the far column is asked near the first"
+        );
+        // Its type twice as big, on the model and not by a command: the corner moves out.
+        let m = std::sync::Arc::make_mut(&mut s.model);
+        for t in m.types.column.values_mut() {
+            (t.width, t.depth) = (t.width * 2.0, t.depth * 2.0);
+        }
+        assert_eq!(corner(&s.model, P2(0.0, 0.0), 300.0).at, P2(300.0, 300.0));
+        // A column placed far off is found there, the kept candidates brought up to date by the edit.
+        let updated = super::FAR_UPDATED.with(std::cell::Cell::get);
+        s.execute("column", &serde_json::json!({"at": [80000, 5000], "type": "Square 300"})).unwrap();
+        assert_eq!(corner(&s.model, P2(80000.0, 5000.0), 300.0).at, P2(80300.0, 5300.0));
+        assert_eq!(super::FAR_UPDATED.with(std::cell::Cell::get), updated + 1, "made anew rather than brought up to date");
+        // Moved, it is found where it went and not where it was.
+        let id = s.model.elements.iter().filter(|(_, e)| e.column().is_some()).map(|(id, _)| *id).max().unwrap();
+        s.execute("move", &serde_json::json!({"ids": [id], "by": [0, 3000]})).unwrap();
+        assert_eq!(corner(&s.model, P2(80000.0, 8000.0), 300.0).at, P2(80300.0, 8300.0));
+        assert_eq!(corner(&s.model, P2(80000.0, 5000.0), 300.0).kind, Kind::Free);
     }
 
     #[test]

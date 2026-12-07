@@ -8211,3 +8211,19 @@ fn a_wall_of_an_unknown_type_says_its_area_is_unknown() {
     assert!(warnings.iter().any(|w| w.contains(&format!("wall {id}")) && w.contains("No Such Type")), "{warnings:?}");
     assert!(m.quantities(id).is_none(), "no area is known");
 }
+
+/// The window reads a project on a session of its own and takes the model it opened: the read checked it, so the first edit
+/// after it checks what it changes, not the whole model. The 100-storey tower's first edit checked its million elements, 1.2 s.
+#[test]
+fn a_model_opened_on_another_session_is_taken_as_checked() {
+    let project = temp("opened-elsewhere.bimc");
+    let mut s = Session::new();
+    s.script(crate::sample::SAMPLE).unwrap();
+    run(&mut s, "save", json!({"path": project}));
+    let mut read = Session::new();
+    run(&mut read, "open", json!({"path": project}));
+    let _ = std::fs::remove_file(&project);
+    let mut window = Session::new();
+    window.reset_shared(Arc::clone(&read.model), None);
+    assert!(window.checked(), "the model read isn't taken as checked");
+}

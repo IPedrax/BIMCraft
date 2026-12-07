@@ -177,17 +177,9 @@ impl BimApp {
     }
 
     /// The project with what its links build, which its views draw and snap to; the project itself where it links nothing.
-    /// Made again only when the project changes.
+    /// Kept by the session, and brought up to date by what an edit changed.
     fn linked_model(&mut self) -> Arc<Model> {
-        let model = Arc::clone(&self.session.model);
-        if let Some((from, seen)) = &self.seen
-            && Arc::ptr_eq(from, &model)
-        {
-            return Arc::clone(seen);
-        }
-        let seen = bimcraft_core::link::seen(&model);
-        self.seen = Some((model, Arc::clone(&seen)));
-        seen
+        self.session.seen()
     }
 
     /// Temporary Hide Element (HH), or with `category`, Hide Category (HC), of what is selected.
