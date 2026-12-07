@@ -570,6 +570,20 @@ const SHORTCUTS: [(&str, &str); 70] = [
 /// How far an arrow key nudges the selection on screen, in pixels, before [`nudge_step`] rounds it to a length.
 const NUDGE_PX: f64 = 10.0;
 
+/// The commands that make annotation in a plan, which `BimApp::run` puts in the ceiling plan when it is the view on screen.
+const CEILING_ANNOTATION: [&str; 10] = [
+    "dimension",
+    "tag",
+    "text",
+    "spot",
+    "spot_slope",
+    "spot_coordinate",
+    "detail_line",
+    "filled_region",
+    "detail_group",
+    "repeating_detail",
+];
+
 /// The length an arrow key nudges by in a view of `scale` pixels a millimetre: [`NUDGE_PX`] pixels' worth, rounded down to 1, 2
 /// or 5 times a power of ten, so a step reads as a round number at any zoom; a millimetre at the least.
 pub(crate) fn nudge_step(scale: f64) -> f64 {
@@ -2392,6 +2406,7 @@ impl BimApp {
     /// guest's commands can go to the host (COWORK-PLAN.md). A test reads the sources for any other.
     pub(crate) fn exec(&mut self, id: &str, params: &Value) -> Result<Value, String> {
         self.made_in();
+        let params = &self.in_ceiling(id, params);
         let result = match &mut self.cowork {
             Some(cowork::Live::Guest(joined)) => joined.exec(&mut self.session, id, params),
             _ => self.session.execute(id, params),
@@ -2412,9 +2427,24 @@ impl BimApp {
         result
     }
 
+    /// Command `id`'s `params` as the view on screen makes them: one that makes annotation, run in a ceiling plan, makes it in
+    /// the ceiling plan rather than its floor plan (`ceiling`), unless it changes an element (`id`).
+    fn in_ceiling<'a>(&self, id: &str, params: &'a Value) -> std::borrow::Cow<'a, Value> {
+        if !matches!(self.sheet, Sheet::Ceiling(_)) || !CEILING_ANNOTATION.contains(&id) || params.get("id").is_some() {
+            return std::borrow::Cow::Borrowed(params);
+        }
+        let mut p = params.clone();
+        if let Some(o) = p.as_object_mut() {
+            o.insert("ceiling".into(), Value::Bool(true));
+        }
+        std::borrow::Cow::Owned(p)
+    }
+
     /// Several commands as one undo step named `label`, all or nothing: what each gave, or the error.
     pub(crate) fn exec_batch(&mut self, label: &str, commands: &[(&str, Value)]) -> Result<Vec<Value>, String> {
         self.made_in();
+        let commands: Vec<(&str, Value)> = commands.iter().map(|(c, p)| (*c, self.in_ceiling(c, p).into_owned())).collect();
+        let commands = commands.as_slice();
         let result = match &mut self.cowork {
             Some(cowork::Live::Guest(joined)) => joined.batch(&mut self.session, label, commands),
             _ => self.session.transaction(label, |s| commands.iter().map(|(c, p)| s.execute(c, p)).collect()),
@@ -3231,7 +3261,7 @@ impl BimApp {
                 (Tool::Stair(_), true) if self.stair_shape == StairShape::Risers => self.finish_stair_sketch(level),
                 (Tool::Stair(_), true) if self.stair_shape != StairShape::Spiral => self.finish_stair_path(level),
                 (Tool::Mass(_), true) => self.finish_mass(level),
-                (Tool::DetailLine(_), true) => self.finish_detail_line(level),
+                (Tool::DetailLine(_), true) => self.finish_detail_line(self.plan_key().unwrap_or(level)),
                 (Tool::SketchLine(_), true) if self.shape().open_ended() => self.finish_open_shape(),
                 (_, true) => self.finish_wall(),
                 (_, false) => self.place_typed(level),
@@ -4168,6 +4198,14 @@ impl BimApp {
     /// The level of the plan on screen, a floor plan or a ceiling plan (of a plan view, its level's).
     pub(crate) fn plan_level(&self) -> Option<Id> {
         self.plan_key().and_then(|key| self.session.model.plan_level(key))
+    }
+
+    /// The view on screen that annotation drawn now goes in: a plan's key, or a section, an elevation or a detail of one.
+    pub(crate) fn annotation_view(&self) -> Option<Id> {
+        match self.sheet {
+            Sheet::Plan(key) | Sheet::Ceiling(key) | Sheet::Section(key) => Some(key),
+            _ => None,
+        }
     }
 
     /// The key of the plan on screen: its level's, or a plan view's.
@@ -5838,7 +5876,7 @@ impl BimApp {
 
     /// Tag All: the doors and windows of the plan's level that have no tag yet.
     fn tag_all(&mut self) {
-        if let Sheet::Plan(level) = self.sheet {
+        if let Sheet::Plan(level) | Sheet::Ceiling(level) = self.sheet {
             self.run("tag", json!({"level": level, "leader": self.tag_leader}));
         }
     }

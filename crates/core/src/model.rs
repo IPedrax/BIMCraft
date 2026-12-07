@@ -255,6 +255,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 24 also: a section or an elevation may start seeing `near` mm past its line (`Section::near`, its near clip), as `depth` is
 /// where it stops; a build that reads up to 23 would leave `near` out as a field it doesn't know and draw what it cuts away, not
 /// say "saved by a newer BIMCraft". A file of 24 needs no step for it: without `near` a view starts at its line.
+/// 24 also: a plan's annotation (a dimension, a tag, a note, a spot, a detail line, a filled region) may be in its reflected ceiling
+/// plan (`ceiling`); a build that reads up to 23 would leave it out and draw it in the floor plan, as issue 681 found. A
+/// section's or an elevation's dimension may measure to what the view sees edge on of a wall, a floor, a ceiling, a column, a
+/// door or a window, its top and bottom new faces (`Face::Top`, `Face::Bottom`); a build that reads up to 23 would drop it. A file
+/// of 23 needs no step: it holds none of them.
 pub const FORMAT: u32 = 24;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -1321,6 +1326,11 @@ pub enum Face {
     /// ([`Model::component_reference_lines`]). Its datums are its `Centre` (Center (Front/Back)) and `Across` (Center
     /// (Left/Right)), as a column's centre lines are. New in file format 21.
     Plane(Guid),
+    /// The top and the bottom of what a section or an elevation sees edge on: a floor's or a ceiling's faces, a wall's top
+    /// and base, a door's or a window's head and sill, a column's top and base. Only a section's or an elevation's
+    /// dimension measures to them ([`crate::drawing_plane::reference`]). New in file format 21.
+    Top,
+    Bottom,
 }
 
 impl Face {
@@ -1354,6 +1364,8 @@ impl Face {
             Face::End => "end",
             Face::Edge(_) => "edge",
             Face::Plane(_) => "reference plane",
+            Face::Top => "top",
+            Face::Bottom => "bottom",
         }
     }
 }
@@ -1463,6 +1475,9 @@ pub struct Dimension {
     /// The plan view of `level` it is in, when not the level's own plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<Guid>,
+    /// In its plan's reflected ceiling plan rather than its floor plan.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ceiling: bool,
     #[serde(default)]
     pub kind: DimKind,
     /// A linear dimension's: which way its line runs.
@@ -1649,6 +1664,9 @@ impl Orient {
 #[serde(deny_unknown_fields)]
 pub struct Note {
     pub view: Guid,
+    /// In its plan's reflected ceiling plan rather than its floor plan.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ceiling: bool,
     pub at: P2,
     pub text: String,
     #[serde(rename = "type", default)]
@@ -1840,6 +1858,9 @@ pub const CAD_SCALE: std::ops::RangeInclusive<f64> = 1e-6..=1e7;
 #[serde(deny_unknown_fields)]
 pub struct Spot {
     pub view: Guid,
+    /// In its plan's reflected ceiling plan rather than its floor plan.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ceiling: bool,
     pub at: P2,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<Guid>,
@@ -1870,6 +1891,7 @@ impl Spot {
     pub fn new(view: Guid, at: P2) -> Spot {
         Spot {
             view,
+            ceiling: false,
             at,
             host: None,
             slope: false,
@@ -2140,6 +2162,9 @@ pub struct Tag {
     /// The plan view of its host's level it is in, when not the level's own plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<Guid>,
+    /// In its plan's reflected ceiling plan rather than its floor plan.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ceiling: bool,
     pub offset: P2,
     /// A line from the tag to what it names.
     #[serde(default)]
@@ -8080,11 +8105,26 @@ impl Model {
         }
     }
 
-    /// Whether plan `key` draws annotation `e`: when it is in the plan, or in the parent of a dependent view.
-    pub fn annotation_in(&self, e: &Element, key: impl Key) -> bool {
+    /// Whether annotation `e` is in its plan's reflected ceiling plan rather than its floor plan.
+    pub fn annotation_ceiling(e: &Element) -> bool {
+        match e {
+            Element::Dimension(Dimension { ceiling, .. })
+            | Element::Tag(Tag { ceiling, .. })
+            | Element::Text(Note { ceiling, .. })
+            | Element::Spot(Spot { ceiling, .. })
+            | Element::DetailLine(DetailLine { ceiling, .. })
+            | Element::FilledRegion(FilledRegion { ceiling, .. }) => *ceiling,
+            _ => false,
+        }
+    }
+
+    /// Whether plan `key` draws annotation `e`, its floor plan or, `up`, its reflected ceiling plan: when it is in that plan,
+    /// or in the same plan of the parent of a dependent view. A view that is no plan (a section, a sheet) has only itself.
+    pub fn annotation_in(&self, e: &Element, key: impl Key, up: bool) -> bool {
         let Some(at) = self.annotation_plan(e) else { return false };
         let key = self.guid(key);
-        at == key || matches!(self.elements.get(key), Some(Element::PlanView(PlanView { parent: Some(p), .. })) if *p == at)
+        Self::annotation_ceiling(e) == up
+            && (at == key || matches!(self.elements.get(key), Some(Element::PlanView(PlanView { parent: Some(p), .. })) if *p == at))
     }
 
     /// The names of a category's types (wall, floor, door or window, in any case, singular or
@@ -10002,7 +10042,7 @@ impl Model {
             Face::Right => (c.at - v * d - u * w, c.at - v * d + u * w),
             Face::Start => (c.at - u * w - v * d, c.at - u * w + v * d),
             Face::End => (c.at + u * w - v * d, c.at + u * w + v * d),
-            Face::Edge(_) | Face::Plane(_) => {
+            Face::Edge(_) | Face::Plane(_) | Face::Top | Face::Bottom => {
                 return Err(format!("column {id} has no numbered edges or reference planes; measure to its centre lines or faces"));
             }
         })
@@ -10074,7 +10114,7 @@ impl Model {
                     Face::Right => (axis.at(a, int), axis.at(b, int)),
                     Face::Start => (axis.at(a, int), axis.at(a, ext)),
                     Face::End => (axis.at(b, int), axis.at(b, ext)),
-                    Face::Across | Face::Edge(_) | Face::Plane(_) => {
+                    Face::Across | Face::Edge(_) | Face::Plane(_) | Face::Top | Face::Bottom => {
                         return Err(format!("wall {} has no across line; measure to its centre line, faces or ends", r.id));
                     }
                 })
@@ -10089,7 +10129,7 @@ impl Model {
                     Face::Centre => middle,
                     Face::Start => middle - t.width / 2.0,
                     Face::End => middle + t.width / 2.0,
-                    Face::Left | Face::Right | Face::Across | Face::Edge(_) | Face::Plane(_) => {
+                    Face::Left | Face::Right | Face::Across | Face::Edge(_) | Face::Plane(_) | Face::Top | Face::Bottom => {
                         return Err(format!("{what} has a centre and two jambs, start and end; measure to one of those"));
                     }
                 };
@@ -10111,7 +10151,7 @@ impl Model {
                     Face::Centre => Ok((a, b)),
                     Face::Start => Ok((a - n, a + n)),
                     Face::End => Ok((b - n, b + n)),
-                    Face::Left | Face::Right | Face::Across | Face::Edge(_) | Face::Plane(_) => {
+                    Face::Left | Face::Right | Face::Across | Face::Edge(_) | Face::Plane(_) | Face::Top | Face::Bottom => {
                         Err(format!("detail line {} has a line and two ends; measure to one of those", r.id))
                     }
                 }
@@ -10398,7 +10438,7 @@ impl Model {
                     Face::Left => ext,
                     Face::Right => int,
                     Face::Centre => (ext + int) / 2.0,
-                    Face::Start | Face::End | Face::Across | Face::Edge(_) | Face::Plane(_) => {
+                    Face::Start | Face::End | Face::Across | Face::Edge(_) | Face::Plane(_) | Face::Top | Face::Bottom => {
                         return Err(format!("wall {}'s ends are straight; {what}", r.id));
                     }
                 };
@@ -12302,6 +12342,11 @@ impl Model {
         if let Some(u) = crate::underlay::of_element(e) {
             crate::underlay::check(self, id, u)?;
         }
+        if Self::annotation_ceiling(e)
+            && !self.annotation_plan(e).is_some_and(|v| matches!(self.elements.get(v), Some(Element::Level(_) | Element::PlanView(_))))
+        {
+            return Err(format!("{who}: it is in a ceiling plan, which only a level's plan or a plan view has; leave `ceiling` off"));
+        }
         let level_ok = |l: Guid| self.level(l).map(|_| ()).ok_or(format!("{who}: level {} doesn't exist", self.shown(l)));
         // A view annotation is drawn in: a plan, a section or an elevation, or with `sheets`, a sheet.
         let view_ok = |v: Guid, sheets: bool| match self.elements.get(v) {
@@ -12793,8 +12838,13 @@ impl Model {
                 } else {
                     level_ok(d.level)?;
                 }
+                // In a plan view of its level, or a detail (callout) of one of that level's plans.
                 if let Some(v) = d.view.filter(|_| !vertical) {
-                    self.plan_view_of(v, d.level).ok_or_else(|| format!("{who}: view {} isn't a plan view of its level", self.shown(v)))?;
+                    let detail = matches!(self.elements.get(v), Some(Element::DetailView(_)))
+                        && self.plan_level(v).is_some_and(|l| self.same(l, d.level));
+                    if !detail && self.plan_view_of(v, d.level).is_none() {
+                        return Err(format!("{who}: view {} isn't a plan view of its level, or a detail of one", self.shown(v)));
+                    }
                 }
                 point(&who, d.at)?;
                 if !self.dimension_types.contains_key(&d.type_name) {
@@ -14021,10 +14071,13 @@ impl Model {
                     return Err(format!("{who}: element {} doesn't exist", t.host));
                 };
                 if let Some(v) = t.view {
+                    // A plan view of its host's level, or a detail (callout) of one of that level's plans.
                     let level = self.level_of(e);
-                    level
-                        .and_then(|l| self.plan_view_of(v, l))
-                        .ok_or_else(|| format!("{who}: view {} isn't a plan view of its host's level", self.shown(v)))?;
+                    let detail = matches!(self.elements.get(v), Some(Element::DetailView(_)))
+                        && level.is_some_and(|l| self.plan_level(v).is_some_and(|p| self.same(p, l)));
+                    if !detail && level.and_then(|l| self.plan_view_of(v, l)).is_none() {
+                        return Err(format!("{who}: view {} isn't a plan view of its host's level, or a detail of one", self.shown(v)));
+                    }
                 }
                 // A door or window whose wall is gone is the wall's to complain of; anything else needs a place in a plan.
                 if !matches!(host, Element::Door(_) | Element::Window(_)) && self.anchor(t.host).is_none() {

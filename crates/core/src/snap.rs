@@ -391,34 +391,45 @@ impl<'a> Scene<'a> {
             });
             p.0 >= lo.0 - window && p.0 <= hi.0 + window && p.1 >= lo.1 - window && p.1 <= hi.1 + window
         };
+        // A snap doesn't know which of a plan's two drawings it is asked in, its floor plan or its ceiling plan: the
+        // annotation of both.
+        let in_either = |m: &Model, e: &Element, view: Id| m.annotation_in(e, view, false) || m.annotation_in(e, view, true);
         for (&id, e) in elements.filter(|(id, _)| look.shows(**id) && skip != Some(**id)) {
             let of = Some(id);
             let ring = |pts: &[P2]| if near(pts) { pts.iter().map(|q| (*q, Kind::Endpoint, of)).collect::<Vec<_>>() } else { Vec::new() };
             match e {
                 // What a view draws of its own, in a section as in a plan.
-                Element::FilledRegion(r) if m.annotation_in(e, view) => {
+                Element::FilledRegion(r) if in_either(m, e, view) => {
                     for line in &r.sketch {
                         s.curve(&line.curve, p, window, of);
                     }
                 }
-                Element::DetailLine(l) if m.annotation_in(e, view) => s.curve(&l.curve, p, window, of),
+                Element::DetailLine(l) if in_either(m, e, view) => s.curve(&l.curve, p, window, of),
                 // A section or an elevation snaps to the corners of a stair's steps, landings and stringers where it sees them.
                 Element::Stair(st) if !plan => {
                     if let Some(v) = m.section(view) {
                         section_stair(&mut s, m, v, st, p, window, of);
                     }
                 }
-                // The rest is a plan's: a section has none of it.
-                _ if !plan => {}
-                // Annotation's anchors: where it is placed, and the points its leader or dimension line reaches.
-                Element::Text(n) if m.annotation_in(e, view) => {
+                // Annotation's anchors: where it is placed, and the points its leader or dimension line reaches; in a section
+                // as in a plan.
+                Element::Text(n) if in_either(m, e, view) => {
                     s.points.push((n.at, Kind::Anchor, of));
                     if let Some(to) = n.leader {
                         s.points.push((to, Kind::Anchor, of));
                     }
                 }
-                Element::Spot(sp) if m.annotation_in(e, view) => s.points.push((sp.at, Kind::Anchor, of)),
-                Element::Tag(t) if m.annotation_in(e, view) && m.elements.id(t.host).is_some_and(|id| look.shows(id)) => {
+                Element::Spot(sp) if in_either(m, e, view) => s.points.push((sp.at, Kind::Anchor, of)),
+                Element::Dimension(d) if in_either(m, e, view) => {
+                    s.points.push((d.at, Kind::Anchor, of));
+                    let (along, stations) = m.stations(d);
+                    for (at, _, _) in stations {
+                        s.points.push((d.at + along * at, Kind::Anchor, of));
+                    }
+                }
+                // The rest is a plan's: a section has none of it.
+                _ if !plan => {}
+                Element::Tag(t) if in_either(m, e, view) && m.elements.id(t.host).is_some_and(|id| look.shows(id)) => {
                     if let Some(host) = m.anchor(t.host) {
                         s.points.push((host + t.offset, Kind::Anchor, of));
                         if t.leader {
@@ -426,7 +437,7 @@ impl<'a> Scene<'a> {
                         }
                     }
                 }
-                Element::Dimension(d) if m.annotation_in(e, view) => {
+                Element::Dimension(d) if in_either(m, e, view) => {
                     s.points.push((d.at, Kind::Anchor, of));
                     // Kept with the model: finding them asks each reference's line, a wall's outline, at every move.
                     let find = || {
@@ -441,8 +452,8 @@ impl<'a> Scene<'a> {
                         s.points.push((d.at + *along * *at, Kind::Anchor, of));
                     }
                 }
-                Element::DetailGroup(g) if m.annotation_in(e, view) => s.points.push((g.at, Kind::Anchor, of)),
-                Element::RepeatingDetail(r) if m.annotation_in(e, view) => {
+                Element::DetailGroup(g) if in_either(m, e, view) => s.points.push((g.at, Kind::Anchor, of)),
+                Element::RepeatingDetail(r) if in_either(m, e, view) => {
                     s.points.extend([(r.start, Kind::Anchor, of), (r.end, Kind::Anchor, of)]);
                     if let Some(places) = r.places() {
                         s.points.extend(places.into_iter().map(|(at, _)| (at, Kind::Anchor, of)).filter(|(at, _, _)| near(&[*at])));
@@ -1219,7 +1230,9 @@ pub fn snap_with(m: &Model, level: Id, p: P2, reach: Reach, from: &[P2], square:
     for (a, b) in under.iter().filter(|(a, b)| geom::dist_to_segment(p, *a, *b) <= near).take(MAX_UNDER) {
         scene.segment(*a, *b, None);
     }
-    solve(scene, p, reach, from, square, o, false)
+    // A section's or an elevation's lines (its levels, a floor's top) take the nearest point on them, as a sketch's do: it has
+    // no walls in plan to take it instead.
+    solve(scene, p, reach, from, square, o, m.plan_level(level).is_none())
 }
 
 /// The most of an underlay's lines near the cursor that are snapped to: the first, which a dense hatch would otherwise
@@ -2646,6 +2659,7 @@ mod tests {
             guid: crate::ids::Guid::default(),
             element: Element::DetailLine(crate::lines::DetailLine {
                 view: crate::ids::Guid::default(),
+                ceiling: false,
                 curve: Curve::line(P2(0.0, 0.0), P2(0.0, 5.0)),
                 style: "Thin Lines".into(),
                 insulation: None,

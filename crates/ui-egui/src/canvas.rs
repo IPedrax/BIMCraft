@@ -4026,7 +4026,8 @@ impl BimApp {
             Tool::Tag => {
                 if let Some(id) = hovered {
                     let label = self.tag_label.trim();
-                    self.run("tag", json!({"ids": [id], "leader": self.tag_leader, "label": (!label.is_empty()).then_some(label)}));
+                    let p = json!({"ids": [id], "level": key, "leader": self.tag_leader, "label": (!label.is_empty()).then_some(label)});
+                    self.run("tag", p);
                 }
             }
             // The selected walls, onto the roof or floor picked; then Modify, the walls still selected.
@@ -4157,14 +4158,14 @@ impl BimApp {
                     }
                     draw::Shape::PickLines => {
                         if let Some(c) = hovered.and_then(|id| self.picked_curve(id, v.mm(at))) {
-                            self.make_detail_lines(level, &[c]);
+                            self.make_detail_lines(key, &[c]);
                         }
                     }
                     _ => {
                         // A click places what the preview shows: the reading's numbers lock the point as `Enter` does.
                         let points = self.points().cloned().unwrap_or_default();
                         let p = self.typed_end(&points, p);
-                        self.place_detail_line(level, p);
+                        self.place_detail_line(key, p);
                         if self.drawing.armed {
                             self.clear_typed();
                         }
@@ -4684,10 +4685,10 @@ impl BimApp {
     /// The Detail Line tool's next point. A line a click, as walls are: each click after the first makes a line from the
     /// one before, and with Chain goes on from there until back on the first point. With Polyline, the points gather into
     /// one line, closed when back on the first, else finished with Enter.
-    pub(crate) fn place_detail_line(&mut self, level: Id, p: P2) {
+    pub(crate) fn place_detail_line(&mut self, view: Id, p: P2) {
         if !matches!(self.shape(), draw::Shape::Line | draw::Shape::Polyline) {
             if let Some(made) = self.shape_click(p) {
-                self.make_detail_lines(level, &made);
+                self.make_detail_lines(view, &made);
             }
             return;
         }
@@ -4700,7 +4701,7 @@ impl BimApp {
         // The last point clicked again ends the chain, or makes the polyline, as Enter does.
         if last.dist(p) <= TOL {
             if path.len() >= 2 {
-                self.finish_detail_line(level);
+                self.finish_detail_line(view);
             } else {
                 path.clear();
                 self.canvas.guides_reset();
@@ -4709,7 +4710,7 @@ impl BimApp {
         }
         if polyline {
             if path.len() >= 2 && first.dist(p) <= TOL {
-                self.finish_detail_line_closed(level, true);
+                self.finish_detail_line_closed(view, true);
             } else {
                 path.push(p);
             }
@@ -4720,7 +4721,7 @@ impl BimApp {
         }
         // Beside the points clicked, by the Options Bar's Offset.
         let line = draw::offset_line(last, p, self.draw_options().offset);
-        let mut params = json!({"start": point(line[0]), "end": point(line[1]), "view": level});
+        let mut params = json!({"start": point(line[0]), "end": point(line[1]), "view": view});
         self.line_extras(&mut params);
         if self.run("detail_line", params).is_some() {
             let Tool::DetailLine(path) = &mut self.tool else { return };
@@ -4776,14 +4777,14 @@ impl BimApp {
         true
     }
 
-    /// The Detail Line tool's Enter: with Polyline, a detail line through the points clicked, in the plan of `level`;
+    /// The Detail Line tool's Enter: with Polyline, a detail line through the points clicked, in the plan of `view`;
     /// else the chain ends, its lines made as it went.
-    pub(crate) fn finish_detail_line(&mut self, level: Id) {
+    pub(crate) fn finish_detail_line(&mut self, view: Id) {
         if self.one_line() {
-            self.finish_detail_line_closed(level, false);
+            self.finish_detail_line_closed(view, false);
         } else if self.shape().open_ended() {
             if let Some(made) = self.finish_shape() {
-                self.make_detail_lines(level, &made);
+                self.make_detail_lines(view, &made);
             }
         } else if let Tool::DetailLine(path) = &mut self.tool {
             path.clear();
@@ -4793,13 +4794,13 @@ impl BimApp {
 
     /// A detail line through the points clicked, round to the first again where `closed`, in the Options Bar's line
     /// style; fewer than two points make none.
-    fn finish_detail_line_closed(&mut self, level: Id, closed: bool) {
+    fn finish_detail_line_closed(&mut self, view: Id, closed: bool) {
         let Tool::DetailLine(path) = &mut self.tool else { return };
         let path = std::mem::take(path);
         if path.len() < 2 {
             return;
         }
-        let mut p = json!({"points": path.iter().map(|q| point(*q)).collect::<Vec<_>>(), "view": level, "closed": closed});
+        let mut p = json!({"points": path.iter().map(|q| point(*q)).collect::<Vec<_>>(), "view": view, "closed": closed});
         self.line_extras(&mut p);
         self.run("detail_line", p);
     }
@@ -4946,8 +4947,9 @@ impl BimApp {
         if matches!(self.tool, Tool::Member(_)) {
             return self.place_member(p);
         }
+        // In the plan on screen, a plan view's own rather than its level's.
         if matches!(self.tool, Tool::DetailLine(_)) {
-            return self.place_detail_line(level, p);
+            return self.place_detail_line(self.plan_key().unwrap_or(level), p);
         }
         match &mut self.tool {
             // A line: each click after the first builds the wall from the one before it.
@@ -5732,7 +5734,7 @@ impl BimApp {
                 Element::Dimension(d)
                     if matches!(d.kind, DimKind::Aligned | DimKind::Linear)
                         && !d.alignment
-                        && m.annotation_in(e, key)
+                        && m.annotation_in(e, key, matches!(self.sheet, Sheet::Ceiling(_)))
                         && d.refs.iter().any(|r| r.id == sel_guid) =>
                 {
                     Some((id, d.clone()))
@@ -5828,7 +5830,7 @@ impl BimApp {
                 continue;
             }
             let selected = matches!(self.selection.as_slice(), [one] if *one == id) && self.tool == Tool::Modify;
-            if !(selected || d.equal && cursor.is_some()) || !m.annotation_in(e, key) {
+            if !(selected || d.equal && cursor.is_some()) || !m.annotation_in(e, key, matches!(self.sheet, Sheet::Ceiling(_))) {
                 continue;
             }
             let (n, st) = m.stations(d);
@@ -5980,7 +5982,7 @@ impl BimApp {
         let lookup = m.lookup();
         for id in lookup.dimensions() {
             let Some(e @ Element::Dimension(d)) = m.elements.get(id) else { continue };
-            if d.locked.is_empty() || Some(id) == alone || !m.annotation_in(e, key) {
+            if d.locked.is_empty() || Some(id) == alone || !m.annotation_in(e, key, matches!(self.sheet, Sheet::Ceiling(_))) {
                 continue;
             }
             if d.alignment {
@@ -6761,6 +6763,7 @@ impl BimApp {
                     sketched(&Element::Tag(Tag {
                         host: m.guid(id),
                         view: in_view(),
+                        ceiling: matches!(self.sheet, Sheet::Ceiling(_)),
                         offset: m.tag_offset(id),
                         leader: self.tag_leader,
                         label,

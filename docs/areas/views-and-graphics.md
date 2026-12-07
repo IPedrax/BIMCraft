@@ -182,7 +182,7 @@ on paper, so it reads the same at any scale (`Solid` is none, a name no pattern 
 pattern; both are library entries (`Kind::LinePattern`, `Kind::LineStyle`), so a style names its pattern and a detail line its style
 by GUID in a file, and a rename (`rename_entry`) follows everywhere. A project starts with ours, named in its language
 (`lines::patterns`, `lines::styles`); one in use can't be deleted. A `DetailLine` (category `line`, Lines in Visibility/Graphics) is
-drawn in one view, as a text note is: a level's plan (not its ceiling plan), a section or an elevation, or a sheet, in the view's own
+drawn in one view, as a text note is: a level's plan or its ceiling plan (`ceiling`), a section or an elevation, or a sheet, in the view's own
 terms, and goes with it. `render::detail_line` draws it in its style's pen with the model's line weights, its colour and its
 pattern's dashes in pixels at the view's paper (`LinePattern::dash`); a repeat under two pixels draws solid. A primitive's dash is
 any list of on and off lengths (`Prim::Line::dash`), which SVG, PDF, the PNG and the canvas all take. The desktop has Annotate >
@@ -663,7 +663,16 @@ which level a key shows, and everything that draws or measures the model takes t
 what is the view's own takes the key: its graphics (`graphics_of`), view range (`view_range_of`, which a template may control), crop (`crop_of`)
 and annotation. Annotation says which view it is in: a note or a spot elevation by `view`, a dimension or a tag by an optional `view` beside its
 `level` or its host (none: the level's own plan), and `Model::annotation_in` asks whether a plan draws it. A command that takes a `level` takes a
-plan view too (`plan_param`): what is built stands on its level, what is dimensioned or tagged is in the view. A dependent view (`parent`) follows
+plan view too (`plan_param`): what is built stands on its level, what is dimensioned or tagged is in the view; a tag and a dimension take a
+detail (callout) of a plan there too, and are in it (`annotation_plan_param`).
+
+A level's ceiling plan and each plan view's are drawings of the same key, so a plan's annotation (a dimension, a tag, a note, a spot, a
+detail line, a filled region) says which of the two it is in: `ceiling` (issue 681). The commands that make one take `ceiling: true`
+(refused outside a level's plan or a plan view), `Model::annotation_in(e, key, up)` asks of the floor plan or, `up`, the ceiling plan, and
+`draw_plan` draws each plan's own; Tag All counts the tags of the plan it tags in. The desktop's `BimApp::exec` adds `ceiling` to every
+annotation command (`CEILING_ANNOTATION`) run while a ceiling plan is on screen, so no tool can forget it. A detail group or a repeating
+detail isn't placed in a ceiling plan (its members are the floor plan's): the commands refuse `ceiling`, and `Model::check` refuses a detail
+group holding a ceiling plan's annotation. A snap doesn't know which of the two drawings it is asked in, and takes the annotation of both. A dependent view (`parent`) follows
 its parent's view range and graphics (`plan_source`; `graphics`, `scale`, `detail` and `visual_style` refuse it, naming the parent), has a crop
 of its own and draws its parent's annotation as well as its own. Deleting a view deletes what is annotated in it and its dependents; a level
 takes its plan views with it. A project that has none writes the same file as before. A plan's own name, lettered at its bottom left, is in the drawings that make an image (`plan`, `ceiling_plan`: `titled`), not in the window's (`draw`, `draw_ceiling`) or a sheet's (`draw_at`), where the tab and the viewport's title say it. The desktop: View > Duplicate View, DP, and the Project
@@ -1023,7 +1032,13 @@ grid in `Grid - ISO 128` (or the first type there is) and the starter set put ba
 ## Dimensions
 
 Sections/elevations use `drawing_plane::reference` for aligned/linear dimensions: levels, grids perpendicular to the
-view line and detail references owned by that view. Their placement is `[along,height]`, and both `level` and `view`
+view line, detail references owned by that view, and what the view sees edge on of walls, floors, ceilings, columns, doors
+and windows (issue 682): `Face::Top` and `Face::Bottom` (a floor's and a ceiling's faces, a wall's top and base, a door's or
+a window's head and sill, a column's top and base), level lines as far along the view as the element reaches; and the
+element's upright plan references (a wall's faces and ends, a column's, a jamb or a door's centre) where they stand square to
+the view line, as tall as the element. A height that isn't one level line (a sloped or shaped floor, a wall or a column
+attached over or under, a profiled wall) and an upright face at an angle to the view are refused, saying what to measure
+instead. Their placement is `[along,height]`, and both `level` and `view`
 hold the view GUID. Format 21 protects that interpretation; format 20 needs no data conversion. These dimensions
 measure only: locks, equality and driving values are refused. The plan reference/constraint behavior below remains
 unchanged. See [vertical drawing tools](desktop.md#drawing-tools-in-sections-and-elevations) for the supported input.
