@@ -25,6 +25,7 @@ pub mod info;
 pub mod inventory;
 mod names;
 mod openings;
+mod phases;
 mod pipes;
 mod placement;
 pub mod preview;
