@@ -23861,3 +23861,7 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:974
 msgid "Material(s) not in the project's library, drawn in a plain stand-in: {}. Add them in Manage > Materials."
 msgstr ""
+
+#: crates/core/src/commands.rs:3990
+msgid "Sun Position"
+msgstr ""

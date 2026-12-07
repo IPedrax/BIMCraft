@@ -4370,6 +4370,12 @@ pub static ALL: &[Command] = &[
         "{a:[categories], b:[categories], links?:false, exclude?:[link names, paths or GUIDs]} check pairs of tessellated closed solids. Reports overlapping volume in mm3, source GUIDs, link participation and skipped geometry. Linked checks include host against links and separate link instances against each other, one level deep",
         crate::clash::command,
     ),
+    other(
+        "sun",
+        ui_msg!("Sun Position"),
+        "{date: YYYY-MM-DD, time: HH:MM[:SS], utc_offset_minutes?: 0, latitude?, longitude?} geometric solar altitude and azimuth clockwise from true north, in degrees, using NOAA's approximation. The observer is the active project's WGS84 position unless latitude and longitude (east positive) are both given. A sun directly above or below has no azimuth",
+        crate::sun::command,
+    ),
 ];
 
 // ---------- parameters ----------
