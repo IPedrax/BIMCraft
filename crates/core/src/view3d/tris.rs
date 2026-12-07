@@ -5,10 +5,9 @@
 //! card's picking) is unchanged.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::{P3, Rgb, Tri};
+use super::{P3, QuickMap, Rgb, Tri};
 use crate::component_geometry::ComponentInstance;
 
 /// What a triangle of a shape is, but where it stands and whose it is: its copy's.
@@ -84,9 +83,9 @@ pub(crate) struct Tris {
 /// the bit), so nothing it gives back differs from what was made.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Shared {
-    points: HashMap<usize, Arc<[[P3; 3]]>>,
-    looks: HashMap<Arc<[Look]>, ()>,
-    normals: HashMap<[u64; 9], Arc<[P3; 3]>>,
+    points: QuickMap<usize, Arc<[[P3; 3]]>>,
+    looks: QuickMap<Arc<[Look]>, ()>,
+    normals: QuickMap<[u64; 9], Arc<[P3; 3]>>,
 }
 
 impl Shared {
@@ -108,6 +107,13 @@ impl Shared {
         let n = normals?;
         let key: [u64; 9] = std::array::from_fn(|k| n[k / 3][k % 3].to_bits());
         Some(Arc::clone(self.normals.entry(key).or_insert(n)))
+    }
+
+    /// [`Shared::normals`] of corner normals given as values: only those not held yet are allocated.
+    pub(crate) fn normal_values(&mut self, normals: Option<[P3; 3]>) -> Option<Arc<[P3; 3]>> {
+        let n = normals?;
+        let key: [u64; 9] = std::array::from_fn(|k| n[k / 3][k % 3].to_bits());
+        Some(Arc::clone(self.normals.entry(key).or_insert_with(|| Arc::new(n))))
     }
 }
 

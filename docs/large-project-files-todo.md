@@ -47,7 +47,7 @@ Still to do, measured on the tower's open (about 16 s): `migrate`, `names_from_f
 5 s); `Model::check` twice, once by `open` and again by the engine after it (about 3 s each, the per-element part now on every
 core). The 3D view's scene holds each copy of a shape once and is made a batch of elements at a time, so the annotated
 100-storey tower's 3D view takes about 13 GB beside its model, 15.6 GB estimated ([the 3D plan](3d-acceleration-plan.md));
-making its scene, on one core, takes 31 to 42 s.
+making its scene takes about 7 s on every core of an M4 Pro (31 to 42 s when it was made on one).
 
 ## What happened
 
