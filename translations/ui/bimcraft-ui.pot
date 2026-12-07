@@ -23733,3 +23733,7 @@ msgstr ""
 msgctxt "category-plural"
 msgid "Rebar"
 msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:556
+msgid "Run PyAddin Script"
+msgstr ""

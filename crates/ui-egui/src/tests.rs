@@ -7402,6 +7402,7 @@ mod reinforce;
 mod revit;
 mod ribbon_fit;
 mod rooms;
+mod run_script_shortcut;
 mod scale;
 mod section_box;
 mod shape3d;

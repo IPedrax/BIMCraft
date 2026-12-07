@@ -238,12 +238,14 @@ fn the_pyaddins_tools_and_their_shortcuts_are_in_both_profiles() {
         assert_eq!(h.state().pyaddins.new_script.as_deref(), Some("Dummy Script"), "rev {rev}");
         press(&mut h, "Cancel");
         assert!(h.state().pyaddins.new_script.is_none(), "rev {rev}");
-        // RS runs the script open in the Player, here in a Python that isn't there, which it says.
+        // The PyAddins action runs the script open in the Player, here in a Python that isn't there, which it says.
         store.set_python(Some("/no/such/python")).unwrap();
         h.state_mut().pyaddins.open = Some("Row".into());
-        shortcut(&mut h, "RS");
+        let ctx = h.ctx.clone();
+        assert!(h.state_mut().execute_action(&ctx, "ui.pyaddins.run_script"), "rev {rev}");
+        h.run();
         let status = h.state().status.clone();
-        assert!(status.error && status.text.contains("/no/such/python"), "RS (rev {rev}): {}", status.text);
+        assert!(status.error && status.text.contains("/no/such/python"), "PyAddins run (rev {rev}): {}", status.text);
         assert!(h.state().pyaddins.running.is_none(), "rev {rev}");
     }
 }

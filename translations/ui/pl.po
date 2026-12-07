@@ -26192,6 +26192,10 @@ msgctxt "category-plural"
 msgid "Rebar"
 msgstr "Zbrojenie"
 
+#: crates/ui-egui/src/shortcuts.rs:556
+msgid "Run PyAddin Script"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
 #~ msgid "Add Shortcut"
 #~ msgstr "Dodaj skrót"
