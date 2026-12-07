@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
 <title>ImportCad</title>
-<g transform="translate(-1.8 -0.06) scale(1.3904)">
+<g transform="translate(-1.8 3.3) scale(1.3904)">
 <g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
 <g transform="translate(.3 .4) scale(.74)">
 <path d="M5 3h10l4 4v14H5Z" fill="#f4f4f2"/>
 <path d="M15 3v4h4" fill="#b3b3b1"/>
 <path d="M7.8 15.5V10l4 1.8 3.7-1.6v5.3" fill="none"/>
 </g>
-<path d="M14.4 17.6h6.9 M18.5 14.8l3 2.8-3 2.8" fill="none"/>
+<path d="M21.6 13.6H12.8 M15.6 10.8l-2.8 2.8 2.8 2.8" fill="none"/>
 </g>
 </g>
 </svg>
