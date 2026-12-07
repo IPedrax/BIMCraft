@@ -35,7 +35,7 @@ fn the_search_keeps_the_tree_to_what_matches_as_it_is_typed() {
 }
 
 #[test]
-fn the_tabs_keep_the_browser_to_one_kind_and_legends_are_still_to_come() {
+fn the_tabs_keep_the_browser_to_one_kind_and_legends_list_their_own() {
     let mut h = app(BOX);
     assert!(h.query_by_label("Views (all)").is_some(), "everything, at first");
     press(&mut h, "List Families");
@@ -55,10 +55,11 @@ fn the_tabs_keep_the_browser_to_one_kind_and_legends_are_still_to_come() {
     press(&mut h, "List Schedules");
     assert!(h.query_by_label("Wall Schedule").is_some());
     press(&mut h, "Clear the Search");
-    // Legends: a tab for later, greyed out, that changes nothing.
-    h.get_by_label("List Legends").click();
-    h.run();
-    assert_eq!(h.state().browser_tab, crate::browser::Tab::Schedules);
+    // Legends: a tab of its own now, listing the tables, legends and note blocks and the views that hold them.
+    press(&mut h, "List Legends");
+    assert_eq!(h.state().browser_tab, crate::browser::Tab::Legends);
+    assert!(h.query_by_label("Wall Schedule").is_none(), "the schedules are on their own tab");
+    assert!(h.query_by_label("Nothing here yet.").is_some(), "the box holds no tables");
     press(&mut h, "List All");
     assert!(h.query_by_label("Views (all)").is_some() && h.query_by_label("Families").is_some());
 }

@@ -35,6 +35,7 @@ use crate::paint;
 use crate::phasing;
 use crate::rebar;
 use crate::sketch::{self, SketchLine};
+use crate::table::{Cell, Column as TableColumn, Merge, Table as TableAnnotation, TableKind, TableStyle};
 use crate::texture::{self, Kind, Picture, Texture};
 use crate::units::Units;
 use crate::walls::{self, Axis, Face as WallFace, stacked};
@@ -1532,6 +1533,42 @@ pub static ALL: &[Command] = &[
          `params` sets its instance parameters. Returns {id, family, type, view, sheet, at, size, scale_with_view, \
          text_upright, text_rotates}",
         annotation,
+    ),
+    edit(
+        "table",
+        ui_msg!("TextTable"),
+        &[],
+        "{id?, sheet?, view?, at: [x, y], columns?: [{heading, width?, align?}], rows?: [[text | {value, source}]], \
+         merges?: [{row, col, span}], style?, title?, width?} a table on a sheet (paper mm) or in a view: columns with \
+         widths (0: as wide as its cells) and alignment, rows of literal text or sources — {parameter: name}, \
+         {schedule: name, field, total?} or {formula: \"{Column} * 1.05\"} — cells merged to the right, and a title. With \
+         `id` it edits the table named; `refresh_table` reads its sources again. Returns its id and size",
+        table_note,
+    ),
+    edit(
+        "legend",
+        ui_msg!("Legend"),
+        &[],
+        "{id?, sheet?, view?, at: [x, y], category, types?: [name], columns?: [heading | {heading, width?, align?}], \
+         title?, width?, style?} a legend of a category's types: a sample beside each name, then the columns asked for \
+         (Type, Thickness, Width, Height, Size, Material). None of `types`, every type of the category",
+        legend_note,
+    ),
+    edit(
+        "note_block",
+        ui_msg!("Note Block"),
+        &[],
+        "{id?, sheet?, view?, at: [x, y], width?, items: [text], title?, style?} a numbered note block: one column, each \
+         item numbered and wrapped at `width` mm; edited as a table with `table` and `refresh_table`",
+        note_block,
+    ),
+    edit(
+        "refresh_table",
+        ui_msg!("Refresh Table"),
+        &[],
+        "{id | ids} read every table, legend and note block named again from the model: a legend's types, a note block's \
+         items, and every cell's parameter, schedule total or formula. Returns the tables as they now read",
+        refresh_table,
     ),
     edit(
         "text_type",
@@ -5474,6 +5511,15 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Text(n) => {
             extra.insert("level".into(), json!(m.level_of(e)));
             extra.insert("size".into(), json!(m.text_types.get(&n.type_name).map(|t| t.size)));
+        }
+        Element::Table(t) => {
+            let sh = crate::table::shown(m, t);
+            let (w, h) = crate::table::size(m, t);
+            extra.insert("level".into(), json!(m.level_of(e)));
+            extra.insert("kind".into(), json!(t.kind.category()));
+            extra.insert("size".into(), json!([w, h]));
+            extra.insert("columns".into(), json!(sh.headings));
+            extra.insert("rows".into(), json!(sh.rows));
         }
         Element::DetailGroup(_) | Element::ModelGroup(_) => {
             extra.insert("member_ids".into(), json!(crate::groups::members(m, id)));
@@ -15304,6 +15350,277 @@ fn note_text(c: &str, p: &Value) -> Result<Option<String>, String> {
     }
 }
 
+/// The sheet or view a table annotation is in: `sheet` by number, name or id, else `view`.
+fn table_view(c: &str, m: &Model, p: &Value) -> Result<Guid, String> {
+    if let Some(v) = p.get("sheet").filter(|v| !absent(Some(v))) {
+        let id = match v {
+            Value::String(n) if Guid::parse(n).is_none() => m.sheet_numbered(n).ok_or_else(|| bad(c, format!("there's no sheet `{n}`")))?,
+            _ => element_id(c, m, v)?,
+        };
+        if m.sheet(id).is_none() {
+            return Err(bad(c, format!("{id} isn't a sheet")));
+        }
+        return Ok(m.guid(id));
+    }
+    let view = view_param(c, m, p, true)?;
+    Ok(m.guid(view))
+}
+
+/// The table a table command edits, when it gives an `id`.
+fn table_edit(c: &str, m: &Model, p: &Value) -> Result<Option<TableAnnotation>, String> {
+    match p.get("id") {
+        v if absent(v) => Ok(None),
+        Some(v) => {
+            let id = element_id(c, m, v)?;
+            match m.elements.get(id) {
+                Some(Element::Table(t)) => Ok(Some(t.clone())),
+                Some(e) => Err(bad(c, format!("{id} is a {}, not a table", e.category()))),
+                None => Err(bad(c, format!("there's no element {id}"))),
+            }
+        }
+        None => Ok(None),
+    }
+}
+
+/// The columns a table command gives: names alone, or in full.
+fn table_columns(c: &str, p: &Value) -> Result<Option<Vec<TableColumn>>, String> {
+    match p.get("columns") {
+        v if absent(v) => Ok(None),
+        Some(Value::Array(list)) => list
+            .iter()
+            .map(|v| match v {
+                Value::String(s) => Ok(TableColumn { heading: s.clone(), ..TableColumn::default() }),
+                v => serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`columns`: {e}"))),
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some),
+        Some(v) => Err(bad(c, format!("`columns` is a list, not {v}"))),
+        None => Ok(None),
+    }
+}
+
+/// A table command's rows: literal text, or `{value, source}`.
+fn table_rows(c: &str, p: &Value) -> Result<Option<Vec<Vec<Cell>>>, String> {
+    match p.get("rows") {
+        v if absent(v) => Ok(None),
+        Some(v) => serde_json::from_value(v.clone()).map(Some).map_err(|e| bad(c, format!("`rows`: {e}"))),
+        None => Ok(None),
+    }
+}
+
+fn table_merges(c: &str, p: &Value) -> Result<Option<Vec<Merge>>, String> {
+    match p.get("merges") {
+        v if absent(v) => Ok(None),
+        Some(v) => serde_json::from_value(v.clone()).map(Some).map_err(|e| bad(c, format!("`merges`: {e}"))),
+        None => Ok(None),
+    }
+}
+
+fn table_style(c: &str, p: &Value) -> Result<Option<TableStyle>, String> {
+    match p.get("style") {
+        v if absent(v) => Ok(None),
+        Some(Value::String(name)) if name == "KD" => Ok(Some(TableStyle { heading_fill: true, row_height: 6.0, ..TableStyle::default() })),
+        Some(v) => serde_json::from_value(v.clone()).map(Some).map_err(|e| bad(c, format!("`style`: {e}"))),
+        None => Ok(None),
+    }
+}
+
+/// Text items of a note block.
+fn table_items(c: &str, p: &Value) -> Result<Option<Vec<String>>, String> {
+    match p.get("items") {
+        v if absent(v) => Ok(None),
+        Some(Value::Array(list)) => list
+            .iter()
+            .map(|v| v.as_str().map(String::from).ok_or_else(|| bad(c, format!("`items` is a list of text, not {v}"))))
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some),
+        Some(v) => Err(bad(c, format!("`items` is a list of text, not {v}"))),
+        None => Ok(None),
+    }
+}
+
+/// Apply what a table command gives to `t`.
+fn table_apply(c: &str, p: &Value, t: &mut TableAnnotation) -> Result<(), String> {
+    if let Some(at) = point_opt(c, p, "at")? {
+        t.at = at;
+    }
+    if let Some(columns) = table_columns(c, p)? {
+        t.columns = columns;
+    }
+    if let Some(rows) = table_rows(c, p)? {
+        t.rows = rows;
+    }
+    if let Some(merges) = table_merges(c, p)? {
+        t.merges = merges;
+    }
+    if let Some(style) = table_style(c, p)? {
+        t.style = style;
+    }
+    if let Some(title) = string(c, p, "title")? {
+        t.title = title;
+    }
+    if let Some(width) = num(c, p, "width")? {
+        t.width = width;
+    }
+    if let Some(category) = string(c, p, "category")? {
+        t.category = category;
+    }
+    if let Some(types) = p.get("types").filter(|v| !absent(Some(v))) {
+        t.types = serde_json::from_value(types.clone()).map_err(|e| bad(c, format!("`types`: {e}")))?;
+    }
+    if let Some(items) = table_items(c, p)? {
+        t.items = items;
+    }
+    Ok(())
+}
+
+fn table_note(s: &mut Session, p: &Value) -> R {
+    let c = "table";
+    only(c, p, &["id", "sheet", "view", "at", "columns", "rows", "merges", "style", "title", "width"])?;
+    let m = &s.model;
+    let edit_id = p.get("id").filter(|v| !absent(Some(v))).map(|v| element_id(c, m, v)).transpose()?;
+    let mut t = match table_edit(c, m, p)? {
+        Some(t) => t,
+        None => TableAnnotation {
+            view: table_view(c, m, p)?,
+            at: point_req(c, p, "at")?,
+            kind: TableKind::Table,
+            columns: vec![
+                TableColumn { heading: String::new(), ..TableColumn::default() },
+                TableColumn { heading: String::new(), ..TableColumn::default() },
+            ],
+            rows: vec![vec![Cell::literal(""), Cell::literal("")]],
+            ..TableAnnotation::default()
+        },
+    };
+    table_apply(c, p, &mut t)?;
+    if p.get("sheet").is_some() || p.get("view").is_some() {
+        t.view = table_view(c, m, p)?;
+    }
+    if t.columns.is_empty() {
+        t.columns = vec![TableColumn { heading: String::new(), ..TableColumn::default() }];
+    }
+    if t.rows.is_empty() {
+        t.rows = vec![vec![Cell::literal(""); t.columns.len()]];
+    }
+    crate::table::check(m, &t).map_err(|e| bad(c, e))?;
+    let (w, h) = crate::table::size(m, &t);
+    let id = match edit_id {
+        Some(id) => {
+            s.model_mut().elements.insert(id, Element::Table(t));
+            id
+        }
+        None => s.model_mut().insert(Element::Table(t)),
+    };
+    Ok(json!({"id": id, "kind": "table", "size": [w, h]}))
+}
+
+fn legend_note(s: &mut Session, p: &Value) -> R {
+    let c = "legend";
+    only(c, p, &["id", "sheet", "view", "at", "category", "types", "columns", "title", "width", "style", "merges"])?;
+    let m = &s.model;
+    let edit_id = p.get("id").filter(|v| !absent(Some(v))).map(|v| element_id(c, m, v)).transpose()?;
+    let edited = table_edit(c, m, p)?;
+    let mut t = match edited.clone() {
+        Some(t) => t,
+        None => TableAnnotation {
+            view: table_view(c, m, p)?,
+            at: point_req(c, p, "at")?,
+            kind: TableKind::Legend,
+            columns: vec![
+                TableColumn { heading: "Type".into(), ..TableColumn::default() },
+                TableColumn { heading: "Thickness".into(), ..TableColumn::default() },
+            ],
+            ..TableAnnotation::default()
+        },
+    };
+    t.kind = TableKind::Legend;
+    table_apply(c, p, &mut t)?;
+    if p.get("sheet").is_some() || p.get("view").is_some() {
+        t.view = table_view(c, m, p)?;
+    }
+    if t.category.trim().is_empty() {
+        return Err(bad(c, "`category` is required: a legend shows one category's types"));
+    }
+    // A new legend, or one whose category, types or columns changed, reads its types again.
+    if edited.is_none() || p.get("category").is_some() || p.get("types").is_some() || p.get("columns").is_some() {
+        t.rows = crate::table::legend_rows(m, &t.category, &t.types, &t.columns);
+    }
+    crate::table::check(m, &t).map_err(|e| bad(c, e))?;
+    let (w, h) = crate::table::size(m, &t);
+    let id = match edit_id {
+        Some(id) => {
+            s.model_mut().elements.insert(id, Element::Table(t));
+            id
+        }
+        None => s.model_mut().insert(Element::Table(t)),
+    };
+    Ok(json!({"id": id, "kind": "legend", "size": [w, h]}))
+}
+
+fn note_block(s: &mut Session, p: &Value) -> R {
+    let c = "note_block";
+    only(c, p, &["id", "sheet", "view", "at", "width", "items", "title", "style", "columns", "rows"])?;
+    let m = &s.model;
+    let edit_id = p.get("id").filter(|v| !absent(Some(v))).map(|v| element_id(c, m, v)).transpose()?;
+    let edited = table_edit(c, m, p)?;
+    let mut t = match edited.clone() {
+        Some(t) => t,
+        None => TableAnnotation {
+            view: table_view(c, m, p)?,
+            at: point_req(c, p, "at")?,
+            kind: TableKind::Notes,
+            columns: vec![TableColumn { heading: String::new(), ..TableColumn::default() }],
+            ..TableAnnotation::default()
+        },
+    };
+    t.kind = TableKind::Notes;
+    table_apply(c, p, &mut t)?;
+    if p.get("sheet").is_some() || p.get("view").is_some() {
+        t.view = table_view(c, m, p)?;
+    }
+    if t.columns.is_empty() {
+        t.columns = vec![TableColumn { heading: String::new(), ..TableColumn::default() }];
+    }
+    t.rows = t.items.iter().enumerate().map(|(i, item)| vec![Cell::literal(format!("{}. {item}", i + 1))]).collect();
+    if t.rows.is_empty() {
+        return Err(bad(c, "`items` is required: a note block needs at least one item"));
+    }
+    crate::table::check(m, &t).map_err(|e| bad(c, e))?;
+    let (w, h) = crate::table::size(m, &t);
+    let id = match edit_id {
+        Some(id) => {
+            s.model_mut().elements.insert(id, Element::Table(t));
+            id
+        }
+        None => s.model_mut().insert(Element::Table(t)),
+    };
+    Ok(json!({"id": id, "kind": "notes", "size": [w, h]}))
+}
+
+fn refresh_table(s: &mut Session, p: &Value) -> R {
+    let c = "refresh_table";
+    only(c, p, &["id", "ids"])?;
+    let ids = ids_param(c, &s.model, p)?;
+    let mut kept: Vec<(Id, TableAnnotation)> = Vec::new();
+    for id in ids {
+        let Some(Element::Table(t)) = s.model.elements.get(id) else {
+            return Err(bad(c, format!("{id} isn't a table")));
+        };
+        let mut t = t.clone();
+        crate::table::refresh(&s.model, &mut t).map_err(|e| bad(c, e))?;
+        kept.push((id, t));
+    }
+    let mut out = Vec::new();
+    for (id, t) in kept {
+        let (w, h) = crate::table::size(&s.model, &t);
+        let shown = crate::table::shown(&s.model, &t);
+        out.push(json!({"id": id, "kind": t.kind.category(), "columns": shown.headings, "rows": shown.rows, "size": [w, h]}));
+        s.model_mut().elements.insert(id, Element::Table(t));
+    }
+    Ok(json!({"tables": out}))
+}
+
 fn text_type(s: &mut Session, p: &Value) -> R {
     let c = "text_type";
     let keys = ["font", "size", "bold", "italic", "underline", "width_factor", "color", "border", "border_offset", "border_pen"];
@@ -23551,6 +23868,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             (a.at, a.angle) = (at, if mo.mirror { a.angle } else { angle });
             a.mirrored ^= mo.mirror;
         }
+        Element::Table(t) => t.at = f(t.at),
         Element::Spot(sp) => {
             sp.at = f(sp.at);
             sp.end = sp.end.map(f);

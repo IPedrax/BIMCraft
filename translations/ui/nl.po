@@ -27151,3 +27151,108 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:501
 msgid "Near Clip Offset"
 msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:316
+msgid "0: as wide as the cells need"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7335
+msgid "Click a sheet to place a TextTable, then edit its Markdown table."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7336
+msgid "Click a sheet to place a legend of a category's types."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7337
+msgid "Click a sheet to place a numbered note block."
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:350
+msgid "Column headings, separated by |:"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:322
+msgid "Header:"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:336
+msgid "Items, one in a line:"
+msgstr ""
+
+#: crates/core/src/commands.rs:1489
+#: crates/ui-egui/src/browser.rs:585
+#: crates/ui-egui/src/table_edit.rs:303
+msgid "Legend"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5579
+msgid "Legend: click a sheet to list a category's types with a sample beside each"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:340
+msgid "Markdown table: the first line is each column's width in mm (0: auto), then the headings, then a line for each row."
+msgstr ""
+
+#: crates/core/src/commands.rs:1498
+#: crates/ui-egui/src/browser.rs:586
+#: crates/ui-egui/src/table_edit.rs:304
+msgid "Note Block"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5580
+msgid "Note Block: click a sheet to write a numbered list of notes"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2408
+msgid "Place Legend"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2409
+msgid "Place Note Block"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2407
+msgid "Place TextTable"
+msgstr ""
+
+#: crates/core/src/commands.rs:1506
+msgid "Refresh Table"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:319
+msgid "Row heights (0: automatic):"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:324
+msgid "Rows:"
+msgstr ""
+
+#: crates/core/src/commands.rs:1478
+#: crates/ui-egui/src/browser.rs:584
+#: crates/ui-egui/src/table_edit.rs:302
+msgid "TextTable"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5578
+msgid "TextTable: click a sheet, then edit its Markdown table"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:310
+#: crates/ui-egui/src/table_edit.rs:320
+msgid "Title:"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:331
+msgid "Types, separated by commas (blank: all):"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:317
+msgctxt "category"
+msgid "TextTable"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:317
+msgctxt "category-plural"
+msgid "TextTables"
+msgstr ""

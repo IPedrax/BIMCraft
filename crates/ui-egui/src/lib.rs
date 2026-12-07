@@ -129,6 +129,7 @@ mod steel;
 mod structure;
 mod style;
 mod swap;
+mod table_edit;
 mod templates;
 #[cfg(test)]
 mod tests;
@@ -302,6 +303,12 @@ pub enum Tool {
     Round(DimKind, Vec<Reference>),
     /// A text note where clicked, saying what the Options Bar says.
     Text,
+    /// A table where clicked on a sheet, its cells then edited in its dialog.
+    Table,
+    /// A legend of a category's types where clicked on a sheet.
+    Legend,
+    /// A numbered note block where clicked on a sheet.
+    NoteBlock,
     /// A spot elevation where clicked.
     Spot,
     /// A spot slope where clicked: how steeply the floor's or roof's top falls there.
@@ -995,6 +1002,8 @@ pub struct BimApp {
     pub(crate) note_arrow: Option<(Id, P2)>,
     /// The note being written on the canvas.
     note_edit: Option<notes::NoteEdit>,
+    /// A table, legend or note block open in its editor.
+    table_edit: Option<table_edit::TableEditor>,
     /// Text Type Properties, while it's open.
     text_type_dialog: Option<notes::TextTypeDialog>,
     dimension_type_dialog: Option<dimtypes::DimensionTypeDialog>,
@@ -2090,6 +2099,7 @@ impl BimApp {
             note_leader_kind: LeaderKind::Straight,
             note_arrow: None,
             note_edit: None,
+            table_edit: None,
             text_type_dialog: None,
             dimension_type_dialog: None,
             spot_type_dialog: None,
@@ -2474,6 +2484,9 @@ impl BimApp {
             Tool::ReferencePlane(_) => Some(msg!("Place Reference Plane")),
             Tool::Dimension(..) | Tool::Angular(_) | Tool::Round(..) => Some(msg!("Place Dimensions")),
             Tool::Text => Some(msg!("Place Text")),
+            Tool::Table => Some(msg!("Place TextTable")),
+            Tool::Legend => Some(msg!("Place Legend")),
+            Tool::NoteBlock => Some(msg!("Place Note Block")),
             Tool::DetailGroup => Some(msg!("Place Detail Group")),
             Tool::ModelGroup => Some(msg!("Place Model Group")),
             Tool::RepeatingDetail(_) => Some(msg!("Place Repeating Detail")),
@@ -3032,6 +3045,7 @@ impl BimApp {
             || self.pdf_page_box.is_some()
             || self.select_by_id.is_some()
             || self.run_script.is_some()
+            || self.table_edit.is_some()
             || self.work_plane.as_ref().is_some_and(|d| d.picking.is_none())
             || self.ids_of_selection.is_some()
             || self.selection_filter.is_some()
@@ -5742,7 +5756,12 @@ impl BimApp {
         self.tools(
             ui,
             "Text",
-            &[(Icon::Text, "Text", msg!("Text (TX): type the note in the Options Bar, then click where it goes"), Tool::Text)],
+            &[
+                (Icon::Text, "Text", msg!("Text (TX): type the note in the Options Bar, then click where it goes"), Tool::Text),
+                (Icon::Schedule, "TextTable", msg!("TextTable: click a sheet, then edit its Markdown table"), Tool::Table),
+                (Icon::Legend, "Legend", msg!("Legend: click a sheet to list a category's types with a sample beside each"), Tool::Legend),
+                (Icon::Text, "Note Block", msg!("Note Block: click a sheet to write a numbered list of notes"), Tool::NoteBlock),
+            ],
         );
         self.tools(
             ui,
@@ -7549,6 +7568,9 @@ impl BimApp {
             );
         }
         match &self.tool {
+            Tool::Table => msg!("Click a sheet to place a TextTable, then edit its Markdown table."),
+            Tool::Legend => msg!("Click a sheet to place a legend of a category's types."),
+            Tool::NoteBlock => msg!("Click a sheet to place a numbered note block."),
             Tool::Modify if self.selection_flips() => {
                 msg!("Space flips the hand or facing; the flip controls on the plan do the same.")
             }
@@ -8121,6 +8143,7 @@ impl BimApp {
         self.title_blocks_window(ctx);
         self.fill_patterns_window(ctx);
         self.text_type_window(ctx);
+        self.table_editor_window(ctx);
         self.dimension_type_window(ctx);
         self.spot_type_window(ctx);
         self.spot_elevation_type_window(ctx);

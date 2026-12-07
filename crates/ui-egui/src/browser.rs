@@ -59,7 +59,7 @@ impl Tab {
     }
 
     fn ready(self) -> bool {
-        self != Tab::Legends
+        true
     }
 }
 
@@ -365,10 +365,6 @@ impl BimApp {
 
     /// The tree: what the tab keeps to, as far as it matches the search.
     fn browser(&mut self, ui: &mut Ui) {
-        if self.browser_tab == Tab::Legends {
-            ui.label(egui::RichText::new(t("Legends are coming in a later version.")).color(pal().muted));
-            return;
-        }
         let tree = self.browser_tree();
         let words = words(&self.browser_find);
         let shown: Vec<&Node> = tree.iter().filter(|n| n.shows(&words)).collect();
@@ -589,6 +585,9 @@ impl BimApp {
         if wants(Tab::Families) {
             out.push(self.families_node(tab == Tab::Families));
         }
+        if wants(Tab::Legends) {
+            out.push(self.legends_node());
+        }
         if tab == Tab::All
             && let Some(links) = self.links_node()
         {
@@ -628,6 +627,38 @@ impl BimApp {
 
     fn view_leaf(&self, name: &str, sheet: Sheet) -> Node {
         Node::leaf(name, Act::Open(sheet), self.sheet == sheet)
+    }
+
+    /// Legends: the tables, legends and note blocks on sheets and views, each opening the view that holds it.
+    fn legends_node(&self) -> Node {
+        let m = &self.session.model;
+        let mut items: Vec<(Id, String, Sheet)> = m
+            .elements
+            .iter()
+            .filter_map(|(id, e)| {
+                let Element::Table(tb) = e else { return None };
+                let host = m.elements.id(tb.view)?;
+                let sheet = match m.elements.get(host) {
+                    Some(Element::Sheet(_)) => Sheet::Paper(host),
+                    Some(Element::Level(_) | Element::PlanView(_)) if m.plan_level(host).is_some() => Sheet::Plan(host),
+                    Some(Element::Section(_) | Element::Elevation(_)) => Sheet::Section(host),
+                    _ => return None,
+                };
+                let kind = match tb.kind {
+                    bimcraft_core::table::TableKind::Table => t("TextTable"),
+                    bimcraft_core::table::TableKind::Legend => t("Legend"),
+                    bimcraft_core::table::TableKind::Notes => t("Note Block"),
+                };
+                let title = if tb.title.trim().is_empty() { kind.to_string() } else { format!("{kind}: {}", tb.title) };
+                Some((*id, title, sheet))
+            })
+            .collect();
+        items.sort_by(|a, b| a.1.cmp(&b.1));
+        let leaves = items
+            .into_iter()
+            .map(|(id, name, sheet)| Node::leaf(&name, Act::Open(sheet), false).with_menu(vec![("Delete", Act::Delete(vec![id]))]))
+            .collect();
+        Node::group(t("Legends"), true, leaves)
     }
 
     /// Views (all): plans, ceiling plans, the 3D view, elevations and sections.
