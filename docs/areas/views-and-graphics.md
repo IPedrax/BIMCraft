@@ -158,6 +158,15 @@ px, below the render command's ordinary 8192 px side limit. Sheet images use pap
 parameters. A0 is 5945 × 4205 px and ARCH E 6096 × 4572 px; longer roll sheets are not supported. `Model::check` refuses malformed
 or out-of-range dimensions on creation and editing alike.
 
+A viewport may be turned on its sheet: `Viewport.angle` is degrees counter-clockwise about its middle (`at`), kept in
+`[0, 360)` and written only when it isn't 0 (FORMAT 22). Its frame, its paper and its contents turn together; its title
+(the view's name, rule and scale) stays horizontal under the turned frame's bounds. `place` takes `angle`, `modify` sets
+it, and `rotate` turns it about its middle (`about` may be left out for one viewport); a viewport is never copied or
+mirrored, and it turns apart from model elements. `footprint`, `spot` and `off_paper` use the turned bounds, so a view's
+free place and its paper test account for the turn and the title. A section's or a 3D view's picture carries
+`Prim::Image.angle` and painters turn it at paint time, without resampling; `sheet::corners` gives the four corners in
+paper mm to a front end's preview.
+
 The sizes come from public standards. The A and B series are ISO 216's: A0 841 × 1189 to A4 210 × 297 mm, and B1 707 × 1000, B2
 500 × 707, B3 353 × 500 and B4 250 × 353 mm. ANSI A to E are ANSI/ASME Y14.1's (Decimal Inch Drawing Sheet Size and Format): 8.5 × 11,
 11 × 17, 17 × 22, 22 × 34 and 34 × 44 in. Y14.1's own sizes are lettered flat sizes A to F and roll sizes G to K, and the ARCH series

@@ -42,7 +42,8 @@ mod tests {
             ("place", json!({"sheet":"A302","view":"Level 1","detail_number":2})),
         ] {
             let error = s.execute(cmd, &args).unwrap_err();
-            assert!(error.contains("detail_number"), "{cmd}: {error}");
+            // A viewport isn't copied at all since it can turn: the copy is refused before its number is.
+            assert!(error.contains("detail_number") || error.contains("a viewport isn't copied"), "{cmd}: {error}");
             assert_eq!(s.model.to_json().unwrap(), snapshot, "{cmd} must roll back");
         }
         let repeated = s.execute("place", &json!({"sheet":"A302","view":"Cut","detail_number":4})).unwrap_err();

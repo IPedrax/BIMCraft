@@ -73,7 +73,10 @@ pub const CEILING_CUT: f64 = 2300.0;
 pub const CEILING_HEIGHT: f64 = 2600.0;
 /// The steepest slope a floor or a roof may have, degrees.
 pub const MAX_SLOPE: f64 = 75.0;
-/// The version of the project file this build writes, and the newest it reads. 19: a schedule may be of sheets, the
+/// The version of the project file this build writes, and the newest it reads. 22: a viewport may be turned on its
+/// sheet (`angle`, degrees counter-clockwise about its `at`); a build that reads up to 21 would leave `angle` out as a
+/// field it doesn't know and draw the view straight, not say "saved by a newer BIMCraft". Nothing in a file of 21
+/// changes, its viewports all being at 0°. 19: a schedule may be of sheets, the
 /// sheet list (`of: "sheet"`, as the Room or Level Schedule is); nothing in a file of 18 changes, but a build that reads
 /// up to 18 holds `sheet` as a category schedules aren't of, and would draw its sheet list with no columns, not say
 /// "saved by a newer BIMCraft". 18: a beam's or a structural column's type may
@@ -3082,6 +3085,10 @@ pub struct Viewport {
     pub view: Guid,
     pub at: P2,
     pub scale: f64,
+    /// Degrees counter-clockwise about `at`, in `[0, 360)`: how far it is turned on its sheet. Written only when it
+    /// isn't 0, one of FORMAT 22's.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub angle: f64,
     /// Whether it takes its view's scale as that changes, as a viewport placed without one does; one placed at a
     /// scale of its own (`place` with `scale`) keeps it, and `scale` leaves it where it is. Written only when off, one of
     /// FORMAT 18's.
@@ -3090,6 +3097,16 @@ pub struct Viewport {
     /// A section's number on this sheet, if given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail_number: Option<u64>,
+}
+
+/// `degrees` brought into `[0, 360)`, counter-clockwise: what a viewport's `angle` is kept as. A number that isn't
+/// finite is returned as it is, for `Model::check` to refuse.
+pub fn normalize_angle(degrees: f64) -> f64 {
+    if !degrees.is_finite() {
+        return degrees;
+    }
+    let a = degrees.rem_euclid(360.0);
+    if a == 360.0 { 0.0 } else { a }
 }
 
 /// A pattern for the element of any run category, its run bound as `$r`: a tab adds its categories here, and every place
@@ -7348,6 +7365,7 @@ impl Model {
                 framing: None,
             });
         }
+        // 21 to 22 (a viewport's `angle`) has no step: a file of 21 holds no turned viewport, so each is at 0°.
         self.settle_hosts(None);
         // 19 to 20: rooms have types. A file of 19 has none, so its rooms are of the starter one, with no floor or ceiling.
         if self.types.room.is_empty() {
@@ -13921,6 +13939,9 @@ impl Model {
                     if !detail_numbers.insert((v.sheet, n)) {
                         return Err(format!("{who}: `detail_number` {n} is already used on sheet {}", sheet.number));
                     }
+                }
+                if !(v.angle.is_finite() && (0.0..360.0).contains(&v.angle)) {
+                    return Err(format!("{who}: rotation {}° isn't between 0° and 360°", v.angle));
                 }
                 if let Some(other) = placed.insert(v.view, v.sheet) {
                     let number = self.sheet(other).map_or("", |s| s.number.as_str());

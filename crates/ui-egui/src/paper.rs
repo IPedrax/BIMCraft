@@ -11,7 +11,9 @@ use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::render::{Drawing, Prim, View};
 use bimcraft_core::schedule;
 use bimcraft_core::sheet::{self, DENSITY};
-use egui::{Color32, ColorImage, PointerButton, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2};
+use egui::{
+    Color32, ColorImage, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2,
+};
 use serde_json::json;
 
 use crate::browser::DragSchedule;
@@ -129,6 +131,13 @@ impl BimApp {
                 p.rect_stroke(Rect::from_center_size(at, vec2(7.0, 7.0)), 0.0, Stroke::new(1.5, pal().accent), StrokeKind::Middle);
             }
         }
+        // Rotate on a sheet: its centre and two clicks, or the Options Bar's angle.
+        if matches!(self.tool, Tool::Rotate { .. }) {
+            self.paper.drag = None;
+            self.paper_rotate(ui, &response, &p, &model, id, &view, rect);
+            self.nav_bar(ui, rect, id);
+            return;
+        }
         // While a note is written here, the pointer is its editor's.
         if self.writing_in(id) {
             self.paper.drag = None;
@@ -136,13 +145,18 @@ impl BimApp {
             self.nav_bar(ui, rect, id);
             return;
         }
-        // Where a dragged view would go: its frame, moved.
+        // Where a dragged view would go: its turned frame, moved.
         if let Some(by) = by {
             for vp in &self.selection {
-                if let Some((frame, (x, y))) = sheet::frame(&model, *vp) {
-                    let shift = vec2(by.0 as f32, -by.1 as f32) * (view.scale as f32);
-                    let r = Rect::from_min_size(at.pos((x, y)) + shift, vec2(frame.width as f32, frame.height as f32) * at.k);
-                    p.rect_stroke(r, 0.0, Stroke::new(1.0, pal().accent), StrokeKind::Middle);
+                if let Some(corners) = sheet::corners(&model, *vp) {
+                    let pts: Vec<Pos2> = corners
+                        .iter()
+                        .map(|q| {
+                            let (x, y) = view.px(P2(q.0 + by.0, q.1 + by.1));
+                            rect.min + vec2(x, y)
+                        })
+                        .collect();
+                    p.add(Shape::closed_line(pts, Stroke::new(1.0, pal().accent)));
                 }
             }
         }
@@ -280,6 +294,75 @@ impl BimApp {
                 None => tf("Placed {} on {}", &[&name, &sheet]),
             };
             self.status = Status { text, error: false };
+        }
+    }
+
+    /// Rotate on a sheet: the pointer's ray turns the selected viewports, or `Place Centre` moves the centre.
+    #[allow(clippy::too_many_arguments)]
+    fn paper_rotate(
+        &mut self,
+        ui: &mut Ui,
+        response: &egui::Response,
+        painter: &egui::Painter,
+        model: &Model,
+        sheet: Id,
+        view: &bimcraft_core::render::View,
+        rect: Rect,
+    ) {
+        let (centre, start) = match self.tool {
+            Tool::Rotate { centre, start, .. } => (centre, start),
+            _ => return,
+        };
+        let pointer =
+            ui.input(|i| i.pointer.latest_pos()).filter(|q| rect.contains(*q)).map(|q| view.mm((q.x - rect.min.x, q.y - rect.min.y)));
+        let screen = |p: P2| {
+            let (x, y) = view.px(p);
+            rect.min + vec2(x, y)
+        };
+        // A paper point's bearing from `c`, radians, counter-clockwise (paper y up).
+        let bearing = |p: P2, c: P2| (p.1 - c.1).atan2(p.0 - c.0);
+        let pending = match (start, pointer) {
+            (Some(s), Some(q)) => (bearing(q, centre) - bearing(s, centre)).to_degrees(),
+            _ => 0.0,
+        };
+        if let Some(q) = pointer {
+            painter.line_segment([screen(centre), screen(q)], Stroke::new(1.0, pal().accent));
+        }
+        let (sin, cos) = pending.to_radians().sin_cos();
+        for id in &self.selection {
+            let Some(Element::Viewport(v)) = model.elements.get(*id) else { continue };
+            if !model.same(v.sheet, sheet) {
+                continue;
+            }
+            let Some(corners) = sheet::corners(model, *id) else { continue };
+            // The frame turns about its own middle and, when the centre is elsewhere, that middle orbits it too.
+            let (ax, ay) = (v.at.0 - centre.0, v.at.1 - centre.1);
+            let at = P2(centre.0 + ax * cos - ay * sin, centre.1 + ax * sin + ay * cos);
+            let pts: Vec<Pos2> = corners
+                .iter()
+                .map(|q| {
+                    let (dx, dy) = (q.0 - v.at.0, q.1 - v.at.1);
+                    screen(P2(at.0 + dx * cos - dy * sin, at.1 + dx * sin + dy * cos))
+                })
+                .collect();
+            painter.add(Shape::closed_line(pts, Stroke::new(1.0, pal().accent)));
+        }
+        let Some(q) = self.clicked_at(response) else { return };
+        let at = view.mm((q.x - rect.min.x, q.y - rect.min.y));
+        let mut apply = None;
+        if let Tool::Rotate { centre, start, place } = &mut self.tool {
+            if *place {
+                *centre = at;
+                *place = false;
+                *start = None;
+            } else if let Some(from) = *start {
+                apply = Some((*centre, (bearing(at, *centre) - bearing(from, *centre)).to_degrees()));
+            } else {
+                *start = Some(at);
+            }
+        }
+        if let Some((centre, angle)) = apply {
+            self.turn(centre, angle);
         }
     }
 }

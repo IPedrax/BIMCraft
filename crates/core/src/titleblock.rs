@@ -827,7 +827,14 @@ pub fn draw(
         let side = |mm: f64| (mm * d.view.scale).round().clamp(1.0, 8192.0) as u32;
         let (width, height) = (side(l.width), side(l.height));
         let (x, y) = d.view.px(P2(l.at.0 + at.0, l.at.1 + l.height + at.1));
-        d.push(crate::render::Prim::Image { at: (x.round(), y.round()), width, height, rgba: picture.rgba(width, height), ink: false });
+        d.push(crate::render::Prim::Image {
+            at: (x.round(), y.round()),
+            width,
+            height,
+            rgba: picture.rgba(width, height),
+            ink: false,
+            angle: 0.0,
+        });
     }
     for f in &tb.fills {
         // A ring inside an odd number of the others is a hole (a hatch's island): wound the other way, so it stays empty.

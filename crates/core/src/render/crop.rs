@@ -153,7 +153,7 @@ impl Drawing {
                         keep(&mut d, i, Prim::Fill { rings, color: *color });
                     }
                 }
-                Prim::Image { at, width, height, rgba, ink } => {
+                Prim::Image { at, width, height, rgba, ink, angle } => {
                     // The picture's pixels inside, whole ones.
                     let x0 = (lo.0 - at.0).floor().max(0.0) as u32;
                     let y0 = (lo.1 - at.1).floor().max(0.0) as u32;
@@ -169,7 +169,7 @@ impl Drawing {
                         px.extend_from_slice(rgba.get(start..start + (w * 4) as usize).unwrap_or_default());
                     }
                     let at = shift((at.0 + x0 as f32, at.1 + y0 as f32));
-                    keep(&mut d, i, Prim::Image { at, width: w, height: h, rgba: px, ink: *ink });
+                    keep(&mut d, i, Prim::Image { at, width: w, height: h, rgba: px, ink: *ink, angle: *angle });
                 }
             }
         }
