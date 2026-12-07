@@ -96,7 +96,9 @@ settled picture, byte for byte, with the card's picture before the piece, on a m
 9. **When the card runs out.** Nothing is refused here either, and nothing is left out or stood in for because the card is short. A
    budget that starts from what the card lets us allocate, and shrinks when an allocation fails: groups not in view are let go and
    uploaded again when wanted, and the settled picture is drawn whole, in parts if it must be. What a card holds less of is each triangle:
-   a vertex in 40 bytes, its colour or its texture one word, as a textured face never shows its colour.
+   a vertex in 40 bytes, its colour or its texture one word, as a textured face never shows its colour; and each corner that repeats
+   to the byte, in a run of 12,288, held once, the triangles drawn through a word's index each (59.5% of the 10-storey tower's corners
+   repeat: its own vertices 306 MB on the card, not 337 at 44 bytes; 155 MB with their indices).
 
 ## What must stay the same
 
@@ -615,4 +617,5 @@ card's vertices (3.4 GB) included where its memory is the machine's.
   - [x] A wireframe's lines and a scan's points, the same way
   - [ ] The copies, their planes and the rest, still all or nothing (`What's left` below says why they wait)
   - [x] A vertex in 40 bytes (44 before): its colour or its texture in one word
+  - [x] Corners equal to the byte held once, drawn through indices: the tower's own vertices on the card 306 -> 155 MB
   - [ ] Seen once on a card really out of memory (`a_card_really_out_of_memory_still_settles_on_the_picture`, by hand)
