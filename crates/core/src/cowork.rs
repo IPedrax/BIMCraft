@@ -75,10 +75,10 @@ macro_rules! settings {
 
 settings!(
     [
-        format, name, uid, units, decimals, language, room_area, halftone, types, materials, images, pdfs, clouds, cads,
+        format, name, uid, units, decimals, signs, rounding, display, language, room_area, halftone, types, materials, images, pdfs, clouds, cads,
         families, parameters, dictionaries, parameter_map, classification, view_filters, view_templates, phases, phase_filters,
-        phase_overrides, option_sets, line_weights, standard, codes, object_styles, line_patterns, line_styles, fill_patterns,
-        region_types, text_types, dimension_types, spot_coordinate_types, grid_types, detail_groups, model_groups, title_blocks,
+        phase_overrides, option_sets, line_weights, standard, standards, adopt_dimension_types, codes, object_styles, line_patterns, line_styles, fill_patterns,
+        region_types, text_types, dimension_types, spot_coordinate_types, spot_elevation_types, level_types, section_types, elevation_types, grid_types, detail_groups, model_groups, title_blocks,
         title_values, reinforcement, print_sets, publish_sets, voltages, distribution_systems, wire_types, georeference,
         spatial_guids, pinned, demand_factors, coordinates, library,
     ],
