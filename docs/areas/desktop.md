@@ -107,6 +107,13 @@ block, and waited for on a thread of its own; `ask_file` is given what to do wit
 that goes on after a save (the unsaved-changes prompt's Save) is that `then`. A file dropped on the window is queued in
 `opens`, as one the system asked for. A test hands the app a `Dialog` whose answer it sends itself (`tests/dialog.rs`).
 
+An ask made while the window is drawn is queued and begun at the frame's end (`BimApp::start_dialogs`), where the frame's
+`eframe::Frame` is known: the dialog is parented with `rfd::AsyncFileDialog::set_parent`, so the window manager keeps it above
+BIMCraft and gives it the focus (issue 49). A dialog that does not answer within `DIALOG_TIMEOUT` (60 s) is let go, the status
+says so, and the next ask opens a new one; a second ask while one is still within the timeout says which dialog is open
+instead of silently doing nothing. The portal window belongs to another process and is not closed by the timeout: the user
+answers or cancels it.
+
 The window's size (`window.rs`, issue 37) is `Settings::window` (its size in points and whether it was maximized, never its place:
 Wayland tells an app none, and the window starts centred): `BimApp::watch_window` notes it once a frame, keeps it once it has held
 still for half a second, and writes nothing for a window left as it started; `main` starts the window at the size the file holds

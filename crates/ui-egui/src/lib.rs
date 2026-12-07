@@ -1411,6 +1411,10 @@ pub struct BimApp {
     opens: Vec<PathBuf>,
     /// The file dialog that is open, if one is: it is on a thread of its own, and answers in a later frame.
     dialog: Option<dialog::Dialog>,
+    /// The asks made while this frame was drawn, begun at its end where the window to parent them to is known.
+    dialog_requests: Vec<dialog::Request>,
+    /// Whether the window is being drawn: an ask then waits for the frame's end to be parented; outside one it begins at once.
+    in_frame: bool,
     /// What the last Revit import left out and brought in, for as long as its project is the one open.
     revit_report: Option<revit::Report>,
     /// File > Export…, while it is open.
@@ -2372,6 +2376,8 @@ impl BimApp {
             spooler: std::sync::Arc::new(export::print::System),
             opens: Vec::new(),
             dialog: None,
+            dialog_requests: Vec::new(),
+            in_frame: false,
             revit_report: None,
         };
         shortcuts::publish(&app.shortcuts);
@@ -2679,7 +2685,14 @@ impl BimApp {
 
     /// The whole window.
     pub fn show(&mut self, ui: &mut Ui) {
+        // No frame to parent a dialog to: a test drives the window this way.
+        self.show_with_parent(ui, None);
+    }
+
+    /// The whole window, parented to the frame it is drawn in: a file dialog is opened over it.
+    fn show_with_parent(&mut self, ui: &mut Ui, frame: Option<&eframe::Frame>) {
         let ctx = ui.ctx().clone();
+        self.in_frame = true;
         // What `pace` held is for the next frame, which a window with nothing new to say won't run.
         if !self.held.is_empty() {
             ctx.request_repaint();
@@ -2732,7 +2745,7 @@ impl BimApp {
         self.keys(&ctx);
         self.family_keys(&ctx);
         self.os_requests(&ctx);
-        self.dialog_answered();
+        self.dialog_answered(&ctx);
         self.watch_window(&ctx);
         let view = self.view_title(self.sheet);
         let title = match self.family_title() {
@@ -2779,6 +2792,8 @@ impl BimApp {
             if self.own_bar() {
                 titlebar::frame(ui);
             }
+            self.start_dialogs(&ctx, frame);
+            self.in_frame = false;
             return;
         }
         // The view's ground under the cards: what shows in the gaps round them is the view going on beneath.
@@ -2893,6 +2908,8 @@ impl BimApp {
         if self.own_bar() {
             titlebar::frame(ui);
         }
+        self.start_dialogs(&ctx, frame);
+        self.in_frame = false;
     }
 
     /// The start page's title bar, where the window draws its own: the app bar's colour, the app's name, and the caption buttons.
@@ -8580,8 +8597,8 @@ impl eframe::App for BimApp {
         self.logic_on(ctx, frame);
     }
 
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        self.show(ui);
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        self.show_with_parent(ui, Some(frame));
     }
 
     fn raw_input_hook(&mut self, ctx: &Context, raw: &mut egui::RawInput) {

@@ -23737,3 +23737,15 @@ msgstr ""
 #: crates/ui-egui/src/shortcuts.rs:556
 msgid "Run PyAddin Script"
 msgstr ""
+
+#: crates/ui-egui/src/dialog.rs:152
+msgid "A file dialog is already open ({}). Close it or wait."
+msgstr ""
+
+#: crates/ui-egui/src/dialog.rs:112
+msgid "Choose folder"
+msgstr ""
+
+#: crates/ui-egui/src/dialog.rs:156 crates/ui-egui/src/dialog.rs:183
+msgid "The file dialog did not answer; try again."
+msgstr ""
