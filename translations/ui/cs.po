@@ -26218,6 +26218,46 @@ msgstr ""
 msgid "{} models from OpenRouter"
 msgstr ""
 
+#: crates/ui-egui/src/takeoff.rs:53
+msgid "Categories:"
+msgstr ""
+
+#: crates/ui-egui/src/steel.rs:471
+msgid "Count the layers of the walls, floors, roofs and ceilings, by material, layer or type"
+msgstr ""
+
+#: crates/ui-egui/src/takeoff.rs:59
+msgid "Group by:"
+msgstr ""
+
+#: crates/core/src/takeoff.rs:324
+msgid "Mass (kg)"
+msgstr ""
+
+#: crates/core/src/commands.rs:984
+msgid "Material Takeoff"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5740 crates/ui-egui/src/steel.rs:470
+msgid "Material Takeoff…"
+msgstr ""
+
+#: crates/ui-egui/src/takeoff.rs:50
+msgid "New Material Takeoff"
+msgstr ""
+
+#: crates/core/src/commands.rs:1005
+msgid "Refresh Takeoff"
+msgstr ""
+
+#: crates/core/src/takeoff.rs:325
+msgid "Waste (%)"
+msgstr ""
+
+#: crates/ui-egui/src/takeoff.rs:68
+msgid "Waste:"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
 #~ msgid "Add Shortcut"
 #~ msgstr "Přidat klávesovou zkratku"

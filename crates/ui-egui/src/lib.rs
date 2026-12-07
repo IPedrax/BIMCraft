@@ -131,6 +131,7 @@ mod structure;
 mod style;
 mod swap;
 mod table_edit;
+mod takeoff;
 mod templates;
 #[cfg(test)]
 mod tests;
@@ -1338,6 +1339,8 @@ pub struct BimApp {
     /// the view, as the tools always have. The window's, not the project's: `made_in` gives it to each command.
     pub(crate) drawn_as: Option<bimcraft_core::phasing::Status>,
     new_schedule: Option<properties::NewSchedule>,
+    /// The Material Takeoff dialog, while it's open.
+    new_takeoff: Option<takeoff::NewTakeoff>,
     /// The material the Paint tool lays; the first of the library's while it isn't one it has.
     paint_material: String,
     /// The family and type the Component tool places, as picked, and how far it's turned, degrees.
@@ -2336,6 +2339,7 @@ impl BimApp {
             active_option: None,
             drawn_as: None,
             new_schedule: None,
+            new_takeoff: None,
             component: None,
             component_angle: 0.0,
             door_flip_hand: false,
@@ -6170,6 +6174,9 @@ impl BimApp {
                 if ui.button(t("Schedule/Quantities…")).clicked() {
                     self.new_schedule = Some(properties::NewSchedule::default());
                 }
+                if ui.button(t("Material Takeoff…")).clicked() {
+                    self.new_takeoff = Some(takeoff::NewTakeoff::new(&self.session.model));
+                }
                 ui.separator();
                 for (cat, name) in SCHEDULES {
                     if ui.button(t(name)).clicked() {
@@ -8399,6 +8406,7 @@ impl BimApp {
         self.parameters_window(ctx);
         self.classification_window(ctx);
         self.new_schedule_window(ctx);
+        self.new_takeoff_window(ctx);
         self.schedule_window(ctx);
         self.graphics_window(ctx);
         self.filters_window(ctx);

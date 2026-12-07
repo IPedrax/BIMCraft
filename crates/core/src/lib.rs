@@ -336,6 +336,7 @@ pub mod symbol_set;
 pub mod table;
 #[cfg(test)]
 mod table_tests;
+pub mod takeoff;
 pub mod text;
 pub mod texture;
 mod timber;
@@ -414,6 +415,8 @@ mod structure_tests;
 pub mod survey;
 #[cfg(test)]
 mod survey_tests;
+#[cfg(test)]
+mod takeoff_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
