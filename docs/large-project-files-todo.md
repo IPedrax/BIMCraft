@@ -45,8 +45,9 @@ After (same tower, zipped, `bimcraft --bench`, the window's frames):
 
 Still to do, measured on the tower's open (about 16 s): `migrate`, `names_from_file` and `sync_library` on one core (about
 5 s); `Model::check` twice, once by `open` and again by the engine after it (about 3 s each, the per-element part now on every
-core); the 3D view's scene holds every copy of a component in full, so the annotated 100-storey tower doesn't fit a desktop's
-memory: its copies held once, as the card holds them, is next.
+core). The 3D view's scene holds each copy of a shape once and is made a batch of elements at a time, so the annotated
+100-storey tower's 3D view takes about 13 GB beside its model, 15.6 GB estimated ([the 3D plan](3d-acceleration-plan.md));
+making its scene, on one core, takes 31 to 42 s.
 
 ## What happened
 
