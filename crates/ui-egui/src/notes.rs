@@ -52,8 +52,10 @@ pub(crate) struct NoteEdit {
 impl NoteEdit {
     /// A new note of type `type_name` in view `view` at `at`, empty.
     pub(crate) fn new(m: &Model, view: Id, at: P2, type_name: String) -> NoteEdit {
+        // In a ceiling plan the command it makes says so (`BimApp::in_ceiling`).
         let note = Note {
             view: m.guid(view),
+            ceiling: false,
             at,
             text: String::new(),
             type_name,
