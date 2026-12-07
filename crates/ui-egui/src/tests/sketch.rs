@@ -533,6 +533,13 @@ fn a_grip_moved_on_a_picked_boundary_line_makes_it_an_ordinary_line() {
 /// A roof over the box's footprint, its east and west edges at 45° and the others at the roof's 30°.
 const SLOPED: &str = r#"roof {"boundary": [[0,0],[8000,0],[8000,6000],[0,6000]], "slope": 30, "slopes": [0, 45, 0, 45]}"#;
 
+/// Finish Edit Mode, scrolled to first: BIMCraft's palette lists every tool of a sketch, so its Mode panel is far down it.
+fn finish_edit_mode(h: &mut Harness<BimApp>) {
+    h.get_by_label("Finish Edit Mode").scroll_to_me();
+    h.run();
+    press(h, "Finish Edit Mode");
+}
+
 #[test]
 fn several_roof_lines_show_mixed_slopes_and_edit_together_in_one_finish() {
     for rev in [false, true] {
@@ -659,7 +666,7 @@ fn a_picked_line_of_a_roofs_sketch_shows_its_slope_in_properties_and_sets_it_in_
         key(&mut h, Key::Enter);
         assert!(h.state().status.error && h.state().status.text.contains("from 0 to 75"), "rev {rev}: {}", h.state().status.text);
         assert_eq!(slope(&h), "20°", "rev {rev}");
-        press(&mut h, "Finish Edit Mode");
+        finish_edit_mode(&mut h);
         assert!(h.state().sketch.is_none(), "rev {rev}: {}", h.state().status.text);
         assert_eq!(field(&h, roof, "slopes"), json!([20.0, 45.0, 0.0, 45.0]), "rev {rev}");
         assert_eq!(h.state().session.history().last(), Some(&"Edit Boundary"), "rev {rev}");
@@ -673,7 +680,7 @@ fn a_picked_line_of_a_roofs_sketch_shows_its_slope_in_properties_and_sets_it_in_
         key(&mut h, Key::Backspace);
         key(&mut h, Key::Enter);
         assert_eq!(slope(&h), "", "rev {rev}");
-        press(&mut h, "Finish Edit Mode");
+        finish_edit_mode(&mut h);
         assert_eq!(field(&h, roof, "slopes"), json!([20.0, 0.0, 0.0, 45.0]), "rev {rev}");
         // A floor's sketch has no slope to give.
         let floor = format!("{BOX}\nfloor {{}}");
@@ -1056,5 +1063,25 @@ fn roof_sketch_defines_slope_can_be_cancelled_then_finished_as_a_shed() {
         assert_eq!(*h.state().session.model, *original);
         h.state_mut().session.execute("redo", &json!({})).unwrap();
         assert_eq!(field(&h, roof, "gables"), json!([1, 2, 3]));
+    }
+}
+
+#[test]
+fn bimcrafts_tools_palette_lists_every_draw_and_modify_tool_of_a_sketch_one_under_another() {
+    // Issue #552: Rev's ribbon showed every shape, BIMCraft's palette only the first of each row (the rest were laid out to its
+    // right, out of the column).
+    use egui_kittest::kittest::NodeT;
+    let mut h = bimcraft(BOX);
+    h.state_mut().start_sketch(crate::sketch::Of::Floor(100000), Vec::new());
+    h.run();
+    let row = |h: &Harness<BimApp>, label: &str| {
+        let nodes: Vec<_> = h.get_all_by_label(label).filter(|n| n.accesskit_node().role() == Role::Button).collect();
+        assert!(!nodes.is_empty(), "{label} is in the palette");
+        nodes.iter().map(|n| n.rect()).min_by(|a, b| a.left().total_cmp(&b.left())).unwrap()
+    };
+    let line = row(&h, "Line");
+    for label in ["Rectangle", "Circle", "Fillet Arc", "Spline", "Pick Lines", "Pick Walls", "Align", "Offset", "Split Element"] {
+        let r = row(&h, label);
+        assert!((r.left() - line.left()).abs() < 1.0, "{label} is a row of the column, at {r:?}; Line is at {line:?}");
     }
 }
