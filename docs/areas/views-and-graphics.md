@@ -1041,7 +1041,8 @@ the standards are fixed in line-weight groups, and bubble sizes may be an office
 | `Grid - Compact` | 6 / 1.5 / dot / 1.5 | 4 (0.18) | 2.0 mm | templates for dense plans, not a standard |
 
 The set is open: any type may be changed, duplicated or made on any pattern of the project, and put on any grid. The
-Project Browser's Families lists the project's grid types under Grids, where a right click deletes one nothing uses. A type a
+Project Browser's Families lists the project's grid types under Grids, where a right click's Delete Type, or Del on the picked
+row, deletes one nothing uses. A type a
 grid uses can't be deleted; `purge` leaves grid types alone, as it leaves text and dimension types. `insert` brings a grid
 type, and the line pattern it names, from another project, and format 21 holds them: a file of 20 or before opens with each
 grid in `Grid - ISO 128` (or the first type there is) and the starter set put back (`Model::typed_grids`).

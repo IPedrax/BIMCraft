@@ -12,6 +12,15 @@ block's and the schedules already on the sheet's corners (`sheet::border_frame`,
 `paper::schedule_target`, `paper::placed_schedule_frames`), and the frame is previewed and placed at the snapped middle; a
 small square marks the corner it took. A release off the paper changes nothing; with no sheet open the status says to open
 one. Panel schedules and reinforcement details are not drag sources.
+
+It is a list too: a click picks the row and opens it, Ctrl adds or takes one, Shift takes the run from the last pick, and
+the picked rows (`BrowserSel`) stay picked while views open. With the browser the last clicked, Delete (Del, or Backspace on
+a Mac) takes the picked rows and never the view's selection behind them; anywhere else it deletes the view's selection as
+before. Elements go in one `delete`, types and families through `delete_type`, all in one `Session::transaction`, so Undo is
+one step and a used type rolls the whole batch back. Every row that can be deleted has Delete in its right-click menu (a
+type says Delete Type, a family Delete Family, a link Delete); `{3D}`, the seven standard schedules, groups and headers have
+none. A right click outside the picked rows picks the one clicked first, as a list does; a click on empty space lets the
+picking go. A field or a dialog takes the key first, and a hidden palette keeps no focus.
 Palettes dock and float (`dock.rs`): `Docking` is where they are (stacks of tabs down the left or right side or along the
 bottom, or floating windows), apart from its drawing, so tests and the settings file read it; a new palette is a row of
 `Palette` and its body in `palette_body`. A view's tab floats it in a window (`BimApp::floating`; `views` are the tabs and

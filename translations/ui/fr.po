@@ -25711,6 +25711,14 @@ msgstr ""
 msgid "The file dialog did not answer; try again."
 msgstr ""
 
+#: crates/ui-egui/src/browser.rs:965
+msgid "Delete Family"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:703
+msgid "Deleted {} items"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
 #~ msgid "Add Shortcut"
 #~ msgstr "Ajouter un raccourci"

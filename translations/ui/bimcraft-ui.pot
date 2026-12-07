@@ -23749,3 +23749,11 @@ msgstr ""
 #: crates/ui-egui/src/dialog.rs:156 crates/ui-egui/src/dialog.rs:183
 msgid "The file dialog did not answer; try again."
 msgstr ""
+
+#: crates/ui-egui/src/browser.rs:965
+msgid "Delete Family"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:703
+msgid "Deleted {} items"
+msgstr ""
