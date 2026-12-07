@@ -25895,3 +25895,37 @@ msgstr ""
 #: crates/ui-egui/src/roof_edges.rs:116
 msgid "Whole roof selected"
 msgstr ""
+
+#: crates/ui-egui/src/context.rs:108
+#: crates/ui-egui/src/lib.rs:2394
+#: crates/ui-egui/src/lib.rs:6164
+msgid "Pick New Host"
+msgstr ""
+
+#: crates/ui-egui/src/rehost.rs:63
+#: crates/ui-egui/src/rehost.rs:70
+msgid "Pick New Host cancelled because the project or view changed."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6160
+msgid "Pick New Host: move this opening to another straight wall on the same level and base, keeping its sill and interior/exterior orientation. In plans only; no grouped or curtain hosts."
+msgstr ""
+
+#: crates/ui-egui/src/rehost.rs:42
+msgid "Pick New Host: select one unpinned, ungrouped door or window in an ordinary straight wall, in a plan."
+msgstr ""
+
+#: crates/ui-egui/src/rehost.rs:73
+#: crates/ui-egui/src/rehost.rs:74
+msgid "Pick another ordinary straight wall."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7360
+msgid "Pick another straight wall on the same level and base. Click to place; Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/rehost.rs:68
+#: crates/ui-egui/src/rehost.rs:76
+#: crates/ui-egui/src/rehost.rs:88
+msgid "Start Pick New Host again."
+msgstr ""
