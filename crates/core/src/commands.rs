@@ -4,7 +4,7 @@
 
 use bimcraft_i18n::{msg, ui_msg};
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -4581,34 +4581,70 @@ pub(crate) fn next_room_number(m: &Model) -> String {
 }
 
 pub(crate) fn next_number<'a>(taken: impl Iterator<Item = &'a str>) -> String {
-    let taken: Vec<&str> = taken.map(str::trim).collect();
-    // Each series by its prefix: how many marks it has, its largest number and the width its zero-padded ones keep.
-    let mut series: BTreeMap<&str, (usize, u64, usize)> = BTreeMap::new();
-    for t in taken.iter().filter(|t| t.len() <= MAX_TEXT) {
+    Numbering::new(taken).peek()
+}
+
+/// The marks taken, for [`next_number`] asked again and again as they grow by what it gives (an import's doors and rooms):
+/// each mark read once as it is taken, not every mark at each.
+pub(crate) struct Numbering {
+    taken: HashSet<String>,
+    /// Each series by its prefix: how many marks it has, its largest number and the width its zero-padded ones keep.
+    series: BTreeMap<String, (usize, u64, usize)>,
+}
+
+impl Numbering {
+    pub(crate) fn new<'a>(taken: impl Iterator<Item = &'a str>) -> Numbering {
+        let mut numbering = Numbering { taken: HashSet::new(), series: BTreeMap::new() };
+        for t in taken {
+            numbering.take(t);
+        }
+        numbering
+    }
+
+    /// `t` taken too.
+    pub(crate) fn take(&mut self, t: &str) {
+        let t = t.trim();
+        self.taken.insert(t.to_string());
+        if t.len() > MAX_TEXT {
+            return;
+        }
         let digits = t.len() - t.trim_end_matches(|c: char| c.is_ascii_digit()).len();
         let (prefix, number) = t.split_at(t.len() - digits);
-        let Ok(n) = number.parse::<u64>() else { continue };
-        let s = series.entry(prefix).or_insert((0, 0, 0));
+        let Ok(n) = number.parse::<u64>() else { return };
+        let s = self.series.entry(prefix.to_string()).or_insert((0, 0, 0));
         s.0 += 1;
         s.1 = s.1.max(n);
         if number.len() > 1 && number.starts_with('0') {
             s.2 = s.2.max(digits);
         }
     }
-    let plain = series.get("").map_or(0, |s| s.0);
-    let (prefix, (_, last, width)) = series
-        .iter()
-        .filter(|(p, s)| p.is_empty() || (s.0 >= 2 && s.0 > plain))
-        .max_by_key(|(p, s)| (s.0, s.1, std::cmp::Reverse(**p)))
-        .map_or(("", (0, 0, 0)), |(p, s)| (*p, *s));
-    // A mark longer than a name may be starts no series, so no width passes MAX_TEXT; this keeps it so.
-    let width = if prefix.is_empty() { 0 } else { width.min(MAX_TEXT) };
-    let mut n = last;
-    loop {
-        n = n.saturating_add(1);
-        let next = format!("{prefix}{n:0width$}");
-        if !taken.contains(&next.as_str()) || n == u64::MAX {
-            return next;
+
+    /// The next number, taken.
+    pub(crate) fn next(&mut self) -> String {
+        let next = self.peek();
+        self.take(&next);
+        next
+    }
+
+    /// The next number: on in the series most marks are of (numbers alone, unless one with a prefix has more), past every
+    /// mark taken.
+    fn peek(&self) -> String {
+        let plain = self.series.get("").map_or(0, |s| s.0);
+        let (prefix, (_, last, width)) = self
+            .series
+            .iter()
+            .filter(|(p, s)| p.is_empty() || (s.0 >= 2 && s.0 > plain))
+            .max_by_key(|(p, s)| (s.0, s.1, std::cmp::Reverse(p.as_str())))
+            .map_or(("", (0, 0, 0)), |(p, s)| (p.as_str(), *s));
+        // A mark longer than a name may be starts no series, so no width passes MAX_TEXT; this keeps it so.
+        let width = if prefix.is_empty() { 0 } else { width.min(MAX_TEXT) };
+        let mut n = last;
+        loop {
+            n = n.saturating_add(1);
+            let next = format!("{prefix}{n:0width$}");
+            if !self.taken.contains(&next) || n == u64::MAX {
+                return next;
+            }
         }
     }
 }
@@ -5307,10 +5343,12 @@ fn open_file(s: &mut Session, p: &Value) -> R {
     let budget = budget.watched(progress.clone());
     // IFC comes in as a new project: saving it asks where.
     if ifc {
+        stage(ui_msg!("Reading the file"));
         let bytes = std::fs::read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         let stem = path.file_stem().map_or_else(|| "Project".into(), |s| s.to_string_lossy().into_owned());
-        let file = crate::step::parse_within(&bytes, &budget).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-        let seed = crate::import::seed(&bytes);
+        // What the file's GUIDs are seeded from is worked out on another core as the file is read.
+        let (file, seed) = rayon::join(|| crate::step::parse_within(&bytes, &budget), || crate::import::seed(&bytes));
+        let file = file.map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         // The text is freed before the model is built from it, so the two are not both held at the peak.
         drop(bytes);
         let i = crate::import::from_step(file, &stem, seed, &budget).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
@@ -5540,12 +5578,11 @@ fn ids_of(s: &mut Session, p: &Value) -> R {
 fn insert_from(s: &mut Session, p: &Value) -> R {
     let c = "insert";
     let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required"))?;
-    // Read as `open` reads it, in a session of its own.
-    let mut other = Session::new();
-    open_file(&mut other, &json!({"path": path})).map_err(|e| bad(c, e.trim_start_matches("open: ")))?;
+    // Read as `open` reads it, in a session of its own, or already read on another thread.
+    let other = read_for(s, PathBuf::from(&path)).map_err(|e| bad(c, e))?;
     let ids: Vec<Id> = match p.get("ids") {
         v if absent(v) => Vec::new(),
-        Some(_) => ids_param(c, &other.model, p)?,
+        Some(_) => ids_param(c, &other, p)?,
         None => Vec::new(),
     };
     let same: BTreeSet<String> = match p.get("same_parameters") {
@@ -5553,16 +5590,34 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
         Some(v) => serde_json::from_value(v.clone()).map_err(|_| bad(c, "`same_parameters` is a list of parameters' names"))?,
         None => BTreeSet::new(),
     };
-    let made = crate::insert::insert_with(s.model_mut(), &other.model, &ids, &same).map_err(|e| bad(c, e))?;
+    let made = crate::insert::insert_with(s.model_mut(), &other, &ids, &same).map_err(|e| bad(c, e))?;
     let there: BTreeMap<String, Id> = made.ids.iter().map(|(a, b)| (a.to_string(), *b)).collect();
     Ok(json!({"ids": there, "copies": made.copies, "library": made.library, "left_out": made.left_out, "parameters": made.parameters}))
 }
 
 /// The project a link's `path` names, read as `open` reads it: its own links are not followed.
-fn read_link(s: &Session, path: &str) -> Result<Arc<Model>, String> {
+fn read_link(s: &mut Session, path: &str) -> Result<Arc<Model>, String> {
     let full = beside(s, path);
+    read_for(s, full)
+}
+
+/// The project at `full`: the session's [`ready`](Session::ready) one, if it was read from there, else read now.
+fn read_for(s: &mut Session, full: PathBuf) -> Result<Arc<Model>, String> {
+    if s.ready.as_ref().is_some_and(|(at, _)| *at == full)
+        && let Some((_, m)) = s.ready.take()
+    {
+        return Ok(m);
+    }
+    read_project(&full, None)
+}
+
+/// The project at `path` as a link or `insert` reads it: as `open` does, its own links not followed. `progress` says how far
+/// the read has got and stops it on Cancel. A front end reads a big file so on a thread of its own and hands it to the command
+/// in [`Session::ready`].
+pub fn read_project(path: &Path, progress: Option<Arc<crate::progress::Progress>>) -> Result<Arc<Model>, String> {
     let mut other = Session::new();
-    open_file(&mut other, &json!({"path": full})).map_err(|e| e.trim_start_matches("open: ").to_string())?;
+    other.progress = progress;
+    open_file(&mut other, &json!({"path": path})).map_err(|e| e.trim_start_matches("open: ").to_string())?;
     Ok(other.model)
 }
 
@@ -5577,19 +5632,52 @@ fn relink(s: &mut Session) -> Vec<Value> {
             _ => None,
         })
         .collect();
+    // Each file once, and side by side: a project with four IFC links read them one after another, a third of a minute.
+    let mut paths: Vec<String> = links.iter().filter(|l| !l.3).map(|l| l.2.clone()).collect();
+    paths.sort();
+    paths.dedup();
+    let wanted: Vec<(String, PathBuf)> = paths.into_iter().map(|p| (p.clone(), beside(s, &p))).collect();
+    let mut read: BTreeMap<String, Result<Arc<Model>, String>> = BTreeMap::new();
+    // The one the front end read already, with its box.
+    for (path, full) in &wanted {
+        if s.ready.as_ref().is_some_and(|(at, _)| at == full)
+            && let Some((_, m)) = s.ready.take()
+        {
+            read.insert(path.clone(), Ok(m));
+        }
+    }
+    let rest: Vec<&(String, PathBuf)> = wanted.iter().filter(|(p, _)| !read.contains_key(p)).collect();
+    let side_by_side = rest.len() > 1;
+    let together: Vec<(String, Result<Arc<Model>, String>)> = if side_by_side {
+        use rayon::prelude::*;
+        rest.par_iter().map(|(p, full)| (p.clone(), read_project(full, None))).collect()
+    } else {
+        rest.iter().map(|(p, full)| (p.clone(), read_project(full, None))).collect()
+    };
+    for (path, r) in together {
+        // What the memory couldn't hold beside the others is read again alone.
+        let r = match r {
+            Err(_) if side_by_side => wanted.iter().find(|(p, _)| *p == path).map_or(r, |(_, full)| read_project(full, None)),
+            r => r,
+        };
+        read.insert(path, r);
+    }
     let mut failed = Vec::new();
     for (_, name, path, unloaded) in links {
         if unloaded {
             Arc::make_mut(&mut s.model).loaded.remove(&path);
             continue;
         }
-        match read_link(s, &path) {
-            Ok(m) => {
-                Arc::make_mut(&mut s.model).loaded.insert(path, m);
+        match read.get(&path) {
+            Some(Ok(m)) => {
+                Arc::make_mut(&mut s.model).loaded.insert(path, Arc::clone(m));
             }
-            Err(error) => {
+            Some(Err(error)) => {
                 Arc::make_mut(&mut s.model).loaded.remove(&path);
                 failed.push(json!({"name": name, "error": error}));
+            }
+            None => {
+                Arc::make_mut(&mut s.model).loaded.remove(&path);
             }
         }
     }
@@ -5854,13 +5942,13 @@ fn save(s: &mut Session, p: &Value) -> R {
         return Ok(json!({"path": path, "format": "IFC4"}));
     }
     if format == "glb" {
-        let out = crate::gltf::export(&crate::link::seen(&s.model)).map_err(|e| bad(c, e))?;
+        let out = crate::gltf::export(&s.seen()).map_err(|e| bad(c, e))?;
         std::fs::write(&path, &out.bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         return Ok(json!({"path": path, "format": "glTF 2.0", "elements": out.nodes, "triangles": out.triangles}));
     }
     if format == "pdf" {
         // Every sheet that can be drawn, a page each on its own paper, in the order of their numbers.
-        let seen = crate::link::seen(&s.model);
+        let seen = s.seen();
         let mut sheets: Vec<(&str, Id)> = seen
             .elements
             .iter()
@@ -5879,7 +5967,7 @@ fn save(s: &mut Session, p: &Value) -> R {
     }
     if matches!(format.as_str(), "svg" | "png") {
         let level = level_param(c, &s.model, &json!({}), "view")?;
-        write_plan(&render::plan(&crate::link::seen(&s.model), level, 1600, 1000), &path)?;
+        write_plan(&render::plan(&s.seen(), level, 1600, 1000), &path)?;
         return Ok(json!({"path": path, "format": format}));
     }
     let compressed = write_project(s, c, p, &path)?;
@@ -5930,7 +6018,7 @@ fn save_through(
     path: &Path,
 ) -> Result<usize, String> {
     let f = s.exports.find(format).map_err(|e| bad(c, e))?.clone();
-    let seen = crate::link::seen(&s.model);
+    let seen = s.seen();
     let prepared = ids
         .iter()
         .map(|id| crate::export::prepare_for(&s.model, &seen, *id, f.as_ref()))
@@ -6261,7 +6349,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         return family_preview(s, p);
     }
     // What its links build is in the picture.
-    let seen = crate::link::seen(&s.model);
+    let seen = s.seen();
     let m = &*seen;
     let side = |key: &str, default: usize| count_opt(c, p, key, default).map(|n| n.clamp(16, 8192) as u32);
     let (w, h) = (side("width", 1600)?, side("height", 1000)?);
@@ -12797,7 +12885,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
     if !adjusted.is_empty() {
         out["adjusted"] = json!(adjusted);
     }
-    let malformed: Vec<Id> = crate::curtain::malformed_walls(&s.model).into_iter().filter(|id| ids.contains(id)).collect();
+    let malformed: Vec<Id> = crate::curtain::malformed_among(&s.model, ids.iter().copied());
     if !malformed.is_empty() {
         out["warning"] = json!(format!(
             "{} (wall {malformed:?}); `modify {{id, curtain: {{absorb_columns: true}}}}` removes the last interior grid",
@@ -13884,13 +13972,15 @@ fn near_point(m: &Model, level: Guid, p: P2, reach: f64) -> BTreeSet<Id> {
     out.extend(look.rare("column").chain(look.rare("structuralcolumn")).filter(|&id| match m.elements.get(id) {
         Some(e @ (Element::Column(c) | Element::StructuralColumn(c))) => {
             let size = m.column_type(e).map_or(0.0, |t| t.width.max(t.depth));
-            m.column_cut_by(e, level) && c.at.dist(p) <= reach + size
+            // (Near first: whether the plan cuts it asks for the plan's range, which sorts the levels.)
+            c.at.dist(p) <= reach + size && m.column_cut_by(e, level)
         }
         _ => false,
     }));
     // A component's reference planes stay within [`COMPONENT_REACH`] of where it stands, the most a family's planes are
     // drawn out: those on the level.
-    out.extend(m.rare("component").into_iter().filter(
+    // (Those the lookup keeps on the level in the plan tiles near, not every component of the project.)
+    out.extend(look.components_near(level, p, reach + COMPONENT_REACH).into_iter().filter(
         |&id| matches!(m.elements.get(id), Some(Element::Component(c)) if c.level == level && c.at.dist(p) <= reach + COMPONENT_REACH),
     ));
     out
@@ -14102,7 +14192,7 @@ fn dimension(s: &mut Session, p: &Value) -> R {
         Some(o) => Some(serde_json::from_value(json!(o)).map_err(|_| bad(c, format!("`orient` is horizontal or vertical, not `{o}`")))?),
     };
     let given = p.get("refs").and_then(Value::as_array).ok_or_else(|| bad(c, "`refs` [ref, …] is required"))?;
-    let refs = dimension_refs(c, m, level, view, kind, given)?;
+    let refs = dimension_refs(c, m, &s.views, level, view, kind, given)?;
     if kind == DimKind::Linear && orient.is_none() {
         // East or west of everything it measures, vertical; else horizontal.
         let xs: Vec<f64> =
@@ -14143,6 +14233,7 @@ fn dimension(s: &mut Session, p: &Value) -> R {
 fn dimension_refs(
     c: &str,
     m: &Arc<Model>,
+    views: &crate::link::Views,
     level: Guid,
     view: Option<Guid>,
     kind: DimKind,
@@ -14165,7 +14256,7 @@ fn dimension_refs(
             .collect();
     }
     // What the plan draws, the links' elements with the project's: a point finds a linked wall as it finds one of its own.
-    let seen = crate::link::seen(m);
+    let seen = views.of(m);
     for v in given {
         let near = |q: P2, what: &str| bad(c, format!("no {what} at [{}, {}] on {}", q.0, q.1, level_name(m, level)));
         let endpoint = v.get("endpoint").filter(|_| v.as_object().is_some_and(|o| o.len() == 1));
@@ -14194,13 +14285,13 @@ fn dimension_refs(
         };
         refs.push(r);
     }
-    Ok(refs.into_iter().map(|r| resolved_reference(m, kept_reference(m, &seen, r))).collect())
+    Ok(refs.into_iter().map(|r| resolved_reference(m, kept_reference(m, views, &seen, r))).collect())
 }
 
 /// Reference `r` as this project keeps it: to an element the views bring in from a link (by its id there, from
 /// [`crate::ids::LINKED`] up, or by its GUID there), it names the link and the element's GUID in the linked file, which never
 /// change ([`crate::link::origin_of`]); to the project's own, as it is.
-fn kept_reference(m: &Arc<Model>, seen: &Model, mut r: Reference) -> Reference {
+fn kept_reference(m: &Arc<Model>, views: &crate::link::Views, seen: &Model, mut r: Reference) -> Reference {
     if r.link.is_some() {
         return r;
     }
@@ -14210,7 +14301,7 @@ fn kept_reference(m: &Arc<Model>, seen: &Model, mut r: Reference) -> Reference {
         None => None,
     };
     if let Some(id) = shown.filter(|id| crate::link::is_linked(*id))
-        && let Some((link, g)) = crate::link::origin_of(m, id)
+        && let Some((link, g)) = views.origin_of(m, id)
     {
         r.id = g;
         r.link = Some(m.guid(link));
@@ -14272,7 +14363,7 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
     let mut remap = false;
     if let Some(given) = p.get("refs").filter(|v| !v.is_null()) {
         let given = given.as_array().ok_or_else(|| bad(c, format!("`refs` is [ref, …], not {given}")))?;
-        let refs = dimension_refs(c, m, old.level, old.view, d.kind, given)?;
+        let refs = dimension_refs(c, m, &s.views, old.level, old.view, d.kind, given)?;
         if refs.len() < 2 {
             return Err(bad(c, "`refs` is at least two references"));
         }
@@ -16293,7 +16384,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
                     let g = serde_json::from_value::<Guid>(on.clone())
                         .map_err(|_| bad(c, format!("`on` is an element's id or GUID, not {on}")))?;
                     // The project's element, or a link's, in the model the views draw.
-                    let seen = if s.model.elements.id(g).is_some() { Arc::clone(&s.model) } else { crate::link::seen(&s.model) };
+                    let seen = if s.model.elements.id(g).is_some() { Arc::clone(&s.model) } else { s.seen() };
                     let id = seen.elements.id(g).ok_or_else(|| bad(c, format!("there is no element {on}")))?;
                     let e = seen.elements.get(id).ok_or_else(|| bad(c, format!("there is no element {on}")))?;
                     crate::elevation::reference(&seen, id, at).ok_or_else(|| {
@@ -21141,15 +21232,21 @@ fn side_mirrored(m: &Model, e: &Element) -> Option<Element> {
     Some(Element::Component(cp))
 }
 
-/// The doors and windows whose host is one of `hosts`: what a wall carries when it moves or turns round.
+/// The doors and windows whose host is one of `hosts`, in order of id: what a wall carries when it moves or turns round.
+/// Found among what points at each host in the model's lookup, not among every element.
 fn hosted_openings(m: &Model, hosts: &BTreeSet<Guid>) -> Vec<Id> {
-    m.elements
+    if hosts.is_empty() {
+        return Vec::new();
+    }
+    let lookup = m.lookup();
+    let mut out: Vec<Id> = hosts
         .iter()
-        .filter_map(|(&id, e)| match e {
-            Element::Door(o) | Element::Window(o) if hosts.contains(&o.host) => Some(id),
-            _ => None,
-        })
-        .collect()
+        .flat_map(|g| lookup.referrers(g))
+        .filter(|id| matches!(m.elements.get(*id), Some(Element::Door(o) | Element::Window(o)) if hosts.contains(&o.host)))
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 /// An error naming the pinned elements among `ids`, which command `c` would `verb`; a command that changes where an
@@ -21254,7 +21351,10 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             taken.entry(*id).or_insert_with(|| (before.clone(), after.clone()));
         }
     }
-    let index = crate::walls::Index::new(m);
+    // The runs a taken wall's or run's end was on, from the lookup (`walls::RunsNear`, the same runs as the tile index of
+    // every element gives, which a move made for each command), and only when one asks.
+    let made = std::cell::OnceCell::new();
+    let index = || made.get_or_init(|| crate::walls::RunsNear::new(m));
     let thickest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);
     // What a taken end may slide along: neither taken nor riding a taken wall.
     let staying = |other: Id| !moving.contains(&other) && !glued_moving.contains(&other);
@@ -21274,7 +21374,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
                     Some((o.start, o.end))
                 })
                 .or_else(|| {
-                    host_line(was, index.runs_near(was, lo - TOL, hi + TOL), |other| {
+                    host_line(was, index().runs_near(was, lo - TOL, hi + TOL), |other| {
                         let e = m.elements.get(other).filter(|e| staying(other) && e.category() == "stripfooting")?;
                         let r = e.run().filter(|r| r.join && before.join && crate::runs::flat(r))?;
                         let (rlo, rhi) = m.run_geom(e)?.z_span();
@@ -21295,7 +21395,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             let Some((lo, hi)) = m.run_geom(e).map(|g| g.z_span()) else { continue };
             let line = (after.start, after.end);
             for (end, was) in [(&mut after.start, before.start), (&mut after.end, before.end)] {
-                let host = host_line(was, index.runs_near(was, lo - TOL, hi + TOL), |other| {
+                let host = host_line(was, index().runs_near(was, lo - TOL, hi + TOL), |other| {
                     let oe = m.elements.get(other).filter(|oe| other != *id && staying(other) && oe.category() == category)?;
                     let r = oe.run().filter(|r| r.join && crate::runs::flat(r))?;
                     let (olo, ohi) = m.run_geom(oe)?.z_span();
@@ -21467,7 +21567,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             })
             .flat_map(|(id, (before, _))| {
                 let (lo, hi) = span_of(id).unwrap_or((0.0, 0.0));
-                index.runs_near_box(box_of(before), 2.0 * TOL, lo, hi)
+                index().runs_near_box(box_of(before), 2.0 * TOL, lo, hi)
             })
             .collect();
         // A strip footing ending on a taken wall follows it too: the touch of its top with the wall's base
@@ -21477,7 +21577,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
                 continue;
             }
             let (lo, hi) = (m.base_z(before), m.top_z(before));
-            met.extend(index.runs_near_box(crate::derived::axis_box(before), 2.0 * TOL, lo - TOL, hi + TOL));
+            met.extend(index().runs_near_box(crate::derived::axis_box(before), 2.0 * TOL, lo - TOL, hi + TOL));
         }
         for id in met {
             if moving.contains(&id) {

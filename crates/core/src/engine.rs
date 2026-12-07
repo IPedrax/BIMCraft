@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 use crate::model::{Element, Id, Model};
 
+pub use crate::commands::read_project;
+
 pub type Run = fn(&mut Session, &Value) -> Result<Value, String>;
 
 /// How a command from outside the binary runs: a plugin's function, which needs the instance it lives in.
@@ -214,6 +216,10 @@ pub struct Session {
     pub author: Option<String>,
     /// How far a long command (`open`) has got, and its Cancel: a front end that runs it on a thread of its own reads it.
     pub progress: Option<Arc<crate::progress::Progress>>,
+    /// A project already read on another thread, by the path it was read from: the next `link`, `reload`, `reload_from` or
+    /// `insert` that reads that file takes it rather than reading it again. The window reads a big file so, with its box and
+    /// Cancel ([`read_project`]), then runs the command; it clears what no command took.
+    pub ready: Option<(PathBuf, Arc<Model>)>,
     /// Whether a Co-Work guest's command is running ([`crate::cowork::run_for_guest`]): then no command may read or write a file, so a
     /// guest never reaches the host's disk.
     pub(crate) no_files: bool,
@@ -233,6 +239,8 @@ pub struct Session {
     pub(crate) group_fix: Option<crate::groups::commands::Fix>,
     /// The group in Edit Group, if one is: its members change freely until Finish or Cancel.
     pub(crate) group_edit: Option<Box<crate::groups::commands::GroupEdit>>,
+    /// What the views draw of the model, with what its links build ([`Session::seen`]), kept from one model to the next.
+    pub views: crate::link::Views,
 }
 
 impl Default for Session {
@@ -303,6 +311,7 @@ impl Session {
             read_only: None,
             author: None,
             progress: None,
+            ready: None,
             no_files: false,
             clipboard: None,
             steps_made: 0,
@@ -310,7 +319,14 @@ impl Session {
             verified: None,
             group_fix: None,
             group_edit: None,
+            views: crate::link::Views::default(),
         }
+    }
+
+    /// The model the views draw: this one with what its links build ([`crate::link::seen`]), brought up to date from the one
+    /// before by what changed since, where it can be.
+    pub fn seen(&self) -> Arc<Model> {
+        self.views.of(&self.model)
     }
 
     /// The model to change, copied first when an undo step still shares it.
@@ -353,13 +369,22 @@ impl Session {
         self.model = model;
     }
 
+    /// Whether the model is one a check passed, so a command checks only what it changes.
+    #[cfg(test)]
+    pub(crate) fn checked(&self) -> bool {
+        self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &self.model))
+    }
+
     /// How many undo steps there are.
     pub(crate) fn undo_len(&self) -> usize {
         self.undo.len()
     }
 
     /// [`Session::reset`] to a model already shared: one read on another session (a window's open on a thread of its own).
+    /// That session's `open` checked it, so it is taken as checked: the first edit after it checks what it changes, where it
+    /// checked every element of a tower again (1.2 s).
     pub fn reset_shared(&mut self, model: Arc<Model>, path: Option<PathBuf>) {
+        self.verified = Some(Arc::clone(&model));
         self.model = model;
         self.path = path;
         (self.phase, self.option, self.demolish) = (None, None, None);

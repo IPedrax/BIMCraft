@@ -44,7 +44,7 @@ fn run() -> Result<(), String> {
             "--report" => report_path = Some(value),
             "--storeys" => storeys = Some(value.parse::<u32>().map_err(|e| format!("storeys: {e}"))?),
             "--fixture" => fixture = value.clone(),
-            // Steps to leave out, by name (inspect, rooms, plan, scene, sections, ifc, reopen): what doesn't finish at a size.
+            // Steps to leave out, by name (inspect, rooms, snap, after_edit, commands, plan, scene, sections, ifc, reopen): what doesn't finish at a size.
             "--skip" => skip = value.split(',').map(str::to_string).collect(),
             "--rooms" => room_sample = value.parse().map_err(|e| format!("rooms: {e}"))?,
             // The tower with its plans detailed: about 2,000 2D elements a storey.
@@ -172,6 +172,30 @@ fn run() -> Result<(), String> {
             report["ms"]["dimension_median"] = json!(made[made.len() / 2]);
             report["ms"]["dimension_undo_median"] = json!(undos[undos.len() / 2]);
         }
+        // A point snapped near Level 1's walls, as the pointer moves while drawing: the first fills what the model keeps.
+        if !skipped("snap") {
+            let level = s.model.levels().first().map(|(id, _)| *id).ok_or("no levels")?;
+            let (reach, snaps) = (bimcraft_core::snap::Reach { point: 300.0, line: 300.0 }, bimcraft_core::snap::Snaps::default());
+            let mut times = Vec::new();
+            for i in 0..repeats.max(5) * 4 {
+                let p = bimcraft_core::geom::P2(3000.0 * (i % 10) as f64 + 50.0, 2050.0);
+                let start = Instant::now();
+                black_box(bimcraft_core::snap::snap(&s.model, level, p, reach, &[], false, &snaps));
+                times.push(start.elapsed().as_secs_f64() * 1000.0);
+            }
+            report["ms"]["snap_first"] = json!(times[0]);
+            times.sort_by(f64::total_cmp);
+            report["ms"]["snap_median"] = json!(times[times.len() / 2]);
+        }
+        // What the window waits for after an edit: the edited model's first plan, door schedule and rooms, each asked of a
+        // model that has worked nothing out yet, as the frame after a command finds it.
+        if !skipped("after_edit") {
+            measure_after_edit(&mut report, &mut s, editable, repeats, skipped("plan"), skipped("inspect"))?;
+        }
+        // A range of commands on the first storey, each with its plan drawn again from the one before, undone.
+        if !skipped("commands") && !skipped("plan") {
+            measure_commands(&mut report, &mut s, repeats)?;
+        }
         if sheets {
             measure_sheets(&mut report, &mut s, repeats, skipped("scene"))?;
         }
@@ -187,6 +211,9 @@ fn run() -> Result<(), String> {
         let sections = if skipped("sections") { Vec::new() } else { section_views(&mut s)? };
         for (name, id) in &sections {
             measure_section(&mut report, &s, name, *id)?;
+            if !skipped("after_edit") {
+                measure_section_after_edit(&mut report, &mut s, (name, *id), editable, repeats)?;
+            }
         }
         let level = s.model.levels().first().map(|(id, _)| *id).ok_or("no levels")?;
         if skipped("plan") {
@@ -309,6 +336,185 @@ fn measure_section(report: &mut Value, s: &Session, name: &str, id: u64) -> Resu
     // What the picture is, to the pixel, and what is drawn over it: the same before and after a change that only speeds it.
     report[format!("{name}_picture_hash")] = json!(hash(&mut picture.rgba.iter().copied()));
     report[format!("{name}_drawing_hash")] = json!(hash(&mut render::png(&d)?.into_iter()));
+    Ok(())
+}
+
+/// A local edit (a column or a wall moved 10 mm) and what is asked of the model it makes before anything else: Level 1's
+/// plan drawn again in the same view, the door schedule's table, every room's boundary (`inspect`), each undone after. These
+/// are the costs an edit leaves the window, beside the edit's own; the median of `repeats`.
+fn measure_after_edit(
+    report: &mut Value,
+    s: &mut Session,
+    id: Option<u64>,
+    repeats: usize,
+    plan_skipped: bool,
+    inspect_skipped: bool,
+) -> Result<(), String> {
+    let Some(id) = id else { return Ok(()) };
+    let level = s.model.levels().first().map(|(id, _)| *id).ok_or("no levels")?;
+    let view = (!plan_skipped).then(|| render::plan(&s.model, level, 1280, 720).view);
+    let since = |start: Instant| start.elapsed().as_secs_f64() * 1000.0;
+    let (mut plans, mut tables, mut inspects) = (Vec::new(), Vec::new(), Vec::new());
+    for _ in 0..repeats {
+        s.execute("move", &json!({"ids": [id], "by": [10, 10]}))?;
+        if let Some(view) = view {
+            let start = Instant::now();
+            black_box(render::draw(&s.model, level, view));
+            plans.push(since(start));
+        }
+        let start = Instant::now();
+        let (view_id, sc) = bimcraft_core::schedule::standard(&s.model, "door");
+        black_box(bimcraft_core::schedule::table_kept(&s.model, view_id, &sc)?);
+        tables.push(since(start));
+        if !inspect_skipped {
+            let start = Instant::now();
+            black_box(s.execute("inspect", &json!({}))?);
+            inspects.push(since(start));
+        }
+        s.execute("undo", &json!({}))?;
+    }
+    for (name, mut samples) in [("plan_redraw_after_edit", plans), ("door_table_after_edit", tables), ("inspect_after_edit", inspects)] {
+        if samples.is_empty() {
+            continue;
+        }
+        samples.sort_by(f64::total_cmp);
+        report["ms"][format!("{name}_median")] = json!(samples[samples.len() / 2]);
+    }
+    Ok(())
+}
+
+/// What the window waits for after each of a range of commands on the first storey: the command, its plan drawn again from
+/// the draw before ([`render::draw_near_kept`]: what an edit reached, the rest kept), its undo and the plan after it; and the
+/// plan drawn whole, for the same view, beside them. A command the tower refuses is reported as such, not timed.
+fn measure_commands(report: &mut Value, s: &mut Session, repeats: usize) -> Result<(), String> {
+    let level = s.model.levels().first().map(|(id, _)| *id).ok_or("no levels")?;
+    let view = render::plan(&s.model, level, 1280, 720).view;
+    let level_guid = s.model.guid(level);
+    let first = |s: &Session, f: &dyn Fn(&Element) -> bool| {
+        s.model.elements.iter().find(|(_, e)| f(e) && s.model.level_of(e) == Some(level_guid)).map(|(id, _)| *id)
+    };
+    let wall = first(s, &|e| matches!(e, Element::Wall(_)));
+    let door = first(s, &|e| matches!(e, Element::Door(_)));
+    let room = first(s, &|e| matches!(e, Element::Room(_)));
+    let column = first(s, &|e| e.column().is_some());
+    let component = first(s, &|e| matches!(e, Element::Component(_)));
+    let line = s.model.elements.iter().find(|(_, e)| matches!(e, Element::DetailLine(_))).map(|(id, _)| *id);
+    let ids = |id: Option<u64>| json!([id.unwrap_or(0)]);
+    let commands: Vec<(&str, &str, Value)> = vec![
+        ("wall_new", "wall", json!({"points": [[1000, 1000], [2500, 1000]], "height": 3000, "level": level})),
+        ("wall_move", "move", json!({"ids": ids(wall), "by": [0, 10]})),
+        ("wall_copy", "copy", json!({"ids": ids(wall), "by": [0, 500]})),
+        ("wall_delete", "delete", json!({"ids": ids(wall)})),
+        ("door_move", "move", json!({"ids": ids(door), "by": [100, 0]})),
+        ("room_new", "room", json!({"point": [1500, 1500], "level": level})),
+        ("room_rename", "modify", json!({"ids": ids(room), "name": "Bench"})),
+        ("column_move", "move", json!({"ids": ids(column), "by": [10, 10]})),
+        ("component_rotate", "rotate", json!({"ids": ids(component), "about": [0, 0], "angle": 90})),
+        ("text_new", "text", json!({"text": "Note", "at": [1500, 1500]})),
+        ("detail_line_new", "detail_line", json!({"start": [1000, 1000], "end": [2000, 2000]})),
+        ("detail_line_move", "move", json!({"ids": ids(line), "by": [100, 100]})),
+        (
+            "filled_region_new",
+            "filled_region",
+            json!({"sketch": [[[1000, 1000], [2000, 1000]], [[2000, 1000], [2000, 2000]], [[2000, 2000], [1000, 2000]], [[1000, 2000], [1000, 1000]]]}),
+        ),
+    ];
+    let since = |start: Instant| start.elapsed().as_secs_f64() * 1000.0;
+    let median = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v.get(v.len() / 2).copied()
+    };
+    let mut whole = Vec::new();
+    for _ in 0..repeats {
+        let start = Instant::now();
+        black_box(render::draw_near(&s.model, level, view));
+        whole.push(since(start));
+    }
+    report["ms"]["plan_near_whole_median"] = json!(median(whole));
+    for (name, command, params) in commands {
+        let (_, mut kept) = render::draw_near_kept(&s.model, level, view, false, None);
+        let (mut edits, mut agains, mut undos, mut back) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let mut refused = None;
+        for _ in 0..repeats {
+            let start = Instant::now();
+            if let Err(e) = s.execute(command, &params) {
+                refused = Some(e);
+                break;
+            }
+            edits.push(since(start));
+            let start = Instant::now();
+            let (d, next) = render::draw_near_kept(&s.model, level, view, false, Some(kept));
+            agains.push(since(start));
+            black_box(d);
+            let start = Instant::now();
+            s.execute("undo", &json!({}))?;
+            undos.push(since(start));
+            let start = Instant::now();
+            let (d, next) = render::draw_near_kept(&s.model, level, view, false, Some(next));
+            back.push(since(start));
+            black_box(d);
+            kept = next;
+        }
+        report["commands"][name] = match refused {
+            Some(e) => json!({"refused": e}),
+            None => json!({"command_median": median(edits), "plan_again_median": median(agains), "undo_median": median(undos),
+                "plan_after_undo_median": median(back)}),
+        };
+    }
+    Ok(())
+}
+
+/// A section or elevation after an edit (`edited` moved 10 mm and back), as the desktop's worker makes it: the work brought up
+/// to date in place, the drawing over it, and the picture from the one before; the first update (which makes the grid of the
+/// work's boxes) apart from the rest, and how many came from what was kept.
+fn measure_section_after_edit(
+    report: &mut Value,
+    s: &mut Session,
+    (name, id): (&str, u64),
+    edited: Option<u64>,
+    repeats: usize,
+) -> Result<(), String> {
+    let Some(edited) = edited else { return Ok(()) };
+    let mut before = std::sync::Arc::clone(&s.model);
+    let mut work = render::SectionWork::new_deferred(&before);
+    let view = render::section_fit_with(&before, &work, id, 1600, 1000);
+    let picture = |m: &bimcraft_core::model::Model, work: &render::SectionWork, kept| {
+        render::section_picture_kept_cancellable(m, work, (id, view), &[], kept, &|| false).ok_or_else(|| format!("{name} has no picture"))
+    };
+    let (_, mut kept) = picture(&before, &work, None)?;
+    let since = |start: Instant| start.elapsed().as_secs_f64() * 1000.0;
+    let (mut updates, mut overlays, mut pictures, mut again) = (Vec::new(), Vec::new(), Vec::new(), 0);
+    for n in 0..=repeats {
+        s.execute("move", &json!({"ids": [edited], "by": [0, if n % 2 == 0 { 10 } else { -10 }]}))?;
+        let m = std::sync::Arc::clone(&s.model);
+        let start = Instant::now();
+        if work.update_in_place(&before, &m, &|| false) != Some(true) {
+            work = render::SectionWork::new_deferred(&m);
+        }
+        let update = since(start);
+        before = std::sync::Arc::clone(&m);
+        let start = Instant::now();
+        black_box(render::SectionOverlay::new(&m, &work, id, view));
+        let overlay = since(start);
+        let start = Instant::now();
+        let (image, next) = picture(&m, &work, Some(kept))?;
+        let made = since(start);
+        black_box(image);
+        again += usize::from(next.again());
+        kept = next;
+        if n == 0 {
+            report["ms"][format!("{name}_after_edit_first_update")] = json!(update);
+        } else {
+            updates.push(update);
+            overlays.push(overlay);
+            pictures.push(made);
+        }
+    }
+    for (what, mut samples) in [("update", updates), ("drawing", overlays), ("picture_kept", pictures)] {
+        samples.sort_by(f64::total_cmp);
+        report["ms"][format!("{name}_after_edit_{what}_median")] = json!(samples.get(samples.len() / 2));
+    }
+    report[format!("{name}_after_edit_pictures_kept")] = json!(again);
     Ok(())
 }
 

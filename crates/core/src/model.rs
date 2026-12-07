@@ -6372,7 +6372,34 @@ impl Model {
     /// The next level up from `level`.
     pub fn level_above(&self, level: impl Key) -> Option<Guid> {
         let z = self.elevation(level);
-        self.levels().into_iter().find(|(_, l)| l.elevation > z + TOL).map(|(id, _)| self.guid(id))
+        // The lowest above, the first by id of those as high: what the first above in `levels` is, without sorting them all (a
+        // snap asks this at every move of the pointer, and a tower has a hundred levels).
+        let above = |(id, l): (Id, &Level)| (l.elevation > z + TOL).then_some((l.elevation, id));
+        let lowest = |a: &(f64, Id), b: &(f64, Id)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1));
+        let found = match self.derived.made(&self.elements) {
+            Some(look) => look
+                .levels()
+                .filter_map(|id| match self.elements.get(id) {
+                    Some(Element::Level(l)) => Some((id, l)),
+                    _ => None,
+                })
+                .filter_map(above)
+                .min_by(lowest),
+            None => self
+                .elements
+                .iter()
+                .filter_map(|(&id, e)| match e {
+                    Element::Level(l) => Some((id, l)),
+                    _ => None,
+                })
+                .filter_map(above)
+                .min_by(lowest),
+        };
+        let found = found.map(|(_, id)| self.guid(id));
+        // Its twin, which tests hold it to: the first above of the levels sorted.
+        #[cfg(test)]
+        assert_eq!(found, self.levels().into_iter().find(|(_, l)| l.elevation > z + TOL).map(|(id, _)| self.guid(id)));
+        found
     }
 
     pub fn thickness(&self, w: &Wall) -> f64 {
@@ -6445,10 +6472,24 @@ impl Model {
     pub fn bounding_columns(&self, level: impl Key) -> Vec<Vec<P2>> {
         let level = self.guid(level);
         let z = self.elevation(level) + self.level(level).map_or(CUT_HEIGHT, |l| l.computation_height);
-        // In order of id, the columns and the structural ones: from the lookup when it is made.
-        let mut ids = self.rare("column");
-        ids.extend(self.rare("structuralcolumn"));
+        // In order of id, the columns and the structural ones: from the lookup when it is made, those whose heights reach z.
+        let mut ids: Vec<Id> = match self.derived.made(&self.elements) {
+            Some(look) => look.columns_between(z - 1.0, z + 1.0).into_iter().collect(),
+            None => {
+                let mut ids = self.rare("column");
+                ids.extend(self.rare("structuralcolumn"));
+                ids
+            }
+        };
         ids.sort_unstable();
+        // Its twin, which tests hold it to: every column asked.
+        #[cfg(test)]
+        if self.derived.made(&self.elements).is_some() {
+            let found: BTreeSet<Id> = ids.iter().copied().collect();
+            for (id, _) in self.elements.iter().filter(|(_, e)| e.column().is_some() && self.column_spans(e, z)) {
+                assert!(found.contains(id), "a column that reaches a level's rooms isn't found by height");
+            }
+        }
         ids.into_iter()
             .filter_map(|id| self.elements.get(id))
             .filter(|e| matches!(e, Element::Column(c) | Element::StructuralColumn(c) if c.room_bounding && self.column_spans(e, z)))
@@ -8179,7 +8220,11 @@ impl Model {
     /// The first of `base`, `base 2`, `base 3`… (or with `numbered`, `base 1`, `base 2`…) that no
     /// view has.
     pub fn free_view_name(&self, base: &str, numbered: bool) -> String {
-        let taken: BTreeSet<&str> = self.elements.keys().filter_map(|id| self.view_name(*id)).collect();
+        // The views from the lookup, rather than every element asked whether it is one.
+        let taken: BTreeSet<&str> = self.views().into_iter().filter_map(|id| self.view_name(id)).collect();
+        // Its twin, which tests hold it to: every element asked.
+        #[cfg(test)]
+        assert_eq!(taken, self.elements.keys().filter_map(|id| self.view_name(*id)).collect::<BTreeSet<&str>>());
         (1..)
             .map(|n| if n == 1 && !numbered { base.to_string() } else { format!("{base} {n}") })
             .find(|n| !taken.contains(n.as_str()))
@@ -8188,13 +8233,28 @@ impl Model {
 
     /// The box around the walls (faces included) and floors in plan.
     pub fn footprint(&self) -> Option<(P2, P2)> {
-        let mut pts = self.elements.iter().flat_map(|(&id, e)| match e {
-            Element::Wall(_) => walls::outline(self, id),
-            Element::Floor(f) => f.boundary.clone(),
-            _ => Vec::new(),
-        });
-        let first = pts.next()?;
-        Some(pts.fold((first, first), |(lo, hi), p| (P2(lo.0.min(p.0), lo.1.min(p.1)), P2(hi.0.max(p.0), hi.1.max(p.1)))))
+        use rayon::prelude::*;
+        // Each wall joined on its own, on every core: a tower's elevation joined a hundred thousand walls one by one.
+        let all: Vec<(Id, &Element)> = self.elements.iter().map(|(id, e)| (*id, e)).collect();
+        let grow = |b: Option<(P2, P2)>, p: P2| {
+            Some(b.map_or((p, p), |(lo, hi)| (P2(lo.0.min(p.0), lo.1.min(p.1)), P2(hi.0.max(p.0), hi.1.max(p.1)))))
+        };
+        let join = |a: Option<(P2, P2)>, b: Option<(P2, P2)>| match (a, b) {
+            (Some((lo, hi)), Some(o)) => grow(grow(Some(o), lo), hi),
+            (a, b) => a.or(b),
+        };
+        all.par_chunks(1024)
+            .map(|chunk| {
+                chunk
+                    .iter()
+                    .flat_map(|&(id, e)| match e {
+                        Element::Wall(_) => walls::outline(self, id),
+                        Element::Floor(f) => f.boundary.clone(),
+                        _ => Vec::new(),
+                    })
+                    .fold(None, grow)
+            })
+            .reduce(|| None, join)
     }
 
     /// The side of the building `at` is on: the way it lies farther from the building's middle.
@@ -9040,14 +9100,21 @@ impl Model {
 
     /// The segments of [`Model::wall_lines`], each with half its wall's thickness and its eligible straight-wall end caps.
     /// With `rooms`, of the walls whose Room Bounding is on.
+    /// Each wall's line found on its own, on every core.
     fn wall_segments(&self, level: &impl Key, index: Option<&walls::Index>, rooms: bool) -> Vec<WallSegment> {
+        use rayon::prelude::*;
+        let level = self.guid(*level);
         let keep = |w: &Wall| self.bounding(w, level) && (!rooms || w.room_bounding);
-        self.bounding_walls(level, rooms)
+        let walls: Vec<(Id, f64, bool)> = self
+            .bounding_walls(&level, rooms)
             .filter_map(|id| {
                 let wall = self.wall(id)?;
                 Some((id, self.thickness(wall) / 2.0, wall.arc == 0.0))
             })
-            .flat_map(|(id, half, straight)| {
+            .collect();
+        let each: Vec<Vec<WallSegment>> = walls
+            .into_par_iter()
+            .map(|(id, half, straight)| {
                 let line = walls::centre_line_filtered(self, id, index, &keep);
                 line.windows(2)
                     .enumerate()
@@ -9062,7 +9129,8 @@ impl Model {
                     })
                     .collect::<Vec<_>>()
             })
-            .collect()
+            .collect();
+        each.into_iter().flatten().collect()
     }
 
     /// The faces of the walls that bound the rooms of `level`: the edges of their outlines. Room separation lines
@@ -9883,6 +9951,20 @@ impl Model {
             whole.join(part?)?;
         }
         Some(whole)
+    }
+
+    /// What [`Model::check`] says is wrong with each element on its own, in the order of the ids, on every core: what an
+    /// element breaks of its own rules, the others' held as they are. What elements may hold once between them (a name, a
+    /// view placed) and what the project holds isn't asked: [`Model::check`] still says that. An import leaves out at once
+    /// what this finds, rather than checking the whole model again for each (`import::from_step`).
+    pub(crate) fn element_errors(&self) -> Vec<(Id, String)> {
+        use rayon::prelude::*;
+        let all: Vec<(Id, &Element)> = self.elements.iter().map(|(id, e)| (*id, e)).collect();
+        all.par_chunks(1024)
+            .flat_map_iter(|chunk| {
+                chunk.iter().filter_map(|(id, e)| self.check_element(*id, e, &mut Tally::default()).err().map(|why| (*id, why)))
+            })
+            .collect()
     }
 
     /// What [`Model::check`] asks of what the elements it went through hold in common.
@@ -11520,7 +11602,11 @@ impl Model {
 
     /// The tile index of its walls and runs, kept with it until its elements or its types change.
     pub(crate) fn wall_index(&self) -> Arc<walls::Index> {
-        self.derived.index(&self.elements, &self.types, || walls::Index::new(self))
+        let index = self.derived.index(&self.elements, &self.types, || walls::Index::new(self), |parent, ids| parent.updated(self, ids));
+        // Its twin, which tests hold it to: the index made of every element.
+        #[cfg(test)]
+        assert!(index.same(&walls::Index::new(self)), "the walls' index brought up to date isn't the one made of every element");
+        index
     }
 
     /// What changed from `before` to this model: the elements a command added, changed or removed, when it changed nothing
@@ -12011,7 +12097,7 @@ fn shape_ok(who: &str, f: &Floor, variable: Option<Variable>) -> Result<(), Stri
 
 /// An outline: 3 to [`MAX_POINTS`] points around some area.
 /// A frozen room's kept boundary: rings of usable points, and some boundary to keep.
-fn kept(who: &str, r: &Room) -> Result<(), String> {
+pub(crate) fn kept(who: &str, r: &Room) -> Result<(), String> {
     let Some(k) = &r.kept else { return Ok(()) };
     if k.centre.is_none() && k.finish.is_none() {
         return Err(format!(

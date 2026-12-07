@@ -21,9 +21,9 @@ use crate::walls::{self, Index};
 /// What a level's rooms are found among, at one measure.
 pub(crate) struct Plan {
     /// The loops its room-bounding lines make.
-    faces: Vec<Vec<P2>>,
-    /// At the finish faces, its bounding walls' outlines, by id: a point in one is in a wall, not a room.
-    walls: Vec<(Id, Vec<P2>)>,
+    faces: geom::Faces,
+    /// At the finish faces, its bounding walls' outlines, by id, and their boxes: a point in one is in a wall, not a room.
+    walls: Vec<(Id, Vec<P2>, [f64; 4])>,
 }
 
 /// A level's rooms, in order of id.
@@ -86,11 +86,13 @@ impl<'a> Rooms<'a> {
             Some(_) => None,
             None => Some(self.index.get_or_init(|| Index::new(m))),
         };
+        // Each wall's outline found on its own, on every core.
         let walls: Vec<(Id, Vec<P2>)> = match at {
-            RoomArea::Finish => m
-                .bounding_walls(&level, true)
-                .map(|id| (id, walls::outline_filtered(m, id, index, &|w| m.room_bounding(w, level))))
-                .collect(),
+            RoomArea::Finish => {
+                use rayon::prelude::*;
+                let ids: Vec<Id> = m.bounding_walls(&level, true).collect();
+                ids.into_par_iter().map(|id| (id, walls::outline_filtered(m, id, index, &|w| m.room_bounding(w, level)))).collect()
+            }
             RoomArea::Centre => Vec::new(),
         };
         let lines = match at {
@@ -112,7 +114,11 @@ impl<'a> Rooms<'a> {
             }
             RoomArea::Centre => lines,
         };
-        Plan { faces: geom::faces(&lines, TOL), walls }
+        let walls = walls.into_iter().map(|(id, ring)| {
+            let b = geom::ring_box(&ring, 1.0);
+            (id, ring, b)
+        });
+        Plan { faces: geom::Faces::new(geom::faces(&lines, TOL)), walls: walls.collect() }
     }
 
     /// Room `r`'s boundary where the project measures rooms; `None` when it isn't enclosed.
@@ -140,10 +146,10 @@ impl<'a> Rooms<'a> {
             return k.at(at).cloned().ok_or(Unbound::NotEnclosed);
         }
         let plan = self.plan(r.level, at);
-        if plan.walls.iter().any(|(_, ring)| geom::contains(ring, r.point)) {
+        if plan.walls.iter().any(|(_, ring, b)| in_box(b, r.point) && geom::contains(ring, r.point)) {
             return Err(Unbound::NotEnclosed);
         }
-        let g = geom::region_in(&plan.faces, r.point, TOL).ok_or(Unbound::NotEnclosed)?;
+        let g = plan.faces.region_in(r.point, TOL).ok_or(Unbound::NotEnclosed)?;
         self.before(r, &g).map_or(Ok(g), |id| Err(Unbound::Shared(id)))
     }
 
@@ -153,10 +159,12 @@ impl<'a> Rooms<'a> {
         let rooms = self.placed(r.level);
         let me = rooms.iter().find(|(_, o)| std::ptr::eq(*o, r)).map(|(id, _)| *id);
         let m = self.m;
+        // A point out of the region's box isn't in it.
+        let b = geom::ring_box(&g.outer, 1.0);
         rooms
             .iter()
             .take_while(|(id, _)| me.is_none_or(|me| *id < me))
-            .find(|(_, o)| m.same(o.level, r.level) && region_holds(g, o.point))
+            .find(|(_, o)| in_box(&b, o.point) && m.same(o.level, r.level) && region_holds(g, o.point))
             .map(|(id, _)| *id)
     }
 
@@ -220,7 +228,7 @@ impl<'a> Rooms<'a> {
     /// The loop of `level`'s room-bounding lines, measured at `at`, around `point`, less its islands, whether or not the point
     /// lies in a wall: what a plan's room label measures.
     pub fn loop_at(&self, level: Guid, at: RoomArea, point: P2) -> Option<Region> {
-        geom::region_in(&self.plan(level, at).faces, point, TOL)
+        self.plan(level, at).faces.region_in(point, TOL)
     }
 
     /// The room-bounding wall whose body room `r`'s point lies in, measured at `at` (only the finish faces close a wall's
@@ -229,8 +237,13 @@ impl<'a> Rooms<'a> {
         if at != RoomArea::Finish {
             return None;
         }
-        self.plan(r.level, at).walls.iter().find(|(_, ring)| geom::contains(ring, r.point)).map(|(id, _)| *id)
+        self.plan(r.level, at).walls.iter().find(|(_, ring, b)| in_box(b, r.point) && geom::contains(ring, r.point)).map(|(id, _, _)| *id)
     }
+}
+
+/// Whether `p` lies in box `b`, `[x0, y0, x1, y1]`, edges included.
+fn in_box(b: &[f64; 4], p: P2) -> bool {
+    b[0] <= p.0 && p.0 <= b[2] && b[1] <= p.1 && p.1 <= b[3]
 }
 
 // ---------- a room's own floor and ceiling ----------

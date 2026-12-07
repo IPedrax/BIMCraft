@@ -307,6 +307,212 @@ drawing it (walls' fills, regions, the floor below), which per-element fragments
 Not yet in reach: the elevations' sheet, drawn from the 3D scene, takes 14.8 s at 10 storeys (7.1 s of it building the
 scene) and doesn't finish at 100, as the 3D view doesn't; and the schedules' sheet is as long as its rows.
 
+### Edits that looked at every element again (2026-11-27)
+
+Features added after piece 6 had put loops over every element back in the path of every command, so an edit of the
+annotated tower cost 310 ms again, and placing the wall schedule on a sheet went quadratic. Each is now asked of the
+lookup, its loop kept as the test's twin:
+
+- a move found the strip footings glued to the walls it moved among every element, twice, even when it moved no wall
+  (`glue::footings_of`): now the lookup's strip footings, which it keeps as a kind a project has few of;
+- a move made the tile index of every wall and run to ask which runs a moved end was on: now `walls::RunsNear`, the same
+  runs from the lookup's height bands, and only when a wall or a run moves; the doors and windows a moved wall carries come
+  from what points at it;
+- the check after every command looked at every element for the circuits: now the lookup's circuits;
+- a wall's openings for its quantities (the wall schedule, IFC) were looked for among every element, wall by wall: now
+  what points at the wall;
+- a dimension's points looked at every component of the project and asked each column for its plan's range before how
+  far it is: now the components the lookup keeps by level and plan tile, and the distance first; and the linked models
+  drawn in came from every element: now the lookup's links, none asked when nothing is loaded.
+
+Release, Apple M4 Pro, median of three, each edit undone after it:
+
+| | 361,393 elements, before | after | 1,200,101 elements, before | after |
+|---|---:|---:|---:|---:|
+| Move a column 10 mm | 92 ms | 0.7 ms | 310 ms | 1.4 ms |
+| Move a detail line / a text note | 92 / 92 ms | 0.5 / 0.4 ms | 310 / 311 ms | 1.0 / 0.9 ms |
+| Slide a wall with its doors and the walls joined to it | 93 ms | 2.8 ms | 312 ms | 3.7 ms |
+| A new dimension by points on walls | 84 ms | 1.9 ms | 328 ms | 6.8 ms |
+| A viewport / a note on a sheet moved (with undo) | 90 / 88 ms | 0.9 / 0.4 ms | | 3.0 / 0.8 ms |
+| A new sheet and the wall schedule placed on it (with undo) | 55,364 ms | 163 ms | not measured (quadratic) | 570 ms |
+
+The plans, schedules, checks and files are the ones before: the full check still runs after every command in tests and
+is held to the incremental one, and each lookup query is tested against the loop it replaced.
+
+### Snapping near the pointer (2026-11-27)
+
+A point being drawn is snapped at every move of the pointer (`snap::snap`, `snap::in_sketch`). It went through every
+element of the project to find what is near, then made the tile index of every wall and run to outline the walls near:
+164 ms a move on the annotated 100-storey tower, ten frames a second at best. It now asks the lookup for what may be near
+(the walls at the plan's cut in the tiles near, their doors and windows, the level's components in the tiles near, what
+points at the view and the level, and the kinds a plan finds among all of them), and outlines the walls through the
+lookup's tiles and heights. What every dimension of the view snaps to and the level's tags of no view are kept with the
+model for its elements' state (and, the anchors, its types and families), so moving the pointer over the same model asks
+them once. In tests each snap is also made among every element and held to the same scene, and the kept anchors and tags
+to those found again.
+
+Release, Apple M4 Pro, 20 snaps near Level 1's walls:
+
+| | 360,031 elements, before | after | 1,200,101 elements, before | after |
+|---|---:|---:|---:|---:|
+| A snap, median | 48 ms | 2.9 ms | 164 ms | 6.4 ms |
+| The first snap after an edit | 67 ms | 27 ms | 229 ms | 77 ms |
+
+### The walls' and runs' index brought up to date (2026-11-27)
+
+`walls::Index` (the walls and runs by plan tile and height, and the doors and windows by wall) is what a run's joins ask of
+its neighbours in a plan, and what the 3D scene brought up to date after an edit asks of the walls. It was made of every
+element for each new model: the first plan drawn after an edit of the annotated tower made it again, and so did each edit
+in the 3D view. It is now kept in chunks behind `Arc`s, and a command's model brings the one before up to date by what
+changed (`Index::updated`): made again where a level or the types changed, and with the walls attached to what is over or
+under them always put again. In tests every index brought up to date is held to the one made of every element.
+
+Release, Apple M4 Pro, median of five:
+
+| | 360,031 elements, before | after | 1,200,101 elements, before | after |
+|---|---:|---:|---:|---:|
+| Level 1's plan drawn after an edit | 129 ms | 112 ms | 198 ms | 134 ms |
+
+The rest of that draw is the plan's own work (126 ms at 1.2 million with nothing changed): per-element fragments are next.
+
+### Drafting on a tower's storey and over big links (2026-12-05)
+
+Drawing in the window on a storey of the annotated 100-storey tower, or in a project with large IFC models linked, ran
+at a few frames a second: the frame did work that the spatial core keeps elsewhere, again and on one core. Measured in the
+window (`bimcraft --bench`, frame times) and with release probes, AMD Ryzen 7 2700X (8 cores), Linux, Level 50 of the
+tower unless said:
+
+| What the user waits for | Before | After |
+|---|---:|---:|
+| A frame of the wall tool hovering, after an edit | 66.7 ms | 16.7 ms |
+| Placing a wall (its frame) | 180 ms | 16 ms |
+| The first edit after opening the project | 1.16 s | 0.02 s |
+| The first snap on a storey | 380 ms | 16 ms |
+| Opening a section or an elevation (its frame) | 568 ms | 16.7 ms |
+| Hover / orbit over four linked IFC models | 117 / 233 ms | 16.7 / 16.7 ms |
+| The plan drawn after an edit, at the fit / zoomed in 16× / 128× | 133 ms | 96 / 40 / 36 ms |
+
+What changed, each held in tests to the full computation it replaced:
+
+- the linked models are read side by side when a project opens, and a view's model with its links is patched by an edit
+  rather than made again (`link::Views`); a linked model's halftone and look are kept (`Derived::look`) and so are family
+  pieces (`Derived::shape`);
+- a drawing is picked from through a grid of its primitives' boxes (`render/pick.rs`), not by asking each of 70,000;
+- what a view's snapping may reach far from the pointer is kept by 4 m box (`snap::Far`), shared by a model's copies and
+  brought up to date by what an edit touched; the walls near the pointer come from the lookup's tiles;
+- the curtain walls' layout check after an edit lays out only what the edit touched and its neighbours
+  (`curtain::malformed_since`); a model opened on another session is taken as checked;
+- the lookup and the walls' index are made once when several threads ask at once; a plan's cut outlines, the walls'
+  joins and an elevation's footprint are made on every core;
+- the window draws a plan near its view only (`render::draw_near`): the elements whose boxes in plan meet what it shows,
+  grown by its own size each way and 3 m, and every one of no box (rooms, annotation), pixel for pixel the whole plan
+  there (`a_plan_drawn_near_its_view_shows_what_the_whole_plan_shows_there`); a moved view shows the last drawing until
+  the worker's next, as before;
+- a room's region is found among its plan's faces by their boxes, kept with the plan (`geom::Faces`).
+
+Left: a plan's rooms and annotation are still drawn whatever the view; after an edit the plan is drawn again whole near
+the view (fragments by element, [the canvas plan](canvas-acceleration-plan.md) piece 6), and its triangles made again.
+Since: both are done (below).
+
+### Edits on a big model: plans, sections and elevations from the draw before (2026-12-06)
+
+After an edit, a plan, a section and an elevation were drawn again whole, whatever the edit reached. Each is now drawn from
+the draw before, again only where the edit reached (#737; [the canvas plan](canvas-acceleration-plan.md) pieces 6 and 7,
+[the section plan](section-views-plan.md) piece 6, [the spatial core](spatial-core-plan.md) piece 7). Each is held in tests
+to the whole draw: a plan primitive by primitive to the bit, with pixels for the house's edits; the window's kept triangles
+pixel for pixel against egui's own; a section's and an elevation's picture and drawing pixel for pixel, after seeded random
+edits of two towers (`random_edits_bring_a_section_up_to_date_as_the_whole_section_draws`).
+
+The performance probe times a range of commands now (`measure_commands`, `--skip commands` to leave it out): each command
+on the first storey of the annotated 100-storey tower (1.2 million elements), its plan drawn again from the one before
+(`render::draw_near_kept`), its undo and the plan after that; and a section's and an elevation's after an edit, as the
+desktop's worker makes them. Release, AMD Ryzen 7 2700X, the plan at fit (1280 × 720, about 64,000 primitives), medians of 3:
+
+| Command | Command | Plan drawn again | Undo | Plan after the undo |
+|---|---:|---:|---:|---:|
+| New wall | 7.2 ms | 19.7 ms | 0.11 ms | 19.4 ms |
+| Move a wall 10 mm | 9.2 ms | 21.8 ms | 0.09 ms | 21.3 ms |
+| Copy a wall | 131 ms | 21.4 ms | 0.10 ms | 19.4 ms |
+| Delete a wall | 88 ms | 18.6 ms | 0.10 ms | 19.5 ms |
+| Move a door | 5.3 ms | 27.1 ms | 0.10 ms | 28.1 ms |
+| New room | 40.7 ms | 22.7 ms | 0.11 ms | 19.4 ms |
+| Rename a room | 5.6 ms | 20.0 ms | 0.11 ms | 19.9 ms |
+| Move a column | 5.5 ms | 19.3 ms | 0.10 ms | 19.2 ms |
+| Rotate a component | 5.6 ms | 19.9 ms | 0.10 ms | 19.6 ms |
+| New text note | 5.4 ms | 21.6 ms | 0.10 ms | 18.5 ms |
+| New detail line | 5.0 ms | 21.1 ms | 0.10 ms | 18.8 ms |
+| New filled region | 5.3 ms | 86 ms (291 before) | 0.11 ms | 20.9 ms |
+
+The whole plan near the view: 75 ms. A filled region drawn again had made the plan whole (a retry of the kept draw found
+the region pass had taken the draw before's primitives); it copies them now, and a region finds the model's ink near it
+only, each line the first time a region reaches it, not the visible ink of the whole plan (80 ms) first. Copying a
+wall and deleting one cost the command itself: its joins and the rooms it bounds checked again.
+
+| A section after an edit, 100 storeys (the same section and edit) | Before | After |
+|---|---:|---:|
+| The work brought up to date | 700 ms | 2.1 ms (the first, which makes its grid: 187 ms) |
+| The drawing over the picture | 515 ms | 313 ms |
+| The picture, from the one before | 1,300 ms | 650 ms |
+| On the worker, the drawing beside the picture | 2.9 s | 0.65 s |
+
+The probe's own section and elevation (the drawing set's, 1600 × 1000): the work brought up to date in 1.7 ms each (the
+first 190 and 384 ms), the drawing over it 822 and 129 ms, the picture from the one before 886 and 643 ms, every one of
+them from the one before. In the window an edit's frame on Level 50 went from about 200 ms to about 50 ms, of which the
+kept triangles take 4 ms (70 ms when they were made again), and a section's drawing over its picture is kept on the card,
+9 to 13 ms a frame less on the interface's thread.
+
+Left, for later milestones: a plan after an edit in under 16 ms at a million elements (19 to 28 ms; the rest of the
+whole-plan passes, the cut union and the merge, cost most of it); a section's raster after an edit (its pan and zoom are the
+card's now, below); the sheets and PDF from fragments; occluders by BVH.
+
+### The Measure tool on a big 3D view, and a section's pan and zoom on the card (2026-12-06)
+
+A hover with the Measure tool (and any snap of a picked point in a 3D view: a 3D dimension's, a work plane's face) looked
+for the corner and the edge near the pointer among every triangle within reach of it, through the whole depth of the model,
+and checked each of the 16 nearest against every triangle for what hides it. On the 100-storey tower (99.5 million
+triangles) a hover took seconds, and most hovers found nothing, the 16 nearest corners all behind the façade. Now
+(`view3d/screen.rs`):
+
+- the scene keeps a hierarchy of boxes over its triangles, in runs of one element, made once for every camera on its own
+  thread when the 3D view's scene is made;
+- a pick walks it nearest first along the line of sight and stops at what is in front (`Bvh::walk_nearest`);
+- the candidates are the corners and sides of the triangles in front at a pixel near the pointer: that window is drawn
+  nearest first, and a box behind what every pixel of its own picture shows is never looked in;
+- a corner or an edge's point is seen where nothing covering its pixel is nearer: only the boxes that may come nearer are
+  looked in, and the first that hides it ends the search;
+- an edge's other triangles across a side are found by the side's own box, so the edges are those of the scene's whole
+  list without making it (most of a minute on the tower).
+
+A twin test holds the corner, the edge and the face found so to those found among every triangle
+(`what_is_near_a_pixel_through_the_hierarchy_is_what_the_whole_scene_has_there`). Release, AMD Ryzen 7 2700X, the tower
+fitted at 1600 × 1000, 40 hovers over it:
+
+| | Before | After |
+|---|---:|---:|
+| A hover (corner and edge) | about 4 s | 16 ms median, 21 ms worst |
+| The first hover after an orbit | 4.8 s | 8 ms |
+| Hovers that snap | 29 of 80 | 73 of 80 |
+| The hierarchy, once, beside the view | | 2.7 s |
+
+A section's or an elevation's picture can be drawn on the card (#737): its scene, made once for a state of the model
+through the section's fitted view, is turned about that view's target to look along the model's x axis, so its clip is a
+box the card cuts each pixel to as it cuts a 3D view's section box, and the plane numbers are worked out before the turn,
+so it adds no edge. The picture and each pixel's plane and element are read back (`Gpu::read_back`, `Image::from_card`),
+and pick, select and tint as the processor's do. The card draws the processor's picture at every framing: at most 1 pixel
+in 200 differs (2 of 153,600 at worst on the sample's views), and as many pick otherwise. The worker draws a state's first
+picture on the processor, which after an edit is quicker there (the picture before brings it up to date), makes the card's
+scene beside the view, and draws a pan, a zoom or a resize on the card. 100-storey tower, 1600 × 1000, RTX 2060:
+
+| | Processor | Card |
+|---|---:|---:|
+| Section: a pan and a zoom | 1,564 ms | 111 ms |
+| Elevation: a pan and a zoom | 909 ms | 85 ms |
+| Section: after an edit | 679 ms | (the processor draws it) |
+| The card's scene of a state, beside the view | | 1.9 s (section), 1.2 s (elevation) |
+
+Left: a section's picture after an edit on the card (its mesh made again whole, 1.4 s, against the processor's 0.7 s, until
+a mesh is brought up to date where an edit reached); the drawing over the picture is the card's already (commit 32).
+
 ## 3D on the graphics card
 
 `view3d::gpu::Mesh` keeps a view's shown triangles for the card (retained geometry, uploaded once for each model on a view worker), and
@@ -360,6 +566,24 @@ This was measured before the mesh cap was removed. The several-million-triangle 
 [3D acceleration plan](3d-acceleration-plan.md#piece-1-measured-2026-11-02). Integrated cards and macOS remain unmeasured here. On Windows (2026-11-15, Radeon RX 590, Ryzen, 12 threads) the core's numbers above
 matched Linux's (plan redrawn 7.6 ms, the scene built in 260 ms, a changing-camera frame 132 ms); the window was slow only because the
 driver's vsync held it to 32 frames a second or fewer, which the window now paces itself ([the desktop](areas/desktop.md), Frame pacing).
+
+### After an edit (2026-11-28)
+
+After an edit the 3D view's worker brings the scene up to date, then made the card's mesh and the pick hierarchy over every triangle on
+one thread. Both are now made on the render threads (`Mesh::build_on`, `Bvh::over`), a run at a time, each run's result put in its
+place, so the mesh and the hierarchy are, to the bit and node for node, what one thread makes
+(`a_mesh_made_on_many_threads_is_the_one_made_on_one`, `a_hierarchy_made_on_many_threads_is_node_for_node_the_one_made_on_one`). A
+hierarchy's node has its place worked out from how many items it holds, so its two halves are made apart. Annotated 10-storey tower
+(7.66 million vertices, 64,900 copies), release, Apple M4 Pro, median of five:
+
+| Step | Before | After |
+|---|---:|---:|
+| Card's mesh from the scene | 313 ms | 167 ms |
+| Pick hierarchy | 354 ms | 84 ms |
+
+The upload packs the vertices into the bytes the card reads on several threads too (`pack_vertices`, a run at a time into its own
+place, so the bytes are those packed one after another): on the same tower through the real card (Metal, `tower_scene_and_upload_leave_the_requesting_thread_free`)
+the upload went from 155 ms to 70 ms; frames and picks are unchanged.
 
 ## Verification
 

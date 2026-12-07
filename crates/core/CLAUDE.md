@@ -98,13 +98,16 @@ The core caches what it works out from the model and keeps the whole computation
 ([the plan](../../docs/spatial-core-plan.md), [performance](../../docs/performance.md)). Its modules:
 
 - `derived.rs`: what elements point at, both ways, the walls by plan tile and height, components and runs by height band, the
-  kinds a project has few of, and each level's room plan and each schedule's table kept for the elements' state (a command's
-  copy makes them again). The lookup is brought up to date by what changed (`Model::lookup`).
+  kinds a project has few of, components by level and plan tile, and each level's room plan, each schedule's table, each
+  dimension's snap anchors and each level's tags of no view kept for the elements' state (a command's copy makes them
+  again). The lookup is brought up to date by what changed (`Model::lookup`).
+- `walls/index.rs`: the walls and runs by plan tile and height, kept with the model (`Model::wall_index`) and brought up to
+  date from the one before by what a command changed (`Index::updated`); in tests held to the index made of every element.
 - `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `shared.rs`: copy-on-write
   geometry definitions and allocation identities.
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:
   conservative form envelopes without triangulation.
-- `view3d/update.rs`: a scene brought up to date by what an edit changed. `view3d/fragments.rs`: bounded primitive fragment reuse.
+- `view3d/update.rs`: a scene brought up to date by what an edit changed. `view3d/fragments.rs`: bounded primitive fragment reuse. `view3d/screen.rs`: what is near a pixel, for snapping in 3D (the Measure tool, a 3D dimension): a hierarchy over the scene's triangles, walked nearest first ([performance](../../docs/performance.md#the-measure-tool-on-a-big-3d-view-and-a-sections-pan-and-zoom-on-the-card-2026-12-06)).
 - `oracle_tests.rs`: random edits checked against the full computation: of walls and what is in them (`edit`), of 2D (`edit_2d`) and
   of the other kinds (`edit_more`: 3D dimensions and cameras, shapes, roofs, schedules, bars, symbols).
   `crosscheck.rs`: a project described for Revit, and Revit's numbers compared with ours ([schedules](../../docs/areas/schedules.md)).
@@ -113,6 +116,17 @@ A new element kind or field reaches it in three places: its rules in `Model::che
 references in `visit_refs!` (the lookup follows them both ways), and anything a cache reads that the element's own change doesn't
 say (a type, a level, a neighbour) as a dependency of that cache. A new part of an element (`HasPart`) goes in `library.rs`'s
 `element_parts` too, so a command's library is synced by what it changed.
+A new kind is also edited at random by one of the oracles, or named in `oracle_tests.rs`'s `NOT_EDITED_AT_RANDOM`:
+`every_kind_of_element_is_edited_at_random_or_named_as_not` fails until one or the other is done.
+
+**Nothing in a command's path looks at every element.** An edit of one element of a million costs milliseconds only while
+the work after it follows what changed; one loop over `m.elements` in a command, a check or a helper they call makes every
+edit as slow as the project is big (a footing's glue, the circuits' check and a move's run index each did, and each cost
+an edit of 360,000 elements 20 to 90 ms). Ask the lookup instead (`Model::lookup`): what points at an element
+(`referrers`), the walls near a point (`walls_near_at`), the kinds a project has few of (`rare`, and add a kind to
+`derived::RARE` when it is one), components by level and tile (`components_near`), runs near a point
+(`walls::RunsNear`); keep the loop over every element as the test's twin. `examples/performance.rs` times the edits on the
+tower: compare two sizes, as below.
 
 ## Shared geometry definitions
 

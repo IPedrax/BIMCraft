@@ -36,14 +36,17 @@ jobs:
           # The oldest Ubuntu runner, as the release workflow's Linux job.
           # 120: with the wood framing tests (r12) and the stacked batches over it the core's unit tests alone took 45 minutes on a slow
           # runner and the job reached 90 minutes in its last test crate, twice.
-          - { name: Linux, runner: ubuntu-22.04, timeout: 120 }
+          # 150: on 2026-12-06 a green run took 95 minutes and the next, on a runner 1.3 times slower in every step (the core's
+          # unit tests 46 minutes, then 60), was cut off at 120 in the desktop's tests with none failing.
+          - { name: Linux, runner: ubuntu-22.04, timeout: 150 }
           # Windows and macOS compile slowly (Windows 32 minutes, macOS 35, Linux 13) and took 74 to 92 and 64 to 86 minutes in all on
           # main. Their crates are built without debug info and the timings are kept (below), so a slow run shows what is left to cut.
           # They also leave out the three tests that run longest, which only Linux runs: the hostile sweep and the two random-edit
           # oracles of the 3D scene. They check the model's logic, not the platform, and were two thirds of the core's test time on
-          # Windows (the three alone: 1,470 of 2,220 seconds).
-          - { name: Windows, runner: windows-latest, timeout: 100, test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits' }
-          - { name: macOS, runner: macos-15, timeout: 120, test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits' }
+          # Windows (the three alone: 1,470 of 2,220 seconds). So are the random-edit oracles of a plan and of a section drawn again
+          # from the draw before (21 and 16 minutes on Windows, which took the job past its limit).
+          - { name: Windows, runner: windows-latest, timeout: 100, test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
+          - { name: macOS, runner: macos-15, timeout: 120, test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
     steps:
       - uses: actions/checkout@v4
 

@@ -4350,6 +4350,9 @@ fn ifc_files_from_other_tools_come_in_measured_from_their_geometry() {
     let room = room.unwrap();
     assert_eq!((room.name.as_str(), room.number.as_str(), m.level(room.level).map(|l| l.name.as_str())), ("Office", "101", Some("First")));
     assert!((1000.0..5000.0).contains(&room.point.0) && (2000.0..3900.0).contains(&room.point.1), "{:?}", room.point);
+    // Frozen to the space's own outline, which the walls round it needn't agree with.
+    assert!(room.frozen);
+    assert_eq!(kept_extent(&room), (7.6, [1000.0, 2000.0, 5000.0, 3900.0]));
     // A tag that is only the element's id, as Revit writes it, is no mark: the window is numbered.
     let marks: Vec<&str> =
         m.elements.values().filter_map(|e| if let crate::model::Element::Window(o) = e { Some(o.mark.as_str()) } else { None }).collect();
@@ -4357,6 +4360,230 @@ fn ifc_files_from_other_tools_come_in_measured_from_their_geometry() {
     // What BIMCraft has no element for is left out, and said so.
     let skipped = r["skipped"].to_string();
     assert!(skipped.contains("IFCFURNISHINGELEMENT"), "{skipped}");
+}
+
+/// Spaces alone, as an architect's room model is written: aggregated into their storey, nothing contained, the site 2,790 km
+/// out at its map coordinates; an L-shaped room and an oblong one beside it, a shaft through it and a void drawn flat; and a
+/// hall with two shafts that touch at a corner.
+const SPACES_FAR_OUT: &str = r"ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');
+FILE_NAME('rooms.ifc','2026-12-04T10:00:00',(''),(''),'hand','hand','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#2=IFCUNITASSIGNMENT((#1));
+#3=IFCCARTESIANPOINT((0.,0.,0.));
+#4=IFCAXIS2PLACEMENT3D(#3,$,$);
+#5=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#4,$);
+#6=IFCPROJECT('0000000000000000000001',$,'Rooms',$,$,$,$,(#5),#2);
+#7=IFCCARTESIANPOINT((2790000.,1500000.,0.));
+#8=IFCAXIS2PLACEMENT3D(#7,$,$);
+#10=IFCLOCALPLACEMENT($,#8);
+#11=IFCSITE('0000000000000000000002',$,'Site',$,$,#10,$,$,.ELEMENT.,$,$,$,$,$);
+#12=IFCLOCALPLACEMENT(#10,#4);
+#13=IFCBUILDING('0000000000000000000003',$,'Building',$,$,#12,$,$,.ELEMENT.,$,$,$);
+#20=IFCLOCALPLACEMENT(#12,#4);
+#21=IFCBUILDINGSTOREY('0000000000000000000004',$,'Ground',$,$,#20,$,$,.ELEMENT.,0.);
+#30=IFCDIRECTION((0.,0.,1.));
+#31=IFCCARTESIANPOINT((0.,0.));
+#32=IFCCARTESIANPOINT((6.,0.));
+#33=IFCCARTESIANPOINT((6.,3.));
+#34=IFCCARTESIANPOINT((3.,3.));
+#35=IFCCARTESIANPOINT((3.,5.));
+#36=IFCCARTESIANPOINT((0.,5.));
+#37=IFCPOLYLINE((#31,#32,#33,#34,#35,#36,#31));
+#38=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#37);
+#39=IFCEXTRUDEDAREASOLID(#38,#4,#30,2.8);
+#40=IFCSHAPEREPRESENTATION(#5,'Body','SweptSolid',(#39));
+#41=IFCPRODUCTDEFINITIONSHAPE($,$,(#40));
+#42=IFCLOCALPLACEMENT(#20,#4);
+#43=IFCSPACE('0000000000000000000005',$,'027-6001',$,$,#42,#41,'Lobby',.ELEMENT.,.SPACE.,$);
+#44=IFCCARTESIANPOINT((6.,-2.));
+#45=IFCCARTESIANPOINT((8.,-2.));
+#46=IFCCARTESIANPOINT((8.,2.));
+#47=IFCCARTESIANPOINT((6.,2.));
+#48=IFCPOLYLINE((#44,#45,#46,#47,#44));
+#49=IFCCARTESIANPOINT((7.,-1.));
+#50=IFCCARTESIANPOINT((7.5,-1.));
+#51=IFCCARTESIANPOINT((7.5,-0.5));
+#64=IFCCARTESIANPOINT((7.,-0.5));
+#65=IFCPOLYLINE((#49,#50,#51,#64,#49));
+#66=IFCCARTESIANPOINT((6.5,1.));
+#67=IFCCARTESIANPOINT((7.5,1.));
+#68=IFCCARTESIANPOINT((7.,1.));
+#69=IFCPOLYLINE((#66,#67,#68,#66));
+#52=IFCARBITRARYPROFILEDEFWITHVOIDS(.AREA.,$,#48,(#65,#69));
+#53=IFCCARTESIANPOINT((0.,0.,0.));
+#54=IFCAXIS2PLACEMENT3D(#53,$,$);
+#55=IFCEXTRUDEDAREASOLID(#52,#54,#30,2.8);
+#56=IFCSHAPEREPRESENTATION(#5,'Body','SweptSolid',(#55));
+#57=IFCPRODUCTDEFINITIONSHAPE($,$,(#56));
+#58=IFCLOCALPLACEMENT(#20,#4);
+#59=IFCSPACE('0000000000000000000006',$,'027-6002',$,$,#58,#57,'Store',.ELEMENT.,.SPACE.,$);
+#70=IFCCARTESIANPOINT((20.,0.));
+#71=IFCCARTESIANPOINT((30.,0.));
+#72=IFCCARTESIANPOINT((30.,10.));
+#73=IFCCARTESIANPOINT((20.,10.));
+#74=IFCPOLYLINE((#70,#71,#72,#73,#70));
+#75=IFCCARTESIANPOINT((22.,2.));
+#76=IFCCARTESIANPOINT((24.,2.));
+#77=IFCCARTESIANPOINT((24.,4.));
+#78=IFCCARTESIANPOINT((22.,4.));
+#79=IFCPOLYLINE((#75,#76,#77,#78,#75));
+#80=IFCCARTESIANPOINT((26.,4.));
+#81=IFCCARTESIANPOINT((26.,6.));
+#82=IFCCARTESIANPOINT((24.,6.));
+#83=IFCPOLYLINE((#77,#80,#81,#82,#77));
+#84=IFCARBITRARYPROFILEDEFWITHVOIDS(.AREA.,$,#74,(#79,#83));
+#85=IFCEXTRUDEDAREASOLID(#84,#4,#30,2.8);
+#86=IFCSHAPEREPRESENTATION(#5,'Body','SweptSolid',(#85));
+#87=IFCPRODUCTDEFINITIONSHAPE($,$,(#86));
+#88=IFCLOCALPLACEMENT(#20,#4);
+#89=IFCSPACE('000000000000000000000B',$,'027-6003',$,$,#88,#87,'Hall',.ELEMENT.,.SPACE.,$);
+#60=IFCRELAGGREGATES('0000000000000000000007',$,$,$,#21,(#43,#59,#89));
+#61=IFCRELAGGREGATES('0000000000000000000008',$,$,$,#13,(#21));
+#62=IFCRELAGGREGATES('0000000000000000000009',$,$,$,#11,(#13));
+#63=IFCRELAGGREGATES('000000000000000000000A',$,$,$,#6,(#11));
+ENDSEC;
+END-ISO-10303-21;
+";
+
+/// A room's kept centre boundary: its area in m², and the corners of what holds it.
+fn kept_extent(r: &crate::model::Room) -> (f64, [f64; 4]) {
+    let g = r.kept.as_ref().and_then(|k| k.centre.as_ref()).expect("the room keeps its boundary");
+    let xs = g.outer.iter().map(|p| p.0);
+    let ys = g.outer.iter().map(|p| p.1);
+    let ext = [
+        xs.clone().fold(f64::MAX, f64::min),
+        ys.clone().fold(f64::MAX, f64::min),
+        xs.fold(f64::MIN, f64::max),
+        ys.fold(f64::MIN, f64::max),
+    ];
+    ((crate::geom::area(&g.outer) / 1e6 * 100.0).round() / 100.0, ext)
+}
+
+#[test]
+fn spaces_far_from_the_origin_come_in_as_rooms_frozen_to_their_outline() {
+    let back = crate::import::ifc(SPACES_FAR_OUT.as_bytes(), "rooms").unwrap();
+    let m = &back.model;
+    let mut rooms: Vec<crate::model::Room> =
+        m.elements.values().filter_map(|e| if let crate::model::Element::Room(r) = e { Some(r.clone()) } else { None }).collect();
+    rooms.sort_by(|a, b| a.number.cmp(&b.number));
+    assert_eq!(rooms.len(), 3, "{:?}", back.skipped);
+    // Brought near the origin as a model of anything contained would be; each keeps the outline it was drawn with, frozen,
+    // there being no walls to find one from.
+    assert_eq!((rooms[0].name.as_str(), rooms[0].number.as_str(), rooms[0].frozen), ("Lobby", "027-6001", true));
+    assert_eq!(kept_extent(&rooms[0]), (24.0, [0.0, 0.0, 6000.0, 5000.0]));
+    assert_eq!((rooms[1].name.as_str(), rooms[1].frozen), ("Store", true));
+    // The shaft is kept as an island; the void of no area is nothing to keep, and is no reason to leave the room out.
+    assert_eq!(kept_extent(&rooms[1]), (8.0, [6000.0, -2000.0, 8000.0, 2000.0]));
+    let islands = |r: &crate::model::Room| r.kept.as_ref().and_then(|k| k.centre.as_ref()).map(|g| g.holes.len());
+    assert_eq!(islands(&rooms[1]), Some(1));
+    // Read from the profile it is drawn with, so shafts that touch keep each its own outline.
+    assert_eq!((rooms[2].name.as_str(), islands(&rooms[2])), ("Hall", Some(2)));
+    let hall = rooms[2].kept.as_ref().and_then(|k| k.centre.as_ref()).unwrap();
+    let net = crate::geom::area(&hall.outer) + hall.holes.iter().map(|h| crate::geom::area(h)).sum::<f64>();
+    assert_eq!((kept_extent(&rooms[2]), (net / 1e4).round() / 100.0), ((100.0, [20000.0, 0.0, 30000.0, 10000.0]), 92.0));
+    for r in &rooms {
+        assert_eq!(
+            m.room_region_at(r, crate::model::RoomArea::Centre).map(|g| crate::geom::area(&g.outer).round()),
+            Some(kept_extent(r).0 * 1e6)
+        );
+    }
+}
+
+/// A file as Revit writes one with its coordinate base its shared coordinates: the site placed in the world at the survey
+/// system's eastings, northings and height, turned 58° by project north, and all else placed within it; a storey 3 m up with a
+/// 5 m wall along project x, a room, and a guardrail with no axis whose ends make it 300 mm across, give or take rounding.
+const REVIT_SHARED: &str = r"ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]','CoordinateReference [CoordinateBase: Shared Coordinates, ProjectSite: Internal]'),'2;1');
+FILE_NAME('tower.ifc','2026-12-04T10:00:00',(''),(''),'hand','Autodesk Revit','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#2=IFCUNITASSIGNMENT((#1));
+#3=IFCCARTESIANPOINT((0.,0.,0.));
+#4=IFCAXIS2PLACEMENT3D(#3,$,$);
+#5=IFCDIRECTION((6.12303176911189E-17,1.));
+#6=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#4,#5);
+#7=IFCPROJECT('0000000000000000000001',$,'Tower',$,$,$,$,(#6),#2);
+#8=IFCCARTESIANPOINT((494907.392,2790837.265,3.316));
+#9=IFCDIRECTION((0.,0.,1.));
+#10=IFCDIRECTION((5.29281839427245E-1,8.48446070444381E-1,0.));
+#11=IFCAXIS2PLACEMENT3D(#8,#9,#10);
+#12=IFCLOCALPLACEMENT($,#11);
+#13=IFCSITE('0000000000000000000002',$,'Default',$,$,#12,$,$,.ELEMENT.,(42,24,53,508911),(-71,-15,-29,-58837),0.,$,$);
+#14=IFCLOCALPLACEMENT(#12,#4);
+#15=IFCBUILDING('0000000000000000000003',$,'Tower',$,$,#14,$,$,.ELEMENT.,$,$,$);
+#16=IFCCARTESIANPOINT((0.,0.,3.));
+#17=IFCAXIS2PLACEMENT3D(#16,$,$);
+#18=IFCLOCALPLACEMENT(#14,#17);
+#19=IFCBUILDINGSTOREY('0000000000000000000004',$,'L01',$,$,#18,$,$,.ELEMENT.,3.);
+#20=IFCLOCALPLACEMENT(#18,#4);
+#21=IFCCARTESIANPOINT((2.5,0.));
+#22=IFCAXIS2PLACEMENT2D(#21,$);
+#23=IFCRECTANGLEPROFILEDEF(.AREA.,$,#22,5.,0.2);
+#24=IFCEXTRUDEDAREASOLID(#23,#4,#9,2.7);
+#25=IFCSHAPEREPRESENTATION(#6,'Body','SweptSolid',(#24));
+#26=IFCPRODUCTDEFINITIONSHAPE($,$,(#25));
+#27=IFCWALL('0000000000000000000005',$,'Basic Wall',$,$,#20,#26,$,.STANDARD.);
+#30=IFCCARTESIANPOINT((0.,0.1));
+#31=IFCCARTESIANPOINT((5.,0.1));
+#32=IFCCARTESIANPOINT((5.,4.));
+#33=IFCCARTESIANPOINT((0.,4.));
+#34=IFCPOLYLINE((#30,#31,#32,#33,#30));
+#35=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#34);
+#36=IFCEXTRUDEDAREASOLID(#35,#4,#9,2.7);
+#37=IFCSHAPEREPRESENTATION(#6,'Body','SweptSolid',(#36));
+#38=IFCPRODUCTDEFINITIONSHAPE($,$,(#37));
+#39=IFCLOCALPLACEMENT(#18,#4);
+#40=IFCSPACE('0000000000000000000006',$,'L01-001',$,$,#39,#38,'Office',.ELEMENT.,.SPACE.,$);
+#41=IFCCARTESIANPOINT((2.,6.));
+#42=IFCAXIS2PLACEMENT2D(#41,$);
+#43=IFCRECTANGLEPROFILEDEF(.AREA.,$,#42,4.,0.3005);
+#44=IFCEXTRUDEDAREASOLID(#43,#4,#9,1.1);
+#45=IFCSHAPEREPRESENTATION(#6,'Body','SweptSolid',(#44));
+#46=IFCPRODUCTDEFINITIONSHAPE($,$,(#45));
+#47=IFCRAILING('000000000000000000000C',$,'Railing:1200mm GUARDRAIL',$,$,#20,#46,$,.GUARDRAIL.);
+#50=IFCRELCONTAINEDINSPATIALSTRUCTURE('0000000000000000000007',$,$,$,(#27,#47),#19);
+#51=IFCRELAGGREGATES('0000000000000000000008',$,$,$,#19,(#40));
+#52=IFCRELAGGREGATES('0000000000000000000009',$,$,$,#15,(#19));
+#53=IFCRELAGGREGATES('000000000000000000000A',$,$,$,#13,(#15));
+#54=IFCRELAGGREGATES('000000000000000000000B',$,$,$,#7,(#13));
+ENDSEC;
+END-ISO-10303-21;
+";
+
+#[test]
+fn a_site_placed_at_shared_coordinates_is_the_projects_site_and_the_model_comes_in_square_to_project_north() {
+    let back = crate::import::ifc(REVIT_SHARED.as_bytes(), "tower").unwrap();
+    let m = &back.model;
+    // The site's placement is where the project stands in the world, not part of its geometry: the wall runs along project x
+    // from the internal origin, on a level at the storey's own 3 m.
+    assert_eq!(
+        building(m, "wall"),
+        ["start=[0,0] end=[5000,0] thickness=200 base_offset=0 height=2700 level=L01 top_level=-"],
+        "{:?}",
+        back.skipped
+    );
+    assert_eq!(m.levels().into_iter().map(|(_, l)| (l.name.clone(), l.elevation)).collect::<Vec<_>>(), [("L01".to_string(), 3000.0)]);
+    let room = m.elements.values().find_map(|e| if let crate::model::Element::Room(r) = e { Some(r.clone()) } else { None }).unwrap();
+    assert_eq!(kept_extent(&room), (19.5, [0.0, 100.0, 5000.0, 4000.0]));
+    // As thin as a railing is, to within the tolerance: a hair over 300 mm is how the turn of a site rounds 300.
+    assert_eq!(building(m, "railing").len(), 1, "{:?}", back.skipped);
+    // And it keeps it: the internal origin at the site's map point, project x turned 58° from east, so what the file put on the map
+    // stays there.
+    let g = m.georeference.clone().expect("the site's placement is the project's site");
+    let turn = 0.848446070444381f64.atan2(0.529281839427245).to_degrees();
+    assert!((g.eastings - 494_907_392.0).abs() < 1e-3 && (g.northings - 2_790_837_265.0).abs() < 1e-3, "{g:?}");
+    assert!((g.height - 3316.0).abs() < 1e-6 && (g.rotation - turn).abs() < 1e-9 && g.scale == 1.0, "{g:?}");
+    let end = g.to_shared([5000.0, 0.0, 3000.0]);
+    let want = [494_907_392.0 + 5000.0 * 0.529281839427245, 2_790_837_265.0 + 5000.0 * 0.848446070444381, 6316.0];
+    assert!((0..3).all(|i| (end[i] - want[i]).abs() < 1e-3), "{end:?}, not {want:?}");
 }
 
 #[test]
@@ -4376,6 +4603,26 @@ fn marks_number_on_in_the_series_they_are_in() {
     assert_eq!(next(&["P1", "P2", "P3", "J1", "J2"]), "P4");
     assert_eq!(next(&["P01", "P02", "P3"]), "P04");
     assert_eq!(next(&["Entry", "Back"]), "1");
+}
+
+#[test]
+fn numbering_on_gives_what_next_number_gives_of_every_mark_so_far() {
+    use crate::commands::{Numbering, next_number};
+    for start in [&[][..], &["1", "2", "7"], &["P1", "P2", "P5", "1"], &["J-01", "J-02", " J-09 ", "J-02"], &["D2", "Entry", "3"]] {
+        let mut taken: Vec<String> = start.iter().map(|t| t.to_string()).collect();
+        let mut numbering = Numbering::new(start.iter().copied());
+        for i in 0..300 {
+            // Now and then a mark of the file's own comes in between.
+            if i % 7 == 3 {
+                let own = format!("P{}", i * 3);
+                numbering.take(&own);
+                taken.push(own);
+            }
+            let want = next_number(taken.iter().map(String::as_str));
+            assert_eq!(numbering.next(), want, "after {taken:?}");
+            taken.push(want);
+        }
+    }
 }
 
 #[test]
@@ -7963,4 +8210,20 @@ fn a_wall_of_an_unknown_type_says_its_area_is_unknown() {
     let warnings = m.warnings();
     assert!(warnings.iter().any(|w| w.contains(&format!("wall {id}")) && w.contains("No Such Type")), "{warnings:?}");
     assert!(m.quantities(id).is_none(), "no area is known");
+}
+
+/// The window reads a project on a session of its own and takes the model it opened: the read checked it, so the first edit
+/// after it checks what it changes, not the whole model. The 100-storey tower's first edit checked its million elements, 1.2 s.
+#[test]
+fn a_model_opened_on_another_session_is_taken_as_checked() {
+    let project = temp("opened-elsewhere.bimc");
+    let mut s = Session::new();
+    s.script(crate::sample::SAMPLE).unwrap();
+    run(&mut s, "save", json!({"path": project}));
+    let mut read = Session::new();
+    run(&mut read, "open", json!({"path": project}));
+    let _ = std::fs::remove_file(&project);
+    let mut window = Session::new();
+    window.reset_shared(Arc::clone(&read.model), None);
+    assert!(window.checked(), "the model read isn't taken as checked");
 }
