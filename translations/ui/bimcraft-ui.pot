@@ -23707,3 +23707,19 @@ msgstr ""
 #: crates/ui-egui/src/ribbon.rs:241
 msgid "The project scale leaves this panel out"
 msgstr ""
+
+#: crates/ui-egui/src/dock.rs:1460
+msgid "Exit Full Screen {}"
+msgstr ""
+
+#: crates/ui-egui/src/dock.rs:1462
+msgid "Full Screen {}"
+msgstr ""
+
+#: crates/ui-egui/src/dock.rs:1471
+msgid "Minimize {}"
+msgstr ""
+
+#: crates/ui-egui/src/dock.rs:1471
+msgid "Restore {}"
+msgstr ""

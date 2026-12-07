@@ -413,6 +413,10 @@ pub struct Canvas {
     /// The primary button's release this frame: where it went down, and whether it came up within
     /// [`QUICK`] of that, so it was a click whatever the hand did between.
     lifted: Option<(Pos2, bool)>,
+    /// The frame (its input's time) in which a floating view was made the active one by a press or the wheel over it
+    /// ([`BimApp::wake_floating`]): that press and that wheel are the view's, though its widget is a frame too new to have
+    /// been hit by them.
+    woke: Option<f64>,
     /// The selection a drag from an element replaced, for a drag that turns out a click.
     prior: Option<Vec<Id>>,
     /// What the last point a tool previewed snapped to this frame, if one did.
@@ -478,6 +482,7 @@ impl Default for Canvas {
             framing_grip: None,
             press: None,
             lifted: None,
+            woke: None,
             prior: None,
             found: Cell::new(None),
             badge: Cell::new(None),
@@ -585,8 +590,21 @@ impl Canvas {
         let (pressed, released, now) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released(), i.time));
         if pressed && response.is_pointer_button_down_on() {
             self.press = ui.input(|i| i.pointer.press_origin()).map(|at| (at, now));
+        } else if pressed && self.woken(ui) {
+            // A press and its release in one frame leave egui no origin: where the pointer pressed is.
+            self.press = ui.input(|i| i.pointer.press_origin().or_else(|| i.pointer.interact_pos())).map(|at| (at, now));
         }
         self.lifted = if released { self.press.take().map(|(at, began)| (at, now - began <= QUICK)) } else { None };
+    }
+
+    /// A floating view was made the active one this frame by the hand over it: what it did there is the view's.
+    pub(crate) fn wake(&mut self, ui: &Ui) {
+        self.woke = Some(ui.input(|i| i.time));
+    }
+
+    /// Whether this frame is the one a floating view was made the active one in, by a press or the wheel over it.
+    pub(crate) fn woken(&self, ui: &Ui) -> bool {
+        self.woke.is_some_and(|t| t == ui.input(|i| i.time))
     }
 
     /// Show the rectangle `lo` to `hi` (mm) of view `level`, with room round it, zoomed no closer than a 2 m square fills it.
@@ -638,9 +656,10 @@ impl Canvas {
             let v = fit(rect.width().max(1.0) as u32, (rect.height() - self.room).max(1.0) as u32);
             Camera { scale: v.scale, cx: v.cx, cy: v.cy }
         });
+        let woken = self.woken(ui);
         let (hover, wheel, pinch, middle) = ui.input(|i| {
             (
-                i.pointer.hover_pos().filter(|_| response.hovered()),
+                i.pointer.hover_pos().filter(|at| response.hovered() || (woken && rect.contains(*at))),
                 i.smooth_scroll_delta.y,
                 i.zoom_delta(),
                 (i.pointer.button_pressed(PointerButton::Middle), i.pointer.button_down(PointerButton::Middle)),
