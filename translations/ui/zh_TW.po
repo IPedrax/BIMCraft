@@ -25719,6 +25719,106 @@ msgstr ""
 msgid "Deleted {} items"
 msgstr ""
 
+#: crates/core/src/phasing.rs:133 crates/ui-egui/src/phasing.rs:87
+msgid "Comparative"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:271
+msgid "Draw Existing"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:278
+msgid "Draw New"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:274
+msgid "Draw To Demolish"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:292
+msgid "Draw in"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:294
+msgid "Follow the View"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:317
+msgid "Mixed"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:293
+msgid "New elements are made in the phase of the view they are drawn in, as the tools always have"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6651
+msgid "Renovation Palette"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6649
+msgid "Renovation Palette: the status new elements are drawn in, the selection's, and what the view shows"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:319
+msgid "Selection: {}"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:271
+msgid "Set Existing"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:278
+msgid "Set New"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:275
+msgid "Set To Demolish"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:96
+msgid "Show Comparative"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:96
+msgid "Show Demolition"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:96
+msgid "Show Existing"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:101
+msgid "The project has one phase: renovation needs one for what stands and a later one for the work. Add one in Manage > Phasing"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:328
+msgid "The view shows"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:104
+msgid "This view shows the first phase, which nothing stands before: show a later one to draw a renovation"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:276
+msgid "What stands before the work, and comes down in it"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:271
+msgid "What stands before the work, and stays"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:88
+msgid "What stands, what comes down and what is built, each drawn as the phases' overrides say"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:306
+msgid "What stands: {}; the work: {}"
+msgstr ""
+
+#: crates/ui-egui/src/phasing.rs:278
+msgid "What the work builds"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
 #~ msgid "Add Shortcut"
 #~ msgstr "添加快速鍵"

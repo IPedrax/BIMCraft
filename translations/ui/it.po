@@ -25651,6 +25651,106 @@ msgstr ""
 msgid "Deleted {} items"
 msgstr ""
 
+#: crates/core/src/phasing.rs:133 crates/ui-egui/src/phasing.rs:87
+msgid "Comparative"
+msgstr "Comparativo"
+
+#: crates/ui-egui/src/phasing.rs:271
+msgid "Draw Existing"
+msgstr "Disegna esistente"
+
+#: crates/ui-egui/src/phasing.rs:278
+msgid "Draw New"
+msgstr "Disegna nuovo"
+
+#: crates/ui-egui/src/phasing.rs:274
+msgid "Draw To Demolish"
+msgstr "Disegna da demolire"
+
+#: crates/ui-egui/src/phasing.rs:292
+msgid "Draw in"
+msgstr "Disegna come"
+
+#: crates/ui-egui/src/phasing.rs:294
+msgid "Follow the View"
+msgstr "Segue la vista"
+
+#: crates/ui-egui/src/phasing.rs:317
+msgid "Mixed"
+msgstr "Misto"
+
+#: crates/ui-egui/src/phasing.rs:293
+msgid "New elements are made in the phase of the view they are drawn in, as the tools always have"
+msgstr "I nuovi elementi nascono nella fase della vista in cui si disegnano, come hanno sempre fatto gli strumenti"
+
+#: crates/ui-egui/src/lib.rs:6651
+msgid "Renovation Palette"
+msgstr "Palette Ristrutturazione"
+
+#: crates/ui-egui/src/lib.rs:6649
+msgid "Renovation Palette: the status new elements are drawn in, the selection's, and what the view shows"
+msgstr "Palette Ristrutturazione: lo stato con cui si disegnano i nuovi elementi, quello della selezione e ciò che mostra la vista"
+
+#: crates/ui-egui/src/phasing.rs:319
+msgid "Selection: {}"
+msgstr "Selezione: {}"
+
+#: crates/ui-egui/src/phasing.rs:271
+msgid "Set Existing"
+msgstr "Rendi esistente"
+
+#: crates/ui-egui/src/phasing.rs:278
+msgid "Set New"
+msgstr "Rendi nuovo"
+
+#: crates/ui-egui/src/phasing.rs:275
+msgid "Set To Demolish"
+msgstr "Rendi da demolire"
+
+#: crates/ui-egui/src/phasing.rs:96
+msgid "Show Comparative"
+msgstr "Mostra comparativo"
+
+#: crates/ui-egui/src/phasing.rs:96
+msgid "Show Demolition"
+msgstr "Mostra demolizioni"
+
+#: crates/ui-egui/src/phasing.rs:96
+msgid "Show Existing"
+msgstr "Mostra esistente"
+
+#: crates/ui-egui/src/phasing.rs:101
+msgid "The project has one phase: renovation needs one for what stands and a later one for the work. Add one in Manage > Phasing"
+msgstr "Il progetto ha una sola fase: la ristrutturazione ne vuole una per lo stato di fatto e una successiva per i lavori. Aggiungila in Gestisci > Fasi"
+
+#: crates/ui-egui/src/phasing.rs:328
+msgid "The view shows"
+msgstr "La vista mostra"
+
+#: crates/ui-egui/src/phasing.rs:104
+msgid "This view shows the first phase, which nothing stands before: show a later one to draw a renovation"
+msgstr "Questa vista mostra la prima fase, prima della quale non c'è niente: mostrane una successiva per disegnare una ristrutturazione"
+
+#: crates/ui-egui/src/phasing.rs:276
+msgid "What stands before the work, and comes down in it"
+msgstr "Ciò che c'è prima dei lavori e viene demolito"
+
+#: crates/ui-egui/src/phasing.rs:271
+msgid "What stands before the work, and stays"
+msgstr "Ciò che c'è prima dei lavori e resta"
+
+#: crates/ui-egui/src/phasing.rs:88
+msgid "What stands, what comes down and what is built, each drawn as the phases' overrides say"
+msgstr "Ciò che c'è, ciò che si demolisce e ciò che si costruisce, ciascuno disegnato come dicono le sostituzioni delle fasi"
+
+#: crates/ui-egui/src/phasing.rs:306
+msgid "What stands: {}; the work: {}"
+msgstr "Stato di fatto: {}; lavori: {}"
+
+#: crates/ui-egui/src/phasing.rs:278
+msgid "What the work builds"
+msgstr "Ciò che i lavori costruiscono"
+
 #: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
 #~ msgid "Add Shortcut"
 #~ msgstr "Aggiungi scorciatoia"
