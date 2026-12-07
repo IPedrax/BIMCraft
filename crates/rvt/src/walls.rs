@@ -258,6 +258,33 @@ fn type_name(f: &Facts, g: &Gathered, tid: u32) -> Option<String> {
     g.data.get(&tid).and_then(|copies| newest(copies, |b| first_name(b, &header, f.release))).map(|(n, _)| n)
 }
 
+/// Whether a wall is an infill: the wall Revit puts in the hole of a door or a window newer than its host, for the phases
+/// before the opening's. Its first list names, before its own id, the host wall and the opening (a wall of its own names
+/// neither); its location line is the host's whole line and its box the hole (see "Infills" in `docs/rvt-provenance.md`).
+pub(crate) fn infill(r: &Record, f: &Facts) -> bool {
+    let Some(at) = r.refs.iter().position(|&v| v == u64::from(r.id)) else { return false };
+    let named = |category: &[i64]| {
+        r.refs[..at]
+            .iter()
+            .filter_map(|&v| u32::try_from(v).ok())
+            .any(|id| id != r.id && f.current.get(&id).is_some_and(|o| o.placed && category.contains(&o.category)))
+    };
+    named(&[OST_WALLS]) && named(&[crate::openings::OST_DOORS, crate::openings::OST_WINDOWS])
+}
+
+/// An infill's line: the stretch of its host's line its box covers, worked out as an opening's place along its wall is. None
+/// where the box gives none (a curved host, a wall near 45° whose box can't be told apart).
+fn infill_line(start: P2, end: P2, bbox: &[f64; 6]) -> Option<(P2, P2)> {
+    let (width, middle) = crate::openings::along(start, end, bbox)?;
+    let length = (end.0 - start.0).hypot(end.1 - start.1);
+    if length <= 0.01 || width <= 0.0 || width > length + 0.01 {
+        return None;
+    }
+    let (ux, uy) = ((end.0 - start.0) / length, (end.1 - start.1) / length);
+    let at = |d: f64| P2(micron(start.0 + ux * d), micron(start.1 + uy * d));
+    Some((at(middle - width / 2.0), at(middle + width / 2.0)))
+}
+
 pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
     let types = f.types.get(&OST_WALLS).cloned().unwrap_or_default();
     let mut read: BTreeMap<u32, Option<LayeredType>> = BTreeMap::new();
@@ -275,6 +302,12 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
             };
             let own_thickness = box_thickness(curve, &r.bbox).map(micron).filter(|t| *t >= 25.0);
             let (start, end, arc) = plan(curve).map_err(who)?;
+            // An infill comes in as the stretch of its host it fills, not along the host's whole line, which is its own line.
+            let is_infill = infill(r, f);
+            let (start, end) = match (is_infill && arc == 0.0).then(|| infill_line(start, end, &r.bbox)).flatten() {
+                Some(line) => line,
+                None => (start, end),
+            };
             let flip = newest(copies, |b| wall_orientation(b, f.release)).map(|(o, _)| o.flip);
             // A wall that names no type of the wall category (a family instance, an imported object of the category) comes in with a
             // type of its own, as thick as its box says; the note below says so.
