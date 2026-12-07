@@ -168,6 +168,8 @@ fn stage(r: &Request, cancelled: Cancelled<'_>) -> Result<Option<Staged3>, Strin
         camera: None,
         display: Default::default(),
         work_plane: None,
+        parallel_frame: None,
+        background: Default::default(),
     }));
     let extents = fv::extents(&f, &values);
     Ok(Some(Staged3 { model: Arc::clone(&s.model), part, family: f, extents }))
