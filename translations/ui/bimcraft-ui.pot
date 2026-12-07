@@ -24371,3 +24371,192 @@ msgstr ""
 #: crates/ui-egui/src/opening.rs:44
 msgid "{} is still being opened."
 msgstr ""
+
+#: crates/ui-egui/src/structure.rs:179
+msgid "A curtain wall isn't framed: select a wall of a layered type."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1539
+msgid "Add Header"
+msgstr ""
+
+#: crates/ui-egui/src/framing_members.rs:143
+msgid "As the framing type lays it out"
+msgstr ""
+
+#: crates/ui-egui/src/framing_members.rs:187
+msgid "As the framing type lays them out"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4291
+msgid "As thick as the framing type's Depth"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:39
+#: crates/ui-egui/src/framing_members.rs:96
+msgid "Blocking"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:33
+#: crates/ui-egui/src/framing_members.rs:88
+msgid "Bottom Plate"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:163
+msgid "Click a member to see what sets it"
+msgstr ""
+
+#: crates/ui-egui/src/framing_members.rs:93
+msgid "Cripple"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:37
+msgid "Cripple Stud"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:41
+msgid "Door Rough Opening"
+msgstr ""
+
+#: crates/ui-egui/src/framing_members.rs:140
+msgid "Frame the wall without this member (Delete)"
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:135
+msgid "Frame: the selected wall's type in Type Properties, where its Framing is set for every wall of it; with floors or roofs selected, they're framed"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4310
+msgid "Framed"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4072
+msgid "Framed, but no layer is marked Framed: tick Framed on a Structure layer, or set Framing to None"
+msgstr ""
+
+#: crates/core/src/commands.rs:3298
+msgid "Framing Member"
+msgstr ""
+
+#: crates/ui-egui/src/framing_members.rs:111
+msgid "Framing Member: {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1670
+msgid "Framing: mark a Structure layer Framed for the members to stand in"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:36
+#: crates/ui-egui/src/framing_diagram.rs:153
+#: crates/ui-egui/src/framing_diagram.rs:154
+#: crates/ui-egui/src/framing_members.rs:94
+msgid "Header"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1489
+#: crates/ui-egui/src/properties.rs:1519
+msgid "Header Depth"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:35
+#: crates/ui-egui/src/framing_members.rs:92
+msgid "Jack Stud"
+msgstr ""
+
+#: crates/ui-egui/src/framing_members.rs:97
+msgid "Joist"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:34
+#: crates/ui-egui/src/framing_members.rs:91
+msgid "King Stud"
+msgstr ""
+
+#: crates/core/src/model.rs:4934
+msgid "MDF"
+msgstr ""
+
+#: crates/core/src/model.rs:4936
+msgid "Marble"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4070
+msgid "No layer is marked Framed: tick Framed on a Structure layer to frame this type"
+msgstr ""
+
+#: crates/core/src/model.rs:4933
+#: crates/core/src/model.rs:4988
+msgid "OSB"
+msgstr ""
+
+#: crates/core/src/model.rs:4932
+#: crates/core/src/model.rs:4974
+#: crates/core/src/model.rs:4980
+#: crates/core/src/model.rs:4989
+msgid "Pine"
+msgstr ""
+
+#: crates/ui-egui/src/framing_members.rs:127
+#: crates/ui-egui/src/properties.rs:1491
+#: crates/ui-egui/src/properties.rs:1520
+msgid "Plies"
+msgstr ""
+
+#: crates/ui-egui/src/framing_members.rs:100
+msgid "Rafter"
+msgstr ""
+
+#: crates/ui-egui/src/framing_members.rs:187
+msgid "Reset Members"
+msgstr ""
+
+#: crates/ui-egui/src/framing_members.rs:98
+msgid "Rim"
+msgstr ""
+
+#: crates/ui-egui/src/structure.rs:189
+msgid "Select a wall to frame its type, or the floors or roofs to frame first."
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:31
+#: crates/ui-egui/src/framing_members.rs:90
+msgid "Stud"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1512
+msgid "The first whose Up To holds the rough opening's width is its header; blank, any width."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4311
+msgid "The framing members stand in this structure layer: one layer at most"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4059
+msgid "Tick Framed on a Structure layer below to frame this type"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:32
+#: crates/ui-egui/src/framing_members.rs:89
+msgid "Top Plate"
+msgstr ""
+
+#: crates/ui-egui/src/framing_members.rs:99
+msgid "Trimmer"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1493
+#: crates/ui-egui/src/properties.rs:1518
+msgid "Up To"
+msgstr ""
+
+#: crates/ui-egui/src/framing_diagram.rs:40
+msgid "Window Rough Opening"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1526
+msgid "any"
+msgstr ""
+
+#: crates/ui-egui/src/framing_members.rs:186
+msgid "{} framing members edited"
+msgstr ""

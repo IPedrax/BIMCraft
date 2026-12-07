@@ -1092,3 +1092,24 @@ msgstr ""
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr ""
+
+#: crates/core/src/model.rs:4934
+msgid "MDF"
+msgstr ""
+
+#: crates/core/src/model.rs:4936
+msgid "Marble"
+msgstr ""
+
+#: crates/core/src/model.rs:4933
+#: crates/core/src/model.rs:4988
+msgid "OSB"
+msgstr ""
+
+#: crates/core/src/framing.rs:1457
+#: crates/core/src/model.rs:4932
+#: crates/core/src/model.rs:4974
+#: crates/core/src/model.rs:4980
+#: crates/core/src/model.rs:4989
+msgid "Pine"
+msgstr ""
