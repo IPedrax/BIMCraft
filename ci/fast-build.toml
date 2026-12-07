@@ -7,6 +7,9 @@
 # saves would no longer fit and all of them would compile again (163 crates did, on Windows). The Scripts job checks that every
 # crate of the workspace is named here.
 
+[profile.dev.package.bimcraft]
+debug = 0
+
 [profile.dev.package.bimcraft-assistant]
 debug = 0
 
@@ -35,6 +38,9 @@ debug = 0
 debug = 0
 
 [profile.dev.package.bimcraft-rvt]
+debug = 0
+
+[profile.dev.package.bimcraft-ui-egui]
 debug = 0
 
 [profile.dev.package.bimcraft-update]

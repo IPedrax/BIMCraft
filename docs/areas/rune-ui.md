@@ -69,7 +69,7 @@ combinations; counted at the first pin); `r-efi` offers LGPL beside MIT and Apac
 brings MPL-2.0 audio decoders on macOS and BIMCraft plays no sound, and so is `hunspell`, which brings `spellbook` (MPL-2.0; at the first pin Rune
 compiled it for the web only, at the second it is out of the lock), with `png` (the web's) and `wayland-csd-title`. `NOTICE` carries
 Rune's MIT notice and Inter's (OFL) with its text in `assets/fonts/inter/OFL.txt`, and every package carries that file as
-`fonts/inter/OFL.txt`, as it carries the Plex ones (a test in `crates/update/tests/packaging_notices.rs` holds the scripts to it).
+`fonts/inter/OFL.txt`, as it carries the Plex ones.
 
 Rune is pinned to revision `3c25119c6f618f3bf4f4e14584fffc564087eed5` of `dev` (2026-12-01; it was `80cfdbc1a` of 2026-11-24 until the bump of
 this date, which took 907 commits and 732 changelog entries and needed no change of the crate's `ui/` beyond `software.rs`, one CI cycle). It never
@@ -509,3 +509,10 @@ below that; read in its changelog, never run).
 2. **One workspace or two**: two, as chosen above. The join with the root is possible now and optional.
 3. **The version** in `crates/ui-rune/Cargo.toml` and its `Cargo.lock` is a literal that follows the root's `[workspace.package]` version:
    a root bump alone fails `tests/entry.rs`, and the release's `--locked` builds.
+
+## Taken back on 2026-12-07
+
+egui is the app again, and this crate is built beside it, not shipped. A build of main, from the ruling above, had lost the view tabs,
+the print dialog and the publisher, most of Find's views, making a pattern from drawn lines, the start page, the View Templates editor,
+outline sketching for floors, ceilings, roofs and shafts, shortcut rebinding and the speed work written for egui's canvas. Rune takes
+egui's place when it has all of that and a run on a real machine says so.

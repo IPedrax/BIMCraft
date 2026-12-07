@@ -1,9 +1,9 @@
 # bimcraft-ui-rune
 
-The desktop front end in [Rune](https://github.com/anomalyco/rune), a thin shell over the core's `Session`. **It is the default and
-the only UI** (the user's ruling of 2026-12-04): the egui front end (`crates/ui-egui`, `apps/bimcraft`) was removed that day, and this
-crate builds the `bimcraft` binary the packages carry. Why Rune, the measurements, the ruling and what the removal left out:
-[the Rune UI](../../docs/areas/rune-ui.md). The root rules hold: never crash, parameters are hostile, test first, the UI reads
+A second desktop front end in [Rune](https://github.com/anomalyco/rune), a thin shell over the core's `Session`. **It is not shipped.**
+egui (`crates/ui-egui`, `apps/bimcraft`) is the app: Rune was made the only UI on 2026-12-04 and that was taken back on 2026-12-07,
+because a build of main had lost view tabs, printing, the publisher and more. Rune is built beside egui until it matches it
+([the Rune UI](../../docs/areas/rune-ui.md)). The root rules hold: never crash, parameters are hostile, test first, the UI reads
 `session.model` and changes it only through `Session::execute`, words through `lang::t`, `tf` and `tc` with English fallback.
 When a comment or a line of the map below says "egui's" or "as egui does", it names the window this one replaced: its sources are in
 git history, in the last commit before the one that deleted `crates/ui-egui`.

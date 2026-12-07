@@ -56,7 +56,7 @@ try {
   Expect (Test-Path "$dir\bimcraft.exe") 'bimcraft.exe in the folder that was chosen'
   Expect (Test-Path "$dir\bimcraft-cli.exe") 'bimcraft-cli.exe in the folder that was chosen'
   # The notice and the fonts' licence (the OFL asks for it with every copy of the fonts bimcraft.exe holds).
-  foreach ($file in 'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'fonts\ibm-plex-sans\OFL.txt', 'fonts\ibm-plex-mono\OFL.txt', 'fonts\inter\OFL.txt') {
+  foreach ($file in 'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'fonts\ibm-plex-sans\OFL.txt', 'fonts\ibm-plex-mono\OFL.txt') {
     Expect (Test-Path "$dir\$file") "$file in the folder that was chosen"
   }
   Expect (-not (Test-Path $programFiles)) 'nothing in Program Files'

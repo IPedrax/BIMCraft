@@ -1,21 +1,6 @@
-# The old desktop (egui): browser, docking, settings, picking, snapping, clicks, startup, tags
+# The desktop app: browser, docking, settings, picking, snapping, clicks, startup, tags
 
-**Historical: the egui window was removed on 2026-12-04.** Rune is the only desktop now ([the Rune UI](rune-ui.md), the ruling at its
-end). This file was moved from the root `CLAUDE.md` word for word and then grew with the egui window, so its file and module names
-(`browser.rs`, `dock.rs`, `startup.rs`, `bench.rs`, `BimApp`, `Settings`) are the window's and are in git history, in the last commit
-before the one that deleted `crates/ui-egui`. Read it for why that window worked as it did and for what Rune ported, not as a
-description of code that exists. Where each topic lives now:
-
-| Here | Now |
-|---|---|
-| The Project Browser, docking, floating views, the start page | the browser and the Start dialog in [the views](rune-ui-views.md) and [the dialogs](rune-ui-dialogs.md); docking, tabs and floating views are not built |
-| Settings, language, units, theme, recent files and templates | [the dialogs](rune-ui-dialogs.md) (Settings, the Start dialog); the files are the same `settings.json`, `recent.json` and `templates.json` |
-| Picking, snapping, grips, clicks, temporary dimensions | [the plan tools](rune-ui-tools.md) (`select.rs`, `snapping.rs`, `grips.rs`, `tempdim.rs`) |
-| Startup, the log and the graphics ladder (`startup.rs`, `bimcraft.log`, `graphics.json`) | gone; Rune retries a failed card and then draws on its CPU painter ([the Rune UI](rune-ui.md)); `crates/ui-rune/src/main.rs` and `cli.rs` are the front door |
-| The control port and Settings > Agents | `crates/ui-rune/src/control.rs` ([the apps](../../apps/CLAUDE.md)) |
-| Autosave, recovery and the close question | `app/guard.rs` and `app/autosave.rs` in `crates/ui-rune` |
-| `--bench` (Benchmarking the window) | removed; Rune's `--script` and `ci/measure-*.sh` do the job ([looking at the result](looking-at-results.md)) |
-| Background grids, Lengths in fields, Compressed save, Project templates (the last sections) | the core's: `background_grid.rs`, `Units::field`, `save {compress}`, `open {as_template}` still work as written; the menus and popups they name were egui's |
+Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the map, and this file is read when the area is touched.
 
 The Project Browser (`browser.rs`) builds its tree as `Node`s and draws it through its tab (`browser::Tab`) and its search
 (`browser::spans`, wildcards and all, a pure function with its tests): a new kind of entry is a `Node` in `browser_tree`.
@@ -95,7 +80,7 @@ changed) is made smaller, once, in the first frame that knows the screen (`fitte
 window can be), and centred when it has taken the size.
 
 The control port (`control.rs`, issue 41) is how an agent works on the project the window has open: `bimcraft --control PORT` binds
-only 127.0.0.1, makes a token (a version 4 GUID: 122 random bits) and writes both to `bridge.json` beside the favorites (for the user alone; the
+only 127.0.0.1, makes a token of 128 random bits and writes both to `bridge.json` beside the favorites (for the user alone; the
 window takes it away when it closes), and `bimcraft-cli mcp --connect` runs its tools on the window's session. The protocol is
 `bimcraft_core::bridge`. Generic `execute` and `script` cannot replace the project (`bridge::REFUSED`: `new`, `open`, `recover`,
 `highrise`, by any name, and a script is read through before it runs), but the narrow `lifecycle` request behind the MCP tools

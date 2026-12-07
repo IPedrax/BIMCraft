@@ -1,7 +1,5 @@
 # Export
 
-> **Note (2026-12-04):** the window this write-up names was egui's, and it was removed that day; paths under `crates/ui-egui` and `apps/bimcraft` and names such as `BimApp` are in git history, and the desktop is Rune's now ([the Rune UI](rune-ui.md)). The core's part of this write-up is unchanged; what the Rune window has of this feature and what it lacks is in its area's "Not done" paragraphs ([dialogs](rune-ui-dialogs.md), [properties](rune-ui-properties.md), [views](rune-ui-views.md), [plan tools](rune-ui-tools.md)).
-
 Every file the project is written out as, other than its own `.bimcraft`, goes through one engine: `crates/core/src/export/`.
 The `export` command, `save` to an `.ifc` or a `.pdf`, and the desktop's File > Export… all call it, so a format added there
 reaches every front end. An export, and a `.bimt` template, is a copy: it leaves the session with its own file and its unsaved

@@ -2,11 +2,10 @@
 <!--
   BIMCraft's Windows installer, for the WiX Toolset 5 (the wix .NET tool, 5.0.2) and its UI extension,
   which draws the setup wizard: wix extension add -g WixToolset.UI.wixext/5.0.2
-  From the repository root, with bimcraft.exe (the app, built in crates\ui-rune) and bimcraft-cli.exe (built in the root workspace) copied
-  into one folder, BinDir:
+  From the repository root, after a release build of bimcraft and bimcraft-cli for x86_64-pc-windows-msvc:
 
     wix build packaging\windows\bimcraft.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=0.2.0
-      -d BinDir=bin-windows -o bimcraft-0.2.0-windows-x64.msi
+      -d BinDir=target\x86_64-pc-windows-msvc\release -o bimcraft-0.2.0-windows-x64.msi
 
   It works as CADCraft's installer does. It installs for every user into Program Files\BIMCraft, or into the
   folder chosen on the wizard's folder page (silent: INSTALLFOLDER="D:\Apps\BIMCraft"), which an upgrade keeps:
@@ -37,13 +36,12 @@
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="BIMCraft">
-        <!-- The fonts' licence, where NOTICE says it is: fonts\ibm-plex-sans\OFL.txt, fonts\ibm-plex-mono\OFL.txt and fonts\inter\OFL.txt.
+        <!-- The fonts' licence, where NOTICE says it is: fonts\ibm-plex-sans\OFL.txt and fonts\ibm-plex-mono\OFL.txt.
              Not "FontsFolder": that Id is Windows Installer's own for the system Fonts folder, and a directory of that name
              is taken for it, so the licences did not land in the folder that was chosen. -->
         <Directory Id="LicenceFontsFolder" Name="fonts">
           <Directory Id="PlexSansFolder" Name="ibm-plex-sans" />
           <Directory Id="PlexMonoFolder" Name="ibm-plex-mono" />
-          <Directory Id="InterFolder" Name="inter" />
         </Directory>
       </Directory>
     </StandardDirectory>
@@ -123,9 +121,6 @@
       </Component>
       <Component Id="PlexMonoLicence" Directory="PlexMonoFolder">
         <File Id="PlexMonoOfl" Source="assets\fonts\ibm-plex-mono\OFL.txt" KeyPath="yes" />
-      </Component>
-      <Component Id="InterLicence" Directory="InterFolder">
-        <File Id="InterOfl" Source="assets\fonts\inter\OFL.txt" KeyPath="yes" />
       </Component>
       <!-- A shortcut that isn't advertised needs a registry key path, and in a profile folder (the
            desktop, which per-machine is the Public one) that key must be under HKCU (ICE38, ICE43, ICE57). -->

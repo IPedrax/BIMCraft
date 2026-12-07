@@ -1,7 +1,5 @@
 # Co-Work
 
-> **Note (2026-12-04):** the window this write-up names was egui's, and it was removed that day; paths under `crates/ui-egui` and `apps/bimcraft` and names such as `BimApp` are in git history, and the desktop is Rune's now ([the Rune UI](rune-ui.md)). The core's part of this write-up is unchanged; what the Rune window has of this feature and what it lacks is in its area's "Not done" paragraphs ([dialogs](rune-ui-dialogs.md), [properties](rune-ui-properties.md), [views](rune-ui-views.md), [plan tools](rune-ui-tools.md)).
-
 Live co-editing of one project: a host's window holds the model, guests connect to it, and everyone sees the others' edits,
 cursors, cameras and selections, and shares one AI chat. The whole design, the decisions and the build order are in
 [COWORK-PLAN.md](../../COWORK-PLAN.md). This page says what is built.

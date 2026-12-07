@@ -9,18 +9,15 @@
 #
 # Usage: packaging/linux/package.sh [--skip-build] [--formats "appimage deb rpm tar"]
 #
-# Needs: cargo, and the toolchain crates/ui-rune/rust-toolchain.toml pins (`rustup toolchain install`:
-# the window `bimcraft` is built there, see build_window in env.sh); nfpm for the deb and the rpm
-# (https://nfpm.goreleaser.com); appimagetool for the AppImage (downloaded into $CARGO_TARGET_DIR if
-# missing). Build on an old distro (CI: Ubuntu 22.04, glibc 2.35) so the binaries run on newer ones.
-# Optional: desktop-file-validate and appstreamcli check the metadata; zsyncmake (the zsync package)
-# writes the AppImage's .zsync.
+# Needs: cargo; nfpm for the deb and the rpm (https://nfpm.goreleaser.com); appimagetool for the
+# AppImage (downloaded into $CARGO_TARGET_DIR if missing). Build on an old distro (CI: Ubuntu
+# 22.04, glibc 2.35) so the binaries run on newer ones. Optional: desktop-file-validate and
+# appstreamcli check the metadata; zsyncmake (the zsync package) writes the AppImage's .zsync.
 #
-# A cross build (CROSS_ARCH=riscv64, CROSS_TARGET=riscv64gc-unknown-linux-gnu, CROSS_COMPILE=riscv64-linux-gnu-
-# for the binutils prefix, EMULATOR=qemu-riscv64 with QEMU_LD_PREFIX at the cross sysroot to run the result
-# once) makes deb, rpm and tar only: appimagetool has no riscv64 runtime. No release builds it any more (Rune
-# asserts lock-free 128-bit atomics when it starts, which a riscv64 board very probably cannot give), and
-# nothing has built the window that way.
+# riscv64 is cross-built, and only as deb, rpm and tar (appimagetool has no riscv64 runtime). Set
+# CROSS_ARCH=riscv64, CROSS_TARGET=riscv64gc-unknown-linux-gnu and CROSS_COMPILE=riscv64-linux-gnu-
+# (the binutils prefix), and EMULATOR=qemu-riscv64 (with QEMU_LD_PREFIX at the cross sysroot) to run
+# the result once. CI does it on Ubuntu 24.04, so the packages need glibc 2.39 or later.
 set -euo pipefail
 # shellcheck source=../env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
@@ -33,7 +30,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --skip-build) SKIP_BUILD=1; shift ;;
     --formats) FORMATS="$2"; shift 2 ;;
-    -h | --help) sed -n '2,23p' "$0"; exit 0 ;;
+    -h | --help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -53,21 +50,20 @@ BASENAME="bimcraft-$VERSION-linux-$ARCH"
 
 echo "==> BIMCraft $VERSION for Linux $ARCH ($FORMATS)"
 
-# bimcraft-cli is the root workspace's; bimcraft, the window, is crates/ui-rune's (each has its own target directory).
 if [ "$SKIP_BUILD" = 0 ]; then
-  cross=()
-  [ -z "${CROSS_TARGET:-}" ] || cross=(--target "$CROSS_TARGET")
-  (cd "$ROOT" && cargo build --release --locked -p bimcraft-cli ${cross[@]+"${cross[@]}"})
-  build_window ${cross[@]+"${cross[@]}"}
+  if [ -n "${CROSS_TARGET:-}" ]; then
+    (cd "$ROOT" && cargo build --release --locked -p bimcraft -p bimcraft-cli --target "$CROSS_TARGET")
+  else
+    (cd "$ROOT" && cargo build --release --locked -p bimcraft -p bimcraft-cli)
+  fi
 fi
 BIN="$CARGO_TARGET_DIR/${CROSS_TARGET:+$CROSS_TARGET/}release"
-WINDOW_BIN="$RUNE_TARGET_DIR/${CROSS_TARGET:+$CROSS_TARGET/}release"
 WORK="$CARGO_TARGET_DIR/linux-package"
 STAGE="$WORK/root"
 rm -rf "$WORK"
 
 # ---- a tree every format is made from ----------------------------------------------------------
-install -Dm755 "$WINDOW_BIN/bimcraft" "$STAGE/usr/bin/bimcraft"
+install -Dm755 "$BIN/bimcraft" "$STAGE/usr/bin/bimcraft"
 install -Dm755 "$BIN/bimcraft-cli" "$STAGE/usr/bin/bimcraft-cli"
 "${CROSS_COMPILE:-}strip" "$STAGE/usr/bin/bimcraft" "$STAGE/usr/bin/bimcraft-cli"
 install -Dm644 "$HERE/$APP_ID.desktop" "$STAGE/usr/share/applications/$APP_ID.desktop"
@@ -152,10 +148,10 @@ fi
 
 if [ -z "${CROSS_TARGET:-}" ]; then
   "$STAGE/usr/bin/bimcraft-cli" --version
-  expect_version_line "$STAGE/usr/bin/bimcraft" --version
+  "$STAGE/usr/bin/bimcraft" --version
 elif [ -n "${EMULATOR:-}" ]; then
   "$EMULATOR" "$STAGE/usr/bin/bimcraft-cli" --version
-  expect_version_line "$EMULATOR" "$STAGE/usr/bin/bimcraft" --version
+  "$EMULATOR" "$STAGE/usr/bin/bimcraft" --version
 fi
 echo "==> done"
 ls -lh "$DIST"

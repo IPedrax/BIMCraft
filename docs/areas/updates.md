@@ -2,13 +2,13 @@
 
 Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the map, and this file is read when the area is touched.
 
-Updates (`crates/update`, drawn by `crates/ui-rune`: `app/updater.rs` and `ui/updater.rs`, the banner and the Settings rows). At startup the desktop asks `api.github.com` for the latest
+Updates (`crates/update`, drawn by `crates/ui-egui/src/updates.rs`). At startup the desktop asks `api.github.com` for the latest
 release (`LATEST_URL`: never a draft or a pre-release) on a thread of its own, and compares its tag, `vMAJOR.MINOR.PATCH`, with the
 running version as semver (`tag_version`, `is_newer`). Errors are quiet at startup and said in the status box when the user
-asked (Settings > Check for Updates Now). A release whose installer isn't sound is still told of, with a Download button. The user's
+asked (File > Check for Updates Now). A release whose installer isn't sound is still told of, with a Download button. The user's
 choices are `update.json` beside the favorites (`Prefs`, `prefs::beside` the path `favorites::default_path` finds: `%APPDATA%\BIMCraft`,
 `~/Library/Application Support/BIMCraft`, `$XDG_CONFIG_HOME/bimcraft` else `~/.config/bimcraft`, or the folder of the file
-`BIMCRAFT_FAVORITES` names; the desktop's `start` (`crates/ui-rune/src/lib.rs`) hands it to `Updater::desktop`, because this crate doesn't depend on the core), never a project: whether to
+`BIMCRAFT_FAVORITES` names; the desktop's `main` hands it to `Updater::desktop`, because this crate doesn't depend on the core), never a project: whether to
 check at startup, and the version they skipped (it and anything older are quiet at startup, a newer one is offered). The
 environment variable `BIMCRAFT_NO_UPDATE_CHECK`, set to anything but empty, leaves the app with no updater at all. The release workflow must keep naming its
 assets as `Target::asset_name` does (`bimcraft-<version>-windows-x64.msi` and the other two) and publish them with `gh release
@@ -26,7 +26,7 @@ same workflow's, in `sha256sum`'s format), when it lists one, is asked for befor
 give the same sum as the API's digest; the API digest stays the one that has to exist. Restart and install is `Pending::Update`, so
 unsaved changes are asked about first, and `Updater::install` then puts the update in place on a thread of its own: `State::Installing`,
 then `Note::Installed` (the window closes) or `Note::InstallFailed` (the update is ready again, to try once more). While it runs a
-box holds the window (`guard`, `keys` and a close request all stand down while the install runs: `guard_installing`), because the window
+box holds the window (`installing_box`; `guard`, `keys` and a close request all stand down while `installing()`), because the window
 closes itself when the install is in and anything done meanwhile would be lost. The thread runs `Install::hand_over`, which
 hashes the file again (it sat in the temp folder), replaces the install, and removes the update's `bimcraft-update-*` folder
 (`detect::spent`: not the Windows one, which its copy still needs) only if that worked, so a failed install can be tried again.
@@ -61,14 +61,3 @@ The tools are run by absolute path (`macos::Tools`), so tests point them at shel
 AppImage; the one test that hands a file to the real `hdiutil` is skipped on a Mac, where nobody has seen what that does). Nothing of the macOS side has run on a Mac, and the AppImage side has run only against scripts that stand in for one.
 None of the Windows side runs here: its sequencing is tested with shell scripts for
 msiexec and the app (`tests::unix`), and what can't be tested is UAC, the real upgrade and the Program Files check on a real install.
-
-**The first Rune release (2026-12-04).** The program an update replaces is now Rune's `bimcraft` (`crates/ui-rune`), and the copies that will
-take that update are the egui builds, 0.12.0 and older, which are already installed. Their updater runs the new build, so what the Rune
-build does when it is run decides whether they update: `--version` must print exactly `bimcraft <version>` before any window or GPU exists
-(`crates/ui-rune/src/cli.rs`; a Rune build that opened a window instead would make the old app time out and refuse the update), and on
-Windows `main` must take `--finish-update` before anything else, so the copy of the exe hands over to the installer instead of opening a
-second window. The macOS bundle keeps `CFBundleIdentifier` `io.github.ipedrax.bimcraft` and a `CFBundleExecutable`, and the Windows exe
-keeps the path `%ProgramFiles%\BIMCraft\bimcraft.exe` and the name `bimcraft.exe`. The release jobs assert the version line in every
-package ([packaging](packaging.md)). What nothing has run is the update itself, from an installed 0.12.0 on each system: do it on one
-machine of each after the first release is published, because a pre-release tag is no test (it publishes a release and shadows the
-latest one).

@@ -2,7 +2,7 @@
 
 BIMCraft is a clean-room, pure-Rust BIM application following the Revit workflow, modeled on
 [storytold/cadcraft](https://github.com/storytold/cadcraft) (the AutoCAD one). Milestone 1, the headless engine with the CLI
-and MCP server, and milestone 2, the Rune desktop app, are done. What works and what's missing: [README.md](README.md).
+and MCP server, and milestone 2, the egui desktop app, are done. What works and what's missing: [README.md](README.md).
 
 ## Rules
 
@@ -34,19 +34,19 @@ and MCP server, and milestone 2, the Rune desktop app, are done. What works and 
   only under the fence in [docs/rvt-provenance.md](docs/rvt-provenance.md): the code is `crates/rvt`, Apache-2.0 only
   because it holds code ported from rvt-rs, `bimcraft-core` never depends on it, and every module and format finding
   there names its source. Assets are original or openly licensed; the lettering of drawings is drawn in code (`font.rs`), the exceptions being
-  IBM Plex under the OFL, which one text type letters notes in (`assets/fonts`, read by `text.rs`), and Rune's Inter, the interface's (`NOTICE` and each OFL.txt go in every package), and PDFium's Foxit fonts (BSD-3, `NOTICE`) for a placed PDF's text (hayro); a text type may also name a font the user's system has, read where it is and never bundled or copied into a project.
+  IBM Plex under the OFL, the interface's font and one text types letter notes in (`assets/fonts`, read by `text.rs`;
+  `NOTICE` and each OFL.txt go in every package), and PDFium's Foxit fonts (BSD-3, `NOTICE`) for a placed PDF's text (hayro); a text type may also name a font the user's system has, read where it is and never bundled or copied into a project.
 - **The core has no UI.** `bimcraft-core` must not depend on a UI toolkit, so front ends stay swappable.
-- **The UI is thin.** `crates/ui-rune` is the desktop, the only one (egui is gone). It reads `session.model`
-  and changes it only through `Session::execute`, never by editing the model. Logic any front end needs (what a plan shows,
-  what's under the cursor) belongs in the core: the canvas draws `render::draw` and picks with `Drawing::pick`. UI behaviour is
-  tested with Rune's headless `Runtime`: events at model points, buttons by key, keys
-  ([notes](crates/ui-rune/CLAUDE.md#testing)).
+- **The UI is thin.** `crates/ui-egui` reads `session.model` and changes it only through `Session::execute`, never by editing
+  the model. Logic any front end needs (what a plan shows, what's under the cursor) belongs in the core: the canvas draws
+  `render::draw` and picks with `Drawing::pick`. UI behaviour is tested with egui_kittest: clicks at model points
+  (`BimApp::screen`), buttons by label, keys (`crates/ui-egui/src/tests.rs`).
 - **Only the desktop app reaches the network, and only through three crates.** `crates/update` is the updater: GitHub's
   releases, checked at start unless the user turned it off. `crates/assistant` is the AI chat: the provider the user chose, only
   once they have given a key and sent a message, and what the assistant reads of the open project goes with it. `crates/cowork` is
   Co-Work: only the host or guests the user chose, by a code or an address, never a server, and discovery stays on the LAN. None
   is a dependency of the core, the CLI or the MCP server, no other crate may use `ureq`, and a test reads every manifest. What
-  comes from the network is hostile. An `App` starts with no updater and no assistant network, so no test reaches them, and
+  comes from the network is hostile. A `BimApp` starts with `updates: None` and no assistant network, so no test reaches it, and
   Co-Work's tests stay on this machine's address. The checks are in [crates/update/CLAUDE.md](crates/update/CLAUDE.md),
   [crates/assistant/CLAUDE.md](crates/assistant/CLAUDE.md) and [crates/cowork/CLAUDE.md](crates/cowork/CLAUDE.md).
 - **Test first.** Write the failing test, watch it fail, then write the code. Drawings and IFC are tested through their output:
@@ -62,13 +62,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-The desktop is its own workspace, which those commands do not reach: run the same three inside `crates/ui-rune` (CI:
-`rune-ui.yml`).
 
 ## Looking at the result
 
 After a change, look at what it makes, as the area says. How to do it for each kind of result is in
-[docs/areas/looking-at-results.md](docs/areas/looking-at-results.md): the desktop in both themes (a screenshot of the window,
+[docs/areas/looking-at-results.md](docs/areas/looking-at-results.md): the desktop in its three looks (a screenshot of the window,
 rendered without a display), plans and ceiling plans, the 3D view, scale, detail level and style, schedules, sheets as PDF,
 IFC with IfcOpenShell, structure and the discipline tabs, IFC import. For Revit files see
 [docs/areas/revit-import.md](docs/areas/revit-import.md); for the packages, [docs/areas/packaging.md](docs/areas/packaging.md).
@@ -84,9 +82,10 @@ lengths with `Units::parse`; files, JSON and every command stay in millimetres. 
 selected English messages with `bimcraft_i18n::msg!` (`ui_msg!` for core-owned interface labels), and run `cargo i18n update`;
 see [translations](docs/areas/translations.md). The core's messages stay English, because agents read them.
 The selection is the model's, not a view's: opening any view (a plan, a section, the 3D view, a sheet, a schedule) keeps it
-(`App::open_view`), each view shows it, and a schedule's rows (`schedule::Table::ids`, `elements` in the command's output)
+(`BimApp::open_sheet`), each view shows it, and a schedule's rows (`schedule::Table::ids`, `elements` in the command's output)
 highlight what's selected and pick what they list.
-Every view has the right-click menu of the desktop's `context.rs`: an item is an `Action`, offered by `items` and done by `App::act`.
+Every view has the right-click menu of `context.rs`: an item is an `Action`, offered by `context_items` and done by
+`act`.
 
 ## Module map
 
@@ -106,7 +105,7 @@ One line per module: what it owns. Read its file and the named write-ups in `doc
 - `background_grid.rs`: view-owned canvas lattices, rotated drawing and grid snapping. `drawing_plane.rs`: a section's or an elevation's drawing plane, its points and the references dimensions measure there ([the desktop](docs/areas/desktop.md)).
 - `handles.rs`: the handles a selected wall or column has in a 3D view: where they stand, the command a drag makes, how it would stand meanwhile ([the desktop](docs/areas/desktop.md)).
 - `workplane.rs`: what the 3D view draws on: its work plane (a level, a reference plane, a surface or three points, at any angle) and the face under the cursor. `triad.rs`: the 3D view's axis triad, its picks and turns. `hosting.rs`: hosted components, reference planes ([families](docs/areas/families.md#where-the-code-lives)).
-- `render.rs`: plans (a display list to SVG and PNG, and picking); `render/regions.rs`: region and model foreground compositing; `render/dimensions.rs`: dimensions, as their types say. `dims.rs`: dimension types and the Dimension tool. `dims3d.rs`: dimensions in 3D views. `constraints.rs`: locked and equal dimensions, kept. `view3d.rs`: the 3D scene, its software rasterizer and picking; `view3d/background.rs`: its background; `view3d/gpu.rs`: its graphics card mesh and picking (unused since egui); `view3d/caps.rs`: what a section box cuts, filled. `view3d/tris.rs`: its triangles, each shape held once. `gltf.rs`: the scene as glTF 2.0 binary (.glb). `sheet.rs`, `pdf.rs`, `pdf_in.rs`: sheets, their PDF, placed PDFs. `titleblock.rs`, `title_starters.rs`: title blocks, their fields, and a standard's (UA form 3); read from DXF. `font.rs`: our own lettering. `text.rs`: text types, their fonts (the system's, IBM Plex and our lettering), a note's formatting runs and its layout; `text/system.rs`: the system's fonts, listed. Area: [views and graphics](docs/areas/views-and-graphics.md).
+- `render.rs`: plans (a display list to SVG and PNG, and picking); `render/regions.rs`: region and model foreground compositing; `render/dimensions.rs`: dimensions, as their types say. `dims.rs`: dimension types and the Dimension tool. `dims3d.rs`: dimensions in 3D views. `constraints.rs`: locked and equal dimensions, kept. `view3d.rs`: the 3D scene, its software rasterizer and picking; `view3d/background.rs`: its background; `view3d/gpu.rs`: its graphics card mesh and picking; `view3d/caps.rs`: what a section box cuts, filled. `view3d/tris.rs`: its triangles, each shape held once. `gltf.rs`: the scene as glTF 2.0 binary (.glb). `sheet.rs`, `pdf.rs`, `pdf_in.rs`: sheets, their PDF, placed PDFs. `titleblock.rs`, `title_starters.rs`: title blocks, their fields, and a standard's (UA form 3); read from DXF. `font.rs`: our own lettering. `text.rs`: text types, their fonts (the system's, IBM Plex and our lettering), a note's formatting runs and its layout; `text/system.rs`: the system's fonts, listed. Area: [views and graphics](docs/areas/views-and-graphics.md).
 - `graphics.rs`: Visibility/Graphics, view filters and templates (`Look`). `pen.rs`: line weights as pens and the project's Line Weights, widths on paper (paper space and model space: [views and graphics](docs/areas/views-and-graphics.md)). `styles.rs`: Object Styles, each model category's pens cut and seen. `lines.rs`: line patterns, line styles and detail lines. `fills.rs`: fill patterns, filled region types and filled regions; `fills/make.rs`: a pattern made of lines drawn; `pat.rs`: PAT files. `groups.rs`, `groups/`: model groups and detail groups, their members kept to their types after each command, Edit Group, and repeating details ([groups](docs/areas/groups.md)). `schedule.rs`: schedules ([schedules](docs/areas/schedules.md)); `table.rs`: tables, legends and note blocks on sheets and views; `xlsx.rs`: a one-sheet workbook. `selection.rs`: Filter on a selection, by category or a parameter they share. `scale.rs`: Scale (RE). `phasing.rs`: phases and design options ([phasing](docs/areas/phasing.md)). `massing.rs`: what an element made from a mass remembers ([masses](docs/areas/massing.md)).
 - `export/`: the export engine, which `export` and `save` go through: each format behind one trait (`export/formats/`), pages laid out (`page.rs`), file names from templates (`naming.rs`); tests in `export_tests.rs` ([export](docs/areas/export.md)). `printset.rs`: print sets, Revit's View/Sheet Sets. `publish.rs`: publishing sets, the Publisher's presets, and `publish`. `ods.rs`: OpenDocument spreadsheets, a schedule as one. `ifc/v2x3.rs`: IFC2x3, the IFC4 writer's file turned as it is written.
 - `link.rs`: linked models, other projects' built elements drawn in, never edited; `link/manage.rs`: Manage Links; `elevation.rs`: elevations looking at a picked edge; `elevation_types.rs`: spot/level label types; `headings.rs`: section/elevation types and headings; `underlay.rs`: view underlay; `view_range.rs`: a plan's view range and zones ([views and graphics](docs/areas/views-and-graphics.md)).
@@ -134,14 +133,16 @@ Plugins: [notes](crates/plugin/CLAUDE.md), [sdk](crates/plugin-sdk/CLAUDE.md), [
 
 PyAddins, the user's scripts: [notes](crates/pyaddins/CLAUDE.md), [area](docs/areas/pyaddins.md); no project code.
 
+`crates/ui-egui` (`bimcraft-ui-egui`, a thin shell over the core; notes: [crates/ui-egui/CLAUDE.md](crates/ui-egui/CLAUDE.md); areas: [the desktop](docs/areas/desktop.md), [shortcuts](docs/areas/shortcuts.md)):
+
+- Its module map, a line for each file, is in [crates/ui-egui/CLAUDE.md](crates/ui-egui/CLAUDE.md): a new module of the window adds its line there.
+
 `crates/i18n` (`bimcraft-i18n`; [notes](crates/i18n/CLAUDE.md)): embedded lookup, build-time PO compilation and the
 `cargo i18n` extraction, merge and validation tools. Area: [translations](docs/areas/translations.md).
 
 `crates/update` (the updater, the only code that phones home; notes and its module map: [crates/update/CLAUDE.md](crates/update/CLAUDE.md); area: [updates](docs/areas/updates.md)).
 
-`crates/assistant` (`bimcraft-assistant`, the AI chat, which the core never depends on; notes and its module map: [crates/assistant/CLAUDE.md](crates/assistant/CLAUDE.md); area: [the assistant](docs/areas/assistant.md)).
-
-`crates/ui-rune` (`bimcraft-ui-rune`, the desktop, which builds the `bimcraft` binary: a workspace of its own, no dependency of the core or the apps; notes and module map: [crates/ui-rune/CLAUDE.md](crates/ui-rune/CLAUDE.md); area and the 2026-12-04 ruling: [the Rune UI](docs/areas/rune-ui.md); slices: [tools](docs/areas/rune-ui-tools.md), [dialogs](docs/areas/rune-ui-dialogs.md), [properties](docs/areas/rune-ui-properties.md), [views](docs/areas/rune-ui-views.md), [family editor](docs/areas/rune-family-editor.md); write-ups of the removed egui window: [the old desktop](docs/areas/desktop.md), [shortcuts](docs/areas/shortcuts.md)).
+`crates/assistant` (`bimcraft-assistant`, the AI chat, which the core never depends on; notes: [crates/assistant/CLAUDE.md](crates/assistant/CLAUDE.md); area: [the assistant](docs/areas/assistant.md)): `anthropic.rs`, `openai.rs`, `gemini.rs` the provider clients (pure: a conversation to a request, a reply to a `Reply`); `net.rs` HTTPS to the three API hosts; `seal.rs` the saved key, scrambled under a secret built in; `tools.rs` the model's tools, run through `bridge::run`; `chat.rs` the turn loop on a `Session`; `testing.rs` a fake network. The Classification Manager asks through `complete` too.
 
 `crates/cowork` (`bimcraft-cowork`, Co-Work's transport, which the core never depends on; notes: [crates/cowork/CLAUDE.md](crates/cowork/CLAUDE.md); area: [Co-Work](docs/areas/cowork.md)): `code.rs` the join code; `noise.rs` the handshake and the ciphers; `wire.rs` frames and the writer thread; `host.rs` and `guest.rs` the two sides; `discovery.rs` finding hosts on the LAN; `knock.rs` asking to join without the code, by six digits both compare; `live.rs` a session on a `Session`, the host's and a guest's, which the window pumps.
 
@@ -149,7 +150,9 @@ PyAddins, the user's scripts: [notes](crates/pyaddins/CLAUDE.md), [area](docs/ar
 
 `crates/rvt` (the Revit file reader, Apache-2.0 only; notes: [crates/rvt/CLAUDE.md](crates/rvt/CLAUDE.md); area: [Revit files](docs/areas/revit-import.md)): one module for each part of a file (`container`, `gzip`, `records`, `schema`, `inventory`, `graphics`, `shapes`: a family's shape) and for each element kind it imports (`walls`, `floors`, `roofs`, `columns`, `openings`, `rooms`, `pipes`, `ducts`, `framing`, `generic`), joined by `import.rs`.
 
-`apps/bimcraft-cli` (`main.rs`; `mcp.rs` the MCP server; `pyaddins.rs` PyAddins; `window.rs`: `mcp --connect`; `revit.rs`); notes: [apps/CLAUDE.md](apps/CLAUDE.md). More: `packaging/` (installers: [packaging](docs/areas/packaging.md)), `docs/` (design notes), `.github/workflows/` (CI on every pull request, and the release).
+`crates/ui-rune` (Rune, not shipped yet): [notes](crates/ui-rune/CLAUDE.md), [area](docs/areas/rune-ui.md), [tools](docs/areas/rune-ui-tools.md), [dialogs](docs/areas/rune-ui-dialogs.md), [properties](docs/areas/rune-ui-properties.md), [views](docs/areas/rune-ui-views.md), [families](docs/areas/rune-family-editor.md).
+
+`apps/bimcraft` (the desktop: `main.rs`, `startup.rs`: the log and graphics fallback) and `apps/bimcraft-cli` (`main.rs`; `mcp.rs` the MCP server; `pyaddins.rs` PyAddins; `window.rs`: `mcp --connect`; `revit.rs`); notes: [apps/CLAUDE.md](apps/CLAUDE.md). More: `packaging/` (installers: [packaging](docs/areas/packaging.md)), `docs/` (design notes), `.github/workflows/` (CI on every pull request, and the release).
 
 ## Keep the agent docs layered
 
