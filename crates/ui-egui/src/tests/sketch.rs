@@ -1085,3 +1085,25 @@ fn bimcrafts_tools_palette_lists_every_draw_and_modify_tool_of_a_sketch_one_unde
         assert!((r.left() - line.left()).abs() < 1.0, "{label} is a row of the column, at {r:?}; Line is at {line:?}");
     }
 }
+
+#[test]
+fn massings_property_line_sketches_the_sites_boundary_and_finish_makes_it() {
+    let mut h = app(BOX);
+    press(&mut h, "Massing");
+    press(&mut h, "Property Line");
+    assert!(h.query_by_label("Modify | Create Property Line Sketch").is_some());
+    for p in [P2(1000.0, 1000.0), P2(5000.0, 1000.0), P2(5000.0, 4000.0), P2(1000.0, 4000.0), P2(1000.0, 1000.0)] {
+        click(&mut h, p);
+    }
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
+    let lines: Vec<_> = h
+        .state()
+        .session
+        .model
+        .elements
+        .values()
+        .filter_map(|e| if let Element::PropertyLine(pl) = e { Some(pl.points.len()) } else { None })
+        .collect();
+    assert_eq!(lines, [4], "one property line of four corners");
+}

@@ -26336,6 +26336,22 @@ msgstr ""
 msgid "Make Line Pattern"
 msgstr ""
 
+#: crates/ui-egui/src/sketch.rs:173
+msgid "Create Property Line Sketch"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5330
+msgid "Modify Site"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5336
+msgid "Open a plan to sketch a property line in."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5332
+msgid "Property Line: sketch the site's boundary; plans draw it dash-dot with its name and area"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
 #~ msgid "Add Shortcut"
 #~ msgstr "Dodaj skrót"
