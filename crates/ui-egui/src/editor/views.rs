@@ -22,6 +22,9 @@ use bimcraft_core::render::{Drawing, Rgb, View};
 /// A paste's strokes on screen: all of them, and those of what has a size of its own, whose middle the pointer holds.
 pub(crate) type PasteGhost = (Vec<[egui::Pos2; 2]>, Vec<[egui::Pos2; 2]>);
 
+/// What a point in a family's view snaps to: planes' traces, and the edges of reference lines, symbols and forms.
+type SnapTargets = (Vec<(P2, P2)>, Vec<(P2, P2)>);
+
 /// A key for what `parts` (each written as JSON, or as Rust writes it) were: what a cache is kept by.
 pub(super) fn key_of(json: &[&dyn erased::Json], debug: &[&dyn std::fmt::Debug]) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -254,7 +257,7 @@ pub(crate) struct Views {
     /// Whether the hand is still within a click's few points (`select_box::still`) of where the button went down: a move of
     /// the selection and a plane's drag wait until it leaves them, so a shaky click moves nothing.
     still: bool,
-    /// The press origin, retained while Shift constrains a drag across frames.
+    /// Where a plane's drag began, snapped: Shift keeps its axis from here, while `drag` follows the last frame.
     drag_origin: Option<P2>,
     /// A symbolic line, an arc, a fill, a text, a label or a dot being drawn in the plan.
     pub(crate) symbol: Option<SymbolDraw>,
@@ -1682,22 +1685,20 @@ impl FamilyEditor {
             fv::form_at(f, &values, &c.staged, which, q)
                 .map(|_| Err(t("Offset takes reference planes and reference lines: edit a form's sketch to offset its lines.").to_string()))
         };
-        // The planes' and lines' traces a Modify tool's points and Measure's snap to.
-        let traces: Vec<(P2, P2)> = match family.as_ref() {
-            Some(f) if self.views.modify.is_some() || self.views.measuring.is_some() => {
-                let planes = f
-                    .planes
-                    .iter()
-                    .cloned()
-                    .chain(bimcraft_core::family::datums().into_iter().filter(|d| !f.planes.iter().any(|p| p.guid == d.guid)));
-                planes
-                    .filter_map(|p| plane_trace(&c.staged, which, &p.frame()))
-                    .chain(f.lines.iter().map(|l| (c.staged.to_view(which, l.start), c.staged.to_view(which, l.end))))
-                    .collect()
-            }
-            _ => Vec::new(),
+        // What a Modify tool's points and Measure's snap to: planes and reference lines, and the forms' own edges.
+        let (traces, segments): SnapTargets = match family.as_ref() {
+            Some(f) if self.views.modify.is_some() || self.views.measuring.is_some() => snap_targets(f, &values, &c.staged, which, &[]),
+            _ => (Vec::new(), Vec::new()),
         };
-        let snapped = |p: egui::Pos2| super::modify::snap_to(at_view(p), &traces, reach);
+        let snaps = self.snaps;
+        let snap_reach =
+            bimcraft_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(crate::canvas::PICK) / view.scale };
+        let snapped = |p: egui::Pos2| {
+            let q = at_view(p);
+            let found = bimcraft_core::snap::among(&traces, &segments, &[], q, snap_reach, &[], false, &snaps);
+            // A family's free point is the pointer's: the project's 10 mm step is too coarse to draw a family with.
+            if found.kind == bimcraft_core::snap::Kind::Free { q } else { found.at }
+        };
         if self.views.modify.is_some() {
             let pieces: Vec<[egui::Pos2; 2]> =
                 scene.as_ref().map(|s| shown_selection.iter().flat_map(|p| s.pieces(*p)).collect()).unwrap_or_default();
@@ -2277,7 +2278,8 @@ impl FamilyEditor {
             // With Ctrl, a lone plane is copied too: a copy goes as the selection's move does.
             if self.selection.contains(hit) && (!lone_plane || ctrl) {
                 let lone = self.selected_plane().filter(|_| lone_plane);
-                self.views.moving = Some(self.move_drag((at_view(p), view, which, pass), &in_view, ctrl, lone));
+                let base = self.snap_in_view(&c.staged, which, &view, at_view(p), &[], false, &[]);
+                self.views.moving = Some(self.move_drag((base, view, which, pass), &in_view, ctrl, lone));
                 if self.unplaced_connector_selected() {
                     self.views.said = Some(
                         t("A connector with no place of its own stays where it is: give it one in Properties to move it.").to_string(),
@@ -2323,12 +2325,16 @@ impl FamilyEditor {
         }
         let shaking = self.views.still;
         let mut move_by: Option<[f64; 3]> = None;
-        if let Some((from, then)) = self.views.moving.as_ref().map(|d| (d.from, d.view))
-            && let Some(to) = response.interact_pointer_pos().map(|p| held_at(then, p))
+        if let Some((base, then)) = self.views.moving.as_ref().map(|d| (d.base, d.view))
+            && let Some(raw) = response.interact_pointer_pos().map(|p| held_at(then, p))
             && response.dragged_by(PointerButton::Primary)
             && !shaking
         {
-            let P2(dx, dy) = super::drag_move::delta(from, to, ui.input(|i| i.modifiers.shift));
+            let shift = ui.input(|i| i.modifiers.shift);
+            // A move snaps to the rest of the draft; a copy may snap to the originals, which stay where they are.
+            let avoid: &[Picked] = if ctrl { &[] } else { &in_view };
+            let to = self.snap_in_view(&c.staged, which, &then, raw, &[base], shift, avoid);
+            let P2(dx, dy) = super::drag_move::delta(base, to, shift);
             move_by = Some(std::array::from_fn(|k| across[k] * dx + up[k] * dy));
         }
         // A plane of the family's own, selected, dragged square to itself.
@@ -2348,19 +2354,27 @@ impl FamilyEditor {
             {
                 // A plane its pivot holds turns by its grip, never slides.
                 let own = self.selected_plane().filter(|g| self.planes.iter().any(|q| q.guid == *g && !q.datum() && q.pivot.is_none()));
-                self.views.drag = own.filter(|g| pick_plane(p) == Some(*g)).map(|_| (at_view(p), view));
-                self.views.drag_origin = self.views.drag.map(|(q, _)| q);
+                match own.filter(|g| pick_plane(p) == Some(*g)) {
+                    Some(_) => {
+                        let base = self.snap_in_view(&c.staged, which, &view, at_view(p), &[], false, &[]);
+                        self.views.drag = Some((base, view));
+                        self.views.drag_origin = Some(base);
+                    }
+                    None => {
+                        self.views.drag = None;
+                        self.views.drag_origin = None;
+                    }
+                }
             }
-            if let (Some((from, then)), Some(g)) = (self.views.drag, self.selected_plane())
-                && let Some(to) = response.interact_pointer_pos().map(|p| held_at(then, p))
+            if let (Some((base, then)), Some(g)) = (self.views.drag, self.selected_plane())
+                && let Some(raw) = response.interact_pointer_pos().map(|p| held_at(then, p))
                 && !shaking
             {
-                let to = if ui.input(|i| i.modifiers.shift) {
-                    self.views.drag_origin.map_or(to, |origin| bimcraft_core::snap::orthogonal_step(origin, to).0)
-                } else {
-                    to
-                };
-                moved = Some((g, c.staged.vector(which, P2(to.0 - from.0, to.1 - from.1))));
+                let shift = ui.input(|i| i.modifiers.shift);
+                let avoid = [Picked::Plane(g)];
+                let origin = self.views.drag_origin.unwrap_or(base);
+                let to = self.snap_in_view(&c.staged, which, &then, raw, &[origin], shift, &avoid);
+                moved = Some((g, c.staged.vector(which, P2(to.0 - base.0, to.1 - base.1))));
                 self.views.drag = Some((to, then));
             }
         }
@@ -2585,7 +2599,73 @@ impl FamilyEditor {
     }
 }
 
+/// The planes' traces and the reference lines, symbols' lines and forms' edges a Modify tool's or a drag's points snap to,
+/// dropping what `avoid` names: what a drag moves must not attract its own point.
+fn snap_targets(
+    f: &bimcraft_core::family::Family,
+    values: &std::collections::BTreeMap<String, bimcraft_core::family::Val>,
+    st: &Staged,
+    which: Which,
+    avoid: &[Picked],
+) -> SnapTargets {
+    let mut traces = Vec::new();
+    let mut segments = Vec::new();
+    let planes =
+        f.planes.iter().cloned().chain(bimcraft_core::family::datums().into_iter().filter(|d| !f.planes.iter().any(|p| p.guid == d.guid)));
+    for p in planes {
+        if avoid.contains(&Picked::Plane(p.guid)) {
+            continue;
+        }
+        if let Some(t) = plane_trace(st, which, &p.frame()) {
+            traces.push(t);
+        }
+    }
+    for l in &f.lines {
+        if avoid.contains(&Picked::Line(l.guid)) {
+            continue;
+        }
+        segments.push((st.to_view(which, l.start), st.to_view(which, l.end)));
+    }
+    if let Ok(marks) = f.marks(values) {
+        for mark in marks {
+            if let bimcraft_core::family::Mark::Line(pts) = mark {
+                for w in pts.windows(2) {
+                    segments.push((w[0], w[1]));
+                }
+            }
+        }
+    }
+    for i in 0..f.forms.len() {
+        if avoid.contains(&Picked::Form(i)) {
+            continue;
+        }
+        segments.extend(fv::outline_edges(f, values, st, which, i));
+    }
+    (traces, segments)
+}
+
 impl FamilyEditor {
+    /// Where a point of view `which` lands: on the family's planes, reference lines, symbols and forms, the same snaps the
+    /// project has; `avoid` names what is moving and lends nothing, `from` are the points picked so far, `square` keeps a
+    /// step from the last of them.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn snap_in_view(&self, st: &Staged, which: Which, view: &View, q: P2, from: &[P2], square: bool, avoid: &[Picked]) -> P2 {
+        let Ok(f) = self.family() else { return q };
+        let values = self.values();
+        // Shift keeps the drag square from where it began; a snap off the axis would break that, so it is not asked for.
+        if square && let Some(base) = from.last().copied() {
+            return bimcraft_core::geom::micron(bimcraft_core::snap::orthogonal_step(base, q).0);
+        }
+        let (traces, segments) = snap_targets(&f, &values, st, which, avoid);
+        let reach =
+            bimcraft_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(crate::canvas::PICK) / view.scale };
+        // No passive angle step from the press: a drag follows the hand, and 15° steps made a vector of its own.
+        let found = bimcraft_core::snap::among(&traces, &segments, &[], q, reach, &[], false, &self.snaps);
+        // A family's free point is the pointer's: the project's 10 mm step is too coarse to draw a family with.
+        // A formed outline's point can carry floating noise (100.000066), so a family's snap lands on a micron.
+        if found.kind == bimcraft_core::snap::Kind::Free { q } else { bimcraft_core::geom::micron(found.at) }
+    }
+
     /// How close view `which` is, by the wheel over it, and where, moved by the middle button (its `scale`, pixels a mm).
     pub(super) fn zoom_and_pan(&mut self, ui: &Ui, response: &egui::Response, which: Which, scale: f64) {
         let mut frame = self.views.frames.get(&which).copied().unwrap_or((1.0, (0.0, 0.0)));
