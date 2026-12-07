@@ -693,7 +693,7 @@ impl BimApp {
                 let leaf = |id: Id, name: &str| {
                     let node = self.view_leaf(name, Sheet::Section(id));
                     let mut menu = Vec::new();
-                    if category == "section" {
+                    if category == "section" || category == "elevation" {
                         menu.push((msg!("Duplicate"), Act::Duplicate(id, "duplicate")));
                     }
                     if self.underlay_target().is_some_and(|on| on != id) {

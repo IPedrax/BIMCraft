@@ -5803,10 +5803,11 @@ impl BimApp {
         }
     }
 
-    /// A duplicate of view `key`: sections open as sections, plans as the kind of plan (floor or ceiling) on screen.
+    /// A duplicate of view `key`: sections open as sections, elevations keep their type, plans the kind of plan (floor or
+    /// ceiling) on screen.
     pub(crate) fn duplicate_view_of(&mut self, key: Id, mode: &'static str) {
         if let Some(id) = self.run("duplicate_view", json!({"view": key, "mode": mode})).and_then(|r| r["id"].as_u64()) {
-            self.open_sheet(if matches!(self.session.model.elements.get(id), Some(Element::Section(_))) {
+            self.open_sheet(if matches!(self.session.model.elements.get(id), Some(Element::Section(_) | Element::Elevation(_))) {
                 Sheet::Section(id)
             } else if matches!(self.sheet, Sheet::Ceiling(_)) {
                 Sheet::Ceiling(id)
