@@ -588,7 +588,7 @@ pub(crate) fn room(
 /// The placement of the one symbol an element draws, its type's shape shared, as its graphics give it (a flipped instance's
 /// axes mirrored); none for an element whose shape is its own.
 pub(crate) fn placed_by(g: &Gathered, r: &Record) -> Option<Transform> {
-    drawing(g, r).ok().filter(|d| !d.own).map(|d| d.at)
+    drawing(g, r, false).ok().filter(|d| !d.own).map(|d| d.at)
 }
 
 pub(crate) fn drawn_where_it_stands(g: &Gathered, r: &Record) -> Result<Solid, String> {

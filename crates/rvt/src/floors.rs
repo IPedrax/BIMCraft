@@ -560,6 +560,7 @@ pub(crate) fn shafts(cx: &mut Import, f: &Facts, g: &Gathered) {
         let shaft = Shaft {
             level,
             boundary,
+            openings: Vec::new(),
             top_level: None,
             height: micron(z1 - z0),
             base_offset: micron(z0 - mm(elevation)),
