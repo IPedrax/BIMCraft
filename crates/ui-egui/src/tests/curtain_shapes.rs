@@ -162,11 +162,11 @@ fn a_curtain_wall_slants_from_properties_and_attaches_to_a_floor() {
     let id = the_wall(&h);
     h.state_mut().selection = vec![id];
     h.run();
-    type_into(&mut h, "Angle From Vertical (°)", "10");
+    type_into(&mut h, "Angle From Vertical", "10");
     key(&mut h, Key::Enter);
     let slant = h.state().session.model.wall(id).map(|w| w.slant);
     assert_eq!(slant, Some(10.0), "{}", h.state().status.text);
-    type_into(&mut h, "Angle From Vertical (°)", "0");
+    type_into(&mut h, "Angle From Vertical", "0");
     key(&mut h, Key::Enter);
     assert_eq!(h.state().session.model.wall(id).map(|w| w.slant), Some(0.0), "{}", h.state().status.text);
     // A floor over it, rising east: Attach Top/Base's pick attaches its top.
