@@ -83,11 +83,20 @@ pub struct Perspective {
 
 struct Tri {
     p: [P3; 3],
-    hit: Hit,
+    /// Its element.
+    id: Id,
+    /// Its place in the scene: of triangles as near, the first there is what a pick finds.
+    key: u32,
+    /// Its face, by its place in the scene's face names.
+    face: u8,
     /// Seen through: the nearest of these in front of what is opaque is what a pixel shows.
     clear: bool,
-    /// Its place in the scene: of triangles as near, the first there is what a pick finds.
-    key: usize,
+}
+
+impl Tri {
+    fn hit(&self) -> Hit {
+        Hit { id: self.id, face: super::FACE_NAMES.get(usize::from(self.face)).copied().unwrap_or("") }
+    }
 }
 
 /// A copy of one of [`Mesh::shapes`], as the card places it.
@@ -384,7 +393,7 @@ pub struct Mesh {
 
 /// Of a run of a scene's elements: the triangles the view shows, how see-through each of the run's triangles is, and the box round
 /// those shown.
-type Shown = (Vec<usize>, Vec<u8>, Option<(P3, P3)>);
+type Shown = (Vec<u32>, Vec<u8>, Option<(P3, P3)>);
 
 fn bounds<'a>(points: impl Iterator<Item = &'a P3>) -> Option<(P3, P3)> {
     points.fold(None, |b, p| {
@@ -442,7 +451,8 @@ impl Mesh {
         // A wireframe draws a scan's points no more than the processor's does.
         let scans: Vec<&super::Scan> = scene.scans.iter().filter(|s| !wireframe && (plain || look.shows(s.owner))).collect();
         // What the view shows, an element's run of triangles at a time.
-        let mut shown = Vec::new();
+        // By place in the scene, four bytes each: a big scene's triangles are many.
+        let mut shown: Vec<u32> = Vec::new();
         let mut reach: Option<(P3, P3)> = None;
         // How see-through each triangle shown is (`Tri::alpha`), the view asked once an element.
         let mut alphas = vec![0u8; scene.tris.len()];
@@ -473,7 +483,7 @@ impl Mesh {
                     // out of its element's run.
                     let tris = scene.tris.get(span.at.clone()).unwrap_or_default();
                     let part_shown = |t: &super::Tri| if plain { look.forms_show(t.vis, false) } else { t.seen_in(look) };
-                    out.0.extend(span.at.clone().zip(tris.iter()).filter(|(_, t)| part_shown(t)).map(|(i, _)| i));
+                    out.0.extend(span.at.clone().zip(tris.iter()).filter(|(_, t)| part_shown(t)).map(|(i, _)| super::plane_number(i)));
                     let at = span.at.start.saturating_sub(from)..span.at.end.saturating_sub(from);
                     for (a, t) in out.1.get_mut(at).unwrap_or_default().iter_mut().zip(tris.iter()) {
                         *a = if lines {
@@ -514,7 +524,11 @@ impl Mesh {
         }
         // What the view sees through is drawn after what it doesn't, each in the order the processor draws it.
         let clear = |i: usize| alphas.get(i).is_some_and(|a| *a > 0);
-        let shown: Vec<usize> = shown.iter().copied().filter(|&i| !clear(i)).chain(shown.iter().copied().filter(|&i| clear(i))).collect();
+        // The opaque kept where they are, the see-through put after them: no second list of every one.
+        let seen_through: Vec<u32> = shown.iter().copied().filter(|&i| clear(i as usize)).collect();
+        shown.retain(|&i| !clear(i as usize));
+        shown.extend(seen_through);
+        let shown = shown;
         // A texture is looked up as the CPU does unless the view colours its surface another way.
         let colour = |t: &super::Tri| {
             if lines {
@@ -537,7 +551,7 @@ impl Mesh {
         let mut templates: Vec<Option<Template>> = (0..scene.shapes.len()).map(|_| None).collect();
         let mut taken = vec![false; if instancing && !scene.placements.is_empty() { scene.tris.len() } else { 0 }];
         let alpha_at = |i: usize| alphas.get(i).copied().unwrap_or(0).min(100);
-        let face_at = |i: usize| scene.faces.get(i).copied().filter(|f| !f.is_empty()).unwrap_or("");
+        let face_at = |i: usize| scene.faces.get(i).unwrap_or("");
         let smooth_at = |i: usize| scene.smooth.get(i).and_then(Option::as_deref).map(|c| c.map(unit));
         // The copies that may be drawn from their shape, in the scene's order, and whether each is its shape's first, which
         // the others are held to.
@@ -631,8 +645,8 @@ impl Mesh {
             }
         }
         let is_taken = |i: usize| taken.get(i).copied().unwrap_or(false);
-        let clear_from = shown.iter().filter(|&&i| !clear(i) && !is_taken(i)).count() * 3;
-        let drawn = shown.iter().filter(|&&i| !is_taken(i)).count();
+        let clear_from = shown.iter().filter(|&&i| !clear(i as usize) && !is_taken(i as usize)).count() * 3;
+        let drawn = shown.iter().filter(|&&i| !is_taken(i as usize)).count();
         let levels: Vec<_> = scene.levels.iter().filter(|(id, ..)| !wireframe && (plain || look.shows(*id))).cloned().collect();
         // The box round what is shown (the box round its elements' boxes) and the levels.
         let corners = levels.iter().flat_map(|(.., c)| c.iter());
@@ -702,33 +716,37 @@ impl Mesh {
             n
         };
         // Each triangle's owner, as `owner_of` is asked: what it is asked is worked out on the render threads.
-        let edge_of = |&i: &usize| scene.tris.get(i).map(|t| (t.owner, alpha_at(i), t.edge(look, EDGE)));
-        let asked: Vec<Option<(Id, u8, Rgb)>> = match pool {
-            Some(pool) => pool.install(|| {
-                use rayon::prelude::*;
-                shown.par_iter().map(edge_of).collect()
-            }),
-            None => shown.iter().map(edge_of).collect(),
-        };
-        if cancelled() {
-            return Ok(None);
-        }
+        let edge_of = |&i: &u32| scene.tris.get(i as usize).map(|t| (t.owner, alpha_at(i as usize), t.edge(look, EDGE)));
         // The owners numbered in the order they are met, a copy's among them; and what is drawn of its own, with its owner.
-        let mut own: Vec<(usize, u32)> = Vec::new();
+        let mut own: Vec<(u32, u32)> = Vec::new();
         own.try_reserve_exact(drawn).map_err(room)?;
-        for (&i, ask) in shown.iter().zip(asked) {
-            let Some((id, alpha, edge)) = ask else { continue };
-            let owner = owner_of(&mut mesh, id, alpha, edge);
-            if !is_taken(i) {
-                own.push((i, owner));
+        // A run at a time, so what is asked of a big scene's triangles is never held for all of them at once.
+        for run in shown.chunks(1 << 20) {
+            let asked: Vec<Option<(Id, u8, Rgb)>> = match pool {
+                Some(pool) => pool.install(|| {
+                    use rayon::prelude::*;
+                    run.par_iter().map(edge_of).collect()
+                }),
+                None => run.iter().map(edge_of).collect(),
+            };
+            if cancelled() {
+                return Ok(None);
+            }
+            for (&i, ask) in run.iter().zip(asked) {
+                let Some((id, alpha, edge)) = ask else { continue };
+                let owner = owner_of(&mut mesh, id, alpha, edge);
+                if !is_taken(i as usize) {
+                    own.push((i, owner));
+                }
             }
         }
-        let vertices_of = |&(i, owner): &(usize, u32)| {
+        let vertices_of = |&(i, owner): &(u32, u32)| {
+            let i = i as usize;
             let t = &scene.tris.get(i).unwrap_or_default();
             let color = packed(t);
             let face = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
             let smooth = scene.smooth.get(i).and_then(Option::as_deref);
-            let plane = scene.planes.get(i).map_or(i, |p| *p) as u32 + 1;
+            let plane = scene.planes.get(i).map_or(super::plane_number(i), |p| *p).saturating_add(1);
             let tex = tex_of(t);
             std::array::from_fn(|k| {
                 let normal = smooth.map_or(face, |n| unit(n[k])).map(|v| v as f32);
@@ -736,10 +754,11 @@ impl Mesh {
                 Vertex { position, normal, face: face.map(|v| v as f32), color, owner, plane, tex }
             })
         };
-        let pick_of = |&(i, _): &(usize, u32)| {
+        let pick_of = |&(i, _): &(u32, u32)| {
+            let i = i as usize;
             let t = &scene.tris.get(i).unwrap_or_default();
-            let face = scene.faces.get(i).copied().filter(|f| !f.is_empty()).unwrap_or("");
-            Tri { p: t.p, hit: Hit { id: t.owner, face }, clear: clear(i), key: i }
+            let face = scene.faces.code(i);
+            Tri { p: t.p, id: t.owner, key: super::plane_number(i), face, clear: clear(i) }
         };
         match pool {
             Some(pool) => pool.install(|| {
@@ -808,7 +827,7 @@ impl Mesh {
                 let planes = u32::try_from(mesh.instance_planes.len()).map_err(|_| too_many())?;
                 mesh.instance_planes.try_reserve(local.len()).map_err(room)?;
                 for i in order.iter().map(|k| first + k) {
-                    mesh.instance_planes.push(scene.planes.get(i).map_or(i, |p| *p) as u32 + 1);
+                    mesh.instance_planes.push(scene.planes.get(i).map_or(super::plane_number(i), |p| *p).saturating_add(1));
                 }
                 let at = sub(place.at, origin).map(|v| v as f32);
                 let axes = place.axes.map(|v| v.map(|x| x as f32));
@@ -1465,7 +1484,7 @@ impl Mesh {
         let own = self.tris.len();
         bvh.walk(&|n| (n.lo, n.hi), &misses, &mut |i| {
             if let Some(t) = self.tris.get(i) {
-                test(&t.p, t.clear, t.key, t.hit);
+                test(&t.p, t.clear, t.key as usize, t.hit());
             } else if let Some(copy) = i.checked_sub(own).and_then(|k| self.copies.get(k))
                 && let Some(local) = self.locals.get(copy.shape)
             {
@@ -1682,7 +1701,7 @@ mod tests {
         assert!(a.groups == b.groups && a.cube == b.cube && a.cube_planes == b.cube_planes, "{what}: groups");
         assert!(a.dots == b.dots && a.wires == b.wires, "{what}: dots and wires");
         assert!(a.group_spheres == b.group_spheres && a.copy_spheres == b.copy_spheres, "{what}: spheres");
-        let picks = |m: &Mesh| m.tris.iter().map(|t| (t.p, t.hit, t.clear, t.key)).collect::<Vec<_>>();
+        let picks = |m: &Mesh| m.tris.iter().map(|t| (t.p, t.hit(), t.clear, t.key)).collect::<Vec<_>>();
         assert!(picks(a) == picks(b), "{what}: what picks");
         let copies = |m: &Mesh| m.copies.iter().map(|c| (c.place.owner, c.place.at, c.shape, c.key)).collect::<Vec<_>>();
         assert!(copies(a) == copies(b), "{what}: copies picked");
