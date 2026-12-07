@@ -1113,3 +1113,9 @@ msgstr ""
 #: crates/core/src/model.rs:4989
 msgid "Pine"
 msgstr ""
+
+#: crates/core/src/model.rs:4944
+#: crates/core/src/model.rs:4996
+#: crates/core/src/model.rs:5006
+msgid "Siding"
+msgstr ""
