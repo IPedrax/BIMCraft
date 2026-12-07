@@ -5562,6 +5562,10 @@ msgstr ""
 msgid "Pick Lines"
 msgstr ""
 
+#: crates/core/src/commands.rs:84
+msgid "Pick New Host"
+msgstr ""
+
 #: crates/ui-rune/src/ui/family/sketch.rs:120
 msgid "Pick Path"
 msgstr ""
@@ -8327,7 +8331,7 @@ msgstr ""
 msgid "There is no script `{}`."
 msgstr ""
 
-#: crates/ui-rune/src/app/start.rs:164
+#: crates/ui-rune/src/app/start.rs:165
 msgid "There is no settings folder to keep the list in"
 msgstr ""
 
@@ -9984,7 +9988,7 @@ msgstr ""
 msgid "{} is no address to listen on"
 msgstr ""
 
-#: crates/ui-rune/src/app/start.rs:151
+#: crates/ui-rune/src/app/start.rs:152
 msgid "{} is not a file"
 msgstr ""
 
