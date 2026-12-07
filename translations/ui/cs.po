@@ -25300,3 +25300,432 @@ msgstr ""
 #: crates/ui-egui/src/curtain.rs:416
 msgid "Whole modules are centred on the wall, and what's left over is shared equally between its two ends."
 msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:827
+msgid "(Default)"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:257
+msgid "(no name)"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:224
+msgid "+ Baluster"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:227
+msgid "+ Panel"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:218
+msgid "+ Post"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:214
+msgid "+ Rail"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:354
+msgid "A post always stands on the floor or the stair. A baluster can also stand on a rail."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:219
+msgid "A railing has one kind of post. Change the one it has."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:689
+msgid "Add Host: click a stair, ramp, floor, roof or toposolid. The railing will stand on it. Click Add again to stop."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:228
+msgid "Add a panel between the posts"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:214
+msgid "Add a rail"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:224
+msgid "Add balusters"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:219
+msgid "Add posts"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:721
+msgid "Add: click the stairs, floors and other hosts the railing should stand on"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:852
+#: crates/ui-egui/src/railingtype.rs:874
+msgid "Allowed Extra Height"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:1058
+msgid "As in the Type"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:1000
+msgid "As in the type"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:401
+msgid "At the start and end"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:349
+#: crates/ui-egui/src/railingtype.rs:933
+msgid "Baluster"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:344
+msgid "Baluster: {}"
+msgstr ""
+
+#: crates/core/src/graphics.rs:167
+#: crates/ui-egui/src/railingtype.rs:245
+msgid "Balusters"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:440
+msgid "Balusters fill the space between the posts. Spread evenly keeps them no more than this far apart. The other choices keep them exactly this far apart, starting from the start, the centre or the end of each bay, moved by the pattern offset. Only one in each bay places a single baluster, so you can build your own pattern from several."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:372
+msgid "Bottom offset"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:1033
+msgid "By type"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:1031
+msgid "By type ({})"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:986
+msgid "Category: Railings > {}, in IFC {}"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:288
+msgid "Circle"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:629
+msgid "Click a part in the picture to change it."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:328
+msgid "Connections"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:821
+msgid "Continuous (joined on a slope)"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:521
+msgid "Cut across"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:1055
+msgid "Delete from Pattern"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:360
+msgid "Depth (along)"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:745
+msgid "Edit Hosts"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:744
+msgid "Edit Hosts: pick the stairs, ramps, floors, roofs and toposolids the railing stands on"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:741
+msgid "Edit Path"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:740
+msgid "Edit Path: draw the line the railing follows again, in plan"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:180
+msgid "Edit Railing Path"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:605
+msgid "Edit Railing: {}"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:333
+msgid "Ends"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:335
+#: crates/ui-egui/src/railingtype.rs:1012
+msgid "Extend at the end"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:334
+#: crates/ui-egui/src/railingtype.rs:1011
+msgid "Extend at the start"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:729
+msgid "Finish: stop editing the hosts"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:367
+#: crates/ui-egui/src/railingtype.rs:370
+msgid "Floor or stair"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:387
+msgid "From the centre"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:388
+msgid "From the end"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:386
+msgid "From the start"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:463
+msgid "Gap at the posts"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:460
+msgid "Gap at the top"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:299
+#: crates/ui-egui/src/railingtype.rs:345
+msgid "General"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:375
+#: crates/ui-egui/src/railingtype.rs:459
+msgid "Goes up to"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:822
+msgid "Gooseneck (level, then up)"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:456
+msgid "Height above floor"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:316
+msgid "Height of its top"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:312
+msgid "Height of the bar"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:475
+msgid "How the rails connect at a landing, and how the railing shows on plans, are in Type Properties."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:413
+msgid "Line up with steps"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:395
+msgid "Most space between"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:857
+msgid "On Its Own Level"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:419
+msgid "On every … step"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:857
+msgid "On the Level Above"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:857
+msgid "On the Level Below"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:422
+msgid "On the first and last step of each flight"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:381
+msgid "Only one in each bay"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:392
+msgid "Pattern offset"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:474
+msgid "Pick a part on the left or in the picture to change it."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:390
+msgid "Placing"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:349
+#: crates/ui-egui/src/railingtype.rs:932
+msgid "Post"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:344
+msgid "Post: {}"
+msgstr ""
+
+#: crates/core/src/graphics.rs:166
+#: crates/ui-egui/src/railingtype.rs:244
+msgid "Posts"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:306
+msgid "Posts and balusters can go up to a rail by its name."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:433
+msgid "Posts go at the ends, at corners and where landings start, turn and end. Between them they are no more than this far apart. On a stair they can stand on every few steps instead: the count starts again after each post."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:974
+msgid "Press Tab over a part to pick it alone."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:971
+msgid "Put Back Deleted Parts ({})"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:931
+msgid "Rail"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:850
+msgid "Rail Connection"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:851
+#: crates/ui-egui/src/railingtype.rs:874
+msgid "Rail Runs On By"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:297
+msgid "Rail: {}"
+msgstr ""
+
+#: crates/core/src/commands.rs:1378
+#: crates/ui-egui/src/railingtype.rs:720
+msgid "Railing Hosts"
+msgstr ""
+
+#: crates/core/src/commands.rs:1388
+msgid "Railing Part"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:575
+msgid "Railing height: {}"
+msgstr ""
+
+#: crates/core/src/graphics.rs:165
+#: crates/ui-egui/src/railingtype.rs:243
+msgid "Rails"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:692
+msgid "Remove Host: click a highlighted host. The railing will stop following it. Click Remove again to stop."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:254
+msgid "Remove {}"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:725
+msgid "Remove: click a highlighted host to take it away from the railing"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:330
+msgid "Round at corners"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:329
+msgid "Round where the slope changes"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:823
+msgid "Separate (each rail ends)"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:317
+#: crates/ui-egui/src/railingtype.rs:427
+#: crates/ui-egui/src/railingtype.rs:464
+msgid "Side offset"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:520
+msgid "Side view"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:395
+msgid "Space between"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:385
+msgid "Spread evenly"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:366
+#: crates/ui-egui/src/railingtype.rs:370
+msgid "Stands on"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:322
+msgid "The height is measured from the stair nosing or the floor. A side offset moves it to the left (plus) or right (minus) of the railing line."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:332
+msgid "The radius of the curve. 0 makes a sharp corner."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:337
+msgid "The rail goes on past the end of the railing by this much, level. Each railing can add more."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:466
+msgid "There is one panel between each pair of posts."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:375
+#: crates/ui-egui/src/railingtype.rs:459
+msgid "Top of the railing"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:376
+msgid "Top offset"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:378
+msgid "Up to a rail means up to the bottom of that rail. Plus offsets move up, minus offsets move down."
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:862
+msgid "Visible Lines"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:407
+msgid "Where landings start, turn and end"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:358
+msgid "Width (across)"
+msgstr ""
