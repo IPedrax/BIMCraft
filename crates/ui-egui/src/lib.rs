@@ -1217,6 +1217,8 @@ pub struct BimApp {
     templates_path: Option<std::path::PathBuf>,
     /// The New Project popup is up (`project_templates.rs`).
     new_project_popup: bool,
+    /// Empty Project asks for the keyboard focus on the popup's first frame.
+    new_project_focus: bool,
     /// The template picked in Settings > Templates.
     template_picked: Option<usize>,
     /// The start page: up when the window opens on no project, and from the quick access bar's Home.
@@ -2253,6 +2255,7 @@ impl BimApp {
             templates: project_templates::Templates::default(),
             templates_path: None,
             new_project_popup: false,
+            new_project_focus: false,
             template_picked: None,
             home: start::Home::default(),
             paint_material: String::new(),
@@ -3120,6 +3123,9 @@ impl BimApp {
             || self.ids_of_selection.is_some()
             || self.selection_filter.is_some()
             || self.settings_page.is_some()
+            // New Project's popup takes the keys while it's up: Enter is its default button (Empty Project), and Esc
+            // closes it rather than the tool behind it.
+            || self.new_project_popup
             || self.plugins_dialog
             || self.plugin_form_open.is_some()
             || self.find.is_some()

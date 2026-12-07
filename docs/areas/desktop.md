@@ -1229,6 +1229,10 @@ unsaved changes are asked about first; `open_template` opens it, and one that is
 opened (Browse…, Open, the system's open event) or saved is put first on the list when it isn't on it already, so New shows it;
 one already listed keeps its place. Templates are not added to Open Recent.
 
+The popup takes the keyboard while it is open: Empty Project is its default button and is focused when the popup opens, so Enter
+starts an empty project; Tab and Shift+Tab move to the templates, Browse… and Cancel, and Enter activates the one focused;
+Escape cancels. No window shortcut acts behind it.
+
 The list is the user's, not a project's: `templates.json` beside `recent.json` in the configuration folder (`Templates::load`
 reads it kindly, capped at `MAX_KEPT` entries and 256 KiB; a window made in a test keeps none until `keep_templates_in`).
 Settings > Templates (`Page::Templates`) shows all of it, a line under the tenth marking those New doesn't list, a template
