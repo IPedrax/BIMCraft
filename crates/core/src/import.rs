@@ -2584,6 +2584,14 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             p.step(1);
         }
     };
+    // A railing's parts (its rails, posts, balusters and panels) come in with it, as its type makes them: none on its own.
+    let railing_part = |id: u64| l.whole.get(&id).and_then(|w| e(*w)).is_some_and(|w| w.name == "IFCRAILING");
+    let named = |names: &[&str]| -> Vec<u64> {
+        let mut found: Vec<u64> = names.iter().filter_map(|n| by_class.get(n)).flatten().copied().filter(|id| !railing_part(*id)).collect();
+        found.sort_unstable();
+        found.dedup();
+        found
+    };
     let who = |id: u64| {
         e(id).map_or_else(
             || format!("#{id}"),
@@ -2784,7 +2792,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 &mut m.types.wall,
                 &base,
                 |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-                WallType { thickness: t, layers: layers.clone(), curtain: None },
+                WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None },
             );
             let location = located(id).filter(|_| !turned);
             let on = |x: P2| micron(if location.is_some() { x } else { c + (x - c).unit() * ((r0 + r1) / 2.0) });
@@ -2846,7 +2854,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             &mut m.types.wall,
             &base,
             |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-            WallType { thickness: t, layers: layers.clone(), curtain: None },
+            WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None },
         );
         raw.push(RawWall {
             ifc: id,
@@ -2890,7 +2898,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             panel_of: None,
             slant: 0.0,
             profile: Vec::new(),
-            framing: None,
+            framing_edits: Vec::new(),
         };
         let id = m.insert(Element::Wall(wall));
         from.insert(id, who(w.ifc));
@@ -2995,7 +3003,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 &mut m.types.floor,
                 &base,
                 |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-                FloorType { thickness: t, layers: layers.clone() },
+                FloorType { thickness: t, layers: layers.clone(), framing: None },
             );
             let level = level_near(high).unwrap_or_else(|| level_for(id, high));
             let shape = crate::model::Shape {
@@ -3064,7 +3072,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             &mut m.types.floor,
             &base,
             |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-            FloorType { thickness: t, layers: layers.clone() },
+            FloorType { thickness: t, layers: layers.clone(), framing: None },
         );
         let z = top.at(tail);
         let level = level_near(z).unwrap_or_else(|| level_for(id, z));
@@ -3199,7 +3207,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     &mut m.types.roof,
                     &base,
                     |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-                    RoofType { thickness: t, layers: layers.clone() },
+                    RoofType { thickness: t, layers: layers.clone(), framing: None },
                 );
                 let level = level_near(high - t).unwrap_or_else(|| level_for(id, high - t));
                 let tidy_ring = |h: Vec<P2>| tidy(&h.into_iter().map(flat).collect::<Vec<P2>>());
@@ -3259,7 +3267,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     &mut m.types.roof,
                     &base,
                     |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-                    RoofType { thickness: t, layers: layers.clone() },
+                    RoofType { thickness: t, layers: layers.clone(), framing: None },
                 );
                 let pitched = rd.slope > 0.0;
                 let level = if pitched { level_for(id, rd.z) } else { level_near(rd.z).unwrap_or_else(|| level_for(id, rd.z)) };
@@ -3356,6 +3364,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let sid = m.insert(Element::Shaft(Shaft {
             level,
             boundary,
+            openings: Vec::new(),
             top_level,
             height: (height * 1000.0).round() / 1000.0,
             base_offset,
@@ -4463,6 +4472,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         step();
         let Some(x) = e(id) else { continue };
         seen.insert(id);
+        seen.extend(l.parts.get(&id).into_iter().flatten().copied());
         let Some(axis) = r.axis(x).filter(|a| a.len() >= 2).or_else(|| straight(&r, x)) else {
             leave(&mut skipped, &mut seen, id, "it has no axis for BIMCraft to follow, and it isn't straight");
             continue;
@@ -4480,6 +4490,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     base_offset: 0.0,
                     host: Some(Guid::of_id(host)),
                     side: Some(side),
+                    hosts: Vec::new(),
+                    flip: false,
+                    parts: Vec::new(),
                 };
                 let start = |side| stairs::railing(&m, &on(side)).first().copied();
                 let side = [Side::Left, Side::Right]
@@ -4494,7 +4507,12 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 }
                 let base = named.clone().unwrap_or_else(|| format!("Imported - {}mm", num(h)));
                 Railing {
-                    type_name: kind(&mut m.types.railing, &base, |t| (t.height - h).abs() < 0.5, RailingType { height: h, spacing: 0.0 }),
+                    type_name: kind(
+                        &mut m.types.railing,
+                        &base,
+                        |t| (t.height - h).abs() < 0.5,
+                        RailingType { height: h, spacing: 0.0, ..RailingType::default() },
+                    ),
                     ..on(side)
                 }
             }
@@ -4507,11 +4525,27 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     continue;
                 }
                 let base = named.clone().unwrap_or_else(|| format!("Imported - {}mm", num(h)));
-                let type_name = kind(&mut m.types.railing, &base, |t| (t.height - h).abs() < 0.5, RailingType { height: h, spacing: 0.0 });
+                let type_name = kind(
+                    &mut m.types.railing,
+                    &base,
+                    |t| (t.height - h).abs() < 0.5,
+                    RailingType { height: h, spacing: 0.0, ..RailingType::default() },
+                );
                 let level = level_for(id, first[2] - h);
                 let path = axis.iter().map(|p| micron(r.flat(*p))).collect();
                 let base_offset = ((first[2] - h - elevation(level)) * 1000.0).round() / 1000.0 + 0.0;
-                Railing { params: Default::default(), type_name, level, path, base_offset, host: None, side: None }
+                Railing {
+                    params: Default::default(),
+                    type_name,
+                    level,
+                    path,
+                    base_offset,
+                    host: None,
+                    side: None,
+                    hosts: Vec::new(),
+                    flip: false,
+                    parts: Vec::new(),
+                }
             }
         };
         let rid = m.insert(Element::Railing(railing));

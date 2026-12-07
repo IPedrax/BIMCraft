@@ -28,7 +28,7 @@ mod fill_tests;
 /// The categories a plan, a section or a 3D view draws, and so may hide and override: those of the
 /// model, then those of the annotation. A family component is of its family's category (see [`COMPONENTS`]); `component`, which
 /// names them all, is no row of its own (see [`COMPONENT`]).
-pub const MODEL: [&str; 48] = [
+pub const MODEL: [&str; 50] = [
     "wall",
     "floor",
     "ceiling",
@@ -42,6 +42,8 @@ pub const MODEL: [&str; 48] = [
     "propertyline",
     "column",
     "structuralcolumn",
+    "structuralframing",
+    "framingsystem",
     "footing",
     "beam",
     "stripfooting",
@@ -141,15 +143,14 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "framing", parent: "wall", name: ui_msg!("Framing"), off: false },
     // A framed floor's joists, rims, trimmers, headers and blocking (`crate::framing::floor`) in 3D and sections: hidden, its
     // structure layer is drawn as an unframed floor's. In a plan they lie under its top: their outlines, hidden lines, are
-    // `floorframingline` (singular, as every key: a trailing s is read as a plural), off unless a plan shows them, as the
-    // framing plan a framer builds the floor from does.
+    // `floorframingline` (singular, as every key: a trailing s is read as a plural), shown unless a view hides them.
     Sub { key: "floorframing", parent: "floor", name: ui_msg!("Framing"), off: false },
-    Sub { key: "floorframingline", parent: "floor", name: ui_msg!("Framing Lines"), off: true },
+    Sub { key: "floorframingline", parent: "floor", name: ui_msg!("Framing Lines"), off: false },
     // A framed roof's rafters, ridge boards, rims, trimmers, headers and blocking (`crate::framing::roof`) in 3D and sections:
     // hidden, its structure layer is drawn as an unframed roof's. In a plan of its level, their outlines, dashed, are
-    // `roofframingline`, off unless a plan shows them, as a roof framing plan does.
+    // `roofframingline`, shown unless a view hides them.
     Sub { key: "roofframing", parent: "roof", name: ui_msg!("Framing"), off: false },
-    Sub { key: "roofframingline", parent: "roof", name: ui_msg!("Framing Lines"), off: true },
+    Sub { key: "roofframingline", parent: "roof", name: ui_msg!("Framing Lines"), off: false },
     // The three origins, as Revit's Site has them: hidden unless a view shows them.
     Sub { key: "internalorigin", parent: "site", name: ui_msg!("Internal Origin"), off: true },
     Sub { key: "projectbasepoint", parent: "site", name: ui_msg!("Project Base Point"), off: true },
@@ -163,13 +164,41 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "staircutmark", parent: "stair", name: ui_msg!("Cut Marks"), off: false },
     Sub { key: "stairnumber", parent: "stair", name: ui_msg!("Tread Numbers"), off: false },
     Sub { key: "stairheadroom", parent: "stair", name: ui_msg!("Headroom"), off: true },
+    // A compound wall's layers of each function ([`WALL_LAYERS`]): hidden, in plans, sections, elevations and 3D the wall is
+    // its other layers, so a framing plan can show a wall's studs without its finishes.
+    Sub { key: "wallstructure", parent: "wall", name: ui_msg!("Structure"), off: false },
+    Sub { key: "wallsubstrate", parent: "wall", name: ui_msg!("Substrate"), off: false },
+    Sub { key: "wallthermal", parent: "wall", name: ui_msg!("Thermal"), off: false },
+    Sub { key: "wallmembrane", parent: "wall", name: ui_msg!("Membrane"), off: false },
+    Sub { key: "wallfinish", parent: "wall", name: ui_msg!("Finish"), off: false },
+    Sub { key: "railingrail", parent: "railing", name: ui_msg!("Rails"), off: false },
+    Sub { key: "railingpost", parent: "railing", name: ui_msg!("Posts"), off: false },
+    Sub { key: "railingbaluster", parent: "railing", name: ui_msg!("Balusters"), off: false },
+    Sub { key: "railingpanel", parent: "railing", name: ui_msg!("Panels"), off: false },
     Sub { key: "curtainpanel", parent: "wall", name: ui_msg!("Curtain Panels"), off: false },
     Sub { key: "mullion", parent: "wall", name: ui_msg!("Mullions"), off: false },
+];
+
+/// Walls' subcategories of their layers' functions, each function's.
+pub const WALL_LAYERS: [(crate::model::Function, &str); 5] = [
+    (crate::model::Function::Structure, "wallstructure"),
+    (crate::model::Function::Substrate, "wallsubstrate"),
+    (crate::model::Function::Thermal, "wallthermal"),
+    (crate::model::Function::Membrane, "wallmembrane"),
+    (crate::model::Function::Finish, "wallfinish"),
 ];
 
 /// A stair's subcategories, in the order a part of a stair's solid or its plan names one by (`StairPart as usize`).
 pub const STAIR_SUBS: [&str; 9] =
     ["stairrun", "stairriser", "stairlanding", "stairsupport", "stairfinish", "stairpath", "staircutmark", "stairnumber", "stairheadroom"];
+
+/// A railing's subcategories, in the order of its parts' kinds (`RailingPartKind as usize`).
+pub const RAILING_SUBS: [&str; 4] = ["railingrail", "railingpost", "railingbaluster", "railingpanel"];
+
+/// The tag a solid of a railing's part of `kind` carries: after a stair's parts' ([`StairPart::tag`]).
+pub fn railing_tag(kind: crate::model::RailingPartKind) -> u8 {
+    STAIR_SUBS.len() as u8 + 1 + kind as u8
+}
 
 /// What a part of a stair is, for its subcategory: the index into [`STAIR_SUBS`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1168,6 +1197,8 @@ pub struct Look {
     fade: Fade,
     /// Walls > Framing hidden: a framed wall's structure layer is drawn in place of its members.
     unframed: bool,
+    /// The functions of walls' layers it hides, a bit each by [`WALL_LAYERS`]' order.
+    hidden_functions: u8,
     /// Floors > Framing hidden: a framed floor's structure layer is drawn in place of its members.
     unframed_floors: bool,
     /// Roofs > Framing hidden: a framed roof's structure layer is drawn in place of its members.
@@ -1176,7 +1207,7 @@ pub struct Look {
 
 /// The bits of the stair parts graphics `g` hides; with none, those off unless shown.
 fn parts_mask(g: Option<&Graphics>) -> u16 {
-    STAIR_SUBS.iter().enumerate().fold(0u16, |mask, (i, key)| {
+    STAIR_SUBS.iter().chain(RAILING_SUBS.iter()).enumerate().fold(0u16, |mask, (i, key)| {
         let hidden = g.map_or_else(|| off_unless_shown(key), |g| g.hides(key));
         if hidden { mask | (1 << (i + 1)) } else { mask }
     })
@@ -1329,12 +1360,25 @@ impl Look {
     /// Whether it draws a triangle or a solid whose Visibility Settings are packed as `vis`
     /// ([`crate::family::visibility::packed`]): in projection, or (`cut`) as a section's poché.
     pub fn forms_show(&self, vis: u32, cut: bool) -> bool {
+        if crate::family::visibility::layer(vis).is_some_and(|f| self.hides_layer(f)) {
+            return false;
+        }
         match crate::family::visibility::framing(vis) {
             Some(member) if vis & crate::family::visibility::FLOOR != 0 => member != self.unframed_floors,
             Some(member) if vis & crate::family::visibility::ROOF != 0 => member != self.unframed_roofs,
             Some(member) => member != self.unframed,
             None => vis == 0 || self.forms.shows(vis, cut),
         }
+    }
+
+    /// Whether it hides walls' layers of function `f`: Walls > Finish, say, hidden.
+    pub fn hides_layer(&self, f: crate::model::Function) -> bool {
+        WALL_LAYERS.iter().position(|(g, _)| *g == f).is_some_and(|k| self.hidden_functions & (1 << k) != 0)
+    }
+
+    /// Whether it hides any wall layers' function: then a wall is drawn as its other layers.
+    pub fn hides_layers(&self) -> bool {
+        self.hidden_functions != 0
     }
 
     /// Whether it draws a framed wall's structure layer in place of its members: Walls > Framing hidden.
@@ -1410,6 +1454,7 @@ impl Look {
             parts_hidden: Some(parts_mask(Some(g))),
             fade: Fade::of(m),
             unframed: g.hides("framing"),
+            hidden_functions: WALL_LAYERS.iter().enumerate().filter(|(_, (_, key))| g.hides(key)).fold(0, |bits, (k, _)| bits | 1 << k),
             unframed_floors: g.hides("floorframing"),
             unframed_roofs: g.hides("roofframing"),
             ..Look::default()

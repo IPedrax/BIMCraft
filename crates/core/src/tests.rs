@@ -100,11 +100,12 @@ fn a_command_that_takes_a_path_is_marked_as_touching_files() {
             Err(_) => (signature_keys(command.params), false),
         };
         let kinds = ["path", "save", "texture.path"];
-        // A stair's `path` is the line it is drawn along, not a file; a building code's `save` is the name its rules are kept under.
+        // A stair's `path` is the line it is drawn along, not a file; a building code's `save` is the name its rules are kept under,
+        // and a framing system's `path` is the line its members run along.
         let takes = kinds
             .iter()
             .find(|kind| paths.iter().any(|p| p == *kind))
-            .filter(|kind| command.id != "stair" && !(command.id == "building_code" && **kind == "save"));
+            .filter(|kind| command.id != "stair" && command.id != "framing_system" && !(command.id == "building_code" && **kind == "save"));
         let Some(kind) = takes else {
             // A command with no file parameter that is marked as a file one is a lie too: it would need the
             // permission for nothing. (One in prose may reach its file by another key: `reload`'s link, `publish`'s folder.)
@@ -3114,6 +3115,7 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A sloped reference plane and a work plane-based component on it, after the roof, so that no id moves; and the payloads
     // that name them.
     targeted.extend(crate::work_plane_tests::sweep_payloads(&mut base));
+    targeted.extend(crate::rehost_tests::sweep_payloads(&mut base));
     // A floor and a wall with a component on a face of each, and the payloads that place, move and host them.
     targeted.extend(crate::face_host_tests::sweep_payloads(&mut base));
     // A model group of walls and a door, and the payloads that place, break, edit and mend groups.
@@ -4884,8 +4886,8 @@ fn walls_stand_on_their_location_line_with_their_exterior_to_the_left() {
         .unwrap();
     let y = |s: &Session, face: Face| s.model.reference_line(&Reference::line(s.model.guid(w), face)).unwrap().0.1;
     assert_eq!([y(&s, Face::Left), y(&s, Face::Centre), y(&s, Face::Right)], [0.0, -150.0, -300.0]);
-    // Put on its core's interior face, it stays where it is.
-    run(&mut s, "modify", json!({"id": w, "location": "interior-core"}));
+    // Put on its core's interior face, kept where it is (`keep: body`): its line moves across it.
+    run(&mut s, "modify", json!({"id": w, "location": "interior-core", "keep": "body"}));
     let e = element(&mut s, w);
     assert_eq!((&e["start"], &e["end"]), (&json!([0.0, -290.0]), &json!([5000.0, -290.0])));
     assert_eq!([y(&s, Face::Left), y(&s, Face::Right)], [0.0, -300.0]);
@@ -5184,7 +5186,8 @@ fn railings_run_along_stairs_and_ramps_or_along_a_path() {
     assert_eq!(left["path"], json!([[550.0, 1000.0], [550.0, 5480.0]]), "{left}");
     // Its rail rises with the stair, a metre over its walk line.
     let rail = |s: &Session, id: u64, p: P2| crate::view3d::tops_at(&s.model, p).get(&id).copied();
-    let at = |y: f64| 3000.0 * (y - 1000.0) / 4480.0 + 1000.0;
+    // Over the treads' nosings: the first one riser up at the stair's foot, the last at its top.
+    let at = |y: f64| 3000.0 / 17.0 * (1.0 + (y - 1000.0) / 280.0) + 1000.0;
     assert!((rail(&s, ids[0], P2(550.0, 3000.0)).unwrap() - at(3000.0)).abs() < 1.0, "{:?}", rail(&s, ids[0], P2(550.0, 3000.0)));
     // It goes where its stair goes, and with it.
     run(&mut s, "move", json!({"ids": [st], "by": [500, 0]}));
@@ -5539,14 +5542,14 @@ fn layers_pick_their_materials_from_the_projects_library() {
     assert_eq!(t["layers"][0]["material"], "European oak");
     let e = s.execute("material", &json!({"name": "European oak", "delete": true})).unwrap_err();
     assert!(e.contains("Oak floor"), "{e}");
-    run(&mut s, "material", json!({"name": "Gypsum board", "delete": true}));
-    assert_eq!(run(&mut s, "inspect", json!({}))["materials"]["Gypsum board"], Value::Null);
+    run(&mut s, "material", json!({"name": "Marble", "delete": true}));
+    assert_eq!(run(&mut s, "inspect", json!({}))["materials"]["Marble"], Value::Null);
     // The families use timber: it can't go, and renamed, they follow it.
     let e = s.execute("material", &json!({"name": "Timber", "delete": true})).unwrap_err();
     assert!(e.contains("family"), "{e}");
-    run(&mut s, "material", json!({"name": "Timber", "rename": "Pine"}));
+    run(&mut s, "material", json!({"name": "Timber", "rename": "Spruce"}));
     let table = &s.model.families["Table"];
-    assert_eq!(table.parameters.iter().find(|p| p.name == "Material").map(|p| p.value.clone()), Some(json!("Pine")));
+    assert_eq!(table.parameters.iter().find(|p| p.name == "Material").map(|p| p.value.clone()), Some(json!("Spruce")));
     for (bad, says) in [
         (json!({"name": "X", "color": "#12"}), "color"),
         (json!({"name": "X", "color": [300, 0, 0]}), "color"),
@@ -7170,10 +7173,10 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
 #[test]
 fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 21 is
-    // the next release's, and what is past it, up to 32, is refused as any newer file is.
+    // format was 22; a framing system's holes and a shaft's openings moved it to 24. A file of a later format, up to 32, is
+    // refused as any newer file is.
     use crate::model::{FORMAT, Model};
-    assert_eq!(FORMAT, 21);
+    assert!((22..32).contains(&FORMAT), "the unreleased formats are past this one; FORMAT is {FORMAT}");
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

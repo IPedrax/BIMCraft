@@ -24,11 +24,12 @@ use crate::massing;
 use crate::memory;
 use crate::model::{
     CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DetailView, DimKind, Dimension,
-    Dimension3D, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer,
-    LeaderKind, Level, Line, Location, MAX_COORD, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, Model, Note, Opening, OpeningType, Orient,
-    PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PointCloud, ProjectParameter, PropertyLine, Railing,
-    RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section,
-    SectionBox, Shaft, Sheet, Side, Spot, Stair, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall, WallType, heading, paper,
+    Dimension3D, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, FramingMember, FramingRule, FramingSystem, Grid, Guid,
+    HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location, MAX_COORD, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass,
+    MemberSection, Model, Note, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer, Perspective,
+    PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing, RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType,
+    Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, Side, Spot, Stair, SystemKind, TOL,
+    Tag, Toposolid, Unbound, View3D, Viewport, Wall, WallType, heading, paper,
 };
 use crate::paint;
 use crate::phasing;
@@ -77,6 +78,13 @@ const fn other_files(id: &'static str, label: &'static str, params: &'static str
 }
 
 pub static ALL: &[Command] = &[
+    edit(
+        "pick_new_host",
+        "Pick New Host",
+        &[],
+        "{id, wall, offset} move one existing door/window to another ordinary straight wall, by id or GUID; offset is its insertion point in mm from the target wall's start (the opening centre for a default family origin). Keeps identity, mark, family/type, instance parameters, sill and hand/facing relative to the target wall's interior/exterior faces. Walls must share a level and base elevation. Pinned openings, curved/slanted/profiled/curtain hosts and group contexts are refused. One undo step; invalid fit changes nothing",
+        pick_new_host,
+    ),
     other(
         "adaptive_capture",
         ui_msg!("Capture Adaptive Context"),
@@ -624,9 +632,9 @@ pub static ALL: &[Command] = &[
         "shaft",
         ui_msg!("Shaft Opening"),
         &[],
-        "{boundary: [[x,y],…] | sketch: [[[x,y],[x,y]],…], level?, top_level?, height?, base_offset?} a hole through the \
+        "{boundary: [[x,y],…], openings?: [[[x,y],…],…] | sketch: [[[x,y],[x,y]],…], level?, top_level?, height?, base_offset?} a hole through the \
          floors, ceilings and roofs it passes through, from `base_offset` above the level up to the next level, or `height` \
-         mm, or up to `top_level`",
+         mm, or up to `top_level`, open there through `openings` (holes inside it, apart)",
         shaft,
     )
     .menu("Architecture > Shaft"),
@@ -636,11 +644,14 @@ pub static ALL: &[Command] = &[
         &[],
         "{id, sketch?: [[[x,y],[x,y]],…]} redraws a floor's, a ceiling's, a roof's footprint's or a shaft's outline and its \
          holes (a floor's or a ceiling's openings, a roof's courtyards; a shaft has none) as a sketch, all at once (see \
-         `sketch`); a roof's gable edges stay gables where the new footprint has the same edge. Without `sketch`, gives the \
+         `sketch`); a roof's gable edges stay gables where the new footprint has the same edge. Roof lines may carry \
+         `slope` (degrees, 0 inherits) and `defines_slope` (false upright, true sloping); explicit choices override the \
+         old gable choice. Without `sketch`, gives these choices with the \
          outline and holes it has now, as the lines to edit. The line a Pick Walls placed in the window's sketch remembers its \
          wall and face while that sketch is open, never in the project: a command gives every line by its coordinates, and \
          `floor`'s `outline` takes their place. The outline must be simple, as `floor` says; a line that \
-         crosses itself is found as two that cross are",
+         crosses itself is found as two that cross are. A framing system's contour is one simple polygon with holes in it, and \
+         drawing it again lays its `auto/` members again inside it, as its plan grips do",
         edit_boundary,
     ),
     edit(
@@ -749,10 +760,12 @@ pub static ALL: &[Command] = &[
         "curtain_part",
         ui_msg!("Curtain Part"),
         &[],
-        "{wall, part: panel|vertical|horizontal|corner, column, row | parts: [{part, column, row}, …], type: name|null | reset: true} \
+        "{wall, part: panel|vertical|horizontal|corner|edge, column, row | parts: [{part, column, row}, …], type: name|null | reset: true} \
          gives one part of a curtain wall, or several in one step, another type, or with null none at all, or with `reset` what its \
          pattern says. A `corner` is the corner mullion at the wall's start (column 0) or end (1), row 0, on the wall that holds it; \
-         with none, the walls take their borders there. `curtain_parts` lists where they are. Returns the edit's `id`",
+         with none, the walls take their borders there. An `edge` is the border mullion along an edge of a wall with a profile or an \
+         attached top or base: column its ring (0 the outline, then each hole), row the edge from the ring's first point. \
+         `curtain_parts` lists where they are. Returns the edit's `id`",
         curtain_part,
     ),
     edit(
@@ -788,7 +801,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Replace Panel with Wall"),
         &["PW"],
         "{wall, column, row, type?} a real wall of a plain type in place of a panel, which hosts doors and windows. It stays \
-         fitted to its cell, joins nothing and bounds no room; delete it to have the panel back. If its cell goes from the \
+         fitted to its cell (a merged panel's whole, named by any of its cells), joins nothing and bounds no room; delete it to have the panel back. If its cell goes from the \
          wall it goes too, with a `warning`, and the command is refused if it holds anything. Returns its `id`",
         curtain_panel_wall,
     ),
@@ -1370,13 +1383,39 @@ pub static ALL: &[Command] = &[
         "railing",
         ui_msg!("Railing"),
         &[],
-        "{host: a stair or a ramp, side?: left|right, type?} | {path: [[x,y],…], level?, base_offset?, type?} a railing along \
-         the stair's or the ramp's sides (both, or the one going up it on `side`), 50 mm in from its edges and climbing with it, \
-         going where it goes; or along `path`, `base_offset` mm above the level. Its type sets how high its rail stands over \
-         what it runs along, and how far apart its balusters are",
+        "{host: a stair or a ramp, side?: left|right, type?} | {path: [[x,y],…], level?, base_offset?, hosts?: [id,…], type?} a \
+         railing along the stair's or the ramp's sides (both, or the one going up it on `side`), 50 mm in from its edges and \
+         climbing with it, going where it goes; or along `path`, `base_offset` mm above the level, or above the stairs, ramps \
+         and floors in `hosts` where it passes over them (see `railing_hosts`). Its type stacks its rails, posts, balusters and \
+         panel over what it runs along",
         railing,
     )
     .menu("Architecture > Railing"),
+    edit(
+        "railing_hosts",
+        ui_msg!("Railing Hosts"),
+        &[],
+        "{id, add?: [id,…], remove?: [id,…]} the stairs, ramps, floors, roofs and toposolids railing `id` follows: where its line passes over \
+         one it stands on that one's top (the stair or ramp it is made along first, then the rest in the order added), and \
+         where over none it keeps the height it had last. Removing the stair or ramp it is made along keeps its line where it \
+         is, as a path. Returns {hosts: [id,…]}",
+        railing_hosts,
+    ),
+    edit(
+        "railing_part",
+        ui_msg!("Railing Part"),
+        &[],
+        "{id, part?: {kind: rail|post|baluster|panel, name?, index}, parts?: [part, …], exclude?, height?: mm|null, extend_start?, \
+         extend_end?, material?: name|null, params?: {name: value|null}, reset?} changes one part of railing `id` (or each of \
+         `parts`) apart from its type: `exclude` leaves it out (true) or puts it back; `height` is a post's or a baluster's \
+         from its bottom (null: its type's); `extend_start` and `extend_end` run a rail on, level, past its ends, on top of \
+         what its type says; `material` is its own (null: its type's); `params` its values of the project's instance \
+         parameters for its category (railingrail, railingpost, railingbaluster, railingpanel); `reset` takes every change \
+         off it first. A part is the `index`th of its type's part `name` along the railing (a rail's pieces, a post's or a \
+         baluster's places, a panel's bays). Returns {parts: [{kind, name, index, category, ifc, material, excluded, …}]}, \
+         every part the railing has; with no change, only that",
+        railing_part,
+    ),
     edit(
         "roof",
         ui_msg!("Roof"),
@@ -1392,7 +1431,8 @@ pub static ALL: &[Command] = &[
          boundary's) left upright, gable ends; `gable` leaves a rectangle's short ends upright. `slopes`: a slope in \
          degrees (up to 75) for each edge, numbered as `gables` are, 0 for an edge that takes `slope`; none, every edge \
          does; the eaves stay level and an edge in `gables` stays upright whatever its slope. A `sketch` line may carry \
-         a `slope` for the edges along it. Or with `extrusion` {line: \
+         a `slope` for the edges along it and `defines_slope` (false makes them upright, true slopes them), overriding \
+         the gable choice there. At least one edge of a pitched roof must slope. Or with `extrusion` {line: \
          [[x,y],[x,y]], profile: [[along, up],…], from?, to}: its underside's profile in the upright plane through `line`, \
          along it from its start and up from the base, swept square to it from `from` (0) to `to` mm to its left. \
          `openings` are holes through it in plan; with `join`, a roof it runs into, it ends where it meets that one's top",
@@ -1830,14 +1870,16 @@ pub static ALL: &[Command] = &[
         &[],
         "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|room|toposolid|framing|beam|stripfooting|pipe|duct|conduit|\
          cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion, name, thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
-         material?, profile?, shape?, web?, flange?, radius?, clear_section? | height?, spacing? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
-         | spacing?, layout?, thickness?, material?, bottom_plates?, top_plates?, kings?, jacks?, window_rough?, door_rough?, headers?, \
+         material?, profile?, shape?, web?, flange?, radius?, clear_section? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
+         | spacing?, layout?, thickness?, depth?, material?, bottom_plates?, top_plates?, kings?, jacks?, window_rough?, door_rough?, headers?, \
          sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge?} creates the type, or \
          changes it everywhere it's used. \
-         A framing type (see `frame`; all mm, every field optional, a new one starting from 2x4 at 16\" for a bearing wall) has \
+         A wall type's `framing` (a framing type's name, null for none) frames every wall of it: one of its structure layers \
+         must be marked `framed` (its layers' `framed: true`, one at most), and that layer is kept as thick as the framing \
+         type's `depth`. A framing type (see `frame`; all mm, every field optional, a new one starting from 2x4 at 16\" for a bearing wall) has \
          `spacing` (406.4; the grid's stud centres apart), `layout` (start | end | centre: where the grid is measured from along \
-         the framed length), `thickness` (38: a stud's and a plate's; their depth across the wall is its type's structure \
-         layer's), `material` (null: the structure layer's), `bottom_plates` (1), `top_plates` (2), `kings` and `jacks` (1 each \
+         the framed length), `thickness` (38: a stud's and a plate's), `depth` (89: how deep a stud is across the wall; a \
+         wall type framed with it has its framed layer kept this thick), `material` (null: the structure layer's), `bottom_plates` (1), `top_plates` (2), `kings` and `jacks` (1 each \
          side of an opening), `window_rough` [25, 13] and `door_rough` [50, 41] (what the rough opening adds to the opening's \
          width and on top of its height), `headers` ([{up_to: 1250, depth: 184, plies: 2}, {depth: 235, plies: 2}]: the first \
          whose `up_to` holds the rough opening's width is used, `plies` side by side on edge, or `flat: true` laid flat as wide \
@@ -1988,7 +2030,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Project Parameters"),
         &[],
         "{name, kind?: text|number|integer|length|area|volume|angle|yesno, categories?: [wall|floor|ceiling|roof|door|window|room|\
-         column|component|stair|ramp|railing|mass, …], sets?: {category: property set name|null}, classification?: {system, \
+         column|component|stair|ramp|railing|railingrail|railingpost|railingbaluster|railingpanel|mass, …], sets?: {category: property set name|null}, classification?: {system, \
          edition?}|null, rename?, delete?: true, description?, group?, read_only?: bool, scope?: instance|type, dictionary?: null, \
          vary_by_group?: bool} a project parameter, as Revit's Manage > Project Parameters makes one: a value of its kind each element of its \
          categories may have of its own, set with `modify {id, params: {name: value}}`, or, `scope` type, each of their types, \
@@ -2423,11 +2465,16 @@ pub static ALL: &[Command] = &[
         &[],
         "{id | ids: [id,…], …fields} change fields as `elements` shows them, of one element or several; `level` and `top_level` may be names. \
          `join: false` on a wall or a run turns off its joins: its ends stay square and it neither stretches with its neighbours nor pulls \
-         them (Revit's Disallow Join). \
+         them (Revit's Disallow Join). A wall given another `location` keeps that line where it is and moves across it; with \
+         `keep: body` it stays where it is and its line moves across it instead. \
          A filled region's, a floor's or a toposolid's model pattern is set by `pattern_origin` [x, y], plan mm, where its lines start, and \
          `pattern_angle`, degrees counter-clockwise (both shown by `elements`); to put a pattern line of one on a reference \
          line, Model::align_pattern gives the `pattern_origin` that does. A floor's, a ceiling's, a roof's or a shaft's \
-         outline it sets is held to what `floor` says of it. A plan's (a level's or a plan view's) `view_range` merges \
+         outline it sets is held to what `floor` says of it. For a footprint roof with individual pitches, changing `slope` requires \
+         `roof_slope_mode`: `inherited` keeps explicit edge pitches, `all` changes every defining edge to the new pitch (upright edges \
+         and inheritance markers stay). If that moves the shared eave datum, the first call refuses with the signed change in mm; \
+         repeat with `allow_eave_change: true` only after accepting that height change. No mutation or history on refusal. \
+         A plan's (a level's or a plan view's) `view_range` merges \
          {top?, cut?, bottom?, depth?: mm, top_from?, bottom_from?, depth_from?: associated|above|below|unlimited|{level: \
          id|GUID}}: each plane an offset over the level it is measured from (the plan's own, the next up or down, one \
          named, or no limit); the cut plane is the plan's own level's, and a top of null from its own level is the level above. \
@@ -2489,9 +2536,12 @@ pub static ALL: &[Command] = &[
         "move",
         ui_msg!("Move"),
         &["MV"],
-        "{ids: [id,…], by: [dx, dy], view?, end?: start|end} With a section/elevation `view`, `by` is [along, up]: moves \
-         its annotations in drawing coordinates, straight-wall openings in their host (refusing motion off the host), and \
-         unhosted non-adaptive components in world coordinates. Other model kinds and `end` are refused in this mode. \
+        "{ids: [id,…], by: [dx, dy] | [dx, dy, dz], view?, end?: start|end} A `dz` raises what moves (lowers it, below none): \
+         its offset from its level takes the rise, a door's or a window's sill, a level's elevation (a level moves only up or \
+         down, and what stands on it with it); what has no height of its own (annotation, grids) moves in plan only. With a \
+         section/elevation `view`, `by` is [along, up]: moves \
+         its annotations in drawing coordinates, straight-wall openings in their host (refusing motion off the host), levels up \
+         or down, and unhosted non-adaptive components in world coordinates. Other model kinds and `end` are refused in this mode. \
          Without `view`, moves elements in plan; walls joined to a moved wall stretch to stay \
          joined, and doors and windows slide along their walls. With `end`, only that end of one wall, one run or one grid \
          moves (a grid's other end stays, and it keeps some length). One \
@@ -2513,7 +2563,9 @@ pub static ALL: &[Command] = &[
         "copy",
         msg!("Copy"),
         &["CO"],
-        "{ids: [id,…], by: [dx, dy]} copies elements, with the doors and windows of copied walls; returns the copies' ids",
+        "{ids: [id,…], by: [dx, dy] | [dx, dy, dz]} copies elements, with the doors and windows of copied walls, `dz` mm higher \
+         (lower, below none) as `move` raises them; a level is copied only up or down, as a new level that much higher, named \
+         after it. Returns the copies' ids",
         copy,
     ),
     other(
@@ -2561,6 +2613,18 @@ pub static ALL: &[Command] = &[
         rotate,
     ),
     edit(
+        "change_level",
+        ui_msg!("Change Base Level"),
+        &[],
+        "{ids: [id,…], level} puts each element on `level` where it stands: its base offset (or its offset) takes up the \
+         difference between the two levels, so nothing moves; a top tied to a level stays tied to it, and an unconnected \
+         height stays as tall. For what stands on a level and has an offset from it: walls, floors, ceilings, roofs, \
+         columns, footings, beams and the other runs, stairs, rooms, shafts, masses, toposolids, unhosted components and \
+         railings, point clouds. Doors and windows (their wall's level), hosted components and group members are refused. \
+         Returns {changed}",
+        crate::relevel::change_level,
+    ),
+    edit(
         "mirror",
         ui_msg!("Mirror"),
         &["MM", "DM"],
@@ -2576,9 +2640,15 @@ pub static ALL: &[Command] = &[
          about `about`, which stays, in the terms they're drawn in (a plan's x and y; a section's or an elevation's along \
          and up). Detail lines and filled regions (their arcs' and circles' radii too), a repeating detail's path, a \
          dimension's line, a CAD import's units and an image's or a PDF's width; patterns and what a type or a family draws \
-         keep their size. Text, tags, spot dimensions, groups, families, links and model elements are left out, each with \
-         why; with nothing left to scale it is refused. `factor` is from 0.001 to 1000. Returns {scaled, left_out: \
-         [{id, why}]}",
+         keep their size. Model elements are scaled in plan, about `about` in plan, so a floor plan grows or shrinks \
+         whole; their heights and levels stay. Walls (joined ones stay joined), grids, reference planes, room \
+         separators, property lines, beams, pipes and the other runs, and floors, ceilings, roofs, shafts, toposolids and \
+         masses by their outlines and sketches, `factor` times as big; rooms where their points go. Families, columns \
+         and footings go where their points go and keep their size; doors and windows go along their walls, selected \
+         with them, as far along as the walls grow, and families on a wall's side too; stairs and ramps move whole, \
+         their railings with them; sections' and elevations' lines are scaled as grids are. Text, tags, spot \
+         dimensions, groups, levels, rebar, links and viewports are left out, each with why; with nothing left to scale it is refused. `factor` is from 0.001 to 1000. Returns {scaled, \
+         left_out: [{id, why}]}",
         scale_elements,
     ),
     edit(
@@ -3225,16 +3295,17 @@ pub static ALL: &[Command] = &[
         "frame",
         ui_msg!("Framing"),
         &[],
-        "{ids | id, type?, angle?} frames walls, floors and roofs: gives each a framing type (`type`, one of the project's, see \
-         `type` {category: framing}; else the project's default, `2x4 @ 406`, made when the project has no framing type), and \
+        "{ids | id, type?, angle?} frames walls, floors and roofs: gives each wall's type (every wall of it), each floor and each roof a framing type (`type`, one of the project's, see \
+         `type` {category: framing}; else the project's default: a new project has `2x4 @ 406` and `KVH 60x160 @ 625`, both of \
+         Pine, and one with none is given `2x4 @ 406`), and \
          each floor its joists' direction where `angle` is given (degrees from +x, the way they run; none, square to the \
          floor's longest edge, spanning the short way; a roof's rafters run up each of its slopes, and a flat roof's square to \
          its longest edge). A wall's studs, plates, kings, jacks, headers, sills, cripples and blocking, a floor's joists, \
          rims, trimmers, headers and blocking, and a roof's rafters, ridge boards, rims, trimmers, headers and blocking, are \
          then worked out from it whenever they're asked for (`framing`), never stored: moving a window, an opening, a beam \
          under a floor or a roof or a wall on it, changing a height or a slope or editing the framing type changes them. A \
-         framed wall is straight, of a wall type with a structure layer (the members stand in its thickest one, as deep \
-         across the wall as it is thick: an 89 mm layer for 2x4s), and its headers' plies fit that layer; a framed floor is \
+         framed wall is straight, of a wall type with a structure layer marked `framed` (the members stand in it, as deep \
+         across the wall as the framing type's `depth`, to which the layer is set: 89 mm for 2x4s), and its headers' plies fit that layer; a framed floor is \
          flat (no slope, no edited shape) and of a floor type with a structure layer (its joists as deep as it is thick: 184 \
          mm for 2x8s); a framed roof is by footprint (not by extrusion, no edited shape) and of a roof type with a structure \
          layer (its rafters as deep square to the slope as it is thick: 235 mm for 2x10s); otherwise it's refused, saying \
@@ -3248,18 +3319,52 @@ pub static ALL: &[Command] = &[
          over those supports into the fewest pieces it holds (each along the slope with its laps), of those splits the one \
          whose longest piece is shortest (ties: nearest the eave), or where none keeps to the stock the one whose longest \
          piece is shortest, each piece too long warned of. At a square corner of two framed walls the one of \
-         the lower GUID runs through. `modify` {id, framing: name | null, framing_angle?} does the same for one. Replies with \
+         the lower GUID runs through. `modify` {id, framing: name | null, framing_angle?} does the same for one floor or roof; a wall type's `framing` is \
+         set with `type` {category: wall, name, framing}. Replies with \
          the walls, floors and roofs, the type, how many members they have and the `warnings`, each naming its host",
         crate::framing::frame,
     )
     .menu("Structure > Framing"),
     edit(
+        "framing_system",
+        ui_msg!("Framing System"),
+        &[],
+        "{id? | name?, host?, path?, at?, envelope?, outline?, holes?, type?, kind: wall|joists|rafters|manual, rule?, generate?, members?} a \
+         framing system, made or changed: the owner of a set of framing members (`framing_members`). `kind` says what it frames: a `wall` \
+         system's `host` is a wall, a `joists` system's a floor, a `rafters` system's a roof (or a `path` between two points for joists \
+         and rafters); a `manual` system has none. `host` and `path` are never both given. `at` is a manual system's plan point, \
+         `envelope` its editable 3D box after its grips are dragged and `outline` its arbitrary plan contour; without either its \
+         contour follows its host, path or members. `holes` are holes in an `outline` (simple rings inside it), with no members laid \
+         in them. `rule` is what the framing is made to (`framing_type`, `spacing`, `thickness`, \
+         `depth`, `header_height`, `openings`, `direction`, `offset`, `length`, `material`, `density`). `generate: true` works the rule \
+         out into members: a framed host's computed studs, joists or rafters where it has one, else a grid across its contour at \
+         `spacing` along `direction` (`x` unless `y`), which makes `manual` systems real too; its old `auto/` members that the rule no \
+         longer lays are removed and hand-placed ones stay. `members` lists members already made. Returns the system's `id`, `guid`, \
+         `name`, `kind`, `host`, `path`, `at`, `envelope`, `outline`, `holes`, `rule`, `members` and, with `generate`, `generated` \
+         (`created`, `updated`, `removed`, `warnings`)",
+        framing_system,
+    ),
+    edit(
+        "framing_members",
+        ui_msg!("Framing Members"),
+        &[],
+        "{system?, host?, members: [{key, role, start, end, width, depth, plies?, plies_axis?, width_axis, depth_axis, material?, \
+         density?, params?}, …], prune?: true} framing members made or changed by their keys, all in one undo step, up to 5000. Each \
+         spec's `key` is unique within its system (or, with no system, within its manual group of the same host), and a member found \
+         by key keeps its id and GUID while its geometry, section, role and material change; one not found is made. `system` names a \
+         framing system, and the members join it; `host` names a wall, floor or roof (a system's own unless given); with neither, the \
+         members are free. `prune` (only with `system`) removes the system's members whose keys aren't in the list. Returns `system`, \
+         and the `created`, `updated` and `removed` counts, with `members` as {key, id, guid}",
+        framing_members,
+    ),
+    edit(
         "unframe",
         ui_msg!("Remove Framing"),
         &[],
-        "{ids | id} walls, floors and roofs framed no more: their framing type is left in the project",
+        "{ids | id} walls (their types: every wall of each), floors and roofs framed no more: their framing type is left in the project",
         crate::framing::unframe,
-    ),
+    )
+    .menu("Structure > Framing"),
     other(
         "framing",
         ui_msg!("Framing Members"),
@@ -3273,7 +3378,9 @@ pub static ALL: &[Command] = &[
          them), s [from, to] along x_axis from origin, across [from, to] to its left, z [bottom at s from, bottom at s to, top \
          at s from, top at s to], absolute, frame? {origin, x_axis} (a member not square to its host's frame, a rim along a \
          floor's skewed edge, every member of a roof in its slope's frame, up the slope: its s and across are in this frame)}], \
-         cut_list: [{role, section, plies, length (to the mm), stock, count}], warnings; a floor's and a roof's also supports \
+         cut_list: [{role, section, plies, length (to the mm), stock, count}], warnings; a wall's also edits (its members \
+         edited by hand, `framing_member`: [{key, section?, plies?, excluded?}], laid over the members, which leave out the \
+         excluded); a floor's and a roof's also supports \
          (the ids of the beams and walls bearing its joists or rafters) and span (the longest clear span of one between them, \
          in plan, mm); a floor's angle (the way its joists run, degrees); a roof's faces [{index, origin, x_axis, slope \
          (degrees)}], its slopes as framed}. Keys stay while what \
@@ -3291,6 +3398,21 @@ pub static ALL: &[Command] = &[
          `face/<lower slope>/ridge/<edge>` (a rim or a ridge board spliced at a stock length adds `/<n>`); slopes are numbered as the roof's faces are, so an edit to its footprint that \
          changes how they meet may number them anew",
         crate::framing::query,
+    ),
+    edit(
+        "framing_member",
+        ui_msg!("Framing Member"),
+        &[],
+        "{id, key | keys, section?, plies?, exclude?, reset?} a framed wall's members edited one by one (`framing` lists their \
+         keys): `section` [thickness, depth] mm gives one ply another size and `plies` another number of plies; `exclude: true` \
+         leaves the member out, `exclude: false` takes it back; `reset: true` drops its edits. A member keeps its place: an \
+         upright one stays centred where it stood, along the wall and across it; a lying one stays centred across the wall, on \
+         what it lies on (a top plate and a sill under what they lie under); nothing round it moves, and one that comes out \
+         deeper than the structure layer or runs into another member is warned of. Each edit is kept with the wall by the \
+         member's key and laid over the members whenever they're worked out, so the 3D view, plans, sections, the schedule, \
+         the cut list and IFC take it; one whose member goes (a window moved away, the studs laid out again) sleeps until it \
+         comes back. Replies with the members as `framing` gives them, the wall's `edits` and its `warnings`",
+        crate::framing::edit::command,
     ),
     other(
         "timber_framing",
@@ -3332,8 +3454,9 @@ pub static ALL: &[Command] = &[
         "{name?, category?, categories?, fields?, filters?, sort?, grouped?, template?, host?, level?, show?, path?} a schedule view, as Revit's View > Schedules makes one, \
          and its table: columns, rows, the `elements` each row lists, and totals (and a .csv file with a path, or an .xlsx workbook for a path ending .xlsx). A new one needs `name` and `category`: rooms, \
          doors, windows, walls, floors, ceilings, roofs, columns, structural columns, footings, beams, strip footings, components, \
-         stairs, ramps, railings, levels or sheets; `framingmembers`, a row for each member of every framed wall (Host, Host Type, \
-         Framing Type, Role, Section as `38 x 89` or `2 x 38 x 184`, Length cut to the mm, Stock Length, 0 when spliced; Level, \
+         stairs, ramps, railings, levels or sheets; `structuralframing`, a row for each framing member a plugin materialized \
+         (`framing_members`), with Host, Host Type, System, Role, Section, Length, Volume, Mass, Key, Level and Count; `framingmembers`, a row for each member of every framed wall (Host, Host Type, \
+         Framing Rule, Role, Section as `38 x 89` or `2 x 38 x 184`, Length cut to the mm, Stock Length, 0 when spliced; Level, \
          Key, Count; grouped by Role, Section and Length it is the cut list); or `multicategory`, as Revit's Multi-Category \
          Schedule: a row for each element of \
          `categories` ([\"walls\", \"doors\"…]; none, every built one but rooms, levels, masses and sheets), with the fields they share \
@@ -3381,12 +3504,14 @@ pub static ALL: &[Command] = &[
          cross at each room's point, hidden unless shown, as Revit's Rooms > Reference) and `roomseparator` (room separation \
          lines); under doors and windows, `dooropening` and `windowopening` (a door's swing, a window's opening lines: the \
          family symbols that name the subcategory `Opening`); under walls, `framing` (a framed wall's studs, plates and \
-         headers: hidden, its structure layer is drawn whole, as an unframed wall's); under floors, `floorframing` (a framed \
+         headers: hidden, its structure layer is drawn whole, as an unframed wall's) and `wallstructure`, `wallsubstrate`, \
+         `wallthermal`, `wallmembrane`, `wallfinish` (a compound wall's layers of that function: hidden, plans, sections, \
+         elevations and 3D draw the wall as its other layers); under floors, `floorframing` (a framed \
          floor's joists, rims and trimmers in 3D and sections: hidden, its structure layer is drawn whole) and \
-         `floorframingline` (their outlines in a plan, dashed under the floor's top: hidden unless the plan shows them, as a \
-         framing plan does); under roofs, `roofframing` (a framed roof's rafters, ridge boards, rims, trimmers, headers and \
+         `floorframingline` (their outlines in a plan: shown unless the view hides them); under \
+         roofs, `roofframing` (a framed roof's rafters, ridge boards, rims, trimmers, headers and \
          blocking in 3D and sections: hidden, its structure layer is drawn whole) and `roofframingline` (their outlines, \
-         dashed, in a plan of the roof's level: hidden unless the plan shows them). An \
+         in a plan of the roof's level: shown unless the view hides them). An \
          override is {hidden?, projection?: style, cut?: style, halftone?, transparency?}, a style {color?, weight? (a pen, \
          0 to 16: 0 a hairline, the thinnest line the screen or printer draws at any scale; 1 to 16 widths on paper from 0.10 to \
          4 mm, 4 being 0.18 mm and 10 0.35 mm, a cut wall's outline), dash? (solid, dashed, dotted), fill?, foreground?, background?}, a colour [r, g, b] or \"#rrggbb\". \
@@ -3439,6 +3564,25 @@ pub static ALL: &[Command] = &[
          or of nothing; `ambient_shadows`, soft shadows where faces meet inside a corner (off unless turned on). What is left \
          out stays as it was; with none of them it only says what the view has",
         graphic_display_options,
+    ),
+    edit_files(
+        "background",
+        ui_msg!("Background"),
+        &[],
+        "{view?: a 3D view's name or id ({3D} unless given), kind?: none | solid | two_color | gradient | image, color?, top?, \
+         bottom?, stops?: [[percent, colour], …], path? | picture?, fit?: fill | fit | stretch, ground?: colour | false} what a \
+         3D view shows where the model doesn't, as Revit's Graphic Display Options > Background. Colours are \"#rrggbb\" or \
+         [r, g, b]. `kind` fills it: `none`, the canvas's paper; `solid`, one `color`; `two_color`, `top` over the picture's \
+         middle and `bottom` under it; `gradient`, blended down the view through `stops`, each a colour at a percent from 0 \
+         (the top) to 100 (the bottom), 1 to 16 of them in any order; `image`, a PNG or JPEG file (`path`, taken into the \
+         project as `image` takes one) or a picture the project holds (`picture`, its id from `assets`), filling the view \
+         (`fill`, cut to its shape, the default), whole within it (`fit`) or stretched over it (`stretch`). `ground` turns the \
+         horizon on: everything the view shows at elevation 0 and below is that colour, its edge following the camera as it \
+         turns (in perspective the eye's level, far off; in a parallel view as if seen through the default lens, so from \
+         the top the ground fills it); `false` turns it off. What is left out stays as it was, a colour not had yet a sky's or a ground's. With \
+         neither `kind` nor `ground` it only says what the view has. Returns {view, background}",
+        background,
+        Files::Read,
     ),
     edit(
         "camera",
@@ -3952,7 +4096,10 @@ pub static ALL: &[Command] = &[
          `host` is an element (id or GUID) whose hosted elements to list: the doors and windows in a wall, a component on a \
          wall's, floor's, ceiling's or roof's face or on a reference plane, the reinforcing bars in a beam, column, footing or \
          floor, a railing along a stair or a ramp; `room` is a room (id or GUID) whose components to list: those its volume \
-         holds, as an element's `room` field shows. `bounds` keeps elements whose 3D bounds intersect the box in internal mm and reports those without bounds before paging",
+         holds, as an element's `room` field shows. `structuralframing` lists the framing members a plugin materialized \
+         (`framing_members`), with `role`, `section`, `length`, `volume_m3`, `mass_kg`, `key`, `host` and `system`; \
+         `framingsystem` lists their systems (kind, host or path, rule and members). `bounds` keeps elements whose 3D bounds \
+         intersect the box in internal mm and reports those without bounds before paging",
         elements,
     ),
     other(
@@ -5014,10 +5161,15 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             runs(&mut extra, &l);
         }
         Element::Railing(rl) => {
-            let path: Vec<P2> = stairs::railing(m, rl).into_iter().map(|(p, _)| micron(p)).collect();
+            // Its line as drawn (a stair's side, a path), a straight run one line: not the points its heights are found at.
+            let path: Vec<P2> = stairs::railing_plan(m, rl).into_iter().map(micron).collect();
             extra.insert("path".into(), json!(path));
             extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("height".into(), json!(m.types.railing.get(&rl.type_name).map(|t| t.height)));
+            extra.insert("height".into(), json!(m.types.railing.get(&rl.type_name).map(crate::railings::height)));
+            extra.insert(
+                "followed".into(),
+                json!(crate::railings::hosts(rl).into_iter().filter_map(|g| m.elements.id(g)).collect::<Vec<_>>()),
+            );
         }
         Element::Roof(r) => {
             let faces = m.roof_faces(r).unwrap_or_default();
@@ -5027,6 +5179,8 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 .fold(m.elevation(r.level) + r.offset, f64::max);
             let outline = m.roof_outline(r);
             extra.insert("ridge".into(), json!(hundredth(ridge)));
+            // Its framing type's name, its own or its type's.
+            extra.insert("framing".into(), json!(m.roof_framing(r)));
             extra.insert("thickness".into(), json!(m.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness)));
             planar_quantities(m, id, &mut extra);
             extra.insert("outline".into(), json!(outline.into_iter().map(micron).collect::<Vec<_>>()));
@@ -5080,6 +5234,8 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Floor(f) => {
             planar_quantities(m, id, &mut extra);
             extra.insert("thickness".into(), json!(m.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness)));
+            // Its framing type's name, its own or its type's.
+            extra.insert("framing".into(), json!(m.floor_framing(f)));
             // How high its top is, at its lowest and its highest, its shape's points too.
             extra.insert("top".into(), top_range(m, f));
             // Where its top's model pattern starts and how far it's turned: shown at their defaults too, to be set by modify.
@@ -5218,6 +5374,45 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             if let Some(h) = m.elements.id(rd.host) {
                 extra.insert("host_id".into(), json!(h));
             }
+        }
+        Element::FramingMember(mb) => {
+            extra.insert("kind".into(), json!("framing"));
+            extra.insert("key".into(), json!(mb.key));
+            extra.insert("role".into(), json!(mb.role.name()));
+            extra.insert("host".into(), json!(mb.host));
+            extra.insert("system".into(), json!(mb.system));
+            extra.insert("section".into(), json!(mb.section()));
+            extra.insert("plies".into(), json!(mb.plies));
+            extra.insert("width".into(), json!(mb.width));
+            extra.insert("depth".into(), json!(mb.depth));
+            extra.insert("length".into(), json!((mb.length() * 1000.0).round() / 1000.0));
+            extra.insert("volume_m3".into(), json!((mb.volume() / 1e9 * 1e6).round() / 1e6));
+            extra.insert("mass_kg".into(), json!(mb.mass().map(|x| (x * 1000.0).round() / 1000.0)));
+            extra.insert("material".into(), json!(mb.material));
+            extra.insert("level".into(), json!(m.level_of(e)));
+            extra.insert("start".into(), json!(mb.start));
+            extra.insert("end".into(), json!(mb.end));
+            // What it frames, by its type: a wall's, a floor's or a roof's.
+            let host = mb.host.and_then(|h| m.elements.get(h));
+            let host_type = host.map(|h| match h {
+                Element::Wall(w) => w.type_name.clone(),
+                Element::Floor(f) => f.type_name.clone(),
+                Element::Roof(r) => r.type_name.clone(),
+                _ => String::new(),
+            });
+            extra.insert("host_type".into(), json!(host_type));
+        }
+        Element::FramingSystem(sys) => {
+            extra.insert("kind".into(), json!(sys.kind.name()));
+            extra.insert("type".into(), json!(sys.type_name));
+            extra.insert("name".into(), json!(sys.name));
+            extra.insert("host".into(), json!(sys.host));
+            extra.insert("path".into(), json!(sys.path));
+            extra.insert("at".into(), json!(sys.at));
+            extra.insert("rule".into(), json!(sys.rule));
+            extra.insert("members".into(), json!(sys.members));
+            extra.insert("count".into(), json!(sys.members.len()));
+            extra.insert("mass_kg".into(), json!(m.framing_system_mass(m.guid(id)).map(|x| (x * 1000.0).round() / 1000.0)));
         }
         Element::Grid(_)
         | Element::RefPlane(_)
@@ -6550,6 +6745,10 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         if look.section_box().is_some() {
             image.capped(&cam, &view3d::CapSource::new(m).caps_in(m, three, &look), &[], &look);
         }
+        // Its background where nothing is drawn.
+        if let Some(v) = &held {
+            v.background.paint(&mut image, &m.images, &cam);
+        }
         // Its dimensions, over the picture.
         if let Some(v) = three {
             crate::dims3d::paint(&mut image, &crate::dims3d::marks(m, v, &cam, &look, crate::dims3d::SCREEN));
@@ -7283,6 +7482,155 @@ fn graphic_display_options(s: &mut Session, p: &Value) -> R {
         v3.display = now;
     }
     Ok(json!({"view": view, "edges": now.edges, "silhouette": now.silhouette, "ambient_shadows": now.ambient_shadows}))
+}
+
+fn background(s: &mut Session, p: &Value) -> R {
+    use view3d::background::{Background, Fill, Fit, GROUND, HAZE, KINDS, MAX_STOPS, SKY, Stop};
+    let c = "background";
+    only(c, p, &["view", "kind", "color", "top", "bottom", "stops", "path", "picture", "fit", "ground"])?;
+    let m = &s.model;
+    let default = absent(p.get("view"))
+        || matches!(p.get("view"), Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D"));
+    let view = if default {
+        m.default_3d()
+    } else {
+        let v = view_param(c, m, p, false)?;
+        if !matches!(m.elements.get(v), Some(Element::View3D(_))) {
+            return Err(bad(c, format!("{} isn't a 3D view; only a 3D view has a background", view_title(m, v))));
+        }
+        Some(v)
+    };
+    let was = view
+        .and_then(|v| match m.elements.get(v) {
+            Some(Element::View3D(v3)) => Some(v3.background.clone()),
+            _ => None,
+        })
+        .unwrap_or_default();
+    let col = |key: &str, v: &Value| colour(v).ok_or_else(|| bad(c, format!("`{key}` is a colour, \"#rrggbb\" or [r, g, b], not {v}")));
+    // The ground under the horizon: a colour, or false (or null) for none; left out, as it was.
+    let ground = match p.get("ground") {
+        None => was.ground,
+        Some(Value::Null | Value::Bool(false)) => None,
+        Some(Value::Bool(true)) => Some(was.ground.unwrap_or(GROUND)),
+        Some(v) => Some(col("ground", v)?),
+    };
+    let kind = string(c, p, "kind")?;
+    if kind.is_none()
+        && let Some(k) = ["color", "top", "bottom", "stops", "path", "picture", "fit"].iter().find(|k| !absent(p.get(**k)))
+    {
+        return Err(bad(c, format!("`{k}` goes with a `kind`: one of {}", KINDS.join(", "))));
+    }
+    // What it had of each colour, else a sky's and a ground's.
+    let (top0, bottom0) = match &was.fill {
+        Fill::Solid { color } => (*color, *color),
+        Fill::TwoColor { top, bottom } => (*top, *bottom),
+        _ => (SKY, GROUND),
+    };
+    let given = |key: &str, or: [u8; 3]| -> Result<[u8; 3], String> {
+        match p.get(key) {
+            v if absent(v) => Ok(or),
+            Some(v) => col(key, v),
+            None => Ok(or),
+        }
+    };
+    let unused = |kind: &str, keys: &[&str]| -> Result<(), String> {
+        match keys.iter().find(|k| !absent(p.get(**k))) {
+            Some(k) => Err(bad(c, format!("`{k}` isn't a {kind} background's"))),
+            None => Ok(()),
+        }
+    };
+    let mut picture = None;
+    let fill = match kind.as_deref() {
+        None => was.fill.clone(),
+        Some("none") => {
+            unused("none", &["color", "top", "bottom", "stops", "path", "picture", "fit"])?;
+            Fill::None
+        }
+        Some("solid") => {
+            unused("solid", &["top", "bottom", "stops", "path", "picture", "fit"])?;
+            Fill::Solid { color: given("color", top0)? }
+        }
+        Some("two_color") => {
+            unused("two_color", &["color", "stops", "path", "picture", "fit"])?;
+            Fill::TwoColor { top: given("top", top0)?, bottom: given("bottom", bottom0)? }
+        }
+        Some("gradient") => {
+            unused("gradient", &["color", "top", "bottom", "path", "picture", "fit"])?;
+            let stops = match p.get("stops") {
+                v if absent(v) => match &was.fill {
+                    Fill::Gradient { stops } => stops.clone(),
+                    _ => vec![Stop { at: 0.0, color: SKY }, Stop { at: 50.0, color: HAZE }, Stop { at: 100.0, color: GROUND }],
+                },
+                Some(Value::Array(a)) if !a.is_empty() && a.len() <= MAX_STOPS => {
+                    a.iter()
+                        .map(|v| {
+                            let (at, colour_v) = match v {
+                                Value::Array(pair) if pair.len() == 2 => (&pair[0], &pair[1]),
+                                Value::Object(o) if o.len() == 2 => {
+                                    (o.get("at").unwrap_or(&Value::Null), o.get("color").unwrap_or(&Value::Null))
+                                }
+                                _ => return Err(bad(c, format!("a stop is [percent, colour] or {{at, color}}, not {v}"))),
+                            };
+                            let at = at.as_f64().filter(|x| (0.0..=100.0).contains(x)).ok_or_else(|| {
+                                bad(c, format!("a stop's place is a percent from 0 (the top) to 100 (the bottom), not {at}"))
+                            })?;
+                            Ok(Stop { at, color: col("stops", colour_v)? })
+                        })
+                        .collect::<Result<Vec<_>, _>>()?
+                }
+                Some(v) => return Err(bad(c, format!("`stops` is a list of 1 to {MAX_STOPS} [percent, colour], not {v}"))),
+                None => Vec::new(),
+            };
+            Fill::Gradient { stops }
+        }
+        Some("image") => {
+            unused("image", &["color", "top", "bottom", "stops"])?;
+            let fit = match string(c, p, "fit")? {
+                None => match &was.fill {
+                    Fill::Image { fit, .. } => *fit,
+                    _ => Fit::Fill,
+                },
+                Some(f) => Fit::named(&f).ok_or_else(|| bad(c, format!("`fit` is fill, fit or stretch, not `{f}`")))?,
+            };
+            let id = match (string(c, p, "path")?, string(c, p, "picture")?) {
+                (Some(_), Some(_)) => return Err(bad(c, "give `path`, a PNG or JPEG file, or `picture`, one the project holds; not both")),
+                (Some(path), None) => {
+                    if ext(std::path::Path::new(&path)) == "pdf" {
+                        return Err(bad(c, "a background is a PNG or JPEG picture, not a PDF"));
+                    }
+                    let (pic, _) = read_picture(c, s, &path, None)?;
+                    let id = pic.id();
+                    picture = Some(pic);
+                    id
+                }
+                (None, Some(id)) if m.images.contains_key(&id) && !m.pdfs.contains_key(&id) => id,
+                (None, Some(id)) => return Err(bad(c, format!("the project holds no picture `{id}`"))),
+                (None, None) => match &was.fill {
+                    Fill::Image { picture, .. } => picture.clone(),
+                    _ => return Err(bad(c, "an image background needs `path`, a PNG or JPEG file, or `picture`, one the project holds")),
+                },
+            };
+            Fill::Image { picture: id, fit }
+        }
+        Some(other) => return Err(bad(c, format!("`kind` is one of {}, not `{other}`", KINDS.join(", ")))),
+    };
+    let now = Background { fill, ground };
+    let said = |b: &Background| json!({"view": view, "background": b});
+    if now == was && picture.is_none() {
+        return Ok(said(&now));
+    }
+    let model = s.model_mut();
+    if let Some(pic) = picture {
+        model.images.entry(pic.id()).or_insert(pic);
+    }
+    let view = match view {
+        Some(v) => v,
+        None => model.insert(Element::View3D(View3D::default_view())),
+    };
+    if let Some(Element::View3D(v3)) = model.elements.get_mut(view) {
+        v3.background = now.clone();
+    }
+    Ok(json!({"view": view, "background": now}))
 }
 
 /// `[x, y, z]` in mm within the model's limits, or an error naming `key`.
@@ -12994,7 +13342,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
                 panel_of: None,
                 slant,
                 profile: Vec::new(),
-                framing: None,
+                framing_edits: Vec::new(),
             }))),
             _ => None,
         })
@@ -13427,17 +13775,16 @@ fn shaft(s: &mut Session, p: &Value) -> R {
     let c = "shaft";
     let m = &s.model;
     let level = level_param(c, m, p, "level")?;
-    let (mut boundary, sketch) = match sketched(c, p, "", &[])? {
-        Some((r, lines)) if r.holes.is_empty() => (r.outer, lines),
-        Some(_) => return Err(bad(c, "a shaft is one outline with no holes in it: sketch each hole as a shaft of its own")),
-        None => (ring(points(c, p, "boundary")?), Vec::new()),
+    let (mut boundary, openings, sketch) = match sketched(c, p, "openings", &[])? {
+        Some((r, lines)) => (r.outer, r.holes, lines),
+        None => (ring(points(c, p, "boundary")?), rings(c, p, "openings")?.unwrap_or_default(), Vec::new()),
     };
     if geom::area(&boundary) < 0.0 {
         boundary.reverse();
     }
     let (top_level, height) = top_param(c, m, p, level)?;
     let base_offset = num(c, p, "base_offset")?.unwrap_or(0.0);
-    let id = s.model_mut().insert(Element::Shaft(Shaft { level, boundary, top_level, height, base_offset, sketch }));
+    let id = s.model_mut().insert(Element::Shaft(Shaft { level, boundary, openings, top_level, height, base_offset, sketch }));
     Ok(json!({"id": id}))
 }
 
@@ -13907,7 +14254,10 @@ fn curtain_panel_wall(s: &mut Session, p: &Value) -> R {
     let id = curtain_host(c, m, p)?;
     let (column, row) = (whole(c, p, "column")?, whole(c, p, "row")?);
     let host = m.wall(id).ok_or_else(|| bad(c, format!("no wall {id}")))?.clone();
-    if !crate::curtain::layout(m, &host).has(crate::curtain::Address::Cell { column, row }) {
+    let laid = crate::curtain::layout(m, &host);
+    // A merged panel goes by its first cell, which a wall in its place stands in, over all of it.
+    let (column, row) = laid.merged.get(&(column, row)).copied().unwrap_or((column, row));
+    if !laid.has(crate::curtain::Address::Cell { column, row }) {
         return Err(bad(c, format!("no such cell on wall {id} at column {column}, row {row}; `curtain_parts` lists them")));
     }
     let type_name = match string(c, p, "type")? {
@@ -13919,12 +14269,20 @@ fn curtain_panel_wall(s: &mut Session, p: &Value) -> R {
         Some(t) if t.curtain.is_some() => return Err(bad(c, format!("`{type_name}` is a curtain wall: a cell takes a plain wall"))),
         Some(_) => {}
     }
-    if crate::curtain::layout(m, &host).merged.contains_key(&(column, row)) {
-        return Err(bad(c, format!("column {column}, row {row} is merged with its neighbour: put its segments back first")));
-    }
     let guid = m.guid(id);
     let panel_of = Some(crate::curtain::PanelOf { host: guid, column, row });
-    let new = Wall { type_name, panel_of, curtain: None, room_bounding: false, location: Location::Centre, ..host };
+    let new = Wall {
+        type_name,
+        panel_of,
+        curtain: None,
+        room_bounding: false,
+        location: Location::Centre,
+        profile: Vec::new(),
+        attach_top: None,
+        attach_base: None,
+        slant: 0.0,
+        ..host
+    };
     let made = s.model_mut().insert(Element::Wall(new));
     Ok(json!({"id": made}))
 }
@@ -15291,6 +15649,871 @@ fn beam(s: &mut Session, p: &Value) -> R {
     chain(s, p, "beam")
 }
 
+/// A vector's length, and the same vector as a unit one; none for a zero vector.
+pub(crate) fn unit3(v: [f64; 3]) -> Option<([f64; 3], f64)> {
+    let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    (len > 1e-9).then(|| ([v[0] / len, v[1] / len, v[2] / len], len))
+}
+
+fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// A framing member's width and depth axes, where a spec gives none: its depth up (or, for a vertical member, along y) and its
+/// width square to both.
+fn framing_axes(axis: [f64; 3]) -> Result<([f64; 3], [f64; 3]), String> {
+    let Some((a, _)) = unit3(axis) else { return Err("its start and end are in one place".into()) };
+    let up = [0.0, 0.0, 1.0];
+    let d = if dot3(a, up).abs() > 1.0 - 1e-6 { [0.0, 1.0, 0.0] } else { [0.0, 0.0, 1.0] };
+    let depth = {
+        let v = [d[0] - a[0] * dot3(a, d), d[1] - a[1] * dot3(a, d), d[2] - a[2] * dot3(a, d)];
+        unit3(v).map(|(u, _)| u).ok_or("its axis has no depth direction")?
+    };
+    let width = cross3(depth, a);
+    let (width, _) = unit3(width).ok_or("its axis has no width direction")?;
+    Ok((width, depth))
+}
+
+/// `key` as three lengths in mm.
+fn vec3(c: &str, p: &Value, key: &str) -> Result<[f64; 3], String> {
+    let v = p.get(key).ok_or_else(|| bad(c, format!("`{key}` is required")))?;
+    let a = v.as_array().filter(|a| a.len() == 3).ok_or_else(|| bad(c, format!("`{key}` is [x, y, z] in mm, got {v}")))?;
+    let mut out = [0.0; 3];
+    for (i, x) in a.iter().enumerate() {
+        out[i] = x
+            .as_f64()
+            .filter(|x| x.is_finite() && x.abs() <= MAX_COORD)
+            .ok_or_else(|| bad(c, format!("`{key}` is [x, y, z] in mm, got {v}")))?;
+    }
+    Ok(out)
+}
+
+/// `key` as three lengths in mm, if given.
+fn vec3_opt(c: &str, p: &Value, key: &str) -> Result<Option<[f64; 3]>, String> {
+    match p.get(key) {
+        v if absent(v) => Ok(None),
+        _ => vec3(c, p, key).map(Some),
+    }
+}
+
+/// `key` as two points in plan, if given; `null` says none.
+fn path_param(c: &str, p: &Value, key: &str) -> Result<Option<[P2; 2]>, String> {
+    match p.get(key) {
+        v if absent(v) => Ok(None),
+        Some(Value::Array(a)) if a.len() == 2 => match (point(&a[0]), point(&a[1])) {
+            (Some(x), Some(y)) => Ok(Some([x, y])),
+            _ => Err(bad(c, format!("`{key}` is [[x, y], [x, y]] in mm"))),
+        },
+        Some(v) => Err(bad(c, format!("`{key}` is [[x, y], [x, y]] in mm, got {v}"))),
+        None => Ok(None),
+    }
+}
+
+/// The framing system `key` names, by id, GUID or name, if given.
+fn framing_system_of(c: &str, m: &Model, p: &Value, key: &str) -> Result<Option<Id>, String> {
+    match p.get(key) {
+        v if absent(v) => Ok(None),
+        Some(Value::String(n)) if Guid::parse(n).is_none() => m
+            .elements
+            .iter()
+            .find(|(_, e)| matches!(e, Element::FramingSystem(s) if s.name == *n))
+            .map(|(id, _)| *id)
+            .map(Some)
+            .ok_or_else(|| bad(c, format!("there's no framing system named `{n}`"))),
+        Some(v) => element_id(c, m, v).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// A framing system's members, in id order, as the system's `members` says.
+fn framing_system_members(m: &Model, system: Guid) -> Vec<Id> {
+    m.elements
+        .iter()
+        .filter_map(|(id, e)| match e {
+            Element::FramingMember(mb) if mb.system == Some(system) => Some(*id),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A framing member's spec, read as `framing_members` gives it.
+fn framing_member_spec(c: &str, spec: &Value, host: Option<Guid>, system: Option<Guid>) -> Result<FramingMember, String> {
+    let key = spec
+        .get("key")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|k| !k.is_empty() && k.chars().count() <= 128)
+        .ok_or_else(|| bad(c, "each member needs a `key` of 1 to 128 characters"))?
+        .to_string();
+    let role = spec.get("role").and_then(Value::as_str).and_then(crate::framing::Role::parse).ok_or_else(|| {
+        let roles: Vec<&str> = crate::framing::Role::ALL.iter().map(|r| r.name()).collect();
+        bad(c, format!("`{key}`: `role` is one of {}", roles.join(", ")))
+    })?;
+    let start = vec3(c, spec, "start").map_err(|e| format!("{key}: {e}"))?;
+    let end = vec3(c, spec, "end").map_err(|e| format!("{key}: {e}"))?;
+    let Some((axis, _length)) = unit3([end[0] - start[0], end[1] - start[1], end[2] - start[2]]) else {
+        return Err(bad(c, format!("`{key}`: its start and end are in one place")));
+    };
+    let width = spec
+        .get("width")
+        .and_then(Value::as_f64)
+        .filter(|x| x.is_finite() && *x > 0.0)
+        .ok_or_else(|| bad(c, format!("`{key}`: `width` is a length above zero, in mm")))?;
+    let depth = spec
+        .get("depth")
+        .and_then(Value::as_f64)
+        .filter(|x| x.is_finite() && *x > 0.0)
+        .ok_or_else(|| bad(c, format!("`{key}`: `depth` is a length above zero, in mm")))?;
+    let plies = match spec.get("plies") {
+        v if absent(v) => 1,
+        Some(v) => v
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|n| (1..=8).contains(n))
+            .ok_or_else(|| bad(c, format!("`{key}`: `plies` is a whole number from 1 to 8, got {v}")))?,
+        None => 1,
+    };
+    let plies_axis = match spec.get("plies_axis") {
+        v if absent(v) => PliesAxis::Width,
+        Some(Value::String(s)) if s.eq_ignore_ascii_case("width") => PliesAxis::Width,
+        Some(Value::String(s)) if s.eq_ignore_ascii_case("depth") => PliesAxis::Depth,
+        Some(v) => return Err(bad(c, format!("`{key}`: `plies_axis` is `width` or `depth`, got {v}"))),
+        None => PliesAxis::Width,
+    };
+    let (default_width, default_depth) = framing_axes(axis).map_err(|e| bad(c, format!("`{key}`: {e}")))?;
+    let normalize = |what: &str, v: [f64; 3]| -> Result<[f64; 3], String> {
+        unit3(v).map(|(u, _)| u).ok_or_else(|| bad(c, format!("`{key}`: `{what}` is a direction, not a zero vector")))
+    };
+    let width_axis = match vec3_opt(c, spec, "width_axis").map_err(|e| format!("{key}: {e}"))? {
+        Some(v) => normalize("width_axis", v)?,
+        None => default_width,
+    };
+    let depth_axis = match vec3_opt(c, spec, "depth_axis").map_err(|e| format!("{key}: {e}"))? {
+        Some(v) => normalize("depth_axis", v)?,
+        None => default_depth,
+    };
+    let material = spec.get("material").and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let density = match spec.get("density") {
+        v if absent(v) => None,
+        Some(v) => Some(
+            v.as_f64()
+                .filter(|x| x.is_finite() && *x >= 0.0)
+                .ok_or_else(|| bad(c, format!("`{key}`: `density` is kg/m³ at or above zero, got {v}")))?,
+        ),
+        None => None,
+    };
+    let params = match spec.get("params") {
+        v if absent(v) => BTreeMap::new(),
+        Some(Value::Object(o)) => o.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        Some(v) => return Err(bad(c, format!("`{key}`: `params` is an object of parameter values, got {v}"))),
+        None => BTreeMap::new(),
+    };
+    if width_axis.iter().chain(depth_axis.iter()).any(|x| !x.is_finite())
+        || (dot3(width_axis, depth_axis).abs() > 1e-6)
+        || dot3(width_axis, axis).abs() > 1e-6
+        || dot3(depth_axis, axis).abs() > 1e-6
+    {
+        return Err(bad(c, format!("`{key}`: `width_axis` and `depth_axis` must be square to its axis and to each other")));
+    }
+    Ok(FramingMember {
+        key,
+        role,
+        host,
+        system,
+        start,
+        end,
+        width,
+        depth,
+        plies,
+        plies_axis,
+        width_axis,
+        depth_axis,
+        material,
+        density,
+        params,
+    })
+}
+
+fn framing_system(s: &mut Session, p: &Value) -> R {
+    let c = "framing_system";
+    let generate = flag(c, p, "generate")?;
+    let m = &s.model;
+    let given_name = string(c, p, "name")?;
+    let id = match framing_system_of(c, m, p, "id")? {
+        Some(id) => Some(id),
+        None => given_name
+            .as_deref()
+            .and_then(|n| m.elements.iter().find(|(_, e)| matches!(e, Element::FramingSystem(s) if s.name == n)).map(|(id, _)| *id)),
+    };
+    let (id, mut sys) = match id {
+        Some(id) => match m.elements.get(id) {
+            Some(Element::FramingSystem(sys)) => (Some(id), sys.clone()),
+            Some(other) => return Err(bad(c, format!("{id} is a {}, not a framing system", other.category()))),
+            None => return Err(bad(c, format!("no element {id}"))),
+        },
+        None => (
+            None,
+            FramingSystem {
+                name: String::new(),
+                type_name: String::new(),
+                host: None,
+                path: None,
+                at: None,
+                envelope: None,
+                outline: None,
+                holes: Vec::new(),
+                kind: SystemKind::Manual,
+                rule: FramingRule::default(),
+                members: Vec::new(),
+            },
+        ),
+    };
+    if let Some(type_name) = string(c, p, "type")? {
+        let Some(t) = m.types.framing_system.get(&type_name) else {
+            let there: Vec<&str> = m.types.framing_system.keys().map(String::as_str).collect();
+            return Err(bad(c, format!("there's no Framing System type `{type_name}` (there are: {})", there.join(", "))));
+        };
+        if t.framing_type.as_deref().unwrap_or("").trim().is_empty() {
+            return Err(bad(c, format!("the Framing System type `{type_name}` has no Framing Rule; edit it and choose one first")));
+        }
+        sys.type_name = type_name;
+        // Its kind is the instance's own: a type carries no settings beside its Framing Rule.
+        sys.rule = t.rule(m);
+    }
+    if let Some(name) = given_name {
+        if name.chars().count() > MAX_TEXT {
+            return Err(bad(c, format!("`name` is longer than {MAX_TEXT} characters")));
+        }
+        sys.name = name;
+    } else if id.is_none() {
+        // A system with no name still needs one to be found by.
+        sys.name = "Framing System".to_string();
+    }
+    if let Some(kind) = string(c, p, "kind")? {
+        sys.kind = SystemKind::parse(&kind).ok_or_else(|| {
+            let names: Vec<&str> = SystemKind::ALL.iter().map(|k| k.name()).collect();
+            bad(c, format!("`kind` is one of {}, got `{kind}`", names.join(", ")))
+        })?;
+    } else if id.is_none() {
+        return Err(bad(c, "`kind` is required when a system is made: wall, joists, rafters or manual"));
+    }
+    if let Some(v) = p.get("host") {
+        if v.is_null() {
+            sys.host = None;
+        } else {
+            sys.host = Some(m.guid(element_id(c, m, v)?));
+        }
+    }
+    if let Some(v) = p.get("path") {
+        sys.path = if v.is_null() { None } else { path_param(c, p, "path")? };
+    }
+    if p.get("at").is_some() {
+        sys.at = point_opt(c, p, "at")?.map(|q| [q.0, q.1]);
+    }
+    if let Some(v) = p.get("envelope").filter(|v| !v.is_null()) {
+        sys.envelope = Some(serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`envelope`: {e}")))?);
+    }
+    if p.get("outline").is_some() {
+        sys.outline = match p.get("outline") {
+            Some(Value::Null) => None,
+            Some(v) => Some(serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`outline`: {e}")))?),
+            None => None,
+        };
+        if sys.outline.is_none() && p.get("holes").is_none() {
+            sys.holes.clear();
+        }
+    }
+    if p.get("holes").is_some() {
+        sys.holes = rings(c, p, "holes")?.unwrap_or_default();
+    }
+    if sys.host.is_some() && sys.path.is_some() {
+        return Err(bad(c, "`host` and `path` are never both given"));
+    }
+    if let Some(v) = p.get("rule").filter(|v| !v.is_null()) {
+        sys.rule = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`rule`: {e}")))?;
+    }
+    // Listed members are joined to it; those not listed are let go, as the recomputed list below says.
+    let listed: Option<Vec<Id>> = match p.get("members").filter(|v| !v.is_null()) {
+        None => None,
+        Some(Value::Array(a)) if a.len() <= 5000 => Some(a.iter().map(|v| element_id(c, m, v)).collect::<Result<Vec<_>, _>>()?),
+        Some(Value::Array(_)) => return Err(bad(c, "`members` lists more than 5000 members")),
+        Some(v) => return Err(bad(c, format!("`members` is a list of members, not {v}"))),
+    };
+    if let Some(ids) = &listed {
+        let mut seen = BTreeSet::new();
+        for id in ids {
+            if !seen.insert(*id) {
+                return Err(bad(c, format!("`members` names {id} twice")));
+            }
+            if !matches!(m.elements.get(*id), Some(Element::FramingMember(_))) {
+                return Err(bad(c, format!("{id} is not a framing member")));
+            }
+        }
+    }
+    let m = s.model_mut();
+    let id = match id {
+        Some(id) => {
+            m.elements.insert(id, Element::FramingSystem(sys.clone()));
+            id
+        }
+        None => m.insert(Element::FramingSystem(sys.clone())),
+    };
+    let system_guid = m.guid(id);
+    if let Some(ids) = listed {
+        for member in m
+            .elements
+            .iter()
+            .filter_map(|(mid, e)| match e {
+                Element::FramingMember(mb) if mb.system == Some(system_guid) && !ids.contains(mid) => Some(*mid),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+        {
+            if let Some(Element::FramingMember(mb)) = m.elements.get_mut(member) {
+                mb.system = None;
+            }
+        }
+        for member in ids {
+            let member_guid = m.guid(member);
+            let old = match m.elements.get(member) {
+                Some(Element::FramingMember(mb)) => mb.system,
+                _ => None,
+            };
+            // Leaving another system's list, if it was in one.
+            if let Some(old) = old.filter(|old| *old != system_guid)
+                && let Some(old_id) = m.elements.id(old)
+                && let Some(Element::FramingSystem(os)) = m.elements.get_mut(old_id)
+            {
+                os.members.retain(|g| *g != member_guid);
+            }
+            if let Some(Element::FramingMember(mb)) = m.elements.get_mut(member) {
+                mb.system = Some(system_guid);
+                if mb.host.is_none() {
+                    mb.host = sys.host;
+                }
+            }
+        }
+    }
+    let members = framing_system_members(m, system_guid);
+    let guids: Vec<Guid> = members.iter().map(|id| m.guid(*id)).collect();
+    if let Some(Element::FramingSystem(written)) = m.elements.get_mut(id) {
+        written.members = guids;
+    }
+    // Its rule and contour made into real members: the ones it had that the rule no longer makes go. A contour change made
+    // by its grips or its sketch moves them too, without a `generate`: they follow the outline that was just drawn.
+    let contour = p.get("envelope").is_some_and(|v| !v.is_null()) || p.get("outline").is_some() || p.get("holes").is_some();
+    let generated = regenerate_auto(s, id, generate || contour);
+    let m = &s.model;
+    let sys = match m.elements.get(id) {
+        Some(Element::FramingSystem(sys)) => sys,
+        _ => return Err(bad(c, "the framing system went missing")),
+    };
+    let mut out = json!({
+        "id": id, "guid": m.guid(id), "name": sys.name, "type": sys.type_name, "kind": sys.kind.name(), "host": sys.host,
+        "path": sys.path, "at": sys.at, "envelope": sys.envelope, "outline": sys.outline, "holes": sys.holes, "rule": sys.rule, "members": sys.members
+    });
+    if let Some(generated) = generated {
+        out["generated"] = generated;
+    }
+    Ok(out)
+}
+
+/// A system's own (`auto/…`) members remade from its current contour and rule: `Some` with what was made, kept and removed,
+/// or `None` when it has none and none were forced. Members placed by hand (`manual/…`) are never touched.
+fn regenerate_auto(s: &mut Session, system: Id, force: bool) -> Option<Value> {
+    let guid = s.model.guid(system);
+    let has_auto = s
+        .model
+        .elements
+        .iter()
+        .any(|(_, e)| matches!(e, Element::FramingMember(mb) if mb.system == Some(guid) && mb.key.starts_with("auto/")));
+    if !force && !has_auto {
+        return None;
+    }
+    let (specs, warnings) = match s.model.elements.get(system) {
+        Some(Element::FramingSystem(sys)) => auto_members(&s.model, sys, guid),
+        _ => (Vec::new(), vec!["the framing system went missing".to_string()]),
+    };
+    let (created, updated, removed) = apply_auto_members(s.model_mut(), system, specs);
+    Some(json!({"created": created, "updated": updated, "removed": removed, "warnings": warnings}))
+}
+
+/// The members a system's kind, contour and rule lay, and what couldn't be laid: its host's computed framing where it has one
+/// (a wall's studs and plates, a floor's joists, a roof's rafters), else a grid across its contour.
+fn auto_members(m: &Model, sys: &FramingSystem, system: Guid) -> (Vec<FramingMember>, Vec<String>) {
+    let mut warnings = Vec::new();
+    let mut out = Vec::new();
+    let role = match sys.kind {
+        SystemKind::Wall => crate::framing::Role::Stud,
+        SystemKind::Rafters => crate::framing::Role::Rafter,
+        SystemKind::Joists | SystemKind::Manual => crate::framing::Role::Joist,
+    };
+    // A host that is framed already has exact members: its own framing type knows the openings, plates and headers.
+    if sys.kind != SystemKind::Manual
+        && let Some(host) = sys.host.and_then(|g| m.elements.id(g))
+    {
+        match crate::framing::of(m, host) {
+            Ok(Some(f)) => {
+                for mb in &f.members {
+                    if let Some(spec) = auto_from_member(m, sys, &f, mb, system) {
+                        out.push(spec);
+                    }
+                }
+                if out.is_empty() {
+                    warnings.push("its host is framed but laid no members".to_string());
+                }
+                return (out, warnings);
+            }
+            // Its host isn't framed: the grid below lays it from the system's own contour and rule.
+            Ok(None) => {}
+            Err(e) => warnings.push(e),
+        }
+    }
+    let Some((poly, holes)) = auto_contour(m, sys) else {
+        warnings.push("it has no contour: drag its grips, edit its boundary, or give it a host".to_string());
+        return (out, warnings);
+    };
+    if poly.len() < 3 {
+        warnings.push("its contour has fewer than three points".to_string());
+        return (out, warnings);
+    }
+    let (width, depth, plies, plies_axis, material, density, spacing) = auto_section(m, sys, role);
+    if !(spacing.is_finite() && spacing > 0.0) {
+        warnings.push("its spacing is not a length above zero".to_string());
+        return (out, warnings);
+    }
+    let z_top = auto_z_top(sys, depth);
+    let along_x = sys.rule.direction.as_deref() != Some("y");
+    let (lo, hi) = poly.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
+        let v = if along_x { p.1 } else { p.0 };
+        (lo.min(v), hi.max(v))
+    });
+    if !(lo.is_finite() && hi.is_finite()) {
+        warnings.push("its contour has no finite extent".to_string());
+        return (out, warnings);
+    }
+    // At least the first and last members, wherever the contour is and however its spacing falls: they sit half a member
+    // inside its edges, and the grid between them is every `spacing`. A contour narrower than one member gets one in its middle.
+    let inset = (width / 2.0).min((hi - lo) / 2.0);
+    // The rule's Offset sets the first and last members back from the contour's edges, over the half a section they keep.
+    let set_back = sys.rule.offset.unwrap_or(0.0).max(0.0);
+    let middle = (lo + hi) / 2.0;
+    let (first_station, last_station) = ((lo + inset + set_back).min(middle), (hi - inset - set_back).max(middle));
+    let mut stations = vec![first_station];
+    if last_station - first_station > 0.01 {
+        let between = ((last_station - first_station) / spacing).floor().max(0.0) as usize;
+        for k in 1..=between {
+            let station = first_station + k as f64 * spacing;
+            if station < last_station - 0.01 {
+                stations.push(station);
+            }
+        }
+        stations.push(last_station);
+    }
+    stations.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let mut count = 0usize;
+    for station in stations {
+        for (seg, (a, b)) in auto_spans(&poly, &holes, along_x, station).into_iter().enumerate() {
+            if b - a < 1.0 {
+                continue;
+            }
+            let key = format!("auto/{}/{station:.1}/{seg}", if along_x { "x" } else { "y" });
+            let (start, end) = if along_x {
+                ([a, station, z_top - depth / 2.0], [b, station, z_top - depth / 2.0])
+            } else {
+                ([station, a, z_top - depth / 2.0], [station, b, z_top - depth / 2.0])
+            };
+            let Some((width_axis, depth_axis)) = framing_axes([end[0] - start[0], end[1] - start[1], end[2] - start[2]]).ok() else {
+                continue;
+            };
+            out.push(FramingMember {
+                key,
+                role,
+                host: sys.host,
+                system: Some(system),
+                start,
+                end,
+                width,
+                depth,
+                plies,
+                plies_axis,
+                width_axis,
+                depth_axis,
+                material: material.clone(),
+                density,
+                params: BTreeMap::new(),
+            });
+            count += 1;
+            if count >= 5000 {
+                warnings.push("its contour needs more than 5000 members: use a wider spacing".to_string());
+                return (out, warnings);
+            }
+        }
+    }
+    if out.is_empty() {
+        warnings.push("its contour left no room for a member".to_string());
+    }
+    (out, warnings)
+}
+
+/// A computed framing member as a `FramingMember`, in its host's or its slope's frame.
+fn auto_from_member(
+    m: &Model,
+    sys: &FramingSystem,
+    f: &crate::framing::Framing,
+    mb: &crate::framing::Member,
+    system: Guid,
+) -> Option<FramingMember> {
+    use crate::framing::Grain;
+    let [origin, x] = f.frame_of(mb);
+    let perp = x.perp();
+    let at = |s: f64, a: f64| origin + x * s + perp * a;
+    let (start, end) = match mb.grain {
+        Grain::Up => {
+            let p = at((mb.s[0] + mb.s[1]) / 2.0, (mb.across[0] + mb.across[1]) / 2.0);
+            ([p.0, p.1, mb.bottom[0]], [p.0, p.1, mb.top[0]])
+        }
+        Grain::Along => {
+            let a = (mb.across[0] + mb.across[1]) / 2.0;
+            let (p, q) = (at(mb.s[0], a), at(mb.s[1], a));
+            ([p.0, p.1, (mb.bottom[0] + mb.top[0]) / 2.0], [q.0, q.1, (mb.bottom[1] + mb.top[1]) / 2.0])
+        }
+        Grain::Across => {
+            let s = (mb.s[0] + mb.s[1]) / 2.0;
+            let (p, q) = (at(s, mb.across[0]), at(s, mb.across[1]));
+            let z = (mb.bottom[0] + mb.top[0]) / 2.0;
+            ([p.0, p.1, z], [q.0, q.1, z])
+        }
+    };
+    let (width_axis, depth_axis) = framing_axes([end[0] - start[0], end[1] - start[1], end[2] - start[2]]).ok()?;
+    let (mut width, mut depth, mut plies, mut plies_axis) = (mb.section[0], mb.section[1], mb.plies, PliesAxis::Width);
+    let mut material = f.material.clone();
+    let mut density = None;
+    if let Some(section) = f_section(m, sys, mb.role) {
+        width = section.width;
+        depth = section.depth;
+        plies = section.plies;
+        plies_axis = section.plies_axis;
+        if !section.material.is_empty() {
+            material = section.material.clone();
+        }
+        density = section.density;
+    }
+    if let Some(w) = sys.rule.thickness {
+        width = w;
+    }
+    if let Some(d) = sys.rule.depth {
+        depth = d;
+    }
+    if let Some(m) = &sys.rule.material
+        && !m.is_empty()
+    {
+        material = m.clone();
+    }
+    if let Some(d) = sys.rule.density {
+        density = Some(d);
+    }
+    Some(FramingMember {
+        key: format!("auto/{}", mb.key),
+        role: mb.role,
+        host: sys.host,
+        system: Some(system),
+        start,
+        end,
+        width,
+        depth,
+        plies,
+        plies_axis,
+        width_axis,
+        depth_axis,
+        material,
+        density,
+        params: BTreeMap::new(),
+    })
+}
+
+/// A Framing System type's section for `role`, if the system names one.
+fn f_section<'a>(m: &'a Model, sys: &FramingSystem, role: crate::framing::Role) -> Option<&'a MemberSection> {
+    m.types.framing.get(sys.rule.framing_type.as_deref()?)?.sections.get(role.name())
+}
+
+/// A system's contour in plan: its `outline`, else its `envelope`, else its host's outline, with the holes no member is laid in.
+fn auto_contour(m: &Model, sys: &FramingSystem) -> Option<(Vec<P2>, Vec<Vec<P2>>)> {
+    // The box its grips gave it wins, as it does in a plan; Edit Boundary clears it, leaving `outline`.
+    if let Some([lo, hi]) = sys.envelope {
+        return Some((vec![P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])], Vec::new()));
+    }
+    if let Some(outline) = &sys.outline
+        && outline.len() >= 3
+    {
+        return Some((outline.clone(), sys.holes.clone()));
+    }
+    let host = sys.host.and_then(|g| m.elements.id(g))?;
+    match m.elements.get(host) {
+        Some(Element::Wall(_)) => Some((walls::outline_in(m, host, None), Vec::new())),
+        Some(Element::Floor(f)) => Some((f.boundary.clone(), f.openings.clone())),
+        Some(Element::Roof(r)) => Some((m.roof_outline(r), r.courtyards.iter().chain(&r.openings).cloned().collect())),
+        Some(Element::Ceiling(c)) => Some((c.boundary.clone(), c.openings.clone())),
+        _ => None,
+    }
+}
+
+/// The width, depth, plies, the way they lie, material, density and spacing a system's rule and type give its members.
+fn auto_section(m: &Model, sys: &FramingSystem, role: crate::framing::Role) -> (f64, f64, u32, PliesAxis, String, Option<f64>, f64) {
+    // The Framing Rule is the source of the sizes; a rule's own fields only fill in where a system names no rule.
+    let ft = sys.rule.framing_type.as_deref().and_then(|n| m.types.framing.get(n));
+    let mut width = ft.map(|t| t.thickness).or(sys.rule.thickness);
+    let mut depth = sys.rule.depth;
+    let mut plies = 1;
+    let mut plies_axis = PliesAxis::Width;
+    let mut material = ft.and_then(|t| t.material.clone()).or_else(|| sys.rule.material.clone()).unwrap_or_default();
+    let mut density = sys.rule.density;
+    if let Some(section) = ft.and_then(|t| t.sections.get(role.name())) {
+        width = Some(section.width);
+        depth = Some(section.depth);
+        plies = section.plies;
+        plies_axis = section.plies_axis;
+        if material.is_empty() {
+            material = section.material.clone();
+        }
+        if density.is_none() {
+            density = section.density;
+        }
+    }
+    if let Some(ft) = ft {
+        if width.is_none() {
+            width = Some(ft.thickness);
+        }
+        if material.is_empty() {
+            material = ft.material.clone().unwrap_or_default();
+        }
+    }
+    let spacing = ft.map(|t| t.spacing).or(sys.rule.spacing).unwrap_or(406.4);
+    (width.unwrap_or(38.0), depth.unwrap_or(89.0), plies, plies_axis, material, density, spacing)
+}
+
+/// The top of a system's plane: its `envelope`'s top, else its members sit on the level (bottom at 0).
+fn auto_z_top(sys: &FramingSystem, depth: f64) -> f64 {
+    match sys.envelope {
+        Some([_, hi]) if hi[2] > 0.0 => hi[2],
+        _ => depth,
+    }
+}
+
+/// The stretches of `poly` a line crosses, less those inside any of `holes`: `(from, to)` in the line's own coordinate,
+/// paired across the polygon so a concave contour leaves its gaps, and split where a hole cuts them.
+fn auto_spans(poly: &[P2], holes: &[Vec<P2>], along_x: bool, c: f64) -> Vec<(f64, f64)> {
+    let coord = |p: &P2| if along_x { p.1 } else { p.0 };
+    let run = |p: &P2| if along_x { p.0 } else { p.1 };
+    let crossings = |ring: &[P2]| {
+        let mut hits: Vec<f64> = Vec::new();
+        for i in 0..ring.len() {
+            let (p, q) = (ring[i], ring[(i + 1) % ring.len()]);
+            let (a, b) = (coord(&p), coord(&q));
+            if (a <= c) == (b <= c) || (a - b).abs() < 1e-9 {
+                continue;
+            }
+            let t = (c - a) / (b - a);
+            hits.push(run(&p) + t * (run(&q) - run(&p)));
+        }
+        hits.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        hits.iter().step_by(2).zip(hits.iter().skip(1).step_by(2)).map(|(&a, &b)| (a, b)).filter(|(a, b)| b > a).collect::<Vec<_>>()
+    };
+    let mut spans = crossings(poly);
+    for hole in holes {
+        for (a, b) in crossings(hole) {
+            spans = spans
+                .into_iter()
+                .flat_map(|(s, e)| {
+                    if b <= s || a >= e {
+                        vec![(s, e)]
+                    } else {
+                        let mut left = Vec::with_capacity(2);
+                        if s < a {
+                            left.push((s, a.min(e)));
+                        }
+                        if b < e {
+                            left.push((b.max(s), e));
+                        }
+                        left
+                    }
+                })
+                .filter(|(s, e)| e - s > 1e-9)
+                .collect();
+        }
+    }
+    spans
+}
+
+/// Makes `specs` the system's auto members: those by key updated, new ones made, its old auto members the specs no longer
+/// name removed. Manual members are left alone.
+fn apply_auto_members(m: &mut Model, system: Id, specs: Vec<FramingMember>) -> (usize, usize, usize) {
+    let guid = m.guid(system);
+    let mut existing: BTreeMap<String, Id> = BTreeMap::new();
+    for (id, e) in m.elements.iter() {
+        if let Element::FramingMember(mb) = e
+            && mb.system == Some(guid)
+            && mb.key.starts_with("auto/")
+        {
+            existing.insert(mb.key.clone(), *id);
+        }
+    }
+    let keys: BTreeSet<String> = specs.iter().map(|s| s.key.clone()).collect();
+    let (mut created, mut updated) = (0usize, 0usize);
+    for spec in specs {
+        match existing.get(&spec.key).copied() {
+            Some(id) => {
+                m.elements.insert(id, Element::FramingMember(spec));
+                updated += 1;
+            }
+            None => {
+                m.insert(Element::FramingMember(spec));
+                created += 1;
+            }
+        }
+    }
+    let mut removed = 0usize;
+    for (key, id) in existing {
+        if !keys.contains(&key) {
+            let guid = m.guid(id);
+            m.pinned.remove(&guid);
+            m.elements.remove(id);
+            removed += 1;
+        }
+    }
+    let members = framing_system_members(m, guid);
+    let guids: Vec<Guid> = members.iter().map(|id| m.guid(*id)).collect();
+    if let Some(Element::FramingSystem(written)) = m.elements.get_mut(system) {
+        written.members = guids;
+    }
+    (created, updated, removed)
+}
+
+fn framing_members(s: &mut Session, p: &Value) -> R {
+    let c = "framing_members";
+    let m = &s.model;
+    let system = framing_system_of(c, m, p, "system")?;
+    let system_guid = match system {
+        Some(id) => match m.elements.get(id) {
+            Some(Element::FramingSystem(s)) => Some((m.guid(id), s.host)),
+            _ => None,
+        },
+        None => None,
+    };
+    if system.is_some() && system_guid.is_none() {
+        return Err(bad(c, "`system` must name a framing system"));
+    }
+    let host = match p.get("host").filter(|v| !v.is_null()) {
+        Some(v) => Some(m.guid(element_id(c, m, v)?)),
+        None => system_guid.and_then(|(_, h)| h),
+    };
+    let host = host.and_then(|g| m.elements.id(g));
+    if let Some(h) = host
+        && !matches!(m.elements.get(h), Some(Element::Wall(_) | Element::Floor(_) | Element::Roof(_)))
+    {
+        return Err(bad(c, format!("`host` must be a wall, a floor or a roof, and {h} is not")));
+    }
+    let prune = flag(c, p, "prune")?;
+    if prune && system.is_none() {
+        return Err(bad(c, "`prune` needs a `system`: a package of manual members is never removed"));
+    }
+    let specs = p.get("members").and_then(Value::as_array).ok_or_else(|| bad(c, "`members` is required: a list of member specs"))?;
+    if specs.len() > 5000 {
+        return Err(bad(c, format!("`members` lists {} members; up to 5000 in one call", specs.len())));
+    }
+    // The members in its scope: its system's, or the manual group of its host.
+    let mut existing: BTreeMap<String, Id> = BTreeMap::new();
+    for (id, e) in m.elements.iter() {
+        if let Element::FramingMember(mb) = e {
+            let inside = match system {
+                Some(sys) => mb.system == Some(m.guid(sys)),
+                None => mb.system.is_none() && mb.host == host.map(|h| m.guid(h)),
+            };
+            if inside && existing.insert(mb.key.clone(), *id).is_some() {
+                return Err(bad(c, format!("two of its members have the key `{}`; rename one with `modify`", mb.key)));
+            }
+        }
+    }
+    let mut seen = BTreeSet::new();
+    let mut made = Vec::new();
+    for spec in specs {
+        let mut member = framing_member_spec(c, spec, host.map(|h| m.guid(h)), system.map(|sys| m.guid(sys)))?;
+        if !seen.insert(member.key.clone()) {
+            return Err(bad(c, format!("`{}` is in the list twice", member.key)));
+        }
+        // A field its spec leaves out keeps what the member had, so an update of its geometry alone loses neither its plies,
+        // its material, its density, its parameters nor the way its plies lie.
+        if let Some(Element::FramingMember(old)) = existing.get(&member.key).and_then(|id| m.elements.get(*id)) {
+            let absent = |key: &str| spec.get(key).is_none_or(Value::is_null);
+            if absent("plies") {
+                member.plies = old.plies;
+            }
+            if absent("plies_axis") {
+                member.plies_axis = old.plies_axis;
+            }
+            if absent("material") {
+                member.material = old.material.clone();
+            }
+            if absent("density") {
+                member.density = old.density;
+            }
+            if absent("params") {
+                member.params = old.params.clone();
+            }
+        }
+        made.push(member);
+    }
+    let removed_keys: Vec<String> = if prune { existing.keys().filter(|k| !seen.contains(*k)).cloned().collect() } else { Vec::new() };
+    // What is pinned is refused before anything changes.
+    for key in &removed_keys {
+        if let Some(id) = existing.get(key)
+            && m.pinned.contains(&m.guid(*id))
+        {
+            return Err(bad(c, format!("the member `{key}` is pinned; unpin it before pruning it")));
+        }
+    }
+    let m = s.model_mut();
+    let (mut created, mut updated) = (0usize, 0usize);
+    let mut result = Vec::new();
+    for member in made {
+        let id = match existing.get(&member.key).copied() {
+            Some(id) => {
+                m.elements.insert(id, Element::FramingMember(member.clone()));
+                updated += 1;
+                id
+            }
+            None => {
+                created += 1;
+                m.insert(Element::FramingMember(member.clone()))
+            }
+        };
+        result.push(json!({"key": member.key, "id": id, "guid": m.guid(id)}));
+    }
+    let mut removed = 0usize;
+    for key in removed_keys {
+        if let Some(id) = existing.get(&key) {
+            let guid = m.guid(*id);
+            m.pinned.remove(&guid);
+            m.elements.remove(id);
+            removed += 1;
+        }
+    }
+    if let Some(sys) = system {
+        let members = framing_system_members(m, m.guid(sys));
+        let guids: Vec<Guid> = members.iter().map(|id| m.guid(*id)).collect();
+        if let Some(Element::FramingSystem(written)) = m.elements.get_mut(sys) {
+            written.members = guids;
+        }
+    }
+    Ok(json!({
+        "system": system, "created": created, "updated": updated, "removed": removed, "members": result
+    }))
+}
+
 fn strip_footing(s: &mut Session, p: &Value) -> R {
     chain(s, p, "stripfooting")
 }
@@ -15569,6 +16792,9 @@ fn sides(c: &str, s: &mut Session, p: &Value, id: Id, level: Guid) -> Result<Vec
         base_offset: 0.0,
         host: Some(host),
         side: Some(side),
+        hosts: Vec::new(),
+        flip: false,
+        parts: Vec::new(),
     };
     Ok([Side::Left, Side::Right].into_iter().map(|side| m.insert(Element::Railing(railing(side)))).collect())
 }
@@ -15661,6 +16887,9 @@ fn railing(s: &mut Session, p: &Value) -> R {
         base_offset: 0.0,
         host,
         side,
+        hosts: Vec::new(),
+        flip: false,
+        parts: Vec::new(),
     };
     let made: Vec<Railing> = match id_opt(c, p, "host")? {
         // Along a stair's or a ramp's sides.
@@ -15677,12 +16906,177 @@ fn railing(s: &mut Session, p: &Value) -> R {
         None => {
             let mut r = base(level_param(c, m, p, "level")?, points(c, p, "path")?, None, None);
             r.base_offset = num(c, p, "base_offset")?.unwrap_or(0.0);
+            if let Some(Value::Array(a)) = p.get("hosts") {
+                r.hosts = a.iter().take(MAX_POINTS + 1).map(|v| element_id(c, m, v).map(|id| m.guid(id))).collect::<Result<_, _>>()?;
+            }
             vec![r]
         }
     };
     let m = s.model_mut();
     let ids: Vec<Id> = made.into_iter().map(|r| m.insert(Element::Railing(r))).collect();
     Ok(json!({"ids": ids}))
+}
+
+fn railing_hosts(s: &mut Session, p: &Value) -> R {
+    let c = "railing_hosts";
+    let m = &s.model;
+    let id = ids_param(c, m, p)?.into_iter().next().ok_or_else(|| bad(c, "`id` is required"))?;
+    let Some(Element::Railing(rl)) = m.elements.get(id) else { return Err(bad(c, format!("{id} isn't a railing"))) };
+    let mut rl = rl.clone();
+    let list = |key: &str| -> Result<Vec<Guid>, String> {
+        match p.get(key) {
+            v if absent(v) => Ok(Vec::new()),
+            Some(Value::Array(a)) if a.len() <= MAX_POINTS => a.iter().map(|v| element_id(c, m, v).map(|id| m.guid(id))).collect(),
+            Some(v) => Err(bad(c, format!("`{key}` is a list of up to {MAX_POINTS} element ids, not {v}"))),
+            None => Ok(Vec::new()),
+        }
+    };
+    let (add, remove) = (list("add")?, list("remove")?);
+    if rl.host.is_some_and(|h| remove.contains(&h)) {
+        // Its line stays where it is, as a path; it stops following that stair or ramp.
+        rl.path = stairs::railing(m, &rl).into_iter().map(|(p, _)| p).collect();
+        rl.host = None;
+        rl.side = None;
+    }
+    rl.hosts.retain(|h| !remove.contains(h));
+    for g in add {
+        if let Some(e) = m.elements.get(g)
+            && !matches!(e, Element::Stair(_) | Element::Ramp(_) | Element::Floor(_) | Element::Roof(_) | Element::Toposolid(_))
+        {
+            return Err(bad(
+                c,
+                format!("{} is a {}; a railing follows stairs, ramps, floors, roofs and toposolids", m.shown(g), e.category()),
+            ));
+        }
+        if rl.host != Some(g) && !rl.hosts.contains(&g) {
+            rl.hosts.push(g);
+        }
+    }
+    let hosts: Vec<Id> = crate::railings::hosts(&rl).into_iter().filter_map(|g| m.elements.id(g)).collect();
+    s.model_mut().elements.insert(id, Element::Railing(rl));
+    Ok(json!({"hosts": hosts}))
+}
+
+fn railing_part(s: &mut Session, p: &Value) -> R {
+    let c = "railing_part";
+    let m = &s.model;
+    let id = ids_param(c, m, p)?.into_iter().next().ok_or_else(|| bad(c, "`id` is required"))?;
+    let Some(Element::Railing(rl)) = m.elements.get(id) else { return Err(bad(c, format!("{id} isn't a railing"))) };
+    let mut rl = rl.clone();
+    let made = crate::railings::made(m, &rl);
+    let at = |v: &Value| -> Result<crate::model::PartAt, String> {
+        serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("a part is {{kind: rail|post|baluster|panel, name?, index}}: {e}")))
+    };
+    let mut targets: Vec<crate::model::PartAt> = Vec::new();
+    if let Some(v) = p.get("part").filter(|v| !v.is_null()) {
+        targets.push(at(v)?);
+    }
+    match p.get("parts") {
+        v if absent(v) => {}
+        Some(Value::Array(a)) if a.len() <= crate::railings::MAX_EDITS => {
+            for v in a {
+                targets.push(at(v)?);
+            }
+        }
+        Some(v) => return Err(bad(c, format!("`parts` is a list of up to {} parts, not {v}", crate::railings::MAX_EDITS))),
+        None => {}
+    }
+    for t in &targets {
+        if !made.iter().any(|x| x.at == *t) && !rl.parts.iter().any(|x| x.at == *t) {
+            return Err(bad(c, format!("railing {id} has no {}", crate::railings::named(t))));
+        }
+    }
+    let reset = flag(c, p, "reset")?;
+    let exclude = optional_flag(c, p, "exclude")?;
+    let height = match p.get("height") {
+        Some(Value::Null) => Some(None),
+        _ => num(c, p, "height")?.map(Some),
+    };
+    let material = match p.get("material") {
+        Some(Value::Null) => Some(None),
+        Some(Value::String(x)) if x.is_empty() => Some(None),
+        _ => string(c, p, "material")?.map(Some),
+    };
+    let params: Option<serde_json::Map<String, Value>> = match p.get("params") {
+        v if absent(v) => None,
+        Some(Value::Object(o)) => Some(o.clone()),
+        Some(v) => return Err(bad(c, format!("`params` is {{name: value, …}} (null takes one off), not {v}"))),
+        None => None,
+    };
+    let (start, end) = (num(c, p, "extend_start")?, num(c, p, "extend_end")?);
+    for t in targets {
+        let k = match rl.parts.iter().position(|x| x.at == t) {
+            Some(k) => k,
+            None => {
+                rl.parts.push(crate::model::RailingPartEdit { at: t.clone(), ..Default::default() });
+                rl.parts.len() - 1
+            }
+        };
+        let Some(e) = rl.parts.get_mut(k) else { continue };
+        if reset {
+            *e = crate::model::RailingPartEdit { id: e.id, guid: e.guid, at: t, ..Default::default() };
+        }
+        if let Some(x) = exclude {
+            e.excluded = x;
+        }
+        if let Some(h) = height {
+            e.height = h;
+        }
+        if let Some(mat) = &material {
+            e.material.clone_from(mat);
+        }
+        if let Some(x) = start {
+            e.extend_start = x;
+        }
+        if let Some(x) = end {
+            e.extend_end = x;
+        }
+        for (k, v) in params.iter().flatten() {
+            if v.is_null() {
+                e.params.remove(k);
+            } else {
+                e.params.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    rl.parts.retain(|e| !e.is_empty());
+    let listed = railing_parts_listed(&made, &rl);
+    s.model_mut().elements.insert(id, Element::Railing(rl));
+    Ok(json!({"parts": listed}))
+}
+
+/// Every part a railing's type makes (`made`), as `railing_part` lists it: which it is, its category and IFC class, its
+/// material, and what the railing changes of it.
+fn railing_parts_listed(made: &[crate::railings::Part], rl: &crate::model::Railing) -> Vec<Value> {
+    let mut seen = std::collections::BTreeSet::new();
+    made.iter()
+        .filter(|x| seen.insert(x.at.clone()))
+        .map(|x| {
+            let e = rl.parts.iter().find(|e| e.at == x.at);
+            let (class, kind, user) = crate::railings::ifc_class(x.at.kind);
+            let mut v = json!({
+                "kind": x.at.kind, "name": x.at.name, "index": x.at.index, "category": x.at.kind.category(),
+                "ifc": format!("{class}.{}", user.unwrap_or(kind)),
+                "material": e.and_then(|e| e.material.clone()).unwrap_or_else(|| x.material.clone()),
+                "excluded": e.is_some_and(|e| e.excluded),
+            });
+            if let Some(e) = e {
+                if let Some(h) = e.height {
+                    v["height"] = json!(h);
+                }
+                if e.extend_start != 0.0 {
+                    v["extend_start"] = json!(e.extend_start);
+                }
+                if e.extend_end != 0.0 {
+                    v["extend_end"] = json!(e.extend_end);
+                }
+                if !e.params.is_empty() {
+                    v["params"] = json!(e.params);
+                }
+            }
+            v
+        })
+        .collect()
 }
 
 fn roof(s: &mut Session, p: &Value) -> R {
@@ -15730,6 +17124,7 @@ fn roof(s: &mut Session, p: &Value) -> R {
     if absent(p.get("slopes")) {
         r.slopes = slopes_of_edges(&r, &lines, &[]);
     }
+    define_roof_slopes(m, &mut r, &lines).map_err(|e| bad(c, e))?;
     // Match sketch slopes before moving the edges: offsets keep their numbers, not their locations.
     // An edited boundary is already the eave outline, so this applies only at creation.
     if given && r.extrusion.is_none() {
@@ -15754,7 +17149,31 @@ fn roof(s: &mut Session, p: &Value) -> R {
 
 /// `lines` as a roof keeps them: none holds a `slope`, which the roof keeps as its `slopes`.
 fn unslope(lines: &[SketchLine]) -> Vec<SketchLine> {
-    lines.iter().map(|l| SketchLine { slope: None, ..l.clone() }).collect()
+    lines.iter().map(|l| SketchLine { slope: None, defines_slope: None, ..l.clone() }).collect()
+}
+
+/// Per-line slope definition overrides the existing gable choice, without discarding its pitch.
+/// Resolve automatic gables before applying explicit choices so they cannot override the sketch.
+fn define_roof_slopes(m: &Model, r: &mut Roof, lines: &[SketchLine]) -> Result<(), String> {
+    let said: Vec<_> = lines.iter().filter_map(|l| Some((l.points(), l.defines_slope?))).collect();
+    if said.is_empty() {
+        return Ok(());
+    }
+    let up = m.roof_uprights(r)?;
+    let gables: Vec<usize> = r
+        .edges()
+        .enumerate()
+        .filter_map(|(i, (a, b))| {
+            let upright = said.iter().find(|(drawn, _)| sketch::along(drawn, a, b)).map_or(up[i], |(_, defines)| !defines);
+            upright.then_some(i)
+        })
+        .collect();
+    if gables.iter().copied().eq(up.iter().enumerate().filter(|(_, u)| **u).map(|(i, _)| i)) {
+        return Ok(());
+    }
+    r.gables = gables;
+    r.gable = false;
+    Ok(())
 }
 
 /// The `slopes` of roof `r`'s footprint edges, as the sketch `lines` that say a `slope` give them: an edge along such a line has
@@ -15865,7 +17284,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
             panel_of: None,
             slant: 0.0,
             profile: Vec::new(),
-            framing: None,
+            framing_edits: Vec::new(),
         })
     };
     let (l, r) = (micron(at + n * (w / 2.0)), micron(at - n * (w / 2.0)));
@@ -15909,7 +17328,13 @@ fn sketch_param(c: &str, p: &Value, key: &str, old: &[SketchLine]) -> Result<Opt
             Given::Arc([a, b, t]) => Ok(SketchLine::arc(a, b, t)),
             Given::Full(k) => {
                 let curve = k.fields().curve().map_err(|e| bad(c, format!("`{key}` line {i}: {e}")))?;
-                let mut l = SketchLine { style: k.style.clone(), invisible: k.invisible, slope: k.slope, ..SketchLine::from(curve) };
+                let mut l = SketchLine {
+                    style: k.style.clone(),
+                    invisible: k.invisible,
+                    slope: k.slope,
+                    defines_slope: k.defines_slope,
+                    ..SketchLine::from(curve)
+                };
                 if k.id != 0 {
                     let id = k.id;
                     let was = old.iter().find(|o| o.id == id).ok_or_else(|| {
@@ -15997,30 +17422,35 @@ fn sketch_lines(s: &mut Session, p: &Value) -> R {
 }
 
 /// An element's sketch: the one it keeps, while that still draws its outline and holes; else their edges, as new lines.
-fn boundary_now(e: &Element) -> Option<Vec<SketchLine>> {
+fn boundary_now(m: &Model, e: &Element) -> Option<Vec<SketchLine>> {
     let (outline, holes) = match e {
         Element::Floor(f) => (f.boundary.clone(), f.openings.clone()),
         Element::Ceiling(x) => (x.boundary.clone(), x.openings.clone()),
         Element::Roof(r) if r.extrusion.is_none() => (r.boundary.clone(), r.courtyards.clone()),
-        Element::Shaft(sh) => (sh.boundary.clone(), Vec::new()),
+        Element::Shaft(sh) => (sh.boundary.clone(), sh.openings.clone()),
         _ => return None,
     };
     let kept = e.sketch().filter(|ls| sketch::draws(ls, &outline, &holes)).cloned();
     let mut lines = kept.unwrap_or_else(|| sketch::lines_of(&outline, &holes));
     // A roof's lines say the slope their edges share, when they have one of their own.
     if let Element::Roof(r) = e
-        && !r.slopes.is_empty()
         && r.edges().count() <= crate::model::MAX_ROOF_POINTS
     {
+        let up = m.roof_uprights(r).ok()?;
         for l in &mut lines {
             let drawn = l.points();
+            let defines: Vec<bool> =
+                r.edges().enumerate().filter(|(_, (a, b))| sketch::along(&drawn, *a, *b)).map(|(i, _)| !up[i]).collect();
+            l.defines_slope = defines.first().copied().filter(|first| defines.iter().all(|d| d == first));
             let mine: Vec<f64> = r
                 .edges()
                 .enumerate()
                 .filter(|(_, (a, b))| sketch::along(&drawn, *a, *b))
                 .map(|(i, _)| r.slopes.get(i).copied().unwrap_or(0.0))
                 .collect();
-            l.slope = mine.first().copied().filter(|first| mine.iter().all(|s| s == first));
+            if !r.slopes.is_empty() {
+                l.slope = mine.first().copied().filter(|first| mine.iter().all(|s| s == first));
+            }
         }
     }
     Some(lines)
@@ -16050,8 +17480,41 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         s.model_mut().elements.insert(id, Element::FilledRegion(FilledRegion { sketch: lines, ..r }));
         return Ok(json!({"id": id, "area_m2": m2(profile.area())}));
     }
-    let now =
-        boundary_now(&e).ok_or_else(|| bad(c, format!("{id} isn't a floor, a ceiling, a roof's footprint, a shaft or a filled region")))?;
+    // A framing system's contour, drawn with the same sketch as a floor's; its simple polygon is its own outline, with holes.
+    if let Element::FramingSystem(sys) = &e {
+        // The same contour a plan draws: the box its grips last gave it wins over the outline those grips replaced, so
+        // Edit Boundary opens where the person moved it, not where it was before.
+        let now = sys
+            .envelope
+            .map(|[lo, hi]| {
+                let ring = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])];
+                sketch::lines_of(&ring, &[])
+            })
+            .or_else(|| sys.outline.as_ref().map(|o| sketch::lines_of(o, &sys.holes)))
+            .or_else(|| {
+                m.framing_system_box(sys).map(|(lo, hi)| {
+                    let ring = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])];
+                    sketch::lines_of(&ring, &[])
+                })
+            })
+            .unwrap_or_default();
+        let Some((r, _lines)) = sketched(c, p, "", &now)? else { return Ok(json!({"id": id, "sketch": now})) };
+        let mut new = sys.clone();
+        new.outline = Some(r.outer.clone());
+        new.holes = r.holes.clone();
+        new.envelope = None;
+        let id = m.elements.id(id).ok_or_else(|| bad(c, "no such element"))?;
+        s.model_mut().elements.insert(id, Element::FramingSystem(new));
+        // Its own members follow the contour just drawn, as they do when its grips move it.
+        let generated = regenerate_auto(s, id, false);
+        let mut out = json!({"id": id, "area_m2": m2(r.area())});
+        if let Some(generated) = generated {
+            out["generated"] = generated;
+        }
+        return Ok(out);
+    }
+    let now = boundary_now(m, &e)
+        .ok_or_else(|| bad(c, format!("{id} isn't a floor, a ceiling, a roof's footprint, a shaft or a filled region")))?;
     if !absent(p.get("sketch"))
         && let Some((room, part)) = m.finish_of(id)
     {
@@ -16070,8 +17533,7 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
             Element::Floor(Floor { boundary: r.outer, openings: r.holes, sketch: lines, shape, ..f })
         }
         Element::Ceiling(x) => Element::Ceiling(Ceiling { boundary: r.outer, openings: r.holes, sketch: lines, ..x }),
-        Element::Shaft(_) if !r.holes.is_empty() => return Err(bad(c, "a shaft is one outline with no holes in it")),
-        Element::Shaft(sh) => Element::Shaft(Shaft { boundary: r.outer, sketch: lines, ..sh }),
+        Element::Shaft(sh) => Element::Shaft(Shaft { boundary: r.outer, openings: r.holes, sketch: lines, ..sh }),
         Element::Roof(old) => {
             let mut new = Roof { boundary: r.outer, courtyards: r.holes, gables: Vec::new(), sketch: unslope(&lines), ..old.clone() };
             // A slope stays with its edge too, where the edge stays or is cut in two; the lines may say it instead.
@@ -16085,6 +17547,7 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
                 |(a, b): (P2, P2), (c, d): (P2, P2)| (a.dist(c) <= TOL && b.dist(d) <= TOL) || (a.dist(d) <= TOL && b.dist(c) <= TOL);
             let kept: Vec<(P2, P2)> = old.edges().enumerate().filter(|(i, _)| old.gables.contains(i)).map(|(_, e)| e).collect();
             new.gables = new.edges().enumerate().filter(|(_, e)| kept.iter().any(|k| same(*k, *e))).map(|(i, _)| i).collect();
+            define_roof_slopes(m, &mut new, &lines).map_err(|e| bad(c, e))?;
             Element::Roof(new)
         }
         _ => return Err(bad(c, format!("{id} isn't a floor, a ceiling, a roof's footprint or a shaft"))),
@@ -20026,26 +21489,97 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     None => was.unwrap_or_default(),
                 };
                 let thickness = crate::curtain::envelope(m, &curtain).map_or(0.0, |(front, back)| front + back);
-                WallType { thickness, layers: Vec::new(), curtain: Some(curtain) }
+                WallType { thickness, layers: Vec::new(), curtain: Some(curtain), framing: None }
             } else {
                 let (thickness, layers) =
                     layered(c, p, m.types.wall.get(&name).map(|t| (t.thickness, t.layers.as_slice())), thickness, &need)?;
-                WallType { thickness, layers, curtain: None }
+                // Its framing type: given, or none (`null`), or as it was.
+                let framing = match p.get("framing") {
+                    None => m.types.wall.get(&name).and_then(|t| t.framing.clone()),
+                    Some(Value::Null) => None,
+                    Some(Value::String(f)) => {
+                        if !m.types.framing.contains_key(f)
+                            && let Some(preset) = crate::framing::preset(m, f)
+                        {
+                            m.types.framing.insert(f.clone(), preset);
+                        }
+                        Some(f.clone())
+                    }
+                    Some(_) => return Err(bad(c, "`framing` is a framing type's name, or null for none")),
+                };
+                WallType { thickness, layers, curtain: None, framing }
             };
             m.types.wall.insert(name.clone(), t.clone());
+            if t.framing.is_some() {
+                crate::framing::mark_framed(m, &name);
+            }
+            crate::framing::sync_wall_types(m);
+            json!(m.types.wall.get(&name).cloned().unwrap_or(t))
+        }
+        "framingsystem" => {
+            let old = m.types.framing_system.get(&name).cloned();
+            let mut t = old.unwrap_or_default();
+            if let Some(kind) = string(c, p, "kind")? {
+                t.kind = SystemKind::parse(&kind).ok_or_else(|| {
+                    let names: Vec<&str> = SystemKind::ALL.iter().map(|k| k.name()).collect();
+                    bad(c, format!("`kind` is one of {}, got `{kind}`", names.join(", ")))
+                })?;
+            }
+            for (key, slot) in [
+                ("spacing", &mut t.spacing),
+                ("thickness", &mut t.thickness),
+                ("depth", &mut t.depth),
+                ("header_height", &mut t.header_height),
+            ] {
+                if let Some(v) = num(c, p, key)? {
+                    *slot = Some(v);
+                }
+            }
+            if let Some(v) = num(c, p, "density")? {
+                t.density = Some(v);
+            }
+            for (key, slot) in [("material", &mut t.material), ("direction", &mut t.direction), ("framing_type", &mut t.framing_type)] {
+                if let Some(v) = string(c, p, key)? {
+                    *slot = Some(v);
+                }
+            }
+            if let Some(v) = p.get("sections").filter(|v| !v.is_null()) {
+                t.sections = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`sections`: {e}")))?;
+            }
+            if t.framing_type.as_deref().unwrap_or("").trim().is_empty() {
+                return Err(bad(
+                    c,
+                    "a Framing System type needs a Framing Rule (`framing_type`); make one with \
+                     `type {category: \"framing\", name: ...}` or in Project Browser > Families > Framing Rules",
+                ));
+            }
+            m.types.framing_system.insert(name.clone(), t.clone());
             json!(t)
         }
         "floor" => {
             let (thickness, layers) =
                 layered(c, p, m.types.floor.get(&name).map(|t| (t.thickness, t.layers.as_slice())), thickness, &need)?;
-            let t = FloorType { thickness, layers };
+            let framing = match p.get("framing") {
+                None => m.types.floor.get(&name).and_then(|t| t.framing.clone()),
+                Some(Value::Null) => None,
+                Some(Value::String(f)) => {
+                    if !m.types.framing.contains_key(f)
+                        && let Some(preset) = crate::framing::preset(m, f)
+                    {
+                        m.types.framing.insert(f.clone(), preset);
+                    }
+                    Some(f.clone())
+                }
+                Some(_) => return Err(bad(c, "`framing` is a framing type's name, or null for none")),
+            };
+            let t = FloorType { thickness, layers: with_structure(thickness, layers), framing };
             m.types.floor.insert(name.clone(), t.clone());
             json!(t)
         }
         "toposolid" => {
             let (thickness, layers) =
                 layered(c, p, m.types.toposolid.get(&name).map(|t| (t.thickness, t.layers.as_slice())), thickness, &need)?;
-            let t = FloorType { thickness, layers };
+            let t = FloorType { thickness, layers, framing: None };
             m.types.toposolid.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -20117,7 +21651,20 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         }
         "roof" => {
             let (thickness, layers) = layered(c, p, m.types.roof.get(&name).map(|t| (t.thickness, t.layers.as_slice())), thickness, &need)?;
-            let t = RoofType { thickness, layers };
+            let framing = match p.get("framing") {
+                None => m.types.roof.get(&name).and_then(|t| t.framing.clone()),
+                Some(Value::Null) => None,
+                Some(Value::String(f)) => {
+                    if !m.types.framing.contains_key(f)
+                        && let Some(preset) = crate::framing::preset(m, f)
+                    {
+                        m.types.framing.insert(f.clone(), preset);
+                    }
+                    Some(f.clone())
+                }
+                Some(_) => return Err(bad(c, "`framing` is a framing type's name, or null for none")),
+            };
+            let t = RoofType { thickness, layers: with_structure(thickness, layers), framing };
             m.types.roof.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -20271,12 +21818,52 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
             m.types.stair.insert(name.clone(), t.clone());
             json!(t)
         }
+        // A railing type: its rails, posts and balusters, and panel, each list given whole (`[]` or null, none); or the
+        // older kind's height and baluster spacing. With rails, its height is the top of the highest.
         "railing" => {
-            let old = m.types.railing.get(&name).cloned();
-            let t = RailingType {
-                height: height.or(old.as_ref().map(|t| t.height)).ok_or_else(|| need("height"))?,
-                spacing: num(c, p, "spacing")?.or(old.as_ref().map(|t| t.spacing)).unwrap_or(0.0),
+            let old = m.types.railing.get(&name).cloned().unwrap_or_default();
+            fn part<T: serde::de::DeserializeOwned + Default>(c: &str, p: &Value, key: &str, old: T, shape: &str) -> Result<T, String> {
+                match p.get(key) {
+                    None => Ok(old),
+                    Some(Value::Null) => Ok(T::default()),
+                    Some(v) => serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`{key}` is {shape}: {e}"))),
+                }
+            }
+            let rails = part(
+                c,
+                p,
+                "rails",
+                old.rails,
+                "[{name, shape?: rectangle|circle, width, depth?, height, offset?, material?, bend?, corner?, extend_start?, extend_end?, params?}, …]",
+            )?;
+            let posts = part(
+                c,
+                p,
+                "posts",
+                old.posts,
+                "[{name, kind?: post|baluster, shape?, width, depth?, spacing, steps?, skip_ends?, skip_landings?, flight_ends?, justify?, shift?, single?, bottom?: rail, bottom_offset?, top?: rail, top_offset?, offset?, material?, params?}, …]",
+            )?;
+            let panel =
+                part(c, p, "panel", old.panel, "{thickness, offset?, bottom?, top?: rail, top_gap?, side_gap?, material?, params?}")?;
+            let height = height.or((old.height > 0.0).then_some(old.height));
+            let mut t = RailingType {
+                height: height.unwrap_or(0.0),
+                spacing: num(c, p, "spacing")?.unwrap_or(old.spacing),
+                rails,
+                posts,
+                panel,
+                transition: part(c, p, "transition", old.transition, "\"continuous\", \"gooseneck\" or \"separate\"")?,
+                extra: num(c, p, "extra")?.unwrap_or(old.extra),
+                extension: num(c, p, "extension")?.unwrap_or(old.extension),
+                plan: part(c, p, "plan", old.plan, "{below?, same?, above?}, each a way a stair shows in plan")?,
+                line_visible: string(c, p, "line_visible")?.unwrap_or(old.line_visible),
+                line_hidden: string(c, p, "line_hidden")?.unwrap_or(old.line_hidden),
             };
+            if !t.rails.is_empty() {
+                t.height = crate::railings::height(&t);
+            } else if height.is_none() {
+                return Err(need("height"));
+            }
             m.types.railing.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -20353,6 +21940,8 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
             }
             let t: crate::framing::FramingType = serde_json::from_value(v).map_err(|e| bad(c, format!("a framing type: {e}")))?;
             m.types.framing.insert(name.clone(), t.clone());
+            // The wall types framed with it: their framed layer as deep as it.
+            crate::framing::sync_wall_types(m);
             json!(t)
         }
         other => {
@@ -20508,6 +22097,15 @@ fn steel(c: &str, p: &Value, cat: &str, old: Option<&crate::model::Profile>) -> 
 /// A layered type's thickness and layers from `type`'s params, over the one named that way already
 /// (`old`). With layers, it's as thick as they are; a new thickness alone goes to its first
 /// structure layer (else its thickest).
+/// A floor's or a roof's layers, with a real structure layer when it holds only a thickness: `frame` and the layer table see
+/// the same type.
+fn with_structure(thickness: f64, mut layers: Vec<Layer>) -> Vec<Layer> {
+    if layers.is_empty() {
+        layers.push(Layer { thickness, ..Layer::default() });
+    }
+    layers
+}
+
 fn layered(
     c: &str,
     p: &Value,
@@ -20681,9 +22279,35 @@ fn room_finish(s: &mut Session, p: &Value) -> R {
     )
 }
 
+fn pick_new_host(s: &mut Session, p: &Value) -> R {
+    let c = "pick_new_host";
+    only(c, p, &["id", "wall", "offset"])?;
+    if s.editing_group().is_some() {
+        return Err(bad(c, "Pick New Host is unavailable while editing a group; finish or cancel Edit Group first"));
+    }
+    let required = |key| p.get(key).ok_or_else(|| bad(c, format!("`{key}` is required")));
+    let id = element_id(c, &s.model, required("id")?)?;
+    let wall = element_id(c, &s.model, required("wall")?)?;
+    let offset = num(c, p, "offset")?.ok_or_else(|| bad(c, "`offset` in mm from the target wall's start is required"))?;
+    crate::rehost::target(&s.model, id, wall).map_err(|e| bad(c, e))?;
+    let host = s.model.guid(wall);
+    modify(s, &json!({"id": id, "host": host, "offset": offset}))
+}
+
 fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
     let fields = p.as_object().ok_or_else(|| bad(c, "params must be {id | ids, …fields}"))?;
+    let roof_mode = string(c, p, "roof_slope_mode")?;
+    if roof_mode.as_deref().is_some_and(|mode| !matches!(mode, "inherited" | "all")) {
+        return Err(bad(c, "`roof_slope_mode` must be `inherited` or `all`"));
+    }
+    let allow_eave = flag(c, p, "allow_eave_change")?;
+    if (roof_mode.is_some() || fields.contains_key("allow_eave_change")) && !fields.contains_key("slope") {
+        return Err(bad(c, "roof pitch choices require `slope`"));
+    }
+    if roof_mode.as_deref() == Some("all") && fields.contains_key("slopes") {
+        return Err(bad(c, "give `roof_slope_mode: all` or explicit `slopes`, not both"));
+    }
     let m = &s.model;
     let ids = ids_param(c, m, p)?;
     let mut edited = Vec::new();
@@ -20692,6 +22316,9 @@ fn modify(s: &mut Session, p: &Value) -> R {
     let moving_footings: Vec<Id> =
         ids.iter().copied().filter(|id| m.elements.get(*id).is_some_and(|e| e.category() == "stripfooting")).collect();
     let mut following: Vec<(Id, Element)> = Vec::new();
+    let mut section_updates: Vec<(Id, Element)> = Vec::new();
+    // Systems put on another type: their already-generated members are laid again from the new rule.
+    let mut regenerate: Vec<Id> = Vec::new();
     for &id in &ids {
         if m.is_pinned(id)
             && let Some(k) = fields.keys().find(|k| PLACED_BY.contains(&k.as_str()))
@@ -20702,6 +22329,9 @@ fn modify(s: &mut Session, p: &Value) -> R {
             ));
         }
         let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
+        if (roof_mode.is_some() || fields.contains_key("allow_eave_change")) && !matches!(e,Element::Roof(r) if r.extrusion.is_none()) {
+            return Err(bad(c, "roof pitch choices apply only to footprint roofs"));
+        }
         // A room's floor and ceiling are its room's: `room_finish` lets one go or makes it again, and one that follows a
         // room is where and what the room's type says.
         if matches!(e, Element::Room(_))
@@ -20724,7 +22354,12 @@ fn modify(s: &mut Session, p: &Value) -> R {
         let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
         for (k, val) in fields {
             let val = match k.as_str() {
-                "id" | "ids" => continue,
+                "id" | "ids" | "roof_slope_mode" | "allow_eave_change" => continue,
+                // A wall put on another of its lines: what stays where it is ([`modify`]'s notes).
+                "keep" if matches!(e, Element::Wall(_)) => match val.as_str() {
+                    Some("line" | "body") => continue,
+                    _ => return Err(bad(c, format!("wall {id}: `keep` is `line` (its location line stays, the wall moves) or `body`"))),
+                },
                 // An image's height, and a PDF's scale (1 : n, its paper's size n times), set its width: it keeps its aspect.
                 "height" | "scale" if matches!(e, Element::Image(_)) => {
                     let Element::Image(im) = e else { continue };
@@ -20772,6 +22407,62 @@ fn modify(s: &mut Session, p: &Value) -> R {
             }
         }
         let mut e2 = serde_json::from_value::<Element>(v).map_err(|e| bad(c, format!("element {id}: {e}")))?;
+        // A Framing System put on another of its types takes the type's kind and rule; its contour and members stay.
+        if let (Element::FramingSystem(old), Element::FramingSystem(new)) = (e, &mut e2)
+            && (old.type_name != new.type_name || fields.contains_key("type"))
+            && !new.type_name.is_empty()
+            && let Some(t) = m.types.framing_system.get(&new.type_name)
+        {
+            if t.framing_type.as_deref().unwrap_or("").trim().is_empty() {
+                return Err(bad(
+                    c,
+                    format!("the Framing System type `{}` has no Framing Rule; edit it and choose one first", new.type_name),
+                ));
+            }
+            new.rule = t.rule(m);
+            let system = m.guid(id);
+            for (mid, me) in &m.elements {
+                let Element::FramingMember(mb) = me else { continue };
+                if mb.system != Some(system) {
+                    continue;
+                }
+                let Some(section) = t.sections.get(mb.role.name()) else { continue };
+                let mut mb = mb.clone();
+                mb.width = section.width;
+                mb.depth = section.depth;
+                mb.plies = section.plies;
+                mb.plies_axis = section.plies_axis;
+                mb.material = section.material.clone();
+                mb.density = section.density;
+                section_updates.push((*mid, Element::FramingMember(mb)));
+            }
+            regenerate.push(id);
+        }
+        if let (Element::Roof(old), Element::Roof(next)) = (e, &mut e2)
+            && old.extrusion.is_none()
+            && next.extrusion.is_none()
+            && fields.contains_key("slope")
+        {
+            *next = m.roof_with_pitch(next, next.slope, roof_mode.as_deref() == Some("all"))?;
+            let individual = m.roof_pitch_summary(old)?.individual || m.roof_pitch_summary(next)?.individual;
+            if old.slope != next.slope && individual {
+                let delta = m.roof_eave_height(next) - m.roof_eave_height(old);
+                if roof_mode.is_none() {
+                    return Err(bad(
+                        c,
+                        format!(
+                            "roof {id}: choose `roof_slope_mode` (`inherited` keeps individual pitches; `all` changes all defining pitches). Eave height change: {delta:+.3} mm"
+                        ),
+                    ));
+                }
+                if delta.abs() > 1e-6 && !allow_eave {
+                    return Err(bad(
+                        c,
+                        format!("roof {id}: eave height changes by {delta:+.3} mm; accept with `allow_eave_change: true` or cancel"),
+                    ));
+                }
+            }
+        }
         // A note's new text keeps its runs on what didn't change, unless it is given runs of its own.
         if let (Element::Text(old), Element::Text(n)) = (e, &mut e2)
             && old.text != n.text
@@ -20809,9 +22500,11 @@ fn modify(s: &mut Session, p: &Value) -> R {
                 }
             }
         }
-        // A wall put on another of its lines stays where it is: its line moves across it instead.
+        // A wall put on another of its lines keeps its line where it is, and moves across it, as its joins keep their
+        // corners (`walls::ends_meet`); with `keep: body` the wall stays where it is and its line moves across it instead.
         if let (Element::Wall(old), Element::Wall(w)) = (e, &mut e2)
             && old.location != w.location
+            && fields.get("keep").and_then(Value::as_str) == Some("body")
             && !fields.contains_key("start")
             && !fields.contains_key("end")
         {
@@ -20836,6 +22529,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
         edited.push((id, e2));
     }
     edited.extend(rescaled);
+    edited.extend(section_updates);
     // A footing under a wall raised or lowered goes with it, unless the command set the footing itself.
     for (fid, e) in following {
         if !ids.contains(&fid) {
@@ -20846,6 +22540,23 @@ fn modify(s: &mut Session, p: &Value) -> R {
     let m = s.model_mut();
     for (id, e) in edited {
         m.elements.insert(id, e);
+    }
+    for id in regenerate {
+        // A system that already had generated members follows its new type; one that had none waits for `generate`.
+        let m = &*s.model;
+        let generated = m
+            .elements
+            .iter()
+            .any(|(_, e)| matches!(e, Element::FramingMember(mb) if mb.system == Some(m.guid(id)) && mb.key.starts_with("auto/")));
+        if !generated {
+            continue;
+        }
+        let guid = m.guid(id);
+        let specs = match m.elements.get(id) {
+            Some(Element::FramingSystem(sys)) => auto_members(m, sys, guid).0,
+            _ => continue,
+        };
+        apply_auto_members(s.model_mut(), id, specs);
     }
     match (p.get("ids"), ids.as_slice()) {
         (None, [one]) => Ok(element_json(&s.model, *one)),
@@ -21183,10 +22894,12 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             // Its top's pattern goes with it: turned as the element turns, moved as its origin moves.
             (t.pattern_origin, t.pattern_angle) = turned(f, t.pattern_origin, t.pattern_angle);
         }
-        Element::Shaft(Shaft { boundary, .. }) => {
-            boundary.iter_mut().for_each(|q| *q = f(*q));
-            if mo.mirror {
-                boundary.reverse();
+        Element::Shaft(Shaft { boundary, openings, .. }) => {
+            for ring in std::iter::once(boundary).chain(openings.iter_mut()) {
+                ring.iter_mut().for_each(|q| *q = f(*q));
+                if mo.mirror {
+                    ring.reverse();
+                }
             }
         }
         // Its top outline goes the same way, twin for twin.
@@ -21242,6 +22955,50 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
                 v.reference = v.reference.map(|[a, b]| [micron(f(a)), micron(f(b))]);
             }
             crate::elevation::settle(v);
+        }
+        // A member's axis and section directions go with it; its heights stay.
+        Element::FramingMember(mb) => {
+            let lift = |p: [f64; 3]| {
+                let q = f(P2(p[0], p[1]));
+                [q.0, q.1, p[2]]
+            };
+            const FAR: f64 = 1e6;
+            let o = f(P2(0.0, 0.0));
+            let dir = |v: [f64; 3]| {
+                let q = f(P2(v[0] * FAR, v[1] * FAR));
+                [(q.0 - o.0) / FAR, (q.1 - o.1) / FAR, v[2]]
+            };
+            (mb.start, mb.end) = (lift(mb.start), lift(mb.end));
+            mb.width_axis = dir(mb.width_axis);
+            mb.depth_axis = dir(mb.depth_axis);
+        }
+        // A system's path, contour, holes and box go with it; its host stays where it is.
+        Element::FramingSystem(sys) => {
+            if let Some(path) = &mut sys.path {
+                *path = path.map(f);
+            }
+            if let Some(outline) = &mut sys.outline {
+                outline.iter_mut().for_each(|q| *q = f(*q));
+                if mo.mirror {
+                    outline.reverse();
+                }
+            }
+            for hole in &mut sys.holes {
+                hole.iter_mut().for_each(|q| *q = f(*q));
+                if mo.mirror {
+                    hole.reverse();
+                }
+            }
+            if let Some(at) = &mut sys.at {
+                let q = f(P2(at[0], at[1]));
+                *at = [q.0, q.1];
+            }
+            if let Some([lo, hi]) = &mut sys.envelope {
+                let a = f(P2(lo[0], lo[1]));
+                let b = f(P2(hi[0], hi[1]));
+                *lo = [a.0.min(b.0), a.1.min(b.1), lo[2]];
+                *hi = [a.0.max(b.0), a.1.max(b.1), hi[2]];
+            }
         }
     }
     Ok(e)
@@ -21394,11 +23151,31 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
     // What is on a face of a floor, a ceiling or a roof taken whole goes with it, as Revit's hosted elements do; what is
     // on a wall's side keeps its place along it, so the wall takes it (mirrored, from its other end).
     let (carried_faces, on_sides) = face_hosted(m, ids);
-    let ids: Vec<Id> = if end.is_none() {
+    let mut ids: Vec<Id> = if end.is_none() {
         ids.iter().copied().filter(|id| !on_sides.contains(id)).chain(carried_faces.into_iter().filter(|id| !ids.contains(id))).collect()
     } else {
         ids.to_vec()
     };
+    // A manual framing system carries its members: they are its own, not their host's.
+    if end.is_none() {
+        let systems: BTreeSet<Guid> = ids
+            .iter()
+            .filter_map(|id| match m.elements.get(*id) {
+                Some(Element::FramingSystem(sys)) if sys.host.is_none() => Some(m.guid(*id)),
+                _ => None,
+            })
+            .collect();
+        if !systems.is_empty() {
+            for (member, e) in m.elements.iter() {
+                if let Element::FramingMember(mb) = e
+                    && mb.system.is_some_and(|system| systems.contains(&system))
+                    && !ids.contains(member)
+                {
+                    ids.push(*member);
+                }
+            }
+        }
+    }
     let ids = ids.as_slice();
     let sides: Vec<(Id, Element)> = if end.is_none() && mo.mirror {
         on_sides.iter().filter_map(|id| Some((*id, side_mirrored(m, m.elements.get(*id)?)?))).collect()
@@ -21560,7 +23337,8 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
     // The walls whose ends may lie on a taken wall's line as it was, and those near a taken footing: its end
     // or span may meet a wall's end there, as the footing's own outline meets it.
     let boxes: Vec<_> = moved.iter().map(|(before, _)| (crate::derived::axis_box(before), m.base_z(before), m.top_z(before))).collect();
-    let mut near = if boxes.is_empty() { BTreeSet::new() } else { lookup.walls_near_at(&boxes, 2.0 * TOL) };
+    // As far off as the thickest wall: a wall on another location line ends across a taken one's end, its line's end apart.
+    let mut near = if boxes.is_empty() { BTreeSet::new() } else { lookup.walls_near_at(&boxes, thickest + 2.0 * TOL) };
     for (rid, (before, _)) in &taken {
         let Some(e) = m.elements.get(*rid) else { continue };
         let Some(g) = m.run_geom(e) else { continue };
@@ -21583,10 +23361,19 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             continue;
         }
         let mut n = w.clone();
-        for (end, at) in [(&mut n.start, w.start), (&mut n.end, w.end)] {
+        for (end, at, at_end) in [(&mut n.start, w.start, false), (&mut n.end, w.end, true)] {
             for (before, after) in moved.iter().filter(|(before, _)| before.join && stacked(m, w, before)) {
                 if at.dist(before.start) <= TOL || at.dist(before.end) <= TOL {
                     *end = if at.dist(before.start) <= TOL { after.start } else { after.end };
+                    break;
+                }
+                // Ends meeting across each other, of walls on different location lines: it goes as far as that end went.
+                if let Some((from, to)) = [(before.start, after.start, false), (before.end, after.end, true)]
+                    .into_iter()
+                    .find(|(_, _, its_end)| crate::walls::ends_meet(m, w, at_end, before, *its_end))
+                    .map(|(from, to, _)| (from, to))
+                {
+                    *end = micron(at + (to - from));
                     break;
                 }
                 if Axis::of(before).distance(at, 0.0) <= TOL {
@@ -21936,7 +23723,12 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
                     _ => None,
                 }))
             }
-            Element::Railing(r) => r.host = r.host.map(|h| hosts.get(&h).copied().unwrap_or(h)),
+            Element::Railing(r) => {
+                r.host = r.host.map(|h| hosts.get(&h).copied().unwrap_or(h));
+                for h in &mut r.hosts {
+                    *h = hosts.get(h).copied().unwrap_or(*h);
+                }
+            }
             // On the copy of its host's face, where its place there puts it.
             Element::Component(cp)
                 if cp.host.is_some_and(|h| matches!(h.host, HostRef::Face { .. }) && hosts.contains_key(&h.host.guid())) =>
@@ -22577,11 +24369,13 @@ fn move_in_view(s: &mut Session, view: Id, ids: &[Id], by: P2) -> R {
             Element::Component(cmp) if cmp.host.is_none() && !m.placed_by_points(cmp) => {
                 edits.push(json!({"id":id,"at":[cmp.at.0+xy.0,cmp.at.1+xy.1],"offset":cmp.offset+delta[2]}));
             }
+            // A level goes up or down, and what stands on it with it.
+            Element::Level(l) => edits.push(json!({"id": id, "elevation": l.elevation + delta[2]})),
             _ => {
                 return Err(bad(
                     c,
                     format!(
-                        "{} {id}: Move in sections/elevations currently supports own-view annotations, straight-wall openings and unhosted components",
+                        "{} {id}: Move in sections/elevations currently supports own-view annotations, levels, straight-wall openings and unhosted components",
                         e.category()
                     ),
                 ));
@@ -22597,10 +24391,79 @@ fn move_in_view(s: &mut Session, view: Id, ids: &[Id], by: P2) -> R {
     Ok(json!({"moved":ids}))
 }
 
+/// `by`, [dx, dy] or [dx, dy, dz] mm: how far in plan, and how far up.
+fn shift_param(c: &str, p: &Value) -> Result<(P2, f64), String> {
+    match p.get("by") {
+        Some(v @ Value::Array(a)) if a.len() == 3 => {
+            let q = point3(v).ok_or_else(|| bad(c, format!("`by` must be [dx, dy] or [dx, dy, dz] in mm, got {v}")))?;
+            Ok((P2(q[0], q[1]), q[2]))
+        }
+        _ => Ok((point_req(c, p, "by")?, 0.0)),
+    }
+}
+
+/// The name a copy of level `name` takes: the next number after its own that no level has (`Level 2` gives `Level 3`), or
+/// `name 2` onward where it ends in none.
+fn next_level_name(m: &Model, name: &str) -> String {
+    let taken: BTreeSet<String> = m.levels().into_iter().map(|(_, l)| l.name.clone()).collect();
+    let digits = name.len() - name.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    let (stem, n) = match name.get(name.len() - digits..).and_then(|d| d.parse::<u64>().ok()) {
+        Some(n) => (name[..name.len() - digits].to_string(), n),
+        None => (format!("{name} "), 1),
+    };
+    (n.saturating_add(1)..n.saturating_add(10_000))
+        .map(|k| format!("{stem}{k}"))
+        .find(|k| !taken.contains(k))
+        .unwrap_or_else(|| format!("{name} copy"))
+}
+
+/// The levels among `ids`, and the rest.
+fn levels_apart(m: &Model, ids: &[Id]) -> (Vec<Id>, Vec<Id>) {
+    ids.iter().partition(|id| matches!(m.elements.get(**id), Some(Element::Level(_))))
+}
+
+/// Each of `ids` raised by `dz` (`relevel::lifted`); a door or a window whose wall goes up with it stays on it as it is, and what
+/// has no height of its own stays. A group is refused: its members are its type's.
+fn lift(c: &str, s: &mut Session, ids: &[Id], dz: f64) -> Result<(), String> {
+    if dz == 0.0 {
+        return Ok(());
+    }
+    let m = &s.model;
+    let raised: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
+    let mut changed = Vec::new();
+    for &id in ids {
+        let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
+        if crate::groups::instance(e).is_some() {
+            return Err(bad(c, format!("{} {id} is a group: it moves in plan; raise its members in Edit Group", e.category())));
+        }
+        if let Element::Door(o) | Element::Window(o) = e
+            && raised.contains(&o.host)
+        {
+            continue;
+        }
+        if let Some(up) = crate::relevel::lifted(m, e, dz) {
+            changed.push((id, up));
+        }
+    }
+    let model = s.model_mut();
+    for (id, e) in changed {
+        if let Some(slot) = model.elements.get_mut(id) {
+            *slot = e;
+        }
+    }
+    Ok(())
+}
+
 fn move_elements(s: &mut Session, p: &Value) -> R {
     let c = "move";
     let ids = ids_param(c, &s.model, p)?;
-    let by = point_req(c, p, "by")?;
+    let (by, dz) = shift_param(c, p)?;
+    if dz != 0.0 && (!absent(p.get("view")) || !absent(p.get("end"))) {
+        return Err(bad(c, "`by` [dx, dy, dz] moves whole elements in the model: give no `view` or `end` with a dz"));
+    }
+    if dz != 0.0 {
+        refuse_pinned(c, &s.model, &ids, "move")?;
+    }
     if !absent(p.get("view")) {
         let view = view_param(c, &s.model, p, false)?;
         if !absent(p.get("end")) || s.model.section(view).is_none() {
@@ -22637,17 +24500,54 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
             "`end` moves an end of one wall or one run, or of one grid, or a part of one section or elevation; give `ids` one of those",
         ));
     }
-    // A group goes with its members.
-    let taken = if end.is_none() { crate::groups::with_members(&s.model, &ids) } else { ids.clone() };
-    relocate(c, s, &taken, &Motion { map: &|q| q + by, slide: Some(by), mirror: false }, end)?;
+    // Levels go up or down only, and what stands on them with them.
+    let (levels, ids_rest) = levels_apart(&s.model, &ids);
+    if !levels.is_empty() && by.length() > TOL {
+        return Err(bad(c, "a level moves only up or down, its elevation: give `by` [0, 0, dz]"));
+    }
+    if !ids_rest.is_empty() && (by.length() > 0.0 || dz == 0.0) {
+        // A group goes with its members.
+        let taken = if end.is_none() { crate::groups::with_members(&s.model, &ids_rest) } else { ids_rest.clone() };
+        relocate(c, s, &taken, &Motion { map: &|q| q + by, slide: Some(by), mirror: false }, end)?;
+    }
+    lift(c, s, &ids_rest, dz)?;
+    for l in levels {
+        if let Some(Element::Level(level)) = s.model_mut().elements.get_mut(l) {
+            level.elevation += dz;
+        }
+    }
     Ok(json!({"moved": ids}))
 }
 
 fn copy(s: &mut Session, p: &Value) -> R {
     let c = "copy";
     let ids = ids_param(c, &s.model, p)?;
-    let by = point_req(c, p, "by")?;
-    duplicate(c, s, &ids, &Motion { map: &|q| q + by, slide: Some(by), mirror: false })
+    let (by, dz) = shift_param(c, p)?;
+    // A level copied is a new level as far above or below it.
+    let (levels, ids) = levels_apart(&s.model, &ids);
+    if !levels.is_empty() && (by.length() > TOL || dz == 0.0) {
+        return Err(bad(c, "a level is copied only up or down: give `by` [0, 0, dz]"));
+    }
+    let mut made = Vec::new();
+    for l in levels {
+        let Some(Element::Level(from)) = s.model.elements.get(l) else { continue };
+        let (name, elevation) = (from.name.clone(), from.elevation + dz);
+        let base = next_level_name(&s.model, &name);
+        let new = Level { extent: from.extent, elevation_base: from.elevation_base, ..Level::new(base, elevation) };
+        made.push(s.model_mut().insert(Element::Level(new)));
+    }
+    if ids.is_empty() {
+        return Ok(json!({"ids": made}));
+    }
+    let mut out = duplicate(c, s, &ids, &Motion { map: &|q| q + by, slide: Some(by), mirror: false })?;
+    let copies: Vec<Id> = out["ids"].as_array().map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+    lift(c, s, &copies, dz)?;
+    if !made.is_empty()
+        && let Some(a) = out["ids"].as_array_mut()
+    {
+        a.extend(made.into_iter().map(|id| json!(id)));
+    }
+    Ok(out)
 }
 
 fn copy_to_clipboard(s: &mut Session, p: &Value) -> R {
@@ -22809,6 +24709,7 @@ fn mirror(s: &mut Session, p: &Value) -> R {
 }
 
 fn scale_elements(s: &mut Session, p: &Value) -> R {
+    use crate::scale::Plan;
     let c = "scale_elements";
     only(c, p, &["ids", "about", "factor"])?;
     let ids = ids_param(c, &s.model, p)?;
@@ -22818,25 +24719,86 @@ fn scale_elements(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("`factor` is from 0.001 to 1000 times the size, not {k}")));
     }
     let m = &s.model;
-    let (mut scaled, mut left_out) = (Vec::new(), Vec::new());
+    let chosen: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
+    let (mut drawn, mut plan, mut moved, mut left_out) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for &id in &ids {
         let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
-        match crate::scale::scaled(e, about, k) {
-            Ok(e) => scaled.push((id, e)),
-            Err(why) => left_out.push(json!({"id": id, "why": why})),
+        match (crate::scale::in_plan(e), e) {
+            // A door or a window goes along its wall, as far along as the wall grows.
+            (_, Element::Door(o) | Element::Window(o)) if !chosen.contains(&o.host) => {
+                left_out.push(json!({"id": id, "why": "a door or a window goes along its wall: select the wall too"}));
+            }
+            // A stair's or a ramp's railing goes with it.
+            (_, Element::Railing(Railing { host: Some(h), .. })) if chosen.contains(h) => {}
+            (_, Element::Railing(Railing { host: Some(_), .. })) => {
+                left_out.push(json!({"id": id, "why": "a stair's or a ramp's railing goes with it: select the stair or the ramp"}));
+            }
+            (Some(Plan::Scaled), _) => plan.push(id),
+            (Some(Plan::Moved), _) => moved.push(id),
+            (None, e) => match crate::scale::scaled(e, about, k) {
+                Ok(e) => drawn.push((id, e)),
+                Err(why) => left_out.push(json!({"id": id, "why": why})),
+            },
         }
     }
-    if scaled.is_empty() {
+    let taken: Vec<Id> = drawn.iter().map(|(id, _)| *id).chain(plan.iter().copied()).chain(moved.iter().copied()).collect();
+    if taken.is_empty() {
         let why = left_out.first().and_then(|l| l["why"].as_str()).unwrap_or("nothing to scale");
         return Err(bad(c, format!("nothing selected is scaled: {why}")));
     }
-    let ids: Vec<Id> = scaled.iter().map(|(id, _)| *id).collect();
-    refuse_pinned(c, m, &ids, "scale")?;
-    let m = s.model_mut();
-    for (id, e) in scaled {
-        m.elements.insert(id, e);
+    refuse_pinned(c, m, &taken, "scale")?;
+    // What a scaled move by points keeps as long as it was, as it was: sketches' circles and ellipses, a wall's profile and an
+    // extrusion roof's along its line; and the families on a scaled wall's side, as far along it.
+    let was: Vec<(Id, Element)> = plan.iter().filter_map(|id| Some((*id, m.elements.get(*id)?.clone()))).collect();
+    let (_, on_sides) = face_hosted(m, &plan);
+    let sides: Vec<(Id, f64)> = on_sides
+        .iter()
+        .filter_map(|id| match m.elements.get(*id) {
+            Some(Element::Component(Component { host: Some(h), .. })) => Some((*id, h.uv[0])),
+            _ => None,
+        })
+        .collect();
+    let mo = s.model_mut();
+    for (id, e) in drawn {
+        mo.elements.insert(id, e);
     }
-    Ok(json!({"scaled": ids, "left_out": left_out}))
+    if !plan.is_empty() {
+        let f = |q: P2| micron(about + (q - about) * k);
+        relocate(c, s, &plan, &Motion { map: &f, slide: None, mirror: false }, None)?;
+    }
+    for id in moved {
+        let start = match s.model.elements.get(id) {
+            Some(Element::Stair(st)) => st.start,
+            Some(Element::Ramp(r)) => r.start,
+            _ => continue,
+        };
+        let by = micron(about + (start - about) * k) - start;
+        relocate(c, s, &[id], &Motion { map: &|q| q + by, slide: Some(by), mirror: false }, None)?;
+    }
+    let along = |q: P2| micron(P2(q.0 * k, q.1));
+    let mo = s.model_mut();
+    for (id, mut before) in was {
+        let Some(now) = mo.elements.get_mut(id) else { continue };
+        if let (Some(old), Some(new)) = (before.sketch_mut(), now.sketch_mut()) {
+            *new = old.iter().map(|l| SketchLine { curve: l.curve.scaled(about, k).map(micron), ..l.clone() }).collect();
+        }
+        match (&before, now) {
+            (Element::Wall(old), Element::Wall(w)) => {
+                w.profile = old.profile.iter().map(|l| l.iter().map(|q| along(*q)).collect()).collect()
+            }
+            (Element::Roof(Roof { extrusion: Some(old), .. }), Element::Roof(Roof { extrusion: Some(x), .. })) => {
+                x.profile = old.profile.iter().map(|q| along(*q)).collect();
+                (x.from, x.to) = (old.from * k, old.to * k);
+            }
+            _ => {}
+        }
+    }
+    for (id, u) in sides {
+        if let Some(Element::Component(Component { host: Some(h), .. })) = mo.elements.get_mut(id) {
+            h.uv[0] = u * k;
+        }
+    }
+    Ok(json!({"scaled": taken, "left_out": left_out}))
 }
 
 fn corner(s: &mut Session, p: &Value) -> R {
@@ -23501,6 +25463,11 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::PanelSchedule(v)) => gone.contains(&v.panel),
                 // A member takes its detail.
                 Some(Element::RebarDetail(v)) => gone.contains(&v.host),
+                // A framing member goes with its system and its host; a system with its host.
+                Some(Element::FramingMember(mb)) => {
+                    mb.host.is_some_and(|h| gone.contains(&h)) || mb.system.is_some_and(|s| gone.contains(&s))
+                }
+                Some(Element::FramingSystem(sys)) => sys.host.is_some_and(|h| gone.contains(&h)),
                 _ => false,
             };
             if hosted {
@@ -23537,6 +25504,10 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
     refuse_pinned("delete", m, &pinned, "delete")?;
     let mut deleted: Vec<Id> = gone.iter().filter_map(|g| m.elements.id(*g)).collect();
     deleted.sort_unstable();
+    let removed_systems: Vec<Id> =
+        deleted.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::FramingSystem(_)))).collect();
+    let removed_members: Vec<Id> =
+        deleted.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::FramingMember(_)))).collect();
     let ties: BTreeSet<Id> = gone
         .iter()
         .flat_map(|g| lookup.referrers(g))
@@ -23546,12 +25517,16 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 col.attach_top.is_some_and(|g| gone.contains(&g)) || col.attach_base.is_some_and(|g| gone.contains(&g))
             }
             Some(Element::Roof(r)) => r.join.is_some_and(|g| gone.contains(&g)),
+            // A railing loses the hosts that go, beyond the one it is made along.
+            Some(Element::Railing(r)) => r.hosts.iter().any(|g| gone.contains(g)),
             // A 3D view whose work plane's level goes sketches on the lowest level again.
             Some(Element::View3D(v)) => v.work_plane.as_ref().is_some_and(|wp| wp.level.is_some_and(|l| gone.contains(&l))),
             // A board supplied by one that goes is left without a supply.
             Some(Element::Component(c)) => c.panel.as_ref().and_then(|p| p.supply_from).is_some_and(|up| gone.contains(&up)),
             // A circuit loses the devices that go, and stays, a spare, when none is left.
             Some(Element::Circuit(x)) => x.devices.iter().any(|d| gone.contains(d)),
+            // A framing system loses the members that go; a member gone directly leaves its system.
+            Some(Element::FramingSystem(sys)) => sys.members.iter().any(|g| gone.contains(g)),
             _ => false,
         })
         .collect();
@@ -23626,10 +25601,13 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 }
             }
             Some(Element::Circuit(x)) => x.devices.retain(|d| !gone.contains(d)),
+            // A system loses the members that go; a member gone directly leaves its system.
+            Some(Element::FramingSystem(sys)) => sys.members.retain(|g| !gone.contains(g)),
+            Some(Element::Railing(r)) => r.hosts.retain(|g| !gone.contains(g)),
             _ => {}
         }
     }
-    Ok(json!({"deleted": deleted}))
+    Ok(json!({"deleted": deleted, "removed_systems": removed_systems, "removed_members": removed_members}))
 }
 
 #[cfg(test)]
@@ -23658,6 +25636,11 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         Element::PanelSchedule(v) => gone.contains(&v.panel),
                         // A reinforced member's detail hangs on it.
                         Element::RebarDetail(v) => gone.contains(&v.host),
+                        // A framing member hangs on its system and its host; a system on its host.
+                        Element::FramingMember(mb) => {
+                            mb.host.is_some_and(|h| gone.contains(&h)) || mb.system.is_some_and(|s| gone.contains(&s))
+                        }
+                        Element::FramingSystem(sys) => sys.host.is_some_and(|h| gone.contains(&h)),
                         // A plan view goes with its level and its parent; what is annotated in a view goes with it.
                         Element::PlanView(v) => gone.contains(&v.level) || v.parent.is_some_and(|p| gone.contains(&p)),
                         // A detail goes with its parent.
@@ -23730,6 +25713,10 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
         }
     }
     let deleted: Vec<Id> = m.elements.with_guids().filter(|(_, g, _)| gone.contains(g)).map(|(id, ..)| id).collect();
+    let removed_systems: Vec<Id> =
+        deleted.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::FramingSystem(_)))).collect();
+    let removed_members: Vec<Id> =
+        deleted.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::FramingMember(_)))).collect();
     // A plan whose view range is measured from a level that goes is measured from its own level, at the height it was.
     let rebased = crate::view_range::rebased(&s.model, &gone);
     let m = s.model_mut();
@@ -23777,6 +25764,10 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
             Element::Wall(w) => vec![&mut w.attach_top, &mut w.attach_base],
             Element::Column(col) | Element::StructuralColumn(col) => vec![&mut col.attach_top, &mut col.attach_base],
             Element::Roof(r) => vec![&mut r.join],
+            Element::Railing(r) => {
+                r.hosts.retain(|g| !gone.contains(g));
+                Vec::new()
+            }
             _ => Vec::new(),
         };
         for at in ties {
@@ -23785,7 +25776,13 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
             }
         }
     }
-    Ok(json!({"deleted": deleted}))
+    // A system loses the members that go; a member gone directly leaves its system.
+    for e in m.elements.values_mut() {
+        if let Element::FramingSystem(sys) = e {
+            sys.members.retain(|g| !gone.contains(g));
+        }
+    }
+    Ok(json!({"deleted": deleted, "removed_systems": removed_systems, "removed_members": removed_members}))
 }
 
 // ---------- reading ----------
@@ -23951,6 +25948,7 @@ fn stair_opening(s: &mut Session, p: &Value) -> R {
             Shaft {
                 level: f.level,
                 boundary,
+                openings: Vec::new(),
                 top_level: None,
                 height: thickness + 2.0,
                 base_offset: f.offset - thickness - 1.0,

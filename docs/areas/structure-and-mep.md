@@ -260,15 +260,18 @@ piece 6.
 
 ### Wood framing
 
-`framing.rs` frames walls in wood, as a light-frame house is built, `framing/floor.rs` floors ([below](#floors)) and `framing/roof.rs` roofs ([below](#roofs)): a wall holds `framing`, the name of a framing type (a
-library reference, held by its GUID in a file, renamed and removed as other type references are), and its plates, studs,
+`framing.rs` frames walls in wood, as a light-frame house is built, `framing/floor.rs` floors ([below](#floors)) and `framing/roof.rs` roofs ([below](#roofs)): a wall's framing is its type's, a type parameter (`WallType::framing`, the name of a framing type: a
+library reference, held by its GUID in a file, renamed and removed as other type references are; `Model::wall_framing`), so every
+wall of the type is framed; its plates, studs,
 kings, jacks, headers, sills, cripples and blocking are worked out from the wall whenever they are asked for (`framing::wall`)
 and never stored, as a railing's balusters are. Moving a window, changing a height, attaching the top to a roof or editing the
 framing type changes them with nothing to regenerate, and a file holds no member to go stale.
 
 A framing type is `Types::framing[name]`, a `FramingType` (all mm; every field has its default, so `type {category: framing,
 name}` alone is 2x4 framing 16 inches on centre for a bearing wall): `spacing` 406.4 (the grid's stud centres apart);
-`layout` `start`, `end` or `centre` (where the grid is measured from); `thickness` 38 (a stud's or a plate's); `material`, a
+`layout` `start`, `end` or `centre` (where the grid is measured from); `thickness` 38 (a stud's or a plate's); `depth` 89 (how
+deep a stud is across the wall: a wall type framed with it has its layer marked `framed` kept this thick, `framing::sync_wall_types`,
+which `type` and `frame` run, so changing the depth deepens every wall type framed with it); `material`, a
 material of the library, none for the structure layer's; `bottom_plates` 1 and `top_plates` 2; `kings` 1 and `jacks` 1 each side
 of an opening; `window_rough` [25, 13] and `door_rough` [50, 41], what a rough opening adds to the opening's width (half each
 side) and to its height (on top); `headers`, `{up_to?, depth, plies, flat?}` in order, the first whose `up_to` holds the rough
@@ -280,14 +283,26 @@ share but `under_partitions`; and the roofs' own, `ridge` ([below](#roofs)), non
 it (up to 3000), 0 to 4 plates of each kind, 0 to 3 kings and jacks, rough allowances 0 to 500, 1 to 8 headers of 1 to 3 plies
 and 1 to 1000 deep, 8 rows of blocking and 16 stock lengths at most, each longer than the last, a lap of 0 to 2000, bridging
 of 0 or 300 to 100000, 1 to 3 trimmers, and a material the library has.
-A new project has no framing type: `frame` makes `2x4 @ 406` when there is none, so a project that frames nothing doesn't change.
+A new project has three framing types, all of the starter material Pine: `2x4 @ 406` (`FramingType::american`, the defaults),
+`2x6 @ 406` (`FramingType::exterior`, 140 deep, for an exterior wall's cavity insulation) and
+`KVH 60x160 @ 625` (`FramingType::european`: German timber frame, Holzrahmenbau, KVH studs 60 mm thick at the 625 mm grid Baunetz
+Wissen gives as the usual one, so a 1250 mm board spans two bays; one sill and one top plate; headers of two 60 mm plies 200 deep up
+to a 1250 mm rough opening and 240 above; Rettenmeier's KVH stock lengths, 5 m and 13 m), and three wall types framed with them:
+`Timber Frame - 134mm` (2x4) and `Timber Frame - 205mm` (KVH), siding 20 outside (the starter material Siding, lap boards), gypsum board 12.5 each side of a pine structure
+layer of 89 or 160 marked framed, and `Timber Frame Exterior - 235mm` (2x6), outside in siding 20, rigid insulation 50, OSB
+sheathing 12, pine studs 140 marked framed and gypsum board 13. An older project without them is given one when `frame` or `type` names it (`framing::preset`), and
+`frame` with no type in a project with none makes `2x4 @ 406`.
 
-The members stand in the wall type's structure layer, the thickest where it has several (the first of those): as deep across the
-wall as that layer is thick, so a 2x4 wall is one with an 89 mm structure layer and a 2x6 one with a 140, never a second number
-that could disagree. `framing::check`, which `Model::check` asks of each framed wall, refuses a framing type that doesn't exist,
-a wall that isn't straight, a wall type with no structure layer, a wall longer than 1024 spacings (`MAX_STATIONS`) and a header
-whose plies are wider together than the layer; each error says what to change, and `frame`, `modify` or `type` rolls back.
-Nothing an opening or a join does is refused: moving a window must never be, so what doesn't fit is left unframed.
+The members stand in the wall type's structure layer marked `framed` (Layer's `framed`, the Framed column of a type's layers in
+Edit Type, one structure layer a type at most): a framed wall type must have one (`framing::check_wall_type`, which `Model::check`
+asks, refuses a framed type without one, a framing type that doesn't exist and a curtain wall type); `frame` and `type` with a
+framing type mark the thickest structure layer where none is marked (`framing::mark_framed`), while the window asks for the mark
+(below). A floor's and a roof's stand in the one marked, else the thickest (`framing::framed_layer`). The members are as deep
+across the wall as that layer is thick, which is the framing type's `depth`, never a second number that could disagree. A
+framing type's header plies wider together than its depth are refused (`check_type`). A wall of a framed type that can't be
+framed (curved, longer than 1024 spacings, `MAX_STATIONS`) isn't: `framing` says why and `frame` warns of it, and nothing is
+refused. Nothing an opening or a join does is refused either: moving a window must never be, so what doesn't fit is left
+unframed.
 
 The rules, in the wall's own frame (`s` along its location line from its start, `across` to its left, `z` up):
 
@@ -351,12 +366,14 @@ spliced one's pieces by their place), blocking by
 row and the stud it starts at; moving a window keeps the far studs' keys. Its `section` is one ply as sawn (38 x 89; each ply of a
 header 38 x 184), its `length` the cut length (up an upright's longest edge, along a lying one's slope).
 
-`frame {ids | id, type?}` frames walls (Structure > Framing) with `type` or the project's default framing type; `unframe {ids |
-id}` takes it off, leaving the type in the project; `modify {id, framing: name | null}` does either for one wall; `framing {id}`
+`frame {ids | id, type?}` frames the walls' types (every wall of each), floors and roofs with `type` or the project's default
+framing type; `unframe {ids | id}` takes it off, leaving the type in the project; `type {category: wall, name, framing: name |
+null}` does either for one wall type, `modify {id, framing}` for a floor or a roof; `framing {id}`
 reads a framed wall's members and its cut list (role, section, plies, length to the mm, stock length, count) and builds nothing;
 `type {category: framing, name, ...}` makes or edits a framing type from the fields given over its own.
 
-An opening is never left unframed without a word: `framing` and `frame` return `warnings`, and Frame says them in the status bar.
+An opening is never left unframed without a word: `framing` and `frame` return `warnings`, and Frame says them in the status bar as a
+note, never as a failure, because the members it could lay are made.
 A header deeper than the room between the rough opening and the top plates is cut to that room (a flat one loses plies first); with
 less room than a member's thickness there is no header, and the jacks run up to the top plates. An opening whose kings would run
 past the wall's framed end, stand on a corner's or another opening's members, whose sill would be under the bottom plates or whose
@@ -364,7 +381,10 @@ rough opening starts in the top plates (a clerestory over the wall's top) isn't 
 header cut to fit is said at the height it is cut to (a flat one's plies times its depth).
 
 A framed wall's members are solids of the wall in the framing's material (`view3d.rs`), so a pick takes the wall and a section
-cuts them as it cuts any solid; its structure layer is split off its body and drawn only where a view hides Walls > Framing
+cuts them as it cuts any solid; each stays a piece of its own, never run together with the member beside it of the same material:
+in 3D its faces are its own (`PlaneTable::assign`, as a curtain wall's parts), a section outlines each member it cuts over the
+wall's poché, and a plan clears every framed wall's structure band before it draws any wall's members, so a wall mitring with a
+framed one never covers the end of its members; its structure layer is split off its body and drawn only where a view hides Walls > Framing
 (`framing`, a subcategory of walls in Visibility/Graphics, `graphics::SUBCATEGORIES`), which brings the layer back as it was. A
 plan at medium or fine detail clears the structure layer's band and draws the members its cut plane crosses, filled in their
 material's cut pattern and outlined (`render::members_cut`); at coarse detail the wall draws as before. A schedule of
@@ -378,15 +398,104 @@ cripples, `PLATE` for plates and sills, `MEMBER` for headers and blocking, its r
 its GlobalId made from the wall's GUID and its key (so it lasts while the member does), in the framing's material, and aggregated
 to its wall (`IfcRelAggregates`, with any bars that reinforce it), in no storey of its own; the wall keeps its own body. IFC2x3
 writes them without a predefined type. An IFC import brings the wall back unframed: the members, being its parts, are left out.
-A file with a framed wall or a framing type is FORMAT 21 (an older build would drop `framing` without a word).
+A file with a framed wall type or a framing type is FORMAT 21 (an older build would drop `framing` without a word).
 
-In the window, the Structure tab's Framing panel has Frame and Remove Framing for the walls of the selection, each one undo step
-(the status box says when no wall is selected; Frame drops the project's framing types down when it has several); Find (Ctrl+K)
-has both. A wall's Properties have Framing under Structural, None or one of the project's types (`modify`), with a button beside
-it to its Type Properties, where every field but the headers is typed or picked (spacing, thickness, plates, blocking heights and
+In the window, the Structure tab's Framing panel has Frame (Find, Ctrl+K, has it too): it frames the selected walls, floors and
+roofs at once, and of several framing types the button drops them down to pick one, of one or none taking the project's default.
+A wall's framing is its type's, so every wall of the type is framed in the one step. Remove Framing, beside it, takes the framing
+off the selection in one step and leaves the framing types in the project. With nothing to frame, the status box says what to
+select. A wall type's Type Properties (Properties' Edit Type) hold its Framing under Construction, over the layers: None or one
+of the project's framing types; with
+no layer ticked Framed it can't be picked and says so in red, and the framed layer's thickness is shown, not typed, as deep as
+the framing type. OK frames every wall of the type in one step. Beside
+Framing a button opens the framing type's own Type Properties (the wall type as picked applied first; OK frames the wall type
+with the framing type shown, a copy made there included), where every field is typed or picked (spacing, thickness, plates, blocking heights and
 stock lengths as lengths parted by commas, layout, corner and tee, rough allowances, kings, jacks, sill plates and material) and
-Duplicate and Rename work as for any type; the headers are shown and set with `type`. The Project Browser lists framing types
+Duplicate and Rename work as for any type. The headers are a table under Wall Openings (Up To, blank for any width; Header Depth;
+Plies; Flat), with Add Header and Delete. Beside the list stands the type's picture (`framing_diagram.rs`): a framed wall in
+elevation with a window and a door, each kind of member drawn where it stands and as the settings typed so far lay it out
+(`framing_diagram::layout`: the grid's spacing and layout, the plates', kings', jacks' and sill plates' counts, the header for each
+rough opening's width, the rough allowances, the blocking heights) on a 6 m wall (`framing_diagram::SCALE`), its members 1.75
+times as thick as they are so a 2x is no hairline, a 60 mm stud still thicker than a 38; the bottom plates run under the door's
+jacks, cut across its rough opening. Each kind is named in small text outside the wall, over or under it, a thin leader to one of
+its members (`framing_diagram::labels`, picked so they spread along the wall). A click on one, or on its name (or on an opening),
+lights the rows that build it in the list and scrolls to them (`typeprops::Table::light`). A floor's and a roof's Properties keep Framing under
+Structural, and its Type Properties keep the same row under Construction, where it frames every floor or roof of the type unless the
+element's own Framing overrides it (`type {category: floor|roof, name, framing}`); as a wall's, it is picked only with a Structure
+layer marked Framed. The Project Browser lists framing types
 under Families, a click opens one's Type Properties and its right-click menu deletes one nothing uses.
+
+#### Members edited one by one
+
+A wall's members can be changed by hand, each kept by its key (`framing/edit.rs`): `framing_member {id, key | keys, section?,
+plies?, exclude?, reset?}` gives one another section ([thickness, depth] of a ply) or number of plies, leaves it out, takes it back
+or drops its edits. Each is a `MemberEdit` in the wall's `framing_edits`, with an id and a GUID of its own (a part, `framing edit`
+in `library.rs`'s `element_parts`); `Model::check` holds them to 4096 a wall, one to a key, sections 1 to 1000 mm and 1 to 8
+plies. They're laid over the members whenever `framing::wall` works them out (`edit::apply`, after `framing::unedited`), so the 3D
+view, plans, sections, the schedule, the cut list and IFC all take them. A member resized keeps its place (option A): an upright
+one stays centred where it stood, its plies side by side along the wall; a lying one stays centred across the wall and on what it
+lies on, a top plate and a sill under what they lie under; a header's plies stay side by side across it (a flat one's stacked).
+A member of several plies is drawn ply by ply (`edit::plies`) in 3D, sections and plans, so a doubled stud shows the joint
+between its two as the members beside it do; its triangles' faces are its own, a prism's top one face, no diagonal across it.
+Nothing round it moves: one deeper than the structure layer, or running into another member, is warned of. An edit whose member
+is gone (a window moved away, the studs laid out from the other end) sleeps, and wakes when the member is back; `reset` may name
+one asleep. `framing` lists a wall's `edits`. Floors' and roofs' members aren't edited this way yet.
+
+In the window, Tab on a framed wall under the cursor (selected, or any with Modify in hand) steps through its members there,
+nearest first, then back to the whole wall (`framing_members.rs`): a plan takes those its cut plane crosses within the pick
+distance (`edit::in_plan`), the 3D view those the cursor's ray passes through (`edit::on_ray`), so a member inside the wall's
+finishes is reached through them. What Tab would go to is outlined in the accent, what it picked in the picked part's colour, as a
+curtain wall's parts are. Properties shows the member (Framing Member: its role, its key, Thickness, Depth, Plies, Length) with
+Exclude and, edited, Reset; Delete leaves it out and never deletes the wall; a framed wall alone selected with edits says how many
+and has Reset Members.
+
+`framing::wall` is kept with the model (`Derived::framing`, by the elements' state and the types), as a level's rooms and a
+schedule's table are: a plan redrawn as it pans, the 3D view, sections, IFC and the schedule ask each framed wall once for a model.
+A framed wall counts its members' triangles in the 3D view's memory budget (`view3d::triangles_of`).
+
+#### Framing members and systems
+
+The framing `frame` and `framing` work out stays derived and is never stored, as the sections above say. Beside it there is an
+explicit layer for a plugin or a person who needs the members as elements of their own: `framing_members` makes an
+`Element::FramingMember` (category `structuralframing`, shown as Framing) for each spec, a rectangular member from `start` to
+`end` with one ply's `width` by `depth`, `plies` (side by side along `width_axis` or stacked along `depth_axis`), a `role`, an
+optional `host` and `system`, a `key`, a `material` and an optional `density`. Its length, volume and mass are derived; its
+width and depth directions are unit vectors square to its axis and to each other. Members with the same `key` are updated, ids
+and GUIDs kept; `prune` removes the ones a system's package no longer lists.
+
+A `FramingSystem` (category `framingsystem`) owns such members: a wall, a floor or a roof by `host`, a `path` for a system of
+beams, or neither for `manual`, with the `rule` it was generated by kept as data. `framing_system` makes or changes one;
+`generate: true` takes a framed host's computed framing, else grids the system's `outline` or `envelope` at its spacing, so a
+`manual` system becomes real. The first and last members are always laid half a section plus the rule's offset inside the
+contour's edges, with the rest at spacing. Generated members are keyed `auto/…`: a later generate updates them, makes the
+missing ones and removes the stale ones, while hand-placed `manual/…` members stay. `Model::check` holds a system's member list
+and its members' system to each other, and `delete` on a system or its host takes the members with it.
+
+A system's contour is a simple polygon edited with the floor's own **Edit Boundary** and the shared sketch, or by its eight plan
+grips. Both write it to the system (`outline`, or `envelope` for a grip) and lay its `auto/` members again inside the new
+contour; the Project Browser lists systems under `All > Framing Systems`, where an empty one can be selected. A Framing System
+Type holds only a required Framing Rule; its Type Properties show that rule with Edit, New and Delete, and the rule's window
+opens over it and returns to it on OK or Cancel. The rule itself carries the spacing, thickness, plates, headers, material,
+direction and a section per role; sections for systems are read from it first, the system's own rule fields filling what it
+leaves out. The Structure > Framing panel has **Frame**, **Framing System**, **Place Members** and **Members**. **Framing System**
+with nothing selected begins the shared contour sketch: no temporary element is made, Finish makes exactly one manual system of
+the project's Framing System Type (one made on its default Framing Rule if it has none) with the drawn outline and lays its
+members at once, and Cancel leaves the project as it was. Nested loops make one system for each region, so an island inside a
+hole is another system; a system's contour keeps its holes (as a floor keeps openings) and no member is laid in them. With a
+system selected it
+opens the system's dialog for its kind, host and rule. A rule picked there brings its own spacing, thickness, depth, material and
+direction, and saving the system's type or the rule itself copies the rule to every system that follows it and lays its members
+again, so a different rule changes what stands in them. Place Members
+opens the `framing_members` package as a table, prefilled from the selection; **Place by 2 Clicks** closes it and turns on the
+Place Framing Member tool, whose two plan clicks make one member with the table's first row's role and section, edited on the
+Options Bar, and whose chain continues until Esc. Members lists a host's computed members and cut list, a system's stored
+members, or one member's data, with Copy.
+
+A materialized member is drawn as a section where a plan cuts it and as a solid outline where it does not; dashed lines in a
+plan are a system's contour, never its members. It is a schedule row of `structuralframing` and an `IfcMember`/`IfcBeam` by
+role, linked to its host and system, with its own GUID made from them and its key. Hiding `structuralframing` hides the
+materialized members while the host's computed framing stays as it was; a plugin that materializes a framed host's members may
+`unframe` it so the two are not drawn twice. A file with framing members or systems is FORMAT 22.
 
 #### Floors
 
@@ -486,9 +595,9 @@ every warning, each naming its host (`floor 100005: …`).
 Output follows the walls'. In the 3D view and sections a framed floor's members are solids of the floor (picking it) in the
 framing's material, and its structure layer is drawn only where the view hides Floors > Framing (`floorframing`), which brings
 the layer back whole; a section cuts each member filled in its material's pattern, the layers over it drawn as layers. A plan
-draws no member by default: Floors > Framing Lines (`floorframingline`, off unless a view shows it) draws each member's outline
-dashed, as hidden lines under the floor's top, the framing plan a framer builds the floor from. It is off by default because on
-an ordinary plan the joists 406 apart hatch the whole floor; a second subcategory is needed because one key can't be shown in
+draws each member's outline solid through Floors > Framing Lines (`floorframingline`, shown unless the view hides it), the
+framing plan a framer builds the floor from; an ordinary plan can hide them, where the
+joists 406 apart hatch the whole floor. A second subcategory is needed because one key can't be shown in
 3D and sections and hidden in plans. The Framing Members schedule lists a floor's members with the floor as Host, its type as
 Host Type and its level as Level; the cabin's cut list is 38 joists 38 x 184 x 3012 from 3050 stock and 4 rim pieces 3660
 long from 3660 stock (each rim spliced in two). IFC writes each joist, rim, trimmer and header as an `IfcBeam` of predefined
@@ -496,9 +605,9 @@ type `JOIST` and each block as an `IfcMember` `MEMBER`, aggregated to the slab (
 own, with GlobalIds from the floor's GUID and the key; IFC2x3 writes the beams without a predefined type; an IFC import of the
 file brings the floor back unframed, its beams, being the slab's parts, left out. `ci/ifc-coverage.txt` has a framed floor.
 
-In the window, Frame and Remove Framing act on the selection's walls, floors and roofs together, as one undo step, the status
-bar saying how many of each and the first warning (Warnings (n): …). A floor's Properties have Framing under Structural, as a
-wall's, and, once it is framed, Joist Direction (°), its `framing_angle`: blank is automatic (square to the longest edge), and
+In the window, Frame acts on the selection's floors and roofs together (a wall among them opens its type instead, above), as one
+undo step, the status bar saying how many of each and the first warning (Warnings (n): …). A floor's Properties have Framing
+under Structural, and, once it is framed, Joist Direction (°), its `framing_angle`: blank is automatic (square to the longest edge), and
 clearing it returns to that. A framing type's Type Properties group its fields: Construction (Spacing, Thickness, Layout, which
 walls, floors and roofs share), Walls, Wall Openings, Wall Joins, Floors and Roofs (Lap at Supports, Bridging Spacing, Trimmer
 and Header Plies, Rim Joists and Eave Boards), Floors (Joists Under Partitions), Roofs (Ridge Board), Materials and Finishes,
@@ -567,10 +676,11 @@ In that frame each slope is framed by the floor's region framer (`framing::floor
   the board's (11 mm at 30° for a 38 mm board). The rafters of both slopes stop at its faces. A ridge board longer than the
   longest `stock` length is spliced over the rafters that end on it, as an eave board is (an 8000 ridge in two pieces), each
   piece keyed by its key and its place, `/0` first; where no splice over a rafter keeps every piece within it, a warning. Without `ridge` the rafters run to the line, and a warning says the ridge isn't framed. A shed has no ridge.
-- No hip or valley rafter is made. The jack rafters end at a hip or a valley line, square where their nearer corner meets it,
-  and each hip, valley, seam (two slopes in one plane) and each line where a slope ends inside the footprint (where a joined
-  roof meets the roof it joins) gives one warning, naming its ends and slopes: nothing there bears the rafters, so put a beam
-  along it or frame it by hand.
+- A hip or a valley rafter is made along each line where two slopes meet, over the roof's outside or in a fold: its top follows
+  the lower of the two structure layers and its bottom the higher, so it lies in both, and the jack rafters end at its line.
+  A seam of slopes in one plane makes no member and says nothing. A hip or valley whose layers leave no depth, and each line
+  where a slope ends inside the footprint (where a joined roof meets the roof it joins), gives one warning naming its ends and
+  slopes: put a beam along it or frame it by hand.
 - What bears the rafters: each straight wall under the roof and each beam (not upright, level or sloped) whose top, at either
   face of it, lies within 10 mm (`BEARING`) of the rafters' underside, or at its centre line within that plus half its width
   along the rafters times the slope (so a level beam bears a sloping rafter that touches its edge). A wall's top is read at the
@@ -616,8 +726,8 @@ degrees); its `origin` and `x_axis` are its first slope's, and each member's `s`
 Output follows the floors'. In the 3D view and sections a framed roof's members are solids of the roof (picking it) in the
 framing's material, and its structure layer is drawn (as solids, a section's hatch and the section box's caps) only where the
 view hides Roofs > Framing (`roofframing`), which brings the layer back whole; the layers over and under it are drawn as layers.
-A plan of the roof's level draws no member by default: Roofs > Framing Lines (`roofframingline`, off unless a view shows it)
-draws each member's outline dashed, the roof framing plan. The Framing Members schedule lists a roof's members with the roof as
+A plan of the roof's level draws each member's outline solid through Roofs > Framing Lines (`roofframingline`, shown unless
+the view hides it), the roof framing plan. The Framing Members schedule lists a roof's members with the roof as
 Host, its type as Host Type and its level as Level. IFC writes each rafter and trimmer as an `IfcMember` of predefined type
 `RAFTER` and each ridge board, eave board, header and block as an `IfcMember` `MEMBER` (IFC4 has no kind of member for them),
 each placed in its slope's frame, aggregated to the `IfcRoof` (which keeps its whole body) in no storey of its own, with
@@ -625,8 +735,8 @@ GlobalIds from the roof's GUID and the key; IFC2x3 writes them without a predefi
 roof back unframed, its shape from its own body: the members, being its parts, are neither added to its shape nor brought in.
 `ci/ifc-coverage.txt` has a framed gable roof with a skylight.
 
-In the window, Frame and Remove Framing act on the selection's roofs with its walls and floors, as one undo step, the status bar
-saying how many of each and the first warning; a roof's Properties have Framing under Structural, as a wall's (no direction: its
+In the window, Frame acts on the selection's roofs with its floors, as one undo step, the status bar saying how many of each and
+the first warning; a roof's Properties have Framing under Structural, as a floor's (no direction: its
 rafters run up its slopes), with the button to its Type Properties, where Floors and Roofs holds what both read (Lap at Supports,
 Bridging Spacing, Trimmer and Header Plies, Rim Joists and Eave Boards) and Roofs the Ridge Board.
 

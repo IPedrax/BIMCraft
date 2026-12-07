@@ -62,7 +62,7 @@ impl Tile {
 /// everywhere), or the wall a door or a window is in.
 #[derive(Clone, Copy, Debug)]
 enum Placed {
-    Wall { span: (f64, f64), tiles: Option<[i64; 4]> },
+    Wall { span: (f64, f64), tiles: Option<[i64; 4]>, thick: Option<f64> },
     Run { span: (f64, f64), tiles: Option<[i64; 4]> },
     Opening(Guid),
 }
@@ -72,7 +72,9 @@ impl Placed {
     fn same(&self, other: &Placed) -> bool {
         let span = |a: (f64, f64), b: (f64, f64)| a.0.to_bits() == b.0.to_bits() && a.1.to_bits() == b.1.to_bits();
         match (self, other) {
-            (Placed::Wall { span: a, tiles: s }, Placed::Wall { span: b, tiles: t }) => span(*a, *b) && s == t,
+            (Placed::Wall { span: a, tiles: s, thick: x }, Placed::Wall { span: b, tiles: t, thick: y }) => {
+                span(*a, *b) && s == t && x.map(f64::to_bits) == y.map(f64::to_bits)
+            }
             (Placed::Run { span: a, tiles: s }, Placed::Run { span: b, tiles: t }) => span(*a, *b) && s == t,
             (Placed::Opening(a), Placed::Opening(b)) => a == b,
             _ => false,
@@ -106,6 +108,9 @@ pub(crate) struct Index {
     attached: Arc<std::collections::BTreeSet<Id>>,
     /// The levels it was made with: the heights of everything in it are of them.
     levels: Arc<Vec<(Id, u64)>>,
+    /// How many walls are of each thickness (by its bits, which order as the thicknesses do): the thickest is how far from a
+    /// wall's end another's end may lie across it ([`crate::walls::across_end`]).
+    thicknesses: BTreeMap<u64, u32>,
 }
 
 /// The model's levels, by id, and their elevations' bits.
@@ -163,6 +168,12 @@ impl Index {
             && self.tiled == other.tiled
             && self.attached == other.attached
             && self.levels == other.levels
+            && self.thicknesses == other.thicknesses
+    }
+
+    /// The thickest wall's thickness, 0 with none.
+    fn thickest(&self) -> f64 {
+        self.thicknesses.keys().next_back().map_or(0.0, |b| f64::from_bits(*b))
     }
 
     fn placed(&self, id: Id) -> Option<&Placed> {
@@ -203,7 +214,12 @@ impl Index {
                 if w.attach_base.is_some() || w.attach_top.is_some() {
                     Arc::make_mut(&mut self.attached).insert(id);
                 }
-                Placed::Wall { span: (lo, hi), tiles }
+                let (ext, int) = super::faces(m, w);
+                let thick = Some(ext - int).filter(|t| t.is_finite() && *t >= 0.0);
+                if let Some(t) = thick {
+                    *self.thicknesses.entry(t.to_bits()).or_default() += 1;
+                }
+                Placed::Wall { span: (lo, hi), tiles, thick }
             }
             crate::model::run_arm!(_) => {
                 let Some(g) = m.run_geom(e) else { return };
@@ -262,7 +278,17 @@ impl Index {
             Arc::make_mut(&mut self.attached).remove(&id);
         }
         let (tiles, runs) = match placed {
-            Placed::Wall { tiles, .. } => (tiles, false),
+            Placed::Wall { tiles, thick, .. } => {
+                if let Some(bits) = thick.map(f64::to_bits)
+                    && let Some(n) = self.thicknesses.get_mut(&bits)
+                {
+                    *n -= 1;
+                    if *n == 0 {
+                        self.thicknesses.remove(&bits);
+                    }
+                }
+                (tiles, false)
+            }
             Placed::Run { tiles, .. } => (tiles, true),
             Placed::Opening(host) => {
                 if let Some(ids) = self.hosts.get_mut(&host) {
@@ -299,9 +325,15 @@ impl Index {
     pub(crate) fn neighbours_at(&self, id: Id, node: P2) -> Vec<Id> {
         let Some((lo, hi)) = self.span(id) else { return Vec::new() };
         let mut ids = (*self.everywhere).clone();
-        if node.0.is_finite() && node.1.is_finite() {
-            if let Some(tile) = self.tiles.get(&(tile(node.0), tile(node.1))) {
-                ids.extend(tile.may_overlap(lo, hi));
+        // Every tile within the thickest wall of the node: a wall whose end lies across this one's may be in the next.
+        let g = self.thickest() + 2.0 * TOL;
+        if node.0.is_finite() && node.1.is_finite() && g < TILE {
+            for x in tile(node.0 - g)..=tile(node.0 + g) {
+                for y in tile(node.1 - g)..=tile(node.1 + g) {
+                    if let Some(tile) = self.tiles.get(&(x, y)) {
+                        ids.extend(tile.may_overlap(lo, hi));
+                    }
+                }
             }
         } else {
             ids = self.all(false);

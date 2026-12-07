@@ -1056,3 +1056,26 @@ msgstr "Sì"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr ""
+
+#: crates/core/src/model.rs:5723
+msgid "MDF"
+msgstr ""
+
+#: crates/core/src/model.rs:5734
+msgid "Marble"
+msgstr ""
+
+#: crates/core/src/model.rs:5722 crates/core/src/model.rs:5790
+msgid "OSB"
+msgstr ""
+
+#: crates/core/src/framing.rs:1488 crates/core/src/model.rs:5721
+#: crates/core/src/model.rs:5773 crates/core/src/model.rs:5780
+#: crates/core/src/model.rs:5791
+msgid "Pine"
+msgstr ""
+
+#: crates/core/src/model.rs:5726 crates/core/src/model.rs:5778
+#: crates/core/src/model.rs:5788
+msgid "Siding"
+msgstr ""

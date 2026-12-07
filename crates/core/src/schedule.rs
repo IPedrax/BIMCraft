@@ -712,6 +712,23 @@ const OWN: &[(&str, usize, &[Own])] = &[
             DESIGN_OPTION,
         ],
     ),
+    (
+        "structuralframing",
+        10,
+        &[
+            (msg!("Host"), Kind::Number, From::Ref("host")),
+            (msg!("Host Type"), Kind::Text, From::Key("host_type")),
+            SYSTEM,
+            (msg!("Role"), Kind::Text, From::Key("role")),
+            (msg!("Section"), Kind::Text, From::Key("section")),
+            LENGTH,
+            (msg!("Volume"), Kind::Number, From::Key("volume_m3")),
+            (msg!("Mass"), Kind::Number, From::Key("mass_kg")),
+            (msg!("Key"), Kind::Text, From::Key("key")),
+            LEVEL,
+            COUNT,
+        ],
+    ),
     ("level", 2, &[("Elevation", Kind::Length, From::Key("elevation_shown")), NAME, COUNT]),
     ("sheet", 2, &[("Number", Kind::Text, From::Key("number")), NAME]),
 ];
@@ -1348,9 +1365,9 @@ fn framing_members(m: &Model) -> Vec<(Id, &Element, Value)> {
     let mut out = Vec::new();
     for (&id, e) in &m.elements {
         let (type_name, level) = match e {
-            Element::Wall(w) if w.framing.is_some() => (&w.type_name, w.level),
-            Element::Floor(f) if f.framing.is_some() => (&f.type_name, f.level),
-            Element::Roof(r) if r.framing.is_some() => (&r.type_name, r.level),
+            Element::Wall(w) if m.wall_framing(w).is_some() => (&w.type_name, w.level),
+            Element::Floor(f) if m.floor_framing(f).is_some() => (&f.type_name, f.level),
+            Element::Roof(r) if m.roof_framing(r).is_some() => (&r.type_name, r.level),
             _ => continue,
         };
         let Ok(Some(f)) = crate::framing::of(m, id) else { continue };
@@ -1399,6 +1416,10 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
         .collect();
     let kind_of = |n: &str| formulas.get(n).map(|(_, k)| *k).or_else(|| available.iter().find(|(a, _)| a == n).map(|(_, k)| *k));
     let sort: Vec<(&str, bool)> = match (sc.sort.is_empty(), sc.grouped, fields.first()) {
+        // A framing schedule grouped with no sort fields is the cut list: one row per role, section and length.
+        (true, true, Some(_)) if cat == "structuralframing" => {
+            vec![("Role", false), ("Section", false), ("Length", false)]
+        }
         (true, false, Some(first)) => vec![(first.name.as_str(), false)],
         _ => sc.sort.iter().map(|s| (s.field.as_str(), s.descending)).collect(),
     };

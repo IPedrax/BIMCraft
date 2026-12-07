@@ -223,8 +223,12 @@ Scale (RE, `scale.rs`) is `Tool::Scale(Step)`: `Choose` while its popup asks how
 percentage and the length from one use to the next), `Base(factor)` waiting for the point that stays, `First` and `Second(a)` for
 the two points (snapped through `found`, Shift squaring the second, a line and its length following the cursor), and
 `Length(a, b)` while the popup at the second click asks the length they come to. It starts only in a plan, a ceiling plan, a
-section or an elevation and with something selected it takes (`bimcraft_core::scale::scalable`; `BimApp::scale_refused` says
-why not), and runs the core's `scale_elements` in the view's own terms, so a section's detail lines scale by its along and up.
+section or an elevation and with something selected it takes (`bimcraft_core::scale::scalable`, and in a plan or a ceiling plan
+`scale::in_plan`'s model elements too: `BimApp::scale_takes`; `BimApp::scale_refused` says why not), and runs the core's
+`scale_elements` in the view's own terms, so a section's detail lines scale by its along and up; a section sends only its
+annotation, since its points aren't a plan's. In a plan the model elements are laid out bigger or smaller at their heights:
+walls, runs, grids and sketched elements scaled, families, columns, doors and windows (with their walls) going where their
+points go at their own size, stairs and ramps moved whole, section and elevation lines scaled as grids, so Scale makes a whole floor plan bigger.
 The plan's preview draws what it scales grown about the point (`ghost_of` with the factor, the percentage's at the cursor, the
 length's as typed). What the core leaves out goes in the status bar, each with why. The 3D view and sheets show nothing it
 takes, so it says so there.
@@ -293,7 +297,9 @@ that drag's start replaced comes back (`BimApp::grab`) for the click to pick fro
 a captured window or wall placement drag commits even when quick; another quick press is a click, and a camera the hand turned
 meanwhile goes back (`Orbit::before`). There, as in Revit, Shift and the middle button orbit, round the point under the pointer,
 and the middle button alone pans. Alt (Option on a Mac) and the primary button are the middle button, which a Mac's trackpad and
-mouse don't have (`Orbit::navigate`, issue 459). A primary drag alone never moves the camera: in Modify an uncaptured drag is a
+mouse don't have (`Orbit::navigate`, issue 459). The user's orbit key — Settings > Graphics, ⌘ on a Mac by default — and the primary
+button turn the view, one key, for the same reason a trackpad can't make the middle button's Shift-and-middle gesture
+(`OrbitModifier`). A primary drag alone never moves the camera: in Modify an uncaptured drag is a
 selection box, as in a plan, adding to the selection with Shift held (the family editor's views have no box, so there it still orbits, `Orbit::hand_orbits`); it takes levels by what of
 them is drawn, the far edges of each plane and its head (`Orbit::select`, drawn by `canvas::box_shapes`), which picks what `Scene::in_box` finds: from the left what lies wholly
 inside, from the right what it touches, by where the model is rather than what's in front, so what's behind is boxed too.
@@ -877,6 +883,26 @@ filled; its tooltip says what it does. The Type Selector's list is as
 wide as the selector, a long name cut short and whole in its tooltip; wall types show their layers by share and material
 (`layer_bands`), and a curtain wall's type, which writes a `curtain` pattern (`curtain_type`), goes under its own heading.
 
+**Edit roof pitches** in the selected footprint roof's Properties enters a pitch-only selection mode in plan/3D.
+`roof_edges.rs` maps numbered eaves to their source planes, draws edge/plane outlines with the canvas palette in
+both 3D painters, and shows an explicit selection count. Ctrl/Command-click toggles edges; Shift-click removes.
+The ordinary whole-element hover/selection is suppressed. Selected pitch stages changes; all pending edge numbers
+are listed before Apply pitches sends one shared `modify` command. Cancel/Escape discards them. The mode ends on
+another tool, unsupported view, external selection or model revision. Undo/Redo asks to Apply/Cancel first. Geometry
+updates after Apply; Edit Boundary remains the way to change slope definition or footprint geometry.
+
+Roof footprint pitches: selecting several sketch lines with Ctrl-click or a selection box shares Defines Slope and
+Slope in Properties. Mixed definitions show an indeterminate checkbox (click enables all); differing overrides show
+Varies. Edits change only those draft lines and Finish sends one `edit_boundary`; Cancel discards them. Overall roof Slope
+shows the common effective pitch or Varies, ignoring upright gables. With individual pitches involved, entering a value
+opens Roof slope change: keep individual pitches or apply to all defining edges, with actual before/after eave elevations
+and movement in project units. The core's `roof_with_pitch` and `roof_eave_height` supply the preview, and Apply sends the
+choice and explicit eave acknowledgment through `modify`. A project change invalidates the preview before it can apply.
+Overall, selected-edge and sketch pitch fields accept an optional degree suffix as well as ratios and percentages.
+They show full-precision degree text, preserving an unchanged angle through a focus/Enter cycle. Roof Area is net
+sloped surface; Plan Area is its net projection, and Openings Area is measured on the surface, as in `quantities.md`.
+Tests and capture switches: `tests/sketch.rs`, `BIMCRAFT_ROOF_MULTI_DUMP` and `BIMCRAFT_ROOF_CHOICE_DUMP`.
+
 ## Background grids
 
 Each plan, section and elevation keeps its canvas grid in its `Graphics::background_grid`, saved with the project, copied
@@ -910,6 +936,32 @@ constraints keep priority; grid snapping replaces the free-point fallback and au
 elevations snap annotation placement in their local horizontal/height coordinates. Model validation rejects invalid
 spacing, divisions, pens or rotation, and commands roll back the whole edit.
 
+## Placing and editing in the 3D view
+
+Door (DR) and Window (WN) work in the 3D view (`orbit/openings.rs`): the wall under the cursor takes the opening where the cursor
+is on it, the middle of its stretch of wall within the snap's reach, a door swinging into the side the cursor is on and a window
+facing out of it (Space flips them, as in a plan), a window at its type's sill. Before the click its shadow shows there: the box it
+would fill, as wide and tall as its type and as deep as the wall, drawn over the picture. Nothing is made again for it, so the view
+never waits on the cursor and a click is never lost to a picture being made. The click runs `door` or `window`, one undo step.
+
+Move (MV), Copy (CO), Rotate (RO) and Mirror (MM, DM) work there too (`orbit/tools3d.rs`), through the same handlers as a plan's
+(`shift_selection`, `turn`, `reflect`). Their points are taken as the drawing tools take theirs, on the face under the cursor and
+snapped as its level's plan snaps; on an upright face (a wall's side) the point of it at its own height. The second point stays on
+the first's plane, and while it is wanted the selection's shadow shows where a click would leave it (each element's box, a wall's
+outline, moved, turned or mirrored as the command would, drawn over the picture), with the length or the angle beside the cursor. Mirror - Pick Axis takes the line of
+the wall, line or grid clicked.
+
+Turned to a side with the triad (Front, Back, Left or Right: `tools3d::facing`), the view works on a plane facing it for now, as
+an elevation does: through the camera's target, square to the way it looks, said in the view's corner. Move and Copy then take
+their points on that plane, so what they move goes up and down as well as along (`move` and `copy` with `by: [dx, dy, dz]`), and
+Level (LL) places a level at the height clicked, its line drawn across the view until then. Away from a side, Level takes the
+height of the surface under the cursor. Orbited away, the view's own work plane is back.
+
+Right-click > Change Base Level lists the levels for what is selected when everything selected stands on a level and has an
+offset from it (`relevel::can_change_level`); the level picked runs `change_level`, which puts each on it where it stands: its
+base offset takes up the difference, a top tied to a level stays tied. Doors, windows, hosted components and group members are
+not offered it.
+
 ## Drawing tools in sections and elevations
 
 Aligned/Linear Dimension picks levels, grids perpendicular to the view line, and that view's detail-line references or endpoints. Pick references, then click away to place; Space cycles placement modes. Dimension types and instance text use the existing Properties controls. These dimensions follow their references but do not drive geometry, lock it or impose equality yet. Wall/mesh silhouettes, oblique grids and datum display endpoints are not dimension references in this first slice.
@@ -918,6 +970,11 @@ Detail Line draws in along/up coordinates with the existing Draw shapes (Pick Li
 grid snapping is on, else to the nearest 10 mm, grid snapping off or not.
 
 Commands: `dimension {view, refs, at:[along,height], ...}` and `move {view, ids, by:[along,up]}`; all other mutations retain existing commands. A vertical dimension's `level` anchor is its view GUID, also stored in `view`. Format 21 prevents older readers from resolving it as a plan dimension or dropping it. Format 20 needs no data conversion.
+
+Level (LL) places a level where the click is, its line across the view at the cursor's height until then; the Options Bar's
+elevation and Create still work. Move takes levels too, up or down only, and what stands on them goes with them. Copy copies
+what is selected as far along and up in the model as the view says (`copy` with a `dz`); a level is copied only up or down, as a
+new level named after it (`Level 2` gives `Level 3`).
 
 Other model creation/modification tools still use their supported plan/3D workflows. Copy/Paste is separate work. This does not claim arbitrary model editing, full reference snapping, dimension constraints or complete Revit parity in vertical views.
 
@@ -928,8 +985,8 @@ offsets, a stair type's rules, Edit Pattern, a view range, Reinforce, a project 
 fills a length with `Units::field`, never `Units::length`. `length` is what drawings show, rounded (3 mm in metres is `0.00`), so
 a field left alone would be read back as 0. In mm, cm and m, `field` is `length` while that reads back as the value, else the
 value in mm with its unit (`3 mm`), which `Units::parse` reads. Inches and feet round to a sixteenth of an inch and a hundredth
-of a foot by design, so `field` is `length` there. A field that commits only when its text changes (the Properties palette)
-keeps `length`.
+of a foot by design, so `field` is `length` there. The Properties palette commits only when its text changes and shows
+lengths with `with_unit`; angles show a degree sign and accept input with or without it.
 
 A project also keeps how many places lengths show (`Model::decimals`, the `units` command's `decimals`; Manage > Project Units
 lists them under the units): metres and feet 2 to 5, centimetres 1 to 4, millimetres 0 to 3, none for inches and feet-inches,
@@ -937,6 +994,14 @@ which show sixteenths. None, and the fewest, are what drawings always showed. A 
 Code that has a `Model` shows a length with `Model::length`, `Model::with_unit` and `Model::field`, which pass the places on;
 `Units::length` is for code that has only the units (so it shows the fewest places), and dimension types and schedules take
 the places as `DimensionType::length` and `schedule::shown_to` do. Typed lengths are read exactly whatever places are shown.
+
+Type Properties additionally stages the raw value, initial text and edit state of native dimension fields, layer thicknesses,
+room offsets and family type lengths (`OriginalLength` in `properties.rs`). An untouched field keeps its raw value, even when
+imperial display rounds or the value is finer than the typed-input parser's 0.001 mm precision. An actual text edit uses that
+parser, including deliberately retyping the same rounded text. The snapshot travels with a reordered layer; Apply refreshes it.
+An unchanged Apply/OK skips the type command, so one Undo reaches the real edit. Validation and history still belong to the
+existing `type`, `family` and `type_parameter` commands. Instance/project-parameter change-only controls retain their existing
+paths. Family Editor, the separate stair-rule table and other dialogs are outside this bounded staging repair.
 
 ## Benchmarking the window
 
@@ -946,6 +1011,10 @@ shows on its own thread, with the card, the workers and the compositor as they a
 
 ```text
 idle 2                       two seconds of frames with nothing asked
+select wall                  every element of a category selected (`select 100003 100004`, those ids)
+keys HH                      the letters typed, as a keyboard shortcut is
+click 640 520                a primary click at that point of the window, in points (`rclick`, the secondary button)
+hover 700 500                the pointer moved there, nothing pressed
 open /path/tower.bimc        File > Open (a big file opens on a thread, with its progress box)
 wait 900                     until nothing is being made (the open, a plan, the 3D scene) for five frames, at most 900 s
 zoom in 8                    eight notches of the wheel over the middle of the view, a frame apart (`out` the other way)
@@ -981,6 +1050,28 @@ samples are the ones to fix. Measured with it on the annotated 100-storey tower 
 File > Settings > Files has **Compressed save** (a tick in the File menu too), off at first and kept in `settings.json`: on, Save
 and Save As write the project as `save {compress: true}` does, its JSON in a zip (`bimcraft_core::bimc`), several times smaller
 and slower to save and open, as the box says; off, plain JSON. Exports take no such choice, and Open reads either.
+
+
+## Pick New Host
+
+With one ordinary door/window selected, the contextual Modify tools and its right-click menu offer **Pick New Host**.
+It is enabled in floor and ceiling plans for an unpinned, ungrouped opening in an ordinary straight wall, outside Edit Group.
+The user points at another drawn wall, sees the opening preview and distances, then clicks once to commit. A nearby stretch
+centre uses the existing origin-aware opening centre snap. The cursor places the family insertion point; the command's
+`offset` also permits exact millimetre placement of that point from scripts;
+after placement the existing temporary dimensions remain available. There is no new drag gesture or numeric preview editor.
+
+The target must share the source wall's level and base elevation. Sill, type, instance values, mark and interior/exterior-relative
+hand/facing settings are retained. A thicker wall reevaluates a family's Wall Thickness. Invalid fit or unsupported hosts show
+why and make no edit. Curved/slanted/profiled/curtain/grouped hosts are unsupported. Sections/elevations/3D show the action disabled; switch to
+a plan. Existing plan visibility/picking determines which wall can be targeted.
+
+`rehost.rs` keeps the source GUID, active view and model snapshot for the pending pick. Hover validation runs `pick_new_host`
+on a scratch session seeded from the checked snapshot; the live click runs it through `BimApp::exec`, so the UI, connected agents and Co-Work use the same
+operation. Escape keeps the original opening selected and changes nothing. Switching views or an intervening model edit
+cancels the pending pick. A successful click returns to Modify with the same element selected and adds one Undo step.
+`tests/rehost.rs` drives discovery, clicking, cancellation and stale previews; `tests/control.rs` exercises the connected
+command and invalidation of a pending user pick. Rehosting changes the model, not the family's definition or placement defaults.
 
 ## Project templates
 

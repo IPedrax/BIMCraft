@@ -81,6 +81,12 @@ template or Object Styles naming either key is part of what FORMAT 18 says an ol
 Walls > Framing (`framing`) is a framed wall's members ([wood framing](structure-and-mep.md#wood-framing)): shown, the 3D view
 and sections draw the members and not the structure layer they stand in, and a plan at medium or fine detail clears that layer's
 band and fills and outlines the members its cut plane crosses (coarse draws the wall as before); hidden, the layer comes back.
+Walls > Structure, Substrate, Thermal, Membrane and Finish (`wallstructure`, `wallsubstrate`, `wallthermal`, `wallmembrane`,
+`wallfinish`; `graphics::WALL_LAYERS`) are a compound wall's layers of each function: hidden, a view draws the wall as its other
+layers, so a framing plan can show a wall's members without its finishes. The 3D view and a section's projection leave out each
+layer's solid, which carries its function in its visibility bits (`family::visibility::with_layer`, set in `view3d::layered_with`;
+`Look::forms_show` asks); a section cuts such a wall from its layers' solids, and a plan outlines it by its shown layers' bands,
+with no line between a layer shown and one hidden. A framed wall's members are Walls > Framing's whatever its structure layer is.
 Floors > Framing (`floorframing`) is a framed floor's joists, rims, trimmers, headers and blocking in the 3D view and sections, in
 place of its structure layer (hidden, the layer comes back whole); Floors > Framing Lines (`floorframingline`), off unless a view
 shows it, draws their outlines dashed in a plan, as hidden lines under the floor's top: the framing plan. It is a subcategory of
@@ -205,9 +211,10 @@ whichever way round it was drawn, to the left of an open line). A scallop ends a
 than about 25 degrees (so a rectangle's scallops never cut a corner) and, past 1,024 scallops or more corners than that
 allows, the scallops are even and fewer, each drawn within its share of `MAX_DRAWN` points. A line is a cloud or insulation
 (`DetailLine::check` refuses both). `revision` is a label: it is kept with the cloud and `elements` lists it, and no
-schedule reads it yet. Annotate > Detail > Revision Cloud draws one, a rectangle by
-default; with it a rectangle or a polygon is one cloud round (`curves::join`), and Line is one cloud through the points
-(`one_line`). `centre_mark` is Revit's Center Mark Visible: a 3 mm cross at each of `Curve::centres`, the Options Bar's Show
+schedule reads it yet. Annotate > Detail > Revision Cloud sketches its contour in the plan (the same Boundary Line as a floor's,
+with Arc Length and Revision on the Options Bar): a rectangle or any shape from the Draw panel, Line closing on the first
+point, and Finish makes one cloud for every separate closed loop or line that joins no other, in one undo step. In a section
+or an elevation, where sketch mode isn't drawn, it still places clouds by clicks as before. `centre_mark` is Revit's Center Mark Visible: a 3 mm cross at each of `Curve::centres`, the Options Bar's Show
 Centre for new arcs and circles.
 
 Linework (`linework`, LW) is Revit's: an edge of a model element drawn in a line style in one plan, or hidden there. The
@@ -734,6 +741,25 @@ that arithmetic (the origin moved across by the gap between the two parallel lin
 element has no model pattern, or the lines aren't parallel or have no length), so every front end gets the same answer and
 sets it with `modify`. `pattern_origin` and `pattern_angle` are in the `modify`, `filled_region` and `floor` command docs, and
 `elements` shows them for a region and a floor even at their defaults.
+
+## A 3D view's background
+
+A 3D view may show something of its own where the model doesn't, as Revit's Graphic Display Options > Background
+(`view3d::background`, kept in `View3D::background`). Its fill is the canvas's paper (none, the default), one colour, two colours
+meeting at the picture's middle, a gradient through colours each at a percent down the view (1 to 16 of them, in any order,
+blended between and held past the ends), or a picture the project holds, filling the view (cut to its shape), fitted inside it or
+stretched over it. With a horizon on, everything the view shows at elevation 0 and below is the ground's colour, over the fill: its
+edge follows the camera as it turns (`horizon_y`: in perspective the eye's level, far off; a parallel view has no eye, so as if
+seen through the default lens, as far above the middle as the camera looks down: from the top the ground fills the view, from
+below the sky). The `background` command sets both; a picture given by `path` is taken into the project's
+pictures as `image` takes one, and Purge Unused counts the view as using it. In the window it is the Background row of the 3D view's
+Properties, whose button opens the Background dialog (`background.rs`): the kinds, a colour button for each colour, a gradient's
+colours with where each is (Add Color, Remove), a picture to browse for and how it lies, the Horizon and its ground's colour, a
+preview, OK, Apply and Cancel.
+
+The processor's picture has it painted in where nothing is drawn (`Background::paint`: no surface, nothing seen through and the
+paper showing), and so does `render`'s PNG. The card leaves those pixels clear (`Gpu::see_through`, the post pass's `display.w`),
+and the window paints the background under its picture, the colours as a mesh and a picture as a texture made once.
 
 ## View range and the underlay
 

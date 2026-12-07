@@ -705,6 +705,7 @@ impl Model {
                 "mullion" => self.types.mullion.remove(name).is_some(),
                 "cornermullion" => self.types.corner_mullion.remove(name).is_some(),
                 "framing" => self.types.framing.remove(name).is_some(),
+                "framingsystem" => self.types.framing_system.remove(name).is_some(),
                 "structuralcolumn" => self.types.structural_column.remove(name).is_some(),
                 "footing" => self.types.footing.remove(name).is_some(),
                 "toposolid" => self.types.toposolid.remove(name).is_some(),
@@ -758,6 +759,7 @@ impl Model {
                 "mullion" => mv(&mut self.types.mullion, from, to),
                 "cornermullion" => mv(&mut self.types.corner_mullion, from, to),
                 "framing" => mv(&mut self.types.framing, from, to),
+                "framingsystem" => mv(&mut self.types.framing_system, from, to),
                 "structuralcolumn" => mv(&mut self.types.structural_column, from, to),
                 "footing" => mv(&mut self.types.footing, from, to),
                 "toposolid" => mv(&mut self.types.toposolid, from, to),
@@ -859,6 +861,7 @@ impl Model {
         add(Kind::Type("mullion".into()), &mut t.mullion.keys());
         add(Kind::Type("cornermullion".into()), &mut t.corner_mullion.keys());
         add(Kind::Type("framing".into()), &mut t.framing.keys());
+        add(Kind::Type("framingsystem".into()), &mut t.framing_system.keys());
         add(Kind::Type("structuralcolumn".into()), &mut t.structural_column.keys());
         add(Kind::Type("footing".into()), &mut t.footing.keys());
         for (cat, types) in &t.runs {
@@ -1410,11 +1413,15 @@ impl Model {
             g.members.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
         }
         for e in self.elements.values_mut() {
-            if let crate::model::Element::Wall(w) = e
-                && let Some(c) = &mut w.curtain
-            {
-                c.parts.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-                c.grids.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            if let crate::model::Element::Wall(w) = e {
+                if let Some(c) = &mut w.curtain {
+                    c.parts.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+                    c.grids.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+                }
+                w.framing_edits.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            }
+            if let crate::model::Element::Railing(rl) = e {
+                rl.parts.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             }
             if let Some(lines) = e.sketch_mut() {
                 lines.iter_mut().for_each(|l| (l.id, l.guid) = (0, Guid::default()));
@@ -1557,9 +1564,6 @@ impl crate::model::Element {
                 if let Some(c) = &mut w.curtain {
                     c.names_mut(f);
                 }
-                if let Some(framing) = &mut w.framing {
-                    f(&Kind::Type("framing".into()), framing);
-                }
             }
             Element::Floor(x) => {
                 f(&Kind::Type(category), &mut x.type_name);
@@ -1575,7 +1579,12 @@ impl crate::model::Element {
                 }
             }
             Element::Toposolid(x) => f(&Kind::Type(category), &mut x.type_name),
-            Element::Railing(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Railing(x) => {
+                f(&Kind::Type(category), &mut x.type_name);
+                for material in x.parts.iter_mut().filter_map(|p| p.material.as_mut()).filter(|m| !m.is_empty()) {
+                    f(&Kind::Material, material);
+                }
+            }
             Element::Room(x) => f(&Kind::Type(category), &mut x.type_name),
             // A stair of no type names none.
             Element::Stair(x) if !x.type_name.is_empty() => f(&Kind::Type(category), &mut x.type_name),
@@ -1603,6 +1612,9 @@ impl crate::model::Element {
                 }
             }
             Element::PointCloud(pc) => f(&Kind::Cloud, &mut pc.cloud),
+            Element::FramingSystem(sys) if !sys.type_name.is_empty() => f(&Kind::Type("framingsystem".into()), &mut sys.type_name),
+            // A framing member's material is the library's, as a run's type's is.
+            Element::FramingMember(mb) if !mb.material.trim().is_empty() => f(&Kind::Material, &mut mb.material),
             Element::Tag(t) => {
                 if let Some(label) = &mut t.label {
                     f(&Kind::Parameter, label);
@@ -1623,6 +1635,11 @@ impl crate::model::Element {
             }
             Element::CadImport(ci) => f(&Kind::Cad, &mut ci.cad),
             Element::Image(im) => f(&Kind::Picture, &mut im.picture),
+            Element::View3D(v) => {
+                if let crate::view3d::background::Fill::Image { picture, .. } = &mut v.background.fill {
+                    f(&Kind::Picture, picture);
+                }
+            }
             Element::Text(n) => f(&Kind::TextType, &mut n.type_name),
             Element::Dimension(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Dimension3D(d) => f(&Kind::DimensionType, &mut d.type_name),
@@ -1693,8 +1710,22 @@ impl Model {
         for r in t.runs.values_mut().flat_map(|x| x.values_mut()).filter(|r| !r.material.is_empty()) {
             f(&Kind::Material, &mut r.material);
         }
-        for m in t.framing.values_mut().filter_map(|x| x.material.as_mut()) {
-            f(&Kind::Material, m);
+        for framing in t.framing.values_mut() {
+            if let Some(m) = framing.material.as_mut() {
+                f(&Kind::Material, m);
+            }
+            for section in framing.sections.values_mut().filter(|x| !x.material.is_empty()) {
+                f(&Kind::Material, &mut section.material);
+            }
+        }
+        // A Framing System type follows a Framing Rule, and each role's section may name a material.
+        for s in t.framing_system.values_mut() {
+            if let Some(rule) = s.framing_type.as_mut().filter(|r| !r.is_empty()) {
+                f(&Kind::Type("framing".into()), rule);
+            }
+            for section in s.sections.values_mut().filter(|x| !x.material.is_empty()) {
+                f(&Kind::Material, &mut section.material);
+            }
         }
         // A room type's floor and ceiling are types of the project's.
         for r in t.room.values_mut() {
@@ -1708,10 +1739,28 @@ impl Model {
         for l in t.wall.values_mut().filter_map(|x| x.curtain.as_mut()) {
             l.names_mut(f);
         }
+        // A wall type's framing type, and a floor's or a roof's.
+        for framing in t.wall.values_mut().filter_map(|x| x.framing.as_mut()) {
+            f(&Kind::Type("framing".into()), framing);
+        }
+        for framing in t.floor.values_mut().filter_map(|x| x.framing.as_mut()).chain(t.roof.values_mut().filter_map(|x| x.framing.as_mut()))
+        {
+            f(&Kind::Type("framing".into()), framing);
+        }
         let mullions = t.mullion.values_mut().chain(t.corner_mullion.values_mut()).map(|x| &mut x.material);
         for material in t.curtain_panel.values_mut().map(|x| &mut x.material).chain(mullions) {
             if !material.is_empty() {
                 f(&Kind::Material, material);
+            }
+        }
+        // A railing type's parts' materials.
+        for r in t.railing.values_mut() {
+            let rails = r.rails.iter_mut().map(|x| &mut x.material);
+            let posts = r.posts.iter_mut().map(|x| &mut x.material);
+            for material in rails.chain(posts).chain(r.panel.iter_mut().map(|x| &mut x.material)) {
+                if !material.is_empty() {
+                    f(&Kind::Material, material);
+                }
             }
         }
         for m in self.materials.values_mut() {
@@ -1850,11 +1899,12 @@ impl Model {
 }
 
 /// The kinds of part an element holds, as [`element_parts`] names them.
-const ELEMENT_PARTS: [&str; 5] = ["sketch line", "shape point", "split line", "curtain part", "curtain grid"];
+const ELEMENT_PARTS: [&str; 7] =
+    ["sketch line", "shape point", "split line", "curtain part", "curtain grid", "framing edit", "railing part"];
 
 /// An element's own parts, in the order [`Model::parts_now`] walks them: its sketch lines, then a floor's or a roof's shape's
-/// points and its split lines, then a curtain wall's edited parts, each with what it is, its place in its list, its id and its
-/// GUID.
+/// points and its split lines, then a curtain wall's edited parts, then a wall's framing members' edits, then a railing's
+/// parts, each with what it is, its place in its list, its id and its GUID.
 fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     let mut out: Vec<(&'static str, usize, Id, Guid)> = Vec::new();
     if let Some(lines) = e.sketch() {
@@ -1867,6 +1917,12 @@ fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     if let Element::Wall(Wall { curtain: Some(c), .. }) = e {
         out.extend(c.parts.iter().enumerate().map(|(k, x)| ("curtain part", k, x.id, x.guid)));
         out.extend(c.grids.iter().enumerate().map(|(k, x)| ("curtain grid", k, x.id, x.guid)));
+    }
+    if let Element::Wall(w) = e {
+        out.extend(w.framing_edits.iter().enumerate().map(|(k, x)| ("framing edit", k, x.id, x.guid)));
+    }
+    if let Element::Railing(rl) = e {
+        out.extend(rl.parts.iter().enumerate().map(|(k, x)| ("railing part", k, x.id, x.guid)));
     }
     out
 }
@@ -1883,6 +1939,12 @@ fn element_parts_mut(e: &mut Element, f: &mut dyn FnMut(&mut Id, &mut Guid)) {
     if let Element::Wall(Wall { curtain: Some(c), .. }) = e {
         c.parts.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
         c.grids.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+    }
+    if let Element::Wall(w) = e {
+        w.framing_edits.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+    }
+    if let Element::Railing(rl) = e {
+        rl.parts.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
     }
 }
 

@@ -14,6 +14,8 @@ pub mod autosave;
 #[cfg(test)]
 mod autosave_tests;
 pub mod background_grid;
+#[cfg(test)]
+mod background_tests;
 pub mod bath;
 mod bcf;
 pub mod bima;
@@ -62,6 +64,8 @@ mod csg;
 pub mod curtain;
 #[cfg(test)]
 mod curtain_grid_tests;
+#[cfg(test)]
+mod curtain_shape_tests;
 #[cfg(test)]
 mod curtain_tests;
 pub mod curves;
@@ -139,6 +143,8 @@ mod font;
 #[cfg(test)]
 mod formula_visibility_tests;
 pub mod framing;
+#[cfg(test)]
+mod framing_edit_tests;
 #[cfg(test)]
 mod framing_floor_hunt_tests;
 #[cfg(test)]
@@ -246,6 +252,7 @@ mod publish_tests;
 pub mod quantities;
 #[cfg(test)]
 mod quantities_tests;
+pub mod railings;
 #[cfg(test)]
 mod raised_wall_room_tests;
 pub mod ral;
@@ -258,9 +265,15 @@ pub mod rebar_detail;
 mod rebar_detail_tests;
 #[cfg(test)]
 mod rebar_tests;
+pub mod rehost;
+#[cfg(test)]
+mod rehost_tests;
 pub mod reinforce;
 #[cfg(test)]
 mod reinforce_tests;
+pub mod relevel;
+#[cfg(test)]
+mod relevel_tests;
 pub mod render;
 #[cfg(test)]
 mod renovation_tests;
