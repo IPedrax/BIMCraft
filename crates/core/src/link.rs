@@ -30,7 +30,7 @@ pub fn is_linked(id: Id) -> bool {
 pub(crate) const UNION: Id = Id::MAX;
 
 /// What of a linked project is drawn: what is built. Its views, sheets, schedules and annotation stay in it, and so do its
-/// own links.
+/// own links and its project's information (an IFC's IfcProject, which has no place in plan: brought, it failed the link).
 fn built(e: &Element) -> bool {
     !matches!(
         e,
@@ -51,6 +51,10 @@ fn built(e: &Element) -> bool {
             | Element::Schedule(_)
             | Element::View3D(_)
             | Element::PlanView(_)
+            | Element::DetailView(_)
+            | Element::PanelSchedule(_)
+            | Element::RebarDetail(_)
+            | Element::ProjectInfo(_)
             | Element::Link(_)
             | Element::Circuit(_)
     )
@@ -294,6 +298,7 @@ mod tests {
 
     use super::*;
     use crate::engine::Session;
+    use std::path::{Path, PathBuf};
 
     fn run(s: &mut Session, id: &str, p: Value) -> Value {
         s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
@@ -318,6 +323,58 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    /// The window reads a big file on a thread of its own, with its box, and hands it over: `link` and `insert` take it, once, rather
+    /// than read the file again.
+    #[test]
+    fn a_project_read_on_another_thread_is_what_link_and_insert_take() {
+        let path = architect("ready");
+        let read = crate::commands::read_project(Path::new(&path), Some(Arc::new(crate::progress::Progress::new()))).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let mut s = Session::new();
+        s.ready = Some((PathBuf::from(&path), Arc::clone(&read)));
+        run(&mut s, "link", json!({"path": path}));
+        assert!(s.ready.is_none(), "taken");
+        assert_eq!(walls(&seen(&s.model)).len(), 4);
+        // Taken once: the file is gone, so the next read of it fails.
+        assert!(s.execute("link", &json!({"path": path})).is_err());
+        let mut s = Session::new();
+        s.ready = Some((PathBuf::from(&path), read));
+        run(&mut s, "insert", json!({"path": path}));
+        assert_eq!(walls(&s.model).len(), 4);
+        // Another file's is left for its own command.
+        s.ready = Some((PathBuf::from("/elsewhere.bimc"), Arc::new(Model::new("Elsewhere"))));
+        assert!(s.execute("insert", &json!({"path": path})).is_err());
+        assert!(s.ready.is_some());
+    }
+
+    /// An IFC brings its project's information (IfcProject), and a project of ours may hold a panel schedule, a rebar detail
+    /// or a callout: none is built, none has a place in plan, and the link was drawn as not there at all for them.
+    #[test]
+    fn an_ifc_link_and_a_project_with_its_information_and_views_are_drawn() {
+        let mut a = Session::new();
+        run(&mut a, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));
+        run(&mut a, "project_info", json!({"name": "Tower", "number": "PN236414", "client": "Owner"}));
+        let dir = std::env::temp_dir();
+        let ifc = dir.join(format!("bimcraft-link-ifc-{}.ifc", std::process::id())).to_string_lossy().into_owned();
+        std::fs::write(&ifc, crate::ifc::export(&a.model)).unwrap();
+        let mut s = Session::new();
+        run(&mut s, "link", json!({"path": ifc, "name": "Architecture"}));
+        let _ = std::fs::remove_file(&ifc);
+        let other = s.model.loaded.values().next().unwrap();
+        assert!(other.elements.values().any(|e| matches!(e, Element::ProjectInfo(_))), "the IFC brought its project's information");
+        assert_eq!(walls(&seen(&s.model)).len(), 4, "the IFC link is drawn");
+
+        run(&mut a, "detail_view", json!({"parent": "Level 1", "region": [[-500, -500], [3000, 3000]]}));
+        assert!(a.model.elements.values().any(|e| matches!(e, Element::DetailView(_))), "a callout");
+        let path = dir.join(format!("bimcraft-link-info-{}.bimcraft", std::process::id())).to_string_lossy().into_owned();
+        run(&mut a, "save", json!({"path": path}));
+        let mut s = Session::new();
+        // Turned, as a callout never is.
+        run(&mut s, "link", json!({"path": path, "name": "Architecture", "angle": 30}));
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(walls(&seen(&s.model)).len(), 4, "the project's link is drawn");
     }
 
     #[test]

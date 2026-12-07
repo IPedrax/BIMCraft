@@ -146,9 +146,11 @@ factor; IFC4.3's FactorZ is written 1.
 This fixes #342's merge, which kept main's conversion beside #284's: main's was anchored at the internal origin whatever
 `ifc_origin` said, so it was off by the origin's offset (and twice for shared).
 
-Import (`import::georeference`) reads the first conversion to a named CRS back as the site, composed with the shift a far
-model is moved by; without one, the context's `TrueNorth` and that shift make a site with no CRS, so what went out at map
-coordinates comes back keeping them. Tests: `coordinates_io_tests.rs` (`one_map_conversion_is_placed_at_the_files_origin`,
+Import (`import::georeference`) reads the first conversion to a named CRS back as the site, composed with the site's own
+placement, which the import takes out of the geometry (`import::site_placement`; Revit's shared coordinates are written there),
+and the shift a far model is moved by; without one, the context's `TrueNorth`, the site's placement and that shift make a site
+with no CRS, so what went out at map coordinates comes back keeping them, and what went out from any origin comes back at its
+internal coordinates. Tests: `coordinates_io_tests.rs` (`one_map_conversion_is_placed_at_the_files_origin`,
 and the round trip from every origin), `georef_tests.rs`.
 
 ## Far coordinates at import and export (the bias)

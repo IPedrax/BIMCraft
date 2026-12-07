@@ -4,7 +4,7 @@
 
 use bimcraft_i18n::{msg, ui_msg};
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -4614,34 +4614,70 @@ pub(crate) fn next_room_number(m: &Model) -> String {
 }
 
 pub(crate) fn next_number<'a>(taken: impl Iterator<Item = &'a str>) -> String {
-    let taken: Vec<&str> = taken.map(str::trim).collect();
-    // Each series by its prefix: how many marks it has, its largest number and the width its zero-padded ones keep.
-    let mut series: BTreeMap<&str, (usize, u64, usize)> = BTreeMap::new();
-    for t in taken.iter().filter(|t| t.len() <= MAX_TEXT) {
+    Numbering::new(taken).peek()
+}
+
+/// The marks taken, for [`next_number`] asked again and again as they grow by what it gives (an import's doors and rooms):
+/// each mark read once as it is taken, not every mark at each.
+pub(crate) struct Numbering {
+    taken: HashSet<String>,
+    /// Each series by its prefix: how many marks it has, its largest number and the width its zero-padded ones keep.
+    series: BTreeMap<String, (usize, u64, usize)>,
+}
+
+impl Numbering {
+    pub(crate) fn new<'a>(taken: impl Iterator<Item = &'a str>) -> Numbering {
+        let mut numbering = Numbering { taken: HashSet::new(), series: BTreeMap::new() };
+        for t in taken {
+            numbering.take(t);
+        }
+        numbering
+    }
+
+    /// `t` taken too.
+    pub(crate) fn take(&mut self, t: &str) {
+        let t = t.trim();
+        self.taken.insert(t.to_string());
+        if t.len() > MAX_TEXT {
+            return;
+        }
         let digits = t.len() - t.trim_end_matches(|c: char| c.is_ascii_digit()).len();
         let (prefix, number) = t.split_at(t.len() - digits);
-        let Ok(n) = number.parse::<u64>() else { continue };
-        let s = series.entry(prefix).or_insert((0, 0, 0));
+        let Ok(n) = number.parse::<u64>() else { return };
+        let s = self.series.entry(prefix.to_string()).or_insert((0, 0, 0));
         s.0 += 1;
         s.1 = s.1.max(n);
         if number.len() > 1 && number.starts_with('0') {
             s.2 = s.2.max(digits);
         }
     }
-    let plain = series.get("").map_or(0, |s| s.0);
-    let (prefix, (_, last, width)) = series
-        .iter()
-        .filter(|(p, s)| p.is_empty() || (s.0 >= 2 && s.0 > plain))
-        .max_by_key(|(p, s)| (s.0, s.1, std::cmp::Reverse(**p)))
-        .map_or(("", (0, 0, 0)), |(p, s)| (*p, *s));
-    // A mark longer than a name may be starts no series, so no width passes MAX_TEXT; this keeps it so.
-    let width = if prefix.is_empty() { 0 } else { width.min(MAX_TEXT) };
-    let mut n = last;
-    loop {
-        n = n.saturating_add(1);
-        let next = format!("{prefix}{n:0width$}");
-        if !taken.contains(&next.as_str()) || n == u64::MAX {
-            return next;
+
+    /// The next number, taken.
+    pub(crate) fn next(&mut self) -> String {
+        let next = self.peek();
+        self.take(&next);
+        next
+    }
+
+    /// The next number: on in the series most marks are of (numbers alone, unless one with a prefix has more), past every
+    /// mark taken.
+    fn peek(&self) -> String {
+        let plain = self.series.get("").map_or(0, |s| s.0);
+        let (prefix, (_, last, width)) = self
+            .series
+            .iter()
+            .filter(|(p, s)| p.is_empty() || (s.0 >= 2 && s.0 > plain))
+            .max_by_key(|(p, s)| (s.0, s.1, std::cmp::Reverse(p.as_str())))
+            .map_or(("", (0, 0, 0)), |(p, s)| (p.as_str(), *s));
+        // A mark longer than a name may be starts no series, so no width passes MAX_TEXT; this keeps it so.
+        let width = if prefix.is_empty() { 0 } else { width.min(MAX_TEXT) };
+        let mut n = last;
+        loop {
+            n = n.saturating_add(1);
+            let next = format!("{prefix}{n:0width$}");
+            if !self.taken.contains(&next) || n == u64::MAX {
+                return next;
+            }
         }
     }
 }
@@ -5437,10 +5473,12 @@ fn open_file(s: &mut Session, p: &Value) -> R {
     let budget = budget.watched(progress.clone());
     // IFC comes in as a new project: saving it asks where.
     if ifc {
+        stage(ui_msg!("Reading the file"));
         let bytes = std::fs::read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         let stem = path.file_stem().map_or_else(|| "Project".into(), |s| s.to_string_lossy().into_owned());
-        let file = crate::step::parse_within(&bytes, &budget).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-        let seed = crate::import::seed(&bytes);
+        // What the file's GUIDs are seeded from is worked out on another core as the file is read.
+        let (file, seed) = rayon::join(|| crate::step::parse_within(&bytes, &budget), || crate::import::seed(&bytes));
+        let file = file.map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         // The text is freed before the model is built from it, so the two are not both held at the peak.
         drop(bytes);
         let i = crate::import::from_step(file, &stem, seed, &budget).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
@@ -5670,12 +5708,11 @@ fn ids_of(s: &mut Session, p: &Value) -> R {
 fn insert_from(s: &mut Session, p: &Value) -> R {
     let c = "insert";
     let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required"))?;
-    // Read as `open` reads it, in a session of its own.
-    let mut other = Session::new();
-    open_file(&mut other, &json!({"path": path})).map_err(|e| bad(c, e.trim_start_matches("open: ")))?;
+    // Read as `open` reads it, in a session of its own, or already read on another thread.
+    let other = read_for(s, PathBuf::from(&path)).map_err(|e| bad(c, e))?;
     let ids: Vec<Id> = match p.get("ids") {
         v if absent(v) => Vec::new(),
-        Some(_) => ids_param(c, &other.model, p)?,
+        Some(_) => ids_param(c, &other, p)?,
         None => Vec::new(),
     };
     let same: BTreeSet<String> = match p.get("same_parameters") {
@@ -5683,16 +5720,34 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
         Some(v) => serde_json::from_value(v.clone()).map_err(|_| bad(c, "`same_parameters` is a list of parameters' names"))?,
         None => BTreeSet::new(),
     };
-    let made = crate::insert::insert_with(s.model_mut(), &other.model, &ids, &same).map_err(|e| bad(c, e))?;
+    let made = crate::insert::insert_with(s.model_mut(), &other, &ids, &same).map_err(|e| bad(c, e))?;
     let there: BTreeMap<String, Id> = made.ids.iter().map(|(a, b)| (a.to_string(), *b)).collect();
     Ok(json!({"ids": there, "copies": made.copies, "library": made.library, "left_out": made.left_out, "parameters": made.parameters}))
 }
 
 /// The project a link's `path` names, read as `open` reads it: its own links are not followed.
-fn read_link(s: &Session, path: &str) -> Result<Arc<Model>, String> {
+fn read_link(s: &mut Session, path: &str) -> Result<Arc<Model>, String> {
     let full = beside(s, path);
+    read_for(s, full)
+}
+
+/// The project at `full`: the session's [`ready`](Session::ready) one, if it was read from there, else read now.
+fn read_for(s: &mut Session, full: PathBuf) -> Result<Arc<Model>, String> {
+    if s.ready.as_ref().is_some_and(|(at, _)| *at == full)
+        && let Some((_, m)) = s.ready.take()
+    {
+        return Ok(m);
+    }
+    read_project(&full, None)
+}
+
+/// The project at `path` as a link or `insert` reads it: as `open` does, its own links not followed. `progress` says how far
+/// the read has got and stops it on Cancel. A front end reads a big file so on a thread of its own and hands it to the command
+/// in [`Session::ready`].
+pub fn read_project(path: &Path, progress: Option<Arc<crate::progress::Progress>>) -> Result<Arc<Model>, String> {
     let mut other = Session::new();
-    open_file(&mut other, &json!({"path": full})).map_err(|e| e.trim_start_matches("open: ").to_string())?;
+    other.progress = progress;
+    open_file(&mut other, &json!({"path": path})).map_err(|e| e.trim_start_matches("open: ").to_string())?;
     Ok(other.model)
 }
 

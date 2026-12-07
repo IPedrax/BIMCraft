@@ -24635,3 +24635,119 @@ msgstr ""
 #: crates/ui-egui/src/orbit.rs:99
 msgid "This model's 3D view needs about {}, more than the {} of memory this machine has beside the open project, so it isn't drawn. Nothing is left out of a 3D view to make it fit."
 msgstr ""
+
+#: crates/ui-egui/src/opening.rs:162
+msgid "Couldn't read {}: {}"
+msgstr ""
+
+#: crates/ui-egui/src/links.rs:136
+msgid "IFC"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5880
+msgid "Import IFC"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5878
+msgid "Import IFC: an IFC file's elements brought into this project as its own, to be edited, on its levels where they have the same name; Link Model shows one without bringing it in"
+msgstr ""
+
+#: crates/ui-egui/src/opening.rs:176
+msgid "Importing"
+msgstr ""
+
+#: crates/ui-egui/src/opening.rs:176
+msgid "Importing {}"
+msgstr ""
+
+#: crates/core/src/import.rs:2864
+msgid "Joining walls"
+msgstr ""
+
+#: crates/ui-egui/src/opening.rs:175
+msgid "Linking"
+msgstr ""
+
+#: crates/ui-egui/src/opening.rs:175
+msgid "Linking {}"
+msgstr ""
+
+#: crates/core/src/import.rs:2869
+msgid "Placing walls"
+msgstr ""
+
+#: crates/core/src/import.rs:3567
+msgid "Reading beams, pipes and ducts"
+msgstr ""
+
+#: crates/core/src/import.rs:3098
+msgid "Reading ceilings"
+msgstr ""
+
+#: crates/core/src/import.rs:3451
+msgid "Reading columns"
+msgstr ""
+
+#: crates/core/src/import.rs:4062
+msgid "Reading components"
+msgstr ""
+
+#: crates/core/src/import.rs:4618
+msgid "Reading doors and windows"
+msgstr ""
+
+#: crates/core/src/import.rs:2962
+msgid "Reading floors"
+msgstr ""
+
+#: crates/core/src/import.rs:3389
+msgid "Reading masses"
+msgstr ""
+
+#: crates/core/src/import.rs:2904
+msgid "Reading openings"
+msgstr ""
+
+#: crates/core/src/import.rs:5134
+msgid "Reading properties"
+msgstr ""
+
+#: crates/core/src/import.rs:4460
+msgid "Reading railings"
+msgstr ""
+
+#: crates/core/src/import.rs:3144
+msgid "Reading roofs"
+msgstr ""
+
+#: crates/core/src/import.rs:4716
+msgid "Reading rooms"
+msgstr ""
+
+#: crates/core/src/import.rs:4268
+msgid "Reading stairs"
+msgstr ""
+
+#: crates/core/src/step.rs:75
+msgid "Reading the IFC file"
+msgstr ""
+
+#: crates/core/src/import.rs:2743
+msgid "Reading walls"
+msgstr ""
+
+#: crates/ui-egui/src/opening.rs:156
+msgid "Reading {} was cancelled; the project stays as it was."
+msgstr ""
+
+#: crates/ui-egui/src/opening.rs:72
+msgid "{} is still being read."
+msgstr ""
+
+#: crates/ui-egui/src/links.rs:154
+msgid "{}: {} elements imported."
+msgstr ""
+
+#: crates/ui-egui/src/links.rs:156
+msgid "{}: {} elements imported; {} values left out."
+msgstr ""
