@@ -25855,6 +25855,322 @@ msgstr ""
 msgid "Property Line: sketch the site's boundary; plans draw it dash-dot with its name and area"
 msgstr ""
 
+#: crates/ui-egui/src/parameters.rs:1855
+msgid "A dictionary is a file of parameter definitions that projects can share. Load one, then choose the active one to work with below."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1157
+msgid "Add Checked to Dictionary"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1449
+msgid "Add the file's parameter under a new name."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1988
+msgid "Add the parameters of another file to this dictionary."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1513 crates/ui-egui/src/parameters.rs:1823
+msgid "Added: {}. Skipped because the name is already taken: {}."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:81
+msgid "Aligned per group type: an element in a group takes its value from the group type. It is the same in every copy of the group, and you change it in Edit Group. Vary by group instance: the element in each group has its own value. Select it with Tab and set it in Properties, without Edit Group."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:209
+msgid "Already in the project"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1260
+msgid "Already in the project: {}"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:664
+msgid "Apply copies the value of {} from each type to its elements."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:661
+msgid "Apply removes the values of {}. Elements that have one: {}."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1344
+msgid "Categories for Parameters That Have None"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1076
+msgid "Changed"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:933
+msgid "Changes applied."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1723
+msgid "Check families on the left, then click New Parameter to add one to them. A type parameter's value goes on all of their types. You can then change it for each type in Type Properties."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:2183
+msgid "Check parameters on the left to choose their categories."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1152 crates/ui-egui/src/parameters.rs:2025
+msgid "Check the parameters to add first."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1027
+msgid "Check the parameters to rename first."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:895
+msgid "Choose a decision for each red row, or tick Skip parameters that need a decision."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1952
+msgid "Choose the active dictionary above to see its parameters."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:2029
+msgid "Compare the checked parameters with the project's, then import them."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1382
+msgid "Decision and Notes"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1212
+msgid "Delete the parameters that no value, schedule, filter, tag or formula uses."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1851
+msgid "Dictionaries in This Project"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:907
+msgid "Families checked: {}   Parameters to create: {}"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:952
+msgid "Imported. New: {}. Updated: {}."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1349
+msgid "In Dictionary"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1349
+msgid "In File"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1375
+msgid "In Project"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1966
+msgid "It goes up by one each time the file is saved, so a project can tell when it is out of date."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1436 crates/ui-egui/src/parameters.rs:1449
+msgid "Keep Both"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1954
+msgid "Keep dictionaries on a shared drive or in a Git repository, so every project reads the same file."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1450
+msgid "Leave the file's parameter out."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1918
+msgid "Load Dictionary..."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1919
+msgid "Load a dictionary file into the project."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1151
+msgid "Load a dictionary on the Dictionaries tab first."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1891
+msgid "Loaded. Nothing imported yet."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1910
+msgid "Make a new dictionary file and load it."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1261
+msgid "Need a decision: {}"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:210
+msgid "Needs a decision"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1861
+msgid "No dictionary is loaded yet."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1414
+msgid "Not in the project"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1893
+msgid "Out of date: the project has revision {}, the file has {}"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:741 crates/ui-egui/src/parameters.rs:791
+msgid "Parameters exported: {}."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1960
+msgid "Parameters in {}"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1218
+msgid "Parameters purged: {}."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1876
+msgid "Parameters were imported from this file. It is not a dictionary to edit."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:923
+msgid "Parameters: {}   New: {}   Changed: {}   Unchanged: {}   To delete: {}"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1273
+msgid "Remove categories the file doesn't list"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1012
+msgid "Replace with"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1963
+msgid "Revision {}, saved {}"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1897
+msgid "Revision {}, up to date"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1889
+msgid "Revision {}. The file can't be read."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1435 crates/ui-egui/src/parameters.rs:1446
+msgid "Same Parameter"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1878 crates/ui-egui/src/parameters.rs:2027
+msgid "Save the dictionary first: it has unsaved changes."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1276
+msgid "Set all to:"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1030
+msgid "Show Unchanged"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1274
+msgid "Skip parameters that need a decision"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:211
+msgid "Skipped"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1262
+msgid "Skipped: {}"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1182
+msgid "The checked parameters were added to {}."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1479
+msgid "The file has no parameters to import."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1294
+msgid "The file's categories:"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1927
+msgid "The project stops using the active dictionary. The file is not deleted."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1140
+msgid "There are no project parameters yet. Click New Parameter to make one, or use Import/Export to bring them in from a file."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1323
+msgid "These have no matching category here, so they go on all components: {}"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1204
+msgid "They become project parameters and keep their GUIDs."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:2058
+msgid "This dictionary has no parameters yet. Use Edit > New Parameter, or Add Checked to Dictionary on the Parameters tab."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1258
+msgid "To add: {}"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1259
+msgid "To update: {}"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1447
+msgid "Treat the file's parameter as the project's one."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1077
+msgid "Unchanged"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1203
+msgid "Unlink from Dictionary"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1873
+msgid "Use {}"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1117
+msgid "Values: {}, schedules: {}, filters: {}, tags: {}, formulas: {}"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:207
+msgid "Will be added"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1074
+msgid "Will be deleted"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:208
+msgid "Will be updated"
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1968
+msgid "Your own name for this version, such as 2026 standard. It is only a label."
+msgstr ""
+
+#: crates/ui-egui/src/parameters.rs:1950
+msgid "{} can't be read. Use Load Dictionary to find the file."
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
 #~ msgid "Add Shortcut"
 #~ msgstr "添加快速鍵"
