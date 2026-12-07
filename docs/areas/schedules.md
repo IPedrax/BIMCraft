@@ -113,3 +113,53 @@ documents, and an empty field map copies the set and updates its links. Existing
 destinations are refused and the source documents stay intact. The set accepts up to
 32 documents, 256 MiB of archives in each direction, and 128 MiB of content XML.
 Co-Work guest sessions and dry runs refuse the export.
+
+## Tables, legends and note blocks
+
+A schedule lists the elements of a category. A TextTable on a sheet lists anything
+else: a fastener schedule, the project's data, a list of requirements. On the
+desktop, **Annotate → Text → TextTable** places one: click the sheet, then edit
+its Markdown table in the dialog. The first line is each column's width in mm
+(`| 10 | 80 | 30 |`; `0` is as wide as the cells need), then the headings, a
+`---` line and a line for each row; Apply keeps it, Esc closes the dialog.
+`table` makes the same table on a sheet (paper millimetres) or in a view, with
+columns, rows, merged cells and a title:
+
+```json
+table {"sheet": "A101", "at": [20, 200],
+       "columns": [{"heading": "№", "width": 10},
+                   {"heading": "Item", "width": 110},
+                   {"heading": "Quantity", "width": 30, "align": "right"}],
+       "rows": [["1", "Screw 8×220", "900"],
+                ["2", "Nail 3.1×90", "4500"]],
+       "merges": [{"row": 0, "col": 1, "span": 2}], "style": "KD"}
+```
+
+A cell is literal text or `{value, source}`. A source is one of:
+
+- `{"parameter": "Mark"}`: the project information's parameter, or one of its
+  built-in fields (`Project Name`, `Client Name`, `Project Number`, …).
+- `{"schedule": "Wall Schedule", "field": "Area", "total": true}`: the sum of a
+  schedule column, or its first row's value without `total`.
+- `{"formula": "{Quantity} * 1.05"}`: numbers, `+ - * /` and parentheses, with
+  `{Heading}` replaced by that column's total.
+
+Sources are read whenever the table is drawn, so a table never keeps a stale
+number. `refresh_table {id}` returns the table as it now reads and makes a
+legend's or a note block's rows again from its category or items.
+
+Its style may give the title row, the heading row and every data row their own
+least height in mm (`title_row_height`, `heading_height`, `row_height`; `0` is
+as tall as the row's text needs). The TextTable dialog has the three fields under
+Width.
+
+`legend {sheet, at, category: "wall", columns: ["Type", "Thickness"]}` lists a
+category's types, a sample beside each name. `note_block {sheet, at, width: 90,
+items: ["Fire protection", "Install as drawn"]}` numbers its items and wraps
+them at `width` mm. Both are tables in the file and in `elements`, with
+`kind: "legend"` or `kind: "notes"`.
+
+`table {id, …}` edits an existing table, legend or note block; `modify` still
+changes `at`, `columns`, `rows`, `title` and `width` as it does for any element.
+All three are annotation: they move with Move, copy with Copy/Paste, print with
+their sheet, and are drawn in the element's own layer in exports.

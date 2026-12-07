@@ -76,8 +76,9 @@ impl BimApp {
         if response.drag_started_by(PointerButton::Primary)
             && modify
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
-            && let Some(vp) =
-                pick(o).filter(|v| matches!(model.elements.get(v), Some(Element::Viewport(_) | Element::Text(_) | Element::Annotation(_))))
+            && let Some(vp) = pick(o).filter(|v| {
+                matches!(model.elements.get(v), Some(Element::Viewport(_) | Element::Text(_) | Element::Annotation(_) | Element::Table(_)))
+            })
         {
             papers.drag = Some(view.mm((o.x - rect.min.x, o.y - rect.min.y)));
             self.grab(vp);
@@ -142,6 +143,12 @@ impl BimApp {
             return;
         }
         if response.double_clicked()
+            && let Some(table) = hovered.filter(|h| matches!(model.elements.get(*h), Some(Element::Table(_))))
+        {
+            self.open_table_editor(table);
+            return;
+        }
+        if response.double_clicked()
             && let Some(open) = hovered.and_then(view_of)
         {
             // A 3D view opens in the 3D tab from its own camera; another view opens as its own tab.
@@ -191,6 +198,18 @@ impl BimApp {
                             self.set_tool(Tool::Modify);
                         }
                     }
+                }
+                _ if self.tool == Tool::Table => {
+                    let p = view.mm((q.x - rect.min.x, q.y - rect.min.y));
+                    self.place_table(id, P2((p.0 * 2.0).round() / 2.0, (p.1 * 2.0).round() / 2.0), bimcraft_core::table::TableKind::Table);
+                }
+                _ if self.tool == Tool::Legend => {
+                    let p = view.mm((q.x - rect.min.x, q.y - rect.min.y));
+                    self.place_table(id, P2((p.0 * 2.0).round() / 2.0, (p.1 * 2.0).round() / 2.0), bimcraft_core::table::TableKind::Legend);
+                }
+                _ if self.tool == Tool::NoteBlock => {
+                    let p = view.mm((q.x - rect.min.x, q.y - rect.min.y));
+                    self.place_table(id, P2((p.0 * 2.0).round() / 2.0, (p.1 * 2.0).round() / 2.0), bimcraft_core::table::TableKind::Notes);
                 }
                 _ => {
                     self.status = Status {

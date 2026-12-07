@@ -156,6 +156,7 @@ fn sort(e: &Element) -> Result<Sort, &'static str> {
         Element::Circuit(_) => return Err("a circuit is made anew of the pasted devices with `circuit`"),
         Element::Text(_)
         | Element::Annotation(_)
+        | Element::Table(_)
         | Element::Spot(_)
         | Element::DetailLine(_)
         | Element::FilledRegion(_)
@@ -213,6 +214,7 @@ fn into_view(e: &mut Element, view: Guid, frame: &Frame) {
         }
         Element::Text(Note { view: v, .. })
         | Element::Annotation(crate::model::Annotation { view: v, .. })
+        | Element::Table(crate::table::Table { view: v, .. })
         | Element::Spot(Spot { view: v, .. })
         | Element::DetailLine(DetailLine { view: v, .. })
         | Element::FilledRegion(crate::fills::FilledRegion { view: v, .. })

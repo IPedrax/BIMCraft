@@ -328,6 +328,9 @@ pub mod step;
 pub mod storm;
 pub mod styles;
 pub mod symbol_set;
+pub mod table;
+#[cfg(test)]
+mod table_tests;
 pub mod text;
 pub mod texture;
 mod timber;
