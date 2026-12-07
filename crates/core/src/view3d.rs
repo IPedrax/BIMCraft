@@ -18,6 +18,7 @@ use crate::stairs;
 use crate::texture::Sampler;
 use crate::walls::{self, Axis, Plane};
 
+pub mod background;
 pub mod gpu;
 
 // Tests turn the pool off, on their own thread, to compare a picture drawn on every core with one drawn on one.
@@ -6393,6 +6394,12 @@ impl Image {
             }
         }
         true
+    }
+
+    /// Whether pixel `i` (row by row) shows nothing: no surface there, nothing seen through, no line or point drawn over the
+    /// paper. Where a background shows.
+    pub fn empty_at(&self, i: usize) -> bool {
+        self.hit.get(i).is_none_or(|t| *t == u32::MAX) && self.rgba.get(i * 4..i * 4 + 3) == Some(&[PAPER.0, PAPER.1, PAPER.2][..])
     }
 
     /// The picture's pixel at view point `(x, y)`: the view's coordinates, which a scaled picture maps to its own.

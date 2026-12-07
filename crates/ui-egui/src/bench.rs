@@ -18,6 +18,10 @@
 //! key WA                       a shortcut's letters typed (`key Escape`: that key)
 //! click                        the primary button pressed and let go where the pointer is
 //! idle 2                       two seconds of frames with nothing asked
+//! select wall                  every element of a category selected (`select 100003 100004` those ids)
+//! keys HH                      the letters typed, as a keyboard shortcut is
+//! click 640 520                a primary click at that point of the window, in points (`rclick` the secondary button)
+//! hover 700 500                the pointer moved there, nothing pressed
 //! screenshot /tmp/plan.png     the window as it shows now
 //! quit
 //! ```
@@ -69,6 +73,17 @@ pub enum Step {
     /// The primary button pressed and let go where the pointer is.
     Click,
     Idle(Duration),
+    /// Every element of a category, or these ids.
+    Select(String),
+    /// A shortcut's letters typed at once.
+    Letters(String),
+    /// A click at this point of the view, with the secondary button or not.
+    ClickAt {
+        at: Pos2,
+        secondary: bool,
+    },
+    /// The pointer moved to this point of the view.
+    HoverAt(Pos2),
     Screenshot(PathBuf),
     /// A command run as the window runs one, by its id and its parameters: an edit, whose views the next `wait` waits for.
     Command(String, Value),
@@ -123,7 +138,7 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
             "view" if rest == "section" => Step::ViewSection(false),
             "view" if rest == "elevation" => Step::ViewSection(true),
             "view" if rest.starts_with("level ") => Step::ViewLevel(rest["level ".len()..].trim().to_string()),
-            "hover" => {
+            "hover" if rest.split_whitespace().count() != 2 => {
                 let v = numbers(3)?;
                 Step::Hover { dx: v[0] as f32, dy: v[1] as f32, frames: count(v[2])? }
             }
@@ -141,7 +156,21 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
                 Step::Command(id.to_string(), params)
             }
             "quit" if rest.is_empty() => Step::Quit,
-            _ => return Err(bad("not a step: open, wait, zoom, pan, view, orbit, hover, key, click, idle, screenshot, command or quit")),
+            "select" if !rest.is_empty() => Step::Select(rest.to_string()),
+            "hover" => {
+                let v = numbers(2)?;
+                Step::HoverAt(Pos2::new(v[0] as f32, v[1] as f32))
+            }
+            "click" | "rclick" => {
+                let v = numbers(2)?;
+                Step::ClickAt { at: Pos2::new(v[0] as f32, v[1] as f32), secondary: word == "rclick" }
+            }
+            "keys" if !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphabetic()) => Step::Letters(rest.to_ascii_uppercase()),
+            _ => {
+                return Err(bad(
+                    "not a step: open, wait, zoom, pan, view, orbit, hover, key, keys, click, rclick, select, idle, screenshot, command or quit",
+                ));
+            }
         });
     }
     Ok(out)
@@ -361,6 +390,44 @@ impl Bench {
                     self.finish(None);
                 }
             }
+            Step::Select(what) => {
+                let m = &app.session.model;
+                let ids: Vec<bimcraft_core::model::Id> = match what.split_whitespace().map(str::parse).collect::<Result<Vec<_>, _>>() {
+                    Ok(ids) => ids.into_iter().filter(|id| m.elements.contains_key(id)).collect(),
+                    Err(_) => m.elements.iter().filter(|(_, e)| e.category() == what).map(|(id, _)| *id).collect(),
+                };
+                let note = format!("{} selected", ids.len());
+                app.selection = ids;
+                self.finish(Some(note));
+            }
+            Step::HoverAt(at) => {
+                self.events.push(Event::PointerMoved(at));
+                self.pointer = Some(at);
+                self.finish(None);
+            }
+            Step::ClickAt { at, secondary } => {
+                let button = if secondary { PointerButton::Secondary } else { PointerButton::Primary };
+                // Over it a frame, pressed the next, let go the one after.
+                match self.progress {
+                    0 => self.events.push(Event::PointerMoved(at)),
+                    1 => self.events.push(Event::PointerButton { pos: at, button, pressed: true, modifiers: Modifiers::NONE }),
+                    _ => {
+                        self.events.push(Event::PointerButton { pos: at, button, pressed: false, modifiers: Modifiers::NONE });
+                        self.pointer = Some(at);
+                        self.finish(None);
+                        return;
+                    }
+                }
+                self.progress += 1;
+            }
+            Step::Letters(letters) => {
+                for key in letters.chars().filter_map(|c| egui::Key::from_name(&c.to_string())) {
+                    for pressed in [true, false] {
+                        self.events.push(Event::Key { key, pressed, modifiers: Modifiers::NONE, repeat: false, physical_key: None });
+                    }
+                }
+                self.finish(None);
+            }
             Step::Screenshot(path) => {
                 if self.shot.is_none() {
                     self.shot = Some(path);
@@ -494,7 +561,7 @@ mod tests {
 
     #[test]
     fn a_scenario_reads_its_steps_and_says_which_line_is_not_one() {
-        let s = parse("open /a b.bimc\n# a comment\nwait 60\nzoom in 3\nzoom out 2\npan 10 -5 4\nview 3d\norbit 9\nidle 1.5\nscreenshot x.png\nquit\n")
+        let s = parse("open /a b.bimc\n# a comment\nwait 60\nzoom in 3\nzoom out 2\npan 10 -5 4\nview 3d\norbit 9\nidle 1.5\nselect wall\nkeys hh\nclick 10 20\nrclick 1 2\nhover 5 6\nscreenshot x.png\nquit\n")
             .unwrap();
         assert_eq!(
             s,
@@ -507,6 +574,11 @@ mod tests {
                 Step::View3d,
                 Step::Orbit(9),
                 Step::Idle(Duration::from_secs_f64(1.5)),
+                Step::Select("wall".into()),
+                Step::Letters("HH".into()),
+                Step::ClickAt { at: Pos2::new(10.0, 20.0), secondary: false },
+                Step::ClickAt { at: Pos2::new(1.0, 2.0), secondary: true },
+                Step::HoverAt(Pos2::new(5.0, 6.0)),
                 Step::Screenshot("x.png".into()),
                 Step::Quit,
             ]
@@ -526,6 +598,8 @@ mod tests {
             "view 4d",
             "command",
             "command move {",
+            "keys H1",
+            "select",
         ] {
             let e = parse(&format!("wait\n{bad}")).unwrap_err();
             assert!(e.starts_with("line 2:"), "{bad}: {e}");
