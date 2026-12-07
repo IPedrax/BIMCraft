@@ -24,7 +24,8 @@ It talks only to peers the user chose, by a code or an address, never to a serve
   said `ended` (`GuestEvent::Ended`) from one that vanished (`GuestEvent::Lost`).
 - **A knock** (`knock.rs`) is the same handshake under a public key, then a commitment, two nonces and six digits both people
   compare: keep the guest's commitment before the host's nonce, or someone in between can search for digits that agree.
-- **The host's threads never wait for the window.** Presence is relayed by the guest's own thread, and every event calls the
+- **The host's threads never wait for the window.** Presence is relayed by the guest's own thread, as the latest of each sender
+  (`wire::Latest`: one place in a queue a sender, never one a move), and every event calls the
   `Wake` the window gave, its `request_repaint`, so a minimised window answers too.
 
 - **`live.rs` is the session on the core's `Session`** (the crate depends on `bimcraft-core`; the core never on it): the host's

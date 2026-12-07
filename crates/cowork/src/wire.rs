@@ -5,10 +5,11 @@
 //! whole is; only a guest reads those, of its host, held to the memory its machine has free (issue #438).
 //! And the writer thread both sides run: what the window queues goes out in order, and a ping when there has been nothing.
 
+use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
-use std::sync::Arc;
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -225,8 +226,36 @@ pub(crate) fn timed_out(e: &io::Error) -> bool {
 pub(crate) enum Out {
     /// A message, packed ([`packed`]): made once for every peer it goes to.
     Frame(Arc<[u8]>),
+    /// The latest presence of this sender (0, the host or this window) is waiting in the writer's [`Latest`].
+    Latest(u32),
     /// Hang up, after what was queued before.
     End,
+}
+
+/// Presence waiting for a writer: the latest of each sender, which the next overwrites. A sender takes one place in the queue
+/// however often it moves ([`Out::Latest`]), so pointers never fill a queue, however slow the line or big what goes ahead.
+#[derive(Default)]
+pub(crate) struct Latest(Mutex<BTreeMap<u32, Arc<[u8]>>>);
+
+impl Latest {
+    /// Keeps `msg` (packed) as `from`'s latest, marking the queue when nothing of `from`'s was waiting. False when the queue
+    /// has no room for the mark: then nothing waits, so the next presence marks it again.
+    pub(crate) fn put(&self, from: u32, msg: Arc<[u8]>, tx: &SyncSender<Out>) -> bool {
+        let mut slots = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if slots.insert(from, msg).is_some() {
+            return true;
+        }
+        if tx.try_send(Out::Latest(from)).is_ok() {
+            return true;
+        }
+        slots.remove(&from);
+        false
+    }
+
+    /// `from`'s latest presence, once.
+    pub(crate) fn take(&self, from: u32) -> Option<Arc<[u8]>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).remove(&from)
+    }
 }
 
 impl Out {
@@ -236,12 +265,16 @@ impl Out {
 }
 
 /// A side's writer: sends what comes in `rx`, in order, in frames of at most `frame` bytes, and a ping after `ping` with nothing;
-/// hangs up at [`Out::End`], when the queue goes, or when the peer stops taking what it is sent (the stream's write timeout).
-pub(crate) fn writer(mut stream: TcpStream, mut cipher: Cipher, rx: Receiver<Out>, ping: Duration, frame: usize) {
+/// a presence marked ([`Out::Latest`]) as it is when its turn comes; hangs up at [`Out::End`], when the queue goes, or when the peer stops taking what it is sent (the stream's write timeout).
+pub(crate) fn writer(mut stream: TcpStream, mut cipher: Cipher, rx: Receiver<Out>, latest: &Latest, ping: Duration, frame: usize) {
     let pinged: Arc<[u8]> = json!({"op": "ping"}).to_string().into_bytes().into();
     loop {
         let bytes = match rx.recv_timeout(ping) {
             Ok(Out::Frame(bytes)) => bytes,
+            Ok(Out::Latest(from)) => match latest.take(from) {
+                Some(bytes) => bytes,
+                None => continue,
+            },
             Err(RecvTimeoutError::Timeout) => Arc::clone(&pinged),
             Ok(Out::End) | Err(RecvTimeoutError::Disconnected) => break,
         };

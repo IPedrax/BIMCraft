@@ -201,6 +201,28 @@ the desktop wires it in slice 3.
   window goes on with it (`Chat::restore`: whole or not at all, the model starting afresh on another provider); the undo history
   stays with the old host. The new host's project is its copy, with no file until it saves one.
 
+## Built: live work that scales (slices 7 on, COWORK-PLAN.md, "Next")
+
+- **A copy that can't keep step says so** (slice 7). A guest that lost step asks for the whole model again; when what comes
+  doesn't fit either, its session is over and its window says why ("this window couldn't take in the host's project: …"),
+  where before it waited on a stale copy for good, letting every delta after go. A whole model in the ordinary run of deltas
+  that doesn't fit is asked for once more. A host that can't send its project (a welcome or a resync past the memory it has
+  free) sends that guest away with the reason (`Host::dismiss`), and the guest may come back: only a kick keeps an address out.
+- **Presence is the latest, not a queue** (slice 8). Each writer keeps the latest presence of each sender (`wire::Latest`), which
+  the next overwrites, and a sender takes one place in the queue however often it moves. Eight people's pointers at 15 a second
+  filled a slow guest's queue in seconds while a big message went out ahead of them, and the host's next message dropped it;
+  now only a guest that won't take the model's changes fills its queue. The host's own presence goes the same way
+  (`Host::present`), and a guest's (`Guest::present`), so pointers never pile up behind a guest's import either.
+- **Settings travel as what changed** (slice 9). A command that changes a setting (a type, a material, a line style, the
+  units, a phase) sends `Delta::Settings`: the elements it changed, as `Delta::Elements` has them, and each of the model's
+  settings that changed, whole, by its name in a file. The rest stays where it is: a type's colour no longer sends the project's
+  pictures, scans, PDFs and drawings to every guest. A guest reads them through the model's own reading of a file's fields
+  (`Model`'s serde, as strictly), puts only those in its copy and checks the whole of it, since a setting reaches every element;
+  a name that is no setting's, or another project's uid, is refused and the whole model asked for. A linked model that changed
+  comes as a file holds it, one gone as null. The settings are listed once (`settings!` in `cowork.rs`) beside what isn't
+  one, so a field added to `Model` fails to build until it is listed. Only another project or another format goes whole.
+  Within a setting the whole of it travels (every type when one changed); heavy settings by entry, and by hash, are slice 10.
+
 ## Not built yet
 
 Nothing of the plan. Not checked by any test: a session between two machines (and a handover to a machine the others can't reach),
