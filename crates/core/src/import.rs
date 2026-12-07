@@ -3177,6 +3177,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                         courtyards: rd.courtyards.clone(),
                         slope: rd.slope,
                         gables: rd.gables.clone(),
+                        no_slope: Vec::new(),
                         extrusion: rd.extrusion.clone(),
                         ..Roof::default()
                     };
@@ -3225,6 +3226,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     overhang: 0.0,
                     gable: false,
                     gables: Vec::new(),
+                    no_slope: Vec::new(),
                     slopes: Vec::new(),
                     offset: ((high - t - elevation(level)) * 1000.0).round() / 1000.0 + 0.0,
                     openings,
@@ -3287,6 +3289,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     overhang: (overhang * 1000.0).round() / 1000.0,
                     gable: false,
                     gables: rd.gables,
+                    no_slope: Vec::new(),
                     slopes: Vec::new(),
                     offset: (offset * 100.0).round() / 100.0 + 0.0,
                     openings: rd.openings,

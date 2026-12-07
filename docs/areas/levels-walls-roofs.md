@@ -258,7 +258,13 @@ shallowest moves at 1 (every edge at one slope still moves at exactly 1), so edg
 together and the slopes meet along their hips; the eaves stay level, the roof's base `overhang` in from them lowered by the roof's
 `slope`, whatever the edges' own. A gable stays upright whatever its slope, and a flat roof (`slope` 0) keeps its `slopes` as it keeps
 its `gables`, unused. `Model::check` refuses a list of the wrong length, saying how many edges there are, and a slope outside 0
-to 75°, saying which edge. A sketch line may carry a `slope` (`SketchLine::slope`; the Slope row of Properties, with lines of a
+to 75°, saying which edge.
+
+`Roof::no_slope` (file format 22) names the edges that raise no slope of their own, numbered as `gables` are: the roof's
+surface ends at them and the slopes that meet them give their height, level where those slopes are level, as a shed's high
+edge. An edge is a gable or without a slope, never both; `Model::check` refuses an edge out of range, named twice, in both
+lists, or with a slope of its own (a `no_slope` edge's `slopes` entry is 0, the roof's, or left out). A file of 21 holds
+none, every edge raising its slope. A sketch line may carry a `slope` (`SketchLine::slope`; the Slope row of Properties, with lines of a
 roof's sketch picked, sets it): the roof keeps it as the `slopes` of the edges along that line (`sketch::along`), never in its
 `sketch`, which `sketch::check` refuses to hold one. `edit_boundary` keeps the slope of an edge that stays or that a new
 line cuts in two (an edge lying along an old one), the lines' own `slope` (0 sets the roof's) winning over it, and without
