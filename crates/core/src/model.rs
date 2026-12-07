@@ -5438,9 +5438,16 @@ pub struct Model {
     /// ([`Model::line_weights`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_weights: Option<crate::pen::LineWeights>,
-    /// What technical standard (NBR, ISO, ANSI, EU, JIS) drawing conventions follow.
+    /// What technical standard (NBR, ISO, ANSI, EU, JIS, or one of the project's) drawing conventions follow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub standard: Option<crate::standards::TechnicalStandard>,
+    pub standard: Option<crate::standards::StandardRef>,
+    /// The technical standards of the project's own, by name: complete definitions that commands edit.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub standards: BTreeMap<String, crate::standards::StandardDefinition>,
+    /// Whether the project adopts the standard's Dimension & Annotations: its dimension type, level head and spot elevation, with
+    /// every dimension, level and spot elevation in it and no other such type given to one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub adopt_dimension_types: bool,
     /// Its building codes: the code it chose for each discipline, the amendments over it and the rules it changed, its
     /// own codes, and its site's numbers (`codes.rs`, Manage > Building Codes).
     #[serde(default, skip_serializing_if = "crate::codes::Codes::is_empty")]
@@ -5557,8 +5564,189 @@ pub struct Model {
 impl Model {
     /// What technical standard (NBR, ISO, ANSI, EU, JIS) drawing conventions follow: the project's own, else ISO. A project made
     /// before standards existed has none, and its sheets are not changed by guessing one from its language or units.
+    ///
+    /// A standard of the project's reports the built-in one it was based on; its own values are in
+    /// [`Model::standard_definition`].
     pub fn standard(&self) -> crate::standards::TechnicalStandard {
-        self.standard.unwrap_or(crate::standards::TechnicalStandard::Iso)
+        use crate::standards::{StandardRef, TechnicalStandard};
+        let mut reference = self.standard.clone();
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some(StandardRef::Custom(name)) = reference {
+            if !seen.insert(name.clone()) {
+                return TechnicalStandard::Iso;
+            }
+            let Some(definition) = self.standards.get(&name) else { return TechnicalStandard::Iso };
+            match &definition.base {
+                Some(base) => {
+                    if let Some(std) = base.builtin {
+                        return std;
+                    }
+                    reference = base.custom.clone().map(StandardRef::Custom);
+                }
+                None => return TechnicalStandard::Iso,
+            }
+        }
+        match reference {
+            Some(StandardRef::Builtin(std)) => std,
+            _ => TechnicalStandard::Iso,
+        }
+    }
+
+    /// The complete definition of the standard the project follows: a built-in one from its cache, one of the project's, else
+    /// ISO.
+    pub fn standard_definition(&self) -> std::borrow::Cow<'_, crate::standards::StandardDefinition> {
+        use crate::standards::StandardRef;
+        match &self.standard {
+            Some(StandardRef::Builtin(std)) => std::borrow::Cow::Borrowed(std.definition()),
+            Some(StandardRef::Custom(name)) => match self.standards.get(name) {
+                Some(definition) => std::borrow::Cow::Borrowed(definition),
+                None => std::borrow::Cow::Borrowed(crate::standards::TechnicalStandard::Iso.definition()),
+            },
+            None => std::borrow::Cow::Borrowed(crate::standards::TechnicalStandard::Iso.definition()),
+        }
+    }
+
+    /// The code of the built-in standard the project follows, or the name of its own; none when it follows none.
+    pub fn standard_code(&self) -> Option<&str> {
+        match &self.standard {
+            Some(crate::standards::StandardRef::Builtin(std)) => Some(std.code()),
+            Some(crate::standards::StandardRef::Custom(name)) => Some(name),
+            None => None,
+        }
+    }
+
+    /// Whether the project follows a built-in standard, whose pens, styles, sheets and types are read-only here.
+    pub fn standard_locked(&self) -> bool {
+        matches!(self.standard, Some(crate::standards::StandardRef::Builtin(_)))
+    }
+
+    /// The project's own standard it follows, if any, to be edited.
+    pub fn custom_standard_mut(&mut self) -> Option<&mut crate::standards::StandardDefinition> {
+        let crate::standards::StandardRef::Custom(name) = self.standard.as_ref()? else { return None };
+        let name = name.clone();
+        self.standards.get_mut(&name)
+    }
+
+    /// The margins and title block the standard the project follows gives sheet `size`.
+    pub fn standard_margins(&self, size: &str) -> crate::standards::SheetMargins {
+        let definition = self.standard_definition();
+        let size = crate::model::paper_name(size);
+        let margins = |wanted: &str| {
+            let wanted_paper = crate::model::paper(wanted);
+            definition
+                .sheets
+                .iter()
+                .find(|(key, _)| {
+                    crate::model::paper_name(key) == wanted || (wanted_paper.is_some() && crate::model::paper(key) == wanted_paper)
+                })
+                .map(|(_, margins)| *margins)
+        };
+        margins(&size).or_else(|| margins("A3")).unwrap_or_else(|| crate::standards::TechnicalStandard::Iso.sheet_margins(&size))
+    }
+
+    /// The name of the level type the standard adopts: its `Level Head`, else the first it owns.
+    pub fn adopted_level_type_name(&self) -> Option<String> {
+        self.standard_definition().adopted_level_head().map(|(name, _)| name.clone())
+    }
+
+    /// The name of the spot elevation type the standard adopts: its `Spot Elevation`, else the first it owns.
+    pub fn adopted_spot_type_name(&self) -> Option<String> {
+        self.standard_definition().adopted_spot_elevation().map(|(name, _)| name.clone())
+    }
+
+    /// Why a label of type `actual` can't stand here, when the project adopts its standard's annotation types.
+    pub fn adopted_annotation_error(&self, who: &str, what: &str, actual: &str, wanted: &str) -> String {
+        format!(
+            "{who} is of {what} `{actual}`; the project adopts the type of the technical standard `{}` (`{wanted}`): give it \
+             `{wanted}`, change the standard, or turn Adopt Dimension & Annotations off with \
+             `standard {{\"adopt_dimension_types\": false}}`",
+            self.standard().short_name()
+        )
+    }
+
+    /// The name of the dimension type the standard the project follows owns.
+    pub fn standard_dimension_type_name(&self) -> String {
+        self.standard_definition().standard_dimension().0
+    }
+
+    /// The dimension type a new dimension of `kind` takes: the standard's own when the project adopts it, else the project's
+    /// usual first type for that kind.
+    pub fn dimension_type_for_new(&self, kind: crate::model::DimKind) -> String {
+        if self.adopt_dimension_types {
+            self.standard_dimension_type_name()
+        } else {
+            crate::dims::default_type(&self.dimension_types, kind).cloned().unwrap_or_default()
+        }
+    }
+
+    /// Why a dimension of type `actual` can't stand here, when the project adopts its standard's dimension type.
+    pub fn adopted_dimension_error(&self, who: &str, actual: &str) -> String {
+        let wanted = self.standard_dimension_type_name();
+        format!(
+            "{who} is of dimension type `{actual}`; the project adopts the dimension type of the technical standard `{}` (`{wanted}`): \
+             give it `{wanted}`, change the standard, or turn Adopt Dimension & Annotations off with \
+             `standard {{\"adopt_dimension_types\": false}}`",
+            self.standard().short_name()
+        )
+    }
+
+    /// Where the project's values differ from those of the standard it follows. Categories and types the standard doesn't name
+    /// are not compared.
+    pub fn standard_differs(&self) -> crate::standards::StandardDiffers {
+        let definition = self.standard_definition();
+        let line_weights = self.line_weights().as_ref() != &definition.line_weights;
+        let object_styles = definition.object_styles.iter().any(|(category, style)| self.object_style(category) != *style);
+        let annotation_types = definition.level_heads.iter().any(|(name, t)| self.level_types.get(name) != Some(t))
+            || definition.spot_elevations.iter().any(|(name, t)| self.spot_elevation_types.get(name) != Some(t));
+        crate::standards::StandardDiffers { line_weights, object_styles, annotation_types }
+    }
+
+    /// Its line weights changed: a standard of the project's keeps them too, so switching away and back restores them.
+    pub fn standard_line_weights_changed(&mut self) {
+        let line_weights = self.line_weights().into_owned();
+        if let Some(definition) = self.custom_standard_mut() {
+            definition.line_weights = line_weights;
+        }
+    }
+
+    /// Its object style of `category` changed, or went back to what a project starts with: a standard of the project's keeps
+    /// the categories it owns; a category outside its definition stays the project's.
+    pub fn standard_object_style_changed(&mut self, category: &str, style: Option<crate::styles::ObjectStyle>) {
+        let owned = self.custom_standard_mut().is_some_and(|definition| definition.object_styles.contains_key(category));
+        if !owned {
+            return;
+        }
+        if let Some(definition) = self.custom_standard_mut() {
+            match style {
+                Some(style) => definition.object_styles.insert(category.to_string(), style),
+                None => definition.object_styles.remove(category),
+            };
+        }
+    }
+
+    /// Its object styles went back to what a project starts with: a standard of the project's owns none now.
+    pub fn standard_object_styles_reset(&mut self) {
+        if let Some(definition) = self.custom_standard_mut() {
+            definition.object_styles.clear();
+        }
+    }
+
+    /// Its level type `name` changed, or went, as a standard of the project's keeps it.
+    pub fn standard_level_type_changed(&mut self, name: &str, value: Option<&crate::elevation_types::LevelType>) {
+        let Some(definition) = self.custom_standard_mut() else { return };
+        match value {
+            Some(value) => definition.level_heads.insert(name.to_string(), value.clone()),
+            None => definition.level_heads.remove(name),
+        };
+    }
+
+    /// Its spot elevation type `name` changed, or went, as a standard of the project's keeps it.
+    pub fn standard_spot_type_changed(&mut self, name: &str, value: Option<&crate::elevation_types::SpotElevationType>) {
+        let Some(definition) = self.custom_standard_mut() else { return };
+        match value {
+            Some(value) => definition.spot_elevations.insert(name.to_string(), value.clone()),
+            None => definition.spot_elevations.remove(name),
+        };
     }
 
     /// A length rounded to the project's rounding, before the point: 1 to the nearest 10, 2 to 100, 3 to 1000 in its units.
@@ -5635,16 +5823,26 @@ impl Model {
         }
     }
 
-    /// Adapt the project to `std`: sets the technical standard and optionally updates line weights,
-    /// object styles, and units to standard defaults.
-    pub fn apply_standard(&mut self, std: crate::standards::TechnicalStandard, line_weights: bool, object_styles: bool, units: bool) {
-        self.standard = Some(std);
+    /// Adapt the project to the standard `reference` follows: sets the technical standard and optionally copies its line
+    /// weights, object styles, annotation types and units into the project.
+    pub fn apply_standard(
+        &mut self,
+        reference: crate::standards::StandardRef,
+        line_weights: bool,
+        object_styles: bool,
+        units: bool,
+        annotation_types: bool,
+        dimension_types: bool,
+    ) {
+        self.standard = Some(reference);
+        let definition = self.standard_definition().into_owned();
+        self.adopt_dimension_types = dimension_types;
         if units {
             let was = self.units;
-            if std == crate::standards::TechnicalStandard::Ansi && !self.units.imperial() {
+            if definition.default_units.imperial() && !self.units.imperial() {
                 self.units = Units::FeetInches;
-            } else if std != crate::standards::TechnicalStandard::Ansi && self.units.imperial() {
-                self.units = std.default_units();
+            } else if !definition.default_units.imperial() && self.units.imperial() {
+                self.units = definition.default_units;
             }
             // The places of one unit are not another's.
             if self.units != was {
@@ -5653,11 +5851,58 @@ impl Model {
             }
         }
         if line_weights {
-            self.line_weights = Some(std.line_weights(self.units));
+            self.line_weights = Some(definition.line_weights.clone());
         }
         if object_styles {
-            for (cat, style) in std.object_styles() {
-                self.object_styles.insert(cat.to_string(), style);
+            for (category, style) in &definition.object_styles {
+                self.object_styles.insert(category.clone(), *style);
+            }
+        }
+        if annotation_types {
+            for (name, t) in &definition.level_heads {
+                self.level_types.insert(name.clone(), t.clone());
+            }
+            for (name, t) in &definition.spot_elevations {
+                self.spot_elevation_types.insert(name.clone(), t.clone());
+            }
+        } else {
+            // The project keeps its own, but a type the standard owns must exist for it to own.
+            for (name, t) in &definition.level_heads {
+                self.level_types.entry(name.clone()).or_insert_with(|| t.clone());
+            }
+            for (name, t) in &definition.spot_elevations {
+                self.spot_elevation_types.entry(name.clone()).or_insert_with(|| t.clone());
+            }
+        }
+        if dimension_types {
+            // The standard's dimension type becomes the project's, and every dimension already drawn takes it. Its adopted
+            // level head and spot elevation do the same for their labels: the tab is one thing.
+            let (name, dimension_type) = definition.standard_dimension();
+            self.dimension_types.insert(name.clone(), dimension_type);
+            let adopted_level = definition.adopted_level_head().map(|(name, t)| (name.clone(), t.clone()));
+            let adopted_spot = definition.adopted_spot_elevation().map(|(name, t)| (name.clone(), t.clone()));
+            if let Some((name, t)) = &adopted_level {
+                self.level_types.insert(name.clone(), t.clone());
+            }
+            if let Some((name, t)) = &adopted_spot {
+                self.spot_elevation_types.insert(name.clone(), t.clone());
+            }
+            for element in self.elements.values_mut() {
+                match element {
+                    Element::Dimension(dimension) => dimension.type_name = name.clone(),
+                    Element::Dimension3D(dimension) => dimension.type_name = name.clone(),
+                    Element::Level(level) => {
+                        if let Some((name, _)) = &adopted_level {
+                            level.type_name = Some(name.clone());
+                        }
+                    }
+                    Element::Spot(spot) if !spot.coordinate => {
+                        if let Some((name, _)) = &adopted_spot {
+                            spot.type_name = Some(name.clone());
+                        }
+                    }
+                    _ => {}
+                }
             }
         }
     }
@@ -5678,7 +5923,7 @@ impl Model {
     /// An empty project in `language`: its two levels named in it.
     pub fn new_in(name: &str, language: Language) -> Model {
         let standard = match language {
-            Language::Portuguese => Some(crate::standards::TechnicalStandard::Nbr),
+            Language::Portuguese => Some(crate::standards::StandardRef::Builtin(crate::standards::TechnicalStandard::Nbr)),
             _ => None,
         };
         let mut m = Model {
@@ -5713,6 +5958,8 @@ impl Model {
             option_sets: BTreeMap::new(),
             line_weights: None,
             standard,
+            standards: BTreeMap::new(),
+            adopt_dimension_types: false,
             codes: Default::default(),
             building_code: None,
             stair_rules: None,
@@ -10755,6 +11002,41 @@ impl Model {
         if let Some(lw) = &self.line_weights {
             lw.check()?;
         }
+        if self.standards.len() > crate::standards::MAX_STANDARDS {
+            return Err(format!(
+                "the project has {} technical standards; it holds up to {}",
+                self.standards.len(),
+                crate::standards::MAX_STANDARDS
+            ));
+        }
+        for (name, definition) in &self.standards {
+            if name != &definition.name {
+                return Err(format!("technical standard `{name}` calls itself `{}`; the project names it by its key", definition.name));
+            }
+            if crate::standards::TechnicalStandard::from_code(name).is_some() {
+                return Err(format!("technical standard `{name}`: that is a code or name of a built-in standard; name it another way"));
+            }
+            definition.check()?;
+        }
+        if let Some(crate::standards::StandardRef::Custom(name)) = &self.standard {
+            let Some(definition) = self.standards.get(name) else {
+                return Err(format!("the project follows technical standard `{name}`, which it doesn't hold"));
+            };
+            for n in definition.level_heads.keys() {
+                if !self.level_types.contains_key(n) {
+                    return Err(format!(
+                        "technical standard `{name}` owns level type `{n}`, which the project doesn't hold: apply the standard"
+                    ));
+                }
+            }
+            for n in definition.spot_elevations.keys() {
+                if !self.spot_elevation_types.contains_key(n) {
+                    return Err(format!(
+                        "technical standard `{name}` owns spot elevation type `{n}`, which the project doesn't hold: apply the standard"
+                    ));
+                }
+            }
+        }
         self.codes.check()?;
         for (c, style) in &self.object_styles {
             crate::styles::known(c)?;
@@ -11509,6 +11791,18 @@ impl Model {
                     let there: Vec<&str> = self.level_types.keys().map(String::as_str).collect();
                     return Err(format!("{who}: there's no level type `{t}` (there are: {})", there.join(", ")));
                 }
+                if self.adopt_dimension_types
+                    && let Some(wanted) = self.adopted_level_type_name()
+                {
+                    let actual = l.type_name.as_deref().unwrap_or("none");
+                    let holds = match &l.type_name {
+                        Some(t) => t == &wanted,
+                        None => crate::elevation_types::default_level_type(&self.level_types) == Some(&wanted),
+                    };
+                    if !holds {
+                        return Err(self.adopted_annotation_error(&who, "level type", actual, &wanted));
+                    }
+                }
                 range_ok(&who, &l.view_range)?;
                 self.check_range(&who, id)?;
                 if let Some([a, b]) = l.crop {
@@ -11872,6 +12166,9 @@ impl Model {
                     let there: Vec<&str> = self.dimension_types.keys().map(String::as_str).collect();
                     return Err(format!("{who}: there's no dimension type `{}` (there are: {})", d.type_name, there.join(", ")));
                 }
+                if self.adopt_dimension_types && d.type_name != self.standard_dimension_type_name() {
+                    return Err(self.adopted_dimension_error(&who, &d.type_name));
+                }
             }
             Element::Dimension(d) => {
                 let vertical = d.view.is_some_and(|v| self.section(v).is_some());
@@ -11894,6 +12191,9 @@ impl Model {
                 if !self.dimension_types.contains_key(&d.type_name) {
                     let there: Vec<&str> = self.dimension_types.keys().map(String::as_str).collect();
                     return Err(format!("{who}: there's no dimension type `{}` (there are: {})", d.type_name, there.join(", ")));
+                }
+                if self.adopt_dimension_types && d.type_name != self.standard_dimension_type_name() {
+                    return Err(self.adopted_dimension_error(&who, &d.type_name));
                 }
                 for (what, t) in
                     [("prefix", &d.prefix), ("suffix", &d.suffix), ("above", &d.above), ("below", &d.below), ("replace", &d.replace)]
@@ -12173,6 +12473,19 @@ impl Model {
                         if sp.coordinate { self.spot_coordinate_types.contains_key(t) } else { self.spot_elevation_types.contains_key(t) };
                     if !contains {
                         return Err(format!("{who}: there's no {what} type `{t}` (there are: {})", there.join(", ")));
+                    }
+                }
+                if self.adopt_dimension_types
+                    && !sp.coordinate
+                    && let Some(wanted) = self.adopted_spot_type_name()
+                {
+                    let actual = sp.type_name.as_deref().unwrap_or("none");
+                    let holds = match &sp.type_name {
+                        Some(t) => t == &wanted,
+                        None => crate::elevation_types::default_spot_type(&self.spot_elevation_types) == Some(&wanted),
+                    };
+                    if !holds {
+                        return Err(self.adopted_annotation_error(&who, "spot elevation type", actual, &wanted));
                     }
                 }
                 match (self.plan_level(sp.view), sp.host) {
@@ -12803,8 +13116,8 @@ impl Model {
                 // The title block is drawn its standard's size in the bottom right corner, inside the border: paper
                 // smaller than that would squeeze it until the sheet's name runs over its number. A sheet with none has
                 // nothing there to squeeze.
-                let std = self.standard();
-                let m = std.sheet_margins(&sh.size);
+                let definition = self.standard_definition();
+                let m = self.standard_margins(&sh.size);
                 let (least_width, least_height) = m.least_paper();
                 if !sh.has_no_title_block() && (width < least_width - 1e-6 || height < least_height - 1e-6) {
                     let mm = |x: f64| (x * 100.0).round() / 100.0;
@@ -12814,7 +13127,7 @@ impl Model {
                         sh.number,
                         mm(width),
                         mm(height),
-                        std.short_name(),
+                        definition.name,
                         mm(m.title_width),
                         mm(m.title_height),
                         mm(m.left),
@@ -13146,6 +13459,8 @@ impl Model {
             option_sets,
             line_weights,
             standard,
+            standards,
+            adopt_dimension_types,
             codes,
             building_code: _,
             stair_rules: _,
@@ -13212,6 +13527,8 @@ impl Model {
             && *option_sets == o.option_sets
             && *line_weights == o.line_weights
             && *standard == o.standard
+            && *standards == o.standards
+            && *adopt_dimension_types == o.adopt_dimension_types
             && *codes == o.codes
             && *object_styles == o.object_styles
             && *line_patterns == o.line_patterns

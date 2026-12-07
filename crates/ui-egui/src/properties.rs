@@ -4663,7 +4663,7 @@ impl BimApp {
         let r = Modal::new(UiId::new("type-properties"), title).width(crate::typeprops::WIDTH + side).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let family = tf("System Family: {}", &[&lang::category(d.category, true)]);
-                asked = typeprops::head(ui, "type", &family, &names, &d.name, &mut d.naming, true);
+                asked = typeprops::head(ui, "type", &family, &names, &d.name, &mut d.naming, true, true);
                 let below = typeprops::foot_height(ui, d.error.is_some());
                 let materials: Vec<String> = model.materials.keys().cloned().collect();
                 let layered = LAYERED.contains(&d.category) && d.curtain.is_none();
@@ -5267,7 +5267,7 @@ impl BimApp {
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let r = Modal::new(UiId::new("family-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
-                asked = typeprops::head(ui, "family-type", &d.family, &names, &d.name, &mut d.naming, true);
+                asked = typeprops::head(ui, "family-type", &d.family, &names, &d.name, &mut d.naming, true, true);
                 let below = typeprops::foot_height(ui, d.error.is_some());
                 // Each parameter under its group: its own, else the one its kind goes under.
                 let groups = Under::listed(d.fields.iter().map(|f| f.4.clone()));

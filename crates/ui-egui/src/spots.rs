@@ -139,6 +139,7 @@ impl BimApp {
                     &d.name,
                     &mut d.naming,
                     true,
+                    true,
                 );
                 let below = typeprops::foot_height(ui, d.error.is_some());
                 typeprops::table(ui, "spot-type", below, |tb| type_rows(tb, &mut d, &fonts));

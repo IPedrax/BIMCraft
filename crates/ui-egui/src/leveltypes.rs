@@ -4,7 +4,7 @@
 use bimcraft_core::elevation_types::{ElevationFormat, LevelSymbol, LevelType, SpotElevationSymbol, SpotElevationType};
 use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::units::Units;
-use egui::{ComboBox, Context, DragValue, Id as UiId, TextEdit};
+use egui::{ComboBox, Context, DragValue, Id as UiId, RichText, TextEdit};
 use serde_json::{Value, json};
 
 use crate::BimApp;
@@ -163,9 +163,18 @@ impl BimApp {
         let model = std::sync::Arc::clone(&self.session.model);
         let names: Vec<String> = model.spot_elevation_types.keys().cloned().collect();
         let fonts = bimcraft_core::text::families();
+        let locked = model.standard_locked() || model.adopt_dimension_types;
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
+        let mut duplicate = false;
         let r = Modal::new(UiId::new("spot-elevation-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
+                if model.adopt_dimension_types {
+                    ui.label(RichText::new(t("Adopt Dimension & Annotations")).strong());
+                    ui.label(t("The project adopts its technical standard's type: change the standard or turn Adopt Dimension & Annotations off in Manage > Technical Standards."));
+                } else if model.standard_locked() {
+                    ui.label(RichText::new(t("Built-in — read-only")).strong());
+                    ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
+                }
                 asked = typeprops::head(
                     ui,
                     "spot-elevation-type",
@@ -174,49 +183,64 @@ impl BimApp {
                     &d.name,
                     &mut d.naming,
                     true,
+                    !locked,
                 );
                 let below = typeprops::foot_height(ui, d.error.is_some());
-                typeprops::table(ui, "spot-elevation-type", below, |tb| {
-                    tb.group("Units");
-                    unit_row(tb, &mut d.t.units);
-                    decimals_row(tb, &mut d.t.decimals, d.t.units);
-                    let marker = t("Marker");
-                    tb.group(marker);
-                    let mut symbol = match d.t.symbol {
-                        SpotElevationSymbol::None => t("None").to_string(),
-                        SpotElevationSymbol::Triangle => t("Triangle").to_string(),
-                        SpotElevationSymbol::Rectangle => t("Rectangle").to_string(),
-                    };
-                    let symbols = [t("None").to_string(), t("Triangle").to_string(), t("Rectangle").to_string()];
-                    tb.pick(t("Symbol"), &mut symbol, &symbols);
-                    d.t.symbol = if symbol == t("None") {
-                        SpotElevationSymbol::None
-                    } else if symbol == t("Triangle") {
-                        SpotElevationSymbol::Triangle
-                    } else {
-                        SpotElevationSymbol::Rectangle
-                    };
-                    tb.drag(t("Symbol Size"), DragValue::new(&mut d.t.symbol_size).range(0.0..=50.0).speed(0.1).max_decimals(2));
-                    let mut form = TextForm {
-                        font: &mut d.t.font,
-                        size: &mut d.t.text_size,
-                        bold: &mut d.t.bold,
-                        italic: &mut d.t.italic,
-                        underline: &mut d.t.underline,
-                        width: &mut d.t.width_factor,
-                        color: &mut d.t.text_color,
-                    };
-                    text_rows(tb, &mut form, &mut d.find, &fonts);
-                    preview(tb, &model, d.t.format(), false);
+                ui.add_enabled_ui(!locked, |ui| {
+                    typeprops::table(ui, "spot-elevation-type", below, |tb| {
+                        tb.group("Units");
+                        unit_row(tb, &mut d.t.units);
+                        decimals_row(tb, &mut d.t.decimals, d.t.units);
+                        let marker = t("Marker");
+                        tb.group(marker);
+                        let mut symbol = match d.t.symbol {
+                            SpotElevationSymbol::None => t("None").to_string(),
+                            SpotElevationSymbol::Triangle => t("Triangle").to_string(),
+                            SpotElevationSymbol::Rectangle => t("Rectangle").to_string(),
+                        };
+                        let symbols = [t("None").to_string(), t("Triangle").to_string(), t("Rectangle").to_string()];
+                        tb.pick(t("Symbol"), &mut symbol, &symbols);
+                        d.t.symbol = if symbol == t("None") {
+                            SpotElevationSymbol::None
+                        } else if symbol == t("Triangle") {
+                            SpotElevationSymbol::Triangle
+                        } else {
+                            SpotElevationSymbol::Rectangle
+                        };
+                        tb.drag(t("Symbol Size"), DragValue::new(&mut d.t.symbol_size).range(0.0..=50.0).speed(0.1).max_decimals(2));
+                        let mut form = TextForm {
+                            font: &mut d.t.font,
+                            size: &mut d.t.text_size,
+                            bold: &mut d.t.bold,
+                            italic: &mut d.t.italic,
+                            underline: &mut d.t.underline,
+                            width: &mut d.t.width_factor,
+                            color: &mut d.t.text_color,
+                        };
+                        text_rows(tb, &mut form, &mut d.find, &fonts);
+                        preview(tb, &model, d.t.format(), false);
+                    });
                 });
                 typeprops::error(ui, d.error.as_deref());
             });
             crate::popup::footer(ui, |ui| {
+                if locked {
+                    duplicate = ui.button(t("Duplicate Standard…")).clicked();
+                }
                 (ok, cancel, apply) = typeprops::foot(ui);
             });
         });
         if cancel || r.should_close() {
             return;
+        }
+        if duplicate {
+            let p = crate::standards::duplicate_params(&self.session.model);
+            if self.exec("custom_standard", &p).is_ok() {
+                let name = d.name.clone();
+                d = SpotElevationTypeDialog { elements: d.elements, ..SpotElevationTypeDialog::new(&self.session.model, name, Vec::new()) };
+            } else {
+                d.error = Some(self.status.text.clone());
+            }
         }
         match asked {
             Some(Head::Switch(name)) => {
@@ -275,53 +299,85 @@ impl BimApp {
         let model = std::sync::Arc::clone(&self.session.model);
         let names: Vec<String> = model.level_types.keys().cloned().collect();
         let fonts = bimcraft_core::text::families();
+        let locked = model.standard_locked() || model.adopt_dimension_types;
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
+        let mut duplicate = false;
         let r = Modal::new(UiId::new("level-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
-                asked = typeprops::head(ui, "level-type", &tf("System Family: {}", &[t("Levels")]), &names, &d.name, &mut d.naming, true);
+                if model.adopt_dimension_types {
+                    ui.label(RichText::new(t("Adopt Dimension & Annotations")).strong());
+                    ui.label(t("The project adopts its technical standard's type: change the standard or turn Adopt Dimension & Annotations off in Manage > Technical Standards."));
+                } else if model.standard_locked() {
+                    ui.label(RichText::new(t("Built-in — read-only")).strong());
+                    ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
+                }
+                asked = typeprops::head(
+                    ui,
+                    "level-type",
+                    &tf("System Family: {}", &[t("Levels")]),
+                    &names,
+                    &d.name,
+                    &mut d.naming,
+                    !locked,
+                    !locked,
+                );
                 let below = typeprops::foot_height(ui, d.error.is_some());
-                typeprops::table(ui, "level-type", below, |tb| {
-                    tb.group("Units");
-                    unit_row(tb, &mut d.t.units);
-                    decimals_row(tb, &mut d.t.decimals, d.t.units);
-                    tb.check(t("Show level name"), &mut d.t.show_name);
-                    let marker = t("Marker");
-                    tb.group(marker);
-                    let mut symbol = match d.t.symbol {
-                        LevelSymbol::None => t("None").to_string(),
-                        LevelSymbol::Triangle => t("Triangle").to_string(),
-                        LevelSymbol::Circle => t("Circle").to_string(),
-                    };
-                    let symbols = [t("None").to_string(), t("Triangle").to_string(), t("Circle").to_string()];
-                    tb.pick(t("Symbol"), &mut symbol, &symbols);
-                    d.t.symbol = if symbol == t("None") {
-                        LevelSymbol::None
-                    } else if symbol == t("Triangle") {
-                        LevelSymbol::Triangle
-                    } else {
-                        LevelSymbol::Circle
-                    };
-                    tb.drag(t("Symbol Size"), DragValue::new(&mut d.t.symbol_size).range(0.0..=50.0).speed(0.1).max_decimals(2));
-                    let mut form = TextForm {
-                        font: &mut d.t.font,
-                        size: &mut d.t.text_size,
-                        bold: &mut d.t.bold,
-                        italic: &mut d.t.italic,
-                        underline: &mut d.t.underline,
-                        width: &mut d.t.width_factor,
-                        color: &mut d.t.text_color,
-                    };
-                    text_rows(tb, &mut form, &mut d.find, &fonts);
-                    preview(tb, &model, d.t.format(), true);
+                ui.add_enabled_ui(!locked, |ui| {
+                    typeprops::table(ui, "level-type", below, |tb| {
+                        tb.group("Units");
+                        unit_row(tb, &mut d.t.units);
+                        decimals_row(tb, &mut d.t.decimals, d.t.units);
+                        tb.check(t("Show level name"), &mut d.t.show_name);
+                        let marker = t("Marker");
+                        tb.group(marker);
+                        let mut symbol = match d.t.symbol {
+                            LevelSymbol::None => t("None").to_string(),
+                            LevelSymbol::Triangle => t("Triangle").to_string(),
+                            LevelSymbol::Circle => t("Circle").to_string(),
+                        };
+                        let symbols = [t("None").to_string(), t("Triangle").to_string(), t("Circle").to_string()];
+                        tb.pick(t("Symbol"), &mut symbol, &symbols);
+                        d.t.symbol = if symbol == t("None") {
+                            LevelSymbol::None
+                        } else if symbol == t("Triangle") {
+                            LevelSymbol::Triangle
+                        } else {
+                            LevelSymbol::Circle
+                        };
+                        tb.drag(t("Symbol Size"), DragValue::new(&mut d.t.symbol_size).range(0.0..=50.0).speed(0.1).max_decimals(2));
+                        let mut form = TextForm {
+                            font: &mut d.t.font,
+                            size: &mut d.t.text_size,
+                            bold: &mut d.t.bold,
+                            italic: &mut d.t.italic,
+                            underline: &mut d.t.underline,
+                            width: &mut d.t.width_factor,
+                            color: &mut d.t.text_color,
+                        };
+                        text_rows(tb, &mut form, &mut d.find, &fonts);
+                        preview(tb, &model, d.t.format(), true);
+                    });
                 });
                 typeprops::error(ui, d.error.as_deref());
             });
             crate::popup::footer(ui, |ui| {
+                if locked {
+                    duplicate = ui.button(t("Duplicate Standard…")).clicked();
+                }
                 (ok, cancel, apply) = typeprops::foot(ui);
             });
         });
         if cancel || r.should_close() {
             return;
+        }
+        if duplicate {
+            let p = crate::standards::duplicate_params(&self.session.model);
+            if self.exec("custom_standard", &p).is_ok() {
+                let name = d.name.clone();
+                d = LevelTypeDialog { elements: d.elements, ..LevelTypeDialog::new(&self.session.model, name, Vec::new()) };
+            } else {
+                d.error = Some(self.status.text.clone());
+            }
         }
         match asked {
             Some(Head::Switch(name)) => d = LevelTypeDialog { elements: d.elements, ..LevelTypeDialog::new(&model, name, Vec::new()) },
