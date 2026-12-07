@@ -591,7 +591,7 @@ card's vertices (3.4 GB) included where its memory is the machine's.
 - **How far a card gets.** Piece 1's measurement decides how much of piece 5 is on the processor's side, and whether piece 6 needs coarser
   shapes or only boxes. Piece 6 has boxes, and a fixed budget, not one measured from the card's frames. Occlusion culling is left out until a measurement after piece 6 asks for it.
 - **The rest of the scene's memory.** The scene holds each copy once; sections and exports may still build every triangle,
-  which [the sections' plan](section-views-plan.md) follows. Making the 100-storey tower's scene takes 31 to 42 s on one core (two runs on an M-series laptop, the second with other work running).
+  which [the sections' plan](section-views-plan.md) follows. Making the 100-storey tower's scene took 31 to 42 s on one core; each batch's triangles, faces, paint and normals are now made on every core while the batch before is numbered and put in order on one, to the bit what one core makes: 7.1 s on an M4 Pro (37.4 s before), 0.72 s at 10 storeys (3.12 s), the memory at the peak 0.19 GB more (8.15 GB against 7.96, counted by the allocator), as two batches are in hand.
 - **`--tower`.** Done in piece 1, as a window can't be told to build the tower and its file is past the size a project may open at.
 
 ## Status

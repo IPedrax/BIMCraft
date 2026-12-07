@@ -849,6 +849,11 @@ fn welded(canon: &mut HashMap<[i64; 3], [i64; 3]>, q: [i64; 3], p: P3) -> [i64; 
 /// each makes there (so a quad cut into two triangles weighs the same at every corner). A crease keeps
 /// its step: only a surface's own triangles are averaged. None for the rest, flat faces among them.
 fn corner_normals(tris: &[Tri]) -> Vec<Option<Arc<[P3; 3]>>> {
+    corner_normal_values(tris).into_iter().map(|n| n.map(Arc::new)).collect()
+}
+
+/// [`corner_normals`], as values.
+fn corner_normal_values(tris: &[Tri]) -> Vec<Option<[P3; 3]>> {
     let face = |t: &Tri| unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
     // A corner of a surface, to a micron: its triangles' own corners are a file's roundings of it.
     let at = |key: (Id, usize), p: P3| (key, p.map(|x| (x * 1e3).round() as i64));
@@ -873,7 +878,7 @@ fn corner_normals(tris: &[Tri]) -> Vec<Option<Arc<[P3; 3]>>> {
                 let m = sums.get(&at(key, p)).map_or([0.0; 3], |s| unit(*s));
                 if dot(m, n) > 0.0 { m } else { n }
             };
-            (dot(n, n) > 0.5).then(|| Arc::new(t.p.map(corner)))
+            (dot(n, n) > 0.5).then(|| t.p.map(corner))
         })
         .collect()
 }
@@ -2133,16 +2138,61 @@ fn planes(tris: &[Tri]) -> Vec<usize> {
     tris.iter().map(|t| table.assign(t)).collect()
 }
 
+/// A map the scene's making looks up a few times a triangle: hashed in a few instructions a word, as SipHash's guard against
+/// keys chosen to collide buys nothing there (a scene's keys are its own geometry's) and costs most of the lookup.
+pub(crate) type QuickMap<K, V> = HashMap<K, V, std::hash::BuildHasherDefault<Quick>>;
+
+/// [`QuickMap`]'s hasher: each word mixed in by a multiply, folded.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Quick(u64);
+
+impl std::hash::Hasher for Quick {
+    fn write(&mut self, bytes: &[u8]) {
+        let (words, rest) = bytes.as_chunks::<8>();
+        for w in words {
+            self.write_u64(u64::from_le_bytes(*w));
+        }
+        for b in rest {
+            self.write_u64(u64::from(*b));
+        }
+    }
+
+    fn write_u64(&mut self, i: u64) {
+        let m = u128::from(self.0 ^ i) * 0x9e37_79b9_7f4a_7c15;
+        self.0 = (m as u64) ^ ((m >> 64) as u64);
+    }
+
+    fn write_u8(&mut self, i: u8) {
+        self.write_u64(u64::from(i));
+    }
+
+    fn write_u32(&mut self, i: u32) {
+        self.write_u64(u64::from(i));
+    }
+
+    fn write_usize(&mut self, i: usize) {
+        self.write_u64(i as u64);
+    }
+
+    fn write_i64(&mut self, i: i64) {
+        self.write_u64(i as u64);
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
 /// What numbers a triangle's surface: the flat face of its element's mesh it belongs to, else the curved surface it is a
 /// facet of, else its plane. Kept with a scene so the triangles an edit makes are numbered among those it keeps.
 #[derive(Clone, Default)]
 struct PlaneTable {
     /// Planes by their normal, in cells wider than the tolerance, and a millimetre's slab of distance: each plane's normal,
     /// distance and number.
-    found: HashMap<[i64; 4], Vec<(P3, f64, usize)>>,
-    curves: HashMap<(Id, usize), usize>,
+    found: QuickMap<[i64; 4], Vec<(P3, f64, usize)>>,
+    curves: QuickMap<(Id, usize), usize>,
     /// The flat faces a mesh's triangles were grouped into, by the face [`Tri::face`] names.
-    faces: HashMap<(Id, u32), usize>,
+    faces: QuickMap<(Id, u32), usize>,
     /// The next number to give.
     next: usize,
     /// The last triangle of a curtain wall's part, and its plane's number.
@@ -2645,39 +2695,94 @@ impl Making {
         self.spans.shrink_to_fit();
     }
 
-    /// The triangles of an element (of each element, in their order, where `tris` holds more than one's), put after those
-    /// put before: their surfaces numbered in the element, their faces named and painted, their textures found, their planes
-    /// numbered and their corner normals found, as the whole scene's would be, and each copy of a shape among them held once.
-    fn put(&mut self, m: &Model, rules: &HashMap<Id, Rule>, mut tris: Vec<Tri>) {
-        while !tris.is_empty() {
-            let owner = tris.first().map_or(0, |t| t.owner);
-            let n = tris.iter().take_while(|t| t.owner == owner).count();
-            let rest = tris.split_off(n);
-            self.one(m, rules, owner, tris);
-            tris = rest;
-        }
-    }
-
-    fn one(&mut self, m: &Model, rules: &HashMap<Id, Rule>, id: Id, mut own: Vec<Tri>) {
-        local_surfaces(&mut own);
-        let faces: Vec<&'static str> = own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p))).collect();
-        painted(m, &mut own, &faces);
-        skins_for(m, &mut self.skins, &own);
+    /// An element's triangles made [`ready`], put after those put before: their textures found, their planes numbered and
+    /// their corner normals shared as the whole scene's are, and each copy of a shape among them held once. What it does
+    /// depends on what was put before, so elements are put one at a time, in their order.
+    fn one(&mut self, m: &Model, ready: Ready) {
+        let Ready { id, tris: own, faces, normals, bounds, textures } = ready;
+        skins_of(m, &mut self.skins, &textures);
         tris::room_for(&mut self.planes, own.len());
         tris::room_for(&mut self.smooth, own.len());
         tris::room_for(&mut self.faces.0, own.len());
         self.planes.extend(own.iter().map(|t| plane_number(self.table.assign(t))));
         let shared = &mut self.shared;
-        self.smooth.extend(corner_normals(&own).into_iter().map(|n| shared.normals(n)));
-        self.faces.extend(faces);
+        self.smooth.extend(normals.into_iter().map(|n| shared.normal_values(n)));
+        self.faces.extend_codes(&faces);
         let start = self.tris.len();
-        let bounds = bounds(own.iter().flat_map(|t| t.p)).unwrap_or_default();
         let copies = m.elements.get(id).map(|e| update::copies_in(m, id, e, &own, &mut self.keys, &mut self.shapes)).unwrap_or_default();
         let len = own.len();
         self.tris.extend_from(&tris::Tris::compact(own, &copies, &self.shapes, &mut self.shared), 0..len);
         self.placements.extend(copies.into_iter().map(|(first, copy)| (start + first, copy)));
         self.spans.push(Span { id, at: start..start + len, bounds });
     }
+}
+
+/// An element's triangles as far as they are its own business, made on any thread: their surfaces numbered in the element,
+/// their faces named and painted, their corner normals found and the box round them.
+struct Ready {
+    id: Id,
+    tris: Vec<Tri>,
+    /// Each triangle's face, as [`Faces`] holds it.
+    faces: Vec<u8>,
+    normals: Vec<Option<[P3; 3]>>,
+    bounds: [P3; 2],
+    textures: BTreeSet<u32>,
+}
+
+/// [`Ready`] of an element's triangles `own`, whose owner is `id`.
+fn ready(m: &Model, rules: &HashMap<Id, Rule>, id: Id, mut own: Vec<Tri>) -> Ready {
+    local_surfaces(&mut own);
+    let faces: Vec<&'static str> = own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p))).collect();
+    painted(m, &mut own, &faces);
+    let normals = corner_normal_values(&own);
+    let bounds = bounds(own.iter().flat_map(|t| t.p)).unwrap_or_default();
+    let textures = textures(&own);
+    Ready { id, tris: own, faces: Faces::from_iter(faces).0, normals, bounds, textures }
+}
+
+/// The elements of `solids`, each [`ready`], in their order: one element's triangles are those of its solids that come one
+/// after another, and an element whose solids come in two runs is put twice, as it always was.
+fn ready_all(m: &Model, solids: Vec<Solid>) -> Vec<Ready> {
+    let rules = rules_of(m, solids.iter().map(Solid::owner));
+    let mut out = Vec::new();
+    let mut element: Vec<Tri> = Vec::new();
+    let put = |tris: Vec<Tri>, out: &mut Vec<Ready>| {
+        let mut tris = tris;
+        while !tris.is_empty() {
+            let owner = tris.first().map_or(0, |t| t.owner);
+            let n = tris.iter().take_while(|t| t.owner == owner).count();
+            let rest = tris.split_off(n);
+            out.push(ready(m, &rules, owner, tris));
+            tris = rest;
+        }
+    };
+    for solid in solids.into_iter().flat_map(|s| layered(m, s)) {
+        if element.first().is_some_and(|t| t.owner != solid.owner()) {
+            put(std::mem::take(&mut element), &mut out);
+        }
+        solid.tris(&mut element);
+    }
+    put(element, &mut out);
+    out
+}
+
+/// `solids` in runs of about `n` elements each, cut only where one element's solids end and another's begin.
+fn by_elements(solids: Vec<Solid>, n: usize) -> Vec<Vec<Solid>> {
+    let (mut out, mut run, mut owners) = (Vec::new(), Vec::new(), 0);
+    for s in solids {
+        if run.last().is_some_and(|l: &Solid| l.owner() != s.owner()) {
+            owners += 1;
+            if owners >= n {
+                out.push(std::mem::take(&mut run));
+                owners = 0;
+            }
+        }
+        run.push(s);
+    }
+    if !run.is_empty() {
+        out.push(run);
+    }
+    out
 }
 
 /// The model as triangles, each with its plane, and its corner normals where it's a curve's: what
@@ -3006,6 +3111,17 @@ impl Scene {
     /// The scene of the elements `among` names (none: every one), each as the whole scene has it: what a 3D view of a model too
     /// big for the memory there is holds ([`stream`]).
     pub fn new_among_cancellable(m: &Model, among: Option<&BTreeSet<Id>>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Scene> {
+        Self::new_among_on(m, among, cancelled, render_pool())
+    }
+
+    /// [`Scene::new_among_cancellable`], each batch's triangles made on `pool`'s threads, or on this one: the same scene, to
+    /// the bit, either way.
+    fn new_among_on(
+        m: &Model,
+        among: Option<&BTreeSet<Id>>,
+        cancelled: &(dyn Fn() -> bool + Sync),
+        pool: Option<&rayon::ThreadPool>,
+    ) -> Option<Scene> {
         if cancelled() {
             return None;
         }
@@ -3022,23 +3138,51 @@ impl Scene {
             keys: HashMap::new(),
             shapes: Vec::new(),
         };
-        // An element at a time, its triangles made, numbered and painted, and each copy of a shape among them held once: the
-        // whole scene's triangles, and its solids, are never all made at once.
-        let mut element: Vec<Tri> = Vec::new();
-        // Each paintable element's rule for naming the faces of its triangles; paint gives those it's laid on their material.
-        let mut rules: HashMap<Id, Rule> = HashMap::new();
-        solids_by_batch(m, among, cancelled, |batch| {
-            rules.extend(rules_of(m, batch.iter().map(Solid::owner)));
-            for solid in batch.into_iter().flat_map(|s| layered(m, s)) {
-                if element.first().is_some_and(|t| t.owner != solid.owner()) {
-                    made.put(m, &rules, std::mem::take(&mut element));
+        // A batch at a time, its elements' triangles made, their faces named and painted, on every core; then put in their
+        // order on this one, their planes numbered and each copy of a shape among them held once. The whole scene's triangles,
+        // and its solids, are never all made at once.
+        // The last element of a batch waits for the next, which may go on with it; and a batch's elements are put while the next
+        // batch's are made ready.
+        let mut carried: Vec<Solid> = Vec::new();
+        let mut waiting: Vec<Vec<Ready>> = Vec::new();
+        let make = |solids: Vec<Solid>| -> Vec<Vec<Ready>> {
+            let runs = by_elements(solids, 128);
+            match pool {
+                Some(pool) if runs.len() > 1 => {
+                    use rayon::prelude::*;
+                    pool.install(|| runs.into_par_iter().map(|run| ready_all(m, run)).collect())
                 }
-                solid.tris(&mut element);
+                _ => runs.into_iter().map(|run| ready_all(m, run)).collect(),
             }
-            // The rules of elements done with are of no more use.
-            rules.retain(|id, _| element.first().is_some_and(|t| t.owner == *id));
+        };
+        let put = |made: &mut Making, ready: Vec<Vec<Ready>>| {
+            for r in ready.into_iter().flatten() {
+                made.one(m, r);
+            }
+        };
+        solids_by_batch(m, among, cancelled, |batch| {
+            let mut solids = std::mem::take(&mut carried);
+            solids.extend(batch);
+            let last = solids.last().map(Solid::owner);
+            let cut = solids.iter().rposition(|s| Some(s.owner()) != last).map_or(0, |k| k + 1);
+            carried = solids.split_off(cut);
+            if cancelled() {
+                return;
+            }
+            let before = std::mem::take(&mut waiting);
+            waiting = match pool {
+                Some(pool) => pool.install(|| rayon::join(|| put(&mut made, before), || make(solids)).1),
+                None => {
+                    put(&mut made, before);
+                    make(solids)
+                }
+            };
         })?;
-        made.put(m, &rules, element);
+        if cancelled() {
+            return None;
+        }
+        put(&mut made, waiting);
+        put(&mut made, make(carried));
         made.shrink_to_fit();
         if cancelled() {
             return None;
@@ -3244,8 +3388,17 @@ impl Scene {
 
 /// The samplers of the textures among `tris` that `skins` hasn't yet.
 fn skins_for(m: &Model, skins: &mut [Option<Sampler>], tris: &[Tri]) {
-    let used: BTreeSet<u32> = tris.iter().map(Tri::texture).filter(|t| *t > 0).collect();
-    for id in used {
+    skins_of(m, skins, &textures(tris));
+}
+
+/// The textures `tris` use, by id.
+fn textures(tris: &[Tri]) -> BTreeSet<u32> {
+    tris.iter().map(Tri::texture).filter(|t| *t > 0).collect()
+}
+
+/// The samplers of the textures `used` that `skins` hasn't yet.
+fn skins_of(m: &Model, skins: &mut [Option<Sampler>], used: &BTreeSet<u32>) {
+    for &id in used {
         let found = m.materials.values().nth(id as usize - 1);
         if let (Some(x), Some(slot @ None)) = (found, skins.get_mut(id as usize)) {
             *slot = x.texture.as_ref().and_then(|t| Sampler::new(t, x.color, &m.images));
@@ -7208,5 +7361,47 @@ mod tests {
         assert_eq!(Look::of_3d(&s.model).display(), DisplayOptions { edges: true, silhouette: 3, ambient_shadows: true });
         s.execute("undo", &json!({})).unwrap();
         assert_eq!(Look::of_3d(&s.model).display(), DisplayOptions::default());
+    }
+
+    /// A scene's triangles made on many threads are, to the bit, those one thread makes: the same triangles in the same order,
+    /// planes numbered alike, the same faces, normals (shared alike), textures, copies and spans.
+    #[test]
+    fn a_scene_made_on_many_threads_is_the_one_made_on_one() {
+        let mut tower = Session::new();
+        tower.execute("tower", &serde_json::json!({"storeys": 2, "plate": "small"})).unwrap();
+        // Walls of layers, painted, curved and of curtains: more than a thread's run of elements.
+        let mut painted = brick_house();
+        for i in 0..150 {
+            let (x, y) = (f64::from(i % 15) * 3000.0, 10_000.0 + f64::from(i / 15) * 3000.0);
+            let made = match i % 5 {
+                0 => painted.execute("wall", &serde_json::json!({"points": [[x, y], [x + 2000.0, y + 1000.0]], "arc": 60})),
+                1 => {
+                    painted.execute("wall", &serde_json::json!({"points": [[x, y], [x + 2500.0, y]], "type": crate::curtain::CURTAIN_WALL}))
+                }
+                _ => painted.execute("wall", &serde_json::json!({"points": [[x, y], [x, y + 2500.0]], "type": "Brick wall"})),
+            };
+            let id = made.unwrap()["ids"][0].as_u64().unwrap();
+            painted.execute("paint", &serde_json::json!({"ids": [id], "face": "exterior", "material": "Timber"})).unwrap();
+        }
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap();
+        for (what, s) in [("tower", &tower), ("painted", &painted)] {
+            let one = Scene::new_among_on(&s.model, None, &|| false, None).unwrap();
+            let many = Scene::new_among_on(&s.model, None, &|| false, Some(&pool)).unwrap();
+            assert!(one.tris.len() > 1000, "{what}: {} triangles", one.tris.len());
+            assert!(one.tris == many.tris, "{what}: triangles");
+            assert_eq!(one.planes, many.planes, "{what}: planes");
+            assert!(one.faces == many.faces, "{what}: faces");
+            assert!(one.smooth == many.smooth, "{what}: smooth normals");
+            let shared = |x: &Scene| x.smooth.iter().flatten().map(|n| Arc::as_ptr(n) as usize).collect::<BTreeSet<_>>().len();
+            assert_eq!(shared(&one), shared(&many), "{what}: normals held once");
+            assert_eq!(one.spans, many.spans, "{what}: spans");
+            assert_eq!(one.placements, many.placements, "{what}: copies");
+            assert_eq!(one.shapes, many.shapes, "{what}: shapes");
+            assert_eq!(one.shape_keys, many.shape_keys, "{what}: what each shape is");
+            let skins = |x: &Scene| x.skins.iter().map(Option::is_some).collect::<Vec<_>>();
+            assert_eq!(skins(&one), skins(&many), "{what}: textures");
+            assert_eq!(one.table.next, many.table.next, "{what}: planes numbered");
+            assert!(Scene::new_among_on(&s.model, None, &|| true, Some(&pool)).is_none(), "{what}: abandoned");
+        }
     }
 }
