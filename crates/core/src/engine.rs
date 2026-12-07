@@ -243,6 +243,8 @@ pub struct Session {
     pub(crate) group_fix: Option<crate::groups::commands::Fix>,
     /// The group in Edit Group, if one is: its members change freely until Finish or Cancel.
     pub(crate) group_edit: Option<Box<crate::groups::commands::GroupEdit>>,
+    /// What the views draw of the model, with what its links build ([`Session::seen`]), kept from one model to the next.
+    pub views: crate::link::Views,
 }
 
 impl Default for Session {
@@ -323,7 +325,14 @@ impl Session {
             verified: None,
             group_fix: None,
             group_edit: None,
+            views: crate::link::Views::default(),
         }
+    }
+
+    /// The model the views draw: this one with what its links build ([`crate::link::seen`]), brought up to date from the one
+    /// before by what changed since, where it can be.
+    pub fn seen(&self) -> Arc<Model> {
+        self.views.of(&self.model)
     }
 
     /// The model to change, copied first when an undo step still shares it.
@@ -386,14 +395,23 @@ impl Session {
         self.model = model;
     }
 
+    /// Whether the model is one a check passed, so a command checks only what it changes.
+    #[cfg(test)]
+    pub(crate) fn checked(&self) -> bool {
+        self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &self.model))
+    }
+
     /// How many undo steps there are.
     pub(crate) fn undo_len(&self) -> usize {
         self.undo.len()
     }
 
     /// [`Session::reset`] to a model already shared: one read on another session (a window's open on a thread of its own).
+    /// That session's `open` checked it, so it is taken as checked: the first edit after it checks what it changes, where it
+    /// checked every element of a tower again (1.2 s).
     pub fn reset_shared(&mut self, model: Arc<Model>, path: Option<PathBuf>) {
         self.saved = Some(Arc::clone(&model));
+        self.verified = Some(Arc::clone(&model));
         self.model = model;
         self.path = path;
         (self.phase, self.option, self.demolish) = (None, None, None);

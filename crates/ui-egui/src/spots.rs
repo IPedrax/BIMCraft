@@ -253,7 +253,7 @@ impl BimApp {
 
     /// The project's shared coordinates taken from what `picked` is of: a linked model's element names its link.
     pub(crate) fn acquire_from(&mut self, picked: Id) {
-        let from = bimcraft_core::link::link_of(&self.session.model, picked).unwrap_or(picked);
+        let from = self.session.views.origin_of(&self.session.model, picked).map_or(picked, |(link, _)| link);
         if self.run("coordinates", json!({"acquire": from})).is_some() {
             let name = match self.session.model.elements.get(from) {
                 Some(Element::Link(l)) => l.name.clone(),

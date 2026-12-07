@@ -1737,3 +1737,31 @@ fn anchored_rows_go_through_a_file() {
     let Some(Element::Wall(w)) = back.elements.get(id) else { panic!("no wall") };
     assert_eq!(curtain::layout(&back, w).rows.len(), layout_of(&s, id).rows.len());
 }
+
+/// The window asks about a wall an edit has just left malformed. It lays out again only the walls the edit touched and those
+/// meeting their ends, where they were and where they are; its twin lays out every wall and holds it to the same answer.
+#[test]
+fn the_malformed_walls_follow_an_edit_by_what_it_touched() {
+    let mut s = session();
+    grid(&mut s, "CW", &[1000.0], &[3000.0], json!({}));
+    let ids = |out: Value| out["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).collect::<Vec<_>>();
+    let a = ids(run(&mut s, "wall", json!({"points": [[0, 0], [3100, 0]], "type": "CW", "height": 3000})))[0];
+    let b = ids(run(&mut s, "wall", json!({"points": [[3100, 0], [3100, 3000]], "type": "CW", "height": 3000})))[0];
+    let mut seen = std::sync::Arc::clone(&s.model);
+    let mut known: std::collections::BTreeSet<u64> = curtain::malformed_walls(&seen).into_iter().collect();
+    let steps = [
+        json!(["move", {"ids": [b], "by": [0, 2000]}]),
+        json!(["move", {"ids": [b], "by": [0, -2000]}]),
+        json!(["modify", {"id": a, "curtain": {"absorb_columns": true}}]),
+        json!(["wall", {"points": [[0, 0], [0, 3100]], "type": "CW", "height": 3000}]),
+        json!(["delete", {"ids": [b]}]),
+        json!(["undo", {}]),
+        json!(["level", {"name": "Level 3", "elevation": 9000}]),
+    ];
+    for step in steps {
+        run(&mut s, step[0].as_str().unwrap(), step[1].clone());
+        known = curtain::malformed_since(&s.model, &seen, &known).into_iter().collect();
+        seen = std::sync::Arc::clone(&s.model);
+    }
+    assert_eq!(known.into_iter().collect::<Vec<_>>(), curtain::malformed_walls(&s.model));
+}
