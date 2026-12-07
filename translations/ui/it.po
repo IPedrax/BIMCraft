@@ -77,6 +77,10 @@ msgstr "1 :"
 msgid "1 change"
 msgstr "1 modifica"
 
+#: crates/ui-egui/src/coordination.rs:232
+msgid "1 clash"
+msgstr ""
+
 #: crates/ui-egui/src/revit.rs:205
 msgid "1 element"
 msgstr "1 elemento"
@@ -1865,6 +1869,10 @@ msgstr "Assonometria"
 msgid "BACK"
 msgstr "RETRO"
 
+#: crates/ui-egui/src/coordination.rs:175
+msgid "BCF Issues"
+msgstr ""
+
 #: crates/ui-egui/src/manage_links.rs:16
 msgid "BIMCraft"
 msgstr ""
@@ -2690,6 +2698,14 @@ msgstr "Arredo fisso"
 msgid "Categories"
 msgstr "Categorie"
 
+#: crates/ui-egui/src/coordination.rs:203
+msgid "Categories A"
+msgstr ""
+
+#: crates/ui-egui/src/coordination.rs:203
+msgid "Categories B"
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:1053
 msgid "Categories for rows that name none"
 msgstr "Categorie per le righe che non ne indicano"
@@ -2945,6 +2961,10 @@ msgstr "Spunta la famiglia {}"
 msgid "Check for Updates Now"
 msgstr "Controlla aggiornamenti ora"
 
+#: crates/ui-egui/src/lib.rs:6106
+msgid "Check for clashes or open viewpoints from a BCF file"
+msgstr ""
+
 #: crates/ui-egui/src/start.rs:520
 msgid "Check for updates"
 msgstr "Controlla aggiornamenti"
@@ -3065,6 +3085,11 @@ msgstr "Poligono circoscritto"
 #: crates/ui-egui/src/draw.rs:175
 msgid "Circumscribed Polygon: click its centre, then the middle of a side; Sides on the Options Bar"
 msgstr "Poligono circoscritto: clicca il centro, poi il punto medio di un lato; numero di lati nella Barra delle opzioni"
+
+#: crates/core/src/commands.rs:4012
+#: crates/ui-egui/src/coordination.rs:174
+msgid "Clash Detection"
+msgstr ""
 
 #: crates/core/src/materials.rs:23
 msgid "Class"
@@ -4484,6 +4509,10 @@ msgstr "Coordinate ripristinate: le coordinate condivise sono quelle del file."
 #: crates/ui-egui/src/export/mod.rs:158
 msgid "Coordination"
 msgstr "Coordinamento"
+
+#: crates/ui-egui/src/coordination.rs:119
+msgid "Coordination check stopped."
+msgstr ""
 
 #: crates/ui-egui/src/plugins.rs:421
 #: crates/ui-egui/src/revit.rs:262
@@ -6893,9 +6922,17 @@ msgstr "Cartella di lavoro Excel"
 msgid "Exclude"
 msgstr "Escludi"
 
+#: crates/ui-egui/src/coordination.rs:212
+msgid "Exclude links"
+msgstr ""
+
 #: crates/ui-egui/src/groups.rs:409
 msgid "Exclude: the selected member out of this group only; Restore All Excluded brings it back"
 msgstr "Escludi: il membro selezionato esce solo da questo gruppo; Ripristina tutti gli esclusi lo riporta"
+
+#: crates/ui-egui/src/coordination.rs:248
+msgid "Excluded"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:324
 #: crates/ui-egui/src/properties.rs:333
@@ -6951,9 +6988,17 @@ msgstr "Esporta tutto…"
 msgid "Export Assets"
 msgstr ""
 
+#: crates/ui-egui/src/coordination.rs:222
+msgid "Export BCF"
+msgstr ""
+
 #: crates/core/src/commands.rs:3124
 msgid "Export Building Code"
 msgstr "Esporta normativa"
+
+#: crates/core/src/commands.rs:4005
+msgid "Export Clash Report"
+msgstr ""
 
 #: crates/core/src/commands.rs:2750
 msgid "Export Cross-Check"
@@ -7086,6 +7131,10 @@ msgstr "Faccia = indice del triangolo + coordinate baricentriche; spigolo/vertic
 
 #: crates/ui-egui/src/halftone.rs:32
 msgid "Fade"
+msgstr ""
+
+#: crates/ui-egui/src/coordination.rs:250
+msgid "Failed"
 msgstr ""
 
 #: crates/core/src/commands.rs:695
@@ -9023,8 +9072,16 @@ msgstr "Includi"
 msgid "Include Elevation"
 msgstr "Includi la quota"
 
+#: crates/ui-egui/src/coordination.rs:209
+msgid "Include linked models"
+msgstr ""
+
 #: crates/ui-egui/src/rebar_detail.rs:155
 msgid "Include the steel list"
+msgstr ""
+
+#: crates/ui-egui/src/coordination.rs:247
+msgid "Included"
 msgstr ""
 
 #: crates/ui-egui/src/spots.rs:340
@@ -10912,6 +10969,10 @@ msgstr "Specchia, asse scelto (MM): scegli un muro o una griglia come asse"
 msgid "Mirrored"
 msgstr "Specchiato"
 
+#: crates/ui-egui/src/coordination.rs:251
+msgid "Missing"
+msgstr ""
+
 #: crates/ui-egui/src/curtain.rs:311
 msgid "Mitre"
 msgstr "A quartabuono"
@@ -11450,6 +11511,10 @@ msgstr "Nome di {}"
 #: crates/ui-egui/src/workplane.rs:272
 msgid "Name:"
 msgstr "Nome:"
+
+#: crates/ui-egui/src/coordination.rs:213
+msgid "Names or paths, separated by commas"
+msgstr ""
 
 #: crates/core/src/places.rs:276
 msgid "National grid"
@@ -12385,6 +12450,14 @@ msgstr "Apri"
 msgid "Open Arrow"
 msgstr "Freccia aperta"
 
+#: crates/core/src/commands.rs:3997
+msgid "Open BCF Viewpoint"
+msgstr ""
+
+#: crates/ui-egui/src/coordination.rs:179
+msgid "Open BCF file"
+msgstr ""
+
 #: crates/ui-egui/src/context.rs:120
 msgid "Open Camera View"
 msgstr "Apri vista della camera"
@@ -12406,6 +12479,10 @@ msgstr "Apri recenti"
 #: crates/ui-egui/src/profile.rs:131
 msgid "Open View"
 msgstr "Apri vista"
+
+#: crates/ui-egui/src/coordination.rs:191
+msgid "Open Viewpoint"
+msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:782
 msgid "Open a plan to pick the pattern's lines in: detail lines are drawn in plans."
@@ -14596,6 +14673,10 @@ msgstr "Corrente nominale"
 msgid "Read Answer"
 msgstr "Leggi la risposta"
 
+#: crates/core/src/commands.rs:3990
+msgid "Read BCF Issues"
+msgstr ""
+
 #: crates/core/src/commands.rs:2167
 msgid "Read Classification Answer"
 msgstr "Leggi la risposta di classificazione"
@@ -15815,6 +15896,10 @@ msgstr "Regole e norme"
 #: crates/ui-egui/src/sketch.rs:1300
 msgid "Run"
 msgstr "Esegui"
+
+#: crates/ui-egui/src/coordination.rs:219
+msgid "Run Clash Check"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:6117
 #: crates/ui-egui/src/pyaddins.rs:717
@@ -18800,6 +18885,10 @@ msgstr "Il profilo attraversa la linea d'asse: disegnalo da un solo lato dell'as
 msgid "The project changed while this window was open: Cancel, and open it again."
 msgstr "Il progetto è cambiato mentre questa finestra era aperta: Annulla e aprila di nuovo."
 
+#: crates/ui-egui/src/coordination.rs:234
+msgid "The project changed. Run the check again to locate results."
+msgstr ""
+
 #: crates/ui-egui/src/graphics.rs:1320
 msgid "The project has no CAD drawings: Insert > Import CAD brings one in."
 msgstr "Il progetto non ha disegni CAD: Inserisci > Importa CAD ne porta uno."
@@ -21179,6 +21268,10 @@ msgstr "Creerebbe {}, modificherebbe {} e rimuoverebbe {} elementi."
 msgid "Written to {}"
 msgstr "Scritto in {}"
 
+#: crates/ui-egui/src/coordination.rs:124
+msgid "Wrote {} BCF topics."
+msgstr ""
+
 #: crates/ui-egui/src/editor/nested.rs:299
 #: crates/ui-egui/src/editor/options.rs:100
 #: crates/ui-egui/src/fillpatterns.rs:380
@@ -22367,6 +22460,10 @@ msgstr "{} : piano {}"
 msgid "{} = {}"
 msgstr ""
 
+#: crates/ui-egui/src/coordination.rs:316
+msgid "{} BCF components could not be located."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4557
 msgid "{} Schedule"
 msgstr "Abaco {}"
@@ -22441,6 +22538,10 @@ msgstr "{} modifiche"
 msgid "{} checked"
 msgstr "{} spuntati"
 
+#: crates/ui-egui/src/coordination.rs:232
+msgid "{} clashes"
+msgstr ""
+
 #: crates/ui-egui/src/classification.rs:261
 msgid "{} codes loaded into {}."
 msgstr "{} codici caricati in {}."
@@ -22491,6 +22592,10 @@ msgstr ""
 #: crates/ui-egui/src/revit.rs:205
 msgid "{} elements"
 msgstr "{} elementi"
+
+#: crates/ui-egui/src/coordination.rs:257
+msgid "{} elements had geometry that could not be checked."
+msgstr ""
 
 #: crates/ui-egui/src/clipboard.rs:377
 msgid "{} elements to the clipboard; {} left out (levels, views and sheets aren't copied)."

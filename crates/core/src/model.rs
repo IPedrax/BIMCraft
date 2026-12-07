@@ -1997,6 +1997,9 @@ pub struct View3D {
     /// target in the model). None for a view that is fitted over the model rather than through a camera of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera: Option<ViewCamera>,
+    /// A placed parallel view's centre and vertical framing, in model millimetres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parallel_frame: Option<ParallelFrame>,
     /// Its Graphic Display Options: edges, silhouettes and ambient shadows.
     #[serde(default, skip_serializing_if = "crate::view3d::DisplayOptions::is_default")]
     pub display: crate::view3d::DisplayOptions,
@@ -2026,6 +2029,13 @@ pub struct Perspective {
     pub on: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ParallelFrame {
+    pub target: [f64; 3],
+    pub height: f64,
+}
+
 impl View3D {
     /// The lens it is seen through while it's in perspective; none while it's parallel.
     pub fn lens(&self) -> Option<f64> {
@@ -2042,6 +2052,7 @@ impl View3D {
             section_box: None,
             perspective: None,
             camera: None,
+            parallel_frame: None,
             display: Default::default(),
             work_plane: None,
         }
@@ -10945,6 +10956,16 @@ impl Model {
                 }
                 if let Some(cam) = &v.camera {
                     camera_ok(&who, cam)?;
+                }
+                if let Some(frame) = &v.parallel_frame {
+                    if !(0.001..=MAX_COORD).contains(&frame.height) {
+                        return Err(format!("{who}: the parallel view's height is out of range"));
+                    }
+                    for position in frame.target {
+                        if !position.is_finite() || position.abs() > MAX_COORD {
+                            return Err(format!("{who}: the parallel view's centre is out of range"));
+                        }
+                    }
                 }
                 if v.display.silhouette > crate::view3d::MAX_SILHOUETTE {
                     let most = crate::view3d::MAX_SILHOUETTE;

@@ -1723,11 +1723,12 @@ impl BimApp {
         // and its lens is the one it is seen through.
         let active = self.active_3d();
         let three_d = active.and_then(|id| match self.session.model.elements.get(id) {
-            Some(bimcraft_core::model::Element::View3D(v)) => Some((v.camera, v.lens())),
+            Some(bimcraft_core::model::Element::View3D(v)) => Some(v),
             _ => None,
         });
-        let lens = three_d.and_then(|(_, l)| l);
-        let stored = three_d.and_then(|(c, _)| c);
+        let lens = three_d.and_then(bimcraft_core::model::View3D::lens);
+        let stored = three_d.and_then(|v| v.camera);
+        let installed_camera = three_d.and_then(|v| bimcraft_core::view3d::placed_camera(v, w, h));
         let snaps = self.snaps_now();
         // The points a drawing tool's next snaps from (guides, perpendiculars), as in a plan.
         let from: Vec<P2> = match (&self.tool, self.shape()) {
@@ -1740,7 +1741,8 @@ impl BimApp {
         let placing_on_face = matches!(self.tool, Tool::Component) && self.place_on_face && self.placing_on_work_plane();
         // Site's points the view shows, and which is selected: read before the view's state is borrowed.
         let shown_points = self.points_in_3d();
-        let lit_ids = self.lit_selection();
+        let mut lit_ids = self.lit_selection();
+        lit_ids.extend_from_slice(self.coordination_lights(active));
         // In Edit Group only the group's own lights and picks, and the rest is greyed.
         let (scope, pick_mode) = (self.session.group_scope(), self.group_pick());
         // Paste from Clipboard: the view's work plane it is put on, and the box of what's pasted, in plan.
@@ -1763,9 +1765,7 @@ impl BimApp {
         // fitted over the model on the worker, with its scene.
         if o.camera.is_none() {
             o.built = active.zip(stored).map(|(id, cam)| (id, cam, lens));
-            if let (Some(cam), Some(lens)) = (stored, lens) {
-                o.camera = Some(Camera::at(cam.eye, cam.target, lens, w, h));
-            }
+            o.camera = installed_camera;
         }
         o.keep_for_a_new_box(&model);
         if !o.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, &model))
@@ -2767,7 +2767,7 @@ impl BimApp {
         if settled
             && self.orbit.fly.is_none()
             && !self.passive
-            && matches!(three_d, Some((Some(_), _)))
+            && stored.is_some()
             && let (Some(eye), Some(lens)) = (cam.eye(), lens)
             && let Some(id) = active
         {
