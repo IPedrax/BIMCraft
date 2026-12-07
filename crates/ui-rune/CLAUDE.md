@@ -93,6 +93,9 @@ One line per module. A new module adds its line here, not to the root.
   `Session::execute` (`finish_tool`, `back_point`, `set_shape`, `shape_preview`); a child of `app` so it reaches the private handlers. `paint/preview.rs`: `ghost`, what the next
   click would make as strokes. `ui/draw_bar.rs`: the Draw panel's shapes for the Wall tool, over the plan while it is in hand. What is built and what is not: the area write-up
   [the plan tools](../../docs/areas/rune-ui-tools.md). Their tests: `tooling/tests.rs`, `app/tooling_tests.rs`, `ui/tooling_tests.rs`.
+- `boundary.rs`, `app/boundary.rs`, `ui/boundary.rs`: sketch mode of the project (Boundary Line of a floor, ceiling, roof or shaft, Edit
+  Boundary, Finish and Cancel Edit Mode, Pick Walls, Walls' Outline) over the family sketch's `FormSketch`; while `App::boundary` is open
+  the plan's pointer and keys are its: [sketch mode](../../docs/areas/rune-ui-tools.md#sketch-mode).
 - `context.rs`: the plan's right-click menu as data (`Action`, `Item`, `items`, from the selection and the tool); `app/menu.rs`: `open_menu`, `act` and what each item does; `ui/menu.rs`:
   the `rune_kit::Menu` over the plan. `grips.rs`: the grips of the wall, run or grid selected alone (which end a press takes, where a drag lands, the `move` it ends in); `app/grips.rs`:
   the press, the drag with the snap from the fixed end, the release; `paint/handles.rs`: the squares. Both are copies of egui's logic, in the area write-up's words ([the plan tools](../../docs/areas/rune-ui-tools.md)).

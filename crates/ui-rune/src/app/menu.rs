@@ -13,7 +13,8 @@ use crate::views::ViewKind;
 impl App {
     /// A right click at window point `x`, `y` opens the menu there; a point that is no number opens nothing.
     pub fn open_menu(&mut self, x: f32, y: f32) {
-        if x.is_finite() && y.is_finite() {
+        // The menu acts on the model, which waits while a sketch is open.
+        if self.boundary.is_none() && x.is_finite() && y.is_finite() {
             self.tooling.menu = Some((x, y));
         }
     }
@@ -30,6 +31,9 @@ impl App {
         let mine = self.group_items();
         if !mine.is_empty() {
             groups.insert(groups.len().saturating_sub(2), mine);
+        }
+        if self.can_edit_boundary() {
+            groups.insert(1, vec![Item { action: Action::EditBoundary, enabled: true }]);
         }
         // A schedule has nothing to zoom: its last group, the zooms, is left out.
         if matches!(self.view, ViewKind::Schedule(_) | ViewKind::Table(_)) {
@@ -102,6 +106,9 @@ impl App {
             }
             Action::EditFamily => {
                 self.edit_selected_family();
+            }
+            Action::EditBoundary => {
+                self.edit_boundary();
             }
             // The browser's items were done above.
             _ => {}

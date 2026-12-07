@@ -11,6 +11,7 @@
 
 pub mod app;
 pub mod assistant;
+pub mod boundary;
 pub mod camera;
 pub mod cli;
 pub mod clip;

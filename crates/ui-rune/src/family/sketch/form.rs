@@ -15,6 +15,7 @@ use bimcraft_core::ids::Guid;
 use bimcraft_core::model::Model;
 use bimcraft_core::sketch::SketchLine;
 use bimcraft_core::snap::{Found, Kind, Reach, Snaps, among};
+use bimcraft_core::units::Units;
 use rune::TextEdit;
 
 use super::lines::{Drag, Lines};
@@ -150,6 +151,8 @@ pub struct FormSketch {
     /// Chain: a line or an arc drawn starts the next where it ends.
     pub chain: bool,
     pub fields: Fields,
+    /// What a typed radius and offset are in: millimetres in a family, the project's units in a project's sketch (`boundary.rs`).
+    pub units: Units,
     /// Where the cursor is on the plane, snapped, and what it snapped to.
     pub hover: Option<P2>,
     pub found: Option<Found>,
@@ -210,6 +213,7 @@ impl FormSketch {
                 radius: TextEdit::new("100"),
                 offset: TextEdit::new("0"),
             },
+            units: Units::default(),
             hover: None,
             found: None,
             targets: None,
@@ -345,7 +349,7 @@ impl FormSketch {
 
     /// The Options Bar's settings, as the Draw panel's shapes take them.
     pub fn options(&self) -> Options {
-        let number = |s: &str| s.trim().parse::<f64>().ok().filter(|x| x.is_finite() && x.abs() <= 1e7);
+        let number = |s: &str| self.units.parse(s).filter(|x| x.abs() <= 1e7);
         Options {
             sides: self.fields.sides.text.trim().parse::<usize>().unwrap_or(6).clamp(3, shapes::MAX_SIDES),
             radius: self.radius_on.then(|| number(&self.fields.radius.text)).flatten().filter(|r| *r > 0.0),

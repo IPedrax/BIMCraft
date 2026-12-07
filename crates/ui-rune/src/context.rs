@@ -47,6 +47,8 @@ pub enum Action {
     RestoreExcluded,
     /// The Family Editor on the family of what is selected (`app/family/open.rs`).
     EditFamily,
+    /// Sketch mode on the outline of the floor, ceiling, roof or shaft selected (`app/boundary.rs`).
+    EditBoundary,
     // The Project Browser's menu (`browser_items`): what a right click over a row, a group, a type or a linked model offers.
     /// A copy of a plan view, a copy with the annotation of the plan, a view that follows it (`duplicate_view`).
     Duplicate,
@@ -120,6 +122,7 @@ impl Action {
             Action::ExcludeMember => "Exclude",
             Action::RestoreExcluded => "Restore All Excluded",
             Action::EditFamily => "Edit Family",
+            Action::EditBoundary => "Edit Boundary",
             Action::Duplicate => "Duplicate",
             Action::DuplicateDetailing => "Duplicate with Detailing",
             Action::DuplicateDependent => "Duplicate as Dependent",

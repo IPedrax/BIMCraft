@@ -16,6 +16,7 @@ pub const TOOLS: &[(&str, &[(&str, &str)])] = &[
             ("roof", "Roof"),
             ("floor", "Floor"),
             ("ceiling", "Ceiling"),
+            ("shaft", "Shaft"),
             ("stair", "Stair"),
             ("ramp", "Ramp"),
             ("railing", "Railing"),

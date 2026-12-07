@@ -45,6 +45,11 @@ impl App {
     /// A press at canvas point `x`, `y`: on an end of the gripped element it takes that grip, and the press is the drag of it. False
     /// when it is not on one, and the press goes on as it did.
     pub fn grip_down(&mut self, x: f32, y: f32) -> bool {
+        // While sketching, the grips are the sketch lines' ends, and the press goes on as the sketch's.
+        if self.boundary.is_some() {
+            self.boundary_press(x, y);
+            return false;
+        }
         // A section or an elevation selected alone has grips of its own (`app/viewgrips.rs`).
         if self.view_grip_down(x, y) {
             return true;

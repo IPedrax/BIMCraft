@@ -11,7 +11,7 @@ use std::time::Duration;
 use rune::tok::type_;
 use rune::{El, Phase, PointerButton, Shape, Tx, canvas, el, memo, text};
 
-use super::{draw_bar, options_bar, tempdim};
+use super::{boundary, draw_bar, options_bar, tempdim};
 use crate::app::{App, CameraMode, PlanMode};
 use crate::paint::{self, Palette};
 use crate::select::How;
@@ -61,9 +61,7 @@ pub fn plan(s: &App) -> El {
     };
     // What a pick shows follows the camera as it is now, so it sits outside the world the live camera moves. It is there only with a tool
     // in hand: with none, the plan's elements are as they were before, which the measurements in docs/areas/rune-ui.md were made on.
-    let snap = s
-        .tool
-        .is_some()
+    let snap = (s.tool.is_some() || s.boundary.is_some())
         .then(|| layer("plan-snap", paint::over(&s.picked, s.landing.as_ref(), &s.camera.view(size.0, size.1), &pal).shape));
     // What the next click would make with a shape in hand: there only while there is a shape to show.
     let shape = s.shape_preview();
@@ -187,6 +185,7 @@ pub fn plan(s: &App) -> El {
         .child(band)
         // The others' pointers, with their names, at the camera as it is now.
         .children(super::cowork::pointers(s, |p| s.camera.view(size.0, size.1).px(p)))
+        .children(boundary::lines(s, &pal))
         .children(snap)
         .children(ghost)
         .children(moved)
@@ -198,4 +197,5 @@ pub fn plan(s: &App) -> El {
         .children(tempdim::dimensions(s, &pal))
         .children(draw_bar::bar(s))
         .children(options_bar::bar(s))
+        .children(boundary::bars(s))
 }

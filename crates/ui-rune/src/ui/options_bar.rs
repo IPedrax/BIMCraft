@@ -8,6 +8,7 @@ use rune_kit::{Checkbox, Kit, TextInput};
 
 use super::draw_bar;
 use crate::app::App;
+use crate::lang::t;
 use crate::options::{self, Editor, Item};
 
 /// How wide a typed field is, points.
@@ -94,8 +95,18 @@ fn options_of(key: &'static str, now: &str, options: &[String], th: &Theme) -> E
         .scroll(ScrollSpec::default())
 }
 
-/// The bar of the tool in hand, or none while the tool has nothing to set.
+/// The bar of the tool in hand over the plan, or none while the tool has nothing to set. While a sketch is open its bars hold it.
 pub fn bar(s: &App) -> Option<El> {
+    if s.boundary.is_some() {
+        return None;
+    }
+    // Under the shape bar, which the Wall tool has: two rows of buttons, 8 + 4 + 24 + 4 + 24 + 4 points tall.
+    let top = if draw_bar::takes_shape(s) { 72.0 } else { 8.0 };
+    Some(column(s)?.pin(Some(8.0), Some(top), None, None))
+}
+
+/// The bar of the tool in hand, unplaced: its row of controls and the list open under it.
+pub fn column(s: &App) -> Option<El> {
     let (tool, level) = (s.tool?, s.level?);
     let items = options::items(tool, &s.session.model, level, &s.bar.settings);
     if items.is_empty() {
@@ -103,10 +114,14 @@ pub fn bar(s: &App) -> Option<El> {
     }
     let th = tok::theme(s.dark());
     let kit = Kit::neutral(s.dark());
-    let cells: Vec<El> = items.iter().map(|item| cell(s, item, &th, &kit)).collect();
-    // Under the shape bar, which the Wall tool has: two rows of buttons, 8 + 4 + 24 + 4 + 24 + 4 points tall.
-    let top = if draw_bar::takes_shape(s) { 72.0 } else { 8.0 };
-    let mut c = col().key("options-bar").gap(4.0).pin(Some(8.0), Some(top), None, None);
+    let mut cells: Vec<El> = items.iter().map(|item| cell(s, item, &th, &kit)).collect();
+    // The Ceiling tool makes one in the room clicked; Sketch Ceiling draws its outline instead, as Revit's two.
+    if tool == "ceiling" && s.boundary.is_none() {
+        cells.push(button("bar-sketch-ceiling".to_string(), t("Sketch Ceiling"), &th, |s: &mut App| {
+            s.start_boundary("ceiling");
+        }));
+    }
+    let mut c = col().key("options-bar").gap(4.0);
     c = c.child(row().gap(10.0).padding(4.0).radius(8.0).fill(th.card).center_y().children(cells));
     let open = s.bar.open.and_then(|key| items.iter().find(|i| i.key == key));
     if let Some(item) = open

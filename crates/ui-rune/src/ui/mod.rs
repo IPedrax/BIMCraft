@@ -13,6 +13,7 @@ use crate::keys;
 use crate::profile::Profile;
 
 mod assistant;
+mod boundary;
 mod browser;
 mod canvas;
 mod choose;

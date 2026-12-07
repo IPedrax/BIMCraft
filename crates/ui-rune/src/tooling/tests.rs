@@ -134,15 +134,12 @@ fn a_point_tool_makes_its_element_on_the_first_click_at_the_key_it_names() {
 }
 
 #[test]
-fn a_roof_and_a_floor_are_made_by_a_click_anywhere_and_the_roof_goes_on_the_level_above() {
+fn a_floor_a_roof_and_a_shaft_are_sketched_so_the_machine_makes_nothing_of_a_click() {
     let w = world();
     let c = w.ctx();
-    let (cmds, _) = run_of(advance(of("floor"), &c, &pts(&[A])));
-    assert_eq!((cmds[0].0, &cmds[0].1["level"]), ("floor", &json!(w.level)));
-    assert!(cmds[0].1.get("at").is_none(), "no point is sent");
-    let (cmds, _) = run_of(advance(of("roof"), &c, &pts(&[A])));
-    let above = w.model.level_above(w.level).unwrap_or_else(|| w.model.guid(w.level));
-    assert_eq!(cmds[0].1["level"], json!(above));
+    for id in ["floor", "floor_structural", "roof", "shaft"] {
+        assert_eq!(advance(of(id), &c, &pts(&[A])), Step::Ignore, "{id}");
+    }
 }
 
 #[test]
@@ -477,14 +474,4 @@ fn the_wire_cabling_and_conductor_tools_lay_a_run_for_each_step_like_a_pipe_does
     };
     assert_eq!(tab("Data").map(|t| t.contains(&"cabling") && t.contains(&"rack")), Some(true), "the Data tab has its tools");
     assert!(tab("Lightning Protection").is_some_and(|t| t.contains(&"down_conductor") && t.contains(&"air_terminal")));
-}
-
-#[test]
-fn floor_structural_is_the_floor_tool_asking_for_a_slab_that_carries_load() {
-    let w = world();
-    let c = w.ctx();
-    let (cmds, _) = run_of(advance(of("floor_structural"), &c, &pts(&[A])));
-    assert_eq!((cmds[0].0, &cmds[0].1["structural"], &cmds[0].1["level"]), ("floor", &json!(true), &json!(w.level)));
-    let (plain, _) = run_of(advance(of("floor"), &c, &pts(&[A])));
-    assert!(plain[0].1.get("structural").is_none(), "the plain Floor tool asks for no such thing");
 }

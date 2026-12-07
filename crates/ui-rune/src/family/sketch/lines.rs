@@ -1,6 +1,5 @@
 //! The lines of one sketch on screen: what is drawn, what is picked, what the last Finish found wrong and the grip being dragged. These are
-//! the pieces of the removed egui window's project `Sketch` that a family's sketch uses; the project's own sketch (a floor's
-//! boundary, a roof's footprint) is not in Rune yet, and when it comes it should take this module, not a second `sketch.rs`. The lines
+//! the pieces of the removed egui window's project `Sketch` that a family's sketch and the project's (`boundary.rs`) use. The lines
 //! are in the plane's own axes, in millimetres.
 
 use std::collections::BTreeSet;

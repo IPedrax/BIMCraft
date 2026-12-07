@@ -224,6 +224,8 @@ pub struct App {
     pub square: bool,
     /// What the Draw panel has set for the tools that take a shape (`tooling.rs`).
     pub tooling: Tooling,
+    /// Sketch mode: the outline being sketched or edited, while it is open (`boundary.rs`, `app/boundary.rs`).
+    pub boundary: Option<crate::boundary::Boundary>,
     pub selection: Vec<Id>,
     /// The pointer over the plan, points from its top left.
     pub cursor: Option<(f32, f32)>,
@@ -320,6 +322,7 @@ impl App {
             picked: Vec::new(),
             square: false,
             tooling: Tooling::default(),
+            boundary: None,
             selection: Vec::new(),
             cursor: None,
             palette: Palette::new(),
@@ -367,6 +370,10 @@ impl App {
     /// drawn again.
     fn settle(&mut self) {
         let model = &self.session.model;
+        // A sketch whose plan is gone (an agent deleted its level) goes with it.
+        if self.boundary.as_ref().is_some_and(|b| !views::exists(model, b.view)) {
+            (self.boundary, self.tool) = (None, None);
+        }
         let levels = model.levels();
         let kept = self.level.filter(|l| levels.iter().any(|(id, _)| id == l));
         let first = kept.or_else(|| levels.first().map(|(id, _)| *id));
@@ -491,6 +498,9 @@ impl App {
     fn reland(&mut self) {
         // The Options Bar and the palette follow the tool in hand.
         self.sync_bar();
+        if self.boundary.is_some() {
+            return self.boundary_land();
+        }
         let (Some(_), Some(at), Some(level)) = (self.tool, self.cursor, self.level) else {
             self.landing = None;
             return;
@@ -501,6 +511,9 @@ impl App {
 
     pub fn leave(&mut self) {
         (self.cursor, self.hovered, self.cycle, self.landing) = (None, None, 0, None);
+        if let Some(b) = &mut self.boundary {
+            (b.draft.hover, b.draft.found) = (None, None);
+        }
         self.under.clear();
         self.cowork_pointer(None);
     }
@@ -520,6 +533,10 @@ impl App {
     /// Escape: gives up a drag of the selection or a level's grip held, else disarms Zoom In Region, else gives up a snap override waiting for its point, else closes the palette's open list, else gives up the points picked, else puts down the tool in hand, else clears the selection. False
     /// when there was nothing to do.
     pub fn escape(&mut self) -> bool {
+        // While sketching, Escape is the sketch's.
+        if self.boundary.is_some() {
+            return std::mem::take(&mut self.region) || self.boundary_escape();
+        }
         // A drag of the selection is given up first, the selection as it was.
         if self.drag_move_cancel() {
             return true;
@@ -713,6 +730,9 @@ impl App {
         if ![from.0, from.1, to.0, to.1].iter().all(|v| v.is_finite()) {
             return;
         }
+        if self.boundary.is_some() && !self.region {
+            return self.boundary_sweep(from, to);
+        }
         // A press that landed on an element is the selection's drag, not a box.
         if self.drag_move_sweep(from, to) {
             return;
@@ -738,11 +758,17 @@ impl App {
         self.rubber = None;
         self.drag_move_cancel();
         self.moving = None;
+        if let Some(b) = &mut self.boundary {
+            b.draft.grip(None);
+        }
     }
 
     /// The press that began at `from` ended at `to`: a click if it hardly moved, which picks; else the box it dragged out takes what
     /// it holds, or what it touches when it went right to left. `how` says what is done with what was taken.
     pub fn release(&mut self, from: (f32, f32), to: (f32, f32), how: How) {
+        if self.boundary.is_some() && !self.region {
+            return self.boundary_release(from, to, how);
+        }
         let band = self.rubber.take();
         if ![from.0, from.1, to.0, to.1].iter().all(|v| v.is_finite()) {
             self.moving = None;
@@ -835,6 +861,11 @@ impl App {
 
     /// Picks the tool with this id, or puts it down when it is the one in hand; an id the palette does not have picks nothing.
     pub fn set_tool(&mut self, id: &str) {
+        // A sketch holds the window until it is finished or cancelled.
+        if self.boundary.is_some() {
+            self.message = Some(crate::lang::t("Finish or cancel the sketch first.").to_string());
+            return;
+        }
         let picked = crate::tools::id_of(id);
         self.tool = if picked == self.tool { None } else { picked };
         self.picked.clear();
@@ -842,6 +873,13 @@ impl App {
         // An override typed was for a point of the tool that was in hand.
         self.snapper.once = None;
         self.reland();
+        // Floor, Roof and Shaft are their outline sketched, as in Revit. Ceiling keeps its click in a room, with Sketch Ceiling beside it.
+        if let Some(tool @ ("floor" | "floor_structural" | "roof" | "shaft")) = self.tool
+            && !self.start_boundary(tool)
+        {
+            self.tool = None;
+            self.reland();
+        }
     }
 
     /// Opens the project at `path`, framed on its first level. While a Revit file is being read nothing is opened: what came in would be
@@ -906,15 +944,22 @@ impl App {
     }
 
     pub fn delete_selection(&mut self) -> bool {
+        if self.boundary.is_some() {
+            return self.boundary_delete();
+        }
         !self.selection.is_empty() && self.run("delete", &json!({"ids": self.selection}))
     }
 
     pub fn undo(&mut self) -> bool {
+        if self.boundary.is_some() {
+            return self.boundary_undo();
+        }
         self.run("undo", &json!({}))
     }
 
     pub fn redo(&mut self) -> bool {
-        self.run("redo", &json!({}))
+        // The model's history waits while a sketch is open.
+        self.boundary.is_none() && self.run("redo", &json!({}))
     }
 
     /// The status bar's line.
@@ -944,6 +989,7 @@ impl App {
 }
 
 mod actions;
+mod boundary;
 mod dragmove;
 mod grips;
 mod menu;

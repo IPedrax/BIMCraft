@@ -30,7 +30,8 @@ impl App {
     /// A primary press at `at` over the plan, with nothing in hand and no grip taken: it may be the drag of what it landed on.
     pub fn drag_move_press(&mut self, at: (f32, f32)) {
         self.moving = None;
-        if self.tool.is_some() || self.region || self.pasting.is_some() || self.gripping() || !(at.0.is_finite() && at.1.is_finite()) {
+        let busy = self.tool.is_some() || self.region || self.pasting.is_some() || self.gripping() || self.boundary.is_some();
+        if busy || !(at.0.is_finite() && at.1.is_finite()) {
             return;
         }
         let (Some(id), Some(from)) = (self.pick(at.0, at.1), self.model_point(at)) else { return };

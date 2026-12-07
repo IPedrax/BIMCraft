@@ -16,6 +16,10 @@ mod sketch;
 mod tools;
 mod window;
 
+// The project's sketch mode (`ui/boundary.rs`) wears the family's buttons, prompt and lines.
+pub(super) use sketch::{drawn as sketch_shape, prompt as sketch_prompt};
+pub(super) use window::button as bar_button;
+
 pub use window::{on_key, view};
 
 #[cfg(test)]

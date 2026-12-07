@@ -180,6 +180,10 @@ impl App {
                 self.open_named("3d");
                 true
             }
+            "Modify" if self.boundary.is_some() => {
+                self.boundary_tool(None);
+                true
+            }
             "Modify" => {
                 // Back to selecting: the tool, the points it had and Zoom In Region are put down.
                 (self.region, self.tool, self.landing) = (false, None, None);

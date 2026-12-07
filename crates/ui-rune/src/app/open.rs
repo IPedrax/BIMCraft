@@ -3,12 +3,18 @@
 //! keeps it, as egui's `open_sheet` does.
 
 use super::App;
+use crate::lang::t;
 use crate::views::{self, ViewKind};
 
 impl App {
     /// Shows `kind`, framed. False when it is already on screen or the model has no such view, and nothing changes.
     pub fn open_view(&mut self, kind: ViewKind) -> bool {
         if kind == self.view || !views::exists(&self.session.model, kind) {
+            return false;
+        }
+        // A sketch belongs to its plan.
+        if self.boundary.as_ref().is_some_and(|b| b.view != kind) {
+            self.message = Some(t("Finish or cancel the sketch before leaving its plan.").to_string());
             return false;
         }
         self.leave();
@@ -40,6 +46,10 @@ impl App {
         self.assistant_project_replaced();
         // A dialog about the old project's elements would act on another project's at the same ids: it closes, and one out working is not put back.
         (self.dialogs.discipline, self.discipline_stale) = (None, true);
+        // A sketch of the old project's goes with its tool.
+        if self.boundary.take().is_some() {
+            self.tool = None;
+        }
         (self.fitted, self.moved) = (false, false);
         self.history.clear();
         self.picked.clear();

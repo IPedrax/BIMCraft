@@ -57,6 +57,10 @@ impl App {
 
     /// A paste in `mode` is asked for: the window reads the system clipboard and hands its text to [`App::pasted_text`].
     pub fn paste_request(&mut self, mode: Mode) {
+        // The model waits while a sketch is open.
+        if self.boundary.is_some() {
+            return;
+        }
         self.paste_asked = Some(mode);
     }
 

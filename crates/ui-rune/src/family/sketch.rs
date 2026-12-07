@@ -9,8 +9,8 @@
 //! and what a click does to it, `plane.rs` where its plane is on screen, `finish.rs` starting, Finish and Cancel, and `dims.rs` the
 //! dimensions made while sketching. The handlers are `app/family/sketch.rs`'s.
 //!
-//! The project's own sketch (a floor's boundary, a roof's footprint, a shaft's opening) is not in Rune yet. When it comes it should take
-//! `lines.rs` and `Drag`, not a second `sketch.rs`.
+//! The project's own sketch (a floor's boundary, a roof's footprint, a shaft's opening) is `boundary.rs`, over this module's `FormSketch`:
+//! its lines, tools, boxes and history, with the form's own fields left unused.
 
 mod dims;
 mod finish;

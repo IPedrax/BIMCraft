@@ -18,7 +18,7 @@ use super::{adaptive, ask, canvas, controls, dialog, dims, handles, panel, scene
 
 pub(super) const HEIGHT: f32 = 36.0;
 
-pub(super) fn button(key: String, label: String, lit: bool, th: &Theme, on_press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
+pub(crate) fn button(key: String, label: String, lit: bool, th: &Theme, on_press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
     let label_key = format!("{key}-label");
     el().key(key)
         .role("button")

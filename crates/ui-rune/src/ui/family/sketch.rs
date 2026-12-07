@@ -55,7 +55,7 @@ fn note(key: &'static str, words: String, th: &Theme) -> El {
 }
 
 /// What the status asks for while a form is sketched (egui's `prompt`), in English.
-fn prompt(s: &FormSketch) -> &'static str {
+pub(crate) fn prompt(s: &FormSketch) -> &'static str {
     if s.dimensioning.is_some() {
         return "Click a line to measure: a circle makes a radius or a diameter, two parallel lines the dimension between them.";
     }
@@ -68,6 +68,8 @@ fn prompt(s: &FormSketch) -> &'static str {
         Some(_) if s.axis_tool => "Click two points: the axis the profile turns about.",
         Some(Draw::PickLines) => "Click a reference plane, a reference line or a form's edge: a line along it.",
         Some(Draw::Fillet) => "Click two lines that meet: they are rounded by an arc of the Options Bar's radius.",
+        // The project's sketch only: a family has no walls to pick.
+        Some(Draw::PickFaces) => bimcraft_i18n::msg!("Click a wall: a boundary line on its face on the pointer's side."),
         Some(_) => "Click the points of the shape; Finish Edit Mode when the lines close into loops.",
     }
 }
@@ -259,22 +261,11 @@ fn square(c: [f32; 2], half: f32) -> Vec<[f32; 2]> {
     vec![[c[0] - half, c[1] - half], [c[0] + half, c[1] - half], [c[0] + half, c[1] + half], [c[0] - half, c[1] + half]]
 }
 
-/// What the sketch lays over the picture: `at` puts a point of a plane (the plane's frame, the point in its own axes) on the canvas, `reach`
-/// is how far a click reaches in the plane's millimetres.
-fn overlay(doc: &FamilyDoc, pal: &Palette, at: &dyn Fn(&Frame, P2) -> Option<[f32; 2]>, reach: f64) -> Shape {
-    let (Some(s), Some(family)) = (doc.sketch.form.as_ref(), doc.family()) else { return Shape::new() };
-    let values = doc.sketch_values();
-    let Some(frame) = s.frame(family, &values) else { return Shape::new() };
-    let line = |f: &Frame, pts: &[P2]| -> Vec<[f32; 2]> { pts.iter().filter_map(|q| at(f, *q)).collect() };
-    let stroke = |shape: Shape, pts: Vec<[f32; 2]>, width: f32, color: Color| {
-        if pts.len() >= 2 { shape.stroke_with(pts, false, width, LineCap::Round, color) } else { shape }
-    };
-    let mut shape = Shape::new();
-    for (f, polys) in s.other_parts(family, &values) {
-        for poly in polys {
-            shape = stroke(shape, line(&f, &poly), 1.5, ghost_ink());
-        }
-    }
+/// A sketch's own lines over a picture: picked, hovered, wrong or an axis; a picked line's grips; the shape being drawn to the pointer,
+/// the points clicked and what the pointer snapped to. `at` puts a point of the sketch on the canvas, `reach` is how far a click reaches
+/// there, mm. The project's sketch is drawn with it too (`ui/boundary.rs`).
+pub(crate) fn drawn(mut shape: Shape, s: &FormSketch, pal: &Palette, at: &dyn Fn(P2) -> Option<[f32; 2]>, reach: f64) -> Shape {
+    let line = |pts: &[P2]| -> Vec<[f32; 2]> { pts.iter().filter_map(|q| at(*q)).collect() };
     let modify = s.tool.is_none() && s.dimensioning.is_none();
     let hovered = s.hover.filter(|_| modify).and_then(|h| s.lines.line_at(h, reach));
     let lit = s.lit();
@@ -294,7 +285,7 @@ fn overlay(doc: &FamilyDoc, pal: &Palette, at: &dyn Fn(&Frame, P2) -> Option<[f3
             (Some(Drag::Grip(from)), Some(to)) => l.curve.moved(from, to).points(),
             _ => l.points(),
         };
-        shape = stroke(shape, line(&frame, &points), width, color);
+        shape = stroke(shape, line(&points), width, color);
     }
     // A picked line's grips, the one being dragged where the pointer is.
     let moved = |q: P2| match (s.lines.drag, s.hover) {
@@ -303,7 +294,7 @@ fn overlay(doc: &FamilyDoc, pal: &Palette, at: &dyn Fn(&Frame, P2) -> Option<[f3
     };
     for l in s.lines.picked.iter().filter_map(|&i| s.lines.lines.get(i)) {
         for q in l.curve.handles() {
-            if let Some(c) = at(&frame, moved(q)) {
+            if let Some(c) = at(moved(q)) {
                 shape = shape.stroke_with(square(c, 4.0), true, 1.5, LineCap::Butt, pal.accent);
             }
         }
@@ -312,21 +303,40 @@ fn overlay(doc: &FamilyDoc, pal: &Palette, at: &dyn Fn(&Frame, P2) -> Option<[f3
     if let Some(h) = s.hover {
         let color = if s.axis_tool { axis_ink() } else { pal.accent };
         for c in s.preview(h) {
-            shape = stroke(shape, line(&frame, &c.points()), 1.5, color);
+            shape = stroke(shape, line(&c.points()), 1.5, color);
         }
     }
     for p in &s.points {
-        if let Some(c) = at(&frame, *p) {
+        if let Some(c) = at(*p) {
             shape = shape.stroke_with(ring(c, 3.0), true, 1.5, LineCap::Butt, pal.accent);
         }
     }
     // What the pointer snapped to.
     if let Some(f) = s.snapped()
-        && let Some(c) = at(&frame, f.at)
+        && let Some(c) = at(f.at)
     {
         shape = shape.stroke_with(square(c, 5.0), true, 1.5, LineCap::Butt, pal.guide);
     }
     shape
+}
+
+fn stroke(shape: Shape, pts: Vec<[f32; 2]>, width: f32, color: Color) -> Shape {
+    if pts.len() >= 2 { shape.stroke_with(pts, false, width, LineCap::Round, color) } else { shape }
+}
+
+/// What the sketch lays over the picture: `at` puts a point of a plane (the plane's frame, the point in its own axes) on the canvas, `reach`
+/// is how far a click reaches in the plane's millimetres.
+fn overlay(doc: &FamilyDoc, pal: &Palette, at: &dyn Fn(&Frame, P2) -> Option<[f32; 2]>, reach: f64) -> Shape {
+    let (Some(s), Some(family)) = (doc.sketch.form.as_ref(), doc.family()) else { return Shape::new() };
+    let values = doc.sketch_values();
+    let Some(frame) = s.frame(family, &values) else { return Shape::new() };
+    let mut shape = Shape::new();
+    for (f, polys) in s.other_parts(family, &values) {
+        for poly in polys {
+            shape = stroke(shape, poly.iter().filter_map(|q| at(&f, *q)).collect(), 1.5, ghost_ink());
+        }
+    }
+    drawn(shape, s, pal, &|p| at(&frame, p), reach)
 }
 
 /// The document's canvas while a form is sketched: the view shown with the sketch laid over it, and the pointer the sketch's.

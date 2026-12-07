@@ -36,8 +36,8 @@ pub enum Chain {
 pub enum Kind {
     /// One click makes it, at the point: `{<key>: [x, y], level}` (a column, a door, a room).
     Point { key: &'static str },
-    /// A click anywhere makes it, from what the level has: a floor under the walls, a roof over them. No point is sent.
-    Anywhere,
+    /// Its outline is sketched and Finish Edit Mode makes it (a floor, a roof, a shaft): `boundary.rs`, which takes the clicks.
+    Sketch,
     /// Two clicks, its ends: `{<from>: [x, y], <to>: [x, y], level}` (a stair or a ramp).
     Span { from: &'static str, to: &'static str },
     /// A line from click to click: `{points: [a, b], level}`, each click after the first making the next one. `shapes` lets the Draw
@@ -103,10 +103,11 @@ pub const SPECS: &[Spec] = &[
     spec("window", "window", AT),
     spec("column", "column", AT),
     spec("component", "component", Kind::Family { kinds: &[] }),
-    spec("roof", "roof", Kind::Anywhere),
-    spec("floor", "floor", Kind::Anywhere),
-    spec("floor_structural", "floor", Kind::Anywhere),
+    spec("roof", "roof", Kind::Sketch),
+    spec("floor", "floor", Kind::Sketch),
+    spec("floor_structural", "floor", Kind::Sketch),
     spec("ceiling", "ceiling", Kind::Point { key: "point" }),
+    spec("shaft", "shaft", Kind::Sketch),
     spec("stair", "stair", Kind::Span { from: "start", to: "end" }),
     spec("ramp", "ramp", Kind::Span { from: "start", to: "end" }),
     spec("reference_plane", "reference_plane", Kind::Span { from: "start", to: "end" }),
@@ -419,17 +420,8 @@ pub fn advance(spec: &Spec, ctx: &Ctx, points: &[P2]) -> Step {
     let again = before.is_some_and(|p| p.dist(last) <= TOL);
     match spec.kind {
         Kind::Point { key } => run(spec, json!({ key: xy(last), "level": ctx.level }), Chain::No),
-        Kind::Anywhere => {
-            let m = ctx.model;
-            let params = match spec.command {
-                // A roof stands on the level above the walls it covers, as the Roof tool of the egui window puts it.
-                "roof" => json!({"level": m.level_above(ctx.level).unwrap_or_else(|| m.guid(ctx.level))}),
-                // Floor: Structural is the same slab, made as one that carries load.
-                _ if spec.id == "floor_structural" => json!({"level": ctx.level, "structural": true}),
-                _ => json!({"level": ctx.level}),
-            };
-            run(spec, params, Chain::No)
-        }
+        // The sketch takes its own clicks.
+        Kind::Sketch => Step::Ignore,
         Kind::Span { from, to } => match before {
             None => Step::More,
             Some(_) if again => Step::Ignore,

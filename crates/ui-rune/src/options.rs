@@ -83,6 +83,7 @@ pub fn controls(id: &str) -> &'static [Control] {
             Control::Field("roof.overhang", "Overhang", Unit::Length),
             Control::Check(Flag::Gable, "Gable"),
         ],
+        "shaft" => &[Control::Height("shaft")],
         "stair" => &[
             Control::Height("stair"),
             Control::List(Choice::StairLine, "Location Line"),
@@ -169,7 +170,7 @@ impl Default for Settings {
 /// What a field holds until something is typed in it, in the project's units.
 pub fn default_text(key: &str, units: Units) -> String {
     match key {
-        "wall.height" | "column.height" | "structural_column.height" => units.length(3000.0),
+        "wall.height" | "column.height" | "structural_column.height" | "shaft.height" => units.length(3000.0),
         "stair.height" => units.length(DEFAULT_HEIGHT),
         "stair.width" => units.length(STAIR_WIDTH),
         "ceiling.height" => units.length(CEILING_HEIGHT),
@@ -295,7 +296,7 @@ impl Settings {
                     put(json!({"location": self.location.name()}));
                 }
             }
-            "column" | "structural_column" => put(self.height(tool, m, level)?),
+            "column" | "structural_column" | "shaft" => put(self.height(tool, m, level)?),
             "beam" | "pipe" | "conduit" | "cable_tray" | "wire" | "cabling" | "down_conductor" | "ground_conductor" => {
                 let offset = length(&self.text("run.offset", units), units, "height")?;
                 put(json!({"justify": self.justify, "offset": offset}));
@@ -426,6 +427,7 @@ fn height_key(tool: &str) -> &'static str {
         "column" => "column.top",
         "structural_column" => "structural_column.top",
         "stair" => "stair.top",
+        "shaft" => "shaft.top",
         _ => "wall.top",
     }
 }
@@ -435,6 +437,7 @@ fn field_key(tool: &str) -> &'static str {
         "column" => "column.height",
         "structural_column" => "structural_column.height",
         "stair" => "stair.height",
+        "shaft" => "shaft.height",
         _ => "wall.height",
     }
 }
@@ -482,6 +485,7 @@ impl Settings {
             "column.top" => self.set_top("column", m, level, i),
             "structural_column.top" => self.set_top("structural_column", m, level, i),
             "stair.top" => self.set_top("stair", m, level, i),
+            "shaft.top" => self.set_top("shaft", m, level, i),
             _ => false,
         }
     }

@@ -27,6 +27,10 @@ impl App {
 
     /// Enter: the tool in hand is finished with the points it has. False when there is nothing to finish, so the key goes on.
     pub fn finish_tool(&mut self) -> bool {
+        // While sketching, Enter ends the chain being drawn.
+        if self.boundary.is_some() {
+            return self.boundary_end_chain();
+        }
         if self.tool.is_none() || self.picked.is_empty() {
             return false;
         }
@@ -39,6 +43,9 @@ impl App {
 
     /// Backspace: the last point picked is given back. False when none has been, so the key goes on.
     pub fn back_point(&mut self) -> bool {
+        if self.boundary.is_some() {
+            return self.boundary_back_point();
+        }
         if self.typed_backspace() {
             return true;
         }
@@ -163,14 +170,6 @@ impl App {
                     }
                     // A door or a window placed takes its flip with it: the next starts as the bar has it.
                     self.bar.settings.flip = false;
-                    // A roof or a floor made is what is selected, and the tool goes back to Modify, as in the egui window.
-                    if matches!(spec.id, "roof" | "floor" | "floor_structural") {
-                        let id = made.first().and_then(|v| v["id"].as_u64());
-                        self.tool = None;
-                        if let Some(id) = id {
-                            self.select(vec![id]);
-                        }
-                    }
                 } else if clicked {
                     // The core refused: the point clicked is not kept, and the message says why.
                     self.picked.pop();

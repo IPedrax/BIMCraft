@@ -30,7 +30,7 @@ A key the tool has no use for (Enter or Backspace with nothing picked) goes on, 
 | Kind | Tools | Params |
 |---|---|---|
 | `Point { key }` | door, window, column, structural column, footing (`at`), room, ceiling (`point`) | `{key: [x, y], level}` on the first click |
-| `Anywhere` | floor, roof | `{level}` (the roof's is the level above, as egui's), no point sent: the core finds the walls |
+| `Sketch` | floor, floor: structural, roof, shaft | the machine makes nothing: the outline is sketched ([sketch mode](#sketch-mode)) |
 | `Span { from, to }` | stair, ramp | `{start, end, level}` on the second click; the same place twice is ignored |
 | `Run { chain, shapes, curtain }` | wall, curtain wall (chain kept whole, closes on its first point), beam, strip footing, pipe, conduit, cable tray (chain from the last point) | `{points: [prev, last], level}` for each click after the first, as egui makes a wall per click |
 | `Path { key, min, host }` | railing | points until Enter or the last point again: `{path, level}`; a first click on a stair or a ramp makes `{host}` instead |
@@ -120,9 +120,9 @@ of the view there), and a dimension's locks and equality.
   Not on it yet: a ramp's, a footing's and a dormer's options, a stair's riser, tread and winders, the curtain wall's type, and a family tool
   still places the first type of the first family unless one is picked.
 - **What egui adds to a click**, built: a door's or window's centring on its stretch of wall when the click is near its middle, the hinge of
-  a door that swings and the face of a door or window (the pointer's side of the wall, turned by Space for the next one), and the roof or floor a
-  click made selected with the tool put down (`options.rs`, `Settings::feed`; `app/tooling.rs`). Still egui's alone: a wall's fixed-grid ends, a stair's
-  or ramp's path with landings and winders (a stair is its two ends), the rafters of a roof by extrusion, dormers, shafts, slope arrows,
+  a door that swings and the face of a door or window (the pointer's side of the wall, turned by Space for the next one) (`options.rs`,
+  `Settings::feed`; `app/tooling.rs`). Still egui's alone: a wall's fixed-grid ends, a stair's
+  or ramp's path with landings and winders (a stair is its two ends), the rafters of a roof by extrusion, dormers, slope arrows,
   mass, detail lines, grids, reference planes, sections and cameras, and the Revit shortcuts (they wait for the shared registry). The typed length
   and angle of a line, and a shape's own numbers (a rectangle's width and height, a radius, an angle), are built
   ([the palette doc](rune-ui-properties.md#round-2-the-typed-length-and-angle)).
@@ -134,6 +134,28 @@ of the view there), and a dimension's locks and equality.
   not for a structural column, a footing, a beam or a component, and with no dimensions beside them.
 - **A drag with a tool in hand** still pans on the primary button (the placeholder of stage 3, slice 4); a Modify tool takes the two
   clicks of a base point and a destination, not the press, drag and release of one.
+
+## Sketch mode
+
+Floor, Floor: Structural, Roof and Shaft open a sketch in the plan on screen; the Ceiling tool still makes one in the room clicked and
+has Sketch Ceiling on its Options Bar. Edit Boundary (the button over the plan, or the right-click menu) opens one on the floor,
+ceiling, footprint roof or shaft selected. `boundary.rs` is what needs no window, `app/boundary.rs` the handlers and `ui/boundary.rs`
+the bars and the lines over the plan. The lines, the Draw panel's tool, the boxes and the sketch's history are the family sketch's
+`FormSketch`, so the two draw alike.
+
+- Draw: the family's shapes, Pick Lines (a wall's location line, a grid), Pick Walls (the face on the pointer's side, to the core for a
+  floor, offset, the picked lines joined at the corners) and, for a new floor or roof, Walls' Outline.
+- Finish Edit Mode solves the lines (`bimcraft_core::sketch`). What is wrong is said over the plan and the lines it names are red. An
+  island in a hole is another element, in the same undo step. Edit Boundary takes one outline.
+- While it is open the plan, the tool, Ctrl+Z, Delete, Escape, Enter and Backspace are the sketch's; the model's redo, paste and the
+  right-click menu wait. Opening another view is refused.
+
+Not here, from egui's sketch mode: sketching in the 3D view or on a work plane; Align, Trim/Extend, Split, Offset and the other Modify
+tools inside a sketch, and the small palette on a picked line; Pick Walls' Flip, re-fitting picked lines when the offset or core
+changes, and picking along a chain; Walls' Outline's choice of line, component and walls; typed lengths and angles while drawing;
+offset chains of drawn lines squared at the corners; an edit that makes several outlines (egui made the islands new elements); a roof
+line's own slope and its Properties; Edit Profile of a wall or extrusion roof; sketches for filled regions, framing systems, ramps,
+railing paths, property lines and revision clouds.
 
 ## Where the tests are
 
@@ -147,3 +169,4 @@ of the view there), and a dimension's locks and equality.
   where they are placed and their strokes; the dimensions through the window are in `ui/tooling_tests.rs`.
 - `src/grips/tests.rs`, `src/app/grips_tests.rs`: the grips' pure part, then the press, the drag and the move through the app; the drag through
   the window is in `ui/tooling_tests.rs`.
+- `src/app/boundary_tests.rs`, `src/ui/boundary/tests.rs`: sketch mode through the app, then through the window.

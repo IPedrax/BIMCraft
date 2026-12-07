@@ -515,4 +515,5 @@ below that; read in its changelog, never run).
 egui is the app again, and this crate is built beside it, not shipped. A build of main, from the ruling above, had lost the view tabs,
 the print dialog and the publisher, most of Find's views, making a pattern from drawn lines, the start page, the View Templates editor,
 outline sketching for floors, ceilings, roofs and shafts, shortcut rebinding and the speed work written for egui's canvas. Rune takes
-egui's place when it has all of that and a run on a real machine says so.
+egui's place when it has all of that and a run on a real machine says so. Outline sketching has since been added
+([sketch mode](rune-ui-tools.md#sketch-mode)).

@@ -173,22 +173,6 @@ fn space_turns_the_door_about_to_be_placed_and_a_placed_one_starts_the_next_as_t
 }
 
 #[test]
-fn a_roof_or_floor_made_is_what_is_selected_and_the_tool_goes_back_to_modify() {
-    let mut app = App::sample();
-    app.set_tool("floor");
-    click(&mut app, A);
-    if app.message.is_none() {
-        assert!(app.tool.is_none(), "the tool is put down");
-        assert_eq!(app.selection.len(), 1, "what the click made is selected");
-        let made = app.selection[0];
-        assert_eq!(app.session.model.elements.get(made).map(|e| e.category()), Some("floor"));
-        assert_eq!(app.palette.panel.subject, Subject::Element(made));
-    } else {
-        assert_eq!(app.tool, Some("floor"), "a refusal leaves the tool in hand");
-    }
-}
-
-#[test]
 fn the_isolated_footing_has_a_thickness_and_a_top_offset_that_join_what_a_click_makes() {
     let mut app = App::sample();
     let level = app.level.expect("a level");

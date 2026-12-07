@@ -32,8 +32,8 @@ impl Default for Bar {
 }
 
 impl App {
-    /// What was typed into the fields goes back into the settings, which a click reads.
-    fn bar_store(&mut self) {
+    /// What was typed into the fields goes back into the settings, which a click and Finish Edit Mode read.
+    pub(super) fn bar_store(&mut self) {
         for f in &self.bar.fields {
             self.bar.settings.texts.insert(f.key, f.edit.text.clone());
         }
