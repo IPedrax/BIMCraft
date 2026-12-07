@@ -8,13 +8,27 @@ skill agents follow to write one is [skills/bimcraft-pyaddins/SKILL.md](../../sk
 ## Where scripts live
 
 A script is a `.py` file in the user's PyAddins folder, beside the favorites and the settings (`pyaddins/scripts/<name>.py`;
-`BIMCRAFT_PYADDINS` puts the folder elsewhere). **A project never carries code**: a `.bimcraft` file has no scripts in it, so
+`BIMCRAFT_PYADDINS` puts the folder elsewhere, and PyAddins > Folder > **Change Folder…** chooses one, kept beside the
+favorites in `pyaddins-path` so the MCP server finds it too; the dialog chooses the **PyAddins folder**, whose `scripts/`
+holds the `.py` files, `buttons.json` and `settings.json` staying beside it; **Use Default Folder** goes back, and
+`BIMCRAFT_PYADDINS` still wins over a chosen one). The Player names the folder it reads above its search. **A project never
+carries code**: a `.bimcraft` file has no scripts in it, so
 opening someone's project runs nothing. The buttons made of scripts are `pyaddins/buttons.json` (label, script, ribbon panel,
 tooltip, the input values it runs with); the Python set in PyAddins > Python is `pyaddins/settings.json`; `pyaddins/lib/bimcraft.py`
 is the module scripts import, written by the app when it isn't this version's. A name is letters, digits, spaces, `_` and `-`;
-a script is at most 1 MB, and the folder lists 500 at most. A new folder starts with the samples (`store::SAMPLES`, in
+a script is at most 1 MB, and the folder lists 500 at most. A `.py` whose name has anything else in it (`Change Wall Type
+(copy).py`, say) is not a script: the Player keeps a warning above its list naming those files and saying what a name may
+hold, and the status bar says it once when one appears, rather than leaving the file out in silence; both go when the file
+is renamed to a name that can be one, or removed. A new folder starts
+with the samples (`store::SAMPLES`, in
 `crates/pyaddins/src/samples`: Change Wall Type, two lists of the project's wall types), written once, so a sample deleted stays
 deleted.
+
+Deleting a script (Delete Script, or the MCP server's `pyaddin_delete`) moves its `.py` to the system's Trash — the XDG
+Trash on Linux, the Recycle Bin on Windows, the Trash on macOS — so it can be restored the way any file is. The move is the
+last step: when it fails, the file stays in the folder and the buttons it had are put back, and nothing is ever removed for
+good. Restoring the `.py` brings the script back to the Player, but **not its buttons**: they left `buttons.json` with the
+script, and Make Button makes them again.
 
 The window looks at the folder every 0.8 s (on its own clock) while the PyAddins tab or the palette is shown, and reads it
 again when a script or the buttons file changed: an agent's `pyaddin_save` (or any editor saving the file) is in the Player a
@@ -60,15 +74,21 @@ wrong kind, one out of its range, or one `main` doesn't take is an error that na
 The **PyAddins** tab (after Manage; in BIMCraft's profile, on the Tools palette's rail): Player (PY: the Script Automation
 palette), Reload (LS: the folder, and Python, again), Python (the path, what was found, the editor scripts open in, where the
 scripts are, and the skill for agents), New Script (NS: the Dummy Script, a dummy of every kind of field, to copy from, under
-the first free name); Stop (XS), and Restart (the last script again,
+the first free name), Folder (Open Folder: the scripts folder in the system's file manager, to add, rename or remove a
+file by hand; Change Folder…: keep the scripts somewhere else; Use Default Folder); Stop (XS), and Restart (the last script again,
 with the same values, its selection as the selection is now); then a panel for each ribbon panel the buttons name (PyAddins when they name none), a button
 each. A button runs its script with the values it keeps (the rest their defaults); a click on one that is running stops it;
-right-click: Show in Player, Remove Button.
+right-click: Show in Player, Remove Button (the same `Store::remove_button`, and the same status, as the script's Delete
+Button).
 
 The **Script Automation** palette docks on the right the first time it opens (it starts closed, and a settings file from before
-it keeps it closed): a search, and a row for each script, its ▶ running it with its form's values (■ stops it). A row opens to
-its description, its form, Advanced Settings (Make Button: a ribbon button of the form's values, in the panel named; Edit;
-Delete Script; where the file is), Run Script (runs the open one; with none open it shows the palette; its action is Run
+it keeps it closed): the folder it reads, a search, and a row for each script, its ▶ running it with its form's values (■
+stops it) and a pencil opening the `.py` in the editor set in PyAddins > Python, or else the system's. A row opens to
+its description, its form, Advanced Settings (Button on the ribbon: the script's buttons, `Label — Panel`, or None; with
+one, it is chosen as the row opens, with several the list starts on New button; the chosen one fills Button label and
+Ribbon panel, and changing either by hand starts a new one; Make Button: a ribbon button of the form's values, in the panel
+named, which replaces the chosen one; Delete Button: takes the chosen button off the ribbon, disabled with no button; Edit;
+Delete Script: the file to the system's Trash; where the file is, and Open Folder), Run Script (runs the open one; with none open it shows the palette; its action is Run
 PyAddin Script, without a starting shortcut, and `RS` opens Manage > Macros > Run Script), and the last
 run's log and result. The status bar says how a run ended. Revit has no PyAddins, so the letters are free ones: Revit's RL
 (Reload Latest) and SX (Snap to Points) stay unbound.
@@ -82,8 +102,9 @@ then seemed to do nothing). A launcher that fails within three seconds says why 
 
 The MCP server's tools write the folder, so they work with or without a window (`mcp --connect` runs a script on the window's
 project): `pyaddin_list` (scripts and buttons; `describe` for each one's inputs), `pyaddin_read` (code and inputs),
-`pyaddin_save` (the reply has the inputs read, or why the Player can't read it), `pyaddin_delete`, `pyaddin_button` (checks
-its values against the script) and `pyaddin_run` (inputs, a selection, a timeout of 120 s by default; the reply is the message,
+`pyaddin_save` (the reply has the inputs read, or why the Player can't read it), `pyaddin_delete` (the file to the system's
+Trash, its buttons off the ribbon; the reply is still `{"deleted": name}`), `pyaddin_button` (checks its values against the
+script) and `pyaddin_run` (inputs, a selection, a timeout of 120 s by default; the reply is the message,
 the log, what it selected or the error). On the server's own session the run is one undo step; on a window's, each command is
 one, as an agent's are.
 
@@ -128,6 +149,10 @@ is, nothing is written for either agent, and the error names the file. The repos
   skill teaches the API and the workflow (save, run on a scratch model, check, undo, then a button). The app itself does not
   call an AI service: only the updater phones home.
 - **Samples once.** A new folder gets Change Wall Type, written once, so a sample the user deletes stays deleted.
+- **Deletion goes to the system's Trash, not `remove_file`.** The user expects a deleted script to be recoverable as any
+  deleted file is, and an irreversible delete of their work is the one mistake the folder must not make. The `trash` crate
+  is the cross-platform way to it; the buttons are saved back if the move fails, so a failed delete loses neither file nor
+  buttons. Buttons are not restored with the file: they live in `buttons.json`, not in the Trash.
 
 ## Not yet
 

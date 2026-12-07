@@ -26236,6 +26236,66 @@ msgstr ""
 msgid "Waste:"
 msgstr ""
 
+#: crates/ui-egui/src/pyaddins.rs:773
+msgid "Button on the ribbon"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:830
+msgid "Delete Button"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:832
+msgid "Delete the selected button from the PyAddins tab"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:849
+msgid "Move the script to the system Trash"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:777 crates/ui-egui/src/pyaddins.rs:783
+msgid "New button"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:834
+msgid "This script has no button on the ribbon"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:851
+msgid "`{}` is in the Trash."
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:750
+msgid "`{}` is off the PyAddins tab."
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:290 crates/ui-egui/src/pyaddins.rs:523
+msgid "BIMCraft can't use {} in the scripts folder: a name is letters, digits, spaces, _ and -."
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:458 crates/ui-egui/src/pyaddins.rs:906
+msgid "Folder: open the scripts folder in your file manager"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:906
+msgid "Open Folder"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:467
+msgid "Change Folder…"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:834
+msgid "Scripts are now kept in {}"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:480
+msgid "Scripts folder"
+msgstr ""
+
+#: crates/ui-egui/src/pyaddins.rs:472
+msgid "Use Default Folder"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
 #~ msgid "Add Shortcut"
 #~ msgstr "Adicionar tecla de atalho"

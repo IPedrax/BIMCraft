@@ -50,6 +50,7 @@ icon_names! {
     Properties,
     TypeProperties,
     Delete,
+    Edit,
     Filter,
     Close,
     Plan,
@@ -493,6 +494,12 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.line(&[(10.0, 10.0), (10.0, 17.0)]);
                 g.line(&[(14.0, 10.0), (14.0, 17.0)]);
             }
+        }
+        Icon::Edit => {
+            // A pencil, its point at the lower left.
+            g.closed(&[(4.0, 20.0), (5.0, 15.0), (16.0, 4.0), (20.0, 8.0), (9.0, 19.0)]);
+            g.line(&[(15.0, 5.0), (19.0, 9.0)]);
+            g.line(&[(5.0, 15.0), (9.0, 19.0)]);
         }
         Icon::Filter => {
             g.closed(&[(3.0, 4.0), (21.0, 4.0), (14.0, 12.0), (14.0, 19.0), (10.0, 21.0), (10.0, 12.0)]);
