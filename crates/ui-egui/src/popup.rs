@@ -215,7 +215,8 @@ impl<R> Response<R> {
 
     /// Escape on the dialog on top, even with a list or a field open: the panel closes and its draft is dropped, as Cancel does.
     pub(crate) fn escape_anywhere(&self) -> bool {
-        self.closable && self.response.is_top_modal && self.response.response.ctx.input(|i| i.key_pressed(egui::Key::Escape))
+        let Some(r) = &self.embedded else { return self.closable && self.close };
+        self.closable && r.is_top_modal && r.response.ctx.input(|i| i.key_pressed(egui::Key::Escape))
     }
 }
 

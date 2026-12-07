@@ -261,6 +261,15 @@ impl Node {
         self
     }
 
+    /// The row stands for element `id`, whatever a click on it opens: picking and Delete take that element (a text table's row
+    /// opens the view it is on, which Delete must not take).
+    fn standing_for(mut self, id: Id) -> Node {
+        let sel = BrowserSel::Element(id);
+        self.delete = sel.delete();
+        self.sel = Some(sel);
+        self
+    }
+
     /// A built-in row, such as `{3D}` or a standard schedule: it can be picked, but not deleted.
     fn not_deletable(mut self) -> Node {
         self.delete = None;
@@ -958,10 +967,7 @@ impl BimApp {
             })
             .collect();
         items.sort_by(|a, b| a.1.cmp(&b.1));
-        let leaves = items
-            .into_iter()
-            .map(|(id, name, sheet)| Node::leaf(&name, Act::Open(sheet), false).with_menu(vec![("Delete", Act::Delete(vec![id]))]))
-            .collect();
+        let leaves = items.into_iter().map(|(id, name, sheet)| Node::leaf(&name, Act::Open(sheet), false).standing_for(id)).collect();
         Node::group(t("Legends"), true, leaves)
     }
 
@@ -1107,7 +1113,7 @@ impl BimApp {
             Some(Element::FramingMember(mb)) => Some(format!("{} ({})", mb.key, mb.role.name())),
             _ => None,
         };
-        let member_menu = |id: Id| vec![(msg!("Edit"), Act::PlaceFraming(id)), ("Delete", Act::Delete(vec![id]))];
+        let member_menu = |id: Id| vec![(msg!("Edit"), Act::PlaceFraming(id))];
         let system_menu = |id: Id| {
             let mut items = vec![(msg!("Edit"), Act::EditFraming(id))];
             if let Some(Element::FramingSystem(sys)) = m.elements.get(id)
@@ -1116,7 +1122,6 @@ impl BimApp {
                 items.push((msg!("Edit Type"), Act::EditType("framingsystem", sys.type_name.clone())));
             }
             items.push((msg!("Place Members"), Act::PlaceFraming(id)));
-            items.push(("Delete", Act::Delete(vec![id])));
             items
         };
         let mut systems: Vec<(&str, Id, Node)> = m

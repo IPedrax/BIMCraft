@@ -1072,7 +1072,8 @@ fn bimcrafts_tools_palette_lists_every_draw_and_modify_tool_of_a_sketch_one_unde
     // right, out of the column).
     use egui_kittest::kittest::NodeT;
     let mut h = bimcraft(BOX);
-    h.state_mut().start_sketch(crate::sketch::Of::Floor(100000), Vec::new());
+    let floor = crate::contour::ContourTarget::Floor { level: 100000 };
+    h.state_mut().start_sketch(crate::sketch::Of::Contour(crate::contour::ContourDraft::new(floor)), Vec::new());
     h.run();
     let row = |h: &Harness<BimApp>, label: &str| {
         let nodes: Vec<_> = h.get_all_by_label(label).filter(|n| n.accesskit_node().role() == Role::Button).collect();

@@ -4958,6 +4958,22 @@ fn the_first_category_of_the_sorted_list_still_names_its_schedule() {
     assert_eq!(ids(&h, "schedule").len(), 1);
 }
 
+/// A text table's row in the browser opens the view the table is on: Delete on the row takes the table, never the view.
+#[test]
+fn delete_on_a_text_tables_browser_row_takes_the_table_not_its_view() {
+    let mut h = app(r#"sheet {"name":"Notes"}"#);
+    let sheet = ids(&h, "sheet")[0];
+    let table = json!({"sheet": sheet, "at": [100, 100], "title": "Doors", "columns": [{"heading": "Mark"}], "rows": [["D1"]]});
+    h.state_mut().run("table", table);
+    h.run();
+    assert_eq!(ids(&h, "table").len(), 1);
+    let at = h.get_by_label("TextTable: Doors").rect().center();
+    right_click_at(&mut h, at);
+    press(&mut h, "Delete");
+    assert!(ids(&h, "table").is_empty(), "the table is gone");
+    assert_eq!(ids(&h, "sheet"), [sheet], "the sheet it was on stays");
+}
+
 #[test]
 fn a_material_takeoff_is_made_from_the_schedules_list_and_opened() {
     let mut h = app(SAMPLE);
