@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::gpu::{Card, headless};
-use bimcraft_core::view3d::P3;
+use bimcraft_core::view3d::{P3, PictureScale};
 
 /// The 3D view of `script` in each window it is driven in: BIMCraft's and Rev's, drawn on the processor and on the card (where
 /// there is one: a runner without a graphics adapter says so and drives the processor's alone), each named for its failures.
@@ -49,6 +49,30 @@ fn shift_and_a_middle_drag_orbit_round_the_point_under_the_cursor_which_stays_wh
         orbit_screen(&mut h, corner, corner + vec2(60.0, 0.0));
         let turned = h.state().orbit.camera.unwrap();
         assert!(turned.azimuth != cam.azimuth && turned.target == cam.target, "{name}");
+    }
+}
+
+#[test]
+fn a_moving_camera_draws_half_the_pixels_and_rests_on_the_full_picture() {
+    for (name, mut h) in views(BOX).into_iter().filter(|(name, _)| name.ends_with("processor")) {
+        let at = h.state().orbit.rect.center();
+        assert_eq!(h.state().orbit.shown_scale(), Some(PictureScale::Full), "{name}: at rest");
+        h.event(Event::ModifiersChanged(Modifiers::SHIFT));
+        h.event(Event::PointerButton { pos: at, button: PointerButton::Middle, pressed: true, modifiers: Modifiers::SHIFT });
+        h.run();
+        h.hover_at(at + vec2(30.0, 10.0));
+        h.run();
+        assert_eq!(h.state().orbit.shown_scale(), Some(PictureScale::Half), "{name}: while it turns");
+        h.event(Event::PointerButton {
+            pos: at + vec2(30.0, 10.0),
+            button: PointerButton::Middle,
+            pressed: false,
+            modifiers: Modifiers::SHIFT,
+        });
+        h.run();
+        h.event(Event::ModifiersChanged(Modifiers::NONE));
+        h.run();
+        assert_eq!(h.state().orbit.shown_scale(), Some(PictureScale::Full), "{name}: let go, the full picture");
     }
 }
 

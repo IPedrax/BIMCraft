@@ -77,9 +77,17 @@ For example, a space-only coordination file may yield levels but no usable build
 * The software rasterizer projects once per triangle, bins triangles into 32-row bands and renders
   bands in parallel. Each job owns its depth, hit and lighting rows; triangle order within a band
   is stable. Opaque and transparent passes retain their original order. Final pixel shading is
-  parallel too. One persistent pool serves both geometry and rendering, with at most eight workers
-  and one logical CPU left available when possible. Small images stay serial; thread-creation
-  failure falls back to serial work. No model mutations run concurrently.
+  parallel too. Wireframe strokes, scan dots, ambient shadows, silhouettes, section paint and level
+  marks use the same row bands; the per-triangle light, shade and corner-light passes run on the
+  pool, each triangle writing only its slot. The pool now starts at 64 × 64 pixels and 32 triangles,
+  so small windows and scenes are covered too. One persistent pool serves both geometry and
+  rendering, with at most eight workers and one logical CPU left available when possible.
+  Thread-creation failure falls back to serial work. No model mutations run concurrently.
+* While the 3D camera moves, the processor draws `PictureScale::Half`: half the view's pixels on
+  each axis, a quarter of the rasterization and shading work, stretched over the view with linear
+  filtering. Once the camera rests, one full picture replaces it; the card path is unchanged and
+  always draws full resolution. Picking during the move is approximate and is replaced with the
+  full picture's when the view settles.
 * An IFC railing with a nonpositive/unmeasurable height is skipped with a diagnostic before a bad
   type enters the library. It no longer invalidates the entire project import.
 * A level's room plan and a schedule's table are kept with the model's derived answers, keyed by the
