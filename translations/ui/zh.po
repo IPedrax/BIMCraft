@@ -24769,3 +24769,15 @@ msgstr "上"
 #: crates/ui-egui/src/opening.rs:44
 #~ msgid "{} is still being opened."
 #~ msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:1788
+msgid "Detail shown from {} to {}; {} elements farther away are left out to fit the memory there is."
+msgstr ""
+
+#: crates/ui-egui/src/opening.rs:93
+msgid "Opening {} was cancelled; the project stays as it was."
+msgstr ""
+
+#: crates/ui-egui/src/opening.rs:44
+msgid "{} is still being opened."
+msgstr ""

@@ -24769,3 +24769,15 @@ msgstr "Sopra"
 #: crates/ui-egui/src/opening.rs:44
 #~ msgid "{} is still being opened."
 #~ msgstr "{} è ancora in apertura."
+
+#: crates/ui-egui/src/orbit.rs:1788
+msgid "Detail shown from {} to {}; {} elements farther away are left out to fit the memory there is."
+msgstr "Dettaglio mostrato da {} a {}; {} elementi più lontani sono esclusi per stare nella memoria disponibile."
+
+#: crates/ui-egui/src/opening.rs:93
+msgid "Opening {} was cancelled; the project stays as it was."
+msgstr "L'apertura di {} è stata annullata; il progetto resta com'era."
+
+#: crates/ui-egui/src/opening.rs:44
+msgid "{} is still being opened."
+msgstr "{} è ancora in apertura."
