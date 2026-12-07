@@ -123,7 +123,8 @@ impl App {
             let why = self.message.take().unwrap_or_default();
             return self.start_refused(why);
         }
-        match self.execute("open", &json!({"path": path.to_string_lossy()})) {
+        // The window has asked about unsaved changes before it gets here; without the flag `open` would save or refuse (#719).
+        match self.execute("open", &json!({"path": path.to_string_lossy(), "discard_current": true})) {
             Ok(_) => {
                 if self.session.path.is_some() {
                     self.note_recent(path);

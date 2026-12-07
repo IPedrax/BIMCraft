@@ -859,7 +859,8 @@ impl App {
             return self.open_family_file(&path);
         }
         // Not `run`, which settles at once: the project that came in would be drawn once through what the last one hid for now.
-        match self.exec("open", &json!({ "path": path.to_string_lossy() })) {
+        // The window has asked about unsaved changes before it gets here; without the flag `open` would save or refuse (#719).
+        match self.exec("open", &json!({ "path": path.to_string_lossy(), "discard_current": true })) {
             Ok(_) => {
                 self.message = None;
                 if self.session.path.is_some() {
