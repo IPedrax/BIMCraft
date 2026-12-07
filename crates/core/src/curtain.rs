@@ -9,13 +9,15 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde_json::{Value, json};
 
-use crate::geom::P2;
+use crate::geom::{self, P2};
 use crate::ids::Guid;
 use crate::library::Kind;
 use crate::model::{Element, Location, MAX_COORD, Model, Wall, WallType};
 use crate::walls::Axis;
 
+mod shaped;
 mod surface;
+pub use shaped::Region;
 pub use surface::Surface;
 
 /// The Generic Panel type a new curtain wall fills its cells with.
@@ -112,7 +114,7 @@ pub(crate) fn starter_types(m: &mut Model) {
     }
     corner_types(m);
     if !m.types.wall.contains_key(CURTAIN_WALL) {
-        let way = || Direction { segments: vec![1500.0], fit: Fit::Flexible, justify: Justify::Start };
+        let way = || Direction { segments: vec![1500.0], ..Default::default() };
         let l = CurtainLayout::uniform(
             way(),
             way(),
@@ -306,6 +308,22 @@ pub struct Direction {
     pub fit: Fit,
     #[serde(default)]
     pub justify: Justify,
+    /// How far what crosses each segment is shifted, mm, one for each segment (none past those given): a row's columns along
+    /// it, a column's rows up it. Rows of two segments, the second offset half a module, are a brick bond.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub offsets: Vec<f64>,
+}
+
+impl Direction {
+    /// How far what crosses segment `seg` is shifted, mm.
+    pub fn offset(&self, seg: usize) -> f64 {
+        self.offsets.get(seg).copied().unwrap_or(0.0)
+    }
+
+    /// Whether any of its segments shifts what crosses it.
+    pub fn staggered(&self) -> bool {
+        self.offsets.iter().any(|o| *o != 0.0)
+    }
 }
 
 /// The mullions round a curtain wall.
@@ -346,6 +364,17 @@ pub struct CurtainLayout {
     /// The rows start their pattern again at each level a wall passes, a grid line on the level.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub anchor_rows: bool,
+    /// How far the whole pattern is turned from the wall's run, degrees, counter-clockwise on its face: 45 with square modules
+    /// is diamonds.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub angle: f64,
+}
+
+impl CurtainLayout {
+    /// Whether it's laid turned or staggered ([`shaped::free`]): not in columns and rows square to the wall.
+    pub fn is_free(&self) -> bool {
+        self.angle != 0.0 || self.rows.staggered() || self.columns.staggered()
+    }
 }
 
 fn min_panel() -> f64 {
@@ -523,8 +552,11 @@ pub struct Shape {
     pub type_name: String,
     /// Its size along the wall, up it and across it, mm.
     pub size: [f64; 3],
-    /// A mitred mullion's face on the wall, counter-clockwise, as (along, up) from its centre; none for a box.
-    pub face: Option<Quad>,
+    /// A cut part's face on the wall, counter-clockwise, as (along, up) from its centre: a mitred mullion's four corners, or
+    /// what a shaped wall's region leaves of a panel or a mullion ([`shaped`]); none for a box.
+    pub face: Option<Vec<[f64; 2]>>,
+    /// The holes in its face, clockwise: what a hole in a shaped wall's region takes out of a panel it lies inside.
+    pub holes: Vec<Vec<[f64; 2]>>,
     /// A horizontal mullion mitred round a corner of two walls: its outline from above, counter-clockwise, as (along, across) from
     /// its centre; none for a box. It stands `size[1]` high.
     pub plan: Option<Quad>,
@@ -565,22 +597,39 @@ impl Shape {
             }
             return out;
         }
-        let Some(q) = self.face else { return Vec::new() };
+        let Some(q) = &self.face else { return Vec::new() };
         let half = self.size[2] / 2.0;
-        let at = |c: [f64; 2], across: f64| [c[0], across, c[1]];
-        let (near, far) = (q.map(|c| at(c, -half)), q.map(|c| at(c, half)));
-        let mut out = vec![[near[0], near[1], near[2]], [near[0], near[2], near[3]], [far[0], far[2], far[1]], [far[0], far[3], far[2]]];
-        for i in 0..4 {
-            let j = (i + 1) % 4;
-            out.push([near[i], far[i], far[j]]);
-            out.push([near[i], far[j], near[j]]);
+        let at = |c: P2, across: f64| [c.0, across, c.1];
+        let ring = |r: &[[f64; 2]]| r.iter().map(|c| P2(c[0], c[1])).collect::<Vec<P2>>();
+        let (outline, holes) = (ring(q), self.holes.iter().map(|h| ring(h)).collect::<Vec<_>>());
+        // Its two faces: the near one turned toward the grid plane's back, the far one toward its front.
+        let flat: Vec<[P2; 3]> = if holes.is_empty() {
+            geom::triangulate(&outline).into_iter().map(|t| t.map(|i| outline.get(i).copied().unwrap_or_default())).collect()
+        } else {
+            crate::triangulation::constrained(&outline, &holes, &[], &[]).map_or_else(
+                |_| Vec::new(),
+                |t| t.triangles.iter().map(|k| k.map(|i| t.points.get(i).copied().unwrap_or_default())).collect(),
+            )
+        };
+        let mut out = Vec::with_capacity(flat.len() * 2 + 2 * (outline.len() + holes.iter().map(Vec::len).sum::<usize>()));
+        for [a, b, c] in flat {
+            out.push([at(a, -half), at(b, -half), at(c, -half)]);
+            out.push([at(a, half), at(c, half), at(b, half)]);
+        }
+        // Its sides: round the outline counter-clockwise and each hole clockwise, so each faces out of the solid.
+        for r in std::iter::once(&outline).chain(&holes) {
+            for (a, b) in geom::ring_edges(r) {
+                let (na, nb, fa, fb) = (at(a, -half), at(b, -half), at(a, half), at(b, half));
+                out.push([na, fa, fb]);
+                out.push([na, fb, nb]);
+            }
         }
         out
     }
 }
 
 /// Where a part is on its pattern, its name while it has no id of its own: columns and rows by [`Span::index`]. A border is
-/// an edge past the last index.
+/// an edge past the last index. A shaped wall's border is an [`Address::Edge`] of its region instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "part", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Address {
@@ -611,6 +660,12 @@ pub enum Address {
     /// A horizontal grid line: `row` is the row it starts, and `column` 0.
     #[serde(rename = "horizontal-grid")]
     HorizontalGrid {
+        column: i64,
+        row: i64,
+    },
+    /// The border mullion along an edge of a shaped wall's region ([`Layout::region`]): `column` is its ring, counting the
+    /// outline and the holes of each piece in turn, and `row` the edge's place in it.
+    Edge {
         column: i64,
         row: i64,
     },
@@ -654,6 +709,14 @@ pub struct Layout {
     pub merged: HashMap<(i64, i64), (i64, i64)>,
     /// Where its parts stand in the model: along its run (a curved wall's chords), up its face (a slanted one's slope).
     pub surface: Surface,
+    /// What of its face its grid fills, when that isn't the rectangle of its length and height: its profile, cut to what it's
+    /// attached to. Empty for a plain wall.
+    pub region: Vec<Region>,
+    /// Whether its pattern is turned or staggered: its parts are picked by their faces, not by its columns and rows.
+    pub free: bool,
+    /// The places of a shaped wall that aren't found by its columns and rows: its region's edges and a turned or staggered
+    /// pattern's cells and segments, each with a part there or none.
+    pub places: HashSet<Address>,
 }
 
 impl Layout {
@@ -1112,6 +1175,12 @@ impl CellGroup {
     fn holds_a_wall(&self, columns: &[Span], rows: &[Span], walled: &[(i64, i64)]) -> bool {
         self.cells.iter().any(|(c, r)| walled.contains(&(columns[*c].index, rows[*r].index)))
     }
+
+    /// Whether a wall stands in a cell of it but its first, where a wall in place of the merged panel stands.
+    fn holds_a_wall_inside(&self, columns: &[Span], rows: &[Span], walled: &[(i64, i64)]) -> bool {
+        let first = (self.columns.0, self.rows.0);
+        self.cells.iter().filter(|c| **c != first).any(|(c, r)| walled.contains(&(columns[*c].index, rows[*r].index)))
+    }
 }
 
 /// The cells `removed` joins. A segment naming no line between two cells of these spans joins nothing, and sleeps.
@@ -1177,7 +1246,8 @@ fn merges(columns: &[Span], rows: &[Span], removed: &[Address], walled: &[(i64, 
     let given: HashSet<Address> = removed.iter().copied().collect();
     for g in cell_groups(columns, rows, removed) {
         let inside = g.inside(columns, rows);
-        if g.is_rectangle() && !g.holds_a_wall(columns, rows, walled) && inside.iter().all(|a| given.contains(a)) {
+        // A wall in place of the merged panel stands in its first cell.
+        if g.is_rectangle() && !g.holds_a_wall_inside(columns, rows, walled) && inside.iter().all(|a| given.contains(a)) {
             let first = (g.columns.0, g.rows.0);
             out.last.insert(first, (g.columns.1, g.rows.1));
             out.covered.extend(g.cells.iter().copied().filter(|c| *c != first));
@@ -1209,8 +1279,19 @@ pub(crate) fn segments_after(
         }
     }
     let mut list = held.to_vec();
+    // A merged panel a wall stands in keeps its shape while the wall stands.
+    let before: Vec<BTreeSet<(usize, usize)>> = cell_groups(columns, rows, held).into_iter().map(|g| g.cells).collect();
     if restore {
         let groups = cell_groups(columns, rows, held);
+        for a in given {
+            let (Address::Vertical { column, row } | Address::Horizontal { column, row }) = *a else { continue };
+            let (Some(c), Some(r)) = (columns.iter().position(|s| s.index == column), rows.iter().position(|s| s.index == row)) else {
+                continue;
+            };
+            if groups.iter().any(|g| g.cells.contains(&(c, r)) && g.holds_a_wall(columns, rows, walled)) {
+                return Err("a wall stands in place of that merged panel: delete it first".into());
+            }
+        }
         for a in given {
             if !laid.gone.contains(a) {
                 return Err(format!("{a:?} hasn't been removed; `curtain_parts` lists those `removed`"));
@@ -1238,7 +1319,7 @@ pub(crate) fn segments_after(
         if !g.is_rectangle() {
             return Err("that would make a panel that isn't a rectangle: take off the segments that make it one".into());
         }
-        if g.holds_a_wall(columns, rows, walled) {
+        if g.holds_a_wall(columns, rows, walled) && !before.contains(&g.cells) {
             return Err("a wall stands in one of those cells: delete it first".into());
         }
         list.extend(g.inside(columns, rows));
@@ -1259,13 +1340,15 @@ struct Edits<'a> {
     posts: [Option<Post>; 2],
     /// How its horizontal mullions meet the other wall's, round a corner at its start and at its end.
     mitres: [Option<Mitre>; 2],
+    /// Whether its grid fills a region of its own ([`shaped`]), whose border mullions stand in place of its borders.
+    shaped: bool,
 }
 
 impl<'a> Edits<'a> {
     fn of(e: Option<&'a CurtainEdits>, walled: &[(i64, i64)]) -> Self {
         let parts = e.map_or_else(HashMap::new, |e| e.parts.iter().map(|p| (p.at, p.type_name.as_deref())).collect());
         let removed = e.map_or_else(Vec::new, |e| e.removed.clone());
-        Edits { parts, walled: walled.to_vec(), removed, posts: [None, None], mitres: [None, None] }
+        Edits { parts, walled: walled.to_vec(), removed, posts: [None, None], mitres: [None, None], shaped: false }
     }
 }
 
@@ -1274,7 +1357,7 @@ fn cut_part(out: &mut Shapes, b: &Bar, ring: Quad, address: Address) -> Part {
     let bound = |axis: usize| ring.iter().fold((f64::MAX, f64::MIN), |(lo, hi), c| (lo.min(c[axis]), hi.max(c[axis])));
     let ((u0, u1), (v0, v1)) = (bound(0), bound(1));
     let centre = [(u0 + u1) / 2.0, (v0 + v1) / 2.0];
-    let face = ring.map(|c| [c[0] - centre[0], c[1] - centre[1]]);
+    let face = ring.map(|c| [c[0] - centre[0], c[1] - centre[1]]).to_vec();
     let shape = out.of(PartKind::Mullion, b.pick, [u1 - u0, v1 - v0, b.depth], Some(face));
     Part { shape, centre: [centre[0], centre[1], b.offset], address, turn: 0.0 }
 }
@@ -1309,7 +1392,9 @@ fn build<'a>(
                 Some(c) => (l.vertical.get(r.seg).and_then(|x| x.get(c.seg)).and_then(Option::as_ref), At::Line(c.from)),
                 None => (l.borders.right.as_ref(), At::End(length)),
             };
-            runs.push(bar(Address::Vertical { column: index(&columns, i), row: r.index }, p, place));
+            // A shaped wall's region has border mullions of its own.
+            let border = edits.shaped && (i == 0 || i == nc);
+            runs.push(bar(Address::Vertical { column: index(&columns, i), row: r.index }, p, place).filter(|_| !border));
         }
         vertical.push(runs);
     }
@@ -1323,7 +1408,8 @@ fn build<'a>(
                 Some(r) => (l.horizontal.get(r.seg).and_then(|x| x.get(c.seg)).and_then(Option::as_ref), At::Line(r.from)),
                 None => (l.borders.top.as_ref(), At::End(height)),
             };
-            runs.push(bar(Address::Horizontal { column: c.index, row: index(&rows, j) }, p, place));
+            let border = edits.shaped && (j == 0 || j == nr);
+            runs.push(bar(Address::Horizontal { column: c.index, row: index(&rows, j) }, p, place).filter(|_| !border));
         }
         horizontal.push(runs);
     }
@@ -1536,11 +1622,11 @@ struct Built {
     merged: HashMap<(i64, i64), (i64, i64)>,
 }
 
-/// What makes two shapes one: kind, type, and size, face and outline to within [`SAME`].
-type ShapeKey = (PartKind, String, [i64; 3], Option<CutKey>, Option<CutKey>);
+/// What makes two shapes one: kind, type, and size, face, its holes and outline to within [`SAME`].
+type ShapeKey = (PartKind, String, [i64; 3], Option<Vec<CutKey>>, Vec<Vec<CutKey>>, Option<[CutKey; 4]>);
 
-/// A cut shape's corners, to within [`SAME`].
-type CutKey = [[i64; 2]; 4];
+/// A cut shape's corner, to within [`SAME`].
+type CutKey = [i64; 2];
 
 /// The shapes of a wall's parts, each kept once: what makes a thousand identical panels one.
 #[derive(Default)]
@@ -1550,23 +1636,38 @@ struct Shapes {
 }
 
 impl Shapes {
-    fn of(&mut self, kind: PartKind, name: &str, size: [f64; 3], face: Option<Quad>) -> u32 {
-        self.put(kind, name, size, face, None)
+    fn of(&mut self, kind: PartKind, name: &str, size: [f64; 3], face: Option<Vec<[f64; 2]>>) -> u32 {
+        self.put(kind, name, size, face, Vec::new(), None)
     }
 
     fn of_plan(&mut self, kind: PartKind, name: &str, size: [f64; 3], plan: Quad) -> u32 {
-        self.put(kind, name, size, None, Some(plan))
+        self.put(kind, name, size, None, Vec::new(), Some(plan))
     }
 
-    fn put(&mut self, kind: PartKind, name: &str, size: [f64; 3], face: Option<Quad>, plan: Option<Quad>) -> u32 {
+    fn put(
+        &mut self,
+        kind: PartKind,
+        name: &str,
+        size: [f64; 3],
+        face: Option<Vec<[f64; 2]>>,
+        holes: Vec<Vec<[f64; 2]>>,
+        plan: Option<Quad>,
+    ) -> u32 {
         let rounded = |x: f64| (x / SAME).round() as i64;
-        let cut = |q: Option<Quad>| q.map(|q| q.map(|c| c.map(rounded)));
-        let key = (kind, name.to_string(), size.map(rounded), cut(face), cut(plan));
+        let ring = |r: &[[f64; 2]]| r.iter().map(|c| c.map(rounded)).collect::<Vec<CutKey>>();
+        let key = (
+            kind,
+            name.to_string(),
+            size.map(rounded),
+            face.as_deref().map(ring),
+            holes.iter().map(|h| ring(h)).collect(),
+            plan.map(|q| q.map(|c| c.map(rounded))),
+        );
         if let Some(&s) = self.known.get(&key) {
             return s;
         }
         let s = self.shapes.len() as u32;
-        self.shapes.push(Shape { kind, type_name: name.to_string(), size, face, plan, corner: false });
+        self.shapes.push(Shape { kind, type_name: name.to_string(), size, face, holes, plan, corner: false });
         self.known.insert(key, s);
         s
     }
@@ -1619,25 +1720,39 @@ fn layout_with(m: &Model, w: &Wall, walled: &[(i64, i64)]) -> Layout {
     let straight = Surface::straight(m, w, plane);
     let length = surface::unrolled(w, &l.columns, l.columns.segments.len()).unwrap_or_else(|| Axis::of(w).length());
     let height = straight.height(m.own_top(w) - m.own_base(w));
-    let (mut columns, mut rows) = (divide(&l.columns, length), rows_of(l, w, height));
+    let region = region_of(m, w, length, height);
+    let mut edits = Edits::of(w.curtain.as_ref(), walled);
+    if l.is_free() {
+        return free_layout(m, l, &edits, region, straight, length, height);
+    }
+    edits.shaped = !region.is_empty();
+    // A shaped wall's grid reaches as high as its region does, and from as low where that's under its base.
+    let (low, high) = region
+        .iter()
+        .map(Region::bounds)
+        .fold((0.0_f64, if edits.shaped { 0.0 } else { height }), |(lo, hi), b| (lo.min(b.0.1), hi.max(b.1.1)));
+    let mut rows = rows_of(l, w, high - low);
+    for r in &mut rows {
+        (r.from, r.to) = (r.from + low, r.to + low);
+    }
+    let mut columns = divide(&l.columns, length);
     if columns.is_empty() || rows.is_empty() {
         return Layout::default();
     }
     if let Some(e) = w.curtain.as_ref().filter(|e| !e.grids.is_empty()) {
         by_hand(&mut columns, e, GridWay::Vertical, length, l.columns.segments.len());
-        by_hand(&mut rows, e, GridWay::Horizontal, height, l.rows.segments.len());
+        by_hand(&mut rows, e, GridWay::Horizontal, high, l.rows.segments.len());
     }
-    let mut edits = Edits::of(w.curtain.as_ref(), walled);
     let meets = [meeting(m, w, false), meeting(m, w, true)];
     let raised = [post_at(m, w, meets[0].as_ref()), post_at(m, w, meets[1].as_ref())];
     edits.posts = [raised[0].as_ref().map(|(p, _)| p.clone()), raised[1].as_ref().map(|(p, _)| p.clone())];
     edits.mitres = [mitre_at(m, w, meets[0].as_ref()), mitre_at(m, w, meets[1].as_ref())];
     let (absorb_columns, absorb_rows) = w.curtain.as_ref().map_or((false, false), |e| (e.absorb_columns, e.absorb_rows));
-    let mut built = build(m, l, &edits, columns.clone(), rows.clone(), length, height);
+    let mut built = build(m, l, &edits, columns.clone(), rows.clone(), length, high);
     let again_columns = absorb_columns && absorbed(&mut columns, &built.short_columns);
     let again_rows = absorb_rows && absorbed(&mut rows, &built.short_rows);
     if again_columns || again_rows {
-        built = build(m, l, &edits, columns, rows, length, height);
+        built = build(m, l, &edits, columns, rows, length, high);
     }
     let mut malformed = Vec::new();
     if !built.short_columns.is_empty() {
@@ -1647,6 +1762,21 @@ fn layout_with(m: &Model, w: &Wall, walled: &[(i64, i64)]) -> Layout {
         malformed.push(Way::Rows);
     }
     let (mut shapes, mut parts) = (built.shapes, built.parts);
+    let mut walls = built.walls;
+    let mut places = HashSet::new();
+    if edits.shaped {
+        // Each part cut to what the region leaves between its border mullions, and those mullions.
+        let raw = parts.iter().filter_map(|p| Raw::of(p, shapes.get(p.shape as usize)?)).collect();
+        let mut out = Shapes::default();
+        let (cut, inner, edges) = cut_to(m, l, &edits.parts, &region, raw, &mut out);
+        places = edges;
+        // A wall in a cell stands only where its cell is whole.
+        walls.retain(|h| {
+            let ring = Region::rect(h.clear[0], h.clear[1], h.clear[2], h.clear[3]).outline;
+            inner.iter().any(|r| r.clip(&ring).first().is_some_and(|x| x.outline == ring))
+        });
+        (shapes, parts) = (out.shapes, cut);
+    }
     for (end, standing) in raised.iter().enumerate() {
         if let Some((post, name)) = standing.as_ref().filter(|_| meets[end].as_ref().is_some_and(|x| x.holds)) {
             let shape = shapes.len() as u32;
@@ -1655,6 +1785,7 @@ fn layout_with(m: &Model, w: &Wall, walled: &[(i64, i64)]) -> Layout {
                 type_name: name.clone(),
                 size: [post.size[0], post.v.1 - post.v.0, post.size[1]],
                 face: None,
+                holes: Vec::new(),
                 plan: None,
                 corner: true,
             });
@@ -1667,7 +1798,7 @@ fn layout_with(m: &Model, w: &Wall, walled: &[(i64, i64)]) -> Layout {
     let surface = if w.arc != 0.0 { Surface::curved(m, w, plane, &built.columns, length) } else { straight };
     Layout {
         surface,
-        walls: built.walls,
+        walls,
         columns: built.columns,
         rows: built.rows,
         shapes,
@@ -1676,6 +1807,208 @@ fn layout_with(m: &Model, w: &Wall, walled: &[(i64, i64)]) -> Layout {
         corners,
         gone: built.gone,
         merged: built.merged,
+        region,
+        free: false,
+        places,
+    }
+}
+
+/// Whether wall `w`'s grid fills a region of its face of its own ([`shaped`]): its profile edited, its top or its base attached,
+/// or its pattern turned or staggered.
+pub fn is_shaped(m: &Model, w: &Wall) -> bool {
+    !w.profile.is_empty() || w.attach_top.is_some() || w.attach_base.is_some() || pattern(m, w).is_some_and(CurtainLayout::is_free)
+}
+
+/// The region of straight, upright wall `w`'s face its grid fills, `length` by `height` as it stands, when that isn't the whole
+/// rectangle: its profile, less what lies over what its top is attached to and under what its base is, as Revit's attached
+/// wall is its profile in the background. Empty for a wall of neither.
+fn region_of(m: &Model, w: &Wall, length: f64, height: f64) -> Vec<Region> {
+    let attached = w.attach_top.is_some() || w.attach_base.is_some();
+    if (w.profile.is_empty() && !attached) || w.arc != 0.0 || w.slant != 0.0 {
+        return Vec::new();
+    }
+    let mine = if w.profile.is_empty() { Region::rect(0.0, length, 0.0, height) } else { Region::of(&w.profile) };
+    if !attached {
+        return vec![mine];
+    }
+    // What it's attached to, along its grid plane: from its start to its end at its base, and back at its top.
+    let (off, base) = (grid_plane(m, w), m.own_base(w));
+    let (lo, hi) = mine.bounds();
+    let line = |top: bool, given: bool, flat: f64| -> Vec<P2> {
+        if !given {
+            return vec![P2(0.0, flat), P2(length, flat)];
+        }
+        let mut pts: Vec<P2> = crate::walls::profile(m, w, top, off, 0.0, length)
+            .into_iter()
+            .flat_map(|[a, b, za, zb]| [P2(a, za - base), P2(b, zb - base)])
+            .collect();
+        pts.dedup_by(|a, b| a.dist(*b) < 1e-6);
+        pts
+    };
+    // Where it isn't attached, its profile bounds it; and with no profile, its own base and top.
+    let reach = if w.profile.is_empty() { (0.0, height) } else { (lo.1 - 1.0, hi.1 + 1.0) };
+    let mut band = line(false, w.attach_base.is_some(), reach.0);
+    band.extend(line(true, w.attach_top.is_some(), reach.1).into_iter().rev());
+    let band = Region::of(&[band]);
+    if band.is_empty() {
+        return Vec::new();
+    }
+    let attached_band = Region { outline: band.outline, holes: Vec::new() };
+    // Attached, its top or base may reach past its own: with no profile, the band itself is its region.
+    let pieces = if w.profile.is_empty() { vec![attached_band] } else { mine.intersect(&attached_band) };
+    pieces.into_iter().filter(|r| !r.is_empty()).collect()
+}
+
+/// A part before it's cut to a shaped wall's region: where it is on the face, a counter-clockwise ring as (along, up), and what.
+struct Raw {
+    address: Address,
+    kind: PartKind,
+    name: String,
+    ring: Vec<P2>,
+    depth: f64,
+    offset: f64,
+    /// Whether it's a box, square to the wall, which stays one where the region leaves it whole.
+    boxed: bool,
+}
+
+impl Raw {
+    /// Part `p` of shape `s` as laid square to the wall.
+    fn of(p: &Part, s: &Shape) -> Option<Raw> {
+        if s.plan.is_some() || p.turn != 0.0 {
+            return None;
+        }
+        let [cu, cv, offset] = p.centre;
+        let ring = match &s.face {
+            Some(f) => f.iter().map(|c| P2(cu + c[0], cv + c[1])).collect(),
+            None => {
+                let (du, dv) = (s.size[0] / 2.0, s.size[1] / 2.0);
+                Region::rect(cu - du, cu + du, cv - dv, cv + dv).outline
+            }
+        };
+        let (kind, name, depth) = (s.kind, s.type_name.clone(), s.size[2]);
+        Some(Raw { address: p.address, kind, name, ring, depth, offset, boxed: s.face.is_none() })
+    }
+}
+
+/// A part whose face is `piece`, round the middle of the box round it.
+fn placed(out: &mut Shapes, kind: PartKind, name: &str, piece: &Region, depth: f64, offset: f64, address: Address) -> Part {
+    let (lo, hi) = piece.bounds();
+    let c = P2((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0);
+    let rel = |r: &Vec<P2>| r.iter().map(|q| [q.0 - c.0, q.1 - c.1]).collect::<Vec<[f64; 2]>>();
+    let holes = piece.holes.iter().map(rel).collect();
+    let shape = out.put(kind, name, [hi.0 - lo.0, hi.1 - lo.1, depth], Some(rel(&piece.outline)), holes, None);
+    Part { shape, centre: [c.0, c.1, offset], address, turn: 0.0 }
+}
+
+/// A shaped wall's parts: the border mullion along each edge of `region` (its pattern's border that the edge faces, or what an
+/// edit of the edge says), and each of `raw` cut to what's left inside them. With that inside.
+fn cut_to(
+    m: &Model,
+    l: &CurtainLayout,
+    edits: &HashMap<Address, Option<&str>>,
+    region: &[Region],
+    raw: Vec<Raw>,
+    out: &mut Shapes,
+) -> (Vec<Part>, Vec<Region>, HashSet<Address>) {
+    let mut parts = Vec::new();
+    let mut places = HashSet::new();
+    let mut inside = Vec::with_capacity(region.len());
+    let mut ring_no = 0_i64;
+    for piece in region {
+        let mut widths: Vec<Vec<f64>> = Vec::new();
+        let mut names: Vec<Vec<Option<&str>>> = Vec::new();
+        for (k, ring) in piece.rings().enumerate() {
+            let (mut w, mut n) = (Vec::new(), Vec::new());
+            for (i, (a, b)) in geom::ring_edges(ring).enumerate() {
+                let at = Address::Edge { column: ring_no + k as i64, row: i as i64 };
+                places.insert(at);
+                let name = edits.get(&at).copied().unwrap_or_else(|| shaped::border_of(l, a, b).map(|x| x.type_name.as_str()));
+                let name = name.filter(|x| m.types.mullion.contains_key(*x));
+                w.push(name.and_then(|x| m.types.mullion.get(x)).map_or(0.0, MullionType::width));
+                n.push(name);
+            }
+            widths.push(w);
+            names.push(n);
+        }
+        let inner = piece.inset(&widths);
+        for (k, i, strip) in piece.strips(&inner, &widths) {
+            let Some(name) = names.get(k).and_then(|x| x.get(i)).copied().flatten() else { continue };
+            let Some(t) = m.types.mullion.get(name) else { continue };
+            let at = Address::Edge { column: ring_no + k as i64, row: i as i64 };
+            let r = Region { outline: strip, holes: Vec::new() };
+            parts.push(placed(out, PartKind::Mullion, name, &r, t.depth(), t.offset_y, at));
+        }
+        ring_no += piece.rings().count() as i64;
+        if !inner.is_empty() {
+            inside.push(inner);
+        }
+    }
+    for x in raw {
+        for inner in &inside {
+            for piece in inner.clip(&x.ring) {
+                // Cut square, it's still a box, sharing its shape with its likes.
+                let square = piece.holes.is_empty() && {
+                    let c = geom::corners(&piece.outline);
+                    c.len() == 4 && geom::ring_edges(&c).all(|(a, b)| (a.0 - b.0).abs() < 1e-9 || (a.1 - b.1).abs() < 1e-9)
+                };
+                if x.boxed && square {
+                    let (lo, hi) = piece.bounds();
+                    let shape = out.of(x.kind, &x.name, [hi.0 - lo.0, hi.1 - lo.1, x.depth], None);
+                    parts.push(Part { shape, centre: [(lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0, x.offset], address: x.address, turn: 0.0 });
+                } else {
+                    parts.push(placed(out, x.kind, &x.name, &piece, x.depth, x.offset, x.address));
+                }
+            }
+        }
+    }
+    (parts, inside, places)
+}
+
+/// A turned or staggered pattern's layout ([`shaped::free`]): laid in the pattern's own frame over the box round the region (the
+/// wall's whole face where it has none), turned onto the face and cut to the region.
+fn free_layout(m: &Model, l: &CurtainLayout, edits: &Edits, region: Vec<Region>, surface: Surface, length: f64, height: f64) -> Layout {
+    let region = if region.is_empty() { vec![Region::rect(0.0, length, 0.0, height)] } else { region };
+    let angle = l.angle.to_radians();
+    let (sin, cos) = (-angle).sin_cos();
+    let back = |p: &P2| P2(p.0 * cos - p.1 * sin, p.0 * sin + p.1 * cos);
+    let (lo, hi) = region
+        .iter()
+        .flat_map(|r| r.outline.iter().map(back))
+        .fold((P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY)), |(lo, hi), p| {
+            (P2(lo.0.min(p.0), lo.1.min(p.1)), P2(hi.0.max(p.0), hi.1.max(p.1)))
+        });
+    if !(lo.0 < hi.0 && lo.1 < hi.1) {
+        return Layout::default();
+    }
+    let width_of = |n: &str| m.types.mullion.get(n).map_or(0.0, MullionType::width);
+    let (rows, columns, laid, laid_at) = shaped::free(l, lo, hi, &width_of, &edits.parts);
+    let raw = laid
+        .into_iter()
+        .filter_map(|x| {
+            let (kind, depth, offset) = if x.mullion {
+                let t = m.types.mullion.get(&x.type_name)?;
+                (PartKind::Mullion, t.depth(), t.offset_y)
+            } else {
+                let t = m.types.curtain_panel.get(&x.type_name)?;
+                (PartKind::Panel, t.thickness, t.offset)
+            };
+            let ring = shaped::turned(x.rect, angle);
+            Some(Raw { address: x.address, kind, name: x.type_name, ring, depth, offset, boxed: angle == 0.0 })
+        })
+        .collect();
+    let mut out = Shapes::default();
+    let (parts, _, mut places) = cut_to(m, l, &edits.parts, &region, raw, &mut out);
+    places.extend(laid_at);
+    Layout {
+        surface,
+        columns: columns.into_iter().next().unwrap_or_default(),
+        rows,
+        shapes: out.shapes,
+        parts,
+        region,
+        free: true,
+        places,
+        ..Layout::default()
     }
 }
 
@@ -1720,7 +2053,7 @@ struct Meeting<'a> {
 
 /// The other wall where `w`'s start or end meets one, if a corner mullion belongs there.
 fn meeting<'a>(m: &'a Model, w: &Wall, at_end: bool) -> Option<Meeting<'a>> {
-    if w.panel_of.is_some() || w.arc != 0.0 || w.slant != 0.0 {
+    if w.panel_of.is_some() || w.arc != 0.0 || w.slant != 0.0 || is_shaped(m, w) {
         return None;
     }
     let node = if at_end { w.end } else { w.start };
@@ -1749,7 +2082,7 @@ fn meeting<'a>(m: &'a Model, w: &Wall, at_end: bool) -> Option<Meeting<'a>> {
         }
     }
     let (other, other_end) = found?;
-    if pattern(m, other).is_none() || other.arc != 0.0 || other.slant != 0.0 {
+    if pattern(m, other).is_none() || other.arc != 0.0 || other.slant != 0.0 || is_shaped(m, other) {
         return None;
     }
     let (u, v) = ((w.end - w.start).unit(), (other.end - other.start).unit());
@@ -2087,6 +2420,7 @@ pub fn address(part: &str, column: i64, row: i64) -> Option<Address> {
         "vertical" => Some(Address::Vertical { column, row }),
         "horizontal" => Some(Address::Horizontal { column, row }),
         "corner" => Some(Address::Corner { column, row }),
+        "edge" => Some(Address::Edge { column, row }),
         _ => None,
     }
 }
@@ -2179,9 +2513,20 @@ pub fn grid_place(m: &Model, w: &Wall, way: GridWay, along: f64, up: f64) -> Opt
 
 /// What marks a place in 3D, as [`face_ring`], but for a grid line: a ring for each stretch of it still there, a segment taken off
 /// leaving a gap.
-pub fn face_rings(l: &Layout, m: &Model, w: &Wall, at: Address) -> Vec<[[f64; 3]; 4]> {
+pub fn face_rings(l: &Layout, m: &Model, w: &Wall, at: Address) -> Vec<Vec<[f64; 3]>> {
     if !at.is_grid() {
-        return face_ring(l, m, w, at).into_iter().collect();
+        // A part whose face isn't its box (a shaped wall's), as its face: each piece of it.
+        let cut: Vec<Vec<[f64; 3]>> = l
+            .parts
+            .iter()
+            .filter(|p| p.address == at && l.shapes.get(p.shape as usize).is_some_and(|s| s.face.is_some()))
+            .filter_map(|p| l.face_of(p))
+            .map(|(outline, _)| outline.iter().map(|q| l.surface.at(q.0, q.1, 0.0)).collect())
+            .collect();
+        if !cut.is_empty() {
+            return cut;
+        }
+        return face_ring(l, m, w, at).into_iter().map(|r| r.to_vec()).collect();
     }
     let Some([u0, u1, v0, v1]) = l.extent(at) else { return Vec::new() };
     let c = |along: f64, up: f64| l.surface.at(along, up, 0.0);
@@ -2206,7 +2551,7 @@ pub fn face_rings(l: &Layout, m: &Model, w: &Wall, at: Address) -> Vec<[[f64; 3]
         }
     }
     out.into_iter()
-        .map(|(a, b)| if vertical { [c(u0, a), c(u1, a), c(u1, b), c(u0, b)] } else { [c(a, v0), c(b, v0), c(b, v1), c(a, v1)] })
+        .map(|(a, b)| if vertical { vec![c(u0, a), c(u1, a), c(u1, b), c(u0, b)] } else { vec![c(a, v0), c(b, v0), c(b, v1), c(a, v1)] })
         .collect()
 }
 
@@ -2258,6 +2603,9 @@ impl Part {
 impl Layout {
     /// What's at a point of the wall, along it and up from its base: the mullions' places within `reach` of it, then its cell.
     pub fn at(&self, along: f64, up: f64, reach: f64) -> Vec<Address> {
+        if !self.region.is_empty() {
+            return self.at_shaped(along, up, reach);
+        }
         let within = |spans: &[Span], x: f64| {
             spans.iter().position(|s| s.from <= x && x < s.to).or_else(|| spans.last().filter(|s| x == s.to).map(|_| spans.len() - 1))
         };
@@ -2307,6 +2655,74 @@ impl Layout {
         let (first, first_row) = self.merged.get(&(column.index, row.index)).copied().unwrap_or((column.index, row.index));
         out.push(Address::Cell { column: first, row: first_row });
         out
+    }
+
+    /// [`Layout::at`] of a shaped wall: its mullions by their faces, nearest first, then (with its pattern square to it) the grid
+    /// lines there, then the panel under it, or the cell where none is.
+    fn at_shaped(&self, along: f64, up: f64, reach: f64) -> Vec<Address> {
+        let p = P2(along, up);
+        let mut near: Vec<(f64, Address)> = Vec::new();
+        let mut panel = None;
+        for x in &self.parts {
+            let Some((outline, holes)) = self.face_of(x) else { continue };
+            let inside = geom::contains(&outline, p) && !holes.iter().any(|h| geom::contains(h, p));
+            if x.address.kind() == PartKind::Panel {
+                if inside && panel.is_none() {
+                    panel = Some(x.address);
+                }
+                continue;
+            }
+            let d = if inside {
+                0.0
+            } else {
+                std::iter::once(&outline)
+                    .chain(&holes)
+                    .flat_map(|r| geom::ring_edges(r))
+                    .map(|(a, b)| geom::dist_to_segment(p, a, b))
+                    .fold(f64::INFINITY, f64::min)
+            };
+            if d <= reach {
+                near.push((d, x.address));
+            }
+        }
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut out: Vec<Address> = near.into_iter().map(|(_, a)| a).collect();
+        if !self.free {
+            // The grid lines here, that can be moved or taken off.
+            let square = Layout { region: Vec::new(), parts: Vec::new(), ..self.clone() };
+            out.extend(square.at(along, up, reach).into_iter().filter(|a| a.is_grid()));
+        }
+        let cell = panel.or_else(|| {
+            let h = self.walls.iter().find(|h| (h.clear[0]..=h.clear[1]).contains(&along) && (h.clear[2]..=h.clear[3]).contains(&up));
+            h.map(|h| Address::Cell { column: h.column, row: h.row })
+        });
+        let cell = cell.or_else(|| {
+            if self.free || !self.region.iter().any(|r| r.contains(p)) {
+                return None;
+            }
+            let within = |spans: &[Span], x: f64| spans.iter().find(|s| s.from <= x && x < s.to).map(|s| s.index);
+            let (column, row) = (within(&self.columns, along)?, within(&self.rows, up)?);
+            let (column, row) = self.merged.get(&(column, row)).copied().unwrap_or((column, row));
+            Some(Address::Cell { column, row })
+        });
+        out.extend(cell);
+        let mut seen = HashSet::new();
+        out.retain(|a| seen.insert(*a));
+        out
+    }
+
+    /// A part's face on the wall, as (along, up): its outline and its holes.
+    pub fn face_of(&self, p: &Part) -> Option<(Vec<P2>, Vec<Vec<P2>>)> {
+        let s = self.shapes.get(p.shape as usize)?;
+        let [cu, cv, _] = p.centre;
+        let ring = |r: &[[f64; 2]]| r.iter().map(|c| P2(cu + c[0], cv + c[1])).collect::<Vec<P2>>();
+        Some(match &s.face {
+            Some(f) => (ring(f), s.holes.iter().map(|h| ring(h)).collect()),
+            None => {
+                let (du, dv) = (s.size[0] / 2.0, s.size[1] / 2.0);
+                (Region::rect(cu - du, cu + du, cv - dv, cv + dv).outline, Vec::new())
+            }
+        })
     }
 
     /// The segment of a grid line a cursor at `along` and `up` is nearest, of the edges of its cell inside the wall.
@@ -2417,11 +2833,17 @@ impl Layout {
                 let ((u0, u1), y) = (whole(&self.columns), self.grid_at(at)?);
                 [u0, u1, y - half, y + half]
             }
+            // It has a part, or `has` said no.
+            Address::Edge { .. } => return None,
         })
     }
 
     /// Whether the place is on the wall now, a part there or none.
     pub fn has(&self, at: Address) -> bool {
+        // A turned or staggered pattern's places are its parts; a region's edges are too.
+        if self.free || matches!(at, Address::Edge { .. }) {
+            return self.places.contains(&at);
+        }
         let (columns, rows) = (&self.columns, &self.rows);
         let on = |spans: &[Span], i: i64| spans.iter().any(|s| s.index == i);
         let past = |spans: &[Span], i: i64| !spans.is_empty() && past_line(spans) == i;
@@ -2431,6 +2853,7 @@ impl Layout {
             Address::Horizontal { column, row } => on(columns, column) && (on(rows, row) || past(rows, row)),
             Address::Corner { column, .. } => usize::try_from(column).ok().and_then(|c| self.corners.get(c)).copied().unwrap_or(false),
             Address::VerticalGrid { .. } | Address::HorizontalGrid { .. } => self.grid_at(at).is_some(),
+            Address::Edge { .. } => false,
         }
     }
 
@@ -2442,7 +2865,10 @@ impl Layout {
         let past = |spans: &[Span]| (!spans.is_empty()).then(|| past_line(spans));
         let (columns, rows) = (spans(&self.columns), spans(&self.rows));
         let (past_columns, past_rows) = (past(&self.columns), past(&self.rows));
+        let free = self.free;
         move |at| match at {
+            _ if free => self.places.contains(&at),
+            Address::Edge { .. } => self.places.contains(&at),
             Address::Cell { column, row } => columns.contains_key(&column) && rows.contains_key(&row),
             Address::Vertical { column, row } => (columns.contains_key(&column) || past_columns == Some(column)) && rows.contains_key(&row),
             Address::Horizontal { column, row } => columns.contains_key(&column) && (rows.contains_key(&row) || past_rows == Some(row)),
@@ -2492,6 +2918,7 @@ impl CurtainLayout {
             min_panel: MIN_PANEL,
             corner: None,
             anchor_rows: false,
+            angle: 0.0,
         }
     }
 }
@@ -2499,7 +2926,7 @@ impl CurtainLayout {
 /// A pattern from a `type` command's params: as a project holds it, with `panel` and `mullion` to fill what it leaves out
 /// (the project's first unless they're given; null for none).
 pub(crate) fn from_params(m: &Model, v: &Value) -> Result<CurtainLayout, String> {
-    let mut o = v.as_object().cloned().ok_or("`curtain` is {columns: {segments, fit?, justify?}, rows: {…}, panel?, mullion?, panels?, vertical?, horizontal?, borders?, continuous?, min_panel?, corner?, anchor_rows?}")?;
+    let mut o = v.as_object().cloned().ok_or("`curtain` is {columns: {segments, fit?, justify?}, rows: {…}, panel?, mullion?, panels?, vertical?, horizontal?, borders?, continuous?, min_panel?, corner?, anchor_rows?, angle?}; each way also takes offsets?: [mm, …]")?;
     let name = |key: &str, category: &str, o: &mut serde_json::Map<String, Value>| match o.remove(key) {
         None => Ok(m.default_type(category).map(String::from)),
         Some(Value::Null) => Ok(None),
@@ -2671,6 +3098,9 @@ fn panel_plan(m: &Model) -> PanelPlan {
                         attach_base: None,
                         room_bounding: false,
                         curtain: None,
+                        // A rectangle in its cell, whatever shape its host has.
+                        profile: Vec::new(),
+                        slant: 0.0,
                         ..(*w).clone()
                     };
                     if !same_fit(&fitted, w) {
@@ -2714,6 +3144,8 @@ fn same_fit(a: &Wall, b: &Wall) -> bool {
         && a.attach_base == b.attach_base
         && a.room_bounding == b.room_bounding
         && a.curtain == b.curtain
+        && a.profile == b.profile
+        && near(a.slant, b.slant)
 }
 
 /// What's wrong with curtain wall type `n`'s pattern, saying what to fix.
@@ -2746,11 +3178,31 @@ fn check_pattern(m: &Model, n: &str, l: &CurtainLayout) -> Result<(), String> {
     if let Some(c) = l.corner.as_ref().filter(|c| !m.types.corner_mullion.contains_key(*c)) {
         return Err(format!("{who}: there is no corner mullion type `{c}`; make it with `type`"));
     }
+    if !(l.angle.is_finite() && l.angle.abs() <= 180.0) {
+        return Err(format!("{who}: angle {}°; a pattern turns from -180° to 180°", l.angle));
+    }
+    for (what, d) in [("rows", &l.rows), ("columns", &l.columns)] {
+        if d.offsets.len() > d.segments.len() {
+            return Err(format!(
+                "{who}: its {what} have {} offsets for {} segments; give one for each segment at most",
+                d.offsets.len(),
+                d.segments.len()
+            ));
+        }
+        if let Some(v) = d.offsets.iter().find(|v| !(v.is_finite() && v.abs() <= MAX_COORD)) {
+            return Err(format!("{who}: an offset of its {what} is {v} mm; it is at most {MAX_COORD} mm either way"));
+        }
+    }
+    if l.rows.staggered() && l.columns.staggered() {
+        return Err(format!(
+            "{who}: its rows and its columns can't both be offset, as no grid of panels is both; give one way's offsets 0"
+        ));
+    }
     if !(l.min_panel.is_finite() && (0.0..=MAX_SIZE).contains(&l.min_panel)) {
         return Err(format!("{who}: min_panel {} mm; it is from 0 to {MAX_SIZE} mm", l.min_panel));
     }
     // Three whole modules each way hold every meeting of its segments with each other and the borders.
-    let whole = |d: &Direction| Direction { segments: d.segments.clone(), fit: d.fit, justify: Justify::Start };
+    let whole = |d: &Direction| Direction { segments: d.segments.clone(), fit: d.fit, justify: Justify::Start, offsets: Vec::new() };
     let (cs, rs) = (whole(&l.columns), whole(&l.rows));
     let (w, h) = (cs.segments.iter().sum::<f64>() * 3.0, rs.segments.iter().sum::<f64>() * 3.0);
     if build(m, l, &Edits::default(), divide(&cs, w), divide(&rs, h), w, h).too_small {
@@ -2823,8 +3275,32 @@ fn check_wall(m: &Model, id: u64, w: &Wall, l: &CurtainLayout) -> Result<(), Str
     if (w.arc != 0.0 || w.slant != 0.0) && w.curtain.as_ref().is_some_and(|e| !e.walled.is_empty()) {
         return Err(format!("curtain wall {id}: a curved or slanted curtain wall can't have walls in its cells yet; delete them first"));
     }
-    if w.attach_top.is_some() || w.attach_base.is_some() {
-        return Err(format!("curtain wall {id}: attaching its top or base to a roof or floor isn't supported yet; detach it"));
+    if (w.arc != 0.0 || w.slant != 0.0) && (w.attach_top.is_some() || w.attach_base.is_some()) {
+        return Err(format!(
+            "curtain wall {id}: a curved or slanted curtain wall can't be attached to a roof or floor yet; detach it, or make it straight and upright"
+        ));
+    }
+    if l.is_free() {
+        let e = w.curtain.as_ref();
+        if w.arc != 0.0 {
+            return Err(format!(
+                "curtain wall {id}: a curved wall's pattern can't be turned or staggered (its type's angle, or its rows' or columns' offsets); give it another type"
+            ));
+        }
+        let what = if e.is_some_and(|e| !e.grids.is_empty()) {
+            Some("grids added by hand")
+        } else if e.is_some_and(|e| !e.removed.is_empty()) {
+            Some("merged panels")
+        } else if e.is_some_and(|e| !e.walled.is_empty()) {
+            Some("walls in its cells")
+        } else {
+            None
+        };
+        if let Some(what) = what {
+            return Err(format!(
+                "curtain wall {id}: a turned or staggered pattern can't have {what} yet; take them off first, or give its type no angle and no offsets"
+            ));
+        }
     }
     if w.panel_of.is_some() {
         return Err(format!("wall {id} stands in a curtain wall's cell, and can't be a curtain wall itself; give it a plain type"));

@@ -25265,3 +25265,39 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:1683
 msgid "{}: `{}` is not kg/m³ at or above zero"
 msgstr ""
+
+#: crates/ui-egui/src/draw.rs:223
+msgid "A curtain wall's profile takes straight lines only: its grid is cut along them"
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:421
+msgid "A grid line stands at the middle of the wall, and the pattern is laid either way from it."
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:638
+msgid "Border Mullion"
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:381
+msgid "How far the columns in this row are shifted along"
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:379
+msgid "How far the rows in this column are shifted up"
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:1006
+msgid "Pattern Angle"
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:423
+msgid "The pattern is laid from the wall's end; what's left over is at its start."
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:412
+msgid "The pattern is laid from the wall's start; what's left over is at its end."
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:416
+msgid "Whole modules are centred on the wall, and what's left over is shared equally between its two ends."
+msgstr ""

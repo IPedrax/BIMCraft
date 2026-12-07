@@ -218,6 +218,13 @@ impl BimApp {
             };
             return;
         }
+        if target == Target::Sketch && self.editing_curtain_profile() && !crate::profile::straight(shape) {
+            self.status = crate::Status {
+                text: crate::lang::t("A curtain wall's profile takes straight lines only: its grid is cut along them").into(),
+                error: true,
+            };
+            return;
+        }
         // A Draw tool is a tool of its own: Walls' Outline's Options Bar closes and the shape takes over.
         self.leave_walls_outline();
         let slot = match target {
@@ -318,9 +325,12 @@ impl BimApp {
     /// The Draw panel for `target`: a button for each shape it draws, two rows of them as Revit's are.
     pub(crate) fn draw_panel(&mut self, ui: &mut Ui, target: Target) {
         let profile = target == Target::Sketch && self.editing_roof_profile();
+        // A curtain wall's profile: straight lines only, as its grid is cut along them.
+        let curtain = target == Target::Sketch && self.editing_curtain_profile();
         let shapes: Vec<Shape> = Shape::ALL
             .into_iter()
             .filter(|s| !profile || matches!(s, Shape::Line | Shape::Polyline))
+            .filter(|s| !curtain || crate::profile::straight(*s))
             .filter(|s| match target {
                 Target::Wall => s.for_walls(),
                 Target::Detail | Target::Sketch => s.for_lines(),
@@ -346,7 +356,7 @@ impl BimApp {
                                 self.set_shape(target, s);
                             }
                         }
-                        if target == Target::Sketch && k == 1 && !profile {
+                        if target == Target::Sketch && k == 1 && !profile && !curtain {
                             let tip = msg!("Pick Walls: a boundary line along each wall clicked");
                             if small_button(ui, Icon::Wall, "Pick Walls", picking_walls, tip).clicked() {
                                 // Pick Walls is a tool of its own: Walls' Outline's Options Bar closes.
