@@ -348,3 +348,10 @@ degrees, with east and north positive. Enter the UTC offset for that date, inclu
 Every change is a command and so one undo step. Tests: `coordinates_tests.rs`, and the payloads in the hostile sweep.
 
 In the desktop: below and in [the desktop](desktop.md).
+
+## Searching by spatial extent
+
+`elements {"category":"wall","bounds":[[0,0,0],[4000,4000,2500]]}` finds walls whose 3D bounding boxes intersect the given
+box in internal millimetres. Contact with the query boundary counts. Filters combine before pagination, and the result's
+`without_3d_bounds` counts elements that satisfy the other filters but have no bounds from the 3D solid geometry. The same
+argument is available in MCP's `query_elements` tool.

@@ -4078,7 +4078,7 @@ other_files(
     other(
         "elements",
         ui_msg!("Elements"),
-        "{category?, level?, field?, value?, host?, room?, limit?, offset?} elements with their `id` (six digits, what commands take) and `guid` (made once, \
+        "{category?, level?, field?, value?, host?, room?, bounds?: [[min x,y,z],[max x,y,z]], limit?, offset?} elements with their `id` (six digits, what commands take) and `guid` (made once, \
          never changed), fields and derived values (length, height, area_m2…; a component's `room`, the GUID of the room \
          its family's room calculation point, else its insertion point, is in); what an element points at (its level, host, \
          view…) it holds by GUID. Wherever a command takes an element, its id or its GUID will do. `field` is one its category's \
@@ -4087,7 +4087,7 @@ other_files(
          `host` is an element (id or GUID) whose hosted elements to list: the doors and windows in a wall, a component on a \
          wall's, floor's, ceiling's or roof's face or on a reference plane, the reinforcing bars in a beam, column, footing or \
          floor, a railing along a stair or a ramp; `room` is a room (id or GUID) whose components to list: those its volume \
-         holds, as an element's `room` field shows",
+         holds, as an element's `room` field shows. `bounds` keeps elements whose 3D bounds intersect the box in internal mm and reports those without bounds before paging",
         elements,
     ),
     other(
@@ -26498,8 +26498,19 @@ fn elements(s: &mut Session, p: &Value) -> R {
         kind_names.dedup();
         return Err(bad(c, format!("`{name}` holds {}, and `value` must be one: {v}", kind_names.join(" or "))));
     }
+    let search_bounds = match p.get("bounds") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            let convert = || {
+                let [low, high] = v.as_array()?.as_slice() else { return None };
+                let (low, high) = (point3(low)?, point3(high)?);
+                (0..3).all(|k| low[k] <= high[k]).then_some([low, high])
+            };
+            Some(convert().ok_or_else(|| bad(c, "bounds must be [[min x, y, z], [max x, y, z]] in internal millimetres with min <= max"))?)
+        }
+    };
     let rooms = crate::rooms::Rooms::new(m);
-    let hits: Vec<Id> = m
+    let mut hits: Vec<Id> = m
         .elements
         .iter()
         .filter(|(_, e)| cat.as_deref().is_none_or(|k| e.category() == k))
@@ -26522,8 +26533,23 @@ fn elements(s: &mut Session, p: &Value) -> R {
         })
         .map(|(id, _)| *id)
         .collect();
+    let mut without_3d_bounds = 0;
+    if let Some([min, max]) = search_bounds {
+        let boxes = view3d::bounds_among(m, &hits.iter().copied().collect());
+        hits.retain(|id| {
+            let Some([lo, hi]) = boxes.get(id) else {
+                without_3d_bounds += 1;
+                return false;
+            };
+            (0..3).all(|k| lo[k] <= max[k] && min[k] <= hi[k])
+        });
+    }
     let page: Vec<Value> = hits.iter().skip(offset).take(limit).map(|id| element_json_with(m, *id, &rooms)).collect();
-    Ok(json!({"count": hits.len(), "returned": page.len(), "elements": page}))
+    let mut result = json!({"count": hits.len(), "returned": page.len(), "elements": page});
+    if search_bounds.is_some() {
+        result["without_3d_bounds"] = json!(without_3d_bounds);
+    }
+    Ok(result)
 }
 
 fn adaptive_evaluate(s: &mut Session, p: &Value) -> R {

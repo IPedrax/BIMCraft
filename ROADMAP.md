@@ -213,7 +213,7 @@ This runs alongside the releases, roughly one item per release, because agent us
 | ~~**MCP attached to the running desktop**~~: done through the window's control port and `mcp --connect`; `desktop_context` gives agents the selection and the active view (the camera not yet) | L | 0.6 |
 | MCP resources (the model summary, element JSON, rendered views by URI) and prompts (for example "model a house from this brief") | M | 0.6 |
 | MCP streamable HTTP transport and multiple sessions | M | 0.7 |
-| Richer queries: ~~by parameter value~~, by bounding box or ~~room~~, and relations (~~hosted in~~, bounded by, joined to); `query_elements` takes a schedule field and its value, a host and a room today | M | 0.7 |
+| Richer queries: by parameter value, room, host and 3D bounding box (done through `query_elements`). Relations bounded by and joined to remain | M | 0.7 |
 | Change notifications: which elements a command touched (also needed for incremental validation and worksharing): ~~the engine's~~ done (each model's change journal, and `script`'s `dry_run` lists what it would make, change and remove); left: notifications sent over MCP | M | 0.5 (engine) and 0.7 (MCP) |
 | Python bindings (PyO3) of `Session`, for scripting and notebooks | M | 0.8 |
 | A stable API version, a deprecation policy and semver on the command set | S | 1.0 |

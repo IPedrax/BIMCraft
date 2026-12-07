@@ -1018,10 +1018,7 @@ fn solids_by_batch(
     }
     // What is on each host's faces is found through it: made once, not by every job.
     m.lookup();
-    let elements: Vec<_> = match among {
-        None => m.elements.iter().map(|(&id, e)| (id, e)).collect(),
-        Some(ids) => ids.iter().filter_map(|&id| Some((id, m.elements.get(id)?))).collect(),
-    };
+    let elements = solid_candidates(m, among);
     let index = walls::Index::new(m);
     if cancelled() {
         return None;
@@ -1039,6 +1036,13 @@ fn solids_by_batch(
         put(parts.into_iter().collect::<Option<Vec<_>>>()?.into_iter().flatten().collect());
     }
     Some(())
+}
+
+fn solid_candidates<'a>(m: &'a Model, among: Option<&BTreeSet<Id>>) -> Vec<(Id, &'a Element)> {
+    match among {
+        None => m.elements.iter().map(|(&id, e)| (id, e)).collect(),
+        Some(ids) => ids.iter().filter_map(|&id| Some((id, m.elements.get(id)?))).collect(),
+    }
 }
 
 /// What [`solids_and_extremes`] makes: the solids, each element's farthest points and its box.
@@ -1077,12 +1081,29 @@ pub(crate) fn solids_and_extremes(m: &Model) -> Made {
 }
 
 pub(crate) fn solids_and_extremes_cancellable(m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Made> {
+    solids_and_extremes_among(m, None, cancelled)
+}
+
+/// The internal-coordinate boxes of the named elements' 3D geometry. Elements without geometry have no entry.
+pub(crate) fn bounds_among(m: &Model, among: &BTreeSet<Id>) -> BTreeMap<Id, [P3; 2]> {
+    if among.is_empty() {
+        return BTreeMap::new();
+    }
+    let (_, placed, boxes) = solids_and_extremes_among(m, Some(among), &|| false).unwrap_or_default();
+    placed
+        .into_iter()
+        .zip(boxes)
+        .filter_map(|((id, _), bounds)| Some((id, bounds.filter(|b| b.iter().flatten().all(|v| v.is_finite()))?)))
+        .collect()
+}
+
+fn solids_and_extremes_among(m: &Model, among: Option<&BTreeSet<Id>>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Made> {
     if cancelled() {
         return None;
     }
     // Without it, each element's levels and hosts are found by going through every element.
     m.lookup();
-    let elements: Vec<_> = m.elements.iter().map(|(&id, e)| (id, e)).collect();
+    let elements = solid_candidates(m, among);
     let index = walls::Index::new(m);
     if cancelled() {
         return None;
