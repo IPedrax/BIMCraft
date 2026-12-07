@@ -25613,6 +25613,54 @@ msgstr ""
 msgid "{}: {} is not drawn with clicks here."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:6034
+msgid "Decimal places"
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:1788
+msgid "Detail shown from {} to {}; {} elements farther away are left out to fit the memory there is."
+msgstr ""
+
+#: crates/ui-egui/src/opening.rs:93
+msgid "Opening {} was cancelled; the project stays as it was."
+msgstr ""
+
+#: crates/ui-egui/src/section/tools.rs:131
+msgid "Pick levels, perpendicular grids or detail lines in this view."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:710
+msgid "Project Units: how lengths show and read, the project's; now {}"
+msgstr ""
+
+#: crates/ui-egui/src/scale.rs:78
+msgid "Scale takes detail lines, filled regions, dimensions, CAD drawings, images and PDFs: text, families and model elements keep their size"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:607
+msgid "This changes the project's units now, not on Load into Project; the project's Undo takes it back."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:838
+msgid "Trim/Extend"
+msgstr ""
+
+#: crates/ui-egui/src/scale.rs:74
+msgid "select the annotation, CAD drawing, image or PDF to scale first"
+msgstr ""
+
+#: crates/ui-egui/src/opening.rs:44
+msgid "{} is still being opened."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1443
+msgid "{} up to {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1440
+msgid "{}, flat"
+msgstr ""
+
 #: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
 #~ msgid "Add Shortcut"
 #~ msgstr "添加快速鍵"
