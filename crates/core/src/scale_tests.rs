@@ -97,22 +97,137 @@ fn a_cad_drawing_and_an_image_grow_about_the_point_and_a_dimension_reads_the_new
 }
 
 #[test]
-fn text_and_model_elements_keep_their_size_and_say_why_and_nothing_scalable_is_refused() {
+fn text_and_tags_keep_their_size_and_say_why_and_nothing_scalable_is_refused() {
     let mut s = Session::new();
     let line = id(&run(&mut s, "detail_line", json!({"points": [[0, 0], [1000, 0]]})));
     let note = id(&run(&mut s, "text", json!({"text": "Kitchen", "at": [0, 2000]})));
-    let wall = run(&mut s, "wall", json!({"points": [[0, -3000], [4000, -3000]]}))["ids"][0].as_u64().unwrap() as Id;
-    let before = (s.model.elements.get(note).cloned(), s.model.elements.get(wall).cloned());
-    let r = run(&mut s, "scale_elements", json!({"ids": [line, note, wall], "about": [0, 0], "factor": 3}));
+    let level = s.model.levels()[0].0;
+    let before = s.model.elements.get(note).cloned();
+    let r = run(&mut s, "scale_elements", json!({"ids": [line, note], "about": [0, 0], "factor": 3}));
     assert_eq!(r["scaled"], json!([line]), "{r}");
     let why: Vec<(u64, &str)> =
         r["left_out"].as_array().unwrap().iter().map(|l| (l["id"].as_u64().unwrap(), l["why"].as_str().unwrap())).collect();
-    assert_eq!(why.iter().map(|w| w.0).collect::<Vec<_>>(), [note as u64, wall as u64], "{r}");
-    assert!(why[0].1.contains("text keeps its size") && why[1].1.contains("model element"), "{why:?}");
-    assert_eq!((s.model.elements.get(note).cloned(), s.model.elements.get(wall).cloned()), before, "left where they were, as big");
+    assert_eq!(why.iter().map(|w| w.0).collect::<Vec<_>>(), [note as u64], "{r}");
+    assert!(why[0].1.contains("text keeps its size"), "{why:?}");
+    assert_eq!(s.model.elements.get(note).cloned(), before, "left where it was, as big");
     // Only what keeps its size: refused, with why.
-    let e = fails(&mut s, "scale_elements", json!({"ids": [note, wall], "about": [0, 0], "factor": 3}));
+    let e = fails(&mut s, "scale_elements", json!({"ids": [note, level], "about": [0, 0], "factor": 3}));
     assert!(e.contains("nothing selected is scaled") && e.contains("text"), "{e}");
+}
+
+fn wall(s: &mut Session, points: Value) -> Vec<Id> {
+    run(s, "wall", json!({"points": points}))["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as Id).collect()
+}
+
+fn p(x: f64, y: f64) -> crate::geom::P2 {
+    crate::geom::P2(x, y)
+}
+
+#[test]
+fn a_floor_plan_grows_in_plan_and_keeps_its_heights_and_its_families_sizes() {
+    let mut s = Session::new();
+    // A room of four joined walls, a door in the south one, a floor under it, a desk and a column in it.
+    let walls = wall(&mut s, json!([[0, 0], [4000, 0], [4000, 3000], [0, 3000], [0, 0]]));
+    let door = id(&run(&mut s, "door", json!({"wall": walls[0], "offset": 1000})));
+    let floor = id(&run(&mut s, "floor", json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "offset": 150})));
+    let outlet = id(&run(&mut s, "component", json!({"family": "Outlet", "at": [1000, 1000]})));
+    let column = id(&run(&mut s, "column", json!({"at": [3000, 2000]})));
+    let grid = id(&run(&mut s, "grid", json!({"start": [0, -2000], "end": [4000, -2000]})));
+    let section = id(&run(&mut s, "section", json!({"start": [-1000, 1500], "end": [5000, 1500]})));
+    let mut ids = walls.clone();
+    ids.extend([door, floor, outlet, column, grid, section]);
+    let before = s.model.clone();
+    let r = run(&mut s, "scale_elements", json!({"ids": ids, "about": [0, 0], "factor": 2}));
+    assert_eq!(r["left_out"], json!([]), "{r}");
+    let m = &s.model;
+    // The walls are twice as long, still joined at the corners, as tall as they were.
+    let w: Vec<_> = walls.iter().map(|id| m.wall(*id).unwrap().clone()).collect();
+    assert_eq!((w[0].start, w[0].end, w[1].end, w[2].end), (p(0.0, 0.0), p(8000.0, 0.0), p(8000.0, 6000.0), p(0.0, 6000.0)));
+    for (id, now) in walls.iter().zip(&w) {
+        let was = before.wall(*id).unwrap();
+        assert_eq!(
+            (now.height, now.base_offset, now.top_offset, now.level, now.top_level),
+            (was.height, was.base_offset, was.top_offset, was.level, was.top_level)
+        );
+    }
+    // The door twice as far along its wall, the same door.
+    let (Some(Element::Door(now)), Some(Element::Door(was))) = (m.elements.get(door), before.elements.get(door)) else { panic!("no door") };
+    assert!(near(now.offset, 2000.0) && now.type_name == was.type_name && now.sill == was.sill, "{now:?}");
+    // The floor's outline twice as big, at its height.
+    let (Some(Element::Floor(now)), Some(Element::Floor(was))) = (m.elements.get(floor), before.elements.get(floor)) else {
+        panic!("no floor")
+    };
+    assert_eq!(now.boundary, [p(0.0, 0.0), p(8000.0, 0.0), p(8000.0, 6000.0), p(0.0, 6000.0)]);
+    assert_eq!((now.offset, now.level), (was.offset, was.level));
+    // The outlet and the column where their points go, as big as their types say.
+    let (Some(Element::Component(now)), Some(Element::Component(was))) = (m.elements.get(outlet), before.elements.get(outlet)) else {
+        panic!()
+    };
+    assert_eq!(
+        (now.at, now.angle, now.offset, &now.type_name, &now.params),
+        (p(2000.0, 2000.0), was.angle, was.offset, &was.type_name, &was.params)
+    );
+    let (Some(Element::Column(now)), Some(Element::Column(was))) = (m.elements.get(column), before.elements.get(column)) else { panic!() };
+    assert_eq!((now.at, &now.type_name), (p(6000.0, 4000.0), &was.type_name));
+    let Some(Element::Grid(g)) = m.elements.get(grid) else { panic!("no grid") };
+    assert_eq!((g.start, g.end), (p(0.0, -4000.0), p(8000.0, -4000.0)));
+    // A section's line too, as long again, so it still cuts across the house.
+    let Some(Element::Section(v)) = m.elements.get(section) else { panic!("no section") };
+    assert_eq!((v.start, v.end), (p(-2000.0, 3000.0), p(10000.0, 3000.0)));
+    // One step back.
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.model.wall(walls[0]).map(|w| w.end), Some(p(4000.0, 0.0)));
+}
+
+#[test]
+fn a_sketched_floors_circle_grows_and_a_stair_only_moves() {
+    let mut s = Session::new();
+    let floor = id(&run(&mut s, "floor", json!({"sketch": [{"centre": [1000, 1000], "radius": 500}]})));
+    let stair = id(&run(&mut s, "stair", json!({"start": [3000, 1000], "angle": 90, "width": 1000})));
+    let before = s.model.clone();
+    run(&mut s, "scale_elements", json!({"ids": [floor, stair], "about": [0, 0], "factor": 3}));
+    let Some(Element::Floor(f)) = s.model.elements.get(floor) else { panic!("no floor") };
+    assert_eq!(f.sketch[0].curve, crate::curves::Curve::Circle { centre: p(3000.0, 3000.0), radius: 1500.0 });
+    let (Some(Element::Stair(now)), Some(Element::Stair(was))) = (s.model.elements.get(stair), before.elements.get(stair)) else {
+        panic!()
+    };
+    // The stair's start goes where the scale takes it; it keeps its risers, its treads and its width.
+    assert_eq!(now.start, p(9000.0, 3000.0));
+    assert_eq!(crate::model::Stair { start: was.start, ..now.clone() }, *was);
+}
+
+#[test]
+fn a_door_without_its_wall_and_a_level_are_left_out() {
+    let mut s = Session::new();
+    let walls = wall(&mut s, json!([[0, 0], [4000, 0]]));
+    let door = id(&run(&mut s, "door", json!({"wall": walls[0], "offset": 1000})));
+    let line = id(&run(&mut s, "detail_line", json!({"points": [[0, 0], [1000, 0]]})));
+    let r = run(&mut s, "scale_elements", json!({"ids": [door, line], "about": [0, 0], "factor": 2}));
+    assert_eq!(r["scaled"], json!([line]), "{r}");
+    assert!(r["left_out"][0]["why"].as_str().unwrap().contains("wall"), "{r}");
+    let Some(Element::Door(o)) = s.model.elements.get(door) else { panic!("no door") };
+    assert!(near(o.offset, 1000.0));
+}
+
+#[test]
+fn a_family_on_a_walls_side_keeps_its_place_along_the_wall_scaled() {
+    let mut s = Session::new();
+    let walls = wall(&mut s, json!([[0, 0], [4000, 0]]));
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Light", "category": "generic", "types": {"A": {}}, "options": {"work_plane_based": true},
+               "forms": [{"profile": [[-200, -200], [200, -200], [200, 200], [-200, 200]], "to": 100}]}),
+    );
+    let outlet = id(&run(
+        &mut s,
+        "component",
+        json!({"family": "Light", "at": [1000, 500, 300], "host": {"face": {"element": walls[0], "face": "exterior"}}}),
+    ));
+    run(&mut s, "scale_elements", json!({"ids": [walls[0]], "about": [0, 0], "factor": 2}));
+    let Some(Element::Component(c)) = s.model.elements.get(outlet) else { panic!("no outlet") };
+    let h = c.host.unwrap();
+    assert!(near(h.uv[0], 2000.0) && near(h.uv[1], 300.0), "{h:?}");
 }
 
 #[test]
