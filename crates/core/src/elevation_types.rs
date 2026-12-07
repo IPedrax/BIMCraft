@@ -83,6 +83,8 @@ pub enum SpotElevationSymbol {
     Triangle,
     /// Its value in a rectangular frame on the shelf, as Ukrainian drawings mark a level.
     Rectangle,
+    /// The spot's annotation family, in `heading.family`.
+    AnnotationFamily,
 }
 
 /// What a level's label draws on its line: nothing, an open triangle pointing down, or a circle.
@@ -95,6 +97,8 @@ pub enum LevelSymbol {
     Triangle,
     /// A circle on the line's end.
     Circle,
+    /// The level's annotation family, in `heading.family`.
+    AnnotationFamily,
 }
 
 fn symbol_size() -> f64 {
@@ -160,6 +164,8 @@ pub struct SpotElevationType {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decimals: Option<u8>,
     #[serde(default)]
+    pub heading: crate::headings::Heading,
+    #[serde(default)]
     pub symbol: SpotElevationSymbol,
     #[serde(default = "symbol_size")]
     pub symbol_size: f64,
@@ -184,6 +190,7 @@ impl Default for SpotElevationType {
         SpotElevationType {
             units: None,
             decimals: None,
+            heading: crate::headings::Heading::default(),
             symbol: SpotElevationSymbol::Triangle,
             symbol_size: symbol_size(),
             font: font(),
@@ -230,6 +237,7 @@ impl SpotElevationType {
         let who = format!("spot elevation type `{name}`");
         self.format().check(&who)?;
         self.check_text(&who)?;
+        self.heading.check(&who, &["value", "elevation", "type", "scale"])?;
         if !(0.0..=50.0).contains(&self.symbol_size) {
             return Err(format!("{who}: its symbol size, {} mm on paper, isn't from 0 to 50", self.symbol_size));
         }
@@ -245,6 +253,8 @@ pub struct LevelType {
     pub units: Option<Units>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decimals: Option<u8>,
+    #[serde(default)]
+    pub heading: crate::headings::Heading,
     #[serde(default = "yes")]
     pub show_name: bool,
     #[serde(default)]
@@ -272,6 +282,7 @@ impl Default for LevelType {
         LevelType {
             units: None,
             decimals: None,
+            heading: crate::headings::Heading::default(),
             show_name: true,
             symbol: LevelSymbol::None,
             symbol_size: symbol_size(),
@@ -319,6 +330,7 @@ impl LevelType {
         let who = format!("level type `{name}`");
         self.format().check(&who)?;
         self.check_text(&who)?;
+        self.heading.check(&who, &["name", "level", "value", "elevation", "type", "scale"])?;
         if !(0.0..=50.0).contains(&self.symbol_size) {
             return Err(format!("{who}: its symbol size, {} mm on paper, isn't from 0 to 50", self.symbol_size));
         }

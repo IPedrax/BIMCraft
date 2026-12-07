@@ -563,6 +563,8 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
         Kind::SpotCoordinateType => one(&mut to.spot_coordinate_types, Some(&from.spot_coordinate_types), name),
         Kind::SpotElevationType => one(&mut to.spot_elevation_types, Some(&from.spot_elevation_types), name),
         Kind::LevelType => one(&mut to.level_types, Some(&from.level_types), name),
+        Kind::SectionType => one(&mut to.section_types, Some(&from.section_types), name),
+        Kind::ElevationType => one(&mut to.elevation_types, Some(&from.elevation_types), name),
         Kind::GridType => one(&mut to.grid_types, Some(&from.grid_types), name),
         Kind::Voltage => one(&mut to.voltages, Some(&from.voltages), name),
         Kind::DistributionSystem => one(&mut to.distribution_systems, Some(&from.distribution_systems), name),
@@ -572,6 +574,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
             Some(definition) => {
                 let mut definition = definition.clone();
                 definition.name = name.1.to_string();
+                definition.name_owned_types(name.1);
                 to.standards.insert(name.1.to_string(), definition);
                 true
             }

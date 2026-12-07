@@ -65,23 +65,34 @@ would: a compound element's layer lines, an opening's jambs and glass, a stair's
 holds only the categories set apart from `styles::default_of` (which draws as before: cut pen 10, seen pen 4). What's next on this
 foundation: annotation categories' object styles and subcategories, viewports as windows onto their views, and printing.
 
-**Technical standards.** A project follows a built-in standard (NBR, ISO, ANSI, EU, JIS: `standards.rs`,
-`TechnicalStandard`), one of its own (`Model.standards`, a `StandardDefinition`), or none, which means ISO. A built-in standard is
-a preset of the code and is read-only in a project: its line weights, object styles, sheet margins and title block, and the level
-heads and spot elevations it owns (`level_types`, `spot_elevation_types`, the types of `elevation_types.rs`) can only be changed in
-a copy of the project's. `custom_standard` makes that copy (`like` a built-in or another copy of the project's), and Duplicate starts
+**Technical standards.** A project follows a built-in standard (NBR, ISO, ANSI, EU, JIS and UA — DSTU B A.2.4-4:2009:
+`standards.rs`, `TechnicalStandard`), one of its own (`Model.standards`, a `StandardDefinition`), or none, which means ISO. A
+built-in standard is a preset of the code and is read-only in a project: its line weights, object styles, sheet margins and title
+block, and the level heads, spot elevations, section and elevation types and text types it owns (`level_types`,
+`spot_elevation_types`, `headings.rs`, `text_types`) can only be changed in a copy of the project's. The Ukrainian preset
+(`standards/ua.rs`) sets A0–A4 with a 20 mm binding margin, 5 mm elsewhere and a 185 × 55 mm title block, the 0.18–1.40 mm line
+series, its object styles and BIMCraft Lettering text types, `UA – Standard`, `UA – Section` (Arabic `1—1`), `UA – Elevation`
+(Cyrillic `А—А`, skipping З Й О Ч Ь Ы Ъ), `UA – Level Head` (metres, three places, `±0.000`) and `UA – Spot Elevation` (a
+rectangle frame), with the four `UA – … Head` annotation families and their `Title ← {name}`, `Mark ← {number}`,
+`Name ← {name}`, `Elevation ← {value}` and `Value ← {value}` bindings. Its title block is ДСТУ form 3 (додаток Д): 185 × 55
+mm, the left 65 mm for graphs 14–19 (change table headings) and 10–13 (developed, checked, norm control, approved; name,
+signature, date), the right 120 mm for the designation, object, building, sheet images, stage, sheet number and count, and
+organization, with rows 10/15/10/15/5 mm and a 5 mm “Копировал / Формат” row. `Model::title_block_of` draws it for a sheet
+that names no title block and has no project title block for its paper; the project’s own title block wins. Its numbers are a
+starting point checked against the standard where cited, not a certification. `custom_standard` makes that copy (`like` a built-in or another copy of the project's), and Duplicate starts
 it from what the project draws now (`from_project`), so switching to it changes no drawing. Its own copy is edited whole: name, region,
 references, description, projection, default units, sheet margins, pens, object styles, dimension style, and its own level heads and
 spot elevations; the generic commands (`line_weights`, `object_styles`, `level_type`, `spot_elevation_type`) write to both the project
 and the active copy. Applying a standard (`standard {set}`) copies its values into the project by `adapt_line_weights`,
 `adapt_object_styles`, `adapt_units` and `adapt_annotation_types` (the last on by default, and in `adapt_all`). In the desktop,
-`adapt_annotation_types` and `adopt_dimension_types` are one switch, Adopt Dimension & Annotations. `adopt_dimension_types`
+`adapt_annotation_types` and `adopt_dimension_types` are one switch, Adopt Dimensions & Annotations. `adopt_dimension_types`
 is a setting kept with the project: on, the standard's dimension type (`NBR – Standard`, `ISO – Standard`, …; every setting a
 project dimension type has, and its own name) is put in the project, every dimension already drawn takes it, a new dimension takes
-it by default, the adopted level head and spot elevation (`NBR – Level Head`, `NBR – Spot Elevation`, …) go in and every level and
-spot elevation takes them, and any other dimension, level or spot type is refused with a message saying to change the standard or
+it by default, the adopted level head, spot elevation, section and elevation types (`NBR – Level Head`, `NBR – Spot Elevation`, …;
+`UA – Section`, `UA – Elevation`) go in and every level, spot elevation, section and elevation takes them, and any other dimension,
+level, spot, section or elevation type is refused with a message saying to change the standard or
 turn adoption off; off, the types are the project's again. A standard of the project's is named after itself as it is made, so its
-three types never write over another standard's. Sheet margins are read from the active definition at drawing time
+types never write over another standard's, and its text types are `<name> – Text 2.5` and so on. Sheet margins are read from the active definition at drawing time
 (`Model::standard_margins`), so a copy's own margins are its
 sheets'. A project's values that differ from its standard are shown (`Model::standard_differs`) and are never repaired on opening.
 Projection, and the parts of dimension style a project type has no field for (text in a line break), remain descriptive in this
@@ -945,6 +956,8 @@ grid's type is checked like a dimension's (`Model::check`).
 
 | Field | Meaning | Default |
 |---|---|---|
+| `symbol` | What each end draws: `bubble` with the name, `annotation_family`, or `none` | `bubble` |
+| `heading.family`, `heading.type` | The annotation family and type at each end when `symbol` is `annotation_family` | none |
 | `line_pattern` | A line pattern of the project by name (`lines.rs`), its lengths mm on paper; none, a solid line | `Grid - ISO Dash Dot` for the ISO type |
 | `line_pen` | The pen the line and its bubble are drawn in | 4 (0.18 mm on paper) |
 | `color` | The line's and its name's colour | `[60, 100, 150]` |
@@ -1072,13 +1085,20 @@ the picture shows under them (`dims3d::pick`).
 ## Title blocks
 
 A sheet is drawn with the built-in title box unless it names a title block of the project's own (`Sheet::title_block`, a library
-entry of kind `title-block`, held by GUID in a file like any other name; FORMAT 18). A title block (`titleblock.rs`) is a box, `width`
+entry of kind `title-block`, held by GUID in a file like any other name; FORMAT 18). A technical standard may own a title block
+(`StandardDefinition.title_block_name`/`title_block`): the Ukrainian standard owns ДСТУ form 3 (`UA – Title Block`, 185 × 55),
+and `Model::title_block_of` draws it when the sheet names none and the project has no title block for that paper. A project's own
+title block wins over the standard's. A title block (`titleblock.rs`) is a box, `width`
 by `height` mm, that stands in the sheet's bottom right corner inside the border, where the built-in one stands, with lines (in pens),
-solid fills (a logo) and lettering, all in mm on paper from its own bottom left corner; the border and NBR 17067's folding marks are
+solid fills (a logo) and lettering, all in mm on paper from its own bottom left corner; a sheet fills every field its stamp names in Properties, including the automatic ones it
+overrides (`PROJECT`, `PROJECT_NUMBER`, `BUILDING`, `ORGANIZATION`, `SHEET_NAME`, `SHEET_INDEX`, `SHEET_COUNT`, `PAPER`);
+a text may carry a `wrap` box
+([width, height]) whose words are wrapped and whose size shrinks until the block fits, splitting a word too long for
+its line, so a long sheet or object name never leaves its cell; the border and NBR 17067's folding marks are
 drawn as before, and a view placed by default goes above its height (`sheet::spot`). Lettering may name fields as `{KEY}`: a field the
 title block defines (`fields`: a key, a label for the desktop, a default) is the project's (`scope: project`, one value in
 `Model::title_values`, the same on every sheet) or each sheet's (`scope: sheet`, `Sheet::fields`); the automatic ones (`titleblock::AUTO`:
-PROJECT, SHEET_NAME, SHEET_NUMBER, SCALE (`1 : 100`, or AS INDICATED when the views' differ), DATE in the project's language, SHEET_INDEX and SHEET_COUNT by
+PROJECT, SHEET_NAME, SHEET_NUMBER, SCALE (`1 : 100`, or AS INDICATED when the views' differ), PAPER (A3, ANSI D), DATE in the project's language, SHEET_INDEX and SHEET_COUNT by
 sheet number in reading order, REVISION, the latest of the revision clouds on the sheet and on the views placed on it, and the project's
 information (`project_info`, Manage > Project Information): CLIENT, PROJECT_NUMBER, PROJECT_ADDRESS, PROJECT_STATUS, ISSUE_DATE, AUTHOR,
 ORGANIZATION, ORGANIZATION_DESCRIPTION and BUILDING, which `title_values` sets there too) need no
@@ -1323,7 +1343,34 @@ the project's precision. A type may therefore read metres to three places while 
 elevation now keeps the project's precision: with `units m, decimals 3` it prints `+3.600`, not `+3.60`. The sign stays a
 project setting; a type has no field for it.
 
-The type also draws the marker: a spot elevation's filled triangle, none or a rectangle (`symbol`, `symbol_size`), and a
-level's open triangle, circle or none, with `show_name` for its name over the line and its height below. A rectangle
+The type also draws the marker: a spot elevation's filled triangle, none, a rectangle or an annotation family (`symbol`,
+`symbol_size`), and a level's open triangle, circle, none or an annotation family, with `show_name` for its name over the line
+and its height below. With `annotation_family`, the type's `heading.family` draws the symbol; the built-in mark is not drawn. A rectangle
 symbol puts the text itself in a rectangular frame on the shelf, as Ukrainian drawings mark a level. Edits of both are in Type
 Properties (`leveltypes.rs`), opened by Edit Type in Properties or the Project Browser.
+
+## Section and elevation types
+
+A section and an elevation have a type too: `SectionType` and `ElevationType` (`crate::headings`, the `section_type` and
+`elevation_type` commands). The type owns the marks at a section's ends (`flag`, `tick`, `annotation_family`, `none`) or an elevation's mark
+(`circle_flag`, `arrow`, `annotation_family`, `none`), its heading and its numbering. A section may have a different
+annotation family at each end (`start_family`, `end_family`); an elevation's family is in `heading.family`. While an end's
+marker isn't `annotation_family`, its family fields are shown greyed and are not used. The heading's `label` is a template over `{number}`, `{name}`,
+`{type}` and `{scale}`; none keeps the view's old name, so an old drawing is unchanged. `text_offset` moves the built-in text
+on paper. A heading may name an annotation family (`heading.family`) with a family type, an offset and instance-parameter
+values. The family draws the head instead of the built-in mark: its instance text parameters are bound to the view's own
+values (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`), and its labels read them. If the family,
+its type or a parameter is missing, `Model::check` says so and the drawing falls back to the built-in mark. A family's **Text
+Upright** option (Family Category and Parameters) keeps its labels horizontal, left to right and top to bottom, while its
+lines, fills and dots turn with the instance. Its **Text Rotation** list chooses **Upright** (always horizontal), **Rotate with
+Family** (turn with the symbol, but flip a half-turn back so it reads) or **Follow Family** (turn exactly as the symbol does).
+An elevation's family mark turns perpendicular to its line; the text follows the family's choice.
+
+`numbering` chooses `manual` or `auto`, `arabic` or `cyrillic_upper`, a next value, prefix, suffix, separator and the letters
+an elevation skips. A new view of an automatic type takes the next free number; a manual one takes the **Number** in Properties.
+Existing numbers are kept, and a number is unique among sections and among elevations. `section` and `elevation` take `type` and `number`; `elements` and `modify` give
+and take both, with the finished `heading_text`.
+
+Edits are in Section/Elevation Type Properties (`sectiontypes.rs`), opened by Edit Type. The marker, heading label and text
+offset, numbering and lettering are there; the preview shows the head. Level and spot dialogs (`leveltypes.rs`) also carry a
+Heading group with the same label and text-offset fields; their families are reserved for the same family work.

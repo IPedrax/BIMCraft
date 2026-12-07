@@ -26764,3 +26764,385 @@ msgstr ""
 #: crates/ui-egui/src/standards.rs:655
 msgid "adopted"
 msgstr ""
+
+#: crates/ui-egui/src/editor.rs:848
+msgid "A scan's points, which a family has none of"
+msgstr ""
+
+#: crates/ui-egui/src/dimtypes.rs:97
+#: crates/ui-egui/src/leveltypes.rs:172
+#: crates/ui-egui/src/leveltypes.rs:318
+#: crates/ui-egui/src/sectiontypes.rs:195
+#: crates/ui-egui/src/sectiontypes.rs:329
+#: crates/ui-egui/src/standards.rs:910
+msgid "Adopt Dimensions & Annotations"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:131
+msgid "An annotation family is 2D: it has no sloped host to stay upright on."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:552
+msgid "An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region."
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:844
+msgid "An arc's points along its axes: east, north, west and south"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:739
+msgid "Annotation Families"
+msgstr ""
+
+#: crates/ui-egui/src/gridtypes.rs:80
+#: crates/ui-egui/src/gridtypes.rs:83
+#: crates/ui-egui/src/gridtypes.rs:85
+#: crates/ui-egui/src/gridtypes.rs:88
+#: crates/ui-egui/src/leveltypes.rs:200
+#: crates/ui-egui/src/leveltypes.rs:206
+#: crates/ui-egui/src/leveltypes.rs:209
+#: crates/ui-egui/src/leveltypes.rs:347
+#: crates/ui-egui/src/leveltypes.rs:353
+#: crates/ui-egui/src/leveltypes.rs:356
+#: crates/ui-egui/src/sectiontypes.rs:145
+#: crates/ui-egui/src/sectiontypes.rs:155
+#: crates/ui-egui/src/sectiontypes.rs:166
+#: crates/ui-egui/src/sectiontypes.rs:176
+#: crates/ui-egui/src/sectiontypes.rs:217
+#: crates/ui-egui/src/sectiontypes.rs:219
+#: crates/ui-egui/src/sectiontypes.rs:223
+#: crates/ui-egui/src/sectiontypes.rs:353
+#: crates/ui-egui/src/sectiontypes.rs:355
+msgid "Annotation Family"
+msgstr ""
+
+#: crates/core/src/commands.rs:1478
+msgid "Annotation Symbol"
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:1563
+msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:58
+#: crates/ui-egui/src/sectiontypes.rs:59
+msgid "Arabic"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:656
+msgid "Arc: click its start and its end, then a point the arc passes through"
+msgstr ""
+
+#: crates/ui-egui/src/editor/views.rs:916
+msgid "Arc: click the third point off the line through the first two"
+msgstr ""
+
+#: crates/ui-egui/src/gridtypes.rs:79
+#: crates/ui-egui/src/gridtypes.rs:83
+#: crates/ui-egui/src/gridtypes.rs:86
+msgid "Bubble"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:741
+msgid "Built-in heads"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:164
+#: crates/ui-egui/src/sectiontypes.rs:172
+#: crates/ui-egui/src/sectiontypes.rs:353
+msgid "Circle Flag"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7292
+msgid "Click where the annotation symbol goes."
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:58
+#: crates/ui-egui/src/sectiontypes.rs:59
+#: crates/ui-egui/src/sectiontypes.rs:60
+msgid "Cyrillic Upper"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:668
+msgid "Dot: click where a filled circle goes"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:704
+msgid "Elevation Head"
+msgstr ""
+
+#: crates/core/src/commands.rs:1667
+msgid "Elevation Types"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:708
+msgid "Elevation type name"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:222
+msgid "End Marker"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:71
+msgid "Exclude Letters"
+msgstr ""
+
+#: crates/ui-egui/src/headingui.rs:113
+msgid "Family Offset X"
+msgstr ""
+
+#: crates/ui-egui/src/headingui.rs:114
+msgid "Family Offset Y"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1365
+msgid "Fill Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1363
+msgid "Filled Region Rings"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:677
+msgid "Filled Region: click its ring's corners, then its first corner again or Enter"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:143
+#: crates/ui-egui/src/sectiontypes.rs:151
+#: crates/ui-egui/src/sectiontypes.rs:217
+msgid "Flag"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:106
+msgid "Follow Family"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:830
+#: crates/ui-egui/src/editor/document.rs:459
+#: crates/ui-egui/src/editor/document.rs:1323
+#: crates/ui-egui/src/editor/tabs.rs:339
+#: crates/ui-egui/src/editor.rs:1236
+msgid "Generic Annotation"
+msgstr ""
+
+#: crates/ui-egui/src/gridtypes.rs:96
+#: crates/ui-egui/src/headingui.rs:85
+#: crates/ui-egui/src/headingui.rs:159
+msgid "Heading Family"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:237
+msgid "Heading Family (End Marker)"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:228
+msgid "Heading Family (Start Marker)"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:833
+msgid "How far apart the coordinate grid's points are, in the family's millimetres (1 mm by default)"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:664
+msgid "Label: click where a label reading a parameter goes"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:652
+msgid "Line: click its points in the plan; Enter or a double-click closes it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:686
+msgid "Masking Region: a filled region that hides the model under it"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1458
+msgid "Middle"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:62
+msgid "Next Number"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1434
+msgid "No parameter `{}`. Create it in Family Types, or use one of: {}"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:701
+#: crates/ui-egui/src/standards.rs:728
+msgid "Numbering"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:817
+msgid "Off: a point with nothing to snap to follows the cursor exactly. On: it rounds to the step below."
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:102
+msgid "On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."
+msgstr ""
+
+#: crates/ui-egui/src/gridtypes.rs:97
+#: crates/ui-egui/src/headingui.rs:159
+msgid "Parameter Links"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:238
+msgid "Parameter Links (End Marker)"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:229
+msgid "Parameter Links (Start Marker)"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1361
+msgid "Rings (JSON)"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:105
+msgid "Rotate with Family"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:16
+msgid "Scale with View"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:677
+msgid "Section Head"
+msgstr ""
+
+#: crates/core/src/commands.rs:1651
+msgid "Section Types"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:681
+msgid "Section type name"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:816
+msgid "Snap to coordinates"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:763
+msgid "Snaps: what this family's plans stick to while its symbols are drawn"
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:218
+msgid "Start Marker"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:821
+msgid "Step"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1366
+msgid "Symbol Fill Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1376
+#: crates/ui-egui/src/editor.rs:1382
+msgid "Symbol Line Style"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1452
+msgid "Symbol Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1466
+msgid "Symbol Wrap Width"
+msgstr ""
+
+#: crates/ui-egui/src/headingui.rs:143
+msgid "Text Offset X"
+msgstr ""
+
+#: crates/ui-egui/src/headingui.rs:144
+msgid "Text Offset Y"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:103
+msgid "Text Rotation"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1451
+msgid "Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:660
+msgid "Text: click where plain text goes, then type it in Properties"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:674
+msgid "The built-in title box"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:842
+msgid "The centre of an arc or a dot"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:839
+msgid "The ends of symbols and reference lines, and the points picked so far"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:843
+msgid "The foot of the perpendicular from the last point"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:840
+msgid "The middle of a symbolic line"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:846
+msgid "The nearest point of a symbolic line"
+msgstr ""
+
+#: crates/ui-egui/src/dimtypes.rs:98
+msgid "The project adopts its technical standard's dimension type: change the standard or turn Adopt Dimensions & Annotations off in Manage > Technical Standards."
+msgstr ""
+
+#: crates/ui-egui/src/leveltypes.rs:173
+#: crates/ui-egui/src/leveltypes.rs:319
+#: crates/ui-egui/src/sectiontypes.rs:196
+#: crates/ui-egui/src/sectiontypes.rs:330
+msgid "The project adopts its technical standard's type: change the standard or turn Adopt Dimensions & Annotations off in Manage > Technical Standards."
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:815
+msgid "These apply to the lines, arcs, labels and regions drawn in this family's plan."
+msgstr ""
+
+#: crates/ui-egui/src/sectiontypes.rs:144
+#: crates/ui-egui/src/sectiontypes.rs:153
+#: crates/ui-egui/src/sectiontypes.rs:217
+msgid "Tick"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:104
+msgid "Upright"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1454
+msgid "Vertical Align"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:847
+msgid "Where a label is placed"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:845
+msgid "Where a line from the last point touches an arc"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:841
+msgid "Where two symbolic lines cross"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1465
+msgid "Wrap Width"
+msgstr ""
+
+#: crates/ui-egui/src/editor/views.rs:772
+msgid "annotation symbols are drawn in the plan"
+msgstr ""
+
+#: crates/ui-egui/src/headingui.rs:153
+msgid "{number} is the view's Number in Properties, or Numbering: Automatic."
+msgstr ""

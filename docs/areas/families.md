@@ -1484,7 +1484,9 @@ to the right of someone facing the wall), about z or the normal, so it turns wit
 goes up it. `component {…, host: {face: {element, face}}}` takes `at` [x, y] onto a floor's, a ceiling's or a roof's face
 and [x, y, z] onto a wall's side (its nearest point; [x, y] alone is refused there), `offset` along the face's normal;
 `edit_work_plane {ids, host: {face: …}}` puts components on one. Work Plane reads `Floor : Generic - 200mm : Top`, `elements`
-gives `host_element` and component schedules a Host field. IFC keeps the placement and writes no host relation (IFC4 has
+gives `host_element` and component schedules a Host field. Always Vertical is a component option: an annotation family is 2D
+and has no sloped host to stay upright on, so its row is shown greyed.
+IFC keeps the placement and writes no host relation (IFC4 has
 none for an element that fills nothing). FORMAT 18 holds this change: a build that reads up to 17 knows no `host`, and a file
 of 17 holds none.
 The desktop's Component tool offers Place on Face beside Place on Work Plane: in plan it places on the top of the highest

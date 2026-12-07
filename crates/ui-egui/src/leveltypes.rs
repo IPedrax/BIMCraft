@@ -169,8 +169,8 @@ impl BimApp {
         let r = Modal::new(UiId::new("spot-elevation-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if model.adopt_dimension_types {
-                    ui.label(RichText::new(t("Adopt Dimension & Annotations")).strong());
-                    ui.label(t("The project adopts its technical standard's type: change the standard or turn Adopt Dimension & Annotations off in Manage > Technical Standards."));
+                    ui.label(RichText::new(t("Adopt Dimensions & Annotations")).strong());
+                    ui.label(t("The project adopts its technical standard's type: change the standard or turn Adopt Dimensions & Annotations off in Manage > Technical Standards."));
                 } else if model.standard_locked() {
                     ui.label(RichText::new(t("Built-in — read-only")).strong());
                     ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
@@ -197,15 +197,24 @@ impl BimApp {
                             SpotElevationSymbol::None => t("None").to_string(),
                             SpotElevationSymbol::Triangle => t("Triangle").to_string(),
                             SpotElevationSymbol::Rectangle => t("Rectangle").to_string(),
+                            SpotElevationSymbol::AnnotationFamily => t("Annotation Family").to_string(),
                         };
-                        let symbols = [t("None").to_string(), t("Triangle").to_string(), t("Rectangle").to_string()];
+                        let symbols = [
+                            t("None").to_string(),
+                            t("Triangle").to_string(),
+                            t("Rectangle").to_string(),
+                            t("Annotation Family").to_string(),
+                        ];
                         tb.pick(t("Symbol"), &mut symbol, &symbols);
+                        let family_symbol = symbol == t("Annotation Family");
                         d.t.symbol = if symbol == t("None") {
                             SpotElevationSymbol::None
                         } else if symbol == t("Triangle") {
                             SpotElevationSymbol::Triangle
-                        } else {
+                        } else if symbol == t("Rectangle") {
                             SpotElevationSymbol::Rectangle
+                        } else {
+                            SpotElevationSymbol::AnnotationFamily
                         };
                         tb.drag(t("Symbol Size"), DragValue::new(&mut d.t.symbol_size).range(0.0..=50.0).speed(0.1).max_decimals(2));
                         let mut form = TextForm {
@@ -217,6 +226,7 @@ impl BimApp {
                             width: &mut d.t.width_factor,
                             color: &mut d.t.text_color,
                         };
+                        crate::headingui::heading_rows(tb, &model, &mut d.t.heading, crate::headingui::HeadingKind::Spot, family_symbol);
                         text_rows(tb, &mut form, &mut d.find, &fonts);
                         preview(tb, &model, d.t.format(), false);
                     });
@@ -305,8 +315,8 @@ impl BimApp {
         let r = Modal::new(UiId::new("level-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if model.adopt_dimension_types {
-                    ui.label(RichText::new(t("Adopt Dimension & Annotations")).strong());
-                    ui.label(t("The project adopts its technical standard's type: change the standard or turn Adopt Dimension & Annotations off in Manage > Technical Standards."));
+                    ui.label(RichText::new(t("Adopt Dimensions & Annotations")).strong());
+                    ui.label(t("The project adopts its technical standard's type: change the standard or turn Adopt Dimensions & Annotations off in Manage > Technical Standards."));
                 } else if model.standard_locked() {
                     ui.label(RichText::new(t("Built-in — read-only")).strong());
                     ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
@@ -334,15 +344,24 @@ impl BimApp {
                             LevelSymbol::None => t("None").to_string(),
                             LevelSymbol::Triangle => t("Triangle").to_string(),
                             LevelSymbol::Circle => t("Circle").to_string(),
+                            LevelSymbol::AnnotationFamily => t("Annotation Family").to_string(),
                         };
-                        let symbols = [t("None").to_string(), t("Triangle").to_string(), t("Circle").to_string()];
+                        let symbols = [
+                            t("None").to_string(),
+                            t("Triangle").to_string(),
+                            t("Circle").to_string(),
+                            t("Annotation Family").to_string(),
+                        ];
                         tb.pick(t("Symbol"), &mut symbol, &symbols);
+                        let family_symbol = symbol == t("Annotation Family");
                         d.t.symbol = if symbol == t("None") {
                             LevelSymbol::None
                         } else if symbol == t("Triangle") {
                             LevelSymbol::Triangle
-                        } else {
+                        } else if symbol == t("Circle") {
                             LevelSymbol::Circle
+                        } else {
+                            LevelSymbol::AnnotationFamily
                         };
                         tb.drag(t("Symbol Size"), DragValue::new(&mut d.t.symbol_size).range(0.0..=50.0).speed(0.1).max_decimals(2));
                         let mut form = TextForm {
@@ -354,6 +373,7 @@ impl BimApp {
                             width: &mut d.t.width_factor,
                             color: &mut d.t.text_color,
                         };
+                        crate::headingui::heading_rows(tb, &model, &mut d.t.heading, crate::headingui::HeadingKind::Level, family_symbol);
                         text_rows(tb, &mut form, &mut d.find, &fonts);
                         preview(tb, &model, d.t.format(), true);
                     });

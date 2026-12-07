@@ -174,8 +174,18 @@ pub(crate) fn table(ui: &mut Ui, salt: &str, below: f32, add: impl FnOnce(&mut T
             |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let top = ui.cursor().top();
-                let mut table =
-                    Table { ui, salt: UiId::new((salt, "table")), split, open: true, rows: Vec::new(), lit: Vec::new(), seek: false };
+                let mut table = Table {
+                    ui,
+                    salt: UiId::new((salt, "table")),
+                    split,
+                    open: true,
+                    group_no: 0,
+                    row_no: 0,
+                    enabled: true,
+                    rows: Vec::new(),
+                    lit: Vec::new(),
+                    seek: false,
+                };
                 add(&mut table);
                 let Table { ui, rows, .. } = table;
                 // The column's rule runs down through the empty rows under the last.
@@ -200,6 +210,12 @@ pub(crate) struct Table<'u> {
     split: f32,
     /// Whether the group the rows are in is open.
     open: bool,
+    /// The group the rows are in, and how many rows it has drawn: each row's id is unique across
+    /// groups, so the same label can stand in two of them.
+    group_no: usize,
+    row_no: usize,
+    /// Whether the rows after this take the pointer.
+    enabled: bool,
     /// Where each run of two-column rows starts and ends, which the column's rule is drawn down.
     rows: Vec<(f32, f32)>,
     /// The labels of the rows lit, as a picture beside the table picks what they set; with `seek`, scrolled to the first.
@@ -214,8 +230,15 @@ impl Table<'_> {
         self.seek = seek;
     }
 
+    /// Whether the rows after this take the pointer: false draws them greyed and untouchable.
+    pub(crate) fn enabled(&mut self, on: bool) {
+        self.enabled = on;
+    }
+
     /// A group's bar, which folds it; the rows after are in it.
     pub(crate) fn group(&mut self, name: &str) {
+        self.group_no += 1;
+        self.row_no = 0;
         let id = self.salt.with(("folded", name));
         let folded = self.ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
         if group_header(self.ui, t(name), !folded) {
@@ -244,13 +267,26 @@ impl Table<'_> {
         }
         self.ui.painter().line_segment([r.left_bottom(), r.right_bottom()], Stroke::new(1.0, pal().border.gamma_multiply(0.6)));
         let name = Rect::from_x_y_ranges(r.left() + 8.0..=x - 6.0, r.y_range());
-        let mut cell =
-            self.ui.new_child(UiBuilder::new().id_salt(("name", label)).max_rect(name).layout(Layout::left_to_right(Align::Center)));
+        let row_no = self.row_no;
+        self.row_no += 1;
+        let mut cell = self.ui.new_child(
+            UiBuilder::new().id_salt(("name", self.group_no, label, row_no)).max_rect(name).layout(Layout::left_to_right(Align::Center)),
+        );
         let l = cell.add(Label::new(label).truncate());
-        let cell = Rect::from_x_y_ranges(x + 4.0..=r.right() - 4.0, r.y_range().shrink(2.0));
-        let mut child =
-            self.ui.new_child(UiBuilder::new().id_salt(("row", label)).max_rect(cell).layout(Layout::left_to_right(Align::Center)));
+        if !self.enabled {
+            cell.disable();
+        }
+        let value_rect = Rect::from_x_y_ranges(x + 4.0..=r.right() - 4.0, r.y_range().shrink(2.0));
+        let mut child = self.ui.new_child(
+            UiBuilder::new()
+                .id_salt(("row", self.group_no, label, row_no))
+                .max_rect(value_rect)
+                .layout(Layout::left_to_right(Align::Center)),
+        );
         child.spacing_mut().item_spacing = vec2(4.0, 0.0);
+        if !self.enabled {
+            child.disable();
+        }
         Some(value(&mut child, l.id))
     }
 
@@ -326,9 +362,10 @@ impl Table<'_> {
 
     /// A row picking one of `options`.
     pub(crate) fn pick(&mut self, label: &str, current: &mut String, options: &[String]) {
-        let salt = self.salt;
+        let salt = format!("{}-{}-{}", self.group_no, label, self.row_no);
+        let id = self.salt.value();
         self.row(label, |ui, l| {
-            if let Some(picked) = combo(ui, (salt.value(), label), l, current, options) {
+            if let Some(picked) = combo(ui, (id, &salt), l, current, options) {
                 *current = picked;
             }
         });

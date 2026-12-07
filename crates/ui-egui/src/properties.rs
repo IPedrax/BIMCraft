@@ -514,6 +514,7 @@ fn rows(category: &str) -> &'static [Row] {
         ],
         "section" | "elevation" => &[
             ("Identity Data", "name", "View Name", Text),
+            ("Identity Data", "number", "Number", Text),
             (msg!("Extents"), "crop", "Crop View", Crop),
             ("Extents", "depth", msg!("Far Clip Offset"), Limit(msg!("No Clip"))),
             ("Other", "start", "Start", Point),
@@ -1426,6 +1427,31 @@ fn type_value_changes(values: &[TypeValue], units: Units) -> Result<serde_json::
         out.insert(v.name.clone(), value);
     }
     Ok(out)
+}
+
+/// The interface's name for an automatic title block field.
+fn auto_field_label(key: &str) -> String {
+    t(match key {
+        "PROJECT" => "Project",
+        "PROJECT_NUMBER" => "Project number",
+        "BUILDING" => "Building",
+        "ORGANIZATION" => "Organization",
+        "SHEET_NAME" => "Sheet name",
+        "SHEET_INDEX" => "Sheet index",
+        "SHEET_COUNT" => "Sheet count",
+        "PAPER" => "Paper",
+        "SCALE" => "Scale",
+        "DATE" => "Date",
+        "REVISION" => "Revision",
+        "CLIENT" => "Client",
+        "PROJECT_ADDRESS" => "Address",
+        "PROJECT_STATUS" => "Status",
+        "ISSUE_DATE" => "Issue date",
+        "AUTHOR" => "Author",
+        "ORGANIZATION_DESCRIPTION" => "Organization description",
+        _ => key,
+    })
+    .to_string()
 }
 
 impl BimApp {
@@ -2389,6 +2415,7 @@ impl BimApp {
             .iter()
             .map(|id| match m.elements.get(id) {
                 Some(Element::Component(c)) => Some((c.family.clone(), c.type_name.clone())),
+                Some(Element::Annotation(a)) => Some((a.family.clone(), a.type_name.clone())),
                 _ => None,
             })
             .collect::<Option<_>>()?;
@@ -2491,6 +2518,14 @@ impl BimApp {
             }
             if category == "level" {
                 self.level_type_dialog = Some(crate::leveltypes::LevelTypeDialog::new(&self.session.model, name, elements));
+                return;
+            }
+            if category == "section" {
+                self.section_type_dialog = Some(crate::sectiontypes::SectionTypeDialog::new(&self.session.model, name, elements));
+                return;
+            }
+            if category == "elevation" {
+                self.elevation_type_dialog = Some(crate::sectiontypes::ElevationTypeDialog::new(&self.session.model, name, elements));
                 return;
             }
             if category == "grid" {
@@ -4526,6 +4561,17 @@ impl BimApp {
             _ => built_in.to_string(),
         };
         let values = bimcraft_core::sheet::title_values(model, id);
+        // Every parameter the stamp prints: its own fields, then the automatic ones its texts name. A sheet gives any
+        // of them its value; an empty one shows what the project or the sheet already says.
+        let defined: BTreeSet<String> = tb.iter().flat_map(|t| t.fields.iter()).map(|f| f.key.to_ascii_uppercase()).collect();
+        let mut auto_keys = Vec::new();
+        if let Some(t) = tb {
+            for key in t.texts.iter().flat_map(|text| bimcraft_core::titleblock::keys_in(&text.text)) {
+                if bimcraft_core::titleblock::is_auto(&key) && !defined.contains(&key) && !auto_keys.contains(&key) {
+                    auto_keys.push(key);
+                }
+            }
+        }
         grid(ui, ("sheet-title-block", id), |ui| {
             let label = ui.label(t("Title Block"));
             let shown = match chosen.as_str() {
@@ -4549,6 +4595,16 @@ impl BimApp {
                 let label = ui.label(f.shown());
                 let current = sheet.fields.get(&key).cloned().unwrap_or_default();
                 let hint = values.get(&key).filter(|_| current.is_empty()).cloned().unwrap_or_default();
+                if let Some(typed) = self.field(ui, id, &format!("title.{key}"), current, label.id, &hint) {
+                    let v = if typed.trim().is_empty() { Value::Null } else { json!(typed) };
+                    change = Some(json!({"id": id, "fields": {key: v}}));
+                }
+                ui.end_row();
+            }
+            for key in &auto_keys {
+                let label = ui.label(auto_field_label(key));
+                let current = sheet.fields.get(key).cloned().unwrap_or_default();
+                let hint = values.get(key).filter(|_| current.is_empty()).cloned().unwrap_or_default();
                 if let Some(typed) = self.field(ui, id, &format!("title.{key}"), current, label.id, &hint) {
                     let v = if typed.trim().is_empty() { Value::Null } else { json!(typed) };
                     change = Some(json!({"id": id, "fields": {key: v}}));
