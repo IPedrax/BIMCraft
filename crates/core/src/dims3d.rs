@@ -396,7 +396,7 @@ mod tests {
         let id = across_the_south_wall(&mut s);
         let view = s.model.default_3d().unwrap();
         run(&mut s, "place", json!({"sheet": sheet, "view": view}));
-        let paper = crate::model::paper(&s.model.sheet(sheet).unwrap().size).unwrap();
+        let paper = s.model.sheet(sheet).unwrap().paper().unwrap();
         // The sheet's lines, and the strokes of its PDF page.
         let strokes = |s: &Session| {
             let d = crate::sheet::draw(&s.model, sheet).unwrap();

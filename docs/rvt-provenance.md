@@ -28,8 +28,8 @@ The project owner chose this on 2026-10-21 and accepted the risk below. None of 
 
 1. **A crate of its own.** `crates/rvt`, package `bimcraft-rvt`, `license = "Apache-2.0"` (not the repository's
    MIT OR Apache-2.0, because it holds Apache-2.0 code ported from rvt-rs). `bimcraft-core` never depends on it, and neither
-   does `crates/update`, `crates/ui-egui` or the MCP server's core path. The command line (`apps/bimcraft-cli`) and the desktop
-   (`apps/bimcraft`) take it through the Cargo feature `rvt`, which is on by default; a build without it is
+   does `crates/update` or the MCP server's core path. The command line (`apps/bimcraft-cli`) and the desktop
+   (`crates/ui-rune`; the egui app `apps/bimcraft` did before it) take it through the Cargo feature `rvt`, which is on by default; a build without it is
    `--no-default-features`. A test reads the manifests (`crates/rvt/src/tests.rs`).
 2. **Attribution, as Apache-2.0 asks.** `crates/rvt/LICENSE` is the licence text; `crates/rvt/NOTICE` carries rvt-rs's
    copyright line (Copyright 2026 Griffin Long) and says what was taken; every file with ported code opens with a header that

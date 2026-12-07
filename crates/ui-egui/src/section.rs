@@ -59,6 +59,8 @@ pub struct Cut {
     overlay: Option<render::SectionOverlay>,
     mode: Mode,
     worker: Option<Latest<Request, Frame>>,
+    /// The drawing over the picture as triangles kept on the card, as a plan's are.
+    pub(crate) retained: crate::retained::Retained,
     requested: Option<Request>,
     fitted: Option<(Arc<Model>, Id, View)>,
     levels: std::collections::BTreeMap<Id, (f64, f64)>,
@@ -73,8 +75,14 @@ impl Default for Mode {
 }
 
 impl Cut {
+    /// Whether its worker is making a picture or a drawing over it, or has one not yet shown.
+    pub(crate) fn busy(&self) -> bool {
+        self.worker.as_ref().is_some_and(Latest::busy)
+    }
+
     pub(crate) fn suspend(&mut self) {
         self.worker = None;
+        self.retained = Default::default();
         self.requested = None;
         self.fitted = None;
     }
@@ -240,6 +248,7 @@ impl BimApp {
                         fit_height: (rect.height() - self.canvas.room).max(1.0) as u32,
                         ppp: f64::from(ui.ctx().pixels_per_point()),
                         tints: self.lit_selection().iter().map(|id| (*id, rgb(canvas_pal().accent))).collect(),
+                        card: self.card.section_device(),
                     };
                     if let Err(error) = self.cut.request(ui.ctx(), request) {
                         self.status = Status { text: error, error: true };
@@ -310,7 +319,17 @@ impl BimApp {
         // Modify and Demolish pick what is under the cursor, and the section tools take their references from it.
         let picks = matches!(
             self.tool,
-            Tool::Modify | Tool::Demolish | Tool::Dimension(..) | Tool::Move(_) | Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. }
+            Tool::Modify
+                | Tool::Demolish
+                | Tool::Dimension(..)
+                | Tool::Move(_)
+                | Tool::Copy(_)
+                | Tool::Level
+                | Tool::DetailLine(_)
+                | Tool::Trim(_)
+                | Tool::TrimTo { .. }
+                | Tool::Text
+                | Tool::Spot
         );
         // The level line under the cursor, though a wall or a floor lies nearer: what Aligned to Picked Level takes.
         let pick_level =
@@ -375,6 +394,7 @@ impl BimApp {
                 fit_height: (rect.height() - self.canvas.room).max(1.0) as u32,
                 ppp,
                 tints,
+                card: self.card.section_device(),
             };
             if let Err(error) = self.cut.request(ui.ctx(), request) {
                 self.status = Status { text: error, error: true };
@@ -408,7 +428,14 @@ impl BimApp {
             let image_rect = Rect::from_min_size(place.origin, egui::vec2(source.width as f32, source.height as f32) * k);
             p.image(t.id(), image_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
-        paint(&p, place, &d, &lit, lit_hover, self.thin, &[]);
+        // On the card, from triangles kept while the drawing is the same, as a plan is drawn; else egui's shapes.
+        let pipeline = self.card.canvas();
+        let kept = pipeline
+            .as_ref()
+            .is_some_and(|pipeline| self.cut.retained.paint(ui.ctx(), pipeline, &p, place, rect.min, &d, &lit, lit_hover, self.thin));
+        if !kept {
+            paint(&p, place, &d, &lit, lit_hover, self.thin, &[]);
+        }
         self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), true);
         // Underlay Settings' Move or Rotate is picking here: the view's own clicks wait.
         let picking = self.underlay_pick(ui, &response, &p, rect, &view, id, None);
@@ -528,9 +555,10 @@ impl BimApp {
         let snaps = self.snaps_now();
         let at = |q: (f32, f32)| {
             let p = view.mm(q);
-            // What the view shows there first: a stair's nosing, a detail line's end.
+            // What the view shows there first: a stair's nosing, a detail line's end, a note's anchor, a level, the corner of
+            // the wall or the window under the cursor.
             let reach = bimcraft_core::snap::Reach { point: crate::canvas::SNAP / view.scale, line: f64::from(PICK) / view.scale };
-            let found = bimcraft_core::snap::snap(&model, id, p, reach, &[], false, &snaps);
+            let found = bimcraft_core::drawing_plane::snap(&model, id, hovered, p, reach, &[], false, &snaps);
             if !matches!(found.kind, bimcraft_core::snap::Kind::Free) {
                 return found.at;
             }

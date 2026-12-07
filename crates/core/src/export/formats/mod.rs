@@ -1,7 +1,7 @@
 //! The built-in formats, a file each for each kind of writer, and what they share: a drawing in the page setup's colours and
 //! lines. A format not written yet is [`Planned`], listed so the dialog can show it and an export to it says so.
 
-mod coordination;
+pub(crate) mod coordination;
 mod document;
 mod line;
 mod mesh;
@@ -46,6 +46,7 @@ pub fn builtin() -> Vec<Arc<dyn Format>> {
         Arc::new(Xlsx),
         Arc::new(Ods),
         Arc::new(Bcf),
+        Arc::new(coordination::Bcf3),
     ]
 }
 
@@ -126,7 +127,7 @@ pub fn styled(d: &Drawing, setup: &PageSetup) -> Option<Drawing> {
                 dash: dash.clone(),
                 closed: *closed,
             },
-            Prim::Image { at, width, height, rgba, ink: is_ink } => Prim::Image {
+            Prim::Image { at, width, height, rgba, ink: is_ink, angle } => Prim::Image {
                 at: *at,
                 width: *width,
                 height: *height,
@@ -143,6 +144,7 @@ pub fn styled(d: &Drawing, setup: &PageSetup) -> Option<Drawing> {
                         .collect(),
                 },
                 ink: *is_ink,
+                angle: *angle,
             },
         }
     }))

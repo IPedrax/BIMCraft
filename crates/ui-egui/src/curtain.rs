@@ -9,7 +9,7 @@ use bimcraft_core::curtain::{
     self, Address, Continuous, CurtainEdits, CurtainLayout, Direction, Fit, GridWay, Join, Justify, MullionPick, Way,
 };
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, Model};
+use bimcraft_core::model::{Element, Id, Location, Model};
 use bimcraft_core::units::Units;
 use bimcraft_core::walls;
 use bimcraft_i18n::msg;
@@ -38,7 +38,12 @@ pub(crate) struct CurtainEditor {
     l: CurtainLayout,
     columns: Vec<String>,
     rows: Vec<String>,
+    /// How far each column's rows shift up and each row's columns shift along, as typed: one beside each segment.
+    column_offsets: Vec<String>,
+    row_offsets: Vec<String>,
     smallest: String,
+    /// How far the whole pattern is turned, degrees, as typed.
+    angle: String,
     selected: Vec<Piece>,
     error: Option<String>,
 }
@@ -51,19 +56,44 @@ fn letter(i: usize) -> String {
 
 /// A combo box in a row of its own, named `label`: what was picked.
 fn row(ui: &mut Ui, label: &str, current: &str, options: &[String]) -> Option<String> {
+    hinted_row(ui, label, current, options, None)
+}
+
+/// [`row`], saying `hint` when hovered.
+fn hinted_row(ui: &mut Ui, label: &str, current: &str, options: &[String], hint: Option<&str>) -> Option<String> {
     ui.horizontal(|ui| {
         let name = ui.add_sized(vec2(130.0, 20.0), egui::Label::new(label));
-        crate::properties::combo(ui, (0, label), name.id, current, options)
+        let Some(h) = hint else { return crate::properties::combo(ui, (0, label), name.id, current, options) };
+        let name = name.on_hover_text(h);
+        // As `properties::combo`, the drop-down saying it too.
+        let mut picked = None;
+        let c = egui::ComboBox::from_id_salt((0, label)).selected_text(current).width(ui.available_width()).truncate().show_ui(ui, |ui| {
+            for o in options {
+                if ui.selectable_label(o == current, o).clicked() && o != current {
+                    picked = Some(o.clone());
+                }
+            }
+        });
+        c.response.labelled_by(name.id).on_hover_text(h);
+        picked
     })
     .inner
 }
 
 /// A row choosing one of `options`, each a value and its label.
 fn choice<T: Copy + PartialEq>(ui: &mut Ui, label: &str, value: &mut T, options: &[(T, &str)]) {
-    let labels: Vec<String> = options.iter().map(|(_, l)| t(l).to_string()).collect();
-    let now = options.iter().position(|(v, _)| v == value).and_then(|i| labels.get(i)).cloned().unwrap_or_default();
-    if let Some(picked) = row(ui, label, &now, &labels)
-        && let Some((v, _)) = labels.iter().position(|l| *l == picked).and_then(|i| options.get(i))
+    let plain: Vec<(T, &str, &str)> = options.iter().map(|(v, l)| (*v, *l, "")).collect();
+    hinted_choice(ui, label, value, &plain);
+}
+
+/// [`choice`] whose options each say what they do (`(value, label, hint)`): the chosen one's, on hovering the row.
+fn hinted_choice<T: Copy + PartialEq>(ui: &mut Ui, label: &str, value: &mut T, options: &[(T, &str, &str)]) {
+    let labels: Vec<String> = options.iter().map(|(_, l, _)| t(l).to_string()).collect();
+    let now = options.iter().position(|(v, ..)| v == value);
+    let current = now.and_then(|i| labels.get(i)).cloned().unwrap_or_default();
+    let hint = now.and_then(|i| options.get(i)).map(|(_, _, h)| *h).filter(|h| !h.is_empty()).map(t);
+    if let Some(picked) = hinted_row(ui, label, &current, &labels, hint)
+        && let Some((v, ..)) = labels.iter().position(|l| *l == picked).and_then(|i| options.get(i))
     {
         *value = *v;
     }
@@ -73,11 +103,15 @@ impl CurtainEditor {
     fn new(m: &Model, name: &str) -> Option<CurtainEditor> {
         let l = m.types.wall.get(name)?.curtain.clone()?;
         let typed = |d: &Direction| d.segments.iter().map(|s| m.field(*s)).collect::<Vec<_>>();
+        let offsets = |d: &Direction| (0..d.segments.len()).map(|i| m.field(d.offset(i))).collect::<Vec<_>>();
         Some(CurtainEditor {
             name: name.to_string(),
             columns: typed(&l.columns),
             rows: typed(&l.rows),
+            column_offsets: offsets(&l.columns),
+            row_offsets: offsets(&l.rows),
             smallest: m.field(l.min_panel),
+            angle: format!("{}", l.angle),
             l,
             selected: Vec::new(),
             error: None,
@@ -88,6 +122,7 @@ impl CurtainEditor {
         let size = self.l.columns.segments.last().copied().unwrap_or(1000.0);
         self.l.columns.segments.push(size);
         self.columns.push(self.columns.last().cloned().unwrap_or_default());
+        self.column_offsets.push(self.column_offsets.last().cloned().unwrap_or_default());
         for row in &mut self.l.panels {
             row.push(row.last().cloned().flatten());
         }
@@ -100,6 +135,7 @@ impl CurtainEditor {
         let size = self.l.rows.segments.last().copied().unwrap_or(1000.0);
         self.l.rows.segments.push(size);
         self.rows.push(self.rows.last().cloned().unwrap_or_default());
+        self.row_offsets.push(self.row_offsets.last().cloned().unwrap_or_default());
         self.l.panels.push(self.l.panels.last().cloned().unwrap_or_default());
         self.l.vertical.push(self.l.vertical.last().cloned().unwrap_or_default());
         self.l.horizontal.push(self.l.horizontal.last().cloned().unwrap_or_default());
@@ -109,6 +145,7 @@ impl CurtainEditor {
         if self.l.columns.segments.len() > 1 {
             self.l.columns.segments.pop();
             self.columns.pop();
+            self.column_offsets.pop();
             self.l.panels.iter_mut().for_each(|r| drop(r.pop()));
             self.l.vertical.iter_mut().chain(self.l.horizontal.iter_mut()).for_each(|r| drop(r.pop()));
             self.selected.clear();
@@ -119,6 +156,7 @@ impl CurtainEditor {
         if self.l.rows.segments.len() > 1 {
             self.l.rows.segments.pop();
             self.rows.pop();
+            self.row_offsets.pop();
             self.l.panels.pop();
             self.l.vertical.pop();
             self.l.horizontal.pop();
@@ -136,7 +174,17 @@ impl CurtainEditor {
         };
         read(&self.columns, &mut self.l.columns.segments)?;
         read(&self.rows, &mut self.l.rows.segments)?;
+        // Offsets one for each segment, none kept when they're all 0.
+        let offsets = |typed: &[String]| -> Result<Vec<f64>, String> {
+            let mut out = vec![0.0; typed.len()];
+            read(typed, &mut out)?;
+            Ok(if out.iter().all(|o| *o == 0.0) { Vec::new() } else { out })
+        };
+        self.l.columns.offsets = offsets(&self.column_offsets)?;
+        self.l.rows.offsets = offsets(&self.row_offsets)?;
         self.l.min_panel = units.parse(&self.smallest).ok_or_else(|| tf("`{}` is not a length", &[&self.smallest]))?;
+        self.l.angle =
+            self.angle.trim().trim_end_matches('°').trim().parse::<f64>().map_err(|_| tf("`{}` is not an angle", &[&self.angle]))?;
         Ok(())
     }
 
@@ -319,18 +367,27 @@ impl CurtainEditor {
         }
     }
 
-    /// A list of a way's segments, with its fit and justification.
-    fn way(ui: &mut Ui, columns: bool, d: &mut Direction, typed: &mut [String], units: Units) -> (bool, bool) {
+    /// A list of a way's segments, each with its offset (how far what crosses it is shifted), then its fit and justification.
+    fn way(ui: &mut Ui, columns: bool, d: &mut Direction, typed: &mut [String], offsets: &mut [String], units: Units) -> (bool, bool) {
         let (one, fit_label, justify_label) = if columns {
             (t("Column"), t("Column Fit"), t("Column Justification"))
         } else {
             (t("Row"), t("Row Fit"), t("Row Justification"))
         };
-        for (i, text) in typed.iter_mut().enumerate() {
+        // A column's rows go up by its offset, a row's columns along: rows of two, the second offset half a module, are a brick bond.
+        let shift = if columns {
+            t("How far the rows in this column are shifted up")
+        } else {
+            t("How far the columns in this row are shifted along")
+        };
+        for (i, (text, offset)) in typed.iter_mut().zip(offsets.iter_mut()).enumerate() {
             ui.horizontal(|ui| {
                 let id = if columns { letter(i) } else { (i + 1).to_string() };
-                let name = ui.add_sized(vec2(90.0, 20.0), egui::Label::new(format!("{one} {id}")));
-                ui.add(TextEdit::singleline(text).desired_width(90.0)).labelled_by(name.id);
+                let name = ui.add_sized(vec2(70.0, 20.0), egui::Label::new(format!("{one} {id}")));
+                ui.add(TextEdit::singleline(text).desired_width(60.0)).labelled_by(name.id);
+                ui.label(units.name());
+                let by = ui.label(t("Offset")).on_hover_text(shift);
+                ui.add(TextEdit::singleline(offset).desired_width(50.0)).labelled_by(by.id).on_hover_text(shift);
                 ui.label(units.name());
             });
         }
@@ -346,15 +403,24 @@ impl CurtainEditor {
             &mut d.fit,
             &[(Fit::Flexible, msg!("Last Grid Flexible")), (Fit::Fixed, msg!("Fixed Grid")), (Fit::Evenly, msg!("Fit Evenly"))],
         );
-        choice(
+        // Centre and Centre Line differ where an odd number of whole modules fits: a panel in the middle, or a grid line.
+        hinted_choice(
             ui,
             justify_label,
             &mut d.justify,
             &[
-                (Justify::Start, msg!("Start")),
-                (Justify::Centre, msg!("Centre")),
-                (Justify::CentreLine, msg!("Centre Line")),
-                (Justify::End, msg!("End")),
+                (Justify::Start, msg!("Start"), msg!("The pattern is laid from the wall's start; what's left over is at its end.")),
+                (
+                    Justify::Centre,
+                    msg!("Centre"),
+                    msg!("Whole modules are centred on the wall, and what's left over is shared equally between its two ends."),
+                ),
+                (
+                    Justify::CentreLine,
+                    msg!("Centre Line"),
+                    msg!("A grid line stands at the middle of the wall, and the pattern is laid either way from it."),
+                ),
+                (Justify::End, msg!("End"), msg!("The pattern is laid from the wall's end; what's left over is at its start.")),
             ],
         );
         (add, remove)
@@ -535,7 +601,8 @@ fn grid_line(at: Address) -> (GridWay, i64) {
         Address::Cell { column, .. }
         | Address::Vertical { column, .. }
         | Address::Horizontal { column, .. }
-        | Address::Corner { column, .. } => (GridWay::Vertical, column),
+        | Address::Corner { column, .. }
+        | Address::Edge { column, .. } => (GridWay::Vertical, column),
     }
 }
 
@@ -567,6 +634,8 @@ impl BimApp {
             Address::Vertical { column, row } => (t("Vertical Mullion"), column, row, model.type_names("mullion")),
             Address::Horizontal { column, row } => (t("Horizontal Mullion"), column, row, model.type_names("mullion")),
             Address::Corner { column, row } => (t("Corner Mullion"), column, row, model.type_names("cornermullion")),
+            // A shaped wall's border: its ring and its edge, as `column` and `row`.
+            Address::Edge { column, row } => (t("Border Mullion"), column, row, model.type_names("mullion")),
             Address::VerticalGrid { .. } | Address::HorizontalGrid { .. } => return,
         };
         let picked = self.curtain_parts_picked().len();
@@ -898,8 +967,8 @@ impl BimApp {
                     ui.vertical(|ui| {
                         ui.set_width(330.0);
                         ui.strong(t("Vertical Grid"));
-                        let (typed, dir) = (&mut d.columns, &mut d.l.columns);
-                        let (add, remove) = CurtainEditor::way(ui, true, dir, typed, model.units);
+                        let (typed, offsets, dir) = (&mut d.columns, &mut d.column_offsets, &mut d.l.columns);
+                        let (add, remove) = CurtainEditor::way(ui, true, dir, typed, offsets, model.units);
                         if add {
                             d.add_column();
                         }
@@ -908,8 +977,8 @@ impl BimApp {
                         }
                         ui.separator();
                         ui.strong(t("Horizontal Grid"));
-                        let (typed, dir) = (&mut d.rows, &mut d.l.rows);
-                        let (add, remove) = CurtainEditor::way(ui, false, dir, typed, model.units);
+                        let (typed, offsets, dir) = (&mut d.rows, &mut d.row_offsets, &mut d.l.rows);
+                        let (add, remove) = CurtainEditor::way(ui, false, dir, typed, offsets, model.units);
                         if add {
                             d.add_row();
                         }
@@ -931,6 +1000,12 @@ impl BimApp {
                             let name = ui.add_sized(vec2(130.0, 20.0), egui::Label::new(t("Smallest Panel")));
                             ui.add(TextEdit::singleline(&mut d.smallest).desired_width(90.0)).labelled_by(name.id);
                             ui.label(model.units.name());
+                        });
+                        // Turned: square modules at 45° are diamonds.
+                        ui.horizontal(|ui| {
+                            let name = ui.add_sized(vec2(130.0, 20.0), egui::Label::new(t("Pattern Angle")));
+                            ui.add(TextEdit::singleline(&mut d.angle).desired_width(90.0)).labelled_by(name.id);
+                            ui.label("°");
                         });
                     });
                     ui.vertical(|ui| {
@@ -981,7 +1056,13 @@ impl BimApp {
         let same = self.curtain_seen.as_ref().is_some_and(|m| Arc::ptr_eq(m, &self.session.model));
         if !same {
             let model = Arc::clone(&self.session.model);
-            let now: BTreeSet<Id> = curtain::malformed_walls(&model).into_iter().collect();
+            // Laid out again where an edit changed something, rather than every curtain wall of the project at each edit.
+            let now: BTreeSet<Id> = match &self.curtain_seen {
+                Some(seen) if seen.uid == model.uid => curtain::malformed_since(&model, seen, &self.curtain_known),
+                _ => curtain::malformed_walls(&model),
+            }
+            .into_iter()
+            .collect();
             let opened = self.curtain_seen.as_ref().is_none_or(|m| m.uid != model.uid);
             let new: Vec<Id> = now.difference(&self.curtain_known).copied().collect();
             if !opened && !new.is_empty() {
@@ -1024,6 +1105,57 @@ impl BimApp {
         }
         if remove || myself || r.should_close() {
             self.curtain_asking.clear();
+        }
+    }
+}
+
+/// Walls given a curtain wall type stand on a face: their location line is the exterior or the interior one. One on another
+/// line would be refused, so the change waits on the question which face, or Cancel.
+impl BimApp {
+    /// `modify` with `p`, a change of type: asked first, where it makes walls on a line inside them curtain walls.
+    pub(crate) fn modify_type(&mut self, p: serde_json::Value) {
+        let m = &self.session.model;
+        let curtain = p["type"].as_str().and_then(|n| m.types.wall.get(n)).is_some_and(|t| t.curtain.is_some());
+        let ids: Vec<Id> = p["ids"].as_array().map(|a| a.iter().filter_map(serde_json::Value::as_u64).collect()).unwrap_or_default();
+        let inside =
+            ids.iter().filter_map(|id| m.wall(*id)).any(|w| !matches!(w.location, Location::ExteriorFinish | Location::InteriorFinish));
+        if curtain && inside && p.get("location").is_none() {
+            self.curtain_location = Some(p);
+        } else {
+            self.run("modify", p);
+        }
+    }
+
+    /// The question: the location line moved to the exterior face or the interior one, the wall staying where it is, and its
+    /// type changed with it in one step; or Cancel, and nothing changes.
+    pub(crate) fn curtain_location_window(&mut self, ctx: &Context) {
+        let Some(p) = self.curtain_location.as_ref() else { return };
+        let mut picked: Option<Location> = None;
+        let mut cancel = false;
+        let r = Modal::new(UiId::new("curtain-location"), t("Curtain Wall Location Line")).width(440.0).show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                ui.add_space(6.0);
+                ui.label(t("A curtain wall's location line is its exterior or interior face. Move the location line to:"));
+            });
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    cancel = ui.button(t("Cancel")).clicked();
+                    for loc in [Location::InteriorFinish, Location::ExteriorFinish] {
+                        if ui.button(t(loc.label())).clicked() {
+                            picked = Some(loc);
+                        }
+                    }
+                });
+            });
+        });
+        let mut p = p.clone();
+        if let Some(loc) = picked {
+            p["location"] = json!(loc.name());
+            p["keep"] = json!("body");
+            self.curtain_location = None;
+            self.run("modify", p);
+        } else if cancel || r.should_close() {
+            self.curtain_location = None;
         }
     }
 }

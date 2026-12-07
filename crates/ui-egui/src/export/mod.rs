@@ -712,7 +712,7 @@ pub(crate) fn format_options(
         });
         o.quality = Some(quality);
     }
-    if format.id() == "bcf" {
+    if matches!(format.id(), "bcf" | "bcf3") {
         ui.label(
             RichText::new(tf(msg!("The topic is about the {} elements selected."), &[&o.selected.len().to_string()])).color(pal().muted),
         );

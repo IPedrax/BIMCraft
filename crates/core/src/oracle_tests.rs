@@ -395,3 +395,214 @@ fn random_edits_of_the_other_kinds_check_sync_and_draw_the_same_by_what_changed_
         assert!(kinds.contains(cmd), "no `{cmd}` was taken: {kinds:?}");
     }
 }
+
+/// The kinds of element the random edits above don't reach: neither in the projects they start from nor made by them. A
+/// cache kept from one command to the next ([the plan](../../docs/spatial-core-plan.md), piece 6) is only held to the full
+/// computation for the kinds the oracles edit, so a kind named here needs its own oracle before such a cache reads it.
+const NOT_EDITED_AT_RANDOM: &[&str] = &[
+    "annotation",
+    "cable",
+    "cadimport",
+    "circuit",
+    "column",
+    "detail",
+    "detailgroup",
+    "downconductor",
+    "duct",
+    "elevation",
+    "footing",
+    "framingsystem",
+    "grid",
+    "groundconductor",
+    "image",
+    "link",
+    "mass",
+    "modelgroup",
+    "panelschedule",
+    "planview",
+    "pointcloud",
+    "project",
+    "propertyline",
+    "railing",
+    "ramp",
+    "rebardetail",
+    "refplane",
+    "repeatingdetail",
+    "roomseparator",
+    "section",
+    "sheet",
+    "stair",
+    "stripfooting",
+    "structuralframing",
+    "table",
+    "toposolid",
+    "viewport",
+    "wire",
+];
+
+/// Every kind of element is either edited at random by an oracle above or named in [`NOT_EDITED_AT_RANDOM`]: a new kind
+/// fails here until whoever adds it decides which, so a cache never reads a kind no oracle holds it to unnoticed.
+#[test]
+fn every_kind_of_element_is_edited_at_random_or_named_as_not() {
+    // serde names every variant when it meets one it doesn't know.
+    let e = serde_json::from_value::<Element>(json!({"category": "nothing"})).unwrap_err().to_string();
+    let kinds: std::collections::BTreeSet<&str> = e.split('`').skip(3).step_by(2).collect();
+    assert!(kinds.len() > 30, "{e}");
+    // What the oracles start from, and what their edits make.
+    let mut framed = Session::new();
+    framed.reset(tower_on(Plate::SMALL, 1).unwrap_or_else(|e| panic!("{e}")), None);
+    frame_some(&mut framed);
+    let annotated = crate::sample::tower::annotated(Plate::SMALL, 1).unwrap_or_else(|e| panic!("{e}"));
+    let two = tower_on(Plate::SMALL, 2).unwrap_or_else(|e| panic!("{e}"));
+    let made = [
+        "wall",
+        "door",
+        "room",
+        "line",
+        "text",
+        "region",
+        "dimension",
+        "dimension3d",
+        "view3d",
+        "roof",
+        "rebar",
+        "spot",
+        "component",
+        "schedule",
+    ];
+    let mut edited: std::collections::BTreeSet<String> = made.iter().map(|k| k.to_string()).collect();
+    for m in [&framed.model, &annotated, &two] {
+        for e in m.elements.values() {
+            let v = serde_json::to_value(e).unwrap_or_else(|e| panic!("{e}"));
+            edited.extend(v["category"].as_str().map(str::to_string));
+        }
+    }
+    let missing: Vec<&str> = kinds.iter().copied().filter(|k| !edited.contains(*k) && !NOT_EDITED_AT_RANDOM.contains(k)).collect();
+    assert!(missing.is_empty(), "no oracle edits these kinds; add them to one, or to NOT_EDITED_AT_RANDOM: {missing:?}");
+    let stale: Vec<&&str> = NOT_EDITED_AT_RANDOM.iter().filter(|k| edited.contains(**k) || !kinds.contains(**k)).collect();
+    assert!(stale.is_empty(), "these are edited at random now, or are no kind: take them out of NOT_EDITED_AT_RANDOM: {stale:?}");
+}
+
+/// Random edits of each kind the oracles above make, on a small tower and its annotated plan, each plan drawn again after them from
+/// the draw before ([`crate::render::draw_near_kept`]), fitted and zoomed in, floor and ceiling: what is drawn again is held to the
+/// whole plan drawn again, primitive for primitive, in the draw itself.
+#[test]
+fn random_edits_draw_a_plan_again_as_the_whole_plan_draws() {
+    use crate::render::{View, draw_near_kept, plan_fit};
+    type Edit = fn(&mut Session, &mut Dice) -> (String, Value);
+    let towers = [
+        ("edit", tower_on(Plate::SMALL, 1).unwrap(), edit as Edit),
+        ("edit_2d", crate::sample::tower::annotated(Plate::SMALL, 1).unwrap_or_else(|e| panic!("{e}")), edit_2d as Edit),
+        ("edit_more", tower_on(Plate::SMALL, 2).unwrap(), edit_more as Edit),
+    ];
+    for (name, model, edit) in towers {
+        for seed in [1u64, 2] {
+            let mut s = Session::new();
+            s.reset(model.clone(), None);
+            s.execute("move", &json!({"ids": [], "by": [0, 0]})).ok();
+            let level = s.model.levels()[0].0;
+            let fit = plan_fit(&s.model, level, 800, 600, false);
+            let views = [fit, View { scale: fit.scale * 5.0, cx: fit.cx + 4000.0, cy: fit.cy - 3000.0, ..fit }];
+            let mut kept: Vec<Option<crate::render::PlanKept>> = (0..4).map(|_| None).collect();
+            let mut dice = Dice(0x5eed_a6a1_0000_0001 ^ seed);
+            let (mut drawn, mut again) = (0, 0);
+            for n in 0..50 {
+                let (cmd, p) = edit(&mut s, &mut dice);
+                let _ = s.execute(&cmd, &p);
+                // Each view now and then, so a draw comes after one edit or several.
+                for (k, view) in views.iter().enumerate() {
+                    for (c, ceiling) in [false, true].into_iter().enumerate() {
+                        let slot = k * 2 + c;
+                        if (n + slot) % 3 != 0 {
+                            continue;
+                        }
+                        let (_, next) = draw_near_kept(&s.model, level, *view, ceiling, kept[slot].take());
+                        drawn += 1;
+                        again += usize::from(next.again);
+                        kept[slot] = Some(next);
+                    }
+                }
+            }
+            assert!(again * 3 >= drawn, "{name}, seed {seed}: only {again} of {drawn} plans drawn again");
+        }
+    }
+}
+
+/// Random edits of each kind the oracles above make, on small towers, a section and an elevation of each brought up to date after
+/// them from the work before ([`crate::render::SectionWork::update_in_place`]): its solids and points are held to the whole work's in the
+/// update itself, and here the picture and the drawing over it to the whole work's, pixel for pixel.
+#[test]
+fn random_edits_bring_a_section_up_to_date_as_the_whole_section_draws() {
+    use crate::render::{
+        SectionKept, SectionOverlay, SectionWork, png, section_fit_with, section_picture_kept_cancellable, section_picture_with,
+    };
+    type Edit = fn(&mut Session, &mut Dice) -> (String, Value);
+    let towers =
+        [("edit", tower_on(Plate::SMALL, 1).unwrap(), edit as Edit), ("edit_more", tower_on(Plate::SMALL, 2).unwrap(), edit_more as Edit)];
+    for (name, model, edit) in towers {
+        for seed in [1u64, 2] {
+            let mut s = Session::new();
+            s.reset(model.clone(), None);
+            let views: Vec<Id> = [
+                s.execute("section", &json!({"start": [-2000, 9000], "end": [40_000, 9000]})),
+                s.execute("elevation", &json!({"facing": "south"})),
+            ]
+            .into_iter()
+            .map(|r| r.unwrap_or_else(|e| panic!("{e}"))["id"].as_u64().unwrap_or_else(|| panic!("a view's id")))
+            .collect();
+            let mut before = std::sync::Arc::clone(&s.model);
+            let mut work = SectionWork::new_deferred(&before);
+            let mut dice = Dice(0x5ec7_10f0_0000_0001 ^ seed);
+            let (mut done, mut kept) = (0, 0);
+            // Each view framed once, so the picture after an edit can be made from the one before it.
+            let framed: Vec<_> = views.iter().map(|id| section_fit_with(&before, &work, *id, 400, 300)).collect();
+            let mut pictures: Vec<Option<SectionKept>> = views.iter().map(|_| None).collect();
+            let (mut drawn, mut again_drawn) = (0, 0);
+            for n in 0..30 {
+                let (cmd, p) = edit(&mut s, &mut dice);
+                let _ = s.execute(&cmd, &p);
+                // Now and then, so an update comes after one edit or several.
+                if n % 2 == 1 {
+                    continue;
+                }
+                let m = std::sync::Arc::clone(&s.model);
+                let again = work.update_in_place(&before, &m, &|| false) == Some(true);
+                kept += usize::from(again);
+                done += 1;
+                if !again {
+                    work = SectionWork::new_deferred(&m);
+                }
+                let whole = SectionWork::new(&m);
+                for &id in &views {
+                    let fit = section_fit_with(&m, &whole, id, 400, 300);
+                    assert_eq!(fit, section_fit_with(&m, &work, id, 400, 300), "{name} {seed} #{n}: the fit");
+                    let picture = section_picture_with(&m, &work, id, fit, &[]);
+                    let theirs = section_picture_with(&m, &whole, id, fit, &[]);
+                    let (Some(picture), Some(theirs)) = (picture, theirs) else { panic!("{name} {seed} #{n}: no picture") };
+                    if let Err(e) = picture.same_as(&theirs) {
+                        panic!("{name} {seed} #{n} after {cmd} {p}: the section's picture isn't the whole work's: {e}");
+                    }
+                    let over = png(&SectionOverlay::new(&m, &work, id, fit).draw(&m, Some(&picture)));
+                    let whole_over = png(&SectionOverlay::new(&m, &whole, id, fit).draw(&m, Some(&theirs)));
+                    assert!(over == whole_over, "{name} {seed} #{n} after {cmd} {p}: the drawing over the section isn't the whole work's");
+                }
+                // The picture of each, framed as it was, from the one before the edit: held to the picture made whole in the call.
+                for (k, &id) in views.iter().enumerate() {
+                    let slot = pictures.get_mut(k).unwrap_or_else(|| panic!("a slot"));
+                    let (picture, next) = section_picture_kept_cancellable(&m, &work, (id, framed[k]), &[], slot.take(), &|| false)
+                        .unwrap_or_else(|| panic!("{name} {seed} #{n}: no picture"));
+                    let theirs = section_picture_with(&m, &whole, id, framed[k], &[]).unwrap_or_else(|| panic!("a picture"));
+                    if let Err(e) = picture.same_as(&theirs) {
+                        panic!("{name} {seed} #{n} after {cmd} {p}: the section's picture from the one before isn't the whole work's: {e}");
+                    }
+                    drawn += 1;
+                    again_drawn += usize::from(next.again());
+                    *slot = Some(next);
+                }
+                before = m;
+            }
+            assert!(kept * 2 >= done, "{name}, seed {seed}: only {kept} of {done} sections brought up to date");
+            assert!(again_drawn * 3 >= drawn, "{name}, seed {seed}: only {again_drawn} of {drawn} pictures made from the one before");
+        }
+    }
+}

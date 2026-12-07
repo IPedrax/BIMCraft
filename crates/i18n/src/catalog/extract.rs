@@ -121,7 +121,7 @@ impl<'ast> Visit<'ast> for Extractor<'_> {
     }
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
-        // Only Language::word is a translating method; egui's label/button methods are not.
+        // Only Language::word is a translating method; the widgets' label and button methods are not.
         if call.method == "word" {
             self.arguments("word", &call.args.iter().collect::<Vec<_>>());
         }
@@ -160,23 +160,27 @@ fn sources(directory: &Path, paths: &mut BTreeSet<PathBuf>) -> Result<(), String
 }
 
 pub fn extract(root: &Path, domain: &str) -> Result<Document, String> {
-    let directory = match domain {
-        "ui" => "crates/ui-egui/src",
-        "project" => "crates/core/src",
+    // The folders whose calls to `t`, `tf`, `tc` and the widget helpers are messages: both windows for the interface's template, which
+    // also reads the core for its `msg!` and `ui_msg!` markers (the labels of commands and shortcuts) and for nothing else of it.
+    // A folder that is not there is an error.
+    let read: &[&str] = match domain {
+        "ui" => &["crates/ui-egui/src", "apps/bimcraft/src", "crates/ui-rune/src"],
+        "project" => &["crates/core/src"],
         _ => return Err(format!("unknown domain {domain:?}")),
     };
     let mut paths = BTreeSet::new();
-    sources(&root.join(directory), &mut paths)?;
+    for directory in read {
+        sources(&root.join(directory), &mut paths)?;
+    }
     if domain == "ui" {
         sources(&root.join("crates/core/src"), &mut paths)?;
-        sources(&root.join("apps/bimcraft/src"), &mut paths)?;
     }
     let mut entries = Entries::new();
     for path in paths {
         let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
         let syntax = syn::parse_file(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         let relative = path.strip_prefix(root).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/");
-        let markers_only = !relative.starts_with(directory);
+        let markers_only = !read.iter().any(|directory| relative.starts_with(directory));
         let mut extractor =
             Extractor { entries: &mut entries, path: relative, lines: text.lines().collect(), ui: domain == "ui", markers_only };
         extractor.visit_file(&syntax);
@@ -225,5 +229,53 @@ mod tests {
                 ("", "In macro")
             ])
         );
+    }
+
+    fn write(root: &Path, file: &str, code: &str) {
+        let path = root.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, code).unwrap();
+    }
+
+    fn keys(document: &Document) -> BTreeSet<&str> {
+        document.entries.keys().map(|(_, message)| message.as_str()).collect()
+    }
+
+    /// The egui window's two folders, which the interface's template needs beside Rune's.
+    fn egui_window(root: &Path) {
+        write(root, "crates/ui-egui/src/e.rs", r#"fn f() { t("Egui words"); }"#);
+        write(root, "apps/bimcraft/src/main.rs", "fn main() {}");
+    }
+
+    #[test]
+    fn the_ui_domain_reads_both_windows_in_full_and_the_core_for_its_markers_only() {
+        let root = tempfile::tempdir().unwrap();
+        egui_window(root.path());
+        write(root.path(), "crates/ui-rune/src/a.rs", r#"fn f() { t("Rune words"); let _ = msg!("Rune marker"); }"#);
+        write(root.path(), "crates/core/src/b.rs", r#"fn g() { t("Core literal"); let _ = ui_msg!("Core marker"); }"#);
+        assert_eq!(keys(&extract(root.path(), "ui").unwrap()), BTreeSet::from(["Egui words", "Rune words", "Rune marker", "Core marker"]));
+    }
+
+    #[test]
+    fn a_folder_the_ui_domain_reads_that_is_not_there_is_an_error_and_not_a_thinner_template() {
+        let root = tempfile::tempdir().unwrap();
+        egui_window(root.path());
+        write(root.path(), "crates/ui-rune/src/a.rs", r#"fn f() { t("Rune words"); }"#);
+        assert!(extract(root.path(), "ui").is_err(), "the core's markers are missing: a template without them would lose the labels");
+        write(root.path(), "crates/core/src/b.rs", r#"fn g() { let _ = ui_msg!("Core marker"); }"#);
+        assert!(extract(root.path(), "ui").is_ok());
+    }
+
+    #[test]
+    fn the_project_domain_is_the_core_alone_and_a_root_with_no_source_is_an_error() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(
+            extract(root.path(), "ui").is_err() && extract(root.path(), "project").is_err(),
+            "nothing to read is not an empty template"
+        );
+        write(root.path(), "crates/core/src/b.rs", r#"fn g() { t("Core literal"); let _ = ui_msg!("Core marker"); }"#);
+        write(root.path(), "crates/ui-rune/src/a.rs", r#"fn f() { t("Rune words"); }"#);
+        assert_eq!(keys(&extract(root.path(), "project").unwrap()), BTreeSet::from(["Core literal"]));
+        assert!(extract(root.path(), "other").is_err());
     }
 }

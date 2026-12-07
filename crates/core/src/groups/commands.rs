@@ -200,7 +200,10 @@ fn placement(c: &str, p: &Value) -> Result<Placement, String> {
 /// Place Detail Group: one of type `type` in a view, its members made there.
 pub(crate) fn detail_group(s: &mut Session, p: &Value) -> R {
     let c = "detail_group";
-    only(c, p, &["type", "at", "angle", "mirrored", "view", "level"])?;
+    only(c, p, &["type", "at", "angle", "mirrored", "view", "level", "ceiling"])?;
+    if flag(c, p, "ceiling")? {
+        return Err(bad(c, crate::groups::NOT_IN_CEILING));
+    }
     let m = &s.model;
     let type_name = name_param(c, p, "type")?.ok_or_else(|| bad(c, "`type`, the detail group to place, is required"))?;
     if !m.detail_groups.contains_key(&type_name) {

@@ -11,19 +11,29 @@ use bimcraft_i18n::msg;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+use bimcraft_core::dims::{self, Signs};
 use bimcraft_core::element_json_with;
 use bimcraft_core::family::{Kind as Holds, Under, Val};
 use bimcraft_core::library::Kind as LibKind;
-use bimcraft_core::model::{Element, Function, Guid, Id, Layer, Location, Model, ParameterKind, ProjectParameter, Scope};
+use bimcraft_core::model::{
+    Element, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter, Scope,
+    named_paper, paper as paper_mm,
+};
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
 use bimcraft_core::snap::Kind as Snap;
-use bimcraft_core::units::Units;
+use bimcraft_core::units::{AreaUnit, Units, VolumeUnit};
 use egui::{
     Align, Align2, Button, Checkbox, ComboBox, Context, FontId, Frame, Grid, Id as UiId, Key, Layout, Margin, Popup, Rect, RichText,
     ScrollArea, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 use serde_json::{Value, json};
+
+pub(crate) struct RoofSlopeDialog {
+    before: Arc<Model>,
+    params: Value,
+    all: bool,
+}
 
 use crate::icons::{self, Icon};
 use crate::lang::{self, t, tf};
@@ -36,6 +46,8 @@ enum Kind {
     Text,
     /// A number with no unit: an angle, a scale, a size on paper.
     Number,
+    /// Degrees, or positive rise:run / rise/run, stored as degrees.
+    RoofPitch,
     /// A length or an elevation, in the project's units.
     Length,
     /// `[x, y]`, lengths in the project's units, typed as `x, y`.
@@ -76,8 +88,16 @@ enum Kind {
     Mm2Shown,
     /// A volume in m³, read only: shown in m³ or ft³.
     VolumeShown,
+    /// A family's volume in mm³: shown in m³ or ft³.
+    Mm3Shown,
+    /// A mass in kg, read only: shown in kg or lb.
+    Weight,
+    /// A density in kg/m³, read only: shown in kg/m³ or lb/ft³.
+    Ratio,
     /// An angle in degrees, typed as a number, shown with °.
     Angle,
+    /// A slope, in degrees or percent as the project shows slopes.
+    Slope,
     /// A length in m, read only.
     MetresShown,
     /// A dimension's values: lengths, or an angle's degrees.
@@ -100,6 +120,10 @@ enum Kind {
     Framing,
     /// A number, or nothing, which its hint names when blank (a floor's joists' direction, automatic): typed, or cleared.
     NumberOr(&'static str),
+    /// A sheet's paper: a drop-down of named sizes, and Width and Height for a custom one.
+    PaperSize,
+    /// A sheet's orientation: landscape or portrait.
+    PaperOrientation,
 }
 
 use Kind::*;
@@ -114,7 +138,7 @@ type Row = (&'static str, &'static str, &'static str, Kind);
 fn field_of(e: &Value, key: &str, kind: Kind) -> Value {
     match key.split('.').try_fold(e, |v, k| v.get(k)) {
         Some(v) => v.clone(),
-        None if matches!(kind, Length | Number | Angle) => json!(0.0),
+        None if matches!(kind, Length | Number | Angle | RoofPitch | Slope) => json!(0.0),
         None => Value::Null,
     }
 }
@@ -164,8 +188,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "height", msg!("Unconnected Height"), Height),
             ("Constraints", "attach_top", msg!("Top is Attached"), Attached),
             ("Constraints", "room_bounding", msg!("Room Bounding"), Flag),
-            ("Constraints", "slant", msg!("Angle From Vertical (°)"), Number),
-            ("Structural", "framing", msg!("Framing"), Framing),
+            ("Constraints", "slant", msg!("Angle From Vertical"), Number),
             ("Dimensions", "length", "Length", LengthShown),
             ("Dimensions", "thickness", "Thickness", LengthShown),
             ("Dimensions", "area_m2", "Area", AreaShown),
@@ -218,19 +241,19 @@ fn rows(category: &str) -> &'static [Row] {
         "floor" => &[
             ("Constraints", "level", "Level", Level),
             ("Constraints", "offset", msg!("Height Offset From Level"), Length),
-            ("Dimensions", "slope", "Slope", Angle),
+            ("Dimensions", "slope", "Slope", Slope),
             ("Dimensions", "area_m2", "Area", AreaShown),
             ("Dimensions", "plan_area_m2", msg!("Plan Area"), AreaShown),
             ("Dimensions", "openings_area_m2", msg!("Openings Area"), AreaShown),
             ("Dimensions", "thickness", "Thickness", LengthShown),
             ("Structural", "structural", "Structural", Flag),
             ("Structural", "framing", "Framing", Framing),
-            ("Structural", "framing_angle", msg!("Joist Direction (°)"), NumberOr(msg!("Automatic"))),
+            ("Structural", "framing_angle", msg!("Joist Direction"), NumberOr(msg!("Automatic"))),
             ("Graphics", "pattern_angle", "Pattern Angle", Angle),
             ("Dimensions", "volume_m3", "Volume", VolumeShown),
             ("Dimensions", "formwork_m2", msg!("Formwork Area"), AreaShown),
-            ("Quantities", "rebar_kg", msg!("Rebar Weight"), Shown),
-            ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Shown),
+            ("Quantities", "rebar_kg", msg!("Rebar Weight"), Weight),
+            ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Ratio),
         ],
         "ceiling" => &[
             ("Constraints", "level", "Level", Level),
@@ -353,12 +376,14 @@ fn rows(category: &str) -> &'static [Row] {
         "sheet" => &[
             ("Identity Data", "number", msg!("Sheet Number"), Text),
             ("Identity Data", "name", msg!("Sheet Name"), Text),
-            ("Other", "size", msg!("Size"), Text),
+            ("Other", "size", msg!("Size"), PaperSize),
+            ("Other", "orientation", msg!("Orientation"), PaperOrientation),
         ],
         "viewport" => &[
             ("Identity Data", "title", "View Name", Shown),
             ("Graphics", "scale", msg!("View Scale (1 : n)"), Number),
             ("Graphics", "follow_scale", msg!("Follow View Scale"), Flag),
+            ("Graphics", "angle", msg!("Rotation"), Angle),
             ("Other", "at", "Location", PaperPoint),
         ],
         // As Revit's: a work plane-based family's level is its Schedule Level, its height over it its Elevation from Level
@@ -387,8 +412,8 @@ fn rows(category: &str) -> &'static [Row] {
             ("Other", "angle", "Rotation", Angle),
             ("Dimensions", "volume_m3", "Volume", VolumeShown),
             ("Dimensions", "formwork_m2", msg!("Formwork Area"), AreaShown),
-            ("Quantities", "rebar_kg", msg!("Rebar Weight"), Shown),
-            ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Shown),
+            ("Quantities", "rebar_kg", msg!("Rebar Weight"), Weight),
+            ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Ratio),
         ],
         // A bar's mark among its host's, the host's mark and its shape, worked out and not stored: read only.
         "rebar" => &[
@@ -406,8 +431,8 @@ fn rows(category: &str) -> &'static [Row] {
             ("Other", "angle", "Rotation", Angle),
             ("Dimensions", "volume_m3", "Volume", VolumeShown),
             ("Dimensions", "formwork_m2", msg!("Formwork Area"), AreaShown),
-            ("Quantities", "rebar_kg", msg!("Rebar Weight"), Shown),
-            ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Shown),
+            ("Quantities", "rebar_kg", msg!("Rebar Weight"), Weight),
+            ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Ratio),
         ],
         // A beam and a strip footing are runs with their quantities too, which a pipe has none of.
         "beam" | "stripfooting" => &[
@@ -421,8 +446,8 @@ fn rows(category: &str) -> &'static [Row] {
             ("Other", "end", "End", Point),
             ("Dimensions", "volume_m3", "Volume", VolumeShown),
             ("Dimensions", "formwork_m2", msg!("Formwork Area"), AreaShown),
-            ("Quantities", "rebar_kg", msg!("Rebar Weight"), Shown),
-            ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Shown),
+            ("Quantities", "rebar_kg", msg!("Rebar Weight"), Weight),
+            ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Ratio),
         ],
         run if bimcraft_core::model::RUN_CATEGORIES.contains(&run) => &[
             ("Constraints", "level", msg!("Reference Level"), Level),
@@ -478,6 +503,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "base_offset", "Base Offset", Length),
             ("Constraints", "host", "Host", Link),
             ("Constraints", "side", msg!("Side"), Shown),
+            ("Constraints", "flip", msg!("Flipped"), Flag),
             ("Dimensions", "height", "Height", LengthShown),
         ],
         "roof" => &[
@@ -486,7 +512,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "extrusion.from", msg!("Extrusion Start"), LengthIf),
             ("Constraints", "extrusion.to", msg!("Extrusion End"), LengthIf),
             ("Structural", "framing", "Framing", Framing),
-            ("Dimensions", "slope", "Slope", Angle),
+            ("Dimensions", "slope", "Slope", RoofPitch),
             ("Dimensions", "thickness", "Thickness", LengthShown),
             ("Dimensions", "ridge", msg!("Max Ridge Height"), LengthShown),
             ("Dimensions", "area_m2", "Area", AreaShown),
@@ -497,7 +523,9 @@ fn rows(category: &str) -> &'static [Row] {
         ],
         "section" | "elevation" => &[
             ("Identity Data", "name", "View Name", Text),
+            ("Identity Data", "number", "Number", Text),
             (msg!("Extents"), "crop", "Crop View", Crop),
+            ("Extents", "near", msg!("Near Clip Offset"), Limit(msg!("Line"))),
             ("Extents", "depth", msg!("Far Clip Offset"), Limit(msg!("No Clip"))),
             ("Other", "start", "Start", Point),
             ("Other", "end", "End", Point),
@@ -780,30 +808,242 @@ pub(crate) fn text(v: &Value) -> String {
 }
 
 pub(crate) fn number(s: &str) -> Option<f64> {
-    s.trim().parse::<f64>().ok().filter(|x| x.is_finite())
+    let t = s.trim();
+    let t = t.strip_prefix('±').unwrap_or(t);
+    t.parse::<f64>().ok().filter(|x| x.is_finite())
 }
 
-/// A value of `kind` as the palette shows it, lengths and areas in `units`.
-/// An area parameter's value, m² in the model, in the project's units.
-fn area_shown(v: &Value, units: Units) -> String {
-    v.as_f64().map_or_else(String::new, |x| format!("{:.2}", units.area(x * 1e6).0))
+/// Roof instances and footprint edges store degrees. Zero is an edge's inherit sentinel, so
+/// ratios and percentages must stay positive even at floating-point limits. Plain zero still means flat/inherit.
+pub(crate) fn roof_pitch(input: &str) -> Option<f64> {
+    let degrees = if let Some(percent) = input.trim().strip_suffix('%') {
+        let percent = number(percent).filter(|n| *n > 0.0)?;
+        Some(percent.atan2(100.0).to_degrees()).filter(|n| *n > 0.0)?
+    } else if let Some((rise, run)) = input.split_once([':', '/']) {
+        let rise = number(rise).filter(|n| *n > 0.0)?;
+        let run = number(run).filter(|n| *n > 0.0)?;
+        Some(rise.atan2(run).to_degrees()).filter(|n| *n > 0.0)?
+    } else {
+        number(input.trim().trim_end_matches('°').trim())?
+    };
+    (0.0..=bimcraft_core::model::MAX_SLOPE).contains(&degrees).then_some(degrees)
+}
+
+/// Match angle fields' degree suffix without rounding a stored pitch on its way back to an edit.
+pub(crate) fn roof_pitch_text(pitch: f64) -> String {
+    format!("{pitch}°")
+}
+
+/// How the palette writes a value: the project's units and decimals, the user's unit switch, and the project's signs.
+#[derive(Clone)]
+pub(crate) struct Format {
+    pub units: Units,
+    pub display: bimcraft_core::units::DisplayUnits,
+    pub decimals: Option<u8>,
+    pub show_units: bool,
+    pub rounding: Option<u8>,
+}
+
+impl Format {
+    pub(crate) fn of(m: &Model, show_units: bool) -> Format {
+        Format { units: m.units, display: m.display.clone(), decimals: m.decimals, show_units, rounding: m.rounding }
+    }
+
+    /// A length rounded as the project rounds, before the point.
+    fn rounded(&self, mm: f64) -> f64 {
+        self.rounding.map_or(mm, |digits| self.units.round_before(mm, digits))
+    }
+
+    /// The format options of `quantity`.
+    fn options(&self, quantity: bimcraft_core::units::Quantity) -> &bimcraft_core::units::FormatOptions {
+        self.display.options(quantity)
+    }
+
+    /// Whether `quantity` writes its unit: its own setting, else the user's.
+    fn shows_units(&self, quantity: bimcraft_core::units::Quantity) -> bool {
+        self.options(quantity).show_units.unwrap_or(self.show_units)
+    }
+
+    /// The signs `quantity` writes: its own, or none.
+    fn signs_for(&self, quantity: bimcraft_core::units::Quantity) -> Option<Signs> {
+        let o = self.options(quantity);
+        if o.positive.is_none() && o.zero.is_none() {
+            return None;
+        }
+        Some(Signs {
+            positive: o.positive.unwrap_or(dims::PositiveSign::Never),
+            zero: o.zero.unwrap_or(dims::ZeroSign::Plain),
+            suffix: o.suffix,
+            text: o.text.clone(),
+        })
+    }
+
+    /// The places after the point `quantity` shows.
+    fn places(&self, quantity: bimcraft_core::units::Quantity) -> usize {
+        usize::from(self.options(quantity).decimals.unwrap_or_else(|| quantity.default_decimals()))
+    }
+
+    /// `value` rounded as `quantity` rounds it.
+    fn round_for(&self, quantity: bimcraft_core::units::Quantity, value: f64) -> f64 {
+        self.options(quantity).round_value(value)
+    }
+
+    /// `number` and `unit` as `quantity` writes them: its sign, trailing zeros, grouping, symbol and spaces.
+    fn render(&self, quantity: bimcraft_core::units::Quantity, number: String, zero: &str, unit: &str) -> String {
+        let o = self.options(quantity);
+        let number = o.without_trailing_zeros(number);
+        let number = if o.suppress_zero_feet {
+            let short = number.strip_prefix("0'-").or_else(|| number.strip_prefix("-0'-")).map(str::to_string);
+            short.unwrap_or(number)
+        } else {
+            number
+        };
+        let number = self.display.decimal_style.apply(number, o.digit_grouping);
+        let zero = self.display.decimal_style.apply(o.without_trailing_zeros(zero.to_string()), o.digit_grouping);
+        let show = self.shows_units(quantity);
+        let number = match self.signs_for(quantity) {
+            Some(signs) => dims::signed_text(number, &zero, &signs),
+            _ => number,
+        };
+        if show && !unit.is_empty() { o.with_unit(number, unit) } else { number }
+    }
+}
+
+/// `text` with `unit` after it, when the user's setting shows units in values.
+fn with_unit(text: String, unit: &str, show_units: bool) -> String {
+    if show_units { format!("{text} {unit}") } else { text }
+}
+
+/// An area typed with any area unit, or none, as mm².
+fn area_mm2(s: &str, units: Units) -> Option<f64> {
+    let t = s.trim();
+    let fallback = if units.imperial() { AreaUnit::SquareFeet } else { AreaUnit::SquareMetres };
+    AreaUnit::ALL.into_iter().find_map(|u| {
+        let v = t.strip_suffix(u.symbol()).or(if u == fallback { Some(t) } else { None })?;
+        number(v).map(|x| x * u.mm2_per())
+    })
 }
 
 /// An area typed in the project's units, as the m² it is in the model.
 fn area_parsed(s: &str, units: Units) -> Result<Value, String> {
-    let per_m2 = units.area(1e6).0;
-    number(s).map(|x| json!(x / per_m2)).ok_or_else(|| tf("`{}` is not a number", &[s]))
+    area_mm2(s, units).map(|mm2| json!(mm2 / 1e6)).ok_or_else(|| tf("`{}` is not an area", &[s.trim()]))
+}
+
+/// An area typed in the project's units, as the mm² a family's value is.
+fn area_mm2_parsed(s: &str, units: Units) -> Result<Value, String> {
+    area_mm2(s, units).map(|mm2| json!(mm2)).ok_or_else(|| tf("`{}` is not an area", &[s.trim()]))
+}
+
+/// A volume typed with any volume unit, or none, as mm³.
+fn volume_mm3(s: &str, units: Units) -> Option<f64> {
+    let t = s.trim();
+    let fallback = if units.imperial() { VolumeUnit::CubicFeet } else { VolumeUnit::CubicMetres };
+    VolumeUnit::ALL.into_iter().find_map(|u| {
+        let v = t.strip_suffix(u.symbol()).or(if u == fallback { Some(t) } else { None })?;
+        number(v).map(|x| x * u.mm3_per())
+    })
+}
+
+/// A volume typed in the project's units, as the m³ it is in the model.
+fn volume_parsed(s: &str, units: Units) -> Result<Value, String> {
+    volume_mm3(s, units).map(|mm3| json!(mm3 / 1e9)).ok_or_else(|| tf("`{}` is not a volume", &[s.trim()]))
+}
+
+/// A volume typed in the project's units, as the mm³ a family's value is.
+fn volume_mm3_parsed(s: &str, units: Units) -> Result<Value, String> {
+    volume_mm3(s, units).map(|mm3| json!(mm3)).ok_or_else(|| tf("`{}` is not a volume", &[s.trim()]))
+}
+
+/// An angle typed, in degrees: `30`, `30°`.
+fn angle_parsed(s: &str) -> Result<Value, String> {
+    number(s.trim().trim_end_matches('°').trim()).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not an angle", &[s.trim()]))
+}
+
+/// A number as a family's value is stored, in mm, mm² or mm³: a plain string of it.
+fn plain(x: f64) -> String {
+    format!("{}", (x * 1e6).round() / 1e6 + 0.0)
+}
+
+/// Whether `text` already names a length's unit.
+fn has_length_unit(text: &str) -> bool {
+    text.ends_with("mm") || text.ends_with("cm") || text.ends_with('m') || text.contains('\'') || text.ends_with('"')
+}
+
+/// A family's value as Family Types shows it: a length in the project's units, an area in m² or ft², a volume in m³ or ft³.
+pub(crate) fn family_shown(kind: Holds, raw: &str, units: Units, show_units: bool, display: &bimcraft_core::units::DisplayUnits) -> String {
+    let Ok(x) = raw.trim().parse::<f64>() else {
+        return raw.to_string();
+    };
+    let q = match kind {
+        Holds::Length => bimcraft_core::units::Quantity::Length,
+        Holds::Area => bimcraft_core::units::Quantity::Area,
+        Holds::Volume => bimcraft_core::units::Quantity::Volume,
+        Holds::Angle => bimcraft_core::units::Quantity::Angle,
+        _ => return raw.to_string(),
+    };
+    let o = display.options(q);
+    let show = o.show_units.unwrap_or(show_units);
+    match kind {
+        Holds::Length => {
+            let text = o.without_trailing_zeros(units.field(x));
+            // A length the units would round says its own (`55 mm` in metres): no second one.
+            if show && !units.imperial() && !has_length_unit(&text) { o.with_unit(text, units.name()) } else { text }
+        }
+        Holds::Area => {
+            let (area, unit) = display.area(units, x);
+            let places = usize::from(o.decimals.unwrap_or_else(|| q.default_decimals()));
+            let number = o.without_trailing_zeros(format!("{:.*}", places, o.round_value(area)));
+            if show { o.with_unit(number, unit) } else { number }
+        }
+        Holds::Volume => {
+            let (volume, unit) = display.volume(units, x);
+            let places = usize::from(o.decimals.unwrap_or_else(|| q.default_decimals()));
+            let number = o.without_trailing_zeros(format!("{:.*}", places, o.round_value(volume)));
+            if show { o.with_unit(number, unit) } else { number }
+        }
+        Holds::Angle => {
+            let places = usize::from(o.decimals.unwrap_or_else(|| q.default_decimals()));
+            let number = o.without_trailing_zeros(format!("{:.*}", places, o.round_value(x)));
+            if show { o.with_unit(number, "°") } else { number }
+        }
+        _ => raw.to_string(),
+    }
+}
+
+/// What was typed for a family's value of `kind`, as the mm, mm² or mm³ the family stores: a plain number.
+pub(crate) fn family_typed(kind: Holds, text: &str, units: Units) -> Result<String, String> {
+    let typed = text.trim();
+    if typed.is_empty() {
+        return Ok(String::new());
+    }
+    match kind {
+        Holds::Length => units.parse(typed).map(plain).ok_or_else(|| tf("`{}` is not a length", &[typed])),
+        Holds::Area => area_mm2(typed, units).map(plain).ok_or_else(|| tf("`{}` is not an area", &[typed])),
+        Holds::Volume => volume_mm3(typed, units).map(plain).ok_or_else(|| tf("`{}` is not a volume", &[typed])),
+        Holds::Angle => number(typed.trim_end_matches('°').trim()).map(plain).ok_or_else(|| tf("`{}` is not an angle", &[typed])),
+        _ => Ok(typed.to_string()),
+    }
+}
+
+/// An area parameter's value, m² in the model, in the project's units.
+fn area_shown(v: &Value, f: &Format) -> String {
+    v.as_f64().map_or_else(String::new, |x| {
+        let (area, unit) = f.display.area(f.units, x * 1e6);
+        f.render(bimcraft_core::units::Quantity::Area, format!("{area:.2}"), "0.00", unit)
+    })
 }
 
 /// A project parameter's value of `kind` as a field shows it: lengths and areas in `units`. Not for yes or no, a checkbox.
-pub(crate) fn parameter_shown(kind: ParameterKind, v: &Value, m: &Model) -> String {
-    let units = m.units;
+pub(crate) fn parameter_shown(kind: ParameterKind, v: &Value, m: &Model, show_units: bool) -> String {
+    let f = Format::of(m, show_units);
     match kind {
-        ParameterKind::Area => area_shown(v, units),
+        ParameterKind::Area => area_shown(v, &f),
         // Read whole by the dialog's OK: what the units round away is said in mm, so a value left alone keeps itself.
-        ParameterKind::Length => v.as_f64().map_or_else(String::new, |x| m.field(x)),
-        ParameterKind::Number | ParameterKind::Integer | ParameterKind::Volume | ParameterKind::Angle => shown(Number, v, units),
-        ParameterKind::Text | ParameterKind::YesNo => shown(Text, v, units),
+        ParameterKind::Length => v.as_f64().map_or_else(String::new, |x| shown(Length, &json!(x), &f)),
+        ParameterKind::Volume => shown(VolumeShown, v, &f),
+        ParameterKind::Angle => shown(Angle, v, &f),
+        ParameterKind::Number | ParameterKind::Integer => shown(Number, v, &f),
+        ParameterKind::Text | ParameterKind::YesNo => shown(Text, v, &f),
     }
 }
 
@@ -814,41 +1054,96 @@ pub(crate) fn parameter_parsed(kind: ParameterKind, typed: &str, units: Units) -
     }
     match kind {
         ParameterKind::Area => area_parsed(typed, units),
+        ParameterKind::Volume => volume_parsed(typed, units),
+        ParameterKind::Angle => angle_parsed(typed),
         ParameterKind::Length => parse(Length, typed, units),
-        ParameterKind::Number | ParameterKind::Integer | ParameterKind::Volume | ParameterKind::Angle => parse(Number, typed, units),
+        ParameterKind::Number | ParameterKind::Integer => parse(Number, typed, units),
         ParameterKind::Text | ParameterKind::YesNo => parse(Text, typed, units),
     }
 }
 
-fn shown(kind: Kind, v: &Value, units: Units) -> String {
-    let each = |f: &dyn Fn(f64) -> String| match v {
-        Value::Array(a) => a.iter().filter_map(Value::as_f64).map(f).collect::<Vec<_>>().join(", "),
-        v => v.as_f64().map_or_else(String::new, f),
+/// A slope typed, as the degrees the model stores: `30°`, `5%`, or in the project's slope unit.
+fn parse_slope(s: &str, f: &Format) -> Result<Value, String> {
+    let typed = s.trim();
+    let percent = typed.ends_with('%');
+    let degrees = typed.ends_with('°') || (!percent && f.display.slope.unwrap_or_default() == bimcraft_core::units::SlopeUnit::Degrees);
+    let value = number(typed.trim_end_matches(['°', '%']).trim()).ok_or_else(|| tf("`{}` is not a slope", &[typed]))?;
+    Ok(json!(if degrees { value } else { (value / 100.0).atan().to_degrees() }))
+}
+
+fn shown(kind: Kind, v: &Value, f: &Format) -> String {
+    let each = |g: &dyn Fn(f64) -> String| match v {
+        Value::Array(a) => a.iter().filter_map(Value::as_f64).map(g).collect::<Vec<_>>().join(", "),
+        v => v.as_f64().map_or_else(String::new, g),
     };
+    let q = bimcraft_core::units::Quantity::Length;
+    let unit = if f.units.imperial() { "" } else { f.units.name() };
+    let zero_length = f.units.length_to(0.0, f.decimals);
+    // A length: what the project's places show and the format asks for.
+    let length = |x: f64| {
+        let x = f.rounded(x);
+        f.render(q, f.units.length_to(x, f.decimals), &zero_length, unit)
+    };
+    let read_length = length;
     match kind {
         Outline => match v {
             Value::Array(corners) => {
-                let corner = |p: &Value| Some(format!("{}, {}", units.length(p.get(0)?.as_f64()?), units.length(p.get(1)?.as_f64()?)));
+                let corner = |p: &Value| Some(format!("{}, {}", length(p.get(0)?.as_f64()?), length(p.get(1)?.as_f64()?)));
                 corners.iter().filter_map(corner).collect::<Vec<_>>().join("; ")
             }
             _ => String::new(),
         },
-        Length | LengthIf | Height | Limit(_) | LengthShown | Point => each(&|x| units.with_unit(x)),
-        MetresShown => each(&|x| units.with_unit(x * 1000.0)),
+        Length | LengthIf | Height | Limit(_) | Point => each(&length),
+        LengthShown => each(&read_length),
+        MetresShown => each(&|x| read_length(x * 1000.0)),
         AreaShown => each(&|x| {
-            let (area, unit) = units.area(x * 1e6);
-            format!("{area:.2} {unit}")
+            let q = bimcraft_core::units::Quantity::Area;
+            let (area, unit) = f.display.area(f.units, x * 1e6);
+            let number = format!("{:.*}", f.places(q), f.round_for(q, area));
+            f.render(q, number, &format!("{:.*}", f.places(q), 0.0), unit)
         }),
         Mm2Shown => each(&|x| {
-            let (area, unit) = units.area(x);
-            format!("{area:.2} {unit}")
+            let q = bimcraft_core::units::Quantity::Area;
+            let (area, unit) = f.display.area(f.units, x);
+            let number = format!("{:.*}", f.places(q), f.round_for(q, area));
+            f.render(q, number, &format!("{:.*}", f.places(q), 0.0), unit)
         }),
         VolumeShown => each(&|x| {
-            let (volume, unit) = units.volume(x * 1e9);
-            format!("{volume:.3} {unit}")
+            let q = bimcraft_core::units::Quantity::Volume;
+            let (volume, unit) = f.display.volume(f.units, x * 1e9);
+            let number = format!("{:.*}", f.places(q), f.round_for(q, volume));
+            f.render(q, number, &format!("{:.*}", f.places(q), 0.0), unit)
         }),
-        Angle => each(&|x| format!("{x}°")),
-        Values => each(&|x| units.length(x)),
+        Mm3Shown => each(&|x| {
+            let q = bimcraft_core::units::Quantity::Volume;
+            let (volume, unit) = f.display.volume(f.units, x);
+            let number = format!("{:.*}", f.places(q), f.round_for(q, volume));
+            f.render(q, number, &format!("{:.*}", f.places(q), 0.0), unit)
+        }),
+        Weight => each(&|x| {
+            let (weight, unit) = f.units.weight(x);
+            with_unit(format!("{}", (weight * 100.0).round() / 100.0 + 0.0), unit, f.show_units)
+        }),
+        Ratio => each(&|x| {
+            let q = bimcraft_core::units::Quantity::MassDensity;
+            let (ratio, unit) = f.display.mass_density(x);
+            let number = format!("{:.*}", f.places(q), f.round_for(q, ratio));
+            f.render(q, number, &format!("{:.*}", f.places(q), 0.0), unit)
+        }),
+        Angle => each(&|x| {
+            let q = bimcraft_core::units::Quantity::Angle;
+            let (degrees, unit) = f.display.angle(x);
+            let number = format!("{:.*}", f.places(q), f.round_for(q, degrees));
+            f.render(q, number, &format!("{:.*}", f.places(q), 0.0), unit)
+        }),
+        RoofPitch => each(&roof_pitch_text),
+        Slope => each(&|x| {
+            let q = bimcraft_core::units::Quantity::Slope;
+            let (value, unit) = f.display.slope(x);
+            let number = format!("{:.*}", f.places(q), f.round_for(q, value));
+            f.render(q, number, &format!("{:.*}", f.places(q), 0.0), unit)
+        }),
+        Values => each(&read_length),
         _ => text(v),
     }
 }
@@ -858,12 +1153,17 @@ fn parse(kind: Kind, s: &str, units: Units) -> Result<Value, String> {
     let length = |typed: &str| units.parse(typed).ok_or_else(|| tf("`{}` is not a length", &[typed.trim()]));
     match kind {
         Number => number(s).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not a number", &[s])),
-        Angle => number(s.trim().trim_end_matches('°').trim()).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not an angle", &[s])),
+        RoofPitch => roof_pitch(s).map(|x| json!(x)).ok_or_else(|| t("Degrees or pitch (6:12, 6/12 or 50%)").to_string()),
+        Angle => angle_parsed(s),
         Length | LengthIf | Height => length(s).map(|x| json!(x)),
         Limit(_) if s.trim().is_empty() => Ok(Value::Null),
         Limit(_) => length(s).map(|x| json!(x)),
         NumberOr(_) if s.trim().is_empty() => Ok(Value::Null),
         NumberOr(_) => parse(Number, s, units),
+        AreaShown => area_parsed(s, units),
+        Mm2Shown => area_mm2_parsed(s, units),
+        VolumeShown => volume_parsed(s, units),
+        Mm3Shown => volume_mm3_parsed(s, units),
         Outline if s.trim().is_empty() => Ok(Value::Null),
         Outline => s.split(';').map(|corner| parse(Point, corner, units)).collect::<Result<Vec<_>, _>>().map(Value::Array),
         // Lengths with feet and inches hold spaces: a comma parts x from y.
@@ -973,8 +1273,29 @@ pub(crate) enum Subject {
     Schedule,
 }
 
-/// A type's layer as typed: what it does, what it's made of, how thick, and whether it's variable (a floor's or a roof's).
-type LayerRow = (Function, String, String, bool);
+/// A type's layer as typed: what it does, what it's made of, how thick, whether it's variable (a floor's or a roof's),
+/// whether the framing members stand in it (a structure layer of a wall's, a floor's or a roof's), and the length its
+/// thickness opened with.
+type LayerRow = (Function, String, String, bool, bool, OriginalLength);
+
+/// The text a length field opened with and its unrounded value. Keep both: the project's display
+/// may round, and parsing even precise text intentionally rounds newly typed input to a micron.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct OriginalLength {
+    text: String,
+    value: f64,
+    pub(crate) edited: bool,
+}
+
+impl OriginalLength {
+    fn new(m: &Model, value: f64) -> Self {
+        Self { text: m.field(value), value, edited: false }
+    }
+
+    fn parse(&self, units: Units, typed: &str) -> Option<f64> {
+        if !self.edited && typed == self.text { Some(self.value) } else { units.parse(typed) }
+    }
+}
 
 /// The categories whose types have layers: a wall's from its exterior in, the others' from the top down.
 const LAYERED: [&str; 5] = ["wall", "floor", "roof", "ceiling", "ramp"];
@@ -992,8 +1313,8 @@ fn function_name(f: Function) -> &'static str {
     FUNCTIONS.iter().find(|(g, _)| *g == f).map_or("Structure", |(_, n)| n)
 }
 
-/// A type's parameter as typed: its group, its field, its label, the text.
-pub(crate) type TypeField = (&'static str, &'static str, &'static str, String);
+/// A staged type parameter: group, field, label, text, and original length (unused for angles).
+pub(crate) type TypeField = (&'static str, &'static str, &'static str, String, OriginalLength);
 
 /// A type's value of one of the project's type parameters, as typed.
 #[derive(Clone, Debug, PartialEq)]
@@ -1008,19 +1329,22 @@ pub(crate) struct TypeValue {
 
 /// The palette's groups for what a family's parameter holds, by the names [`BimApp::component_parameters`] lists.
 /// A parameter's value as the palette and Type Properties show it.
-fn value_shown(kind: ParameterKind, v: &Value, units: Units) -> String {
+fn value_shown(kind: ParameterKind, v: &Value, f: &Format) -> String {
     match kind {
         ParameterKind::YesNo if v.as_bool().unwrap_or(false) => t("Yes").to_string(),
         ParameterKind::YesNo => t("No").to_string(),
-        ParameterKind::Length => shown(Length, v, units),
-        ParameterKind::Area => area_shown(v, units),
-        ParameterKind::Text => shown(Text, v, units),
-        _ => shown(Number, v, units),
+        ParameterKind::Length => shown(Length, v, f),
+        ParameterKind::Area => area_shown(v, f),
+        ParameterKind::Volume => shown(VolumeShown, v, f),
+        ParameterKind::Angle => shown(Angle, v, f),
+        ParameterKind::Text => shown(Text, v, f),
+        ParameterKind::Number | ParameterKind::Integer => shown(Number, v, f),
     }
 }
 
 /// The project's type parameters for types of `category`, with what the type `guid` holds of each.
-fn type_values(m: &Model, category: &str, guid: Option<Guid>) -> Vec<TypeValue> {
+fn type_values(m: &Model, category: &str, guid: Option<Guid>, show_units: bool) -> Vec<TypeValue> {
+    let f = Format::of(m, show_units);
     m.parameters
         .iter()
         .filter(|(_, p)| p.scope == Scope::Type && p.categories.iter().any(|c| c == category))
@@ -1028,10 +1352,8 @@ fn type_values(m: &Model, category: &str, guid: Option<Guid>) -> Vec<TypeValue> 
             let v = guid.and_then(|g| p.type_values.get(&g)).cloned().unwrap_or(Value::Null);
             let typed = match p.kind {
                 ParameterKind::YesNo => (if v.as_bool().unwrap_or(false) { "1" } else { "0" }).to_string(),
-                ParameterKind::Area => area_shown(&v, m.units),
-                ParameterKind::Length => shown(Length, &v, m.units),
-                ParameterKind::Text => shown(Text, &v, m.units),
-                _ => shown(Number, &v, m.units),
+                ParameterKind::Text => shown(Text, &v, &f),
+                _ => value_shown(p.kind, &v, &f),
             };
             TypeValue {
                 name: n.clone(),
@@ -1046,7 +1368,7 @@ fn type_values(m: &Model, category: &str, guid: Option<Guid>) -> Vec<TypeValue> 
 }
 
 /// The rows of a Type Properties table for `values`, each under its group, or Project Parameters.
-fn type_value_rows(tb: &mut typeprops::Table, values: &mut [TypeValue], units: Units) {
+fn type_value_rows(tb: &mut typeprops::Table, values: &mut [TypeValue], f: &Format) {
     let mut groups: Vec<String> = values.iter().map(|v| v.group.clone()).collect();
     groups.sort();
     groups.dedup();
@@ -1061,7 +1383,10 @@ fn type_value_rows(tb: &mut typeprops::Table, values: &mut [TypeValue], units: U
                     tb.check(&v.name, &mut on);
                     v.typed = (if on { "1" } else { "0" }).to_string();
                 }
-                ParameterKind::Length => tb.text(&v.name, &mut v.typed, units.name()),
+                ParameterKind::Length => tb.text(&v.name, &mut v.typed, if f.show_units { f.units.name() } else { "" }),
+                ParameterKind::Area => tb.text(&v.name, &mut v.typed, if f.show_units { f.display.area(f.units, 0.0).1 } else { "" }),
+                ParameterKind::Volume => tb.text(&v.name, &mut v.typed, if f.show_units { f.display.volume(f.units, 0.0).1 } else { "" }),
+                ParameterKind::Angle => tb.text(&v.name, &mut v.typed, if f.show_units { "°" } else { "" }),
                 _ => tb.text(&v.name, &mut v.typed, ""),
             }
         }
@@ -1069,13 +1394,16 @@ fn type_value_rows(tb: &mut typeprops::Table, values: &mut [TypeValue], units: U
 }
 
 /// A value of a parameter of `kind` as a field shows it to be typed over.
-pub(crate) fn parameter_text(kind: ParameterKind, v: &Value, units: Units) -> String {
+pub(crate) fn parameter_text(kind: ParameterKind, v: &Value, m: &Model, show_units: bool) -> String {
+    let f = Format::of(m, show_units);
     match kind {
         ParameterKind::YesNo => (if v.as_bool().unwrap_or(false) { "1" } else { "0" }).to_string(),
-        ParameterKind::Area => area_shown(v, units),
-        ParameterKind::Length => shown(Length, v, units),
-        ParameterKind::Text => shown(Text, v, units),
-        _ => shown(Number, v, units),
+        ParameterKind::Area => area_shown(v, &f),
+        ParameterKind::Volume => shown(VolumeShown, v, &f),
+        ParameterKind::Angle => shown(Angle, v, &f),
+        ParameterKind::Length => shown(Length, v, &f),
+        ParameterKind::Text => shown(Text, v, &f),
+        ParameterKind::Number | ParameterKind::Integer => shown(Number, v, &f),
     }
 }
 
@@ -1085,9 +1413,11 @@ pub(crate) fn parameter_value(kind: ParameterKind, typed: &str, units: Units) ->
         _ if typed.trim().is_empty() => Ok(Value::Null),
         ParameterKind::YesNo => Ok(json!(typed == "1")),
         ParameterKind::Area => area_parsed(typed, units),
+        ParameterKind::Volume => volume_parsed(typed, units),
+        ParameterKind::Angle => angle_parsed(typed),
         ParameterKind::Length => parse(Length, typed, units),
         ParameterKind::Text => Ok(json!(typed)),
-        _ => parse(Number, typed, units),
+        ParameterKind::Number | ParameterKind::Integer => parse(Number, typed, units),
     }
 }
 
@@ -1099,6 +1429,8 @@ fn type_value_changes(values: &[TypeValue], units: Units) -> Result<serde_json::
             _ if v.typed.trim().is_empty() => Value::Null,
             ParameterKind::YesNo => json!(v.typed == "1"),
             ParameterKind::Area => area_parsed(&v.typed, units).map_err(|e| format!("{}: {e}", v.name))?,
+            ParameterKind::Volume => volume_parsed(&v.typed, units).map_err(|e| format!("{}: {e}", v.name))?,
+            ParameterKind::Angle => angle_parsed(&v.typed).map_err(|e| format!("{}: {e}", v.name))?,
             ParameterKind::Length => parse(Length, &v.typed, units).map_err(|e| format!("{}: {e}", v.name))?,
             ParameterKind::Text => json!(v.typed),
             _ => parse(Number, &v.typed, units).map_err(|e| format!("{}: {e}", v.name))?,
@@ -1106,6 +1438,31 @@ fn type_value_changes(values: &[TypeValue], units: Units) -> Result<serde_json::
         out.insert(v.name.clone(), value);
     }
     Ok(out)
+}
+
+/// The interface's name for an automatic title block field.
+fn auto_field_label(key: &str) -> String {
+    t(match key {
+        "PROJECT" => "Project",
+        "PROJECT_NUMBER" => "Project number",
+        "BUILDING" => "Building",
+        "ORGANIZATION" => "Organization",
+        "SHEET_NAME" => "Sheet name",
+        "SHEET_INDEX" => "Sheet index",
+        "SHEET_COUNT" => "Sheet count",
+        "PAPER" => "Paper",
+        "SCALE" => "Scale",
+        "DATE" => "Date",
+        "REVISION" => "Revision",
+        "CLIENT" => "Client",
+        "PROJECT_ADDRESS" => "Address",
+        "PROJECT_STATUS" => "Status",
+        "ISSUE_DATE" => "Issue date",
+        "AUTHOR" => "Author",
+        "ORGANIZATION_DESCRIPTION" => "Organization description",
+        _ => key,
+    })
+    .to_string()
 }
 
 impl BimApp {
@@ -1135,6 +1492,8 @@ impl BimApp {
 pub(crate) struct TypeDialog {
     category: &'static str,
     name: String,
+    /// Whether the user's setting shows units in values when this dialog was opened.
+    show_units: bool,
     /// The elements that were on the type when the dialog opened; OK puts them on the type shown.
     elements: Vec<Id>,
     fields: Vec<TypeField>,
@@ -1154,7 +1513,16 @@ pub(crate) struct TypeDialog {
     /// A room type's own: its rooms' floor and ceiling, and their colour on plans.
     pub(crate) room: Option<RoomRows>,
     /// A framing type's own: its spacing, plates, openings, joins, material and stock.
-    framing: Option<FramingRows>,
+    pub(crate) framing: Option<FramingRows>,
+    /// A wall's, floor's or roof's framing type, as picked and as it was ("" for none): every element of the type is framed
+    /// with it.
+    pub(crate) wall_framing: Option<(String, String)>,
+    /// A framing type's dialog opened from a wall type's Framing: that wall type, which OK frames with the type shown.
+    pub(crate) framing_for: Option<String>,
+    /// A Framing System type's own: the one Framing Rule it follows.
+    pub(crate) system: Option<SystemRows>,
+    /// A dialog opened from this one (a Framing Rule from its Framing System type): this one, to return to when it closes.
+    pub(crate) back: Option<Box<TypeDialog>>,
     /// The type's values of the project's type parameters, as typed.
     project: Vec<TypeValue>,
     /// A stair type's rules and how its stairs show in plan.
@@ -1163,6 +1531,10 @@ pub(crate) struct TypeDialog {
     ramp: Option<crate::stairtype::RampDraft>,
     /// A curtain wall type's pattern and how thick that makes it: it has no fields or layers to type.
     curtain: Option<(bimcraft_core::curtain::CurtainLayout, f64)>,
+    /// A railing type as it is: its parts are made in Edit Railing, so it has no fields; a duplicate copies them.
+    railing: Option<bimcraft_core::model::RailingType>,
+    /// Its connection, straight sections and plan display, as typed.
+    railing_rows: Option<crate::railingtype::RailingRows>,
 }
 
 /// A room type's parameters, as picked and typed: the floor type and the ceiling type its rooms have of their own ("" for
@@ -1175,6 +1547,7 @@ pub(crate) struct RoomRows {
     pub(crate) ceiling_offset: String,
     pub(crate) fill: bool,
     pub(crate) colour: [u8; 3],
+    original_offsets: [OriginalLength; 2],
 }
 
 /// The colours a room type's fill is picked from, beside any other.
@@ -1196,6 +1569,7 @@ impl RoomRows {
             ceiling_offset: m.field(t.ceiling_offset),
             fill: t.colour.is_some(),
             colour: t.colour.unwrap_or(SWATCHES[0].1),
+            original_offsets: [OriginalLength::new(m, t.floor_offset), OriginalLength::new(m, t.ceiling_offset)],
         }
     }
 
@@ -1207,7 +1581,7 @@ impl RoomRows {
                 (msg!("Floor"), msg!("Floor Offset"), "floor", &mut self.floor, &mut self.floor_offset),
                 (msg!("Ceiling"), msg!("Ceiling Height"), "ceiling", &mut self.ceiling, &mut self.ceiling_offset),
             ];
-            for (label, offset, category, of, typed) in parts {
+            for ((label, offset, category, of, typed), original) in parts.into_iter().zip(&mut self.original_offsets) {
                 let options: Vec<String> =
                     std::iter::once(none.clone()).chain(m.type_names(category).into_iter().map(String::from)).collect();
                 let mut shown = if of.is_empty() { none.clone() } else { of.clone() };
@@ -1215,7 +1589,7 @@ impl RoomRows {
                 *of = if shown == none { String::new() } else { shown };
                 // No floor, no offset to give it.
                 if !of.is_empty() {
-                    tb.text(t(offset), typed, m.units.name());
+                    original.edited |= tb.text_changed(t(offset), typed, m.units.name(), "");
                 }
             }
         } else if group == GRAPHICS {
@@ -1241,13 +1615,16 @@ impl RoomRows {
 
     /// What the `type` command is given for them, or why an offset isn't a length.
     fn params(&self, p: &mut Value, units: Units) -> Result<(), String> {
-        for (key, of, offset, label, typed) in [
+        for ((key, of, offset, label, typed), original) in [
             ("floor", &self.floor, "floor_offset", msg!("Floor Offset"), &self.floor_offset),
             ("ceiling", &self.ceiling, "ceiling_offset", msg!("Ceiling Height"), &self.ceiling_offset),
-        ] {
+        ]
+        .into_iter()
+        .zip(&self.original_offsets)
+        {
             p[key] = if of.is_empty() { Value::Null } else { json!(of) };
             if !of.is_empty() {
-                p[offset] = json!(units.parse(typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), typed]))?);
+                p[offset] = json!(original.parse(units, typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), typed]))?);
             }
         }
         p["colour"] = if self.fill { json!(self.colour) } else { Value::Null };
@@ -1281,10 +1658,11 @@ enum Typed {
 
 /// A framing type's typed fields: its group, its key, which of the key's pair it is (none for the key itself), its label and
 /// what it holds.
-const FRAMING_FIELDS: [(&str, &str, Option<usize>, &str, Typed); 16] = [
+const FRAMING_FIELDS: [(&str, &str, Option<usize>, &str, Typed); 17] = [
     // A wall's studs, a floor's joists and a roof's rafters alike.
     ("Construction", "spacing", None, msg!("Spacing"), Typed::Length),
     ("Construction", "thickness", None, msg!("Thickness"), Typed::Length),
+    ("Construction", "depth", None, msg!("Depth"), Typed::Length),
     ("Walls", "bottom_plates", None, msg!("Bottom Plates"), Typed::Count),
     ("Walls", "top_plates", None, msg!("Top Plates"), Typed::Count),
     ("Walls", "blocking", None, msg!("Blocking Heights"), Typed::Lengths),
@@ -1308,6 +1686,9 @@ const FRAMING_FLAGS: [(&str, &str, &str); 3] = [
     ("Roofs", "ridge", msg!("Ridge Board")),
 ];
 
+/// How wide a framing type's picture is in its Type Properties, beside the list.
+const FRAMING_PICTURE: f32 = 340.0;
+
 /// A framing type's choices: its key, its group, its label, and each value with its label.
 type FramingChoice = (&'static str, &'static str, &'static str, &'static [(&'static str, &'static str)]);
 const FRAMING_CHOICES: [FramingChoice; 3] = [
@@ -1316,9 +1697,9 @@ const FRAMING_CHOICES: [FramingChoice; 3] = [
     ("tee", "Wall Joins", msg!("Tee Junction"), &[("studs", msg!("Backing Studs")), ("none", "None")]),
 ];
 
-/// A framing type's parameters, as typed and picked. Its headers aren't edited here (the `type` command does), only shown: what
-/// the dialog doesn't change goes back as it was, and a number is read back only once it is typed over, so a spacing of 406.4
-/// shown as 406 stays 406.4.
+/// A framing type's parameters, as typed and picked, its headers among them: what the dialog doesn't change goes back as it
+/// was, and a number is read back only once it is typed over, so a spacing of 406.4 shown as 406 stays 406.4. Beside them, its
+/// picture (`framing_diagram`): the member picked there lights the rows that build it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FramingRows {
     was: Value,
@@ -1331,7 +1712,19 @@ pub(crate) struct FramingRows {
     flags: Vec<bool>,
     /// Its members' material, "" for their structure layer's.
     material: String,
+    /// Its headers as typed: the widest rough opening each spans ("" for any), its depth, its plies, and whether it lies flat;
+    /// and as shown.
+    headers: Vec<HeaderRow>,
+    headers_shown: Vec<HeaderRow>,
+    /// The section each role's members take, as typed.
+    sections: Vec<SectionRow>,
+    /// The member picked in its picture, and whether the list is yet to scroll to its rows.
+    pub(crate) part: Option<crate::framing_diagram::Part>,
+    pub(crate) seek: bool,
 }
+
+/// A header as typed: up to (blank, any), depth, plies, flat.
+type HeaderRow = (String, String, String, bool);
 
 impl FramingRows {
     fn new(m: &Model, name: &str) -> FramingRows {
@@ -1353,7 +1746,53 @@ impl FramingRows {
         let picked = FRAMING_CHOICES.iter().map(|(key, ..)| was[*key].as_str().unwrap_or_default().to_string()).collect();
         let flags = FRAMING_FLAGS.iter().map(|(_, key, _)| was[*key].as_bool().unwrap_or_default()).collect();
         let material = was["material"].as_str().unwrap_or_default().to_string();
-        FramingRows { typed: shown.clone(), shown, picked, flags, material, was }
+        let headers: Vec<HeaderRow> = was["headers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|h| {
+                (
+                    h["up_to"].as_f64().map_or_else(String::new, |x| units.length(x)),
+                    h["depth"].as_f64().map_or_else(String::new, |x| units.length(x)),
+                    h["plies"].as_u64().unwrap_or(1).to_string(),
+                    h["flat"].as_bool().unwrap_or(false),
+                )
+            })
+            .collect();
+        let sections = was["sections"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(role, s)| {
+                Some(SectionRow {
+                    role: role.clone(),
+                    width: m.field(s["width"].as_f64()?),
+                    depth: m.field(s["depth"].as_f64()?),
+                    plies: s["plies"].as_u64().unwrap_or(1).to_string(),
+                    plies_axis: s["plies_axis"].as_str().unwrap_or("width").to_string(),
+                    material: s["material"].as_str().unwrap_or_default().to_string(),
+                    density: s["density"].as_f64().map_or_else(String::new, |d| d.to_string()),
+                })
+            })
+            .collect();
+        FramingRows {
+            typed: shown.clone(),
+            shown,
+            picked,
+            flags,
+            material,
+            headers_shown: headers.clone(),
+            headers,
+            sections,
+            part: None,
+            seek: false,
+            was,
+        }
+    }
+
+    /// The labels of the rows the member picked in the picture is built by, as the list shows them.
+    pub(crate) fn lit(&self) -> Vec<String> {
+        self.part.map_or_else(Vec::new, |p| p.rows().iter().map(|l| t(l).to_string()).collect())
     }
 
     /// Its rows under `group`.
@@ -1379,8 +1818,22 @@ impl FramingRows {
                 tb.check(t(label), on);
             }
         }
+        if group == "Sections" {
+            let sections = &mut self.sections;
+            tb.full(|ui| sections_editor(ui, sections, materials));
+        }
         if group == "Wall Openings" {
-            tb.shown(t("Headers"), &headers(&self.was["headers"], units));
+            let lit = self.part == Some(crate::framing_diagram::Part::Header);
+            let seek = lit && std::mem::take(&mut self.seek);
+            let rows = &mut self.headers;
+            tb.full(|ui| {
+                let frame = egui::Frame::new().inner_margin(4).corner_radius(3);
+                let frame = if lit { frame.fill(pal().accent.gamma_multiply(0.22)) } else { frame };
+                let r = frame.show(ui, |ui| header_editor(ui, rows, units)).response;
+                if seek {
+                    ui.scroll_to_rect(r.rect, Some(egui::Align::Center));
+                }
+            });
         }
         if group == "Materials and Finishes" {
             let layer = t("By Structure Layer").to_string();
@@ -1392,6 +1845,13 @@ impl FramingRows {
     }
 
     /// The type as the `type` command takes it, every field of it, or why what was typed isn't a number.
+    /// The type as typed so far, for its picture: as it was where something typed isn't one yet.
+    fn current(&self, units: Units) -> bimcraft_core::framing::FramingType {
+        let mut p = json!({});
+        let typed = self.params(&mut p, units).ok().and_then(|_| serde_json::from_value(p).ok());
+        typed.or_else(|| serde_json::from_value(self.was.clone()).ok()).unwrap_or_default()
+    }
+
     fn params(&self, p: &mut Value, units: Units) -> Result<(), String> {
         let mut v = self.was.clone();
         for ((_, key, at, label, kind), (typed, shown)) in FRAMING_FIELDS.iter().zip(self.typed.iter().zip(&self.shown)) {
@@ -1423,6 +1883,24 @@ impl FramingRows {
             v[*key] = json!(on);
         }
         v["material"] = if self.material.is_empty() { Value::Null } else { json!(self.material) };
+        if self.headers != self.headers_shown {
+            let length = |label: &str, s: &str| units.parse(s).ok_or_else(|| tf("{}: `{}` is not a length", &[label, s.trim()]));
+            let headers = self
+                .headers
+                .iter()
+                .map(|(up_to, depth, plies, flat)| {
+                    let mut h = json!({"depth": length(t("Header Depth"), depth)?, "flat": flat});
+                    h["plies"] =
+                        json!(plies.trim().parse::<u32>().map_err(|_| tf("{}: `{}` is not a whole number", &[t("Plies"), plies.trim()]))?);
+                    if !up_to.trim().is_empty() {
+                        h["up_to"] = json!(length(t("Up To"), up_to)?);
+                    }
+                    Ok(h)
+                })
+                .collect::<Result<Vec<Value>, String>>()?;
+            v["headers"] = json!(headers);
+        }
+        v["sections"] = sections_params(&self.sections, units)?;
         for (k, val) in v.as_object().into_iter().flatten() {
             p[k] = val.clone();
         }
@@ -1430,21 +1908,190 @@ impl FramingRows {
     }
 }
 
-/// A framing type's headers as its dialog shows them: each its plies by its depth, laid flat or not, and the widest rough
-/// opening it spans; the last, any.
-fn headers(v: &Value, units: Units) -> String {
-    let each = v.as_array().into_iter().flatten().map(|h| {
-        let plies = h["plies"].as_u64().unwrap_or(1).to_string();
-        let mut said = tf("{} x {}", &[&plies, &units.length(h["depth"].as_f64().unwrap_or(0.0))]);
-        if h["flat"].as_bool() == Some(true) {
-            said = tf("{}, flat", &[&said]);
+/// A Framing System type's own: the one Framing Rule it follows. Every setting is that rule's, so the type adds nothing
+/// beside it; Edit, New and Delete work on the rule from here.
+pub(crate) struct SystemRows {
+    framing_type: String,
+    edit_framing: bool,
+    new_framing: bool,
+    delete_framing: bool,
+}
+
+/// One role's section in a Framing Rule, as typed.
+#[derive(Clone, Debug, PartialEq)]
+struct SectionRow {
+    role: String,
+    width: String,
+    depth: String,
+    plies: String,
+    plies_axis: String,
+    material: String,
+    density: String,
+}
+
+impl SystemRows {
+    fn new(m: &Model, name: &str) -> SystemRows {
+        let t = m.types.framing_system.get(name).cloned().unwrap_or_default();
+        SystemRows { framing_type: t.framing_type.unwrap_or_default(), edit_framing: false, new_framing: false, delete_framing: false }
+    }
+
+    fn rows(&mut self, tb: &mut typeprops::Table, group: &str, m: &Model, _materials: &[String]) {
+        if group != "Construction" {
+            return;
         }
-        match h["up_to"].as_f64() {
-            Some(up_to) => tf("{} up to {}", &[&said, &units.length(up_to)]),
-            None => said,
+        tb.row(t("Framing Rule"), |ui, l| {
+            let names: Vec<String> = m.types.framing.keys().cloned().collect();
+            let shown = if self.framing_type.is_empty() { t("None").to_string() } else { self.framing_type.clone() };
+            let c = ComboBox::from_id_salt("framing-system-type-framing-type").selected_text(shown).width(180.0).show_ui(ui, |ui| {
+                for name in &names {
+                    ui.selectable_value(&mut self.framing_type, name.clone(), name);
+                }
+            });
+            c.response.labelled_by(l);
+            let can_edit = !self.framing_type.is_empty();
+            if ui.add_enabled(can_edit, Button::new(t("Edit"))).clicked() {
+                self.edit_framing = true;
+            }
+            if ui.button(t("New")).clicked() {
+                self.new_framing = true;
+            }
+            if ui.add_enabled(can_edit, Button::new(t("Delete"))).clicked() {
+                self.delete_framing = true;
+            }
+        });
+    }
+
+    fn params(&self, p: &mut Value) -> Result<(), String> {
+        if self.framing_type.trim().is_empty() {
+            return Err(t("Choose a Framing Rule, or make one with New").to_string());
+        }
+        p["framing_type"] = json!(self.framing_type);
+        Ok(())
+    }
+}
+
+/// The section each role's members take, row by row: a Framing Rule's own sections.
+fn sections_editor(ui: &mut Ui, sections: &mut Vec<SectionRow>, materials: &[String]) {
+    ui.label(RichText::new(t("The section each role's members take, by role.")).weak());
+    let mut remove = None;
+    Grid::new("framing-sections").num_columns(8).striped(true).spacing(vec2(6.0, 3.0)).show(ui, |ui| {
+        for h in [msg!("Role"), msg!("Width"), msg!("Depth"), msg!("Plies"), msg!("Plies Axis"), msg!("Material"), msg!("Density"), ""] {
+            ui.label(RichText::new(t(h)).small().strong());
+        }
+        ui.end_row();
+        for (i, row) in sections.iter_mut().enumerate() {
+            ComboBox::from_id_salt(("framing-section-role", i)).selected_text(&row.role).width(100.0).show_ui(ui, |ui| {
+                for role in bimcraft_core::framing::Role::ALL {
+                    ui.selectable_value(&mut row.role, role.name().to_string(), role.name());
+                }
+            });
+            for value in [&mut row.width, &mut row.depth, &mut row.plies] {
+                ui.add(TextEdit::singleline(value).desired_width(55.0));
+            }
+            ComboBox::from_id_salt(("framing-section-axis", i)).selected_text(&row.plies_axis).width(80.0).show_ui(ui, |ui| {
+                ui.selectable_value(&mut row.plies_axis, "width".to_string(), t("Width"));
+                ui.selectable_value(&mut row.plies_axis, "depth".to_string(), t("Depth"));
+            });
+            ComboBox::from_id_salt(("framing-section-material", i))
+                .selected_text(if row.material.is_empty() { t("None") } else { row.material.as_str() })
+                .width(100.0)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut row.material, String::new(), t("None"));
+                    for name in materials {
+                        ui.selectable_value(&mut row.material, name.clone(), name);
+                    }
+                });
+            ui.add(TextEdit::singleline(&mut row.density).desired_width(55.0));
+            if ui.small_button("×").clicked() {
+                remove = Some(i);
+            }
+            ui.end_row();
         }
     });
-    each.collect::<Vec<_>>().join("; ")
+    if let Some(i) = remove {
+        sections.remove(i);
+    }
+    if ui.button(t("Insert Section")).clicked() {
+        sections.push(SectionRow {
+            role: "stud".into(),
+            width: "38".into(),
+            depth: "89".into(),
+            plies: "1".into(),
+            plies_axis: "width".into(),
+            material: String::new(),
+            density: String::new(),
+        });
+    }
+}
+
+/// Those sections as the `type` command takes them.
+fn sections_params(sections: &[SectionRow], units: Units) -> Result<Value, String> {
+    let mut map = serde_json::Map::new();
+    for row in sections {
+        let width = units.parse(&row.width).ok_or_else(|| tf("{}: `{}` is not a length", &[t("Width"), row.width.trim()]))?;
+        let depth = units.parse(&row.depth).ok_or_else(|| tf("{}: `{}` is not a length", &[t("Depth"), row.depth.trim()]))?;
+        let plies = row
+            .plies
+            .trim()
+            .parse::<u32>()
+            .ok()
+            .filter(|n| (1..=8).contains(n))
+            .ok_or_else(|| tf("{}: `{}` is not a whole number from 1 to 8", &[t("Plies"), row.plies.trim()]))?;
+        let mut section = json!({"width": width, "depth": depth, "plies": plies, "plies_axis": row.plies_axis});
+        if !row.material.is_empty() {
+            section["material"] = json!(row.material);
+        }
+        if !row.density.trim().is_empty() {
+            let density = row
+                .density
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|d| d.is_finite() && *d >= 0.0)
+                .ok_or_else(|| tf("{}: `{}` is not kg/m³ at or above zero", &[t("Density"), row.density.trim()]))?;
+            section["density"] = json!(density);
+        }
+        map.insert(row.role.clone(), section);
+    }
+    Ok(Value::Object(map))
+}
+
+/// A framing type's headers, each a row: the widest rough opening it spans (blank for any, which the last should be), its depth,
+/// its plies, and whether it lies flat; Add Header puts one under the last, and each can be taken away while another is left.
+fn header_editor(ui: &mut Ui, rows: &mut Vec<HeaderRow>, units: Units) {
+    ui.label(RichText::new(t("Headers")).strong());
+    ui.label(
+        RichText::new(t("The first whose Up To holds the rough opening's width is its header; blank, any width."))
+            .small()
+            .color(pal().muted),
+    );
+    let mut gone = None;
+    Grid::new("framing-headers").num_columns(5).striped(true).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
+        let up_to = ui.label(RichText::new(t("Up To")).color(pal().muted));
+        let depth = ui.label(RichText::new(t("Header Depth")).color(pal().muted));
+        let plies = ui.label(RichText::new(t("Plies")).color(pal().muted));
+        ui.label(RichText::new(t("Flat")).color(pal().muted));
+        ui.label("");
+        ui.end_row();
+        let many = rows.len() > 1;
+        for (k, (u, d, p, flat)) in rows.iter_mut().enumerate() {
+            ui.add_sized([80.0, 20.0], TextEdit::singleline(u).hint_text(t("any"))).labelled_by(up_to.id);
+            ui.add_sized([80.0, 20.0], TextEdit::singleline(d).hint_text(units.name())).labelled_by(depth.id);
+            ui.add_sized([40.0, 20.0], TextEdit::singleline(p)).labelled_by(plies.id);
+            ui.checkbox(flat, "");
+            if ui.add_enabled(many, Button::new(t("Delete")).small()).clicked() {
+                gone = Some(k);
+            }
+            ui.end_row();
+        }
+    });
+    if let Some(k) = gone {
+        rows.remove(k);
+    }
+    if rows.len() < 8 && ui.button(t("Add Header")).clicked() {
+        let last = rows.last().cloned().unwrap_or_else(|| (String::new(), units.length(184.0), "2".into(), false));
+        rows.push((String::new(), last.1, last.2, last.3));
+    }
 }
 
 /// The groups a room type's parameters are under.
@@ -1452,8 +2099,8 @@ const ROOM_FINISHES: &str = msg!("Floor and Ceiling");
 const GRAPHICS: &str = msg!("Graphics");
 
 impl TypeDialog {
-    pub(crate) fn new(m: &Model, category: &'static str, name: String, elements: Vec<Id>) -> TypeDialog {
-        let (fields, layers) = (TypeDialog::fields(m, category, &name), TypeDialog::layers(m, category, &name));
+    pub(crate) fn new(m: &Model, category: &'static str, name: String, elements: Vec<Id>, show_units: bool) -> TypeDialog {
+        let (fields, layers) = (TypeDialog::fields(m, category, &name, show_units), TypeDialog::layers(m, category, &name));
         let auto_rotation = (category == "cornermullion").then(|| m.types.corner_mullion.get(&name).is_some_and(|t| t.auto_rotation));
         let shape = bimcraft_core::model::RUN_CATEGORIES.contains(&category).then(|| {
             let t = m.types.runs.get(category).and_then(|t| t.get(&name));
@@ -1467,13 +2114,15 @@ impl TypeDialog {
         };
         let curtain =
             (category == "wall").then(|| m.types.wall.get(&name)).flatten().and_then(|t| t.curtain.clone().map(|l| (l, t.thickness)));
-        let fields = if curtain.is_some() { Vec::new() } else { fields };
+        let railing = (category == "railing").then(|| m.types.railing.get(&name).cloned()).flatten();
+        let fields = if curtain.is_some() || railing.is_some() { Vec::new() } else { fields };
         let name_of = name.clone();
-        let project = type_values(m, category, m.library.guid(&LibKind::Type(category.to_string()), &name));
+        let project = type_values(m, category, m.library.guid(&LibKind::Type(category.to_string()), &name), show_units);
         let stair = (category == "stair").then(|| crate::stairtype::StairDraft::new(m, &name_of));
         let ramp = (category == "ramp").then(|| crate::stairtype::RampDraft::new(m, &name_of));
         TypeDialog {
             category,
+            show_units,
             auto_rotation,
             name,
             elements,
@@ -1485,10 +2134,24 @@ impl TypeDialog {
             shape,
             room: (category == "room").then(|| RoomRows::new(m, &name_of)),
             framing: (category == "framing").then(|| FramingRows::new(m, &name_of)),
+            framing_for: None,
+            system: (category == "framingsystem").then(|| SystemRows::new(m, &name_of)),
+            back: None,
+            wall_framing: (matches!(category, "wall" | "floor" | "roof") && curtain.is_none()).then(|| {
+                let now = match category {
+                    "wall" => m.types.wall.get(&name_of).and_then(|t| t.framing.clone()),
+                    "floor" => m.types.floor.get(&name_of).and_then(|t| t.framing.clone()),
+                    _ => m.types.roof.get(&name_of).and_then(|t| t.framing.clone()),
+                }
+                .unwrap_or_default();
+                (now.clone(), now)
+            }),
             project,
             stair,
             ramp,
             curtain,
+            railing_rows: railing.as_ref().map(|t| crate::railingtype::RailingRows::new(m, t)),
+            railing,
         }
     }
 
@@ -1502,7 +2165,12 @@ impl TypeDialog {
 
     /// The dialog showing type `name` as the model has it now.
     fn show(&mut self, m: &Model, name: String) {
-        *self = TypeDialog::new(m, self.category, name, std::mem::take(&mut self.elements));
+        let framing_for = self.framing_for.take();
+        let back = self.back.take();
+        let show_units = self.show_units;
+        *self = TypeDialog::new(m, self.category, name, std::mem::take(&mut self.elements), show_units);
+        self.framing_for = framing_for;
+        self.back = back;
     }
 
     /// The type shown as the model has it now, what Edit Pattern changed among it.
@@ -1518,7 +2186,7 @@ impl TypeDialog {
     }
 
     /// A type's sizes, as typed: lengths in the project's units.
-    fn fields(m: &Model, category: &str, name: &str) -> Vec<TypeField> {
+    fn fields(m: &Model, category: &str, name: &str, show_units: bool) -> Vec<TypeField> {
         let types = serde_json::to_value(&m.types).unwrap_or_default();
         type_rows(category)
             .iter()
@@ -1530,10 +2198,17 @@ impl TypeDialog {
                     (Value::Null, v) | (v, _) => v.clone(),
                 };
                 // A rotation is an angle, in degrees whatever the project's units, and none is 0.
+                let original = OriginalLength::new(m, value.as_f64().unwrap_or(0.0));
                 if *k == "rotation" {
-                    return (*g, *k, *l, format!("{}°", value.as_f64().unwrap_or(0.0)));
+                    let text = if show_units { format!("{}°", original.value) } else { format!("{}", original.value) };
+                    return (*g, *k, *l, text, original);
                 }
-                (*g, *k, *l, value.as_f64().map_or_else(String::new, |x| m.field(x)))
+                // Shown with its unit, an untouched field reads back as the length it opened with.
+                if show_units && !has_length_unit(&original.text) {
+                    let text = format!("{} {}", original.text, m.units.name());
+                    return (*g, *k, *l, text.clone(), OriginalLength { text, ..original });
+                }
+                (*g, *k, *l, original.text.clone(), original)
             })
             .collect()
     }
@@ -1541,9 +2216,10 @@ impl TypeDialog {
     /// A layered type's layers, as typed: one structure layer as thick as it, without any.
     fn layers(m: &Model, category: &str, name: &str) -> Vec<LayerRow> {
         let Some((.., thickness, layers)) = m.layered_types().find(|(c, n, ..)| *c == category && *n == name) else { return Vec::new() };
-        let typed = |l: &Layer| (l.function, l.material.clone(), m.field(l.thickness), l.variable);
+        let typed =
+            |l: &Layer| (l.function, l.material.clone(), m.field(l.thickness), l.variable, l.framed, OriginalLength::new(m, l.thickness));
         match layers {
-            [] => vec![(Function::Structure, String::new(), m.field(thickness), false)],
+            [] => vec![(Function::Structure, String::new(), m.field(thickness), false, false, OriginalLength::new(m, thickness))],
             layers => layers.iter().map(typed).collect(),
         }
     }
@@ -1560,20 +2236,34 @@ impl TypeDialog {
         if let Some(on) = self.auto_rotation {
             p["auto_rotation"] = json!(on);
         }
+        // A layered type's framing: a wall's needs a Framed Structure layer; a floor's or a roof's a Structure layer, or a
+        // simple type whose thickness makes one.
+        if let Some((now, was)) = &self.wall_framing
+            && (copy || now != was)
+        {
+            let stands = self.layers.iter().any(|l| l.4 && l.0 == Function::Structure);
+            if !now.is_empty() && !stands {
+                return Err(t("Framing: mark a Structure layer Framed for the members to stand in").to_string());
+            }
+            p["framing"] = if now.is_empty() { Value::Null } else { json!(now) };
+        }
         let layered = copy || self.layers != self.layers_were;
         if layered {
-            let layers = self.layers.iter().map(|(function, material, typed, variable)| {
-                let thickness = units.parse(typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t("Thickness"), typed]))?;
+            let layers = self.layers.iter().map(|(function, material, typed, variable, framed, original)| {
+                let thickness = original.parse(units, typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t("Thickness"), typed]))?;
                 let mut l = json!({"function": function, "material": material.trim(), "thickness": thickness});
                 if *variable {
                     l["variable"] = json!(true);
+                }
+                if *framed && *function == Function::Structure {
+                    l["framed"] = json!(true);
                 }
                 Ok(l)
             });
             p["layers"] = Value::Array(layers.collect::<Result<_, String>>()?);
         }
         let round = self.shape.as_ref().is_some_and(|(round, _)| *round);
-        for (_, key, label, typed) in self.fields.iter().filter(|(_, key, ..)| {
+        for (_, key, label, typed, original) in self.fields.iter().filter(|(_, key, ..)| {
             !(layered && *key == "thickness") && !(round && *key == "depth") && self.stair.as_ref().is_none_or(|s| s.used(key))
         }) {
             if *key == "rotation" {
@@ -1581,7 +2271,7 @@ impl TypeDialog {
                 p[*key] = json!(angle.ok_or_else(|| tf("`{}` is not an angle", &[typed.trim()]))?);
                 continue;
             }
-            p[*key] = json!(units.parse(typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), typed]))?);
+            p[*key] = json!(original.parse(units, typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), typed]))?);
         }
         if let Some((round, material)) = &self.shape {
             if !self.curtain_part() {
@@ -1604,6 +2294,20 @@ impl TypeDialog {
         }
         if let Some(framing) = &self.framing {
             framing.params(&mut p, units)?;
+        }
+        if let Some(system) = &self.system {
+            system.params(&mut p)?;
+        }
+        if let Some(r) = &self.railing {
+            p["height"] = json!(r.height);
+            p["spacing"] = json!(r.spacing);
+            p["rails"] = json!(r.rails);
+            p["posts"] = json!(r.posts);
+            p["panel"] = json!(r.panel);
+            p["transition"] = json!(r.transition);
+        }
+        if let Some(rows) = &self.railing_rows {
+            rows.params(&mut p, units)?;
         }
         Ok(p)
     }
@@ -1722,6 +2426,7 @@ impl BimApp {
             .iter()
             .map(|id| match m.elements.get(id) {
                 Some(Element::Component(c)) => Some((c.family.clone(), c.type_name.clone())),
+                Some(Element::Annotation(a)) => Some((a.family.clone(), a.type_name.clone())),
                 _ => None,
             })
             .collect::<Option<_>>()?;
@@ -1817,8 +2522,35 @@ impl BimApp {
                 self.spot_type_dialog = Some(crate::spots::SpotTypeDialog::new(&self.session.model, name, elements));
                 return;
             }
+            if category == "spot" {
+                self.spot_elevation_type_dialog =
+                    Some(crate::leveltypes::SpotElevationTypeDialog::new(&self.session.model, name, elements));
+                return;
+            }
+            if category == "level" {
+                self.level_type_dialog = Some(crate::leveltypes::LevelTypeDialog::new(&self.session.model, name, elements));
+                return;
+            }
+            if category == "section" {
+                self.section_type_dialog = Some(crate::sectiontypes::SectionTypeDialog::new(&self.session.model, name, elements));
+                return;
+            }
+            if category == "elevation" {
+                self.elevation_type_dialog = Some(crate::sectiontypes::ElevationTypeDialog::new(&self.session.model, name, elements));
+                return;
+            }
             if category == "grid" {
                 self.grid_type_dialog = Some(crate::gridtypes::GridTypeDialog::new(&self.session.model, name, elements));
+                return;
+            }
+            // A Framing System with no type yet (one made before types were given) takes one before its type is edited, so the
+            // dialog never opens on an empty name and OK never hands `type` a nameless type.
+            if category == "framingsystem" && name.trim().is_empty() {
+                let Some(sys_type) = self.ensure_system_type() else { return };
+                for id in &elements {
+                    self.run("framing_system", json!({"id": id, "type": sys_type}));
+                }
+                self.edit_type();
                 return;
             }
             let pair = if category == "component" {
@@ -1827,13 +2559,22 @@ impl BimApp {
                 self.opening_pair(&self.session.model, self.subject(), category)
             };
             match pair {
-                Some((family, ty)) => self.family_dialog = Some(FamilyDialog::new(&self.session.model, family, ty, elements)),
-                None => self.type_dialog = Some(TypeDialog::new(&self.session.model, category, name, elements)),
+                Some((family, ty)) => {
+                    self.family_dialog = Some(FamilyDialog::new(&self.session.model, family, ty, elements, self.show_units))
+                }
+                None => self.type_dialog = Some(TypeDialog::new(&self.session.model, category, name, elements, self.show_units)),
             }
         }
     }
 
     pub(crate) fn properties(&mut self, ui: &mut Ui) {
+        if self.roof_edge_edit.is_some() {
+            self.roof_edge_properties(ui);
+            return;
+        }
+        if self.roof_edge_launcher(ui) {
+            return;
+        }
         if self.editing_roof_profile() {
             ui.heading(t("Roof Profile"));
             self.roof_profile_coordinates(ui);
@@ -1937,6 +2678,9 @@ impl BimApp {
                 self.connected_finishes(ui, &model, id);
             }
             self.curtain_part_panel(ui, &model);
+            self.framing_member_panel(ui, &model);
+            self.framing_edits_note(ui, &model);
+            self.railing_part_panel(ui, &model);
             self.layer_picture(ui, &model);
             self.opening_picker(ui, &model);
             self.floor_slope(ui, &model);
@@ -1959,6 +2703,7 @@ impl BimApp {
             self.project_parameters(ui, &model, &ids, held.is_some());
             ui.add_enabled_ui(held.is_none(), |ui| {
                 self.sheet_title_block(ui, &model, &ids);
+                self.viewport_rotation(ui, &model, &ids);
                 self.element_phasing(ui, &model, &ids);
             });
         }
@@ -1984,6 +2729,7 @@ impl BimApp {
         if subject == Subject::View3D {
             self.camera_properties(ui, active_3d);
             self.section_box_properties(ui);
+            self.background_properties(ui);
         }
         if view_shown {
             self.graphics_properties(ui);
@@ -2103,6 +2849,8 @@ impl BimApp {
             p.extend(Shape::dashed_line(&line, Stroke::new(2.0, pal().accent_ink), 4.0, 3.0));
             ui.label(RichText::new(tf("Location line: {}", &[t(loc.label())])).color(pal().muted));
         }
+        // That the picture is one to click, said under it as well as on hover.
+        ui.label(RichText::new(t("Click to define location line")).small().color(pal().muted));
         let r = r.on_hover_text(t("Click where the location line should run"));
         if r.clicked()
             && let Some(at) = r.interact_pointer_pos()
@@ -2273,35 +3021,67 @@ impl BimApp {
         }
     }
 
-    /// A footprint sketch's selected line sets the slope sent to `edit_boundary` on Finish.
+    /// A roof's sketch (a new roof's footprint or Edit Boundary's) with lines picked: their Slope, the angle in degrees the roof's
+    /// edges along them rise at, blank for the roof's own. Several picked lines show mixed values honestly and change together, and
+    /// Finish Edit Mode sends it with the lines for the core to give the edges along the line theirs (`slopes`).
     fn sketch_slope(&mut self, ui: &mut Ui) {
         let Some(sk) = &self.sketch else { return };
         let roof = match sk.of {
-            crate::sketch::Of::Roof(_) => true,
+            crate::sketch::Of::Contour(draft) => matches!(draft.target, crate::contour::ContourTarget::Roof { .. }),
             crate::sketch::Of::Edit(id) => matches!(self.session.model.elements.get(id), Some(Element::Roof(_))),
             _ => false,
         };
         let picked: Vec<usize> = sk.picked.iter().copied().collect();
-        let (true, &[i]) = (roof, picked.as_slice()) else { return };
-        let Some(line) = sk.lines.get(i) else { return };
-        let current = line.slope.filter(|s| *s > 0.0).map_or_else(String::new, |s| text(&json!(s)));
+        let (true, Some(&i)) = (roof, picked.first()) else { return };
+        let lines: Vec<_> = picked.iter().filter_map(|i| sk.lines.get(*i)).collect();
+        let Some(line) = lines.first() else { return };
+        let slope = line.slope.unwrap_or(0.0);
+        let mixed_pitch = lines.iter().any(|l| l.slope.unwrap_or(0.0) != slope);
+        let current = if mixed_pitch {
+            t("Varies").to_string()
+        } else if slope > 0.0 {
+            roof_pitch_text(slope)
+        } else {
+            String::new()
+        };
+        let mut defines = line.defines_slope.unwrap_or(true);
+        let mixed = lines.iter().any(|l| l.defines_slope.unwrap_or(true) != defines);
+        if mixed {
+            defines = false;
+        }
+        if ui.add(egui::Checkbox::new(&mut defines, t("Defines Slope")).indeterminate(mixed)).changed()
+            && let Some(sk) = &mut self.sketch
+        {
+            for &i in &picked {
+                if let Some(line) = sk.lines.get_mut(i) {
+                    line.defines_slope = Some(defines);
+                }
+            }
+        }
+        if !defines && !mixed {
+            return;
+        }
         let mut typed = None;
-        grid(ui, ("sketch-slope", i), |ui| {
+        grid(ui, ("sketch-slope", &picked), |ui| {
             let name = ui.label(t("Slope"));
-            typed = self.field(ui, 1 + i as Id, "sketch-slope", current, name.id, t("Roof's slope"));
+            typed = self.field(ui, 1 + i as Id, "sketch-slope", current, name.id, t("Degrees or pitch (6:12, 6/12 or 50%)"));
             ui.end_row();
         });
         let Some(typed) = typed else { return };
         let max = bimcraft_core::model::MAX_SLOPE;
-        match Some(typed.trim()).filter(|s| !s.is_empty()).map_or(Some(0.0), |s| number(s).filter(|x| (0.0..=max).contains(x))) {
+        match if typed.trim().is_empty() { Some(0.0) } else { roof_pitch(&typed) } {
             Some(slope) => {
-                if let Some(l) = self.sketch.as_mut().and_then(|sk| sk.lines.get_mut(i)) {
-                    l.slope = Some(slope);
+                if let Some(sk) = &mut self.sketch {
+                    for &i in &picked {
+                        if let Some(l) = sk.lines.get_mut(i) {
+                            l.slope = Some(slope);
+                        }
+                    }
                 }
             }
             None => {
                 self.status = Status {
-                    text: tf("Slope: a number of degrees from 0 to {}, or blank for the roof's", &[&max.to_string()]),
+                    text: tf("Degrees from 0 to {}, or positive pitch (6:12, 6/12 or 50%). Blank inherits.", &[&max.to_string()]),
                     error: true,
                 };
             }
@@ -2513,7 +3293,7 @@ impl BimApp {
                 if hosted.is_some() {
                     p["family"] = Value::Null;
                 }
-                self.run("modify", p);
+                self.modify_type(p);
             }
             (Some(n), Subject::New("region")) => {
                 if let Some(sk) = &mut self.sketch {
@@ -2573,7 +3353,10 @@ impl BimApp {
         let mut findings = false;
         // A framing type whose Type Properties were asked for.
         let mut edit_framing = None;
+        // A starter framing type the project lacks, picked: `frame` makes it and frames the selection with it.
+        let mut frame_with: Option<String> = None;
         let units = model.units;
+        let f = Format::of(model, self.show_units);
         // A note on a sheet sits in paper mm.
         let paper = matches!(model.elements.get(id), Some(Element::Text(n)) if model.sheet(n.view).is_some());
         // A floor or a ceiling that follows a room: its level and offset are the room's, shown and not typed.
@@ -2647,10 +3430,10 @@ impl BimApp {
                         }
                         // An angle's degrees; else lengths.
                         Values if v["kind"] == "angular" => {
-                            ui.label(RichText::new(format!("{}°", text(val))).color(pal().muted));
+                            ui.label(RichText::new(shown(Angle, val, &f)).color(pal().muted));
                         }
-                        LengthShown | AreaShown | Mm2Shown | VolumeShown | MetresShown | Values => {
-                            ui.label(RichText::new(shown(kind, val, units)).color(pal().muted));
+                        LengthShown | AreaShown | Mm2Shown | VolumeShown | Mm3Shown | Weight | Ratio | MetresShown | Values => {
+                            ui.label(RichText::new(shown(kind, val, &f)).color(pal().muted));
                         }
                         LevelName => {
                             ui.label(RichText::new(level_name(val)).color(pal().muted));
@@ -2758,9 +3541,15 @@ impl BimApp {
                                 change = Some((key, Ok(json!(k))));
                             }
                         }
+                        // A floor's or a roof's framing (a wall's is its type's, in Type Properties).
                         Framing => {
                             let none = t("None").to_string();
-                            let options: Vec<String> = std::iter::once(none.clone()).chain(model.types.framing.keys().cloned()).collect();
+                            // The project's framing types, and the starter ones an older project lacks, which picking makes.
+                            let missing = bimcraft_core::framing::PRESETS.into_iter().filter(|n| !model.types.framing.contains_key(*n));
+                            let options: Vec<String> = std::iter::once(none.clone())
+                                .chain(model.types.framing.keys().cloned())
+                                .chain(missing.map(String::from))
+                                .collect();
                             let framed = val.as_str().filter(|n| model.types.framing.contains_key(*n));
                             let now = framed.map_or(none.clone(), str::to_string);
                             ui.horizontal(|ui| {
@@ -2768,7 +3557,11 @@ impl BimApp {
                                 let wide = (ui.available_width() - tall - ui.spacing().item_spacing.x).max(40.0);
                                 let picked = ui.allocate_ui(vec2(wide, tall), |ui| combo(ui, (id, key), name.id, &now, &options)).inner;
                                 if let Some(n) = picked {
-                                    change = Some((key, Ok(if n == none { Value::Null } else { json!(n) })));
+                                    if n != none && !model.types.framing.contains_key(&n) {
+                                        frame_with = Some(n);
+                                    } else {
+                                        change = Some((key, Ok(if n == none { Value::Null } else { json!(n) })));
+                                    }
                                 }
                                 let edit = t("Edit Framing Type");
                                 let r = ui.add_enabled(framed.is_some(), Button::new("…").min_size(vec2(tall, tall)));
@@ -2799,14 +3592,126 @@ impl BimApp {
                                 select = Some(other);
                             }
                         }
-                        Text | Number | Angle | Length | LengthIf | Point | PaperPoint | Outline | Height | Limit(_) | NumberOr(_) => {
+                        RoofPitch => {
+                            let pitches: Vec<_> = ids
+                                .iter()
+                                .filter_map(|id| match model.elements.get(*id) {
+                                    Some(Element::Roof(r)) => model.roof_pitch_summary(r).ok(),
+                                    _ => None,
+                                })
+                                .collect();
+                            let common = pitches
+                                .first()
+                                .and_then(|p| p.common)
+                                .filter(|p| pitches.iter().all(|s| s.common.is_some_and(|s| (s - *p).abs() < 1e-9)));
+                            let current = if pitches.len() == ids.len() {
+                                common.map_or_else(|| t("Varies").to_string(), roof_pitch_text)
+                            } else {
+                                shown(kind, val, &f)
+                            };
+                            if let Some(typed) = self.field(ui, id, key, current, name.id, t("Degrees or pitch (6:12, 6/12 or 50%)")) {
+                                change = Some((key, parse(kind, &typed, units)));
+                            }
+                        }
+                        PaperSize => {
+                            let current = text(val);
+                            let mixed = val.is_null();
+                            let named = named_paper(&current);
+                            let custom = self.sheet_custom == Some(id) || (!mixed && named.is_none());
+                            let (mut width, mut height) = paper_mm(&current).map_or((MIN_PAPER, MIN_PAPER), |p| (p.0, p.1));
+                            let custom_label = t("Custom…").to_string();
+                            let shown = if mixed {
+                                String::new()
+                            } else if custom {
+                                tf("Custom ({} × {} mm)", &[&text(&json!(width)), &text(&json!(height))])
+                            } else {
+                                named.unwrap_or("").to_string()
+                            };
+                            let options: Vec<String> =
+                                PAPER_SIZES.iter().map(|s| s.to_string()).chain(std::iter::once(custom_label.clone())).collect();
+                            let mut picked = None;
+                            let mut typed = None;
+                            ui.vertical(|ui| {
+                                picked = combo(ui, (id, key), name.id, &shown, &options);
+                                if custom {
+                                    let mut changed = false;
+                                    ui.horizontal(|ui| {
+                                        let label = ui.label(t("Width"));
+                                        if let Some(text) = self.field(ui, id, "sheet-width", text(&json!(width)), label.id, "") {
+                                            match number(&text.replace(',', ".")) {
+                                                Some(n) if (MIN_PAPER..=MAX_PAPER).contains(&n) => {
+                                                    width = n;
+                                                    changed = true;
+                                                }
+                                                _ => {
+                                                    self.status = Status {
+                                                        text: tf("Size is {} to {} mm", &[&MIN_PAPER.to_string(), &MAX_PAPER.to_string()]),
+                                                        error: true,
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    });
+                                    ui.horizontal(|ui| {
+                                        let label = ui.label(t("Height"));
+                                        if let Some(text) = self.field(ui, id, "sheet-height", text(&json!(height)), label.id, "") {
+                                            match number(&text.replace(',', ".")) {
+                                                Some(n) if (MIN_PAPER..=MAX_PAPER).contains(&n) => {
+                                                    height = n;
+                                                    changed = true;
+                                                }
+                                                _ => {
+                                                    self.status = Status {
+                                                        text: tf("Size is {} to {} mm", &[&MIN_PAPER.to_string(), &MAX_PAPER.to_string()]),
+                                                        error: true,
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    });
+                                    if changed {
+                                        typed = Some(format!("{width} x {height}"));
+                                    }
+                                }
+                            });
+                            if let Some(picked) = picked {
+                                if picked == custom_label {
+                                    self.sheet_custom = Some(id);
+                                } else {
+                                    self.sheet_custom = None;
+                                    change = Some((key, Ok(json!(picked))));
+                                }
+                            }
+                            if let Some(size) = typed {
+                                change = Some((key, Ok(json!(size))));
+                            }
+                        }
+                        PaperOrientation => {
+                            let names = [("landscape", "Landscape"), ("portrait", "Portrait")];
+                            let now = names.iter().find(|(k, _)| val.as_str() == Some(*k)).map_or(t("Landscape"), |(_, n)| t(n));
+                            let options: Vec<String> = names.iter().map(|(_, n)| t(n).to_string()).collect();
+                            ui.vertical(|ui| {
+                                if let Some(picked) = combo(ui, (id, key), name.id, now, &options)
+                                    && let Some((k, _)) = names.iter().find(|(_, n)| t(n) == picked)
+                                {
+                                    change = Some((key, Ok(json!(k))));
+                                }
+                                if let Some(paper) = model.sheet(id).and_then(|s| s.paper()) {
+                                    let size = format!("{} × {} mm", text(&json!(paper.0)), text(&json!(paper.1)));
+                                    ui.label(RichText::new(size).color(pal().muted));
+                                }
+                            });
+                        }
+                        Text | Number | Angle | Slope | Length | LengthIf | Point | PaperPoint | Outline | Height | Limit(_)
+                        | NumberOr(_) => {
                             // Blank across a selection may be values that differ, not nothing.
                             let hint = match kind {
                                 Limit(hint) | NumberOr(hint) if ids.len() == 1 => t(hint),
                                 _ => "",
                             };
-                            if let Some(typed) = self.field(ui, id, key, shown(kind, val, units), name.id, hint) {
-                                change = Some((key, parse(kind, &typed, units)));
+                            if let Some(typed) = self.field(ui, id, key, shown(kind, val, &f), name.id, hint) {
+                                let value = if kind == Slope { parse_slope(&typed, &f) } else { parse(kind, &typed, units) };
+                                change = Some((key, value));
                             }
                         }
                     }
@@ -2824,7 +3729,10 @@ impl BimApp {
             self.open_view_ranges(ids);
         }
         if let Some(name) = edit_framing {
-            self.type_dialog = Some(TypeDialog::new(model, "framing", name, ids.to_vec()));
+            self.type_dialog = Some(TypeDialog::new(model, "framing", name, ids.to_vec(), self.show_units));
+        }
+        if let Some(name) = frame_with {
+            self.run("frame", json!({"ids": ids, "type": name}));
         }
         // A view's crop: on to all it shows, or off.
         if let (Some(on), &[view]) = (crop, ids) {
@@ -2840,10 +3748,84 @@ impl BimApp {
                     p[k] = v;
                 }
                 p["ids"] = json!(ids);
+                if key == "slope"
+                    && let Some(pitch) = p["slope"].as_f64()
+                    && ids.iter().any(|id| {
+                        let Some(Element::Roof(r)) = model.elements.get(*id) else { return false };
+                        model.roof_pitch_summary(r).is_ok_and(|s| s.individual)
+                            || model.roof_with_pitch(r, pitch, false).and_then(|r| model.roof_pitch_summary(&r)).is_ok_and(|s| s.individual)
+                    })
+                {
+                    self.roof_slope_dialog = Some(RoofSlopeDialog { before: Arc::clone(&self.session.model), params: p, all: false });
+                    return;
+                }
                 self.run("modify", p);
             }
             Some((key, Err(e))) => self.status = Status { text: format!("{key}: {e}"), error: true },
             None => {}
+        }
+    }
+
+    pub(crate) fn roof_slope_window(&mut self, ctx: &Context) {
+        let Some(mut d) = self.roof_slope_dialog.take() else { return };
+        if !Arc::ptr_eq(&d.before, &self.session.model) {
+            self.status = Status { text: t("The project changed; enter the roof slope again to review its effect.").into(), error: true };
+            return;
+        }
+        let pitch = d.params["slope"].as_f64().unwrap_or(0.0);
+        let mut apply = false;
+        let mut cancel = false;
+        let r = Modal::new(UiId::new("roof-slope-change"), t("Roof slope change")).width(520.0).show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                ui.label(tf("New pitch: {}°", &[&text(&json!(pitch))]));
+                ui.radio_value(&mut d.all, false, t("Keep individual edge pitches"));
+                ui.radio_value(&mut d.all, true, t("Apply to all defining edges"));
+                ui.label(t(if pitch == 0.0 {
+                    msg!("The roof becomes flat. Stored edge pitches are retained for when it is pitched again.")
+                } else if d.all {
+                    msg!("Every slope-defining edge uses the new pitch. Upright edges keep their settings.")
+                } else {
+                    msg!("Only inherited pitches change. Individual pitches keep their angles but may move vertically.")
+                }));
+                for id in d.params["ids"].as_array().into_iter().flatten().filter_map(Value::as_u64) {
+                    let Some(Element::Roof(old)) = d.before.elements.get(id) else { continue };
+                    let Ok(next) = d.before.roof_with_pitch(old, pitch, d.all) else { continue };
+                    let (before, after) = (d.before.roof_eave_height(old), d.before.roof_eave_height(&next));
+                    let delta = after - before;
+                    let units = d.before.units;
+                    let length = |mm| if units.imperial() { units.length(mm) } else { format!("{} {}", units.length(mm), units.name()) };
+                    ui.separator();
+                    let effective = |r| {
+                        d.before
+                            .roof_pitch_summary(r)
+                            .ok()
+                            .and_then(|s| s.common)
+                            .map_or_else(|| t("Varies").to_string(), |p| format!("{}°", text(&json!(p))))
+                    };
+                    ui.label(tf("Effective pitches: {} → {}", &[&effective(old), &effective(&next)]));
+                    ui.label(tf("Roof {}: eave elevation {} → {}", &[&id.to_string(), &length(before), &length(after)]));
+                    let note = if delta.abs() < 1e-6 {
+                        t("Eave height is unchanged.").into()
+                    } else {
+                        tf(if delta < 0.0 { msg!("Eaves move down {}.") } else { msg!("Eaves move up {}.") }, &[&length(delta.abs())])
+                    };
+                    ui.label(RichText::new(note).strong());
+                }
+                ui.label(t("Base level and offset stay unchanged. Attached walls follow the resulting roof."));
+            });
+            crate::popup::footer(ui, |ui| {
+                ui.horizontal(|ui| {
+                    apply = ui.button(t("Apply slope")).clicked();
+                    cancel = ui.button(t("Cancel")).clicked();
+                });
+            });
+        });
+        if apply {
+            d.params["roof_slope_mode"] = json!(if d.all { "all" } else { "inherited" });
+            d.params["allow_eave_change"] = json!(true);
+            self.run("modify", d.params);
+        } else if !cancel && !r.should_close() {
+            self.roof_slope_dialog = Some(d);
         }
     }
 
@@ -3291,6 +4273,7 @@ impl BimApp {
             if values.iter().all(|x| &x[k] == v) { v.clone() } else { Value::Null }
         };
         let (units, materials): (Units, Vec<String>) = (model.units, model.materials.keys().cloned().collect());
+        let fmt = Format::of(model, self.show_units);
         let mut change: Option<(String, Result<Value, String>)> = None;
         // Revit's groups, then the family's own headings.
         for g in Under::listed(f.parameters.iter().filter(|p| p.instance).map(|p| p.group())) {
@@ -3315,11 +4298,17 @@ impl BimApp {
                     for p in params {
                         let val = shared(&p.name);
                         let name = ui.label(&p.name);
-                        let kind = if p.kind == Holds::Length { Length } else { Number };
+                        let kind = match p.kind {
+                            Holds::Length => Length,
+                            Holds::Area => Mm2Shown,
+                            Holds::Volume => Mm3Shown,
+                            Holds::Angle => Angle,
+                            _ => Number,
+                        };
                         match p.kind {
                             // What a formula works out, or a reporting parameter reads: shown, not typed.
                             _ if p.formula.is_some() || p.reporting => {
-                                ui.label(RichText::new(shown(kind, &val, units)).color(pal().muted));
+                                ui.label(RichText::new(shown(kind, &val, &fmt)).color(pal().muted));
                             }
                             Holds::FamilyType => {
                                 ui.label(RichText::new(val.as_str().unwrap_or_default()).color(pal().muted));
@@ -3344,7 +4333,7 @@ impl BimApp {
                                 }
                             }
                             Holds::Length | Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume => {
-                                if let Some(typed) = self.field(ui, id, &p.name, shown(kind, &val, units), name.id, "") {
+                                if let Some(typed) = self.field(ui, id, &p.name, shown(kind, &val, &fmt), name.id, "") {
                                     change = Some((p.name.clone(), parse(kind, &typed, units)));
                                 }
                             }
@@ -3576,6 +4565,7 @@ impl BimApp {
             }
         }
         let units = model.units;
+        let f = Format::of(model, self.show_units);
         for (group, params) in groups {
             let key: &'static str = if group == "Project Parameters" { "Project Parameters" } else { self.collapse_key(group) };
             let open = !self.collapsed.contains(key);
@@ -3595,13 +4585,13 @@ impl BimApp {
                     let label = if p.description.is_empty() { label } else { label.on_hover_text(&p.description) };
                     if p.read_only {
                         // Shown, and changed only by a command.
-                        ui.add_enabled(false, egui::Label::new(value_shown(p.kind, &val, units)));
+                        ui.add_enabled(false, egui::Label::new(value_shown(p.kind, &val, &f)));
                         ui.end_row();
                         continue;
                     }
                     if theirs {
                         // Its group type's: changed in Edit Group.
-                        ui.add_enabled(false, egui::Label::new(value_shown(p.kind, &val, units)))
+                        ui.add_enabled(false, egui::Label::new(value_shown(p.kind, &val, &f)))
                             .on_disabled_hover_text(t("Aligned per group type: change it in Edit Group."));
                         ui.end_row();
                         continue;
@@ -3618,7 +4608,7 @@ impl BimApp {
                             continue;
                         }
                         ParameterKind::Area => {
-                            if let Some(typed) = self.field(ui, id, &format!("params.{name}"), area_shown(&val, units), label.id, "") {
+                            if let Some(typed) = self.field(ui, id, &format!("params.{name}"), area_shown(&val, &f), label.id, "") {
                                 let v = if typed.trim().is_empty() { Ok(Value::Null) } else { area_parsed(&typed, units) };
                                 change = Some((name.to_string(), v));
                             }
@@ -3626,10 +4616,12 @@ impl BimApp {
                             continue;
                         }
                         ParameterKind::Length => Length,
-                        ParameterKind::Number | ParameterKind::Integer | ParameterKind::Volume | ParameterKind::Angle => Number,
+                        ParameterKind::Volume => VolumeShown,
+                        ParameterKind::Angle => Angle,
+                        ParameterKind::Number | ParameterKind::Integer => Number,
                         ParameterKind::Text => Text,
                     };
-                    if let Some(typed) = self.field(ui, id, &format!("params.{name}"), shown(field, &val, units), label.id, "") {
+                    if let Some(typed) = self.field(ui, id, &format!("params.{name}"), shown(field, &val, &f), label.id, "") {
                         let v = if typed.trim().is_empty() { Ok(Value::Null) } else { parse(field, &typed, units) };
                         change = Some((name.to_string(), v));
                     }
@@ -3644,6 +4636,31 @@ impl BimApp {
                 None => {}
             }
         }
+    }
+
+    /// The quick turns of a viewport on its sheet: 0°, 90°, 180° and 270°, each one `modify` and one Undo.
+    fn viewport_rotation(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
+        if ids.is_empty() || !ids.iter().all(|id| matches!(model.elements.get(*id), Some(Element::Viewport(_)))) {
+            return;
+        }
+        let angles: Vec<f64> = ids
+            .iter()
+            .filter_map(|id| match model.elements.get(*id) {
+                Some(Element::Viewport(v)) => Some(v.angle),
+                _ => None,
+            })
+            .collect();
+        let same = angles.windows(2).all(|w| (w[0] - w[1]).abs() < 1e-9);
+        let current = same.then(|| angles[0]);
+        ui.horizontal(|ui| {
+            for angle in [0.0, 90.0, 180.0, 270.0] {
+                let on = current.is_some_and(|now| (now - angle).abs() < 1e-9);
+                let r = ui.selectable_label(on, format!("{angle:.0}°")).on_hover_text(t("Rotation"));
+                if r.clicked() && !on {
+                    self.run("modify", json!({"ids": ids, "angle": angle}));
+                }
+            }
+        });
     }
 
     /// A sheet's title block, as Revit's palette has a sheet's: which one it's drawn with (the built-in one, none at all, or
@@ -3670,6 +4687,17 @@ impl BimApp {
             _ => built_in.to_string(),
         };
         let values = bimcraft_core::sheet::title_values(model, id);
+        // Every parameter the stamp prints: its own fields, then the automatic ones its texts name. A sheet gives any
+        // of them its value; an empty one shows what the project or the sheet already says.
+        let defined: BTreeSet<String> = tb.iter().flat_map(|t| t.fields.iter()).map(|f| f.key.to_ascii_uppercase()).collect();
+        let mut auto_keys = Vec::new();
+        if let Some(t) = tb {
+            for key in t.texts.iter().flat_map(|text| bimcraft_core::titleblock::keys_in(&text.text)) {
+                if bimcraft_core::titleblock::is_auto(&key) && !defined.contains(&key) && !auto_keys.contains(&key) {
+                    auto_keys.push(key);
+                }
+            }
+        }
         grid(ui, ("sheet-title-block", id), |ui| {
             let label = ui.label(t("Title Block"));
             let shown = match chosen.as_str() {
@@ -3693,6 +4721,16 @@ impl BimApp {
                 let label = ui.label(f.shown());
                 let current = sheet.fields.get(&key).cloned().unwrap_or_default();
                 let hint = values.get(&key).filter(|_| current.is_empty()).cloned().unwrap_or_default();
+                if let Some(typed) = self.field(ui, id, &format!("title.{key}"), current, label.id, &hint) {
+                    let v = if typed.trim().is_empty() { Value::Null } else { json!(typed) };
+                    change = Some(json!({"id": id, "fields": {key: v}}));
+                }
+                ui.end_row();
+            }
+            for key in &auto_keys {
+                let label = ui.label(auto_field_label(key));
+                let current = sheet.fields.get(key).cloned().unwrap_or_default();
+                let hint = values.get(key).filter(|_| current.is_empty()).cloned().unwrap_or_default();
                 if let Some(typed) = self.field(ui, id, &format!("title.{key}"), current, label.id, &hint) {
                     let v = if typed.trim().is_empty() { Value::Null } else { json!(typed) };
                     change = Some(json!({"id": id, "fields": {key: v}}));
@@ -3794,10 +4832,20 @@ impl BimApp {
         let names: Vec<String> = model.type_names(d.category).into_iter().map(String::from).collect();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let mut edit_pattern = false;
-        let r = Modal::new(UiId::new("type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
+        // A wall type's framing type, opened from beside its Framing: that type's dialog in place of this one.
+        let mut edit_framing_type: Option<String> = None;
+        // A framing type's dialog is wider: its picture stands beside the list.
+        let side = if d.framing.is_some() { FRAMING_PICTURE + 16.0 } else { 0.0 };
+        let title = match d.category {
+            "framingsystem" => t("Framing System Type"),
+            "framing" if d.back.is_some() => t("Framing Rule"),
+            _ => t("Type Properties"),
+        };
+        let mut edit_railing = false;
+        let r = Modal::new(UiId::new("type-properties"), title).width(crate::typeprops::WIDTH + side).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let family = tf("System Family: {}", &[&lang::category(d.category, true)]);
-                asked = typeprops::head(ui, "type", &family, &names, &d.name, &mut d.naming, true);
+                asked = typeprops::head(ui, "type", &family, &names, &d.name, &mut d.naming, true, true);
                 let below = typeprops::foot_height(ui, d.error.is_some());
                 let materials: Vec<String> = model.materials.keys().cloned().collect();
                 let layered = LAYERED.contains(&d.category) && d.curtain.is_none();
@@ -3805,11 +4853,13 @@ impl BimApp {
                 // The groups in the order their first row comes; a run's roundness is a dimension, its material its own group.
                 let mut groups: Vec<&str> = Vec::new();
                 let extra = [
-                    (layered || d.curtain.is_some(), "Construction"),
+                    (layered || d.curtain.is_some() || d.system.is_some() || d.railing.is_some(), "Construction"),
                     (d.shape.is_some(), "Dimensions"),
                     (d.shape.is_some(), msg!("Materials and Finishes")),
                     (d.room.is_some(), ROOM_FINISHES),
                     (d.room.is_some(), GRAPHICS),
+                    (d.framing.is_some(), "Sections"),
+                    (d.railing.is_some(), GRAPHICS),
                 ];
                 let part = d.curtain_part();
                 let framing = d.framing.as_ref().map_or(&[][..], |_| &FRAMING_GROUPS[..]);
@@ -3841,7 +4891,14 @@ impl BimApp {
                         _ => None,
                     }
                 };
+                ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                ui.set_width((ui.available_width() - side).max(200.0));
                 typeprops::table(ui, "type", below, |tb| {
+                    // The rows the member picked in a framing type's picture is built by, lit.
+                    if let Some(f) = &d.framing {
+                        tb.light(f.lit(), f.seek);
+                    }
                     // A stair type lays out its own table: the model, then the graphics.
                     if let Some(stair) = &mut d.stair {
                         stair.show(tb, &model, &mut d.fields);
@@ -3849,7 +4906,7 @@ impl BimApp {
                     }
                     for g in groups {
                         tb.group(g);
-                        for (_, key, label, typed) in d.fields.iter_mut().filter(|f| f.0 == g) {
+                        for (_, key, label, typed, original) in d.fields.iter_mut().filter(|f| f.0 == g) {
                             // A round section has a diameter and no depth.
                             if round && *key == "depth" {
                                 continue;
@@ -3863,7 +4920,7 @@ impl BimApp {
                                             .labelled_by(l)
                                     });
                                 }
-                                None => tb.text(label, typed, if *key == "rotation" { "°" } else { model.units.name() }),
+                                None => original.edited |= tb.text_changed(label, typed, if *key == "rotation" { "°" } else { model.units.name() }, ""),
                             }
                         }
                         if g == "Dimensions"
@@ -3889,19 +4946,100 @@ impl BimApp {
                             });
                             tb.shown(t("Thickness"), &model.length(*thickness));
                         }
+                        if g == "Construction"
+                            && let Some(height) = d.railing.as_ref().map(bimcraft_core::railings::height)
+                        {
+                            tb.row(t("Structure"), |ui, _| {
+                                if wide_button(ui, t("Edit…")).clicked() {
+                                    edit_railing = true;
+                                }
+                            });
+                            tb.shown(t("Height"), &model.length(height));
+                        }
                         if let Some(framing) = &mut d.framing {
                             framing.rows(tb, g, &materials, model.units);
+                        }
+                        if let Some(system) = &mut d.system {
+                            system.rows(tb, g, &model, &materials);
+                        }
+                        // A wall's, floor's or roof's framing: every element of the type framed with the type picked, in the
+                        // layer marked Framed (a wall's must be marked; a floor's and a roof's fall back to the thickest).
+                        if g == "Construction"
+                            && let Some((now, _)) = &mut d.wall_framing
+                        {
+                            let marked = d.layers.iter().any(|l| l.4 && l.0 == Function::Structure);
+                            // As a wall's, the row is pickable only with a Structure layer marked Framed (or a framing
+                            // already set, to change or clear it).
+                            let can_pick = marked || !now.is_empty();
+                            tb.row(t("Framing"), |ui, l| {
+                                let none = t("None").to_string();
+                                let missing = bimcraft_core::framing::PRESETS.into_iter().filter(|n| !model.types.framing.contains_key(*n));
+                                let options: Vec<String> = std::iter::once(none.clone())
+                                    .chain(model.types.framing.keys().cloned())
+                                    .chain(missing.map(String::from))
+                                    .collect();
+                                let shown = if now.is_empty() { none.clone() } else { now.clone() };
+                                let tall = ui.spacing().interact_size.y;
+                                let wide = (ui.available_width() - tall - 4.0).max(40.0);
+                                ui.add_enabled_ui(can_pick, |ui| {
+                                    let picked = ui.allocate_ui(vec2(wide, tall), |ui| combo(ui, (0, "wall-type-framing"), l, &shown, &options)).inner;
+                                    if let Some(n) = picked {
+                                        *now = if n == none { String::new() } else { n };
+                                    }
+                                })
+                                .response
+                                .on_disabled_hover_text(t("Tick Framed on a Structure layer below to frame this type"));
+                                let edit = t("Edit Framing Type");
+                                let known = model.types.framing.contains_key(now.as_str());
+                                let r = ui.add_enabled(known, Button::new("…").min_size(vec2(tall, tall)));
+                                r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, known, edit));
+                                if r.on_hover_text(edit).clicked() {
+                                    edit_framing_type = Some(now.clone());
+                                }
+                            });
+                            // Unframed, a type with no Framed layer says nothing: the Framing row is simply disabled. Only a wall
+                            // whose Framing is set but has no layer to stand its members in still says so, in red; a floor's
+                            // and a roof's framing stands in the marked layer, else the thickest.
+                            if d.category == "wall" && !marked && !now.is_empty() {
+                                let say = t("Framed, but no layer is marked Framed: tick Framed on a Structure layer, or set Framing to None");
+                                tb.full(|ui| {
+                                    ui.add(egui::Label::new(RichText::new(say).color(pal().error).small()).wrap());
+                                });
+                            }
+                        }
+                        if let Some(rows) = &mut d.railing_rows {
+                            rows.rows(tb, g, &model);
                         }
                         if g == "Construction" && layered {
                             let (out, inward) = if d.category == "wall" { (msg!("Out"), msg!("In")) } else { ("Up", "Down") };
                             let variable = matches!(d.category, "floor" | "roof");
-                            tb.full(|ui| layer_editor(ui, &mut d.layers, model.units, &materials, (out, inward), variable));
+                            let framed = matches!(d.category, "wall" | "floor" | "roof");
+                            // A framed wall type's framed layer is as thick as its framing type's depth.
+                            let lock = d
+                                .wall_framing
+                                .as_ref()
+                                .and_then(|(now, _)| model.types.framing.get(now.as_str()).map(|f| f.depth).or_else(|| bimcraft_core::framing::preset(&model, now).map(|f| f.depth)))
+                                .map(|depth| model.units.length(depth));
+                            tb.full(|ui| layer_editor(ui, &mut d.layers, model.units, &materials, (out, inward), (variable, framed), lock.as_deref()));
                         }
                     }
                     if let Some(ramp) = &mut d.ramp {
                         ramp.show(tb, &model);
                     }
-                    type_value_rows(tb, &mut d.project, model.units);
+                    let f = Format::of(&model, d.show_units);
+                    type_value_rows(tb, &mut d.project, &f);
+                });
+                });
+                if let Some(f) = &mut d.framing {
+                    f.seek = false;
+                    let now = f.current(model.units);
+                    ui.vertical(|ui| {
+                        ui.set_width(FRAMING_PICTURE);
+                        if crate::framing_diagram::show(ui, FRAMING_PICTURE, &now, &mut f.part) {
+                            f.seek = true;
+                        }
+                    });
+                }
                 });
                 typeprops::error(ui, d.error.as_deref());
             });
@@ -3912,6 +5050,10 @@ impl BimApp {
         if edit_pattern {
             let name = d.name.clone();
             self.open_curtain_editor(&name);
+        }
+        if edit_railing {
+            let name = d.name.clone();
+            self.open_railing_editor(&name);
         }
         let switch = match &asked {
             Some(Head::Switch(n)) => Some(n.clone()),
@@ -3972,9 +5114,16 @@ impl BimApp {
                 d.show(&self.session.model, new);
             }
         }
+        if (apply || ok) && d.name.trim().is_empty() {
+            d.error = Some(t("A type needs a name").into());
+            ok = false;
+        }
         if apply || ok {
             let values = type_value_changes(&d.project, model.units);
+            let unchanged =
+                TypeDialog::new(&model, d.category, d.name.clone(), Vec::new(), d.show_units).params(&d.name, model.units, false);
             let applied = match d.params(&d.name, model.units, false).and_then(|p| Ok((p, values?))) {
+                Ok((p, values)) if values.is_empty() && unchanged.as_ref() == Ok(&p) => true,
                 Ok((p, values)) => {
                     let set = json!({"category": d.category, "type": d.name, "values": values});
                     let more = (!values.is_empty()).then_some(("type_parameter", set));
@@ -3988,8 +5137,23 @@ impl BimApp {
             ok &= applied;
             if applied {
                 let name = d.name.clone();
-                d.show(&Arc::clone(&self.session.model), name);
+                d.show(&Arc::clone(&self.session.model), name.clone());
+                // A Framing System type or a Framing Rule saved reaches the systems already made from it: their rule is
+                // copied again and their members laid, so a different rule changes what stands in them.
+                match d.category {
+                    "framingsystem" => self.sync_systems_of_type(&name),
+                    "framing" => self.sync_systems_using_rule(&name),
+                    _ => {}
+                }
             }
+        }
+        // A framing type opened from a wall type's Framing: OK frames that wall type with the type shown (a copy made here too).
+        if ok
+            && d.category == "framing"
+            && let Some(wt) = d.framing_for.clone()
+            && self.session.model.types.wall.get(&wt).and_then(|t| t.framing.as_deref()) != Some(d.name.as_str())
+        {
+            self.run("type", json!({"category": "wall", "name": wt, "framing": d.name}));
         }
         if ok {
             let m = &self.session.model;
@@ -3998,33 +5162,100 @@ impl BimApp {
             if d.elements.is_empty() {
                 self.types.insert(d.category, d.name.clone());
             } else if self.elements_json(m, &d.elements).iter().any(|j| j[key].as_str() != Some(d.name.as_str())) {
-                self.run("modify", json!({"ids": d.elements, key: d.name}));
+                self.modify_type(json!({"ids": d.elements, key: d.name}));
             }
         }
-        if !(ok || cancel || r.should_close()) {
+        // Edit Framing Type beside a wall type's Framing: the wall type as picked first, then the framing type's dialog for it.
+        let edit_framing_type = edit_framing_type.filter(|_| match d.params(&d.name, model.units, false) {
+            Ok(p) => self.run_type_commands(vec![("type", p)], &mut d.error),
+            Err(e) => {
+                d.error = Some(e);
+                false
+            }
+        });
+        // A Framing System type's Framing Rule: open it over this type, or make or delete one first.
+        if let Some(system) = &mut d.system {
+            let mut open = None;
+            if system.new_framing {
+                let mut name = "Framing Rule".to_string();
+                let mut n = 2;
+                while self.session.model.types.framing.contains_key(&name) {
+                    name = format!("Framing Rule {n}");
+                    n += 1;
+                }
+                self.run("type", json!({"category": "framing", "name": name}));
+                system.framing_type = name.clone();
+                system.new_framing = false;
+                open = Some(name);
+            } else if system.edit_framing && !system.framing_type.is_empty() {
+                open = Some(system.framing_type.clone());
+                system.edit_framing = false;
+            }
+            if system.delete_framing && !system.framing_type.is_empty() {
+                let name = system.framing_type.clone();
+                self.run("delete_type", json!({"category": "framing", "type": name}));
+                system.framing_type.clear();
+                system.delete_framing = false;
+                self.type_dialog = Some(d);
+                return;
+            }
+            if let Some(name) = open {
+                let mut rule = TypeDialog::new(&self.session.model, "framing", name, Vec::new(), self.show_units);
+                rule.back = Some(Box::new(d));
+                self.type_dialog = Some(rule);
+                return;
+            }
+        }
+        if let Some(name) = edit_framing_type {
+            let mut framing = TypeDialog::new(&self.session.model, "framing", name, Vec::new(), self.show_units);
+            framing.framing_for = Some(d.name.clone());
+            self.type_dialog = Some(framing);
+        } else if ok || cancel || r.should_close() {
+            // A Framing Rule opened from its Framing System type returns to that type when it closes.
+            if let Some(back) = d.back.take() {
+                let mut back = *back;
+                let name = back.name.clone();
+                back.show(&Arc::clone(&self.session.model), name);
+                self.type_dialog = Some(back);
+            }
+        } else {
             self.type_dialog = Some(d);
         }
     }
 }
 
 /// A type's layers, exterior or top first: what each does, what it's made of (from the library),
-/// how thick; with `variable` (a floor's or a roof's), which one takes up a shaped top's falls; a new one on the outside, or on
-/// top, and each moved, or taken away.
-fn layer_editor(ui: &mut Ui, layers: &mut Vec<LayerRow>, units: Units, materials: &[String], (out, inward): (&str, &str), variable: bool) {
+/// how thick; with `variable` (a floor's or a roof's), which one takes up a shaped top's falls; with `framed` (a wall's, a floor's
+/// or a roof's), which structure layer the framing members stand in; a new one on the outside, or on top, and each moved, or
+/// taken away.
+fn layer_editor(
+    ui: &mut Ui,
+    layers: &mut Vec<LayerRow>,
+    units: Units,
+    materials: &[String],
+    (out, inward): (&str, &str),
+    (variable, framed): (bool, bool),
+    lock: Option<&str>,
+) {
     ui.label(RichText::new(t("Layers")).strong());
     let mut action: Option<(usize, i8)> = None;
     let mut varied: Option<usize> = None;
-    Grid::new("type-layers").num_columns(if variable { 5 } else { 4 }).striped(true).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
+    let mut marked: Option<usize> = None;
+    let columns = 4 + usize::from(variable) + usize::from(framed);
+    Grid::new("type-layers").num_columns(columns).striped(true).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
         let function = ui.label(RichText::new(t("Function")).color(pal().muted));
         let material = ui.label(RichText::new(t("Material")).color(pal().muted));
         let thickness = ui.label(RichText::new(t("Thickness")).color(pal().muted));
         if variable {
             ui.label(RichText::new(t("Variable")).color(pal().muted));
         }
+        if framed {
+            ui.label(RichText::new(t("Framing")).color(pal().muted));
+        }
         ui.label("");
         ui.end_row();
         let last = layers.len().saturating_sub(1);
-        for (k, (f, mat, typed, var)) in layers.iter_mut().enumerate() {
+        for (k, (f, mat, typed, var, holds, original)) in layers.iter_mut().enumerate() {
             let c = ComboBox::from_id_salt(("layer-function", k)).selected_text(t(function_name(*f))).width(110.0).show_ui(ui, |ui| {
                 for (g, n) in FUNCTIONS {
                     if ui.selectable_label(*f == g, t(n)).clicked() {
@@ -4046,12 +5277,37 @@ fn layer_editor(ui: &mut Ui, layers: &mut Vec<LayerRow>, units: Units, materials
                 }
             });
             c.response.labelled_by(material.id);
-            ui.add_sized([70.0, 20.0], TextEdit::singleline(typed).hint_text(units.name())).labelled_by(thickness.id);
+            // The layer a framing type's members stand in is as thick as its depth: shown, not typed.
+            match lock.filter(|_| *holds && *f == Function::Structure) {
+                Some(depth) => {
+                    *typed = depth.to_string();
+                    ui.add_enabled_ui(false, |ui| ui.add_sized([70.0, 20.0], TextEdit::singleline(typed)).labelled_by(thickness.id))
+                        .response
+                        .on_disabled_hover_text(t("As thick as the framing type's Depth"));
+                }
+                None => {
+                    original.edited |=
+                        ui.add_sized([70.0, 20.0], TextEdit::singleline(typed).hint_text(units.name())).labelled_by(thickness.id).changed();
+                }
+            }
             if variable
                 && ui.checkbox(var, t("Variable")).on_hover_text(t("Takes up a shaped top's falls: one layer at most")).changed()
                 && *var
             {
                 varied = Some(k);
+            }
+            // Which structure layer the framing members stand in: one at most, and only a structure layer.
+            if framed {
+                let structure = *f == Function::Structure;
+                if !structure {
+                    *holds = false;
+                }
+                let r = ui
+                    .add_enabled(structure, Checkbox::new(holds, t("Framed")))
+                    .on_hover_text(t("The framing members stand in this structure layer: one layer at most"));
+                if r.changed() && *holds {
+                    marked = Some(k);
+                }
             }
             ui.horizontal(|ui| {
                 if ui.add_enabled(k > 0, Button::new(t(out)).small()).clicked() {
@@ -4075,15 +5331,21 @@ fn layer_editor(ui: &mut Ui, layers: &mut Vec<LayerRow>, units: Units, materials
         Some((k, _)) if k + 1 < layers.len() => layers.swap(k, k + 1),
         _ => {}
     }
-    // One variable layer at most: the one just ticked.
+    // One variable layer at most, and one framed: the one just ticked.
     if let Some(k) = varied {
         for (j, row) in layers.iter_mut().enumerate() {
             row.3 = j == k;
         }
     }
+    if let Some(k) = marked {
+        for (j, row) in layers.iter_mut().enumerate() {
+            row.4 = j == k;
+        }
+    }
     // A finish 10 mm thick, on the exterior side.
     if ui.button(t("Insert Layer")).clicked() {
-        layers.insert(0, (Function::Finish, String::new(), units.length(10.0), false));
+        let original = OriginalLength { text: units.length(10.0), value: 10.0, edited: false };
+        layers.insert(0, (Function::Finish, String::new(), original.text.clone(), false, false, original));
     }
 }
 
@@ -4093,10 +5355,12 @@ fn layer_editor(ui: &mut Ui, layers: &mut Vec<LayerRow>, units: Units, materials
 pub(crate) struct FamilyDialog {
     family: String,
     name: String,
+    /// Whether the user's setting shows units in values when this dialog was opened.
+    show_units: bool,
     /// The components that were on the type when the dialog opened; OK puts them on the type shown.
     elements: Vec<Id>,
-    /// Each type parameter: its name, what it holds, as typed, and whether a formula works it out.
-    fields: Vec<(String, Holds, String, bool, Under)>,
+    /// Each type parameter: name, kind, text, computed flag, group, and original length if it has one.
+    fields: Vec<(String, Holds, String, bool, Under, Option<OriginalLength>)>,
     /// A new name being typed, for a duplicate or a rename.
     naming: Naming,
     /// What stopped OK, Apply, Duplicate or Rename.
@@ -4106,14 +5370,25 @@ pub(crate) struct FamilyDialog {
 }
 
 impl FamilyDialog {
-    pub(crate) fn new(m: &Model, family: String, name: String, elements: Vec<Id>) -> FamilyDialog {
+    pub(crate) fn new(m: &Model, family: String, name: String, elements: Vec<Id>, show_units: bool) -> FamilyDialog {
         let fields = m
             .families
             .get(&family)
             .map(|f| {
                 let values = f.values(&name, &Default::default()).unwrap_or_default();
+                // A length is shown in the project's decimals, which keeping its precision needs, with its unit where Show Units
+                // asks and it does not say its own.
+                let length = |x: f64| {
+                    let o = m.display.options(bimcraft_core::units::Quantity::Length);
+                    let text = o.without_trailing_zeros(m.field(x));
+                    let show = o.show_units.unwrap_or(show_units) && !m.units.imperial() && !has_length_unit(&text);
+                    if show { o.with_unit(text, m.units.name()) } else { text }
+                };
                 let typed = |p: &bimcraft_core::family::Parameter| match values.get(&p.name) {
-                    Some(Val::Number(x)) if p.kind == Holds::Length => m.field(*x),
+                    Some(Val::Number(x)) if p.kind == Holds::Length => length(*x),
+                    Some(Val::Number(x)) if matches!(p.kind, Holds::Area | Holds::Volume | Holds::Angle) => {
+                        family_shown(p.kind, &plain(*x), m.units, show_units, &m.display)
+                    }
                     Some(Val::Number(x)) if p.kind == Holds::YesNo => (if *x != 0.0 { "1" } else { "0" }).to_string(),
                     Some(Val::Number(x)) => format!("{}", (x * 1e6).round() / 1e6),
                     Some(Val::Text(t)) => t.clone(),
@@ -4122,7 +5397,15 @@ impl FamilyDialog {
                 f.parameters
                     .iter()
                     .filter(|p| !p.instance)
-                    .map(|p| (p.name.clone(), p.kind, typed(p), p.formula.is_some() || p.reporting, p.group()))
+                    .map(|p| {
+                        let original = match values.get(&p.name) {
+                            Some(Val::Number(x)) if p.kind == Holds::Length => {
+                                Some(OriginalLength { text: length(*x), value: *x, edited: false })
+                            }
+                            _ => None,
+                        };
+                        (p.name.clone(), p.kind, typed(p), p.formula.is_some() || p.reporting, p.group(), original)
+                    })
                     .collect()
             })
             .unwrap_or_default();
@@ -4130,23 +5413,32 @@ impl FamilyDialog {
         let category = m.families.get(&family).map_or("component", |f| bimcraft_core::parameters::family_category(f.category));
         let guid = m.library.guid(&LibKind::FamilyType, &format!("{family}: {name}"));
         let own = |n: &str| m.families.get(&family).is_some_and(|f| f.parameters.iter().any(|q| q.name == n));
-        let project = type_values(m, category, guid).into_iter().filter(|v| !own(&v.name)).collect();
-        FamilyDialog { family, name, elements, fields, naming: Naming::None, error: None, project }
+        let project = type_values(m, category, guid, show_units).into_iter().filter(|v| !own(&v.name)).collect();
+        FamilyDialog { family, name, show_units, elements, fields, naming: Naming::None, error: None, project }
     }
 
     /// The dialog showing type `name` as the model has it now.
     fn show(&mut self, m: &Model, name: String) {
-        *self = FamilyDialog::new(m, self.family.clone(), name, std::mem::take(&mut self.elements));
+        let show_units = self.show_units;
+        *self = FamilyDialog::new(m, self.family.clone(), name, std::mem::take(&mut self.elements), show_units);
     }
 
     /// The `family` command's parameters setting type `name` to the values as typed, or why they
     /// aren't what they hold.
     fn params(&self, name: &str, units: Units) -> Result<Value, String> {
         let mut set = serde_json::Map::new();
-        for (key, kind, typed, ..) in self.fields.iter().filter(|f| !f.3 && f.1 != Holds::FamilyType) {
+        for (key, kind, typed, _, _, original) in self.fields.iter().filter(|f| !f.3 && f.1 != Holds::FamilyType) {
             let v = match kind {
-                Holds::Length => json!(units.parse(typed).ok_or_else(|| tf("{}: `{}` is not a length", &[key, typed]))?),
-                Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume => {
+                Holds::Length => json!(
+                    original
+                        .as_ref()
+                        .map_or_else(|| units.parse(typed), |original| original.parse(units, typed))
+                        .ok_or_else(|| tf("{}: `{}` is not a length", &[key, typed]))?
+                ),
+                Holds::Area | Holds::Volume | Holds::Angle => {
+                    json!(number(&family_typed(*kind, typed, units)?).ok_or_else(|| tf("{}: `{}` is not a number", &[key, typed]))?)
+                }
+                Holds::Number | Holds::Integer => {
                     json!(number(typed).ok_or_else(|| tf("{}: `{}` is not a number", &[key, typed]))?)
                 }
                 Holds::YesNo => json!(typed == "1"),
@@ -4168,14 +5460,14 @@ impl BimApp {
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let r = Modal::new(UiId::new("family-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
-                asked = typeprops::head(ui, "family-type", &d.family, &names, &d.name, &mut d.naming, true);
+                asked = typeprops::head(ui, "family-type", &d.family, &names, &d.name, &mut d.naming, true, true);
                 let below = typeprops::foot_height(ui, d.error.is_some());
                 // Each parameter under its group: its own, else the one its kind goes under.
                 let groups = Under::listed(d.fields.iter().map(|f| f.4.clone()));
                 typeprops::table(ui, "family-type", below, |tb| {
                     for g in groups {
                         tb.group(g.label());
-                        for (key, kind, typed, computed, _) in d.fields.iter_mut().filter(|f| f.4 == g) {
+                        for (key, kind, typed, computed, _, original) in d.fields.iter_mut().filter(|f| f.4 == g) {
                             match kind {
                                 // What a formula works out, shown as Revit greys it.
                                 _ if *computed => tb.shown(key, typed),
@@ -4185,16 +5477,22 @@ impl BimApp {
                                     *typed = (if on { "1" } else { "0" }).to_string();
                                 }
                                 Holds::Material => tb.pick(key, typed, &materials),
-                                Holds::Length => tb.text(key, typed, model.units.name()),
-                                Holds::Angle => tb.text(key, typed, "°"),
-                                Holds::Area => tb.text(key, typed, "mm²"),
-                                Holds::Volume => tb.text(key, typed, "mm³"),
+                                Holds::Length => {
+                                    let changed = tb.text_changed(key, typed, if d.show_units { model.units.name() } else { "" }, "");
+                                    if let Some(original) = original {
+                                        original.edited |= changed;
+                                    }
+                                }
+                                Holds::Angle => tb.text(key, typed, if d.show_units { "°" } else { "" }),
+                                Holds::Area => tb.text(key, typed, if d.show_units { model.units.area(0.0).1 } else { "" }),
+                                Holds::Volume => tb.text(key, typed, if d.show_units { model.units.volume(0.0).1 } else { "" }),
                                 Holds::FamilyType => tb.shown(key, typed),
                                 Holds::Number | Holds::Integer | Holds::Text | Holds::Url => tb.text(key, typed, ""),
                             }
                         }
                     }
-                    type_value_rows(tb, &mut d.project, model.units);
+                    let fmt = Format::of(&model, d.show_units);
+                    type_value_rows(tb, &mut d.project, &fmt);
                 });
                 typeprops::error(ui, d.error.as_deref());
             });
@@ -4233,7 +5531,10 @@ impl BimApp {
         }
         if apply || ok {
             let values = type_value_changes(&d.project, model.units);
+            let unchanged =
+                FamilyDialog::new(&model, d.family.clone(), d.name.clone(), Vec::new(), d.show_units).params(&d.name, model.units);
             let applied = match d.params(&d.name, model.units).and_then(|p| Ok((p, values?))) {
+                Ok((p, values)) if values.is_empty() && unchanged.as_ref() == Ok(&p) => true,
                 Ok((p, values)) => {
                     let set = json!({"family": d.family, "type": d.name, "values": values});
                     let more = (!values.is_empty()).then_some(("type_parameter", set));
@@ -4888,5 +6189,31 @@ mod type_list {
         assert!(!is_curtain_json(&json!({"thickness": 200.0})));
         assert!(!is_curtain_json(&json!({"thickness": 200.0, "curtain": null})));
         assert!(is_curtain_json(&json!({"thickness": 200.0, "curtain": {"horizontal": {}}})));
+    }
+}
+
+#[cfg(test)]
+mod roof_angle_tests {
+    use super::*;
+
+    #[test]
+    fn roof_angle_text_preserves_the_exact_pitch_and_degree_suffix() {
+        for pitch in [roof_pitch("6:12").unwrap(), 23.123456789012345, 0.0, 75.0] {
+            let displayed = shown(RoofPitch, &json!(pitch), &Format::of(&Model::new("Roof"), true));
+            assert_eq!(displayed, format!("{pitch}°"));
+            assert_eq!(roof_pitch(&displayed).unwrap().to_bits(), pitch.to_bits());
+        }
+    }
+
+    #[test]
+    fn roof_angles_accept_degrees_ratios_and_percentages_with_the_same_limits() {
+        let six_in_twelve = roof_pitch("6:12").unwrap();
+        for typed in ["6/12", "50%", "26.56505117707799°", " 26.56505117707799 ° "] {
+            assert_eq!(roof_pitch(typed).unwrap().to_bits(), six_in_twelve.to_bits(), "{typed}");
+        }
+        for typed in ["76°", "-1°", "NaN°", "inf°", "6:12°", "50%°", "0:12", "0%", "400%"] {
+            assert_eq!(roof_pitch(typed), None, "{typed}");
+        }
+        assert_eq!(roof_pitch("0°"), Some(0.0));
     }
 }

@@ -609,34 +609,65 @@ fn show_centre_marks_new_arcs_and_circles_and_properties_turns_it_off() {
 }
 
 #[test]
-fn a_revision_cloud_is_one_cloud_round_a_rectangle_or_the_points_clicked_of_the_revision_typed() {
+fn a_revision_cloud_is_sketched_round_a_rectangle_or_the_points_clicked_of_the_revision_typed() {
     let mut h = app(BOX);
     press(&mut h, "Annotate");
     press(&mut h, "Revision Cloud");
+    assert!(h.query_by_label("Modify | Place Revision Cloud").is_some(), "its contour sketch, not Properties");
     type_into(&mut h, "Revision:", "Rev 3");
+    press(&mut h, "Rectangle");
     click(&mut h, P2(1000.0, 1000.0));
     click(&mut h, P2(3000.0, 2500.0));
+    press(&mut h, "Finish Edit Mode");
     let c = ids(&h, "line");
     assert_eq!(c.len(), 1, "one cloud round the rectangle");
     assert_eq!(
         (field(&h, c[0], "cloud"), field(&h, c[0], "revision"), field(&h, c[0], "closed")),
         (json!(500.0), json!("Rev 3"), json!(true))
     );
-    // With Line, one cloud through the points, closed on the first.
+    // Another cloud, with Line through the points, closed on the first.
+    press(&mut h, "Annotate");
+    press(&mut h, "Revision Cloud");
     press(&mut h, "Line");
     for p in [P2(4000.0, 1000.0), P2(6000.0, 1000.0), P2(5000.0, 3000.0), P2(4000.0, 1000.0)] {
         click(&mut h, p);
     }
+    press(&mut h, "Finish Edit Mode");
     assert_eq!(ids(&h, "line").len(), 2);
     let second = curve(&h, ids(&h, "line")[1]);
     assert!(second.is_closed() && second.vertices().len() == 3, "{second:?}");
     // The Detail Line button draws plain lines again.
-    key(&mut h, Key::Escape);
+    h.state_mut().drawing.cloud = None;
+    h.state_mut().set_tool(Tool::DetailLine(Vec::new()));
+    h.run();
     press(&mut h, "Annotate");
     press(&mut h, "Detail Line");
+    press(&mut h, "Line");
     click(&mut h, P2(1000.0, 5000.0));
     click(&mut h, P2(2000.0, 5000.0));
     assert_eq!(field(&h, *ids(&h, "line").last().unwrap_or(&0), "cloud"), json!(null));
+}
+
+#[test]
+fn each_separate_contour_or_open_line_makes_its_own_revision_cloud() {
+    let mut h = app(BOX);
+    press(&mut h, "Annotate");
+    press(&mut h, "Revision Cloud");
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(2000.0, 2000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(3000.0, 1000.0));
+    click(&mut h, P2(4000.0, 2000.0));
+    press(&mut h, "Line");
+    click(&mut h, P2(5000.0, 1000.0));
+    click(&mut h, P2(6000.0, 1000.0));
+    press(&mut h, "Finish Edit Mode");
+    let clouds = ids(&h, "line");
+    assert_eq!(clouds.len(), 3, "two contours and the open line, each its own cloud");
+    let closed: Vec<bool> = clouds.iter().map(|id| field(&h, *id, "closed") == json!(true)).collect();
+    assert_eq!(closed.iter().filter(|c| **c).count(), 2, "{closed:?}");
+    assert_eq!(closed.iter().filter(|c| !**c).count(), 1, "{closed:?}");
 }
 
 #[test]

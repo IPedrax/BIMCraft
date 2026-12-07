@@ -22,7 +22,7 @@ pub(crate) fn rectangle(length: f64, height: f64) -> Vec<P2> {
 }
 
 /// What a wall's profile snaps to besides its sketch's lines, in its face's axes (`[along, up]`): its base, its two ends and
-/// the levels across it, each a line running past the wall.
+/// the levels across it, each a line running past the wall; a curtain wall's grid lines too, square to it.
 pub(crate) fn traces(m: &Model, id: Id) -> Vec<(P2, P2)> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     let (length, base) = (w.start.dist(w.end), m.own_base(w));
@@ -35,18 +35,28 @@ pub(crate) fn traces(m: &Model, id: Id) -> Vec<(P2, P2)> {
             .filter(|up| up.abs() > 1e-6 && up.abs() < 1e6)
             .map(|up| (P2(lo, up), P2(hi, up))),
     );
+    if bimcraft_core::curtain::pattern(m, w).is_some() {
+        let l = bimcraft_core::curtain::layout(m, w);
+        if !l.free {
+            out.extend(l.columns.iter().skip(1).map(|c| (P2(c.from, lo), P2(c.from, hi))));
+            out.extend(l.rows.iter().skip(1).map(|r| (P2(lo, r.from), P2(hi, r.from))));
+        }
+    }
     out
 }
 
-/// Whether wall `id` can have its profile edited: straight, upright, unattached, not a curtain wall or in one.
+/// Whether a shape draws only straight lines, all a curtain wall's profile takes: its grid is cut along them.
+pub(crate) fn straight(shape: bimcraft_core::draw::Shape) -> bool {
+    use bimcraft_core::draw::Shape;
+    matches!(shape, Shape::Line | Shape::Rectangle | Shape::Inscribed | Shape::Circumscribed | Shape::Polyline)
+}
+
+/// Whether wall `id` can have its profile edited: straight, upright, not in a curtain wall's cell, and unattached unless it's a
+/// curtain wall, whose profile and attachments cut its grid together.
 pub(crate) fn profile_editable(m: &Model, id: Id) -> bool {
     m.wall(id).is_some_and(|w| {
-        w.arc == 0.0
-            && w.slant == 0.0
-            && w.attach_top.is_none()
-            && w.attach_base.is_none()
-            && w.panel_of.is_none()
-            && bimcraft_core::curtain::pattern(m, w).is_none()
+        let curtain = bimcraft_core::curtain::pattern(m, w).is_some();
+        w.arc == 0.0 && w.slant == 0.0 && (curtain || (w.attach_top.is_none() && w.attach_base.is_none())) && w.panel_of.is_none()
     })
 }
 
@@ -107,10 +117,20 @@ impl BimApp {
             .flat_map(|l| (0..l.len()).map(move |i| bimcraft_core::sketch::SketchLine::new(l[i], l[(i + 1) % l.len()])))
             .collect();
         self.start_sketch(crate::sketch::Of::Profile(id), lines);
+        if self.editing_curtain_profile() && !straight(self.drawing.sketch) {
+            self.drawing.sketch = bimcraft_core::draw::Shape::Line;
+        }
         self.status = crate::Status {
             text: t("Edit Profile: sketch the wall's outline, and any holes, on its face; then Finish Edit Mode").into(),
             error: false,
         };
+    }
+
+    /// Whether the sketch is a curtain wall's profile, which takes straight lines only.
+    pub(crate) fn editing_curtain_profile(&self) -> bool {
+        let m = &self.session.model;
+        matches!(self.sketch.as_ref().map(|sk| sk.of), Some(crate::sketch::Of::Profile(id))
+            if m.wall(id).is_some_and(|w| bimcraft_core::curtain::pattern(m, w).is_some()))
     }
 
     /// Go To View, while it's open: Open View opens the view picked and sketches the wall's profile there.

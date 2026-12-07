@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 use crate::model::{Element, Id, Model};
 
+pub use crate::commands::read_project;
+
 pub type Run = fn(&mut Session, &Value) -> Result<Value, String>;
 
 /// How a command from outside the binary runs: a plugin's function, which needs the instance it lives in.
@@ -178,6 +180,10 @@ pub struct Session {
     pub model: Arc<Model>,
     /// Where the model was opened from or last saved to.
     pub path: Option<PathBuf>,
+    /// The model as it was last opened, created or saved to a project file; a new project starts with its empty model here.
+    /// `None` when the model is not what any file holds (a recovered snapshot, [`Session::mark_unsaved`]), so [`Session::dirty`]
+    /// stays true.
+    saved: Option<Arc<Model>>,
     /// The phase, and the design option (`set: option`), what a command makes is made in; none: the
     /// project's first phase, and no option. Not the model's: set with `phase` and `option`.
     pub phase: Option<String>,
@@ -214,6 +220,10 @@ pub struct Session {
     pub author: Option<String>,
     /// How far a long command (`open`) has got, and its Cancel: a front end that runs it on a thread of its own reads it.
     pub progress: Option<Arc<crate::progress::Progress>>,
+    /// A project already read on another thread, by the path it was read from: the next `link`, `reload`, `reload_from` or
+    /// `insert` that reads that file takes it rather than reading it again. The window reads a big file so, with its box and
+    /// Cancel ([`read_project`]), then runs the command; it clears what no command took.
+    pub ready: Option<(PathBuf, Arc<Model>)>,
     /// Whether a Co-Work guest's command is running ([`crate::cowork::run_for_guest`]): then no command may read or write a file, so a
     /// guest never reaches the host's disk.
     pub(crate) no_files: bool,
@@ -233,6 +243,8 @@ pub struct Session {
     pub(crate) group_fix: Option<crate::groups::commands::Fix>,
     /// The group in Edit Group, if one is: its members change freely until Finish or Cancel.
     pub(crate) group_edit: Option<Box<crate::groups::commands::GroupEdit>>,
+    /// What the views draw of the model, with what its links build ([`Session::seen`]), kept from one model to the next.
+    pub views: crate::link::Views,
 }
 
 impl Default for Session {
@@ -278,15 +290,17 @@ pub fn touches_files(cmd: &Command, params: &Value) -> Option<Files> {
             let texture = params.get("texture").is_some_and(|t| t.get("path").is_some_and(|p| !p.is_null()));
             // The favorites are a file of their own: saving, loading or deleting one writes it, listing only reads it.
             let favorites = params.get("action").and_then(Value::as_str).is_some_and(|a| a != "list");
-            if given("path") || given("save") || texture || favorites { Some(Files::Write) } else { None }
+            if given("path") || given("save") || given("file") || texture || favorites { Some(Files::Write) } else { None }
         }
     }
 }
 
 impl Session {
     pub fn new() -> Session {
+        let model = Arc::new(Model::new("Project"));
         Session {
-            model: Arc::new(Model::new("Project")),
+            saved: Some(Arc::clone(&model)),
+            model,
             path: None,
             phase: None,
             option: None,
@@ -303,6 +317,7 @@ impl Session {
             read_only: None,
             author: None,
             progress: None,
+            ready: None,
             no_files: false,
             clipboard: None,
             steps_made: 0,
@@ -310,7 +325,14 @@ impl Session {
             verified: None,
             group_fix: None,
             group_edit: None,
+            views: crate::link::Views::default(),
         }
+    }
+
+    /// The model the views draw: this one with what its links build ([`crate::link::seen`]), brought up to date from the one
+    /// before by what changed since, where it can be.
+    pub fn seen(&self) -> Arc<Model> {
+        self.views.of(&self.model)
     }
 
     /// The model to change, copied first when an undo step still shares it.
@@ -318,9 +340,29 @@ impl Session {
         Arc::make_mut(&mut self.model)
     }
 
+    /// Whether the model changed since it was last opened, created or saved to a project file. A new project is clean until it
+    /// is changed, though it has no file yet: replacing it then has nowhere to auto-save it, which a caller refuses.
+    pub fn dirty(&self) -> bool {
+        self.saved.as_ref().is_none_or(|saved| !Arc::ptr_eq(saved, &self.model))
+    }
+
+    /// Takes the model as it stands as what a project file holds: after opening, creating or saving one. Exporting to another
+    /// format does not do this, nor does saving a template.
+    pub fn mark_saved(&mut self) {
+        self.saved = Some(Arc::clone(&self.model));
+    }
+
+    /// Takes the saved baseline away: the model is not what any project file holds. A recovered snapshot is one, so a save that
+    /// follows still asks where it goes.
+    pub fn mark_unsaved(&mut self) {
+        self.saved = None;
+    }
+
     /// Replace the model (new, open), forgetting the history.
     pub fn reset(&mut self, model: Model, path: Option<PathBuf>) {
-        self.model = Arc::new(model);
+        let model = Arc::new(model);
+        self.saved = Some(Arc::clone(&model));
+        self.model = model;
         self.path = path;
         (self.phase, self.option, self.demolish) = (None, None, None);
         self.resets += 1;
@@ -353,13 +395,23 @@ impl Session {
         self.model = model;
     }
 
+    /// Whether the model is one a check passed, so a command checks only what it changes.
+    #[cfg(test)]
+    pub(crate) fn checked(&self) -> bool {
+        self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &self.model))
+    }
+
     /// How many undo steps there are.
     pub(crate) fn undo_len(&self) -> usize {
         self.undo.len()
     }
 
     /// [`Session::reset`] to a model already shared: one read on another session (a window's open on a thread of its own).
+    /// That session's `open` checked it, so it is taken as checked: the first edit after it checks what it changes, where it
+    /// checked every element of a tower again (1.2 s).
     pub fn reset_shared(&mut self, model: Arc<Model>, path: Option<PathBuf>) {
+        self.saved = Some(Arc::clone(&model));
+        self.verified = Some(Arc::clone(&model));
         self.model = model;
         self.path = path;
         (self.phase, self.option, self.demolish) = (None, None, None);
@@ -682,6 +734,11 @@ impl Session {
             }
             Ok(v) => {
                 self.verified = Some(Arc::clone(&self.model));
+                // A command that replaces the project leaves a fresh baseline: the engine's own tidying after it
+                // (resolve, sync_library, room floors) may have copied the model since the command marked it saved.
+                if REPLACES.contains(&cmd.id) {
+                    self.mark_saved();
+                }
                 if cmd.undoable && !Arc::ptr_eq(&before, &self.model) {
                     let step = self.stamped(Step { checked: verified, ..Step::new(cmd.label, &before, &self.model) });
                     before.derived.forget();
@@ -1390,6 +1447,8 @@ fn file_key(params: &Value) -> Option<&'static str> {
 
 struct Kept {
     model: Arc<Model>,
+    /// The model as last saved, so saving a copy in a read-only session leaves the project as dirty as it was.
+    saved: Option<Arc<Model>>,
     /// The model the last command left that passed the check, as it was: put back with the model, the next command checks
     /// only what it changes.
     verified: Option<Arc<Model>>,
@@ -1404,6 +1463,7 @@ impl Kept {
     fn of(s: &Session) -> Kept {
         Kept {
             model: Arc::clone(&s.model),
+            saved: s.saved.clone(),
             verified: s.verified.clone(),
             path: s.path.clone(),
             made_in: s.made_in(),
@@ -1419,7 +1479,7 @@ impl Kept {
         let same = (Arc::ptr_eq(&self.model, &s.model) || *self.model == *s.model)
             && (s.made_in() == self.made_in && s.resets == self.resets)
             && (s.undo.len() == self.undo.len() && s.redo.len() == self.redo.len());
-        (s.model, s.verified, s.path) = (self.model, self.verified, self.path);
+        (s.model, s.saved, s.verified, s.path) = (self.model, self.saved, self.verified, self.path);
         s.make_in(self.made_in);
         (s.undo, s.redo, s.resets) = (self.undo, self.redo, self.resets);
         if same { Ok(()) } else { Err(()) }
