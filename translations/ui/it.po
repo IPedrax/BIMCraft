@@ -297,7 +297,7 @@ msgstr "Aggiungi colonna"
 msgid "Add Distribution System"
 msgstr "Aggiungi sistema di distribuzione"
 
-#: crates/core/src/commands.rs:2280
+#: crates/core/src/commands.rs:2284
 msgid "Add Family Parameters"
 msgstr "Aggiungi parametri della famiglia"
 
@@ -305,7 +305,7 @@ msgstr "Aggiungi parametri della famiglia"
 msgid "Add Line"
 msgstr "Aggiungi linea"
 
-#: crates/core/src/commands.rs:688
+#: crates/core/src/commands.rs:689
 msgid "Add Point"
 msgstr "Aggiungi punto"
 
@@ -317,7 +317,7 @@ msgstr "Aggiungi riga"
 msgid "Add Size"
 msgstr "Aggiungi misura"
 
-#: crates/core/src/commands.rs:698
+#: crates/core/src/commands.rs:699
 msgid "Add Split Line"
 msgstr "Aggiungi linea di piegatura"
 
@@ -343,7 +343,7 @@ msgstr ""
 msgid "Add to Favorites"
 msgstr "Aggiungi ai preferiti"
 
-#: crates/core/src/commands.rs:3112
+#: crates/core/src/commands.rs:3116
 msgid "Add to Group"
 msgstr "Aggiungi al gruppo"
 
@@ -351,11 +351,11 @@ msgstr "Aggiungi al gruppo"
 msgid "Add to the selection"
 msgstr "Aggiungi alla selezione"
 
-#: crates/core/src/commands.rs:2852
+#: crates/core/src/commands.rs:2856
 msgid "Add/Delete Vertex"
 msgstr "Aggiungi/elimina vertice"
 
-#: crates/core/src/commands.rs:785
+#: crates/core/src/commands.rs:786
 msgid "Add/Remove Segments"
 msgstr "Aggiungi/rimuovi segmenti"
 
@@ -421,7 +421,7 @@ msgstr "Bocchetta aria"
 msgid "Air Terminals"
 msgstr "Bocchette aria"
 
-#: crates/core/src/commands.rs:2650
+#: crates/core/src/commands.rs:2654
 #: crates/core/src/shortcuts.rs:25
 msgid "Align"
 msgstr "Allinea"
@@ -434,11 +434,11 @@ msgstr "Allinea non può metterlo lì: {}"
 msgid "Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."
 msgstr "Allinea usa uno spigolo rettilineo di una forma, un lato che la vista vede di taglio, o la sua estremità: clicca sul suo contorno."
 
-#: crates/core/src/commands.rs:1457
+#: crates/core/src/commands.rs:1461
 msgid "Aligned Dimension"
 msgstr "Quota allineata"
 
-#: crates/core/src/commands.rs:1501
+#: crates/core/src/commands.rs:1505
 msgid "Aligned Dimension in 3D"
 msgstr "Quota allineata in 3D"
 
@@ -593,7 +593,7 @@ msgstr "Annota"
 msgid "Annotation Anchor"
 msgstr "Ancoraggio dell'annotazione"
 
-#: crates/core/src/commands.rs:1530
+#: crates/core/src/commands.rs:1534
 msgid "Annotation Symbol"
 msgstr ""
 
@@ -662,7 +662,7 @@ msgstr "Architettura"
 msgid "Area"
 msgstr "Superficie"
 
-#: crates/core/src/commands.rs:3267
+#: crates/core/src/commands.rs:3271
 msgid "Area and Volume Computations"
 msgstr "Calcolo di aree e volumi"
 
@@ -729,11 +729,11 @@ msgstr "Piano associato"
 msgid "At least {} characters"
 msgstr "Almeno {} caratteri"
 
-#: crates/core/src/model.rs:5384
+#: crates/core/src/model.rs:5392
 msgid "At wall centre line"
 msgstr "Sull'asse del muro"
 
-#: crates/core/src/model.rs:5385
+#: crates/core/src/model.rs:5393
 msgid "At wall finish"
 msgstr "Sulla finitura del muro"
 
@@ -805,7 +805,7 @@ msgstr "Indietro"
 msgid "Back to the chat"
 msgstr ""
 
-#: crates/core/src/commands.rs:3774
+#: crates/core/src/commands.rs:3778
 msgid "Background"
 msgstr ""
 
@@ -855,7 +855,7 @@ msgstr "Zone dei bagni"
 msgid "Bathtub"
 msgstr "Vasca da bagno"
 
-#: crates/core/src/commands.rs:1224
+#: crates/core/src/commands.rs:1225
 #: crates/core/src/shortcuts.rs:103
 msgid "Beam"
 msgstr "Trave"
@@ -940,7 +940,7 @@ msgstr "Contorno"
 msgid "Boundary Line"
 msgstr "Linea di contorno"
 
-#: crates/core/src/model.rs:6302
+#: crates/core/src/model.rs:6310
 msgid "Brick"
 msgstr "Mattone"
 
@@ -948,7 +948,7 @@ msgstr "Mattone"
 msgid "Brick 225 x 75"
 msgstr "Mattone 225 x 75"
 
-#: crates/core/src/model.rs:7036
+#: crates/core/src/model.rs:7044
 msgid "Bringing the project up to date"
 msgstr "Aggiornamento del progetto"
 
@@ -965,18 +965,18 @@ msgstr ""
 msgid "Building Code"
 msgstr "Normativa"
 
-#: crates/core/src/commands.rs:3425
+#: crates/core/src/commands.rs:3429
 msgid "Building Code Rules"
 msgstr "Regole della normativa"
 
-#: crates/core/src/commands.rs:3368
+#: crates/core/src/commands.rs:3372
 #: crates/core/src/shortcuts.rs:82
 #: crates/ui-rune/src/discipline/codecheck.rs:599
 msgid "Building Codes"
 msgstr "Normative"
 
 #: crates/core/src/codes.rs:531
-#: crates/core/src/commands.rs:4172
+#: crates/core/src/commands.rs:4176
 msgid "Building Demand"
 msgstr "Fabbisogno dell'edificio"
 
@@ -1004,12 +1004,12 @@ msgstr "Layer CAD"
 msgid "CAD drawing"
 msgstr "Disegno CAD"
 
-#: crates/core/src/commands.rs:1272
+#: crates/core/src/commands.rs:1273
 #: crates/core/src/shortcuts.rs:106
 msgid "Cable Tray"
 msgstr "Passerella portacavi"
 
-#: crates/core/src/commands.rs:1306
+#: crates/core/src/commands.rs:1307
 #: crates/core/src/shortcuts.rs:109
 msgid "Cabling"
 msgstr "Cablaggio"
@@ -1018,7 +1018,7 @@ msgstr "Cablaggio"
 msgid "Calculate"
 msgstr "Calcola"
 
-#: crates/core/src/commands.rs:1894
+#: crates/core/src/commands.rs:1898
 #: crates/ui-rune/src/views.rs:356
 msgid "Callout"
 msgstr ""
@@ -1031,7 +1031,7 @@ msgstr ""
 msgid "Came in: {}"
 msgstr "Importato: {}"
 
-#: crates/core/src/commands.rs:3793
+#: crates/core/src/commands.rs:3797
 #: crates/ui-rune/src/props/table.rs:203
 msgid "Camera"
 msgstr "Camera"
@@ -1072,7 +1072,7 @@ msgstr "Annulla modifica gruppo"
 msgid "Cancel Edit Mode"
 msgstr "Annulla modalità di modifica"
 
-#: crates/core/src/commands.rs:3133
+#: crates/core/src/commands.rs:3137
 msgid "Cancel Group"
 msgstr "Annulla gruppo"
 
@@ -1173,7 +1173,7 @@ msgstr "Larghezza del cosciale centrale"
 msgid "Centre Stringer Width (Optional)"
 msgstr "Larghezza del cosciale centrale (facoltativa)"
 
-#: crates/core/src/model.rs:6310
+#: crates/core/src/model.rs:6318
 msgid "Ceramic tile"
 msgstr "Piastrella ceramica"
 
@@ -1185,7 +1185,7 @@ msgstr "Concatena"
 msgid "Chair"
 msgstr "Sedia"
 
-#: crates/core/src/commands.rs:2759
+#: crates/core/src/commands.rs:2763
 msgid "Change Base Level"
 msgstr ""
 
@@ -1200,19 +1200,19 @@ msgstr "Verifica"
 msgid "Check All"
 msgstr "Seleziona tutto"
 
-#: crates/core/src/commands.rs:4083
+#: crates/core/src/commands.rs:4087
 msgid "Check Bathroom Volumes"
 msgstr "Verifica le zone dei bagni"
 
-#: crates/core/src/commands.rs:3447
+#: crates/core/src/commands.rs:3451
 msgid "Check Building Codes"
 msgstr "Verifica le normative"
 
-#: crates/core/src/commands.rs:2357
+#: crates/core/src/commands.rs:2361
 msgid "Check Classification"
 msgstr "Verifica la classificazione"
 
-#: crates/core/src/commands.rs:4311
+#: crates/core/src/commands.rs:4315
 msgid "Check Measured Carrier Fill"
 msgstr ""
 
@@ -1221,15 +1221,15 @@ msgstr ""
 msgid "Check None"
 msgstr "Deseleziona tutto"
 
-#: crates/core/src/commands.rs:4063
+#: crates/core/src/commands.rs:4067
 msgid "Check Residual-Current Protection"
 msgstr "Verifica la protezione differenziale"
 
-#: crates/core/src/commands.rs:3489
+#: crates/core/src/commands.rs:3493
 msgid "Check Stairs"
 msgstr "Verifica le scale"
 
-#: crates/core/src/commands.rs:4107
+#: crates/core/src/commands.rs:4111
 msgid "Check Surge Protection"
 msgstr "Verifica la protezione dalle sovratensioni"
 
@@ -1267,8 +1267,8 @@ msgstr "Verifica: fyk"
 msgid "Checked by"
 msgstr "Verificato"
 
-#: crates/core/src/commands.rs:6047
-#: crates/core/src/import.rs:5468
+#: crates/core/src/commands.rs:6051
+#: crates/core/src/import.rs:5471
 msgid "Checking the model"
 msgstr "Verifica del modello"
 
@@ -1280,7 +1280,7 @@ msgstr ""
 msgid "Choose Point and click on the work plane."
 msgstr "Scegli Punto e clicca sul piano di lavoro."
 
-#: crates/core/src/commands.rs:3936
+#: crates/core/src/commands.rs:3940
 msgid "Circuit"
 msgstr "Circuito"
 
@@ -1292,7 +1292,7 @@ msgstr "Dimensionamento dei circuiti"
 msgid "Circumscribed Polygon"
 msgstr "Poligono circoscritto"
 
-#: crates/core/src/commands.rs:4368
+#: crates/core/src/commands.rs:4372
 msgid "Clash Detection"
 msgstr ""
 
@@ -1306,7 +1306,7 @@ msgstr ""
 msgid "Classification"
 msgstr "Classificazione"
 
-#: crates/core/src/commands.rs:2341
+#: crates/core/src/commands.rs:2345
 msgid "Classification Brief"
 msgstr "Istruzioni per la classificazione"
 
@@ -1314,11 +1314,11 @@ msgstr "Istruzioni per la classificazione"
 msgid "Classification Manager"
 msgstr "Gestione classificazione"
 
-#: crates/core/src/commands.rs:2299
+#: crates/core/src/commands.rs:2303
 msgid "Classification Systems"
 msgstr "Sistemi di classificazione"
 
-#: crates/core/src/commands.rs:2331
+#: crates/core/src/commands.rs:2335
 msgid "Classify"
 msgstr "Classifica"
 
@@ -1527,7 +1527,7 @@ msgstr "Colore"
 msgid "Colors"
 msgstr "Colori"
 
-#: crates/core/src/commands.rs:1196
+#: crates/core/src/commands.rs:1197
 #: crates/ui-rune/src/discipline/curtain.rs:366
 msgid "Column"
 msgstr "Pilastro"
@@ -1548,11 +1548,11 @@ msgstr "Comandi, uno per riga (id {parametri json}; # inizia un commento):"
 msgid "Comments"
 msgstr ""
 
-#: crates/core/src/commands.rs:2976
+#: crates/core/src/commands.rs:2980
 msgid "Compare Cross-Check"
 msgstr "Confronta la verifica incrociata"
 
-#: crates/core/src/commands.rs:2563
+#: crates/core/src/commands.rs:2567
 msgid "Component"
 msgstr "Componente"
 
@@ -1569,7 +1569,7 @@ msgstr "Altezza di calcolo"
 msgid "Concrete"
 msgstr "Calcestruzzo"
 
-#: crates/core/src/model.rs:6304
+#: crates/core/src/model.rs:6312
 msgid "Concrete block"
 msgstr "Blocco in calcestruzzo"
 
@@ -1577,13 +1577,13 @@ msgstr "Blocco in calcestruzzo"
 msgid "Concrete cover by exposure class, steel ratios, bars, stirrups and skin bars, used by the reinforcement check."
 msgstr "Copriferro per classe di esposizione, percentuali d'armatura, barre, staffe e armature di pelle, usati dalla verifica delle armature."
 
-#: crates/core/src/commands.rs:1264
+#: crates/core/src/commands.rs:1265
 #: crates/core/src/shortcuts.rs:105
 msgid "Conduit"
 msgstr "Cavidotto"
 
 #: crates/core/src/codes.rs:587
-#: crates/core/src/commands.rs:3967
+#: crates/core/src/commands.rs:3971
 msgid "Conduit Fill"
 msgstr "Riempimento dei cavidotti"
 
@@ -1625,19 +1625,19 @@ msgstr ""
 msgid "Construction"
 msgstr "Costruzione"
 
-#: crates/core/src/commands.rs:893
+#: crates/core/src/commands.rs:894
 msgid "Contours"
 msgstr "Curve di livello"
 
-#: crates/core/src/commands.rs:1187
+#: crates/core/src/commands.rs:1188
 msgid "Convert Coordinates"
 msgstr "Converti coordinate"
 
-#: crates/core/src/commands.rs:2862
+#: crates/core/src/commands.rs:2866
 msgid "Convert Spline"
 msgstr "Converti spline"
 
-#: crates/core/src/commands.rs:3456
+#: crates/core/src/commands.rs:3460
 msgid "Convert Stair to Sketch"
 msgstr "Converti la scala in schizzo"
 
@@ -1645,7 +1645,7 @@ msgstr "Converti la scala in schizzo"
 msgid "Convert to Sketch"
 msgstr "Converti in schizzo"
 
-#: crates/core/src/commands.rs:1132
+#: crates/core/src/commands.rs:1133
 msgid "Coordinates"
 msgstr "Coordinate"
 
@@ -1669,11 +1669,11 @@ msgstr "Copiati {} elementi negli appunti."
 msgid "Copied {} rows, tab-separated."
 msgstr "Copiate {} righe, separate da tabulazione."
 
-#: crates/core/src/model.rs:6318
+#: crates/core/src/model.rs:6326
 msgid "Copper"
 msgstr "Rame"
 
-#: crates/core/src/commands.rs:2704
+#: crates/core/src/commands.rs:2708
 #: crates/ui-rune/src/ui/cowork.rs:64
 msgid "Copy"
 msgstr "Copia"
@@ -1690,11 +1690,11 @@ msgstr "Copia GUID"
 msgid "Copy IDs"
 msgstr "Copia ID"
 
-#: crates/core/src/commands.rs:4339
+#: crates/core/src/commands.rs:4343
 msgid "Copy ODT Document Set"
 msgstr ""
 
-#: crates/core/src/commands.rs:2713
+#: crates/core/src/commands.rs:2717
 msgid "Copy to Clipboard"
 msgstr "Copia negli appunti"
 
@@ -1710,15 +1710,15 @@ msgstr ""
 msgid "Copy: click where each copy goes (Multiple is on: one more copy each click). Esc stops."
 msgstr ""
 
-#: crates/core/src/model.rs:597
+#: crates/core/src/model.rs:599
 msgid "Core Centreline"
 msgstr "Asse del nucleo"
 
-#: crates/core/src/model.rs:600
+#: crates/core/src/model.rs:602
 msgid "Core Face: Exterior"
 msgstr "Faccia del nucleo: esterna"
 
-#: crates/core/src/model.rs:601
+#: crates/core/src/model.rs:603
 msgid "Core Face: Interior"
 msgstr "Faccia del nucleo: interna"
 
@@ -1804,7 +1804,7 @@ msgstr "Crea"
 msgid "Create Circuit"
 msgstr "Crea circuito"
 
-#: crates/core/src/commands.rs:3018
+#: crates/core/src/commands.rs:3022
 #: crates/core/src/shortcuts.rs:112
 msgid "Create Group"
 msgstr "Crea gruppo"
@@ -1833,7 +1833,7 @@ msgstr ""
 msgid "Created by"
 msgstr "Creato da"
 
-#: crates/core/src/commands.rs:1906
+#: crates/core/src/commands.rs:1910
 msgid "Crop View"
 msgstr "Ritaglia vista"
 
@@ -1870,7 +1870,7 @@ msgstr ""
 msgid "Current Work Plane"
 msgstr "Piano di lavoro corrente"
 
-#: crates/core/src/commands.rs:775
+#: crates/core/src/commands.rs:776
 msgid "Curtain Grid"
 msgstr "Griglia della facciata"
 
@@ -1878,11 +1878,11 @@ msgstr "Griglia della facciata"
 msgid "Curtain Panels"
 msgstr "Pannelli della facciata"
 
-#: crates/core/src/commands.rs:763
+#: crates/core/src/commands.rs:764
 msgid "Curtain Part"
 msgstr "Parte della facciata"
 
-#: crates/core/src/commands.rs:796
+#: crates/core/src/commands.rs:797
 msgid "Curtain Parts"
 msgstr "Parti della facciata"
 
@@ -1898,7 +1898,7 @@ msgstr ""
 msgid "Curtain Walls"
 msgstr "Facciate continue"
 
-#: crates/core/src/commands.rs:3310
+#: crates/core/src/commands.rs:3314
 msgid "Custom Technical Standard"
 msgstr ""
 
@@ -1914,7 +1914,7 @@ msgstr "Segno di taglio"
 msgid "Cut Marks"
 msgstr "Segni di taglio"
 
-#: crates/core/src/commands.rs:965
+#: crates/core/src/commands.rs:966
 msgid "Cut Plan"
 msgstr "Piano di taglio"
 
@@ -1922,7 +1922,7 @@ msgstr "Piano di taglio"
 msgid "Cut Plane"
 msgstr "Piano di taglio"
 
-#: crates/core/src/commands.rs:2723
+#: crates/core/src/commands.rs:2727
 msgid "Cut to Clipboard"
 msgstr "Taglia negli appunti"
 
@@ -2010,7 +2010,7 @@ msgstr "Definisce l'origine"
 msgid "Degrees"
 msgstr ""
 
-#: crates/core/src/commands.rs:2878
+#: crates/core/src/commands.rs:2882
 #: crates/core/src/shortcuts.rs:118
 #: crates/ui-rune/src/discipline/codecheck.rs:483
 #: crates/ui-rune/src/discipline/codecheck.rs:493
@@ -2029,7 +2029,7 @@ msgstr "Elimina"
 msgid "Delete Assets"
 msgstr ""
 
-#: crates/core/src/commands.rs:1610
+#: crates/core/src/commands.rs:1614
 msgid "Delete Dimension Segment"
 msgstr "Elimina segmento di quota"
 
@@ -2041,7 +2041,7 @@ msgstr "Elimina parametro"
 msgid "Delete Preset"
 msgstr "Elimina preimpostazione"
 
-#: crates/core/src/commands.rs:3169
+#: crates/core/src/commands.rs:3173
 #: crates/ui-rune/src/family/dialogs/types.rs:245
 msgid "Delete Type"
 msgstr "Elimina tipo"
@@ -2059,11 +2059,11 @@ msgstr "Elimina le chat salvate"
 msgid "Demand Factor"
 msgstr "Coefficiente di contemporaneità"
 
-#: crates/core/src/commands.rs:1033
+#: crates/core/src/commands.rs:1034
 msgid "Demand Factors"
 msgstr "Coefficienti di contemporaneità"
 
-#: crates/core/src/commands.rs:4129
+#: crates/core/src/commands.rs:4133
 msgid "Demand and Service Category"
 msgstr "Fabbisogno e categoria di fornitura"
 
@@ -2071,7 +2071,7 @@ msgstr "Fabbisogno e categoria di fornitura"
 msgid "Demolish"
 msgstr "Demolisci"
 
-#: crates/core/src/commands.rs:19515
+#: crates/core/src/commands.rs:19536
 msgid "Dependent"
 msgstr "Dipendente"
 
@@ -2102,7 +2102,7 @@ msgstr "Condizioni di progetto"
 msgid "Design Option"
 msgstr "Opzione di progettazione"
 
-#: crates/core/src/commands.rs:3909
+#: crates/core/src/commands.rs:3913
 #: crates/core/src/shortcuts.rs:66
 msgid "Design Options"
 msgstr "Opzioni di progettazione"
@@ -2111,7 +2111,7 @@ msgstr "Opzioni di progettazione"
 msgid "Desk"
 msgstr "Scrivania"
 
-#: crates/core/src/commands.rs:19308
+#: crates/core/src/commands.rs:19329
 msgid "Detail"
 msgstr "Dettaglio"
 
@@ -2119,7 +2119,7 @@ msgstr "Dettaglio"
 msgid "Detail Group"
 msgstr "Gruppo di dettaglio"
 
-#: crates/core/src/commands.rs:1963
+#: crates/core/src/commands.rs:1967
 msgid "Detail Level"
 msgstr "Livello di dettaglio"
 
@@ -2127,7 +2127,7 @@ msgstr "Livello di dettaglio"
 msgid "Detail Levels"
 msgstr "Livelli di dettaglio"
 
-#: crates/core/src/commands.rs:3148
+#: crates/core/src/commands.rs:3152
 #: crates/core/src/shortcuts.rs:110
 msgid "Detail Line"
 msgstr "Linea di dettaglio"
@@ -2166,19 +2166,19 @@ msgstr "Diametro"
 msgid "Dimension"
 msgstr "Quota"
 
-#: crates/core/src/commands.rs:1599
+#: crates/core/src/commands.rs:1603
 msgid "Dimension Constraints"
 msgstr "Vincoli delle quote"
 
-#: crates/core/src/commands.rs:1621
+#: crates/core/src/commands.rs:1625
 msgid "Dimension Text"
 msgstr "Testo di quota"
 
-#: crates/core/src/commands.rs:1631
+#: crates/core/src/commands.rs:1635
 msgid "Dimension Types"
 msgstr "Tipi di quota"
 
-#: crates/core/src/commands.rs:2662
+#: crates/core/src/commands.rs:2666
 msgid "Dimension Value"
 msgstr "Valore della quota"
 
@@ -2259,7 +2259,7 @@ msgid "Distribution System"
 msgstr "Sistema di distribuzione"
 
 #: crates/core/src/codes.rs:555
-#: crates/core/src/commands.rs:1099
+#: crates/core/src/commands.rs:1100
 msgid "Distribution Systems"
 msgstr "Sistemi di distribuzione"
 
@@ -2287,7 +2287,7 @@ msgstr "Abaco porte"
 msgid "Doors and Openings"
 msgstr "Porte e aperture"
 
-#: crates/core/src/commands.rs:1446
+#: crates/core/src/commands.rs:1450
 msgid "Dormer"
 msgstr "Abbaino"
 
@@ -2300,15 +2300,15 @@ msgstr "Punto"
 msgid "Double Door"
 msgstr "Porta a due battenti"
 
-#: crates/core/src/model.rs:5051
+#: crates/core/src/model.rs:5059
 msgid "Double Sliding"
 msgstr "Scorrevole doppia"
 
-#: crates/core/src/model.rs:5049
+#: crates/core/src/model.rs:5057
 msgid "Double Swing"
 msgstr "Doppio battente"
 
-#: crates/core/src/commands.rs:1288
+#: crates/core/src/commands.rs:1289
 #: crates/core/src/shortcuts.rs:107
 msgid "Down Conductor"
 msgstr "Calata"
@@ -2346,7 +2346,7 @@ msgstr "Disegno"
 msgid "Drawn by"
 msgstr "Disegnato"
 
-#: crates/core/src/commands.rs:1253
+#: crates/core/src/commands.rs:1254
 #: crates/core/src/shortcuts.rs:100
 msgid "Duct"
 msgstr "Canale"
@@ -2367,7 +2367,7 @@ msgstr "Script di prova"
 msgid "Duplicate"
 msgstr "Duplica"
 
-#: crates/core/src/commands.rs:1916
+#: crates/core/src/commands.rs:1920
 #: crates/core/src/shortcuts.rs:123
 msgid "Duplicate View"
 msgstr "Duplica vista"
@@ -2400,7 +2400,7 @@ msgstr ""
 msgid "Earthing"
 msgstr "Messa a terra"
 
-#: crates/core/src/commands.rs:1297
+#: crates/core/src/commands.rs:1298
 #: crates/core/src/shortcuts.rs:108
 msgid "Earthing Conductor"
 msgstr "Conduttore di terra"
@@ -2418,7 +2418,7 @@ msgstr "Dispersore"
 msgid "Earthing Electrodes"
 msgstr "Dispersori"
 
-#: crates/core/src/model.rs:2944
+#: crates/core/src/model.rs:2952
 #: crates/ui-rune/src/discipline/underlayset.rs:145
 msgid "East"
 msgstr "Est"
@@ -2451,7 +2451,7 @@ msgstr "Modifica estrusione"
 msgid "Edit Family"
 msgstr "Modifica famiglia"
 
-#: crates/core/src/commands.rs:3098
+#: crates/core/src/commands.rs:3102
 msgid "Edit Group"
 msgstr "Modifica gruppo"
 
@@ -2487,7 +2487,7 @@ msgstr "Modifica unione su percorso"
 msgid "Edit Top"
 msgstr "Modifica sommità"
 
-#: crates/core/src/commands.rs:2005
+#: crates/core/src/commands.rs:2009
 #: crates/ui-rune/src/ui/properties/selector.rs:90
 msgid "Edit Type"
 msgstr "Modifica tipo"
@@ -2541,16 +2541,16 @@ msgstr "Forza motrice"
 msgid "Electrical Settings"
 msgstr "Impostazioni elettriche"
 
-#: crates/core/src/commands.rs:4293
+#: crates/core/src/commands.rs:4297
 msgid "Elements"
 msgstr "Elementi"
 
-#: crates/core/src/commands.rs:1802
+#: crates/core/src/commands.rs:1806
 #: crates/ui-rune/src/views.rs:355
 msgid "Elevation"
 msgstr "Prospetto"
 
-#: crates/core/src/commands.rs:1756
+#: crates/core/src/commands.rs:1760
 msgid "Elevation Types"
 msgstr ""
 
@@ -2658,7 +2658,7 @@ msgstr "Potenza assorbita stimata (VA)"
 msgid "Evaluate Adaptive Placement"
 msgstr "Valuta l'inserimento adattivo"
 
-#: crates/core/src/commands.rs:3082
+#: crates/core/src/commands.rs:3086
 msgid "Exclude"
 msgstr "Escludi"
 
@@ -2679,7 +2679,7 @@ msgstr "Parametri della famiglia esistenti di tipo compatibile:"
 msgid "Expand All"
 msgstr "Espandi tutto"
 
-#: crates/core/src/commands.rs:2870
+#: crates/core/src/commands.rs:2874
 #: crates/core/src/shortcuts.rs:117
 msgid "Explode Polyline"
 msgstr "Esplodi polilinea"
@@ -2696,19 +2696,19 @@ msgstr "Esporta tutto…"
 msgid "Export Assets"
 msgstr ""
 
-#: crates/core/src/commands.rs:3401
+#: crates/core/src/commands.rs:3405
 msgid "Export Building Code"
 msgstr "Esporta normativa"
 
-#: crates/core/src/commands.rs:4361
+#: crates/core/src/commands.rs:4365
 msgid "Export Clash Report"
 msgstr ""
 
-#: crates/core/src/commands.rs:2967
+#: crates/core/src/commands.rs:2971
 msgid "Export Cross-Check"
 msgstr "Esporta la verifica incrociata"
 
-#: crates/core/src/commands.rs:2986
+#: crates/core/src/commands.rs:2990
 msgid "Export Fill Patterns"
 msgstr "Esporta motivi di retino"
 
@@ -2716,15 +2716,15 @@ msgstr "Esporta motivi di retino"
 msgid "Export Formats"
 msgstr "Formati di esportazione"
 
-#: crates/core/src/commands.rs:4317
+#: crates/core/src/commands.rs:4321
 msgid "Export ODS Catalogue"
 msgstr ""
 
-#: crates/core/src/commands.rs:2224
+#: crates/core/src/commands.rs:2228
 msgid "Export Parameters"
 msgstr "Esporta parametri"
 
-#: crates/core/src/commands.rs:3332
+#: crates/core/src/commands.rs:3336
 msgid "Export Standard"
 msgstr ""
 
@@ -2770,7 +2770,7 @@ msgstr ""
 msgid "Fabric"
 msgstr "Tessuto"
 
-#: crates/core/src/commands.rs:713
+#: crates/core/src/commands.rs:714
 msgid "Falls"
 msgstr "Pendenze"
 
@@ -2837,7 +2837,7 @@ msgstr "Famiglia: {}"
 msgid "Far Clip Offset"
 msgstr "Offset piano di taglio lontano"
 
-#: crates/core/src/commands.rs:2113
+#: crates/core/src/commands.rs:2117
 msgid "Favorites"
 msgstr "Preferiti"
 
@@ -2865,7 +2865,7 @@ msgstr "Accesso ai file"
 msgid "Files of this kind"
 msgstr ""
 
-#: crates/core/src/commands.rs:4332
+#: crates/core/src/commands.rs:4336
 msgid "Fill ODT Template"
 msgstr ""
 
@@ -2873,7 +2873,7 @@ msgstr ""
 msgid "Fill Pattern Lines"
 msgstr ""
 
-#: crates/core/src/commands.rs:2912
+#: crates/core/src/commands.rs:2916
 msgid "Fill Patterns"
 msgstr "Motivi di retino"
 
@@ -2881,20 +2881,20 @@ msgstr "Motivi di retino"
 msgid "Fill of the Visible Part"
 msgstr "Campitura della parte visibile"
 
-#: crates/core/src/commands.rs:3006
+#: crates/core/src/commands.rs:3010
 #: crates/core/src/shortcuts.rs:111
 msgid "Filled Region"
 msgstr "Retino"
 
-#: crates/core/src/commands.rs:2994
+#: crates/core/src/commands.rs:2998
 msgid "Filled Region Types"
 msgstr "Tipi di retino"
 
-#: crates/core/src/commands.rs:2844
+#: crates/core/src/commands.rs:2848
 msgid "Fillet Arc"
 msgstr "Raccordo ad arco"
 
-#: crates/core/src/commands.rs:4283
+#: crates/core/src/commands.rs:4287
 #: crates/ui-rune/src/discipline/subset.rs:60
 #: crates/ui-rune/src/family/dialogs/category.rs:260
 #: crates/ui-rune/src/family/dialogs/selection.rs:53
@@ -2961,15 +2961,15 @@ msgstr "Termina modifica gruppo"
 msgid "Finish Edit Mode"
 msgstr "Fine modalità di modifica"
 
-#: crates/core/src/model.rs:598
+#: crates/core/src/model.rs:600
 msgid "Finish Face: Exterior"
 msgstr "Faccia di finitura: esterna"
 
-#: crates/core/src/model.rs:599
+#: crates/core/src/model.rs:601
 msgid "Finish Face: Interior"
 msgstr "Faccia di finitura: interna"
 
-#: crates/core/src/commands.rs:3125
+#: crates/core/src/commands.rs:3129
 msgid "Finish Group"
 msgstr "Termina gruppo"
 
@@ -3021,7 +3021,7 @@ msgstr "Adatta"
 msgid "Fit Evenly"
 msgstr "Distribuisci in modo uniforme"
 
-#: crates/core/src/model.rs:5053
+#: crates/core/src/model.rs:5061
 msgid "Fixed"
 msgstr "Fisso"
 
@@ -3049,7 +3049,7 @@ msgstr "Piano: non ha una freccia di pendenza. Disegnane una da dove la superfic
 msgid "Flexible"
 msgstr "Flessibile"
 
-#: crates/core/src/commands.rs:2587
+#: crates/core/src/commands.rs:2591
 msgid "Flip"
 msgstr "Inverti"
 
@@ -3101,7 +3101,7 @@ msgstr "Piante"
 msgid "Floor Schedule"
 msgstr "Abaco solai"
 
-#: crates/core/src/commands.rs:812
+#: crates/core/src/commands.rs:813
 msgid "Floor by Face"
 msgstr "Solaio da faccia"
 
@@ -3130,7 +3130,7 @@ msgstr "Modalità volo disattivata"
 msgid "Folder"
 msgstr "Cartella"
 
-#: crates/core/src/model.rs:5052
+#: crates/core/src/model.rs:5060
 msgid "Folding"
 msgstr "Pieghevole"
 
@@ -3191,7 +3191,7 @@ msgstr "Materiale telaio"
 msgid "Frame Width"
 msgstr "Larghezza telaio"
 
-#: crates/core/src/commands.rs:3498
+#: crates/core/src/commands.rs:3502
 #: crates/core/src/graphics.rs:156
 #: crates/core/src/graphics.rs:160
 #: crates/core/src/graphics.rs:165
@@ -3204,16 +3204,16 @@ msgstr ""
 msgid "Framing Lines"
 msgstr ""
 
-#: crates/core/src/commands.rs:3606
+#: crates/core/src/commands.rs:3610
 msgid "Framing Member"
 msgstr ""
 
-#: crates/core/src/commands.rs:3551
-#: crates/core/src/commands.rs:3572
+#: crates/core/src/commands.rs:3555
+#: crates/core/src/commands.rs:3576
 msgid "Framing Members"
 msgstr ""
 
-#: crates/core/src/commands.rs:3532
+#: crates/core/src/commands.rs:3536
 msgid "Framing System"
 msgstr ""
 
@@ -3278,7 +3278,7 @@ msgstr "Ente normativo:"
 msgid "Grade"
 msgstr "Classe"
 
-#: crates/core/src/commands.rs:3762
+#: crates/core/src/commands.rs:3766
 #: crates/core/src/shortcuts.rs:76
 #: crates/core/src/shortcuts.rs:120
 msgid "Graphic Display Options"
@@ -3293,11 +3293,11 @@ msgstr ""
 msgid "Graphics"
 msgstr "Grafica"
 
-#: crates/core/src/model.rs:6328
+#: crates/core/src/model.rs:6336
 msgid "Grass"
 msgstr ""
 
-#: crates/core/src/model.rs:6330
+#: crates/core/src/model.rs:6338
 msgid "Gravel"
 msgstr ""
 
@@ -3354,7 +3354,7 @@ msgstr "Griglia - ISO 128"
 msgid "Grid - ISO Dash Dot"
 msgstr "Griglia - punto e linea ISO"
 
-#: crates/core/src/commands.rs:1650
+#: crates/core/src/commands.rs:1654
 msgid "Grid Types"
 msgstr "Tipi di griglia"
 
@@ -3378,7 +3378,7 @@ msgstr ""
 msgid "Group parameter under:"
 msgstr "Raggruppa parametro in:"
 
-#: crates/core/src/commands.rs:3073
+#: crates/core/src/commands.rs:3077
 msgid "Groups"
 msgstr "Gruppi"
 
@@ -3398,10 +3398,10 @@ msgstr "Guide dalle griglie"
 msgid "Guides from the whole model"
 msgstr "Guide da tutto il modello"
 
-#: crates/core/src/model.rs:6309
-#: crates/core/src/model.rs:6406
-#: crates/core/src/model.rs:6408
-#: crates/core/src/model.rs:6419
+#: crates/core/src/model.rs:6317
+#: crates/core/src/model.rs:6414
+#: crates/core/src/model.rs:6416
+#: crates/core/src/model.rs:6427
 msgid "Gypsum board"
 msgstr "Cartongesso"
 
@@ -3409,7 +3409,7 @@ msgstr "Cartongesso"
 msgid "Hairline"
 msgstr "Linea sottilissima"
 
-#: crates/core/src/commands.rs:3215
+#: crates/core/src/commands.rs:3219
 msgid "Halftone/Underlay"
 msgstr ""
 
@@ -3556,7 +3556,7 @@ msgstr "Idranti e naspi"
 msgid "ID"
 msgstr "ID"
 
-#: crates/core/src/commands.rs:4266
+#: crates/core/src/commands.rs:4270
 #: crates/ui-rune/src/family/dialogs/selection.rs:263
 msgid "IDs of Selection"
 msgstr "ID della selezione"
@@ -3599,7 +3599,7 @@ msgstr "Importa"
 msgid "Import Assets"
 msgstr ""
 
-#: crates/core/src/commands.rs:3412
+#: crates/core/src/commands.rs:3416
 msgid "Import Building Code"
 msgstr "Importa normativa"
 
@@ -3607,7 +3607,7 @@ msgstr "Importa normativa"
 msgid "Import CAD"
 msgstr "Importa CAD"
 
-#: crates/core/src/commands.rs:2954
+#: crates/core/src/commands.rs:2958
 msgid "Import Fill Patterns"
 msgstr "Importa motivi di retino"
 
@@ -3615,15 +3615,15 @@ msgstr "Importa motivi di retino"
 msgid "Import Mesh"
 msgstr "Importa mesh"
 
-#: crates/core/src/commands.rs:4324
+#: crates/core/src/commands.rs:4328
 msgid "Import ODS Catalogue"
 msgstr ""
 
-#: crates/core/src/commands.rs:2207
+#: crates/core/src/commands.rs:2211
 msgid "Import Parameters"
 msgstr "Importa parametri"
 
-#: crates/core/src/commands.rs:3340
+#: crates/core/src/commands.rs:3344
 msgid "Import Standard"
 msgstr ""
 
@@ -3676,7 +3676,7 @@ msgstr "Inserisci"
 msgid "Insert from File"
 msgstr "Inserisci da file"
 
-#: crates/core/src/commands.rs:3629
+#: crates/core/src/commands.rs:3633
 msgid "Inspect"
 msgstr "Esamina"
 
@@ -3737,7 +3737,7 @@ msgstr "Intersezione: {}, {}"
 msgid "Invert"
 msgstr "Inverti"
 
-#: crates/core/src/commands.rs:1216
+#: crates/core/src/commands.rs:1217
 #: crates/core/src/shortcuts.rs:101
 msgid "Isolated Footing"
 msgstr "Plinto"
@@ -3784,7 +3784,7 @@ msgstr "Unisciti"
 msgid "Join a session"
 msgstr "Unisciti a una sessione"
 
-#: crates/core/src/commands.rs:2834
+#: crates/core/src/commands.rs:2838
 #: crates/core/src/shortcuts.rs:116
 msgid "Join into Polyline"
 msgstr "Unisci in polilinea"
@@ -3935,7 +3935,7 @@ msgstr "Sinistra/Destra"
 msgid "Leg Width"
 msgstr "Larghezza gamba"
 
-#: crates/core/src/commands.rs:1556
+#: crates/core/src/commands.rs:1560
 msgid "Legend"
 msgstr ""
 
@@ -3993,7 +3993,7 @@ msgstr "Quota del piano"
 msgid "Level Schedule"
 msgstr "Abaco piani"
 
-#: crates/core/src/commands.rs:1726
+#: crates/core/src/commands.rs:1730
 msgid "Level Types"
 msgstr ""
 
@@ -4002,7 +4002,7 @@ msgstr ""
 msgid "Level:"
 msgstr "Piano:"
 
-#: crates/core/src/commands.rs:4244
+#: crates/core/src/commands.rs:4248
 #: crates/ui-rune/src/discipline/codecheck.rs:439
 msgid "Library"
 msgstr "Libreria"
@@ -4035,7 +4035,7 @@ msgstr "Offset del limite"
 msgid "Line"
 msgstr "Linea"
 
-#: crates/core/src/commands.rs:2887
+#: crates/core/src/commands.rs:2891
 msgid "Line Patterns"
 msgstr "Tipi di linea"
 
@@ -4043,7 +4043,7 @@ msgstr "Tipi di linea"
 msgid "Line Style"
 msgstr "Stile di linea"
 
-#: crates/core/src/commands.rs:2900
+#: crates/core/src/commands.rs:2904
 msgid "Line Styles"
 msgstr "Stili di linea"
 
@@ -4051,7 +4051,7 @@ msgstr "Stili di linea"
 msgid "Line Through"
 msgstr "Linea passante"
 
-#: crates/core/src/commands.rs:3199
+#: crates/core/src/commands.rs:3203
 msgid "Line Weights"
 msgstr "Spessori linea"
 
@@ -4087,7 +4087,7 @@ msgstr "Linee di {}"
 msgid "Lines overlap ({}): one lies along another, or a line is drawn twice."
 msgstr "Le linee si sovrappongono ({}): una giace lungo un'altra, oppure una linea è disegnata due volte."
 
-#: crates/core/src/commands.rs:2942
+#: crates/core/src/commands.rs:2946
 #: crates/core/src/shortcuts.rs:114
 msgid "Linework"
 msgstr "Linee"
@@ -4119,20 +4119,20 @@ msgstr "Carico"
 msgid "Load AREI Symbols"
 msgstr "Carica i simboli AREI"
 
-#: crates/core/src/commands.rs:2320
+#: crates/core/src/commands.rs:2324
 msgid "Load Classification Parameters"
 msgstr "Carica i parametri di classificazione"
 
-#: crates/core/src/commands.rs:2308
+#: crates/core/src/commands.rs:2312
 msgid "Load Classification Table"
 msgstr "Carica la tabella di classificazione"
 
-#: crates/core/src/commands.rs:2377
+#: crates/core/src/commands.rs:2381
 #: crates/ui-rune/src/ui/family/tools.rs:24
 msgid "Load Family"
 msgstr "Carica famiglia"
 
-#: crates/core/src/commands.rs:2244
+#: crates/core/src/commands.rs:2248
 msgid "Load Parameter Dictionary"
 msgstr "Carica dizionario di parametri"
 
@@ -4144,7 +4144,7 @@ msgstr "Riepilogo dei carichi per classificazione"
 msgid "Load Summary by Phase"
 msgstr "Riepilogo dei carichi per fase"
 
-#: crates/core/src/commands.rs:2550
+#: crates/core/src/commands.rs:2554
 msgid "Load Symbol Set"
 msgstr "Carica set di simboli"
 
@@ -4174,7 +4174,7 @@ msgstr "Carichi e combinazioni"
 msgid "Local grid"
 msgstr "Griglia locale"
 
-#: crates/core/src/commands.rs:1150
+#: crates/core/src/commands.rs:1151
 #: crates/core/src/panel_schedule.rs:370
 #: crates/core/src/shortcuts.rs:72
 #: crates/ui-rune/src/family/props/connector.rs:98
@@ -4226,7 +4226,7 @@ msgstr "Longitudine"
 msgid "Looking for sessions on this network…"
 msgstr "Ricerca di sessioni su questa rete…"
 
-#: crates/core/src/model.rs:6350
+#: crates/core/src/model.rs:6358
 msgid "MDF"
 msgstr ""
 
@@ -4266,7 +4266,7 @@ msgstr "Rendi adattivo"
 msgid "Make Family Adaptive"
 msgstr "Rendi adattiva la famiglia"
 
-#: crates/core/src/commands.rs:2929
+#: crates/core/src/commands.rs:2933
 msgid "Make Fill Pattern"
 msgstr "Crea motivo di retino"
 
@@ -4309,12 +4309,12 @@ msgstr "Sistema cartografico"
 msgid "Map system"
 msgstr "Sistema cartografico"
 
-#: crates/core/src/model.rs:6361
+#: crates/core/src/model.rs:6369
 msgid "Marble"
 msgstr ""
 
 #: crates/core/src/materials.rs:21
-#: crates/core/src/model.rs:2185
+#: crates/core/src/model.rs:2187
 msgid "Mark"
 msgstr "ID"
 
@@ -4322,16 +4322,16 @@ msgstr "ID"
 msgid "Masking"
 msgstr "Mascheramento"
 
-#: crates/core/src/commands.rs:727
+#: crates/core/src/commands.rs:728
 #: crates/core/src/schedule.rs:727
 msgid "Mass"
 msgstr "Volume"
 
-#: crates/core/src/commands.rs:742
+#: crates/core/src/commands.rs:743
 msgid "Mass Floors"
 msgstr "Solai del volume"
 
-#: crates/core/src/commands.rs:2626
+#: crates/core/src/commands.rs:2630
 #: crates/core/src/shortcuts.rs:126
 msgid "Match Properties"
 msgstr "Copia proprietà"
@@ -4344,7 +4344,7 @@ msgstr "Materiale"
 msgid "Material:"
 msgstr "Materiale:"
 
-#: crates/core/src/commands.rs:2065
+#: crates/core/src/commands.rs:2069
 msgid "Materials"
 msgstr "Materiali"
 
@@ -4368,7 +4368,7 @@ msgstr "Massima"
 msgid "Maximum Riser Height"
 msgstr "Altezza massima alzata"
 
-#: crates/core/src/commands.rs:3925
+#: crates/core/src/commands.rs:3929
 msgid "Measure"
 msgstr "Misura"
 
@@ -4398,7 +4398,7 @@ msgstr ""
 msgid "Membrane"
 msgstr "Membrana"
 
-#: crates/core/src/commands.rs:2255
+#: crates/core/src/commands.rs:2259
 msgid "Merge Parameters"
 msgstr "Unisci parametri"
 
@@ -4468,7 +4468,7 @@ msgstr "Sfrido minimo"
 msgid "Minutes"
 msgstr ""
 
-#: crates/core/src/commands.rs:2771
+#: crates/core/src/commands.rs:2775
 #: crates/ui-rune/src/family/tools/edit.rs:513
 msgid "Mirror"
 msgstr "Specchia"
@@ -4528,13 +4528,13 @@ msgstr "Gruppo di modello"
 msgid "Model Text"
 msgstr "Testo di modello"
 
-#: crates/core/src/commands.rs:2600
+#: crates/core/src/commands.rs:2604
 #: crates/core/src/shortcuts.rs:20
 #: crates/ui-rune/src/ui/family/sketch.rs:176
 msgid "Modify"
 msgstr "Modifica"
 
-#: crates/core/src/commands.rs:674
+#: crates/core/src/commands.rs:675
 msgid "Modify Sub Elements"
 msgstr "Modifica sottoelementi"
 
@@ -4683,7 +4683,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Altezza di installazione"
 
-#: crates/core/src/commands.rs:2677
+#: crates/core/src/commands.rs:2681
 msgid "Move"
 msgstr "Sposta"
 
@@ -4754,7 +4754,7 @@ msgstr "Multipiano"
 msgid "NOT ENCLOSED"
 msgstr "NON CHIUSA"
 
-#: crates/core/src/model.rs:2186
+#: crates/core/src/model.rs:2188
 #: crates/ui-rune/src/discipline/linkset.rs:134
 #: crates/ui-rune/src/discipline/pluginpanel.rs:505
 #: crates/ui-rune/src/discipline/pyaddins.rs:464
@@ -4945,7 +4945,7 @@ msgstr "Nessuno di questi si può ancora stampare."
 msgid "None: shared coordinates in metres, and no latitude or longitude. Choose one…"
 msgstr "Nessuno: coordinate condivise in metri, senza latitudine né longitudine. Scegline uno…"
 
-#: crates/core/src/model.rs:2942
+#: crates/core/src/model.rs:2950
 #: crates/ui-rune/src/discipline/underlayset.rs:145
 msgid "North"
 msgstr "Nord"
@@ -4990,7 +4990,7 @@ msgstr "Non ancora salvata con la frase segreta."
 msgid "Not visible on this network: another session on this machine has the port"
 msgstr "Non visibile su questa rete: un'altra sessione su questa macchina ha la porta"
 
-#: crates/core/src/commands.rs:1565
+#: crates/core/src/commands.rs:1569
 msgid "Note Block"
 msgstr ""
 
@@ -5102,8 +5102,8 @@ msgstr ""
 msgid "OK"
 msgstr "OK"
 
-#: crates/core/src/model.rs:6349
-#: crates/core/src/model.rs:6417
+#: crates/core/src/model.rs:6357
+#: crates/core/src/model.rs:6425
 msgid "OSB"
 msgstr ""
 
@@ -5111,7 +5111,7 @@ msgstr ""
 msgid "Object Snaps"
 msgstr "Agganci agli oggetti"
 
-#: crates/core/src/commands.rs:3226
+#: crates/core/src/commands.rs:3230
 msgid "Object Styles"
 msgstr "Stili oggetto"
 
@@ -5137,7 +5137,7 @@ msgstr "Da rotolo"
 msgid "Off: no agent can reach this window"
 msgstr "Disattivato: nessun agente può raggiungere questa finestra"
 
-#: crates/core/src/commands.rs:2806
+#: crates/core/src/commands.rs:2810
 #: crates/core/src/schedule.rs:218
 #: crates/core/src/shortcuts.rs:26
 #: crates/ui-rune/src/discipline/viewrange.rs:207
@@ -5211,7 +5211,7 @@ msgstr "Apri"
 msgid "Open Arrow"
 msgstr "Freccia aperta"
 
-#: crates/core/src/commands.rs:4353
+#: crates/core/src/commands.rs:4357
 msgid "Open BCF Viewpoint"
 msgstr ""
 
@@ -5356,18 +5356,18 @@ msgstr "PVC"
 msgid "Page"
 msgstr "Pagina"
 
-#: crates/core/src/commands.rs:2156
+#: crates/core/src/commands.rs:2160
 #: crates/core/src/shortcuts.rs:115
 msgid "Paint"
 msgstr "Dipingi"
 
-#: crates/core/src/commands.rs:1121
+#: crates/core/src/commands.rs:1122
 #: crates/core/src/panel_schedule.rs:351
 #: crates/ui-rune/src/discipline/curtain.rs:77
 msgid "Panel"
 msgstr "Quadro"
 
-#: crates/core/src/commands.rs:1042
+#: crates/core/src/commands.rs:1043
 #: crates/ui-rune/src/views.rs:362
 msgid "Panel Schedule"
 msgstr "Schema del quadro"
@@ -5402,11 +5402,11 @@ msgstr "Parallelo"
 msgid "Parameter"
 msgstr "Parametro"
 
-#: crates/core/src/commands.rs:2197
+#: crates/core/src/commands.rs:2201
 msgid "Parameter Batch"
 msgstr "Parametri in blocco"
 
-#: crates/core/src/commands.rs:2232
+#: crates/core/src/commands.rs:2236
 msgid "Parameter Dictionary"
 msgstr "Dizionario di parametri"
 
@@ -5414,7 +5414,7 @@ msgstr "Dizionario di parametri"
 msgid "Parameter Formula"
 msgstr "Formula del parametro"
 
-#: crates/core/src/commands.rs:2190
+#: crates/core/src/commands.rs:2194
 msgid "Parameter List"
 msgstr "Elenco dei parametri"
 
@@ -5458,7 +5458,7 @@ msgstr "Coefficienti parziali, carichi variabili per destinazione d'uso e pesi s
 msgid "Passphrase:"
 msgstr "Frase segreta:"
 
-#: crates/core/src/commands.rs:2731
+#: crates/core/src/commands.rs:2735
 #: crates/ui-rune/src/ui/choose.rs:47
 msgid "Paste"
 msgstr "Incolla"
@@ -5501,7 +5501,7 @@ msgstr "Percorso di Python"
 msgid "Pattern"
 msgstr "Motivo"
 
-#: crates/core/src/model.rs:6339
+#: crates/core/src/model.rs:6347
 msgid "Paving"
 msgstr ""
 
@@ -5519,7 +5519,7 @@ msgstr "Perimetro"
 msgid "Perpendicular"
 msgstr "Perpendicolare"
 
-#: crates/core/src/commands.rs:3751
+#: crates/core/src/commands.rs:3755
 #: crates/ui-rune/src/ui/topbar.rs:107
 msgid "Perspective"
 msgstr "Prospettiva"
@@ -5536,11 +5536,11 @@ msgstr "Fase di creazione"
 msgid "Phase Demolished"
 msgstr "Fase di demolizione"
 
-#: crates/core/src/commands.rs:3897
+#: crates/core/src/commands.rs:3901
 msgid "Phase Filter"
 msgstr "Filtro delle fasi"
 
-#: crates/core/src/ifc.rs:3296
+#: crates/core/src/ifc.rs:3299
 msgid "Phase Filters"
 msgstr "Filtri delle fasi"
 
@@ -5548,7 +5548,7 @@ msgstr "Filtri delle fasi"
 msgid "Phases"
 msgstr "Fasi"
 
-#: crates/core/src/commands.rs:3861
+#: crates/core/src/commands.rs:3865
 #: crates/core/src/shortcuts.rs:65
 #: crates/ui-rune/src/props/extras.rs:177
 msgid "Phasing"
@@ -5638,18 +5638,18 @@ msgstr "Immagini"
 msgid "Pieces"
 msgstr "Pezzi"
 
-#: crates/core/src/commands.rs:2634
+#: crates/core/src/commands.rs:2638
 msgid "Pin"
 msgstr "Blocca"
 
-#: crates/core/src/model.rs:6348
-#: crates/core/src/model.rs:6400
-#: crates/core/src/model.rs:6407
-#: crates/core/src/model.rs:6418
+#: crates/core/src/model.rs:6356
+#: crates/core/src/model.rs:6408
+#: crates/core/src/model.rs:6415
+#: crates/core/src/model.rs:6426
 msgid "Pine"
 msgstr ""
 
-#: crates/core/src/commands.rs:1242
+#: crates/core/src/commands.rs:1243
 #: crates/core/src/shortcuts.rs:104
 msgid "Pipe"
 msgstr "Tubazione"
@@ -5666,7 +5666,7 @@ msgstr "Connettore tubazione"
 msgid "Pipe Fitting"
 msgstr "Raccordo tubazione"
 
-#: crates/core/src/commands.rs:4021
+#: crates/core/src/commands.rs:4025
 msgid "Pipe Network"
 msgstr "Rete di tubazioni"
 
@@ -5686,7 +5686,7 @@ msgstr "Inserisci istanze adattive"
 msgid "Place Centre"
 msgstr "Inserisci centro"
 
-#: crates/core/src/commands.rs:3034
+#: crates/core/src/commands.rs:3038
 msgid "Place Detail Group"
 msgstr "Inserisci gruppo di dettaglio"
 
@@ -5694,11 +5694,11 @@ msgstr "Inserisci gruppo di dettaglio"
 msgid "Place Instance"
 msgstr "Inserisci istanza"
 
-#: crates/core/src/commands.rs:3044
+#: crates/core/src/commands.rs:3048
 msgid "Place Model Group"
 msgstr "Inserisci gruppo di modello"
 
-#: crates/core/src/commands.rs:1875
+#: crates/core/src/commands.rs:1879
 msgid "Place View"
 msgstr "Inserisci vista"
 
@@ -5898,7 +5898,7 @@ msgstr "Punto base del progetto"
 msgid "Project Browser"
 msgstr "Browser di progetto"
 
-#: crates/core/src/commands.rs:2364
+#: crates/core/src/commands.rs:2368
 #: crates/ui-rune/src/ui/settings.rs:145
 msgid "Project Information"
 msgstr "Informazioni sul progetto"
@@ -5907,11 +5907,11 @@ msgstr "Informazioni sul progetto"
 msgid "Project Issue Date"
 msgstr "Data di emissione progetto"
 
-#: crates/core/src/commands.rs:3300
+#: crates/core/src/commands.rs:3304
 msgid "Project Language"
 msgstr "Lingua del progetto"
 
-#: crates/core/src/commands.rs:3278
+#: crates/core/src/commands.rs:3282
 msgid "Project Location"
 msgstr "Posizione del progetto"
 
@@ -5923,7 +5923,7 @@ msgstr "Nord di progetto"
 msgid "Project Number"
 msgstr "Numero progetto"
 
-#: crates/core/src/commands.rs:2166
+#: crates/core/src/commands.rs:2170
 #: crates/ui-rune/src/props/extras.rs:94
 msgid "Project Parameters"
 msgstr "Parametri di progetto"
@@ -5932,7 +5932,7 @@ msgstr "Parametri di progetto"
 msgid "Project Status"
 msgstr "Stato progetto"
 
-#: crates/core/src/commands.rs:3242
+#: crates/core/src/commands.rs:3246
 #: crates/core/src/shortcuts.rs:119
 #: crates/ui-rune/src/app/family/dialog.rs:169
 msgid "Project Units"
@@ -5952,8 +5952,8 @@ msgstr "Proiezione"
 msgid "Properties"
 msgstr "Proprietà"
 
-#: crates/core/src/commands.rs:866
-#: crates/core/src/commands.rs:12134
+#: crates/core/src/commands.rs:867
+#: crates/core/src/commands.rs:12138
 msgid "Property Line"
 msgstr "Confine di proprietà"
 
@@ -5969,15 +5969,15 @@ msgstr "Fornitore e modello"
 msgid "Publish"
 msgstr "Pubblica"
 
-#: crates/core/src/commands.rs:1073
+#: crates/core/src/commands.rs:1074
 msgid "Publisher"
 msgstr "Pubblicazione"
 
-#: crates/core/src/commands.rs:2264
+#: crates/core/src/commands.rs:2268
 msgid "Purge Parameters"
 msgstr "Elimina parametri inutilizzati"
 
-#: crates/core/src/commands.rs:3189
+#: crates/core/src/commands.rs:3193
 #: crates/core/src/shortcuts.rs:121
 #: crates/ui-rune/src/discipline/purge.rs:54
 #: crates/ui-rune/src/family/dialogs/purge.rs:55
@@ -6006,7 +6006,7 @@ msgstr "Python"
 msgid "Quadrant"
 msgstr "Quadrante"
 
-#: crates/core/src/commands.rs:982
+#: crates/core/src/commands.rs:983
 #: crates/ui-rune/src/discipline/quantities.rs:425
 msgid "Quantities"
 msgstr "Quantità"
@@ -6036,15 +6036,15 @@ msgstr "Radiale"
 msgid "Radius"
 msgstr "Raggio"
 
-#: crates/core/src/commands.rs:1386
+#: crates/core/src/commands.rs:1387
 msgid "Railing"
 msgstr "Parapetto"
 
-#: crates/core/src/commands.rs:1398
+#: crates/core/src/commands.rs:1399
 msgid "Railing Hosts"
 msgstr ""
 
-#: crates/core/src/commands.rs:1408
+#: crates/core/src/commands.rs:1409
 msgid "Railing Part"
 msgstr ""
 
@@ -6060,7 +6060,7 @@ msgstr ""
 msgid "Rainfall, slopes, roughness, the minimum downpipe and the downpipe charts."
 msgstr "Intensità di pioggia, pendenze, scabrezza, pluviale minimo e tabelle dei pluviali."
 
-#: crates/core/src/commands.rs:1370
+#: crates/core/src/commands.rs:1371
 msgid "Ramp"
 msgstr "Rampa"
 
@@ -6084,15 +6084,15 @@ msgstr "Eseguite {} righe come un unico passo di annullamento. {}"
 msgid "Read"
 msgstr ""
 
-#: crates/core/src/commands.rs:4346
+#: crates/core/src/commands.rs:4350
 msgid "Read BCF Issues"
 msgstr ""
 
-#: crates/core/src/commands.rs:2350
+#: crates/core/src/commands.rs:2354
 msgid "Read Classification Answer"
 msgstr "Leggi la risposta di classificazione"
 
-#: crates/core/src/import.rs:3576
+#: crates/core/src/import.rs:3579
 msgid "Reading beams, pipes and ducts"
 msgstr ""
 
@@ -6100,19 +6100,19 @@ msgstr ""
 msgid "Reading ceilings"
 msgstr ""
 
-#: crates/core/src/import.rs:3460
+#: crates/core/src/import.rs:3463
 msgid "Reading columns"
 msgstr ""
 
-#: crates/core/src/import.rs:4071
+#: crates/core/src/import.rs:4074
 msgid "Reading components"
 msgstr ""
 
-#: crates/core/src/import.rs:4652
+#: crates/core/src/import.rs:4655
 msgid "Reading doors and windows"
 msgstr ""
 
-#: crates/core/src/model.rs:7004
+#: crates/core/src/model.rs:7012
 msgid "Reading elements"
 msgstr "Lettura degli elementi"
 
@@ -6120,7 +6120,7 @@ msgstr "Lettura degli elementi"
 msgid "Reading floors"
 msgstr ""
 
-#: crates/core/src/import.rs:3398
+#: crates/core/src/import.rs:3401
 msgid "Reading masses"
 msgstr ""
 
@@ -6128,11 +6128,11 @@ msgstr ""
 msgid "Reading openings"
 msgstr ""
 
-#: crates/core/src/import.rs:5168
+#: crates/core/src/import.rs:5171
 msgid "Reading properties"
 msgstr ""
 
-#: crates/core/src/import.rs:4469
+#: crates/core/src/import.rs:4472
 msgid "Reading railings"
 msgstr ""
 
@@ -6140,11 +6140,11 @@ msgstr ""
 msgid "Reading roofs"
 msgstr ""
 
-#: crates/core/src/import.rs:4750
+#: crates/core/src/import.rs:4753
 msgid "Reading rooms"
 msgstr ""
 
-#: crates/core/src/import.rs:4277
+#: crates/core/src/import.rs:4280
 msgid "Reading stairs"
 msgstr ""
 
@@ -6152,12 +6152,12 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:5979
-#: crates/core/src/commands.rs:6004
+#: crates/core/src/commands.rs:5983
+#: crates/core/src/commands.rs:6008
 msgid "Reading the file"
 msgstr "Lettura del file"
 
-#: crates/core/src/model.rs:7048
+#: crates/core/src/model.rs:7056
 msgid "Reading the project"
 msgstr "Lettura del progetto"
 
@@ -6165,7 +6165,7 @@ msgstr "Lettura del progetto"
 msgid "Reading walls"
 msgstr ""
 
-#: crates/core/src/commands.rs:910
+#: crates/core/src/commands.rs:911
 msgid "Rebar"
 msgstr "Armatura"
 
@@ -6276,7 +6276,7 @@ msgstr "Torre di riferimento"
 msgid "Refresh"
 msgstr "Aggiorna"
 
-#: crates/core/src/commands.rs:1573
+#: crates/core/src/commands.rs:1577
 msgid "Refresh Table"
 msgstr ""
 
@@ -6290,7 +6290,7 @@ msgstr "Area"
 msgid "Region preset"
 msgstr ""
 
-#: crates/core/src/commands.rs:922
+#: crates/core/src/commands.rs:923
 #: crates/core/src/shortcuts.rs:22
 msgid "Reinforce"
 msgstr "Arma"
@@ -6308,7 +6308,7 @@ msgstr "Armato: {} barre, {} kg di acciaio."
 msgid "Reinforcement"
 msgstr "Armature"
 
-#: crates/core/src/commands.rs:1014
+#: crates/core/src/commands.rs:1015
 #: crates/ui-rune/src/discipline/rebardetail.rs:138
 #: crates/ui-rune/src/views.rs:363
 msgid "Reinforcement Detail"
@@ -6318,7 +6318,7 @@ msgstr ""
 msgid "Reinforcement Details"
 msgstr ""
 
-#: crates/core/src/commands.rs:1004
+#: crates/core/src/commands.rs:1005
 msgid "Reinforcement Presets"
 msgstr "Configurazioni di armatura"
 
@@ -6381,7 +6381,7 @@ msgstr "Rimuovi colonna"
 msgid "Remove Constraints"
 msgstr "Rimuovi vincoli"
 
-#: crates/core/src/commands.rs:3564
+#: crates/core/src/commands.rs:3568
 msgid "Remove Framing"
 msgstr ""
 
@@ -6397,7 +6397,7 @@ msgstr "Rimuovi riga"
 msgid "Remove Underlay"
 msgstr ""
 
-#: crates/core/src/commands.rs:3118
+#: crates/core/src/commands.rs:3122
 msgid "Remove from Group"
 msgstr "Rimuovi dal gruppo"
 
@@ -6409,24 +6409,24 @@ msgstr "Togli dal messaggio"
 msgid "Removed {} bars."
 msgstr "Rimosse {} barre."
 
-#: crates/core/src/commands.rs:3179
+#: crates/core/src/commands.rs:3183
 #: crates/ui-rune/src/family/dialogs/types.rs:244
 msgid "Rename Type"
 msgstr "Rinomina tipo"
 
-#: crates/core/src/commands.rs:3636
+#: crates/core/src/commands.rs:3640
 msgid "Render"
 msgstr "Genera immagine"
 
-#: crates/core/src/commands.rs:3880
+#: crates/core/src/commands.rs:3884
 msgid "Renovation"
 msgstr "Ristrutturazione"
 
-#: crates/core/src/commands.rs:3055
+#: crates/core/src/commands.rs:3059
 msgid "Repeating Detail"
 msgstr "Dettaglio ripetuto"
 
-#: crates/core/src/commands.rs:803
+#: crates/core/src/commands.rs:804
 msgid "Replace Panel with Wall"
 msgstr "Sostituisci il pannello con un muro"
 
@@ -6458,7 +6458,7 @@ msgstr "Ripristina posizione"
 msgid "Reset Section"
 msgstr ""
 
-#: crates/core/src/commands.rs:706
+#: crates/core/src/commands.rs:707
 msgid "Reset Shape"
 msgstr "Ripristina forma"
 
@@ -6474,7 +6474,7 @@ msgstr "Riporta l'inserimento di prova ai sistemi di riferimento della definizio
 msgid "Reset the counts"
 msgstr "Azzera i conteggi"
 
-#: crates/core/src/commands.rs:4039
+#: crates/core/src/commands.rs:4043
 msgid "Residential Load Points"
 msgstr "Punti di utilizzo residenziali"
 
@@ -6482,7 +6482,7 @@ msgstr "Punti di utilizzo residenziali"
 msgid "Residual-Current Devices"
 msgstr "Interruttori differenziali"
 
-#: crates/core/src/commands.rs:3139
+#: crates/core/src/commands.rs:3143
 msgid "Resolve Group Conflict"
 msgstr "Risolvi conflitto di gruppo"
 
@@ -6498,7 +6498,7 @@ msgstr "Ricomincia lo schema dove attraversa i piani"
 msgid "Restart without saving"
 msgstr ""
 
-#: crates/core/src/commands.rs:3091
+#: crates/core/src/commands.rs:3095
 msgid "Restore All Excluded"
 msgstr "Ripristina tutti gli esclusi"
 
@@ -6571,19 +6571,19 @@ msgstr "Alzate, pedate, larghezze, pianerottoli, gradini a ventaglio, nasi, corr
 msgid "Role"
 msgstr ""
 
-#: crates/core/src/model.rs:5055
+#: crates/core/src/model.rs:5063
 msgid "Roller"
 msgstr "Avvolgibile"
 
-#: crates/core/src/commands.rs:1423
+#: crates/core/src/commands.rs:1424
 msgid "Roof"
 msgstr "Copertura"
 
-#: crates/core/src/commands.rs:820
+#: crates/core/src/commands.rs:821
 msgid "Roof by Face"
 msgstr "Copertura da faccia"
 
-#: crates/core/src/model.rs:6311
+#: crates/core/src/model.rs:6319
 msgid "Roof tiles"
 msgstr "Tegole"
 
@@ -6591,7 +6591,7 @@ msgstr "Tegole"
 msgid "Roofs"
 msgstr ""
 
-#: crates/core/src/commands.rs:848
+#: crates/core/src/commands.rs:849
 msgid "Room"
 msgstr "Zona"
 
@@ -6606,7 +6606,7 @@ msgstr "Delimita le zone"
 msgid "Room Calculation Point"
 msgstr "Punto di calcolo zona"
 
-#: crates/core/src/commands.rs:661
+#: crates/core/src/commands.rs:662
 msgid "Room Finish"
 msgstr "Finitura della zona"
 
@@ -6626,7 +6626,7 @@ msgstr "Abaco zone"
 msgid "Room Separation Lines"
 msgstr "Linee di separazione delle zone"
 
-#: crates/core/src/commands.rs:901
+#: crates/core/src/commands.rs:902
 msgid "Room Separator"
 msgstr "Separatore di zona"
 
@@ -6634,12 +6634,12 @@ msgstr "Separatore di zona"
 msgid "Rooms and Habitability"
 msgstr "Locali e abitabilità"
 
-#: crates/core/src/commands.rs:2749
+#: crates/core/src/commands.rs:2753
 #: crates/ui-rune/src/family/tools/edit.rs:512
 msgid "Rotate"
 msgstr "Ruota"
 
-#: crates/core/src/commands.rs:1176
+#: crates/core/src/commands.rs:1177
 msgid "Rotate Project North"
 msgstr "Ruota nord di progetto"
 
@@ -6797,7 +6797,7 @@ msgstr "Chat salvate"
 msgid "Saved, encrypted with the passphrase."
 msgstr "Salvata, cifrata con la frase segreta."
 
-#: crates/core/src/commands.rs:2779
+#: crates/core/src/commands.rs:2783
 #: crates/core/src/title_starters.rs:41
 #: crates/core/src/title_starters.rs:66
 #: crates/core/src/title_starters.rs:81
@@ -6850,7 +6850,7 @@ msgstr ""
 msgid "Scan"
 msgstr "Scansione"
 
-#: crates/core/src/commands.rs:3654
+#: crates/core/src/commands.rs:3658
 #: crates/ui-rune/src/views.rs:364
 #: crates/ui-rune/src/views.rs:366
 msgid "Schedule"
@@ -6868,7 +6868,7 @@ msgstr "Abachi"
 msgid "Schedules/Quantities (all)"
 msgstr "Abachi/Quantità (tutti)"
 
-#: crates/core/src/model.rs:6307
+#: crates/core/src/model.rs:6315
 msgid "Screed"
 msgstr "Massetto"
 
@@ -6919,7 +6919,7 @@ msgstr "Secondo estremo"
 msgid "Seconds"
 msgstr ""
 
-#: crates/core/src/commands.rs:1792
+#: crates/core/src/commands.rs:1796
 #: crates/core/src/schedule.rs:705
 #: crates/core/src/schedule.rs:724
 #: crates/core/src/shortcuts.rs:124
@@ -6931,17 +6931,17 @@ msgstr "Sezione"
 msgid "Section Area"
 msgstr "Area della sezione"
 
-#: crates/core/src/commands.rs:3739
+#: crates/core/src/commands.rs:3743
 #: crates/core/src/shortcuts.rs:75
 #: crates/ui-rune/src/ui/topbar.rs:120
 msgid "Section Box"
 msgstr "Box di sezione"
 
-#: crates/core/src/commands.rs:1740
+#: crates/core/src/commands.rs:1744
 msgid "Section Types"
 msgstr ""
 
-#: crates/core/src/model.rs:5054
+#: crates/core/src/model.rs:5062
 msgid "Sectional"
 msgstr "Sezionale"
 
@@ -6961,7 +6961,7 @@ msgstr "Seleziona"
 msgid "Select All"
 msgstr "Seleziona tutto"
 
-#: crates/core/src/commands.rs:4274
+#: crates/core/src/commands.rs:4278
 #: crates/core/src/shortcuts.rs:36
 msgid "Select All Instances"
 msgstr "Seleziona tutte le istanze"
@@ -6978,7 +6978,7 @@ msgstr "Seleziona prima una trave, un pilastro, una fondazione o un solaio da ar
 msgid "Select a curtain wall to edit its pattern first."
 msgstr ""
 
-#: crates/core/src/commands.rs:4256
+#: crates/core/src/commands.rs:4260
 #: crates/ui-rune/src/family/dialogs/selection.rs:134
 msgid "Select by ID"
 msgstr "Seleziona per ID"
@@ -7056,7 +7056,7 @@ msgstr "Selezionati {}; nessun elemento ha questi: {}"
 msgid "Send"
 msgstr "Invia"
 
-#: crates/core/src/commands.rs:1975
+#: crates/core/src/commands.rs:1979
 #: crates/core/src/shortcuts.rs:85
 msgid "Separate Storeys"
 msgstr "Separa i piani"
@@ -7104,7 +7104,7 @@ msgstr "Quota condivisa"
 msgid "Shared North"
 msgstr "Nord condiviso"
 
-#: crates/core/src/commands.rs:2126
+#: crates/core/src/commands.rs:2130
 msgid "Shared Parameters"
 msgstr "Parametri condivisi"
 
@@ -7117,7 +7117,7 @@ msgstr "Parametro condiviso"
 msgid "Shared parameters file:"
 msgstr "File di parametri condivisi:"
 
-#: crates/core/src/commands.rs:1818
+#: crates/core/src/commands.rs:1822
 #: crates/core/src/title_starters.rs:40
 #: crates/core/src/title_starters.rs:80
 #: crates/ui-rune/src/views.rs:360
@@ -7164,7 +7164,7 @@ msgstr "Mostra tutto"
 msgid "Show Complete"
 msgstr "Mostra completo"
 
-#: crates/core/src/commands.rs:839
+#: crates/core/src/commands.rs:840
 msgid "Show Mass"
 msgstr "Mostra volumi"
 
@@ -7204,9 +7204,9 @@ msgstr "Lato"
 msgid "Sides"
 msgstr "Lati"
 
-#: crates/core/src/model.rs:6353
-#: crates/core/src/model.rs:6405
-#: crates/core/src/model.rs:6415
+#: crates/core/src/model.rs:6361
+#: crates/core/src/model.rs:6413
+#: crates/core/src/model.rs:6423
 msgid "Siding"
 msgstr ""
 
@@ -7223,7 +7223,7 @@ msgstr "Altezza davanzale"
 msgid "Single Door"
 msgstr "Porta a un battente"
 
-#: crates/core/src/commands.rs:3435
+#: crates/core/src/commands.rs:3439
 #: crates/ui-rune/src/discipline/codecheck.rs:559
 msgid "Site and Climate"
 msgstr "Sito e clima"
@@ -7233,27 +7233,27 @@ msgstr "Sito e clima"
 msgid "Size"
 msgstr "Dimensione"
 
-#: crates/core/src/commands.rs:4198
+#: crates/core/src/commands.rs:4202
 msgid "Size Cold Water Pipes"
 msgstr "Dimensiona le tubazioni dell'acqua fredda"
 
-#: crates/core/src/commands.rs:4005
+#: crates/core/src/commands.rs:4009
 msgid "Size Hydrants"
 msgstr "Dimensiona gli idranti"
 
-#: crates/core/src/commands.rs:4213
+#: crates/core/src/commands.rs:4217
 msgid "Size Water Reservation"
 msgstr "Dimensiona la riserva idrica"
 
-#: crates/core/src/commands.rs:3981
+#: crates/core/src/commands.rs:3985
 msgid "Size a Sanitary Drain"
 msgstr "Dimensiona uno scarico"
 
-#: crates/core/src/commands.rs:3996
+#: crates/core/src/commands.rs:4000
 msgid "Size a Sanitary Vent"
 msgstr "Dimensiona una ventilazione di scarico"
 
-#: crates/core/src/commands.rs:4230
+#: crates/core/src/commands.rs:4234
 msgid "Size a Storm Drain"
 msgstr "Dimensiona uno scarico delle acque meteoriche"
 
@@ -7305,7 +7305,7 @@ msgstr "Spessore della soletta"
 msgid "Slanted with Wall"
 msgstr ""
 
-#: crates/core/src/model.rs:5050
+#: crates/core/src/model.rs:5058
 msgid "Sliding"
 msgstr "Scorrevole"
 
@@ -7421,7 +7421,7 @@ msgstr ""
 msgid "Solid/Void"
 msgstr "Solido/Vuoto"
 
-#: crates/core/src/commands.rs:3478
+#: crates/core/src/commands.rs:3482
 msgid "Solve Stair"
 msgstr "Calcola la scala"
 
@@ -7429,7 +7429,7 @@ msgstr "Calcola la scala"
 msgid "Someone asks to join"
 msgstr "Qualcuno chiede di unirsi"
 
-#: crates/core/src/model.rs:2943
+#: crates/core/src/model.rs:2951
 msgid "South"
 msgstr "Sud"
 
@@ -7445,7 +7445,7 @@ msgstr "Interasse"
 msgid "Spare"
 msgstr "Riserva"
 
-#: crates/core/src/commands.rs:1165
+#: crates/core/src/commands.rs:1166
 msgid "Specify Coordinates at a Point"
 msgstr "Specifica coordinate in un punto"
 
@@ -7466,7 +7466,7 @@ msgstr "Spline"
 msgid "Spline Through Points"
 msgstr "Spline per punti"
 
-#: crates/core/src/commands.rs:2824
+#: crates/core/src/commands.rs:2828
 msgid "Split"
 msgstr "Dividi"
 
@@ -7475,11 +7475,11 @@ msgstr "Dividi"
 msgid "Split by:"
 msgstr "Suddividi per:"
 
-#: crates/core/src/commands.rs:1676
+#: crates/core/src/commands.rs:1680
 msgid "Spot Coordinate"
 msgstr "Coordinata puntuale"
 
-#: crates/core/src/commands.rs:1690
+#: crates/core/src/commands.rs:1694
 msgid "Spot Coordinate Types"
 msgstr "Tipi di coordinata puntuale"
 
@@ -7487,15 +7487,15 @@ msgstr "Tipi di coordinata puntuale"
 msgid "Spot Coordinates"
 msgstr "Coordinate puntuali"
 
-#: crates/core/src/commands.rs:1664
+#: crates/core/src/commands.rs:1668
 msgid "Spot Elevation"
 msgstr "Quota altimetrica"
 
-#: crates/core/src/commands.rs:1710
+#: crates/core/src/commands.rs:1714
 msgid "Spot Elevation Types"
 msgstr ""
 
-#: crates/core/src/commands.rs:1770
+#: crates/core/src/commands.rs:1774
 msgid "Spot Slope"
 msgstr "Pendenza puntuale"
 
@@ -7519,15 +7519,15 @@ msgstr ""
 msgid "Square millimetres"
 msgstr ""
 
-#: crates/core/src/commands.rs:1315
+#: crates/core/src/commands.rs:1316
 msgid "Stair"
 msgstr "Scala"
 
-#: crates/core/src/commands.rs:1984
+#: crates/core/src/commands.rs:1988
 msgid "Stair Display"
 msgstr "Visualizzazione delle scale"
 
-#: crates/core/src/commands.rs:3467
+#: crates/core/src/commands.rs:3471
 msgid "Stair Opening"
 msgstr "Foro per la scala"
 
@@ -7549,7 +7549,7 @@ msgstr "Scale e parapetti"
 msgid "Standard"
 msgstr "Norma"
 
-#: crates/core/src/commands.rs:2097
+#: crates/core/src/commands.rs:2101
 msgid "Standard Colors"
 msgstr ""
 
@@ -7601,7 +7601,7 @@ msgstr "Stato"
 msgid "Steel"
 msgstr "Acciaio"
 
-#: crates/core/src/commands.rs:946
+#: crates/core/src/commands.rs:947
 #: crates/core/src/steel.rs:543
 msgid "Steel List"
 msgstr "Distinta delle armature"
@@ -7685,7 +7685,7 @@ msgstr "Cosciali e supporti"
 msgid "Structural"
 msgstr "Strutturale"
 
-#: crates/core/src/commands.rs:1206
+#: crates/core/src/commands.rs:1207
 msgid "Structural Column"
 msgstr "Pilastro strutturale"
 
@@ -7743,7 +7743,7 @@ msgstr "Unione su percorso"
 msgid "Swept Blends"
 msgstr ""
 
-#: crates/core/src/model.rs:5048
+#: crates/core/src/model.rs:5056
 msgid "Swing"
 msgstr "Battente"
 
@@ -7815,7 +7815,7 @@ msgstr "Tavolo"
 msgid "Tag"
 msgstr "Etichetta"
 
-#: crates/core/src/commands.rs:1780
+#: crates/core/src/commands.rs:1784
 #: crates/core/src/shortcuts.rs:125
 msgid "Tag by Category"
 msgstr "Etichetta per categoria"
@@ -7840,7 +7840,7 @@ msgstr "Arco tangente"
 msgid "Tangent End Arc starts at the end of a wall: click one."
 msgstr ""
 
-#: crates/core/src/commands.rs:3350
+#: crates/core/src/commands.rs:3354
 #: crates/ui-rune/src/discipline/standards.rs:40
 msgid "Technical Standards"
 msgstr "Norme tecniche"
@@ -7893,17 +7893,17 @@ msgstr ""
 msgid "Test Placement"
 msgstr "Inserimento di prova"
 
-#: crates/core/src/commands.rs:1513
+#: crates/core/src/commands.rs:1517
 #: crates/core/src/family.rs:388
 #: crates/ui-rune/src/family/props/symbol.rs:37
 msgid "Text"
 msgstr "Testo"
 
-#: crates/core/src/commands.rs:1581
+#: crates/core/src/commands.rs:1585
 msgid "Text Types"
 msgstr "Tipi di testo"
 
-#: crates/core/src/commands.rs:1545
+#: crates/core/src/commands.rs:1549
 msgid "TextTable"
 msgstr ""
 
@@ -8461,7 +8461,7 @@ msgstr "Piastrella 300"
 msgid "Timber"
 msgstr "Legno"
 
-#: crates/core/src/commands.rs:3621
+#: crates/core/src/commands.rs:3625
 msgid "Timber Wall Framing"
 msgstr "Telaio del muro in legno"
 
@@ -8471,11 +8471,11 @@ msgstr "Telaio del muro in legno"
 msgid "Title"
 msgstr "Titolo"
 
-#: crates/core/src/commands.rs:1865
+#: crates/core/src/commands.rs:1869
 msgid "Title Block Values"
 msgstr "Valori del cartiglio"
 
-#: crates/core/src/commands.rs:1833
+#: crates/core/src/commands.rs:1837
 #: crates/core/src/shortcuts.rs:80
 msgid "Title Blocks"
 msgstr "Cartigli"
@@ -8545,8 +8545,8 @@ msgstr "Superiore, barre verso est"
 msgid "Top, bars along north"
 msgstr "Superiore, barre verso nord"
 
-#: crates/core/src/commands.rs:878
-#: crates/core/src/commands.rs:12176
+#: crates/core/src/commands.rs:879
+#: crates/core/src/commands.rs:12180
 msgid "Toposolid"
 msgstr "Terreno"
 
@@ -8562,7 +8562,7 @@ msgstr "Lunghezza totale"
 msgid "Total selected items: {}"
 msgstr "Totale elementi selezionati: {}"
 
-#: crates/core/src/commands.rs:2272
+#: crates/core/src/commands.rs:2276
 msgid "Transfer Family Parameters"
 msgstr "Trasferisci parametri della famiglia"
 
@@ -8582,11 +8582,11 @@ msgstr "Numeri delle pedate"
 msgid "Tread Thickness"
 msgstr "Spessore della pedata"
 
-#: crates/core/src/commands.rs:2815
+#: crates/core/src/commands.rs:2819
 msgid "Trim/Extend Single Element"
 msgstr "Taglia/Estendi singolo elemento"
 
-#: crates/core/src/commands.rs:2798
+#: crates/core/src/commands.rs:2802
 msgid "Trim/Extend to Corner"
 msgstr "Taglia/Estendi ad angolo"
 
@@ -8635,7 +8635,7 @@ msgstr "Torsione: {}"
 msgid "Two {} are called {}."
 msgstr "Due {} si chiamano {}."
 
-#: crates/core/src/model.rs:2187
+#: crates/core/src/model.rs:2189
 #: crates/ui-rune/src/ui/family/dims.rs:348
 #: crates/ui-rune/src/ui/types.rs:27
 #: crates/ui-rune/src/ui/types.rs:38
@@ -8646,7 +8646,7 @@ msgstr "Tipo"
 msgid "Type Name"
 msgstr "Nome del tipo"
 
-#: crates/core/src/commands.rs:2290
+#: crates/core/src/commands.rs:2294
 msgid "Type Parameter Values"
 msgstr "Valori dei parametri del tipo"
 
@@ -8730,7 +8730,7 @@ msgstr "Non collegato"
 msgid "Unconnected Height"
 msgstr "Altezza non collegata"
 
-#: crates/core/src/commands.rs:1931
+#: crates/core/src/commands.rs:1935
 msgid "Underlay"
 msgstr "Vista sottostante"
 
@@ -8749,7 +8749,7 @@ msgstr ""
 msgid "Undo"
 msgstr "Annulla"
 
-#: crates/core/src/commands.rs:3066
+#: crates/core/src/commands.rs:3070
 #: crates/core/src/shortcuts.rs:113
 msgid "Ungroup"
 msgstr "Separa gruppo"
@@ -8795,15 +8795,15 @@ msgstr ""
 msgid "Unlock"
 msgstr "Sblocca"
 
-#: crates/core/src/commands.rs:19884
+#: crates/core/src/commands.rs:19905
 msgid "Unnamed"
 msgstr "Senza nome"
 
-#: crates/core/src/commands.rs:6021
+#: crates/core/src/commands.rs:6025
 msgid "Unpacking the project"
 msgstr "Estrazione del progetto"
 
-#: crates/core/src/commands.rs:2643
+#: crates/core/src/commands.rs:2647
 msgid "Unpin"
 msgstr "Sblocca"
 
@@ -8824,7 +8824,7 @@ msgstr ""
 msgid "Update now"
 msgstr "Aggiorna ora"
 
-#: crates/core/src/commands.rs:828
+#: crates/core/src/commands.rs:829
 msgid "Update to Face"
 msgstr "Aggiorna alla faccia"
 
@@ -8884,7 +8884,7 @@ msgstr "Vista"
 msgid "View Depth"
 msgstr "Profondità vista"
 
-#: crates/core/src/commands.rs:3826
+#: crates/core/src/commands.rs:3830
 msgid "View Filter"
 msgstr "Filtro di vista"
 
@@ -8905,7 +8905,7 @@ msgstr "Intervallo di vista"
 msgid "View Range: {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:1951
+#: crates/core/src/commands.rs:1955
 msgid "View Scale"
 msgstr "Scala della vista"
 
@@ -8917,7 +8917,7 @@ msgstr "Scala della vista (1 : n)"
 msgid "View Specific Display"
 msgstr "Visualizzazione specifica della vista"
 
-#: crates/core/src/commands.rs:3839
+#: crates/core/src/commands.rs:3843
 msgid "View Template"
 msgstr "Modello di vista"
 
@@ -8925,7 +8925,7 @@ msgstr "Modello di vista"
 msgid "View Templates"
 msgstr "Modelli di vista"
 
-#: crates/core/src/commands.rs:1063
+#: crates/core/src/commands.rs:1064
 msgid "View/Sheet Set"
 msgstr "Set di viste/layout"
 
@@ -8941,7 +8941,7 @@ msgstr "Visibilità"
 msgid "Visibility Settings"
 msgstr "Impostazioni di visibilità"
 
-#: crates/core/src/commands.rs:3692
+#: crates/core/src/commands.rs:3696
 #: crates/core/src/shortcuts.rs:49
 #: crates/core/src/shortcuts.rs:50
 msgid "Visibility/Graphics"
@@ -8959,7 +8959,7 @@ msgstr "Visibile"
 msgid "Visible Line Style"
 msgstr "Stile delle linee visibili"
 
-#: crates/core/src/commands.rs:1995
+#: crates/core/src/commands.rs:1999
 msgid "Visual Style"
 msgstr "Stile di visualizzazione"
 
@@ -9029,7 +9029,7 @@ msgstr ""
 msgid "Voltage"
 msgstr "Tensione"
 
-#: crates/core/src/commands.rs:1090
+#: crates/core/src/commands.rs:1091
 msgid "Voltage Definitions"
 msgstr "Definizioni delle tensioni"
 
@@ -9082,16 +9082,16 @@ msgstr "Linea di percorrenza e freccia"
 msgid "Wall"
 msgstr "Muro"
 
-#: crates/core/src/model.rs:596
+#: crates/core/src/model.rs:598
 msgid "Wall Centreline"
 msgstr "Asse del muro"
 
-#: crates/core/src/commands.rs:1234
+#: crates/core/src/commands.rs:1235
 #: crates/core/src/shortcuts.rs:102
 msgid "Wall Footing"
 msgstr "Fondazione continua"
 
-#: crates/core/src/commands.rs:2695
+#: crates/core/src/commands.rs:2699
 msgid "Wall Length"
 msgstr "Lunghezza del muro"
 
@@ -9099,7 +9099,7 @@ msgstr "Lunghezza del muro"
 msgid "Wall Schedule"
 msgstr "Abaco muri"
 
-#: crates/core/src/commands.rs:754
+#: crates/core/src/commands.rs:755
 msgid "Wall by Face"
 msgstr "Muro da faccia"
 
@@ -9123,7 +9123,7 @@ msgstr "Lavabo"
 msgid "Waste"
 msgstr "Sfrido"
 
-#: crates/core/src/model.rs:6346
+#: crates/core/src/model.rs:6354
 msgid "Water"
 msgstr ""
 
@@ -9140,7 +9140,7 @@ msgstr "Peso"
 msgid "Weight per Metre"
 msgstr "Peso al metro"
 
-#: crates/core/src/model.rs:2945
+#: crates/core/src/model.rs:2953
 msgid "West"
 msgstr "Ovest"
 
@@ -9216,12 +9216,12 @@ msgstr "Abaco finestre"
 msgid "Windows"
 msgstr "Finestre"
 
-#: crates/core/src/commands.rs:1280
+#: crates/core/src/commands.rs:1281
 msgid "Wire"
 msgstr "Cavo"
 
 #: crates/core/src/codes.rs:563
-#: crates/core/src/commands.rs:1110
+#: crates/core/src/commands.rs:1111
 msgid "Wire Types"
 msgstr "Tipi di conduttore"
 
@@ -9263,11 +9263,11 @@ msgstr "Fil di ferro"
 msgid "Wires"
 msgstr "Conduttori"
 
-#: crates/core/src/model.rs:6337
+#: crates/core/src/model.rs:6345
 msgid "Wood"
 msgstr ""
 
-#: crates/core/src/commands.rs:3807
+#: crates/core/src/commands.rs:3811
 #: crates/ui-rune/src/family/dialogs/workplane.rs:74
 #: crates/ui-rune/src/ui/topbar.rs:126
 #: crates/ui-rune/src/ui/workplane.rs:91
