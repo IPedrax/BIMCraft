@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use rune::tok::type_;
-use rune::{El, Phase, PointerButton, Shape, Tx, canvas, el, memo, text};
+use rune::{El, Phase, PointerButton, ScreenScale, Shape, Tx, canvas, el, memo, text};
 
 use super::{draw_bar, options_bar, tempdim};
 use crate::app::{App, CameraMode, PlanMode};
@@ -28,6 +28,11 @@ fn layer(key: &'static str, shape: Shape) -> El {
     canvas(shape).key(key).inert().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
 }
 
+/// [`layer`] whose box hangs `at` points outside the canvas on every side, for the live plan's base with its margin.
+fn layer_at(key: &'static str, shape: Shape, at: (f32, f32)) -> El {
+    canvas(shape).key(key).inert().pin(Some(at.0), Some(at.1), Some(at.0), Some(at.1))
+}
+
 /// What the pointer is on, as a name beside the glyph of the snap: pinned a little right of and below it, as egui's canvas tags it.
 fn tag(s: &App, pal: &Palette) -> Option<El> {
     let l = s.landing.as_ref()?;
@@ -42,9 +47,16 @@ fn tag(s: &App, pal: &Palette) -> Option<El> {
 pub fn plan(s: &App) -> El {
     let pal = Palette::dark();
     let size = s.size;
+    let live = s.cam == CameraMode::Live;
+    let margin = (size.0 * paint::BASE_MARGIN, size.1 * paint::BASE_MARGIN);
     let base = match s.mode {
-        PlanMode::Shapes => memo("plan-base", (s.revision, size.0.to_bits(), size.1.to_bits()), || {
-            layer("plan-base", s.drawing.as_ref().map(|d| paint::base(d, size, true).shape).unwrap_or_default())
+        PlanMode::Shapes => memo("plan-base", (s.revision, size.0.to_bits(), size.1.to_bits(), live), || {
+            let d = s.drawing.as_ref();
+            if live {
+                layer_at("plan-base", d.map(|d| paint::base_margin(d, size, true).shape).unwrap_or_default(), (-margin.0, -margin.1))
+            } else {
+                layer("plan-base", d.map(|d| paint::base(d, size, true).shape).unwrap_or_default())
+            }
         }),
         // The image is replaced by `App::redraw` and shows without the view running again.
         PlanMode::Pixels => el().key("plan-base").inert().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).pixels(&s.pixels),
@@ -123,7 +135,7 @@ pub fn plan(s: &App) -> El {
                 .inert()
                 .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                 .live_offset(&s.live_offset)
-                .live_scale(&s.live_scale)
+                .live_scale_screen(&s.live_scale, ScreenScale::ALL)
                 .children(layers),
         ],
         CameraMode::Exact => layers,
