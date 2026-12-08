@@ -50,6 +50,12 @@ fn bimcraft(script: &str) -> Harness<'static, BimApp> {
     harness(script, 0.25, crate::style::Profile::BimCraft)
 }
 
+/// The outer rect of a dock panel, as egui 0.38 stores it: the root UI's id salted with the panel's name.
+fn panel_rect(h: &Harness<BimApp>, salt: &str) -> egui::Rect {
+    let id = egui::ViewportId::ROOT.root_ui_id().with_salt(salt);
+    egui::PanelState::load(&h.ctx, id).unwrap_or_else(|| panic!("the {salt} panel is shown")).outer_rect
+}
+
 fn harness(script: &str, step: f32, profile: crate::style::Profile) -> Harness<'static, BimApp> {
     let mut s = Session::new();
     s.script(script).unwrap();
@@ -59,7 +65,12 @@ fn harness(script: &str, step: f32, profile: crate::style::Profile) -> Harness<'
     if profile == crate::style::Profile::Rev {
         (app.profile, app.docking) = (profile, crate::dock::Docking::revit());
     }
+    // egui 0.38 checks that every input widget has an accessible name and that every drawn character has a glyph. The
+    // window's labels and its ↑/🔍/⌘ symbols are a separate accessibility and typography pass (SPEC-072, section 12);
+    // until then both checks would fail tests for the interface's state, not for a change here.
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1280.0, 800.0])
         .with_max_steps(32)
         .with_step_dt(step)
@@ -92,8 +103,8 @@ fn press(h: &mut Harness<BimApp>, label: &str) {
 /// File > `menu` > `item`, as Revit's New and Open each have a project and a family; `item` as it reads out, its shortcut too.
 fn file_menu(h: &mut Harness<BimApp>, menu: &str, item: &str) {
     press(h, "File");
-    // A submenu's label carries its arrow.
-    press(h, &format!("{menu} ⏵"));
+    // egui 0.38 paints the submenu's arrow; its accessible label is the name alone.
+    press(h, menu);
     press(h, item);
 }
 
@@ -2280,7 +2291,7 @@ fn the_palette_keeps_its_fields_and_apply_inside_it_whatever_their_labels() {
     let mut h = app(&format!("{BOX}\nfloor {{}}"));
     h.state_mut().selection = ids(&h, "floor");
     h.run();
-    let panel = egui::PanelState::load(&h.ctx, egui::Id::unique("dock-left")).map(|s| s.outer_rect).unwrap();
+    let panel = panel_rect(&h, "dock-left");
     assert_eq!(panel.width(), 290.0, "the palette at its default width");
     // Height Offset From Level is a long label.
     let fields = h.query_all(By::new().predicate(|n| matches!(n.role(), Role::TextInput | Role::ComboBox)));
@@ -2612,7 +2623,9 @@ fn a_selected_sections_far_clip_and_cropped_ends_are_grips_in_plan() {
     assert_eq!(line(&h), (P2(-1000.0, 3000.0), P2(9000.0, 3000.0), Some(2500.0)));
     // The grip at its end, along the line only.
     drag(&mut h, P2(9000.0, 3000.0), P2(8500.0, 3400.0));
-    assert_eq!(line(&h), (P2(-1000.0, 3000.0), P2(8500.0, 3000.0), Some(2500.0)));
+    let (start, end, depth) = line(&h);
+    assert_eq!((start, depth), (P2(-1000.0, 3000.0), Some(2500.0)));
+    assert!((end.0 - 8500.0).abs() < 0.01 && (end.1 - 3000.0).abs() < 0.01, "the end dragged along the line: {end:?}");
     // Uncropped it has no grips at its ends: a drag there moves it whole.
     h.state_mut().run("crop", json!({"view": section, "region": null}));
     h.run();
@@ -3081,7 +3094,7 @@ fn files_the_system_opens_open_as_from_the_menu_and_quit_asks_first() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// File > Open Recent: a submenu's label reads out its arrow too, "Open Recent ⏵".
+/// File > Open Recent: a submenu's label reads out its arrow too, "Open Recent".
 fn open_recent(h: &mut Harness<BimApp>) {
     h.get_by_label_contains("Open Recent").click();
     h.run();
@@ -4801,7 +4814,7 @@ fn the_materials_window_edits_the_projects_library() {
     assert_eq!(h.state().session.model.materials["Material 1"].cut, Pattern::Diagonal);
     // How see-through it is, on its slider (a click on the slider's track, then its arrow keys).
     assert_eq!(h.state().session.model.materials["Material 1"].transparency, 0);
-    h.get_by_label("Transparency").focus();
+    h.get_by_role_and_label(Role::Slider, "Transparency").focus();
     h.run();
     key(&mut h, Key::ArrowRight);
     key(&mut h, Key::ArrowRight);

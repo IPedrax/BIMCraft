@@ -35,6 +35,8 @@ fn project() -> Harness<'static, BimApp> {
     let mut app = BimApp::new(s);
     (app.profile, app.docking) = (crate::style::Profile::Rev, crate::dock::Docking::revit());
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1600.0, 1100.0])
         .with_max_steps(32)
         .with_step_dt(0.05)

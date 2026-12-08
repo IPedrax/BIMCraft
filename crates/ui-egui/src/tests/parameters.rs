@@ -337,7 +337,7 @@ fn the_families_tab_adds_parameters_to_the_families_checked_in_bulk() {
     type_role(&mut h, Role::TextInput, "Value of Mark", "M1");
     // A shared one, tied to the project's.
     press(&mut h, "New Parameter");
-    press(&mut h, "From a Project Parameter ⏵");
+    press(&mut h, "From a Project Parameter");
     press(&mut h, "Code");
     type_role(&mut h, Role::TextInput, "Value of Code", "C1");
     assert!(h.query_by_label("Families checked: 2   Parameters to create: 4").is_some());
@@ -447,7 +447,7 @@ fn dictionaries_stay_loaded_after_the_window_closes_and_one_is_picked_from_a_dro
     pick(&mut h, Role::CheckBox, "Check Parameter 1");
     assert!(h.query_by_label("Delete Checked").is_none(), "closed again");
     press(&mut h, "Edit");
-    press(&mut h, "Categories of Checked ⏵");
+    press(&mut h, "Categories of Checked");
     pick(&mut h, Role::CheckBox, "Walls");
     pick(&mut h, Role::CheckBox, "Floors");
     key(&mut h, Key::Escape);

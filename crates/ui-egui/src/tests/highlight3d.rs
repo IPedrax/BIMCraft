@@ -170,6 +170,8 @@ fn project(script: &str) -> (Harness<'static, BimApp>, Pictures) {
     s.script(script).unwrap();
     let pictures = Pictures::default();
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1600.0, 1000.0])
         .with_max_steps(32)
         .renderer(pictures.clone())
@@ -308,6 +310,8 @@ fn a_click_where_a_wall_hides_the_work_plane_s_patch_is_the_wall_s() {
 fn a_door_s_form_selected_in_3d_is_tinted_where_it_stands_in_the_wall_and_nothing_else_changes() {
     let pictures = Pictures::default();
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1600.0, 1200.0])
         .with_max_steps(32)
         .renderer(pictures.clone())

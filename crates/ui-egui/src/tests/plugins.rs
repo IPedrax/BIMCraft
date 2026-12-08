@@ -130,8 +130,8 @@ fn a_plugins_panels_are_listed_under_its_tab_in_the_panels_menu() {
     let Some(mut h) = window_with_plugins(dir.path()) else { return };
     let pos = h.get_by_role_and_label(Role::Button, "Build ▾").rect().center();
     right_click_at(&mut h, pos);
-    press(&mut h, "Other Tabs ⏵");
-    press(&mut h, "Areas ⏵");
+    press(&mut h, "Other Tabs");
+    press(&mut h, "Areas");
     h.get_by_role_and_label(Role::CheckBox, "Rooms").click();
     h.run();
     assert!(h.state().panels_hidden.contains("tab:plugin:Areas/Rooms"), "the plugin's panel is hidden by its own key");

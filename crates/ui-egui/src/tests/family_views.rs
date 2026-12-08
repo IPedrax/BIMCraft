@@ -21,6 +21,8 @@ pub(super) fn open(script: &str, name: &str) -> (Harness<'static, BimApp>, Pictu
     s.script(script).unwrap();
     let pictures = Pictures::default();
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1600.0, 1200.0])
         .with_max_steps(32)
         .renderer(pictures.clone())

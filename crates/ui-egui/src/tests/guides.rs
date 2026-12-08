@@ -129,8 +129,8 @@ fn walls_drawn_near_alignment_guide_snap_to_other_walls_reference_points() {
     // Second wall starting at (0, 3000)
     tool(&mut h, "Wall");
     click(&mut h, P2(0.0, 3000.0));
-    // Click near X = 5000 (e.g. 5005, 3000) within tolerance
-    click(&mut h, P2(5005.0, 3000.0));
+    // Three screen pixels off the first wall's end, whatever the view's scale makes of them.
+    click_at(&mut h, h.state().screen(P2(5000.0, 3000.0)) + vec2(3.0, 0.0));
     key(&mut h, Key::Enter);
 
     let w = walls(&h);

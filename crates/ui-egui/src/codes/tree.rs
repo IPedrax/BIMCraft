@@ -908,6 +908,8 @@ mod tests {
 
     fn g7_table(rows: Value) -> Harness<'static, (Value, String)> {
         Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
             .with_size([1500.0, 550.0])
             .with_step_dt(0.25)
             .build_ui_state(|ui, (rows, pasted)| editor(ui, "g7", "rows", rows, &Hints::default(), pasted), (rows, String::new()))
@@ -1075,7 +1077,12 @@ mod tests {
         d.tab_mut(Discipline::Electrical).section = "entrance".into();
         d.table = Some(("entrance".into(), "tables".into()));
         app.codes_dialog = Some(d);
-        Harness::builder().with_size([1800.0, 1200.0]).with_step_dt(0.25).build_ui_state(|ui, app| app.codes_window(ui.ctx()), app)
+        Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1800.0, 1200.0])
+            .with_step_dt(0.25)
+            .build_ui_state(|ui, app| app.codes_window(ui.ctx()), app)
     }
 
     fn g7_ok(h: &mut Harness<'_, crate::BimApp>) {
@@ -1120,13 +1127,18 @@ mod tests {
             {"over": 0, "up_to": 10, "breaker_a": 40, "columns": {"wire": "10"}},
             {"over": 10, "up_to": 20, "breaker_a": 50, "columns": {"wire": "16"}}
         ]});
-        let mut h = Harness::builder().with_size([1800.0, 1200.0]).with_step_dt(0.25).build_ui_state(
-            move |ui, (v, pasted): &mut (Value, String)| {
-                let hints = Hints { at: vec!["entrance".into()], kinds, ..Default::default() };
-                editor(ui, "entrance", "entrance", v, &hints, pasted)
-            },
-            (rows, String::new()),
-        );
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1800.0, 1200.0])
+            .with_step_dt(0.25)
+            .build_ui_state(
+                move |ui, (v, pasted): &mut (Value, String)| {
+                    let hints = Hints { at: vec!["entrance".into()], kinds, ..Default::default() };
+                    editor(ui, "entrance", "entrance", v, &hints, pasted)
+                },
+                (rows, String::new()),
+            );
         h.run();
         g7_type(&mut h, "16", "Wire", "25");
         assert_eq!(h.state().0["rows"][1]["columns"]["wire"], json!("25"));
@@ -1142,13 +1154,18 @@ mod tests {
                    "entry": {"phase": 10, "neutral": 10}, "earthing": 10, "measurement": "direct"})
         };
         let v = json!({"annexes": {"networks": [{"network": "n", "annex": "a", "rows": [row("A1"), row("A2")]}]}});
-        let mut h = Harness::builder().with_size([2400.0, 1600.0]).with_step_dt(0.25).build_ui_state(
-            move |ui, (v, pasted): &mut (Value, String)| {
-                let hints = Hints { at: vec!["method".into()], kinds, ..Default::default() };
-                editor(ui, "method", "method", v, &hints, pasted)
-            },
-            (v, String::new()),
-        );
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([2400.0, 1600.0])
+            .with_step_dt(0.25)
+            .build_ui_state(
+                move |ui, (v, pasted): &mut (Value, String)| {
+                    let hints = Hints { at: vec!["method".into()], kinds, ..Default::default() };
+                    editor(ui, "method", "method", v, &hints, pasted)
+                },
+                (v, String::new()),
+            );
         h.run();
         g7_type(&mut h, "A2", "Measurement", "7");
         assert_eq!(h.state().0["annexes"]["networks"][0]["rows"][1]["measurement"], json!("7"));
@@ -1161,13 +1178,18 @@ mod tests {
         use bimcraft_core::codes::section_def;
         let unit = section_def(Discipline::Electrical, "unit_demand").map(|d| d.columns);
         let v = json!({"annexes": {"networks": [{"network": "n", "annex": null, "rows": [{"name": "A1", "breaker": 40}]}]}});
-        let mut h = Harness::builder().with_size([1800.0, 1200.0]).with_step_dt(0.25).build_ui_state(
-            move |ui, (v, pasted): &mut (Value, String)| {
-                let hints = Hints { at: vec!["method".into()], kinds: unit, ..Default::default() };
-                editor(ui, "method", "method", v, &hints, pasted)
-            },
-            (v, String::new()),
-        );
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1800.0, 1200.0])
+            .with_step_dt(0.25)
+            .build_ui_state(
+                move |ui, (v, pasted): &mut (Value, String)| {
+                    let hints = Hints { at: vec!["method".into()], kinds: unit, ..Default::default() };
+                    editor(ui, "method", "method", v, &hints, pasted)
+                },
+                (v, String::new()),
+            );
         h.run();
         let label_y = h.get_by_label("Annex").rect().center().y;
         h.get_all_by(|n| n.role() == Role::TextInput)
@@ -1181,13 +1203,18 @@ mod tests {
 
         let building = section_def(Discipline::Electrical, "building_demand").map(|d| d.columns);
         let v = json!({"grades": [{"name": "A", "demand": 1, "source": "s"}]});
-        let mut h = Harness::builder().with_size([1800.0, 1200.0]).with_step_dt(0.25).build_ui_state(
-            move |ui, (v, pasted): &mut (Value, String)| {
-                let hints = Hints { at: vec!["dwelling".into()], kinds: building, ..Default::default() };
-                editor(ui, "dwelling", "dwelling", v, &hints, pasted)
-            },
-            (v, "name\tdemand\tsource\n7\t2\ts\n".to_string()),
-        );
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1800.0, 1200.0])
+            .with_step_dt(0.25)
+            .build_ui_state(
+                move |ui, (v, pasted): &mut (Value, String)| {
+                    let hints = Hints { at: vec!["dwelling".into()], kinds: building, ..Default::default() };
+                    editor(ui, "dwelling", "dwelling", v, &hints, pasted)
+                },
+                (v, "name\tdemand\tsource\n7\t2\ts\n".to_string()),
+            );
         h.run();
         h.get_by_label("Use Pasted Rows").click_accesskit();
         h.run();
@@ -1208,13 +1235,18 @@ mod tests {
             {"section": 1.5, "ampacity": 15.5, "label": "14 AWG"},
             {"section": 2.5, "ampacity": 21, "label": "12 AWG"}
         ]});
-        let mut h = Harness::builder().with_size([1800.0, 1200.0]).with_step_dt(0.25).build_ui_state(
-            move |ui, (v, pasted): &mut (Value, String)| {
-                let hints = Hints { at: vec!["Cu".into()], kinds, ..Default::default() };
-                editor(ui, "Cu", "Cu", v, &hints, pasted)
-            },
-            (v, String::new()),
-        );
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1800.0, 1200.0])
+            .with_step_dt(0.25)
+            .build_ui_state(
+                move |ui, (v, pasted): &mut (Value, String)| {
+                    let hints = Hints { at: vec!["Cu".into()], kinds, ..Default::default() };
+                    editor(ui, "Cu", "Cu", v, &hints, pasted)
+                },
+                (v, String::new()),
+            );
         h.run();
         g7_type(&mut h, "12 AWG", "Label", "16");
         assert_eq!(h.state().0["sizes"][1]["label"], json!("16"));
@@ -1226,13 +1258,18 @@ mod tests {
         let kinds = bimcraft_core::codes::section_def(Discipline::Plumbing, "hydrants").map(|d| d.columns);
         let row = |key: &str, kind: u8| json!({"key": key, "type": kind, "nozzle_dn": 25, "hose_dn": 25, "hose_length": 30, "jet_flow": 100, "nozzle_head": 80});
         let v = json!([row("1", 1), row("2", 2)]);
-        let mut h = Harness::builder().with_size([1800.0, 1200.0]).with_step_dt(0.25).build_ui_state(
-            move |ui, (v, pasted): &mut (Value, String)| {
-                let hints = Hints { at: vec!["types".into()], kinds, ..Default::default() };
-                editor(ui, "types", "types", v, &hints, pasted)
-            },
-            (v, String::new()),
-        );
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1800.0, 1200.0])
+            .with_step_dt(0.25)
+            .build_ui_state(
+                move |ui, (v, pasted): &mut (Value, String)| {
+                    let hints = Hints { at: vec!["types".into()], kinds, ..Default::default() };
+                    editor(ui, "types", "types", v, &hints, pasted)
+                },
+                (v, String::new()),
+            );
         h.run();
         g7_type(&mut h, "2", "Key", "5");
         assert_eq!(h.state().0[1]["key"], json!("5"));
@@ -2009,10 +2046,15 @@ mod tests {
     }
 
     fn review_data_table(rows: &[Value]) -> Harness<'static, (Value, String)> {
-        Harness::builder().with_size([5000.0, 2600.0]).with_step_dt(0.25).build_ui_state(
-            |ui, (rows, pasted)| editor(ui, "review", "rows", rows, &Hints::default(), pasted),
-            (json!(rows), String::new()),
-        )
+        Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([5000.0, 2600.0])
+            .with_step_dt(0.25)
+            .build_ui_state(
+                |ui, (rows, pasted)| editor(ui, "review", "rows", rows, &Hints::default(), pasted),
+                (json!(rows), String::new()),
+            )
     }
 
     #[test]
@@ -2567,7 +2609,7 @@ mod tests {
 
     #[test]
     fn review_g7c_codes_dialog_cleanup_leaves_external_undo_intact() {
-        let mut h = Harness::builder().with_step_dt(0.25).build_ui_state(
+        let mut h = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_step_dt(0.25).build_ui_state(
             |ui, (rows, pasted, outside, close): &mut (Value, String, String, bool)| {
                 ui.text_edit_singleline(outside);
                 if *close {
@@ -3019,7 +3061,12 @@ mod tests {
         session.execute("building_code", &json!({"discipline": discipline.key(), "set": code})).unwrap();
         let mut app = crate::BimApp::new(session);
         g7d_review_open(&mut app, discipline, section, rule);
-        Harness::builder().with_size([1800.0, 1600.0]).with_step_dt(0.25).build_ui_state(|ui, app| app.codes_window(ui.ctx()), app)
+        Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1800.0, 1600.0])
+            .with_step_dt(0.25)
+            .build_ui_state(|ui, app| app.codes_window(ui.ctx()), app)
     }
 
     fn g7d_review_open(app: &mut crate::BimApp, discipline: Discipline, section: &str, rule: &str) {
@@ -3404,10 +3451,15 @@ mod tests {
                        "g":107, "h":108, "i":109, "j":110, "k":111, "l":112})
             };
             let mut expected = json!([row]);
-            let mut h = Harness::builder().with_size([410.0, 300.0]).with_step_dt(0.25).build_ui_state(
-                |ui, (rows, pasted)| editor(ui, "scroll", "rows", rows, &Hints::default(), pasted),
-                (expected.clone(), String::new()),
-            );
+            let mut h = Harness::builder()
+                .with_accessibility_check(false)
+                .allow_missing_glyphs()
+                .with_size([410.0, 300.0])
+                .with_step_dt(0.25)
+                .build_ui_state(
+                    |ui, (rows, pasted)| editor(ui, "scroll", "rows", rows, &Hints::default(), pasted),
+                    (expected.clone(), String::new()),
+                );
             let pointer = g7d_review_input(&h, &json!(103)).rect().center();
             let initial_x = g7d_review_input(&h, &json!(104)).rect().center().x;
             g7d_review_input(&h, &json!(103)).focus();

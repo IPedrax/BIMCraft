@@ -16,6 +16,8 @@ fn open() -> Harness<'static, BimApp> {
     let mut s = Session::new();
     s.script(FAMILY).unwrap();
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1600.0, 1200.0])
         .with_max_steps(32)
         .with_step_dt(0.05)

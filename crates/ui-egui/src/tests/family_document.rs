@@ -224,6 +224,8 @@ fn family_preview(dark: bool, light_canvas: bool) -> (Harness<'static, BimApp>, 
     state.new_family(bimcraft_core::family::Category::Generic);
     let uploads = PreviewUploads::default();
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1280., 800.])
         .renderer(uploads.clone())
         .build_ui_state(|ui, state: &mut BimApp| state.show(ui), state);

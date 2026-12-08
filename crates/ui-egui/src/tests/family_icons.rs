@@ -56,17 +56,27 @@ fn family_create_tab_icons_screenshots() {
         ("light", egui::Color32::from_gray(40), egui::Color32::WHITE),
         ("dark", egui::Color32::from_gray(225), egui::Color32::from_gray(32)),
     ] {
-        let mut h = Harness::builder().with_size([DRAWN.len() as f32 * 112.0 + 16.0, 200.0]).build_ui(move |ui| {
-            ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, paper);
-            for (k, icon) in DRAWN.iter().enumerate() {
-                let x = 16.0 + 112.0 * k as f32;
-                // A ribbon button's 26, a list row's 20, a stacked button's 16; and four times the first.
-                for (dx, y, side) in [(0.0, 12.0, 26.0), (34.0, 15.0, 20.0), (62.0, 17.0, 16.0), (0.0, 60.0, 104.0)] {
-                    crate::icons::paint(ui.painter(), *icon, egui::Rect::from_min_size(pos2(x + dx, y), vec2(side, side)), ink);
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([DRAWN.len() as f32 * 112.0 + 16.0, 200.0])
+            .build_ui(move |ui| {
+                ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, paper);
+                for (k, icon) in DRAWN.iter().enumerate() {
+                    let x = 16.0 + 112.0 * k as f32;
+                    // A ribbon button's 26, a list row's 20, a stacked button's 16; and four times the first.
+                    for (dx, y, side) in [(0.0, 12.0, 26.0), (34.0, 15.0, 20.0), (62.0, 17.0, 16.0), (0.0, 60.0, 104.0)] {
+                        crate::icons::paint(ui.painter(), *icon, egui::Rect::from_min_size(pos2(x + dx, y), vec2(side, side)), ink);
+                    }
+                    ui.painter().text(
+                        pos2(x + 52.0, 182.0),
+                        egui::Align2::CENTER_CENTER,
+                        icon.name(),
+                        egui::FontId::proportional(12.0),
+                        ink,
+                    );
                 }
-                ui.painter().text(pos2(x + 52.0, 182.0), egui::Align2::CENTER_CENTER, icon.name(), egui::FontId::proportional(12.0), ink);
-            }
-        });
+            });
         h.run();
         h.render().unwrap().save(dir.join(format!("create-icons-sheet-{name}.png"))).unwrap();
     }

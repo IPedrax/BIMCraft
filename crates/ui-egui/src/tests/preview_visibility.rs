@@ -36,6 +36,8 @@ pub(super) fn cabinet() -> (Harness<'static, BimApp>, Pictures) {
     s.script(&format!("{BOX}\n{CABINET}")).unwrap();
     let pictures = Pictures::default();
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1600.0, 900.0])
         .with_max_steps(32)
         .renderer(pictures.clone())

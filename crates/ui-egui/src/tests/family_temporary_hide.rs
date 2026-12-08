@@ -110,6 +110,8 @@ fn the_view_control_bar_has_the_projects_temporary_hide_menu() {
 fn door() -> (Harness<'static, BimApp>, Pictures) {
     let pictures = Pictures::default();
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1600.0, 1400.0])
         .with_max_steps(32)
         .renderer(pictures.clone())

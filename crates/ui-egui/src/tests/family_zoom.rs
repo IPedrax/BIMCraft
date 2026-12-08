@@ -637,13 +637,18 @@ fn zoom_icons_screenshot() {
     std::fs::create_dir_all(&folder).unwrap();
     let icons = [Icon::Fit, Icon::ZoomRegion, Icon::ZoomOut, Icon::ZoomPrevious, Icon::ZoomIn, Icon::Undo];
     for ppp in [1.0, 4.0] {
-        let mut h = Harness::builder().with_size([icons.len() as f32 * 26.0 + 8.0, 32.0]).with_pixels_per_point(ppp).build_ui(|ui| {
-            ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, egui::Color32::WHITE);
-            for (k, icon) in icons.iter().enumerate() {
-                let at = egui::Rect::from_min_size(pos2(4.0 + 26.0 * k as f32 + 4.0, 7.0), vec2(18.0, 18.0));
-                crate::icons::paint(ui.painter(), *icon, at, egui::Color32::from_gray(40));
-            }
-        });
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([icons.len() as f32 * 26.0 + 8.0, 32.0])
+            .with_pixels_per_point(ppp)
+            .build_ui(|ui| {
+                ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, egui::Color32::WHITE);
+                for (k, icon) in icons.iter().enumerate() {
+                    let at = egui::Rect::from_min_size(pos2(4.0 + 26.0 * k as f32 + 4.0, 7.0), vec2(18.0, 18.0));
+                    crate::icons::paint(ui.painter(), *icon, at, egui::Color32::from_gray(40));
+                }
+            });
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("fe3u-icons-x{ppp}.png"))).unwrap();
     }

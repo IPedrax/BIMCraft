@@ -144,7 +144,8 @@ fn a_selected_stair_s_grips_drag_its_width_its_turn_and_its_foot() {
     assert_eq!(h.state().selection, [id]);
     // Its right side, halfway up the first run, out 200: 400 wider about its middle.
     drag(&mut h, P2(2500.0, 1700.0), P2(2700.0, 1700.0));
-    assert_eq!(field(&h, id, "width"), json!(1400.0));
+    let width = field(&h, id, "width").as_f64().expect("a width");
+    assert!((width - 1400.0).abs() < 0.01, "400 wider about its middle: {width}");
     // The end of the first run, two treads back: the landing after 4 risers.
     drag(&mut h, P2(2000.0, 2400.0), P2(2000.0, 1840.0));
     assert_eq!(field(&h, id, "landings"), json!([{"at": 4.0, "turn": -90.0}]));

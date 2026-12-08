@@ -413,10 +413,14 @@ mod tests {
             for (kind, t) in
                 [("us", FramingType::american(None)), ("kvh", FramingType::european(None)), ("exterior", FramingType::exterior(None))]
             {
-                let mut h = egui_kittest::Harness::builder().with_size([360.0, 300.0]).build_ui(move |ui| {
-                    let mut picked = None;
-                    show_in(ui, 340.0, &t, &mut picked, sc);
-                });
+                let mut h = egui_kittest::Harness::builder()
+                    .with_accessibility_check(false)
+                    .allow_missing_glyphs()
+                    .with_size([360.0, 300.0])
+                    .build_ui(move |ui| {
+                        let mut picked = None;
+                        show_in(ui, 340.0, &t, &mut picked, sc);
+                    });
                 h.run();
                 h.render().unwrap().save(std::path::Path::new(&folder).join(format!("picture_{name}_{kind}.png"))).unwrap();
             }
