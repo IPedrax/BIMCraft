@@ -261,8 +261,10 @@ jobs:
             echo "deb [arch=riscv64] https://ports.ubuntu.com/ubuntu-ports $suite main universe restricted multiverse"
           done | sudo tee /etc/apt/sources.list.d/riscv64.list
           sudo apt-get update
+          # Multi-Arch wants one libc6 version on both, and the ports archive can be an update ahead of the runner's amd64 mirror.
+          libc="$(dpkg-query -W -f='${Version}' libc6:amd64)"
           sudo apt-get install -y --no-install-recommends gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu \
-            libc6-dev-riscv64-cross libc6-dev:riscv64 qemu-user pkg-config desktop-file-utils appstream \
+            libc6-dev-riscv64-cross libc6:riscv64="$libc" libc6-dev:riscv64="$libc" qemu-user pkg-config desktop-file-utils appstream \
             libxkbcommon-dev:riscv64 libwayland-dev:riscv64 libx11-dev:riscv64 libxrandr-dev:riscv64 \
             libxi-dev:riscv64 libgl1-mesa-dev:riscv64
           packaging/linux/install-nfpm.sh amd64
